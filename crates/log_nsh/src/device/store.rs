@@ -340,14 +340,15 @@ impl Store {
         self.save()
     }
 
-    /// Imports every host of `~/.ssh/config` that has no Device yet; the names
+    /// Imports every host of `~/.ssh/config` that has no Device yet and is ticked by default (a
+    /// `ProxyCommand` row is not: it runs a command on this computer, so the user ticks it); the names
     /// made. They have no `devices.json` entry, so "Agents may use this
     /// Device" is off on each.
     pub fn import_ssh_config(&mut self) -> Result<Vec<String>, String> {
         let env = Env::current();
         let Some(parsed) = ssh_config::read_config(&RealFs, &env) else { return Err("No ~/.ssh/config".to_string()) };
         let all = ssh_config::candidates(&parsed, &RealFs, &env, &self.servers);
-        let picked: Vec<String> = all.iter().filter(|c| c.error.is_none() && !c.name_taken && self.servers.by_name(&c.name).is_none()).map(|c| c.alias.clone()).collect();
+        let picked: Vec<String> = all.iter().filter(|c| c.ticked() && c.error.is_none() && !c.name_taken && self.servers.by_name(&c.name).is_none()).map(|c| c.alias.clone()).collect();
         let report = ssh_config::apply_import(&mut self.servers, &all, &picked, None);
         self.save()?;
         Ok(report.created)

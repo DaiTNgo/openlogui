@@ -37,7 +37,7 @@
 
 ## 6. Port forwards (ticket 05)
 
-- [ ] 6.1 `Server.forwards: Vec<Forward>` (kind, bind address and port, destination, label); validation (ports, destination required for Local/Remote)
+- [x] 6.1 `Server.forwards: Vec<Forward>` (kind, bind address and port, destination, label); validation (ports, destination required for Local/Remote)
 - [ ] 6.2 `remote::forward` manager: holds a session lease while any rule is on; Local listener → `direct-tcpip`; Remote `tcpip-forward` + handler's forwarded channels → connect here; Dynamic SOCKS5 server (CONNECT only)
 - [ ] 6.3 Port in use / server refusal turn the rule off with the reason; one failing rule leaves the others
 - [ ] 6.4 Reconnect: rules show "reconnecting" and reopen; Sign-in Prompt Devices show "waiting for sign-in"; Disconnect turns all rules off; quitting closes all
@@ -47,10 +47,10 @@
 
 ## 7. Import from ~/.ssh/config
 
-- [ ] 7.1 Map `ProxyCommand` (first of ProxyJump/ProxyCommand wins, `none` = Direct), `ServerAliveInterval`, `ServerAliveCountMax` (clamped, note on the row), `LocalForward`, `RemoteForward`, `DynamicForward` (rules, off)
-- [ ] 7.2 Import dialog: ProxyCommand row unticked with "Runs on this computer: <command>"; ticking it imports the Proxy command; the invitation's "Import N hosts" skips it
-- [ ] 7.3 Skipped list now names `ForwardX11`, `ForwardAgent`, `CertificateFile`, `ProxyUseFdpass` instead of `ProxyCommand` / `LocalForward`
-- [ ] 7.4 Tests: each new key mapped; ProxyJump vs ProxyCommand order; ProxyCommand row unticked
+- [x] 7.1 Map `ProxyCommand` (first of ProxyJump/ProxyCommand wins, `none` = Direct), `ServerAliveInterval`, `ServerAliveCountMax` (clamped, note on the row), `LocalForward`, `RemoteForward`, `DynamicForward` (rules, off)
+- [x] 7.2 Import dialog: ProxyCommand row unticked with "Runs on this computer: <command>"; ticking it imports the Proxy command; the invitation's "Import N hosts" skips it
+- [x] 7.3 Skipped list now names `ForwardX11`, `ForwardAgent`, `CertificateFile`, `ProxyUseFdpass` instead of `ProxyCommand` / `LocalForward`
+- [x] 7.4 Tests: each new key mapped; ProxyJump vs ProxyCommand order; ProxyCommand row unticked
 
 ## 8. Close
 
