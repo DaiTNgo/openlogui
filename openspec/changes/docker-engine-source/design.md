@@ -51,7 +51,7 @@ Nguồn: OpenAPI v1.47 (`docs.docker.com/reference/api/engine/version/v1.47.yaml
 - Docker trên máy khác qua `ssh://` hay `tcp://` + TLS (change sau `docker-over-ssh`, quyết định 9).
 - Kubernetes (quyết định 10).
 - Start, stop, restart, exec, xoá container; Device Shell; Terminal; Terminal Commands cho Device Docker.
-- Load more và Open in full cho log cũ hơn Live Window.
+- Open in full cho Container Log.
 - Podman và các engine tương thích khác. Có thể chạy được, nhưng không được thử và không được hứa.
 - Đọc biến môi trường, mount hay cấu hình của container.
 
@@ -59,7 +59,7 @@ Nguồn: OpenAPI v1.47 (`docs.docker.com/reference/api/engine/version/v1.47.yaml
 
 ### 1. Docker là một Connection Type của Device, không phải nguồn của This Computer
 
-Device Docker có một **Docker Endpoint** (`unix://…` hoặc `npipe://…`). Mục "Docker containers" trong phần this-computer của Open picker dùng lại hoặc lưu Device "Docker on This Mac" (đổi tên theo hệ điều hành), như "Follow a browser…" làm với "Browser on This Mac".
+Device Docker có một **Docker Endpoint** (`unix://…` hoặc `npipe://…`). Người dùng tự thêm Device Docker bằng Add Device, như mọi Device; app không bao giờ tự lưu Device Docker (quyết định của user, 2026-12-19). Tên gợi ý khi thêm là "Docker on This Mac" (đổi theo hệ điều hành), endpoint được điền sẵn theo quyết định 2.
 
 Lý do:
 - This Computer theo ADR-0032 là nơi chỉ đọc file, không có Settings, tab hay Connection Type. Docker cần cả ba: endpoint chỉnh được, trạng thái kết nối, Clock Offset trong Sources, và ô "Agents may use this Device".
@@ -72,7 +72,7 @@ Lý do:
 
 ### 2. Tìm Docker Endpoint local: nhập một lần, không theo dõi
 
-Khi lưu "Docker on This Mac", app chọn endpoint theo thứ tự sau, rồi lưu thành giá trị cố định của Device (giống L16 với `~/.ssh/config`):
+Khi người dùng chọn Docker trong Add Device, app điền endpoint theo thứ tự sau, rồi lưu thành giá trị cố định của Device (giống L16 với `~/.ssh/config`):
 
 1. Context đang dùng trong `~/.docker/config.json` (`currentContext`), đọc endpoint từ `meta.json` của nó, nếu là `unix://` hay `npipe://`.
 2. `DOCKER_HOST` trong môi trường của app, nếu là `unix://` hay `npipe://`. App mở từ Finder thường không có biến này.
@@ -90,10 +90,10 @@ Version: gọi `/_ping`, đọc `Api-Version`, dùng `min(Api-Version, 1.47)` l�
 
 ### 4. Picker: Docker containers, Compose Project, nhiều container
 
-Mục "Docker containers" trong phần this-computer của Open picker liệt kê `GET /containers/json?all=1`, cập nhật trực tiếp theo `/events` (không poll):
+Mục "Docker containers" trong phần this-computer của Open picker liệt kê container của các Device Docker đã được thêm (`GET /containers/json?all=1`), mỗi Device một nhóm khi có nhiều hơn một, cập nhật trực tiếp theo `/events` (không poll). Chưa có Device Docker nào thì mục chỉ có "Add Docker Device…", mở Add Device với Docker đã chọn và endpoint đã điền; thêm xong, mục hiện container của Device đó.
 - Nhóm theo nhãn Compose Project, container không có nhãn đứng riêng ở cuối. Trong mỗi nhóm, container đang chạy lên trước; container đã dừng hiện mờ kèm "exited 2 min ago" nhưng vẫn follow được (đọc log đã có, chờ nó chạy lại).
 - Mỗi dòng có tên, image, trạng thái và ô tick. "Follow logs" follow các container đã tick vào một Live Log Space chọn như chọn file.
-- Dòng tiêu đề của một Compose Project có "Follow project". Nó tạo một nguồn nhóm: mọi container mang nhãn đó, kể cả container tạo sau, mỗi container là một Source File `shop › api-1`. Đây là cách URL Pattern của Browser Console đang làm.
+- Dòng tiêu đề của một Compose Project có "Follow project". Nó tạo một nguồn nhóm: mọi container mang nhãn đó, kể cả container tạo sau, mỗi container là một Source File `shop › api-1`. Đây là cách URL Pattern của Browser Console đang làm. Có lấy container đã dừng hay không là do người dùng chọn: ô tick "Include stopped containers" cạnh "Follow project", mặc định bỏ tick, app nhớ lần chọn cuối. Edit… của nguồn nhóm trong Sources đổi được ô này.
 - Docker không chạy hay không tìm thấy socket: mục ghi một câu "Docker is not running" hoặc "No Docker found · Settings…", không có nút khởi động Docker Desktop (app không chạy chương trình).
 
 ### 5. Một Container Log được nhận biết bằng tên, không bằng id
@@ -102,7 +102,7 @@ Nguồn lưu tên container (và nhãn project/service nếu có). `docker compo
 
 ### 6. Restart là một Run mới; tạo lại cũng vậy
 
-Mỗi lần container start (sự kiện `start`, hoặc `StartedAt` khác trước) là một Run, tương ứng một Generation mới: số dòng bắt đầu lại từ 1, và có Break "restarted · exit 137" (mã thoát lấy từ lần dừng trước). Với container tạo lại thì Break ghi "recreated".
+Mỗi lần container start (sự kiện `start`, hoặc `StartedAt` khác trước) là một Run, tương ứng một Generation mới: số dòng bắt đầu lại từ 1, và có Break "restarted · exit 137" (mã thoát lấy từ lần dừng trước). Với container tạo lại thì Break ghi "recreated". Đã được user chọn (2026-12-19): bắt đầu lại từ đầu, cần dòng cũ thì Load more (quyết định 11).
 
 Lý do: Remote Command đã coi mỗi lần chạy là một Run. Compare cắt Run theo Start Keyword, nên ranh giới restart giúp so hai lần chạy. Logcat thì không mở Run mới khi app crash, nhưng ở đó tiến trình không có ranh giới mà app thấy được; với container thì Docker báo rõ.
 
@@ -112,7 +112,14 @@ Cách đọc: luồng `follow=1` (giả định đóng khi container dừng, spi
 
 App gọi logs với `timestamps=1`. Dòng được lưu đúng như `docker logs -t` in ra: `2026-12-19T10:42:07.123456789Z <text của app>`. Copy ra giống hệt terminal, và ADR-0007 vẫn đúng: ô TIMESTAMP hiện text có trong dòng.
 
-Log Format có sẵn "Docker" đọc tiền tố đó làm TIMESTAMP và phần còn lại làm MESSAGE. Thời gian có `Z` được so như một thời điểm, giống Logcat đọc `-v zone`. Container Log không bao giờ nhận Arrival Time.
+Log Format có sẵn "Docker" đọc tiền tố đó làm TIMESTAMP và phần còn lại làm MESSAGE. Container Log không bao giờ nhận Arrival Time.
+
+**Docker luôn ghi giờ UTC (`Z`), còn parser bỏ múi giờ và so mọi thời gian "như viết" (`parser/time.rs`, `zone_or_nothing`; L8 không chỉnh múi giờ).** Vậy thời gian của Container Log chỉ so được với Container Log khác. Quyết định của user (2026-12-19): không so được thì không merge theo thời gian.
+- Live Log Space chỉ có Container Log (một hay nhiều Device Docker): mọi Row Order đều dùng được, kể cả Time.
+- Live Log Space có Container Log cùng nguồn khác (Remote File, Logcat, Local Live File…): chỉ có Received (và File). Time hiện mờ trong công tắc Row Order với lý do "Docker writes UTC times; other sources here use their own clock", và Clock Offset không hiện vì nó chỉ áp dụng ở Time. Thêm một Container Log vào Log Space đang ở Time thì Log Space chuyển sang Received, status bar ghi lý do, và ⌘Z đưa lại như trước.
+- Compare, Time Range, Go to Time và Time Delta vẫn dùng thời gian của từng dòng như viết.
+
+Đã cân nhắc: đổi giờ UTC của Docker sang giờ địa phương của máy. Bị loại, vì đó là chỉnh múi giờ (L8), và máy ghi file kia có thể không ở múi giờ của máy này.
 
 Phần text của app sau tiền tố thường có định dạng riêng (JSON, logfmt, dòng Spring). Change này cho người dùng sửa Log Format "Docker" thành bản của mình (thêm cột sau tiền tố) bằng Log Format editor đang có. Cách lồng một Log Format bên trong (tiền tố Docker + Log Format của app) để ở câu hỏi mở 1.
 
@@ -142,7 +149,8 @@ Kubeconfig của EKS, GKE hay AKS thường dùng exec credential plugin (`aws`,
 - Lần đọc đầu lấy `tail` bằng kích thước Live Window.
 - Rời tab (rule 44): đóng luồng logs, giữ kết nối tới Device. Quay lại tab: gọi logs với `since` bằng giây của dòng cuối, bỏ các dòng trùng (cùng timestamp và cùng text) ở giây đó, vì `since` chỉ nhận giây nguyên. Đây là Resume By Time của Logcat, dùng lại `live/resume.rs`. Container Log không phải ngoại lệ luôn-đọc, nên không có dấu Watch; công tắc Watch vẫn bật được như mọi tab Live.
 - Mất kết nối tới Docker (Docker Desktop thoát, khởi động lại): Device thành "Connection lost", tự nối lại theo chu kỳ của mọi Device, rồi đọc bù như trên, có Break "disconnected".
-- Live Window và Clear như Remote File. Dòng ra khỏi Live Window không đọc lại được trong change này.
+- Live Window và Clear như Remote File.
+- **Load more** (user chọn, 2026-12-19) như Remote File (L4): đọc các dòng cũ hơn dòng đầu đang giữ bằng `until` = giây của dòng đầu và `tail` = một lô, bỏ dòng trùng ở giây biên, đặt ở trên. Docker giữ log của container qua các lần restart (json-file và local giữ cho tới khi container bị xoá; suy luận, spike xác nhận), nên Load more đi qua được các Run trước. Ranh giới của những lần restart app không thấy trực tiếp thì không biết được: các dòng đó vào Generation sớm nhất mà app biết. Load more dừng ở "recreated", vì container cũ đã bị xoá cùng log của nó, và Break trên cùng ghi "older lines left with the previous container". Mọi lần load vẫn nằm trong Live Window. Open in full không có.
 
 ### 12. Logging driver không đọc được
 
@@ -160,7 +168,8 @@ Trước khi follow, app đọc `HostConfig.LogConfig.Type` từ inspect. Nếu 
 - [Hai trang tài liệu mâu thuẫn về driver đọc được và socket mặc định trên Windows] → Spike trên Docker Desktop macOS, Docker Desktop Windows và `dockerd` Linux. Ghi kết quả vào phần "Spike results".
 - [`since` chỉ nhận giây nguyên, nên có thể lặp hoặc mất dòng trong cùng một giây] → Bỏ trùng theo (timestamp, text) trong giây đó. Hai dòng giống hệt nhau trong cùng một nano giây sẽ gộp làm một; chấp nhận được.
 - [Windows 11 Cloud PC không có ảo hoá lồng nhau thì thường không chạy được Docker Desktop] → Mục picker ghi "No Docker found". Không có cách khắc phục trong app; chỉ ghi lại.
-- [Thời gian có `Z` ghép với log local không có múi giờ] → L8: app không chỉnh múi giờ. Nếu parser coi thời gian không múi giờ là giờ địa phương thì thứ tự đúng; nếu không, chênh cả tiếng. Câu hỏi mở 2.
+- [Người dùng muốn xem Docker cạnh log server theo thời gian] → Chỉ có Received khi trộn (quyết định 7). Nếu cần hơn, một change sau có thể cho mỗi nguồn khai múi giờ của nó; ngoài phạm vi.
+- [`until` cộng `tail` có thật sự trả lô cuối của khoảng đó không] → Spike xác nhận; nếu không, Load more đọc theo khoảng thời gian lùi dần.
 - [Docker Desktop đổi đường dẫn socket giữa các phiên bản] → "Find again" trong Settings, và câu lỗi ghi rõ đường dẫn đã thử.
 - [Client tự viết thiếu sót so với `bollard`] → Fake engine phát lại byte thật ghi từ spike; client chỉ cần sáu endpoint.
 
@@ -170,8 +179,11 @@ Không có dữ liệu cũ phải chuyển. Device Docker chỉ có từ change 
 
 ## Open Questions
 
-1. **Log Format lồng nhau.** Nên có Log Format "Docker + <format>" để tiền tố Docker đi trước một Log Format sẵn có (JSON, Spring), hay để người dùng tự viết pattern đầy đủ? Lồng nhau tiện hơn, nhưng là khái niệm mới trong log-format.
-2. **Múi giờ.** Thời gian `Z` của Docker ghép với một file local ghi giờ địa phương không có múi: so như hai thời điểm (cần biết múi giờ của file local) hay so "như viết" (lệch cả tiếng)? Cần kiểm tra parser hiện tại làm gì với Logcat có `-v zone`.
-3. **Restart có nên là Generation mới không?** Quyết định 6 chọn có, cho giống Remote Command và hợp với Compare. Cái giá là số dòng bắt đầu lại từ 1 sau mỗi lần restart. Người dùng chọn.
-4. **"Follow project" có lấy cả container đã dừng không?** Ví dụ container `migrate` chạy một lần rồi thoát. Mặc định đề xuất: có.
-5. **Device mặc định có tự lưu không?** "Follow logs" lưu "Docker on This Mac" ngay lần đầu, như Browser. Có cần hỏi trước không?
+Đã trả lời (user, 2026-12-19):
+- Múi giờ: không so được thì không merge theo thời gian; trộn với nguồn khác thì chỉ có Received (quyết định 7).
+- Restart: Generation mới, số dòng bắt đầu lại; dòng cũ đọc bằng Load more (quyết định 6 và 11).
+- "Follow project" và container đã dừng: người dùng chọn bằng ô tick (quyết định 4).
+- Device: người dùng tự thêm, app không tự lưu (quyết định 1).
+
+Còn mở:
+1. **Log Format lồng nhau.** Nên có Log Format "Docker + <format>" để tiền tố Docker đi trước một Log Format sẵn có (JSON, Spring), hay để người dùng tự viết pattern đầy đủ sau tiền tố?

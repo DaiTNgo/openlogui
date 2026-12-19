@@ -10,7 +10,7 @@ The Docker Engine serves an HTTP API on a local socket (`/var/run/docker.sock` o
 
 ## Decision
 
-**Docker is a Connection Type of a Device.** A Docker Device holds a Docker Endpoint (`unix://` or `npipe://`). "Docker on This Mac" is the Device the Open picker saves for the local socket, as "Browser on This Mac" is saved for a local Chromium. This Computer stays a place that only reads files.
+**Docker is a Connection Type of a Device.** A Docker Device holds a Docker Endpoint (`unix://` or `npipe://`). The user adds it with Add Device, as any Device; the app never saves one by itself. Add Device suggests "Docker on This Mac" and fills in the local socket it finds. This Computer stays a place that only reads files.
 
 **The app speaks the Engine API and never runs `docker`.** It does not start Docker Desktop either. As with the adb server (ADR-0033), the app talks to a program the user already runs, over its local socket.
 
@@ -18,7 +18,9 @@ The Docker Engine serves an HTTP API on a local socket (`/var/run/docker.sock` o
 
 **A Container Log keeps Docker's time in its line.** Lines are read with `timestamps=1` and stored as `docker logs --timestamps` prints them; the built-in Log Format "Docker" reads the prefix as TIMESTAMP. A Container Log never takes an Arrival Time.
 
-**A Container Log is known by the container's name; each start is a Run.** Recreating a container under the same name goes on in the same source with a Break; each start opens a new Generation with a Break that gives the previous exit code. Docker keeps the log, so a Container Log follows rule 44 and catches up by time when its tab is shown again.
+**No merge by time with other sources.** Docker writes UTC, while the app compares times as written and corrects no timezone (L8). A Live Log Space of Container Logs only may use every Row Order; one that mixes Container Logs with other sources has Received and File only, and Time is greyed with the reason.
+
+**A Container Log is known by the container's name; each start is a Run.** Recreating a container under the same name goes on in the same source with a Break; each start opens a new Generation, numbered from 1 again, with a Break that gives the previous exit code. Docker keeps the log, so a Container Log follows rule 44, catches up by time when its tab is shown again, and has Load more back to the container's creation.
 
 **Only local endpoints for now.** `ssh://` and `tcp://` endpoints are refused with a pointer to an SSH Device and `docker logs -f --timestamps`. A later change may open the remote socket through an SSH Device. The endpoint is a value handed to the client, so that change adds only a kind of endpoint.
 
@@ -33,5 +35,5 @@ The Docker Engine serves an HTTP API on a local socket (`/var/run/docker.sock` o
 
 - A small HTTP/1.1 client over Unix sockets and named pipes in `log_core/src/docker/`, tested against a fake engine that replays recorded bytes, and against a real Docker in env-gated tests.
 - Without Docker running, or on a Windows Cloud PC that cannot run Docker Desktop, the app says so in one sentence and offers nothing to start.
-- Times carry a zone (`Z`); how they merge with local files written without a zone follows the parser's rule for zoned times (open question of the change).
+- Seeing Docker and a server log merged by time needs a later way to say each source's timezone; until then they are side by side in Received order.
 - Podman's compatible socket may work but is not promised.
