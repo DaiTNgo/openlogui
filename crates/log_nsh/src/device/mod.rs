@@ -122,6 +122,28 @@ impl SignIn {
     }
 }
 
+/// How an SSH Device reaches its first hop, as the form's Route section lists it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RouteChoice {
+    Direct,
+    Jump,
+    Proxy,
+    Command,
+}
+
+impl RouteChoice {
+    pub const ALL: [RouteChoice; 4] = [RouteChoice::Direct, RouteChoice::Jump, RouteChoice::Proxy, RouteChoice::Command];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            RouteChoice::Direct => "Direct",
+            RouteChoice::Jump => "Jump Server",
+            RouteChoice::Proxy => "Proxy",
+            RouteChoice::Command => "Proxy command",
+        }
+    }
+}
+
 /// Which ssh-agent an `Agent` sign-in talks to, as the form's "Agent" choice lists it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum AgentChoice {
@@ -211,8 +233,13 @@ pub struct Device {
     pub keepalive_missed: u32,
     /// The Device asks questions after signing in (a one-time code).
     pub asks: bool,
-    /// The Jump Server's name.
+    /// The Jump Server's name. The Route is one of: this, `proxy`, `command`, or none (Direct);
+    /// the form keeps at most one of them set (`Device::set_route`).
     pub jump: Option<String>,
+    /// Route › Proxy (SOCKS5, SOCKS4 or HTTP CONNECT), while it is the chosen way.
+    pub proxy: Option<log_core::remote::server::ProxySpec>,
+    /// Route › Proxy command, while it is the chosen way.
+    pub command: Option<String>,
     pub tags: Vec<String>,
     /// Paths or globs of this Device's logs (`/var/log/api/*.log`).
     pub default_logs: String,
@@ -273,6 +300,8 @@ impl Device {
             keepalive_missed: log_core::remote::server::DEFAULT_KEEPALIVE_MISSED,
             asks: false,
             jump: None,
+            proxy: None,
+            command: None,
             tags: Vec::new(),
             default_logs: String::new(),
             variables: Vec::new(),
@@ -379,6 +408,49 @@ impl Device {
     /// ADB: the Logcat it reads when nothing else is chosen: its buffers and default app.
     pub fn logcat(&self) -> LogcatSpec {
         LogcatSpec { buffers: self.logcat_buffers.clone(), packages: self.apps(), advanced: self.logcat_advanced.clone() }
+    }
+
+    /// The Route the form has chosen.
+    pub fn route_choice(&self) -> RouteChoice {
+        if self.command.is_some() {
+            RouteChoice::Command
+        } else if self.proxy.is_some() {
+            RouteChoice::Proxy
+        } else if self.jump.is_some() {
+            RouteChoice::Jump
+        } else {
+            RouteChoice::Direct
+        }
+    }
+
+    /// Chooses a Route: only the chosen way is kept (the draft of another is dropped, as Save
+    /// would). A Proxy starts as SOCKS5 on 1080 and a Proxy command empty, for the user to fill;
+    /// choosing the way already chosen changes nothing.
+    pub fn set_route(&mut self, choice: RouteChoice) {
+        if self.route_choice() == choice {
+            return;
+        }
+        self.jump = None;
+        self.proxy = None;
+        self.command = None;
+        match choice {
+            RouteChoice::Direct | RouteChoice::Jump => {}
+            RouteChoice::Proxy => {
+                self.proxy = Some(log_core::remote::server::ProxySpec { kind: Default::default(), host: String::new(), port: log_core::remote::server::ProxyKind::default().default_port(), user: String::new() })
+            }
+            RouteChoice::Command => self.command = Some(String::new()),
+        }
+    }
+
+    /// The Route this Device's own first hop takes, for a Server: a Jump Server is not here (the
+    /// Store knows the other Servers) and reads as Direct.
+    pub fn own_route(&self) -> log_core::remote::server::Route {
+        use log_core::remote::server::Route;
+        match (&self.command, &self.proxy) {
+            (Some(c), _) => Route::Command(c.clone()),
+            (None, Some(p)) => Route::Proxy(p.clone()),
+            _ => Route::Direct,
+        }
     }
 
     /// The line under the keepalive fields: after how long a silent connection counts as lost.

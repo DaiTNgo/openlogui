@@ -92,6 +92,11 @@ impl Store {
             d.keepalive_secs = s.keepalive_interval_secs;
             d.keepalive_missed = s.keepalive_max_missed;
             d.jump = s.jump_server_id.as_ref().and_then(|id| self.servers.get(id)).map(|j| j.name.clone());
+            match &s.route {
+                log_core::remote::server::Route::Proxy(p) => d.proxy = Some(p.clone()),
+                log_core::remote::server::Route::Command(c) => d.command = Some(c.clone()),
+                _ => {}
+            }
             d.tags = s.tags.clone();
             d.imported = match &s.origin {
                 Some(Origin::SshConfig { alias }) => Some(alias.clone()),
@@ -179,6 +184,22 @@ impl Store {
             if d.sign_in == SignIn::Agent && matches!(&d.agent, log_core::remote::server::AgentSocket::Path(p) if p.trim().is_empty()) {
                 return Err(Invalid::at("set-agent-socket", "Enter the path of the agent's socket"));
             }
+            if let Some(p) = &d.proxy {
+                if p.host.trim().is_empty() {
+                    return Err(Invalid::at("set-proxy-host", "Enter the proxy's address"));
+                }
+                if p.port == 0 {
+                    return Err(Invalid::at("set-proxy-port", PORT_MESSAGE));
+                }
+            }
+            if let Some(c) = &d.command {
+                if c.trim().is_empty() {
+                    return Err(Invalid::at("set-proxy-command", "Enter a Proxy command"));
+                }
+                if let Err(token) = log_core::remote::proxy_command::check_tokens(c) {
+                    return Err(Invalid::at("set-proxy-command", format!("Unknown token {token}")));
+                }
+            }
             if !log_core::remote::server::KEEPALIVE_SECS_RANGE.contains(&d.keepalive_secs) {
                 return Err(Invalid::at("set-keepalive", KEEPALIVE_SECS_MESSAGE));
             }
@@ -227,7 +248,15 @@ impl Store {
             if let Some(alias) = &d.imported {
                 s.origin = Some(Origin::SshConfig { alias: alias.clone() });
             }
-            s.jump_server_id = d.jump.as_ref().and_then(|j| self.servers.by_name(j)).map(|j| j.id.clone());
+            // One Route: the Jump Server's id is kept in both places for one version (`sync_route`).
+            s.route = d.own_route();
+            s.jump_server_id = match s.route {
+                log_core::remote::server::Route::Direct => d.jump.as_ref().and_then(|j| self.servers.by_name(j)).map(|j| j.id.clone()),
+                _ => None,
+            };
+            if let Some(id) = &s.jump_server_id {
+                s.route = log_core::remote::server::Route::Jump(id.clone());
+            }
             self.servers.save(s).map_err(|e| e.message())?;
             self.extras.push(Extra { name: d.name.clone(), kind: Kind::Ssh, default_logs: d.default_logs.clone(), agents: d.agents, variables: d.variables.clone(), ..Extra::default() });
         } else {

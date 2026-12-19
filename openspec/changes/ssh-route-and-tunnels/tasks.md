@@ -20,12 +20,12 @@
 
 ## 4. Route model and first-hop stream (log_core)
 
-- [ ] 4.1 `Server.route: Route { Direct, Jump, Proxy(ProxySpec), Command(String) }`; read `jump_server_id` into `Route::Jump`, keep writing it for one version; `servers.v2.json` backup before the first new-route or forward is written
-- [ ] 4.2 `remote::proxy`: SOCKS5 (no auth, RFC 1929 user/password), SOCKS4/4a, HTTP CONNECT with Basic auth; errors carry the proxy's reply
-- [ ] 4.3 `remote::proxy_command`: token expansion (`%h %p %r %n %%`, unknown token error), spawn per OS (from 1.2), stdin/stdout as one stream, stderr ring of 4 KB, kill the process group / Job Object on close
-- [ ] 4.4 `hub.rs`: open the first hop by Route (Direct, Proxy, Command) and pass it to `client::connect_stream`; Jump unchanged
-- [ ] 4.5 Proxy password: asked through the existing secret prompt, Keychain only when remembered
-- [ ] 4.6 Tests: SOCKS5/HTTP handshakes against an in-test proxy; Proxy command with a fake `nc`-like script; exit code and stderr in the error; child gone after disconnect
+- [x] 4.1 `Server.route: Route { Direct, Jump, Proxy(ProxySpec), Command(String) }`; read `jump_server_id` into `Route::Jump`, keep writing it for one version; `servers.v2.json` backup before the first new-route or forward is written
+- [x] 4.2 `remote::proxy`: SOCKS5 (no auth, RFC 1929 user/password), SOCKS4/4a, HTTP CONNECT with Basic auth; errors carry the proxy's reply
+- [x] 4.3 `remote::proxy_command`: token expansion (`%h %p %r %n %%`, unknown token error), spawn per OS (from 1.2), stdin/stdout as one stream, stderr ring of 4 KB, kill the process group / Job Object on close
+- [x] 4.4 `hub.rs`: open the first hop by Route (Direct, Proxy, Command) and pass it to `client::connect_stream`; Jump unchanged
+- [x] 4.5 Proxy password: asked through the existing secret prompt, Keychain only when remembered
+- [x] 4.6 Tests: SOCKS5/HTTP handshakes against an in-test proxy; Proxy command with a fake `nc`-like script; exit code and stderr in the error; child gone after disconnect
 
 ## 5. Route on the form (log_nsh)
 

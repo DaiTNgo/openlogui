@@ -187,6 +187,8 @@ fn probe_chain(d: &Device, store: &log_core::remote::server::ServerStore) -> Res
     let mut target = Server::new(&name, d.host.trim(), d.user.trim(), d.auth());
     // The draft's own agent socket, preferred key and keepalive, as the form has them.
     d.apply_to(&mut target);
+    // Its own first hop (a Proxy or a Proxy command); a Jump Server is the chain's.
+    target.route = d.own_route();
     target.name = name;
     target.host = d.host.trim().to_string();
     target.user = d.user.trim().to_string();
@@ -218,6 +220,13 @@ fn ask_secret(events: &mpsc::UnboundedSender<ConnEvent>, name: &str, sign_in: Si
     answer.blocking_recv().ok().flatten().map(|v| v.into_iter().next().unwrap_or_default())
 }
 
+/// Asks for the password of a Device's Proxy; the same dialog, and nothing is kept unless the Device remembers.
+fn ask_proxy_secret(events: &mpsc::UnboundedSender<ConnEvent>, name: &str, proxy: &str) -> Option<String> {
+    let (reply, answer) = oneshot::channel();
+    let _ = events.send(ConnEvent::Ask { title: format!("{name} asks for the password of proxy {proxy}"), prompts: vec![("Proxy password".to_string(), false)], reply });
+    answer.blocking_recv().ok().flatten().map(|v| v.into_iter().next().unwrap_or_default())
+}
+
 /// What a failed Test says, naming the step that failed: the hop (a Jump
 /// Server's name comes first), then host key, address or sign-in.
 fn probe_words(chain: &[Server], failed: Option<&TestStep>, e: &ConnectError) -> String {
@@ -229,7 +238,10 @@ fn probe_words(chain: &[Server], failed: Option<&TestStep>, e: &ConnectError) ->
         ConnectError::HostKeyChanged { .. } => "Host key changed".to_string(),
         ConnectError::Network(_) if failed.is_some_and(|s| s.kind == TestStepKind::Tcp) => {
             let why = failed.and_then(|s| s.result.as_ref().err()).map_or("", String::as_str);
-            if why.contains("refused") { format!("{} refused the connection", at.address()) } else { format!("No answer from {}", at.address()) }
+            // A Proxy or a Proxy command says its own words (its reply, its exit code and stderr).
+            if why.starts_with("Proxy") {
+                why.to_string()
+            } else if why.contains("refused") { format!("{} refused the connection", at.address()) } else { format!("No answer from {}", at.address()) }
         }
         ConnectError::AuthFailed { .. } => format!("Sign-in refused for {}", at.user),
         ConnectError::Network(m) | ConnectError::Other(m) | ConnectError::Stopped(m) => m.clone(),
@@ -274,6 +286,18 @@ impl Remote for SshRemote {
             let result = loop {
                 let r = hub.handle().block_on(hub.session_with(&store, &id, true));
                 match r {
+                    // The password of the Proxy, not in the Keychain: ask for it, then try again.
+                    Err(ConnectError::ProxyNeedsSecret { server_id, proxy, .. }) if tries < 3 => {
+                        tries += 1;
+                        match ask_proxy_secret(&events, &d.name, &proxy) {
+                            Some(secret) => {
+                                if let Some(server) = store.get(&server_id) {
+                                    hub.provide_proxy_secret(server, &secret);
+                                }
+                            }
+                            None => break Err("Cancelled".to_string()),
+                        }
+                    }
                     // A password not in the Keychain: ask for it, then try again.
                     Err(ConnectError::NeedsSecret { .. }) | Err(ConnectError::AuthFailed { .. }) if tries < 3 && d.sign_in != SignIn::Agent => {
                         tries += 1;
@@ -321,6 +345,14 @@ impl Remote for SshRemote {
             steps.lock().unwrap().clear();
             match self.hub.handle().block_on(self.hub.probe(&chain, &report)) {
                 Ok(()) => break Ok(()),
+                // The password of the Proxy: asked, and never kept by a Test.
+                Err(ConnectError::ProxyNeedsSecret { server_id, proxy, .. }) if tries < 3 => {
+                    tries += 1;
+                    let Some(secret) = ask_proxy_secret(&events, &chain[target].name, &proxy) else { break Err("Cancelled".to_string()) };
+                    let server = chain.iter().find(|s| s.id == server_id).unwrap_or(&chain[target]);
+                    self.hub.provide_proxy_secret(server, &secret);
+                    typed.push(server.id.clone());
+                }
                 // A password or passphrase not in the Keychain: ask for it, then try again.
                 Err(ConnectError::NeedsSecret { server_id, .. }) | Err(ConnectError::AuthFailed { server_name: server_id, .. }) if tries < 3 && d.sign_in != SignIn::Agent => {
                     tries += 1;

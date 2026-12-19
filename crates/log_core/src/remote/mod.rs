@@ -13,6 +13,8 @@ pub mod glob_plan;
 pub mod health;
 pub mod hub;
 pub mod known_hosts;
+pub mod proxy;
+pub mod proxy_command;
 pub mod picker_state;
 pub mod quick;
 pub mod rotated;
