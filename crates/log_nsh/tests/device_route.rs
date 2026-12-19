@@ -84,7 +84,12 @@ fn route_menu_and_route_line() {
     app.press("id:open-files").unwrap();
     until(&mut app, "the dialog", |a| shows(a, "id:add-dialog-add"));
     assert!(shows(&app, "id:set-route") && has(&app, "(host)") && has(&app, "→"), "{:?}", texts(&app));
-    assert!(has(&app, "None (direct)") && !shows(&app, "id:set-jump-none"), "the menu is closed, its trigger says None (direct)");
+    // Route is one choice of four; Direct has no menu, Jump Server shows it.
+    assert!(shows(&app, "id:set-route-direct") && shows(&app, "id:set-route-jump") && shows(&app, "id:set-route-proxy") && shows(&app, "id:set-route-command"));
+    assert!(!shows(&app, "id:set-route-menu"), "Direct has no Jump Server menu");
+    app.press("id:set-route-jump").unwrap();
+    until(&mut app, "the Jump Server trigger", |a| shows(a, "id:set-route-menu"));
+    assert!(has(&app, "Choose a Jump Server") && !shows(&app, "id:set-jump-none"), "the menu is closed, its trigger asks for a choice");
 
     // ---- The menu: None (direct) first, the Devices by name, a filter (ten SSH Devices).
     app.press("id:set-route-menu").unwrap();
@@ -113,6 +118,8 @@ fn route_menu_and_route_line() {
     // ---- A saved Device: a Device that goes through it is greyed, the menu stays open on a press of it.
     app.press("id:dev-bastion").unwrap();
     until(&mut app, "its Settings", |a| shows(a, "id:dev-settings"));
+    app.press("id:set-route-jump").unwrap();
+    until(&mut app, "the Jump Server trigger", |a| shows(a, "id:set-route-menu"));
     app.press("id:set-route-menu").unwrap();
     until(&mut app, "the menu", |a| shows(a, "id:set-jump-inner"));
     let _ = app.press("id:set-jump-inner");

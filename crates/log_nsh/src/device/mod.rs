@@ -434,7 +434,9 @@ impl Device {
         self.proxy = None;
         self.command = None;
         match choice {
-            RouteChoice::Direct | RouteChoice::Jump => {}
+            RouteChoice::Direct => {}
+            // Chosen, none picked yet: Save asks for one.
+            RouteChoice::Jump => self.jump = Some(String::new()),
             RouteChoice::Proxy => {
                 self.proxy = Some(log_core::remote::server::ProxySpec { kind: Default::default(), host: String::new(), port: log_core::remote::server::ProxyKind::default().default_port(), user: String::new() })
             }
@@ -464,9 +466,11 @@ impl Device {
             Kind::Ssh => {
                 let at = if self.user.is_empty() { self.host.clone() } else { format!("{}@{}", self.user, self.host) };
                 let port = if self.port == 22 { String::new() } else { format!(":{}", self.port) };
-                match &self.jump {
-                    Some(j) => format!("{at}{port} via {j}"),
-                    None => format!("{at}{port}"),
+                match (&self.command, &self.proxy, &self.jump) {
+                    (Some(_), _, _) => format!("{at}{port} via command"),
+                    (None, Some(p), _) => format!("{at}{port} via {} {}", p.kind.label(), p.address()),
+                    (None, None, Some(j)) if !j.is_empty() => format!("{at}{port} via {j}"),
+                    _ => format!("{at}{port}"),
                 }
             }
             Kind::Adb if self.host.is_empty() => format!("adb · USB · {}", self.adb_serial),

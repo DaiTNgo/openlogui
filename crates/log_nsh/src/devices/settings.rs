@@ -9,10 +9,10 @@
 use super::FormError;
 use super::browser::{self, Note};
 use super::form_index::Nav;
-use crate::device::{AgentChoice, Device, Invalid, Kind, SignIn, Store, free_name_by, not_kept_text, parse_vars, vars_text};
+use crate::device::{AgentChoice, Device, Invalid, RouteChoice, Kind, SignIn, Store, free_name_by, not_kept_text, parse_vars, vars_text};
 use crate::kit::*;
 use crate::state::*;
-use log_core::remote::server::AgentSocket;
+use log_core::remote::server::{AgentSocket, ProxyKind};
 use nsh_core::element::{input, overlay};
 use nsh_core::keymap::When;
 use nsh_core::overlay::{Align, Placement};
@@ -303,7 +303,7 @@ pub fn sections(w: Ws, name: String, mode: Mode, nav: &Nav) -> impl IntoElement 
     let shape = computed(move || {
         let others: Vec<String> = w.dev.list.with(|l| l.iter().filter(|o| o.kind == Kind::Ssh && o.name != n).map(|o| o.name.clone()).collect());
         let allowed = w.set.prefs.with(|p| p.switch(crate::prefs::MCP_DEVICES));
-        draft(w, &n).map(|d| (d.kind, d.sign_in, d.asks, d.agents, d.jump.clone(), d.tags.clone(), d.imported.clone(), others, allowed))
+        draft(w, &n).map(|d| (d.kind, d.sign_in, d.asks, d.agents, d.jump.clone(), d.tags.clone(), d.imported.clone(), others, allowed, d.route_choice(), d.proxy.as_ref().map(|p| p.kind), AgentChoice::of(&d.agent)))
     });
     let n = name.clone();
     dynamic(move || {
@@ -889,15 +889,119 @@ fn route_hops(list: &[Device], d: &Device, this: &str) -> Vec<Vec<(String, bool)
         vec![(format!("{}@{}:{}", d.user, d.host, d.port), false)]
     };
     let mut hops = vec![vec![(this.to_string(), false)]];
+    // A Proxy is a hop of the line; a Proxy command is one too, said as the Device row says it.
+    if let Some(p) = &d.proxy {
+        hops.push(vec![(if p.host.trim().is_empty() { format!("{} (proxy)", p.kind.label()) } else { format!("{} {}:{}", p.kind.label(), p.host.trim(), p.port) }, false)]);
+    } else if d.command.is_some() {
+        hops.push(vec![("via command".to_string(), false)]);
+    }
     hops.extend(jumps);
     hops.push(last);
     hops
 }
 
-/// Route (SSH): a Jump Server, or none: a menu under its trigger (None (direct) first, then the SSH
+/// Route (SSH): one of Direct, Jump Server, Proxy, Proxy command (ADR-0045), then what the chosen
+/// way needs, and the route line.
+fn route(v: View, w: Ws, n: &str, d: &Device) -> View {
+    let choice = d.route_choice();
+    let ways = RouteChoice::ALL
+        .iter()
+        .map(|&c| {
+            let k = n.to_string();
+            let id = format!("set-route-{}", match c {
+                RouteChoice::Direct => "direct",
+                RouteChoice::Jump => "jump",
+                RouteChoice::Proxy => "proxy",
+                RouteChoice::Command => "command",
+            });
+            (c.label().to_string(), choice == c, id, Box::new(move || edit(w, &k, |d| d.set_route(c))) as Box<dyn Fn()>)
+        })
+        .collect();
+    let v = v.child(section("Route")).child(segments(ways));
+    match choice {
+        RouteChoice::Direct => v.child(route_line(w, n)),
+        RouteChoice::Jump => jump_route(v, w, n, d),
+        RouteChoice::Proxy => proxy_route(v, w, n, d).child(route_line(w, n)),
+        RouteChoice::Command => command_route(v, w, n).child(route_line(w, n)),
+    }
+}
+
+/// Route › Proxy: its type (SOCKS5, SOCKS4, HTTP), host, port, user; the password is asked.
+fn proxy_route(v: View, w: Ws, n: &str, d: &Device) -> View {
+    let kind = d.proxy.as_ref().map(|p| p.kind).unwrap_or_default();
+    let kinds = [ProxyKind::Socks5, ProxyKind::Socks4, ProxyKind::Http]
+        .iter()
+        .map(|&k| {
+            let name = n.to_string();
+            (
+                k.label().to_string(),
+                kind == k,
+                format!("set-proxy-{}", k.label().to_lowercase()),
+                Box::new(move || {
+                    edit(w, &name, |d| {
+                        if let Some(p) = d.proxy.as_mut() {
+                            // The port follows the type while it still holds the old type's usual one.
+                            if p.port == p.kind.default_port() {
+                                p.port = k.default_port();
+                            }
+                            p.kind = k;
+                        }
+                    })
+                }) as Box<dyn Fn()>,
+            )
+        })
+        .collect();
+    v.child(view().pt(px(sp::MD)).child(segments(kinds)))
+        .child(view().flex_row().gap(px(sp::LG)).pt(px(sp::SM)).items_end()
+            .child(field_hint(w, n, "Proxy host", "set-proxy-host", true, "proxy.corp", |d| d.proxy.as_ref().map(|p| p.host.clone()).unwrap_or_default(), |d, s| {
+                if let Some(p) = d.proxy.as_mut() {
+                    p.host = s.to_string();
+                }
+            }))
+            .child(field(w, n, "Port", "set-proxy-port", true, |d| d.proxy.as_ref().map(|p| p.port.to_string()).unwrap_or_default(), |d, s| {
+                if let Some(p) = d.proxy.as_mut() {
+                    p.port = port_of(s);
+                }
+            })))
+        .child(field_hint(w, n, "User (optional)", "set-proxy-user", true, "", |d| d.proxy.as_ref().map(|p| p.user.clone()).unwrap_or_default(), |d, s| {
+            if let Some(p) = d.proxy.as_mut() {
+                p.user = s.to_string();
+            }
+        }))
+        .child(text("With a user, the proxy's password is asked when connecting; kept in the Keychain only if you say so there.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get())).pt(px(sp::SM)))
+}
+
+/// Route › Proxy command: the command, as OpenSSH's `ProxyCommand`, and what it means.
+fn command_route(v: View, w: Ws, n: &str) -> View {
+    v.child(view().pt(px(sp::MD)).child(field_hint(w, n, "Command", "set-proxy-command", true, "ssh -W %h:%p gw.corp", |d| d.command.clone().unwrap_or_default(), |d, s| d.command = Some(s.to_string()))))
+        .child(text("Runs on this computer each time this Device connects; its input and output carry the SSH connection. %h host, %p port, %r user, %n the host as typed, %% a %.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::WARN_TEXT.get())).pt(px(sp::SM)).test_id("set-proxy-command-note"))
+}
+
+/// The route line: this computer, the proxy or command or Jump Servers, then the Device.
+fn route_line(w: Ws, n: &str) -> impl IntoElement {
+    let nr = n.to_string();
+    dynamic(move || {
+        let Some(d) = draft(w, &nr) else { return view() };
+        let hops = w.dev.list.with(|l| route_hops(l, &d, crate::os_words::this_computer_here()));
+        let mut row = view().flex_row().flex_wrap().items_center().gap(px(sp::SM)).pt(px(sp::SM)).test_id("set-route");
+        for (i, hop) in hops.into_iter().enumerate() {
+            if i > 0 {
+                row = row.child(mono("→").text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())));
+            }
+            let mut one = view().flex_row();
+            for (t, faint) in hop {
+                one = one.child(mono(t).text_size(px(font::SM)).text_color(rgb(if faint { pal::FAINT.get() } else { pal::MUTED.get() })));
+            }
+            row = row.child(one);
+        }
+        row
+    })
+}
+
+/// Route › Jump Server: a Jump Server, or none: a menu under its trigger (None (direct) first, then the SSH
 /// Devices by name with their `user@host`, a filter when there are many; the ones that would loop
 /// are greyed), and the route line from addresses.
-fn route(v: View, w: Ws, n: &str, d: &Device) -> View {
+fn jump_route(v: View, w: Ws, n: &str, d: &Device) -> View {
     let key = n.to_string();
     let open = w.dev.route_menu;
     if open.with_untracked(|o| o.as_deref() == Some(n)) {
@@ -906,6 +1010,7 @@ fn route(v: View, w: Ws, n: &str, d: &Device) -> View {
     let anchor = element_ref();
     let current = match &d.jump {
         None => ("None (direct)".to_string(), String::new()),
+        Some(j) if j.is_empty() => ("Choose a Jump Server".to_string(), String::new()),
         Some(j) => (j.clone(), w.dev.list.with_untracked(|l| l.iter().find(|o| o.name == *j).map(hop_at).unwrap_or_default())),
     };
     let kt = key.clone();
@@ -1023,24 +1128,7 @@ fn route(v: View, w: Ws, n: &str, d: &Device) -> View {
             .child(card.child(rows))
     });
 
-    let nr = n.to_string();
-    let line = dynamic(move || {
-        let Some(d) = draft(w, &nr) else { return view() };
-        let hops = w.dev.list.with(|l| route_hops(l, &d, crate::os_words::this_computer_here()));
-        let mut row = view().flex_row().flex_wrap().items_center().gap(px(sp::SM)).pt(px(sp::SM)).test_id("set-route");
-        for (i, hop) in hops.into_iter().enumerate() {
-            if i > 0 {
-                row = row.child(mono("→").text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())));
-            }
-            let mut one = view().flex_row();
-            for (t, faint) in hop {
-                one = one.child(mono(t).text_size(px(font::SM)).text_color(rgb(if faint { pal::FAINT.get() } else { pal::MUTED.get() })));
-            }
-            row = row.child(one);
-        }
-        row
-    });
-    v.child(section("Route")).child(view().child(trigger).child(menu)).child(line).child(super::jump_new::panel(w, n))
+    v.child(view().pt(px(sp::MD)).child(trigger).child(menu)).child(route_line(w, n)).child(super::jump_new::panel(w, n))
 }
 
 /// Default Logs: paths or globs ticked when the Device is opened without a path.

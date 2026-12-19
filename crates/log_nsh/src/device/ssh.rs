@@ -876,6 +876,17 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_proxy_or_command_says_its_own_words() {
+        let store = log_core::remote::server::ServerStore::default();
+        let chain = probe_chain(&draft("10.0.0.5"), &store).unwrap();
+        let step = |why: &str| TestStep { hop: 0, server_name: "lab-1".into(), kind: TestStepKind::Tcp, result: Err(why.into()), elapsed: Duration::ZERO };
+        let cmd = "Proxy command exited 255: ssh: connect to host gw.corp port 22: Connection refused";
+        assert_eq!(probe_words(&chain, Some(&step(cmd)), &ConnectError::Network(cmd.into())), cmd);
+        let http = "Proxy proxy.corp:8080 refused: 407 Proxy Authentication Required";
+        assert_eq!(probe_words(&chain, Some(&step(http)), &ConnectError::Network(http.into())), http);
+    }
+
+    #[test]
     fn a_failed_test_names_its_step() {
         let store = log_core::remote::server::ServerStore::default();
         let chain = probe_chain(&draft("10.0.0.5"), &store).unwrap();

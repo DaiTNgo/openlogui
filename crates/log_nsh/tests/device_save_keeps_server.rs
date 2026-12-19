@@ -57,5 +57,51 @@ fn save_with_no_edit_changes_nothing_and_a_tag_edit_keeps_the_agent() {
     assert_eq!((web1.keepalive_interval_secs, web1.keepalive_max_missed), (15, 4));
     assert_eq!(web1.tags, vec!["prod".to_string(), "edge".to_string()]);
     assert!(web1.remember_secret && web1.origin.is_some());
+
+    // Each Route round-trips through the form's Device: Direct, Jump Server, Proxy, Proxy command;
+    // choosing one drops the draft of another.
+    use log_core::remote::server::{ProxyKind, ProxySpec, Route};
+    use log_nsh::device::{Device, Kind, RouteChoice};
+    let mut d = Device::new("routed", Kind::Ssh);
+    d.host = "10.0.1.9".into();
+    d.user = "ops".into();
+    let saved = |store: &Store| store.devices().into_iter().find(|d| d.name == "routed").unwrap();
+
+    d.set_route(RouteChoice::Command);
+    d.command = Some("ssh -W %h:%p gw.corp".into());
+    store.put("", &d).unwrap();
+    let back = saved(&store);
+    assert_eq!((back.route_choice(), back.command.as_deref(), back.jump.clone()), (RouteChoice::Command, Some("ssh -W %h:%p gw.corp"), None));
+
+    let mut d = back;
+    d.set_route(RouteChoice::Proxy);
+    assert_eq!((d.command.clone(), d.proxy.as_ref().map(|p| p.port)), (None, Some(1080)), "choosing Proxy drops the command draft");
+    d.proxy = Some(ProxySpec { kind: ProxyKind::Http, host: "proxy.corp".into(), port: 8080, user: "bob".into() });
+    store.put("routed", &d).unwrap();
+    let back = saved(&store);
+    assert_eq!(back.route_choice(), RouteChoice::Proxy);
+    assert_eq!(back.proxy, d.proxy);
+    let file = ServerStore::load(&root.join("cfg/servers.json"));
+    assert!(matches!(file.by_name("routed").unwrap().route, Route::Proxy(_)));
+    assert!(root.join("cfg/servers.v2.json").exists(), "the old file was kept before the first Proxy was written");
+
+    let mut d = back;
+    d.set_route(RouteChoice::Jump);
+    assert_eq!(store.put("routed", &d).unwrap_err(), "Choose a Jump Server", "chosen, none picked");
+    d.jump = Some("web1".into());
+    store.put("routed", &d).unwrap();
+    let back = saved(&store);
+    assert_eq!((back.route_choice(), back.jump.as_deref(), back.proxy.is_none()), (RouteChoice::Jump, Some("web1"), true));
+
+    let mut d = back;
+    d.set_route(RouteChoice::Direct);
+    store.put("routed", &d).unwrap();
+    let file = ServerStore::load(&root.join("cfg/servers.json"));
+    let routed = file.by_name("routed").unwrap();
+    assert_eq!((routed.route.clone(), routed.jump_server_id.clone()), (Route::Direct, None));
+
+    d.set_route(RouteChoice::Command);
+    d.command = Some("nc %h %x".into());
+    assert_eq!(store.put("routed", &d).unwrap_err(), "Unknown token %x");
     let _ = std::fs::remove_dir_all(&root);
 }

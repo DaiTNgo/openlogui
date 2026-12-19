@@ -184,6 +184,9 @@ impl Store {
             if d.sign_in == SignIn::Agent && matches!(&d.agent, log_core::remote::server::AgentSocket::Path(p) if p.trim().is_empty()) {
                 return Err(Invalid::at("set-agent-socket", "Enter the path of the agent's socket"));
             }
+            if d.jump.as_deref() == Some("") {
+                return Err(Invalid::at("set-route-menu", "Choose a Jump Server"));
+            }
             if let Some(p) = &d.proxy {
                 if p.host.trim().is_empty() {
                     return Err(Invalid::at("set-proxy-host", "Enter the proxy's address"));

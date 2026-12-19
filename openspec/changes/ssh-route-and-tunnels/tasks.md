@@ -29,11 +29,11 @@
 
 ## 5. Route on the form (log_nsh)
 
-- [ ] 5.1 Route section: Direct / Jump Server / Proxy / Proxy command (one choice); Proxy fields (type, host, port, user, password); Proxy command field with token check on Save
-- [ ] 5.2 "via command" on the Device row and tab route line
-- [ ] 5.3 Test (Test button) shows proxy refusal and Proxy command exit/stderr text
-- [ ] 5.4 MCP: refuse connect / reconnect / test of a Device whose route chain has a Proxy command, with the error text; agents cannot change Route
-- [ ] 5.5 Tests: form round-trip of each Route; MCP refusal including through a Jump Server
+- [x] 5.1 Route section: Direct / Jump Server / Proxy / Proxy command (one choice); Proxy fields (type, host, port, user, password); Proxy command field with token check on Save
+- [x] 5.2 "via command" on the Device row and tab route line
+- [x] 5.3 Test (Test button) shows proxy refusal and Proxy command exit/stderr text
+- [x] 5.4 MCP: refuse connect / reconnect / test of a Device whose route chain has a Proxy command, with the error text; agents cannot change Route
+- [x] 5.5 Tests: form round-trip of each Route; MCP refusal including through a Jump Server
 
 ## 6. Port forwards (ticket 05)
 

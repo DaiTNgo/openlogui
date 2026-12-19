@@ -82,11 +82,42 @@ pub fn check(p: &Prefs, level: Level, device: Option<&str>, devices: &[Device]) 
     }
 }
 
-/// [`check`] on the window's settings and Devices now (on the UI thread).
-/// Called before every MCP call that changes something.
+/// Whether connecting `name` runs a Proxy command on this computer: its own Route is one, or
+/// the Route of a Jump Server in its chain (ADR-0045).
+pub fn runs_command(devices: &[Device], name: &str) -> bool {
+    let mut cur = Some(name);
+    for _ in 0..=devices.len() {
+        let Some(d) = cur.and_then(|n| devices.iter().find(|d| d.name == n)) else { return false };
+        if d.command.is_some() {
+            return true;
+        }
+        cur = d.jump.as_deref().filter(|j| !j.is_empty());
+    }
+    false
+}
+
+/// Why an agent may not connect, reconnect or Test `name`: its route chain runs a command the
+/// user wrote on this computer, and only the user starts that. `Ok` for a Device that is
+/// `connected` (reading what the user connected, running nothing new) or that runs none.
+pub fn command_refusal(devices: &[Device], name: &str, connected: bool) -> Result<(), String> {
+    if !connected && runs_command(devices, name) {
+        return Err(format!("Device \"{name}\" runs a command on this computer to connect (its Route is a Proxy command, or goes through one): only the user connects it, in the app"));
+    }
+    Ok(())
+}
+
+/// [`check`] on the window's settings and Devices now (on the UI thread), and the Proxy command
+/// rule. Called before every MCP call that changes something.
 pub fn gate(w: Ws, level: Level, device: Option<&str>) -> Result<(), String> {
     let p = w.set.prefs.get_untracked();
-    w.dev.list.with_untracked(|l| check(&p, level, device, l))
+    w.dev.list.with_untracked(|l| check(&p, level, device, l))?;
+    if level == Level::Devices {
+        if let Some(name) = device {
+            let connected = w.dev.rt_of(name).conn == crate::devices::Conn::On;
+            w.dev.list.with_untracked(|l| command_refusal(l, name, connected))?;
+        }
+    }
+    Ok(())
 }
 
 /// The settings agents never change: every key of Settings › Agents (MCP
@@ -117,6 +148,12 @@ pub fn device_change_allowed(old: Option<&Device>, new: &Device) -> Result<(), S
     if new.agents != old.is_some_and(|o| o.agents) {
         return Err(format!("\"Agents may use this Device\" of \"{}\": {USER_ONLY}", new.name));
     }
+    // A Proxy command is a command run on this computer: only the user sets or changes the Route
+    // that holds one or a proxy (ADR-0045).
+    let (old_command, old_proxy) = old.map_or((None, None), |o| (o.command.as_ref(), o.proxy.as_ref()));
+    if new.command.as_ref() != old_command || new.proxy.as_ref() != old_proxy {
+        return Err(format!("Route of \"{}\": {USER_ONLY}", new.name));
+    }
     Ok(())
 }
 
@@ -137,6 +174,28 @@ mod tests {
         p.set(prefs::MCP_CONTROL, control.to_string());
         p.set(prefs::MCP_DEVICES, devices.to_string());
         p
+    }
+
+    #[test]
+    fn an_agent_never_connects_a_device_whose_route_runs_a_command() {
+        let mut bastion = dev("bastion", true);
+        bastion.command = Some("ssh -W %h:%p gw".into());
+        let mut db = dev("db", true);
+        db.jump = Some("bastion".into());
+        let plain = dev("plain", true);
+        let all = [bastion.clone(), db, plain];
+        for name in ["bastion", "db"] {
+            let why = command_refusal(&all, name, false).unwrap_err();
+            assert!(why.contains(&format!("\"{name}\"")) && why.contains("runs a command on this computer"), "{why}");
+            assert_eq!(command_refusal(&all, name, true), Ok(()), "one the user connected is read, not started");
+        }
+        assert_eq!(command_refusal(&all, "plain", false), Ok(()));
+        // A loop in the chain does not hang.
+        let mut a = dev("a", true);
+        a.jump = Some("b".into());
+        let mut b = dev("b", true);
+        b.jump = Some("a".into());
+        assert!(!runs_command(&[a, b], "a"));
     }
 
     #[test]
@@ -192,5 +251,10 @@ mod tests {
         renamed.host = "10.0.0.2".into();
         assert_eq!(device_change_allowed(Some(&off), &renamed), Ok(()));
         assert_eq!(device_change_allowed(None, &off), Ok(()));
+        let mut routed = off.clone();
+        routed.command = Some("nc %h %p".into());
+        assert!(device_change_allowed(Some(&off), &routed).unwrap_err().contains("Route"));
+        assert!(device_change_allowed(None, &routed).is_err());
+        assert_eq!(device_change_allowed(Some(&routed), &routed), Ok(()));
     }
 }
