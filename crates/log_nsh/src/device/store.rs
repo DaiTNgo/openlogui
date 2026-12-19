@@ -85,6 +85,12 @@ impl Store {
                 AuthMethod::Agent { .. } => (SignIn::Agent, String::new(), s.needs_sign_in_prompt),
                 AuthMethod::KeyboardInteractive => (SignIn::Password, String::new(), true),
             };
+            if let AuthMethod::Agent { socket, preferred_key } = &s.auth {
+                d.agent = socket.clone();
+                d.preferred_key = preferred_key.clone().unwrap_or_default();
+            }
+            d.keepalive_secs = s.keepalive_interval_secs;
+            d.keepalive_missed = s.keepalive_max_missed;
             d.jump = s.jump_server_id.as_ref().and_then(|id| self.servers.get(id)).map(|j| j.name.clone());
             d.tags = s.tags.clone();
             d.imported = match &s.origin {
@@ -199,24 +205,17 @@ impl Store {
         let old_server = self.servers.by_name(old_name).cloned();
         self.extras.retain(|e| e.name != old_name);
         if d.kind == Kind::Ssh {
-            let auth = d.auth();
             let copied = from.and_then(|f| self.servers.by_name(f)).cloned().map(|mut c| {
                 c.id = String::new();
                 c.origin = None;
                 c.remember_secret = false;
                 c
             });
-            let mut s = old_server.clone().or(copied).unwrap_or_else(|| Server::new(&d.name, &d.host, &d.user, auth.clone()));
-            s.name = d.name.clone();
-            s.host = d.host.clone();
-            s.user = d.user.clone();
-            s.port = d.port;
-            s.auth = auth;
+            let mut s = old_server.clone().or(copied).unwrap_or_else(|| Server::new(&d.name, &d.host, &d.user, d.auth()));
+            d.apply_to(&mut s);
             if let Some(alias) = &d.imported {
                 s.origin = Some(Origin::SshConfig { alias: alias.clone() });
             }
-            s.needs_sign_in_prompt = d.asks;
-            s.tags = d.tags.clone();
             s.jump_server_id = d.jump.as_ref().and_then(|j| self.servers.by_name(j)).map(|j| j.id.clone());
             self.servers.save(s).map_err(|e| e.message())?;
             self.extras.push(Extra { name: d.name.clone(), kind: Kind::Ssh, default_logs: d.default_logs.clone(), agents: d.agents, variables: d.variables.clone(), ..Extra::default() });

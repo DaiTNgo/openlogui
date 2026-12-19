@@ -135,6 +135,15 @@ pub struct Device {
     pub sign_in: SignIn,
     /// The key file, when `sign_in` is `Key`.
     pub key_path: String,
+    /// The ssh-agent socket, when `sign_in` is `Agent` (kept as loaded, so an imported
+    /// `IdentityAgent` survives Save).
+    pub agent: log_core::remote::server::AgentSocket,
+    /// "Use only this key" of an `Agent` sign-in: a `.pub` path or a `SHA256:` fingerprint
+    /// (empty: every key the agent holds).
+    pub preferred_key: String,
+    /// Seconds between keepalives, and unanswered keepalives before the connection counts as lost.
+    pub keepalive_secs: u32,
+    pub keepalive_missed: u32,
     /// The Device asks questions after signing in (a one-time code).
     pub asks: bool,
     /// The Jump Server's name.
@@ -193,6 +202,10 @@ impl Device {
             server_id: None,
             sign_in: SignIn::Agent,
             key_path: String::new(),
+            agent: Default::default(),
+            preferred_key: String::new(),
+            keepalive_secs: log_core::remote::server::DEFAULT_KEEPALIVE_SECS,
+            keepalive_missed: log_core::remote::server::DEFAULT_KEEPALIVE_MISSED,
             asks: false,
             jump: None,
             tags: Vec::new(),
@@ -238,11 +251,36 @@ impl Device {
     pub fn auth(&self) -> log_core::remote::server::AuthMethod {
         use log_core::remote::server::AuthMethod;
         match self.sign_in {
-            SignIn::Agent => AuthMethod::Agent { socket: Default::default(), preferred_key: None },
+            SignIn::Agent => {
+                let key = self.preferred_key.trim();
+                AuthMethod::Agent { socket: self.agent.clone(), preferred_key: (!key.is_empty()).then(|| key.to_string()) }
+            }
             SignIn::Key => AuthMethod::Key { path: self.key_path.clone() },
             SignIn::Password if self.asks => AuthMethod::KeyboardInteractive,
             SignIn::Password => AuthMethod::Password,
         }
+    }
+
+    /// Writes into `s` only the fields the SSH form edits: name, host, user, port, sign-in (with
+    /// agent and key), the questions after it, keepalive and tags. Every other field of the
+    /// Server (its id, where it was imported from, what is remembered, a group) stays as it is,
+    /// so opening the form and saving it with no edit changes nothing. The Jump Server is the
+    /// Store's to set: it needs the other Servers.
+    pub fn apply_to(&self, s: &mut log_core::remote::server::Server) {
+        s.name = self.name.clone();
+        s.host = self.host.clone();
+        s.user = self.user.clone();
+        s.port = self.port;
+        // A keyboard-interactive Server shows as "asks" whatever its flag says; unchanged, it
+        // keeps the flag it had.
+        let stays_interactive = matches!(s.auth, log_core::remote::server::AuthMethod::KeyboardInteractive) && self.auth() == s.auth;
+        s.auth = self.auth();
+        if !stays_interactive {
+            s.needs_sign_in_prompt = self.asks;
+        }
+        s.keepalive_interval_secs = self.keepalive_secs;
+        s.keepalive_max_missed = self.keepalive_missed;
+        s.tags = self.tags.clone();
     }
 
     /// ADB: its default app (the Device Variable `package`) as written,

@@ -179,7 +179,7 @@ pub struct Server {
     /// Unanswered keepalives before the connection counts as lost
     /// (`KEEPALIVE_MISSED_RANGE`).
     #[serde(default = "default_keepalive_missed")]
-    pub(crate) keepalive_max_missed: u32,
+    pub keepalive_max_missed: u32,
     /// The Server Group it is listed under.
     #[serde(default)]
     pub(crate) group: Option<String>,
@@ -194,20 +194,24 @@ pub struct Server {
 }
 
 /// Allowed keepalive intervals, in seconds.
-pub(crate) const KEEPALIVE_SECS_RANGE: std::ops::RangeInclusive<u32> = 5..=300;
+pub const KEEPALIVE_SECS_RANGE: std::ops::RangeInclusive<u32> = 5..=300;
 /// Allowed numbers of missed keepalives.
-pub(crate) const KEEPALIVE_MISSED_RANGE: std::ops::RangeInclusive<u32> = 1..=10;
+pub const KEEPALIVE_MISSED_RANGE: std::ops::RangeInclusive<u32> = 1..=10;
 
 fn default_port() -> u16 {
     22
 }
 
+/// The keepalive a new Server starts with.
+pub const DEFAULT_KEEPALIVE_SECS: u32 = 30;
+pub const DEFAULT_KEEPALIVE_MISSED: u32 = 3;
+
 fn default_keepalive_secs() -> u32 {
-    30
+    DEFAULT_KEEPALIVE_SECS
 }
 
 fn default_keepalive_missed() -> u32 {
-    3
+    DEFAULT_KEEPALIVE_MISSED
 }
 
 impl Server {

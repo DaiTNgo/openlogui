@@ -1,14 +1,14 @@
 ## 1. Domain and spike
 
-- [ ] 1.1 Write ADR-0045 (SSH Route and Port Forwards follow the SSH tools; Proxy command is the second exception to ADR-0039; agents never trigger it); mark ADR-0010's "ProxyCommand not supported" as replaced and add the exception note to ADR-0039
+- [x] 1.1 Write ADR-0045 (SSH Route and Port Forwards follow the SSH tools; Proxy command is the second exception to ADR-0039; agents never trigger it); mark ADR-0010's "ProxyCommand not supported" as replaced and add the exception note to ADR-0039
 - [ ] 1.2 Spike on Windows (Cloud PC): how Win32-OpenSSH runs `ProxyCommand` (`cmd.exe /c` or direct spawn) for `ssh -W %h:%p gw` and `ncat %h %p`; record the result in design.md D3 and close its open question
-- [ ] 1.3 Update `CONTEXT.md`: Device (Route, Port Forward), Jump Server (one Route choice), new terms Proxy, Proxy Command, Port Forward; MCP Server's "Allow devices" exception
+- [x] 1.3 Update `CONTEXT.md`: Device (Route, Port Forward), Jump Server (one Route choice), new terms Proxy, Proxy Command, Port Forward; MCP Server's "Allow devices" exception
 
 ## 2. Save keeps the Server (ticket 01, part 1)
 
-- [ ] 2.1 Replace `Device::auth()` with `Device::apply_to(&mut Server)` that writes only the form's fields; `Store::save` starts from the saved Server or its copy
-- [ ] 2.2 Load the agent socket, preferred key and keepalive into `Device` (`store.rs` load path)
-- [ ] 2.3 Test: every `Server` field round-trips through load → Save with no edit; imported `IdentityAgent` survives a tag edit
+- [x] 2.1 Replace `Device::auth()` with `Device::apply_to(&mut Server)` that writes only the form's fields; `Store::save` starts from the saved Server or its copy
+- [x] 2.2 Load the agent socket, preferred key and keepalive into `Device` (`store.rs` load path)
+- [x] 2.3 Test: every `Server` field round-trips through load → Save with no edit; imported `IdentityAgent` survives a tag edit
 
 ## 3. Sign-in options and keepalive on the form (tickets 01, 02)
 

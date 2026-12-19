@@ -48,6 +48,10 @@ The daily loop it leaves is slow: listen to service A, stop, listen to service B
 - stdout and stderr arrive merged through the pty: no Stream column.
 - An interactive `ssh` session in the Log Terminal is logged as text, remote prompts included; the panel offers to save the host as an SSH Device.
 
+## Exception 2026-12-19: the Proxy command of a Device's Route
+
+[ADR-0045](0045-ssh-route-and-port-forwards-follow-the-ssh-tools-and-a-proxy-command-is-the-second-exception.md) adds a second thing the app runs on this computer: the Proxy command the user wrote in an SSH Device's Route, each time that Device connects. Agents never trigger it, and nothing runs it at app start.
+
 ## Spike results (2026-12-19, macOS arm64, zsh 5.9, `/bin/bash` 3.2)
 
 What ran for real, in a pty, through the code of `log_core::terminal` (`tests/terminal_shell.rs`, `tests/terminal_session.rs`):
