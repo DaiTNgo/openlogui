@@ -8,6 +8,7 @@ pub mod compress;
 pub mod copy;
 pub mod download;
 pub mod estimate;
+pub mod forward;
 pub mod full_read;
 pub mod glob_plan;
 pub mod health;
@@ -28,6 +29,7 @@ pub mod ssh_import;
 
 pub use command::{PresetFields, Refused, check_advanced, split_args};
 pub use command::shell_quote;
+pub use forward::{ForwardManager, RuleState};
 pub use hub::{ConnectError, RemoteHub, TestStep, TestStepKind};
 pub use session::{ExecEvent, ExecOutput, ExecStream, RemoteSession, ShellInput, ShellOutput};
 pub use known_hosts::{HostKeyStatus, KnownHosts};

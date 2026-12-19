@@ -101,6 +101,8 @@ pub struct RemoteHub {
     runs: Arc<AtomicUsize>,
     /// Bytes received on the SFTP channels.
     sftp_bytes: Arc<AtomicU64>,
+    /// The destinations of the Remote Port Forward rules that are on, per Server id.
+    remote_targets: Mutex<HashMap<String, super::forward::RemoteTargets>>,
     /// Held while one Server is being connected, so files that ask at the
     /// same time share one session (and one host key question).
     connecting: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
@@ -132,9 +134,25 @@ impl RemoteHub {
             health: HealthBoard::new(),
             runs: Arc::default(),
             sftp_bytes: Arc::default(),
+            remote_targets: Mutex::default(),
             connecting: Mutex::default(),
         });
         (hub, requests)
+    }
+
+    /// Where the Remote rules of `server_id` send what the server forwards (by listening port).
+    pub(super) fn remote_targets(&self, server_id: &str) -> super::forward::RemoteTargets {
+        self.remote_targets.lock().unwrap().entry(server_id.to_string()).or_default().clone()
+    }
+
+    /// The Server's live shared session, without connecting one.
+    pub(super) async fn current_session(&self, server_id: &str) -> Option<Arc<RemoteSession>> {
+        self.live_session(server_id).await
+    }
+
+    /// Whether the Server waits for the user to sign in (Sign-in Prompts), so nothing connects it by itself.
+    pub(super) fn waits_for_sign_in(&self, server: &Server) -> bool {
+        self.needs_sign_in_prompt(server)
     }
 
     /// The Sign-in Prompts to show the user (answer each through `reply`).
@@ -435,6 +453,8 @@ impl RemoteHub {
                 known: self.known_hosts.clone(),
                 prompts: self.prompts.clone(),
                 refused: refused.clone(),
+                // Only the target of the chain gets the connections of its Remote rules.
+                remote_targets: (i + 1 == chain.len()).then(|| self.remote_targets(target_id)),
             };
             let started = Instant::now();
             let connecting = match hops.last() {

@@ -38,12 +38,12 @@
 ## 6. Port forwards (ticket 05)
 
 - [x] 6.1 `Server.forwards: Vec<Forward>` (kind, bind address and port, destination, label); validation (ports, destination required for Local/Remote)
-- [ ] 6.2 `remote::forward` manager: holds a session lease while any rule is on; Local listener → `direct-tcpip`; Remote `tcpip-forward` + handler's forwarded channels → connect here; Dynamic SOCKS5 server (CONNECT only)
-- [ ] 6.3 Port in use / server refusal turn the rule off with the reason; one failing rule leaves the others
+- [x] 6.2 `remote::forward` manager: holds a session lease while any rule is on; Local listener → `direct-tcpip`; Remote `tcpip-forward` + handler's forwarded channels → connect here; Dynamic SOCKS5 server (CONNECT only)
+- [x] 6.3 Port in use / server refusal turn the rule off with the reason; one failing rule leaves the others
 - [ ] 6.4 Reconnect: rules show "reconnecting" and reopen; Sign-in Prompt Devices show "waiting for sign-in"; Disconnect turns all rules off; quitting closes all
-- [ ] 6.5 Form: Port forwards section (list, Add rule, edit, delete, non-loopback warning); Device tab: switches and state per rule, which rules hold the Device
+- [x] 6.5 Form: Port forwards section (list, Add rule, edit, delete, non-loopback warning); Device tab: switches and state per rule, which rules hold the Device
 - [ ] 6.6 All rules off at app start; switching a rule on connects the Device through the normal Connect path
-- [ ] 6.7 Tests: Local and Dynamic tunnels against the local test sshd (env-gated), port-in-use, lease kept with no Log Space, last rule off releases it
+- [x] 6.7 Tests: Local and Dynamic tunnels against the local test sshd (env-gated), port-in-use, lease kept with no Log Space, last rule off releases it
 
 ## 7. Import from ~/.ssh/config
 
