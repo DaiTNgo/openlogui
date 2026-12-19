@@ -12,11 +12,11 @@
 
 ## 3. Sign-in options and keepalive on the form (tickets 01, 02)
 
-- [ ] 3.1 Sign in › ssh-agent: Agent choice per OS (macOS / Linux / Windows lists), Other socket… path field
-- [ ] 3.2 "Use only this key" field with Browse… at `~/.ssh` (reuse `ssh_fill::key_row`), `.pub` path or `SHA256:` fingerprint
-- [ ] 3.3 Test probe and connect use the chosen socket and key
-- [ ] 3.4 Connection section: "Keepalive every" and "Lost after" with range checks and the "counts as lost after N s" line; make `keepalive_max_missed` reachable from log_nsh
-- [ ] 3.5 Tests: form choice → `AgentSocket`; keepalive range refusal; values saved and reloaded
+- [x] 3.1 Sign in › ssh-agent: Agent choice per OS (macOS / Linux / Windows lists), Other socket… path field
+- [x] 3.2 "Use only this key" field with Browse… at `~/.ssh` (reuse `ssh_fill::key_row`), `.pub` path or `SHA256:` fingerprint
+- [x] 3.3 Test probe and connect use the chosen socket and key
+- [x] 3.4 Connection section: "Keepalive every" and "Lost after" with range checks and the "counts as lost after N s" line; make `keepalive_max_missed` reachable from log_nsh
+- [x] 3.5 Tests: form choice → `AgentSocket`; keepalive range refusal; values saved and reloaded
 
 ## 4. Route model and first-hop stream (log_core)
 

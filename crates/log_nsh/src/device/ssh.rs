@@ -185,9 +185,12 @@ fn probe_chain(d: &Device, store: &log_core::remote::server::ServerStore) -> Res
     Store::validate_reach(d).map_err(|e| e.message)?;
     let name = if d.name.trim().is_empty() { d.host.trim().to_string() } else { d.name.clone() };
     let mut target = Server::new(&name, d.host.trim(), d.user.trim(), d.auth());
+    // The draft's own agent socket, preferred key and keepalive, as the form has them.
+    d.apply_to(&mut target);
+    target.name = name;
+    target.host = d.host.trim().to_string();
+    target.user = d.user.trim().to_string();
     target.id = format!("probe-{}", PROBES.fetch_add(1, Ordering::SeqCst) + 1);
-    target.port = d.port;
-    target.needs_sign_in_prompt = d.asks;
     let mut chain = vec![target];
     let mut next = match &d.jump {
         Some(j) => Some(store.by_name(j).ok_or_else(|| format!("Jump Server {j} is gone"))?.id.clone()),
@@ -824,6 +827,20 @@ mod tests {
         let mut no_port = draft("10.0.0.5");
         no_port.port = 0;
         assert_eq!(probe_chain(&no_port, &store).unwrap_err(), PORT_MESSAGE);
+    }
+
+    #[test]
+    fn a_test_uses_the_chosen_agent_key_and_keepalive() {
+        use log_core::remote::server::AgentSocket;
+        let store = log_core::remote::server::ServerStore::default();
+        let mut d = draft("10.0.0.5");
+        d.agent = AgentSocket::Secretive;
+        d.preferred_key = "SHA256:abc".into();
+        d.keepalive_secs = 15;
+        d.keepalive_missed = 4;
+        let chain = probe_chain(&d, &store).unwrap();
+        assert_eq!(chain[0].auth, AuthMethod::Agent { socket: AgentSocket::Secretive, preferred_key: Some("SHA256:abc".into()) });
+        assert_eq!((chain[0].keepalive_interval_secs, chain[0].keepalive_max_missed), (15, 4));
     }
 
     #[test]

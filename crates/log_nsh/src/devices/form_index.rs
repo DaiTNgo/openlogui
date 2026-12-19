@@ -31,7 +31,7 @@ type Entry = (&'static str, &'static str, usize);
 /// which sections the index lists per kind; an entry whose section the body did not make is left out.
 pub fn entries(kind: Kind) -> &'static [(&'static str, &'static str)] {
     match kind {
-        Kind::Ssh => &[("Connection", "Connect with"), ("Sign in", "Sign in"), ("Route", "Route"), ("Default Logs", "Default Logs"), ("Variables", "Variables"), ("Tags", "Tags"), ("Agents", "Agents")],
+        Kind::Ssh => &[("Connection", "Connect with"), ("Sign in", "Sign in"), ("Route", "Route"), ("Keepalive", "Keepalive"), ("Default Logs", "Default Logs"), ("Variables", "Variables"), ("Tags", "Tags"), ("Agents", "Agents")],
         Kind::Telnet => &[("Connection", "Connect with"), ("Log command", "Log command"), ("Default Logs", "Default Logs"), ("Variables", "Variables"), ("Tags", "Tags"), ("Agents", "Agents")],
         Kind::Serial => &[("Connection", "Connect with"), ("Default Logs", "Default Logs"), ("Variables", "Variables"), ("Tags", "Tags"), ("Agents", "Agents")],
         Kind::Browser => &[("Connection", "Connect with"), ("Browser", "Browser program"), ("Tags", "Tags"), ("Agents", "Agents")],

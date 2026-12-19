@@ -175,6 +175,17 @@ impl Store {
                 return Err(Invalid::at("set-user", "Enter a user"));
             }
         }
+        if d.kind == Kind::Ssh {
+            if d.sign_in == SignIn::Agent && matches!(&d.agent, log_core::remote::server::AgentSocket::Path(p) if p.trim().is_empty()) {
+                return Err(Invalid::at("set-agent-socket", "Enter the path of the agent's socket"));
+            }
+            if !log_core::remote::server::KEEPALIVE_SECS_RANGE.contains(&d.keepalive_secs) {
+                return Err(Invalid::at("set-keepalive", KEEPALIVE_SECS_MESSAGE));
+            }
+            if !log_core::remote::server::KEEPALIVE_MISSED_RANGE.contains(&d.keepalive_missed) {
+                return Err(Invalid::at("set-keepalive-missed", KEEPALIVE_MISSED_MESSAGE));
+            }
+        }
         if d.kind == Kind::Adb && d.adb_serial.trim().is_empty() && d.host.trim().is_empty() {
             return Err(Invalid::at("set-adb-serial", "Enter a serial (USB) or an address (Wi-Fi)"));
         }
@@ -396,6 +407,46 @@ mod tests {
         assert_eq!(store().validate("", &d), Err(Invalid::at("set-name", "A Device needs a name")));
         assert_eq!(Store::validate_reach(&ssh("", "ops", 22)), Err(Invalid::at("set-host", HOST_MESSAGE)));
         assert_eq!(Store::validate_reach(&ssh("10.0.0.9", "ops", 0)), Err(Invalid::at("set-port", PORT_MESSAGE)));
+    }
+
+    #[test]
+    fn keepalive_outside_its_range_is_refused_with_the_range() {
+        use log_core::remote::server::AgentSocket;
+        let s = store();
+        let mut d = ssh("10.0.0.9", "ops", 22);
+        d.keepalive_secs = 2;
+        assert_eq!(s.validate("", &d), Err(Invalid::at("set-keepalive", "Keepalive must be 5–300 s")));
+        d.keepalive_secs = 15;
+        d.keepalive_missed = 11;
+        assert_eq!(s.validate("", &d), Err(Invalid::at("set-keepalive-missed", KEEPALIVE_MISSED_MESSAGE)));
+        d.keepalive_missed = 4;
+        assert_eq!(s.validate("", &d), Ok(()));
+        assert_eq!(d.keepalive_line(), "A silent connection counts as lost after 60 s");
+        d.agent = AgentSocket::Path(" ".into());
+        assert_eq!(s.validate("", &d), Err(Invalid::at("set-agent-socket", "Enter the path of the agent's socket")));
+    }
+
+    #[test]
+    fn the_agent_choice_becomes_the_socket_and_the_key_the_preferred_key() {
+        use log_core::remote::server::{AgentSocket, AuthMethod};
+        let mut d = ssh("10.0.0.9", "ops", 22);
+        d.agent = AgentChoice::Secretive.socket(&d.agent);
+        d.preferred_key = " ~/.ssh/work.pub ".into();
+        assert_eq!(d.auth(), AuthMethod::Agent { socket: AgentSocket::Secretive, preferred_key: Some("~/.ssh/work.pub".into()) });
+        d.agent = AgentChoice::Other.socket(&d.agent);
+        d.agent = AgentSocket::Path("/run/agent.sock".into());
+        d.preferred_key.clear();
+        assert_eq!(d.auth(), AuthMethod::Agent { socket: AgentSocket::Path("/run/agent.sock".into()), preferred_key: None });
+        assert_eq!(AgentChoice::Other.socket(&d.agent), AgentSocket::Path("/run/agent.sock".into()), "Other keeps the typed path");
+    }
+
+    #[test]
+    fn the_agent_choices_follow_the_os() {
+        use crate::picker::Platform;
+        let labels = |p| AgentChoice::for_os(p).iter().map(|c| c.label()).collect::<Vec<_>>();
+        assert_eq!(labels(Platform::MacOs), ["System", "1Password", "Secretive", "Other socket…"]);
+        assert_eq!(labels(Platform::Linux), ["System", "1Password", "Other socket…"]);
+        assert_eq!(labels(Platform::Windows), ["System", "1Password", "Pageant"]);
     }
 
     #[test]

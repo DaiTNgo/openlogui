@@ -122,6 +122,71 @@ impl SignIn {
     }
 }
 
+/// Which ssh-agent an `Agent` sign-in talks to, as the form's "Agent" choice lists it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AgentChoice {
+    System,
+    OnePassword,
+    Secretive,
+    Pageant,
+    /// "Other socket…": a path typed in.
+    Other,
+}
+
+impl AgentChoice {
+    pub fn label(self) -> &'static str {
+        match self {
+            AgentChoice::System => "System",
+            AgentChoice::OnePassword => "1Password",
+            AgentChoice::Secretive => "Secretive",
+            AgentChoice::Pageant => "Pageant",
+            AgentChoice::Other => "Other socket…",
+        }
+    }
+
+    /// What the form lists on `os`: macOS System, 1Password, Secretive, Other socket…; Linux
+    /// System, 1Password, Other socket…; Windows System, 1Password, Pageant (ADR-0010: the
+    /// presets of Windows are pipes, so "Other socket…" is not offered there).
+    pub fn for_os(os: crate::picker::Platform) -> &'static [AgentChoice] {
+        use crate::picker::Platform;
+        match os {
+            Platform::MacOs => &[AgentChoice::System, AgentChoice::OnePassword, AgentChoice::Secretive, AgentChoice::Other],
+            Platform::Linux => &[AgentChoice::System, AgentChoice::OnePassword, AgentChoice::Other],
+            Platform::Windows => &[AgentChoice::System, AgentChoice::OnePassword, AgentChoice::Pageant],
+        }
+    }
+
+    pub fn of(socket: &log_core::remote::server::AgentSocket) -> AgentChoice {
+        use log_core::remote::server::AgentSocket as S;
+        match socket {
+            S::System => AgentChoice::System,
+            S::OnePassword => AgentChoice::OnePassword,
+            S::Secretive => AgentChoice::Secretive,
+            S::Pageant => AgentChoice::Pageant,
+            S::Path(_) => AgentChoice::Other,
+        }
+    }
+
+    /// The socket this choice stands for; "Other socket…" keeps the path already typed.
+    pub fn socket(self, current: &log_core::remote::server::AgentSocket) -> log_core::remote::server::AgentSocket {
+        use log_core::remote::server::AgentSocket as S;
+        match self {
+            AgentChoice::System => S::System,
+            AgentChoice::OnePassword => S::OnePassword,
+            AgentChoice::Secretive => S::Secretive,
+            AgentChoice::Pageant => S::Pageant,
+            AgentChoice::Other => match current {
+                S::Path(p) => S::Path(p.clone()),
+                _ => S::Path(String::new()),
+            },
+        }
+    }
+}
+
+/// Said for a keepalive interval outside 5–300 s, and for a miss count outside 1–10.
+pub const KEEPALIVE_SECS_MESSAGE: &str = "Keepalive must be 5–300 s";
+pub const KEEPALIVE_MISSED_MESSAGE: &str = "Lost after must be 1–10 missed";
+
 /// One saved Device, as the dock and the Device tab show it.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Device {
@@ -314,6 +379,11 @@ impl Device {
     /// ADB: the Logcat it reads when nothing else is chosen: its buffers and default app.
     pub fn logcat(&self) -> LogcatSpec {
         LogcatSpec { buffers: self.logcat_buffers.clone(), packages: self.apps(), advanced: self.logcat_advanced.clone() }
+    }
+
+    /// The line under the keepalive fields: after how long a silent connection counts as lost.
+    pub fn keepalive_line(&self) -> String {
+        format!("A silent connection counts as lost after {} s", self.keepalive_secs.saturating_mul(self.keepalive_missed))
     }
 
     /// Where it is reached, as the status bar writes it.

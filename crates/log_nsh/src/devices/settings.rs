@@ -9,9 +9,10 @@
 use super::FormError;
 use super::browser::{self, Note};
 use super::form_index::Nav;
-use crate::device::{Device, Invalid, Kind, SignIn, Store, free_name_by, not_kept_text, parse_vars, vars_text};
+use crate::device::{AgentChoice, Device, Invalid, Kind, SignIn, Store, free_name_by, not_kept_text, parse_vars, vars_text};
 use crate::kit::*;
 use crate::state::*;
+use log_core::remote::server::AgentSocket;
 use nsh_core::element::{input, overlay};
 use nsh_core::keymap::When;
 use nsh_core::overlay::{Align, Placement};
@@ -324,7 +325,7 @@ fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
     let v = name_row(v, w, &n);
     let mut v = address(v, w, &n, &d);
     if d.kind == Kind::Ssh {
-        v = route(sign_in(v, w, &n, &d), w, &n, &d);
+        v = keepalive(route(sign_in(v, w, &n, &d), w, &n, &d), w, &n);
         v = test_row(v, w, &n);
     }
     if d.kind == Kind::Telnet {
@@ -724,7 +725,7 @@ fn sign_in(v: View, w: Ws, n: &str, d: &Device) -> View {
         .collect();
     let mut v = v.child(section("Sign in")).child(segments(ways));
     v = v.child(view().min_h(px(sp::SM + HINT_LINE_H)).test_id("set-signin-note").child(match d.sign_in {
-        SignIn::Agent => view().pt(px(sp::SM)).child(text("The private key stays in the agent; the app only asks it to sign.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get()))),
+        SignIn::Agent => agent_part(w, n, d),
         SignIn::Key => view()
             .pt(px(sp::MD))
             .gap(px(sp::XS))
@@ -751,6 +752,74 @@ fn sign_in(v: View, w: Ws, n: &str, d: &Device) -> View {
             .child(switch(d.asks))
             .child(view().flex_1().min_w(px(0.0)).child(ui("Device asks more questions after sign-in").text_color(rgb(pal::FG.get()))).child(view().test_id("set-asks-line").child(text(line).font_family(SANS).text_size(px(font::SM)).text_color(rgb(color))))),
     )
+}
+
+/// Sign in › ssh-agent: which agent (the choices of this OS, "Other socket…" with its path) and
+/// "Use only this key" (a `.pub` path, with Browse… at `~/.ssh`, or a `SHA256:` fingerprint).
+fn agent_part(w: Ws, n: &str, d: &Device) -> View {
+    let mut choices: Vec<AgentChoice> = AgentChoice::for_os(crate::picker::Platform::current()).to_vec();
+    // An agent the form of this OS does not list (an import from another machine) stays seen.
+    let now = AgentChoice::of(&d.agent);
+    if !choices.contains(&now) {
+        choices.push(now);
+    }
+    let items = choices
+        .into_iter()
+        .map(|c| {
+            let n = n.to_string();
+            let id = format!("set-agent-{}", c.label().to_lowercase().trim_end_matches('…').trim().replace(' ', "-"));
+            (c.label().to_string(), now == c, id, Box::new(move || edit(w, &n, |d| d.agent = c.socket(&d.agent))) as Box<dyn Fn()>)
+        })
+        .collect();
+    let mut v = view().pt(px(sp::MD)).gap(px(sp::XS)).child(ui("Agent").text_color(rgb(pal::FG2.get()))).child(segments(items));
+    if now == AgentChoice::Other {
+        v = v.child(field_hint(
+            w,
+            n,
+            "Socket",
+            "set-agent-socket",
+            true,
+            "/path/to/agent.sock",
+            |d| match &d.agent {
+                AgentSocket::Path(p) => p.clone(),
+                _ => String::new(),
+            },
+            |d, s| d.agent = AgentSocket::Path(s.to_string()),
+        ));
+    }
+    v.child(super::ssh_fill::preferred_key_row(
+        w,
+        n,
+        field_hint(w, n, "Use only this key", "set-preferred-key", true, "~/.ssh/work.pub or SHA256:…", |d| d.preferred_key.clone(), |d, s| d.preferred_key = s.to_string()),
+    ))
+    .child(text("Empty: the app tries every key the agent holds. The private key stays in the agent; the app only asks it to sign.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get())))
+}
+
+/// A number field's text as a number: digits only, anything else is 0, which the form refuses
+/// with the field's range (never a number the user did not type).
+pub(super) fn number_of(s: &str) -> u32 {
+    let s = s.trim();
+    if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
+        return 0;
+    }
+    s.parse().unwrap_or(0)
+}
+
+/// Keepalive (SSH): "Keepalive every N s" and "Lost after N missed", and what they make together.
+fn keepalive(v: View, w: Ws, n: &str) -> View {
+    let nl = n.to_string();
+    v.child(section("Keepalive"))
+        .child(
+            view()
+                .flex_row()
+                .gap(px(sp::LG))
+                .child(field(w, n, "Keepalive every (s)", "set-keepalive", true, |d| d.keepalive_secs.to_string(), |d, s| d.keepalive_secs = number_of(s)))
+                .child(field(w, n, "Lost after (missed)", "set-keepalive-missed", true, |d| d.keepalive_missed.to_string(), |d, s| d.keepalive_missed = number_of(s))),
+        )
+        .child(view().test_id("set-keepalive-line").child(dynamic(move || {
+            let line = draft(w, &nl).map(|d| d.keepalive_line()).unwrap_or_default();
+            text(line).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get()))
+        })))
 }
 
 /// The Jump Server menu and its trigger share this width: room for a name and its `user@host`.
