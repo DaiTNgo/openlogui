@@ -66,6 +66,8 @@ pub struct SshRemote {
     asks: Arc<Mutex<HashMap<String, mpsc::UnboundedSender<ConnEvent>>>>,
     /// The SFTP session of Files, by Server id: one per Device, not one per request.
     browse: Mutex<HashMap<String, Browse>>,
+    /// The Port Forward rules that are on.
+    forwards: Arc<log_core::remote::ForwardManager>,
 }
 
 impl SshRemote {
@@ -110,7 +112,8 @@ impl SshRemote {
                 let _ = req.reply.send(answer.blocking_recv().unwrap_or(None));
             }
         });
-        SshRemote { hub, asks, browse: Mutex::default() }
+        let forwards = log_core::remote::ForwardManager::new(hub.clone());
+        SshRemote { hub, asks, browse: Mutex::default(), forwards }
     }
 
     fn session(&self, d: &Device) -> Result<Arc<RemoteSession>, String> {
@@ -382,6 +385,29 @@ impl Remote for SshRemote {
             }
         }
         result.map(|()| format!("Signed in as {}", chain[target].user))
+    }
+
+    fn forward_on(&self, d: &Device, rule: &log_core::remote::server::Forward) -> Result<(), String> {
+        let id = d.server_id.clone().ok_or("Not an SSH Device")?;
+        let store = Arc::new(Store::load().servers);
+        self.hub.handle().block_on(self.forwards.switch_on(store, &id, rule.clone()))
+    }
+
+    fn forward_off(&self, d: &Device, rule_id: &str) {
+        if let Some(id) = &d.server_id {
+            self.hub.handle().block_on(self.forwards.switch_off(id, rule_id));
+        }
+    }
+
+    fn forward_off_all(&self, d: &Device) {
+        if let Some(id) = &d.server_id {
+            self.hub.handle().block_on(self.forwards.switch_off_all(id));
+        }
+    }
+
+    fn forward_states(&self, d: &Device) -> Vec<(String, log_core::remote::RuleState)> {
+        let Some(id) = &d.server_id else { return Vec::new() };
+        self.forwards.on_rules(id).into_iter().filter_map(|r| self.forwards.state(id, &r).map(|s| (r, s))).collect()
     }
 
     fn disconnect(&self, d: &Device) {

@@ -37,6 +37,10 @@ pub struct FakeRemote {
     follows: Mutex<Vec<FakeFollow>>,
     /// The Devices whose connection was ended ([`Remote::disconnect`]), in order.
     pub disconnected: Mutex<Vec<String>>,
+    /// The Port Forward rules on, by Device name and rule id.
+    forwards_on: Mutex<std::collections::BTreeMap<(String, String), log_core::remote::RuleState>>,
+    /// Listening ports something else uses: a rule on one of them stays off ("Port N is in use").
+    busy_ports: Mutex<std::collections::HashSet<u16>>,
     /// Each file or command followed, with the Starting Time asked, oldest first.
     pub starts: Mutex<Vec<(String, Option<String>)>>,
     /// The Devices signed in to (a host with `pw` in it asks a password the first time).
@@ -672,6 +676,16 @@ impl FakeRemote {
 
     /// What a Test of the Device at `host` (an ADB Device: its serial, or `host:port`) says, in
     /// place of what its words say.
+    /// A listening port something else uses.
+    pub fn port_busy(&self, port: u16) {
+        self.busy_ports.lock().unwrap().insert(port);
+    }
+
+    /// What a rule is doing now (a reconnect under way, a sign-in waited for).
+    pub fn rule_is(&self, device: &str, rule_id: &str, state: log_core::remote::RuleState) {
+        self.forwards_on.lock().unwrap().insert((device.to_string(), rule_id.to_string()), state);
+    }
+
     pub fn probe_says(&self, host: &str, result: Result<String, String>) {
         self.probe_says.lock().unwrap().insert(host.to_string(), result);
     }
@@ -882,6 +896,29 @@ impl Remote for FakeRemote {
             }
         }
         Ok(format!("Signed in as {}", d.user))
+    }
+
+    fn forward_on(&self, d: &Device, rule: &log_core::remote::server::Forward) -> Result<(), String> {
+        if let Some(why) = rule.problem() {
+            return Err(why.to_string());
+        }
+        if self.busy_ports.lock().unwrap().contains(&rule.bind_port) && rule.kind != log_core::remote::server::ForwardKind::Remote {
+            return Err(format!("Port {} is in use", rule.bind_port));
+        }
+        self.forwards_on.lock().unwrap().insert((d.name.clone(), rule.id.clone()), log_core::remote::RuleState::On);
+        Ok(())
+    }
+
+    fn forward_off(&self, d: &Device, rule_id: &str) {
+        self.forwards_on.lock().unwrap().remove(&(d.name.clone(), rule_id.to_string()));
+    }
+
+    fn forward_off_all(&self, d: &Device) {
+        self.forwards_on.lock().unwrap().retain(|(n, _), _| n != &d.name);
+    }
+
+    fn forward_states(&self, d: &Device) -> Vec<(String, log_core::remote::RuleState)> {
+        self.forwards_on.lock().unwrap().iter().filter(|((n, _), _)| n == &d.name).map(|((_, r), s)| (r.clone(), s.clone())).collect()
     }
 
     fn disconnect(&self, d: &Device) {

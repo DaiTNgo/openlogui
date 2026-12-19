@@ -1,6 +1,6 @@
 # 02: SSH: keepalive cannot be changed from the form
 
-**Status:** ready-for-agent
+**Status:** resolved by the OpenSpec change `ssh-route-and-tunnels` (2026-12-20)
 
 ## What happens
 

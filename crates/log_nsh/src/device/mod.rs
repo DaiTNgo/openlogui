@@ -240,6 +240,8 @@ pub struct Device {
     pub proxy: Option<log_core::remote::server::ProxySpec>,
     /// Route › Proxy command, while it is the chosen way.
     pub command: Option<String>,
+    /// Its Port Forward rules (SSH). Whether one is on is not kept here: see `Remote::forward_states`.
+    pub forwards: Vec<log_core::remote::server::Forward>,
     pub tags: Vec<String>,
     /// Paths or globs of this Device's logs (`/var/log/api/*.log`).
     pub default_logs: String,
@@ -302,6 +304,7 @@ impl Device {
             jump: None,
             proxy: None,
             command: None,
+            forwards: Vec::new(),
             tags: Vec::new(),
             default_logs: String::new(),
             variables: Vec::new(),
@@ -374,6 +377,21 @@ impl Device {
         }
         s.keepalive_interval_secs = self.keepalive_secs;
         s.keepalive_max_missed = self.keepalive_missed;
+        s.forwards = self.forwards.clone();
+        // A rule written in the form has no id until saved: `f1`, `f2`… the first free.
+        let mut n = 0;
+        for i in 0..s.forwards.len() {
+            if s.forwards[i].id.is_empty() {
+                let id = loop {
+                    n += 1;
+                    let id = format!("f{n}");
+                    if !s.forwards.iter().any(|f| f.id == id) {
+                        break id;
+                    }
+                };
+                s.forwards[i].id = id;
+            }
+        }
         s.tags = self.tags.clone();
     }
 

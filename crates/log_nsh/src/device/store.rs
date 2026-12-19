@@ -97,6 +97,7 @@ impl Store {
                 log_core::remote::server::Route::Command(c) => d.command = Some(c.clone()),
                 _ => {}
             }
+            d.forwards = s.forwards.clone();
             d.tags = s.tags.clone();
             d.imported = match &s.origin {
                 Some(Origin::SshConfig { alias }) => Some(alias.clone()),
@@ -202,6 +203,9 @@ impl Store {
                 if let Err(token) = log_core::remote::proxy_command::check_tokens(c) {
                     return Err(Invalid::at("set-proxy-command", format!("Unknown token {token}")));
                 }
+            }
+            if let Some(f) = d.forwards.iter().find(|f| f.problem().is_some()) {
+                return Err(Invalid::at("set-forwards", format!("{}: {}", f.summary(), f.problem().unwrap_or_default())));
             }
             if !log_core::remote::server::KEEPALIVE_SECS_RANGE.contains(&d.keepalive_secs) {
                 return Err(Invalid::at("set-keepalive", KEEPALIVE_SECS_MESSAGE));

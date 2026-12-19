@@ -12,7 +12,7 @@ use super::form_index::Nav;
 use crate::device::{AgentChoice, Device, Invalid, RouteChoice, Kind, SignIn, Store, free_name_by, not_kept_text, parse_vars, vars_text};
 use crate::kit::*;
 use crate::state::*;
-use log_core::remote::server::{AgentSocket, ProxyKind};
+use log_core::remote::server::{AgentSocket, Forward, ForwardKind, ProxyKind};
 use nsh_core::element::{input, overlay};
 use nsh_core::keymap::When;
 use nsh_core::overlay::{Align, Placement};
@@ -303,7 +303,7 @@ pub fn sections(w: Ws, name: String, mode: Mode, nav: &Nav) -> impl IntoElement 
     let shape = computed(move || {
         let others: Vec<String> = w.dev.list.with(|l| l.iter().filter(|o| o.kind == Kind::Ssh && o.name != n).map(|o| o.name.clone()).collect());
         let allowed = w.set.prefs.with(|p| p.switch(crate::prefs::MCP_DEVICES));
-        draft(w, &n).map(|d| (d.kind, d.sign_in, d.asks, d.agents, d.jump.clone(), d.tags.clone(), d.imported.clone(), others, allowed, d.route_choice(), d.proxy.as_ref().map(|p| p.kind), AgentChoice::of(&d.agent)))
+        draft(w, &n).map(|d| (d.kind, d.sign_in, d.asks, d.agents, d.jump.clone(), d.tags.clone(), d.imported.clone(), others, allowed, d.route_choice(), d.proxy.as_ref().map(|p| p.kind), (AgentChoice::of(&d.agent), d.forwards.iter().map(|f| f.kind).collect::<Vec<_>>())))
     });
     let n = name.clone();
     dynamic(move || {
@@ -325,7 +325,7 @@ fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
     let v = name_row(v, w, &n);
     let mut v = address(v, w, &n, &d);
     if d.kind == Kind::Ssh {
-        v = keepalive(route(sign_in(v, w, &n, &d), w, &n, &d), w, &n);
+        v = port_forwards(keepalive(route(sign_in(v, w, &n, &d), w, &n, &d), w, &n), w, &n, &d);
         v = test_row(v, w, &n);
     }
     if d.kind == Kind::Telnet {
@@ -820,6 +820,124 @@ fn keepalive(v: View, w: Ws, n: &str) -> View {
             let line = draft(w, &nl).map(|d| d.keepalive_line()).unwrap_or_default();
             text(line).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get()))
         })))
+}
+
+/// The warning under a rule that listens beyond this computer.
+pub(super) const EXPOSED_WARNING: &str = "Anyone on your network can use this tunnel";
+
+/// Port forwards (SSH): the rules of this Device, one row each (type, listening address and port,
+/// destination, a label), "Add rule", and a warning under a rule that listens beyond this
+/// computer. Whether a rule is on is not here: the Device tab switches them (they are all off at
+/// app start).
+fn port_forwards(v: View, w: Ws, n: &str, d: &Device) -> View {
+    let mut v = v.child(section_help("Port forwards", "Rules are switched on from the Device tab and are all off when the app starts. A rule that is on keeps the Device connected."));
+    for (i, f) in d.forwards.iter().enumerate() {
+        v = v.child(forward_row(w, n, i, f.kind, &f.id));
+    }
+    let k = n.to_string();
+    v.child(view().pt(px(sp::MD)).child(super::tab::button("Add rule", "set-fwd-add", false, move || edit(w, &k, |d| d.forwards.push(Forward::new(ForwardKind::Local))))))
+}
+
+fn forward_row(w: Ws, n: &str, i: usize, kind: ForwardKind, id: &str) -> View {
+    let kinds = ForwardKind::ALL
+        .iter()
+        .map(|&k| {
+            let name = n.to_string();
+            (k.label().to_string(), kind == k, format!("set-fwd-{i}-{}", k.label().to_lowercase()), Box::new(move || edit(w, &name, |d| change_kind(d, i, k))) as Box<dyn Fn()>)
+        })
+        .collect();
+    let del = n.to_string();
+    let nw = n.to_string();
+    let mut fields = view().flex_row().gap(px(sp::LG)).child(rule_field(w, n, i, if kind == ForwardKind::Remote { "Listen on (server)" } else { "Listen on" }, "bind-addr", if kind == ForwardKind::Remote { "server default" } else { "127.0.0.1" }, |f| f.bind_addr.clone(), |f, s| f.bind_addr = s.trim().to_string()));
+    fields = fields.child(rule_field(w, n, i, "Port", "bind-port", "", |f| if f.bind_port == 0 { String::new() } else { f.bind_port.to_string() }, |f, s| f.bind_port = port_of(s)));
+    let mut second = view().flex_row().gap(px(sp::LG));
+    if kind.has_destination() {
+        second = second
+            .child(rule_field(w, n, i, if kind == ForwardKind::Remote { "To (here)" } else { "To (from the server)" }, "dest-host", "db.internal", |f| f.dest_host.clone(), |f, s| f.dest_host = s.trim().to_string()))
+            .child(rule_field(w, n, i, "Port", "dest-port", "", |f| if f.dest_port == 0 { String::new() } else { f.dest_port.to_string() }, |f, s| f.dest_port = port_of(s)));
+    } else {
+        second = second.child(text("A SOCKS5 proxy: each program names where it goes.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get())));
+    }
+    second = second.child(rule_field(w, n, i, "Label", "label", "optional", |f| f.label.clone(), |f, s| f.label = s.to_string()));
+    // A rule saved has a switch here too (it uses the saved rule: Save first to switch an edited one).
+    let mut head = view().flex_row().items_center().gap(px(sp::LG)).child(segments(kinds));
+    if !id.is_empty() && n != ADDING {
+        head = head.child(super::forwards::switch_cell(w, n, id));
+    }
+    view()
+        .gap(px(sp::XS))
+        .pb(px(sp::LG))
+        .child(head.child(super::tab::button("Delete", &format!("set-fwd-{i}-delete"), false, move || edit(w, &del, |d| {
+            if i < d.forwards.len() {
+                d.forwards.remove(i);
+            }
+        }))))
+        .child(fields)
+        .child(second)
+        .child(view().test_id(&format!("set-fwd-{i}-warn")).child(dynamic(move || {
+            let exposed = draft(w, &nw).and_then(|d| d.forwards.get(i).map(Forward::is_exposed)).unwrap_or(false);
+            if exposed { view().child(text(EXPOSED_WARNING).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::WARN_TEXT.get()))) } else { view() }
+        })))
+}
+
+/// A rule becomes another kind: the address it listens on goes back to that kind's default (a
+/// Remote rule's is the server's, empty), and Dynamic drops its destination.
+fn change_kind(d: &mut Device, i: usize, kind: ForwardKind) {
+    let Some(f) = d.forwards.get_mut(i) else { return };
+    if f.kind == kind {
+        return;
+    }
+    f.kind = kind;
+    f.bind_addr = kind.default_bind().to_string();
+    if !kind.has_destination() {
+        f.dest_host.clear();
+        f.dest_port = 0;
+    }
+}
+
+/// One text field of rule `i` of the draft, following the draft as the form's other fields do.
+#[allow(clippy::too_many_arguments)]
+fn rule_field(w: Ws, name: &str, i: usize, label: &str, part: &str, placeholder: &str, get: fn(&Forward) -> String, set: fn(&mut Forward, &str)) -> View {
+    let n = name.to_string();
+    let read = move |d: &Device| d.forwards.get(i).map(get).unwrap_or_default();
+    let value = signal(draft(w, name).map(|d| read(&d)).unwrap_or_default());
+    let nf = name.to_string();
+    effect(move || {
+        let Some(d) = draft(w, &nf) else { return };
+        let cur = read(&d);
+        let mut probe = d;
+        if let Some(f) = probe.forwards.get_mut(i) {
+            set(f, &value.get_untracked());
+        }
+        if read(&probe) != cur {
+            value.set(cur);
+        }
+    });
+    let mut input = input()
+        .h(px(size::SMALL_BAR_H))
+        .px(px(sp::MD))
+        .rounded(px(radius::MD))
+        .border_1()
+        .border_color(rgb(pal::LINE.get()))
+        .bg(rgb(pal::BG.get()))
+        .font_family(mono_family())
+        .text_size(px(font::MD))
+        .label(label.to_string())
+        .value(value)
+        .on_change(move |s: &str| {
+            value.set(s.to_string());
+            let typed = s.to_string();
+            edit(w, &n, move |d| {
+                if let Some(f) = d.forwards.get_mut(i) {
+                    set(f, &typed);
+                }
+            });
+        })
+        .test_id(&format!("set-fwd-{i}-{part}"));
+    if !placeholder.is_empty() {
+        input = input.placeholder(placeholder.to_string());
+    }
+    view().flex_1().gap(px(sp::XS)).child(ui(label.to_string()).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get()))).child(input)
 }
 
 /// The Jump Server menu and its trigger share this width: room for a name and its `user@host`.
