@@ -148,7 +148,7 @@ pub(crate) fn key_cap(keys: impl IntoReactive<SharedString>) -> View {
 /// `inset` is the search field's look (a little off both sides, rounded track), otherwise the tab bar's (edge to edge).
 /// `id` is the track's test id. nsh's `Progress` has no test id for the indicator, so the old `loading-bar-fill` id is gone.
 pub(crate) fn loading_bar(id: &str, pct: u8, min: u8, inset: bool, label: impl Into<SharedString>) -> View {
-    use nsh_core::element::{Style, StyleRefinement};
+    use nsh_core::element::StyleRefinement;
     let track = StyleRefinement::default().size_full().bg(theme().line_soft());
     let track = if inset { track.rounded_xs() } else { track };
     let indicator = StyleRefinement::default().h_full().rounded_xs().bg(theme().primary);
@@ -159,8 +159,8 @@ pub(crate) fn loading_bar(id: &str, pct: u8, min: u8, inset: bool, label: impl I
             .bottom(px(0.0))
             .h_0p5()
             .pointer_events(PointerEvents::None)
-            .track_style(Style::from(track))
-            .indicator_style(Style::from(indicator)),
+            .track_style(move |_| track)
+            .indicator_style(move |_| indicator),
         label.into(),
     )
     .test_id(id);

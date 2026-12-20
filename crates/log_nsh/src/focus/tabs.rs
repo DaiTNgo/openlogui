@@ -1314,7 +1314,9 @@ mod tests {
     #[test]
     fn the_find_bar_always_says_a_number() {
         // No Find: the lines listed.
-        assert_eq!(count_text(false, false, None, 0, 1204, 1204), "1 204 lines");
+        // The number is grouped as the user's locale writes it, so the test says it the same way.
+        let n = crate::kit::grouped(1204);
+        assert_eq!(count_text(false, false, None, 0, 1204, 1204), format!("{n} lines"));
         assert_eq!(count_text(false, true, None, 0, 1, 1), "1 line");
         assert_eq!(count_text(false, false, None, 0, 0, 0), "0 lines");
         // Find, the Find Filter off: the find ↑↓ is on among all of them.
@@ -1322,7 +1324,7 @@ mod tests {
         assert_eq!(count_text(true, false, None, 41, 1204, 1204), "41 finds");
         assert_eq!(count_text(true, false, None, 1, 1204, 1204), "1 find");
         // Find, the Find Filter on: the lines kept among those listed.
-        assert_eq!(count_text(true, true, Some(2), 41, 41, 1204), "41 of 1 204 lines");
+        assert_eq!(count_text(true, true, Some(2), 41, 41, 1204), format!("41 of {n} lines"));
         assert_eq!(count_text(true, true, None, 1, 1, 1), "1 of 1 line");
     }
 

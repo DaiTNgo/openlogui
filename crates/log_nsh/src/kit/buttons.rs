@@ -199,7 +199,8 @@ fn text_btn_with(label: impl IntoReactive<SharedString>, id: impl AsRef<str>, op
         Some(open) => b.has_popup(true).expanded(move || Some(open())),
         None => b,
     };
-    pressable().flex_row().rounded_md().child(b.on_press(press).child(ui(label).text_xs().text_color(theme().primary)))
+    // `Button` has no focus events: the wrapper tells the note the focus came and went.
+    pressable().flex_none().flex_row().rounded_md().on_focus(move || on(true)).on_blur(move || off(false)).child(b.on_press(press).child(ui(label).text_xs().text_color(theme().primary)))
 }
 
 /// A button of the status-bar note (Undo, or the note's action): the box of [`text_btn`], but `content` is its own
@@ -218,8 +219,6 @@ pub(crate) fn note_btn(id: impl AsRef<str>, held: impl Fn(bool) + Clone + 'stati
             .cursor_pointer()
             .focus_visible(|s| s.bg(theme().accent))
             .test_id(id.as_ref())
-            .on_focus(move || on(true))
-            .on_blur(move || off(false))
             .on_press(press)
             .child(content),
     )

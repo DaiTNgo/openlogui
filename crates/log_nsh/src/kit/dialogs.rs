@@ -64,7 +64,7 @@ impl Scrim {
 pub(crate) fn dialog(top: f32, scrim: Scrim, cancel: impl Fn() + 'static, card: impl IntoElement) -> Dialog {
     let cancel: Rc<dyn Fn()> = Rc::new(cancel);
     let press = cancel.clone();
-    dialog_with(top, scrim, cancel, move || press(), card)
+    dialog_with(top, scrim, move || cancel(), move || press(), card)
 }
 
 /// [`dialog`] whose press on the scrim does something else than Escape (the Add Device card keeps a typed form

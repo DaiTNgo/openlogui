@@ -349,10 +349,11 @@ fn stepper_number(w: Ws, key: &'static str, label: &'static str, unit: &'static 
     let s = w.set;
     let by = prefs::step(key).unwrap_or(1);
     let range = prefs::range(key);
+    let bump_range = range.clone();
     let bump = move |up: bool| {
         let now = s.prefs.get_untracked().number(key);
         let next = if up { now.saturating_add(by) } else { now.saturating_sub(by) };
-        let next = range.as_ref().map_or(next, |r| next.clamp(*r.start(), *r.end()));
+        let next = bump_range.as_ref().map_or(next, |r| next.clamp(*r.start(), *r.end()));
         if next != now {
             s.bad.update(|v| v.retain(|(k, _)| k != key));
             set_value(w, key, next.to_string());

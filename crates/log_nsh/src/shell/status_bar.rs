@@ -198,9 +198,11 @@ const INFO_MIN_W: f32 = 24.0 * INFO_CHAR_W;
 const FOLLOW_SLOT_W: f32 = 140.0;
 
 
-/// The least width the note's text keeps when the bar is tight (cut with "…"): with
-/// two buttons ("Undo" and "Save as Saved Scope…") the text must not shrink to nothing.
-const TOAST_TEXT_MIN_W: f32 = 140.0; // token-ok: the note's own minimum
+
+/// The least width the note's text keeps when the bar is tight (cut with "…"). The buttons never shrink: one that
+/// is cut off cannot be seen or pressed, and the line info beside it keeps its box, so the text gives way. The whole
+/// text stays in the note's announcement for screen readers.
+const TOAST_TEXT_MIN_W: f32 = 32.0; // token-ok: the note's own minimum
 
 /// The note the app says (with Undo, or another button), at the right of the status bar.
 ///
@@ -230,9 +232,9 @@ fn toast_view(w: Ws) -> impl IntoElement {
         .flex_shrink(1.0)
         .overflow_hidden()
         .role(AccessibilityRole::Status)
-        .accessibility_live_region(LiveRegion::Polite)
-        .on_mouse_enter(move || w.toast_hold(ToastHold::Pointer, true))
-        .on_mouse_leave(move || w.toast_hold(ToastHold::Pointer, false))
+        .accessibility_live_region(|| LiveRegion::Polite)
+        .on_mouse_enter(move |_: &MouseEvent| w.toast_hold(ToastHold::Pointer, true))
+        .on_mouse_leave(move |_: &MouseEvent| w.toast_hold(ToastHold::Pointer, false))
         .test_id("toast")
         .child(ui(move || SharedString::from(toast.with(|t| t.as_ref().map(|t| t.text.clone()).unwrap_or_default()))).truncate().min_w(px(TOAST_TEXT_MIN_W)).flex_shrink(1.0).text_xs().text_color(theme().fg_2()))
         .child(when(move || matches!(button(), Some(ToastButton::Undo | ToastButton::UndoAnd(_))), move || {
