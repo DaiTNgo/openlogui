@@ -124,7 +124,7 @@ process-wide state (`LOG_NSH_CONFIG_DIR`); a new test file is a `mod` line in it
 `tests/views/smoke.rs` writes a log4j TTCC fixture into a scratch folder and opens it through the same `set_open_path` the command
 line uses, and checks the left dock, the tab, the row numbers and texts, then the docks and panels.
 The TTCC fixture has no timestamp the Auto-detect understands, so the Parsed cells of that file are
-empty; the cell split is covered by `src/file.rs` unit tests.
+empty; the cell split is covered by the unit tests of `log_core::log_format` (`crates/log_core/src/log_format.rs`).
 
 ### Which test binary proves which feature folder
 
@@ -165,7 +165,7 @@ a change ([AGENTS.md](../../AGENTS.md)). Binaries: `views` 57 files, `devices_fi
 `live_row_redraws`, `live_keep_place_flood`): they belong to the feature in their name, run with
 `perf <file>`. Files are matched to folders by name and by what they `use`; where a file serves two folders
 it is listed in both. Unit tests (`#[cfg(test)]` in `src/`) are the only coverage of pure helpers such as the
-cell split in `src/file.rs`.
+cell split in `log_core::log_format`.
 
 **A new feature's test file:** create `tests/<binary>/<feature>_<topic>.rs` in the binary of the table above
 (the one whose files the feature talks to: a screen of the Main View goes in `views`, a Device or file flow in

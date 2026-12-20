@@ -117,11 +117,12 @@ pub fn commands() -> Vec<Command> {
 call it). Then **one line** in `shell/registry.rs::commands()`, the only list of all features:
 
 ```rust
-out.extend(crate::marks::cmds::commands());
+out.extend(marks::cmds::commands());
 ```
 
-Compare's three commands are still in `palette::builtin` (`palette/mod.rs:341`), a leftover: a new feature does not
-copy that, it adds the registry line. Two branches adding a feature add different lines and merge cleanly.
+The order of the list is the order "All commands" shows (and `tests/registry_order.txt` pins it), so a new feature
+goes after the last line; the palette's own commands have no list any more (`palette::builtin` is gone). Two
+branches adding a feature add different lines and merge cleanly.
 
 ## 8. `store.rs` (R7), if it keeps a file
 

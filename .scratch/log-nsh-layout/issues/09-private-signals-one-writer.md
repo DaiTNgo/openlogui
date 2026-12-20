@@ -18,7 +18,7 @@ R3 says only a feature's `actions.rs` writes its signals, but `Ws` fields are `p
 - Rule written in ADR 0048 under R3 / R8, in one checkable sentence: "what can be tested without a `Ws` does not live in `actions.rs` or a screen". One example pair (before/after) in the add-a-feature guide (ticket 07).
 
 - [ ] A `.set()` on another feature's signal is a build error (done for Palette, Term, Cmds, Live, Groups, Compares, FormatState, ThemeState, SpaceAsk, Share, Hist; not yet for the rest, see Comments)
-- [ ] Guide has the model-vs-actions example
+- [x] Guide has the model-vs-actions example
 
 ## Comments
 
@@ -49,6 +49,10 @@ Branch `layout-09` (from `claude/log-nsh-layout`), compiled; `cargo test -p log_
 
 **5. R2** (private submodules): 33 modules of 14 folders are now `mod x;` (nothing outside used the path); `lib.rs` reaches entry fns through re-exports (`view::Lens`, `spaces::tab_bar`, `shell::{title, status_bar, page_view, start_page}`, `devices::right_dock`, `live::logcat_overlay`, `settings::font_overlay`, `kit::register_fonts`). 16 feature `mod.rs` still have `pub mod` (the guard prints it): the rest have 1 to 100 users outside, mostly `crate::<feature>::<sub>::Item`; a script that rewrites the paths and adds `pub use` was tried and reverted: `lib.rs` and `use crate::a::b::{self, c}` forms need hand edits (60 errors). Do it feature by feature.
 
-**6. ADR 0048**: R3 now says the compiler check and the "what can be tested without a `Ws` does not live in `actions.rs` or a screen" sentence. The add-a-feature guide example (ticket 07) is not written: that ticket has no guide yet.
+**6. ADR 0048**: R3 now says the compiler check and the "what can be tested without a `Ws` does not live in `actions.rs` or a screen" sentence. The add-a-feature guide (ticket 07) has the model-vs-actions pair (`docs/agents/add-a-feature.md` step 5, "what can be tested without a `Ws` does not live in `actions.rs`"). What is left of R3 and R2 is ticket 22.
 
 **Guards**: `check_charters.py` ok; `feature_graph.py` reports only the known cycle (now with `shell` and `ws` in it; the allowlist line lists 22 folders without them, so it still counts as 1 new) and the known `ws->*`, `kit->files` layer items; no `state.rs` imports `crate::ws` any more, `palette`/`mcp` no longer import `shell`. `check_layout.sh`: 16 `pub mod` folders, 45 files with `std::fs` (report-only).
+
+### Comment: review of `layout-review-fixes` (2026-12-21)
+
+What is still open (bare `Ws` signals, R3 for nine handles, the Filter and Highlights panels in `shell/right_dock.rs`, glob chains, `pub mod` folders, report-only guard checks) moved to ticket 22.
