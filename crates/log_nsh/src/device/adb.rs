@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use crate::picker::now_ms;
 use tokio::sync::mpsc;
 
 /// How often a running [`Remote::exec`] looks at its `stop` while the
@@ -912,10 +913,6 @@ pub fn found_line() -> String {
         Some(v) => format!("{prog} · server {} running (protocol {v})", server.addr),
         None => format!("{prog} · no server running now"),
     }
-}
-
-fn now_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
 #[cfg(test)]

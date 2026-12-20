@@ -16,7 +16,7 @@
 
 use std::collections::VecDeque;
 use std::sync::{Mutex, Once, OnceLock};
-use std::time::{SystemTime, UNIX_EPOCH};
+use crate::picker::now_ms;
 
 use log::{Level, LevelFilter, Log, Metadata, Record};
 
@@ -107,9 +107,6 @@ fn ring() -> &'static Mutex<Ring> {
     RING.get_or_init(|| Mutex::new(Ring::new(CAP)))
 }
 
-fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
-}
 
 struct Logger {
     inner: env_logger::Logger,

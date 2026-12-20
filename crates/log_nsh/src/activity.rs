@@ -50,9 +50,7 @@ impl Ring {
 
 static RING: Mutex<Ring> = Mutex::new(Ring { items: VecDeque::new() });
 
-fn now_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
-}
+use crate::picker::now_ms;
 
 /// Notes that `kind` happened, with `detail` (names and counts only).
 pub fn record(kind: &str, detail: String) {

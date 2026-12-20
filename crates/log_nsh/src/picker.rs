@@ -197,6 +197,11 @@ pub fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
+/// Milliseconds since the epoch.
+pub fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
 /// How long ago `at` was, as the Recent list says it: `5 min`, `2 h`, `3 d`.
 pub fn ago(at: u64, now: u64) -> String {
     if at == 0 || at > now {

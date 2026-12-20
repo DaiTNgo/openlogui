@@ -887,9 +887,7 @@ fn retry_later(w: Ws, name: &str) {
     });
 }
 
-pub fn now_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
-}
+pub use crate::picker::now_ms;
 
 /// The most folders Back remembers.
 const HISTORY_MAX: usize = 50;
