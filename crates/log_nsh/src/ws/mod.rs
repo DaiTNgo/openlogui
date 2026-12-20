@@ -1,9 +1,14 @@
+//! Ws — the window's state: the `Ws` handle, shared ids, Undo, Toast.
+//! Belongs here: the `Ws` handle composing every feature's state; ids and enums shared by several features (`ViewId`, `GroupId`, `TabView`, `Page`, `Panel`, `LeftPanel`); the Undo stack; the Toast. This is R13's closed list (ADR 0048).
+//! Not here: logic of a feature → its feature folder; drawing → `shell/` or the feature; building blocks → `kit/`.
+//!
 //! The workspace's state: every signal of the window in one `Copy` handle
 //! ([`Ws`]), and what the parts of the UI do with it (open and show Log
 //! Spaces, the Open picker, Go to time, the status bar's note).
 //!
 //! Each part of the UI (`left_dock`, `right_dock`, ...) is a function of a
 //! `Ws`: it reads and writes these signals and calls these actions.
+
 
 use nsh_icon_lucide::Lucide;
 use crate::file::{GoTo, Stats, parse_go_to};
