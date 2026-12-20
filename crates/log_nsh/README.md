@@ -88,6 +88,15 @@ and its `Cargo.toml` has its own `[workspace]`, as `nsh init --template rust` wr
   workspace) still passes. `log_nsh` depends on `log_core` by path; its own `Cargo.lock` pins the
   versions of everything it builds with (`log_core`'s pins hold: `russh =0.65.1`, tokio `=1.54.1`).
 
+## Where a file goes
+
+Vertical slices in a layered modular monolith ([ADR 0048](../../docs/adr/0048-log-nsh-is-vertical-slices-in-a-layered-modular-monolith.md)):
+one folder per `CONTEXT.md` area, layers `shell/` → features → `ws/` → `kit/` → `log_core`, used only downward.
+A new file: no window needed → `log_core`; a building block → `kit/`; shared ids or `Ws` → `ws/`; otherwise the
+feature folder of its `CONTEXT.md` term, named by role (`mod`, `state`, `actions`, `model`, `store`, `cmds`, or the
+screen's name). Only `lib.rs` and `main.rs` sit at the top of `src/`; the move of today's flat files is
+`.scratch/log-nsh-layout/`.
+
 ## Icons
 
 The icons of `kit::ic` are Lucide's, from the `nsh-icon-lucide` crate (Lucide 1.43.0, ISC AND MIT; its
