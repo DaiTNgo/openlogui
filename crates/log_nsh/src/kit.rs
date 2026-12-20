@@ -1185,7 +1185,7 @@ mod tests {
 
     #[test]
     fn registry_has_no_duplicate_paths() {
-        // Ticket 02 gives these their own pictures and empties the list.
+        // Every icon has its own picture; add a pair here only with a reason.
         let allowed: [(&str, &str); 0] = [];
         let icons = registry();
         assert!(icons.len() > 50, "the registry was not read");
