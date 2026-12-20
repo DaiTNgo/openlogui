@@ -64,7 +64,7 @@ pub fn app_field(value: Signal<String>, apps: Signal<Vec<String>>, id: &'static 
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::BG.get()))
         .font_family(crate::kit::mono_family())
-        .text_size(px(font::MD))
+        .text_xs()
         .placeholder("Every app")
         .label("App")
         .value(value)
@@ -93,12 +93,12 @@ pub fn app_field(value: Signal<String>, apps: Signal<Vec<String>>, id: &'static 
                         value.set(now.clone());
                         changed(now);
                     })
-                    .child(mono(app).text_size(px(font::CAP)).text_color(rgb(pal::FG2.get()))),
+                    .child(mono(app).text_xs().text_color(rgb(pal::FG2.get()))),
             );
         }
         chips
     });
-    view().gap_1().child(view().flex_row().items_center().gap_2().child(ui("App").text_size(px(font::SM)).text_color(rgb(pal::MUTED.get()))).child(field)).child(list)
+    view().gap_1().child(view().flex_row().items_center().gap_2().child(ui("App").text_xs().text_color(rgb(pal::MUTED.get()))).child(field)).child(list)
 }
 
 /// The Device's default app the first time its Files show connected; the

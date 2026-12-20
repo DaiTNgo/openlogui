@@ -213,5 +213,5 @@ fn item(nav: &Nav, listed: &Rc<Vec<Entry>>, pos: usize, prefix: &str) -> View {
         .accessibility_state(move || AccessibilityState { selected: on_state(), ..AccessibilityState::default() })
         .test_id(&format!("{prefix}-{}", label.to_lowercase().replace(' ', "-")))
         .on_press(move || go.go(title))
-        .child(ui(label).text_size(px(font::MD)).text_color(move || rgb(if on_text() { pal::ACCENT.get() } else { pal::MUTED.get() })))
+        .child(ui(label).text_xs().text_color(move || rgb(if on_text() { pal::ACCENT.get() } else { pal::MUTED.get() })))
 }

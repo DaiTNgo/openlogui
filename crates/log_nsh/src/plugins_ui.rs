@@ -382,7 +382,7 @@ fn card() -> View {
 }
 
 fn hint(t: impl Into<SharedString>) -> Text {
-    ui(t.into()).whitespace_normal().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get()))
+    ui(t.into()).whitespace_normal().text_xs().text_color(rgb(pal::FAINT.get()))
 }
 
 /// The confirm card of the plugin waiting to be installed.
@@ -395,7 +395,7 @@ fn pending_card(w: Ws, p: Pending) -> View {
     };
     card()
         .test_id("plugin-confirm")
-        .child(ui(title).text_size(px(font::LG)).font_weight(FontWeight::MEDIUM))
+        .child(ui(title).text_sm().font_weight(FontWeight::MEDIUM))
         .child(ui(SANDBOX).whitespace_normal().text_color(rgb(pal::FG2.get())).test_id("plugin-sandbox"))
         .child(hint(format!("From {}", p.from.display())))
         .child(view().flex_row().gap_1p5().child(button("Install", "plugin-confirm-ok", true, move || confirm(w))).child(button("Cancel", "plugin-confirm-cancel", false, move || cancel(w))))
@@ -406,7 +406,7 @@ fn offer_card(w: Ws, o: Offer) -> View {
     let names: Vec<String> = o.formats.iter().map(|f| f.1.clone()).collect();
     card()
         .test_id("plugin-offer")
-        .child(ui(format!("Read {} with {}?", names.join(" and "), o.plugin)).whitespace_normal().text_size(px(font::LG)).font_weight(FontWeight::MEDIUM))
+        .child(ui(format!("Read {} with {}?", names.join(" and "), o.plugin)).whitespace_normal().text_sm().font_weight(FontWeight::MEDIUM))
         .child(hint(format!("{} suggests {}. You can change it later in each Log Format's Telemetry section.", o.plugin, if names.len() == 1 { "this Log Format" } else { "these Log Formats" })))
         .child(view().flex_row().gap_1p5().child(button("Use it", "plugin-offer-ok", true, move || attach(w))).child(button("Not now", "plugin-offer-no", false, move || w.set.plugins.offer.set(None))))
 }
@@ -431,15 +431,15 @@ fn row(w: Ws, l: Listed, lib: &[LogFormat], last: Option<LastRead>) -> View {
         .flex_row()
         .items_center()
         .gap_2()
-        .child(ui(name.clone()).text_size(px(font::LG)).font_weight(FontWeight::MEDIUM))
-        .child(view().px_1p5().py(px(1.0)).rounded_md().bg(rgb(pal::CHROME.get())).child(ui(kind).text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get()))));
+        .child(ui(name.clone()).text_sm().font_weight(FontWeight::MEDIUM))
+        .child(view().px_1p5().py(px(1.0)).rounded_md().bg(rgb(pal::CHROME.get())).child(ui(kind).text_xs().text_color(rgb(pal::MUTED.get()))));
     if !version.is_empty() {
-        head = head.child(mono(version).text_size(px(font::SM)).text_color(rgb(pal::HINT.get())).test_id(&format!("plugin-version-{name}")));
+        head = head.child(mono(version).text_xs().text_color(rgb(pal::HINT.get())).test_id(&format!("plugin-version-{name}")));
     }
-    let mut info = view().flex_1().min_w(px(0.0)).child(head).child(ui(used_text(&users)).mt_1().text_size(px(font::SM)).text_color(rgb(pal::FG2.get())).test_id(&format!("plugin-users-{name}")));
-    info = info.child(ui(last_text(last)).mt_0p5().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())).test_id(&format!("plugin-last-{name}")));
+    let mut info = view().flex_1().min_w(px(0.0)).child(head).child(ui(used_text(&users)).mt_1().text_xs().text_color(rgb(pal::FG2.get())).test_id(&format!("plugin-users-{name}")));
+    info = info.child(ui(last_text(last)).mt_0p5().text_xs().text_color(rgb(pal::FAINT.get())).test_id(&format!("plugin-last-{name}")));
     if let Some(why) = why {
-        info = info.child(ui(why).whitespace_normal().mt_0p5().text_size(px(font::SM)).text_color(rgb(pal::ERROR.get())).test_id(&format!("plugin-problem-{name}")));
+        info = info.child(ui(why).whitespace_normal().mt_0p5().text_xs().text_color(rgb(pal::ERROR.get())).test_id(&format!("plugin-problem-{name}")));
     }
     let n = name.clone();
     view()

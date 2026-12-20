@@ -89,7 +89,7 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                         .mx_1p5()
                         .test_id(id)
                         .child(mono(label).flex_1().text_color(rgb(pal::FG.get())))
-                        .child(ui(note).text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())))
+                        .child(ui(note).text_xs().text_color(rgb(pal::FAINT.get())))
                 };
                 // "Show all" while a column of the format, or SOURCE, is off.
                 let show_all = (c.hidden(&fields, m) > 0).then(|| {
@@ -102,7 +102,7 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                         .label("Show every column of the Log Format")
                         .test_id("cols-show-all")
                         .on_press(move || w.show_all_columns())
-                        .child(ui("Show all").text_size(px(font::SM)).text_color(rgb(pal::ACCENT.get())))
+                        .child(ui("Show all").text_xs().text_color(rgb(pal::ACCENT.get())))
                 });
                 let mut list = view().child(head(Panel::Columns.label(), "", show_all));
                 for (i, x) in listed.into_iter().enumerate() {
@@ -193,7 +193,7 @@ fn detected_columns(w: Ws, fmt: Memo<Vec<String>>) -> impl IntoElement {
         if keys.is_empty() {
             return v;
         }
-        v = v.child(ui("Detected").pl(px(NAME_X - sp::SM)).pt_2().pb_0p5().text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())).test_id("cols-detected"));
+        v = v.child(ui("Detected").pl(px(NAME_X - sp::SM)).pt_2().pb_0p5().text_xs().text_color(rgb(pal::FAINT.get())).test_id("cols-detected"));
         for key in keys {
             let k2 = key.clone();
             let on = move || w.det_cols.with(|v| v.contains(&k2));
@@ -238,8 +238,8 @@ fn head(name: &'static str, sum: impl IntoReactive<SharedString>, action: Option
         .border_b(px(1.0))
         .border_color(rgb(pal::CELL_LINE.get()))
         .test_id("panel-head")
-        .child(ui(name).text_size(px(font::MONO)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
-        .child(ui(sum).flex_1().truncate().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())).test_id("panel-sum"));
+        .child(ui(name).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
+        .child(ui(sum).flex_1().truncate().text_xs().text_color(rgb(pal::FAINT.get())).test_id("panel-sum"));
     if let Some(a) = action {
         h = h.child(a);
     }
@@ -255,7 +255,7 @@ fn link(label: impl IntoReactive<SharedString>, id: String, press: impl Fn() + '
         .rounded_md()
         .test_id(&id)
         .on_press(press)
-        .child(ui(label).text_size(px(font::SM)).text_color(rgb(pal::ACCENT.get())))
+        .child(ui(label).text_xs().text_color(rgb(pal::ACCENT.get())))
 }
 
 /// The checkbox of a Filter Value or Custom Value: empty (off), ticked in
@@ -302,7 +302,7 @@ fn scope_panel(w: Ws) -> View {
     });
     let hint = dynamic(move || {
         let text = id_of().map(|id| crate::scope_ui::hint(w, id)).unwrap_or_default();
-        ui(text).mx_3().my_1p5().text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())).test_id("scope-hint")
+        ui(text).mx_3().my_1p5().text_xs().text_color(rgb(pal::FAINT.get())).test_id("scope-hint")
     });
     // The conditions, one row each: its checkbox steps Show → Hide → Off, the text says which column and value.
     let rows = dynamic(move || {
@@ -377,7 +377,7 @@ fn scope_panel(w: Ws) -> View {
             .border_color(rgb(pal::LINE.get()))
             .bg(rgb(pal::BG.get()))
             .font_family(crate::kit::mono_family())
-            .text_size(px(font::SM))
+            .text_xs()
             .placeholder("Hide lines containing… (Enter)")
             .value(typed)
             .on_change(move |s: &str| typed.set(s.to_string()))
@@ -396,7 +396,7 @@ fn scope_panel(w: Ws) -> View {
             .label("Save the conditions under a name, and apply them in another Log Space of this format")
             .test_id("scope-saved")
             .on_press(move || saved_scopes_menu(w, id, naming))
-            .child(ui(if n == 0 { "Saved Scopes".to_string() } else { format!("Saved Scopes · {n}") }).text_size(px(font::MONO)).text_color(rgb(pal::ACCENT.get())))
+            .child(ui(if n == 0 { "Saved Scopes".to_string() } else { format!("Saved Scopes · {n}") }).text_xs().text_color(rgb(pal::ACCENT.get())))
             .child(icon(ic::CHEV_DOWN, size::ICON_XS).text_color(rgb(pal::ACCENT.get())))
     });
     let name_field = dynamic(move || {
@@ -427,7 +427,7 @@ fn scope_panel(w: Ws) -> View {
             .border_color(rgb(pal::ACCENT_RING.get()))
             .bg(rgb(pal::BG.get()))
             .font_family(crate::kit::mono_family())
-            .text_size(px(font::SM))
+            .text_xs()
             .placeholder(if target.is_some() { "New name (Enter)" } else { "Name of the Saved Scope (Enter)" })
             .value(name)
             .on_change(move |s: &str| name.set(s.to_string()))
@@ -497,7 +497,7 @@ fn scope_panel(w: Ws) -> View {
     });
     view()
         .child(head("Scope", summary, Some(view().flex_row().items_center().child(actions))))
-        .child(ui("which lines are kept").mx_3().mt_1().text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())))
+        .child(ui("which lines are kept").mx_3().mt_1().text_xs().text_color(rgb(pal::MUTED.get())))
         .child(hint)
         .child(add)
         .child(drop)
@@ -556,7 +556,7 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
             })
             .bg(rgb(pal::BG.get()))
             .font_family(crate::kit::mono_family())
-            .text_size(px(font::SM))
+            .text_xs()
             .placeholder(placeholder)
             .value(sig)
             .on_change(move |s: &str| sig.set(s.to_string()))
@@ -595,7 +595,7 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
     view()
         .child(head(Panel::Filter.label(), summary, Some(view().flex_row().items_center().child(clear_all).child(pause))))
         // What the Filter does and does not: only the Focus below (the Scope decides which lines are kept).
-        .child(ui(crate::scope_ui::FILTER_HINT).mx_3().mt_1p5().text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())).test_id("filter-hint"))
+        .child(ui(crate::scope_ui::FILTER_HINT).mx_3().mt_1p5().text_xs().text_color(rgb(pal::FAINT.get())).test_id("filter-hint"))
         .child(
             view()
                 .mt_1()
@@ -606,7 +606,7 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
                 .gap_1p5()
                 .pl(px(NAME_X))
                 .pr_2()
-                .child(ui("Time").w(px(TIME_LABEL_W)).text_size(px(font::MONO)).text_color(rgb(pal::FG.get())))
+                .child(ui("Time").w(px(TIME_LABEL_W)).text_xs().text_color(rgb(pal::FG.get())))
                 .child(time_field("from", time_from, "time-from"))
                 .child(ui("–").text_color(rgb(pal::GHOST.get())))
                 .child(time_field("to", time_to, "time-to"))
@@ -640,7 +640,7 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
                 .test_id("filter-by-column")
                 .on_press(move || fh.adding.set(!fh.adding.get_untracked()))
                 .child(icon(ic::PLUS, size::ICON_XS).text_color(rgb(pal::ACCENT.get())))
-                .child(ui("Filter by column").text_size(px(font::MONO)).text_color(rgb(pal::ACCENT.get()))),
+                .child(ui("Filter by column").text_xs().text_color(rgb(pal::ACCENT.get()))),
         )
         .child(when(move || fh.adding.get(), move || {
             dynamic(move || {
@@ -725,7 +725,7 @@ fn pattern_card(prefix: &str, remove_label: &'static str, patterns: Vec<log_core
         return view();
     }
     let mut card = view().mt_1().flex_col().test_id(&format!("{prefix}-patterns")).child(
-        ui("Patterns").pl(px(NAME_X)).pt_1().text_size(px(font::MONO)).text_color(rgb(pal::FG.get())),
+        ui("Patterns").pl(px(NAME_X)).pt_1().text_xs().text_color(rgb(pal::FG.get())),
     );
     for (i, p) in patterns.into_iter().enumerate() {
         let text = p.text();
@@ -746,7 +746,7 @@ fn pattern_card(prefix: &str, remove_label: &'static str, patterns: Vec<log_core
                         .scrollbar(false)
                         .flex_1()
                         .min_w(px(0.0))
-                        .child(mono(text).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())).flex_none()),
+                        .child(mono(text).text_xs().text_color(rgb(pal::MUTED.get())).flex_none()),
                 )
                 .child(
                     box_btn(size::BADGE_H, size::BADGE_H).rounded_md()
@@ -894,7 +894,7 @@ fn expanded(w: Ws, key: String) -> View {
                         .on_blur(move || focused.set(false))
                         .bg(rgb(pal::BG.get()))
                         .font_family(crate::kit::mono_family())
-                        .text_size(px(font::SM))
+                        .text_xs()
                         .placeholder(if is_message { "Lines containing… (Enter)" } else { "Find or add value…" })
                         .label(if is_message { "Add a text the message contains" } else { "Find or add a value" })
                         .value(q)
@@ -978,7 +978,7 @@ fn highlights(w: Ws) -> View {
             fh.new_err.set(String::new());
         })
         .child(icon(ic::PLUS, size::ICON_XS).text_color(rgb(pal::ACCENT.get())))
-        .child(ui("New rule").text_size(px(font::SM)).text_color(rgb(pal::ACCENT.get())));
+        .child(ui("New rule").text_xs().text_color(rgb(pal::ACCENT.get())));
     // The picker of the Highlight Template this Log Space follows sits in the title, before New rule.
     let actions = view().flex_row().items_center().gap_1().child(crate::hl_ui::picker_button(w)).child(new_btn);
     view()
@@ -989,7 +989,7 @@ fn highlights(w: Ws) -> View {
         .child(dynamic(move || {
             let rules = fh.rules.get();
             if rules.is_empty() {
-                return view().pt_2p5().px(px(HINT_X)).child(text("A Highlight Rule paints every row that matches it.").font_family(SANS).text_size(px(font::SM)).text_color(rgb(pal::HINT.get())));
+                return view().pt_2p5().px(px(HINT_X)).child(text("A Highlight Rule paints every row that matches it.").font_family(SANS).text_xs().text_color(rgb(pal::HINT.get())));
             }
             // Built again when a rule starts or ends being edited or recolored,
             // not while its field is typed in.
@@ -1020,7 +1020,7 @@ fn highlights(w: Ws) -> View {
             if hs.is_empty() {
                 return list;
             }
-            list = list.child(ui("Text Highlights  H").pl_3p5().pt_2p5().pb_0p5().text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())).test_id("hl-texts"));
+            list = list.child(ui("Text Highlights  H").pl_3p5().pt_2p5().pb_0p5().text_xs().text_color(rgb(pal::FAINT.get())).test_id("hl-texts"));
             let off = w.marks.hl_off.get();
             for h in hs {
                 let key = h.key();
@@ -1090,7 +1090,7 @@ fn new_rule(w: Ws) -> View {
                 .border_1()
                 .border_color(move || rgb(if fh.new_err.get().is_empty() { pal::LINE.get() } else { pal::ERROR.get() }))
                 .font_family(crate::kit::mono_family())
-                .text_size(px(font::SM))
+                .text_xs()
                 .placeholder("LEVEL = ERROR, or timeout && payment")
                 .label("A column value (LEVEL = ERROR) or words to find in the line")
                 .value(fh.new_text)
@@ -1184,7 +1184,7 @@ fn rule_row(w: Ws, r: Rule, editing: bool) -> View {
                     .border_color(move || rgb(if fh.edit_err.get().is_empty() { pal::ACCENT_RING.get() } else { pal::ERROR.get() }))
                     .bg(rgb(pal::BG.get()))
                     .font_family(crate::kit::mono_family())
-                    .text_size(px(font::SM))
+                    .text_xs()
                     .label("The rule's condition: Enter keeps it, Esc leaves it as it was")
                     .value(fh.edit_text)
                     .auto_focus(true)
@@ -1324,9 +1324,9 @@ fn why_line(err: Signal<String>, id: &'static str) -> View {
         let e = err.get();
         if e.is_empty() {
             // A no-break space: a line of text, but not a blank "text" to tests.
-            return ui("\u{a0}").text_size(px(font::CAP));
+            return ui("\u{a0}").text_xs();
         }
-        ui(e).text_size(px(font::CAP)).text_color(rgb(pal::ERROR.get())).test_id(id)
+        ui(e).text_xs().text_color(rgb(pal::ERROR.get())).test_id(id)
     }))
 }
 
@@ -1378,6 +1378,6 @@ pub fn filter_chip(w: Ws) -> AnyElement {
                 panel.set(Panel::Filter);
             })
             .child(icon(ic::FILTER, size::ICON_SM).text_color(rgb(c)))
-            .child(ui(if paused { "Filter paused" } else { "Filter" }).text_size(px(font::MONO)).text_color(rgb(c)))
+            .child(ui(if paused { "Filter paused" } else { "Filter" }).text_xs().text_color(rgb(c)))
     })
 }

@@ -116,7 +116,7 @@ fn strip(text_: String, glyph: &'static str, amber: bool, id: &str, acts: Vec<Vi
                 .flex_1()
                 .min_w(px(0.0))
                 .font_family(SANS)
-                .text_size(px(font::MONO))
+                .text_xs()
                 .text_color(rgb(fg))
                 .truncate(),
         );
@@ -149,7 +149,7 @@ fn act(label: impl Into<SharedString>, id: &str, primary: bool, go: impl Fn() + 
         .on_press(go)
         .child(
             ui(label.into())
-                .text_size(px(font::MONO))
+                .text_xs()
                 .text_color(rgb(if primary {
                     pal::BG.get()
                 } else {
@@ -403,7 +403,7 @@ pub fn status_chips(w: Ws) -> View {
                 .child(dot(color, 7.0))
                 .child(
                     ui(text_)
-                        .text_size(px(font::MONO))
+                        .text_xs()
                         .text_color(rgb(pal::FG2.get()))
                         .test_id("live-state"),
                 )
@@ -462,7 +462,7 @@ pub fn follow_chip(w: Ws) -> View {
                 .test_id("live-following")
                 .child(
                     ui("Following")
-                        .text_size(px(font::MONO))
+                        .text_xs()
                         .text_color(rgb(pal::OK_TEXT.get())),
                 )
         } else {
@@ -479,7 +479,7 @@ pub fn follow_chip(w: Ws) -> View {
                     } else {
                         "Follow ↓".to_string()
                     })
-                    .text_size(px(font::MONO))
+                    .text_xs()
                     .text_color(rgb(pal::ACCENT.get())),
                 )
         };
@@ -947,13 +947,13 @@ pub fn sign_in_overlay(w: Ws) -> impl IntoElement {
             .on_press(|| {})
             .child(
                 ui(format!("Connect to {name}"))
-                    .text_size(px(font::TITLE))
+                    .text_sm()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(pal::FG.get())),
             )
             .child(
                 ui("This Log Space reads a file on this Device and cannot until you sign in.")
-                    .text_size(px(font::MONO))
+                    .text_xs()
                     .text_color(rgb(pal::MUTED.get())),
             )
             .child(crate::devices::tab::sign_in(w, name))

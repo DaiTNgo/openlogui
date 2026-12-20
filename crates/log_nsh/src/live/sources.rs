@@ -384,10 +384,10 @@ pub fn button(w: Ws) -> View {
             .element_ref(&st.anchor)
             .on_press(move || st.open.set(!st.open.get_untracked()))
             .child(icon(ic::FILE, size::ICON).text_color(rgb(if hidden { pal::ACCENT.get() } else { pal::MUTED.get() })))
-            .child(ui("Sources").text_size(px(font::MONO)).text_color(rgb(pal::FG2.get())))
+            .child(ui("Sources").text_xs().text_color(rgb(pal::FG2.get())))
             .child(match count {
-                Some(c) => ui(c).text_size(px(font::CAP)).text_color(rgb(pal::ACCENT.get())).test_id("live-sources-count"),
-                None => ui("").text_size(px(font::CAP)),
+                Some(c) => ui(c).text_xs().text_color(rgb(pal::ACCENT.get())).test_id("live-sources-count"),
+                None => ui("").text_xs(),
             })
     }))
     .child(panel_holder(w))
@@ -433,7 +433,7 @@ fn body(w: Ws, p: Panel) -> View {
     }
     let (raw, time) = (p.raw, p.time);
     let mut panel = view()
-        .child(view().px_2p5().pt_1p5().pb_1().child(ui("Sources").text_size(px(font::MD)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get()))))
+        .child(view().px_2p5().pt_1p5().pb_1().child(ui("Sources").text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get()))))
         .child(scroll().max_h(px(LIST_MAX_H)).child(list))
         .child(view().h(px(1.0)).my_1().bg(rgb(pal::LINE_SOFT.get())));
     // "Giờ như trong file": the rows as written, the offsets kept. Only in Time, where the offsets apply.
@@ -450,7 +450,7 @@ fn body(w: Ws, p: Panel) -> View {
                     set_raw_time(w, id, !raw);
                 })
                 .child(switch(raw))
-                .child(ui("Giờ như trong file").text_size(px(font::MONO)).text_color(rgb(pal::FG.get()))),
+                .child(ui("Giờ như trong file").text_xs().text_color(rgb(pal::FG.get()))),
         );
     }
     panel
@@ -466,7 +466,7 @@ fn body(w: Ws, p: Panel) -> View {
                     follow_other_in(w, id);
                 })
                 .child(icon(ic::PLUS, size::ICON).text_color(rgb(pal::ACCENT.get())))
-                .child(ui("Add source…").text_size(px(font::MONO)).text_color(rgb(pal::ACCENT.get()))),
+                .child(ui("Add source…").text_xs().text_color(rgb(pal::ACCENT.get()))),
         )
 }
 
@@ -489,7 +489,7 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
             .on_press(move || {
                 nudge(w, id, &k, up);
             })
-            .child(ui(label).text_size(px(font::MD)).text_color(rgb(pal::FG2.get())))
+            .child(ui(label).text_xs().text_color(rgb(pal::FG2.get())))
     };
     let at_min = g.offset <= -crate::live_sources::MAX_MS;
     let at_max = g.offset >= crate::live_sources::MAX_MS;
@@ -502,13 +502,13 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
         .gap_2()
         .bg(rgb(pal::DOCK.get()))
         .child(dot(tone, size::DOT))
-        .child(ui(g.shown.clone()).font_weight(FontWeight::SEMIBOLD).text_size(px(font::MONO)).text_color(rgb(pal::FG.get())))
-        .child(ui(g.state.clone()).flex_1().min_w(px(0.0)).truncate().text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get())).test_id(&format!("live-sources-state-{}", g.device)));
+        .child(ui(g.shown.clone()).font_weight(FontWeight::SEMIBOLD).text_xs().text_color(rgb(pal::FG.get())))
+        .child(ui(g.state.clone()).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(pal::MUTED.get())).test_id(&format!("live-sources-state-{}", g.device)));
     // The offset of the Device: its rows are shown with it (not while "Giờ như trong file" is on).
     // It shows in Time only: elsewhere it is kept, and does nothing (row-order).
     if time {
         head = head
-            .child(ui("Clock").text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())))
+            .child(ui("Clock").text_xs().text_color(rgb(pal::FAINT.get())))
             .child(step("−", format!("live-sources-minus-{}", g.device), "Clock Offset − 100 ms: this Device's times show 100 ms earlier", false, down_key, at_min))
             .child(
                 view()
@@ -525,7 +525,7 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
     }
     let mut v = view().pb_1().test_id(&format!("live-sources-device-{}", g.device)).child(head);
     for (k, note) in g.notes.iter().enumerate() {
-        v = v.child(view().px_2p5().py_0p5().test_id(&format!("live-sources-note-{}-{k}", g.device)).child(text(note.clone()).font_family(SANS).text_size(px(font::CAP)).text_color(rgb(pal::HINT.get()))));
+        v = v.child(view().px_2p5().py_0p5().test_id(&format!("live-sources-note-{}-{k}", g.device)).child(text(note.clone()).font_family(SANS).text_xs().text_color(rgb(pal::HINT.get()))));
     }
     for (name, label) in g.files {
         let (n_box, n_press) = (name.clone(), name.clone());
@@ -548,19 +548,19 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
                     set_shown(w, &n_press, !ticked);
                 })
                 .child(dynamic(move || checkbox(!is_hidden(w, &n_box), size::ICON, pal::ACCENT.get(), ic::CHECK)))
-                .child(mono(name.clone()).flex_none().text_size(px(font::MONO)).text_color(rgb(pal::FG.get())))
-                .child(mono(label).flex_1().min_w(px(0.0)).truncate().text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())));
+                .child(mono(name.clone()).flex_none().text_xs().text_color(rgb(pal::FG.get())))
+                .child(mono(label).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(pal::FAINT.get())));
         if let Some(t) = tip_text {
             row = row.tooltip(crate::start::tip(t));
         }
         v = v.child(row);
         // The processes of a Logcat of apps, under it: they start and die while it is read.
         if let Some(procs) = running {
-            v = v.child(view().pr_2p5().pl(px(sp::LG + size::ICON + sp::MD)).py_0p5().test_id(&format!("live-source-processes-{name}")).child(text(procs).font_family(SANS).text_size(px(font::CAP)).text_color(rgb(pal::HINT.get()))));
+            v = v.child(view().pr_2p5().pl(px(sp::LG + size::ICON + sp::MD)).py_0p5().test_id(&format!("live-source-processes-{name}")).child(text(procs).font_family(SANS).text_xs().text_color(rgb(pal::HINT.get()))));
         }
         // What its lines lack or what the device left out of them.
         for (k, note) in file_notes.into_iter().enumerate() {
-            v = v.child(view().pr_2p5().pl(px(sp::LG + size::ICON + sp::MD)).py_0p5().test_id(&format!("live-source-note-{name}-{k}")).child(text(note).font_family(SANS).text_size(px(font::CAP)).text_color(rgb(pal::HINT.get()))));
+            v = v.child(view().pr_2p5().pl(px(sp::LG + size::ICON + sp::MD)).py_0p5().test_id(&format!("live-source-note-{name}-{k}")).child(text(note).font_family(SANS).text_xs().text_color(rgb(pal::HINT.get()))));
         }
     }
     v

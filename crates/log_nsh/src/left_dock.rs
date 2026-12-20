@@ -273,7 +273,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
     let v = view().py_1().test_id("sidebar");
     let (rows, shown) = match tree {
         Tree::Empty(msg) => {
-            return v.child(text(msg).font_family(SANS).text_size(px(font::MONO)).line_height(px(NOTE_LINE_H)).text_color(rgb(pal::FAINT.get())).px_3p5().pt_2p5().test_id("spaces-empty"));
+            return v.child(text(msg).font_family(SANS).text_xs().line_height(px(NOTE_LINE_H)).text_color(rgb(pal::FAINT.get())).px_3p5().pt_2p5().test_id("spaces-empty"));
         }
         Tree::Rows(rows, shown) => (rows, shown),
     };
@@ -443,7 +443,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                             .label("Most lines of this file do not match the Log Space's Log Format")
                             .tooltip(tip("Most lines of this file do not match the Log Space's Log Format".to_string()))
                             .test_id(&format!("mismatch-{id}-{i}"))
-                            .child(ui("⚠").text_size(px(font::CAP)).text_color(rgb(pal::WARN_TEXT.get()))),
+                            .child(ui("⚠").text_xs().text_color(rgb(pal::WARN_TEXT.get()))),
                     )
                 } else {
                     file_row
@@ -487,7 +487,7 @@ fn arrival_flag(id: u64, i: Option<usize>) -> View {
         .label("Arrival time")
         .tooltip(tip(ARRIVAL_TIP.to_string()))
         .test_id(&test_id)
-        .child(ui("Arrival time").text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())).italic())
+        .child(ui("Arrival time").text_xs().text_color(rgb(pal::FAINT.get())).italic())
 }
 
 /// The mark of a Log Space an agent made, its name in the tooltip.
@@ -536,9 +536,9 @@ fn id_utf16(id: u64, file: Option<usize>) -> String {
 /// there (the row's tooltip says how to write it as UTF-8).
 fn row_of(glyph: &'static str, name: String, sub: String, on: bool, missing: Option<String>, utf16: Option<String>) -> View {
     let sub = match (missing, utf16) {
-        (Some(tid), _) => ui("Missing").flex_1().truncate().text_size(px(font::CAP)).text_color(rgb(pal::ERROR.get())).test_id(&tid),
-        (None, Some(tid)) => ui(log_core::index::encoding::UTF16_NOTICE).flex_1().truncate().text_size(px(font::CAP)).text_color(rgb(pal::WARN_TEXT.get())).test_id(&tid),
-        (None, None) => ui(sub).flex_1().truncate().text_size(px(font::CAP)).text_color(rgb(pal::GHOST.get())),
+        (Some(tid), _) => ui("Missing").flex_1().truncate().text_xs().text_color(rgb(pal::ERROR.get())).test_id(&tid),
+        (None, Some(tid)) => ui(log_core::index::encoding::UTF16_NOTICE).flex_1().truncate().text_xs().text_color(rgb(pal::WARN_TEXT.get())).test_id(&tid),
+        (None, None) => ui(sub).flex_1().truncate().text_xs().text_color(rgb(pal::GHOST.get())),
     };
     view()
         .h(px(size::ROW_H))
@@ -587,10 +587,10 @@ pub fn left_dock(w: Ws) -> View {
                             open_picker();
                         }
                     })
-                    .child(ui("+").text_size(px(font::TITLE)).text_color(rgb(pal::ACCENT.get())))
+                    .child(ui("+").text_sm().text_color(rgb(pal::ACCENT.get())))
                     .child(ui(move || SharedString::from(if devices() { "Add Device" } else { "Open Files…" })).text_color(rgb(pal::ACCENT.get())).font_weight(FontWeight::MEDIUM))
                     .child(spacer())
-                    .child(mono(move || SharedString::from(if devices() { String::new() } else { crate::palette_ui::key_label("mod+o") })).text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get()))),
+                    .child(mono(move || SharedString::from(if devices() { String::new() } else { crate::palette_ui::key_label("mod+o") })).text_xs().text_color(rgb(pal::FAINT.get()))),
             )
             // ▾ only on the Devices dock (Add Device, Import, Quick Connect): Open
             // Files has every way to open in its own dialog.

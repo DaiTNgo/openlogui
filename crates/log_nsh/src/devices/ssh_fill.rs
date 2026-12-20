@@ -89,7 +89,7 @@ pub(super) fn host_suggestions(w: Ws, name: &str) -> Option<View> {
         let mut col = view().gap_1();
         if !matching.is_empty() {
             let mut chips = view().flex_row().flex_wrap().items_center().gap_1p5().test_id("set-host-suggestions");
-            chips = chips.child(ui("From ~/.ssh/config").text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())));
+            chips = chips.child(ui("From ~/.ssh/config").text_xs().text_color(rgb(pal::MUTED.get())));
             for f in matching.iter().take(SUGGESTED) {
                 let (n2, f2) = (n.clone(), (*f).clone());
                 chips = chips.child(
@@ -97,16 +97,16 @@ pub(super) fn host_suggestions(w: Ws, name: &str) -> Option<View> {
                         .label(format!("Fill from Host {}", f.alias))
                         .test_id(&format!("set-host-pick-{}", f.alias))
                         .on_press(move || settings::edit(w, &n2, |d| apply_fill(d, &f2)))
-                        .child(ui(f.alias.clone()).text_size(px(font::MONO)).text_color(rgb(pal::FG2.get()))),
+                        .child(ui(f.alias.clone()).text_xs().text_color(rgb(pal::FG2.get()))),
                 );
             }
             if matching.len() > SUGGESTED {
-                chips = chips.child(ui(format!("{} more: type to narrow", matching.len() - SUGGESTED)).text_size(px(font::SM)).text_color(rgb(pal::HINT.get())));
+                chips = chips.child(ui(format!("{} more: type to narrow", matching.len() - SUGGESTED)).text_xs().text_color(rgb(pal::HINT.get())));
             }
             col = col.child(chips);
         }
         if let Some(alias) = &d.imported {
-            col = col.child(text(format!("Filled from Host {alias} of ~/.ssh/config")).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get())).test_id("set-host-source"));
+            col = col.child(text(format!("Filled from Host {alias} of ~/.ssh/config")).font_family(SANS).text_xs().text_color(rgb(pal::HINT.get())).test_id("set-host-source"));
         }
         col
     })))

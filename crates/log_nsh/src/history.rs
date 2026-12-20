@@ -340,7 +340,7 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
             let mut col = view();
             if items.is_empty() {
                 return col.child(
-                    view().h(px(size::FIELD_H)).px_2p5().justify_center().child(ui("No history yet").text_size(px(font::MONO)).text_color(rgb(pal::FAINT.get())).test_id(&format!("{id}-empty"))),
+                    view().h(px(size::FIELD_H)).px_2p5().justify_center().child(ui("No history yet").text_xs().text_color(rgb(pal::FAINT.get())).test_id(&format!("{id}-empty"))),
                 );
             }
             for (i, e) in items.into_iter().enumerate() {
@@ -365,9 +365,9 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                         }
                     })
                     .on_press(move || use_entry(w, which, i))
-                    .child(mono(SharedString::from(e.text.clone())).flex_1().min_w(px(0.0)).truncate().text_size(px(font::MD)).text_color(rgb(pal::FG.get())));
+                    .child(mono(SharedString::from(e.text.clone())).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(pal::FG.get())));
                 if e.regex {
-                    row = row.child(mono(".*").font_weight(FontWeight::SEMIBOLD).text_size(px(font::CAP)).text_color(rgb(pal::ACCENT.get())).test_id(&format!("{id}-regex-{}", i + 1)));
+                    row = row.child(mono(".*").font_weight(FontWeight::SEMIBOLD).text_xs().text_color(rgb(pal::ACCENT.get())).test_id(&format!("{id}-regex-{}", i + 1)));
                 }
                 row = row.child(dynamic(move || {
                     if hover.get() != Some(i) {
@@ -409,7 +409,7 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                         h.update(History::clear);
                         at.set(0);
                     })
-                    .child(ui("Clear history").text_size(px(font::MONO)).text_color(rgb(pal::MUTED.get()))),
+                    .child(ui("Clear history").text_xs().text_color(rgb(pal::MUTED.get()))),
             )
         });
         overlay()

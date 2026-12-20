@@ -149,9 +149,9 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .gap_2p5()
             .test_id("space-ask")
             .on_press(|| {})
-            .child(ui(title).text_size(px(font::TITLE)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())));
+            .child(ui(title).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())));
         if let Some(b) = body {
-            card = card.child(ui(b).text_size(px(font::MD)).text_color(rgb(pal::MUTED.get())));
+            card = card.child(ui(b).text_xs().text_color(rgb(pal::MUTED.get())));
         }
         if renaming {
             card = card.child(
@@ -162,7 +162,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                     .border_1()
                     .border_color(rgb(pal::ACCENT_BORDER.get()))
                     .font_family(SANS)
-                    .text_size(px(font::LG))
+                    .text_sm()
                     .label("New name")
                     .value(a.text)
                     .on_change(move |s: &str| a.text.set(s.to_string()))
@@ -174,10 +174,10 @@ pub fn overlay(w: Ws) -> impl IntoElement {
         if let Some(Ask::EveryFile { choice, files, .. }) = &ask {
             // Up to three files with the format each reads with, then "and N more".
             for (i, (file, format)) in files.iter().take(EVERY_FILE_LISTED).enumerate() {
-                card = card.child(ui(format!("{file} — {format}")).text_size(px(font::MD)).text_color(rgb(pal::MUTED.get())).test_id(&format!("space-ask-file-{i}")));
+                card = card.child(ui(format!("{file} — {format}")).text_xs().text_color(rgb(pal::MUTED.get())).test_id(&format!("space-ask-file-{i}")));
             }
             if files.len() > EVERY_FILE_LISTED {
-                card = card.child(ui(format!("and {} more", files.len() - EVERY_FILE_LISTED)).text_size(px(font::MD)).text_color(rgb(pal::FAINT.get())).test_id("space-ask-more"));
+                card = card.child(ui(format!("and {} more", files.len() - EVERY_FILE_LISTED)).text_xs().text_color(rgb(pal::FAINT.get())).test_id("space-ask-more"));
             }
             // Enter, Esc and a click outside keep the files' formats: "Keep
             // their formats" is the default; only the other button writes.

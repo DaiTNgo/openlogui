@@ -216,7 +216,7 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
         if !msg.is_empty() && msg != "No Log Space" {
             status_slot = status_slot.child(
                 ui(msg.clone())
-                    .text_size(px(font::SM))
+                    .text_xs()
                     .text_color(rgb(if loading.is_some() { pal::MUTED.get() } else { pal::FAINT.get() }))
                     .test_id("tabbar-status"),
             );
@@ -224,7 +224,7 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
         if let Some(pct) = loading.filter(|&p| p > 0 && !msg.ends_with('%')) {
             status_slot = status_slot.child(
                 mono(format!("{pct}%"))
-                    .text_size(px(font::XS))
+                    .text_xs()
                     .text_color(rgb(pal::ACCENT.get())),
             );
         }
@@ -420,7 +420,7 @@ fn sign_slot(sign: Memo<Option<Sign>>, part: Option<usize>, mark: u32, key: &str
                             .rounded_full()
                             .bg(rgb(pal::ERROR.get()))
                             .test_id(&format!("tab-errors-{key}"))
-                            .child(ui(count_text(n)).text_size(px(font::XS)).line_height(px(size::ICON_SM)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::BG.get()))),
+                            .child(ui(count_text(n)).text_xs().line_height(px(size::ICON_SM)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::BG.get()))),
                     );
                 }
                 v

@@ -716,7 +716,7 @@ pub fn set_glob_stopped(w: Ws, id: u64, g: &GlobSpec, stopped: bool) {
 
 /// A mono field of the dialog, `w_px` wide.
 fn field(w_px: f32, label: &'static str, id: &'static str) -> nsh_core::element::Input {
-    input().w(px(w_px)).h(px(size::BTN)).px_1p5().rounded_md().border_1().border_color(rgb(pal::LINE.get())).font_family(crate::kit::mono_family()).text_size(px(font::MONO)).label(label).test_id(id)
+    input().w(px(w_px)).h(px(size::BTN)).px_1p5().rounded_md().border_1().border_color(rgb(pal::LINE.get())).font_family(crate::kit::mono_family()).text_xs().label(label).test_id(id)
 }
 
 /// A chip per Device whose files can be followed; the one typed is chosen.
@@ -744,7 +744,7 @@ fn device_chips(w: Ws) -> impl IntoElement {
                         e.error.set(None);
                         e.device.set(n.clone());
                     })
-                    .child(ui(d.name.clone()).text_size(px(font::SM)).text_color(rgb(if here { pal::ACCENT.get() } else { pal::MUTED.get() }))),
+                    .child(ui(d.name.clone()).text_xs().text_color(rgb(if here { pal::ACCENT.get() } else { pal::MUTED.get() }))),
             );
         }
         v
@@ -785,7 +785,7 @@ fn start_row(w: Ws) -> impl IntoElement {
 /// What Save would do, or why it cannot: under the fields.
 fn status(w: Ws) -> View {
     let e = w.live.edit;
-    let line = |t: String, color: u32, id: &str| view().child(ui(t).text_size(px(font::MONO)).text_color(rgb(color)).test_id(id));
+    let line = |t: String, color: u32, id: &str| view().child(ui(t).text_xs().text_color(rgb(color)).test_id(id));
     if let Some(why) = e.error.get() {
         return line(why, pal::ERROR.get(), "live-edit-error");
     }
@@ -836,8 +836,8 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .gap_2p5()
             .test_id("live-edit")
             .on_press(|| {})
-            .child(ui(title).text_size(px(font::TITLE)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
-            .child(mono(was).truncate().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())).test_id("live-edit-was"))
+            .child(ui(title).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
+            .child(mono(was).truncate().text_xs().text_color(rgb(pal::FAINT.get())).test_id("live-edit-was"))
             .child(orow("Device", device_chips(w)));
         if glob {
             card = card

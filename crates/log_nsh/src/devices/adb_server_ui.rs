@@ -88,7 +88,7 @@ pub fn controls(w: Ws, on: Rc<dyn Fn() -> AdbHost>, ids: &'static str, after: Rc
                 .gap_1p5()
                 .pt_1p5()
                 .test_id(&format!("{ids}-ask"))
-                .child(text(RESTART_QUESTION.to_string()).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::WARN_TEXT.get())))
+                .child(text(RESTART_QUESTION.to_string()).font_family(SANS).text_xs().text_color(rgb(pal::WARN_TEXT.get())))
                 .child(
                     view()
                         .flex_row()
@@ -103,7 +103,7 @@ pub fn controls(w: Ws, on: Rc<dyn Fn() -> AdbHost>, ids: &'static str, after: Rc
         if n == Note::None {
             return view();
         }
-        view().pt_1().child(text(n.text().to_string()).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(n.color())).test_id(&format!("{ids}-note")))
+        view().pt_1().child(text(n.text().to_string()).font_family(SANS).text_xs().text_color(rgb(n.color())).test_id(&format!("{ids}-note")))
     });
     view().gap_1().child(buttons).child(question).child(said)
 }

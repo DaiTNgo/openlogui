@@ -544,11 +544,11 @@ fn tick_row(label: String, on: bool, id: String, press: impl Fn() + 'static) -> 
         .test_id(&id)
         .on_press(press)
         .child(checkbox(on, size::ICON, pal::ACCENT.get(), ic::CHECK))
-        .child(ui(label).text_size(px(font::MD)).text_color(rgb(pal::FG.get())))
+        .child(ui(label).text_xs().text_color(rgb(pal::FG.get())))
 }
 
 fn sheet_title(t: &str) -> Text {
-    ui(t.to_string()).text_size(px(font::TITLE)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get()))
+    ui(t.to_string()).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get()))
 }
 
 fn buttons(cancel: impl Fn() + 'static, cancel_id: &str, go_label: &str, go_id: &str, go: impl Fn() + 'static) -> View {
@@ -580,7 +580,7 @@ pub fn copy_overlay(w: Ws) -> impl IntoElement {
                 let warn = n > vs::CHAT_WARN;
                 view()
                     .gap_2()
-                    .child(ui(format!("{n} characters{}", if warn { " — long for chat; untick a part" } else { "" })).text_size(px(font::SM)).text_color(rgb(if warn { pal::WARN.get() } else { pal::FAINT.get() })).test_id("vs-copy-size"))
+                    .child(ui(format!("{n} characters{}", if warn { " — long for chat; untick a part" } else { "" })).text_xs().text_color(rgb(if warn { pal::WARN.get() } else { pal::FAINT.get() })).test_id("vs-copy-size"))
                     .child(buttons(move || s.copy.set(None), "vs-copy-cancel", "Copy", "vs-copy-go", move || if !none { confirm_copy(w) }))
             }));
         view()
@@ -618,7 +618,7 @@ fn copy_body(w: Ws) -> View {
     let text = copy_text(&sheet);
     let mut lines = view().p_2().rounded_md().bg(rgb(pal::CHROME.get())).test_id("vs-copy-preview");
     for l in text.lines() {
-        lines = lines.child(mono(l.to_string()).text_size(px(font::SM)).text_color(rgb(pal::FG2.get())));
+        lines = lines.child(mono(l.to_string()).text_xs().text_color(rgb(pal::FG2.get())));
     }
     body.child(scroll().max_h(px(LIST_MAX_H)).child(lines))
 }
@@ -661,10 +661,10 @@ fn paste_body(w: Ws) -> View {
     // Every part is planned (ticked or not) so each row shows what it would do.
     let choices: Vec<Choice> = sheet.ticks.iter().map(|t| Choice { part: t.part, mode: t.mode }).collect();
     let plan = plan_for(&snap, &sheet.pasted, &choices);
-    let dim = |t: String, id: String| ui(t).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())).test_id(&id);
+    let dim = |t: String, id: String| ui(t).text_xs().text_color(rgb(pal::FAINT.get())).test_id(&id);
     let mut list = view().gap_2();
     if let Some(n) = &plan.format_note {
-        list = list.child(ui(n.clone()).text_size(px(font::SM)).text_color(rgb(pal::WARN.get())).test_id("vs-paste-format"));
+        list = list.child(ui(n.clone()).text_xs().text_color(rgb(pal::WARN.get())).test_id("vs-paste-format"));
     }
     for t in &sheet.ticks {
         let part = t.part;
@@ -687,13 +687,13 @@ fn paste_body(w: Ws) -> View {
         match pp {
             Some(pp) => {
                 for (i, l) in pp.changes.iter().enumerate() {
-                    row = row.child(mono(l.clone()).text_size(px(font::SM)).text_color(rgb(pal::FG2.get())).test_id(&format!("vs-paste-change-{}-{i}", part.name())));
+                    row = row.child(mono(l.clone()).text_xs().text_color(rgb(pal::FG2.get())).test_id(&format!("vs-paste-change-{}-{i}", part.name())));
                 }
                 for (i, l) in pp.notes.iter().enumerate() {
                     row = row.child(dim(l.clone(), format!("vs-paste-note-{}-{i}", part.name())));
                 }
                 for (i, l) in pp.skipped.iter().enumerate() {
-                    row = row.child(ui(format!("Skipped: {l}")).text_size(px(font::SM)).text_color(rgb(pal::WARN.get())).test_id(&format!("vs-paste-skip-{}-{i}", part.name())));
+                    row = row.child(ui(format!("Skipped: {l}")).text_xs().text_color(rgb(pal::WARN.get())).test_id(&format!("vs-paste-skip-{}-{i}", part.name())));
                 }
                 if pp.changes.is_empty() && pp.skipped.is_empty() {
                     row = row.child(dim("Changes nothing here".to_string(), format!("vs-paste-same-{}", part.name())));

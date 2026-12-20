@@ -24,7 +24,7 @@ use std::rc::Rc;
 /// The width of the Process id field: a pid has at most ten digits.
 const PID_W: f32 = 96.0; // token-ok: ten digits and the padding of a field
 /// The width of the label of a row of this part ("Extra arguments").
-const LABEL_W: f32 = 118.0; // token-ok: the longest label of the part at font::MONO
+const LABEL_W: f32 = 118.0; // token-ok: the longest label of the part at text_xs
 
 // ----- the state -------------------------------------------------------------
 
@@ -243,7 +243,7 @@ fn text_field(value: Signal<String>, label: &'static str, hint: &'static str, id
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::BG.get()))
         .font_family(crate::kit::mono_family())
-        .text_size(px(font::MD))
+        .text_xs()
         .placeholder(hint)
         .label(label)
         .value(value)
@@ -260,7 +260,7 @@ fn arow(label: &'static str, control: impl IntoElement) -> View {
         .flex_row()
         .items_start()
         .min_h(px(size::SMALL_BAR_H))
-        .child(ui(label).w(px(LABEL_W)).flex_none().h(px(size::SMALL_BAR_H)).text_size(px(font::MONO)).text_color(rgb(pal::MUTED.get())))
+        .child(ui(label).w(px(LABEL_W)).flex_none().h(px(size::SMALL_BAR_H)).text_xs().text_color(rgb(pal::MUTED.get())))
         .child(view().flex_1().min_w(px(0.0)).child(control))
 }
 
@@ -271,7 +271,7 @@ fn messages(items: Vec<String>, color: u32, id: &str) -> View {
     }
     let mut col = view().gap_0p5().test_id(id);
     for m in items {
-        col = col.child(text(m).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(color)));
+        col = col.child(text(m).font_family(SANS).text_xs().text_color(rgb(color)));
     }
     col
 }
@@ -307,8 +307,8 @@ pub fn part(adv: AdvState, id: &str, reads: Reads, runs: impl Fn(&LogcatAdvanced
                 ch();
             })
             .child(icon(if open { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_SM).text_color(rgb(pal::MUTED.get())))
-            .child(ui("Advanced…").text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())))
-            .child(mono(folded).flex_1().min_w(px(0.0)).truncate().text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())))
+            .child(ui("Advanced…").text_xs().text_color(rgb(pal::MUTED.get())))
+            .child(mono(folded).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(pal::FAINT.get())))
     });
     let rid = id.clone();
     let rest = dynamic(move || {
@@ -392,7 +392,7 @@ fn body(adv: AdvState, id: Rc<str>, reads: Reads, runs: Rc<dyn Fn(&LogcatAdvance
     });
     let runs_row = dynamic(move || {
         let a = adv.get();
-        view().child(text(runs(&a)).font_family(crate::kit::mono_family()).text_size(px(font::MONO)).text_color(rgb(pal::FG2.get())).test_id(&format!("{rr}-runs")))
+        view().child(text(runs(&a)).font_family(crate::kit::mono_family()).text_xs().text_color(rgb(pal::FG2.get())).test_id(&format!("{rr}-runs")))
     });
 
     view()

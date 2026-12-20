@@ -180,7 +180,7 @@ pub(crate) mod ic {
 }
 
 /// The data font: IBM Plex Mono, built in (`fonts`). The rest only shows if
-/// registering it failed; `font::MONO_CHAR_W` is Plex Mono's advance.
+/// registering it failed; `font::MONO_ADVANCE` is Plex Mono's advance.
 pub(crate) const MONO: &str = "IBM Plex Mono, Menlo, Consolas, monospace";
 /// The UI font: IBM Plex Sans, built in (`fonts`).
 pub(crate) const SANS: &str = "IBM Plex Sans, system-ui";
@@ -196,7 +196,7 @@ pub(crate) mod data_font {
     use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
     /// The size the log rows have unless the user sets one (pt).
-    pub const DEFAULT_SIZE: f32 = super::font::MONO;
+    pub const DEFAULT_SIZE: f32 = super::font::TEXT_XS;
     /// The family the app brings (the first of [`super::MONO`]).
     pub const BUILT_IN: &str = "IBM Plex Mono";
 
@@ -252,7 +252,7 @@ pub(crate) mod data_font {
     /// Mono's advance, which other monospace fonts come near (the `+ 1`
     /// character a width leaves covers the difference).
     pub fn char_w() -> f32 {
-        size() * (super::font::MONO_CHAR_W / super::font::MONO)
+        size() * super::font::MONO_ADVANCE
     }
 
     /// `size` as a multiple of the default one, never below 1: what the rows'
@@ -270,8 +270,8 @@ pub(crate) fn mono_family() -> SharedString {
 // ----- length & alpha tokens -------------------------------------------------
 // Every length, font weight and opacity of the UI comes from these, as every
 // color comes from `pal`: `sp` for gaps and padding, the `rounded_*`
-// builders for corners, `size` for the boxes of controls and shared bar/row heights, `font` for
-// text and derived glyph metrics, `alpha` for opacities
+// builders for corners, `size` for the boxes of controls and shared bar/row heights, the
+// `text_*` builders for text (`font` keeps glyph metrics), `alpha` for opacities
 // and blend ratios. All lengths are in points.
 //
 // Scale fold decisions (ticket 01):
@@ -282,8 +282,8 @@ pub(crate) fn mono_family() -> SharedString {
 //   `mt_0p5()`, ...: 4 pt steps). `sp` keeps only the steps that computed
 //   geometry (constants and sums) and the few lengths with no builder
 //   (`content_padding_*`, overlay offsets) still read.
-// - Text sizes: off-scale 7, 10, 13.5, 15 and 20 fold to the nearest `font`
-//   step unless a part documents a one-of-a-kind constant with its reason.
+// - Text sizes are the nsh-core presets: `text_xs()` for UI text, captions and
+//   counts, `text_sm()` for titles and Search text, `text_lg()` for page headings.
 
 /// Spacing steps still read by computed geometry (constants, sums) and by
 /// lengths with no step builder (`content_padding_*`, overlay offsets).
@@ -357,32 +357,23 @@ pub(crate) mod size {
     pub const BAR_H: f32 = 44.0;
 }
 
-/// Text sizes, weights and font-derived cell metrics.
-#[allow(dead_code)]
+/// Font facts the text builders (`text_xs()`, `text_sm()`) cannot say: widths
+/// worked out from a size. No design size lives here; text is sized with the
+/// builders, and log rows with the user's data font size (`data_font`).
 pub(crate) mod font {
-    /// Key caps and compact badges.
-    pub const XS: f32 = 10.5;
-    /// Section captions and column headers (`cap`).
-    pub const CAP: f32 = 11.0;
-    /// Counts, tooltips and secondary hints.
-    pub const SM: f32 = 11.5;
-    /// Monospace log rows, code and status counts (`mono`).
-    pub const MONO: f32 = 12.0;
-    /// UI text (`ui`).
-    pub const MD: f32 = 12.5;
-    /// Text typed into a Search field and prominent labels.
-    pub const LG: f32 = 13.0;
-    /// Dialog and panel titles.
-    pub const TITLE: f32 = 14.0;
-    /// Start page and major page headings.
-    pub const HERO: f32 = 18.0;
+    /// The size of `text_xs()` (nsh-core gives no accessor), for widths worked out from it.
+    pub const TEXT_XS: f32 = 12.0;
+    /// The advance of one Plex Mono cell, as a fraction of its size (`7.3` pt at `12.0` pt).
+    pub const MONO_ADVANCE: f32 = 7.3 / 12.0;
+    /// The advance of one uppercase Plex Sans header cell, as a fraction of its size (`7.2` pt at `11.0` pt).
+    pub const CAP_ADVANCE: f32 = 7.2 / 11.0;
 
-    /// Approximate advance of one cell in [`MONO`] (`7.3` pt at `12.0` pt), for `grid::CHAR_W`.
-    pub const MONO_CHAR_W: f32 = MONO * (7.3 / 12.0);
-    /// Approximate advance of one uppercase header cell in [`CAP`] (`7.2` pt at `11.0` pt), for `grid.rs`.
-    pub const CAP_CHAR_W: f32 = CAP * (7.2 / 11.0);
-    /// One tree / JSON Pretty indent step: two `0.6 em` cells of [`MD`] UI text (`15.0` pt at `12.5` pt).
-    pub const TREE_INDENT: f32 = 2.0 * MD * 0.6;
+    /// Advance of one cell of `text_xs()` monospace text.
+    pub const MONO_CHAR_W: f32 = TEXT_XS * MONO_ADVANCE;
+    /// Advance of one uppercase header cell of `text_xs()` text, for `grid.rs`.
+    pub const CAP_CHAR_W: f32 = TEXT_XS * CAP_ADVANCE;
+    /// One tree / JSON Pretty indent step: two cells of `text_xs()` monospace text.
+    pub const TREE_INDENT: f32 = 2.0 * MONO_CHAR_W;
 }
 
 /// Opacity, tint/blend ratios and scrollbar thumb percentage tokens.
@@ -461,20 +452,20 @@ pub(crate) fn mono(s: impl IntoReactive<SharedString>) -> Text {
 }
 
 pub(crate) fn ui(s: impl IntoReactive<SharedString>) -> Text {
-    text(s).font_family(SANS).text_size(px(font::MD)).whitespace_nowrap()
+    text(s).font_family(SANS).text_xs().whitespace_nowrap()
 }
 
 /// A small caps-like caption (column headers, section headings).
 pub(crate) fn cap(s: impl IntoReactive<SharedString>) -> Text {
     text(s)
         .font_family(SANS)
-        .text_size(px(font::CAP))
+        .text_xs()
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(pal::MUTED.get()))
         .whitespace_nowrap()
 }
 
-/// A section caption (`font::CAP`, `FontWeight::SEMIBOLD`, `pal::MUTED`).
+/// A section caption (`text_xs()`, `FontWeight::SEMIBOLD`, `pal::MUTED`).
 #[allow(dead_code)]
 pub(crate) fn section_cap(title: impl IntoReactive<SharedString>) -> Text {
     cap(title)
@@ -773,7 +764,7 @@ pub(crate) fn text_btn(label: impl IntoReactive<SharedString>, id: impl AsRef<st
         .rounded_md()
         .test_id(id.as_ref())
         .on_press(press)
-        .child(ui(label).text_size(px(font::SM)).text_color(rgb(pal::ACCENT.get())))
+        .child(ui(label).text_xs().text_color(rgb(pal::ACCENT.get())))
 }
 
 // ----- repeated controls (tickets 03, 04, 25) --------------------------------
@@ -824,7 +815,7 @@ pub(crate) fn soft_toggle(
         .px_1p5()
         .child(
             ui(label)
-                .text_size(px(font::SM))
+                .text_xs()
                 .text_color(move || rgb(if on_fg() { pal::ACCENT.get() } else { pal::MUTED.get() })),
         )
 }
@@ -989,7 +980,7 @@ pub(crate) fn field_box_on(focused: impl Fn() -> bool + 'static) -> View {
         .bg(rgb(pal::BG.get()))
 }
 
-/// A compact rounded-full pill count badge (`rounded_full`, `px_1p5()`, `font::XS`).
+/// A compact rounded-full pill count badge (`rounded_full`, `px_1p5()`, `text_xs()`).
 #[allow(dead_code)]
 pub(crate) fn pill_badge(text_: impl IntoReactive<SharedString>) -> View {
     view()
@@ -1001,10 +992,10 @@ pub(crate) fn pill_badge(text_: impl IntoReactive<SharedString>) -> View {
         .px_1p5()
         .rounded_full()
         .bg(rgb(pal::CHROME.get()))
-        .child(mono(text_).text_size(px(font::XS)).text_color(rgb(pal::MUTED.get())))
+        .child(mono(text_).text_xs().text_color(rgb(pal::MUTED.get())))
 }
 
-/// A compact status or tag chip (`rounded_md`, `px_1p5()`, `font::XS`) in `fg` on `bg`.
+/// A compact status or tag chip (`rounded_md`, `px_1p5()`, `text_xs()`) in `fg` on `bg`.
 #[allow(dead_code)]
 pub(crate) fn chip(text_: impl IntoReactive<SharedString>, fg: u32, bg: u32) -> View {
     view()
@@ -1016,10 +1007,10 @@ pub(crate) fn chip(text_: impl IntoReactive<SharedString>, fg: u32, bg: u32) -> 
         .px_1p5()
         .rounded_md()
         .bg(rgb(bg))
-        .child(ui(text_).text_size(px(font::XS)).text_color(rgb(fg)))
+        .child(ui(text_).text_xs().text_color(rgb(fg)))
 }
 
-/// A keyboard shortcut cap (`⌃G`, `⌘⌥1`): `font::XS` monospace in a 1 pt
+/// A keyboard shortcut cap (`⌃G`, `⌘⌥1`): `text_xs()` monospace in a 1 pt
 /// [`pal::LINE`] bordered `rounded_sm` box on [`pal::DOCK`].
 #[allow(dead_code)]
 pub(crate) fn key_cap(keys: impl IntoReactive<SharedString>) -> View {
@@ -1033,7 +1024,7 @@ pub(crate) fn key_cap(keys: impl IntoReactive<SharedString>) -> View {
         .border_1()
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::DOCK.get()))
-        .child(mono(keys).text_size(px(font::XS)).text_color(rgb(pal::MUTED.get())))
+        .child(mono(keys).text_xs().text_color(rgb(pal::MUTED.get())))
 }
 
 /// A modal dialog, card or floating menu surface (`rounded_lg`, 1 pt [`pal::SEP`] border on [`pal::BG`]).
@@ -1084,7 +1075,7 @@ pub(crate) fn segment_btn(
         .on_press(press)
         .child(
             ui(label)
-                .text_size(px(font::MONO))
+                .text_xs()
                 .text_color(move || rgb(if on_fg() { pal::FG.get() } else { pal::MUTED.get() })),
         )
 }
@@ -1098,9 +1089,6 @@ mod tests {
         assert!(sp::XXS < sp::XS && sp::XS < sp::SM && sp::SM < sp::MD && sp::MD < sp::LG && sp::LG < sp::XL);
         assert!(sp::XL < sp::XL2 && sp::XL2 < sp::XXL);
 
-        assert!(font::XS < font::CAP && font::CAP < font::SM && font::SM < font::MONO);
-        assert!(font::MONO < font::MD && font::MD < font::LG && font::LG < font::TITLE && font::TITLE < font::HERO);
-
         assert!(size::BTN_XS < size::BTN_SM && size::BTN_SM < size::BTN && size::BTN < size::ROW_H);
         assert_eq!(size::ROW_H, size::COL_HEADER_H);
         assert!(size::ROW_H < size::SMALL_BAR_H && size::SMALL_BAR_H < size::FIELD_H);
@@ -1112,8 +1100,8 @@ mod tests {
     #[test]
     fn derived_text_metrics_match_design_values() {
         assert!((font::MONO_CHAR_W - 7.3).abs() < 1e-5);
-        assert!((font::CAP_CHAR_W - 7.2).abs() < 1e-5);
-        assert!((font::TREE_INDENT - 15.0).abs() < 1e-5);
+        assert!((font::CAP_CHAR_W - 7.2 * 12.0 / 11.0).abs() < 1e-4);
+        assert!((font::TREE_INDENT - 14.6).abs() < 1e-5);
         assert_eq!(size::FIELD_INSET, 3.0);
     }
 

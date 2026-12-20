@@ -816,7 +816,7 @@ fn guide(tab: Tab) -> impl IntoElement {
             .rounded_md()
             .bg(rgb(pal::BG.get()))
             .test_id("otel-split-guide-label")
-            .child(ui(move || SharedString::from(format!("{} px", tab.guide.get().round() as i64))).text_size(px(font::XS)).text_color(rgb(pal::ACCENT.get())));
+            .child(ui(move || SharedString::from(format!("{} px", tab.guide.get().round() as i64))).text_xs().text_color(rgb(pal::ACCENT.get())));
         let line = view()
             .absolute()
             .top(px(0.0))
@@ -975,7 +975,7 @@ fn go_to_line(w: Ws, at: Src) {
 fn head(tab: Tab) -> View {
     let field = input()
         .font_family(crate::kit::mono_family())
-        .text_size(px(font::MONO))
+        .text_xs()
         .placeholder("Filter — trace id, span name or service")
         .label("Filter the traces")
         .value(move || tab.filter.get().text)
@@ -987,7 +987,7 @@ fn head(tab: Tab) -> View {
         let n = tab.traces.with(Visible::len);
         SharedString::from(if tab.filter.with(ListFilter::is_empty) { plural(n, "trace") } else { format!("{} shown", plural(n, "trace")) })
     })
-    .text_size(px(font::SM))
+    .text_xs()
     .text_color(rgb(pal::MUTED.get()))
     .test_id("otel-count");
     let errors_only = soft_toggle("Errors only", "otel-errors-only", move || tab.filter.get().errors_only, move || tab.filter.update(|f| f.errors_only = !f.errors_only));
@@ -1021,7 +1021,7 @@ fn head(tab: Tab) -> View {
             crate::otel::Phase::Building => format!("reading {}%", p.lines_read * 100 / p.lines_total.max(1)),
         })
     })
-    .text_size(px(font::SM))
+    .text_xs()
     .text_color(rgb(pal::FAINT.get()))
     .test_id("otel-progress");
     small_bar(false)
@@ -1044,8 +1044,8 @@ fn sort_title(tab: Tab, label: &'static str, by: Option<SortBy>, width: Option<f
             .label("Sort by this column")
             .test_id(id)
             .on_press(move || tab.sort.set(by))
-            .child(ui(label).text_size(px(font::CAP)).text_color(move || rgb(if tab.sort.get() == by { pal::ACCENT.get() } else { pal::MUTED.get() }))),
-        None => view().child(ui(label).text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get()))),
+            .child(ui(label).text_xs().text_color(move || rgb(if tab.sort.get() == by { pal::ACCENT.get() } else { pal::MUTED.get() }))),
+        None => view().child(ui(label).text_xs().text_color(rgb(pal::MUTED.get()))),
     };
     match width {
         Some(wd) => v.w(px(wd)).flex_none(),
@@ -1125,11 +1125,11 @@ fn trace_row(w: Ws, tab: Tab, i: usize, t: TraceSummary) -> View {
                         .child(when(move || errors > 0, move || dot(pal::ERROR.get(), size::DOT).test_id("otel-trace-error")))
                         .child(ui(name.clone()).truncate().text_color(rgb(if t.has_root { pal::FG.get() } else { pal::MUTED.get() }))),
                 )
-                .child(mono(format!("{} · {} · {}", t.root_service, time_text(t.start_ns), &id.to_string()[..8])).truncate().text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get()))),
+                .child(mono(format!("{} · {} · {}", t.root_service, time_text(t.start_ns), &id.to_string()[..8])).truncate().text_xs().text_color(rgb(pal::FAINT.get()))),
         )
-        .child(mono(duration_text(t.duration_ns())).w(px(64.0)).flex_none().text_size(px(font::SM)))
-        .child(when(move || full_list(tab), move || mono(span_count.to_string()).w(px(40.0)).flex_none().text_size(px(font::SM)).text_color(rgb(pal::MUTED.get()))))
-        .child(when(move || full_list(tab), move || mono(errors.to_string()).w(px(40.0)).flex_none().text_size(px(font::SM)).text_color(rgb(if errors > 0 { pal::ERROR.get() } else { pal::FAINT.get() }))))
+        .child(mono(duration_text(t.duration_ns())).w(px(64.0)).flex_none().text_xs())
+        .child(when(move || full_list(tab), move || mono(span_count.to_string()).w(px(40.0)).flex_none().text_xs().text_color(rgb(pal::MUTED.get()))))
+        .child(when(move || full_list(tab), move || mono(errors.to_string()).w(px(40.0)).flex_none().text_xs().text_color(rgb(if errors > 0 { pal::ERROR.get() } else { pal::FAINT.get() }))))
 }
 
 /// Whether the trace list is wide enough for its Spans and Errors columns.
@@ -1166,10 +1166,10 @@ fn waterfall(w: Ws, tab: Tab) -> View {
         let n = scale_steps(f.fall - 2.0 * sp::MD - f.name - sp::SM);
         let mut v = view().flex_1().min_w(px(0.0)).h(px(size::ROW_H - 2.0 * sp::SM)).relative().overflow_hidden().test_id("otel-scale");
         for q in 0..=n {
-            let label = view().absolute().top(px(0.0)).child(mono(duration_text(total * q / n)).text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())));
+            let label = view().absolute().top(px(0.0)).child(mono(duration_text(total * q / n)).text_xs().text_color(rgb(pal::FAINT.get())));
             v = v.child(if q == n { label.right(px(0.0)) } else { label.left(relative(q as f32 / n as f32)) });
         }
-        view().flex_row().items_center().w_full().child(view().w(move || Length::from(px(tab.fitted.get().name))).flex_none().child(mono(format!("{} · {}", plural(t.rows.len(), "span"), &t.trace_id.to_string()[..8])).text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get())))).child(v)
+        view().flex_row().items_center().w_full().child(view().w(move || Length::from(px(tab.fitted.get().name))).flex_none().child(mono(format!("{} · {}", plural(t.rows.len(), "span"), &t.trace_id.to_string()[..8])).text_xs().text_color(rgb(pal::MUTED.get())))).child(v)
     });
     view()
         .flex_1()
@@ -1231,9 +1231,9 @@ fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View {
         .gap_0p5()
         .pl(px(r.depth as f32 * INDENT))
         .child(chevron)
-        .child(ui(name).truncate().flex_1().min_w(px(0.0)).text_size(px(font::SM)).text_color(rgb(if r.kind == NodeKind::Span { pal::FG.get() } else { pal::MUTED.get() })));
+        .child(ui(name).truncate().flex_1().min_w(px(0.0)).text_xs().text_color(rgb(if r.kind == NodeKind::Span { pal::FG.get() } else { pal::MUTED.get() })));
     if r.clock_skew {
-        name_cell = name_cell.child(view().label("Starts before its parent: the clocks of their hosts differ").test_id(&format!("otel-skew-{n}")).child(ui("⚠").text_size(px(font::SM)).text_color(rgb(pal::WARN_TEXT.get()))));
+        name_cell = name_cell.child(view().label("Starts before its parent: the clocks of their hosts differ").test_id(&format!("otel-skew-{n}")).child(ui("⚠").text_xs().text_color(rgb(pal::WARN_TEXT.get()))));
     }
     let mut bar_v = view()
         .absolute()
@@ -1415,7 +1415,7 @@ fn detail(w: Ws, tab: Tab) -> View {
 fn detail_line(w: Ws, i: usize, l: Line) -> View {
     match l {
         Line::Head(t) => view().pt_2().px_2().child(section_cap(t)),
-        Line::Note(t) => view().px_2().child(ui(t).whitespace_normal().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get()))),
+        Line::Note(t) => view().px_2().child(ui(t).whitespace_normal().text_xs().text_color(rgb(pal::FAINT.get()))),
         Line::Kv(k, v) => {
             let copy = v.clone();
             row_btn()
@@ -1428,8 +1428,8 @@ fn detail_line(w: Ws, i: usize, l: Line) -> View {
                     let _ = set_clipboard_text(copy.clone());
                     w.say("Copied".to_string());
                 })
-                .child(mono(k).w(px(110.0)).flex_none().truncate().text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())))
-                .child(mono(v).flex_1().min_w(px(0.0)).whitespace_normal().text_size(px(font::SM)))
+                .child(mono(k).w(px(110.0)).flex_none().truncate().text_xs().text_color(rgb(pal::MUTED.get())))
+                .child(mono(v).flex_1().min_w(px(0.0)).whitespace_normal().text_xs())
         }
         Line::Log(t, src) => row_btn()
             .px_2()
@@ -1438,7 +1438,7 @@ fn detail_line(w: Ws, i: usize, l: Line) -> View {
             .label("Open its line in the view above")
             .test_id(&format!("otel-detail-log-{i}"))
             .on_press(move || go_to_line(w, src))
-            .child(mono(t).flex_1().min_w(px(0.0)).truncate().text_size(px(font::SM))),
+            .child(mono(t).flex_1().min_w(px(0.0)).truncate().text_xs()),
     }
 }
 
@@ -1462,8 +1462,8 @@ fn diagnostics_list(w: Ws, tab: Tab) -> View {
                 .test_id(&format!("otel-diag-{i}"))
                 .on_press(move || go_to_line(w, at))
                 .child(dot(color, size::DOT))
-                .child(mono(shown).flex_1().min_w(px(0.0)).truncate().text_size(px(font::SM)))
-                .child(mono(plural(g.count as usize, "line")).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get()))),
+                .child(mono(shown).flex_1().min_w(px(0.0)).truncate().text_xs())
+                .child(mono(plural(g.count as usize, "line")).text_xs().text_color(rgb(pal::MUTED.get()))),
         );
     }
     v

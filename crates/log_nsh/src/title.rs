@@ -53,7 +53,7 @@ pub fn title(w: Ws) -> View {
         .border_color(rgb(pal::LINE.get()))
         .test_id("titlebar")
         .window_drag(true)
-        .child(view().min_w(px(0.0)).px_2().py_1().rounded_md().hover_bg().label("Project").test_id("project").child(ui(move || SharedString::from(project.get())).min_w(px(0.0)).max_w(px(CRUMB_MAX_W)).truncate().text_size(px(font::LG)).font_weight(FontWeight::SEMIBOLD)))
+        .child(view().min_w(px(0.0)).px_2().py_1().rounded_md().hover_bg().label("Project").test_id("project").child(ui(move || SharedString::from(project.get())).min_w(px(0.0)).max_w(px(CRUMB_MAX_W)).truncate().text_sm().font_weight(FontWeight::SEMIBOLD)))
         // The shown Log Space, once there is one: the start page has none to name.
         .child(when(move || w.file.with(|f| f.is_some()), move || view().min_w(px(0.0)).flex_row().items_center().gap_1().child(ui("/").text_color(rgb(pal::GHOST.get()))).child(
             view()
@@ -65,8 +65,8 @@ pub fn title(w: Ws) -> View {
                 .py_1()
                 .rounded_md()
                 .hover_bg()
-                .child(ui(move || SharedString::from(space_name())).min_w(px(0.0)).max_w(px(CRUMB_MAX_W)).truncate().text_size(px(font::LG)).text_color(rgb(pal::FG2.get())).test_id("space"))
-                .child(ui(move || SharedString::from(if crate::live::shown(w).is_some() { "live" } else { "static" })).text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get()))),
+                .child(ui(move || SharedString::from(space_name())).min_w(px(0.0)).max_w(px(CRUMB_MAX_W)).truncate().text_sm().text_color(rgb(pal::FG2.get())).test_id("space"))
+                .child(ui(move || SharedString::from(if crate::live::shown(w).is_some() { "live" } else { "static" })).text_xs().text_color(rgb(pal::MUTED.get()))),
         )))
         .child(spacer())
         .child(

@@ -75,7 +75,7 @@ fn tip_box(tip: impl IntoReactive<SharedString>) -> View {
         .bg(rgb(pal::FG.get()))
         .child(
             ui(tip)
-                .text_size(px(font::SM))
+                .text_xs()
                 .text_color(rgb(pal::BG.get())),
         )
 }
@@ -147,7 +147,7 @@ pub fn go_to_field(w: Ws) -> View {
                 .flex_1()
                 .min_w(px(0.0))
                 .font_family(crate::kit::mono_family())
-                .text_size(px(font::MD))
+                .text_xs()
                 .placeholder("Go to time")
                 .label("Go to time")
                 .value(gt_q)
@@ -165,7 +165,7 @@ pub fn go_to_field(w: Ws) -> View {
                     .label("Go to time")
                     .test_id("go-to-time-go")
                     .on_press(move || go_to_time())
-                    .child(ui("↵").text_size(px(font::MD)).text_color(rgb(if ok {
+                    .child(ui("↵").text_xs().text_color(rgb(if ok {
                         pal::ACCENT.get()
                     } else {
                         pal::ERROR.get()
@@ -187,15 +187,13 @@ pub fn go_to_field(w: Ws) -> View {
                             .border_color(rgb(pal::LINE.get()))
                             .child(
                                 mono(crate::palette_ui::key_label("ctrl+g"))
-                                    .text_size(px(font::XS))
+                                    .text_xs()
                                     .text_color(rgb(pal::FAINT.get())),
                             ),
                     )
             }
         }))
 }
-/// The text size of a Search-like field (its input and the backdrop under it).
-pub(crate) const FIELD_TEXT: f32 = font::LG;
 
 /// What a Search-like field binds to: Search's signals or Focus Find's. The
 /// look is one (`query_field`); only what it reads and what its buttons do
@@ -271,7 +269,7 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
         // it in the same effect run): reused, never compiled again here.
         let compiled = compiled();
         let segs = crate::search::field_segments(&q, regex.get(), error.get().as_ref(), compiled.as_deref());
-        let mut t = mono("").text_size(px(FIELD_TEXT)).text_color(rgba(0));
+        let mut t = mono("").text_sm().text_color(rgba(0));
         for (r, bg, ud) in segs {
             let mut s = text(SharedString::from(q[r].to_string()));
             if let Some(c) = bg {
@@ -394,7 +392,7 @@ pub fn search_field(w: Ws) -> View {
     let on_enter = step.clone();
     let field_input = input()
         .font_family(crate::kit::mono_family())
-        .text_size(px(FIELD_TEXT))
+        .text_sm()
         .placeholder(move || {
             if regex.get() {
                 "Regex — e.g. timeout|refused".to_string()
@@ -420,7 +418,7 @@ pub fn search_field(w: Ws) -> View {
         .element_ref(&search.field)
         .test_id("search");
     let count = mono(move || SharedString::from(crate::search::position(w).unwrap_or_default()))
-        .text_size(px(font::SM))
+        .text_xs()
         .text_color(move || {
             rgb(if bad() {
                 pal::GHOST.get()
@@ -500,7 +498,7 @@ fn scope_chip(w: Ws) -> View {
                 w.panel.set(Panel::Scope);
                 w.side.set(true);
             })
-            .child(ui(chip.text.clone()).truncate().min_w(px(0.0)).text_size(px(font::SM)).text_color(rgb(if off { pal::MUTED.get() } else { pal::ACCENT.get() })));
+            .child(ui(chip.text.clone()).truncate().min_w(px(0.0)).text_xs().text_color(rgb(if off { pal::MUTED.get() } else { pal::ACCENT.get() })));
         let mut row = view().flex_row().items_center().flex_shrink(1.0).min_w(px(0.0)).ml_2p5().gap_1().child(main);
         if let Some(n) = chip.drop {
             row = row.child(
@@ -515,7 +513,7 @@ fn scope_chip(w: Ws) -> View {
                     .on_press(move || {
                         crate::scope_ui::drop_outside(w, id);
                     })
-                    .child(ui("Drop them now").text_size(px(font::SM)).text_color(rgb(pal::ACCENT.get()))),
+                    .child(ui("Drop them now").text_xs().text_color(rgb(pal::ACCENT.get()))),
             );
         }
         row

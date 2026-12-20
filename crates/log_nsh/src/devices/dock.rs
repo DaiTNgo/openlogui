@@ -65,7 +65,7 @@ pub fn panel(w: Ws) -> View {
             .border_color(rgb(pal::LINE.get()))
             .bg(rgb(pal::BG.get()))
             .font_family(SANS)
-            .text_size(px(font::MONO))
+            .text_xs()
             .placeholder(placeholder)
             .value(sig)
             .on_change(move |s: &str| sig.set(s.to_string()))
@@ -95,13 +95,13 @@ pub fn panel(w: Ws) -> View {
                     .child(ui(label).text_color(rgb(pal::ACCENT.get())))
             };
             return v
-                .child(text("No Devices yet").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::FAINT.get())).px_3p5().pt_2p5().pb_1p5())
+                .child(text("No Devices yet").font_family(SANS).text_xs().text_color(rgb(pal::FAINT.get())).px_3p5().pt_2p5().pb_1p5())
                 .child(btn("Import from ~/.ssh/config…", "dev-import", Box::new(move || super::import_ssh_config(w))))
                 .child(btn("Add Device…", "dev-add", Box::new(move || super::add_device(w))));
         }
         let found: Vec<Device> = all.into_iter().filter(|d| d.matches(&q)).collect();
         if found.is_empty() {
-            return v.child(text(format!("No Device matches “{}”", q.trim())).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::MUTED.get())).p_3().test_id("dev-none"));
+            return v.child(text(format!("No Device matches “{}”", q.trim())).font_family(SANS).text_xs().text_color(rgb(pal::MUTED.get())).p_3().test_id("dev-none"));
         }
         for d in found {
             v = v.child(row(w, d));
@@ -130,7 +130,7 @@ pub fn add_menu(w: Ws, anchor: ElementRef) -> View {
             .border_color(rgb(pal::LINE.get()))
             .bg(rgb(pal::BG.get()))
             .test_id("dev-quick-card")
-            .child(ui("Quick Connect").text_size(px(font::CAP)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::MUTED.get())))
+            .child(ui("Quick Connect").text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::MUTED.get())))
             .child(
                 view().flex_row().gap_1p5().child(
                     input()
@@ -142,7 +142,7 @@ pub fn add_menu(w: Ws, anchor: ElementRef) -> View {
                         .border_color(rgb(pal::ACCENT_BORDER.get()))
                         .bg(rgb(pal::BG.get()))
                         .font_family(crate::kit::mono_family())
-                        .text_size(px(font::SM))
+                        .text_xs()
                         .placeholder("user@host[:port][:/path]")
                         .value(typed)
                         .on_change(move |s: &str| typed.set(s.to_string()))
@@ -154,7 +154,7 @@ pub fn add_menu(w: Ws, anchor: ElementRef) -> View {
             .child(
                 text("Opens the Device with that address, saving it when it is new.")
                     .font_family(SANS)
-                    .text_size(px(font::CAP))
+                    .text_xs()
                     .text_color(rgb(pal::HINT.get())),
             );
         overlay()
@@ -178,8 +178,8 @@ pub fn add_menu(w: Ws, anchor: ElementRef) -> View {
                     open_menu.set(false);
                     go();
                 })
-                .child(view().flex_1().child(ui(label).text_color(rgb(pal::FG.get()))).child(ui(hint).text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get()))))
-                .child(mono(key).text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())))
+                .child(view().flex_1().child(ui(label).text_color(rgb(pal::FG.get()))).child(ui(hint).text_xs().text_color(rgb(pal::FAINT.get()))))
+                .child(mono(key).text_xs().text_color(rgb(pal::FAINT.get())))
         };
         let card = view()
             .w(px(MENU_CARD_W))
@@ -254,7 +254,7 @@ fn row(w: Ws, d: Device) -> View {
                     .child(view().absolute().right(px(-2.0)).bottom(px(-1.0)).w(px(size::DOT)).h(px(size::DOT)).rounded_full().border_1().border_color(rgb(pal::DOCK.get())).bg(rgb(dot_color(conn))).test_id(&format!("dev-dot-{}", d.name))), // token-ok: negative offset
             )
             .child(ui(d.name.clone()).flex_1().min_w(px(0.0)).truncate().text_color(rgb(if on { pal::ACCENT.get() } else { pal::FG.get() })))
-            .child(text(d.short()).max_w(percentage(0.5)).truncate().font_family(SANS).text_size(px(font::CAP)).whitespace_nowrap().text_color(rgb(pal::FAINT.get())));
+            .child(text(d.short()).max_w(percentage(0.5)).truncate().font_family(SANS).text_xs().whitespace_nowrap().text_color(rgb(pal::FAINT.get())));
         if fresh { row.test_id("dev-just-added") } else { row }
     });
     let (m, asking) = (name.clone(), name.clone());
@@ -297,7 +297,7 @@ fn ask_delete(w: Ws, name: String) -> View {
                 .child(ui(name.clone()).flex_shrink(1.0).min_w(px(0.0)).number_of_lines(1u32).text_overflow(nsh_core::EllipsizeMode::Middle).text_color(rgb(pal::ERROR.get())).font_weight(FontWeight::MEDIUM))
                 .child(ui("?").flex_none().text_color(rgb(pal::ERROR.get()))),
         )
-        .child(ui("This cannot be undone.").text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())))
+        .child(ui("This cannot be undone.").text_xs().text_color(rgb(pal::MUTED.get())))
         .child(
             view()
                 .flex_row()

@@ -278,7 +278,7 @@ pub(crate) fn guide(pane: Pane) -> impl IntoElement {
             .rounded_md()
             .bg(rgb(pal::BG.get()))
             .test_id(&format!("{id}-label"))
-            .child(ui(move || SharedString::from(format!("{} px", s.guide_w.get().round() as i64))).text_size(px(font::XS)).text_color(rgb(pal::ACCENT.get())));
+            .child(ui(move || SharedString::from(format!("{} px", s.guide_w.get().round() as i64))).text_xs().text_color(rgb(pal::ACCENT.get())));
         view()
             .absolute()
             .top(px(0.0))

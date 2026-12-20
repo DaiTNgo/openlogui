@@ -38,7 +38,7 @@ fn list_label(w: Ws, n: u32, open: bool, lit: impl Fn() -> bool + Copy + 'static
                 .rounded_sm()
                 .border_1()
                 .border_color(rgb(pal::ACCENT_BORDER.get()))
-                .text_size(px(font::MONO))
+                .text_xs()
                 .label("List name")
                 .drag_value(DragValue::new(NoDrag))
                 .value(t)
@@ -448,7 +448,7 @@ fn tab_row(w: Ws, c: usize, first: bool) -> View {
                                 .test_id(&format!("bv-chip-{}", id_of(k)))
                                 .on_press(move || move_to(w, k, MoveTo::First))
                                 .child(icon(DOCK_ICON, size::ICON_SM).text_color(rgb(pal::MUTED.get())))
-                                .child(ui(format!("{} · own window", name_of(k))).text_size(px(font::MONO)).text_color(rgb(pal::MUTED.get()))),
+                                .child(ui(format!("{} · own window", name_of(k))).text_xs().text_color(rgb(pal::MUTED.get()))),
                         );
                     }
                 }
@@ -543,9 +543,9 @@ fn terminal_note(w: Ws) -> View {
         .ml_1p5()
         .label("Lines a command causes show in this Log Space, in the view above")
         .test_id("term-note")
-        .child(ui("Lines it causes in").text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())))
-        .child(ui(move || SharedString::from(w.space_name())).truncate().text_size(px(font::SM)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG2.get())))
-        .child(ui("show in the view above").truncate().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())))
+        .child(ui("Lines it causes in").text_xs().text_color(rgb(pal::FAINT.get())))
+        .child(ui(move || SharedString::from(w.space_name())).truncate().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG2.get())))
+        .child(ui("show in the view above").truncate().text_xs().text_color(rgb(pal::FAINT.get())))
 }
 
 /// The first size of a part's own window: one of a kind, room for a

@@ -174,7 +174,7 @@ pub fn picker_button(w: Ws) -> View {
         .label("Highlight Template: the list this Log Space follows")
         .test_id("hl-template")
         .on_press(move || pick_menu(w))
-        .child(ui(move || SharedString::from(info.get().title)).truncate().text_size(px(font::SM)).text_color(rgb(pal::FG.get())).test_id("hl-template-title"))
+        .child(ui(move || SharedString::from(info.get().title)).truncate().text_xs().text_color(rgb(pal::FG.get())).test_id("hl-template-title"))
         .child(icon(ic::CHEV_DOWN, size::ICON_XS).text_color(rgb(pal::MUTED.get())))
 }
 
@@ -249,12 +249,12 @@ pub fn extras(w: Ws) -> View {
             if n.is_empty() {
                 return view();
             }
-            view().child(ui(n).pl_3().pb_1().text_size(px(font::CAP)).text_color(rgb(pal::WARN_TEXT.get())).test_id("hl-paste-note"))
+            view().child(ui(n).pl_3().pb_1().text_xs().text_color(rgb(pal::WARN_TEXT.get())).test_id("hl-paste-note"))
         }))
 }
 
 fn caption(text: impl IntoReactive<SharedString>) -> Text {
-    ui(text).text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get()))
+    ui(text).text_xs().text_color(rgb(pal::FAINT.get()))
 }
 
 /// While the list left its Template (●) or its Template is gone: Back to template, Save to template, Save as new template.
@@ -296,7 +296,7 @@ fn notice_row(w: Ws, n: TemplateChanged) -> View {
         .rounded_md()
         .bg(rgb(pal::tint(pal::ACCENT.get(), 0.12)))
         .test_id("hl-template-changed")
-        .child(ui(format!("“{}” changed", n.name)).text_size(px(font::SM)).text_color(rgb(pal::FG.get())).mr_1p5())
+        .child(ui(format!("“{}” changed", n.name)).text_xs().text_color(rgb(pal::FG.get())).mr_1p5())
         .child(text_btn(move || SharedString::from(if fh.diff_open.get() { "Hide differences" } else { "See differences" }), "hl-diff", move || fh.diff_open.set(!fh.diff_open.get_untracked())))
         .child(text_btn("Take template", "hl-take-template", move || revert(w, "Took the template")))
         .child(text_btn("Dismiss", "hl-dismiss", move || dismiss(w)))
@@ -487,7 +487,7 @@ fn save_card(w: Ws) -> View {
                 .border_1()
                 .border_color(move || rgb(if fh.save_err.get().is_empty() { pal::LINE.get() } else { pal::ERROR.get() }))
                 .font_family(SANS)
-                .text_size(px(font::SM))
+                .text_xs()
                 .label("The name of the new Highlight Template")
                 .value(fh.save_name)
                 .auto_focus(true)
@@ -510,7 +510,7 @@ fn save_card(w: Ws) -> View {
             if e.is_empty() {
                 return view();
             }
-            view().child(ui(e).text_size(px(font::CAP)).text_color(rgb(pal::ERROR.get())).test_id("hl-save-error"))
+            view().child(ui(e).text_xs().text_color(rgb(pal::ERROR.get())).test_id("hl-save-error"))
         }))
         .child(view().flex_row().items_center().child(spacer()).child(text_btn("Cancel", "hl-save-cancel", move || close_save_box(w))).child(text_btn("Save", "hl-save-ok", move || commit_save(w))))
 }

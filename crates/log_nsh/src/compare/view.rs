@@ -60,7 +60,7 @@ fn centered(text: String, bad: bool, test_id: &str) -> View {
         .items_center()
         .justify_center()
         .p_3()
-        .child(ui(text).text_size(px(font::MD)).whitespace_normal().text_color(rgb(if bad { pal::ERROR.get() } else { pal::FAINT.get() })).test_id(test_id))
+        .child(ui(text).text_xs().whitespace_normal().text_color(rgb(if bad { pal::ERROR.get() } else { pal::FAINT.get() })).test_id(test_id))
 }
 
 /// The tab once the two sides are worked out.
@@ -144,8 +144,8 @@ fn toolbar(w: Ws, id: u64, o: Arc<Outcome>) -> View {
         .py_2()
         .border_b(px(1.0))
         .border_color(rgb(pal::LINE.get()))
-        .child(view().flex_1().min_w(px(0.0)).child(ui(says).truncate().text_size(px(font::LG)).text_color(rgb(pal::FG.get())).test_id("compare-summary")))
-        .child(mono(move || counter.get()).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())).test_id("compare-counter"))
+        .child(view().flex_1().min_w(px(0.0)).child(ui(says).truncate().text_sm().text_color(rgb(pal::FG.get())).test_id("compare-summary")))
+        .child(mono(move || counter.get()).text_xs().text_color(rgb(pal::MUTED.get())).test_id("compare-counter"))
         .child(action_btn_state("Previous Difference", "compare-prev", false, n > 0, move || super::step(w, id, false)))
         .child(action_btn_state("Next Difference", "compare-next", false, n > 0, move || super::step(w, id, true)))
         .child(soft_toggle("Only differences", "compare-only", only, move || w.cmp.update(id, |t: &mut Tab| t.only_differences = !t.only_differences)))
@@ -188,9 +188,9 @@ fn header(w: Ws, id: u64, o: Arc<Outcome>, pane: Pane) -> View {
         .py_1p5()
         .bg(rgb(pal::CHROME.get()))
         .test_id(&format!("compare-head-{tag}"))
-        .child(ui(parts.join(" · ")).truncate().text_size(px(font::MD)).font_weight(FontWeight::MEDIUM).text_color(rgb(pal::FG2.get())));
+        .child(ui(parts.join(" · ")).truncate().text_xs().font_weight(FontWeight::MEDIUM).text_color(rgb(pal::FG2.get())));
     if b.side.truncated {
-        head = head.child(ui("Cut at 10,000 lines — narrow the Filter").text_size(px(font::SM)).text_color(rgb(pal::WARN_TEXT.get())).test_id(&format!("compare-cut-{tag}")));
+        head = head.child(ui("Cut at 10,000 lines — narrow the Filter").text_xs().text_color(rgb(pal::WARN_TEXT.get())).test_id(&format!("compare-cut-{tag}")));
     }
     let o2 = o.clone();
     head.child(dynamic(move || {
@@ -256,11 +256,11 @@ fn half(w: Ws, id: u64, o: &Outcome, r: usize, pane: Pane, line: Option<usize>, 
     let differs = kind.is_difference();
     cell = cell.bg(rgb(if differs { pal::ERROR_SOFT.get() } else { pal::BG.get() }));
     cell = cell
-        .child(mono(plus(l.dt)).w(px(DT_W)).flex_none().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())))
-        .child(mono(level_name(l.level)).w(px(LEVEL_W)).flex_none().text_size(px(font::SM)).text_color(rgb(crate::file::level_color(l.level))));
+        .child(mono(plus(l.dt)).w(px(DT_W)).flex_none().text_xs().text_color(rgb(pal::FAINT.get())))
+        .child(mono(level_name(l.level)).w(px(LEVEL_W)).flex_none().text_xs().text_color(rgb(crate::file::level_color(l.level))));
     cell = cell.child(message(&l.message, &values));
     if !b.side.lines[i].source.is_empty() {
-        cell = cell.child(ui(l.source.clone()).flex_none().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())));
+        cell = cell.child(ui(l.source.clone()).flex_none().text_xs().text_color(rgb(pal::FAINT.get())));
     }
     // The chosen cell offers Open Line.
     cell.child(dynamic(move || {
@@ -275,9 +275,9 @@ fn half(w: Ws, id: u64, o: &Outcome, r: usize, pane: Pane, line: Option<usize>, 
 /// A message, with the values that differ on a yellow ground.
 fn message(text: &str, values: &[std::ops::Range<usize>]) -> View {
     let mut row = view().flex_1().min_w(px(0.0)).flex_row().overflow_hidden();
-    let plain = |s: &str| mono(s.to_string()).flex_none().text_size(px(font::MD)).text_color(rgb(pal::FG.get()));
+    let plain = |s: &str| mono(s.to_string()).flex_none().text_xs().text_color(rgb(pal::FG.get()));
     if values.is_empty() {
-        return view().flex_1().min_w(px(0.0)).overflow_hidden().child(mono(text.to_string()).text_size(px(font::MD)).text_color(rgb(pal::FG.get())).truncate());
+        return view().flex_1().min_w(px(0.0)).overflow_hidden().child(mono(text.to_string()).text_xs().text_color(rgb(pal::FG.get())).truncate());
     }
     let mut at = 0;
     for v in values {
@@ -311,7 +311,7 @@ fn fold_view(w: Ws, id: u64, range: std::ops::Range<usize>) -> View {
             })
         })
         .child(icon(ic::CHEV_RIGHT, size::ICON_XS).text_color(rgb(pal::MUTED.get())))
-        .child(ui(format!("{} equal rows", range.len())).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())))
+        .child(ui(format!("{} equal rows", range.len())).text_xs().text_color(rgb(pal::MUTED.get())))
 }
 
 /// What the colors mean, and the keys.
@@ -330,11 +330,11 @@ fn legend() -> View {
         .child(chip("Same line, other values", pal::WARN_TEXT.get(), pal::WARN_SOFT.get()))
         .child(spacer())
         .child(key_cap("N"))
-        .child(ui("next").text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())))
+        .child(ui("next").text_xs().text_color(rgb(pal::MUTED.get())))
         .child(key_cap("⇧N"))
-        .child(ui("previous").text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())))
+        .child(ui("previous").text_xs().text_color(rgb(pal::MUTED.get())))
         .child(key_cap("⏎"))
-        .child(ui("Open Line").text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())))
+        .child(ui("Open Line").text_xs().text_color(rgb(pal::MUTED.get())))
 }
 
 // ----- scrolling -----------------------------------------------------------------------------

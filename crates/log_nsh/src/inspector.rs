@@ -34,10 +34,10 @@ const NOT_A_MARKER: &str = "\u{2060}\u{2060}\u{2060}\u{2060}";
 const INDENT: f32 = font::TREE_INDENT;
 /// The line-number gutter on the left of the text (and the empty notice's
 /// inset, so it lines up with the text): one of a kind, room for
-/// "1 284 902" in `font::CAP` plus its right padding.
+/// "1 284 902" in `text_xs()` plus its right padding.
 const GUTTER_W: f32 = 64.0;
-/// Drops a line number (`font::CAP`) onto the baseline of its line's text
-/// (`font::MD`): half the difference of their line heights, one of a kind.
+/// Drops a line number (`text_xs()`) onto the baseline of its line's text
+/// (`text_xs()`): half the difference of their line heights, one of a kind.
 const NUMBER_BASELINE: f32 = 1.5;
 
 pub fn pretty_on(w: Ws) -> bool {
@@ -116,7 +116,7 @@ pub fn body(w: Ws) -> View {
         let body = view().pt_2p5().pb_2p5().pr_3p5();
         let Some((_, rows)) = block.get() else {
             rows_shown.borrow_mut().clear();
-            return body.pl(px(GUTTER_W)).child(text("Click a line to see all of its text here.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::FAINT.get())));
+            return body.pl(px(GUTTER_W)).child(text("Click a line to see all of its text here.").font_family(SANS).text_xs().text_color(rgb(pal::FAINT.get())));
         };
         // The lines of the rows, which are the same in every space of one build.
         let Some(sp) = w.file.get_untracked() else { return body };
@@ -163,7 +163,7 @@ pub fn body(w: Ws) -> View {
                             .pr_2p5()
                             .pt(px(NUMBER_BASELINE))
                             .text_right()
-                            .text_size(px(font::CAP))
+                            .text_xs()
                             // Darker on the current line's row.
                             .text_color(move || rgb(if current() { pal::FG.get() } else { pal::GHOST.get() })),
                     )
@@ -195,7 +195,7 @@ struct Look {
 /// The bytes `at` of `line` as one text, painted as the whole line is: a
 /// Match paints over a Marker. Matches are named `inspector-hit-0`, … for tests.
 fn piece(line: &str, at: Range<usize>, look: &Look, k: &mut usize) -> Text {
-    let out = mono("").text_size(px(font::MD)).text_color(rgb(pal::SYN_TEXT.get()));
+    let out = mono("").text_xs().text_color(rgb(pal::SYN_TEXT.get()));
     render_layers(line, out, at, &[&look.syn, &look.hits, &look.paint], |on| {
         let (fg, hit, mark) = (on[0], on[1], on[2]);
         let id = hit.map(|_| {
@@ -314,8 +314,8 @@ fn process_band(w: Ws) -> View {
                     .items_center()
                     .gap_3()
                     .px_1p5()
-                    .child(ui("Process").flex_1().min_w(px(0.0)).truncate().font_family(SANS).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())))
-                    .child(mono(format!("{pid} · {name}")).text_size(px(font::SM)).text_color(rgb(pal::FG2.get())).test_id("process-band-value")),
+                    .child(ui("Process").flex_1().min_w(px(0.0)).truncate().font_family(SANS).text_xs().text_color(rgb(pal::MUTED.get())))
+                    .child(mono(format!("{pid} · {name}")).text_xs().text_color(rgb(pal::FG2.get())).test_id("process-band-value")),
             )
     }))
 }
@@ -332,8 +332,8 @@ fn band_row(w: Ws, s: Since) -> View {
         .py(px(1.0))
         .rounded_md()
         .test_id(id)
-        .child(ui(s.label).flex_1().min_w(px(0.0)).truncate().font_family(SANS).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())))
-        .child(mono(s.mark.text()).text_size(px(font::SM)).text_color(rgb(if to.is_some() { pal::FG2.get() } else { pal::FAINT.get() })).test_id(&format!("{id}-value")));
+        .child(ui(s.label).flex_1().min_w(px(0.0)).truncate().font_family(SANS).text_xs().text_color(rgb(pal::MUTED.get())))
+        .child(mono(s.mark.text()).text_xs().text_color(rgb(if to.is_some() { pal::FG2.get() } else { pal::FAINT.get() })).test_id(&format!("{id}-value")));
     match to {
         Some(to) => row.cursor_pointer().hover_bg().label("Go to the line it is measured from").on_press(move || w.show_line(to)),
         None => row,

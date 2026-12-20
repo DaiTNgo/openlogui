@@ -225,7 +225,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
     when(move || f.open.get(), move || {
         let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
         on_key_with("escape", always, move |_| close(w));
-        let label = |t: &'static str| ui(t).text_size(px(font::CAP)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::MUTED.get()));
+        let label = |t: &'static str| ui(t).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::MUTED.get()));
         let field = |name: &'static str, id: &'static str, placeholder: &'static str, value: Signal<String>, change: Box<dyn Fn(&str)>, auto: bool| {
             input()
                 .h(px(size::SMALL_BAR_H))
@@ -234,7 +234,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                 .border_1()
                 .border_color(rgb(pal::ACCENT_BORDER.get()))
                 .font_family(crate::kit::mono_family())
-                .text_size(px(font::MONO))
+                .text_xs()
                 .label(name)
                 .placeholder(placeholder)
                 .value(value)
@@ -264,16 +264,16 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .label("Follow a browser")
             .test_id("fb-dialog")
             .on_press(|| {})
-            .child(ui("Follow a browser").text_size(px(font::TITLE)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
-            .child(text("The console of a web app in Chrome or Edge, in a Live Log Space: errors, console calls and the browser’s own messages. The app opens the browser on its own profile; it runs no script in any tab.").font_family(SANS).text_size(px(font::MD)).text_color(rgb(pal::MUTED.get())))
+            .child(ui("Follow a browser").text_sm().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
+            .child(text("The console of a web app in Chrome or Edge, in a Live Log Space: errors, console calls and the browser’s own messages. The app opens the browser on its own profile; it runs no script in any tab.").font_family(SANS).text_xs().text_color(rgb(pal::MUTED.get())))
             .child(label("URL of the app"))
             .child(field("URL of the app", "fb-url", "localhost:3000", f.url, url_change, true))
             .child(label("URL Pattern (every tab it matches is read, also tabs opened later)"))
             .child(field("URL Pattern", "fb-pattern", "host:port/*", f.pattern, pattern_change, false))
-            .child(text(move || SharedString::from(foot_text(&f.pattern.get()))).font_family(SANS).text_size(px(font::CAP)).text_color(rgb(pal::HINT.get())).test_id("fb-foot"))
+            .child(text(move || SharedString::from(foot_text(&f.pattern.get()))).font_family(SANS).text_xs().text_color(rgb(pal::HINT.get())).test_id("fb-foot"))
             .child(label("Into"))
             .child(dynamic(move || destinations(w, &host_port(&f.url.get()))))
-            .child(text(move || SharedString::from(note.get().text().to_string())).font_family(SANS).text_size(px(font::CAP)).text_color(move || rgb(note.get().color())).test_id("fb-note"))
+            .child(text(move || SharedString::from(note.get().text().to_string())).font_family(SANS).text_xs().text_color(move || rgb(note.get().color())).test_id("fb-note"))
             .child(
                 view()
                     .flex_row()

@@ -25,7 +25,7 @@ const BANNER_LINE_H: f32 = 17.0;
 /// A tick box's edge: heavier than a hairline so it reads at 14 pt. One of a kind.
 const CHECK_BORDER: f32 = 1.5;
 /// The line under the Set name that says it is taken: its height is kept
-/// whether it shows or not (ticket 16, row 4). One line of `font::CAP` text.
+/// whether it shows or not (ticket 16, row 4). One line of `text_xs()` text.
 const CLASH_LINE_H: f32 = 14.0;
 
 pub fn panel(w: Ws) -> View {
@@ -52,13 +52,13 @@ fn head(w: Ws) -> View {
         .child(dynamic(move || {
             let n = count.get();
             if n <= FILTER_AT && empty.get() {
-                view().flex_1().child(ui(format!("{n} commands · double-click runs one")).flex_1().text_size(px(font::MONO)).text_color(rgb(pal::MUTED.get())).test_id("cmds-count"))
+                view().flex_1().child(ui(format!("{n} commands · double-click runs one")).flex_1().text_xs().text_color(rgb(pal::MUTED.get())).test_id("cmds-count"))
             } else {
                 view().flex_1().min_w(px(0.0)).child(input()
                     .flex_1()
                     .min_w(px(0.0))
                     .h(px(size::ROW_H))
-                    .text_size(px(font::MD))
+                    .text_xs()
                     .placeholder("Filter commands")
                     .label("Filter commands")
                     .value(c.q)
@@ -97,16 +97,16 @@ fn banner(w: Ws) -> View {
             .border_color(rgb(pal::ACCENT_WASH_EDGE.get()))
             .bg(rgb(pal::ACCENT_WASH.get()))
             .test_id("cmds-banner")
-            .child(ui(b.text.clone()).whitespace_normal().text_size(px(font::MONO)).line_height(px(BANNER_LINE_H)));
+            .child(ui(b.text.clone()).whitespace_normal().text_xs().line_height(px(BANNER_LINE_H)));
         if !b.warn.is_empty() {
-            v = v.child(ui(b.warn.clone()).whitespace_normal().text_size(px(font::MONO)).text_color(rgb(pal::WARN_TEXT.get())));
+            v = v.child(ui(b.warn.clone()).whitespace_normal().text_xs().text_color(rgb(pal::WARN_TEXT.get())));
         }
         v.child(
             view()
                 .flex_row()
                 .gap_3()
                 .mt_1()
-                .child(ui("Undo").text_size(px(font::MONO)).font_weight(FontWeight::MEDIUM).text_color(rgb(pal::ACCENT.get())).cursor_pointer().test_id("cmds-banner-undo").on_press(move || {
+                .child(ui("Undo").text_xs().font_weight(FontWeight::MEDIUM).text_color(rgb(pal::ACCENT.get())).cursor_pointer().test_id("cmds-banner-undo").on_press(move || {
                     c.banner.set(None);
                     restore(w, undo.undo.clone());
                     if let Some(n) = &undo.close {
@@ -117,7 +117,7 @@ fn banner(w: Ws) -> View {
                     }
                     w.say(undo.undo_note.clone());
                 }))
-                .child(ui("OK").text_size(px(font::MONO)).text_color(rgb(pal::HINT.get())).cursor_pointer().test_id("cmds-banner-ok").on_press(move || c.banner.set(None))),
+                .child(ui("OK").text_xs().text_color(rgb(pal::HINT.get())).cursor_pointer().test_id("cmds-banner-ok").on_press(move || c.banner.set(None))),
         )
     }))
 }
@@ -155,14 +155,14 @@ fn list(w: Ws) -> View {
                 v = v.child(set_menu(w, s));
             }
             if s.cmds.is_empty() {
-                v = v.child(ui("Empty. Open a command and choose this Set.").whitespace_normal().px_3().pt_0p5().pb_1p5().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())));
+                v = v.child(ui("Empty. Open a command and choose this Set.").whitespace_normal().px_3().pt_0p5().pb_1p5().text_xs().text_color(rgb(pal::FAINT.get())));
             }
             for x in shown {
                 v = v.child(row(w, Some(s.clone()), x, &devs));
             }
         }
         for e in &l.errors {
-            v = v.child(ui(e.clone()).whitespace_normal().px_3().pt_1p5().text_size(px(font::SM)).text_color(rgb(pal::ERROR.get())));
+            v = v.child(ui(e.clone()).whitespace_normal().px_3().pt_1p5().text_xs().text_color(rgb(pal::ERROR.get())));
         }
         v.child(add_set(w))
     });
@@ -218,7 +218,7 @@ fn group_head(w: Ws, s: Option<CmdSet>, name: String, sub: String) -> View {
         .pr_2()
         .test_id(&id)
         .child(cap(name.to_uppercase()).text_color(rgb(if s.as_ref().is_some_and(|s| s.kind == SetKind::Project) { pal::OK_TEXT.get() } else { pal::MUTED.get() })))
-        .child(ui(sub).flex_1().min_w(px(0.0)).truncate().text_size(px(font::CAP)).text_color(rgb(pal::GHOST.get())));
+        .child(ui(sub).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(pal::GHOST.get())));
     if let Some(s) = s {
         let file = s.file.clone();
         v = v
@@ -248,7 +248,7 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::BG.get()))
         .test_id("cmds-set-menu")
-        .child(ui(note).whitespace_normal().px_2().py_1().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())));
+        .child(ui(note).whitespace_normal().px_2().py_1().text_xs().text_color(rgb(pal::FAINT.get())));
     // Runs on: one chip per Device; none ticked is every Device.
     let devs = w.dev.list.get();
     let ticked = s.devices.len();
@@ -260,9 +260,9 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
         chips = chips.child(chip(d.name.clone(), s.devices.contains(&d.name), format!("{:?}", d.kind).to_uppercase(), &format!("cmds-set-dev-{}", d.name), move || flip_device(w, &set, &name)));
     }
     if devs.is_empty() {
-        chips = chips.child(ui("No Devices yet").text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())));
+        chips = chips.child(ui("No Devices yet").text_xs().text_color(rgb(pal::FAINT.get())));
     }
-    m = m.child(view().px_2().pt_1().pb_1p5().gap_1p5().child(ui(format!("Runs on · {prev}")).text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get()))).child(chips));
+    m = m.child(view().px_2().pt_1().pb_1p5().gap_1p5().child(ui(format!("Runs on · {prev}")).text_xs().text_color(rgb(pal::MUTED.get()))).child(chips));
     // Used in: the Projects it lists, and this one.
     if s.kind == SetKind::Named {
         let root = w.term.loaded.with_untracked(|l| l.root.clone());
@@ -272,7 +272,7 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
                 all.insert(0, r.clone());
             }
         }
-        m = m.child(ui("Used in").px_2().pt_1().pb_0p5().text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())));
+        m = m.child(ui("Used in").px_2().pt_1().pb_0p5().text_xs().text_color(rgb(pal::FAINT.get())));
         for p in all {
             let on = s.projects.contains(&p);
             let this = root.as_ref() == Some(&p);
@@ -287,7 +287,7 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
                     .on_press(move || flip_project(w, &set, &p2))
                     .child(check(on))
                     .child(ui(p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()).flex_1().font_weight(if this { FontWeight::SEMIBOLD } else { FontWeight::NORMAL }))
-                    .child(ui(if this { "this Project" } else { "" }).text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get()))),
+                    .child(ui(if this { "this Project" } else { "" }).text_xs().text_color(rgb(pal::FAINT.get()))),
             );
         }
     }
@@ -300,7 +300,7 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
             .test_id(id)
             .on_press(move || f())
             .child(ui(label).flex_1().text_color(rgb(color)))
-            .child(ui(hint).text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())))
+            .child(ui(hint).text_xs().text_color(rgb(pal::FAINT.get())))
     };
     let (a, b) = (s.clone(), s.clone());
     m = m.child(act("Export file…", ".toml", pal::FG.get(), "cmds-set-export", Box::new(move || export_set(w, &a))));
@@ -329,7 +329,7 @@ pub(crate) fn chip(name: String, on: bool, tip_text: String, id: &str, press: im
         .tooltip(tip(tip_text))
         .test_id(id)
         .on_press(press)
-        .child(ui(name).text_size(px(font::SM)).text_color(rgb(if on { pal::ACCENT.get() } else { pal::FG2.get() })))
+        .child(ui(name).text_xs().text_color(rgb(if on { pal::ACCENT.get() } else { pal::FG2.get() })))
 }
 
 /// A tick box.
@@ -384,10 +384,10 @@ fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[crate::device::Device]) -
         .on_press(move |e: &PressEvent| if e.clicks >= 2 { run_in_tab(w, &run_c) } else { edit(w, &whole(w, &edit_c)) })
         .on_context_menu(move |_: &ContextMenuEvent| row_menu(w, &whole(w, &menu_c)))
         .child(icon(ic::PLAY, PLAY_ICON).text_color(rgb(if usable { pal::OK_TEXT.get() } else { pal::GHOST.get() })))
-        .child(mono(format!("/{}", c.name)).text_size(px(font::MD)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(if hidden.is_some() { pal::GHOST.get() } else { pal::ACCENT.get() })))
-        .child(mono(args).flex_1().min_w(px(0.0)).truncate().text_size(px(font::CAP)).text_color(rgb(pal::GHOST.get())));
+        .child(mono(format!("/{}", c.name)).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(if hidden.is_some() { pal::GHOST.get() } else { pal::ACCENT.get() })))
+        .child(mono(args).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(pal::GHOST.get())));
     if usable && !c.key.is_empty() {
-        r = r.child(mono(crate::palette_ui::key_label(&c.key)).text_size(px(font::XS)).text_color(rgb(pal::MUTED.get())));
+        r = r.child(mono(crate::palette_ui::key_label(&c.key)).text_xs().text_color(rgb(pal::MUTED.get())));
     }
     // The pin's room is kept while unpinned, so the shortcut label does not
     // move on Pin / Unpin and lines up between rows (ticket 16, row 5).
@@ -487,7 +487,7 @@ fn add_set(w: Ws) -> View {
                 })),
         );
     if !others.is_empty() {
-        p = p.child(ui("Your other Sets").text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get())));
+        p = p.child(ui("Your other Sets").text_xs().text_color(rgb(pal::MUTED.get())));
         for s in others {
             let used: Vec<String> = s.projects.iter().map(|x| x.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()).collect();
             let sub = if used.is_empty() { "no Project yet".to_string() } else { format!("in {}", used.join(", ")) };
@@ -498,8 +498,8 @@ fn add_set(w: Ws) -> View {
                     .items_center()
                     .gap_2()
                     .tooltip(tip(format!("{sub} · runs on {}", s.scope())))
-                    .child(view().flex_1().min_w(px(0.0)).child(ui(s.name.clone()).font_weight(FontWeight::MEDIUM)).child(ui(sub).truncate().text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get()))))
-                    .child(ui("Use here").text_size(px(font::SM)).text_color(rgb(pal::ACCENT.get())).cursor_pointer().test_id(&format!("cmds-use-{}", s.name)).on_press(move || {
+                    .child(view().flex_1().min_w(px(0.0)).child(ui(s.name.clone()).font_weight(FontWeight::MEDIUM)).child(ui(sub).truncate().text_xs().text_color(rgb(pal::FAINT.get()))))
+                    .child(ui("Use here").text_xs().text_color(rgb(pal::ACCENT.get())).cursor_pointer().test_id(&format!("cmds-use-{}", s.name)).on_press(move || {
                         use_here(w, &s2);
                         c.add_open.set(false);
                     })),
@@ -512,12 +512,12 @@ fn add_set(w: Ws) -> View {
         .child(ui(match &for_cmd {
             Some(n) => format!("New Set · /{n} moves into it"),
             None => "New Set".to_string(),
-        }).text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get())))
+        }).text_xs().text_color(rgb(pal::MUTED.get())))
         .child(
             input()
                 .w_full()
                 .h(px(size::ROW_H))
-                .text_size(px(font::MD))
+                .text_xs()
                 .placeholder("Name, e.g. prod-ops")
                 .label("Set name")
                 .value(c.add_name)
@@ -531,7 +531,7 @@ fn add_set(w: Ws) -> View {
         let slot = view().h(px(CLASH_LINE_H)).flex_none().flex_row().items_center();
         if !name.trim().is_empty() && set_taken(w, &name) {
             let says = format!("You have a Set named {}: pick it above.", name.trim());
-            slot.label(says.clone()).tooltip(tip(says.clone())).child(ui(says).flex_1().min_w(px(0.0)).truncate().text_size(px(font::CAP)).line_height(px(CLASH_LINE_H)).text_color(rgb(pal::WARN_TEXT.get())).test_id("cmds-add-taken"))
+            slot.label(says.clone()).tooltip(tip(says.clone())).child(ui(says).flex_1().min_w(px(0.0)).truncate().text_xs().line_height(px(CLASH_LINE_H)).text_color(rgb(pal::WARN_TEXT.get())).test_id("cmds-add-taken"))
         } else {
             slot
         }
@@ -549,13 +549,13 @@ fn add_set(w: Ws) -> View {
             })
         }));
     }
-    p.child(ui(if picked.is_empty() { "Runs on · none ticked: every Device".to_string() } else { format!("Runs on · {}", picked.join(", ")) }).text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get())))
+    p.child(ui(if picked.is_empty() { "Runs on · none ticked: every Device".to_string() } else { format!("Runs on · {}", picked.join(", ")) }).text_xs().text_color(rgb(pal::MUTED.get())))
         .child(chips)
         .child(
             view()
                 .flex_row()
                 .items_center()
-                .child(ui("From a file…").text_size(px(font::MONO)).text_color(rgb(pal::ACCENT.get())).cursor_pointer().tooltip(tip(".toml a teammate sent".to_string())).test_id("cmds-add-file").on_press(move || {
+                .child(ui("From a file…").text_xs().text_color(rgb(pal::ACCENT.get())).cursor_pointer().tooltip(tip(".toml a teammate sent".to_string())).test_id("cmds-add-file").on_press(move || {
                     c.add_open.set(false);
                     import_dialog(w);
                 }))
@@ -586,6 +586,6 @@ fn footer(w: Ws) -> View {
         .px_3()
         .border_t(px(1.0))
         .border_color(rgb(pal::LINE_SOFT.get()))
-        .child(ui("Click edits · double-click runs").flex_1().min_w(px(0.0)).truncate().text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())).test_id("cmds-target"))
-        .child(ui("Import…").text_size(px(font::SM)).text_color(rgb(pal::ACCENT.get())).cursor_pointer().tooltip(tip("Or drop a .toml file on this list".to_string())).test_id("cmds-import").on_press(move || import_dialog(w)))
+        .child(ui("Click edits · double-click runs").flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(pal::MUTED.get())).test_id("cmds-target"))
+        .child(ui("Import…").text_xs().text_color(rgb(pal::ACCENT.get())).cursor_pointer().tooltip(tip("Or drop a .toml file on this list".to_string())).test_id("cmds-import").on_press(move || import_dialog(w)))
 }

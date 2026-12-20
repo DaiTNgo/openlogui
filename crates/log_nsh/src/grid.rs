@@ -223,7 +223,7 @@ fn header_width(name: &str, detected: bool) -> f32 {
 
 /// About how wide the "detected" tag of a Detected Field's header is: eight
 /// sans characters of about 0.55 em at its size (`column_header`).
-const DETECTED_TAG_W: f32 = 8.0 * 0.55 * font::XS;
+const DETECTED_TAG_W: f32 = 8.0 * 0.55 * font::TEXT_XS;
 
 /// The least a column is wide, Manual or Auto: room to press its Column
 /// Resize Handle and to open its header's menu. There is no most.
@@ -648,7 +648,7 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
                 .on_press(move || g.bookmark(w, n))
                 .child(icon(ic::PLUS, PLUS_ICON).text_color(rgb(pal::BG.get())))
         }))
-        .child(mono(format!("{number}")).flex_1().text_right().text_size(px(font::CAP)).text_color(move || rgb(if s.current || picked() { pal::ACCENT.get() } else { pal::FAINT.get() })))
+        .child(mono(format!("{number}")).flex_1().text_right().text_xs().text_color(move || rgb(if s.current || picked() { pal::ACCENT.get() } else { pal::FAINT.get() })))
 }
 
 /// A column's cell: the painted text itself is the cell (one view, not a view
@@ -942,7 +942,7 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
             .border_r(px(1.0))
             .border_color(rgb(pal::CELL_LINE.get()))
             .child(cap(name).flex_shrink(1.0).min_w(px(0.0)).truncate())
-            .child(text(tag).font_family(SANS).text_size(px(font::XS)).text_color(rgb(pal::FAINT.get())));
+            .child(text(tag).font_family(SANS).text_xs().text_color(rgb(pal::FAINT.get())));
         match w {
             Some(w) => v.w(px(w)).flex_none(),
             None => v.flex_1(),
@@ -995,7 +995,7 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
                 .label("Columns switched off: show Columns")
                 .test_id(&format!("{id}-hidden"))
                 .on_press(move || crate::palette_ui::show_panel(w, Panel::Columns))
-                .child(ui(format!("+{hidden} hidden")).text_size(px(font::XS)).text_color(rgb(pal::ACCENT.get()))),
+                .child(ui(format!("+{hidden} hidden")).text_xs().text_color(rgb(pal::ACCENT.get()))),
         );
     }
     h.child(menu(message, "message".into(), false))
