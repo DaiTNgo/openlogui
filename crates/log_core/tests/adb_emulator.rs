@@ -14,7 +14,7 @@ fn serial() -> Option<String> {
 }
 
 fn place(serial: &str) -> AdbPlace {
-    AdbPlace { name: "under-test".into(), target: Target { serial: serial.into(), host: String::new(), port: 5555 }, program: None }
+    AdbPlace { name: "under-test".into(), target: Target { serial: serial.into(), host: String::new(), port: 5555, ..Target::default() }, program: None }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

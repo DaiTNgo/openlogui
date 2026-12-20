@@ -561,7 +561,7 @@ mod adb_note_tests {
 
     #[test]
     fn a_clock_over_a_second_away_and_an_old_android_are_said() {
-        let i = |android: &str, ms: Option<i64>| AdbInfo { android: android.into(), clock_ahead_ms: ms, reach: "USB".into(), v2: true };
+        let i = |android: &str, ms: Option<i64>| AdbInfo { android: android.into(), clock_ahead_ms: ms, reach: "USB".into(), v2: true, phone: None };
         assert!(adb_notes(None).is_empty());
         assert!(adb_notes(Some(&i("16", Some(900)))).is_empty());
         assert_eq!(adb_notes(Some(&i("16", Some(-192_400)))), vec!["This device's clock is 3 min 12 s behind this computer's; the Clock Offset can make up for it".to_string()]);
@@ -606,7 +606,7 @@ mod process_text_tests {
 
     #[test]
     fn android_6_and_older_say_the_first_lines_of_a_new_process_may_be_missed() {
-        let i = |android: &str| AdbInfo { android: android.into(), clock_ahead_ms: None, reach: "USB".into(), v2: true };
+        let i = |android: &str| AdbInfo { android: android.into(), clock_ahead_ms: None, reach: "USB".into(), v2: true, phone: None };
         let said = "On this Android version the first lines of a new process of the app may be missed";
         assert_eq!(old_android_app_note(Some(&i("6.0.1")), true).as_deref(), Some(said));
         assert_eq!(old_android_app_note(Some(&i("5.1")), true).as_deref(), Some(said));

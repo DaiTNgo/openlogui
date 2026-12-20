@@ -149,6 +149,88 @@ fn parse_line(line: &str) -> Option<Found> {
     })
 }
 
+/// Which devices an "any" Device stands for: the only USB device, or the only emulator, of its server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Any {
+    Usb,
+    Emulator,
+}
+
+impl Any {
+    /// The words the form and the status bar use.
+    pub fn label(self) -> &'static str {
+        match self {
+            Any::Usb => "Any USB device",
+            Any::Emulator => "Any emulator",
+        }
+    }
+
+    /// The words before the phone's name in the status bar ("Any USB · Pixel 7 (R58N123ABC)").
+    pub fn short_label(self) -> &'static str {
+        match self {
+            Any::Usb => "Any USB",
+            Any::Emulator => "Any emulator",
+        }
+    }
+
+    /// The name a new Device of this kind gets.
+    pub fn default_name(self) -> &'static str {
+        match self {
+            Any::Usb => "any-usb",
+            Any::Emulator => "any-emulator",
+        }
+    }
+
+    /// Said when the server sees none.
+    pub fn none_words(self) -> &'static str {
+        match self {
+            Any::Usb => "No USB device is plugged in",
+            Any::Emulator => "No emulator is running",
+        }
+    }
+
+    fn reach(self) -> Reach {
+        match self {
+            Any::Usb => Reach::Usb,
+            Any::Emulator => Reach::Emulator,
+        }
+    }
+}
+
+/// Why no device was picked for an "any" Device.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AnyError {
+    None,
+    /// Several: the connect steps ask which one.
+    Several(Vec<Found>),
+}
+
+/// The only USB device (or emulator) among what adb sees. A device that waits for the user's
+/// allowance, or is still connecting, counts (the connect steps wait for it); one in recovery,
+/// sideload, bootloader or with no permissions does not answer as a device, so it does not.
+pub fn pick_any(kind: Any, found: &[Found]) -> Result<Found, AnyError> {
+    let ours: Vec<&Found> = found
+        .iter()
+        .filter(|f| f.reach == kind.reach())
+        .filter(|f| matches!(f.state, DeviceState::Device | DeviceState::Unauthorized | DeviceState::Authorizing | DeviceState::Connecting | DeviceState::Offline))
+        .collect();
+    match ours.as_slice() {
+        [] => Err(AnyError::None),
+        [one] => Ok((*one).clone()),
+        many => Err(AnyError::Several(many.iter().map(|f| (*f).clone()).collect())),
+    }
+}
+
+/// "Pixel 7 (R58N123ABC)": a device named for the status bar and the Break.
+pub fn named(f: &Found) -> String {
+    match &f.model {
+        Some(_) => format!("{} ({})", f.display_model(), f.serial),
+        None => f.serial.clone(),
+    }
+}
+
+
 /// What adb sees now.
 pub async fn list(server: &AdbServer) -> Result<Vec<Found>, AdbError> {
     Ok(parse_devices(&server.query("host:devices-l").await?))
@@ -221,6 +303,38 @@ mod tests {
         assert_eq!(device_name_from_model("Pixel_7"), "pixel-7");
         assert_eq!(device_name_from_model("SM-G991B"), "sm-g991b");
         assert_eq!(device_name_from_model("Galaxy Tab S9 "), "galaxy-tab-s9");
+    }
+
+    fn mixed() -> Vec<Found> {
+        parse_devices(concat!(
+            "R58N123ABC             device usb:1-1 product:panther model:Pixel_7 device:panther transport_id:4\n",
+            "emulator-5554          device product:sdk model:sdk_gphone64 device:emu transport_id:2\n",
+            "192.168.1.20:5555      device product:y model:Other device:y transport_id:6\n",
+        ))
+    }
+
+    #[test]
+    fn any_usb_and_any_emulator_pick_the_only_one() {
+        assert_eq!(pick_any(Any::Usb, &mixed()).unwrap().serial, "R58N123ABC");
+        assert_eq!(pick_any(Any::Emulator, &mixed()).unwrap().serial, "emulator-5554");
+    }
+
+    #[test]
+    fn any_with_none_or_several() {
+        assert_eq!(pick_any(Any::Usb, &mixed()[1..]), Err(AnyError::None));
+        assert_eq!(Any::Usb.none_words(), "No USB device is plugged in");
+        assert_eq!(Any::Emulator.none_words(), "No emulator is running");
+        let mut two = mixed();
+        two.extend(parse_devices("R52T999 unauthorized usb:1-2 transport_id:9\n"));
+        assert!(matches!(pick_any(Any::Usb, &two), Err(AnyError::Several(v)) if v.len() == 2));
+        // A phone in the bootloader is not one to read.
+        let boot = parse_devices("R52T999 bootloader usb:1-2 transport_id:9\n");
+        assert_eq!(pick_any(Any::Usb, &boot), Err(AnyError::None));
+    }
+
+    #[test]
+    fn a_phone_named_with_its_serial() {
+        assert_eq!(named(&mixed()[0]), "Pixel 7 (R58N123ABC)");
     }
 
     #[test]

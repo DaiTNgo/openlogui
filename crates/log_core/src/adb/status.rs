@@ -100,6 +100,16 @@ pub fn parse_mdns_check(text: &str) -> (Option<bool>, Option<String>) {
     (None, None)
 }
 
+/// Whether the server's mDNS works, from `host:mdns:check`. `None`: the server did not say.
+pub async fn mdns_check(server: &AdbServer) -> Option<bool> {
+    let text = server.query("host:mdns:check").await.ok()?;
+    parse_mdns_check(&text).0
+}
+
+/// What the result says when pairing worked and the connect port was not found, and the server's
+/// mDNS is off.
+pub const MDNS_OFF_WORDS: &str = "adb's mDNS is off, so it cannot find the phone's connect port. Set ADB_MDNS=1 and restart the adb server, or type the Address and Port that Wireless debugging shows.";
+
 /// Asks the server. `Err` only when no server answers `host:version`.
 pub async fn read(server: &AdbServer) -> Result<ServerStatus, AdbError> {
     let protocol = server.version().await?;

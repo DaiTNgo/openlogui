@@ -78,6 +78,20 @@ pub struct Paired {
     /// The address and port to connect to, found by mDNS (the server's `host:mdns:services`) once paired;
     /// None: the device did not advertise it in time.
     pub connect: Option<(String, u16)>,
+    /// The connect address was not found and the adb server says its mDNS is off (the usual
+    /// cause): the result says how to turn it on.
+    pub mdns_off: bool,
+}
+
+/// What Switch to Wi-Fi did: the Device is now reached at `host:port`, and `serial` is the phone's
+/// own, to keep so that a device at that address is checked to be the same phone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WifiSwitch {
+    pub host: String,
+    pub port: u16,
+    pub serial: String,
+    /// The result sentence.
+    pub said: String,
 }
 
 /// What pairing came to when it did not work.
@@ -248,6 +262,21 @@ pub trait Remote: Send + Sync {
     fn pair(&self, on: &AdbHost, addr: &str, code: &str, sure: bool) -> Result<Paired, PairError> {
         let _ = (on, addr, code, sure);
         Err(PairError::Failed("This cannot pair with a device".into()))
+    }
+
+    /// Pairs by the QR code `qr` shows (Android Studio's way): waits for the phone that scans it
+    /// (up to two minutes, or until `cancel` is set), pairs with it, then looks its connect address
+    /// up as [`Remote::pair`] does. Blocks: call it from `blocking`.
+    fn pair_qr(&self, on: &AdbHost, qr: &log_core::adb::pair::QrPairing, sure: bool, cancel: &AtomicBool) -> Result<Paired, PairError> {
+        let _ = (on, qr, sure, cancel);
+        Err(PairError::Failed("This cannot pair with a device".into()))
+    }
+
+    /// Switch to Wi-Fi for an ADB Device that is connected over USB: reads its Wi-Fi address, puts
+    /// its adbd on TCP port 5555, connects to it. Each step is said to `step`. Blocks.
+    fn switch_to_wifi(&self, d: &Device, step: &(dyn Fn(String) + Sync)) -> Result<WifiSwitch, String> {
+        let _ = step;
+        Err(format!("{} cannot switch to Wi-Fi", d.name))
     }
 
     /// The Status line of the adb server of `on` (Settings › ADB). Blocks.
@@ -711,6 +740,12 @@ impl Remote for Router {
     }
     fn pair(&self, on: &AdbHost, addr: &str, code: &str, sure: bool) -> Result<Paired, PairError> {
         self.adb.pair(on, addr, code, sure)
+    }
+    fn pair_qr(&self, on: &AdbHost, qr: &log_core::adb::pair::QrPairing, sure: bool, cancel: &AtomicBool) -> Result<Paired, PairError> {
+        self.adb.pair_qr(on, qr, sure, cancel)
+    }
+    fn switch_to_wifi(&self, d: &Device, step: &(dyn Fn(String) + Sync)) -> Result<WifiSwitch, String> {
+        self.of(d).switch_to_wifi(d, step)
     }
     fn packages(&self, d: &Device) -> Result<Vec<String>, String> {
         self.of(d).packages(d)
