@@ -14,13 +14,13 @@
 //! the file is renamed `bookmarks.tsv.migrated` when all are placed or the
 //! app quits. It is not read again after that.
 
-use crate::config_file::unesc;
+use log_core::files::config_file::unesc;
 #[cfg(test)]
-use crate::config_file::esc;
+use log_core::files::config_file::esc;
 use crate::marks::Bookmark;
-use crate::saved::{SourceSpec, SpaceEntry, SpaceKind};
-use crate::space::Space;
-use crate::state::Ws;
+use crate::spaces::entry::{SourceSpec, SpaceEntry, SpaceKind};
+use crate::spaces::timeline::Space;
+use crate::ws::Ws;
 use nsh_core::prelude::*;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -62,12 +62,12 @@ thread_local! {
 }
 
 pub fn file() -> PathBuf {
-    crate::config_file::path("bookmarks.tsv")
+    log_core::files::config_file::path("bookmarks.tsv")
 }
 
 /// Where `bookmarks.tsv` goes once its Bookmarks are moved.
 pub fn migrated_file() -> PathBuf {
-    crate::config_file::path("bookmarks.tsv.migrated")
+    log_core::files::config_file::path("bookmarks.tsv.migrated")
 }
 
 /// `bookmark<TAB>list<TAB>note`, then a `file<TAB>path` line for each file
@@ -377,7 +377,7 @@ mod tests {
 
     #[test]
     fn a_waiting_bookmark_goes_to_the_first_static_space_of_exactly_its_files() {
-        use crate::saved::{SourceSpec, ViewState};
+        use crate::spaces::entry::{SourceSpec, ViewState};
         let entry = |id: u64, kind: SpaceKind, files: &[&str]| {
             let mut e = SpaceEntry::new(id, format!("s{id}"), kind, ViewState::default());
             e.sources = files.iter().map(|f| SourceSpec::Local(PathBuf::from(f))).collect();
