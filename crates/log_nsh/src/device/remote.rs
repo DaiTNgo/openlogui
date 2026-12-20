@@ -167,6 +167,17 @@ pub trait Remote: Send + Sync {
         let _ = (local, progress, stop);
         Err(format!("{} cannot install apps", d.name))
     }
+    /// Take bug report (ADB): runs `bugreportz -p` on the Device and gives
+    /// the path of the zip it made, on the Device. `progress(percent)` is
+    /// called as the Device reports it (0 first). `stop` turned on (Cancel)
+    /// closes the shell and ends it soon with "Cancelled". Err: the words to
+    /// show ("pixel-7 cannot make a bug report zip (Android 7 or newer is
+    /// needed)", "pixel-7 was lost while taking the bug report", or the
+    /// Device's own reason). Blocks.
+    fn bug_report(&self, d: &Device, progress: &(dyn Fn(u32) + Sync), stop: &AtomicBool) -> Result<String, String> {
+        let _ = (progress, stop);
+        Err(format!("{} cannot take a bug report", d.name))
+    }
     fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String>;
     /// The folder the shell `pid` is in.
     fn shell_cwd(&self, d: &Device, pid: u32) -> Option<String>;
@@ -646,6 +657,9 @@ impl Remote for Router {
     }
     fn install(&self, d: &Device, local: &Path, progress: &(dyn Fn(u64, u64) + Sync), stop: &AtomicBool) -> Result<String, String> {
         self.of(d).install(d, local, progress, stop)
+    }
+    fn bug_report(&self, d: &Device, progress: &(dyn Fn(u32) + Sync), stop: &AtomicBool) -> Result<String, String> {
+        self.of(d).bug_report(d, progress, stop)
     }
     fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String> {
         self.of(d).shell(d, cols, rows)
