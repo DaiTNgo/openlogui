@@ -506,16 +506,6 @@ fn agent_mark(id: u64, agent: &str) -> View {
         .child(icon(Lucide::Sparkles, size::ICON_XS).text_color(theme().faint()))
 }
 
-/// Marks the Log Space `id` made by the agent `agent` (None: the user; kept
-/// in `spaces.json`). For the MCP Server's `open_tab` (agent-group-mcp).
-pub(crate) fn set_made_by(w: Ws, id: u64, agent: Option<String>) {
-    w.spaces.update(|v| {
-        if let Some(e) = v.iter_mut().find(|e| e.id == id) {
-            e.made_by = agent;
-        }
-    });
-}
-
 /// The test id of the "Missing" label of a space's row (`file` None) or a file's.
 fn id_missing(id: u64, file: Option<usize>) -> String {
     match file {

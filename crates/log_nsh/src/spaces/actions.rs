@@ -581,6 +581,16 @@ pub(crate) fn file_path(uri: &str) -> Option<PathBuf> {
     Some(PathBuf::from(String::from_utf8_lossy(&out).into_owned()))
 }
 
+/// Marks the Log Space `id` made by the agent `agent` (None: the user; kept
+/// in `spaces.json`). For the MCP Server's `open_tab` (agent-group-mcp).
+pub(crate) fn set_made_by(w: Ws, id: u64, agent: Option<String>) {
+    w.spaces.update(|v| {
+        if let Some(e) = v.iter_mut().find(|e| e.id == id) {
+            e.made_by = agent;
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

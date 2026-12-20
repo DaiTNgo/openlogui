@@ -238,13 +238,14 @@ pub struct Palette {
 }
 
 impl Palette {
-    pub fn new() -> Self {
+    /// `commands`: the registry's list (`shell::registry::all`), so the palette knows no feature (R1).
+    pub fn new(commands: Vec<Command>) -> Self {
         Palette {
             open: signal(false),
             q: signal(String::new()),
             sel: signal(0),
             recent: signal(load_recent()),
-            commands: signal(builtin()),
+            commands: signal(commands),
             keymap: signal(Keymap::load(&config_dir().join("keymap.json")).unwrap_or_default()),
             jump: signal(None),
             field: element_ref(),
@@ -373,8 +374,6 @@ pub fn builtin() -> Vec<Command> {
         Command::shared("appearance.dark", "Appearance", "Dark", |w| crate::settings::appearance::choose_appearance(w, "dark")),
         Command { asks: true, args: crate::settings::appearance::SELECT_ARGS, ..Command::view("theme.select", "Theme", "Select…", crate::settings::appearance::select) },
     ];
-    // The features' own (R4): `shell/registry.rs` is the one list.
-    out.extend(crate::shell::registry::commands());
     out
 }
 

@@ -312,7 +312,7 @@ fn answer(w: Ws, s: &Started, message: Option<String>) -> Value {
             out["view"] = json!({
                 "selected_row": v.selected.get_untracked(),
                 "rows": rows,
-                "passing": crate::mcp::state::passing_count(&v),
+                "passing": crate::mcp::get_state::passing_count(&v),
             });
         }
         out

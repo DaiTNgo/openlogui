@@ -949,3 +949,18 @@ pub fn sign_in_overlay(w: Ws) -> impl IntoElement {
         dialog(CARD_TOP, Scrim::new().inert().backdrop_id("live-sign-in-backdrop"), move || on_cancel(), card).into_element()
     })
 }
+
+/// What the status bar says of the Log Space shown, as text: the Live state
+/// ("Live · prod-2", "Paused", "Reconnecting…"), "Static · 3 files", or "No
+/// Log Space". Untracked (for the MCP Server's `get_state`).
+pub fn state_label(w: Ws) -> String {
+    untracked(|| {
+        if let Some((_, _, info)) = super::shown(w) {
+            return state_text(&info).0;
+        }
+        w.file.with(|f| match f {
+            Some(f) => format!("Static · {}", plural(f.space.files.len(), "file")),
+            None => "No Log Space".to_string(),
+        })
+    })
+}

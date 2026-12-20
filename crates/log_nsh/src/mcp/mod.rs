@@ -25,7 +25,7 @@ pub mod logbuf;
 pub mod logfile;
 pub mod rows;
 pub mod space;
-pub mod state;
+pub mod get_state;
 pub mod status;
 pub mod target;
 pub mod term;
