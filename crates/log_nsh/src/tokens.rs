@@ -1,33 +1,32 @@
-//! The Theme's colors as nsh-core [`Tokens`] (tickets 14, 18 and 20 of
-//! `.scratch/tailwind-builders`): the one color store (`kit::pal` and
-//! `ThemeState::generation` are gone).
+//! The Theme's colors as nsh-core [`Tokens`] (tickets 14, 18, 19 and 20 of
+//! `.scratch/tailwind-builders`): the one color store. There is no other: nsh's `theme()` is the
+//! only color API (no global `0xRRGGBB` snapshot is left).
 //!
 //! - [`to_tokens`] turns two `log_core::zed_theme::Tokens` (light, dark) into nsh
 //!   `Tokens`, each color an `AdaptiveColor::rgb(light, dark)` under the names of
 //!   ticket 20: shadcn's where the meaning is the same (`background`, `primary`,
 //!   `border`, ...), a lowercase kebab-case app name for the rest (`primary-soft`,
-//!   `syn-key`, `lv-error`, `ansi-0`). Until ticket 21 lands callers pass the same
-//!   Theme twice.
-//! - Reads in nsh's own syntax (engine thread only, they subscribe): `nsh_base::theme().muted_foreground`
+//!   `syn-key`, `lv-error`, `ansi-0`).
+//! - [`apply`] (engine thread) is `set_tokens(to_tokens(..))`.
+//! - Engine-thread reads, in nsh's own syntax (they subscribe): `nsh_base::theme().muted_foreground`
 //!   for a shadcn name (the typed `AdaptiveColor` fields, `theme().selection()` for the selection),
 //!   [`app`]`("primary-soft")` / [`app_n`]`("field-bg", i)` for the app's own. An `AdaptiveColor` goes
 //!   straight into `.bg(..)`, `.text_color(..)`, `.border_color(..)` and flips light/dark natively.
-//!   The old name `ACCENT_SOFT` is its first name in [`names_of`] (`primary-soft`); if that is in
-//!   [`SHADCN`] it is the field of `theme()`, else the app token.
-//! - [`apply`] (UI thread) writes a snapshot, then `set_tokens`. [`color`] reads the snapshot
-//!   from any thread (`c!(ACCENT)` is its typed form: an unknown app name does not compile) and
-//!   [`color_reactive`] reads `tokens()` and `dark()`. Those `0xRRGGBB` reads stay for code that runs
-//!   OFF the engine thread (spawn_blocking, the Lit terminal emulator `ansi.rs`, `mcp/*`, `file::level_color`,
-//!   tests with no engine) with [`ansi`], [`ansi_bg`], [`field_bg`], [`field_fg`].
+//! - Off the engine thread (`spawn_blocking`, the Lit terminal emulator `ansi.rs`, `file` syntax
+//!   colors, `grid` cell colors, `mcp/*`, tests with no engine) `theme()` and `tokens()` panic, so
+//!   the color comes as a VALUE: a [`Palette`] (`Arc<Tokens>` + the appearance, cheap to clone,
+//!   `Send + Sync`). The UI thread captures [`Palette::now`] when it starts a job and passes it
+//!   in; a result that is cached is keyed by the Palette (`==` is pointer identity of the Tokens
+//!   plus the flag), so a new Theme or appearance drops it. Engine-free tests build one with
+//!   [`Palette::of`] / [`Palette::of_pair`].
 //!
 //! A name missing from the tokens fails loudly: a `debug_assert` failure in debug builds and
-//! magenta (`0xFF00FF`) in release. The snapshot is filled by `theme_ui::apply_at_start` before
-//! the first build; a test with no engine calls [`apply_snapshot_only`] first.
+//! magenta (`0xFF00FF`) in release.
 
 use log_core::zed_theme::Tokens as Zed;
 use nsh_core::color::{Rgba, rgba};
 use nsh_core::prelude::*;
-use std::sync::{Arc, OnceLock, RwLock};
+use std::sync::Arc;
 
 // ---- the names -------------------------------------------------------------
 
@@ -81,21 +80,6 @@ const CHART_FROM_ANSI: [usize; 5] = [4, 2, 3, 5, 6];
 
 macro_rules! declare {
     ($($name:ident = $v:expr),* $(,)?) => {
-        /// An app color by its Rust name (`zed_theme::Tokens` field). `c!(NAME)` reads one;
-        /// a name that is not here does not compile.
-        #[allow(non_camel_case_types)]
-        #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-        pub enum Name { $($name),* }
-
-        impl Name {
-            /// Every name, in declaration order.
-            pub const ALL: &'static [Name] = &[$(Name::$name),*];
-            /// The Rust field name (`"ACCENT"`).
-            pub const fn field(self) -> &'static str {
-                match self { $(Name::$name => stringify!($name)),* }
-            }
-        }
-
         /// The Rust field name of every app color token (`BACKDROP` and `BACKDROP_STRONG` included);
         /// the arrays (`ANSI`, `ANSI_BG`, `FIELD_BG`, `FIELD_FG`) are not here, see [`all_names`].
         pub const NAMES: &[&str] = &[$(stringify!($name)),*];
@@ -152,124 +136,19 @@ pub fn all_names() -> Vec<String> {
     v
 }
 
-/// The first token name of `n` (what a read looks up), cached.
-fn canonical(n: Name) -> &'static str {
-    static CANON: OnceLock<Vec<&'static str>> = OnceLock::new();
-    CANON.get_or_init(|| Name::ALL.iter().map(|n| &*Box::leak(names_of(n.field()).remove(0).into_boxed_str())).collect())[n as usize]
-}
+// ---- engine thread ---------------------------------------------------------
 
-/// What names a token: a [`Name`] (typed) or a `&str` (a token name, kebab-case or shadcn's).
-pub trait Key {
-    fn token(&self) -> &str;
-}
-
-impl Key for Name {
-    fn token(&self) -> &str {
-        canonical(*self)
-    }
-}
-
-impl Key for &str {
-    fn token(&self) -> &str {
-        self
-    }
-}
-
-// ---- the snapshot ----------------------------------------------------------
-
-/// What an off-thread reader may read (`tokens()` and `nsh_base::theme()` panic off the engine thread).
-struct Snap {
-    tokens: Arc<Tokens>,
-    /// The appearance the colors resolve to.
-    dark: bool,
-}
-
-static SNAP: RwLock<Option<Arc<Snap>>> = RwLock::new(None);
-
-fn snap() -> Option<Arc<Snap>> {
-    // Unit tests of this crate have no `theme_ui::apply_at_start`: the first read puts the light Theme in
-    // (the tests that pin colors still call `probe::use_theme` themselves). A build of the app has no such default.
-    #[cfg(test)]
-    if SNAP.read().unwrap().is_none() {
-        let mut g = SNAP.write().unwrap();
-        if g.is_none() {
-            let l = &log_core::zed_theme::LOG_NSH_LIGHT;
-            *g = Some(Arc::new(Snap { tokens: Arc::new(to_tokens(l, l)), dark: false }));
-        }
-    }
-    SNAP.read().unwrap().clone()
-}
-
-/// Shows the Theme: writes the snapshot, then `set_tokens` (the window root reads `tokens()`, so it rebuilds).
-/// UI (engine) thread. `light` and `dark` are the variants of the Theme family (the same one twice when it has one appearance only).
+/// Shows the Theme: `set_tokens(to_tokens(..))` (the window root reads `tokens()`, so it rebuilds).
+/// Engine thread. `light` and `dark` are the variants of the Theme family (the same one twice when it has one appearance only).
 pub fn apply(light: &Zed, dark: &Zed) {
-    let t = Arc::new(to_tokens(light, dark));
-    *SNAP.write().unwrap() = Some(Arc::new(Snap { tokens: t.clone(), dark: nsh_core::element::dark() }));
-    set_tokens((*t).clone());
+    set_tokens(to_tokens(light, dark));
 }
 
-/// [`apply`] without the engine (ticket 19): fills the snapshot only and never calls `set_tokens`,
-/// `tokens()` or `nsh_base::theme()`, so unit tests and integration tests with no engine can read
-/// `c!(NAME)`, [`color`], [`ansi`] and [`is_dark`]. Nothing is rebuilt, there is no window.
-///
-/// The appearance the colors resolve to is the dark variant's own flag (`dark.dark`), since
-/// `element::dark()` needs the engine thread: pass the same Theme twice and a dark Theme reads its
-/// colors, a light one reads them too (the halves are equal). A later [`track`] does not run
-/// without an engine, so the flag stays as set here until the next call.
-///
-/// A test with no engine MUST call this (with a Theme) before anything reads a color: with nothing
-/// applied (no [`apply`], no `apply_snapshot_only`) every read is a `debug_assert` failure in debug
-/// builds and `0xFF00FF` (magenta) in release.
-///
-/// The snapshot is one process-wide store: tests in one binary run on parallel threads, so a test
-/// that applies a Theme and then reads must serialize with the others (a shared `Mutex`).
-pub fn apply_snapshot_only(light: &Zed, dark: &Zed) {
-    let t = Arc::new(to_tokens(light, dark));
-    *SNAP.write().unwrap() = Some(Arc::new(Snap { tokens: t, dark: dark.dark }));
-}
-
-/// Reads `tokens()` and `dark()` (subscribing) and keeps the snapshot's appearance in step with `dark()`.
-/// The window root calls it in its `dynamic`, so an appearance flip rebuilds the window and updates the snapshot.
+/// Reads `tokens()` and `dark()` (subscribing). The window root calls it in its `dynamic`, so a new
+/// Theme or an appearance flip rebuilds the window (and every [`Palette::now`] taken after it is the new one).
 pub fn track() {
     let _ = tokens();
-    let dark = nsh_core::element::dark();
-    let mut s = SNAP.write().unwrap();
-    if let Some(cur) = s.as_ref().filter(|c| c.dark != dark) {
-        *s = Some(Arc::new(Snap { tokens: cur.tokens.clone(), dark }));
-    }
-}
-
-// ---- reads -----------------------------------------------------------------
-
-/// `0xRRGGBB` (`backdrop*`: `0xRRGGBBAA`) of `c` in the appearance `dark`.
-fn resolve(c: AdaptiveColor, dark: bool, alpha: bool) -> u32 {
-    let v = u32::from(Rgba::from(if dark { c.dark } else { c.light }));
-    if alpha { v } else { v >> 8 }
-}
-
-fn missing(name: &str) -> u32 {
-    debug_assert!(false, "no color token {name:?} (no Theme applied yet, or a name no Theme sets)");
-    0xFF00FF
-}
-
-/// The color `0xRRGGBB` (`BACKDROP*`: `0xRRGGBBAA`) in the appearance now, from the snapshot:
-/// any thread, no subscription. Build-time reads use this.
-pub fn color(k: impl Key) -> u32 {
-    let alpha = k.token().starts_with("backdrop");
-    snap().and_then(|s| s.tokens.color(k.token()).map(|c| resolve(c, s.dark, alpha))).unwrap_or_else(|| missing(k.token()))
-}
-
-/// [`color`] read through `tokens()` and `dark()`: subscribes, engine thread only. For closures (`.bg(move || rgb(cr!(BG)))`).
-pub fn color_reactive(k: impl Key) -> u32 {
-    let alpha = k.token().starts_with("backdrop");
-    let dark = nsh_core::element::dark();
-    // `tokens()` can still be empty when an effect first runs in the turn of the first `apply` (set_tokens lands
-    // after it); the snapshot already holds the Theme then, and the read above subscribed to the change.
-    tokens()
-        .color(k.token())
-        .or_else(|| snap().and_then(|s| s.tokens.color(k.token())))
-        .map(|c| resolve(c, dark, alpha))
-        .unwrap_or_else(|| missing(k.token()))
+    let _ = nsh_core::element::dark();
 }
 
 /// An app token (not a shadcn field of `theme()`) by name: `tokens::app("primary-soft")`. The
@@ -278,70 +157,150 @@ pub fn color_reactive(k: impl Key) -> u32 {
 /// is `theme().<field>` instead (`muted-foreground` is `theme().muted_foreground`).
 ///
 /// A name missing from the Theme is a `debug_assert` failure in debug builds and magenta in release.
+/// Before the first Theme has landed (`set_tokens` is an action: the first build of the window can
+/// run before it) every read is magenta and quiet: the window root rebuilds when the Tokens arrive.
 pub fn app(name: &str) -> AdaptiveColor {
-    // `tokens()` can still be empty on the turn of the first `apply` (see `color_reactive`): the
-    // snapshot already holds the Theme then.
-    nsh_base::theme()
-        .color(name)
-        .or_else(|| snap().and_then(|s| s.tokens.color(name)))
-        .unwrap_or_else(|| {
-            debug_assert!(false, "no color token {name:?} (no Theme applied yet, or a name no Theme sets)");
-            AdaptiveColor::rgb(0xFF00FF, 0xFF00FF)
-        })
+    let theme = nsh_base::theme();
+    theme.color(name).unwrap_or_else(|| {
+        debug_assert!(theme.color(PROBE).is_none(), "no color token {name:?} (a name no Theme sets)");
+        AdaptiveColor::rgb(0xFF00FF, 0xFF00FF)
+    })
 }
+
+/// A token every Theme sets and no default Tokens has: whether a Theme has been applied yet.
+const PROBE: &str = "syn-text";
 
 /// [`app`] of an indexed name: `app_n("field-bg", 3)` is `field-bg-3` (`ansi`, `ansi-bg`, `field-bg`, `field-fg`).
 pub fn app_n(name: &str, i: usize) -> AdaptiveColor {
     app(&format!("{name}-{i}"))
 }
 
-/// The array colors (`ansi-i`, `ansi-bg-i`, `field-bg-i`, `field-fg-i`) read the snapshot too.
-fn array(name: String) -> u32 {
-    snap().and_then(|s| s.tokens.color(&name).map(|c| resolve(c, s.dark, false))).unwrap_or_else(|| missing(&name))
-}
-
 /// How many fields the Log Format editor colors (`FIELD_BG`, `FIELD_FG`), in template order.
 pub const FIELDS: usize = 7;
 
-/// `ANSI[i]` of the Terminal.
-pub fn ansi(i: usize) -> u32 {
-    array(format!("ansi-{i}"))
-}
-pub fn ansi_bg(i: usize) -> u32 {
-    array(format!("ansi-bg-{i}"))
-}
-pub fn field_bg(i: usize) -> u32 {
-    array(format!("field-bg-{i}"))
-}
-pub fn field_fg(i: usize) -> u32 {
-    array(format!("field-fg-{i}"))
+// ---- off the engine thread -------------------------------------------------
+
+/// The Theme as a value, for code that runs off the engine thread (where `theme()` and `tokens()`
+/// panic): the tokens and the appearance they resolve to. Cheap to clone (`Arc`), `Send + Sync`.
+///
+/// The UI thread takes [`Palette::now`] when it starts a job and passes it in. A cache of what was
+/// worked out from a Palette keeps the Palette next to it and compares with `==`: it is the same
+/// Tokens (pointer identity, not their contents) and the same appearance, so a Theme or an
+/// appearance change is a different Palette and drops the cache.
+#[derive(Clone, Debug)]
+pub struct Palette {
+    tokens: Arc<Tokens>,
+    dark: bool,
 }
 
-/// The Theme in use is dark (the Highlight Palette tone), from the snapshot: any thread.
-/// The snapshot's appearance flag: `dark()` as `apply` and [`track`] last saw it (an OS flip with System,
-/// the forced Appearance otherwise), so it follows the OS like the colors do.
-pub fn is_dark() -> bool {
-    match snap() {
-        Some(s) => s.dark,
-        // `Ws::new()` builds the Highlight Rules' New-rule color before `apply_at_start`; the effect
-        // that keeps it restarts on the first `apply`, so light until then is right (as `pal::DARK` was).
-        None => false,
+impl PartialEq for Palette {
+    fn eq(&self, other: &Self) -> bool {
+        self.dark == other.dark && Arc::ptr_eq(&self.tokens, &other.tokens)
     }
 }
 
-/// `c!(ACCENT)`: [`color`] of an app name; an unknown name does not compile.
-macro_rules! c {
-    ($n:ident) => {
-        $crate::tokens::color($crate::tokens::Name::$n)
+impl Eq for Palette {}
+
+impl Palette {
+    /// The Theme in use now (`tokens()` and `dark()`): engine thread only, subscribes.
+    pub fn now() -> Self {
+        Self { tokens: tokens(), dark: nsh_core::element::dark() }
+    }
+
+    /// The Palette of one Zed theme, with no engine (tests): its own `dark` flag picks the half.
+    pub fn of(t: &Zed) -> Self {
+        Self::of_pair(t, t)
+    }
+
+    /// The Palette of a Theme family (light, dark), with no engine: the appearance is the dark
+    /// variant's own flag (pass the same Theme twice and a dark Theme reads its colors, a light one too).
+    pub fn of_pair(light: &Zed, dark: &Zed) -> Self {
+        Self { tokens: Arc::new(to_tokens(light, dark)), dark: dark.dark }
+    }
+
+    /// The same colors read in the other appearance (tests of light and dark with one Theme family).
+    pub fn with_dark(&self, dark: bool) -> Self {
+        Self { tokens: self.tokens.clone(), dark }
+    }
+
+    /// Whether a Theme has landed in these Tokens (before it, every color is magenta).
+    pub fn has_theme(&self) -> bool {
+        self.tokens.color(PROBE).is_some()
+    }
+
+    /// The Theme in use is dark (the Highlight Palette tone).
+    pub fn is_dark(&self) -> bool {
+        self.dark
+    }
+
+    /// The Highlight Palette's tone for this Theme.
+    pub fn tone(&self) -> log_core::palette::Tone {
+        if self.dark { log_core::palette::Tone::Dark } else { log_core::palette::Tone::Light }
+    }
+
+    /// `0xRRGGBB` of an `AdaptiveColor` in this appearance.
+    pub fn resolve(&self, c: AdaptiveColor) -> u32 {
+        u32::from(Rgba::from(if self.dark { c.dark } else { c.light })) >> 8
+    }
+
+    /// The color named `name` as `0xRRGGBB` (`backdrop*`: `0xRRGGBBAA`), in this appearance. A name no Theme
+    /// sets is a `debug_assert` failure in debug builds and `0xFF00FF` in release.
+    pub fn color(&self, name: &str) -> u32 {
+        match self.tokens.color(name) {
+            Some(c) if name.starts_with("backdrop") => u32::from(Rgba::from(if self.dark { c.dark } else { c.light })),
+            Some(c) => self.resolve(c),
+            None => {
+                debug_assert!(self.tokens.color(PROBE).is_none(), "no color token {name:?} (a name no Theme sets)");
+                0xFF00FF
+            }
+        }
+    }
+
+    /// The color named `name` as an `AdaptiveColor`, for the pure blends of `colors.rs`.
+    pub fn adaptive(&self, name: &str) -> AdaptiveColor {
+        self.tokens.color(name).unwrap_or_else(|| {
+            debug_assert!(self.tokens.color(PROBE).is_none(), "no color token {name:?} (a name no Theme sets)");
+            AdaptiveColor::rgb(0xFF00FF, 0xFF00FF)
+        })
+    }
+
+    /// `ansi-i` of the Terminal.
+    pub fn ansi(&self, i: usize) -> u32 {
+        self.color(&format!("ansi-{i}"))
+    }
+    pub fn ansi_bg(&self, i: usize) -> u32 {
+        self.color(&format!("ansi-bg-{i}"))
+    }
+    pub fn field_bg(&self, i: usize) -> u32 {
+        self.color(&format!("field-bg-{i}"))
+    }
+    pub fn field_fg(&self, i: usize) -> u32 {
+        self.color(&format!("field-fg-{i}"))
+    }
+}
+
+/// One method per app color the off-thread code reads: `palette.fg()` is `color("foreground")`.
+macro_rules! named {
+    ($($m:ident => $t:literal),* $(,)?) => {
+        impl Palette {
+            $(pub fn $m(&self) -> u32 { self.color($t) })*
+        }
+        /// The token each named method of [`Palette`] reads (a test checks they are all set).
+        #[cfg(test)]
+        const NAMED: &[&str] = &[$($t),*];
     };
 }
-/// `cr!(ACCENT)`: [`color_reactive`] of an app name, for closures.
-macro_rules! cr {
-    ($n:ident) => {
-        $crate::tokens::color_reactive($crate::tokens::Name::$n)
-    };
+named! {
+    bg => "background", fg => "foreground", fg2 => "fg-2", chrome => "muted", muted => "muted-foreground",
+    accent => "primary", error => "destructive", line_soft => "line-soft", cell_line => "cell-line",
+    faint => "faint", ghost => "ghost", warn => "warn", warn_dot => "warn-dot", warn_text => "warn-text",
+    ruler => "ruler", ruler_match => "ruler-match", scroll_thumb => "scroll-thumb", source => "source",
+    console => "console", find => "find", placeholder => "placeholder",
+    lv_error => "lv-error", lv_warn => "lv-warn", lv_info => "lv-info", lv_debug => "lv-debug",
+    syn_text => "syn-text", syn_time => "syn-time", syn_key => "syn-key", syn_number => "syn-number",
+    syn_string => "syn-string", syn_ident => "syn-ident", syn_module => "syn-module", syn_stack => "syn-stack",
+    syn_caused => "syn-caused",
 }
-pub(crate) use {c, cr};
 
 #[cfg(test)]
 mod tests {
@@ -370,5 +329,18 @@ mod tests {
         }
         // `theme().selection()` reads `selection`.
         assert!(all.iter().any(|a| a == "selection"));
+    }
+
+    /// Every named method of `Palette` reads a token `to_tokens` sets, and the halves resolve by the flag.
+    #[test]
+    fn palette_names_are_set() {
+        let all = all_names();
+        for n in NAMED {
+            assert!(all.iter().any(|a| a == n), "Palette method reads {n:?}, which no Theme sets");
+        }
+        let l = &log_core::zed_theme::LOG_NSH_LIGHT;
+        let p = Palette::of(l);
+        assert_eq!(p.bg(), l.BG);
+        assert_eq!(p.ansi(1), l.ANSI[1]);
     }
 }

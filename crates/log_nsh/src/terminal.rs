@@ -61,7 +61,7 @@ use crate::commands::model::{Loaded, Source, TermCmd, builtins, load, project_fi
 use crate::device::Device;
 use crate::term_shell;
 use crate::kit::*;
-use crate::tokens::c;
+use crate::tokens::Palette;
 
 use nsh_base::theme;
 use crate::tokens;
@@ -1221,20 +1221,21 @@ fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
 
 fn line_view(w: Ws, i: usize, l: &Line) -> View {
     // What the command printed reads darkest; what the app says about it is quieter. `ansi_text` takes the
-    // snapshot `0xRRGGBB` (its spans are made like the Lit emulator's, off the engine thread).
+    // Palette and `0xRRGGBB` (its spans are made like the Lit emulator's).
+    let pal = Palette::now();
     let (pre, color, weight) = match l.kind {
-        Kind::You => ("› ", c!(FG), FontWeight::SEMIBOLD),
-        Kind::Out => ("  ", c!(FG), FontWeight::NORMAL),
-        Kind::Err => ("  ", c!(ERROR), FontWeight::NORMAL),
-        Kind::Note => ("  ", c!(MUTED), FontWeight::NORMAL),
-        Kind::Caused => ("  ", c!(MUTED), FontWeight::NORMAL),
+        Kind::You => ("› ", pal.fg(), FontWeight::SEMIBOLD),
+        Kind::Out => ("  ", pal.fg(), FontWeight::NORMAL),
+        Kind::Err => ("  ", pal.error(), FontWeight::NORMAL),
+        Kind::Note => ("  ", pal.muted(), FontWeight::NORMAL),
+        Kind::Caused => ("  ", pal.muted(), FontWeight::NORMAL),
     };
     let mut row = view().flex_row().when(l.kind == Kind::You, |v| v.mt_2());
     if !pre.is_empty() {
         row = row.child(mono(pre).text_color(if l.kind == Kind::You { theme().primary } else { tokens::app("ghost") }).font_weight(FontWeight::SEMIBOLD));
     }
     let Some((r, c)) = l.link.clone() else {
-        return row.child(ansi_text(&l.text, color).whitespace_normal().flex_1().min_w(px(0.0)).font_weight(weight));
+        return row.child(ansi_text(&pal, &l.text, color).whitespace_normal().flex_1().min_w(px(0.0)).font_weight(weight));
     };
     // "12 new lines in api-prod" is a link to the first of them.
     let piece = |s: &str| mono(s.to_string()).text_color(rgb(color));
@@ -1267,8 +1268,8 @@ pub fn console_text(w: Ws) -> String {
 /// (`crate::ansi`), the rest in `color`, no escape shown.
 /// Parsed once per line and color (`ansi::parse_cached`): a row scrolled
 /// back into sight does not parse it again.
-pub(crate) fn ansi_text(raw: &str, color: u32) -> Text {
-    let parsed = crate::ansi::parse_cached(raw, color);
+pub(crate) fn ansi_text(p: &Palette, raw: &str, color: u32) -> Text {
+    let parsed = crate::ansi::parse_cached(p, raw, color);
     let (plain, spans) = (&parsed.0, &parsed.1);
     if spans.is_empty() {
         return mono(plain.clone()).text_color(rgb(color));

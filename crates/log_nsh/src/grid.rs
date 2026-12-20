@@ -5,7 +5,7 @@ use crate::colors;
 use crate::file::{Cell, ParsedRow};
 use std::borrow::Cow;
 use crate::kit::*;
-use crate::tokens::c;
+use crate::tokens::Palette;
 
 use nsh_base::theme;
 use crate::tokens;
@@ -627,7 +627,7 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
     // The triangle's room, 8 wide: one view, only on a row with a Marker. Without one its room is
     // added to the left padding, so the number's box (and the + over it) is where it was.
     let g_view = match marker {
-        Some(c) => g_view.child(text("▲").w_2().text_center().text_size(px(TRI_SIZE)).text_color(rgb(crate::file::mark_color(c)))),
+        Some(c) => g_view.child(text("▲").w_2().text_center().text_size(px(TRI_SIZE)).text_color(rgb(crate::file::mark_color(&Palette::now(), c)))),
         None => g_view,
     };
     g_view
@@ -748,6 +748,8 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
     let selected = g.current;
     let in_pane = pane.is_some();
     let cont = r.cont;
+    // The Theme as a value: a row is built on the engine thread (and again when the Theme changes).
+    let pal = Palette::now();
     let finds = match pane {
         Some(p) => Finds { find: p.find, here: p.find_here, named: true },
         None => Finds::default(),
@@ -777,7 +779,7 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
             return cell(mono("_").text_color(tokens::app("ghost")), width);
         }
         let shown = text.text();
-        let body = painted_marked(shown, color, hl, selected, || if in_pane { format!("fp-{}-{name}", n + 1) } else { format!("hit-{n}-{name}") }, &marks(at, shown), finds);
+        let body = painted_marked(&pal, shown, color, hl, selected, || if in_pane { format!("fp-{}-{name}", n + 1) } else { format!("hit-{n}-{name}") }, &marks(at, shown), finds);
         let body = match bold {
             Some(true) => body.font_weight(FontWeight::SEMIBOLD),
             Some(false) => body.font_weight(FontWeight::NORMAL),
@@ -817,21 +819,21 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
                 let time = match (late, crate::live::ui::shifted_time(w, r)) {
                     (Some(secs), _) => {
                         let shown = format!("{LATE_MARK} {}", r.time.text(&r.raw));
-                        one(wd.time, "time".into(), CellText::Name(shown.into()), CellAt::Outside, c!(FAINT), None).tooltip(crate::start::tip(late_tip(secs)))
+                        one(wd.time, "time".into(), CellText::Name(shown.into()), CellAt::Outside, pal.faint(), None).tooltip(crate::start::tip(late_tip(secs)))
                     }
-                    (None, Some(shifted)) => one(wd.time, "time".into(), CellText::Name(shifted.into()), CellAt::Outside, c!(MUTED), None),
-                    (None, None) => one(wd.time, "time".into(), CellText::of(r, &r.time), at_or(r.time.at(), false), c!(MUTED), None),
+                    (None, Some(shifted)) => one(wd.time, "time".into(), CellText::Name(shifted.into()), CellAt::Outside, pal.muted(), None),
+                    (None, None) => one(wd.time, "time".into(), CellText::of(r, &r.time), at_or(r.time.at(), false), pal.muted(), None),
                 };
                 // An Arrival Time (when the app read the line, not a time written in it) is in italics.
                 if r.arrival { time.italic() } else { time }
             }
             ViewCol::Source => {
-                let c = if look.value_colors { value_color(&r.source) } else { c!(SOURCE) };
+                let c = if look.value_colors { value_color(&pal, &r.source) } else { pal.source() };
                 one(wd.source, "source".into(), CellText::Name(r.source.clone()), CellAt::Outside, c, None)
             }
-            ViewCol::Level => one(wd.level, "level".into(), CellText::of(r, &r.level), at_or(r.level.at(), false), r.level_color, Some(r.marker.is_some())),
+            ViewCol::Level => one(wd.level, "level".into(), CellText::of(r, &r.level), at_or(r.level.at(), false), r.level_rgb(&pal), Some(r.marker.is_some())),
             ViewCol::Module => {
-                let c = if look.value_colors { value_color(r.tag()) } else { c!(SYN_MODULE) };
+                let c = if look.value_colors { value_color(&pal, r.tag()) } else { pal.syn_module() };
                 one(wd.module, "module".into(), CellText::of(r, &r.tag), at_or(r.tag.at(), false), c, None)
             }
             ViewCol::Field(key) | ViewCol::Detected(key) => {
@@ -841,7 +843,7 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
                     None => (Cow::Owned(key.clone()), CellText::Of(r.raw.clone(), Cell::default())),
                 };
                 let at = at_or(r.field(key).1, false);
-                let c = if look.value_colors { value_color(text.text()) } else { c!(FG2) };
+                let c = if look.value_colors { value_color(&pal, text.text()) } else { pal.fg2() };
                 let cell = one(wd.det(key), name, text, at, c, None);
                 // A Logcat line's `pid`: the name of its process on hover (said, not written into the cell).
                 match key.as_str() {
@@ -861,13 +863,13 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
         // Syntax Color: worked out the first time the row is drawn, kept with it.
         let syn = match (look.syntax, cont) {
             (false, _) => Vec::new(),
-            (true, true) => r.line_syntax(),
-            (true, false) => r.message_syntax(),
+            (true, true) => r.line_syntax(&pal),
+            (true, false) => r.message_syntax(&pal),
         };
         let hit_id = || if in_pane { format!("fp-{}", n + 1) } else { format!("hit-{n}") };
         let id = || if in_pane { format!("fp-msg-{}", n + 1) } else { format!("msg-{}", n + 1) };
         if msg.len() <= crate::search::PIECES_AFTER {
-            let body = painted_message(msg, crate::kit::data_font::size(), &syn, hl, selected, hit_id, &marks(at, msg), finds);
+            let body = painted_message(&pal, msg, crate::kit::data_font::size(), &syn, hl, selected, hit_id, &marks(at, msg), finds);
             // The pointer is on the MESSAGE: no column's value to hide from here.
             row = row.child(text_cell(message_cell(body).row_id(id), w, n, named("msg".into()), text, at).on_mouse_enter(move |_: &MouseEvent| w.marks.cell.set(None)));
         } else {
@@ -875,7 +877,7 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
             // (`search::painted_pieces`). Each is selectable on its own, at its place in the line.
             let base = at.resolve(r.raw.as_str(), msg);
             let mut cell_v = view().flex_none().h_full().flex_row().items_center().px_2().row_id(id);
-            for (range, body) in crate::search::painted_pieces(msg, crate::kit::data_font::size(), &syn, hl, selected, hit_id, &marks(at, msg), finds) {
+            for (range, body) in crate::search::painted_pieces(&pal, msg, crate::kit::data_font::size(), &syn, hl, selected, hit_id, &marks(at, msg), finds) {
                 let (shown, place) = match base {
                     Some(b) => (CellText::Of(r.raw.clone(), Cell::Line { at: (b + range.start) as u32, len: range.len() as u32 }), CellAt::At(b + range.start)),
                     None => (CellText::Name(msg[range].into()), CellAt::Outside),
@@ -916,12 +918,12 @@ pub(crate) fn look_key(w: Ws) -> Memo<(u32, bool, bool)> {
 }
 
 /// Value Colors: the steady color of a value (`log_core::value_color`; the same text, the same color, every run).
-pub(crate) fn value_color(v: &str) -> u32 {
+pub(crate) fn value_color(p: &Palette, v: &str) -> u32 {
     let v = v.trim();
     if v.is_empty() || log_core::value_color::is_plain_value(v) {
-        return c!(FG2);
+        return p.fg2();
     }
-    log_core::value_color::value_rgb(v, if crate::tokens::is_dark() { log_core::palette::Tone::Dark } else { log_core::palette::Tone::Light }, &LEVEL_HUES)
+    log_core::value_color::value_rgb(v, p.tone(), &LEVEL_HUES)
 }
 
 /// Hues a Value Color keeps away from (30° each side): the red of errors
@@ -1273,8 +1275,8 @@ impl ListKind {
 pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl IntoElement {
     let Ws { file, fp, .. } = w;
     let main = kind == ListKind::Main;
-    // Rows keep `ParsedRow.level_color` as a u32 read once (`c!`, the snapshot). The Cache is dropped on a Theme
-    // change: the window root's `dynamic` reads `tokens()`, so it rebuilds `row_list`, which makes a new Cache.
+    // A row keeps no color (`ParsedRow::level_rgb`, `message_syntax` take the `Palette` of the draw), so the Cache
+    // holds nothing a Theme change makes stale.
     let cache = Arc::new(Mutex::new(Cache::default()));
     // The memos every row reads (`ListMemos`, `RowMemos`), and the Time Gap's setting.
     let list_memos = ListMemos::new(w, kind.search_on());
@@ -1481,10 +1483,10 @@ pub(crate) fn hbar_room(w: Ws, view_w: Signal<f32>) -> View {
 /// `color` as a lane draws a stretch of `step` (1..=`STEPS`): laid over the
 /// ruler's ground at an alpha that grows with the step, so a stretch with one
 /// row is pale and the fullest is the lane's own color.
-pub(crate) fn lane_color(color: u32, step: u8) -> u32 {
+pub(crate) fn lane_color(p: &Palette, color: u32, step: u8) -> u32 {
     use crate::ruler::STEPS;
     let alpha = 0.30 + 0.70 * (step.clamp(1, STEPS) - 1) as f32 / (STEPS - 1) as f32;
-    colors::blend_u32(c!(RULER), color, alpha)
+    colors::mix(p.ruler(), color, alpha)
 }
 
 /// A stripe of one lane: stretch `i` of `n`, `left`/`width` pixels in from the strip's left edge.
@@ -1614,14 +1616,16 @@ pub fn ruler(w: Ws) -> impl IntoElement {
         .child(dynamic(move || {
             let steps = highlight.get();
             let n = steps.len().max(1);
-            steps.iter().enumerate().filter(|(_, s)| **s > 0).map(|(i, s)| lane_stripe(rl::LANE_HIGHLIGHT, i, n, lane_color(c!(MUTED), *s))).collect::<Vec<View>>()
+            let pal = Palette::now();
+            steps.iter().enumerate().filter(|(_, s)| **s > 0).map(|(i, s)| lane_stripe(rl::LANE_HIGHLIGHT, i, n, lane_color(&pal, pal.muted(), *s))).collect::<Vec<View>>()
         }))
         // Level: errors and warns.
         .child(dynamic(move || {
             let levels = level.get();
             let n = levels.len().max(1);
-            let (error, warn) = (c!(ERROR), c!(WARN));
-            let marks: Vec<View> = levels.iter().enumerate().filter(|(_, (s, _))| *s > 0).map(|(i, (s, e))| lane_stripe(rl::LANE_LEVEL, i, n, lane_color(if *e { error } else { warn }, *s))).collect();
+            let pal = Palette::now();
+            let (error, warn) = (pal.error(), pal.warn());
+            let marks: Vec<View> = levels.iter().enumerate().filter(|(_, (s, _))| *s > 0).map(|(i, (s, e))| lane_stripe(rl::LANE_LEVEL, i, n, lane_color(&pal, if *e { error } else { warn }, *s))).collect();
             #[cfg(any(test, feature = "testing"))]
             crate::probe::ruler_marks(marks.len());
             marks
@@ -1630,8 +1634,9 @@ pub fn ruler(w: Ws) -> impl IntoElement {
         .child(dynamic(move || {
             let steps = matches.get();
             let n = steps.len().max(1);
-            let color = c!(RULER_MATCH);
-            let ticks: Vec<View> = steps.iter().enumerate().filter(|(_, s)| **s > 0).map(|(i, s)| lane_stripe(rl::LANE_MATCH, i, n, lane_color(color, *s)).test_id("ruler-match")).collect();
+            let pal = Palette::now();
+            let color = pal.ruler_match();
+            let ticks: Vec<View> = steps.iter().enumerate().filter(|(_, s)| **s > 0).map(|(i, s)| lane_stripe(rl::LANE_MATCH, i, n, lane_color(&pal, color, *s)).test_id("ruler-match")).collect();
             #[cfg(any(test, feature = "testing"))]
             crate::probe::ruler_matches(ticks.len());
             ticks
@@ -1643,7 +1648,7 @@ pub fn ruler(w: Ws) -> impl IntoElement {
             let n = rl::MAX_STRETCHES;
             let mut at: Vec<usize> = rows.iter().map(|r| rl::stretch_of(*r, total, n)).collect();
             at.dedup();
-            let fg = c!(FG);
+            let fg = Palette::now().fg();
             at.into_iter().map(|i| view().absolute().left(px(rl::LANE_MARKER.0)).w(px(rl::LANE_MARKER.1)).top(relative(i as f32 / n as f32)).h(px(rl::MARKER_H)).bg(rgb(fg)).test_id("ruler-marker")).collect::<Vec<View>>()
         }))
 }
@@ -1730,8 +1735,9 @@ pub(crate) mod tests {
     /// Draws rows `rows` with Syntax Color; how many rows were tokenized.
     fn colored(cache: &Mutex<Cache>, sp: &SharedSpace, rows: std::ops::Range<usize>) -> usize {
         crate::probe::take();
+        let pal = Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT);
         for n in rows {
-            let syn = with_row(cache, sp, n, |r| r.map(|r| r.message_syntax()));
+            let syn = with_row(cache, sp, n, |r| r.map(|r| r.message_syntax(&pal)));
             assert!(syn.is_some_and(|s| !s.is_empty()), "row {n} colored");
         }
         crate::probe::take().row_syntax

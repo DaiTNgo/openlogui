@@ -1619,8 +1619,8 @@ mod tests {
     }
 
     fn project_rules() -> Vec<Rule> {
-        use crate::filter_hl::{RuleKind, rule_colors};
-        let colors = rule_colors();
+        use crate::filter_hl::{RuleKind, rule_colors_for};
+        let colors = rule_colors_for(log_core::palette::Tone::Light);
         let rule = |id: u64, text: &str, color: u32, on: bool| Rule { id, kind: RuleKind::Expr(text.into()), text: text.into(), color, on, pinned: false };
         vec![rule(2, "timeout", colors[1], true), rule(1, "payment", colors[0], false), rule(3, "odd", 0x123456, true)]
     }

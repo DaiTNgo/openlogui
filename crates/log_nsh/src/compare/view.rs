@@ -259,7 +259,7 @@ fn half(w: Ws, id: u64, o: &Outcome, r: usize, pane: Pane, line: Option<usize>, 
     cell = cell.bg(if differs { tokens::app("error-soft") } else { theme().background });
     cell = cell
         .child(mono(plus(l.dt)).w(px(DT_W)).flex_none().text_xs().text_color(tokens::app("faint")))
-        .child(mono(level_name(l.level)).w(px(LEVEL_W)).flex_none().text_xs().text_color(rgb(crate::file::level_color(l.level))));
+        .child(mono(level_name(l.level)).w(px(LEVEL_W)).flex_none().text_xs().text_color(rgb(crate::file::level_color(&crate::tokens::Palette::now(), l.level))));
     cell = cell.child(message(&l.message, &values));
     if !b.side.lines[i].source.is_empty() {
         cell = cell.child(ui(l.source.clone()).flex_none().text_xs().text_color(tokens::app("faint")));

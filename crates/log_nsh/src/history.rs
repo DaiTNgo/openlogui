@@ -99,7 +99,7 @@ impl Which {
 
 /// Whether `text` would be written: not blank, and a valid Search (regex).
 pub fn worth_keeping(text: &str, regex: bool) -> bool {
-    matches!(Compiled::compile(text, regex), Ok(Some(_)))
+    matches!(Compiled::compile(text, regex, log_core::palette::Tone::Light), Ok(Some(_)))
 }
 
 /// `history.tsv`: one line per entry, newest first: `search` or `find`,

@@ -121,6 +121,7 @@ pub fn body(w: Ws) -> View {
         let Some(sp) = w.file.get_untracked() else { return body };
         let pretty = pretty_on(w);
         let syntax = w.set.prefs.with(|p| p.switch("syntaxColor"));
+        let pal = crate::tokens::Palette::now();
         let hl = w.search.found.with(|f| f.compiled.clone());
         let lines: Vec<String> = rows.iter().map(|&r| sp.space.raw(r).map(|(l, _)| l).unwrap_or_default()).collect();
         let mut pieces: Vec<crate::pretty::Piece> = Vec::new();
@@ -131,9 +132,9 @@ pub fn body(w: Ws) -> View {
         for (i, (&row, line)) in rows.iter().zip(&lines).enumerate() {
             let shown = if pretty { crate::pretty::rows(line) } else { vec![crate::pretty::PrettyRow { range: 0..line.len(), depth: 0 }] };
             let look = Look {
-                syn: if syntax { crate::file::spans_of(line).into_iter().map(|s| (s.start..s.end, s.color)).collect() } else { Vec::new() },
+                syn: if syntax { crate::file::spans_of(line, &pal).into_iter().map(|s| (s.start..s.end, s.color)).collect() } else { Vec::new() },
                 paint: w.paint_of(row, line),
-                hits: hl.as_ref().map(|c| c.ranges(line).into_iter().map(|(a, b, k)| (a..b, crate::search::hit_bg(c.color(k), false))).collect()).unwrap_or_default(),
+                hits: hl.as_ref().map(|c| c.ranges(line).into_iter().map(|(a, b, k)| (a..b, crate::search::hit_bg(&pal, c.color(k), false))).collect()).unwrap_or_default(),
             };
             let current = move || multi && w.selected.get() == Some(row);
             let r = element_ref();

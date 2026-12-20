@@ -13,7 +13,7 @@ use std::sync::atomic::AtomicBool;
 
 /// The Start Keyword, compiled like Search: `Ok(None)` while it is empty.
 pub fn compile(k: &StartKeyword) -> Result<Option<Compiled>, Bad> {
-    Compiled::compile(&k.text, k.regex)
+    Compiled::compile(&k.text, k.regex, log_core::palette::Tone::Light)
 }
 
 /// A Run as the picker lists it.

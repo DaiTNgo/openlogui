@@ -1,7 +1,7 @@
 //! The right dock: full height beside the center and the status bar, one panel at a time (Filter / Highlights / Columns).
 
 use nsh_base::theme;
-use crate::tokens::{app, c};
+use crate::tokens::app;
 use crate::kit::*;
 use crate::state::*;
 use nsh_core::prelude::*;

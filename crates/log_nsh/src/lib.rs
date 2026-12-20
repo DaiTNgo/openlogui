@@ -199,12 +199,27 @@ pub fn App() -> impl IntoElement {
     #[cfg(test)]
     mcp::cmds::testing::hook(w);
     // Every Shell's emulator: nsh's own, in the palette's colors (the page is light in any appearance).
-    provide_context(nsh_base::TerminalEmulatorFactory::new(|size, scrollback| Box::new(ansi::Lit::new(size, scrollback))));
+    // The emulators run off the engine thread, so they read the Theme through a handle kept at `Palette::now`.
+    let term_palette = ansi::Shared::default();
+    {
+        let term_palette = term_palette.clone();
+        provide_context(nsh_base::TerminalEmulatorFactory::new(move |size, scrollback| Box::new(ansi::Lit::new(size, scrollback, term_palette.clone()))));
+    }
     settings::apply_at_start(w);
     perf_monitor::apply_at_start(&w.set.prefs.get_untracked());
     theme_ui::apply_at_start(w);
-    // After the first Theme: these read colors (`c!`), which no longer fall back to a default.
-    kit::bars::install();
+    // After the first Theme: these read colors, which have no default.
+    {
+        let term_palette = term_palette.clone();
+        effect(move || term_palette.set(tokens::Palette::now()));
+    }
+    // The scroll bars' thumb color is CSS (a string made from the Palette): made again with each Theme.
+    effect(move || {
+        let p = tokens::Palette::now();
+        if p.has_theme() {
+            untracked(|| kit::bars::install(&p));
+        }
+    });
     col_resize::install(w);
     let look = grid::look_key(w);
 

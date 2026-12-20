@@ -270,7 +270,7 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
         // The search compiled from this text (the install of the field sets
         // it in the same effect run): reused, never compiled again here.
         let compiled = compiled();
-        let segs = crate::search::field_segments(&q, regex.get(), error.get().as_ref(), compiled.as_deref());
+        let segs = crate::search::field_segments(&crate::tokens::Palette::now(), &q, regex.get(), error.get().as_ref(), compiled.as_deref());
         let mut t = mono("").text_sm().text_color(rgba(0));
         for (r, bg, ud) in segs {
             let mut s = text(SharedString::from(q[r].to_string()));

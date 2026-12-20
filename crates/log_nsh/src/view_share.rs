@@ -17,7 +17,7 @@
 
 use crate::colors;
 use nsh_base::theme;
-use crate::tokens::{app, c};
+use crate::tokens::app;
 use crate::agent_group::{ViewLooks, put_user_looks, user_looks};
 use crate::filter_hl::{ColInfo, parse_rule, time_check};
 use crate::hl_template::{FormatKey, SpaceHighlights, Source, from_clipboard_text, parse_color, to_clipboard_text};

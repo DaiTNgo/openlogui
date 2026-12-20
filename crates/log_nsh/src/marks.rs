@@ -1139,7 +1139,7 @@ impl Ws {
                     // written all the same, with no link to a picture.
                     let pictures = untracked(|| {
                         let rows = crate::bookmarks_image::rows(&sp, &list, |n, raw| self.paint_of(n, raw));
-                        crate::bookmarks_image::pictures(&rows, crate::bookmarks_image::PICTURE_W, &|font, text| measure_text(font, text).0)
+                        crate::bookmarks_image::pictures(&rows, crate::bookmarks_image::PICTURE_W, &|font, text| measure_text(font, text).0, &crate::tokens::Palette::now())
                     });
                     let (pngs, no_picture) = match crate::bookmarks_image::render(&pictures).await {
                         Ok(pngs) => (pngs, None),
@@ -1607,7 +1607,8 @@ pub(crate) fn painted(line: &str, size: f32, paint: &[(std::ops::Range<usize>, u
     if paint.is_empty() {
         return crate::kit::colored(line, size);
     }
-    let syn: Vec<crate::layers::Span> = spans_of(line).into_iter().map(|sp| (sp.start..sp.end, sp.color)).collect();
+    let pal = crate::tokens::Palette::now();
+    let syn: Vec<crate::layers::Span> = spans_of(line, &pal).into_iter().map(|sp| (sp.start..sp.end, sp.color)).collect();
     let out = mono("").text_size(px(size)).text_color(app("syn-text"));
     crate::layers::render_layers(line, out, 0..line.len(), &[&syn, paint], |on| crate::layers::Paint { fg: on[0], bg: on[1], hit: false, id: None })
 }

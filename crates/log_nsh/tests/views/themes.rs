@@ -237,20 +237,6 @@ fn a_one_variant_family_fills_both_halves() {
     assert_eq!(page_bg(&app), LOG_NSH_LIGHT.BG);
 }
 
-/// The Highlight Palette's tone follows the flip (a Highlight Rule's swatches): the readers of `is_dark`.
-#[test]
-fn the_flip_reaches_the_tone_readers() {
-    let _serial = crate::serial();
-    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-    fresh("theme\tOne\n");
-    let mut app = app_in(ColorScheme::Light);
-    assert!(!log_nsh::tokens::is_dark(), "light at start");
-    flip_os(&mut app, ColorScheme::Dark);
-    assert!(log_nsh::tokens::is_dark(), "the snapshot's flag followed the OS");
-    flip_os(&mut app, ColorScheme::Light);
-    assert!(!log_nsh::tokens::is_dark());
-}
-
 /// An old single theme name migrates to its family (Appearance stays System), and the choices survive a restart.
 #[test]
 fn the_old_setting_migrates_and_the_choice_survives_a_restart() {

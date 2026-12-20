@@ -3,15 +3,15 @@
 //! Colors are not here: every color of the UI is an nsh token of the Theme in use, read in nsh's own
 //! syntax: `nsh_base::theme().muted_foreground` for a shadcn name, `tokens::app("primary-soft")` for the
 //! app's own. Each is an `AdaptiveColor` that goes straight into `.bg(..)`, `.text_color(..)` and
-//! `.border_color(..)` and flips light/dark natively (engine thread only; the `u32` snapshot
-//! `c!(NAME)` is for off-thread code). Colors carry meaning: red is for errors only, amber for
+//! `.border_color(..)` and flips light/dark natively (engine thread only; code that runs off it
+//! takes a `tokens::Palette` as a value, and a CSS string like the scroll bars' thumb is made from one). Colors carry meaning: red is for errors only, amber for
 //! warnings only, the accent blue for what can be pressed or is chosen; everything else is neutral
 //! or a hue that means none of those. Computed grounds (tints, hovers) are `colors`. Builders that
 //! take a color (`dot`, `checkbox`, `chip`, `row_hover_ground`) take `impl Into<AdaptiveColor>`.
 
 use crate::colors;
 use crate::file::spans_of;
-use crate::tokens::c;
+use crate::tokens::Palette;
 
 use nsh_base::theme;
 use crate::tokens;
@@ -475,7 +475,8 @@ pub(crate) fn spaced(n: usize) -> String {
 pub(crate) fn colored(line: &str, size: f32) -> Text {
     let mut out = mono("").text_size(px(size)).text_color(tokens::app("syn-text"));
     let mut at = 0usize;
-    for s in spans_of(line) {
+    let pal = Palette::now();
+    for s in spans_of(line, &pal) {
         if s.start > at {
             out = out.child(SharedString::from(line[at..s.start].to_string()));
         }
@@ -493,7 +494,7 @@ pub(crate) fn colored(line: &str, size: f32) -> Text {
 /// the view scrolls (and while the pointer is on it), then fades away.
 pub(crate) mod bars {
     use super::{alpha, size};
-    use crate::tokens::c;
+    use crate::tokens::Palette;
     use nsh_base::{ScrollbarEntrance, ScrollbarLook, ScrollbarMode, ScrollbarMotion, ScrollbarTheme};
     use nsh_core::prelude::*;
 
@@ -519,8 +520,8 @@ pub(crate) mod bars {
     }
 
     /// The thumb: a pill, faint, darker under the pointer and while dragged.
-    pub(crate) fn thumb_class() -> String {
-        let c = format!("#{:06X}", c!(SCROLL_THUMB));
+    pub(crate) fn thumb_class(p: &Palette) -> String {
+        let c = format!("#{:06X}", p.scroll_thumb());
         let (idle, hover, active) = (alpha::THUMB_IDLE_PCT, alpha::THUMB_HOVER_PCT, alpha::THUMB_ACTIVE_PCT);
         format!("w-full h-full rounded-full bg-[{c}]/{idle} hover:bg-[{c}]/{hover} active:bg-[{c}]/{active} transition-colors duration-150")
     }
@@ -528,8 +529,8 @@ pub(crate) mod bars {
     /// The vertical scrollbar thumb laid over the overview ruler (`grid::bar`):
     /// see-through so the error, warning and match marks stay visible beneath it.
     #[allow(dead_code)]
-    pub(crate) fn ruler_thumb_class() -> String {
-        let c = format!("#{:06X}", c!(SCROLL_THUMB));
+    pub(crate) fn ruler_thumb_class(p: &Palette) -> String {
+        let c = format!("#{:06X}", p.scroll_thumb());
         let (idle, border, hover, active) = (
             alpha::RULER_IDLE_PCT,
             alpha::RULER_BORDER_PCT,
@@ -550,22 +551,23 @@ pub(crate) mod bars {
         }
     }
 
-    fn look(vertical: bool) -> ScrollbarLook {
+    fn look(p: &Palette, vertical: bool) -> ScrollbarLook {
         let mut l = ScrollbarLook::default();
         l.class = Some(track_class(vertical).into());
-        l.thumb_class = Some(thumb_class().into());
+        l.thumb_class = Some(thumb_class(p).into());
         l
     }
 
     /// Every scroll view and list of the app draws these bars in place of
     /// the platform's indicator (the Main View draws its own: `grid::bar`).
-    pub(crate) fn install() {
+    /// The thumb's color is the Theme's (`p`): the root calls it again when a Theme lands or changes.
+    pub(crate) fn install(p: &Palette) {
         let mut t = ScrollbarTheme::default();
         t.mode = MODE;
         t.motion = motion();
         t.min_thumb_length = px(MIN_THUMB);
-        t.vertical = Some(look(true));
-        t.horizontal = Some(look(false));
+        t.vertical = Some(look(p, true));
+        t.horizontal = Some(look(p, false));
         nsh_base::set_scrollbar_theme(Some(t));
     }
 }
@@ -995,14 +997,14 @@ mod tests {
 
     #[test]
     fn ground_and_scrollbar_class_helpers_reflect_tokens() {
-        crate::probe::use_theme(&log_core::zed_theme::LOG_NSH_LIGHT);
+        let p = Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT);
         assert_eq!(no_ground(), AdaptiveColor::TRANSPARENT);
         assert_eq!(soft_ground(false), no_ground());
 
-        let thumb = bars::thumb_class();
+        let thumb = bars::thumb_class(&p);
         assert!(thumb.contains("/30") && thumb.contains("hover:") && thumb.contains("/50") && thumb.contains("/65"));
 
-        let ruler = bars::ruler_thumb_class();
+        let ruler = bars::ruler_thumb_class(&p);
         assert!(ruler.contains("rounded-sm") && ruler.contains("/20") && ruler.contains("/25") && ruler.contains("/35") && ruler.contains("/50"));
 
         assert_eq!(

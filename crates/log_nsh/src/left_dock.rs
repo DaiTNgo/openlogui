@@ -16,7 +16,7 @@
 
 use crate::colors;
 use nsh_base::theme;
-use crate::tokens::{app, c};
+use crate::tokens::app;
 use crate::actions::Target;
 use crate::kit::*;
 use crate::start::tip;

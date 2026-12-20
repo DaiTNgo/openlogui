@@ -1,7 +1,7 @@
 //! The status bar under the left dock and the center.
 
 use nsh_base::theme;
-use crate::tokens::{app, c};
+use crate::tokens::app;
 use crate::kit::*;
 use crate::palette_ui::key_label;
 use crate::state::*;

@@ -373,7 +373,7 @@ fn find_hits(w: Ws) {
         let text = fp.find.get();
         let rx = fp.find_regex.get();
         let sp = file.get_untracked();
-        let typed = Compiled::compile(&text, rx).map(|c| c.map(Arc::new));
+        let typed = Compiled::compile(&text, rx, crate::colors::tone()).map(|c| c.map(Arc::new));
         fp.find_error.set(typed.as_ref().err().cloned());
         let typed = typed.map_err(|_| ());
         let c = match scanner.next(typed, &l) {
@@ -1256,7 +1256,7 @@ mod tests {
             crate::probe::take();
             for i in places {
                 let n = shown[i];
-                with_line(&cache, &sp, shown, i, n, |r, _| assert!(!r.message_syntax().is_empty()));
+                with_line(&cache, &sp, shown, i, n, |r, _| assert!(!r.message_syntax(&crate::tokens::Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT)).is_empty()));
             }
             crate::probe::take().row_syntax
         };

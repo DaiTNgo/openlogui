@@ -20,7 +20,7 @@ use crate::devices::Conn;
 use crate::terminal::Kind;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::tokens::{self, c};
+use crate::tokens::{self, Palette};
 use crate::start::tip;
 use nsh_core::element::desktop::{MenuItem, popup_menu, popup_menu_at};
 use nsh_core::keymap::When;
@@ -508,18 +508,19 @@ fn result_body(w: Ws, page: String) -> View {
 
 /// One line of what the command printed.
 fn result_line(k: Kind, t: &str) -> View {
+    let pal = Palette::now();
     let (pre, color, weight) = match k {
-        // `ansi_text` takes the u32 snapshot colors (the Lit emulator's, any thread).
-        Kind::You => ("$ ", c!(FG), FontWeight::SEMIBOLD),
-        Kind::Err => ("  ", c!(ERROR), FontWeight::NORMAL),
-        Kind::Note => ("  ", c!(MUTED), FontWeight::NORMAL),
-        _ => ("  ", c!(FG), FontWeight::NORMAL),
+        // `ansi_text` takes the Palette and `0xRRGGBB` colors.
+        Kind::You => ("$ ", pal.fg(), FontWeight::SEMIBOLD),
+        Kind::Err => ("  ", pal.error(), FontWeight::NORMAL),
+        Kind::Note => ("  ", pal.muted(), FontWeight::NORMAL),
+        _ => ("  ", pal.fg(), FontWeight::NORMAL),
     };
     view()
         .flex_row()
         .when(k == Kind::You, |v| v.mt_1p5())
         .child(mono(pre).text_color(if k == Kind::You { theme().primary } else { tokens::app("ghost") }).font_weight(FontWeight::SEMIBOLD))
-        .child(crate::terminal::ansi_text(t, color).whitespace_normal().flex_1().min_w(px(0.0)).font_weight(weight))
+        .child(crate::terminal::ansi_text(&pal, t, color).whitespace_normal().flex_1().min_w(px(0.0)).font_weight(weight))
 }
 
 /// The first line of the result view.
