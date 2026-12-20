@@ -33,23 +33,23 @@
 
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
-use crate::cmd_args::{Arg, ArgKind};
-use crate::cmd_ctx::{Ctx, NO_LOG};
-use crate::grid::{FrameIds, Gutter, ListKind};
+use crate::palette::args::{Arg, ArgKind};
+use crate::palette::ctx::{Ctx, NO_LOG};
+use crate::view::grid::{FrameIds, Gutter, ListKind};
 use crate::kit::*;
 use crate::marks::{Bookmark, FpTab};
 use crate::search::{Bad, Compiled, ScanStep, Scanner, position_text, wrap_step};
 // Find's steps are Search's (`search::next_scan_step`).
 #[cfg(test)]
 use crate::search::{ScanStep as FindStep, next_scan_step as next_find_step};
-use crate::state::*;
+use crate::ws::*;
 use log_core::filter::FilterPass;
 use log_core::rows::Rows;
 use nsh_core::element::ElementRef;
 use nsh_core::element::desktop::{MenuItem, popup_menu_at};
 use nsh_core::element::input;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use serde_json::{Value, json};
 #[cfg(test)]
 use std::sync::atomic::AtomicBool;
@@ -89,7 +89,7 @@ impl FTab {
 pub struct Listed {
     pub space: u64,
     seq: u64,
-    /// The [`Space::lineage`](crate::space::Space::lineage) it was worked out from.
+    /// The [`Space::lineage`](crate::spaces::timeline::Space::lineage) it was worked out from.
     lineage: u64,
     pub rows: Arc<Vec<usize>>,
     pub cont: Arc<Vec<usize>>,
@@ -166,7 +166,7 @@ pub struct Fp {
     /// Find's scan progress (`Some(0..=100)`) while a Focus Find scan runs.
     pub find_progress: Signal<Option<u8>>,
     /// Find's scan under way: a newer Find stops it.
-    find_run: crate::filter_hl::Latest,
+    find_run: crate::filter::compute::Latest,
     pub list: ElementRef,
     pub find_field: ElementRef,
 }
@@ -194,7 +194,7 @@ impl Fp {
             seq: signal(0),
             find_seq: signal(0),
             find_progress: signal(None),
-            find_run: crate::filter_hl::Latest::new(),
+            find_run: crate::filter::compute::Latest::new(),
             list: element_ref(),
             find_field: element_ref(),
         }
@@ -285,7 +285,7 @@ pub(crate) fn list_lines(v: TabView, w: Ws) {
     // of the same rows does not publish again, so Find does not scan again.
     let last: std::rc::Rc<std::cell::RefCell<Option<Listed>>> = Default::default();
     effect(move || {
-        let seq = crate::filter_hl::next_work();
+        let seq = crate::filter::compute::next_work();
         runs.list_seq.set(seq);
         // An Agent Tab shows: its own are worked out, and mirrored in.
         if v.mirrored(w) {
@@ -374,7 +374,7 @@ fn find_hits(w: Ws) {
         let text = fp.find.get();
         let rx = fp.find_regex.get();
         let sp = file.get_untracked();
-        let typed = Compiled::compile(&text, rx, crate::colors::tone()).map(|c| c.map(Arc::new));
+        let typed = Compiled::compile(&text, rx, crate::kit::colors::tone()).map(|c| c.map(Arc::new));
         fp.find_error.set(typed.as_ref().err().cloned());
         let typed = typed.map_err(|_| ());
         let c = match scanner.next(typed, &l) {
@@ -436,7 +436,7 @@ const EXPORT_ARGS: &[Arg] = &[Arg::required("path", ArgKind::Path, "The file the
 
 /// The pane's commands in the Command Palette's registry (which binds their keys).
 fn commands(w: Ws) {
-    use crate::palette_ui::{Command, Scope};
+    use crate::palette::{Command, Scope};
     use log_core::keymap::Command as K;
     // The Bottom View is the window's: these run where it shows.
     let c = |id: &'static str, title: &'static str, key: &'static str, keymap: Option<K>, on: Option<fn(Ws) -> bool>, run: fn(Ws)| Command { key: key.into(), keymap, log_only: true, on, ..Command::window(id, "Bottom View", title, run) };
@@ -905,7 +905,7 @@ pub fn export_lines(cx: &Ctx) -> Result<Value, String> {
         });
         return Ok(Value::Null);
     };
-    let path = crate::picker::expand(path);
+    let path = crate::files::paths::expand(path);
     let sp = w.file.get_untracked().ok_or(NO_LOG)?;
     let rows = w.fp.shown.get_untracked();
     let out = json!({ "path": path.to_string_lossy().into_owned(), "lines": rows.len() });
@@ -1037,32 +1037,32 @@ pub(crate) fn focus_tab(w: Ws) -> View {
     let hscroll = element_ref();
     let hscroll_w = signal(0.0_f32);
     // The sideways scroll is kept inside the content when a column gets narrower.
-    crate::col_resize::track_scroll(crate::col_resize::Pane::Bottom, hscroll, hscroll_w);
-    let look = crate::grid::look_key(w);
+    crate::view::columns::track_scroll(crate::view::columns::Pane::Bottom, hscroll, hscroll_w);
+    let look = crate::view::grid::look_key(w);
     // Density, Syntax Color and Value Colors draw the rows anew, as the Main View's.
     let list = dynamic(move || {
         look.get();
-        crate::grid::row_list(w, ListKind::Bottom, hscroll_w)
+        crate::view::grid::row_list(w, ListKind::Bottom, hscroll_w)
     });
     view()
         .flex_1()
         .min_h(px(0.0))
         .relative()
-        .child(crate::bookmarks::target_strip(w, "fp-target-strip"))
+        .child(crate::marks::bookmarks::target_strip(w, "fp-target-strip"))
         .child(find_bar)
         // The Main View's frame: the header and the rows scroll sideways together,
         // as wide as its (the same columns, as wide); the bar shows while scrolling.
         .child(
-            crate::grid::frame(
+            crate::view::grid::frame(
                 w,
-                FrameIds { hscroll: "fp-hscroll", columns: "fp-columns", hbar: "fp-hbar", hbar_label: "Scroll the pane sideways", rows: None, pane: crate::col_resize::Pane::Bottom },
+                FrameIds { hscroll: "fp-hscroll", columns: "fp-columns", hbar: "fp-hbar", hbar_label: "Scroll the pane sideways", rows: None, pane: crate::view::columns::Pane::Bottom },
                 hscroll,
                 hscroll_w,
                 move || w.fp.shown.with(|v| v.len()) as f32 * w.set.prefs.with(|p| p.row_h()),
                 list,
             )
             // The vertical bar of the Main View's look (no ruler beside the rows here).
-            .child(crate::grid::vbar_over(w.fp.list, "fp-vbar", "Scroll lines")),
+            .child(crate::view::grid::vbar_over(w.fp.list, "fp-vbar", "Scroll lines")),
         )
         .child(when(move || empty_text(w).is_some(), move || empty_notice(w)))
 }
@@ -1103,7 +1103,7 @@ fn find_bar(w: Ws) -> View {
 /// The Find field: Search's field (`view_bar::query_field`) bound to the open
 /// tab's Find. As wide as 360 when there is room; narrower, the field gives way, not the buttons after it.
 fn find_field(w: Ws) -> View {
-    use crate::history::{self, Which};
+    use crate::search::history::{self, Which};
     let fp = w.fp;
     let find_box = element_ref();
     let step: std::rc::Rc<dyn Fn(bool)> = std::rc::Rc::new(move |forward: bool| find_step(w, forward));
@@ -1144,7 +1144,7 @@ fn find_field(w: Ws) -> View {
         })
         .element_ref(&fp.find_field)
         .test_id("fp-find");
-    let q = crate::view_bar::QueryField {
+    let q = crate::view::bar::QueryField {
         text: fp.find,
         regex: fp.find_regex,
         error: fp.find_error,
@@ -1160,7 +1160,7 @@ fn find_field(w: Ws) -> View {
         loading: fp.find_progress,
         loading_id: "fp-find-loading",
     };
-    crate::view_bar::query_field(q, field_input, None, history::button(w, Which::Find))
+    crate::view::bar::query_field(q, field_input, None, history::button(w, Which::Find))
         .flex_1()
         .max_w(px(FIND_FIELD_MAX_W))
         .min_w(px(FIND_FIELD_MIN_W))
@@ -1196,11 +1196,11 @@ fn empty_notice(w: Ws) -> View {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::grid::{Cache, KEPT, block_of, with_row_near};
+    use crate::view::grid::{Cache, KEPT, block_of, with_row_near};
     use std::sync::Mutex;
 
     /// Line `n`, at place `i` of `shown`, read as a Focus Tab's row reads it.
-    fn with_line<T>(cache: &Mutex<Cache>, sp: &crate::state::SharedSpace, shown: &[usize], i: usize, n: usize, f: impl FnOnce(&crate::file::ParsedRow, &str) -> T) -> T {
+    fn with_line<T>(cache: &Mutex<Cache>, sp: &crate::ws::SharedSpace, shown: &[usize], i: usize, n: usize, f: impl FnOnce(&crate::files::reading::ParsedRow, &str) -> T) -> T {
         with_row_near(cache, sp, n, || block_of(shown, i), |r| {
             let r = r.expect("a line of the space");
             f(r, &r.raw)
@@ -1210,19 +1210,19 @@ mod tests {
     /// Draws the rows at places `places` of the list `shown`; how many
     /// times the space was read.
     fn screen(cache: &Mutex<Cache>, sp: &SharedSpace, shown: &[usize], places: std::ops::Range<usize>) -> usize {
-        crate::probe::take();
+        crate::diagnostics::probe::take();
         for i in places {
             let n = shown[i];
             let (msg, raw) = with_line(cache, sp, shown, i, n, |r, raw| (r.message().to_string(), raw.to_string()));
             assert_eq!(msg, format!("api line {n}"));
             assert!(raw.ends_with(&msg), "{raw}");
         }
-        crate::probe::take().parsed
+        crate::diagnostics::probe::take().parsed
     }
 
     #[test]
     fn a_redraw_of_the_pane_reads_nothing() {
-        let sp = crate::grid::tests::space_of("fp", 3000);
+        let sp = crate::view::grid::tests::space_of("fp", 3000);
         let cache = Mutex::new(Cache::default());
         // A Search keeps every third line, and a run of lines side by side.
         let mut shown: Vec<usize> = (0..600).map(|k| k * 3).collect();
@@ -1250,16 +1250,16 @@ mod tests {
 
     #[test]
     fn syntax_color_is_worked_out_once_per_line_kept() {
-        let sp = crate::grid::tests::space_of("fp_syn", 3000);
+        let sp = crate::view::grid::tests::space_of("fp_syn", 3000);
         let cache = Mutex::new(Cache::default());
         let shown: Vec<usize> = (0..600).map(|k| k * 3).collect();
         let colored = |shown: &[usize], places: std::ops::Range<usize>| {
-            crate::probe::take();
+            crate::diagnostics::probe::take();
             for i in places {
                 let n = shown[i];
-                with_line(&cache, &sp, shown, i, n, |r, _| assert!(!r.message_syntax(&crate::tokens::Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT)).is_empty()));
+                with_line(&cache, &sp, shown, i, n, |r, _| assert!(!r.message_syntax(&crate::kit::tokens::Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT)).is_empty()));
             }
-            crate::probe::take().row_syntax
+            crate::diagnostics::probe::take().row_syntax
         };
         assert_eq!(colored(&shown, 10..50), 40);
         // Drawn again (another line chosen, the next Find hit): none tokenized.
@@ -1344,7 +1344,7 @@ mod tests {
 #[cfg(test)]
 mod find_tests {
     use super::{FindStep, count_now_text, find_in, next_find_step as find_step};
-    use crate::filter_hl::run_commits;
+    use crate::filter::compute::run_commits;
     use std::sync::atomic::{AtomicBool, Ordering};
 
     #[test]

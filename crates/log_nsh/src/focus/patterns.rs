@@ -14,7 +14,7 @@
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use nsh_base::{collapsible, theme};
-use crate::state::*;
+use crate::ws::*;
 use log_core::filter::FilterPass;
 use log_core::pattern::counts::{SPARK, Walk};
 use log_core::pattern::drain::PatternId;
@@ -29,7 +29,7 @@ use log_core::row_set::RowSet;
 use nsh_core::element::desktop::{MenuItem, popup_menu_at};
 use nsh_core::element::input;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use log_core::pattern::RwLock;
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
@@ -88,7 +88,7 @@ impl LineSource for NoLines {
 }
 
 /// The files of a Log Space, as the Scan reads them: in the Log Space's file order.
-fn sources_of(space: &crate::space::Space) -> Vec<Arc<dyn LineSource>> {
+fn sources_of(space: &crate::spaces::timeline::Space) -> Vec<Arc<dyn LineSource>> {
     (0..space.files.len())
         .map(|i| match space.file_parsed(i).and_then(|p| p.indexed.clone()) {
             Some(f) => f as Arc<dyn LineSource>,
@@ -178,7 +178,7 @@ enum Counting {
     Focus(Option<Arc<RowSet>>),
 }
 
-fn compute(space: &crate::space::Space, table: &RwLock<PatternTable>, counting: Counting) -> Snapshot {
+fn compute(space: &crate::spaces::timeline::Space, table: &RwLock<PatternTable>, counting: Counting) -> Snapshot {
     let n = space.len();
     let t = table.read();
     let rows = t.rowsets((0..n).filter_map(|r| space.at(r)));
@@ -218,7 +218,7 @@ fn focus_rows(w: Ws, sp: &SharedSpace) -> Option<Arc<RowSet>> {
 
 /// The time (seconds) of the nearest row with a time of its own at or before
 /// (`back`) or after `row`: a Continuation Line has none.
-fn own_time(space: &crate::space::Space, mut row: usize, back: bool) -> Option<f64> {
+fn own_time(space: &crate::spaces::timeline::Space, mut row: usize, back: bool) -> Option<f64> {
     for _ in 0..2000 {
         match space.row_time(row)? {
             (Some(us), _) => return Some(us as f64 / 1e6),
@@ -232,14 +232,14 @@ fn own_time(space: &crate::space::Space, mut row: usize, back: bool) -> Option<f
 /// What the New since field reads as: a time in any form the Filter's Time
 /// fields read (`10:05`, `-15m` back from the newest line, a date), on the
 /// log's own clock. `None` when it cannot be read.
-fn read_since(typed: &str, space: &crate::space::Space) -> Option<f64> {
+fn read_since(typed: &str, space: &crate::spaces::timeline::Space) -> Option<f64> {
     let n = space.len();
     if n == 0 {
         return None;
     }
     let newest = own_time(space, n - 1, true);
     let anchor = own_time(space, 0, false).map_or(0.0, |t| (t / 86400.0).floor() * 86400.0);
-    let resolved = crate::filter_hl::resolve(typed, newest);
+    let resolved = crate::filter::compute::resolve(typed, newest);
     log_core::filter::parse_time_bound(&resolved, anchor).ok().flatten()
 }
 
@@ -468,7 +468,7 @@ fn ensure(w: Ws, tab: Tab) {
     let now: Vec<Seen> = sources.iter().enumerate().map(|(i, s)| Seen { key: sp.space.files.get(i).and_then(|f| f.row_key()), lines: s.lines() }).collect();
     // The group is drawn again each time its tab opens: the Scan's work is kept, not redone.
     let have = tab.model.get_untracked().or_else(|| KEPT.with(|k| k.borrow().clone()));
-    let scope = crate::scope_ui::scope_of(w, sp.id).compile().key().to_string();
+    let scope = crate::filter::scope::scope_of(w, sp.id).compile().key().to_string();
     // The same Log Space: appended lines (the same lineage) or a later build of it (a Live trim, another Row Order).
     let go_on = have.filter(|m| m.key == sp.key() && m.scope == scope).and_then(|m| {
         let plan = reconcile(&m.seen.borrow(), &now)?;
@@ -728,9 +728,9 @@ fn row_menu(w: Ws, tab: Tab, item: &Item, at: Point<Points>) {
 /// are dropped at once and no longer kept as they are read; one Undo step, and a toast that names it.
 fn hide_pattern(w: Ws, template: &Template, text: &str) {
     let Some(id) = w.file.with_untracked(|f| f.as_ref().map(|f| f.id)) else { return };
-    let short = crate::scope_ui::short(text);
+    let short = crate::filter::scope::short(text);
     let t = template.clone();
-    crate::scope_ui::change(w, id, move |s| { s.hide_pattern(t); }, move |_| format!("Dropped from the Main View: {short}"));
+    crate::filter::scope::change(w, id, move |s| { s.hide_pattern(t); }, move |_| format!("Dropped from the Main View: {short}"));
 }
 
 /// Hidden by the Scope (n): the patterns Hide pattern put in the Scope, folded, each with Show again. They
@@ -739,7 +739,7 @@ fn hidden_section(w: Ws) -> View {
     let open = signal(false);
     view().flex_none().child(dynamic(move || {
         let Some(id) = w.file.with(|f| f.as_ref().map(|f| f.id)) else { return view() };
-        let patterns = crate::scope_ui::scope_tracked(w, id).patterns;
+        let patterns = crate::filter::scope::scope_tracked(w, id).patterns;
         if patterns.is_empty() {
             return view();
         }
@@ -759,7 +759,7 @@ fn hidden_section(w: Ws) -> View {
         {
             for (i, p) in patterns.into_iter().enumerate() {
                 let (text, again) = (p.text(), p.clone());
-                let said = crate::scope_ui::short(&text);
+                let said = crate::filter::scope::short(&text);
                 list = list.child(
                     view()
                         .h(px(size::ROW_H))
@@ -771,7 +771,7 @@ fn hidden_section(w: Ws) -> View {
                         .child(scroll().horizontal().scrollbar(false).flex_1().min_w(px(0.0)).child(mono(text).text_xs().text_color(theme().muted_foreground).flex_none()))
                         .child(text_btn("Show again", format!("patterns-hidden-show-{i}"), move || {
                             let (a, said) = (again.clone(), said.clone());
-                            crate::scope_ui::change(w, id, move |s| { s.show_pattern_again(&a); }, move |_| format!("Showing again: {said}"));
+                            crate::filter::scope::change(w, id, move |s| { s.show_pattern_again(&a); }, move |_| format!("Showing again: {said}"));
                         })),
                 );
             }
@@ -786,7 +786,7 @@ fn hidden_section(w: Ws) -> View {
 /// Opens the Focus Tab when none is in sight, as a first condition does.
 fn focus_on(w: Ws, template: &Template, text: &str, on: bool) {
     let v = w.shown_view();
-    let before = crate::filter_hl::undo_point(w, v);
+    let before = crate::filter::compute::undo_point(w, v);
     let changed = v.filter.with_untracked(|f| f.focuses_on(template) != on);
     if !changed {
         return;
@@ -1011,7 +1011,7 @@ fn head(w: Ws, tab: Tab) -> View {
         .on_change(move |s: &str| tab.since.set(s.to_string()))
         .border_1()
         .rounded_md()
-        .border_color(move || if crate::filter_hl::time_ok(&tab.since.get()) { theme().border } else { theme().destructive })
+        .border_color(move || if crate::filter::compute::time_ok(&tab.since.get()) { theme().border } else { theme().destructive })
         .test_id("patterns-since")
         .flex_1()
         .min_w(px(0.0));
@@ -1194,7 +1194,7 @@ fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool) -> View {
     let first_row = it.counted.first;
     let first_line: Signal<Option<String>> = signal(None);
     let fallback = it.text.clone();
-    let tooltip = crate::overlay_kit::tip_bubble().max_w(px(720.0)).child(view().test_id("patterns-first-line").child(dynamic(move || {
+    let tooltip = crate::kit::overlay::tip_bubble().max_w(px(720.0)).child(view().test_id("patterns-first-line").child(dynamic(move || {
         let text = first_line.get().unwrap_or_else(|| fallback.clone());
         mono(text).text_xs().text_color(theme().background)
     })));
