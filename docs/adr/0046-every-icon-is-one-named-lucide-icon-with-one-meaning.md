@@ -1,4 +1,4 @@
-# 0046. Every Icon Is One Named Lucide Icon In With One Meaning
+# 0046. Every Icon Is One Named Lucide Icon, With One Meaning
 
 > **Status: accepted (2026-12-20).** Decided with the icon review `.scratch/icon-vocabulary/`.
 
@@ -20,4 +20,4 @@ nsh has an icon set as crates: `nsh-icon` draws an `Icon` in the text color, and
 
 - The picture of an icon is changed by naming another `Lucide::`; no path is edited.
 - Lucide's lines are 2 of 24 units; `ICON_BEARING` is derived for that grid. At the smallest size (`ICON_XS`) a fine icon may read badly; check there when choosing.
-- Open: `Lucide::PanelRight` and `Lucide::PanelRightOpen` are close in Lucide; `SPLIT_ICON` is a split, not the "back into the box" drawn on paper. Look at them in the app and change the name if they confuse.
+- Open: `Lucide::PanelRight` and `Lucide::PanelRightOpen` are close in Lucide; `Lucide::SquareSplitHorizontal` is a split, not the "back into the box" drawn on paper. Look at them in the app and change the name if they confuse.
