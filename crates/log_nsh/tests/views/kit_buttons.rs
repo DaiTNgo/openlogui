@@ -4,7 +4,7 @@
 //! them puts `.on_press(` on a bare `view()`. A source scan: nothing here starts the app.
 
 fn kit() -> String {
-    std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/kit.rs")).expect("read kit.rs")
+    std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/kit/mod.rs")).expect("read kit/mod.rs")
 }
 
 /// The text of `fn name` up to the next top-level `fn`/`}` at column 0.
@@ -86,7 +86,7 @@ fn no_call_site_uses_a_bare_switch() {
             let p = e.path();
             if p.is_dir() {
                 walk(&p, hits);
-            } else if p.extension().is_some_and(|x| x == "rs") && !p.ends_with("kit.rs") {
+            } else if p.extension().is_some_and(|x| x == "rs") && !p.ends_with("kit/mod.rs") {
                 let s = std::fs::read_to_string(&p).unwrap();
                 for (i, l) in s.lines().enumerate() {
                     let t = l.trim_start();
