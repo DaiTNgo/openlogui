@@ -926,10 +926,7 @@ fn take_cursor_queries(bytes: &mut Vec<u8>) -> usize {
 }
 
 fn home_dir() -> PathBuf {
-    std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/"))
+    crate::fs_util::home_dir().unwrap_or_else(|| PathBuf::from("/"))
 }
 
 /// The folder a `cd` line names (`""` for a bare `cd`), or `None` when the

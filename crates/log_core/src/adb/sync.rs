@@ -144,10 +144,7 @@ async fn empty_folder_is_readable(server: &AdbServer, serial: &str, features: &[
     Ok(out.stdout_text().contains("adb-readable"))
 }
 
-/// `s` as one word for the device's shell.
-fn quote(s: &str) -> String {
-    format!("'{}'", s.replace('\'', "'\\''"))
-}
+use crate::remote::shell_quote as quote;
 
 /// One entry as the device sent it.
 struct Dent {

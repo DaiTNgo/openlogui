@@ -146,7 +146,7 @@ pub fn exit_break(code: Option<i32>, stopped: bool) -> String {
 
 /// The folder with the user's home as `~`.
 pub fn tilde(folder: &str) -> String {
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(|h| h.to_string_lossy().into_owned());
+    let home = crate::fs_util::home_dir().map(|h| h.to_string_lossy().into_owned());
     if let Some(home) = home.filter(|h| !h.is_empty() && h != "/") {
         if folder == home {
             return "~".into();

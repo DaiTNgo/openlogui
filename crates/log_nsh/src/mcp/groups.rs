@@ -188,7 +188,7 @@ fn checked_paths(paths: &[String]) -> Result<Vec<PathBuf>, String> {
     if paths.is_empty() {
         return Err("`paths` is empty: give the files to open".into());
     }
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from);
+    let home = log_core::fs_util::home_dir();
     paths
         .iter()
         .map(|p| {

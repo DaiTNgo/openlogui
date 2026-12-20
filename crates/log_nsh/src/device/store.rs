@@ -35,10 +35,15 @@ pub struct Store {
 
 /// `base`, or `base 2`, `base 3`… the first that is not `taken`.
 pub fn free_name_by(base: &str, taken: impl Fn(&str) -> bool) -> String {
+    free_name_sep(base, " ", taken)
+}
+
+/// `base`, or `base{sep}2`, `base{sep}3`… the first that is not `taken`.
+pub fn free_name_sep(base: &str, sep: &str, taken: impl Fn(&str) -> bool) -> String {
     if !taken(base) {
         return base.to_string();
     }
-    (2..).map(|i| format!("{base} {i}")).find(|n| !taken(n.as_str())).unwrap()
+    (2..).map(|i| format!("{base}{sep}{i}")).find(|n| !taken(n.as_str())).unwrap()
 }
 
 fn servers_file() -> PathBuf {

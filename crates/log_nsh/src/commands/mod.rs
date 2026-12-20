@@ -267,10 +267,7 @@ pub fn edit(w: Ws, c: &TermCmd) {
 /// A name not taken by a built-in or another command of this Project.
 fn free_name(w: Ws, base: &str) -> String {
     let taken: Vec<String> = terminal::all(w).into_iter().map(|c| c.name).chain(sets(w).into_iter().flat_map(|s| s.cmds.into_iter().map(|c| c.name))).collect();
-    if !taken.iter().any(|t| t == base) {
-        return base.to_string();
-    }
-    (2..).map(|i| format!("{base}-{i}")).find(|n| !taken.contains(n)).expect("a free name")
+    crate::device::free_name_sep(base, "-", |n| taken.iter().any(|t| t == n))
 }
 
 /// + New command: `/my-command` in My commands, opened in its tab; the banner says so.

@@ -112,7 +112,7 @@ fn ended(w: Ws, name: &str, r: Result<PathBuf, String>) {
 
 /// The zip the phone made comes down as a Transfer "Bug report <device>".
 fn pull(w: Ws, name: &str, zip: String) {
-    let Some(local) = super::targets_numbered(&super::downloads_dir(), std::slice::from_ref(&zip)).pop() else {
+    let Some(local) = super::targets_numbered(&crate::picker::downloads_dir(), std::slice::from_ref(&zip)).pop() else {
         ended(w, name, Err("No place to save the bug report".into()));
         return;
     };

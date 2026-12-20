@@ -2084,7 +2084,7 @@ pub fn download(w: Ws, device: String, path: String) {
 /// Read and written off the UI thread (`marks::write_off_ui`).
 pub fn save_output(w: Ws, id: u64, file: usize) {
     let Some((name, write)) = read_space(id, |ls| ls.files.get(file).map(|f| (f.name.clone(), f.write_later()))).flatten() else { return };
-    let dir = downloads_dir();
+    let dir = crate::picker::downloads_dir();
     let to = dir.join(format!("{name}.log"));
     w.root.run(|| {
         spawn(async move {
@@ -2100,11 +2100,6 @@ pub fn save_output(w: Ws, id: u64, file: usize) {
             }
         })
     });
-}
-
-/// Where downloads go: `$LOG_NSH_DOWNLOAD_DIR`, else `~/Downloads`.
-fn downloads_dir() -> std::path::PathBuf {
-    crate::picker::downloads_dir()
 }
 
 /// The view moved: Follow is on while its newest row shows; back there, the count of new rows goes.
