@@ -6,7 +6,7 @@
 use log_core::zed_theme::{Catalog, LOG_NSH_LIGHT};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
-use nsh_core::platform::{Environment, Idiom, Os};
+use nsh_core::platform::{ColorScheme, Environment, Idiom, Os};
 use nsh_engine::EngineConfig;
 use nsh_testing::Headless;
 use std::path::PathBuf;
@@ -20,6 +20,11 @@ fn dir() -> PathBuf {
 }
 
 fn app() -> Headless {
+    app_in(ColorScheme::Light)
+}
+
+/// The app with the OS showing `os`.
+fn app_in(os: ColorScheme) -> Headless {
     let d = dir();
     std::fs::create_dir_all(d.join("logs")).unwrap();
     let log = d.join("logs/app.log");
@@ -28,7 +33,7 @@ fn app() -> Headless {
     unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", d.join("config")) };
     log_nsh::set_open_path(Some(log));
     let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
-    config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
+    config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, color_scheme: os, ..Environment::default() };
     config.viewport = Size { width: Points(1400.0), height: Points(900.0) };
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
@@ -77,8 +82,8 @@ fn preview_esc_choose_and_keep_across_restart() {
     assert!(app.screen().count("id:theme-picker").unwrap() == 1);
     // The list has room on screen: a row of it is seen whole.
     let picker = app.screen().layout("id:theme-picker").unwrap().unwrap();
-    let row = app.screen().layout("id:theme-one-dark").unwrap().expect("One Dark is listed");
-    assert!(!row.clipped && row.bounds.size.height.0 > 20.0, "the One Dark row shows: {row:?} in {picker:?}");
+    let row = app.screen().layout("id:theme-one").unwrap().expect("the One family is listed");
+    assert!(!row.clipped && row.bounds.size.height.0 > 20.0, "the One row shows: {row:?} in {picker:?}");
     app.press_key("down").unwrap();
     settle(&mut app, 300);
     assert_ne!(page_bg(&app), LOG_NSH_LIGHT.BG, "a preview shows");
@@ -87,12 +92,12 @@ fn preview_esc_choose_and_keep_across_restart() {
     assert_eq!(app.screen().count("id:theme-picker").unwrap(), 0);
     assert_eq!(page_bg(&app), LOG_NSH_LIGHT.BG, "Esc puts log_nsh Light back");
 
-    // Filtering then Enter keeps One Dark. The list keeps its size as it
+    // Filtering then Enter keeps the One family. The list keeps its size as it
     // filters: the foot and the bottom edge stay put (ticket 21).
     app.press("id:set-theme").unwrap();
     settle(&mut app, 300);
     let before = app.screen().layout("id:theme-picker").unwrap().unwrap().bounds;
-    app.type_text("id:theme-input", "one dark").unwrap();
+    app.type_text("id:theme-input", "one light").unwrap();
     settle(&mut app, 200);
     let after = app.screen().layout("id:theme-picker").unwrap().unwrap().bounds;
     assert_eq!(before, after, "the theme list keeps one size while typing");
@@ -101,29 +106,33 @@ fn preview_esc_choose_and_keep_across_restart() {
     assert_eq!(app.screen().count("id:theme-none").unwrap(), 1);
     assert_eq!(app.screen().layout("id:theme-picker").unwrap().unwrap().bounds, before, "and with no theme matching");
     app.clear("id:theme-input").unwrap();
-    app.type_text("id:theme-input", "one dark").unwrap();
+    app.type_text("id:theme-input", "one light").unwrap();
     settle(&mut app, 200);
     app.submit("id:theme-input").unwrap();
     settle(&mut app, 400);
-    assert_eq!(page_bg(&app), bg_of("One Dark"));
-    assert!(texts(&app).iter().any(|t| t == "One Dark"), "{:?}", texts(&app));
+    // The OS is light and Appearance is System: the family shows its light variant.
+    assert_eq!(page_bg(&app), bg_of("One Light"));
+    assert!(texts(&app).iter().any(|t| t == "One"), "{:?}", texts(&app));
     let kept = std::fs::read_to_string(dir().join("config/settings.tsv")).unwrap();
-    assert!(kept.contains("theme\tOne Dark"), "{kept}");
-    // On a dark theme the list's names are in its light text, not black.
+    assert!(kept.contains("theme\tOne\n") || kept.contains("theme\tOne\r"), "{kept}");
+    // Forced Dark: the dark variant; on it the list's names are in its light text, not black.
+    app.press("id:set-appearance-dark").unwrap();
+    settle(&mut app, 400);
+    assert_eq!(page_bg(&app), bg_of("One Dark"));
     app.press("id:set-theme").unwrap();
     settle(&mut app, 300);
     let fg = Catalog::load(None).find("One Dark").unwrap().tokens.FG;
-    let name = app.screen().span_style("id:theme-ayu-dark >> text:Ayu Dark").unwrap();
+    let name = app.screen().span_style("id:theme-ayu >> text:Ayu").unwrap();
     assert_eq!(name.color, nsh_core::Color::from(nsh_core::color::rgb(fg)), "the name of a theme reads on a dark theme");
     app.press_key("escape").unwrap();
     settle(&mut app, 300);
     drop(app);
 
-    // A restart opens with One Dark.
+    // A restart opens with One and Dark.
     let mut app = self::app();
     open_appearance(&mut app);
     assert_eq!(page_bg(&app), bg_of("One Dark"));
-    // ↺ puts log_nsh Light back.
+    // ↺ puts log_nsh Light back (Appearance stays Dark, which log_nsh, a light-only family, ignores).
     app.press("id:reset-theme").unwrap();
     settle(&mut app, 400);
     assert_eq!(page_bg(&app), LOG_NSH_LIGHT.BG);
@@ -155,8 +164,109 @@ fn a_user_theme_file_shows_and_a_broken_one_is_reported() {
 
     app.press("id:set-theme").unwrap();
     settle(&mut app, 300);
-    assert_eq!(app.screen().count("id:theme-mine-night").unwrap(), 1);
-    app.press("id:theme-mine-night").unwrap();
+    assert_eq!(app.screen().count("id:theme-mine").unwrap(), 1);
+    app.press("id:theme-mine").unwrap();
     settle(&mut app, 400);
     assert_eq!(page_bg(&app), 0x101418);
+}
+
+fn flip_os(app: &mut Headless, os: ColorScheme) {
+    app.set_environment("os flip", |e| e.color_scheme = os).unwrap();
+    settle(app, 500);
+}
+
+fn kept_settings() -> String {
+    std::fs::read_to_string(dir().join("config/settings.tsv")).unwrap_or_default()
+}
+
+fn fresh(settings: &str) {
+    let _ = std::fs::remove_dir_all(dir().join("config"));
+    std::fs::create_dir_all(dir().join("config")).unwrap();
+    std::fs::write(dir().join("config/settings.tsv"), settings).unwrap();
+}
+
+/// System (the default) follows the OS: One Light, then One Dark when the OS flips and back,
+/// live, the Main View rows and the Settings page with it.
+#[test]
+fn system_follows_the_os_flip() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    fresh("theme\tOne\n");
+    let mut app = app_in(ColorScheme::Light);
+    open_appearance(&mut app);
+    assert_eq!(page_bg(&app), bg_of("One Light"));
+    flip_os(&mut app, ColorScheme::Dark);
+    assert_eq!(page_bg(&app), bg_of("One Dark"), "the OS went dark: One Dark");
+    flip_os(&mut app, ColorScheme::Light);
+    assert_eq!(page_bg(&app), bg_of("One Light"));
+}
+
+/// Light or Dark ignores the OS flip; going back to System follows the OS again.
+#[test]
+fn forced_light_and_dark_ignore_the_os() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    fresh("theme\tOne\nappearance\tlight\n");
+    let mut app = app_in(ColorScheme::Dark);
+    open_appearance(&mut app);
+    assert_eq!(page_bg(&app), bg_of("One Light"), "Light with a dark OS");
+    flip_os(&mut app, ColorScheme::Light);
+    flip_os(&mut app, ColorScheme::Dark);
+    assert_eq!(page_bg(&app), bg_of("One Light"), "the OS flips change nothing");
+    app.press("id:set-appearance-dark").unwrap();
+    settle(&mut app, 400);
+    assert_eq!(page_bg(&app), bg_of("One Dark"));
+    flip_os(&mut app, ColorScheme::Light);
+    assert_eq!(page_bg(&app), bg_of("One Dark"), "Dark with a light OS");
+    app.press("id:set-appearance-system").unwrap();
+    settle(&mut app, 400);
+    assert_eq!(page_bg(&app), bg_of("One Light"), "System follows the OS (light) again");
+}
+
+/// A family with one appearance only (log_nsh: light only) shows its variant in both and says so.
+#[test]
+fn a_one_variant_family_fills_both_halves() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    fresh("");
+    let mut app = app_in(ColorScheme::Dark);
+    open_appearance(&mut app);
+    assert_eq!(page_bg(&app), LOG_NSH_LIGHT.BG, "log_nsh Light under a dark OS");
+    assert!(texts(&app).iter().any(|t| t == "Light only"), "{:?}", texts(&app));
+    flip_os(&mut app, ColorScheme::Light);
+    assert_eq!(page_bg(&app), LOG_NSH_LIGHT.BG);
+}
+
+/// The Highlight Palette's tone follows the flip (a Highlight Rule's swatches): the readers of `is_dark`.
+#[test]
+fn the_flip_reaches_the_tone_readers() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    fresh("theme\tOne\n");
+    let mut app = app_in(ColorScheme::Light);
+    assert!(!log_nsh::tokens::is_dark(), "light at start");
+    flip_os(&mut app, ColorScheme::Dark);
+    assert!(log_nsh::tokens::is_dark(), "the snapshot's flag followed the OS");
+    flip_os(&mut app, ColorScheme::Light);
+    assert!(!log_nsh::tokens::is_dark());
+}
+
+/// An old single theme name migrates to its family (Appearance stays System), and the choices survive a restart.
+#[test]
+fn the_old_setting_migrates_and_the_choice_survives_a_restart() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    fresh("theme\tOne Dark\n");
+    let mut app = app_in(ColorScheme::Light);
+    open_appearance(&mut app);
+    assert_eq!(page_bg(&app), bg_of("One Light"), "One Dark became the One family: System shows the light variant under a light OS");
+    let kept = kept_settings();
+    assert!(kept.contains("theme\tOne") && !kept.contains("One Dark"), "{kept}");
+    app.press("id:set-appearance-dark").unwrap();
+    settle(&mut app, 400);
+    assert!(kept_settings().contains("appearance\tdark"), "{}", kept_settings());
+    drop(app);
+    let mut app = self::app_in(ColorScheme::Light);
+    open_appearance(&mut app);
+    assert_eq!(page_bg(&app), bg_of("One Dark"), "Dark kept across the restart, whatever the OS");
 }

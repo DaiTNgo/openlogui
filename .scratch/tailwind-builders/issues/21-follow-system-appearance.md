@@ -4,7 +4,7 @@
 
 **Blocked by:** 14, 20 (token names), done before 15 moves many call sites (the reads must be written for adaptive colors from the start)
 
-**Status:** needs-triage (one verification first, below)
+**Status:** implemented on branch claude/tokens-21-appearance-da16c8 (not compiled or tested by the agent; owner runs `cargo test --test views themes`). Setting `appearance` (`system`/`light`/`dark`, default system) in `settings.tsv` next to `theme` (a family name; old variant names migrate at start).
 
 ## Facts (read 2026-12-20, nsh-core 0.10.0 / nsh-base 0.10.0 and nsh.dev/docs/rust/#theme)
 

@@ -62,10 +62,6 @@ fn every_name_of_every_theme_round_trips() {
         // Light = dark: both halves read the same.
         check(&th.tokens, &t, false, &mut bad);
         check(&th.tokens, &t, true, &mut bad);
-        // The `dark` flag is the dark variant's.
-        if (t.number("dark").unwrap_or(0.0) > 0.5) != th.tokens.dark {
-            bad.push(format!("{}: dark flag", th.name));
-        }
     }
     assert!(bad.is_empty(), "{} off, first: {:?}", bad.len(), &bad[..bad.len().min(10)]);
 }

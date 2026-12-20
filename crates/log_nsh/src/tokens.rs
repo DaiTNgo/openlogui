@@ -108,7 +108,6 @@ macro_rules! declare {
                 }
             )*
             set_arrays(&mut t, light, dark);
-            t.set_number("dark", if dark.dark { 1.0 } else { 0.0 });
             t
         }
     };
@@ -195,7 +194,7 @@ fn snap() -> Option<Arc<Snap>> {
 }
 
 /// Shows the Theme: writes the snapshot, then `set_tokens` (the window root reads `tokens()`, so it rebuilds).
-/// UI (engine) thread. Pass the same Theme twice until ticket 21 gives a light and a dark variant.
+/// UI (engine) thread. `light` and `dark` are the variants of the Theme family (the same one twice when it has one appearance only).
 pub fn apply(light: &Zed, dark: &Zed) {
     let t = Arc::new(to_tokens(light, dark));
     *SNAP.write().unwrap() = Some(Arc::new(Snap { tokens: t.clone(), dark: nsh_core::element::dark() }));
@@ -289,10 +288,11 @@ pub fn field_fg(i: usize) -> u32 {
 }
 
 /// The Theme in use is dark (the Highlight Palette tone), from the snapshot: any thread.
-/// Before ticket 21 this is the Theme's own flag; after, `dark()`.
+/// The snapshot's appearance flag: `dark()` as `apply` and [`track`] last saw it (an OS flip with System,
+/// the forced Appearance otherwise), so it follows the OS like the colors do.
 pub fn is_dark() -> bool {
     match snap() {
-        Some(s) => s.tokens.number("dark").unwrap_or(0.0) > 0.5,
+        Some(s) => s.dark,
         // `Ws::new()` builds the Highlight Rules' New-rule color before `apply_at_start`; the effect
         // that keeps it restarts on the first `apply`, so light until then is right (as `pal::DARK` was).
         None => false,
