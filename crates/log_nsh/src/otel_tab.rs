@@ -685,10 +685,8 @@ fn parts(w: Ws, tab: Tab) -> View {
 
 /// The config file the widths are kept in, for the whole app.
 const WIDTHS_FILE: &str = "otel_tab.tsv";
-/// A splitter's strip, wide enough to take, and the line in its middle.
-const SPLIT_W: f32 = 6.0;
-const SPLIT_LINE: f32 = 2.0;
-const GUIDE_W: f32 = 2.0;
+/// A splitter's strip: the Column Header handle's (`col_resize::strip`).
+const SPLIT_W: f32 = crate::col_resize::HANDLE_W;
 /// A width less than this away from the one shown is not a change (a click).
 const MOVED: f32 = 0.5;
 
@@ -768,27 +766,11 @@ fn split_touch(w: Ws, tab: Tab, s: Split, e: &TouchEvent) {
 }
 
 fn splitter(w: Ws, tab: Tab, s: Split, id: &'static str, label: &'static str) -> View {
-    let hover = signal(false);
     let held = move || tab.drag.with(|d| d.is_some_and(|d| d.split == s));
-    let inset = (SPLIT_W - SPLIT_LINE) / 2.0;
-    let line = view()
-        .absolute()
-        .top(px(0.0))
-        .bottom(px(0.0))
-        .left(px(inset))
-        .w(px(SPLIT_LINE))
-        .bg(move || if hover.get() || held() { theme().primary } else { theme().primary.opacity(0.0) });
-    view()
-        .absolute()
-        .top(px(0.0))
-        .bottom(px(0.0))
+    crate::col_resize::strip(held)
         .left(move || Length::from(px(split_x(tab, s, tab.fitted.get().width(s)) - SPLIT_W / 2.0)))
-        .w(px(SPLIT_W))
-        .cursor(Cursor::ColResize)
         .label(label)
         .test_id(id)
-        .on_mouse_enter(move |_: &MouseEvent| hover.set(true))
-        .on_mouse_leave(move |_: &MouseEvent| hover.set(false))
         .on_touch(move |e: &TouchEvent| split_touch(w, tab, s, e))
         .on_press(move |e: &PressEvent| {
             if e.clicks == 2 {
@@ -796,7 +778,6 @@ fn splitter(w: Ws, tab: Tab, s: Split, id: &'static str, label: &'static str) ->
                 set_width(w, s, Widths::default().get(s));
             }
         })
-        .child(line)
 }
 
 /// While a splitter is held: the guide line where its part would end, with
@@ -809,28 +790,7 @@ fn guide(tab: Tab) -> impl IntoElement {
         on_key_with("escape", always, move |_| {
             tab.drag.set(None);
         });
-        let label = view()
-            .absolute()
-            .left_1p5()
-            .top(px(size::ROW_H + sp::SM))
-            .h(px(size::BADGE_H))
-            .px_1p5()
-            .flex_row()
-            .items_center()
-            .rounded_md()
-            .bg(theme().background)
-            .test_id("otel-split-guide-label")
-            .child(ui(move || SharedString::from(format!("{} px", tab.guide.get().round() as i64))).text_xs().text_color(theme().primary));
-        let line = view()
-            .absolute()
-            .top(px(0.0))
-            .bottom(px(0.0))
-            .left(move || Length::from(px(split_x(tab, s, tab.guide.get()) - GUIDE_W / 2.0)))
-            .w(px(GUIDE_W))
-            .bg(theme().primary)
-            .pointer_events(PointerEvents::None)
-            .test_id("otel-split-guide")
-            .child(label);
+        let line = crate::col_resize::guide_line("otel-split-guide", move || split_x(tab, s, tab.guide.get()), size::ROW_H + sp::SM, move || tab.guide.get());
         view()
             .absolute()
             .left(px(0.0))
@@ -1042,35 +1002,12 @@ fn head(tab: Tab) -> View {
 
 // ----- the trace list --------------------------------------------------------------------
 
-fn sort_title(tab: Tab, label: &'static str, by: Option<SortBy>, width: Option<f32>, id: &'static str) -> View {
-    let v = match by {
-        Some(by) => pressable()
-            .label("Sort by this column")
-            .test_id(id)
-            .on_press(move || tab.sort.set(by))
-            .child(ui(label).text_xs().text_color(move || if tab.sort.get() == by { theme().primary } else { theme().muted_foreground })),
-        None => view().child(ui(label).text_xs().text_color(theme().muted_foreground)),
-    };
-    match width {
-        Some(wd) => v.w(px(wd)).flex_none(),
-        None => v.flex_1().min_w(px(0.0)),
-    }
-}
-
 fn trace_list(w: Ws, tab: Tab) -> View {
-    let titles = view()
-        .h(px(size::ROW_H))
-        .flex_none()
-        .flex_row()
-        .items_center()
-        .gap_1p5()
-        .px_2()
-        .border_b(px(1.0))
-        .border_color(theme().line_soft())
-        .child(sort_title(tab, "Root span", Some(SortBy::Start), None, "otel-sort-start"))
-        .child(sort_title(tab, "Duration", Some(SortBy::Duration), Some(64.0), "otel-sort-duration"))
-        .child(when(move || full_list(tab), move || sort_title(tab, "Spans", None, Some(40.0), "otel-col-spans")))
-        .child(when(move || full_list(tab), move || sort_title(tab, "Errors", Some(SortBy::Errors), Some(40.0), "otel-sort-errors")));
+    let titles = titles_row()
+        .child(sort_title(tab.sort, "Root span", Some(SortBy::Start), None, "otel-sort-start"))
+        .child(sort_title(tab.sort, "Duration", Some(SortBy::Duration), Some(64.0), "otel-sort-duration"))
+        .child(when(move || full_list(tab), move || sort_title(tab.sort, "Spans", None, Some(40.0), "otel-col-spans")))
+        .child(when(move || full_list(tab), move || sort_title(tab.sort, "Errors", Some(SortBy::Errors), Some(40.0), "otel-sort-errors")));
     let list = nsh_core::element::list(move || tab.traces.with(Visible::len), move |at| {
         let i = at.index();
         let t = computed(move || tab.traces.with(|v| v.get(i)));

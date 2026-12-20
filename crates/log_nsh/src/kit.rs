@@ -1205,3 +1205,27 @@ pub(crate) fn text_btn_in(label: &'static str, id: impl AsRef<str>, color: impl 
             .child(ui(label).text_xs().text_color(color.into())),
     )
 }
+
+/// The row of column titles over a list (Patterns Tab, Otel Tab): one row high,
+/// a soft line under it. Put `sort_title`s in it.
+pub(crate) fn titles_row() -> View {
+    view().h(px(size::ROW_H)).flex_none().flex_row().items_center().gap_1p5().px_2().border_b(px(1.0)).border_color(theme().line_soft())
+}
+
+/// A column title over a list. With `by` it sorts the list by that column (a
+/// press sets `sort`, the title in use is primary); without, it is only a
+/// label. `width` fixes the column; `None` lets it take what is left.
+pub(crate) fn sort_title<S: Copy + PartialEq + 'static>(sort: Signal<S>, label: &'static str, by: Option<S>, width: Option<f32>, id: &'static str) -> View {
+    let v = match by {
+        Some(by) => pressable()
+            .label("Sort by this column")
+            .test_id(id)
+            .on_press(move || sort.set(by))
+            .child(ui(label).text_xs().text_color(move || if sort.get() == by { theme().primary } else { theme().muted_foreground })),
+        None => view().child(ui(label).text_xs().text_color(theme().muted_foreground)),
+    };
+    match width {
+        Some(wd) => v.w(px(wd)).flex_none(),
+        None => v.flex_1().min_w(px(0.0)),
+    }
+}

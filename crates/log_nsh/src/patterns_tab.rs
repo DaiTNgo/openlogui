@@ -1068,18 +1068,6 @@ fn text_w(text: &str) -> f32 {
     cells * crate::kit::data_font::char_w() + text.matches(WILD).count() as f32 * 2.0 * CHIP_PAD + 8.0
 }
 
-fn sort_title(tab: Tab, label: &'static str, by: Option<Sort>, width: f32, id: &'static str) -> View {
-    let v = match by {
-        Some(by) => pressable()
-            .label("Sort by this column")
-            .test_id(id)
-            .on_press(move || tab.sort.set(by))
-            .child(ui(label).text_xs().text_color(move || if tab.sort.get() == by { theme().primary } else { theme().muted_foreground })),
-        None => view().child(ui(label).text_xs().text_color(theme().muted_foreground)),
-    };
-    v.w(px(width)).flex_none()
-}
-
 /// Takes the list's order as the sort says it now (and holds it, if the pointer is over the list).
 fn resort(tab: Tab, fresh: Memo<Rc<Vec<usize>>>) {
     let ids = tab.snap.with_untracked(|s| s.as_ref().map(|s| list::ids_of(&s.items, &fresh.get_untracked())).unwrap_or_default());
@@ -1092,21 +1080,13 @@ fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Memo<Rc<Vec<u
         let widest = tab.snap.with(|s| s.as_ref().map_or(0.0, |s| s.items.iter().map(|i| text_w(&i.text)).fold(0.0, f32::max)));
         COUNT_W + LEVEL_W + widest.max(160.0) + 2.0 * TIME_W + WHEN_W + 5.0 * sp::SM + 2.0 * sp::MD
     });
-    let titles = view()
-        .h(px(size::ROW_H))
-        .flex_none()
-        .flex_row()
-        .items_center()
-        .gap_1p5()
-        .px_2()
-        .border_b(px(1.0))
-        .border_color(theme().line_soft())
-        .child(sort_title(tab, "Count", Some(Sort::Count), COUNT_W, "patterns-sort-count"))
-        .child(sort_title(tab, "Level", Some(Sort::Level), LEVEL_W, "patterns-sort-level"))
+    let titles = titles_row()
+        .child(sort_title(tab.sort, "Count", Some(Sort::Count), Some(COUNT_W), "patterns-sort-count"))
+        .child(sort_title(tab.sort, "Level", Some(Sort::Level), Some(LEVEL_W), "patterns-sort-level"))
         .child(view().flex_1().min_w(px(160.0)).child(ui("Pattern").text_xs().text_color(theme().muted_foreground)))
-        .child(sort_title(tab, "First", Some(Sort::First), TIME_W, "patterns-sort-first"))
-        .child(sort_title(tab, "Last", Some(Sort::Last), TIME_W, "patterns-sort-last"))
-        .child(sort_title(tab, "When", None, WHEN_W, "patterns-col-when"));
+        .child(sort_title(tab.sort, "First", Some(Sort::First), Some(TIME_W), "patterns-sort-first"))
+        .child(sort_title(tab.sort, "Last", Some(Sort::Last), Some(TIME_W), "patterns-sort-last"))
+        .child(sort_title(tab.sort, "When", None, Some(WHEN_W), "patterns-col-when"));
     let list = nsh_core::element::list(move || shown.with(|v| v.len()), move |at| {
         let i = at.index();
         let item = computed(move || {
