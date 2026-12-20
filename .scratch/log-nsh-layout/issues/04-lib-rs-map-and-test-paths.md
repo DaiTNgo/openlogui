@@ -1,7 +1,7 @@
 # 04: `lib.rs` as a map; tests on the new paths
 
 **Type:** task
-**Status:** resolved
+**Status:** needs-triage
 **Blocked by:** 03
 
 ## What to build
