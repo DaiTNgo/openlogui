@@ -240,8 +240,6 @@ impl Ws {
         self.marks.kept.with(|k| k.target.filter(|t| k.bookmarks.iter().any(|b| b.id == *t && b.space == space)))
     }
 
-    /// The nearest row before `row` (or after it) from the same file.
-
 }
 
 impl Ws {
@@ -259,8 +257,8 @@ impl Ws {
     /// The card's Δt: from the earliest to the latest timestamp of its lines
     /// still held, with two of them or more.
     /// Reads `file` untracked, like [`Ws::range_of`].
-    pub fn bookmark_span(self, b: &Bookmark) -> Option<crate::inspector::time_band::Span> {
-        self.file.with_untracked(|f| f.as_ref().and_then(|f| crate::inspector::time_band::card_span(&f.space, &b.rows)))
+    pub fn bookmark_span(self, b: &Bookmark) -> Option<log_core::duration_fmt::Span> {
+        self.file.with_untracked(|f| f.as_ref().and_then(|f| crate::view::delta::card_span(&f.space, &b.rows)))
     }
 
     /// Export…: the Bookmarks saved as `<name>.md`, the Markdown with every

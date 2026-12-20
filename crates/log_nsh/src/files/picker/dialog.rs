@@ -60,7 +60,7 @@ pub(crate) const OPTIONS_ICON: f32 = 13.0;
 // ----- the picker ------------------------------------------------------------------
 
 /// The picker's box: the field bar, the list, Options and the sentence.
-fn picker_dialog(w: Ws) -> View {
+pub(super) fn picker_dialog(w: Ws) -> View {
     view()
         .w(px(DIALOG_W))
         // A fixed height: the list takes what the input, Options and the

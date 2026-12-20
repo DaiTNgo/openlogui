@@ -7,7 +7,7 @@ use super::*;
 /// (id, title, group, where) of each Move command. The ids are those of the
 /// commands they replace (Tab, Left, Right as `_split`, Window), so a
 /// Shortcut bound to one still runs.
-const COMMANDS: [(&str, &str, FpTab, MoveTo); 8] = [
+pub(super) const COMMANDS: [(&str, &str, FpTab, MoveTo); 8] = [
     ("bottom_view.inspector_tab", "Move Inspector to the First Column", FpTab::Inspector, MoveTo::First),
     ("bottom_view.inspector_left", "Split Inspector Left", FpTab::Inspector, MoveTo::Split(false)),
     ("bottom_view.inspector_split", "Split Inspector Right", FpTab::Inspector, MoveTo::Split(true)),
@@ -18,7 +18,7 @@ const COMMANDS: [(&str, &str, FpTab, MoveTo); 8] = [
     ("bottom_view.terminal_window", "Move Terminal to a New Window", FpTab::Terminal, MoveTo::Window),
 ];
 
-fn move_command(w: Ws, k: FpTab, to: MoveTo) {
+pub(super) fn move_command(w: Ws, k: FpTab, to: MoveTo) {
     if !present(w, k) {
         w.say(absent_text(k).to_string());
         return;

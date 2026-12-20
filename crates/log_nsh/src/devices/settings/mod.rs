@@ -19,6 +19,7 @@ mod pair;
 mod logcat;
 
 pub use adb_server::*;
+pub(in crate::devices) use fields::segments;
 pub use fields::*;
 pub use connect::*;
 pub use test_row::*;

@@ -1,7 +1,7 @@
 //! What the Bottom View does: what shows where, open, hide, toggle, move a group between columns.
 
 use crate::ws::*;
-use super::layout::{KINDS, MAX_COLS, N_GROUPS, idx, name_of};
+use super::layout::{KINDS, MAX_COLS, N_GROUPS, Slot, idx, name_of};
 use nsh_core::element::desktop::MenuItem;
 use nsh_core::prelude::*;
 use super::*;
@@ -27,7 +27,7 @@ pub(crate) fn absent_text(k: FpTab) -> &'static str {
 
 /// Keeps `otel_here` right: looked at again only when another Log Space
 /// shows, its lineage changes, or its first line comes (a Live one starts empty).
-fn watch_telemetry(w: Ws) {
+pub(super) fn watch_telemetry(w: Ws) {
     let seen = std::cell::Cell::new(None::<Option<(u64, u64, bool)>>);
     effect(move || {
         let key = w.file.with(|f| f.as_ref().map(|f| (f.id, f.space.lineage(), f.space.len() > 0)));
@@ -107,7 +107,7 @@ pub fn focus_part(w: Ws, k: FpTab) {
 }
 
 /// Each column's open group made right: one of its own that is there.
-fn fix_open(w: Ws) {
+pub(super) fn fix_open(w: Ws) {
     let _ = w.bottom.arrangement.get();
     let l = w.bottom.layout.get_untracked();
     let opens = w.bottom.opens.get();
@@ -181,7 +181,7 @@ pub fn restore(w: Ws, shown: bool, auto_done: bool, put: impl FnOnce()) {
 
 /// The first Search (empty to set) or Filter condition added in this
 /// opening of the Log Space shows the Bottom View on the Focus Tab, once.
-fn auto_show(w: Ws) {
+pub(super) fn auto_show(w: Ws) {
     effect(move || {
         let now = search_and_filter(w);
         untracked(|| {
@@ -307,6 +307,6 @@ pub fn hide(w: Ws, k: FpTab) {
 }
 
 /// ⌘I and ⌃`: the group shows, or hides when it is in sight.
-fn toggle_part(w: Ws, k: FpTab) {
+pub(super) fn toggle_part(w: Ws, k: FpTab) {
     if in_sight(w, k) { hide(w, k) } else { open_on(w, k) }
 }

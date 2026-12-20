@@ -19,6 +19,7 @@ pub(crate) use cache::*;
 pub(crate) use frame::*;
 pub(crate) use gutter::*;
 pub(crate) use header::*;
+pub use list::ROW_H;
 pub(crate) use list::*;
 pub(crate) use row::*;
 pub(crate) use ruler_lanes::*;

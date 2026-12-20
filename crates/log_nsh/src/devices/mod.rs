@@ -56,8 +56,10 @@ mod list;
 mod shell;
 mod actions;
 
+pub use state::View;
 pub use state::*;
 pub use conn::*;
+pub use nav::list;
 pub use nav::*;
 pub use transfers::*;
 pub use follow::*;
