@@ -33,6 +33,31 @@ pub fn format_duration(ms: i64, subsecond: bool) -> String {
     format!("{sign}{body}")
 }
 
+/// A length of time between two timestamps (it writes itself by [`format_duration`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Span {
+    pub ms: i64,
+    /// Either timestamp has parts of a second: the seconds get a decimal.
+    pub subsecond: bool,
+}
+
+impl Span {
+    /// From `from_us` to `to_us` (µs).
+    pub fn between(from_us: i64, to_us: i64) -> Self {
+        Span { ms: (to_us - from_us) / 1000, subsecond: from_us % 1_000_000 != 0 || to_us % 1_000_000 != 0 }
+    }
+
+    /// "2.4 s": as the status bar writes it, after "Δt".
+    pub fn text(self) -> String {
+        format_duration(self.ms, self.subsecond)
+    }
+
+    /// "+12 ms", "−300 ms": as the Time band writes it.
+    pub fn signed(self) -> String {
+        if self.ms < 0 { self.text() } else { format!("+{}", self.text()) }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::format_duration;

@@ -175,7 +175,7 @@ impl Lens {
         let size = self.size.get().map_or_else(|| rl::window_default(rows), |s| s.clamp(rl::WINDOW_MIN.min(rows), rl::window_max(rows).max(rl::WINDOW_MIN.min(rows))));
         let window = rl::window(center, rows, size);
         let space = w.file.with(|f| f.as_ref().map(|f| f.space.clone()))?;
-        let place = |row: usize| match crate::inspector::time_band::time_of(&space, row) {
+        let place = |row: usize| match crate::view::delta::time_of(&space, row) {
             Some(us) => clock(us),
             None => format!("line {}", row + 1),
         };

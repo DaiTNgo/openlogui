@@ -1121,8 +1121,8 @@ impl Ws {
     /// The card's Δt: from the earliest to the latest timestamp of its lines
     /// still held, with two of them or more.
     /// Reads `file` untracked, like [`Ws::range_of`].
-    pub fn bookmark_span(self, b: &Bookmark) -> Option<crate::inspector::time_band::Span> {
-        self.file.with_untracked(|f| f.as_ref().and_then(|f| crate::inspector::time_band::card_span(&f.space, &b.rows)))
+    pub fn bookmark_span(self, b: &Bookmark) -> Option<log_core::duration_fmt::Span> {
+        self.file.with_untracked(|f| f.as_ref().and_then(|f| crate::view::delta::card_span(&f.space, &b.rows)))
     }
 
     /// Export…: the Bookmarks saved as `<name>.md`, the Markdown with every
@@ -1239,7 +1239,7 @@ pub fn range_in(sp: &SharedSpace, b: &Bookmark) -> (String, usize, usize) {
 /// it reads the lines).
 pub fn card_time_in(sp: &SharedSpace, b: &Bookmark) -> String {
     let time = b.rows.first().and_then(|&r| sp.space.parsed(r, 1).first().map(|r| clock(r.time()))).unwrap_or_default();
-    match crate::inspector::time_band::card_span(&sp.space, &b.rows) {
+    match crate::view::delta::card_span(&sp.space, &b.rows) {
         Some(span) if time.is_empty() => span.text(),
         Some(span) => format!("{time} · {}", span.text()),
         None => time,
