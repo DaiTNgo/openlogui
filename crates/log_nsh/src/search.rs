@@ -20,6 +20,7 @@
 //! text), [`wrap_step`] for ↑↓, [`position_text`] for the count, and the
 //! keys of both fields ([`install`]).
 
+use crate::tokens::c;
 use crate::kit::*;
 use crate::layers::{Paint, Span, hit_spans, layer, render_layers};
 use crate::space::Space;
@@ -133,7 +134,7 @@ impl Compiled {
     }
 
     pub(crate) fn color(&self, i: usize) -> u32 {
-        self.colors.get(i).or(self.colors.first()).copied().unwrap_or(pal::FIND.get())
+        self.colors.get(i).or(self.colors.first()).copied().unwrap_or(c!(FIND))
     }
 }
 
@@ -633,7 +634,7 @@ pub fn painted_marked(s: &str, color: u32, hl: Option<&Compiled>, current: bool,
 /// paints over a Marker.
 #[allow(clippy::too_many_arguments)]
 pub fn painted_message(s: &str, size: f32, syn: &[Span], hl: Option<&Compiled>, current: bool, id: impl FnOnce() -> String, marks: &[(Range<usize>, u32)], finds: Finds) -> Text {
-    painted_spans(s, syn, marks, pal::SYN_TEXT.get(), hl, current, id, finds).text_size(px(size))
+    painted_spans(s, syn, marks, c!(SYN_TEXT), hl, current, id, finds).text_size(px(size))
 }
 
 /// The one painter of a cell's text, in both views: Syntax Color, Search's
@@ -706,7 +707,7 @@ pub fn painted_pieces(s: &str, size: f32, syn: &[Span], hl: Option<&Compiled>, c
     pieces_of(s, PIECE)
         .into_iter()
         .map(|r| {
-            let t = render_layers(s, mono("").text_color(rgb(pal::SYN_TEXT.get())), r.clone(), &[syn, &hits, &found, marks], &mut paint).text_size(px(size));
+            let t = render_layers(s, mono("").text_color(rgb(c!(SYN_TEXT))), r.clone(), &[syn, &hits, &found, marks], &mut paint).text_size(px(size));
             (r, t)
         })
         .collect()

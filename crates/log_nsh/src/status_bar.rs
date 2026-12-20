@@ -1,5 +1,6 @@
 //! The status bar under the left dock and the center.
 
+use crate::tokens::c;
 use crate::kit::*;
 use crate::palette_ui::key_label;
 use crate::state::*;
@@ -18,7 +19,7 @@ pub fn status_bar(w: Ws) -> View {
         } else if start.get() {
             docks_bar(w)
                 .child(vsep())
-                .child(view().flex_row().items_center().gap_1p5().ml_1p5().child(dot(pal::GHOST.get(), size::DOT)).child(ui("No Log Space").text_xs().text_color(rgb(pal::MUTED.get()))))
+                .child(view().flex_row().items_center().gap_1p5().ml_1p5().child(dot(c!(GHOST), size::DOT)).child(ui("No Log Space").text_xs().text_color(rgb(c!(MUTED)))))
                 // What the app says shows here too (a Log Space removed, with Undo; a file that could not open).
                 .child(spacer())
                 .child(toast_view(w))
@@ -30,7 +31,7 @@ pub fn status_bar(w: Ws) -> View {
 
 /// The status bar's own box: a `kit::small_bar` with a top line, on CHROME.
 fn bar() -> View {
-    small_bar(true).gap_1().bg(rgb(pal::CHROME.get())).test_id("statusbar")
+    small_bar(true).gap_1().bg(rgb(c!(CHROME))).test_id("statusbar")
 }
 
 fn docks_bar(w: Ws) -> View {
@@ -82,13 +83,13 @@ fn log_status_bar(w: Ws) -> View {
             .test_id(if error { "errors" } else { "warnings" })
             .child({
                 // An error is a square-cornered mark, a warning a round dot.
-                let dot = view().w(px(size::DOT)).h(px(size::DOT)).bg(rgb(if error { pal::ERROR.get() } else { pal::WARN_DOT.get() }));
+                let dot = view().w(px(size::DOT)).h(px(size::DOT)).bg(rgb(if error { c!(ERROR) } else { c!(WARN_DOT) }));
                 if error { dot.rounded_xs() } else { dot.rounded_full() }
             })
             .child(
                 ui(move || SharedString::from(crate::grid::level_totals(w).map_or("–".to_string(), |c| fmt_count(if error { c[0] } else { c[1] }))))
                     .text_xs()
-                    .text_color(rgb(pal::FG2.get())),
+                    .text_color(rgb(c!(FG2))),
             )
     };
     bar()
@@ -103,7 +104,7 @@ fn log_status_bar(w: Ws) -> View {
         // and must not push it (ticket 14, row 3).
         .child(crate::right_dock::filter_chip(w))
         // A Live Log Space says how it reads (Live · prod-2, Paused, Reconnecting).
-        .child(dynamic(move || if live.get() { crate::live::ui::status_chips(w) } else { view().flex_row().items_center().gap_1p5().ml_1p5().child(dot(pal::GHOST.get(), size::DOT)).child(
+        .child(dynamic(move || if live.get() { crate::live::ui::status_chips(w) } else { view().flex_row().items_center().gap_1p5().ml_1p5().child(dot(c!(GHOST), size::DOT)).child(
             ui(move || {
                 SharedString::from(file.with(|f| match f {
                     Some(f) => format!("Static · {}", plural(f.space.files.len(), "file")),
@@ -111,13 +112,13 @@ fn log_status_bar(w: Ws) -> View {
                 }))
             })
             .text_xs()
-            .text_color(rgb(pal::FG2.get())),
+            .text_color(rgb(c!(FG2))),
         ) }))
         .child(spacer())
         .child(toast_view(w))
         // Where the selection is among the Matches of Search.
         .child(when(move || crate::search::position(w).is_some(), move || {
-            mono(move || SharedString::from(crate::search::position(w).unwrap_or_default())).mr_3().text_xs().text_color(rgb(pal::ACCENT.get())).test_id("match-pos")
+            mono(move || SharedString::from(crate::search::position(w).unwrap_or_default())).mr_3().text_xs().text_color(rgb(c!(ACCENT))).test_id("match-pos")
         }))
         // The line info is right-aligned in a box of at least `INFO_MIN_W`, so
         // what is left of it (the match position, the toast) stays put as the
@@ -133,7 +134,7 @@ fn log_status_bar(w: Ws) -> View {
                 })
             })
             .text_xs()
-            .text_color(rgb(pal::MUTED.get()))
+            .text_color(rgb(c!(MUTED)))
             .test_id("info"),
         ))
         // The Log Format of the shown space, like a language picker: opens a menu of formats, with Log Format settings… at its end.
@@ -146,7 +147,7 @@ fn log_status_bar(w: Ws) -> View {
                 .label("The Log Format this Log Space reads with")
                 .test_id("log-format")
                 .on_press(move || crate::log_format_ui::choose_shown_format(w))
-                .child(ui(move || SharedString::from(crate::log_format_ui::space_format(w).unwrap_or_else(|| "Auto-detect".to_string()))).text_xs().text_color(rgb(pal::FG2.get()))),
+                .child(ui(move || SharedString::from(crate::log_format_ui::space_format(w).unwrap_or_else(|| "Auto-detect".to_string()))).text_xs().text_color(rgb(c!(FG2)))),
         )
         // Follow on a Live Log Space, after the Log Format, in a slot of its
         // own that is there on every tab (empty on a Static one or while
@@ -230,7 +231,7 @@ fn toast_view(w: Ws) -> impl IntoElement {
         .flex_shrink(1.0)
         .overflow_hidden()
         .test_id("toast")
-        .child(ui(move || SharedString::from(toast.with(|t| t.as_ref().map(|t| t.text.clone()).unwrap_or_default()))).truncate().min_w(px(TOAST_TEXT_MIN_W)).flex_shrink(1.0).text_xs().text_color(rgb(pal::FG2.get())))
+        .child(ui(move || SharedString::from(toast.with(|t| t.as_ref().map(|t| t.text.clone()).unwrap_or_default()))).truncate().min_w(px(TOAST_TEXT_MIN_W)).flex_shrink(1.0).text_xs().text_color(rgb(c!(FG2))))
         .child(when(move || matches!(button(), Some(ToastButton::Undo | ToastButton::UndoAnd(_))), move || {
             pressable()
                 .px_1p5()
@@ -240,8 +241,8 @@ fn toast_view(w: Ws) -> impl IntoElement {
                 .on_press(undo)
                 .flex_row()
                 .gap_1p5()
-                .child(ui("Undo").text_xs().text_color(rgb(pal::ACCENT.get())).font_weight(FontWeight::SEMIBOLD))
-                .child(ui(key_label("mod+z")).text_xs().text_color(rgb(pal::FAINT.get())))
+                .child(ui("Undo").text_xs().text_color(rgb(c!(ACCENT))).font_weight(FontWeight::SEMIBOLD))
+                .child(ui(key_label("mod+z")).text_xs().text_color(rgb(c!(FAINT))))
         }))
         .child(when(move || matches!(button(), Some(ToastButton::Act(_) | ToastButton::UndoAnd(_))), move || {
             pressable()
@@ -250,7 +251,7 @@ fn toast_view(w: Ws) -> impl IntoElement {
                 .rounded_md()
                 .test_id("toast-action")
                 .on_press(move || w.toast_act())
-                .child(ui(move || SharedString::from(match button() { Some(ToastButton::Act(a) | ToastButton::UndoAnd(a)) => a.label(), _ => "" })).text_xs().text_color(rgb(pal::ACCENT.get())).font_weight(FontWeight::SEMIBOLD))
+                .child(ui(move || SharedString::from(match button() { Some(ToastButton::Act(a) | ToastButton::UndoAnd(a)) => a.label(), _ => "" })).text_xs().text_color(rgb(c!(ACCENT))).font_weight(FontWeight::SEMIBOLD))
         }))
 })
 }

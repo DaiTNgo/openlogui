@@ -10,6 +10,7 @@
 //! row would build the windows again): the foot shows a sample line in the row
 //! under the cursor instead.
 
+use crate::tokens::{c, cr};
 use crate::kit::*;
 use crate::palette_ui::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP};
 use crate::prefs::DATA_FONT;
@@ -205,7 +206,7 @@ pub fn font_overlay(w: Ws) -> impl IntoElement {
             };
             let mut v = view().p_1().test_id("font-list");
             if f.list.with(|l| l.is_none()) {
-                v = v.child(ui("Reading the fonts of this computer…").px_3().py_2().text_color(rgb(pal::MUTED.get())).test_id("font-loading"));
+                v = v.child(ui("Reading the fonts of this computer…").px_3().py_2().text_color(rgb(c!(MUTED))).test_id("font-loading"));
             }
             if rows.is_empty() {
                 return v;
@@ -220,7 +221,7 @@ pub fn font_overlay(w: Ws) -> impl IntoElement {
                         Group::Other => Some("OTHER FONTS"),
                     };
                     if let Some(head) = head {
-                        v = v.child(view().h(px(HEADING_H)).justify_end().pb_1().px_2p5().child(ui(head).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FAINT.get()))));
+                        v = v.child(view().h(px(HEADING_H)).justify_end().pb_1().px_2p5().child(ui(head).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(c!(FAINT)))));
                     }
                 }
                 let on_row = move || f.sel.get() == k;
@@ -240,18 +241,18 @@ pub fn font_overlay(w: Ws) -> impl IntoElement {
                         .px_2p5()
                         .rounded_md()
                         .cursor_pointer()
-                        .bg(move || rgb(if on_row() { pal::ACCENT_ROW.get() } else { pal::BG.get() }))
-                        .hover(move |s| s.bg(move || rgb(if on_row() { pal::ACCENT_ROW.get() } else { pal::HOVER.get() })))
+                        .bg(move || rgb(if on_row() { cr!(ACCENT_ROW) } else { cr!(BG) }))
+                        .hover(move |s| s.bg(move || rgb(if on_row() { cr!(ACCENT_ROW) } else { cr!(HOVER) })))
                         .label(label.clone())
                         .test_id(&format!("font-{id}"))
                         .on_press(move || pick(w, k))
                         .child(ui(label).flex_1().min_w(px(0.0)).truncate().text_sm())
-                        .child(ui(tag).text_xs().text_color(rgb(pal::FAINT.get()))),
+                        .child(ui(tag).text_xs().text_color(rgb(c!(FAINT)))),
                 );
             }
             v
         });
-        let hint = |k: &'static str, s: &'static str| view().flex_row().gap_1().child(mono(k).text_xs().text_color(rgb(pal::FAINT.get()))).child(ui(s).text_xs().text_color(rgb(pal::FAINT.get())));
+        let hint = |k: &'static str, s: &'static str| view().flex_row().gap_1().child(mono(k).text_xs().text_color(rgb(c!(FAINT)))).child(ui(s).text_xs().text_color(rgb(c!(FAINT))));
         // The line in the font under the cursor.
         let sample = text(SAMPLE)
             .font_family(move || {
@@ -262,21 +263,21 @@ pub fn font_overlay(w: Ws) -> impl IntoElement {
             .text_xs()
             .whitespace_nowrap()
             .truncate()
-            .text_color(rgb(pal::FG2.get()))
+            .text_color(rgb(c!(FG2)))
             .test_id("font-sample");
         let dialog = view()
             .w(px(FONT_W))
             .max_h(px(DIALOG_MAX_H))
             .rounded_lg()
             .border_1()
-            .border_color(rgb(pal::SEP.get()))
-            .bg(rgb(pal::BG.get()))
+            .border_color(rgb(c!(SEP)))
+            .bg(rgb(c!(BG)))
             .overflow_hidden()
             .label("Select a font")
             .test_id("font-picker")
             .on_press(|| {})
             .child(
-                view().h(px(FIELD_BAR_H)).flex_none().flex_row().items_center().px_3p5().border_b(px(1.0)).border_color(rgb(pal::LINE_SOFT.get())).child(
+                view().h(px(FIELD_BAR_H)).flex_none().flex_row().items_center().px_3p5().border_b(px(1.0)).border_color(rgb(c!(LINE_SOFT))).child(
                     input()
                         .flex_1()
                         .font_family(SANS)
@@ -295,7 +296,7 @@ pub fn font_overlay(w: Ws) -> impl IntoElement {
             )
             // One height whatever is typed: the foot and the bottom edge stay put.
             .child(scroll().flex_none().h(px(LIST_H)).element_ref(&f.scroll).test_id("font-scroll").child(list))
-            .child(view().flex_none().px_3().py_1p5().border_t(px(1.0)).border_color(rgb(pal::LINE_SOFT.get())).child(sample))
+            .child(view().flex_none().px_3().py_1p5().border_t(px(1.0)).border_color(rgb(c!(LINE_SOFT))).child(sample))
             .child(
                 view()
                     .flex_none()
@@ -305,7 +306,7 @@ pub fn font_overlay(w: Ws) -> impl IntoElement {
                     .px_3()
                     .py_1p5()
                     .border_t(px(1.0))
-                    .border_color(rgb(pal::LINE_SOFT.get()))
+                    .border_color(rgb(c!(LINE_SOFT)))
                     .child(hint("↑↓", "move"))
                     .child(hint("↵", "use"))
                     .child(hint("Esc", "close")),
@@ -319,7 +320,7 @@ pub fn font_overlay(w: Ws) -> impl IntoElement {
             .items_center()
             .pt(px(OVERLAY_TOP))
             .test_id("font-overlay")
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(rgba(pal::BACKDROP.get())).on_press(move || close(w)))
+            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(rgba(c!(BACKDROP))).on_press(move || close(w)))
             .child(dialog)
     })
 }
@@ -344,13 +345,13 @@ pub fn control(w: Ws) -> View {
         .px_2p5()
         .rounded_md()
         .border_1()
-        .border_color(rgb(pal::LINE.get()))
-        .bg(rgb(pal::BG.get()))
+        .border_color(rgb(c!(LINE)))
+        .bg(rgb(c!(BG)))
         .label("Data Font")
         .test_id("set-dataFont")
         .on_press(move || open(w))
         .child(ui(move || SharedString::from(s.prefs.with(|p| p.choice(DATA_FONT)))).flex_1().text_xs().test_id("set-dataFont-name"))
-        .child(ui("▾").text_xs().text_color(rgb(pal::HINT.get())))
+        .child(ui("▾").text_xs().text_color(rgb(c!(HINT))))
 }
 
 #[cfg(test)]

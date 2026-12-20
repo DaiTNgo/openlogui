@@ -10,6 +10,7 @@
 //! restores is one value, [`Kept`], so a change is "keep a copy, change,
 //! say so with Undo".
 
+use crate::tokens::c;
 use crate::file::clock;
 use crate::palette_ui::stroke_label;
 use crate::picker::Platform;
@@ -1602,12 +1603,11 @@ mod tests {
 /// Markers and Text Highlights.
 pub(crate) fn painted(line: &str, size: f32, paint: &[(std::ops::Range<usize>, u32)]) -> nsh_core::element::Text {
     use crate::file::spans_of;
-    use crate::kit::pal;
     use crate::kit::mono;
     if paint.is_empty() {
         return crate::kit::colored(line, size);
     }
     let syn: Vec<crate::layers::Span> = spans_of(line).into_iter().map(|sp| (sp.start..sp.end, sp.color)).collect();
-    let out = mono("").text_size(px(size)).text_color(rgb(pal::SYN_TEXT.get()));
+    let out = mono("").text_size(px(size)).text_color(rgb(c!(SYN_TEXT)));
     crate::layers::render_layers(line, out, 0..line.len(), &[&syn, paint], |on| crate::layers::Paint { fg: on[0], bg: on[1], hit: false, id: None })
 }

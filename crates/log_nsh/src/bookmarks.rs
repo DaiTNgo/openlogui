@@ -7,6 +7,7 @@
 //! between, which a click shows; and the blue "Adding to" strip while "+ Add
 //! lines" is on.
 
+use crate::tokens::c;
 use crate::bottom::FpTab;
 use crate::config_file::{esc, unesc};
 use crate::kit::*;
@@ -53,28 +54,28 @@ pub fn target_strip(w: Ws, id: &'static str) -> impl IntoElement {
             .items_center()
             .gap_2()
             .px_3()
-            .bg(rgb(pal::ACCENT_SOFT.get()))
+            .bg(rgb(c!(ACCENT_SOFT)))
             .border_b(px(1.0))
-            .border_color(rgb(pal::ACCENT_RING.get()))
+            .border_color(rgb(c!(ACCENT_RING)))
             .test_id(id)
-            .child(icon(ic::PLUS, size::ICON_SM).text_color(rgb(pal::ACCENT.get())))
-            .child(ui("Adding to").text_xs().text_color(rgb(pal::FG2.get())))
-            .child(ui(move || SharedString::from(w.target().and_then(|t| w.bookmark_number(t)).map_or(String::new(), |n| n.to_string()))).text_xs().font_weight(FontWeight::BOLD).text_color(rgb(pal::ACCENT.get())))
-            .child(ui(move || SharedString::from(note())).max_w(px(STRIP_NOTE_MAX_W)).truncate().text_xs().text_color(rgb(pal::FG2.get())))
-            .child(ui("— + in the gutter and B add here").text_xs().text_color(rgb(pal::FAINT.get())))
+            .child(icon(ic::PLUS, size::ICON_SM).text_color(rgb(c!(ACCENT))))
+            .child(ui("Adding to").text_xs().text_color(rgb(c!(FG2))))
+            .child(ui(move || SharedString::from(w.target().and_then(|t| w.bookmark_number(t)).map_or(String::new(), |n| n.to_string()))).text_xs().font_weight(FontWeight::BOLD).text_color(rgb(c!(ACCENT))))
+            .child(ui(move || SharedString::from(note())).max_w(px(STRIP_NOTE_MAX_W)).truncate().text_xs().text_color(rgb(c!(FG2))))
+            .child(ui("— + in the gutter and B add here").text_xs().text_color(rgb(c!(FAINT))))
             .child(spacer())
             .child(
                 view()
                     .px_2()
                     .py_0p5()
                     .rounded_md()
-                    .bg(rgb(pal::ACCENT.get()))
+                    .bg(rgb(c!(ACCENT)))
                     .cursor_pointer()
                     .test_id(&format!("{id}-done"))
                     .on_press(move || w.end_target())
-                    .child(ui("Done").text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::BG.get()))),
+                    .child(ui("Done").text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(c!(BG)))),
             )
-            .child(mono("Esc").text_xs().text_color(rgb(pal::FAINT.get())))
+            .child(mono("Esc").text_xs().text_color(rgb(c!(FAINT))))
     })
 }
 
@@ -192,7 +193,7 @@ fn card_line(w: Ws, c: Card, row: usize, dim: bool, can_x: bool) -> View {
         .hover_soft()
         .test_id(&format!("bm-{k}-line-{num}"))
         .on_press(move || w.show_line(row))
-        .child(mono(spaced(num)).w(px(LINE_NO_W)).pr_2p5().text_right().text_xs().text_color(rgb(pal::GHOST.get())))
+        .child(mono(spaced(num)).w(px(LINE_NO_W)).pr_2p5().text_right().text_xs().text_color(rgb(c!(GHOST))))
         .child(view().flex_1().min_w(px(0.0)).overflow_hidden().child(crate::marks::painted(&line, crate::kit::data_font::size(), &paint).truncate()))
         .child(when(move || can_x, move || {
             view()
@@ -206,7 +207,7 @@ fn card_line(w: Ws, c: Card, row: usize, dim: bool, can_x: bool) -> View {
                 .label("Remove this line from the bookmark")
                 .test_id(&format!("bm-{k}-x-{num}"))
                 .on_press(move || w.set_bookmark_rows(id, rows_of(w, id).into_iter().filter(|&r| r != row).collect()))
-                .child(icon(ic::CLOSE, size::ICON_XS).text_color(rgb(pal::FAINT.get())))
+                .child(icon(ic::CLOSE, size::ICON_XS).text_color(rgb(c!(FAINT))))
         }))
 }
 
@@ -220,8 +221,8 @@ fn gone_line(w: Ws, c: Card, file: usize, seq: i64, num: usize, can_x: bool) -> 
         .items_center()
         .opacity(alpha::DISABLED)
         .test_id(&format!("bm-{k}-gone-{num}"))
-        .child(mono(spaced(num)).w(px(LINE_NO_W)).pr_2p5().text_right().text_xs().text_color(rgb(pal::GHOST.get())))
-        .child(ui("no longer held").flex_1().text_xs().italic().text_color(rgb(pal::FAINT.get())))
+        .child(mono(spaced(num)).w(px(LINE_NO_W)).pr_2p5().text_right().text_xs().text_color(rgb(c!(GHOST))))
+        .child(ui("no longer held").flex_1().text_xs().italic().text_color(rgb(c!(FAINT))))
         .child(when(move || can_x, move || {
             view()
                 .w(px(size::BTN_XS))
@@ -234,7 +235,7 @@ fn gone_line(w: Ws, c: Card, file: usize, seq: i64, num: usize, can_x: bool) -> 
                 .label("Remove this line from the bookmark")
                 .test_id(&format!("bm-{k}-gone-x-{num}"))
                 .on_press(move || w.remove_gone_line(id, file, seq))
-                .child(icon(ic::CLOSE, size::ICON_XS).text_color(rgb(pal::FAINT.get())))
+                .child(icon(ic::CLOSE, size::ICON_XS).text_color(rgb(c!(FAINT))))
         }))
 }
 
@@ -267,7 +268,7 @@ fn card_head(w: Ws, c: Card) -> View {
     let wide = signal(true);
     view()
         .border_b(px(1.0))
-        .border_color(rgb(pal::LINE_SOFT.get()))
+        .border_color(rgb(c!(LINE_SOFT)))
         // Narrower than its one-row head needs: the head takes two rows.
         .on_layout(move |b: &Bounds<Points>| {
             let now = b.size.width.0 >= CARD_ONE_ROW_W;
@@ -285,8 +286,8 @@ fn card_head(w: Ws, c: Card) -> View {
                     .label("Drag to reorder")
                     .test_id(&format!("bm-{k}-grip"))
                     .on_press_down(move || marks.card_drag.set(Some(id)))
-                    .child(icon(ic::GRIP, size::ICON_SM).text_color(rgb(pal::FAINT.get())));
-                let number = ui(k.to_string()).flex_shrink_0().text_xs().font_weight(FontWeight::BOLD).text_color(rgb(pal::ACCENT.get()));
+                    .child(icon(ic::GRIP, size::ICON_SM).text_color(rgb(c!(FAINT))));
+                let number = ui(k.to_string()).flex_shrink_0().text_xs().font_weight(FontWeight::BOLD).text_color(rgb(c!(ACCENT)));
                 let note = input()
                     .flex_1()
                     .min_w(px(0.0))
@@ -303,9 +304,9 @@ fn card_head(w: Ws, c: Card) -> View {
                     .min_w(px(0.0))
                     .flex_shrink(1.0)
                     .overflow_hidden()
-                    .child(mono(file).truncate().flex_shrink(1.0).min_w(px(0.0)).text_xs().text_color(rgb(pal::SYN_IDENT.get())))
-                    .child(mono(range).flex_shrink_0().text_xs().text_color(rgb(pal::MUTED.get())).test_id(&format!("bm-{k}-range")))
-                    .child(mono(time).truncate().flex_shrink(1.0).min_w(px(0.0)).text_xs().text_color(rgb(pal::FAINT.get())).test_id(&format!("bm-{k}-time")));
+                    .child(mono(file).truncate().flex_shrink(1.0).min_w(px(0.0)).text_xs().text_color(rgb(c!(SYN_IDENT))))
+                    .child(mono(range).flex_shrink_0().text_xs().text_color(rgb(c!(MUTED))).test_id(&format!("bm-{k}-range")))
+                    .child(mono(time).truncate().flex_shrink(1.0).min_w(px(0.0)).text_xs().text_color(rgb(c!(FAINT))).test_id(&format!("bm-{k}-time")));
                 // Made by an agent: its name, small and faint, cut first.
                 let place = match by {
                     Some(agent) => place.child(
@@ -317,8 +318,8 @@ fn card_head(w: Ws, c: Card) -> View {
                             .flex_shrink(1.0)
                             .label(format!("Made by {agent}"))
                             .test_id(&format!("bm-{k}-by"))
-                            .child(icon(ic::AGENT, size::ICON_XS).text_color(rgb(pal::FAINT.get())))
-                            .child(ui(agent).truncate().min_w(px(0.0)).text_xs().text_color(rgb(pal::FAINT.get()))),
+                            .child(icon(ic::AGENT, size::ICON_XS).text_color(rgb(c!(FAINT))))
+                            .child(ui(agent).truncate().min_w(px(0.0)).text_xs().text_color(rgb(c!(FAINT)))),
                     ),
                     None => place,
                 };
@@ -331,8 +332,8 @@ fn card_head(w: Ws, c: Card) -> View {
                     .items_center()
                     .rounded_md()
                     .border_1()
-                    .border_color(rgb(if is_target { pal::ACCENT.get() } else { pal::ACCENT_WASH_EDGE.get() }))
-                    .bg(rgb(if is_target { pal::ACCENT.get() } else { pal::BG.get() }))
+                    .border_color(rgb(if is_target { c!(ACCENT) } else { c!(ACCENT_WASH_EDGE) }))
+                    .bg(rgb(if is_target { c!(ACCENT) } else { c!(BG) }))
                     .cursor_pointer()
                     .label("Make this the bookmark that + and B add to")
                     .test_id(&format!("bm-{k}-target"))
@@ -342,13 +343,13 @@ fn card_head(w: Ws, c: Card) -> View {
                         (true, false) => "Adding",
                         (false, true) => "+ Add lines",
                         (false, false) => "+ Add",
-                    }).text_xs().text_color(rgb(if is_target { pal::BG.get() } else { pal::ACCENT.get() })));
+                    }).text_xs().text_color(rgb(if is_target { c!(BG) } else { c!(ACCENT) })));
                 let remove = box_btn(size::BTN, size::BTN).rounded_md()
                     .flex_shrink_0()
                     .label("Remove bookmark")
                     .test_id(&format!("bm-{k}-remove"))
                     .on_press(move || w.remove_bookmark(id))
-                    .child(icon(ic::CLOSE, size::ICON_SM).text_color(rgb(pal::MUTED.get())));
+                    .child(icon(ic::CLOSE, size::ICON_SM).text_color(rgb(c!(MUTED))));
                 let row = || view().h(px(size::FIELD_H)).flex_row().items_center().gap_2().px_2();
                 if wide {
                     row().child(grip).child(number).child(note).child(place).child(target).child(remove)
@@ -389,7 +390,7 @@ fn item_view(w: Ws, item: Item) -> View {
                 .label("Show the lines in between")
                 .test_id(&format!("bm-{k}-gap-{i}"))
                 .on_press(move || gaps.update(|v| v.push((id, row))))
-                .child(mono("⋯").text_xs().text_color(rgb(pal::FAINT.get())))
+                .child(mono("⋯").text_xs().text_color(rgb(c!(FAINT))))
         }
         Part::Below => view().flex_row().pl(px(LINE_NO_W)).child(text_btn("↓ More below", format!("bm-{k}-below"), move || {
             let rows = rows_of(w, id);
@@ -406,8 +407,8 @@ fn item_view(w: Ws, item: Item) -> View {
         .mx_3()
         .border_l(px(1.0))
         .border_r(px(1.0))
-        .border_color(rgb(if target { pal::ACCENT.get() } else { pal::CELL_LINE.get() }))
-        .bg(rgb(pal::BG.get()))
+        .border_color(rgb(if target { c!(ACCENT) } else { c!(CELL_LINE) }))
+        .bg(rgb(c!(BG)))
         .test_id(&format!("bm-card-{k}"))
         .on_context_menu(move |e: &ContextMenuEvent| w.card_menu(id, e.page_position))
         // Holding ⋮⋮ of another card and coming over this one moves that card here.
@@ -487,7 +488,7 @@ pub fn bookmarks_tab(w: Ws) -> View {
             ui("Hover a line and press + in its gutter. For several lines, select them in the gutter and press B.")
                 .whitespace_normal()
                 .text_xs()
-                .text_color(rgb(pal::FAINT.get()))
+                .text_color(rgb(c!(FAINT)))
                 .test_id("bm-empty"),
         ),
     )
