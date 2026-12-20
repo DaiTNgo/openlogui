@@ -432,7 +432,7 @@ pub fn status_bar(w: Ws, name: String) -> View {
         let (t, c) = match (d.supported(), conn) {
             (false, _) => (format!("{} · not built yet", d.kind.label()), pal::HINT.get()),
             (_, Conn::On) => (latency.map_or("Connected".to_string(), |l| format!("Connected · {l} ms")), pal::OK_TEXT.get()),
-            (_, Conn::Lost) => ("Connection lost · retrying".to_string(), pal::WARN_TEXT.get()),
+            (_, Conn::Lost) => (d.lost_words(), pal::WARN_TEXT.get()),
             (_, Conn::Connecting) => ("Connecting…".to_string(), pal::HINT.get()),
             (_, Conn::Off) => ("Not connected".to_string(), pal::HINT.get()),
         };

@@ -96,6 +96,18 @@ Devices saved before this change have no `adb_server` and read as `Local`. Nothi
 
 Decided by the user on 2026-12-19. The Open picker's "Android devices" part stays for This Computer. Each other server that an ADB Device goes through and that answers gets its own part, titled "Android devices on lab-box" or "Android devices at 10.0.0.9:5037", with the same rows and "Follow logcat". A server through an SSH Device is listed only while that SSH Device is connected: the picker does not connect it by itself. "Follow logcat" on such a row uses the saved ADB Device with that serial on that server, or saves a new one going through the same server.
 
+## Spike results
+
+Written 2026-12-20 while building. Done: 1.3. Not done: 1.1 and 1.2 (they need an emulator and a second machine; the numbers they give are still open, see the Risks above).
+
+**`host:server-status` (task 1.3), platform-tools 37.0.0 on macOS arm64, a server started on port 5099 for the recording.**
+
+- The server answers `OKAY`, four hex digits of length, then a **protobuf** (`AdbServerStatus`), not text. Recorded in `crates/log_core/src/adb/testdata/host_server_status.bin`.
+- The fields seen, matching AOSP's `adb/proto/adb_host.proto` as far as that was checked against the bytes: 1 usb backend, 3 mdns backend (an enum: the value seen, 3, is not one of the names the status line knows, so the backend name comes from `host:mdns:check` when the enum is not 1 `bonjour` or 2 `openscreen`), 5 version (`37.0.0`), 6 build, 7 the program's path, **8 `log_absolute_path`**, 9 OS, **10 trace level** (empty here: a server started with `ADB_TRACE=all` has it set, which is how the status line knows "verbose log on" without remembering it), **12 `mdns_enabled`** (true here), 13 the user key's path, 14 the known hosts file.
+- `host:mdns:check` on the same server: `mdns daemon version [adb discovery 0.0.0]` (`testdata/host_mdns_check.bin`). Its backend word is `adb` here, `Openscreen` on a server using the Openscreen backend; the answer when mDNS is off was not recorded (the parser reads "disabled" in it).
+- From which platform-tools version `host:server-status` exists was not found out; an older server answers `FAIL` to it and the client falls back to `host:mdns:check` (tested with fakes only).
+- The log is `…/T/adb.501.log` on macOS (`$TMPDIR`), so "Open adb log" asks the server first and uses adb's default only when the server does not say.
+
 ## Open Questions
 
 (none)

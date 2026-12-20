@@ -93,6 +93,11 @@ pub struct FakeRemote {
     pub probed: Mutex<Vec<Device>>,
     /// Every `address` and `code` [`Remote::pair`] was asked to pair with, oldest first.
     pub paired: Mutex<Vec<(String, String)>>,
+    /// Every adb server [`Remote::restart_adb_server`] restarted, with whether it was the verbose
+    /// restart, oldest first. Cancel in the question leaves it empty.
+    pub restarted: Mutex<Vec<(AdbHost, bool)>>,
+    /// Every adb server [`Remote::discover`] was asked about, oldest first.
+    pub discovered: Mutex<Vec<AdbHost>>,
     /// Every Device [`Remote::draft_packages`] listed the apps of, as the form held it, oldest first.
     pub listed: Mutex<Vec<Device>>,
     /// What [`Remote::probe`] says for a host (an ADB Device: its serial, or its `host:port`), set
@@ -767,7 +772,20 @@ impl FakeRemote {
 }
 
 impl Remote for FakeRemote {
-    fn discover(&self) -> Option<mpsc::UnboundedReceiver<Result<Vec<log_core::adb::Found>, String>>> {
+    fn adb_status_line(&self, on: &AdbHost) -> String {
+        match on.name() {
+            Some(n) => format!("fake adb server on {n}"),
+            None => "Found /fake/platform-tools/adb · 1.0.41 · server 1.0.41 running on port 5037 · mDNS on (openscreen)".to_string(),
+        }
+    }
+
+    fn restart_adb_server(&self, on: &AdbHost, verbose: bool) -> Result<(), String> {
+        self.restarted.lock().unwrap().push((on.clone(), verbose));
+        Ok(())
+    }
+
+    fn discover(&self, on: &AdbHost) -> Option<mpsc::UnboundedReceiver<Result<Vec<log_core::adb::Found>, String>>> {
+        self.discovered.lock().unwrap().push(on.clone());
         let (tx, rx) = mpsc::unbounded_channel();
         if let Some(now) = self.adb.found.lock().unwrap().clone() {
             let _ = tx.send(now);
@@ -776,7 +794,7 @@ impl Remote for FakeRemote {
         Some(rx)
     }
 
-    fn pair(&self, addr: &str, code: &str, _sure: bool) -> Result<Paired, PairError> {
+    fn pair(&self, _on: &AdbHost, addr: &str, code: &str, _sure: bool) -> Result<Paired, PairError> {
         self.paired.lock().unwrap().push((addr.to_string(), code.to_string()));
         let host = addr.trim().rsplit_once(':').map_or(addr.trim(), |(h, _)| h).to_string();
         match self.adb.pairing.lock().unwrap().get(&host) {

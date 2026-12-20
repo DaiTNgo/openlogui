@@ -12,6 +12,7 @@
 //! network, [`ssh`] and `fake` are its two sides.
 
 pub mod adb;
+pub mod adb_server;
 pub mod browser_launch;
 pub mod browser_url;
 mod remote;
@@ -101,6 +102,54 @@ impl Kind {
     /// The types that run commands, in the order of [`Kind::ALL`].
     pub fn command_kinds() -> Vec<Kind> {
         Kind::ALL.into_iter().filter(|k| k.runs_commands()).collect()
+    }
+}
+
+/// Which adb server an ADB Device goes through (adb-server design decision 1).
+/// A Device saved before this existed has none written and reads as `Local`.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum AdbHost {
+    /// The server of this computer (the default).
+    #[default]
+    Local,
+    /// The adb server of the machine an SSH Device reaches, over that Device's
+    /// connection; `device` is the SSH Device's name.
+    Ssh { device: String },
+    /// A server at `host:port` over plain TCP (one started with `adb -a`).
+    Address { host: String, port: u16 },
+}
+
+impl AdbHost {
+    pub fn is_local(&self) -> bool {
+        *self == AdbHost::Local
+    }
+
+    /// The SSH Device it goes through.
+    pub fn ssh_device(&self) -> Option<&str> {
+        match self {
+            AdbHost::Ssh { device } => Some(device),
+            _ => None,
+        }
+    }
+
+    /// "on lab-box", "at 10.0.0.9:5037"; None for This Computer. As the tab,
+    /// the status bar and the dock write the server.
+    pub fn on_words(&self) -> Option<String> {
+        match self {
+            AdbHost::Local => None,
+            AdbHost::Ssh { device } => Some(format!("on {device}")),
+            AdbHost::Address { host, port } => Some(format!("at {host}:{port}")),
+        }
+    }
+
+    /// The server's name where a title needs it: "lab-box", "10.0.0.9:5037";
+    /// None for This Computer.
+    pub fn name(&self) -> Option<String> {
+        match self {
+            AdbHost::Local => None,
+            AdbHost::Ssh { device } => Some(device.clone()),
+            AdbHost::Address { host, port } => Some(format!("{host}:{port}")),
+        }
     }
 }
 
@@ -274,6 +323,8 @@ pub struct Device {
     /// ADB: the Advanced options a new Logcat of it starts with (Device
     /// Settings › Logcat › Advanced…); all defaults: a plain Logcat.
     pub logcat_advanced: log_core::adb::advanced::LogcatAdvanced,
+    /// ADB: the adb server it goes through (Device Settings › adb server).
+    pub adb_server: AdbHost,
 }
 
 /// The Device Variable that holds an ADB Device's default app: a Logcat
@@ -318,6 +369,7 @@ impl Device {
             agents: false,
             logcat_buffers: Vec::new(),
             logcat_advanced: Default::default(),
+            adb_server: AdbHost::Local,
         }
     }
 
@@ -428,6 +480,16 @@ impl Device {
         LogcatSpec { buffers: self.logcat_buffers.clone(), packages: self.apps(), advanced: self.logcat_advanced.clone() }
     }
 
+    /// The status bar's words for a Device that lost its connection: "Connection lost · retrying",
+    /// and for an ADB Device that goes through an SSH Device, that one named: "Connection lost ·
+    /// lab-box is not reachable".
+    pub fn lost_words(&self) -> String {
+        match (self.kind, self.adb_server.ssh_device()) {
+            (Kind::Adb, Some(ssh)) => format!("Connection lost · {ssh} is not reachable"),
+            _ => "Connection lost · retrying".to_string(),
+        }
+    }
+
     /// The Route the form has chosen.
     pub fn route_choice(&self) -> RouteChoice {
         if self.command.is_some() {
@@ -491,8 +553,13 @@ impl Device {
                     _ => format!("{at}{port}"),
                 }
             }
-            Kind::Adb if self.host.is_empty() => format!("adb · USB · {}", self.adb_serial),
-            Kind::Adb => format!("adb · Wi-Fi · {}:{}", self.host, self.port),
+            Kind::Adb => {
+                let how = if self.host.is_empty() { format!("USB · {}", self.adb_serial) } else { format!("Wi-Fi · {}:{}", self.host, self.port) };
+                match self.adb_server.on_words() {
+                    Some(on) => format!("adb · {how} {on}"),
+                    None => format!("adb · {how}"),
+                }
+            }
             Kind::Serial => format!("{} · {} 8N1", self.serial_port, self.baud),
             Kind::Telnet => format!("telnet {}:{}", self.host, self.port),
             Kind::Browser => self.browser_addr(),
@@ -536,8 +603,13 @@ impl Device {
         let port = |usual: u16| if self.port == usual { String::new() } else { format!(":{}", self.port) };
         match self.kind {
             Kind::Ssh => format!("{}{}", self.host, port(22)),
-            Kind::Adb if self.host.is_empty() => format!("USB · {}", self.adb_serial),
-            Kind::Adb => format!("{}:{}", self.host, self.port),
+            Kind::Adb => {
+                let how = if self.host.is_empty() { format!("USB · {}", self.adb_serial) } else { format!("{}:{}", self.host, self.port) };
+                match self.adb_server.on_words() {
+                    Some(on) => format!("{how} {on}"),
+                    None => how,
+                }
+            }
             Kind::Serial => self.serial_port.rsplit('/').next().unwrap_or(&self.serial_port).to_string(),
             Kind::Telnet => format!("{}{}", self.host, port(23)),
             Kind::Browser => self.browser_addr(),
@@ -710,6 +782,10 @@ pub struct Extra {
     /// files have none, and all defaults write nothing.
     #[serde(default, skip_serializing_if = "log_core::adb::advanced::LogcatAdvanced::is_default")]
     pub logcat_advanced: log_core::adb::advanced::LogcatAdvanced,
+    /// ADB: the adb server it goes through (`Device::adb_server`); older
+    /// files have none and read as This Computer.
+    #[serde(default, skip_serializing_if = "AdbHost::is_local")]
+    pub adb_server: AdbHost,
 }
 
 #[cfg(test)]
@@ -843,6 +919,16 @@ mod tests {
         }
         assert_eq!((Kind::Browser.label(), Kind::Browser.word()), ("Browser", "browser"));
         assert!(!Kind::Browser.help().is_empty());
+    }
+
+    #[test]
+    fn a_lost_adb_device_names_the_ssh_device_it_goes_through() {
+        let mut d = Device::new("pixel-7", Kind::Adb);
+        assert_eq!(d.lost_words(), "Connection lost · retrying");
+        d.adb_server = AdbHost::Ssh { device: "lab-box".into() };
+        assert_eq!(d.lost_words(), "Connection lost · lab-box is not reachable");
+        d.adb_server = AdbHost::Address { host: "10.0.0.9".into(), port: 5037 };
+        assert_eq!(d.lost_words(), "Connection lost · retrying");
     }
 
     #[test]
