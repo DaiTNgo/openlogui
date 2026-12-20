@@ -171,7 +171,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                                 None => v.push(b.to_string()),
                             });
                         })
-                        .child(checkbox(on, size::ICON, c!(ACCENT), ic::CHECK))
+                        .child(checkbox(on, size::ICON, theme().primary, ic::CHECK))
                         .child(mono(b).text_xs().text_color(tokens::app("fg-2"))),
                 );
             }
@@ -207,7 +207,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             view().child(
                 ui(if same { "Change the buffers, the apps or Advanced to save".to_string() } else { "The lines read so far stay; a Break shows where the new Logcat starts".to_string() })
                     .text_xs()
-                    .text_color(rgb(if same { c!(FAINT) } else { c!(FG2) }))
+                    .text_color(if same { tokens::app("faint") } else { tokens::app("fg-2") })
                     .test_id("logcat-edit-note"),
             )
         });
@@ -245,7 +245,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .bottom(px(0.0))
             .items_center()
             .pt(px(BACKDROP_TOP))
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(rgba(c!(BACKDROP))).test_id("logcat-edit-backdrop").on_press(move || cancel(w)))
+            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(tokens::app("backdrop")).test_id("logcat-edit-backdrop").on_press(move || cancel(w)))
             .child(card)
     })
 }

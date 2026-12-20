@@ -263,15 +263,15 @@ fn part_of(w: Ws, on: &AdbHost) -> View {
     if !matches!(found, Some(Ok(_))) && saved.is_empty() {
         // No server and nothing saved: the part says why only once adb was looked for.
         return match found {
-            Some(Err(e)) => view().child(crate::picker_ui::head(title)).child(line(e, c!(HINT), "pk-android-none")),
+            Some(Err(e)) => view().child(crate::picker_ui::head(title)).child(line(e, tokens::app("hint"), "pk-android-none")),
             _ => view(),
         };
     }
     let mut v = view().test_id(&tid).child(crate::picker_ui::head(title));
     if let Some(Err(e)) = &found {
-        v = v.child(line(e.clone(), c!(HINT), "pk-android-none"));
+        v = v.child(line(e.clone(), tokens::app("hint"), "pk-android-none"));
     } else if list.is_empty() {
-        v = v.child(line("adb sees no device. Plug one in with USB debugging on, or pair one over Wi-Fi.".into(), c!(HINT), "pk-android-empty"));
+        v = v.child(line("adb sees no device. Plug one in with USB debugging on, or pair one over Wi-Fi.".into(), tokens::app("hint"), "pk-android-empty"));
     }
     for f in list {
         v = v.child(row(w, f, &saved, on));
@@ -307,8 +307,8 @@ fn saved_of_any<'a>(devices: &'a [Device], serial: &str) -> Option<&'a Device> {
     })
 }
 
-fn line(t: String, color: u32, id: &str) -> View {
-    view().px_3p5().py_1().test_id(id).child(text(t).font_family(SANS).text_xs().text_color(rgb(color)))
+fn line(t: String, color: AdaptiveColor, id: &str) -> View {
+    view().px_3p5().py_1().test_id(id).child(text(t).font_family(SANS).text_xs().text_color(color))
 }
 
 /// The kernel buffer's tick on a row (off by default): its lines belong to no app.
@@ -332,7 +332,7 @@ fn kernel_tick(w: Ws, serial: &str) -> View {
         })
         .child(dynamic({
             let s = serial.to_string();
-            move || checkbox(a.kernel.with(|k| k.contains(&s)), size::ICON, c!(ACCENT), ic::CHECK)
+            move || checkbox(a.kernel.with(|k| k.contains(&s)), size::ICON, theme().primary, ic::CHECK)
         }))
         .child(mono("kernel").text_xs().text_color(tokens::app("fg-2")))
 }

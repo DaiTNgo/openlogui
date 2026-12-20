@@ -321,7 +321,7 @@ fn screen(w: Ws, id: u64) -> View {
         });
     }
     // The cursor in the palette's text color, as the Device tab's Shell has.
-    let cursor_style = nsh_core::element::Style::from(nsh_core::element::StyleRefinement::default().bg(rgba((c!(FG) << 8) | 0x99)));
+    let cursor_style = nsh_core::element::Style::from(nsh_core::element::StyleRefinement::default().bg(theme().foreground.opacity(0x99 as f32 / 255.0)));
     let term = Terminal::element(TerminalProps {
         font_family: Some(SharedString::from(MONO)).into(),
         font_size: Points(font::TEXT_XS).into(),

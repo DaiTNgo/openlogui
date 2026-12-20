@@ -285,7 +285,7 @@ type Close = Option<Option<(String, Box<dyn Fn()>)>>;
 /// part the user works in, muted otherwise. One weight for every tab, so
 /// opening another never changes a tab's width.
 fn tab_text(label: Text, open: bool, lit: impl Fn() -> bool + 'static) -> Text {
-    label.truncate().text_color(move || rgb(if open && lit() { cr!(FG) } else { cr!(MUTED) }))
+    label.truncate().text_color(move || if open && lit() { theme().foreground } else { theme().muted_foreground })
 }
 
 /// A tab of a box around `label` (its name, or a field for it), full
@@ -324,21 +324,21 @@ fn tab_of(label: impl IntoElement + 'static, id: String, open: bool, lit: impl F
     };
     // The open tab: the ground of what it shows, over the strip's line. Another: a
     // shade darker under the pointer (lighter on a dark Theme), square like the tab.
-    t = if open { t.bg(theme().background).mb(px(-1.0)) } else { t.hover(|s| s.bg(rgb(colors::hovered(c!(DOCK))))) }; // token-ok: -1 lays the open tab over the strip's 1 pt line
+    t = if open { t.bg(theme().background).mb(px(-1.0)) } else { t.hover(|s| s.bg(colors::hovered(theme().sidebar))) }; // token-ok: -1 lays the open tab over the strip's 1 pt line
     if let Some((cid, f)) = close {
         // Its room is kept while hidden: the pointer coming on never shifts the row.
         let f = Rc::new(f);
         t = t.child(view().absolute().right_1p5().top(px(0.0)).bottom(px(0.0)).w(px(size::ICON_LG)).justify_center().child(when(move || hover.get(), move || {
             let f = f.clone();
             // A shade darker than the tab under it (the open tab's ground, or another's under the pointer).
-            let ground = if open { c!(BG) } else { colors::hovered(c!(DOCK)) };
+            let ground = if open { theme().background } else { colors::hovered(theme().sidebar) };
             view()
                 .w(px(size::ICON_LG))
                 .h(px(size::ICON_LG))
                 .rounded_sm()
                 .items_center()
                 .justify_center()
-                .hover(move |s| s.bg(rgb(colors::blend(ground, cr!(FG), alpha::HOVER_STRONG))))
+                .hover(move |s| s.bg(colors::blend(ground, theme().foreground, alpha::HOVER_STRONG)))
                 .label("Close tab")
                 .test_id(&cid)
                 .drag_value(DragValue::new(NoDrag))
@@ -580,7 +580,7 @@ pub fn bottom_view(w: Ws) -> impl IntoElement {
             .flex_none()
             .relative()
             .h(move || px(w.bottom.layout.with(|l| l.bottom_h)))
-            .bg(move || rgb(if split.get() { cr!(WELL) } else { cr!(BG) }))
+            .bg(move || if split.get() { tokens::app("well") } else { theme().background })
             .p(move || px(if split.get() { GAP } else { 0.0 }))
             .border_t(px(1.0))
             .border_color(theme().border)
@@ -668,7 +668,7 @@ fn drop_zone(w: Ws) -> (impl IntoElement, impl IntoElement) {
                 .border(px(2.0))
                 .border_color(theme().primary)
                 .rounded_lg()
-                .bg(rgba((c!(ACCENT) << 8) | 0x22))
+                .bg(theme().primary.opacity(0x22 as f32 / 255.0))
                 .items_center()
                 .justify_center()
                 .pointer_events(PointerEvents::None)

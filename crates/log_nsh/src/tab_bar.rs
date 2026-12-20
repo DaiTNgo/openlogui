@@ -21,7 +21,6 @@
 use crate::colors;
 use crate::agent_group::{AgentGroup, GROUPS_MAX, group_colors};
 use crate::kit::*;
-use crate::tokens::c;
 use nsh_base::theme;
 use crate::tokens;
 use crate::saved::TabRef;
@@ -158,13 +157,13 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
         row = row.child(group_chip(w, g, mine.len(), color, lit));
         if g.open {
             for (i, t) in mine {
-                row = row.child(log_tab(w, *i, *t, name_of(*i), shown == Some(*i), Some(color), reveal_for(*i)));
+                row = row.child(log_tab(w, *i, *t, name_of(*i), shown == Some(*i), Some(AdaptiveColor::from(rgb(color))), reveal_for(*i)));
             }
         }
     }
     // An Agent Tab whose group is not in the table (made without one, as a test does): no chip.
     for (i, t) in all.iter().filter(|(_, t)| t.group.is_some_and(|g| !groups.iter().any(|x| x.id == g))) {
-        row = row.child(log_tab(w, *i, *t, name_of(*i), shown == Some(*i), Some(c!(GHOST)), reveal_for(*i)));
+        row = row.child(log_tab(w, *i, *t, name_of(*i), shown == Some(*i), Some(tokens::app("ghost")), reveal_for(*i)));
     }
     // Then one tab per open page (Settings, a Log Format, a Device).
     let current = w.page.get();
@@ -184,7 +183,7 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
             .pr_2()
             .flex_none()
             .cursor_pointer()
-            .bg(rgb(if on { c!(BG) } else { c!(CHROME) }))
+            .bg(if on { theme().background } else { theme().muted })
             .border_r(px(1.0))
             .border_color(theme().border)
             .test_id(&format!("tab-{}", p.test_id()))
@@ -193,10 +192,10 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
                 w.show_page(show.clone())
             });
         if matches!(p, Page::Compare(_)) {
-            tab = tab.child(icon(ic::COMPARE, size::ICON_SM).text_color(rgb(if on { c!(FG) } else { c!(MUTED) })));
+            tab = tab.child(icon(ic::COMPARE, size::ICON_SM).text_color(if on { theme().foreground } else { theme().muted_foreground }));
         }
         row = row.child(
-            tab.child(ui(name).max_w(px(TAB_NAME_MAX_W)).truncate().text_color(rgb(if on { c!(FG) } else { c!(MUTED) })))
+            tab.child(ui(name).max_w(px(TAB_NAME_MAX_W)).truncate().text_color(if on { theme().foreground } else { theme().muted_foreground }))
                 .child(close_box("Close", format!("close-tab-{}", p.test_id()), move || w.close_page(&close))),
         );
     }
@@ -221,7 +220,7 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
             status_slot = status_slot.child(
                 ui(msg.clone())
                     .text_xs()
-                    .text_color(rgb(if loading.is_some() { c!(MUTED) } else { c!(FAINT) }))
+                    .text_color(if loading.is_some() { theme().muted_foreground } else { tokens::app("faint") })
                     .test_id("tabbar-status"),
             );
         }
@@ -267,7 +266,7 @@ fn close_box(label: &'static str, id: String, press: impl Fn() + 'static) -> Vie
 /// The tab `t` (at `i` in `Ws::tabs`), named `name`, showing (`on`) or
 /// not. `group`: an Agent Tab's group colour (its dot and band; × only
 /// while the pointer is on it, its room kept); None: the user's tab.
-fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<u32>, reveal: Option<nsh_core::element::ElementRef>) -> View {
+fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<AdaptiveColor>, reveal: Option<nsh_core::element::ElementRef>) -> View {
     let (id, part) = (t.space, t.part);
     let key = match (t.group, part) {
         (Some(_), _) => format!("v{}", t.view.0),
@@ -276,8 +275,8 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<u32
     };
     let mark = match group {
         Some(c) => c,
-        None if on => c!(ACCENT),
-        None => c!(GHOST),
+        None if on => theme().primary,
+        None => tokens::app("ghost"),
     };
     let hover = signal(false);
     let mut tab = view()
@@ -289,7 +288,7 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<u32
         .flex_none()
         .relative()
         .cursor_pointer()
-        .bg(rgb(if on { c!(BG) } else { c!(CHROME) }))
+        .bg(if on { theme().background } else { theme().muted })
         .border_r(px(1.0))
         .border_color(theme().border)
         .test_id(&format!("tab-{key}"))
@@ -309,7 +308,7 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<u32
     }
     // One sign at most, in a slot of one size whatever it shows.
     let sign = computed(move || sign_of(w, &t, on));
-    tab = tab.child(sign_slot(sign, part, mark, &key)).child(ui(name.clone()).max_w(px(TAB_NAME_MAX_W)).truncate().text_color(rgb(if on { c!(FG) } else { c!(MUTED) })));
+    tab = tab.child(sign_slot(sign, part, mark, &key)).child(ui(name.clone()).max_w(px(TAB_NAME_MAX_W)).truncate().text_color(if on { theme().foreground } else { theme().muted_foreground }));
     // A tab of a Live Log Space says what its sign shows: it reads while
     // another shows (with its new ERRORs), or its files have new lines.
     if w.spaces.with_untracked(|v| v.iter().any(|e| e.id == id && e.kind == crate::saved::SpaceKind::Live)) {
@@ -395,11 +394,11 @@ fn count_text(n: u64) -> String {
 /// size whatever it shows, so the tab never changes width when a sign
 /// comes or goes; the Watch sign's count of new ERRORs lies over the eye's
 /// corner and takes no room.
-fn sign_slot(sign: Memo<Option<Sign>>, part: Option<usize>, mark: u32, key: &str) -> View {
+fn sign_slot(sign: Memo<Option<Sign>>, part: Option<usize>, mark: AdaptiveColor, key: &str) -> View {
     let key = key.to_string();
     view().w(px(size::ICON_SM)).h(px(size::ICON_SM)).flex_none().relative().test_id(&format!("tab-sign-{key}")).child(dynamic(move || {
         let slot = || view().w(px(size::ICON_SM)).h(px(size::ICON_SM)).flex_none().relative().items_center().justify_center();
-        let file = |color: u32| view().flex_none().child(icon(ic::FILE, TAB_FILE_ICON).text_color(rgb(color)));
+        let file = |color: AdaptiveColor| view().flex_none().child(icon(ic::FILE, TAB_FILE_ICON).text_color(color));
         match sign.get() {
             Some(Sign::Watch(why, n)) => {
                 let says = match why {
@@ -429,10 +428,10 @@ fn sign_slot(sign: Memo<Option<Sign>>, part: Option<usize>, mark: u32, key: &str
                 }
                 v
             }
-            Some(Sign::NewLines) => slot().tooltip(tip("New lines since you left this tab")).test_id(&format!("tab-new-lines-{key}")).child(dot(c!(ACCENT), size::DOT)),
+            Some(Sign::NewLines) => slot().tooltip(tip("New lines since you left this tab")).test_id(&format!("tab-new-lines-{key}")).child(dot(theme().primary, size::DOT)),
             Some(Sign::Live) => slot().tooltip(tip("Live — new lines come in as they are written")).test_id(&format!("tab-live-{key}")).child(match part {
-                None => dot(c!(OK_DOT), size::DOT),
-                Some(_) => file(c!(OK_DOT)),
+                None => dot(tokens::app("ok-dot"), size::DOT),
+                Some(_) => file(tokens::app("ok-dot")),
             }),
             None => slot().child(match part {
                 None => dot(mark, size::DOT),
@@ -466,8 +465,8 @@ fn tab_menu(w: Ws, i: usize) {
 }
 
 /// The band of an Agent Group's colour along the top of its chip or tab.
-fn band(color: u32) -> View {
-    view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).h(px(GROUP_BAND_H)).bg(rgb(color))
+fn band(color: AdaptiveColor) -> View {
+    view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).h(px(GROUP_BAND_H)).bg(color)
 }
 
 /// The chip of group `g` (with `count` Agent Tabs) in its colour: a press
@@ -486,8 +485,8 @@ fn group_chip(w: Ws, g: &AgentGroup, count: usize, color: u32, lit: bool) -> Vie
         .flex_none()
         .relative()
         .cursor_pointer()
-        .bg(rgb(if lit { c!(BG) } else { c!(CHROME) }))
-        .hover(move |s| s.bg(rgb(colors::hovered(if lit { c!(BG) } else { c!(CHROME) }))))
+        .bg(if lit { theme().background } else { theme().muted })
+        .hover(move |s| s.bg(colors::hovered(if lit { theme().background } else { theme().muted })))
         .border_r(px(1.0))
         .border_color(theme().border)
         .label(says.clone())
@@ -495,7 +494,7 @@ fn group_chip(w: Ws, g: &AgentGroup, count: usize, color: u32, lit: bool) -> Vie
         .test_id(&format!("group-{n}"))
         .on_press(move || w.flip_group_open(id))
         .on_context_menu(move |_: &ContextMenuEvent| group_menu(w, id))
-        .child(band(color))
+        .child(band(AdaptiveColor::from(rgb(color))))
         .child(icon(if g.open { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_XS).text_color(theme().muted_foreground))
         .child(view().flex_none().child(icon(ic::AGENT, size::ICON_SM).text_color(rgb(color))))
         .child(ui(g.name.clone()).max_w(px(CHIP_NAME_MAX_W)).truncate().text_color(tokens::app("fg-2")))

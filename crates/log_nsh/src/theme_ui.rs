@@ -340,11 +340,6 @@ fn pick(w: Ws, i: usize) {
     }
 }
 
-/// `name` as it is now, again after each Theme (a preview included): read through the tokens.
-fn live(name: crate::tokens::Name) -> impl Fn() -> Rgba + 'static {
-    move || rgb(crate::tokens::color_reactive(name))
-}
-
 pub fn theme_overlay(w: Ws) -> impl IntoElement {
     let t = w.theme;
     when(move || t.open.get(), move || {
@@ -383,8 +378,8 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
                         .pl(px(if it.variant { INDENT } else { 10.0 })) // token-ok: a variant row sits under its family
                         .rounded_md()
                         .cursor_pointer()
-                        .bg(move || rgb(if on_row() { cr!(ACCENT_ROW) } else { cr!(BG) }))
-                        .hover(move |s| s.bg(move || rgb(if on_row() { cr!(ACCENT_ROW) } else { cr!(HOVER) })))
+                        .bg(move || if on_row() { tokens::app("primary-row") } else { theme().background })
+                        .hover(move |s| s.bg(move || if on_row() { tokens::app("primary-row") } else { theme().accent }))
                         .label(it.name.clone())
                         .test_id(&format!("theme-{id}"))
                         .on_press(move || {
@@ -398,20 +393,20 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
             }
             v
         });
-        let hint = |k: &'static str, s: &'static str| view().flex_row().gap_1().child(mono(k).text_xs().text_color(live(crate::tokens::Name::FAINT))).child(ui(s).text_xs().text_color(live(crate::tokens::Name::FAINT)));
+        let hint = |k: &'static str, s: &'static str| view().flex_row().gap_1().child(mono(k).text_xs().text_color(move || tokens::app("faint"))).child(ui(s).text_xs().text_color(move || tokens::app("faint")));
         let dialog = view()
             .w(px(THEME_W))
             .max_h(px(DIALOG_MAX_H))
             .rounded_lg()
             .border_1()
-            .border_color(live(crate::tokens::Name::SEP))
-            .bg(live(crate::tokens::Name::BG))
+            .border_color(move || tokens::app("sep"))
+            .bg(move || theme().background)
             .overflow_hidden()
             .label("Select a theme")
             .test_id("theme-picker")
             .on_press(|| {})
             .child(
-                view().h(px(FIELD_BAR_H)).flex_none().flex_row().items_center().px_3p5().border_b(px(1.0)).border_color(live(crate::tokens::Name::LINE_SOFT)).child(
+                view().h(px(FIELD_BAR_H)).flex_none().flex_row().items_center().px_3p5().border_b(px(1.0)).border_color(move || tokens::app("line-soft")).child(
                     input()
                         .flex_1()
                         .font_family(SANS)
@@ -439,7 +434,7 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
                     .px_3()
                     .py_1p5()
                     .border_t(px(1.0))
-                    .border_color(live(crate::tokens::Name::LINE_SOFT))
+                    .border_color(move || tokens::app("line-soft"))
                     .child(hint("↑↓", "preview"))
                     .child(hint("↵", "use"))
                     .child(hint("Esc", "back")),
@@ -453,7 +448,7 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
             .items_center()
             .pt(px(OVERLAY_TOP))
             .test_id("theme-overlay")
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(move || rgba(cr!(BACKDROP))).on_press(move || close(w, false)))
+            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(move || tokens::app("backdrop")).on_press(move || close(w, false)))
             .child(dialog)
     })
 }

@@ -268,13 +268,13 @@ fn arow(label: &'static str, control: impl IntoElement) -> View {
 }
 
 /// The lines `items` in `color`, under their field (nothing when there are none).
-fn messages(items: Vec<String>, color: u32, id: &str) -> View {
+fn messages(items: Vec<String>, color: AdaptiveColor, id: &str) -> View {
     if items.is_empty() {
         return view();
     }
     let mut col = view().gap_0p5().test_id(id);
     for m in items {
-        col = col.child(text(m).font_family(SANS).text_xs().text_color(rgb(color)));
+        col = col.child(text(m).font_family(SANS).text_xs().text_color(color));
     }
     col
 }
@@ -334,8 +334,8 @@ fn body(adv: AdvState, id: Rc<str>, reads: Reads, runs: Rc<dyn Fn(&LogcatAdvance
     let pid = grey(view().flex_row().w(px(PID_W)).flex_none().child(text_field(adv.pid, "Process id", "pid", &format!("{id}-pid"), changed.clone())), pid_why, &format!("{id}-pid"));
     let regex = grey(view().flex_row().flex_1().min_w(px(0.0)).child(text_field(adv.regex, "Regex", "regex (-e)", &format!("{id}-regex"), changed.clone())), regex_why, &format!("{id}-regex"));
     let (rf, rp) = (id.clone(), id.clone());
-    let refused_filter = dynamic(move || messages(refused_lines(&adv.get()).0, c!(ERROR), &format!("{rf}-filter-refused")));
-    let pid_error = dynamic(move || messages(parse_pid(&adv.pid.get()).err().into_iter().collect(), c!(ERROR), &format!("{rp}-pid-error")));
+    let refused_filter = dynamic(move || messages(refused_lines(&adv.get()).0, theme().destructive, &format!("{rf}-filter-refused")));
+    let pid_error = dynamic(move || messages(parse_pid(&adv.pid.get()).err().into_iter().collect(), theme().destructive, &format!("{rp}-pid-error")));
     let device = view().gap_1().child(specs).child(refused_filter).child(view().flex_row().gap_1p5().child(pid).child(regex)).child(pid_error);
 
     // Time: ms, µs, ns, since boot. A word the Device's Android lacks is greyed.
@@ -374,7 +374,7 @@ fn body(adv: AdvState, id: Rc<str>, reads: Reads, runs: Rc<dyn Fn(&LogcatAdvance
 
     // Extra arguments.
     let re = id.clone();
-    let refused_extra = dynamic(move || messages(refused_lines(&adv.get()).1, c!(ERROR), &format!("{re}-extra-refused")));
+    let refused_extra = dynamic(move || messages(refused_lines(&adv.get()).1, theme().destructive, &format!("{re}-extra-refused")));
     let extra = view().gap_1().child(view().flex_row().child(text_field(adv.extra, "Extra arguments", "other logcat options", &format!("{id}-extra"), changed.clone()))).child(refused_extra);
 
     // What was chosen that the Device's Android lacks, and the command.
@@ -391,7 +391,7 @@ fn body(adv: AdvState, id: Rc<str>, reads: Reads, runs: Rc<dyn Fn(&LogcatAdvance
         if !a.regex.is_empty() {
             said.extend(unsupported(&r, LogcatAdvanced { regex: a.regex.clone(), ..Default::default() }));
         }
-        messages(said, c!(WARN_TEXT), &format!("{ru}-unsupported"))
+        messages(said, tokens::app("warn-text"), &format!("{ru}-unsupported"))
     });
     let runs_row = dynamic(move || {
         let a = adv.get();

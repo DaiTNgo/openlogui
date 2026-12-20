@@ -273,10 +273,10 @@ fn nav(w: Ws) -> View {
                 .child(dynamic(move || {
                     let on = s.q.with(|q| q.trim().is_empty()) && s.page.get() == p;
                     // One weight chosen or not (ticket 25): the color and the ground say which.
-                    ui(p.label()).text_color(rgb(if on { c!(ACCENT_TEXT) } else { c!(FG2) }))
+                    ui(p.label()).text_color(if on { tokens::app("primary-text") } else { tokens::app("fg-2") })
                 }))
                 .child(spacer())
-                .child(dot(c!(ACCENT), CHANGED_DOT).opacity(move || if s.prefs.with(|v| v.page_changed(p)) { 1.0_f32 } else { 0.0 })),
+                .child(dot(theme().primary, CHANGED_DOT).opacity(move || if s.prefs.with(|v| v.page_changed(p)) { 1.0_f32 } else { 0.0 })),
         );
     }
     list.child(spacer()).child(
@@ -352,7 +352,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .flex_row()
                 .items_center()
                 .gap(px(DOT_GAP))
-                .child(dot(c!(ACCENT), CHANGED_DOT).opacity(move || if changed() { 1.0_f32 } else { 0.0 }))
+                .child(dot(theme().primary, CHANGED_DOT).opacity(move || if changed() { 1.0_f32 } else { 0.0 }))
                 .child(ui(d.label).text_sm().font_weight(FontWeight::MEDIUM))
                 .child(mono(place).text_xs().text_color(tokens::app("ghost"))),
         )
@@ -455,7 +455,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                         .px_2()
                         .rounded_md()
                         .border_1()
-                        .border_color(move || rgb(if s.bad.with(|v| v.iter().any(|(k, _)| k == key)) { cr!(ERROR_EDGE) } else { cr!(LINE) }))
+                        .border_color(move || if s.bad.with(|v| v.iter().any(|(k, _)| k == key)) { tokens::app("error-edge") } else { theme().border })
                         .font_family(crate::kit::mono_family())
                         .text_xs()
                         .label(d.label)
@@ -619,7 +619,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                         .bg(move || if on() { theme().background } else { no_ground() })
                         .test_id(&format!("set-{key}-{id}"))
                         .on_press(move || set_value(w, key, id.to_string()))
-                        .child(ui(label).text_xs().text_color(move || rgb(if on() { cr!(FG) } else { cr!(MUTED) }))),
+                        .child(ui(label).text_xs().text_color(move || if on() { theme().foreground } else { theme().muted_foreground })),
                 );
             }
             seg
@@ -677,11 +677,11 @@ fn devices_for_agents(w: Ws) -> View {
 /// is off, a hint.
 fn mcp_server(w: Ws) -> View {
     use crate::mcp::status::{self, Status};
-    let note = |t: String, color: u32, id: &str| ui(t).whitespace_normal().text_xs().text_color(rgb(color)).test_id(id);
+    let note = |t: String, color: AdaptiveColor, id: &str| ui(t).whitespace_normal().text_xs().text_color(color).test_id(id);
     let v = view().pt_2().border_t(px(1.0)).border_color(tokens::app("line-soft")).test_id("mcp-server");
     match status::status(w) {
-        Status::Off => v.child(note("The MCP Server is off. Turn it on to see its address and copy the config for your agent.".to_string(), c!(HINT), "mcp-server-off")),
-        Status::Failed(why) => v.child(note(format!("The MCP Server is not running: {why}"), c!(WARN_TEXT), "mcp-server-failed")),
+        Status::Off => v.child(note("The MCP Server is off. Turn it on to see its address and copy the config for your agent.".to_string(), tokens::app("hint"), "mcp-server-off")),
+        Status::Failed(why) => v.child(note(format!("The MCP Server is not running: {why}"), tokens::app("warn-text"), "mcp-server-failed")),
         Status::Running { port } => v.child(
             view()
                 .flex_row()
@@ -838,7 +838,7 @@ fn keymap_page(w: Ws) -> View {
                         .rounded_md()
                         .justify_center()
                         .border_1()
-                        .border_color(move || rgb(if s.only_changed.get() { cr!(ACCENT) } else { cr!(LINE) }))
+                        .border_color(move || if s.only_changed.get() { theme().primary } else { theme().border })
                         .bg(move || soft_ground(s.only_changed.get()))
                         .cursor_pointer()
                         .test_id("keys-only-changed")
@@ -901,8 +901,8 @@ fn keymap_page(w: Ws) -> View {
                         .py_1p5()
                         .border_b(px(1.0))
                         .border_color(tokens::app("line-faint"))
-                        .bg(move || rgb(if editing() { cr!(ACCENT_ROW) } else { cr!(BG) }))
-                        .hover(move |st| st.bg(move || if editing() { rgb(colors::hovered(cr!(ACCENT_ROW))) } else { colors::soft_hover_overlay() }))
+                        .bg(move || if editing() { tokens::app("primary-row") } else { theme().background })
+                        .hover(move |st| st.bg(move || if editing() { colors::hovered(tokens::app("primary-row")) } else { colors::fg_over(alpha::SOFT_HOVER_OVERLAY) }))
                         .cursor_pointer()
                         .test_id(&format!("key-{}", c.id()))
                         .on_press(move || {
@@ -937,10 +937,10 @@ fn keymap_page(w: Ws) -> View {
                             if editing() {
                                 ui("Press keys…  Esc cancels").text_xs().text_color(theme().primary)
                             } else {
-                                mono(keys_text.clone()).text_xs().text_color(rgb(if no_keys { c!(GHOST) } else { c!(FG2) }))
+                                mono(keys_text.clone()).text_xs().text_color(if no_keys { tokens::app("ghost") } else { tokens::app("fg-2") })
                             }
                         })))
-                        .child(ui(if user { "User" } else { "Default" }).w(px(SOURCE_W)).text_xs().text_color(rgb(if user { c!(ACCENT) } else { c!(FAINT) }))),
+                        .child(ui(if user { "User" } else { "Default" }).w(px(SOURCE_W)).text_xs().text_color(if user { theme().primary } else { tokens::app("faint") })),
                 );
             }
             if n == 0 {
@@ -1029,9 +1029,9 @@ fn formats_page(w: Ws) -> View {
                 let users = by_format.iter().find(|(_, id)| *id == f.id).map(|(u, _)| u.clone()).unwrap_or_default();
                 let files: usize = users.iter().map(|u| u.1).sum();
                 let (tag, tag_c, tag_bg) = match users.first() {
-                    Some((name, _)) => (format!("used by {name}"), c!(OK_TEXT), c!(OK_SOFT)),
-                    None if formats::is_built_in(&f.id) => ("built-in".to_string(), c!(MUTED), c!(CHROME)),
-                    None => ("yours".to_string(), c!(MUTED), c!(CHROME)),
+                    Some((name, _)) => (format!("used by {name}"), tokens::app("ok-text"), tokens::app("ok-soft")),
+                    None if formats::is_built_in(&f.id) => ("built-in".to_string(), theme().muted_foreground, theme().muted),
+                    None => ("yours".to_string(), theme().muted_foreground, theme().muted),
                 };
                 let used = match files {
                     0 => "not used now".to_string(),
@@ -1054,7 +1054,7 @@ fn formats_page(w: Ws) -> View {
                                     .items_center()
                                     .gap_2()
                                     .child(ui(f.name.clone()).text_sm().font_weight(FontWeight::MEDIUM))
-                                    .child(view().px_1p5().py(px(1.0)).rounded_md().bg(rgb(tag_bg)).child(ui(tag).text_xs().text_color(rgb(tag_c)))),
+                                    .child(view().px_1p5().py(px(1.0)).rounded_md().bg(tag_bg).child(ui(tag).text_xs().text_color(tag_c))),
                             )
                             .child(mono(f.template.clone()).truncate().mt_1().text_xs().text_color(tokens::app("hint")))
                             .child(ui(format!("Applies to {globs} · {used}")).mt_0p5().text_xs().text_color(tokens::app("faint"))),

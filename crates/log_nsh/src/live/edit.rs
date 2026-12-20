@@ -739,15 +739,15 @@ fn device_chips(w: Ws) -> impl IntoElement {
                     .items_center()
                     .rounded_full()
                     .border_1()
-                    .border_color(rgb(if here { c!(ACCENT_BORDER) } else { c!(LINE) }))
-                    .bg(rgb(if here { c!(SELECTED) } else { c!(BG) }))
+                    .border_color(if here { tokens::app("primary-border") } else { theme().border })
+                    .bg(if here { tokens::app("selected") } else { theme().background })
                     .cursor_pointer()
                     .test_id(&format!("live-edit-device-{}", d.name))
                     .on_press(move || {
                         e.error.set(None);
                         e.device.set(n.clone());
                     })
-                    .child(ui(d.name.clone()).text_xs().text_color(rgb(if here { c!(ACCENT) } else { c!(MUTED) }))),
+                    .child(ui(d.name.clone()).text_xs().text_color(if here { theme().primary } else { theme().muted_foreground })),
             );
         }
         v
@@ -788,35 +788,35 @@ fn start_row(w: Ws) -> impl IntoElement {
 /// What Save would do, or why it cannot: under the fields.
 fn status(w: Ws) -> View {
     let e = w.live.edit;
-    let line = |t: String, color: u32, id: &str| view().child(ui(t).text_xs().text_color(rgb(color)).test_id(id));
+    let line = |t: String, color: AdaptiveColor, id: &str| view().child(ui(t).text_xs().text_color(color).test_id(id));
     if let Some(why) = e.error.get() {
-        return line(why, c!(ERROR), "live-edit-error");
+        return line(why, theme().destructive, "live-edit-error");
     }
     let glob = e.editing.with(|x| matches!(x, Some(Editing::Glob { .. })));
     match check(w) {
-        Check::Same => line(if glob { "Change the glob, the folder or the Device to save".into() } else { "Change the path, the Device or the Starting Time to save".into() }, c!(FAINT), "live-edit-same"),
+        Check::Same => line(if glob { "Change the glob, the folder or the Device to save".into() } else { "Change the path, the Device or the Starting Time to save".into() }, tokens::app("faint"), "live-edit-same"),
         Check::Wait(t) => {
             let device = e.device.get();
-            let mut v = view().gap_2().child(line(t, c!(FAINT), "live-edit-wait"));
+            let mut v = view().gap_2().child(line(t, tokens::app("faint"), "live-edit-wait"));
             // The Device asks something (a password, a host key to trust) before it lists.
             if w.dev.rt_of(&device).conn == Conn::Connecting {
                 v = v.child(crate::devices::tab::sign_in(w, device));
             }
             v
         }
-        Check::Bad(t) => line(t, c!(ERROR), "live-edit-error"),
+        Check::Bad(t) => line(t, theme().destructive, "live-edit-error"),
         Check::File { note, other } => {
-            let mut v = view().gap_1().child(line(note, c!(FG2), "live-edit-note"));
+            let mut v = view().gap_1().child(line(note, tokens::app("fg-2"), "live-edit-note"));
             if other {
-                v = v.child(line("Another file: the lines read so far go, and leave their Bookmarks".into(), c!(WARN_TEXT), "live-edit-warn"));
+                v = v.child(line("Another file: the lines read so far go, and leave their Bookmarks".into(), tokens::app("warn-text"), "live-edit-warn"));
             }
             v
         }
         Check::Glob(plan) => {
-            let mut v = view().gap_1().child(line(plan.summary(), c!(FG), "live-edit-preview"));
+            let mut v = view().gap_1().child(line(plan.summary(), theme().foreground, "live-edit-preview"));
             let stopped = e.editing.with(|x| matches!(x, Some(Editing::Glob { glob, .. }) if glob.stopped));
             if stopped {
-                v = v.child(line("Stopped: matching files are added when you resume".into(), c!(MUTED), "live-edit-stopped"));
+                v = v.child(line("Stopped: matching files are added when you resume".into(), theme().muted_foreground, "live-edit-stopped"));
             }
             v
         }
@@ -889,7 +889,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .bottom(px(0.0))
             .items_center()
             .pt(px(BACKDROP_TOP))
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(rgba(c!(BACKDROP))).test_id("live-edit-backdrop").on_press(move || cancel(w)))
+            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(tokens::app("backdrop")).test_id("live-edit-backdrop").on_press(move || cancel(w)))
             .child(card)
     })
 }

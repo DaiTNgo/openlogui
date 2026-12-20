@@ -87,17 +87,17 @@ fn paused_of(w: Ws) -> Memo<Option<bool>> {
 fn strip(text_: String, glyph: &'static str, amber: bool, id: &str, acts: Vec<View>) -> View {
     let (bg, bc, fg, ic) = if amber {
         (
-            c!(WARN_SOFT),
-            c!(WARN_EDGE),
-            c!(WARN_TEXT),
-            c!(WARN_DOT),
+            tokens::app("warn-soft"),
+            tokens::app("warn-edge"),
+            tokens::app("warn-text"),
+            tokens::app("warn-dot"),
         )
     } else {
         (
-            c!(ACCENT_WASH),
-            c!(ACCENT_WASH_EDGE),
-            c!(FG2),
-            c!(ACCENT),
+            tokens::app("primary-wash"),
+            tokens::app("primary-wash-edge"),
+            tokens::app("fg-2"),
+            theme().primary,
         )
     };
     let mut v = view()
@@ -108,19 +108,19 @@ fn strip(text_: String, glyph: &'static str, amber: bool, id: &str, acts: Vec<Vi
         .min_h(px(size::SMALL_BAR_H))
         .px_3()
         .py_1()
-        .bg(rgb(bg))
+        .bg(bg)
         .border_t(px(1.0))
         .border_b(px(1.0))
-        .border_color(rgb(bc))
+        .border_color(bc)
         .test_id(id)
-        .child(icon(glyph, STRIP_ICON).text_color(rgb(ic)))
+        .child(icon(glyph, STRIP_ICON).text_color(ic))
         .child(
             text(text_)
                 .flex_1()
                 .min_w(px(0.0))
                 .font_family(SANS)
                 .text_xs()
-                .text_color(rgb(fg))
+                .text_color(fg)
                 .truncate(),
         );
     for a in acts {
@@ -137,27 +137,27 @@ fn act(label: impl Into<SharedString>, id: &str, primary: bool, go: impl Fn() + 
         .items_center()
         .rounded_md()
         .border_1()
-        .border_color(rgb(if primary {
-            c!(ACCENT)
+        .border_color(if primary {
+            theme().primary
         } else {
-            c!(SEP)
-        }))
-        .bg(rgb(if primary {
-            c!(ACCENT)
+            tokens::app("sep")
+        })
+        .bg(if primary {
+            theme().primary
         } else {
-            c!(BG)
-        }))
+            theme().background
+        })
         .cursor_pointer()
         .test_id(id)
         .on_press(go)
         .child(
             ui(label.into())
                 .text_xs()
-                .text_color(rgb(if primary {
-                    c!(BG)
+                .text_color(if primary {
+                    theme().background
                 } else {
-                    c!(FG)
-                })),
+                    theme().foreground
+                }),
         )
 }
 
@@ -491,7 +491,7 @@ pub fn follow_chip(w: Ws) -> View {
 }
 
 /// "Live · prod-2" (its Devices: both names up to two, "Live · prod-1, prod-2", else "Live · 3 Devices"; "Live · prod-2 · 3/4" while some files are not live), "Paused · 1,204 waiting", "Reconnecting prod-2 · try 3 in 4 s", and its dot's color.
-pub fn state_text(info: &Info) -> (String, u32) {
+pub fn state_text(info: &Info) -> (String, AdaptiveColor) {
     // Only the Devices that dropped: the files of the others read on.
     let lost = super::lost_devices(info);
     if !lost.is_empty() {
@@ -508,12 +508,12 @@ pub fn state_text(info: &Info) -> (String, u32) {
                     .join(", ")
             ),
         };
-        return (text, c!(WARN_DOT));
+        return (text, tokens::app("warn-dot"));
     }
     if info.paused.is_some() {
         return (
             format!("Paused · {} waiting", grouped(info.waiting)),
-            c!(WARN_DOT),
+            tokens::app("warn-dot"),
         );
     }
     let total = info.files.len();
@@ -524,7 +524,7 @@ pub fn state_text(info: &Info) -> (String, u32) {
             .first()
             .map(|f| f.status.clone())
             .unwrap_or_default();
-        return (s, c!(GHOST));
+        return (s, tokens::app("ghost"));
     }
     // The Devices the files are on, as shown (this computer's files are one
     // of them, under its own word: "This Mac"): their names up to two, else how many.
@@ -535,7 +535,7 @@ pub fn state_text(info: &Info) -> (String, u32) {
         .collect();
     (
         crate::live_sources::live_text(&devices, live, total),
-        c!(OK_DOT),
+        tokens::app("ok-dot"),
     )
 }
 
@@ -976,7 +976,7 @@ pub fn sign_in_overlay(w: Ws) -> impl IntoElement {
                     .left(px(0.0))
                     .right(px(0.0))
                     .bottom(px(0.0))
-                    .bg(rgba(c!(BACKDROP)))
+                    .bg(tokens::app("backdrop"))
                     .test_id("live-sign-in-backdrop"),
             )
             .child(card)

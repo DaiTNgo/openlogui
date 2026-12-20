@@ -585,7 +585,7 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
         // The gutter's right edge: the line is the gutter's own border (no view of its own), an accent
         // edge on the current line, which hovering does not take away. An overlay would cover the accent.
         .border_r_1()
-        .border_color(rgb(if s.current { c!(ACCENT) } else { c!(LINE_FAINT) }))
+        .border_color(if s.current { theme().primary } else { tokens::app("line-faint") })
         .cursor_pointer()
         .label("Click, drag or Shift-click to select lines")
         .row_id(|| format!("{pre}gutter-{}", n + 1))
@@ -652,7 +652,7 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
                 .on_press(move || g.bookmark(w, n))
                 .child(icon(ic::PLUS, PLUS_ICON).text_color(theme().background))
         }))
-        .child(mono(format!("{number}")).flex_1().text_right().text_xs().text_color(move || rgb(if s.current || picked() { c!(ACCENT) } else { c!(FAINT) })))
+        .child(mono(format!("{number}")).flex_1().text_right().text_xs().text_color(move || if s.current || picked() { theme().primary } else { tokens::app("faint") }))
 }
 
 /// A column's cell: the painted text itself is the cell (one view, not a view
@@ -802,7 +802,7 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
         .h(px(look.row_h))
         .flex_row()
         .items_center()
-        .bg(rgb(if selected { c!(SELECTED) } else { c!(BG) }))
+        .bg(if selected { tokens::app("selected") } else { theme().background })
         .hover(move |s| s.bg(rgb(colors::hovered(if selected { c!(SELECTED) } else { c!(BG) }))))
         .child(lead);
     for c in layout {

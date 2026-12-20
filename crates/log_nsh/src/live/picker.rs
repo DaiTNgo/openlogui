@@ -554,8 +554,8 @@ pub(crate) fn rescan(w: Ws, id: u64) {
     }
 }
 
-fn note(t: impl Into<SharedString>, color: u32) -> View {
-    view().p_3p5().child(text(t.into()).font_family(SANS).text_xs().text_color(rgb(color)))
+fn note(t: impl Into<SharedString>, color: AdaptiveColor) -> View {
+    view().p_3p5().child(text(t.into()).font_family(SANS).text_xs().text_color(color))
 }
 
 /// A Device not connected yet, in place of its folder: the steps of
@@ -627,7 +627,7 @@ pub fn body(w: Ws) -> View {
         let all = w.dev.list.get();
         let like: Vec<Device> = all.into_iter().filter(|d| d.name.starts_with(&name)).collect();
         if like.is_empty() || name.contains('@') {
-            return note(format!("No Device called {name}. Add it in the Devices dock (Add Device… or Quick Connect), then type its name here."), c!(MUTED));
+            return note(format!("No Device called {name}. Add it in the Devices dock (Add Device… or Quick Connect), then type its name here."), theme().muted_foreground);
         }
         let mut v = view().py_1().child(crate::picker_ui::head("Devices".into()));
         for d in like {
@@ -661,14 +661,14 @@ pub fn body(w: Ws) -> View {
                     .px_3p5()
                     .bg(tokens::app("selected"))
                     .test_id("pk-logcat")
-                    .child(checkbox(true, size::ICON, c!(ACCENT), ic::CHECK))
+                    .child(checkbox(true, size::ICON, theme().primary, ic::CHECK))
                     .child(mono(spec.name(&name)).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().foreground))
                     .child(mono(spec.buffers_arg()).flex_none().text_xs().text_color(tokens::app("faint"))),
             )
             .child(match super::logcat_advanced_ui::blocked_by(&spec.advanced, "", &spec.packages) {
-                Some(why) => note(format!("Not followed: {why}. Change its Logcat defaults in its Settings."), c!(ERROR)),
-                None if spec.advanced.is_default() => note(format!("Follow reads its Logcat; the app and buffers are its defaults (its Settings), or chosen in its tab. {name}$ <command> follows a command."), c!(MUTED)),
-                None => note(format!("Follow reads its Logcat with its defaults (its Settings), Advanced: {}. {name}$ <command> follows a command.", spec.advanced.summary().replace('\n', ", ")), c!(MUTED)),
+                Some(why) => note(format!("Not followed: {why}. Change its Logcat defaults in its Settings."), theme().destructive),
+                None if spec.advanced.is_default() => note(format!("Follow reads its Logcat; the app and buffers are its defaults (its Settings), or chosen in its tab. {name}$ <command> follows a command."), theme().muted_foreground),
+                None => note(format!("Follow reads its Logcat with its defaults (its Settings), Advanced: {}. {name}$ <command> follows a command.", spec.advanced.summary().replace('\n', ", ")), theme().muted_foreground),
             });
     }
     if let Some(v) = connecting(w, &name) {
@@ -677,12 +677,12 @@ pub fn body(w: Ws) -> View {
     if let Typed::Command(_, c) = &t {
         return note(
             if c.is_empty() { format!("Type the command to run on {name}; its output is the log: {name}$ kubectl logs -f worker") } else { format!("Runs {c} on {name}; what it prints is the log, read as it comes.") },
-            c!(MUTED),
+            theme().muted_foreground,
         );
     }
     let glob = matches!(&t, Typed::Path(_, p) if device::is_glob(p));
     let listing = pk.listing.get();
-    let Some((n, dir, r)) = listing.filter(|(n, _, _)| *n == name) else { return note(format!("Reading {name}…"), c!(FAINT)) };
+    let Some((n, dir, r)) = listing.filter(|(n, _, _)| *n == name) else { return note(format!("Reading {name}…"), tokens::app("faint")) };
     let _ = n;
     let mut v = view().py_1();
     // The folder listed, always, with the `..` row: typing a pattern moves no row (ticket 20).
@@ -691,8 +691,8 @@ pub fn body(w: Ws) -> View {
         v = v.child(up);
     }
     let entries = match r {
-        None => return v.child(note(format!("Listing {dir} on {name}…"), c!(FAINT))),
-        Some(Err(e)) => return v.child(note(format!("Can't list {dir} on {name}: {e}"), c!(ERROR))),
+        None => return v.child(note(format!("Listing {dir} on {name}…"), tokens::app("faint"))),
+        Some(Err(e)) => return v.child(note(format!("Can't list {dir} on {name}: {e}"), theme().destructive)),
         Some(Ok(e)) => e,
     };
     let typed_path = match &t {
@@ -729,9 +729,9 @@ pub fn body(w: Ws) -> View {
             .gap_2()
             .px_3p5()
             .opacity(if archive || (glob && !on) { alpha::DIM } else { 1.0 })
-            .bg(rgb(if on { c!(SELECTED) } else { c!(BG) }))
+            .bg(if on { tokens::app("selected") } else { theme().background })
             .test_id(&format!("pk-rfile-{}", e.name))
-            .child(checkbox(on, size::ICON, c!(ACCENT), ic::CHECK))
+            .child(checkbox(on, size::ICON, theme().primary, ic::CHECK))
             .child(icon(ic::FILE, size::ICON).text_color(tokens::app("hint")))
             .child(mono(e.name.clone()).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().foreground))
             .child(mono(log_core::units::format_bytes(e.size)).flex_none().text_xs().text_color(tokens::app("faint")));
@@ -740,7 +740,7 @@ pub fn body(w: Ws) -> View {
         v = v.child(if archive || glob {
             row
         } else {
-            row.cursor_pointer().hover_row(on, c!(SELECTED)).on_press(move || {
+            row.cursor_pointer().hover_row(on, tokens::app("selected")).on_press(move || {
                 let mut t = pk.ticks.get();
                 match t.iter().position(|x| *x == f2) {
                     Some(i) => {
@@ -924,12 +924,12 @@ fn device_chips(w: Ws) -> impl IntoElement {
                     .gap_1()
                     .rounded_full()
                     .border_1()
-                    .border_color(rgb(if here { c!(ACCENT_BORDER) } else { c!(LINE) }))
-                    .bg(rgb(if here { c!(SELECTED) } else { c!(BG) }))
+                    .border_color(if here { tokens::app("primary-border") } else { theme().border })
+                    .bg(if here { tokens::app("selected") } else { theme().background })
                     .cursor_pointer()
                     .test_id(&format!("pk-chip-{}", d.name))
                     .on_press(move || crate::picker_ui::nav(w, on_device(&w.pk.q.get_untracked(), &name)))
-                    .child(ui(d.name.clone()).text_xs().text_color(rgb(if here { c!(ACCENT) } else { c!(MUTED) }))),
+                    .child(ui(d.name.clone()).text_xs().text_color(if here { theme().primary } else { theme().muted_foreground })),
             );
         }
         v
@@ -988,7 +988,7 @@ fn start_row(w: Ws) -> impl IntoElement {
                     .cursor_pointer()
                     .test_id("pk-opt-rot")
                     .on_press(move || o.rot.set(!o.rot.get_untracked()))
-                    .child(checkbox(rot, size::ICON, c!(ACCENT), ic::CHECK))
+                    .child(checkbox(rot, size::ICON, theme().primary, ic::CHECK))
                     .child(ui("Also copy rotated files").text_xs().text_color(theme().foreground))
                     .child(mono(hint).truncate().text_xs().text_color(tokens::app("faint"))),
             );

@@ -717,14 +717,14 @@ fn comp_list(w: Ws, v: Vec<String>) -> View {
                 .px_2()
                 .py_1()
                 .rounded_md()
-                .bg(rgb(if i == sel { c!(ACCENT_ROW) } else { c!(BG) }))
+                .bg(if i == sel { tokens::app("primary-row") } else { theme().background })
                 .hover_row(i == sel, c!(ACCENT_ROW))
                 .test_id(&format!("term-comp-{i}"))
                 .on_press(move || {
                     take_name(w, &name);
                     focus(w);
                 })
-                .child(mono(n.clone()).text_color(rgb(if n.ends_with('/') { c!(ACCENT_TEXT) } else { c!(FG) }))),
+                .child(mono(n.clone()).text_color(if n.ends_with('/') { tokens::app("primary-text") } else { theme().foreground })),
         );
     }
     let hint = |s: &'static str| ui(s).text_xs().text_color(tokens::app("faint"));
@@ -1229,7 +1229,7 @@ fn line_view(w: Ws, i: usize, l: &Line) -> View {
     };
     let mut row = view().flex_row().when(l.kind == Kind::You, |v| v.mt_2());
     if !pre.is_empty() {
-        row = row.child(mono(pre).text_color(rgb(if l.kind == Kind::You { c!(ACCENT) } else { c!(GHOST) })).font_weight(FontWeight::SEMIBOLD));
+        row = row.child(mono(pre).text_color(if l.kind == Kind::You { theme().primary } else { tokens::app("ghost") }).font_weight(FontWeight::SEMIBOLD));
     }
     let Some((r, c)) = l.link.clone() else {
         return row.child(ansi_text(&l.text, color).whitespace_normal().flex_1().min_w(px(0.0)).font_weight(weight));
@@ -1383,7 +1383,7 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
                 .px_2()
                 .py_1p5()
                 .rounded_md()
-                .bg(rgb(if on { c!(ACCENT_ROW) } else { c!(BG) }))
+                .bg(if on { tokens::app("primary-row") } else { theme().background })
                 .hover_row(on, c!(ACCENT_ROW))
                 .opacity(if why.is_some() { alpha::DISABLED } else { 1.0 });
             if let Some(why) = why {
@@ -1408,7 +1408,7 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
                             .tooltip(crate::start::tip(if pin_on { "Unpin from above the prompt" } else { "Pin above the prompt" }))
                             .test_id(&format!("term-pin-{}", c.name))
                             .on_press(move || crate::commands::toggle_pin(w, &pin_name))
-                            .child(icon(ic::PIN, size::ICON_SM).text_color(rgb(if pin_on { c!(ACCENT_TEXT) } else { c!(GHOST) }))),
+                            .child(icon(ic::PIN, size::ICON_SM).text_color(if pin_on { tokens::app("primary-text") } else { tokens::app("ghost") })),
                     )
                     .child(mono(if c.key.is_empty() { String::new() } else { key_label(&c.key) }).text_xs().text_color(theme().muted_foreground)),
             );
@@ -1600,14 +1600,14 @@ fn confirm_row(w: Ws, line: String) -> View {
             .px_2p5()
             .rounded_md()
             .border_1()
-            .border_color(rgb(if primary { c!(ACCENT) } else { c!(LINE) }))
-            .bg(rgb(if primary { c!(ACCENT) } else { c!(BG) }))
+            .border_color(if primary { theme().primary } else { theme().border })
+            .bg(if primary { theme().primary } else { theme().background })
             .items_center()
             .justify_center()
             .cursor_pointer()
             .test_id(id)
             .on_press(move || press(w))
-            .child(ui(label).text_xs().font_weight(FontWeight::MEDIUM).text_color(rgb(if primary { c!(BG) } else { c!(FG2) })))
+            .child(ui(label).text_xs().font_weight(FontWeight::MEDIUM).text_color(if primary { theme().background } else { tokens::app("fg-2") }))
     };
     view()
         .h(px(PROMPT_H))
@@ -1652,14 +1652,14 @@ fn which_row(w: Ws, line: String) -> View {
             .px_2p5()
             .rounded_md()
             .border_1()
-            .border_color(rgb(if primary { c!(ACCENT) } else { c!(LINE) }))
-            .bg(rgb(if primary { c!(ACCENT) } else { c!(BG) }))
+            .border_color(if primary { theme().primary } else { theme().border })
+            .bg(if primary { theme().primary } else { theme().background })
             .items_center()
             .justify_center()
             .cursor_pointer()
             .test_id(&id)
             .on_press(move || press())
-            .child(ui(label).text_xs().font_weight(FontWeight::MEDIUM).text_color(rgb(if primary { c!(BG) } else { c!(FG2) })))
+            .child(ui(label).text_xs().font_weight(FontWeight::MEDIUM).text_color(if primary { theme().background } else { tokens::app("fg-2") }))
     };
     let mut row = view()
         .h(px(PROMPT_H))

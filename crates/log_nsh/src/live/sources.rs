@@ -386,7 +386,7 @@ pub fn button(w: Ws) -> View {
             .test_id("live-sources")
             .element_ref(&st.anchor)
             .on_press(move || st.open.set(!st.open.get_untracked()))
-            .child(icon(ic::FILE, size::ICON).text_color(rgb(if hidden { c!(ACCENT) } else { c!(MUTED) })))
+            .child(icon(ic::FILE, size::ICON).text_color(if hidden { theme().primary } else { theme().muted_foreground }))
             .child(ui("Sources").text_xs().text_color(tokens::app("fg-2")))
             .child(match count {
                 Some(c) => ui(c).text_xs().text_color(theme().primary).test_id("live-sources-count"),
@@ -477,10 +477,10 @@ fn body(w: Ws, p: Panel) -> View {
 fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
     let key = g.device.clone();
     let tone = match g.tone {
-        0 => c!(OK_DOT),
-        1 | 2 => c!(WARN_DOT),
-        3 => c!(ERROR),
-        _ => c!(GHOST),
+        0 => tokens::app("ok-dot"),
+        1 | 2 => tokens::app("warn-dot"),
+        3 => theme().destructive,
+        _ => tokens::app("ghost"),
     };
     let (down_key, up_key) = (key.clone(), key.clone());
     let step = |label: &'static str, id_: String, tip: &'static str, up: bool, k: String, off: bool| {
@@ -522,7 +522,7 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
                     .justify_center()
                     .opacity(if raw && g.offset != 0 { alpha::DIM } else { 1.0 })
                     .test_id(&format!("live-sources-offset-{}", g.device))
-                    .child(mono(value).text_color(rgb(if g.offset != 0 { c!(ACCENT_TEXT) } else { c!(MUTED) }))),
+                    .child(mono(value).text_color(if g.offset != 0 { tokens::app("primary-text") } else { theme().muted_foreground })),
             )
             .child(step("+", format!("live-sources-plus-{}", g.device), "Clock Offset + 100 ms: this Device's times show 100 ms later", true, up_key, at_max));
     }
@@ -550,7 +550,7 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
                     let ticked = !is_hidden(w, &n_press);
                     set_shown(w, &n_press, !ticked);
                 })
-                .child(dynamic(move || checkbox(!is_hidden(w, &n_box), size::ICON, c!(ACCENT), ic::CHECK)))
+                .child(dynamic(move || checkbox(!is_hidden(w, &n_box), size::ICON, theme().primary, ic::CHECK)))
                 .child(mono(name.clone()).flex_none().text_xs().text_color(theme().foreground))
                 .child(mono(label).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(tokens::app("faint")));
         if let Some(t) = tip_text {
