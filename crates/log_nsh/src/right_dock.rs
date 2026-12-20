@@ -1,6 +1,6 @@
 //! The right dock: full height beside the center and the status bar, one panel at a time (Filter / Highlights / Columns).
 
-use nsh_base::theme;
+use nsh_base::{accordion, accordion_header, accordion_item, accordion_panel, accordion_trigger, theme};
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use crate::state::*;
@@ -450,13 +450,13 @@ fn scope_panel(w: Ws) -> View {
         let Some(id) = id_of() else { return view() };
         let cols = w.fh.columns.get();
         let scope = crate::scope_ui::scope_tracked(w, id);
-        let mut list = view().mt_1p5();
+        // The nsh-base `Accordion` (several open at once) holds which columns are open; `open_cols` stays the app's state.
+        let mut list = accordion().mt_1p5().multiple(true).value(accordion_value(open_cols)).on_change(move |next: &Vec<SharedString>| open_cols.set(accordion_keys(next)));
         for c in cols.into_iter().filter(|c| !c.overflow && !c.values.is_empty() && c.key != "source") {
             let key = c.key.clone();
-            let open = open_cols.with(|o| o.contains(&key));
-            let k = key.clone();
-            let mut island = view().mx_2p5().mt_1().rounded_md().border_1().border_color(theme().border).bg(theme().background).overflow_hidden().test_id(&format!("sisland-{key}")).child(
-                view()
+            let island = view().mx_2p5().mt_1().rounded_md().border_1().border_color(theme().border).bg(theme().background).overflow_hidden().test_id(&format!("sisland-{key}"));
+            let head = accordion_header().child(
+                accordion_trigger()
                     .h(px(size::ROW_H))
                     .flex_row()
                     .items_center()
@@ -464,19 +464,18 @@ fn scope_panel(w: Ws) -> View {
                     .pl_2()
                     .cursor_pointer()
                     .hover_bg()
+                    .accessibility_label(c.name.clone())
                     .test_id(&format!("scol-{key}"))
-                    .on_press(move || {
-                        open_cols.update(|o| match o.iter().position(|x| *x == k) {
-                            Some(i) => {
-                                o.remove(i);
-                            }
-                            None => o.push(k.clone()),
-                        })
+                    .child({
+                        let k = key.clone();
+                        dynamic(move || icon(if open_cols.with(|o| o.contains(&k)) { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(theme().muted_foreground))
                     })
-                    .child(icon(if open { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(theme().muted_foreground))
                     .child(mono(c.name.clone()).flex_1().truncate().text_color(theme().foreground)),
             );
-            if open {
+            let is_open = { let k = key.clone(); move || open_cols.with(|o| o.contains(&k)) };
+            let panel = accordion_panel().child(when(is_open, {
+                let (c, key, scope) = (c.clone(), key.clone(), scope.clone());
+                move || untracked(|| {
                 let mut values = scroll().max_h(px(COLUMN_VALUES_MAX_H)).test_id(&format!("slist-{key}"));
                 let mut inner = view().px_1p5().pb_1();
                 for (display, folded, _) in c.values.iter().take(200) {
@@ -499,9 +498,10 @@ fn scope_panel(w: Ws) -> View {
                     );
                 }
                 values = values.child(inner);
-                island = island.child(values);
-            }
-            list = list.child(island);
+                values
+                })
+            }));
+            list = list.child(island.child(accordion_item().value(key.clone()).child(head).child(panel)));
         }
         list
     });
@@ -788,9 +788,9 @@ fn column_row(w: Ws, key: String) -> View {
     let header = dynamic(move || {
         let key = k2.clone();
         let open = fh.open.with(|o| o.contains(&key));
-        let k = key.clone();
         let k_rm = key.clone();
-        let toggle = view()
+        // The press is the nsh-base `AccordionTrigger`'s: it reports the next open list to the Accordion below.
+        let toggle = accordion_trigger()
             .flex_1()
             .min_w(px(0.0))
             .h(px(size::ROW_H))
@@ -799,16 +799,8 @@ fn column_row(w: Ws, key: String) -> View {
             .gap_1p5()
             .pl_2()
             .cursor_pointer()
+            .accessibility_label(name.get())
             .test_id(&format!("fcol-{key}"))
-            .on_press(move || {
-                let mut o = fh.open.get_untracked();
-                if let Some(i) = o.iter().position(|x| *x == k) {
-                    o.remove(i);
-                } else {
-                    o.push(k.clone());
-                }
-                fh.open.set(o);
-            })
             .child(icon(if open { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(theme().muted_foreground))
             .child(mono(name.get()).flex_1().min_w(px(0.0)).truncate().text_color(theme().foreground));
         let mut row = view()
@@ -842,6 +834,17 @@ fn column_row(w: Ws, key: String) -> View {
         )
     });
     let k3 = key.clone();
+    // The nsh-base `Accordion` (this island is one item; `fh.open` stays the app's list of open columns).
+    let island = accordion()
+        .multiple(true)
+        .value(accordion_value(fh.open))
+        .on_change(move |next: &Vec<SharedString>| fh.open.set(accordion_keys(next)))
+        .child(
+            accordion_item()
+                .value(key.clone())
+                .child(accordion_header().child(header))
+                .child(accordion_panel().child(when(is_open, move || untracked(|| expanded(w, k3.clone()))))),
+        );
     view()
         .mx_2p5()
         .mt_1p5()
@@ -851,8 +854,7 @@ fn column_row(w: Ws, key: String) -> View {
         .bg(theme().background)
         .overflow_hidden()
         .test_id(&island_id)
-        .child(header)
-        .child(when(is_open, move || untracked(|| expanded(w, k3.clone()))))
+        .child(island)
 }
 
 fn expanded(w: Ws, key: String) -> View {
