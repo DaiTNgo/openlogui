@@ -1,7 +1,9 @@
 # 09: Signals private to their feature (R3 checked by the compiler)
 
 **Type:** task
-**Status:** in-progress (R1 findings, `ws/` split, R6 and part of R3/R2 done; rest listed in Comments)
+**Status:** needs-triage
+
+Done so far: R1 findings, `ws/` split, R6 and part of R3/R2 done; rest listed in Comments.
 **Blocked by:** 05 (per-feature `state.rs`)
 **Related:** maintainability 03 (`Ws` split)
 

@@ -9,7 +9,7 @@ file: live/logcat_advanced_ui.rs    # 06: rename inside live/
 file: live/terminal_ui.rs           # 06: rename inside live/
 
 # feature_graph.py, R11: one tangle of features that use each other (found 2026-12-21 after ticket 03)
-cycle: bottom,commands,compare,devices,diagnostics,files,filter,focus,formats,highlight,inspector,kit,live,marks,mcp,otel,palette,search,settings,spaces,terminal,view  # 08: break edge by edge, one sub-ticket each
+cycle: bottom,commands,compare,devices,diagnostics,files,filter,focus,formats,highlight,inspector,kit,live,marks,mcp,otel,palette,search,settings,shell,spaces,terminal,view,ws  # 08: broken edge by edge in tickets 12-21
 
 # feature_graph.py, R1: lower layers import upwards
 layer: kit->*   # 08: kit imports files (move the shared part down)
