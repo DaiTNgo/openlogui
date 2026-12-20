@@ -20,7 +20,7 @@
 //! decision 7). [`UI_TIMEOUT`] bounds only the job; the caller's own timeout
 //! bounds the wait, and past it the work goes on.
 
-use crate::state::Ws;
+use crate::ws::Ws;
 use nsh_core::element::reactive::create_root;
 use nsh_core::prelude::*;
 use std::cell::RefCell;

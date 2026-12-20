@@ -5,13 +5,13 @@
 //! untracked on the UI thread; changes nothing. No Sign-in Prompt answer,
 //! password, token, key file or Server id is ever in it.
 
-use crate::agent_group::group_color;
+use crate::mcp::agent_groups::group_color;
 use crate::hl_template::{AUTO_DETECT_KEY, FormatKey, SpaceHighlightsExt as _};
-use crate::hl_template_store as templates;
+use log_core::hl_template_store as templates;
 use crate::mcp::target::{Who, enter, resolve, tab_id};
-use crate::prefs::{self, Kind as PrefKind, MCP_CONTROL, MCP_DEVICES, MCP_SERVER};
-use crate::saved::SpaceKind;
-use crate::state::{Cols, GroupId, LeftPanel, Page, Panel, TabView, ViewId, Ws};
+use crate::settings::prefs::{self, Kind as PrefKind, MCP_CONTROL, MCP_DEVICES, MCP_SERVER};
+use crate::spaces::entry::SpaceKind;
+use crate::ws::{Cols, GroupId, LeftPanel, Page, Panel, TabView, ViewId, Ws};
 use log_core::filter::FilterPass;
 use log_core::scope::Scope;
 use serde_json::{Value, json};
@@ -113,7 +113,7 @@ fn scope_json(scope: &Scope, dropped: u64, held_outside: u64) -> Value {
 /// [`scope_json`] of Log Space `id`, with the counts its files keep (0 while it is not live).
 fn scope_of_space(w: Ws, id: u64) -> Value {
     let (held_outside, dropped) = crate::live::scope_counts(id).map(|(o, d, _)| (o, d)).unwrap_or((0, 0));
-    scope_json(&crate::scope_ui::scope_of(w, id), dropped, held_outside)
+    scope_json(&crate::filter::scope::scope_of(w, id), dropped, held_outside)
 }
 
 /// `get_state`, on the UI thread (untracked): changes nothing.
@@ -177,7 +177,7 @@ fn state_of(w: Ws, a: GetState, include: &[String]) -> Result<Value, String> {
                 json!({
                     "name": g.name,
                     "mine": mine == Some(g.id),
-                    "color": crate::kit::css_hex(group_color(&crate::tokens::Palette::now(), g.color)),
+                    "color": crate::kit::css_hex(group_color(&crate::kit::tokens::Palette::now(), g.color)),
                     "follow": g.follow,
                     "busy": g.busy > 0,
                     "open": g.open,
@@ -226,7 +226,7 @@ fn state_of(w: Ws, a: GetState, include: &[String]) -> Result<Value, String> {
             "picker_open": w.pk.open.get_untracked(),
         },
         "status_bar": {
-            "text": crate::status_bar::state_label(w),
+            "text": crate::shell::status_bar::state_label(w),
             // Reading files: "Opening 3 files…" (none when done).
             "progress": w.status.with_untracked(|s| (!s.is_empty() && s != "No Log Space").then(|| s.clone())),
             "note": w.toast.with_untracked(|t| t.as_ref().map(|t| t.text.clone())),
@@ -360,7 +360,7 @@ fn devices(w: Ws) -> Value {
                     "transfers": transfers,
                 });
                 // A connected Device Browser: its open tabs, to follow by URL (`devices.follow_browser`).
-                if d.kind == crate::device::Kind::Browser {
+                if d.kind == log_core::device::Kind::Browser {
                     let tabs: Vec<Value> = r
                         .and_then(|r| r.browser.state.as_ref())
                         .map(|s| s.tabs.iter().map(|t| json!({ "title": t.title, "url": t.url, "worker": t.kind.is_worker() })).collect())
@@ -424,8 +424,8 @@ fn highlight_rules(w: Ws, view: ViewId, user: bool) -> Value {
             .iter()
             .map(|r| {
                 let kind = match &r.kind {
-                    crate::filter_hl::RuleKind::Column(_) => "column",
-                    crate::filter_hl::RuleKind::Expr(_) => "expression",
+                    crate::filter::compute::RuleKind::Column(_) => "column",
+                    crate::filter::compute::RuleKind::Expr(_) => "expression",
                 };
                 json!({ "id": r.id, "rule": r.text, "kind": kind, "color": crate::kit::css_hex(r.color), "on": r.on })
             })

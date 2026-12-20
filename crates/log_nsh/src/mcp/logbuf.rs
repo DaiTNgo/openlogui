@@ -19,7 +19,7 @@
 
 use std::collections::VecDeque;
 use std::sync::{Mutex, Once, OnceLock};
-use crate::picker::now_ms;
+use crate::files::paths::now_ms;
 
 use log::{Level, LevelFilter, Log, Metadata, Record};
 
@@ -245,7 +245,7 @@ fn our_frames(backtrace: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut lines = backtrace.lines().peekable();
     while let Some(line) = lines.next() {
-        // "  12: log_nsh::space::Space::open" (a leading `<` for a trait impl).
+        // "  12: log_nsh::spaces::timeline::Space::open" (a leading `<` for a trait impl).
         let Some((_, name)) = line.trim_start().split_once(": ") else { continue };
         let bare = name.trim_start_matches('<');
         if !(bare.starts_with("log_nsh::") || bare.starts_with("log_core::")) || bare.contains("::logbuf::") {
@@ -380,8 +380,8 @@ mod tests {
 
     #[test]
     fn frames_keep_only_our_crates() {
-        let bt = "   0: std::backtrace::Backtrace::force_capture\n   1: log_nsh::mcp::logbuf::hook\n             at ./crates/log_nsh/src/mcp/logbuf.rs:10:5\n   2: core::panicking::panic\n   3: log_nsh::space::Space::open::h0123456789abcdef\n             at /Users/u/w/crates/log_nsh/src/space.rs:42:9\n   4: <log_core::index::Foo as core::ops::Drop>::drop\n   5: tokio::runtime::run\n";
-        assert_eq!(our_frames(bt), vec!["log_nsh::space::Space::open (log_nsh/src/space.rs:42)", "<log_core::index::Foo as core::ops::Drop>::drop"]);
+        let bt = "   0: std::backtrace::Backtrace::force_capture\n   1: log_nsh::mcp::logbuf::hook\n             at ./crates/log_nsh/src/mcp/logbuf.rs:10:5\n   2: core::panicking::panic\n   3: log_nsh::spaces::timeline::Space::open::h0123456789abcdef\n             at /Users/u/w/crates/log_nsh/src/space.rs:42:9\n   4: <log_core::index::Foo as core::ops::Drop>::drop\n   5: tokio::runtime::run\n";
+        assert_eq!(our_frames(bt), vec!["log_nsh::spaces::timeline::Space::open (log_nsh/src/space.rs:42)", "<log_core::index::Foo as core::ops::Drop>::drop"]);
     }
 
     #[test]

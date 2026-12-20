@@ -34,7 +34,7 @@ pub mod view_settings;
 
 pub use gate::{Level, gate};
 
-use crate::state::Ws;
+use crate::ws::Ws;
 use axum::extract::Request;
 use axum::http::{StatusCode, header};
 use axum::middleware::Next;
@@ -100,7 +100,7 @@ pub(crate) fn install(w: Ws) {
     // not try a port in use again (nor say so again).
     let last: std::cell::Cell<Option<(bool, u16)>> = std::cell::Cell::new(None);
     effect(move || {
-        let now = w.set.prefs.with(|p| (p.switch(crate::prefs::MCP_SERVER), p.mcp_port()));
+        let now = w.set.prefs.with(|p| (p.switch(crate::settings::prefs::MCP_SERVER), p.mcp_port()));
         let before = last.replace(Some(now));
         if before == Some(now) {
             return;
@@ -161,7 +161,7 @@ fn apply(w: Ws, running: &RefCell<Option<Running>>, on: bool, port: u16, at_star
 /// Binds `127.0.0.1:port` (here, so a port in use is known at once) and
 /// serves on the runtime. Gives the server and its token, or why not.
 fn start(w: Ws, port: u16) -> Result<(Running, String), String> {
-    let token = token_in(&crate::picker::config_dir()).map_err(|e| format!("Could not keep the token: {e}"))?;
+    let token = token_in(&crate::files::paths::config_dir()).map_err(|e| format!("Could not keep the token: {e}"))?;
     let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).map_err(|e| match e.kind() {
         std::io::ErrorKind::AddrInUse => format!("Port {port} is in use"),
         _ => format!("Could not open port {port}: {e}"),
@@ -249,7 +249,7 @@ pub fn token_in(dir: &Path) -> std::io::Result<String> {
 
 /// The token file: `path` (for tests and the README).
 pub fn token_path() -> PathBuf {
-    crate::picker::config_dir().join(TOKEN_FILE)
+    crate::files::paths::config_dir().join(TOKEN_FILE)
 }
 
 #[cfg(unix)]

@@ -25,15 +25,15 @@
 //! What an agent says on the status bar starts with its name
 //! (`cmd_ctx::acting`); a change inside an Agent Tab says nothing there.
 
-use crate::cmd_args;
-use crate::cmd_ctx::{Ctx, acting};
+use crate::palette::args as cmd_args;
+use crate::palette::ctx::{Ctx, acting};
 use crate::live::held::Top;
 use crate::mcp::bridge::{BridgeError, WsHandle};
 use crate::mcp::gate::{self, Level, gate};
 use crate::mcp::target::{MAX_TIMEOUT_S, On, Who, enter, resolve, still_running, timeout_of};
 use crate::mcp::term;
-use crate::palette_ui::{self, Command};
-use crate::state::{ViewId, Ws};
+use crate::palette::{self as palette_ui, Command};
+use crate::ws::{ViewId, Ws};
 use nsh_core::prelude::*;
 use serde_json::{Value, json};
 use std::cell::Cell;
@@ -419,7 +419,7 @@ const TERMINAL_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
 #[cfg(test)]
 pub(crate) mod testing {
     use crate::mcp::bridge::{self, WsHandle};
-    use crate::state::Ws;
+    use crate::ws::Ws;
     use std::sync::Mutex;
 
     pub static HANDLE: Mutex<Option<WsHandle>> = Mutex::new(None);
@@ -435,7 +435,7 @@ pub(crate) mod testing {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::Page;
+    use crate::ws::Page;
     use nsh_core::element::Root;
     use nsh_core::geometry::{Points, Size};
     use nsh_core::platform::{Environment, Idiom, Os};
@@ -515,7 +515,7 @@ mod tests {
     }
 
     fn set_control(app: &mut Headless, on: bool) {
-        read(app, move |w| w.set.prefs.update(|p| p.set(crate::prefs::MCP_CONTROL, on.to_string())));
+        read(app, move |w| w.set.prefs.update(|p| p.set(crate::settings::prefs::MCP_CONTROL, on.to_string())));
     }
 
     #[test]

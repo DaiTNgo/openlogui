@@ -8,14 +8,14 @@
 //! A group's Agent Tabs are the tabs in `Ws::tabs` that carry its key
 //! (`TabRef::group`), in tab order: the table does not keep a second list.
 
-use crate::cmd_ctx::{Ctx, acting};
-use crate::filter_hl::{ColInfo, Rule, RuleKind, parse_rule};
+use crate::palette::ctx::{Ctx, acting};
+use crate::filter::compute::{ColInfo, Rule, RuleKind, parse_rule};
 use crate::hl_template::{SpaceHighlights, SpaceHighlightsExt as _, Template};
-use crate::hl_template_store::{self as templates, HighlightTemplateStore};
-use crate::colors;
-use crate::tokens::Palette;
-use crate::saved::{TabRef, ViewState, schedule_save};
-use crate::state::{Cols, GroupId, TabView, Undo, ViewId, Ws};
+use log_core::hl_template_store::{self as templates, HighlightTemplateStore};
+use crate::kit::colors;
+use crate::kit::tokens::Palette;
+use crate::spaces::entry::{TabRef, ViewState, schedule_save};
+use crate::ws::{Cols, GroupId, TabView, Undo, ViewId, Ws};
 use log_core::filter::FilterState;
 use log_core::palette::HighlightColor;
 use nsh_core::prelude::*;
@@ -155,18 +155,18 @@ pub fn group_colors(p: &Palette) -> [u32; GROUPS_MAX] {
         if out.len() == GROUPS_MAX {
             break;
         }
-        let c = crate::ansi::readable(p, c, bg);
+        let c = crate::kit::ansi::readable(p, c, bg);
         if meaning.iter().chain(out.iter()).all(|&o| apart(o, c)) {
             out.push(c);
         }
     }
     if out.is_empty() {
-        out.push(crate::ansi::readable(p, p.syn_ident(), bg));
+        out.push(crate::kit::ansi::readable(p, p.syn_ident(), bg));
     }
     let hues = out.len();
     while out.len() < GROUPS_MAX {
         let base = out[out.len() % hues];
-        out.push(crate::ansi::readable(p, colors::mix(base, p.fg(), REPEAT_TOWARD_FG), bg));
+        out.push(crate::kit::ansi::readable(p, colors::mix(base, p.fg(), REPEAT_TOWARD_FG), bg));
     }
     [out[0], out[1], out[2], out[3]]
 }
@@ -450,7 +450,7 @@ impl TabView {
             None => w.fh.rules.get(),
             Some(h) => {
                 let _ = w.groups.templates.get();
-                crate::tokens::track();
+                crate::kit::tokens::track();
                 h.with(|h| templates::with(|s| h.effective_now(s)))
             }
         }
@@ -558,12 +558,12 @@ pub fn add_rule(cx: &Ctx, typed: &str, color: Option<u32>, cols: &[ColInfo]) -> 
     let id = templates::next_rule_id();
     let rule = parse_rule(id, typed, chosen, cols)?;
     change_highlights(cx, "Added a Highlight Rule", |s, h| {
-        h.edit(s, crate::colors::tone(), |v| v.push(rule));
+        h.edit(s, crate::kit::colors::tone(), |v| v.push(rule));
         Ok(())
     })?;
     if color.is_none() {
         // The next rule gets the next color.
-        let colors = crate::filter_hl::rule_colors();
+        let colors = crate::filter::compute::rule_colors();
         let at = colors.iter().position(|c| *c == chosen).unwrap_or(0);
         w.fh.new_color.set(colors[(at + 1) % colors.len()]);
     }
@@ -575,7 +575,7 @@ pub fn add_rule(cx: &Ctx, typed: &str, color: Option<u32>, cols: &[ColInfo]) -> 
 /// Undo step. The switch is the View's and never leaves a Template.
 pub fn edit_rule(cx: &Ctx, id: u64, typed: Option<&str>, color: Option<u32>, on: Option<bool>, cols: &[ColInfo]) -> Result<(), String> {
     change_highlights(cx, "Edited the Highlight Rule", |s, h| {
-        let tone = crate::colors::tone();
+        let tone = crate::kit::colors::tone();
         let old = h.effective(s, tone).into_iter().find(|r| r.id == id).ok_or_else(|| format!("there is no Highlight Rule {id}"))?;
         let parsed = typed.map(|t| parse_rule(id, t, color.unwrap_or(old.color), cols)).transpose()?;
         if parsed.is_some() || color.is_some() {
