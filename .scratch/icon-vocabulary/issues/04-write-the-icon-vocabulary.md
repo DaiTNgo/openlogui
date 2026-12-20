@@ -2,7 +2,7 @@
 
 Parent: `.scratch/icon-vocabulary/PRD.md`
 
-**Status:** needs-triage
+**Status:** resolved
 
 **Blocked by:** 02 (merged), 05 (so the names are final).
 
