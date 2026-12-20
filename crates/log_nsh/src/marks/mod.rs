@@ -18,7 +18,7 @@ mod undo;
 pub use undo::Undo;
 pub(crate) mod cmds;
 pub(crate) mod bookmarks;
-pub(crate) mod export;
+mod export;
 pub(crate) mod kept;
 mod model;
 mod state;

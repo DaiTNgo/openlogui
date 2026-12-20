@@ -5,8 +5,9 @@
 mod undo;
 pub use undo::Undo;
 pub(crate) mod entry;
-pub(crate) mod store;
-pub(crate) mod tab_bar;
+mod store;
+mod tab_bar;
+pub(crate) use tab_bar::tab_bar;
 pub(crate) mod ask;
 pub(crate) mod cleanup;
 pub mod row_order;

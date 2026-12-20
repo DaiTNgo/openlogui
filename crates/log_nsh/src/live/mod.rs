@@ -31,14 +31,15 @@ pub mod call;
 pub mod edit;
 pub mod held;
 pub mod logcat_advanced_ui;
-pub mod logcat_edit;
-pub mod new_lines;
+mod logcat_edit;
+pub(crate) use logcat_edit::overlay as logcat_overlay;
+mod new_lines;
 pub mod picker;
-pub mod sources;
+mod sources;
 pub mod terminal;
 pub mod terminal_ui;
 pub mod ui;
-pub mod watch;
+mod watch;
 
 // What live-tab-watch groups 2, 4 and 5 build on (the tab's sign, Agent Tabs).
 #[allow(unused_imports)]

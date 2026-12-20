@@ -21,7 +21,7 @@ pub mod dock;
 pub mod engine;
 pub mod model;
 pub mod run;
-pub mod store;
+mod store;
 pub mod tab;
 
 pub use run::{Run, run_in_tab};

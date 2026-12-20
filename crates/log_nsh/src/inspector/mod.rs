@@ -14,8 +14,8 @@
 //! in bytes of the stored lines.
 
 pub(crate) mod cmds;
-pub(crate) mod pretty;
-pub(crate) mod time_band;
+mod pretty;
+mod time_band;
 
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;

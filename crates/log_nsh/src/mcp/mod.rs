@@ -20,19 +20,21 @@ pub use undo::Undo;
 pub(crate) mod agent_groups;
 
 pub mod bridge;
-pub mod cmds;
+mod cmds;
+#[cfg(test)]
+pub(crate) use cmds::testing as cmds_testing;
 pub mod gate;
-pub mod groups;
+mod groups;
 pub mod logbuf;
-pub mod logfile;
+mod logfile;
 pub mod rows;
-pub mod space;
-pub mod get_state;
+mod space;
+mod get_state;
 pub mod status;
-pub mod target;
-pub mod term;
-pub mod tools;
-pub mod view_settings;
+mod target;
+mod term;
+mod tools;
+mod view_settings;
 
 pub use gate::{Level, gate};
 
