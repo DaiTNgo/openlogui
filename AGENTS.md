@@ -18,4 +18,4 @@ Never run `cargo build` (nor `cargo check`/`cargo run` just to see if it compile
 
 ## Layout
 
-A new `log_nsh` file goes into its area folder (ADR 0048, `docs/adr/0048-*.md`); run `scripts/check_layout.sh` before committing (no cargo; known violations in `scripts/layout_allowlist.txt`).
+A new `log_nsh` file goes into its area folder (ADR 0048, `docs/adr/0048-*.md`); adding a feature: `docs/agents/add-a-feature.md` (`scripts/new_feature.sh <name>` scaffolds it); run `scripts/check_layout.sh` before committing (no cargo; known violations in `scripts/layout_allowlist.txt`).

@@ -95,7 +95,8 @@ one folder per `CONTEXT.md` area, layers `shell/` → features → `ws/` → `ki
 A new file: no window needed → `log_core`; a building block → `kit/`; shared ids or `Ws` → `ws/`; otherwise the
 feature folder of its `CONTEXT.md` term, named by role (`mod`, `state`, `actions`, `model`, `store`, `cmds`, or the
 screen's name). Only `lib.rs` and `main.rs` sit at the top of `src/`; the move of today's flat files is
-`.scratch/log-nsh-layout/`. `scripts/check_layout.sh` guards it (top of `src/`, suffix names, folder depth, the feature graph
+`.scratch/log-nsh-layout/`. A whole new feature, step by step: [docs/agents/add-a-feature.md](../../docs/agents/add-a-feature.md) (`scripts/new_feature.sh <name>` scaffolds the folder).
+`scripts/check_layout.sh` guards it (top of `src/`, suffix names, folder depth, the feature graph
 `scripts/feature_graph.py`, the charters `scripts/check_charters.py`); known violations sit in `scripts/layout_allowlist.txt`.
 
 ## Icons
