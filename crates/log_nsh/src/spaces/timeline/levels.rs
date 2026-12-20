@@ -9,11 +9,11 @@ const LEVEL_MARK: usize = 64;
 /// counted from those, not over every row.
 #[derive(Clone, Default)]
 pub(crate) struct Levels {
-    levels: log_core::chunked::Chunked<u8>,
+    pub(super) levels: log_core::chunked::Chunked<u8>,
     /// (errors, warns) before row `k * LEVEL_MARK`.
-    marks: log_core::chunked::Chunked<[u32; 2]>,
+    pub(super) marks: log_core::chunked::Chunked<[u32; 2]>,
     /// (errors, warns) of every row.
-    total: [u32; 2],
+    pub(super) total: [u32; 2],
 }
 
 impl Levels {
@@ -34,7 +34,7 @@ impl Levels {
     }
 
     /// (errors, warns) of the rows before row `n`.
-    fn before(&self, n: usize) -> [u32; 2] {
+    pub(super) fn before(&self, n: usize) -> [u32; 2] {
         if n >= self.len() {
             return self.total;
         }
