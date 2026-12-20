@@ -206,6 +206,27 @@ pub fn apply(light: &Zed, dark: &Zed) {
     set_tokens((*t).clone());
 }
 
+/// [`apply`] without the engine (ticket 19): fills the snapshot only and never calls `set_tokens`,
+/// `tokens()` or `nsh_base::theme()`, so unit tests and integration tests with no engine can read
+/// `c!(NAME)`, [`color`], [`ansi`] and [`is_dark`]. Nothing is rebuilt, there is no window.
+///
+/// The appearance the colors resolve to is the dark variant's own flag (`dark.dark`), since
+/// `element::dark()` needs the engine thread: pass the same Theme twice and a dark Theme reads its
+/// colors, a light one reads them too (the halves are equal). A later [`track`] does not run
+/// without an engine, so the flag stays as set here until the next call.
+///
+/// What `c!` returns when nothing was applied (no [`apply`], no `apply_snapshot_only`):
+/// a [`Name`] (`c!(BG)`) falls back to its `pal` value (until ticket 18 removes `pal`); a `&str`
+/// name is a `debug_assert` failure in debug builds and `0xFF00FF` (magenta) in release. After the
+/// first call a missing `&str` name behaves the same way.
+///
+/// The snapshot is one process-wide store: tests in one binary run on parallel threads, so a test
+/// that applies a Theme and then reads must serialize with the others (a shared `Mutex`).
+pub fn apply_snapshot_only(light: &Zed, dark: &Zed) {
+    let t = Arc::new(to_tokens(light, dark));
+    *SNAP.write().unwrap() = Some(Arc::new(Snap { tokens: t, dark: dark.dark }));
+}
+
 /// Reads `tokens()` and `dark()` (subscribing) and keeps the snapshot's appearance in step with `dark()`.
 /// The window root calls it in its `dynamic`, so an appearance flip rebuilds the window and updates the snapshot.
 pub fn track() {
