@@ -5,6 +5,7 @@
 //! is indexed with it: lines it does not match are read by Auto-detect. No
 //! nsh in here.
 
+use crate::config_file::{self, Cached};
 use crate::picker::config_dir;
 use log_core::browser_console;
 use log_core::index::indexing::IndexOptions;
@@ -82,20 +83,11 @@ pub fn store_path() -> PathBuf {
 }
 
 /// The library as last read or saved; read again when the config folder changes.
-static LIB: Mutex<Option<(PathBuf, Vec<LogFormat>)>> = Mutex::new(None);
+static LIB: Cached<Vec<LogFormat>> = Cached::new();
 
 /// Every Log Format: the built-ins (as the user edited them), then the user's own.
 pub fn library() -> Vec<LogFormat> {
-    let path = store_path();
-    let mut lib = LIB.lock().unwrap();
-    if let Some((p, v)) = lib.as_ref() {
-        if *p == path {
-            return v.clone();
-        }
-    }
-    let v = merge(&LogFormatStore::load(&path));
-    *lib = Some((path, v.clone()));
-    v
+    LIB.with(store_path(), |p| merge(&LogFormatStore::load(p)), |_, v| v.clone())
 }
 
 fn merge(store: &LogFormatStore) -> Vec<LogFormat> {
@@ -137,7 +129,7 @@ pub fn save(f: LogFormat) -> std::io::Result<String> {
     store.save_to(&path).inspect_err(|e| {
         log::warn!("save log formats failed: {} ({}): {}", log_core::fail::file_name(&path), path.display(), log_core::fail::describe(e));
     })?;
-    *LIB.lock().unwrap() = Some((path, merge(&store)));
+    LIB.put(path, merge(&store));
     Ok(id)
 }
 
@@ -197,19 +189,10 @@ pub fn choices_path() -> PathBuf {
 }
 
 /// The Log Formats chosen for files, by path, as last read or saved.
-static CHOICES: Mutex<Option<(PathBuf, FormatChoices)>> = Mutex::new(None);
+static CHOICES: Cached<FormatChoices> = Cached::new();
 
 fn file_choices() -> FormatChoices {
-    let path = choices_path();
-    let mut c = CHOICES.lock().unwrap();
-    if let Some((p, v)) = c.as_ref() {
-        if *p == path {
-            return v.clone();
-        }
-    }
-    let v: FormatChoices = log_core::fail::read_json(&path, "log format choices");
-    *c = Some((path, v.clone()));
-    v
+    CHOICES.with(choices_path(), |p| log_core::fail::read_json(p, "log format choices"), |_, v| v.clone())
 }
 
 /// What was chosen for the file at `path` (None: nothing, its name decides).
@@ -223,13 +206,10 @@ pub fn choose_for(path: &Path, choice: FormatChoice) -> std::io::Result<()> {
     let at = choices_path();
     let mut v = file_choices();
     v.files.insert(path.to_string_lossy().into_owned(), choice);
-    if let Some(dir) = at.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    std::fs::write(&at, serde_json::to_string_pretty(&v).map_err(std::io::Error::other)?).inspect_err(|e| {
+    config_file::save_json(&at, &v).inspect_err(|e| {
         log::warn!("save log format choices failed: {} ({}): {}", log_core::fail::file_name(&at), at.display(), log_core::fail::describe(e));
     })?;
-    *CHOICES.lock().unwrap() = Some((at, v));
+    CHOICES.put(at, v);
     Ok(())
 }
 

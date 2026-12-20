@@ -10,6 +10,7 @@
 //! from one counter ([`next_rule_id`]) so a rule copied between a Log Space
 //! and a Template never meets another with its id.
 
+use crate::config_file::{self, Cached, Named, PerFormat};
 use crate::hl_template::{FormatKey, HlRule, Rev, RuleId, Template, TemplateId};
 use crate::picker::config_dir;
 use serde::{Deserialize, Serialize};
@@ -42,6 +43,28 @@ pub struct FormatTemplates {
     /// The ★ Template: what a Log Space opened next follows.
     pub default: Option<TemplateId>,
     pub templates: Vec<Template>,
+}
+
+impl Named for Template {
+    fn id(&self) -> u64 {
+        self.id
+    }
+    fn name(&self) -> &str {
+        &self.name
+    }
+}
+
+impl PerFormat for FormatTemplates {
+    type Item = Template;
+    fn items(&self) -> &[Template] {
+        &self.templates
+    }
+    fn default_slot(&mut self) -> &mut Option<u64> {
+        &mut self.default
+    }
+    fn default_of(&self) -> Option<u64> {
+        self.default
+    }
 }
 
 /// What happened to a Template.
@@ -105,10 +128,6 @@ pub struct HighlightTemplateStore {
     log: VecDeque<(u64, TemplateChange)>,
 }
 
-fn same_name(a: &str, b: &str) -> bool {
-    a.trim().to_lowercase() == b.trim().to_lowercase()
-}
-
 impl HighlightTemplateStore {
     /// The library at `path`; empty when there is none yet or it cannot be read (a damaged file is read as empty).
     pub fn load(path: &Path) -> Self {
@@ -119,27 +138,20 @@ impl HighlightTemplateStore {
 
     /// Writes the library to `path`, atomically (the folder is made when missing).
     pub fn save_to(&self, path: &Path) -> std::io::Result<()> {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
-        log_core::fs_util::write_atomic(path, serde_json::to_string_pretty(self).map_err(std::io::Error::other)?.as_bytes())
+        config_file::save_json(path, self)
     }
 
     /// Makes what was read consistent: counters past every id in use, ★ that exists.
     fn fix(&mut self) {
         let mut max_rule = 0;
         let mut max_template = 0;
-        for f in self.formats.values_mut() {
+        for f in self.formats.values() {
             for t in &f.templates {
                 max_template = max_template.max(t.id);
                 max_rule = max_rule.max(t.rules.iter().map(|r| r.id).max().unwrap_or(0));
             }
-            if let Some(d) = f.default {
-                if !f.templates.iter().any(|t| t.id == d) {
-                    f.default = None;
-                }
-            }
         }
+        config_file::fix_defaults(&mut self.formats);
         max_template = max_template.max(self.deleted.keys().next_back().copied().unwrap_or(0));
         self.next_rule_id = self.next_rule_id.max(max_rule + 1).max(1);
         self.next_template_id = self.next_template_id.max(max_template + 1).max(1);
@@ -149,12 +161,12 @@ impl HighlightTemplateStore {
 
     /// The Templates of `key`, in order (none for a format without any).
     pub fn templates(&self, key: &FormatKey) -> &[Template] {
-        self.formats.get(key.as_str()).map_or(&[][..], |f| f.templates.as_slice())
+        config_file::items_of(&self.formats, key.as_str())
     }
 
     /// The ★ Template's id of `key`.
     pub fn default_id(&self, key: &FormatKey) -> Option<TemplateId> {
-        self.formats.get(key.as_str()).and_then(|f| f.default)
+        config_file::default_id(&self.formats, key.as_str())
     }
 
     /// The ★ Template of `key`.
@@ -174,7 +186,7 @@ impl HighlightTemplateStore {
 
     /// The format Template `id` is under.
     pub fn key_of(&self, id: TemplateId) -> Option<FormatKey> {
-        self.formats.iter().find(|(_, f)| f.templates.iter().any(|t| t.id == id)).map(|(k, _)| FormatKey::from_key(k))
+        config_file::key_of(&self.formats, id).map(FormatKey::from_key)
     }
 
     /// Every format key that has a Template.
@@ -189,7 +201,7 @@ impl HighlightTemplateStore {
 
     /// Whether `name` is free under `key` (`except`: a Template that may keep its own name).
     pub fn name_is_free(&self, key: &FormatKey, name: &str, except: Option<TemplateId>) -> bool {
-        !self.templates(key).iter().any(|t| Some(t.id) != except && same_name(&t.name, name))
+        config_file::name_is_free(&self.formats, key.as_str(), name, except)
     }
 
     /// A name for a Template saved from "`base`" (the box's suggestion): "`base` 2", the first of "`base` 2", "`base` 3", ... that is free (a number already at the end of `base` is replaced).
@@ -370,30 +382,17 @@ pub fn store_path() -> PathBuf {
 type Listener = Arc<dyn Fn(&TemplateChange) + Send + Sync>;
 
 /// The library as last read or written; read again when the config folder changes.
-static STORE: Mutex<Option<(PathBuf, HighlightTemplateStore)>> = Mutex::new(None);
+static STORE: Cached<HighlightTemplateStore> = Cached::new();
 static LISTENERS: Mutex<Vec<Listener>> = Mutex::new(Vec::new());
-
-fn slot<'a>(g: &'a mut Option<(PathBuf, HighlightTemplateStore)>) -> &'a mut (PathBuf, HighlightTemplateStore) {
-    let path = store_path();
-    if g.as_ref().is_none_or(|(p, _)| *p != path) {
-        let store = HighlightTemplateStore::load(&path);
-        *g = Some((path, store));
-    }
-    g.as_mut().expect("just filled")
-}
 
 /// Reads the library (loaded from the file at first use).
 pub fn with<R>(f: impl FnOnce(&HighlightTemplateStore) -> R) -> R {
-    let mut g = STORE.lock().unwrap();
-    f(&slot(&mut g).1)
+    STORE.with(store_path(), HighlightTemplateStore::load, |_, s| f(s))
 }
 
 /// Changes the library with `f`; when it made changes they are written to the file (a failure is logged as a warning) and then told to the subscribers, after the lock is let go (a subscriber may read the library).
 pub fn update<R>(f: impl FnOnce(&mut HighlightTemplateStore) -> R) -> R {
-    let (out, changes) = {
-        let mut g = STORE.lock().unwrap();
-        let (path, store) = slot(&mut g);
-        let path: &Path = path.as_path();
+    let (out, changes) = STORE.with(store_path(), HighlightTemplateStore::load, |path, store| {
         let before = store.seq();
         let out = f(store);
         let changes = store.changes_since(before);
@@ -403,7 +402,7 @@ pub fn update<R>(f: impl FnOnce(&mut HighlightTemplateStore) -> R) -> R {
             });
         }
         (out, changes)
-    };
+    });
     if !changes.is_empty() {
         let listeners: Vec<Listener> = LISTENERS.lock().unwrap().clone();
         for c in &changes {
@@ -432,14 +431,12 @@ pub fn changes_since(seq: u64) -> Vec<TemplateChange> {
 
 /// A new rule id, unused anywhere in the app (for a rule typed or pasted in a Log Space).
 pub fn next_rule_id() -> RuleId {
-    let mut g = STORE.lock().unwrap();
-    slot(&mut g).1.next_rule_id()
+    STORE.with(store_path(), HighlightTemplateStore::load, |_, s| s.next_rule_id())
 }
 
 /// Makes [`next_rule_id`] give ids above `used`: called with the biggest rule id of the Log Spaces read from `spaces.json`.
 pub fn reserve_rule_ids_above(used: RuleId) {
-    let mut g = STORE.lock().unwrap();
-    slot(&mut g).1.reserve_rule_ids_above(used);
+    STORE.with(store_path(), HighlightTemplateStore::load, |_, s| s.reserve_rule_ids_above(used));
 }
 
 #[cfg(test)]
