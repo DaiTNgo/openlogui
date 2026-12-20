@@ -458,7 +458,7 @@ fn scope_panel(w: Ws) -> View {
                     .gap_1p5()
                     .pl_2()
                     .cursor_pointer()
-                    .hover(|s| s.bg(crate::colors::fg_over(alpha::HOVER_OVERLAY)))
+                    .hover(|s| s.bg(crate::kit::colors::fg_over(alpha::HOVER_OVERLAY)))
                     .accessibility_label(c.name.clone())
                     .test_id(&format!("scol-{key}"))
                     .child({

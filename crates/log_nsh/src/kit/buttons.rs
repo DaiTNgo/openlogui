@@ -199,8 +199,7 @@ fn text_btn_with(label: impl IntoReactive<SharedString>, id: impl AsRef<str>, op
         Some(open) => b.has_popup(true).expanded(move || Some(open())),
         None => b,
     };
-    // `Button` has no focus events: the wrapper tells the note the focus came and went.
-    pressable().flex_none().flex_row().rounded_md().on_focus(move || on(true)).on_blur(move || off(false)).child(b.on_press(press).child(ui(label).text_xs().text_color(theme().primary)))
+    pressable().flex_row().rounded_md().child(b.on_press(press).child(ui(label).text_xs().text_color(theme().primary)))
 }
 
 /// A button of the status-bar note (Undo, or the note's action): the box of [`text_btn`], but `content` is its own
@@ -208,7 +207,8 @@ fn text_btn_with(label: impl IntoReactive<SharedString>, id: impl AsRef<str>, op
 /// left it, so the note does not hide under it (WCAG 2.2.1).
 pub(crate) fn note_btn(id: impl AsRef<str>, held: impl Fn(bool) + Clone + 'static, press: impl Fn() + 'static, content: impl IntoElement) -> View {
     let (on, off) = (held.clone(), held);
-    pressable().flex_row().rounded_md().child(
+    // `Button` has no focus events: the wrapper tells the note the focus came and went.
+    pressable().flex_none().flex_row().rounded_md().on_focus(move || on(true)).on_blur(move || off(false)).child(
         button()
             .flex_row()
             .gap_1p5()

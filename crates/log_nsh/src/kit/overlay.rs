@@ -6,7 +6,7 @@
 //! user leaves it. The look stays the card's own (`dialog_surface`-like views): the `Popover` has none.
 
 use crate::kit::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use nsh_core::element::StyleRefinement;
 use nsh_base::theme;
 use nsh_base::{PopoverElement, PopoverEvent, popover};
