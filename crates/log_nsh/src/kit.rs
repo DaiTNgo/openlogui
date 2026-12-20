@@ -1158,3 +1158,50 @@ mod tests {
 
     // The repeated-control builders read `theme()`, which needs the engine thread: tests/views build them in the app.
 }
+
+// ----- small look-alike buttons (cleanup ticket 04) ----------------------------
+
+/// A small square icon button inside a row or tab (the dock's pin / more / close, a tab's ×): `box_px` square,
+/// `rounded_md`, the stronger hover ground (it shows over the row's own HOVER). The nsh-base `Button` fills it
+/// and owns the press, the keyboard focus and the label screen readers hear. A tooltip is added by the caller.
+pub(crate) fn small_icon_btn(path: Icon, box_px: f32, icon_px: f32, color: impl Into<AdaptiveColor>, label: &'static str, id: impl AsRef<str>, press: impl Fn() + 'static) -> View {
+    view()
+        .w(px(box_px))
+        .h(px(box_px))
+        .flex_none()
+        .flex_row()
+        .rounded_md()
+        .hover_in_hover_bg()
+        .child(
+            button()
+                .size_full()
+                .flex_row()
+                .items_center()
+                .justify_center()
+                .rounded_md()
+                .cursor_pointer()
+                .focus_visible(|s| s.bg(theme().accent))
+                .accessibility_label(label)
+                .test_id(id.as_ref())
+                .on_press(press)
+                .child(icon(path, icon_px).text_color(color.into())),
+        )
+}
+
+/// [`text_btn`] with the text in `color` (Save primary, Cancel muted, Delete destructive) and `py_0p5()`, the
+/// box of the Log Formats page's buttons.
+pub(crate) fn text_btn_in(label: &'static str, id: impl AsRef<str>, color: impl Into<AdaptiveColor>, press: impl Fn() + 'static) -> View {
+    pressable().flex_row().rounded_md().child(
+        button()
+            .flex_row()
+            .items_center()
+            .px_1p5()
+            .py_0p5()
+            .rounded_md()
+            .cursor_pointer()
+            .focus_visible(|s| s.bg(theme().accent))
+            .test_id(id.as_ref())
+            .on_press(press)
+            .child(ui(label).text_xs().text_color(color.into())),
+    )
+}

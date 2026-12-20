@@ -144,7 +144,7 @@ fn set_default(w: Ws, key: &FormatKey, t: &Template, on: bool, format_name: &str
 // ─── The page ────────────────────────────────────────────────────────────────
 
 fn small_btn(label: &'static str, id: String, color: AdaptiveColor, press: impl Fn() + 'static) -> View {
-    pressable().px_1p5().py_0p5().rounded_md().test_id(&id).on_press(press).child(ui(label).text_xs().text_color(color))
+    text_btn_in(label, id, color, press)
 }
 
 /// One entry of the Log Formats page: `head` (its name, tag, text and Edit…) with its Highlight Templates under it.
@@ -165,6 +165,7 @@ pub(crate) fn entry(w: Ws, key: FormatKey, name: String, head: View) -> View {
         .child(section(w, key, name))
 }
 
+/// Kept: not a heading builder but the whole section block (heading via `kit::cap`, list, buttons).
 /// The "Highlight Templates" section of the entry `key` (called `format_name` in sentences).
 fn section(w: Ws, key: FormatKey, format_name: String) -> View {
     let counts = computed(move || follower_counts(w));

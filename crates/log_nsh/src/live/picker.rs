@@ -554,6 +554,7 @@ pub(crate) fn rescan(w: Ws, id: u64) {
     }
 }
 
+// Kept: `p_3p5`, no wrap setting; `compare/picker::note` has `p_2p5` and wraps, `commands/tab::note` is a tinted banner.
 fn note(t: impl Into<SharedString>, color: AdaptiveColor) -> View {
     view().p_3p5().child(text(t.into()).font_family(sans()).text_xs().text_color(color))
 }

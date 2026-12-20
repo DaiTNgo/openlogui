@@ -2252,6 +2252,7 @@ fn setting_row(w: Ws, page: &str, st: &Setting) -> View {
         .child(control)
 }
 
+/// Kept: a bordered drop-down (value + ▾), not a flat button; no other builder has this box.
 /// A small button that opens a menu, saying what is picked.
 fn pick_btn(label: String, id: String, items: impl Fn() -> Vec<MenuItem> + 'static) -> View {
     pressable()

@@ -112,6 +112,7 @@ fn btn(w: Ws, path: nsh_icon::Icon, label: impl Into<SharedString>, id: String, 
         .child(icon(path, size::ICON_SM).text_color(theme().muted_foreground))
 }
 
+/// Kept beside `kit::small_icon_btn`: its press needs the pointer position (`PressEvent`) to place the menu.
 /// The place icon of group `k` in the Bottom View: it opens the places
 /// menu. A group is dragged by its tabs (`grip`), not by this.
 fn place_btn(w: Ws, k: FpTab) -> View {

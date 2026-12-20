@@ -28,6 +28,7 @@ fn kbd(k: String) -> View {
     view().child(mono(k).text_xs().text_color(theme().faint()))
 }
 
+/// Kept: faint caps with a rule to the edge; the other section titles differ in size, color and anchor.
 /// A section: its heading in capitals, a thin line to the edge, then its rows.
 fn section(title: &'static str, rows: Vec<View>) -> View {
     let heading = view()
