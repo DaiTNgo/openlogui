@@ -11,4 +11,10 @@
 - Run it next to `check_core_deps.sh` (same place they are called from, CI if any).
 - One line in `AGENTS.md`: "A new `log_nsh` file goes into its area folder (ADR NNNN)".
 
-- [ ] Script passes on main and fails on a test file added at the top
+- [x] Script passes on the branch and fails on a test file added at the top (checked with `foo_ui.rs`)
+- [ ] Run next to `check_core_deps.sh` in CI (no CI file here; the guard is cheap, no cargo)
+- [ ] `pub mod` in feature `mod.rs` and `std::fs` outside `store.rs` fail (report-only until tickets 05 / 07)
+
+## Comments
+
+`scripts/check_layout.sh` (branch `layout-guards`, after `layout-03`) ticks all checks except the two report-only ones. Output today: 16 feature `mod.rs` files declare `pub mod` (ticket 05); 42 files outside `store.rs` use `std::fs` (R7). Known suffix files listed in `scripts/layout_allowlist.txt`: `devices/adb_server_ui.rs`, `devices/adb_tab.rs`, `live/logcat_advanced_ui.rs`, `live/terminal_ui.rs`. No top-level strays, no non-`.rs` files, no `utils`-like folders, no folder deeper than `feature/role/`. `AGENTS.md` has the Layout line. `crate::ws` from `state.rs` is checked by `feature_graph.py`.
