@@ -983,7 +983,7 @@ fn field_bar(w: Ws) -> View {
         .child(
             input()
                 .flex_1()
-                .font_family(SANS)
+                .font_family(sans())
                 .text_sm()
                 .placeholder("Run a command…")
                 .label("Run a command")

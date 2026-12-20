@@ -1213,7 +1213,7 @@ fn main(w: Ws, page: String, get: impl Fn() -> Draft + Clone + 'static) -> View 
                 .flex_row()
                 .gap_3p5()
                 .items_end()
-                .child(label_input("Name", field_box().w(px(NAME_W)).font_family(SANS).label("Name").value(move || g1().name).on_change(move |t: &str| edit(w, &pn, |d| d.name = t.to_string())).test_id("format-name")).w(px(NAME_W)))
+                .child(label_input("Name", field_box().w(px(NAME_W)).font_family(sans()).label("Name").value(move || g1().name).on_change(move |t: &str| edit(w, &pn, |d| d.name = t.to_string())).test_id("format-name")).w(px(NAME_W)))
                 .child(
                     label_input(
                         "Applies on its own to files named",

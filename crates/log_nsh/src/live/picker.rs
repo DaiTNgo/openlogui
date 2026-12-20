@@ -554,7 +554,7 @@ pub(crate) fn rescan(w: Ws, id: u64) {
 }
 
 fn note(t: impl Into<SharedString>, color: AdaptiveColor) -> View {
-    view().p_3p5().child(text(t.into()).font_family(SANS).text_xs().text_color(color))
+    view().p_3p5().child(text(t.into()).font_family(sans()).text_xs().text_color(color))
 }
 
 /// A Device not connected yet, in place of its folder: the steps of
@@ -589,7 +589,7 @@ fn connecting(w: Ws, name: &str) -> Option<View> {
         let again = n.clone();
         let settings = n.clone();
         return Some(
-            card.child(text(why).font_family(SANS).text_xs().text_color(theme().destructive).test_id("pk-connect-error")).child(
+            card.child(text(why).font_family(sans()).text_xs().text_color(theme().destructive).test_id("pk-connect-error")).child(
                 view()
                     .flex_row()
                     .gap_2()

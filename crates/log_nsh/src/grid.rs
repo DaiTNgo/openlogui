@@ -949,7 +949,7 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
             .border_r(px(1.0))
             .border_color(theme().color("cell-line").unwrap())
             .child(cap(name).flex_shrink(1.0).min_w(px(0.0)).truncate())
-            .child(text(tag).font_family(SANS).text_xs().text_color(theme().color("faint").unwrap()));
+            .child(text(tag).font_family(sans()).text_xs().text_color(theme().color("faint").unwrap()));
         match w {
             Some(w) => v.w(px(w)).flex_none(),
             None => v.flex_1(),

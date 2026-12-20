@@ -120,7 +120,8 @@ fn all_names_are_the_names_set_and_unique() {
 
 /// The built-in theme files (`assets/themes/*.json`, nsh's `cssVars` format): each parses with nothing
 /// ignored, and writes every name of `all_names()` (the 31 shadcn ones and the app's) in BOTH halves, and in
-/// the half of each extra variant. A name missing from a file would be nsh's default color in the window.
+/// the half of each extra variant (as a hex, or as an expression of other tokens for the derived ones, see
+/// `derived` in `tests/gen_themes.rs`). A name missing from a file would be nsh's default color in the window.
 #[test]
 fn every_built_in_file_sets_every_name_in_both_halves() {
     use log_nsh::themes::{BUILT_IN, Catalog};
@@ -134,8 +135,9 @@ fn every_built_in_file_sets_every_name_in_both_halves() {
         let Some(o) = o else { return bad.push(format!("{file}: no {what}")) };
         for n in &names {
             match o.get(n).and_then(|v| v.as_str()) {
-                Some(v) if v.starts_with('#') => {}
-                _ => bad.push(format!("{file}: {what}.{n} is not a #hex color")),
+                // A hex, or what `tests/gen_themes.rs` writes for a derived token: `var(--x)` or an oklab `color-mix` of two.
+                Some(v) if v.starts_with('#') || v.starts_with("var(--") || v.starts_with("color-mix(in oklab, var(--") => {}
+                _ => bad.push(format!("{file}: {what}.{n} is not a #hex color, a var(--x) or a color-mix of two")),
             }
         }
         assert_eq!(o.len(), names.len(), "{file}: {what} holds names all_names() does not list");

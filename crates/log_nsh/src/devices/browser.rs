@@ -409,12 +409,12 @@ fn off(w: Ws, name: String) -> View {
     let (a, b) = (name.clone(), name.clone());
     let mut c = super::tab::card().test_id("dev-browser-off").child(ui(format!("{name} · Browser")).font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground)).child(
         text("Not connected. The tabs of the browser show once it is. Start Chrome or Edge with a remote debugging port, or press Open a browser in Settings.")
-            .font_family(SANS)
+            .font_family(sans())
             .text_xs()
             .text_color(theme().color("fg-2").unwrap()),
     );
     if !error.is_empty() {
-        c = c.child(text(format!("Last try: {error}")).font_family(SANS).text_xs().text_color(theme().destructive).test_id("dev-error"));
+        c = c.child(text(format!("Last try: {error}")).font_family(sans()).text_xs().text_color(theme().destructive).test_id("dev-error"));
     }
     super::tab::centered(
         c.child(
@@ -501,7 +501,7 @@ fn connected(w: Ws, name: String) -> View {
         let mut v = view().pb_1p5().opacity(if conn == Conn::Lost { alpha::DIM } else { 1.0 }).test_id("dev-browser-tabs");
         v = v.child(cap("TABS").px(px(LIST_PAD_X)).py_1p5());
         if pages.is_empty() {
-            v = v.child(text("No tab is open in the browser.").font_family(SANS).text_xs().text_color(theme().color("faint").unwrap()).px(px(LIST_PAD_X)).py_1p5().test_id("dev-browser-no-tabs"));
+            v = v.child(text("No tab is open in the browser.").font_family(sans()).text_xs().text_color(theme().color("faint").unwrap()).px(px(LIST_PAD_X)).py_1p5().test_id("dev-browser-no-tabs"));
         }
         for r in &pages {
             v = v.child(tab_row(w, &n, r));

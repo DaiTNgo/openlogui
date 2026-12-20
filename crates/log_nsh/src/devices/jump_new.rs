@@ -132,10 +132,10 @@ fn body(w: Ws, target: &str) -> View {
                 )
                 .child(dynamic(ways))
                 .child(dynamic(move || match err.get() {
-                    Some(text_) => view().test_id("set-newjump-error").child(text(text_).font_family(SANS).text_xs().text_color(theme().destructive)),
+                    Some(text_) => view().test_id("set-newjump-error").child(text(text_).font_family(sans()).text_xs().text_color(theme().destructive)),
                     None => view(),
                 }))
-                .child(text("Saved as its own Device, like any other; it is this Device's Jump Server once you have saved this form.").font_family(SANS).text_xs().text_color(theme().color("hint").unwrap()))
+                .child(text("Saved as its own Device, like any other; it is this Device's Jump Server once you have saved this form.").font_family(sans()).text_xs().text_color(theme().color("hint").unwrap()))
                 .child(
                     view()
                         .flex_row()

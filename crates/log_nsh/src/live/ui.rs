@@ -117,7 +117,7 @@ fn strip(text_: String, glyph: &'static str, amber: bool, id: &str, acts: Vec<Vi
             text(text_)
                 .flex_1()
                 .min_w(px(0.0))
-                .font_family(SANS)
+                .font_family(sans())
                 .text_xs()
                 .text_color(fg)
                 .truncate(),

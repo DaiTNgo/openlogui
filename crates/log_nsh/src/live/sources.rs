@@ -527,7 +527,7 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
     }
     let mut v = view().pb_1().test_id(&format!("live-sources-device-{}", g.device)).child(head);
     for (k, note) in g.notes.iter().enumerate() {
-        v = v.child(view().px_2p5().py_0p5().test_id(&format!("live-sources-note-{}-{k}", g.device)).child(text(note.clone()).font_family(SANS).text_xs().text_color(theme().color("hint").unwrap())));
+        v = v.child(view().px_2p5().py_0p5().test_id(&format!("live-sources-note-{}-{k}", g.device)).child(text(note.clone()).font_family(sans()).text_xs().text_color(theme().color("hint").unwrap())));
     }
     for (name, label) in g.files {
         let (n_box, n_press) = (name.clone(), name.clone());
@@ -558,11 +558,11 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
         v = v.child(row);
         // The processes of a Logcat of apps, under it: they start and die while it is read.
         if let Some(procs) = running {
-            v = v.child(view().pr_2p5().pl(px(sp::LG + size::ICON + sp::MD)).py_0p5().test_id(&format!("live-source-processes-{name}")).child(text(procs).font_family(SANS).text_xs().text_color(theme().color("hint").unwrap())));
+            v = v.child(view().pr_2p5().pl(px(sp::LG + size::ICON + sp::MD)).py_0p5().test_id(&format!("live-source-processes-{name}")).child(text(procs).font_family(sans()).text_xs().text_color(theme().color("hint").unwrap())));
         }
         // What its lines lack or what the device left out of them.
         for (k, note) in file_notes.into_iter().enumerate() {
-            v = v.child(view().pr_2p5().pl(px(sp::LG + size::ICON + sp::MD)).py_0p5().test_id(&format!("live-source-note-{name}-{k}")).child(text(note).font_family(SANS).text_xs().text_color(theme().color("hint").unwrap())));
+            v = v.child(view().pr_2p5().pl(px(sp::LG + size::ICON + sp::MD)).py_0p5().test_id(&format!("live-source-note-{name}-{k}")).child(text(note).font_family(sans()).text_xs().text_color(theme().color("hint").unwrap())));
         }
     }
     v

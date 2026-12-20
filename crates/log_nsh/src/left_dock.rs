@@ -275,7 +275,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
     let v = view().py_1().test_id("sidebar");
     let (rows, shown) = match tree {
         Tree::Empty(msg) => {
-            return v.child(text(msg).font_family(SANS).text_xs().line_height(px(NOTE_LINE_H)).text_color(theme().color("faint").unwrap()).px_3p5().pt_2p5().test_id("spaces-empty"));
+            return v.child(text(msg).font_family(sans()).text_xs().line_height(px(NOTE_LINE_H)).text_color(theme().color("faint").unwrap()).px_3p5().pt_2p5().test_id("spaces-empty"));
         }
         Tree::Rows(rows, shown) => (rows, shown),
     };
