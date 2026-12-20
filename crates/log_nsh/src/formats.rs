@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 /// The built-in formats: (id, name, template, globs).
-pub const BUILT_IN: [(&str, &str, &str, &str); 14] = [
+pub const BUILT_IN: [(&str, &str, &str, &str); 15] = [
     (
         "builtin-spring-boot",
         "Spring Boot",
@@ -48,7 +48,12 @@ pub const BUILT_IN: [(&str, &str, &str, &str); 14] = [
     // OTLP JSON Lines, read as telemetry by the built-in reader (`log_core::telemetry::otlp`). No glob: a
     // file whose first line is OTLP is read as such whatever its format.
     (OTLP_FORMAT_ID, "OTLP JSON Lines", "%{GREEDY:message}", ""),
+    // Raw: the whole line is the MESSAGE, no columns split off. No glob: it is chosen by hand for a Log Space or a file.
+    (RAW_FORMAT_ID, "raw", "%{GREEDY:message}", ""),
 ];
+
+/// The id of the built-in "raw" format.
+pub const RAW_FORMAT_ID: &str = "builtin-raw";
 
 /// The id of the built-in "OTLP JSON Lines" format.
 pub const OTLP_FORMAT_ID: &str = "builtin-otlp-json";
@@ -352,6 +357,7 @@ mod tests {
             r#"{"time":"2026-12-07T10:05:12Z","level":"INFO","msg":"ready","pid":1}"#,
             "2026-12-07T10:05:12.481Z\tWARN\thttp://localhost:3000/app.js:42\tcart {id: 7, items: Array(2)}",
             r#"{"resourceSpans":[]}"#,
+            "any text at all, in no layout",
         ];
         assert_eq!(samples.len(), BUILT_IN.len());
         for (b, s) in BUILT_IN.iter().zip(samples) {
