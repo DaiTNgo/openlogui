@@ -184,7 +184,7 @@ impl TemplateColor {
         }
     }
 
-    /// The color as `0xRRGGBB` for `tone` (pass `kit::pal::tone()` for the Theme in use).
+    /// The color as `0xRRGGBB` for `tone` (pass `colors::tone()` for the Theme in use).
     pub fn to_rgb(&self, tone: Tone) -> u32 {
         match *self {
             TemplateColor::Swatch(i) => HighlightColor::palette(RULE_HUES[i.min(RULE_HUES.len() - 1)], Shade::Medium).rgb(tone),
@@ -454,7 +454,7 @@ impl SpaceHighlights {
 
     /// [`SpaceHighlights::effective`] for the Theme in use.
     pub fn effective_now(&self, store: &HighlightTemplateStore) -> Vec<Rule> {
-        self.effective(store, crate::kit::pal::tone())
+        self.effective(store, crate::colors::tone())
     }
 
     /// Whether rule `id` is switched on in this Log Space.

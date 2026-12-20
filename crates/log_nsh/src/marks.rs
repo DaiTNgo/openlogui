@@ -197,7 +197,7 @@ pub fn swatch(i: usize) -> HighlightColor {
 }
 
 pub fn paint_rgb(c: &HighlightColor) -> u32 {
-    c.rgb(crate::kit::pal::tone())
+    c.rgb(crate::colors::tone())
 }
 
 /// A value its copies share until one of them changes it (copy on write):

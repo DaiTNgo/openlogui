@@ -92,8 +92,7 @@ fn show(w: Ws, name: &str) -> bool {
         return true;
     }
     // The rebuild is driven by `tokens::apply` (`set_tokens`), which the window root reads.
-    crate::proto::apply(&t.tokens);
-    // The nsh Tokens beside `pal` (until ticket 18); light = dark until ticket 21.
+    // Light = dark until ticket 21.
     crate::tokens::apply(&t.tokens, &t.tokens);
     w.theme.shown.set(name.to_string());
     true

@@ -8,6 +8,7 @@
 //! lists the Reader Plugins (`plugins_ui`); Terminal commands lists the
 //! built-in / commands.
 
+use crate::colors;
 use crate::formats;
 use crate::kit::*;
 use crate::tokens::{c, cr};
@@ -894,7 +895,7 @@ fn keymap_page(w: Ws) -> View {
                         .border_b(px(1.0))
                         .border_color(rgb(c!(LINE_FAINT)))
                         .bg(move || rgb(if editing() { cr!(ACCENT_ROW) } else { cr!(BG) }))
-                        .hover(move |st| st.bg(move || if editing() { rgb(pal::hovered(cr!(ACCENT_ROW))) } else { pal::soft_hover_overlay() }))
+                        .hover(move |st| st.bg(move || if editing() { rgb(colors::hovered(cr!(ACCENT_ROW))) } else { colors::soft_hover_overlay() }))
                         .cursor_pointer()
                         .test_id(&format!("key-{}", c.id()))
                         .on_press(move || {

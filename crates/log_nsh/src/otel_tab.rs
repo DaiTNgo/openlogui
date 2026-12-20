@@ -15,6 +15,7 @@
 //! that thread (`Model::set_view`, `Model::choose`); nothing here locks the
 //! model or walks its spans (change `reader-plugins`, task 6.4).
 
+use crate::colors;
 use crate::kit::*;
 use crate::tokens::{self, c, cr};
 use crate::state::*;
@@ -1246,7 +1247,7 @@ fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View {
         .test_id(&format!("otel-bar-{n}"));
     bar_v = if r.open || r.kind != NodeKind::Span {
         // Open (no end yet), or a made-up row: a dashed outline.
-        bar_v.border_1().border_dashed().border_color(rgb(color)).bg(rgb(pal::tint(color, 0.15)))
+        bar_v.border_1().border_dashed().border_color(rgb(color)).bg(rgb(colors::tint(color, 0.15)))
     } else {
         bar_v.bg(rgb(color))
     };

@@ -609,6 +609,7 @@ mod tests {
 
     #[test]
     fn error_and_warn_marks_are_non_rgb_ids_mapped_to_theme_tokens() {
+        crate::probe::use_theme(&log_core::zed_theme::LOG_NSH_LIGHT);
         assert!(ERROR_MARK > 0xFF_FFFF);
         assert!(WARN_MARK > 0xFF_FFFF);
         assert_ne!(ERROR_MARK, WARN_MARK);

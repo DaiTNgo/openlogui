@@ -7,6 +7,7 @@
 //! Templates is `hl_template_store`; the list in force of the tab shown is
 //! `Ws::highlights_of` (see `agent_group`) and `FilterHl::change_hl`.
 
+use crate::colors;
 use crate::hl_template::{FormatKey, HlRule, Source, SpaceHighlights, Template, TemplateChanged, TemplateId, from_clipboard_text, same_list, to_clipboard_text};
 use crate::hl_template_store::{self as templates, DeletedTemplate};
 use crate::kit::*;
@@ -295,7 +296,7 @@ fn notice_row(w: Ws, n: TemplateChanged) -> View {
         .px_2()
         .py_1()
         .rounded_md()
-        .bg(rgb(pal::tint(c!(ACCENT), 0.12)))
+        .bg(rgb(colors::tint(c!(ACCENT), 0.12)))
         .test_id("hl-template-changed")
         .child(ui(format!("“{}” changed", n.name)).text_xs().text_color(rgb(c!(FG))).mr_1p5())
         .child(text_btn(move || SharedString::from(if fh.diff_open.get() { "Hide differences" } else { "See differences" }), "hl-diff", move || fh.diff_open.set(!fh.diff_open.get_untracked())))
@@ -356,7 +357,7 @@ fn diff_row(w: Ws, r: &HlRule, button: Option<&'static str>, here: Option<String
         .gap_1p5()
         .px_2()
         .test_id(&format!("hl-diff-{id}"))
-        .child(view().w(px(size::ICON_SM)).h(px(size::ICON_SM)).rounded_sm().flex_none().bg(rgb(r.color.to_rgb(pal::tone()))))
+        .child(view().w(px(size::ICON_SM)).h(px(size::ICON_SM)).rounded_sm().flex_none().bg(rgb(r.color.to_rgb(colors::tone()))))
         .child(mono(r.text.clone()).flex_1().min_w(px(0.0)).truncate().text_color(rgb(c!(FG))));
     if let Some(h) = here {
         row = row.label(format!("Here: {h}"));
@@ -585,7 +586,7 @@ pub fn paste(w: Ws, replace: bool) {
     spawn(async move {
         let text = text.await;
         let cols = fh.columns.get_untracked();
-        let pasted = from_clipboard_text(&text, &cols, pal::tone(), &mut || templates::next_rule_id());
+        let pasted = from_clipboard_text(&text, &cols, colors::tone(), &mut || templates::next_rule_id());
         let skipped = pasted.skipped;
         let note = if skipped > 0 { format!("{} skipped", plural(skipped, "line")) } else { String::new() };
         if pasted.rules.is_empty() {

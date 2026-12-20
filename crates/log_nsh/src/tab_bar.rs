@@ -18,6 +18,7 @@
 //! or ends a call, or when a tab's sign comes or goes: the × of an Agent
 //! Tab, the chip's busy mark and the sign slot keep their room.
 
+use crate::colors;
 use crate::agent_group::{AgentGroup, GROUPS_MAX, group_colors};
 use crate::kit::*;
 use crate::tokens::c;
@@ -484,7 +485,7 @@ fn group_chip(w: Ws, g: &AgentGroup, count: usize, color: u32, lit: bool) -> Vie
         .relative()
         .cursor_pointer()
         .bg(rgb(if lit { c!(BG) } else { c!(CHROME) }))
-        .hover(move |s| s.bg(rgb(pal::hovered(if lit { c!(BG) } else { c!(CHROME) }))))
+        .hover(move |s| s.bg(rgb(colors::hovered(if lit { c!(BG) } else { c!(CHROME) }))))
         .border_r(px(1.0))
         .border_color(rgb(c!(LINE)))
         .label(says.clone())

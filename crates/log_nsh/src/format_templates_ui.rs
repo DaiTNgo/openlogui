@@ -17,6 +17,7 @@
 //!
 //! Entry point for others: [`follower_counts`].
 
+use crate::colors;
 use crate::formats;
 use crate::hl_template::{FormatKey, Template, TemplateId};
 use crate::hl_template_store as store;
@@ -294,7 +295,7 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
                         .flex_row()
                         .items_center()
                         .gap_2()
-                        .child(dot(r.color.to_rgb(pal::tone()), size::DOT))
+                        .child(dot(r.color.to_rgb(colors::tone()), size::DOT))
                         .child(mono(r.text.clone()).truncate().min_w(px(0.0)).text_xs()),
                 );
             }

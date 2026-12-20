@@ -55,7 +55,7 @@ pub fn row_ground(color: u32) -> u32 {
 
 /// [`row_ground`] on a page of color `bg`.
 pub fn row_ground_on(bg: u32, color: u32, dark: bool) -> u32 {
-    crate::kit::pal::blend(bg, color, if dark { ROW_ALPHA_DARK } else { ROW_ALPHA })
+    crate::colors::blend(bg, color, if dark { ROW_ALPHA_DARK } else { ROW_ALPHA })
 }
 
 /// A column the Filter can use, with its values and how many rows hold each.

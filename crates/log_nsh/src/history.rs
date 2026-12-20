@@ -14,6 +14,7 @@
 //! field: ↑↓ pick an entry, Enter uses it, Esc or a press outside closes it.
 //! While it is closed, the field's keys keep their meaning.
 
+use crate::colors;
 use crate::tokens::{c, cr};
 use crate::config_file::{esc, unesc};
 use crate::kit::*;
@@ -355,7 +356,7 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                     .pr_1()
                     .cursor_pointer()
                     .bg(move || rgb(if picked() { cr!(ACCENT_ROW) } else { cr!(BG) }))
-                    .hover(move |s| s.bg(move || if picked() { rgb(pal::hovered(cr!(ACCENT_ROW))) } else { pal::soft_hover_overlay() }))
+                    .hover(move |s| s.bg(move || if picked() { rgb(colors::hovered(cr!(ACCENT_ROW))) } else { colors::soft_hover_overlay() }))
                     .focusable(false)
                     .label(e.text.clone())
                     .test_id(&format!("{id}-item-{}", i + 1))

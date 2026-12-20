@@ -345,7 +345,7 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
             let mut v = view().absolute().left(px(0.0)).right(px(0.0)).top(px(0.0)).bottom(px(0.0));
             for (i, r) in rows.iter().enumerate() {
                 if let Some(c) = r.tint {
-                    v = v.child(stripe(8.0, BOX_W - 16.0, i, n, crate::kit::pal::blend(ground, c, 0.55)));
+                    v = v.child(stripe(8.0, BOX_W - 16.0, i, n, crate::colors::blend(ground, c, 0.55)));
                 }
                 match r.level {
                     2 => v = v.child(stripe(0.0, 5.0, i, n, c!(ERROR))),

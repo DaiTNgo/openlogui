@@ -12,7 +12,7 @@ use crate::cmd_ctx::{Ctx, acting};
 use crate::filter_hl::{ColInfo, Rule, RuleKind, parse_rule};
 use crate::hl_template::{SpaceHighlights, Template};
 use crate::hl_template_store::{self as templates, HighlightTemplateStore};
-use crate::kit::pal;
+use crate::colors;
 use crate::tokens::{c, cr};
 use crate::saved::{TabRef, ViewState, schedule_save};
 use crate::state::{Cols, GroupId, TabView, Undo, ViewId, Ws};
@@ -166,7 +166,7 @@ pub fn group_colors() -> [u32; GROUPS_MAX] {
     let hues = out.len();
     while out.len() < GROUPS_MAX {
         let base = out[out.len() % hues];
-        out.push(crate::ansi::readable(pal::blend(base, c!(FG), REPEAT_TOWARD_FG), bg));
+        out.push(crate::ansi::readable(colors::blend(base, c!(FG), REPEAT_TOWARD_FG), bg));
     }
     [out[0], out[1], out[2], out[3]]
 }

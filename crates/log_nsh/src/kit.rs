@@ -1,138 +1,16 @@
-//! The design's palette, icons and the small builders every part of the workspace uses.
+//! The design's icons, sizes and the small builders every part of the workspace uses.
+//!
+//! Colors are not here: every color of the UI is an nsh token of the Theme in use, read with
+//! `c!(NAME)` / `cr!(NAME)` (`tokens`). Colors carry meaning: red is for errors only, amber for
+//! warnings only, the accent blue for what can be pressed or is chosen; everything else is neutral
+//! or a hue that means none of those. Computed grounds (tints, hovers) are `colors`.
 
+use crate::colors;
 use crate::file::spans_of;
+use crate::tokens::c;
 use nsh_core::element::{ImageSrc, svg};
 use nsh_core::prelude::*;
 use std::rc::Rc;
-
-/// The workspace palette. Every color of the UI comes from here, named for
-/// what it means; the values come from the Theme in use
-/// (`log_core::zed_theme`), set by [`pal::apply`]. Colors carry meaning:
-/// red is for errors only, amber for warnings only, the accent blue for
-/// what can be pressed or is chosen; everything else is neutral or a hue
-/// that means none of those. Read a token with `pal::X`.
-pub(crate) mod pal {
-    use log_core::zed_theme::{LOG_NSH_LIGHT, Tokens};
-    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
-
-    /// One color token: `0xRRGGBB` (`BACKDROP*`: `0xRRGGBBAA`) of the Theme in use.
-    pub struct Token(AtomicU32);
-
-    impl Token {
-        pub const fn new(v: u32) -> Token {
-            Token(AtomicU32::new(v))
-        }
-        pub fn get(&self) -> u32 {
-            self.0.load(Relaxed)
-        }
-        fn set(&self, v: u32) {
-            self.0.store(v, Relaxed)
-        }
-    }
-
-    const fn tokens<const N: usize>(v: [u32; N]) -> [Token; N] {
-        let mut out = [const { Token::new(0) }; N];
-        let mut i = 0;
-        while i < N {
-            out[i] = Token::new(v[i]);
-            i += 1;
-        }
-        out
-    }
-
-    macro_rules! def_pal {
-        ($($name:ident = $v:expr),* $(,)?) => {
-            $(pub static $name: Token = Token::new(LOG_NSH_LIGHT.$name);)*
-            fn set_all(t: &Tokens) {
-                $($name.set(t.$name);)*
-            }
-        };
-    }
-    log_core::for_each_color_token!(def_pal);
-
-    /// The 16 ANSI colors of the Terminal (black, red, green, yellow, blue,
-    /// magenta, cyan, white, then the bright ones).
-    pub static ANSI: [Token; 16] = tokens(LOG_NSH_LIGHT.ANSI);
-    /// The same 16 as the ground of cells.
-    pub static ANSI_BG: [Token; 16] = tokens(LOG_NSH_LIGHT.ANSI_BG);
-    /// The ground and the text of each field of the Log Format editor, in template order.
-    pub static FIELD_BG: [Token; 7] = tokens(LOG_NSH_LIGHT.FIELD_BG);
-    pub static FIELD_FG: [Token; 7] = tokens(LOG_NSH_LIGHT.FIELD_FG);
-
-    static DARK: AtomicBool = AtomicBool::new(false);
-
-    /// Use `t` from now on. The caller builds the windows again (`theme_ui`).
-    pub fn apply(t: &Tokens) {
-        set_all(t);
-        for (tok, v) in ANSI.iter().zip(t.ANSI).chain(ANSI_BG.iter().zip(t.ANSI_BG)) {
-            tok.set(v);
-        }
-        for (tok, v) in FIELD_BG.iter().zip(t.FIELD_BG).chain(FIELD_FG.iter().zip(t.FIELD_FG)) {
-            tok.set(v);
-        }
-        DARK.store(t.dark, Relaxed);
-    }
-
-    /// The Theme in use is a dark one.
-    pub fn is_dark() -> bool {
-        DARK.load(Relaxed)
-    }
-
-    /// The Highlight Palette's tone for the Theme in use.
-    pub fn tone() -> log_core::palette::Tone {
-        if is_dark() { log_core::palette::Tone::Dark } else { log_core::palette::Tone::Light }
-    }
-
-    /// `ACCENT` at `alpha` (0..=255), for a ground laid over others.
-    pub fn accent_a(alpha: u32) -> u32 {
-        (ACCENT.get() << 8) | (alpha & 0xFF)
-    }
-
-    /// A fully clear ground (`0x00000000`), so callers never write `rgba(0)`.
-    pub fn clear() -> nsh_core::color::Rgba {
-        nsh_core::color::rgba(0)
-    }
-
-    /// `color` at `alpha` laid over whatever ground is behind it. Unlike a solid HOVER, it differs from every
-    /// ground (BG, DOCK, CHROME, WELL, a selected row) by the same step, so a hover never vanishes into one.
-    pub fn overlay(color: u32, alpha: f32) -> nsh_core::color::Rgba {
-        nsh_core::color::rgba((color << 8) | (alpha * 255.0).round() as u32)
-    }
-
-    /// The ground under the pointer on anything that can be pressed (`HoverBg`).
-    pub fn hover_overlay() -> nsh_core::color::Rgba {
-        overlay(FG.get(), super::alpha::HOVER_OVERLAY)
-    }
-
-    /// The softer one, for the rows of a dense list (`HoverSoft`).
-    pub fn soft_hover_overlay() -> nsh_core::color::Rgba {
-        overlay(FG.get(), super::alpha::SOFT_HOVER_OVERLAY)
-    }
-
-    /// A row's ground under the pointer: its own ground a little darker
-    /// (lighter on a dark Theme), so a chosen or painted row keeps its color.
-    pub fn hovered(ground: u32) -> u32 {
-        blend(ground, FG.get(), super::alpha::ROW_HOVER_BLEND)
-    }
-
-    /// A button's ground under the pointer when it sits on a row or tab
-    /// that already shows HOVER: HOVER a step darker (lighter on a dark
-    /// Theme), so the button stands out from the row around it.
-    pub fn hover_in_hover() -> u32 {
-        blend(HOVER.get(), FG.get(), super::alpha::HOVER_STRONG)
-    }
-
-    /// `color` laid over BG at `alpha` (0..1): a lighter ground of the same hue.
-    pub fn tint(color: u32, alpha: f32) -> u32 {
-        blend(BG.get(), color, alpha)
-    }
-
-    /// `over` laid on `base` at `alpha` (0..1), mixed in sRGB.
-    pub fn blend(base: u32, over: u32, alpha: f32) -> u32 {
-        use nsh_core::color::rgb;
-        u32::from(rgb(base).blend(rgb(over).alpha(alpha))) >> 8
-    }
-}
 
 /// Icon paths of the design (16×16 viewBox, stroked).
 pub(crate) mod ic {
@@ -187,7 +65,7 @@ pub(crate) const SANS: &str = "IBM Plex Sans, system-ui";
 
 /// The data font the user chose (Settings › Appearance › Data Font and Data
 /// Font Size): the family of the log rows and of every monospace text, and
-/// the size of the log rows. Process-wide, like [`pal`]: it is set when the
+/// the size of the log rows. Process-wide: it is set when the
 /// setting changes (`settings::apply`), and the windows build their content
 /// again to show it.
 pub(crate) mod data_font {
@@ -269,7 +147,7 @@ pub(crate) fn mono_family() -> SharedString {
 
 // ----- length & alpha tokens -------------------------------------------------
 // Every length, font weight and opacity of the UI comes from these, as every
-// color comes from `pal`: `sp` for gaps and padding, the `rounded_*`
+// color comes from the tokens (`c!`): `sp` for gaps and padding, the `rounded_*`
 // builders for corners, `size` for the boxes of controls and shared bar/row heights, the
 // `text_*` builders for text (`font` keeps glyph metrics), `alpha` for opacities
 // and blend ratios. All lengths are in points.
@@ -379,11 +257,11 @@ pub(crate) mod font {
 /// Opacity, tint/blend ratios and scrollbar thumb percentage tokens.
 #[allow(dead_code)]
 pub(crate) mod alpha {
-    /// Blend ratio of `FG` over a row's own ground under the pointer (`pal::hovered`).
+    /// Blend ratio of `FG` over a row's own ground under the pointer (`colors::hovered`).
     pub const ROW_HOVER_BLEND: f32 = 0.045;
-    /// `FG` laid over the ground under the pointer (`pal::hover_overlay`): about what the solid HOVER was on BG.
+    /// `FG` laid over the ground under the pointer (`colors::hover_overlay`): about what the solid HOVER was on BG.
     pub const HOVER_OVERLAY: f32 = 0.11;
-    /// The same for a dense list's rows (`pal::soft_hover_overlay`).
+    /// The same for a dense list's rows (`colors::soft_hover_overlay`).
     pub const SOFT_HOVER_OVERLAY: f32 = 0.055;
     /// Stronger hover blend over colored tabs or chips.
     pub const HOVER_STRONG: f32 = 0.12;
@@ -393,7 +271,7 @@ pub(crate) mod alpha {
     pub const FAINT: f32 = 0.35;
     /// Muted control opacity when clean/unchanged.
     pub const MUTED: f32 = 0.40;
-    /// Search match highlight tint (`pal::tint`).
+    /// Search match highlight tint (`colors::tint`).
     pub const MATCH: f32 = 0.40;
     /// Dimmed Secondary/Unavailable item opacity.
     pub const DIM: f32 = 0.45;
@@ -401,7 +279,7 @@ pub(crate) mod alpha {
     pub const ROW_PAINT: f32 = 0.45;
     /// Disabled control or stale preview opacity.
     pub const DISABLED: f32 = 0.55;
-    /// Current Search match highlight tint (`pal::tint`).
+    /// Current Search match highlight tint (`colors::tint`).
     pub const MATCH_CURRENT: f32 = 0.55;
     /// Switched-off rule or invalid-submit button opacity.
     pub const INACTIVE: f32 = 0.60;
@@ -422,12 +300,12 @@ pub(crate) mod alpha {
 
 /// A fully clear ground (`rgba(0)`), for controls that paint no fill while idle or off.
 pub(crate) fn no_ground() -> Rgba {
-    pal::clear()
+    rgba(0)
 }
 
-/// [`pal::ACCENT_SOFT`] when `on`, and [`no_ground`] when off.
+/// `ACCENT_SOFT` when `on`, and [`no_ground`] when off.
 pub(crate) fn soft_ground(on: bool) -> Rgba {
-    if on { rgb(pal::ACCENT_SOFT.get()) } else { no_ground() }
+    if on { rgb(c!(ACCENT_SOFT)) } else { no_ground() }
 }
 
 // ----- small builders -------------------------------------------------------
@@ -461,11 +339,11 @@ pub(crate) fn cap(s: impl IntoReactive<SharedString>) -> Text {
         .font_family(SANS)
         .text_xs()
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(rgb(pal::MUTED.get()))
+        .text_color(rgb(c!(MUTED)))
         .whitespace_nowrap()
 }
 
-/// A section caption (`text_xs()`, `FontWeight::SEMIBOLD`, `pal::MUTED`).
+/// A section caption (`text_xs()`, `FontWeight::SEMIBOLD`, `MUTED`).
 #[allow(dead_code)]
 pub(crate) fn section_cap(title: impl IntoReactive<SharedString>) -> Text {
     cap(title)
@@ -473,7 +351,7 @@ pub(crate) fn section_cap(title: impl IntoReactive<SharedString>) -> Text {
 
 /// A 1 px vertical separator of the bars.
 pub(crate) fn vsep() -> View {
-    view().w(px(1.0)).h(px(size::SEP_H)).mx_1p5().bg(rgb(pal::SEP.get()))
+    view().w(px(1.0)).h(px(size::SEP_H)).mx_1p5().bg(rgb(c!(SEP)))
 }
 
 pub(crate) fn spacer() -> View {
@@ -500,7 +378,7 @@ pub(crate) fn icon_btn(path: &'static str, label: &'static str, id: &'static str
         .label(label)
         .test_id(id)
         .on_press(press)
-        .child(icon(path, size::ICON).text_color(move || rgb(if on_fg() { pal::ACCENT.get() } else { pal::MUTED.get() })))
+        .child(icon(path, size::ICON).text_color(move || rgb(if on_fg() { c!(ACCENT) } else { c!(MUTED) })))
 }
 
 /// A toggle of the status bar and the dock footers: no ground while on, only
@@ -517,7 +395,7 @@ pub(crate) fn bar_btn(path: &'static str, label: impl IntoReactive<SharedString>
         .label(label)
         .test_id(id)
         .on_press(press)
-        .child(icon(path, size::ICON).text_color(move || rgb(if on() { pal::ACCENT.get() } else { pal::MUTED.get() })))
+        .child(icon(path, size::ICON).text_color(move || rgb(if on() { c!(ACCENT) } else { c!(MUTED) })))
 }
 
 /// A `size`-point square checkbox: ticked, it is filled with `color` and
@@ -529,11 +407,11 @@ pub(crate) fn checkbox(ticked: bool, size: f32, color: u32, mark: &'static str) 
         .flex_none()
         .rounded_sm()
         .border_1()
-        .border_color(rgb(if ticked { color } else { pal::CONTROL_EDGE.get() }))
-        .bg(rgb(if ticked { color } else { pal::BG.get() }))
+        .border_color(rgb(if ticked { color } else { c!(CONTROL_EDGE) }))
+        .bg(rgb(if ticked { color } else { c!(BG) }))
         .items_center()
         .justify_center()
-        .child(icon(mark, (size - sp::XS).max(0.0)).text_color(rgb(pal::BG.get())).opacity(if ticked { 1.0 } else { 0.0 }))
+        .child(icon(mark, (size - sp::XS).max(0.0)).text_color(rgb(c!(BG))).opacity(if ticked { 1.0 } else { 0.0 }))
 }
 
 /// A switch of the Columns and Settings panels.
@@ -543,7 +421,7 @@ pub(crate) fn switch(on: bool) -> View {
         .w(px(size::SWITCH_W))
         .h(px(size::SWITCH_H))
         .rounded_full()
-        .bg(rgb(if on { pal::ACCENT.get() } else { pal::TRACK_OFF.get() }))
+        .bg(rgb(if on { c!(ACCENT) } else { c!(TRACK_OFF) }))
         .relative()
         .child(
             view()
@@ -553,7 +431,7 @@ pub(crate) fn switch(on: bool) -> View {
                 .w(px(size::SWITCH_THUMB))
                 .h(px(size::SWITCH_THUMB))
                 .rounded_full()
-                .bg(rgb(pal::BG.get())),
+                .bg(rgb(c!(BG))),
         )
 }
 
@@ -587,7 +465,7 @@ pub(crate) fn spaced(n: usize) -> String {
 
 /// Text with Syntax Color: stretches of it in the color of their token.
 pub(crate) fn colored(line: &str, size: f32) -> Text {
-    let mut out = mono("").text_size(px(size)).text_color(rgb(pal::SYN_TEXT.get()));
+    let mut out = mono("").text_size(px(size)).text_color(rgb(c!(SYN_TEXT)));
     let mut at = 0usize;
     for s in spans_of(line) {
         if s.start > at {
@@ -606,7 +484,8 @@ pub(crate) fn colored(line: &str, size: f32) -> Text {
 /// over the content's edge, faint until the pointer is on it. It shows while
 /// the view scrolls (and while the pointer is on it), then fades away.
 pub(crate) mod bars {
-    use super::{alpha, pal, size};
+    use super::{alpha, size};
+    use crate::tokens::c;
     use nsh_base::{ScrollbarEntrance, ScrollbarLook, ScrollbarMode, ScrollbarMotion, ScrollbarTheme};
     use nsh_core::prelude::*;
 
@@ -633,7 +512,7 @@ pub(crate) mod bars {
 
     /// The thumb: a pill, faint, darker under the pointer and while dragged.
     pub(crate) fn thumb_class() -> String {
-        let c = format!("#{:06X}", pal::SCROLL_THUMB.get());
+        let c = format!("#{:06X}", c!(SCROLL_THUMB));
         let (idle, hover, active) = (alpha::THUMB_IDLE_PCT, alpha::THUMB_HOVER_PCT, alpha::THUMB_ACTIVE_PCT);
         format!("w-full h-full rounded-full bg-[{c}]/{idle} hover:bg-[{c}]/{hover} active:bg-[{c}]/{active} transition-colors duration-150")
     }
@@ -642,7 +521,7 @@ pub(crate) mod bars {
     /// see-through so the error, warning and match marks stay visible beneath it.
     #[allow(dead_code)]
     pub(crate) fn ruler_thumb_class() -> String {
-        let c = format!("#{:06X}", pal::SCROLL_THUMB.get());
+        let c = format!("#{:06X}", c!(SCROLL_THUMB));
         let (idle, border, hover, active) = (
             alpha::RULER_IDLE_PCT,
             alpha::RULER_BORDER_PCT,
@@ -694,7 +573,7 @@ pub(crate) fn plural<N: std::fmt::Display + PartialEq + From<u8>>(n: N, word: &s
 /// The HOVER ground under the pointer, on anything that can be pressed.
 pub(crate) trait HoverBg: Interactive {
     fn hover_bg(self) -> Self {
-        self.hover(|s| s.bg(pal::hover_overlay()))
+        self.hover(|s| s.bg(colors::hover_overlay()))
     }
 }
 
@@ -703,7 +582,7 @@ impl<T: Interactive> HoverBg for T {}
 /// The softer ground under the pointer, for the rows of a dense list.
 pub(crate) trait HoverSoft: Interactive {
     fn hover_soft(self) -> Self {
-        self.hover(|s| s.bg(pal::soft_hover_overlay()))
+        self.hover(|s| s.bg(colors::soft_hover_overlay()))
     }
 }
 
@@ -712,7 +591,7 @@ impl<T: Interactive> HoverSoft for T {}
 /// A row that may be selected, under the pointer: the selected ground one step
 /// darker when it is (a selection keeps its tint), else HOVER.
 pub(crate) fn row_hover_ground(selected: bool, selected_ground: u32) -> u32 {
-    if selected { pal::hovered(selected_ground) } else { pal::HOVER.get() }
+    if selected { colors::hovered(selected_ground) } else { c!(HOVER) }
 }
 
 /// The hover ground of a row that may be `on` (selected, painted `selected_ground`):
@@ -726,10 +605,10 @@ pub(crate) trait HoverRow: Interactive {
 impl<T: Interactive> HoverRow for T {}
 
 /// The stronger ground under the pointer, for a button inside a row or tab
-/// that already shows HOVER (`pal::hover_in_hover`).
+/// that already shows HOVER (`colors::hover_in_hover`).
 pub(crate) trait HoverInHoverBg: Interactive {
     fn hover_in_hover_bg(self) -> Self {
-        self.hover(|s| s.bg(rgb(pal::hover_in_hover())))
+        self.hover(|s| s.bg(rgb(colors::hover_in_hover())))
     }
 }
 
@@ -764,7 +643,7 @@ pub(crate) fn text_btn(label: impl IntoReactive<SharedString>, id: impl AsRef<st
         .rounded_md()
         .test_id(id.as_ref())
         .on_press(press)
-        .child(ui(label).text_xs().text_color(rgb(pal::ACCENT.get())))
+        .child(ui(label).text_xs().text_color(rgb(c!(ACCENT))))
 }
 
 // ----- repeated controls (tickets 03, 04, 25) --------------------------------
@@ -782,9 +661,9 @@ fn soft_toggle_base(id: impl AsRef<str>, on: Rc<dyn Fn() -> bool>, press: impl F
         .bg(move || soft_ground(on_bg()))
         .hover(move |s| {
             s.bg(rgb(if on_hover() {
-                pal::hovered(pal::ACCENT_SOFT.get())
+                colors::hovered(c!(ACCENT_SOFT))
             } else {
-                pal::HOVER.get()
+                c!(HOVER)
             }))
         })
         .test_id(id.as_ref())
@@ -799,8 +678,8 @@ pub(crate) fn soft_toggle_box(id: impl AsRef<str>, on: impl Fn() -> bool + 'stat
     soft_toggle_base(id, Rc::new(on), press).w(px(size::BTN_SM))
 }
 
-/// A text toggle chip/button that paints [`pal::ACCENT_SOFT`] ground and
-/// [`pal::ACCENT`] text when `on`, [`no_ground`] and [`pal::MUTED`] text when
+/// A text toggle chip/button that paints `ACCENT_SOFT` ground and
+/// `ACCENT` text when `on`, [`no_ground`] and `MUTED` text when
 /// off, with fixed dimensions and a single font weight in both states.
 #[allow(dead_code)]
 pub(crate) fn soft_toggle(
@@ -816,12 +695,12 @@ pub(crate) fn soft_toggle(
         .child(
             ui(label)
                 .text_xs()
-                .text_color(move || rgb(if on_fg() { pal::ACCENT.get() } else { pal::MUTED.get() })),
+                .text_color(move || rgb(if on_fg() { c!(ACCENT) } else { c!(MUTED) })),
         )
 }
 
 /// A 28 pt small bar (status bar, dock header or footer, target or break strip),
-/// with a 1 pt top (`top_border == true`) or bottom (`false`) line in [`pal::LINE`].
+/// with a 1 pt top (`top_border == true`) or bottom (`false`) line in `LINE`.
 #[allow(dead_code)]
 pub(crate) fn small_bar(top_border: bool) -> View {
     let v = view()
@@ -830,17 +709,17 @@ pub(crate) fn small_bar(top_border: bool) -> View {
         .flex_row()
         .items_center()
         .px_2()
-        .bg(rgb(pal::DOCK.get()));
+        .bg(rgb(c!(DOCK)));
     let v = if top_border { v.border_t(px(1.0)) } else { v.border_b(px(1.0)) };
-    v.border_color(rgb(pal::LINE.get()))
+    v.border_color(rgb(c!(LINE)))
 }
 
-/// A 26 pt list row across docks, menus and rule lists: [`pal::ACCENT_SOFT`]
+/// A 26 pt list row across docks, menus and rule lists: `ACCENT_SOFT`
 /// ground when `selected`, [`no_ground`] otherwise, and a hover ground that
 /// preserves selection tint. Never varies font weight by `selected` (ticket 25).
 #[allow(dead_code)]
 pub(crate) fn list_row(selected: bool) -> View {
-    let hover = if selected { pal::hovered(pal::ACCENT_SOFT.get()) } else { pal::HOVER.get() };
+    let hover = if selected { colors::hovered(c!(ACCENT_SOFT)) } else { c!(HOVER) };
     view()
         .h(px(size::ROW_H))
         .flex_none()
@@ -869,9 +748,9 @@ pub(crate) fn list_row_on(selected: impl Fn() -> bool + 'static) -> View {
         .bg(move || soft_ground(sel_bg()))
         .hover(move |s| {
             s.bg(rgb(if sel_hover() {
-                pal::hovered(pal::ACCENT_SOFT.get())
+                colors::hovered(c!(ACCENT_SOFT))
             } else {
-                pal::HOVER.get()
+                c!(HOVER)
             }))
         })
 }
@@ -889,19 +768,19 @@ pub(crate) fn action_btn_state(
 ) -> View {
     let (bg_c, border_c, fg_c, hover_bg, hover_border) = if primary {
         (
-            pal::ACCENT.get(),
-            pal::ACCENT.get(),
-            pal::BG.get(),
-            pal::ACCENT_HOVER.get(),
-            pal::ACCENT_HOVER.get(),
+            c!(ACCENT),
+            c!(ACCENT),
+            c!(BG),
+            c!(ACCENT_HOVER),
+            c!(ACCENT_HOVER),
         )
     } else {
         (
-            pal::BG.get(),
-            pal::CONTROL_EDGE.get(),
-            pal::FG.get(),
-            pal::HOVER.get(),
-            pal::CONTROL_EDGE.get(),
+            c!(BG),
+            c!(CONTROL_EDGE),
+            c!(FG),
+            c!(HOVER),
+            c!(CONTROL_EDGE),
         )
     };
     let v = view()
@@ -950,7 +829,7 @@ pub(crate) fn action_btn(
 }
 
 /// A 30 pt text field container matching `view_bar.rs`: `rounded_lg`, 1 pt
-/// border ([`pal::ACCENT_RING`] when `focused`, [`pal::LINE`] when idle) on [`pal::BG`].
+/// border (`ACCENT_RING` when `focused`, `LINE` when idle) on `BG`.
 #[allow(dead_code)]
 pub(crate) fn field_box(focused: bool) -> View {
     view()
@@ -961,8 +840,8 @@ pub(crate) fn field_box(focused: bool) -> View {
         .px_2()
         .rounded_lg()
         .border_1()
-        .border_color(rgb(if focused { pal::ACCENT_RING.get() } else { pal::LINE.get() }))
-        .bg(rgb(pal::BG.get()))
+        .border_color(rgb(if focused { c!(ACCENT_RING) } else { c!(LINE) }))
+        .bg(rgb(c!(BG)))
 }
 
 /// Reactive variant of [`field_box`], updating border color without rebuilding child inputs.
@@ -976,8 +855,8 @@ pub(crate) fn field_box_on(focused: impl Fn() -> bool + 'static) -> View {
         .px_2()
         .rounded_lg()
         .border_1()
-        .border_color(move || rgb(if focused() { pal::ACCENT_RING.get() } else { pal::LINE.get() }))
-        .bg(rgb(pal::BG.get()))
+        .border_color(move || rgb(if focused() { c!(ACCENT_RING) } else { c!(LINE) }))
+        .bg(rgb(c!(BG)))
 }
 
 /// A compact rounded-full pill count badge (`rounded_full`, `px_1p5()`, `text_xs()`).
@@ -991,8 +870,8 @@ pub(crate) fn pill_badge(text_: impl IntoReactive<SharedString>) -> View {
         .justify_center()
         .px_1p5()
         .rounded_full()
-        .bg(rgb(pal::CHROME.get()))
-        .child(mono(text_).text_xs().text_color(rgb(pal::MUTED.get())))
+        .bg(rgb(c!(CHROME)))
+        .child(mono(text_).text_xs().text_color(rgb(c!(MUTED))))
 }
 
 /// A compact status or tag chip (`rounded_md`, `px_1p5()`, `text_xs()`) in `fg` on `bg`.
@@ -1011,7 +890,7 @@ pub(crate) fn chip(text_: impl IntoReactive<SharedString>, fg: u32, bg: u32) -> 
 }
 
 /// A keyboard shortcut cap (`⌃G`, `⌘⌥1`): `text_xs()` monospace in a 1 pt
-/// [`pal::LINE`] bordered `rounded_sm` box on [`pal::DOCK`].
+/// `LINE` bordered `rounded_sm` box on `DOCK`.
 #[allow(dead_code)]
 pub(crate) fn key_cap(keys: impl IntoReactive<SharedString>) -> View {
     view()
@@ -1022,23 +901,23 @@ pub(crate) fn key_cap(keys: impl IntoReactive<SharedString>) -> View {
         .py(px(1.0))
         .rounded_sm()
         .border_1()
-        .border_color(rgb(pal::LINE.get()))
-        .bg(rgb(pal::DOCK.get()))
-        .child(mono(keys).text_xs().text_color(rgb(pal::MUTED.get())))
+        .border_color(rgb(c!(LINE)))
+        .bg(rgb(c!(DOCK)))
+        .child(mono(keys).text_xs().text_color(rgb(c!(MUTED))))
 }
 
-/// A modal dialog, card or floating menu surface (`rounded_lg`, 1 pt [`pal::SEP`] border on [`pal::BG`]).
+/// A modal dialog, card or floating menu surface (`rounded_lg`, 1 pt `SEP` border on `BG`).
 #[allow(dead_code)]
 pub(crate) fn dialog_surface(width: f32) -> View {
     view()
         .w(px(width))
         .rounded_lg()
         .border_1()
-        .border_color(rgb(pal::SEP.get()))
-        .bg(rgb(pal::BG.get()))
+        .border_color(rgb(c!(SEP)))
+        .bg(rgb(c!(BG)))
 }
 
-/// A segmented choice holder (`pal::CHROME` track with `sp::XXS` padding and gap).
+/// A segmented choice holder (`CHROME` track with `sp::XXS` padding and gap).
 #[allow(dead_code)]
 pub(crate) fn segment_bar() -> View {
     view()
@@ -1046,11 +925,11 @@ pub(crate) fn segment_bar() -> View {
         .p_0p5()
         .gap_0p5()
         .rounded_md()
-        .bg(rgb(pal::CHROME.get()))
+        .bg(rgb(c!(CHROME)))
 }
 
-/// One segment inside [`segment_bar`]: [`pal::BG`] ground and [`pal::FG`] text
-/// when `on`, [`no_ground`] and [`pal::MUTED`] when off, with a single font
+/// One segment inside [`segment_bar`]: `BG` ground and `FG` text
+/// when `on`, [`no_ground`] and `MUTED` when off, with a single font
 /// weight in both states so adjacent segments never shift (ticket 25).
 #[allow(dead_code)]
 pub(crate) fn segment_btn(
@@ -1070,13 +949,13 @@ pub(crate) fn segment_btn(
         .px_2p5()
         .rounded_sm()
         .cursor_pointer()
-        .bg(move || if on_bg() { rgb(pal::BG.get()) } else { no_ground() })
+        .bg(move || if on_bg() { rgb(c!(BG)) } else { no_ground() })
         .test_id(id.as_ref())
         .on_press(press)
         .child(
             ui(label)
                 .text_xs()
-                .text_color(move || rgb(if on_fg() { pal::FG.get() } else { pal::MUTED.get() })),
+                .text_color(move || rgb(if on_fg() { c!(FG) } else { c!(MUTED) })),
         )
 }
 
@@ -1107,9 +986,10 @@ mod tests {
 
     #[test]
     fn ground_and_scrollbar_class_helpers_reflect_tokens() {
+        crate::probe::use_theme(&log_core::zed_theme::LOG_NSH_LIGHT);
         assert_eq!(u32::from(no_ground()), 0);
         assert_eq!(soft_ground(false), no_ground());
-        assert_eq!(soft_ground(true), rgb(pal::ACCENT_SOFT.get()));
+        assert_eq!(soft_ground(true), rgb(c!(ACCENT_SOFT)));
 
         let thumb = bars::thumb_class();
         assert!(thumb.contains("/30") && thumb.contains("hover:") && thumb.contains("/50") && thumb.contains("/65"));
@@ -1129,6 +1009,7 @@ mod tests {
 
     #[test]
     fn repeated_control_builders_construct_without_panicking() {
+        crate::probe::use_theme(&log_core::zed_theme::LOG_NSH_LIGHT);
         let _ = small_bar(true);
         let _ = small_bar(false);
         let _ = list_row(false);
@@ -1143,7 +1024,7 @@ mod tests {
         let _ = field_box(true);
         let _ = field_box_on(|| false);
         let _ = pill_badge("42");
-        let _ = chip("On", pal::OK_TEXT.get(), pal::OK_SOFT.get());
+        let _ = chip("On", c!(OK_TEXT), c!(OK_SOFT));
         let _ = key_cap("⌃G");
         let _ = dialog_surface(400.0);
         let _ = section_cap("COLUMNS");
