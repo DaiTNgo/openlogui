@@ -7,3 +7,7 @@
 /plugins/dist
 /plugins/*/target
 /crates/log_core/tests/plugin_fixture/target
+
+# macOS Finder metadata
+.DS_Store
+/logs/*-diagnostics-*.txt

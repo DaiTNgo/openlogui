@@ -1,10 +1,10 @@
 # Source this in any worktree before running cargo: `source scripts/cargo-env.sh`
 #
-# Every worktree shares ONE cargo target dir, so third-party crates (gpui, nsh, tokio, ...)
+# Every worktree shares ONE cargo target dir, so third-party crates (tokio, russh, ...)
 # are compiled once for the whole machine instead of once per worktree. Cargo takes a file
 # lock on the target dir, so concurrent builds queue instead of all running at once: this
 # caps the CPU load on purpose. Workspace crates have a different hash per worktree path,
-# so each worktree still gets its own (small) copies of log_core / log_gpui artifacts.
+# so each worktree still gets its own (small) copies of the log_core artifacts.
 #
 # log_nsh is its own workspace with a different dependency set (nsh-*, QuickJS), so it gets
 # a second shared dir instead of mixing with the first. Its tracked .cargo/config.toml has no

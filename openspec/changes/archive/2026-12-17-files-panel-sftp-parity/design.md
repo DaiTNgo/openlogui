@@ -56,7 +56,7 @@ Cách sắp xếp không nằm trong `list_dir`. `list_dir` trả danh sách the
 
 ### 3. Click chọn, double-click mở, không còn checkbox
 
-Làm theo MobaXterm, Explorer và Finder, và theo báo cáo `reports/Tương tác chọn file kiểu MobaXterm.md`. Panel cũ gộp hai thứ làm một: tick vừa là selection vừa là hàng chờ Follow, và click vào file thì tick thay vì mở. Giờ tách ra:
+Làm theo MobaXterm, Explorer và Finder, và theo báo cáo `docs/research/file-picker-mobaxterm.md` (ghi chú nguồn trong `docs/research/file-picker-mobaxterm/`). Panel cũ gộp hai thứ làm một: tick vừa là selection vừa là hàng chờ Follow, và click vào file thì tick thay vì mở. Giờ tách ra:
 
 - **Selection** (`rt.ticks`, tên giữ nguyên trong code): những dòng mà lệnh sẽ nhắm tới, cả thư mục (đường dẫn kết thúc bằng `/`). Chọn một dòng không đọc gì qua mạng.
 - **Lệnh mặc định**: thư mục thì mở; file thì Open a copy (xem, đọc một lần). Double-click, Enter và mục in đậm của menu là lối vào của lệnh đó. Follow là lệnh riêng: nút "Follow N files" ở thanh dưới và mục Follow trong menu. Khi change `files-edit-in-editor` xong, lệnh mặc định của file thành Edit (Decision 13).

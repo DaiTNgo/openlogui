@@ -4,8 +4,9 @@ members = ["crates/log_core"]
 # log_nsh has a workspace of its own (see crates/log_nsh/README.md).
 exclude = ["crates/log_nsh"]
 
-# GPUI is far too slow to scroll or type in when built without
-# optimization; dependencies are optimized even in dev builds (built once).
+# Dependencies are optimized even in dev builds (built once), so log_core's
+# tests and probes over large files run at a useful speed. (log_nsh, the UI,
+# sets its own profiles in its own workspace.)
 [profile.dev.package."*"]
 opt-level = 3
 

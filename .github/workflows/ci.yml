@@ -16,9 +16,10 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest]
         include:
-          # Linux is best effort: it has not been run by the maintainers yet
-          # (gpui needs the system libraries below), so it never turns the
-          # workflow red.
+          # Linux is best effort: it has not been run by the maintainers yet,
+          # so it never turns the workflow red. The system libraries below were
+          # for the removed gpui UI; trim them once a Linux run shows what
+          # log_core still needs.
           - os: ubuntu-latest
             experimental: true
     continue-on-error: ${{ matrix.experimental == true }}

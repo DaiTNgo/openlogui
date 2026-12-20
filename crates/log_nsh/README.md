@@ -1,6 +1,6 @@
 # LogCairn (crate `log_nsh`)
 
-The log viewer's UI in Rust on Native Shell (nsh 0.10.0), next to `log_gpui` (ADR 0018, task 4.1 of
+The log viewer's UI in Rust on Native Shell (nsh 0.10.0), which replaced the removed `log_gpui` (ADR 0018, task 4.1 of
 `openspec/changes/migrate-to-native-shell`). So far: the workspace of the redesign canvas ("01b"): title bar, left
 dock, tab bar, view bar (Search, Go to time), Open files (⌘O: the app's own picker with Recent,
 folder browsing with ticks, globs and "Browse this Mac…"), one tab per Static Log Space whose files are
@@ -105,8 +105,7 @@ The 145 test files are modules of six binaries (`tests/<binary>/main.rs`: `views
 `cargo test --test <binary> <module>`. Every test takes `crate::serial()` first, because they set
 process-wide state (`LOG_NSH_CONFIG_DIR`); a new test file is a `mod` line in its binary's `main.rs`.
 
-`tests/views/smoke.rs` opens `crates/log_gpui/tests/fixtures/formats/log4j_ttcc.log` (there is no root
-`tests/fixtures`; the path moves when `log_gpui` goes) through the same `set_open_path` the command
+`tests/views/smoke.rs` writes a log4j TTCC fixture into a scratch folder and opens it through the same `set_open_path` the command
 line uses, and checks the left dock, the tab, the row numbers and texts, then the docks and panels.
 The TTCC fixture has no timestamp the Auto-detect understands, so the Parsed cells of that file are
 empty; the cell split is covered by `src/file.rs` unit tests.
