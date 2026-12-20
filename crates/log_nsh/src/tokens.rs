@@ -267,18 +267,25 @@ pub fn color_reactive(k: impl Key) -> u32 {
     tokens().color(k.token()).map(|c| resolve(c, dark, alpha)).unwrap_or_else(|| missing(&k))
 }
 
+/// The array colors (`ansi-i`, `ansi-bg-i`, `field-bg-i`, `field-fg-i`) read the snapshot, and fall back to the
+/// `pal` value when there is no snapshot or no such token: the Terminal factory builds at App start, before the
+/// first [`apply`]. Ticket 18 removes `pal` and this fallback with it.
+fn array(name: String, pal_value: impl FnOnce() -> u32) -> u32 {
+    snap().and_then(|s| s.tokens.color(&name).map(|c| resolve(c, s.dark, false))).unwrap_or_else(pal_value)
+}
+
 /// `ANSI[i]` of the Terminal.
 pub fn ansi(i: usize) -> u32 {
-    color(format!("ansi-{i}").as_str())
+    array(format!("ansi-{i}"), || pal::ANSI[i].get())
 }
 pub fn ansi_bg(i: usize) -> u32 {
-    color(format!("ansi-bg-{i}").as_str())
+    array(format!("ansi-bg-{i}"), || pal::ANSI_BG[i].get())
 }
 pub fn field_bg(i: usize) -> u32 {
-    color(format!("field-bg-{i}").as_str())
+    array(format!("field-bg-{i}"), || pal::FIELD_BG[i].get())
 }
 pub fn field_fg(i: usize) -> u32 {
-    color(format!("field-fg-{i}").as_str())
+    array(format!("field-fg-{i}"), || pal::FIELD_FG[i].get())
 }
 
 /// The Theme in use is dark (the Highlight Palette tone), from the snapshot: any thread.
