@@ -13,22 +13,22 @@
 //! to start from and the Format Tokens.
 
 use nsh_icon_lucide::Lucide;
-use crate::cmd_args::{Arg, ArgKind};
-use crate::cmd_ctx::Ctx;
+use crate::palette::args::{Arg, ArgKind};
+use crate::palette::ctx::Ctx;
 use crate::formats;
 use crate::kit::*;
-use crate::tokens;
+use crate::kit::tokens;
 use nsh_base::{collapsible, theme};
-use crate::prefs::SetPage;
-use crate::state::*;
-use crate::space::Space;
+use crate::settings::prefs::SetPage;
+use crate::ws::*;
+use crate::spaces::timeline::Space;
 use std::sync::Arc;
 use log_core::log_format::{CompiledFormat, FIXED_FIELDS, FormatChoice, LogFormat, TOKENS, alone_format, compile_template, glob_matches, preview_format};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use std::io::BufRead;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -398,7 +398,7 @@ pub fn set_file_format(w: Ws, path: &std::path::Path, choice: log_core::log_form
         v.iter().filter_map(|e| e.loaded.as_ref().filter(|s| !s.is_merged() && s.files.first().is_some_and(|f| f.path == path)).map(|_| e.id)).collect()
     });
     for id in alone {
-        w.load_planned(id, false, std::rc::Rc::new(|e: &crate::saved::SpaceEntry| Some(e.clone())));
+        w.load_planned(id, false, std::rc::Rc::new(|e: &crate::spaces::entry::SpaceEntry| Some(e.clone())));
     }
     // The Live files of that name (a Live file's own is kept by its name).
     crate::live::file_format_changed(w, &path.to_string_lossy());
@@ -455,7 +455,7 @@ struct FileRef {
 
 /// The key a Live file's Source File's Log Format is kept by (`LiveFile::format_key`).
 fn live_key(f: &crate::live::FileInfo) -> String {
-    use crate::device::Follow;
+    use log_core::device::Follow;
     match &f.what {
         Follow::File(p) => crate::live::held::key_of_path(p),
         Follow::Command(c) => crate::live::command_name(c),
@@ -525,13 +525,13 @@ enum Files {
 }
 
 impl Edit {
-    fn put_space(&self, e: &mut crate::saved::SpaceEntry) {
+    fn put_space(&self, e: &mut crate::spaces::entry::SpaceEntry) {
         if let Some(s) = &self.space {
             e.format = s.clone();
         }
     }
 
-    fn put_files(&self, e: &mut crate::saved::SpaceEntry) {
+    fn put_files(&self, e: &mut crate::spaces::entry::SpaceEntry) {
         match &self.files {
             None => {}
             Some(Files::Set(i, c)) => {
@@ -557,7 +557,7 @@ fn write_static(w: Ws, id: u64, edit: Edit) {
             }
         }
     });
-    crate::saved::schedule_save(w);
+    crate::spaces::entry::schedule_save(w);
     if loaded {
         // A file of it Shown Alone stays so: it is read again with its format.
         let part = w.file.with_untracked(|f| f.as_ref().filter(|f| f.id == id).and_then(|f| f.part));
@@ -565,7 +565,7 @@ fn write_static(w: Ws, id: u64, edit: Edit) {
             id,
             false,
             part,
-            Rc::new(move |e: &crate::saved::SpaceEntry| {
+            Rc::new(move |e: &crate::spaces::entry::SpaceEntry| {
                 let mut e = e.clone();
                 edit.put_space(&mut e);
                 edit.put_files(&mut e);
@@ -608,7 +608,7 @@ pub fn set_space_format(w: Ws, id: u64, choice: FormatChoice, every: Every) {
     let n = files.len();
     w.did(if all { format!("{name} and each of its {n} files read with {what}") } else { format!("{name} reads its {n} files with {what}") }, before.undo(id));
     if every == Every::Ask && n > 1 && !differ.is_empty() {
-        crate::space_ask::every_file(w, id, choice, differ);
+        crate::spaces::ask::every_file(w, id, choice, differ);
     }
 }
 
@@ -693,16 +693,16 @@ pub fn open_file_in_new_space(w: Ws, id: u64, i: usize, path: std::path::PathBuf
         return w.open_space_as(vec![path], None, None, vec![name]);
     };
     // The entry is made with the format at its place 0, then opened like a Log Space from before.
-    let label = crate::space::numbered(&crate::space::space_name(std::slice::from_ref(&path)), &w.names_taken());
+    let label = crate::spaces::timeline::numbered(&crate::spaces::timeline::space_name(std::slice::from_ref(&path)), &w.names_taken());
     let new = w.next_id.get_untracked();
     w.next_id.set(new + 1);
-    let mut e = crate::saved::SpaceEntry::new(new, label, crate::saved::SpaceKind::Static, crate::saved::ViewState::for_new(w));
-    e.sources = vec![crate::saved::SourceSpec::of_path(&path)];
+    let mut e = crate::spaces::entry::SpaceEntry::new(new, label, crate::spaces::entry::SpaceKind::Static, crate::spaces::entry::ViewState::for_new(w));
+    e.sources = vec![crate::spaces::entry::SourceSpec::of_path(&path)];
     e.names = vec![name];
     e.file_formats.insert(0, choice);
-    crate::hl_ui::mark_fresh(new);
+    crate::highlight::panel::mark_fresh(new);
     w.spaces.update(|v| v.push(e));
-    crate::saved::schedule_save(w);
+    crate::spaces::entry::schedule_save(w);
     w.open_entry(new, None);
 }
 
@@ -823,7 +823,7 @@ fn reread(w: Ws, sp: SharedSpace) {
             if w.loaded_space_untracked(id).is_none() {
                 return;
             }
-            w.put_loaded(id, crate::saved::SpaceKind::Static, shared.space.clone());
+            w.put_loaded(id, crate::spaces::entry::SpaceKind::Static, shared.space.clone());
             if w.file.with(|f| f.as_ref().is_some_and(|f| f.id == id)) {
                 let shown = match (part, alone) {
                     (Some(i), Some(a)) => SharedSpace { id, space: a, part: Some(i) },
@@ -1678,7 +1678,7 @@ fn kind_label(k: LineKind) -> &'static str {
 /// The manifest of the installed plugin `name`; None when it is not
 /// installed or its `plugin.toml` does not read.
 fn manifest_of(name: &str) -> Option<Manifest> {
-    Manifest::read_dir(&crate::plugins::store().dir(name)).ok()
+    Manifest::read_dir(&crate::formats::plugins::store().dir(name)).ok()
 }
 
 /// Opens Settings › Plugins (Log Formats while the app has no such page).
@@ -1945,7 +1945,7 @@ fn preview_plugin_bg(w: Ws, p: &PluginRef, lines: &[String]) -> TelState {
 /// used, or fails or runs out of time (the host stops it), says so on the
 /// first line. Blocking: [`preview_plugin_bg`] runs it off the UI thread.
 pub(crate) fn preview_plugin(p: &PluginRef, lines: &[String]) -> TelPreview {
-    let plugin = match crate::plugins::load(&p.name) {
+    let plugin = match crate::formats::plugins::load(&p.name) {
         Ok(l) => l,
         Err(why) => return TelPreview::failed(lines.len(), why),
     };
@@ -2031,7 +2031,7 @@ fn tel_label(i: usize, t: Option<&LineTel>) -> View {
     }
     let why = t.errors.join("; ");
     let said = if t.kind == LineKind::Skip { "error".to_string() } else { format!("{word} · error") };
-    slot.child(view().label(why.clone()).tooltip(crate::overlay_kit::tip(why)).test_id(&format!("format-tel-error-{}", i + 1)).child(chip(said, theme().destructive, theme().error_soft())))
+    slot.child(view().label(why.clone()).tooltip(crate::kit::overlay::tip(why)).test_id(&format!("format-tel-error-{}", i + 1)).child(chip(said, theme().destructive, theme().error_soft())))
 }
 
 /// What the Telemetry section draws from: it is built again only when this
@@ -2182,7 +2182,7 @@ fn read_with_items(w: Ws, page: &str, none: bool, otlp: bool, plugin: Option<&st
         move || set_reader(w, &p, r.clone())
     };
     let mut items = vec![MenuItem::new("None").checked(none).on_select(pick(None)), MenuItem::new("OTLP JSON Lines").checked(otlp).on_select(pick(Some(ReaderRef::Otlp))), MenuItem::separator()];
-    let listed = crate::plugins::store().list();
+    let listed = crate::formats::plugins::store().list();
     for l in &listed {
         items.push(match &l.manifest {
             Ok(m) => MenuItem::new(format!("{} {}", m.name, m.version)).checked(plugin == Some(m.name.as_str())).on_select(pick(Some(ReaderRef::Plugin(PluginRef { name: m.name.clone(), settings: Default::default() })))),
