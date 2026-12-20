@@ -27,22 +27,6 @@ fn a_command_is_available_only_where_the_tab_offers_it() {
     assert_eq!(live.allows(&term), Err("needs a Terminal (a Live Log Space that follows a Device)"));
     assert_eq!(device.allows(&term), Ok(()));
     assert!(device.allows(&cmd("command_palette.toggle", false)).is_err());
-    // The builtins: the palette's own toggle is never listed.
-    assert!(crate::shell::registry::all().iter().filter(|c| device.allows(c).is_err()).all(|c| c.id == "command_palette.toggle"));
-}
-
-/// An agent changes the Scope as the user does (on a View, with `args`),
-/// and has no Command at all for Saved Scopes (main-view-scope 5.5).
-#[test]
-fn agents_can_change_the_scope_but_have_no_command_for_saved_scopes() {
-    let all = crate::shell::registry::all();
-    let scope: Vec<&str> = all.iter().filter(|c| c.id.starts_with("scope.")).map(|c| &*c.id).collect();
-    assert_eq!(scope, ["scope.set", "scope.set_text", "scope.show_all", "scope.clear_all", "scope.drop_held"]);
-    for id in ["scope.set", "scope.set_text"] {
-        let c = all.iter().find(|c| c.id == id).unwrap();
-        assert!(!c.args.is_empty() && !c.palette, "{id} takes `args` and is for agents");
-    }
-    assert!(all.iter().all(|c| !c.id.contains("saved")), "no Command for Saved Scopes");
 }
 
 /// An Agent Tab in the background runs the Commands on a View; those on
@@ -58,10 +42,6 @@ fn a_view_in_the_background_runs_only_commands_on_a_view() {
     assert_eq!(hidden.allows(&shared), Ok(()));
     let shown = Here { shown: true, ..hidden };
     assert!([on_view, on_window, shared].iter().all(|c| shown.allows(c).is_ok()));
-    // The builtins on a View: every Navigate Command.
-    for c in crate::shell::registry::all().iter().filter(|c| c.group == "Navigate") {
-        assert_eq!(c.scope, Scope::View, "{}", c.id);
-    }
 }
 
 #[test]

@@ -22,10 +22,10 @@ cat > "$dir/mod.rs" <<EOT
 //! <A paragraph: what the user sees and does, the spec or ADR it follows.>
 
 mod actions;
-pub mod cmds;
+pub(crate) mod cmds;
 mod state;
 
-pub use actions::*;
+pub(crate) use actions::*;
 pub use state::*;
 EOT
 
@@ -92,8 +92,8 @@ Created $dir/{mod,state,actions,cmds}.rs. Now, by hand (one line each, keep the 
      pub $name: crate::$name::$camel,
      $name: crate::$name::$camel::new(),
 
-3. crates/log_nsh/src/shell/registry.rs, in \`commands()\`:
-     out.extend(crate::$name::cmds::commands());
+3. crates/log_nsh/src/shell/registry.rs, in \`commands()\` (the order there is the palette's order; a new feature goes after the last line):
+     out.extend($name::cmds::commands());
 
 Then fill in the charter in $dir/mod.rs (the term must be in CONTEXT.md first) and run:
      scripts/check_layout.sh

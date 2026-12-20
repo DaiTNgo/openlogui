@@ -871,3 +871,14 @@ pub fn navigate() -> Vec<Command> {
         nav("navigate.prev_warning", "Previous Warning", Some(K::GoPrevWarning), |cx| vc::jump_warning(cx, false)),
     ]
 }
+
+#[cfg(test)]
+mod navigate_tests {
+    /// Navigate commands run on the View of the run, shown or not.
+    #[test]
+    fn every_navigate_command_is_on_a_view() {
+        for c in super::navigate() {
+            assert_eq!(c.scope, crate::palette::Scope::View, "{}", c.id);
+        }
+    }
+}

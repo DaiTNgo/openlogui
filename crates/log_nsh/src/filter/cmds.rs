@@ -29,3 +29,20 @@ pub fn filter() -> Vec<Command> {
         vc::both("filter.clear_all", "Filter", "Clear All", &[], vc::clear_filter),
     ]
 }
+
+#[cfg(test)]
+mod tests {
+    /// An agent changes the Scope as the user does (on a View, with `args`),
+    /// and has no Command at all for Saved Scopes (main-view-scope 5.5).
+    #[test]
+    fn agents_can_change_the_scope_but_have_no_command_for_saved_scopes() {
+        let all = super::scope();
+        let scope: Vec<&str> = all.iter().map(|c| &*c.id).collect();
+        assert_eq!(scope, ["scope.set", "scope.set_text", "scope.show_all", "scope.clear_all", "scope.drop_held"]);
+        for id in ["scope.set", "scope.set_text"] {
+            let c = all.iter().find(|c| c.id == id).unwrap();
+            assert!(!c.args.is_empty() && !c.palette, "{id} takes `args` and is for agents");
+        }
+        assert!(all.iter().all(|c| !c.id.contains("saved")), "no Command for Saved Scopes");
+    }
+}

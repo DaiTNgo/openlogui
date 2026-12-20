@@ -17,8 +17,8 @@ done
 # R10: no suffix names
 while IFS= read -r f; do
   rel=${f#"$SRC"/}
-  allowed "$rel" || bad "R10: $rel uses a _ui/_tab/_pane suffix"
-done < <(find "$SRC" -type f \( -name '*_ui.rs' -o -name '*_tab.rs' -o -name '*_pane.rs' \) | sort)
+  allowed "$rel" || bad "R10: $rel uses a _ui/_tab/_pane/_cmds/_store suffix"
+done < <(find "$SRC" -type f \( -name '*_ui.rs' -o -name '*_tab.rs' -o -name '*_pane.rs' -o -name '*_cmds.rs' -o -name '*_store.rs' \) | sort)
 
 # no non-.rs files under src/
 while IFS= read -r f; do bad "non-.rs file under src/: ${f#"$SRC"/}"; done < <(find "$SRC" -type f ! -name '*.rs' | sort)
