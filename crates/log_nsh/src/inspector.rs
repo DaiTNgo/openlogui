@@ -36,9 +36,6 @@ const INDENT: f32 = font::TREE_INDENT;
 /// inset, so it lines up with the text): one of a kind, room for
 /// "1 284 902" in `text_xs()` plus its right padding.
 const GUTTER_W: f32 = 64.0;
-/// Drops a line number (`text_xs()`) onto the baseline of its line's text
-/// (`text_xs()`): half the difference of their line heights, one of a kind.
-const NUMBER_BASELINE: f32 = 1.5;
 
 pub fn pretty_on(w: Ws) -> bool {
     w.set.prefs.with(|p| p.switch(PRETTY))
@@ -161,7 +158,6 @@ pub fn body(w: Ws) -> View {
                             .flex_none()
                             .w(px(GUTTER_W))
                             .pr_2p5()
-                            .pt(px(NUMBER_BASELINE))
                             .text_right()
                             .text_xs()
                             // Darker on the current line's row.
