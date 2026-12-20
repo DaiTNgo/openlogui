@@ -7,6 +7,7 @@
 //! between, which a click shows; and the blue "Adding to" strip while "+ Add
 //! lines" is on.
 
+use nsh_icon_lucide::Lucide;
 use crate::bottom::FpTab;
 use crate::config_file::{esc, unesc};
 use crate::kit::*;
@@ -57,7 +58,7 @@ pub fn target_strip(w: Ws, id: &'static str) -> impl IntoElement {
             .border_b(px(1.0))
             .border_color(rgb(pal::ACCENT_RING.get()))
             .test_id(id)
-            .child(icon(ic::PLUS, size::ICON_SM).text_color(rgb(pal::ACCENT.get())))
+            .child(icon(Lucide::Plus, size::ICON_SM).text_color(rgb(pal::ACCENT.get())))
             .child(ui("Adding to").text_xs().text_color(rgb(pal::FG2.get())))
             .child(ui(move || SharedString::from(w.target().and_then(|t| w.bookmark_number(t)).map_or(String::new(), |n| n.to_string()))).text_xs().font_weight(FontWeight::BOLD).text_color(rgb(pal::ACCENT.get())))
             .child(ui(move || SharedString::from(note())).max_w(px(STRIP_NOTE_MAX_W)).truncate().text_xs().text_color(rgb(pal::FG2.get())))
@@ -206,7 +207,7 @@ fn card_line(w: Ws, c: Card, row: usize, dim: bool, can_x: bool) -> View {
                 .label("Remove this line from the bookmark")
                 .test_id(&format!("bm-{k}-x-{num}"))
                 .on_press(move || w.set_bookmark_rows(id, rows_of(w, id).into_iter().filter(|&r| r != row).collect()))
-                .child(icon(ic::CLOSE, size::ICON_XS).text_color(rgb(pal::FAINT.get())))
+                .child(icon(Lucide::X, size::ICON_XS).text_color(rgb(pal::FAINT.get())))
         }))
 }
 
@@ -234,7 +235,7 @@ fn gone_line(w: Ws, c: Card, file: usize, seq: i64, num: usize, can_x: bool) -> 
                 .label("Remove this line from the bookmark")
                 .test_id(&format!("bm-{k}-gone-x-{num}"))
                 .on_press(move || w.remove_gone_line(id, file, seq))
-                .child(icon(ic::CLOSE, size::ICON_XS).text_color(rgb(pal::FAINT.get())))
+                .child(icon(Lucide::X, size::ICON_XS).text_color(rgb(pal::FAINT.get())))
         }))
 }
 
@@ -285,7 +286,7 @@ fn card_head(w: Ws, c: Card) -> View {
                     .label("Drag to reorder")
                     .test_id(&format!("bm-{k}-grip"))
                     .on_press_down(move || marks.card_drag.set(Some(id)))
-                    .child(icon(ic::GRIP, size::ICON_SM).text_color(rgb(pal::FAINT.get())));
+                    .child(icon(Lucide::GripVertical, size::ICON_SM).text_color(rgb(pal::FAINT.get())));
                 let number = ui(k.to_string()).flex_shrink_0().text_xs().font_weight(FontWeight::BOLD).text_color(rgb(pal::ACCENT.get()));
                 let note = input()
                     .flex_1()
@@ -317,7 +318,7 @@ fn card_head(w: Ws, c: Card) -> View {
                             .flex_shrink(1.0)
                             .label(format!("Made by {agent}"))
                             .test_id(&format!("bm-{k}-by"))
-                            .child(icon(ic::AGENT, size::ICON_XS).text_color(rgb(pal::FAINT.get())))
+                            .child(icon(Lucide::Sparkles, size::ICON_XS).text_color(rgb(pal::FAINT.get())))
                             .child(ui(agent).truncate().min_w(px(0.0)).text_xs().text_color(rgb(pal::FAINT.get()))),
                     ),
                     None => place,
@@ -348,7 +349,7 @@ fn card_head(w: Ws, c: Card) -> View {
                     .label("Remove bookmark")
                     .test_id(&format!("bm-{k}-remove"))
                     .on_press(move || w.remove_bookmark(id))
-                    .child(icon(ic::CLOSE, size::ICON_SM).text_color(rgb(pal::MUTED.get())));
+                    .child(icon(Lucide::X, size::ICON_SM).text_color(rgb(pal::MUTED.get())));
                 let row = || view().h(px(size::FIELD_H)).flex_row().items_center().gap_2().px_2();
                 if wide {
                     row().child(grip).child(number).child(note).child(place).child(target).child(remove)

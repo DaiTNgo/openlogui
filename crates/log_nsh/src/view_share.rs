@@ -15,6 +15,7 @@
 //! View, "Paste View Settings…") does, and what it reads is data: the sheet
 //! always comes first.
 
+use nsh_icon_lucide::Lucide;
 use crate::agent_group::{ViewLooks, put_user_looks, user_looks};
 use crate::filter_hl::{ColInfo, parse_rule, time_check};
 use crate::hl_template::{FormatKey, SpaceHighlights, Source, from_clipboard_text, parse_color, to_clipboard_text};
@@ -543,7 +544,7 @@ fn tick_row(label: String, on: bool, id: String, press: impl Fn() + 'static) -> 
         .cursor_pointer()
         .test_id(&id)
         .on_press(press)
-        .child(checkbox(on, size::ICON, pal::ACCENT.get(), ic::CHECK))
+        .child(checkbox(on, size::ICON, pal::ACCENT.get(), Lucide::Check))
         .child(ui(label).text_xs().text_color(rgb(pal::FG.get())))
 }
 

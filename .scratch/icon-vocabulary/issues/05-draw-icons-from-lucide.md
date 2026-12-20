@@ -101,3 +101,4 @@ Done differently from the plan above: nsh has an official icon crate, so nothing
 - Tests: `cargo test --lib kit::` 8/8, `cargo test --test tokens_store` 5/5. No screen test draws icons yet.
 - `contact-sheet.html` (made by `make-contact-sheet.py`) draws Lucide 1.94 shapes, not the 1.43 the app uses.
 - Status: resolved, pending a look at the real app.
+- Later the same day: the `kit::ic` registry was dropped. Screens name `Lucide::Xxx` directly; CONTEXT.md (Icons) lists meaning → `Lucide::Name`, and the test `every_lucide_icon_in_use_is_listed_in_context_md` is the guard (ADR-0046 updated).

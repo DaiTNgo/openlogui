@@ -7,6 +7,7 @@
 //! Templates is `hl_template_store`; the list in force of the tab shown is
 //! `Ws::highlights_of` (see `agent_group`) and `FilterHl::change_hl`.
 
+use nsh_icon_lucide::Lucide;
 use crate::hl_template::{FormatKey, HlRule, Source, SpaceHighlights, Template, TemplateChanged, TemplateId, from_clipboard_text, same_list, to_clipboard_text};
 use crate::hl_template_store::{self as templates, DeletedTemplate};
 use crate::kit::*;
@@ -175,7 +176,7 @@ pub fn picker_button(w: Ws) -> View {
         .test_id("hl-template")
         .on_press(move || pick_menu(w))
         .child(ui(move || SharedString::from(info.get().title)).truncate().text_xs().text_color(rgb(pal::FG.get())).test_id("hl-template-title"))
-        .child(icon(ic::CHEV_DOWN, size::ICON_XS).text_color(rgb(pal::MUTED.get())))
+        .child(icon(Lucide::ChevronDown, size::ICON_XS).text_color(rgb(pal::MUTED.get())))
 }
 
 /// The picker's menu: the Templates of the format (★ the default, ✓ the one

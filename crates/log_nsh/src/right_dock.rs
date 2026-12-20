@@ -1,5 +1,6 @@
 //! The right dock: full height beside the center and the status bar, one panel at a time (Filter / Highlights / Columns).
 
+use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use crate::state::*;
 use nsh_core::prelude::*;
@@ -152,7 +153,7 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                 .label(format!("Hide the right dock  {}", crate::palette_ui::key_label("mod+alt+b")))
                 .test_id("hide-right-dock")
                 .on_press(move || side.set(false))
-                .child(icon(ic::RIGHT_DOCK, size::ICON).text_color(rgb(pal::ACCENT.get()))),
+                .child(icon(Lucide::PanelRight, size::ICON).text_color(rgb(pal::ACCENT.get()))),
         );
         view()
             .w(move || px(crate::bottom::dock_w(w, false)))
@@ -263,9 +264,9 @@ fn link(label: impl IntoReactive<SharedString>, id: String, press: impl Fn() + '
 /// through the three.
 fn value_checkbox(state: ValueState) -> View {
     match state {
-        ValueState::Off => checkbox(false, CHECK_BOX, pal::ACCENT.get(), ic::CHECK),
-        ValueState::Show => checkbox(true, CHECK_BOX, pal::ACCENT.get(), ic::CHECK),
-        ValueState::Hide => checkbox(true, CHECK_BOX, pal::MUTED.get(), ic::CLOSE),
+        ValueState::Off => checkbox(false, CHECK_BOX, pal::ACCENT.get(), Lucide::Check),
+        ValueState::Show => checkbox(true, CHECK_BOX, pal::ACCENT.get(), Lucide::Check),
+        ValueState::Hide => checkbox(true, CHECK_BOX, pal::MUTED.get(), Lucide::X),
     }
 }
 
@@ -397,7 +398,7 @@ fn scope_panel(w: Ws) -> View {
             .test_id("scope-saved")
             .on_press(move || saved_scopes_menu(w, id, naming))
             .child(ui(if n == 0 { "Saved Scopes".to_string() } else { format!("Saved Scopes · {n}") }).text_xs().text_color(rgb(pal::ACCENT.get())))
-            .child(icon(ic::CHEV_DOWN, size::ICON_XS).text_color(rgb(pal::ACCENT.get())))
+            .child(icon(Lucide::ChevronDown, size::ICON_XS).text_color(rgb(pal::ACCENT.get())))
     });
     let name_field = dynamic(move || {
         let Some(target) = naming.get() else { return view() };
@@ -464,7 +465,7 @@ fn scope_panel(w: Ws) -> View {
                             None => o.push(k.clone()),
                         })
                     })
-                    .child(icon(if open { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_XS).text_color(rgb(pal::MUTED.get())))
+                    .child(icon(if open { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(rgb(pal::MUTED.get())))
                     .child(mono(c.name.clone()).flex_1().truncate().text_color(rgb(pal::FG.get()))),
             );
             if open {
@@ -621,7 +622,7 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
                         .label("Clear the Time Range")
                         .test_id("time-clear")
                         .on_press(move || fh.clear_time(w))
-                        .child(icon(ic::CLOSE, size::ICON_XS).text_color(rgb(pal::MUTED.get())))
+                        .child(icon(Lucide::X, size::ICON_XS).text_color(rgb(pal::MUTED.get())))
                 })),
         )
         // An island per column, kept by its key: a Live batch changes neither
@@ -639,7 +640,7 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
                 .cursor_pointer()
                 .test_id("filter-by-column")
                 .on_press(move || fh.adding.set(!fh.adding.get_untracked()))
-                .child(icon(ic::PLUS, size::ICON_XS).text_color(rgb(pal::ACCENT.get())))
+                .child(icon(Lucide::Plus, size::ICON_XS).text_color(rgb(pal::ACCENT.get())))
                 .child(ui("Filter by column").text_xs().text_color(rgb(pal::ACCENT.get()))),
         )
         .child(when(move || fh.adding.get(), move || {
@@ -754,7 +755,7 @@ fn pattern_card(prefix: &str, remove_label: &'static str, patterns: Vec<log_core
                         .label(remove_label)
                         .test_id(&format!("{prefix}-pattern-remove-{i}"))
                         .on_press(move || remove(&p))
-                        .child(icon(ic::CLOSE, size::ICON_XS).text_color(rgb(pal::MUTED.get()))),
+                        .child(icon(Lucide::X, size::ICON_XS).text_color(rgb(pal::MUTED.get()))),
                 ),
         );
     }
@@ -799,7 +800,7 @@ fn column_row(w: Ws, key: String) -> View {
                 }
                 fh.open.set(o);
             })
-            .child(icon(if open { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_XS).text_color(rgb(pal::MUTED.get())))
+            .child(icon(if open { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(rgb(pal::MUTED.get())))
             .child(mono(name.get()).flex_1().min_w(px(0.0)).truncate().text_color(rgb(pal::FG.get())));
         let mut row = view()
             .h(px(size::ROW_H))
@@ -828,7 +829,7 @@ fn column_row(w: Ws, key: String) -> View {
                     fh.shown.set(fh.shown.get_untracked().into_iter().filter(|x| *x != k).collect());
                     fh.open.set(fh.open.get_untracked().into_iter().filter(|x| *x != k).collect());
                 })
-                .child(icon(ic::CLOSE, size::ICON_XS).text_color(rgb(pal::MUTED.get()))),
+                .child(icon(Lucide::X, size::ICON_XS).text_color(rgb(pal::MUTED.get()))),
         )
     });
     let k3 = key.clone();
@@ -977,7 +978,7 @@ fn highlights(w: Ws) -> View {
             fh.new_open.set(!fh.new_open.get_untracked());
             fh.new_err.set(String::new());
         })
-        .child(icon(ic::PLUS, size::ICON_XS).text_color(rgb(pal::ACCENT.get())))
+        .child(icon(Lucide::Plus, size::ICON_XS).text_color(rgb(pal::ACCENT.get())))
         .child(ui("New rule").text_xs().text_color(rgb(pal::ACCENT.get())));
     // The picker of the Highlight Template this Log Space follows sits in the title, before New rule.
     let actions = view().flex_row().items_center().gap_1().child(crate::hl_ui::picker_button(w)).child(new_btn);
@@ -1047,7 +1048,7 @@ fn highlights(w: Ws) -> View {
                                 .label("Remove the highlight everywhere")
                                 .test_id(&format!("hl-text-remove-{key}"))
                                 .on_press(move || w.remove_text_highlight(&k2))
-                                .child(icon(ic::CLOSE, size::ICON_XS).text_color(rgb(pal::MUTED.get()))),
+                                .child(icon(Lucide::X, size::ICON_XS).text_color(rgb(pal::MUTED.get()))),
                         ),
                 );
             }
@@ -1157,7 +1158,7 @@ fn rule_row(w: Ws, r: Rule, editing: bool) -> View {
         .test_id(&format!("hl-grip-{id}"))
         .drag_value(DragValue::new(RuleDrag(id)))
         .drag_preview(rule_preview(r.color, r.text.clone()))
-        .child(icon(ic::GRIP, size::ICON_XS).text_color(move || rgba(if fh.hover.get() == Some(id) { (pal::FAINT.get() << 8) | 0xFF } else { 0 })));
+        .child(icon(Lucide::GripVertical, size::ICON_XS).text_color(move || rgba(if fh.hover.get() == Some(id) { (pal::FAINT.get() << 8) | 0xFF } else { 0 })));
     let swatch = view()
         .w(px(size::ICON_SM))
         .h(px(size::ICON_SM))
@@ -1286,14 +1287,14 @@ fn rule_row(w: Ws, r: Rule, editing: bool) -> View {
                 .label(if pinned { "Unpin from the ruler" } else { "Pin to the ruler: its rows show on the overview ruler" })
                 .test_id(&format!("hl-pin-{id}"))
                 .on_press(move || fh.pin_rule(w, id))
-                .child(icon(ic::PIN, size::ICON_XS).text_color(rgb(if pinned { pal::ACCENT.get() } else { pal::FAINT.get() }))),
+                .child(icon(Lucide::Pin, size::ICON_XS).text_color(rgb(if pinned { pal::ACCENT.get() } else { pal::FAINT.get() }))),
         )
         .child(
             inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
                 .label("Remove the rule")
                 .test_id(&format!("hl-remove-{id}"))
                 .on_press(move || fh.remove_rule(w, id))
-                .child(icon(ic::CLOSE, size::ICON_XS).text_color(rgb(pal::MUTED.get()))),
+                .child(icon(Lucide::X, size::ICON_XS).text_color(rgb(pal::MUTED.get()))),
         )
         .child(when(
             move || fh.drop_over.get().is_some_and(|(t, _)| t == id),
@@ -1377,7 +1378,7 @@ pub fn filter_chip(w: Ws) -> AnyElement {
                 side.set(true);
                 panel.set(Panel::Filter);
             })
-            .child(icon(ic::FILTER, size::ICON_SM).text_color(rgb(c)))
+            .child(icon(Lucide::Funnel, size::ICON_SM).text_color(rgb(c)))
             .child(ui(if paused { "Filter paused" } else { "Filter" }).text_xs().text_color(rgb(c)))
     })
 }

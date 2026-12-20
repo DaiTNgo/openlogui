@@ -12,6 +12,7 @@
 //! with Open a copy and Follow. A double click (Enter) on a file Edits it
 //! with the editor of this computer (`edit`).
 
+use nsh_icon_lucide::Lucide;
 use super::files_view::{self, SortKey};
 use super::{Conn, DPanel, Devs, Rt, View as DView, adb_tab, base, edit, picked, xfer};
 use crate::device::{self, FileEntry, Kind};
@@ -118,10 +119,10 @@ fn footer(w: Ws, name: String) -> View {
         .border_t(px(1.0))
         .border_color(rgb(pal::LINE.get()))
         .test_id("device-dock-footer")
-        .child(btn(DPanel::Files, ic::FOLDER, format!("Files  {}", crate::palette_ui::key_label("mod+alt+1")), "dev-panel-files"))
-        .child(btn(DPanel::Transfers, ic::TRANSFERS, format!("Transfers  {}", crate::palette_ui::key_label("mod+alt+2")), "dev-panel-transfers"))
+        .child(btn(DPanel::Files, Lucide::Folder, format!("Files  {}", crate::palette_ui::key_label("mod+alt+1")), "dev-panel-files"))
+        .child(btn(DPanel::Transfers, Lucide::ArrowDownUp, format!("Transfers  {}", crate::palette_ui::key_label("mod+alt+2")), "dev-panel-transfers"))
         .child(spacer())
-        .child(bar_btn(ic::FILES_DOCK, format!("Hide the right dock  {}", crate::palette_ui::key_label("mod+alt+b")), "dev-hide-dock", || true, move || devs.update(&n, |rt| rt.dock = false)))
+        .child(bar_btn(Lucide::PanelRightOpen, format!("Hide the right dock  {}", crate::palette_ui::key_label("mod+alt+b")), "dev-hide-dock", || true, move || devs.update(&n, |rt| rt.dock = false)))
 }
 
 /// A `file:` URL of a drop, as a path of this computer.
@@ -296,7 +297,7 @@ fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             .px_2()
             .border_b(px(1.0))
             .border_color(rgb(pal::CELL_LINE.get()))
-            .child(tool_text(ic::UPLOAD, "Upload", format!("Upload files or folders from this computer to {dir} — or drop them on the list"), "dev-upload", true, move || {
+            .child(tool_text(Lucide::Upload, "Upload", format!("Upload files or folders from this computer to {dir} — or drop them on the list"), "dev-upload", true, move || {
                 let n = a.clone();
                 w.root.run(|| {
                     spawn(async move {
@@ -308,14 +309,14 @@ fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
                 });
             }))
             .child(tool_text(
-                ic::DOWNLOAD,
+                Lucide::Download,
                 "Download",
                 if names.is_empty() { "Select files or folders to download them".to_string() } else { format!("Download {} to the Download folder", names.join(", ")) },
                 "dev-download",
                 !picks.is_empty(),
                 move || super::download(w, &b, picks.clone()),
             ))
-            .child(tool(ic::NEW_FOLDER, "New folder".to_string(), "dev-mkdir", true, false, {
+            .child(tool(Lucide::FolderPlus, "New folder".to_string(), "dev-mkdir", true, false, {
                 let n = n.clone();
                 move || super::start_new(w, &n, true)
             }))
@@ -323,13 +324,13 @@ fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             .child(if adb {
                 view()
             } else {
-                tool(ic::NEW_FILE, "New file".to_string(), "dev-newfile", true, false, {
+                tool(Lucide::FilePlus, "New file".to_string(), "dev-newfile", true, false, {
                     let n = n.clone();
                     move || super::start_new(w, &n, false)
                 })
             })
             .child(tool(
-                ic::DELETE,
+                Lucide::Trash,
                 if names.is_empty() { "Select files or folders to delete them".to_string() } else { format!("Delete {} selected — asks first", names.len()) },
                 "dev-delete",
                 !picks2.is_empty(),
@@ -338,7 +339,7 @@ fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             ))
             // Install APK…: an ADB Device's, and no other Connection Type's.
             .child(if adb {
-                tool(ic::INSTALL, format!("Install APK… on {nin}: pick one or more .apk files; each is a Transfer"), "dev-install", true, false, move || install_apks(w, &nin))
+                tool(Lucide::Package, format!("Install APK… on {nin}: pick one or more .apk files; each is a Transfer"), "dev-install", true, false, move || install_apks(w, &nin))
             } else {
                 view()
             })
@@ -347,13 +348,13 @@ fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             // Switch to Wi-Fi: only while the phone is connected over USB (it is also in Settings).
             .child(if adb && super::settings::connected_over_usb(w, &n) {
                 let nw = n.clone();
-                tool_text(ic::WIFI, "Switch to Wi-Fi", "Switch to Wi-Fi: puts the phone on TCP port 5555 and moves this Device to its Wi-Fi address, so you can unplug it. The channel is not encrypted; Pair with code or QR code (Settings) is the encrypted way on Android 11 and newer".to_string(), "dev-wifi", true, move || switch_to_wifi(w, &nw))
+                tool_text(Lucide::Wifi, "Switch to Wi-Fi", "Switch to Wi-Fi: puts the phone on TCP port 5555 and moves this Device to its Wi-Fi address, so you can unplug it. The channel is not encrypted; Pair with code or QR code (Settings) is the encrypted way on Android 11 and newer".to_string(), "dev-wifi", true, move || switch_to_wifi(w, &nw))
             } else {
                 view()
             })
             .child(spacer())
             .child(if ssh {
-                tool(ic::SHELL_HERE, format!("Open in Shell: types cd {dir2} into the Shell, as if you typed it"), "dev-cd-here", true, false, {
+                tool(Lucide::FolderInput, format!("Open in Shell: types cd {dir2} into the Shell, as if you typed it"), "dev-cd-here", true, false, {
                     let n = n.clone();
                     move || super::cd_shell(w, &n, &dir2)
                 })
@@ -365,7 +366,7 @@ fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
                 view()
             } else {
                 tool(
-                    ic::FOLLOW_CWD,
+                    Lucide::FolderSync,
                     if rt.follow_cwd { "Files follows the Shell’s folder — click to stop".to_string() } else { "Make Files follow the Shell’s folder".to_string() },
                     "dev-follow-cwd",
                     true,
@@ -379,7 +380,7 @@ fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             .child({
                 let shown = devs.fview.get().hidden;
                 tool(
-                    ic::HIDDEN,
+                    Lucide::FileMinus,
                     if shown { "Hidden files show — click to hide them".to_string() } else { "Show hidden files (names starting with a dot)".to_string() },
                     "dev-hidden",
                     true,
@@ -392,7 +393,7 @@ fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
                     },
                 )
             })
-            .child(tool(ic::REFRESH, format!("Refresh  {}", crate::palette_ui::key_label(if apple_keys() { "mod+r" } else { "f5" })), "dev-refresh", true, false, move || super::refresh(w, &d)))
+            .child(tool(Lucide::RefreshCw, format!("Refresh  {}", crate::palette_ui::key_label(if apple_keys() { "mod+r" } else { "f5" })), "dev-refresh", true, false, move || super::refresh(w, &d)))
     })
 }
 
@@ -401,7 +402,7 @@ fn bug_report_tool(w: Ws, name: &str, bug: Option<super::bugreport::Bug>) -> Vie
     let running = bug.is_some();
     let tip = if running { super::bugreport::BUSY.to_string() } else { format!("Take bug report on {name}: the phone makes a zip, which comes down as a Transfer and opens as an Archive") };
     let n = name.to_string();
-    tool(ic::BUG, tip, "dev-bugreport", !running, false, move || super::bugreport::take(w, &n))
+    tool(Lucide::Bug, tip, "dev-bugreport", !running, false, move || super::bugreport::take(w, &n))
 }
 
 /// Under the toolbar while a bug report is taken: "Taking bug report… 42%" and Cancel
@@ -772,7 +773,7 @@ fn path_row(w: Ws, name: &str) -> View {
                                     });
                                 })
                                 .on_press(move || complete(&f2))
-                                .child(icon(ic::FOLDER, size::ICON_SM).text_color(rgb(pal::MUTED.get())))
+                                .child(icon(Lucide::Folder, size::ICON_SM).text_color(rgb(pal::MUTED.get())))
                                 .child(mono(format!("{f}/")).flex_1().text_xs().text_color(rgb(pal::FG.get())))
                                 .child(mono(if i == 0 { "Tab" } else { "" }).text_xs().text_color(rgb(pal::FAINT.get())))
                         })),
@@ -798,16 +799,16 @@ fn path_row(w: Ws, name: &str) -> View {
                     view()
                         .flex_row()
                         .gap_0p5()
-                        .child(tool(ic::NAV_BACK, format!("Back  {}", crate::palette_ui::key_label(kb)), "dev-back", back, false, move || super::go_back(w, &nb)))
-                        .child(tool(ic::NAV_FORWARD, format!("Forward  {}", crate::palette_ui::key_label(kf)), "dev-forward", fwd, false, move || super::go_forward(w, &nf)))
+                        .child(tool(Lucide::ArrowLeft, format!("Back  {}", crate::palette_ui::key_label(kb)), "dev-back", back, false, move || super::go_back(w, &nb)))
+                        .child(tool(Lucide::ArrowRight, format!("Forward  {}", crate::palette_ui::key_label(kf)), "dev-forward", fwd, false, move || super::go_forward(w, &nf)))
                 }))
                 // Kept at `/`, disabled: the path field does not move (ticket 23, row 8).
                 .child(dynamic(move || {
                     let n = n3.clone();
                     let up = nav.get().0 != "/";
-                    tool(ic::UP, if up { "Up one folder".to_string() } else { "At the top folder".to_string() }, "dev-up", up, false, move || super::go_up(w, &n))
+                    tool(Lucide::ArrowUp, if up { "Up one folder".to_string() } else { "At the top folder".to_string() }, "dev-up", up, false, move || super::go_up(w, &n))
                 }))
-                .child(tool(ic::HOME, "Home folder".to_string(), "dev-home", true, false, move || super::go_home(w, &nh)))
+                .child(tool(Lucide::House, "Home folder".to_string(), "dev-home", true, false, move || super::go_home(w, &nh)))
                 .child(path_box)
                 // The Filter opens in this row, where its button was (as Explorer's search box
                 // beside the path): the list below does not move.
@@ -820,7 +821,7 @@ fn path_row(w: Ws, name: &str) -> View {
                         if filtering.get() {
                             return untracked(|| filter_field(w, &n));
                         }
-                        tool(ic::SEARCH, format!("Filter names  {}", crate::palette_ui::key_label("mod+f")), "dev-files-filter-toggle", true, false, move || {
+                        tool(Lucide::Search, format!("Filter names  {}", crate::palette_ui::key_label("mod+f")), "dev-files-filter-toggle", true, false, move || {
                             devs.update(&n, |rt| rt.filter = Some(String::new()))
                         })
                     }
@@ -1017,7 +1018,7 @@ fn clash_box(w: Ws, name: &str) -> impl IntoElement {
                     .gap_1p5()
                     .test_id("dev-clash-all")
                     .on_press(move || all.update(|a| *a = !*a))
-                    .child(dynamic(move || checkbox(all.get(), size::ICON, pal::ACCENT.get(), ic::CHECK)))
+                    .child(dynamic(move || checkbox(all.get(), size::ICON, pal::ACCENT.get(), Lucide::Check)))
                     .child(ui(format!("Apply to all {count}")).text_xs().text_color(rgb(pal::FG2.get()))),
             );
         }
@@ -1133,7 +1134,7 @@ fn filter_field(w: Ws, name: &str) -> View {
         .border_1()
         .border_color(rgb(pal::ACCENT_BORDER.get()))
         .bg(rgb(pal::BG.get()))
-        .child(icon(ic::SEARCH, size::ICON_SM).text_color(rgb(pal::MUTED.get())))
+        .child(icon(Lucide::Search, size::ICON_SM).text_color(rgb(pal::MUTED.get())))
         .child(
             input()
                 .flex_1()
@@ -1162,7 +1163,7 @@ fn filter_field(w: Ws, name: &str) -> View {
                 .label("Close the Filter")
                 .test_id("dev-files-filter-close")
                 .on_press(move || devs.update(&n4, |rt| rt.filter = None))
-                .child(icon(ic::CLOSE, size::ICON_SM).text_color(rgb(pal::MUTED.get()))),
+                .child(icon(Lucide::X, size::ICON_SM).text_color(rgb(pal::MUTED.get()))),
         )
 }
 
@@ -1383,7 +1384,7 @@ fn listing(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
                     .label("Columns")
                     .test_id("dev-cols")
                     .on_press(move || cols_open.update(|o| *o = !*o))
-                    .child(icon(ic::COLUMNS, size::ICON_SM).text_color(rgb(pal::MUTED.get()))),
+                    .child(icon(Lucide::Columns3, size::ICON_SM).text_color(rgb(pal::MUTED.get()))),
             );
         v = v.child(head);
         // The Logcat: the first row of every folder of an ADB Device, before what the folder holds.
@@ -1538,7 +1539,7 @@ fn cols_menu(w: Ws) -> View {
                 fv.set(v);
                 v.save();
             })
-            .child(dynamic(move || checkbox(on(&fv.get()), size::ICON, pal::ACCENT.get(), ic::CHECK)))
+            .child(dynamic(move || checkbox(on(&fv.get()), size::ICON, pal::ACCENT.get(), Lucide::Check)))
             .child(ui(label).flex_1().text_color(rgb(pal::FG.get())))
     };
     view()
@@ -1576,7 +1577,7 @@ fn edit_row(w: Ws, name: &str, ed: &super::Edit, folder: bool) -> View {
             .flex_row()
             .items_center()
             .gap_1p5()
-            .child(icon(if folder { ic::FOLDER } else { ic::FILE }, size::ICON).text_color(rgb(pal::MUTED.get())))
+            .child(icon(if folder { Lucide::Folder } else { Lucide::File }, size::ICON).text_color(rgb(pal::MUTED.get())))
             .child(
                 input()
                     .flex_1()
@@ -1793,11 +1794,11 @@ fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[String], glob: b
         .child(
             view()
                 .relative()
-                .child(icon(if e.is_dir { ic::FOLDER } else { ic::FILE }, size::ICON).text_color(rgb(if e.is_dir { pal::MUTED.get() } else { pal::FG2.get() })))
+                .child(icon(if e.is_dir { Lucide::Folder } else { Lucide::File }, size::ICON).text_color(rgb(if e.is_dir { pal::MUTED.get() } else { pal::FG2.get() })))
                 .child(if e.link.is_some() {
-                    icon(ic::LINK, size::ICON_SM).absolute().right(px(-LINK_NUDGE)).bottom(px(-LINK_NUDGE)).text_color(rgb(pal::ACCENT.get())).test_id(&format!("dev-link-{}", e.name))
+                    icon(Lucide::Link, size::ICON_SM).absolute().right(px(-LINK_NUDGE)).bottom(px(-LINK_NUDGE)).text_color(rgb(pal::ACCENT.get())).test_id(&format!("dev-link-{}", e.name))
                 } else {
-                    icon(ic::LINK, 0.0)
+                    icon(Lucide::Link, 0.0)
                 }),
         )
         .child(
@@ -2132,7 +2133,7 @@ fn transfers_panel(w: Ws, name: String) -> View {
                                     .label(if t.finished { "Remove from the list".to_string() } else { "Cancel and remove from the list".to_string() })
                                     .test_id(&format!("dev-x-close-{id}"))
                                     .on_press(move || xfer::close(w, &n, id))
-                                    .child(icon(ic::CLOSE, size::ICON_SM).text_color(rgb(pal::MUTED.get())))
+                                    .child(icon(Lucide::X, size::ICON_SM).text_color(rgb(pal::MUTED.get())))
                             }),
                     )
                     // The bar on the full row, the state on its own line with the
