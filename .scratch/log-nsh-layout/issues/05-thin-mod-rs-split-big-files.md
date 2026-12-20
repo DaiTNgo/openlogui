@@ -64,3 +64,16 @@ New files: `compare/{state,actions}.rs`; `bottom/{state,actions,cmds}.rs`; `comm
 Tests that scan source were updated: `no_literals` (`KIT_OWN` list replaces the `kit/mod.rs` skip), `kit_buttons` (reads all `kit/*.rs`), `scripts/check_fonts.py` (SKIP list).
 
 Risks (not compiled): glob-vs-glob name clashes now that `use super::*` and `use crate::kit::*` meet in the new files; private items I did not detect as shared; `pub use x::*` of `pub(crate)` items (warnings only); `use super::*` in children of `bottom/` and `commands/` still relies on the `use` lines kept in their `mod.rs`.
+
+### Merger run (all 05 branches merged after layout-04, guards, layout-10)
+
+Merge conflicts: ticket files (kept every Comment) and `marks/mod.rs` (took `layout-05-small-features`' thin `mod.rs` and kept `pub(crate) mod cmds;` from `layout-05-cmds-r12`).
+
+Compile errors from the splits, fixed in commit `layout 05: fix build after merging the splits` (about 137 errors, smallest changes, splits kept):
+- `bottom`: `fix_open`, `auto_show`, `watch_telemetry`, `toggle_part`, `COMMANDS`, `move_command` made `pub(super)`; `Slot` imported explicitly in `bottom/actions.rs` and `state.rs` (prelude glob vs `super::*` glob).
+- `devices`: explicit `pub use state::View;` and `pub use nav::list;` in `devices/mod.rs`, `segments` in `devices/settings/mod.rs` (glob-vs-glob ambiguity with the nsh prelude and kit).
+- `files/picker`: `picker_dialog` `pub(super)`, `IntoRow` `pub(crate)`.
+- `marks`: orphan doc comment removed from `actions.rs` (`neighbour` lives in `selection.rs`); paths to `view::delta::card_span`, `log_core::duration_fmt::Span`, `marks::cmds::highlight_color`; test module of `markers.rs` imports `SharedSpace`, `ValueState`.
+- `view/grid/mod.rs`: `pub use list::ROW_H` (re-exported by `lib.rs`).
+
+Results after the fixes: `lib` 626 pass; `views`, `devices_files`, `live`, `terminal_commands`, `mcp_otel` exactly as the baseline plus the two known pre-existing failures (see ticket 04's merger comment for the list). No new failures. Guards: `check_charters.py` ok; `check_layout.sh` and `feature_graph.py` report 8 new R1 findings (the `state.rs` files import `ws`, `palette`/`mcp` import `shell`) for the guard tickets.
