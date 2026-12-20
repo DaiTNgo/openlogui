@@ -851,6 +851,29 @@ fn text_btn_with(label: impl IntoReactive<SharedString>, id: impl AsRef<str>, op
     pressable().flex_row().rounded_md().child(b.on_press(press).child(ui(label).text_xs().text_color(theme().primary)))
 }
 
+/// A button of the status-bar note (Undo, or the note's action): the box of [`text_btn`], but `content` is its own
+/// (the semibold label, the shortcut). `held(true / false)` tells the note the keyboard focus came to the button or
+/// left it, so the note does not hide under it (WCAG 2.2.1).
+pub(crate) fn note_btn(id: impl AsRef<str>, held: impl Fn(bool) + Clone + 'static, press: impl Fn() + 'static, content: impl IntoElement) -> View {
+    let (on, off) = (held.clone(), held);
+    pressable().flex_row().rounded_md().child(
+        button()
+            .flex_row()
+            .gap_1p5()
+            .items_center()
+            .px_1p5()
+            .py(px(1.0))
+            .rounded_md()
+            .cursor_pointer()
+            .focus_visible(|s| s.bg(theme().accent))
+            .test_id(id.as_ref())
+            .on_focus(move || on(true))
+            .on_blur(move || off(false))
+            .on_press(press)
+            .child(content),
+    )
+}
+
 // ----- repeated controls (tickets 03, 04, 25) --------------------------------
 
 /// The box of a soft-accent toggle (size, ground, hover) around an nsh-base `Toggle` that owns the press,

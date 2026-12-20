@@ -120,6 +120,21 @@ pub enum ToastButton {
 thread_local! {
     /// The `seq` of the newest toast said.
     static TOAST_SEQ: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// Whether the pointer is over the note, and whether the keyboard focus is in it: while either
+    /// holds, the note stays (WCAG 2.2.1 / 2.2.2).
+    static TOAST_HELD: std::cell::Cell<(bool, bool)> = const { std::cell::Cell::new((false, false)) };
+    /// Counts the timers armed: a timer only hides the note if it is still the newest one armed, so
+    /// holding the note (or saying another) cancels the timer by arming none or a later one.
+    static TOAST_ARMED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// What holds the note on screen.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum ToastHold {
+    /// The pointer is over it.
+    Pointer,
+    /// The keyboard focus is on one of its buttons.
+    Focus,
 }
 
 /// What the toast's button does when it is not Undo.
@@ -1271,14 +1286,49 @@ impl Ws {
             s.get()
         });
         toast.set(Some(Toast { text, button, seq }));
+        // Held (hovered or focused) as it comes: it waits until it is let go.
+        TOAST_ARMED.with(|a| a.set(a.get() + 1));
+        if !TOAST_HELD.with(|h| h.get() == (false, false)) {
+            return;
+        }
+        self.toast_arm(seq);
+    }
+
+    /// Hides the note `seq` after six seconds, unless it is held or another timer is armed first.
+    fn toast_arm(self, seq: u64) {
+        let toast = self.toast;
+        let armed = TOAST_ARMED.with(|a| {
+            a.set(a.get() + 1);
+            a.get()
+        });
         // Under the window's owner: a note said from a menu item outlives the menu.
         self.root.run(|| {
             set_timeout(std::time::Duration::from_secs(6), move || {
-                if toast.with(|t| t.as_ref().map(|t| t.seq)) == Some(seq) {
+                if TOAST_ARMED.with(|a| a.get()) == armed && toast.with(|t| t.as_ref().map(|t| t.seq)) == Some(seq) {
                     toast.set(None);
                 }
             })
         });
+    }
+
+    /// The pointer or the keyboard focus came to the note (`on`) or left it. While either is on it, the
+    /// timeout stands still; once both have left, the note stays six more seconds.
+    pub fn toast_hold(self, by: ToastHold, on: bool) {
+        TOAST_HELD.with(|h| {
+            let (p, f) = h.get();
+            h.set(if by == ToastHold::Pointer { (on, f) } else { (p, on) });
+        });
+        if TOAST_HELD.with(|h| h.get() != (false, false)) {
+            // Cancels the armed timer.
+            TOAST_ARMED.with(|a| a.set(a.get() + 1));
+        } else if let Some(seq) = self.toast.with_untracked(|t| t.as_ref().map(|t| t.seq)) {
+            self.toast_arm(seq);
+        }
+    }
+
+    /// The note's view went away: nothing holds a note that is not there.
+    pub fn toast_unheld(self) {
+        TOAST_HELD.with(|h| h.set((false, false)));
     }
 
     /// "Hide column" of a Column Header: switches column `key` off in both
