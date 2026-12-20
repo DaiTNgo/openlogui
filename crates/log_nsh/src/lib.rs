@@ -76,7 +76,7 @@ pub mod hl_template {
         }
     }
 }
-pub mod hl_template_store;
+pub use log_core::hl_template_store;
 pub mod hl_ui;
 /// The rules of a Live Log Space that follows several Devices (names, status text, Clock Offset text, Terminal Device), apart from the window.
 pub mod live_sources;

@@ -25,6 +25,7 @@ pub mod hash;
 pub mod highlight;
 pub mod hl_rule;
 pub mod hl_template;
+pub mod hl_template_store;
 pub mod index;
 pub mod keymap;
 pub mod live;
