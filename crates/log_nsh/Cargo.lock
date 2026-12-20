@@ -2986,6 +2986,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-tungstenite 0.30.0",
+ "toml 1.2.3+spec-1.1.0",
  "unicode-normalization",
  "unicode-width",
  "windows-sys 0.101.0",

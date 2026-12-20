@@ -105,6 +105,7 @@ mod inspector;
 mod kept_bookmarks;
 mod kit;
 mod layers;
+mod view_share;
 mod left_dock;
 mod live;
 mod marks;
@@ -241,6 +242,7 @@ pub fn App() -> impl IntoElement {
     terminal::install(w);
     commands::install(w);
     bottom::install(w);
+    view_share::install(w);
     kept_bookmarks::install(w);
     // The Log Spaces and tabs kept at quit come back; the tab shown then is
     // read, unless a file from the command line is to show.
@@ -362,6 +364,8 @@ pub fn App() -> impl IntoElement {
             .child(this_computer::overlay(w))
             .child(follow_browser::overlay(w))
             .child(space_ask::overlay(w))
+            .child(view_share::copy_overlay(w))
+            .child(view_share::paste_overlay(w))
             .child(live::edit::overlay(w))
             .child(live::logcat_edit::overlay(w))
             .child(live::ui::sign_in_overlay(w))
@@ -388,6 +392,7 @@ pub fn App() -> impl IntoElement {
             .child(theme_ui::theme_overlay(w))
             .child(font_ui::font_overlay(w))
             .child(palette_ui::palette_keys(w))
+            .child(view_share::keys(w))
     };
     let mut bar = TitleBarOptions::default();
     bar.style = TitleBarStyle::Hidden;

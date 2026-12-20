@@ -839,6 +839,19 @@ fn relative(typed: &str) -> Option<f64> {
     back[..back.len() - 1].trim().parse::<f64>().ok().filter(|n| n.is_finite() && *n >= 0.0).map(|n| n * step)
 }
 
+/// How a typed Time bound reads (View Settings: a relative bound is noted, an unreadable one skipped).
+pub(crate) fn time_check(typed: &str) -> log_core::view_settings::TimeCheck {
+    use log_core::view_settings::TimeCheck;
+    let t = typed.trim();
+    if relative(t).is_some() {
+        TimeCheck::Relative
+    } else if parse_time_bound(t, 0.0).is_ok() {
+        TimeCheck::Ok
+    } else {
+        TimeCheck::Unreadable
+    }
+}
+
 /// Whether a Time field holds a time it reads (empty is fine: no bound).
 pub fn time_ok(typed: &str) -> bool {
     let t = typed.trim();

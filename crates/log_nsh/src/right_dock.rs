@@ -112,9 +112,9 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                     };
                     list = list.child(if i == 0 { r.mt(px(sp::XS)) } else { r });
                 }
-                list.child(fixed("MESSAGE", "always shown", "col-message")).child(untracked(|| detected_columns(w, fmt)))
+                list.child(fixed("MESSAGE", "always shown", "col-message")).child(untracked(|| detected_columns(w, fmt))).on_context_menu(move |_: &ContextMenuEvent| crate::view_share::panel_menu(w, log_core::view_settings::Part::Columns))
             }
-            Panel::Filter => untracked(|| filter(w, merged)),
+            Panel::Filter => untracked(|| filter(w, merged)).on_context_menu(move |_: &ContextMenuEvent| crate::view_share::panel_menu(w, log_core::view_settings::Part::Filter)),
         });
         // The footer, in line with the status bar: a button per panel (pressing the
         // one that shows does nothing, so a stray click never closes the dock), then

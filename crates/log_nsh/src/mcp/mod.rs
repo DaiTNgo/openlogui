@@ -23,6 +23,7 @@ pub mod status;
 pub mod target;
 pub mod term;
 pub mod tools;
+pub mod view_settings;
 
 pub use gate::{Level, gate};
 

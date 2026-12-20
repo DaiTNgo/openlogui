@@ -16,6 +16,9 @@ anyhow = "1.0.105"
 log = "0.4.35"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+# View Settings Text: the TOML a view is shared as (`view_settings`). The
+# same version `log_nsh` reads commands.toml with.
+toml = "1.2.3"
 unicode-normalization = "0.1.26"
 # How many monospace cells a character takes (CJK and emoji two, combining
 # marks none): `text_metrics::char_cells`.

@@ -1016,6 +1016,8 @@ pub struct Ws {
     pub cmds: crate::commands::Cmds,
     /// What the Log Spaces menu asks first: Rename….
     pub ask: crate::space_ask::SpaceAsk,
+    /// Copy / Paste View Settings: the two sheets (`view_share`).
+    pub share: crate::view_share::Share,
     /// Live Log Spaces: what they show, Follow, the picker on a Device.
     pub live: crate::live::Live,
     /// The Bottom View: where each part sits, its sizes, the Bookmarks lists.
@@ -1101,6 +1103,7 @@ impl Ws {
             term: crate::terminal::Term::new(file, live.info, dev.list),
             cmds: crate::commands::Cmds::new(),
             ask: crate::space_ask::SpaceAsk::new(),
+            share: crate::view_share::Share::new(),
             live,
             bottom: crate::bottom::Bottom::new(),
             hist: crate::history::Hist::new(),

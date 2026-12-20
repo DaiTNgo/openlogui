@@ -81,13 +81,13 @@ pub fn reading_changed(e: &mut SpaceEntry, space: &Space) {
 }
 
 /// The format key of the tab `view` shows (its Log Space's reading).
-fn key_of_view(w: Ws, view: ViewId) -> FormatKey {
+pub(crate) fn key_of_view(w: Ws, view: ViewId) -> FormatKey {
     let id = if view.is_user() { w.user_space() } else { w.view(view).and_then(|v| v.file.with_untracked(|f| f.as_ref().map(|f| f.id))) };
     id.and_then(|id| w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(key_of_entry))).unwrap_or(FormatKey::AutoDetect)
 }
 
 /// The name of the format `key` for a menu.
-fn format_name(key: &FormatKey) -> String {
+pub(crate) fn format_name(key: &FormatKey) -> String {
     match key {
         FormatKey::AutoDetect => "Auto-detect".to_string(),
         FormatKey::Format(id) => crate::formats::library().into_iter().find(|f| f.id == *id).map_or_else(|| id.clone(), |f| f.name),
@@ -604,14 +604,19 @@ fn section_items(w: Ws) -> Vec<MenuItem> {
     ]
 }
 
-/// The menu of the Highlights section (right click on its empty places): Copy all, Paste, Paste and replace all.
+/// The menu of the Highlights section (right click on its empty places): Copy all, Paste, Paste and replace all, then the View Settings items of every Side Panel.
 pub fn section_menu(w: Ws) {
-    let _ = popup_menu(section_items(w));
+    let mut items = section_items(w);
+    items.push(MenuItem::separator());
+    items.extend(crate::view_share::items(w, log_core::view_settings::Part::Highlights));
+    let _ = popup_menu(items);
 }
 
 /// The menu of rule `id` (right click on it): Copy, then the section's.
 pub fn rule_menu(w: Ws, id: u64) {
     let mut items = vec![MenuItem::new("Copy").on_select(move || copy_rules(w, Some(id))), MenuItem::separator()];
     items.extend(section_items(w));
+    items.push(MenuItem::separator());
+    items.extend(crate::view_share::items(w, log_core::view_settings::Part::Highlights));
     let _ = popup_menu(items);
 }
