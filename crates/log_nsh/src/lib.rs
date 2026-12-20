@@ -64,7 +64,7 @@ pub mod hl_template;
 pub mod hl_template_store;
 pub mod hl_ui;
 /// The rules of a Live Log Space that follows several Devices (names, status text, Clock Offset text, Terminal Device), apart from the window.
-pub mod live_sources;
+pub use log_core::live::sources as live_sources;
 pub mod mcp;
 pub mod otel;
 pub mod otel_tab;
@@ -92,7 +92,7 @@ pub mod view_testing;
 mod actions;
 mod agent_group;
 mod ansi;
-mod archives;
+use log_core::files::archives;
 mod filter_hl;
 mod bookmarks;
 mod bookmarks_image;

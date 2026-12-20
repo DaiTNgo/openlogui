@@ -11,6 +11,7 @@ pub mod local;
 pub mod remote;
 pub mod resume;
 pub mod source;
+pub mod sources;
 pub mod splitter;
 pub(crate) mod supervisor;
 
