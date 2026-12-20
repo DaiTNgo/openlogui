@@ -57,7 +57,8 @@ impl ThemeState {
         ThemeState {
             font_generation: signal(0),
             catalog: signal(Arc::new(Catalog::default())),
-            shown: signal(DEFAULT_THEME.to_string()),
+            // Empty until the first `show`, so the theme at start is always applied (the old guard needed `generation > 0` for this).
+            shown: signal(String::new()),
             open: signal(false),
             q: signal(String::new()),
             sel: signal(0),
