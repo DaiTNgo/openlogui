@@ -84,7 +84,7 @@ impl Ws {
         v.cols.set(c);
         if v.on_screen(self) {
             let at = self.view_key();
-            self.did(format!("Hid {name}"), Undo::Cols { at, cols: before, det });
+            self.did(format!("Hid {name}"), crate::view::Undo::Cols { at, cols: before, det });
         }
         Some(name)
     }
@@ -139,7 +139,7 @@ impl Ws {
         v.cols.set(c);
         if v.on_screen(self) {
             let at = self.view_key();
-            self.did(format!("Showed {}", crate::kit::plural(n, "column")), Undo::Cols { at, cols: before, det });
+            self.did(format!("Showed {}", crate::kit::plural(n, "column")), crate::view::Undo::Cols { at, cols: before, det });
         }
         n
     }

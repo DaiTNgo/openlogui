@@ -324,7 +324,7 @@ pub fn remove(w: Ws, name: &str) {
             crate::formats::plugins::forget(name);
             read_again(w, name);
             crate::diagnostics::activity::record("plugin-removed", name.to_string());
-            w.did(format!("Removed the plugin {name}"), Undo::Plugin(r));
+            w.did(format!("Removed the plugin {name}"), crate::formats::Undo::Plugin(r));
         }
         Err(e) => w.say(format!("Could not remove {name}: {e}")),
     }

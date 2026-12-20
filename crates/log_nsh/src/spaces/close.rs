@@ -190,7 +190,7 @@ impl Ws {
         // The Compare tabs that use it close with it.
         let compares = crate::compare::close_using(self, id);
         let removed = Removed { entry, index, tabs, shown, collapsed, bookmarks, markers, compares };
-        self.did(format!("Removed the Log Space {name} — the files stay where they are"), Undo::RemoveSpace(Box::new(removed.clone())));
+        self.did(format!("Removed the Log Space {name} — the files stay where they are"), crate::spaces::Undo::RemoveSpace(Box::new(removed.clone())));
         crate::spaces::cleanup::removed(self, removed.entry);
     }
 

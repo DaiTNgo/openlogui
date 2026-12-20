@@ -403,7 +403,7 @@ fn save_into(w: Ws) {
         return;
     }
     w.fh.diff_open.set(false);
-    w.did(format!("Saved the list into the template “{name}”"), Undo::TemplateHighlights { view, space, before: Box::new(before), template: TemplateUndo::Rules { id, rules: old } });
+    w.did(format!("Saved the list into the template “{name}”"), crate::highlight::Undo::TemplateHighlights { view, space, before: Box::new(before), template: TemplateUndo::Rules { id, rules: old } });
 }
 
 /// The Undo of Save to template / Save as new template: the library as it was, and the tab's Highlight state.
@@ -464,7 +464,7 @@ fn commit_save(w: Ws) {
             let space = w.user_space().unwrap_or(0);
             if w.set_highlights_of(view, h).is_ok() {
                 close_save_box(w);
-                w.did(format!("Saved the list as the template “{}”", name.trim()), Undo::TemplateHighlights { view, space, before: Box::new(before), template: TemplateUndo::Created { id } });
+                w.did(format!("Saved the list as the template “{}”", name.trim()), crate::highlight::Undo::TemplateHighlights { view, space, before: Box::new(before), template: TemplateUndo::Created { id } });
             }
         }
     }
@@ -543,7 +543,7 @@ pub fn delete_template(w: Ws, id: TemplateId) -> bool {
     let Some(d) = templates::update(|s| s.delete(id)) else { return false };
     let followers = forget_template(w, &d.template);
     let name = d.template.name.clone();
-    w.did(format!("Deleted the Highlight Template “{name}”"), Undo::TemplateDeleted { deleted: Box::new(d), followers });
+    w.did(format!("Deleted the Highlight Template “{name}”"), crate::highlight::Undo::TemplateDeleted { deleted: Box::new(d), followers });
     true
 }
 

@@ -91,7 +91,7 @@ pub fn clear(w: Ws) {
         w.selected.set(None);
         w.marks.lines.set(Vec::new());
         if let (Some(id), false) = (id, kept.is_empty()) {
-            w.did(format!("Cleared {name} — {} lines freed; the shell and what runs in it go on", held::grouped(freed)), crate::ws::Undo::Cleared { id, kept });
+            w.did(format!("Cleared {name} — {} lines freed; the shell and what runs in it go on", held::grouped(freed)), crate::live::Undo::Cleared { id, kept });
             return;
         }
         // Every Device the space follows files on (it may follow several).

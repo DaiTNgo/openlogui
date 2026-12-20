@@ -98,17 +98,17 @@ impl Ws {
     }
 
     /// A change that ⌘Z takes back: says `text` with Undo.
-    pub fn did(self, text: String, undo: Undo) {
+    pub fn did(self, text: String, undo: impl Into<Undo>) {
         let mut v = self.undo_stack.get();
-        v.push(undo);
+        v.push(undo.into());
         self.undo_stack.set(v);
         self.toast_for(text, Some(ToastButton::Undo));
     }
 
     /// [`Ws::did`] with a second button, `action`, next to Undo.
-    pub fn did_and(self, text: String, undo: Undo, action: ToastAction) {
+    pub fn did_and(self, text: String, undo: impl Into<Undo>, action: ToastAction) {
         let mut v = self.undo_stack.get();
-        v.push(undo);
+        v.push(undo.into());
         self.undo_stack.set(v);
         self.toast_for(text, Some(ToastButton::UndoAnd(action)));
     }
@@ -117,7 +117,7 @@ impl Ws {
     /// press of a − or + after one before it): when the newest step is one
     /// `same` accepts, the change joins it (⌘Z takes back all of them at
     /// once) and only the note is said again; else it is a step of its own.
-    pub fn did_joined(self, text: String, undo: Undo, same: impl Fn(&Undo) -> bool) {
+    pub fn did_joined(self, text: String, undo: impl Into<Undo>, same: impl Fn(&Undo) -> bool) {
         if self.undo_stack.with_untracked(|v| v.last().is_some_and(|u| same(u))) {
             self.toast_for(text, Some(ToastButton::Undo));
         } else {

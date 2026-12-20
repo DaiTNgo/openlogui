@@ -20,6 +20,8 @@
 //! Command). Breaks show above rows: older lines that left the Live Window
 //! (with Load more), a cleared file, a rotated file, a lost connection.
 
+mod undo;
+pub use undo::Undo;
 pub mod follow_browser;
 pub mod copy_one_file;
 

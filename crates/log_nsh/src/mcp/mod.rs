@@ -15,6 +15,8 @@
 //! `config_dir()/mcp-token` (0600 on Unix; on Windows the per-user config
 //! folder's own permissions keep it), never logged nor shown.
 
+mod undo;
+pub use undo::Undo;
 pub(crate) mod agent_groups;
 
 pub mod bridge;

@@ -41,7 +41,7 @@ impl Ws {
             return;
         }
         self.marks.kept.set(after);
-        self.did(toast.into(), Undo::Marks(before));
+        self.did(toast.into(), crate::marks::Undo::Marks(before));
     }
 
     /// What B and the gutter's + act on: the selected lines when `n` is one

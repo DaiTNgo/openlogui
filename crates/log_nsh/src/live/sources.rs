@@ -300,10 +300,10 @@ pub fn set_offset(w: Ws, id: u64, device: &str, ms: i64, before: (BTreeMap<Strin
     let text = format!("Clock Offset of {} in {}: {}", shown_device_here(device), w.name_of(id).unwrap_or_default(), log_core::live::sources::offset_text(now));
     let again = LAST.with(|l| l.get()).is_some_and(|(i, at)| i == id && at.elapsed() < GROUP);
     LAST.with(|l| l.set(Some((id, Instant::now()))));
-    let undo = Undo::Clock { id, offsets: before.0, raw: before.1 };
+    let undo = crate::live::Undo::Clock { id, offsets: before.0, raw: before.1 };
     if again {
         // The press joins the step before: ⌘Z takes back all of them.
-        w.did_joined(text, undo, |u| matches!(u, Undo::Clock { id: i, .. } if *i == id));
+        w.did_joined(text, undo, |u| matches!(u, Undo::Live(crate::live::Undo::Clock { id: i, .. }) if *i == id));
     } else {
         w.did(text, undo);
     }
@@ -321,7 +321,7 @@ pub fn set_raw_time(w: Ws, id: u64, raw: bool) -> bool {
     LAST.with(|l| l.set(None));
     w.did(
         if raw { format!("{} shows the time in the files, as written", w.name_of(id).unwrap_or_default()) } else { format!("{} shows the time with each Device's Clock Offset", w.name_of(id).unwrap_or_default()) },
-        Undo::Clock { id, offsets: before.0, raw: before.1 },
+        crate::live::Undo::Clock { id, offsets: before.0, raw: before.1 },
     );
     true
 }

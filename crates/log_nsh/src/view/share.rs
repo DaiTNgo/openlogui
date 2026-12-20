@@ -7,7 +7,7 @@
 //! The text, its limits and the plan of a paste are `log_core::view_settings`
 //! (pure, unit-tested). This module reads the shown View into that model
 //! ([`snapshot`]), applies a plan as one Undo step ([`apply`], the same
-//! `Undo::Applied` as "Apply to my view"), and has the menus, the Commands and
+//! `crate::mcp::Undo::Applied` as "Apply to my view"), and has the menus, the Commands and
 //! the two sheets. MCP's `get_view_settings` / `apply_view_settings` go
 //! through [`snapshot`], [`plan_for`] and [`apply`] too (`mcp::view_settings`).
 //!
@@ -376,11 +376,11 @@ pub(crate) fn apply(w: Ws, snap: &Snap, plan: &Plan, agent: bool) -> Applied {
             text.push_str(&format!(" · {} held stay", crate::kit::plural(*outside as usize, "line")));
         }
     }
-    let looks_step = looks_changed.then(|| Undo::Applied { at: snap.at, before: Box::new(before) });
+    let looks_step = looks_changed.then(|| crate::mcp::Undo::Applied { at: snap.at, before: Box::new(before) }.into());
     match (scope_step, looks_step) {
         // Paste never saves a Saved Scope itself: the toast offers it.
-        (Some((b, _)), None) => w.did_and(text, Undo::Scope { id, before: b }, ToastAction::SaveScope),
-        (Some((b, _)), Some(l)) => w.did_and(text, Undo::Group(vec![Undo::Scope { id, before: b }, l]), ToastAction::SaveScope),
+        (Some((b, _)), None) => w.did_and(text, crate::filter::Undo::Scope { id, before: b }, ToastAction::SaveScope),
+        (Some((b, _)), Some(l)) => w.did_and(text, Undo::Group(vec![crate::filter::Undo::Scope { id, before: b }.into(), l]), ToastAction::SaveScope),
         (None, Some(l)) => w.did(text, l),
         (None, None) => {}
     }

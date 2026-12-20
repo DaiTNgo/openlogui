@@ -13,7 +13,7 @@
 //!
 //! Deleting goes through [`crate::highlight::panel::delete_template`] (the Log Spaces and
 //! Agent Tabs that followed the Template keep its rules as their own lists, and
-//! the status bar says so with an Undo that gives it back, `Undo::TemplateDeleted`).
+//! the status bar says so with an Undo that gives it back, `crate::highlight::Undo::TemplateDeleted`).
 //!
 //! Entry point for others: [`follower_counts`].
 

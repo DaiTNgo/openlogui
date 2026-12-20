@@ -85,7 +85,7 @@ pub(crate) fn try_change(w: Ws, fs: &[&Path], done: String, change: impl FnOnce(
     match change() {
         Ok(()) => {
             terminal::reload_now(w);
-            w.did(format!("{done} · Undo {}", crate::palette::key_label("mod+z")), Undo::Files(before));
+            w.did(format!("{done} · Undo {}", crate::palette::key_label("mod+z")), crate::commands::Undo::Files(before));
             Ok(())
         }
         Err(e) => {

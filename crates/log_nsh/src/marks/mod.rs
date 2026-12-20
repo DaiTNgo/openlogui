@@ -14,6 +14,8 @@
 //! restores is one value, [`Kept`], so a change is "keep a copy, change,
 //! say so with Undo".
 
+mod undo;
+pub use undo::Undo;
 pub(crate) mod cmds;
 pub(crate) mod bookmarks;
 pub(crate) mod export;

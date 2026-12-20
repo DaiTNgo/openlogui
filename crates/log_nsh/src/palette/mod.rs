@@ -459,7 +459,7 @@ pub fn go_to_time(cx: &Ctx) -> Result<Value, String> {
             let typed_clock = typed.rsplit([' ', 'T']).next().unwrap_or(&typed);
             let after = if !typed.starts_with('-') && clock(&ts).starts_with(typed_clock) { String::new() } else { format!(" — first line after {}", fmt_clock(target)) };
             let src = f2.raw(n).map(|(_, src)| src).unwrap_or_default();
-            w.did(format!("Went to {ts} · {src}{after}"), Undo::Line(prev));
+            w.did(format!("Went to {ts} · {src}{after}"), crate::view::Undo::Line(prev));
         })
     });
     Ok(json!({ "time": fmt_clock(target) }))

@@ -100,7 +100,7 @@ pub fn saved_list(w: Ws, id: u64) -> Vec<(ScopeId, String, bool, bool)> {
 }
 
 fn done(w: Ws, text: String, u: LibUndo) {
-    w.did(text, Undo::SavedScopes(u));
+    w.did(text, crate::filter::Undo::SavedScopes(u));
 }
 
 /// "Save current Scope…": the conditions of Log Space `id` (sources aside) saved as `name`.
@@ -207,7 +207,7 @@ pub fn short(text: &str) -> String {
 /// `false`: nothing changed (or there is no such Log Space).
 pub fn change(w: Ws, id: u64, f: impl FnOnce(&mut Scope), said: impl FnOnce(u64) -> String) -> bool {
     let Some((before, outside)) = change_quiet(w, id, f) else { return false };
-    w.did(said(outside), Undo::Scope { id, before });
+    w.did(said(outside), crate::filter::Undo::Scope { id, before });
     true
 }
 

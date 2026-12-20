@@ -332,7 +332,7 @@ impl Ws {
             self.page.set(None);
         }
         let name = self.name_of(t.space).unwrap_or_default();
-        self.did(format!("Applied the Agent Tab's Filter, Search, columns and Highlights to your tab {name}"), Undo::Applied { at, before: Box::new(before) });
+        self.did(format!("Applied the Agent Tab's Filter, Search, columns and Highlights to your tab {name}"), crate::mcp::Undo::Applied { at, before: Box::new(before) });
     }
 }
 
@@ -419,7 +419,7 @@ pub fn sync_window_rules(w: Ws) {
     }
 }
 
-/// Undo of a `highlight.*` call (`Undo::ViewHighlights`).
+/// Undo of a `highlight.*` call (`crate::mcp::Undo::ViewHighlights`).
 pub fn put_highlights_back(w: Ws, view: ViewId, space: u64, before: SpaceHighlights) {
     w.fh.cancel_edit();
     w.fh.recolor.set(None);
@@ -527,7 +527,7 @@ fn change_highlights<R>(cx: &Ctx, toast: &str, f: impl FnOnce(&HighlightTemplate
         w.set_highlights_of(cx.view, h)?;
         if cx.view.is_user() {
             if let Some(space) = space {
-                acting(cx.actor.as_deref(), || w.did(toast.to_string(), Undo::ViewHighlights { view: cx.view, space, before: Box::new(before) }));
+                acting(cx.actor.as_deref(), || w.did(toast.to_string(), crate::mcp::Undo::ViewHighlights { view: cx.view, space, before: Box::new(before) }));
             }
         }
     }

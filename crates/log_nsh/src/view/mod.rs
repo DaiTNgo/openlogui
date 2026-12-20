@@ -2,6 +2,8 @@
 //! Belongs here: the rows and column headers, Column Resize Handle and its guide line, the overview ruler and Ruler Lens, the view bar (Search field + Go to time), landmarks and the Time Gap mark, Copy/Paste View Settings, View commands, the test bridge.
 //! Not here: the Search itself → `search/`; the Filter → `filter/`; Highlight Rules → `highlight/`; the Inspector → `inspector/`; Line Selection, Markers, Bookmarks → `marks/`.
 //!
+mod undo;
+pub use undo::Undo;
 pub(crate) mod grid;
 pub(crate) mod columns;
 pub(crate) mod ruler;

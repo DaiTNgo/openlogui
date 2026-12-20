@@ -425,8 +425,8 @@ struct Before {
 }
 
 impl Before {
-    fn undo(self, id: u64) -> Undo {
-        Undo::Format { id, space: self.space, files: self.files, live: self.live }
+    fn undo(self, id: u64) -> crate::formats::Undo {
+        crate::formats::Undo::Format { id, space: self.space, files: self.files, live: self.live }
     }
 }
 
@@ -625,11 +625,11 @@ pub fn apply_every(w: Ws, id: u64, choice: FormatChoice) {
     // The entry of the Log Format just chosen, if it is still the newest.
     let mut kept = None;
     w.undo_stack.update(|v| {
-        if matches!(v.last(), Some(Undo::Format { id: i, .. }) if *i == id) {
+        if matches!(v.last(), Some(crate::ws::Undo::Formats(crate::formats::Undo::Format { id: i, .. })) if *i == id) {
             kept = v.pop();
         }
     });
-    let undo = kept.unwrap_or_else(|| snapshot(w, id).undo(id));
+    let undo = kept.unwrap_or_else(|| snapshot(w, id).undo(id).into());
     if crate::live::source_formats(id).is_some() {
         let keys: BTreeMap<String, FormatChoice> = file_refs(w, id).into_iter().map(|f| (f.key, choice.clone())).collect();
         crate::live::set_source_formats(w, id, keys);
