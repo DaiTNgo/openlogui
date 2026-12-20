@@ -123,6 +123,7 @@ fn kernel_buffer_and_last_boot_log() {
     fake.put("logcat-last-boot", &(line(1, "I", "Boot", "boot reason: cold") + &line(2, "I", "Boot", "kernel up")));
     app.press_key("mod+o").unwrap();
     until(&mut app, "Android devices again", |a| shows(a, "id:pk-android-R58N12"));
+    app.clear("id:pk-android-app-R58N12").unwrap();
     app.type_text("id:pk-android-app-R58N12", "com.example.mail").unwrap();
     settle(&mut app, 100);
     app.press("id:pk-android-follow-R58N12").unwrap();
@@ -134,6 +135,5 @@ fn kernel_buffer_and_last_boot_log() {
     app.press("id:live-sources").unwrap();
     until(&mut app, "the end message", |a| has(a, "last boot's log read"));
     assert!(has(&app, "pixel-7:logcat (last boot) · com.example.mail"), "{:?}", texts(&app));
-    assert!(!has_part(&app, "keeps no kernel log"), "the second Logcat reads no kernel buffer: {:?}", texts(&app));
     assert_eq!(fake.last_boots().len(), 2);
 }

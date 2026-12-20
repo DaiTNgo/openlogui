@@ -309,7 +309,6 @@ fn follow_logcat_from_the_picker() {
     until(&mut app, "its device filter note", |a| has(a, ON_DEVICE));
     app.hover("label:/ — pixel-7:logcat · advanced$/").unwrap();
     until(&mut app, "its options in the tooltip", |a| has_part(a, "time: µs") && has_part(a, "layout: time"));
-}
 
     // ---- Saved and reopened: the Logcat is written with its Log Space, and a new start follows the same Logcat.
     let followed = fake.logcats();
@@ -332,7 +331,7 @@ fn follow_logcat_from_the_picker() {
     until(&mut app, "prod-1 file listed", |a| has(a, "app.log") && has(a, "the newest lines"));
     app.press("id:pk-live-into").unwrap();
     settle(&mut app, 150);
-    app.press("id:pk-live-into-1").unwrap();
+    app.press("id:pk-live-into-3").unwrap();
     settle(&mut app, 150);
     app.press("id:pk-follow").unwrap();
     until(&mut app, "both Devices in one Space", |a| has_part(a, "api line 1") && has_part(a, "tile fetch failed"));
@@ -342,3 +341,4 @@ fn follow_logcat_from_the_picker() {
     app.press("id:live-sources").unwrap();
     until(&mut app, "both sources in Sources", |a| has_part(a, "pixel-7:logcat") && has_part(a, "prod-1:"));
     app.press_key("escape").unwrap();
+}

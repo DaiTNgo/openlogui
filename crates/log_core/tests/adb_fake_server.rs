@@ -811,7 +811,7 @@ fn arrivals(events: &[SourceEvent]) -> Vec<Option<i64>> {
 /// The first `logcat` command the phone was asked to run, as the service it was asked as.
 fn first_logcat(asked: &std::sync::Mutex<Vec<String>>) -> String {
     let asked = asked.lock().unwrap().clone();
-    asked.iter().find(|c| c.starts_with("shell,v2,raw:logcat")).cloned().unwrap_or_else(|| panic!("no logcat asked: {asked:?}"))
+    asked.iter().find(|c| c.starts_with("shell,v2,raw:logcat") && !c.starts_with("shell,v2,raw:logcat -g")).cloned().unwrap_or_else(|| panic!("no logcat asked: {asked:?}"))
 }
 
 /// What the built-in format `id` reads of `line`, field by field.
