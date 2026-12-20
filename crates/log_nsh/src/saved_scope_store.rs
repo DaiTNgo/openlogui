@@ -8,13 +8,13 @@
 //! the free functions at the end hold the one copy of the process, read at
 //! first use and written atomically after every change.
 
+use crate::config_file::{self, Cached, Named, PerFormat};
 use crate::hl_template::FormatKey;
 use crate::picker::config_dir;
 use log_core::scope::{SOURCE_COLUMN, Scope};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 pub type ScopeId = u64;
 
@@ -33,6 +33,28 @@ pub struct SavedScope {
 pub struct FormatScopes {
     pub default: Option<ScopeId>,
     pub scopes: Vec<SavedScope>,
+}
+
+impl Named for SavedScope {
+    fn id(&self) -> u64 {
+        self.id
+    }
+    fn name(&self) -> &str {
+        &self.name
+    }
+}
+
+impl PerFormat for FormatScopes {
+    type Item = SavedScope;
+    fn items(&self) -> &[SavedScope] {
+        &self.scopes
+    }
+    fn default_slot(&mut self) -> &mut Option<u64> {
+        &mut self.default
+    }
+    fn default_of(&self) -> Option<u64> {
+        self.default
+    }
 }
 
 /// Why a Saved Scope cannot be named so.
@@ -69,10 +91,6 @@ pub struct SavedScopeStore {
     next_id: ScopeId,
 }
 
-fn same_name(a: &str, b: &str) -> bool {
-    a.trim().to_lowercase() == b.trim().to_lowercase()
-}
-
 /// `scope` as a Saved Scope keeps it: the active conditions, no SOURCE, turned on.
 fn without_sources(scope: &Scope) -> Scope {
     Scope { columns: scope.columns.iter().filter(|c| c.is_active() && c.condition.column != SOURCE_COLUMN).cloned().collect(), patterns: scope.patterns.clone(), off: false }
@@ -87,29 +105,22 @@ impl SavedScopeStore {
     }
 
     pub fn save_to(&self, path: &Path) -> std::io::Result<()> {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
-        log_core::fs_util::write_atomic(path, serde_json::to_string_pretty(self).map_err(std::io::Error::other)?.as_bytes())
+        config_file::save_json(path, self)
     }
 
     /// Counters past every id in use, a ★ that exists.
     fn fix(&mut self) {
         let max = self.formats.values().flat_map(|f| f.scopes.iter().map(|s| s.id)).max().unwrap_or(0);
         self.next_id = self.next_id.max(max);
-        for f in self.formats.values_mut() {
-            if f.default.is_some_and(|d| !f.scopes.iter().any(|s| s.id == d)) {
-                f.default = None;
-            }
-        }
+        config_file::fix_defaults(&mut self.formats);
     }
 
     pub fn scopes(&self, key: &FormatKey) -> &[SavedScope] {
-        self.formats.get(key.as_str()).map_or(&[], |f| &f.scopes)
+        config_file::items_of(&self.formats, key.as_str())
     }
 
     pub fn default_id(&self, key: &FormatKey) -> Option<ScopeId> {
-        self.formats.get(key.as_str()).and_then(|f| f.default)
+        config_file::default_id(&self.formats, key.as_str())
     }
 
     /// The ★ Saved Scope of `key`.
@@ -123,11 +134,11 @@ impl SavedScopeStore {
     }
 
     fn key_of(&self, id: ScopeId) -> Option<String> {
-        self.formats.iter().find(|(_, f)| f.scopes.iter().any(|s| s.id == id)).map(|(k, _)| k.clone())
+        config_file::key_of(&self.formats, id).map(str::to_string)
     }
 
     pub fn name_is_free(&self, key: &FormatKey, name: &str, except: Option<ScopeId>) -> bool {
-        !self.scopes(key).iter().any(|s| Some(s.id) != except && same_name(&s.name, name))
+        config_file::name_is_free(&self.formats, key.as_str(), name, except)
     }
 
     /// The saved one whose conditions `scope` has now (sources aside), for the ✓ in the list.
@@ -213,34 +224,24 @@ pub fn store_path() -> PathBuf {
     config_dir().join("saved_scopes.json")
 }
 
-static STORE: Mutex<Option<(PathBuf, SavedScopeStore)>> = Mutex::new(None);
-
-fn slot(g: &mut Option<(PathBuf, SavedScopeStore)>) -> &mut (PathBuf, SavedScopeStore) {
-    let path = store_path();
-    if g.as_ref().is_none_or(|(p, _)| *p != path) {
-        let store = SavedScopeStore::load(&path);
-        *g = Some((path, store));
-    }
-    g.as_mut().expect("just filled")
-}
+static STORE: Cached<SavedScopeStore> = Cached::new();
 
 pub fn with<R>(f: impl FnOnce(&SavedScopeStore) -> R) -> R {
-    let mut g = STORE.lock().unwrap();
-    f(&slot(&mut g).1)
+    STORE.with(store_path(), SavedScopeStore::load, |_, s| f(s))
 }
 
 /// Changes the library with `f`, then writes it when it changed (a failure is logged as a warning).
 pub fn update<R>(f: impl FnOnce(&mut SavedScopeStore) -> R) -> R {
-    let mut g = STORE.lock().unwrap();
-    let (path, store) = slot(&mut g);
-    let before = store.clone();
-    let out = f(store);
-    if *store != before {
-        let _ = store.save_to(path).inspect_err(|e| {
-            log::warn!("save saved scopes failed: {} ({}): {}", log_core::fail::file_name(path), path.display(), log_core::fail::describe(e));
-        });
-    }
-    out
+    STORE.with(store_path(), SavedScopeStore::load, |path, store| {
+        let before = store.clone();
+        let out = f(store);
+        if *store != before {
+            let _ = store.save_to(path).inspect_err(|e| {
+                log::warn!("save saved scopes failed: {} ({}): {}", log_core::fail::file_name(path), path.display(), log_core::fail::describe(e));
+            });
+        }
+        out
+    })
 }
 
 #[cfg(test)]
