@@ -931,10 +931,10 @@ pub fn export_lines(cx: &Ctx) -> Result<Value, String> {
 /// Search's count says it: `search::position_text`); with the Find Filter
 /// on, the lines it kept among those listed ("41 of 1 204 lines").
 pub fn count_text(finding: bool, find_filter: bool, at: Option<usize>, hits: usize, shown: usize, listed: usize) -> String {
-    let lines = |n: usize| if n == 1 { "1 line".to_string() } else { format!("{} lines", spaced(n)) };
+    let lines = |n: usize| if n == 1 { "1 line".to_string() } else { format!("{} lines", grouped(n)) };
     match (finding, find_filter) {
         (false, _) => lines(shown),
-        (true, true) => format!("{} of {}", spaced(shown), lines(listed)),
+        (true, true) => format!("{} of {}", grouped(shown), lines(listed)),
         (true, false) => position_text(at, hits, "find", "finds"),
     }
 }
@@ -998,7 +998,7 @@ fn empty_text(w: Ws) -> Option<String> {
         return Some(n);
     }
     let listed = fp.listed.with(|l| l.rows.len());
-    (listed > 0 && fp.shown.with(|v| v.is_empty())).then(|| format!("Find matches none of the {} lines", spaced(listed)))
+    (listed > 0 && fp.shown.with(|v| v.is_empty())).then(|| format!("Find matches none of the {} lines", grouped(listed)))
 }
 
 /// ↑↓: the next (or previous) Find hit after the line selected, wrapping

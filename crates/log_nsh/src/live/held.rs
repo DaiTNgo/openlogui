@@ -48,7 +48,7 @@ pub fn now() -> String {
 
 /// `1,204`.
 pub fn grouped(n: usize) -> String {
-    crate::prefs::grouped(n as u64)
+    crate::kit::grouped(n)
 }
 
 /// The settings a Live file reads by (Settings › Live & remote).

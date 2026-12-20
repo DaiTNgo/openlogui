@@ -268,19 +268,6 @@ fn share(count: usize, total: usize) -> String {
     }
 }
 
-/// "3 214": thousands set apart by a thin space.
-fn grouped(n: usize) -> String {
-    let s = n.to_string();
-    let mut out = String::with_capacity(s.len() + s.len() / 3);
-    for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
-            out.push('\u{2009}');
-        }
-        out.push(c);
-    }
-    out
-}
-
 fn level_color(level: Option<log_core::model::LogLevel>) -> AdaptiveColor {
     use log_core::model::LogLevel::*;
     match level {

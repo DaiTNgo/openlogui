@@ -129,10 +129,10 @@ fn log_status_bar(w: Ws) -> View {
             mono(move || {
                 // A Line Selection of two lines or more: how many, and the Δt between them.
                 SharedString::from(match (sel.get(), selected.get()) {
-                    (Some((count, Some(span))), _) => format!("{} lines · Δt {}", spaced(count), span.text()),
-                    (Some((count, None)), _) => format!("{} lines", spaced(count)),
-                    (None, Some(n)) => format!("{} of {}", spaced(n + 1), spaced(line_count())),
-                    (None, None) => format!("{} lines", spaced(line_count())),
+                    (Some((count, Some(span))), _) => format!("{} lines · Δt {}", grouped(count), span.text()),
+                    (Some((count, None)), _) => format!("{} lines", grouped(count)),
+                    (None, Some(n)) => format!("{} of {}", grouped(n + 1), grouped(line_count())),
+                    (None, None) => format!("{} lines", grouped(line_count())),
                 })
             })
             .text_xs()

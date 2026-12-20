@@ -195,7 +195,7 @@ fn card_line(w: Ws, c: Card, row: usize, dim: bool, can_x: bool) -> View {
         .hover_soft()
         .test_id(&format!("bm-{k}-line-{num}"))
         .on_press(move || w.show_line(row))
-        .child(mono(spaced(num)).w(px(LINE_NO_W)).pr_2p5().text_right().text_xs().text_color(theme().ghost()))
+        .child(mono(grouped(num)).w(px(LINE_NO_W)).pr_2p5().text_right().text_xs().text_color(theme().ghost()))
         .child(view().flex_1().min_w(px(0.0)).overflow_hidden().child(crate::marks::painted(&line, crate::kit::data_font::size(), &paint).truncate()))
         .child(when(move || can_x, move || {
             view()
@@ -223,7 +223,7 @@ fn gone_line(w: Ws, c: Card, file: usize, seq: i64, num: usize, can_x: bool) -> 
         .items_center()
         .opacity(alpha::DISABLED)
         .test_id(&format!("bm-{k}-gone-{num}"))
-        .child(mono(spaced(num)).w(px(LINE_NO_W)).pr_2p5().text_right().text_xs().text_color(theme().ghost()))
+        .child(mono(grouped(num)).w(px(LINE_NO_W)).pr_2p5().text_right().text_xs().text_color(theme().ghost()))
         .child(ui("no longer held").flex_1().text_xs().italic().text_color(theme().faint()))
         .child(when(move || can_x, move || {
             view()
@@ -262,7 +262,7 @@ fn card_head(w: Ws, c: Card) -> View {
     }) else {
         return view();
     };
-    let range = if hi != lo { format!(": {}–{}", spaced(lo), spaced(hi)) } else { format!(": {}", spaced(lo)) };
+    let range = if hi != lo { format!(": {}–{}", grouped(lo), grouped(hi)) } else { format!(": {}", grouped(lo)) };
     let note = computed(move || marks.kept.with(|kept| kept.bookmarks.iter().find(|b| b.id == id).map(|b| b.note.clone()).unwrap_or_default()));
 
     // One row while the card is wide enough; narrower, the note goes to a

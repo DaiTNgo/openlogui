@@ -482,7 +482,7 @@ fn scope_chip(w: Ws) -> View {
                     .px_2()
                     .rounded_md()
                     .items_center()
-                    .label(format!("Drop the {} lines held outside the Scope", crate::prefs::grouped(n)))
+                    .label(format!("Drop the {} lines held outside the Scope", crate::kit::grouped(n)))
                     .test_id("scope-chip-drop")
                     .on_press(move || {
                         crate::scope_ui::drop_outside(w, id);

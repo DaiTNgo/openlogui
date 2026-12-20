@@ -367,9 +367,9 @@ pub const SEARCHING: &str = "Searching…";
 pub fn position_text(at: Option<usize>, len: usize, one: &str, many: &str) -> String {
     match at {
         _ if len == 0 => format!("No {many}"),
-        Some(i) => format!("{} of {}", spaced(i + 1), spaced(len)),
+        Some(i) => format!("{} of {}", grouped(i + 1), grouped(len)),
         None if len == 1 => format!("1 {one}"),
-        None => format!("{} {many}", spaced(len)),
+        None => format!("{} {many}", grouped(len)),
     }
 }
 
