@@ -102,7 +102,7 @@ pub use spaces::timeline as space;
 /// Agent Tabs' Views reached from tests (`tests/agent_tab_views.rs`).
 #[cfg(feature = "testing")]
 #[doc(hidden)]
-pub mod view_testing;
+pub use view::testing as view_testing;
 
 pub(crate) use spaces::actions;
 mod agent_group;
@@ -121,7 +121,7 @@ use log_core::duration_fmt;
 mod focus_pane;
 pub(crate) use kit::fonts;
 mod format_templates_ui;
-mod grid;
+pub(crate) use view::grid;
 mod history;
 mod index_cache;
 mod inspector;
@@ -129,7 +129,7 @@ mod kept_bookmarks;
 mod kit;
 pub(crate) use kit::overlay as overlay_kit;
 pub(crate) use kit::text_layers as layers;
-mod view_share;
+pub(crate) use view::share as view_share;
 pub(crate) use shell::left_dock;
 mod live;
 mod marks;
@@ -142,7 +142,7 @@ mod perf_monitor;
 mod pretty;
 mod cmd_args;
 mod cmd_ctx;
-mod col_resize;
+pub(crate) use view::columns as col_resize;
 mod palette_ui;
 mod devices;
 /// Edit… of Device Files, for the tests (`set_opener`, `set_timing`, `edit_path`).
@@ -151,8 +151,8 @@ mod picker_ui;
 pub(crate) use shell::right_dock;
 pub use log_core::saved_scope_store;
 pub mod scope_ui;
-mod ruler;
-mod ruler_lens;
+pub(crate) use view::ruler;
+pub(crate) use view::ruler_lens;
 pub(crate) use spaces::entry as saved;
 pub(crate) use shell::start;
 mod search;
@@ -172,12 +172,13 @@ mod term_shell;
 mod terminal;
 mod time_delta;
 pub(crate) use shell::title;
-mod view_bar;
-mod view_nav;
-mod view_cmds;
+pub(crate) use view::bar as view_bar;
+pub(crate) use view::nav as view_nav;
+pub(crate) use view::cmds as view_cmds;
 pub(crate) use spaces::warm;
 mod shell;
 mod spaces;
+mod view;
 
 pub use crate::grid::ROW_H;
 pub use crate::state::{Cols, SharedSpace};
