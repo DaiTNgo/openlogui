@@ -10,7 +10,7 @@
 - [x] 2.2 Compile a Scope to a `ScopeTest` and run it per Parent Line group in the static load pass, so only kept lines enter the Line Index and the column/value detection
 - [x] 2.3 Run the `ScopeTest` in the Live batch worker before the Live Window and the Remote Cache writer, for every kind of source; count dropped lines per view _(done in `LiveFile::apply` for Tail, Append, Backfill and Earlier; `LiveFile::dropped`, `LiveSpace::dropped`)_
 - [x] 2.4 Classify sources as re-readable (local file, Local Live File, archive file, Remote File) or one-way (Logcat, Remote Command, Terminal Log Space, Browser Console)
-- [x] 2.5 Scope change only affects new lines; held lines stay; `held_outside` count for the toast and chip; **Drop them now** drops held lines outside the Scope at once (Remote Cache, Line Index) _(Live: held lines stay, `held_outside` for the toast, drawn muted in the Main View (`Space::outside_scope`); not verified by eye)_
+- [x] 2.5 Scope change only affects new lines; held lines stay; `held_outside` count for the toast and chip; **Drop them now** drops held lines outside the Scope at once (Remote Cache, Line Index) _(Live: held lines stay, `held_outside` for the toast, drawn muted in the Main View (`Space::outside_scope`); a Scope change or Drop them now draws the rows shown again (`Ws::scope_epoch`, test `scope_muted_rows`); not verified by eye)_
 - [x] 2.6 Widening: re-read re-readable sources with the new Scope, one-way streams only keep new lines _(static files keep the current line through `show_read`; a re-read Live source follows `keep_place`, whether it keeps the nearest line is not checked)_
 - [x] 2.7 Unit tests: pass rule, MESSAGE with Continuation Lines, lines before the first timestamp, static load keeps only kept lines, Live batches drop at ingest, narrowing and widening per kind of source, dropped count
 
@@ -18,7 +18,7 @@
 
 - [x] 3.1 Gutter: file-backed rows keep the file's line numbers; one-way streams number kept rows 1, 2, 3…; notch "N lines not kept (outside the Scope)" between rows of one file _(`Space::numbering` / `file_numbered`, `grid::gutter_number`, a faint accent line over the gutter with the count on hover; a Live file numbers the lines it holds)_
 - [x] 3.2 Keep the current line on a Scope change, else the nearest kept row after it; draw the old rows until a re-read is ready _(static files)_
-- [x] 3.3 Go to line (not kept → next kept + "Line N is outside the Scope"), Go to time, Next/Previous Error, Warning, Break, Bookmark, Marker over kept rows _(`navigate.go_to_line` for agents (argument `number`); no field or shortcut in the UI yet)_
+- [x] 3.3 Go to time, Next/Previous Error, Warning, Break, Bookmark, Marker over kept rows (there is no Go to line)
 - [x] 3.4 Check that the Overview Ruler, Ruler Lens, status bar counts, time histogram, Time Gap, Time Delta and Search read only kept rows (no extra work expected, as dropped rows are never there) _(audited: they all read the loaded Space, which holds kept lines only; no change needed)_
 
 ## 4. Scope section, chip, hints and menus

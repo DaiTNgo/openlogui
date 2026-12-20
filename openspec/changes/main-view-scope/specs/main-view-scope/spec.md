@@ -184,7 +184,7 @@ Mỗi Log Format SHALL có tối đa một Saved Scope mặc định (★). Mộ
 - **THEN** không dòng `chatty` nào được giữ từ dòng đầu, và chip Scope hiện
 
 ### Requirement: Số dòng và điều hướng
-Với dòng đọc từ file (file local, Local Live File, archive, Remote File), Gutter SHALL hiện số dòng gốc của file, nên số có khoảng nhảy ở chỗ dòng bị bỏ; giữa hai dòng của cùng một file có dòng bị bỏ ở giữa, Gutter SHALL vẽ một khấc với tooltip "<N> lines not kept (outside the Scope)". Với luồng không có số dòng gốc (Logcat, Remote Command, Terminal Log Space, Browser Console), Gutter SHALL đánh số liên tục trên các dòng đã giữ. Go to line tới một dòng không được giữ SHALL tới dòng đã giữ kế sau nó và báo "Line <N> is outside the Scope". Go to time SHALL tới dòng đã giữ đầu tiên có thời gian bằng hoặc sau mốc. Khi Scope đổi, dòng hiện tại SHALL được giữ nếu còn, nếu không thì chuyển sang dòng đã giữ gần nhất sau nó.
+Với dòng đọc từ file (file local, Local Live File, archive, Remote File), Gutter SHALL hiện số dòng gốc của file, nên số có khoảng nhảy ở chỗ dòng bị bỏ; giữa hai dòng của cùng một file có dòng bị bỏ ở giữa, Gutter SHALL vẽ một khấc với tooltip "<N> lines not kept (outside the Scope)". Với luồng không có số dòng gốc (Logcat, Remote Command, Terminal Log Space, Browser Console), Gutter SHALL đánh số liên tục trên các dòng đã giữ. Go to time SHALL tới dòng đã giữ đầu tiên có thời gian bằng hoặc sau mốc. Khi Scope đổi, dòng hiện tại SHALL được giữ nếu còn, nếu không thì chuyển sang dòng đã giữ gần nhất sau nó.
 
 #### Scenario: Số gốc của file
 - **WHEN** dòng 101 tới 141 của `api.log` nằm ngoài Scope
@@ -193,10 +193,6 @@ Với dòng đọc từ file (file local, Local Live File, archive, Remote File)
 #### Scenario: Số của Logcat
 - **WHEN** Scope ẩn `chatty` trong một Logcat
 - **THEN** các dòng đã giữ được đánh số 1, 2, 3… liên tục
-
-#### Scenario: Go to line ngoài Scope
-- **WHEN** dòng 4210 của `api.log` nằm ngoài Scope và người dùng Go to line 4210
-- **THEN** dòng hiện tại là dòng đã giữ kế sau 4210, và thông báo ghi "Line 4210 is outside the Scope"
 
 ### Requirement: Mọi thứ đếm trên dòng đã giữ
 Overview Ruler, Ruler Lens, số lỗi và cảnh báo ở status bar, time histogram, Time Gap, Time Delta, Search, Bookmark, Marker, Compare, Copy as one file và các tool MCP (`get_state`, `read_rows`, `search_rows`) SHALL chỉ thấy các dòng đã giữ. Danh sách giá trị của Filter SHALL lấy từ các dòng đã giữ. `get_state` SHALL trả các điều kiện Scope và số dòng đã bỏ. Agent SHALL đổi được Scope qua Command như người dùng.
