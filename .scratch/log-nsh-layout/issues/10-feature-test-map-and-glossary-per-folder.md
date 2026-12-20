@@ -1,7 +1,7 @@
 # 10: Feature → test binary map, and a glossary per folder
 
 **Type:** task
-**Status:** done
+**Status:** resolved
 **Blocked by:** 03
 **Related:** maintainability 08 (CONTEXT.md split, ADR index)
 
