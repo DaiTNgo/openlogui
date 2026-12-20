@@ -5,7 +5,8 @@
 //! Terminal runs lines on a Device, the Log Terminal sends them to a shell on
 //! this computer.
 
-use crate::tokens::c;
+use nsh_base::theme;
+use crate::tokens::app;
 use crate::kit::*;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
@@ -30,8 +31,8 @@ pub(crate) fn stop_button(id: &str, press: impl Fn() + 'static) -> View {
         .px_2()
         .rounded_md()
         .border_1()
-        .border_color(rgb(c!(LINE)))
-        .bg(rgb(c!(BG)))
+        .border_color(theme().border)
+        .bg(theme().background)
         .items_center()
         .justify_center()
         .cursor_pointer()
@@ -40,5 +41,5 @@ pub(crate) fn stop_button(id: &str, press: impl Fn() + 'static) -> View {
         .tooltip(crate::start::tip("Stop what runs · ⌃C"))
         .test_id(id)
         .on_press(press)
-        .child(ui("Stop").text_xs().font_weight(FontWeight::MEDIUM).text_color(rgb(c!(FG2))))
+        .child(ui("Stop").text_xs().font_weight(FontWeight::MEDIUM).text_color(app("fg-2")))
 }
