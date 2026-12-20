@@ -145,7 +145,7 @@ impl HighlightTemplateStore {
     fn fix(&mut self) {
         let mut max_rule = 0;
         let mut max_template = 0;
-        for f in self.formats.values_mut() {
+        for f in self.formats.values() {
             for t in &f.templates {
                 max_template = max_template.max(t.id);
                 max_rule = max_rule.max(t.rules.iter().map(|r| r.id).max().unwrap_or(0));
