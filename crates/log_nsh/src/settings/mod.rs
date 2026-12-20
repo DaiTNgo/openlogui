@@ -1,3 +1,7 @@
+//! Settings — the Settings tab and its preferences.
+//! Belongs here: the Settings page, Prefs, the appearance (Theme list) and font pickers, Settings commands.
+//! Not here: the Theme catalog and Tokens → `kit/`; Device settings → `devices/`.
+//!
 //! The Settings tab: a left list of pages with "Search settings" on top, and
 //! on the right the page (or every setting the search finds, each with its
 //! page). A row has the setting's name, where it applies, one sentence of
@@ -8,12 +12,17 @@
 //! lists the Reader Plugins (`plugins_ui`); Terminal commands lists the
 //! built-in / commands.
 
+pub mod prefs;
+pub(crate) mod appearance;
+pub(crate) mod font_picker;
+pub(crate) mod cmds;
+
 use nsh_icon_lucide::Lucide;
 use crate::colors;
 use crate::formats;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::prefs::{self, Def, Kind, Prefs, SetPage};
+use crate::prefs::{Def, Kind, Prefs, SetPage};
 use crate::state::*;
 use log_core::keymap::{Command, Keymap, Shortcut};
 use nsh_core::element::input;

@@ -87,7 +87,7 @@ pub use focus::patterns as patterns_tab;
 pub use files::paths as picker;
 pub use formats::plugins;
 pub(crate) use formats::plugins_page as plugins_ui;
-pub mod prefs;
+pub use settings::prefs;
 #[doc(hidden)]
 pub mod probe;
 /// The Theme's colors as nsh Tokens (tickets 14, 20 of `.scratch/tailwind-builders`).
@@ -160,13 +160,13 @@ pub(crate) use spaces::ask as space_ask;
 pub(crate) use spaces::cmds as space_cmds;
 pub(crate) use spaces::cleanup as space_cleanup;
 mod settings;
-mod settings_cmds;
+pub(crate) use settings::cmds as settings_cmds;
 mod ws;
 pub(crate) use ws as state;
 pub(crate) use shell::status_bar;
 pub(crate) use spaces::tab_bar;
-mod theme_ui;
-mod font_ui;
+pub(crate) use settings::appearance as theme_ui;
+pub(crate) use settings::font_picker as font_ui;
 pub(crate) use terminal::input as term_input;
 pub(crate) use terminal::shell as term_shell;
 mod terminal;
