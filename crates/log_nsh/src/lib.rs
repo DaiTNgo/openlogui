@@ -55,7 +55,7 @@ pub const APP_NAME: &str = "openlogui";
 
 pub use diagnostics::activity;
 /// Copy as one file: a Live Log Space's held lines in one file, and its `.sources` companion.
-pub mod copy_one_file;
+pub use live::copy_one_file;
 pub mod compare;
 pub use log_core::device;
 pub use files::reading as file;
@@ -134,7 +134,7 @@ pub(crate) use shell::left_dock;
 mod live;
 mod marks;
 pub(crate) use kit::os_words;
-pub mod follow_browser;
+pub use live::follow_browser;
 pub(crate) use palette::cmds as more_cmds;
 pub(crate) use formats::editor as log_format_ui;
 pub(crate) use shell::page;
