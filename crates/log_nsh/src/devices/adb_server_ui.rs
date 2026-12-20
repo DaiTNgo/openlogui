@@ -8,7 +8,6 @@ use super::browser::Note;
 use crate::device::AdbHost;
 use crate::device::adb_server::{RESTART_QUESTION, can_restart, restart_label};
 use crate::kit::*;
-use nsh_base::theme;
 use crate::tokens;
 use crate::state::*;
 use nsh_core::prelude::*;
