@@ -534,6 +534,10 @@ impl LiveFile {
 
     /// Its Device is signed in: try again now, and ask again if that fails.
     pub fn reconnect(&mut self) {
+        // The last boot's log is read once: it is never run again (decision 16).
+        if matches!(self.what, Follow::LastBoot(_)) {
+            return;
+        }
         self.asked = false;
         self.send(SourceCommand::Reconnect);
     }
@@ -553,7 +557,7 @@ impl LiveFile {
             Follow::Command(c) => super::command_name(c),
             // One key for every browser source: a Log Format chosen for one is for all.
             Follow::Tab(_) | Follow::UrlPattern(_) => BROWSER_KEY.to_string(),
-            Follow::Logcat(_) => LOGCAT_KEY.to_string(),
+            Follow::Logcat(_) | Follow::LastBoot(_) => LOGCAT_KEY.to_string(),
             Follow::Terminal => TERMINAL_KEY.to_string(),
         }
     }
@@ -591,6 +595,7 @@ impl LiveFile {
             Follow::Tab(url) => format!("{} › {}", self.device, crate::device::browser_url::host_path(url)),
             Follow::UrlPattern(p) => format!("{} › {}", self.device, crate::device::browser_url::pattern_text(p)),
             Follow::Logcat(spec) => spec.name(&self.device),
+            Follow::LastBoot(spec) => spec.last_boot_name(&self.device),
             Follow::Terminal => "Terminal".to_string(),
         }
     }

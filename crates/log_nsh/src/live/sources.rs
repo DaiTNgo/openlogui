@@ -177,7 +177,7 @@ fn tone_of(s: &SourceStatus) -> u8 {
     }
 }
 
-fn panel_of(id: u64, info: &Info, notes_of: impl Fn(&str, bool) -> Vec<String>) -> Panel {
+fn panel_of(id: u64, info: &Info, notes_of: impl Fn(&str, bool) -> Vec<String>, has_kernel: impl Fn(&str) -> Option<bool>) -> Panel {
     let states = device_states_of(info);
     let mut groups: Vec<Group> = Vec::new();
     for f in &info.files {
@@ -189,9 +189,21 @@ fn panel_of(id: u64, info: &Info, notes_of: impl Fn(&str, bool) -> Vec<String>) 
         }
         if let Some(g) = groups.iter_mut().find(|g| g.device == f.device) {
             g.files.push((f.name.clone(), f.label.clone()));
+            // The last boot's log: read once; when it ends, what it brought.
+            if let crate::device::Follow::LastBoot(spec) = &f.what {
+                g.tips.push((f.name.clone(), spec.tooltip(&f.device).replace(": every app", ": every app · last boot")));
+                if matches!(f.state, SourceStatus::Exited(_)) {
+                    g.file_notes.push((f.name.clone(), vec![crate::device::adb::last_boot_end(&f.device, f.held)]));
+                }
+            }
             if let crate::device::Follow::Logcat(spec) = &f.what {
                 g.tips.push((f.name.clone(), spec.tooltip(&f.device)));
                 let notes = spec.notes();
+                let mut notes = notes;
+                // It reads the kernel buffer of a device that has none: left out, and said (decision 16).
+                if spec.reads_kernel() && has_kernel(&f.device) == Some(false) {
+                    notes.push(crate::device::adb::no_kernel_note(&f.device));
+                }
                 if !notes.is_empty() {
                     g.file_notes.push((f.name.clone(), notes));
                 }
@@ -215,7 +227,8 @@ fn shown_panel(w: Ws) -> Option<Panel> {
         }
         _ => Vec::new(),
     };
-    super::shown(w).map(|(id, _, info)| panel_of(id, &info, notes))
+    let kernel = move |device: &str| w.dev.get(device).filter(|d| d.kind == crate::device::Kind::Adb).and_then(|d| crate::device::remote().adb_info(&d)).and_then(|i| i.kernel_buffer);
+    super::shown(w).map(|(id, _, info)| panel_of(id, &info, notes, kernel))
 }
 
 // ----- ticks ---------------------------------------------------------------------
@@ -553,7 +566,7 @@ mod adb_note_tests {
 
     #[test]
     fn a_clock_over_a_second_away_and_an_old_android_are_said() {
-        let i = |android: &str, ms: Option<i64>| AdbInfo { android: android.into(), clock_ahead_ms: ms, reach: "USB".into(), v2: true };
+        let i = |android: &str, ms: Option<i64>| AdbInfo { android: android.into(), clock_ahead_ms: ms, reach: "USB".into(), v2: true, kernel_buffer: None };
         assert!(adb_notes(None).is_empty());
         assert!(adb_notes(Some(&i("16", Some(900)))).is_empty());
         assert_eq!(adb_notes(Some(&i("16", Some(-192_400)))), vec!["This device's clock is 3 min 12 s behind this computer's; the Clock Offset can make up for it".to_string()]);
@@ -598,7 +611,7 @@ mod process_text_tests {
 
     #[test]
     fn android_6_and_older_say_the_first_lines_of_a_new_process_may_be_missed() {
-        let i = |android: &str| AdbInfo { android: android.into(), clock_ahead_ms: None, reach: "USB".into(), v2: true };
+        let i = |android: &str| AdbInfo { android: android.into(), clock_ahead_ms: None, reach: "USB".into(), v2: true, kernel_buffer: None };
         let said = "On this Android version the first lines of a new process of the app may be missed";
         assert_eq!(old_android_app_note(Some(&i("6.0.1")), true).as_deref(), Some(said));
         assert_eq!(old_android_app_note(Some(&i("5.1")), true).as_deref(), Some(said));
@@ -641,7 +654,7 @@ mod logcat_note_tests {
 
     fn group_of(spec: LogcatSpec) -> super::Group {
         let info = Info { files: vec![file(spec)], ..Default::default() };
-        panel_of(1, &info, |_, _| Vec::new()).groups.remove(0)
+        panel_of(1, &info, |_, _| Vec::new(), |_| None).groups.remove(0)
     }
 
     #[test]

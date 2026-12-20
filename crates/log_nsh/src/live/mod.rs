@@ -446,7 +446,7 @@ fn local_source(f: &Follow, window: usize) -> Result<log_core::live::SourceHandl
     use log_core::live::LineSource;
     match f {
         Follow::File(p) => Ok(log_core::live::LocalFileSource::new(p, tail_offset(std::path::Path::new(p), window)).spawn()),
-        Follow::Command(_) | Follow::Logcat(_) => Err(format!("{} runs no commands as a log", crate::os_words::this_computer_here())),
+        Follow::Command(_) | Follow::Logcat(_) | Follow::LastBoot(_) => Err(format!("{} runs no commands as a log", crate::os_words::this_computer_here())),
         // Started by `terminal::make`, with its link.
         Follow::Terminal => Err("A Log Terminal is made with Terminal…".to_string()),
         Follow::Tab(_) | Follow::UrlPattern(_) => Err(format!("{} has no browser to read: tabs are read from a Device Browser", crate::os_words::this_computer_here())),
@@ -543,6 +543,7 @@ fn follow_open(
                 Follow::Tab(url) => crate::device::browser_url::host_path(url),
                 Follow::UrlPattern(p) => crate::device::browser_url::pattern_text(p),
                 Follow::Logcat(spec) => spec.name("").trim_start_matches(':').to_string(),
+                Follow::LastBoot(spec) => spec.last_boot_name("").trim_start_matches(':').to_string(),
                 Follow::Terminal => "Terminal".to_string(),
             };
             // A file already followed here is not followed twice.
@@ -725,7 +726,8 @@ fn source_of(device: &str, f: &Follow, start: Option<String>) -> SourceSpec {
         Follow::Command(c) => SourceSpec::RemoteCommand { device: device.to_string(), command: c.clone() },
         Follow::Tab(url) => SourceSpec::BrowserTab { device: device.to_string(), url: url.clone(), last_url: url.clone() },
         Follow::UrlPattern(p) => SourceSpec::UrlPattern { device: device.to_string(), pattern: p.clone() },
-        Follow::Logcat(spec) => SourceSpec::Logcat { device: device.to_string(), buffers: spec.buffers.clone(), packages: spec.apps(), advanced: spec.advanced.clone() },
+        // Never kept (followed with `keep` off): the Logcat it was made from, were it asked.
+        Follow::Logcat(spec) | Follow::LastBoot(spec) => SourceSpec::Logcat { device: device.to_string(), buffers: spec.buffers.clone(), packages: spec.apps(), advanced: spec.advanced.clone() },
         Follow::Terminal => SourceSpec::Terminal { pins: Default::default(), folder: None },
     }
 }

@@ -37,6 +37,20 @@ pub struct AdbInfo {
     pub reach: String,
     /// The device speaks shell protocol v2 (stdout and stderr apart, an exit status).
     pub v2: bool,
+    /// Whether the device has a kernel buffer (`logcat -g -b kernel`): None
+    /// when not read. Many phones sold to the public keep none (`ro.logd.kernel`).
+    pub kernel_buffer: Option<bool>,
+}
+
+/// The note Sources makes under a Logcat that reads the kernel buffer of a
+/// device that has none.
+pub fn no_kernel_note(device: &str) -> String {
+    format!("{device} keeps no kernel log: this build does not fill the kernel buffer (ro.logd.kernel is off), so it is left out")
+}
+
+/// What Sources says when a last boot's log ends: `lines` it brought.
+pub fn last_boot_end(device: &str, lines: usize) -> String {
+    if lines == 0 { format!("{device} kept no log of its last boot") } else { "last boot's log read".to_string() }
 }
 
 /// The ADB side of [`Remote`]: one ready device per Device, by name.
@@ -212,6 +226,29 @@ impl LogcatSpec {
         if self.advanced.is_default() { name } else { format!("{name} · advanced") }
     }
 
+    /// The name of the Logcat of the last boot made from it (decision 16):
+    /// `pixel-7:logcat (last boot)`, with its apps as [`Self::name`] says them
+    /// (`pixel-7:logcat (last boot) · com.example.shop`). Advanced options do
+    /// not apply to it, so none is said.
+    pub fn last_boot_name(&self, device: &str) -> String {
+        let all = self.apps();
+        match all.as_slice() {
+            [] => format!("{device}:logcat (last boot)"),
+            [one] => format!("{device}:logcat (last boot) · {one}"),
+            [first, rest @ ..] => format!("{device}:logcat (last boot) · {first} +{}", rest.len()),
+        }
+    }
+
+    /// Whether it reads the kernel buffer.
+    pub fn reads_kernel(&self) -> bool {
+        self.buffers.iter().any(|b| b.trim() == "kernel")
+    }
+
+    /// The buffers as a list, the defaults when none are chosen.
+    pub fn buffer_list(&self) -> Vec<String> {
+        self.buffers_arg().split(',').map(str::to_string).collect()
+    }
+
     /// The apps without blanks and repeats.
     pub fn apps(&self) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
@@ -350,11 +387,14 @@ impl Remote for AdbRemote {
                 let out = s.run("getprop ro.build.version.release; date +%s%3N").await.ok();
                 // The device read its clock about halfway through the round trip.
                 let mid = (asked + now_ms()) / 2;
-                Ok::<_, log_core::remote::ConnectError>((s, ms, out, mid, feats))
+                // Whether the device has a kernel buffer (decision 16): its size is told when it does.
+                let kernel = s.run("logcat -g -b kernel 2>&1").await.ok().map(|o| o.stdout_text());
+                Ok::<_, log_core::remote::ConnectError>((s, ms, out, mid, feats, kernel))
             });
             match result {
-                Ok((s, ms, out, mid, feats)) => {
+                Ok((s, ms, out, mid, feats, kernel)) => {
                     let mut i = AdbInfo { reach: s.found.reach.label().to_string(), v2: s.v2, ..Default::default() };
+                    i.kernel_buffer = kernel.map(|t| t.contains("ring buffer"));
                     if let Some(out) = out {
                         let text = out.stdout_text();
                         let mut lines = text.lines();
@@ -530,6 +570,11 @@ impl Remote for AdbRemote {
             // `tail -n <window> -F`, resumed by byte offset after a break.
             Follow::File(path) => {
                 adb::live::AdbFileSource { rt: self.rt.handle().clone(), server: self.server.clone(), place: self.place(d), device_id: d.name.clone(), path: path.clone(), name: format!("{}:{path}", d.name), window }.spawn()
+            }
+            // Read once and ended: a Run of `logcat -L -d` of the same buffers and apps, never resumed.
+            Follow::LastBoot(spec) => {
+                let command = log_core::remote::command::logcat_last_boot_command(&spec.buffer_list(), &spec.apps());
+                adb::AdbCommandSource { command, preset: None, restart_on_exit: false, name: spec.last_boot_name(&d.name), packages: spec.apps(), ..base }.spawn()
             }
             Follow::Tab(_) | Follow::UrlPattern(_) => return Err(format!("{} is not a browser: a tab's console is read from a Device Browser", d.name)),
             Follow::Terminal => return Err("A Log Terminal runs on this computer, not on a Device".to_string()),

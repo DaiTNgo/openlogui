@@ -1283,6 +1283,14 @@ pub fn install(w: Ws, name: &str, paths: Vec<PathBuf>) {
     xfer::install(w, name, paths);
 }
 
+/// Open last boot's log of the Logcat row's menu: the Logcat's buffers and apps read once
+/// from the last boot (`logcat -L -d`), a source of its own.
+pub fn open_last_boot(w: Ws, name: &str) {
+    if let Some(spec) = logcat_spec(w, name) {
+        crate::live::android::open_last_boot(w, name, spec, follow_into(w, name));
+    }
+}
+
 /// Logcat settings… of the Logcat row's menu: Device Settings, shown at its Logcat.
 pub fn open_logcat_settings(w: Ws, name: &str) {
     settings::reveal_logcat_when_built();

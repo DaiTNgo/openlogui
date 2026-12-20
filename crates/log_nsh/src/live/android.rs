@@ -25,6 +25,8 @@ pub struct AndroidState {
     /// The Advanced options typed on each row, and whether its Advanced… part
     /// is unfolded, by serial (what a row starts with: its Device's defaults).
     pub advanced: Signal<HashMap<String, (LogcatAdvanced, bool)>>,
+    /// The serials whose row has the kernel buffer ticked (off by default).
+    pub kernel: Signal<std::collections::HashSet<String>>,
     /// A Logcat waiting for its Device to connect: (Device, Logcat, into).
     pub waiting: Signal<Option<(String, LogcatSpec, Option<u64>)>>,
     /// The picker's discovery runs (one at a time).
@@ -33,7 +35,7 @@ pub struct AndroidState {
 
 impl AndroidState {
     pub fn new() -> Self {
-        AndroidState { found: signal(None), apps: signal(HashMap::new()), advanced: signal(HashMap::new()), waiting: signal(None), tracking: signal(false) }
+        AndroidState { found: signal(None), apps: signal(HashMap::new()), advanced: signal(HashMap::new()), kernel: signal(Default::default()), waiting: signal(None), tracking: signal(false) }
     }
 }
 
@@ -110,7 +112,8 @@ pub fn follow_logcat(w: Ws, f: &Found) {
     if let Some(why) = adv_ui::blocked_by(&advanced, "", &packages) {
         return w.say(format!("Not followed: {why}"));
     }
-    let spec = LogcatSpec { buffers: d.logcat_buffers.clone(), packages, advanced };
+    let kernel = w.live.android.kernel.with_untracked(|k| k.contains(&f.serial));
+    let spec = LogcatSpec { buffers: with_kernel(&d.logcat_buffers, kernel), packages, advanced };
     let into = w.pk.into.get_untracked().filter(|id| crate::live::spaces(w).iter().any(|(i, _)| i == id));
     if w.dev.rt_of(&name).conn == Conn::On {
         crate::live::follow(w, &name, vec![Follow::Logcat(spec)], into, None);
@@ -119,6 +122,25 @@ pub fn follow_logcat(w: Ws, f: &Found) {
     }
     w.live.android.waiting.set(Some((name.clone(), spec, into)));
     crate::devices::connect_quiet(w, &name);
+}
+
+/// `buffers` (none: the defaults) with the kernel buffer on or off, in the usual order;
+/// the defaults stay empty.
+pub fn with_kernel(buffers: &[String], kernel: bool) -> Vec<String> {
+    let mut all: Vec<String> = if buffers.is_empty() { crate::device::adb::DEFAULT_BUFFERS.iter().map(|s| s.to_string()).collect() } else { buffers.to_vec() };
+    all.retain(|b| b != "kernel");
+    if kernel {
+        all.push("kernel".to_string());
+    }
+    let ordered: Vec<String> = crate::devices::adb_tab::BUFFERS.iter().filter(|b| all.iter().any(|x| x == *b)).map(|s| s.to_string()).collect();
+    if ordered.iter().map(String::as_str).eq(crate::device::adb::DEFAULT_BUFFERS) { Vec::new() } else { ordered }
+}
+
+/// "Open last boot's log": the Logcat `spec` of `device` read once from the
+/// last boot (`logcat -L -d`, decision 16), a source of its own in the Log Space
+/// `into` (or a new one); never kept, never run again.
+pub fn open_last_boot(w: Ws, device: &str, spec: LogcatSpec, into: Option<u64>) {
+    crate::live::follow_with(w, device, vec![(Follow::LastBoot(spec), None)], into, None, false);
 }
 
 /// A new ADB Device for `f`: named after its model (`pixel-7`, `pixel-7 2`
@@ -185,6 +207,32 @@ pub fn part(w: Ws) -> View {
 
 fn line(t: String, color: u32, id: &str) -> View {
     view().px(px(sp::XL2)).py(px(sp::XS)).test_id(id).child(text(t).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(color)))
+}
+
+/// The kernel buffer's tick on a row (off by default): its lines belong to no app.
+fn kernel_tick(w: Ws, serial: &str) -> View {
+    let a = w.live.android;
+    let s = serial.to_string();
+    let id = format!("pk-android-kernel-{serial}");
+    row_btn()
+        .gap(px(sp::XS))
+        .px(px(sp::SM))
+        .py(px(sp::XS))
+        .label("Read the kernel buffer")
+        .tooltip(crate::start::tip("Read the kernel buffer too: many phones keep none"))
+        .test_id(&id)
+        .on_press(move || {
+            a.kernel.update(|k| {
+                if !k.remove(&s) {
+                    k.insert(s.clone());
+                }
+            })
+        })
+        .child(dynamic({
+            let s = serial.to_string();
+            move || checkbox(a.kernel.with(|k| k.contains(&s)), size::ICON, pal::ACCENT.get(), ic::CHECK)
+        }))
+        .child(mono("kernel").text_size(px(font::CAP)).text_color(rgb(pal::FG2.get())))
 }
 
 /// One device adb sees: model, how it is reached, its state, the App, Follow logcat.
@@ -254,7 +302,8 @@ fn row(w: Ws, f: Found, saved: &[Device]) -> View {
         ))
     });
     // The part's own row, under the device's: Advanced… and its fields.
-    let buffers = saved_dev.map(|d| LogcatSpec { buffers: d.logcat_buffers.clone(), ..Default::default() }.buffers_arg()).unwrap_or_else(|| LogcatSpec::default().buffers_arg());
+    let device_buffers = saved_dev.map(|d| d.logcat_buffers.clone()).unwrap_or_default();
+    let buffers = LogcatSpec { buffers: with_kernel(&device_buffers, a.kernel.with_untracked(|k| k.contains(&serial))), ..Default::default() }.buffers_arg();
     let window = crate::live::limits(w).window.min(u32::MAX as usize) as u32;
     let reads = mine.as_ref().map(|n| Reads::of(w, n)).unwrap_or_default();
     let s4 = serial.clone();
@@ -298,6 +347,7 @@ fn row(w: Ws, f: Found, saved: &[Device]) -> View {
                 .child(ui(f.display_model()).text_size(px(font::MD)).text_color(rgb(pal::FG.get())))
                 .child(mono(state).flex_1().min_w(px(0.0)).truncate().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())))
                 .child(field)
+                .child(kernel_tick(w, &serial))
                 .child(follow),
         )
         .child(advanced)

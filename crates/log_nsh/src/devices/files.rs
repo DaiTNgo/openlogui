@@ -1464,9 +1464,10 @@ fn logcat_row(w: Ws, name: &str, rt: &Rt, more: &ElementRef, app: Signal<String>
 fn logcat_menu(w: Ws, name: &str) -> View {
     let (together, files) = w.dev.rt_with(name, |rt| (rt.logcat_tick, super::picked_files(rt)));
     let files: Vec<String> = if together { files.into_iter().filter(|p| !super::is_archive(p)).collect() } else { Vec::new() };
-    let (a, b) = (name.to_string(), name.to_string());
+    let (a, b, c) = (name.to_string(), name.to_string(), name.to_string());
     menu_box("dev-logcat-menu")
         .child(menu_item(w, name, "Follow in a Log Space", "", false, true, "dev-m-logcat-follow", Box::new(move || super::follow_sources(w, &a, files.clone(), true))))
+        .child(menu_item(w, name, "Open last boot's log", "", false, false, "dev-m-logcat-last-boot", Box::new(move || super::open_last_boot(w, &c))))
         .child(menu_item(w, name, "Logcat settings…", "", false, false, "dev-m-logcat-settings", Box::new(move || super::open_logcat_settings(w, &b))))
 }
 

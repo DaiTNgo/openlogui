@@ -115,6 +115,10 @@ struct FakeAdb {
     allowed: Arc<Mutex<std::collections::HashSet<String>>>,
     /// What each ADB Device was read to be when it connected, by Device.
     info: Mutex<HashMap<String, AdbInfo>>,
+    /// The Devices that have no kernel buffer ([`FakeRemote::adb_no_kernel`]).
+    no_kernel: Mutex<std::collections::HashSet<String>>,
+    /// The Logcats of the last boot followed, oldest first.
+    last_boots: Mutex<Vec<LogcatSpec>>,
     /// The Logcats a followed Logcat was told to read instead, oldest first.
     replaced: Mutex<Vec<LogcatSpec>>,
     /// The hosts that pair, with the connect endpoint mDNS finds for each ([`FakeRemote::adb_pairs`]).
@@ -443,6 +447,11 @@ impl FakeRemote {
             Follow::File(p) => self.files.lock().unwrap().get(p).map(|b| String::from_utf8_lossy(b).lines().map(str::to_string).collect()).unwrap_or_default(),
             // A Logcat reads the fake file "logcat" (`grow("logcat", …)`).
             Follow::Logcat(_) => self.files.lock().unwrap().get(crate::live::held::LOGCAT_KEY).map(|b| String::from_utf8_lossy(b).lines().map(str::to_string).collect()).unwrap_or_default(),
+            // The last boot's log reads the fake file "logcat-last-boot" (`put`; none: it kept no log).
+            Follow::LastBoot(spec) => {
+                self.adb.last_boots.lock().unwrap().push(spec.clone());
+                self.files.lock().unwrap().get(what.key()).map(|b| String::from_utf8_lossy(b).lines().map(str::to_string).collect()).unwrap_or_default()
+            }
             Follow::Command(_) | Follow::Tab(_) | Follow::UrlPattern(_) | Follow::Terminal => Vec::new(),
         };
         // A Device not signed in yet cannot be read: it says so, and reads on Reconnect.
@@ -497,6 +506,10 @@ impl FakeRemote {
         }
         if first > floor && !locked && !resumed {
             let _ = events.try_send(SourceEvent::Break { kind: BreakKind::LeftWindow });
+        }
+        // The last boot's log is read once: its command ends.
+        if matches!(what, Follow::LastBoot(_)) && !locked {
+            let _ = events.try_send(SourceEvent::Status(SourceStatus::Exited(Some(0))));
         }
         if let (Follow::File(p), false) = (what, locked) {
             let _ = events.try_send(self.checkpoint_of(p));
@@ -667,6 +680,16 @@ impl FakeRemote {
         *self.adb.apps.lock().unwrap() = apps.iter().map(|a| a.to_string()).collect();
     }
 
+    /// The Logcats of the last boot followed so far (`Follow::LastBoot`), oldest first.
+    pub fn last_boots(&self) -> Vec<LogcatSpec> {
+        self.adb.last_boots.lock().unwrap().clone()
+    }
+
+    /// The ADB Device `device` has no kernel buffer (`logcat -g -b kernel` fails): set before it connects.
+    pub fn adb_no_kernel(&self, device: &str) {
+        self.adb.no_kernel.lock().unwrap().insert(device.to_string());
+    }
+
     /// The Logcats followed so far, oldest first, then those a followed one was told to read instead (Edit…).
     pub fn logcats(&self) -> Vec<LogcatSpec> {
         let mut v: Vec<LogcatSpec> = self.follows.lock().unwrap().iter().filter_map(|f| if let Follow::Logcat(s) = &f.what { Some(s.clone()) } else { None }).collect();
@@ -736,7 +759,7 @@ impl FakeRemote {
     /// The ADB Device `d` connects: as its serial says (see [`FakeAdb`]).
     fn connect_adb(&self, d: Device, events: mpsc::UnboundedSender<ConnEvent>) {
         let allowed = self.adb.allowed.clone();
-        self.adb.info.lock().unwrap().insert(d.name.clone(), AdbInfo { android: "16".into(), clock_ahead_ms: Some(0), reach: "USB".into(), v2: true });
+        self.adb.info.lock().unwrap().insert(d.name.clone(), AdbInfo { android: "16".into(), clock_ahead_ms: Some(0), reach: "USB".into(), v2: true, kernel_buffer: Some(!self.adb.no_kernel.lock().unwrap().contains(&d.name)) });
         std::thread::spawn(move || {
             let serial = d.adb_serial.clone();
             let _ = events.send(ConnEvent::Step(format!("Found adb · {serial}")));
