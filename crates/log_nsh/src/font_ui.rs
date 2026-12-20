@@ -280,7 +280,7 @@ pub fn font_overlay(w: Ws) -> impl IntoElement {
                 view().h(px(FIELD_BAR_H)).flex_none().flex_row().items_center().px_3p5().border_b(px(1.0)).border_color(theme().color("line-soft").unwrap()).child(
                     input()
                         .flex_1()
-                        .font_family(SANS)
+                        .font_family(sans())
                         .text_sm()
                         .placeholder("Search or type a font name…")
                         .label("Select a font")

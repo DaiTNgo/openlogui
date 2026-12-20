@@ -162,7 +162,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                     .rounded_md()
                     .border_1()
                     .border_color(theme().color("primary-border").unwrap())
-                    .font_family(SANS)
+                    .font_family(sans())
                     .text_sm()
                     .label("New name")
                     .value(a.text)

@@ -28,8 +28,6 @@ const ZIP: &str = "M3 2h10v12H3z M8 2v2 M8 5v2 M8 8v2";
 pub(crate) const DIALOG_W: f32 = 680.0; // token-ok: the picker's own dialog width
 /// A fixed height: the list takes what the field, Options and the foot leave.
 const DIALOG_H: f32 = 480.0; // token-ok: the picker's own fixed dialog height
-/// The dialog's corners, rounder than `rounded_lg` for its size.
-pub(crate) const DIALOG_RADIUS: f32 = 10.0; // token-ok: the picker's own dialog radius
 /// From the window's top to the dialog.
 pub(crate) const DIALOG_TOP: f32 = 72.0; // token-ok: the picker's own place in the window
 /// The field bar: a field with `sp::LG` above and below it.
@@ -986,7 +984,7 @@ fn local_list(w: Ws) -> View {
     let o = w.pk.opt;
     let mut v = view().py_1();
     match w.pk_listing() {
-        Err(e) => v.child(view().p_3p5().child(text(format!("Can't read this folder: {e}")).font_family(SANS).text_xs().text_color(theme().destructive))),
+        Err(e) => v.child(view().p_3p5().child(text(format!("Can't read this folder: {e}")).font_family(sans()).text_xs().text_color(theme().destructive))),
         Ok((dir, pat, entries)) => {
             let follow = o.follow_local.get();
             // The folder listed, and the pattern that filters it: always, with
@@ -1438,7 +1436,7 @@ fn picker_dialog(w: Ws) -> View {
         // A fixed height: the list takes what the input, Options and the
         // sentence leave, and a choice's menu over it stays inside.
         .h(px(DIALOG_H))
-        .rounded(px(DIALOG_RADIUS))
+        .rounded(theme().radius) // the Theme's `radius` (0.625rem: the dialogs' corners)
         .border_1()
         .border_color(theme().border)
         .bg(theme().background)

@@ -11,7 +11,7 @@ use crate::filter_hl::Latest;
 use crate::kit::*;
 use crate::tokens;
 use nsh_base::theme;
-use crate::picker_ui::{DIALOG_RADIUS, DIALOG_TOP, DIALOG_W};
+use crate::picker_ui::{DIALOG_TOP, DIALOG_W};
 use crate::saved::{CompareSide, CompareSpec, StartKeyword};
 use crate::state::*;
 use log_core::compare::{RunInfo, default_left, default_right};
@@ -315,7 +315,7 @@ fn card(w: Ws) -> View {
     let p = w.cmp.picker;
     view()
         .w(px(DIALOG_W))
-        .rounded(px(DIALOG_RADIUS))
+        .rounded(theme().radius)
         .border_1()
         .border_color(theme().border)
         .bg(theme().background)
@@ -407,7 +407,7 @@ fn side_view(w: Ws, is_left: bool) -> View {
                         input()
                             .flex_1()
                             .min_w(px(0.0))
-                            .font_family(SANS)
+                            .font_family(sans())
                             .text_xs()
                             .label(format!("{title} Start Keyword"))
                             .placeholder("Start Keyword")

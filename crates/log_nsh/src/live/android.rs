@@ -307,7 +307,7 @@ fn saved_of_any<'a>(devices: &'a [Device], serial: &str) -> Option<&'a Device> {
 }
 
 fn line(t: String, color: AdaptiveColor, id: &str) -> View {
-    view().px_3p5().py_1().test_id(id).child(text(t).font_family(SANS).text_xs().text_color(color))
+    view().px_3p5().py_1().test_id(id).child(text(t).font_family(sans()).text_xs().text_color(color))
 }
 
 /// The kernel buffer's tick on a row (off by default): its lines belong to no app.

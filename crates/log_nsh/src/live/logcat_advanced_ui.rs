@@ -273,7 +273,7 @@ fn messages(items: Vec<String>, color: AdaptiveColor, id: &str) -> View {
     }
     let mut col = view().gap_0p5().test_id(id);
     for m in items {
-        col = col.child(text(m).font_family(SANS).text_xs().text_color(color));
+        col = col.child(text(m).font_family(sans()).text_xs().text_color(color));
     }
     col
 }

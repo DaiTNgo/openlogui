@@ -240,7 +240,7 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
                     .rounded_md()
                     .border_1()
                     .border_color(theme().color("primary-border").unwrap())
-                    .font_family(SANS)
+                    .font_family(sans())
                     .text_xs()
                     .label("Highlight Template name")
                     .value(s.name)

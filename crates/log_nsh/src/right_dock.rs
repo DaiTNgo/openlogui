@@ -990,7 +990,7 @@ fn highlights(w: Ws) -> View {
         .child(dynamic(move || {
             let rules = fh.rules.get();
             if rules.is_empty() {
-                return view().pt_2p5().px(px(HINT_X)).child(text("A Highlight Rule paints every row that matches it.").font_family(SANS).text_xs().text_color(theme().color("hint").unwrap()));
+                return view().pt_2p5().px(px(HINT_X)).child(text("A Highlight Rule paints every row that matches it.").font_family(sans()).text_xs().text_color(theme().color("hint").unwrap()));
             }
             // Built again when a rule starts or ends being edited or recolored,
             // not while its field is typed in.

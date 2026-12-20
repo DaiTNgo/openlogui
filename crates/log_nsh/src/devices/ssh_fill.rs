@@ -108,7 +108,7 @@ pub(super) fn host_suggestions(w: Ws, name: &str) -> Option<View> {
             col = col.child(chips);
         }
         if let Some(alias) = &d.imported {
-            col = col.child(text(format!("Filled from Host {alias} of ~/.ssh/config")).font_family(SANS).text_xs().text_color(theme().color("hint").unwrap()).test_id("set-host-source"));
+            col = col.child(text(format!("Filled from Host {alias} of ~/.ssh/config")).font_family(sans()).text_xs().text_color(theme().color("hint").unwrap()).test_id("set-host-source"));
         }
         col
     })))

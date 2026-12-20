@@ -32,6 +32,18 @@ in memory by `log_core::zed_theme::import`).
     (Gruvbox Dark Hard, Ayu Mirage). They show in the theme list under the family; a variant on one side keeps
     the family's default on the other.
 
+### Derived tokens and the `theme` block
+
+The built-in files write some tokens as an expression of others, so a copy with another `primary`, `background` or
+`foreground` gets them for free: `var(--x)` (`card`, `popover` and `primary-foreground` are `var(--background)`,
+`sidebar-*` follow the shadcn name they mirror, `chart-1..5` the ANSI colors, `lv-info`, `lv-debug`, `syn-time`...) and
+`color-mix(in oklab, var(--x) N%, var(--y))` (`cell-line`, `line-faint`, `sunk`). Only plain blends that land
+within 2/255 of the Zed-made hex in every half of every built-in family are written so; the rest (anything a contrast fix
+moved, syntax, ANSI, `*-text`) is a hex. `tests/gen_themes.rs` (`derived`) is the list; `tests/derive_search.rs` finds candidates.
+
+`cssVars.theme` holds `radius` (`0.625rem`), `font-sans` and `font-mono`, for both appearances: the app reads them
+with `theme().radius`, `kit::sans()` and `kit::mono_stack()`.
+
 ## The tokens
 
 Every file sets, in each half, every name of `tokens::all_names()` (`src/tokens.rs`):

@@ -489,7 +489,7 @@ fn save_card(w: Ws) -> View {
                 .rounded_md()
                 .border_1()
                 .border_color(move || if fh.save_err.get().is_empty() { theme().border } else { theme().destructive })
-                .font_family(SANS)
+                .font_family(sans())
                 .text_xs()
                 .label("The name of the new Highlight Template")
                 .value(fh.save_name)

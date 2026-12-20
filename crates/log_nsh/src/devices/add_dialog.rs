@@ -12,7 +12,7 @@ use crate::device::{Device, Kind, Store};
 use crate::kit::*;
 use nsh_base::theme;
 use crate::tokens;
-use crate::picker_ui::{DIALOG_RADIUS, DIALOG_TOP, DIALOG_W};
+use crate::picker_ui::{DIALOG_TOP, DIALOG_W};
 use crate::state::*;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
@@ -222,7 +222,7 @@ fn card(w: Ws) -> View {
         // A height, not a max height: the form scrolls inside a card of known height, and its foot (Add)
         // stays in view. With only a max, the scroll's basis of 0 collapsed the form to nothing.
         .h(percentage(DIALOG_H))
-        .rounded(px(DIALOG_RADIUS))
+        .rounded(theme().radius)
         .border_1()
         .border_color(theme().border)
         .bg(theme().background)

@@ -80,7 +80,7 @@ pub fn start_page(w: Ws) -> View {
             view()
                 .flex_1()
                 .min_w(px(0.0))
-                .child(text("Open a log to begin").font_family(SANS).text_lg().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
+                .child(text("Open a log to begin").font_family(sans()).text_lg().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
                 .child(ui("Files on this computer or on a server. Each open becomes a Log Space on the left.").mt_1().text_sm().text_color(theme().muted_foreground)),
         );
     let open = section(

@@ -204,7 +204,7 @@ pub fn switch_cell(w: Ws, name: &str, rule_id: &str) -> View {
     let line = dynamic(move || {
         let (state, err, connecting) = w.dev.rt_with(&n2, |rt| (rt.rules.iter().find(|(r, _)| r == &id2).map(|(_, s)| s.clone()), rt.rules_error.get(&id2).cloned(), rt.rules_pending.contains(&id2)));
         let (words, color) = state_words(state.as_ref(), err.as_deref(), connecting);
-        text(words).font_family(SANS).text_xs().text_color(color)
+        text(words).font_family(sans()).text_xs().text_color(color)
     });
     let (nt, idt) = (name.to_string(), rule_id.to_string());
     view()

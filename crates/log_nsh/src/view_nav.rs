@@ -161,7 +161,7 @@ pub fn gap_mark(label: String, n: usize) -> View {
                 .top(px(0.0))
                 .px_1()
                 .bg(theme().background)
-                .child(text(label).font_family(SANS).text_xs().line_height(px(font::TEXT_XS)).text_color(theme().color("faint").unwrap())),
+                .child(text(label).font_family(sans()).text_xs().line_height(px(font::TEXT_XS)).text_color(theme().color("faint").unwrap())),
         )
 }
 

@@ -1176,7 +1176,7 @@ fn empty_notice(w: Ws) -> View {
         .right(px(0.0))
         .items_center()
         .gap_2()
-        .child(text(move || SharedString::from(empty_text(w).unwrap_or_default())).font_family(SANS).text_xs().text_color(theme().color("faint").unwrap()).test_id("fp-notice"))
+        .child(text(move || SharedString::from(empty_text(w).unwrap_or_default())).font_family(sans()).text_xs().text_color(theme().color("faint").unwrap()).test_id("fp-notice"))
         // Only the Find Filter emptied the tab: turning it off lists them again.
         .child(when(move || fp.listed.with(|l| l.notice.is_none()), move || {
             pressable()

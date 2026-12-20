@@ -109,7 +109,7 @@ pub fn center(w: Ws, name: String) -> View {
 }
 
 fn note_view(t: String) -> View {
-    view().flex_1().p_6().child(text(t).font_family(SANS).text_sm().text_color(theme().muted_foreground))
+    view().flex_1().p_6().child(text(t).font_family(sans()).text_sm().text_color(theme().muted_foreground))
 }
 
 pub(crate) fn button(label: impl Into<SharedString>, id: &str, primary: bool, go: impl Fn() + 'static) -> View {
@@ -143,7 +143,7 @@ fn off(w: Ws, name: String) -> View {
     let n = name.clone();
     let mut c = card().child(ui(format!("Not connected. Files show once {name} is connected.")).text_color(theme().color("fg-2").unwrap()));
     if !error.is_empty() {
-        c = c.child(text(format!("Last try: {error}")).font_family(SANS).text_xs().text_color(theme().destructive).test_id("dev-error"));
+        c = c.child(text(format!("Last try: {error}")).font_family(sans()).text_xs().text_color(theme().destructive).test_id("dev-error"));
     }
     centered(c.child(view().flex_row().child(button("Connect", "dev-connect", true, move || super::connect(w, &n)))))
 }
@@ -168,7 +168,7 @@ pub(crate) fn sign_in(w: Ws, name: String) -> View {
                 view()
                     .flex_row()
                     .gap_2()
-                    .child(text(if last { "…" } else { "✓" }).font_family(SANS).text_xs().text_color(if last { theme().foreground } else { theme().color("ok-text").unwrap() }))
+                    .child(text(if last { "…" } else { "✓" }).font_family(sans()).text_xs().text_color(if last { theme().foreground } else { theme().color("ok-text").unwrap() }))
                     .child(ui(s).text_xs().text_color(theme().foreground)),
             );
         }
@@ -234,7 +234,7 @@ pub(crate) fn sign_in(w: Ws, name: String) -> View {
                     )
                     .child(button("Continue", "dev-answer-go", true, go2)),
             )
-            .child(text("Answers are never stored.").font_family(SANS).text_xs().text_color(theme().color("faint").unwrap()))
+            .child(text("Answers are never stored.").font_family(sans()).text_xs().text_color(theme().color("faint").unwrap()))
     });
     view().gap_2p5().child(steps).child(ask)
 }
@@ -255,7 +255,7 @@ fn reads(w: Ws, name: String) -> View {
         card()
             .test_id("dev-reads")
             .child(ui(format!("{name} · {}", kind.label())).font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
-            .child(text("What to read is chosen here: the tab has no Shell and no Files.").font_family(SANS).text_xs().text_color(theme().color("fg-2").unwrap()))
+            .child(text("What to read is chosen here: the tab has no Shell and no Files.").font_family(sans()).text_xs().text_color(theme().color("fg-2").unwrap()))
             .child(view().flex_row().child(button("Settings", "dev-open-settings", false, move || w.dev.update(&n, |rt| rt.view = DView::Settings)))),
     )
 }
@@ -274,7 +274,7 @@ fn unsupported(w: Ws, name: String) -> View {
         card()
             .test_id("dev-unsupported")
             .child(ui(format!("{name} · {}", kind.label())).font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
-            .child(text(format!("{what} is not built yet. This Device is saved: its Settings can be edited.")).font_family(SANS).text_xs().text_color(theme().color("fg-2").unwrap()))
+            .child(text(format!("{what} is not built yet. This Device is saved: its Settings can be edited.")).font_family(sans()).text_xs().text_color(theme().color("fg-2").unwrap()))
             .child(view().flex_row().child(button("Settings", "dev-open-settings", false, move || w.dev.update(&n, |rt| rt.view = DView::Settings)))),
     )
 }
@@ -326,7 +326,7 @@ fn shell(w: Ws, name: String) -> View {
     // The cursor in the palette's text color: the theme's would follow a dark appearance onto this light page.
     let cursor = nsh_core::element::Style::from(nsh_core::element::StyleRefinement::default().bg(theme().foreground.opacity(0x99 as f32 / 255.0)));
     let term = Terminal::element(TerminalProps {
-        font_family: Some(SharedString::from(MONO)).into(),
+        font_family: Some(mono_stack()).into(),
         font_size: Points(font::TEXT_XS).into(),
         cursor_style: cursor.into(),
         ..Default::default()

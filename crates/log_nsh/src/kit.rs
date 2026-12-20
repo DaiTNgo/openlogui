@@ -70,6 +70,27 @@ pub(crate) const MONO: &str = "IBM Plex Mono, Menlo, Consolas, monospace";
 /// The UI font: IBM Plex Sans, built in (`fonts`).
 pub(crate) const SANS: &str = "IBM Plex Sans, system-ui";
 
+/// The UI font as the Theme sets it (`font-sans` of its `theme` block). nsh keeps only the first family of
+/// the list a file writes, so the built-in `IBM Plex Sans` is put back with its fallback ([`SANS`]); another
+/// family gets `system-ui` behind it. A Theme that sets none gets [`SANS`]. Engine thread (it reads `theme()`).
+pub(crate) fn sans() -> SharedString {
+    stack(theme().font_sans.as_deref(), SANS, "system-ui")
+}
+
+/// The data font stack as the Theme sets it (`font-mono`), the same way ([`MONO`]). Engine thread. The log
+/// rows and the monospace text the user's Data Font changes go through [`mono_family`], not this.
+pub(crate) fn mono_stack() -> SharedString {
+    stack(theme().font_mono.as_deref(), MONO, "Menlo, Consolas, monospace")
+}
+
+/// `family` (the Theme's) in front of the fallback `tail`; the built-in family is `built_in` as it is.
+fn stack(family: Option<&str>, built_in: &'static str, tail: &str) -> SharedString {
+    match family {
+        Some(f) if !f.eq_ignore_ascii_case(built_in.split(',').next().unwrap_or_default().trim()) => SharedString::from(format!("{f}, {tail}")),
+        _ => SharedString::from(built_in),
+    }
+}
+
 /// The data font the user chose (Settings › Appearance › Data Font and Data
 /// Font Size): the family of the log rows and of every monospace text, and
 /// the size of the log rows. Process-wide: it is set when the
@@ -337,13 +358,13 @@ pub(crate) fn mono(s: impl IntoReactive<SharedString>) -> Text {
 }
 
 pub(crate) fn ui(s: impl IntoReactive<SharedString>) -> Text {
-    text(s).font_family(SANS).text_xs().whitespace_nowrap()
+    text(s).font_family(sans()).text_xs().whitespace_nowrap()
 }
 
 /// A small caps-like caption (column headers, section headings).
 pub(crate) fn cap(s: impl IntoReactive<SharedString>) -> Text {
     text(s)
-        .font_family(SANS)
+        .font_family(sans())
         .text_xs()
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme().muted_foreground)

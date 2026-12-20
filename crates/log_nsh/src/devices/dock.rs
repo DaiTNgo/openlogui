@@ -66,7 +66,7 @@ pub fn panel(w: Ws) -> View {
             .border_1()
             .border_color(theme().border)
             .bg(theme().background)
-            .font_family(SANS)
+            .font_family(sans())
             .text_xs()
             .placeholder(placeholder)
             .value(sig)
@@ -97,13 +97,13 @@ pub fn panel(w: Ws) -> View {
                     .child(ui(label).text_color(theme().primary))
             };
             return v
-                .child(text("No Devices yet").font_family(SANS).text_xs().text_color(theme().color("faint").unwrap()).px_3p5().pt_2p5().pb_1p5())
+                .child(text("No Devices yet").font_family(sans()).text_xs().text_color(theme().color("faint").unwrap()).px_3p5().pt_2p5().pb_1p5())
                 .child(btn("Import from ~/.ssh/config…", "dev-import", Box::new(move || super::import_ssh_config(w))))
                 .child(btn("Add Device…", "dev-add", Box::new(move || super::add_device(w))));
         }
         let found: Vec<Device> = all.into_iter().filter(|d| d.matches(&q)).collect();
         if found.is_empty() {
-            return v.child(text(format!("No Device matches “{}”", q.trim())).font_family(SANS).text_xs().text_color(theme().muted_foreground).p_3().test_id("dev-none"));
+            return v.child(text(format!("No Device matches “{}”", q.trim())).font_family(sans()).text_xs().text_color(theme().muted_foreground).p_3().test_id("dev-none"));
         }
         for d in found {
             v = v.child(row(w, d));
@@ -155,7 +155,7 @@ pub fn add_menu(w: Ws, anchor: ElementRef) -> View {
             )
             .child(
                 text("Opens the Device with that address, saving it when it is new.")
-                    .font_family(SANS)
+                    .font_family(sans())
                     .text_xs()
                     .text_color(theme().color("hint").unwrap()),
             );
@@ -256,7 +256,7 @@ fn row(w: Ws, d: Device) -> View {
                     .child(view().absolute().right(px(-2.0)).bottom(px(-1.0)).w(px(size::DOT)).h(px(size::DOT)).rounded_full().border_1().border_color(theme().sidebar).bg(dot_color(conn)).test_id(&format!("dev-dot-{}", d.name))), // token-ok: negative offset
             )
             .child(ui(d.name.clone()).flex_1().min_w(px(0.0)).truncate().text_color(if on { theme().primary } else { theme().foreground }))
-            .child(text(d.short()).max_w(percentage(0.5)).truncate().font_family(SANS).text_xs().whitespace_nowrap().text_color(theme().color("faint").unwrap()));
+            .child(text(d.short()).max_w(percentage(0.5)).truncate().font_family(sans()).text_xs().whitespace_nowrap().text_color(theme().color("faint").unwrap()));
         if fresh { row.test_id("dev-just-added") } else { row }
     });
     let (m, asking) = (name.clone(), name.clone());

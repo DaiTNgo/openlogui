@@ -114,7 +114,7 @@ pub fn body(w: Ws) -> View {
         let body = view().pt_2p5().pb_2p5().pr_3p5();
         let Some((_, rows)) = block.get() else {
             rows_shown.borrow_mut().clear();
-            return body.pl(px(GUTTER_W)).child(text("Click a line to see all of its text here.").font_family(SANS).text_xs().text_color(theme().color("faint").unwrap()));
+            return body.pl(px(GUTTER_W)).child(text("Click a line to see all of its text here.").font_family(sans()).text_xs().text_color(theme().color("faint").unwrap()));
         };
         // The lines of the rows, which are the same in every space of one build.
         let Some(sp) = w.file.get_untracked() else { return body };
@@ -312,7 +312,7 @@ fn process_band(w: Ws) -> View {
                     .items_center()
                     .gap_3()
                     .px_1p5()
-                    .child(ui("Process").flex_1().min_w(px(0.0)).truncate().font_family(SANS).text_xs().text_color(theme().muted_foreground))
+                    .child(ui("Process").flex_1().min_w(px(0.0)).truncate().font_family(sans()).text_xs().text_color(theme().muted_foreground))
                     .child(mono(format!("{pid} · {name}")).text_xs().text_color(theme().color("fg-2").unwrap()).test_id("process-band-value")),
             )
     }))
@@ -330,7 +330,7 @@ fn band_row(w: Ws, s: Since) -> View {
         .py(px(1.0))
         .rounded_md()
         .test_id(id)
-        .child(ui(s.label).flex_1().min_w(px(0.0)).truncate().font_family(SANS).text_xs().text_color(theme().muted_foreground))
+        .child(ui(s.label).flex_1().min_w(px(0.0)).truncate().font_family(sans()).text_xs().text_color(theme().muted_foreground))
         .child(mono(s.mark.text()).text_xs().text_color(if to.is_some() { theme().color("fg-2").unwrap() } else { theme().color("faint").unwrap() }).test_id(&format!("{id}-value")));
     match to {
         Some(to) => row.cursor_pointer().hover_bg().label("Go to the line it is measured from").on_press(move || w.show_line(to)),

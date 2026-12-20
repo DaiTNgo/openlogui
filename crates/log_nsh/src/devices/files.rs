@@ -115,7 +115,7 @@ fn not_connected(name: &str) -> View {
     view()
         .flex_1()
         .test_id("dev-files-wait")
-        .child(text(format!("Files show once {name} is connected.")).font_family(SANS).text_xs().text_color(theme().color("faint").unwrap()).p_3())
+        .child(text(format!("Files show once {name} is connected.")).font_family(sans()).text_xs().text_color(theme().color("faint").unwrap()).p_3())
 }
 
 fn footer(w: Ws, name: String) -> View {
@@ -1430,18 +1430,18 @@ fn listing(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
         }
         match &rt.entries {
             None if rt.edit.is_some() => {}
-            None => v = v.child(text("Listing…").font_family(SANS).text_xs().text_color(theme().color("faint").unwrap()).px_3().py_1p5()),
-            Some(Err(e)) => v = v.child(text(format!("Could not list {}: {e}", rt.dir)).font_family(SANS).text_xs().text_color(theme().destructive).px_3().py_1p5().test_id("dev-list-error")),
+            None => v = v.child(text("Listing…").font_family(sans()).text_xs().text_color(theme().color("faint").unwrap()).px_3().py_1p5()),
+            Some(Err(e)) => v = v.child(text(format!("Could not list {}: {e}", rt.dir)).font_family(sans()).text_xs().text_color(theme().destructive).px_3().py_1p5().test_id("dev-list-error")),
             Some(Ok(entries)) => {
                 let filter = rt.filter.clone().unwrap_or_default();
                 let rows: Vec<&FileEntry> = files_view::sorted(entries, fv).into_iter().filter(|e| files_view::kept(&e.name, &filter)).collect();
                 if entries.is_empty() {
-                    v = v.child(text("This folder is empty.").font_family(SANS).text_xs().text_color(theme().color("faint").unwrap()).px_3().py_1p5());
+                    v = v.child(text("This folder is empty.").font_family(sans()).text_xs().text_color(theme().color("faint").unwrap()).px_3().py_1p5());
                 } else if rows.is_empty() && filter.trim().is_empty() && !fv.hidden {
                     // Everything here is hidden: say so, so the folder does not look empty.
-                    v = v.child(text("Only hidden files here. Press the eye in the toolbar to show them.").font_family(SANS).text_xs().text_color(theme().color("faint").unwrap()).px_3().py_1p5().test_id("dev-files-only-hidden"));
+                    v = v.child(text("Only hidden files here. Press the eye in the toolbar to show them.").font_family(sans()).text_xs().text_color(theme().color("faint").unwrap()).px_3().py_1p5().test_id("dev-files-only-hidden"));
                 } else if rows.is_empty() {
-                    v = v.child(text(format!("No names contain “{}”", filter.trim())).font_family(SANS).text_xs().text_color(theme().color("faint").unwrap()).px_3().py_1p5().test_id("dev-files-filter-none"));
+                    v = v.child(text(format!("No names contain “{}”", filter.trim())).font_family(sans()).text_xs().text_color(theme().color("faint").unwrap()).px_3().py_1p5().test_id("dev-files-filter-none"));
                 }
                 let picks = picked(&rt);
                 let glob = device::is_glob(&rt.path);
@@ -2044,7 +2044,7 @@ fn transfers_panel(w: Ws, name: String) -> View {
             )
             .test_id("dev-transfers");
         if transfers.is_empty() {
-            return v.child(text("No transfers yet. Upload, download or drop files in Files.").font_family(SANS).text_xs().text_color(theme().color("faint").unwrap()).p_3());
+            return v.child(text("No transfers yet. Upload, download or drop files in Files.").font_family(sans()).text_xs().text_color(theme().color("faint").unwrap()).p_3());
         }
         for t in transfers {
             // A file being edited: what it is, how its saves go, Stop.
