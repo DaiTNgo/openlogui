@@ -112,6 +112,7 @@ mod index_cache;
 mod inspector;
 mod kept_bookmarks;
 mod kit;
+mod overlay_kit;
 mod layers;
 mod view_share;
 mod left_dock;

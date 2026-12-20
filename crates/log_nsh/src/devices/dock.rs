@@ -152,14 +152,7 @@ pub fn add_menu(w: Ws, anchor: ElementRef) -> View {
                     .text_xs()
                     .text_color(theme().hint()),
             );
-        overlay()
-            .anchor(&anchor)
-            .placement(Placement::Bottom)
-            .align(Align::End)
-            .offset(Points(sp::XS))
-            .on_press_outside(move |_: &Point<Points>| dev.quick.set(None))
-            .on_cancel(move || dev.quick.set(None))
-            .child(card)
+        crate::overlay_kit::popover_at(&anchor, Placement::Bottom, Align::End, sp::XS, move || dev.quick.set(None), card)
     });
 
     view().child(quick).child(when(move || open_menu.get(), move || {
@@ -187,14 +180,7 @@ pub fn add_menu(w: Ws, anchor: ElementRef) -> View {
             .child(item("Quick Connect…", "user@host, opened at once", crate::palette_ui::key_label("mod+shift+o"), "dev-menu-quick", Box::new(move || dev.quick.set(Some(String::new())))))
             .child(item("Import from ~/.ssh/config…", "every Host that is not a Device yet", String::new(), "dev-menu-import", Box::new(move || super::import_ssh_config(w))))
             .child(item("Add Device…", "SSH, ADB or Browser", String::new(), "dev-menu-add", Box::new(move || super::add_device(w))));
-        overlay()
-            .anchor(&anchor)
-            .placement(Placement::Bottom)
-            .align(Align::End)
-            .offset(Points(sp::XS))
-            .on_press_outside(move |_: &Point<Points>| open_menu.set(false))
-            .on_cancel(move || open_menu.set(false))
-            .child(card)
+        crate::overlay_kit::popover_at(&anchor, Placement::Bottom, Align::End, sp::XS, move || open_menu.set(false), card)
     }))
 }
 

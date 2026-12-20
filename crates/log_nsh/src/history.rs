@@ -416,14 +416,7 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                     .child(ui("Clear history").text_xs().text_color(theme().muted_foreground)),
             )
         });
-        overlay()
-            .anchor(&anchor)
-            .placement(Placement::Bottom)
-            .align(Align::Start)
-            .offset(Points(4.0))
-            .on_press_outside(move |_: &Point<Points>| close(w))
-            .on_cancel(move || close(w))
-            .child(view().w(px(width)).py_1().rounded_lg().border_1().border_color(theme().border).bg(theme().background).test_id(id).child(rows))
+        crate::overlay_kit::popover_at(&anchor, Placement::Bottom, Align::Start, 4.0, move || close(w), view().w(px(width)).py_1().rounded_lg().border_1().border_color(theme().border).bg(theme().background).test_id(id).child(rows))
     }))
 }
 

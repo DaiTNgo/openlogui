@@ -1529,13 +1529,9 @@ fn prompt_row(w: Ws) -> View {
                 .font_weight(FontWeight::BOLD)
                 .text_color(move || if prompt_text(w).1 { theme().faint() } else if t.q.with(|q| q.starts_with('!')) { theme().ok_text() } else { theme().primary_text() })
                 // The shell's whole folder (the prompt may cut it), else the Device.
-                .tooltip(
-                    view().px_2().py_1().rounded_md().bg(theme().foreground).child(
-                        ui(move || SharedString::from(prompt_tip(w).or_else(|| device_name(w).map(|n| format!("Runs on {n}"))).unwrap_or_default()))
-                            .text_xs()
-                            .text_color(theme().background),
-                    ),
-                )
+                .tooltip(crate::start::tip_live(move || {
+                    SharedString::from(prompt_tip(w).or_else(|| device_name(w).map(|n| format!("Runs on {n}"))).unwrap_or_default())
+                }))
                 .test_id("term-prompt"),
         )
         .child(
