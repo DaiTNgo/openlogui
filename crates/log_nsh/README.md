@@ -1,4 +1,4 @@
-# LogCairn (crate `log_nsh`)
+# openlogui (crate `log_nsh`)
 
 The log viewer's UI in Rust on Native Shell (nsh 0.10.0), which replaced the removed `log_gpui` (ADR 0018, task 4.1 of
 `openspec/changes/migrate-to-native-shell`). So far: the workspace of the redesign canvas ("01b"): title bar, left

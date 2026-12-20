@@ -50,7 +50,7 @@
 /// The app's name: the window's title (`main.rs`) and the title bar's
 /// first crumb when no `.logviewer/` names a Project (`title`). Keep it the
 /// same as `name` in `nsh.json`.
-pub const APP_NAME: &str = "LogCairn";
+pub const APP_NAME: &str = "openlogui";
 
 pub mod activity;
 /// Copy as one file: a Live Log Space's held lines in one file, and its `.sources` companion.
