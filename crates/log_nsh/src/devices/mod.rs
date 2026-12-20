@@ -12,6 +12,7 @@ pub mod adb_server_ui;
 pub mod adb_tab;
 pub mod add_dialog;
 pub mod browser;
+pub mod bugreport;
 pub mod cmds;
 pub mod dock;
 pub mod edit;
@@ -232,6 +233,8 @@ pub struct Rt {
     pub browser: browser::BrowserRt,
     /// An ADB Device: its Logcat and command as chosen in its tab.
     pub adb: adb_tab::AdbRt,
+    /// Take bug report: Some while one is being taken or downloaded.
+    pub bug: Option<bugreport::Bug>,
     /// Port Forward rules that are on, and what each is doing (read from the manager).
     pub rules: Vec<(String, log_core::remote::RuleState)>,
     /// Rules switched on that wait for the connection.
@@ -1283,6 +1286,14 @@ pub fn follow_sources(w: Ws, name: &str, files: Vec<String>, logcat: bool) {
 /// Install APK…: the `.apk` files picked on this computer, each its own Transfer "Install <name>".
 pub fn install(w: Ws, name: &str, paths: Vec<PathBuf>) {
     xfer::install(w, name, paths);
+}
+
+/// Open last boot's log of the Logcat row's menu: the Logcat's buffers and apps read once
+/// from the last boot (`logcat -L -d`), a source of its own.
+pub fn open_last_boot(w: Ws, name: &str) {
+    if let Some(spec) = logcat_spec(w, name) {
+        crate::live::android::open_last_boot(w, name, spec, follow_into(w, name));
+    }
 }
 
 /// Logcat settings… of the Logcat row's menu: Device Settings, shown at its Logcat.
@@ -2391,13 +2402,18 @@ pub fn add_device(w: Ws) {
 /// address, Delete Device…. Nothing that connects, disconnects or opens
 /// Settings: a double click, a click and the tab's status bar do those.
 pub fn row_menu(w: Ws, name: &str, at: Point<Points>) {
-    let (a, b, c) = (name.to_string(), name.to_string(), name.to_string());
-    let items = vec![
+    let (a, b, c, e) = (name.to_string(), name.to_string(), name.to_string(), name.to_string());
+    let mut items = vec![
         MenuItem::new("Duplicate").on_select(move || duplicate(w, &a)),
         MenuItem::new("Copy address").on_select(move || copy_address(w, &b)),
-        MenuItem::separator(),
-        MenuItem::new("Delete Device…").on_select(move || w.dev.deleting.set(Some(c.clone()))),
     ];
+    // Take bug report: a connected ADB Device's; greyed with its reason while one runs.
+    if bugreport::offered(w, name) {
+        let running = bugreport::busy(w, name);
+        items.push(MenuItem::new(if running { bugreport::BUSY } else { "Take bug report" }).disabled(running).on_select(move || bugreport::take(w, &e)));
+    }
+    items.push(MenuItem::separator());
+    items.push(MenuItem::new("Delete Device…").on_select(move || w.dev.deleting.set(Some(c.clone()))));
     let _ = popup_menu_at(items, at);
 }
 

@@ -132,6 +132,7 @@ impl Store {
             d.logcat_buffers = e.logcat_buffers.clone();
             d.logcat_advanced = e.logcat_advanced.clone();
             d.adb_server = e.adb_server.clone();
+            d.adb_any = e.adb_any;
             out.push(d);
         }
         out.sort_by_key(|d| d.name.to_lowercase());
@@ -215,7 +216,7 @@ impl Store {
                 return Err(Invalid::at("set-keepalive-missed", KEEPALIVE_MISSED_MESSAGE));
             }
         }
-        if d.kind == Kind::Adb && d.adb_serial.trim().is_empty() && d.host.trim().is_empty() {
+        if d.kind == Kind::Adb && d.adb_any.is_none() && d.adb_serial.trim().is_empty() && d.host.trim().is_empty() {
             return Err(Invalid::at("set-adb-serial", "Enter a serial (USB) or an address (Wi-Fi)"));
         }
         if d.kind == Kind::Adb {
@@ -299,6 +300,7 @@ impl Store {
                 logcat_buffers: d.logcat_buffers.clone(),
                 logcat_advanced: d.logcat_advanced.clone(),
                 adb_server: if d.kind == Kind::Adb { d.adb_server.clone() } else { AdbHost::Local },
+                adb_any: if d.kind == Kind::Adb { d.adb_any } else { None },
             });
         }
         if old_name != d.name && !old_name.is_empty() {
@@ -537,6 +539,27 @@ mod tests {
         assert_eq!(s.validate("", &d), Ok(()));
         d.port = 0;
         assert_eq!(s.validate("", &d), Err(Invalid::at("set-port", PORT_MESSAGE)));
+    }
+
+    #[test]
+    fn any_usb_device_needs_no_serial_and_is_kept() {
+        use log_core::adb::Any;
+        let s = store();
+        let mut d = Device::new("any-usb", Kind::Adb);
+        d.adb_any = Some(Any::Usb);
+        assert_eq!(s.validate("", &d), Ok(()));
+        assert_eq!(d.default_name(), "any-usb");
+        d.adb_any = Some(Any::Emulator);
+        assert_eq!(d.default_name(), "any-emulator");
+        assert_eq!(d.address(), "adb · Any emulator");
+        let e = Extra { name: "any-usb".into(), kind: Kind::Adb, adb_any: Some(Any::Usb), ..Extra::default() };
+        let text = serde_json::to_string(&e).unwrap();
+        assert!(text.contains(r#""adb_any":"usb""#), "{text}");
+        assert_eq!(serde_json::from_str::<Extra>(&text).unwrap().adb_any, Some(Any::Usb));
+        // An older Device has none and writes nothing.
+        let old: Extra = serde_json::from_str(r#"{"name":"pixel-7","kind":"Adb","adb_serial":"R58N"}"#).unwrap();
+        assert_eq!(old.adb_any, None);
+        assert!(!serde_json::to_string(&old).unwrap().contains("adb_any"));
     }
 
     #[test]

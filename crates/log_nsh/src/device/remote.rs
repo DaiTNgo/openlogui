@@ -78,6 +78,20 @@ pub struct Paired {
     /// The address and port to connect to, found by mDNS (the server's `host:mdns:services`) once paired;
     /// None: the device did not advertise it in time.
     pub connect: Option<(String, u16)>,
+    /// The connect address was not found and the adb server says its mDNS is off (the usual
+    /// cause): the result says how to turn it on.
+    pub mdns_off: bool,
+}
+
+/// What Switch to Wi-Fi did: the Device is now reached at `host:port`, and `serial` is the phone's
+/// own, to keep so that a device at that address is checked to be the same phone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WifiSwitch {
+    pub host: String,
+    pub port: u16,
+    pub serial: String,
+    /// The result sentence.
+    pub said: String,
 }
 
 /// What pairing came to when it did not work.
@@ -167,6 +181,17 @@ pub trait Remote: Send + Sync {
         let _ = (local, progress, stop);
         Err(format!("{} cannot install apps", d.name))
     }
+    /// Take bug report (ADB): runs `bugreportz -p` on the Device and gives
+    /// the path of the zip it made, on the Device. `progress(percent)` is
+    /// called as the Device reports it (0 first). `stop` turned on (Cancel)
+    /// closes the shell and ends it soon with "Cancelled". Err: the words to
+    /// show ("pixel-7 cannot make a bug report zip (Android 7 or newer is
+    /// needed)", "pixel-7 was lost while taking the bug report", or the
+    /// Device's own reason). Blocks.
+    fn bug_report(&self, d: &Device, progress: &(dyn Fn(u32) + Sync), stop: &AtomicBool) -> Result<String, String> {
+        let _ = (progress, stop);
+        Err(format!("{} cannot take a bug report", d.name))
+    }
     fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String>;
     /// The folder the shell `pid` is in.
     fn shell_cwd(&self, d: &Device, pid: u32) -> Option<String>;
@@ -237,6 +262,21 @@ pub trait Remote: Send + Sync {
     fn pair(&self, on: &AdbHost, addr: &str, code: &str, sure: bool) -> Result<Paired, PairError> {
         let _ = (on, addr, code, sure);
         Err(PairError::Failed("This cannot pair with a device".into()))
+    }
+
+    /// Pairs by the QR code `qr` shows (Android Studio's way): waits for the phone that scans it
+    /// (up to two minutes, or until `cancel` is set), pairs with it, then looks its connect address
+    /// up as [`Remote::pair`] does. Blocks: call it from `blocking`.
+    fn pair_qr(&self, on: &AdbHost, qr: &log_core::adb::pair::QrPairing, sure: bool, cancel: &AtomicBool) -> Result<Paired, PairError> {
+        let _ = (on, qr, sure, cancel);
+        Err(PairError::Failed("This cannot pair with a device".into()))
+    }
+
+    /// Switch to Wi-Fi for an ADB Device that is connected over USB: reads its Wi-Fi address, puts
+    /// its adbd on TCP port 5555, connects to it. Each step is said to `step`. Blocks.
+    fn switch_to_wifi(&self, d: &Device, step: &(dyn Fn(String) + Sync)) -> Result<WifiSwitch, String> {
+        let _ = step;
+        Err(format!("{} cannot switch to Wi-Fi", d.name))
     }
 
     /// The Status line of the adb server of `on` (Settings › ADB). Blocks.
@@ -485,6 +525,10 @@ pub enum Follow {
     UrlPattern(String),
     /// The Logcat of an ADB Device: its buffers and app.
     Logcat(LogcatSpec),
+    /// The Logcat of the last boot of an ADB Device (`logcat -L -d`, decision
+    /// 16) with the buffers and apps of a Logcat: read once and ended, never
+    /// resumed (not kept in the Log Space's sources).
+    LastBoot(LogcatSpec),
     /// The Log Terminal of a Terminal Log Space (openspec terminal-log-space):
     /// a shell on this computer in a pty, whose commands' output is the log.
     /// One per Log Space; only on this computer.
@@ -501,7 +545,7 @@ impl Follow {
     /// Console source. It reads while a tab of its Log Space is open, keeps
     /// no older lines to Load more, and has no file to Download.
     pub fn is_stream(&self) -> bool {
-        matches!(self, Follow::Command(_) | Follow::Logcat(_) | Follow::Terminal) || self.is_browser()
+        matches!(self, Follow::Command(_) | Follow::Logcat(_) | Follow::LastBoot(_) | Follow::Terminal) || self.is_browser()
     }
 
     /// What it is followed by: the path, the command, the tab's URL or the
@@ -510,6 +554,7 @@ impl Follow {
         match self {
             Follow::File(s) | Follow::Command(s) | Follow::Tab(s) | Follow::UrlPattern(s) => s,
             Follow::Logcat(_) => "logcat",
+            Follow::LastBoot(_) => "logcat-last-boot",
             Follow::Terminal => "terminal",
         }
     }
@@ -647,6 +692,9 @@ impl Remote for Router {
     fn install(&self, d: &Device, local: &Path, progress: &(dyn Fn(u64, u64) + Sync), stop: &AtomicBool) -> Result<String, String> {
         self.of(d).install(d, local, progress, stop)
     }
+    fn bug_report(&self, d: &Device, progress: &(dyn Fn(u32) + Sync), stop: &AtomicBool) -> Result<String, String> {
+        self.of(d).bug_report(d, progress, stop)
+    }
     fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String> {
         self.of(d).shell(d, cols, rows)
     }
@@ -697,6 +745,12 @@ impl Remote for Router {
     }
     fn pair(&self, on: &AdbHost, addr: &str, code: &str, sure: bool) -> Result<Paired, PairError> {
         self.adb.pair(on, addr, code, sure)
+    }
+    fn pair_qr(&self, on: &AdbHost, qr: &log_core::adb::pair::QrPairing, sure: bool, cancel: &AtomicBool) -> Result<Paired, PairError> {
+        self.adb.pair_qr(on, qr, sure, cancel)
+    }
+    fn switch_to_wifi(&self, d: &Device, step: &(dyn Fn(String) + Sync)) -> Result<WifiSwitch, String> {
+        self.of(d).switch_to_wifi(d, step)
     }
     fn packages(&self, d: &Device) -> Result<Vec<String>, String> {
         self.of(d).packages(d)

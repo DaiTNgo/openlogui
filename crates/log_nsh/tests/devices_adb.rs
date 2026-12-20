@@ -319,6 +319,50 @@ fn adb_devices_in_the_dock() {
     assert_eq!(fake.installs().len(), 2, "{:?}", fake.installs());
     assert!(!(1..400).any(|i| shows(&app, &format!("id:dev-x-retry-{i}"))), "an install has no Retry: its files are not copies");
 
+    // ---- Take bug report: the phone's percentage, then a Transfer, then the zip opens as an Archive.
+    let stage = root.join("bug_stage");
+    std::fs::create_dir_all(&stage).unwrap();
+    std::fs::write(stage.join("bugreport-pixel.txt"), "12-19 10:42:07.000  1000   626   626 I SystemServer: hello\n").unwrap();
+    std::fs::write(stage.join("version.txt"), "1\n").unwrap();
+    let made = std::process::Command::new("zip").current_dir(&stage).arg("-q").arg(root.join("bugreport-pixel.zip")).args(["bugreport-pixel.txt", "version.txt"]).status().map(|s| s.success()).unwrap_or(false);
+    assert!(made, "zip(1) makes the report");
+    fake.put_bytes("/bugreports/bugreport-pixel.zip", &std::fs::read(root.join("bugreport-pixel.zip")).unwrap());
+    app.press("id:dev-panel-files").unwrap();
+    assert!(shows(&app, "id:dev-bugreport"), "Take bug report is on an ADB Device's Files: {:?}", texts(&app));
+    assert!(!shows(&app, "id:dev-bugreport-cancel"));
+    fake.set_upload_ms(3000);
+    app.press("id:dev-bugreport").unwrap();
+    until(&mut app, "the percentage and Cancel", |a| has_part(a, "Taking bug report\u{2026} ") && shows(a, "id:dev-bugreport-cancel"));
+    // One at a time: a second press does nothing while one runs.
+    app.press("id:dev-bugreport").unwrap();
+    // The Transfer "Bug report pixel" is short: the new Log Space takes the screen once it ends.
+    until(&mut app, "the zip is in the Download folder", |_| root.join("downloads/bugreport-pixel.zip").exists());
+    // Opened as an Archive: only the text entry is unpacked, beside the zip.
+    until(&mut app, "the report text unpacked", |_| root.join("downloads/bugreport-pixel/bugreport-pixel.txt").exists());
+    assert!(!root.join("downloads/bugreport-pixel/version.txt").exists(), "only the ticked entry is unpacked");
+    assert_eq!(fake.bug_reports(), vec!["pixel".to_string()], "one at a time");
+    until(&mut app, "the Static Log Space is open", |a| has_part(a, "Static \u{b7} 1 file"));
+    // Free again: back to the Device's tab (the new Log Space took the screen).
+    app.press("id:tab-page-device-pixel").unwrap();
+    until(&mut app, "free again", |a| shows(a, "id:dev-bugreport") && !shows(a, "id:dev-bugreport-status"));
+    // Cancel while the phone makes it: nothing is downloaded.
+    fake.set_upload_ms(6000);
+    app.press("id:dev-bugreport").unwrap();
+    until(&mut app, "running again", |a| shows(a, "id:dev-bugreport-cancel"));
+    app.press("id:dev-bugreport-cancel").unwrap();
+    until(&mut app, "cancelled", |a| !shows(a, "id:dev-bugreport-status") && has_part(a, "Bug report cancelled"));
+    assert_eq!(fake.bug_reports().len(), 2);
+    assert!(!root.join("downloads/bugreport-pixel (1).zip").exists(), "a cancelled report downloads nothing");
+    // A phone that cannot (or was lost): its words, and the button is back.
+    fake.set_upload_ms(150);
+    fake.set_bug_report("pixel", Err("pixel cannot make a bug report zip (Android 7 or newer is needed)".into()));
+    app.press("id:dev-bugreport").unwrap();
+    until(&mut app, "its words", |a| has_part(a, "pixel cannot make a bug report zip (Android 7 or newer is needed)"));
+    until(&mut app, "free after a failure", |a| shows(a, "id:dev-bugreport") && !shows(a, "id:dev-bugreport-status"));
+    fake.set_bug_report("pixel", Err("pixel was lost while taking the bug report".into()));
+    app.press("id:dev-bugreport").unwrap();
+    until(&mut app, "lost words", |a| has_part(a, "pixel was lost while taking the bug report"));
+
     // ---- A dropped .apk is uploaded like any file, not installed.
     app.press("id:dev-panel-files").unwrap();
     app.drop_files("id:dev-drop-target", vec![uri(&apks.join("dropped.apk"))]).unwrap();
