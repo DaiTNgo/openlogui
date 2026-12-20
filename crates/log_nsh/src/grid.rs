@@ -1446,9 +1446,9 @@ pub(crate) fn bar(target: ElementRef, axis: nsh_core::geometry::Axis, id: &str, 
     use nsh_core::geometry::Axis;
     let vertical = axis == Axis::Vertical;
     let thumb = if vertical {
-        bars::ruler_thumb_class()
+        bars::ruler_thumb_class(&crate::tokens::Palette::now())
     } else {
-        bars::thumb_class()
+        bars::thumb_class(&crate::tokens::Palette::now())
     };
     let bar = nsh_base::scrollbar()
         .scroll(target)

@@ -31,6 +31,9 @@ use nsh_core::color::{Rgba, rgba};
 use nsh_core::prelude::*;
 use std::sync::Arc;
 
+/// A token every Theme sets: its presence tells a Theme has landed in the Tokens.
+const PROBE: &str = "background";
+
 // ---- the names -------------------------------------------------------------
 
 /// Every shadcn name nsh-base reads (`nsh_base::Theme`'s typed fields). Every Theme
