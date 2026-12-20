@@ -102,7 +102,7 @@ mod commands;
 mod diagnostics;
 use log_core::files::config_file;
 mod disk_sweep;
-mod duration_fmt;
+use log_core::duration_fmt;
 mod focus_pane;
 mod fonts;
 mod format_templates_ui;
