@@ -68,6 +68,9 @@ getrandom = "0.4.4"
 
 # Files over SFTP (`device::ssh`): the version log_core uses.
 russh-sftp = "=4.0.0"
+# The Telemetry Model's snapshot, published by its Assembler thread and read
+# by the Traces tab without a lock (`otel`); the version already in the lock file.
+arc-swap = "1.9.5"
 
 # The same features on every OS, so what works on the dev Mac works on the Cloud PC.
 # Not enabled: `net` (nsh's own HTTP: remote images by URL and the JS `fetch`) and
@@ -88,6 +91,8 @@ nsh-platform-windows = { version = "=0.10.0", default-features = false, features
 log_nsh = { path = ".", features = ["testing"] }
 nsh-testing = "=0.10.0"
 nsh-engine = { version = "=0.10.0", default-features = false }
+# Makes the Reader Plugin of `tests/otel_plugin.rs` a component.
+wit-component = "0.264"
 
 # A build without optimization cannot hold a frame: reading, parsing and
 # laying out a screen of rows is many times slower. So the dependencies

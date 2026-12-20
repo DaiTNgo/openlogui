@@ -27,7 +27,7 @@ smol_str = { version = "0.3.7", features = ["serde"] }
 
 russh = "=0.66.2"
 russh-sftp = "=4.0.0"
-tokio = { version = "=1.54.2", features = ["rt-multi-thread", "net", "time", "sync", "io-util", "macros", "fs"] }
+tokio = { version = "=1.54.2", features = ["rt-multi-thread", "net", "time", "sync", "io-util", "macros", "fs", "process"] }
 async-channel = "=2.5.0"
 # Reading a browser's console over the Chrome DevTools Protocol (`cdp`): one
 # WebSocket to the remote debugging port. Plain `ws://` only, so no TLS.
@@ -63,9 +63,23 @@ rayon = "1.12.0"
 # State files are saved through a uniquely named temp file in the same
 # folder, flushed and renamed over the real one (`fs_util::write_atomic`).
 tempfile = "3.27.0"
+portable-pty = "0.9.0"
+vte = { version = "0.15.0", default-features = false }
+
+# Reader Plugins (`plugin`): WebAssembly components run with Cranelift, always
+# in the app (ADR-0037, change `reader-plugins` design decision 1). No `wat`:
+# plugins are binary components; no WASI: plugins get no files, network or
+# commands.
+wasmtime = { version = "51", default-features = false, features = ["component-model", "cranelift", "runtime", "std", "parallel-compilation"] }
+# A plugin's `plugin.toml`, its `[config]` in the manifest's order.
+toml = { version = "1.2", default-features = false, features = ["std", "parse", "serde", "preserve_order"] }
 
 [dev-dependencies]
 tempfile = "3.27.0"
+# `tests/reader_plugin.rs`: makes the test plugin a component, and writes a
+# component that imports WASI as text.
+wit-component = "0.264"
+wat = "1.264"
 
 [target.'cfg(unix)'.dependencies]
 # `getrlimit`: how many files the process may hold open; `statvfs`: free
@@ -73,4 +87,4 @@ tempfile = "3.27.0"
 libc = "0.2.191"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }

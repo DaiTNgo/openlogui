@@ -9,9 +9,10 @@
 use super::FormError;
 use super::browser::{self, Note};
 use super::form_index::Nav;
-use crate::device::{Device, Invalid, Kind, SignIn, Store, free_name_by, not_kept_text, parse_vars, vars_text};
+use crate::device::{AgentChoice, AdbHost, Device, Invalid, RouteChoice, Kind, SignIn, Store, free_name_by, not_kept_text, parse_vars, vars_text};
 use crate::kit::*;
 use crate::state::*;
+use log_core::remote::server::{AgentSocket, Forward, ForwardKind, ProxyKind};
 use nsh_core::element::{input, overlay};
 use nsh_core::keymap::When;
 use nsh_core::overlay::{Align, Placement};
@@ -118,6 +119,137 @@ fn section(title: &str) -> View {
         .child(ui(title.to_string()).text_size(px(font::LG)).font_weight(font::weight::semibold()).text_color(rgb(pal::FG.get())));
     // The section index scrolls to it by its title.
     super::form_index::anchor(title, v)
+}
+
+/// What of an ADB Device's adb server remakes the form: which of the three, and which SSH Device.
+fn adb_server_shape(on: &AdbHost) -> (u8, String) {
+    match on {
+        AdbHost::Local => (0, String::new()),
+        AdbHost::Ssh { device } => (1, device.clone()),
+        AdbHost::Address { .. } => (2, String::new()),
+    }
+}
+
+/// What "Devices adb sees" is titled: it names the server when it is not This Computer.
+pub fn devices_title(on: &AdbHost) -> String {
+    match on.on_words() {
+        Some(w) => format!("Devices adb sees {w}"),
+        None => "Devices adb sees".to_string(),
+    }
+}
+
+/// How to fix an adb server that cannot be reached or has no adb, for that server.
+pub fn adb_fix_words(on: &AdbHost) -> String {
+    match on {
+        AdbHost::Local => "To fix it, install Android SDK Platform-Tools, or set Settings › Live & remote › ADB program. Then Try again.".to_string(),
+        AdbHost::Ssh { device } => format!("To fix it, install Android SDK Platform-Tools on {device}, or set the Variable adb of {device} to its path. Then Try again."),
+        AdbHost::Address { .. } => "To fix it, start the server there with `adb -a nodaemon server start`. Then Try again.".to_string(),
+    }
+}
+
+/// Said under the address of a server that is not behind an SSH connection.
+pub const ADDRESS_NOTE: &str = "The adb server there must be started with `adb -a nodaemon server start`. Everything between this computer and it, files and pairing codes included, is not encrypted: prefer an SSH Device on a network you do not trust.";
+
+/// "adb server": This Computer (the default), Through an SSH Device, or At an address, and what
+/// each needs; for an SSH Device, Restart adb server on it….
+fn adb_server_part(v: View, w: Ws, n: &str) -> View {
+    let now = draft(w, n).map(|d| d.adb_server).unwrap_or_default();
+    let ssh_names: Vec<String> = w.dev.list.with_untracked(|l| l.iter().filter(|o| o.kind == Kind::Ssh).map(|o| o.name.clone()).collect());
+    let (a, b, c) = (n.to_string(), n.to_string(), n.to_string());
+    let first = ssh_names.first().cloned();
+    let choose = segments(vec![
+        ("This Computer".to_string(), now == AdbHost::Local, "set-adb-server-local".to_string(), Box::new(move || edit(w, &a, |d| d.adb_server = AdbHost::Local)) as Box<dyn Fn()>),
+        (
+            "Through an SSH Device".to_string(),
+            matches!(now, AdbHost::Ssh { .. }),
+            "set-adb-server-ssh".to_string(),
+            Box::new(move || {
+                if let Some(first) = first.clone() {
+                    edit(w, &b, |d| {
+                        if d.adb_server.ssh_device().is_none() {
+                            d.adb_server = AdbHost::Ssh { device: first }
+                        }
+                    })
+                }
+            }) as Box<dyn Fn()>,
+        ),
+        (
+            "At an address".to_string(),
+            matches!(now, AdbHost::Address { .. }),
+            "set-adb-server-address".to_string(),
+            Box::new(move || {
+                edit(w, &c, |d| {
+                    if !matches!(d.adb_server, AdbHost::Address { .. }) {
+                        d.adb_server = AdbHost::Address { host: String::new(), port: 5037 }
+                    }
+                })
+            }) as Box<dyn Fn()>,
+        ),
+    ]);
+    let hint = |t: String| text(t).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get()));
+    let mut v = v.child(section("adb server")).child(choose);
+    match &now {
+        AdbHost::Local => {}
+        AdbHost::Ssh { device } => {
+            let mut which = Vec::new();
+            for name in ssh_names.iter() {
+                let (pick, nm) = (name.clone(), n.to_string());
+                which.push((name.clone(), name == device, format!("set-adb-server-via-{name}"), Box::new(move || edit(w, &nm, |d| d.adb_server = AdbHost::Ssh { device: pick.clone() })) as Box<dyn Fn()>));
+            }
+            if which.is_empty() {
+                v = v.child(hint("Add an SSH Device first: it is the machine the phone is plugged into.".to_string()).pt(px(sp::SM)));
+            } else {
+                v = v.child(view().pt(px(sp::SM)).child(segments(which)));
+                v = v.child(hint(format!("The adb server of {device}, reached over its connection. Connecting this Device connects {device} first, and starts adb there when no server runs.")).pt(px(sp::SM)));
+                let nm = n.to_string();
+                let on: std::rc::Rc<dyn Fn() -> AdbHost> = std::rc::Rc::new(move || draft(w, &nm).map(|d| d.adb_server).unwrap_or_default());
+                v = v.child(view().pt(px(sp::SM)).child(super::adb_server_ui::controls(w, on, "set-adb-server", std::rc::Rc::new(|| {}))));
+            }
+        }
+        AdbHost::Address { .. } => {
+            v = v
+                .child(
+                    view()
+                        .flex_row()
+                        .gap(px(sp::LG))
+                        .pt(px(sp::SM))
+                        .child(field(
+                            w,
+                            n,
+                            "Host *",
+                            "set-adb-host",
+                            true,
+                            |d| match &d.adb_server {
+                                AdbHost::Address { host, .. } => host.clone(),
+                                _ => String::new(),
+                            },
+                            |d, s| {
+                                if let AdbHost::Address { host, .. } = &mut d.adb_server {
+                                    *host = s.trim().to_string()
+                                }
+                            },
+                        ))
+                        .child(field(
+                            w,
+                            n,
+                            "Port *",
+                            "set-adb-port",
+                            true,
+                            |d| match &d.adb_server {
+                                AdbHost::Address { port, .. } => port.to_string(),
+                                _ => String::new(),
+                            },
+                            |d, s| {
+                                if let AdbHost::Address { port, .. } = &mut d.adb_server {
+                                    *port = port_of(s)
+                                }
+                            },
+                        )),
+                )
+                .child(text(ADDRESS_NOTE.to_string()).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::WARN_TEXT.get())).pt(px(sp::SM)).test_id("set-adb-server-note"));
+        }
+    }
+    v
 }
 
 /// A section's heading with one grey line of help under it.
@@ -302,7 +434,8 @@ pub fn sections(w: Ws, name: String, mode: Mode, nav: &Nav) -> impl IntoElement 
     let shape = computed(move || {
         let others: Vec<String> = w.dev.list.with(|l| l.iter().filter(|o| o.kind == Kind::Ssh && o.name != n).map(|o| o.name.clone()).collect());
         let allowed = w.set.prefs.with(|p| p.switch(crate::prefs::MCP_DEVICES));
-        draft(w, &n).map(|d| (d.kind, d.sign_in, d.asks, d.agents, d.jump.clone(), d.tags.clone(), d.imported.clone(), others, allowed))
+        // Which adb server it goes through, not its address: a keystroke in the address changes nothing here.
+        draft(w, &n).map(|d| (d.kind, d.sign_in, d.asks, d.agents, d.jump.clone(), d.tags.clone(), d.imported.clone(), others, allowed, d.route_choice(), d.proxy.as_ref().map(|p| p.kind), (AgentChoice::of(&d.agent), d.forwards.iter().map(|f| f.kind).collect::<Vec<_>>(), adb_server_shape(&d.adb_server))))
     });
     let n = name.clone();
     dynamic(move || {
@@ -322,9 +455,10 @@ fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
     let v = if mode == Mode::Edit { head(v, w, &n, &d) } else { v };
     let v = connect_with(v, w, &n, &d);
     let v = name_row(v, w, &n);
+    let v = if d.kind == Kind::Adb { adb_server_part(v, w, &n) } else { v };
     let mut v = address(v, w, &n, &d);
     if d.kind == Kind::Ssh {
-        v = route(sign_in(v, w, &n, &d), w, &n, &d);
+        v = port_forwards(keepalive(route(sign_in(v, w, &n, &d), w, &n, &d), w, &n), w, &n, &d);
         v = test_row(v, w, &n);
     }
     if d.kind == Kind::Telnet {
@@ -724,7 +858,7 @@ fn sign_in(v: View, w: Ws, n: &str, d: &Device) -> View {
         .collect();
     let mut v = v.child(section("Sign in")).child(segments(ways));
     v = v.child(view().min_h(px(sp::SM + HINT_LINE_H)).test_id("set-signin-note").child(match d.sign_in {
-        SignIn::Agent => view().pt(px(sp::SM)).child(text("The private key stays in the agent; the app only asks it to sign.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get()))),
+        SignIn::Agent => agent_part(w, n, d),
         SignIn::Key => view()
             .pt(px(sp::MD))
             .gap(px(sp::XS))
@@ -751,6 +885,192 @@ fn sign_in(v: View, w: Ws, n: &str, d: &Device) -> View {
             .child(switch(d.asks))
             .child(view().flex_1().min_w(px(0.0)).child(ui("Device asks more questions after sign-in").text_color(rgb(pal::FG.get()))).child(view().test_id("set-asks-line").child(text(line).font_family(SANS).text_size(px(font::SM)).text_color(rgb(color))))),
     )
+}
+
+/// Sign in › ssh-agent: which agent (the choices of this OS, "Other socket…" with its path) and
+/// "Use only this key" (a `.pub` path, with Browse… at `~/.ssh`, or a `SHA256:` fingerprint).
+fn agent_part(w: Ws, n: &str, d: &Device) -> View {
+    let mut choices: Vec<AgentChoice> = AgentChoice::for_os(crate::picker::Platform::current()).to_vec();
+    // An agent the form of this OS does not list (an import from another machine) stays seen.
+    let now = AgentChoice::of(&d.agent);
+    if !choices.contains(&now) {
+        choices.push(now);
+    }
+    let items = choices
+        .into_iter()
+        .map(|c| {
+            let n = n.to_string();
+            let id = format!("set-agent-{}", c.label().to_lowercase().trim_end_matches('…').trim().replace(' ', "-"));
+            (c.label().to_string(), now == c, id, Box::new(move || edit(w, &n, |d| d.agent = c.socket(&d.agent))) as Box<dyn Fn()>)
+        })
+        .collect();
+    let mut v = view().pt(px(sp::MD)).gap(px(sp::XS)).child(ui("Agent").text_color(rgb(pal::FG2.get()))).child(segments(items));
+    if now == AgentChoice::Other {
+        v = v.child(field_hint(
+            w,
+            n,
+            "Socket",
+            "set-agent-socket",
+            true,
+            "/path/to/agent.sock",
+            |d| match &d.agent {
+                AgentSocket::Path(p) => p.clone(),
+                _ => String::new(),
+            },
+            |d, s| d.agent = AgentSocket::Path(s.to_string()),
+        ));
+    }
+    v.child(super::ssh_fill::preferred_key_row(
+        w,
+        n,
+        field_hint(w, n, "Use only this key", "set-preferred-key", true, "~/.ssh/work.pub or SHA256:…", |d| d.preferred_key.clone(), |d, s| d.preferred_key = s.to_string()),
+    ))
+    .child(text("Empty: the app tries every key the agent holds. The private key stays in the agent; the app only asks it to sign.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get())))
+}
+
+/// A number field's text as a number: digits only, anything else is 0, which the form refuses
+/// with the field's range (never a number the user did not type).
+pub(super) fn number_of(s: &str) -> u32 {
+    let s = s.trim();
+    if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
+        return 0;
+    }
+    s.parse().unwrap_or(0)
+}
+
+/// Keepalive (SSH): "Keepalive every N s" and "Lost after N missed", and what they make together.
+fn keepalive(v: View, w: Ws, n: &str) -> View {
+    let nl = n.to_string();
+    v.child(section("Keepalive"))
+        .child(
+            view()
+                .flex_row()
+                .gap(px(sp::LG))
+                .child(field(w, n, "Keepalive every (s)", "set-keepalive", true, |d| d.keepalive_secs.to_string(), |d, s| d.keepalive_secs = number_of(s)))
+                .child(field(w, n, "Lost after (missed)", "set-keepalive-missed", true, |d| d.keepalive_missed.to_string(), |d, s| d.keepalive_missed = number_of(s))),
+        )
+        .child(view().test_id("set-keepalive-line").child(dynamic(move || {
+            let line = draft(w, &nl).map(|d| d.keepalive_line()).unwrap_or_default();
+            text(line).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get()))
+        })))
+}
+
+/// The warning under a rule that listens beyond this computer.
+pub(super) const EXPOSED_WARNING: &str = "Anyone on your network can use this tunnel";
+
+/// Port forwards (SSH): the rules of this Device, one row each (type, listening address and port,
+/// destination, a label), "Add rule", and a warning under a rule that listens beyond this
+/// computer. Whether a rule is on is not here: the Device tab switches them (they are all off at
+/// app start).
+fn port_forwards(v: View, w: Ws, n: &str, d: &Device) -> View {
+    let mut v = v.child(section_help("Port forwards", "Rules are switched on from the Device tab and are all off when the app starts. A rule that is on keeps the Device connected."));
+    for (i, f) in d.forwards.iter().enumerate() {
+        v = v.child(forward_row(w, n, i, f.kind, &f.id));
+    }
+    let k = n.to_string();
+    v.child(view().pt(px(sp::MD)).child(super::tab::button("Add rule", "set-fwd-add", false, move || edit(w, &k, |d| d.forwards.push(Forward::new(ForwardKind::Local))))))
+}
+
+fn forward_row(w: Ws, n: &str, i: usize, kind: ForwardKind, id: &str) -> View {
+    let kinds = ForwardKind::ALL
+        .iter()
+        .map(|&k| {
+            let name = n.to_string();
+            (k.label().to_string(), kind == k, format!("set-fwd-{i}-{}", k.label().to_lowercase()), Box::new(move || edit(w, &name, |d| change_kind(d, i, k))) as Box<dyn Fn()>)
+        })
+        .collect();
+    let del = n.to_string();
+    let nw = n.to_string();
+    let mut fields = view().flex_row().gap(px(sp::LG)).child(rule_field(w, n, i, if kind == ForwardKind::Remote { "Listen on (server)" } else { "Listen on" }, "bind-addr", if kind == ForwardKind::Remote { "server default" } else { "127.0.0.1" }, |f| f.bind_addr.clone(), |f, s| f.bind_addr = s.trim().to_string()));
+    fields = fields.child(rule_field(w, n, i, "Port", "bind-port", "", |f| if f.bind_port == 0 { String::new() } else { f.bind_port.to_string() }, |f, s| f.bind_port = port_of(s)));
+    let mut second = view().flex_row().gap(px(sp::LG));
+    if kind.has_destination() {
+        second = second
+            .child(rule_field(w, n, i, if kind == ForwardKind::Remote { "To (here)" } else { "To (from the server)" }, "dest-host", "db.internal", |f| f.dest_host.clone(), |f, s| f.dest_host = s.trim().to_string()))
+            .child(rule_field(w, n, i, "Port", "dest-port", "", |f| if f.dest_port == 0 { String::new() } else { f.dest_port.to_string() }, |f, s| f.dest_port = port_of(s)));
+    } else {
+        second = second.child(text("A SOCKS5 proxy: each program names where it goes.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get())));
+    }
+    second = second.child(rule_field(w, n, i, "Label", "label", "optional", |f| f.label.clone(), |f, s| f.label = s.to_string()));
+    // A rule saved has a switch here too (it uses the saved rule: Save first to switch an edited one).
+    let mut head = view().flex_row().items_center().gap(px(sp::LG)).child(segments(kinds));
+    if !id.is_empty() && n != ADDING {
+        head = head.child(super::forwards::switch_cell(w, n, id));
+    }
+    view()
+        .gap(px(sp::XS))
+        .pb(px(sp::LG))
+        .child(head.child(super::tab::button("Delete", &format!("set-fwd-{i}-delete"), false, move || edit(w, &del, |d| {
+            if i < d.forwards.len() {
+                d.forwards.remove(i);
+            }
+        }))))
+        .child(fields)
+        .child(second)
+        .child(view().test_id(&format!("set-fwd-{i}-warn")).child(dynamic(move || {
+            let exposed = draft(w, &nw).and_then(|d| d.forwards.get(i).map(Forward::is_exposed)).unwrap_or(false);
+            if exposed { view().child(text(EXPOSED_WARNING).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::WARN_TEXT.get()))) } else { view() }
+        })))
+}
+
+/// A rule becomes another kind: the address it listens on goes back to that kind's default (a
+/// Remote rule's is the server's, empty), and Dynamic drops its destination.
+fn change_kind(d: &mut Device, i: usize, kind: ForwardKind) {
+    let Some(f) = d.forwards.get_mut(i) else { return };
+    if f.kind == kind {
+        return;
+    }
+    f.kind = kind;
+    f.bind_addr = kind.default_bind().to_string();
+    if !kind.has_destination() {
+        f.dest_host.clear();
+        f.dest_port = 0;
+    }
+}
+
+/// One text field of rule `i` of the draft, following the draft as the form's other fields do.
+#[allow(clippy::too_many_arguments)]
+fn rule_field(w: Ws, name: &str, i: usize, label: &str, part: &str, placeholder: &str, get: fn(&Forward) -> String, set: fn(&mut Forward, &str)) -> View {
+    let n = name.to_string();
+    let read = move |d: &Device| d.forwards.get(i).map(get).unwrap_or_default();
+    let value = signal(draft(w, name).map(|d| read(&d)).unwrap_or_default());
+    let nf = name.to_string();
+    effect(move || {
+        let Some(d) = draft(w, &nf) else { return };
+        let cur = read(&d);
+        let mut probe = d;
+        if let Some(f) = probe.forwards.get_mut(i) {
+            set(f, &value.get_untracked());
+        }
+        if read(&probe) != cur {
+            value.set(cur);
+        }
+    });
+    let mut input = input()
+        .h(px(size::SMALL_BAR_H))
+        .px(px(sp::MD))
+        .rounded(px(radius::MD))
+        .border_1()
+        .border_color(rgb(pal::LINE.get()))
+        .bg(rgb(pal::BG.get()))
+        .font_family(mono_family())
+        .text_size(px(font::MD))
+        .label(label.to_string())
+        .value(value)
+        .on_change(move |s: &str| {
+            value.set(s.to_string());
+            let typed = s.to_string();
+            edit(w, &n, move |d| {
+                if let Some(f) = d.forwards.get_mut(i) {
+                    set(f, &typed);
+                }
+            });
+        })
+        .test_id(&format!("set-fwd-{i}-{part}"));
+    if !placeholder.is_empty() {
+        input = input.placeholder(placeholder.to_string());
+    }
+    view().flex_1().gap(px(sp::XS)).child(ui(label.to_string()).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get()))).child(input)
 }
 
 /// The Jump Server menu and its trigger share this width: room for a name and its `user@host`.
@@ -820,15 +1140,119 @@ fn route_hops(list: &[Device], d: &Device, this: &str) -> Vec<Vec<(String, bool)
         vec![(format!("{}@{}:{}", d.user, d.host, d.port), false)]
     };
     let mut hops = vec![vec![(this.to_string(), false)]];
+    // A Proxy is a hop of the line; a Proxy command is one too, said as the Device row says it.
+    if let Some(p) = &d.proxy {
+        hops.push(vec![(if p.host.trim().is_empty() { format!("{} (proxy)", p.kind.label()) } else { format!("{} {}:{}", p.kind.label(), p.host.trim(), p.port) }, false)]);
+    } else if d.command.is_some() {
+        hops.push(vec![("via command".to_string(), false)]);
+    }
     hops.extend(jumps);
     hops.push(last);
     hops
 }
 
-/// Route (SSH): a Jump Server, or none: a menu under its trigger (None (direct) first, then the SSH
+/// Route (SSH): one of Direct, Jump Server, Proxy, Proxy command (ADR-0045), then what the chosen
+/// way needs, and the route line.
+fn route(v: View, w: Ws, n: &str, d: &Device) -> View {
+    let choice = d.route_choice();
+    let ways = RouteChoice::ALL
+        .iter()
+        .map(|&c| {
+            let k = n.to_string();
+            let id = format!("set-route-{}", match c {
+                RouteChoice::Direct => "direct",
+                RouteChoice::Jump => "jump",
+                RouteChoice::Proxy => "proxy",
+                RouteChoice::Command => "command",
+            });
+            (c.label().to_string(), choice == c, id, Box::new(move || edit(w, &k, |d| d.set_route(c))) as Box<dyn Fn()>)
+        })
+        .collect();
+    let v = v.child(section("Route")).child(segments(ways));
+    match choice {
+        RouteChoice::Direct => v.child(route_line(w, n)),
+        RouteChoice::Jump => jump_route(v, w, n, d),
+        RouteChoice::Proxy => proxy_route(v, w, n, d).child(route_line(w, n)),
+        RouteChoice::Command => command_route(v, w, n).child(route_line(w, n)),
+    }
+}
+
+/// Route › Proxy: its type (SOCKS5, SOCKS4, HTTP), host, port, user; the password is asked.
+fn proxy_route(v: View, w: Ws, n: &str, d: &Device) -> View {
+    let kind = d.proxy.as_ref().map(|p| p.kind).unwrap_or_default();
+    let kinds = [ProxyKind::Socks5, ProxyKind::Socks4, ProxyKind::Http]
+        .iter()
+        .map(|&k| {
+            let name = n.to_string();
+            (
+                k.label().to_string(),
+                kind == k,
+                format!("set-proxy-{}", k.label().to_lowercase()),
+                Box::new(move || {
+                    edit(w, &name, |d| {
+                        if let Some(p) = d.proxy.as_mut() {
+                            // The port follows the type while it still holds the old type's usual one.
+                            if p.port == p.kind.default_port() {
+                                p.port = k.default_port();
+                            }
+                            p.kind = k;
+                        }
+                    })
+                }) as Box<dyn Fn()>,
+            )
+        })
+        .collect();
+    v.child(view().pt(px(sp::MD)).child(segments(kinds)))
+        .child(view().flex_row().gap(px(sp::LG)).pt(px(sp::SM)).items_end()
+            .child(field_hint(w, n, "Proxy host", "set-proxy-host", true, "proxy.corp", |d| d.proxy.as_ref().map(|p| p.host.clone()).unwrap_or_default(), |d, s| {
+                if let Some(p) = d.proxy.as_mut() {
+                    p.host = s.to_string();
+                }
+            }))
+            .child(field(w, n, "Port", "set-proxy-port", true, |d| d.proxy.as_ref().map(|p| p.port.to_string()).unwrap_or_default(), |d, s| {
+                if let Some(p) = d.proxy.as_mut() {
+                    p.port = port_of(s);
+                }
+            })))
+        .child(field_hint(w, n, "User (optional)", "set-proxy-user", true, "", |d| d.proxy.as_ref().map(|p| p.user.clone()).unwrap_or_default(), |d, s| {
+            if let Some(p) = d.proxy.as_mut() {
+                p.user = s.to_string();
+            }
+        }))
+        .child(text("With a user, the proxy's password is asked when connecting; kept in the Keychain only if you say so there.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get())).pt(px(sp::SM)))
+}
+
+/// Route › Proxy command: the command, as OpenSSH's `ProxyCommand`, and what it means.
+fn command_route(v: View, w: Ws, n: &str) -> View {
+    v.child(view().pt(px(sp::MD)).child(field_hint(w, n, "Command", "set-proxy-command", true, "ssh -W %h:%p gw.corp", |d| d.command.clone().unwrap_or_default(), |d, s| d.command = Some(s.to_string()))))
+        .child(text("Runs on this computer each time this Device connects; its input and output carry the SSH connection. %h host, %p port, %r user, %n the host as typed, %% a %.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::WARN_TEXT.get())).pt(px(sp::SM)).test_id("set-proxy-command-note"))
+}
+
+/// The route line: this computer, the proxy or command or Jump Servers, then the Device.
+fn route_line(w: Ws, n: &str) -> impl IntoElement {
+    let nr = n.to_string();
+    dynamic(move || {
+        let Some(d) = draft(w, &nr) else { return view() };
+        let hops = w.dev.list.with(|l| route_hops(l, &d, crate::os_words::this_computer_here()));
+        let mut row = view().flex_row().flex_wrap().items_center().gap(px(sp::SM)).pt(px(sp::SM)).test_id("set-route");
+        for (i, hop) in hops.into_iter().enumerate() {
+            if i > 0 {
+                row = row.child(mono("→").text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())));
+            }
+            let mut one = view().flex_row();
+            for (t, faint) in hop {
+                one = one.child(mono(t).text_size(px(font::SM)).text_color(rgb(if faint { pal::FAINT.get() } else { pal::MUTED.get() })));
+            }
+            row = row.child(one);
+        }
+        row
+    })
+}
+
+/// Route › Jump Server: a Jump Server, or none: a menu under its trigger (None (direct) first, then the SSH
 /// Devices by name with their `user@host`, a filter when there are many; the ones that would loop
 /// are greyed), and the route line from addresses.
-fn route(v: View, w: Ws, n: &str, d: &Device) -> View {
+fn jump_route(v: View, w: Ws, n: &str, d: &Device) -> View {
     let key = n.to_string();
     let open = w.dev.route_menu;
     if open.with_untracked(|o| o.as_deref() == Some(n)) {
@@ -837,6 +1261,7 @@ fn route(v: View, w: Ws, n: &str, d: &Device) -> View {
     let anchor = element_ref();
     let current = match &d.jump {
         None => ("None (direct)".to_string(), String::new()),
+        Some(j) if j.is_empty() => ("Choose a Jump Server".to_string(), String::new()),
         Some(j) => (j.clone(), w.dev.list.with_untracked(|l| l.iter().find(|o| o.name == *j).map(hop_at).unwrap_or_default())),
     };
     let kt = key.clone();
@@ -954,24 +1379,7 @@ fn route(v: View, w: Ws, n: &str, d: &Device) -> View {
             .child(card.child(rows))
     });
 
-    let nr = n.to_string();
-    let line = dynamic(move || {
-        let Some(d) = draft(w, &nr) else { return view() };
-        let hops = w.dev.list.with(|l| route_hops(l, &d, crate::os_words::this_computer_here()));
-        let mut row = view().flex_row().flex_wrap().items_center().gap(px(sp::SM)).pt(px(sp::SM)).test_id("set-route");
-        for (i, hop) in hops.into_iter().enumerate() {
-            if i > 0 {
-                row = row.child(mono("→").text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())));
-            }
-            let mut one = view().flex_row();
-            for (t, faint) in hop {
-                one = one.child(mono(t).text_size(px(font::SM)).text_color(rgb(if faint { pal::FAINT.get() } else { pal::MUTED.get() })));
-            }
-            row = row.child(one);
-        }
-        row
-    });
-    v.child(section("Route")).child(view().child(trigger).child(menu)).child(line).child(super::jump_new::panel(w, n))
+    v.child(view().pt(px(sp::MD)).child(trigger).child(menu)).child(route_line(w, n)).child(super::jump_new::panel(w, n))
 }
 
 /// Default Logs: paths or globs ticked when the Device is opened without a path.
@@ -1228,7 +1636,8 @@ fn adb_section(v: View, w: Ws, n: &str) -> View {
         let name = n.to_string();
         std::rc::Rc::new(move || {
             found.set(None);
-            if let Some(mut rx) = crate::device::remote().discover() {
+            let on = draft(w, &name).map(|d| d.adb_server).unwrap_or_default();
+            if let Some(mut rx) = crate::device::remote().discover(&on) {
                 let name = name.clone();
                 w.root.run(|| {
                     spawn(async move {
@@ -1261,7 +1670,7 @@ fn adb_section(v: View, w: Ws, n: &str) -> View {
                 let again = watch.clone();
                 col = col
                     .child(text(e).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::ERROR.get())).test_id("set-adb-found-error"))
-                    .child(hint("To fix it, install Android SDK Platform-Tools, or set Settings › Live & remote › ADB program. Then Try again.".to_string()).test_id("set-adb-found-fix"))
+                    .child(hint(adb_fix_words(&draft(w, &name).map(|d| d.adb_server).unwrap_or_default())).test_id("set-adb-found-fix"))
                     .child(view().flex_row().pt(px(sp::SM)).child(super::tab::button("Try again", "set-adb-retry", false, move || again())));
             }
             Some(Ok(l)) if l.is_empty() => col = col.child(hint("adb sees no device. Plug one in with USB debugging on (Settings › Developer options), or pair one over Wi-Fi below.".to_string())),
@@ -1386,7 +1795,10 @@ fn adb_section(v: View, w: Ws, n: &str) -> View {
         })
     };
     let v = v
-        .child(section("Devices adb sees"))
+        .child(dynamic({
+            let name = n.to_string();
+            move || section(&devices_title(&draft(w, &name).map(|d| d.adb_server).unwrap_or_default()))
+        }))
         .child(list)
         .child(summary)
         .child(by_hand);
@@ -1401,6 +1813,23 @@ fn adb_section(v: View, w: Ws, n: &str) -> View {
 /// device is looked up by mDNS and the form's Address and Port take its
 /// connect endpoint (and Enter by hand shows them).
 fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<bool>) -> View {
+    // A server at an address: pairing is done on the machine that runs it.
+    if matches!(draft(w, n).map(|d| d.adb_server), Some(AdbHost::Address { .. })) {
+        return v.child(section_help("Pair with code", "Wireless debugging's pairing code.")).child(
+            view()
+                .pt(px(sp::MD))
+                .child(
+                    view()
+                        .flex_row()
+                        .opacity(alpha::DISABLED)
+                        .label(format!("Pair with code…, {}", crate::device::adb::PAIR_AT_ADDRESS))
+                        .accessibility_state(AccessibilityState { disabled: true, ..AccessibilityState::default() })
+                        .test_id("set-adb-pair-open")
+                        .child(ui("Pair with code…")),
+                )
+                .child(text(crate::device::adb::PAIR_AT_ADDRESS.to_string()).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get())).pt(px(sp::XS)).test_id("set-adb-pair-address-note")),
+        );
+    }
     let open = signal(false);
     let (addr, code) = (signal(String::new()), signal(String::new()));
     let note = signal(Note::None);
@@ -1416,9 +1845,10 @@ fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<bool>) -> 
             note.set(Note::Working(format!("Pairing with {a}…")));
             ask.set(None);
             let name = name.clone();
+            let on = draft(w, &name).map(|d| d.adb_server).unwrap_or_default();
             w.root.run(|| {
                 spawn(async move {
-                    let r = blocking(move || crate::device::remote().pair(&a, &c, sure)).await.unwrap_or_else(|e| Err(PairError::Failed(e.to_string())));
+                    let r = blocking(move || crate::device::remote().pair(&on, &a, &c, sure)).await.unwrap_or_else(|e| Err(PairError::Failed(e.to_string())));
                     match r {
                         Ok(paired) => {
                             code.set(String::new());

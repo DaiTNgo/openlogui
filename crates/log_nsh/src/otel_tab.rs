@@ -8,6 +8,12 @@
 //! with the filter, the trace count, the diagnostics and how far the model
 //! is; under it the trace list, the waterfall of the chosen trace, and the
 //! chosen span's details.
+//!
+//! The tab reads only the model's published snapshot (`otel::Snapshot`): the
+//! list comes sorted and filtered, the chosen trace's tree comes made, by the
+//! model's Assembler thread. Sort, filter and the chosen trace are asks to
+//! that thread (`Model::set_view`, `Model::choose`); nothing here locks the
+//! model or walks its spans (change `reader-plugins`, task 6.4).
 
 use crate::kit::*;
 use crate::state::*;
@@ -22,8 +28,45 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::sync::Arc;
 
-/// What the status bar says when the group is asked for on a Log Space with none.
-pub const NO_TELEMETRY: &str = "This Log Space has no telemetry: no file of it is OTLP, and no Log Format of its files has a Telemetry Mapping";
+/// What the status bar says when the group is asked for on a Log Space with none
+/// and no Log Format reads it (else [`no_telemetry_text`] names the Log Format).
+pub const NO_TELEMETRY: &str = "This Log Space has no telemetry: no file of it is OTLP, and it reads with no Log Format that could name a Reader Plugin";
+
+/// The button that opens the Telemetry section of the Log Format reading the Log Space.
+pub const TELEMETRY_READER: &str = "Telemetry Reader…";
+/// The status bar's button when "OpenTelemetry: Show Traces" finds no telemetry.
+pub const CHOOSE_READER: &str = "Choose a Reader Plugin…";
+
+/// Why "OpenTelemetry: Show Traces" finds no telemetry, the Log Format the Log Space
+/// reads with named (spec `otel-viewer`, "Chọn plugin từ lệnh").
+pub fn no_telemetry_text(format: Option<&str>) -> String {
+    match format {
+        Some(f) => format!("No telemetry here: the Log Format {f} has no Reader Plugin, and no file of this Log Space is OTLP"),
+        None => NO_TELEMETRY.to_string(),
+    }
+}
+
+/// A diagnostics group as the tab lists it: `<plugin> <version> · <field>: <reason>`
+/// when a Reader Plugin read the file it happened in.
+pub fn diag_text(plugin: Option<&str>, g: &DiagGroup) -> String {
+    match plugin {
+        Some(p) => format!("{p} · {g}"),
+        None => g.to_string(),
+    }
+}
+
+/// What the empty tab says: the plugin not installed first, else how many lines
+/// could not be read and the most common reason.
+pub fn empty_text(missing: Option<&str>, errors: u64, top: Option<&str>) -> String {
+    if let Some(name) = missing {
+        return format!("Plugin {name} is not installed");
+    }
+    match (errors, top) {
+        (0, _) => "No span was read from this Log Space's lines.".to_string(),
+        (e, Some(t)) => format!("No span was read: {} could not be read. The most common: {t}", plural(e as usize, "line")),
+        (e, None) => format!("No span was read: {} could not be read.", plural(e as usize, "line")),
+    }
+}
 
 /// Above this many spans, a trace opens folded from depth 3 down.
 pub const FOLD_ABOVE: usize = 10_000;
@@ -35,53 +78,13 @@ pub const MIN_BAR: f32 = 0.002;
 /// How many colors services take turns at.
 pub const SERVICE_COLORS: usize = 7;
 
-/// What the trace list is ordered by: a press on a column's title.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum SortBy {
-    /// Oldest first, as the Main View reads.
-    #[default]
-    Start,
-    /// Slowest first.
-    Duration,
-    /// Most error spans first.
-    Errors,
-}
+pub use crate::otel::{ListFilter, ListView, SortBy};
 
-/// The filter box of the trace list and its "errors only" switch.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct ListFilter {
-    pub text: String,
-    pub errors_only: bool,
-}
-
-impl ListFilter {
-    pub fn is_empty(&self) -> bool {
-        self.text.trim().is_empty() && !self.errors_only
-    }
-
-    /// A trace is kept when its trace id starts with the text, or its root
-    /// span's name or service holds it (case ignored); and, with "errors
-    /// only", when it has an error span.
-    pub fn keeps(&self, t: &TraceSummary) -> bool {
-        if self.errors_only && t.error_count == 0 {
-            return false;
-        }
-        let q = self.text.trim().to_lowercase();
-        if q.is_empty() {
-            return true;
-        }
-        t.trace_id.to_string().starts_with(&q) || t.root_name.to_lowercase().contains(&q) || t.root_service.to_lowercase().contains(&q)
-    }
-}
-
-/// The traces the list shows, filtered and in order. Ties keep the older first.
+/// The traces the list shows, filtered and in order, the way the model's
+/// Assembler thread orders them (`otel::trace_order`). Ties keep the older first.
 pub fn visible_traces(all: &[TraceSummary], filter: &ListFilter, sort: SortBy) -> Vec<TraceSummary> {
     let mut out: Vec<TraceSummary> = all.iter().filter(|t| filter.keeps(t)).cloned().collect();
-    match sort {
-        SortBy::Start => out.sort_by_key(|t| (t.start_ns, t.trace_id.0)),
-        SortBy::Duration => out.sort_by(|a, b| b.duration_ns().cmp(&a.duration_ns()).then(a.start_ns.cmp(&b.start_ns))),
-        SortBy::Errors => out.sort_by(|a, b| b.error_count.cmp(&a.error_count).then(a.start_ns.cmp(&b.start_ns))),
-    }
+    out.sort_by(|a, b| crate::otel::trace_cmp(a, b, sort));
     out
 }
 
@@ -453,6 +456,31 @@ impl<T> std::ops::Deref for ByPtr<T> {
     }
 }
 
+/// The trace list of a snapshot: compared by the snapshot it is of, so the
+/// list is drawn again only when a new one is published.
+#[derive(Clone, Default)]
+struct Visible(Option<Arc<crate::otel::Snapshot>>);
+
+impl PartialEq for Visible {
+    fn eq(&self, o: &Self) -> bool {
+        match (&self.0, &o.0) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        }
+    }
+}
+
+impl Visible {
+    fn len(&self) -> usize {
+        self.0.as_ref().map_or(0, |s| s.len())
+    }
+
+    fn get(&self, i: usize) -> Option<TraceSummary> {
+        self.0.as_ref()?.get(i).cloned()
+    }
+}
+
 /// Which part of the tab has the keyboard: `j`/`k`/Enter in the list, the arrows in the waterfall.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Pane {
@@ -468,7 +496,8 @@ struct Tab {
     seen: Signal<(u64, crate::otel::Progress)>,
     filter: Signal<ListFilter>,
     sort: Signal<SortBy>,
-    traces: Memo<Vec<TraceSummary>>,
+    /// The list as last published (sorted and filtered by the model's Assembler thread).
+    traces: Memo<Visible>,
     /// The trace in the waterfall, and the list's row under the keyboard.
     trace: Signal<Option<TraceId>>,
     cursor: Signal<usize>,
@@ -477,6 +506,8 @@ struct Tab {
     rows: Memo<Vec<usize>>,
     /// The span chosen (its row's fold key: made-up rows have none of their own).
     span: Signal<Option<FoldKey>>,
+    /// A span to open the folds to once its trace's tree is published.
+    reveal: Signal<Option<SpanId>>,
     pane: Signal<Option<Pane>>,
     diag_open: Signal<bool>,
     list_ref: ElementRef,
@@ -496,7 +527,12 @@ fn progress_none() -> crate::otel::Progress {
 /// The Traces tab of the OpenTelemetry group.
 pub fn body(w: Ws) -> View {
     // A new model only for another Log Space or another lineage of it.
-    let key = computed(move || w.file.with(|f| f.as_ref().map(|f| (f.id, f.space.lineage()))));
+    // Install, Reload or Remove of a plugin (Settings › Plugins) lets the model of a
+    // Log Space reading with it go: the tick makes the new one here.
+    let key = computed(move || {
+        let reloads = w.set.plugins.tick.get();
+        w.file.with(|f| f.as_ref().map(|f| (f.id, f.space.lineage(), reloads)))
+    });
     let model = computed(move || {
         let _ = key.get();
         untracked(|| w.file.with(|f| f.as_ref().map(|f| ByPtr(crate::otel::model_for(&f.space, crate::live::is_live(w, f.id))))))
@@ -513,26 +549,33 @@ pub fn body(w: Ws) -> View {
     let seen = signal((0u64, progress_none()));
     let filter = signal(ListFilter::default());
     let sort = signal(SortBy::Start);
+    // The list as the model's Assembler thread last published it: no sort here.
     let traces = computed(move || {
         let _ = seen.get().0;
-        let f = filter.get();
-        let s = sort.get();
-        untracked(|| model.get().map(|m| visible_traces(&m.summaries(), &f, s)).unwrap_or_default())
+        untracked(|| Visible(model.get().map(|m| m.snapshot())))
     });
     let trace = signal(None::<TraceId>);
+    // The chosen trace's tree, once a snapshot has it.
     let tree = computed(move || {
         let _ = seen.get().0;
         let id = trace.get()?;
-        untracked(|| model.get()?.trace(id).map(ByPtr))
+        untracked(|| model.get()?.tree(id).map(ByPtr))
     });
     let folds = signal(Folds::default());
+    let reveal = signal(None::<SpanId>);
     // A new trace opens with its own folds; a Live one that grew keeps them.
+    // A span asked for from the Main View is unfolded to once its tree is here.
     effect(move || {
         if let Some(t) = tree.get() {
             untracked(|| {
                 let now = folds.get().for_tree(&t);
                 if now != folds.get() {
                     folds.set(now);
+                }
+                if let Some(sp) = reveal.get() {
+                    if unfold_to(folds, &t, sp) {
+                        reveal.set(None);
+                    }
                 }
             });
         }
@@ -556,6 +599,7 @@ pub fn body(w: Ws) -> View {
         folds,
         rows,
         span,
+        reveal,
         pane: signal(None),
         diag_open: signal(false),
         list_ref: element_ref(),
@@ -565,6 +609,23 @@ pub fn body(w: Ws) -> View {
         drag: signal(None),
         guide: signal(0.0),
     };
+    // Sort, filter and the chosen trace are asks to the model's Assembler thread (task 6.3).
+    effect(move || {
+        let view = ListView { sort: sort.get(), filter: filter.get() };
+        let Some(m) = model.get() else { return };
+        untracked(|| {
+            m.set_view(view);
+            nudge(tab);
+        });
+    });
+    effect(move || {
+        let id = trace.get();
+        let Some(m) = model.get() else { return };
+        untracked(|| {
+            m.choose(id);
+            nudge(tab);
+        });
+    });
     poll(w, tab);
     link_from_main_view(w, tab);
     let keys = keys(w, tab);
@@ -580,7 +641,7 @@ pub fn body(w: Ws) -> View {
             if tab.diag_open.get() {
                 return untracked(|| diagnostics_list(w, tab));
             }
-            let empty = tab.seen.get().1.phase == crate::otel::Phase::Ready && untracked(|| tab.model.get().is_none_or(|m| m.span_count() == 0));
+            let empty = tab.seen.get().1.phase == crate::otel::Phase::Ready && untracked(|| tab.model.get().is_none_or(|m| m.snapshot().span_count == 0));
             if empty {
                 return untracked(|| empty_state(w, tab));
             }
@@ -794,6 +855,15 @@ fn poll(w: Ws, tab: Tab) {
         if let Some(m) = tab.model.get_untracked() {
             let now = (m.version(), m.progress());
             if tab.seen.get_untracked() != now {
+                // Read to the end: Settings › Plugins shows it as the plugins' last read.
+                if now.1.phase == crate::otel::Phase::Ready {
+                    let diags = m.snapshot().diagnostics.to_vec();
+                    w.file.with_untracked(|f| {
+                        if let Some(f) = f {
+                            crate::plugins_ui::note_read(w, &f.space, &diags);
+                        }
+                    });
+                }
                 tab.seen.set(now);
             }
         }
@@ -817,6 +887,27 @@ fn poll(w: Ws, tab: Tab) {
     tick(w, tab, epoch);
 }
 
+/// How often, and how many times, the tab looks for the snapshot that
+/// answers an ask (a sort, a trace chosen) before it waits for its poll.
+const NUDGE: std::time::Duration = std::time::Duration::from_millis(16);
+const NUDGES: u32 = 12;
+
+/// Looks soon for the snapshot answering an ask, rather than at the next poll.
+fn nudge(tab: Tab) {
+    fn again(tab: Tab, left: u32) {
+        set_timeout(NUDGE, move || {
+            let Some(m) = tab.model.get_untracked() else { return };
+            let seen = tab.seen.get_untracked();
+            if m.version() != seen.0 {
+                tab.seen.set((m.version(), m.progress()));
+            } else if left > 1 {
+                again(tab, left - 1);
+            }
+        });
+    }
+    again(tab, NUDGES);
+}
+
 thread_local! {
     /// The guard of decision 8, for the tab in sight.
     static GUARD: RefCell<LinkGuard> = RefCell::new(LinkGuard::default());
@@ -833,31 +924,38 @@ fn link_from_main_view(w: Ws, tab: Tab) {
             }
             let Some(m) = tab.model.get() else { return };
             let Some(src) = w.file.with(|f| f.as_ref().and_then(|f| crate::otel::src_of(&f.space, row))) else { return };
-            let Some(key) = m.lookup(src) else { return };
+            let Some(key) = m.snapshot().lookup(src) else { return };
             show_span(tab, key.trace_id, key.span_id);
         });
     });
 }
 
-/// Opens trace `id` in the waterfall with span `span` chosen (and unfolded to).
+/// Opens trace `id` in the waterfall with span `span` chosen (and unfolded
+/// to: now when its tree is here, else once a snapshot brings it).
 fn show_span(tab: Tab, id: TraceId, span: Option<SpanId>) {
     if tab.trace.get_untracked() != Some(id) {
         tab.trace.set(Some(id));
     }
     let Some(span) = span else { return };
-    if let Some(t) = tab.tree.get_untracked() {
-        // Its ancestors open, so it is in sight.
-        if let Some(i) = t.rows.iter().position(|r| r.kind == NodeKind::Span && r.span.span_id == span) {
-            let mut f = tab.folds.get_untracked().for_tree(&t);
-            let mut at = Some(i);
-            while let Some(j) = at.and_then(|j| parent_row(&t, j)) {
-                f.unfold(&t.rows[j]);
-                at = Some(j);
-            }
-            tab.folds.set(f);
-        }
-    }
+    let here = tab.tree.get_untracked().filter(|t| t.trace_id == id).is_some_and(|t| unfold_to(tab.folds, &t, span));
+    tab.reveal.set(if here { None } else { Some(span) });
     tab.span.set(Some(FoldKey::Span(span)));
+}
+
+/// Opens the ancestors of span `span` of tree `t`, so it is in sight; false
+/// when the tree does not have it (yet).
+fn unfold_to(folds: Signal<Folds>, t: &TraceTree, span: SpanId) -> bool {
+    let Some(i) = t.rows.iter().position(|r| r.kind == NodeKind::Span && r.span.span_id == span) else { return false };
+    let mut f = folds.get_untracked().for_tree(t);
+    let mut at = Some(i);
+    while let Some(j) = at.and_then(|j| parent_row(t, j)) {
+        f.unfold(&t.rows[j]);
+        at = Some(j);
+    }
+    if f != folds.get_untracked() {
+        folds.set(f);
+    }
+    true
 }
 
 /// The Main View goes to the line a record was read from.
@@ -886,7 +984,7 @@ fn head(tab: Tab) -> View {
         .flex_1()
         .min_w(px(0.0));
     let count = mono(move || {
-        let n = tab.traces.with(Vec::len);
+        let n = tab.traces.with(Visible::len);
         SharedString::from(if tab.filter.with(ListFilter::is_empty) { plural(n, "trace") } else { format!("{} shown", plural(n, "trace")) })
     })
     .text_size(px(font::SM))
@@ -897,7 +995,8 @@ fn head(tab: Tab) -> View {
     let diag = dynamic(move || {
         let _ = tab.seen.get();
         let Some(m) = tab.model.get() else { return view() };
-        let (e, wn) = (m.diagnostic_count(Level::Error), m.diagnostic_count(Level::Warning));
+        let snap = m.snapshot();
+        let (e, wn) = (snap.diagnostic_count(Level::Error), snap.diagnostic_count(Level::Warning));
         if e + wn == 0 {
             return view();
         }
@@ -968,9 +1067,9 @@ fn trace_list(w: Ws, tab: Tab) -> View {
         .child(sort_title(tab, "Duration", Some(SortBy::Duration), Some(64.0), "otel-sort-duration"))
         .child(when(move || full_list(tab), move || sort_title(tab, "Spans", None, Some(40.0), "otel-col-spans")))
         .child(when(move || full_list(tab), move || sort_title(tab, "Errors", Some(SortBy::Errors), Some(40.0), "otel-sort-errors")));
-    let list = nsh_core::element::list(move || tab.traces.with(Vec::len), move |at| {
+    let list = nsh_core::element::list(move || tab.traces.with(Visible::len), move |at| {
         let i = at.index();
-        let t = computed(move || tab.traces.with(|v| v.get(i).cloned()));
+        let t = computed(move || tab.traces.with(|v| v.get(i)));
         view().child(dynamic(move || match t.get() {
             Some(t) => untracked(|| trace_row(w, tab, i, t)),
             None => view(),
@@ -1346,10 +1445,13 @@ fn detail_line(w: Ws, i: usize, l: Line) -> View {
 // ----- diagnostics, the empty state, keys --------------------------------------------
 
 fn diagnostics_list(w: Ws, tab: Tab) -> View {
-    let groups: Vec<DiagGroup> = tab.model.get_untracked().map(|m| m.diagnostics()).unwrap_or_default();
+    let groups: Vec<DiagGroup> = tab.model.get_untracked().map(|m| m.snapshot().diagnostics.to_vec()).unwrap_or_default();
     let mut v = view().flex_1().min_h(px(0.0)).flex_col().p(px(sp::MD)).gap(px(sp::XS)).test_id("otel-diag-list");
-    v = v.child(view().flex_row().items_center().child(section_cap("Lines a rule took but could not read")).child(spacer()).child(text_btn("Back to the traces", "otel-diag-back", move || tab.diag_open.set(false))));
+    v = v.child(view().flex_row().items_center().child(section_cap("Lines the reader took but could not read")).child(spacer()).child(text_btn("Back to the traces", "otel-diag-back", move || tab.diag_open.set(false))));
+    // The plugin of each file, named with its version (task 11.3).
+    let plugins: Vec<Option<String>> = w.file.with_untracked(|f| f.as_ref().map(|f| (0..f.space.files.len()).map(|i| crate::plugins_ui::file_plugin(&f.space, i).map(|n| crate::plugins_ui::plugin_label(&n))).collect()).unwrap_or_default());
     for (i, g) in groups.into_iter().enumerate() {
+        let shown = diag_text(plugins.get(g.first.file as usize).and_then(Option::as_deref), &g);
         let at = g.first;
         let color = if g.level == Level::Error { pal::ERROR.get() } else { pal::WARN_TEXT.get() };
         v = v.child(
@@ -1360,40 +1462,60 @@ fn diagnostics_list(w: Ws, tab: Tab) -> View {
                 .test_id(&format!("otel-diag-{i}"))
                 .on_press(move || go_to_line(w, at))
                 .child(dot(color, size::DOT))
-                .child(mono(g.to_string()).flex_1().min_w(px(0.0)).truncate().text_size(px(font::SM)))
+                .child(mono(shown).flex_1().min_w(px(0.0)).truncate().text_size(px(font::SM)))
                 .child(mono(plural(g.count as usize, "line")).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get()))),
         );
     }
     v
 }
 
-fn empty_state(w: Ws, tab: Tab) -> View {
-    let errors = tab.model.get_untracked().map_or(0, |m| m.diagnostic_count(Level::Error));
-    let text = if errors > 0 {
-        format!("No span was read: {} could not be read. Its mapping may name the wrong columns.", plural(errors as usize, "line"))
-    } else {
-        "No span was read from this Log Space's lines.".to_string()
-    };
-    view()
-        .flex_1()
-        .p(px(sp::XL))
-        .gap(px(sp::MD))
-        .test_id("otel-empty")
-        .child(ui(text).whitespace_normal().text_color(rgb(pal::MUTED.get())))
-        .child(
-            view()
-                .flex_row()
-                .gap(px(sp::SM))
-                .child(action_btn("Edit Telemetry Mapping", "otel-edit-mapping", true, move || edit_mapping(w)))
-                .child(when(move || errors > 0, move || action_btn("See the errors", "otel-empty-diag", false, move || tab.diag_open.set(true)))),
-        )
+/// The Reader Plugin a file of the shown Log Space names that is not installed.
+fn missing_plugin(w: Ws) -> Option<String> {
+    w.file.with_untracked(|f| {
+        let sp = &f.as_ref()?.space;
+        (0..sp.files.len()).filter_map(|i| crate::plugins_ui::file_plugin(sp, i)).find(|n| !crate::plugins_ui::is_installed(n))
+    })
 }
 
-/// "Edit Telemetry Mapping": the Log Format editor of the format that reads the Log Space.
-fn edit_mapping(w: Ws) {
-    match w.file.with(|f| f.as_ref().and_then(|f| crate::otel::mapping_format(&f.space))) {
-        Some(name) => crate::log_format_ui::open(w, &name),
+fn empty_state(w: Ws, tab: Tab) -> View {
+    let snap = tab.model.get_untracked().map(|m| m.snapshot());
+    let errors = snap.as_ref().map_or(0, |s| s.diagnostic_count(Level::Error));
+    // The most common error (spec `otel-viewer`, "Trạng thái trống").
+    let top = snap.as_ref().and_then(|s| s.diagnostics.iter().filter(|g| g.level == Level::Error).max_by_key(|g| g.count).map(|g| g.to_string()));
+    let missing = missing_plugin(w);
+    let text = empty_text(missing.as_deref(), errors, top.as_deref());
+    let buttons = match missing {
+        // Not installed: Settings › Plugins in place of the Telemetry Reader.
+        Some(_) => view().flex_row().gap(px(sp::SM)).child(action_btn("Open Settings › Plugins", "otel-open-plugins", true, move || crate::plugins_ui::open(w))),
+        None => view()
+            .flex_row()
+            .gap(px(sp::SM))
+            .child(action_btn(TELEMETRY_READER, "otel-telemetry-reader", true, move || edit_reader(w)))
+            .child(when(move || errors > 0, move || action_btn("See the errors", "otel-empty-diag", false, move || tab.diag_open.set(true)))),
+    };
+    view().flex_1().p(px(sp::XL)).gap(px(sp::MD)).test_id("otel-empty").child(ui(text).whitespace_normal().text_color(rgb(pal::MUTED.get())).test_id("otel-empty-text")).child(buttons)
+}
+
+/// The Log Format reading the shown Log Space, as "Telemetry Reader…" opens it.
+fn reading_format(w: Ws) -> Option<String> {
+    w.file.with_untracked(|f| f.as_ref().and_then(|f| crate::otel::mapping_format(&f.space)))
+}
+
+/// "Telemetry Reader…" (and "Choose a Reader Plugin…"): the Log Format editor of the
+/// format that reads the Log Space, at its Telemetry section.
+pub fn edit_reader(w: Ws) {
+    match reading_format(w) {
+        Some(name) => crate::plugins_ui::edit_reader(w, &name),
         None => w.say("No Log Format reads this Log Space: choose one for its files first".to_string()),
+    }
+}
+
+/// "OpenTelemetry: Show Traces" on a Log Space with no telemetry: says why, with
+/// "Choose a Reader Plugin…" when a Log Format reads it.
+pub fn say_no_telemetry(w: Ws) {
+    match reading_format(w) {
+        Some(name) => w.say_with(no_telemetry_text(Some(&name)), ToastAction::ChooseReader { format: name }),
+        None => w.say(no_telemetry_text(None)),
     }
 }
 
@@ -1403,13 +1525,13 @@ fn keys(w: Ws, tab: Tab) -> View {
     let list_keys = when(move || tab.pane.get() == Some(Pane::List), move || {
         let o = KeyOptions { for_focus: true, ..KeyOptions::default() };
         let step = move |d: isize| {
-            let n = tab.traces.with(Vec::len);
+            let n = tab.traces.with(Visible::len);
             if n == 0 {
                 return;
             }
             let at = (tab.cursor.get_untracked() as isize + d).clamp(0, n as isize - 1) as usize;
             tab.cursor.set(at);
-            if let Some(t) = tab.traces.with_untracked(|v| v.get(at).cloned()) {
+            if let Some(t) = tab.traces.with_untracked(|v| v.get(at)) {
                 tab.trace.set(Some(t.trace_id));
                 tab.span.set(None);
             }
@@ -1501,7 +1623,9 @@ mod tests {
                 start_ns: Some(start),
                 end_ns: Some(end),
                 src: Src { file: 0, line: id as u64 },
+                src_count: 1,
                 end_src: None,
+                end_count: 0,
             },
             start_ns: start,
             end_ns: end,
@@ -1583,7 +1707,7 @@ mod tests {
     #[test]
     fn bars_and_log_dots_sit_on_the_traces_time_axis() {
         let mut r = row(1, 1, 1_250, 1_750, false);
-        r.logs.push(log_core::telemetry::assemble::LogRef { time_ns: 1_380, span_id: None, severity: Default::default(), src: Src { file: 0, line: 9 } });
+        r.logs.push(log_core::telemetry::assemble::LogRef { time_ns: 1_380, span_id: None, severity: Default::default(), src: Src { file: 0, line: 9 }, count: 1 });
         let t = tree(vec![row(0, 0, 1000, 2000, true), r.clone()]);
         assert_eq!(bar(&t, &t.rows[0]), Bar { left: 0.0, width: 1.0 });
         assert_eq!(bar(&t, &r), Bar { left: 0.25, width: 0.5 });
@@ -1683,5 +1807,27 @@ mod tests {
         let got = Widths::from_text("list\tabc\ndetail\t-4\nname\t150\nother\t9\n");
         assert_eq!(got, Widths { name: 150.0, ..Widths::default() });
         assert_eq!(Widths::from_text(""), Widths::default());
+    }
+
+    #[test]
+    fn a_plugins_diagnostic_names_it_and_its_version() {
+        use log_core::telemetry::convert::Reason;
+        let g = DiagGroup { field: "trace id", reason: Reason::Said("not hex/uuid/base64".into()), level: Level::Error, count: 120, first: Src { file: 0, line: 4 } };
+        assert_eq!(diag_text(Some("logcat-otel 0.1.0"), &g), "logcat-otel 0.1.0 · trace id: not hex/uuid/base64");
+        assert_eq!(diag_text(None, &g), "trace id: not hex/uuid/base64");
+    }
+
+    #[test]
+    fn the_empty_tab_names_a_plugin_not_installed_before_any_error() {
+        assert_eq!(empty_text(Some("logcat-otel"), 1, Some("plugin: logcat-otel is not installed")), "Plugin logcat-otel is not installed");
+        assert_eq!(empty_text(None, 3, Some("span id: missing")), "No span was read: 3 lines could not be read. The most common: span id: missing");
+        assert_eq!(empty_text(None, 0, None), "No span was read from this Log Space's lines.");
+    }
+
+    #[test]
+    fn show_traces_without_telemetry_names_the_log_format() {
+        assert!(no_telemetry_text(Some("Logcat (threadtime)")).contains("Logcat (threadtime) has no Reader Plugin"));
+        assert_eq!(no_telemetry_text(None), NO_TELEMETRY);
+        assert_eq!((TELEMETRY_READER, CHOOSE_READER), ("Telemetry Reader…", "Choose a Reader Plugin…"));
     }
 }

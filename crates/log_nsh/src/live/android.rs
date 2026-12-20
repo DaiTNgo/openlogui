@@ -5,7 +5,7 @@
 //! and follows its Logcat into the picker's target.
 
 use super::logcat_advanced_ui::{self as adv_ui, AdvState, Reads};
-use crate::device::{Device, Follow, Kind, LogcatSpec, Store};
+use crate::device::{AdbHost, Device, Follow, Kind, LogcatSpec, Store};
 use crate::devices::Conn;
 use crate::kit::*;
 use crate::state::*;
@@ -13,7 +13,7 @@ use log_core::adb::advanced::LogcatAdvanced;
 use log_core::adb::{DeviceState, Found};
 use nsh_core::element::input;
 use nsh_core::prelude::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// The Android part of the picker.
 #[derive(Clone, Copy)]
@@ -29,11 +29,16 @@ pub struct AndroidState {
     pub waiting: Signal<Option<(String, LogcatSpec, Option<u64>)>>,
     /// The picker's discovery runs (one at a time).
     tracking: Signal<bool>,
+    /// What each other adb server (one an ADB Device goes through: an SSH Device's, one at an
+    /// address) sees, by the server's name (`lab-box`, `10.0.0.9:5037`).
+    pub others: Signal<HashMap<String, Result<Vec<Found>, String>>>,
+    /// The other servers being followed now.
+    tracking_others: Signal<HashSet<String>>,
 }
 
 impl AndroidState {
     pub fn new() -> Self {
-        AndroidState { found: signal(None), apps: signal(HashMap::new()), advanced: signal(HashMap::new()), waiting: signal(None), tracking: signal(false) }
+        AndroidState { found: signal(None), apps: signal(HashMap::new()), advanced: signal(HashMap::new()), waiting: signal(None), tracking: signal(false), others: signal(HashMap::new()), tracking_others: signal(HashSet::new()) }
     }
 }
 
@@ -46,7 +51,13 @@ impl Default for AndroidState {
 /// The saved ADB Device of `serial`: the same serial, or a Wi-Fi device
 /// adb names by mDNS (`adb-<serial>-xxxx._adb-tls-connect._tcp`).
 pub fn saved_of<'a>(devices: &'a [Device], serial: &str) -> Option<&'a Device> {
-    devices.iter().filter(|d| d.kind == Kind::Adb).find(|d| {
+    saved_on(devices, serial, &AdbHost::Local)
+}
+
+/// [`saved_of`] among the ADB Devices that go through the adb server `on`: a serial is a device
+/// of one server.
+pub fn saved_on<'a>(devices: &'a [Device], serial: &str, on: &AdbHost) -> Option<&'a Device> {
+    devices.iter().filter(|d| d.kind == Kind::Adb && d.adb_server == *on).find(|d| {
         let s = d.adb_serial.trim();
         !s.is_empty() && (s == serial || serial.starts_with(&format!("adb-{s}-")))
     })
@@ -60,7 +71,7 @@ pub fn install(w: Ws) {
         if !w.pk.open.get() || a.tracking.get_untracked() {
             return;
         }
-        let Some(mut rx) = crate::device::remote().discover() else { return };
+        let Some(mut rx) = crate::device::remote().discover(&crate::device::AdbHost::Local) else { return };
         a.tracking.set(true);
         spawn(async move {
             while let Some(list) = rx.recv().await {
@@ -71,6 +82,37 @@ pub fn install(w: Ws) {
             }
             a.tracking.set(false);
         });
+    });
+    // The other adb servers a saved ADB Device goes through, while the picker is open: an SSH
+    // Device's only while it is connected (the picker never connects it), an address's always.
+    effect(move || {
+        if !w.pk.open.get() {
+            return;
+        }
+        for on in other_servers(w) {
+            let Some(key) = on.name() else { continue };
+            if a.tracking_others.with_untracked(|t| t.contains(&key)) {
+                continue;
+            }
+            let Some(mut rx) = crate::device::remote().discover(&on) else { continue };
+            a.tracking_others.update(|t| {
+                t.insert(key.clone());
+            });
+            spawn(async move {
+                while let Some(list) = rx.recv().await {
+                    if !w.pk.open.get_untracked() {
+                        break;
+                    }
+                    let (k, list) = (key.clone(), list);
+                    a.others.update(move |m| {
+                        m.insert(k, list);
+                    });
+                }
+                a.tracking_others.update(|t| {
+                    t.remove(&key);
+                });
+            });
+        }
     });
     // The Device of a waiting Logcat connected: follow it; it failed: stop waiting.
     effect(move || {
@@ -88,13 +130,30 @@ pub fn install(w: Ws) {
     });
 }
 
-/// "Follow logcat" on the row of `f`: the saved Device (or a new one),
-/// connected, then its Logcat with the row's App.
-pub fn follow_logcat(w: Ws, f: &Found) {
+/// The adb servers other than This Computer's that a saved ADB Device goes through, each once,
+/// that the picker may ask: an SSH Device's while it is connected, an address's always.
+fn other_servers(w: Ws) -> Vec<AdbHost> {
+    let mut out: Vec<AdbHost> = Vec::new();
+    for d in w.dev.list.get().into_iter().filter(|d| d.kind == Kind::Adb) {
+        let ok = match &d.adb_server {
+            AdbHost::Local => false,
+            AdbHost::Ssh { device } => w.dev.rt.with(|m| m.get(device).map(|r| r.conn)) == Some(Conn::On),
+            AdbHost::Address { .. } => true,
+        };
+        if ok && !out.contains(&d.adb_server) {
+            out.push(d.adb_server.clone());
+        }
+    }
+    out
+}
+
+/// "Follow logcat" on the row of `f` of the server `on`: the saved Device of that server (or a
+/// new one going through it), connected, then its Logcat with the row's App.
+pub fn follow_logcat(w: Ws, f: &Found, on: &AdbHost) {
     let devices = w.dev.list.get_untracked();
-    let name = match saved_of(&devices, &f.serial) {
+    let name = match saved_on(&devices, &f.serial, on) {
         Some(d) => d.name.clone(),
-        None => match save_new(f) {
+        None => match save_new(f, on) {
             Ok(n) => {
                 w.dev.reload();
                 n
@@ -123,49 +182,81 @@ pub fn follow_logcat(w: Ws, f: &Found) {
 
 /// A new ADB Device for `f`: named after its model (`pixel-7`, `pixel-7 2`
 /// when taken), its serial, the Logcat's defaults. Its name.
-fn save_new(f: &Found) -> Result<String, String> {
+fn save_new(f: &Found, on: &AdbHost) -> Result<String, String> {
     let mut store = Store::load();
     let base = log_core::adb::devices::device_name_from_model(&f.display_model());
     let name = store.free_name(if base.is_empty() { "android" } else { &base });
     let mut d = Device::new(&name, Kind::Adb);
     d.adb_serial = f.serial.clone();
+    d.adb_server = on.clone();
     store.put(&name, &d)?;
     crate::commands::android::device_saved(Kind::Adb);
     Ok(name)
 }
 
-/// The picker's "Android devices" part: shown when adb answers or an ADB
-/// Device is saved.
+/// The picker's "Android devices" parts: This Computer's, shown when its adb answers or an ADB
+/// Device going through it is saved, then one for each other adb server that an ADB Device goes
+/// through and that answers ("Android devices on lab-box", "Android devices at 10.0.0.9:5037").
 pub fn part(w: Ws) -> View {
+    let mut v = view().child(part_of(w, &AdbHost::Local));
+    let others = w.live.android.others.get();
+    for on in other_servers(w) {
+        let Some(key) = on.name() else { continue };
+        // Listed only while it answers.
+        if matches!(others.get(&key), Some(Ok(_))) {
+            v = v.child(part_of(w, &on));
+        }
+    }
+    v
+}
+
+/// What a part is titled: "Android devices", "Android devices on lab-box".
+pub fn part_title(on: &AdbHost) -> String {
+    match on.on_words() {
+        Some(words) => format!("Android devices {words}"),
+        None => "Android devices".to_string(),
+    }
+}
+
+/// One server's part.
+fn part_of(w: Ws, on: &AdbHost) -> View {
     let a = w.live.android;
-    let found = a.found.get();
-    let saved: Vec<Device> = w.dev.list.get().into_iter().filter(|d| d.kind == Kind::Adb).collect();
+    let found: Option<Result<Vec<Found>, String>> = match on.name() {
+        None => a.found.get(),
+        Some(key) => a.others.with(|m| m.get(&key).cloned()),
+    };
+    let saved: Vec<Device> = w.dev.list.get().into_iter().filter(|d| d.kind == Kind::Adb && d.adb_server == *on).collect();
     let list = match &found {
         Some(Ok(l)) => l.clone(),
         _ => Vec::new(),
     };
+    let title = part_title(on);
+    let tid = match on.name() {
+        None => "pk-android".to_string(),
+        Some(key) => format!("pk-android-{key}"),
+    };
     if !matches!(found, Some(Ok(_))) && saved.is_empty() {
         // No server and nothing saved: the part says why only once adb was looked for.
         return match found {
-            Some(Err(e)) => view().child(crate::picker_ui::head("Android devices".into())).child(line(e, pal::HINT.get(), "pk-android-none")),
+            Some(Err(e)) => view().child(crate::picker_ui::head(title)).child(line(e, pal::HINT.get(), "pk-android-none")),
             _ => view(),
         };
     }
-    let mut v = view().test_id("pk-android").child(crate::picker_ui::head("Android devices".into()));
+    let mut v = view().test_id(&tid).child(crate::picker_ui::head(title));
     if let Some(Err(e)) = &found {
         v = v.child(line(e.clone(), pal::HINT.get(), "pk-android-none"));
     } else if list.is_empty() {
         v = v.child(line("adb sees no device. Plug one in with USB debugging on, or pair one over Wi-Fi.".into(), pal::HINT.get(), "pk-android-empty"));
     }
     for f in list {
-        v = v.child(row(w, f, &saved));
+        v = v.child(row(w, f, &saved, on));
     }
     // Saved Devices adb does not see now: greyed.
     let seen: Vec<String> = match &found {
         Some(Ok(l)) => l.iter().map(|f| f.serial.clone()).collect(),
         _ => Vec::new(),
     };
-    for d in saved.iter().filter(|d| !seen.iter().any(|s| saved_of(std::slice::from_ref(*d), s).is_some())) {
+    for d in saved.iter().filter(|d| !seen.iter().any(|s| saved_of_any(std::slice::from_ref(*d), s).is_some())) {
         v = v.child(
             view()
                 .flex_row()
@@ -183,19 +274,28 @@ pub fn part(w: Ws) -> View {
     v
 }
 
+/// [`saved_of`] for devices already chosen for one server (whatever their server field says).
+fn saved_of_any<'a>(devices: &'a [Device], serial: &str) -> Option<&'a Device> {
+    devices.iter().find(|d| {
+        let s = d.adb_serial.trim();
+        d.kind == Kind::Adb && !s.is_empty() && (s == serial || serial.starts_with(&format!("adb-{s}-")))
+    })
+}
+
 fn line(t: String, color: u32, id: &str) -> View {
     view().px(px(sp::XL2)).py(px(sp::XS)).test_id(id).child(text(t).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(color)))
 }
 
 /// One device adb sees: model, how it is reached, its state, the App, Follow logcat.
-fn row(w: Ws, f: Found, saved: &[Device]) -> View {
+fn row(w: Ws, f: Found, saved: &[Device], on: &AdbHost) -> View {
+    let on = on.clone();
     let a = w.live.android;
     let serial = f.serial.clone();
-    let mine = saved_of(saved, &serial).map(|d| d.name.clone());
+    let mine = saved_of_any(saved, &serial).map(|d| d.name.clone());
     let start = a.apps.with_untracked(|m| m.get(&serial).cloned()).or_else(|| mine.as_ref().and_then(|n| saved.iter().find(|d| &d.name == n)).map(|d| d.app().to_string())).unwrap_or_default();
     let app = signal(start);
     // The Advanced… part (folded): what the row typed, else its Device's defaults.
-    let saved_dev = saved_of(saved, &serial);
+    let saved_dev = saved_of_any(saved, &serial);
     let (start_adv, open) = a.advanced.with_untracked(|m| m.get(&serial).cloned()).unwrap_or_else(|| (saved_dev.map(|d| d.logcat_advanced.clone()).unwrap_or_default(), false));
     let adv = AdvState::new();
     adv.load(&start_adv);
@@ -238,7 +338,7 @@ fn row(w: Ws, f: Found, saved: &[Device]) -> View {
     let can_press = ready || matches!(f.state, DeviceState::Unauthorized);
     let follow = dynamic(move || {
         let why = adv.blocked(&crate::device::adb::parse_packages(&app.get()));
-        let (f4, press_why, id) = (f3.clone(), why.clone(), format!("pk-android-follow-{s3}"));
+        let (f4, press_why, id, on) = (f3.clone(), why.clone(), format!("pk-android-follow-{s3}"), on.clone());
         let mut v = view().opacity(if why.is_none() && can_press { 1.0 } else { alpha::DIM });
         if let Some(why) = why {
             v = v.label(why.clone()).tooltip(crate::start::tip(why)).test_id(&format!("{id}-greyed"));
@@ -249,7 +349,7 @@ fn row(w: Ws, f: Found, saved: &[Device]) -> View {
             true,
             move || match &press_why {
                 Some(why) => w.say(format!("Not followed: {why}")),
-                None => follow_logcat(w, &f4),
+                None => follow_logcat(w, &f4, &on),
             },
         ))
     });

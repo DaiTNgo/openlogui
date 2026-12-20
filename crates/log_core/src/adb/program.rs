@@ -167,12 +167,25 @@ fn output(path: &Path, args: &[&str]) -> Result<(String, String, bool), String> 
 }
 
 /// `adb start-server`, run only when nothing answers on the server's port.
-/// `port` is passed as `ANDROID_ADB_SERVER_PORT` so the server starts where
-/// the app looks.
+/// A port other than adb's own is passed as `-P` (and as
+/// `ANDROID_ADB_SERVER_PORT`) so the server starts where the app looks.
 pub fn start_server(program: &Program, port: Option<u16>) -> Result<(), String> {
-    let mut c = command(&program.path, &["start-server"]);
-    if let Some(p) = port {
-        c.env("ANDROID_ADB_SERVER_PORT", p.to_string());
+    run_server(program, port, "start-server", false)
+}
+
+fn run_server(program: &Program, port: Option<u16>, verb: &str, verbose: bool) -> Result<(), String> {
+    let port_arg = port.map(|p| p.to_string());
+    let mut args: Vec<&str> = Vec::new();
+    if let Some(p) = &port_arg {
+        args.extend(["-P", p]);
+    }
+    args.push(verb);
+    let mut c = command(&program.path, &args);
+    if let Some(p) = &port_arg {
+        c.env("ANDROID_ADB_SERVER_PORT", p);
+    }
+    if verbose {
+        c.env("ADB_TRACE", "all");
     }
     let o = c.output().map_err(|e| e.to_string())?;
     if o.status.success() {
@@ -180,6 +193,65 @@ pub fn start_server(program: &Program, port: Option<u16>) -> Result<(), String> 
     } else {
         Err(String::from_utf8_lossy(&o.stderr).trim().to_string())
     }
+}
+
+/// "Restart adb server…" after the user agreed (design decision 8): `adb
+/// kill-server`, then `adb start-server`, with `ADB_TRACE=all` for the
+/// verbose one. The only place a server is killed: the app never calls this
+/// by itself (the test `only_the_users_press_restarts_a_server` keeps it so).
+pub fn restart_server(program: &Program, port: Option<u16>, verbose: bool) -> Result<(), String> {
+    run_server(program, port, "kill-server", false)?;
+    run_server(program, port, "start-server", verbose)
+}
+
+/// The shell that finds `adb` on an SSH Device (design decision 4): the
+/// Variable `adb` when set, else the first of PATH and the Android SDK's
+/// usual folders that answers `version`. Prints the path on the first line,
+/// then `adb version`'s output; prints nothing when none answers.
+pub fn remote_find_command(variable: Option<&str>) -> String {
+    let quote = crate::remote::shell_quote;
+    let list = match variable.map(str::trim).filter(|v| !v.is_empty()) {
+        Some(v) => quote(v),
+        None => [
+            "adb".to_string(),
+            "\"${ANDROID_HOME:+$ANDROID_HOME/platform-tools/adb}\"".to_string(),
+            "\"${ANDROID_SDK_ROOT:+$ANDROID_SDK_ROOT/platform-tools/adb}\"".to_string(),
+            "\"$HOME/Android/Sdk/platform-tools/adb\"".to_string(),
+            "\"$HOME/Library/Android/sdk/platform-tools/adb\"".to_string(),
+        ]
+        .join(" "),
+    };
+    let script = format!(
+        "for c in {list}; do [ -n \"$c\" ] && out=$(\"$c\" version 2>/dev/null) && {{ echo \"$c\"; echo \"$out\"; exit 0; }}; done; exit 0"
+    );
+    format!("sh -c {}", quote(&script))
+}
+
+/// What `remote_find_command` printed: the path and the version, `None` when
+/// no `adb` answered.
+pub fn parse_remote_found(stdout: &str) -> Option<(String, ProgramVersion)> {
+    let (path, rest) = stdout.split_once('\n')?;
+    let version = parse_version(rest)?;
+    Some((path.trim().to_string(), version))
+}
+
+/// `adb start-server` on an SSH Device, with `-P` when its adb server is on
+/// another port.
+pub fn remote_start_command(adb_path: &str, port: u16) -> String {
+    let adb = crate::remote::shell_quote(adb_path);
+    if port == 5037 { format!("{adb} start-server") } else { format!("{adb} -P {port} start-server") }
+}
+
+/// The step "Started adb 1.0.41 on lab-box (~/Android/Sdk/platform-tools/adb)".
+pub fn remote_started_words(version: &ProgramVersion, ssh_device: &str, path: &str) -> String {
+    format!("Started adb {} on {ssh_device} ({path})", version.text)
+}
+
+/// When no `adb` was found on an SSH Device.
+pub fn remote_not_found_words(ssh_device: &str) -> String {
+    format!(
+        "adb was not found on {ssh_device}. Install Android SDK Platform-Tools there, or set the Variable adb of {ssh_device} to its path."
+    )
 }
 
 /// Why pairing may not go ahead as is.
@@ -313,6 +385,68 @@ mod tests {
         let found = find_with(&p, &|path| (path != broken_sdk).then(|| OUT.to_string())).unwrap();
         assert_eq!(found.path, dir.join("adb"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn finding_adb_on_an_ssh_device() {
+        let cmd = remote_find_command(None);
+        assert!(cmd.starts_with("sh -c '") && cmd.contains("platform-tools/adb"), "{cmd}");
+        assert!(remote_find_command(Some("/opt/adb")).contains("for c in '\\''/opt/adb'\\''; do"));
+        let (path, v) = parse_remote_found("/home/me/Android/Sdk/platform-tools/adb\nAndroid Debug Bridge version 1.0.41\nVersion 37.0.0-1\n").unwrap();
+        assert_eq!((path.as_str(), v.text.as_str()), ("/home/me/Android/Sdk/platform-tools/adb", "1.0.41"));
+        assert!(parse_remote_found("").is_none());
+        assert_eq!(remote_start_command("adb", 5037), "'adb' start-server");
+        assert_eq!(remote_start_command("a b", 5038), "'a b' -P 5038 start-server");
+        assert_eq!(
+            remote_started_words(&v, "lab-box", "~/Android/Sdk/platform-tools/adb"),
+            "Started adb 1.0.41 on lab-box (~/Android/Sdk/platform-tools/adb)"
+        );
+    }
+
+    #[test]
+    fn the_find_script_runs_in_a_shell() {
+        // A real `sh`: an `adb` that answers is found; none found prints nothing.
+        let dir = std::env::temp_dir().join(format!("adb-remote-find-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let fake = dir.join("adb");
+        std::fs::write(&fake, "#!/bin/sh\necho 'Android Debug Bridge version 1.0.41'\necho 'Version 37.0.0-1'\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let run = |cmd: String| String::from_utf8(Command::new("sh").arg("-c").arg(cmd).env_remove("ANDROID_HOME").env("PATH", "/usr/bin:/bin").output().unwrap().stdout).unwrap();
+            let found = parse_remote_found(&run(remote_find_command(Some(fake.to_str().unwrap())))).unwrap();
+            assert_eq!(found.0, fake.to_str().unwrap());
+            assert_eq!(run(remote_find_command(Some("/nowhere/adb"))), "");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_the_users_press_restarts_a_server() {
+        // `restart_server` is the one way to kill a server; it may be called from
+        // the Settings code that answers the user's agreement, and nowhere else.
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut callers = Vec::new();
+        let mut stack = vec![src];
+        while let Some(dir) = stack.pop() {
+            let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+            for e in rd.flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    if !matches!(p.file_name().and_then(|n| n.to_str()), Some("target" | "vendor" | "tests" | "testdata")) {
+                        stack.push(p);
+                    }
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    let text = std::fs::read_to_string(&p).unwrap_or_default();
+                    if text.contains("restart_server(") && !text.contains("fn only_the_users_press_restarts_a_server") {
+                        callers.push(p.file_name().unwrap().to_string_lossy().into_owned());
+                    }
+                }
+            }
+        }
+        callers.sort();
+        assert!(callers.iter().all(|f| f == "settings.rs" || f == "adb_server.rs"), "restart_server called from {callers:?}");
     }
 
     #[test]

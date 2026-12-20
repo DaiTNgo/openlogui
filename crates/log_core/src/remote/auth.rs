@@ -54,10 +54,39 @@ pub(super) struct ClientHandler {
     pub(super) prompts: async_channel::Sender<HostKeyRequest>,
     /// Why the key was refused, read after a failed connect.
     pub(super) refused: Arc<Mutex<Option<ConnectError>>>,
+    /// The Remote Port Forward rules of the Server this hop is the target of: the destination
+    /// here for each port the server listens on for us (`None` on a Jump Server).
+    pub(super) remote_targets: Option<super::forward::RemoteTargets>,
 }
 
 impl client::Handler for ClientHandler {
     type Error = russh::Error;
+
+    /// A connection the server forwards to us for a Remote rule: connect to its destination here
+    /// and carry the bytes. A port no rule is on for is refused.
+    async fn server_channel_open_forwarded_tcpip(
+        &mut self,
+        channel: russh::Channel<client::Msg>,
+        _connected_address: &str,
+        connected_port: u32,
+        _originator_address: &str,
+        _originator_port: u32,
+        reply: client::ChannelOpenHandle,
+        _session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        let dest = self.remote_targets.as_ref().and_then(|t| t.lock().unwrap().get(&connected_port).cloned());
+        let Some((host, port)) = dest else {
+            // Dropping the reply refuses the channel.
+            return Ok(());
+        };
+        reply.accept().await;
+        tokio::spawn(async move {
+            let Ok(mut tcp) = tokio::net::TcpStream::connect((host.as_str(), port)).await else { return };
+            let mut stream = channel.into_stream();
+            let _ = tokio::io::copy_bidirectional(&mut tcp, &mut stream).await;
+        });
+        Ok(())
+    }
 
     async fn check_server_key(&mut self, key: &PublicKeyOrCertificate) -> Result<bool, Self::Error> {
         self.key_checked.store(true, Ordering::SeqCst);

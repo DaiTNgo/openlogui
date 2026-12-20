@@ -157,6 +157,175 @@ pub enum Origin {
     QuickConnect,
 }
 
+/// How the first hop of a Server is reached (ADR-0045): one choice per Server.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Route {
+    #[default]
+    Direct,
+    /// Through the Server with this id (kept in `jump_server_id` too, for one version).
+    Jump(String),
+    /// Through a SOCKS or HTTP CONNECT proxy.
+    Proxy(ProxySpec),
+    /// Through a command run on this computer whose stdin/stdout carry the SSH connection
+    /// (OpenSSH's `ProxyCommand`; `%h %p %r %n %%`).
+    Command(String),
+}
+
+/// What a Port Forward rule does (ADR-0045).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ForwardKind {
+    /// A port here to a destination seen from the Server (`ssh -L`).
+    Local,
+    /// A port on the Server to a destination seen from here (`ssh -R`).
+    Remote,
+    /// A SOCKS5 server here (`ssh -D`).
+    Dynamic,
+}
+
+impl ForwardKind {
+    pub const ALL: [ForwardKind; 3] = [ForwardKind::Local, ForwardKind::Remote, ForwardKind::Dynamic];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ForwardKind::Local => "Local",
+            ForwardKind::Remote => "Remote",
+            ForwardKind::Dynamic => "Dynamic",
+        }
+    }
+
+    /// `L`, `R`, `D`: the letter a rule's summary starts with.
+    pub fn letter(self) -> char {
+        match self {
+            ForwardKind::Local => 'L',
+            ForwardKind::Remote => 'R',
+            ForwardKind::Dynamic => 'D',
+        }
+    }
+
+    /// The address a new rule of this kind listens on: loopback here; the server's own default
+    /// (empty) for Remote.
+    pub fn default_bind(self) -> &'static str {
+        match self {
+            ForwardKind::Local | ForwardKind::Dynamic => "127.0.0.1",
+            ForwardKind::Remote => "",
+        }
+    }
+
+    /// Whether the rule has a destination (Dynamic has none: the SOCKS client names it).
+    pub fn has_destination(self) -> bool {
+        self != ForwardKind::Dynamic
+    }
+}
+
+/// One Port Forward rule of a Server. Whether it is on is not saved: all are off at app start.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Forward {
+    pub id: String,
+    pub kind: ForwardKind,
+    /// The address listened on; empty: loopback for Local and Dynamic, the server's default for Remote.
+    #[serde(default)]
+    pub bind_addr: String,
+    pub bind_port: u16,
+    #[serde(default)]
+    pub dest_host: String,
+    #[serde(default)]
+    pub dest_port: u16,
+    #[serde(default)]
+    pub label: String,
+}
+
+impl Forward {
+    pub fn new(kind: ForwardKind) -> Self {
+        Forward { id: String::new(), kind, bind_addr: kind.default_bind().to_string(), bind_port: 0, dest_host: String::new(), dest_port: 0, label: String::new() }
+    }
+
+    /// The address actually listened on here (Local, Dynamic): loopback when none is written.
+    pub fn listen_addr(&self) -> &str {
+        if self.bind_addr.trim().is_empty() { "127.0.0.1" } else { self.bind_addr.trim() }
+    }
+
+    /// Whether it listens beyond this computer: anything but loopback, for a rule that listens here.
+    pub fn is_exposed(&self) -> bool {
+        if self.kind == ForwardKind::Remote {
+            return false;
+        }
+        let a = self.listen_addr();
+        !(a == "localhost" || a == "::1" || a.starts_with("127."))
+    }
+
+    /// `L 127.0.0.1:8080 → db.internal:5432`, `R :9000 → localhost:3000`, `D 127.0.0.1:1080`.
+    pub fn summary(&self) -> String {
+        let bind = match self.kind {
+            ForwardKind::Remote => format!("{}:{}", self.bind_addr.trim(), self.bind_port),
+            _ => format!("{}:{}", self.listen_addr(), self.bind_port),
+        };
+        match self.kind {
+            ForwardKind::Dynamic => format!("{} {bind}", self.kind.letter()),
+            _ => format!("{} {bind} → {}:{}", self.kind.letter(), self.dest_host.trim(), self.dest_port),
+        }
+    }
+
+    /// Why this rule cannot be saved, in words, or `None`.
+    pub fn problem(&self) -> Option<&'static str> {
+        if self.bind_port == 0 {
+            return Some("Listening port must be 1\u{2013}65535");
+        }
+        if self.kind.has_destination() {
+            if self.dest_host.trim().is_empty() {
+                return Some("Enter the destination host");
+            }
+            if self.dest_port == 0 {
+                return Some("Destination port must be 1\u{2013}65535");
+            }
+        }
+        None
+    }
+}
+
+/// The kinds of proxy a Route can name.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ProxyKind {
+    #[default]
+    Socks5,
+    Socks4,
+    Http,
+}
+
+impl ProxyKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            ProxyKind::Socks5 => "SOCKS5",
+            ProxyKind::Socks4 => "SOCKS4",
+            ProxyKind::Http => "HTTP",
+        }
+    }
+
+    /// The port a new proxy of this kind starts with: 1080 for SOCKS, 8080 for HTTP.
+    pub fn default_port(self) -> u16 {
+        match self {
+            ProxyKind::Socks5 | ProxyKind::Socks4 => 1080,
+            ProxyKind::Http => 8080,
+        }
+    }
+}
+
+/// A proxy's address and user; its password is asked, and kept in the Keychain only when the
+/// Server remembers its secrets.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProxySpec {
+    pub kind: ProxyKind,
+    pub host: String,
+    pub port: u16,
+    #[serde(default)]
+    pub user: String,
+}
+
+impl ProxySpec {
+    pub fn address(&self) -> String {
+        format!("{}:{}", self.host, self.port)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Server {
     pub id: String,
@@ -170,6 +339,12 @@ pub struct Server {
     /// The Server this one is reached through.
     #[serde(default)]
     pub jump_server_id: Option<String>,
+    /// How its first hop is reached; `Jump` and `jump_server_id` always agree (see `sync_route`).
+    #[serde(default)]
+    pub route: Route,
+    /// Its Port Forward rules (all off at app start).
+    #[serde(default)]
+    pub forwards: Vec<Forward>,
     /// Whether the password or passphrase is kept in the Keychain.
     #[serde(default)]
     pub remember_secret: bool,
@@ -179,7 +354,7 @@ pub struct Server {
     /// Unanswered keepalives before the connection counts as lost
     /// (`KEEPALIVE_MISSED_RANGE`).
     #[serde(default = "default_keepalive_missed")]
-    pub(crate) keepalive_max_missed: u32,
+    pub keepalive_max_missed: u32,
     /// The Server Group it is listed under.
     #[serde(default)]
     pub(crate) group: Option<String>,
@@ -194,20 +369,24 @@ pub struct Server {
 }
 
 /// Allowed keepalive intervals, in seconds.
-pub(crate) const KEEPALIVE_SECS_RANGE: std::ops::RangeInclusive<u32> = 5..=300;
+pub const KEEPALIVE_SECS_RANGE: std::ops::RangeInclusive<u32> = 5..=300;
 /// Allowed numbers of missed keepalives.
-pub(crate) const KEEPALIVE_MISSED_RANGE: std::ops::RangeInclusive<u32> = 1..=10;
+pub const KEEPALIVE_MISSED_RANGE: std::ops::RangeInclusive<u32> = 1..=10;
 
 fn default_port() -> u16 {
     22
 }
 
+/// The keepalive a new Server starts with.
+pub const DEFAULT_KEEPALIVE_SECS: u32 = 30;
+pub const DEFAULT_KEEPALIVE_MISSED: u32 = 3;
+
 fn default_keepalive_secs() -> u32 {
-    30
+    DEFAULT_KEEPALIVE_SECS
 }
 
 fn default_keepalive_missed() -> u32 {
-    3
+    DEFAULT_KEEPALIVE_MISSED
 }
 
 impl Server {
@@ -220,6 +399,8 @@ impl Server {
             user: user.to_string(),
             auth,
             jump_server_id: None,
+            route: Route::Direct,
+            forwards: Vec::new(),
             remember_secret: false,
             keepalive_interval_secs: default_keepalive_secs(),
             keepalive_max_missed: default_keepalive_missed(),
@@ -228,6 +409,27 @@ impl Server {
             origin: None,
             needs_sign_in_prompt: false,
         }
+    }
+
+    /// Makes `route` and `jump_server_id` agree: a Jump Server set the old way (only
+    /// `jump_server_id`) becomes `Route::Jump`; a Proxy or a Proxy command clears the jump.
+    pub fn sync_route(&mut self) {
+        match (&self.route, &self.jump_server_id) {
+            (Route::Jump(id), _) => self.jump_server_id = Some(id.clone()),
+            (Route::Direct, Some(id)) => self.route = Route::Jump(id.clone()),
+            (Route::Direct, None) => {}
+            (Route::Proxy(_) | Route::Command(_), _) => self.jump_server_id = None,
+        }
+    }
+
+    /// Whether this Server's own first hop runs a Proxy command on this computer.
+    pub fn runs_command(&self) -> bool {
+        matches!(self.route, Route::Command(_))
+    }
+
+    /// Account name of the proxy's password in the Keychain.
+    pub fn proxy_secret_account(&self) -> String {
+        format!("{}:proxy", self.id)
     }
 
     /// Whether this sign-in uses a password or passphrase from the Keychain.
@@ -260,6 +462,13 @@ pub enum ServerError {
     BlankUser,
     KeepaliveInterval,
     KeepaliveMissed,
+    BlankProxyHost,
+    InvalidProxyPort,
+    BlankProxyCommand,
+    /// A Port Forward rule that cannot be saved, and why.
+    Forward(&'static str),
+    /// A `%x` of the Proxy command that is not a token.
+    UnknownToken(String),
     UnknownJumpServer,
     JumpLoop,
     TooManyJumps,
@@ -283,6 +492,11 @@ impl ServerError {
             ServerError::KeepaliveMissed => {
                 format!("Missed keepalives must be {} to {}", KEEPALIVE_MISSED_RANGE.start(), KEEPALIVE_MISSED_RANGE.end())
             }
+            ServerError::BlankProxyHost => "Enter the proxy's address".into(),
+            ServerError::InvalidProxyPort => "Proxy port must be 1\u{2013}65535".into(),
+            ServerError::BlankProxyCommand => "Enter a Proxy command".into(),
+            ServerError::Forward(why) => (*why).to_string(),
+            ServerError::UnknownToken(t) => format!("Unknown token {t}"),
             ServerError::UnknownJumpServer => "The Jump Server does not exist".into(),
             ServerError::JumpLoop => "The Jump Server chain loops back on itself".into(),
             ServerError::TooManyJumps => format!("A chain may have at most {MAX_JUMPS} Jump Servers"),
@@ -357,6 +571,20 @@ impl ServerStore {
         if !KEEPALIVE_MISSED_RANGE.contains(&server.keepalive_max_missed) {
             errors.push(ServerError::KeepaliveMissed);
         }
+        match &server.route {
+            Route::Proxy(p) if p.host.trim().is_empty() => errors.push(ServerError::BlankProxyHost),
+            Route::Proxy(p) if p.port == 0 => errors.push(ServerError::InvalidProxyPort),
+            Route::Command(c) if c.trim().is_empty() => errors.push(ServerError::BlankProxyCommand),
+            Route::Command(c) => {
+                if let Err(token) = super::proxy_command::check_tokens(c) {
+                    errors.push(ServerError::UnknownToken(token));
+                }
+            }
+            _ => {}
+        }
+        if let Some(why) = server.forwards.iter().find_map(Forward::problem) {
+            errors.push(ServerError::Forward(why));
+        }
         if let Err(e) = self.validate_chain(server) {
             errors.push(e);
         }
@@ -413,6 +641,7 @@ impl ServerStore {
 
     /// Add or replace (same `id`) a Server. A new one gets an id.
     pub fn save(&mut self, mut server: Server) -> Result<String, ServerError> {
+        server.sync_route();
         if server.id.is_empty() {
             self.next_id += 1;
             server.id = format!("srv-{}", self.next_id);
@@ -445,7 +674,11 @@ impl ServerStore {
     }
 
     pub fn load(path: &Path) -> Self {
-        crate::fail::read_json(path, "servers")
+        let mut store: Self = crate::fail::read_json(path, "servers");
+        for s in &mut store.servers {
+            s.sync_route();
+        }
+        store
     }
 
     pub fn save_to(&self, path: &Path) -> std::io::Result<()> {
@@ -453,9 +686,28 @@ impl ServerStore {
             std::fs::create_dir_all(parent)?;
         }
         self.back_up_before_new_sign_in(path);
+        self.back_up_before_new_route(path);
         let json = serde_json::to_string_pretty(self)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
         crate::fs_util::write_atomic(path, json.as_bytes())
+    }
+
+    /// The first time a Server with a Proxy or a Proxy command is about to be written, keep the
+    /// file as the previous version could read it (`servers.v2.json`). Never overwrites a backup.
+    fn back_up_before_new_route(&self, path: &Path) {
+        if !self.servers.iter().any(|s| matches!(s.route, Route::Proxy(_) | Route::Command(_)) || !s.forwards.is_empty()) {
+            return;
+        }
+        let backup = path.with_file_name("servers.v2.json");
+        if backup.exists() {
+            return;
+        }
+        let Ok(old) = std::fs::read_to_string(path) else { return };
+        // Already written by this version (a Proxy, a Proxy command or a non-empty list of rules).
+        if old.contains("\"Proxy\"") || old.contains("\"Command\"") || old.contains("\"forwards\": [\n") {
+            return;
+        }
+        let _ = std::fs::write(backup, old);
     }
 
     /// The first time a Server using Agent or keyboard-interactive is about
@@ -479,6 +731,108 @@ impl ServerStore {
             return;
         }
         let _ = std::fs::write(backup, old);
+    }
+}
+
+#[cfg(test)]
+mod route_tests {
+    use super::*;
+
+    fn agent() -> AuthMethod {
+        AuthMethod::Agent { socket: Default::default(), preferred_key: None }
+    }
+
+    #[test]
+    fn a_jump_server_set_the_old_way_becomes_the_route_and_back() {
+        let mut store = ServerStore::default();
+        let bastion = store.save(Server::new("bastion", "b", "ops", agent())).unwrap();
+        let mut db = Server::new("db", "d", "ops", agent());
+        db.jump_server_id = Some(bastion.clone());
+        let id = store.save(db).unwrap();
+        assert_eq!(store.get(&id).unwrap().route, Route::Jump(bastion.clone()));
+        // A Proxy chosen instead clears the jump.
+        let mut db = store.get(&id).unwrap().clone();
+        db.route = Route::Proxy(ProxySpec { kind: ProxyKind::Socks5, host: "p".into(), port: 1080, user: String::new() });
+        store.save(db).unwrap();
+        assert_eq!(store.get(&id).unwrap().jump_server_id, None);
+        // A Route::Jump alone writes jump_server_id too, for one version.
+        let mut db = store.get(&id).unwrap().clone();
+        db.route = Route::Jump(bastion.clone());
+        store.save(db).unwrap();
+        assert_eq!(store.get(&id).unwrap().jump_server_id, Some(bastion));
+    }
+
+    #[test]
+    fn a_route_is_checked_when_saved() {
+        let mut store = ServerStore::default();
+        let mut s = Server::new("db", "d", "ops", agent());
+        s.route = Route::Command("nc %h %x".into());
+        assert_eq!(store.save(s.clone()), Err(ServerError::UnknownToken("%x".into())));
+        assert_eq!(ServerError::UnknownToken("%x".into()).message(), "Unknown token %x");
+        s.route = Route::Command("  ".into());
+        assert_eq!(store.save(s.clone()), Err(ServerError::BlankProxyCommand));
+        s.route = Route::Proxy(ProxySpec { kind: ProxyKind::Http, host: " ".into(), port: 8080, user: String::new() });
+        assert_eq!(store.save(s.clone()), Err(ServerError::BlankProxyHost));
+        s.route = Route::Proxy(ProxySpec { kind: ProxyKind::Http, host: "p".into(), port: 0, user: String::new() });
+        assert_eq!(store.save(s.clone()), Err(ServerError::InvalidProxyPort));
+        s.route = Route::Command("ssh -W %h:%p gw".into());
+        assert!(store.save(s).is_ok());
+    }
+
+    #[test]
+    fn the_file_is_kept_as_v2_before_the_first_new_route_is_written() {
+        let dir = std::env::temp_dir().join(format!("log_core_servers_v2_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("servers.json");
+        let mut store = ServerStore::default();
+        store.save(Server::new("a", "a", "u", agent())).unwrap();
+        store.save_to(&path).unwrap();
+        assert!(!dir.join("servers.v2.json").exists(), "nothing new yet");
+        let before = std::fs::read_to_string(&path).unwrap();
+        let mut b = Server::new("b", "b", "u", agent());
+        b.route = Route::Command("nc %h %p".into());
+        store.save(b).unwrap();
+        store.save_to(&path).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("servers.v2.json")).unwrap(), before);
+        let loaded = ServerStore::load(&path);
+        assert_eq!(loaded.by_name("b").unwrap().route, Route::Command("nc %h %p".into()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn forward_rules_are_checked_and_summarised() {
+        let mut store = ServerStore::default();
+        let mut s = Server::new("db", "d", "ops", agent());
+        let mut local = Forward::new(ForwardKind::Local);
+        local.bind_port = 8080;
+        s.forwards = vec![local.clone()];
+        assert_eq!(store.save(s.clone()), Err(ServerError::Forward("Enter the destination host")));
+        local.dest_host = "db.internal".into();
+        local.dest_port = 5432;
+        assert_eq!(local.summary(), "L 127.0.0.1:8080 \u{2192} db.internal:5432");
+        assert!(!local.is_exposed());
+        local.bind_addr = "0.0.0.0".into();
+        assert!(local.is_exposed());
+        let mut remote = Forward::new(ForwardKind::Remote);
+        remote.bind_port = 9000;
+        remote.dest_host = "localhost".into();
+        remote.dest_port = 3000;
+        assert_eq!(remote.summary(), "R :9000 \u{2192} localhost:3000");
+        let mut dynamic = Forward::new(ForwardKind::Dynamic);
+        assert_eq!(dynamic.problem(), Some("Listening port must be 1\u{2013}65535"));
+        dynamic.bind_port = 1080;
+        assert_eq!(dynamic.summary(), "D 127.0.0.1:1080");
+        assert_eq!(dynamic.problem(), None, "Dynamic has no destination");
+        s.forwards = vec![local, remote, dynamic];
+        assert!(store.save(s).is_ok());
+    }
+
+    #[test]
+    fn a_server_saved_before_routes_reads_as_direct() {
+        let json = r#"{"servers":[{"id":"srv-1","name":"a","host":"h","port":22,"user":"u","auth":"Password"}],"next_id":1}"#;
+        let store: ServerStore = serde_json::from_str(json).unwrap();
+        assert_eq!(store.servers[0].route, Route::Direct);
     }
 }
 

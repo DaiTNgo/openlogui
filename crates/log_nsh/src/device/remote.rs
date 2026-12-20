@@ -94,6 +94,22 @@ pub trait Remote: Send + Sync {
     /// Starts connecting; what happens comes on `events`, ending with `Ready` or `Failed`.
     fn connect(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>);
     fn disconnect(&self, d: &Device);
+    /// Port Forward rules (SSH): switches `rule` on once the Device is connected; `Err` is why not
+    /// (a port in use), and the rule stays off.
+    fn forward_on(&self, _d: &Device, _rule: &log_core::remote::server::Forward) -> Result<(), String> {
+        Err("Port forwards are for SSH Devices".into())
+    }
+    fn forward_off(&self, _d: &Device, _rule_id: &str) {}
+    /// Every rule of `d` off (Disconnect).
+    fn forward_off_all(&self, _d: &Device) {}
+    /// The rules of `d` that are on, with what each is doing.
+    fn forward_states(&self, _d: &Device) -> Vec<(String, log_core::remote::RuleState)> {
+        Vec::new()
+    }
+    /// Whether a rule of `d` is on: it keeps the Device connected.
+    fn forwards_hold(&self, d: &Device) -> bool {
+        !self.forward_states(d).is_empty()
+    }
     /// Test, for a Device as the form holds it (saved or not): reaches it and
     /// signs in (SSH, through its Jump Servers) or reads its state (ADB), runs
     /// nothing and leaves nothing open or saved. Its questions (a host key, a
@@ -209,16 +225,37 @@ pub trait Remote: Send + Sync {
     /// The devices adb sees, the whole list again each time it changes (the
     /// Open picker's "Android devices", Settings' found list). None: this
     /// Remote has no ADB.
-    fn discover(&self) -> Option<mpsc::UnboundedReceiver<Result<Vec<Found>, String>>> {
+    fn discover(&self, on: &AdbHost) -> Option<mpsc::UnboundedReceiver<Result<Vec<Found>, String>>> {
+        let _ = on;
         None
     }
 
     /// Pairs with an Android device by `adb pair` (Wireless debugging's pairing code), then looks
     /// the device up by mDNS for the address and port to connect to. `sure`: the question of
-    /// [`PairError::Ask`] was answered yes. Blocks: call it from `blocking`.
-    fn pair(&self, addr: &str, code: &str, sure: bool) -> Result<Paired, PairError> {
-        let _ = (addr, code, sure);
+    /// [`PairError::Ask`] was answered yes. `on`: the adb server to pair on (This Computer, or an
+    /// SSH Device: `adb pair` runs there). Blocks: call it from `blocking`.
+    fn pair(&self, on: &AdbHost, addr: &str, code: &str, sure: bool) -> Result<Paired, PairError> {
+        let _ = (on, addr, code, sure);
         Err(PairError::Failed("This cannot pair with a device".into()))
+    }
+
+    /// The Status line of the adb server of `on` (Settings › ADB). Blocks.
+    fn adb_status_line(&self, on: &AdbHost) -> String {
+        let _ = on;
+        String::new()
+    }
+
+    /// "Restart adb server…" after the user agreed: kill and start the server of `on`, with
+    /// `ADB_TRACE=all` when `verbose`. Blocks.
+    fn restart_adb_server(&self, on: &AdbHost, verbose: bool) -> Result<(), String> {
+        let _ = (on, verbose);
+        Err("This cannot restart an adb server".into())
+    }
+
+    /// "Open adb log": a file on this computer with the log of the adb server of `on`. Blocks.
+    fn adb_log_copy(&self, on: &AdbHost) -> Result<std::path::PathBuf, String> {
+        let _ = on;
+        Err("This has no adb log".into())
     }
 
     /// The apps installed on an ADB Device, third-party first.
@@ -448,6 +485,10 @@ pub enum Follow {
     UrlPattern(String),
     /// The Logcat of an ADB Device: its buffers and app.
     Logcat(LogcatSpec),
+    /// The Log Terminal of a Terminal Log Space (openspec terminal-log-space):
+    /// a shell on this computer in a pty, whose commands' output is the log.
+    /// One per Log Space; only on this computer.
+    Terminal,
 }
 
 impl Follow {
@@ -460,7 +501,7 @@ impl Follow {
     /// Console source. It reads while a tab of its Log Space is open, keeps
     /// no older lines to Load more, and has no file to Download.
     pub fn is_stream(&self) -> bool {
-        matches!(self, Follow::Command(_) | Follow::Logcat(_)) || self.is_browser()
+        matches!(self, Follow::Command(_) | Follow::Logcat(_) | Follow::Terminal) || self.is_browser()
     }
 
     /// What it is followed by: the path, the command, the tab's URL or the
@@ -469,6 +510,7 @@ impl Follow {
         match self {
             Follow::File(s) | Follow::Command(s) | Follow::Tab(s) | Follow::UrlPattern(s) => s,
             Follow::Logcat(_) => "logcat",
+            Follow::Terminal => "terminal",
         }
     }
 }
@@ -488,14 +530,15 @@ pub fn remote() -> Arc<dyn Remote> {
 /// SSH (and Browser, whose tabs are read through its hub) to [`SshRemote`],
 /// ADB to [`AdbRemote`]; Serial and Telnet are not built.
 pub struct Router {
-    ssh: SshRemote,
+    ssh: Arc<SshRemote>,
     adb: AdbRemote,
     none: NotBuilt,
 }
 
 impl Router {
     pub fn new() -> Self {
-        Router { ssh: SshRemote::new(), adb: AdbRemote::new(), none: NotBuilt }
+        let ssh = Arc::new(SshRemote::new());
+        Router { adb: AdbRemote::new(ssh.clone()), ssh, none: NotBuilt }
     }
 
     pub fn adb(&self) -> &AdbRemote {
@@ -504,7 +547,7 @@ impl Router {
 
     fn of(&self, d: &Device) -> &dyn Remote {
         match d.kind {
-            Kind::Ssh | Kind::Browser => &self.ssh,
+            Kind::Ssh | Kind::Browser => self.ssh.as_ref(),
             Kind::Adb => &self.adb,
             Kind::Serial | Kind::Telnet => &self.none,
         }
@@ -561,6 +604,21 @@ impl Remote for Router {
     }
     fn disconnect(&self, d: &Device) {
         self.of(d).disconnect(d)
+    }
+    fn forward_on(&self, d: &Device, rule: &log_core::remote::server::Forward) -> Result<(), String> {
+        self.of(d).forward_on(d, rule)
+    }
+    fn forward_off(&self, d: &Device, rule_id: &str) {
+        self.of(d).forward_off(d, rule_id)
+    }
+    fn forward_off_all(&self, d: &Device) {
+        self.of(d).forward_off_all(d)
+    }
+    fn forward_states(&self, d: &Device) -> Vec<(String, log_core::remote::RuleState)> {
+        self.of(d).forward_states(d)
+    }
+    fn forwards_hold(&self, d: &Device) -> bool {
+        self.of(d).forwards_hold(d)
     }
     fn probe(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) -> Result<String, String> {
         self.of(d).probe(d, events)
@@ -625,11 +683,20 @@ impl Remote for Router {
     fn walk(&self, d: &Device, dir: &str) -> Result<Vec<(String, FileEntry)>, String> {
         self.of(d).walk(d, dir)
     }
-    fn discover(&self) -> Option<mpsc::UnboundedReceiver<Result<Vec<Found>, String>>> {
-        self.adb.discover()
+    fn discover(&self, on: &AdbHost) -> Option<mpsc::UnboundedReceiver<Result<Vec<Found>, String>>> {
+        self.adb.discover(on)
     }
-    fn pair(&self, addr: &str, code: &str, sure: bool) -> Result<Paired, PairError> {
-        self.adb.pair(addr, code, sure)
+    fn adb_status_line(&self, on: &AdbHost) -> String {
+        self.adb.status_line(on)
+    }
+    fn restart_adb_server(&self, on: &AdbHost, verbose: bool) -> Result<(), String> {
+        self.adb.restart_adb_server(on, verbose)
+    }
+    fn adb_log_copy(&self, on: &AdbHost) -> Result<std::path::PathBuf, String> {
+        self.adb.adb_log_copy(on)
+    }
+    fn pair(&self, on: &AdbHost, addr: &str, code: &str, sure: bool) -> Result<Paired, PairError> {
+        self.adb.pair(on, addr, code, sure)
     }
     fn packages(&self, d: &Device) -> Result<Vec<String>, String> {
         self.of(d).packages(d)

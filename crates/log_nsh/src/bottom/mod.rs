@@ -294,8 +294,11 @@ fn show(w: Ws, k: FpTab) {
 /// Shows the Bottom View on group `k` (⌘⇧F, ⇧⌘B, ⌃`, ⌘I, a tab's press).
 pub fn open_on(w: Ws, k: FpTab) {
     if !present(w, k) {
-        if matches!(k, FpTab::Terminal | FpTab::Otel) {
-            w.say(absent_text(k).to_string());
+        match k {
+            // Why, and "Choose a Reader Plugin…" (spec `otel-viewer`).
+            FpTab::Otel => crate::otel_tab::say_no_telemetry(w),
+            FpTab::Terminal => w.say(absent_text(k).to_string()),
+            _ => {}
         }
         return;
     }
@@ -442,7 +445,14 @@ pub fn install(w: Ws) {
     }
     // ⌘I and ⌃` hide what they show (the same ids as the commands they replace).
     w.palette.add(Command { keymap: Some(log_core::keymap::Command::ToggleInspector), log_only: true, on: Some(|w| in_sight(w, FpTab::Inspector)), ..Command::window("inspector.toggle", "Inspector", "Show / Hide", |w| toggle_part(w, FpTab::Inspector)) });
-    w.palette.add(Command { key: "ctrl+`".into(), log_only: true, on: Some(|w| in_sight(w, FpTab::Terminal)), ..Command::window("terminal.toggle", "Terminal", "Show / Hide", |w| toggle_part(w, FpTab::Terminal)) });
+    w.palette.add(Command { key: "ctrl+`".into(), log_only: true, on: Some(|w| in_sight(w, FpTab::Terminal)), ..Command::window("terminal.toggle", "Terminal", "Show / Hide", |w| {
+        // On a Terminal Log Space ⌃` is its Log Terminal's: open, focus, or collapse it.
+        if crate::live::terminal_ui::is_here(w) {
+            crate::live::terminal_ui::toggle(w);
+        } else {
+            toggle_part(w, FpTab::Terminal);
+        }
+    }) });
     // No key of its own (task 6.3).
     w.palette.add(Command { log_only: true, on: Some(|w| in_sight(w, FpTab::Otel)), ..Command::window("otel.show_traces", "OpenTelemetry", "Show Traces", |w| open_on(w, FpTab::Otel)) });
     w.palette.add(Command { log_only: true, ..Command::window("bottom_view.reset", "Bottom View", "Reset Panel Layout", reset) });
