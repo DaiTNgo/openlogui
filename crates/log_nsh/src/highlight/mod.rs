@@ -7,5 +7,6 @@ pub use effective::SpaceHighlightsExt;
 mod undo;
 pub use undo::Undo;
 pub mod panel;
+pub(crate) mod cmds;
 pub(crate) mod paint;
 pub(crate) mod format_templates;

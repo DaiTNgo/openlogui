@@ -182,6 +182,13 @@ impl Ws {
         self.open_entry(t.space, t.part);
     }
 
+    /// Shows the right dock at panel `p` (a Log Space's tab, where the panels are).
+    pub fn show_panel(self, p: Panel) {
+        self.page.set(None);
+        self.panel.set(p);
+        self.side.set(true);
+    }
+
     /// Opens `p` in its own tab (or shows its tab, if it is open).
     pub fn show_page(self, p: Page) {
         let mut v = self.pages.get();

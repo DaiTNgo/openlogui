@@ -122,3 +122,15 @@ fn set_shortcut(cx: &Ctx) -> Result<Value, String> {
     let note = crate::settings::set_shortcut(cx.w, cmd, sc)?;
     Ok(cx.note(note))
 }
+
+/// Appearance (Follow System, Light, Dark) and Theme › Select… (a Keymap command like any other).
+pub fn appearance() -> Vec<Command> {
+    vec![
+        // A setting (`name`); without, the list of themes.
+        // Appearance: the setting, from the palette (a Keymap command like any other).
+        Command::shared("appearance.system", "Appearance", "Follow System", |w| crate::settings::appearance::choose_appearance(w, "system")),
+        Command::shared("appearance.light", "Appearance", "Light", |w| crate::settings::appearance::choose_appearance(w, "light")),
+        Command::shared("appearance.dark", "Appearance", "Dark", |w| crate::settings::appearance::choose_appearance(w, "dark")),
+        Command { asks: true, args: crate::settings::appearance::SELECT_ARGS, ..Command::view("theme.select", "Theme", "Select…", crate::settings::appearance::select) },
+    ]
+}

@@ -12,9 +12,10 @@
 //! changes it. Each gives back what it did, as JSON (MCP's `run_command`
 //! answers with it).
 //!
-//! They join the Command Palette's registry in `palette_ui::builtin`, in
-//! their groups' places; those that mean nothing without `args` are left
-//! out of the palette's list (`palette: false`).
+//! Each owner lists its own in its `cmds.rs` (Scope and Filter → `filter/cmds.rs`, Columns and
+//! Navigate below, Bookmarks and Markers → `marks/cmds.rs`, ...) and `shell/registry.rs` puts them
+//! in the palette's order; those that mean nothing without `args` are left out of the palette's
+//! list (`palette: false`).
 
 use crate::palette::args::{Arg, ArgKind};
 use crate::palette::ctx::{Ctx, NO_LOG};
@@ -516,7 +517,7 @@ pub fn select_rows(cx: &Ctx) -> Result<Value, String> {
 /// Navigate: Next / Previous Warning: the next Level Marker of a warning,
 /// as the status bar's warning count goes to it.
 pub fn jump_warning(cx: &Ctx, forward: bool) -> Result<Value, String> {
-    crate::palette::jump_marked(cx, crate::files::reading::WARN_MARK, forward)
+    super::nav::jump_marked(cx, crate::files::reading::WARN_MARK, forward)
 }
 
 // ----- 5.5 Bookmarks -------------------------------------------------------------
@@ -834,4 +835,39 @@ pub fn switch_focus_tab(cx: &Ctx) -> Result<Value, String> {
         cx.tab_view()?.focus_active.set(i);
     }
     Ok(tabs_json(cx))
+}
+
+/// Columns: Hide, Show, Show All, Auto-fit All.
+pub fn columns() -> Vec<Command> {
+    use crate::view::cmds as vc;
+    vec![
+        vc::agent("columns.hide", "Columns", "Hide", vc::COLUMN_ARGS, vc::hide_column),
+        vc::agent("columns.show", "Columns", "Show", vc::COLUMN_ARGS, vc::show_column),
+        vc::both("columns.show_all", "Columns", "Show All", &[], vc::show_all_columns),
+        // Every column back to Auto-fit (column-resize): on the View shown.
+        Command { log_only: true, ..Command::window("columns.auto_fit_all", "Columns", "Auto-fit All", crate::view::columns::auto_fit_all) },
+    ]
+}
+
+/// Navigate: Go to Time, Next/Previous Error, Bookmark, Break, Warning; Go to Row, Select Rows.
+pub fn navigate() -> Vec<Command> {
+    use log_core::keymap::Command as K;
+    use crate::view::cmds as vc;
+    let nav = |id: &'static str, title: &'static str, keymap: Option<K>, run: fn(&Ctx) -> Result<Value, String>| Command { keymap, log_only: true, ..Command::view(id, "Navigate", title, run) };
+    vec![
+        Command { key: "ctrl+g".into(), asks: true, args: super::nav::GO_TO_TIME_ARGS, ..nav("navigate.go_to_time", "Go to Time…", None, super::nav::go_to_time) },
+        nav("navigate.next_error", "Next Error", Some(K::GoNextError), |cx| super::nav::jump_error(cx, true)),
+        nav("navigate.prev_error", "Previous Error", Some(K::GoPrevError), |cx| super::nav::jump_error(cx, false)),
+        nav("navigate.next_bookmark", "Next Bookmark", Some(K::GoNextBookmark), |cx| crate::view::nav::jump_bookmark(cx, true)),
+        nav("navigate.prev_bookmark", "Previous Bookmark", Some(K::GoPrevBookmark), |cx| crate::view::nav::jump_bookmark(cx, false)),
+        // Listed only on a Live Log Space's tab (see LIVE_ONLY).
+        nav("navigate.next_break", "Next Break", Some(K::GoNextBreak), |cx| crate::view::nav::jump_break(cx, true)),
+        nav("navigate.prev_break", "Previous Break", Some(K::GoPrevBreak), |cx| crate::view::nav::jump_break(cx, false)),
+        // Rows and Level Markers (agent-group-mcp 5.4, 5.6).
+        vc::agent("navigate.go_to_row", "Navigate", "Go to Row", vc::GO_TO_ROW, vc::go_to_row),
+        vc::agent("navigate.select_rows", "Navigate", "Select Rows", vc::SELECT_ROWS, vc::select_rows),
+        // By the Gutter's line number; a line the Scope did not keep goes to the next kept one (main-view-scope 3.3).
+        nav("navigate.next_warning", "Next Warning", Some(K::GoNextWarning), |cx| vc::jump_warning(cx, true)),
+        nav("navigate.prev_warning", "Previous Warning", Some(K::GoPrevWarning), |cx| vc::jump_warning(cx, false)),
+    ]
 }

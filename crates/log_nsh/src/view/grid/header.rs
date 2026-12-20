@@ -42,7 +42,7 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
                 items.push(MenuItem::new("Hide column").on_select(move || w.hide_column(&k)));
             }
             items.push(MenuItem::new("Auto-fit all columns").on_select(move || crate::view::columns::auto_fit_all(w)));
-            items.push(MenuItem::new("Columns…").on_select(move || crate::palette::show_panel(w, Panel::Columns)));
+            items.push(MenuItem::new("Columns…").on_select(move || w.show_panel(Panel::Columns)));
             let _ = popup_menu_at(items, e.page_position);
         })
     };
@@ -78,7 +78,7 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
                 .justify_center()
                 .label("Columns switched off: show Columns")
                 .test_id(&format!("{id}-hidden"))
-                .on_press(move || crate::palette::show_panel(w, Panel::Columns))
+                .on_press(move || w.show_panel(Panel::Columns))
                 .child(ui(format!("+{hidden} hidden")).text_xs().text_color(theme().primary)),
         );
     }
