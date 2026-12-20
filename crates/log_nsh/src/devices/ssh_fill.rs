@@ -7,6 +7,7 @@
 use super::settings::{self, ADDING};
 use crate::device::{Device, SignIn};
 use crate::kit::*;
+use crate::tokens::c;
 use crate::state::*;
 use log_core::remote::{quick, ssh_config};
 use nsh_core::element::desktop::{MenuItem, popup_menu};
@@ -89,7 +90,7 @@ pub(super) fn host_suggestions(w: Ws, name: &str) -> Option<View> {
         let mut col = view().gap_1();
         if !matching.is_empty() {
             let mut chips = view().flex_row().flex_wrap().items_center().gap_1p5().test_id("set-host-suggestions");
-            chips = chips.child(ui("From ~/.ssh/config").text_xs().text_color(rgb(pal::MUTED.get())));
+            chips = chips.child(ui("From ~/.ssh/config").text_xs().text_color(rgb(c!(MUTED))));
             for f in matching.iter().take(SUGGESTED) {
                 let (n2, f2) = (n.clone(), (*f).clone());
                 chips = chips.child(
@@ -97,16 +98,16 @@ pub(super) fn host_suggestions(w: Ws, name: &str) -> Option<View> {
                         .label(format!("Fill from Host {}", f.alias))
                         .test_id(&format!("set-host-pick-{}", f.alias))
                         .on_press(move || settings::edit(w, &n2, |d| apply_fill(d, &f2)))
-                        .child(ui(f.alias.clone()).text_xs().text_color(rgb(pal::FG2.get()))),
+                        .child(ui(f.alias.clone()).text_xs().text_color(rgb(c!(FG2)))),
                 );
             }
             if matching.len() > SUGGESTED {
-                chips = chips.child(ui(format!("{} more: type to narrow", matching.len() - SUGGESTED)).text_xs().text_color(rgb(pal::HINT.get())));
+                chips = chips.child(ui(format!("{} more: type to narrow", matching.len() - SUGGESTED)).text_xs().text_color(rgb(c!(HINT))));
             }
             col = col.child(chips);
         }
         if let Some(alias) = &d.imported {
-            col = col.child(text(format!("Filled from Host {alias} of ~/.ssh/config")).font_family(SANS).text_xs().text_color(rgb(pal::HINT.get())).test_id("set-host-source"));
+            col = col.child(text(format!("Filled from Host {alias} of ~/.ssh/config")).font_family(SANS).text_xs().text_color(rgb(c!(HINT))).test_id("set-host-source"));
         }
         col
     })))

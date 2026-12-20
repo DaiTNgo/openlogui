@@ -17,6 +17,7 @@ use super::{Conn, DPanel, Devs, Rt, View as DView, adb_tab, base, edit, picked, 
 use crate::device::{self, FileEntry, Kind};
 use log_core::units::format_bytes;
 use crate::kit::*;
+use crate::tokens::{c, cr};
 use crate::state::*;
 use nsh_core::element::{input, overlay};
 use nsh_core::keymap::When;
@@ -98,9 +99,9 @@ pub fn right_dock(w: Ws, name: String) -> impl IntoElement {
             .w(move || px(crate::bottom::dock_w(w, false)))
             .relative()
             .flex_none()
-            .bg(rgb(pal::DOCK.get()))
+            .bg(rgb(c!(DOCK)))
             .border_l(px(1.0))
-            .border_color(rgb(pal::LINE.get()))
+            .border_color(rgb(c!(LINE)))
             .test_id("device-dock")
             .child(view().flex_1().min_h(px(0.0)).child(body))
             .child(footer(w, name.clone()))
@@ -113,7 +114,7 @@ fn not_connected(name: &str) -> View {
     view()
         .flex_1()
         .test_id("dev-files-wait")
-        .child(text(format!("Files show once {name} is connected.")).font_family(SANS).text_xs().text_color(rgb(pal::FAINT.get())).p_3())
+        .child(text(format!("Files show once {name} is connected.")).font_family(SANS).text_xs().text_color(rgb(c!(FAINT))).p_3())
 }
 
 fn footer(w: Ws, name: String) -> View {
@@ -127,8 +128,8 @@ fn footer(w: Ws, name: String) -> View {
             .label(tip)
             .test_id(id)
             .on_press(move || devs.update(&n2, |rt| rt.panel = p))
-            .child(icon(path, size::ICON).text_color(move || rgb(if on2() { pal::ACCENT.get() } else { pal::MUTED.get() })))
-            .child(when(move || p == DPanel::Transfers && devs.rt_with(&n3, |rt| rt.running()) > 0, || view().absolute().top_0p5().right_0p5().w(px(XFER_DOT)).h(px(XFER_DOT)).rounded_full().bg(rgb(pal::ACCENT.get())).test_id("dev-xdot")))
+            .child(icon(path, size::ICON).text_color(move || rgb(if on2() { cr!(ACCENT) } else { cr!(MUTED) })))
+            .child(when(move || p == DPanel::Transfers && devs.rt_with(&n3, |rt| rt.running()) > 0, || view().absolute().top_0p5().right_0p5().w(px(XFER_DOT)).h(px(XFER_DOT)).rounded_full().bg(rgb(c!(ACCENT))).test_id("dev-xdot")))
     };
     let n = name.clone();
     view()
@@ -138,9 +139,9 @@ fn footer(w: Ws, name: String) -> View {
         .items_center()
         .gap_0p5()
         .px_1p5()
-        .bg(rgb(pal::CHROME.get()))
+        .bg(rgb(c!(CHROME)))
         .border_t(px(1.0))
-        .border_color(rgb(pal::LINE.get()))
+        .border_color(rgb(c!(LINE)))
         .test_id("device-dock-footer")
         .child(btn(DPanel::Files, ic::FOLDER, format!("Files  {}", crate::palette_ui::key_label("mod+alt+1")), "dev-panel-files"))
         .child(btn(DPanel::Transfers, tic::TRANSFERS, format!("Transfers  {}", crate::palette_ui::key_label("mod+alt+2")), "dev-panel-transfers"))
@@ -156,7 +157,7 @@ fn path_of_uri(uri: &str) -> PathBuf {
 fn tool(path: &'static str, tip: String, id: &'static str, enabled: bool, on: bool, go: impl Fn() + 'static) -> View {
     box_btn(size::ROW_H, size::BTN).rounded_md()
         .opacity(if enabled { 1.0 } else { alpha::MUTED })
-        .bg(rgb(if on { pal::ACCENT_SOFT.get() } else { pal::DOCK.get() }))
+        .bg(rgb(if on { c!(ACCENT_SOFT) } else { c!(DOCK) }))
         .tooltip(crate::start::tip(tip.clone()))
         .label(tip)
         .test_id(id)
@@ -165,7 +166,7 @@ fn tool(path: &'static str, tip: String, id: &'static str, enabled: bool, on: bo
                 go()
             }
         })
-        .child(icon(path, size::ICON).text_color(rgb(if on { pal::ACCENT.get() } else { pal::MUTED.get() })))
+        .child(icon(path, size::ICON).text_color(rgb(if on { c!(ACCENT) } else { c!(MUTED) })))
 }
 
 /// A toolbar button with its icon and a word (Upload, Download): the
@@ -183,7 +184,7 @@ fn tool_label(path: &'static str, text: String, tip: String, id: &'static str, e
         .rounded_md()
         .flex_none()
         .opacity(if enabled { 1.0 } else { alpha::MUTED })
-        .bg(rgb(pal::DOCK.get()))
+        .bg(rgb(c!(DOCK)))
         .tooltip(crate::start::tip(tip.clone()))
         .label(tip)
         .test_id(id)
@@ -192,8 +193,8 @@ fn tool_label(path: &'static str, text: String, tip: String, id: &'static str, e
                 go()
             }
         })
-        .child(icon(path, size::ICON).text_color(rgb(pal::MUTED.get())))
-        .child(ui(text).text_xs().text_color(rgb(pal::FG2.get())))
+        .child(icon(path, size::ICON).text_color(rgb(c!(MUTED))))
+        .child(ui(text).text_xs().text_color(rgb(c!(FG2))))
 }
 
 /// What Files shows of one Device: its connection, path, folder, list,
@@ -319,7 +320,7 @@ fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             .gap_0p5()
             .px_2()
             .border_b(px(1.0))
-            .border_color(rgb(pal::CELL_LINE.get()))
+            .border_color(rgb(c!(CELL_LINE)))
             .child(tool_text(tic::UPLOAD, "Upload", format!("Upload files or folders from this computer to {dir} — or drop them on the list"), "dev-upload", true, move || {
                 let n = a.clone();
                 w.root.run(|| {
@@ -445,7 +446,7 @@ fn bug_strip(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
                     .label("Cancel the bug report: nothing is downloaded")
                     .test_id("dev-bugreport-cancel")
                     .on_press(move || super::bugreport::cancel(w, &n))
-                    .child(ui("Cancel").text_xs().text_color(rgb(pal::FG2.get())))
+                    .child(ui("Cancel").text_xs().text_color(rgb(c!(FG2))))
             });
             view()
                 .flex_row()
@@ -454,7 +455,7 @@ fn bug_strip(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
                 .px_2()
                 .py_1()
                 .test_id("dev-bugreport-status")
-                .child(ui(super::bugreport::words(&Some(bug))).flex_1().text_xs().text_color(rgb(pal::FG2.get())))
+                .child(ui(super::bugreport::words(&Some(bug))).flex_1().text_xs().text_color(rgb(c!(FG2))))
                 .children(cancel)
         }
     })
@@ -686,8 +687,8 @@ fn path_row(w: Ws, name: &str) -> View {
             .px(px(PATH_PAD))
             .rounded_md()
             .border_1()
-            .border_color(rgb(pal::ACCENT_BORDER.get()))
-            .bg(rgb(pal::BG.get()))
+            .border_color(rgb(c!(ACCENT_BORDER)))
+            .bg(rgb(c!(BG)))
             .font_family(crate::kit::mono_family())
             .text_xs()
             .placeholder("/var/log/…")
@@ -771,8 +772,8 @@ fn path_row(w: Ws, name: &str) -> View {
                         .py_1()
                         .rounded_lg()
                         .border_1()
-                        .border_color(rgb(pal::LINE.get()))
-                        .bg(rgb(pal::BG.get()))
+                        .border_color(rgb(c!(LINE)))
+                        .bg(rgb(c!(BG)))
                         .test_id("dev-path-suggest")
                         .children(v.into_iter().enumerate().map(move |(i, f)| {
                             let complete = complete.clone();
@@ -796,9 +797,9 @@ fn path_row(w: Ws, name: &str) -> View {
                                     });
                                 })
                                 .on_press(move || complete(&f2))
-                                .child(icon(ic::FOLDER, size::ICON_SM).text_color(rgb(pal::MUTED.get())))
-                                .child(mono(format!("{f}/")).flex_1().text_xs().text_color(rgb(pal::FG.get())))
-                                .child(mono(if i == 0 { "Tab" } else { "" }).text_xs().text_color(rgb(pal::FAINT.get())))
+                                .child(icon(ic::FOLDER, size::ICON_SM).text_color(rgb(c!(MUTED))))
+                                .child(mono(format!("{f}/")).flex_1().text_xs().text_color(rgb(c!(FG))))
+                                .child(mono(if i == 0 { "Tab" } else { "" }).text_xs().text_color(rgb(c!(FAINT))))
                         })),
                 ),
             )
@@ -869,7 +870,7 @@ fn path_row(w: Ws, name: &str) -> View {
                         .items_center()
                         .gap_1p5()
                         .test_id("dev-deleting")
-                        .child(line(format!("Deleting… {done}/{of}")).text_color(rgb(pal::ERROR.get())))
+                        .child(line(format!("Deleting… {done}/{of}")).text_color(rgb(c!(ERROR))))
                         .child(text_btn("Stop", "dev-delete-stop", move || xfer::stop_delete(&n)));
                 }
                 if let Some(dir) = waiting.first().cloned() {
@@ -882,10 +883,10 @@ fn path_row(w: Ws, name: &str) -> View {
                         .gap_1p5()
                         .test_id("dev-waiting-logs")
                         .label(format!("Follows them once a .log file is in {dir}"))
-                        .child(line(format!("Waiting for *.log in {dir}…{more}")).text_color(rgb(pal::FG2.get())))
+                        .child(line(format!("Waiting for *.log in {dir}…{more}")).text_color(rgb(c!(FG2))))
                         .child(text_btn("Cancel", "dev-waiting-cancel", move || super::stop_waiting_logs(w, &n, &dir)));
                 }
-                let hint = |s: &str, id: &str| view().flex_1().min_w(px(0.0)).test_id(id).child(line(s.to_string()).text_color(rgb(pal::HINT.get())));
+                let hint = |s: &str, id: &str| view().flex_1().min_w(px(0.0)).test_id(id).child(line(s.to_string()).text_color(rgb(c!(HINT))));
                 if device::is_glob(&path_sig.get()) {
                     hint("A glob: every file of the folder it matches is picked.", "dev-glob-hint")
                 } else if editing.get() {
@@ -906,8 +907,8 @@ fn ask_box(id: &str, danger: bool) -> View {
         .gap_2()
         .rounded_lg()
         .border_1()
-        .border_color(rgb(if danger { pal::ERROR.get() } else { pal::LINE.get() }))
-        .bg(rgb(pal::BG.get()))
+        .border_color(rgb(if danger { c!(ERROR) } else { c!(LINE) }))
+        .bg(rgb(c!(BG)))
         .test_id(id)
 }
 
@@ -922,7 +923,7 @@ fn float(card: View) -> View {
         .bottom(px(0.0))
         .items_center()
         .justify_center()
-        .bg(rgba((pal::DOCK.get() << 8) | SCRIM_ALPHA))
+        .bg(rgba((c!(DOCK) << 8) | SCRIM_ALPHA))
         .on_press(|| {})
         .on_context_menu(|_: &ContextMenuEvent| {})
         .test_id("dev-dialog")
@@ -986,7 +987,7 @@ fn ask_delete(w: Ws, name: &str) -> impl IntoElement {
                         (true, None) => " (counting…)".to_string(),
                         (true, Some((f, d))) => format!(" ({}, {})", plural(f, "file"), plural(d, "folder")),
                     };
-                    ui(format!("Delete {what}{inside} from {n}? It cannot be undone.")).text_xs().text_color(rgb(pal::ERROR.get())).whitespace_normal().test_id("dev-delete-text")
+                    ui(format!("Delete {what}{inside} from {n}? It cannot be undone.")).text_xs().text_color(rgb(c!(ERROR))).whitespace_normal().test_id("dev-delete-text")
                 }
             }))
             .child(
@@ -1028,11 +1029,11 @@ fn clash_box(w: Ws, name: &str) -> impl IntoElement {
             view()
                 .flex_row()
                 .gap_1p5()
-                .child(ui(label.to_string()).w(px(PERM_WHO_W)).text_xs().text_color(rgb(pal::FAINT.get())))
-                .child(mono(m.map(|(s, t)| meta_text(s, t)).unwrap_or_else(|| "—".to_string())).text_xs().text_color(rgb(pal::FG2.get())).test_id(id))
+                .child(ui(label.to_string()).w(px(PERM_WHO_W)).text_xs().text_color(rgb(c!(FAINT))))
+                .child(mono(m.map(|(s, t)| meta_text(s, t)).unwrap_or_else(|| "—".to_string())).text_xs().text_color(rgb(c!(FG2))).test_id(id))
         };
         let mut b = ask_box("dev-clash", false)
-            .child(ui(format!("{file} already exists in {dir}")).text_xs().text_color(rgb(pal::FG.get())).whitespace_normal().test_id("dev-clash-text"))
+            .child(ui(format!("{file} already exists in {dir}")).text_xs().text_color(rgb(c!(FG))).whitespace_normal().test_id("dev-clash-text"))
             .child(line("There", there, "dev-clash-there"))
             .child(line("New", coming, "dev-clash-new"));
         if count > 1 {
@@ -1041,8 +1042,8 @@ fn clash_box(w: Ws, name: &str) -> impl IntoElement {
                     .gap_1p5()
                     .test_id("dev-clash-all")
                     .on_press(move || all.update(|a| *a = !*a))
-                    .child(dynamic(move || checkbox(all.get(), size::ICON, pal::ACCENT.get(), ic::CHECK)))
-                    .child(ui(format!("Apply to all {count}")).text_xs().text_color(rgb(pal::FG2.get()))),
+                    .child(dynamic(move || checkbox(all.get(), size::ICON, c!(ACCENT), ic::CHECK)))
+                    .child(ui(format!("Apply to all {count}")).text_xs().text_color(rgb(c!(FG2)))),
             );
         }
         float(b.child(
@@ -1081,7 +1082,7 @@ fn edit_box(w: Ws, name: &str) -> impl IntoElement {
                 let copy = super::files_view::keep_both_name(&file, |_| false);
                 float(
                     ask_box("dev-edit-conflict", false)
-                        .child(ui(format!("{file} changed on {dn} since you opened it")).text_xs().text_color(rgb(pal::FG.get())).whitespace_normal().test_id("dev-edit-conflict-text"))
+                        .child(ui(format!("{file} changed on {dn} since you opened it")).text_xs().text_color(rgb(c!(FG))).whitespace_normal().test_id("dev-edit-conflict-text"))
                         .child(
                             view()
                                 .flex_row()
@@ -1097,7 +1098,7 @@ fn edit_box(w: Ws, name: &str) -> impl IntoElement {
                 super::set_dialog(&n, go(edit::Answer::Upload), go(edit::Answer::KeepEditing));
                 float(
                     ask_box("dev-edit-unsaved", false)
-                        .child(ui(format!("{file} has changes not uploaded to {dn}")).text_xs().text_color(rgb(pal::FG.get())).whitespace_normal().test_id("dev-edit-unsaved-text"))
+                        .child(ui(format!("{file} has changes not uploaded to {dn}")).text_xs().text_color(rgb(c!(FG))).whitespace_normal().test_id("dev-edit-unsaved-text"))
                         .child(
                             view()
                                 .flex_row()
@@ -1125,7 +1126,7 @@ fn big_box(w: Ws, name: &str) -> impl IntoElement {
         super::set_dialog(&n, move || super::answer_big(w, &a, false), move || devs.update(&d, |rt| rt.big = None));
         float(
             ask_box("dev-edit-big", false)
-                .child(ui(format!("{} is {}. Open a copy here instead?", base(&path), format_bytes(size))).text_xs().text_color(rgb(pal::FG.get())).whitespace_normal().test_id("dev-edit-big-text"))
+                .child(ui(format!("{} is {}. Open a copy here instead?", base(&path), format_bytes(size))).text_xs().text_color(rgb(c!(FG))).whitespace_normal().test_id("dev-edit-big-text"))
                 .child(
                     view()
                         .flex_row()
@@ -1155,9 +1156,9 @@ fn filter_field(w: Ws, name: &str) -> View {
         .pl_1p5()
         .rounded_md()
         .border_1()
-        .border_color(rgb(pal::ACCENT_BORDER.get()))
-        .bg(rgb(pal::BG.get()))
-        .child(icon(ic::SEARCH, size::ICON_SM).text_color(rgb(pal::MUTED.get())))
+        .border_color(rgb(c!(ACCENT_BORDER)))
+        .bg(rgb(c!(BG)))
+        .child(icon(ic::SEARCH, size::ICON_SM).text_color(rgb(c!(MUTED))))
         .child(
             input()
                 .flex_1()
@@ -1186,7 +1187,7 @@ fn filter_field(w: Ws, name: &str) -> View {
                 .label("Close the Filter")
                 .test_id("dev-files-filter-close")
                 .on_press(move || devs.update(&n4, |rt| rt.filter = None))
-                .child(icon(ic::CLOSE, size::ICON_SM).text_color(rgb(pal::MUTED.get()))),
+                .child(icon(ic::CLOSE, size::ICON_SM).text_color(rgb(c!(MUTED)))),
         )
 }
 
@@ -1233,7 +1234,7 @@ fn selection(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             .flex_row()
             .items_center()
             .gap_1p5()
-            .child(ui(what).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(if picks_shown { pal::FG.get() } else { pal::FAINT.get() })).test_id("dev-selection-text"));
+            .child(ui(what).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(if picks_shown { c!(FG) } else { c!(FAINT) })).test_id("dev-selection-text"));
         // Clear: a stray click would lose a selection of many rows otherwise unseen.
         if picks_shown && !glob {
             head = head.child(
@@ -1243,7 +1244,7 @@ fn selection(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
                     .label("Clear the selection")
                     .test_id("dev-clear-selection")
                     .on_press(move || super::clear_selection(w, &c))
-                    .child(ui("Clear").text_xs().text_color(rgb(pal::ACCENT.get()))),
+                    .child(ui("Clear").text_xs().text_color(rgb(c!(ACCENT)))),
             );
         }
         view()
@@ -1252,8 +1253,8 @@ fn selection(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             .px_2p5()
             .py_2()
             .border_t(px(1.0))
-            .border_color(rgb(pal::LINE.get()))
-            .bg(rgb(pal::BG.get()))
+            .border_color(rgb(c!(LINE)))
+            .bg(rgb(c!(BG)))
             .test_id("dev-selection")
             .child(head)
             .child(
@@ -1322,7 +1323,7 @@ fn sort_head(w: Ws, label: &'static str, key: SortKey, width: Option<f32>, id: &
             nv.save();
         })
         .child({
-            let t = cap(format!("{label}{arrow}")).flex_1().text_color(rgb(if on { pal::FG2.get() } else { pal::FAINT.get() }));
+            let t = cap(format!("{label}{arrow}")).flex_1().text_color(rgb(if on { c!(FG2) } else { c!(FAINT) }));
             if width.is_some() { t.text_right() } else { t }
         });
     h = match width {
@@ -1407,7 +1408,7 @@ fn listing(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
                     .label("Columns")
                     .test_id("dev-cols")
                     .on_press(move || cols_open.update(|o| *o = !*o))
-                    .child(icon(ic::COLUMNS, size::ICON_SM).text_color(rgb(pal::MUTED.get()))),
+                    .child(icon(ic::COLUMNS, size::ICON_SM).text_color(rgb(c!(MUTED)))),
             );
         v = v.child(head);
         // The Logcat: the first row of every folder of an ADB Device, before what the folder holds.
@@ -1428,18 +1429,18 @@ fn listing(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
         }
         match &rt.entries {
             None if rt.edit.is_some() => {}
-            None => v = v.child(text("Listing…").font_family(SANS).text_xs().text_color(rgb(pal::FAINT.get())).px_3().py_1p5()),
-            Some(Err(e)) => v = v.child(text(format!("Could not list {}: {e}", rt.dir)).font_family(SANS).text_xs().text_color(rgb(pal::ERROR.get())).px_3().py_1p5().test_id("dev-list-error")),
+            None => v = v.child(text("Listing…").font_family(SANS).text_xs().text_color(rgb(c!(FAINT))).px_3().py_1p5()),
+            Some(Err(e)) => v = v.child(text(format!("Could not list {}: {e}", rt.dir)).font_family(SANS).text_xs().text_color(rgb(c!(ERROR))).px_3().py_1p5().test_id("dev-list-error")),
             Some(Ok(entries)) => {
                 let filter = rt.filter.clone().unwrap_or_default();
                 let rows: Vec<&FileEntry> = files_view::sorted(entries, fv).into_iter().filter(|e| files_view::kept(&e.name, &filter)).collect();
                 if entries.is_empty() {
-                    v = v.child(text("This folder is empty.").font_family(SANS).text_xs().text_color(rgb(pal::FAINT.get())).px_3().py_1p5());
+                    v = v.child(text("This folder is empty.").font_family(SANS).text_xs().text_color(rgb(c!(FAINT))).px_3().py_1p5());
                 } else if rows.is_empty() && filter.trim().is_empty() && !fv.hidden {
                     // Everything here is hidden: say so, so the folder does not look empty.
-                    v = v.child(text("Only hidden files here. Press the eye in the toolbar to show them.").font_family(SANS).text_xs().text_color(rgb(pal::FAINT.get())).px_3().py_1p5().test_id("dev-files-only-hidden"));
+                    v = v.child(text("Only hidden files here. Press the eye in the toolbar to show them.").font_family(SANS).text_xs().text_color(rgb(c!(FAINT))).px_3().py_1p5().test_id("dev-files-only-hidden"));
                 } else if rows.is_empty() {
-                    v = v.child(text(format!("No names contain “{}”", filter.trim())).font_family(SANS).text_xs().text_color(rgb(pal::FAINT.get())).px_3().py_1p5().test_id("dev-files-filter-none"));
+                    v = v.child(text(format!("No names contain “{}”", filter.trim())).font_family(SANS).text_xs().text_color(rgb(c!(FAINT))).px_3().py_1p5().test_id("dev-files-filter-none"));
                 }
                 let picks = picked(&rt);
                 let glob = device::is_glob(&rt.path);
@@ -1479,15 +1480,15 @@ fn logcat_row(w: Ws, name: &str, rt: &Rt, more: &ElementRef, app: Signal<String>
         .pl_2p5()
         .pr_1p5()
         .focusable(false)
-        .bg(rgb(if on { pal::ACCENT_ROW.get() } else { pal::DOCK.get() }))
-        .hover_row(on, pal::ACCENT_ROW.get())
+        .bg(rgb(if on { c!(ACCENT_ROW) } else { c!(DOCK) }))
+        .hover_row(on, c!(ACCENT_ROW))
         .border_l(px(CURSOR_EDGE))
-        .border_color(rgb(if on { pal::ACCENT_ROW.get() } else { pal::DOCK.get() }))
+        .border_color(rgb(if on { c!(ACCENT_ROW) } else { c!(DOCK) }))
         .label(format!("logcat · reads {buffers} · click selects it, then Follow reads it live"))
         .test_id("dev-logcat")
         .on_press(move |p: &PressEvent| super::logcat_pressed(w, &n1, p))
         .on_context_menu(move |c: &ContextMenuEvent| super::logcat_context(w, &n3, Some(c.page_position)))
-        .child(icon(super::dock::kind_icon(Kind::Adb), size::ICON).text_color(rgb(pal::FG2.get())))
+        .child(icon(super::dock::kind_icon(Kind::Adb), size::ICON).text_color(rgb(c!(FG2))))
         .child(
             view()
                 .flex_1()
@@ -1495,11 +1496,11 @@ fn logcat_row(w: Ws, name: &str, rt: &Rt, more: &ElementRef, app: Signal<String>
                 .flex_row()
                 .items_center()
                 .gap_1p5()
-                .child(mono("logcat").flex_none().text_color(rgb(pal::FG.get())).test_id("dev-logcat-name"))
-                .child(mono(buffers).flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(rgb(pal::FAINT.get())).test_id("dev-logcat-buffers")),
+                .child(mono("logcat").flex_none().text_color(rgb(c!(FG))).test_id("dev-logcat-name"))
+                .child(mono(buffers).flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(rgb(c!(FAINT))).test_id("dev-logcat-buffers")),
         )
         .child(
-            dots.bg(rgb(if menu_open { pal::ACCENT_SOFT.get() } else if on { pal::ACCENT_ROW.get() } else { pal::DOCK.get() }))
+            dots.bg(rgb(if menu_open { c!(ACCENT_SOFT) } else if on { c!(ACCENT_ROW) } else { c!(DOCK) }))
                 .hover_in_hover_bg()
                 .tooltip(crate::start::tip("More for logcat"))
                 .label("More for logcat")
@@ -1511,7 +1512,7 @@ fn logcat_row(w: Ws, name: &str, rt: &Rt, more: &ElementRef, app: Signal<String>
                         super::logcat_context(w, &n2, None);
                     }
                 })
-                .child(ui("⋯").text_sm().text_color(rgb(pal::MUTED.get()))),
+                .child(ui("⋯").text_sm().text_color(rgb(c!(MUTED)))),
         );
     if menu_open {
         let (na, nb) = (name.to_string(), name.to_string());
@@ -1529,7 +1530,7 @@ fn logcat_row(w: Ws, name: &str, rt: &Rt, more: &ElementRef, app: Signal<String>
     view()
         .flex_none()
         .border_b(px(1.0))
-        .border_color(rgb(pal::LINE_SOFT.get()))
+        .border_color(rgb(c!(LINE_SOFT)))
         .test_id("dev-logcat-row")
         .child(line)
         .child(view().pl(px(NAME_INSET)).pr_2().pb_1p5().child(field))
@@ -1562,16 +1563,16 @@ fn cols_menu(w: Ws) -> View {
                 fv.set(v);
                 v.save();
             })
-            .child(dynamic(move || checkbox(on(&fv.get()), size::ICON, pal::ACCENT.get(), ic::CHECK)))
-            .child(ui(label).flex_1().text_color(rgb(pal::FG.get())))
+            .child(dynamic(move || checkbox(on(&fv.get()), size::ICON, c!(ACCENT), ic::CHECK)))
+            .child(ui(label).flex_1().text_color(rgb(c!(FG))))
     };
     view()
         .w(px(COLS_MENU_W))
         .py_1()
         .rounded_lg()
         .border_1()
-        .border_color(rgb(pal::LINE.get()))
-        .bg(rgb(pal::BG.get()))
+        .border_color(rgb(c!(LINE)))
+        .bg(rgb(c!(BG)))
         .test_id("dev-cols-menu")
         .child(item("Permissions", "dev-col-perm", |v| v.perm, |v| v.perm = !v.perm))
         .child(item("Owner", "dev-col-owner", |v| v.owner, |v| v.owner = !v.owner))
@@ -1600,7 +1601,7 @@ fn edit_row(w: Ws, name: &str, ed: &super::Edit, folder: bool) -> View {
             .flex_row()
             .items_center()
             .gap_1p5()
-            .child(icon(if folder { ic::FOLDER } else { ic::FILE }, size::ICON).text_color(rgb(pal::MUTED.get())))
+            .child(icon(if folder { ic::FOLDER } else { ic::FILE }, size::ICON).text_color(rgb(c!(MUTED))))
             .child(
                 input()
                     .flex_1()
@@ -1608,8 +1609,8 @@ fn edit_row(w: Ws, name: &str, ed: &super::Edit, folder: bool) -> View {
                     .px_1p5()
                     .rounded_md()
                     .border_1()
-                    .border_color(rgb(if ed.error.is_some() { pal::ERROR.get() } else { pal::ACCENT_BORDER.get() }))
-                    .bg(rgb(pal::BG.get()))
+                    .border_color(rgb(if ed.error.is_some() { c!(ERROR) } else { c!(ACCENT_BORDER) }))
+                    .bg(rgb(c!(BG)))
                     .font_family(crate::kit::mono_family())
                     .text_xs()
                     .label(format!("{what}: Enter saves, Esc cancels"))
@@ -1632,7 +1633,7 @@ fn edit_row(w: Ws, name: &str, ed: &super::Edit, folder: bool) -> View {
             ),
     );
     if let Some(e) = &ed.error {
-        v = v.child(ui(e.clone()).pl(px(NAME_INSET - sp::LG)).text_xs().text_color(rgb(pal::ERROR.get())).whitespace_normal().test_id("dev-edit-error"));
+        v = v.child(ui(e.clone()).pl(px(NAME_INSET - sp::LG)).text_xs().text_color(rgb(c!(ERROR))).whitespace_normal().test_id("dev-edit-error"));
     }
     v
 }
@@ -1664,11 +1665,11 @@ fn dir_menu(w: Ws, name: &str) -> View {
 
 /// A menu of Files: its box.
 fn menu_box(id: &str) -> View {
-    view().w(px(ROW_MENU_W)).py_1().rounded_lg().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).test_id(id)
+    view().w(px(ROW_MENU_W)).py_1().rounded_lg().border_1().border_color(rgb(c!(LINE))).bg(rgb(c!(BG))).test_id(id)
 }
 
 fn menu_sep() -> View {
-    view().h(px(1.0)).mx_1p5().my_1().bg(rgb(pal::LINE_SOFT.get()))
+    view().h(px(1.0)).mx_1p5().my_1().bg(rgb(c!(LINE_SOFT)))
 }
 
 /// An item of a Files menu: pressing it closes the menu first. The default
@@ -1677,7 +1678,7 @@ fn menu_sep() -> View {
 fn menu_item(w: Ws, name: &str, label: &str, key: &str, danger: bool, bold: bool, id: &str, go: Box<dyn Fn()>) -> View {
     let devs = w.dev;
     let n = name.to_string();
-    let mut l = ui(label.to_string()).flex_1().text_color(rgb(if danger { pal::ERROR.get() } else { pal::FG.get() }));
+    let mut l = ui(label.to_string()).flex_1().text_color(rgb(if danger { c!(ERROR) } else { c!(FG) }));
     if bold {
         l = l.font_weight(FontWeight::SEMIBOLD);
     }
@@ -1694,7 +1695,7 @@ fn menu_item(w: Ws, name: &str, label: &str, key: &str, danger: bool, bold: bool
             go()
         })
         .child(l)
-        .child(mono(key.to_string()).text_xs().text_color(rgb(pal::FAINT.get())))
+        .child(mono(key.to_string()).text_xs().text_color(rgb(c!(FAINT))))
 }
 
 /// The list in its scroll; files or folders dragged over it: drop them to upload here.
@@ -1715,13 +1716,13 @@ fn list_box(w: Ws, name: &str, files: Memo<Rt>) -> View {
                 .m_1p5()
                 .rounded_lg()
                 .border_2()
-                .border_color(rgb(pal::ACCENT.get()))
-                .bg(rgba((pal::ACCENT_SOFT.get() << 8) | 0xE6))
+                .border_color(rgb(c!(ACCENT)))
+                .bg(rgba((c!(ACCENT_SOFT) << 8) | 0xE6))
                 .items_center()
                 .justify_center()
                 .test_id("dev-drop")
-                .child(ui("Drop to upload").font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::ACCENT.get())))
-                .child(mono(format!("→ {n}:{dir}")).text_xs().text_color(rgb(pal::ACCENT.get())))
+                .child(ui("Drop to upload").font_weight(FontWeight::SEMIBOLD).text_color(rgb(c!(ACCENT))))
+                .child(mono(format!("→ {n}:{dir}")).text_xs().text_color(rgb(c!(ACCENT))))
         }
     });
     let (na, nb, nc) = (n.clone(), n.clone(), n.clone());
@@ -1805,10 +1806,10 @@ fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[String], glob: b
         .pl_2p5()
         .pr_1p5()
         .focusable(false)
-        .bg(rgb(if on { pal::ACCENT_ROW.get() } else { pal::DOCK.get() }))
-        .hover_row(on, pal::ACCENT_ROW.get())
+        .bg(rgb(if on { c!(ACCENT_ROW) } else { c!(DOCK) }))
+        .hover_row(on, c!(ACCENT_ROW))
         .border_l(px(CURSOR_EDGE))
-        .border_color(rgb(if cursor { pal::ACCENT.get() } else if on { pal::ACCENT_ROW.get() } else { pal::DOCK.get() }))
+        .border_color(rgb(if cursor { c!(ACCENT) } else if on { c!(ACCENT_ROW) } else { c!(DOCK) }))
         .opacity(if dimmed { alpha::DIM } else { 1.0 })
         .label(label)
         .test_id(&format!("dev-file-{}", e.name))
@@ -1817,9 +1818,9 @@ fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[String], glob: b
         .child(
             view()
                 .relative()
-                .child(icon(if e.is_dir { ic::FOLDER } else { ic::FILE }, size::ICON).text_color(rgb(if e.is_dir { pal::MUTED.get() } else { pal::FG2.get() })))
+                .child(icon(if e.is_dir { ic::FOLDER } else { ic::FILE }, size::ICON).text_color(rgb(if e.is_dir { c!(MUTED) } else { c!(FG2) })))
                 .child(if e.link.is_some() {
-                    icon(tic::LINK, size::ICON_SM).absolute().right(px(-LINK_NUDGE)).bottom(px(-LINK_NUDGE)).text_color(rgb(pal::ACCENT.get())).test_id(&format!("dev-link-{}", e.name))
+                    icon(tic::LINK, size::ICON_SM).absolute().right(px(-LINK_NUDGE)).bottom(px(-LINK_NUDGE)).text_color(rgb(c!(ACCENT))).test_id(&format!("dev-link-{}", e.name))
                 } else {
                     icon(tic::LINK, 0.0)
                 }),
@@ -1832,11 +1833,11 @@ fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[String], glob: b
                 .items_center()
                 .gap_1p5()
                 // A long name is cut with …, never into the Size column.
-                .child(mono(if e.is_dir { format!("{}/", e.name) } else { e.name.clone() }).flex_shrink(1.0).min_w(px(0.0)).truncate().text_color(rgb(pal::FG.get()))),
+                .child(mono(if e.is_dir { format!("{}/", e.name) } else { e.name.clone() }).flex_shrink(1.0).min_w(px(0.0)).truncate().text_color(rgb(c!(FG)))),
         );
     if fv.perm {
         let p = e.perm.map(|m| files_view::perm_text(m, e.is_dir, e.link.is_some())).unwrap_or_default();
-        row = row.child(mono(p).w(px(PERM_COL_W)).flex_none().truncate().text_xs().text_color(rgb(pal::FAINT.get())).test_id(&format!("dev-perm-of-{}", e.name)));
+        row = row.child(mono(p).w(px(PERM_COL_W)).flex_none().truncate().text_xs().text_color(rgb(c!(FAINT))).test_id(&format!("dev-perm-of-{}", e.name)));
     }
     if fv.owner {
         let o = match (&e.owner, &e.group) {
@@ -1844,14 +1845,14 @@ fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[String], glob: b
             (Some(o), None) => o.clone(),
             _ => String::new(),
         };
-        row = row.child(mono(o).w(px(OWNER_COL_W)).flex_none().truncate().text_xs().text_color(rgb(pal::FAINT.get())));
+        row = row.child(mono(o).w(px(OWNER_COL_W)).flex_none().truncate().text_xs().text_color(rgb(c!(FAINT))));
     }
     row = row
-        .child(mono(size).w(px(META_COL_W)).flex_none().text_right().text_xs().text_color(rgb(pal::FAINT.get())))
-        .child(ui(modified).w(px(META_COL_W)).flex_none().text_right().text_xs().text_color(rgb(pal::FAINT.get())).tooltip(crate::start::tip(modified_full)))
+        .child(mono(size).w(px(META_COL_W)).flex_none().text_right().text_xs().text_color(rgb(c!(FAINT))))
+        .child(ui(modified).w(px(META_COL_W)).flex_none().text_right().text_xs().text_color(rgb(c!(FAINT))).tooltip(crate::start::tip(modified_full)))
         .child(
             dots
-                .bg(rgb(if menu_open { pal::ACCENT_SOFT.get() } else if on { pal::ACCENT_ROW.get() } else { pal::DOCK.get() }))
+                .bg(rgb(if menu_open { c!(ACCENT_SOFT) } else if on { c!(ACCENT_ROW) } else { c!(DOCK) }))
                 .hover_in_hover_bg()
                 .tooltip(crate::start::tip(format!("More for {}", e.name)))
                 .label(format!("More for {}", e.name))
@@ -1866,7 +1867,7 @@ fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[String], glob: b
                         }
                     }
                 })
-                .child(ui("⋯").text_sm().text_color(rgb(pal::MUTED.get()))),
+                .child(ui("⋯").text_sm().text_color(rgb(c!(MUTED)))),
         );
     if menu_open {
         // It floats under the ⋯, over the rows below: nothing moves. Beside
@@ -2025,9 +2026,9 @@ fn transfers_panel(w: Ws, name: String) -> View {
                     .pl_3()
                     .pr_2()
                     .border_b(px(1.0))
-                    .border_color(rgb(pal::CELL_LINE.get()))
-                    .child(ui("Transfers").text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
-                    .child(ui(if editing > 0 { format!("{running} running · {done} done · {editing} editing") } else { format!("{running} running · {done} done") }).flex_1().text_xs().text_color(rgb(pal::FAINT.get())).test_id("dev-xsum"))
+                    .border_color(rgb(c!(CELL_LINE)))
+                    .child(ui("Transfers").text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(c!(FG))))
+                    .child(ui(if editing > 0 { format!("{running} running · {done} done · {editing} editing") } else { format!("{running} running · {done} done") }).flex_1().text_xs().text_color(rgb(c!(FAINT))).test_id("dev-xsum"))
                     .child(if done > 0 {
                         pressable()
                             .px_1p5()
@@ -2035,14 +2036,14 @@ fn transfers_panel(w: Ws, name: String) -> View {
                             .rounded_md()
                             .test_id("dev-xclear")
                             .on_press(move || devs.update(&n2, |rt| rt.transfers.retain(|t| !t.finished)))
-                            .child(ui("Clear finished").text_xs().text_color(rgb(pal::ACCENT.get())))
+                            .child(ui("Clear finished").text_xs().text_color(rgb(c!(ACCENT))))
                     } else {
                         view()
                     }),
             )
             .test_id("dev-transfers");
         if transfers.is_empty() {
-            return v.child(text("No transfers yet. Upload, download or drop files in Files.").font_family(SANS).text_xs().text_color(rgb(pal::FAINT.get())).p_3());
+            return v.child(text("No transfers yet. Upload, download or drop files in Files.").font_family(SANS).text_xs().text_color(rgb(c!(FAINT))).p_3());
         }
         for t in transfers {
             // A file being edited: what it is, how its saves go, Stop.
@@ -2055,29 +2056,29 @@ fn transfers_panel(w: Ws, name: String) -> View {
                         .py_2()
                         .gap_1p5()
                         .border_b(px(1.0))
-                        .border_color(rgb(pal::LINE_SOFT.get()))
+                        .border_color(rgb(c!(LINE_SOFT)))
                         .test_id(&format!("dev-x-{id}"))
                         .child(
                             view()
                                 .flex_row()
                                 .items_center()
                                 .gap_1p5()
-                                .child(ui("✎").text_color(rgb(pal::ACCENT.get())))
-                                .child(mono(t.what.clone()).flex_1().truncate().text_xs().text_color(rgb(pal::FG.get())).label(t.what.clone())),
+                                .child(ui("✎").text_color(rgb(c!(ACCENT))))
+                                .child(mono(t.what.clone()).flex_1().truncate().text_xs().text_color(rgb(c!(FG))).label(t.what.clone())),
                         )
                         .child(
                             view()
                                 .flex_row()
                                 .items_center()
                                 .gap_2()
-                                .child(ui(state).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(if t.error.is_some() { pal::ERROR.get() } else { pal::HINT.get() })).test_id(&format!("dev-x-state-{id}")))
+                                .child(ui(state).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(if t.error.is_some() { c!(ERROR) } else { c!(HINT) })).test_id(&format!("dev-x-state-{id}")))
                                 .child(
                                     pressable()
                                         .px_1p5()
                                         .rounded_md()
                                         .test_id(&format!("dev-x-stop-{id}"))
                                         .on_press(move || edit::stop(w, &n, id))
-                                        .child(ui("Stop").text_xs().text_color(rgb(pal::ACCENT.get()))),
+                                        .child(ui("Stop").text_xs().text_color(rgb(c!(ACCENT)))),
                                 ),
                         ),
                 );
@@ -2105,7 +2106,7 @@ fn transfers_panel(w: Ws, name: String) -> View {
                     .rounded_md()
                     .test_id(&format!("dev-x-cancel-{id}"))
                     .on_press(move || xfer::cancel(w, &n, id))
-                    .child(ui("Cancel").text_xs().text_color(rgb(pal::ACCENT.get())))
+                    .child(ui("Cancel").text_xs().text_color(rgb(c!(ACCENT))))
             });
             // Failed: Retry copies again only the files that failed.
             let retry = (t.finished && t.error.is_some() && xfer::can_retry(t.id)).then(|| {
@@ -2115,7 +2116,7 @@ fn transfers_panel(w: Ws, name: String) -> View {
                     .rounded_md()
                     .test_id(&format!("dev-x-retry-{id}"))
                     .on_press(move || xfer::retry(w, &n, id))
-                    .child(ui("Retry").text_xs().text_color(rgb(pal::ACCENT.get())))
+                    .child(ui("Retry").text_xs().text_color(rgb(c!(ACCENT))))
             });
             // A finished download: Show in Finder.
             let reveal = t.saved.clone().map(|p| {
@@ -2131,24 +2132,24 @@ fn transfers_panel(w: Ws, name: String) -> View {
                             }
                         }));
                     })
-                    .child(ui(crate::os_words::show_in_label_here()).text_xs().text_color(rgb(pal::ACCENT.get())))
+                    .child(ui(crate::os_words::show_in_label_here()).text_xs().text_color(rgb(c!(ACCENT))))
             });
-            let bar = if t.error.is_some() { pal::ERROR.get() } else if t.cancelled { pal::LINE.get() } else if t.finished { pal::OK_DOT.get() } else { pal::ACCENT.get() };
+            let bar = if t.error.is_some() { c!(ERROR) } else if t.cancelled { c!(LINE) } else if t.finished { c!(OK_DOT) } else { c!(ACCENT) };
             v = v.child(
                 view()
                     .px_3()
                     .py_2()
                     .gap_1p5()
                     .border_b(px(1.0))
-                    .border_color(rgb(pal::LINE_SOFT.get()))
+                    .border_color(rgb(c!(LINE_SOFT)))
                     .test_id(&format!("dev-x-{}", t.id))
                     .child(
                         view()
                             .flex_row()
                             .items_center()
                             .gap_1p5()
-                            .child(ui(if t.up { "↑" } else { "↓" }).text_color(rgb(if t.up { pal::ACCENT.get() } else { pal::OK_TEXT.get() })))
-                            .child(mono(t.what.clone()).flex_1().truncate().text_xs().text_color(rgb(pal::FG.get())).label(t.what.clone()))
+                            .child(ui(if t.up { "↑" } else { "↓" }).text_color(rgb(if t.up { c!(ACCENT) } else { c!(OK_TEXT) })))
+                            .child(mono(t.what.clone()).flex_1().truncate().text_xs().text_color(rgb(c!(FG))).label(t.what.clone()))
                             .child({
                                 // ×: the row goes (a running one is cancelled first).
                                 let (n, id) = (n.clone(), t.id);
@@ -2156,13 +2157,13 @@ fn transfers_panel(w: Ws, name: String) -> View {
                                     .label(if t.finished { "Remove from the list".to_string() } else { "Cancel and remove from the list".to_string() })
                                     .test_id(&format!("dev-x-close-{id}"))
                                     .on_press(move || xfer::close(w, &n, id))
-                                    .child(icon(ic::CLOSE, size::ICON_SM).text_color(rgb(pal::MUTED.get())))
+                                    .child(icon(ic::CLOSE, size::ICON_SM).text_color(rgb(c!(MUTED))))
                             }),
                     )
                     // The bar on the full row, the state on its own line with the
                     // link at its end: a tick or the end of a transfer does not
                     // change the bar's length (ticket 23, row 5).
-                    .child(view().w_full().h_1().rounded_xs().bg(rgb(pal::LINE.get())).child(view().h_1().rounded_xs().w(percentage(pct as f32 / 100.0)).bg(rgb(bar))))
+                    .child(view().w_full().h_1().rounded_xs().bg(rgb(c!(LINE))).child(view().h_1().rounded_xs().w(percentage(pct as f32 / 100.0)).bg(rgb(bar))))
                     .child(
                         view()
                             .flex_row()
@@ -2172,7 +2173,7 @@ fn transfers_panel(w: Ws, name: String) -> View {
                                 // An install's refusal is read whole: its hint is the part that helps.
                                 let line = ui(state).flex_1().min_w(px(0.0));
                                 let line = if t.install && t.error.is_some() { line.whitespace_normal() } else { line.truncate() };
-                                line.text_xs().text_color(rgb(if t.error.is_some() { pal::ERROR.get() } else { pal::HINT.get() })).test_id(&format!("dev-x-state-{}", t.id))
+                                line.text_xs().text_color(rgb(if t.error.is_some() { c!(ERROR) } else { c!(HINT) })).test_id(&format!("dev-x-state-{}", t.id))
                             })
                             .child(retry.unwrap_or_else(view))
                             .child(reveal.unwrap_or_else(view))
