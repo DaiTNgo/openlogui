@@ -14,7 +14,7 @@
 - After each folder, run the test binary that covers it (`views`, `devices_files`, `live`, `terminal_commands`, `mcp_otel`), not the whole suite.
 
 - [x] `ls crates/log_nsh/src/*.rs` shows `lib.rs`, `main.rs` only
-- [ ] No file name inside a folder repeats the folder (`otel/otel_tab.rs`) or ends in `_ui`/`_tab`/`_pane`
+- [x] No file name inside a folder repeats the folder (`otel/otel_tab.rs`) or ends in `_ui`/`_tab`/`_pane`
 - [x] Touched test binaries pass (no new failures vs baseline)
 
 ## Comments
@@ -47,3 +47,7 @@ Merge was clean, no build fix needed. Run from `crates/log_nsh`, compared with `
 - `terminal_commands`: 13 pass.
 - `mcp_otel`: 24 pass, 1 fail: `mcp_set_format_every::set_format_every_and_file_write_source_file_log_formats_without_a_card`, also fails on the baseline worktree (pre-existing, not in baseline.md).
 New failures: none. Boxes 1 and 2 stay open (see the comment above).
+
+### Comment: review of `layout-review-fixes` (2026-12-21)
+
+Box 2 done: `devices/adb_tab` -> `adb_app`, `devices/adb_server_ui` -> `adb_server`, `live/terminal_ui` -> `terminal_panel`, `live/logcat_advanced_ui` -> `logcat_advanced`; their allowlist lines are gone. `live/held.rs`, `formats/editor.rs`, `spaces/timeline.rs`, `otel/traces.rs` became `<name>/mod.rs` (keep `mod.rs`, ADR R2/R10). The shims `devices::now_ms`, `devices::files_view::sh_quote`, the `hl_template` facade in `lib.rs` (its `SpaceHighlightsExt` is `highlight/effective.rs`) and `lib.rs` `ROW_H` / `Cols` / `SharedSpace` are gone (`ROW_H` is `log_nsh::view::ROW_H`).

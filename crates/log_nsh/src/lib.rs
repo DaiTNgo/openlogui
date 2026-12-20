@@ -50,26 +50,6 @@ mod ws;
 // L1
 pub mod kit;
 
-/// Highlight Templates live in `log_core`; this adds what needs the Theme.
-pub(crate) mod hl_template {
-    pub use log_core::hl_template::*;
-
-    /// [`SpaceHighlights`] for the Theme in use.
-    pub trait SpaceHighlightsExt {
-        /// [`SpaceHighlights::effective`] for the Theme in use.
-        fn effective_now(&self, store: &log_core::hl_template_store::HighlightTemplateStore) -> Vec<log_core::hl_rule::Rule>;
-    }
-
-    impl SpaceHighlightsExt for SpaceHighlights {
-        fn effective_now(&self, store: &log_core::hl_template_store::HighlightTemplateStore) -> Vec<log_core::hl_rule::Rule> {
-            self.effective(store, crate::kit::colors::tone())
-        }
-    }
-}
-
-pub use crate::view::grid::ROW_H;
-pub use crate::ws::{Cols, SharedSpace};
-
 use crate::kit::size;
 use crate::ws::Ws;
 

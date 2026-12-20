@@ -206,7 +206,7 @@ fn grey(v: View, why: Option<String>, id: &str) -> View {
 
 /// The App field of a Logcat, greyed with its reason (never hidden) while
 /// the layout in `adv` has no pid on its lines (`LogcatShape`): `make` builds
-/// the field, as `devices::adb_tab::app_field` does.
+/// the field, as `devices::adb_app::app_field` does.
 pub fn app_greyed(adv: AdvState, id: &str, make: impl Fn() -> View + 'static) -> View {
     let why = computed(move || LogcatShape::why_no_pid(&adv.get()));
     let id = id.to_string();

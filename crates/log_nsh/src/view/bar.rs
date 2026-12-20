@@ -75,7 +75,7 @@ pub fn go_to_field(w: Ws) -> View {
     // Enter, or ↵: Go to Time's Command with what was typed (one way to go there).
     let go_to_time = move || {
         let cx = crate::palette::ctx::Ctx::shown(w).with_args(serde_json::json!({ "time": gt_q.get_untracked() }));
-        let _ = crate::palette::go_to_time(&cx);
+        let _ = super::nav::go_to_time(&cx);
     };
     let gt_read = move || w.gt_read();
     let gt_target = move || w.gt_target();

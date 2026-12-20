@@ -37,6 +37,7 @@ fn rgb(c: AdaptiveColor) -> u32 {
 
 #[test]
 fn an_app_token_reads_before_the_theme_lands_and_follows_it_after() {
+    let _serial = crate::serial();
     let mut config = EngineConfig::new(Root::of::<TwoPhase>());
     config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, color_scheme: ColorScheme::Light, ..Environment::default() };
     config.viewport = Size { width: Points(400.0), height: Points(300.0) };

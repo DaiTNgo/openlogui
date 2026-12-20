@@ -15,7 +15,7 @@ pub(in crate::devices) fn reveal_logcat_when_built() {
 /// The Logcat's defaults: the buffers a Logcat reads when none are chosen
 /// (at least one ticked), and the default app.
 pub(super) fn logcat_defaults(v: View, w: Ws, n: &str) -> View {
-    use crate::devices::adb_tab::BUFFERS;
+    use crate::devices::adb_app::BUFFERS;
     let name = n.to_string();
     let ticks = dynamic(move || {
         let d = draft(w, &name).unwrap_or_else(|| Device::new(&name, Kind::Adb));
@@ -59,7 +59,7 @@ pub(super) fn logcat_defaults(v: View, w: Ws, n: &str) -> View {
         set_timeout(std::time::Duration::from_millis(REVEAL_WAIT_MS), move || at.reveal(nsh_core::RevealOptions::default().vertical(nsh_core::ScrollAlignment::Nearest).animated(false)));
     }
     // Advanced… (folded unless the Device has options): what a new Logcat of it starts with.
-    use crate::live::logcat_advanced_ui as adv_ui;
+    use crate::live::logcat_advanced as adv_ui;
     let adv = adv_ui::AdvState::new();
     if let Some(d) = draft(w, n) {
         adv.load(&d.logcat_advanced);
@@ -238,7 +238,7 @@ pub(super) fn default_app(w: Ws, n: &str) -> View {
                     let have = draft(w, &name).map(|d| d.apps()).unwrap_or_default();
                     let rest: Vec<String> = all.into_iter().filter(|a| !have.contains(a)).collect();
                     let mut found = view().flex_row().flex_wrap().gap_1().test_id("set-adb-app-found");
-                    for app in crate::devices::adb_tab::suggestions(&rest, &typed.get(), APPS_SUGGESTED) {
+                    for app in crate::devices::adb_app::suggestions(&rest, &typed.get(), APPS_SUGGESTED) {
                         let (add, a) = (add_pick.clone(), app.clone());
                         found = found.child(
                             row_btn()

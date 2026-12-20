@@ -4,6 +4,7 @@
 //! ([`Clash`]), and the walk of a recursive Delete.
 
 use super::*;
+use crate::files::paths::now_ms;
 use super::files_view::{free_local, keep_both_name, local_name};
 use std::cell::Cell;
 use std::collections::VecDeque;

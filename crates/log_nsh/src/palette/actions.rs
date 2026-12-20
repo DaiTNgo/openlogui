@@ -1,0 +1,57 @@
+//! What the palette does: open, close, run a command, jump to a setting.
+
+use super::*;
+
+pub fn open(w: Ws) {
+    let p = w.palette;
+    w.close_picker();
+    p.q.set(String::new());
+    p.sel.set(0);
+    p.open.set(true);
+}
+
+/// Closing forgets what was typed.
+pub fn close(w: Ws) {
+    w.palette.open.set(false);
+    w.palette.q.set(String::new());
+}
+
+pub(super) fn toggle(w: Ws) {
+    if w.palette.open.get() { close(w) } else { open(w) }
+}
+
+/// Runs `c` from the palette: it closes, and `c` becomes the newest of Recently used.
+pub fn run(w: Ws, c: &Command) {
+    close(w);
+    let mut r = w.palette.recent.get();
+    r.retain(|id| *id != *c.id);
+    r.insert(0, c.id.to_string());
+    r.truncate(MAX_RECENT);
+    save_recent(&r);
+    w.palette.recent.set(r);
+    // What it could not do, it said (or there was nothing to say).
+    let _ = c.call(&Ctx::shown(w));
+}
+
+/// Opens the Settings tab where `to` says.
+pub fn to_settings(w: Ws, to: SettingsJump) {
+    close(w);
+    w.palette.jump.set(Some(to));
+    w.show_page(Page::Settings);
+}
+
+fn run_row(w: Ws, r: &Row) {
+    match r {
+        Row::Cmd(c, _) => run(w, c),
+        Row::Set(s, _) => to_settings(w, SettingsJump::Setting(s.key)),
+        Row::Head(_) => {}
+    }
+}
+
+pub(super) fn run_selected(w: Ws) {
+    let (rows, _, _) = rows(w);
+    let pick = pickable(&rows);
+    if let Some(r) = pick.get(w.palette.sel.get()).or(pick.first()) {
+        run_row(w, &r.clone());
+    }
+}

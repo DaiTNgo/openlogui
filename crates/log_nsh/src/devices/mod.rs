@@ -12,8 +12,8 @@
 //! in a signal (reply channels, the Shell's input, its output so far, the
 //! Terminal) is in a thread-local [`Side`] per Device.
 
-pub mod adb_server_ui;
-pub mod adb_tab;
+pub mod adb_app;
+pub mod adb_server;
 pub mod add_dialog;
 pub mod browser;
 mod bugreport;
@@ -69,4 +69,3 @@ pub use fileops::*;
 pub use list::*;
 pub use shell::*;
 pub use actions::*;
-pub use crate::files::paths::now_ms;

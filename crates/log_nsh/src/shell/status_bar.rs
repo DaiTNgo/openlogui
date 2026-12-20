@@ -68,7 +68,7 @@ fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
             .rounded_md()
             .label(if error { "Errors — go to the next one" } else { "Warnings — go to the next one" })
             .on_press(move || {
-                let _ = crate::palette::jump_marked(&crate::palette::ctx::Ctx::shown(w), if error { crate::files::reading::ERROR_MARK } else { crate::files::reading::WARN_MARK }, true);
+                let _ = crate::view::nav::jump_marked(&crate::palette::ctx::Ctx::shown(w), if error { crate::files::reading::ERROR_MARK } else { crate::files::reading::WARN_MARK }, true);
             })
             .test_id(if error { "errors" } else { "warnings" })
             .child({

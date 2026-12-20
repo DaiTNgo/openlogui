@@ -17,7 +17,7 @@
 
 use crate::filter::compute::Rule;
 use crate::focus::tabs::FTab;
-use crate::hl_template::{FormatKey, HlRule, Source, SpaceHighlights, same_list};
+use log_core::hl_template::{FormatKey, HlRule, Source, SpaceHighlights, same_list};
 use log_core::hl_template_store::HighlightTemplateStore;
 use crate::marks::kept::Saved;
 use crate::spaces::timeline::Space;
@@ -1450,14 +1450,14 @@ mod tests {
         vec![rule(2, "timeout", colors[1], true), rule(1, "payment", colors[0], false), rule(3, "odd", 0x123456, true)]
     }
 
-    fn texts_colors_ids(h: &SpaceHighlights, store: &HighlightTemplateStore) -> (Vec<String>, Vec<crate::hl_template::TemplateColor>, Vec<u64>) {
+    fn texts_colors_ids(h: &SpaceHighlights, store: &HighlightTemplateStore) -> (Vec<String>, Vec<log_core::hl_template::TemplateColor>, Vec<u64>) {
         let r = h.rules(store);
         (r.iter().map(|r| r.text.clone()).collect(), r.iter().map(|r| r.color).collect(), r.iter().map(|r| r.id).collect())
     }
 
     #[test]
     fn highlights_are_kept_with_their_log_space_and_the_file_has_no_project_rules() {
-        use crate::hl_template::TemplateColor;
+        use log_core::hl_template::TemplateColor;
         let mut store = HighlightTemplateStore::default();
         let mut e = SpaceEntry::new(1, "a".into(), SpaceKind::Static, ViewState::default());
         e.highlights = SpaceHighlights::from_legacy(&project_rules());
@@ -1486,7 +1486,7 @@ mod tests {
 
     #[test]
     fn a_version_1_file_gives_each_log_space_its_own_copy_of_the_projects_rules() {
-        use crate::hl_template::TemplateColor;
+        use log_core::hl_template::TemplateColor;
         let mut store = HighlightTemplateStore::default();
         let f = SpacesFile::from_json_in(&v1_file(2, &project_rules()), &mut store).unwrap();
         assert_eq!(f.version, SPACES_VERSION);
@@ -1516,7 +1516,7 @@ mod tests {
 
     #[test]
     fn a_version_1_file_with_no_log_space_makes_its_rules_a_template_under_auto_detect() {
-        use crate::hl_template::TemplateColor;
+        use log_core::hl_template::TemplateColor;
         let mut store = HighlightTemplateStore::default();
         let f = SpacesFile::from_json_in(&v1_file(0, &project_rules()), &mut store).unwrap();
         assert!(f.spaces.is_empty() && f.rules.is_empty());

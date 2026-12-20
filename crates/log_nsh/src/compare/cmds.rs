@@ -3,6 +3,7 @@
 
 use crate::palette::args::{Arg, ArgKind};
 use crate::palette::ctx::Ctx;
+use crate::palette::Command;
 use crate::spaces::entry::{CompareSide, CompareSpec, StartKeyword};
 use crate::ws::*;
 use serde_json::{Value, json};
@@ -75,4 +76,14 @@ pub fn previous(cx: &Ctx) -> Result<Value, String> {
     let id = shown_tab(cx)?;
     super::step(cx.w, id, false);
     Ok(Value::Null)
+}
+
+/// New…, Next Difference, Previous Difference.
+pub fn commands() -> Vec<Command> {
+    vec![
+        // Compare: two Runs of a Log Space side by side. New… asks (the picker) unless it is given arguments.
+        Command { asks: true, args: crate::compare::cmds::NEW_ARGS, ..Command::view("compare.new", "Compare", "New…", crate::compare::cmds::new) },
+        Command::view("compare.next", "Compare", "Next Difference", crate::compare::cmds::next),
+        Command::view("compare.previous", "Compare", "Previous Difference", crate::compare::cmds::previous),
+    ]
 }

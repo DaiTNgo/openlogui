@@ -4,3 +4,4 @@
 //!
 pub(crate) mod tabs;
 pub mod patterns;
+pub(crate) mod cmds;

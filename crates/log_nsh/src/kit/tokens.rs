@@ -16,7 +16,7 @@
 //!
 //! [`to_tokens`] / [`names_of`] are NOT how a theme is shown any more. They are the Zed importer's:
 //! they give a Zed theme file the user dropped in the themes folder its nsh Tokens in memory, they are
-//! what the generator of the built-in files (`tests/gen_themes.rs`) converts with, and they build the
+//! what the generator of the built-in files (`tests/views/kit_themes_gen.rs`) converts with, and they build the
 //! [`Palette`] of an engine-free test from a `log_core::zed_theme::Tokens`.
 //! - Engine-thread reads, in nsh's own syntax and no wrapper (they subscribe): `nsh_base::theme().muted_foreground`
 //!   for a shadcn name (the typed `AdaptiveColor` fields, `theme().selection()` for the selection),

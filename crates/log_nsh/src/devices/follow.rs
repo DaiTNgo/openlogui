@@ -1,6 +1,7 @@
 //! Devices: Follow and Open a copy of files, Logcat, Install.
 
 use super::*;
+use crate::files::paths::now_ms;
 
 /// Follow: the files are followed live, in a new Live Log Space (`live`).
 /// Open a copy: they are copied to this computer, then open as one Static
@@ -91,7 +92,7 @@ pub const LOGCAT_KEY: &str = "logcat";
 pub fn logcat_spec(w: Ws, name: &str) -> Option<device::LogcatSpec> {
     let d = w.dev.get(name)?;
     let app = w.dev.rt_with(name, |rt| rt.adb.app.clone());
-    Some(adb_tab::logcat_of(&d, &app))
+    Some(adb_app::logcat_of(&d, &app))
 }
 
 /// A press on the Logcat row, as a file manager's on a file: a click selects

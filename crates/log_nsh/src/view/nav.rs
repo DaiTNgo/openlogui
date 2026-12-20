@@ -21,7 +21,9 @@ use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use serde_json::Value;
+use crate::files::reading::{ERROR_MARK, GoTo, clock, fmt_clock, parse_go_to};
+use crate::palette::args::{Arg, ArgKind};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 /// How far up a row looks for the line it is measured from (a long stack
@@ -164,6 +166,129 @@ pub fn gap_mark(label: String, n: usize) -> View {
                 .bg(theme().background)
                 .child(text(label).font_family(sans()).text_xs().line_height(px(font::TEXT_XS)).text_color(theme().faint())),
         )
+}
+
+// ----- Go to Time, Next Error / Warning ----------------------------------------
+
+/// What Go to Time takes instead of its field.
+pub(crate) const GO_TO_TIME_ARGS: &[Arg] = &[Arg::required("time", ArgKind::Time, "A time of the log, as the Go to Time field takes it: 10:42, 10:42:07, 2026-12-08 10:42, or -15m back from the newest line.")];
+
+/// Go to Time: selects the first line at or after `time` (never narrows).
+/// Without it (a Shortcut, the Command Palette) the field takes the
+/// keyboard; its Enter calls this again with what was typed. On screen, the
+/// field empties and the status bar says where it went, with Undo.
+pub fn go_to_time(cx: &Ctx) -> Result<Value, String> {
+    let Some(typed) = cx.text("time").map(|t| t.trim().to_string()) else {
+        let w = cx.window()?;
+        // After the palette's field lets the focus go.
+        let field = w.gt_field;
+        set_timeout(std::time::Duration::from_millis(30), move || field.focus());
+        return Ok(Value::Null);
+    };
+    let v = cx.tab_view()?;
+    let sp = v.file.get_untracked().ok_or(NO_LOG)?;
+    let span = sp.space.stats.first_ms.zip(sp.space.stats.last_ms);
+    let target = match parse_go_to(&typed, span.map(|(_, last)| last)) {
+        GoTo::At(t) if span.is_some_and(|(a, b)| t >= a && t <= b) => t,
+        GoTo::At(_) => {
+            return Err(match span {
+                Some((a, b)) => format!("{typed} is outside this view: it spans {} – {}", fmt_clock(a), fmt_clock(b)),
+                None => "this view has no times".to_string(),
+            });
+        }
+        GoTo::Bad => return Err(format!("\"{typed}\" is not a time: try 10:42, 10:42:07, 2026-12-08 10:42 or -15m")),
+        GoTo::Empty => return Err("missing `time`".to_string()),
+    };
+    let f = sp.space.clone();
+    let cx = cx.clone();
+    v.owner.run(|| {
+        spawn(async move {
+            let f2 = f.clone();
+            let Ok(Some((n, ts))) = blocking(move || f.first_at_or_after(target)).await else { return };
+            let prev = v.selected.get_untracked();
+            cx.show_line(n);
+            let Ok(w) = cx.window() else { return };
+            // The field empties when it held this time (it is the user's).
+            if w.gt_q.with_untracked(|q| q.trim() == typed) {
+                w.gt_q.set(String::new());
+            }
+            // The clock part of what was typed (`2026-12-08 10:06` -> `10:06`); a relative `-15m` always says where it landed.
+            let typed_clock = typed.rsplit([' ', 'T']).next().unwrap_or(&typed);
+            let after = if !typed.starts_with('-') && clock(&ts).starts_with(typed_clock) { String::new() } else { format!(" — first line after {}", fmt_clock(target)) };
+            let src = f2.raw(n).map(|(_, src)| src).unwrap_or_default();
+            w.did(format!("Went to {ts} · {src}{after}"), crate::view::Undo::Line(prev));
+        })
+    });
+    Ok(json!({ "time": fmt_clock(target) }))
+}
+
+/// Selects the next (or previous) Error or Fatal line after the selected one.
+pub(crate) fn jump_error(cx: &Ctx, forward: bool) -> Result<Value, String> {
+    jump_marked(cx, ERROR_MARK, forward)
+}
+
+/// Selects the next (or previous) line with the marker `mark` (Error, or
+/// Warn) after the selected one of the View of `cx`: the status bar's
+/// counts, and Next Error. Looked for off the UI thread, under the View's
+/// owner (a tab closed meanwhile selects nothing).
+pub fn jump_marked(cx: &Ctx, mark: u32, forward: bool) -> Result<Value, String> {
+    let word = if mark == ERROR_MARK { "error" } else { "warning" };
+    let v = cx.tab_view()?;
+    let sp = v.file.get_untracked().ok_or(NO_LOG)?;
+    let from = v.selected.get_untracked();
+    let cx = cx.clone();
+    // With a Filter on, the next one is the next the Filter lets through (the count in the status bar is of those).
+    let pass = v.passing.get_untracked().filter(|p| p.space == sp.key()).and_then(|p| match p.rows {
+        log_core::filter::FilterPass::Rows(r) => Some(r),
+        log_core::filter::FilterPass::All { .. } => None,
+    });
+    v.owner.run(|| spawn(async move {
+        let f = sp.space.clone();
+        let found = blocking(move || {
+            const CHUNK: usize = 4096;
+            if let Some(rows) = pass {
+                let want = if mark == ERROR_MARK { 2 } else { 1 };
+                return if forward {
+                    let start = rows.partition_point(from.map_or(0, |n| n + 1));
+                    (start..rows.len()).filter_map(|i| rows.get(i)).find(|r| f.level_at(*r) == want)
+                } else {
+                    let end = rows.partition_point(from.unwrap_or(f.len()).min(f.len()));
+                    (0..end).rev().filter_map(|i| rows.get(i)).find(|r| f.level_at(*r) == want)
+                };
+            }
+            if forward {
+                let mut at = from.map_or(0, |n| n + 1);
+                while at < f.len() {
+                    let rows = f.parsed(at, CHUNK);
+                    if let Some(i) = rows.iter().position(|r| r.marker == Some(mark)) {
+                        return Some(at + i);
+                    }
+                    at += rows.len().max(1);
+                }
+                None
+            } else {
+                // A chunk at a time, as forward: a row read alone reads only it.
+                let mut end = from.unwrap_or(f.len()).min(f.len());
+                while end > 0 {
+                    let at = end.saturating_sub(CHUNK);
+                    let rows = f.parsed(at, end - at);
+                    if let Some(i) = rows.iter().rposition(|r| r.marker == Some(mark)) {
+                        return Some(at + i);
+                    }
+                    end = at;
+                }
+                None
+            }
+        })
+        .await;
+        match found {
+            Ok(Some(n)) => cx.show_line(n),
+            _ => {
+                cx.note(format!("No {word} {} this line", if forward { "after" } else { "before" }));
+            }
+        }
+    }));
+    Ok(Value::Null)
 }
 
 #[cfg(test)]

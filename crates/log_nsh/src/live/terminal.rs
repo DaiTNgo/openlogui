@@ -11,7 +11,7 @@
 //!
 //! This module is the logic: making one, opening it again, naming it, what
 //! typing does, the lifecycle. The floating panel and the Terminal button are
-//! in [`super::terminal_ui`].
+//! in [`super::terminal_panel`].
 
 use super::held::LiveFile;
 use log_core::device::Follow;
@@ -90,7 +90,7 @@ pub(super) fn source(folder: Option<&str>, start_now: bool) -> SourceHandle {
 pub fn make(w: Ws) -> Option<u64> {
     let name = crate::spaces::timeline::numbered(NAME, &w.names_taken());
     let id = super::follow_open(w, LOCAL_DEVICE, vec![(Follow::Terminal, None)], None, Some(name), Vec::new(), true, |_, _| Ok(source(None, true)))?;
-    super::terminal_ui::show(w, true);
+    super::terminal_panel::show(w, true);
     Some(id)
 }
 

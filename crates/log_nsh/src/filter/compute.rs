@@ -6,7 +6,7 @@
 //! in [`FilterHl::passing`] for the Focus Pane. A Highlight Rule paints the
 //! background of every row it matches.
 
-use crate::hl_template::{FormatKey, SpaceHighlights};
+use log_core::hl_template::{FormatKey, SpaceHighlights};
 use log_core::hl_template_store::{self as templates, HighlightTemplateStore};
 use crate::ws::{TabView, Undo, Ws};
 

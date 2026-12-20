@@ -99,7 +99,7 @@ fn device_arg(c: &Command, args: &Value) -> Option<String> {
 /// runs over MCP, and ⌃` (`terminal.toggle`) does not when it would reach one
 /// (openspec `terminal-log-space`, task 5.3).
 fn log_terminal_refusal(w: Ws, id: &str) -> Result<(), String> {
-    if crate::live::terminal::is_log_terminal_command(id) || (id == "terminal.toggle" && crate::live::terminal_ui::is_here(w)) {
+    if crate::live::terminal::is_log_terminal_command(id) || (id == "terminal.toggle" && crate::live::terminal_panel::is_here(w)) {
         return Err(crate::live::terminal::NOT_FOR_AGENTS.to_string());
     }
     Ok(())
@@ -643,7 +643,7 @@ mod tests {
         read(&mut app, |w| w.close_page(&Page::Settings));
         assert!(read(&mut app, |w| crate::live::terminal::make(w).is_some()), "a Terminal Log Space opened");
         settle(&mut app, 600);
-        assert!(read(&mut app, crate::live::terminal_ui::is_here), "the Terminal Log Space shows");
+        assert!(read(&mut app, crate::live::terminal_panel::is_here), "the Terminal Log Space shows");
         let registered: Vec<String> = read(&mut app, |w| w.palette.commands().with_untracked(|v| v.iter().map(|c| c.id.to_string()).filter(|id| crate::live::terminal::is_log_terminal_command(id)).collect()));
         let mut want: Vec<String> = crate::live::terminal::COMMANDS.iter().map(|s| s.to_string()).collect();
         let mut got = registered;

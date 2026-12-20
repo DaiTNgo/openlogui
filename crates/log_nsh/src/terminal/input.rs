@@ -1,5 +1,5 @@
 //! The parts the Device Terminal ([`crate::terminal`]) and the Log Terminal's
-//! panel ([`crate::live::terminal_ui`]) share (openspec `terminal-log-space`,
+//! panel ([`crate::live::terminal_panel`]) share (openspec `terminal-log-space`,
 //! task 4.2a): the one-line field with its look, and the Stop button. Each
 //! keeps its own state (what is typed, the history, the chips): the Device
 //! Terminal runs lines on a Device, the Log Terminal sends them to a shell on

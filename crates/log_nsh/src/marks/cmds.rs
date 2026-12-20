@@ -61,3 +61,17 @@ fn bookmark(cx: &Ctx, to_last: bool) -> Result<Value, String> {
     cx.w.bookmark_rows_in(space, &[row], to_last, cx.actor.as_deref());
     Ok(json!({ "row": row }))
 }
+
+/// Bookmark and Marker, with `args` (agent-group-mcp 5.5, 5.6).
+pub fn agent_commands() -> Vec<Command> {
+    use crate::view::cmds as vc;
+    vec![
+        vc::agent("bookmark.create", "Bookmark", "Create", vc::CREATE, vc::create_bookmark),
+        vc::agent("bookmark.add_rows", "Bookmark", "Add Rows", vc::ADD_ROWS, vc::add_rows),
+        vc::agent("bookmark.rename_list", "Bookmark", "Rename List", vc::RENAME_LIST, vc::rename_list),
+        vc::agent("bookmark.close_list", "Bookmark", "Close List", vc::LIST_ARGS, vc::close_list),
+        vc::agent("bookmark.switch_list", "Bookmark", "Switch List", vc::LIST_ARGS, vc::switch_list),
+        vc::agent("marker.paint", "Marker", "Paint", vc::PAINT, vc::paint_marker),
+        vc::agent("marker.remove", "Marker", "Remove", vc::UNPAINT, vc::remove_marker),
+    ]
+}

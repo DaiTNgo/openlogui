@@ -229,7 +229,7 @@ fn apply(w: Ws, name: &str, now: HubState, reached: &mut bool) -> bool {
                 if rt.conn != Conn::Lost {
                     log::warn!("device connection lost: browser of Device {name} does not answer: {error}");
                     rt.conn = Conn::Lost;
-                    rt.lost_at = format!("{} UTC", crate::files::reading::fmt_clock(super::now_ms() % 86_400_000));
+                    rt.lost_at = format!("{} UTC", crate::files::reading::fmt_clock(crate::files::paths::now_ms() % 86_400_000));
                     rt.retries = 0;
                 }
                 rt.error = error;

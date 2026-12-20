@@ -20,7 +20,7 @@
 use nsh_icon_lucide::Lucide;
 use crate::kit::colors;
 use crate::formats;
-use crate::hl_template::{FormatKey, Template, TemplateId};
+use log_core::hl_template::{FormatKey, Template, TemplateId};
 use log_core::hl_template_store as store;
 use crate::kit::*;
 use nsh_base::{collapsible, theme};
