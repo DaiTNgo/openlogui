@@ -20,53 +20,125 @@ pub const ROW_H: f32 = 22.0;
 const PLUS_ICON: f32 = 11.0;
 /// The mark triangle in the gutter: smaller than any `font` step, so it stays a glyph beside the number.
 const TRI_SIZE: f32 = 7.0;
-const BLOCK: usize = 64;
+/// The lines read together by their place in a list: a screen of rows is a
+/// read or two, not one per row.
+pub(crate) const BLOCK: usize = 64;
 
 /// How many blocks are kept: a screen of rows lies over two of them, and
 /// the rows drawn ahead of a scroll over one more at either end.
 const BLOCKS: usize = 4;
 
-/// The aligned blocks of parsed rows of one space last read, so a screen of
-/// rows is a read or two, not one per row, and drawing the rows on screen
-/// again (another line selected, a scroll back) reads nothing.
+/// How many lines are kept read.
+pub(crate) const KEPT: usize = BLOCKS * BLOCK;
+
+/// The parsed lines of one space last read: the one cache of the Main View's
+/// rows and of a Focus Tab's (`row_list`), so a screen of rows is a read or
+/// two, not one per row, and drawing the rows on screen again (another line
+/// selected, a scroll back, the next Find hit) reads nothing. By line, not by
+/// place in the list: the Bottom View's list changes with Search, Filter and
+/// Find, its lines do not; the Main View's place is its line.
 #[derive(Default)]
 pub(crate) struct Cache {
-    /// The build read: a Live batch keeps it (rows added at the end), a
-    /// build from scratch not.
+    /// The build read: a Live batch keeps it (its lines are the same at the
+    /// same rows), a build from scratch not.
     build: Build,
-    /// How many rows the build read had.
-    len: usize,
-    /// Each block's first row and its rows, the one last used at the end.
-    blocks: Vec<(usize, Vec<ParsedRow>)>,
+    /// Each line kept, parsed and as stored (`ParsedRow::raw`).
+    lines: Vec<Kept>,
+    /// Counts the uses: a line's `used` says how long ago it was last used.
+    tick: u64,
 }
 
-/// Row `n` of `sp` (None past its end), read with its block if it is not kept.
-pub(crate) fn with_row<T>(cache: &Mutex<Cache>, sp: &SharedSpace, n: usize, f: impl FnOnce(Option<&ParsedRow>) -> T) -> T {
+struct Kept {
+    line: usize,
+    used: u64,
+    row: ParsedRow,
+}
+
+impl Cache {
+    fn find(&self, n: usize) -> Option<usize> {
+        self.lines.iter().position(|k| k.line == n)
+    }
+
+    /// How many lines are held (for tests).
+    #[cfg(test)]
+    pub(crate) fn held(&self) -> usize {
+        self.lines.len()
+    }
+}
+
+/// The lines of the block of the list that holds place `at`, of a list of
+/// `count` places whose line at a place is `line_at`.
+pub(crate) fn block_lines(at: usize, count: usize, line_at: impl Fn(usize) -> Option<usize>) -> Vec<usize> {
+    let start = at / BLOCK * BLOCK;
+    (start..(start + BLOCK).min(count)).filter_map(line_at).collect()
+}
+
+/// The lines of the block of place `at` of a list whose lines are `lines`.
+pub(crate) fn block_of(lines: &[usize], at: usize) -> Vec<usize> {
+    let start = at / BLOCK * BLOCK;
+    lines.get(start..(start + BLOCK).min(lines.len())).unwrap_or_default().to_vec()
+}
+
+/// Row `n` of `sp` (None past its end), read with the lines of its block (the
+/// ones around it in the list: `near`) if it is not kept; in a list whose
+/// place is its line, `with_row`.
+pub(crate) fn with_row_near<T>(cache: &Mutex<Cache>, sp: &SharedSpace, n: usize, near: impl FnOnce() -> Vec<usize>, f: impl FnOnce(Option<&ParsedRow>) -> T) -> T {
+    let len = sp.space.len();
+    if n >= len {
+        return f(None);
+    }
     let mut c = cache.lock().unwrap();
-    let start = n / BLOCK * BLOCK;
     if c.build != sp.build() {
         c.build = sp.build();
-        c.blocks.clear();
-    } else if c.len != sp.space.len() {
-        // Rows added at the end (a Live batch): the rows kept stay; a block
-        // cut at the old end is read again.
-        c.blocks.retain(|(_, rows)| rows.len() == BLOCK);
+        c.lines.clear();
     }
-    c.len = sp.space.len();
-    match c.blocks.iter().position(|(at, _)| *at == start) {
-        Some(i) => {
-            // To the end, the others keeping their order: the first is the one used longest ago.
-            let b = c.blocks.remove(i);
-            c.blocks.push(b);
-        }
+    c.tick += 1;
+    let at = match c.find(n) {
+        Some(at) => at,
         None => {
-            if c.blocks.len() == BLOCKS {
-                c.blocks.remove(0);
+            // Not the ones kept; `n` last, so it is the one last used.
+            let mut want: Vec<usize> = near().into_iter().filter(|&m| m != n && m < len && c.find(m).is_none()).collect();
+            want.push(n);
+            let mut sorted = want.clone();
+            sorted.sort_unstable();
+            sorted.dedup();
+            // The lines side by side are one read.
+            let mut read: Vec<(usize, ParsedRow)> = Vec::with_capacity(sorted.len());
+            let mut k = 0;
+            while k < sorted.len() {
+                let mut e = k + 1;
+                while e < sorted.len() && sorted[e] == sorted[e - 1] + 1 {
+                    e += 1;
+                }
+                for (j, r) in sp.space.parsed(sorted[k], e - k).into_iter().enumerate() {
+                    read.push((sorted[k] + j, r));
+                }
+                k = e;
             }
-            c.blocks.push((start, sp.space.parsed(start, BLOCK)));
+            for m in want {
+                let r = read.iter().position(|(l, _)| *l == m).map(|p| read.swap_remove(p).1).unwrap_or_default();
+                c.tick += 1;
+                let used = c.tick;
+                c.lines.push(Kept { line: m, used, row: r });
+            }
+            // The ones used longest ago go; `n`, the last, stays.
+            while c.lines.len() > KEPT {
+                let oldest = c.lines.iter().enumerate().min_by_key(|(_, k)| k.used).map(|(i, _)| i).expect("a line is kept");
+                c.lines.swap_remove(oldest);
+            }
+            c.find(n).expect("line just kept")
         }
-    }
-    f(c.blocks.last().and_then(|(_, rows)| rows.get(n - start)))
+    };
+    let used = c.tick;
+    c.lines[at].used = used;
+    f(Some(&c.lines[at].row))
+}
+
+/// Row `n` of `sp` (None past its end), read with its aligned block if it is
+/// not kept (a list whose place is its line: the Main View's).
+#[cfg(test)]
+pub(crate) fn with_row<T>(cache: &Mutex<Cache>, sp: &SharedSpace, n: usize, f: impl FnOnce(Option<&ParsedRow>) -> T) -> T {
+    with_row_near(cache, sp, n, || block_lines(n, sp.space.len(), Some), f)
 }
 
 /// The test ids of a row's parts (`row-N`, `gutter-N`, `cell-time-N`,
@@ -650,16 +722,13 @@ pub(crate) fn at_or(known: Option<usize>, last: bool) -> CellAt {
 
 /// What a Focus Tab line needs on top of a Main View line (`parsed_row`'s
 /// `pane`): its place in the list apart from its line, the pane's gutter
-/// (ids `fp-`), whether it continues the line above (a stack trace line:
-/// "_" in every column but MESSAGE, which shows the whole stored line), and
-/// the tab's Find, painted over Search's Matches. The ids and cell names a
+/// (ids `fp-`), and the tab's Find, painted over Search's Matches. The ids and cell names a
 /// Focus line has are `fp-` ones (tests and selections rely on them).
 #[derive(Clone, Copy)]
 pub(crate) struct PaneRow<'a> {
     /// The place of the line in the pane's list.
     pub at: usize,
     pub gutter: Gutter,
-    pub cont: bool,
     pub find: Option<&'a Compiled>,
     /// The line holds the find ↑↓ stands on.
     pub find_here: bool,
@@ -672,7 +741,7 @@ pub(crate) struct PaneRow<'a> {
 pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout: &[ViewCol], hl: Option<&Compiled>, look: Look, pane: Option<PaneRow<'_>>) -> View {
     let selected = g.current;
     let in_pane = pane.is_some();
-    let cont = pane.is_some_and(|p| p.cont);
+    let cont = r.cont;
     let finds = match pane {
         Some(p) => Finds { find: p.find, here: p.find_here, named: true },
         None => Finds::default(),
@@ -722,7 +791,7 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
     let (number, gap) = gutter_number(w, n, in_pane);
     let lead = match pane {
         Some(p) => gutter(w, p.gutter, p.at, n, number, gap, if cont { None } else { r.marker }, g),
-        None => gutter(w, Gutter::grid(w), n, n, number, gap, r.marker, g),
+        None => gutter(w, Gutter::grid(w), n, n, number, gap, if cont { None } else { r.marker }, g),
     };
     let mut row = view()
         .h(px(look.row_h))
@@ -1095,82 +1164,218 @@ pub(crate) fn vbar_over(target: ElementRef, id: &str, label: &'static str) -> Vi
 
 /// The Parsed View: every row of the space shown, read a block at a time.
 pub fn grid(w: Ws) -> impl IntoElement {
-    let Ws { file, selected, list, .. } = w;
-    let line_count = move || w.line_count();
+    row_list(w, ListKind::Main, w.hscroll_w)
+}
+
+/// Which of the two lists of lines `row_list` makes: the Main View's, or the
+/// open Focus Tab's in the Bottom View. They are one list: every row, its
+/// cache, its look and its redraws are the same code, so a fix to one is a fix
+/// to both. What tells them apart is here (a few lines each), and in
+/// `row_list` where it says `main`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ListKind {
+    Main,
+    Bottom,
+}
+
+impl ListKind {
+    /// How many places the list has (tracked).
+    fn count(self, w: Ws) -> usize {
+        match self {
+            ListKind::Main => w.line_count(),
+            ListKind::Bottom => w.fp.shown.with(|v| v.len()),
+        }
+    }
+
+    /// The line at place `at` of the list (tracked): the Main View's is its
+    /// place; the Bottom View's are the lines that pass Search and Filter.
+    fn line(self, w: Ws, at: usize) -> Option<usize> {
+        match self {
+            ListKind::Main => Some(at),
+            ListKind::Bottom => w.fp.shown.with(|v| v.get(at).copied()),
+        }
+    }
+
+    /// Whether Search's Matches are painted in this list (the Bottom View's:
+    /// the Setting Search Highlight).
+    fn search_on(self) -> fn(Ws) -> bool {
+        match self {
+            ListKind::Main => |_| true,
+            ListKind::Bottom => crate::focus_pane::search_highlight,
+        }
+    }
+
+    /// The lines of the block of place `at`, read with line `n` (not tracked).
+    fn near(self, w: Ws, at: usize, n: usize, len: usize) -> Vec<usize> {
+        match self {
+            ListKind::Main => block_lines(n, len, Some),
+            ListKind::Bottom => w.fp.shown.with_untracked(|v| block_of(v, at)),
+        }
+    }
+
+    /// A click on the text of line `n`. In the Main View it only changes the
+    /// line the Inspector shows (the lines selected in the gutter stay) and
+    /// the keyboard is there (⌘F goes to Search); in a Focus Tab the Main
+    /// View goes to the line too.
+    fn press(self, w: Ws, n: usize) {
+        match self {
+            ListKind::Main => {
+                w.fp.keys_here.set(false);
+                w.selected.set(Some(n));
+            }
+            ListKind::Bottom => {
+                w.fp.from_pane.set(true);
+                w.fp.keys_here.set(true);
+                w.show_line(n);
+            }
+        }
+    }
+
+    fn menu(self, w: Ws, n: usize, e: &ContextMenuEvent) {
+        if self == ListKind::Bottom && !w.marks.lines.with_untracked(|v| v.contains(&n)) {
+            w.fp.sel.set(vec![n]);
+        }
+        w.lines_menu(n, e.page_position)
+    }
+
+    fn row_id(self, n: usize) -> String {
+        match self {
+            ListKind::Main => format!("row-{n}"),
+            ListKind::Bottom => format!("fp-row-{}", n + 1),
+        }
+    }
+
+    fn element(self, w: Ws) -> ElementRef {
+        match self {
+            ListKind::Main => w.list,
+            ListKind::Bottom => w.fp.list,
+        }
+    }
+
+    fn test_id(self) -> &'static str {
+        match self {
+            ListKind::Main => "grid",
+            ListKind::Bottom => "fp-list",
+        }
+    }
+}
+
+/// The lines of a log as a virtual list, a row per place: the Main View's
+/// (`ListKind::Main`, every line of the space) and a Focus Tab's
+/// (`ListKind::Bottom`, the lines that pass Search and Filter). `hscroll_w`:
+/// the width of the view that scrolls sideways, for the room the horizontal bar needs.
+pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl IntoElement {
+    let Ws { file, fp, .. } = w;
+    let main = kind == ListKind::Main;
     let cache = Arc::new(Mutex::new(Cache::default()));
     // The memos every row reads (`ListMemos`, `RowMemos`), and the Time Gap's setting.
-    let list_memos = ListMemos::new(w, |_| true);
+    let list_memos = ListMemos::new(w, kind.search_on());
     let gap_s = computed(move || w.set.prefs.with(|p| p.number("timeGap")));
+    // What the Find paints (a Focus Tab's), as a memo of what it was compiled from: a Live
+    // batch that compiles it again draws only the rows it changes.
+    let find = computed(move || crate::search::SameSearch(if main { None } else { fp.hits.with(|h| h.compiled.clone()) }));
     let look = Look::now(w);
     let row_h = look.row_h;
-    nsh_core::element::list(line_count, move |at| {
+    let list = nsh_core::element::list(move || kind.count(w), move |at| {
         let cache = cache.clone();
-        // A click on a line's text only changes the line the Inspector shows: the lines selected in the gutter stay.
+        // The row's line (None: it shows none), and what a Focus Tab's row
+        // also reads: whether it is the find ↑↓ stands on.
+        let line = computed(move || kind.line(w, at.index()));
+        let memos = RowMemos::new(w, move || line.get(), list_memos);
+        let find_here = computed(move || !main && line.get().is_some_and(|n| fp.find_at.get() == Some(n)));
+        // A Break above the row explains the quiet before it: no Time Gap then.
+        let brk = main.then(|| computed(move || crate::live::ui::row_break_text(w, at.index())));
         // A row under a Break (a rotated file, a connection back) is as tall as both.
         view()
             .min_h(px(row_h))
             .on_press(move || {
-                // The keyboard is in the Main View: ⌘F goes to Search.
-                w.fp.keys_here.set(false);
-                selected.set(Some(at.index()))
-            })
-            .on_context_menu(move |e: &ContextMenuEvent| w.lines_menu(at.index(), e.page_position))
-            .child({
-            let memos = RowMemos::new(w, move || Some(at.index()), list_memos);
-            // A Break above the row explains the quiet before it: no Time Gap then.
-            let brk = computed(move || crate::live::ui::row_break_text(w, at.index()));
-            dynamic(move || crate::probe::row(|| {
-            let n = at.index();
-            #[cfg(any(test, feature = "testing"))]
-            crate::probe::main_row(n);
-            if !memos.built() {
-                return view().h(px(row_h));
-            }
-            let Some(sp) = file.get_untracked() else { return view().h(px(row_h)) };
-            // A Scope change (or "Drop them now") draws the rows again: a line held outside it is muted at once.
-            w.scope_epoch.get();
-            let g = GutterState { current: memos.current.get(), kept: memos.kept.get() };
-            let layout = memos.layout.get();
-            let hl = memos.hl.get().0;
-            let paint = memos.paint.get();
-            let brk = crate::live::ui::break_of(n, brk.get());
-            let gap_s = gap_s.get();
-            let (row, gap) = with_row(&cache, &sp, n, |r| match r {
-                Some(r) => {
-                    let gap = if brk.is_none() { crate::view_nav::row_gap(&sp, n, r.time(), gap_s) } else { None };
-                    (parsed_row(w, n, r, g, &layout, hl.as_deref(), look, None), gap)
+                if let Some(n) = line.get_untracked() {
+                    kind.press(w, n)
                 }
-                None => (view().h(px(row_h)), None),
-            });
-            let row = with_ground(row, paint, g.current).row_id(|| format!("row-{n}"));
-            // The Time Gap: over the row's top edge, not a row of its own.
-            let row = match gap {
-                Some(label) => row.relative().child(crate::view_nav::gap_mark(label, n)),
-                None => row,
-            };
-            match brk {
-                Some(b) => view().child(b).child(row),
-                None => row,
-            }
-        }))})
+            })
+            .on_context_menu(move |e: &ContextMenuEvent| {
+                if let Some(n) = line.get_untracked() {
+                    kind.menu(w, n, e)
+                }
+            })
+            .child(dynamic(move || {
+                let build = || {
+                    let Some(n) = line.get() else { return view().h(px(row_h)) };
+                    #[cfg(any(test, feature = "testing"))]
+                    {
+                        if main {
+                            crate::probe::main_row(n);
+                        } else {
+                            crate::probe::focus_row(n);
+                        }
+                    }
+                    // The build, tracked through `build`: a Live batch that only adds rows does not draw it again.
+                    if !memos.built() {
+                        return view().h(px(row_h));
+                    }
+                    let Some(sp) = file.get_untracked() else { return view().h(px(row_h)) };
+                    let place = at.index();
+                    // A Scope change (or "Drop them now") draws the rows again: a line held outside it is muted at once.
+                    if main {
+                        w.scope_epoch.get();
+                    }
+                    let g = GutterState { current: memos.current.get(), kept: memos.kept.get() };
+                    let layout = memos.layout.get();
+                    let hl = memos.hl.get().0;
+                    let paint = memos.paint.get();
+                    let find = find.get().0;
+                    let find_here = find_here.get();
+                    let brk = brk.and_then(|b| crate::live::ui::break_of(n, b.get()));
+                    let gap_s = main.then(|| gap_s.get());
+                    let (row, gap) = with_row_near(&cache, &sp, n, || kind.near(w, place, n, sp.space.len()), |r| match r {
+                        Some(r) => {
+                            let gap = match gap_s {
+                                Some(gap_s) if brk.is_none() => crate::view_nav::row_gap(&sp, n, r.time(), gap_s),
+                                _ => None,
+                            };
+                            let pane = (!main).then(|| PaneRow { at: place, gutter: crate::focus_pane::pane_gutter(w, row_h), find: find.as_deref(), find_here });
+                            (parsed_row(w, n, r, g, &layout, hl.as_deref(), look, pane), gap)
+                        }
+                        None => (view().h(px(row_h)), None),
+                    });
+                    let row = with_ground(row, paint, g.current).row_id(|| kind.row_id(n));
+                    // The Time Gap: over the row's top edge, not a row of its own.
+                    let row = match gap {
+                        Some(label) => row.relative().child(crate::view_nav::gap_mark(label, n)),
+                        None => row,
+                    };
+                    match brk {
+                        Some(b) => view().child(b).child(row),
+                        None => row,
+                    }
+                };
+                if main { crate::probe::row(build) } else { build() }
+            }))
     })
     .estimated_item_size(px(row_h))
-    // Each row's line: in a Live Log Space, what stays the same while rows
-    // are merged in above it or older lines leave (`Space::row_key`), so the
-    // list keeps the line in view where it is (live-keep-place); elsewhere
-    // its place, as with no keys.
-    .key_at(move |n| file.with(|f| f.as_ref().and_then(|f| f.space.row_key(n))).map_or((0u64, n as i64), |(uid, seq)| (uid, seq)))
-    // The bar beside the view (`bar`) shows instead of the platform's indicator.
+    // The bar beside the view (`bar`, or `vbar_over` in a Focus Tab) shows instead of the platform's indicator.
     .scrollbar(false)
-    // A Live Log Space: Breaks above and below the rows; the view stays at
-    // the newest row as lines come, until the user scrolls up.
-    .header(crate::live::ui::top_break(w))
-    .footer(view().flex_none().child(crate::live::ui::bottom_break(w)).child(hbar_room(w, w.hscroll_w)))
+    // New lines (Live): while its last row shows, the list stays at its end
+    // (the newest line in sight); scrolled up, what shows stays where it is.
     .follow_end(px(row_h))
-    .on_viewable_items_change(move |e: &nsh_core::element::ViewableItems| crate::live::viewed(w, e.viewable))
     .size_full()
-    .element_ref(&list)
-    .test_id("grid")
+    .element_ref(&kind.element(w))
+    .test_id(kind.test_id());
+    if !main {
+        // Room for the horizontal bar under the last row (`hbar_room`).
+        return list.footer(hbar_room(w, hscroll_w));
+    }
+    list
+        // Each row's line: in a Live Log Space, what stays the same while rows
+        // are merged in above it or older lines leave (`Space::row_key`), so the
+        // list keeps the line in view where it is (live-keep-place); elsewhere
+        // its place, as with no keys.
+        .key_at(move |n| file.with(|f| f.as_ref().and_then(|f| f.space.row_key(n))).map_or((0u64, n as i64), |(uid, seq)| (uid, seq)))
+        // A Live Log Space: Breaks above and below the rows; the view stays at
+        // the newest row as lines come, until the user scrolls up.
+        .header(crate::live::ui::top_break(w))
+        .footer(view().flex_none().child(crate::live::ui::bottom_break(w)).child(hbar_room(w, hscroll_w)))
+        .on_viewable_items_change(move |e: &nsh_core::element::ViewableItems| crate::live::viewed(w, e.viewable))
 }
 
 /// The vertical rule of TIMESTAMP's right edge, drawn once over all of a view's
@@ -1506,9 +1711,8 @@ pub(crate) mod tests {
         // Down the whole space: never more than 4 blocks of 64 kept.
         for start in (0..1000).step_by(40) {
             screen(&cache, &sp, start..(start + 40).min(1000));
-            let c = cache.lock().unwrap();
-            assert!(c.blocks.len() <= BLOCKS, "{} blocks", c.blocks.len());
-            assert!(c.blocks.iter().all(|(_, r)| r.len() <= BLOCK));
+            let held = cache.lock().unwrap().held();
+            assert!(held <= KEPT, "{held} lines kept");
         }
         // Another build of the space: read again.
         let other = space_of("grid2", 1000);
@@ -1543,19 +1747,18 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_hit_keeps_the_others_in_the_order_last_used() {
+    fn a_miss_drops_the_lines_used_longest_ago() {
         let sp = space_of("grid_lru", 1000);
         let cache = Mutex::new(Cache::default());
-        // Blocks A, B, C, D read in that order, then A used again.
+        // Blocks A, B, C, D read in that order, then A's first line used again.
         for n in [0, 64, 128, 192, 0] {
             with_row(&cache, &sp, n, |_| ());
         }
-        let order = |c: &Mutex<Cache>| c.lock().unwrap().blocks.iter().map(|(at, _)| *at).collect::<Vec<_>>();
-        assert_eq!(order(&cache), vec![64, 128, 192, 0]);
-        // A miss drops B, the one used longest ago, not D.
+        // A miss (block E) drops 64 of the lines used longest ago: the rest of A, not D, not the line used again.
         with_row(&cache, &sp, 256, |_| ());
-        assert_eq!(order(&cache), vec![128, 192, 0, 256]);
         assert_eq!(screen(&cache, &sp, 192..256), 0);
+        assert_eq!(screen(&cache, &sp, 0..1), 0);
+        assert_eq!(screen(&cache, &sp, 1..64), 1);
     }
 
     #[test]
