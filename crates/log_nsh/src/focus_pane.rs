@@ -33,8 +33,7 @@
 
 use crate::cmd_args::{Arg, ArgKind};
 use crate::cmd_ctx::{Ctx, NO_LOG};
-use crate::file::ParsedRow;
-use crate::grid::{FrameIds, Gutter, GutterState, ListMemos, Look, PaneRow, RowId, RowMemos, parsed_row, with_ground};
+use crate::grid::{FrameIds, Gutter, ListKind};
 use crate::kit::*;
 use crate::marks::{Bookmark, FpTab};
 use crate::search::{Bad, Compiled, ScanStep, Scanner, position_text, wrap_step};
@@ -52,7 +51,7 @@ use serde_json::{Value, json};
 #[cfg(test)]
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 /// The most lines of a stack trace that follow their parent line.
 const MAX_TRACE: usize = 500;
@@ -1022,86 +1021,9 @@ fn go(w: Ws, n: usize) {
 }
 
 /// The pane's gutter: its list is `fp.shown`, with its own anchor, drag and hover.
-fn pane_gutter(w: Ws, row_h: f32) -> Gutter {
+pub(crate) fn pane_gutter(w: Ws, row_h: f32) -> Gutter {
     let fp = w.fp;
     Gutter { shown: Some(fp.shown), anchor: fp.anchor, drag: fp.drag, hover: fp.hover, row_h, pane: true }
-}
-
-// ----- the rows read ------------------------------------------------------------
-
-/// How many lines of the pane are kept read: as many as the Main View's
-/// blocks (4 of 64).
-const KEPT: usize = 4 * 64;
-/// The lines read together, by their place in the list: a screen of rows is
-/// a read or two, not two reads per row.
-const BLOCK: usize = 64;
-
-/// The lines of one space the pane read last, parsed and as stored, so
-/// drawing the rows on screen again (another line chosen, the next Find
-/// hit, a Search typed that keeps them) reads nothing. By line, not by
-/// place in the list: the list changes with Search, Filter and Find, its
-/// lines do not. The lines listed are seldom side by side (they pass a
-/// Search), so it keeps lines, not blocks of the space's rows: a block
-/// around each would read 64 rows to show one.
-#[derive(Default)]
-pub(crate) struct LinesRead {
-    /// The build read: a Live batch keeps it (its lines are the same at the same rows).
-    build: Build,
-    /// Each line kept and its rows, the one last used at the end.
-    lines: Vec<(usize, ParsedRow)>,
-}
-
-impl LinesRead {
-    fn find(&self, n: usize) -> Option<usize> {
-        self.lines.iter().rposition(|(m, ..)| *m == n)
-    }
-}
-
-/// Line `n` of `sp` (at place `i` of `shown`), parsed and as stored. Not
-/// kept: read with the lines of its block of the list not kept either, a
-/// run of lines side by side in one read.
-fn with_line<T>(cache: &Mutex<LinesRead>, sp: &SharedSpace, shown: &[usize], i: usize, n: usize, f: impl FnOnce(&ParsedRow, &str) -> T) -> T {
-    let mut c = cache.lock().unwrap();
-    if c.build != sp.build() {
-        c.build = sp.build();
-        c.lines.clear();
-    }
-    match c.find(n) {
-        Some(k) => {
-            let e = c.lines.remove(k);
-            c.lines.push(e);
-        }
-        None => {
-            let start = i / BLOCK * BLOCK;
-            let mut want: Vec<usize> = shown.get(start..(start + BLOCK).min(shown.len())).unwrap_or_default().iter().copied().filter(|&m| m != n && c.find(m).is_none()).collect();
-            // `n` last, so it is the one last used.
-            want.push(n);
-            let mut read = Vec::with_capacity(want.len());
-            let mut sorted = want.clone();
-            sorted.sort_unstable();
-            let mut k = 0;
-            while k < sorted.len() {
-                let mut e = k + 1;
-                while e < sorted.len() && sorted[e] == sorted[e - 1] + 1 {
-                    e += 1;
-                }
-                let rows = sp.space.parsed(sorted[k], e - k);
-                for (j, r) in rows.into_iter().enumerate() {
-                    read.push((sorted[k] + j, r));
-                }
-                k = e;
-            }
-            for m in want {
-                let r = read.iter().position(|(l, _)| *l == m).map(|p| read.swap_remove(p).1).unwrap_or_default();
-                // Its stored text came with it (`ParsedRow::raw`): not read again.
-                c.lines.push((m, r));
-            }
-            let over = c.lines.len().saturating_sub(KEPT);
-            c.lines.drain(..over);
-        }
-    }
-    let (_, r) = c.lines.last().expect("line just kept");
-    f(r, &r.raw)
 }
 
 // ----- drawing -------------------------------------------------------------------
@@ -1117,7 +1039,7 @@ pub(crate) fn focus_tab(w: Ws) -> View {
     // Density, Syntax Color and Value Colors draw the rows anew, as the Main View's.
     let list = dynamic(move || {
         look.get();
-        line_list(w, Look::now(w), hscroll_w)
+        crate::grid::row_list(w, ListKind::Bottom, hscroll_w)
     });
     view()
         .flex_1()
@@ -1170,6 +1092,8 @@ fn find_bar(w: Ws) -> View {
         .border_color(rgb(pal::LINE_SOFT.get()))
         .child(find_field(w))
         .child(icon_btn(ic::FILTER, "Show only lines with a find (Find Filter)", "fp-find-filter", move || fp.find_filter.get(), move || fp.find_filter.set(!fp.find_filter.get())).flex_shrink_0())
+        // Search Highlight (Settings › Log view): whether Search's Matches are painted in the Bottom View.
+        .child(icon_btn(ic::HIGHLIGHTS, "Paint what Search finds in this tab (Search Highlight)", "fp-search-highlight", move || search_highlight(w), move || crate::settings::set_value(w, "searchHighlight", (!search_highlight(w)).to_string())).flex_shrink_0())
         .child(mono(move || SharedString::from(count_now(w))).ml(px(sp::SM)).flex_shrink(1.0).min_w(px(0.0)).truncate().text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())).test_id("fp-count"))
 }
 
@@ -1241,74 +1165,6 @@ fn find_field(w: Ws) -> View {
         .child(history::list(w, Which::Find, find_box, FIND_FIELD_MAX_W))
 }
 
-/// The lines of the tab: a virtual list, a row per line shown (the Main
-/// View's row, `grid::parsed_row`, with what a Focus Tab adds).
-fn line_list(w: Ws, look: Look, hscroll_w: Signal<f32>) -> impl IntoElement {
-    let Ws { fp, file, .. } = w;
-    let cache = Arc::new(Mutex::new(LinesRead::default()));
-    let row_h = look.row_h;
-    // What the Find paints, as a memo of what it was compiled from: a Live
-    // batch that compiles it again draws only the rows it changes.
-    let find = computed(move || crate::search::SameSearch(fp.hits.with(|h| h.compiled.clone())));
-    let list_memos = ListMemos::new(w, search_highlight);
-    nsh_core::element::list(move || fp.shown.with(|v| v.len()), move |at| {
-        let cache = cache.clone();
-        // The row's line, and whether it is the find ↑↓ stands on or a
-        // continuation: memos (the Main View's others are `grid::RowMemos`).
-        let line = computed(move || fp.shown.with(|v| v.get(at.index()).copied()));
-        let memos = RowMemos::new(w, move || line.get(), list_memos);
-        let find_here = computed(move || line.get().is_some_and(|n| fp.find_at.get() == Some(n)));
-        let cont = computed(move || line.get().is_some_and(|n| fp.listed.with(|l| l.cont.binary_search(&n).is_ok())));
-        view().h(px(row_h)).child(dynamic(move || {
-            let i = at.index();
-            let Some(n) = line.get() else { return view().h(px(row_h)) };
-            #[cfg(any(test, feature = "testing"))]
-            crate::probe::focus_row(n);
-            // The build, tracked through `build` (see the Main View's rows).
-            if !memos.built() {
-                return view().h(px(row_h));
-            }
-            let Some(sp) = file.get_untracked() else { return view().h(px(row_h)) };
-            let cont = cont.get();
-            let hl = memos.hl.get().0;
-            let find = find.get().0;
-            let find_here = find_here.get();
-            let g = GutterState { current: memos.current.get(), kept: memos.kept.get() };
-            let paint = memos.paint.get();
-            let layout = memos.layout.get();
-            let pane = PaneRow { at: i, gutter: pane_gutter(w, row_h), cont, find: find.as_deref(), find_here };
-            // The rows near it in the list, read with it (not tracked: the row
-            // is drawn again when its own line changes, `line`).
-            let v = fp.shown.with_untracked(|shown| with_line(&cache, &sp, shown, i, n, |r, _| parsed_row(w, n, r, g, &layout, hl.as_deref(), look, Some(pane))))
-                .on_press(move || {
-                    fp.from_pane.set(true);
-                    fp.keys_here.set(true);
-                    w.show_line(n);
-                })
-                .on_context_menu(move |e: &ContextMenuEvent| {
-                    if !w.marks.lines.with_untracked(|v| v.contains(&n)) {
-                        fp.sel.set(vec![n]);
-                    }
-                    w.lines_menu(n, e.page_position)
-                })
-                .row_id(|| format!("fp-row-{}", n + 1));
-            with_ground(v, paint, g.current)
-        }))
-    })
-    .estimated_item_size(px(row_h))
-    // The bar beside the rows (`grid::vbar_over`) shows instead of the platform's indicator.
-    .scrollbar(false)
-    // New lines (Live): while its last row shows, the tab stays at its end
-    // (the newest line in sight); scrolled up, what shows stays where it is.
-    // Its own, whatever the Main View's Follow; the current line stays.
-    .follow_end(px(row_h))
-    // Room for the horizontal bar under the last row (`grid::hbar_room`).
-    .footer(crate::grid::hbar_room(w, hscroll_w))
-    .size_full()
-    .element_ref(&fp.list)
-    .test_id("fp-list")
-}
-
 /// Why the tab is empty; when only the Find Filter emptied it, the button that turns it off.
 fn empty_notice(w: Ws) -> View {
     let fp = w.fp;
@@ -1337,10 +1193,20 @@ fn empty_notice(w: Ws) -> View {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::grid::{Cache, KEPT, block_of, with_row_near};
+    use std::sync::Mutex;
+
+    /// Line `n`, at place `i` of `shown`, read as a Focus Tab's row reads it.
+    fn with_line<T>(cache: &Mutex<Cache>, sp: &crate::state::SharedSpace, shown: &[usize], i: usize, n: usize, f: impl FnOnce(&crate::file::ParsedRow, &str) -> T) -> T {
+        with_row_near(cache, sp, n, || block_of(shown, i), |r| {
+            let r = r.expect("a line of the space");
+            f(r, &r.raw)
+        })
+    }
 
     /// Draws the rows at places `places` of the list `shown`; how many
     /// times the space was read.
-    fn screen(cache: &Mutex<LinesRead>, sp: &SharedSpace, shown: &[usize], places: std::ops::Range<usize>) -> usize {
+    fn screen(cache: &Mutex<Cache>, sp: &SharedSpace, shown: &[usize], places: std::ops::Range<usize>) -> usize {
         crate::probe::take();
         for i in places {
             let n = shown[i];
@@ -1354,7 +1220,7 @@ mod tests {
     #[test]
     fn a_redraw_of_the_pane_reads_nothing() {
         let sp = crate::grid::tests::space_of("fp", 3000);
-        let cache = Mutex::new(LinesRead::default());
+        let cache = Mutex::new(Cache::default());
         // A Search keeps every third line, and a run of lines side by side.
         let mut shown: Vec<usize> = (0..600).map(|k| k * 3).collect();
         shown.extend(2000..2300);
@@ -1375,14 +1241,14 @@ mod tests {
         // The whole list: never more lines kept than 4 blocks of 64.
         for start in (0..shown.len()).step_by(40) {
             screen(&cache, &sp, &shown, start..(start + 40).min(shown.len()));
-            assert!(cache.lock().unwrap().lines.len() <= KEPT);
+            assert!(cache.lock().unwrap().held() <= KEPT);
         }
     }
 
     #[test]
     fn syntax_color_is_worked_out_once_per_line_kept() {
         let sp = crate::grid::tests::space_of("fp_syn", 3000);
-        let cache = Mutex::new(LinesRead::default());
+        let cache = Mutex::new(Cache::default());
         let shown: Vec<usize> = (0..600).map(|k| k * 3).collect();
         let colored = |shown: &[usize], places: std::ops::Range<usize>| {
             crate::probe::take();

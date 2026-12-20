@@ -443,7 +443,7 @@ A window of its own that one part of the Bottom View (the open Focus Tab, the op
 _Avoid_: Popup, second window, detached pane.
 
 **Search Highlight**:
-Whether the Bottom View paints Search Matches, switched only in Settings › Log view (and by its Keymap command); the Focus Find bar has no switch for it. Off, the Bottom View only lists the lines Search and Filter select, with nothing of the Search painted. One app-wide setting for every Focus Tab, on by default and kept across restarts. It never changes the view's painting, Highlight Rules, Focus Find or Syntax Color.
+Whether the Bottom View paints Search Matches, switched by the highlighter icon in the Focus Find bar (after the Find Filter icon), in Settings › Log view and by its Keymap command: the same one setting. Off, the Bottom View only lists the lines Search and Filter select, with nothing of the Search painted. One app-wide setting for every Focus Tab, on by default and kept across restarts. It never changes the view's painting, Highlight Rules, Focus Find or Syntax Color.
 _Avoid_: Match paint toggle, pane highlighting.
 
 **Focus Tab**:

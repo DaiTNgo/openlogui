@@ -44,6 +44,9 @@ pub struct ParsedRow {
     /// The line as stored (shared, not copied): what the cells are read
     /// from, and what Markers and Text Highlights are found in.
     pub raw: log_core::text::Text,
+    /// The line is a Continuation Line (a stack trace line): its cells other
+    /// than the message show `_`, in the Main View and the Bottom View alike.
+    pub cont: bool,
     /// Syntax Color of MESSAGE and of the stored line, kept with the row.
     pub syntax: Syntax,
 }
@@ -149,6 +152,7 @@ impl ParsedRow {
             source,
             fields: e.fields().map(|(k, v)| (k.as_str(), Cell::of(line, v))).collect(),
             raw: e.raw_line.clone(),
+            cont: e.is_continuation(),
             syntax: Syntax::default(),
         }
     }
