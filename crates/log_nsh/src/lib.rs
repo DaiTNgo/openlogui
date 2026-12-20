@@ -53,7 +53,7 @@
 /// `log_nsh`.
 pub const APP_NAME: &str = "openlogui";
 
-pub mod activity;
+pub use diagnostics::activity;
 /// Copy as one file: a Live Log Space's held lines in one file, and its `.sources` companion.
 pub mod copy_one_file;
 pub mod compare;
@@ -89,7 +89,7 @@ pub use formats::plugins;
 pub(crate) use formats::plugins_page as plugins_ui;
 pub use settings::prefs;
 #[doc(hidden)]
-pub mod probe;
+pub use diagnostics::probe;
 /// The Theme's colors as nsh Tokens (tickets 14, 20 of `.scratch/tailwind-builders`).
 pub use kit::themes;
 pub use kit::tokens;
@@ -138,7 +138,7 @@ pub mod follow_browser;
 mod more_cmds;
 pub(crate) use formats::editor as log_format_ui;
 pub(crate) use shell::page;
-mod perf_monitor;
+pub(crate) use diagnostics::perf_monitor;
 pub(crate) use inspector::pretty;
 mod cmd_args;
 mod cmd_ctx;
