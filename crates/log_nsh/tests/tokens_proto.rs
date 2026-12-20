@@ -393,3 +393,14 @@ fn isolation() {
     }
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// `nsh_base::theme()` is `tokens()` plus a per-thread cache: off the engine thread it panics too.
+#[test]
+fn theme_off_thread_panics() {
+    let r = std::thread::spawn(|| {
+        let _ = nsh_base::theme().color("BG");
+    })
+    .join();
+    println!("nsh_base::theme() on a plain thread: {}", if r.is_err() { "panics" } else { "returns" });
+    assert!(r.is_err());
+}
