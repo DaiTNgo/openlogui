@@ -607,25 +607,13 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .child(mono(move || SharedString::from(found.get())).text_xs().text_color(theme().hint()).test_id(&format!("set-{key}-found")))
                 .child(crate::devices::adb_server_ui::controls(w, std::rc::Rc::new(|| crate::device::AdbHost::Local), "set-adb", refresh))
         }
-        Kind::Choice { opts, .. } => {
-            let mut seg = view().flex_row().p_0p5().rounded_md().bg(theme().muted);
-            for &(id, label) in opts {
-                let on = move || s.prefs.with(|p| p.choice(key) == id);
-                seg = seg.child(
-                    view()
-                        .h(px(size::BTN_SM))
-                        .px_2p5()
-                        .rounded_md()
-                        .justify_center()
-                        .cursor_pointer()
-                        .bg(move || if on() { theme().background } else { no_ground() })
-                        .test_id(&format!("set-{key}-{id}"))
-                        .on_press(move || set_value(w, key, id.to_string()))
-                        .child(ui(label).text_xs().text_color(move || if on() { theme().foreground } else { theme().muted_foreground })),
-                );
-            }
-            seg
-        }
+        Kind::Choice { opts, .. } => segments(
+            "Choice",
+            SegSize::Small,
+            opts.iter()
+                .map(|&(id, label)| Seg::live(label, format!("set-{key}-{id}"), move || s.prefs.with(|p| p.choice(key) == id), move || set_value(w, key, id.to_string())))
+                .collect(),
+        ),
     };
     let tip = prefs::default_text(d);
     view()

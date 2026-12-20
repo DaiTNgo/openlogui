@@ -648,25 +648,9 @@ pub fn orow(label: &str, control: impl IntoElement) -> View {
         .child(view().flex_1().min_w(px(0.0)).child(control))
 }
 
-/// A segmented control: one of its parts is on.
+/// A segmented control: one of its parts is on ([`kit::segments`]).
 pub fn seg(parts: Vec<(String, bool, String, Rc<dyn Fn()>)>) -> View {
-    let mut v = segment_bar().items_center();
-    for (label, on, id, pick) in parts {
-        v = v.child(
-            view()
-                .h(px(size::BTN_SM))
-                .px(px(TIGHT_PAD))
-                .items_center()
-                .justify_center()
-                .rounded_md()
-                .cursor_pointer()
-                .bg(if on { theme().background } else { theme().muted })
-                .test_id(&id)
-                .on_press(move || pick())
-                .child(ui(label).text_xs().text_color(if on { theme().foreground } else { theme().muted_foreground })),
-        );
-    }
-    view().flex_row().child(v)
+    segments("Choice", SegSize::Small, parts.into_iter().map(|(label, on, id, pick)| Seg::new(label, id, on, move || pick())).collect())
 }
 
 /// The accent button at the end of the sentence (Open, Follow, Copy, Connect).
