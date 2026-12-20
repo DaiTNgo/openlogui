@@ -146,7 +146,7 @@ impl Catalog {
     pub fn load(user_dir: Option<&Path>) -> Catalog {
         let mut c = Catalog::default();
         for (file, json) in BUILT_IN {
-            match parse_nsh(json, &ThemeSource::BuiltIn) {
+            match parse_nsh(json, &ThemeSource::BuiltIn, c.families.first().map(Family::default_tokens).as_ref()) {
                 Ok((f, ignored)) => {
                     c.ignored.extend(ignored.into_iter().map(|w| (file.to_string(), w)));
                     c.families.push(f);
@@ -160,10 +160,11 @@ impl Catalog {
             read.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("json"))).collect();
         files.sort();
         let builtin = c.families.len();
+        let base = c.families[0].default_tokens();
         for path in files {
             let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let source = ThemeSource::File(path.clone());
-            let read = std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|s| read_user_file(&s, &source));
+            let read = std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|s| read_user_file(&s, &source, &base));
             match read {
                 Err(why) => c.errors.push((file, why)),
                 Ok((families, ignored)) => {
@@ -233,10 +234,10 @@ impl Catalog {
 
 /// The families of a user file: an nsh theme file (has `cssVars`) is one, a Zed theme file
 /// (`themes: [..]`) is converted in memory, one family per name in it.
-fn read_user_file(json: &str, source: &ThemeSource) -> Result<(Vec<Family>, Vec<String>), String> {
+fn read_user_file(json: &str, source: &ThemeSource, base: &Tokens) -> Result<(Vec<Family>, Vec<String>), String> {
     let v: Value = serde_json::from_str(json).map_err(|e| format!("not valid JSON: {e}"))?;
     if v.get("cssVars").is_some() {
-        return parse_nsh(json, source).map(|(f, ignored)| (vec![f], ignored));
+        return parse_nsh(json, source, Some(base)).map(|(f, ignored)| (vec![f], ignored));
     }
     let mut families: Vec<Family> = Vec::new();
     for t in import(json)? {
@@ -255,8 +256,36 @@ fn read_user_file(json: &str, source: &ThemeSource) -> Result<(Vec<Family>, Vec<
     Ok((families, Vec::new()))
 }
 
-/// The family of one nsh theme file, and what nsh left out of it.
-pub fn parse_nsh(json: &str, source: &ThemeSource) -> Result<(Family, Vec<String>), String> {
+/// Fills what a file leaves out from `base` (the built-in log_nsh family's Tokens): nsh falls back only for
+/// the shadcn names, and an app token no file sets would panic at its first read. Per name: set in neither
+/// half, it is `base`'s same half; set in one half only, the other half has the same value. `sides` are the
+/// halves `css` is read for (a variant holds only its own side's).
+fn fill(t: &mut Tokens, css: &Value, sides: &[bool], base: &Tokens) {
+    for n in tokens::all_names() {
+        let has = |dark: bool| css.get(if dark { "dark" } else { "light" }).and_then(|h| h.get(&n)).is_some();
+        let Some(b) = base.color(&n) else { continue };
+        if let [side] = sides {
+            if !has(*side) {
+                let h = if *side { b.dark } else { b.light };
+                t.set_color(&n, AdaptiveColor::new(h, h));
+            }
+            continue;
+        }
+        match (has(false), has(true)) {
+            (false, false) => t.set_color(&n, b),
+            (false, true) => {
+                if let Some(c) = t.color(&n) {
+                    t.set_color(&n, AdaptiveColor::new(c.dark, c.dark));
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The family of one nsh theme file, and what nsh left out of it. With a `base`, a name the file leaves
+/// out is the base's (see `fill`); the built-in log_nsh file is complete and has none.
+pub fn parse_nsh(json: &str, source: &ThemeSource, base: Option<&Tokens>) -> Result<(Family, Vec<String>), String> {
     let v: Value = serde_json::from_str(json).map_err(|e| format!("not valid JSON: {e}"))?;
     let name = v.get("name").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).ok_or("no \"name\"")?.to_string();
     if !v.get("cssVars").is_some_and(Value::is_object) {
@@ -271,7 +300,11 @@ pub fn parse_nsh(json: &str, source: &ThemeSource) -> Result<(Family, Vec<String
         v.get("names").and_then(|n| n.get(side)).and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| format!("{name} {}", if dark { "Dark" } else { "Light" }))
     };
     let (theme, mut ignored) = Theme::from_json_lenient(json).map_err(|e| e.0)?;
-    let whole = Arc::new(theme.into_tokens());
+    let mut whole = theme.into_tokens();
+    if let Some(b) = base {
+        fill(&mut whole, &v["cssVars"], &[false, true], b);
+    }
+    let whole = Arc::new(whole);
     let mut f = Family { name: name.clone(), light: Vec::new(), dark: Vec::new() };
     if appearances != Appearances::DarkOnly {
         f.light.push(Variant { name: default_name("light", false), dark: false, source: source.clone(), tokens: whole.clone() });
@@ -290,7 +323,11 @@ pub fn parse_nsh(json: &str, source: &ThemeSource) -> Result<(Family, Vec<String
         let (t, ign) = Theme::from_json_lenient(&doc.to_string()).map_err(|e| format!("variant \"{vname}\": {}", e.0))?;
         ignored.extend(ign.into_iter().map(|w| format!("variant \"{vname}\": {w}")));
         let side = if dark { &mut f.dark } else { &mut f.light };
-        side.push(Variant { name: vname, dark, source: source.clone(), tokens: Arc::new(t.into_tokens()) });
+        let mut vt = t.into_tokens();
+        if let Some(b) = base {
+            fill(&mut vt, &x["cssVars"], &[dark], b);
+        }
+        side.push(Variant { name: vname, dark, source: source.clone(), tokens: Arc::new(vt) });
     }
     if f.light.is_empty() && f.dark.is_empty() {
         return Err("no variant".into());
