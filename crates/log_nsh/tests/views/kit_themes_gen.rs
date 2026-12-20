@@ -1,7 +1,7 @@
 //! Generates the built-in nsh theme files, once (ticket 14, "Final design"):
 //!
 //! ```text
-//! cargo test --features testing --test gen_themes -- --ignored
+//! cargo test --features testing --test views kit_themes_gen -- --ignored
 //! ```
 //!
 //! It takes every theme the app had before nsh theme files (`log_core::zed_theme::bundled()`: "log_nsh

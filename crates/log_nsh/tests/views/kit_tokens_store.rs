@@ -1,6 +1,6 @@
 //! `log_nsh::kit::tokens::to_tokens` with no engine (tickets 14 and 20): every name of every
 //! Theme reads back exactly, and no shadcn name is missing. Not a run-time test of the
-//! `set_tokens` (that needs the engine); `tests/palette.rs` covers `Palette`.
+//! `set_tokens` (that needs the engine); `tests/views/kit_palette_colors.rs` covers `Palette`.
 
 use log_core::zed_theme::{Tokens as Zed, bundled};
 use log_nsh::kit::tokens::{self, SHADCN, to_tokens};

@@ -1,7 +1,7 @@
 //! Finds which tokens of the built-in themes are plain blends of others (ticket theme-6). Run by hand:
 //!
 //! ```text
-//! cargo test --features testing --test derive_search -- --ignored --nocapture
+//! cargo test --features testing --test views kit_token_derive -- --ignored --nocapture
 //! ```
 //!
 //! For each token it looks for the alias `var(--a)` or the blend `color-mix(in oklab, var(--a) N%, var(--b))`

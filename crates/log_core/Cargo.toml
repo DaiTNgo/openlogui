@@ -12,7 +12,7 @@ edition = "2024"
 # `device::FakeRemote`, a Device in memory: for tests only (log_nsh's `testing` turns it on).
 testing = []
 # The Ayu and Gruvbox Zed files and `zed_theme::bundled()`: what the generator of the built-in nsh theme
-# files (`log_nsh/tests/gen_themes.rs`) and the tests that check every theme start from. Off in the app.
+# files (`log_nsh/tests/views/kit_themes_gen.rs`) and the tests that check every theme start from. Off in the app.
 bundled-zed = []
 
 [dependencies]
