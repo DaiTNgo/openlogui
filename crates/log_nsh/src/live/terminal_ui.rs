@@ -389,7 +389,7 @@ fn ssh_chip(w: Ws, target: SshTarget) -> View {
                 .border_1()
                 .border_color(theme().primary_border())
                 .bg(theme().primary_soft())
-                .tooltip(crate::start::tip("An SSH Device reads files with history, reconnects, and has its own Terminal"))
+                .tooltip(crate::overlay_kit::tip("An SSH Device reads files with history, reconnects, and has its own Terminal"))
                 .test_id("log-terminal-ssh-hint")
                 .on_press(move || logic::save_ssh(w))
                 .child(ui(format!("Save {host} as an SSH Device")).text_xs().text_color(theme().primary_text())),

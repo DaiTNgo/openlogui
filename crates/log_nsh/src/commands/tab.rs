@@ -23,7 +23,7 @@ use crate::terminal::Kind;
 use crate::kit::*;
 use nsh_base::theme;
 use crate::tokens::Palette;
-use crate::start::tip;
+use crate::overlay_kit::tip;
 use nsh_core::element::desktop::{MenuItem, popup_menu, popup_menu_at};
 use nsh_core::keymap::When;
 use nsh_core::element::input;

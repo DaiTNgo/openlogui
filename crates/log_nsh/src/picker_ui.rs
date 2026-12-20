@@ -965,7 +965,7 @@ fn file_row(w: Ws, glyph: nsh_icon::Icon, name: String, tip: String, size: u64, 
         .child(mono(name).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().foreground))
         .child(mono(log_core::units::format_bytes(size)).flex_none().text_xs().text_color(theme().faint()));
     let _ = w;
-    let r = if tip.is_empty() { r } else { r.tooltip(crate::start::tip(tip)) };
+    let r = if tip.is_empty() { r } else { r.tooltip(crate::overlay_kit::tip(tip)) };
     if ok {
         r.cursor_pointer().hover_row(on, theme().selected()).on_press(press)
     } else {

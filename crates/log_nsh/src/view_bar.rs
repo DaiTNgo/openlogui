@@ -69,11 +69,6 @@ fn field_btn() -> View {
         .cursor_pointer()
 }
 
-/// The dark tooltip of a field.
-fn tip_box(tip: impl IntoReactive<SharedString>) -> nsh_base::TooltipElement {
-    crate::start::tip_live(tip)
-}
-
 /// Go to time, right of Search: jumps to the first line at or after a moment, never narrows.
 pub fn go_to_field(w: Ws) -> View {
     let Ws { gt_q, gt_field, .. } = w;
@@ -124,7 +119,7 @@ pub fn go_to_field(w: Ws) -> View {
             }
         })
         .test_id("go-to-time")
-        .tooltip(tip_box(tip))
+        .tooltip(crate::overlay_kit::tip_live(tip))
         .child(lead_slot(icon(Lucide::Clock, size::ICON).text_color(
             move || {
                 if wrong() {
@@ -298,7 +293,7 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
                 theme().border
             }
         })
-        .tooltip(tip_box(move || tip()))
+        .tooltip(crate::overlay_kit::tip_live(move || tip()))
         .child(lead_slot(icon(Lucide::Search, size::ICON).text_color(
             move || {
                 if bad() {

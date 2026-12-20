@@ -38,7 +38,7 @@ pub(crate) fn stop_button(id: &str, press: impl Fn() + 'static) -> View {
         .cursor_pointer()
         .focusable(false)
         .label("Stop")
-        .tooltip(crate::start::tip("Stop what runs · ⌃C"))
+        .tooltip(crate::overlay_kit::tip("Stop what runs · ⌃C"))
         .test_id(id)
         .on_press(press)
         .child(ui("Stop").text_xs().font_weight(FontWeight::MEDIUM).text_color(theme().fg_2()))

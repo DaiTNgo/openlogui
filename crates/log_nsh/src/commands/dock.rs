@@ -13,7 +13,7 @@ use crate::tokens::AppTheme;
 use crate::kit::*;
 use nsh_base::theme;
 use nsh_core::prelude::AdaptiveColor;
-use crate::start::tip;
+use crate::overlay_kit::tip;
 use nsh_core::element::{FileDropEvent, input};
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 

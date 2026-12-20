@@ -200,7 +200,7 @@ fn unsupported(reads: &Reads, probe: LogcatAdvanced) -> Option<String> {
 fn grey(v: View, why: Option<String>, id: &str) -> View {
     match why {
         None => v,
-        Some(why) => v.opacity(alpha::DISABLED).label(why.clone()).tooltip(crate::start::tip(why)).test_id(&format!("{id}-greyed")),
+        Some(why) => v.opacity(alpha::DISABLED).label(why.clone()).tooltip(crate::overlay_kit::tip(why)).test_id(&format!("{id}-greyed")),
     }
 }
 

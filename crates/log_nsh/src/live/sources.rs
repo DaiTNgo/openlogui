@@ -547,7 +547,7 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
                 .child(mono(name.clone()).flex_none().text_xs().text_color(theme().foreground))
                 .child(mono(label).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().faint()));
         if let Some(t) = tip_text {
-            row = row.tooltip(crate::start::tip(t));
+            row = row.tooltip(crate::overlay_kit::tip(t));
         }
         v = v.child(row);
         // The processes of a Logcat of apps, under it: they start and die while it is read.

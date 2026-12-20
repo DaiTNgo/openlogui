@@ -1167,7 +1167,7 @@ fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
             .text_xs()
             .text_color(theme().primary)
             .cursor_pointer()
-            .tooltip(crate::start::tip("Save this line as a command"))
+            .tooltip(crate::overlay_kit::tip("Save this line as a command"))
             .test_id(&format!("term-save-{i}"))
             .on_press(move || cs.saving.set(Some((i, crate::commands::name_for(&text))))),
     );
@@ -1253,7 +1253,7 @@ fn line_view(w: Ws, i: usize, l: &Line) -> View {
                 .underline()
                 .cursor_pointer()
                 .label("Show the first of these lines in the view")
-                .tooltip(crate::start::tip("Show the first of these lines in the view"))
+                .tooltip(crate::overlay_kit::tip("Show the first of these lines in the view"))
                 .test_id(&format!("term-caused-{i}"))
                 .on_press(move || show_caused(w, &c)),
         )
@@ -1392,7 +1392,7 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
                 .hover_row(on, theme().primary_row())
                 .opacity(if why.is_some() { alpha::DISABLED } else { 1.0 });
             if let Some(why) = why {
-                item = item.label(why.clone()).tooltip(crate::start::tip(why));
+                item = item.label(why.clone()).tooltip(crate::overlay_kit::tip(why));
             }
             list = list.child(
                 item
@@ -1410,7 +1410,7 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
                     .child(
                         box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
                             .label(if pin_on { "Unpin from above the prompt" } else { "Pin above the prompt" })
-                            .tooltip(crate::start::tip(if pin_on { "Unpin from above the prompt" } else { "Pin above the prompt" }))
+                            .tooltip(crate::overlay_kit::tip(if pin_on { "Unpin from above the prompt" } else { "Pin above the prompt" }))
                             .test_id(&format!("term-pin-{}", c.name))
                             .on_press(move || crate::commands::toggle_pin(w, &pin_name))
                             .child(icon(Lucide::Pin, size::ICON_SM).text_color(if pin_on { theme().primary_text() } else { theme().ghost() })),
@@ -1485,7 +1485,7 @@ fn pins_row(w: Ws) -> View {
             .border_1()
             .border_color(theme().border)
             .bg(theme().sidebar)
-            .tooltip(crate::start::tip(tip_text))
+            .tooltip(crate::overlay_kit::tip(tip_text))
             .test_id(&format!("term-pinned-{}", c.name))
             .on_press(move || run_pinned(w, &run_c))
             .on_context_menu(move |e: &ContextMenuEvent| pin_menu(w, menu_c.clone(), e.page_position))
@@ -1504,7 +1504,7 @@ fn pins_row(w: Ws) -> View {
     row.child(spacer()).child(
         box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
             .label("Commands dock")
-            .tooltip(crate::start::tip("Commands dock"))
+            .tooltip(crate::overlay_kit::tip("Commands dock"))
             .test_id("term-cmds-dock")
             .on_press(move || crate::commands::show_dock(w))
             .child(icon(Lucide::ListVideo, size::ICON_SM).text_color(theme().muted_foreground)),
@@ -1528,7 +1528,7 @@ fn prompt_row(w: Ws) -> View {
                 .font_weight(FontWeight::BOLD)
                 .text_color(move || if prompt_text(w).1 { theme().faint() } else if t.q.with(|q| q.starts_with('!')) { theme().ok_text() } else { theme().primary_text() })
                 // The shell's whole folder (the prompt may cut it), else the Device.
-                .tooltip(crate::start::tip_live(move || {
+                .tooltip(crate::overlay_kit::tip_live(move || {
                     SharedString::from(prompt_tip(w).or_else(|| device_name(w).map(|n| format!("Runs on {n}"))).unwrap_or_default())
                 }))
                 .test_id("term-prompt"),

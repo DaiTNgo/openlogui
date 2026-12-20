@@ -136,7 +136,7 @@ fn tool(path: nsh_icon::Icon, tip: String, id: &'static str, enabled: bool, on: 
     box_btn(size::ROW_H, size::BTN).rounded_md()
         .opacity(if enabled { 1.0 } else { alpha::MUTED })
         .bg(if on { theme().primary_soft() } else { theme().sidebar })
-        .tooltip(crate::start::tip(tip.clone()))
+        .tooltip(crate::overlay_kit::tip(tip.clone()))
         .label(tip)
         .test_id(id)
         .on_press(move || {
@@ -163,7 +163,7 @@ fn tool_label(path: nsh_icon::Icon, text: String, tip: String, id: &'static str,
         .flex_none()
         .opacity(if enabled { 1.0 } else { alpha::MUTED })
         .bg(theme().sidebar)
-        .tooltip(crate::start::tip(tip.clone()))
+        .tooltip(crate::overlay_kit::tip(tip.clone()))
         .label(tip)
         .test_id(id)
         .on_press(move || {
@@ -1473,7 +1473,7 @@ fn logcat_row(w: Ws, name: &str, rt: &Rt, more: &ElementRef, app: Signal<String>
         .child(
             dots.bg(if menu_open { theme().primary_soft() } else if on { theme().primary_row() } else { theme().sidebar })
                 .hover_in_hover_bg()
-                .tooltip(crate::start::tip("More for logcat"))
+                .tooltip(crate::overlay_kit::tip("More for logcat"))
                 .label("More for logcat")
                 .test_id("dev-more-logcat")
                 .on_press(move || {
@@ -1820,12 +1820,12 @@ fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[String], glob: b
     }
     row = row
         .child(mono(size).w(px(META_COL_W)).flex_none().text_right().text_xs().text_color(theme().faint()))
-        .child(ui(modified).w(px(META_COL_W)).flex_none().text_right().text_xs().text_color(theme().faint()).tooltip(crate::start::tip(modified_full)))
+        .child(ui(modified).w(px(META_COL_W)).flex_none().text_right().text_xs().text_color(theme().faint()).tooltip(crate::overlay_kit::tip(modified_full)))
         .child(
             dots
                 .bg(if menu_open { theme().primary_soft() } else if on { theme().primary_row() } else { theme().sidebar })
                 .hover_in_hover_bg()
-                .tooltip(crate::start::tip(format!("More for {}", e.name)))
+                .tooltip(crate::overlay_kit::tip(format!("More for {}", e.name)))
                 .label(format!("More for {}", e.name))
                 .test_id(&format!("dev-more-{}", e.name))
                 .on_press({

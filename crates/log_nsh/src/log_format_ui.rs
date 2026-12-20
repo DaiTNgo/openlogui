@@ -2031,11 +2031,7 @@ fn tel_label(i: usize, t: Option<&LineTel>) -> View {
     }
     let why = t.errors.join("; ");
     let said = if t.kind == LineKind::Skip { "error".to_string() } else { format!("{word} · error") };
-    slot.child(view().label(why.clone()).tooltip(tip(why)).test_id(&format!("format-tel-error-{}", i + 1)).child(chip(said, theme().destructive, theme().error_soft())))
-}
-
-fn tip(t: String) -> nsh_base::TooltipElement {
-    crate::start::tip(t)
+    slot.child(view().label(why.clone()).tooltip(crate::overlay_kit::tip(why)).test_id(&format!("format-tel-error-{}", i + 1)).child(chip(said, theme().destructive, theme().error_soft())))
 }
 
 /// What the Telemetry section draws from: it is built again only when this
