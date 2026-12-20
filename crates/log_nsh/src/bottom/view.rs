@@ -519,7 +519,7 @@ fn head(w: Ws, k: FpTab) -> View {
         let id = id_of(k);
         buttons
             .child(btn(w, ic::PLACE_ICON, PLACE_TIP, format!("{id}-head-place"), move |w, at| place_menu(w, k, at)))
-            .child(btn(w, ic::CLOSE, hide_label(k), format!("{id}-head-close"), move |w, _| hide(w, k)))
+            .child(btn(w, ic::HIDE, hide_label(k), format!("{id}-head-close"), move |w, _| hide(w, k)))
     } else {
         buttons.child(btn(w, ic::SPLIT_ICON, "Back to the Bottom View", format!("{}-to-tab", id_of(k)), move |w, _| move_to(w, k, MoveTo::First)))
     };

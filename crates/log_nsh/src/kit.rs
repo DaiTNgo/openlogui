@@ -186,11 +186,11 @@ pub(crate) mod ic {
     /// Curly braces: the pretty-printed view.
     pub const PRETTY_ICON: &str = "M5.5 3H4v3.5L2.5 8 4 9.5V13h1.5 M10.5 3H12v3.5L13.5 8 12 9.5V13h-1.5";
     /// Two panes: split the group.
-    pub const SPLIT_ICON: &str = "M2 3h12v10H2z M8 3v10";
+    pub const SPLIT_ICON: &str = "M6.5 3.5h7v9h-7z M1.5 8h7 M5.5 5.5L8.5 8l-3 2.5";
     /// A tab leaving its group.
     pub const DOCK_ICON: &str = "M2.5 4.5h8v8h-8z M5.5 4.5V2.5h8v8h-3";
-    /// A maximize sign (it opens the places menu, it resizes nothing).
-    pub const PLACE_ICON: &str = "M2.5 6V2.5H6 M10 2.5h3.5V6 M13.5 10v3.5H10 M6 13.5H2.5V10";
+    /// A four-way move cross (it opens the Move/Split menu, it resizes nothing).
+    pub const PLACE_ICON: &str = "M8 2v12 M2 8h12 M6 4l2-2 2 2 M6 12l2 2 2-2 M4 6L2 8l2 2 M12 6l2 2-2 2";
     pub const KEYBOARD: &str = "M1.5 4.5h13v7h-13z M4 7h1 M7 7h1 M10 7h1 M5 9.5h6";
 
     // ── Actions ──
@@ -207,14 +207,16 @@ pub(crate) mod ic {
     pub const NEW_FOLDER: &str = "M2 4.5h4.2l1.5 1.6H14v6.4H2z M8 7.5v3.5 M6.25 9.25h3.5";
     pub const NEW_FILE: &str = "M4 1.8h5.2L12 4.6v9.6H4z M9 1.8v3h3 M8 7.5v4.5 M5.75 9.75h4.5";
     pub const LINK: &str = "M6.5 9.5l3-3 M7 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1 M9 11.5l-1 1a2.5 2.5 0 0 1-3.5-3.5l1-1";
-    /// A tray with an arrow going up out of it: Export…
-    pub const EXPORT_ICON: &str = "M8 10V2.5 M5.2 5.2 8 2.5l2.8 2.7 M3 9.5v4h10v-4";
+    /// A tray open to the right with an arrow leaving to the side: Export…
+    pub const EXPORT_ICON: &str = "M9 3H3v10h6 M6 8h8 M11.5 5.5L14 8l-2.5 2.5";
     pub const UPLOAD: &str = "M8 12V3 M4.5 6.5L8 3l3.5 3.5 M3 13.5h10";
     pub const DOWNLOAD: &str = "M8 3v9 M4.5 8.5L8 12l3.5-3.5 M3 13.5h10";
     pub const TRANSFERS: &str = "M5 13V3 M2.5 5.5L5 3l2.5 2.5 M11 3v10 M8.5 10.5L11 13l2.5-2.5";
     /// An eye: Watch (a tab that reads on while another shows).
     pub const EYE: &str = "M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z M8 6a2 2 0 1 1 0 4a2 2 0 0 1 0-4z";
     /// An eye: Show hidden files.
+    /// An eye crossed out: hide this part.
+    pub const HIDE: &str = "M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z M3 13L13 3";
     pub const HIDDEN: &str = "M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z M8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z";
     pub const DOTS: &str = "M3.5 8h.01 M8 8h.01 M12.5 8h.01";
     pub const GRIP: &str = "M6 4h.01 M10 4h.01 M6 8h.01 M10 8h.01 M6 12h.01 M10 12h.01";
@@ -237,8 +239,14 @@ pub(crate) mod ic {
     pub const PLAY: &str = "M4 2.5l9 5.5-9 5.5z";
     pub const PAUSE: &str = "M5.5 3.5v9 M10.5 3.5v9";
     pub const CLEAR: &str = "M8 2.5a5.5 5.5 0 1 1 0 11a5.5 5.5 0 0 1 0-11z M4.1 4.1l7.8 7.8";
-    /// An arrow up to a bar: Load more.
-    pub const MORE: &str = "M8 13.5v-8 M4.5 9L8 5.5l3.5 3.5 M3 2.5h10";
+    /// An arrow up to a bar: the top of the held lines (older ones left, Extended, Generation, Limit).
+    pub const TOP: &str = "M8 13.5v-8 M4.5 9L8 5.5l3.5 3.5 M3 2.5h10";
+    /// A chevron over stacked lines: Load more (older lines above).
+    pub const LOAD_MORE: &str = "M4.5 6L8 2.5 11.5 6 M3 9h10 M3 12.5h10";
+    /// A dashed line cut by a gap: a Break between rows.
+    pub const BREAK: &str = "M1.5 8h3 M11.5 8h3 M6.5 5.5v5 M9.5 5.5v5";
+    /// A page with output lines: the Result of a command.
+    pub const RESULT: &str = "M4 1.8h8v12.4H4z M6 5h4 M6 8h4 M6 11h2.5";
     /// A broken line: the connection is lost.
     pub const LOST: &str = "M2 8h4 M10 8h4 M6.5 4.5l3 7";
 }
