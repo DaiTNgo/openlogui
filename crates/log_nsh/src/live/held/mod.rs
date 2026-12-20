@@ -34,11 +34,13 @@ mod space;
 mod tests;
 
 pub use limits::{BROWSER_KEY, LOGCAT_KEY, TERMINAL_KEY, key_of_path, now, grouped, Limits, Top, Lost, backoff};
-#[allow(unused_imports)]
-use text::{Text, Change, refs, lens_of};
+use text::{Text, Change};
+#[cfg(test)]
+use text::{refs, lens_of};
 pub use file::{LiveFile, BrowserLink, ClearedText};
-#[allow(unused_imports)]
-use file::{joined, NEXT_UID, OUTSIDE, ANY_OUTSIDE, publish_outside, is_outside, whole_runs, Note, memchr_nl};
+use file::{joined, Note, memchr_nl};
+#[cfg(test)]
+use file::whole_runs;
 pub use space::{LiveSpace, CLOCK_OFFSET_MAX_MS, CLOCK_OFFSET_STEP_MS, Prepared, Plan, LINES_PER_PUMP};
-#[allow(unused_imports)]
-use space::{arrival_rows};
+#[cfg(test)]
+use space::arrival_rows;

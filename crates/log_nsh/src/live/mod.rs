@@ -42,7 +42,6 @@ pub mod ui;
 mod watch;
 
 // What live-tab-watch groups 2, 4 and 5 build on (the tab's sign, Agent Tabs).
-#[allow(unused_imports)]
 pub use watch::{Reason, WATCH_FULL, WATCH_MAX, can_watch, has_command, is_watched, new_errors, reads_hidden, reads_now, set_watch, tab_name, toggle_watch, watch_full, watch_of};
 pub use new_lines::has_new_lines;
 
@@ -78,39 +77,40 @@ mod cmds;
 
 pub use state::{FileInfo, Info, Live, limits, shown, devices_of, follows_on, device_states_of, lost_devices, followed_files_on, SignIn, SignInOwner, is_live, waits_to_reconnect, can_reconnect, SidebarInfo, sidebar, spaces};
 pub(crate) use state::{stops, apply_scope, drop_outside, scope_counts, device_of_row};
-#[allow(unused_imports)]
 use state::{Shared, lock, SPACES, BUSY, STOPS, SLEEPING_MARKS, SYNC_TICKS, shared, with_space, sign_ins, read_space};
 pub use follow::{follow, follow_since, follow_local};
 pub(crate) use follow::{follow_with};
-#[allow(unused_imports)]
-use follow::{local_source, tail_offset, follow_open};
+use follow::follow_open;
+#[cfg(test)]
+use follow::{local_source, tail_offset};
 pub use cache::{cache_root, space_cache_dir, sweep_old_runs, quit_caches};
 pub(crate) use cache::{all_terminal_links, cached};
-#[allow(unused_imports)]
-use cache::{remove_space_caches, remove_caches_in};
+use cache::remove_space_caches;
+#[cfg(test)]
+use cache::remove_caches_in;
 pub use lifecycle::{keep_sources, reopen, stop, let_go, is_asleep, uses_device, uses_browser, held_bytes, command_name};
 pub(crate) use lifecycle::{own_format};
-#[allow(unused_imports)]
-use lifecycle::{closed_live, source_of, is_source_of, sleep_space, wake_space, end_shells, let_go_lines, sources_devices, options_for};
+use lifecycle::{closed_live, source_of, is_source_of, options_for};
+#[cfg(test)]
+use lifecycle::{sleep_space, wake_space, end_shells, let_go_lines, sources_devices};
 pub use pump::{is_hidden};
 pub(crate) use pump::{settle_reads};
-#[allow(unused_imports)]
-use pump::{start, tick, SYNC_EVERY, hide, wake, tick_space, take_in, keep_place, rows_now, show_info, sign_in, info_of};
-#[allow(unused_imports)]
+use pump::{start, tick_space, rows_now, show_info};
+#[cfg(test)]
+use pump::info_of;
 use anchors::{Anchored, anchor_bookmarks, follow_bookmarks};
 pub use controls::{pause, resume, toggle_pause, is_paused};
-#[allow(unused_imports)]
 use controls::{on_shown, control, control_shown};
 pub use format_clock::{rename, set_format, source_format, source_formats, set_source_format, set_source_formats, set_clock_offset, set_raw_time};
-#[allow(unused_imports)]
-use format_clock::{adopt_upgraded_formats, keep_source_formats};
+use format_clock::keep_source_formats;
+#[cfg(test)]
+use format_clock::adopt_upgraded_formats;
 pub(crate) use order::{kept_row_order, kept_file_order, switch_row_order, rebuild_now};
-#[allow(unused_imports)]
 use order::{keep_clock};
 pub use files::{reading_format_id, file_format_changed, remove_file, clear, put_cleared_back, load_more, cancel_load, back_to_window, retry, retry_space, download, save_output};
 pub use install::{viewed, follow_end, install, install_sign_in_owner, mark, lines_since, rows_held};
-#[allow(unused_imports)]
-use install::{reading};
+#[cfg(test)]
+use install::reading;
 pub use cmds::{register, follow_other_in};
-#[allow(unused_imports)]
+#[cfg(test)]
 use cmds::{WATCH_ARGS, watch_cmd, FOLLOW_OTHER_ARGS, follow_other_cmd, space_of, pause_cmd, clear_cmd, load_more_cmd};
