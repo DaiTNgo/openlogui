@@ -19,7 +19,7 @@
 //! Tab left between calls counts as any tab left (live-tab-watch decision
 //! 6); its View stays whole while its lines go.
 
-use crate::state::*;
+use crate::ws::*;
 use nsh_core::prelude::*;
 use std::cell::RefCell;
 

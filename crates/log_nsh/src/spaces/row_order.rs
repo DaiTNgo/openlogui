@@ -12,8 +12,8 @@
 //!   change of Log Format makes, which orders the rows by the Row Order the
 //!   entry now holds. A Static Log Space no tab has open only keeps the choice.
 
-use crate::saved::{SpaceEntry, SpaceKind};
-use crate::state::{Plan, Ws};
+use crate::spaces::entry::{SpaceEntry, SpaceKind};
+use crate::ws::{Plan, Ws};
 use log_core::row_order::{RotationNumbering, RowOrder};
 use std::rc::Rc;
 

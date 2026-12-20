@@ -19,16 +19,16 @@
 //! Tab, the chip's busy mark and the sign slot keep their room.
 
 use nsh_icon_lucide::Lucide;
-use crate::colors;
-use crate::agent_group::{AgentGroup, GROUPS_MAX, group_colors};
+use crate::kit::colors;
+use crate::mcp::agent_groups::{AgentGroup, GROUPS_MAX, group_colors};
 use crate::kit::*;
 use nsh_base::{TabElement, tab as base_tab, tabs as base_tabs, theme};
-use crate::saved::TabRef;
-use crate::overlay_kit::tip;
-use crate::state::*;
+use crate::spaces::entry::TabRef;
+use crate::kit::overlay::tip;
+use crate::ws::*;
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -112,7 +112,7 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
     // A tab is current only while no page shows over it.
     let shown = if w.page.with(|p| p.is_some()) { None } else { w.shown_tab_tracked() };
     let groups = w.groups.list.get();
-    let colors = group_colors(&crate::tokens::Palette::now());
+    let colors = group_colors(&crate::kit::tokens::Palette::now());
     let all: Vec<(usize, TabRef)> = tabs.get().into_iter().enumerate().collect();
     let names = names.get();
     let name_of = |i: usize| names.get(i).cloned().unwrap_or_default();
@@ -283,7 +283,7 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<Ada
     tab = tab.child(sign_slot(sign, part, mark, &key)).child(ui(name.clone()).max_w(px(TAB_NAME_MAX_W)).truncate().text_color(if on { theme().foreground } else { theme().muted_foreground }));
     // A tab of a Live Log Space says what its sign shows: it reads while
     // another shows (with its new ERRORs), or its files have new lines.
-    if w.spaces.with_untracked(|v| v.iter().any(|e| e.id == id && e.kind == crate::saved::SpaceKind::Live)) {
+    if w.spaces.with_untracked(|v| v.iter().any(|e| e.id == id && e.kind == crate::spaces::entry::SpaceKind::Live)) {
         tab = tab.label(move || SharedString::from(tab_says(&name, sign.get())));
     }
     let close_id = format!("close-tab-{key}");
@@ -508,7 +508,7 @@ fn busy_mark(n: u32, busy: bool, color: u32) -> View {
 }
 
 /// The chip's menu: Follow agent (ticked while on), Close group.
-fn group_menu(w: Ws, id: crate::state::GroupId) {
+fn group_menu(w: Ws, id: crate::ws::GroupId) {
     let Some(g) = w.group(id) else { return };
     let follow = g.follow;
     let items = vec![MenuItem::new("Follow agent").checked(follow).on_select(move || w.set_follow(id, !follow)), MenuItem::separator(), MenuItem::new("Close group").on_select(move || w.close_group(id))];

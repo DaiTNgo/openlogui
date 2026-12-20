@@ -7,15 +7,15 @@
 //! outside all keep those formats, and only its second button writes.
 
 use nsh_base::theme;
-use crate::actions::Target;
-use crate::cmd_ctx::Ctx;
+use crate::spaces::actions::Target;
+use crate::palette::ctx::Ctx;
 use crate::kit::*;
-use crate::state::*;
+use crate::ws::*;
 use log_core::log_format::FormatChoice;
 use nsh_core::element::input;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use serde_json::json;
 
 /// Width of the card.
@@ -105,7 +105,7 @@ fn cancel(w: Ws) {
 fn use_every(w: Ws) {
     let Some(Ask::EveryFile { id, choice, .. }) = w.ask.ask.get_untracked() else { return };
     w.ask.ask.set(None);
-    crate::log_format_ui::apply_every(w, id, choice);
+    crate::formats::editor::apply_every(w, id, choice);
 }
 
 /// Does what is asked. (An EveryFile card has nothing to confirm: Enter keeps
@@ -125,7 +125,7 @@ fn confirm(w: Ws) {
                 Target::Space(id) => (id, None),
                 Target::File(id, i) => (id, Some(i)),
             };
-            let _ = crate::space_cmds::rename(&Ctx::shown(w).with_args(json!({ "space": space, "file": file, "name": new })));
+            let _ = crate::spaces::cmds::rename(&Ctx::shown(w).with_args(json!({ "space": space, "file": file, "name": new })));
         }
     }
 }
