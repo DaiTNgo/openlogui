@@ -238,7 +238,7 @@ fn text_field(value: Signal<String>, label: &'static str, hint: &'static str, id
         .flex_1()
         .h(px(size::SMALL_BAR_H))
         .px(px(sp::MD))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::BG.get()))

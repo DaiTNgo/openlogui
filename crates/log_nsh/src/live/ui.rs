@@ -132,7 +132,7 @@ fn act(label: impl Into<SharedString>, id: &str, primary: bool, go: impl Fn() + 
         .px(px(ACT_PAD_X))
         .flex_row()
         .items_center()
-        .rounded(px(radius::MD))
+        .rounded_md()
         .border_1()
         .border_color(rgb(if primary {
             pal::ACCENT.get()
@@ -457,7 +457,7 @@ pub fn follow_chip(w: Ws) -> View {
                 .gap(px(sp::SM))
                 .px(px(sp::SM))
                 .py(px(1.0))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .bg(rgb(pal::OK_SOFT.get()))
                 .test_id("live-following")
                 .child(
@@ -469,7 +469,7 @@ pub fn follow_chip(w: Ws) -> View {
             row_btn()
                 .px(px(sp::SM))
                 .py(px(1.0))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .test_id("live-follow")
                 .label("Follow: back to the newest line")
                 .on_press(move || super::follow_end(w))

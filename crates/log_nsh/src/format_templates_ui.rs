@@ -140,7 +140,7 @@ fn set_default(w: Ws, key: &FormatKey, t: &Template, on: bool, format_name: &str
 // ─── The page ────────────────────────────────────────────────────────────────
 
 fn small_btn(label: &'static str, id: String, color: u32, press: impl Fn() + 'static) -> View {
-    pressable().px(px(sp::SM)).py(px(sp::XXS)).rounded(px(radius::MD)).test_id(&id).on_press(press).child(ui(label).text_size(px(font::SM)).text_color(rgb(color)))
+    pressable().px(px(sp::SM)).py(px(sp::XXS)).rounded_md().test_id(&id).on_press(press).child(ui(label).text_size(px(font::SM)).text_color(rgb(color)))
 }
 
 /// One entry of the Log Formats page: `head` (its name, tag, text and Edit…) with its Highlight Templates under it.
@@ -154,7 +154,7 @@ pub(crate) fn entry(w: Ws, key: FormatKey, name: String, head: View) -> View {
         .px(px(sp::MD))
         .border_t(px(1.0))
         .border_color(rgb(pal::LINE_SOFT.get()))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .bg(move || soft_ground(focused()))
         .test_id(&format!("format-entry-{}", key.as_str()))
         .child(head)
@@ -234,7 +234,7 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
                     .min_w(px(0.0))
                     .h(px(size::ROW_H))
                     .px(px(sp::MD))
-                    .rounded(px(radius::MD))
+                    .rounded_md()
                     .border_1()
                     .border_color(rgb(pal::ACCENT_BORDER.get()))
                     .font_family(SANS)
@@ -318,7 +318,7 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
                 .gap(px(sp::MD))
                 .min_h(px(size::ROW_H))
                 .child(
-                    box_btn(size::ICON, size::ROW_H, radius::SM)
+                    box_btn(size::ICON, size::ROW_H).rounded_sm()
                         .label("Show the rules")
                         .test_id(&format!("tpl-open-{id}"))
                         .on_press(toggle)

@@ -421,7 +421,7 @@ fn side_view(w: Ws, is_left: bool) -> View {
             view()
                 .h(px(RUNS_H))
                 .flex_none()
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .border_1()
                 .border_color(rgb(pal::LINE.get()))
                 .overflow_hidden()

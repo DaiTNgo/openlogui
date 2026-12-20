@@ -269,14 +269,15 @@ pub(crate) fn mono_family() -> SharedString {
 
 // ----- length & alpha tokens -------------------------------------------------
 // Every length, font weight and opacity of the UI comes from these, as every
-// color comes from `pal`: `sp` for gaps and padding, `radius` for corners,
-// `size` for the boxes of controls and shared bar/row heights, `font` for
-// text and derived glyph metrics, `alpha` for opacities and blend ratios. All lengths are in points.
+// color comes from `pal`: `sp` for gaps and padding, the `rounded_*`
+// builders for corners, `size` for the boxes of controls and shared bar/row heights, `font` for
+// text and derived glyph metrics, `alpha` for opacities
+// and blend ratios. All lengths are in points.
 //
 // Scale fold decisions (ticket 01):
-// - Corner radii: off-scale 4 and 6 fold to 5.0 (`radius::MD`: one button and
-//   chip radius); 8.0 is `radius::XL` for dialogs, cards and floating menus;
-//   `radius::FULL` (`999.0`) is for pills, circular badges and switch tracks.
+// - Corner radii are the nsh-core builders (`rounded_xs/sm/md/lg/full`): buttons,
+//   chips and rows `rounded_md`; dialogs, cards and menus `rounded_lg`; pills,
+//   circular badges and switch tracks `rounded_full`.
 // - Gaps and padding: off-scale 5 folds to 4.0 or 6.0 (`sp::XS` or `sp::SM`)
 //   and 7 folds to 6.0 or 8.0 (`sp::SM` or `sp::MD`), chosen case by case per
 //   part rather than adding off-scale steps; `sp::HAIR` (`1.0`) and `sp::TINY`
@@ -312,23 +313,6 @@ pub(crate) mod sp {
     pub const SECTION: f32 = 24.0;
     /// Alias of [`SECTION`] for large section spacing.
     pub const HUGE: f32 = SECTION;
-}
-
-/// Corner radii.
-#[allow(dead_code)]
-pub(crate) mod radius {
-    /// Tiny pips, ruler marks and inline phrase highlights.
-    pub const XS: f32 = 2.0;
-    /// Key caps, checkboxes, ruler scrollbar thumb.
-    pub const SM: f32 = 3.0;
-    /// Buttons, chips, list rows, tooltips (off-scale 4 and 6 fold here).
-    pub const MD: f32 = 5.0;
-    /// Text fields.
-    pub const LG: f32 = 7.0;
-    /// Dialogs, cards and floating menus.
-    pub const XL: f32 = 8.0;
-    /// Pills, circular badges, dots and switch tracks.
-    pub const FULL: f32 = 999.0;
 }
 
 /// The boxes of controls and shared bar/row heights that must agree across parts.
@@ -522,7 +506,7 @@ pub(crate) fn spacer() -> View {
 }
 
 pub(crate) fn dot(color: u32, size: f32) -> View {
-    view().w(px(size)).h(px(size)).rounded(px(radius::FULL)).bg(rgb(color)).flex_none()
+    view().w(px(size)).h(px(size)).rounded_full().bg(rgb(color)).flex_none()
 }
 
 /// The design's 24×24 icon button (`.ib`): pressed paints it accent on a soft accent ground.
@@ -532,7 +516,7 @@ pub(crate) fn icon_btn(path: &'static str, label: &'static str, id: &'static str
     view()
         .w(px(size::BTN))
         .h(px(size::BTN))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .items_center()
         .justify_center()
         .cursor_pointer()
@@ -550,7 +534,7 @@ pub(crate) fn bar_btn(path: &'static str, label: impl IntoReactive<SharedString>
     view()
         .w(px(size::BTN))
         .h(px(size::BTN))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .items_center()
         .justify_center()
         .cursor_pointer()
@@ -568,7 +552,7 @@ pub(crate) fn checkbox(ticked: bool, size: f32, color: u32, mark: &'static str) 
         .w(px(size))
         .h(px(size))
         .flex_none()
-        .rounded(px(radius::SM))
+        .rounded_sm()
         .border_1()
         .border_color(rgb(if ticked { color } else { pal::CONTROL_EDGE.get() }))
         .bg(rgb(if ticked { color } else { pal::BG.get() }))
@@ -583,7 +567,7 @@ pub(crate) fn switch(on: bool) -> View {
     view()
         .w(px(size::SWITCH_W))
         .h(px(size::SWITCH_H))
-        .rounded(px(radius::FULL))
+        .rounded_full()
         .bg(rgb(if on { pal::ACCENT.get() } else { pal::TRACK_OFF.get() }))
         .relative()
         .child(
@@ -593,7 +577,7 @@ pub(crate) fn switch(on: bool) -> View {
                 .left(px(if on { thumb_on_x } else { sp::XXS }))
                 .w(px(size::SWITCH_THUMB))
                 .h(px(size::SWITCH_THUMB))
-                .rounded(px(radius::FULL))
+                .rounded_full()
                 .bg(rgb(pal::BG.get())),
         )
 }
@@ -647,7 +631,7 @@ pub(crate) fn colored(line: &str, size: f32) -> Text {
 /// over the content's edge, faint until the pointer is on it. It shows while
 /// the view scrolls (and while the pointer is on it), then fades away.
 pub(crate) mod bars {
-    use super::{alpha, pal, radius, size, sp};
+    use super::{alpha, pal, size, sp};
     use nsh_base::{ScrollbarEntrance, ScrollbarLook, ScrollbarMode, ScrollbarMotion, ScrollbarTheme};
     use nsh_core::prelude::*;
 
@@ -684,14 +668,13 @@ pub(crate) mod bars {
     #[allow(dead_code)]
     pub(crate) fn ruler_thumb_class() -> String {
         let c = format!("#{:06X}", pal::SCROLL_THUMB.get());
-        let r = radius::SM as u32;
         let (idle, border, hover, active) = (
             alpha::RULER_IDLE_PCT,
             alpha::RULER_BORDER_PCT,
             alpha::RULER_HOVER_PCT,
             alpha::RULER_ACTIVE_PCT,
         );
-        format!("w-full h-full rounded-[{r}px] bg-[{c}]/{idle} border border-[{c}]/{border} hover:bg-[{c}]/{hover} active:bg-[{c}]/{active} transition-colors duration-150")
+        format!("w-full h-full rounded-sm bg-[{c}]/{idle} border border-[{c}]/{border} hover:bg-[{c}]/{hover} active:bg-[{c}]/{active} transition-colors duration-150")
     }
 
     /// The track, along the right edge (vertical) or the bottom (horizontal):
@@ -780,9 +763,9 @@ pub(crate) trait HoverInHoverBg: Interactive {
 impl<T: Interactive> HoverInHoverBg for T {}
 
 /// A `w`×`h` button inside a row or tab: the pointer cursor, and the
-/// stronger hover ground, so it shows over the row's own HOVER.
-pub(crate) fn inner_box_btn(w: f32, h: f32, radius: f32) -> View {
-    view().cursor_pointer().hover_in_hover_bg().w(px(w)).h(px(h)).rounded(px(radius)).items_center().justify_center()
+/// stronger hover ground, so it shows over the row's own HOVER. The caller sets the corners.
+pub(crate) fn inner_box_btn(w: f32, h: f32) -> View {
+    view().cursor_pointer().hover_in_hover_bg().w(px(w)).h(px(h)).items_center().justify_center()
 }
 
 /// Something to press: the pointer cursor, and the HOVER ground under it.
@@ -790,9 +773,9 @@ pub(crate) fn pressable() -> View {
     view().cursor_pointer().hover_bg()
 }
 
-/// A `w`×`h` button with its icon or glyph in the middle, corners of `radius`.
-pub(crate) fn box_btn(w: f32, h: f32, radius: f32) -> View {
-    pressable().w(px(w)).h(px(h)).rounded(px(radius)).items_center().justify_center()
+/// A `w`×`h` button with its icon or glyph in the middle; the caller sets the corners (`.rounded_md()`).
+pub(crate) fn box_btn(w: f32, h: f32) -> View {
+    pressable().w(px(w)).h(px(h)).items_center().justify_center()
 }
 
 /// A row to press (a menu item, a list row): its children side by side, centered across.
@@ -805,7 +788,7 @@ pub(crate) fn text_btn(label: impl IntoReactive<SharedString>, id: impl AsRef<st
     pressable()
         .px(px(sp::SM))
         .py(px(1.0))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .test_id(id.as_ref())
         .on_press(press)
         .child(ui(label).text_size(px(font::SM)).text_color(rgb(pal::ACCENT.get())))
@@ -821,7 +804,7 @@ fn soft_toggle_base(id: impl AsRef<str>, on: Rc<dyn Fn() -> bool>, press: impl F
         .flex_row()
         .items_center()
         .justify_center()
-        .rounded(px(radius::MD))
+        .rounded_md()
         .cursor_pointer()
         .bg(move || soft_ground(on_bg()))
         .hover(move |s| {
@@ -955,7 +938,7 @@ pub(crate) fn action_btn_state(
         .items_center()
         .justify_center()
         .px(px(sp::LG))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .border_1()
         .border_color(rgb(border_c))
         .bg(rgb(bg_c))
@@ -993,7 +976,7 @@ pub(crate) fn action_btn(
     action_btn_state(label, id, primary, true, press)
 }
 
-/// A 30 pt text field container matching `view_bar.rs`: `radius::LG`, 1 pt
+/// A 30 pt text field container matching `view_bar.rs`: `rounded_lg`, 1 pt
 /// border ([`pal::ACCENT_RING`] when `focused`, [`pal::LINE`] when idle) on [`pal::BG`].
 #[allow(dead_code)]
 pub(crate) fn field_box(focused: bool) -> View {
@@ -1003,7 +986,7 @@ pub(crate) fn field_box(focused: bool) -> View {
         .items_center()
         .gap(px(sp::XS))
         .px(px(sp::MD))
-        .rounded(px(radius::LG))
+        .rounded_lg()
         .border_1()
         .border_color(rgb(if focused { pal::ACCENT_RING.get() } else { pal::LINE.get() }))
         .bg(rgb(pal::BG.get()))
@@ -1018,13 +1001,13 @@ pub(crate) fn field_box_on(focused: impl Fn() -> bool + 'static) -> View {
         .items_center()
         .gap(px(sp::XS))
         .px(px(sp::MD))
-        .rounded(px(radius::LG))
+        .rounded_lg()
         .border_1()
         .border_color(move || rgb(if focused() { pal::ACCENT_RING.get() } else { pal::LINE.get() }))
         .bg(rgb(pal::BG.get()))
 }
 
-/// A compact rounded-full pill count badge (`radius::FULL`, `px(sp::SM)`, `font::XS`).
+/// A compact rounded-full pill count badge (`rounded_full`, `px(sp::SM)`, `font::XS`).
 #[allow(dead_code)]
 pub(crate) fn pill_badge(text_: impl IntoReactive<SharedString>) -> View {
     view()
@@ -1034,12 +1017,12 @@ pub(crate) fn pill_badge(text_: impl IntoReactive<SharedString>) -> View {
         .items_center()
         .justify_center()
         .px(px(sp::SM))
-        .rounded(px(radius::FULL))
+        .rounded_full()
         .bg(rgb(pal::CHROME.get()))
         .child(mono(text_).text_size(px(font::XS)).text_color(rgb(pal::MUTED.get())))
 }
 
-/// A compact status or tag chip (`radius::MD`, `px(sp::SM)`, `font::XS`) in `fg` on `bg`.
+/// A compact status or tag chip (`rounded_md`, `px(sp::SM)`, `font::XS`) in `fg` on `bg`.
 #[allow(dead_code)]
 pub(crate) fn chip(text_: impl IntoReactive<SharedString>, fg: u32, bg: u32) -> View {
     view()
@@ -1049,13 +1032,13 @@ pub(crate) fn chip(text_: impl IntoReactive<SharedString>, fg: u32, bg: u32) -> 
         .items_center()
         .justify_center()
         .px(px(sp::SM))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .bg(rgb(bg))
         .child(ui(text_).text_size(px(font::XS)).text_color(rgb(fg)))
 }
 
 /// A keyboard shortcut cap (`⌃G`, `⌘⌥1`): `font::XS` monospace in a 1 pt
-/// [`pal::LINE`] bordered `radius::SM` box on [`pal::DOCK`].
+/// [`pal::LINE`] bordered `rounded_sm` box on [`pal::DOCK`].
 #[allow(dead_code)]
 pub(crate) fn key_cap(keys: impl IntoReactive<SharedString>) -> View {
     view()
@@ -1064,19 +1047,19 @@ pub(crate) fn key_cap(keys: impl IntoReactive<SharedString>) -> View {
         .items_center()
         .px(px(sp::XS))
         .py(px(1.0))
-        .rounded(px(radius::SM))
+        .rounded_sm()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::DOCK.get()))
         .child(mono(keys).text_size(px(font::XS)).text_color(rgb(pal::MUTED.get())))
 }
 
-/// A modal dialog, card or floating menu surface (`radius::XL`, 1 pt [`pal::SEP`] border on [`pal::BG`]).
+/// A modal dialog, card or floating menu surface (`rounded_lg`, 1 pt [`pal::SEP`] border on [`pal::BG`]).
 #[allow(dead_code)]
 pub(crate) fn dialog_surface(width: f32) -> View {
     view()
         .w(px(width))
-        .rounded(px(radius::XL))
+        .rounded_lg()
         .border_1()
         .border_color(rgb(pal::SEP.get()))
         .bg(rgb(pal::BG.get()))
@@ -1089,7 +1072,7 @@ pub(crate) fn segment_bar() -> View {
         .flex_row()
         .p(px(sp::XXS))
         .gap(px(sp::XXS))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .bg(rgb(pal::CHROME.get()))
 }
 
@@ -1112,7 +1095,7 @@ pub(crate) fn segment_btn(
         .items_center()
         .justify_center()
         .px(px(sp::LG))
-        .rounded(px(radius::SM))
+        .rounded_sm()
         .cursor_pointer()
         .bg(move || if on_bg() { rgb(pal::BG.get()) } else { no_ground() })
         .test_id(id.as_ref())
@@ -1129,15 +1112,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn spacing_radius_size_and_font_scales_are_strictly_ordered() {
+    fn spacing_size_and_font_scales_are_strictly_ordered() {
         assert!(sp::HAIR < sp::XXS && sp::XXS < sp::TINY && sp::TINY < sp::XS);
         assert!(sp::XS < sp::SM && sp::SM < sp::MD && sp::MD < sp::LG && sp::LG < sp::XL);
         assert!(sp::XL < sp::XL2 && sp::XL2 < sp::XXL && sp::XXL < sp::XXXL && sp::XXXL < sp::SECTION);
         assert_eq!(sp::PAD_LG, sp::XXL);
         assert_eq!(sp::HUGE, sp::SECTION);
-
-        assert!(radius::XS < radius::SM && radius::SM < radius::MD && radius::MD < radius::LG);
-        assert!(radius::LG < radius::XL && radius::XL < radius::FULL);
 
         assert!(font::XS < font::CAP && font::CAP < font::SM && font::SM < font::MONO);
         assert!(font::MONO < font::MD && font::MD < font::LG && font::LG < font::TITLE && font::TITLE < font::HERO);
@@ -1168,7 +1148,7 @@ mod tests {
         assert!(thumb.contains("/30") && thumb.contains("hover:") && thumb.contains("/50") && thumb.contains("/65"));
 
         let ruler = bars::ruler_thumb_class();
-        assert!(ruler.contains("rounded-[3px]") && ruler.contains("/20") && ruler.contains("/25") && ruler.contains("/35") && ruler.contains("/50"));
+        assert!(ruler.contains("rounded-sm") && ruler.contains("/20") && ruler.contains("/25") && ruler.contains("/35") && ruler.contains("/50"));
 
         assert_eq!(
             bars::track_class(true),

@@ -1009,7 +1009,7 @@ fn head(w: Ws, tab: Tab) -> View {
         .value(move || tab.since.get())
         .on_change(move |s: &str| tab.since.set(s.to_string()))
         .border_1()
-        .rounded(px(radius::MD))
+        .rounded_md()
         .border_color(move || rgb(if crate::filter_hl::time_ok(&tab.since.get()) { pal::LINE.get() } else { pal::ERROR.get() }))
         .test_id("patterns-since")
         .flex_1()
@@ -1132,7 +1132,7 @@ fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Memo<Rc<Vec<u
                 .test_id("patterns-resort")
                 .px(px(sp::MD))
                 .h(px(size::BADGE_H))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .bg(rgb(pal::ACCENT_SOFT.get()))
                 .on_press(move || resort(tab, fresh))
                 .child(ui("Re-sort").text_size(px(font::CAP)).text_color(rgb(pal::ACCENT.get()))),
@@ -1177,7 +1177,7 @@ fn chip_text(text: &str, row: usize, open: impl Fn(usize) + Clone + 'static) -> 
             v = v.child(
                 pressable()
                     .px(px(CHIP_PAD))
-                    .rounded(px(radius::MD))
+                    .rounded_md()
                     .bg(rgb(pal::HOVER.get()))
                     .label("Show the values behind this ∅")
                     .test_id(&format!("patterns-chip-{row}-{k}"))
@@ -1213,7 +1213,7 @@ fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool) -> View {
     let first_row = it.counted.first;
     let first_line: Signal<Option<String>> = signal(None);
     let fallback = it.text.clone();
-    let tooltip = view().px(px(sp::MD)).py(px(sp::XS)).rounded(px(radius::MD)).bg(rgb(pal::FG.get())).max_w(px(720.0)).test_id("patterns-first-line").child(dynamic(move || {
+    let tooltip = view().px(px(sp::MD)).py(px(sp::XS)).rounded_md().bg(rgb(pal::FG.get())).max_w(px(720.0)).test_id("patterns-first-line").child(dynamic(move || {
         let text = first_line.get().unwrap_or_else(|| fallback.clone());
         mono(text).text_size(px(font::SM)).text_color(rgb(pal::BG.get()))
     }));
@@ -1254,7 +1254,7 @@ fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool) -> View {
                 .gap(px(sp::SM))
                 .child(chip_text(&it.text, i, move |k| open_values_at(w, tab, id, Some(k))))
                 .child(when(move || new, move || {
-                    ui("New").flex_none().px(px(sp::SM)).rounded(px(radius::MD)).bg(rgb(pal::ACCENT_SOFT.get())).text_size(px(font::CAP)).text_color(rgb(pal::ACCENT.get())).test_id(&format!("patterns-new-{i}"))
+                    ui("New").flex_none().px(px(sp::SM)).rounded_md().bg(rgb(pal::ACCENT_SOFT.get())).text_size(px(font::CAP)).text_color(rgb(pal::ACCENT.get())).test_id(&format!("patterns-new-{i}"))
                 }))
                 .child(place),
         )

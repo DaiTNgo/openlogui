@@ -242,7 +242,7 @@ fn edit_body(w: Ws, page: String) -> View {
         let c = model::builtins().into_iter().find(|c| c.name == name).unwrap_or_else(|| model::builtins().remove(0));
         body = body
             .child(ui(c.about.clone()).whitespace_normal().text_color(rgb(pal::FG2.get())))
-            .child(mono(if c.run.first().is_some_and(|r| !r.is_empty()) { format!("e.g. {}", c.run[0]) } else { "built into the app".to_string() }).mt(px(sp::LG)).px(px(BOX_PAD_X)).py(px(BOX_PAD_Y)).rounded(px(radius::MD)).border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::DOCK.get())).text_color(rgb(pal::FAINT.get())));
+            .child(mono(if c.run.first().is_some_and(|r| !r.is_empty()) { format!("e.g. {}", c.run[0]) } else { "built into the app".to_string() }).mt(px(sp::LG)).px(px(BOX_PAD_X)).py(px(BOX_PAD_Y)).rounded_md().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::DOCK.get())).text_color(rgb(pal::FAINT.get())));
     } else {
         body = body
             .child(
@@ -383,7 +383,7 @@ fn btn(label: impl Into<String>, id: &str, primary: bool, press: impl Fn() + 'st
     view()
         .h(px(size::ROW_H))
         .px(px(BOX_PAD_X))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .flex_row()
         .items_center()
         .justify_center()
@@ -447,7 +447,7 @@ fn result_body(w: Ws, page: String) -> View {
                 .mt(px(sp::LG))
                 .p(px(sp::XL))
                 .gap(px(sp::MD))
-                .rounded(px(radius::XL))
+                .rounded_lg()
                 .border_1()
                 .border_color(rgb(pal::LINE.get()))
                 .bg(rgb(pal::BG.get()))
@@ -571,7 +571,7 @@ fn run_on(w: Ws, page: &str, runs: bool) -> View {
         .mt(px(sp::LG))
         .w(px(PICK_W))
         .p(px(sp::XS))
-        .rounded(px(radius::XL))
+        .rounded_lg()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::BG.get()))
@@ -585,7 +585,7 @@ fn run_on(w: Ws, page: &str, runs: bool) -> View {
                 .gap(px(sp::MD))
                 .px(px(sp::MD))
                 .py(px(sp::SM))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .test_id(&format!("cmd-pick-{}", d.name))
                 .on_press(move || run::picked(w, &p, &n, false))
                 .child(dot(if on { pal::OK_TEXT.get() } else { pal::GHOST.get() }, size::DOT))
@@ -598,7 +598,7 @@ fn run_on(w: Ws, page: &str, runs: bool) -> View {
         row_btn()
             .px(px(sp::MD))
             .py(px(sp::SM))
-            .rounded(px(radius::MD))
+            .rounded_md()
             .test_id("cmd-pick-cancel")
             .on_press(move || run::cancel(w, &p))
             .child(ui("Cancel").flex_1().text_color(rgb(pal::FG2.get())))
@@ -631,7 +631,7 @@ fn ask_values(w: Ws, page: &str) -> View {
         .gap(px(sp::MD))
         // A card of its own, as "Run on": it lies over the console.
         .p(px(sp::XS))
-        .rounded(px(radius::XL))
+        .rounded_lg()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::BG.get()))
@@ -696,7 +696,7 @@ fn confirm_run(w: Ws, page: &str) -> View {
         // A card of its own, as "Run on": it lies over the console.
         .p(px(sp::XS))
         .pl(px(sp::LG))
-        .rounded(px(radius::XL))
+        .rounded_lg()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::BG.get()))
@@ -824,7 +824,7 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
     let set_btn = view()
         .h(px(size::ROW_H))
         .px(px(sp::LG))
-        .rounded(px(radius::FULL))
+        .rounded_full()
         .border_1()
         .border_color(rgb(if green { pal::OK_EDGE.get() } else { pal::LINE.get() }))
         .bg(rgb(if d.set_open { pal::ACCENT_SOFT.get() } else { pal::BG.get() }))
@@ -862,7 +862,7 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
     let switch = row_btn()
         .h(px(size::SMALL_BAR_H))
         .px(px(sp::LG))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
         .gap(px(sp::SM))
@@ -883,7 +883,7 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
         view()
             .h(px(size::SMALL_BAR_H))
             .px(px(sp::XL))
-            .rounded(px(radius::MD))
+            .rounded_md()
             .flex_row()
             .items_center()
             .gap(px(sp::SM))
@@ -918,7 +918,7 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
         .child(run_btn)
         .child(switch)
         .child(
-            box_btn(size::SMALL_BAR_H, size::SMALL_BAR_H, radius::MD)
+            box_btn(size::SMALL_BAR_H, size::SMALL_BAR_H).rounded_md()
                 .border_1()
                 .border_color(rgb(pal::LINE.get()))
                 .label("More")
@@ -938,7 +938,7 @@ fn set_options(w: Ws, c: &TermCmd, now: Option<&CmdSet>) -> View {
         .top(px(size::ROW_H + sp::XS))
         .w(px(SET_MENU_W))
         .p(px(sp::XS))
-        .rounded(px(radius::XL))
+        .rounded_lg()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::BG.get()))
@@ -974,7 +974,7 @@ fn option(mark: &'static str, label: String, sub: String, id: &str, press: impl 
         .gap(px(sp::MD))
         .px(px(sp::MD))
         .py(px(sp::SM))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .test_id(id)
         .on_press(press)
         .child(ui(mark).w(px(size::ICON_SM)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::ACCENT.get())))
@@ -1019,7 +1019,7 @@ fn note(w: Ws, d: &Draft, c: &TermCmd) -> View {
         None
     };
     match note {
-        Some((text, warn)) => view().mb(px(sp::XL2)).px(px(sp::XL)).py(px(sp::MD)).rounded(px(radius::MD)).bg(rgb(if warn { pal::WARN_SOFT.get() } else { pal::ACCENT_WASH.get() })).test_id("cmd-note").child(ui(text).whitespace_normal().text_color(rgb(if warn { pal::WARN_INK.get() } else { pal::FG2.get() }))),
+        Some((text, warn)) => view().mb(px(sp::XL2)).px(px(sp::XL)).py(px(sp::MD)).rounded_md().bg(rgb(if warn { pal::WARN_SOFT.get() } else { pal::ACCENT_WASH.get() })).test_id("cmd-note").child(ui(text).whitespace_normal().text_color(rgb(if warn { pal::WARN_INK.get() } else { pal::FG2.get() }))),
         None => view(),
     }
 }

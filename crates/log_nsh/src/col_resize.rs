@@ -275,7 +275,7 @@ pub(crate) fn guide(pane: Pane) -> impl IntoElement {
             .px(px(sp::SM))
             .flex_row()
             .items_center()
-            .rounded(px(radius::MD))
+            .rounded_md()
             .bg(rgb(pal::BG.get()))
             .test_id(&format!("{id}-label"))
             .child(ui(move || SharedString::from(format!("{} px", s.guide_w.get().round() as i64))).text_size(px(font::XS)).text_color(rgb(pal::ACCENT.get())));

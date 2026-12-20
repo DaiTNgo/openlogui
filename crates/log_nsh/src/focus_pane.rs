@@ -1181,7 +1181,7 @@ fn empty_notice(w: Ws) -> View {
             pressable()
                 .px(px(sp::LG))
                 .py(px(sp::XS))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .border(px(1.0))
                 .border_color(rgb(pal::LINE.get()))
                 .test_id("fp-find-filter-off")

@@ -67,7 +67,7 @@ pub fn target_strip(w: Ws, id: &'static str) -> impl IntoElement {
                 view()
                     .px(px(sp::MD))
                     .py(px(sp::XXS))
-                    .rounded(px(radius::MD))
+                    .rounded_md()
                     .bg(rgb(pal::ACCENT.get()))
                     .cursor_pointer()
                     .test_id(&format!("{id}-done"))
@@ -201,7 +201,7 @@ fn card_line(w: Ws, c: Card, row: usize, dim: bool, can_x: bool) -> View {
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .hover_in_hover_bg()
                 .label("Remove this line from the bookmark")
                 .test_id(&format!("bm-{k}-x-{num}"))
@@ -229,7 +229,7 @@ fn gone_line(w: Ws, c: Card, file: usize, seq: i64, num: usize, can_x: bool) -> 
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .hover_in_hover_bg()
                 .label("Remove this line from the bookmark")
                 .test_id(&format!("bm-{k}-gone-x-{num}"))
@@ -329,7 +329,7 @@ fn card_head(w: Ws, c: Card) -> View {
                     .flex_shrink_0()
                     .justify_center()
                     .items_center()
-                    .rounded(px(radius::MD))
+                    .rounded_md()
                     .border_1()
                     .border_color(rgb(if is_target { pal::ACCENT.get() } else { pal::ACCENT_WASH_EDGE.get() }))
                     .bg(rgb(if is_target { pal::ACCENT.get() } else { pal::BG.get() }))
@@ -343,7 +343,7 @@ fn card_head(w: Ws, c: Card) -> View {
                         (false, true) => "+ Add lines",
                         (false, false) => "+ Add",
                     }).text_size(px(font::SM)).text_color(rgb(if is_target { pal::BG.get() } else { pal::ACCENT.get() })));
-                let remove = box_btn(size::BTN, size::BTN, radius::MD)
+                let remove = box_btn(size::BTN, size::BTN).rounded_md()
                     .flex_shrink_0()
                     .label("Remove bookmark")
                     .test_id(&format!("bm-{k}-remove"))
@@ -423,8 +423,8 @@ fn item_view(w: Ws, item: Item) -> View {
         .on_mouse_up(move |_: &MouseEvent| marks.card_drag.set(None))
         .child(inner);
     match part {
-        Part::Head { .. } => v.mt(px(sp::MD)).border_t(px(1.0)).rounded_t(px(radius::MD)),
-        Part::End => v.border_b(px(1.0)).rounded_b(px(radius::MD)),
+        Part::Head { .. } => v.mt(px(sp::MD)).border_t(px(1.0)).rounded_md(),
+        Part::End => v.border_b(px(1.0)).rounded_md(),
         _ => v,
     }
 }

@@ -35,7 +35,7 @@ fn list_label(w: Ws, n: u32, open: bool, lit: impl Fn() -> bool + Copy + 'static
                 .top(px(-sp::XXS))
                 .h(px(size::BTN_XS))
                 .px(px(sp::XS))
-                .rounded(px(radius::SM))
+                .rounded_sm()
                 .border_1()
                 .border_color(rgb(pal::ACCENT_BORDER.get()))
                 .text_size(px(font::MONO))
@@ -100,7 +100,7 @@ fn body(w: Ws, k: FpTab) -> View {
 }
 
 fn btn(w: Ws, path: &'static str, label: impl Into<SharedString>, id: String, press: impl Fn(Ws, Point<Points>) + 'static) -> View {
-    box_btn(size::BTN_SM, size::BTN_SM, radius::MD)
+    box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
         .flex_shrink_0()
         .label(label.into())
         .test_id(&id)
@@ -112,7 +112,7 @@ fn btn(w: Ws, path: &'static str, label: impl Into<SharedString>, id: String, pr
 /// menu. A group is dragged by its tabs (`grip`), not by this.
 fn place_btn(w: Ws, k: FpTab) -> View {
     let id = format!("{}-place", id_of(k));
-    box_btn(size::BTN_SM, size::BTN_SM, radius::MD)
+    box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
         .flex_shrink_0()
         .label(PLACE_TIP)
         .test_id(&id)
@@ -132,7 +132,7 @@ fn drag_preview(k: FpTab) -> View {
         .bg(rgb(pal::BG.get()))
         .border_1()
         .border_color(rgb(pal::ACCENT.get()))
-        .rounded(px(radius::SM))
+        .rounded_sm()
         .opacity(0.95)
         .child(ui(name_of(k)).text_color(rgb(pal::FG.get())).font_weight(FontWeight::SEMIBOLD))
 }
@@ -330,7 +330,7 @@ fn tab_of(label: impl IntoElement + 'static, id: String, open: bool, lit: impl F
             view()
                 .w(px(size::ICON_LG))
                 .h(px(size::ICON_LG))
-                .rounded(px(radius::SM))
+                .rounded_sm()
                 .items_center()
                 .justify_center()
                 .hover(move |s| s.bg(rgb(pal::blend(ground, pal::FG.get(), alpha::HOVER_STRONG))))
@@ -440,7 +440,7 @@ fn tab_row(w: Ws, c: usize, first: bool) -> View {
                                 .h(px(size::BTN_SM))
                                 .px(px(sp::MD))
                                 .gap(px(sp::SM))
-                                .rounded(px(radius::MD))
+                                .rounded_md()
                                 .border(px(1.0))
                                 .border_color(rgb(pal::LINE.get()))
                                 .label("In a window of its own — click to bring it back")
@@ -559,7 +559,7 @@ const GAP: f32 = sp::SM;
 /// (edged, rounded) while `split`, there being two columns or more.
 fn island(split: bool) -> View {
     let v = view().flex_col().bg(rgb(pal::BG.get())).overflow_hidden();
-    if split { v.border_1().border_color(rgb(pal::LINE.get())).rounded(px(radius::XL)) } else { v }
+    if split { v.border_1().border_color(rgb(pal::LINE.get())).rounded_lg() } else { v }
 }
 
 /// The Bottom View: its top edge resizes it; its columns side by side, each
@@ -662,7 +662,7 @@ fn drop_zone(w: Ws) -> (impl IntoElement, impl IntoElement) {
                 .h(at(zone, |r| r.h))
                 .border(px(2.0))
                 .border_color(rgb(pal::ACCENT.get()))
-                .rounded(px(radius::XL))
+                .rounded_lg()
                 .bg(rgba(pal::accent_a(0x22)))
                 .items_center()
                 .justify_center()
@@ -673,7 +673,7 @@ fn drop_zone(w: Ws) -> (impl IntoElement, impl IntoElement) {
                     view()
                         .px(px(sp::LG))
                         .py(px(sp::XS))
-                        .rounded(px(radius::FULL))
+                        .rounded_full()
                         .bg(rgb(pal::ACCENT.get()))
                         .test_id("bv-drop-label")
                         .child(ui(move || SharedString::from(label.get())).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::BG.get())))
@@ -686,7 +686,7 @@ fn drop_zone(w: Ws) -> (impl IntoElement, impl IntoElement) {
                 .top(at(line, |r| r.y))
                 .w(at(line, |r| r.w))
                 .h(at(line, |r| r.h))
-                .rounded(px(radius::XS))
+                .rounded_xs()
                 .bg(rgb(pal::ACCENT.get()))
                 .pointer_events(PointerEvents::None)
                 .test_id("bv-drop-line")
@@ -735,7 +735,7 @@ fn lift_layers(w: Ws) -> (impl IntoElement, impl IntoElement, impl IntoElement) 
                             .border(px(1.0))
                             .border_dashed()
                             .border_color(rgb(pal::LINE.get()))
-                            .rounded(px(radius::XL))
+                            .rounded_lg()
                             .pointer_events(PointerEvents::None)
                             .test_id(&format!("bv-edge-{c}-{side}")),
                     );

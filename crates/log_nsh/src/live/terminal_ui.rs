@@ -167,7 +167,7 @@ pub fn button(w: Ws) -> View {
             .flex_row()
             .items_center()
             .gap(px(sp::SM))
-            .rounded(px(radius::MD))
+            .rounded_md()
             .cursor_pointer()
             .bg(move || {
                 if alert.get() {
@@ -245,7 +245,7 @@ fn panel_holder(w: Ws) -> View {
                     .w(px(width))
                     .p(px(sp::SM))
                     .gap(px(sp::XS))
-                    .rounded(px(radius::LG))
+                    .rounded_lg()
                     .border_1()
                     .border_color(rgb(pal::LINE.get()))
                     .bg(rgb(pal::BG.get()))
@@ -336,7 +336,7 @@ fn screen(w: Ws, id: u64) -> View {
         .h(px(SCREEN_ROWS * LINE_H))
         .px(px(sp::SM))
         .py(px(sp::XS))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .bg(rgb(pal::CHROME.get()))
         .label("Log Terminal — keys go to the shell; what a command prints is this Log Space")
         .test_id("log-terminal-screen")
@@ -383,7 +383,7 @@ fn ssh_chip(w: Ws, target: SshTarget) -> View {
             row_btn()
                 .h(px(size::BTN_SM))
                 .px(px(sp::MD))
-                .rounded(px(radius::FULL))
+                .rounded_full()
                 .border_1()
                 .border_color(rgb(pal::ACCENT_BORDER.get()))
                 .bg(rgb(pal::ACCENT_SOFT.get()))
@@ -394,7 +394,7 @@ fn ssh_chip(w: Ws, target: SshTarget) -> View {
         )
         // × : not now (it is offered once per host).
         .child(
-            box_btn(size::BTN_SM, size::BTN_SM, radius::FULL)
+            box_btn(size::BTN_SM, size::BTN_SM).rounded_full()
                 .label("Dismiss")
                 .test_id("log-terminal-ssh-dismiss")
                 .on_press(move || logic::dismiss_ssh(w))

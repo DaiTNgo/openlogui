@@ -122,13 +122,13 @@ fn footer(w: Ws, name: String) -> View {
         let (n, n2, n3) = (name.clone(), name.clone(), name.clone());
         let on = move || devs.rt_with(&n, |rt| rt.panel) == p;
         let on2 = on.clone();
-        box_btn(size::ROW_H, size::BTN_SM, radius::MD)
+        box_btn(size::ROW_H, size::BTN_SM).rounded_md()
             .relative()
             .label(tip)
             .test_id(id)
             .on_press(move || devs.update(&n2, |rt| rt.panel = p))
             .child(icon(path, size::ICON).text_color(move || rgb(if on2() { pal::ACCENT.get() } else { pal::MUTED.get() })))
-            .child(when(move || p == DPanel::Transfers && devs.rt_with(&n3, |rt| rt.running()) > 0, || view().absolute().top(px(sp::XXS)).right(px(sp::TINY)).w(px(XFER_DOT)).h(px(XFER_DOT)).rounded(px(radius::FULL)).bg(rgb(pal::ACCENT.get())).test_id("dev-xdot")))
+            .child(when(move || p == DPanel::Transfers && devs.rt_with(&n3, |rt| rt.running()) > 0, || view().absolute().top(px(sp::XXS)).right(px(sp::TINY)).w(px(XFER_DOT)).h(px(XFER_DOT)).rounded_full().bg(rgb(pal::ACCENT.get())).test_id("dev-xdot")))
     };
     let n = name.clone();
     view()
@@ -154,7 +154,7 @@ fn path_of_uri(uri: &str) -> PathBuf {
 }
 
 fn tool(path: &'static str, tip: String, id: &'static str, enabled: bool, on: bool, go: impl Fn() + 'static) -> View {
-    box_btn(size::ROW_H, size::BTN, radius::MD)
+    box_btn(size::ROW_H, size::BTN).rounded_md()
         .opacity(if enabled { 1.0 } else { alpha::MUTED })
         .bg(rgb(if on { pal::ACCENT_SOFT.get() } else { pal::DOCK.get() }))
         .tooltip(crate::start::tip(tip.clone()))
@@ -180,7 +180,7 @@ fn tool_label(path: &'static str, text: String, tip: String, id: &'static str, e
         .h(px(size::BTN))
         .px(px(sp::SM))
         .gap(px(sp::XS))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .flex_none()
         .opacity(if enabled { 1.0 } else { alpha::MUTED })
         .bg(rgb(pal::DOCK.get()))
@@ -440,7 +440,7 @@ fn bug_strip(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
                 row_btn()
                     .h(px(size::BTN_SM))
                     .px(px(sp::MD))
-                    .rounded(px(radius::MD))
+                    .rounded_md()
                     .bg(soft_ground(false))
                     .label("Cancel the bug report: nothing is downloaded")
                     .test_id("dev-bugreport-cancel")
@@ -684,7 +684,7 @@ fn path_row(w: Ws, name: &str) -> View {
             .w_full()
             .h(px(size::ROW_H))
             .px(px(PATH_PAD))
-            .rounded(px(radius::MD))
+            .rounded_md()
             .border_1()
             .border_color(rgb(pal::ACCENT_BORDER.get()))
             .bg(rgb(pal::BG.get()))
@@ -769,7 +769,7 @@ fn path_row(w: Ws, name: &str) -> View {
                     view()
                         .min_w(px(SUGGEST_W))
                         .py(px(sp::XS))
-                        .rounded(px(radius::LG))
+                        .rounded_lg()
                         .border_1()
                         .border_color(rgb(pal::LINE.get()))
                         .bg(rgb(pal::BG.get()))
@@ -904,7 +904,7 @@ fn ask_box(id: &str, danger: bool) -> View {
         .max_w(percentage(0.9))
         .p(px(sp::LG))
         .gap(px(sp::MD))
-        .rounded(px(radius::LG))
+        .rounded_lg()
         .border_1()
         .border_color(rgb(if danger { pal::ERROR.get() } else { pal::LINE.get() }))
         .bg(rgb(pal::BG.get()))
@@ -1153,7 +1153,7 @@ fn filter_field(w: Ws, name: &str) -> View {
         .items_center()
         .gap(px(sp::XS))
         .pl(px(sp::SM))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .border_1()
         .border_color(rgb(pal::ACCENT_BORDER.get()))
         .bg(rgb(pal::BG.get()))
@@ -1182,7 +1182,7 @@ fn filter_field(w: Ws, name: &str) -> View {
                 .test_id("dev-files-filter"),
         )
         .child(
-            box_btn(size::BTN_SM, size::BTN_SM, radius::MD)
+            box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
                 .label("Close the Filter")
                 .test_id("dev-files-filter-close")
                 .on_press(move || devs.update(&n4, |rt| rt.filter = None))
@@ -1239,7 +1239,7 @@ fn selection(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             head = head.child(
                 pressable()
                     .px(px(sp::SM))
-                    .rounded(px(radius::MD))
+                    .rounded_md()
                     .label("Clear the selection")
                     .test_id("dev-clear-selection")
                     .on_press(move || super::clear_selection(w, &c))
@@ -1313,7 +1313,7 @@ fn sort_head(w: Ws, label: &'static str, key: SortKey, width: Option<f32>, id: &
         .h(px(size::BTN))
         .flex_row()
         .items_center()
-        .rounded(px(radius::SM))
+        .rounded_sm()
         .label(format!("Sort by {label}"))
         .test_id(id)
         .on_press(move || {
@@ -1402,7 +1402,7 @@ fn listing(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             .child(sort_head(w, "Size", SortKey::Size, Some(META_COL_W), "dev-sort-size"))
             .child(sort_head(w, "Modified", SortKey::Modified, Some(META_COL_W), "dev-sort-modified"))
             .child(
-                box_btn(size::BTN_SM, size::BTN_XS, radius::MD)
+                box_btn(size::BTN_SM, size::BTN_XS).rounded_md()
                     .element_ref(&cols_btn)
                     .label("Columns")
                     .test_id("dev-cols")
@@ -1469,7 +1469,7 @@ fn logcat_row(w: Ws, name: &str, rt: &Rt, more: &ElementRef, app: Signal<String>
     let menu_open = rt.menu.as_deref() == Some(super::LOGCAT_KEY);
     let buffers = devs.get(name).map(|d| adb_tab::buffers_text(&d)).unwrap_or_default();
     let (n1, n2, n3, n4) = (name.to_string(), name.to_string(), name.to_string(), name.to_string());
-    let mut dots = view().cursor_pointer().w(px(size::BTN_SM)).h(px(size::BTN_SM)).rounded(px(radius::MD)).items_center().justify_center();
+    let mut dots = view().cursor_pointer().w(px(size::BTN_SM)).h(px(size::BTN_SM)).rounded_md().items_center().justify_center();
     if menu_open {
         dots = dots.element_ref(more);
     }
@@ -1568,7 +1568,7 @@ fn cols_menu(w: Ws) -> View {
     view()
         .w(px(COLS_MENU_W))
         .py(px(sp::XS))
-        .rounded(px(radius::LG))
+        .rounded_lg()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::BG.get()))
@@ -1606,7 +1606,7 @@ fn edit_row(w: Ws, name: &str, ed: &super::Edit, folder: bool) -> View {
                     .flex_1()
                     .h(px(size::ROW_H))
                     .px(px(sp::SM))
-                    .rounded(px(radius::MD))
+                    .rounded_md()
                     .border_1()
                     .border_color(rgb(if ed.error.is_some() { pal::ERROR.get() } else { pal::ACCENT_BORDER.get() }))
                     .bg(rgb(pal::BG.get()))
@@ -1664,7 +1664,7 @@ fn dir_menu(w: Ws, name: &str) -> View {
 
 /// A menu of Files: its box.
 fn menu_box(id: &str) -> View {
-    view().w(px(ROW_MENU_W)).py(px(sp::XS)).rounded(px(radius::LG)).border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).test_id(id)
+    view().w(px(ROW_MENU_W)).py(px(sp::XS)).rounded_lg().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).test_id(id)
 }
 
 fn menu_sep() -> View {
@@ -1713,7 +1713,7 @@ fn list_box(w: Ws, name: &str, files: Memo<Rt>) -> View {
                 .right(px(0.0))
                 .bottom(px(0.0))
                 .m(px(sp::SM))
-                .rounded(px(radius::XL))
+                .rounded_lg()
                 .border_2()
                 .border_color(rgb(pal::ACCENT.get()))
                 .bg(rgba((pal::ACCENT_SOFT.get() << 8) | 0xE6))
@@ -1786,7 +1786,7 @@ fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[String], glob: b
         .cursor_pointer()
         .w(px(size::BTN_SM))
         .h(px(size::BTN_SM))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .items_center()
         .justify_center();
     if menu_open {
@@ -2032,7 +2032,7 @@ fn transfers_panel(w: Ws, name: String) -> View {
                         pressable()
                             .px(px(sp::SM))
                             .py(px(sp::XXS))
-                            .rounded(px(radius::MD))
+                            .rounded_md()
                             .test_id("dev-xclear")
                             .on_press(move || devs.update(&n2, |rt| rt.transfers.retain(|t| !t.finished)))
                             .child(ui("Clear finished").text_size(px(font::SM)).text_color(rgb(pal::ACCENT.get())))
@@ -2074,7 +2074,7 @@ fn transfers_panel(w: Ws, name: String) -> View {
                                 .child(
                                     pressable()
                                         .px(px(sp::SM))
-                                        .rounded(px(radius::MD))
+                                        .rounded_md()
                                         .test_id(&format!("dev-x-stop-{id}"))
                                         .on_press(move || edit::stop(w, &n, id))
                                         .child(ui("Stop").text_size(px(font::CAP)).text_color(rgb(pal::ACCENT.get()))),
@@ -2102,7 +2102,7 @@ fn transfers_panel(w: Ws, name: String) -> View {
                 let (n, id) = (n.clone(), t.id);
                 pressable()
                     .px(px(sp::SM))
-                    .rounded(px(radius::MD))
+                    .rounded_md()
                     .test_id(&format!("dev-x-cancel-{id}"))
                     .on_press(move || xfer::cancel(w, &n, id))
                     .child(ui("Cancel").text_size(px(font::CAP)).text_color(rgb(pal::ACCENT.get())))
@@ -2112,7 +2112,7 @@ fn transfers_panel(w: Ws, name: String) -> View {
                 let (n, id) = (n.clone(), t.id);
                 pressable()
                     .px(px(sp::SM))
-                    .rounded(px(radius::MD))
+                    .rounded_md()
                     .test_id(&format!("dev-x-retry-{id}"))
                     .on_press(move || xfer::retry(w, &n, id))
                     .child(ui("Retry").text_size(px(font::CAP)).text_color(rgb(pal::ACCENT.get())))
@@ -2121,7 +2121,7 @@ fn transfers_panel(w: Ws, name: String) -> View {
             let reveal = t.saved.clone().map(|p| {
                 pressable()
                     .px(px(sp::SM))
-                    .rounded(px(radius::MD))
+                    .rounded_md()
                     .test_id(&format!("dev-x-reveal-{}", t.id))
                     .on_press(move || {
                         let p = p.clone();
@@ -2152,7 +2152,7 @@ fn transfers_panel(w: Ws, name: String) -> View {
                             .child({
                                 // ×: the row goes (a running one is cancelled first).
                                 let (n, id) = (n.clone(), t.id);
-                                box_btn(size::BTN_SM, size::BTN_SM, radius::MD)
+                                box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
                                     .label(if t.finished { "Remove from the list".to_string() } else { "Cancel and remove from the list".to_string() })
                                     .test_id(&format!("dev-x-close-{id}"))
                                     .on_press(move || xfer::close(w, &n, id))
@@ -2162,7 +2162,7 @@ fn transfers_panel(w: Ws, name: String) -> View {
                     // The bar on the full row, the state on its own line with the
                     // link at its end: a tick or the end of a transfer does not
                     // change the bar's length (ticket 23, row 5).
-                    .child(view().w_full().h(px(sp::XS)).rounded(px(radius::XS)).bg(rgb(pal::LINE.get())).child(view().h(px(sp::XS)).rounded(px(radius::XS)).w(percentage(pct as f32 / 100.0)).bg(rgb(bar))))
+                    .child(view().w_full().h(px(sp::XS)).rounded_xs().bg(rgb(pal::LINE.get())).child(view().h(px(sp::XS)).rounded_xs().w(percentage(pct as f32 / 100.0)).bg(rgb(bar))))
                     .child(
                         view()
                             .flex_row()

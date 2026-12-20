@@ -369,7 +369,7 @@ pub fn edit_reader(w: Ws, name: &str) {
 }
 
 fn button(label: &'static str, id: &'static str, primary: bool, press: impl Fn() + 'static) -> View {
-    let b = view().h(px(CTRL_H)).px(px(sp::XL)).rounded(px(radius::MD)).justify_center().cursor_pointer().test_id(id).on_press(press);
+    let b = view().h(px(CTRL_H)).px(px(sp::XL)).rounded_md().justify_center().cursor_pointer().test_id(id).on_press(press);
     if primary {
         b.bg(rgb(pal::ACCENT.get())).child(ui(label).text_color(rgb(pal::BG.get())).font_weight(FontWeight::MEDIUM))
     } else {
@@ -378,7 +378,7 @@ fn button(label: &'static str, id: &'static str, primary: bool, press: impl Fn()
 }
 
 fn card() -> View {
-    view().p(px(sp::XL)).mb(px(sp::LG)).gap(px(sp::MD)).rounded(px(radius::LG)).border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::SUNK.get()))
+    view().p(px(sp::XL)).mb(px(sp::LG)).gap(px(sp::MD)).rounded_lg().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::SUNK.get()))
 }
 
 fn hint(t: impl Into<SharedString>) -> Text {
@@ -432,7 +432,7 @@ fn row(w: Ws, l: Listed, lib: &[LogFormat], last: Option<LastRead>) -> View {
         .items_center()
         .gap(px(sp::MD))
         .child(ui(name.clone()).text_size(px(font::LG)).font_weight(FontWeight::MEDIUM))
-        .child(view().px(px(sp::SM)).py(px(1.0)).rounded(px(radius::MD)).bg(rgb(pal::CHROME.get())).child(ui(kind).text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get()))));
+        .child(view().px(px(sp::SM)).py(px(1.0)).rounded_md().bg(rgb(pal::CHROME.get())).child(ui(kind).text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get()))));
     if !version.is_empty() {
         head = head.child(mono(version).text_size(px(font::SM)).text_color(rgb(pal::HINT.get())).test_id(&format!("plugin-version-{name}")));
     }
@@ -452,7 +452,7 @@ fn row(w: Ws, l: Listed, lib: &[LogFormat], last: Option<LastRead>) -> View {
         .test_id(&format!("plugin-{name}"))
         .child(info)
         .child(
-            inner_box_btn(size::ROW_H, size::ROW_H, radius::MD)
+            inner_box_btn(size::ROW_H, size::ROW_H).rounded_md()
                 .flex_none()
                 .label(format!("{name} menu"))
                 .test_id(&format!("plugin-menu-{name}"))

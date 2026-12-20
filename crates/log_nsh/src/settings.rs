@@ -229,7 +229,7 @@ fn nav(w: Ws) -> View {
                 .gap(px(sp::SM))
                 .px(px(sp::MD))
                 .mb(px(sp::MD))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .border_1()
                 .border_color(rgb(pal::LINE.get()))
                 .bg(rgb(pal::BG.get()))
@@ -252,7 +252,7 @@ fn nav(w: Ws) -> View {
             row_btn()
                 .h(px(CTRL_H))
                 .px(px(sp::LG))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .bg(move || if s.q.with(|q| q.trim().is_empty()) && s.page.get() == p { rgb(pal::ACCENT_ROW.get()) } else { no_ground() })
                 .test_id(&format!("set-page-{}", p.id()))
                 .on_press(move || {
@@ -410,7 +410,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                 prefs::range(key).is_some_and(|r| if up { now >= *r.end() } else { now <= *r.start() })
             };
             let step_btn = move |up: bool| {
-                box_btn(size::BTN_SM, size::BTN_SM, radius::MD)
+                box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
                     .opacity(move || if at_limit(up) { alpha::DISABLED } else { 1.0 })
                     .hover_bg()
                     .label(if up { "Increase" } else { "Decrease" })
@@ -444,7 +444,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                         .w(px(NUMBER_W))
                         .h(px(size::ROW_H))
                         .px(px(sp::MD))
-                        .rounded(px(radius::MD))
+                        .rounded_md()
                         .border_1()
                         .border_color(move || rgb(if s.bad.with(|v| v.iter().any(|(k, _)| k == key)) { pal::ERROR_EDGE.get() } else { pal::LINE.get() }))
                         .font_family(crate::kit::mono_family())
@@ -479,7 +479,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                     .w(px(NUMBER_W * 2.0))
                     .h(px(size::ROW_H))
                     .px(px(sp::MD))
-                    .rounded(px(radius::MD))
+                    .rounded_md()
                     .border_1()
                     .border_color(rgb(pal::LINE.get()))
                     .font_family(crate::kit::mono_family())
@@ -535,7 +535,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                     .w(px(NUMBER_W * 2.0))
                     .h(px(size::ROW_H))
                     .px(px(sp::MD))
-                    .rounded(px(radius::MD))
+                    .rounded_md()
                     .border_1()
                     .border_color(rgb(pal::LINE.get()))
                     .font_family(crate::kit::mono_family())
@@ -597,14 +597,14 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .child(crate::devices::adb_server_ui::controls(w, std::rc::Rc::new(|| crate::device::AdbHost::Local), "set-adb", refresh))
         }
         Kind::Choice { opts, .. } => {
-            let mut seg = view().flex_row().p(px(sp::XXS)).rounded(px(radius::MD)).bg(rgb(pal::CHROME.get()));
+            let mut seg = view().flex_row().p(px(sp::XXS)).rounded_md().bg(rgb(pal::CHROME.get()));
             for &(id, label) in opts {
                 let on = move || s.prefs.with(|p| p.choice(key) == id);
                 seg = seg.child(
                     view()
                         .h(px(size::BTN_SM))
                         .px(px(sp::LG))
-                        .rounded(px(radius::MD))
+                        .rounded_md()
                         .justify_center()
                         .cursor_pointer()
                         .bg(move || if on() { rgb(pal::BG.get()) } else { no_ground() })
@@ -632,7 +632,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .items_center()
                 .gap(px(sp::SM))
                 .child(
-                    box_btn(size::BTN_SM, size::BTN_SM, radius::MD)
+                    box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
                         .opacity(move || if changed() { 1.0_f32 } else { 0.0 })
                         .label("Reset to default")
                         .tooltip(crate::start::tip(tip))
@@ -810,7 +810,7 @@ fn keymap_page(w: Ws) -> View {
                         .flex_1()
                         .h(px(CTRL_H))
                         .px(px(sp::MD))
-                        .rounded(px(radius::MD))
+                        .rounded_md()
                         .border_1()
                         .border_color(rgb(pal::LINE.get()))
                         .font_family(SANS)
@@ -826,7 +826,7 @@ fn keymap_page(w: Ws) -> View {
                     view()
                         .h(px(CTRL_H))
                         .px(px(sp::XL))
-                        .rounded(px(radius::MD))
+                        .rounded_md()
                         .justify_center()
                         .border_1()
                         .border_color(move || rgb(if s.only_changed.get() { pal::ACCENT.get() } else { pal::LINE.get() }))
@@ -974,7 +974,7 @@ fn formats_page(w: Ws) -> View {
                 view()
                     .h(px(CTRL_H))
                     .px(px(sp::XL))
-                    .rounded(px(radius::MD))
+                    .rounded_md()
                     .justify_center()
                     .bg(rgb(pal::ACCENT.get()))
                     .cursor_pointer()
@@ -1011,7 +1011,7 @@ fn formats_page(w: Ws) -> View {
                                 .items_center()
                                 .gap(px(sp::MD))
                                 .child(ui(auto_name).text_size(px(font::LG)).font_weight(FontWeight::MEDIUM))
-                                .child(view().px(px(sp::SM)).py(px(1.0)).rounded(px(radius::MD)).bg(rgb(pal::CHROME.get())).child(ui(auto_tag).text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get())))),
+                                .child(view().px(px(sp::SM)).py(px(1.0)).rounded_md().bg(rgb(pal::CHROME.get())).child(ui(auto_tag).text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get())))),
                         )
                         .child(ui(auto_help).whitespace_normal().mt(px(sp::TINY)).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get()))),
                 );
@@ -1045,7 +1045,7 @@ fn formats_page(w: Ws) -> View {
                                     .items_center()
                                     .gap(px(sp::MD))
                                     .child(ui(f.name.clone()).text_size(px(font::LG)).font_weight(FontWeight::MEDIUM))
-                                    .child(view().px(px(sp::SM)).py(px(1.0)).rounded(px(radius::MD)).bg(rgb(tag_bg)).child(ui(tag).text_size(px(font::CAP)).text_color(rgb(tag_c)))),
+                                    .child(view().px(px(sp::SM)).py(px(1.0)).rounded_md().bg(rgb(tag_bg)).child(ui(tag).text_size(px(font::CAP)).text_color(rgb(tag_c)))),
                             )
                             .child(mono(f.template.clone()).truncate().mt(px(sp::TINY)).text_size(px(font::SM)).text_color(rgb(pal::HINT.get())))
                             .child(ui(format!("Applies to {globs} · {used}")).mt(px(sp::XXS)).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get()))),
@@ -1054,7 +1054,7 @@ fn formats_page(w: Ws) -> View {
                         view()
                             .h(px(size::ROW_H))
                             .px(px(sp::LG))
-                            .rounded(px(radius::MD))
+                            .rounded_md()
                             .justify_center()
                             .border_1()
                             .border_color(rgb(pal::ACCENT_BORDER.get()))

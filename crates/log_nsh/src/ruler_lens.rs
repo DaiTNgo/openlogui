@@ -370,7 +370,7 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
         .w(px(BOX_W))
         .h(px(BOX_H))
         .pointer_events(PointerEvents::None)
-        .rounded(px(crate::kit::radius::MD))
+        .rounded_md()
         .overflow_hidden()
         .bg(rgb(ground))
         .border_1()

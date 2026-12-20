@@ -580,7 +580,7 @@ fn connecting(w: Ws, name: &str) -> Option<View> {
         .child(icon(ic::DEVICES, size::ICON).text_color(rgb(pal::HINT.get())))
         .child(ui(format!("Connecting to {name}")).text_size(px(font::LG)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
         .child(mono(d.full()).flex_1().truncate().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())));
-    let mut card = view().mx(px(sp::XL2)).my(px(sp::LG)).p(px(sp::XXL)).gap(px(sp::XL)).rounded(px(radius::XL)).border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).test_id("pk-connecting").child(title);
+    let mut card = view().mx(px(sp::XL2)).my(px(sp::LG)).p(px(sp::XXL)).gap(px(sp::XL)).rounded_lg().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).test_id("pk-connecting").child(title);
     let failed = conn == Conn::Off && w.live.pk.tried.get() == n && !error.is_empty();
     if failed || (conn == Conn::Lost && d.asks) {
         let why = if failed { format!("Could not connect: {error}") } else { format!("Connection lost at {lost_at}.") };
@@ -919,7 +919,7 @@ fn device_chips(w: Ws) -> impl IntoElement {
                     .flex_row()
                     .items_center()
                     .gap(px(sp::XS))
-                    .rounded(px(radius::FULL))
+                    .rounded_full()
                     .border_1()
                     .border_color(rgb(if here { pal::ACCENT_BORDER.get() } else { pal::LINE.get() }))
                     .bg(rgb(if here { pal::SELECTED.get() } else { pal::BG.get() }))
@@ -939,7 +939,7 @@ const OPT_FIELD_SM_W: f32 = 150.0; // token-ok: a file name, glob or time field
 
 /// A mono field of Options, `w_px` wide.
 fn opt_field(w_px: f32, label: &'static str, id: &'static str) -> nsh_core::element::Input {
-    input().w(px(w_px)).h(px(size::BTN)).px(px(sp::SM)).rounded(px(radius::MD)).border_1().border_color(rgb(pal::LINE.get())).font_family(crate::kit::mono_family()).text_size(px(font::MONO)).label(label).test_id(id)
+    input().w(px(w_px)).h(px(size::BTN)).px(px(sp::SM)).rounded_md().border_1().border_color(rgb(pal::LINE.get())).font_family(crate::kit::mono_family()).text_size(px(font::MONO)).label(label).test_id(id)
 }
 
 /// The folder and the file name (or glob) apart: each edits the typed path.
@@ -1028,7 +1028,7 @@ fn name_row(w: Ws) -> impl IntoElement {
                 .flex_row()
                 .items_center()
                 .px(px(sp::SM))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .border_1()
                 .border_color(rgb(pal::LINE.get()))
                 .opacity(alpha::DISABLED)

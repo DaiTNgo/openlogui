@@ -26,7 +26,7 @@ const ZIP: &str = "M3 2h10v12H3z M8 2v2 M8 5v2 M8 8v2";
 pub(crate) const DIALOG_W: f32 = 680.0; // token-ok: the picker's own dialog width
 /// A fixed height: the list takes what the field, Options and the foot leave.
 const DIALOG_H: f32 = 480.0; // token-ok: the picker's own fixed dialog height
-/// The dialog's corners, rounder than `radius::XL` for its size.
+/// The dialog's corners, rounder than `rounded_lg` for its size.
 pub(crate) const DIALOG_RADIUS: f32 = 10.0; // token-ok: the picker's own dialog radius
 /// From the window's top to the dialog.
 pub(crate) const DIALOG_TOP: f32 = 72.0; // token-ok: the picker's own place in the window
@@ -479,7 +479,7 @@ fn names_panel(w: Ws, now: IntoNow) -> View {
                         .flex_none()
                         .h(px(size::BTN))
                         .px(px(sp::SM))
-                        .rounded(px(radius::MD))
+                        .rounded_md()
                         .border_1()
                         .border_color(move || rgb(if v1().bad { pal::ERROR_EDGE.get() } else { pal::LINE.get() }))
                         .font_family(crate::kit::mono_family())
@@ -515,7 +515,7 @@ fn names_panel(w: Ws, now: IntoNow) -> View {
                         .flex_row()
                         .items_center()
                         .px(px(sp::SM))
-                        .rounded(px(radius::MD))
+                        .rounded_md()
                         .border_1()
                         .border_color(rgb(pal::LINE.get()))
                         .opacity(alpha::DISABLED)
@@ -614,7 +614,7 @@ pub fn pop_menu(w: Ws, which: &'static str, left: f32, id: &str, items: Vec<Opt>
         // Out of the row's flow: a closed menu adds no gap beside the buttons.
         return view().absolute();
     }
-    let mut m = view().absolute().left(px(left)).bottom(px(MENU_BOTTOM)).w(px(MENU_W)).py(px(sp::XS)).rounded(px(radius::LG)).border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).test_id(id);
+    let mut m = view().absolute().left(px(left)).bottom(px(MENU_BOTTOM)).w(px(MENU_W)).py(px(sp::XS)).rounded_lg().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).test_id(id);
     for o in items {
         let row = view()
             .h(px(size::SMALL_BAR_H))
@@ -659,7 +659,7 @@ pub fn seg(parts: Vec<(String, bool, String, Rc<dyn Fn()>)>) -> View {
                 .px(px(TIGHT_PAD))
                 .items_center()
                 .justify_center()
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .cursor_pointer()
                 .bg(rgb(if on { pal::BG.get() } else { pal::CHROME.get() }))
                 .test_id(&id)
@@ -681,7 +681,7 @@ pub fn go_button(label: &str, id: &str, can: bool, go: impl Fn() + 'static) -> V
         .justify_center()
         .gap(px(sp::SM))
         .px(px(sp::XL))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .cursor_pointer()
         .border_1()
         .border_color(rgb(if can { pal::ACCENT.get() } else { pal::LINE.get() }))
@@ -708,7 +708,7 @@ pub fn options_button(w: Ws) -> View {
         .items_center()
         .gap(px(sp::XS))
         .px(px(TIGHT_PAD))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .border_1()
         .border_color(rgb(if on { pal::ACCENT_BORDER.get() } else { pal::LINE.get() }))
         .bg(rgb(if on { pal::SELECTED.get() } else { pal::BG.get() }))
@@ -1475,7 +1475,7 @@ fn field_bar(w: Ws) -> View {
                 .gap(px(sp::XS))
                 .pl(px(sp::SM))
                 .pr(px(TIGHT_PAD))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .border_1()
                 .border_color(rgb(pal::LINE.get()))
                 .bg(rgb(pal::BG.get()))
@@ -1497,7 +1497,7 @@ fn field_bar(w: Ws) -> View {
                 .flex_row()
                 .items_center()
                 .px(px(sp::LG))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .border_1()
                 .border_color(rgb(pal::LINE.get()))
                 .bg(rgb(pal::BG.get()))

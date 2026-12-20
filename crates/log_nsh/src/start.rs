@@ -47,7 +47,7 @@ fn entry(glyph: &'static str, name: &'static str, hint: Option<&'static str>, ke
         .gap(px(sp::XL))
         .px(px(sp::XL))
         .py(px(ROW_PY))
-        .rounded(px(radius::LG))
+        .rounded_lg()
         .label(name)
         .test_id(id)
         .on_press(press)
@@ -65,7 +65,7 @@ fn entry(glyph: &'static str, name: &'static str, hint: Option<&'static str>, ke
 
 /// A dark tooltip of one line.
 pub(crate) fn tip(t: impl Into<SharedString>) -> View {
-    view().px(px(sp::MD)).py(px(sp::XS)).rounded(px(radius::MD)).bg(rgb(pal::FG.get())).child(ui(t.into()).text_size(px(font::SM)).text_color(rgb(pal::BG.get())))
+    view().px(px(sp::MD)).py(px(sp::XS)).rounded_md().bg(rgb(pal::FG.get())).child(ui(t.into()).text_size(px(font::SM)).text_color(rgb(pal::BG.get())))
 }
 
 pub fn start_page(w: Ws) -> View {

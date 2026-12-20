@@ -297,7 +297,7 @@ pub fn button(w: Ws, which: Which) -> View {
     let h = w.hist.of(which);
     let empty = move || h.with(|h| h.items.is_empty());
     let open = move || w.hist.open.get() == Some(which);
-    box_btn(size::BTN_SM, size::BTN_SM, radius::MD)
+    box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
         .flex_none()
         .bg(move || if open() { rgb(pal::ACCENT_SOFT.get()) } else { rgba(0) })
         .opacity(move || if empty() && !open() { 0.45_f32 } else { 1.0 })
@@ -376,7 +376,7 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                     view()
                         .w(px(size::BTN_XS))
                         .h(px(size::BTN_XS))
-                        .rounded(px(radius::MD))
+                        .rounded_md()
                         .items_center()
                         .justify_center()
                         .cursor_pointer()
@@ -419,7 +419,7 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
             .offset(Points(4.0))
             .on_press_outside(move |_: &Point<Points>| close(w))
             .on_cancel(move || close(w))
-            .child(view().w(px(width)).py(px(sp::XS)).rounded(px(radius::LG)).border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).test_id(id).child(rows))
+            .child(view().w(px(width)).py(px(sp::XS)).rounded_lg().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).test_id(id).child(rows))
     }))
 }
 

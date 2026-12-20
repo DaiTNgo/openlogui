@@ -375,7 +375,7 @@ pub fn button(w: Ws) -> View {
             .flex_row()
             .items_center()
             .gap(px(sp::SM))
-            .rounded(px(radius::MD))
+            .rounded_md()
             .cursor_pointer()
             .bg(move || soft_ground(st.open.get()))
             .hover_bg()
@@ -411,7 +411,7 @@ fn panel_holder(w: Ws) -> View {
                 view()
                     .w(px(PANEL_W))
                     .py(px(sp::XS))
-                    .rounded(px(radius::LG))
+                    .rounded_lg()
                     .border_1()
                     .border_color(rgb(pal::LINE.get()))
                     .bg(rgb(pal::BG.get()))
@@ -481,7 +481,7 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
     };
     let (down_key, up_key) = (key.clone(), key.clone());
     let step = |label: &'static str, id_: String, tip: &'static str, up: bool, k: String, off: bool| {
-        box_btn(size::BTN_SM, size::BTN_SM, radius::MD)
+        box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
             .opacity(if off { alpha::DISABLED } else { 1.0 })
             .hover_bg()
             .label(tip)

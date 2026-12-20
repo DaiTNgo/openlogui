@@ -168,7 +168,7 @@ pub fn picker_button(w: Ws) -> View {
         .h(px(size::BTN_SM))
         .gap(px(sp::XS))
         .px(px(sp::SM))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .min_w(px(0.0))
         .max_w(px(150.0))
         .label("Highlight Template: the list this Log Space follows")
@@ -293,7 +293,7 @@ fn notice_row(w: Ws, n: TemplateChanged) -> View {
         .mt(px(sp::SM))
         .px(px(sp::MD))
         .py(px(sp::XS))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .bg(rgb(pal::tint(pal::ACCENT.get(), 0.12)))
         .test_id("hl-template-changed")
         .child(ui(format!("“{}” changed", n.name)).text_size(px(font::SM)).text_color(rgb(pal::FG.get())).mr(px(sp::SM)))
@@ -318,7 +318,7 @@ fn dismiss(w: Ws) {
 fn diff_panel(w: Ws) -> View {
     let Some((h, _)) = tracked_state(w) else { return view() };
     let Some(d) = templates::with(|s| h.diff_from_template(s)) else { return view() };
-    let mut panel = view().mx(px(sp::LG)).my(px(sp::SM)).py(px(sp::XS)).rounded(px(radius::MD)).border_1().border_color(rgb(pal::LINE.get())).test_id("hl-diff-panel");
+    let mut panel = view().mx(px(sp::LG)).my(px(sp::SM)).py(px(sp::XS)).rounded_md().border_1().border_color(rgb(pal::LINE.get())).test_id("hl-diff-panel");
     if d.is_empty() {
         return panel.child(caption("No differences").px(px(sp::MD)).py(px(sp::XS)));
     }
@@ -355,7 +355,7 @@ fn diff_row(w: Ws, r: &HlRule, button: Option<&'static str>, here: Option<String
         .gap(px(sp::SM))
         .px(px(sp::MD))
         .test_id(&format!("hl-diff-{id}"))
-        .child(view().w(px(size::ICON_SM)).h(px(size::ICON_SM)).rounded(px(radius::SM)).flex_none().bg(rgb(r.color.to_rgb(pal::tone()))))
+        .child(view().w(px(size::ICON_SM)).h(px(size::ICON_SM)).rounded_sm().flex_none().bg(rgb(r.color.to_rgb(pal::tone()))))
         .child(mono(r.text.clone()).flex_1().min_w(px(0.0)).truncate().text_color(rgb(pal::FG.get())));
     if let Some(h) = here {
         row = row.label(format!("Here: {h}"));
@@ -473,7 +473,7 @@ fn save_card(w: Ws) -> View {
         .my(px(sp::MD))
         .p(px(sp::MD))
         .gap(px(sp::MD))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::BG.get()))
@@ -483,7 +483,7 @@ fn save_card(w: Ws) -> View {
             input()
                 .h(px(size::BTN))
                 .px(px(sp::SM))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .border_1()
                 .border_color(move || rgb(if fh.save_err.get().is_empty() { pal::LINE.get() } else { pal::ERROR.get() }))
                 .font_family(SANS)

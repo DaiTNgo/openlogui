@@ -297,7 +297,7 @@ pub(super) fn field_hint(w: Ws, name: &str, label: &str, id: &str, mono_font: bo
     let mut input = input()
         .h(px(size::SMALL_BAR_H))
         .px(px(sp::MD))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .border_1()
         .border_color(move || rgb(if outlined() { pal::ERROR_EDGE.get() } else { pal::LINE.get() }))
         .bg(rgb(pal::BG.get()))
@@ -375,12 +375,12 @@ pub(super) fn segments(items: Vec<(String, bool, String, Box<dyn Fn()>)>) -> Vie
 /// A segmented choice (`Connect with`): a segment with no action is seen but
 /// not pickable, greyed, "not built yet" in its tooltip (devices-review 04).
 fn segments_of(items: Vec<(String, bool, String, Option<Box<dyn Fn()>>)>) -> View {
-    let mut v = view().flex_row().p(px(sp::XXS)).gap(px(sp::XXS)).rounded(px(radius::MD)).bg(rgb(pal::CHROME.get())).self_start();
+    let mut v = view().flex_row().p(px(sp::XXS)).gap(px(sp::XXS)).rounded_md().bg(rgb(pal::CHROME.get())).self_start();
     for (label, on, id, go) in items {
         let seg = view()
             .h(px(size::BTN))
             .px(px(sp::XL))
-            .rounded(px(radius::MD))
+            .rounded_md()
             .items_center()
             .justify_center()
             .bg(rgb(if on { pal::BG.get() } else { pal::CHROME.get() }))
@@ -780,7 +780,7 @@ fn test_row(v: View, w: Ws, n: &str) -> View {
                                 .flex_1()
                                 .h(px(size::SMALL_BAR_H))
                                 .px(px(sp::MD))
-                                .rounded(px(radius::MD))
+                                .rounded_md()
                                 .border_1()
                                 .border_color(rgb(pal::ACCENT_BORDER.get()))
                                 .font_family(crate::kit::mono_family())
@@ -1049,7 +1049,7 @@ fn rule_field(w: Ws, name: &str, i: usize, label: &str, part: &str, placeholder:
     let mut input = input()
         .h(px(size::SMALL_BAR_H))
         .px(px(sp::MD))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::BG.get()))
@@ -1270,7 +1270,7 @@ fn jump_route(v: View, w: Ws, n: &str, d: &Device) -> View {
         .h(px(size::SMALL_BAR_H))
         .px(px(sp::MD))
         .gap(px(sp::SM))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::BG.get()))
@@ -1350,13 +1350,13 @@ fn jump_route(v: View, w: Ws, n: &str, d: &Device) -> View {
             }
             scroll().h(px(count.min(ROUTE_MENU_ROWS) as f32 * size::ROW_H + 2.0 * sp::XS)).child(list)
         });
-        let mut card = view().w(px(ROUTE_MENU_W)).rounded(px(radius::LG)).border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).test_id("set-route-list");
+        let mut card = view().w(px(ROUTE_MENU_W)).rounded_lg().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).test_id("set-route-list");
         if many {
             card = card.child(view().px(px(sp::XS)).pt(px(sp::XS)).child(
                 input()
                     .h(px(size::SMALL_BAR_H))
                     .px(px(sp::MD))
-                    .rounded(px(radius::MD))
+                    .rounded_md()
                     .border_1()
                     .border_color(rgb(pal::LINE.get()))
                     .bg(rgb(pal::BG.get()))
@@ -1413,7 +1413,7 @@ fn variables(v: View, w: Ws, n: &str) -> View {
         .min_h(px(VARS_MIN_H))
         .px(px(sp::MD))
         .py(px(sp::SM))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::BG.get()))
@@ -1446,7 +1446,7 @@ fn variables(v: View, w: Ws, n: &str) -> View {
 /// A chip: `base` (a plain view, or a pressable one) as the pill the form's chips share (Tags,
 /// the Default apps, the `~/.ssh/config` Hosts).
 pub(super) fn chip_pill(base: View) -> View {
-    base.flex_row().items_center().gap(px(sp::XS)).h(px(size::BTN_SM)).px(px(sp::MD)).rounded(px(radius::FULL)).bg(rgb(pal::CHROME.get()))
+    base.flex_row().items_center().gap(px(sp::XS)).h(px(size::BTN_SM)).px(px(sp::MD)).rounded_full().bg(rgb(pal::CHROME.get()))
 }
 
 /// The close mark at the end of a chip.
@@ -1469,7 +1469,7 @@ fn tags(v: View, w: Ws, n: &str, d: &Device) -> View {
             .w(px(TAG_INPUT_W))
             .h(px(size::BTN_SM))
             .px(px(sp::SM))
-            .rounded(px(radius::MD))
+            .rounded_md()
             .border_1()
             .border_color(rgb(pal::LINE.get()))
             .font_family(SANS)
@@ -1713,7 +1713,7 @@ fn adb_section(v: View, w: Ws, n: &str) -> View {
                             .gap(px(sp::MD))
                             .px(px(sp::MD))
                             .py(px(sp::XS))
-                            .rounded(px(radius::MD))
+                            .rounded_md()
                             .bg(soft_ground(on))
                             .label(format!("Use {model} ({serial})"))
                             .accessibility_state(AccessibilityState { selected: on, ..AccessibilityState::default() })
@@ -2150,7 +2150,7 @@ fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<bool>) -> 
                 .flex_1()
                 .h(px(size::SMALL_BAR_H))
                 .px(px(sp::MD))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .border_1()
                 .border_color(rgb(pal::LINE.get()))
                 .bg(rgb(pal::BG.get()))
@@ -2196,7 +2196,7 @@ fn qr_view(text: &str) -> View {
     let width = code.width();
     let colors = code.to_colors();
     let module = px(QR_MODULE);
-    let mut card = view().flex_col().p(px(QR_MODULE * 3.0)).bg(rgb(0xFFFFFF)).rounded(px(radius::MD)).self_start().label("QR code to scan with the phone");
+    let mut card = view().flex_col().p(px(QR_MODULE * 3.0)).bg(rgb(0xFFFFFF)).rounded_md().self_start().label("QR code to scan with the phone");
     for y in 0..width {
         let mut row = view().flex_row();
         for x in 0..width {
@@ -2404,7 +2404,7 @@ fn default_app(w: Ws, n: &str) -> View {
         .flex_1()
         .h(px(size::SMALL_BAR_H))
         .px(px(sp::MD))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::BG.get()))
@@ -2452,7 +2452,7 @@ fn default_app(w: Ws, n: &str) -> View {
                             row_btn()
                                 .h(px(size::BTN_SM))
                                 .px(px(sp::MD))
-                                .rounded(px(radius::MD))
+                                .rounded_md()
                                 .bg(soft_ground(false))
                                 .label(format!("Add {app}"))
                                 .test_id(&format!("set-adb-app-pick-{app}"))

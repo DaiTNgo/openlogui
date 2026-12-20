@@ -111,7 +111,7 @@ pub fn tab_bar(w: Ws) -> View {
                     view()
                         .h_full()
                         .w(percentage(fill))
-                        .rounded(px(radius::XS))
+                        .rounded_xs()
                         .bg(rgb(pal::ACCENT.get()))
                         .test_id("loading-bar-fill"),
                 )
@@ -209,7 +209,7 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
                     .w(px(sp::SM))
                     .h(px(sp::SM))
                     .flex_none()
-                    .rounded(px(radius::FULL))
+                    .rounded_full()
                     .bg(rgb(pal::ACCENT.get())),
             );
         }
@@ -249,7 +249,7 @@ fn close_box(label: &'static str, id: String, press: impl Fn() + 'static) -> Vie
         .w(px(size::BADGE_H))
         .h(px(size::BADGE_H))
         .flex_none()
-        .rounded(px(radius::MD))
+        .rounded_md()
         .items_center()
         .justify_center()
         .cursor_pointer()
@@ -417,7 +417,7 @@ fn sign_slot(sign: Memo<Option<Sign>>, part: Option<usize>, mark: u32, key: &str
                             .flex_row()
                             .items_center()
                             .justify_center()
-                            .rounded(px(radius::FULL))
+                            .rounded_full()
                             .bg(rgb(pal::ERROR.get()))
                             .test_id(&format!("tab-errors-{key}"))
                             .child(ui(count_text(n)).text_size(px(font::XS)).line_height(px(size::ICON_SM)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::BG.get()))),
@@ -497,7 +497,7 @@ fn group_chip(w: Ws, g: &AgentGroup, count: usize, color: u32, lit: bool) -> Vie
         .child(ui(g.name.clone()).max_w(px(CHIP_NAME_MAX_W)).truncate().text_color(rgb(pal::FG2.get())))
         .child(busy_mark(n, busy, color))
         .child(
-            inner_box_btn(size::BADGE_H, size::BADGE_H, radius::MD)
+            inner_box_btn(size::BADGE_H, size::BADGE_H).rounded_md()
                 .flex_none()
                 .label("Agent Group menu")
                 .test_id(&format!("group-menu-{n}"))
@@ -509,7 +509,7 @@ fn group_chip(w: Ws, g: &AgentGroup, count: usize, color: u32, lit: bool) -> Vie
 /// The chip's busy mark, always the same box: a dot of the group's colour
 /// while a call of its agent runs, an empty ring while it is idle.
 fn busy_mark(n: u32, busy: bool, color: u32) -> View {
-    let mark = view().w(px(size::DOT)).h(px(size::DOT)).flex_none().rounded(px(radius::FULL));
+    let mark = view().w(px(size::DOT)).h(px(size::DOT)).flex_none().rounded_full();
     if busy { mark.bg(rgb(color)).label("Working").test_id(&format!("group-{n}-busy")) } else { mark.border(px(1.0)).border_color(rgb(pal::GHOST.get())).label("Idle").test_id(&format!("group-{n}-idle")) }
 }
 

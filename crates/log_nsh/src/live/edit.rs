@@ -716,7 +716,7 @@ pub fn set_glob_stopped(w: Ws, id: u64, g: &GlobSpec, stopped: bool) {
 
 /// A mono field of the dialog, `w_px` wide.
 fn field(w_px: f32, label: &'static str, id: &'static str) -> nsh_core::element::Input {
-    input().w(px(w_px)).h(px(size::BTN)).px(px(sp::SM)).rounded(px(radius::MD)).border_1().border_color(rgb(pal::LINE.get())).font_family(crate::kit::mono_family()).text_size(px(font::MONO)).label(label).test_id(id)
+    input().w(px(w_px)).h(px(size::BTN)).px(px(sp::SM)).rounded_md().border_1().border_color(rgb(pal::LINE.get())).font_family(crate::kit::mono_family()).text_size(px(font::MONO)).label(label).test_id(id)
 }
 
 /// A chip per Device whose files can be followed; the one typed is chosen.
@@ -734,7 +734,7 @@ fn device_chips(w: Ws) -> impl IntoElement {
                     .px(px(sp::MD))
                     .flex_row()
                     .items_center()
-                    .rounded(px(radius::FULL))
+                    .rounded_full()
                     .border_1()
                     .border_color(rgb(if here { pal::ACCENT_BORDER.get() } else { pal::LINE.get() }))
                     .bg(rgb(if here { pal::SELECTED.get() } else { pal::BG.get() }))

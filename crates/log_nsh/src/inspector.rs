@@ -61,7 +61,7 @@ pub fn pretty_switch(w: Ws) -> View {
         .h(px(size::BTN_SM))
         .items_center()
         .justify_center()
-        .rounded(px(radius::MD))
+        .rounded_md()
         .bg(move || if pretty_on(w) { rgb(pal::ACCENT_SOFT.get()) } else { rgba(0) })
         .label("Pretty: show the JSON of a line indented")
         .test_id("inspector-pretty")
@@ -330,7 +330,7 @@ fn band_row(w: Ws, s: Since) -> View {
         .gap(px(sp::XL))
         .px(px(sp::SM))
         .py(px(1.0))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .test_id(id)
         .child(ui(s.label).flex_1().min_w(px(0.0)).truncate().font_family(SANS).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())))
         .child(mono(s.mark.text()).text_size(px(font::SM)).text_color(rgb(if to.is_some() { pal::FG2.get() } else { pal::FAINT.get() })).test_id(&format!("{id}-value")));

@@ -118,7 +118,7 @@ pub(crate) fn button(label: impl Into<SharedString>, id: &str, primary: bool, go
         .flex_row()
         .items_center()
         .justify_center()
-        .rounded(px(radius::MD))
+        .rounded_md()
         .border_1()
         .border_color(rgb(if primary { pal::ACCENT.get() } else { pal::LINE.get() }))
         .bg(rgb(if primary { pal::ACCENT.get() } else { pal::BG.get() }))
@@ -130,7 +130,7 @@ pub(crate) fn button(label: impl Into<SharedString>, id: &str, primary: bool, go
 }
 
 pub(super) fn card() -> View {
-    view().w(px(CARD_W)).max_w(percentage(0.9)).p(px(CARD_PAD)).gap(px(sp::LG)).rounded(px(radius::XL)).border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get()))
+    view().w(px(CARD_W)).max_w(percentage(0.9)).p(px(CARD_PAD)).gap(px(sp::LG)).rounded_lg().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get()))
 }
 
 pub(super) fn centered(c: View) -> View {
@@ -217,7 +217,7 @@ pub(crate) fn sign_in(w: Ws, name: String) -> View {
                             .flex_1()
                             .h(px(size::ROW_H))
                             .px(px(sp::MD))
-                            .rounded(px(radius::MD))
+                            .rounded_md()
                             .border_1()
                             .border_color(rgb(pal::ACCENT_BORDER.get()))
                             .font_family(crate::kit::mono_family())
@@ -310,7 +310,7 @@ fn shell(w: Ws, name: String) -> View {
                 .my(px(sp::MD))
                 .px(px(sp::XL))
                 .py(px(sp::MD))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .bg(rgb(pal::WARN_SOFT.get()))
                 .border_1()
                 .border_color(rgb(pal::WARN_EDGE.get()))
@@ -365,7 +365,7 @@ fn shell(w: Ws, name: String) -> View {
                         .top(px(y))
                         .w(px(MENU_W))
                         .py(px(sp::XS))
-                        .rounded(px(radius::LG))
+                        .rounded_lg()
                         .border_1()
                         .border_color(rgb(pal::LINE.get()))
                         .bg(rgb(pal::BG.get()))
@@ -481,7 +481,7 @@ pub fn status_bar(w: Ws, name: String) -> View {
                     .gap(px(sp::SM))
                     .px(px(sp::MD))
                     .py(px(sp::XXS))
-                    .rounded(px(radius::MD))
+                    .rounded_md()
                     .label("Show Transfers")
                     .test_id("dev-xchip")
                     .on_press(move || {

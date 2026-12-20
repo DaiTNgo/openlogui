@@ -87,7 +87,7 @@ fn space_preview(glyph: &'static str, name: String) -> View {
         .items_center()
         .gap(px(sp::SM))
         .px(px(sp::MD))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .border_1()
         .border_color(rgb(pal::ACCENT.get()))
         .bg(rgb(pal::BG.get()))
@@ -103,7 +103,7 @@ fn space_preview(glyph: &'static str, name: String) -> View {
 fn more(w: Ws, key: (u64, Option<usize>), t: Target, dot_id: Option<String>) -> impl IntoElement {
     let hover = w.sb.hover;
     dynamic(move || {
-        let slot = || inner_box_btn(size::BTN_XS, size::BTN_XS, radius::MD).flex_none().mr(px(sp::XS));
+        let slot = || inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md().flex_none().mr(px(sp::XS));
         if hover.get() != Some(key) {
             let mut v = view().w(px(size::BTN_XS)).h(px(size::BTN_XS)).flex_none().mr(px(sp::XS)).items_center().justify_center();
             if let Some(id) = &dot_id {
@@ -123,7 +123,7 @@ fn more(w: Ws, key: (u64, Option<usize>), t: Target, dot_id: Option<String>) -> 
 /// HOVER ground under the pointer otherwise. The whole row, its chevron and
 /// ⋯ included, inset and rounded.
 fn row_ground(row: View, on: bool) -> View {
-    let row = row.mx(px(sp::XS)).rounded(px(radius::MD));
+    let row = row.mx(px(sp::XS)).rounded_md();
     if on {
         row.bg(rgb(pal::ACCENT_SOFT.get()))
     } else {
@@ -290,7 +290,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
         let preview_name = e.name.clone();
         // The chevron is its own target: only it collapses or expands.
         let chevron = if many {
-            box_btn(size::ICON_LG, size::ICON_LG, radius::SM)
+            box_btn(size::ICON_LG, size::ICON_LG).rounded_sm()
                 .flex_none()
                 .label(if open { "Collapse" } else { "Expand" })
                 .test_id(&format!("chevron-{id}"))
@@ -569,7 +569,7 @@ pub fn left_dock(w: Ws) -> View {
         view()
             .h(px(size::SMALL_BAR_H))
             .flex_row()
-            .rounded(px(radius::MD))
+            .rounded_md()
             .border_1()
             .border_color(rgb(pal::ACCENT_BORDER.get()))
             .bg(rgb(pal::BG.get()))

@@ -67,7 +67,7 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                         .pl(px(NAME_X - sp::SM))
                         .pr(px(sp::MD))
                         .mx(px(sp::SM))
-                        .rounded(px(radius::MD))
+                        .rounded_md()
                         .test_id(&format!("col-{key}"))
                         // Switched here, SOURCE no longer follows Settings' Source Column.
                         .on_press(move || cols.update(|c| c.flip(&k)))
@@ -96,7 +96,7 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                     pressable()
                         .h(px(size::BTN_SM))
                         .px(px(sp::MD))
-                        .rounded(px(radius::MD))
+                        .rounded_md()
                         .items_center()
                         .justify_center()
                         .label("Show every column of the Log Format")
@@ -135,7 +135,7 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
         for p in Panel::FOOTER {
             let on = move || panel.get() == p;
             footer = footer.child(
-                box_btn(FOOT_BTN_W, size::BTN_SM, radius::MD)
+                box_btn(FOOT_BTN_W, size::BTN_SM).rounded_md()
                     .label(p.tip())
                     .test_id(p.button_id())
                     .on_press(move || panel.set(p))
@@ -148,7 +148,7 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
             );
         }
         let footer = footer.child(spacer()).child(
-            box_btn(FOOT_BTN_W, size::BTN_SM, radius::MD)
+            box_btn(FOOT_BTN_W, size::BTN_SM).rounded_md()
                 .label(format!("Hide the right dock  {}", crate::palette_ui::key_label("mod+alt+b")))
                 .test_id("hide-right-dock")
                 .on_press(move || side.set(false))
@@ -205,7 +205,7 @@ fn detected_columns(w: Ws, fmt: Memo<Vec<String>>) -> impl IntoElement {
                     .pl(px(NAME_X - sp::SM))
                     .pr(px(sp::MD))
                     .mx(px(sp::SM))
-                    .rounded(px(radius::MD))
+                    .rounded_md()
                     .test_id(&format!("col-det-{key}"))
                     .on_press(move || {
                         let mut v = w.det_cols.get_untracked();
@@ -252,7 +252,7 @@ fn link(label: impl IntoReactive<SharedString>, id: String, press: impl Fn() + '
         .h(px(size::BTN_SM))
         .gap(px(sp::XS))
         .px(px(sp::SM))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .test_id(&id)
         .on_press(press)
         .child(ui(label).text_size(px(font::SM)).text_color(rgb(pal::ACCENT.get())))
@@ -329,7 +329,7 @@ fn scope_panel(w: Ws) -> View {
                         .pl(px(NAME_X - sp::SM))
                         .pr(px(sp::MD))
                         .mx(px(sp::SM))
-                        .rounded(px(radius::MD))
+                        .rounded_md()
                         .test_id(&format!("scope-{key}-{value}"))
                         .on_press(move || {
                             let (k, v) = (k.clone(), v.clone());
@@ -372,7 +372,7 @@ fn scope_panel(w: Ws) -> View {
             .h(px(size::BTN_SM))
             .mx(px(sp::XL))
             .px(px(sp::SM))
-            .rounded(px(radius::MD))
+            .rounded_md()
             .border_1()
             .border_color(rgb(pal::LINE.get()))
             .bg(rgb(pal::BG.get()))
@@ -422,7 +422,7 @@ fn scope_panel(w: Ws) -> View {
             .mx(px(sp::XL))
             .mb(px(sp::SM))
             .px(px(sp::SM))
-            .rounded(px(radius::MD))
+            .rounded_md()
             .border_1()
             .border_color(rgb(pal::ACCENT_RING.get()))
             .bg(rgb(pal::BG.get()))
@@ -446,7 +446,7 @@ fn scope_panel(w: Ws) -> View {
             let key = c.key.clone();
             let open = open_cols.with(|o| o.contains(&key));
             let k = key.clone();
-            let mut island = view().mx(px(sp::LG)).mt(px(sp::XS)).rounded(px(radius::MD)).border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).overflow_hidden().test_id(&format!("sisland-{key}")).child(
+            let mut island = view().mx(px(sp::LG)).mt(px(sp::XS)).rounded_md().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).overflow_hidden().test_id(&format!("sisland-{key}")).child(
                 view()
                     .h(px(size::ROW_H))
                     .flex_row()
@@ -478,7 +478,7 @@ fn scope_panel(w: Ws) -> View {
                             .h(px(size::BTN_SM))
                             .gap(px(sp::SM))
                             .px(px(sp::XS))
-                            .rounded(px(radius::MD))
+                            .rounded_md()
                             .test_id(&format!("sval-{key}-{folded}"))
                             .on_press(move || {
                                 let (k, d) = (k.clone(), d.clone());
@@ -548,7 +548,7 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
             .flex_1()
             .h(px(size::BTN_SM))
             .px(px(sp::SM))
-            .rounded(px(radius::MD))
+            .rounded_md()
             .border_1()
             .border_color(move || {
                 let t = sig.get();
@@ -584,7 +584,7 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
             return view();
         }
         let paused = fh.paused();
-        box_btn(size::BTN_SM, size::BTN_SM, radius::MD)
+        box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
             .ml(px(sp::XS))
             .bg(if paused { rgb(pal::ACCENT_SOFT.get()) } else { no_ground() })
             .label(if paused { "Resume Filter" } else { "Pause Filter — every line goes to the Bottom View, conditions are kept" })
@@ -616,7 +616,7 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
                     if time_from.get().trim().is_empty() && time_to.get().trim().is_empty() {
                         return view().w(px(size::BADGE_H)).h(px(size::BADGE_H)).flex_none();
                     }
-                    box_btn(size::BADGE_H, size::BADGE_H, radius::MD)
+                    box_btn(size::BADGE_H, size::BADGE_H).rounded_md()
                         .flex_none()
                         .label("Clear the Time Range")
                         .test_id("time-clear")
@@ -645,7 +645,7 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
         .child(when(move || fh.adding.get(), move || {
             dynamic(move || {
                 let shown = fh.shown.get();
-                let mut menu = view().mx(px(sp::LG)).mb(px(sp::MD)).py(px(sp::XS)).rounded(px(radius::MD)).border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).test_id("filter-pick");
+                let mut menu = view().mx(px(sp::LG)).mb(px(sp::MD)).py(px(sp::XS)).rounded_md().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).test_id("filter-pick");
                 let cols: Vec<_> = fh.columns.get().into_iter().filter(|c| !shown.contains(&c.key)).collect();
                 let message_left = !shown.iter().any(|k| k == MESSAGE_COLUMN);
                 if cols.is_empty() && !message_left {
@@ -749,7 +749,7 @@ fn pattern_card(prefix: &str, remove_label: &'static str, patterns: Vec<log_core
                         .child(mono(text).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())).flex_none()),
                 )
                 .child(
-                    box_btn(size::BADGE_H, size::BADGE_H, radius::MD)
+                    box_btn(size::BADGE_H, size::BADGE_H).rounded_md()
                         .flex_none()
                         .label(remove_label)
                         .test_id(&format!("{prefix}-pattern-remove-{i}"))
@@ -818,7 +818,7 @@ fn column_row(w: Ws, key: String) -> View {
             row = row.border_b(px(1.0)).border_color(rgb(pal::CELL_LINE.get()));
         }
         row.child(
-            inner_box_btn(size::BTN_XS, size::BTN_XS, radius::MD)
+            inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
                 .flex_none()
                 .label("Remove the column from the Filter")
                 .test_id(&format!("fremove-{key}"))
@@ -835,7 +835,7 @@ fn column_row(w: Ws, key: String) -> View {
     view()
         .mx(px(sp::LG))
         .mt(px(sp::SM))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::BG.get()))
@@ -887,7 +887,7 @@ fn expanded(w: Ws, key: String) -> View {
                     input()
                         .h(px(size::BTN_SM))
                         .px(px(sp::SM))
-                        .rounded(px(radius::MD))
+                        .rounded_md()
                         .border_1()
                         .border_color(move || rgb(if focused.get() { pal::ACCENT_RING.get() } else { pal::LINE.get() }))
                         .on_focus(move || focused.set(true))
@@ -930,7 +930,7 @@ fn expanded(w: Ws, key: String) -> View {
                                 .h(px(size::BTN_SM))
                                 .gap(px(sp::SM))
                                 .px(px(sp::XS))
-                                .rounded(px(radius::MD))
+                                .rounded_md()
                                 .test_id(&format!("fcustom-{key}-{t}"))
                                 .on_press(move || fh.edit(|f| f.cycle_custom(&k, &t2)))
                                 .child(value_checkbox(state))
@@ -946,7 +946,7 @@ fn expanded(w: Ws, key: String) -> View {
                                 .h(px(size::BTN_SM))
                                 .gap(px(sp::SM))
                                 .px(px(sp::XS))
-                                .rounded(px(radius::MD))
+                                .rounded_md()
                                 .test_id(&format!("fval-{key}-{folded}"))
                                 .on_press(move || fh.edit(|f| f.cycle_value(&k, &d)))
                                 .child(value_checkbox(state))
@@ -970,7 +970,7 @@ fn highlights(w: Ws) -> View {
         .h(px(size::BTN_SM))
         .gap(px(sp::XS))
         .px(px(sp::SM))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .label("New Highlight Rule")
         .test_id("hl-new")
         .on_press(move || {
@@ -1035,15 +1035,15 @@ fn highlights(w: Ws) -> View {
                         .pl(px(sp::XL2))
                         .pr(px(sp::SM))
                         .mx(px(sp::SM))
-                        .rounded(px(radius::MD))
+                        .rounded_md()
                         .hover_bg()
                         .opacity(if on { 1.0 } else { alpha::INACTIVE })
                         .label("Text Highlight — paints the text everywhere")
-                        .child(view().w(px(size::ICON_SM)).h(px(size::ICON_SM)).rounded(px(radius::SM)).flex_none().bg(rgb(crate::marks::paint_rgb(&h.color))))
+                        .child(view().w(px(size::ICON_SM)).h(px(size::ICON_SM)).rounded_sm().flex_none().bg(rgb(crate::marks::paint_rgb(&h.color))))
                         .child(mono(h.text.clone()).flex_1().truncate().text_color(rgb(pal::FG.get())))
                         .child(view().cursor_pointer().test_id(&format!("hl-text-{key}")).on_press(move || w.flip_text_highlight(&k1)).child(switch(on)))
                         .child(
-                            inner_box_btn(size::BTN_XS, size::BTN_XS, radius::MD)
+                            inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
                                 .label("Remove the highlight everywhere")
                                 .test_id(&format!("hl-text-remove-{key}"))
                                 .on_press(move || w.remove_text_highlight(&k2))
@@ -1064,7 +1064,7 @@ fn new_rule(w: Ws) -> View {
             view()
                 .w(px(SWATCH))
                 .h(px(SWATCH))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .cursor_pointer()
                 .bg(rgb(c))
                 .border_2()
@@ -1078,7 +1078,7 @@ fn new_rule(w: Ws) -> View {
         .my(px(sp::MD))
         .p(px(sp::MD))
         .gap(px(sp::MD))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::BG.get()))
@@ -1086,7 +1086,7 @@ fn new_rule(w: Ws) -> View {
             input()
                 .h(px(size::BTN))
                 .px(px(sp::SM))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .border_1()
                 .border_color(move || rgb(if fh.new_err.get().is_empty() { pal::LINE.get() } else { pal::ERROR.get() }))
                 .font_family(crate::kit::mono_family())
@@ -1116,12 +1116,12 @@ fn rule_preview(color: u32, condition: String) -> View {
         .items_center()
         .gap(px(sp::SM))
         .px(px(sp::MD))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .border_1()
         .border_color(rgb(pal::ACCENT.get()))
         .bg(rgb(pal::BG.get()))
         .test_id("hl-drag-preview")
-        .child(view().w(px(size::ICON_SM)).h(px(size::ICON_SM)).rounded(px(radius::SM)).flex_none().bg(rgb(color)))
+        .child(view().w(px(size::ICON_SM)).h(px(size::ICON_SM)).rounded_sm().flex_none().bg(rgb(color)))
         .child(mono(condition).max_w(px(RULE_PREVIEW_MAX_W)).truncate().text_color(rgb(pal::FG.get())))
 }
 
@@ -1161,7 +1161,7 @@ fn rule_row(w: Ws, r: Rule, editing: bool) -> View {
     let swatch = view()
         .w(px(size::ICON_SM))
         .h(px(size::ICON_SM))
-        .rounded(px(radius::SM))
+        .rounded_sm()
         .flex_none()
         .cursor_pointer()
         .bg(rgb(r.color))
@@ -1179,7 +1179,7 @@ fn rule_row(w: Ws, r: Rule, editing: bool) -> View {
                 input()
                     .h(px(size::BTN_SM))
                     .px(px(sp::SM))
-                    .rounded(px(radius::MD))
+                    .rounded_md()
                     .border_1()
                     .border_color(move || rgb(if fh.edit_err.get().is_empty() { pal::ACCENT_RING.get() } else { pal::ERROR.get() }))
                     .bg(rgb(pal::BG.get()))
@@ -1235,7 +1235,7 @@ fn rule_row(w: Ws, r: Rule, editing: bool) -> View {
         .pl(px(sp::XS))
         .pr(px(sp::SM))
         .mx(px(sp::SM))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .hover_bg()
         // Off, or on a column the Log Space shown has not (it paints nothing there): dimmed.
         .opacity(move || if is_gone() { alpha::DIM } else if !on { alpha::INACTIVE } else { 1.0_f32 })
@@ -1282,14 +1282,14 @@ fn rule_row(w: Ws, r: Rule, editing: bool) -> View {
         .child(condition)
         .child(view().cursor_pointer().test_id(&format!("hl-rule-{id}")).on_press(move || fh.flip_rule(w, id)).child(switch(r.on)))
         .child(
-            inner_box_btn(size::BTN_XS, size::BTN_XS, radius::MD)
+            inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
                 .label(if pinned { "Unpin from the ruler" } else { "Pin to the ruler: its rows show on the overview ruler" })
                 .test_id(&format!("hl-pin-{id}"))
                 .on_press(move || fh.pin_rule(w, id))
                 .child(icon(ic::PIN, size::ICON_XS).text_color(rgb(if pinned { pal::ACCENT.get() } else { pal::FAINT.get() }))),
         )
         .child(
-            inner_box_btn(size::BTN_XS, size::BTN_XS, radius::MD)
+            inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
                 .label("Remove the rule")
                 .test_id(&format!("hl-remove-{id}"))
                 .on_press(move || fh.remove_rule(w, id))
@@ -1341,7 +1341,7 @@ fn recolor_row(w: Ws, id: u64) -> View {
             view()
                 .w(px(SWATCH))
                 .h(px(SWATCH))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .cursor_pointer()
                 .bg(rgb(c))
                 .border_2()
@@ -1370,7 +1370,7 @@ pub fn filter_chip(w: Ws) -> AnyElement {
             .ml(px(sp::LG))
             .px(px(sp::MD))
             .py(px(sp::XXS))
-            .rounded(px(radius::MD))
+            .rounded_md()
             .label(if paused { format!("Filter is paused — open the Filter panel  {}", crate::palette_ui::key_label("mod+alt+1")) } else { format!("Filter: {desc} — open the Filter panel  {}", crate::palette_ui::key_label("mod+alt+1")) })
             .test_id("filter-chip")
             .on_press(move || {

@@ -356,7 +356,7 @@ fn row(w: Ws, f: Found, saved: &[Device], on: &AdbHost) -> View {
             .w(px(220.0))
             .h(px(size::BTN_SM))
             .px(px(sp::SM))
-            .rounded(px(radius::MD))
+            .rounded_md()
             .border_1()
             .border_color(rgb(pal::LINE.get()))
             .bg(rgb(pal::BG.get()))

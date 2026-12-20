@@ -207,7 +207,7 @@ fn item(nav: &Nav, listed: &Rc<Vec<Entry>>, pos: usize, prefix: &str) -> View {
     let (on_row, on_state, on_text) = (on.clone(), on.clone(), on);
     let go = nav.clone();
     list_row_on(move || on_row())
-        .rounded(px(radius::MD))
+        .rounded_md()
         .role(AccessibilityRole::Tab)
         .label(label)
         .accessibility_state(move || AccessibilityState { selected: on_state(), ..AccessibilityState::default() })

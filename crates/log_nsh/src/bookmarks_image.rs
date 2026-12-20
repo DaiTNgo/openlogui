@@ -18,7 +18,7 @@
 //! renders to a PNG ([`render`]) where the platform can.
 
 use crate::bookmarks::{CARD_ONE_ROW_W, GAP_ROW_H, LINE_NO_W, NOTE_INSET, Part, items};
-use crate::kit::{MONO, SANS, alpha, font, pal, radius, size, sp, spaced};
+use crate::kit::{MONO, SANS, alpha, font, pal, size, sp, spaced};
 use crate::layers::{Span, layer};
 use crate::marks::{Bookmark, card_time_in, range_in};
 use crate::state::SharedSpace;
@@ -252,7 +252,7 @@ fn draw(blocks: Vec<Block>, width: f32, narrow: bool, measure: &dyn Fn(&str, &st
     for block in &blocks {
         y += sp::MD;
         let h = block.height(narrow);
-        ops.push(Op::Stroke { x: cx, y, w: cw, h, color: pal::CELL_LINE.get(), radius: radius::MD });
+        ops.push(Op::Stroke { x: cx, y, w: cw, h, color: pal::CELL_LINE.get(), radius: 6.0 }); // canvas stroke: no builder; the same 6 pt as `rounded_md`
         let Row::Head { k, note, file, range, time, by } = block.head else { continue };
         head_ops(&mut ops, cx, y + 1.0, cw, narrow, &HeadText { k: *k, note, file, range, time, by: by.as_deref() }, measure);
         let mut at = y + head_h(narrow);

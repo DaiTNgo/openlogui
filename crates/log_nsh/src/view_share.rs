@@ -616,7 +616,7 @@ fn copy_body(w: Ws) -> View {
         }));
     }
     let text = copy_text(&sheet);
-    let mut lines = view().p(px(sp::MD)).rounded(px(radius::MD)).bg(rgb(pal::CHROME.get())).test_id("vs-copy-preview");
+    let mut lines = view().p(px(sp::MD)).rounded_md().bg(rgb(pal::CHROME.get())).test_id("vs-copy-preview");
     for l in text.lines() {
         lines = lines.child(mono(l.to_string()).text_size(px(font::SM)).text_color(rgb(pal::FG2.get())));
     }

@@ -907,7 +907,7 @@ fn name_text(name: &str, cut: usize, mask: &[bool]) -> Text {
 }
 
 fn tag(label: &str, fg: u32, bg: u32) -> View {
-    view().px(px(sp::SM)).py(px(1.0)).rounded(px(radius::MD)).bg(rgb(bg)).child(ui(label.to_string()).text_size(px(font::CAP)).text_color(rgb(fg)))
+    view().px(px(sp::SM)).py(px(1.0)).rounded_md().bg(rgb(bg)).child(ui(label.to_string()).text_size(px(font::CAP)).text_color(rgb(fg)))
 }
 
 const KEYBOARD: &str = "M1.5 4.5h13v7h-13z M4 7h1 M7 7h1 M10 7h1 M5 9.5h6";
@@ -1069,7 +1069,7 @@ fn cmd_row(w: Ws, c: Command, mask: &[bool], on_row: bool) -> View {
         .gap(px(sp::MD))
         .pl(px(sp::LG))
         .pr(px(sp::SM))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .cursor_pointer()
         .bg(rgb(if on_row { pal::ACCENT_ROW.get() } else { pal::BG.get() }))
         .hover(|s| s.bg(rgb(if on_row { pal::ACCENT_ROW.get() } else { pal::HOVER.get() })))
@@ -1088,7 +1088,7 @@ fn cmd_row(w: Ws, c: Command, mask: &[bool], on_row: bool) -> View {
     }
     if !stroke.is_empty() {
         row = row.child(
-            view().px(px(sp::SM)).py(px(1.0)).rounded(px(radius::MD)).border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::RULER.get())).child(mono(key_label(&stroke)).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get()))),
+            view().px(px(sp::SM)).py(px(1.0)).rounded_md().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::RULER.get())).child(mono(key_label(&stroke)).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get()))),
         );
     }
     // The keyboard button: change the shortcut on Settings' Keymap page, without running the command.
@@ -1096,7 +1096,7 @@ fn cmd_row(w: Ws, c: Command, mask: &[bool], on_row: bool) -> View {
         view()
             .w(px(size::BTN_SM))
             .h(px(size::BTN_SM))
-            .rounded(px(radius::MD))
+            .rounded_md()
             .items_center()
             .justify_center()
             .opacity(if on_row { 1.0 } else { 0.35 })
@@ -1121,7 +1121,7 @@ fn set_row(w: Ws, s: Setting, mask: Vec<bool>, on_row: bool) -> View {
         .gap(px(sp::MD))
         .pl(px(sp::LG))
         .pr(px(sp::LG))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .cursor_pointer()
         .bg(rgb(if on_row { pal::ACCENT_ROW.get() } else { pal::BG.get() }))
         .hover(|st| st.bg(rgb(if on_row { pal::ACCENT_ROW.get() } else { pal::HOVER.get() })))

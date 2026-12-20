@@ -813,7 +813,7 @@ fn guide(tab: Tab) -> impl IntoElement {
             .px(px(sp::SM))
             .flex_row()
             .items_center()
-            .rounded(px(radius::MD))
+            .rounded_md()
             .bg(rgb(pal::BG.get()))
             .test_id("otel-split-guide-label")
             .child(ui(move || SharedString::from(format!("{} px", tab.guide.get().round() as i64))).text_size(px(font::XS)).text_color(rgb(pal::ACCENT.get())));
@@ -1007,7 +1007,7 @@ fn head(tab: Tab) -> View {
         };
         let (fg, bg) = if e > 0 { (pal::ERROR.get(), pal::ERROR_SOFT.get()) } else { (pal::WARN_TEXT.get(), pal::WARN_SOFT.get()) };
         pressable()
-            .rounded(px(radius::MD))
+            .rounded_md()
             .label("Lines a rule took but could not read — click to list them")
             .test_id("otel-diag")
             .on_press(move || tab.diag_open.update(|v| *v = !*v))
@@ -1213,7 +1213,7 @@ fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View {
         tab.folds.update(|f| f.toggle(r));
     };
     let chevron = if has_children {
-        box_btn(size::ICON_LG, size::ICON_LG, radius::SM)
+        box_btn(size::ICON_LG, size::ICON_LG).rounded_sm()
             .flex_none()
             .label(if folded { "Open" } else { "Fold" })
             .test_id(&format!("otel-fold-{n}"))
@@ -1241,7 +1241,7 @@ fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View {
         .bottom(px(6.0))
         .left(relative(b.left))
         .w(relative(b.width))
-        .rounded(px(radius::XS))
+        .rounded_xs()
         .test_id(&format!("otel-bar-{n}"));
     bar_v = if r.open || r.kind != NodeKind::Span {
         // Open (no end yet), or a made-up row: a dashed outline.
@@ -1407,7 +1407,7 @@ fn detail(w: Ws, tab: Tab) -> View {
                 .child(ui("Span").font_weight(FontWeight::SEMIBOLD))
                 .child(spacer())
                 .child(open_line)
-                .child(box_btn(size::BTN_SM, size::BTN_SM, radius::MD).label("Close").test_id("otel-detail-close").on_press(move || tab.span.set(None)).child(icon(ic::CLOSE, size::ICON_SM).text_color(rgb(pal::MUTED.get())))),
+                .child(box_btn(size::BTN_SM, size::BTN_SM).rounded_md().label("Close").test_id("otel-detail-close").on_press(move || tab.span.set(None)).child(icon(ic::CLOSE, size::ICON_SM).text_color(rgb(pal::MUTED.get())))),
         )
         .child(list)
 }

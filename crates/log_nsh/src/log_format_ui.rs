@@ -1043,7 +1043,7 @@ pub fn format_page(w: Ws, page: String) -> View {
                     view()
                         .h(px(size::BTN))
                         .px(px(sp::LG))
-                        .rounded(px(radius::MD))
+                        .rounded_md()
                         .justify_center()
                         .border_1()
                         .border_color(rgb(pal::LINE.get()))
@@ -1058,7 +1058,7 @@ pub fn format_page(w: Ws, page: String) -> View {
                         .h(px(size::BTN))
                         .min_w(px(SAVE_MIN_W))
                         .px(px(sp::LG))
-                        .rounded(px(radius::MD))
+                        .rounded_md()
                         .flex_row()
                         .items_center()
                         .justify_center()
@@ -1089,7 +1089,7 @@ pub fn format_page(w: Ws, page: String) -> View {
             n => format!(" Saving re-reads {n} open files."),
         };
         let btn = |t: &'static str, id: &'static str, fg: u32, bg: u32| {
-            view().h(px(size::BTN)).px(px(sp::LG)).rounded(px(radius::MD)).justify_center().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(bg)).cursor_pointer().test_id(id).child(ui(t).text_size(px(font::MONO)).text_color(rgb(fg)))
+            view().h(px(size::BTN)).px(px(sp::LG)).rounded_md().justify_center().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(bg)).cursor_pointer().test_id(id).child(ui(t).text_size(px(font::MONO)).text_color(rgb(fg)))
         };
         let (pc, pd, ps) = (pa.clone(), pa.clone(), pa.clone());
         view()
@@ -1180,7 +1180,7 @@ fn label_input(label: &'static str, field: nsh_core::element::Input) -> View {
 }
 
 fn field_box() -> nsh_core::element::Input {
-    input().h(px(CTRL_H)).px(px(sp::MD)).rounded(px(radius::MD)).border_1().border_color(rgb(pal::LINE.get())).text_size(px(font::MD))
+    input().h(px(CTRL_H)).px(px(sp::MD)).rounded_md().border_1().border_color(rgb(pal::LINE.get())).text_size(px(font::MD))
 }
 
 fn main(w: Ws, page: String, get: impl Fn() -> Draft + Clone + 'static) -> View {
@@ -1227,7 +1227,7 @@ fn main(w: Ws, page: String, get: impl Fn() -> Draft + Clone + 'static) -> View 
                     }
                     let files: usize = u.iter().map(|x| x.1).sum();
                     for (name, _) in u {
-                        v = v.child(view().px(px(sp::MD)).py(px(sp::XXS)).rounded(px(radius::MD)).bg(rgb(pal::OK_SOFT.get())).child(ui(name).text_size(px(font::MONO)).text_color(rgb(pal::OK_TEXT.get()))));
+                        v = v.child(view().px(px(sp::MD)).py(px(sp::XXS)).rounded_md().bg(rgb(pal::OK_SOFT.get())).child(ui(name).text_size(px(font::MONO)).text_color(rgb(pal::OK_TEXT.get()))));
                     }
                     v.child(ui(format!("{} open", plural(files, "file"))).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get())))
                 }))),
@@ -1237,7 +1237,7 @@ fn main(w: Ws, page: String, get: impl Fn() -> Draft + Clone + 'static) -> View 
             input()
                 .h(px(CTRL_H))
                 .px(px(sp::LG))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .border_1()
                 .border_color(move || rgb(if compile_template(&g3().template).is_err() { pal::ERROR_EDGE.get() } else { pal::ACCENT_BORDER.get() }))
                 .font_family(crate::kit::mono_family())
@@ -1353,7 +1353,7 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
                     .border_b(px(1.0))
                     .border_color(rgb(pal::LINE_FAINT.get()))
                     .test_id(&format!("format-field-{f}"))
-                    .child(view().w(px(FIELD_COL_W)).flex_row().items_center().gap(px(sp::SM)).child(view().w(px(SWATCH)).h(px(SWATCH)).rounded(px(radius::SM)).bg(rgb(pal::FIELD_BG[fi % pal::FIELD_BG.len()].get()))).child(mono(f.clone())))
+                    .child(view().w(px(FIELD_COL_W)).flex_row().items_center().gap(px(sp::SM)).child(view().w(px(SWATCH)).h(px(SWATCH)).rounded_sm().bg(rgb(pal::FIELD_BG[fi % pal::FIELD_BG.len()].get()))).child(mono(f.clone())))
                     .child(mono(toks[fi].clone()).w(px(FIELD_COL_W)).text_color(rgb(pal::MUTED.get())))
                     .child(ui(col).flex_1().text_color(rgb(if fixed { pal::FG2.get() } else { pal::ACCENT_TEXT.get() })))
                     .child(mono(format!("{hits} of {total} lines")).w(px(READ_ON_W)).text_right().text_color(rgb(cov_c))),
@@ -1409,7 +1409,7 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
                 .child(ui(n.summary()).text_size(px(font::MONO)).text_color(rgb(if n.errors == 0 { pal::OK_TEXT.get() } else { pal::ERROR.get() })).test_id("format-tel-count")),
         );
     }
-    let mut box_ = view().rounded(px(radius::MD)).border_1().border_color(rgb(pal::LINE_SOFT.get())).overflow_hidden().opacity(if stale { alpha::DISABLED } else { 1.0 }).test_id("format-preview");
+    let mut box_ = view().rounded_md().border_1().border_color(rgb(pal::LINE_SOFT.get())).overflow_hidden().opacity(if stale { alpha::DISABLED } else { 1.0 }).test_id("format-preview");
     let mut pi = 0usize;
     for (i, l) in lines.iter().enumerate() {
         let (body, note, note_c, bg) = if cont(i, l) {
@@ -1467,7 +1467,7 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
 /// "sample from api-prod › app.log ▾": another open file this Log Format reads.
 fn preview_pick(w: Ws, d: &Draft, source: String, files: Vec<(String, std::path::PathBuf)>) -> View {
     let page = d.page.clone();
-    let mut v = view().flex_row().items_center().gap(px(sp::XS)).px(px(sp::XS)).rounded(px(radius::MD)).test_id("format-preview-pick").child(mono(source).text_size(px(font::SM)).text_color(rgb(pal::FG2.get())));
+    let mut v = view().flex_row().items_center().gap(px(sp::XS)).px(px(sp::XS)).rounded_md().test_id("format-preview-pick").child(mono(source).text_size(px(font::SM)).text_color(rgb(pal::FG2.get())));
     if files.len() > 1 {
         v = v.cursor_pointer().hover_bg().label("Pick another open file this Log Format reads").child(ui("▾").text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get()))).on_press(move || {
             let items: Vec<nsh_core::element::desktop::MenuItem> = files
@@ -1506,7 +1506,7 @@ fn custom_token(w: Ws, page: String) -> View {
             input()
                 .h(px(size::BTN))
                 .px(px(sp::SM))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .border_1()
                 .border_color(rgb(pal::LINE.get()))
                 .bg(rgb(pal::BG.get()))
@@ -1536,8 +1536,8 @@ fn custom_token(w: Ws, page: String) -> View {
                 view()
                     .flex_row()
                     .gap(px(sp::SM))
-                    .child(view().px(px(sp::MD)).py(px(sp::TINY)).rounded(px(radius::MD)).bg(rgb(pal::ACCENT.get())).cursor_pointer().test_id("custom-token-add").on_press(add).child(ui("Add").text_size(px(font::MONO)).text_color(rgb(pal::BG.get()))))
-                    .child(view().px(px(sp::MD)).py(px(sp::TINY)).rounded(px(radius::MD)).border_1().border_color(rgb(pal::LINE.get())).cursor_pointer().on_press(move || c.set(None)).child(ui("Cancel").text_size(px(font::MONO)))),
+                    .child(view().px(px(sp::MD)).py(px(sp::TINY)).rounded_md().bg(rgb(pal::ACCENT.get())).cursor_pointer().test_id("custom-token-add").on_press(add).child(ui("Add").text_size(px(font::MONO)).text_color(rgb(pal::BG.get()))))
+                    .child(view().px(px(sp::MD)).py(px(sp::TINY)).rounded_md().border_1().border_color(rgb(pal::LINE.get())).cursor_pointer().on_press(move || c.set(None)).child(ui("Cancel").text_size(px(font::MONO)))),
             )
     };
     // The form opens above the link: the box grows upward from the window's
@@ -1567,7 +1567,7 @@ fn aside(w: Ws, page: String) -> View {
             pressable()
                 .px(px(sp::MD))
                 .py(px(sp::XS))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .test_id(&format!("format-start-{i}"))
                 .on_press(move || edit(w, &p, |d| d.template = t.to_string()))
                 .child(ui(*name).text_color(rgb(pal::FG.get())))
@@ -1589,7 +1589,7 @@ fn aside(w: Ws, page: String) -> View {
             pressable()
                 .px(px(sp::MD))
                 .py(px(sp::SM))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .test_id(&format!("token-{tok}"))
                 .on_press(move || {
                     edit(w, &p, |d| {
@@ -1611,7 +1611,7 @@ fn aside(w: Ws, page: String) -> View {
         .mt(px(sp::SM))
         .h(px(size::BTN))
         .px(px(sp::SM))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::BG.get()))
@@ -2102,7 +2102,7 @@ fn tel_body(w: Ws, page: &str, s: TelShape) -> View {
     let head = row_btn()
         .gap(px(sp::SM))
         .py(px(sp::XS))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .label(if s.open { "Fold Telemetry" } else { "Open Telemetry" })
         .test_id("format-telemetry-head")
         .on_press(move || {
@@ -2222,7 +2222,7 @@ fn setting_row(w: Ws, page: &str, st: &Setting) -> View {
                     .w(px(TEL_INPUT_W))
                     .h(px(size::BTN))
                     .px(px(sp::SM))
-                    .rounded(px(radius::MD))
+                    .rounded_md()
                     .border_1()
                     .border_color(rgb(pal::LINE.get()))
                     .font_family(crate::kit::mono_family())
@@ -2259,7 +2259,7 @@ fn pick_btn(label: String, id: String, items: impl Fn() -> Vec<MenuItem> + 'stat
         .flex_row()
         .items_center()
         .gap(px(sp::XS))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
         .test_id(&id)

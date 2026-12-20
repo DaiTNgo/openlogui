@@ -109,7 +109,7 @@ fn body(w: Ws, target: &str) -> View {
             view()
                 .p(px(sp::LG))
                 .gap(px(sp::MD))
-                .rounded(px(radius::LG))
+                .rounded_lg()
                 .border_1()
                 .border_color(rgb(pal::LINE.get()))
                 .test_id("set-newjump")

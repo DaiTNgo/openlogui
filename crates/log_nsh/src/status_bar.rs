@@ -74,13 +74,17 @@ fn log_status_bar(w: Ws) -> View {
             .gap(px(sp::SM))
             .px(px(sp::SM))
             .py(px(sp::XXS))
-            .rounded(px(radius::MD))
+            .rounded_md()
             .label(if error { "Errors — go to the next one" } else { "Warnings — go to the next one" })
             .on_press(move || {
                 let _ = crate::palette_ui::jump_marked(&crate::cmd_ctx::Ctx::shown(w), if error { crate::file::ERROR_MARK } else { crate::file::WARN_MARK }, true);
             })
             .test_id(if error { "errors" } else { "warnings" })
-            .child(view().w(px(size::DOT)).h(px(size::DOT)).rounded(px(if error { 1.0 } else { radius::FULL })).bg(rgb(if error { pal::ERROR.get() } else { pal::WARN_DOT.get() })))
+            .child({
+                // An error is a square-cornered mark, a warning a round dot.
+                let dot = view().w(px(size::DOT)).h(px(size::DOT)).bg(rgb(if error { pal::ERROR.get() } else { pal::WARN_DOT.get() }));
+                if error { dot.rounded_xs() } else { dot.rounded_full() }
+            })
             .child(
                 ui(move || SharedString::from(crate::grid::level_totals(w).map_or("–".to_string(), |c| fmt_count(if error { c[0] } else { c[1] }))))
                     .text_size(px(font::MONO))
@@ -138,7 +142,7 @@ fn log_status_bar(w: Ws) -> View {
                 .ml(px(sp::XL))
                 .px(px(sp::MD))
                 .py(px(sp::XXS))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .label("The Log Format this Log Space reads with")
                 .test_id("log-format")
                 .on_press(move || crate::log_format_ui::choose_shown_format(w))
@@ -231,7 +235,7 @@ fn toast_view(w: Ws) -> impl IntoElement {
             pressable()
                 .px(px(sp::SM))
                 .py(px(1.0))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .test_id("undo")
                 .on_press(undo)
                 .flex_row()
@@ -243,7 +247,7 @@ fn toast_view(w: Ws) -> impl IntoElement {
             pressable()
                 .px(px(sp::SM))
                 .py(px(1.0))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .test_id("toast-action")
                 .on_press(move || w.toast_act())
                 .child(ui(move || SharedString::from(match button() { Some(ToastButton::Act(a) | ToastButton::UndoAnd(a)) => a.label(), _ => "" })).text_size(px(font::MONO)).text_color(rgb(pal::ACCENT.get())).font_weight(FontWeight::SEMIBOLD))

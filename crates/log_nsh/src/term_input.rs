@@ -27,7 +27,7 @@ pub(crate) fn stop_button(id: &str, press: impl Fn() + 'static) -> View {
         .ml(px(sp::MD))
         .h(px(size::BTN_SM))
         .px(px(sp::MD))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::BG.get()))
