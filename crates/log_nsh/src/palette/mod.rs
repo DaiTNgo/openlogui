@@ -28,20 +28,20 @@ pub(crate) mod cmds;
 
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
-use crate::cmd_args::{Arg, ArgKind};
-use crate::cmd_ctx::{self, Ctx, NO_LOG};
-use crate::file::{ERROR_MARK, GoTo, clock, fmt_clock, parse_go_to};
+use crate::palette::args::{Arg, ArgKind};
+use crate::palette::ctx::{self as cmd_ctx, Ctx, NO_LOG};
+use crate::files::reading::{ERROR_MARK, GoTo, clock, fmt_clock, parse_go_to};
 use crate::kit::*;
 use crate::mcp::Level;
 use serde_json::{Value, json};
 use crate::marks::FpTab;
-use crate::picker::{Platform, config_dir};
-use crate::state::*;
+use crate::files::paths::{Platform, config_dir};
+use crate::ws::*;
 use log_core::keymap::{self, Keymap};
 use nsh_core::element::input;
 use nsh_core::keymap::{Keystroke, When};
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use std::rc::Rc;
 
 /// The most commands "Recently used" lists.
@@ -276,7 +276,7 @@ const LIVE_ONLY: &[&str] = &["navigate.next_break", "navigate.prev_break"];
 
 /// The workspace's own commands.
 pub fn builtin() -> Vec<Command> {
-    use crate::view_cmds as vc;
+    use crate::view::cmds as vc;
     use keymap::Command as K;
     // What only the View shown has (the tab bar's tabs): only there.
     let win = |id: &'static str, title: &'static str, keymap: Option<K>, run: fn(Ws)| Command { keymap, log_only: true, ..Command::window(id, "Workspace", title, run) };
@@ -286,7 +286,7 @@ pub fn builtin() -> Vec<Command> {
     let nav = |id: &'static str, title: &'static str, keymap: Option<K>, run: fn(&Ctx) -> Result<Value, String>| Command { keymap, log_only: true, ..Command::view(id, "Navigate", title, run) };
     let mut out = vec![
         // Opens files as a new Log Space (`paths`); without, the Open picker.
-        Command { keymap: Some(K::NewLogSpace), asks: true, args: crate::space_cmds::OPEN_ARGS, ..Command::view("workspace.open", "Workspace", "Open Files…", crate::space_cmds::open_files) },
+        Command { keymap: Some(K::NewLogSpace), asks: true, args: crate::spaces::cmds::OPEN_ARGS, ..Command::view("workspace.open", "Workspace", "Open Files…", crate::spaces::cmds::open_files) },
         all("workspace.open_settings", "Workspace", "Settings", Some(K::OpenSettings), None, |w| w.show_page(Page::Settings)),
         all("workspace.open_keymap", "Workspace", "Keymap", Some(K::OpenKeymap), None, |w| {
             w.palette.jump.set(Some(SettingsJump::Search("Keymap".into())));
@@ -334,15 +334,15 @@ pub fn builtin() -> Vec<Command> {
         vc::agent("columns.show", "Columns", "Show", vc::COLUMN_ARGS, vc::show_column),
         vc::both("columns.show_all", "Columns", "Show All", &[], vc::show_all_columns),
         // Every column back to Auto-fit (column-resize): on the View shown.
-        Command { log_only: true, ..Command::window("columns.auto_fit_all", "Columns", "Auto-fit All", crate::col_resize::auto_fit_all) },
+        Command { log_only: true, ..Command::window("columns.auto_fit_all", "Columns", "Auto-fit All", crate::view::columns::auto_fit_all) },
         Command { key: "ctrl+g".into(), asks: true, args: GO_TO_TIME_ARGS, ..nav("navigate.go_to_time", "Go to Time…", None, go_to_time) },
         nav("navigate.next_error", "Next Error", Some(K::GoNextError), |cx| jump_error(cx, true)),
         nav("navigate.prev_error", "Previous Error", Some(K::GoPrevError), |cx| jump_error(cx, false)),
-        nav("navigate.next_bookmark", "Next Bookmark", Some(K::GoNextBookmark), |cx| crate::view_nav::jump_bookmark(cx, true)),
-        nav("navigate.prev_bookmark", "Previous Bookmark", Some(K::GoPrevBookmark), |cx| crate::view_nav::jump_bookmark(cx, false)),
+        nav("navigate.next_bookmark", "Next Bookmark", Some(K::GoNextBookmark), |cx| crate::view::nav::jump_bookmark(cx, true)),
+        nav("navigate.prev_bookmark", "Previous Bookmark", Some(K::GoPrevBookmark), |cx| crate::view::nav::jump_bookmark(cx, false)),
         // Listed only on a Live Log Space's tab (see LIVE_ONLY).
-        nav("navigate.next_break", "Next Break", Some(K::GoNextBreak), |cx| crate::view_nav::jump_break(cx, true)),
-        nav("navigate.prev_break", "Previous Break", Some(K::GoPrevBreak), |cx| crate::view_nav::jump_break(cx, false)),
+        nav("navigate.next_break", "Next Break", Some(K::GoNextBreak), |cx| crate::view::nav::jump_break(cx, true)),
+        nav("navigate.prev_break", "Previous Break", Some(K::GoPrevBreak), |cx| crate::view::nav::jump_break(cx, false)),
         // Rows and Level Markers (agent-group-mcp 5.4, 5.6).
         vc::agent("navigate.go_to_row", "Navigate", "Go to Row", vc::GO_TO_ROW, vc::go_to_row),
         vc::agent("navigate.select_rows", "Navigate", "Select Rows", vc::SELECT_ROWS, vc::select_rows),
@@ -369,15 +369,15 @@ pub fn builtin() -> Vec<Command> {
         Command { keymap: Some(K::CommandPalette), ..Command::window("command_palette.toggle", "Workspace", "Command Palette", toggle) },
         // A setting (`name`); without, the list of themes.
         // Appearance: the setting, from the palette (a Keymap command like any other).
-        Command::shared("appearance.system", "Appearance", "Follow System", |w| crate::theme_ui::choose_appearance(w, "system")),
-        Command::shared("appearance.light", "Appearance", "Light", |w| crate::theme_ui::choose_appearance(w, "light")),
-        Command::shared("appearance.dark", "Appearance", "Dark", |w| crate::theme_ui::choose_appearance(w, "dark")),
-        Command { asks: true, args: crate::theme_ui::SELECT_ARGS, ..Command::view("theme.select", "Theme", "Select…", crate::theme_ui::select) },
+        Command::shared("appearance.system", "Appearance", "Follow System", |w| crate::settings::appearance::choose_appearance(w, "system")),
+        Command::shared("appearance.light", "Appearance", "Light", |w| crate::settings::appearance::choose_appearance(w, "light")),
+        Command::shared("appearance.dark", "Appearance", "Dark", |w| crate::settings::appearance::choose_appearance(w, "dark")),
+        Command { asks: true, args: crate::settings::appearance::SELECT_ARGS, ..Command::view("theme.select", "Theme", "Select…", crate::settings::appearance::select) },
     ];
     // Log Space: rename, add and remove files, Log Format, read again (task 5.8).
-    out.extend(crate::space_cmds::commands());
+    out.extend(crate::spaces::cmds::commands());
     // Settings: a setting by key, a Shortcut (task 5.9).
-    out.extend(crate::settings_cmds::commands());
+    out.extend(crate::settings::cmds::commands());
     out
 }
 
@@ -630,7 +630,7 @@ impl Here {
         let shown = w.shown.get() == view;
         if shown {
             let in_log = w.page.with(|p| p.is_none());
-            let live = in_log && crate::view_nav::shows_live(w);
+            let live = in_log && crate::view::nav::shows_live(w);
             // The Terminal's commands only where there is a Terminal.
             let term = in_log && crate::terminal::has_terminal(w);
             let log_terminal = in_log && crate::live::terminal_ui::is_here(w);
@@ -786,11 +786,11 @@ pub fn palette_keys(w: Ws) -> impl IntoElement {
 // ----- Recently used, kept across restarts -------------------------------------
 
 fn load_recent() -> Vec<String> {
-    crate::config_file::read("palette_recent").map(|t| t.lines().filter(|l| !l.is_empty()).take(MAX_RECENT).map(str::to_string).collect()).unwrap_or_default()
+    log_core::files::config_file::read("palette_recent").map(|t| t.lines().filter(|l| !l.is_empty()).take(MAX_RECENT).map(str::to_string).collect()).unwrap_or_default()
 }
 
 fn save_recent(r: &[String]) {
-    crate::config_file::write("palette_recent", &r.join("\n"));
+    log_core::files::config_file::write("palette_recent", &r.join("\n"));
 }
 
 // ----- the overlay -------------------------------------------------------------
