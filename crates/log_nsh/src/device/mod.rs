@@ -28,7 +28,7 @@ pub use remote::{
     CANCELLED, ConnEvent, ExecOut, FileEntry, FileStat, Follow, PairError, Paired, Pipe, Remote, ResumeFrom, Router, Shell, ShellIn, WifiSwitch, Wrote, beside, download_until, glob_newest, glob_picks, is_glob, local_meta, mode_to_set, remote, set_local_mtime, set_remote, write_tag,
 };
 pub use ssh::SshRemote;
-pub use store::{HOST_MESSAGE, Invalid, PORT_MESSAGE, Store, free_name_by};
+pub use store::{HOST_MESSAGE, Invalid, PORT_MESSAGE, Store, free_name_by, free_name_sep};
 #[cfg(any(test, feature = "testing"))]
 pub use fake::FakeRemote;
 
