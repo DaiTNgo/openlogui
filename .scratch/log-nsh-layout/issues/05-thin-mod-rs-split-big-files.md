@@ -21,3 +21,9 @@
 
 - [ ] No `mod.rs` over ~400 lines
 - [ ] No file over ~1,500 lines of non-test code, or a note why
+
+## Comments
+
+Branch `layout-05-cmds-r12` (from `layout-04`), code only, nothing compiled:
+- `palette/cmds.rs` (old `more_cmds.rs`) dissolved: Quick Connect -> `files/cmds.rs` (`quick_connect`, no Command of its own); Regex -> `search/cmds.rs`; Markers, Text Highlights, Bookmarks -> `marks/cmds.rs`; Log Format of the file shown -> `formats/cmds.rs`; Pretty -> `inspector/cmds.rs`; Devices' already in `devices/cmds.rs`. Command ids, titles, keys unchanged.
+- `shell/registry.rs` is the one list of features' `commands()` (spaces, settings, search, marks, diagnostics, formats, inspector, devices, perf monitor); `palette::builtin()` ends with `shell::registry::commands()`. `palette::cmds::install` and its call in `lib.rs` are gone (the commands are in `builtin()`, same order). Not yet in the registry: pages, right-dock panels, Bottom View groups, Settings pages; `view/`, `compare/`, `mcp/` commands still come from `palette::builtin()` itself.

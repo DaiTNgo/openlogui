@@ -35,3 +35,9 @@ Splits pending (files moved whole, not split):
 - `right_dock.rs` sits whole in `shell/`; the Filter panel part -> `filter/panel.rs` not done. `palette/cmds.rs` (old `more_cmds.rs`) must be dissolved into feature `cmds.rs`.
 
 Not done here: `scripts/check_charters.py`; `ws/` charter lists R13's closed list but `ws/mod.rs` still holds all of `state.rs` (ticket 05).
+
+Branch `layout-05-cmds-r12`:
+- `filter_hl.rs` R12 split done: `highlight/paint.rs` holds the paint types and helpers (`Paints`, `row_ground*`, `ROW_ALPHA*`, `rule_colors`, `tone`, `paint`, and the `Rule` re-exports). The Filter pass and the paint pass run in one `FilterHl` (shared `Latest`, commits, one start per View), so the pass stays in `filter/compute.rs` (owner: `filter/`); `highlight/` owns the paint it reads. `filter/compute.rs` re-exports the moved names, so callers did not change.
+- `time_delta.rs` (`inspector/time_band.rs`) split done: `Span` (pure, only `format_duration`) -> `log_core::duration_fmt`; the Δt of a Line Selection and of a Bookmark card (`time_of`, `selection_span*`, `card_span`, `SCAN_NOW`) -> `view/delta.rs`; the Time band stays in `inspector/time_band.rs`. All of these need `Space`, so no arithmetic besides `Span` could go to core.
+- `palette/cmds.rs` dissolved (see ticket 05); the `palette/`, `highlight/`, `inspector/`, `shell/` charters updated.
+- Still pending: `right_dock.rs` Filter panel -> `filter/panel.rs`.
