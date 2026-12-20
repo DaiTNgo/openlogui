@@ -138,9 +138,10 @@ pub(crate) mod pal {
 /// Every icon of the app, one place, grouped by role: the `Lucide::X` icons of
 /// the `nsh-icon-lucide` crate (Lucide 1.43.0, ISC AND MIT; 24×24 viewBox,
 /// stroke 2, round caps and joins), which `icon()` and `icon_btn()` draw.
-/// Change an icon by naming another `Lucide::`.
-/// An icon is used once: two names with one icon are a mistake, except the
-/// pairs `registry_has_no_duplicate_paths` lists until their own pictures come.
+/// Change an icon by naming another `Lucide::`. One meaning has one icon and
+/// one icon has one meaning: two names on one `Lucide::` are a mistake
+/// (`registry_has_no_duplicate_paths`). The meanings are in CONTEXT.md (Icons)
+/// and the rules in ADR-0046.
 pub(crate) mod ic {
     use nsh_icon::Icon;
     use nsh_icon_lucide::Lucide;
@@ -203,7 +204,7 @@ pub(crate) mod ic {
     pub const FOLLOW_CWD: Icon = Lucide::FolderSync;
     /// Curly braces: the pretty-printed view.
     pub const PRETTY_ICON: Icon = Lucide::Braces;
-    /// Two panes: split the group.
+    /// A window split in two: back to the Bottom View.
     pub const SPLIT_ICON: Icon = Lucide::SquareSplitHorizontal;
     /// A window with a title bar: a tab leaving its group.
     pub const DOCK_ICON: Icon = Lucide::AppWindow;
@@ -243,9 +244,9 @@ pub(crate) mod ic {
 
     // ── Navigation and state ──
     pub const UP: Icon = Lucide::ArrowUp;
-    /// A chevron to the left: history Back in the Files toolbar.
+    /// An arrow to the left: history Back (Files toolbar, picker).
     pub const NAV_BACK: Icon = Lucide::ArrowLeft;
-    /// A chevron to the right: history Forward in the Files toolbar.
+    /// An arrow to the right: history Forward (Files toolbar).
     pub const NAV_FORWARD: Icon = Lucide::ArrowRight;
     pub const HOME: Icon = Lucide::House;
     pub const CHEV_DOWN: Icon = Lucide::ChevronDown;
