@@ -122,7 +122,7 @@ mod focus_pane;
 pub(crate) use kit::fonts;
 mod format_templates_ui;
 pub(crate) use view::grid;
-mod history;
+pub(crate) use search::history;
 mod index_cache;
 mod inspector;
 mod kept_bookmarks;

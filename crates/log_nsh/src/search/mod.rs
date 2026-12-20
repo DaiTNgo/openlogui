@@ -1,3 +1,7 @@
+//! Search — Search, its Matches and its history.
+//! Belongs here: the Search query and its Matches, stepping between them, the Search history.
+//! Not here: the Search field in the view bar → `view/`; the Filter → `filter/`; painting Matches in rows → `view/`.
+//!
 //! Search: what the view bar's field holds, the Matches it finds among every
 //! row of the Log Space shown, moving between them, and how a matched stretch
 //! of text is painted.
@@ -19,6 +23,8 @@
 //! thread, a newer one stops the older, [`next_scan_step`]'s rules for wrong
 //! text), [`wrap_step`] for ↑↓, [`position_text`] for the count, and the
 //! keys of both fields ([`install`]).
+
+pub(crate) mod history;
 
 use nsh_base::theme;
 use crate::tokens::Palette;
