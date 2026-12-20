@@ -24,7 +24,6 @@ use std::sync::atomic::Ordering;
 /// How tall a side's list of Runs is.
 const RUNS_H: f32 = 240.0; // token-ok: the card's own list height
 /// How long the first field waits before it takes the focus (the card must be built).
-const FOCUS_MS: u64 = 30; // token-ok: the card is built by then
 
 /// What one side's list of Runs is.
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -120,8 +119,6 @@ pub fn open(w: Ws, space: Option<u64>) {
     }
     p.follow.set(true);
     p.open.set(true);
-    let f = p.left.field;
-    w.root.run(|| set_timeout(std::time::Duration::from_millis(FOCUS_MS), move || f.focus()));
 }
 
 fn close(w: Ws) {
@@ -291,23 +288,12 @@ pub fn overlay(w: Ws) -> impl IntoElement {
     let p = w.cmp.picker;
     when(move || p.open.get(), move || {
         let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
-        on_key_with("escape", always, move |_| close(w));
         on_key_with("mod+enter", always, move |_| {
             if ready(p) {
                 commit(w)
             }
         });
-        view()
-            .absolute()
-            .top(px(0.0))
-            .left(px(0.0))
-            .right(px(0.0))
-            .bottom(px(0.0))
-            .items_center()
-            .pt(px(DIALOG_TOP))
-            .test_id("compare-overlay")
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().backdrop_strong()).test_id("compare-backdrop").on_press(move || close(w)))
-            .child(card(w))
+        dialog(DIALOG_TOP, Scrim::new().strong().overlay_id("compare-overlay").backdrop_id("compare-backdrop"), move || close(w), card(w))
     })
 }
 
@@ -411,6 +397,8 @@ fn side_view(w: Ws, is_left: bool) -> View {
                             .text_xs()
                             .label(format!("{title} Start Keyword"))
                             .placeholder("Start Keyword")
+                            // The left side's field takes the keyboard when the card opens.
+                            .auto_focus(is_left)
                             .value(side.keyword)
                             .on_change(move |s: &str| type_keyword(w, is_left, s.to_string()))
                             .element_ref(&side.field)

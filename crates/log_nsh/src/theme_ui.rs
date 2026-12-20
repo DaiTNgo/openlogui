@@ -308,7 +308,6 @@ pub fn open(w: Ws) {
     t.q.set(String::new());
     t.sel.set(items(&c, "").iter().position(|i| i.value == now).unwrap_or(0));
     t.open.set(true);
-    set_timeout(std::time::Duration::from_millis(30), move || t.field.focus());
 }
 
 /// Closes the list: `keep` keeps the theme picked, else the one before shows again.
@@ -343,7 +342,6 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
     let t = w.theme;
     when(move || t.open.get(), move || {
         let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
-        on_key_with("escape", always, move |_| close(w, false));
         on_key_with("down", always, move |_| {
             let n = t.catalog.with(|c| items(c, &t.q.get_untracked()).len());
             if n > 0 {
@@ -393,7 +391,7 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
             v
         });
         let hint = |k: &'static str, s: &'static str| view().flex_row().gap_1().child(mono(k).text_xs().text_color(move || theme().faint())).child(ui(s).text_xs().text_color(move || theme().faint()));
-        let dialog = view()
+        let card = view()
             .w(px(THEME_W))
             .max_h(px(DIALOG_MAX_H))
             .rounded_lg()
@@ -418,6 +416,7 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
                             pick(w, 0);
                         })
                         .on_submit(move |_: &str| close(w, true))
+                        .auto_focus(true)
                         .element_ref(&t.field)
                         .test_id("theme-input"),
                 ),
@@ -438,17 +437,7 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
                     .child(hint("↵", "use"))
                     .child(hint("Esc", "back")),
             );
-        view()
-            .absolute()
-            .top(px(0.0))
-            .left(px(0.0))
-            .right(px(0.0))
-            .bottom(px(0.0))
-            .items_center()
-            .pt(px(OVERLAY_TOP))
-            .test_id("theme-overlay")
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(move || theme().backdrop()).on_press(move || close(w, false)))
-            .child(dialog)
+        dialog(OVERLAY_TOP, Scrim::new().overlay_id("theme-overlay"), move || close(w, false), card)
     })
 }
 

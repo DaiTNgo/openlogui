@@ -28,7 +28,6 @@ use crate::picker::Platform;
 use crate::saved::SourceSpec;
 use crate::state::*;
 use nsh_core::element::input;
-use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use crate::tokens::AppTheme;
 
@@ -225,8 +224,6 @@ fn destinations(w: Ws, label: &str) -> View {
 pub fn overlay(w: Ws) -> impl IntoElement {
     let f = w.dev.fb;
     when(move || f.open.get(), move || {
-        let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
-        on_key_with("escape", always, move |_| close(w));
         let label = |t: &'static str| ui(t).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().muted_foreground);
         let field = |name: &'static str, id: &'static str, placeholder: &'static str, value: Signal<String>, change: Box<dyn Fn(&str)>, auto: bool| {
             input()
@@ -288,16 +285,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                         view().opacity(if off { alpha::DIM } else { 1.0 }).child(crate::devices::tab::button("Follow", "fb-follow", !off, move || go(w)))
                     })),
             );
-        view()
-            .absolute()
-            .top(px(0.0))
-            .left(px(0.0))
-            .right(px(0.0))
-            .bottom(px(0.0))
-            .items_center()
-            .pt(px(BACKDROP_TOP))
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().backdrop()).test_id("fb-backdrop").on_press(move || close(w)))
-            .child(card)
+        dialog(BACKDROP_TOP, Scrim::new().backdrop_id("fb-backdrop"), move || close(w), card)
     })
 }
 

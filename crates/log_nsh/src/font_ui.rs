@@ -152,7 +152,6 @@ pub fn open(w: Ws) {
             f.sel.set(i);
         }
     }
-    set_timeout(std::time::Duration::from_millis(30), move || f.field.focus());
 }
 
 fn close(w: Ws) {
@@ -191,7 +190,6 @@ pub fn font_overlay(w: Ws) -> impl IntoElement {
     let f = w.set.font;
     when(move || f.open.get(), move || {
         let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
-        on_key_with("escape", always, move |_| close(w));
         on_key_with("down", always, move |_| {
             let n = rows_now(w).len();
             if n > 0 {
@@ -266,7 +264,7 @@ pub fn font_overlay(w: Ws) -> impl IntoElement {
             .truncate()
             .text_color(theme().fg_2())
             .test_id("font-sample");
-        let dialog = view()
+        let card = view()
             .w(px(FONT_W))
             .max_h(px(DIALOG_MAX_H))
             .rounded_lg()
@@ -291,6 +289,7 @@ pub fn font_overlay(w: Ws) -> impl IntoElement {
                             move_to(f, w, 0);
                         })
                         .on_submit(move |_: &str| pick(w, f.sel.get_untracked()))
+                        .auto_focus(true)
                         .element_ref(&f.field)
                         .test_id("font-input"),
                 ),
@@ -312,17 +311,7 @@ pub fn font_overlay(w: Ws) -> impl IntoElement {
                     .child(hint("↵", "use"))
                     .child(hint("Esc", "close")),
             );
-        view()
-            .absolute()
-            .top(px(0.0))
-            .left(px(0.0))
-            .right(px(0.0))
-            .bottom(px(0.0))
-            .items_center()
-            .pt(px(OVERLAY_TOP))
-            .test_id("font-overlay")
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().backdrop()).on_press(move || close(w)))
-            .child(dialog)
+        dialog(OVERLAY_TOP, Scrim::new().overlay_id("font-overlay"), move || close(w), card)
     })
 }
 

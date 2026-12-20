@@ -13,9 +13,10 @@ use crate::colors;
 use crate::file::spans_of;
 use crate::tokens::Palette;
 
-use nsh_base::{button, checkbox as base_checkbox, color_swatch, progress as base_progress, radio, radio_group, switch as base_switch, theme, toggle};
-use nsh_core::element::{ComponentBuilder, ImageSrc, svg};
+use nsh_base::{button, checkbox as base_checkbox, color_swatch, dialog as base_dialog, progress as base_progress, radio, radio_group, switch as base_switch, theme, toggle};
+use nsh_core::element::{ComponentBuilder, Dialog, ImageSrc, svg};
 use nsh_core::geometry::Axis;
+use nsh_core::ModalAnimation;
 use nsh_core::{AccessibilityState, Checked};
 use nsh_core::prelude::*;
 use crate::tokens::AppTheme;
@@ -1131,6 +1132,86 @@ pub(crate) fn dialog_surface(width: f32) -> View {
         .border_1()
         .border_color(theme().sep())
         .bg(theme().background)
+}
+
+/// What sits behind a [`dialog`] card: which scrim, the ids tests find it by, and whether a press on it cancels.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Scrim {
+    strong: bool,
+    inert: bool,
+    overlay_id: Option<&'static str>,
+    backdrop_id: Option<&'static str>,
+}
+
+impl Scrim {
+    /// The usual scrim (`backdrop`).
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    /// The stronger scrim (`backdrop_strong`) of the pickers.
+    pub(crate) fn strong(mut self) -> Self {
+        self.strong = true;
+        self
+    }
+
+    /// A press on the scrim does nothing (the card answers only through its own buttons and Escape).
+    pub(crate) fn inert(mut self) -> Self {
+        self.inert = true;
+        self
+    }
+
+    /// The test id of the full-window layer around the scrim and the card.
+    pub(crate) fn overlay_id(mut self, id: &'static str) -> Self {
+        self.overlay_id = Some(id);
+        self
+    }
+
+    /// The test id of the scrim.
+    pub(crate) fn backdrop_id(mut self, id: &'static str) -> Self {
+        self.backdrop_id = Some(id);
+        self
+    }
+}
+
+/// A modal card: `nsh_base::dialog()` (its own window layer, Dialog role, focus enters it, Escape reports
+/// `on_cancel`) around the kit's scrim and `card` (a [`dialog_surface`] or the pickers' own card), `top` pt
+/// below the window's top and centered across. `cancel` runs on Escape and on a press on the scrim (unless
+/// [`Scrim::inert`]). Present it by putting it in the view (in a `when`), dismiss it by leaving it out.
+pub(crate) fn dialog(top: f32, scrim: Scrim, cancel: impl Fn() + 'static, card: impl IntoElement) -> Dialog {
+    let cancel: Rc<dyn Fn()> = Rc::new(cancel);
+    let press = cancel.clone();
+    dialog_with(top, scrim, cancel, move || press(), card)
+}
+
+/// [`dialog`] whose press on the scrim does something else than Escape (the Add Device card keeps a typed form
+/// on a slip of the pointer, not of the keyboard).
+pub(crate) fn dialog_with(top: f32, scrim: Scrim, escape: impl Fn() + 'static, backdrop: impl Fn() + 'static, card: impl IntoElement) -> Dialog {
+    let esc = escape;
+    let press = backdrop;
+    let mut back = view()
+        .absolute()
+        .top(px(0.0))
+        .left(px(0.0))
+        .right(px(0.0))
+        .bottom(px(0.0))
+        // Read on each change: the Theme list previews other Themes under its own scrim.
+        .bg(move || if scrim.strong { theme().backdrop_strong() } else { theme().backdrop() });
+    if let Some(id) = scrim.backdrop_id {
+        back = back.test_id(id);
+    }
+    if !scrim.inert {
+        back = back.on_press(move || press());
+    }
+    let mut layer = view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).items_center().pt(px(top));
+    if let Some(id) = scrim.overlay_id {
+        layer = layer.test_id(id);
+    }
+    base_dialog()
+        // The card appears at once, as it did before (the default slides up).
+        .animation(ModalAnimation::None)
+        .on_cancel(move || esc())
+        .child(layer.child(back).child(card))
 }
 
 /// How big the segments of [`segments`] are: `Small` (`BTN_SM`, pickers, Settings, paste mode)

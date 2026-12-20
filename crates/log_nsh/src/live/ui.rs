@@ -915,28 +915,19 @@ pub fn sign_in_overlay(w: Ws) -> impl IntoElement {
     };
     when(asking, move || {
         let Some(name) = signin.get_untracked().map(|s| s.device) else {
-            return view();
+            return view().into_element();
         };
-        let always = KeyOptions {
-            when: nsh_core::keymap::When::Always,
-            ..KeyOptions::default()
-        };
+        // Escape cancels, as the Cancel button does; a press on the scrim does not.
         let n = name.clone();
-        on_key_with("escape", always, move |_| {
+        let cancel_it: std::rc::Rc<dyn Fn()> = std::rc::Rc::new(move || {
             if devs.rt_of(&n).host_key.is_some() {
                 crate::devices::trust(w, &n, false);
             } else {
                 crate::devices::answer(w, &n, None);
             }
         });
-        let n = name.clone();
-        let cancel = crate::devices::tab::button("Cancel", "signin-cancel", false, move || {
-            if devs.rt_of(&n).host_key.is_some() {
-                crate::devices::trust(w, &n, false);
-            } else {
-                crate::devices::answer(w, &n, None);
-            }
-        });
+        let on_cancel = cancel_it.clone();
+        let cancel = crate::devices::tab::button("Cancel", "signin-cancel", false, move || cancel_it());
         let card = dialog_surface(CARD_W)
             .p(px(CARD_PAD))
             .gap_3()
@@ -955,24 +946,6 @@ pub fn sign_in_overlay(w: Ws) -> impl IntoElement {
             )
             .child(crate::devices::tab::sign_in(w, name))
             .child(view().flex_row().child(spacer()).child(cancel));
-        view()
-            .absolute()
-            .top(px(0.0))
-            .left(px(0.0))
-            .right(px(0.0))
-            .bottom(px(0.0))
-            .items_center()
-            .pt(px(CARD_TOP))
-            .child(
-                view()
-                    .absolute()
-                    .top(px(0.0))
-                    .left(px(0.0))
-                    .right(px(0.0))
-                    .bottom(px(0.0))
-                    .bg(theme().backdrop())
-                    .test_id("live-sign-in-backdrop"),
-            )
-            .child(card)
+        dialog(CARD_TOP, Scrim::new().inert().backdrop_id("live-sign-in-backdrop"), move || on_cancel(), card).into_element()
     })
 }

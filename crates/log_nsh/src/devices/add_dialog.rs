@@ -136,25 +136,20 @@ fn save(w: Ws) -> Option<String> {
 pub fn overlay(w: Ws) -> impl IntoElement {
     when(move || w.dev.adding.with(|a| a.is_some()), move || {
         let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
-        on_key_with("escape", always, move |_| escape(w));
         on_key_with("mod+enter", always, move |_| add(w));
         on_key_with("mod+shift+enter", always, move |_| add_and_connect(w));
-        view()
-            .absolute()
-            .top(px(0.0))
-            .left(px(0.0))
-            .right(px(0.0))
-            .bottom(px(0.0))
-            .items_center()
-            .pt(px(DIALOG_TOP))
-            .test_id("add-dialog-overlay")
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().backdrop_strong()).test_id("add-dialog-backdrop").on_press(move || {
+        dialog_with(
+            DIALOG_TOP,
+            Scrim::new().strong().overlay_id("add-dialog-overlay").backdrop_id("add-dialog-backdrop"),
+            move || escape(w),
+            move || {
                 // A slip must not lose a form typed: only an untouched dialog closes on the backdrop.
                 if !changed(w) {
                     cancel(w);
                 }
-            }))
-            .child(card(w))
+            },
+            card(w),
+        )
     })
 }
 

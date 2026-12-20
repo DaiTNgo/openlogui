@@ -538,7 +538,6 @@ pub fn open(w: Ws) {
     p.q.set(String::new());
     p.sel.set(0);
     p.open.set(true);
-    set_timeout(std::time::Duration::from_millis(30), move || p.field.focus());
 }
 
 /// Closing forgets what was typed.
@@ -833,7 +832,6 @@ pub fn palette_overlay(w: Ws) -> impl IntoElement {
     when(move || p.open.get(), move || {
         // Its keys, only while it shows: they work in the field too.
         let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
-        on_key_with("escape", always, move |_| close(w));
         on_key_with("down", always, move |_| {
             let n = pickable(&rows(w).0).len();
             if n > 0 {
@@ -841,22 +839,12 @@ pub fn palette_overlay(w: Ws) -> impl IntoElement {
             }
         });
         on_key_with("up", always, move |_| p.sel.set(p.sel.get().saturating_sub(1)));
-        view()
-            .absolute()
-            .top(px(0.0))
-            .left(px(0.0))
-            .right(px(0.0))
-            .bottom(px(0.0))
-            .items_center()
-            .pt(px(OVERLAY_TOP))
-            .test_id("palette-overlay")
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().backdrop()).test_id("palette-backdrop").on_press(move || close(w)))
-            .child(dialog(w))
+        dialog(OVERLAY_TOP, Scrim::new().overlay_id("palette-overlay").backdrop_id("palette-backdrop"), move || close(w), card(w))
     })
 }
 
 /// The palette's box: the field, the list, the hints.
-fn dialog(w: Ws) -> View {
+fn card(w: Ws) -> View {
     dialog_surface(PALETTE_W)
         .max_h(px(DIALOG_MAX_H))
         .overflow_hidden()
@@ -902,6 +890,7 @@ fn field_bar(w: Ws) -> View {
                     p.sel.set(0);
                 })
                 .on_submit(move |_: &str| run_selected(w))
+                .auto_focus(true)
                 .element_ref(&p.field)
                 .test_id("pal-input"),
         )
