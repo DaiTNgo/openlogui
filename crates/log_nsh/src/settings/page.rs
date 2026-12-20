@@ -1,0 +1,192 @@
+//! The Settings page: the list of pages with Search settings, and the rows of the page shown.
+
+use nsh_icon_lucide::Lucide;
+use crate::formats;
+use crate::kit::*;
+use nsh_base::theme;
+use crate::settings::prefs::{Def, SetPage};
+use crate::ws::*;
+use log_core::keymap::Keymap;
+use nsh_core::element::input;
+use nsh_core::prelude::*;
+use crate::kit::tokens::AppTheme;
+use super::*;
+
+/// The page's column: a reading width for rows of name, help and control.
+const PAGE_MAX_W: f32 = 780.0;
+/// The page's margins: left and right, above the title, below the last row.
+/// A page, not a panel: wider than any `sp` step.
+const PAGE_PX: f32 = 40.0;
+const PAGE_PT: f32 = 26.0;
+const PAGE_PB: f32 = 48.0;
+/// The left list of pages.
+const NAV_W: f32 = 216.0;
+/// The fields and buttons of these pages: as tall as a small bar, a size up
+/// from `size::BTN`.
+pub(crate) const CTRL_H: f32 = size::SMALL_BAR_H;
+/// The blue dot of a changed value (a page in the list, a row), and its gap
+/// to the row's name. The lines under the name start where the name does.
+pub(crate) const CHANGED_DOT: f32 = 6.0;
+pub(crate) const DOT_GAP: f32 = sp::SM;
+pub(crate) const UNDER_NAME: f32 = CHANGED_DOT + DOT_GAP;
+/// A row's room above and below; the room above a group's caption.
+pub(crate) const ROW_PY: f32 = 13.0;
+const GROUP_PT: f32 = 18.0;
+/// The Settings switch is a size up from `kit::switch`'s track.
+pub(crate) const SWITCH_W: f32 = 28.0;
+pub(crate) const SWITCH_H: f32 = 16.0;
+/// A number field, and the unit after it (wide enough for "lines").
+pub(crate) const NUMBER_W: f32 = 110.0;
+/// Points of a touchpad that count as one step of a number (a notch of a mouse wheel is one).
+pub(crate) const WHEEL_STEP: f32 = 20.0; // token-ok: touchpad distance of one step
+pub(crate) const UNIT_W: f32 = 38.0;
+/// The Keymap table's Shortcut and Source columns.
+pub(crate) const KEYS_W: f32 = 150.0;
+pub(crate) const SOURCE_W: f32 = 70.0;
+
+pub fn settings_page(w: Ws) -> View {
+    let s = w.set;
+    // A memo, so a keystroke while already searching does not run the body
+    // again (the scroll, the title and `rows` keep their place; `rows` reads
+    // the text itself).
+    let searching_now = computed(move || s.q.with(|q| !q.trim().is_empty()));
+    view()
+        .flex_1()
+        .min_h(px(0.0))
+        .flex_row()
+        .bg(theme().background)
+        .test_id("page")
+        .child(nav(w))
+        .child(dynamic(move || {
+            // Typing a search shows every match; else the page picked on the left.
+            let searching = searching_now.get();
+            let page = s.page.get();
+            let (title, about) = if searching { ("Search".to_string(), "Settings of every page that match.".to_string()) } else { (page.label().to_string(), page.about()) };
+            let body = if searching {
+                rows(w, None)
+            } else {
+                match page {
+                    SetPage::Keymap => keymap_page(w),
+                    SetPage::Formats => formats_page(w),
+                    SetPage::Plugins => crate::formats::plugins_page::page(w),
+                    SetPage::Terminal => crate::terminal::settings_page(w),
+                    SetPage::Appearance => view().child(rows(w, Some(SetPage::Appearance))).child(dynamic(move || crate::settings::appearance::notes(w))).child(crate::diagnostics::settings_block(w)),
+                    SetPage::Agents => view().child(rows(w, Some(SetPage::Agents))).child(dynamic(move || mcp_server(w))),
+                    p => rows(w, Some(p)),
+                }
+            };
+            scroll().flex_1().min_w(px(0.0)).child(
+                view()
+                    .w_full()
+                    .max_w(px(PAGE_MAX_W))
+                    .px(px(PAGE_PX))
+                    .pt(px(PAGE_PT))
+                    .pb(px(PAGE_PB))
+                    .child(text(title).font_family(sans()).text_lg().font_weight(FontWeight::SEMIBOLD).test_id("settings-title"))
+                    .child(ui(about).mt_1().mb_3p5().text_color(theme().hint()).whitespace_normal())
+                    .child(body),
+            )
+        }))
+}
+
+/// The left list: Search settings, then one button per page (a blue dot when it has changed values).
+fn nav(w: Ws) -> View {
+    let s = w.set;
+    let mut list = view()
+        .w(px(NAV_W))
+        .flex_none()
+        .bg(theme().sunk())
+        .border_r(px(1.0))
+        .border_color(theme().line_soft())
+        .px_2()
+        .py_3()
+        .gap_0p5()
+        .child(
+            view()
+                .h(px(CTRL_H))
+                .flex_row()
+                .items_center()
+                .gap_1p5()
+                .px_2()
+                .mb_2()
+                .rounded_md()
+                .border_1()
+                .border_color(theme().border)
+                .bg(theme().background)
+                .child(icon(Lucide::Search, size::ICON_SM).text_color(theme().faint()))
+                .child(
+                    input()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .font_family(sans())
+                        .text_xs()
+                        .placeholder("Search settings")
+                        .label("Search settings")
+                        .value(s.q)
+                        .on_change(move |t: &str| s.q.set(t.to_string()))
+                        .test_id("settings-search"),
+                ),
+        );
+    for p in SetPage::ALL {
+        list = list.child(
+            row_btn()
+                .h(px(CTRL_H))
+                .px_2p5()
+                .rounded_md()
+                .bg(move || if s.q.with(|q| q.trim().is_empty()) && s.page.get() == p { theme().primary_row() } else { no_ground() })
+                .test_id(&format!("set-page-{}", p.id()))
+                .on_press(move || {
+                    s.page.set(p);
+                    s.q.set(String::new());
+                    // Going to a page by hand drops the format a Log Space asked to see first.
+                    s.tpl.focus.set(None);
+                })
+                .child(dynamic(move || {
+                    let on = s.q.with(|q| q.trim().is_empty()) && s.page.get() == p;
+                    // One weight chosen or not (ticket 25): the color and the ground say which.
+                    ui(p.label()).text_color(if on { theme().primary_text() } else { theme().fg_2() })
+                }))
+                .child(spacer())
+                .child(dot(theme().primary, CHANGED_DOT).opacity(move || if s.prefs.with(|v| v.page_changed(p)) { 1.0_f32 } else { 0.0 })),
+        );
+    }
+    list.child(spacer()).child(
+        ui("Changes apply at once and are kept across restarts. A blue dot marks a value you changed; ↺ puts the default back.")
+            .whitespace_normal()
+            .text_xs()
+            .text_color(theme().faint())
+            .px_2p5()
+            .py_2(),
+    )
+}
+
+/// The rows of `page`, or (None) every setting the search finds.
+fn rows(w: Ws, page: Option<SetPage>) -> View {
+    let s = w.set;
+    view().child(dynamic(move || {
+        let q = s.q.get();
+        let defs: Vec<&'static Def> = match page {
+            Some(p) => prefs::DEFS.iter().filter(|d| d.page == p).collect(),
+            None => prefs::search(&q),
+        };
+        let mut out = view().test_id("settings-rows");
+        if defs.is_empty() {
+            return out.child(
+                ui(format!("No setting matches “{}”. Try a Keymap command name in the Keymap page.", q.trim()))
+                    .whitespace_normal()
+                    .py_6()
+                    .text_color(theme().hint())
+                    .test_id("settings-empty"),
+            );
+        }
+        for d in defs {
+            if page.is_some() && !d.group.is_empty() {
+                out = out.child(cap(d.group).pt(px(GROUP_PT)).pb_1p5());
+            }
+            // A search names each setting's page where the page shows its place.
+            let place = if page.is_none() { d.page.label() } else { d.place };
+            out = out.child(row(w, d, place));
+        }
+        out
+    }))
+}
