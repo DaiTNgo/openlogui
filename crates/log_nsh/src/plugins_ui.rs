@@ -369,7 +369,7 @@ pub fn edit_reader(w: Ws, name: &str) {
 }
 
 fn button(label: &'static str, id: &'static str, primary: bool, press: impl Fn() + 'static) -> View {
-    let b = view().h(px(CTRL_H)).px(px(sp::XL)).rounded_md().justify_center().cursor_pointer().test_id(id).on_press(press);
+    let b = view().h(px(CTRL_H)).px_3().rounded_md().justify_center().cursor_pointer().test_id(id).on_press(press);
     if primary {
         b.bg(rgb(pal::ACCENT.get())).child(ui(label).text_color(rgb(pal::BG.get())).font_weight(FontWeight::MEDIUM))
     } else {
@@ -378,7 +378,7 @@ fn button(label: &'static str, id: &'static str, primary: bool, press: impl Fn()
 }
 
 fn card() -> View {
-    view().p(px(sp::XL)).mb(px(sp::LG)).gap(px(sp::MD)).rounded_lg().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::SUNK.get()))
+    view().p_3().mb_2p5().gap_2().rounded_lg().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::SUNK.get()))
 }
 
 fn hint(t: impl Into<SharedString>) -> Text {
@@ -398,7 +398,7 @@ fn pending_card(w: Ws, p: Pending) -> View {
         .child(ui(title).text_size(px(font::LG)).font_weight(FontWeight::MEDIUM))
         .child(ui(SANDBOX).whitespace_normal().text_color(rgb(pal::FG2.get())).test_id("plugin-sandbox"))
         .child(hint(format!("From {}", p.from.display())))
-        .child(view().flex_row().gap(px(sp::SM)).child(button("Install", "plugin-confirm-ok", true, move || confirm(w))).child(button("Cancel", "plugin-confirm-cancel", false, move || cancel(w))))
+        .child(view().flex_row().gap_1p5().child(button("Install", "plugin-confirm-ok", true, move || confirm(w))).child(button("Cancel", "plugin-confirm-cancel", false, move || cancel(w))))
 }
 
 /// The card offering the Log Formats the installed plugin suggests.
@@ -408,7 +408,7 @@ fn offer_card(w: Ws, o: Offer) -> View {
         .test_id("plugin-offer")
         .child(ui(format!("Read {} with {}?", names.join(" and "), o.plugin)).whitespace_normal().text_size(px(font::LG)).font_weight(FontWeight::MEDIUM))
         .child(hint(format!("{} suggests {}. You can change it later in each Log Format's Telemetry section.", o.plugin, if names.len() == 1 { "this Log Format" } else { "these Log Formats" })))
-        .child(view().flex_row().gap(px(sp::SM)).child(button("Use it", "plugin-offer-ok", true, move || attach(w))).child(button("Not now", "plugin-offer-no", false, move || w.set.plugins.offer.set(None))))
+        .child(view().flex_row().gap_1p5().child(button("Use it", "plugin-offer-ok", true, move || attach(w))).child(button("Not now", "plugin-offer-no", false, move || w.set.plugins.offer.set(None))))
 }
 
 /// Why a plugin of the list cannot be used: its manifest, or its last load.
@@ -430,23 +430,23 @@ fn row(w: Ws, l: Listed, lib: &[LogFormat], last: Option<LastRead>) -> View {
     let mut head = view()
         .flex_row()
         .items_center()
-        .gap(px(sp::MD))
+        .gap_2()
         .child(ui(name.clone()).text_size(px(font::LG)).font_weight(FontWeight::MEDIUM))
-        .child(view().px(px(sp::SM)).py(px(1.0)).rounded_md().bg(rgb(pal::CHROME.get())).child(ui(kind).text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get()))));
+        .child(view().px_1p5().py(px(1.0)).rounded_md().bg(rgb(pal::CHROME.get())).child(ui(kind).text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get()))));
     if !version.is_empty() {
         head = head.child(mono(version).text_size(px(font::SM)).text_color(rgb(pal::HINT.get())).test_id(&format!("plugin-version-{name}")));
     }
-    let mut info = view().flex_1().min_w(px(0.0)).child(head).child(ui(used_text(&users)).mt(px(sp::TINY)).text_size(px(font::SM)).text_color(rgb(pal::FG2.get())).test_id(&format!("plugin-users-{name}")));
-    info = info.child(ui(last_text(last)).mt(px(sp::XXS)).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())).test_id(&format!("plugin-last-{name}")));
+    let mut info = view().flex_1().min_w(px(0.0)).child(head).child(ui(used_text(&users)).mt_1().text_size(px(font::SM)).text_color(rgb(pal::FG2.get())).test_id(&format!("plugin-users-{name}")));
+    info = info.child(ui(last_text(last)).mt_0p5().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())).test_id(&format!("plugin-last-{name}")));
     if let Some(why) = why {
-        info = info.child(ui(why).whitespace_normal().mt(px(sp::XXS)).text_size(px(font::SM)).text_color(rgb(pal::ERROR.get())).test_id(&format!("plugin-problem-{name}")));
+        info = info.child(ui(why).whitespace_normal().mt_0p5().text_size(px(font::SM)).text_color(rgb(pal::ERROR.get())).test_id(&format!("plugin-problem-{name}")));
     }
     let n = name.clone();
     view()
         .flex_row()
         .items_start()
-        .gap(px(sp::XL))
-        .py(px(sp::LG))
+        .gap_3()
+        .py_2p5()
         .border_b(px(1.0))
         .border_color(rgb(pal::LINE_SOFT.get()))
         .test_id(&format!("plugin-{name}"))
@@ -465,10 +465,10 @@ fn row(w: Ws, l: Listed, lib: &[LogFormat], last: Option<LastRead>) -> View {
 pub fn page(w: Ws) -> View {
     let p = w.set.plugins;
     view()
-        .child(view().flex_row().items_center().mb(px(sp::MD)).child(spacer()).child(button("Install Plugin…", "plugin-install", true, move || install(w))))
+        .child(view().flex_row().items_center().mb_2().child(spacer()).child(button("Install Plugin…", "plugin-install", true, move || install(w))))
         .child(dynamic(move || {
             let note = p.note.get();
-            if note.is_empty() { view() } else { view().mb(px(sp::MD)).test_id("plugin-note").child(ui(note).whitespace_normal().text_color(rgb(pal::ERROR.get()))) }
+            if note.is_empty() { view() } else { view().mb_2().test_id("plugin-note").child(ui(note).whitespace_normal().text_color(rgb(pal::ERROR.get()))) }
         }))
         .child(dynamic(move || match p.pending.get() {
             Some(x) => untracked(|| pending_card(w, x)),

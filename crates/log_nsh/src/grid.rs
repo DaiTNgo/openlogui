@@ -571,15 +571,16 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
         .flex_none()
         .flex_row()
         .items_center()
-        .gap(px(sp::XS))
-        .pl(px(if marker.is_some() { sp::SM } else { sp::SM + sp::MD + sp::XS }))
-        .pr(px(sp::MD))
+        .gap_1()
+        .when(marker.is_some(), |v| v.pl_1p5())
+        .when(marker.is_none(), |v| v.pl_4())
+        .pr_2()
         .relative()
         // Clear unless the line is picked: the row's ground (hover, current, a Highlight Rule) shows through.
         .bg(move || if picked() { rgb(pal::ACCENT_SOFT.get()) } else { rgba(0) })
         // The gutter's right edge: the line is the gutter's own border (no view of its own), an accent
         // edge on the current line, which hovering does not take away. An overlay would cover the accent.
-        .border_r(px(if s.current { sp::XXS } else { sp::HAIR }))
+        .border_r_1()
         .border_color(rgb(if s.current { pal::ACCENT.get() } else { pal::LINE_FAINT.get() }))
         .cursor_pointer()
         .label("Click, drag or Shift-click to select lines")
@@ -612,16 +613,16 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
     // Lines the Scope did not keep above this row: a faint dashed edge across the gutter, said on hover.
     let g_view = if gap > 0 {
         let said = format!("{} not kept (outside the Scope)", if gap == 1 { "1 line".to_string() } else { format!("{gap} lines") });
-        g_view.child(view().absolute().left(px(0.0)).right(px(0.0)).top(px(0.0)).h(px(sp::HAIR)).bg(rgb(pal::ACCENT.get())).label(said).test_id(&format!("{pre}notch-{}", n + 1)))
+        g_view.child(view().absolute().left(px(0.0)).right(px(0.0)).top(px(0.0)).h_0p5().bg(rgb(pal::ACCENT.get())).label(said).test_id(&format!("{pre}notch-{}", n + 1)))
     } else {
         g_view
     };
     // In a Bookmark: a blue bar at its left edge (`s` is the row's, made again when it changes).
-    let g_view = if s.kept { g_view.child(view().absolute().left(px(0.0)).top(px(0.0)).bottom(px(0.0)).w(px(sp::TINY)).bg(rgb(pal::KEPT.get()))) } else { g_view };
+    let g_view = if s.kept { g_view.child(view().absolute().left(px(0.0)).top(px(0.0)).bottom(px(0.0)).w_1().bg(rgb(pal::KEPT.get()))) } else { g_view };
     // The triangle's room, 8 wide: one view, only on a row with a Marker. Without one its room is
     // added to the left padding, so the number's box (and the + over it) is where it was.
     let g_view = match marker {
-        Some(c) => g_view.child(text("▲").w(px(sp::MD)).text_center().text_size(px(TRI_SIZE)).text_color(rgb(crate::file::mark_color(c)))),
+        Some(c) => g_view.child(text("▲").w_2().text_center().text_size(px(TRI_SIZE)).text_color(rgb(crate::file::mark_color(c)))),
         None => g_view,
     };
     g_view
@@ -633,8 +634,8 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
             } };
             view()
                 .absolute()
-                .left(px(sp::TINY))
-                .top(px(sp::TINY))
+                .left_0p5()
+                .top_0p5()
                 .w(px(size::ICON_LG))
                 .h(px(size::ICON_LG))
                 .rounded_md()
@@ -654,7 +655,7 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
 /// around a text), `w` wide, a value too long for it cut at its edge with "…".
 /// The row's `items_center` centres it.
 pub(crate) fn cell(body: Text, w: f32) -> Text {
-    body.w(px(w)).flex_none().px(px(sp::MD)).overflow_hidden().truncate()
+    body.w(px(w)).flex_none().px_2().overflow_hidden().truncate()
 }
 
 /// The MESSAGE cell: the painted text itself, as wide as its text (never
@@ -662,7 +663,7 @@ pub(crate) fn cell(body: Text, w: f32) -> Text {
 /// as its view: stretched to the widest MESSAGE of the file (100,000 points
 /// for one long line), every row cost tens of MB however short its own text.
 pub(crate) fn message_cell(body: Text) -> Text {
-    body.flex_none().px(px(sp::MD))
+    body.flex_none().px_2()
 }
 
 /// Markers and Text Highlights of a cell: `paint` (bytes of the stored
@@ -868,7 +869,7 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
             // A long MESSAGE, whole, in pieces side by side: only the pieces in sight are drawn
             // (`search::painted_pieces`). Each is selectable on its own, at its place in the line.
             let base = at.resolve(r.raw.as_str(), msg);
-            let mut cell_v = view().flex_none().h_full().flex_row().items_center().px(px(sp::MD)).row_id(id);
+            let mut cell_v = view().flex_none().h_full().flex_row().items_center().px_2().row_id(id);
             for (range, body) in crate::search::painted_pieces(msg, crate::kit::data_font::size(), &syn, hl, selected, hit_id, &marks(at, msg), finds) {
                 let (shown, place) = match base {
                     Some(b) => (CellText::Of(r.raw.clone(), Cell::Line { at: (b + range.start) as u32, len: range.len() as u32 }), CellAt::At(b + range.start)),
@@ -935,8 +936,8 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
             .h_full()
             .flex_row()
             .items_center()
-            .gap(px(sp::XS))
-            .px(px(sp::MD))
+            .gap_1()
+            .px_2()
             .overflow_hidden()
             .border_r(px(1.0))
             .border_color(rgb(pal::CELL_LINE.get()))
@@ -987,7 +988,7 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
         message = message.child(spacer()).child(
             pressable()
                 .h(px(size::BADGE_H))
-                .px(px(sp::SM))
+                .px_1p5()
                 .rounded_md()
                 .items_center()
                 .justify_center()
@@ -1453,7 +1454,7 @@ pub(crate) fn bar(target: ElementRef, axis: nsh_core::geometry::Axis, id: &str, 
     let v = if vertical {
         v.top(px(0.0)).bottom(px(0.0)).left(px(1.0)).right(px(0.0)).py(px(1.0)).px(px(1.0))
     } else {
-        v.left(px(0.0)).right(px(0.0)).bottom(px(0.0)).h(px(HBAR_H)).p(px(sp::TINY))
+        v.left(px(0.0)).right(px(0.0)).bottom(px(0.0)).h(px(HBAR_H)).p_1()
     };
     v.child(bar)
 }

@@ -807,10 +807,10 @@ fn guide(tab: Tab) -> impl IntoElement {
         });
         let label = view()
             .absolute()
-            .left(px(sp::SM))
+            .left_1p5()
             .top(px(size::ROW_H + sp::SM))
             .h(px(size::BADGE_H))
-            .px(px(sp::SM))
+            .px_1p5()
             .flex_row()
             .items_center()
             .rounded_md()
@@ -1025,7 +1025,7 @@ fn head(tab: Tab) -> View {
     .text_color(rgb(pal::FAINT.get()))
     .test_id("otel-progress");
     small_bar(false)
-        .gap(px(sp::SM))
+        .gap_1p5()
         .child(ui("Traces").font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
         .child(field_box_on(move || false).h(px(size::BTN)).flex_1().max_w(px(360.0)).child(field))
         .child(errors_only)
@@ -1059,8 +1059,8 @@ fn trace_list(w: Ws, tab: Tab) -> View {
         .flex_none()
         .flex_row()
         .items_center()
-        .gap(px(sp::SM))
-        .px(px(sp::MD))
+        .gap_1p5()
+        .px_2()
         .border_b(px(1.0))
         .border_color(rgb(pal::LINE_SOFT.get()))
         .child(sort_title(tab, "Root span", Some(SortBy::Start), None, "otel-sort-start"))
@@ -1077,7 +1077,7 @@ fn trace_list(w: Ws, tab: Tab) -> View {
     })
     .estimated_item_size(px(size::ROW_H * 2.0))
     .empty(
-        view().p(px(sp::LG)).gap(px(sp::SM)).child(ui("No trace matches the filter.").text_color(rgb(pal::FAINT.get())).test_id("otel-no-match")).child(text_btn("Clear the filter", "otel-no-match-clear", move || tab.filter.set(ListFilter::default()))),
+        view().p_2p5().gap_1p5().child(ui("No trace matches the filter.").text_color(rgb(pal::FAINT.get())).test_id("otel-no-match")).child(text_btn("Clear the filter", "otel-no-match-clear", move || tab.filter.set(ListFilter::default()))),
     )
     .flex_1()
     .min_h(px(0.0));
@@ -1121,7 +1121,7 @@ fn trace_row(w: Ws, tab: Tab, i: usize, t: TraceSummary) -> View {
                     view()
                         .flex_row()
                         .items_center()
-                        .gap(px(sp::XS))
+                        .gap_1()
                         .child(when(move || errors > 0, move || dot(pal::ERROR.get(), size::DOT).test_id("otel-trace-error")))
                         .child(ui(name.clone()).truncate().text_color(rgb(if t.has_root { pal::FG.get() } else { pal::MUTED.get() }))),
                 )
@@ -1155,7 +1155,7 @@ fn waterfall(w: Ws, tab: Tab) -> View {
         }))
     })
     .estimated_item_size(px(size::ROW_H))
-    .empty(view().p(px(sp::LG)).child(ui("Choose a trace on the left to see its spans.").text_color(rgb(pal::FAINT.get())).test_id("otel-no-trace")))
+    .empty(view().p_2p5().child(ui("Choose a trace on the left to see its spans.").text_color(rgb(pal::FAINT.get())).test_id("otel-no-trace")))
     .flex_1()
     .min_h(px(0.0));
     let scale = dynamic(move || {
@@ -1182,7 +1182,7 @@ fn waterfall(w: Ws, tab: Tab) -> View {
         .on_focus(move || tab.pane.set(Some(Pane::Waterfall)))
         .on_blur(move || tab.pane.update(|p| if *p == Some(Pane::Waterfall) { *p = None }))
         .test_id("otel-waterfall")
-        .child(view().h(px(size::ROW_H)).flex_none().flex_row().items_center().px(px(sp::MD)).border_b(px(1.0)).border_color(rgb(pal::LINE_SOFT.get())).child(scale))
+        .child(view().h(px(size::ROW_H)).flex_none().flex_row().items_center().px_2().border_b(px(1.0)).border_color(rgb(pal::LINE_SOFT.get())).child(scale))
         .child(list)
 }
 
@@ -1228,7 +1228,7 @@ fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View {
         .overflow_hidden()
         .flex_row()
         .items_center()
-        .gap(px(sp::XXS))
+        .gap_0p5()
         .pl(px(r.depth as f32 * INDENT))
         .child(chevron)
         .child(ui(name).truncate().flex_1().min_w(px(0.0)).text_size(px(font::SM)).text_color(rgb(if r.kind == NodeKind::Span { pal::FG.get() } else { pal::MUTED.get() })));
@@ -1272,8 +1272,8 @@ fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View {
     let span_id = (r.kind == NodeKind::Span).then_some(r.span.span_id);
     let src = row_ref.span.src;
     let mut row = list_row_on(chosen)
-        .px(px(sp::MD))
-        .gap(px(sp::SM))
+        .px_2()
+        .gap_1p5()
         .test_id(&format!("otel-span-{n}"))
         .on_press(move || {
             tab.span.set(Some(key));
@@ -1403,7 +1403,7 @@ fn detail(w: Ws, tab: Tab) -> View {
                 .flex_none()
                 .flex_row()
                 .items_center()
-                .px(px(sp::MD))
+                .px_2()
                 .child(ui("Span").font_weight(FontWeight::SEMIBOLD))
                 .child(spacer())
                 .child(open_line)
@@ -1414,13 +1414,13 @@ fn detail(w: Ws, tab: Tab) -> View {
 
 fn detail_line(w: Ws, i: usize, l: Line) -> View {
     match l {
-        Line::Head(t) => view().pt(px(sp::MD)).px(px(sp::MD)).child(section_cap(t)),
-        Line::Note(t) => view().px(px(sp::MD)).child(ui(t).whitespace_normal().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get()))),
+        Line::Head(t) => view().pt_2().px_2().child(section_cap(t)),
+        Line::Note(t) => view().px_2().child(ui(t).whitespace_normal().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get()))),
         Line::Kv(k, v) => {
             let copy = v.clone();
             row_btn()
-                .px(px(sp::MD))
-                .gap(px(sp::SM))
+                .px_2()
+                .gap_1p5()
                 .min_h(px(size::ROW_H))
                 .label("Click to copy the value")
                 .test_id(&format!("otel-kv-{i}"))
@@ -1432,8 +1432,8 @@ fn detail_line(w: Ws, i: usize, l: Line) -> View {
                 .child(mono(v).flex_1().min_w(px(0.0)).whitespace_normal().text_size(px(font::SM)))
         }
         Line::Log(t, src) => row_btn()
-            .px(px(sp::MD))
-            .gap(px(sp::SM))
+            .px_2()
+            .gap_1p5()
             .min_h(px(size::ROW_H))
             .label("Open its line in the view above")
             .test_id(&format!("otel-detail-log-{i}"))
@@ -1446,7 +1446,7 @@ fn detail_line(w: Ws, i: usize, l: Line) -> View {
 
 fn diagnostics_list(w: Ws, tab: Tab) -> View {
     let groups: Vec<DiagGroup> = tab.model.get_untracked().map(|m| m.snapshot().diagnostics.to_vec()).unwrap_or_default();
-    let mut v = view().flex_1().min_h(px(0.0)).flex_col().p(px(sp::MD)).gap(px(sp::XS)).test_id("otel-diag-list");
+    let mut v = view().flex_1().min_h(px(0.0)).flex_col().p_2().gap_1().test_id("otel-diag-list");
     v = v.child(view().flex_row().items_center().child(section_cap("Lines the reader took but could not read")).child(spacer()).child(text_btn("Back to the traces", "otel-diag-back", move || tab.diag_open.set(false))));
     // The plugin of each file, named with its version (task 11.3).
     let plugins: Vec<Option<String>> = w.file.with_untracked(|f| f.as_ref().map(|f| (0..f.space.files.len()).map(|i| crate::plugins_ui::file_plugin(&f.space, i).map(|n| crate::plugins_ui::plugin_label(&n))).collect()).unwrap_or_default());
@@ -1457,7 +1457,7 @@ fn diagnostics_list(w: Ws, tab: Tab) -> View {
         v = v.child(
             row_btn()
                 .min_h(px(size::ROW_H))
-                .gap(px(sp::SM))
+                .gap_1p5()
                 .label("Open the first line it happened on")
                 .test_id(&format!("otel-diag-{i}"))
                 .on_press(move || go_to_line(w, at))
@@ -1486,14 +1486,14 @@ fn empty_state(w: Ws, tab: Tab) -> View {
     let text = empty_text(missing.as_deref(), errors, top.as_deref());
     let buttons = match missing {
         // Not installed: Settings › Plugins in place of the Telemetry Reader.
-        Some(_) => view().flex_row().gap(px(sp::SM)).child(action_btn("Open Settings › Plugins", "otel-open-plugins", true, move || crate::plugins_ui::open(w))),
+        Some(_) => view().flex_row().gap_1p5().child(action_btn("Open Settings › Plugins", "otel-open-plugins", true, move || crate::plugins_ui::open(w))),
         None => view()
             .flex_row()
-            .gap(px(sp::SM))
+            .gap_1p5()
             .child(action_btn(TELEMETRY_READER, "otel-telemetry-reader", true, move || edit_reader(w)))
             .child(when(move || errors > 0, move || action_btn("See the errors", "otel-empty-diag", false, move || tab.diag_open.set(true)))),
     };
-    view().flex_1().p(px(sp::XL)).gap(px(sp::MD)).test_id("otel-empty").child(ui(text).whitespace_normal().text_color(rgb(pal::MUTED.get())).test_id("otel-empty-text")).child(buttons)
+    view().flex_1().p_3().gap_2().test_id("otel-empty").child(ui(text).whitespace_normal().text_color(rgb(pal::MUTED.get())).test_id("otel-empty-text")).child(buttons)
 }
 
 /// The Log Format reading the shown Log Space, as "Telemetry Reader…" opens it.

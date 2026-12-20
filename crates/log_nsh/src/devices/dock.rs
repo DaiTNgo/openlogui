@@ -59,7 +59,7 @@ pub fn panel(w: Ws) -> View {
         input()
             .flex_1()
             .h(px(size::ROW_H))
-            .px(px(sp::MD))
+            .px_2()
             .rounded_md()
             .border_1()
             .border_color(rgb(pal::LINE.get()))
@@ -72,7 +72,7 @@ pub fn panel(w: Ws) -> View {
             .test_id(id)
     };
     let q = dev.q;
-    let filter = view().flex_none().flex_row().items_center().gap(px(sp::SM)).px(px(sp::MD)).pt(px(sp::MD)).pb(px(sp::XS)).child(icon(ic::SEARCH, size::ICON_SM).text_color(rgb(pal::FAINT.get()))).child(field("dev-filter", "Filter: name, address, kind or tag", q));
+    let filter = view().flex_none().flex_row().items_center().gap_1p5().px_2().pt_2().pb_1().child(icon(ic::SEARCH, size::ICON_SM).text_color(rgb(pal::FAINT.get()))).child(field("dev-filter", "Filter: name, address, kind or tag", q));
 
     // Built again only when the Devices or the filter change: a row stays
     // the same view while its tab opens or connects, so a double click on it
@@ -80,14 +80,14 @@ pub fn panel(w: Ws) -> View {
     let list = dynamic(move || {
         let all = dev.list.get();
         let q = q.get();
-        let mut v = view().py(px(sp::XS)).test_id("dev-list");
+        let mut v = view().py_1().test_id("dev-list");
         if all.is_empty() {
             let btn = |label: &'static str, id: &'static str, go: Box<dyn Fn()>| {
                 row_btn()
-                    .mx(px(sp::MD))
+                    .mx_2()
                     .h(px(size::SMALL_BAR_H))
-                    .gap(px(sp::SM))
-                    .px(px(sp::LG))
+                    .gap_1p5()
+                    .px_2p5()
                     .rounded_md()
                     .test_id(id)
                     .on_press(move || go())
@@ -95,13 +95,13 @@ pub fn panel(w: Ws) -> View {
                     .child(ui(label).text_color(rgb(pal::ACCENT.get())))
             };
             return v
-                .child(text("No Devices yet").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::FAINT.get())).px(px(sp::XL2)).pt(px(sp::LG)).pb(px(sp::SM)))
+                .child(text("No Devices yet").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::FAINT.get())).px_3p5().pt_2p5().pb_1p5())
                 .child(btn("Import from ~/.ssh/config…", "dev-import", Box::new(move || super::import_ssh_config(w))))
                 .child(btn("Add Device…", "dev-add", Box::new(move || super::add_device(w))));
         }
         let found: Vec<Device> = all.into_iter().filter(|d| d.matches(&q)).collect();
         if found.is_empty() {
-            return v.child(text(format!("No Device matches “{}”", q.trim())).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::MUTED.get())).p(px(sp::XL)).test_id("dev-none"));
+            return v.child(text(format!("No Device matches “{}”", q.trim())).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::MUTED.get())).p_3().test_id("dev-none"));
         }
         for d in found {
             v = v.child(row(w, d));
@@ -123,8 +123,8 @@ pub fn add_menu(w: Ws, anchor: ElementRef) -> View {
         let typed = signal(dev.quick.get_untracked().unwrap_or_default());
         let card = view()
             .w(px(MENU_CARD_W))
-            .p(px(sp::MD))
-            .gap(px(sp::XS))
+            .p_2()
+            .gap_1()
             .rounded_lg()
             .border_1()
             .border_color(rgb(pal::LINE.get()))
@@ -132,11 +132,11 @@ pub fn add_menu(w: Ws, anchor: ElementRef) -> View {
             .test_id("dev-quick-card")
             .child(ui("Quick Connect").text_size(px(font::CAP)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::MUTED.get())))
             .child(
-                view().flex_row().gap(px(sp::SM)).child(
+                view().flex_row().gap_1p5().child(
                     input()
                         .flex_1()
                         .h(px(size::ROW_H))
-                        .px(px(sp::MD))
+                        .px_2()
                         .rounded_md()
                         .border_1()
                         .border_color(rgb(pal::ACCENT_BORDER.get()))
@@ -171,8 +171,8 @@ pub fn add_menu(w: Ws, anchor: ElementRef) -> View {
         let item = |label: &'static str, hint: &'static str, key: String, id: &'static str, go: Box<dyn Fn()>| {
             row_btn()
                 .h(px(MENU_ITEM_H))
-                .gap(px(sp::MD))
-                .px(px(sp::LG))
+                .gap_2()
+                .px_2p5()
                 .test_id(id)
                 .on_press(move || {
                     open_menu.set(false);
@@ -183,7 +183,7 @@ pub fn add_menu(w: Ws, anchor: ElementRef) -> View {
         };
         let card = view()
             .w(px(MENU_CARD_W))
-            .py(px(sp::XS))
+            .py_1()
             .rounded_lg()
             .border_1()
             .border_color(rgb(pal::LINE.get()))
@@ -236,11 +236,11 @@ fn row(w: Ws, d: Device) -> View {
             .h(px(size::ROW_H))
             .flex_row()
             .items_center()
-            .gap(px(sp::SM))
-            .pl(px(sp::LG))
-            .pr(px(sp::LG))
+            .gap_1p5()
+            .pl_2p5()
+            .pr_2p5()
             .bg(rgb(if on { pal::ACCENT_ROW.get() } else { pal::DOCK.get() }))
-            .border_l(px(sp::XXS))
+            .border_l_1()
             .border_color(rgb(if on { pal::ACCENT.get() } else { pal::DOCK.get() }))
             .hover_row(on, pal::ACCENT_ROW.get())
             .label(format!("{tip}\nClick: Settings · Double-click: connect"))
@@ -251,7 +251,7 @@ fn row(w: Ws, d: Device) -> View {
                     .w(px(size::ICON_LG))
                     .h(px(size::ICON_LG))
                     .child(icon(kind_icon(d.kind), size::ICON).text_color(rgb(if on { pal::ACCENT.get() } else { pal::MUTED.get() })))
-                    .child(view().absolute().right(px(-sp::XXS)).bottom(px(-sp::HAIR)).w(px(size::DOT)).h(px(size::DOT)).rounded_full().border_1().border_color(rgb(pal::DOCK.get())).bg(rgb(dot_color(conn))).test_id(&format!("dev-dot-{}", d.name))),
+                    .child(view().absolute().right(px(-2.0)).bottom(px(-1.0)).w(px(size::DOT)).h(px(size::DOT)).rounded_full().border_1().border_color(rgb(pal::DOCK.get())).bg(rgb(dot_color(conn))).test_id(&format!("dev-dot-{}", d.name))), // token-ok: negative offset
             )
             .child(ui(d.name.clone()).flex_1().min_w(px(0.0)).truncate().text_color(rgb(if on { pal::ACCENT.get() } else { pal::FG.get() })))
             .child(text(d.short()).max_w(percentage(0.5)).truncate().font_family(SANS).text_size(px(font::CAP)).whitespace_nowrap().text_color(rgb(pal::FAINT.get())));
@@ -281,11 +281,11 @@ fn ask_delete(w: Ws, name: String) -> View {
     let me = element_ref();
     let n = name.clone();
     view()
-        .px(px(sp::LG))
-        .py(px(sp::SM))
-        .gap(px(sp::SM))
+        .px_2p5()
+        .py_1p5()
+        .gap_1p5()
         .bg(rgb(pal::BG.get()))
-        .border_l(px(sp::XXS))
+        .border_l_1()
         .border_color(rgb(pal::ERROR.get()))
         .element_ref(&me)
         .test_id(&format!("dev-ask-delete-{name}"))
@@ -301,7 +301,7 @@ fn ask_delete(w: Ws, name: String) -> View {
         .child(
             view()
                 .flex_row()
-                .gap(px(sp::SM))
+                .gap_1p5()
                 .justify_end()
                 .child(super::tab::button("Cancel", "dev-delete-cancel", false, cancel))
                 .child(super::tab::button("Delete", "dev-delete-go", true, move || super::remove(w, &n))),

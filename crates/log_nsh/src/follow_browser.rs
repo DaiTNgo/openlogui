@@ -203,8 +203,8 @@ fn destinations(w: Ws, label: &str) -> View {
             .h(px(size::ROW_H))
             .flex_row()
             .items_center()
-            .gap(px(sp::SM))
-            .px(px(sp::MD))
+            .gap_1p5()
+            .px_2()
             .rounded_md()
             .cursor_pointer()
             .hover_bg()
@@ -229,7 +229,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
         let field = |name: &'static str, id: &'static str, placeholder: &'static str, value: Signal<String>, change: Box<dyn Fn(&str)>, auto: bool| {
             input()
                 .h(px(size::SMALL_BAR_H))
-                .px(px(sp::MD))
+                .px_2()
                 .rounded_md()
                 .border_1()
                 .border_color(rgb(pal::ACCENT_BORDER.get()))
@@ -260,7 +260,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
         let blocked = computed(move || f.url.get().trim().is_empty() || f.busy.get());
         let card = dialog_surface(CARD_W)
             .p(px(CARD_PAD))
-            .gap(px(sp::LG))
+            .gap_2p5()
             .label("Follow a browser")
             .test_id("fb-dialog")
             .on_press(|| {})
@@ -277,8 +277,8 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .child(
                 view()
                     .flex_row()
-                    .gap(px(sp::MD))
-                    .pt(px(sp::XS))
+                    .gap_2()
+                    .pt_1()
                     .child(spacer())
                     .child(crate::devices::tab::button("Cancel", "fb-cancel", false, move || close(w)))
                     .child(dynamic(move || {

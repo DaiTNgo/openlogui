@@ -51,8 +51,8 @@ pub fn target_strip(w: Ws, id: &'static str) -> impl IntoElement {
             .flex_none()
             .flex_row()
             .items_center()
-            .gap(px(sp::MD))
-            .px(px(sp::XL))
+            .gap_2()
+            .px_3()
             .bg(rgb(pal::ACCENT_SOFT.get()))
             .border_b(px(1.0))
             .border_color(rgb(pal::ACCENT_RING.get()))
@@ -65,8 +65,8 @@ pub fn target_strip(w: Ws, id: &'static str) -> impl IntoElement {
             .child(spacer())
             .child(
                 view()
-                    .px(px(sp::MD))
-                    .py(px(sp::XXS))
+                    .px_2()
+                    .py_0p5()
                     .rounded_md()
                     .bg(rgb(pal::ACCENT.get()))
                     .cursor_pointer()
@@ -192,7 +192,7 @@ fn card_line(w: Ws, c: Card, row: usize, dim: bool, can_x: bool) -> View {
         .hover_soft()
         .test_id(&format!("bm-{k}-line-{num}"))
         .on_press(move || w.show_line(row))
-        .child(mono(spaced(num)).w(px(LINE_NO_W)).pr(px(sp::LG)).text_right().text_size(px(font::CAP)).text_color(rgb(pal::GHOST.get())))
+        .child(mono(spaced(num)).w(px(LINE_NO_W)).pr_2p5().text_right().text_size(px(font::CAP)).text_color(rgb(pal::GHOST.get())))
         .child(view().flex_1().min_w(px(0.0)).overflow_hidden().child(crate::marks::painted(&line, crate::kit::data_font::size(), &paint).truncate()))
         .child(when(move || can_x, move || {
             view()
@@ -220,7 +220,7 @@ fn gone_line(w: Ws, c: Card, file: usize, seq: i64, num: usize, can_x: bool) -> 
         .items_center()
         .opacity(alpha::DISABLED)
         .test_id(&format!("bm-{k}-gone-{num}"))
-        .child(mono(spaced(num)).w(px(LINE_NO_W)).pr(px(sp::LG)).text_right().text_size(px(font::CAP)).text_color(rgb(pal::GHOST.get())))
+        .child(mono(spaced(num)).w(px(LINE_NO_W)).pr_2p5().text_right().text_size(px(font::CAP)).text_color(rgb(pal::GHOST.get())))
         .child(ui("no longer held").flex_1().text_size(px(font::MONO)).italic().text_color(rgb(pal::FAINT.get())))
         .child(when(move || can_x, move || {
             view()
@@ -299,7 +299,7 @@ fn card_head(w: Ws, c: Card) -> View {
                 let place = view()
                     .flex_row()
                     .items_center()
-                    .gap(px(sp::MD))
+                    .gap_2()
                     .min_w(px(0.0))
                     .flex_shrink(1.0)
                     .overflow_hidden()
@@ -312,7 +312,7 @@ fn card_head(w: Ws, c: Card) -> View {
                         view()
                             .flex_row()
                             .items_center()
-                            .gap(px(sp::XS))
+                            .gap_1()
                             .min_w(px(0.0))
                             .flex_shrink(1.0)
                             .label(format!("Made by {agent}"))
@@ -323,7 +323,7 @@ fn card_head(w: Ws, c: Card) -> View {
                     None => place,
                 };
                 let target = view()
-                    .px(px(sp::MD))
+                    .px_2()
                     .min_w(px(if wide { TARGET_W } else { TARGET_W_NARROW }))
                     .h(px(size::BTN_SM))
                     .flex_shrink_0()
@@ -349,13 +349,13 @@ fn card_head(w: Ws, c: Card) -> View {
                     .test_id(&format!("bm-{k}-remove"))
                     .on_press(move || w.remove_bookmark(id))
                     .child(icon(ic::CLOSE, size::ICON_SM).text_color(rgb(pal::MUTED.get())));
-                let row = || view().h(px(size::FIELD_H)).flex_row().items_center().gap(px(sp::MD)).px(px(sp::MD));
+                let row = || view().h(px(size::FIELD_H)).flex_row().items_center().gap_2().px_2();
                 if wide {
                     row().child(grip).child(number).child(note).child(place).child(target).child(remove)
                 } else {
                     view()
                         .child(row().child(grip).child(number).child(place.flex_1()).child(target).child(remove))
-                        .child(view().h(px(size::ROW_H)).flex_row().items_center().pl(px(NOTE_INSET)).pr(px(sp::MD)).child(note))
+                        .child(view().h(px(size::ROW_H)).flex_row().items_center().pl(px(NOTE_INSET)).pr_2().child(note))
                 }
             })
         }))
@@ -399,11 +399,11 @@ fn item_view(w: Ws, item: Item) -> View {
                 w.set_bookmark_rows(id, v);
             }
         })),
-        Part::End => view().h(px(sp::XXS)),
+        Part::End => view().h_0p5(),
     };
     let v = view()
         .flex_none()
-        .mx(px(sp::XL))
+        .mx_3()
         .border_l(px(1.0))
         .border_r(px(1.0))
         .border_color(rgb(if target { pal::ACCENT.get() } else { pal::CELL_LINE.get() }))
@@ -423,7 +423,7 @@ fn item_view(w: Ws, item: Item) -> View {
         .on_mouse_up(move |_: &MouseEvent| marks.card_drag.set(None))
         .child(inner);
     match part {
-        Part::Head { .. } => v.mt(px(sp::MD)).border_t(px(1.0)).rounded_md(),
+        Part::Head { .. } => v.mt_2().border_t(px(1.0)).rounded_md(),
         Part::End => v.border_b(px(1.0)).rounded_md(),
         _ => v,
     }
@@ -483,7 +483,7 @@ pub fn bookmarks_tab(w: Ws) -> View {
     .estimated_item_size(px(size::BTN_XS))
     .content_padding_bottom(px(sp::LG))
     .empty(
-        view().pt(px(sp::XL2)).pl(px(EMPTY_INSET)).pr(px(sp::MD)).child(
+        view().pt_3p5().pl(px(EMPTY_INSET)).pr_2().child(
             ui("Hover a line and press + in its gutter. For several lines, select them in the gutter and press B.")
                 .whitespace_normal()
                 .text_size(px(font::MD))

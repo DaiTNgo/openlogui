@@ -26,7 +26,7 @@ fn field() -> View {
         .h(px(size::FIELD_H))
         .flex_row()
         .items_center()
-        .gap(px(sp::XS))
+        .gap_1()
         .px(px(size::FIELD_INSET))
         .rounded_lg()
         .border_1()
@@ -69,8 +69,8 @@ fn field_btn() -> View {
 /// The dark tooltip of a field.
 fn tip_box(tip: impl IntoReactive<SharedString>) -> View {
     view()
-        .px(px(sp::MD))
-        .py(px(sp::XS))
+        .px_2()
+        .py_1()
         .rounded_md()
         .bg(rgb(pal::FG.get()))
         .child(
@@ -181,7 +181,7 @@ pub fn go_to_field(w: Ws) -> View {
                     .px(px((size::BTN_SM - size::ICON) / 2.0))
                     .child(
                         view()
-                            .px(px(sp::XS))
+                            .px_1()
                             .rounded_sm()
                             .border_1()
                             .border_color(rgb(pal::LINE.get()))
@@ -275,7 +275,7 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
         for (r, bg, ud) in segs {
             let mut s = text(SharedString::from(q[r].to_string()));
             if let Some(c) = bg {
-                s = s.bg(rgb(c)).rounded(px(sp::XXS));
+                s = s.bg(rgb(c)).rounded_xs();
             }
             if ud {
                 s = s
@@ -335,7 +335,7 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
             .flex_none()
             .flex_row()
             .items_center()
-            .gap(px(sp::XXS))
+            .gap_0p5()
             .child(arrow_btn("↑", prev_label, prev_id, step.clone(), false))
             .child(arrow_btn("↓", next_label, next_id, step, true))
             .child(history)
@@ -351,7 +351,7 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
             .left_1()
             .right_1()
             .bottom(px(0.0))
-            .h(px(sp::XXS))
+            .h_0p5()
             .rounded_xs()
             .bg(rgb(pal::LINE_SOFT.get()))
             .pointer_events(PointerEvents::None)
@@ -462,13 +462,13 @@ pub fn view_bar(w: Ws) -> View {
         .flex_none()
         .flex_row()
         .items_center()
-        .px(px(sp::LG))
+        .px_2p5()
         .border_b(px(1.0))
         .border_color(rgb(pal::LINE_SOFT.get()))
         .bg(rgb(pal::BG.get()))
         .test_id("viewbar")
         .child(search_field(w))
-        .child(go_to_field(w).ml(px(sp::LG)))
+        .child(go_to_field(w).ml_2p5())
         .child(scope_chip(w))
         .child(crate::live::ui::top_buttons(w))
 }
@@ -490,7 +490,7 @@ fn scope_chip(w: Ws) -> View {
             .h(px(size::BTN_SM))
             .flex_shrink(1.0)
             .min_w(px(0.0))
-            .px(px(sp::MD))
+            .px_2()
             .rounded_md()
             .items_center()
             .bg(rgb(if off { pal::BG.get() } else { pal::ACCENT_SOFT.get() }))
@@ -501,13 +501,13 @@ fn scope_chip(w: Ws) -> View {
                 w.side.set(true);
             })
             .child(ui(chip.text.clone()).truncate().min_w(px(0.0)).text_size(px(font::SM)).text_color(rgb(if off { pal::MUTED.get() } else { pal::ACCENT.get() })));
-        let mut row = view().flex_row().items_center().flex_shrink(1.0).min_w(px(0.0)).ml(px(sp::LG)).gap(px(sp::XS)).child(main);
+        let mut row = view().flex_row().items_center().flex_shrink(1.0).min_w(px(0.0)).ml_2p5().gap_1().child(main);
         if let Some(n) = chip.drop {
             row = row.child(
                 pressable()
                     .h(px(size::BTN_SM))
                     .flex_shrink_0()
-                    .px(px(sp::MD))
+                    .px_2()
                     .rounded_md()
                     .items_center()
                     .label(format!("Drop the {} lines held outside the Scope", crate::prefs::grouped(n)))

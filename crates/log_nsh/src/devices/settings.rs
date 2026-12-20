@@ -113,9 +113,9 @@ pub(super) fn port_of(s: &str) -> u16 {
 /// something they would otherwise get wrong ([`section_help`]).
 fn section(title: &str) -> View {
     let v = view()
-        .gap(px(sp::XXS))
+        .gap_0p5()
         .pt(px(SECTION_TOP))
-        .pb(px(sp::MD))
+        .pb_2()
         .child(ui(title.to_string()).text_size(px(font::LG)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())));
     // The section index scrolls to it by its title.
     super::form_index::anchor(title, v)
@@ -197,13 +197,13 @@ fn adb_server_part(v: View, w: Ws, n: &str) -> View {
                 which.push((name.clone(), name == device, format!("set-adb-server-via-{name}"), Box::new(move || edit(w, &nm, |d| d.adb_server = AdbHost::Ssh { device: pick.clone() })) as Box<dyn Fn()>));
             }
             if which.is_empty() {
-                v = v.child(hint("Add an SSH Device first: it is the machine the phone is plugged into.".to_string()).pt(px(sp::SM)));
+                v = v.child(hint("Add an SSH Device first: it is the machine the phone is plugged into.".to_string()).pt_1p5());
             } else {
-                v = v.child(view().pt(px(sp::SM)).child(segments(which)));
-                v = v.child(hint(format!("The adb server of {device}, reached over its connection. Connecting this Device connects {device} first, and starts adb there when no server runs.")).pt(px(sp::SM)));
+                v = v.child(view().pt_1p5().child(segments(which)));
+                v = v.child(hint(format!("The adb server of {device}, reached over its connection. Connecting this Device connects {device} first, and starts adb there when no server runs.")).pt_1p5());
                 let nm = n.to_string();
                 let on: std::rc::Rc<dyn Fn() -> AdbHost> = std::rc::Rc::new(move || draft(w, &nm).map(|d| d.adb_server).unwrap_or_default());
-                v = v.child(view().pt(px(sp::SM)).child(super::adb_server_ui::controls(w, on, "set-adb-server", std::rc::Rc::new(|| {}))));
+                v = v.child(view().pt_1p5().child(super::adb_server_ui::controls(w, on, "set-adb-server", std::rc::Rc::new(|| {}))));
             }
         }
         AdbHost::Address { .. } => {
@@ -211,8 +211,8 @@ fn adb_server_part(v: View, w: Ws, n: &str) -> View {
                 .child(
                     view()
                         .flex_row()
-                        .gap(px(sp::LG))
-                        .pt(px(sp::SM))
+                        .gap_2p5()
+                        .pt_1p5()
                         .child(field(
                             w,
                             n,
@@ -246,7 +246,7 @@ fn adb_server_part(v: View, w: Ws, n: &str) -> View {
                             },
                         )),
                 )
-                .child(text(ADDRESS_NOTE.to_string()).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::WARN_TEXT.get())).pt(px(sp::SM)).test_id("set-adb-server-note"));
+                .child(text(ADDRESS_NOTE.to_string()).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::WARN_TEXT.get())).pt_1p5().test_id("set-adb-server-note"));
         }
     }
     v
@@ -296,7 +296,7 @@ pub(super) fn field_hint(w: Ws, name: &str, label: &str, id: &str, mono_font: bo
     let pasted = signal(false);
     let mut input = input()
         .h(px(size::SMALL_BAR_H))
-        .px(px(sp::MD))
+        .px_2()
         .rounded_md()
         .border_1()
         .border_color(move || rgb(if outlined() { pal::ERROR_EDGE.get() } else { pal::LINE.get() }))
@@ -353,7 +353,7 @@ pub(super) fn field_hint(w: Ws, name: &str, label: &str, id: &str, mono_font: bo
             input = input.placeholder(move || name_hint(w)).auto_focus(true);
         }
     }
-    view().flex_1().gap(px(sp::XS)).child(ui(label.to_string()).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get()))).child(input)
+    view().flex_1().gap_1().child(ui(label.to_string()).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get()))).child(input)
 }
 
 /// The Add Device dialog's Name placeholder: the name Add will give the draft while Name is empty
@@ -375,11 +375,11 @@ pub(super) fn segments(items: Vec<(String, bool, String, Box<dyn Fn()>)>) -> Vie
 /// A segmented choice (`Connect with`): a segment with no action is seen but
 /// not pickable, greyed, "not built yet" in its tooltip (devices-review 04).
 fn segments_of(items: Vec<(String, bool, String, Option<Box<dyn Fn()>>)>) -> View {
-    let mut v = view().flex_row().p(px(sp::XXS)).gap(px(sp::XXS)).rounded_md().bg(rgb(pal::CHROME.get())).self_start();
+    let mut v = view().flex_row().p_0p5().gap_0p5().rounded_md().bg(rgb(pal::CHROME.get())).self_start();
     for (label, on, id, go) in items {
         let seg = view()
             .h(px(size::BTN))
-            .px(px(sp::XL))
+            .px_3()
             .rounded_md()
             .items_center()
             .justify_center()
@@ -450,7 +450,7 @@ pub fn sections(w: Ws, name: String, mode: Mode, nav: &Nav) -> impl IntoElement 
 
 fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
     let n = name.to_string();
-    let v = view().gap(px(sp::XS));
+    let v = view().gap_1();
     // On a Device's tab the head (Save / Revert) scrolls with the form; the dialog's is its own.
     let v = if mode == Mode::Edit { head(v, w, &n, &d) } else { v };
     let v = connect_with(v, w, &n, &d);
@@ -465,7 +465,7 @@ fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
         v = v
             .child(section("Log command"))
             .child(field(w, &n, "Command", "set-log-command", true, |d| d.log_command.clone(), |d, s| d.log_command = s.to_string()))
-            .child(text("Telnet sends the password and every line unencrypted. Use it only on a network you trust.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::WARN_TEXT.get())).pt(px(sp::SM)));
+            .child(text("Telnet sends the password and every line unencrypted. Use it only on a network you trust.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::WARN_TEXT.get())).pt_1p5());
     }
 
     // A Browser: its program, Open a browser and Test. It has no logs to default to, nor Terminal Commands to fill.
@@ -494,7 +494,7 @@ fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
             view()
                 .flex_row()
                 .items_center()
-                .gap(px(sp::LG))
+                .gap_2p5()
                 .child(ui(format!("Imported from ~/.ssh/config · Host {alias}")).text_color(rgb(pal::FG2.get())))
                 .child(super::tab::button("Refresh from config", "set-refresh-config", false, move || refresh(w, &nr))),
         );
@@ -522,7 +522,7 @@ fn head(v: View, w: Ws, n: &str, d: &Device) -> View {
         view()
             .flex_row()
             .items_center()
-            .gap(px(sp::MD))
+            .gap_2()
             .child(icon(super::dock::kind_icon(kind), size::ICON_LG).text_color(rgb(pal::MUTED.get())))
             .child(ui(format!("{} · Settings", name)).flex_1().text_size(px(font::TITLE)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
             .child(error_line(w, &name, "set-error"))
@@ -557,12 +557,12 @@ fn connect_with(v: View, w: Ws, n: &str, d: &Device) -> View {
             (k.label().to_string(), d.kind == k, format!("set-kind-{}", k.word()), go)
         })
         .collect();
-    v.child(section("Connect with")).child(segments_of(kinds)).child(text(d.kind.help()).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get())).pt(px(sp::XS)))
+    v.child(section("Connect with")).child(segments_of(kinds)).child(text(d.kind.help()).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get())).pt_1())
 }
 
 /// Name: the Device's label, on its own row under Connect with. Empty, Add names it after its address.
 fn name_row(v: View, w: Ws, n: &str) -> View {
-    v.child(view().flex_row().pt(px(sp::LG)).child(field(w, n, "Name", "set-name", false, |d| d.name.clone(), |d, s| d.name = s.to_string())))
+    v.child(view().flex_row().pt_2p5().child(field(w, n, "Name", "set-name", false, |d| d.name.clone(), |d, s| d.name = s.to_string())))
 }
 
 /// Address (or the serial port, or the Browser's port); an ADB Device's is in `adb_section`, under the devices adb sees.
@@ -582,8 +582,8 @@ fn address(v: View, w: Ws, n: &str, d: &Device) -> View {
             v.child(
                 view()
                     .flex_row()
-                    .gap(px(sp::LG))
-                    .pt(px(sp::MD))
+                    .gap_2p5()
+                    .pt_2()
                     .child(field(w, n, if d.kind == Kind::Ssh { "User *" } else { "User" }, "set-user", true, |d| d.user.clone(), |d, s| d.user = s.to_string()))
                     .child(field(w, n, "Port *", "set-port", true, |d| d.port.to_string(), |d, s| d.port = port_of(s))),
             )
@@ -592,14 +592,14 @@ fn address(v: View, w: Ws, n: &str, d: &Device) -> View {
         Kind::Serial => v
             .child(section("Port"))
             .child(view().flex_row().child(field(w, n, "Port", "set-serial-port", true, |d| d.serial_port.clone(), |d, s| d.serial_port = s.to_string())))
-            .child(view().flex_row().gap(px(sp::LG)).pt(px(sp::MD)).child(field(w, n, "Baud rate", "set-baud", true, |d| d.baud.to_string(), |d, s| d.baud = s.trim().parse().unwrap_or(0))).child(view().flex_1())),
+            .child(view().flex_row().gap_2p5().pt_2().child(field(w, n, "Baud rate", "set-baud", true, |d| d.baud.to_string(), |d, s| d.baud = s.trim().parse().unwrap_or(0))).child(view().flex_1())),
         // Its program, "Open a browser" and Test follow in `browser_section`.
         Kind::Browser => v
             .child(section("Remote debugging port"))
             .child(
                 view()
                     .flex_row()
-                    .gap(px(sp::LG))
+                    .gap_2p5()
                     .child(field_hint(w, n, "Host", "set-host", true, "127.0.0.1", |d| d.host.clone(), |d, s| d.host = s.to_string()))
                     .child(field(w, n, "Port *", "set-port", true, |d| d.port.to_string(), |d, s| d.port = port_of(s))),
             )
@@ -618,7 +618,7 @@ fn open_port_warning(w: Ws, n: &str) -> View {
             return view();
         }
         let shown = host.trim().to_string();
-        view().pt(px(sp::SM)).test_id("set-browser-warning").child(
+        view().pt_1p5().test_id("set-browser-warning").child(
             text(format!("{shown} is not this computer. An open debugging port gives full control of the browser: every page, and every site it is signed in to. The app only reads the console, but anything that can reach the port can do more. Use it only on a network and a machine you trust."))
                 .font_family(SANS)
                 .text_size(px(font::MONO))
@@ -635,7 +635,7 @@ fn beside(buttons: View, note: Signal<Note>, id: &str) -> View {
         let n = note.get();
         view().child(text(n.text().to_string()).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(n.color())))
     }));
-    view().flex_row().items_center().gap(px(sp::LG)).child(view().flex_none().child(buttons)).child(slot)
+    view().flex_row().items_center().gap_2p5().child(view().flex_none().child(buttons)).child(slot)
 }
 
 /// Browser: the program "Open a browser" starts, the button, a note on the
@@ -676,7 +676,7 @@ fn profile_about() -> impl IntoElement {
     let open = signal(false);
     dynamic(move || {
         let shown = open.get();
-        let toggle = view().flex_row().pt(px(sp::SM)).child(text_btn(if shown { "Hide" } else { "About the profile" }, "set-browser-profile-toggle", move || open.set(!open.get_untracked())));
+        let toggle = view().flex_row().pt_1p5().child(text_btn(if shown { "Hide" } else { "About the profile" }, "set-browser-profile-toggle", move || open.set(!open.get_untracked())));
         let mut v = view().child(toggle);
         if shown {
             v = v.child(
@@ -684,7 +684,7 @@ fn profile_about() -> impl IntoElement {
                     .font_family(SANS)
                     .text_size(px(font::MONO))
                     .text_color(rgb(pal::HINT.get()))
-                    .pt(px(sp::SM))
+                    .pt_1p5()
                     .test_id("set-browser-profile-note"),
             );
         }
@@ -742,15 +742,15 @@ fn test_row(v: View, w: Ws, n: &str) -> View {
             };
             let answer2 = answer.clone();
             view()
-                .gap(px(sp::SM))
-                .pt(px(sp::SM))
+                .gap_1p5()
+                .pt_1p5()
                 .max_w(px(FORM_MAX_W))
                 .test_id("set-test-hostkey")
                 .child(text(format!("{at} has not been seen before. Its key is {fingerprint}. Trust it?")).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::WARN_TEXT.get())))
                 .child(
                     view()
                         .flex_row()
-                        .gap(px(sp::MD))
+                        .gap_2()
                         .child(super::tab::button("Trust it", "set-test-trust", true, move || answer(&r1, true)))
                         .child(super::tab::button("Refuse", "set-test-refuse", false, move || answer2(&r2, false))),
                 )
@@ -766,20 +766,20 @@ fn test_row(v: View, w: Ws, n: &str) -> View {
             };
             let (send2, send3) = (send.clone(), send.clone());
             view()
-                .gap(px(sp::SM))
-                .pt(px(sp::SM))
+                .gap_1p5()
+                .pt_1p5()
                 .max_w(px(FORM_MAX_W))
                 .test_id("set-test-ask")
                 .child(text(title).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::WARN_TEXT.get())))
                 .child(
                     view()
                         .flex_row()
-                        .gap(px(sp::MD))
+                        .gap_2()
                         .child(
                             input()
                                 .flex_1()
                                 .h(px(size::SMALL_BAR_H))
-                                .px(px(sp::MD))
+                                .px_2()
                                 .rounded_md()
                                 .border_1()
                                 .border_color(rgb(pal::ACCENT_BORDER.get()))
@@ -860,11 +860,11 @@ fn sign_in(v: View, w: Ws, n: &str, d: &Device) -> View {
     v = v.child(view().min_h(px(sp::SM + HINT_LINE_H)).test_id("set-signin-note").child(match d.sign_in {
         SignIn::Agent => agent_part(w, n, d),
         SignIn::Key => view()
-            .pt(px(sp::MD))
-            .gap(px(sp::XS))
+            .pt_2()
+            .gap_1()
             .child(super::ssh_fill::key_row(w, n, field(w, n, "Key file", "set-key", true, |d| d.key_path.clone(), |d, s| d.key_path = s.to_string())))
             .child(text("If the key has a passphrase, the app asks for it when connecting.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get()))),
-        SignIn::Password => view().pt(px(sp::SM)).child(text("Asked when connecting; kept in the Keychain only if you say so there.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get()))),
+        SignIn::Password => view().pt_1p5().child(text("Asked when connecting; kept in the Keychain only if you say so there.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get()))),
     }));
     let n2 = n.to_string();
     // Reconnecting by itself is the normal case and needs no words: only the switch on says that it stops.
@@ -877,8 +877,8 @@ fn sign_in(v: View, w: Ws, n: &str, d: &Device) -> View {
         view()
             .flex_row()
             .items_center()
-            .gap(px(sp::LG))
-            .pt(px(sp::LG))
+            .gap_2p5()
+            .pt_2p5()
             .cursor_pointer()
             .test_id("set-asks")
             .on_press(move || edit(w, &n2, |d| d.asks = !d.asks))
@@ -904,7 +904,7 @@ fn agent_part(w: Ws, n: &str, d: &Device) -> View {
             (c.label().to_string(), now == c, id, Box::new(move || edit(w, &n, |d| d.agent = c.socket(&d.agent))) as Box<dyn Fn()>)
         })
         .collect();
-    let mut v = view().pt(px(sp::MD)).gap(px(sp::XS)).child(ui("Agent").text_color(rgb(pal::FG2.get()))).child(segments(items));
+    let mut v = view().pt_2().gap_1().child(ui("Agent").text_color(rgb(pal::FG2.get()))).child(segments(items));
     if now == AgentChoice::Other {
         v = v.child(field_hint(
             w,
@@ -945,7 +945,7 @@ fn keepalive(v: View, w: Ws, n: &str) -> View {
         .child(
             view()
                 .flex_row()
-                .gap(px(sp::LG))
+                .gap_2p5()
                 .child(field(w, n, "Keepalive every (s)", "set-keepalive", true, |d| d.keepalive_secs.to_string(), |d, s| d.keepalive_secs = number_of(s)))
                 .child(field(w, n, "Lost after (missed)", "set-keepalive-missed", true, |d| d.keepalive_missed.to_string(), |d, s| d.keepalive_missed = number_of(s))),
         )
@@ -968,7 +968,7 @@ fn port_forwards(v: View, w: Ws, n: &str, d: &Device) -> View {
         v = v.child(forward_row(w, n, i, f.kind, &f.id));
     }
     let k = n.to_string();
-    v.child(view().pt(px(sp::MD)).child(super::tab::button("Add rule", "set-fwd-add", false, move || edit(w, &k, |d| d.forwards.push(Forward::new(ForwardKind::Local))))))
+    v.child(view().pt_2().child(super::tab::button("Add rule", "set-fwd-add", false, move || edit(w, &k, |d| d.forwards.push(Forward::new(ForwardKind::Local))))))
 }
 
 fn forward_row(w: Ws, n: &str, i: usize, kind: ForwardKind, id: &str) -> View {
@@ -981,9 +981,9 @@ fn forward_row(w: Ws, n: &str, i: usize, kind: ForwardKind, id: &str) -> View {
         .collect();
     let del = n.to_string();
     let nw = n.to_string();
-    let mut fields = view().flex_row().gap(px(sp::LG)).child(rule_field(w, n, i, if kind == ForwardKind::Remote { "Listen on (server)" } else { "Listen on" }, "bind-addr", if kind == ForwardKind::Remote { "server default" } else { "127.0.0.1" }, |f| f.bind_addr.clone(), |f, s| f.bind_addr = s.trim().to_string()));
+    let mut fields = view().flex_row().gap_2p5().child(rule_field(w, n, i, if kind == ForwardKind::Remote { "Listen on (server)" } else { "Listen on" }, "bind-addr", if kind == ForwardKind::Remote { "server default" } else { "127.0.0.1" }, |f| f.bind_addr.clone(), |f, s| f.bind_addr = s.trim().to_string()));
     fields = fields.child(rule_field(w, n, i, "Port", "bind-port", "", |f| if f.bind_port == 0 { String::new() } else { f.bind_port.to_string() }, |f, s| f.bind_port = port_of(s)));
-    let mut second = view().flex_row().gap(px(sp::LG));
+    let mut second = view().flex_row().gap_2p5();
     if kind.has_destination() {
         second = second
             .child(rule_field(w, n, i, if kind == ForwardKind::Remote { "To (here)" } else { "To (from the server)" }, "dest-host", "db.internal", |f| f.dest_host.clone(), |f, s| f.dest_host = s.trim().to_string()))
@@ -993,13 +993,13 @@ fn forward_row(w: Ws, n: &str, i: usize, kind: ForwardKind, id: &str) -> View {
     }
     second = second.child(rule_field(w, n, i, "Label", "label", "optional", |f| f.label.clone(), |f, s| f.label = s.to_string()));
     // A rule saved has a switch here too (it uses the saved rule: Save first to switch an edited one).
-    let mut head = view().flex_row().items_center().gap(px(sp::LG)).child(segments(kinds));
+    let mut head = view().flex_row().items_center().gap_2p5().child(segments(kinds));
     if !id.is_empty() && n != ADDING {
         head = head.child(super::forwards::switch_cell(w, n, id));
     }
     view()
-        .gap(px(sp::XS))
-        .pb(px(sp::LG))
+        .gap_1()
+        .pb_2p5()
         .child(head.child(super::tab::button("Delete", &format!("set-fwd-{i}-delete"), false, move || edit(w, &del, |d| {
             if i < d.forwards.len() {
                 d.forwards.remove(i);
@@ -1048,7 +1048,7 @@ fn rule_field(w: Ws, name: &str, i: usize, label: &str, part: &str, placeholder:
     });
     let mut input = input()
         .h(px(size::SMALL_BAR_H))
-        .px(px(sp::MD))
+        .px_2()
         .rounded_md()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
@@ -1070,7 +1070,7 @@ fn rule_field(w: Ws, name: &str, i: usize, label: &str, part: &str, placeholder:
     if !placeholder.is_empty() {
         input = input.placeholder(placeholder.to_string());
     }
-    view().flex_1().gap(px(sp::XS)).child(ui(label.to_string()).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get()))).child(input)
+    view().flex_1().gap_1().child(ui(label.to_string()).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get()))).child(input)
 }
 
 /// The Jump Server menu and its trigger share this width: room for a name and its `user@host`.
@@ -1202,8 +1202,8 @@ fn proxy_route(v: View, w: Ws, n: &str, d: &Device) -> View {
             )
         })
         .collect();
-    v.child(view().pt(px(sp::MD)).child(segments(kinds)))
-        .child(view().flex_row().gap(px(sp::LG)).pt(px(sp::SM)).items_end()
+    v.child(view().pt_2().child(segments(kinds)))
+        .child(view().flex_row().gap_2p5().pt_1p5().items_end()
             .child(field_hint(w, n, "Proxy host", "set-proxy-host", true, "proxy.corp", |d| d.proxy.as_ref().map(|p| p.host.clone()).unwrap_or_default(), |d, s| {
                 if let Some(p) = d.proxy.as_mut() {
                     p.host = s.to_string();
@@ -1219,13 +1219,13 @@ fn proxy_route(v: View, w: Ws, n: &str, d: &Device) -> View {
                 p.user = s.to_string();
             }
         }))
-        .child(text("With a user, the proxy's password is asked when connecting; kept in the Keychain only if you say so there.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get())).pt(px(sp::SM)))
+        .child(text("With a user, the proxy's password is asked when connecting; kept in the Keychain only if you say so there.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get())).pt_1p5())
 }
 
 /// Route › Proxy command: the command, as OpenSSH's `ProxyCommand`, and what it means.
 fn command_route(v: View, w: Ws, n: &str) -> View {
-    v.child(view().pt(px(sp::MD)).child(field_hint(w, n, "Command", "set-proxy-command", true, "ssh -W %h:%p gw.corp", |d| d.command.clone().unwrap_or_default(), |d, s| d.command = Some(s.to_string()))))
-        .child(text("Runs on this computer each time this Device connects; its input and output carry the SSH connection. %h host, %p port, %r user, %n the host as typed, %% a %.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::WARN_TEXT.get())).pt(px(sp::SM)).test_id("set-proxy-command-note"))
+    v.child(view().pt_2().child(field_hint(w, n, "Command", "set-proxy-command", true, "ssh -W %h:%p gw.corp", |d| d.command.clone().unwrap_or_default(), |d, s| d.command = Some(s.to_string()))))
+        .child(text("Runs on this computer each time this Device connects; its input and output carry the SSH connection. %h host, %p port, %r user, %n the host as typed, %% a %.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::WARN_TEXT.get())).pt_1p5().test_id("set-proxy-command-note"))
 }
 
 /// The route line: this computer, the proxy or command or Jump Servers, then the Device.
@@ -1234,7 +1234,7 @@ fn route_line(w: Ws, n: &str) -> impl IntoElement {
     dynamic(move || {
         let Some(d) = draft(w, &nr) else { return view() };
         let hops = w.dev.list.with(|l| route_hops(l, &d, crate::os_words::this_computer_here()));
-        let mut row = view().flex_row().flex_wrap().items_center().gap(px(sp::SM)).pt(px(sp::SM)).test_id("set-route");
+        let mut row = view().flex_row().flex_wrap().items_center().gap_1p5().pt_1p5().test_id("set-route");
         for (i, hop) in hops.into_iter().enumerate() {
             if i > 0 {
                 row = row.child(mono("→").text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())));
@@ -1268,8 +1268,8 @@ fn jump_route(v: View, w: Ws, n: &str, d: &Device) -> View {
     let trigger = row_btn()
         .w(px(ROUTE_MENU_W))
         .h(px(size::SMALL_BAR_H))
-        .px(px(sp::MD))
-        .gap(px(sp::SM))
+        .px_2()
+        .gap_1p5()
         .rounded_md()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
@@ -1301,10 +1301,10 @@ fn jump_route(v: View, w: Ws, n: &str, d: &Device) -> View {
         let (kn, cj) = (ks.clone(), current_jump.clone());
         let rows = dynamic(move || {
             let words = q.get().to_lowercase();
-            let mut list = view().py(px(sp::XS));
+            let mut list = view().py_1();
             let mut count = 0usize;
             let item = |label: String, hint: String, id: String, on: bool, go: Option<Box<dyn Fn()>>| {
-                let row = row_btn().h(px(size::ROW_H)).px(px(sp::LG)).gap(px(sp::MD)).bg(soft_ground(on)).label(label.clone()).test_id(&id);
+                let row = row_btn().h(px(size::ROW_H)).px_2p5().gap_2().bg(soft_ground(on)).label(label.clone()).test_id(&id);
                 let row = match go {
                     Some(go) => row.on_press(move || go()),
                     None => row.opacity(alpha::DISABLED).accessibility_state(AccessibilityState { disabled: true, ..AccessibilityState::default() }),
@@ -1345,17 +1345,17 @@ fn jump_route(v: View, w: Ws, n: &str, d: &Device) -> View {
                 count += 1;
             }
             if count == 0 {
-                list = list.child(view().h(px(size::ROW_H)).px(px(sp::LG)).justify_center().child(ui("No SSH Device matches").text_color(rgb(pal::FAINT.get()))));
+                list = list.child(view().h(px(size::ROW_H)).px_2p5().justify_center().child(ui("No SSH Device matches").text_color(rgb(pal::FAINT.get()))));
                 count = 1;
             }
             scroll().h(px(count.min(ROUTE_MENU_ROWS) as f32 * size::ROW_H + 2.0 * sp::XS)).child(list)
         });
         let mut card = view().w(px(ROUTE_MENU_W)).rounded_lg().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).test_id("set-route-list");
         if many {
-            card = card.child(view().px(px(sp::XS)).pt(px(sp::XS)).child(
+            card = card.child(view().px_1().pt_1().child(
                 input()
                     .h(px(size::SMALL_BAR_H))
-                    .px(px(sp::MD))
+                    .px_2()
                     .rounded_md()
                     .border_1()
                     .border_color(rgb(pal::LINE.get()))
@@ -1379,7 +1379,7 @@ fn jump_route(v: View, w: Ws, n: &str, d: &Device) -> View {
             .child(card.child(rows))
     });
 
-    v.child(view().pt(px(sp::MD)).child(trigger).child(menu)).child(route_line(w, n)).child(super::jump_new::panel(w, n))
+    v.child(view().pt_2().child(trigger).child(menu)).child(route_line(w, n)).child(super::jump_new::panel(w, n))
 }
 
 /// Default Logs: paths or globs ticked when the Device is opened without a path.
@@ -1411,8 +1411,8 @@ fn variables(v: View, w: Ws, n: &str) -> View {
         .multiline(true)
         .w_full()
         .min_h(px(VARS_MIN_H))
-        .px(px(sp::MD))
-        .py(px(sp::SM))
+        .px_2()
+        .py_1p5()
         .rounded_md()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
@@ -1434,7 +1434,7 @@ fn variables(v: View, w: Ws, n: &str) -> View {
         if said.is_empty() {
             return v;
         }
-        v = v.pt(px(sp::SM));
+        v = v.pt_1p5();
         for (i, s) in said.into_iter().enumerate() {
             v = v.child(view().test_id(&format!("set-vars-not-kept-{i}")).child(text(s).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::WARN_TEXT.get()))));
         }
@@ -1446,7 +1446,7 @@ fn variables(v: View, w: Ws, n: &str) -> View {
 /// A chip: `base` (a plain view, or a pressable one) as the pill the form's chips share (Tags,
 /// the Default apps, the `~/.ssh/config` Hosts).
 pub(super) fn chip_pill(base: View) -> View {
-    base.flex_row().items_center().gap(px(sp::XS)).h(px(size::BTN_SM)).px(px(sp::MD)).rounded_full().bg(rgb(pal::CHROME.get()))
+    base.flex_row().items_center().gap_1().h(px(size::BTN_SM)).px_2().rounded_full().bg(rgb(pal::CHROME.get()))
 }
 
 /// The close mark at the end of a chip.
@@ -1456,7 +1456,7 @@ fn chip_x(label: &str, id: &str, go: impl Fn() + 'static) -> View {
 
 /// Tags (no Device Group: the dock is flat): chips and a field to add one.
 fn tags(v: View, w: Ws, n: &str, d: &Device) -> View {
-    let mut chips = view().flex_row().flex_wrap().gap(px(sp::SM)).items_center();
+    let mut chips = view().flex_row().flex_wrap().gap_1p5().items_center();
     for t in d.tags.clone() {
         let n = n.to_string();
         let t2 = t.clone();
@@ -1468,7 +1468,7 @@ fn tags(v: View, w: Ws, n: &str, d: &Device) -> View {
         input()
             .w(px(TAG_INPUT_W))
             .h(px(size::BTN_SM))
-            .px(px(sp::SM))
+            .px_1p5()
             .rounded_md()
             .border_1()
             .border_color(rgb(pal::LINE.get()))
@@ -1519,7 +1519,7 @@ fn agents(v: View, w: Ws, n: &str, d: &Device, mode: Mode) -> View {
             view()
                 .flex_row()
                 .items_center()
-                .gap(px(sp::MD))
+                .gap_2()
                 .cursor_pointer()
                 .label("Agents may use this Device")
                 .role(AccessibilityRole::Checkbox)
@@ -1529,7 +1529,7 @@ fn agents(v: View, w: Ws, n: &str, d: &Device, mode: Mode) -> View {
                 .child(checkbox(d.agents, size::ICON, pal::ACCENT.get(), ic::CHECK))
                 .child(ui("Agents may use this Device").text_color(rgb(pal::FG.get()))),
         )
-        .child(line.pt(px(sp::SM)).test_id("set-agents-line"))
+        .child(line.pt_1p5().test_id("set-agents-line"))
 }
 
 /// Remove (asks first).
@@ -1541,7 +1541,7 @@ fn remove(v: View, w: Ws, n: &str) -> View {
         if ask.get() {
             view()
                 .flex_row()
-                .gap(px(sp::MD))
+                .gap_2()
                 .items_center()
                 .child(ui(format!("Delete {n}? This cannot be undone.")).text_color(rgb(pal::ERROR.get())))
                 .child(super::tab::button("Delete", "set-delete-go", true, move || super::remove(w, &n)))
@@ -1690,7 +1690,7 @@ fn adb_section(v: View, w: Ws, n: &str) -> View {
     let hint = |t: String| text(t).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get()));
     let list = dynamic(move || {
         let picked = picked.get();
-        let mut col = view().gap(px(sp::XXS)).test_id("set-adb-found");
+        let mut col = view().gap_0p5().test_id("set-adb-found");
         match found.get() {
             None => col = col.child(hint("Looking for devices…".to_string())),
             Some(Err(e)) => {
@@ -1698,7 +1698,7 @@ fn adb_section(v: View, w: Ws, n: &str) -> View {
                 col = col
                     .child(text(e).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::ERROR.get())).test_id("set-adb-found-error"))
                     .child(hint(adb_fix_words(&draft(w, &name).map(|d| d.adb_server).unwrap_or_default())).test_id("set-adb-found-fix"))
-                    .child(view().flex_row().pt(px(sp::SM)).child(super::tab::button("Try again", "set-adb-retry", false, move || again())));
+                    .child(view().flex_row().pt_1p5().child(super::tab::button("Try again", "set-adb-retry", false, move || again())));
             }
             Some(Ok(l)) if l.is_empty() => col = col.child(hint("adb sees no device. Plug one in with USB debugging on (Settings › Developer options), or pair one over Wi-Fi below.".to_string())),
             Some(Ok(l)) => {
@@ -1710,9 +1710,9 @@ fn adb_section(v: View, w: Ws, n: &str) -> View {
                     let mark = if on { mark.child(icon(ic::CHECK, size::ICON).text_color(rgb(pal::ACCENT.get()))) } else { mark };
                     col = col.child(
                         row_btn()
-                            .gap(px(sp::MD))
-                            .px(px(sp::MD))
-                            .py(px(sp::XS))
+                            .gap_2()
+                            .px_2()
+                            .py_1()
                             .rounded_md()
                             .bg(soft_ground(on))
                             .label(format!("Use {model} ({serial})"))
@@ -1761,7 +1761,7 @@ fn adb_section(v: View, w: Ws, n: &str) -> View {
                 Some(at) => (format!("This Device connects to: {at}"), pal::FG2.get()),
                 None => ("Nothing picked yet. Pick a device above, or enter it by hand.".to_string(), if asked { pal::ERROR.get() } else { pal::HINT.get() }),
             };
-            view().pt(px(sp::SM)).test_id("set-adb-summary").child(text(words).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(color)))
+            view().pt_1p5().test_id("set-adb-summary").child(text(words).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(color)))
         })
     };
     let by_hand = {
@@ -1770,7 +1770,7 @@ fn adb_section(v: View, w: Ws, n: &str) -> View {
             let (shown, now) = (open.get(), by.get());
             // The fields read the draft: only a switch or a reveal makes this again, not a keystroke.
             untracked(|| {
-                let toggle = view().flex_row().pt(px(sp::SM)).child(text_btn(if shown { "Hide" } else { "Enter by hand" }, "set-adb-by-hand", move || open.set(!open.get_untracked())));
+                let toggle = view().flex_row().pt_1p5().child(text_btn(if shown { "Hide" } else { "Enter by hand" }, "set-adb-by-hand", move || open.set(!open.get_untracked())));
                 if !shown {
                     return view().child(toggle);
                 }
@@ -1833,22 +1833,22 @@ fn adb_section(v: View, w: Ws, n: &str) -> View {
                         .child(
                             view()
                                 .flex_row()
-                                .gap(px(sp::LG))
+                                .gap_2p5()
                                 .child(field(w, &name, "Address *", "set-host", true, |d| d.host.clone(), |d, s| d.host = s.to_string()))
                                 .child(field(w, &name, "Port *", "set-port", true, |d| d.port.to_string(), |d, s| d.port = port_of(s))),
                         )
-                        .child(hint("The port is the one Wireless debugging shows under its address, not the pairing port.".to_string()).pt(px(sp::SM)))
+                        .child(hint("The port is the one Wireless debugging shows under its address, not the pairing port.".to_string()).pt_1p5())
                         .child(dynamic({
                             let name = name.clone();
                             move || match draft(w, &name) {
-                                Some(d) if tcpip_note_shown(&d) => view().pt(px(sp::SM)).test_id("set-adb-tcpip-note").child(hint(TCPIP_NOTE.to_string())),
+                                Some(d) if tcpip_note_shown(&d) => view().pt_1p5().test_id("set-adb-tcpip-note").child(hint(TCPIP_NOTE.to_string())),
                                 _ => view(),
                             }
                         })),
                     // Nothing to type: the line under the list says which.
                     By::AnyUsb | By::AnyEmulator => view(),
                 };
-                view().gap(px(sp::SM)).child(toggle).child(choose).child(fields)
+                view().gap_1p5().child(toggle).child(choose).child(fields)
             })
         })
     };
@@ -1931,14 +1931,14 @@ fn wifi_switch_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<boo
         let newer = crate::device::remote()
             .adb_info(&w.dev.get(&name).unwrap_or_else(|| Device::new(&name, Kind::Adb)))
             .is_some_and(|i| i.android.split('.').next().and_then(|m| m.trim().parse::<u32>().ok()).is_some_and(|m| m >= 11));
-        let mut col = view().gap(px(sp::SM)).test_id("set-adb-wifi").child(section_help(
+        let mut col = view().gap_1p5().test_id("set-adb-wifi").child(section_help(
             "Switch to Wi-Fi",
             "Puts the phone on TCP port 5555 and moves this Device to its Wi-Fi address, so you can unplug the cable. Works on any Android version.",
         ));
         if newer {
             col = col.child(text(SWITCH_ENCRYPTED.to_string()).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get())).test_id("set-adb-wifi-encrypted"));
         }
-        col.child(view().pt(px(sp::SM)).child(beside(
+        col.child(view().pt_1p5().child(beside(
             view().flex_row().child(super::tab::button("Switch to Wi-Fi", "set-adb-wifi-go", false, move || {
                 let n4 = n3.clone();
                 run_switch(w, &n2, note, false, move |sw| {
@@ -1992,7 +1992,7 @@ fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<bool>) -> 
     if matches!(draft(w, n).map(|d| d.adb_server), Some(AdbHost::Address { .. })) {
         return v.child(section_help("Pair with code", "Wireless debugging's pairing code.")).child(
             view()
-                .pt(px(sp::MD))
+                .pt_2()
                 .child(
                     view()
                         .flex_row()
@@ -2002,7 +2002,7 @@ fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<bool>) -> 
                         .test_id("set-adb-pair-open")
                         .child(ui("Pair with code…")),
                 )
-                .child(text(crate::device::adb::PAIR_AT_ADDRESS.to_string()).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get())).pt(px(sp::XS)).test_id("set-adb-pair-address-note")),
+                .child(text(crate::device::adb::PAIR_AT_ADDRESS.to_string()).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get())).pt_1().test_id("set-adb-pair-address-note")),
         );
     }
     let open = signal(false);
@@ -2098,7 +2098,7 @@ fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<bool>) -> 
             let (again, anyway, cancel_close, nq) = (again.clone(), anyway.clone(), cancel_close.clone(), nq.clone());
             let note_now = qr_note.get();
             let failed = matches!(note_now, Note::Failed(_));
-            let mut p = view().gap(px(sp::SM)).pt(px(sp::MD)).test_id("set-adb-qr");
+            let mut p = view().gap_1p5().pt_2().test_id("set-adb-qr");
             match qr.get() {
                 Some(code) => {
                     p = p
@@ -2111,7 +2111,7 @@ fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<bool>) -> 
                 None if !failed && qr_ask.get().is_none() && note_now == Note::None => return view(),
                 None => {}
             }
-            let buttons = view().flex_row().gap(px(sp::MD)).child(if failed { super::tab::button("Try again", "set-adb-qr-again", true, move || again(false)) } else { view() }).child(super::tab::button(
+            let buttons = view().flex_row().gap_2().child(if failed { super::tab::button("Try again", "set-adb-qr-again", true, move || again(false)) } else { view() }).child(super::tab::button(
                 "Close",
                 "set-adb-qr-close",
                 false,
@@ -2126,10 +2126,10 @@ fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<bool>) -> 
             if let Some(q) = qr_ask.get() {
                 p = p.child(
                     view()
-                        .gap(px(sp::SM))
+                        .gap_1p5()
                         .test_id("set-adb-qr-ask")
                         .child(text(q).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::WARN_TEXT.get())))
-                        .child(view().flex_row().gap(px(sp::MD)).child(super::tab::button("Pair anyway", "set-adb-qr-anyway", false, move || anyway(true))).child(super::tab::button("Cancel", "set-adb-qr-cancel", false, move || qr_ask.set(None)))),
+                        .child(view().flex_row().gap_2().child(super::tab::button("Pair anyway", "set-adb-qr-anyway", false, move || anyway(true))).child(super::tab::button("Cancel", "set-adb-qr-cancel", false, move || qr_ask.set(None)))),
                 );
             }
             p
@@ -2139,8 +2139,8 @@ fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<bool>) -> 
     let body = dynamic(move || {
         let start_qr = open_qr.clone();
         if !open.get() {
-            return view().pt(px(sp::MD)).child(beside(
-                view().flex_row().gap(px(sp::MD)).child(super::tab::button("Pair with code…", "set-adb-pair-open", false, move || open.set(true))).child(super::tab::button("Pair with QR code…", "set-adb-pair-qr-open", false, move || start_qr(false))),
+            return view().pt_2().child(beside(
+                view().flex_row().gap_2().child(super::tab::button("Pair with code…", "set-adb-pair-open", false, move || open.set(true))).child(super::tab::button("Pair with QR code…", "set-adb-pair-qr-open", false, move || start_qr(false))),
                 note,
                 "set-adb-pair-note",
             ));
@@ -2149,7 +2149,7 @@ fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<bool>) -> 
             input()
                 .flex_1()
                 .h(px(size::SMALL_BAR_H))
-                .px(px(sp::MD))
+                .px_2()
                 .rounded_md()
                 .border_1()
                 .border_color(rgb(pal::LINE.get()))
@@ -2164,22 +2164,22 @@ fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<bool>) -> 
         };
         let (pair, anyway) = (go.clone(), go.clone());
         let mut p = view()
-            .gap(px(sp::SM))
-            .pt(px(sp::MD))
+            .gap_1p5()
+            .pt_2()
             .test_id("set-adb-pair")
-            .child(view().flex_row().gap(px(sp::LG)).child(input_of(addr, "Address and port", "192.168.1.23:37000", "set-adb-pair-addr")).child(input_of(code, "Pairing code", "123456", "set-adb-pair-code")))
+            .child(view().flex_row().gap_2p5().child(input_of(addr, "Address and port", "192.168.1.23:37000", "set-adb-pair-addr")).child(input_of(code, "Pairing code", "123456", "set-adb-pair-code")))
             .child(beside(
-                view().flex_row().gap(px(sp::MD)).child(super::tab::button("Pair", "set-adb-pair-go", true, move || pair(false))).child(super::tab::button("Close", "set-adb-pair-close", false, move || open.set(false))),
+                view().flex_row().gap_2().child(super::tab::button("Pair", "set-adb-pair-go", true, move || pair(false))).child(super::tab::button("Close", "set-adb-pair-close", false, move || open.set(false))),
                 note,
                 "set-adb-pair-note",
             ));
         if let Some(q) = ask.get() {
             p = p.child(
                 view()
-                    .gap(px(sp::SM))
+                    .gap_1p5()
                     .test_id("set-adb-pair-ask")
                     .child(text(q).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::WARN_TEXT.get())))
-                    .child(view().flex_row().gap(px(sp::MD)).child(super::tab::button("Pair anyway", "set-adb-pair-anyway", false, move || anyway(true))).child(super::tab::button("Cancel", "set-adb-pair-cancel", false, move || ask.set(None)))),
+                    .child(view().flex_row().gap_2().child(super::tab::button("Pair anyway", "set-adb-pair-anyway", false, move || anyway(true))).child(super::tab::button("Cancel", "set-adb-pair-cancel", false, move || ask.set(None)))),
             );
         }
         p
@@ -2229,15 +2229,15 @@ fn logcat_defaults(v: View, w: Ws, n: &str) -> View {
     let ticks = dynamic(move || {
         let d = draft(w, &name).unwrap_or_else(|| Device::new(&name, Kind::Adb));
         let now: Vec<String> = if d.logcat_buffers.is_empty() { crate::device::adb::DEFAULT_BUFFERS.iter().map(|s| s.to_string()).collect() } else { d.logcat_buffers.clone() };
-        let mut row = view().flex_row().flex_wrap().gap(px(sp::SM)).test_id("set-adb-buffers");
+        let mut row = view().flex_row().flex_wrap().gap_1p5().test_id("set-adb-buffers");
         for b in BUFFERS {
             let on = now.iter().any(|x| x == b);
             let (n, now) = (name.clone(), now.clone());
             row = row.child(
                 row_btn()
-                    .gap(px(sp::XS))
-                    .px(px(sp::SM))
-                    .py(px(sp::XS))
+                    .gap_1()
+                    .px_1p5()
+                    .py_1()
                     .label(format!("Read the {b} buffer"))
                     .test_id(&format!("set-adb-buffer-{b}"))
                     .on_press(move || {
@@ -2288,7 +2288,7 @@ fn logcat_defaults(v: View, w: Ws, n: &str) -> View {
     let blocked = dynamic(move || {
         let apps = draft(w, &nb).map(|d| d.apps()).unwrap_or_default();
         match adv_ui::apps_need_pid(&adv.get(), &apps) {
-            Some(why) => view().pt(px(sp::XS)).test_id("set-adb-blocked").child(text(why).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::ERROR.get()))),
+            Some(why) => view().pt_1().test_id("set-adb-blocked").child(text(why).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::ERROR.get()))),
             None => view(),
         }
     });
@@ -2310,9 +2310,9 @@ fn logcat_defaults(v: View, w: Ws, n: &str) -> View {
     );
     v.child(section_help("Logcat", "Logcat shows only these apps' lines when opened. Leave empty for every app.").element_ref(&at).test_id("set-adb-logcat"))
         .child(ticks)
-        .child(view().pt(px(sp::MD)).child(app))
+        .child(view().pt_2().child(app))
         .child(blocked)
-        .child(view().pt(px(sp::SM)).child(advanced))
+        .child(view().pt_1p5().child(advanced))
 }
 
 /// How many of the device's apps the Default app field offers at once.
@@ -2381,7 +2381,7 @@ fn default_app(w: Ws, n: &str) -> View {
         let name = name.clone();
         dynamic(move || {
             let d = draft(w, &name).unwrap_or_else(|| Device::new(&name, Kind::Adb));
-            let mut row = view().flex_row().flex_wrap().gap(px(sp::SM)).items_center().test_id("set-adb-apps");
+            let mut row = view().flex_row().flex_wrap().gap_1p5().items_center().test_id("set-adb-apps");
             for a in d.apps() {
                 let (n, gone) = (name.clone(), a.clone());
                 row = row.child(chip_pill(view()).test_id(&format!("set-adb-app-chip-{a}")).child(mono(a.clone()).text_size(px(font::MONO)).text_color(rgb(pal::FG2.get()))).child(chip_x(
@@ -2403,7 +2403,7 @@ fn default_app(w: Ws, n: &str) -> View {
     let field = input()
         .flex_1()
         .h(px(size::SMALL_BAR_H))
-        .px(px(sp::MD))
+        .px_2()
         .rounded_md()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
@@ -2445,13 +2445,13 @@ fn default_app(w: Ws, n: &str) -> View {
                 Apps::Found(all) => {
                     let have = draft(w, &name).map(|d| d.apps()).unwrap_or_default();
                     let rest: Vec<String> = all.into_iter().filter(|a| !have.contains(a)).collect();
-                    let mut found = view().flex_row().flex_wrap().gap(px(sp::XS)).test_id("set-adb-app-found");
+                    let mut found = view().flex_row().flex_wrap().gap_1().test_id("set-adb-app-found");
                     for app in crate::devices::adb_tab::suggestions(&rest, &typed.get(), APPS_SUGGESTED) {
                         let (add, a) = (add_pick.clone(), app.clone());
                         found = found.child(
                             row_btn()
                                 .h(px(size::BTN_SM))
-                                .px(px(sp::MD))
+                                .px_2()
                                 .rounded_md()
                                 .bg(soft_ground(false))
                                 .label(format!("Add {app}"))
@@ -2468,7 +2468,7 @@ fn default_app(w: Ws, n: &str) -> View {
             }
         })
     };
-    view().gap(px(sp::XS)).child(ui("Default app").text_size(px(font::SM)).text_color(rgb(pal::MUTED.get()))).child(chips).child(field).child(hints)
+    view().gap_1().child(ui("Default app").text_size(px(font::SM)).text_color(rgb(pal::MUTED.get()))).child(chips).child(field).child(hints)
 }
 
 #[cfg(test)]

@@ -58,7 +58,7 @@ pub fn app_field(value: Signal<String>, apps: Signal<Vec<String>>, id: &'static 
     let field = input()
         .flex_1()
         .h(px(size::SMALL_BAR_H))
-        .px(px(sp::MD))
+        .px_2()
         .rounded_md()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
@@ -76,14 +76,14 @@ pub fn app_field(value: Signal<String>, apps: Signal<Vec<String>>, id: &'static 
     let list = dynamic(move || {
         let typed = value.get();
         let found = apps.with(|a| suggestions(a, &typed, SUGGESTED));
-        let mut chips = view().flex_row().flex_wrap().gap(px(sp::XS));
+        let mut chips = view().flex_row().flex_wrap().gap_1();
         for app in found {
             let changed = changed.clone();
             let a = app.clone();
             chips = chips.child(
                 row_btn()
                     .h(px(size::BTN_SM))
-                    .px(px(sp::MD))
+                    .px_2()
                     .rounded_md()
                     .bg(soft_ground(false))
                     .label(format!("Read {app}"))
@@ -98,7 +98,7 @@ pub fn app_field(value: Signal<String>, apps: Signal<Vec<String>>, id: &'static 
         }
         chips
     });
-    view().gap(px(sp::XS)).child(view().flex_row().items_center().gap(px(sp::MD)).child(ui("App").text_size(px(font::SM)).text_color(rgb(pal::MUTED.get()))).child(field)).child(list)
+    view().gap_1().child(view().flex_row().items_center().gap_2().child(ui("App").text_size(px(font::SM)).text_color(rgb(pal::MUTED.get()))).child(field)).child(list)
 }
 
 /// The Device's default app the first time its Files show connected; the

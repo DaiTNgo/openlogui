@@ -34,8 +34,8 @@ pub fn top_buttons(w: Ws) -> View {
         .flex_none()
         .flex_row()
         .items_center()
-        .gap(px(sp::XS))
-        .ml(px(sp::LG))
+        .gap_1()
+        .ml_2p5()
         .w(move || {
             // A Terminal Log Space has its own button, in Sources' room; Sources gets room again when it follows files.
             let terminal = super::terminal_ui::is_here(w);
@@ -50,7 +50,7 @@ pub fn top_buttons(w: Ws) -> View {
             view()
                 .flex_row()
                 .items_center()
-                .gap(px(sp::XXS))
+                .gap_0p5()
                 .child(icon_btn(
                     if paused { PLAY } else { PAUSE },
                     if paused {
@@ -101,10 +101,10 @@ fn strip(text_: String, glyph: &'static str, amber: bool, id: &str, acts: Vec<Vi
         .flex_none()
         .flex_row()
         .items_center()
-        .gap(px(sp::MD))
+        .gap_2()
         .min_h(px(size::SMALL_BAR_H))
-        .px(px(sp::XL))
-        .py(px(sp::TINY))
+        .px_3()
+        .py_1()
         .bg(rgb(bg))
         .border_t(px(1.0))
         .border_b(px(1.0))
@@ -166,7 +166,7 @@ fn load_more_button(w: Ws, info: &Info) -> View {
     let full = info.limits.full;
     view()
         .flex_row()
-        .gap(px(sp::SM))
+        .gap_1p5()
         .child(act(
             format!("Load more ({})", grouped(step)),
             "live-load-more",
@@ -390,8 +390,8 @@ pub fn status_chips(w: Ws) -> View {
     view()
         .flex_row()
         .items_center()
-        .gap(px(sp::MD))
-        .ml(px(sp::SM))
+        .gap_2()
+        .ml_1p5()
         .child(dynamic(move || {
             let Some((text_, color)) = state.get() else {
                 return view();
@@ -399,7 +399,7 @@ pub fn status_chips(w: Ws) -> View {
             view()
                 .flex_row()
                 .items_center()
-                .gap(px(sp::MD))
+                .gap_2()
                 .child(dot(color, 7.0))
                 .child(
                     ui(text_)
@@ -454,8 +454,8 @@ pub fn follow_chip(w: Ws) -> View {
             view()
                 .flex_row()
                 .items_center()
-                .gap(px(sp::SM))
-                .px(px(sp::SM))
+                .gap_1p5()
+                .px_1p5()
                 .py(px(1.0))
                 .rounded_md()
                 .bg(rgb(pal::OK_SOFT.get()))
@@ -467,7 +467,7 @@ pub fn follow_chip(w: Ws) -> View {
                 )
         } else {
             row_btn()
-                .px(px(sp::SM))
+                .px_1p5()
                 .py(px(1.0))
                 .rounded_md()
                 .test_id("live-follow")
@@ -942,7 +942,7 @@ pub fn sign_in_overlay(w: Ws) -> impl IntoElement {
         });
         let card = dialog_surface(CARD_W)
             .p(px(CARD_PAD))
-            .gap(px(sp::XL))
+            .gap_3()
             .test_id("live-sign-in")
             .on_press(|| {})
             .child(

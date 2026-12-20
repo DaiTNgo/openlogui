@@ -147,14 +147,14 @@ pub fn overlay(w: Ws) -> impl IntoElement {
         let Some(ed) = e.editing.get_untracked() else { return view() };
         let ticks = dynamic(move || {
             let now = e.buffers.get();
-            let mut row = view().flex_row().flex_wrap().gap(px(sp::SM)).test_id("logcat-edit-buffers");
+            let mut row = view().flex_row().flex_wrap().gap_1p5().test_id("logcat-edit-buffers");
             for b in crate::devices::adb_tab::BUFFERS {
                 let on = now.iter().any(|x| x == b);
                 row = row.child(
                     row_btn()
-                        .gap(px(sp::XS))
-                        .px(px(sp::SM))
-                        .py(px(sp::XS))
+                        .gap_1()
+                        .px_1p5()
+                        .py_1()
                         .label(format!("Read the {b} buffer"))
                         .test_id(&format!("logcat-edit-buffer-{b}"))
                         .on_press(move || {
@@ -211,7 +211,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
         let was2 = ed.was.clone();
         let card = dialog_surface(CARD_W)
             .p(px(CARD_PAD))
-            .gap(px(sp::LG))
+            .gap_2p5()
             .test_id("logcat-edit")
             .on_press(|| {})
             .child(ui("Edit Logcat").text_size(px(font::TITLE)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
@@ -223,8 +223,8 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .child(
                 view()
                     .flex_row()
-                    .gap(px(sp::MD))
-                    .pt(px(sp::XS))
+                    .gap_2()
+                    .pt_1()
                     .child(spacer())
                     .child(crate::devices::tab::button("Cancel", "logcat-edit-cancel", false, move || cancel(w)))
                     .child(dynamic(move || {

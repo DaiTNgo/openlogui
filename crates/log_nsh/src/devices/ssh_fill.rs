@@ -82,13 +82,13 @@ pub(super) fn host_suggestions(w: Ws, name: &str) -> Option<View> {
         return None;
     }
     let n = name.to_string();
-    Some(view().pt(px(sp::SM)).child(dynamic(move || {
+    Some(view().pt_1p5().child(dynamic(move || {
         let Some(d) = settings::draft(w, &n) else { return view() };
         let typed = d.host.trim().to_lowercase();
         let matching: Vec<&ssh_config::HostFill> = fills.iter().filter(|f| typed.is_empty() || f.alias.to_lowercase().contains(&typed)).collect();
-        let mut col = view().gap(px(sp::XS));
+        let mut col = view().gap_1();
         if !matching.is_empty() {
-            let mut chips = view().flex_row().flex_wrap().items_center().gap(px(sp::SM)).test_id("set-host-suggestions");
+            let mut chips = view().flex_row().flex_wrap().items_center().gap_1p5().test_id("set-host-suggestions");
             chips = chips.child(ui("From ~/.ssh/config").text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())));
             for f in matching.iter().take(SUGGESTED) {
                 let (n2, f2) = (n.clone(), (*f).clone());
@@ -121,7 +121,7 @@ pub(super) fn key_row(w: Ws, name: &str, key_field: View) -> View {
 /// [`key_row`] with `prefix` for the ids of its buttons (`set-key-browse`), for a second key field on the page.
 pub(super) fn key_row_in(w: Ws, name: &str, prefix: &str, key_field: View) -> View {
     let a = name.to_string();
-    let mut row = view().flex_row().items_end().gap(px(sp::MD)).child(key_field).child(super::tab::button("Browse…", &format!("{prefix}-key-browse"), false, move || browse_key(w, &a)));
+    let mut row = view().flex_row().items_end().gap_2().child(key_field).child(super::tab::button("Browse…", &format!("{prefix}-key-browse"), false, move || browse_key(w, &a)));
     let keys = ssh_config::config_identity_files();
     if !keys.is_empty() {
         let b = name.to_string();
@@ -133,7 +133,7 @@ pub(super) fn key_row_in(w: Ws, name: &str, prefix: &str, key_field: View) -> Vi
 /// "Use only this key": its field with Browse… (a `.pub` file, the dialog starting at `~/.ssh`).
 pub(super) fn preferred_key_row(w: Ws, name: &str, key_field: View) -> View {
     let a = name.to_string();
-    view().flex_row().items_end().gap(px(sp::MD)).child(key_field).child(super::tab::button("Browse…", "set-preferred-key-browse", false, move || browse_into(w, &a, "Public key", |d, p| d.preferred_key = p)))
+    view().flex_row().items_end().gap_2().child(key_field).child(super::tab::button("Browse…", "set-preferred-key-browse", false, move || browse_into(w, &a, "Public key", |d, p| d.preferred_key = p)))
 }
 
 fn browse_key(w: Ws, name: &str) {

@@ -185,7 +185,7 @@ pub fn strip(w: Ws, name: String) -> View {
             return view();
         }
         let Some(d) = w.dev.get(&n) else { return view() };
-        let mut v = view().gap(px(sp::XS)).px(px(sp::LG)).py(px(sp::SM)).bg(rgb(pal::CHROME.get())).border_b(px(1.0)).border_color(rgb(pal::LINE.get())).flex_none().test_id("dev-forwards");
+        let mut v = view().gap_1().px_2p5().py_1p5().bg(rgb(pal::CHROME.get())).border_b(px(1.0)).border_color(rgb(pal::LINE.get())).flex_none().test_id("dev-forwards");
         v = v.child(ui("Port forwards").text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())));
         for f in d.forwards.iter() {
             v = v.child(rule_row(w, &n, f));
@@ -208,7 +208,7 @@ pub fn switch_cell(w: Ws, name: &str, rule_id: &str) -> View {
     view()
         .flex_row()
         .items_center()
-        .gap(px(sp::MD))
+        .gap_2()
         .cursor_pointer()
         .test_id(&format!("fwd-{rule_id}-switch"))
         .on_press(move || toggle(w, &nt, &idt))
@@ -219,5 +219,5 @@ pub fn switch_cell(w: Ws, name: &str, rule_id: &str) -> View {
 /// One rule: its switch and state, and its summary.
 pub fn rule_row(w: Ws, name: &str, f: &Forward) -> View {
     let summary = if f.label.trim().is_empty() { f.summary() } else { format!("{} · {}", f.label.trim(), f.summary()) };
-    view().flex_row().items_center().gap(px(sp::LG)).test_id(&format!("fwd-{}", f.id)).child(switch_cell(w, name, &f.id)).child(mono(summary).text_size(px(font::SM)).text_color(rgb(pal::FG.get())).truncate())
+    view().flex_row().items_center().gap_2p5().test_id(&format!("fwd-{}", f.id)).child(switch_cell(w, name, &f.id)).child(mono(summary).text_size(px(font::SM)).text_color(rgb(pal::FG.get())).truncate())
 }

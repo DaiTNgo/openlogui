@@ -755,7 +755,7 @@ fn hidden_section(w: Ws) -> View {
         }
         let shown = open.get();
         let head = text_btn(format!("{} Hidden by the Scope ({})", if shown { "▾" } else { "▸" }, patterns.len()), "patterns-hidden", move || open.update(|o| *o = !*o));
-        let mut col = view().flex_col().border_t(px(1.0)).border_color(rgb(pal::LINE_SOFT.get())).px(px(sp::MD)).py(px(sp::XS)).child(head);
+        let mut col = view().flex_col().border_t(px(1.0)).border_color(rgb(pal::LINE_SOFT.get())).px_2().py_1().child(head);
         if shown {
             for (i, p) in patterns.into_iter().enumerate() {
                 let (text, again) = (p.text(), p.clone());
@@ -765,7 +765,7 @@ fn hidden_section(w: Ws) -> View {
                         .h(px(size::ROW_H))
                         .flex_row()
                         .items_center()
-                        .gap(px(sp::SM))
+                        .gap_1p5()
                         .label(text.clone())
                         .test_id(&format!("patterns-hidden-{i}"))
                         .child(scroll().horizontal().scrollbar(false).flex_1().min_w(px(0.0)).child(mono(text).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())).flex_none()))
@@ -866,13 +866,13 @@ fn values_panel(w: Ws, tab: Tab) -> View {
         let head = view()
             .flex_row()
             .items_center()
-            .gap(px(sp::SM))
-            .px(px(sp::MD))
+            .gap_1p5()
+            .px_2()
             .h(px(size::ROW_H))
             .child(ui("Values behind ∅").text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get())))
             .child(mono(v.text.clone()).flex_1().min_w(px(0.0)).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())))
             .child(close);
-        let mut body = view().flex_col().px(px(sp::MD)).pb(px(sp::SM)).gap(px(sp::XS));
+        let mut body = view().flex_col().px_2().pb_1p5().gap_1();
         match &v.values {
             None => body = body.child(ui("Reading the lines…").text_color(rgb(pal::FAINT.get())).test_id("patterns-values-reading")),
             Some(vals) => {
@@ -897,7 +897,7 @@ fn values_panel(w: Ws, tab: Tab) -> View {
                         col = col.child(
                             pressable()
                                 .flex_row()
-                                .gap(px(sp::SM))
+                                .gap_1p5()
                                 .label("Copy this value")
                                 .test_id(&format!("patterns-value-{n}-{k}"))
                                 .on_press(move || {
@@ -997,7 +997,7 @@ fn head(w: Ws, tab: Tab) -> View {
         let Some(s) = s else { return view() };
         let msg = if s.capped { Some(format!("Stopped at {} patterns: this log has too many distinct messages", grouped(MAX_PATTERNS))) } else { s.notice.map(str::to_string) };
         match msg {
-            Some(m) => view().px(px(sp::MD)).pb(px(sp::XS)).child(ui(m).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())).test_id("patterns-notice")),
+            Some(m) => view().px_2().pb_1().child(ui(m).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())).test_id("patterns-notice")),
             None => view(),
         }
     });
@@ -1023,20 +1023,20 @@ fn head(w: Ws, tab: Tab) -> View {
     view()
         .flex_none()
         .flex_col()
-        .child(view().flex_none().h(px(size::ROW_H + 2.0)).flex_row().items_center().gap(px(sp::SM)).px(px(sp::MD)).child(since).child(since_menu).child(only_new))
+        .child(view().flex_none().h(px(size::ROW_H + 2.0)).flex_row().items_center().gap_1p5().px_2().child(since).child(since_menu).child(only_new))
         .child(
             view()
                 .flex_none()
                 .h(px(size::ROW_H + 6.0))
                 .flex_row()
                 .items_center()
-                .gap(px(sp::SM))
-                .px(px(sp::MD))
+                .gap_1p5()
+                .px_2()
                 .child(find)
                 .child(main)
                 .child(focus),
         )
-        .child(view().flex_none().flex_row().items_center().px(px(sp::MD)).pb(px(sp::XS)).child(summary))
+        .child(view().flex_none().flex_row().items_center().px_2().pb_1().child(summary))
         .child(notice)
 }
 
@@ -1084,8 +1084,8 @@ fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Memo<Rc<Vec<u
         .flex_none()
         .flex_row()
         .items_center()
-        .gap(px(sp::SM))
-        .px(px(sp::MD))
+        .gap_1p5()
+        .px_2()
         .border_b(px(1.0))
         .border_color(rgb(pal::LINE_SOFT.get()))
         .child(sort_title(tab, "Count", Some(Sort::Count), COUNT_W, "patterns-sort-count"))
@@ -1120,17 +1120,17 @@ fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Memo<Rc<Vec<u
         } else {
             "No pattern in the counted lines."
         };
-        view().p(px(sp::LG)).child(ui(text).text_color(rgb(pal::FAINT.get())).test_id("patterns-empty"))
+        view().p_2p5().child(ui(text).text_color(rgb(pal::FAINT.get())).test_id("patterns-empty"))
     }))
     .flex_1()
     .min_h(px(0.0));
     // The chip is inside what the pointer is over, so it can be reached without the order moving.
     let chip = when(move || stale.get(), move || {
-        view().absolute().top(px(size::ROW_H + 4.0)).right(px(sp::LG)).child(
+        view().absolute().top(px(size::ROW_H + 4.0)).right_2p5().child(
             pressable()
                 .label("The list has changed under the pointer: sort it again")
                 .test_id("patterns-resort")
-                .px(px(sp::MD))
+                .px_2()
                 .h(px(size::BADGE_H))
                 .rounded_md()
                 .bg(rgb(pal::ACCENT_SOFT.get()))
@@ -1213,7 +1213,7 @@ fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool) -> View {
     let first_row = it.counted.first;
     let first_line: Signal<Option<String>> = signal(None);
     let fallback = it.text.clone();
-    let tooltip = view().px(px(sp::MD)).py(px(sp::XS)).rounded_md().bg(rgb(pal::FG.get())).max_w(px(720.0)).test_id("patterns-first-line").child(dynamic(move || {
+    let tooltip = view().px_2().py_1().rounded_md().bg(rgb(pal::FG.get())).max_w(px(720.0)).test_id("patterns-first-line").child(dynamic(move || {
         let text = first_line.get().unwrap_or_else(|| fallback.clone());
         mono(text).text_size(px(font::SM)).text_color(rgb(pal::BG.get()))
     }));
@@ -1221,7 +1221,7 @@ fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool) -> View {
         .w(px(COUNT_W))
         .flex_none()
         .flex_row()
-        .gap(px(sp::XS))
+        .gap_1()
         .items_center()
         .child(mono(grouped(it.counted.count)).text_size(px(font::SM)))
         .child(mono(share(it.counted.count, total)).text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())));
@@ -1251,10 +1251,10 @@ fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool) -> View {
                 .min_w(px(160.0))
                 .flex_row()
                 .items_center()
-                .gap(px(sp::SM))
+                .gap_1p5()
                 .child(chip_text(&it.text, i, move |k| open_values_at(w, tab, id, Some(k))))
                 .child(when(move || new, move || {
-                    ui("New").flex_none().px(px(sp::SM)).rounded_md().bg(rgb(pal::ACCENT_SOFT.get())).text_size(px(font::CAP)).text_color(rgb(pal::ACCENT.get())).test_id(&format!("patterns-new-{i}"))
+                    ui("New").flex_none().px_1p5().rounded_md().bg(rgb(pal::ACCENT_SOFT.get())).text_size(px(font::CAP)).text_color(rgb(pal::ACCENT.get())).test_id(&format!("patterns-new-{i}"))
                 }))
                 .child(place),
         )

@@ -146,7 +146,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
         let renaming = matches!(ask, Some(Ask::Rename(_)));
         let mut card = dialog_surface(CARD_W)
             .p(px(CARD_PAD))
-            .gap(px(sp::LG))
+            .gap_2p5()
             .test_id("space-ask")
             .on_press(|| {})
             .child(ui(title).text_size(px(font::TITLE)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())));
@@ -157,7 +157,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             card = card.child(
                 input()
                     .h(px(size::SMALL_BAR_H))
-                    .px(px(sp::MD))
+                    .px_2()
                     .rounded_md()
                     .border_1()
                     .border_color(rgb(pal::ACCENT_BORDER.get()))
@@ -187,8 +187,8 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                     .flex_row()
                     .flex_wrap()
                     .justify_end()
-                    .gap(px(sp::MD))
-                    .pt(px(sp::XS))
+                    .gap_2()
+                    .pt_1()
                     .child(crate::devices::tab::button("Keep their formats", "space-ask-keep", true, move || cancel(w)))
                     .child(crate::devices::tab::button(format!("Use {} for every file", choice_name(choice)), "space-ask-every", false, move || use_every(w))),
             );
@@ -205,7 +205,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
         }
         let go_btn = view()
             .h(px(size::ROW_H))
-            .px(px(sp::XL))
+            .px_3()
             .items_center()
             .justify_center()
             .rounded_md()
@@ -217,8 +217,8 @@ pub fn overlay(w: Ws) -> impl IntoElement {
         card = card.child(
             view()
                 .flex_row()
-                .gap(px(sp::MD))
-                .pt(px(sp::XS))
+                .gap_2()
+                .pt_1()
                 .child(spacer())
                 .child(crate::devices::tab::button("Cancel", "space-ask-cancel", false, move || cancel(w)))
                 .child(go_btn),

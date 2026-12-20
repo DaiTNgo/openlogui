@@ -393,7 +393,7 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
                     Some(t) => view()
                         .flex_row()
                         .items_center()
-                        .gap(px(crate::kit::sp::XS))
+                        .gap_1()
                         .child(view().w(px(6.0)).h(px(6.0)).rounded(px(3.0)).bg(rgb(pal::ERROR.get())).test_id("ruler-lens-error-dot"))
                         .child(crate::kit::ui(t.clone()).text_size(px(crate::kit::font::XS)).text_color(rgb(pal::FG.get())))
                         .test_id("ruler-lens-error"),

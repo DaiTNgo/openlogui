@@ -113,7 +113,7 @@ pub fn body(w: Ws) -> View {
         }
     });
     view().flex_1().min_h(px(0.0)).bg(rgb(pal::BG.get())).test_id("inspector").child(time_band(w)).child(process_band(w)).child(scroll().flex_1().min_h(px(0.0)).element_ref(&scroller).child(dynamic(move || {
-        let body = view().pt(px(sp::LG)).pb(px(sp::LG)).pr(px(sp::XL2));
+        let body = view().pt_2p5().pb_2p5().pr_3p5();
         let Some((_, rows)) = block.get() else {
             rows_shown.borrow_mut().clear();
             return body.pl(px(GUTTER_W)).child(text("Click a line to see all of its text here.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::FAINT.get())));
@@ -160,7 +160,7 @@ pub fn body(w: Ws) -> View {
                             .select_none()
                             .flex_none()
                             .w(px(GUTTER_W))
-                            .pr(px(sp::LG))
+                            .pr_2p5()
                             .pt(px(NUMBER_BASELINE))
                             .text_right()
                             .text_size(px(font::CAP))
@@ -281,7 +281,7 @@ fn time_band(w: Ws) -> View {
             return view();
         }
         rows.into_iter().fold(
-            view().flex_none().gap(px(1.0)).px(px(sp::MD)).py(px(sp::SM)).bg(rgb(pal::CHROME.get())).border_b(px(1.0)).border_color(rgb(pal::LINE.get())).test_id("time-band"),
+            view().flex_none().gap(px(1.0)).px_2().py_1p5().bg(rgb(pal::CHROME.get())).border_b(px(1.0)).border_color(rgb(pal::LINE.get())).test_id("time-band"),
             |v, s| v.child(band_row(w, s)),
         )
     }))
@@ -302,8 +302,8 @@ fn process_band(w: Ws) -> View {
         let Some(name) = w.live.info.with(|m| m.get(&sp.id).and_then(|i| crate::live::ui::process_name(i, &r.source, &pid))) else { return view() };
         view()
             .flex_none()
-            .px(px(sp::MD))
-            .py(px(sp::XS))
+            .px_2()
+            .py_1()
             .bg(rgb(pal::CHROME.get()))
             .border_b(px(1.0))
             .border_color(rgb(pal::LINE.get()))
@@ -312,8 +312,8 @@ fn process_band(w: Ws) -> View {
                 view()
                     .flex_row()
                     .items_center()
-                    .gap(px(sp::XL))
-                    .px(px(sp::SM))
+                    .gap_3()
+                    .px_1p5()
                     .child(ui("Process").flex_1().min_w(px(0.0)).truncate().font_family(SANS).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())))
                     .child(mono(format!("{pid} · {name}")).text_size(px(font::SM)).text_color(rgb(pal::FG2.get())).test_id("process-band-value")),
             )
@@ -327,8 +327,8 @@ fn band_row(w: Ws, s: Since) -> View {
     let row = view()
         .flex_row()
         .items_center()
-        .gap(px(sp::XL))
-        .px(px(sp::SM))
+        .gap_3()
+        .px_1p5()
         .py(px(1.0))
         .rounded_md()
         .test_id(id)

@@ -32,9 +32,9 @@ fn section(title: &'static str, rows: Vec<View>) -> View {
     let heading = view()
         .flex_row()
         .items_center()
-        .gap(px(sp::XL))
-        .px(px(sp::XL))
-        .pb(px(sp::SM))
+        .gap_3()
+        .px_3()
+        .pb_1p5()
         .child(ui(title).text_size(px(font::CAP)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FAINT.get())))
         .child(view().flex_1().h(px(1.0)).bg(rgb(pal::LINE.get())));
     rows.into_iter().fold(view().child(heading), |v, r| v.child(r))
@@ -44,8 +44,8 @@ fn section(title: &'static str, rows: Vec<View>) -> View {
 fn entry(glyph: &'static str, name: &'static str, hint: Option<&'static str>, key: Option<String>, id: &'static str, press: impl Fn() + 'static) -> View {
     let mut row = row_btn()
         .w_full()
-        .gap(px(sp::XL))
-        .px(px(sp::XL))
+        .gap_3()
+        .px_3()
         .py(px(ROW_PY))
         .rounded_lg()
         .label(name)
@@ -65,22 +65,22 @@ fn entry(glyph: &'static str, name: &'static str, hint: Option<&'static str>, ke
 
 /// A dark tooltip of one line.
 pub(crate) fn tip(t: impl Into<SharedString>) -> View {
-    view().px(px(sp::MD)).py(px(sp::XS)).rounded_md().bg(rgb(pal::FG.get())).child(ui(t.into()).text_size(px(font::SM)).text_color(rgb(pal::BG.get())))
+    view().px_2().py_1().rounded_md().bg(rgb(pal::FG.get())).child(ui(t.into()).text_size(px(font::SM)).text_color(rgb(pal::BG.get())))
 }
 
 pub fn start_page(w: Ws) -> View {
     let title = view()
         .flex_row()
         .items_center()
-        .gap(px(sp::XXL))
-        .px(px(sp::XL))
+        .gap_4()
+        .px_3()
         .child(icon(DROP_ICON, HERO_ICON_SIZE).text_color(rgb(pal::ACCENT.get())))
         .child(
             view()
                 .flex_1()
                 .min_w(px(0.0))
                 .child(text("Open a log to begin").font_family(SANS).text_size(px(font::HERO)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
-                .child(ui("Files on this computer or on a server. Each open becomes a Log Space on the left.").mt(px(sp::XS)).text_size(px(font::LG)).text_color(rgb(pal::MUTED.get()))),
+                .child(ui("Files on this computer or on a server. Each open becomes a Log Space on the left.").mt_1().text_size(px(font::LG)).text_color(rgb(pal::MUTED.get()))),
         );
     let open = section(
         "OPEN",
@@ -88,8 +88,8 @@ pub fn start_page(w: Ws) -> View {
             entry(ic::FILE, "Open Files…", None, Some(key_label("mod+o")), "start-open-files", move || w.open_picker()),
             entry(ic::FOLDER, "Open Folder…", None, None, "start-open-folder", move || w.open_folder()),
             view()
-                .px(px(sp::XL))
-                .pt(px(sp::SM))
+                .px_3()
+                .pt_1p5()
                 .child(ui("Drop log files or a folder anywhere in this window").text_size(px(font::MONO)).text_color(rgb(pal::MUTED.get())))
                 .child(ui(".log, .txt, .gz and .zip · files are read where they are, never changed").text_size(px(font::SM)).text_color(rgb(pal::FAINT.get()))),
         ],

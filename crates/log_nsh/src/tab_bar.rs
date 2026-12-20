@@ -103,7 +103,7 @@ pub fn tab_bar(w: Ws) -> View {
                 .left(px(0.0))
                 .right(px(0.0))
                 .bottom(px(0.0))
-                .h(px(sp::XXS))
+                .h_0p5()
                 .bg(rgb(pal::LINE_SOFT.get()))
                 .pointer_events(PointerEvents::None)
                 .test_id("loading-bar")
@@ -175,9 +175,9 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
         let mut tab = view()
             .flex_row()
             .items_center()
-            .gap(px(sp::SM))
-            .pl(px(sp::XL))
-            .pr(px(sp::MD))
+            .gap_1p5()
+            .pl_3()
+            .pr_2()
             .flex_none()
             .cursor_pointer()
             .bg(rgb(if on { pal::BG.get() } else { pal::CHROME.get() }))
@@ -202,12 +202,12 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
     let strip = scroll().horizontal().scrollbar(false).flex_shrink(1.0).min_w(px(0.0)).h_full().test_id("tabbar-scroll").child(row);
     let mut bar = view().flex_1().min_w(px(0.0)).flex_row().items_stretch().child(strip);
     if (!msg.is_empty() && msg != "No Log Space") || loading.is_some() {
-        let mut status_slot = view().flex_none().flex_row().items_center().gap(px(sp::SM)).px(px(sp::XL));
+        let mut status_slot = view().flex_none().flex_row().items_center().gap_1p5().px_3();
         if loading.is_some() {
             status_slot = status_slot.child(
                 view()
-                    .w(px(sp::SM))
-                    .h(px(sp::SM))
+                    .w_1p5()
+                    .h_1p5()
                     .flex_none()
                     .rounded_full()
                     .bg(rgb(pal::ACCENT.get())),
@@ -233,7 +233,7 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
     // An Agent Tab shows: its view can go to the user's tab.
     if let Some(view_id) = shown.and_then(|i| all.get(i)).filter(|(_, t)| !t.is_user()).map(|(_, t)| t.view) {
         bar = bar.child(spacer()).child(
-            view().flex_none().flex_row().items_center().px(px(sp::MD)).tooltip(tip("Copy this Agent Tab's Filter, Time Range, Search and columns to your tab of this Log Space")).child(text_btn(
+            view().flex_none().flex_row().items_center().px_2().tooltip(tip("Copy this Agent Tab's Filter, Time Range, Search and columns to your tab of this Log Space")).child(text_btn(
                 "Apply to my view",
                 "apply-to-my-view",
                 move || w.apply_to_my_view(view_id),
@@ -279,9 +279,9 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<u32
     let mut tab = view()
         .flex_row()
         .items_center()
-        .gap(px(sp::SM))
-        .pl(px(sp::XL))
-        .pr(px(sp::MD))
+        .gap_1p5()
+        .pl_3()
+        .pr_2()
         .flex_none()
         .relative()
         .cursor_pointer()
@@ -409,11 +409,11 @@ fn sign_slot(sign: Memo<Option<Sign>>, part: Option<usize>, mark: u32, key: &str
                     v = v.child(
                         view()
                             .absolute()
-                            .top(px(-sp::SM))
-                            .right(px(-sp::SM))
+                            .top(px(-6.0)) // token-ok: negative offset
+                            .right(px(-6.0)) // token-ok: negative offset
                             .min_w(px(size::ICON_SM))
                             .h(px(size::ICON_SM))
-                            .px(px(sp::XXS))
+                            .px_0p5()
                             .flex_row()
                             .items_center()
                             .justify_center()
@@ -476,9 +476,9 @@ fn group_chip(w: Ws, g: &AgentGroup, count: usize, color: u32, lit: bool) -> Vie
     view()
         .flex_row()
         .items_center()
-        .gap(px(sp::SM))
-        .pl(px(sp::LG))
-        .pr(px(sp::XS))
+        .gap_1p5()
+        .pl_2p5()
+        .pr_1()
         .flex_none()
         .relative()
         .cursor_pointer()

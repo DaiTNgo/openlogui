@@ -460,7 +460,7 @@ fn names_panel(w: Ws, now: IntoNow) -> View {
     let body = dynamic(move || {
         let paths = Rc::new(local_named(w));
         let into_new = now.id.get().is_none();
-        let mut v = view().py(px(sp::XXS)).gap(px(sp::XS));
+        let mut v = view().py_0p5().gap_1();
         if paths.is_empty() {
             return v;
         }
@@ -471,14 +471,14 @@ fn names_panel(w: Ws, now: IntoNow) -> View {
             view()
                 .flex_row()
                 .items_center()
-                .gap(px(sp::MD))
+                .gap_2()
                 .min_w(px(0.0))
                 .child(
                     input()
                         .w(px(w_px))
                         .flex_none()
                         .h(px(size::BTN))
-                        .px(px(sp::SM))
+                        .px_1p5()
                         .rounded_md()
                         .border_1()
                         .border_color(move || rgb(if v1().bad { pal::ERROR_EDGE.get() } else { pal::LINE.get() }))
@@ -514,7 +514,7 @@ fn names_panel(w: Ws, now: IntoNow) -> View {
                         .flex_none()
                         .flex_row()
                         .items_center()
-                        .px(px(sp::SM))
+                        .px_1p5()
                         .rounded_md()
                         .border_1()
                         .border_color(rgb(pal::LINE.get()))
@@ -541,7 +541,7 @@ fn names_panel(w: Ws, now: IntoNow) -> View {
                 .items_center()
                 .child(label(if i == 0 { if paths.len() > 1 { "File names" } else { "File name" } } else { "" }))
                 .child(field(value, FILE_NAME_W, Some(NAME_NOTE_W), format!("pk-name-{i}"), "File name", on))
-                .child(mono(picker::tilde(path)).flex_1().min_w(px(0.0)).ml(px(sp::MD)).truncate().text_size(px(font::CAP)).text_color(rgb(pal::GHOST.get())));
+                .child(mono(picker::tilde(path)).flex_1().min_w(px(0.0)).ml_2().truncate().text_size(px(font::CAP)).text_color(rgb(pal::GHOST.get())));
             v = v.child(row);
         }
         v
@@ -614,14 +614,14 @@ pub fn pop_menu(w: Ws, which: &'static str, left: f32, id: &str, items: Vec<Opt>
         // Out of the row's flow: a closed menu adds no gap beside the buttons.
         return view().absolute();
     }
-    let mut m = view().absolute().left(px(left)).bottom(px(MENU_BOTTOM)).w(px(MENU_W)).py(px(sp::XS)).rounded_lg().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).test_id(id);
+    let mut m = view().absolute().left(px(left)).bottom(px(MENU_BOTTOM)).w(px(MENU_W)).py_1().rounded_lg().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).test_id(id);
     for o in items {
         let row = view()
             .h(px(size::SMALL_BAR_H))
             .flex_row()
             .items_center()
-            .gap(px(sp::MD))
-            .px(px(sp::LG))
+            .gap_2()
+            .px_2p5()
             .test_id(&o.id)
             .child(view().w(px(size::ICON_SM)).child(ui(if o.on { "✓" } else { "" }).text_color(rgb(pal::ACCENT.get()))))
             .child(ui(o.label.clone()).text_size(px(font::MD)).text_color(rgb(if o.ok { pal::FG.get() } else { pal::GHOST.get() })))
@@ -679,8 +679,8 @@ pub fn go_button(label: &str, id: &str, can: bool, go: impl Fn() + 'static) -> V
         .flex_row()
         .items_center()
         .justify_center()
-        .gap(px(sp::SM))
-        .px(px(sp::XL))
+        .gap_1p5()
+        .px_3()
         .rounded_md()
         .cursor_pointer()
         .border_1()
@@ -706,7 +706,7 @@ pub fn options_button(w: Ws) -> View {
         .flex_none()
         .flex_row()
         .items_center()
-        .gap(px(sp::XS))
+        .gap_1()
         .px(px(TIGHT_PAD))
         .rounded_md()
         .border_1()
@@ -730,8 +730,8 @@ pub fn foot(sentence: View, buttons: Vec<View>, menus: Vec<View>) -> View {
         .flex_none()
         .flex_row()
         .items_center()
-        .gap(px(sp::LG))
-        .px(px(sp::XL2))
+        .gap_2p5()
+        .px_3p5()
         .border_t(px(1.0))
         .border_color(rgb(pal::LINE_SOFT.get()))
         .bg(rgb(pal::DOCK.get()))
@@ -747,7 +747,7 @@ pub fn foot(sentence: View, buttons: Vec<View>, menus: Vec<View>) -> View {
 }
 
 pub fn sentence(parts: Vec<View>) -> View {
-    let mut v = view().flex_row().items_center().gap(px(sp::XS)).min_w(px(0.0)).overflow_hidden();
+    let mut v = view().flex_row().items_center().gap_1().min_w(px(0.0)).overflow_hidden();
     for p in parts {
         v = v.child(p);
     }
@@ -838,7 +838,7 @@ fn local_options(w: Ws) -> View {
         ])
     });
     let into = dynamic(move || seg(local_into_opts(w, now, true).into_iter().filter(|x| x.ok).take(4).map(|x| (if x.id.ends_with("-new") { "New Log Space".to_string() } else { x.label }, x.on, x.id, x.pick)).collect()));
-    view().gap(px(sp::SM)).child(orow("Read", read)).child(orow("Into", into)).child(names_panel(w, now))
+    view().gap_1p5().child(orow("Read", read)).child(orow("Into", into)).child(names_panel(w, now))
 }
 
 /// Opens `paths` into the Static Log Space `into`, or as a new one (the
@@ -934,8 +934,8 @@ fn row(glyph: &'static str, glyph_c: u32, name: String, sub: String, meta: Strin
     row_btn()
         .h(px(size::FIELD_H))
         .flex_none()
-        .gap(px(sp::MD))
-        .px(px(sp::XL2))
+        .gap_2()
+        .px_3p5()
         .child(icon(glyph, size::ICON).text_color(rgb(glyph_c)))
         .child(mono(name).max_w(px(ROW_NAME_MAX_W)).truncate().text_size(px(font::MD)).text_color(rgb(pal::FG.get())))
         .child(mono(sub).flex_1().truncate().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())))
@@ -944,7 +944,7 @@ fn row(glyph: &'static str, glyph_c: u32, name: String, sub: String, meta: Strin
 
 /// A heading of the list (the folder listed, Recent, Devices).
 pub fn head(t: String) -> View {
-    view().h(px(size::ROW_H)).flex_none().justify_end().pb(px(sp::TINY)).px(px(sp::XL2)).child(ui(t).text_size(px(font::CAP)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FAINT.get())))
+    view().h(px(size::ROW_H)).flex_none().justify_end().pb_1().px_3p5().child(ui(t).text_size(px(font::CAP)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FAINT.get())))
 }
 
 /// A file of this Mac in the list: ticked by a press; off (dimmed) when it cannot be followed.
@@ -956,8 +956,8 @@ fn file_row(w: Ws, glyph: &'static str, name: String, tip: String, size: u64, on
         .flex_none()
         .flex_row()
         .items_center()
-        .gap(px(sp::MD))
-        .px(px(sp::XL2))
+        .gap_2()
+        .px_3p5()
         .bg(rgb(if on { pal::SELECTED.get() } else { pal::BG.get() }))
         .opacity(if ok { 1.0 } else { 0.5 })
         .test_id(&id)
@@ -982,9 +982,9 @@ fn trail() -> View {
 fn local_list(w: Ws) -> View {
     let pk_ticked = w.pk.ticked;
     let o = w.pk.opt;
-    let mut v = view().py(px(sp::XS));
+    let mut v = view().py_1();
     match w.pk_listing() {
-        Err(e) => v.child(view().p(px(sp::XL2)).child(text(format!("Can't read this folder: {e}")).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::ERROR.get())))),
+        Err(e) => v.child(view().p_3p5().child(text(format!("Can't read this folder: {e}")).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::ERROR.get())))),
         Ok((dir, pat, entries)) => {
             let follow = o.follow_local.get();
             // The folder listed, and the pattern that filters it: always, with
@@ -994,7 +994,7 @@ fn local_list(w: Ws) -> View {
                 v = v.child(up);
             }
             if entries.is_empty() {
-                v = v.child(view().px(px(sp::XL2)).py(px(sp::MD)).child(ui("Nothing here matches.").text_size(px(font::MONO)).text_color(rgb(pal::FAINT.get()))));
+                v = v.child(view().px_3p5().py_2().child(ui("Nothing here matches.").text_size(px(font::MONO)).text_color(rgb(pal::FAINT.get()))));
             }
             let ticked = pk_ticked.get();
             let zips = o.zips.get();
@@ -1071,8 +1071,8 @@ fn local_list(w: Ws) -> View {
                 );
                 match opened {
                     None => {}
-                    Some(None) => v = v.child(view().pl(px(ENTRY_NOTE_INDENT)).py(px(sp::XS)).child(ui(format!("Reading {}…", e.name)).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())))),
-                    Some(Some(Err(err))) => v = v.child(view().pl(px(ENTRY_NOTE_INDENT)).py(px(sp::XS)).child(ui(format!("Can't read {}: {err}", e.name)).text_size(px(font::SM)).text_color(rgb(pal::ERROR.get())))),
+                    Some(None) => v = v.child(view().pl(px(ENTRY_NOTE_INDENT)).py_1().child(ui(format!("Reading {}…", e.name)).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())))),
+                    Some(Some(Err(err))) => v = v.child(view().pl(px(ENTRY_NOTE_INDENT)).py_1().child(ui(format!("Can't read {}: {err}", e.name)).text_size(px(font::SM)).text_color(rgb(pal::ERROR.get())))),
                     Some(Some(Ok(inside))) => {
                         for (entry, size) in inside {
                             let on = picked.iter().any(|(a, x)| *a == e.path && *x == entry);
@@ -1087,7 +1087,7 @@ fn local_list(w: Ws) -> View {
                                 }
                                 o.entries.set(t);
                             };
-                            v = v.child(view().flex_row().items_center().pl(px(sp::XXXL)).child(file_row(w, ic::FILE, entry.clone(), String::new(), size, on, true, format!("pk-entry-{entry}"), tick).flex_1()).child(trail()));
+                            v = v.child(view().flex_row().items_center().pl_5().child(file_row(w, ic::FILE, entry.clone(), String::new(), size, on, true, format!("pk-entry-{entry}"), tick).flex_1()).child(trail()));
                         }
                     }
                 }
@@ -1144,7 +1144,7 @@ fn start_list(w: Ws) -> View {
     let Ws { recent, .. } = w;
     let pk_field = w.pk.field;
     let o = w.pk.opt;
-    let mut v = view().py(px(sp::XS));
+    let mut v = view().py_1();
     // This computer's section: the Open / Follow switch (which "Browse this Mac…" obeys
     // too), the Terminal, "Follow a browser…" and the system's open dialog.
     let this_part = move || -> View {
@@ -1155,7 +1155,7 @@ fn start_list(w: Ws) -> View {
         ]);
         view()
             .child(head(crate::os_words::this_computer_here().into()))
-            .child(view().px(px(sp::XL2)).py(px(sp::XS)).child(switch))
+            .child(view().px_3p5().py_1().child(switch))
             .child(row(ic::TERMINAL, pal::HINT.get(), "Terminal…".into(), "a shell in a new Log Space: what its commands print is the log".into(), String::new()).test_id("pk-terminal").on_press(move || {
                 w.close_picker();
                 crate::live::terminal::make(w);
@@ -1196,7 +1196,7 @@ fn start_list(w: Ws) -> View {
                             .on_press(move || change_first(w, r2.clone()))
                             .child(more_dots(size::ICON).text_color(rgb(pal::HINT.get()))),
                     )
-                    .child(view().w(px(RECENT_VERB_W)).pr(px(sp::XL2)).items_end().child(ui(format!("{} ⏎", r.verb.label())).text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())))),
+                    .child(view().w(px(RECENT_VERB_W)).pr_3p5().items_end().child(ui(format!("{} ⏎", r.verb.label())).text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())))),
             );
         }
     }
@@ -1311,7 +1311,7 @@ fn quick_parts(q: &str) -> (String, String, u16, String) {
 /// Server. A password or a new host key is asked here once it connects.
 fn quick_list(w: Ws, q: &str) -> View {
     let o = w.pk.opt;
-    let mut v = view().py(px(sp::XS)).child(head("Quick Connect".into()));
+    let mut v = view().py_1().child(head("Quick Connect".into()));
     if !is_quick(w, q) {
         // The "Connect to" row keeps its place while the server is typed (ticket 20).
         v = v.child(row(ic::DEVICES, pal::GHOST.get(), "Connect to user@host".into(), String::new(), String::new()).test_id("pk-quick-go-off"));
@@ -1344,9 +1344,9 @@ fn quick_list(w: Ws, q: &str) -> View {
     }
     v.child(
         view()
-            .px(px(sp::XL2))
-            .pt(px(sp::SM))
-            .gap(px(sp::MD))
+            .px_3p5()
+            .pt_1p5()
+            .gap_2()
             .test_id("pk-quick-how")
             .child(orow("Sign in", sign_seg))
             .child(orow("Through", seg(jumps))),
@@ -1459,8 +1459,8 @@ fn field_bar(w: Ws) -> View {
         .flex_none()
         .flex_row()
         .items_center()
-        .gap(px(sp::LG))
-        .px(px(sp::XL2))
+        .gap_2p5()
+        .px_3p5()
         .border_b(px(1.0))
         .border_color(rgb(pal::LINE_SOFT.get()))
         // Back: up a folder, else to where the picker was before; it names where.
@@ -1472,8 +1472,8 @@ fn field_bar(w: Ws) -> View {
                 .flex_none()
                 .flex_row()
                 .items_center()
-                .gap(px(sp::XS))
-                .pl(px(sp::SM))
+                .gap_1()
+                .pl_1p5()
                 .pr(px(TIGHT_PAD))
                 .rounded_md()
                 .border_1()
@@ -1496,7 +1496,7 @@ fn field_bar(w: Ws) -> View {
                 .h(px(size::FIELD_H))
                 .flex_row()
                 .items_center()
-                .px(px(sp::LG))
+                .px_2p5()
                 .rounded_md()
                 .border_1()
                 .border_color(rgb(pal::LINE.get()))
@@ -1559,7 +1559,7 @@ fn picker_list(w: Ws) -> impl IntoElement {
         }
         // A Device: its folders over SFTP (`live::picker`).
         if !w.pk_local() {
-            return view().py(px(sp::XS)).child(crate::live::picker::body(w));
+            return view().py_1().child(crate::live::picker::body(w));
         }
         local_list(w)
     })
@@ -1586,7 +1586,7 @@ fn options_panel(w: Ws) -> impl IntoElement {
             return view();
         }
         let inner = untracked(|| if m == 1 { local_options(w) } else { crate::live::picker::options(w) });
-        view().flex_none().px(px(sp::XL2)).py(px(sp::LG)).border_t(px(1.0)).border_color(rgb(pal::LINE_SOFT.get())).test_id("pk-options-panel").child(inner)
+        view().flex_none().px_3p5().py_2p5().border_t(px(1.0)).border_color(rgb(pal::LINE_SOFT.get())).test_id("pk-options-panel").child(inner)
     })
 }
 

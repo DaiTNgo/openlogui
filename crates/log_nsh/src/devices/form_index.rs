@@ -179,8 +179,8 @@ impl Nav {
         view()
             .flex_none()
             .w(px(INDEX_W))
-            .px(px(sp::MD))
-            .py(px(sp::LG))
+            .px_2()
+            .py_2p5()
             .border_r(px(1.0))
             .border_color(rgb(pal::LINE.get()))
             .test_id(prefix)
@@ -188,7 +188,7 @@ impl Nav {
                 let _ = nav.0.built.get();
                 let Some(kind) = kind.get() else { return view() };
                 let listed = Rc::new(nav.listed(kind));
-                let mut col = view().gap(px(sp::XXS)).role(AccessibilityRole::Tablist).label("Sections");
+                let mut col = view().gap_0p5().role(AccessibilityRole::Tablist).label("Sections");
                 for pos in 0..listed.len() {
                     col = col.child(item(&nav, &listed, pos, prefix));
                 }

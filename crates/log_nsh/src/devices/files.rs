@@ -113,7 +113,7 @@ fn not_connected(name: &str) -> View {
     view()
         .flex_1()
         .test_id("dev-files-wait")
-        .child(text(format!("Files show once {name} is connected.")).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::FAINT.get())).p(px(sp::XL)))
+        .child(text(format!("Files show once {name} is connected.")).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::FAINT.get())).p_3())
 }
 
 fn footer(w: Ws, name: String) -> View {
@@ -128,7 +128,7 @@ fn footer(w: Ws, name: String) -> View {
             .test_id(id)
             .on_press(move || devs.update(&n2, |rt| rt.panel = p))
             .child(icon(path, size::ICON).text_color(move || rgb(if on2() { pal::ACCENT.get() } else { pal::MUTED.get() })))
-            .child(when(move || p == DPanel::Transfers && devs.rt_with(&n3, |rt| rt.running()) > 0, || view().absolute().top(px(sp::XXS)).right(px(sp::TINY)).w(px(XFER_DOT)).h(px(XFER_DOT)).rounded_full().bg(rgb(pal::ACCENT.get())).test_id("dev-xdot")))
+            .child(when(move || p == DPanel::Transfers && devs.rt_with(&n3, |rt| rt.running()) > 0, || view().absolute().top_0p5().right_0p5().w(px(XFER_DOT)).h(px(XFER_DOT)).rounded_full().bg(rgb(pal::ACCENT.get())).test_id("dev-xdot")))
     };
     let n = name.clone();
     view()
@@ -136,8 +136,8 @@ fn footer(w: Ws, name: String) -> View {
         .flex_none()
         .flex_row()
         .items_center()
-        .gap(px(sp::XXS))
-        .px(px(sp::SM))
+        .gap_0p5()
+        .px_1p5()
         .bg(rgb(pal::CHROME.get()))
         .border_t(px(1.0))
         .border_color(rgb(pal::LINE.get()))
@@ -178,8 +178,8 @@ fn tool_text(path: &'static str, text: &'static str, tip: String, id: &'static s
 fn tool_label(path: &'static str, text: String, tip: String, id: &'static str, enabled: bool, go: impl Fn() + 'static) -> View {
     row_btn()
         .h(px(size::BTN))
-        .px(px(sp::SM))
-        .gap(px(sp::XS))
+        .px_1p5()
+        .gap_1()
         .rounded_md()
         .flex_none()
         .opacity(if enabled { 1.0 } else { alpha::MUTED })
@@ -316,8 +316,8 @@ fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             .flex_none()
             .flex_row()
             .items_center()
-            .gap(px(sp::XXS))
-            .px(px(sp::MD))
+            .gap_0p5()
+            .px_2()
             .border_b(px(1.0))
             .border_color(rgb(pal::CELL_LINE.get()))
             .child(tool_text(tic::UPLOAD, "Upload", format!("Upload files or folders from this computer to {dir} — or drop them on the list"), "dev-upload", true, move || {
@@ -439,7 +439,7 @@ fn bug_strip(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             let cancel = (!bug.pulling).then(|| {
                 row_btn()
                     .h(px(size::BTN_SM))
-                    .px(px(sp::MD))
+                    .px_2()
                     .rounded_md()
                     .bg(soft_ground(false))
                     .label("Cancel the bug report: nothing is downloaded")
@@ -450,9 +450,9 @@ fn bug_strip(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             view()
                 .flex_row()
                 .items_center()
-                .gap(px(sp::MD))
-                .px(px(sp::MD))
-                .py(px(sp::XS))
+                .gap_2()
+                .px_2()
+                .py_1()
                 .test_id("dev-bugreport-status")
                 .child(ui(super::bugreport::words(&Some(bug))).flex_1().text_size(px(font::SM)).text_color(rgb(pal::FG2.get())))
                 .children(cancel)
@@ -768,7 +768,7 @@ fn path_row(w: Ws, name: &str) -> View {
                 overlay().anchor(&anchor).placement(Placement::Bottom).align(Align::Start).offset(Points(sp::XXS)).child(
                     view()
                         .min_w(px(SUGGEST_W))
-                        .py(px(sp::XS))
+                        .py_1()
                         .rounded_lg()
                         .border_1()
                         .border_color(rgb(pal::LINE.get()))
@@ -780,8 +780,8 @@ fn path_row(w: Ws, name: &str) -> View {
                             let np = np.clone();
                             row_btn()
                                 .h(px(size::ROW_H))
-                                .gap(px(sp::SM))
-                                .px(px(sp::LG))
+                                .gap_1p5()
+                                .px_2p5()
                                 .focusable(false)
                                 .test_id(&format!("dev-suggest-{f}"))
                                 .on_press_down(move || {
@@ -806,22 +806,22 @@ fn path_row(w: Ws, name: &str) -> View {
     let (nb, nf) = (n.clone(), n.clone());
     view()
         .flex_none()
-        .px(px(sp::MD))
-        .pt(px(sp::SM))
-        .pb(px(sp::XS))
-        .gap(px(sp::XS))
+        .px_2()
+        .pt_1p5()
+        .pb_1()
+        .gap_1()
         .child(
             view()
                 .flex_row()
                 .items_center()
-                .gap(px(sp::XS))
+                .gap_1()
                 .child(dynamic(move || {
                     let (_, back, fwd) = nav.get();
                     let (nb, nf) = (nb.clone(), nf.clone());
                     let (kb, kf) = if apple_keys() { ("mod+[", "mod+]") } else { ("alt+left", "alt+right") };
                     view()
                         .flex_row()
-                        .gap(px(sp::XXS))
+                        .gap_0p5()
                         .child(tool(tic::BACK, format!("Back  {}", crate::palette_ui::key_label(kb)), "dev-back", back, false, move || super::go_back(w, &nb)))
                         .child(tool(tic::FORWARD, format!("Forward  {}", crate::palette_ui::key_label(kf)), "dev-forward", fwd, false, move || super::go_forward(w, &nf)))
                 }))
@@ -867,7 +867,7 @@ fn path_row(w: Ws, name: &str) -> View {
                         .flex_1()
                         .flex_row()
                         .items_center()
-                        .gap(px(sp::SM))
+                        .gap_1p5()
                         .test_id("dev-deleting")
                         .child(line(format!("Deleting… {done}/{of}")).text_color(rgb(pal::ERROR.get())))
                         .child(text_btn("Stop", "dev-delete-stop", move || xfer::stop_delete(&n)));
@@ -879,7 +879,7 @@ fn path_row(w: Ws, name: &str) -> View {
                         .flex_1()
                         .flex_row()
                         .items_center()
-                        .gap(px(sp::SM))
+                        .gap_1p5()
                         .test_id("dev-waiting-logs")
                         .label(format!("Follows them once a .log file is in {dir}"))
                         .child(line(format!("Waiting for *.log in {dir}…{more}")).text_color(rgb(pal::FG2.get())))
@@ -902,8 +902,8 @@ fn ask_box(id: &str, danger: bool) -> View {
     view()
         .w(px(DIALOG_W))
         .max_w(percentage(0.9))
-        .p(px(sp::LG))
-        .gap(px(sp::MD))
+        .p_2p5()
+        .gap_2()
         .rounded_lg()
         .border_1()
         .border_color(rgb(if danger { pal::ERROR.get() } else { pal::LINE.get() }))
@@ -992,7 +992,7 @@ fn ask_delete(w: Ws, name: &str) -> impl IntoElement {
             .child(
                 view()
                     .flex_row()
-                    .gap(px(sp::SM))
+                    .gap_1p5()
                     .child(super::tab::button("Delete", "dev-delete-go", true, move || {
                         if let Some(v) = devs.rt_with(&n1, |rt| rt.asking.clone()) {
                             devs.update(&n1, |rt| rt.asking = None);
@@ -1027,7 +1027,7 @@ fn clash_box(w: Ws, name: &str) -> impl IntoElement {
         let line = |label: &str, m: Option<(u64, Option<u64>)>, id: &str| {
             view()
                 .flex_row()
-                .gap(px(sp::SM))
+                .gap_1p5()
                 .child(ui(label.to_string()).w(px(PERM_WHO_W)).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())))
                 .child(mono(m.map(|(s, t)| meta_text(s, t)).unwrap_or_else(|| "—".to_string())).text_size(px(font::SM)).text_color(rgb(pal::FG2.get())).test_id(id))
         };
@@ -1038,7 +1038,7 @@ fn clash_box(w: Ws, name: &str) -> impl IntoElement {
         if count > 1 {
             b = b.child(
                 row_btn()
-                    .gap(px(sp::SM))
+                    .gap_1p5()
                     .test_id("dev-clash-all")
                     .on_press(move || all.update(|a| *a = !*a))
                     .child(dynamic(move || checkbox(all.get(), size::ICON, pal::ACCENT.get(), ic::CHECK)))
@@ -1048,7 +1048,7 @@ fn clash_box(w: Ws, name: &str) -> impl IntoElement {
         float(b.child(
             view()
                 .flex_row()
-                .gap(px(sp::SM))
+                .gap_1p5()
                 .child(super::tab::button("Keep both", "dev-clash-both", true, go(xfer::Choice::KeepBoth)))
                 .child(super::tab::button("Overwrite", "dev-clash-over", false, go(xfer::Choice::Overwrite)))
                 .child(super::tab::button("Skip", "dev-clash-skip", false, go(xfer::Choice::Skip))),
@@ -1086,7 +1086,7 @@ fn edit_box(w: Ws, name: &str) -> impl IntoElement {
                             view()
                                 .flex_row()
                                 .flex_wrap()
-                                .gap(px(sp::SM))
+                                .gap_1p5()
                                 .child(super::tab::button("Overwrite", "dev-edit-overwrite", true, go(edit::Answer::Overwrite)))
                                 .child(super::tab::button("Keep server's", "dev-edit-keep-server", false, go(edit::Answer::KeepServers)))
                                 .child(super::tab::button(format!("Save as {copy}"), "dev-edit-save-as", false, go(edit::Answer::SaveAs))),
@@ -1101,7 +1101,7 @@ fn edit_box(w: Ws, name: &str) -> impl IntoElement {
                         .child(
                             view()
                                 .flex_row()
-                                .gap(px(sp::SM))
+                                .gap_1p5()
                                 .child(super::tab::button("Upload", "dev-edit-upload", true, go(edit::Answer::Upload)))
                                 .child(super::tab::button("Discard", "dev-edit-discard", false, go(edit::Answer::Discard)))
                                 .child(super::tab::button("Keep editing", "dev-edit-keep", false, go(edit::Answer::KeepEditing))),
@@ -1129,7 +1129,7 @@ fn big_box(w: Ws, name: &str) -> impl IntoElement {
                 .child(
                     view()
                         .flex_row()
-                        .gap(px(sp::SM))
+                        .gap_1p5()
                         .child(super::tab::button("Open a copy", "dev-edit-big-copy", true, move || super::answer_big(w, &b, false)))
                         .child(super::tab::button("Edit anyway", "dev-edit-big-edit", false, move || super::answer_big(w, &c, true))),
                 ),
@@ -1151,8 +1151,8 @@ fn filter_field(w: Ws, name: &str) -> View {
         .h(px(size::ROW_H))
         .flex_row()
         .items_center()
-        .gap(px(sp::XS))
-        .pl(px(sp::SM))
+        .gap_1()
+        .pl_1p5()
         .rounded_md()
         .border_1()
         .border_color(rgb(pal::ACCENT_BORDER.get()))
@@ -1232,13 +1232,13 @@ fn selection(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
         let mut head = view()
             .flex_row()
             .items_center()
-            .gap(px(sp::SM))
+            .gap_1p5()
             .child(ui(what).flex_1().min_w(px(0.0)).truncate().text_size(px(font::MONO)).text_color(rgb(if picks_shown { pal::FG.get() } else { pal::FAINT.get() })).test_id("dev-selection-text"));
         // Clear: a stray click would lose a selection of many rows otherwise unseen.
         if picks_shown && !glob {
             head = head.child(
                 pressable()
-                    .px(px(sp::SM))
+                    .px_1p5()
                     .rounded_md()
                     .label("Clear the selection")
                     .test_id("dev-clear-selection")
@@ -1248,9 +1248,9 @@ fn selection(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
         }
         view()
             .flex_none()
-            .gap(px(sp::SM))
-            .px(px(sp::LG))
-            .py(px(sp::MD))
+            .gap_1p5()
+            .px_2p5()
+            .py_2()
             .border_t(px(1.0))
             .border_color(rgb(pal::LINE.get()))
             .bg(rgb(pal::BG.get()))
@@ -1259,7 +1259,7 @@ fn selection(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             .child(
                 view()
                     .flex_row()
-                    .gap(px(sp::SM))
+                    .gap_1p5()
                     .child(spacer())
                     .child(
                         super::tab::button("Open a copy", "dev-copy", false, move || {
@@ -1382,14 +1382,14 @@ fn listing(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             }
         }
         let fv = devs.fview.get();
-        let mut v = view().pb(px(sp::SM)).test_id("dev-files");
+        let mut v = view().pb_1p5().test_id("dev-files");
         let mut head = view()
             .h(px(size::BTN))
             .flex_row()
             .items_center()
-            .gap(px(sp::SM))
+            .gap_1p5()
             .pl(px(NAME_INSET))
-            .pr(px(sp::SM))
+            .pr_1p5()
             .child(sort_head(w, "Name", SortKey::Name, None, "dev-sort-name"));
         if fv.perm {
             head = head.child(cap("Permissions").w(px(PERM_COL_W)).flex_none());
@@ -1428,18 +1428,18 @@ fn listing(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
         }
         match &rt.entries {
             None if rt.edit.is_some() => {}
-            None => v = v.child(text("Listing…").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::FAINT.get())).px(px(sp::XL)).py(px(sp::SM))),
-            Some(Err(e)) => v = v.child(text(format!("Could not list {}: {e}", rt.dir)).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::ERROR.get())).px(px(sp::XL)).py(px(sp::SM)).test_id("dev-list-error")),
+            None => v = v.child(text("Listing…").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::FAINT.get())).px_3().py_1p5()),
+            Some(Err(e)) => v = v.child(text(format!("Could not list {}: {e}", rt.dir)).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::ERROR.get())).px_3().py_1p5().test_id("dev-list-error")),
             Some(Ok(entries)) => {
                 let filter = rt.filter.clone().unwrap_or_default();
                 let rows: Vec<&FileEntry> = files_view::sorted(entries, fv).into_iter().filter(|e| files_view::kept(&e.name, &filter)).collect();
                 if entries.is_empty() {
-                    v = v.child(text("This folder is empty.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::FAINT.get())).px(px(sp::XL)).py(px(sp::SM)));
+                    v = v.child(text("This folder is empty.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::FAINT.get())).px_3().py_1p5());
                 } else if rows.is_empty() && filter.trim().is_empty() && !fv.hidden {
                     // Everything here is hidden: say so, so the folder does not look empty.
-                    v = v.child(text("Only hidden files here. Press the eye in the toolbar to show them.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::FAINT.get())).px(px(sp::XL)).py(px(sp::SM)).test_id("dev-files-only-hidden"));
+                    v = v.child(text("Only hidden files here. Press the eye in the toolbar to show them.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::FAINT.get())).px_3().py_1p5().test_id("dev-files-only-hidden"));
                 } else if rows.is_empty() {
-                    v = v.child(text(format!("No names contain “{}”", filter.trim())).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::FAINT.get())).px(px(sp::XL)).py(px(sp::SM)).test_id("dev-files-filter-none"));
+                    v = v.child(text(format!("No names contain “{}”", filter.trim())).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::FAINT.get())).px_3().py_1p5().test_id("dev-files-filter-none"));
                 }
                 let picks = picked(&rt);
                 let glob = device::is_glob(&rt.path);
@@ -1475,9 +1475,9 @@ fn logcat_row(w: Ws, name: &str, rt: &Rt, more: &ElementRef, app: Signal<String>
     }
     let mut line = row_btn()
         .h(px(size::ROW_H))
-        .gap(px(sp::SM))
-        .pl(px(sp::LG))
-        .pr(px(sp::SM))
+        .gap_1p5()
+        .pl_2p5()
+        .pr_1p5()
         .focusable(false)
         .bg(rgb(if on { pal::ACCENT_ROW.get() } else { pal::DOCK.get() }))
         .hover_row(on, pal::ACCENT_ROW.get())
@@ -1494,7 +1494,7 @@ fn logcat_row(w: Ws, name: &str, rt: &Rt, more: &ElementRef, app: Signal<String>
                 .min_w(px(0.0))
                 .flex_row()
                 .items_center()
-                .gap(px(sp::SM))
+                .gap_1p5()
                 .child(mono("logcat").flex_none().text_color(rgb(pal::FG.get())).test_id("dev-logcat-name"))
                 .child(mono(buffers).flex_shrink(1.0).min_w(px(0.0)).truncate().text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())).test_id("dev-logcat-buffers")),
         )
@@ -1532,7 +1532,7 @@ fn logcat_row(w: Ws, name: &str, rt: &Rt, more: &ElementRef, app: Signal<String>
         .border_color(rgb(pal::LINE_SOFT.get()))
         .test_id("dev-logcat-row")
         .child(line)
-        .child(view().pl(px(NAME_INSET)).pr(px(sp::MD)).pb(px(sp::SM)).child(field))
+        .child(view().pl(px(NAME_INSET)).pr_2().pb_1p5().child(field))
 }
 
 /// The menu of the Logcat row: Follow in a Log Space, and Logcat settings…
@@ -1553,8 +1553,8 @@ fn cols_menu(w: Ws) -> View {
     let item = |label: &'static str, id: &'static str, on: fn(&files_view::FilesView) -> bool, flip: fn(&mut files_view::FilesView)| {
         row_btn()
             .h(px(size::ROW_H))
-            .gap(px(sp::MD))
-            .px(px(sp::LG))
+            .gap_2()
+            .px_2p5()
             .test_id(id)
             .on_press(move || {
                 let mut v = fv.get_untracked();
@@ -1567,7 +1567,7 @@ fn cols_menu(w: Ws) -> View {
     };
     view()
         .w(px(COLS_MENU_W))
-        .py(px(sp::XS))
+        .py_1()
         .rounded_lg()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
@@ -1595,17 +1595,17 @@ fn edit_row(w: Ws, name: &str, ed: &super::Edit, folder: bool) -> View {
     };
     let (na, nb, nc, nd) = (name.to_string(), name.to_string(), name.to_string(), name.to_string());
     let devs = w.dev;
-    let mut v = view().pl(px(sp::LG)).pr(px(sp::SM)).py(px(sp::TINY)).test_id("dev-edit-row").child(
+    let mut v = view().pl_2p5().pr_1p5().py_1().test_id("dev-edit-row").child(
         view()
             .flex_row()
             .items_center()
-            .gap(px(sp::SM))
+            .gap_1p5()
             .child(icon(if folder { ic::FOLDER } else { ic::FILE }, size::ICON).text_color(rgb(pal::MUTED.get())))
             .child(
                 input()
                     .flex_1()
                     .h(px(size::ROW_H))
-                    .px(px(sp::SM))
+                    .px_1p5()
                     .rounded_md()
                     .border_1()
                     .border_color(rgb(if ed.error.is_some() { pal::ERROR.get() } else { pal::ACCENT_BORDER.get() }))
@@ -1664,11 +1664,11 @@ fn dir_menu(w: Ws, name: &str) -> View {
 
 /// A menu of Files: its box.
 fn menu_box(id: &str) -> View {
-    view().w(px(ROW_MENU_W)).py(px(sp::XS)).rounded_lg().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).test_id(id)
+    view().w(px(ROW_MENU_W)).py_1().rounded_lg().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).test_id(id)
 }
 
 fn menu_sep() -> View {
-    view().h(px(1.0)).mx(px(sp::SM)).my(px(sp::TINY)).bg(rgb(pal::LINE_SOFT.get()))
+    view().h(px(1.0)).mx_1p5().my_1().bg(rgb(pal::LINE_SOFT.get()))
 }
 
 /// An item of a Files menu: pressing it closes the menu first. The default
@@ -1683,8 +1683,8 @@ fn menu_item(w: Ws, name: &str, label: &str, key: &str, danger: bool, bold: bool
     }
     row_btn()
         .h(px(size::ROW_H))
-        .gap(px(sp::MD))
-        .px(px(sp::LG))
+        .gap_2()
+        .px_2p5()
         .test_id(id)
         .on_press(move || {
             devs.update(&n, |rt| {
@@ -1712,7 +1712,7 @@ fn list_box(w: Ws, name: &str, files: Memo<Rt>) -> View {
                 .left(px(0.0))
                 .right(px(0.0))
                 .bottom(px(0.0))
-                .m(px(sp::SM))
+                .m_1p5()
                 .rounded_lg()
                 .border_2()
                 .border_color(rgb(pal::ACCENT.get()))
@@ -1801,9 +1801,9 @@ fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[String], glob: b
     };
     let mut row = row_btn()
         .h(px(size::ROW_H))
-        .gap(px(sp::SM))
-        .pl(px(sp::LG))
-        .pr(px(sp::SM))
+        .gap_1p5()
+        .pl_2p5()
+        .pr_1p5()
         .focusable(false)
         .bg(rgb(if on { pal::ACCENT_ROW.get() } else { pal::DOCK.get() }))
         .hover_row(on, pal::ACCENT_ROW.get())
@@ -1830,7 +1830,7 @@ fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[String], glob: b
                 .min_w(px(0.0))
                 .flex_row()
                 .items_center()
-                .gap(px(sp::SM))
+                .gap_1p5()
                 // A long name is cut with …, never into the Size column.
                 .child(mono(if e.is_dir { format!("{}/", e.name) } else { e.name.clone() }).flex_shrink(1.0).min_w(px(0.0)).truncate().text_color(rgb(pal::FG.get()))),
         );
@@ -2021,17 +2021,17 @@ fn transfers_panel(w: Ws, name: String) -> View {
                     .flex_none()
                     .flex_row()
                     .items_center()
-                    .gap(px(sp::MD))
-                    .pl(px(sp::XL))
-                    .pr(px(sp::MD))
+                    .gap_2()
+                    .pl_3()
+                    .pr_2()
                     .border_b(px(1.0))
                     .border_color(rgb(pal::CELL_LINE.get()))
                     .child(ui("Transfers").text_size(px(font::MONO)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
                     .child(ui(if editing > 0 { format!("{running} running · {done} done · {editing} editing") } else { format!("{running} running · {done} done") }).flex_1().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())).test_id("dev-xsum"))
                     .child(if done > 0 {
                         pressable()
-                            .px(px(sp::SM))
-                            .py(px(sp::XXS))
+                            .px_1p5()
+                            .py_0p5()
                             .rounded_md()
                             .test_id("dev-xclear")
                             .on_press(move || devs.update(&n2, |rt| rt.transfers.retain(|t| !t.finished)))
@@ -2042,7 +2042,7 @@ fn transfers_panel(w: Ws, name: String) -> View {
             )
             .test_id("dev-transfers");
         if transfers.is_empty() {
-            return v.child(text("No transfers yet. Upload, download or drop files in Files.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::FAINT.get())).p(px(sp::XL)));
+            return v.child(text("No transfers yet. Upload, download or drop files in Files.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::FAINT.get())).p_3());
         }
         for t in transfers {
             // A file being edited: what it is, how its saves go, Stop.
@@ -2051,9 +2051,9 @@ fn transfers_panel(w: Ws, name: String) -> View {
                 let state = if t.note.is_empty() { "Each save is uploaded".to_string() } else { t.note.clone() };
                 v = v.child(
                     view()
-                        .px(px(sp::XL))
-                        .py(px(sp::MD))
-                        .gap(px(sp::SM))
+                        .px_3()
+                        .py_2()
+                        .gap_1p5()
                         .border_b(px(1.0))
                         .border_color(rgb(pal::LINE_SOFT.get()))
                         .test_id(&format!("dev-x-{id}"))
@@ -2061,7 +2061,7 @@ fn transfers_panel(w: Ws, name: String) -> View {
                             view()
                                 .flex_row()
                                 .items_center()
-                                .gap(px(sp::SM))
+                                .gap_1p5()
                                 .child(ui("✎").text_color(rgb(pal::ACCENT.get())))
                                 .child(mono(t.what.clone()).flex_1().truncate().text_size(px(font::SM)).text_color(rgb(pal::FG.get())).label(t.what.clone())),
                         )
@@ -2069,11 +2069,11 @@ fn transfers_panel(w: Ws, name: String) -> View {
                             view()
                                 .flex_row()
                                 .items_center()
-                                .gap(px(sp::MD))
+                                .gap_2()
                                 .child(ui(state).flex_1().min_w(px(0.0)).truncate().text_size(px(font::CAP)).text_color(rgb(if t.error.is_some() { pal::ERROR.get() } else { pal::HINT.get() })).test_id(&format!("dev-x-state-{id}")))
                                 .child(
                                     pressable()
-                                        .px(px(sp::SM))
+                                        .px_1p5()
                                         .rounded_md()
                                         .test_id(&format!("dev-x-stop-{id}"))
                                         .on_press(move || edit::stop(w, &n, id))
@@ -2101,7 +2101,7 @@ fn transfers_panel(w: Ws, name: String) -> View {
             let cancel = (!t.finished).then(|| {
                 let (n, id) = (n.clone(), t.id);
                 pressable()
-                    .px(px(sp::SM))
+                    .px_1p5()
                     .rounded_md()
                     .test_id(&format!("dev-x-cancel-{id}"))
                     .on_press(move || xfer::cancel(w, &n, id))
@@ -2111,7 +2111,7 @@ fn transfers_panel(w: Ws, name: String) -> View {
             let retry = (t.finished && t.error.is_some() && xfer::can_retry(t.id)).then(|| {
                 let (n, id) = (n.clone(), t.id);
                 pressable()
-                    .px(px(sp::SM))
+                    .px_1p5()
                     .rounded_md()
                     .test_id(&format!("dev-x-retry-{id}"))
                     .on_press(move || xfer::retry(w, &n, id))
@@ -2120,7 +2120,7 @@ fn transfers_panel(w: Ws, name: String) -> View {
             // A finished download: Show in Finder.
             let reveal = t.saved.clone().map(|p| {
                 pressable()
-                    .px(px(sp::SM))
+                    .px_1p5()
                     .rounded_md()
                     .test_id(&format!("dev-x-reveal-{}", t.id))
                     .on_press(move || {
@@ -2136,9 +2136,9 @@ fn transfers_panel(w: Ws, name: String) -> View {
             let bar = if t.error.is_some() { pal::ERROR.get() } else if t.cancelled { pal::LINE.get() } else if t.finished { pal::OK_DOT.get() } else { pal::ACCENT.get() };
             v = v.child(
                 view()
-                    .px(px(sp::XL))
-                    .py(px(sp::MD))
-                    .gap(px(sp::SM))
+                    .px_3()
+                    .py_2()
+                    .gap_1p5()
                     .border_b(px(1.0))
                     .border_color(rgb(pal::LINE_SOFT.get()))
                     .test_id(&format!("dev-x-{}", t.id))
@@ -2146,7 +2146,7 @@ fn transfers_panel(w: Ws, name: String) -> View {
                         view()
                             .flex_row()
                             .items_center()
-                            .gap(px(sp::SM))
+                            .gap_1p5()
                             .child(ui(if t.up { "↑" } else { "↓" }).text_color(rgb(if t.up { pal::ACCENT.get() } else { pal::OK_TEXT.get() })))
                             .child(mono(t.what.clone()).flex_1().truncate().text_size(px(font::SM)).text_color(rgb(pal::FG.get())).label(t.what.clone()))
                             .child({
@@ -2162,12 +2162,12 @@ fn transfers_panel(w: Ws, name: String) -> View {
                     // The bar on the full row, the state on its own line with the
                     // link at its end: a tick or the end of a transfer does not
                     // change the bar's length (ticket 23, row 5).
-                    .child(view().w_full().h(px(sp::XS)).rounded_xs().bg(rgb(pal::LINE.get())).child(view().h(px(sp::XS)).rounded_xs().w(percentage(pct as f32 / 100.0)).bg(rgb(bar))))
+                    .child(view().w_full().h_1().rounded_xs().bg(rgb(pal::LINE.get())).child(view().h_1().rounded_xs().w(percentage(pct as f32 / 100.0)).bg(rgb(bar))))
                     .child(
                         view()
                             .flex_row()
                             .items_center()
-                            .gap(px(sp::MD))
+                            .gap_2()
                             .child({
                                 // An install's refusal is read whole: its hint is the part that helps.
                                 let line = ui(state).flex_1().min_w(px(0.0));

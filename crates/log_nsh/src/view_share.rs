@@ -539,7 +539,7 @@ fn tick_row(label: String, on: bool, id: String, press: impl Fn() + 'static) -> 
         .flex_none()
         .flex_row()
         .items_center()
-        .gap(px(sp::MD))
+        .gap_2()
         .cursor_pointer()
         .test_id(&id)
         .on_press(press)
@@ -554,8 +554,8 @@ fn sheet_title(t: &str) -> Text {
 fn buttons(cancel: impl Fn() + 'static, cancel_id: &str, go_label: &str, go_id: &str, go: impl Fn() + 'static) -> View {
     view()
         .flex_row()
-        .gap(px(sp::MD))
-        .pt(px(sp::XS))
+        .gap_2()
+        .pt_1()
         .child(spacer())
         .child(crate::devices::tab::button("Cancel", cancel_id, false, cancel))
         .child(crate::devices::tab::button(go_label.to_string(), go_id, true, go))
@@ -569,7 +569,7 @@ pub fn copy_overlay(w: Ws) -> impl IntoElement {
         on_key_with("escape", always, move |_| s.copy.set(None));
         let card = dialog_surface(SHEET_W)
             .p(px(SHEET_PAD))
-            .gap(px(sp::LG))
+            .gap_2p5()
             .test_id("vs-copy-sheet")
             .on_press(|| {})
             .child(sheet_title("Copy View Settings"))
@@ -579,7 +579,7 @@ pub fn copy_overlay(w: Ws) -> impl IntoElement {
                 let none = s.copy.with(|c| c.as_ref().is_none_or(|c| c.ticked.is_empty()));
                 let warn = n > vs::CHAT_WARN;
                 view()
-                    .gap(px(sp::MD))
+                    .gap_2()
                     .child(ui(format!("{n} characters{}", if warn { " — long for chat; untick a part" } else { "" })).text_size(px(font::SM)).text_color(rgb(if warn { pal::WARN.get() } else { pal::FAINT.get() })).test_id("vs-copy-size"))
                     .child(buttons(move || s.copy.set(None), "vs-copy-cancel", "Copy", "vs-copy-go", move || if !none { confirm_copy(w) }))
             }));
@@ -599,7 +599,7 @@ pub fn copy_overlay(w: Ws) -> impl IntoElement {
 fn copy_body(w: Ws) -> View {
     let s = w.share;
     let Some(sheet) = s.copy.get() else { return view() };
-    let mut body = view().gap(px(sp::XS));
+    let mut body = view().gap_1();
     for part in sheet.settings.present() {
         let on = sheet.ticked.contains(&part);
         body = body.child(tick_row(part.label().to_string(), on, format!("vs-copy-tick-{}", part.name()), move || {
@@ -616,7 +616,7 @@ fn copy_body(w: Ws) -> View {
         }));
     }
     let text = copy_text(&sheet);
-    let mut lines = view().p(px(sp::MD)).rounded_md().bg(rgb(pal::CHROME.get())).test_id("vs-copy-preview");
+    let mut lines = view().p_2().rounded_md().bg(rgb(pal::CHROME.get())).test_id("vs-copy-preview");
     for l in text.lines() {
         lines = lines.child(mono(l.to_string()).text_size(px(font::SM)).text_color(rgb(pal::FG2.get())));
     }
@@ -632,7 +632,7 @@ pub fn paste_overlay(w: Ws) -> impl IntoElement {
         on_key_with("enter", always, move |_| confirm_paste(w));
         let card = dialog_surface(SHEET_W)
             .p(px(SHEET_PAD))
-            .gap(px(sp::LG))
+            .gap_2p5()
             .test_id("vs-paste-sheet")
             .on_press(|| {})
             .child(sheet_title("Paste View Settings"))
@@ -662,18 +662,18 @@ fn paste_body(w: Ws) -> View {
     let choices: Vec<Choice> = sheet.ticks.iter().map(|t| Choice { part: t.part, mode: t.mode }).collect();
     let plan = plan_for(&snap, &sheet.pasted, &choices);
     let dim = |t: String, id: String| ui(t).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())).test_id(&id);
-    let mut list = view().gap(px(sp::MD));
+    let mut list = view().gap_2();
     if let Some(n) = &plan.format_note {
         list = list.child(ui(n.clone()).text_size(px(font::SM)).text_color(rgb(pal::WARN.get())).test_id("vs-paste-format"));
     }
     for t in &sheet.ticks {
         let part = t.part;
         let pp = plan.part(part);
-        let mut row = view().gap(px(sp::XXS)).test_id(&format!("vs-paste-row-{}", part.name()));
+        let mut row = view().gap_0p5().test_id(&format!("vs-paste-row-{}", part.name()));
         let head = view()
             .flex_row()
             .items_center()
-            .gap(px(sp::MD))
+            .gap_2()
             .child(tick_row(part.label().to_string(), t.on, format!("vs-paste-tick-{}", part.name()), move || {
                 s.paste.update(|p| {
                     if let Some(x) = p.as_mut().and_then(|p| p.ticks.iter_mut().find(|t| t.part == part)) {

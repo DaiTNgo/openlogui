@@ -203,7 +203,7 @@ pub fn settings_page(w: Ws) -> View {
                     .pt(px(PAGE_PT))
                     .pb(px(PAGE_PB))
                     .child(text(title).font_family(SANS).text_size(px(font::HERO)).font_weight(FontWeight::SEMIBOLD).test_id("settings-title"))
-                    .child(ui(about).mt(px(sp::XS)).mb(px(sp::XL2)).text_color(rgb(pal::HINT.get())).whitespace_normal())
+                    .child(ui(about).mt_1().mb_3p5().text_color(rgb(pal::HINT.get())).whitespace_normal())
                     .child(body),
             )
         }))
@@ -218,17 +218,17 @@ fn nav(w: Ws) -> View {
         .bg(rgb(pal::SUNK.get()))
         .border_r(px(1.0))
         .border_color(rgb(pal::LINE_SOFT.get()))
-        .px(px(sp::MD))
-        .py(px(sp::XL))
-        .gap(px(sp::XXS))
+        .px_2()
+        .py_3()
+        .gap_0p5()
         .child(
             view()
                 .h(px(CTRL_H))
                 .flex_row()
                 .items_center()
-                .gap(px(sp::SM))
-                .px(px(sp::MD))
-                .mb(px(sp::MD))
+                .gap_1p5()
+                .px_2()
+                .mb_2()
                 .rounded_md()
                 .border_1()
                 .border_color(rgb(pal::LINE.get()))
@@ -251,7 +251,7 @@ fn nav(w: Ws) -> View {
         list = list.child(
             row_btn()
                 .h(px(CTRL_H))
-                .px(px(sp::LG))
+                .px_2p5()
                 .rounded_md()
                 .bg(move || if s.q.with(|q| q.trim().is_empty()) && s.page.get() == p { rgb(pal::ACCENT_ROW.get()) } else { no_ground() })
                 .test_id(&format!("set-page-{}", p.id()))
@@ -275,8 +275,8 @@ fn nav(w: Ws) -> View {
             .whitespace_normal()
             .text_size(px(font::SM))
             .text_color(rgb(pal::FAINT.get()))
-            .px(px(sp::LG))
-            .py(px(sp::MD)),
+            .px_2p5()
+            .py_2(),
     )
 }
 
@@ -294,14 +294,14 @@ fn rows(w: Ws, page: Option<SetPage>) -> View {
             return out.child(
                 ui(format!("No setting matches “{}”. Try a Keymap command name in the Keymap page.", q.trim()))
                     .whitespace_normal()
-                    .py(px(sp::SECTION))
+                    .py_6()
                     .text_color(rgb(pal::HINT.get()))
                     .test_id("settings-empty"),
             );
         }
         for d in defs {
             if page.is_some() && !d.group.is_empty() {
-                out = out.child(cap(d.group).pt(px(GROUP_PT)).pb(px(sp::SM)));
+                out = out.child(cap(d.group).pt(px(GROUP_PT)).pb_1p5());
             }
             // A search names each setting's page where the page shows its place.
             let place = if page.is_none() { d.page.label() } else { d.place };
@@ -320,7 +320,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
     // laid over it: the help keeps its room, so nothing moves (ticket 22).
     let help = view()
         .relative()
-        .mt(px(sp::TINY))
+        .mt_1()
         .pl(px(UNDER_NAME))
         .child(view().opacity(move || if bad().is_some() { 0.0_f32 } else { 1.0 }).child(ui(d.help).whitespace_normal().text_size(px(font::SM)).text_color(rgb(pal::HINT.get()))))
         .child(dynamic(move || match bad() {
@@ -349,7 +349,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
         )
         .child(help);
     if !d.live {
-        info = info.child(ui("Kept now; this build does not use it yet.").text_size(px(font::CAP)).text_color(rgb(pal::WARN_TEXT.get())).mt(px(sp::XXS)).pl(px(UNDER_NAME)));
+        info = info.child(ui("Kept now; this build does not use it yet.").text_size(px(font::CAP)).text_color(rgb(pal::WARN_TEXT.get())).mt_0p5().pl(px(UNDER_NAME)));
     }
     if key == prefs::MCP_DEVICES {
         info = info.child(devices_for_agents(w));
@@ -382,7 +382,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
             view()
                 .flex_row()
                 .items_center()
-                .gap(px(sp::SM))
+                .gap_1p5()
                 .opacity(alpha::DISABLED)
                 .label(format!("{}, set by {var}", d.label))
                 .accessibility_state(AccessibilityState { disabled: true, ..AccessibilityState::default() })
@@ -418,7 +418,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                     .on_press(move || bump(up))
                     .child(ui(if up { "+" } else { "−" }).text_size(px(font::MD)).text_color(rgb(pal::FG2.get())))
             };
-            let mut line = view().flex_row().items_center().gap(px(sp::SM));
+            let mut line = view().flex_row().items_center().gap_1p5();
             if stepper.is_some() {
                 // A notch of a mouse wheel is a step; a touchpad adds up to one every WHEEL_STEP points.
                 let rest = signal(0.0_f32);
@@ -443,7 +443,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                     input()
                         .w(px(NUMBER_W))
                         .h(px(size::ROW_H))
-                        .px(px(sp::MD))
+                        .px_2()
                         .rounded_md()
                         .border_1()
                         .border_color(move || rgb(if s.bad.with(|v| v.iter().any(|(k, _)| k == key)) { pal::ERROR_EDGE.get() } else { pal::LINE.get() }))
@@ -474,11 +474,11 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                     set_value(w, key, t);
                 }
             };
-            view().flex_row().items_center().gap(px(sp::SM)).child(
+            view().flex_row().items_center().gap_1p5().child(
                 input()
                     .w(px(NUMBER_W * 2.0))
                     .h(px(size::ROW_H))
-                    .px(px(sp::MD))
+                    .px_2()
                     .rounded_md()
                     .border_1()
                     .border_color(rgb(pal::LINE.get()))
@@ -496,7 +496,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
         Kind::Folder { default } => view()
             .flex_row()
             .items_center()
-            .gap(px(sp::SM))
+            .gap_1p5()
             .child(
                 mono(move || {
                     let v = s.prefs.with(|p| p.choice(key));
@@ -530,11 +530,11 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                     set_value(w, key, t);
                 }
             };
-            view().flex_row().items_center().gap(px(sp::SM)).child(
+            view().flex_row().items_center().gap_1p5().child(
                 input()
                     .w(px(NUMBER_W * 2.0))
                     .h(px(size::ROW_H))
-                    .px(px(sp::MD))
+                    .px_2()
                     .rounded_md()
                     .border_1()
                     .border_color(rgb(pal::LINE.get()))
@@ -563,12 +563,12 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
             refresh();
             view()
                 .flex_col()
-                .gap(px(sp::XXS))
+                .gap_0p5()
                 .child(
                     view()
                         .flex_row()
                         .items_center()
-                        .gap(px(sp::SM))
+                        .gap_1p5()
                         .child(
                             mono(move || {
                                 let v = s.prefs.with(|p| p.choice(key));
@@ -597,13 +597,13 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .child(crate::devices::adb_server_ui::controls(w, std::rc::Rc::new(|| crate::device::AdbHost::Local), "set-adb", refresh))
         }
         Kind::Choice { opts, .. } => {
-            let mut seg = view().flex_row().p(px(sp::XXS)).rounded_md().bg(rgb(pal::CHROME.get()));
+            let mut seg = view().flex_row().p_0p5().rounded_md().bg(rgb(pal::CHROME.get()));
             for &(id, label) in opts {
                 let on = move || s.prefs.with(|p| p.choice(key) == id);
                 seg = seg.child(
                     view()
                         .h(px(size::BTN_SM))
-                        .px(px(sp::LG))
+                        .px_2p5()
                         .rounded_md()
                         .justify_center()
                         .cursor_pointer()
@@ -620,7 +620,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
     view()
         .flex_row()
         .items_center()
-        .gap(px(sp::XXXL))
+        .gap_5()
         .py(px(ROW_PY))
         .border_t(px(1.0))
         .border_color(rgb(pal::LINE_SOFT.get()))
@@ -630,7 +630,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
             view()
                 .flex_row()
                 .items_center()
-                .gap(px(sp::SM))
+                .gap_1p5()
                 .child(
                     box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
                         .opacity(move || if changed() { 1.0_f32 } else { 0.0 })
@@ -651,7 +651,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
 /// Under Allow devices: how many Devices are marked for agents, and where
 /// that box is when none is.
 fn devices_for_agents(w: Ws) -> View {
-    view().mt(px(sp::XXS)).pl(px(UNDER_NAME)).child(dynamic(move || {
+    view().mt_0p5().pl(px(UNDER_NAME)).child(dynamic(move || {
         let n = w.dev.list.with(|l| l.iter().filter(|d| d.agents).count());
         let t = match n {
             0 => "0 Devices marked for agents. Tick \"Agents may use this Device\" in each Device's Settings.".to_string(),
@@ -669,7 +669,7 @@ fn devices_for_agents(w: Ws) -> View {
 fn mcp_server(w: Ws) -> View {
     use crate::mcp::status::{self, Status};
     let note = |t: String, color: u32, id: &str| ui(t).whitespace_normal().text_size(px(font::SM)).text_color(rgb(color)).test_id(id);
-    let v = view().pt(px(sp::MD)).border_t(px(1.0)).border_color(rgb(pal::LINE_SOFT.get())).test_id("mcp-server");
+    let v = view().pt_2().border_t(px(1.0)).border_color(rgb(pal::LINE_SOFT.get())).test_id("mcp-server");
     match status::status(w) {
         Status::Off => v.child(note("The MCP Server is off. Turn it on to see its address and copy the config for your agent.".to_string(), pal::HINT.get(), "mcp-server-off")),
         Status::Failed(why) => v.child(note(format!("The MCP Server is not running: {why}"), pal::WARN_TEXT.get(), "mcp-server-failed")),
@@ -677,14 +677,14 @@ fn mcp_server(w: Ws) -> View {
             view()
                 .flex_row()
                 .items_center()
-                .gap(px(sp::XXXL))
+                .gap_5()
                 .child(
                     view()
                         .flex_1()
                         .min_w(px(0.0))
                         .flex_row()
                         .items_center()
-                        .gap(px(sp::SM))
+                        .gap_1p5()
                         .child(ui("Server:").text_size(px(font::LG)).font_weight(FontWeight::MEDIUM))
                         .child(mono(format!("http://127.0.0.1:{port}/mcp")).selectable(true).text_size(px(font::MONO)).test_id("mcp-server-url")),
                 )
@@ -803,13 +803,13 @@ fn keymap_page(w: Ws) -> View {
             view()
                 .flex_row()
                 .items_center()
-                .gap(px(sp::MD))
-                .mb(px(sp::LG))
+                .gap_2()
+                .mb_2p5()
                 .child(
                     input()
                         .flex_1()
                         .h(px(CTRL_H))
-                        .px(px(sp::MD))
+                        .px_2()
                         .rounded_md()
                         .border_1()
                         .border_color(rgb(pal::LINE.get()))
@@ -825,7 +825,7 @@ fn keymap_page(w: Ws) -> View {
                 .child(
                     view()
                         .h(px(CTRL_H))
-                        .px(px(sp::XL))
+                        .px_3()
                         .rounded_md()
                         .justify_center()
                         .border_1()
@@ -847,7 +847,7 @@ fn keymap_page(w: Ws) -> View {
                 .test_id("keys-recorder")
                 // The note keeps its one line while empty, so the table never
                 // moves under the pointer as a row is clicked (ticket 22).
-                .child(view().py(px(sp::XS)).test_id("keys-note-line").child(dynamic(move || {
+                .child(view().py_1().test_id("keys-note-line").child(dynamic(move || {
                     let note = s.key_note.get();
                     if note.is_empty() { ui(" ") } else { ui(note).truncate().text_color(rgb(pal::ACCENT.get())).test_id("keys-note") }
                 }))),
@@ -855,8 +855,8 @@ fn keymap_page(w: Ws) -> View {
         .child(
             view()
                 .flex_row()
-                .px(px(sp::MD))
-                .py(px(sp::SM))
+                .px_2()
+                .py_1p5()
                 .border_b(px(1.0))
                 .border_color(rgb(pal::LINE_SOFT.get()))
                 .test_id("keys-head")
@@ -888,8 +888,8 @@ fn keymap_page(w: Ws) -> View {
                     view()
                         .flex_row()
                         .items_center()
-                        .px(px(sp::MD))
-                        .py(px(sp::SM))
+                        .px_2()
+                        .py_1p5()
                         .border_b(px(1.0))
                         .border_color(rgb(pal::LINE_FAINT.get()))
                         .bg(move || rgb(if editing() { pal::ACCENT_ROW.get() } else { pal::BG.get() }))
@@ -920,7 +920,7 @@ fn keymap_page(w: Ws) -> View {
                                 .min_w(px(0.0))
                                 .flex_row()
                                 .items_center()
-                                .gap(px(sp::SM))
+                                .gap_1p5()
                                 .child(ui(c.name()))
                                 .child(mono(c.id()).text_size(px(font::CAP)).text_color(rgb(pal::GHOST.get())).truncate()),
                         )
@@ -935,14 +935,14 @@ fn keymap_page(w: Ws) -> View {
                 );
             }
             if n == 0 {
-                list = list.child(ui("No command matches.").py(px(sp::XXL)).text_color(rgb(pal::HINT.get())));
+                list = list.child(ui("No command matches.").py_4().text_color(rgb(pal::HINT.get())));
             }
             list
         }))
         .child(
             ui(format!("Click a row, then press the new shortcut. Giving a shortcut another command has moves it, and that command shows the change. Only changed commands are kept, in keymap.json. This build still runs its own fixed keys ({}, {}, {}).", crate::palette_ui::key_label("mod+o"), crate::palette_ui::key_label("ctrl+g"), crate::palette_ui::key_label("mod+,")))
                 .whitespace_normal()
-                .mt(px(sp::LG))
+                .mt_2p5()
                 .text_size(px(font::SM))
                 .text_color(rgb(pal::FAINT.get())),
         )
@@ -970,10 +970,10 @@ fn formats_page(w: Ws) -> View {
     });
     view()
         .child(
-            view().flex_row().child(spacer()).mb(px(sp::MD)).child(
+            view().flex_row().child(spacer()).mb_2().child(
                 view()
                     .h(px(CTRL_H))
-                    .px(px(sp::XL))
+                    .px_3()
                     .rounded_md()
                     .justify_center()
                     .bg(rgb(pal::ACCENT.get()))
@@ -1000,7 +1000,7 @@ fn formats_page(w: Ws) -> View {
             let auto_head = view()
                 .flex_row()
                 .items_center()
-                .gap(px(sp::XL))
+                .gap_3()
                 .child(
                     view()
                         .flex_1()
@@ -1009,11 +1009,11 @@ fn formats_page(w: Ws) -> View {
                             view()
                                 .flex_row()
                                 .items_center()
-                                .gap(px(sp::MD))
+                                .gap_2()
                                 .child(ui(auto_name).text_size(px(font::LG)).font_weight(FontWeight::MEDIUM))
-                                .child(view().px(px(sp::SM)).py(px(1.0)).rounded_md().bg(rgb(pal::CHROME.get())).child(ui(auto_tag).text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get())))),
+                                .child(view().px_1p5().py(px(1.0)).rounded_md().bg(rgb(pal::CHROME.get())).child(ui(auto_tag).text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get())))),
                         )
-                        .child(ui(auto_help).whitespace_normal().mt(px(sp::TINY)).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get()))),
+                        .child(ui(auto_help).whitespace_normal().mt_1().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get()))),
                 );
             entries.push((FormatKey::AutoDetect, tpl::entry(w, FormatKey::AutoDetect, auto_name.to_string(), auto_head)));
             for f in formats::library() {
@@ -1034,7 +1034,7 @@ fn formats_page(w: Ws) -> View {
                 let head = view()
                     .flex_row()
                     .items_center()
-                    .gap(px(sp::XL))
+                    .gap_3()
                     .child(
                         view()
                             .flex_1()
@@ -1043,17 +1043,17 @@ fn formats_page(w: Ws) -> View {
                                 view()
                                     .flex_row()
                                     .items_center()
-                                    .gap(px(sp::MD))
+                                    .gap_2()
                                     .child(ui(f.name.clone()).text_size(px(font::LG)).font_weight(FontWeight::MEDIUM))
-                                    .child(view().px(px(sp::SM)).py(px(1.0)).rounded_md().bg(rgb(tag_bg)).child(ui(tag).text_size(px(font::CAP)).text_color(rgb(tag_c)))),
+                                    .child(view().px_1p5().py(px(1.0)).rounded_md().bg(rgb(tag_bg)).child(ui(tag).text_size(px(font::CAP)).text_color(rgb(tag_c)))),
                             )
-                            .child(mono(f.template.clone()).truncate().mt(px(sp::TINY)).text_size(px(font::SM)).text_color(rgb(pal::HINT.get())))
-                            .child(ui(format!("Applies to {globs} · {used}")).mt(px(sp::XXS)).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get()))),
+                            .child(mono(f.template.clone()).truncate().mt_1().text_size(px(font::SM)).text_color(rgb(pal::HINT.get())))
+                            .child(ui(format!("Applies to {globs} · {used}")).mt_0p5().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get()))),
                     )
                     .child(
                         view()
                             .h(px(size::ROW_H))
-                            .px(px(sp::LG))
+                            .px_2p5()
                             .rounded_md()
                             .justify_center()
                             .border_1()
@@ -1069,7 +1069,7 @@ fn formats_page(w: Ws) -> View {
             // Highlight Templates under a Log Format that is no longer in the library stay findable (and deletable).
             for key in tpl::orphan_keys() {
                 let head = view().child(ui("Log Format not found").text_size(px(font::LG)).font_weight(FontWeight::MEDIUM)).child(
-                    ui(format!("“{}” is not in the library now. Its Highlight Templates are kept in case it comes back.", key.as_str())).whitespace_normal().mt(px(sp::TINY)).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())),
+                    ui(format!("“{}” is not in the library now. Its Highlight Templates are kept in case it comes back.", key.as_str())).whitespace_normal().mt_1().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())),
                 );
                 entries.push((key.clone(), tpl::entry(w, key.clone(), key.as_str().to_string(), head)));
             }

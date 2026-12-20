@@ -229,8 +229,8 @@ fn card(w: Ws) -> View {
         .child(
             view()
                 .flex_none()
-                .px(px(sp::SECTION))
-                .py(px(sp::LG))
+                .px_6()
+                .py_2p5()
                 .border_b(px(1.0))
                 .border_color(rgb(pal::LINE.get()))
                 .child(ui("Add Device").text_size(px(font::TITLE)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get()))),
@@ -241,16 +241,16 @@ fn card(w: Ws) -> View {
                 .min_h(px(0.0))
                 .flex_row()
                 .child(nav.index(w, ADDING))
-                .child(faded_scroll(&nav, view().px(px(sp::SECTION)).pb(px(sp::SECTION)).child(settings::sections(w, ADDING.to_string(), Mode::Create, &nav)))),
+                .child(faded_scroll(&nav, view().px_6().pb_6().child(settings::sections(w, ADDING.to_string(), Mode::Create, &nav)))),
         )
         .child(
             view()
                 .flex_none()
                 .flex_row()
                 .items_center()
-                .gap(px(sp::MD))
-                .px(px(sp::SECTION))
-                .py(px(sp::LG))
+                .gap_2()
+                .px_6()
+                .py_2p5()
                 .border_t(px(1.0))
                 .border_color(rgb(pal::LINE.get()))
                 .child(view().flex_1().min_w(px(0.0)).child(settings::error_line(w, ADDING, "add-dialog-error")))

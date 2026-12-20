@@ -541,8 +541,8 @@ pub fn command() -> crate::palette_ui::Command {
 pub fn settings_block(w: Ws) -> View {
     let full = signal(include_full_paths());
     view()
-        .pt(px(sp::XL))
-        .gap(px(sp::SM))
+        .pt_3()
+        .gap_1p5()
         .border_t(px(1.0))
         .border_color(rgb(pal::LINE_SOFT.get()))
         .test_id("diagnostics")
@@ -557,13 +557,13 @@ pub fn settings_block(w: Ws) -> View {
             view()
                 .flex_row()
                 .items_center()
-                .gap(px(sp::XL))
+                .gap_3()
                 .child(action_btn("Save Diagnostics…", "diagnostics-save", false, move || save(w)))
                 .child(
                     view()
                         .flex_row()
                         .items_center()
-                        .gap(px(sp::SM))
+                        .gap_1p5()
                         .cursor_pointer()
                         .label("Include full paths")
                         .test_id("diagnostics-full-paths")

@@ -43,10 +43,10 @@ fn head(w: Ws) -> View {
         .flex_none()
         .flex_row()
         .items_center()
-        .gap(px(sp::SM))
-        .px(px(sp::MD))
-        .pt(px(sp::MD))
-        .pb(px(sp::SM))
+        .gap_1p5()
+        .px_2()
+        .pt_2()
+        .pb_1p5()
         .border_b(px(1.0))
         .border_color(rgb(pal::LINE_SOFT.get()))
         .child(dynamic(move || {
@@ -85,13 +85,13 @@ fn head(w: Ws) -> View {
 /// comes and goes (ticket 16, row 3).
 fn banner(w: Ws) -> View {
     let c = w.cmds;
-    view().absolute().left(px(sp::MD)).right(px(sp::MD)).bottom(px(sp::MD)).child(dynamic(move || {
+    view().absolute().left_2().right_2().bottom_2().child(dynamic(move || {
         let Some(b) = c.banner.get() else { return view() };
         let undo = b.clone();
         let mut v = view()
             .flex_none()
-            .px(px(sp::LG))
-            .py(px(sp::MD))
+            .px_2p5()
+            .py_2()
             .rounded_md()
             .border_1()
             .border_color(rgb(pal::ACCENT_WASH_EDGE.get()))
@@ -104,8 +104,8 @@ fn banner(w: Ws) -> View {
         v.child(
             view()
                 .flex_row()
-                .gap(px(sp::XL))
-                .mt(px(sp::XS))
+                .gap_3()
+                .mt_1()
                 .child(ui("Undo").text_size(px(font::MONO)).font_weight(FontWeight::MEDIUM).text_color(rgb(pal::ACCENT.get())).cursor_pointer().test_id("cmds-banner-undo").on_press(move || {
                     c.banner.set(None);
                     restore(w, undo.undo.clone());
@@ -135,7 +135,7 @@ fn list(w: Ws) -> View {
         let q = c.q.get().to_lowercase();
         // The saved Devices: a row says which of them fill a value (Device Variables).
         let devs = w.dev.list.get();
-        let mut v = view().pt(px(sp::XXS)).pb(px(sp::MD));
+        let mut v = view().pt_0p5().pb_2();
         // The built-ins first: they are in every Project.
         let built: Vec<TermCmd> = model::builtins().into_iter().filter(|b| matches(b, &q)).collect();
         if !built.is_empty() {
@@ -155,14 +155,14 @@ fn list(w: Ws) -> View {
                 v = v.child(set_menu(w, s));
             }
             if s.cmds.is_empty() {
-                v = v.child(ui("Empty. Open a command and choose this Set.").whitespace_normal().px(px(sp::XL)).pt(px(sp::XXS)).pb(px(sp::SM)).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())));
+                v = v.child(ui("Empty. Open a command and choose this Set.").whitespace_normal().px_3().pt_0p5().pb_1p5().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())));
             }
             for x in shown {
                 v = v.child(row(w, Some(s.clone()), x, &devs));
             }
         }
         for e in &l.errors {
-            v = v.child(ui(e.clone()).whitespace_normal().px(px(sp::XL)).pt(px(sp::SM)).text_size(px(font::SM)).text_color(rgb(pal::ERROR.get())));
+            v = v.child(ui(e.clone()).whitespace_normal().px_3().pt_1p5().text_size(px(font::SM)).text_color(rgb(pal::ERROR.get())));
         }
         v.child(add_set(w))
     });
@@ -211,11 +211,11 @@ fn group_head(w: Ws, s: Option<CmdSet>, name: String, sub: String) -> View {
     let mut v = view()
         .flex_row()
         .items_center()
-        .gap(px(sp::SM))
-        .pt(px(sp::LG))
-        .pb(px(sp::XS))
-        .pl(px(sp::XL))
-        .pr(px(sp::MD))
+        .gap_1p5()
+        .pt_2p5()
+        .pb_1()
+        .pl_3()
+        .pr_2()
         .test_id(&id)
         .child(cap(name.to_uppercase()).text_color(rgb(if s.as_ref().is_some_and(|s| s.kind == SetKind::Project) { pal::OK_TEXT.get() } else { pal::MUTED.get() })))
         .child(ui(sub).flex_1().min_w(px(0.0)).truncate().text_size(px(font::CAP)).text_color(rgb(pal::GHOST.get())));
@@ -240,20 +240,20 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
         SetKind::Named => "In the Projects ticked below. To use it in another Project, open that Project and choose + Add Set.".to_string(),
     };
     let mut m = view()
-        .mx(px(sp::MD))
-        .mb(px(sp::XS))
-        .p(px(sp::XS))
+        .mx_2()
+        .mb_1()
+        .p_1()
         .rounded_lg()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::BG.get()))
         .test_id("cmds-set-menu")
-        .child(ui(note).whitespace_normal().px(px(sp::MD)).py(px(sp::XS)).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())));
+        .child(ui(note).whitespace_normal().px_2().py_1().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())));
     // Runs on: one chip per Device; none ticked is every Device.
     let devs = w.dev.list.get();
     let ticked = s.devices.len();
     let prev = if ticked == 0 { "none ticked: every Device".to_string() } else { format!("{ticked} of {} Devices", devs.len()) };
-    let mut chips = view().flex_row().flex_wrap().gap(px(sp::XS));
+    let mut chips = view().flex_row().flex_wrap().gap_1();
     for d in devs.iter() {
         let set = s.clone();
         let name = d.name.clone();
@@ -262,7 +262,7 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
     if devs.is_empty() {
         chips = chips.child(ui("No Devices yet").text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())));
     }
-    m = m.child(view().px(px(sp::MD)).pt(px(sp::XS)).pb(px(sp::SM)).gap(px(sp::SM)).child(ui(format!("Runs on · {prev}")).text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get()))).child(chips));
+    m = m.child(view().px_2().pt_1().pb_1p5().gap_1p5().child(ui(format!("Runs on · {prev}")).text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get()))).child(chips));
     // Used in: the Projects it lists, and this one.
     if s.kind == SetKind::Named {
         let root = w.term.loaded.with_untracked(|l| l.root.clone());
@@ -272,16 +272,16 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
                 all.insert(0, r.clone());
             }
         }
-        m = m.child(ui("Used in").px(px(sp::MD)).pt(px(sp::XS)).pb(px(sp::XXS)).text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())));
+        m = m.child(ui("Used in").px_2().pt_1().pb_0p5().text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())));
         for p in all {
             let on = s.projects.contains(&p);
             let this = root.as_ref() == Some(&p);
             let (set, p2) = (s.clone(), p.clone());
             m = m.child(
                 row_btn()
-                    .gap(px(sp::MD))
-                    .px(px(sp::MD))
-                    .py(px(sp::SM))
+                    .gap_2()
+                    .px_2()
+                    .py_1p5()
                     .rounded_md()
                     .tooltip(tip(p.display().to_string()))
                     .on_press(move || flip_project(w, &set, &p2))
@@ -291,11 +291,11 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
             );
         }
     }
-    m = m.child(view().h(px(1.0)).mx(px(sp::XXS)).my(px(sp::XS)).bg(rgb(pal::LINE_SOFT.get())));
+    m = m.child(view().h(px(1.0)).mx_0p5().my_1().bg(rgb(pal::LINE_SOFT.get())));
     let act = |label: &'static str, hint: &'static str, color: u32, id: &'static str, f: Box<dyn Fn()>| {
         row_btn()
-            .px(px(sp::MD))
-            .py(px(sp::SM))
+            .px_2()
+            .py_1p5()
             .rounded_md()
             .test_id(id)
             .on_press(move || f())
@@ -307,7 +307,7 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
     m = m.child(act("Copy as text", "", pal::FG.get(), "cmds-set-copy", Box::new(move || copy_set(w, &b))));
     if s.kind == SetKind::Named {
         let (a, b) = (s.clone(), s.clone());
-        m = m.child(view().h(px(1.0)).mx(px(sp::XXS)).my(px(sp::XS)).bg(rgb(pal::LINE_SOFT.get())));
+        m = m.child(view().h(px(1.0)).mx_0p5().my_1().bg(rgb(pal::LINE_SOFT.get())));
         m = m.child(act("Remove from this Project", "", pal::FG.get(), "cmds-set-remove", Box::new(move || remove_here(w, &a))));
         m = m.child(act("Delete Set", "", pal::ERROR.get(), "cmds-set-delete", Box::new(move || delete_set(w, &b))));
     }
@@ -318,7 +318,7 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
 pub(crate) fn chip(name: String, on: bool, tip_text: String, id: &str, press: impl Fn() + 'static) -> View {
     view()
         .h(px(size::BTN_SM))
-        .px(px(sp::MD))
+        .px_2()
         .rounded_full()
         .border_1()
         .border_color(rgb(if on { pal::ACCENT_RING.get() } else { pal::LINE.get() }))
@@ -373,9 +373,9 @@ fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[crate::device::Device]) -
         .h(px(size::ROW_H))
         .flex_row()
         .items_center()
-        .gap(px(sp::SM))
-        .pl(px(sp::XL))
-        .pr(px(sp::XS))
+        .gap_1p5()
+        .pl_3()
+        .pr_1()
         .cursor_pointer()
         .opacity(if usable { 1.0 } else { alpha::DISABLED })
         .hover_bg()
@@ -445,11 +445,11 @@ fn add_set(w: Ws) -> View {
     let c = w.cmds;
     if !c.add_open.get() {
         return row_btn()
-            .mx(px(sp::MD))
-            .mt(px(sp::LG))
+            .mx_2()
+            .mt_2p5()
             .h(px(size::SMALL_BAR_H))
-            .gap(px(sp::SM))
-            .px(px(sp::MD))
+            .gap_1p5()
+            .px_2()
             .rounded_md()
             .border_1()
             .border_color(rgb(pal::ACCENT_WASH_EDGE.get()))
@@ -466,10 +466,10 @@ fn add_set(w: Ws) -> View {
         set_name_ok(&name) && !set_taken(w, &name)
     };
     let mut p = view()
-        .mx(px(sp::MD))
-        .mt(px(sp::LG))
-        .p(px(sp::LG))
-        .gap(px(sp::MD))
+        .mx_2()
+        .mt_2p5()
+        .p_2p5()
+        .gap_2()
         .rounded_lg()
         .border_1()
         .border_color(rgb(pal::ACCENT_RING.get()))
@@ -479,7 +479,7 @@ fn add_set(w: Ws) -> View {
             view()
                 .flex_row()
                 .items_center()
-                .gap(px(sp::SM))
+                .gap_1p5()
                 .child(ui("Add Set").flex_1().font_weight(FontWeight::SEMIBOLD))
                 .child(small_btn(ic::CLOSE, "Close", "cmds-add-close", pal::HINT.get(), move || {
                     c.add_open.set(false);
@@ -496,7 +496,7 @@ fn add_set(w: Ws) -> View {
                 view()
                     .flex_row()
                     .items_center()
-                    .gap(px(sp::MD))
+                    .gap_2()
                     .tooltip(tip(format!("{sub} · runs on {}", s.scope())))
                     .child(view().flex_1().min_w(px(0.0)).child(ui(s.name.clone()).font_weight(FontWeight::MEDIUM)).child(ui(sub).truncate().text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get()))))
                     .child(ui("Use here").text_size(px(font::SM)).text_color(rgb(pal::ACCENT.get())).cursor_pointer().test_id(&format!("cmds-use-{}", s.name)).on_press(move || {
@@ -537,7 +537,7 @@ fn add_set(w: Ws) -> View {
         }
     }));
     let picked = c.add_devs.get();
-    let mut chips = view().flex_row().flex_wrap().gap(px(sp::SM));
+    let mut chips = view().flex_row().flex_wrap().gap_1p5();
     for d in w.dev.list.get() {
         let n = d.name.clone();
         chips = chips.child(chip(d.name.clone(), picked.contains(&d.name), format!("{:?}", d.kind).to_uppercase(), &format!("cmds-add-dev-{}", d.name), move || {
@@ -563,7 +563,7 @@ fn add_set(w: Ws) -> View {
                 .child(
                     view()
                         .h(px(size::ROW_H))
-                        .px(px(sp::XL))
+                        .px_3()
                         .rounded_md()
                         .items_center()
                         .justify_center()
@@ -582,8 +582,8 @@ fn footer(w: Ws) -> View {
         .h(px(size::FIELD_H))
         .flex_row()
         .items_center()
-        .gap(px(sp::SM))
-        .px(px(sp::XL))
+        .gap_1p5()
+        .px_3()
         .border_t(px(1.0))
         .border_color(rgb(pal::LINE_SOFT.get()))
         .child(ui("Click edits · double-click runs").flex_1().min_w(px(0.0)).truncate().text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())).test_id("cmds-target"))

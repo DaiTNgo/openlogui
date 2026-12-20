@@ -340,7 +340,7 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
             let mut col = view();
             if items.is_empty() {
                 return col.child(
-                    view().h(px(size::FIELD_H)).px(px(sp::LG)).justify_center().child(ui("No history yet").text_size(px(font::MONO)).text_color(rgb(pal::FAINT.get())).test_id(&format!("{id}-empty"))),
+                    view().h(px(size::FIELD_H)).px_2p5().justify_center().child(ui("No history yet").text_size(px(font::MONO)).text_color(rgb(pal::FAINT.get())).test_id(&format!("{id}-empty"))),
                 );
             }
             for (i, e) in items.into_iter().enumerate() {
@@ -349,9 +349,9 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                     .h(px(ITEM_H))
                     .flex_row()
                     .items_center()
-                    .gap(px(sp::SM))
-                    .pl(px(sp::LG))
-                    .pr(px(sp::XS))
+                    .gap_1p5()
+                    .pl_2p5()
+                    .pr_1()
                     .cursor_pointer()
                     .bg(move || rgb(if picked() { pal::ACCENT_ROW.get() } else { pal::BG.get() }))
                     .hover(move |s| s.bg(move || if picked() { rgb(pal::hovered(pal::ACCENT_ROW.get())) } else { pal::soft_hover_overlay() }))
@@ -396,10 +396,10 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                 }));
                 col = col.child(row);
             }
-            col.child(view().h(px(1.0)).my(px(sp::XS)).bg(rgb(pal::LINE_SOFT.get()))).child(
+            col.child(view().h(px(1.0)).my_1().bg(rgb(pal::LINE_SOFT.get()))).child(
                 view()
                     .h(px(size::ROW_H))
-                    .px(px(sp::LG))
+                    .px_2p5()
                     .justify_center()
                     .cursor_pointer()
                     .hover_soft()
@@ -419,7 +419,7 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
             .offset(Points(4.0))
             .on_press_outside(move |_: &Point<Points>| close(w))
             .on_cancel(move || close(w))
-            .child(view().w(px(width)).py(px(sp::XS)).rounded_lg().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).test_id(id).child(rows))
+            .child(view().w(px(width)).py_1().rounded_lg().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).test_id(id).child(rows))
     }))
 }
 

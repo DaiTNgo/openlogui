@@ -283,8 +283,8 @@ fn part_of(w: Ws, on: &AdbHost) -> View {
             view()
                 .flex_row()
                 .items_center()
-                .gap(px(sp::MD))
-                .px(px(sp::XL2))
+                .gap_2()
+                .px_3p5()
                 .h(px(size::FIELD_H))
                 .opacity(alpha::DIM)
                 .test_id(&format!("pk-android-saved-{}", d.name))
@@ -305,7 +305,7 @@ fn saved_of_any<'a>(devices: &'a [Device], serial: &str) -> Option<&'a Device> {
 }
 
 fn line(t: String, color: u32, id: &str) -> View {
-    view().px(px(sp::XL2)).py(px(sp::XS)).test_id(id).child(text(t).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(color)))
+    view().px_3p5().py_1().test_id(id).child(text(t).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(color)))
 }
 
 /// The kernel buffer's tick on a row (off by default): its lines belong to no app.
@@ -314,9 +314,9 @@ fn kernel_tick(w: Ws, serial: &str) -> View {
     let s = serial.to_string();
     let id = format!("pk-android-kernel-{serial}");
     row_btn()
-        .gap(px(sp::XS))
-        .px(px(sp::SM))
-        .py(px(sp::XS))
+        .gap_1()
+        .px_1p5()
+        .py_1()
         .label("Read the kernel buffer")
         .tooltip(crate::start::tip("Read the kernel buffer too: many phones keep none"))
         .test_id(&id)
@@ -355,7 +355,7 @@ fn row(w: Ws, f: Found, saved: &[Device], on: &AdbHost) -> View {
             input()
             .w(px(220.0))
             .h(px(size::BTN_SM))
-            .px(px(sp::SM))
+            .px_1p5()
             .rounded_md()
             .border_1()
             .border_color(rgb(pal::LINE.get()))
@@ -407,7 +407,7 @@ fn row(w: Ws, f: Found, saved: &[Device], on: &AdbHost) -> View {
     let window = crate::live::limits(w).window.min(u32::MAX as usize) as u32;
     let reads = mine.as_ref().map(|n| Reads::of(w, n)).unwrap_or_default();
     let s4 = serial.clone();
-    let advanced = view().px(px(sp::XL2)).pb(px(sp::XS)).child(adv_ui::part(
+    let advanced = view().px_3p5().pb_1().child(adv_ui::part(
         adv,
         &format!("pk-android-adv-{serial}"),
         reads,
@@ -425,7 +425,7 @@ fn row(w: Ws, f: Found, saved: &[Device], on: &AdbHost) -> View {
         let waiting = a.waiting.get();
         let Some(n) = mine.clone().filter(|n| waiting.as_ref().is_some_and(|(d, _, _)| d == n)) else { return view() };
         let (steps, error) = w.dev.rt_with(&n, |rt| (rt.steps.clone(), rt.error.clone()));
-        let mut col = view().px(px(sp::XL2)).pb(px(sp::XS)).gap(px(sp::XXS)).test_id(&format!("pk-android-steps-{n}"));
+        let mut col = view().px_3p5().pb_1().gap_0p5().test_id(&format!("pk-android-steps-{n}"));
         if let Some(last) = steps.last() {
             col = col.child(mono(last.clone()).text_size(px(font::CAP)).text_color(rgb(pal::HINT.get())));
         }
@@ -439,8 +439,8 @@ fn row(w: Ws, f: Found, saved: &[Device], on: &AdbHost) -> View {
             view()
                 .flex_row()
                 .items_center()
-                .gap(px(sp::MD))
-                .px(px(sp::XL2))
+                .gap_2()
+                .px_3p5()
                 .h(px(size::FIELD_H))
                 .test_id(&format!("pk-android-{serial}"))
                 .child(icon(crate::devices::dock::kind_icon(Kind::Adb), size::ICON).text_color(rgb(pal::HINT.get())))

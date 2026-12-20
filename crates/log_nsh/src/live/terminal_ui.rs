@@ -163,10 +163,10 @@ pub fn button(w: Ws) -> View {
         view()
             .w(px(BUTTON_W))
             .h(px(size::BTN))
-            .px(px(sp::MD))
+            .px_2()
             .flex_row()
             .items_center()
-            .gap(px(sp::SM))
+            .gap_1p5()
             .rounded_md()
             .cursor_pointer()
             .bg(move || {
@@ -243,8 +243,8 @@ fn panel_holder(w: Ws) -> View {
             .child(
                 view()
                     .w(px(width))
-                    .p(px(sp::SM))
-                    .gap(px(sp::XS))
+                    .p_1p5()
+                    .gap_1()
                     .rounded_lg()
                     .border_1()
                     .border_color(rgb(pal::LINE.get()))
@@ -260,7 +260,7 @@ fn panel_holder(w: Ws) -> View {
 /// shell's state.
 fn panel(w: Ws) -> View {
     let shown_id = computed(move || logic::shown(w).map(|(id, _)| id));
-    view().gap(px(sp::XS)).child(dynamic(move || match shown_id.get() {
+    view().gap_1().child(dynamic(move || match shown_id.get() {
         Some(id) => screen(w, id),
         None => view(),
     })).child(dynamic(move || body(w)))
@@ -334,8 +334,8 @@ fn screen(w: Ws, id: u64) -> View {
     });
     view()
         .h(px(SCREEN_ROWS * LINE_H))
-        .px(px(sp::SM))
-        .py(px(sp::XS))
+        .px_1p5()
+        .py_1()
         .rounded_md()
         .bg(rgb(pal::CHROME.get()))
         .label("Log Terminal — keys go to the shell; what a command prints is this Log Space")
@@ -348,11 +348,11 @@ fn body(w: Ws) -> View {
     let t = w.live.terminal;
     let Some((_, state)) = logic::shown(w) else { return view() };
     let running = state.phase == Phase::Running;
-    let mut v = view().gap(px(sp::XS));
+    let mut v = view().gap_1();
     let status = status_text(&state);
     // Nothing to say (an idle shell, no greeting): no row, so the panel is no taller than its screen.
     if !status.is_empty() || !state.pending.is_empty() || running {
-        let mut row = view().flex_row().items_center().gap(px(sp::MD)).min_h(px(ROW_H)).px(px(sp::SM));
+        let mut row = view().flex_row().items_center().gap_2().min_h(px(ROW_H)).px_1p5();
         row = row.child(ui(status).flex_1().truncate().text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get())).test_id("log-terminal-status"));
         if !state.pending.is_empty() {
             row = row.child(mono(state.pending.clone()).text_size(px(font::SM)).text_color(rgb(pal::WARN_TEXT.get())).test_id("log-terminal-pending"));
@@ -364,7 +364,7 @@ fn body(w: Ws) -> View {
         v = v.child(row);
     }
     if let Some(note) = note_text(&state) {
-        v = v.child(ui(note).text_size(px(font::CAP)).text_color(rgb(pal::HINT.get())).px(px(sp::SM)).test_id("log-terminal-note"));
+        v = v.child(ui(note).text_size(px(font::CAP)).text_color(rgb(pal::HINT.get())).px_1p5().test_id("log-terminal-note"));
     }
     if let Some(target) = t.ssh_hint.get() {
         v = v.child(ssh_chip(w, target));
@@ -377,12 +377,12 @@ fn ssh_chip(w: Ws, target: SshTarget) -> View {
     view()
         .flex_row()
         .items_center()
-        .gap(px(sp::SM))
-        .px(px(sp::SM))
+        .gap_1p5()
+        .px_1p5()
         .child(
             row_btn()
                 .h(px(size::BTN_SM))
-                .px(px(sp::MD))
+                .px_2()
                 .rounded_full()
                 .border_1()
                 .border_color(rgb(pal::ACCENT_BORDER.get()))

@@ -371,10 +371,10 @@ pub fn button(w: Ws) -> View {
         view()
             .w(px(BUTTON_W))
             .h(px(size::BTN))
-            .px(px(sp::MD))
+            .px_2()
             .flex_row()
             .items_center()
-            .gap(px(sp::SM))
+            .gap_1p5()
             .rounded_md()
             .cursor_pointer()
             .bg(move || soft_ground(st.open.get()))
@@ -410,7 +410,7 @@ fn panel_holder(w: Ws) -> View {
             .child(
                 view()
                     .w(px(PANEL_W))
-                    .py(px(sp::XS))
+                    .py_1()
                     .rounded_lg()
                     .border_1()
                     .border_color(rgb(pal::LINE.get()))
@@ -433,16 +433,16 @@ fn body(w: Ws, p: Panel) -> View {
     }
     let (raw, time) = (p.raw, p.time);
     let mut panel = view()
-        .child(view().px(px(sp::LG)).pt(px(sp::SM)).pb(px(sp::XS)).child(ui("Sources").text_size(px(font::MD)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get()))))
+        .child(view().px_2p5().pt_1p5().pb_1().child(ui("Sources").text_size(px(font::MD)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get()))))
         .child(scroll().max_h(px(LIST_MAX_H)).child(list))
-        .child(view().h(px(1.0)).my(px(sp::XS)).bg(rgb(pal::LINE_SOFT.get())));
+        .child(view().h(px(1.0)).my_1().bg(rgb(pal::LINE_SOFT.get())));
     // "Giờ như trong file": the rows as written, the offsets kept. Only in Time, where the offsets apply.
     if time {
         panel = panel.child(
             row_btn()
                 .h(px(size::ROW_H))
-                .px(px(sp::LG))
-                .gap(px(sp::MD))
+                .px_2p5()
+                .gap_2()
                 .hover_soft()
                 .label("Giờ như trong file — show and order the rows by the time in the files; the Clock Offsets are kept")
                 .test_id("live-sources-raw")
@@ -457,8 +457,8 @@ fn body(w: Ws, p: Panel) -> View {
         .child(
             row_btn()
                 .h(px(size::ROW_H))
-                .px(px(sp::LG))
-                .gap(px(sp::MD))
+                .px_2p5()
+                .gap_2()
                 .hover_soft()
                 .test_id("live-sources-add")
                 .on_press(move || {
@@ -496,10 +496,10 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
     let value = crate::live_sources::offset_text(g.offset);
     let mut head = view()
         .h(px(size::ROW_H))
-        .px(px(sp::LG))
+        .px_2p5()
         .flex_row()
         .items_center()
-        .gap(px(sp::MD))
+        .gap_2()
         .bg(rgb(pal::DOCK.get()))
         .child(dot(tone, size::DOT))
         .child(ui(g.shown.clone()).font_weight(FontWeight::SEMIBOLD).text_size(px(font::MONO)).text_color(rgb(pal::FG.get())))
@@ -523,9 +523,9 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
             )
             .child(step("+", format!("live-sources-plus-{}", g.device), "Clock Offset + 100 ms: this Device's times show 100 ms later", true, up_key, at_max));
     }
-    let mut v = view().pb(px(sp::XS)).test_id(&format!("live-sources-device-{}", g.device)).child(head);
+    let mut v = view().pb_1().test_id(&format!("live-sources-device-{}", g.device)).child(head);
     for (k, note) in g.notes.iter().enumerate() {
-        v = v.child(view().px(px(sp::LG)).py(px(sp::XXS)).test_id(&format!("live-sources-note-{}-{k}", g.device)).child(text(note.clone()).font_family(SANS).text_size(px(font::CAP)).text_color(rgb(pal::HINT.get()))));
+        v = v.child(view().px_2p5().py_0p5().test_id(&format!("live-sources-note-{}-{k}", g.device)).child(text(note.clone()).font_family(SANS).text_size(px(font::CAP)).text_color(rgb(pal::HINT.get()))));
     }
     for (name, label) in g.files {
         let (n_box, n_press) = (name.clone(), name.clone());
@@ -534,8 +534,8 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
         let file_notes = g.file_notes.iter().find(|(f, _)| *f == name).map(|(_, n)| n.clone()).unwrap_or_default();
         let mut row = row_btn()
                 .h(px(size::ROW_H))
-                .px(px(sp::LG))
-                .gap(px(sp::MD))
+                .px_2p5()
+                .gap_2()
                 .hover_soft()
                 .label({
                     let n = name.clone();
@@ -556,11 +556,11 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
         v = v.child(row);
         // The processes of a Logcat of apps, under it: they start and die while it is read.
         if let Some(procs) = running {
-            v = v.child(view().pr(px(sp::LG)).pl(px(sp::LG + size::ICON + sp::MD)).py(px(sp::XXS)).test_id(&format!("live-source-processes-{name}")).child(text(procs).font_family(SANS).text_size(px(font::CAP)).text_color(rgb(pal::HINT.get()))));
+            v = v.child(view().pr_2p5().pl(px(sp::LG + size::ICON + sp::MD)).py_0p5().test_id(&format!("live-source-processes-{name}")).child(text(procs).font_family(SANS).text_size(px(font::CAP)).text_color(rgb(pal::HINT.get()))));
         }
         // What its lines lack or what the device left out of them.
         for (k, note) in file_notes.into_iter().enumerate() {
-            v = v.child(view().pr(px(sp::LG)).pl(px(sp::LG + size::ICON + sp::MD)).py(px(sp::XXS)).test_id(&format!("live-source-note-{name}-{k}")).child(text(note).font_family(SANS).text_size(px(font::CAP)).text_color(rgb(pal::HINT.get()))));
+            v = v.child(view().pr_2p5().pl(px(sp::LG + size::ICON + sp::MD)).py_0p5().test_id(&format!("live-source-note-{name}-{k}")).child(text(note).font_family(SANS).text_size(px(font::CAP)).text_color(rgb(pal::HINT.get()))));
         }
     }
     v

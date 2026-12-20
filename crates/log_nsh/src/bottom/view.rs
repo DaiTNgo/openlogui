@@ -30,11 +30,11 @@ fn list_label(w: Ws, n: u32, open: bool, lit: impl Fn() -> bool + Copy + 'static
         view().min_w(px(0.0)).relative().child(name.opacity(0.0)).child(
             nsh_core::element::input()
                 .absolute()
-                .left(px(-sp::XS))
-                .right(px(-sp::XS))
-                .top(px(-sp::XXS))
+                .left(px(-4.0)) // token-ok: negative offset
+                .right(px(-4.0)) // token-ok: negative offset
+                .top(px(-2.0)) // token-ok: negative offset
                 .h(px(size::BTN_XS))
-                .px(px(sp::XS))
+                .px_1()
                 .rounded_sm()
                 .border_1()
                 .border_color(rgb(pal::ACCENT_BORDER.get()))
@@ -127,8 +127,8 @@ fn drag_preview(k: FpTab) -> View {
     view()
         .flex_row()
         .items_center()
-        .px(px(sp::MD))
-        .py(px(sp::XS))
+        .px_2()
+        .py_1()
         .bg(rgb(pal::BG.get()))
         .border_1()
         .border_color(rgb(pal::ACCENT.get()))
@@ -174,7 +174,7 @@ const EXPORT_ICON: &str = "M8 10V2.5 M5.2 5.2 8 2.5l2.8 2.7 M3 9.5v4h10v-4";
 /// [place], the Inspector Pretty and [place].
 fn actions(w: Ws, k: FpTab) -> View {
     let id = id_of(k);
-    let mut v = view().flex_row().items_center().gap(px(sp::XXS)).pl(px(sp::SM)).pr(px(sp::XS)).flex_shrink_0().test_id(&format!("bv-actions-{id}"));
+    let mut v = view().flex_row().items_center().gap_0p5().pl_1p5().pr_1().flex_shrink_0().test_id(&format!("bv-actions-{id}"));
     match k {
         FpTab::Focus => {
             v = v
@@ -215,7 +215,7 @@ const CLOSE_GLYPH: f32 = 9.0;
 
 /// The strip a group's box sits on: its boxes stand on its bottom line.
 fn strip() -> View {
-    view().h(px(ROW_H)).flex_none().flex_row().items_end().gap(px(sp::MD)).px(px(sp::MD)).bg(rgb(pal::DOCK.get())).border_b(px(1.0)).border_color(rgb(pal::LINE.get()))
+    view().h(px(ROW_H)).flex_none().flex_row().items_end().gap_2().px_2().bg(rgb(pal::DOCK.get())).border_b(px(1.0)).border_color(rgb(pal::LINE.get()))
 }
 
 /// The box of group `k` in a strip, square-cornered: its tabs side by
@@ -296,9 +296,10 @@ fn tab_of(label: impl IntoElement + 'static, id: String, open: bool, lit: impl F
     let mut t = view()
         .flex_row()
         .items_center()
-        .gap(px(sp::XS))
-        .pl(px(sp::XL))
-        .pr(px(if close.is_some() { sp::SM } else { sp::XL }))
+        .gap_1()
+        .pl_3()
+        .when(close.is_some(), |v| v.pr_1p5())
+        .when(close.is_none(), |v| v.pr_3())
         .max_w(px(TAB_MAX_W))
         .flex_shrink_0()
         .cursor_pointer()
@@ -323,7 +324,7 @@ fn tab_of(label: impl IntoElement + 'static, id: String, open: bool, lit: impl F
     if let Some((cid, f)) = close {
         // Its room is kept while hidden: the pointer coming on never shifts the row.
         let f = Rc::new(f);
-        t = t.child(view().absolute().right(px(sp::SM)).top(px(0.0)).bottom(px(0.0)).w(px(size::ICON_LG)).justify_center().child(when(move || hover.get(), move || {
+        t = t.child(view().absolute().right_1p5().top(px(0.0)).bottom(px(0.0)).w(px(size::ICON_LG)).justify_center().child(when(move || hover.get(), move || {
             let f = f.clone();
             // A shade darker than the tab under it (the open tab's ground, or another's under the pointer).
             let ground = if open { pal::BG.get() } else { pal::hovered(pal::DOCK.get()) };
@@ -353,7 +354,7 @@ fn focus_tab(w: Ws, i: usize, number: u32, count: usize, open: bool, lit: impl F
     });
     let close: Close = Some((count > 1).then(|| (format!("focus-tab-{number}-close"), Box::new(move || crate::focus_pane::close_tab(w, i)) as Box<dyn Fn()>)));
     let name = tab_text(ui(crate::focus_pane::tab_name(number)), open, lit);
-    tab_of(view().flex_row().items_center().gap(px(sp::XS)).min_w(px(0.0)).child(name).child(funnel), format!("focus-tab-{number}"), open, lit, close)
+    tab_of(view().flex_row().items_center().gap_1().min_w(px(0.0)).child(name).child(funnel), format!("focus-tab-{number}"), open, lit, close)
 }
 
 /// The tab row of column `c`: a box for each group there with its tabs, the
@@ -377,7 +378,7 @@ fn tab_row(w: Ws, c: usize, first: bool) -> View {
         let (lists, list) = if here.contains(&FpTab::Bookmarks) { (w.bottom.lists.get(), w.bottom.list.get()) } else { (Vec::new(), 0) };
         let pres = presence(w);
         untracked(|| {
-            let mut v = view().flex_1().min_w(px(0.0)).h_full().flex_row().items_end().gap(px(sp::MD));
+            let mut v = view().flex_1().min_w(px(0.0)).h_full().flex_row().items_end().gap_2();
             for k in l.column(c) {
                 if !pres[idx(k)] {
                     continue;
@@ -436,10 +437,10 @@ fn tab_row(w: Ws, c: usize, first: bool) -> View {
                             row_btn()
                                 .flex_shrink_0()
                                 .self_center()
-                                .mt(px(-sp::XS))
+                                .mt(px(-4.0)) // token-ok: negative offset
                                 .h(px(size::BTN_SM))
-                                .px(px(sp::MD))
-                                .gap(px(sp::SM))
+                                .px_2()
+                                .gap_1p5()
                                 .rounded_md()
                                 .border(px(1.0))
                                 .border_color(rgb(pal::LINE.get()))
@@ -465,8 +466,8 @@ fn tab_row(w: Ws, c: usize, first: bool) -> View {
 fn group_tabs(w: Ws, k: FpTab) -> View {
     let lit = move || true;
     let acts: Option<Rc<dyn Fn() -> View>> = match k {
-        FpTab::Focus => Some(Rc::new(move || view().flex_row().items_center().px(px(sp::XS)).child(btn(w, ic::PLUS, format!("New Focus Tab  {}", crate::palette_ui::key_label("mod+shift+f")), "new-focus-tab".into(), |w, _| crate::focus_pane::new_tab(w))))),
-        FpTab::Bookmarks => Some(Rc::new(move || view().flex_row().items_center().px(px(sp::XS)).child(btn(w, ic::PLUS, "New Bookmarks", "new-bookmarks".into(), |w, _| new_list(w))))),
+        FpTab::Focus => Some(Rc::new(move || view().flex_row().items_center().px_1().child(btn(w, ic::PLUS, format!("New Focus Tab  {}", crate::palette_ui::key_label("mod+shift+f")), "new-focus-tab".into(), |w, _| crate::focus_pane::new_tab(w))))),
+        FpTab::Bookmarks => Some(Rc::new(move || view().flex_row().items_center().px_1().child(btn(w, ic::PLUS, "New Bookmarks", "new-bookmarks".into(), |w, _| new_list(w))))),
         _ => None,
     };
     view().flex_1().min_w(px(0.0)).h_full().flex_row().items_end().child(dynamic(move || {
@@ -514,11 +515,11 @@ fn group_tabs(w: Ws, k: FpTab) -> View {
 /// The head of a part's own window: its box, then the place icon and ×
 /// (Inspector, Terminal) or Back to a tab.
 fn head(w: Ws, k: FpTab) -> View {
-    let mut h = strip().gap(px(sp::SM)).child(group_tabs(w, k));
+    let mut h = strip().gap_1p5().child(group_tabs(w, k));
     if k == FpTab::Terminal {
-        h = h.child(terminal_note(w).self_center().mb(px(-sp::SM)));
+        h = h.child(terminal_note(w).self_center().mb(px(-6.0))); // token-ok: negative offset
     }
-    let buttons = view().flex_row().items_center().gap(px(sp::XXS)).self_center().mb(px(-sp::SM));
+    let buttons = view().flex_row().items_center().gap_0p5().self_center().mb(px(-6.0)); // token-ok: negative offset
     let buttons = if matches!(k, FpTab::Inspector | FpTab::Terminal | FpTab::Otel) {
         // The places menu, and × that hides the part.
         let id = id_of(k);
@@ -538,8 +539,8 @@ fn terminal_note(w: Ws) -> View {
         .flex_row()
         .min_w(px(0.0))
         .overflow_hidden()
-        .gap(px(sp::XS))
-        .ml(px(sp::SM))
+        .gap_1()
+        .ml_1p5()
         .label("Lines a command causes show in this Log Space, in the view above")
         .test_id("term-note")
         .child(ui("Lines it causes in").text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())))
@@ -671,8 +672,8 @@ fn drop_zone(w: Ws) -> (impl IntoElement, impl IntoElement) {
                 // A join has no word: the frame and the insertion line are enough.
                 .child(when(move || !label.with(|l| l.is_empty()), move || {
                     view()
-                        .px(px(sp::LG))
-                        .py(px(sp::XS))
+                        .px_2p5()
+                        .py_1()
                         .rounded_full()
                         .bg(rgb(pal::ACCENT.get()))
                         .test_id("bv-drop-label")
@@ -778,7 +779,7 @@ pub fn windows(w: Ws) -> impl IntoElement {
                                 return v.child(head(w, k)).child(body(w, k));
                             }
                             v.child(when(move || present(w, k), move || view().flex_1().min_h(px(0.0)).child(head(w, k)).child(body(w, k))))
-                                .child(when(move || !present(w, k), move || ui(absent_text(k)).p(px(sp::XXL)).text_color(rgb(pal::FAINT.get())).test_id(&format!("window-{}-none", id_of(k)))))
+                                .child(when(move || !present(w, k), move || ui(absent_text(k)).p_4().text_color(rgb(pal::FAINT.get())).test_id(&format!("window-{}-none", id_of(k)))))
                         })
                     }))
                 }),

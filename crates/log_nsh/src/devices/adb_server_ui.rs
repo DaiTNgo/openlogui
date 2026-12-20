@@ -69,7 +69,7 @@ pub fn controls(w: Ws, on: Rc<dyn Fn() -> AdbHost>, ids: &'static str, after: Rc
     };
     let buttons = dynamic(move || {
         let current = on();
-        let mut row = view().flex_row().gap(px(sp::MD));
+        let mut row = view().flex_row().gap_2();
         if can_restart(&current) {
             let (a, b) = (label(), "Restart with verbose log…");
             row = row
@@ -85,14 +85,14 @@ pub fn controls(w: Ws, on: Rc<dyn Fn() -> AdbHost>, ids: &'static str, after: Rc
             let Some(which) = ask.get() else { return view() };
             let run = run.clone();
             view()
-                .gap(px(sp::SM))
-                .pt(px(sp::SM))
+                .gap_1p5()
+                .pt_1p5()
                 .test_id(&format!("{ids}-ask"))
                 .child(text(RESTART_QUESTION.to_string()).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::WARN_TEXT.get())))
                 .child(
                     view()
                         .flex_row()
-                        .gap(px(sp::MD))
+                        .gap_2()
                         .child(super::tab::button("Restart", &format!("{ids}-ask-yes"), false, move || run(which == Ask::Verbose)))
                         .child(super::tab::button("Cancel", &format!("{ids}-ask-cancel"), false, move || ask.set(None))),
                 )
@@ -103,7 +103,7 @@ pub fn controls(w: Ws, on: Rc<dyn Fn() -> AdbHost>, ids: &'static str, after: Rc
         if n == Note::None {
             return view();
         }
-        view().pt(px(sp::XS)).child(text(n.text().to_string()).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(n.color())).test_id(&format!("{ids}-note")))
+        view().pt_1().child(text(n.text().to_string()).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(n.color())).test_id(&format!("{ids}-note")))
     });
-    view().gap(px(sp::XS)).child(buttons).child(question).child(said)
+    view().gap_1().child(buttons).child(question).child(said)
 }

@@ -269,10 +269,10 @@ pub(crate) fn guide(pane: Pane) -> impl IntoElement {
     when(move || s.resize.with(|r| r.as_ref().is_some_and(|r| r.pane == pane)), move || {
         let label = view()
             .absolute()
-            .left(px(sp::SM))
+            .left_1p5()
             .top(px(size::COL_HEADER_H + sp::SM))
             .h(px(size::BADGE_H))
-            .px(px(sp::SM))
+            .px_1p5()
             .flex_row()
             .items_center()
             .rounded_md()

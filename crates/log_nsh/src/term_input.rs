@@ -24,9 +24,9 @@ pub(crate) fn line_field(value: Signal<String>) -> nsh_core::element::Input {
 pub(crate) fn stop_button(id: &str, press: impl Fn() + 'static) -> View {
     view()
         .flex_none()
-        .ml(px(sp::MD))
+        .ml_2()
         .h(px(size::BTN_SM))
-        .px(px(sp::MD))
+        .px_2()
         .rounded_md()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
