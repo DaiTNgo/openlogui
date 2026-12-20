@@ -130,14 +130,25 @@ pub(super) fn key_row_in(w: Ws, name: &str, prefix: &str, key_field: View) -> Vi
     row
 }
 
+/// "Use only this key": its field with Browse… (a `.pub` file, the dialog starting at `~/.ssh`).
+pub(super) fn preferred_key_row(w: Ws, name: &str, key_field: View) -> View {
+    let a = name.to_string();
+    view().flex_row().items_end().gap(px(sp::MD)).child(key_field).child(super::tab::button("Browse…", "set-preferred-key-browse", false, move || browse_into(w, &a, "Public key", |d, p| d.preferred_key = p)))
+}
+
 fn browse_key(w: Ws, name: &str) {
+    browse_into(w, name, "Key file", |d, p| d.key_path = p);
+}
+
+/// Browse… for a file of `~/.ssh`, put into the draft by `set`.
+fn browse_into(w: Ws, name: &str, title: &'static str, set: fn(&mut Device, String)) {
     let n = name.to_string();
     w.root.run(|| {
         spawn(async move {
-            let dialog = nsh_core::file_dialog::OpenDialog::files().title("Key file").button_label("Use").directory(ssh_config::config_ssh_dir());
+            let dialog = nsh_core::file_dialog::OpenDialog::files().title(title).button_label("Use").directory(ssh_config::config_ssh_dir());
             if let Ok(Some(mut paths)) = nsh_core::element::pick_paths(dialog).await {
                 if let Some(path) = paths.pop() {
-                    settings::edit(w, &n, |d| d.key_path = path.display().to_string());
+                    settings::edit(w, &n, |d| set(d, path.display().to_string()));
                 }
             }
         })

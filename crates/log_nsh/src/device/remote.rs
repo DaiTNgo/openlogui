@@ -94,6 +94,22 @@ pub trait Remote: Send + Sync {
     /// Starts connecting; what happens comes on `events`, ending with `Ready` or `Failed`.
     fn connect(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>);
     fn disconnect(&self, d: &Device);
+    /// Port Forward rules (SSH): switches `rule` on once the Device is connected; `Err` is why not
+    /// (a port in use), and the rule stays off.
+    fn forward_on(&self, _d: &Device, _rule: &log_core::remote::server::Forward) -> Result<(), String> {
+        Err("Port forwards are for SSH Devices".into())
+    }
+    fn forward_off(&self, _d: &Device, _rule_id: &str) {}
+    /// Every rule of `d` off (Disconnect).
+    fn forward_off_all(&self, _d: &Device) {}
+    /// The rules of `d` that are on, with what each is doing.
+    fn forward_states(&self, _d: &Device) -> Vec<(String, log_core::remote::RuleState)> {
+        Vec::new()
+    }
+    /// Whether a rule of `d` is on: it keeps the Device connected.
+    fn forwards_hold(&self, d: &Device) -> bool {
+        !self.forward_states(d).is_empty()
+    }
     /// Test, for a Device as the form holds it (saved or not): reaches it and
     /// signs in (SSH, through its Jump Servers) or reads its state (ADB), runs
     /// nothing and leaves nothing open or saved. Its questions (a host key, a
@@ -588,6 +604,21 @@ impl Remote for Router {
     }
     fn disconnect(&self, d: &Device) {
         self.of(d).disconnect(d)
+    }
+    fn forward_on(&self, d: &Device, rule: &log_core::remote::server::Forward) -> Result<(), String> {
+        self.of(d).forward_on(d, rule)
+    }
+    fn forward_off(&self, d: &Device, rule_id: &str) {
+        self.of(d).forward_off(d, rule_id)
+    }
+    fn forward_off_all(&self, d: &Device) {
+        self.of(d).forward_off_all(d)
+    }
+    fn forward_states(&self, d: &Device) -> Vec<(String, log_core::remote::RuleState)> {
+        self.of(d).forward_states(d)
+    }
+    fn forwards_hold(&self, d: &Device) -> bool {
+        self.of(d).forwards_hold(d)
     }
     fn probe(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) -> Result<String, String> {
         self.of(d).probe(d, events)

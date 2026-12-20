@@ -1,6 +1,6 @@
 # 01: SSH: no choice of agent socket or preferred key, and Save resets them to System
 
-**Status:** ready-for-agent
+**Status:** resolved by the OpenSpec change `ssh-route-and-tunnels` (2026-12-20)
 
 ## What happens
 

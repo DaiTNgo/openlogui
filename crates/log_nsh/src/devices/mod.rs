@@ -17,6 +17,7 @@ pub mod dock;
 pub mod edit;
 pub mod files;
 pub mod files_view;
+pub mod forwards;
 mod form_index;
 mod jump_new;
 pub mod settings;
@@ -231,6 +232,12 @@ pub struct Rt {
     pub browser: browser::BrowserRt,
     /// An ADB Device: its Logcat and command as chosen in its tab.
     pub adb: adb_tab::AdbRt,
+    /// Port Forward rules that are on, and what each is doing (read from the manager).
+    pub rules: Vec<(String, log_core::remote::RuleState)>,
+    /// Rules switched on that wait for the connection.
+    pub rules_pending: Vec<String>,
+    /// Why a rule is off (a port in use, a connection that failed), until it is switched on again.
+    pub rules_error: BTreeMap<String, String>,
 }
 
 impl Rt {
@@ -603,6 +610,7 @@ fn conn_event(w: Ws, name: &str, ev: ConnEvent, shell: bool, was_lost: bool) -> 
         }
         ConnEvent::Failed(e) => {
             log::warn!("connect failed: Device {name}: {e}");
+            forwards::connect_failed(w, name, &e);
             if devs.rt_of(name).conn == Conn::Lost {
                 devs.update(name, |rt| {
                     rt.retries += 1;
@@ -640,6 +648,8 @@ fn connected(w: Ws, name: &str, ms: Option<u64>, shell: bool, was_lost: bool) {
         rt.retries = 0;
         rt.lost_at.clear();
     });
+    // Port forwards switched on while it connected open now.
+    forwards::open_pending(w, name);
     // A Device whose connection is lost on its own (ADB: the device left
     // adb's list) says so; an SSH one is lost when its Shell ends.
     if let Some(d) = devs.get(name) {
@@ -707,6 +717,14 @@ pub fn disconnect(w: Ws, name: &str) {
     if w.dev.rt.with_untracked(|m| m.get(name).is_some_and(|r| r.conn != Conn::Off)) {
         log::info!("device {name}: disconnected");
     }
+    // Disconnect turns every Port Forward rule of the Device off.
+    forwards::all_off(w, name);
+    disconnect_connection(w, name);
+}
+
+/// [`disconnect`] without the Port Forward rules: the tab was closed, and a rule that is on keeps
+/// the Device connected ([`release`] sees it).
+fn disconnect_connection(w: Ws, name: &str) {
     // Files being edited stop being watched; what was not uploaded is kept.
     edit::end_device(w, name);
     let (shell, ask, key) = side(name, |s| {
@@ -748,7 +766,10 @@ pub fn disconnect(w: Ws, name: &str) {
 /// questions waiting and the Shell's output all go; opened again, the tab
 /// starts afresh (on its Settings, or connecting on a double click).
 pub fn tab_closed(w: Ws, name: &str) {
-    disconnect(w, name);
+    if w.dev.rt_with(name, |rt| rt.conn != Conn::Off) {
+        log::info!("device {name}: tab closed");
+    }
+    disconnect_connection(w, name);
     // `leaving` and the generations stay: a connect or Shell still under way is dropped.
     side(name, |s| {
         s.transcript.clear();
@@ -775,7 +796,7 @@ fn followed(w: Ws, name: &str) -> bool {
 /// the tab disconnects or closes, and when a Live Log Space closes.
 pub fn release(w: Ws, name: &str) {
     let tab_on = w.pages.with_untracked(|v| v.contains(&Page::Device(name.to_string()))) && w.dev.rt.with_untracked(|m| m.get(name).is_some_and(|r| r.conn != Conn::Off));
-    if tab_on || followed(w, name) {
+    if tab_on || followed(w, name) || forwards::holds(w, name) {
         return;
     }
     crate::activity::record("live-disconnect", "a device".to_string());
