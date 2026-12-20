@@ -14,6 +14,8 @@ use crate::file::clock;
 use crate::palette_ui::stroke_label;
 use crate::picker::Platform;
 use crate::state::{SharedSpace, Undo, Ws};
+use log_core::filter::{FilterState, ValueState};
+use log_core::highlight::MESSAGE_COLUMN;
 use log_core::marker::{TextMarker, add_marker_by};
 use log_core::palette::{HighlightColor, Hue, Shade};
 use log_core::text_highlight::{HighlightMatcher, TextHighlight, add_text_highlight};
@@ -61,6 +63,8 @@ pub struct TextMenu {
     pub marker: bool,
     /// The selection is on this Text Highlight (its key).
     pub highlight: Option<String>,
+    /// The selection is text of a MESSAGE cell: "Hide lines containing …" (Scope).
+    pub hide: Option<String>,
 }
 
 /// The items of the Selection Menu after Copy; `None` is a separator.
@@ -71,6 +75,11 @@ pub enum TextAct {
     Color,
     RemoveMarker,
     RemoveHighlight,
+    /// "Hide lines containing “…”": the text goes in the Scope's Message card, hidden.
+    HideLines,
+    /// "Focus on lines containing “…”": the text goes in the Filter's Message card, shown
+    /// (or comes out of it when it is there already).
+    FocusLines,
 }
 
 impl TextAct {
@@ -82,7 +91,52 @@ impl TextAct {
             TextAct::Color => format!("Color…  {}", stroke_label("mod+shift+h", platform)),
             TextAct::RemoveMarker => "Remove marker".to_string(),
             TextAct::RemoveHighlight => "Remove highlight".to_string(),
+            TextAct::HideLines => "Hide lines containing…".to_string(),
+            TextAct::FocusLines => "Focus on lines containing…".to_string(),
         }
+    }
+}
+
+/// The label of "Focus on …" of a cell value in the Line Menu: it says "Stop
+/// focusing on …" when the Filter shows the value already.
+fn focus_value_label(column: &str, value: &str, focused: bool) -> String {
+    format!("{} {column} “{value}”", if focused { "Stop focusing on" } else { "Focus on" })
+}
+
+/// The label of the Selection Menu's focus item for message text `text`.
+fn focus_text_label(text: &str, focused: bool) -> String {
+    format!("{} lines containing “{}”", if focused { "Stop focusing on" } else { "Focus on" }, crate::scope_ui::short(text))
+}
+
+/// The text of the Filter's Message card that `text` is (any case) and the
+/// card shows, as it was typed.
+fn shown_message_text(f: &FilterState, text: &str) -> Option<String> {
+    let folded = log_core::unicode_text::fold(text.trim());
+    f.column(MESSAGE_COLUMN)?.condition.custom.iter().find(|t| log_core::unicode_text::fold(t) == folded).cloned()
+}
+
+/// Adds `text` to the Filter's Message card as a shown text (one hidden
+/// there already is shown instead). False when it is blank or shown already.
+fn focus_on_message_text(f: &mut FilterState, text: &str) -> bool {
+    if shown_message_text(f, text).is_some() {
+        return false;
+    }
+    let folded = log_core::unicode_text::fold(text.trim());
+    let hidden = f.column(MESSAGE_COLUMN).and_then(|c| c.hidden_custom.iter().find(|t| log_core::unicode_text::fold(t) == folded).cloned());
+    if let Some(t) = hidden {
+        f.remove_custom(MESSAGE_COLUMN, &t);
+    }
+    f.add_custom(MESSAGE_COLUMN, text)
+}
+
+/// Takes `text` out of the Filter's Message card when the card shows it.
+fn stop_focusing_message_text(f: &mut FilterState, text: &str) -> bool {
+    match shown_message_text(f, text) {
+        Some(t) => {
+            f.remove_custom(MESSAGE_COLUMN, &t);
+            true
+        }
+        None => false,
     }
 }
 
@@ -101,6 +155,11 @@ pub fn text_menu_items(m: &TextMenu) -> Vec<Option<TextAct>> {
     if m.highlight.is_some() {
         out.push(Some(TextAct::RemoveHighlight));
     }
+    if m.hide.is_some() {
+        out.push(None);
+        out.push(Some(TextAct::HideLines));
+        out.push(Some(TextAct::FocusLines));
+    }
     out
 }
 
@@ -110,7 +169,7 @@ fn text_menu_of(k: &Kept, sel: &TextSel) -> TextMenu {
     let marker = k.markers.iter().any(|m| m.space == sel.space && m.row == sel.row && m.marks.iter().any(|t| over(&t.range)));
     let text = log_core::unicode_text::fold(&sel.text);
     let highlight = k.highlights.iter().map(|h| h.key()).find(|key| !key.is_empty() && (text.contains(key.as_str()) || key.contains(text.as_str())));
-    TextMenu { colors: true, marker, highlight }
+    TextMenu { colors: true, marker, highlight, hide: sel.message.then(|| sel.text.clone()) }
 }
 
 /// "Add to Bookmark ▸": the Bookmark used last first (with ⇧B), then the
@@ -315,6 +374,18 @@ pub struct TextSel {
     pub row: usize,
     pub range: std::ops::Range<usize>,
     pub text: String,
+    /// It is in a MESSAGE cell: its text can be hidden in the Scope.
+    pub message: bool,
+}
+
+/// The cell the pointer was last over: what a right click on its row can
+/// hide in the Scope ("Hide tag “chatty”").
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct HoverCell {
+    pub row: usize,
+    /// The Filter column's key (`level`, `module`, `source`, a field).
+    pub key: String,
+    pub value: String,
 }
 
 /// The Bottom View's parts live with the Bottom View (`bottom`).
@@ -323,6 +394,8 @@ pub use crate::bottom::FpTab;
 #[derive(Clone, Copy)]
 pub struct Marks {
     pub kept: Signal<Kept>,
+    /// The cell under the pointer, read when the Line Menu opens.
+    pub cell: Signal<Option<HoverCell>>,
     /// Lines selected in the gutter (rows of the shown space), sorted.
     pub lines: Signal<Vec<usize>>,
     /// Where a Shift-click range starts.
@@ -396,6 +469,7 @@ impl Marks {
         let hl_list = computed(move || hl_off.with(|off| kept.with(|k| k.highlights.iter().filter(|h| !off.contains(&h.key())).cloned().collect::<Vec<_>>())));
         Marks {
             kept,
+            cell: signal(None),
             lines: signal(Vec::new()),
             anchor: signal(None),
             drag: signal(None),
@@ -740,6 +814,39 @@ impl Ws {
             MenuItem::separator(),
             MenuItem::new("Bookmark  B").on_select(move || self.bookmark_lines(None)),
         ];
+        // A cell with a value of a Filterable Column under the pointer: Hide it from the Scope.
+        let cell = self.marks.cell.get_untracked().filter(|c| c.row == n && !c.value.trim().is_empty() && !c.value.starts_with('_'));
+        if let (Some(cell), Some((id, _)), 1) = (cell, self.view_key(), count) {
+            let column = self.fh.columns.with_untracked(|v| v.iter().find(|i| i.key == cell.key).map(|i| i.name.to_lowercase())).unwrap_or_else(|| cell.key.clone());
+            items.push(MenuItem::separator());
+            let hidden = crate::scope_ui::scope_of(self, id).value_state(&cell.key, &cell.value) == ValueState::Hide;
+            let label = crate::scope_ui::short(&cell.value);
+            let (hide_cell, focus_cell, focus_column) = (cell.clone(), cell.clone(), column.clone());
+            if hidden {
+                // Already not kept: the menu says how to keep it again.
+                items.push(MenuItem::new(format!("Stop hiding {column} “{label}”")).on_select(move || {
+                    crate::scope_ui::stop_hiding_value(self, id, &hide_cell.key, &column, &hide_cell.value);
+                }));
+            } else {
+                items.push(MenuItem::new(format!("Hide {column} “{label}”")).on_select(move || {
+                    crate::scope_ui::hide_value(self, id, &hide_cell.key, &column, &hide_cell.value);
+                }));
+            }
+            // The Filter shows only this value in the Focus, and the Bottom View opens on it;
+            // when it already does, the item takes the value off the Filter again.
+            let focused = self.fh.filter.with_untracked(|f| f.value_state(&focus_cell.key, &focus_cell.value)) == ValueState::Show;
+            items.push(MenuItem::new(focus_value_label(&focus_column, &label, focused)).on_select(move || {
+                let short = crate::scope_ui::short(&focus_cell.value);
+                if focused {
+                    self.fh.edit(|f| f.set_value(&focus_cell.key, &focus_cell.value, ValueState::Off));
+                    self.say(format!("Focus no longer lists only {focus_column} “{short}”"));
+                } else {
+                    self.fh.edit(|f| f.set_value(&focus_cell.key, &focus_cell.value, ValueState::Show));
+                    crate::bottom::open_on(self, FpTab::Focus);
+                    self.say(format!("Focus lists {focus_column} “{short}”"));
+                }
+            }));
+        }
         let last = self.marks.kept.with(|k| k.last);
         let add: Vec<MenuItem> = add_to_items(&self.bookmarks(), last, Platform::current())
             .into_iter()
@@ -794,7 +901,7 @@ impl Ws {
             None => shown.find(text).unwrap_or(0),
         };
         let end = (begin + text.len()).min(shown.len());
-        text_sel.set(Some(TextSel { space, row: n, range: offset + begin..offset + end, text: text.to_string() }));
+        text_sel.set(Some(TextSel { space, row: n, range: offset + begin..offset + end, text: text.to_string(), message: matches!(cell, "msg" | "fp-msg") }));
     }
 
     /// M: a Marker on the selected text in the color used last; on a
@@ -909,11 +1016,16 @@ impl Ws {
     /// Color… shows the six colors in a menu of its own.
     pub fn text_menu(self) -> Vec<MenuItem> {
         let m = self.marks.menu.get();
+        let focused = m.hide.as_ref().is_some_and(|t| self.fh.filter.with_untracked(|f| shown_message_text(f, t).is_some()));
         text_menu_items(&m)
             .into_iter()
             .map(|a| match a {
                 None => MenuItem::separator(),
-                Some(a) => MenuItem::new(a.label(Platform::current())).on_select(move || match a {
+                Some(a) => MenuItem::new(match (a, &m.hide) {
+                    (TextAct::HideLines, Some(text)) => format!("Hide lines containing “{}”", crate::scope_ui::short(text)),
+                    (TextAct::FocusLines, Some(text)) => focus_text_label(text, focused),
+                    _ => a.label(Platform::current()),
+                }).on_select({ let hide = m.hide.clone(); move || match a {
                     TextAct::Mark => self.mark_here(None),
                     TextAct::Everywhere => self.mark_everywhere(None),
                     TextAct::Color => self.color_menu(),
@@ -923,9 +1035,43 @@ impl Ws {
                             self.remove_text_highlight(&key);
                         }
                     }
-                }),
+                    TextAct::HideLines => {
+                        if let (Some(text), Some((id, _))) = (hide.as_ref(), self.view_key()) {
+                            crate::scope_ui::hide_text(self, id, text);
+                        }
+                    }
+                    TextAct::FocusLines => {
+                        if let Some(text) = hide.as_ref() {
+                            self.focus_on_text(text, focused);
+                        }
+                    }
+                } }),
             })
             .collect()
+    }
+
+    /// "Focus on lines containing “text”" of the Selection Menu: the Filter's
+    /// Message card (added when absent) shows the text and the Bottom View
+    /// opens on the Focus Tab; `focused`, the text is there already and
+    /// comes out instead ("Stop focusing on …").
+    pub fn focus_on_text(self, text: &str, focused: bool) {
+        let short = crate::scope_ui::short(text);
+        if focused {
+            let mut gone = false;
+            self.fh.edit(|f| gone = stop_focusing_message_text(f, text));
+            if gone {
+                self.say(format!("Focus no longer lists only lines containing “{short}”"));
+            }
+            return;
+        }
+        let mut added = false;
+        self.fh.edit(|f| added = focus_on_message_text(f, text));
+        if !added {
+            return;
+        }
+        self.fh.show_message_card();
+        crate::bottom::open_on(self, FpTab::Focus);
+        self.say(format!("Focus lists lines containing “{short}”"));
     }
 
     /// Color… (⌘⇧H) without a color: the six colors, for a Marker here or
@@ -1298,7 +1444,7 @@ mod tests {
         let plain = TextMenu { colors: true, ..TextMenu::default() };
         assert_eq!(labels(&plain), vec!["Mark here  M", "Highlight everywhere  H", "—", "Color…  ⌘⇧H"]);
         assert_eq!(TextAct::Color.label(Platform::Windows), "Color…  Ctrl+Shift+H");
-        let on = TextMenu { colors: true, marker: true, highlight: Some("timeout".into()) };
+        let on = TextMenu { colors: true, marker: true, highlight: Some("timeout".into()), hide: None };
         assert_eq!(labels(&on)[4..], ["—", "Remove marker", "Remove highlight"]);
         for l in labels(&on) {
             assert!(!l.contains("rows where") && !l.contains("Show only") && !l.contains("Hide"), "{l}");
@@ -1307,7 +1453,7 @@ mod tests {
 
     #[test]
     fn the_selection_menu_sees_the_marker_and_highlight_it_is_on() {
-        let sel = TextSel { space: 1, row: 4, range: 6..11, text: "ERROR".into() };
+        let sel = TextSel { space: 1, row: 4, range: 6..11, text: "ERROR".into(), message: false };
         let mut k = Kept::default();
         assert_eq!(text_menu_of(&k, &sel), TextMenu { colors: true, ..TextMenu::default() });
         k.markers.push(RowMarks { space: 1, row: 4, marks: vec![TextMarker { range: 8..10, color: swatch(0), by: None }] });
@@ -1317,6 +1463,54 @@ mod tests {
         assert_eq!(m.highlight.as_deref(), Some("err"));
         let other = TextSel { row: 5, text: "INFO".into(), ..sel };
         assert_eq!(text_menu_of(&k, &other), TextMenu { colors: true, ..TextMenu::default() });
+    }
+
+    #[test]
+    fn text_of_a_message_cell_can_be_hidden_in_the_scope() {
+        let k = Kept::default();
+        let sel = TextSel { space: 1, row: 4, range: 6..18, text: "health check".into(), message: true };
+        let m = text_menu_of(&k, &sel);
+        assert_eq!(m.hide.as_deref(), Some("health check"));
+        let items = text_menu_items(&m);
+        assert_eq!(items[items.len() - 2..], [Some(TextAct::HideLines), Some(TextAct::FocusLines)]);
+        assert_eq!(items[items.len() - 3], None, "a separator before them");
+        // Text of another cell has no such item.
+        let other = TextSel { message: false, ..sel };
+        assert_eq!(text_menu_of(&k, &other).hide, None);
+    }
+
+    #[test]
+    fn message_text_can_be_focused_on_and_taken_off_again() {
+        let mut f = FilterState::default();
+        assert!(shown_message_text(&f, "Timeout").is_none());
+        assert!(focus_on_message_text(&mut f, " Timeout "));
+        // Shown as typed; the same text in any case is the same text.
+        assert_eq!(f.column(MESSAGE_COLUMN).unwrap().customs(), vec![("Timeout".to_string(), ValueState::Show)]);
+        assert_eq!(shown_message_text(&f, "timeout").as_deref(), Some("Timeout"));
+        assert!(!focus_on_message_text(&mut f, "TIMEOUT"), "already shown: nothing to add");
+        assert!(stop_focusing_message_text(&mut f, "timeout"));
+        assert!(f.column(MESSAGE_COLUMN).is_none(), "an empty card leaves no condition");
+        assert!(!stop_focusing_message_text(&mut f, "timeout"));
+    }
+
+    #[test]
+    fn focusing_on_text_the_message_card_hides_shows_it_instead() {
+        let mut f = FilterState::default();
+        f.add_custom(MESSAGE_COLUMN, "retry");
+        f.cycle_custom(MESSAGE_COLUMN, "retry");
+        assert_eq!(f.column(MESSAGE_COLUMN).unwrap().customs(), vec![("retry".to_string(), ValueState::Hide)]);
+        assert!(shown_message_text(&f, "retry").is_none());
+        assert!(focus_on_message_text(&mut f, "Retry"));
+        assert_eq!(f.column(MESSAGE_COLUMN).unwrap().customs(), vec![("Retry".to_string(), ValueState::Show)]);
+    }
+
+    #[test]
+    fn the_focus_items_say_stop_when_the_filter_shows_it_already() {
+        assert_eq!(focus_value_label("level", "ERROR", false), "Focus on level “ERROR”");
+        assert_eq!(focus_value_label("level", "ERROR", true), "Stop focusing on level “ERROR”");
+        assert_eq!(focus_text_label("health check", false), "Focus on lines containing “health check”");
+        assert_eq!(focus_text_label("health check", true), "Stop focusing on lines containing “health check”");
+        assert_eq!(TextAct::FocusLines.label(Platform::MacOs), "Focus on lines containing…");
     }
 
     #[test]

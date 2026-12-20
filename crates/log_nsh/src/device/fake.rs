@@ -128,6 +128,10 @@ struct FakeAdb {
     install_answers: Mutex<HashMap<String, Result<String, String>>>,
     /// Every `install` asked: the Device and the NAME of the local file, oldest first.
     installs: Mutex<Vec<(String, String)>>,
+    /// What `bug_report` answers, by Device (none set: the zip `/bugreports/bugreport-<device>.zip`).
+    bug_answers: Mutex<HashMap<String, Result<String, String>>>,
+    /// The Devices a bug report was taken on, oldest first.
+    bug_reports: Mutex<Vec<String>>,
     /// Folders adb is not let read (`Android/data`), as `list` is asked for them.
     unreadable: Mutex<std::collections::HashSet<String>>,
     /// The phone that scans the QR code next, as (host, pairing port) ([`FakeRemote::adb_scans`]).
@@ -183,6 +187,12 @@ impl FakeRemote {
 
     /// Adds a file (and its folders); one there already is written over
     /// (truncated to `content`).
+    /// A file of any bytes (a zip) on the Device.
+    pub fn put_bytes(&self, path: &str, bytes: &[u8]) {
+        self.put(path, "");
+        self.files.lock().unwrap().insert(path.to_string(), bytes.to_vec());
+    }
+
     pub fn put(&self, path: &str, content: &str) {
         self.files.lock().unwrap().insert(path.to_string(), content.as_bytes().to_vec());
         self.touch(path);
@@ -768,6 +778,18 @@ impl FakeRemote {
         self.adb.install_answers.lock().unwrap().insert(device.to_string(), answer);
     }
 
+    /// What [`Remote::bug_report`] answers on `device` from now on: the path
+    /// of the zip on the Device (the default is `/bugreports/bugreport-<device>.zip`)
+    /// or the words of a failure.
+    pub fn set_bug_report(&self, device: &str, answer: Result<String, String>) {
+        self.adb.bug_answers.lock().unwrap().insert(device.to_string(), answer);
+    }
+
+    /// The Devices a bug report was started on, oldest first.
+    pub fn bug_reports(&self) -> Vec<String> {
+        self.adb.bug_reports.lock().unwrap().clone()
+    }
+
     /// Every [`Remote::install`] asked so far, oldest first: the Device's
     /// name and the name of the local file (not its folder).
     pub fn installs(&self) -> Vec<(String, String)> {
@@ -1282,6 +1304,38 @@ impl Remote for FakeRemote {
             }
         }
         self.adb.install_answers.lock().unwrap().get(&d.name).cloned().unwrap_or_else(|| Ok("Installed".into()))
+    }
+
+    /// Notes the call ([`FakeRemote::bug_reports`]), then reports 0, 30, 60
+    /// and 100 percent with a pause between (as long as an upload takes, in
+    /// three; a Cancel ends it soon with "Cancelled"), and answers what
+    /// [`FakeRemote::set_bug_report`] said.
+    fn bug_report(&self, d: &Device, progress: &(dyn Fn(u32) + Sync), stop: &AtomicBool) -> Result<String, String> {
+        if self.down.load(Ordering::SeqCst) {
+            return Err(format!("{} was lost while taking the bug report", d.name));
+        }
+        self.adb.bug_reports.lock().unwrap().push(d.name.clone());
+        let pause = std::time::Duration::from_millis(self.upload_ms.load(Ordering::SeqCst) / 3);
+        let answer = self.adb.bug_answers.lock().unwrap().get(&d.name).cloned().unwrap_or_else(|| Ok(format!("/bugreports/bugreport-{}.zip", d.name)));
+        for (i, pct) in [0u32, 30, 60, 100].into_iter().enumerate() {
+            if stop.load(Ordering::SeqCst) {
+                return Err(CANCELLED.into());
+            }
+            if i == 3 && answer.is_err() {
+                break;
+            }
+            progress(pct);
+            if i < 3 {
+                let until = std::time::Instant::now() + pause;
+                while std::time::Instant::now() < until {
+                    if stop.load(Ordering::SeqCst) {
+                        return Err(CANCELLED.into());
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+            }
+        }
+        answer
     }
 
     /// Half of the file, then (unless [`FakeRemote::cut_reads`] drops the
