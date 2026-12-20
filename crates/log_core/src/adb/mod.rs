@@ -4,6 +4,7 @@
 
 pub mod advanced;
 pub mod appset;
+pub mod bugreport;
 pub mod devices;
 pub mod forward;
 pub mod install;

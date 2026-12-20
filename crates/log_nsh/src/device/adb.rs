@@ -448,6 +448,19 @@ impl Remote for AdbRemote {
         self.rt.block_on(adb::install::install(&s.server, &s.serial, &features, local, progress, stop))
     }
 
+    /// `bugreportz -p` (what `adb bugreport` runs); the zip is pulled by the caller.
+    fn bug_report(&self, d: &Device, progress: &(dyn Fn(u32) + Sync), stop: &AtomicBool) -> Result<String, String> {
+        use adb::bugreport::Failure;
+        let s = self.session(d)?;
+        let features = self.features(d);
+        self.rt.block_on(adb::bugreport::take(&s.server, &s.serial, &features, progress, stop)).map_err(|f| match f {
+            Failure::Cancelled => crate::device::CANCELLED.to_string(),
+            Failure::Unsupported => format!("{} cannot make a bug report zip (Android 7 or newer is needed)", d.name),
+            Failure::Lost => format!("{} was lost while taking the bug report", d.name),
+            Failure::Device(reason) => reason,
+        })
+    }
+
     /// `shell,v2,pty,TERM=xterm-256color:` with the window size; a resize
     /// is a window size packet. Its output is one stream (the terminal's).
     /// The pid stays 0 and the Shell has no folder to follow (`shell_cwd`).

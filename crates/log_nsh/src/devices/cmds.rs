@@ -78,9 +78,25 @@ pub fn commands() -> Vec<Command> {
         // A Device Browser: start its browser, and read the console of its tabs. Neither runs script in a page.
         on_device("devices.open_browser", "Open a browser", DEVICE_ARGS, open_browser),
         on_device("devices.follow_browser", "Follow browser tabs", FOLLOW_BROWSER_ARGS, follow_browser),
+        // The Device of the tab shown, or of the Live Log Space shown (ADB). Not an agent tool in this change.
+        d("devices.take_bug_report", "Take bug report", take_bug_report),
         // The Open picker, whose "Android devices" lists what adb sees.
         d("devices.follow_logcat", "Follow Android logcat…", follow_logcat),
     ]
+}
+
+/// Take bug report: on the ADB Device of the Device tab shown, else of the Live Log Space shown.
+fn take_bug_report(cx: &Ctx) -> Result<Value, String> {
+    let w = cx.w;
+    let page = w.page.get_untracked();
+    let name = match page {
+        Some(Page::Device(n)) => Some(n),
+        Some(_) => None,
+        None => crate::live::shown(w).and_then(|(id, _, _)| crate::live::devices_of(w, id).into_iter().find(|n| super::bugreport::offered(w, n))),
+    };
+    let name = name.filter(|n| super::bugreport::offered(w, n)).ok_or("Take bug report needs a connected Android Device: open its tab, or a Log Space that follows it")?;
+    super::bugreport::take(w, &name);
+    Ok(json!({ "device": name }))
 }
 
 /// The saved Device `device` names.
