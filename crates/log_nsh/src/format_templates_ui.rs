@@ -23,7 +23,7 @@ use crate::formats;
 use crate::hl_template::{FormatKey, Template, TemplateId};
 use crate::hl_template_store as store;
 use crate::kit::*;
-use nsh_base::theme;
+use nsh_base::{collapsible, theme};
 use crate::state::*;
 use nsh_core::element::{ElementRef, input};
 use nsh_core::keymap::When;
@@ -284,6 +284,7 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
     };
     let rules = {
         let rules = t.rules.clone();
+        // Only in the tree while the nsh-base `Collapsible` below is open (and built only then).
         dynamic(move || {
             if !is_open() {
                 return view();
@@ -313,28 +314,25 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
             view()
         }
     });
-    view()
-        .py_0p5()
-        .test_id(&format!("tpl-{id}"))
+    let head = view()
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .min_h(px(size::ROW_H))
         .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap_2()
-                .min_h(px(size::ROW_H))
-                .child(
-                    box_btn(size::ICON, size::ROW_H).rounded_sm()
-                        .label("Show the rules")
-                        .test_id(&format!("tpl-open-{id}"))
-                        .on_press(toggle)
-                        .child(dynamic(move || icon(if is_open() { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_SM).text_color(theme().muted_foreground))),
-                )
-                .child(view().flex_row().items_center().flex_1().min_w(px(0.0)).child(name_part))
-                .child(ui(summary).text_xs().text_color(theme().hint()).test_id(&format!("tpl-summary-{id}")))
-                .child(buttons),
+            disclosure_trigger(
+                box_btn(size::ICON, size::ROW_H).rounded_sm()
+                    .label("Show the rules")
+                    .test_id(&format!("tpl-open-{id}"))
+                    .on_press(toggle)
+                    .child(dynamic(move || icon(if is_open() { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_SM).text_color(theme().muted_foreground))),
+                is_open,
+            ),
         )
-        .child(err)
-        .child(rules)
+        .child(view().flex_row().items_center().flex_1().min_w(px(0.0)).child(name_part))
+        .child(ui(summary).text_xs().text_color(theme().hint()).test_id(&format!("tpl-summary-{id}")))
+        .child(buttons);
+    view().py_0p5().test_id(&format!("tpl-{id}")).child(collapsible().open(is_open).content(rules).child(head).child(err))
 }
 
 /// The text of the Auto-detect entry and of an entry whose format is gone, as `(name, tag, help)`.

@@ -18,7 +18,7 @@ use crate::cmd_ctx::Ctx;
 use crate::formats;
 use crate::kit::*;
 use crate::tokens;
-use nsh_base::theme;
+use nsh_base::{collapsible, theme};
 use crate::prefs::SetPage;
 use crate::state::*;
 use crate::space::Space;
@@ -2099,7 +2099,8 @@ fn tel_body(w: Ws, page: &str, s: TelShape) -> View {
         );
     }
     let p = page.to_string();
-    let head = row_btn()
+    let s_open = s.open;
+    let head = disclosure_trigger(row_btn()
         .gap_1p5()
         .py_1()
         .rounded_md()
@@ -2115,11 +2116,11 @@ fn tel_body(w: Ws, page: &str, s: TelShape) -> View {
             })
         })
         .child(icon(if s.open { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_SM).text_color(theme().muted_foreground))
-        .child(title);
-    let mut out = view().child(view().flex_row().child(head));
+        .child(title), move || s_open);
+    let mut top = view().child(view().flex_row().child(head));
     // Said once, folded or not: it goes with the next Save.
     if s.mapping_gone {
-        out = out.child(
+        top = top.child(
             ui("Telemetry Mapping is gone: this format's mapping was not kept. To read its lines as spans and log records, choose a Reader Plugin in “Read with”.")
                 .whitespace_normal()
                 .mt_1()
@@ -2128,9 +2129,12 @@ fn tel_body(w: Ws, page: &str, s: TelShape) -> View {
                 .test_id("format-telemetry-mapping-gone"),
         );
     }
+    // The nsh-base `Collapsible` holds the fold: the head and the note are always there, the rest only while open.
+    let fold = |rest: View| collapsible().open(s_open).content(rest).child(top);
     if !s.open {
-        return out;
+        return view().child(fold(view()));
     }
+    let mut out = view();
     let pick = {
         let (p, now, plugin) = (page.to_string(), s.picked.clone(), s.plugin.clone());
         let (none, otlp) = (plugin.is_none() && !s.otlp, s.otlp);
@@ -2145,7 +2149,7 @@ fn tel_body(w: Ws, page: &str, s: TelShape) -> View {
             .child(ui("Read with").w(px(TEL_FIELD_W)).text_xs().text_color(theme().hint()))
             .child(pick),
     );
-    match &s.plugin {
+    let rest = match &s.plugin {
         None if s.otlp => out.child(hint("Each line is an OTLP/JSON request (resourceSpans, resourceLogs).").mt_1p5()),
         None => out.child(hint("The lines are not read as spans or log records. Choose OTLP JSON Lines, or a Reader Plugin that reads lines like these.").mt_1p5()),
         Some((name, None)) => out.child(
@@ -2166,7 +2170,8 @@ fn tel_body(w: Ws, page: &str, s: TelShape) -> View {
             }
             out
         }
-    }
+    };
+    view().child(fold(rest))
 }
 
 /// The items of "Read with": None, OTLP JSON Lines, every Reader Plugin

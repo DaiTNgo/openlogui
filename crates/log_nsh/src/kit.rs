@@ -763,6 +763,22 @@ pub(crate) fn pressable() -> View {
     view().cursor_pointer().hover_bg()
 }
 
+/// The trigger of a disclosure (the head row that folds and unfolds a section kept in an nsh-base `Collapsible`):
+/// a button that says to screen readers whether its section is expanded or collapsed.
+pub(crate) fn disclosure_trigger(head: View, open: impl Fn() -> bool + 'static) -> View {
+    head.role(AccessibilityRole::Button).accessibility_state(move || AccessibilityState { expanded: Some(open()), ..AccessibilityState::default() })
+}
+
+/// The open items of an nsh-base `Accordion` (several at once) as it takes them, from the app's list of keys.
+pub(crate) fn accordion_value(open: Signal<Vec<String>>) -> Memo<Vec<SharedString>> {
+    computed(move || open.with(|o| o.iter().map(|k| SharedString::from(k.clone())).collect()))
+}
+
+/// The app's list of keys from the open items an `Accordion` reports.
+pub(crate) fn accordion_keys(next: &[SharedString]) -> Vec<String> {
+    next.iter().map(|k| k.to_string()).collect()
+}
+
 /// A `w`×`h` button with its icon or glyph in the middle; the caller sets the corners (`.rounded_md()`).
 pub(crate) fn box_btn(w: f32, h: f32) -> View {
     pressable().w(px(w)).h(px(h)).items_center().justify_center()

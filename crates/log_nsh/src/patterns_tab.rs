@@ -13,7 +13,7 @@
 
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
-use nsh_base::theme;
+use nsh_base::{collapsible, theme};
 use crate::state::*;
 use log_core::filter::FilterPass;
 use log_core::pattern::counts::{SPARK, Walk};
@@ -756,7 +756,6 @@ fn hidden_section(w: Ws) -> View {
         if patterns.is_empty() {
             return view();
         }
-        let shown = open.get();
         let head = pressable()
             .flex_row()
             .items_center()
@@ -766,14 +765,15 @@ fn hidden_section(w: Ws) -> View {
             .rounded_md()
             .test_id("patterns-hidden")
             .on_press(move || open.update(|o| *o = !*o))
-            .child(icon(if shown { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(theme().primary))
+            .child(dynamic(move || icon(if open.get() { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(theme().primary)))
             .child(ui(format!("Hidden by the Scope ({})", patterns.len())).text_xs().text_color(theme().primary));
-        let mut col = view().flex_col().border_t(px(1.0)).border_color(theme().line_soft()).px_2().py_1().child(head);
-        if shown {
+        let head = disclosure_trigger(head, move || open.get());
+        let mut list = view();
+        {
             for (i, p) in patterns.into_iter().enumerate() {
                 let (text, again) = (p.text(), p.clone());
                 let said = crate::scope_ui::short(&text);
-                col = col.child(
+                list = list.child(
                     view()
                         .h(px(size::ROW_H))
                         .flex_row()
@@ -789,7 +789,8 @@ fn hidden_section(w: Ws) -> View {
                 );
             }
         }
-        col
+        // The nsh-base `Collapsible` holds the fold (its content is in the tree only while open).
+        view().flex_col().border_t(px(1.0)).border_color(theme().line_soft()).px_2().py_1().child(collapsible().open(open).content(list).child(head))
     }))
 }
 

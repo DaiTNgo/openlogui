@@ -15,7 +15,7 @@ use nsh_icon_lucide::Lucide;
 #[cfg(test)]
 use crate::device::{Follow, LogcatSpec};
 use crate::kit::*;
-use nsh_base::theme;
+use nsh_base::{collapsible, theme};
 use crate::state::*;
 use log_core::adb::advanced::{LogcatAdvanced, LogcatLayout, LogcatShape, LogcatTime, unsupported_message, unsupported_words};
 use log_core::remote::PresetFields;
@@ -281,7 +281,7 @@ pub fn part(adv: AdvState, id: &str, reads: Reads, runs: impl Fn(&LogcatAdvanced
         // Folded, what it holds is said beside the name.
         let folded = if open { String::new() } else { adv.get().summary().replace('\n', " · ") };
         let ch = ch.clone();
-        row_btn()
+        disclosure_trigger(row_btn()
             .gap_1()
             .px_1p5()
             .py_1()
@@ -293,17 +293,16 @@ pub fn part(adv: AdvState, id: &str, reads: Reads, runs: impl Fn(&LogcatAdvanced
             })
             .child(icon(if open { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_SM).text_color(theme().muted_foreground))
             .child(ui("Advanced…").text_xs().text_color(theme().muted_foreground))
-            .child(mono(folded).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().faint()))
+            .child(mono(folded).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().faint())), move || adv.open.get())
     });
+    // The nsh-base `Collapsible` holds the fold: the fields are made when it unfolds (a field keeps its text in
+    // its signal) and sit in the tree only while open.
     let rid = id.clone();
-    let rest = dynamic(move || {
-        if !adv.open.get() {
-            return view();
-        }
+    let content = when(move || adv.open.get(), move || {
         let (reads, runs, changed, id) = (reads.clone(), runs.clone(), changed.clone(), rid.clone());
         untracked(|| body(adv, id, reads, runs, changed))
     });
-    view().gap_1().test_id(&id).child(head).child(rest)
+    view().gap_1().test_id(&id).child(collapsible().open(adv.open).gap_1().content(content).child(head))
 }
 
 /// The unfolded fields. Made once per unfolding: a field keeps its text in
