@@ -94,7 +94,7 @@ pub fn start_page(w: Ws) -> View {
     let servers = section(
         "ON A SERVER",
         vec![
-            entry(Lucide::Terminal, "Quick Connect…", Some("user@host:/var/log/app.log — in the Open picker"), Some(key_label("mod+shift+o")), "start-quick-connect", move || crate::palette::cmds::quick_connect(w)),
+            entry(Lucide::Terminal, "Quick Connect…", Some("user@host:/var/log/app.log — in the Open picker"), Some(key_label("mod+shift+o")), "start-quick-connect", move || crate::files::cmds::quick_connect(w)),
             entry(Lucide::Server, "Import hosts from ~/.ssh/config", Some("every Host that is not a Device yet"), None, "start-import-ssh", move || {
                 w.left.set(Some(LeftPanel::Devices));
                 crate::devices::import_ssh_config(w)

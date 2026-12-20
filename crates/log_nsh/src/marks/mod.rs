@@ -14,6 +14,7 @@
 //! restores is one value, [`Kept`], so a change is "keep a copy, change,
 //! say so with Undo".
 
+pub(crate) mod cmds;
 pub(crate) mod bookmarks;
 pub(crate) mod export;
 pub(crate) mod kept;
@@ -1086,14 +1087,14 @@ impl Ws {
 
     /// Color… (⌘⇧H) without a color: the six colors, for a Marker here or
     /// the text everywhere. Each item runs Color… again with its color
-    /// (`more_cmds::highlight_color`).
+    /// (`marks::cmds::highlight_color`).
     pub fn color_menu(self) {
         if self.marks.text_sel.get_untracked().is_none() {
             return self.say("Select some text in a line first, then pick its color".into());
         }
         let pick = move |color: &'static str, everywhere: bool| {
             let cx = crate::palette::ctx::Ctx::shown(self).with_args(serde_json::json!({ "color": color, "everywhere": everywhere }));
-            let _ = crate::palette::cmds::highlight_color(&cx);
+            let _ = crate::marks::cmds::highlight_color(&cx);
         };
         let mut items = Vec::new();
         for name in SWATCH_NAMES {
@@ -1315,7 +1316,7 @@ pub async fn write_off_ui(write: impl FnOnce() -> std::io::Result<()> + Send + '
 }
 
 /// The keys of line selection, Bookmarks and Markers (bound in the root component).
-/// B, ⇧B, M, H and ⌘⇧H are commands of the palette's registry (`more_cmds`), which binds them.
+/// B, ⇧B, M, H and ⌘⇧H are commands of the palette's registry (`marks::cmds`), which binds them.
 pub fn keys(w: Ws) {
     on_key("mod+z", move |_| w.undo());
     on_key("mod+c", move |_| w.copy());

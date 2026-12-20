@@ -1,57 +1,26 @@
-//! Commands of the Command Palette (⌘K) that other parts of the window
-//! bring: Quick Connect and the Devices' (`devices::cmds`), Search's Regex switch,
-//! Markers, Text Highlights, Bookmarks, the Log Format of the file shown, and
-//! the Inspector's Pretty switch.
-//! Those on a View (Regex, Bookmarks) run on an Agent Tab in the
-//! background too; Markers and Text Highlights act on the text selected in
-//! the window, so only where it shows.
-//! They join the registry at start ([`install`]), so their shortcuts are
-//! bound by it like the built-in ones.
+//! Commands of Marks: Markers, Text Highlights, Bookmarks.
+//! Bookmarks run on an Agent Tab in the background too; Markers and Text
+//! Highlights act on the text selected in the window, so only where it shows.
 
+use crate::marks::SWATCH_NAMES;
 use crate::palette::args::{Arg, ArgKind};
 use crate::palette::ctx::{Ctx, NO_LOG};
-use crate::marks::SWATCH_NAMES;
 use crate::palette::{Command, Scope};
 use crate::ws::*;
 use serde_json::{Value, json};
-
-/// Quick Connect (⌘⇧O): the Open picker, its field ready for
-/// `user@host:/path`; the server is listed there, without leaving it.
-pub fn quick_connect(w: Ws) {
-    w.open_picker();
-    w.pk.opt.quick.set(true);
-}
 
 pub fn commands() -> Vec<Command> {
     // On the View of the run, shown or not.
     let v = |id: &'static str, group: &'static str, title: &'static str, key: &'static str, run: fn(&Ctx) -> Result<Value, String>| Command { key: key.into(), log_only: true, ..Command::view(id, group, title, run) };
     // On the text selected in a line of the window.
     let win = |id: &'static str, group: &'static str, title: &'static str, key: &'static str, run: fn(Ws)| Command { key: key.into(), log_only: true, ..Command::window(id, group, title, run) };
-    let mut out = vec![
-        Command { on: Some(|w| w.regex.get()), ..v("search.regex", "Search", "Regex", "mod+alt+r", toggle_regex) },
+    vec![
         win("marker.add", "Marker", "Add", "m", |w| w.mark_here(None)),
         win("highlight.add_everywhere", "Highlight", "Add Everywhere", "h", |w| w.mark_everywhere(None)),
         Command { asks: true, args: COLOR_ARGS, scope: Scope::Window, ..v("highlight.color", "Highlight", "Color…", "mod+shift+h", highlight_color) },
         v("bookmark.add_lines", "Bookmark", "Add Lines", "b", |cx| bookmark(cx, false)),
         v("bookmark.add_to_last", "Bookmark", "Add to Last Used", "shift+b", |cx| bookmark(cx, true)),
-        crate::diagnostics::command(),
-        // The editor of a Log Format, on the window (a page of its own; a menu to pick from first, sometimes).
-        Command { log_only: true, asks: true, args: crate::formats::editor::EDIT_ARGS, scope: Scope::Window, ..Command::view("log_format.edit_this", "Log Format", "Edit for This File…", crate::formats::editor::edit_this) },
-        // No Shortcut of its own: the Keymap can give it one. A setting: whatever the View.
-        Command { keymap: Some(log_core::keymap::Command::ToggleInspectorPretty), on: Some(crate::inspector::pretty_on), ..Command::shared("inspector.toggle_pretty", "Inspector", "Toggle Pretty", crate::inspector::toggle_pretty) },
-    ];
-    // Quick Connect and the Devices': add, edit, delete, import, connect, disconnect, Transfer.
-    out.extend(crate::devices::cmds::commands());
-    out.extend(crate::diagnostics::perf_monitor::commands());
-    out
-}
-
-/// Search's Regex switch of the View of `cx`: on or off.
-fn toggle_regex(cx: &Ctx) -> Result<Value, String> {
-    let v = cx.tab_view()?;
-    let on = !v.regex.get_untracked();
-    v.regex.set(on);
-    Ok(json!({ "on": on }))
+    ]
 }
 
 /// What Color… takes instead of its menu.
@@ -91,11 +60,4 @@ fn bookmark(cx: &Ctx, to_last: bool) -> Result<Value, String> {
     let row = v.selected.get_untracked().ok_or("no line is selected in this tab")?;
     cx.w.bookmark_rows_in(space, &[row], to_last, cx.actor.as_deref());
     Ok(json!({ "row": row }))
-}
-
-/// Called once by the root component.
-pub fn install(w: Ws) {
-    for c in commands() {
-        w.palette.add(c);
-    }
 }

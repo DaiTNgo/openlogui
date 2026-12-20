@@ -9,6 +9,7 @@
 //! is indexed with it: lines it does not match are read by Auto-detect. No
 //! nsh in here.
 
+pub(crate) mod cmds;
 pub(crate) mod editor;
 pub mod plugins;
 pub(crate) mod plugins_page;

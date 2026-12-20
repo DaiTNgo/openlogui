@@ -1,5 +1,5 @@
 //! Palette — the Command Palette (⌘K) and the Command contract.
-//! Belongs here: the ⌘K card and `Command`, command arguments and context, the palette's keys; `cmds.rs` is the old `more_cmds.rs` catch-all, still to be dissolved into each feature's `cmds.rs` (ticket 05).
+//! Belongs here: the ⌘K card and `Command`, command arguments and context, the palette's keys; the features' commands come from `shell/registry.rs` (R4).
 //! Not here: a command's logic → the feature's `cmds.rs`; MCP tools → `mcp/`.
 //!
 //! The Command Palette (⌘K, or the ⌘K button of the title bar), over the
@@ -24,7 +24,6 @@
 
 pub(crate) mod args;
 pub(crate) mod ctx;
-pub(crate) mod cmds;
 
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
@@ -374,10 +373,8 @@ pub fn builtin() -> Vec<Command> {
         Command::shared("appearance.dark", "Appearance", "Dark", |w| crate::settings::appearance::choose_appearance(w, "dark")),
         Command { asks: true, args: crate::settings::appearance::SELECT_ARGS, ..Command::view("theme.select", "Theme", "Select…", crate::settings::appearance::select) },
     ];
-    // Log Space: rename, add and remove files, Log Format, read again (task 5.8).
-    out.extend(crate::spaces::cmds::commands());
-    // Settings: a setting by key, a Shortcut (task 5.9).
-    out.extend(crate::settings::cmds::commands());
+    // The features' own (R4): `shell/registry.rs` is the one list.
+    out.extend(crate::shell::registry::commands());
     out
 }
 

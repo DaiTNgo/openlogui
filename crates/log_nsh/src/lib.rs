@@ -183,7 +183,6 @@ pub fn App() -> impl IntoElement {
         }
     });
     marks::keys(w);
-    palette::cmds::install(w);
     focus::tabs::install(w);
     search::history::install(w);
     terminal::install(w);

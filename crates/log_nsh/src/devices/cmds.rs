@@ -241,7 +241,7 @@ pub(crate) fn save_device_from(w: Ws, old_name: &str, d: &Device, agent: bool, f
 /// Without, the Open picker with its Quick Connect field.
 fn quick_connect(cx: &Ctx) -> Result<Value, String> {
     let Some(typed) = text_of(cx, "address") else {
-        crate::palette::cmds::quick_connect(cx.window()?);
+        crate::files::cmds::quick_connect(cx.window()?);
         return Ok(Value::Null);
     };
     let (name, path) = super::quick_save(cx.w, &typed, SignIn::Agent, None)?;

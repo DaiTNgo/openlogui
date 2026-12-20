@@ -13,6 +13,7 @@
 //! key a row; it only shows it so: a copy, a Marker and a Match still count
 //! in bytes of the stored lines.
 
+pub(crate) mod cmds;
 pub(crate) mod pretty;
 pub(crate) mod time_band;
 
