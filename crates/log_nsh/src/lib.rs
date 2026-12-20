@@ -91,9 +91,9 @@ pub mod prefs;
 #[doc(hidden)]
 pub mod probe;
 /// The Theme's colors as nsh Tokens (tickets 14, 20 of `.scratch/tailwind-builders`).
-pub mod themes;
-pub mod tokens;
-mod colors;
+pub use kit::themes;
+pub use kit::tokens;
+pub(crate) use kit::colors;
 /// The waiting words of a tab whose file is not there yet.
 pub mod program_log;
 /// Changing the Row Order of a Log Space and the direction of a Rotation Chain's numbers (openspec `row-order`).
@@ -106,7 +106,7 @@ pub mod view_testing;
 
 mod actions;
 mod agent_group;
-mod ansi;
+pub(crate) use kit::ansi;
 use log_core::files::archives;
 mod filter_hl;
 mod bookmarks;
@@ -119,7 +119,7 @@ use log_core::files::config_file;
 mod disk_sweep;
 use log_core::duration_fmt;
 mod focus_pane;
-mod fonts;
+pub(crate) use kit::fonts;
 mod format_templates_ui;
 mod grid;
 mod history;
@@ -127,13 +127,13 @@ mod index_cache;
 mod inspector;
 mod kept_bookmarks;
 mod kit;
-mod overlay_kit;
-mod layers;
+pub(crate) use kit::overlay as overlay_kit;
+pub(crate) use kit::text_layers as layers;
 mod view_share;
 mod left_dock;
 mod live;
 mod marks;
-mod os_words;
+pub(crate) use kit::os_words;
 pub mod follow_browser;
 mod more_cmds;
 mod log_format_ui;

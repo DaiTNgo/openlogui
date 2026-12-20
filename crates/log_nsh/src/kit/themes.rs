@@ -32,10 +32,10 @@ use std::sync::Arc;
 
 /// The built-in families, in the order the list shows them ("log_nsh" first of all).
 pub const BUILT_IN: [(&str, &str); 4] = [
-    ("log_nsh.json", include_str!("../assets/themes/log_nsh.json")),
-    ("one.json", include_str!("../assets/themes/one.json")),
-    ("ayu.json", include_str!("../assets/themes/ayu.json")),
-    ("gruvbox.json", include_str!("../assets/themes/gruvbox.json")),
+    ("log_nsh.json", include_str!("../../assets/themes/log_nsh.json")),
+    ("one.json", include_str!("../../assets/themes/one.json")),
+    ("ayu.json", include_str!("../../assets/themes/ayu.json")),
+    ("gruvbox.json", include_str!("../../assets/themes/gruvbox.json")),
 ];
 
 /// Where a theme comes from.
