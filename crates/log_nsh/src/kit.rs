@@ -135,136 +135,138 @@ pub(crate) mod pal {
 }
 
 /// Every icon path of the app, one place, grouped by role. The paths are
-/// Lucide's (24×24 viewBox, stroke 2, round caps and joins; lucide-static
-/// 1.94.0, ISC, see `assets/ICONS.md`), flattened to one `d` string by
-/// `scripts/lucide_icons.py`, which owns the `// lucide: <name>` comments:
-/// re-run it instead of editing a path by hand.
+/// Lucide's (24×24 viewBox, stroke 2, round caps and joins), the `Lucide::X`
+/// icons of the `nsh-icon-lucide` crate (Lucide 1.43.0, ISC AND MIT), each as
+/// its `data:` URI so a constant stays a `&'static str`: `icon()` and
+/// `icon_btn()` take it as before. Change an icon by naming another `Lucide::`.
 /// A path is drawn once: two names with one path are a mistake, except the
 /// pairs `registry_has_no_duplicate_paths` lists until their own pictures come.
 pub(crate) mod ic {
+    use nsh_icon_lucide::Lucide;
+
     // ── Objects ──
     /// Stacked sheets: a Log Space.
-    pub const SPACES: &str = "M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12 M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"; // lucide: layers
-    pub const FOLDER: &str = "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"; // lucide: folder
-    pub const FILE: &str = "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z M14 2v5a1 1 0 0 0 1 1h5"; // lucide: file
-    pub const DEVICES: &str = "M4 2h16a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-4a2 2 0 0 1 2 -2z M4 14h16a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-4a2 2 0 0 1 2 -2z M6 6L6.01 6 M6 18L6.01 18"; // lucide: server
+    pub const SPACES: &str = Lucide::Layers.data_uri();
+    pub const FOLDER: &str = Lucide::Folder.data_uri();
+    pub const FILE: &str = Lucide::File.data_uri();
+    pub const DEVICES: &str = Lucide::Server.data_uri();
     /// A monitor: this computer (no platform's logo).
-    pub const COMPUTER: &str = "M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2z M8 21L16 21 M12 17L12 21"; // lucide: monitor
-    pub const STATIC: &str = "M3 3h18a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1h-18a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1z M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8 M10 12h4"; // lucide: archive
+    pub const COMPUTER: &str = Lucide::Monitor.data_uri();
+    pub const STATIC: &str = Lucide::Archive.data_uri();
     /// A four-point spark: made by an agent.
-    pub const AGENT: &str = "M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z M20 2v4 M22 4h-4 M2 20a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z"; // lucide: sparkles
+    pub const AGENT: &str = Lucide::Sparkles.data_uri();
     /// An archive: a box with a zip seam.
-    pub const ZIP: &str = "M13.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v11.5 M14 2v5a1 1 0 0 0 1 1h5 M8 12v-1 M8 18v-2 M8 7V6 M6 20a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z"; // lucide: file-archive
+    pub const ZIP: &str = Lucide::FileArchive.data_uri();
     /// A wildcard: several files at once.
-    pub const GLOB: &str = "M12 5v14 M0 0m18.065 8.496-12.125 7 M0 0m5.94 8.504 12.125 7"; // lucide: asterisk
+    pub const GLOB: &str = Lucide::Asterisk.data_uri();
     /// A package: Install APK….
-    pub const INSTALL: &str = "M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z M12 22V12 M3.29 7L12 12L20.71 7 M0 0m7.5 4.27 9 5.15"; // lucide: package
+    pub const INSTALL: &str = Lucide::Package.data_uri();
     /// A bug: Take bug report.
-    pub const BUG: &str = "M12 20v-9 M14 7a4 4 0 0 1 4 4v3a6 6 0 0 1-12 0v-3a4 4 0 0 1 4-4z M14.12 3.88 16 2 M21 21a4 4 0 0 0-3.81-4 M21 5a4 4 0 0 1-3.55 3.97 M22 13h-4 M3 21a4 4 0 0 1 3.81-4 M3 5a4 4 0 0 0 3.55 3.97 M6 13H2 M0 0m8 2 1.88 1.88 M9 7.13V6a3 3 0 1 1 6 0v1.13"; // lucide: bug
+    pub const BUG: &str = Lucide::Bug.data_uri();
     /// A file with an arrow going in: drop files here.
-    pub const DROP_ICON: &str = "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z M14 2v5a1 1 0 0 0 1 1h5 M12 18v-6 M0 0m9 15 3 3 3-3"; // lucide: file-down
+    pub const DROP_ICON: &str = Lucide::FileDown.data_uri();
 
     // ── Connection kinds ──
     /// A key: an SSH Device (the secure shell).
-    pub const SSH: &str = "M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z M16 7.5a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0z"; // lucide: key-round
-    pub const ADB: &str = "M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-16a2 2 0 0 1 2 -2z M12 18h.01"; // lucide: smartphone
-    pub const SERIAL: &str = "M17 19a1 1 0 0 1-1-1v-2a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a1 1 0 0 1-1 1z M17 21v-2 M19 14V6.5a1 1 0 0 0-7 0v11a1 1 0 0 1-7 0V10 M21 21v-2 M3 5V3 M4 10a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2a2 2 0 0 1-2 2z M7 5V3"; // lucide: cable
-    pub const TELNET: &str = "m7 11 2-2-2-2 M11 13h4 M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z"; // lucide: square-terminal
+    pub const SSH: &str = Lucide::KeyRound.data_uri();
+    pub const ADB: &str = Lucide::Smartphone.data_uri();
+    pub const SERIAL: &str = Lucide::Cable.data_uri();
+    pub const TELNET: &str = Lucide::SquareTerminal.data_uri();
     /// A globe: a Browser Device.
-    pub const BROWSER: &str = "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0z M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20 M2 12h20"; // lucide: globe
+    pub const BROWSER: &str = Lucide::Globe.data_uri();
 
     // ── Docks, panels and views ──
     /// The Commands dock: a list with a play mark.
-    pub const COMMANDS: &str = "M21 5H3 M10 12H3 M10 19H3 M15 12.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997a1 1 0 0 1-1.517-.86z"; // lucide: list-video
+    pub const COMMANDS: &str = Lucide::ListVideo.data_uri();
     /// Three sliders: Options.
-    pub const OPTIONS: &str = "M10 5H3 M12 19H3 M14 3v4 M16 17v4 M21 12h-9 M21 19h-5 M21 5h-7 M8 10v4 M8 12H3"; // lucide: sliders-horizontal
+    pub const OPTIONS: &str = Lucide::SlidersHorizontal.data_uri();
     /// A magnifier over text lines: the Command Palette (no key glyph, Windows too).
-    pub const PALETTE: &str = "M21 5H3 M10 12H3 M10 19H3 M14 15a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z M0 0m21 19-1.9-1.9"; // lucide: text-search
+    pub const PALETTE: &str = Lucide::TextSearch.data_uri();
     /// Corner brackets round what stays in: the Scope panel.
-    pub const SCOPE: &str = "M3 7V5a2 2 0 0 1 2-2h2 M17 3h2a2 2 0 0 1 2 2v2 M21 17v2a2 2 0 0 1-2 2h-2 M7 21H5a2 2 0 0 1-2-2v-2"; // lucide: scan
-    pub const HIGHLIGHTS: &str = "m9 11-6 6v3h9l3-3 M0 0m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"; // lucide: highlighter
-    pub const FILTER: &str = "M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z"; // lucide: funnel
-    pub const COLUMNS: &str = "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z M9 3v18 M15 3v18"; // lucide: columns-3
-    pub const RIGHT_DOCK: &str = "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z M15 3v18"; // lucide: panel-right
+    pub const SCOPE: &str = Lucide::Scan.data_uri();
+    pub const HIGHLIGHTS: &str = Lucide::Highlighter.data_uri();
+    pub const FILTER: &str = Lucide::Funnel.data_uri();
+    pub const COLUMNS: &str = Lucide::Columns3.data_uri();
+    pub const RIGHT_DOCK: &str = Lucide::PanelRight.data_uri();
     /// A box with a right strip holding two arrows: the Device tab's Files and Transfers dock.
-    pub const FILES_DOCK: &str = "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z M15 3v18 M0 0m10 15-3-3 3-3"; // lucide: panel-right-open
+    pub const FILES_DOCK: &str = Lucide::PanelRightOpen.data_uri();
     /// Two nodes with a pair of arrows between them: Compare.
-    pub const COMPARE: &str = "M15 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z M3 6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z M13 6h3a2 2 0 0 1 2 2v7 M11 18H8a2 2 0 0 1-2-2V9"; // lucide: git-compare
+    pub const COMPARE: &str = Lucide::GitCompare.data_uri();
     /// The Bottom View: a window with its lower part marked.
-    pub const BOTTOM_VIEW: &str = "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z M3 15h18"; // lucide: panel-bottom
+    pub const BOTTOM_VIEW: &str = Lucide::PanelBottom.data_uri();
     /// A prompt: a Terminal.
-    pub const TERMINAL: &str = "M12 19h8 M0 0m4 17 6-6-6-6"; // lucide: terminal
+    pub const TERMINAL: &str = Lucide::Terminal.data_uri();
     /// An arrow going into a folder: Open in Shell.
-    pub const SHELL_HERE: &str = "M2 13h8 M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1 M0 0m7 16 3-3-3-3"; // lucide: folder-input
+    pub const SHELL_HERE: &str = Lucide::FolderInput.data_uri();
     /// A folder joined by a link to a prompt: Files follows the Shell's folder.
-    pub const FOLLOW_CWD: &str = "M9 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v.5 M12 10v4h4 M0 0m12 14 1.535-1.605a5 5 0 0 1 8 1.5 M22 22v-4h-4 M0 0m22 18-1.535 1.605a5 5 0 0 1-8-1.5"; // lucide: folder-sync
+    pub const FOLLOW_CWD: &str = Lucide::FolderSync.data_uri();
     /// Curly braces: the pretty-printed view.
-    pub const PRETTY_ICON: &str = "M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1 M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"; // lucide: braces
+    pub const PRETTY_ICON: &str = Lucide::Braces.data_uri();
     /// Two panes: split the group.
-    pub const SPLIT_ICON: &str = "M12 2v20 M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3 M8 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3"; // lucide: square-split-horizontal
+    pub const SPLIT_ICON: &str = Lucide::SquareSplitHorizontal.data_uri();
     /// A window with a title bar: a tab leaving its group.
-    pub const DOCK_ICON: &str = "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2z M14 4v4 M18 4v4 M2 8h20"; // lucide: app-window
+    pub const DOCK_ICON: &str = Lucide::AppWindow.data_uri();
     /// A four-way move cross (it opens the Move/Split menu, it resizes nothing).
-    pub const PLACE_ICON: &str = "M12 2v20 M0 0m15 19-3 3-3-3 M0 0m19 9 3 3-3 3 M2 12h20 M0 0m5 9-3 3 3 3 M0 0m9 5 3-3 3 3"; // lucide: move
-    pub const KEYBOARD: &str = "M10 8h.01 M12 12h.01 M14 8h.01 M16 12h.01 M18 8h.01 M6 8h.01 M7 16h10 M8 12h.01 M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2z"; // lucide: keyboard
+    pub const PLACE_ICON: &str = Lucide::Move.data_uri();
+    pub const KEYBOARD: &str = Lucide::Keyboard.data_uri();
 
     // ── Actions ──
-    pub const PIN: &str = "M12 17v5 M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"; // lucide: pin
-    pub const PEN: &str = "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z M0 0m15 5 4 4"; // lucide: pencil
-    pub const GEAR: &str = "M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915 M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z"; // lucide: settings
-    pub const SEARCH: &str = "m21 21-4.34-4.34 M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0z"; // lucide: search
-    pub const PLUS: &str = "M5 12h14 M12 5v14"; // lucide: plus
-    pub const CLOSE: &str = "M18 6 6 18 M0 0m6 6 12 12"; // lucide: x
-    pub const COPY: &str = "M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2z M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"; // lucide: copy
-    pub const CHECK: &str = "M20 6 9 17l-5-5"; // lucide: check
-    pub const DELETE: &str = "M10 11v6 M14 11v6 M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6 M3 6h18 M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"; // lucide: trash-2
-    pub const REFRESH: &str = "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8 M21 3v5h-5 M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16 M8 16H3v5"; // lucide: refresh-cw
-    pub const NEW_FOLDER: &str = "M12 10v6 M9 13h6 M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"; // lucide: folder-plus
-    pub const NEW_FILE: &str = "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z M14 2v5a1 1 0 0 0 1 1h5 M9 15h6 M12 18v-6"; // lucide: file-plus
+    pub const PIN: &str = Lucide::Pin.data_uri();
+    pub const PEN: &str = Lucide::Pencil.data_uri();
+    pub const GEAR: &str = Lucide::Settings.data_uri();
+    pub const SEARCH: &str = Lucide::Search.data_uri();
+    pub const PLUS: &str = Lucide::Plus.data_uri();
+    pub const CLOSE: &str = Lucide::X.data_uri();
+    pub const COPY: &str = Lucide::Copy.data_uri();
+    pub const CHECK: &str = Lucide::Check.data_uri();
+    pub const DELETE: &str = Lucide::Trash.data_uri();
+    pub const REFRESH: &str = Lucide::RefreshCw.data_uri();
+    pub const NEW_FOLDER: &str = Lucide::FolderPlus.data_uri();
+    pub const NEW_FILE: &str = Lucide::FilePlus.data_uri();
     /// Wi-Fi arcs and a dot.
-    pub const WIFI: &str = "M12 20h.01 M2 8.82a15 15 0 0 1 20 0 M5 12.859a10 10 0 0 1 14 0 M8.5 16.429a5 5 0 0 1 7 0"; // lucide: wifi
-    pub const LINK: &str = "m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13 M0 0m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11 M0 0m9 15 6-6"; // lucide: link
+    pub const WIFI: &str = Lucide::Wifi.data_uri();
+    pub const LINK: &str = Lucide::Link.data_uri();
     /// A file with an arrow leaving it: Export…
-    pub const EXPORT_ICON: &str = "M14 2v5a1 1 0 0 0 1 1h5 M4 9.344V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2H6a2 2 0 0 1-1.821-1.172 M0 0m7 12-3 3 M0 0m7 18-3-3h8"; // lucide: file-output
-    pub const UPLOAD: &str = "M12 3v12 M0 0m17 8-5-5-5 5 M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"; // lucide: upload
-    pub const DOWNLOAD: &str = "M12 15V3 M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M0 0m7 10 5 5 5-5"; // lucide: download
-    pub const TRANSFERS: &str = "m3 16 4 4 4-4 M7 20V4 M0 0m21 8-4-4-4 4 M17 4v16"; // lucide: arrow-down-up
+    pub const EXPORT_ICON: &str = Lucide::FileOutput.data_uri();
+    pub const UPLOAD: &str = Lucide::Upload.data_uri();
+    pub const DOWNLOAD: &str = Lucide::Download.data_uri();
+    pub const TRANSFERS: &str = Lucide::ArrowDownUp.data_uri();
     /// An eye: Watch (a tab that reads on while another shows).
-    pub const EYE: &str = "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0 M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z"; // lucide: eye
+    pub const EYE: &str = Lucide::Eye.data_uri();
     /// A file with a minus: Show hidden files.
-    pub const HIDDEN: &str = "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z M14 2v5a1 1 0 0 0 1 1h5 M9 15h6"; // lucide: file-minus
+    pub const HIDDEN: &str = Lucide::FileMinus.data_uri();
     /// An eye crossed out: hide this part.
-    pub const HIDE: &str = "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49 M14.084 14.158a3 3 0 0 1-4.242-4.242 M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143 M0 0m2 2 20 20"; // lucide: eye-off
-    pub const DOTS: &str = "M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z M18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z"; // lucide: ellipsis
-    pub const GRIP: &str = "M8 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z M8 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z M8 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z M14 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z M14 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z M14 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z"; // lucide: grip-vertical
+    pub const HIDE: &str = Lucide::EyeOff.data_uri();
+    pub const DOTS: &str = Lucide::Ellipsis.data_uri();
+    pub const GRIP: &str = Lucide::GripVertical.data_uri();
 
     // ── Navigation and state ──
-    pub const UP: &str = "m5 12 7-7 7 7 M12 19V5"; // lucide: arrow-up
+    pub const UP: &str = Lucide::ArrowUp.data_uri();
     /// A chevron to the left: history Back in the Files toolbar.
-    pub const NAV_BACK: &str = "m12 19-7-7 7-7 M19 12H5"; // lucide: arrow-left
+    pub const NAV_BACK: &str = Lucide::ArrowLeft.data_uri();
     /// A chevron to the right: history Forward in the Files toolbar.
-    pub const NAV_FORWARD: &str = "M5 12h14 M0 0m12 5 7 7-7 7"; // lucide: arrow-right
-    pub const HOME: &str = "M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8 M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"; // lucide: house
-    pub const CHEV_DOWN: &str = "m6 9 6 6 6-6"; // lucide: chevron-down
-    pub const CHEV_RIGHT: &str = "m9 18 6-6-6-6"; // lucide: chevron-right
-    pub const CLOCK: &str = "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0z M12 6v6l4 2"; // lucide: clock
+    pub const NAV_FORWARD: &str = Lucide::ArrowRight.data_uri();
+    pub const HOME: &str = Lucide::House.data_uri();
+    pub const CHEV_DOWN: &str = Lucide::ChevronDown.data_uri();
+    pub const CHEV_RIGHT: &str = Lucide::ChevronRight.data_uri();
+    pub const CLOCK: &str = Lucide::Clock.data_uri();
     /// A clock with an arrow going back round it (Search History).
-    pub const HISTORY: &str = "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M12 7v5l4 2"; // lucide: history
+    pub const HISTORY: &str = Lucide::RotateCcwClock.data_uri();
 
     // ── Live strips ──
-    pub const PLAY: &str = "M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"; // lucide: play
-    pub const PAUSE: &str = "M15 3h3a1 1 0 0 1 1 1v16a1 1 0 0 1 -1 1h-3a1 1 0 0 1 -1 -1v-16a1 1 0 0 1 1 -1z M6 3h3a1 1 0 0 1 1 1v16a1 1 0 0 1 -1 1h-3a1 1 0 0 1 -1 -1v-16a1 1 0 0 1 1 -1z"; // lucide: pause
-    pub const CLEAR: &str = "M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21 M0 0m5.082 11.09 8.828 8.828"; // lucide: eraser
+    pub const PLAY: &str = Lucide::Play.data_uri();
+    pub const PAUSE: &str = Lucide::Pause.data_uri();
+    pub const CLEAR: &str = Lucide::Eraser.data_uri();
     /// An arrow up to a bar: the top of the held lines (older ones left, Extended, Generation, Limit).
-    pub const TOP: &str = "M5 3h14 M0 0m18 13-6-6-6 6 M12 7v14"; // lucide: arrow-up-to-line
+    pub const TOP: &str = Lucide::ArrowUpToLine.data_uri();
     /// A chevron over stacked lines: Load more (older lines above).
-    pub const LOAD_MORE: &str = "m17 11-5-5-5 5 M0 0m17 18-5-5-5 5"; // lucide: chevrons-up
+    pub const LOAD_MORE: &str = Lucide::ChevronsUp.data_uri();
     /// A line with arrows pointing apart: a Break between rows.
-    pub const BREAK: &str = "m16 16-4 4-4-4 M3 12h18 M0 0m8 8 4-4 4 4"; // lucide: separator-horizontal
+    pub const BREAK: &str = Lucide::SeparatorHorizontal.data_uri();
     /// A page with output lines: the Result of a command.
-    pub const RESULT: &str = "M15 12h-5 M15 8h-5 M19 17V5a2 2 0 0 0-2-2H4 M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"; // lucide: scroll-text
+    pub const RESULT: &str = Lucide::ScrollText.data_uri();
     /// A broken line: the connection is lost.
-    pub const LOST: &str = "m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13 M0 0m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11 M17 20v2 M2 7h2 M20 17h2 M7 2v2"; // lucide: unlink
+    pub const LOST: &str = Lucide::Unlink.data_uri();
 }
 
 /// The data font: IBM Plex Mono, built in (`fonts`). The rest only shows if
@@ -523,11 +525,9 @@ pub(crate) fn soft_ground(on: bool) -> Rgba {
 // ----- small builders -------------------------------------------------------
 
 /// A stroked Lucide icon (24×24 box, stroke 2), in the element's text color.
-pub(crate) fn icon(path: &'static str, size: f32) -> nsh_core::element::Svg {
-    let markup = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="{path}" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#
-    );
-    svg(ImageSrc::svg_markup(&markup)).w(px(size)).h(px(size)).flex_none()
+/// `src` is an `ic` constant (a `data:` URI).
+pub(crate) fn icon(src: &'static str, size: f32) -> nsh_core::element::Svg {
+    svg(ImageSrc::from(src)).w(px(size)).h(px(size)).flex_none()
 }
 
 /// The "more" mark (⋯): three filled dots, `size` points square, larger and
@@ -1174,7 +1174,7 @@ pub(crate) fn segment_btn(
 mod tests {
     use super::*;
 
-    /// The `ic` registry's source: its `NAME: path` pairs.
+    /// The `ic` registry's source: its `NAME: expression` pairs (`Lucide::Xxx.data_uri()`).
     fn registry() -> Vec<(String, String)> {
         let src = include_str!("kit.rs");
         let from = src.find("pub(crate) mod ic {").unwrap();
@@ -1182,10 +1182,8 @@ mod tests {
         body.lines()
             .filter_map(|l| {
                 let l = l.trim().strip_prefix("pub const ")?;
-                let (name, rest) = l.split_once(": &str = \"")?;
-                // The path ends at `";`; a `// lucide: …` note follows it.
-                let (path, _) = rest.split_once("\";")?;
-                Some((name.to_string(), path.to_string()))
+                let (name, rest) = l.split_once(": &str = ")?;
+                Some((name.to_string(), rest.trim_end_matches(';').to_string()))
             })
             .collect()
     }
@@ -1201,7 +1199,7 @@ mod tests {
                 if pa == pb {
                     assert!(
                         allowed.iter().any(|&(x, y)| (x == a && y == b) || (x == b && y == a)),
-                        "{a} and {b} draw the same path; use one"
+                        "{a} and {b} draw the same icon; use one"
                     );
                 }
             }
