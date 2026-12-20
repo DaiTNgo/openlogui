@@ -17,7 +17,8 @@
 use super::layout::*;
 use super::*;
 use crate::kit::*;
-use nsh_base::theme;
+use nsh_base::{HandleEdge, ResizeHandleState, theme};
+use nsh_core::geometry::Axis;
 use nsh_core::{Cursor, TouchEvent, TouchPhase};
 
 /// A frame in the window's points.
@@ -475,28 +476,35 @@ pub(super) fn bottom_touch(w: Ws, e: &TouchEvent) {
 fn grab_touch(w: Ws, start: Grab, e: &TouchEvent) {
     let Some(p) = e.points.first() else { return };
     let (x, y) = (p.page.x.0, p.page.y.0);
-    let g = w.bottom.grab;
     match e.phase {
-        TouchPhase::Start => {
-            g.set(Some((start, x, y)));
-            w.bottom.room.set(untracked(|| room(w, start)));
-            if let Grab::Split(c, _) = start {
-                fit_split(w, c);
-            }
-        }
+        TouchPhase::Start => begin(w, start, x, y),
         TouchPhase::Move => {
-            let Some((what, x0, y0)) = g.get_untracked() else { return };
-            let (dx, dy) = (x - x0, y - y0);
-            let (lo, hi) = w.bottom.room.get_untracked();
-            w.bottom.layout.update(|l| match what {
-                Grab::Bottom(h) => l.bottom_h = (h - dy).clamp(lo, hi),
-                Grab::Split(c, sw) => l.widths[c] = (sw + dx).clamp(lo, hi),
-                Grab::Dock(true, dw) => l.left_w = (dw + dx).clamp(lo, hi),
-                Grab::Dock(false, dw) => l.right_w = (dw - dx).clamp(lo, hi),
-            });
+            let Some((what, x0, y0)) = w.bottom.grab.get_untracked() else { return };
+            move_by(w, what, x - x0, y - y0);
         }
-        TouchPhase::End | TouchPhase::Cancel => g.set(None),
+        TouchPhase::End | TouchPhase::Cancel => w.bottom.grab.set(None),
     }
+}
+
+/// A splitter is taken at (`x`, `y`): what it moves, and the room it has.
+fn begin(w: Ws, start: Grab, x: f32, y: f32) {
+    w.bottom.grab.set(Some((start, x, y)));
+    w.bottom.room.set(untracked(|| room(w, start)));
+    if let Grab::Split(c, _) = start {
+        fit_split(w, c);
+    }
+}
+
+/// The held splitter moved by (`dx`, `dy`) since it was taken: the size it
+/// moves, kept within the room it has.
+fn move_by(w: Ws, what: Grab, dx: f32, dy: f32) {
+    let (lo, hi) = w.bottom.room.get_untracked();
+    w.bottom.layout.update(|l| match what {
+        Grab::Bottom(h) => l.bottom_h = (h - dy).clamp(lo, hi),
+        Grab::Split(c, sw) => l.widths[c] = (sw + dx).clamp(lo, hi),
+        Grab::Dock(true, dw) => l.left_w = (dw + dx).clamp(lo, hi),
+        Grab::Dock(false, dw) => l.right_w = (dw - dx).clamp(lo, hi),
+    });
 }
 
 /// How small and how big what `g` moves may be, from the window: the log
@@ -580,6 +588,46 @@ pub(super) fn splitter(w: Ws, rows: bool, label: &'static str, id: &str, start: 
         .child(line)
 }
 
+/// A splitter on `nsh_base::resize_handle` (the docks' inner edges, the Bottom
+/// View's top edge): the handle owns the band, the cursor and the drag; what
+/// a drag moves is the same `begin` / `move_by` the touch splitters use, so
+/// the room, the held-grab cursor and keeping the layout once let go are
+/// shared. `start` is what it moves, taken when the drag starts; `edge` is
+/// the edge of its container the band hugs.
+fn handle_splitter(w: Ws, rows: bool, edge: HandleEdge, label: &'static str, id: &str, start: impl Fn() -> Grab + 'static, is: impl Fn(Grab) -> bool + 'static) -> impl IntoElement {
+    let hover = signal(false);
+    let inset = SPLITTER_LINE;
+    let line = view().bg(move || if hover.get() || held(w, &is) { theme().primary } else { AdaptiveColor::TRANSPARENT }).test_id(id);
+    let line = if rows { line.h(px(inset)) } else { line.w(px(inset)) };
+    let held_what = std::rc::Rc::new(std::cell::Cell::new(None::<Grab>));
+    let (on_start, on_move, on_end) = (held_what.clone(), held_what.clone(), held_what);
+    nsh_base::resize_handle()
+        .axis(if rows { Axis::Vertical } else { Axis::Horizontal })
+        .edge(edge)
+        .accessibility_label(label)
+        .on_drag_start(move || {
+            let what = start();
+            on_start.set(Some(what));
+            begin(w, what, 0.0, 0.0);
+        })
+        .on_drag_move(move |by: &Points| {
+            if let Some(what) = on_move.get() {
+                if rows { move_by(w, what, 0.0, by.0) } else { move_by(w, what, by.0, 0.0) }
+            }
+        })
+        .on_drag_end(move |_: &Points| {
+            on_end.set(None);
+            w.bottom.grab.set(None);
+        })
+        .on_state_change(move |s: &ResizeHandleState| hover.set(*s == ResizeHandleState::Hovered))
+        .child(line)
+}
+
+/// The splitter on the Bottom View's top edge.
+pub(super) fn bottom_splitter(w: Ws) -> impl IntoElement {
+    handle_splitter(w, true, HandleEdge::Leading, "Drag to resize the Bottom View", "bv-splitter", move || Grab::Bottom(w.bottom.layout.with_untracked(|l| l.bottom_h)), |g| matches!(g, Grab::Bottom(_)))
+}
+
 /// While a splitter is held, keep its resize cursor over the whole window.
 pub fn grab_cursor(w: Ws) -> impl IntoElement {
     when(move || w.bottom.grab.with(|g| g.is_some()), move || {
@@ -590,10 +638,10 @@ pub fn grab_cursor(w: Ws) -> impl IntoElement {
 }
 
 /// The splitter on the inner edge of the left dock (`left`) or the right one.
-pub fn dock_splitter(w: Ws, left: bool) -> View {
+pub fn dock_splitter(w: Ws, left: bool) -> impl IntoElement {
     let (label, id) = if left { ("Drag to resize the left dock", "left-dock-splitter") } else { ("Drag to resize the right dock", "right-dock-splitter") };
-    let s = splitter(w, false, label, id, move || Grab::Dock(left, w.bottom.layout.with_untracked(|l| if left { l.left_w } else { l.right_w })), move |g| matches!(g, Grab::Dock(l, _) if l == left));
-    if left { s.right(px(-SPLITTER_W / 2.0)) } else { s.left(px(-SPLITTER_W / 2.0)) }
+    let edge = if left { HandleEdge::Trailing } else { HandleEdge::Leading };
+    handle_splitter(w, false, edge, label, id, move || Grab::Dock(left, w.bottom.layout.with_untracked(|l| if left { l.left_w } else { l.right_w })), move |g| matches!(g, Grab::Dock(l, _) if l == left))
 }
 
 /// The width of the left dock (`left`) or the right one.

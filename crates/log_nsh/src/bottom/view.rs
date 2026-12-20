@@ -5,7 +5,7 @@
 use crate::colors;
 use crate::tokens::AppTheme;
 use nsh_icon_lucide::Lucide;
-use super::dnd::{DropKind, bottom_touch, drag_left, drag_over, drop_group, drop_lift, edge_bands_but, lift, no_split_cols, splitter};
+use super::dnd::{DropKind, bottom_splitter, bottom_touch, drag_left, drag_over, drop_group, drop_lift, edge_bands_but, lift, no_split_cols, splitter};
 use super::layout::*;
 use super::*;
 use crate::bookmarks::{LIST_NAME_MAX, cancel_rename, close_list, commit_rename, list_name, new_list, open_list, start_rename};
@@ -595,7 +595,7 @@ pub fn bottom_view(w: Ws) -> impl IntoElement {
                 }
             })
             .on_touch(move |e: &TouchEvent| bottom_touch(w, e))
-            .child(splitter(w, true, "Drag to resize the Bottom View", "bv-splitter", move || Grab::Bottom(w.bottom.layout.with_untracked(|l| l.bottom_h)), |g| matches!(g, Grab::Bottom(_))).top(move || px(if split.get() { 0.0 } else { -3.0 })))
+            .child(bottom_splitter(w))
             .child(view().flex_1().min_h(px(0.0)).flex_row().child(dynamic(move || {
                 let drawn = cols(w);
                 untracked(|| {
