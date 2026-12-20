@@ -13,9 +13,10 @@ use crate::colors;
 use crate::file::spans_of;
 use crate::tokens::Palette;
 
-use nsh_base::theme;
+use nsh_base::{button, theme, toggle};
 use crate::tokens;
-use nsh_core::element::{ImageSrc, svg};
+use nsh_core::element::{ComponentBuilder, ImageSrc, svg};
+use nsh_core::{AccessibilityState, Checked};
 use nsh_core::prelude::*;
 use crate::tokens::AppTheme;
 use nsh_icon::Icon;
@@ -350,37 +351,62 @@ pub(crate) fn dot(color: impl Into<AdaptiveColor>, size: f32) -> View {
 /// The design's 24×24 icon button (`.ib`): pressed paints it accent on a soft accent ground.
 pub(crate) fn icon_btn(path: Icon, label: &'static str, id: &'static str, on: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
     let on = Rc::new(on);
-    let (on_bg, on_fg) = (on.clone(), on);
+    let (on_bg, on_sel, on_fg) = (on.clone(), on.clone(), on);
+    // The box keeps the look (size, ground, hover); the nsh-base `Button` fills it and owns the press,
+    // the keyboard focus and the state screen readers hear (`selected` while on).
     view()
         .w(px(size::BTN))
         .h(px(size::BTN))
+        .flex_row()
         .rounded_md()
-        .items_center()
-        .justify_center()
-        .cursor_pointer()
         .bg(move || soft_ground(on_bg()))
         .hover_bg()
-        .label(label)
-        .test_id(id)
-        .on_press(press)
-        .child(icon(path, size::ICON).text_color(move || if on_fg() { theme().primary } else { theme().muted_foreground }))
+        .child(
+            button()
+                .size_full()
+                .flex_row()
+                .items_center()
+                .justify_center()
+                .rounded_md()
+                .cursor_pointer()
+                .focus_visible(|s| s.bg(theme().accent))
+                .selected(move || on_sel())
+                .accessibility_label(label)
+                .test_id(id)
+                .on_press(press)
+                .child(icon(path, size::ICON).text_color(move || if on_fg() { theme().primary } else { theme().muted_foreground })),
+        )
 }
 
 /// A toggle of the status bar and the dock footers: no ground while on, only
 /// the icon turns accent (off it is muted); a ground shows on hover only.
 pub(crate) fn bar_btn(path: Icon, label: impl IntoReactive<SharedString>, id: &'static str, on: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
+    let on = Rc::new(on);
+    let (on_sel, on_fg) = (on.clone(), on);
     view()
         .w(px(size::BTN))
         .h(px(size::BTN))
+        .flex_row()
         .rounded_md()
-        .items_center()
-        .justify_center()
-        .cursor_pointer()
         .hover_bg()
-        .label(label)
-        .test_id(id)
-        .on_press(press)
-        .child(icon(path, size::ICON).text_color(move || if on() { theme().primary } else { theme().muted_foreground }))
+        .child(
+            // `label` is a reactive text here, so it goes through `ComponentBuilder`'s setter.
+            ComponentBuilder::accessibility_label(
+                button()
+                    .size_full()
+                    .flex_row()
+                    .items_center()
+                    .justify_center()
+                    .rounded_md()
+                    .cursor_pointer()
+                    .focus_visible(|s| s.bg(theme().accent))
+                    .selected(move || on_sel()),
+                label,
+            )
+            .test_id(id)
+            .on_press(press)
+            .child(icon(path, size::ICON).text_color(move || if on_fg() { theme().primary } else { theme().muted_foreground })),
+        )
 }
 
 /// A `size`-point square checkbox: ticked, it is filled with `color` and
@@ -388,6 +414,12 @@ pub(crate) fn bar_btn(path: Icon, label: impl IntoReactive<SharedString>, id: &'
 pub(crate) fn checkbox(ticked: bool, size: f32, color: impl Into<AdaptiveColor>, mark: Icon) -> View {
     let color = color.into();
     view()
+        // Only the look: the row or button around it takes the press. Screen readers hear its value.
+        .role(AccessibilityRole::Checkbox)
+        .accessibility_state(move || AccessibilityState {
+            checked: Some(if ticked { Checked::True } else { Checked::False }),
+            ..AccessibilityState::default()
+        })
         .w(px(size))
         .h(px(size))
         .flex_none()
@@ -404,6 +436,12 @@ pub(crate) fn checkbox(ticked: bool, size: f32, color: impl Into<AdaptiveColor>,
 pub(crate) fn switch(on: bool) -> View {
     let thumb_on_x = size::SWITCH_W - size::SWITCH_THUMB - sp::XXS;
     view()
+        // Only the look: the row or button around it takes the press. Screen readers hear its value.
+        .role(AccessibilityRole::Switch)
+        .accessibility_state(move || AccessibilityState {
+            checked: Some(if on { Checked::True } else { Checked::False }),
+            ..AccessibilityState::default()
+        })
         .w(px(size::SWITCH_W))
         .h(px(size::SWITCH_H))
         .rounded_full()
@@ -626,27 +664,47 @@ pub(crate) fn row_btn() -> View {
 
 /// A small inline accent text button ("↑ More above", "+ Add lines").
 pub(crate) fn text_btn(label: impl IntoReactive<SharedString>, id: impl AsRef<str>, press: impl Fn() + 'static) -> View {
-    pressable()
-        .px_1p5()
-        .py(px(1.0))
-        .rounded_md()
-        .test_id(id.as_ref())
-        .on_press(press)
-        .child(ui(label).text_xs().text_color(theme().primary))
+    pressable().flex_row().rounded_md().child(
+        button()
+            .flex_row()
+            .items_center()
+            .px_1p5()
+            .py(px(1.0))
+            .rounded_md()
+            .cursor_pointer()
+            .focus_visible(|s| s.bg(theme().accent))
+            .test_id(id.as_ref())
+            .on_press(press)
+            .child(ui(label).text_xs().text_color(theme().primary)),
+    )
 }
 
 // ----- repeated controls (tickets 03, 04, 25) --------------------------------
 
-fn soft_toggle_base(id: impl AsRef<str>, on: Rc<dyn Fn() -> bool>, press: impl Fn() + 'static) -> View {
-    let (on_bg, on_hover) = (on.clone(), on);
-    view()
-        .h(px(size::BTN_SM))
-        .flex_none()
+/// The box of a soft-accent toggle (size, ground, hover) around an nsh-base `Toggle` that owns the press,
+/// the keyboard focus and `pressed` for screen readers. `inner` is what the toggle shows: `px_1p5()` and the
+/// label, or nothing.
+fn soft_toggle_base(id: impl AsRef<str>, on: Rc<dyn Fn() -> bool>, press: impl Fn() + 'static, inner: Option<Text>) -> View {
+    let (on_bg, on_hover, on_pressed) = (on.clone(), on.clone(), on);
+    let mut t = toggle()
         .flex_row()
         .items_center()
         .justify_center()
         .rounded_md()
         .cursor_pointer()
+        .focus_visible(|s| s.bg(theme().accent))
+        .pressed(move || on_pressed())
+        .test_id(id.as_ref())
+        .on_change(move |_: &bool| press());
+    t = match inner {
+        Some(label) => t.px_1p5().child(label),
+        None => t.flex_1(),
+    };
+    view()
+        .h(px(size::BTN_SM))
+        .flex_none()
+        .flex_row()
+        .rounded_md()
         .bg(move || soft_ground(on_bg()))
         .hover(move |s| {
             s.bg(if on_hover() {
@@ -655,8 +713,7 @@ fn soft_toggle_base(id: impl AsRef<str>, on: Rc<dyn Fn() -> bool>, press: impl F
                 theme().accent
             })
         })
-        .test_id(id.as_ref())
-        .on_press(press)
+        .child(t)
 }
 
 /// An unlabelled soft-accent toggle container (`BTN_SM`×`BTN_SM` by default;
@@ -664,7 +721,8 @@ fn soft_toggle_base(id: impl AsRef<str>, on: Rc<dyn Fn() -> bool>, press: impl F
 /// when `on` and keeping its exact box in both states.
 #[allow(dead_code)]
 pub(crate) fn soft_toggle_box(id: impl AsRef<str>, on: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
-    soft_toggle_base(id, Rc::new(on), press).w(px(size::BTN_SM))
+    // Children chained on the result sit beside the press target, not inside it; nothing does that today.
+    soft_toggle_base(id, Rc::new(on), press, None).w(px(size::BTN_SM))
 }
 
 /// A text toggle chip/button that paints `ACCENT_SOFT` ground and
@@ -679,13 +737,10 @@ pub(crate) fn soft_toggle(
 ) -> View {
     let on: Rc<dyn Fn() -> bool> = Rc::new(on);
     let on_fg = on.clone();
-    soft_toggle_base(id, on, press)
-        .px_1p5()
-        .child(
-            ui(label)
-                .text_xs()
-                .text_color(move || if on_fg() { theme().primary } else { theme().muted_foreground }),
-        )
+    let label = ui(label)
+        .text_xs()
+        .text_color(move || if on_fg() { theme().primary } else { theme().muted_foreground });
+    soft_toggle_base(id, on, press, Some(label))
 }
 
 /// A 28 pt small bar (status bar, dock header or footer, target or break strip),
@@ -772,23 +827,32 @@ pub(crate) fn action_btn_state(
             theme().input,
         )
     };
+    // The box keeps the look (both variants carry the border); the nsh-base `Button` fills it and owns the
+    // press, the focus and `disabled` (no presses, no pointer cursor, dimmed for screen readers).
     let v = view()
         .h(px(size::BTN))
         .flex_none()
         .flex_row()
-        .items_center()
-        .justify_center()
-        .px_2p5()
         .rounded_md()
         .border_1()
         .border_color(border_c)
         .bg(bg_c)
-        .test_id(id.as_ref())
-        .child(ui(label.into()).text_color(fg_c).font_weight(FontWeight::MEDIUM));
+        .child({
+            let b = button()
+                .flex_row()
+                .items_center()
+                .justify_center()
+                .px_2p5()
+                .rounded_md()
+                .focus_visible(|s| s.bg(hover_bg))
+                .disabled(!enabled)
+                .test_id(id.as_ref())
+                .on_press(press)
+                .child(ui(label.into()).text_color(fg_c).font_weight(FontWeight::MEDIUM));
+            if enabled { b.cursor_pointer() } else { b }
+        });
     if enabled {
-        v.cursor_pointer()
-            .hover(move |s| s.bg(hover_bg).border_color(hover_border))
-            .on_press(press)
+        v.hover(move |s| s.bg(hover_bg).border_color(hover_border))
     } else {
         v.opacity(alpha::DISABLED)
     }

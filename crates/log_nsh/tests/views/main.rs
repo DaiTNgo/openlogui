@@ -32,6 +32,7 @@ mod go_to_time;
 mod inspector;
 mod kept_bookmarks;
 mod kept_bookmarks_notes;
+mod kit_buttons;
 mod level_counts;
 mod line_and_text_menus;
 mod loading_bars;
