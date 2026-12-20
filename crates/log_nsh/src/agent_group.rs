@@ -10,7 +10,7 @@
 
 use crate::cmd_ctx::{Ctx, acting};
 use crate::filter_hl::{ColInfo, Rule, RuleKind, parse_rule};
-use crate::hl_template::{SpaceHighlights, Template};
+use crate::hl_template::{SpaceHighlights, SpaceHighlightsExt as _, Template};
 use crate::hl_template_store::{self as templates, HighlightTemplateStore};
 use crate::colors;
 use crate::tokens::Palette;

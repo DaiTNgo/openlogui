@@ -4,6 +4,7 @@
 //! (open an Agent Tab, set its Search or Filter, read what it found).
 //! `view` None is the user's View (the window's own signals).
 
+use crate::hl_template::SpaceHighlightsExt as _;
 use crate::mcp::bridge::{WsBridge, WsHandle};
 use crate::state::{GroupId, TabView, ViewId, Ws};
 use log_core::filter::{FilterPass, ValueState};

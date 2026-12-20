@@ -23,6 +23,8 @@ pub mod fs_util;
 pub mod glob;
 pub mod hash;
 pub mod highlight;
+pub mod hl_rule;
+pub mod hl_template;
 pub mod index;
 pub mod keymap;
 pub mod live;
