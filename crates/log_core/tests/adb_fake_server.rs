@@ -187,7 +187,7 @@ fn source(server: AdbServer, command: &str) -> SourceHandle {
         server,
         place: AdbPlace {
             name: "emu".into(),
-            target: Target { serial: "emulator-5554".into(), host: String::new(), port: 5555 },
+            target: Target { serial: "emulator-5554".into(), host: String::new(), port: 5555, ..Target::default() },
             program: None,
         },
         device_id: "d1".into(),
@@ -298,7 +298,7 @@ async fn connect_waits_while_unauthorized() {
     .await;
     let place = AdbPlace {
         name: "emu".into(),
-        target: Target { serial: "emulator-5554".into(), host: String::new(), port: 5555 },
+        target: Target { serial: "emulator-5554".into(), host: String::new(), port: 5555, ..Target::default() },
         program: None,
     };
     let mut steps = Vec::new();
@@ -343,16 +343,24 @@ struct Shell {
     /// The command goes on running with no exit packet (logcat) instead of
     /// exiting with status 0.
     stays: bool,
+    /// What it writes on stderr, and the exit status it ends with.
+    err: Vec<u8>,
+    status: u8,
 }
 
 impl Shell {
     fn once(text: &str) -> Shell {
-        Shell { out: vec![text.as_bytes().to_vec()], stays: false }
+        Shell { out: vec![text.as_bytes().to_vec()], stays: false, err: Vec::new(), status: 0 }
+    }
+
+    /// Ends at once with `status`, saying `message` on stderr.
+    fn failing(status: u8, message: &str) -> Shell {
+        Shell { out: Vec::new(), stays: false, err: message.as_bytes().to_vec(), status }
     }
 
     /// Lines written one by one, the command staying alive after them.
     fn stream(lines: &[String]) -> Shell {
-        Shell { out: lines.iter().map(|l| format!("{l}\n").into_bytes()).collect(), stays: true }
+        Shell { out: lines.iter().map(|l| format!("{l}\n").into_bytes()).collect(), stays: true, err: Vec::new(), status: 0 }
     }
 }
 
@@ -403,7 +411,10 @@ async fn fake_phone(
                             let _ = s.write_all(&bytes).await;
                             hold().await;
                         } else {
-                            bytes.extend(packet(3, &[0]));
+                            if !reply.err.is_empty() {
+                                bytes.extend(packet(2, &reply.err));
+                            }
+                            bytes.extend(packet(3, &[reply.status]));
                             let _ = s.write_all(&bytes).await;
                             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
                         }
@@ -489,7 +500,7 @@ fn logcat_source(server: AdbServer, packages: &[&str]) -> SourceHandle {
         server,
         place: AdbPlace {
             name: "emu".into(),
-            target: Target { serial: "emulator-5554".into(), host: String::new(), port: 5555 },
+            target: Target { serial: "emulator-5554".into(), host: String::new(), port: 5555, ..Target::default() },
             program: None,
         },
         device_id: "d1".into(),
@@ -771,7 +782,7 @@ fn logcat_source_with(server: AdbServer, advanced: LogcatAdvanced) -> SourceHand
         server,
         place: AdbPlace {
             name: "emu".into(),
-            target: Target { serial: "emulator-5554".into(), host: String::new(), port: 5555 },
+            target: Target { serial: "emulator-5554".into(), host: String::new(), port: 5555, ..Target::default() },
             program: None,
         },
         device_id: "d1".into(),
@@ -800,7 +811,7 @@ fn arrivals(events: &[SourceEvent]) -> Vec<Option<i64>> {
 /// The first `logcat` command the phone was asked to run, as the service it was asked as.
 fn first_logcat(asked: &std::sync::Mutex<Vec<String>>) -> String {
     let asked = asked.lock().unwrap().clone();
-    asked.iter().find(|c| c.starts_with("shell,v2,raw:logcat")).cloned().unwrap_or_else(|| panic!("no logcat asked: {asked:?}"))
+    asked.iter().find(|c| c.starts_with("shell,v2,raw:logcat") && !c.starts_with("shell,v2,raw:logcat -g")).cloned().unwrap_or_else(|| panic!("no logcat asked: {asked:?}"))
 }
 
 /// What the built-in format `id` reads of `line`, field by field.
@@ -953,4 +964,268 @@ async fn a_refused_option_never_reaches_the_server() {
         assert_eq!(first_logcat(&asked), format!("shell,v2,raw:{reaches}"), "{what}: {events:?}");
         assert!(asked.lock().unwrap().iter().all(|c| !c.contains("/sdcard")), "{what}");
     }
+}
+
+// ---------------------------------------------------------------------------
+// Kernel buffer and last boot's log (openspec change adb-logcat, decision 16)
+// ---------------------------------------------------------------------------
+
+/// `phone` that also answers the kernel buffer's size (`logcat -g -b kernel`):
+/// the buffer is there, or logcat fails on it as it does on an unknown buffer.
+/// `-L` (last boot's log) answers `last_boot`.
+fn kernel_phone(
+    has_kernel: bool,
+    last_boot: &'static str,
+    logcat: Vec<String>,
+) -> impl Fn(&str) -> Shell + Send + Sync + 'static {
+    let rest = phone(PACKAGES, "  PID   UID NAME\n 4127 10123 com.example.maps\n", logcat);
+    move |command: &str| {
+        if command.starts_with("logcat -g -b kernel") {
+            if has_kernel {
+                Shell::once("kernel: ring buffer is 256 KiB (3 KiB consumed), max entry is 5120 B, max payload is 4068 B\n")
+            } else {
+                Shell::failing(1, "logcat: Unknown -b buffer 'kernel'.\n")
+            }
+        } else if command.starts_with("logcat -L") {
+            Shell::once(last_boot)
+        } else {
+            rest(command)
+        }
+    }
+}
+
+/// A Logcat of `com.example.maps` reading `main,system,crash,kernel`.
+fn kernel_logcat_source(server: AdbServer) -> SourceHandle {
+    let preset = PresetFields::Logcat { buffers: "main,system,crash,kernel".into(), lines: 500, advanced: Default::default() };
+    AdbCommandSource {
+        rt: tokio::runtime::Handle::current(),
+        server,
+        place: AdbPlace {
+            name: "emu".into(),
+            target: Target { serial: "emulator-5554".into(), host: String::new(), port: 5555, ..Target::default() },
+            program: None,
+        },
+        device_id: "d1".into(),
+        command: preset.first_command().unwrap(),
+        preset: Some(preset),
+        restart_on_exit: true,
+        name: "emu:logcat".into(),
+        window: 1000,
+        previous: Vec::new(),
+        packages: vec![MAPS.to_string()],
+    }
+    .spawn()
+}
+
+fn kernel_stream() -> (Vec<Row>, Vec<String>) {
+    let rows = vec![
+        row(1, APP_UID, 4127, 4127, 'I', "MapsApp", "Camera moved"),
+        row(2, CHAT_UID, 4500, 4500, 'I', "ChatApp", "Message sent"),
+        row(3, 0, 0, 0, 'I', "", "healthd: battery l=88 v=4010"),
+    ];
+    let wire = rows.iter().map(Row::wire).collect();
+    (rows, wire)
+}
+
+#[tokio::test]
+async fn a_kernel_buffer_the_device_has_is_read_and_its_lines_are_kept_whatever_the_apps() {
+    let (rows, wire) = kernel_stream();
+    let (server, asked) = fake_phone(kernel_phone(true, "", wire)).await;
+    let handle = kernel_logcat_source(server);
+    let events = logcat_events(&handle, 2).await;
+
+    assert!(first_logcat(&asked).contains(" -b main,system,crash,kernel "), "{asked:?}");
+    // The app's line and the kernel's; the other app's is dropped.
+    assert_eq!(appended(&events), vec![rows[0].stored(), rows[2].stored()], "{events:?}");
+    assert!(!events.iter().any(|e| matches!(e, SourceEvent::Problem(_))), "{events:?}");
+}
+
+#[tokio::test]
+async fn a_kernel_buffer_the_device_lacks_is_left_out_with_no_break() {
+    let (rows, wire) = kernel_stream();
+    let (server, asked) = fake_phone(kernel_phone(false, "", wire)).await;
+    let handle = kernel_logcat_source(server);
+    let events = logcat_events(&handle, 1).await;
+
+    // Asked about the buffer, then read without it.
+    assert!(asked.lock().unwrap().iter().any(|c| c.ends_with("logcat -g -b kernel")), "{asked:?}");
+    let first = first_logcat(&asked);
+    assert!(first.contains(" -b main,system,crash ") && !first.contains("kernel"), "{first}");
+    // No Break: no lines are missing. Sources says it from what the Device read at connect.
+    assert!(!events.iter().any(|e| matches!(e, SourceEvent::Problem(_))), "{events:?}");
+    // Only the app's lines come: with no kernel buffer, uid 0 lines are no app's.
+    assert!(!appended(&events).contains(&rows[2].stored()), "{events:?}");
+    assert!(appended(&events).contains(&rows[0].stored()), "{events:?}");
+}
+
+#[tokio::test]
+async fn last_boots_log_is_read_once_and_a_phone_that_kept_none_gives_nothing() {
+    use log_core::remote::command::logcat_last_boot_command;
+    let buffers: Vec<String> = ["main", "system", "crash", "kernel"].iter().map(|s| s.to_string()).collect();
+    let command = logcat_last_boot_command(&buffers, &[MAPS.to_string()]);
+    assert_eq!(command, "logcat -L -d -v threadtime -v year -v zone -v uid -b main,system,crash,kernel");
+
+    let dump = "--------- beginning of main\n\
+                2026-12-17 08:00:01.000 +0700  1000   629   658 I ActivityManager: Start proc 4127:com.example.maps/u0a123 for service\n\
+                2026-12-17 08:00:02.000 +0700 10123  4127  4127 I MapsApp  : last boot\n";
+    let (server, _) = fake_phone(kernel_phone(true, dump, Vec::new())).await;
+    let out = shell::run(&server, "emulator-5554", &command, true).await.unwrap();
+    assert_eq!(out.status, Some(0));
+    assert_eq!(out.stdout_text(), dump);
+
+    // A phone that kept no log of its last boot: exit 0 and nothing written.
+    let (server, _) = fake_phone(kernel_phone(true, "", Vec::new())).await;
+    let out = shell::run(&server, "emulator-5554", &command, true).await.unwrap();
+    assert_eq!(out.status, Some(0));
+    assert!(out.stdout.is_empty() && out.stderr.is_empty());
+}
+
+// ---------------------------------------------------------------------------
+// adb-wifi: Switch to Wi-Fi, pairing by QR code, mDNS check
+// ---------------------------------------------------------------------------
+
+fn shell_says(command: &str, stdout: &str) -> Script {
+    let mut reply = b"OKAY".to_vec();
+    reply.extend(packet(1, stdout.as_bytes()));
+    reply.extend(packet(3, &[0]));
+    vec![
+        (Expect::Service("host:transport:R58N123ABC"), b"OKAY".to_vec()),
+        (Expect::Service(Box::leak(format!("shell,v2,raw:{command}").into_boxed_str())), reply),
+    ]
+}
+
+const WLAN0: &str = "24: wlan0: <UP>\n    inet 192.168.1.20/24 brd 192.168.1.255 scope global wlan0\n";
+
+fn tcpip_script() -> Script {
+    vec![
+        (Expect::Service("host:transport:R58N123ABC"), b"OKAY".to_vec()),
+        (Expect::Service("tcpip:5555"), b"OKAYrestarting in TCP mode port: 5555\n".to_vec()),
+    ]
+}
+
+#[tokio::test]
+async fn switch_to_wifi_reads_the_address_opens_tcpip_and_connects() {
+    use log_core::adb::tcpip;
+    let server = fake(vec![
+        shell_says("ip -f inet addr show wlan0", WLAN0),
+        tcpip_script(),
+        vec![(Expect::Service("host:connect:192.168.1.20:5555"), okay_block("connected to 192.168.1.20:5555"))],
+    ])
+    .await;
+    let mut steps = Vec::new();
+    let done = tcpip::switch(&server, "R58N123ABC", "pixel-7", true, |s| steps.push(s.to_string())).await.unwrap();
+    assert_eq!((done.host.as_str(), done.port), ("192.168.1.20", 5555));
+    assert_eq!(steps.len(), 3);
+    assert!(steps[2].contains("192.168.1.20:5555"));
+}
+
+#[tokio::test]
+async fn switch_to_wifi_falls_back_to_the_route() {
+    use log_core::adb::tcpip;
+    let server = fake(vec![
+        shell_says("ip -f inet addr show wlan0", "Device \"wlan0\" does not exist.\n"),
+        shell_says("ip route get 1.1.1.1", "1.1.1.1 via 10.0.0.1 dev swlan0 src 10.0.0.7 uid 0\n"),
+    ])
+    .await;
+    assert_eq!(tcpip::wifi_address(&server, "R58N123ABC", true).await.unwrap().as_deref(), Some("10.0.0.7"));
+}
+
+#[tokio::test]
+async fn switch_to_wifi_without_a_wifi_address_changes_nothing() {
+    use log_core::adb::tcpip;
+    // No `tcpip:` script: asking for it would fail the test as an unexpected service.
+    let server = fake(vec![
+        shell_says("ip -f inet addr show wlan0", ""),
+        shell_says("ip route get 1.1.1.1", "RTNETLINK answers: Network is unreachable\n"),
+    ])
+    .await;
+    let err = tcpip::switch(&server, "R58N123ABC", "pixel-7", true, |_| {}).await.unwrap_err();
+    assert_eq!(err, "pixel-7 has no Wi-Fi address: connect it to Wi-Fi first");
+}
+
+#[tokio::test]
+async fn pairing_waits_for_the_scan_by_service_name() {
+    use log_core::adb::pair::{wait_for_scan, QrPairing};
+    use std::time::Duration;
+    let p = QrPairing::from_random(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+    let none = "adb-R58N-abc\t_adb-tls-connect._tcp\t192.168.1.23:41234\n";
+    let scanned = format!("{none}{}\t_adb-tls-pairing._tcp\t192.168.1.23:37099\n", p.name);
+    let server = fake(vec![
+        vec![(Expect::Service("host:mdns:services"), okay_block(none))],
+        vec![(Expect::Service("host:mdns:services"), okay_block(&scanned))],
+    ])
+    .await;
+    let found = wait_for_scan(&server, &p, Duration::from_secs(5), Duration::from_millis(10), &std::sync::atomic::AtomicBool::new(false)).await.unwrap();
+    assert_eq!(found, ("192.168.1.23".to_string(), 37099));
+}
+
+#[tokio::test]
+async fn nobody_scanned_the_code() {
+    use log_core::adb::pair::{wait_for_scan, QrPairing};
+    use std::time::Duration;
+    let p = QrPairing::from_random(&[1; 16]);
+    let server = fake((0..3).map(|_| vec![(Expect::Service("host:mdns:services"), okay_block(""))]).collect()).await;
+    let err = wait_for_scan(&server, &p, Duration::from_millis(0), Duration::from_millis(1), &std::sync::atomic::AtomicBool::new(false)).await.unwrap_err();
+    assert!(err.starts_with("No phone scanned the code."), "{err}");
+    assert!(!err.contains(p.password()));
+}
+
+#[tokio::test]
+async fn mdns_check_says_off() {
+    use log_core::adb::status;
+    let off = fake(vec![vec![(Expect::Service("host:mdns:check"), okay_block("ERROR: mdns discovery disabled"))]]).await;
+    assert_eq!(status::mdns_check(&off).await, Some(false));
+    let on = fake(vec![vec![(Expect::Service("host:mdns:check"), okay_block("mdns daemon version [Openscreen discovery 0.0.0]"))]]).await;
+    assert_eq!(status::mdns_check(&on).await, Some(true));
+}
+
+#[tokio::test]
+async fn any_usb_device_after_a_swap_draws_a_break_naming_the_other_phone() {
+    const PIXEL: &str = "R58N123ABC             device usb:1-1 product:panther model:Pixel_7 device:panther transport_id:4\n";
+    const TAB: &str = "R52T999                device usb:1-2 product:gts model:Galaxy_Tab device:gts transport_id:9\n";
+    let phone_features = |serial: &'static str| vec![(Expect::Service(Box::leak(format!("host-serial:{serial}:features").into_boxed_str())), rec!("host_features.bin"))];
+    let run = |serial: &'static str, reply: Vec<u8>| -> Script {
+        vec![
+            (Expect::Service(Box::leak(format!("host:transport:{serial}").into_boxed_str())), b"OKAY".to_vec()),
+            (Expect::Service("shell,v2,raw:tail"), reply),
+            (Expect::Wait(300), Vec::new()),
+        ]
+    };
+    let mut first = b"OKAY".to_vec();
+    first.extend(packet(1, b"one\n"));
+    let mut second = b"OKAY".to_vec();
+    second.extend(packet(1, b"two\n"));
+    second.extend(packet(3, &[0]));
+    let server = fake(vec![
+        version(),
+        vec![(Expect::Service("host:track-devices-l"), okay_block(PIXEL)), (Expect::Wait(300), block("")), (Expect::Wait(10_000), Vec::new())],
+        phone_features("R58N123ABC"),
+        run("R58N123ABC", first),
+        version(),
+        vec![(Expect::Service("host:track-devices-l"), okay_block(TAB)), (Expect::Wait(10_000), Vec::new())],
+        phone_features("R52T999"),
+        run("R52T999", second),
+    ])
+    .await;
+    let handle = AdbCommandSource {
+        rt: tokio::runtime::Handle::current(),
+        server,
+        place: AdbPlace { name: "any-usb".into(), target: Target { any: Some(log_core::adb::Any::Usb), port: 5555, ..Target::default() }, program: None },
+        device_id: "d1".into(),
+        command: "tail".into(),
+        preset: None,
+        restart_on_exit: false,
+        name: "any-usb$ tail".into(),
+        window: 1000,
+        previous: Vec::new(),
+        packages: Vec::new(),
+    }
+    .spawn();
+    let events = until_exited(&handle).await;
+    assert_eq!(appended(&events), vec!["one".to_string(), "two".to_string()], "{events:?}");
+    let marker = events.iter().position(|e| matches!(e, SourceEvent::Marker { text, starts_generation: true } if text == "now Galaxy Tab (R52T999)")).expect("a Break names the new phone");
+    let resumed = events.iter().any(|e| matches!(e, SourceEvent::Break { kind: BreakKind::Resumed(_) | BreakKind::Restarted(_) }));
+    assert!(!resumed, "no resume by time across phones: {events:?}");
+    let two = events.iter().position(|e| matches!(e, SourceEvent::Append { lines, .. } if lines == &["two".to_string()])).unwrap();
+    assert!(marker < two);
 }

@@ -97,7 +97,7 @@ fn source(server: AdbServer) -> SourceHandle {
         server,
         place: AdbPlace {
             name: "emu".into(),
-            target: Target { serial: "emulator-5554".into(), host: String::new(), port: 5555 },
+            target: Target { serial: "emulator-5554".into(), host: String::new(), port: 5555, ..Target::default() },
             program: None,
         },
         device_id: "d1".into(),

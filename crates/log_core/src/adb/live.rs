@@ -22,6 +22,7 @@ use crate::live::source::{BreakKind, Inbox, LineSource, Outbox, SourceCommand, S
 use crate::live::splitter::LineSplitter;
 use crate::live::supervisor::{Connector, Served, Supervised, supervise, wait_for_command};
 use crate::model::Stream;
+use crate::remote::command::{logcat_reads_kernel, logcat_without_kernel};
 use crate::remote::{ConnectError, ExecEvent, PresetFields, shell_quote};
 
 /// How long one try waits for the device to be ready before it counts as
@@ -56,6 +57,9 @@ pub struct AdbSession {
     /// The device speaks shell protocol v2.
     pub v2: bool,
     pub name: String,
+    /// "Pixel 7 (R58N123ABC)", for a Device that is any USB device or any emulator: which phone
+    /// this session reached.
+    pub phone: Option<String>,
     closed: Arc<AtomicBool>,
     watcher: Option<tokio::task::JoinHandle<()>>,
     /// What the Runs of a Logcat need: told before each Run (`use_apps`),
@@ -74,6 +78,8 @@ struct LogcatState {
     resolved: Option<(Vec<String>, Vec<u32>)>,
     /// The device has no `-v uid` (Android 6 and older), read once.
     legacy: Option<bool>,
+    /// The device has a kernel buffer, read once (`logcat -g -b kernel`).
+    kernel: Option<bool>,
     /// The Advanced options of the Logcat: their layout says how the filter
     /// reads a line, and whether the lines have a pid to keep apps by.
     advanced: LogcatAdvanced,
@@ -130,6 +136,10 @@ impl AdbSession {
         if !logcat {
             return Ok(as_written(command));
         }
+        // The kernel buffer is read only when the device has one.
+        let command = self.without_missing_kernel(command).await?;
+        let command = command.as_str();
+        let reads_kernel = logcat_reads_kernel(command);
         let without_uid = |command: &str| command.replacen(" -v uid", "", 1);
         let packages = AppSet::new(wanted).packages().to_vec();
         // Lines with no pid (layouts tag and raw) cannot be told by app: the
@@ -161,6 +171,7 @@ impl AdbSession {
             }
         };
         let mut apps = AppSet::new(packages);
+        apps.keep_kernel(reads_kernel);
         apps.seed_uids(uids);
         apps.seed_processes(&self.run(PS).await?.stdout_text());
         let ticker = legacy.then(|| {
@@ -170,6 +181,28 @@ impl AdbSession {
         });
         let command = if legacy { without_uid(command) } else { command.to_string() };
         Ok(Planned { command, filter: Some(LogcatFilter::with_layout(apps, !legacy, advanced.layout)), ticker })
+    }
+
+    /// `command` as it can run here: when it reads the kernel buffer and the
+    /// device has none, the buffer is dropped. Asked once per session
+    /// (`Output::has_kernel_buffer`; spike 10.1 says how a missing one shows).
+    /// Sources says so from what the Device read when it connected, not from
+    /// here: a Break would mean lines are missing, and none are.
+    async fn without_missing_kernel(&self, command: &str) -> Result<String, AdbError> {
+        if !logcat_reads_kernel(command) {
+            return Ok(command.to_string());
+        }
+        let known = self.logcat.lock().unwrap().kernel;
+        let has = match known {
+            Some(has) => has,
+            None => {
+                let out = self.run("logcat -g -b kernel").await?;
+                let has = out.has_kernel_buffer();
+                self.logcat.lock().unwrap().kernel = Some(has);
+                has
+            }
+        };
+        Ok(if has { command.to_string() } else { logcat_without_kernel(command) })
     }
 
     /// The Run failed to start: when the device or the server is gone, say
@@ -317,6 +350,10 @@ impl CommandSession for AdbSession {
     fn place_name(&self) -> String {
         self.name.clone()
     }
+
+    fn phone(&self) -> Option<String> {
+        self.phone.clone()
+    }
 }
 
 /// Reaches an ADB device for the supervisor.
@@ -410,6 +447,7 @@ async fn seen(server: &AdbServer, place: &AdbPlace) -> Result<Found, String> {
             let names: Vec<String> = many.iter().map(|f| format!("{} ({})", f.display_model(), f.serial)).collect();
             Err(format!("adb sees several devices: {}. Set the serial", names.join(", ")))
         }
+        Err(PickError::NoneOfKind(any)) => Err(any.none_words().to_string()),
         Err(PickError::NotSeen) => Err(match target.address() {
             Some(addr) => format!("{addr} does not answer"),
             None => transport::not_seen_words(cfg!(windows)),
@@ -469,12 +507,13 @@ pub async fn reach(
             }
             Err(PickError::Several(many)) => {
                 let names: Vec<String> = many.iter().map(|f| format!("{} ({})", f.display_model(), f.serial)).collect();
-                return Err(ConnectError::Stopped(format!(
-                    "adb sees several devices: {}. Set the serial of {} in its Settings.",
-                    names.join(", "),
-                    place.name
-                )));
+                return Err(ConnectError::Stopped(if target.any.is_some() {
+                    format!("Which one? {}", names.join(", "))
+                } else {
+                    format!("adb sees several devices: {}. Set the serial of {} in its Settings.", names.join(", "), place.name)
+                }));
             }
+            Err(PickError::NoneOfKind(any)) => any.none_words().to_string(),
             Err(PickError::NotSeen) => match target.address() {
                 Some(addr) if !tried_connect => {
                     tried_connect = true;
@@ -521,12 +560,14 @@ pub async fn reach(
             closed.store(true, Ordering::SeqCst);
         })
     };
+    let phone = target.any.map(|_| super::devices::named(&found));
     Ok(AdbSession {
         server: server.clone(),
         serial: found.serial.clone(),
         found,
         v2,
         name: place.name.clone(),
+        phone,
         closed,
         watcher: Some(watcher),
         logcat: Mutex::new(LogcatState::default()),

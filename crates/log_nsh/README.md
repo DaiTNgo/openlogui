@@ -51,7 +51,7 @@ running app has open (ADR 0023). It is off by default.
      --header "Authorization: Bearer <token>"
    ```
 
-The six tools:
+The tools (the Agent Group tools `open_group`, `open_tab`, `list_tabs` and `close_tab` are described in the app's Agent Groups notes):
 
 | Tool | What it does |
 |---|---|
@@ -61,6 +61,8 @@ The six tools:
 | `list_commands` | Every Command of the Command Palette: `id`, name, Shortcut, on/off, runnable in the current tab |
 | `run_command` | Runs a Command by `id`; only with **Allow control** on |
 | `app_logs` | The app's own latest log lines, by level and module |
+| `get_view_settings` | The View Settings Text of the shown Log Space (Filter, Search, Highlights, Columns), whole or by `parts` |
+| `apply_view_settings` | Applies a View Settings Text to the shown Log Space as one Undo step; `dry_run` only reports. Needs no **Allow control** |
 
 Security:
 

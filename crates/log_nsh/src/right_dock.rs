@@ -113,10 +113,10 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                     };
                     list = list.child(if i == 0 { r.mt(px(sp::XS)) } else { r });
                 }
-                list.child(fixed("MESSAGE", "always shown", "col-message")).child(untracked(|| detected_columns(w, fmt)))
+                list.child(fixed("MESSAGE", "always shown", "col-message")).child(untracked(|| detected_columns(w, fmt))).on_context_menu(move |_: &ContextMenuEvent| crate::view_share::panel_menu(w, log_core::view_settings::Part::Columns))
             }
-            Panel::Scope => untracked(|| scope_panel(w)),
-            Panel::Filter => untracked(|| filter(w, merged)),
+            Panel::Scope => untracked(|| scope_panel(w)).on_context_menu(move |_: &ContextMenuEvent| crate::view_share::panel_menu(w, log_core::view_settings::Part::Scope)),
+            Panel::Filter => untracked(|| filter(w, merged)).on_context_menu(move |_: &ContextMenuEvent| crate::view_share::panel_menu(w, log_core::view_settings::Part::Filter)),
         });
         // The footer, in line with the status bar: a button per panel (pressing the
         // one that shows does nothing, so a stray click never closes the dock), then
@@ -385,7 +385,7 @@ fn scope_panel(w: Ws) -> View {
             .test_id("scope-add-text")
     };
     // Saved Scopes: a button that opens the menu, and the name field that "Save current Scope…" and "Rename…" open.
-    let naming = signal(None::<Option<crate::saved_scope_store::ScopeId>>);
+    let naming = w.share.scope_naming;
     let saved_button = dynamic(move || {
         let Some(id) = id_of() else { return view() };
         let n = crate::scope_ui::saved_list(w, id).len();

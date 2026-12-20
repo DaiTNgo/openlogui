@@ -2,7 +2,7 @@
 //! Wi-Fi transport adb found for that serial, or by address; and what the
 //! device can do (`features`).
 
-use super::devices::{DeviceState, Found};
+use super::devices::{self, Any, AnyError, DeviceState, Found};
 use super::wire::{AdbError, AdbServer};
 
 /// What a Device keeps to be found.
@@ -13,6 +13,10 @@ pub struct Target {
     /// Address for Wi-Fi; empty for USB.
     pub host: String,
     pub port: u16,
+    /// "Any USB device" / "any emulator" of the server, instead of a serial or an address.
+    pub any: Option<Any>,
+    /// The serial picked for this connection when several devices fit `any` ("Which one?").
+    pub chosen: Option<String>,
 }
 
 impl Target {
@@ -28,10 +32,23 @@ pub enum PickError {
     NotSeen,
     /// No serial and no address, and adb sees several devices.
     Several(Vec<Found>),
+    /// An "any" Device and none of that kind is there.
+    NoneOfKind(Any),
 }
 
 /// The transport for `target` among what adb sees.
 pub fn pick(target: &Target, found: &[Found]) -> Result<Found, PickError> {
+    if let Some(any) = target.any {
+        if let Some(chosen) = target.chosen.as_deref() {
+            if let Some(f) = found.iter().find(|f| f.serial == chosen) {
+                return Ok(f.clone());
+            }
+        }
+        return devices::pick_any(any, found).map_err(|e| match e {
+            AnyError::None => PickError::NoneOfKind(any),
+            AnyError::Several(many) => PickError::Several(many),
+        });
+    }
     let serial = target.serial.trim();
     if !serial.is_empty() {
         if let Some(f) = found.iter().find(|f| f.serial == serial) {
@@ -161,7 +178,7 @@ mod tests {
     }
 
     fn t(serial: &str, host: &str) -> Target {
-        Target { serial: serial.into(), host: host.into(), port: 5555 }
+        Target { serial: serial.into(), host: host.into(), port: 5555, ..Target::default() }
     }
 
     #[test]
@@ -179,6 +196,20 @@ mod tests {
         assert_eq!(pick(&t("", ""), one).unwrap().serial, "R58N123ABC");
         assert!(matches!(pick(&t("", ""), &seen()), Err(PickError::Several(v)) if v.len() == 3));
         assert_eq!(pick(&t("", ""), &[]), Err(PickError::NotSeen));
+    }
+
+    #[test]
+    fn an_any_device_takes_the_only_usb_device_or_asks() {
+        let any = |a| Target { any: Some(a), port: 5555, ..Target::default() };
+        // seen() holds one USB device, an mDNS one and an address one.
+        assert_eq!(pick(&any(Any::Usb), &seen()).unwrap().serial, "R58N123ABC");
+        assert_eq!(pick(&any(Any::Emulator), &seen()), Err(PickError::NoneOfKind(Any::Emulator)));
+        let mut two = seen();
+        two.extend(parse_devices("R52T999 device usb:1-2 model:Galaxy_Tab transport_id:9\n"));
+        assert!(matches!(pick(&any(Any::Usb), &two), Err(PickError::Several(v)) if v.len() == 2));
+        // The one picked for this connection is used.
+        let chosen = Target { chosen: Some("R52T999".into()), ..any(Any::Usb) };
+        assert_eq!(pick(&chosen, &two).unwrap().serial, "R52T999");
     }
 
     #[test]

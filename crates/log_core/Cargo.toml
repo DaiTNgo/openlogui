@@ -71,7 +71,8 @@ vte = { version = "0.15.0", default-features = false }
 # plugins are binary components; no WASI: plugins get no files, network or
 # commands.
 wasmtime = { version = "51", default-features = false, features = ["component-model", "cranelift", "runtime", "std", "parallel-compilation"] }
-# A plugin's `plugin.toml`, its `[config]` in the manifest's order.
+# A plugin's `plugin.toml`, its `[config]` in the manifest's order; and View Settings Text
+# (`view_settings`, which reads and writes TOML).
 toml = { version = "1.2", default-features = false, features = ["std", "parse", "serde", "preserve_order"] }
 
 [dev-dependencies]

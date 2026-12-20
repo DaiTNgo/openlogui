@@ -69,6 +69,11 @@ pub(crate) trait CommandSession {
     /// apps a Logcat keeps (ADB). Called before each Run; nothing to do for
     /// SSH.
     fn use_apps(&self, _preset: Option<&PresetFields>, _packages: &[String]) {}
+    /// Which phone an "any USB device" ADB Device reached ("Pixel 7 (R58N123ABC)"); `None` for
+    /// any other place.
+    fn phone(&self) -> Option<String> {
+        None
+    }
 }
 
 /// One Run of a command.
@@ -227,6 +232,8 @@ struct State {
     resume_disabled: bool,
     /// A Run has been started before.
     started: bool,
+    /// The phone the last session reached, for a Device that is any USB device or any emulator.
+    phone: Option<String>,
 }
 
 impl State {
@@ -498,6 +505,7 @@ where
         }),
         resume_disabled: false,
         started: false,
+        phone: None,
     };
     let mut live = CommandLive { st, events: &events, commands: &commands };
     supervise(conn, &events, &mut live).await;
@@ -520,6 +528,16 @@ impl Runner {
         let mut plan = st.take_plan();
         if plan == Plan::Manual {
             self.reset_resume(st);
+        }
+        // Another phone than before (any USB device, after a swap): a Break names it, and its
+        // buffer is read as a first read, never resumed by the time of the other phone's last line.
+        if let Some(now) = session.phone() {
+            if st.phone.as_deref().is_some_and(|before| before != now) {
+                events.push(SourceEvent::Marker { text: format!("now {now}"), starts_generation: true });
+                self.reset_resume(st);
+                plan = Plan::Replaced;
+            }
+            st.phone = Some(now);
         }
         let on_server = st.server_id.clone();
         let mut backoff = RESTART_BACKOFF_FIRST;
@@ -905,6 +923,7 @@ mod dateless_logcat_tests {
             splitters: [LineSplitter::new(), LineSplitter::new()],
             resume_disabled: false,
             started: false,
+            phone: None,
         }
     }
 

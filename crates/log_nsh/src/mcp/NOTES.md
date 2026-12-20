@@ -135,7 +135,7 @@ the shown tab's value only (`ViewState::capture`/`apply` on a tab switch).
   `mcp/tools.rs` (`get_state`), `diagnostics.rs` (redaction), `saved.rs`.
 - `w.selected`: `grid.rs` (gutter, rows), `inspector.rs` (6), `marks.rs`
   (B, M targets), `view_nav.rs`, `search.rs::step`, `focus_pane.rs` (scroll
-  the pane, clicks), `palette_ui.rs` (Go to line), `live/mod.rs` (Clear),
+  the pane, clicks), `palette_ui.rs`, `live/mod.rs` (Clear),
   `mcp/cmds.rs` (tests), `mcp/tools.rs`, `state.rs` (`show_line`, Undo).
 - `w.fh.filter`, `w.time_from`/`time_to`: `filter_hl.rs` (effects, edit,
   Clear all, describe), `right_dock.rs` (Filter panel), `focus_pane.rs`
