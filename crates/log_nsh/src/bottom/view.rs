@@ -92,6 +92,7 @@ fn body(w: Ws, k: FpTab) -> View {
     match k {
         FpTab::Focus => crate::focus_pane::focus_tab(w),
         FpTab::Bookmarks => crate::bookmarks::bookmarks_tab(w),
+        FpTab::Patterns => crate::patterns_tab::body(w),
         FpTab::Terminal => crate::terminal::body(w),
         FpTab::Inspector => crate::inspector::body(w),
         FpTab::Otel => crate::otel_tab::body(w),
@@ -194,7 +195,7 @@ fn actions(w: Ws, k: FpTab) -> View {
                     .child(btn(w, EXPORT_ICON, "Export…", "bm-export".into(), move |w, _| if some() { w.export_bookmarks() })),
             );
         }
-        FpTab::Terminal | FpTab::Otel => {}
+        FpTab::Terminal | FpTab::Otel | FpTab::Patterns => {}
         FpTab::Inspector => {
             // Pretty: how the JSON of a line shows, before the place button.
             v = v.child(crate::inspector::pretty_switch(w));
@@ -411,10 +412,11 @@ fn tab_row(w: Ws, c: usize, first: bool) -> View {
                             ));
                         }
                     }
-                    FpTab::Terminal | FpTab::Inspector | FpTab::Otel => {
+                    FpTab::Terminal | FpTab::Inspector | FpTab::Otel | FpTab::Patterns => {
                         let tip = match k {
                             FpTab::Terminal => format!("Terminal  {} — / commands and ! on the Device", crate::palette_ui::key_label("ctrl+`")),
                             FpTab::Otel => "OpenTelemetry — the traces of this Log Space, and their spans' lines".to_string(),
+                            FpTab::Patterns => "Patterns — the kinds of message in this Log Space, and how often each comes".to_string(),
                             _ => format!("Inspector  {} — the current line exactly as stored", crate::palette_ui::key_label("mod+i")),
                         };
                         group.push(grip(w, k,
@@ -470,7 +472,7 @@ fn group_tabs(w: Ws, k: FpTab) -> View {
     view().flex_1().min_w(px(0.0)).h_full().flex_row().items_end().child(dynamic(move || {
         let mut tabs: Vec<View> = Vec::new();
         match k {
-            FpTab::Terminal | FpTab::Inspector | FpTab::Otel => {
+            FpTab::Terminal | FpTab::Inspector | FpTab::Otel | FpTab::Patterns => {
                 tabs.push(tab(ui(name_of(k)), format!("{}-name", id_of(k)), true, lit, None).on_press(move || {
                     focus_part(w, k);
                     if k == FpTab::Terminal {

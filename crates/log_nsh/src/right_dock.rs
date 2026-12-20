@@ -360,6 +360,7 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
         // An island per column, kept by its key: a Live batch changes neither
         // `shown` nor `merged`, so the islands stay, with their "Find or add value" field.
         .child(view().child(each(keys, |k: &String| k.clone(), move |k, _| untracked(|| column_row(w, k.get_untracked())))))
+        .child(patterns_card(w))
         .child(
             view()
                 .mt(px(sp::XS))
@@ -413,6 +414,55 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
                 menu
             })
         }))
+}
+
+/// The Patterns card: the patterns the Focus is on (Focus on pattern in the
+/// Patterns group), one line each, never cut (the row scrolls sideways, the
+/// tooltip has the whole text), each with a × that stops focusing on it.
+/// Not there while there is none: patterns are not typed by hand.
+fn patterns_card(w: Ws) -> View {
+    let fh = w.fh;
+    view().child(dynamic(move || {
+        let patterns = fh.filter.with(|f| f.patterns.clone());
+        if patterns.is_empty() {
+            return view();
+        }
+        let mut card = view().mt(px(sp::XS)).flex_col().test_id("filter-patterns").child(
+            ui("Patterns").pl(px(NAME_X)).pt(px(sp::XS)).text_size(px(font::MONO)).text_color(rgb(pal::FG.get())),
+        );
+        for (i, p) in patterns.into_iter().enumerate() {
+            let text = p.text();
+            let remove = p.clone();
+            card = card.child(
+                view()
+                    .h(px(size::BTN))
+                    .flex_row()
+                    .items_center()
+                    .gap(px(sp::SM))
+                    .pl(px(NAME_X))
+                    .pr(px(sp::XL - sp::XS))
+                    .label(text.clone())
+                    .test_id(&format!("filter-pattern-{i}"))
+                    .child(
+                        scroll()
+                            .horizontal()
+                            .scrollbar(false)
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .child(mono(text).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())).flex_none()),
+                    )
+                    .child(
+                        box_btn(size::BADGE_H, size::BADGE_H, radius::MD)
+                            .flex_none()
+                            .label("Stop focusing on this pattern")
+                            .test_id(&format!("filter-pattern-remove-{i}"))
+                            .on_press(move || crate::filter_hl::stop_focusing(w, w.shown_view(), &remove))
+                            .child(icon(ic::CLOSE, size::ICON_XS).text_color(rgb(pal::MUTED.get()))),
+                    ),
+            );
+        }
+        card
+    }))
 }
 
 /// One column of the Filter as a bounded-height island: its header (name and ×

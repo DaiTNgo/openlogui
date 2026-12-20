@@ -1,6 +1,6 @@
 //! The Bottom View (design 01b, ADR-0034): the pane under the Main View (the
 //! log) that was the Focus Pane. Its groups are Focus Tabs | Bookmarks |
-//! Terminal | Inspector | OpenTelemetry. A tab shows its name only. The
+//! Patterns | Terminal | Inspector | OpenTelemetry. A tab shows its name only. The
 //! Terminal group is there only on a Live Log Space that follows a Device
 //! (`terminal::has_terminal`), the OpenTelemetry group only on a Log Space
 //! with telemetry (`otel::has_telemetry`): elsewhere it is not drawn and its
@@ -445,6 +445,8 @@ pub fn install(w: Ws) {
     w.palette.add(Command { key: "ctrl+`".into(), log_only: true, on: Some(|w| in_sight(w, FpTab::Terminal)), ..Command::window("terminal.toggle", "Terminal", "Show / Hide", |w| toggle_part(w, FpTab::Terminal)) });
     // No key of its own (task 6.3).
     w.palette.add(Command { log_only: true, on: Some(|w| in_sight(w, FpTab::Otel)), ..Command::window("otel.show_traces", "OpenTelemetry", "Show Traces", |w| open_on(w, FpTab::Otel)) });
+    // No key of its own (change `line-patterns`, task 4.6).
+    w.palette.add(Command { log_only: true, on: Some(|w| in_sight(w, FpTab::Patterns)), ..Command::window("patterns.show", "Patterns", "Show", |w| open_on(w, FpTab::Patterns)) });
     w.palette.add(Command { log_only: true, ..Command::window("bottom_view.reset", "Bottom View", "Reset Panel Layout", reset) });
     w.palette.add(Command { log_only: true, ..Command::window("bottom_view.new_bookmarks", "Bottom View", "New Bookmarks", crate::bookmarks::new_list) });
 }

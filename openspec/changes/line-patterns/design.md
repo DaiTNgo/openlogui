@@ -172,3 +172,13 @@ All settled on 2026-12-19 (the user took the proposed defaults); none is open.
 8. ~~Keys never blanked?~~ Dropped: the app cannot know which keys matter; the values list (D11) shows them.
 9. ~~How hard to group as a user choice?~~ One fixed set of constants in this change; a "Grouping: strict · normal · loose" switch only if users ask.
 10. ~~One Drain tree or one per block?~~ One tree: measured fast enough (2–4 M lines/s).
+
+## Findings while building (2026-12-19)
+
+**Task 1.1 — how far `main-view-scope` is built.** Not at all in this checkout: no `Scope` type in `log_core`, no ingest test, no Scope section or chip in `log_nsh`, and the Filter is not persisted yet (`main-view-scope` tasks 2.1–2.7, 4.x and 5.1–5.2 are open). So, as the task says, Patterns is built first without Hide pattern (6.1) and the Scope's Patterns card (6.3). What the Scope's store must do with an unknown condition kind (skip it, keep reading the rest) is not testable yet; it goes into `main-view-scope` task 5.1 as a requirement, and into 6.1 here. Pattern conditions already have a stored form: `pattern::Template` serializes as its list of tokens (`Const`, `Wild`, `Exact`).
+
+**Task 1.2 — where the per-line pattern id lives.** A Log Space's rows are `ViewRows::Merged`, each row a packed (file, line) (`index::view_rows`); a File View's row is its line. A Row Order switch or a rebuild renumbers rows but never changes (file, line). So ids are kept **per file line** (`PatternTable`, a `Vec<u32>` per file, `UNSET` for Continuation Lines), and `PatternTable::rowsets` builds the per-pattern `RowSet`s from the view's rows in one pass, reading no text. A Live Window trim that drops the head of a file calls `drop_head(file, n)`, which renumbers the ids and takes the lines out of their counts.
+
+**Two corrections to the design found while writing the code.**
+- *Masked values are constants, Drain's wildcards are not.* The design says "a template wildcard does not count as equal". A template made from a message that is all masked values (`12 34 56` → `∅ ∅ ∅`) would then never equal itself and every such line would start a new pattern. In the code a masked `∅` is a constant token and only a position Drain made differ is a `Wild`. Both are drawn as `∅`. When a template is used as a condition, a token that is just `∅` takes any token, as the user sees it.
+- *Focus on this value* is offered for a wildcard that is a whole token (a word Drain made a wildcard, or a lone masked value, fixed with `Token::Exact` to the original text). A `∅` inside a token that holds other text (`∅/∅`) lists its values but has no Focus on this value.

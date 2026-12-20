@@ -9,6 +9,8 @@ use std::path::PathBuf;
 pub enum FpTab {
     Focus,
     Bookmarks,
+    /// The Patterns group: the kinds of message of a Log Space (`patterns_tab`).
+    Patterns,
     Terminal,
     Inspector,
     /// The OpenTelemetry group (its Traces tab, `otel_tab`).
@@ -16,18 +18,19 @@ pub enum FpTab {
 }
 
 /// How many groups there are.
-pub const N_GROUPS: usize = 5;
+pub const N_GROUPS: usize = 6;
 
 /// The groups, in the order of the tab row.
-pub const KINDS: [FpTab; N_GROUPS] = [FpTab::Focus, FpTab::Bookmarks, FpTab::Terminal, FpTab::Inspector, FpTab::Otel];
+pub const KINDS: [FpTab; N_GROUPS] = [FpTab::Focus, FpTab::Bookmarks, FpTab::Patterns, FpTab::Terminal, FpTab::Inspector, FpTab::Otel];
 
 pub(super) fn idx(k: FpTab) -> usize {
     match k {
         FpTab::Focus => 0,
         FpTab::Bookmarks => 1,
-        FpTab::Terminal => 2,
-        FpTab::Inspector => 3,
-        FpTab::Otel => 4,
+        FpTab::Patterns => 2,
+        FpTab::Terminal => 3,
+        FpTab::Inspector => 4,
+        FpTab::Otel => 5,
     }
 }
 
@@ -36,6 +39,7 @@ pub(super) fn id_of(k: FpTab) -> &'static str {
     match k {
         FpTab::Focus => "fp",
         FpTab::Bookmarks => "bm",
+        FpTab::Patterns => "pat",
         FpTab::Terminal => "term",
         FpTab::Inspector => "insp",
         FpTab::Otel => "otel",
@@ -46,6 +50,7 @@ pub(super) fn key_of(k: FpTab) -> &'static str {
     match k {
         FpTab::Focus => "focus",
         FpTab::Bookmarks => "bookmarks",
+        FpTab::Patterns => "patterns",
         FpTab::Terminal => "terminal",
         FpTab::Inspector => "inspector",
         FpTab::Otel => "otel",
@@ -56,6 +61,7 @@ pub(super) fn name_of(k: FpTab) -> &'static str {
     match k {
         FpTab::Focus => "Focus Tab",
         FpTab::Bookmarks => "Bookmarks",
+        FpTab::Patterns => "Patterns",
         FpTab::Terminal => "Terminal",
         FpTab::Inspector => "Inspector",
         FpTab::Otel => "OpenTelemetry",
@@ -94,7 +100,9 @@ pub const SPLIT_W: f32 = 380.0;
 /// (a Focus Tab's Find bar, a Bookmark card's head) without cutting it.
 pub fn min_width(k: FpTab) -> f32 {
     match k {
-        FpTab::Focus => 360.0,
+        // A pattern's text is long: the list scrolls sideways, but a count,
+        // a level and some of the text must fit.
+        FpTab::Focus | FpTab::Patterns => 360.0,
         FpTab::Bookmarks => 260.0,
         FpTab::Terminal | FpTab::Inspector => 220.0,
         // The trace list and the waterfall side by side.
@@ -347,11 +355,20 @@ impl Layout {
                                 order.push(k);
                             }
                         }
-                        // Every group named once (all but OpenTelemetry, in an
-                        // older file); one it does not name comes last.
-                        if order.len() == named.len() && order.len() >= N_GROUPS - 1 {
-                            let rest: Vec<FpTab> = KINDS.into_iter().filter(|k| !order.contains(k)).collect();
-                            order.extend(rest);
+                        // Every group named once. A file written before
+                        // Patterns or OpenTelemetry existed does not name
+                        // them: Patterns comes just after Bookmarks, and
+                        // OpenTelemetry last.
+                        let missing: Vec<FpTab> = KINDS.into_iter().filter(|k| !order.contains(k)).collect();
+                        let old = missing.iter().all(|k| matches!(k, FpTab::Patterns | FpTab::Otel));
+                        if order.len() == named.len() && old {
+                            if missing.contains(&FpTab::Patterns) {
+                                let at = order.iter().position(|&k| k == FpTab::Bookmarks).map_or(order.len(), |i| i + 1);
+                                order.insert(at, FpTab::Patterns);
+                            }
+                            if missing.contains(&FpTab::Otel) {
+                                order.push(FpTab::Otel);
+                            }
                             l.order.copy_from_slice(&order);
                         }
                     }
@@ -403,20 +420,20 @@ mod tests {
     #[test]
     fn by_default_one_column_holds_every_group() {
         let l = Layout::default();
-        assert_eq!(cols(&l), vec![vec![Focus, Bookmarks, Terminal, Inspector, Otel]]);
+        assert_eq!(cols(&l), vec![vec![Focus, Bookmarks, Patterns, Terminal, Inspector, Otel]]);
         assert_eq!(l.open[0], Focus);
     }
 
     #[test]
     fn a_split_makes_a_column_beside_and_an_empty_one_goes() {
         let l = Layout::default().split(Inspector, 0, true);
-        assert_eq!(cols(&l), vec![vec![Focus, Bookmarks, Terminal, Otel], vec![Inspector]]);
+        assert_eq!(cols(&l), vec![vec![Focus, Bookmarks, Patterns, Terminal, Otel], vec![Inspector]]);
         assert_eq!(l.open[1], Inspector);
         let l = l.split(Bookmarks, 0, false);
-        assert_eq!(cols(&l), vec![vec![Bookmarks], vec![Focus, Terminal, Otel], vec![Inspector]]);
+        assert_eq!(cols(&l), vec![vec![Bookmarks], vec![Focus, Patterns, Terminal, Otel], vec![Inspector]]);
         // Inspector joins the first column: its own goes away.
         let l = l.join(Inspector, 0, None);
-        assert_eq!(cols(&l), vec![vec![Bookmarks, Inspector], vec![Focus, Terminal, Otel]]);
+        assert_eq!(cols(&l), vec![vec![Bookmarks, Inspector], vec![Focus, Patterns, Terminal, Otel]]);
     }
 
     #[test]
@@ -429,11 +446,11 @@ mod tests {
     #[test]
     fn join_puts_the_group_before_the_one_named_or_at_the_end() {
         let l = Layout::default().split(Inspector, 0, true).split(Bookmarks, 1, true);
-        assert_eq!(cols(&l), vec![vec![Focus, Terminal, Otel], vec![Inspector], vec![Bookmarks]]);
+        assert_eq!(cols(&l), vec![vec![Focus, Patterns, Terminal, Otel], vec![Inspector], vec![Bookmarks]]);
         let l = l.join(Bookmarks, 1, Some(Inspector));
-        assert_eq!(cols(&l), vec![vec![Focus, Terminal, Otel], vec![Bookmarks, Inspector]]);
+        assert_eq!(cols(&l), vec![vec![Focus, Patterns, Terminal, Otel], vec![Bookmarks, Inspector]]);
         let l = l.join(Focus, 1, None);
-        assert_eq!(cols(&l), vec![vec![Terminal, Otel], vec![Bookmarks, Inspector, Focus]]);
+        assert_eq!(cols(&l), vec![vec![Patterns, Terminal, Otel], vec![Bookmarks, Inspector, Focus]]);
     }
 
     #[test]
@@ -450,9 +467,9 @@ mod tests {
     fn a_window_and_back() {
         let l = Layout::default().split(Inspector, 0, true).to_window(Inspector);
         assert_eq!(l.slot(Inspector), Slot::Window);
-        assert_eq!(cols(&l), vec![vec![Focus, Bookmarks, Terminal, Otel]]);
+        assert_eq!(cols(&l), vec![vec![Focus, Bookmarks, Patterns, Terminal, Otel]]);
         let l = l.back(Inspector);
-        assert_eq!(cols(&l), vec![vec![Focus, Bookmarks, Terminal, Otel, Inspector]]);
+        assert_eq!(cols(&l), vec![vec![Focus, Bookmarks, Patterns, Terminal, Otel, Inspector]]);
     }
 
     #[test]
@@ -476,14 +493,14 @@ mod tests {
     fn an_older_file_reads_left_then_tabs_then_right() {
         let old = "place.focus\ttab\nplace.bookmarks\tleft\nplace.terminal\tright\nplace.inspector\ttab\nopen\tinspector\nsplit_w.bookmarks\t300\norder\tfocus bookmarks terminal inspector\nbottom_h\t250\n";
         let l = Layout::from_text(old);
-        assert_eq!(cols(&l), vec![vec![Bookmarks], vec![Focus, Inspector, Otel], vec![Terminal]]);
+        assert_eq!(cols(&l), vec![vec![Bookmarks], vec![Focus, Patterns, Inspector, Otel], vec![Terminal]]);
         assert_eq!((l.open[1], l.widths[0], l.bottom_h), (Inspector, 300.0, 250.0));
     }
 
     #[test]
     fn an_even_older_file_reads_split_as_right_and_float_as_a_tab() {
         let l = Layout::from_text("place.focus\ttab\nplace.bookmarks\twindow\nplace.terminal\tsplit\nplace.inspector\tfloat\nopen\tfocus\nshown\ttrue\nbottom_h\t250\nsplit_w\t400\nfloat.inspector\t1 2 300 200\n");
-        assert_eq!(cols(&l), vec![vec![Focus, Inspector, Otel], vec![Terminal]]);
+        assert_eq!(cols(&l), vec![vec![Focus, Patterns, Inspector, Otel], vec![Terminal]]);
         assert_eq!((l.slot(Bookmarks), l.widths[1]), (Slot::Window, 400.0));
         let t = l.to_text();
         assert!(!t.contains("place.") && !t.contains("shown") && !t.contains("float"), "{t}");
@@ -497,22 +514,39 @@ mod tests {
         assert_eq!(l.bottom_h, MIN_BOTTOM_H);
         // A gap in the columns written closes up.
         let l = Layout::from_text("col.focus\t2\ncol.bookmarks\t2\ncol.terminal\t2\ncol.inspector\t0\n");
-        assert_eq!(cols(&l), vec![vec![Inspector, Otel], vec![Focus, Bookmarks, Terminal]]);
+        assert_eq!(cols(&l), vec![vec![Patterns, Inspector, Otel], vec![Focus, Bookmarks, Terminal]]);
     }
 
     #[test]
     fn move_in_order_reorders_a_tab_row() {
         let l = Layout::default().move_in_order(Inspector, Focus, false);
-        assert_eq!(cols(&l), vec![vec![Inspector, Focus, Bookmarks, Terminal, Otel]]);
+        assert_eq!(cols(&l), vec![vec![Inspector, Focus, Bookmarks, Patterns, Terminal, Otel]]);
     }
 
     #[test]
-    fn a_file_of_columns_written_before_opentelemetry_puts_it_last_in_the_first_column() {
+    fn a_file_of_columns_written_before_patterns_and_opentelemetry_puts_them_in_the_first_column() {
         let t = "col.focus\t1\ncol.bookmarks\t1\ncol.terminal\t1\ncol.inspector\t0\norder\tinspector focus bookmarks terminal\nopen.0\tinspector\nopen.1\tbookmarks\n";
         let l = Layout::from_text(t);
-        assert_eq!(cols(&l), vec![vec![Inspector, Otel], vec![Focus, Bookmarks, Terminal]]);
+        // Patterns just after Bookmarks in the order, OpenTelemetry last.
+        assert_eq!(cols(&l), vec![vec![Inspector, Patterns, Otel], vec![Focus, Bookmarks, Terminal]]);
         assert_eq!((l.open[0], l.open[1]), (Inspector, Bookmarks));
         assert!(l.to_text().contains("col.otel\t0"), "{}", l.to_text());
+    }
+
+    #[test]
+    fn a_file_saved_before_patterns_puts_it_after_bookmarks_in_the_first_column() {
+        let t = "col.focus\t0\ncol.bookmarks\t0\ncol.terminal\t0\ncol.inspector\t1\ncol.otel\t0\norder\tfocus bookmarks terminal inspector otel\n";
+        let l = Layout::from_text(t);
+        assert_eq!(cols(&l), vec![vec![Focus, Bookmarks, Patterns, Terminal, Otel], vec![Inspector]]);
+    }
+
+    #[test]
+    fn patterns_is_a_group_that_is_always_there_and_is_written_and_read_back() {
+        assert!(Layout::default().to_text().contains("col.patterns\t0"));
+        let l = Layout::default().split(Patterns, 0, true);
+        assert_eq!(Layout::from_text(&l.to_text()), l);
+        assert_eq!(min_width(Patterns), 360.0);
+        assert_eq!(KINDS.map(idx), [0, 1, 2, 3, 4, 5]);
     }
 
     #[test]
@@ -520,6 +554,6 @@ mod tests {
         let l = Layout::from_text("order\tfocus focus bookmarks terminal inspector\n");
         assert_eq!(l.order, Layout::default().order);
         let l = Layout::from_text("order\totel inspector terminal bookmarks focus\n");
-        assert_eq!(cols(&l), vec![vec![Otel, Inspector, Terminal, Bookmarks, Focus]]);
+        assert_eq!(cols(&l), vec![vec![Otel, Inspector, Terminal, Bookmarks, Patterns, Focus]]);
     }
 }

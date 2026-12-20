@@ -602,7 +602,7 @@ impl FilterHl {
     /// How many conditions are on: columns with one, and the Time Range.
     pub fn active(self, w: Ws) -> usize {
         let time = !w.time_from.get().trim().is_empty() || !w.time_to.get().trim().is_empty();
-        self.filter.with(|f| f.columns.iter().filter(|c| c.is_active()).count()) + time as usize
+        self.filter.with(|f| f.columns.iter().filter(|c| c.is_active()).count() + f.patterns.len()) + time as usize
     }
 
     /// The Filter in words: `LEVEL is error or warn · from 10:00`.
@@ -627,6 +627,8 @@ impl FilterHl {
                 })
                 .collect()
         });
+        // The patterns focused on: "pattern retry ∅/∅ after ∅", one per condition.
+        parts.extend(self.filter.with(|f| f.patterns.iter().map(|p| format!("pattern {}", p.text())).collect::<Vec<_>>()));
         let (from, to) = (w.time_from.get(), w.time_to.get());
         let (from, to) = (from.trim(), to.trim());
         if !from.is_empty() || !to.is_empty() {
@@ -649,6 +651,22 @@ impl FilterHl {
 impl Default for FilterHl {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// The × of a pattern condition in the Filter's Patterns card: Focus on it
+/// stops, with an Undo.
+pub fn stop_focusing(w: Ws, v: TabView, pattern: &log_core::pattern::template::Template) {
+    let before = undo_point(w, v);
+    if !v.filter.with_untracked(|f| f.focuses_on(pattern)) {
+        return;
+    }
+    v.filter.update(|f| {
+        f.stop_focusing(pattern);
+    });
+    if v.on_screen(w) {
+        let short: String = pattern.text().chars().take(60).collect();
+        w.did(format!("Stopped focusing on: {short}"), before);
     }
 }
 
@@ -677,7 +695,7 @@ pub fn clear_time_range(w: Ws, v: TabView) {
 }
 
 /// What Undo puts back after "Clear all" or the Time Range's × in View `v`.
-fn undo_point(w: Ws, v: TabView) -> crate::state::Undo {
+pub(crate) fn undo_point(w: Ws, v: TabView) -> crate::state::Undo {
     crate::state::Undo::Filter {
         at: w.view_key(),
         filter: v.filter.get_untracked(),

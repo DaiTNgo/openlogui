@@ -275,7 +275,7 @@ fn the_bottom_view() {
     // Alone in its column: Split dimmed, Move to the other column.
     app.press("id:bv-col-1 >> id:insp-place").unwrap();
     settle(&mut app, 100);
-    assert_eq!(menu(&app), vec!["Split Left", "Split Right", "Move to > Focus Tab · Bookmarks", "Open in new window"]);
+    assert_eq!(menu(&app), vec!["Split Left", "Split Right", "Move to > Focus Tab · Bookmarks · Patterns", "Open in new window"]);
     assert_eq!(disabled(&app), vec!["Split Left", "Split Right"]);
     app.close_menu().unwrap();
     settle(&mut app, 100);
@@ -495,7 +495,7 @@ fn the_bottom_view() {
     // A quick click on its place icon still opens the places menu.
     app.press("id:bv-col-1 >> id:insp-place").unwrap();
     settle(&mut app, 100);
-    assert_eq!(menu(&app), vec!["Split Left", "Split Right", "Move to > Bookmarks · Focus Tab", "Open in new window"]);
+    assert_eq!(menu(&app), vec!["Split Left", "Split Right", "Move to > Bookmarks · Focus Tab · Patterns", "Open in new window"]);
     app.close_menu().unwrap();
     settle(&mut app, 100);
 
@@ -542,6 +542,13 @@ fn the_bottom_view() {
     app.drop_held().unwrap();
     settle(&mut app, 200);
     assert!(shows(&app, "id:bv-col-1 >> id:fp-bookmarks"), "{:?}", texts(&app));
+
+    // Patterns goes to the second column, so the Focus Tab is alone in its own.
+    app.right_click("id:bv-tab-pat").unwrap();
+    settle(&mut app, 100);
+    app.choose_menu_item("Move to > Inspector · Bookmarks").unwrap();
+    settle(&mut app, 200);
+    assert!(shows(&app, "id:bv-col-1 >> id:bv-tab-pat"), "{:?}", texts(&app));
 
     // The Focus Tab, alone in its column, held in the left band of the next
     // column: that would leave the columns as they are, so nothing shows and

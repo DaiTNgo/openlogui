@@ -102,3 +102,29 @@ With wild=eq a template that has grown general matches almost anything of its le
 ## Chosen
 
 **wild=not, routing by the first token, threshold 0.5.** Patterns on the real logs fall 1.2× to 6.6× below masking alone (app log 6 186 → 940), over-general templates almost vanish, and p1 keeps `user bob logged in` / `user alice logged in` together, which p2 would split.
+
+# The first Scan on big logs (task 3.4)
+
+Measured 2026-12-20 with `crates/log_core/tests/pattern_measure.rs` (an ignored test: `PATTERN_MEASURE_FILE=<log>` or `PATTERN_MEASURE_SYNTH_LINES=<n>`, `cargo test --release -p log_core --test pattern_measure -- --ignored --nocapture`). It indexes the file (Line Index), then runs the real `PatternScan` (read, mask, Drain, in file order, parallel blocks) and reads the process's resident memory with `ps` every 100 ms. This Mac, 12 threads, **load average 8–19 from other work during the runs**, so the times are on the slow side.
+
+| Log | Size | Lines | Patterns | Line Index | **First Scan** | Table on the heap | RSS after Index → peak in Scan |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| synthetic text, 3 000 templates (`PATTERN_MEASURE_SYNTH_LINES`) | 104 MB | 1 000 000 | 2 976 | 0.0 s | 1.0 s (1.0 M lines/s) | 5 MB | 134 → 231 MB |
+| the same, 10 M lines | 1 041 MB | 10 000 000 | 2 976 | 0.4 s | **8.0, 8.8, 9.7, 14.8 s** (0.7–1.25 M lines/s, 70–131 MB/s) | 68 MB (6.8 bytes per line) | 177–212 → 307–317 MB |
+| `logs/big-5m.log` (JSON, one template) | 770 MB | 5 000 000 | 1 | 1.1 s | 1.8 s (2.8 M lines/s, 430 MB/s) | 34 MB (6.7 bytes per line) | 129 → 245 MB |
+
+- **Memory**: the Scan adds about **105–130 MB for 10 M lines** (the per-line ids at 4 bytes, the templates, the blocks in flight), against 177–212 MB the Line Index already holds. The table is **~7 bytes per line**; a log of 100 M lines would add about 700 MB, and the ids are dropped with the Warm Tab.
+- **After the Scan** (10 M lines, 2 976 patterns): the row set of every pattern takes **0.13–0.18 s** and a recount over all lines **0.04–0.06 s**, on the Scan's own data, so the 4-a-second limit is not the bound; the rest of a recount in the app is `Space::at` and `row_time` per row, which this test does not time.
+- **Single thread, first 200 000 lines** (the Scan does it in parallel blocks, Drain in one consumer): read 0.27 s (0.74 M/s), mask 0.13 s (1.6 M/s), Drain 0.05 s (4.3 M/s).
+
+## What the measurement found: Drain's wildcard branch
+
+The first run of the 1 M-line log took **16.1 s** (0.06 M lines/s). The stages showed Drain alone at 0.10 M/s: every line of the synthetic log starts with a token holding a digit (`svc07`, as a thread, a host or an id does in real logs), so every template of a length sat in **one** wildcard list, scanned in full for every line. With 3 000 templates that is ~400 candidates per line.
+
+Fixed in `drain.rs`: the wildcard branch is told apart once more, by the line's **first token holding neither a digit nor `∅`** (and its place); the lines with no such token, and any key past 2 000 per leaf, share a rest list. Drain went from 0.10 to **4.3 M lines/s**, the 1 M-line Scan from 16.1 s to **1.0 s**. The Drain unit tests still pass. The pattern counts of the real logs above were **not measured again** with this routing: it can only separate templates that shared a wildcard list, so a count may rise a little, and the earlier numbers stand as the upper bound on over-merging.
+
+## Not measured
+
+- The app's own recount path on 10 M rows (`Space::at`, `row_time` per row, in `compute`), and the Focus switch with a Filter that passes millions of rows.
+- A 10 M-line log whose first token is a plain word (the 100-children case), and a log that reaches the 10 000-pattern cap.
+- A cold file (the page cache was warm: the Line Index had just read it).

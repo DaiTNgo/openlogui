@@ -289,6 +289,12 @@ impl SpaceFile {
         self.parsed.len()
     }
 
+    /// A Live file's uid and the place, among every line it held, of its
+    /// first line held; `None` in a Static Log Space.
+    pub fn row_key(&self) -> Option<(u64, i64)> {
+        self.row_key
+    }
+
     /// Its lines come with the Source File of each (a copy made by Copy as one file).
     pub fn has_row_sources(&self) -> bool {
         self.row_sources.is_some()

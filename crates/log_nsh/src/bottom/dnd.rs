@@ -608,8 +608,8 @@ mod tests {
     #[test]
     fn the_edge_bands_lie_under_each_tab_row_along_both_edges() {
         let r = |x, y, w, h| Rect { x, y, w, h };
-        let cols = [Some(r(0.0, 100.0, 400.0, 300.0)), Some(r(410.0, 100.0, 200.0, 300.0)), None, None, None];
-        let bars = [Some(r(0.0, 100.0, 400.0, 28.0)), None, None, None, None];
+        let cols = [Some(r(0.0, 100.0, 400.0, 300.0)), Some(r(410.0, 100.0, 200.0, 300.0)), None, None, None, None];
+        let bars = [Some(r(0.0, 100.0, 400.0, 28.0)), None, None, None, None, None];
         let v = edge_bands(&cols, &bars);
         assert_eq!(v.len(), 4);
         // 400 wide: a quarter (100) on each side, under its 28 pt tab row.
@@ -624,9 +624,9 @@ mod tests {
     #[test]
     fn a_skipped_column_has_no_edge_bands() {
         let r = |x, y, w, h| Rect { x, y, w, h };
-        let cols = [Some(r(0.0, 100.0, 400.0, 300.0)), Some(r(410.0, 100.0, 400.0, 300.0)), None, None, None];
+        let cols = [Some(r(0.0, 100.0, 400.0, 300.0)), Some(r(410.0, 100.0, 400.0, 300.0)), None, None, None, None];
         let bars = [None; MAX_COLS];
-        let v = edge_bands_but(&cols, &bars, &[true, false, false, false, false]);
+        let v = edge_bands_but(&cols, &bars, &[true, false, false, false, false, false]);
         assert_eq!(v.len(), 1);
         assert_eq!(v[0].0, 1, "the column keeps its own number");
     }
@@ -645,10 +645,10 @@ mod tests {
 
     const VIEW: Rect = r(0.0, 500.0, 1000.0, 300.0);
 
-    /// The default layout with OpenTelemetry in a window of its own: these
-    /// cases are of a file with no telemetry, so it is not in a column.
+    /// The default layout with OpenTelemetry and Patterns in windows of their
+    /// own: these cases are of the older four groups, so they are not in a column.
     fn base() -> Layout {
-        Layout::default().to_window(FpTab::Otel)
+        Layout::default().to_window(FpTab::Otel).to_window(FpTab::Patterns)
     }
 
     fn cols_of(l: &Layout) -> Vec<Vec<FpTab>> {
@@ -659,11 +659,11 @@ mod tests {
     fn one_col() -> DropGeom {
         DropGeom {
             shown: VIEW,
-            cols: [Some(VIEW), None, None, None, None],
-            bars: [Some(r(0.0, 500.0, 1000.0, 36.0)), None, None, None, None],
-            groups: [Some(r(10.0, 505.0, 200.0, 30.0)), Some(r(218.0, 505.0, 150.0, 30.0)), None, Some(r(376.0, 505.0, 120.0, 30.0)), None],
+            cols: [Some(VIEW), None, None, None, None, None],
+            bars: [Some(r(0.0, 500.0, 1000.0, 36.0)), None, None, None, None, None],
+            groups: [Some(r(10.0, 505.0, 200.0, 30.0)), Some(r(218.0, 505.0, 150.0, 30.0)), None, None, Some(r(376.0, 505.0, 120.0, 30.0)), None],
             layout: base(),
-            present: [true, true, false, true, false],
+            present: [true, true, false, false, true, false],
         }
     }
 
@@ -672,11 +672,11 @@ mod tests {
         let layout = base().split(Bookmarks, 0, true).join(Inspector, 1, None);
         DropGeom {
             shown: VIEW,
-            cols: [Some(r(0.0, 500.0, 496.0, 300.0)), Some(r(504.0, 500.0, 496.0, 300.0)), None, None, None],
-            bars: [Some(r(0.0, 500.0, 496.0, 36.0)), Some(r(504.0, 500.0, 496.0, 36.0)), None, None, None],
-            groups: [Some(r(10.0, 505.0, 200.0, 30.0)), Some(r(514.0, 505.0, 150.0, 30.0)), None, Some(r(672.0, 505.0, 120.0, 30.0)), None],
+            cols: [Some(r(0.0, 500.0, 496.0, 300.0)), Some(r(504.0, 500.0, 496.0, 300.0)), None, None, None, None],
+            bars: [Some(r(0.0, 500.0, 496.0, 36.0)), Some(r(504.0, 500.0, 496.0, 36.0)), None, None, None, None],
+            groups: [Some(r(10.0, 505.0, 200.0, 30.0)), Some(r(514.0, 505.0, 150.0, 30.0)), None, None, Some(r(672.0, 505.0, 120.0, 30.0)), None],
             layout,
-            present: [true, true, false, true, false],
+            present: [true, true, false, false, true, false],
         }
     }
 
@@ -693,7 +693,7 @@ mod tests {
         assert_eq!(cols_of(&p.layout), vec![vec![Bookmarks, Focus, Terminal, Inspector]]);
         assert_eq!((p.kind, p.zone, p.slot, p.share), (DropKind::Reorder, None, Some(0), false));
         // The boxes slide to the new order: Bookmarks where Focus starts, Focus after it, the Inspector stays.
-        assert_eq!(rail_offsets(&g, Bookmarks, 0), [158.0, -208.0, 0.0, 0.0, 0.0]);
+        assert_eq!(rail_offsets(&g, Bookmarks, 0), [158.0, -208.0, 0.0, 0.0, 0.0, 0.0]);
         // On its own place nothing changes.
         assert_eq!(decide(Bookmarks, 290.0, 520.0, &g), None);
     }
@@ -730,7 +730,7 @@ mod tests {
     fn a_group_alone_dropped_beside_its_own_column_changes_nothing() {
         let mut g = two_cols();
         g.layout = base().split(Inspector, 0, true);
-        g.groups = [Some(r(10.0, 505.0, 200.0, 30.0)), Some(r(218.0, 505.0, 150.0, 30.0)), None, Some(r(514.0, 505.0, 120.0, 30.0)), None];
+        g.groups = [Some(r(10.0, 505.0, 200.0, 30.0)), Some(r(218.0, 505.0, 150.0, 30.0)), None, None, Some(r(514.0, 505.0, 120.0, 30.0)), None];
         // Inspector alone on the right: the left band of its own column, or the right band of the first.
         assert_eq!(decide(Inspector, 520.0, 700.0, &g), None);
         assert_eq!(decide(Inspector, 480.0, 700.0, &g), None);
@@ -753,7 +753,7 @@ mod tests {
         g.layout = base().split(Bookmarks, 0, true).split(Inspector, 1, true).split(Focus, 0, false);
         // [Focus] [Bookmarks] [Inspector] (+ Terminal, absent, in the second).
         assert_eq!(cols_of(&g.layout), vec![vec![Focus], vec![Terminal], vec![Bookmarks], vec![Inspector]]);
-        g.cols = [Some(r(0.0, 500.0, 330.0, 300.0)), None, Some(r(338.0, 500.0, 330.0, 300.0)), Some(r(676.0, 500.0, 324.0, 300.0)), None];
+        g.cols = [Some(r(0.0, 500.0, 330.0, 300.0)), None, Some(r(338.0, 500.0, 330.0, 300.0)), Some(r(676.0, 500.0, 324.0, 300.0)), None, None];
         g.bars = g.cols.map(|c| c.map(|c| Rect { h: 36.0, ..c }));
         // Focus into the right band of Bookmarks' column: between Bookmarks and Inspector.
         let p = decide(Focus, 660.0, 700.0, &g).expect("split right");

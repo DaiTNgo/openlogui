@@ -6,6 +6,8 @@
 //! the Time Range combine with AND. A row with no value in a column never
 //! meets any of its values.
 
+use crate::pattern::mask::Analyzed;
+use crate::pattern::template::Template;
 use crate::filter_index::{ColumnRef, ParentCursor, RowTable, ViewIndexRead};
 use crate::row_set::RowSet;
 use crate::rows::Rows;
@@ -339,6 +341,12 @@ pub struct FilterState {
     pub columns: Vec<ColumnFilter>,
     #[serde(default)]
     pub time_range: TimeRange,
+    /// The patterns the Focus shows (Focus on pattern, change `line-patterns`):
+    /// a row passes when its Parent Line meets one of them. Each is a
+    /// template, kept as one: it means the same after the file grows or the
+    /// app restarts. Combined with the columns by AND.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub patterns: Vec<Template>,
     /// The conditions are kept but not applied: the Focus Pane lists every
     /// line. Any change to a condition applies them again. Not saved.
     #[serde(skip)]
@@ -352,7 +360,7 @@ impl FilterState {
     }
 
     fn is_empty(&self) -> bool {
-        !self.time_range.is_active() && self.columns.iter().all(|c| !c.is_active())
+        !self.time_range.is_active() && self.patterns.is_empty() && self.columns.iter().all(|c| !c.is_active())
     }
 
     /// Whether the Filter narrows the rows: it has a condition and is not paused.
@@ -360,10 +368,35 @@ impl FilterState {
         !self.paused && !self.is_empty()
     }
 
-    /// Number of active conditions: columns with a condition, plus the Time Range.
+    /// Number of active conditions: columns with a condition, plus the Time
+    /// Range and each pattern.
     pub fn active_count(&self) -> usize {
         self.columns.iter().filter(|c| c.is_active()).count()
             + usize::from(self.time_range.is_active())
+            + self.patterns.len()
+    }
+
+    /// Focus on `pattern`: its lines are shown (with the other patterns
+    /// shown). False when it already was.
+    pub fn focus_pattern(&mut self, pattern: Template) -> bool {
+        self.paused = false;
+        if self.patterns.contains(&pattern) {
+            return false;
+        }
+        self.patterns.push(pattern);
+        true
+    }
+
+    /// Stop focusing on `pattern`. False when it was not focused on.
+    pub fn stop_focusing(&mut self, pattern: &Template) -> bool {
+        let n = self.patterns.len();
+        self.patterns.retain(|p| p != pattern);
+        self.patterns.len() != n
+    }
+
+    /// Whether the Focus is on exactly `pattern`.
+    pub fn focuses_on(&self, pattern: &Template) -> bool {
+        self.patterns.contains(pattern)
     }
 
     pub fn column(&self, key: &str) -> Option<&ColumnFilter> {
@@ -505,8 +538,22 @@ impl FilterState {
         let plan = self.plan(index, len);
         let kept = crate::par::filter_parts(start..len.max(start), cancel, |part, out| {
             let mut parents = ParentCursor::new();
+            // The last Parent Line the patterns were tried on: the rows of a stack trace share it.
+            let mut tried: Option<(usize, bool)> = None;
             out.extend(part.filter(|&row| {
-                plan.by_index(index, row) && plan.text.iter().all(|c| c.passes_row(rows, row, &mut parents))
+                plan.by_index(index, row)
+                    && plan.text.iter().all(|c| c.passes_row(rows, row, &mut parents))
+                    && (self.patterns.is_empty() || {
+                        let parent = parents.parent_of(rows, row);
+                        match tried {
+                            Some((p, met)) if p == parent => met,
+                            _ => {
+                                let met = meets_one(&self.patterns, rows, parent);
+                                tried = Some((parent, met));
+                                met
+                            }
+                        }
+                    })
             }));
         })?;
         let mut visible = RowSet::from(kept);
@@ -541,6 +588,15 @@ impl FilterState {
         let time_active = (from.is_some() || to.is_some()) && !stale;
         Plan { by_ids, text, time: time_active.then_some((from, to)) }
     }
+}
+
+/// Whether the line `row` of `rows` meets one of `patterns`: its message,
+/// masked and cut into tokens, against each template.
+fn meets_one<R: Rows + ?Sized>(patterns: &[Template], rows: &R, row: usize) -> bool {
+    let Some(entry) = rows.get(row) else { return false };
+    let message = entry.payload();
+    let line = Analyzed::new(message);
+    patterns.iter().any(|t| t.matches(&line, message))
 }
 
 /// A Filter compiled for one view.
@@ -600,6 +656,7 @@ mod time_bound_tests {
 #[cfg(test)]
 mod column_condition_tests {
     use super::{ColumnFilter, FilterState, ValueState};
+    use crate::pattern::template::Template;
     use crate::filter_index::FilterIndex;
     use crate::highlight::{HighlightRule, paint_rows, paint_rows_with};
     use crate::model::{LogEntry, LogLevel};
@@ -675,6 +732,42 @@ mod column_condition_tests {
         filter.cycle_custom("module", "cach");
         let hidden: Vec<usize> = filter.evaluate(&index.read(), &entries).iter().collect();
         assert_eq!(hidden, vec![3, 5]);
+    }
+
+    /// Focus on pattern: a row passes when its message meets a shown template
+    /// (a wildcard takes any value), combined with the columns by AND; a
+    /// stack trace follows its Parent Line; a Filter with only a pattern is
+    /// applied; it is kept as its template.
+    #[test]
+    fn a_pattern_shows_the_lines_that_meet_its_template() {
+        let msgs = ["retry 1/3 after 20 ms", "heartbeat ok", "retry 2/3 after 40 ms", "retry later", "retry 3/3 after 80 ms"];
+        let entries: Vec<LogEntry> = msgs
+            .iter()
+            .enumerate()
+            .map(|(i, m)| {
+                let level = if i == 4 { LogLevel::Error } else { LogLevel::Info };
+                LogEntry::new(i + 1, i as f64, String::new(), "net".to_string(), level, m.to_string(), m.to_string())
+            })
+            .collect();
+        let index = FilterIndex::build(&entries);
+        let mut f = FilterState::new();
+        assert!(!f.is_applied());
+        let template = Template::from_text("retry ∅/∅ after ∅ ms");
+        assert!(f.focus_pattern(template.clone()));
+        assert!(!f.focus_pattern(template.clone()), "twice is once");
+        assert!(f.is_applied() && f.active_count() == 1 && f.focuses_on(&template));
+        let rows: Vec<usize> = f.evaluate(&index.read(), &entries).iter().collect();
+        assert_eq!(rows, vec![0, 2, 4]);
+        // With a column condition: AND.
+        f.toggle_value("level", "ERROR");
+        let rows: Vec<usize> = f.evaluate(&index.read(), &entries).iter().collect();
+        assert_eq!(rows, vec![4]);
+        // Saved as its template and read back; a Filter with no pattern saves nothing for it.
+        let json = serde_json::to_string(&f).unwrap();
+        assert_eq!(serde_json::from_str::<FilterState>(&json).unwrap(), f);
+        assert!(!serde_json::to_string(&FilterState::new()).unwrap().contains("patterns"));
+        assert!(f.stop_focusing(&template) && !f.stop_focusing(&template));
+        assert!(f.patterns.is_empty());
     }
 
     /// One column showing some values and hiding others: a row must meet
