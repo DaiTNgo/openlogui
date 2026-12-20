@@ -9,7 +9,8 @@
 //! The pure part (`wide`, `narrow`, `clock`) is here and tested; `Lens::attach`
 //! wires it to the ruler's column.
 
-use crate::tokens::c;
+use nsh_base::theme;
+use crate::tokens::{app, c};
 use crate::ruler::{self as rl, LENS_STRETCHES};
 use crate::state::Ws;
 use nsh_core::prelude::*;
@@ -289,6 +290,12 @@ fn search_before(w: Ws, r: usize) -> usize {
 }
 
 /// The band over the ruler for the rows the picture draws.
+/// `over` laid on `base` at `alpha` (sRGB) for a data color (`u32`): the stripes are `u32` and the
+/// band is built from a `dynamic` over a snapshot, so this stays on the snapshot reads (`c!`).
+fn mix(base: u32, over: u32, alpha: f32) -> u32 {
+    u32::from(rgb(base).blend(rgb(over).alpha(alpha))) >> 8
+}
+
 fn view_band(w: Ws, shot: Memo<Option<Shot>>) -> View {
     view().absolute().left(px(0.0)).right(px(0.0)).top(px(0.0)).bottom(px(0.0)).pointer_events(PointerEvents::None).child(dynamic(move || {
         let Some(s) = shot.get() else { return Vec::<View>::new() };
@@ -345,7 +352,7 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
             let mut v = view().absolute().left(px(0.0)).right(px(0.0)).top(px(0.0)).bottom(px(0.0));
             for (i, r) in rows.iter().enumerate() {
                 if let Some(c) = r.tint {
-                    v = v.child(stripe(8.0, BOX_W - 16.0, i, n, crate::colors::blend(ground, c, 0.55)));
+                    v = v.child(stripe(8.0, BOX_W - 16.0, i, n, mix(ground, c, 0.55)));
                 }
                 match r.level {
                     2 => v = v.child(stripe(0.0, 5.0, i, n, c!(ERROR))),
@@ -374,11 +381,11 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
         .overflow_hidden()
         .bg(rgb(ground))
         .border_1()
-        .border_color(rgb(c!(LINE)))
+        .border_color(theme().border)
         .test_id("ruler-lens")
         .child(body)
         // Where the pointer is.
-        .child(view().absolute().left(px(0.0)).right(px(0.0)).top(relative(s.at)).h(px(1.0)).bg(rgb(c!(FG))).test_id("ruler-lens-at"))
+        .child(view().absolute().left(px(0.0)).right(px(0.0)).top(relative(s.at)).h(px(1.0)).bg(theme().foreground).test_id("ruler-lens-at"))
         .child(
             view()
                 .absolute()
@@ -394,12 +401,12 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
                         .flex_row()
                         .items_center()
                         .gap_1()
-                        .child(view().w(px(6.0)).h(px(6.0)).rounded(px(3.0)).bg(rgb(c!(ERROR))).test_id("ruler-lens-error-dot"))
-                        .child(crate::kit::ui(t.clone()).text_xs().text_color(rgb(c!(FG))))
+                        .child(view().w(px(6.0)).h(px(6.0)).rounded(px(3.0)).bg(theme().destructive).test_id("ruler-lens-error-dot"))
+                        .child(crate::kit::ui(t.clone()).text_xs().text_color(theme().foreground))
                         .test_id("ruler-lens-error"),
                     None => view(),
                 })
-                .child(crate::kit::ui(s.label.clone()).text_xs().text_color(rgb(c!(FG2))))
+                .child(crate::kit::ui(s.label.clone()).text_xs().text_color(app("fg-2")))
                 .test_id("ruler-lens-label"),
         )
 }

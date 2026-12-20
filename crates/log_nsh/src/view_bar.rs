@@ -1,6 +1,7 @@
 //! The view bar: Search, which takes all the room Go to time leaves, then Go to time.
 
-use crate::tokens::{c, cr};
+use nsh_base::theme;
+use crate::tokens::app;
 use crate::file::{fmt_clock, GoTo};
 use crate::kit::*;
 use crate::state::*;
@@ -31,7 +32,7 @@ fn field() -> View {
         .px(px(size::FIELD_INSET))
         .rounded_lg()
         .border_1()
-        .bg(rgb(c!(BG)))
+        .bg(theme().background)
 }
 
 /// The leading icon of a field, in a `BTN_SM` slot like the buttons at its
@@ -73,11 +74,11 @@ fn tip_box(tip: impl IntoReactive<SharedString>) -> View {
         .px_2()
         .py_1()
         .rounded_md()
-        .bg(rgb(c!(FG)))
+        .bg(theme().foreground)
         .child(
             ui(tip)
                 .text_xs()
-                .text_color(rgb(c!(BG))),
+                .text_color(theme().background),
         )
 }
 
@@ -122,25 +123,25 @@ pub fn go_to_field(w: Ws) -> View {
         .flex_shrink(1.0)
         .min_w(px(GO_TO_MIN_W))
         .border_color(move || {
-            rgb(if wrong() {
-                cr!(ERROR_EDGE)
+            if wrong() {
+                app("error-edge")
             } else if has() {
-                cr!(ACCENT_RING)
+                theme().ring
             } else {
-                cr!(LINE)
-            })
+                theme().border
+            }
         })
         .test_id("go-to-time")
         .tooltip(tip_box(tip))
         .child(lead_slot(icon(ic::CLOCK, size::ICON).text_color(
             move || {
-                rgb(if wrong() {
-                    c!(ERROR)
+                if wrong() {
+                    theme().destructive
                 } else if has() {
-                    c!(ACCENT)
+                    theme().primary
                 } else {
-                    c!(MUTED)
-                })
+                    theme().muted_foreground
+                }
             },
         )))
         .child(
@@ -166,11 +167,11 @@ pub fn go_to_field(w: Ws) -> View {
                     .label("Go to time")
                     .test_id("go-to-time-go")
                     .on_press(move || go_to_time())
-                    .child(ui("↵").text_xs().text_color(rgb(if ok {
-                        c!(ACCENT)
+                    .child(ui("↵").text_xs().text_color(if ok {
+                        theme().primary
                     } else {
-                        c!(ERROR)
-                    })))
+                        theme().destructive
+                    }))
             } else {
                 // A `BTN_SM`-high slot, the key cap in its middle: its edge as far
                 // from the border as the clock's stroke at the other end.
@@ -185,11 +186,11 @@ pub fn go_to_field(w: Ws) -> View {
                             .px_1()
                             .rounded_sm()
                             .border_1()
-                            .border_color(rgb(c!(LINE)))
+                            .border_color(theme().border)
                             .child(
                                 mono(crate::palette_ui::key_label("ctrl+g"))
                                     .text_xs()
-                                    .text_color(rgb(c!(FAINT))),
+                                    .text_color(app("faint")),
                             ),
                     )
             }
@@ -229,7 +230,7 @@ fn arrow_btn(glyph: &'static str, label: String, id: &'static str, step: Rc<dyn 
         .label(label)
         .test_id(id)
         .on_press(move || step(forward))
-        .child(ui(glyph).text_color(rgb(c!(MUTED))))
+        .child(ui(glyph).text_color(theme().muted_foreground))
 }
 
 /// The `.*` button of a field: the whole text is one regex while it is on.
@@ -237,7 +238,7 @@ fn regex_btn(regex: Signal<bool>, label: &'static str, id: &'static str) -> View
     field_btn()
         .bg(move || {
             if regex.get() {
-                rgb(cr!(ACCENT_SOFT))
+                app("primary-soft")
             } else {
                 rgba(0)
             }
@@ -246,11 +247,11 @@ fn regex_btn(regex: Signal<bool>, label: &'static str, id: &'static str) -> View
         .test_id(id)
         .on_press(move || regex.set(!regex.get()))
         .child(mono(".*").font_weight(FontWeight::SEMIBOLD).text_color(move || {
-            rgb(if regex.get() {
-                cr!(ACCENT)
+            if regex.get() {
+                theme().primary
             } else {
-                cr!(MUTED)
-            })
+                theme().muted_foreground
+            }
         }))
 }
 
@@ -280,7 +281,7 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
                 s = s
                     .underline()
                     .text_decoration_wavy()
-                    .text_decoration_color(rgb(c!(ERROR)))
+                    .text_decoration_color(theme().destructive)
                     .test_id("search-wrong");
             }
             t = t.child(s);
@@ -297,22 +298,22 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
     });
     let mut f = field()
         .border_color(move || {
-            rgb(if bad() {
-                cr!(ERROR_EDGE)
+            if bad() {
+                app("error-edge")
             } else if regex.get() {
-                cr!(ACCENT_RING)
+                theme().ring
             } else {
-                cr!(LINE)
-            })
+                theme().border
+            }
         })
         .tooltip(tip_box(move || tip()))
         .child(lead_slot(icon(ic::SEARCH, size::ICON).text_color(
             move || {
-                rgb(if bad() {
-                    c!(ERROR)
+                if bad() {
+                    theme().destructive
                 } else {
-                    c!(MUTED)
-                })
+                    theme().muted_foreground
+                }
             },
         )))
         .child(
@@ -352,7 +353,7 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
             .bottom(px(0.0))
             .h_0p5()
             .rounded_xs()
-            .bg(rgb(c!(LINE_SOFT)))
+            .bg(app("line-soft"))
             .pointer_events(PointerEvents::None)
             .test_id(loading_id)
             .child(
@@ -360,7 +361,7 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
                     .h_full()
                     .w(percentage(fill))
                     .rounded_xs()
-                    .bg(rgb(c!(ACCENT))),
+                    .bg(theme().primary),
             )
     }))
 }
@@ -421,11 +422,11 @@ pub fn search_field(w: Ws) -> View {
     let count = mono(move || SharedString::from(crate::search::position(w).unwrap_or_default()))
         .text_xs()
         .text_color(move || {
-            rgb(if bad() {
-                cr!(GHOST)
+            if bad() {
+                app("ghost")
             } else {
-                cr!(MUTED)
-            })
+                theme().muted_foreground
+            }
         })
         .test_id("search-count");
     let q = QueryField {
@@ -463,8 +464,8 @@ pub fn view_bar(w: Ws) -> View {
         .items_center()
         .px_2p5()
         .border_b(px(1.0))
-        .border_color(rgb(c!(LINE_SOFT)))
-        .bg(rgb(c!(BG)))
+        .border_color(app("line-soft"))
+        .bg(theme().background)
         .test_id("viewbar")
         .child(search_field(w))
         .child(go_to_field(w).ml_2p5())
@@ -492,14 +493,14 @@ fn scope_chip(w: Ws) -> View {
             .px_2()
             .rounded_md()
             .items_center()
-            .bg(rgb(if off { c!(BG) } else { c!(ACCENT_SOFT) }))
+            .bg(if off { theme().background } else { app("primary-soft") })
             .label("Which lines are kept: open the Scope")
             .test_id("scope-chip")
             .on_press(move || {
                 w.panel.set(Panel::Scope);
                 w.side.set(true);
             })
-            .child(ui(chip.text.clone()).truncate().min_w(px(0.0)).text_xs().text_color(rgb(if off { c!(MUTED) } else { c!(ACCENT) })));
+            .child(ui(chip.text.clone()).truncate().min_w(px(0.0)).text_xs().text_color(if off { theme().muted_foreground } else { theme().primary }));
         let mut row = view().flex_row().items_center().flex_shrink(1.0).min_w(px(0.0)).ml_2p5().gap_1().child(main);
         if let Some(n) = chip.drop {
             row = row.child(
@@ -514,7 +515,7 @@ fn scope_chip(w: Ws) -> View {
                     .on_press(move || {
                         crate::scope_ui::drop_outside(w, id);
                     })
-                    .child(ui("Drop them now").text_xs().text_color(rgb(c!(ACCENT)))),
+                    .child(ui("Drop them now").text_xs().text_color(theme().primary)),
             );
         }
         row

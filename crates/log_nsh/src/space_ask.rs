@@ -6,7 +6,8 @@
 //! whose files read alone with other formats; there Enter, Esc and a click
 //! outside all keep those formats, and only its second button writes.
 
-use crate::tokens::c;
+use nsh_base::theme;
+use crate::tokens::app;
 use crate::actions::Target;
 use crate::cmd_ctx::Ctx;
 use crate::kit::*;
@@ -150,9 +151,9 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .gap_2p5()
             .test_id("space-ask")
             .on_press(|| {})
-            .child(ui(title).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(rgb(c!(FG))));
+            .child(ui(title).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground));
         if let Some(b) = body {
-            card = card.child(ui(b).text_xs().text_color(rgb(c!(MUTED))));
+            card = card.child(ui(b).text_xs().text_color(theme().muted_foreground));
         }
         if renaming {
             card = card.child(
@@ -161,7 +162,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                     .px_2()
                     .rounded_md()
                     .border_1()
-                    .border_color(rgb(c!(ACCENT_BORDER)))
+                    .border_color(app("primary-border"))
                     .font_family(SANS)
                     .text_sm()
                     .label("New name")
@@ -175,10 +176,10 @@ pub fn overlay(w: Ws) -> impl IntoElement {
         if let Some(Ask::EveryFile { choice, files, .. }) = &ask {
             // Up to three files with the format each reads with, then "and N more".
             for (i, (file, format)) in files.iter().take(EVERY_FILE_LISTED).enumerate() {
-                card = card.child(ui(format!("{file} — {format}")).text_xs().text_color(rgb(c!(MUTED))).test_id(&format!("space-ask-file-{i}")));
+                card = card.child(ui(format!("{file} — {format}")).text_xs().text_color(theme().muted_foreground).test_id(&format!("space-ask-file-{i}")));
             }
             if files.len() > EVERY_FILE_LISTED {
-                card = card.child(ui(format!("and {} more", files.len() - EVERY_FILE_LISTED)).text_xs().text_color(rgb(c!(FAINT))).test_id("space-ask-more"));
+                card = card.child(ui(format!("and {} more", files.len() - EVERY_FILE_LISTED)).text_xs().text_color(app("faint")).test_id("space-ask-more"));
             }
             // Enter, Esc and a click outside keep the files' formats: "Keep
             // their formats" is the default; only the other button writes.
@@ -201,7 +202,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                 .bottom(px(0.0))
                 .items_center()
                 .pt(px(BACKDROP_TOP))
-                .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(rgba(c!(BACKDROP))).test_id("space-ask-backdrop").on_press(move || cancel(w)))
+                .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(app("backdrop")).test_id("space-ask-backdrop").on_press(move || cancel(w)))
                 .child(card);
         }
         let go_btn = view()
@@ -210,11 +211,11 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .items_center()
             .justify_center()
             .rounded_md()
-            .bg(rgb(if danger { c!(ERROR) } else { c!(ACCENT) }))
+            .bg(if danger { theme().destructive } else { theme().primary })
             .cursor_pointer()
             .test_id("space-ask-go")
             .on_press(move || confirm(w))
-            .child(ui(go).text_color(rgb(c!(BG))).font_weight(FontWeight::MEDIUM));
+            .child(ui(go).text_color(theme().background).font_weight(FontWeight::MEDIUM));
         card = card.child(
             view()
                 .flex_row()
@@ -235,7 +236,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .bottom(px(0.0))
             .items_center()
             .pt(px(BACKDROP_TOP))
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(rgba(c!(BACKDROP))).test_id("space-ask-backdrop").on_press(move || cancel(w)))
+            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(app("backdrop")).test_id("space-ask-backdrop").on_press(move || cancel(w)))
             .child(card)
     })
 }
