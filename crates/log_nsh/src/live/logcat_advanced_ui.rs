@@ -11,6 +11,7 @@
 //! Everything greyed here or elsewhere comes from [`LogcatShape`], never from
 //! the layout's name, and is greyed with a tooltip, never hidden.
 
+use nsh_icon_lucide::Lucide;
 use crate::device::{Follow, LogcatSpec};
 use crate::kit::*;
 use crate::state::*;
@@ -306,7 +307,7 @@ pub fn part(adv: AdvState, id: &str, reads: Reads, runs: impl Fn(&LogcatAdvanced
                 adv.open.update(|o| *o = !*o);
                 ch();
             })
-            .child(icon(if open { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_SM).text_color(rgb(pal::MUTED.get())))
+            .child(icon(if open { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_SM).text_color(rgb(pal::MUTED.get())))
             .child(ui("Advanced…").text_xs().text_color(rgb(pal::MUTED.get())))
             .child(mono(folded).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(pal::FAINT.get())))
     });

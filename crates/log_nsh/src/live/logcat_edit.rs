@@ -3,6 +3,7 @@
 //! changed in place. The lines read so far stay; a Break marks where the
 //! Logcat read again with the new values.
 
+use nsh_icon_lucide::Lucide;
 use super::logcat_advanced_ui::{self as adv_ui, AdvState, Reads};
 use crate::device::{Follow, LogcatSpec};
 use crate::kit::*;
@@ -168,7 +169,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                                 None => v.push(b.to_string()),
                             });
                         })
-                        .child(checkbox(on, size::ICON, pal::ACCENT.get(), ic::CHECK))
+                        .child(checkbox(on, size::ICON, pal::ACCENT.get(), Lucide::Check))
                         .child(mono(b).text_xs().text_color(rgb(pal::FG2.get()))),
                 );
             }

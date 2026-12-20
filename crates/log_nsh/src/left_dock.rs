@@ -14,6 +14,7 @@
 //! elsewhere in the order of the Log Space's files (the files of a Rotation
 //! Chain are one block, and move together).
 
+use nsh_icon_lucide::Lucide;
 use crate::actions::Target;
 use crate::kit::*;
 use crate::start::tip;
@@ -286,7 +287,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
         let open = e.open;
         let arrival_here = e.arrival;
         let on = shown == Some((id, None));
-        let glyph = if many { ic::STATIC } else { ic::FILE };
+        let glyph = if many { Lucide::Archive } else { Lucide::File };
         let preview_name = e.name.clone();
         // The chevron is its own target: only it collapses or expands.
         let chevron = if many {
@@ -304,7 +305,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                     }
                     sb.collapsed.set(c);
                 })
-                .child(icon(if open { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_XS).text_color(rgb(pal::MUTED.get())))
+                .child(icon(if open { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(rgb(pal::MUTED.get())))
         } else {
             view().w(px(size::ICON_LG)).flex_none()
         };
@@ -379,14 +380,14 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                 let preview_name = f.name.clone();
                 let blocks_here = blocks.clone();
                 let file_row = row_ground(view().h(px(size::ROW_H)).relative().flex_row().items_center().pl(px(FILE_INDENT - sp::XS)), on).child(
-                    row_of(ic::FILE, f.name, f.device, on, f.missing.then(|| id_missing(id, Some(i))), f.utf16.then(|| id_utf16(id, Some(i))))
+                    row_of(Lucide::File, f.name, f.device, on, f.missing.then(|| id_missing(id, Some(i))), f.utf16.then(|| id_utf16(id, Some(i))))
                         .flex_1()
                         .min_w(px(0.0))
                         .cursor_pointer()
                         .test_id(&format!("space-{id}-file-{i}"))
                         .tooltip(tip(f.tooltip))
                         .drag_value(DragValue::new(FileDrag { space: id, file: i }))
-                        .drag_preview(space_preview(ic::FILE, preview_name))
+                        .drag_preview(space_preview(Lucide::File, preview_name))
                         .on_press(move || {
                             w.follow_off();
                             w.open_entry(id, Some(i))
@@ -499,7 +500,7 @@ fn agent_mark(id: u64, agent: &str) -> View {
         .label(says.clone())
         .tooltip(tip(says))
         .test_id(&format!("space-{id}-agent"))
-        .child(icon(ic::AGENT, size::ICON_XS).text_color(rgb(pal::FAINT.get())))
+        .child(icon(Lucide::Sparkles, size::ICON_XS).text_color(rgb(pal::FAINT.get())))
 }
 
 /// Marks the Log Space `id` made by the agent `agent` (None: the user; kept
@@ -612,7 +613,7 @@ pub fn left_dock(w: Ws) -> View {
                         w.dev.quick.set(None);
                         open_menu.set(!open_menu.get());
                     })
-                    .child(icon(ic::CHEV_DOWN, size::ICON_XS).text_color(rgb(pal::ACCENT.get())))
+                    .child(icon(Lucide::ChevronDown, size::ICON_XS).text_color(rgb(pal::ACCENT.get())))
             })),
         )
         .child(when(devices, move || crate::devices::dock::add_menu(w, more)))

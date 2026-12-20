@@ -8,6 +8,7 @@
 //! lists the Reader Plugins (`plugins_ui`); Terminal commands lists the
 //! built-in / commands.
 
+use nsh_icon_lucide::Lucide;
 use crate::formats;
 use crate::kit::*;
 use crate::prefs::{self, Def, Kind, Prefs, SetPage};
@@ -233,7 +234,7 @@ fn nav(w: Ws) -> View {
                 .border_1()
                 .border_color(rgb(pal::LINE.get()))
                 .bg(rgb(pal::BG.get()))
-                .child(icon(ic::SEARCH, size::ICON_SM).text_color(rgb(pal::FAINT.get())))
+                .child(icon(Lucide::Search, size::ICON_SM).text_color(rgb(pal::FAINT.get())))
                 .child(
                     input()
                         .flex_1()

@@ -2,6 +2,7 @@
 //! it, the traffic lights on the left on macOS, the caption buttons on the
 //! right on Windows).
 
+use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use crate::state::*;
 use nsh_core::prelude::*;
@@ -79,7 +80,7 @@ pub fn title(w: Ws) -> View {
                 .on_press(move || crate::palette_ui::open(w))
                 .child(mono(crate::palette_ui::key_label("mod+k")).text_color(rgb(pal::MUTED.get()))),
         )
-        .child(icon_btn(ic::GEAR, "Settings", "settings", move || w.page.with(|p| p == &Some(Page::Settings)), move || w.show_page(Page::Settings)))
+        .child(icon_btn(Lucide::Settings, "Settings", "settings", move || w.page.with(|p| p == &Some(Page::Settings)), move || w.show_page(Page::Settings)))
 }
 
 #[cfg(test)]

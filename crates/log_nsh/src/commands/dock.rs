@@ -7,6 +7,7 @@
 //! "+ Add Set" puts another Set in this Project or makes one. A `.toml`
 //! dropped on the list (or Import…) becomes a Set used here.
 
+use nsh_icon_lucide::Lucide;
 use super::*;
 use crate::kit::*;
 use crate::start::tip;
@@ -76,7 +77,7 @@ fn head(w: Ws) -> View {
                 .tooltip(tip("New command".to_string()))
                 .test_id("cmds-new")
                 .on_press(move || new_command(w))
-                .child(icon(ic::PLUS, BTN_ICON).text_color(rgb(pal::ACCENT.get()))),
+                .child(icon(Lucide::Plus, BTN_ICON).text_color(rgb(pal::ACCENT.get()))),
         )
 }
 
@@ -344,7 +345,7 @@ pub(crate) fn check(on: bool) -> View {
         .bg(rgb(if on { pal::ACCENT.get() } else { pal::BG.get() }))
         .items_center()
         .justify_center();
-    if on { b.child(icon(ic::CHECK, size::ICON_XS).text_color(rgb(pal::BG.get()))) } else { b }
+    if on { b.child(icon(Lucide::Check, size::ICON_XS).text_color(rgb(pal::BG.get()))) } else { b }
 }
 
 /// One command: ▸ name args key ⋯. A click opens it to edit; a double
@@ -383,7 +384,7 @@ fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[crate::device::Device]) -
         .test_id(&format!("cmds-row-{}", c.name))
         .on_press(move |e: &PressEvent| if e.clicks >= 2 { run_in_tab(w, &run_c) } else { edit(w, &whole(w, &edit_c)) })
         .on_context_menu(move |_: &ContextMenuEvent| row_menu(w, &whole(w, &menu_c)))
-        .child(icon(ic::PLAY, PLAY_ICON).text_color(rgb(if usable { pal::OK_TEXT.get() } else { pal::GHOST.get() })))
+        .child(icon(Lucide::Play, PLAY_ICON).text_color(rgb(if usable { pal::OK_TEXT.get() } else { pal::GHOST.get() })))
         .child(mono(format!("/{}", c.name)).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(if hidden.is_some() { pal::GHOST.get() } else { pal::ACCENT.get() })))
         .child(mono(args).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(pal::GHOST.get())));
     if usable && !c.key.is_empty() {
@@ -392,11 +393,11 @@ fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[crate::device::Device]) -
     // The pin's room is kept while unpinned, so the shortcut label does not
     // move on Pin / Unpin and lines up between rows (ticket 16, row 5).
     r = if pin_on {
-        r.child(small_btn(ic::PIN, "Unpin from the Terminal", &format!("cmds-pin-{}", c.name), pal::ACCENT.get(), move || toggle_pin(w, &pin_c.name)))
+        r.child(small_btn(Lucide::Pin, "Unpin from the Terminal", &format!("cmds-pin-{}", c.name), pal::ACCENT.get(), move || toggle_pin(w, &pin_c.name)))
     } else {
         r.child(view().w(px(size::BTN_XS)).h(px(size::BTN_XS)).flex_none())
     };
-    r.child(small_btn(ic::DOTS, "More", &format!("cmds-more-{}", c.name), pal::FAINT.get(), move || row_menu(w, &whole(w, &c))))
+    r.child(small_btn(Lucide::Ellipsis, "More", &format!("cmds-more-{}", c.name), pal::FAINT.get(), move || row_menu(w, &whole(w, &c))))
 }
 
 /// `c` as the files hold it now, with its steps (the rows are made without them).
@@ -481,7 +482,7 @@ fn add_set(w: Ws) -> View {
                 .items_center()
                 .gap_1p5()
                 .child(ui("Add Set").flex_1().font_weight(FontWeight::SEMIBOLD))
-                .child(small_btn(ic::CLOSE, "Close", "cmds-add-close", pal::HINT.get(), move || {
+                .child(small_btn(Lucide::X, "Close", "cmds-add-close", pal::HINT.get(), move || {
                     c.add_open.set(false);
                     c.add_for.set(None);
                 })),

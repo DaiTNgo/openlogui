@@ -9,6 +9,7 @@
 //! key a row; it only shows it so: a copy, a Marker and a Match still count
 //! in bytes of the stored lines.
 
+use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use crate::layers::{Paint, render_layers};
 use crate::marks::{CellAt, FpTab};
@@ -62,7 +63,7 @@ pub fn pretty_switch(w: Ws) -> View {
         .label("Pretty: show the JSON of a line indented")
         .test_id("inspector-pretty")
         .on_press(move || toggle_pretty(w))
-        .child(icon(ic::PRETTY_ICON, size::ICON_SM).text_color(move || rgb(if pretty_on(w) { pal::ACCENT.get() } else { pal::MUTED.get() })))
+        .child(icon(Lucide::Braces, size::ICON_SM).text_color(move || rgb(if pretty_on(w) { pal::ACCENT.get() } else { pal::MUTED.get() })))
 }
 
 /// The block of the current line: its Parent Line and every Continuation

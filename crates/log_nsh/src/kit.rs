@@ -135,142 +135,6 @@ pub(crate) mod pal {
     }
 }
 
-/// Every icon of the app, one place, grouped by role: the `Lucide::X` icons of
-/// the `nsh-icon-lucide` crate (Lucide 1.43.0, ISC AND MIT; 24×24 viewBox,
-/// stroke 2, round caps and joins), which `icon()` and `icon_btn()` draw.
-/// Change an icon by naming another `Lucide::`. One meaning has one icon and
-/// one icon has one meaning: two names on one `Lucide::` are a mistake
-/// (`registry_has_no_duplicate_paths`). The meanings are in CONTEXT.md (Icons)
-/// and the rules in ADR-0046.
-pub(crate) mod ic {
-    use nsh_icon::Icon;
-    use nsh_icon_lucide::Lucide;
-
-    // ── Objects ──
-    /// Stacked sheets: a Log Space.
-    pub const SPACES: Icon = Lucide::Layers;
-    pub const FOLDER: Icon = Lucide::Folder;
-    pub const FILE: Icon = Lucide::File;
-    pub const DEVICES: Icon = Lucide::Server;
-    /// A monitor: this computer (no platform's logo).
-    pub const COMPUTER: Icon = Lucide::Monitor;
-    pub const STATIC: Icon = Lucide::Archive;
-    /// A four-point spark: made by an agent.
-    pub const AGENT: Icon = Lucide::Sparkles;
-    /// An archive: a box with a zip seam.
-    pub const ZIP: Icon = Lucide::FileArchive;
-    /// A wildcard: several files at once.
-    pub const GLOB: Icon = Lucide::Asterisk;
-    /// A package: Install APK….
-    pub const INSTALL: Icon = Lucide::Package;
-    /// A bug: Take bug report.
-    pub const BUG: Icon = Lucide::Bug;
-    /// A file with an arrow going in: drop files here.
-    pub const DROP_ICON: Icon = Lucide::FileDown;
-
-    // ── Connection kinds ──
-    /// A key: an SSH Device (the secure shell).
-    pub const SSH: Icon = Lucide::KeyRound;
-    pub const ADB: Icon = Lucide::Smartphone;
-    pub const SERIAL: Icon = Lucide::Cable;
-    pub const TELNET: Icon = Lucide::SquareTerminal;
-    /// A globe: a Browser Device.
-    pub const BROWSER: Icon = Lucide::Globe;
-
-    // ── Docks, panels and views ──
-    /// The Commands dock: a list with a play mark.
-    pub const COMMANDS: Icon = Lucide::ListVideo;
-    /// Three sliders: Options.
-    pub const OPTIONS: Icon = Lucide::SlidersHorizontal;
-    /// A magnifier over text lines: the Command Palette (no key glyph, Windows too).
-    pub const PALETTE: Icon = Lucide::TextSearch;
-    /// Corner brackets round what stays in: the Scope panel.
-    pub const SCOPE: Icon = Lucide::Scan;
-    pub const HIGHLIGHTS: Icon = Lucide::Highlighter;
-    pub const FILTER: Icon = Lucide::Funnel;
-    pub const COLUMNS: Icon = Lucide::Columns3;
-    pub const RIGHT_DOCK: Icon = Lucide::PanelRight;
-    /// A box with a right strip holding two arrows: the Device tab's Files and Transfers dock.
-    pub const FILES_DOCK: Icon = Lucide::PanelRightOpen;
-    /// Two nodes with a pair of arrows between them: Compare.
-    pub const COMPARE: Icon = Lucide::GitCompare;
-    /// The Bottom View: a window with its lower part marked.
-    pub const BOTTOM_VIEW: Icon = Lucide::PanelBottom;
-    /// A prompt: a Terminal.
-    pub const TERMINAL: Icon = Lucide::Terminal;
-    /// An arrow going into a folder: Open in Shell.
-    pub const SHELL_HERE: Icon = Lucide::FolderInput;
-    /// A folder joined by a link to a prompt: Files follows the Shell's folder.
-    pub const FOLLOW_CWD: Icon = Lucide::FolderSync;
-    /// Curly braces: the pretty-printed view.
-    pub const PRETTY_ICON: Icon = Lucide::Braces;
-    /// A window split in two: back to the Bottom View.
-    pub const SPLIT_ICON: Icon = Lucide::SquareSplitHorizontal;
-    /// A window with a title bar: a tab leaving its group.
-    pub const DOCK_ICON: Icon = Lucide::AppWindow;
-    /// A four-way move cross (it opens the Move/Split menu, it resizes nothing).
-    pub const PLACE_ICON: Icon = Lucide::Move;
-    pub const KEYBOARD: Icon = Lucide::Keyboard;
-
-    // ── Actions ──
-    pub const PIN: Icon = Lucide::Pin;
-    pub const PEN: Icon = Lucide::Pencil;
-    pub const GEAR: Icon = Lucide::Settings;
-    pub const SEARCH: Icon = Lucide::Search;
-    pub const PLUS: Icon = Lucide::Plus;
-    pub const CLOSE: Icon = Lucide::X;
-    pub const COPY: Icon = Lucide::Copy;
-    pub const CHECK: Icon = Lucide::Check;
-    pub const DELETE: Icon = Lucide::Trash;
-    pub const REFRESH: Icon = Lucide::RefreshCw;
-    pub const NEW_FOLDER: Icon = Lucide::FolderPlus;
-    pub const NEW_FILE: Icon = Lucide::FilePlus;
-    /// Wi-Fi arcs and a dot.
-    pub const WIFI: Icon = Lucide::Wifi;
-    pub const LINK: Icon = Lucide::Link;
-    /// A file with an arrow leaving it: Export…
-    pub const EXPORT_ICON: Icon = Lucide::FileOutput;
-    pub const UPLOAD: Icon = Lucide::Upload;
-    pub const DOWNLOAD: Icon = Lucide::Download;
-    pub const TRANSFERS: Icon = Lucide::ArrowDownUp;
-    /// An eye: Watch (a tab that reads on while another shows).
-    pub const EYE: Icon = Lucide::Eye;
-    /// A file with a minus: Show hidden files.
-    pub const HIDDEN: Icon = Lucide::FileMinus;
-    /// An eye crossed out: hide this part.
-    pub const HIDE: Icon = Lucide::EyeOff;
-    pub const DOTS: Icon = Lucide::Ellipsis;
-    pub const GRIP: Icon = Lucide::GripVertical;
-
-    // ── Navigation and state ──
-    pub const UP: Icon = Lucide::ArrowUp;
-    /// An arrow to the left: history Back (Files toolbar, picker).
-    pub const NAV_BACK: Icon = Lucide::ArrowLeft;
-    /// An arrow to the right: history Forward (Files toolbar).
-    pub const NAV_FORWARD: Icon = Lucide::ArrowRight;
-    pub const HOME: Icon = Lucide::House;
-    pub const CHEV_DOWN: Icon = Lucide::ChevronDown;
-    pub const CHEV_RIGHT: Icon = Lucide::ChevronRight;
-    pub const CLOCK: Icon = Lucide::Clock;
-    /// A clock with an arrow going back round it (Search History).
-    pub const HISTORY: Icon = Lucide::RotateCcwClock;
-
-    // ── Live strips ──
-    pub const PLAY: Icon = Lucide::Play;
-    pub const PAUSE: Icon = Lucide::Pause;
-    pub const CLEAR: Icon = Lucide::Eraser;
-    /// An arrow up to a bar: the top of the held lines (older ones left, Extended, Generation, Limit).
-    pub const TOP: Icon = Lucide::ArrowUpToLine;
-    /// A chevron over stacked lines: Load more (older lines above).
-    pub const LOAD_MORE: Icon = Lucide::ChevronsUp;
-    /// A line with arrows pointing apart: a Break between rows.
-    pub const BREAK: Icon = Lucide::SeparatorHorizontal;
-    /// A page with output lines: the Result of a command.
-    pub const RESULT: Icon = Lucide::ScrollText;
-    /// A broken line: the connection is lost.
-    pub const LOST: Icon = Lucide::Unlink;
-}
-
 /// The data font: IBM Plex Mono, built in (`fonts`). The rest only shows if
 /// registering it failed; `font::MONO_ADVANCE` is Plex Mono's advance.
 pub(crate) const MONO: &str = "IBM Plex Mono, Menlo, Consolas, monospace";
@@ -1176,72 +1040,45 @@ pub(crate) fn segment_btn(
 mod tests {
     use super::*;
 
-    /// The `ic` registry's source: its `NAME: expression` pairs (`Lucide::Xxx`).
-    fn registry() -> Vec<(String, String)> {
-        let src = include_str!("kit.rs");
-        let from = src.find("pub(crate) mod ic {").unwrap();
-        let body = &src[from..from + src[from..].find("\n}\n").unwrap()];
-        body.lines()
-            .filter_map(|l| {
-                let l = l.trim().strip_prefix("pub const ")?;
-                let (name, rest) = l.split_once(": Icon = ")?;
-                Some((name.to_string(), rest.trim_end_matches(';').to_string()))
-            })
-            .collect()
-    }
-
+    /// Every `Lucide::Name` a screen draws is listed, with its meaning, in the Icons
+    /// section of CONTEXT.md (ADR-0046): the vocabulary is that document.
     #[test]
-    fn registry_has_no_duplicate_paths() {
-        // Every icon has its own picture; add a pair here only with a reason.
-        let allowed: [(&str, &str); 0] = [];
-        let icons = registry();
-        assert!(icons.len() > 50, "the registry was not read");
-        for (i, (a, pa)) in icons.iter().enumerate() {
-            for (b, pb) in &icons[i + 1..] {
-                if pa == pb {
-                    assert!(
-                        allowed.iter().any(|&(x, y)| (x == a && y == b) || (x == b && y == a)),
-                        "{a} and {b} draw the same icon; use one"
-                    );
+    fn every_lucide_icon_in_use_is_listed_in_context_md() {
+        fn rust_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for e in std::fs::read_dir(dir).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    rust_files(&p, out);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    out.push(p);
                 }
             }
         }
-    }
-
-    fn rust_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
-        for e in std::fs::read_dir(dir).unwrap().flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                rust_files(&p, out);
-            } else if p.extension().is_some_and(|x| x == "rs") {
-                out.push(p);
-            }
-        }
-    }
-
-    #[test]
-    fn every_registry_icon_is_used_outside_the_registry() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let doc = std::fs::read_to_string(root.join("../../CONTEXT.md")).unwrap();
+        let from = doc.find("\n### Icons\n").expect("CONTEXT.md has no Icons section");
+        let icons = &doc[from + 1..];
+        let icons = &icons[..icons[4..].find("\n## ").map_or(icons.len(), |n| n + 4)];
         let mut files = Vec::new();
-        rust_files(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
-        let mut text = String::new();
+        rust_files(&root.join("src"), &mut files);
+        let mut used = std::collections::BTreeSet::new();
         for f in files {
-            let s = std::fs::read_to_string(&f).unwrap();
-            if f.ends_with("kit.rs") {
-                // Everything but the registry itself.
-                let from = s.find("pub(crate) mod ic {").unwrap();
-                let to = from + s[from..].find("\n}\n").unwrap();
-                text.push_str(&s[..from]);
-                text.push_str(&s[to..]);
-            } else {
-                text.push_str(&s);
+            let text = std::fs::read_to_string(&f).unwrap();
+            for line in text.lines().filter(|l| !l.trim_start().starts_with("//")) {
+                let mut rest = line;
+                while let Some(at) = rest.find("Lucide::") {
+                    let after = &rest[at + "Lucide::".len()..];
+                    let end = after.find(|c: char| !c.is_ascii_alphanumeric()).unwrap_or(after.len());
+                    if end > 0 {
+                        used.insert(after[..end].to_string());
+                    }
+                    rest = &after[end..];
+                }
             }
         }
-        let unused: Vec<String> = registry()
-            .into_iter()
-            .map(|(n, _)| n)
-            .filter(|n| !text.contains(&format!("ic::{n}")))
-            .collect();
-        assert!(unused.is_empty(), "icons nothing draws: {unused:?}");
+        assert!(used.len() > 50, "the icons in use were not read");
+        let missing: Vec<&String> = used.iter().filter(|n| !icons.contains(&format!("`Lucide::{n}`"))).collect();
+        assert!(missing.is_empty(), "icons in use but not listed in CONTEXT.md (Icons): {missing:?}");
     }
 
     #[test]

@@ -11,6 +11,7 @@
 //! so the Main View keeps every line), or with the Focus switch the lines the
 //! Filter and Search pass.
 
+use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use crate::state::*;
 use log_core::filter::FilterPass;
@@ -763,7 +764,7 @@ fn hidden_section(w: Ws) -> View {
             .rounded_md()
             .test_id("patterns-hidden")
             .on_press(move || open.update(|o| *o = !*o))
-            .child(icon(if shown { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_XS).text_color(rgb(pal::ACCENT.get())))
+            .child(icon(if shown { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(rgb(pal::ACCENT.get())))
             .child(ui(format!("Hidden by the Scope ({})", patterns.len())).text_xs().text_color(rgb(pal::ACCENT.get())));
         let mut col = view().flex_col().border_t(px(1.0)).border_color(rgb(pal::LINE_SOFT.get())).px_2().py_1().child(head);
         if shown {

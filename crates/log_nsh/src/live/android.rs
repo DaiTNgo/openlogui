@@ -4,6 +4,7 @@
 //! after the model, connects it (its steps on the row, waiting for Allow),
 //! and follows its Logcat into the picker's target.
 
+use nsh_icon_lucide::Lucide;
 use super::logcat_advanced_ui::{self as adv_ui, AdvState, Reads};
 use crate::device::{AdbHost, Device, Follow, Kind, LogcatSpec, Store};
 use crate::devices::Conn;
@@ -329,7 +330,7 @@ fn kernel_tick(w: Ws, serial: &str) -> View {
         })
         .child(dynamic({
             let s = serial.to_string();
-            move || checkbox(a.kernel.with(|k| k.contains(&s)), size::ICON, pal::ACCENT.get(), ic::CHECK)
+            move || checkbox(a.kernel.with(|k| k.contains(&s)), size::ICON, pal::ACCENT.get(), Lucide::Check)
         }))
         .child(mono("kernel").text_xs().text_color(rgb(pal::FG2.get())))
 }

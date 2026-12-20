@@ -12,6 +12,7 @@
 //! Save / Discard / Cancel in a bar over the editor. On the right: templates
 //! to start from and the Format Tokens.
 
+use nsh_icon_lucide::Lucide;
 use crate::cmd_args::{Arg, ArgKind};
 use crate::cmd_ctx::Ctx;
 use crate::formats;
@@ -2114,7 +2115,7 @@ fn tel_body(w: Ws, page: &str, s: TelShape) -> View {
                 }
             })
         })
-        .child(icon(if s.open { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_SM).text_color(rgb(pal::MUTED.get())))
+        .child(icon(if s.open { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_SM).text_color(rgb(pal::MUTED.get())))
         .child(title);
     let mut out = view().child(view().flex_row().child(head));
     // Said once, folded or not: it goes with the next Save.

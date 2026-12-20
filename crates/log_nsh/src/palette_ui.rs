@@ -18,6 +18,7 @@
 //! `log_core::keymap::Command` takes its shortcut from the user's
 //! `keymap.json`, and says "Changed" when it is not the default.
 
+use nsh_icon_lucide::Lucide;
 use crate::cmd_args::{Arg, ArgKind};
 use crate::cmd_ctx::{self, Ctx, NO_LOG};
 use crate::file::{ERROR_MARK, GoTo, clock, fmt_clock, parse_go_to};
@@ -971,7 +972,7 @@ fn field_bar(w: Ws) -> View {
         .pr_3()
         .border_b(px(1.0))
         .border_color(rgb(pal::LINE_SOFT.get()))
-        .child(icon(ic::PALETTE, size::ICON).text_color(rgb(pal::FAINT.get())))
+        .child(icon(Lucide::TextSearch, size::ICON).text_color(rgb(pal::FAINT.get())))
         .child(
             input()
                 .flex_1()
@@ -1102,7 +1103,7 @@ fn cmd_row(w: Ws, c: Command, mask: &[bool], on_row: bool) -> View {
             .label("Change shortcut")
             .test_id(&format!("pal-rebind-{}", c.id.replace('.', "-")))
             .on_press(move || to_settings(w, SettingsJump::Rebind(c.id.clone())))
-            .child(icon(ic::KEYBOARD, size::ICON).text_color(rgb(pal::HINT.get()))),
+            .child(icon(Lucide::Keyboard, size::ICON).text_color(rgb(pal::HINT.get()))),
     )
 }
 

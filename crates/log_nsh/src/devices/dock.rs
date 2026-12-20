@@ -9,6 +9,7 @@
 //! A right click opens its menu: Duplicate, Copy address, Delete Device…
 //! (which asks on the row itself).
 
+use nsh_icon_lucide::Lucide;
 use super::{Conn, open, open_settings};
 use crate::device::{Device, Kind};
 use crate::kit::*;
@@ -20,11 +21,11 @@ use nsh_core::prelude::*;
 
 pub fn kind_icon(k: Kind) -> nsh_icon::Icon {
     match k {
-        Kind::Ssh => ic::SSH,
-        Kind::Adb => ic::ADB,
-        Kind::Serial => ic::SERIAL,
-        Kind::Telnet => ic::TELNET,
-        Kind::Browser => ic::BROWSER,
+        Kind::Ssh => Lucide::KeyRound,
+        Kind::Adb => Lucide::Smartphone,
+        Kind::Serial => Lucide::Cable,
+        Kind::Telnet => Lucide::SquareTerminal,
+        Kind::Browser => Lucide::Globe,
     }
 }
 
@@ -63,7 +64,7 @@ pub fn panel(w: Ws) -> View {
             .test_id(id)
     };
     let q = dev.q;
-    let filter = view().flex_none().flex_row().items_center().gap_1p5().px_2().pt_2().pb_1().child(icon(ic::SEARCH, size::ICON_SM).text_color(rgb(pal::FAINT.get()))).child(field("dev-filter", "Filter: name, address, kind or tag", q));
+    let filter = view().flex_none().flex_row().items_center().gap_1p5().px_2().pt_2().pb_1().child(icon(Lucide::Search, size::ICON_SM).text_color(rgb(pal::FAINT.get()))).child(field("dev-filter", "Filter: name, address, kind or tag", q));
 
     // Built again only when the Devices or the filter change: a row stays
     // the same view while its tab opens or connects, so a double click on it
@@ -82,7 +83,7 @@ pub fn panel(w: Ws) -> View {
                     .rounded_md()
                     .test_id(id)
                     .on_press(move || go())
-                    .child(icon(ic::PLUS, size::ICON_XS).text_color(rgb(pal::ACCENT.get())))
+                    .child(icon(Lucide::Plus, size::ICON_XS).text_color(rgb(pal::ACCENT.get())))
                     .child(ui(label).text_color(rgb(pal::ACCENT.get())))
             };
             return v

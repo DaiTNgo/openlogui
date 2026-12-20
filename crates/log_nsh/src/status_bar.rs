@@ -1,5 +1,6 @@
 //! The status bar under the left dock and the center.
 
+use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use crate::palette_ui::key_label;
 use crate::state::*;
@@ -39,9 +40,9 @@ fn docks_bar(w: Ws) -> View {
         bar_btn(path, label, id, move || left.get() == Some(p), move || left.set(if left.get() == Some(p) { None } else { Some(p) }))
     };
     bar()
-        .child(dock(LeftPanel::Spaces, ic::SPACES, "Log Spaces", "dock-spaces"))
-        .child(dock(LeftPanel::Devices, ic::DEVICES, "Devices", "dock-devices"))
-        .child(dock(LeftPanel::Commands, ic::COMMANDS, "Commands", "dock-commands"))
+        .child(dock(LeftPanel::Spaces, Lucide::Layers, "Log Spaces", "dock-spaces"))
+        .child(dock(LeftPanel::Devices, Lucide::Server, "Devices", "dock-devices"))
+        .child(dock(LeftPanel::Commands, Lucide::ListVideo, "Commands", "dock-commands"))
 }
 
 /// What the status bar says of the Log Space shown, as text: the Live state
@@ -92,9 +93,9 @@ fn log_status_bar(w: Ws) -> View {
             )
     };
     bar()
-        .child(dock(LeftPanel::Spaces, ic::SPACES, "Log Spaces", "dock-spaces"))
-        .child(dock(LeftPanel::Devices, ic::DEVICES, "Devices", "dock-devices"))
-        .child(dock(LeftPanel::Commands, ic::COMMANDS, "Commands", "dock-commands"))
+        .child(dock(LeftPanel::Spaces, Lucide::Layers, "Log Spaces", "dock-spaces"))
+        .child(dock(LeftPanel::Devices, Lucide::Server, "Devices", "dock-devices"))
+        .child(dock(LeftPanel::Commands, Lucide::ListVideo, "Commands", "dock-commands"))
         .child(vsep())
         .child(counts(true))
         .child(counts(false))
@@ -155,9 +156,9 @@ fn log_status_bar(w: Ws) -> View {
         .child(view().min_w(px(FOLLOW_SLOT_W)).flex_none().flex_row().items_center().test_id("follow-slot").child(crate::live::ui::follow_chip(w)))
         .child(vsep())
         // The Bottom View (⌘J), highlighted while it shows.
-        .child(bar_btn(ic::BOTTOM_VIEW, format!("Bottom View  {} — Focus, Bookmarks, Terminal, Inspector", key_label("mod+j")), "bottom-view", move || focus_open.get(), move || crate::bottom::toggle(w)))
+        .child(bar_btn(Lucide::PanelBottom, format!("Bottom View  {} — Focus, Bookmarks, Terminal, Inspector", key_label("mod+j")), "bottom-view", move || focus_open.get(), move || crate::bottom::toggle(w)))
         // Only while the right dock is hidden: when it shows, its footer's hide button sits in this corner.
-        .child(when(move || !side.get(), move || bar_btn(ic::RIGHT_DOCK, format!("Show the right dock: Filter, Highlights, Columns  {}", key_label("mod+alt+b")), "dock-right", || false, move || side.set(true))))
+        .child(when(move || !side.get(), move || bar_btn(Lucide::PanelRight, format!("Show the right dock: Filter, Highlights, Columns  {}", key_label("mod+alt+b")), "dock-right", || false, move || side.set(true))))
 }
 
 /// The Line Selection while it has two lines or more: how many, and the

@@ -4,6 +4,7 @@
 //! line. No boxes, no Recent, no tips, no tour. The whole window takes dropped
 //! files (see `lib.rs`); the page only says so.
 
+use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use crate::palette_ui::key_label;
 use crate::state::*;
@@ -72,7 +73,7 @@ pub fn start_page(w: Ws) -> View {
         .items_center()
         .gap_4()
         .px_3()
-        .child(icon(ic::DROP_ICON, HERO_ICON_SIZE).text_color(rgb(pal::ACCENT.get())))
+        .child(icon(Lucide::FileDown, HERO_ICON_SIZE).text_color(rgb(pal::ACCENT.get())))
         .child(
             view()
                 .flex_1()
@@ -83,8 +84,8 @@ pub fn start_page(w: Ws) -> View {
     let open = section(
         "OPEN",
         vec![
-            entry(ic::FILE, "Open Files…", None, Some(key_label("mod+o")), "start-open-files", move || w.open_picker()),
-            entry(ic::FOLDER, "Open Folder…", None, None, "start-open-folder", move || w.open_folder()),
+            entry(Lucide::File, "Open Files…", None, Some(key_label("mod+o")), "start-open-files", move || w.open_picker()),
+            entry(Lucide::Folder, "Open Folder…", None, None, "start-open-folder", move || w.open_folder()),
             view()
                 .px_3()
                 .pt_1p5()
@@ -95,19 +96,19 @@ pub fn start_page(w: Ws) -> View {
     let servers = section(
         "ON A SERVER",
         vec![
-            entry(ic::TERMINAL, "Quick Connect…", Some("user@host:/var/log/app.log — in the Open picker"), Some(key_label("mod+shift+o")), "start-quick-connect", move || crate::more_cmds::quick_connect(w)),
-            entry(ic::DEVICES, "Import hosts from ~/.ssh/config", Some("every Host that is not a Device yet"), None, "start-import-ssh", move || {
+            entry(Lucide::Terminal, "Quick Connect…", Some("user@host:/var/log/app.log — in the Open picker"), Some(key_label("mod+shift+o")), "start-quick-connect", move || crate::more_cmds::quick_connect(w)),
+            entry(Lucide::Server, "Import hosts from ~/.ssh/config", Some("every Host that is not a Device yet"), None, "start-import-ssh", move || {
                 w.left.set(Some(LeftPanel::Devices));
                 crate::devices::import_ssh_config(w)
             }),
-            entry(ic::PLUS, "Add Device…", Some("SSH, ADB or Browser"), None, "start-add-device", move || crate::devices::add_device(w)),
+            entry(Lucide::Plus, "Add Device…", Some("SSH, ADB or Browser"), None, "start-add-device", move || crate::devices::add_device(w)),
         ],
     );
     let more = section(
         "MORE",
         vec![
-            entry(ic::PALETTE, "Command Palette", None, Some(key_label("mod+k")), "start-palette", move || crate::palette_ui::open(w)),
-            entry(ic::GEAR, "Settings", None, Some(key_label("mod+,")), "start-settings", move || w.show_page(Page::Settings)),
+            entry(Lucide::TextSearch, "Command Palette", None, Some(key_label("mod+k")), "start-palette", move || crate::palette_ui::open(w)),
+            entry(Lucide::Settings, "Settings", None, Some(key_label("mod+,")), "start-settings", move || w.show_page(Page::Settings)),
         ],
     );
     view()

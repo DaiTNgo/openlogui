@@ -17,6 +17,7 @@
 //!
 //! Entry point for others: [`follower_counts`].
 
+use nsh_icon_lucide::Lucide;
 use crate::formats;
 use crate::hl_template::{FormatKey, Template, TemplateId};
 use crate::hl_template_store as store;
@@ -322,7 +323,7 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
                         .label("Show the rules")
                         .test_id(&format!("tpl-open-{id}"))
                         .on_press(toggle)
-                        .child(dynamic(move || icon(if is_open() { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_SM).text_color(rgb(pal::MUTED.get())))),
+                        .child(dynamic(move || icon(if is_open() { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_SM).text_color(rgb(pal::MUTED.get())))),
                 )
                 .child(view().flex_row().items_center().flex_1().min_w(px(0.0)).child(name_part))
                 .child(ui(summary).text_xs().text_color(rgb(pal::HINT.get())).test_id(&format!("tpl-summary-{id}")))

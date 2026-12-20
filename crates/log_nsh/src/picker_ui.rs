@@ -4,6 +4,7 @@
 //! Options (⌘.) lays the same choices out, with the rarer ones: names, the
 //! folder and files apart, rotated files, a command instead.
 
+use nsh_icon_lucide::Lucide;
 use crate::device::SignIn;
 use crate::kit::*;
 use crate::picker::{self, Recent, Verb};
@@ -621,7 +622,7 @@ pub fn pop_menu(w: Ws, which: &'static str, left: f32, id: &str, items: Vec<Opt>
             .gap_2()
             .px_2p5()
             .test_id(&o.id)
-            .child(if o.on { view().w(px(size::ICON_SM)).child(icon(ic::CHECK, size::ICON_SM).text_color(rgb(pal::ACCENT.get()))) } else { view().w(px(size::ICON_SM)) })
+            .child(if o.on { view().w(px(size::ICON_SM)).child(icon(Lucide::Check, size::ICON_SM).text_color(rgb(pal::ACCENT.get()))) } else { view().w(px(size::ICON_SM)) })
             .child(ui(o.label.clone()).text_xs().text_color(rgb(if o.ok { pal::FG.get() } else { pal::GHOST.get() })))
             .child(ui(o.hint.clone()).flex_1().truncate().text_xs().text_color(rgb(pal::FAINT.get())));
         m = m.child(if o.ok {
@@ -717,7 +718,7 @@ pub fn options_button(w: Ws) -> View {
             adv.set(!adv.get_untracked());
             w.pk.opt.pop.set(None);
         })
-        .child(icon(ic::OPTIONS, OPTIONS_ICON).text_color(rgb(if on { pal::ACCENT.get() } else { pal::FG2.get() })))
+        .child(icon(Lucide::SlidersHorizontal, OPTIONS_ICON).text_color(rgb(if on { pal::ACCENT.get() } else { pal::FG2.get() })))
         .child(ui("Options").text_xs().text_color(rgb(if on { pal::ACCENT.get() } else { pal::FG2.get() })))
 }
 
@@ -959,7 +960,7 @@ fn file_row(w: Ws, glyph: nsh_icon::Icon, name: String, tip: String, size: u64, 
         .bg(rgb(if on { pal::SELECTED.get() } else { pal::BG.get() }))
         .opacity(if ok { 1.0 } else { 0.5 })
         .test_id(&id)
-        .child(checkbox(on, size::ICON, pal::ACCENT.get(), ic::CHECK))
+        .child(checkbox(on, size::ICON, pal::ACCENT.get(), Lucide::Check))
         .child(icon(glyph, size::ICON).text_color(rgb(pal::HINT.get())))
         .child(mono(name).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(pal::FG.get())))
         .child(mono(log_core::units::format_bytes(size)).flex_none().text_xs().text_color(rgb(pal::FAINT.get())));
@@ -1000,7 +1001,7 @@ fn local_list(w: Ws) -> View {
             for e in entries {
                 if e.is_dir {
                     let into = format!("{}/", picker::tilde(&e.path).trim_end_matches('/'));
-                    v = v.child(row(ic::FOLDER, pal::HINT.get(), format!("{}/", e.name), String::new(), String::new()).test_id(&format!("pk-dir-{}", e.name)).on_press(move || nav(w, into.clone())));
+                    v = v.child(row(Lucide::Folder, pal::HINT.get(), format!("{}/", e.name), String::new(), String::new()).test_id(&format!("pk-dir-{}", e.name)).on_press(move || nav(w, into.clone())));
                     continue;
                 }
                 let archive = is_archive_name(&e.name);
@@ -1022,7 +1023,7 @@ fn local_list(w: Ws) -> View {
                     (true, false) => "An archive: opens its file".to_string(),
                     _ => String::new(),
                 };
-                let file = file_row(w, if archive { ic::ZIP } else { ic::FILE }, e.name.clone(), sub, e.size, on, !(follow && archive), format!("pk-file-{}", e.name), tick);
+                let file = file_row(w, if archive { Lucide::FileArchive } else { Lucide::File }, e.name.clone(), sub, e.size, on, !(follow && archive), format!("pk-file-{}", e.name), tick);
                 if !(archive && holds_many(&e.name)) || follow {
                     // The chevron's slot, empty: sizes line up with an archive's (ticket 20).
                     v = v.child(view().flex_row().items_center().child(file.flex_1()).child(trail()));
@@ -1064,7 +1065,7 @@ fn local_list(w: Ws) -> View {
                                     });
                                 });
                             })
-                            .child(icon(if is_open { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_SM).text_color(rgb(pal::HINT.get()))),
+                            .child(icon(if is_open { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_SM).text_color(rgb(pal::HINT.get()))),
                     ),
                 );
                 match opened {
@@ -1085,7 +1086,7 @@ fn local_list(w: Ws) -> View {
                                 }
                                 o.entries.set(t);
                             };
-                            v = v.child(view().flex_row().items_center().pl_5().child(file_row(w, ic::FILE, entry.clone(), String::new(), size, on, true, format!("pk-entry-{entry}"), tick).flex_1()).child(trail()));
+                            v = v.child(view().flex_row().items_center().pl_5().child(file_row(w, Lucide::File, entry.clone(), String::new(), size, on, true, format!("pk-entry-{entry}"), tick).flex_1()).child(trail()));
                         }
                     }
                 }
@@ -1154,12 +1155,12 @@ fn start_list(w: Ws) -> View {
         view()
             .child(head(crate::os_words::this_computer_here().into()))
             .child(view().px_3p5().py_1().child(switch))
-            .child(row(ic::TERMINAL, pal::HINT.get(), "Terminal…".into(), "a shell in a new Log Space: what its commands print is the log".into(), String::new()).test_id("pk-terminal").on_press(move || {
+            .child(row(Lucide::Terminal, pal::HINT.get(), "Terminal…".into(), "a shell in a new Log Space: what its commands print is the log".into(), String::new()).test_id("pk-terminal").on_press(move || {
                 w.close_picker();
                 crate::live::terminal::make(w);
             }))
-            .child(row(ic::BROWSER, pal::HINT.get(), "Follow a browser…".into(), "the console of a web app in Chrome or Edge".into(), String::new()).test_id("pk-follow-browser").on_press(move || crate::follow_browser::open_dialog(w)))
-            .child(row(ic::COMPUTER, pal::HINT.get(), crate::os_words::browse_label_here(), "the system's open dialog".into(), String::new()).test_id("pk-browse").on_press(move || w.browse_mac()))
+            .child(row(Lucide::Globe, pal::HINT.get(), "Follow a browser…".into(), "the console of a web app in Chrome or Edge".into(), String::new()).test_id("pk-follow-browser").on_press(move || crate::follow_browser::open_dialog(w)))
+            .child(row(Lucide::Monitor, pal::HINT.get(), crate::os_words::browse_label_here(), "the system's open dialog".into(), String::new()).test_id("pk-browse").on_press(move || w.browse_mac()))
     };
     let rec = recent.get();
     if !rec.is_empty() {
@@ -1167,10 +1168,10 @@ fn start_list(w: Ws) -> View {
         let now = picker::now();
         for (i, r) in rec.into_iter().enumerate() {
             let glyph = match (&r.device, &r.glob, r.paths.len()) {
-                (_, Some(_), _) => ic::GLOB,
-                (Some(_), None, _) => ic::DEVICES,
-                (None, None, 1) => if is_archive_name(&r.paths[0].to_string_lossy()) { ic::ZIP } else { ic::FILE },
-                _ => ic::STATIC,
+                (_, Some(_), _) => Lucide::Asterisk,
+                (Some(_), None, _) => Lucide::Server,
+                (None, None, 1) => if is_archive_name(&r.paths[0].to_string_lossy()) { Lucide::FileArchive } else { Lucide::File },
+                _ => Lucide::Archive,
             };
             let name = match (r.glob_name(), r.paths.as_slice()) {
                 (Some(g), _) => g.to_string(),
@@ -1205,12 +1206,12 @@ fn start_list(w: Ws) -> View {
     let n = devs.len();
     for d in devs.into_iter().take(if all { usize::MAX } else { 4 }) {
         let typed = format!("{}:", d.name);
-        v = v.child(row(ic::DEVICES, pal::HINT.get(), d.name.clone(), d.full(), String::new()).test_id(&format!("pk-dev-{}", d.name)).on_press(move || nav(w, typed.clone())));
+        v = v.child(row(Lucide::Server, pal::HINT.get(), d.name.clone(), d.full(), String::new()).test_id(&format!("pk-dev-{}", d.name)).on_press(move || nav(w, typed.clone())));
     }
     if !all && n > 4 {
-        v = v.child(row(ic::DEVICES, pal::GHOST.get(), format!("+{} more", n - 4), String::new(), String::new()).test_id("pk-dev-more").on_press(move || o.more_devs.set(true)));
+        v = v.child(row(Lucide::Server, pal::GHOST.get(), format!("+{} more", n - 4), String::new(), String::new()).test_id("pk-dev-more").on_press(move || o.more_devs.set(true)));
     }
-    v = v.child(row(ic::PLUS, pal::HINT.get(), "Quick Connect…".into(), "a server that is no Device yet".into(), crate::palette_ui::key_label("mod+shift+o")).test_id("pk-quick").on_press(move || {
+    v = v.child(row(Lucide::Plus, pal::HINT.get(), "Quick Connect…".into(), "a server that is no Device yet".into(), crate::palette_ui::key_label("mod+shift+o")).test_id("pk-quick").on_press(move || {
         o.quick.set(true);
         pk_field.focus();
     }));
@@ -1265,7 +1266,7 @@ fn up_name(up: &str) -> String {
 /// named on the right. None at `~/` or `/`, or when no folder is listed.
 pub fn up_row(w: Ws) -> Option<View> {
     let up = untracked(|| up_of(w, &w.pk.q.get_untracked()))?;
-    Some(row(ic::UP, pal::FAINT.get(), "..".into(), String::new(), up_name(&up)).label("Up to the folder holding this one").test_id("pk-up").on_press(move || go_up(w)))
+    Some(row(Lucide::ArrowUp, pal::FAINT.get(), "..".into(), String::new(), up_name(&up)).label("Up to the folder holding this one").test_id("pk-up").on_press(move || go_up(w)))
 }
 
 /// Up (⌘↑, the `..` row): to the folder holding the one listed. Back comes here again.
@@ -1312,12 +1313,12 @@ fn quick_list(w: Ws, q: &str) -> View {
     let mut v = view().py_1().child(head("Quick Connect".into()));
     if !is_quick(w, q) {
         // The "Connect to" row keeps its place while the server is typed (ticket 20).
-        v = v.child(row(ic::DEVICES, pal::GHOST.get(), "Connect to user@host".into(), String::new(), String::new()).test_id("pk-quick-go-off"));
+        v = v.child(row(Lucide::Server, pal::GHOST.get(), "Connect to user@host".into(), String::new(), String::new()).test_id("pk-quick-go-off"));
     } else {
         let (who, host, port, _) = quick_parts(q);
         let typed = q.trim().to_string();
         v = v.child(
-            row(ic::DEVICES, pal::HINT.get(), format!("Connect to {who}"), String::new(), format!("port {port}"))
+            row(Lucide::Server, pal::HINT.get(), format!("Connect to {who}"), String::new(), format!("port {port}"))
                 .bg(rgb(pal::SELECTED.get()))
                 .test_id("pk-quick-go")
                 .on_press(move || quick_go(w, &typed)),
@@ -1325,7 +1326,7 @@ fn quick_list(w: Ws, q: &str) -> View {
         // A saved Device on the same host: maybe that one was meant.
         for d in w.dev.list.get().into_iter().filter(|d| d.host == host) {
             let n = d.name.clone();
-            v = v.child(row(ic::DEVICES, pal::HINT.get(), d.full(), format!("saved as {}", d.name), String::new()).test_id(&format!("pk-mean-{n}")).on_press(move || {
+            v = v.child(row(Lucide::Server, pal::HINT.get(), d.full(), format!("saved as {}", d.name), String::new()).test_id(&format!("pk-mean-{n}")).on_press(move || {
                 o.quick.set(false);
                 nav(w, format!("{n}:"));
             }));
@@ -1478,7 +1479,7 @@ fn field_bar(w: Ws) -> View {
                 .border_color(rgb(pal::LINE.get()))
                 .bg(rgb(pal::BG.get()))
                 .label("Back")
-                .child(icon(ic::NAV_BACK, size::ICON).text_color(rgb(pal::FG2.get())))
+                .child(icon(Lucide::ArrowLeft, size::ICON).text_color(rgb(pal::FG2.get())))
                 .child(ui("Back").text_xs().text_color(rgb(pal::FG2.get())));
             if can {
                 b.cursor_pointer().hover_bg().test_id("pk-back").on_press(move || go_back(w))
