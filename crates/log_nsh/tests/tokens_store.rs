@@ -203,3 +203,27 @@ fn user_files_in_both_formats_and_a_broken_one() {
     assert_eq!(c.shadowed, [("One".to_string(), "e_shadow.json".to_string())]);
     assert!(c.ignored.iter().any(|(f, _)| f == "a_nsh.json"), "{:?}", c.ignored);
 }
+
+/// A user nsh file that sets only `background` and `primary` in `light`: every name resolves in both halves
+/// (the rest is log_nsh's same half; a name set in one half is the other's too).
+#[test]
+fn a_sparse_user_file_is_applied_over_log_nsh() {
+    use log_nsh::themes::Catalog;
+    let dir = std::env::temp_dir().join(format!("themes-sparse-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("sparse.json"), r##"{"name":"Sparse","cssVars":{"light":{"background":"#112233","primary":"#445566"}}}"##).unwrap();
+    let c = Catalog::load(Some(&dir));
+    std::fs::remove_dir_all(&dir).unwrap();
+    let f = c.family("Sparse").unwrap();
+    let t = f.default_tokens();
+    let base = c.family("log_nsh").unwrap().default_tokens();
+    let h = |t: &Tokens, n: &str, dark| read(t, n, dark, n.starts_with("backdrop"));
+    for n in tokens::all_names() {
+        assert!(t.color(&n).is_some(), "{n} unset");
+    }
+    assert_eq!((h(&t, "background", false), h(&t, "background", true)), (0x112233, 0x112233));
+    assert_eq!(h(&t, "primary", true), 0x445566);
+    for n in ["syn-key", "scroll-thumb", "foreground", "backdrop"] {
+        assert_eq!((h(&t, n, false), h(&t, n, true)), (h(&base, n, false), h(&base, n, true)), "{n}");
+    }
+}

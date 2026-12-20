@@ -117,7 +117,7 @@ fn same(a: AdaptiveColor, b: AdaptiveColor, light: bool, dark: bool) -> bool {
 
 /// Reads `json` back and compares every color with `to_tokens`' (bit-exact RGBA). Returns how many it compared.
 fn verify(f: &Fam, json: &str) -> usize {
-    let (fam, ignored) = parse_nsh(json, &ThemeSource::BuiltIn).unwrap_or_else(|e| panic!("{}: {e}", f.name));
+    let (fam, ignored) = parse_nsh(json, &ThemeSource::BuiltIn, None).unwrap_or_else(|e| panic!("{}: {e}", f.name));
     assert!(ignored.is_empty(), "{}: nsh ignored {ignored:?}", f.name);
     assert_eq!(fam.name, f.name);
     let want_sides = match (f.light.is_empty(), f.dark.is_empty()) {
