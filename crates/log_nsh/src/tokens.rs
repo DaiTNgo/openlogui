@@ -205,7 +205,8 @@ macro_rules! app_tokens {
         };
 
         /// The app's own color tokens as methods of `nsh_base::Theme`, so `theme().syn_key()` reads like
-        /// `theme().primary`. A token no Theme sets panics at the read (the loader's `fill` sets them all).
+        /// `theme().primary`. A token the Theme in use does not set reads the built-in value (never a panic before the first
+        /// `set_tokens` lands); a name in no theme file at all panics (a typo, caught by the tests).
         /// `selection` stays `theme().selection()` (nsh's); the indexed families take their index.
         pub trait AppTheme {
             $(fn $m(&self) -> AdaptiveColor;)*
@@ -219,8 +220,13 @@ macro_rules! app_tokens {
             fn field_fg(&self, i: usize) -> AdaptiveColor;
         }
 
+        /// A token the Theme in use does not set reads the built-in log_nsh value (the first build of the window
+        /// comes before `set_tokens` lands, with nsh's default theme). Only a name no theme file has is a bug.
         fn token(theme: &nsh_base::Theme, name: &str) -> AdaptiveColor {
-            theme.color(name).unwrap_or_else(|| panic!("theme token {name:?} is not set"))
+            theme
+                .color(name)
+                .or_else(|| crate::themes::builtin_tokens().color(name))
+                .unwrap_or_else(|| panic!("theme token {name:?} is in no theme file, not even the built-in one"))
         }
 
         impl AppTheme for nsh_base::Theme {
@@ -354,14 +360,20 @@ impl Palette {
         u32::from(Rgba::from(if self.dark { c.dark } else { c.light })) >> 8
     }
 
-    /// The color named `name` as `0xRRGGBB` (`backdrop*`: `0xRRGGBBAA`), in this appearance. A name no Theme
-    /// sets is a `debug_assert` failure in debug builds and `0xFF00FF` in release.
+    /// The Tokens' color `name`, else the built-in log_nsh one (see [`crate::themes::builtin_tokens`]).
+    fn lookup(&self, name: &str) -> Option<AdaptiveColor> {
+        self.tokens.color(name).or_else(|| crate::themes::builtin_tokens().color(name))
+    }
+
+    /// The color named `name` as `0xRRGGBB` (`backdrop*`: `0xRRGGBBAA`), in this appearance. A name the Theme does not
+    /// set reads the built-in value; a name in no theme file is a `debug_assert` failure in debug builds and
+    /// `0xFF00FF` in release.
     pub fn color(&self, name: &str) -> u32 {
-        match self.tokens.color(name) {
+        match self.lookup(name) {
             Some(c) if name.starts_with("backdrop") => u32::from(Rgba::from(if self.dark { c.dark } else { c.light })),
             Some(c) => self.resolve(c),
             None => {
-                debug_assert!(self.tokens.color(PROBE).is_none(), "no color token {name:?} (a name no Theme sets)");
+                debug_assert!(false, "no color token {name:?} (in no theme file)");
                 0xFF00FF
             }
         }
@@ -369,8 +381,8 @@ impl Palette {
 
     /// The color named `name` as an `AdaptiveColor`, for the pure blends of `colors.rs`.
     pub fn adaptive(&self, name: &str) -> AdaptiveColor {
-        self.tokens.color(name).unwrap_or_else(|| {
-            debug_assert!(self.tokens.color(PROBE).is_none(), "no color token {name:?} (a name no Theme sets)");
+        self.lookup(name).unwrap_or_else(|| {
+            debug_assert!(false, "no color token {name:?} (in no theme file)");
             AdaptiveColor::rgb(0xFF00FF, 0xFF00FF)
         })
     }
@@ -416,6 +428,33 @@ named! {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The first build of the window comes before `set_tokens` lands: with nsh's default theme, which has none of the
+    /// app's own tokens, every read of `AppTheme` (and of `Palette`) gives the built-in log_nsh color and never panics.
+    #[test]
+    fn every_app_token_reads_before_a_theme_lands() {
+        let default = nsh_base::Theme::default();
+        let builtin = crate::themes::builtin_tokens();
+        let mut missing_in_default = 0;
+        for (_, name) in APP_TOKENS {
+            if default.color(name).is_none() {
+                missing_in_default += 1;
+            }
+            assert_eq!(token(&default, name), builtin.color(name).expect(name), "{name}");
+        }
+        assert!(missing_in_default > 40, "the fixture is nsh's default theme, which lacks the app's tokens ({missing_in_default})");
+        for i in 0..16 {
+            let _ = (default.ansi(i), default.ansi_bg(i));
+        }
+        for i in 0..FIELDS {
+            let _ = (default.field_bg(i), default.field_fg(i));
+        }
+        // Off the engine thread: the same Tokens as a value.
+        let p = Palette { tokens: Arc::new(nsh_base::Theme::default().into_tokens()), dark: false };
+        for (_, name) in APP_TOKENS {
+            let _ = (p.color(name), p.adaptive(name));
+        }
+    }
 
     /// nsh's default theme has every shadcn name but none of the app's own: it must not count as "the Theme landed"
     /// (the first build of the window happens before `set_tokens` lands, with exactly these Tokens).

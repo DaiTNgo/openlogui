@@ -129,6 +129,20 @@ impl Family {
     }
 }
 
+/// The built-in log_nsh Theme's Tokens (both halves), parsed once. The app's own tokens (`syn-key`, `ghost`, ...) are
+/// not in nsh's default theme, and `set_tokens` lands after the window's first build: an app token the Tokens in use
+/// do not set reads this value (`AppTheme`, `Palette`), so a read never fails and nothing has to check first.
+pub fn builtin_tokens() -> &'static Tokens {
+    static TOKENS: std::sync::OnceLock<Tokens> = std::sync::OnceLock::new();
+    TOKENS.get_or_init(|| {
+        let (file, json) = BUILT_IN[0];
+        match parse_nsh(json, &ThemeSource::BuiltIn, None) {
+            Ok((family, _)) => family.default_tokens(),
+            Err(why) => panic!("built-in theme file {file}: {why}"),
+        }
+    })
+}
+
 /// Every theme on offer, with what went wrong reading the user's files.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Catalog {
