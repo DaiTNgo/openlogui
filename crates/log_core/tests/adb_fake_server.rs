@@ -1041,7 +1041,7 @@ async fn a_kernel_buffer_the_device_has_is_read_and_its_lines_are_kept_whatever_
 }
 
 #[tokio::test]
-async fn a_kernel_buffer_the_device_lacks_is_left_out_and_sources_says_so() {
+async fn a_kernel_buffer_the_device_lacks_is_left_out_with_no_break() {
     let (rows, wire) = kernel_stream();
     let (server, asked) = fake_phone(kernel_phone(false, "", wire)).await;
     let handle = kernel_logcat_source(server);
@@ -1051,9 +1051,8 @@ async fn a_kernel_buffer_the_device_lacks_is_left_out_and_sources_says_so() {
     assert!(asked.lock().unwrap().iter().any(|c| c.ends_with("logcat -g -b kernel")), "{asked:?}");
     let first = first_logcat(&asked);
     assert!(first.contains(" -b main,system,crash ") && !first.contains("kernel"), "{first}");
-    let notes: Vec<&String> = events.iter().filter_map(|e| if let SourceEvent::Problem(p) = e { Some(p) } else { None }).collect();
-    assert_eq!(notes.len(), 1, "{events:?}");
-    assert!(notes[0].starts_with("emu keeps no kernel log"), "{notes:?}");
+    // No Break: no lines are missing. Sources says it from what the Device read at connect.
+    assert!(!events.iter().any(|e| matches!(e, SourceEvent::Problem(_))), "{events:?}");
     // Only the app's lines come: with no kernel buffer, uid 0 lines are no app's.
     assert!(!appended(&events).contains(&rows[2].stored()), "{events:?}");
     assert!(appended(&events).contains(&rows[0].stored()), "{events:?}");

@@ -101,8 +101,6 @@ struct Planned {
     filter: Option<LogcatFilter>,
     /// Android 6 and older: the processes are asked for again every 2 s.
     ticker: Option<tokio::time::Interval>,
-    /// Said in Sources: `kernel` was left out, the device has no such buffer.
-    note: Option<String>,
 }
 
 impl Drop for AdbSession {
@@ -131,15 +129,14 @@ impl AdbSession {
             let st = self.logcat.lock().unwrap();
             (st.logcat && command.starts_with("logcat "), st.wanted.clone(), st.resolved.clone(), st.legacy, st.advanced.clone())
         };
-        let as_written = |command: &str| Planned { command: command.to_string(), filter: None, ticker: None, note: None };
+        let as_written = |command: &str| Planned { command: command.to_string(), filter: None, ticker: None };
         if !logcat {
             return Ok(as_written(command));
         }
         // The kernel buffer is read only when the device has one.
-        let (command, note) = self.without_missing_kernel(command).await?;
+        let command = self.without_missing_kernel(command).await?;
         let command = command.as_str();
         let reads_kernel = logcat_reads_kernel(command);
-        let as_written = |command: &str| Planned { note: note.clone(), ..as_written(command) };
         let without_uid = |command: &str| command.replacen(" -v uid", "", 1);
         let packages = AppSet::new(wanted).packages().to_vec();
         // Lines with no pid (layouts tag and raw) cannot be told by app: the
@@ -180,32 +177,29 @@ impl AdbSession {
             t
         });
         let command = if legacy { without_uid(command) } else { command.to_string() };
-        Ok(Planned { command, filter: Some(LogcatFilter::with_layout(apps, !legacy, advanced.layout)), ticker, note })
+        Ok(Planned { command, filter: Some(LogcatFilter::with_layout(apps, !legacy, advanced.layout)), ticker })
     }
 
     /// `command` as it can run here: when it reads the kernel buffer and the
-    /// device has none, the buffer is dropped and the note says so. Asked
-    /// once per session (`logcat -g -b kernel`: present when it exits 0 and
-    /// says nothing on stderr; spike 10.1 says how a missing one shows).
-    async fn without_missing_kernel(&self, command: &str) -> Result<(String, Option<String>), AdbError> {
+    /// device has none, the buffer is dropped. Asked once per session
+    /// (`Output::has_kernel_buffer`; spike 10.1 says how a missing one shows).
+    /// Sources says so from what the Device read when it connected, not from
+    /// here: a Break would mean lines are missing, and none are.
+    async fn without_missing_kernel(&self, command: &str) -> Result<String, AdbError> {
         if !logcat_reads_kernel(command) {
-            return Ok((command.to_string(), None));
+            return Ok(command.to_string());
         }
         let known = self.logcat.lock().unwrap().kernel;
         let has = match known {
             Some(has) => has,
             None => {
                 let out = self.run("logcat -g -b kernel").await?;
-                let has = out.status == Some(0) && out.stderr.is_empty() && !out.stdout.is_empty();
+                let has = out.has_kernel_buffer();
                 self.logcat.lock().unwrap().kernel = Some(has);
                 has
             }
         };
-        if has {
-            return Ok((command.to_string(), None));
-        }
-        let note = format!("{} keeps no kernel log: the device has no kernel buffer, so it is not read", self.name);
-        Ok((logcat_without_kernel(command), Some(note)))
+        Ok(if has { command.to_string() } else { logcat_without_kernel(command) })
     }
 
     /// The Run failed to start: when the device or the server is gone, say
@@ -230,8 +224,6 @@ pub struct AdbRun {
     ticker: Option<tokio::time::Interval>,
     /// The exit that waits for the last line the filter gave.
     pending_exit: Option<Option<u32>>,
-    /// Said once in Sources (`CommandRun::note`).
-    note: Option<String>,
 }
 
 /// The device to ask for its processes again.
@@ -310,10 +302,6 @@ impl CommandRun for AdbRun {
     fn processes(&mut self) -> Option<Vec<(u32, String)>> {
         self.filter.as_mut()?.take_processes()
     }
-
-    fn note(&mut self) -> Option<String> {
-        self.note.take()
-    }
 }
 
 impl CommandSession for AdbSession {
@@ -336,7 +324,6 @@ impl CommandSession for AdbSession {
                     poll,
                     ticker: planned.ticker,
                     pending_exit: None,
-                    note: planned.note,
                 })
             }
             Err(e) => Err(self.failed(e)),

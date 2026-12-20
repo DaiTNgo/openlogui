@@ -84,12 +84,6 @@ pub(crate) trait CommandRun {
     fn processes(&mut self) -> Option<Vec<(u32, String)>> {
         None
     }
-    /// What the source changed in this Run that the user should read in
-    /// Sources (a buffer left out because the device has none): taken once,
-    /// sent as a `SourceEvent::Problem`.
-    fn note(&mut self) -> Option<String> {
-        None
-    }
 }
 
 impl CommandSession for RemoteSession {
@@ -546,9 +540,6 @@ impl Runner {
             };
             events.push(SourceEvent::Run { command: start.command.clone() });
             events.push(SourceEvent::Status(SourceStatus::Live));
-            if let Some(note) = stream.note() {
-                events.push(SourceEvent::Problem(note));
-            }
             match stream.processes() {
                 Some(list) => {
                     st.listed = true;

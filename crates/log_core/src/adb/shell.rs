@@ -233,6 +233,18 @@ impl Output {
     pub fn stdout_text(&self) -> String {
         String::from_utf8_lossy(&self.stdout).into_owned()
     }
+
+    /// What `logcat -g -b kernel` printed says the device has a kernel buffer:
+    /// it exits 0 and prints its size. A phone that keeps none fails (many
+    /// sold to the public: `ro.logd.kernel` is off). With shell v1 there is no
+    /// exit status, so the size line is what tells.
+    pub fn has_kernel_buffer(&self) -> bool {
+        match self.status {
+            Some(0) => self.stderr.is_empty() && !self.stdout.is_empty(),
+            Some(_) => false,
+            None => self.stdout_text().contains("ring buffer"),
+        }
+    }
 }
 
 /// Runs a short command to its end.

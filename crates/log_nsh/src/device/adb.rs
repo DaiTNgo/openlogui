@@ -388,13 +388,13 @@ impl Remote for AdbRemote {
                 // The device read its clock about halfway through the round trip.
                 let mid = (asked + now_ms()) / 2;
                 // Whether the device has a kernel buffer (decision 16): its size is told when it does.
-                let kernel = s.run("logcat -g -b kernel 2>&1").await.ok().map(|o| o.stdout_text());
+                let kernel = s.run("logcat -g -b kernel").await.ok().map(|o| o.has_kernel_buffer());
                 Ok::<_, log_core::remote::ConnectError>((s, ms, out, mid, feats, kernel))
             });
             match result {
                 Ok((s, ms, out, mid, feats, kernel)) => {
                     let mut i = AdbInfo { reach: s.found.reach.label().to_string(), v2: s.v2, ..Default::default() };
-                    i.kernel_buffer = kernel.map(|t| t.contains("ring buffer"));
+                    i.kernel_buffer = kernel;
                     if let Some(out) = out {
                         let text = out.stdout_text();
                         let mut lines = text.lines();
