@@ -121,7 +121,7 @@ fn footer(w: Ws, name: String) -> View {
         .child(btn(DPanel::Files, ic::FOLDER, format!("Files  {}", crate::palette_ui::key_label("mod+alt+1")), "dev-panel-files"))
         .child(btn(DPanel::Transfers, ic::TRANSFERS, format!("Transfers  {}", crate::palette_ui::key_label("mod+alt+2")), "dev-panel-transfers"))
         .child(spacer())
-        .child(bar_btn(ic::RIGHT_DOCK, format!("Hide the right dock  {}", crate::palette_ui::key_label("mod+alt+b")), "dev-hide-dock", || true, move || devs.update(&n, |rt| rt.dock = false)))
+        .child(bar_btn(ic::FILES_DOCK, format!("Hide the right dock  {}", crate::palette_ui::key_label("mod+alt+b")), "dev-hide-dock", || true, move || devs.update(&n, |rt| rt.dock = false)))
 }
 
 /// A `file:` URL of a drop, as a path of this computer.
@@ -347,7 +347,7 @@ fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             // Switch to Wi-Fi: only while the phone is connected over USB (it is also in Settings).
             .child(if adb && super::settings::connected_over_usb(w, &n) {
                 let nw = n.clone();
-                tool_text(ic::LINK, "Switch to Wi-Fi", "Switch to Wi-Fi: puts the phone on TCP port 5555 and moves this Device to its Wi-Fi address, so you can unplug it. The channel is not encrypted; Pair with code or QR code (Settings) is the encrypted way on Android 11 and newer".to_string(), "dev-wifi", true, move || switch_to_wifi(w, &nw))
+                tool_text(ic::WIFI, "Switch to Wi-Fi", "Switch to Wi-Fi: puts the phone on TCP port 5555 and moves this Device to its Wi-Fi address, so you can unplug it. The channel is not encrypted; Pair with code or QR code (Settings) is the encrypted way on Android 11 and newer".to_string(), "dev-wifi", true, move || switch_to_wifi(w, &nw))
             } else {
                 view()
             })

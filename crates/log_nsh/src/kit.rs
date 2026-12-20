@@ -174,6 +174,8 @@ pub(crate) mod ic {
     pub const FILTER: &str = "M2 3h12l-4.5 5.5V13l-3-1.5V8.5z";
     pub const COLUMNS: &str = "M2 3h12v10H2z M6 3v10 M10 3v10";
     pub const RIGHT_DOCK: &str = "M2 3h12v10H2z M10 3v10";
+    /// A box with a right strip holding two arrows: the Device tab's Files and Transfers dock.
+    pub const FILES_DOCK: &str = "M2 3h12v10H2z M10 3v10 M11.2 11V6 M10.2 7l1-1 1 1 M12.8 6v5 M11.8 10l1 1 1-1";
     /// Two panes side by side (Compare).
     pub const COMPARE: &str = "M2 3h5v10H2z M9 3h5v10H9z";
     /// The Bottom View: a window with its lower part marked.
@@ -182,7 +184,8 @@ pub(crate) mod ic {
     pub const TERMINAL: &str = "M3 4.5l3 3.5-3 3.5 M8 11.5h5";
     /// A shell in a folder: Open in Shell.
     pub const SHELL_HERE: &str = "M2 4.5h4.2l1.5 1.6H14v6.4H2z M5.5 8l1.75 1.25L5.5 10.5 M8.5 10.5h2.5";
-    pub const FOLLOW_CWD: &str = "M2 3h12v10H2z M4.5 6l2 2-2 2 M8 10.5h3.5";
+    /// A folder joined by a link to a prompt: Files follows the Shell's folder.
+    pub const FOLLOW_CWD: &str = "M2 2.5h3.5l1 1.2H10v3.8H2z M4 7.5v4.5h3 M8.5 10l2 2-2 2 M12 14h2.5";
     /// Curly braces: the pretty-printed view.
     pub const PRETTY_ICON: &str = "M5.5 3H4v3.5L2.5 8 4 9.5V13h1.5 M10.5 3H12v3.5L13.5 8 12 9.5V13h-1.5";
     /// Two panes: split the group.
@@ -206,6 +209,8 @@ pub(crate) mod ic {
     pub const REFRESH: &str = "M13 8a5 5 0 1 1-1.5-3.6 M13 2.5v3h-3";
     pub const NEW_FOLDER: &str = "M2 4.5h4.2l1.5 1.6H14v6.4H2z M8 7.5v3.5 M6.25 9.25h3.5";
     pub const NEW_FILE: &str = "M4 1.8h5.2L12 4.6v9.6H4z M9 1.8v3h3 M8 7.5v4.5 M5.75 9.75h4.5";
+    /// Arcs and a dot: Wi-Fi.
+    pub const WIFI: &str = "M2 6.5a8 8 0 0 1 12 0 M4.5 9a4.5 4.5 0 0 1 7 0 M8 12h.01";
     pub const LINK: &str = "M6.5 9.5l3-3 M7 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1 M9 11.5l-1 1a2.5 2.5 0 0 1-3.5-3.5l1-1";
     /// A tray with an arrow going up out of it: Export…
     pub const EXPORT_ICON: &str = "M8 10V2.5 M5.2 5.2 8 2.5l2.8 2.7 M3 9.5v4h10v-4";
@@ -214,8 +219,8 @@ pub(crate) mod ic {
     pub const TRANSFERS: &str = "M5 13V3 M2.5 5.5L5 3l2.5 2.5 M11 3v10 M8.5 10.5L11 13l2.5-2.5";
     /// An eye: Watch (a tab that reads on while another shows).
     pub const EYE: &str = "M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z M8 6a2 2 0 1 1 0 4a2 2 0 0 1 0-4z";
-    /// An eye: Show hidden files.
-    pub const HIDDEN: &str = "M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z M8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z";
+    /// A dashed file outline: Show hidden files.
+    pub const HIDDEN: &str = "M4 1.8h1.6 M7.4 1.8h1.8L10.4 3 M12 5v1.4 M12 8.4v1.6 M12 12v.2h-1.2 M9 14.2H7.4 M5.6 14.2H4v-1.4 M4 11V9.4 M4 7.4V5.8 M4 4V2.8";
     pub const DOTS: &str = "M3.5 8h.01 M8 8h.01 M12.5 8h.01";
     pub const GRIP: &str = "M6 4h.01 M10 4h.01 M6 8h.01 M10 8h.01 M6 12h.01 M10 12h.01";
 
@@ -1165,7 +1170,7 @@ mod tests {
     #[test]
     fn registry_has_no_duplicate_paths() {
         // Ticket 02 gives these their own pictures and empties the list.
-        let allowed = [("SPACES", "FOLDER"), ("TELNET", "FOLLOW_CWD")];
+        let allowed = [("SPACES", "FOLDER")];
         let icons = registry();
         assert!(icons.len() > 50, "the registry was not read");
         for (i, (a, pa)) in icons.iter().enumerate() {
