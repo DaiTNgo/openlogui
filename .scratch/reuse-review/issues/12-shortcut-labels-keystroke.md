@@ -1,0 +1,22 @@
+# 12: Shortcut labels from `Keystroke::label`
+
+**Type:** AFK. **Status:** ready-for-agent. **Blocked by:** None.
+
+log_core keymap.rs:221 has its own `Shortcut` parser (`cmd-shift-f`); palette_ui.rs:735 `stroke_of` converts to nsh `mod+…`, and `palette_keys` then parses again with `Keystroke::parse_with`. Labels are drawn by hand: palette_ui.rs:752-846 (`Mod`, `mods_label`, `key_name`, `shortcut_label`, `stroke_label`, `key_label`), 71 call sites; settings.rs:758 `shortcut_of` builds from `KeyEvent` by hand.
+
+nsh-core keymap.rs: `Keystroke::parse` :441, `parse_with` :448, `label(os, apple)` :654, `pressed` :642.
+
+**Owner decides** (see per-OS conventions decision 2026-12-18): nsh labels differ — order ⌃⌥⇧⌘ vs our ⌘ first, Enter ↩ vs ↵, Esc ⎋ vs "Esc", off-Mac `mod` = Win/Super unless `pressed(true)`. Either take nsh's labels (they are each OS's convention) or keep ours and record why. `keymap.json` keeps `cmd-` text (shared with log_gpui).
+
+- [ ] Decision; if adopted, one label path from `Keystroke`, the hand label code deleted
+
+## Decision (2026-12-20, owner: follow the widely adopted standard)
+
+Take nsh's labels: `Keystroke::label` follows Apple HIG (modifier order ⌃⌥⇧⌘, ↩ Return, ⎋ Esc, ⇥, ⌫) and the Windows/Linux convention (`Ctrl+Alt+Shift+K`, Enter, Esc). On Windows/Linux call `.pressed(true)` first so `mod` shows Ctrl, not Win/Super. This is each OS's own convention, so it matches the 2026-12-18 per-OS decision; today's ⌘-first order and ↵ are the mismatch.
+
+- Delete `Mod`, `mods_label`, `key_name`, `shortcut_label`, `stroke_label`, `key_label` (palette_ui.rs:752-846); one `kit::shortcut_label(stroke)` = `Keystroke::parse_with(..)?.pressed(!apple).label(os, apple)`.
+- Parse once: convert log_core `Shortcut` to nsh text at load (`stroke_of`), keep `keymap.json`'s `cmd-` text on disk (log_core is shared).
+- `settings.rs:758 shortcut_of` builds from `Keystroke::pressed`/KeyEvent through nsh, not by hand.
+- Tests that assert label text are updated to the new order.
+
+Type is now AFK.
