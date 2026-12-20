@@ -250,7 +250,7 @@ pub(crate) fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                         })),
                 )
                 .child(mono(move || SharedString::from(found.get())).text_xs().text_color(theme().hint()).test_id(&format!("set-{key}-found")))
-                .child(crate::devices::adb_server_ui::controls(w, std::rc::Rc::new(|| log_core::device::AdbHost::Local), "set-adb", refresh))
+                .child(crate::devices::adb_server::controls(w, std::rc::Rc::new(|| log_core::device::AdbHost::Local), "set-adb", refresh))
         }
         Kind::Choice { opts, .. } => segments(
             "Choice",

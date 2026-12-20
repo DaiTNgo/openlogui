@@ -667,7 +667,7 @@ impl Here {
             let live = in_log && crate::view::nav::shows_live(w);
             // The Terminal's commands only where there is a Terminal.
             let term = in_log && crate::terminal::has_terminal(w);
-            let log_terminal = in_log && crate::live::terminal_ui::is_here(w);
+            let log_terminal = in_log && crate::live::terminal_panel::is_here(w);
             return Here { shown, in_log, live, term, log_terminal };
         }
         // The user's View while an Agent Tab shows: kept in its Log Space, nothing runs on it.

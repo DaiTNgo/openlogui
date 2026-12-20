@@ -230,7 +230,7 @@ pub(super) fn connected(w: Ws, name: &str, ms: Option<u64>, shell: bool, was_los
         }
         // ADB: the apps of the device, for the App field of the Logcat row in its Files.
         if d.kind == Kind::Adb {
-            adb_tab::seed(w, &d);
+            adb_app::seed(w, &d);
         }
     }
     // Quiet, unless the Device's tab opened meanwhile.

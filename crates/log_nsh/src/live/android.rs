@@ -5,7 +5,7 @@
 //! and follows its Logcat into the picker's target.
 
 use nsh_icon_lucide::Lucide;
-use super::logcat_advanced_ui::{self as adv_ui, AdvState, Reads};
+use super::logcat_advanced::{self as adv_ui, AdvState, Reads};
 use log_core::device::{AdbHost, Device, Follow, Kind, LogcatSpec, Store};
 use crate::devices::Conn;
 use crate::kit::*;
@@ -195,7 +195,7 @@ pub fn with_kernel(buffers: &[String], kernel: bool) -> Vec<String> {
     if kernel {
         all.push("kernel".to_string());
     }
-    let ordered: Vec<String> = crate::devices::adb_tab::BUFFERS.iter().filter(|b| all.iter().any(|x| x == *b)).map(|s| s.to_string()).collect();
+    let ordered: Vec<String> = crate::devices::adb_app::BUFFERS.iter().filter(|b| all.iter().any(|x| x == *b)).map(|s| s.to_string()).collect();
     if ordered.iter().map(String::as_str).eq(log_core::device::adb::DEFAULT_BUFFERS) { Vec::new() } else { ordered }
 }
 

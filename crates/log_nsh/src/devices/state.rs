@@ -194,7 +194,7 @@ pub struct Rt {
     /// A Device Browser: the tabs its hub lists, what is ticked and typed.
     pub browser: browser::BrowserRt,
     /// An ADB Device: its Logcat and command as chosen in its tab.
-    pub adb: adb_tab::AdbRt,
+    pub adb: adb_app::AdbRt,
     /// Take bug report: Some while one is being taken or downloaded.
     pub bug: Option<bugreport::Bug>,
     /// Port Forward rules that are on, and what each is doing (read from the manager).

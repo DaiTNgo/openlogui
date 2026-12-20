@@ -4,7 +4,7 @@
 //! Logcat read again with the new values.
 
 use nsh_icon_lucide::Lucide;
-use super::logcat_advanced_ui::{self as adv_ui, AdvState, Reads};
+use super::logcat_advanced::{self as adv_ui, AdvState, Reads};
 use log_core::device::{Follow, LogcatSpec};
 use crate::kit::*;
 use nsh_base::theme;
@@ -58,7 +58,7 @@ fn ticked(buffers: &[String]) -> Vec<String> {
 /// What is typed, as a Logcat: buffers in their usual order (the defaults kept as none),
 /// the apps (`com.a, com.b`, separated by commas or spaces) as a list, and the Advanced options.
 pub fn spec_of(buffers: &[String], app: &str, advanced: LogcatAdvanced) -> LogcatSpec {
-    use crate::devices::adb_tab::BUFFERS;
+    use crate::devices::adb_app::BUFFERS;
     let ordered: Vec<String> = BUFFERS.iter().filter(|b| buffers.iter().any(|x| x == *b)).map(|s| s.to_string()).collect();
     let defaults = ticked(&[]);
     LogcatSpec { buffers: if ordered == defaults { Vec::new() } else { ordered }, packages: log_core::device::adb::parse_packages(app), advanced }
@@ -148,7 +148,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
         let ticks = dynamic(move || {
             let now = e.buffers.get();
             let mut row = view().flex_row().flex_wrap().gap_1p5().test_id("logcat-edit-buffers");
-            for b in crate::devices::adb_tab::BUFFERS {
+            for b in crate::devices::adb_app::BUFFERS {
                 let on = now.iter().any(|x| x == b);
                 let flip = press_of(move || {
                             e.error.set(None);
@@ -181,7 +181,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             _ => Vec::new(),
         });
         // The App field is greyed, never hidden, while the layout has no pid on its lines.
-        let app = adv_ui::app_greyed(e.adv, "logcat-edit-app", move || crate::devices::adb_tab::app_field(e.app, signal(listed.clone()), "logcat-edit-app", move |_s: String| e.error.set(None)));
+        let app = adv_ui::app_greyed(e.adv, "logcat-edit-app", move || crate::devices::adb_app::app_field(e.app, signal(listed.clone()), "logcat-edit-app", move |_s: String| e.error.set(None)));
         // The Advanced… part: folded unless the Logcat has options; "Runs:" is the command of the first Run.
         let window = super::limits(w).window.min(u32::MAX as usize) as u32;
         let advanced = adv_ui::part(

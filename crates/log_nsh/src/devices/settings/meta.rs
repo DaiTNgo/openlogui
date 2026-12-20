@@ -196,7 +196,7 @@ pub(super) fn save(w: Ws, name: &str) {
     }
     // Logcat defaults with an option refused, or apps with a layout that has no pid: not saved, and why.
     if d.kind == Kind::Adb {
-        if let Some(why) = crate::live::logcat_advanced_ui::blocked_by(&d.logcat_advanced, "", &d.apps()) {
+        if let Some(why) = crate::live::logcat_advanced::blocked_by(&d.logcat_advanced, "", &d.apps()) {
             return w.dev.form_error.set(Some(FormError { key: name.to_string(), text: why, field: None }));
         }
     }

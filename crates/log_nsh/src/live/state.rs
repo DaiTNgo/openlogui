@@ -207,13 +207,13 @@ pub struct Live {
     pub(crate) new_lines: Signal<HashSet<u64>>,
     /// The Sources panel of the log tab's top bar (`sources`).
     pub(in crate::live) sources: sources::SourcesState,
-    /// The Log Terminal's panel and button (`terminal_ui`).
-    pub(in crate::live) terminal: terminal_ui::TerminalUi,
+    /// The Log Terminal's panel and button (`terminal_panel`).
+    pub(in crate::live) terminal: terminal_panel::TerminalUi,
 }
 
 impl Live {
     /// The Log Terminal's panel state.
-    pub fn terminal(self) -> terminal_ui::TerminalUi {
+    pub fn terminal(self) -> terminal_panel::TerminalUi {
         self.terminal
     }
 
@@ -243,7 +243,7 @@ impl Default for Live {
 
 impl Live {
     pub fn new() -> Self {
-        Live { info: signal(HashMap::new()), at_end: signal(true), unseen: signal(0), view_rows: signal(None), pk: picker::PkState::new(), android: android::AndroidState::new(), logcat_edit: logcat_edit::LogcatEdit::new(), edit: edit::EditState::new(), running: signal(false), signin: signal(None), seen: signal(HashMap::new()), new_lines: signal(HashSet::new()), sources: sources::SourcesState::new(), terminal: terminal_ui::TerminalUi::new() }
+        Live { info: signal(HashMap::new()), at_end: signal(true), unseen: signal(0), view_rows: signal(None), pk: picker::PkState::new(), android: android::AndroidState::new(), logcat_edit: logcat_edit::LogcatEdit::new(), edit: edit::EditState::new(), running: signal(false), signin: signal(None), seen: signal(HashMap::new()), new_lines: signal(HashSet::new()), sources: sources::SourcesState::new(), terminal: terminal_panel::TerminalUi::new() }
     }
 }
 

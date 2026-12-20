@@ -3,10 +3,6 @@
 # Ticket numbers refer to .scratch/log-nsh-layout/issues/.
 
 # check_layout.sh, R10: suffix names (`file: <path relative to crates/log_nsh/src>`)
-file: devices/adb_server_ui.rs      # 06: rename inside devices/ (role name, no suffix)
-file: devices/adb_tab.rs            # 06: rename inside devices/
-file: live/logcat_advanced_ui.rs    # 06: rename inside live/
-file: live/terminal_ui.rs           # 06: rename inside live/
 
 # feature_graph.py, R11: one tangle of features that use each other (found 2026-12-21 after ticket 03)
 cycle: bottom,commands,compare,devices,diagnostics,files,filter,focus,formats,highlight,inspector,kit,live,marks,mcp,otel,palette,search,settings,shell,spaces,terminal,view,ws  # 08: broken edge by edge in tickets 12-21

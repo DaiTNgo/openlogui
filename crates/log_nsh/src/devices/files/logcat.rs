@@ -10,7 +10,7 @@ pub(super) fn logcat_row(w: Ws, name: &str, rt: &Rt, app: Signal<String>, apps: 
     let devs = w.dev;
     let on = rt.logcat_tick;
     let menu_open = rt.menu.as_deref() == Some(crate::devices::LOGCAT_KEY);
-    let buffers = devs.get(name).map(|d| adb_tab::buffers_text(&d)).unwrap_or_default();
+    let buffers = devs.get(name).map(|d| adb_app::buffers_text(&d)).unwrap_or_default();
     let (n1, n2, n4) = (name.to_string(), name.to_string(), name.to_string());
     let dots = view().cursor_pointer().w(px(size::BTN_SM)).h(px(size::BTN_SM)).rounded_md().items_center().justify_center();
     let line = row_btn()
@@ -62,7 +62,7 @@ pub(super) fn logcat_row(w: Ws, name: &str, rt: &Rt, app: Signal<String>, apps: 
         move || logcat_menu(w, &nc),
         ROW_MENU_W,
     );
-    let field = adb_tab::app_field(app, apps, "dev-logcat-app", move |s| devs.update(&n4, |rt| rt.adb.app = s));
+    let field = adb_app::app_field(app, apps, "dev-logcat-app", move |s| devs.update(&n4, |rt| rt.adb.app = s));
     view()
         .flex_none()
         .border_b(px(1.0))

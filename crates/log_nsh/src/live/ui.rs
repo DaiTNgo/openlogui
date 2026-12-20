@@ -35,8 +35,8 @@ pub fn top_buttons(w: Ws) -> View {
         .ml_2p5()
         .w(move || {
             // A Terminal Log Space has its own button, in Sources' room; Sources gets room again when it follows files.
-            let terminal = super::terminal_ui::is_here(w);
-            let (term_w, sources_w) = super::terminal_ui::button_rooms(terminal, terminal && super::terminal::has_files(w));
+            let terminal = super::terminal_panel::is_here(w);
+            let (term_w, sources_w) = super::terminal_panel::button_rooms(terminal, terminal && super::terminal::has_files(w));
             Length::from(px(2.0 * size::BTN + sp::XXS + 2.0 * sp::XS + term_w + sources_w))
         })
         .h(px(size::BTN))
@@ -67,7 +67,7 @@ pub fn top_buttons(w: Ws) -> View {
                     move || super::clear(w),
                 ))
         })))
-        .child(super::terminal_ui::button(w))
+        .child(super::terminal_panel::button(w))
         .child(super::sources::button(w))
 }
 

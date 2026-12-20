@@ -38,7 +38,7 @@ pub use transfers::*;
 
 use nsh_icon_lucide::Lucide;
 use super::files_view::{self, SortKey};
-use super::{Conn, DPanel, Devs, Rt, View as DView, adb_tab, base, edit, picked, xfer};
+use super::{Conn, DPanel, Devs, Rt, View as DView, adb_app, base, edit, picked, xfer};
 use log_core::device::{self, FileEntry, Kind};
 use log_core::units::format_bytes;
 use crate::kit::*;

@@ -355,11 +355,11 @@ pub fn put_clock_back(w: Ws, id: u64, offsets: BTreeMap<String, i64>, raw: bool)
 pub fn button(w: Ws) -> View {
     let st = w.live.sources;
     // A Terminal Log Space has its own button; Sources shows beside it once it follows files too.
-    let live = computed(move || super::shown(w).is_some() && (!super::terminal_ui::is_here(w) || super::terminal::has_files(w)));
+    let live = computed(move || super::shown(w).is_some() && (!super::terminal_panel::is_here(w) || super::terminal::has_files(w)));
     let count = computed(move || super::shown(w).and_then(|(_, _, info)| count_text(w, &info.files)));
     let room = computed(move || {
-        let terminal = super::terminal_ui::is_here(w);
-        super::terminal_ui::button_rooms(terminal, terminal && super::terminal::has_files(w)).1
+        let terminal = super::terminal_panel::is_here(w);
+        super::terminal_panel::button_rooms(terminal, terminal && super::terminal::has_files(w)).1
     });
     view().flex_none().relative().w(move || Length::from(px(room.get()))).h(px(size::BTN)).child(dynamic(move || {
         if !live.get() {

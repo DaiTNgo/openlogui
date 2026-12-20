@@ -33,7 +33,7 @@ pub fn install(w: Ws) {
     picker::install_leave(w);
     install_sign_in_owner(w);
     watch::install(w);
-    terminal_ui::install(w);
+    terminal_panel::install(w);
     new_lines::install(w);
     edit::install(w);
     crate::live::copy_one_file::install(w);

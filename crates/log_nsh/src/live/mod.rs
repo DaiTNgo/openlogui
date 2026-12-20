@@ -30,14 +30,14 @@ pub mod browser;
 pub mod call;
 pub mod edit;
 pub mod held;
-pub mod logcat_advanced_ui;
+pub mod logcat_advanced;
 mod logcat_edit;
 pub(crate) use logcat_edit::overlay as logcat_overlay;
 mod new_lines;
 pub mod picker;
 mod sources;
 pub mod terminal;
-pub mod terminal_ui;
+pub mod terminal_panel;
 pub mod ui;
 mod watch;
 
