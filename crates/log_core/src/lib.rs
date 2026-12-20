@@ -60,6 +60,7 @@ pub mod units;
 pub mod unpack;
 pub mod value_color;
 pub mod view_data;
+pub mod view_settings;
 pub mod warm;
 pub mod workspace;
 pub mod zed_theme;

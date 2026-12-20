@@ -342,7 +342,7 @@ fn user_view_shows(w: Ws, at: (u64, Option<usize>)) -> bool {
 }
 
 /// What the user's view of `at` (a Log Space, or a File View of it) holds now.
-fn user_looks(w: Ws, at: (u64, Option<usize>)) -> ViewLooks {
+pub(crate) fn user_looks(w: Ws, at: (u64, Option<usize>)) -> ViewLooks {
     let highlights = entry_highlights(w, at.0).unwrap_or_default();
     if user_view_shows(w, at) {
         return ViewLooks::of_kept(&ViewState::capture(w), highlights);

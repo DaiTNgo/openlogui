@@ -206,18 +206,26 @@ pub fn short(text: &str) -> String {
 /// and a note: `said` gets how many lines held lie outside the new Scope.
 /// `false`: nothing changed (or there is no such Log Space).
 pub fn change(w: Ws, id: u64, f: impl FnOnce(&mut Scope), said: impl FnOnce(u64) -> String) -> bool {
+    let Some((before, outside)) = change_quiet(w, id, f) else { return false };
+    w.did(said(outside), Undo::Scope { id, before });
+    true
+}
+
+/// [`change`] with no note and no Undo step of its own: the Scope as it was
+/// and how many lines held lie outside the new one, for a caller that puts
+/// the step in a bigger one (View Settings pasted). `None`: nothing changed.
+pub fn change_quiet(w: Ws, id: u64, f: impl FnOnce(&mut Scope)) -> Option<(Scope, u64)> {
     if !w.spaces.with_untracked(|v| v.iter().any(|e| e.id == id)) {
-        return false;
+        return None;
     }
     let before = scope_of(w, id);
     let mut next = before.clone();
     f(&mut next);
     if next == before {
-        return false;
+        return None;
     }
     let outside = set(w, id, &before, next);
-    w.did(said(outside), Undo::Scope { id, before });
-    true
+    Some((before, outside))
 }
 
 /// Log Space `id` takes Scope `next`, which replaces `before`. Returns how

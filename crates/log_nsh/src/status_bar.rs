@@ -204,6 +204,10 @@ const FOLLOW_SLOT_W: f32 = 140.0;
 
 const BOTTOM_VIEW: &str = "M2 3h12v10H2z M2 9.5h12";
 
+/// The least width the note's text keeps when the bar is tight (cut with "…"): with
+/// two buttons ("Undo" and "Save as Saved Scope…") the text must not shrink to nothing.
+const TOAST_TEXT_MIN_W: f32 = 140.0; // token-ok: the note's own minimum
+
 /// The note the app says (with Undo, or another button), at the right of the status bar.
 fn toast_view(w: Ws) -> impl IntoElement {
     let Ws { toast, .. } = w;
@@ -222,8 +226,8 @@ fn toast_view(w: Ws) -> impl IntoElement {
         .flex_shrink(1.0)
         .overflow_hidden()
         .test_id("toast")
-        .child(ui(move || SharedString::from(toast.with(|t| t.as_ref().map(|t| t.text.clone()).unwrap_or_default()))).truncate().min_w(px(0.0)).flex_shrink(1.0).text_size(px(font::MONO)).text_color(rgb(pal::FG2.get())))
-        .child(when(move || button() == Some(ToastButton::Undo), move || {
+        .child(ui(move || SharedString::from(toast.with(|t| t.as_ref().map(|t| t.text.clone()).unwrap_or_default()))).truncate().min_w(px(TOAST_TEXT_MIN_W)).flex_shrink(1.0).text_size(px(font::MONO)).text_color(rgb(pal::FG2.get())))
+        .child(when(move || matches!(button(), Some(ToastButton::Undo | ToastButton::UndoAnd(_))), move || {
             pressable()
                 .px(px(sp::SM))
                 .py(px(1.0))
@@ -235,14 +239,14 @@ fn toast_view(w: Ws) -> impl IntoElement {
                 .child(ui("Undo").text_size(px(font::MONO)).text_color(rgb(pal::ACCENT.get())).font_weight(font::weight::semibold()))
                 .child(ui(key_label("mod+z")).text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())))
         }))
-        .child(when(move || matches!(button(), Some(ToastButton::Act(_))), move || {
+        .child(when(move || matches!(button(), Some(ToastButton::Act(_) | ToastButton::UndoAnd(_))), move || {
             pressable()
                 .px(px(sp::SM))
                 .py(px(1.0))
                 .rounded(px(radius::MD))
                 .test_id("toast-action")
                 .on_press(move || w.toast_act())
-                .child(ui(move || SharedString::from(match button() { Some(ToastButton::Act(a)) => a.label(), _ => "" })).text_size(px(font::MONO)).text_color(rgb(pal::ACCENT.get())).font_weight(font::weight::semibold()))
+                .child(ui(move || SharedString::from(match button() { Some(ToastButton::Act(a) | ToastButton::UndoAnd(a)) => a.label(), _ => "" })).text_size(px(font::MONO)).text_color(rgb(pal::ACCENT.get())).font_weight(font::weight::semibold()))
         }))
 })
 }

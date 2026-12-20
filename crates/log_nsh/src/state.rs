@@ -79,6 +79,9 @@ pub enum Undo {
     Cleared { id: u64, kept: Vec<crate::live::held::ClearedText> },
     /// A Reader Plugin removed in Settings › Plugins (kept until the app starts again).
     Plugin(log_core::plugin::Removed),
+    /// Several changes made together that one ⌘Z takes back together (View
+    /// Settings pasted: the Scope, then the rest). Put back last to first.
+    Group(Vec<Undo>),
 }
 
 /// What Remove Log Space took away, for its Undo.
@@ -110,6 +113,8 @@ pub struct Toast {
 pub enum ToastButton {
     Undo,
     Act(ToastAction),
+    /// Undo and another action, side by side.
+    UndoAnd(ToastAction),
 }
 
 thread_local! {
@@ -129,6 +134,9 @@ pub enum ToastAction {
     /// "Choose a Reader Plugin…" after "OpenTelemetry: Show Traces" found no
     /// telemetry: the Log Format `format`'s editor at its Telemetry section.
     ChooseReader { format: String },
+    /// "Save as Saved Scope…" after View Settings with a Scope were pasted:
+    /// the Scope panel, with its name field open.
+    SaveScope,
 }
 
 impl ToastAction {
@@ -137,6 +145,7 @@ impl ToastAction {
             ToastAction::NewSpace { .. } => "Make a new one",
             ToastAction::Reveal { .. } => crate::os_words::show_in_label_here(),
             ToastAction::ChooseReader { .. } => crate::otel_tab::CHOOSE_READER,
+            ToastAction::SaveScope => "Save as Saved Scope…",
         }
     }
 }
@@ -1038,6 +1047,8 @@ pub struct Ws {
     pub cmds: crate::commands::Cmds,
     /// What the Log Spaces menu asks first: Rename….
     pub ask: crate::space_ask::SpaceAsk,
+    /// Copy / Paste View Settings: the two sheets (`view_share`).
+    pub share: crate::view_share::Share,
     /// Live Log Spaces: what they show, Follow, the picker on a Device.
     pub live: crate::live::Live,
     /// The Bottom View: where each part sits, its sizes, the Bookmarks lists.
@@ -1124,6 +1135,7 @@ impl Ws {
             term: crate::terminal::Term::new(file, live.info, dev.list),
             cmds: crate::commands::Cmds::new(),
             ask: crate::space_ask::SpaceAsk::new(),
+            share: crate::view_share::Share::new(),
             live,
             bottom: crate::bottom::Bottom::new(),
             hist: crate::history::Hist::new(),
@@ -1196,7 +1208,7 @@ impl Ws {
     /// The toast's button (not Undo): does what it says, and the toast goes.
     pub fn toast_act(self) {
         let Some(action) = self.toast.with_untracked(|t| match t.as_ref().and_then(|t| t.button.as_ref()) {
-            Some(ToastButton::Act(a)) => Some(a.clone()),
+            Some(ToastButton::Act(a) | ToastButton::UndoAnd(a)) => Some(a.clone()),
             _ => None,
         }) else {
             return;
@@ -1214,6 +1226,10 @@ impl Ws {
                 }));
             }
             ToastAction::ChooseReader { format } => crate::plugins_ui::edit_reader(self, &format),
+            ToastAction::SaveScope => {
+                crate::palette_ui::show_panel(self, Panel::Scope);
+                self.share.scope_naming.set(Some(None));
+            }
         }
     }
 
@@ -1223,6 +1239,14 @@ impl Ws {
         v.push(undo);
         self.undo_stack.set(v);
         self.toast_for(text, Some(ToastButton::Undo));
+    }
+
+    /// [`Ws::did`] with a second button, `action`, next to Undo.
+    pub fn did_and(self, text: String, undo: Undo, action: ToastAction) {
+        let mut v = self.undo_stack.get();
+        v.push(undo);
+        self.undo_stack.set(v);
+        self.toast_for(text, Some(ToastButton::UndoAnd(action)));
     }
 
     /// [`Ws::did`] for a change that follows another of the same kind (the
@@ -1362,11 +1386,23 @@ impl Ws {
 
     /// ⌘Z, or the toast's Undo: takes back the newest change.
     pub fn undo(self) {
-        let Ws { selected, undo_stack, toast, .. } = self;
+        let Ws { undo_stack, toast, .. } = self;
         let mut v = undo_stack.get();
         let Some(last) = v.pop() else { return };
         undo_stack.set(v);
+        self.put_back_step(last);
+        toast.set(None);
+    }
+
+    /// Puts one step back (a `Group`: its steps, last first).
+    fn put_back_step(self, last: Undo) {
+        let Ws { selected, .. } = self;
         match last {
+            Undo::Group(steps) => {
+                for step in steps.into_iter().rev() {
+                    self.put_back_step(step);
+                }
+            }
             Undo::Line(Some(n)) => self.show_line(n),
             Undo::Line(None) => selected.set(None),
             Undo::Marks(kept) => self.marks.kept.set(kept),
@@ -1403,7 +1439,6 @@ impl Ws {
             Undo::Cleared { id, kept } => crate::live::put_cleared_back(self, id, kept),
             Undo::Plugin(r) => crate::plugins_ui::put_back(self, r),
         }
-        toast.set(None);
     }
 
     /// Shows `sp` (None: nothing) in the log tab, in the user's tab of it.
