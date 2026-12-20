@@ -206,7 +206,7 @@ pub fn step(key: &str) -> Option<u64> {
 
 /// A number as Settings writes it: grouped (`100,000`), but a port as it is typed.
 pub fn shown(key: &str, n: u64) -> String {
-    if key == MCP_PORT { n.to_string() } else { grouped(n) }
+    if key == MCP_PORT { n.to_string() } else { crate::kit::grouped(n) }
 }
 
 pub fn def_of(key: &str) -> Option<&'static Def> {
@@ -220,19 +220,6 @@ pub fn search(q: &str) -> Vec<&'static Def> {
         return Vec::new();
     }
     DEFS.iter().filter(|d| format!("{} {} {}", d.label, d.help, d.place).to_lowercase().contains(&q)).collect()
-}
-
-/// `100000` -> `100,000`, as Settings writes numbers.
-pub fn grouped(n: u64) -> String {
-    let s = n.to_string();
-    let mut out = String::new();
-    for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    out
 }
 
 /// A typed number: digits, maybe with `,`, `.`, `_` or spaces between groups.
@@ -524,6 +511,6 @@ mod tests {
     fn numbers_read_with_group_marks() {
         assert_eq!(parse_number("200,000"), Some(200_000));
         assert_eq!(parse_number("abc"), None);
-        assert_eq!(grouped(2_000_000), "2,000,000");
+        assert_eq!(crate::kit::grouped(2_000_000), "2,000,000");
     }
 }

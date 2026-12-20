@@ -15,3 +15,6 @@ Each ask is a gap named in ADR-0047's exceptions table. Paths are under `nsh-bas
 
 ## 4. `DataTable`: per-cell spans
 - `data_table/mod.rs:439` `DataTableProps`, `data_table/data.rs` cells hold number/bool/text. Ask for a cell made of styled spans (Syntax Color, Value Colors), a selection mode of Lines (not rows/columns/cells; `DataTableEvent::SelectionChange`, `mod.rs:580`), and resize on release with a guide line (`ColumnResize` reports every step of a drag, `mod.rs:~615`).
+
+## 5. Number formatting by locale
+- `nsh_core::i18n` has `locales()` and `element::locale()` gives the user's tag, but nothing formats a number (TS has `Intl.NumberFormat`). Ask for a `format_number(n, locale)` (CLDR digit grouping, decimal mark) in nsh-core. Until then `log_nsh::kit::grouped` formats with `icu_decimal` (ticket reuse-review 18).

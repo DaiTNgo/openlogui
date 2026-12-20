@@ -19,7 +19,7 @@
 
 use crate::tokens::Palette;
 use crate::bookmarks::{CARD_ONE_ROW_W, GAP_ROW_H, LINE_NO_W, NOTE_INSET, Part, items};
-use crate::kit::{MONO, SANS, alpha, font, size, sp, spaced};
+use crate::kit::{MONO, SANS, alpha, font, size, sp, grouped};
 use crate::layers::{Span, layer};
 use crate::marks::{Bookmark, card_time_in, range_in};
 use crate::state::SharedSpace;
@@ -68,7 +68,7 @@ pub fn rows(sp: &SharedSpace, list: &[Bookmark], paint: impl Fn(usize, &str) -> 
             Part::Head { .. } => {
                 let b = &list[k - 1];
                 let (file, lo, hi) = range_in(sp, b);
-                let range = if hi != lo { format!(": {}–{}", spaced(lo), spaced(hi)) } else { format!(": {}", spaced(lo)) };
+                let range = if hi != lo { format!(": {}–{}", grouped(lo), grouped(hi)) } else { format!(": {}", grouped(lo)) };
                 Row::Head { k, note: b.note.clone(), file, range, time: card_time_in(sp, b), by: b.by.clone() }
             }
             Part::Gone { line, .. } => Row::Gone { num: line },
@@ -336,7 +336,7 @@ fn head_ops(ops: &mut Vec<Op>, cx: f32, top: f32, cw: f32, narrow: bool, h: &Hea
 #[allow(clippy::too_many_arguments)]
 fn line_ops(ops: &mut Vec<Op>, cx: f32, cw: f32, top: f32, num: usize, text: &str, paint: &[Span], can_x: bool, measure: &dyn Fn(&str, &str) -> f32, pal: &Palette) {
     let mid = top + size::BTN_XS / 2.0;
-    ops.push(Op::Text { x: cx + 1.0 + LINE_NO_W - sp::LG, y: mid, text: spaced(num), font: mono_css(font::TEXT_XS), color: pal.ghost(), right: true, alpha: 1.0 });
+    ops.push(Op::Text { x: cx + 1.0 + LINE_NO_W - sp::LG, y: mid, text: grouped(num), font: mono_css(font::TEXT_XS), color: pal.ghost(), right: true, alpha: 1.0 });
     let text_x = cx + 1.0 + LINE_NO_W;
     let avail = cw - 2.0 - LINE_NO_W - if can_x { size::BTN_XS } else { 0.0 };
     let mono = mono_css(font::TEXT_XS);
@@ -360,7 +360,7 @@ fn line_ops(ops: &mut Vec<Op>, cx: f32, cw: f32, top: f32, num: usize, text: &st
 /// A line that left the Live Window: its number and "no longer held", faded.
 fn gone_ops(ops: &mut Vec<Op>, cx: f32, top: f32, num: usize, pal: &Palette) {
     let mid = top + size::BTN_XS / 2.0;
-    ops.push(Op::Text { x: cx + 1.0 + LINE_NO_W - sp::LG, y: mid, text: spaced(num), font: mono_css(font::TEXT_XS), color: pal.ghost(), right: true, alpha: alpha::DISABLED });
+    ops.push(Op::Text { x: cx + 1.0 + LINE_NO_W - sp::LG, y: mid, text: grouped(num), font: mono_css(font::TEXT_XS), color: pal.ghost(), right: true, alpha: alpha::DISABLED });
     ops.push(Op::Text { x: cx + 1.0 + LINE_NO_W, y: mid, text: "no longer held".into(), font: font_css(FontWeight::NORMAL, true, font::TEXT_XS, SANS), color: pal.faint(), right: false, alpha: alpha::DISABLED });
 }
 

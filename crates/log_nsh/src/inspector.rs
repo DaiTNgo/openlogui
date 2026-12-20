@@ -156,7 +156,7 @@ pub fn body(w: Ws) -> View {
                     // It is no list marker to a copy (a short text beside the text is):
                     // word joiners, which show nothing, make it longer.
                     .child(
-                        mono(format!("{}{NOT_A_MARKER}", spaced(row + 1)))
+                        mono(format!("{}{NOT_A_MARKER}", grouped(row + 1)))
                             .select_none()
                             .flex_none()
                             .w(px(GUTTER_W))

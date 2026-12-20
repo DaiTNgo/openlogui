@@ -453,10 +453,10 @@ pub fn chip_text(scope: &Scope, dropped: u64, outside: u64) -> Chip {
     }
     let mut text = format!("Scope · {} hidden", scope.condition_count());
     if dropped > 0 {
-        text.push_str(&format!(" · {} {} dropped", crate::prefs::grouped(dropped), if dropped == 1 { "line" } else { "lines" }));
+        text.push_str(&format!(" · {} {} dropped", crate::kit::grouped(dropped), if dropped == 1 { "line" } else { "lines" }));
     }
     if outside > 0 {
-        text.push_str(&format!(" · {} held outside", crate::prefs::grouped(outside)));
+        text.push_str(&format!(" · {} held outside", crate::kit::grouped(outside)));
     }
     Chip { text, drop: (outside > 0).then_some(outside) }
 }
@@ -541,10 +541,10 @@ mod tests {
         s.set_value("module", "BufferQueue", ValueState::Hide);
         s.add_hidden_custom("message", "heartbeat");
         let c = chip_text(&s, 18_204, 0);
-        assert_eq!(c, Chip { text: format!("Scope · 3 hidden · {} lines dropped", crate::prefs::grouped(18_204)), drop: None });
+        assert_eq!(c, Chip { text: format!("Scope · 3 hidden · {} lines dropped", crate::kit::grouped(18_204)), drop: None });
         let c = chip_text(&s, 0, 1204);
         assert_eq!(c.drop, Some(1204));
-        assert!(c.text.ends_with(&format!("· {} held outside", crate::prefs::grouped(1204))), "{}", c.text);
+        assert!(c.text.ends_with(&format!("· {} held outside", crate::kit::grouped(1204))), "{}", c.text);
         s.show_all();
         assert_eq!(chip_text(&s, 5, 5), Chip { text: "Scope off".into(), drop: None });
     }

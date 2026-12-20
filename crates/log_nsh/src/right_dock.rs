@@ -361,7 +361,7 @@ fn scope_panel(w: Ws) -> View {
         let _ = w.file.get();
         let Some(id) = id_of() else { return view() };
         match crate::scope_ui::chip(w, id).and_then(|c| c.drop) {
-            Some(n) => link(format!("Drop {} held outside now", crate::prefs::grouped(n)), "scope-drop".to_string(), move || {
+            Some(n) => link(format!("Drop {} held outside now", crate::kit::grouped(n)), "scope-drop".to_string(), move || {
                 crate::scope_ui::drop_outside(w, id);
             })
             .mx_1p5(),
