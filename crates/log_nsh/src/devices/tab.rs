@@ -434,7 +434,7 @@ pub fn address_with_phone(d: &crate::device::Device, conn: Conn) -> String {
 /// middle of the tab; closing the tab disconnects.
 pub fn status_bar(w: Ws, name: String) -> View {
     let Ws { left, toast, dev: devs, .. } = w;
-    let dock = |p: LeftPanel, path: &'static str, label: &'static str, id: &'static str| {
+    let dock = |p: LeftPanel, path: nsh_icon::Icon, label: &'static str, id: &'static str| {
         bar_btn(path, label, id, move || left.get() == Some(p), move || left.set(if left.get() == Some(p) { None } else { Some(p) }))
     };
     // The bar reads the Device's runtime state through memos of what it shows: a transfer chunk,

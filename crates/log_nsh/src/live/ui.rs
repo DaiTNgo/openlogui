@@ -75,7 +75,7 @@ fn paused_of(w: Ws) -> Memo<Option<bool>> {
 }
 
 /// A Break: a line across the view with its text and buttons.
-fn strip(text_: String, glyph: &'static str, amber: bool, id: &str, acts: Vec<View>) -> View {
+fn strip(text_: String, glyph: nsh_icon::Icon, amber: bool, id: &str, acts: Vec<View>) -> View {
     let (bg, bc, fg, ic) = if amber {
         (
             pal::WARN_SOFT.get(),

@@ -404,7 +404,7 @@ fn whole(w: Ws, c: &TermCmd) -> TermCmd {
     w.term.loaded.with_untracked(|l| l.sets.iter().flat_map(|s| &s.cmds).find(|x| x.name == c.name && x.from == c.from).cloned()).unwrap_or_else(|| c.clone())
 }
 
-pub(crate) fn small_btn(path: &'static str, label: &'static str, id: &str, color: u32, press: impl Fn() + 'static) -> View {
+pub(crate) fn small_btn(path: nsh_icon::Icon, label: &'static str, id: &str, color: u32, press: impl Fn() + 'static) -> View {
     // Mostly inside a row that shows HOVER: its own hover is the stronger one.
     inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
         .flex_none()

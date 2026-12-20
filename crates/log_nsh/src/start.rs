@@ -39,7 +39,7 @@ fn section(title: &'static str, rows: Vec<View>) -> View {
 }
 
 /// A row: icon, name, what it does (faint), a key; a press does it.
-fn entry(glyph: &'static str, name: &'static str, hint: Option<&'static str>, key: Option<String>, id: &'static str, press: impl Fn() + 'static) -> View {
+fn entry(glyph: nsh_icon::Icon, name: &'static str, hint: Option<&'static str>, key: Option<String>, id: &'static str, press: impl Fn() + 'static) -> View {
     let mut row = row_btn()
         .w_full()
         .gap_3()

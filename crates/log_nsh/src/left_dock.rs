@@ -80,7 +80,7 @@ pub(crate) fn move_space(w: Ws, id: u64, to: usize) {
     });
 }
 
-fn space_preview(glyph: &'static str, name: String) -> View {
+fn space_preview(glyph: nsh_icon::Icon, name: String) -> View {
     view()
         .h(px(ROW))
         .flex_row()
@@ -534,7 +534,7 @@ fn id_utf16(id: u64, file: Option<usize>) -> String {
 /// place of the faint text. `utf16` (its test id): the file starts with a
 /// UTF-16 byte order mark and has no lines, "This file is UTF-16" stands
 /// there (the row's tooltip says how to write it as UTF-8).
-fn row_of(glyph: &'static str, name: String, sub: String, on: bool, missing: Option<String>, utf16: Option<String>) -> View {
+fn row_of(glyph: nsh_icon::Icon, name: String, sub: String, on: bool, missing: Option<String>, utf16: Option<String>) -> View {
     let sub = match (missing, utf16) {
         (Some(tid), _) => ui("Missing").flex_1().truncate().text_xs().text_color(rgb(pal::ERROR.get())).test_id(&tid),
         (None, Some(tid)) => ui(log_core::index::encoding::UTF16_NOTICE).flex_1().truncate().text_xs().text_color(rgb(pal::WARN_TEXT.get())).test_id(&tid),

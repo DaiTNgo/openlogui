@@ -88,6 +88,11 @@ and its `Cargo.toml` has its own `[workspace]`, as `nsh init --template rust` wr
   workspace) still passes. `log_nsh` depends on `log_core` by path; its own `Cargo.lock` pins the
   versions of everything it builds with (`log_core`'s pins hold: `russh =0.65.1`, tokio `=1.54.1`).
 
+## Icons
+
+The icons of `kit::ic` are Lucide's, from the `nsh-icon-lucide` crate (Lucide 1.43.0, ISC AND MIT; its
+LICENSE ships with the crate), drawn through `nsh-icon`. Each constant names its `Lucide::X`.
+
 ## No JavaScript engine in the build
 
 This is a pure Rust app, so no `quickjs-jit-stdlib` is compiled. The platform crates and

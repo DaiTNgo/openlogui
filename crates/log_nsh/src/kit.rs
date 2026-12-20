@@ -3,6 +3,7 @@
 use crate::file::spans_of;
 use nsh_core::element::{ImageSrc, svg};
 use nsh_core::prelude::*;
+use nsh_icon::Icon;
 use std::rc::Rc;
 
 /// The workspace palette. Every color of the UI comes from here, named for
@@ -134,134 +135,139 @@ pub(crate) mod pal {
     }
 }
 
-/// Icon paths of the design (16×16 viewBox, stroked).
-/// Every icon path of the app (16×16, stroked), one place, grouped by role.
-/// A path is drawn once: two names with one path are a mistake, except the
+/// Every icon of the app, one place, grouped by role: the `Lucide::X` icons of
+/// the `nsh-icon-lucide` crate (Lucide 1.43.0, ISC AND MIT; 24×24 viewBox,
+/// stroke 2, round caps and joins), which `icon()` and `icon_btn()` draw.
+/// Change an icon by naming another `Lucide::`.
+/// An icon is used once: two names with one icon are a mistake, except the
 /// pairs `registry_has_no_duplicate_paths` lists until their own pictures come.
 pub(crate) mod ic {
+    use nsh_icon::Icon;
+    use nsh_icon_lucide::Lucide;
+
     // ── Objects ──
     /// Stacked sheets: a Log Space.
-    pub const SPACES: &str = "M5.5 2.5h8v8h-8z M2.5 5.5v8h8";
-    pub const FOLDER: &str = "M2 4.5h4.2l1.5 1.6H14v6.4H2z";
-    pub const FILE: &str = "M4 1.8h5.2L12 4.6v9.6H4z M9 1.8v3h3";
-    pub const DEVICES: &str = "M2.5 2.5h11v4.5h-11z M2.5 9h11v4.5h-11z M5 4.75h1 M5 11.25h1";
+    pub const SPACES: Icon = Lucide::Layers;
+    pub const FOLDER: Icon = Lucide::Folder;
+    pub const FILE: Icon = Lucide::File;
+    pub const DEVICES: Icon = Lucide::Server;
     /// A monitor: this computer (no platform's logo).
-    pub const COMPUTER: &str = "M2.5 3h11v7.5h-11z M6 13.5h4 M8 10.5v3";
-    pub const STATIC: &str = "M2.5 3h11v3h-11z M3.5 6v7h9V6 M6.5 8.5h3";
+    pub const COMPUTER: Icon = Lucide::Monitor;
+    pub const STATIC: Icon = Lucide::Archive;
     /// A four-point spark: made by an agent.
-    pub const AGENT: &str = "M8 2l1.4 4.6L14 8l-4.6 1.4L8 14l-1.4-4.6L2 8l4.6-1.4z";
+    pub const AGENT: Icon = Lucide::Sparkles;
     /// An archive: a box with a zip seam.
-    pub const ZIP: &str = "M3 2h10v12H3z M8 2v2 M8 5v2 M8 8v2";
+    pub const ZIP: Icon = Lucide::FileArchive;
     /// A wildcard: several files at once.
-    pub const GLOB: &str = "M5.5 2.5l-1.5 11 M11.5 2.5l-1.5 11 M2.5 6h11 M2 10h11";
+    pub const GLOB: Icon = Lucide::Asterisk;
     /// A package: Install APK….
-    pub const INSTALL: &str = "M8 1.8l5.5 2.7v7L8 14.2l-5.5-2.7v-7z M2.5 4.5L8 7.2l5.5-2.7 M8 7.2v7";
+    pub const INSTALL: Icon = Lucide::Package;
     /// A bug: Take bug report.
-    pub const BUG: &str = "M5.5 5.5a2.5 2.5 0 0 1 5 0v4.5a2.5 2.5 0 0 1-5 0z M5.5 7.5h-3 M10.5 7.5h3 M5.5 10.5L3 12 M10.5 10.5L13 12 M6 3.2L4.5 1.8 M10 3.2l1.5-1.4";
+    pub const BUG: Icon = Lucide::Bug;
     /// A file with an arrow going in: drop files here.
-    pub const DROP_ICON: &str = "M4 1.8h5.2L12 4.6v9.6H4z M9 1.8v3h3 M8 7.5v4.5 M6 10l2 2 2-2";
+    pub const DROP_ICON: Icon = Lucide::FileDown;
 
     // ── Connection kinds ──
-    /// A padlock: an SSH Device (the secure shell).
-    pub const SSH: &str = "M3 7.5h10v6.5H3z M5.5 7.5V5.5a2.5 2.5 0 0 1 5 0v2 M8 10v1.5";
-    pub const ADB: &str = "M4.5 1.5h7v13h-7z M7 12.5h2";
-    pub const SERIAL: &str = "M3 5h10v6H3z M5 5V3 M8 5V3 M11 5V3 M5 11v2 M8 11v2 M11 11v2";
-    pub const TELNET: &str = "M2 3h12v10H2z M4.5 6l2 2-2 2 M8 10.5h3.5";
-    /// A window with a title bar and its three dots.
-    pub const BROWSER: &str = "M2 3h12v10H2z M2 6h12 M4 4.5h.01 M6 4.5h.01";
+    /// A key: an SSH Device (the secure shell).
+    pub const SSH: Icon = Lucide::KeyRound;
+    pub const ADB: Icon = Lucide::Smartphone;
+    pub const SERIAL: Icon = Lucide::Cable;
+    pub const TELNET: Icon = Lucide::SquareTerminal;
+    /// A globe: a Browser Device.
+    pub const BROWSER: Icon = Lucide::Globe;
 
     // ── Docks, panels and views ──
     /// The Commands dock: a list with a play mark.
-    pub const COMMANDS: &str = "M2.5 4h6 M2.5 8h4 M2.5 12h6 M10 6l4 2.5-4 2.5z";
+    pub const COMMANDS: Icon = Lucide::ListVideo;
     /// Three sliders: Options.
-    pub const OPTIONS: &str = "M2.5 4h11 M2.5 8h11 M2.5 12h11 M5 2.5v3 M10.5 6.5v3 M7 10.5v3";
-    /// A box with a search bar: the Command Palette (no key glyph, Windows too).
-    pub const PALETTE: &str = "M2 2.5h12v11H2z M4 4.5h8v2.5H4z M4 9.5h5";
-    /// Brackets around what stays in: the Scope panel.
-    pub const SCOPE: &str = "M5 3H3v10h2 M11 3h2v10h-2 M6.5 8h3";
-    pub const HIGHLIGHTS: &str = "M3 13h10 M5 10.5l5.5-7 2 1.5-5.5 7H5z";
-    pub const FILTER: &str = "M2 3h12l-4.5 5.5V13l-3-1.5V8.5z";
-    pub const COLUMNS: &str = "M2 3h12v10H2z M6 3v10 M10 3v10";
-    pub const RIGHT_DOCK: &str = "M2 3h12v10H2z M10 3v10";
+    pub const OPTIONS: Icon = Lucide::SlidersHorizontal;
+    /// A magnifier over text lines: the Command Palette (no key glyph, Windows too).
+    pub const PALETTE: Icon = Lucide::TextSearch;
+    /// Corner brackets round what stays in: the Scope panel.
+    pub const SCOPE: Icon = Lucide::Scan;
+    pub const HIGHLIGHTS: Icon = Lucide::Highlighter;
+    pub const FILTER: Icon = Lucide::Funnel;
+    pub const COLUMNS: Icon = Lucide::Columns3;
+    pub const RIGHT_DOCK: Icon = Lucide::PanelRight;
     /// A box with a right strip holding two arrows: the Device tab's Files and Transfers dock.
-    pub const FILES_DOCK: &str = "M2 3h12v10H2z M10 3v10 M11.2 11V6 M10.2 7l1-1 1 1 M12.8 6v5 M11.8 10l1 1 1-1";
-    /// Two panes side by side (Compare).
-    pub const COMPARE: &str = "M2 3h5v10H2z M9 3h5v10H9z";
+    pub const FILES_DOCK: Icon = Lucide::PanelRightOpen;
+    /// Two nodes with a pair of arrows between them: Compare.
+    pub const COMPARE: Icon = Lucide::GitCompare;
     /// The Bottom View: a window with its lower part marked.
-    pub const BOTTOM_VIEW: &str = "M2 3h12v10H2z M2 9.5h12";
+    pub const BOTTOM_VIEW: Icon = Lucide::PanelBottom;
     /// A prompt: a Terminal.
-    pub const TERMINAL: &str = "M3 4.5l3 3.5-3 3.5 M8 11.5h5";
-    /// A shell in a folder: Open in Shell.
-    pub const SHELL_HERE: &str = "M2 4.5h4.2l1.5 1.6H14v6.4H2z M5.5 8l1.75 1.25L5.5 10.5 M8.5 10.5h2.5";
+    pub const TERMINAL: Icon = Lucide::Terminal;
+    /// An arrow going into a folder: Open in Shell.
+    pub const SHELL_HERE: Icon = Lucide::FolderInput;
     /// A folder joined by a link to a prompt: Files follows the Shell's folder.
-    pub const FOLLOW_CWD: &str = "M2 2.5h3.5l1 1.2H10v3.8H2z M4 7.5v4.5h3 M8.5 10l2 2-2 2 M12 14h2.5";
+    pub const FOLLOW_CWD: Icon = Lucide::FolderSync;
     /// Curly braces: the pretty-printed view.
-    pub const PRETTY_ICON: &str = "M5.5 3H4v3.5L2.5 8 4 9.5V13h1.5 M10.5 3H12v3.5L13.5 8 12 9.5V13h-1.5";
+    pub const PRETTY_ICON: Icon = Lucide::Braces;
     /// Two panes: split the group.
-    pub const SPLIT_ICON: &str = "M6.5 3.5h7v9h-7z M1.5 8h7 M5.5 5.5L8.5 8l-3 2.5";
-    /// A tab leaving its group.
-    pub const DOCK_ICON: &str = "M2.5 4.5h8v8h-8z M5.5 4.5V2.5h8v8h-3";
+    pub const SPLIT_ICON: Icon = Lucide::SquareSplitHorizontal;
+    /// A window with a title bar: a tab leaving its group.
+    pub const DOCK_ICON: Icon = Lucide::AppWindow;
     /// A four-way move cross (it opens the Move/Split menu, it resizes nothing).
-    pub const PLACE_ICON: &str = "M8 2v12 M2 8h12 M6 4l2-2 2 2 M6 12l2 2 2-2 M4 6L2 8l2 2 M12 6l2 2-2 2";
-    pub const KEYBOARD: &str = "M1.5 4.5h13v7h-13z M4 7h1 M7 7h1 M10 7h1 M5 9.5h6";
+    pub const PLACE_ICON: Icon = Lucide::Move;
+    pub const KEYBOARD: Icon = Lucide::Keyboard;
 
     // ── Actions ──
-    pub const PIN: &str = "M10 2l4 4-2.5 1L9 9.5 9.5 13 3 6.5 6.5 7 9 4.5z M5.5 10.5L2 14";
-    pub const PEN: &str = "M10.5 2.5l3 3L6 13H3v-3z";
-    pub const GEAR: &str = "M8 5.7a2.3 2.3 0 1 1 0 4.6a2.3 2.3 0 0 1 0-4.6z M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4";
-    pub const SEARCH: &str = "M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 0 1 0-9z M10.3 10.3L14 14";
-    pub const PLUS: &str = "M8 3v10 M3 8h10";
-    pub const CLOSE: &str = "M3.5 3.5l9 9 M12.5 3.5l-9 9";
-    pub const COPY: &str = "M5.5 5.5h7v8h-7z M3.5 10.5v-8h7";
-    pub const CHECK: &str = "M3.5 8.5l3 3 6-7";
-    pub const DELETE: &str = "M3 4.5h10 M6 4.5V3h4v1.5 M4.5 4.5l.7 9h5.6l.7-9";
-    pub const REFRESH: &str = "M13 8a5 5 0 1 1-1.5-3.6 M13 2.5v3h-3";
-    pub const NEW_FOLDER: &str = "M2 4.5h4.2l1.5 1.6H14v6.4H2z M8 7.5v3.5 M6.25 9.25h3.5";
-    pub const NEW_FILE: &str = "M4 1.8h5.2L12 4.6v9.6H4z M9 1.8v3h3 M8 7.5v4.5 M5.75 9.75h4.5";
-    /// Arcs and a dot: Wi-Fi.
-    pub const WIFI: &str = "M2 6.5a8 8 0 0 1 12 0 M4.5 9a4.5 4.5 0 0 1 7 0 M8 12h.01";
-    pub const LINK: &str = "M6.5 9.5l3-3 M7 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1 M9 11.5l-1 1a2.5 2.5 0 0 1-3.5-3.5l1-1";
-    /// A tray open to the right with an arrow leaving to the side: Export…
-    pub const EXPORT_ICON: &str = "M9 3H3v10h6 M6 8h8 M11.5 5.5L14 8l-2.5 2.5";
-    pub const UPLOAD: &str = "M8 12V3 M4.5 6.5L8 3l3.5 3.5 M3 13.5h10";
-    pub const DOWNLOAD: &str = "M8 3v9 M4.5 8.5L8 12l3.5-3.5 M3 13.5h10";
-    pub const TRANSFERS: &str = "M5 13V3 M2.5 5.5L5 3l2.5 2.5 M11 3v10 M8.5 10.5L11 13l2.5-2.5";
+    pub const PIN: Icon = Lucide::Pin;
+    pub const PEN: Icon = Lucide::Pencil;
+    pub const GEAR: Icon = Lucide::Settings;
+    pub const SEARCH: Icon = Lucide::Search;
+    pub const PLUS: Icon = Lucide::Plus;
+    pub const CLOSE: Icon = Lucide::X;
+    pub const COPY: Icon = Lucide::Copy;
+    pub const CHECK: Icon = Lucide::Check;
+    pub const DELETE: Icon = Lucide::Trash;
+    pub const REFRESH: Icon = Lucide::RefreshCw;
+    pub const NEW_FOLDER: Icon = Lucide::FolderPlus;
+    pub const NEW_FILE: Icon = Lucide::FilePlus;
+    /// Wi-Fi arcs and a dot.
+    pub const WIFI: Icon = Lucide::Wifi;
+    pub const LINK: Icon = Lucide::Link;
+    /// A file with an arrow leaving it: Export…
+    pub const EXPORT_ICON: Icon = Lucide::FileOutput;
+    pub const UPLOAD: Icon = Lucide::Upload;
+    pub const DOWNLOAD: Icon = Lucide::Download;
+    pub const TRANSFERS: Icon = Lucide::ArrowDownUp;
     /// An eye: Watch (a tab that reads on while another shows).
-    pub const EYE: &str = "M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z M8 6a2 2 0 1 1 0 4a2 2 0 0 1 0-4z";
-    /// A dashed file outline: Show hidden files.
-    pub const HIDDEN: &str = "M4 1.8h1.6 M7.4 1.8h1.8L10.4 3 M12 5v1.4 M12 8.4v1.6 M12 12v.2h-1.2 M9 14.2H7.4 M5.6 14.2H4v-1.4 M4 11V9.4 M4 7.4V5.8 M4 4V2.8";
+    pub const EYE: Icon = Lucide::Eye;
+    /// A file with a minus: Show hidden files.
+    pub const HIDDEN: Icon = Lucide::FileMinus;
     /// An eye crossed out: hide this part.
-    pub const HIDE: &str = "M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z M3 13L13 3";
-    pub const DOTS: &str = "M3.5 8h.01 M8 8h.01 M12.5 8h.01";
-    pub const GRIP: &str = "M6 4h.01 M10 4h.01 M6 8h.01 M10 8h.01 M6 12h.01 M10 12h.01";
+    pub const HIDE: Icon = Lucide::EyeOff;
+    pub const DOTS: Icon = Lucide::Ellipsis;
+    pub const GRIP: Icon = Lucide::GripVertical;
 
     // ── Navigation and state ──
-    pub const UP: &str = "M8 13V3 M4 7l4-4 4 4";
+    pub const UP: Icon = Lucide::ArrowUp;
     /// A chevron to the left: history Back in the Files toolbar.
-    pub const NAV_BACK: &str = "M10 3L5 8l5 5";
+    pub const NAV_BACK: Icon = Lucide::ArrowLeft;
     /// A chevron to the right: history Forward in the Files toolbar.
-    pub const NAV_FORWARD: &str = "M6 3l5 5-5 5";
-    pub const HOME: &str = "M2.5 7.5L8 3l5.5 4.5 M4 6.5V13h3v-3.5h2V13h3V6.5";
-    pub const CHEV_DOWN: &str = "M4 6l4 4 4-4";
-    pub const CHEV_RIGHT: &str = "M6 4l4 4-4 4";
-    pub const CLOCK: &str = "M8 2.5a5.5 5.5 0 1 1 0 11a5.5 5.5 0 0 1 0-11z M8 5v3.2l2.2 1.4";
+    pub const NAV_FORWARD: Icon = Lucide::ArrowRight;
+    pub const HOME: Icon = Lucide::House;
+    pub const CHEV_DOWN: Icon = Lucide::ChevronDown;
+    pub const CHEV_RIGHT: Icon = Lucide::ChevronRight;
+    pub const CLOCK: Icon = Lucide::Clock;
     /// A clock with an arrow going back round it (Search History).
-    pub const HISTORY: &str = "M2.8 8a5.2 5.2 0 1 0 1.6-3.8 M2.6 2.4v2.4H5 M8 5.2v3l2 1.3";
+    pub const HISTORY: Icon = Lucide::RotateCcwClock;
 
     // ── Live strips ──
-    pub const PLAY: &str = "M4 2.5l9 5.5-9 5.5z";
-    pub const PAUSE: &str = "M5.5 3.5v9 M10.5 3.5v9";
-    pub const CLEAR: &str = "M8 2.5a5.5 5.5 0 1 1 0 11a5.5 5.5 0 0 1 0-11z M4.1 4.1l7.8 7.8";
+    pub const PLAY: Icon = Lucide::Play;
+    pub const PAUSE: Icon = Lucide::Pause;
+    pub const CLEAR: Icon = Lucide::Eraser;
     /// An arrow up to a bar: the top of the held lines (older ones left, Extended, Generation, Limit).
-    pub const TOP: &str = "M8 13.5v-8 M4.5 9L8 5.5l3.5 3.5 M3 2.5h10";
+    pub const TOP: Icon = Lucide::ArrowUpToLine;
     /// A chevron over stacked lines: Load more (older lines above).
-    pub const LOAD_MORE: &str = "M4.5 6L8 2.5 11.5 6 M3 9h10 M3 12.5h10";
-    /// A dashed line cut by a gap: a Break between rows.
-    pub const BREAK: &str = "M1.5 8h3 M11.5 8h3 M6.5 5.5v5 M9.5 5.5v5";
+    pub const LOAD_MORE: Icon = Lucide::ChevronsUp;
+    /// A line with arrows pointing apart: a Break between rows.
+    pub const BREAK: Icon = Lucide::SeparatorHorizontal;
     /// A page with output lines: the Result of a command.
-    pub const RESULT: &str = "M4 1.8h8v12.4H4z M6 5h4 M6 8h4 M6 11h2.5";
+    pub const RESULT: Icon = Lucide::ScrollText;
     /// A broken line: the connection is lost.
-    pub const LOST: &str = "M2 8h4 M10 8h4 M6.5 4.5l3 7";
+    pub const LOST: Icon = Lucide::Unlink;
 }
 
 /// The data font: IBM Plex Mono, built in (`fonts`). The rest only shows if
@@ -397,10 +403,12 @@ pub(crate) mod size {
     pub const ICON: f32 = 14.0;
     /// Header and empty-state icons.
     pub const ICON_LG: f32 = 16.0;
-    /// The empty edge inside an `ICON` box before its stroke begins (the
-    /// 16-unit paths start about 2.5 units in, less half the stroke). Taken
-    /// off where an icon must line up with text or a box edge.
-    pub const ICON_BEARING: f32 = 1.5;
+    /// The empty edge inside an `ICON` box before its stroke begins. Lucide
+    /// keeps its shapes 2 units (of 24) inside the box, so the stroke's outer
+    /// edge, half the stroke width (1 unit) further out, is 1 unit in:
+    /// 1 / 24 × 14 ≈ 0.6 (the old 16-unit paths began 2.5 in, 1.5 here).
+    /// Taken off where an icon must line up with text or a box edge.
+    pub const ICON_BEARING: f32 = 0.6;
     /// Scrollbar track thickness (and horizontal scrollbar room under rows).
     pub const SCROLL_TRACK: f32 = 12.0;
     /// Overview ruler width.
@@ -517,12 +525,10 @@ pub(crate) fn soft_ground(on: bool) -> Rgba {
 
 // ----- small builders -------------------------------------------------------
 
-/// A stroked icon of the design, in the element's text color.
-pub(crate) fn icon(path: &'static str, size: f32) -> nsh_core::element::Svg {
-    let markup = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="{path}" stroke="currentColor" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>"#
-    );
-    svg(ImageSrc::svg_markup(&markup)).w(px(size)).h(px(size)).flex_none()
+/// A stroked Lucide icon (24×24 box, stroke 2), in the element's text color.
+/// `src` is an `ic` constant, or a closure or signal giving one.
+pub(crate) fn icon(src: impl IntoReactive<ImageSrc>, size: f32) -> nsh_core::element::Svg {
+    nsh_icon::icon(src).w(px(size)).h(px(size)).flex_none()
 }
 
 /// The "more" mark (⋯): three filled dots, `size` points square, larger and
@@ -570,7 +576,7 @@ pub(crate) fn dot(color: u32, size: f32) -> View {
 }
 
 /// The design's 24×24 icon button (`.ib`): pressed paints it accent on a soft accent ground.
-pub(crate) fn icon_btn(path: &'static str, label: &'static str, id: &'static str, on: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
+pub(crate) fn icon_btn(path: Icon, label: &'static str, id: &'static str, on: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
     let on = Rc::new(on);
     let (on_bg, on_fg) = (on.clone(), on);
     view()
@@ -590,7 +596,7 @@ pub(crate) fn icon_btn(path: &'static str, label: &'static str, id: &'static str
 
 /// A toggle of the status bar and the dock footers: no ground while on, only
 /// the icon turns accent (off it is muted); a ground shows on hover only.
-pub(crate) fn bar_btn(path: &'static str, label: impl IntoReactive<SharedString>, id: &'static str, on: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
+pub(crate) fn bar_btn(path: Icon, label: impl IntoReactive<SharedString>, id: &'static str, on: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
     view()
         .w(px(size::BTN))
         .h(px(size::BTN))
@@ -606,8 +612,8 @@ pub(crate) fn bar_btn(path: &'static str, label: impl IntoReactive<SharedString>
 }
 
 /// A `size`-point square checkbox: ticked, it is filled with `color` and
-/// shows `mark` (an icon path) in the ground color; unticked, an empty box.
-pub(crate) fn checkbox(ticked: bool, size: f32, color: u32, mark: &'static str) -> View {
+/// shows `mark` (an icon) in the ground color; unticked, an empty box.
+pub(crate) fn checkbox(ticked: bool, size: f32, color: u32, mark: Icon) -> View {
     view()
         .w(px(size))
         .h(px(size))
@@ -1169,7 +1175,7 @@ pub(crate) fn segment_btn(
 mod tests {
     use super::*;
 
-    /// The `ic` registry's source: its `NAME: path` pairs.
+    /// The `ic` registry's source: its `NAME: expression` pairs (`Lucide::Xxx`).
     fn registry() -> Vec<(String, String)> {
         let src = include_str!("kit.rs");
         let from = src.find("pub(crate) mod ic {").unwrap();
@@ -1177,8 +1183,8 @@ mod tests {
         body.lines()
             .filter_map(|l| {
                 let l = l.trim().strip_prefix("pub const ")?;
-                let (name, rest) = l.split_once(": &str = \"")?;
-                Some((name.to_string(), rest.trim_end_matches("\";").to_string()))
+                let (name, rest) = l.split_once(": Icon = ")?;
+                Some((name.to_string(), rest.trim_end_matches(';').to_string()))
             })
             .collect()
     }
@@ -1194,7 +1200,7 @@ mod tests {
                 if pa == pb {
                     assert!(
                         allowed.iter().any(|&(x, y)| (x == a && y == b) || (x == b && y == a)),
-                        "{a} and {b} draw the same path; use one"
+                        "{a} and {b} draw the same icon; use one"
                     );
                 }
             }

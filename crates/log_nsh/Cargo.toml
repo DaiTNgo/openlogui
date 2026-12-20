@@ -35,6 +35,10 @@ log_core = { path = "../log_core" }
 # Keep every nsh-* crate at the version of the `nsh` CLI you run (`nsh --version`).
 nsh-core = "=0.10.0"
 nsh-base = "=0.10.0"
+# Icons (`kit::ic`): Lucide's, one `Lucide::X` constant each, as a `data:` URI string
+# (nsh-core 0.10 has only the `svg` element, no icon set; ISC AND MIT).
+nsh-icon = "0.2.5"
+nsh-icon-lucide = "0.2.5"
 env_logger = "0.11.13"
 # Warnings (a config file not written), shown by env_logger.
 log = "0.4.35"

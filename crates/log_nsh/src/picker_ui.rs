@@ -928,7 +928,7 @@ pub fn go_local(w: Ws) {
 }
 
 /// A row of the list: icon, name, a muted part after it, meta on the right.
-fn row(glyph: &'static str, glyph_c: u32, name: String, sub: String, meta: String) -> View {
+fn row(glyph: nsh_icon::Icon, glyph_c: u32, name: String, sub: String, meta: String) -> View {
     row_btn()
         .h(px(size::FIELD_H))
         .flex_none()
@@ -948,7 +948,7 @@ pub fn head(t: String) -> View {
 /// A file of this Mac in the list: ticked by a press; off (dimmed) when it cannot be followed.
 /// A file of the list: tick, glyph, name, size; no tag. `tip`, when not
 /// empty, says what is special about it (an archive) on hover.
-fn file_row(w: Ws, glyph: &'static str, name: String, tip: String, size: u64, on: bool, ok: bool, id: String, press: impl Fn() + 'static) -> View {
+fn file_row(w: Ws, glyph: nsh_icon::Icon, name: String, tip: String, size: u64, on: bool, ok: bool, id: String, press: impl Fn() + 'static) -> View {
     let r = view()
         .h(px(size::FIELD_H))
         .flex_none()

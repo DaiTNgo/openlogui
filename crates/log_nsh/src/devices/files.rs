@@ -94,7 +94,7 @@ fn not_connected(name: &str) -> View {
 
 fn footer(w: Ws, name: String) -> View {
     let devs = w.dev;
-    let btn = |p: DPanel, path: &'static str, tip: String, id: &'static str| {
+    let btn = |p: DPanel, path: nsh_icon::Icon, tip: String, id: &'static str| {
         let (n, n2, n3) = (name.clone(), name.clone(), name.clone());
         let on = move || devs.rt_with(&n, |rt| rt.panel) == p;
         let on2 = on.clone();
@@ -129,7 +129,7 @@ fn path_of_uri(uri: &str) -> PathBuf {
     PathBuf::from(super::files_view::path_of_file_url(uri, cfg!(windows)))
 }
 
-fn tool(path: &'static str, tip: String, id: &'static str, enabled: bool, on: bool, go: impl Fn() + 'static) -> View {
+fn tool(path: nsh_icon::Icon, tip: String, id: &'static str, enabled: bool, on: bool, go: impl Fn() + 'static) -> View {
     box_btn(size::ROW_H, size::BTN).rounded_md()
         .opacity(if enabled { 1.0 } else { alpha::MUTED })
         .bg(rgb(if on { pal::ACCENT_SOFT.get() } else { pal::DOCK.get() }))
@@ -146,12 +146,12 @@ fn tool(path: &'static str, tip: String, id: &'static str, enabled: bool, on: bo
 
 /// A toolbar button with its icon and a word (Upload, Download): the
 /// commands used most say what they do without a tooltip.
-fn tool_text(path: &'static str, text: &'static str, tip: String, id: &'static str, enabled: bool, go: impl Fn() + 'static) -> View {
+fn tool_text(path: nsh_icon::Icon, text: &'static str, tip: String, id: &'static str, enabled: bool, go: impl Fn() + 'static) -> View {
     tool_label(path, text.to_string(), tip, id, enabled, go)
 }
 
 /// [`tool_text`] with words that change (Take bug report's percentage).
-fn tool_label(path: &'static str, text: String, tip: String, id: &'static str, enabled: bool, go: impl Fn() + 'static) -> View {
+fn tool_label(path: nsh_icon::Icon, text: String, tip: String, id: &'static str, enabled: bool, go: impl Fn() + 'static) -> View {
     row_btn()
         .h(px(size::BTN))
         .px_1p5()
