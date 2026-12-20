@@ -37,3 +37,9 @@ Pure moves; private items became `pub(super)`; the parent re-exports each name e
 - `devices/settings/`: `mod.rs` 292, `adb_server`, `fields`, `connect`, `test_row`, `sign_in`, `forwards`, `route` (+ tests), `meta`, `adb`, `pair`, `logcat`.
 - `devices/files/`: `mod.rs` 202, `panel`, `toolbar`, `path`, `dialogs`, `filter`, `selection`, `list`, `logcat`, `menus`, `rows` (+ test), `transfers`.
 - Moves only. Private items became `pub(super)`; old `pub(super)` items in settings children became `pub(in crate::devices)`; `super::x` in moved code became `crate::devices::x`.
+`spaces/` and `formats/` done on branch `layout-05-spaces-formats` (from `layout-04`), no cargo run (compile not checked). New files in `crates/log_nsh/src/`:
+
+- `formats/built_ins.rs` (65), `formats/store.rs` (91): `formats/mod.rs` 526 -> 385.
+- `formats/editor/page.rs` (780), `formats/editor/telemetry.rs` (742): `formats/editor.rs` 2376 -> 866, re-exports both with `pub use`.
+- `spaces/store.rs` (186): saving and reading `spaces.json` out of `entry.rs` (2093 -> 1919, re-exported from `entry`).
+- `spaces/timeline/levels.rs` (88), `spaces/timeline/scan.rs` (199): `timeline.rs` 2437 -> 2160 (about 1,410 non-test).

@@ -3,6 +3,7 @@
 //! Not here: reading a file or the Open picker → `files/`; the rows drawn → `view/`; a Live Log Space's held lines → `live/`; Devices → `devices/`.
 //!
 pub(crate) mod entry;
+pub(crate) mod store;
 pub(crate) mod tab_bar;
 pub(crate) mod ask;
 pub(crate) mod cleanup;
