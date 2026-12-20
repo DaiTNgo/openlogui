@@ -116,7 +116,7 @@ fn section(title: &str) -> View {
         .gap(px(sp::XXS))
         .pt(px(SECTION_TOP))
         .pb(px(sp::MD))
-        .child(ui(title.to_string()).text_size(px(font::LG)).font_weight(font::weight::semibold()).text_color(rgb(pal::FG.get())));
+        .child(ui(title.to_string()).text_size(px(font::LG)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())));
     // The section index scrolls to it by its title.
     super::form_index::anchor(title, v)
 }
@@ -395,7 +395,7 @@ fn segments_of(items: Vec<(String, bool, String, Option<Box<dyn Fn()>>)>) -> Vie
         };
         // One weight, chosen or not: chosen is said by color and ground,
         // so the segments after it do not shift (ticket 25).
-        v = v.child(seg.child(ui(label).text_color(rgb(if on { pal::FG.get() } else { pal::MUTED.get() })).font_weight(font::weight::medium())));
+        v = v.child(seg.child(ui(label).text_color(rgb(if on { pal::FG.get() } else { pal::MUTED.get() })).font_weight(FontWeight::MEDIUM)));
     }
     v
 }
@@ -524,7 +524,7 @@ fn head(v: View, w: Ws, n: &str, d: &Device) -> View {
             .items_center()
             .gap(px(sp::MD))
             .child(icon(super::dock::kind_icon(kind), size::ICON_LG).text_color(rgb(pal::MUTED.get())))
-            .child(ui(format!("{} · Settings", name)).flex_1().text_size(px(font::TITLE)).font_weight(font::weight::semibold()).text_color(rgb(pal::FG.get())))
+            .child(ui(format!("{} · Settings", name)).flex_1().text_size(px(font::TITLE)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
             .child(error_line(w, &name, "set-error"))
             .child(if changed { super::tab::button("Revert", "set-revert", false, move || w.dev.drafts.update(|m| { m.remove(&a); })) } else { view() })
             .child(super::tab::button("Save", "set-save", changed && !blocked, move || save(w, &b)))

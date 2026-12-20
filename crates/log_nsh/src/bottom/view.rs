@@ -134,7 +134,7 @@ fn drag_preview(k: FpTab) -> View {
         .border_color(rgb(pal::ACCENT.get()))
         .rounded(px(radius::SM))
         .opacity(0.95)
-        .child(ui(name_of(k)).text_color(rgb(pal::FG.get())).font_weight(font::weight::semibold()))
+        .child(ui(name_of(k)).text_color(rgb(pal::FG.get())).font_weight(FontWeight::SEMIBOLD))
 }
 
 const SPLIT_ICON: &str = "M2 3h12v10H2z M8 3v10";
@@ -543,7 +543,7 @@ fn terminal_note(w: Ws) -> View {
         .label("Lines a command causes show in this Log Space, in the view above")
         .test_id("term-note")
         .child(ui("Lines it causes in").text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())))
-        .child(ui(move || SharedString::from(w.space_name())).truncate().text_size(px(font::SM)).font_weight(font::weight::semibold()).text_color(rgb(pal::FG2.get())))
+        .child(ui(move || SharedString::from(w.space_name())).truncate().text_size(px(font::SM)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG2.get())))
         .child(ui("show in the view above").truncate().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())))
 }
 
@@ -676,7 +676,7 @@ fn drop_zone(w: Ws) -> (impl IntoElement, impl IntoElement) {
                         .rounded(px(radius::FULL))
                         .bg(rgb(pal::ACCENT.get()))
                         .test_id("bv-drop-label")
-                        .child(ui(move || SharedString::from(label.get())).font_weight(font::weight::semibold()).text_color(rgb(pal::BG.get())))
+                        .child(ui(move || SharedString::from(label.get())).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::BG.get())))
                 }))
     });
     let insert = when(move || line.with(|z| z.is_some()), move || {

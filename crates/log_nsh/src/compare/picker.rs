@@ -327,7 +327,7 @@ fn card(w: Ws) -> View {
                 .py(px(sp::LG))
                 .border_b(px(1.0))
                 .border_color(rgb(pal::LINE.get()))
-                .child(ui("Compare Runs").text_size(px(font::TITLE)).font_weight(font::weight::semibold()).text_color(rgb(pal::FG.get())))
+                .child(ui("Compare Runs").text_size(px(font::TITLE)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
                 .child(ui("A Run is the stretch of a log from a line that contains the Start Keyword to the next one.").text_size(px(font::MD)).text_color(rgb(pal::MUTED.get()))),
         )
         .child(
@@ -384,7 +384,7 @@ fn side_view(w: Ws, is_left: bool) -> View {
         .min_w(px(0.0))
         .gap(px(sp::MD))
         .test_id(&format!("compare-{tag}"))
-        .child(ui(title).text_size(px(font::SM)).font_weight(font::weight::semibold()).text_color(rgb(pal::MUTED.get())))
+        .child(ui(title).text_size(px(font::SM)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::MUTED.get())))
         .child(dynamic(move || {
             let current = side.space.get();
             let mut chips = view().flex_row().flex_wrap().gap(px(sp::XS));

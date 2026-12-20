@@ -371,7 +371,7 @@ pub fn edit_reader(w: Ws, name: &str) {
 fn button(label: &'static str, id: &'static str, primary: bool, press: impl Fn() + 'static) -> View {
     let b = view().h(px(CTRL_H)).px(px(sp::XL)).rounded(px(radius::MD)).justify_center().cursor_pointer().test_id(id).on_press(press);
     if primary {
-        b.bg(rgb(pal::ACCENT.get())).child(ui(label).text_color(rgb(pal::BG.get())).font_weight(weight::medium()))
+        b.bg(rgb(pal::ACCENT.get())).child(ui(label).text_color(rgb(pal::BG.get())).font_weight(FontWeight::MEDIUM))
     } else {
         b.border_1().border_color(rgb(pal::ACCENT_BORDER.get())).child(ui(label).text_color(rgb(pal::ACCENT.get())))
     }
@@ -395,7 +395,7 @@ fn pending_card(w: Ws, p: Pending) -> View {
     };
     card()
         .test_id("plugin-confirm")
-        .child(ui(title).text_size(px(font::LG)).font_weight(weight::medium()))
+        .child(ui(title).text_size(px(font::LG)).font_weight(FontWeight::MEDIUM))
         .child(ui(SANDBOX).whitespace_normal().text_color(rgb(pal::FG2.get())).test_id("plugin-sandbox"))
         .child(hint(format!("From {}", p.from.display())))
         .child(view().flex_row().gap(px(sp::SM)).child(button("Install", "plugin-confirm-ok", true, move || confirm(w))).child(button("Cancel", "plugin-confirm-cancel", false, move || cancel(w))))
@@ -406,7 +406,7 @@ fn offer_card(w: Ws, o: Offer) -> View {
     let names: Vec<String> = o.formats.iter().map(|f| f.1.clone()).collect();
     card()
         .test_id("plugin-offer")
-        .child(ui(format!("Read {} with {}?", names.join(" and "), o.plugin)).whitespace_normal().text_size(px(font::LG)).font_weight(weight::medium()))
+        .child(ui(format!("Read {} with {}?", names.join(" and "), o.plugin)).whitespace_normal().text_size(px(font::LG)).font_weight(FontWeight::MEDIUM))
         .child(hint(format!("{} suggests {}. You can change it later in each Log Format's Telemetry section.", o.plugin, if names.len() == 1 { "this Log Format" } else { "these Log Formats" })))
         .child(view().flex_row().gap(px(sp::SM)).child(button("Use it", "plugin-offer-ok", true, move || attach(w))).child(button("Not now", "plugin-offer-no", false, move || w.set.plugins.offer.set(None))))
 }
@@ -431,7 +431,7 @@ fn row(w: Ws, l: Listed, lib: &[LogFormat], last: Option<LastRead>) -> View {
         .flex_row()
         .items_center()
         .gap(px(sp::MD))
-        .child(ui(name.clone()).text_size(px(font::LG)).font_weight(weight::medium()))
+        .child(ui(name.clone()).text_size(px(font::LG)).font_weight(FontWeight::MEDIUM))
         .child(view().px(px(sp::SM)).py(px(1.0)).rounded(px(radius::MD)).bg(rgb(pal::CHROME.get())).child(ui(kind).text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get()))));
     if !version.is_empty() {
         head = head.child(mono(version).text_size(px(font::SM)).text_color(rgb(pal::HINT.get())).test_id(&format!("plugin-version-{name}")));

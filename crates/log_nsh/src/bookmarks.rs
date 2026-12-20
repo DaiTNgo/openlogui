@@ -59,7 +59,7 @@ pub fn target_strip(w: Ws, id: &'static str) -> impl IntoElement {
             .test_id(id)
             .child(icon(ic::PLUS, size::ICON_SM).text_color(rgb(pal::ACCENT.get())))
             .child(ui("Adding to").text_size(px(font::MONO)).text_color(rgb(pal::FG2.get())))
-            .child(ui(move || SharedString::from(w.target().and_then(|t| w.bookmark_number(t)).map_or(String::new(), |n| n.to_string()))).text_size(px(font::MONO)).font_weight(font::weight::bold()).text_color(rgb(pal::ACCENT.get())))
+            .child(ui(move || SharedString::from(w.target().and_then(|t| w.bookmark_number(t)).map_or(String::new(), |n| n.to_string()))).text_size(px(font::MONO)).font_weight(FontWeight::BOLD).text_color(rgb(pal::ACCENT.get())))
             .child(ui(move || SharedString::from(note())).max_w(px(STRIP_NOTE_MAX_W)).truncate().text_size(px(font::MONO)).text_color(rgb(pal::FG2.get())))
             .child(ui("— + in the gutter and B add here").text_size(px(font::MONO)).text_color(rgb(pal::FAINT.get())))
             .child(spacer())
@@ -72,7 +72,7 @@ pub fn target_strip(w: Ws, id: &'static str) -> impl IntoElement {
                     .cursor_pointer()
                     .test_id(&format!("{id}-done"))
                     .on_press(move || w.end_target())
-                    .child(ui("Done").text_size(px(font::MONO)).font_weight(font::weight::semibold()).text_color(rgb(pal::BG.get()))),
+                    .child(ui("Done").text_size(px(font::MONO)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::BG.get()))),
             )
             .child(mono("Esc").text_size(px(font::XS)).text_color(rgb(pal::FAINT.get())))
     })
@@ -286,7 +286,7 @@ fn card_head(w: Ws, c: Card) -> View {
                     .test_id(&format!("bm-{k}-grip"))
                     .on_press_down(move || marks.card_drag.set(Some(id)))
                     .child(icon(ic::GRIP, size::ICON_SM).text_color(rgb(pal::FAINT.get())));
-                let number = ui(k.to_string()).flex_shrink_0().text_size(px(font::MONO)).font_weight(font::weight::bold()).text_color(rgb(pal::ACCENT.get()));
+                let number = ui(k.to_string()).flex_shrink_0().text_size(px(font::MONO)).font_weight(FontWeight::BOLD).text_color(rgb(pal::ACCENT.get()));
                 let note = input()
                     .flex_1()
                     .min_w(px(0.0))

@@ -1679,7 +1679,7 @@ fn menu_item(w: Ws, name: &str, label: &str, key: &str, danger: bool, bold: bool
     let n = name.to_string();
     let mut l = ui(label.to_string()).flex_1().text_color(rgb(if danger { pal::ERROR.get() } else { pal::FG.get() }));
     if bold {
-        l = l.font_weight(font::weight::semibold());
+        l = l.font_weight(FontWeight::SEMIBOLD);
     }
     row_btn()
         .h(px(size::ROW_H))
@@ -1720,7 +1720,7 @@ fn list_box(w: Ws, name: &str, files: Memo<Rt>) -> View {
                 .items_center()
                 .justify_center()
                 .test_id("dev-drop")
-                .child(ui("Drop to upload").font_weight(font::weight::semibold()).text_color(rgb(pal::ACCENT.get())))
+                .child(ui("Drop to upload").font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::ACCENT.get())))
                 .child(mono(format!("→ {n}:{dir}")).text_size(px(font::SM)).text_color(rgb(pal::ACCENT.get())))
         }
     });
@@ -2026,7 +2026,7 @@ fn transfers_panel(w: Ws, name: String) -> View {
                     .pr(px(sp::MD))
                     .border_b(px(1.0))
                     .border_color(rgb(pal::CELL_LINE.get()))
-                    .child(ui("Transfers").text_size(px(font::MONO)).font_weight(font::weight::semibold()).text_color(rgb(pal::FG.get())))
+                    .child(ui("Transfers").text_size(px(font::MONO)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
                     .child(ui(if editing > 0 { format!("{running} running · {done} done · {editing} editing") } else { format!("{running} running · {done} done") }).flex_1().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())).test_id("dev-xsum"))
                     .child(if done > 0 {
                         pressable()

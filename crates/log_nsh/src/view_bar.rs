@@ -246,7 +246,7 @@ fn regex_btn(regex: Signal<bool>, label: &'static str, id: &'static str) -> View
         .label(label)
         .test_id(id)
         .on_press(move || regex.set(!regex.get()))
-        .child(mono(".*").font_weight(weight::semibold()).text_color(move || {
+        .child(mono(".*").font_weight(FontWeight::SEMIBOLD).text_color(move || {
             rgb(if regex.get() {
                 pal::ACCENT.get()
             } else {

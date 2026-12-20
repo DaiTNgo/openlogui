@@ -225,7 +225,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
     when(move || f.open.get(), move || {
         let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
         on_key_with("escape", always, move |_| close(w));
-        let label = |t: &'static str| ui(t).text_size(px(font::CAP)).font_weight(weight::semibold()).text_color(rgb(pal::MUTED.get()));
+        let label = |t: &'static str| ui(t).text_size(px(font::CAP)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::MUTED.get()));
         let field = |name: &'static str, id: &'static str, placeholder: &'static str, value: Signal<String>, change: Box<dyn Fn(&str)>, auto: bool| {
             input()
                 .h(px(size::SMALL_BAR_H))
@@ -264,7 +264,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .label("Follow a browser")
             .test_id("fb-dialog")
             .on_press(|| {})
-            .child(ui("Follow a browser").text_size(px(font::TITLE)).font_weight(weight::semibold()).text_color(rgb(pal::FG.get())))
+            .child(ui("Follow a browser").text_size(px(font::TITLE)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
             .child(text("The console of a web app in Chrome or Edge, in a Live Log Space: errors, console calls and the browser’s own messages. The app opens the browser on its own profile; it runs no script in any tab.").font_family(SANS).text_size(px(font::MD)).text_color(rgb(pal::MUTED.get())))
             .child(label("URL of the app"))
             .child(field("URL of the app", "fb-url", "localhost:3000", f.url, url_change, true))

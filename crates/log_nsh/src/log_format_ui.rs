@@ -1070,7 +1070,7 @@ pub fn format_page(w: Ws, page: String) -> View {
                                 save(w, &ps);
                             }
                         })
-                        .child(ui(label).text_size(px(font::MONO)).text_color(rgb(pal::BG.get())).font_weight(weight::medium())),
+                        .child(ui(label).text_size(px(font::MONO)).text_color(rgb(pal::BG.get())).font_weight(FontWeight::MEDIUM)),
                 )
         }));
 
@@ -1292,7 +1292,7 @@ fn template_line(t: &str) -> View {
         if bad {
             span = span.text_color(rgb(pal::ERROR.get())).underline().text_decoration_wavy().text_decoration_color(rgb(pal::ERROR.get()));
         } else if piece.starts_with("%{") && piece.contains(':') {
-            span = span.text_color(rgb(pal::FIELD_FG[field % pal::FIELD_FG.len()].get())).font_weight(weight::semibold());
+            span = span.text_color(rgb(pal::FIELD_FG[field % pal::FIELD_FG.len()].get())).font_weight(FontWeight::SEMIBOLD);
             field += 1;
         } else if piece.starts_with("%{") {
             span = span.text_color(rgb(pal::FG2.get()));
@@ -1600,7 +1600,7 @@ fn aside(w: Ws, page: String) -> View {
                         d.template = format!("{} %{{{tok}:{name}}}", d.template.trim_end());
                     })
                 })
-                .child(mono(tok).font_weight(weight::semibold()).text_color(rgb(pal::ACCENT_TEXT.get())))
+                .child(mono(tok).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::ACCENT_TEXT.get())))
                 .child(ui(d).text_size(px(font::SM)).text_color(rgb(pal::FG2.get())))
                 .child(mono(ex).truncate().text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get()))),
         );
@@ -2086,7 +2086,7 @@ fn hint(t: impl Into<String>) -> Text {
 }
 
 fn tel_body(w: Ws, page: &str, s: TelShape) -> View {
-    let title = ui(s.title.clone()).font_weight(weight::medium()).text_color(rgb(pal::FG2.get())).test_id("format-telemetry-title");
+    let title = ui(s.title.clone()).font_weight(FontWeight::MEDIUM).text_color(rgb(pal::FG2.get())).test_id("format-telemetry-title");
     if s.built_in {
         return view().child(
             view()

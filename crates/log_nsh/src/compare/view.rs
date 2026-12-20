@@ -188,7 +188,7 @@ fn header(w: Ws, id: u64, o: Arc<Outcome>, pane: Pane) -> View {
         .py(px(sp::SM))
         .bg(rgb(pal::CHROME.get()))
         .test_id(&format!("compare-head-{tag}"))
-        .child(ui(parts.join(" · ")).truncate().text_size(px(font::MD)).font_weight(font::weight::medium()).text_color(rgb(pal::FG2.get())));
+        .child(ui(parts.join(" · ")).truncate().text_size(px(font::MD)).font_weight(FontWeight::MEDIUM).text_color(rgb(pal::FG2.get())));
     if b.side.truncated {
         head = head.child(ui("Cut at 10,000 lines — narrow the Filter").text_size(px(font::SM)).text_color(rgb(pal::WARN_TEXT.get())).test_id(&format!("compare-cut-{tag}")));
     }

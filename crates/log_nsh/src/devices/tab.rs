@@ -126,7 +126,7 @@ pub(crate) fn button(label: impl Into<SharedString>, id: &str, primary: bool, go
         .hover(move |s| s.bg(rgb(if primary { pal::ACCENT_HOVER.get() } else { pal::HOVER.get() })))
         .test_id(id)
         .on_press(go)
-        .child(ui(label.into()).text_color(rgb(if primary { pal::BG.get() } else { pal::FG2.get() })).font_weight(font::weight::medium()))
+        .child(ui(label.into()).text_color(rgb(if primary { pal::BG.get() } else { pal::FG2.get() })).font_weight(FontWeight::MEDIUM))
 }
 
 pub(super) fn card() -> View {
@@ -206,7 +206,7 @@ pub(crate) fn sign_in(w: Ws, name: String) -> View {
         view()
             .gap(px(sp::SM))
             .test_id("dev-ask")
-            .child(ui(format!("{p0} (asked by {n2})")).text_size(px(font::MONO)).font_weight(font::weight::semibold()).text_color(rgb(pal::FG.get())))
+            .child(ui(format!("{p0} (asked by {n2})")).text_size(px(font::MONO)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
             .child(ui(q.title).text_size(px(font::SM)).text_color(rgb(pal::HINT.get())))
             .child(
                 view()
@@ -253,7 +253,7 @@ fn reads(w: Ws, name: String) -> View {
     centered(
         card()
             .test_id("dev-reads")
-            .child(ui(format!("{name} · {}", kind.label())).font_weight(font::weight::semibold()).text_color(rgb(pal::FG.get())))
+            .child(ui(format!("{name} · {}", kind.label())).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
             .child(text("What to read is chosen here: the tab has no Shell and no Files.").font_family(SANS).text_size(px(font::MD)).text_color(rgb(pal::FG2.get())))
             .child(view().flex_row().child(button("Settings", "dev-open-settings", false, move || w.dev.update(&n, |rt| rt.view = DView::Settings)))),
     )
@@ -272,7 +272,7 @@ fn unsupported(w: Ws, name: String) -> View {
     centered(
         card()
             .test_id("dev-unsupported")
-            .child(ui(format!("{name} · {}", kind.label())).font_weight(font::weight::semibold()).text_color(rgb(pal::FG.get())))
+            .child(ui(format!("{name} · {}", kind.label())).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
             .child(text(format!("{what} is not built yet. This Device is saved: its Settings can be edited.")).font_family(SANS).text_size(px(font::MD)).text_color(rgb(pal::FG2.get())))
             .child(view().flex_row().child(button("Settings", "dev-open-settings", false, move || w.dev.update(&n, |rt| rt.view = DView::Settings)))),
     )

@@ -163,7 +163,7 @@ pub fn page(w: Ws, name: String) -> View {
     let page = name.clone();
     let p1 = page.clone();
     let name_field: View = if ro {
-        view().w(px(NAME_W)).child(mono(format!("/{name}")).text_size(px(font::TITLE)).font_weight(font::weight::semibold()).text_color(rgb(pal::ACCENT_TEXT.get())))
+        view().w(px(NAME_W)).child(mono(format!("/{name}")).text_size(px(font::TITLE)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::ACCENT_TEXT.get())))
     } else {
         let (p2, p3, p4) = (page.clone(), page.clone(), page.clone());
         view().child(input()
@@ -394,7 +394,7 @@ fn btn(label: impl Into<String>, id: &str, primary: bool, press: impl Fn() + 'st
         .cursor_pointer()
         .test_id(id)
         .on_press(press)
-        .child(ui(label.into()).text_size(px(font::MONO)).font_weight(font::weight::medium()).text_color(rgb(if primary { pal::BG.get() } else { pal::FG2.get() })))
+        .child(ui(label.into()).text_size(px(font::MONO)).font_weight(FontWeight::MEDIUM).text_color(rgb(if primary { pal::BG.get() } else { pal::FG2.get() })))
 }
 
 /// What the command printed when it last ran from here: its first line
@@ -452,7 +452,7 @@ fn result_body(w: Ws, page: String) -> View {
                 .border_color(rgb(pal::LINE.get()))
                 .bg(rgb(pal::BG.get()))
                 .test_id("cmd-res-connecting")
-                .child(ui(format!("Connecting to {dev}…")).font_weight(font::weight::semibold()))
+                .child(ui(format!("Connecting to {dev}…")).font_weight(FontWeight::SEMIBOLD))
                 .child(crate::devices::tab::sign_in(w, dev.clone()))
                 .child(view().flex_row().child(btn("Cancel", "cmd-res-cancel-connect", false, move || run::stop(w, &p))))
         }
@@ -507,21 +507,21 @@ fn result_body(w: Ws, page: String) -> View {
 /// One line of what the command printed.
 fn result_line(k: Kind, t: &str) -> View {
     let (pre, color, weight) = match k {
-        Kind::You => ("$ ", pal::FG.get(), font::weight::semibold()),
-        Kind::Err => ("  ", pal::ERROR.get(), font::weight::normal()),
-        Kind::Note => ("  ", pal::MUTED.get(), font::weight::normal()),
-        _ => ("  ", pal::FG.get(), font::weight::normal()),
+        Kind::You => ("$ ", pal::FG.get(), FontWeight::SEMIBOLD),
+        Kind::Err => ("  ", pal::ERROR.get(), FontWeight::NORMAL),
+        Kind::Note => ("  ", pal::MUTED.get(), FontWeight::NORMAL),
+        _ => ("  ", pal::FG.get(), FontWeight::NORMAL),
     };
     view()
         .flex_row()
         .mt(px(if k == Kind::You { sp::SM } else { 0.0 }))
-        .child(mono(pre).text_color(rgb(if k == Kind::You { pal::ACCENT.get() } else { pal::GHOST.get() })).font_weight(font::weight::semibold()))
+        .child(mono(pre).text_color(rgb(if k == Kind::You { pal::ACCENT.get() } else { pal::GHOST.get() })).font_weight(FontWeight::SEMIBOLD))
         .child(crate::terminal::ansi_text(t, color).whitespace_normal().flex_1().min_w(px(0.0)).font_weight(weight))
 }
 
 /// The first line of the result view.
 fn result_head(w: Ws, page: &str, d: &Draft, run: Option<&Run>) -> View {
-    let mut v = view().flex_none().flex_row().items_center().gap(px(sp::LG)).px(px(sp::XXL)).pt(px(sp::XL)).child(mono(format!("/{}", d.name)).text_size(px(font::LG)).font_weight(font::weight::semibold()).text_color(rgb(pal::ACCENT_TEXT.get())));
+    let mut v = view().flex_none().flex_row().items_center().gap(px(sp::LG)).px(px(sp::XXL)).pt(px(sp::XL)).child(mono(format!("/{}", d.name)).text_size(px(font::LG)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::ACCENT_TEXT.get())));
     let Some(run) = run else {
         let p = page.to_string();
         return v
@@ -589,7 +589,7 @@ fn run_on(w: Ws, page: &str, runs: bool) -> View {
                 .test_id(&format!("cmd-pick-{}", d.name))
                 .on_press(move || run::picked(w, &p, &n, false))
                 .child(dot(if on { pal::OK_TEXT.get() } else { pal::GHOST.get() }, size::DOT))
-                .child(ui(d.name.clone()).flex_1().font_weight(font::weight::medium()))
+                .child(ui(d.name.clone()).flex_1().font_weight(FontWeight::MEDIUM))
                 .child(ui(if on { "connected".to_string() } else { d.short() }).text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get()))),
         );
     }
@@ -711,9 +711,9 @@ fn confirm_run(w: Ws, page: &str) -> View {
                         .flex_row()
                         .items_center()
                         .gap(px(sp::SM))
-                        .child(ui("Run").font_weight(font::weight::medium()))
-                        .child(mono(what).min_w(px(0.0)).truncate().font_weight(font::weight::semibold()).text_color(rgb(pal::ACCENT_TEXT.get())))
-                        .child(ui(format!("on {on}?")).flex_none().font_weight(font::weight::medium())),
+                        .child(ui("Run").font_weight(FontWeight::MEDIUM))
+                        .child(mono(what).min_w(px(0.0)).truncate().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::ACCENT_TEXT.get())))
+                        .child(ui(format!("on {on}?")).flex_none().font_weight(FontWeight::MEDIUM)),
                 )
                 // Why it asks and what runs: one line, cut at its end.
                 .child(ui(why).truncate().text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get())).test_id("cmd-res-confirm-why")),
@@ -897,7 +897,7 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
                 }
             })
             .child(icon(ic::PLAY, size::ICON_XS).text_color(rgb(pal::BG.get())))
-            .child(ui("Run").font_weight(font::weight::medium()).text_color(rgb(pal::BG.get())))
+            .child(ui("Run").font_weight(FontWeight::MEDIUM).text_color(rgb(pal::BG.get())))
     };
     view()
         .flex_1()
@@ -977,8 +977,8 @@ fn option(mark: &'static str, label: String, sub: String, id: &str, press: impl 
         .rounded(px(radius::MD))
         .test_id(id)
         .on_press(press)
-        .child(ui(mark).w(px(size::ICON_SM)).font_weight(font::weight::semibold()).text_color(rgb(pal::ACCENT.get())))
-        .child(view().flex_1().min_w(px(0.0)).child(ui(label).font_weight(font::weight::medium())).child(ui(sub).truncate().text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get()))))
+        .child(ui(mark).w(px(size::ICON_SM)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::ACCENT.get())))
+        .child(view().flex_1().min_w(px(0.0)).child(ui(label).font_weight(FontWeight::MEDIUM)).child(ui(sub).truncate().text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get()))))
 }
 
 /// ⋯: Pinned above the prompt, Shortcut…, then Make a copy (a built-in) or Delete.

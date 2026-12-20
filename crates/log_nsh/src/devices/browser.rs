@@ -405,7 +405,7 @@ pub(super) fn tab(w: Ws, name: String) -> View {
 fn off(w: Ws, name: String) -> View {
     let error = w.dev.rt_with(&name, |rt| rt.error.clone());
     let (a, b) = (name.clone(), name.clone());
-    let mut c = super::tab::card().test_id("dev-browser-off").child(ui(format!("{name} · Browser")).font_weight(font::weight::semibold()).text_color(rgb(pal::FG.get()))).child(
+    let mut c = super::tab::card().test_id("dev-browser-off").child(ui(format!("{name} · Browser")).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get()))).child(
         text("Not connected. The tabs of the browser show once it is. Start Chrome or Edge with a remote debugging port, or press Open a browser in Settings.")
             .font_family(SANS)
             .text_size(px(font::MD))
@@ -430,7 +430,7 @@ fn connecting(w: Ws, name: String) -> View {
     super::tab::centered(
         super::tab::card()
             .test_id("dev-browser-connecting")
-            .child(ui(format!("Connecting to {name}…")).font_weight(font::weight::semibold()).text_color(rgb(pal::FG.get())))
+            .child(ui(format!("Connecting to {name}…")).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
             .child(super::tab::sign_in(w, name))
             .child(view().flex_row().child(super::tab::button("Cancel", "dev-cancel", false, move || super::disconnect(w, &n)))),
     )
@@ -461,7 +461,7 @@ fn connected(w: Ws, name: String) -> View {
             .px(px(LIST_PAD_X))
             .py(px(sp::MD))
             .child(icon(super::dock::kind_icon(Kind::Browser), size::ICON_LG).text_color(rgb(pal::MUTED.get())))
-            .child(ui(format!("{n} · {}", if b.version.is_empty() { "Browser".to_string() } else { browser_name(&b.version) })).font_weight(font::weight::semibold()).text_color(rgb(pal::FG.get())).test_id("dev-browser-name"))
+            .child(ui(format!("{n} · {}", if b.version.is_empty() { "Browser".to_string() } else { browser_name(&b.version) })).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())).test_id("dev-browser-name"))
             .child(spacer())
             .child(mono(format!("{address} · {}, {}", plural(counts.0, "tab"), plural(counts.1, "worker"))).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())).test_id("dev-browser-counts"))
     });

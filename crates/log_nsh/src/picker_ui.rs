@@ -585,7 +585,7 @@ pub fn tok(w: Ws, t: impl Into<String>, which: &'static str, id: &str) -> View {
         .border_color(rgb(pal::ACCENT_BORDER.get()))
         .test_id(id)
         .on_press(move || pop.set(if pop.get_untracked() == Some(which) { None } else { Some(which) }))
-        .child(ui(t.into()).text_size(px(font::MD)).font_weight(weight::semibold()).text_color(rgb(pal::ACCENT.get())))
+        .child(ui(t.into()).text_size(px(font::MD)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::ACCENT.get())))
 }
 
 /// One item of a choice's menu.
@@ -693,7 +693,7 @@ pub fn go_button(label: &str, id: &str, can: bool, go: impl Fn() + 'static) -> V
                 go();
             }
         })
-        .child(ui(label.to_string()).text_color(rgb(if can { pal::BG.get() } else { pal::GHOST.get() })).font_weight(weight::semibold()))
+        .child(ui(label.to_string()).text_color(rgb(if can { pal::BG.get() } else { pal::GHOST.get() })).font_weight(FontWeight::SEMIBOLD))
         .child(ui("⏎").text_size(px(font::CAP)).text_color(rgb(if can { pal::BG.get() } else { pal::GHOST.get() })))
 }
 
@@ -944,7 +944,7 @@ fn row(glyph: &'static str, glyph_c: u32, name: String, sub: String, meta: Strin
 
 /// A heading of the list (the folder listed, Recent, Devices).
 pub fn head(t: String) -> View {
-    view().h(px(size::ROW_H)).flex_none().justify_end().pb(px(sp::TINY)).px(px(sp::XL2)).child(ui(t).text_size(px(font::CAP)).font_weight(weight::semibold()).text_color(rgb(pal::FAINT.get())))
+    view().h(px(size::ROW_H)).flex_none().justify_end().pb(px(sp::TINY)).px(px(sp::XL2)).child(ui(t).text_size(px(font::CAP)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FAINT.get())))
 }
 
 /// A file of this Mac in the list: ticked by a press; off (dimmed) when it cannot be followed.

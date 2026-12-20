@@ -220,7 +220,7 @@ pub fn font_overlay(w: Ws) -> impl IntoElement {
                         Group::Other => Some("OTHER FONTS"),
                     };
                     if let Some(head) = head {
-                        v = v.child(view().h(px(HEADING_H)).justify_end().pb(px(sp::TINY)).px(px(sp::LG)).child(ui(head).text_size(px(font::CAP)).font_weight(font::weight::semibold()).text_color(rgb(pal::FAINT.get()))));
+                        v = v.child(view().h(px(HEADING_H)).justify_end().pb(px(sp::TINY)).px(px(sp::LG)).child(ui(head).text_size(px(font::CAP)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FAINT.get()))));
                     }
                 }
                 let on_row = move || f.sel.get() == k;

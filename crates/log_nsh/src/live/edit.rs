@@ -836,7 +836,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .gap(px(sp::LG))
             .test_id("live-edit")
             .on_press(|| {})
-            .child(ui(title).text_size(px(font::TITLE)).font_weight(weight::semibold()).text_color(rgb(pal::FG.get())))
+            .child(ui(title).text_size(px(font::TITLE)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
             .child(mono(was).truncate().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())).test_id("live-edit-was"))
             .child(orow("Device", device_chips(w)));
         if glob {

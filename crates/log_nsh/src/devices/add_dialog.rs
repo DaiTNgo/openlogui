@@ -233,7 +233,7 @@ fn card(w: Ws) -> View {
                 .py(px(sp::LG))
                 .border_b(px(1.0))
                 .border_color(rgb(pal::LINE.get()))
-                .child(ui("Add Device").text_size(px(font::TITLE)).font_weight(font::weight::semibold()).text_color(rgb(pal::FG.get()))),
+                .child(ui("Add Device").text_size(px(font::TITLE)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get()))),
         )
         .child(
             view()

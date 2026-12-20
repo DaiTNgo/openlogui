@@ -773,8 +773,8 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
         let shown = text.text();
         let body = painted_marked(shown, color, hl, selected, || if in_pane { format!("fp-{}-{name}", n + 1) } else { format!("hit-{n}-{name}") }, &marks(at, shown), finds);
         let body = match bold {
-            Some(true) => body.font_weight(weight::semibold()),
-            Some(false) => body.font_weight(weight::normal()),
+            Some(true) => body.font_weight(FontWeight::SEMIBOLD),
+            Some(false) => body.font_weight(FontWeight::NORMAL),
             None => body,
         };
         let id = || if in_pane { format!("fp-{name}-{}", n + 1) } else { format!("cell-{name}-{}", n + 1) };

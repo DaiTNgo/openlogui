@@ -35,7 +35,7 @@ fn section(title: &'static str, rows: Vec<View>) -> View {
         .gap(px(sp::XL))
         .px(px(sp::XL))
         .pb(px(sp::SM))
-        .child(ui(title).text_size(px(font::CAP)).font_weight(weight::semibold()).text_color(rgb(pal::FAINT.get())))
+        .child(ui(title).text_size(px(font::CAP)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FAINT.get())))
         .child(view().flex_1().h(px(1.0)).bg(rgb(pal::LINE.get())));
     rows.into_iter().fold(view().child(heading), |v, r| v.child(r))
 }
@@ -79,7 +79,7 @@ pub fn start_page(w: Ws) -> View {
             view()
                 .flex_1()
                 .min_w(px(0.0))
-                .child(text("Open a log to begin").font_family(SANS).text_size(px(font::HERO)).font_weight(weight::semibold()).text_color(rgb(pal::FG.get())))
+                .child(text("Open a log to begin").font_family(SANS).text_size(px(font::HERO)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
                 .child(ui("Files on this computer or on a server. Each open becomes a Log Space on the left.").mt(px(sp::XS)).text_size(px(font::LG)).text_color(rgb(pal::MUTED.get()))),
         );
     let open = section(

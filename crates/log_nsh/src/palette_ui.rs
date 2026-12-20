@@ -1037,7 +1037,7 @@ fn list(w: Ws) -> impl IntoElement {
         for r in rows {
             match r {
                 Row::Head(h) => {
-                    v = v.child(view().pt(px(sp::MD)).pb(px(sp::TINY)).px(px(sp::LG)).child(ui(h.to_uppercase()).text_size(px(font::CAP)).font_weight(weight::semibold()).text_color(rgb(pal::FAINT.get()))));
+                    v = v.child(view().pt(px(sp::MD)).pb(px(sp::TINY)).px(px(sp::LG)).child(ui(h.to_uppercase()).text_size(px(font::CAP)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FAINT.get()))));
                 }
                 Row::Cmd(c, mask) => {
                     v = v.child(cmd_row(w, c, &mask, k == sel));

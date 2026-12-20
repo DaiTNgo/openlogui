@@ -270,9 +270,8 @@ pub(crate) fn mono_family() -> SharedString {
 // ----- length & alpha tokens -------------------------------------------------
 // Every length, font weight and opacity of the UI comes from these, as every
 // color comes from `pal`: `sp` for gaps and padding, `radius` for corners,
-// `size` for the boxes of controls and shared bar/row heights, `font` (and
-// `font::weight`) for text and derived glyph metrics, `alpha` for opacities and
-// blend ratios. All lengths are in points.
+// `size` for the boxes of controls and shared bar/row heights, `font` for
+// text and derived glyph metrics, `alpha` for opacities and blend ratios. All lengths are in points.
 //
 // Scale fold decisions (ticket 01):
 // - Corner radii: off-scale 4 and 6 fold to 5.0 (`radius::MD`: one button and
@@ -416,37 +415,7 @@ pub(crate) mod font {
     pub const CAP_CHAR_W: f32 = CAP * (7.2 / 11.0);
     /// One tree / JSON Pretty indent step: two `0.6 em` cells of [`MD`] UI text (`15.0` pt at `12.5` pt).
     pub const TREE_INDENT: f32 = 2.0 * MD * 0.6;
-
-    /// Named font weights and `FontWeight` constructors, so callers never write `FontWeight(<number>)`.
-    #[allow(dead_code)]
-    pub(crate) mod weight {
-        use nsh_core::prelude::FontWeight;
-
-        pub const NORMAL: u16 = 400;
-        pub const MEDIUM: u16 = 500;
-        pub const SEMIBOLD: u16 = 600;
-        pub const BOLD: u16 = 700;
-
-        pub const fn regular() -> FontWeight {
-            FontWeight(NORMAL)
-        }
-        pub const fn normal() -> FontWeight {
-            FontWeight(NORMAL)
-        }
-        pub const fn medium() -> FontWeight {
-            FontWeight(MEDIUM)
-        }
-        pub const fn semibold() -> FontWeight {
-            FontWeight(SEMIBOLD)
-        }
-        pub const fn bold() -> FontWeight {
-            FontWeight(BOLD)
-        }
-    }
 }
-
-#[allow(unused_imports)]
-pub(crate) use font::weight;
 
 /// Opacity, tint/blend ratios and scrollbar thumb percentage tokens.
 #[allow(dead_code)]
@@ -532,12 +501,12 @@ pub(crate) fn cap(s: impl IntoReactive<SharedString>) -> Text {
     text(s)
         .font_family(SANS)
         .text_size(px(font::CAP))
-        .font_weight(font::weight::semibold())
+        .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(pal::MUTED.get()))
         .whitespace_nowrap()
 }
 
-/// A section caption (`font::CAP`, `weight::semibold()`, `pal::MUTED`).
+/// A section caption (`font::CAP`, `FontWeight::SEMIBOLD`, `pal::MUTED`).
 #[allow(dead_code)]
 pub(crate) fn section_cap(title: impl IntoReactive<SharedString>) -> Text {
     cap(title)
@@ -991,7 +960,7 @@ pub(crate) fn action_btn_state(
         .border_color(rgb(border_c))
         .bg(rgb(bg_c))
         .test_id(id.as_ref())
-        .child(ui(label.into()).text_color(rgb(fg_c)).font_weight(font::weight::medium()));
+        .child(ui(label.into()).text_color(rgb(fg_c)).font_weight(FontWeight::MEDIUM));
     if enabled {
         v.cursor_pointer()
             .hover(move |s| s.bg(rgb(hover_bg)).border_color(rgb(hover_border)))
@@ -1182,17 +1151,11 @@ mod tests {
     }
 
     #[test]
-    fn derived_text_metrics_and_weights_match_design_values() {
+    fn derived_text_metrics_match_design_values() {
         assert!((font::MONO_CHAR_W - 7.3).abs() < 1e-5);
         assert!((font::CAP_CHAR_W - 7.2).abs() < 1e-5);
         assert!((font::TREE_INDENT - 15.0).abs() < 1e-5);
         assert_eq!(size::FIELD_INSET, 3.0);
-
-        assert_eq!(font::weight::regular(), FontWeight(400));
-        assert_eq!(font::weight::normal(), FontWeight(400));
-        assert_eq!(font::weight::medium(), FontWeight(500));
-        assert_eq!(font::weight::semibold(), FontWeight(600));
-        assert_eq!(font::weight::bold(), FontWeight(700));
     }
 
     #[test]

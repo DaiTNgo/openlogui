@@ -236,7 +236,7 @@ fn toast_view(w: Ws) -> impl IntoElement {
                 .on_press(undo)
                 .flex_row()
                 .gap(px(sp::SM))
-                .child(ui("Undo").text_size(px(font::MONO)).text_color(rgb(pal::ACCENT.get())).font_weight(font::weight::semibold()))
+                .child(ui("Undo").text_size(px(font::MONO)).text_color(rgb(pal::ACCENT.get())).font_weight(FontWeight::SEMIBOLD))
                 .child(ui(key_label("mod+z")).text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())))
         }))
         .child(when(move || matches!(button(), Some(ToastButton::Act(_) | ToastButton::UndoAnd(_))), move || {
@@ -246,7 +246,7 @@ fn toast_view(w: Ws) -> impl IntoElement {
                 .rounded(px(radius::MD))
                 .test_id("toast-action")
                 .on_press(move || w.toast_act())
-                .child(ui(move || SharedString::from(match button() { Some(ToastButton::Act(a) | ToastButton::UndoAnd(a)) => a.label(), _ => "" })).text_size(px(font::MONO)).text_color(rgb(pal::ACCENT.get())).font_weight(font::weight::semibold()))
+                .child(ui(move || SharedString::from(match button() { Some(ToastButton::Act(a) | ToastButton::UndoAnd(a)) => a.label(), _ => "" })).text_size(px(font::MONO)).text_color(rgb(pal::ACCENT.get())).font_weight(FontWeight::SEMIBOLD))
         }))
 })
 }

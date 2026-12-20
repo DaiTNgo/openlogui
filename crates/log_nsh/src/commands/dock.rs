@@ -106,7 +106,7 @@ fn banner(w: Ws) -> View {
                 .flex_row()
                 .gap(px(sp::XL))
                 .mt(px(sp::XS))
-                .child(ui("Undo").text_size(px(font::MONO)).font_weight(font::weight::medium()).text_color(rgb(pal::ACCENT.get())).cursor_pointer().test_id("cmds-banner-undo").on_press(move || {
+                .child(ui("Undo").text_size(px(font::MONO)).font_weight(FontWeight::MEDIUM).text_color(rgb(pal::ACCENT.get())).cursor_pointer().test_id("cmds-banner-undo").on_press(move || {
                     c.banner.set(None);
                     restore(w, undo.undo.clone());
                     if let Some(n) = &undo.close {
@@ -286,7 +286,7 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
                     .tooltip(tip(p.display().to_string()))
                     .on_press(move || flip_project(w, &set, &p2))
                     .child(check(on))
-                    .child(ui(p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()).flex_1().font_weight(if this { font::weight::semibold() } else { font::weight::normal() }))
+                    .child(ui(p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()).flex_1().font_weight(if this { FontWeight::SEMIBOLD } else { FontWeight::NORMAL }))
                     .child(ui(if this { "this Project" } else { "" }).text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get()))),
             );
         }
@@ -384,7 +384,7 @@ fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[crate::device::Device]) -
         .on_press(move |e: &PressEvent| if e.clicks >= 2 { run_in_tab(w, &run_c) } else { edit(w, &whole(w, &edit_c)) })
         .on_context_menu(move |_: &ContextMenuEvent| row_menu(w, &whole(w, &menu_c)))
         .child(icon(ic::PLAY, PLAY_ICON).text_color(rgb(if usable { pal::OK_TEXT.get() } else { pal::GHOST.get() })))
-        .child(mono(format!("/{}", c.name)).text_size(px(font::MD)).font_weight(font::weight::semibold()).text_color(rgb(if hidden.is_some() { pal::GHOST.get() } else { pal::ACCENT.get() })))
+        .child(mono(format!("/{}", c.name)).text_size(px(font::MD)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(if hidden.is_some() { pal::GHOST.get() } else { pal::ACCENT.get() })))
         .child(mono(args).flex_1().min_w(px(0.0)).truncate().text_size(px(font::CAP)).text_color(rgb(pal::GHOST.get())));
     if usable && !c.key.is_empty() {
         r = r.child(mono(crate::palette_ui::key_label(&c.key)).text_size(px(font::XS)).text_color(rgb(pal::MUTED.get())));
@@ -456,7 +456,7 @@ fn add_set(w: Ws) -> View {
             .tooltip(tip("Put a Set of commands in this Project".to_string()))
             .test_id("cmds-add-set")
             .on_press(move || c.add_open.set(true))
-            .child(ui("+").font_weight(font::weight::semibold()).text_color(rgb(pal::ACCENT.get())))
+            .child(ui("+").font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::ACCENT.get())))
             .child(ui("Add Set").text_color(rgb(pal::ACCENT.get())));
     }
     let others: Vec<CmdSet> = untracked(|| sets(w)).into_iter().filter(|s| s.kind == SetKind::Named && !s.here).collect();
@@ -480,7 +480,7 @@ fn add_set(w: Ws) -> View {
                 .flex_row()
                 .items_center()
                 .gap(px(sp::SM))
-                .child(ui("Add Set").flex_1().font_weight(font::weight::semibold()))
+                .child(ui("Add Set").flex_1().font_weight(FontWeight::SEMIBOLD))
                 .child(small_btn(ic::CLOSE, "Close", "cmds-add-close", pal::HINT.get(), move || {
                     c.add_open.set(false);
                     c.add_for.set(None);
@@ -498,7 +498,7 @@ fn add_set(w: Ws) -> View {
                     .items_center()
                     .gap(px(sp::MD))
                     .tooltip(tip(format!("{sub} · runs on {}", s.scope())))
-                    .child(view().flex_1().min_w(px(0.0)).child(ui(s.name.clone()).font_weight(font::weight::medium())).child(ui(sub).truncate().text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get()))))
+                    .child(view().flex_1().min_w(px(0.0)).child(ui(s.name.clone()).font_weight(FontWeight::MEDIUM)).child(ui(sub).truncate().text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get()))))
                     .child(ui("Use here").text_size(px(font::SM)).text_color(rgb(pal::ACCENT.get())).cursor_pointer().test_id(&format!("cmds-use-{}", s.name)).on_press(move || {
                         use_here(w, &s2);
                         c.add_open.set(false);
@@ -571,7 +571,7 @@ fn add_set(w: Ws) -> View {
                         .cursor_pointer()
                         .test_id("cmds-add-create")
                         .on_press(move || create_set(w))
-                        .child(ui("Create Set").font_weight(font::weight::medium()).text_color(rgb(pal::BG.get()))),
+                        .child(ui("Create Set").font_weight(FontWeight::MEDIUM).text_color(rgb(pal::BG.get()))),
                 ),
         )
 }

@@ -149,7 +149,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .gap(px(sp::LG))
             .test_id("space-ask")
             .on_press(|| {})
-            .child(ui(title).text_size(px(font::TITLE)).font_weight(weight::semibold()).text_color(rgb(pal::FG.get())));
+            .child(ui(title).text_size(px(font::TITLE)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())));
         if let Some(b) = body {
             card = card.child(ui(b).text_size(px(font::MD)).text_color(rgb(pal::MUTED.get())));
         }
@@ -213,7 +213,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .cursor_pointer()
             .test_id("space-ask-go")
             .on_press(move || confirm(w))
-            .child(ui(go).text_color(rgb(pal::BG.get())).font_weight(weight::medium()));
+            .child(ui(go).text_color(rgb(pal::BG.get())).font_weight(FontWeight::MEDIUM));
         card = card.child(
             view()
                 .flex_row()

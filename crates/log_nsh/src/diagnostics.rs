@@ -546,7 +546,7 @@ pub fn settings_block(w: Ws) -> View {
         .border_t(px(1.0))
         .border_color(rgb(pal::LINE_SOFT.get()))
         .test_id("diagnostics")
-        .child(ui("Diagnostics").text_size(px(font::LG)).font_weight(weight::medium()))
+        .child(ui("Diagnostics").text_size(px(font::LG)).font_weight(FontWeight::MEDIUM))
         .child(
             ui("Save a text file with the app's version, OS, renderer, the tabs' sizes, the settings you changed, the monitor's latest numbers and the app's warnings. It holds no line of your logs, no Search or Highlight text, no passwords and no Device hosts. Read it, then attach it to a report; nothing is sent by the app.")
                 .whitespace_normal()

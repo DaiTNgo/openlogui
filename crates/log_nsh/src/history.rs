@@ -367,7 +367,7 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                     .on_press(move || use_entry(w, which, i))
                     .child(mono(SharedString::from(e.text.clone())).flex_1().min_w(px(0.0)).truncate().text_size(px(font::MD)).text_color(rgb(pal::FG.get())));
                 if e.regex {
-                    row = row.child(mono(".*").font_weight(weight::semibold()).text_size(px(font::CAP)).text_color(rgb(pal::ACCENT.get())).test_id(&format!("{id}-regex-{}", i + 1)));
+                    row = row.child(mono(".*").font_weight(FontWeight::SEMIBOLD).text_size(px(font::CAP)).text_color(rgb(pal::ACCENT.get())).test_id(&format!("{id}-regex-{}", i + 1)));
                 }
                 row = row.child(dynamic(move || {
                     if hover.get() != Some(i) {

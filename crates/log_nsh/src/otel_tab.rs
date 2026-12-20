@@ -1026,7 +1026,7 @@ fn head(tab: Tab) -> View {
     .test_id("otel-progress");
     small_bar(false)
         .gap(px(sp::SM))
-        .child(ui("Traces").font_weight(font::weight::semibold()).text_color(rgb(pal::FG.get())))
+        .child(ui("Traces").font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
         .child(field_box_on(move || false).h(px(size::BTN)).flex_1().max_w(px(360.0)).child(field))
         .child(errors_only)
         .child(clear)
@@ -1404,7 +1404,7 @@ fn detail(w: Ws, tab: Tab) -> View {
                 .flex_row()
                 .items_center()
                 .px(px(sp::MD))
-                .child(ui("Span").font_weight(font::weight::semibold()))
+                .child(ui("Span").font_weight(FontWeight::SEMIBOLD))
                 .child(spacer())
                 .child(open_line)
                 .child(box_btn(size::BTN_SM, size::BTN_SM, radius::MD).label("Close").test_id("otel-detail-close").on_press(move || tab.span.set(None)).child(icon(ic::CLOSE, size::ICON_SM).text_color(rgb(pal::MUTED.get())))),

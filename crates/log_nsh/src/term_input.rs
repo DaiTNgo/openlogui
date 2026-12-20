@@ -39,5 +39,5 @@ pub(crate) fn stop_button(id: &str, press: impl Fn() + 'static) -> View {
         .tooltip(crate::start::tip("Stop what runs · ⌃C"))
         .test_id(id)
         .on_press(press)
-        .child(ui("Stop").text_size(px(font::CAP)).font_weight(font::weight::medium()).text_color(rgb(pal::FG2.get())))
+        .child(ui("Stop").text_size(px(font::CAP)).font_weight(FontWeight::MEDIUM).text_color(rgb(pal::FG2.get())))
 }

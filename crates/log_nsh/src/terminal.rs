@@ -1209,7 +1209,7 @@ fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
                 .cursor_pointer()
                 .test_id("term-save-do")
                 .on_press(move || crate::commands::save_line(w, &line2, &typed.get_untracked()))
-                .child(ui("Save").text_size(px(font::MONO)).font_weight(font::weight::medium()).text_color(rgb(pal::BG.get()))),
+                .child(ui("Save").text_size(px(font::MONO)).font_weight(FontWeight::MEDIUM).text_color(rgb(pal::BG.get()))),
         )
         .child(ui("×").text_size(px(font::TITLE)).text_color(rgb(pal::HINT.get())).cursor_pointer().label("Cancel").test_id("term-save-x").on_press(move || cs.saving.set(None)));
     view().child(row).child(form)
@@ -1218,18 +1218,18 @@ fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
 fn line_view(w: Ws, i: usize, l: &Line) -> View {
     // What the command printed reads darkest; what the app says about it is quieter.
     let (pre, color, weight) = match l.kind {
-        Kind::You => ("› ", pal::FG.get(), 600),
-        Kind::Out => ("  ", pal::FG.get(), 400),
-        Kind::Err => ("  ", pal::ERROR.get(), 400),
-        Kind::Note => ("  ", pal::MUTED.get(), 400),
-        Kind::Caused => ("  ", pal::MUTED.get(), 400),
+        Kind::You => ("› ", pal::FG.get(), FontWeight::SEMIBOLD),
+        Kind::Out => ("  ", pal::FG.get(), FontWeight::NORMAL),
+        Kind::Err => ("  ", pal::ERROR.get(), FontWeight::NORMAL),
+        Kind::Note => ("  ", pal::MUTED.get(), FontWeight::NORMAL),
+        Kind::Caused => ("  ", pal::MUTED.get(), FontWeight::NORMAL),
     };
     let mut row = view().flex_row().mt(px(if l.kind == Kind::You { sp::MD } else { 0.0 }));
     if !pre.is_empty() {
-        row = row.child(mono(pre).text_color(rgb(if l.kind == Kind::You { pal::ACCENT.get() } else { pal::GHOST.get() })).font_weight(font::weight::semibold()));
+        row = row.child(mono(pre).text_color(rgb(if l.kind == Kind::You { pal::ACCENT.get() } else { pal::GHOST.get() })).font_weight(FontWeight::SEMIBOLD));
     }
     let Some((r, c)) = l.link.clone() else {
-        return row.child(ansi_text(&l.text, color).whitespace_normal().flex_1().min_w(px(0.0)).font_weight(FontWeight(weight)));
+        return row.child(ansi_text(&l.text, color).whitespace_normal().flex_1().min_w(px(0.0)).font_weight(weight));
     };
     // "12 new lines in api-prod" is a link to the first of them.
     let piece = |s: &str| mono(s.to_string()).text_color(rgb(color));
@@ -1279,7 +1279,7 @@ pub(crate) fn ansi_text(raw: &str, color: u32) -> Text {
             t = t.bg(rgb(bg));
         }
         if look.bold {
-            t = t.font_weight(font::weight::bold());
+            t = t.font_weight(FontWeight::BOLD);
         }
         if look.italic {
             t = t.italic();
@@ -1395,7 +1395,7 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
                         submit(w);
                         focus(w);
                     })
-                    .child(mono(format!("/{}", c.name)).text_color(rgb(pal::ACCENT_TEXT.get())).font_weight(font::weight::semibold()))
+                    .child(mono(format!("/{}", c.name)).text_color(rgb(pal::ACCENT_TEXT.get())).font_weight(FontWeight::SEMIBOLD))
                     // The values left to type on this Device: not those it fills.
                     .child(mono(spec_on(&c.args, dev.as_ref())).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())))
                     .child(ui(c.about.clone()).flex_1().min_w(px(0.0)).truncate().text_color(rgb(pal::MUTED.get())))
@@ -1481,7 +1481,7 @@ fn pins_row(w: Ws) -> View {
             .test_id(&format!("term-pinned-{}", c.name))
             .on_press(move || run_pinned(w, &run_c))
             .on_context_menu(move |e: &ContextMenuEvent| pin_menu(w, menu_c.clone(), e.page_position))
-            .child(mono(format!("/{}", c.name)).text_size(px(font::SM)).font_weight(font::weight::semibold()).text_color(rgb(pal::ACCENT_TEXT.get())));
+            .child(mono(format!("/{}", c.name)).text_size(px(font::SM)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::ACCENT_TEXT.get())));
         if let Some(y) = &why {
             chip = chip.label(y.clone());
         }
@@ -1517,7 +1517,7 @@ fn prompt_row(w: Ws) -> View {
         .child(
             mono(move || SharedString::from(prompt_text(w).0))
                 .flex_none()
-                .font_weight(font::weight::bold())
+                .font_weight(FontWeight::BOLD)
                 .text_color(move || rgb(if prompt_text(w).1 { pal::FAINT.get() } else if t.q.with(|q| q.starts_with('!')) { pal::OK_TEXT.get() } else { pal::ACCENT_TEXT.get() }))
                 // The shell's whole folder (the prompt may cut it), else the Device.
                 .tooltip(
@@ -1604,7 +1604,7 @@ fn confirm_row(w: Ws, line: String) -> View {
             .cursor_pointer()
             .test_id(id)
             .on_press(move || press(w))
-            .child(ui(label).text_size(px(font::MONO)).font_weight(font::weight::medium()).text_color(rgb(if primary { pal::BG.get() } else { pal::FG2.get() })))
+            .child(ui(label).text_size(px(font::MONO)).font_weight(FontWeight::MEDIUM).text_color(rgb(if primary { pal::BG.get() } else { pal::FG2.get() })))
     };
     view()
         .h(px(PROMPT_H))
@@ -1618,9 +1618,9 @@ fn confirm_row(w: Ws, line: String) -> View {
         .test_id("term-confirm")
         .focusable(false)
         .on_press(move || t.ask_run.focus())
-        .child(ui("Run").flex_none().font_weight(font::weight::medium()))
-        .child(mono(line).min_w(px(0.0)).truncate().font_weight(font::weight::semibold()).text_color(rgb(pal::ACCENT_TEXT.get())))
-        .child(ui(on).flex_none().font_weight(font::weight::medium()))
+        .child(ui("Run").flex_none().font_weight(FontWeight::MEDIUM))
+        .child(mono(line).min_w(px(0.0)).truncate().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::ACCENT_TEXT.get())))
+        .child(ui(on).flex_none().font_weight(FontWeight::MEDIUM))
         // Why it asks and what runs: what is left of the row, cut at its end.
         .child(ui(why).flex_1().min_w(px(0.0)).truncate().text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get())).test_id("term-confirm-why"))
         // Whether Enter and Esc answer it now; before the buttons, so they hold still.
@@ -1656,7 +1656,7 @@ fn which_row(w: Ws, line: String) -> View {
             .cursor_pointer()
             .test_id(&id)
             .on_press(move || press())
-            .child(ui(label).text_size(px(font::MONO)).font_weight(font::weight::medium()).text_color(rgb(if primary { pal::BG.get() } else { pal::FG2.get() })))
+            .child(ui(label).text_size(px(font::MONO)).font_weight(FontWeight::MEDIUM).text_color(rgb(if primary { pal::BG.get() } else { pal::FG2.get() })))
     };
     let mut row = view()
         .h(px(PROMPT_H))
@@ -1668,9 +1668,9 @@ fn which_row(w: Ws, line: String) -> View {
         .bg(rgb(pal::ACCENT_WASH.get()))
         .label("Run on which Device?")
         .test_id("term-which")
-        .child(ui("Run").flex_none().font_weight(font::weight::medium()))
-        .child(mono(line).min_w(px(0.0)).truncate().font_weight(font::weight::semibold()).text_color(rgb(pal::ACCENT_TEXT.get())))
-        .child(ui("on which Device?").flex_none().font_weight(font::weight::medium()))
+        .child(ui("Run").flex_none().font_weight(FontWeight::MEDIUM))
+        .child(mono(line).min_w(px(0.0)).truncate().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::ACCENT_TEXT.get())))
+        .child(ui("on which Device?").flex_none().font_weight(FontWeight::MEDIUM))
         .child(spacer());
     for d in devices {
         let n = d.clone();
@@ -1793,7 +1793,7 @@ pub fn settings_page(w: Ws) -> View {
                 view()
                     .flex_1()
                     .min_w(px(0.0))
-                    .child(ui("Terminal Commands have their own dock").text_size(px(font::LG)).font_weight(font::weight::medium()))
+                    .child(ui("Terminal Commands have their own dock").text_size(px(font::LG)).font_weight(FontWeight::MEDIUM))
                     .child(ui("Run, pin and share them from the Commands dock; ✎ on a command edits it in a tab. Their shortcuts are in Keymap.").whitespace_normal().mt(px(sp::TINY)).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get()))),
             )
             .child(
@@ -1807,7 +1807,7 @@ pub fn settings_page(w: Ws) -> View {
                     .cursor_pointer()
                     .test_id("set-term-open-dock")
                     .on_press(move || crate::commands::show_dock(w))
-                    .child(ui("Open the Commands dock").font_weight(font::weight::medium()).text_color(rgb(pal::BG.get()))),
+                    .child(ui("Open the Commands dock").font_weight(FontWeight::MEDIUM).text_color(rgb(pal::BG.get()))),
             ),
     );
     if let Some(p) = l.project.clone() {

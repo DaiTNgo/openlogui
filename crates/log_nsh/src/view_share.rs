@@ -548,7 +548,7 @@ fn tick_row(label: String, on: bool, id: String, press: impl Fn() + 'static) -> 
 }
 
 fn sheet_title(t: &str) -> Text {
-    ui(t.to_string()).text_size(px(font::TITLE)).font_weight(weight::semibold()).text_color(rgb(pal::FG.get()))
+    ui(t.to_string()).text_size(px(font::TITLE)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get()))
 }
 
 fn buttons(cancel: impl Fn() + 'static, cancel_id: &str, go_label: &str, go_id: &str, go: impl Fn() + 'static) -> View {

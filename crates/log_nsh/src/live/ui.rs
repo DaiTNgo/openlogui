@@ -948,7 +948,7 @@ pub fn sign_in_overlay(w: Ws) -> impl IntoElement {
             .child(
                 ui(format!("Connect to {name}"))
                     .text_size(px(font::TITLE))
-                    .font_weight(weight::semibold())
+                    .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(pal::FG.get())),
             )
             .child(

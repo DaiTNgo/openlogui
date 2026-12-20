@@ -202,7 +202,7 @@ pub fn settings_page(w: Ws) -> View {
                     .px(px(PAGE_PX))
                     .pt(px(PAGE_PT))
                     .pb(px(PAGE_PB))
-                    .child(text(title).font_family(SANS).text_size(px(font::HERO)).font_weight(weight::semibold()).test_id("settings-title"))
+                    .child(text(title).font_family(SANS).text_size(px(font::HERO)).font_weight(FontWeight::SEMIBOLD).test_id("settings-title"))
                     .child(ui(about).mt(px(sp::XS)).mb(px(sp::XL2)).text_color(rgb(pal::HINT.get())).whitespace_normal())
                     .child(body),
             )
@@ -344,7 +344,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .items_center()
                 .gap(px(DOT_GAP))
                 .child(dot(pal::ACCENT.get(), CHANGED_DOT).opacity(move || if changed() { 1.0_f32 } else { 0.0 }))
-                .child(ui(d.label).text_size(px(font::LG)).font_weight(weight::medium()))
+                .child(ui(d.label).text_size(px(font::LG)).font_weight(FontWeight::MEDIUM))
                 .child(mono(place).text_size(px(font::CAP)).text_color(rgb(pal::GHOST.get()))),
         )
         .child(help);
@@ -685,7 +685,7 @@ fn mcp_server(w: Ws) -> View {
                         .flex_row()
                         .items_center()
                         .gap(px(sp::SM))
-                        .child(ui("Server:").text_size(px(font::LG)).font_weight(font::weight::medium()))
+                        .child(ui("Server:").text_size(px(font::LG)).font_weight(FontWeight::MEDIUM))
                         .child(mono(format!("http://127.0.0.1:{port}/mcp")).selectable(true).text_size(px(font::MONO)).test_id("mcp-server-url")),
                 )
                 .child(action_btn("Copy connection config", "mcp-copy-config", false, move || {
@@ -980,7 +980,7 @@ fn formats_page(w: Ws) -> View {
                     .cursor_pointer()
                     .test_id("format-new")
                     .on_press(move || crate::log_format_ui::new_format(w))
-                    .child(ui("+ New Log Format").text_color(rgb(pal::BG.get())).font_weight(weight::medium())),
+                    .child(ui("+ New Log Format").text_color(rgb(pal::BG.get())).font_weight(FontWeight::MEDIUM)),
             ),
         )
         .child(dynamic(move || {
@@ -1010,7 +1010,7 @@ fn formats_page(w: Ws) -> View {
                                 .flex_row()
                                 .items_center()
                                 .gap(px(sp::MD))
-                                .child(ui(auto_name).text_size(px(font::LG)).font_weight(weight::medium()))
+                                .child(ui(auto_name).text_size(px(font::LG)).font_weight(FontWeight::MEDIUM))
                                 .child(view().px(px(sp::SM)).py(px(1.0)).rounded(px(radius::MD)).bg(rgb(pal::CHROME.get())).child(ui(auto_tag).text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get())))),
                         )
                         .child(ui(auto_help).whitespace_normal().mt(px(sp::TINY)).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get()))),
@@ -1044,7 +1044,7 @@ fn formats_page(w: Ws) -> View {
                                     .flex_row()
                                     .items_center()
                                     .gap(px(sp::MD))
-                                    .child(ui(f.name.clone()).text_size(px(font::LG)).font_weight(weight::medium()))
+                                    .child(ui(f.name.clone()).text_size(px(font::LG)).font_weight(FontWeight::MEDIUM))
                                     .child(view().px(px(sp::SM)).py(px(1.0)).rounded(px(radius::MD)).bg(rgb(tag_bg)).child(ui(tag).text_size(px(font::CAP)).text_color(rgb(tag_c)))),
                             )
                             .child(mono(f.template.clone()).truncate().mt(px(sp::TINY)).text_size(px(font::SM)).text_color(rgb(pal::HINT.get())))
@@ -1068,7 +1068,7 @@ fn formats_page(w: Ws) -> View {
             }
             // Highlight Templates under a Log Format that is no longer in the library stay findable (and deletable).
             for key in tpl::orphan_keys() {
-                let head = view().child(ui("Log Format not found").text_size(px(font::LG)).font_weight(weight::medium())).child(
+                let head = view().child(ui("Log Format not found").text_size(px(font::LG)).font_weight(FontWeight::MEDIUM)).child(
                     ui(format!("“{}” is not in the library now. Its Highlight Templates are kept in case it comes back.", key.as_str())).whitespace_normal().mt(px(sp::TINY)).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())),
                 );
                 entries.push((key.clone(), tpl::entry(w, key.clone(), key.as_str().to_string(), head)));

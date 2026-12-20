@@ -433,7 +433,7 @@ fn body(w: Ws, p: Panel) -> View {
     }
     let (raw, time) = (p.raw, p.time);
     let mut panel = view()
-        .child(view().px(px(sp::LG)).pt(px(sp::SM)).pb(px(sp::XS)).child(ui("Sources").text_size(px(font::MD)).font_weight(font::weight::semibold()).text_color(rgb(pal::FG.get()))))
+        .child(view().px(px(sp::LG)).pt(px(sp::SM)).pb(px(sp::XS)).child(ui("Sources").text_size(px(font::MD)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get()))))
         .child(scroll().max_h(px(LIST_MAX_H)).child(list))
         .child(view().h(px(1.0)).my(px(sp::XS)).bg(rgb(pal::LINE_SOFT.get())));
     // "Giờ như trong file": the rows as written, the offsets kept. Only in Time, where the offsets apply.
@@ -502,7 +502,7 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
         .gap(px(sp::MD))
         .bg(rgb(pal::DOCK.get()))
         .child(dot(tone, size::DOT))
-        .child(ui(g.shown.clone()).font_weight(font::weight::semibold()).text_size(px(font::MONO)).text_color(rgb(pal::FG.get())))
+        .child(ui(g.shown.clone()).font_weight(FontWeight::SEMIBOLD).text_size(px(font::MONO)).text_color(rgb(pal::FG.get())))
         .child(ui(g.state.clone()).flex_1().min_w(px(0.0)).truncate().text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get())).test_id(&format!("live-sources-state-{}", g.device)));
     // The offset of the Device: its rows are shown with it (not while "Giờ như trong file" is on).
     // It shows in Time only: elsewhere it is kept, and does nothing (row-order).

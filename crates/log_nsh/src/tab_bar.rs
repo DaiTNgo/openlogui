@@ -420,7 +420,7 @@ fn sign_slot(sign: Memo<Option<Sign>>, part: Option<usize>, mark: u32, key: &str
                             .rounded(px(radius::FULL))
                             .bg(rgb(pal::ERROR.get()))
                             .test_id(&format!("tab-errors-{key}"))
-                            .child(ui(count_text(n)).text_size(px(font::XS)).line_height(px(size::ICON_SM)).font_weight(font::weight::semibold()).text_color(rgb(pal::BG.get()))),
+                            .child(ui(count_text(n)).text_size(px(font::XS)).line_height(px(size::ICON_SM)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::BG.get()))),
                     );
                 }
                 v

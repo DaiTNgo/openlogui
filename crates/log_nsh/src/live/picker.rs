@@ -578,7 +578,7 @@ fn connecting(w: Ws, name: &str) -> Option<View> {
         .items_center()
         .gap(px(sp::MD))
         .child(icon(ic::DEVICES, size::ICON).text_color(rgb(pal::HINT.get())))
-        .child(ui(format!("Connecting to {name}")).text_size(px(font::LG)).font_weight(weight::semibold()).text_color(rgb(pal::FG.get())))
+        .child(ui(format!("Connecting to {name}")).text_size(px(font::LG)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
         .child(mono(d.full()).flex_1().truncate().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())));
     let mut card = view().mx(px(sp::XL2)).my(px(sp::LG)).p(px(sp::XXL)).gap(px(sp::XL)).rounded(px(radius::XL)).border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).test_id("pk-connecting").child(title);
     let failed = conn == Conn::Off && w.live.pk.tried.get() == n && !error.is_empty();

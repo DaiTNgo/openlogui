@@ -238,7 +238,7 @@ fn head(name: &'static str, sum: impl IntoReactive<SharedString>, action: Option
         .border_b(px(1.0))
         .border_color(rgb(pal::CELL_LINE.get()))
         .test_id("panel-head")
-        .child(ui(name).text_size(px(font::MONO)).font_weight(weight::semibold()).text_color(rgb(pal::FG.get())))
+        .child(ui(name).text_size(px(font::MONO)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
         .child(ui(sum).flex_1().truncate().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())).test_id("panel-sum"));
     if let Some(a) = action {
         h = h.child(a);

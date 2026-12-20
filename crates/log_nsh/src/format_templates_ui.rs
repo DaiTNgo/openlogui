@@ -247,7 +247,7 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
                     .test_id(&format!("tpl-name-input-{id}"))
                     .into_element()
             } else {
-                let mut line = row_btn().gap(px(sp::MD)).min_w(px(0.0)).child(ui(name.clone()).font_weight(weight::medium()).test_id(&format!("tpl-name-{id}")));
+                let mut line = row_btn().gap(px(sp::MD)).min_w(px(0.0)).child(ui(name.clone()).font_weight(FontWeight::MEDIUM).test_id(&format!("tpl-name-{id}")));
                 if is_default {
                     line = line.child(chip("★ default", pal::OK_TEXT.get(), pal::OK_SOFT.get()).test_id(&format!("tpl-star-chip-{id}")));
                 }

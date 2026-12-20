@@ -257,7 +257,7 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
             for (k, it) in rows.into_iter().enumerate() {
                 if group != Some(it.dark) {
                     group = Some(it.dark);
-                    v = v.child(view().pt(px(sp::MD)).pb(px(sp::TINY)).px(px(sp::LG)).child(ui(if it.dark { "DARK" } else { "LIGHT" }).text_size(px(font::CAP)).font_weight(weight::semibold()).text_color(rgb(pal::FAINT.get()))));
+                    v = v.child(view().pt(px(sp::MD)).pb(px(sp::TINY)).px(px(sp::LG)).child(ui(if it.dark { "DARK" } else { "LIGHT" }).text_size(px(font::CAP)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FAINT.get()))));
                 }
                 let on_row = move || t.sel.get() == k;
                 let name = it.name.clone();

@@ -53,7 +53,7 @@ pub fn title(w: Ws) -> View {
         .border_color(rgb(pal::LINE.get()))
         .test_id("titlebar")
         .window_drag(true)
-        .child(view().min_w(px(0.0)).px(px(sp::MD)).py(px(sp::TINY)).rounded(px(radius::MD)).hover_bg().label("Project").test_id("project").child(ui(move || SharedString::from(project.get())).min_w(px(0.0)).max_w(px(CRUMB_MAX_W)).truncate().text_size(px(font::LG)).font_weight(font::weight::semibold())))
+        .child(view().min_w(px(0.0)).px(px(sp::MD)).py(px(sp::TINY)).rounded(px(radius::MD)).hover_bg().label("Project").test_id("project").child(ui(move || SharedString::from(project.get())).min_w(px(0.0)).max_w(px(CRUMB_MAX_W)).truncate().text_size(px(font::LG)).font_weight(FontWeight::SEMIBOLD)))
         // The shown Log Space, once there is one: the start page has none to name.
         .child(when(move || w.file.with(|f| f.is_some()), move || view().min_w(px(0.0)).flex_row().items_center().gap(px(sp::XS)).child(ui("/").text_color(rgb(pal::GHOST.get()))).child(
             view()

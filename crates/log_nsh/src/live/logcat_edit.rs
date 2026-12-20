@@ -214,7 +214,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .gap(px(sp::LG))
             .test_id("logcat-edit")
             .on_press(|| {})
-            .child(ui("Edit Logcat").text_size(px(font::TITLE)).font_weight(weight::semibold()).text_color(rgb(pal::FG.get())))
+            .child(ui("Edit Logcat").text_size(px(font::TITLE)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
             .child(mono(ed.was.name(&ed.device)).truncate().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())).test_id("logcat-edit-was"))
             .child(crate::picker_ui::orow("Buffers", ticks))
             .child(crate::picker_ui::orow("App", app))

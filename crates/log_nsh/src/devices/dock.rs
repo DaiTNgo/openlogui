@@ -130,7 +130,7 @@ pub fn add_menu(w: Ws, anchor: ElementRef) -> View {
             .border_color(rgb(pal::LINE.get()))
             .bg(rgb(pal::BG.get()))
             .test_id("dev-quick-card")
-            .child(ui("Quick Connect").text_size(px(font::CAP)).font_weight(font::weight::semibold()).text_color(rgb(pal::MUTED.get())))
+            .child(ui("Quick Connect").text_size(px(font::CAP)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::MUTED.get())))
             .child(
                 view().flex_row().gap(px(sp::SM)).child(
                     input()
@@ -294,7 +294,7 @@ fn ask_delete(w: Ws, name: String) -> View {
                 .flex_row()
                 .items_center()
                 .child(ui("Delete ").flex_none().text_color(rgb(pal::ERROR.get())))
-                .child(ui(name.clone()).flex_shrink(1.0).min_w(px(0.0)).number_of_lines(1u32).text_overflow(nsh_core::EllipsizeMode::Middle).text_color(rgb(pal::ERROR.get())).font_weight(font::weight::medium()))
+                .child(ui(name.clone()).flex_shrink(1.0).min_w(px(0.0)).number_of_lines(1u32).text_overflow(nsh_core::EllipsizeMode::Middle).text_color(rgb(pal::ERROR.get())).font_weight(FontWeight::MEDIUM))
                 .child(ui("?").flex_none().text_color(rgb(pal::ERROR.get()))),
         )
         .child(ui("This cannot be undone.").text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())))

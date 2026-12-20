@@ -113,7 +113,7 @@ fn body(w: Ws, target: &str) -> View {
                 .border_1()
                 .border_color(rgb(pal::LINE.get()))
                 .test_id("set-newjump")
-                .child(ui("New Jump Server").font_weight(font::weight::semibold()).text_color(rgb(pal::FG.get())))
+                .child(ui("New Jump Server").font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
                 .child(
                     view()
                         .flex_row()
