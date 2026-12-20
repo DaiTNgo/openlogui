@@ -6,6 +6,7 @@ use crate::kit::*;
 use crate::palette_ui::key_label;
 use crate::state::*;
 use crate::time_delta::{SCAN_NOW, Span, selection_span, selection_span_quick};
+use nsh_core::element::ComponentBuilder;
 use nsh_core::{LiveRegion, prelude::*};
 use crate::tokens::AppTheme;
 
@@ -17,7 +18,7 @@ pub fn status_bar(w: Ws) -> View {
     view().flex_none().child(dynamic(move || {
         if only_docks.get() {
             // What the app says shows here too (Copy connection config on Settings › Agents).
-            docks_bar(w).child(spacer()).child(toast_view(w))
+            docks_bar(w).child(spacer()).child(toast_view(w)).into_element()
         } else if start.get() {
             docks_bar(w)
                 .child(vsep())
@@ -25,18 +26,19 @@ pub fn status_bar(w: Ws) -> View {
                 // What the app says shows here too (a Log Space removed, with Undo; a file that could not open).
                 .child(spacer())
                 .child(toast_view(w))
+                .into_element()
         } else {
-            log_status_bar(w)
+            log_status_bar(w).into_element()
         }
     }))
 }
 
 /// The status bar's own box: a `kit::small_bar` with a top line, on CHROME.
-fn bar() -> View {
-    small_bar(true).gap_1().bg(theme().muted).test_id("statusbar")
+fn bar() -> nsh_base::ToolbarElement {
+    small_toolbar(true).gap_1().bg(theme().muted).accessibility_label("Status Bar").test_id("statusbar")
 }
 
-fn docks_bar(w: Ws) -> View {
+fn docks_bar(w: Ws) -> nsh_base::ToolbarElement {
     let Ws { left, .. } = w;
     let dock = |p: LeftPanel, path: nsh_icon::Icon, label: &'static str, id: &'static str| {
         bar_btn(path, label, id, move || left.get() == Some(p), move || left.set(if left.get() == Some(p) { None } else { Some(p) }))
@@ -62,7 +64,7 @@ pub fn state_label(w: Ws) -> String {
     })
 }
 
-fn log_status_bar(w: Ws) -> View {
+fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
         let Ws { file, selected, left, side, focus_open, .. } = w;
     let line_count = move || w.line_count();
     let sel = selection_delta(w);

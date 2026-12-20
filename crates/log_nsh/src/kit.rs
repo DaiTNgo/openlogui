@@ -928,6 +928,20 @@ pub(crate) fn soft_toggle(
     soft_toggle_base(id, on, press, Some(label))
 }
 
+/// [`small_bar`] as an nsh-base `Toolbar`: the same look, and its buttons are one Tab stop with arrow keys
+/// between them (the status bar's docks and toggles).
+pub(crate) fn small_toolbar(top_border: bool) -> nsh_base::ToolbarElement {
+    let v = nsh_base::toolbar()
+        .h(px(size::SMALL_BAR_H))
+        .flex_none()
+        .flex_row()
+        .items_center()
+        .px_2()
+        .bg(theme().sidebar);
+    let v = if top_border { v.border_t(px(1.0)) } else { v.border_b(px(1.0)) };
+    v.border_color(theme().border)
+}
+
 /// A 28 pt small bar (status bar, dock header or footer, target or break strip),
 /// with a 1 pt top (`top_border == true`) or bottom (`false`) line in `LINE`.
 pub(crate) fn small_bar(top_border: bool) -> View {
