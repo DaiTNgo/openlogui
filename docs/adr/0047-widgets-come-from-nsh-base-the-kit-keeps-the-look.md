@@ -1,0 +1,32 @@
+# 0047. Widgets Come From nsh-base, the Kit Keeps the Look
+
+> **Status: accepted (2026-12-20).** Decided with the review `.scratch/nsh-base-components/`.
+
+## Context
+
+The review found that `log_nsh` takes only `theme()`, the scroll bar and `Terminal` from `nsh-base`. Buttons, switches, checkboxes, tabs, tooltips, popups and dialogs are hand-written from `nsh_core` elements in `kit.rs` and the screens (323 `.on_press`, 17 lines about accessibility). No earlier record gave a reason: the kit grew before nsh-base 0.10, and the 2026-12-20 token decision (one token system, nsh-core's) was never applied to widgets.
+
+nsh-base components are headless: no look of their own, but focus, arrow keys, disabled/selected/busy/expanded state for screen readers, tooltip timing and `hit_slop`.
+
+## Decision
+
+1. **A widget is an nsh-base component** (`Button`, `Switch`, `Checkbox`, `Toggle`, `Tabs`, `Tooltip`, `Popover`, `Menu`, `AlertDialog`, `Select`, `Tree`…) unless a ticket names what nsh-base cannot do.
+2. **The kit keeps the look**: tokens, sizes, Lucide icons. `kit.rs` builders stay as thin wrappers, so call sites do not change.
+3. **A hand-written widget is an exception with a named gap**, written where it lives. Known: the log grid, Column Header and resize guide line (scale, progressive index), the overview ruler, Syntax and Value Colors. The tab bar, sidebar tree, selects, docks and Bottom View (ADR-0034) are decided one by one in `.scratch/nsh-base-components/issues/03`.
+4. **A gap is asked of nsh**, not rebuilt here, as for tokens.
+
+## Consequences
+
+- Tickets 01 and 02 of the review are unblocked; 03 decides each remaining widget as adopt, wrap or keep.
+- Looks and layout must not change (no shift on hover, `no_literals` green); screenshots compare before and after.
+- Keyboard focus and screen-reader state arrive with the move, not as a separate task.
+
+## Exceptions (kept hand-written, 2026-12-20, ticket `nsh-base-components/03`)
+
+| Thing | Gap in nsh-base |
+|---|---|
+| Sidebar tree (Log Spaces, files), Remote browse picker | `Tree` has one `selected`, no ticks, no drag source/target on rows |
+| Bottom View (ADR-0034) | `DockArea` is a free pane tree; no "row of equal columns, a group dropped on a column joins it", no long-press lift |
+| Column Header resize (`col_resize.rs`) | `ResizeHandle` resizes live; the decided UX is a guide line and the width on release |
+| Column splitters of the Bottom View | `ResizeHandle` has no double-press event (needed for "equal widths") |
+| Log grid | `DataTable` cells hold number/bool/text: no per-cell spans (Syntax Color, Value Colors), selection is rows/columns/cells, not Line Selection; resize is live |
