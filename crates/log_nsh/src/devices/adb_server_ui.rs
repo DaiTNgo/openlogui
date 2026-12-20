@@ -8,6 +8,7 @@ use super::browser::Note;
 use crate::device::AdbHost;
 use crate::device::adb_server::{RESTART_QUESTION, can_restart, restart_label};
 use crate::kit::*;
+use crate::tokens::c;
 use crate::state::*;
 use nsh_core::prelude::*;
 use std::rc::Rc;
@@ -88,7 +89,7 @@ pub fn controls(w: Ws, on: Rc<dyn Fn() -> AdbHost>, ids: &'static str, after: Rc
                 .gap_1p5()
                 .pt_1p5()
                 .test_id(&format!("{ids}-ask"))
-                .child(text(RESTART_QUESTION.to_string()).font_family(SANS).text_xs().text_color(rgb(pal::WARN_TEXT.get())))
+                .child(text(RESTART_QUESTION.to_string()).font_family(SANS).text_xs().text_color(rgb(c!(WARN_TEXT))))
                 .child(
                     view()
                         .flex_row()
