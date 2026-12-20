@@ -3,10 +3,10 @@
 use nsh_base::{accordion, accordion_header, accordion_item, accordion_panel, accordion_trigger, theme};
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
-use crate::state::*;
+use crate::ws::*;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
-use crate::filter_hl::{RULE_COLOR_NAMES, Rule, RuleKind, rule_colors, time_ok};
+use crate::kit::tokens::AppTheme;
+use crate::filter::compute::{RULE_COLOR_NAMES, Rule, RuleKind, rule_colors, time_ok};
 use log_core::filter::ValueState;
 use log_core::highlight::MESSAGE_COLUMN;
 use nsh_core::element::input;
@@ -117,10 +117,10 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                     };
                     list = list.child(if i == 0 { r.mt_1() } else { r });
                 }
-                list.child(fixed("MESSAGE", "always shown", "col-message")).child(untracked(|| detected_columns(w, fmt))).on_context_menu(move |_: &ContextMenuEvent| crate::view_share::panel_menu(w, log_core::view_settings::Part::Columns))
+                list.child(fixed("MESSAGE", "always shown", "col-message")).child(untracked(|| detected_columns(w, fmt))).on_context_menu(move |_: &ContextMenuEvent| crate::view::share::panel_menu(w, log_core::view_settings::Part::Columns))
             }
-            Panel::Scope => untracked(|| scope_panel(w)).on_context_menu(move |_: &ContextMenuEvent| crate::view_share::panel_menu(w, log_core::view_settings::Part::Scope)),
-            Panel::Filter => untracked(|| filter(w, merged)).on_context_menu(move |_: &ContextMenuEvent| crate::view_share::panel_menu(w, log_core::view_settings::Part::Filter)),
+            Panel::Scope => untracked(|| scope_panel(w)).on_context_menu(move |_: &ContextMenuEvent| crate::view::share::panel_menu(w, log_core::view_settings::Part::Scope)),
+            Panel::Filter => untracked(|| filter(w, merged)).on_context_menu(move |_: &ContextMenuEvent| crate::view::share::panel_menu(w, log_core::view_settings::Part::Filter)),
         });
         // The footer, in line with the status bar: a button per panel (pressing the
         // one that shows does nothing, so a stray click never closes the dock), then
@@ -148,12 +148,12 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                     // A dot while the Filter has conditions on.
                     .child(when(move || p == Panel::Filter && fh.active(w) > 0, move || view().absolute().top_0p5().right_1().child(dynamic(move || dot(if fh.paused() { theme().ghost() } else { theme().primary }, ON_DOT)))))
                     // A dot while a Highlight Template this Log Space left has changed and the Highlights panel does not show (no mark on the sidebar).
-                    .child(when(move || p == Panel::Highlights && panel.get() != Panel::Highlights && crate::hl_ui::has_notice(w), move || view().absolute().top_0p5().right_1().test_id("hl-changed-dot").child(dot(theme().primary, ON_DOT)))),
+                    .child(when(move || p == Panel::Highlights && panel.get() != Panel::Highlights && crate::highlight::panel::has_notice(w), move || view().absolute().top_0p5().right_1().test_id("hl-changed-dot").child(dot(theme().primary, ON_DOT)))),
             );
         }
         let footer = footer.child(spacer()).child(
             box_btn(FOOT_BTN_W, size::BTN_SM).rounded_md()
-                .label(format!("Hide the right dock  {}", crate::palette_ui::key_label("mod+alt+b")))
+                .label(format!("Hide the right dock  {}", crate::palette::key_label("mod+alt+b")))
                 .test_id("hide-right-dock")
                 .on_press(move || side.set(false))
                 .child(icon(Lucide::PanelRight, size::ICON).text_color(theme().primary)),
@@ -290,32 +290,32 @@ fn value_color(state: ValueState) -> AdaptiveColor {
 fn scope_panel(w: Ws) -> View {
     let typed = signal(String::new());
     let id_of = move || w.view_key().map(|(id, _)| id);
-    let off = move || id_of().is_some_and(|id| crate::scope_ui::scope_tracked(w, id).off);
+    let off = move || id_of().is_some_and(|id| crate::filter::scope::scope_tracked(w, id).off);
     let summary = move || SharedString::from(if off() { "off" } else { "" });
     let actions = dynamic(move || {
         let Some(id) = id_of() else { return view() };
-        let scope = crate::scope_ui::scope_tracked(w, id);
+        let scope = crate::filter::scope::scope_tracked(w, id);
         let mut row = view().flex_row().items_center();
         if !scope.is_empty() && !scope.off {
             row = row.child(link("Show all lines", "scope-show-all".to_string(), move || {
-                crate::scope_ui::show_all_lines(w, id);
+                crate::filter::scope::show_all_lines(w, id);
             }));
         }
         if !scope.is_empty() {
             row = row.child(link("Clear all", "scope-clear-all".to_string(), move || {
-                crate::scope_ui::clear_all(w, id);
+                crate::filter::scope::clear_all(w, id);
             }));
         }
         row
     });
     let hint = dynamic(move || {
-        let text = id_of().map(|id| crate::scope_ui::hint(w, id)).unwrap_or_default();
+        let text = id_of().map(|id| crate::filter::scope::hint(w, id)).unwrap_or_default();
         ui(text).mx_3().my_1p5().text_xs().text_color(theme().faint()).test_id("scope-hint")
     });
     // The conditions, one row each: its checkbox steps Show → Hide → Off, the text says which column and value.
     let rows = dynamic(move || {
         let Some(id) = id_of() else { return view() };
-        let scope = crate::scope_ui::scope_tracked(w, id);
+        let scope = crate::filter::scope::scope_tracked(w, id);
         let cols = w.fh.columns.get();
         let name_of = |key: &str| if key == "source" { "SOURCE".to_string() } else { cols.iter().find(|c| c.key == key).map_or_else(|| key.to_uppercase(), |c| c.name.clone()) };
         let mut list = view();
@@ -332,7 +332,7 @@ fn scope_panel(w: Ws) -> View {
                 let label = if custom { format!("{name} contains {value}") } else { format!("{name}  {value}") };
                 let flip = press_of(move || {
                     let (k, v) = (k.clone(), v.clone());
-                    crate::scope_ui::change(w, id, move |s| if custom { s.cycle_custom(&k, &v) } else { s.cycle_value(&k, &v) }, |_| "Changed the Scope".to_string());
+                    crate::filter::scope::change(w, id, move |s| if custom { s.cycle_custom(&k, &v) } else { s.cycle_value(&k, &v) }, |_| "Changed the Scope".to_string());
                 });
                 list = list.child(
                     row_btn()
@@ -352,7 +352,7 @@ fn scope_panel(w: Ws) -> View {
         // The patterns Hide pattern put in the Scope (change `line-patterns`), each with a × that shows it again.
         let again = move |p: &log_core::pattern::template::Template| {
             let (p, text) = (p.clone(), p.text());
-            crate::scope_ui::change(w, id, move |s| { s.show_pattern_again(&p); }, move |_| format!("Showing again: {}", crate::scope_ui::short(&text)));
+            crate::filter::scope::change(w, id, move |s| { s.show_pattern_again(&p); }, move |_| format!("Showing again: {}", crate::filter::scope::short(&text)));
         };
         list.child(pattern_card("scope", "Show this pattern again", scope.patterns.clone(), again))
     });
@@ -360,9 +360,9 @@ fn scope_panel(w: Ws) -> View {
     let drop = dynamic(move || {
         let _ = w.file.get();
         let Some(id) = id_of() else { return view() };
-        match crate::scope_ui::chip(w, id).and_then(|c| c.drop) {
+        match crate::filter::scope::chip(w, id).and_then(|c| c.drop) {
             Some(n) => link(format!("Drop {} held outside now", crate::kit::grouped(n)), "scope-drop".to_string(), move || {
-                crate::scope_ui::drop_outside(w, id);
+                crate::filter::scope::drop_outside(w, id);
             })
             .mx_1p5(),
             None => view(),
@@ -372,7 +372,7 @@ fn scope_panel(w: Ws) -> View {
         let add = move || {
             let text = typed.get_untracked();
             if let Some(id) = id_of() {
-                if !text.trim().is_empty() && crate::scope_ui::hide_text(w, id, text.trim()) {
+                if !text.trim().is_empty() && crate::filter::scope::hide_text(w, id, text.trim()) {
                     typed.set(String::new());
                 }
             }
@@ -397,7 +397,7 @@ fn scope_panel(w: Ws) -> View {
     let naming = w.share.scope_naming;
     let saved_button = dynamic(move || {
         let Some(id) = id_of() else { return view() };
-        let n = crate::scope_ui::saved_list(w, id).len();
+        let n = crate::filter::scope::saved_list(w, id).len();
         row_btn()
             .h(px(size::ROW_H))
             .px_3()
@@ -411,15 +411,15 @@ fn scope_panel(w: Ws) -> View {
     let name_field = dynamic(move || {
         let Some(target) = naming.get() else { return view() };
         let name = signal(match target {
-            Some(sid) => crate::saved_scope_store::with(|s| s.get(sid).map(|x| x.name.clone())).unwrap_or_default(),
+            Some(sid) => log_core::saved_scope_store::with(|s| s.get(sid).map(|x| x.name.clone())).unwrap_or_default(),
             None => String::new(),
         });
         let submit = move || {
             let Some(id) = id_of() else { return };
             let text = name.get_untracked();
             let done = match target {
-                Some(sid) => crate::scope_ui::rename_saved(w, sid, &text),
-                None => crate::scope_ui::save_current(w, id, &text),
+                Some(sid) => crate::filter::scope::rename_saved(w, sid, &text),
+                None => crate::filter::scope::save_current(w, id, &text),
             };
             match done {
                 Ok(()) => naming.set(None),
@@ -449,7 +449,7 @@ fn scope_panel(w: Ws) -> View {
     let columns = dynamic(move || {
         let Some(id) = id_of() else { return view() };
         let cols = w.fh.columns.get();
-        let scope = crate::scope_ui::scope_tracked(w, id);
+        let scope = crate::filter::scope::scope_tracked(w, id);
         // The nsh-base `Accordion` (several open at once) holds which columns are open; `open_cols` stays the app's state.
         let mut list = accordion().mt_1p5().multiple(true).value(accordion_value(open_cols)).on_change(move |next: &Vec<SharedString>| open_cols.set(accordion_keys(next)));
         for c in cols.into_iter().filter(|c| !c.overflow && !c.values.is_empty() && c.key != "source") {
@@ -483,7 +483,7 @@ fn scope_panel(w: Ws) -> View {
                     let (k, d) = (key.clone(), display.clone());
                     let flip = press_of(move || {
                         let (k, d) = (k.clone(), d.clone());
-                        crate::scope_ui::change(w, id, move |s| s.cycle_value(&k, &d), |_| "Changed the Scope".to_string());
+                        crate::filter::scope::change(w, id, move |s| s.cycle_value(&k, &d), |_| "Changed the Scope".to_string());
                     });
                     inner = inner.child(
                         row_btn()
@@ -518,10 +518,10 @@ fn scope_panel(w: Ws) -> View {
 }
 
 /// The Saved Scopes menu of Log Space `id`: save the current Scope, then each one of the format with its own submenu.
-fn saved_scopes_menu(w: Ws, id: u64, naming: Signal<Option<Option<crate::saved_scope_store::ScopeId>>>) {
+fn saved_scopes_menu(w: Ws, id: u64, naming: Signal<Option<Option<log_core::saved_scope_store::ScopeId>>>) {
     use nsh_core::element::desktop::{MenuItem, popup_menu};
     let mut items = vec![MenuItem::new("Save current Scope…").on_select(move || naming.set(Some(None)))];
-    let list = crate::scope_ui::saved_list(w, id);
+    let list = crate::filter::scope::saved_list(w, id);
     if !list.is_empty() {
         items.push(MenuItem::separator());
     }
@@ -529,17 +529,17 @@ fn saved_scopes_menu(w: Ws, id: u64, naming: Signal<Option<Option<crate::saved_s
         let label = format!("{name}{}{}", if star { "  ★" } else { "" }, if now { "  ✓" } else { "" });
         let sub = vec![
             MenuItem::new("Apply").on_select(move || {
-                crate::scope_ui::apply_saved(w, id, sid);
+                crate::filter::scope::apply_saved(w, id, sid);
             }),
             MenuItem::new("Overwrite with the current Scope").on_select(move || {
-                crate::scope_ui::overwrite_saved(w, id, sid);
+                crate::filter::scope::overwrite_saved(w, id, sid);
             }),
             MenuItem::new("Rename…").on_select(move || naming.set(Some(Some(sid)))),
             MenuItem::new(if star { "Remove default" } else { "Make default" }).on_select(move || {
-                crate::scope_ui::set_default_saved(w, sid, !star);
+                crate::filter::scope::set_default_saved(w, sid, !star);
             }),
             MenuItem::new("Delete").on_select(move || {
-                crate::scope_ui::delete_saved(w, sid);
+                crate::filter::scope::delete_saved(w, sid);
             }),
         ];
         items.push(MenuItem::submenu(label, sub));
@@ -605,7 +605,7 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
     view()
         .child(head(Panel::Filter.label(), summary, Some(view().flex_row().items_center().child(clear_all).child(pause))))
         // What the Filter does and does not: only the Focus below (the Scope decides which lines are kept).
-        .child(ui(crate::scope_ui::FILTER_HINT).mx_3().mt_1p5().text_xs().text_color(theme().faint()).test_id("filter-hint"))
+        .child(ui(crate::filter::scope::FILTER_HINT).mx_3().mt_1p5().text_xs().text_color(theme().faint()).test_id("filter-hint"))
         .child(
             view()
                 .mt_1()
@@ -722,7 +722,7 @@ fn patterns_card(w: Ws) -> View {
     let fh = w.fh;
     view().child(dynamic(move || {
         let patterns = fh.filter.with(|f| f.patterns.clone());
-        pattern_card("filter", "Stop focusing on this pattern", patterns, move |p| crate::filter_hl::stop_focusing(w, w.shown_view(), p))
+        pattern_card("filter", "Stop focusing on this pattern", patterns, move |p| crate::filter::compute::stop_focusing(w, w.shown_view(), p))
     }))
 }
 
@@ -994,11 +994,11 @@ fn highlights(w: Ws) -> View {
         .child(icon(Lucide::Plus, size::ICON_XS).text_color(theme().primary))
         .child(ui("New rule").text_xs().text_color(theme().primary));
     // The picker of the Highlight Template this Log Space follows sits in the title, before New rule.
-    let actions = view().flex_row().items_center().gap_1().child(crate::hl_ui::picker_button(w)).child(new_btn);
+    let actions = view().flex_row().items_center().gap_1().child(crate::highlight::panel::picker_button(w)).child(new_btn);
     view()
-        .on_context_menu(move |_: &ContextMenuEvent| crate::hl_ui::section_menu(w))
+        .on_context_menu(move |_: &ContextMenuEvent| crate::highlight::panel::section_menu(w))
         .child(head(Panel::Highlights.label(), sum, Some(actions)))
-        .child(untracked(|| crate::hl_ui::extras(w)))
+        .child(untracked(|| crate::highlight::panel::extras(w)))
         .child(when(move || fh.new_open.get(), move || untracked(|| new_rule(w))))
         .child(dynamic(move || {
             let rules = fh.rules.get();
@@ -1270,7 +1270,7 @@ fn rule_row(w: Ws, r: Rule, editing: bool) -> View {
                 fh.move_rule(w, from_id, to);
             }
         })
-        .on_context_menu(move |_: &ContextMenuEvent| crate::hl_ui::rule_menu(w, id))
+        .on_context_menu(move |_: &ContextMenuEvent| crate::highlight::panel::rule_menu(w, id))
         .on_mouse_enter(move |_: &MouseEvent| fh.hover.set(Some(id)))
         .on_mouse_leave(move |_: &MouseEvent| {
             if fh.hover.get_untracked() == Some(id) {
@@ -1360,7 +1360,7 @@ pub fn filter_chip(w: Ws) -> AnyElement {
             .px_2()
             .py_0p5()
             .rounded_md()
-            .label(if paused { format!("Filter is paused — open the Filter panel  {}", crate::palette_ui::key_label("mod+alt+1")) } else { format!("Filter: {desc} — open the Filter panel  {}", crate::palette_ui::key_label("mod+alt+1")) })
+            .label(if paused { format!("Filter is paused — open the Filter panel  {}", crate::palette::key_label("mod+alt+1")) } else { format!("Filter: {desc} — open the Filter panel  {}", crate::palette::key_label("mod+alt+1")) })
             .test_id("filter-chip")
             .on_press(move || {
                 side.set(true);

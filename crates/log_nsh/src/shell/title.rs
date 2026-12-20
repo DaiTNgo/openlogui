@@ -5,9 +5,9 @@
 use nsh_base::{theme, title_bar, TitleBarElement};
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
-use crate::state::*;
+use crate::ws::*;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 
 /// The Project's name: the folder that holds `.logviewer/` at or above the
 /// shown Log Space's first file, or, with no file, at or above `cwd` (the app
@@ -85,8 +85,8 @@ pub fn title(w: Ws) -> TitleBarElement {
                     .rounded_md()
                     .label("Command Palette")
                     .test_id("palette-button")
-                    .on_press(move || crate::palette_ui::open(w))
-                    .child(mono(crate::palette_ui::key_label("mod+k")).text_color(theme().muted_foreground)),
+                    .on_press(move || crate::palette::open(w))
+                    .child(mono(crate::palette::key_label("mod+k")).text_color(theme().muted_foreground)),
             )
             .child(icon_btn(Lucide::Settings, "Settings", "settings", move || w.page.with(|p| p == &Some(Page::Settings)), move || w.show_page(Page::Settings)))
         )

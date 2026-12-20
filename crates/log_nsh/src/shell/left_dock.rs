@@ -15,14 +15,14 @@
 //! Chain are one block, and move together).
 
 use nsh_icon_lucide::Lucide;
-use crate::colors;
+use crate::kit::colors;
 use nsh_base::theme;
-use crate::actions::Target;
+use crate::spaces::actions::Target;
 use crate::kit::*;
-use crate::overlay_kit::tip;
-use crate::state::*;
+use crate::kit::overlay::tip;
+use crate::ws::*;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use nsh_core::{DragEvent, DragValue};
 
 /// Payload carried when dragging a Log Space row in the sidebar (`nsh 0.10.0`).
@@ -219,13 +219,13 @@ fn tree_of(w: Ws) -> Tree {
                 // whether it was not found when read, and whether most of its lines
                 // do not match the Log Space's Log Format.
                 let files: Vec<(String, String, bool, bool, bool)> = match &e.loaded {
-                    Some(sp) => sp.files.iter().map(|f| (f.name.clone(), crate::os_words::shown_source_here(&f.path.display().to_string()), f.missing, f.mismatch, f.utf16())).collect(),
-                    None => e.sources.iter().enumerate().map(|(i, s)| (e.names.get(i).cloned().unwrap_or_default(), crate::os_words::shown_source_here(&s.label()), false, false, false)).collect(),
+                    Some(sp) => sp.files.iter().map(|f| (f.name.clone(), crate::kit::os_words::shown_source_here(&f.path.display().to_string()), f.missing, f.mismatch, f.utf16())).collect(),
+                    None => e.sources.iter().enumerate().map(|(i, s)| (e.names.get(i).cloned().unwrap_or_default(), crate::kit::os_words::shown_source_here(&s.label()), false, false, false)).collect(),
                 };
                 let live = crate::live::sidebar(w, id);
                 let tooltip = match (files.as_slice(), &live) {
                     (_, Some(l)) => l.tooltip.clone(),
-                    (fs, None) if e.kind == crate::saved::SpaceKind::Live => format!("Live Log Space · {}", plural(fs.len(), "file")),
+                    (fs, None) if e.kind == crate::spaces::entry::SpaceKind::Live => format!("Live Log Space · {}", plural(fs.len(), "file")),
                     ([one], None) if one.4 => format!("{} · {}", one.1, log_core::index::encoding::utf16_message()),
                     ([one], None) => format!("{} · Static", one.1),
                     (fs, None) => format!("Static Log Space · {} files · {}", fs.len(), common_dir(fs.iter().map(|f| std::path::Path::new(&f.1)))),
@@ -238,11 +238,11 @@ fn tree_of(w: Ws) -> Tree {
                     .map(|(i, (name, path, missing, mismatch, utf16))| FileRow {
                         name,
                         // A Live file is on its Device.
-                        device: live.as_ref().and_then(|l| l.devices.get(i).cloned()).map(|d| crate::os_words::shown_device_here(&d)).unwrap_or_else(|| crate::os_words::this_computer_here().to_string()),
+                        device: live.as_ref().and_then(|l| l.devices.get(i).cloned()).map(|d| crate::kit::os_words::shown_device_here(&d)).unwrap_or_else(|| crate::kit::os_words::this_computer_here().to_string()),
                         tooltip: match &live {
                             Some(_) => path,
                             None if utf16 => format!("{path} · {}", log_core::index::encoding::utf16_message()),
-                            None => format!("{path} · {}", crate::os_words::this_computer_here()),
+                            None => format!("{path} · {}", crate::kit::os_words::this_computer_here()),
                         },
                         missing,
                         utf16,
@@ -408,7 +408,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                             if space != id {
                                 return;
                             }
-                            let Some(below) = crate::saved::block_drop_below(&blocks, file, i) else { return };
+                            let Some(below) = crate::spaces::entry::block_drop_below(&blocks, file, i) else { return };
                             let Some(block) = blocks.iter().find(|b| b.contains(&i)) else { return };
                             let edge = if below { block.last() } else { block.first() };
                             if let Some(&edge) = edge
@@ -559,7 +559,7 @@ fn row_of(glyph: nsh_icon::Icon, name: String, sub: String, on: bool, missing: O
 /// The folder the paths share (`~/logs/payments`), or `several folders`.
 fn common_dir<'a>(mut paths: impl Iterator<Item = &'a std::path::Path>) -> String {
     let Some(first) = paths.next().and_then(|p| p.parent()) else { return String::new() };
-    if paths.all(|p| p.parent() == Some(first)) { crate::picker::tilde(first) } else { "several folders".to_string() }
+    if paths.all(|p| p.parent() == Some(first)) { crate::files::paths::tilde(first) } else { "several folders".to_string() }
 }
 
 pub fn left_dock(w: Ws) -> View {
@@ -594,7 +594,7 @@ pub fn left_dock(w: Ws) -> View {
                     .child(ui("+").text_sm().text_color(theme().primary))
                     .child(ui(move || SharedString::from(if devices() { "Add Device" } else { "Open Files…" })).text_color(theme().primary).font_weight(FontWeight::MEDIUM))
                     .child(spacer())
-                    .child(mono(move || SharedString::from(if devices() { String::new() } else { crate::palette_ui::key_label("mod+o") })).text_xs().text_color(theme().faint())),
+                    .child(mono(move || SharedString::from(if devices() { String::new() } else { crate::palette::key_label("mod+o") })).text_xs().text_color(theme().faint())),
             )
             // ▾ only on the Devices dock (Add Device, Import, Quick Connect): Open
             // Files has every way to open in its own dialog. It is the trigger of the
@@ -657,12 +657,12 @@ mod tests {
         // app.log.1 (0), app.log (2) are one block; worker.log (1) is another.
         let blocks = vec![vec![0, 2], vec![1]];
         // Dragging worker.log up onto app.log: above the block, at its first file.
-        let below = crate::saved::block_drop_below(&blocks, 1, 2).unwrap();
+        let below = crate::spaces::entry::block_drop_below(&blocks, 1, 2).unwrap();
         assert!(!below);
         assert_eq!(blocks.iter().find(|b| b.contains(&2)).and_then(|b| b.first()), Some(&0));
         // Dragging app.log down onto worker.log: below it.
-        assert_eq!(crate::saved::block_drop_below(&blocks, 2, 1), Some(true));
+        assert_eq!(crate::spaces::entry::block_drop_below(&blocks, 2, 1), Some(true));
         // Two files of one chain are one block: no drop.
-        assert_eq!(crate::saved::block_drop_below(&blocks, 0, 2), None);
+        assert_eq!(crate::spaces::entry::block_drop_below(&blocks, 0, 2), None);
     }
 }

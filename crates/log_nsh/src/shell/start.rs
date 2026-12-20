@@ -7,10 +7,10 @@
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
-use crate::palette_ui::key_label;
-use crate::state::*;
+use crate::palette::key_label;
+use crate::ws::*;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 
 /// The title's icon: larger than any `size::ICON*`, it leads the page.
 const HERO_ICON_SIZE: f32 = 36.0;
@@ -94,7 +94,7 @@ pub fn start_page(w: Ws) -> View {
     let servers = section(
         "ON A SERVER",
         vec![
-            entry(Lucide::Terminal, "Quick Connect…", Some("user@host:/var/log/app.log — in the Open picker"), Some(key_label("mod+shift+o")), "start-quick-connect", move || crate::more_cmds::quick_connect(w)),
+            entry(Lucide::Terminal, "Quick Connect…", Some("user@host:/var/log/app.log — in the Open picker"), Some(key_label("mod+shift+o")), "start-quick-connect", move || crate::palette::cmds::quick_connect(w)),
             entry(Lucide::Server, "Import hosts from ~/.ssh/config", Some("every Host that is not a Device yet"), None, "start-import-ssh", move || {
                 w.left.set(Some(LeftPanel::Devices));
                 crate::devices::import_ssh_config(w)
@@ -105,7 +105,7 @@ pub fn start_page(w: Ws) -> View {
     let more = section(
         "MORE",
         vec![
-            entry(Lucide::TextSearch, "Command Palette", None, Some(key_label("mod+k")), "start-palette", move || crate::palette_ui::open(w)),
+            entry(Lucide::TextSearch, "Command Palette", None, Some(key_label("mod+k")), "start-palette", move || crate::palette::open(w)),
             entry(Lucide::Settings, "Settings", None, Some(key_label("mod+,")), "start-settings", move || w.show_page(Page::Settings)),
         ],
     );
