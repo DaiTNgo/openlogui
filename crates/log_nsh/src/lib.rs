@@ -100,7 +100,7 @@ mod bottom;
 mod cache_move;
 mod commands;
 mod diagnostics;
-mod config_file;
+use log_core::files::config_file;
 mod disk_sweep;
 mod duration_fmt;
 mod focus_pane;

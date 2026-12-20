@@ -9,12 +9,12 @@ use std::sync::Mutex;
 
 /// Where the config file `name` is.
 pub fn path(name: &str) -> PathBuf {
-    crate::picker::config_dir().join(name)
+    crate::files::picker::config_dir().join(name)
 }
 
 /// What the config file `name` holds (None: there is none, or it cannot be read).
 pub fn read(name: &str) -> Option<String> {
-    log_core::fail::read_text(&path(name), name)
+    crate::fail::read_text(&path(name), name)
 }
 
 /// Replaces the config file `name` with `text`, whole.
@@ -29,10 +29,10 @@ pub fn write_to(f: &Path, text: &str) {
         Some(d) if !d.as_os_str().is_empty() => std::fs::create_dir_all(d),
         _ => Ok(()),
     };
-    if let Err(e) = made.and_then(|()| log_core::fs_util::write_atomic(f, text.as_bytes())) {
+    if let Err(e) = made.and_then(|()| crate::fs_util::write_atomic(f, text.as_bytes())) {
         // A save on every change of a setting repeats while the disk is full.
-        if log_core::fail::limited(&format!("write {}", f.display())) {
-            log::warn!("write config file failed: {} ({}): {}", log_core::fail::file_name(f), f.display(), log_core::fail::describe(&e));
+        if crate::fail::limited(&format!("write {}", f.display())) {
+            log::warn!("write config file failed: {} ({}): {}", crate::fail::file_name(f), f.display(), crate::fail::describe(&e));
         }
     }
 }
@@ -43,7 +43,7 @@ pub fn save_json<T: serde::Serialize>(f: &Path, value: &T) -> std::io::Result<()
     if let Some(dir) = f.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir)?;
     }
-    log_core::fs_util::write_atomic(f, serde_json::to_string_pretty(value).map_err(std::io::Error::other)?.as_bytes())
+    crate::fs_util::write_atomic(f, serde_json::to_string_pretty(value).map_err(std::io::Error::other)?.as_bytes())
 }
 
 /// A value of the process read from a file of the config folder at first use,

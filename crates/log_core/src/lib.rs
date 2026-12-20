@@ -18,6 +18,7 @@ pub mod density;
 pub mod extract;
 pub mod fail;
 pub mod filter;
+pub mod files;
 pub mod filter_index;
 pub mod fs_util;
 pub mod glob;
