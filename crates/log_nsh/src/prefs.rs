@@ -109,11 +109,14 @@ const fn def(page: SetPage, key: &'static str, label: &'static str, place: &'sta
 
 pub const PERF_MONITOR_OPTS: &[(&str, &str)] = &[("off", "Off"), ("fps", "Frame rate"), ("panel", "Panel")];
 
+pub const APPEARANCE_OPTS: &[(&str, &str)] = &[("system", "System"), ("light", "Light"), ("dark", "Dark")];
+
 pub const DENSITY_OPTS: &[(&str, &str)] = &[("compact", "Compact"), ("comfortable", "Comfortable")];
 
 /// Every setting, page by page.
-pub const DEFS: [Def; 30] = [
+pub const DEFS: [Def; 31] = [
     def(SetPage::Appearance, "theme", "Theme", "all windows", "The colors of every window, light or dark. Moving through the list shows each one; Esc goes back.", Kind::Theme, true),
+    def(SetPage::Appearance, APPEARANCE, "Appearance", "all windows", "Light or dark. System follows the computer: the Theme switches between its light and its dark variant when the system does. Light or Dark ignores the system. A Theme with one appearance only shows that one in both.", Kind::Choice { def: "system", opts: APPEARANCE_OPTS }, true),
     def(SetPage::Appearance, DATA_FONT, "Data Font", "log rows and code", "The font of the log lines and of all monospace text, by its family name as installed on this computer (JetBrains Mono, Consolas, Menlo). Empty, or a name this computer does not have: IBM Plex Mono, built into the app. A list of names works too (Fira Code, Menlo).", Kind::Text { default: "IBM Plex Mono" }, true),
     def(SetPage::Appearance, DATA_FONT_SIZE, "Data Font Size", "log rows", "The size of the text of the log lines, from 8 to 32 pt. Rows and columns grow with it.", Kind::Number { def: 12, unit: "pt" }, true),
     def(SetPage::Appearance, "perfMonitor", "Performance Monitor", "all windows", "Measure how fast the app draws, to find what is slow. Frame rate: a small pill with the frames a second. Panel: the readings and the frame-cost trace. While on, the app's log gets one nsh::fps line a second. Off measures nothing. Starting with NSH_FPS set shows it whatever this says.", Kind::Choice { def: "off", opts: PERF_MONITOR_OPTS }, true),
@@ -178,6 +181,8 @@ pub const MCP_DEVICES: &str = "mcpDevices";
 /// The port the MCP Server listens on (Settings › Agents).
 pub const MCP_PORT: &str = "mcpPort";
 /// The family of monospace text and the size of the log rows (Appearance).
+/// Settings › Appearance › Appearance: `system`, `light` or `dark`.
+pub const APPEARANCE: &str = "appearance";
 pub const DATA_FONT: &str = "dataFont";
 pub const DATA_FONT_SIZE: &str = "dataFontSize";
 /// The sizes the Data Font Size takes, in pt.

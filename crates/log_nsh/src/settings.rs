@@ -107,6 +107,8 @@ impl SettingsState {
 pub fn apply_at_start(w: Ws) {
     let p = w.set.prefs.get_untracked();
     crate::kit::data_font::apply(&p.data_font(), p.data_font_size());
+    // Once, before the first build: the saved Appearance (System follows the OS).
+    crate::theme_ui::set_appearance(&p.choice(prefs::APPEARANCE));
     w.cols.update(|c| {
         if !c.source_own {
             c.source = p.switch("sourceCol");
@@ -137,6 +139,9 @@ pub(crate) fn reset(w: Ws, key: &str) {
 fn apply(w: Ws, key: &str, p: &Prefs) {
     if key == crate::perf_monitor::KEY {
         crate::perf_monitor::apply(&p.choice(key));
+    }
+    if key == prefs::APPEARANCE {
+        crate::theme_ui::set_appearance(&p.choice(prefs::APPEARANCE));
     }
     if key == "theme" {
         crate::theme_ui::chosen_changed(w, &p.choice("theme"));

@@ -175,6 +175,7 @@ pub struct Setting {
 /// The settings of the design's Settings tab, by page.
 pub const SETTINGS: &[Setting] = &[
     Setting { key: "theme", label: "Theme", page: "Appearance" },
+    Setting { key: "appearance", label: "Appearance", page: "Appearance" },
     Setting { key: "perfMonitor", label: "Performance Monitor", page: "Appearance" },
     Setting { key: "searchHighlight", label: "Search Highlight", page: "Log view" },
     Setting { key: "syntaxColor", label: "Syntax Color", page: "Log view" },
@@ -357,6 +358,10 @@ pub fn builtin() -> Vec<Command> {
         vc::agent("focus_tab.switch", "Focus Tab", "Switch", vc::SWITCH_TAB, vc::switch_focus_tab),
         Command { keymap: Some(K::CommandPalette), ..Command::window("command_palette.toggle", "Workspace", "Command Palette", toggle) },
         // A setting (`name`); without, the list of themes.
+        // Appearance: the setting, from the palette (a Keymap command like any other).
+        Command::shared("appearance.system", "Appearance", "Follow System", |w| crate::theme_ui::choose_appearance(w, "system")),
+        Command::shared("appearance.light", "Appearance", "Light", |w| crate::theme_ui::choose_appearance(w, "light")),
+        Command::shared("appearance.dark", "Appearance", "Dark", |w| crate::theme_ui::choose_appearance(w, "dark")),
         Command { asks: true, args: crate::theme_ui::SELECT_ARGS, ..Command::view("theme.select", "Theme", "Select…", crate::theme_ui::select) },
     ];
     // Log Space: rename, add and remove files, Log Format, read again (task 5.8).
