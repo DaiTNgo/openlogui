@@ -11,7 +11,6 @@ use super::settings::{self, ADDING, Mode};
 use crate::device::{Device, Kind, Store};
 use crate::kit::*;
 use nsh_base::theme;
-use crate::tokens;
 use crate::picker_ui::{DIALOG_TOP, DIALOG_W};
 use crate::state::*;
 use nsh_core::keymap::When;

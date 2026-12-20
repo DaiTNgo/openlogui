@@ -10,7 +10,6 @@ use crate::device::{AdbHost, Device, Follow, Kind, LogcatSpec, Store};
 use crate::devices::Conn;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::tokens;
 use crate::state::*;
 use log_core::adb::advanced::LogcatAdvanced;
 use log_core::adb::{DeviceState, Found};

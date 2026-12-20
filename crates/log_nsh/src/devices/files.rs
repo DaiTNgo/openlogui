@@ -19,7 +19,6 @@ use crate::device::{self, FileEntry, Kind};
 use log_core::units::format_bytes;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::tokens;
 use crate::state::*;
 use nsh_core::element::{input, overlay};
 use nsh_core::keymap::When;

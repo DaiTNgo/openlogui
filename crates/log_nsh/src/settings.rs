@@ -13,7 +13,6 @@ use crate::colors;
 use crate::formats;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::tokens;
 use crate::prefs::{self, Def, Kind, Prefs, SetPage};
 use crate::state::*;
 use log_core::keymap::{Command, Keymap, Shortcut};

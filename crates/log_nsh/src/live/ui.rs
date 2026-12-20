@@ -10,7 +10,6 @@ use crate::actions::{Item, Target};
 use crate::device::Follow;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::tokens;
 use crate::os_words::shown_device_here;
 use crate::state::*;
 use nsh_core::element::desktop::{popup_menu, MenuItem};

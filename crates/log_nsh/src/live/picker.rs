@@ -10,7 +10,6 @@ use crate::device::{self, Device, FileEntry, Follow};
 use crate::devices::Conn;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::tokens;
 use crate::picker::{Recent, Verb};
 use crate::picker_ui::{Since, foot, go_button, opt, opt_off, options_button, orow, pop_menu, seg, sentence, tok};
 use crate::state::*;

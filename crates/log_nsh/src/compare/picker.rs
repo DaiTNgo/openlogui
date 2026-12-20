@@ -9,7 +9,6 @@
 use super::build::{self, RunRow};
 use crate::filter_hl::Latest;
 use crate::kit::*;
-use crate::tokens;
 use nsh_base::theme;
 use crate::picker_ui::{DIALOG_TOP, DIALOG_W};
 use crate::saved::{CompareSide, CompareSpec, StartKeyword};

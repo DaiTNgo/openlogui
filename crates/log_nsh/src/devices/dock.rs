@@ -14,7 +14,6 @@ use super::{Conn, open, open_settings};
 use crate::device::{Device, Kind};
 use crate::kit::*;
 use nsh_base::theme;
-use crate::tokens;
 use crate::state::*;
 use nsh_core::element::{ElementRef, input, overlay};
 use nsh_core::overlay::{Align, Placement};

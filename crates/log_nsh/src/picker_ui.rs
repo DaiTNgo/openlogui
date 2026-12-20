@@ -7,7 +7,6 @@
 use nsh_icon_lucide::Lucide;
 use crate::device::SignIn;
 use crate::kit::*;
-use crate::tokens;
 use nsh_base::theme;
 use crate::picker::{self, Recent, Verb};
 use crate::saved::SpaceKind;

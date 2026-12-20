@@ -18,7 +18,6 @@
 use nsh_icon_lucide::Lucide;
 use crate::colors;
 use crate::kit::*;
-use crate::tokens;
 use nsh_base::theme;
 use crate::state::*;
 use log_core::telemetry::assemble::{NodeKind, TraceSummary, TraceTree, TreeRow};

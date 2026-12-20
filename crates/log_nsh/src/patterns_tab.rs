@@ -13,7 +13,6 @@
 
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
-use crate::tokens;
 use nsh_base::theme;
 use crate::state::*;
 use log_core::filter::FilterPass;

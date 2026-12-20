@@ -16,7 +16,6 @@ use nsh_icon_lucide::Lucide;
 use super::terminal as logic;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::tokens;
 use crate::state::*;
 use log_core::terminal::keys::SshTarget;
 use log_core::terminal::{DisplayCursor, Phase, TerminalState};

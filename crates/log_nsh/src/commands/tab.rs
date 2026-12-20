@@ -22,7 +22,7 @@ use crate::devices::Conn;
 use crate::terminal::Kind;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::tokens::{self, Palette};
+use crate::tokens::Palette;
 use crate::start::tip;
 use nsh_core::element::desktop::{MenuItem, popup_menu, popup_menu_at};
 use nsh_core::keymap::When;

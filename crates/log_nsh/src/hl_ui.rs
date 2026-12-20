@@ -12,7 +12,6 @@ use crate::colors;
 use crate::hl_template::{FormatKey, HlRule, Source, SpaceHighlights, Template, TemplateChanged, TemplateId, from_clipboard_text, same_list, to_clipboard_text};
 use crate::hl_template_store::{self as templates, DeletedTemplate};
 use crate::kit::*;
-use crate::tokens;
 use nsh_base::theme;
 use crate::saved::SpaceEntry;
 use crate::space::Space;
