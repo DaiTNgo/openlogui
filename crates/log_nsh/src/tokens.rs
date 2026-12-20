@@ -257,7 +257,13 @@ pub fn color(k: impl Key) -> u32 {
 pub fn color_reactive(k: impl Key) -> u32 {
     let alpha = k.token().starts_with("backdrop");
     let dark = nsh_core::element::dark();
-    tokens().color(k.token()).map(|c| resolve(c, dark, alpha)).unwrap_or_else(|| missing(k.token()))
+    // `tokens()` can still be empty when an effect first runs in the turn of the first `apply` (set_tokens lands
+    // after it); the snapshot already holds the Theme then, and the read above subscribed to the change.
+    tokens()
+        .color(k.token())
+        .or_else(|| snap().and_then(|s| s.tokens.color(k.token())))
+        .map(|c| resolve(c, dark, alpha))
+        .unwrap_or_else(|| missing(k.token()))
 }
 
 /// The array colors (`ansi-i`, `ansi-bg-i`, `field-bg-i`, `field-fg-i`) read the snapshot too.
