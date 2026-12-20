@@ -721,8 +721,7 @@ fn mode_bar(w: Ws, t: Tick) -> View {
     let s = w.share;
     let part = t.part;
     let seg = move |mode: Mode, label: &'static str| {
-        let on = t.mode == mode;
-        segment_btn(label, format!("vs-paste-mode-{}-{}", part.name(), label.to_lowercase()), move || on, move || {
+        Seg::new(label, format!("vs-paste-mode-{}-{}", part.name(), label.to_lowercase()), t.mode == mode, move || {
             s.paste.update(|p| {
                 if let Some(x) = p.as_mut().and_then(|p| p.ticks.iter_mut().find(|t| t.part == part)) {
                     x.mode = mode;
@@ -730,6 +729,9 @@ fn mode_bar(w: Ws, t: Tick) -> View {
             })
         })
     };
-    let bar = segment_bar().child(seg(Mode::Replace, "Replace"));
-    if Mode::Add.allowed_for(part) { bar.child(seg(Mode::Add, "Add")) } else { bar }
+    let mut items = vec![seg(Mode::Replace, "Replace")];
+    if Mode::Add.allowed_for(part) {
+        items.push(seg(Mode::Add, "Add"));
+    }
+    segments("Paste mode", SegSize::Small, items)
 }

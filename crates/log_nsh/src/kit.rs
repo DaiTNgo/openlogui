@@ -13,8 +13,9 @@ use crate::colors;
 use crate::file::spans_of;
 use crate::tokens::Palette;
 
-use nsh_base::{button, checkbox as base_checkbox, color_swatch, progress as base_progress, switch as base_switch, theme, toggle};
+use nsh_base::{button, checkbox as base_checkbox, color_swatch, progress as base_progress, radio, radio_group, switch as base_switch, theme, toggle};
 use nsh_core::element::{ComponentBuilder, ImageSrc, svg};
+use nsh_core::geometry::Axis;
 use nsh_core::{AccessibilityState, Checked};
 use nsh_core::prelude::*;
 use crate::tokens::AppTheme;
@@ -1132,44 +1133,95 @@ pub(crate) fn dialog_surface(width: f32) -> View {
         .bg(theme().background)
 }
 
-/// A segmented choice holder (`CHROME` track with `sp::XXS` padding and gap).
-pub(crate) fn segment_bar() -> View {
-    view()
-        .flex_row()
-        .p_0p5()
-        .gap_0p5()
-        .rounded_md()
-        .bg(theme().muted)
+/// How big the segments of [`segments`] are: `Small` (`BTN_SM`, pickers, Settings, paste mode)
+/// or `Regular` (`BTN`, Device Settings).
+#[derive(Clone, Copy)]
+pub(crate) enum SegSize {
+    Small,
+    Regular,
 }
 
-/// One segment inside [`segment_bar`]: `BG` ground and `FG` text
-/// when `on`, [`no_ground`] and `MUTED` when off, with a single font
-/// weight in both states so adjacent segments never shift (ticket 25).
-pub(crate) fn segment_btn(
-    label: impl IntoReactive<SharedString>,
-    id: impl AsRef<str>,
-    on: impl Fn() -> bool + 'static,
-    press: impl Fn() + 'static,
-) -> View {
-    let on = Rc::new(on);
-    let (on_bg, on_fg) = (on.clone(), on);
-    view()
-        .h(px(size::BTN_SM))
-        .flex_none()
-        .flex_row()
-        .items_center()
-        .justify_center()
-        .px_2p5()
-        .rounded_sm()
-        .cursor_pointer()
-        .bg(move || if on_bg() { theme().background } else { no_ground() })
-        .test_id(id.as_ref())
-        .on_press(press)
-        .child(
-            ui(label)
-                .text_xs()
-                .text_color(move || if on_fg() { theme().foreground } else { theme().muted_foreground }),
-        )
+/// One segment of [`segments`].
+pub(crate) struct Seg {
+    label: String,
+    id: String,
+    on: Rc<dyn Fn() -> bool>,
+    pick: Option<Rc<dyn Fn()>>,
+    why_off: Option<SharedString>,
+}
+
+impl Seg {
+    /// A segment whose state is known when the row is built.
+    pub(crate) fn new(label: impl Into<String>, id: impl Into<String>, on: bool, pick: impl Fn() + 'static) -> Self {
+        Self::live(label, id, move || on, pick)
+    }
+
+    /// A segment that reads its state when it draws (a preference).
+    pub(crate) fn live(label: impl Into<String>, id: impl Into<String>, on: impl Fn() -> bool + 'static, pick: impl Fn() + 'static) -> Self {
+        Self { label: label.into(), id: id.into(), on: Rc::new(on), pick: Some(Rc::new(pick)), why_off: None }
+    }
+
+    /// A segment that is seen but cannot be picked: dimmed, `why` in its tooltip.
+    pub(crate) fn disabled(label: impl Into<String>, id: impl Into<String>, on: bool, why: impl Into<SharedString>) -> Self {
+        Self { label: label.into(), id: id.into(), on: Rc::new(move || on), pick: None, why_off: Some(why.into()) }
+    }
+}
+
+/// A segmented choice on nsh-base `RadioGroup`: one of the segments is on; Tab enters at the
+/// chosen one and Left/Right move the choice (a disabled segment is skipped). `CHROME` track with
+/// `sp::XXS` padding and gap; `BG` ground and `FG` text when on, [`no_ground`] and `MUTED` when
+/// off, one font weight in both states so neighbours never shift (ticket 25). `label` is what
+/// screen readers call the set.
+pub(crate) fn segments(label: &'static str, size: SegSize, items: Vec<Seg>) -> View {
+    let (height, pad_x) = match size {
+        SegSize::Small => (size::BTN_SM, sp::LG),
+        SegSize::Regular => (size::BTN, sp::XL),
+    };
+    let mut group = ComponentBuilder::accessibility_label(
+        radio_group().axis(Axis::Horizontal).flex_row().p_0p5().gap_0p5().rounded_md().bg(theme().muted),
+        label,
+    );
+    for item in items {
+        let Seg { label, id, on, pick, why_off } = item;
+        let (on_bg, on_fg, on_checked) = (on.clone(), on.clone(), on);
+        let off = pick.is_none();
+        let mut r = ComponentBuilder::accessibility_label(
+            radio()
+                .checked(move || on_checked())
+                .disabled(off)
+                .h_full()
+                .flex_row()
+                .items_center()
+                .justify_center()
+                .px(px(pad_x))
+                .rounded_sm()
+                .cursor_pointer()
+                .focus_visible(|s| s.bg(theme().accent))
+                .bg(move || if on_bg() { theme().background } else { no_ground() })
+                .test_id(&id)
+                .on_change(move |_: &bool| {
+                    if let Some(p) = &pick {
+                        p()
+                    }
+                })
+                .child(
+                    ui(label.clone())
+                        .text_xs()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(move || if on_fg() { theme().foreground } else { theme().muted_foreground }),
+                ),
+            if off { format!("{label}, not built yet").into() } else { SharedString::from(label) },
+        );
+        if off {
+            r = r.opacity(alpha::DISABLED);
+        }
+        let mut cell = view().h(px(height)).flex_none().flex_row().child(r);
+        if let Some(why) = why_off {
+            cell = cell.tooltip(crate::overlay_kit::tip(why));
+        }
+        group = group.child(cell);
+    }
+    view().flex_row().child(group)
 }
 
 #[cfg(test)]

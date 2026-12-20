@@ -377,29 +377,14 @@ pub(super) fn segments(items: Vec<(String, bool, String, Box<dyn Fn()>)>) -> Vie
 /// A segmented choice (`Connect with`): a segment with no action is seen but
 /// not pickable, greyed, "not built yet" in its tooltip (devices-review 04).
 fn segments_of(items: Vec<(String, bool, String, Option<Box<dyn Fn()>>)>) -> View {
-    let mut v = view().flex_row().p_0p5().gap_0p5().rounded_md().bg(theme().muted).self_start();
-    for (label, on, id, go) in items {
-        let seg = view()
-            .h(px(size::BTN))
-            .px_3()
-            .rounded_md()
-            .items_center()
-            .justify_center()
-            .bg(if on { theme().background } else { theme().muted })
-            .test_id(&id);
-        let seg = match go {
-            Some(go) => seg.cursor_pointer().on_press(move || go()),
-            None => seg
-                .opacity(alpha::DISABLED)
-                .label(format!("{label}, not built yet"))
-                .accessibility_state(AccessibilityState { disabled: true, ..AccessibilityState::default() })
-                .tooltip(crate::overlay_kit::tip("Not built yet")),
-        };
-        // One weight, chosen or not: chosen is said by color and ground,
-        // so the segments after it do not shift (ticket 25).
-        v = v.child(seg.child(ui(label).text_color(if on { theme().foreground } else { theme().muted_foreground }).font_weight(FontWeight::MEDIUM)));
-    }
-    v
+    let items = items
+        .into_iter()
+        .map(|(label, on, id, go)| match go {
+            Some(go) => Seg::new(label, id, on, move || go()),
+            None => Seg::disabled(label, id, on, "Not built yet"),
+        })
+        .collect();
+    view().self_start().child(crate::kit::segments("Choice", SegSize::Regular, items))
 }
 
 /// Device Settings, on a Device's tab: the section index at the left, and the sections in a
