@@ -689,7 +689,7 @@ pub fn download(w: Ws, name: &str, items: Vec<String>, to: Option<PathBuf>) {
     let Some(d) = w.dev.get(name) else { return };
     let ask = to.is_some();
     // A quick download goes to a folder of the Device's own in the Download folder.
-    let to = to.unwrap_or_else(|| super::downloads_dir().join(super::files_view::folder_name(name)));
+    let to = to.unwrap_or_else(|| crate::picker::downloads_dir().join(super::files_view::folder_name(name)));
     let (files, dirs): (Vec<String>, Vec<String>) = items.into_iter().partition(|p| !p.ends_with('/'));
     // Files: one row each, as before.
     let targets = if ask { files.iter().map(|f| to.join(base(f))).collect() } else { super::targets_numbered(&to, &files) };

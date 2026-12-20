@@ -1020,11 +1020,6 @@ fn base(path: &str) -> String {
     path.trim_end_matches('/').rsplit('/').next().unwrap_or(path).to_string()
 }
 
-/// Where downloads go: `$LOG_NSH_DOWNLOAD_DIR`, else `~/Downloads`.
-fn downloads_dir() -> PathBuf {
-    crate::picker::downloads_dir()
-}
-
 /// The name of the Device copies folder.
 pub const COPIES_FOLDER: &str = "device-copies";
 
@@ -1066,7 +1061,7 @@ static SAVING: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new()
 /// Device's name in front, then a number). The names are kept for these
 /// downloads until [`download_ended`].
 pub fn download_targets(name: &str, files: &[String]) -> Vec<PathBuf> {
-    targets_in(&downloads_dir(), name, files)
+    targets_in(&crate::picker::downloads_dir(), name, files)
 }
 
 /// [`download_targets`] in the folder `to`.
