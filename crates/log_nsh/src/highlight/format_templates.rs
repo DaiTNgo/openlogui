@@ -11,24 +11,24 @@
 //! used on this page so it is not taken for the ready-made Log Format
 //! templates of the Log Format editor.
 //!
-//! Deleting goes through [`crate::hl_ui::delete_template`] (the Log Spaces and
+//! Deleting goes through [`crate::highlight::panel::delete_template`] (the Log Spaces and
 //! Agent Tabs that followed the Template keep its rules as their own lists, and
 //! the status bar says so with an Undo that gives it back, `Undo::TemplateDeleted`).
 //!
 //! Entry point for others: [`follower_counts`].
 
 use nsh_icon_lucide::Lucide;
-use crate::colors;
+use crate::kit::colors;
 use crate::formats;
 use crate::hl_template::{FormatKey, Template, TemplateId};
-use crate::hl_template_store as store;
+use log_core::hl_template_store as store;
 use crate::kit::*;
 use nsh_base::{collapsible, theme};
-use crate::state::*;
+use crate::ws::*;
 use nsh_core::element::{ElementRef, input};
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -275,7 +275,7 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
                     .child(small_btn(if is_default { "Remove ★" } else { "Make ★ default" }, format!("tpl-star-{id}"), theme().primary, move || set_default(w, &k, &t2, !is_default, &f)))
                     .child(small_btn("Delete", format!("tpl-delete-{id}"), theme().destructive, move || {
                         // The Log Spaces that follow it keep its rules as their own; the status bar offers Undo.
-                        crate::hl_ui::delete_template(w, id);
+                        crate::highlight::panel::delete_template(w, id);
                         w.set.tpl.refresh();
                     }));
             }

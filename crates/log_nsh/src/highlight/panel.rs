@@ -8,18 +8,18 @@
 //! `Ws::highlights_of` (see `agent_group`) and `FilterHl::change_hl`.
 
 use nsh_icon_lucide::Lucide;
-use crate::colors;
+use crate::kit::colors;
 use crate::hl_template::{FormatKey, HlRule, Source, SpaceHighlights, Template, TemplateChanged, TemplateId, from_clipboard_text, same_list, to_clipboard_text};
-use crate::hl_template_store::{self as templates, DeletedTemplate};
+use log_core::hl_template_store::{self as templates, DeletedTemplate};
 use crate::kit::*;
 use nsh_base::theme;
-use crate::saved::SpaceEntry;
-use crate::space::Space;
-use crate::state::*;
+use crate::spaces::entry::SpaceEntry;
+use crate::spaces::timeline::Space;
+use crate::ws::*;
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 use nsh_core::element::input;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use std::cell::RefCell;
 use std::collections::HashSet;
 
@@ -73,7 +73,7 @@ pub fn reading_changed(e: &mut SpaceEntry, space: &Space) {
             e.highlights = SpaceHighlights::starting(s, &key);
             // The Scope starts on the ★ Saved Scope of the format too (a Log Space that has its own keeps it).
             if e.scope.is_empty() {
-                e.scope = crate::scope_ui::starting(&key);
+                e.scope = crate::filter::scope::starting(&key);
             }
             return;
         }
@@ -216,7 +216,7 @@ fn pick_menu(w: Ws) {
 /// (it reads `Ws::fh.manage`, the key to show, and sets it back to None).
 pub fn manage_templates(w: Ws, key: FormatKey) {
     w.fh.manage.set(Some(key));
-    crate::settings::open(w, crate::prefs::SetPage::Formats);
+    crate::settings::open(w, crate::settings::prefs::SetPage::Formats);
 }
 
 /// A pick in the menu: the tab follows Template `id`, its own list dropped. One Undo step.
@@ -426,7 +426,7 @@ pub fn put_template_back(w: Ws, view: ViewId, space: u64, before: SpaceHighlight
             }
         }
     }
-    crate::agent_group::put_highlights_back(w, view, space, before);
+    crate::mcp::agent_groups::put_highlights_back(w, view, space, before);
 }
 
 /// The name box of "Save as new template…", with a name to start from: the Template's with a number ("Crash 2").
@@ -532,7 +532,7 @@ pub fn forget_template(w: Ws, t: &Template) -> Vec<u64> {
                 }
             }
         });
-        crate::saved::schedule_save(w);
+        crate::spaces::entry::schedule_save(w);
     }
     w.agent_templates_changed(Some(t));
     followers
@@ -560,7 +560,7 @@ pub fn put_deleted_template_back(w: Ws, d: DeletedTemplate, followers: Vec<u64>)
                 }
             }
         });
-        crate::saved::schedule_save(w);
+        crate::spaces::entry::schedule_save(w);
     }
     w.agent_templates_changed(None);
 }
@@ -616,7 +616,7 @@ fn section_items(w: Ws) -> Vec<MenuItem> {
 pub fn section_menu(w: Ws) {
     let mut items = section_items(w);
     items.push(MenuItem::separator());
-    items.extend(crate::view_share::items(w, log_core::view_settings::Part::Highlights));
+    items.extend(crate::view::share::items(w, log_core::view_settings::Part::Highlights));
     let _ = popup_menu(items);
 }
 
@@ -625,6 +625,6 @@ pub fn rule_menu(w: Ws, id: u64) {
     let mut items = vec![MenuItem::new("Copy").on_select(move || copy_rules(w, Some(id))), MenuItem::separator()];
     items.extend(section_items(w));
     items.push(MenuItem::separator());
-    items.extend(crate::view_share::items(w, log_core::view_settings::Part::Highlights));
+    items.extend(crate::view::share::items(w, log_core::view_settings::Part::Highlights));
     let _ = popup_menu(items);
 }
