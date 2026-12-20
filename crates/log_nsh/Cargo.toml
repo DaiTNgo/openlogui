@@ -94,6 +94,8 @@ nsh-platform-windows = { version = "0.10.1", default-features = false, features 
 [dev-dependencies]
 # This crate with `testing` on, so `tests/` see `device::FakeRemote`.
 log_nsh = { path = ".", features = ["testing"] }
+# Temp folders of the tests (`tempfile::tempdir()`), instead of `std::env::temp_dir()` plus the pid.
+tempfile = "3.27.0"
 # The Zed files the built-in nsh themes were generated from (`tests/gen_themes.rs`), and every theme as Zed tokens for the tests.
 log_core = { path = "../log_core", features = ["bundled-zed"] }
 nsh-testing = "0.10.1"
