@@ -173,8 +173,10 @@ fn bg(app: &Headless, id: &str) -> Option<u32> {
 const SWITCHES: usize = 12;
 
 /// Real app on a 10,000-line file (only the rows on screen are built: the list is virtual).
-fn real_app(mode: Mode, root_dir: &std::path::Path, path: &std::path::Path) {
+fn real_app(mode: Mode, root_dir: &std::path::Path, path: &std::path::Path, ident: bool) {
     proto::set_mode(mode);
+    proto::set_ident(ident);
+    println!("  (file {:?}, identical colors {ident})", path.file_name().unwrap());
     log_nsh::set_open_path(Some(path.to_path_buf()));
     PHASE.store(0, Relaxed);
     COMMITS.lock().unwrap().clear();
@@ -282,11 +284,112 @@ fn tokens_cost() {
     let only_syn = std::env::var("LOG_NSH_PROTO_ONLY").is_ok_and(|v| v == "syn");
     println!("--- real app, 10,000-line file");
     for m in modes.iter().filter(|_| !only_syn) {
-        real_app(*m, &root, &path);
+        real_app(*m, &root, &path, false);
     }
     println!("--- synthetic: 10,000 whole rows of 1 + 6 colored cells");
     for m in &modes {
         synthetic(*m);
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+// ---------------------------------------------------------------------------
+// Isolation (follow-up of ticket 03): what of a switch is the rebuild, what the color change.
+
+fn median(v: &mut Vec<f64>) -> f64 {
+    v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    v[v.len() / 2]
+}
+
+/// `repeats` fresh apps on the synthetic view, `switches` presses of `button` each; prints min/median.
+fn syn_case(label: &str, mode: Mode, button: &str, bound: usize, repeats: usize, switches: usize) {
+    let mut ms = Vec::new();
+    let mut items = Vec::new();
+    let mut builds = Vec::new();
+    let mut calls = Vec::new();
+    let mut rss = 0.0;
+    let mut grounds = String::new();
+    for r in 0..repeats {
+        proto::set_mode(mode);
+        proto::set_bound(bound);
+        proto::set_ident(false);
+        COMMITS.lock().unwrap().clear();
+        PHASE.store(1000, Relaxed);
+        let rss0 = rss_mb();
+        let mut app = Headless::start(config(Root::of::<proto::ProtoRows>())).unwrap();
+        until(&mut app, "synthetic rows", 120, |a| shows(a, "syn-next"));
+        settle(&mut app, 2500);
+        PHASE.store(usize::MAX, Relaxed);
+        if r == 0 {
+            rss = rss_mb() - rss0;
+        }
+        builds.push(take(1000).1);
+        let before = bg(&app, "syn-row-0");
+        for k in 0..switches {
+            PHASE.store(k, Relaxed);
+            let t = Instant::now();
+            app.press(&format!("id:{button}")).unwrap();
+            calls.push(t.elapsed().as_secs_f64() * 1000.0);
+            settle(&mut app, 1200);
+            PHASE.store(usize::MAX, Relaxed);
+            let (_n, us, _max, it) = take(k);
+            ms.push(us);
+            items.push(it as f64);
+            if r == 0 && k == 0 {
+                grounds = format!("syn-row-0 ground {before:x?} -> {:x?}", bg(&app, "syn-row-0"));
+            }
+        }
+        drop(app);
+        COMMITS.lock().unwrap().clear();
+    }
+    let mn = ms.iter().cloned().fold(f64::MAX, f64::min);
+    let imin = items.iter().cloned().fold(f64::MAX, f64::min);
+    println!("CASE {label}: switch min {mn:.2} ms, median {:.2} ms; mount items min {imin:.0}, median {:.0}; press call (wall) min {:.2} median {:.2} ms; build commit median {:.0} ms; RSS +{rss:.0} MB (first app); {grounds}", median(&mut ms), median(&mut items), calls.iter().cloned().fold(f64::MAX, f64::min), median(&mut calls), median(&mut builds));
+}
+
+#[test]
+#[ignore]
+fn isolation() {
+    log::set_logger(&Probe).expect("no other logger");
+    log::set_max_level(log::LevelFilter::Info);
+    let root = std::env::temp_dir().join(format!("log_nsh_tokens_iso_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("cfg")).unwrap();
+    // SAFETY: before any engine starts, this binary's only engine test.
+    unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg")) };
+    let case = std::env::var("LOG_NSH_CASE").unwrap_or_default();
+    match case.as_str() {
+        "1" => syn_case("1 rebuild, same colors (Pal, generation bump)", Mode::Pal, "syn-same", 0, 3, 6),
+        "1b" => syn_case("1b rebuild, same colors (Step1 root, generation bump does nothing: no read)", Mode::Step1, "syn-bump", 0, 3, 6),
+        "2" => syn_case("2 colors change, static rows, no rebuild", Mode::Static, "syn-next", 0, 3, 6),
+        "3a" => syn_case("3a one closure per element (Step2)", Mode::Step2, "syn-next", 0, 3, 6),
+        "3b" => syn_case("3b shared Memo per token", Mode::Memo, "syn-next", 0, 3, 6),
+        "4" => {
+            for n in [1usize, 10, 100, 1000, 10000] {
+                syn_case(&format!("4 bound ground on {n} rows"), Mode::Bound, "syn-next", n, 3, 6);
+            }
+        }
+        "5a" => syn_case("5a set_tokens unchanged (Step1)", Mode::Step1, "syn-same", 0, 3, 6),
+        "5b" => syn_case("5b set_tokens unchanged (Step2 bound)", Mode::Step2, "syn-same", 0, 3, 6),
+        "5c" => syn_case("5c ONE token differs (Step2 bound)", Mode::Step2, "syn-one", 0, 3, 6),
+        "5d" => syn_case("5d ONE token differs (Memo)", Mode::Memo, "syn-one", 0, 3, 6),
+        "5e" => syn_case("5e ONE token differs (Step1 rebuild)", Mode::Step1, "syn-one", 0, 3, 6),
+        "6" => {
+            let big = root.join("big.log");
+            let small = root.join("small.log");
+            {
+                let mut out = std::io::BufWriter::new(std::fs::File::create(&big).unwrap());
+                for i in 0..10_000usize {
+                    let level = if i % 50 == 0 { "ERROR" } else { "INFO" };
+                    writeln!(out, "2026-12-08 10:{:02}:{:02}.{:03} {level} api line {i} handled the request", i / 60 % 60, i % 60, i % 1000).unwrap();
+                }
+                std::fs::write(&small, "2026-12-08 10:00:00.000 INFO api line 0\n").unwrap();
+            }
+            for (m, ident, f) in [(Mode::Pal, true, &big), (Mode::Step1, true, &big), (Mode::Pal, false, &small), (Mode::Step1, false, &small), (Mode::Step1, false, &big)] {
+                real_app(m, &root, f, ident);
+            }
+        }
+        other => panic!("LOG_NSH_CASE={other}"),
     }
     let _ = std::fs::remove_dir_all(&root);
 }

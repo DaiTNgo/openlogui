@@ -144,3 +144,75 @@ NOT measured / not determined: anything on the main thread (apply and draw of th
 ### Recommendation
 
 **Keep `pal` for colors now; if the owner wants nsh's own system, step 1 only.** Step 1 is neutral in cost (same switch time, same memory, same rebuild) and buys: one store (`Tokens`), nsh's `Hsla/AdaptiveColor` helpers, platform controls following the theme, and a path to token classes later. It costs: string names (run-time typos), an off-thread snapshot (`tokens()` panics off the engine thread), re-pointing the `generation` readers and the caches. Reactive closures everywhere (step 2) are not worth it: ≈1.3 KB and one effect per element, 70,000 mount items still sent per switch, and the win vs a rebuild is only ~30%. Use step 2 only for a handful of surfaces if a measured preview needs it (not shown needed: a rebuild is ~18 ms engine time on the real app). The WARP/main-thread cost is the open risk: mount items per switch are ~9,000 (real app) or 80,000 (10,000 rows) in both Pal and Step1, so the main thread cost is likely equal; verify on the Cloud PC.
+
+## Isolation result
+
+Asked by the owner: is the ~68 ms / 80,000 mount items of a Theme switch the color change or the rebuild around it? Cases are `LOG_NSH_CASE=<id> cargo test --release --features testing --test tokens_proto -- --ignored --nocapture isolation` (`tests/tokens_proto.rs`, `proto.rs` modes `Static`, `Memo`, `Bound`, buttons `syn-next/same/one`). Synthetic = the 10,000-row view of the first result (80,000 style items per full recolor: 10,000 × 8 colored things). 3 fresh apps × 6 switches = 18 values; min / median. "commit" = engine-thread commit time from `nsh::perf`; "items" = mount items (patches) per switch. RSS is per process, first app (one process per case).
+
+**Important about the metric.** The commit log counts the diff and mount of the batch, not necessarily the time to run the rebuild closure itself: a rebuild that yields an identical tree logs 0 commits. So I also give the wall time of the `press` call, but it is dominated by a ~130–170 ms floor on 10,000 rows (the control, case 2, has it too), so it only shows large differences.
+
+### Synthetic, 10,000 rows
+
+| Case | commit min / median | items | press wall min / median | RSS |
+|---|---|---|---|---|
+| 1 Rebuild, same colors (Pal, `generation` bump) | 0.00 / 0.00 ms | 0 | 157 / 192 ms | +629 MB |
+| 2 Color change, static rows, no rebuild (control) | 0.01 / 0.02 ms | 1 | 132 / 173 ms | +639 MB |
+| (first result) Color change + rebuild (Pal / Step1) | 67–69 ms | 80,000 | – | +629 / +636 MB |
+| 3a Reactive, one closure per element (70,000) | 47.9 / 50.7 ms | 70,001 | 200 / 242 ms | +724 MB |
+| 3b Reactive, shared `Memo<AdaptiveColor>` per token | 95.2 / 100.0 ms | 70,001 | 268 / 304 ms | +553 MB (+708 in an earlier run) |
+| 5a `set_tokens` unchanged (Step1) | 0.00 / 0.00 ms | 0 | – | – |
+| 5b `set_tokens` unchanged (Step2 bound) | 0.00 / 0.00 ms | 0 | – | – |
+| 5c ONE token differs, reactive closures | 6.2 / 7.0 ms | 105 | – | – |
+| 5d ONE token differs, shared Memo | 0.14 / 0.16 ms | 105 | – | – |
+| 5e ONE token differs, Step1 rebuild | 19.3 / 20.0 ms | 105 | 171 / 213 ms | +636 MB |
+
+Case 4: ground bound on N rows, rest static, no rebuild (commit; the RSS of the later rows is not valid, same process):
+
+| bound N | 1 | 10 | 100 | 1,000 | 10,000 |
+|---|---|---|---|---|---|
+| commit median | 0.04 ms | 0.04 | 0.08 | 0.52 | 5.9 |
+| items | 2 | 11 | 101 | 1,001 | 10,001 |
+
+Linear: one patch per bound element whose color changed, ≈ 0.55 µs and 1 item each (1,000 bound elements = 0.5 ms; the ~45 rows on screen are below 0.1 ms).
+
+### Real app (10,000-line file, theme list previewed over the Main View, 12 steps; commit per step)
+
+| Arrangement | ms per step | items per step |
+|---|---|---|
+| Pal, colors change (before) | 18.3–19.3 | 9,038 |
+| Pal, **identical colors** (rebuild only) | 17.1 | 8,985 |
+| Step1, colors change | 17.6–18.3 | 9,009–9,090 |
+| Step1, **identical colors** (`set_tokens` unchanged) | 0.17 | 2 |
+| Pal, 1-line file (chrome rebuild only) | 2.6 | 1,375 |
+| Step1, 1-line file (chrome rebuild only) | 5.8 | 1,346 |
+| Step2 (row ground reactive, no rebuild; the rest stale) | 0.62 | 128 |
+
+### What the 68 ms is
+
+- **In the real app it is the rebuild.** A rebuild with identical colors costs 17.1 ms / 8,985 items against 18.3 ms / 9,038 with a color change: ≈ 94%. The new tree's items are emitted even when the color is the same. Of that, the chrome (docks, tab bar, bars; 1-line file) is 2.6–5.8 ms (Step1's 5.8 vs Pal's 2.6 is unexplained, 12 steps, not repeated) and the ~45 rows and what hangs on them are the rest (~12–15 ms).
+- **In the synthetic view it is the color change, in patches.** The rebuild with identical colors yields 0 patches (the new tree equals the old one, so nothing is mounted; the closure time itself is not in the commit and shows only as the ~+25 ms of press wall, 157 vs 132 min, noisy). Recoloring every element is 80,000 patches / 68 ms, and reactive recoloring 70,000 patches / 48–51 ms: the cost follows the number of patches (≈ 0.7–0.85 µs each), not the way the change arrives. With ONE token changed (105 patches) a reactive switch is 7 ms and a rebuild 20 ms: so the rebuild + diff of 10,000 rows adds ≈ 13 ms over the same patches; the rest of the 68 ms is patches.
+- **`set_tokens` with equal tokens sends nothing** (0 commits, 0 items; real app 0.17 ms). With one token different only the elements whose resolved style changed get a patch (the core diffs per element: 105 items, not 70,000), although every bound closure re-runs.
+- **Shared `Memo` does not help the switch**: 100 ms vs 51 ms for per-element closures (two hops per element), memory 553–708 MB vs 724 MB (noisy; one process each). One-token case is fastest with Memo (0.15 ms: the memos for other tokens do not change, so their readers do not re-run) against 7 ms for per-element closures (every closure re-runs, finds the same color). So: Memo wins when few tokens differ, closures win when many do.
+
+### Recommendation
+
+**Step 1 + a few reactive surfaces**, with the nsh token system as the store regardless.
+
+1. Step 1 (root rebuild on `tokens()`) is correct and equal to today's cost; keep it as the repaint for everything static. A Theme switch is mostly a different color on every element, so the patches are unavoidable in any form (48 ms reactive vs 68 ms rebuild on a 10,000-row tree, nothing like 0).
+2. Reactive closures only where a rebuild loses state or is slow to preview: bound surfaces of the order of 100–1,000 elements cost < 1 ms. The built rows (~45) can be reactive for ≈ 0.03 ms. All-reactive is not recommended: +95 MB per 70,000 bindings, 50–100 ms for a full recolor, and every closure re-runs on any token change (use a shared `Memo` per token only for surfaces where one token changes at a time).
+3. The hybrid the owner asked about (rebuild only the chrome, rows reactive) is a **composition, not measured as one arrangement**: the row list sits inside `main`'s `dynamic`, so a real chrome-only rebuild needs it moved out, and the rows' cell colors (`painted_marked` spans, `Paints`, `level_color`) bound too. By parts: chrome rebuild 2.6–5.8 ms + rows reactive ≪ 1 ms ≈ 3–7 ms per preview step against 17–18 ms today. That would be the best form if the preview needs it; not yet shown needed (17 ms engine time per step).
+4. Do not expect a gain from sharing `Memo`s on the whole; do not bind per element where a rebuild is cheap.
+
+### Readers still on `generation` that must move to `tokens()` (Step 1; found by grep, none re-pointed in the prototype)
+
+- `lib.rs` 390 root text color closure and 394 `main`'s `dynamic` (the prototype adds `tokens()` there).
+- `filter_hl.rs` 363 (`theme_gen` of its effects) and 381.
+- `agent_group.rs` 451 (`templates` + `generation` memo).
+- `bottom/view.rs` 774.
+- `theme_ui.rs` 230 and 253 (the list's own colors, `live()`) and 346 (the backdrop closure `rgba(pal::BACKDROP)`).
+- `settings.rs` 145: **the data font, not a color**: keep a rebuild signal of its own (`generation` stays, renamed, for fonts).
+- `theme_ui.rs` 88/94 (`show` itself: the same-theme guard reads `generation > 0`; it becomes a `shown` check).
+
+### Could not measure
+
+GPU / WARP and the main thread applying and drawing the batch (mount items per switch are the proxy: 9,000 real, 80,000 synthetic, equal in Pal and Step 1); on-screen smoothness of the preview; the real arrangement of "rebuild chrome only, rows reactive" (composed from parts above); the closure time of a rebuild with identical output (hidden from the commit log; only wall time, noisy); the unexplained 5.8 vs 2.6 ms on the 1-line file; reliable RSS across the case-4 sizes (one process) and for the real app.

@@ -24,7 +24,26 @@ pub enum Mode {
     Pal = 0,
     Step1 = 1,
     Step2 = 2,
+    /// Tokens set, rows static, the root does not rebuild (control: nothing should update).
+    Static = 3,
+    /// As Step2 but one shared `Memo<AdaptiveColor>` per token name, `.bg(memo)`.
+    Memo = 4,
+    /// As Step2 on the ground of the first `BOUND` rows only, no rebuild.
+    Bound = 5,
 }
+
+static BOUND: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// Every theme applies as theme 0 (identical colors), whatever is picked.
+static IDENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_bound(n: usize) {
+    BOUND.store(n, Relaxed);
+}
+
+pub fn set_ident(on: bool) {
+    IDENT.store(on, Relaxed);
+}
+
 
 static MODE: AtomicU8 = AtomicU8::new(0);
 
@@ -36,6 +55,9 @@ pub fn mode() -> Mode {
     match MODE.load(Relaxed) {
         1 => Mode::Step1,
         2 => Mode::Step2,
+        3 => Mode::Static,
+        4 => Mode::Memo,
+        5 => Mode::Bound,
         _ => Mode::Pal,
     }
 }
@@ -121,6 +143,8 @@ pub fn is_dark_from_tokens() -> bool {
 /// A Theme change in the mode in use (called on the engine thread, from `theme_ui::show`).
 /// Returns true when the caller must bump `generation` (the `Pal` way).
 pub(crate) fn apply(z: &Zed) -> bool {
+    static ZERO: std::sync::OnceLock<Zed> = std::sync::OnceLock::new();
+    let z = if IDENT.load(Relaxed) { ZERO.get_or_init(|| log_core::zed_theme::Catalog::load(None).themes[0].tokens.clone()) } else { z };
     pal::apply(z);
     match mode() {
         Mode::Pal => true,
@@ -133,19 +157,35 @@ pub(crate) fn apply(z: &Zed) -> bool {
     }
 }
 
-/// The row's ground: static in `Pal` / `Step1`, a closure on the token in `Step2`.
+thread_local! {
+    /// One shared memo per token name (mode `Memo`).
+    static MEMOS: std::cell::RefCell<std::collections::HashMap<&'static str, Memo<AdaptiveColor>>> = Default::default();
+}
+
+fn memo(name: &'static str, p: &'static pal::Token) -> Memo<AdaptiveColor> {
+    MEMOS.with(|m| *m.borrow_mut().entry(name).or_insert_with(|| computed(move || tokens().color(name).unwrap_or(AdaptiveColor::rgb(p.get(), p.get())))))
+}
+
 pub(crate) fn row_bg(row: View, selected: bool) -> View {
+    row_bg_i(row, selected, 0)
+}
+
+/// The row's ground (row `i`): static, or reactive by the mode.
+pub(crate) fn row_bg_i(row: View, selected: bool, i: usize) -> View {
     let (name, p): (&'static str, &'static pal::Token) = if selected { ("SELECTED", &pal::SELECTED) } else { ("BG", &pal::BG) };
     match mode() {
         Mode::Step2 => row.bg(move || rgb(get_reactive(name, p))),
-        _ => row.bg(rgb(if selected { c!(SELECTED) } else { c!(BG) })),
+        Mode::Memo => row.bg(memo(name, p)),
+        Mode::Bound if i < BOUND.load(Relaxed) => row.bg(move || rgb(get_reactive(name, p))),
+        _ => row.bg(rgb(get(name, p))),
     }
 }
 
-/// A text colored from a token: static, or a closure in `Step2`.
+/// A text colored from a token: static, or reactive by the mode.
 pub(crate) fn fg(t: Text, name: &'static str, p: &'static pal::Token) -> Text {
     match mode() {
         Mode::Step2 => t.text_color(move || rgb(get_reactive(name, p))),
+        Mode::Memo => t.text_color(memo(name, p)),
         _ => t.text_color(rgb(get(name, p))),
     }
 }
@@ -157,7 +197,7 @@ pub(crate) fn fg(t: Text, name: &'static str, p: &'static pal::Token) -> Text {
 fn syn_row(i: usize) -> View {
     let sel = i % 97 == 0;
     let hov = if sel { pal::hovered(c!(SELECTED)) } else { pal::hovered(c!(BG)) };
-    let mut row = row_bg(view().h(px(26.0)).flex_row().items_center(), sel).hover(move |s| s.bg(rgb(hov)));
+    let mut row = row_bg_i(view().h(px(26.0)).flex_row().items_center(), sel, i).hover(move |s| s.bg(rgb(hov)));
     if i == 0 {
         row = row.test_id("syn-row-0");
     }
@@ -177,6 +217,8 @@ pub fn ProtoRows() -> impl IntoElement {
     use log_core::zed_theme::Catalog;
     let n: usize = std::env::var("LOG_NSH_PROTO_ROWS").ok().and_then(|v| v.parse().ok()).unwrap_or(10_000);
     let catalog = std::sync::Arc::new(Catalog::load(None));
+    MEMOS.with(|m| m.borrow_mut().clear());
+    let catalog2 = catalog.clone();
     let generation = signal(0u64);
     let at = signal(0usize);
     {
@@ -203,9 +245,35 @@ pub fn ProtoRows() -> impl IntoElement {
                 }
             }
         };
+        let cat2 = catalog2.clone();
+        let bump = move || generation.update(|g| *g += 1);
+        let same = {
+            let cat = catalog2.clone();
+            move || {
+                if apply(&cat.themes[0].tokens) {
+                    generation.update(|g| *g += 1);
+                }
+            }
+        };
+        let one = {
+            let flip = signal(false);
+            move || {
+                flip.update(|f| *f = !*f);
+                let mut z = cat2.themes[0].tokens.clone();
+                if flip.get_untracked() {
+                    z.SELECTED = 0x123456;
+                }
+                if apply(&z) {
+                    generation.update(|g| *g += 1);
+                }
+            }
+        };
         view()
             .size_full()
-            .child(view().h(px(10.0)).w(px(40.0)).test_id("syn-next").on_press(next))
+            .child(view().flex_none().h(px(10.0)).w(px(40.0)).test_id("syn-next").on_press(next))
+            .child(view().flex_none().h(px(10.0)).w(px(40.0)).test_id("syn-bump").on_press(bump))
+            .child(view().flex_none().h(px(10.0)).w(px(40.0)).test_id("syn-same").on_press(same))
+            .child(view().flex_none().h(px(10.0)).w(px(40.0)).test_id("syn-one").on_press(one))
             .child(dynamic(move || {
                 generation.get();
                 if mode() == Mode::Step1 {
