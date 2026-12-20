@@ -24,3 +24,14 @@ A folder that does not say what it is not gets files that fit elsewhere too. ADR
 - [ ] Every folder of `crates/log_nsh/src` has a charter
 - [ ] Check passes on main and fails when two charters claim one term
 - [ ] `filter_hl.rs` and `time_delta.rs` split or their single owner recorded
+
+## Comments
+
+Written with ticket 03 (branch `layout-03`): charters (`//!` three-line shape: term, Belongs here, Not here) in `mod.rs` of `kit`, `ws`, `shell`, `spaces`, `view`, `inspector`, `search`, `filter`, `highlight`, `marks`, `focus`, `otel`, `formats`, `files`, `terminal`, `settings`, `diagnostics`, `palette`, `live`, `mcp`, and the old `bottom`, `commands`, `compare`, `devices`. Each charter is one wrapped line per field, from design.md sections 4 and 6; the existing module docs follow after a blank `//!`.
+
+Splits pending (files moved whole, not split):
+- `filter_hl.rs` is `filter/compute.rs`; its paints part -> `highlight/paint.rs` (R12) is not done. The `highlight/` and `filter/` charters name this.
+- `time_delta.rs` is `inspector/time_band.rs`; its arithmetic -> `log_core`, status-bar delta -> `view/` not done. The `inspector/` charter names this.
+- `right_dock.rs` sits whole in `shell/`; the Filter panel part -> `filter/panel.rs` not done. `palette/cmds.rs` (old `more_cmds.rs`) must be dissolved into feature `cmds.rs`.
+
+Not done here: `scripts/check_charters.py`; `ws/` charter lists R13's closed list but `ws/mod.rs` still holds all of `state.rs` (ticket 05).
