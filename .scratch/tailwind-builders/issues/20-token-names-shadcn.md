@@ -44,3 +44,6 @@ Names with no shadcn equivalent keep a **lowercase kebab-case app name** (nsh's 
 - [ ] The pairs marked ? are confirmed or replaced by the owner (checked on screen, light and dark)
 - [ ] The names stay the app's words where shadcn's would say something else (`primary-soft`, not `accent-soft`); update `CONTEXT.md` if it names tokens
 - [ ] A test lists the names set and fails on a name used in code that is not set (the run-time typo net of ticket 14)
+
+- [ ] `selection` (the highlight of a selection, read by every nsh-base component) is set per theme, from the app's SELECTED or a text-selection color
+- [ ] Each name gets a light value and a dark value from the family's two variants (ticket 21)

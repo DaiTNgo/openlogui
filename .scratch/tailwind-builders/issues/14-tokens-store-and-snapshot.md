@@ -12,5 +12,8 @@ Rule (owner, 2026-12-20): nsh-core's own `Tokens` + `set_tokens` are the one col
 - [ ] `BACKDROP`, `ANSI*`, `FIELD_*` round-trip tested too (the prototype skipped them)
 - [ ] `is_dark()` and the Highlight Palette tone read `dark` from the tokens (snapshot off the engine thread, `tokens()` on it)
 - [ ] Before the first `set_tokens` is applied the tokens are empty: the first build must not panic (the snapshot is written before `set_tokens`; say what a missing name does: today it falls back to `pal`, after ticket 18 it must be a loud failure in tests)
+- [ ] Light and dark values: ticket 21 (families, system appearance) changes `to_tokens` from light = dark to a pair of variants; write `to_tokens` to take both variants from the start (`to_tokens(light, dark)`, equal when a family has one appearance)
+- [ ] Read through `nsh_base::theme()` where the name is a shadcn one (typed field, `theme().primary`) and `theme().color("name")` for the app's own; it is `tokens()` plus a per-thread cache and panics off the engine thread too (test `theme_off_thread_panics`)
+- [ ] Set a `selection` token: every nsh-base component draws `theme().selection()` (`selection`, else `primary` at 22%)
 - [ ] Token names: one `NAMES` list generated from the same macro; decide with the owner whether a typed accessor (`c!(ACCENT)`-style macro that fails at compile time) is acceptable, since plain `tokens().color("ACCNET")` is found at run time only
 - [ ] A Theme preview step (theme list arrow keys) on a 10,000-line file costs no more than today (prototype: 17.6 ms engine time vs 18.3–19.3)
