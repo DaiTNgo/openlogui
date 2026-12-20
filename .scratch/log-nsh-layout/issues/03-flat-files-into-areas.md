@@ -15,7 +15,7 @@
 
 - [x] `ls crates/log_nsh/src/*.rs` shows `lib.rs`, `main.rs` only
 - [ ] No file name inside a folder repeats the folder (`otel/otel_tab.rs`) or ends in `_ui`/`_tab`/`_pane`
-- [ ] Touched test binaries pass
+- [x] Touched test binaries pass (no new failures vs baseline)
 
 ## Comments
 
@@ -37,3 +37,13 @@ Places that differ from design.md section 6 (pure moves, so the file that is the
 Boxes 2 and 3 stay open: files already inside `live/`, `devices/` (`terminal_ui.rs`, `adb_server_ui.rs`, `logcat_advanced_ui.rs`, `adb_tab.rs`) still end in `_ui`/`_tab`; no test binary was run (parallel load).
 
 Compile risks to look at first: a name collision between a `use crate::<x>` and a new child module `<x>` in a `mod.rs` (checked by script for top-level `use`, not for macros); `pub use` of a module whose new `mod` line is not `pub` (built mechanically from `lib.rs`'s old visibility); the `src/kit/mod.rs` test that scans `src` for `Lucide::` and `no_literals` CEILINGS keys.
+
+### Merger run (merge 743063c3 + WIP for nsh 0.10.1, throwaway branch)
+
+Merge was clean, no build fix needed. Run from `crates/log_nsh`, compared with `baseline.md` (40243a9c + WIP):
+- `views`: 77 pass, 7 fail, all pre-existing (columns, main_view_scroll, no_literals, settings, spaces_sidebar, time_deltas, view_navigation). `kept_bookmarks_notes` passes.
+- `devices_files`: 36 pass, 6 fail, all pre-existing (add_device_dialog, device_files_browse, device_files_edit, device_jump_new, open_a_copy_again, remote_copy_reload). `device_files_transfer` passes.
+- `live`: 49 pass, 1 fail: `live_starting_time::live_reads_from_its_starting_time`, also fails on the baseline worktree (pre-existing, not in baseline.md).
+- `terminal_commands`: 13 pass.
+- `mcp_otel`: 24 pass, 1 fail: `mcp_set_format_every::set_format_every_and_file_write_source_file_log_formats_without_a_card`, also fails on the baseline worktree (pre-existing, not in baseline.md).
+New failures: none. Boxes 1 and 2 stay open (see the comment above).
