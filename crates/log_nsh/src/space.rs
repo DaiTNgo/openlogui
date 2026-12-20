@@ -462,7 +462,7 @@ impl Space {
         labels: usize,
         progress: Option<Arc<std::sync::atomic::AtomicU64>>,
     ) -> io::Result<Self> {
-        Self::open_in_with_progress_ordered(lib, name, paths, names, kept, file_formats, buckets, labels, progress, RowOrder::Time, RotationNumbering::default(), &[])
+        Self::open_in_with_progress_ordered(lib, name, paths, names, kept, file_formats, buckets, labels, progress, RowOrder::Time, RotationNumbering::default(), &[], &Arc::default())
     }
 
     /// As [`Space::open_in_with`], with the rows in Row Order `order` and the
@@ -482,7 +482,7 @@ impl Space {
         order: RowOrder,
         numbering: RotationNumbering,
     ) -> io::Result<Self> {
-        Self::open_in_with_progress_ordered(lib, name, paths, names, kept, file_formats, buckets, labels, None, order, numbering, &[])
+        Self::open_in_with_progress_ordered(lib, name, paths, names, kept, file_formats, buckets, labels, None, order, numbering, &[], &Arc::default())
     }
 
     /// As [`Space::open_in_with_progress`], with the rows in Row Order
@@ -504,6 +504,7 @@ impl Space {
         order: RowOrder,
         numbering: RotationNumbering,
         listed: &[usize],
+        scope: &Arc<log_core::scope::ScopeTest>,
     ) -> io::Result<Self> {
         let own: Vec<Option<LogFormat>> = paths.iter().map(|p| crate::formats::format_for(lib, p)).collect();
         // What each file reads with shown alone: its Source File's Log Format, else its own.
@@ -517,7 +518,7 @@ impl Space {
         let mut parsed = Vec::new();
         for path in paths {
             let t = std::time::Instant::now();
-            match crate::formats::parsed_along_with_progress(path, reading.format.as_ref(), paths, progress.clone()) {
+            match crate::formats::parsed_under_scope(path, reading.format.as_ref(), scope, paths, progress.clone()) {
                 Ok(p) => {
                     log::info!("read {}: {} lines in {:.2?}", path.display(), p.len(), t.elapsed());
                     parsed.push((path.clone(), p, false));
@@ -1097,6 +1098,26 @@ impl Space {
     /// Row `n`'s file (its place in `files`) and line in that file (0-based).
     pub fn place(&self, n: usize) -> Option<(usize, usize)> {
         self.at(n)
+    }
+
+    /// The Gutter shows the lines' own numbers in their files: the Scope
+    /// dropped lines of a file read as a whole, so a row is not its place in
+    /// the list. Live files number the lines they hold (they are not).
+    pub fn file_numbered(&self) -> bool {
+        self.files.iter().any(|f| f.parsed.indexed.as_ref().is_some_and(|i| i.has_skips()))
+    }
+
+    /// Row `n`'s number in its file (1-based, the dropped lines counted) and
+    /// how many lines the Scope dropped between it and the row above it of
+    /// that file (the notch in the Gutter). `None` when its file is not read
+    /// as a whole or the row is not there.
+    pub fn numbering(&self, n: usize) -> Option<(usize, u64)> {
+        let (f, pos) = self.at(n)?;
+        let (number, gap) = self.files.get(f)?.parsed.indexed.as_ref()?.numbering(pos)?;
+        // Between two rows of one file that follow each other there; above the
+        // first row of a file, or after a row of another file, there is no notch.
+        let follows = n > 0 && pos > 0 && self.at(n - 1) == Some((f, pos - 1));
+        Some((number, if follows { gap } else { 0 }))
     }
 
     /// What stays the same for row `n`'s line from one build of a Live Log
@@ -1846,6 +1867,33 @@ mod tests {
         (s, file)
     }
 
+    /// A file read under a Scope keeps its own line numbers, with the lines
+    /// the Scope dropped counted; a notch says how many are missing above a row.
+    #[test]
+    fn rows_of_a_scoped_file_keep_their_numbers_in_the_file() {
+        let text: String = (0..8)
+            .map(|i| format!("2026-12-08 10:00:0{i}.000 [INFO] [{}] m{i}\n", if i == 0 || i == 3 || i == 4 || i == 5 { "net" } else { "chatty" }))
+            .collect();
+        let read = |scope: &log_core::scope::Scope| {
+            let options = log_core::index::indexing::IndexOptions { scope: Arc::new(scope.compile()), ..Default::default() };
+            let file = ParsedFile::from_indexed(log_core::index::file::IndexedFile::index_now(Counted::new(&text), options).unwrap());
+            Space::of_read("s".into(), vec![SpaceFile::read("app.log".into(), "h:/a".into(), file)], Reading::default(), 4, 2)
+        };
+        let mut scope = log_core::scope::Scope::default();
+        let all = read(&scope);
+        assert!(!all.file_numbered());
+        assert_eq!(all.numbering(3), Some((4, 0)));
+
+        scope.set_value("module", "chatty", log_core::filter::ValueState::Hide);
+        let kept = read(&scope);
+        assert_eq!(kept.len(), 4);
+        assert!(kept.file_numbered());
+        // m0, m3, m4, m5 are lines 1, 4, 5, 6 of the file; 2 lines are missing above the second row, none above the others.
+        let numbers: Vec<_> = (0..kept.len()).map(|n| kept.numbering(n).unwrap()).collect();
+        assert_eq!(numbers, vec![(1, 0), (4, 2), (5, 0), (6, 0)]);
+        assert_eq!(kept.numbering(4), None);
+    }
+
     #[test]
     fn rows_appended_to_a_live_space_are_counted_without_the_rows_before() {
         let mut text = String::new();
@@ -2065,7 +2113,7 @@ mod tests {
     }
 
     fn lib() -> Vec<LogFormat> {
-        let f = |id: &str, name: &str, template: &str, glob: &str| LogFormat { id: id.into(), name: name.into(), template: template.into(), globs: vec![glob.into()], telemetry: None };
+        let f = |id: &str, name: &str, template: &str, glob: &str| LogFormat { id: id.into(), name: name.into(), template: template.into(), globs: vec![glob.into()], reader: None, mapping_gone: false };
         vec![
             f("api", "api", "%{TIMESTAMP:timestamp} %{LEVEL:level} %{INT:pid} %{NOTSPACE:module} %{GREEDY:message}", "api*.log"),
             f("worker", "worker", "%{TIMESTAMP:timestamp} [%{DATA:thread}] %{LEVEL:level} %{GREEDY:message}", "worker*.log"),
@@ -2382,7 +2430,7 @@ mod tests {
         let d = Dir::new("listed_order");
         let a = d.file("a.log", "2026-12-08 10:04:00.000 INFO api a1\n2026-12-08 10:05:00.000 INFO api a2\n");
         let b = d.file("b.log", "2026-12-08 10:00:00.000 INFO gw b1\n2026-12-08 10:04:30.000 INFO gw b2\n");
-        let open = |order, listed: &[usize]| Space::open_in_with_progress_ordered(&[], "x".into(), &[a.clone(), b.clone()], &[], None, &BTreeMap::new(), 4, 2, None, order, RotationNumbering::default(), listed).unwrap();
+        let open = |order, listed: &[usize]| Space::open_in_with_progress_ordered(&[], "x".into(), &[a.clone(), b.clone()], &[], None, &BTreeMap::new(), 4, 2, None, order, RotationNumbering::default(), listed, &Arc::default()).unwrap();
         // b listed first: its rows come first, and each row still names its file by its place (a is 0, b is 1).
         let s = open(RowOrder::File, &[1, 0]);
         assert_eq!(messages(&s), ["gw b1", "gw b2", "api a1", "api a2"].map(String::from).to_vec());

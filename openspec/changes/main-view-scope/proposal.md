@@ -12,7 +12,7 @@ Two layers, two names, two sections, never mixed:
 New:
 - A **Scope** section above Filter: values of Filterable Columns shown or hidden (ADR-0024 rules) and **MESSAGE Custom Values** (typed texts, "contains", Show/Hide). Continuation Lines go with their Parent Line.
 - **Widening** the Scope reads **re-readable sources** again (local files, Local Live Files, archives, Remote Files); **one-way streams** (Logcat, Remote Command, Terminal Log Space, Browser Console) only keep new lines from then on.
-- **Narrowing** drops held lines now outside the Scope at once, with no confirmation; instead the **Scope and Filter sections each carry their own hint** (Scope: lines outside are not kept, files are read again, streams only get new lines; Filter: narrows only the Focus).
+- **Changing the Scope** only decides which lines are kept **from then on**: lines already held stay (no loss, no confirmation). The chip says how many held lines are outside the Scope and offers **Drop them now**; **the Scope and Filter sections each carry their own hint** (Scope: lines outside are not kept from now on, files are read again when widened, streams only get new lines; Filter: narrows only the Focus).
 - A **Scope chip** on the Main View ("Scope · 3 hidden · 18 204 lines dropped"); **Show all lines** turns the Scope off from then on.
 - **From a cell**: `Hide tag “chatty”` (Scope) and `Focus on tag “chatty”` (Filter); on selected MESSAGE text, `Hide lines containing …` and `Focus on lines containing …`.
 - **Sources ticks are the Scope's SOURCE condition**: an unticked source's lines are not kept.
@@ -20,7 +20,6 @@ New:
 - **Kept across restarts**: the Scope, and now the **Filter with its Time Range** (reverses ADR-0030). Search is not kept (Search History is app-wide).
 - **MESSAGE Custom Values in the Filter too.**
 - **Gutter** keeps a file's own line numbers (gaps where lines were dropped); one-way streams are numbered over kept lines.
-- **Bookmarked kept lines** always show in the Focus, even when the Filter leaves them out.
 
 **BREAKING (behaviour):**
 - Lines outside the Scope are gone for one-way streams; Undo restores the condition, not those lines.
@@ -40,7 +39,7 @@ Not in this change: Copy view settings, Saved Filters, Follow ID.
 ### Modified Capabilities
 - `log-filter`: the Filter narrows only the Focus over kept lines; it is kept with its Time Range across restarts; `Focus on …` from a cell; the Message card has Show and Hide; value lists from kept lines.
 - `log-search`: Matches are found and counted on kept lines (replacing "lines the Filter shows").
-- `focus-tab`: a Focus Tab lists kept lines passing Filter and Search, plus kept lines of Bookmarks.
+- `focus-tab`: a Focus Tab lists kept lines passing Filter and Search.
 - `selection-menu`: the Line Menu on a cell gets `Hide …` and `Focus on …`; the Selection Menu on MESSAGE text gets `Hide lines containing …` and `Focus on lines containing …`.
 
 ## Impact

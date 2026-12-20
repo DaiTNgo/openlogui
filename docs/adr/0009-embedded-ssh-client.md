@@ -8,4 +8,4 @@ Remote Log Spaces read Remote Files through an SSH client built into the app, no
 
 ## Consequences
 
-- Settings in `~/.ssh/config` are not used while connecting; they can only be imported once or on request (see 0010). ProxyCommand and `Match` are not supported.
+- Settings in `~/.ssh/config` are not used while connecting; they can only be imported once or on request (see 0010). `Match` is not supported; ProxyCommand is supported since [ADR-0045](0045-ssh-route-and-port-forwards-follow-the-ssh-tools-and-a-proxy-command-is-the-second-exception.md).

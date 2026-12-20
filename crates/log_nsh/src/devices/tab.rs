@@ -96,14 +96,15 @@ pub fn center(w: Ws, name: String) -> View {
     let n = name.clone();
     set_interval(std::time::Duration::from_millis(1500), move || super::sync_cwd(w, &n, false));
     let n = name.clone();
-    view().flex_1().min_h(px(0.0)).bg(rgb(pal::BG.get())).test_id("device-tab").child(dynamic(move || match mode.get() {
+    let strip = super::forwards::strip(w, n.clone());
+    view().flex_1().min_h(px(0.0)).bg(rgb(pal::BG.get())).test_id("device-tab").child(strip).child(view().flex_1().min_h(px(0.0)).child(dynamic(move || match mode.get() {
         Mode::Missing => note_view(format!("{n} is not a saved Device any more.")),
         Mode::Settings => super::settings::form(w, n.clone()),
         Mode::Unsupported => unsupported(w, n.clone()),
         Mode::Off => off(w, n.clone()),
         Mode::Shell => shell(w, n.clone()),
         Mode::Reads => reads(w, n.clone()),
-    }))
+    })))
 }
 
 fn note_view(t: String) -> View {
@@ -431,7 +432,7 @@ pub fn status_bar(w: Ws, name: String) -> View {
         let (t, c) = match (d.supported(), conn) {
             (false, _) => (format!("{} · not built yet", d.kind.label()), pal::HINT.get()),
             (_, Conn::On) => (latency.map_or("Connected".to_string(), |l| format!("Connected · {l} ms")), pal::OK_TEXT.get()),
-            (_, Conn::Lost) => ("Connection lost · retrying".to_string(), pal::WARN_TEXT.get()),
+            (_, Conn::Lost) => (d.lost_words(), pal::WARN_TEXT.get()),
             (_, Conn::Connecting) => ("Connecting…".to_string(), pal::HINT.get()),
             (_, Conn::Off) => ("Not connected".to_string(), pal::HINT.get()),
         };

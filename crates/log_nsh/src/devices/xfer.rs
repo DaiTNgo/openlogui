@@ -397,6 +397,11 @@ pub fn file(w: Ws, name: &str, up: bool, local: PathBuf, remote_path: String, th
         // The file as saved: a download may get another name than it has on the Device.
         format!("{name}:{remote_path} → {}", local.display())
     };
+    file_as(w, name, up, what, local, remote_path, then);
+}
+
+/// [`file`] with the words of its row given ("Bug report pixel-7").
+pub fn file_as(w: Ws, name: &str, up: bool, what: String, local: PathBuf, remote_path: String, then: impl FnOnce(Result<PathBuf, String>) + 'static) {
     let tid = add_row(w, name, up, what, None, 0, local.clone(), Box::new(then));
     queue(w, name, vec![job(tid, up, local, remote_path, 0)]);
 }

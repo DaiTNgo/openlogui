@@ -12,6 +12,7 @@
 //! network, [`ssh`] and `fake` are its two sides.
 
 pub mod adb;
+pub mod adb_server;
 pub mod browser_launch;
 pub mod browser_url;
 mod remote;
@@ -104,6 +105,54 @@ impl Kind {
     }
 }
 
+/// Which adb server an ADB Device goes through (adb-server design decision 1).
+/// A Device saved before this existed has none written and reads as `Local`.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum AdbHost {
+    /// The server of this computer (the default).
+    #[default]
+    Local,
+    /// The adb server of the machine an SSH Device reaches, over that Device's
+    /// connection; `device` is the SSH Device's name.
+    Ssh { device: String },
+    /// A server at `host:port` over plain TCP (one started with `adb -a`).
+    Address { host: String, port: u16 },
+}
+
+impl AdbHost {
+    pub fn is_local(&self) -> bool {
+        *self == AdbHost::Local
+    }
+
+    /// The SSH Device it goes through.
+    pub fn ssh_device(&self) -> Option<&str> {
+        match self {
+            AdbHost::Ssh { device } => Some(device),
+            _ => None,
+        }
+    }
+
+    /// "on lab-box", "at 10.0.0.9:5037"; None for This Computer. As the tab,
+    /// the status bar and the dock write the server.
+    pub fn on_words(&self) -> Option<String> {
+        match self {
+            AdbHost::Local => None,
+            AdbHost::Ssh { device } => Some(format!("on {device}")),
+            AdbHost::Address { host, port } => Some(format!("at {host}:{port}")),
+        }
+    }
+
+    /// The server's name where a title needs it: "lab-box", "10.0.0.9:5037";
+    /// None for This Computer.
+    pub fn name(&self) -> Option<String> {
+        match self {
+            AdbHost::Local => None,
+            AdbHost::Ssh { device } => Some(device.clone()),
+            AdbHost::Address { host, port } => Some(format!("{host}:{port}")),
+        }
+    }
+}
+
 /// How an SSH Device signs in, as the Settings form shows it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SignIn {
@@ -122,6 +171,93 @@ impl SignIn {
     }
 }
 
+/// How an SSH Device reaches its first hop, as the form's Route section lists it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RouteChoice {
+    Direct,
+    Jump,
+    Proxy,
+    Command,
+}
+
+impl RouteChoice {
+    pub const ALL: [RouteChoice; 4] = [RouteChoice::Direct, RouteChoice::Jump, RouteChoice::Proxy, RouteChoice::Command];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            RouteChoice::Direct => "Direct",
+            RouteChoice::Jump => "Jump Server",
+            RouteChoice::Proxy => "Proxy",
+            RouteChoice::Command => "Proxy command",
+        }
+    }
+}
+
+/// Which ssh-agent an `Agent` sign-in talks to, as the form's "Agent" choice lists it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AgentChoice {
+    System,
+    OnePassword,
+    Secretive,
+    Pageant,
+    /// "Other socket…": a path typed in.
+    Other,
+}
+
+impl AgentChoice {
+    pub fn label(self) -> &'static str {
+        match self {
+            AgentChoice::System => "System",
+            AgentChoice::OnePassword => "1Password",
+            AgentChoice::Secretive => "Secretive",
+            AgentChoice::Pageant => "Pageant",
+            AgentChoice::Other => "Other socket…",
+        }
+    }
+
+    /// What the form lists on `os`: macOS System, 1Password, Secretive, Other socket…; Linux
+    /// System, 1Password, Other socket…; Windows System, 1Password, Pageant (ADR-0010: the
+    /// presets of Windows are pipes, so "Other socket…" is not offered there).
+    pub fn for_os(os: crate::picker::Platform) -> &'static [AgentChoice] {
+        use crate::picker::Platform;
+        match os {
+            Platform::MacOs => &[AgentChoice::System, AgentChoice::OnePassword, AgentChoice::Secretive, AgentChoice::Other],
+            Platform::Linux => &[AgentChoice::System, AgentChoice::OnePassword, AgentChoice::Other],
+            Platform::Windows => &[AgentChoice::System, AgentChoice::OnePassword, AgentChoice::Pageant],
+        }
+    }
+
+    pub fn of(socket: &log_core::remote::server::AgentSocket) -> AgentChoice {
+        use log_core::remote::server::AgentSocket as S;
+        match socket {
+            S::System => AgentChoice::System,
+            S::OnePassword => AgentChoice::OnePassword,
+            S::Secretive => AgentChoice::Secretive,
+            S::Pageant => AgentChoice::Pageant,
+            S::Path(_) => AgentChoice::Other,
+        }
+    }
+
+    /// The socket this choice stands for; "Other socket…" keeps the path already typed.
+    pub fn socket(self, current: &log_core::remote::server::AgentSocket) -> log_core::remote::server::AgentSocket {
+        use log_core::remote::server::AgentSocket as S;
+        match self {
+            AgentChoice::System => S::System,
+            AgentChoice::OnePassword => S::OnePassword,
+            AgentChoice::Secretive => S::Secretive,
+            AgentChoice::Pageant => S::Pageant,
+            AgentChoice::Other => match current {
+                S::Path(p) => S::Path(p.clone()),
+                _ => S::Path(String::new()),
+            },
+        }
+    }
+}
+
+/// Said for a keepalive interval outside 5–300 s, and for a miss count outside 1–10.
+pub const KEEPALIVE_SECS_MESSAGE: &str = "Keepalive must be 5–300 s";
+pub const KEEPALIVE_MISSED_MESSAGE: &str = "Lost after must be 1–10 missed";
+
 /// One saved Device, as the dock and the Device tab show it.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Device {
@@ -135,10 +271,26 @@ pub struct Device {
     pub sign_in: SignIn,
     /// The key file, when `sign_in` is `Key`.
     pub key_path: String,
+    /// The ssh-agent socket, when `sign_in` is `Agent` (kept as loaded, so an imported
+    /// `IdentityAgent` survives Save).
+    pub agent: log_core::remote::server::AgentSocket,
+    /// "Use only this key" of an `Agent` sign-in: a `.pub` path or a `SHA256:` fingerprint
+    /// (empty: every key the agent holds).
+    pub preferred_key: String,
+    /// Seconds between keepalives, and unanswered keepalives before the connection counts as lost.
+    pub keepalive_secs: u32,
+    pub keepalive_missed: u32,
     /// The Device asks questions after signing in (a one-time code).
     pub asks: bool,
-    /// The Jump Server's name.
+    /// The Jump Server's name. The Route is one of: this, `proxy`, `command`, or none (Direct);
+    /// the form keeps at most one of them set (`Device::set_route`).
     pub jump: Option<String>,
+    /// Route › Proxy (SOCKS5, SOCKS4 or HTTP CONNECT), while it is the chosen way.
+    pub proxy: Option<log_core::remote::server::ProxySpec>,
+    /// Route › Proxy command, while it is the chosen way.
+    pub command: Option<String>,
+    /// Its Port Forward rules (SSH). Whether one is on is not kept here: see `Remote::forward_states`.
+    pub forwards: Vec<log_core::remote::server::Forward>,
     pub tags: Vec<String>,
     /// Paths or globs of this Device's logs (`/var/log/api/*.log`).
     pub default_logs: String,
@@ -171,6 +323,8 @@ pub struct Device {
     /// ADB: the Advanced options a new Logcat of it starts with (Device
     /// Settings › Logcat › Advanced…); all defaults: a plain Logcat.
     pub logcat_advanced: log_core::adb::advanced::LogcatAdvanced,
+    /// ADB: the adb server it goes through (Device Settings › adb server).
+    pub adb_server: AdbHost,
 }
 
 /// The Device Variable that holds an ADB Device's default app: a Logcat
@@ -193,8 +347,15 @@ impl Device {
             server_id: None,
             sign_in: SignIn::Agent,
             key_path: String::new(),
+            agent: Default::default(),
+            preferred_key: String::new(),
+            keepalive_secs: log_core::remote::server::DEFAULT_KEEPALIVE_SECS,
+            keepalive_missed: log_core::remote::server::DEFAULT_KEEPALIVE_MISSED,
             asks: false,
             jump: None,
+            proxy: None,
+            command: None,
+            forwards: Vec::new(),
             tags: Vec::new(),
             default_logs: String::new(),
             variables: Vec::new(),
@@ -208,6 +369,7 @@ impl Device {
             agents: false,
             logcat_buffers: Vec::new(),
             logcat_advanced: Default::default(),
+            adb_server: AdbHost::Local,
         }
     }
 
@@ -238,11 +400,51 @@ impl Device {
     pub fn auth(&self) -> log_core::remote::server::AuthMethod {
         use log_core::remote::server::AuthMethod;
         match self.sign_in {
-            SignIn::Agent => AuthMethod::Agent { socket: Default::default(), preferred_key: None },
+            SignIn::Agent => {
+                let key = self.preferred_key.trim();
+                AuthMethod::Agent { socket: self.agent.clone(), preferred_key: (!key.is_empty()).then(|| key.to_string()) }
+            }
             SignIn::Key => AuthMethod::Key { path: self.key_path.clone() },
             SignIn::Password if self.asks => AuthMethod::KeyboardInteractive,
             SignIn::Password => AuthMethod::Password,
         }
+    }
+
+    /// Writes into `s` only the fields the SSH form edits: name, host, user, port, sign-in (with
+    /// agent and key), the questions after it, keepalive and tags. Every other field of the
+    /// Server (its id, where it was imported from, what is remembered, a group) stays as it is,
+    /// so opening the form and saving it with no edit changes nothing. The Jump Server is the
+    /// Store's to set: it needs the other Servers.
+    pub fn apply_to(&self, s: &mut log_core::remote::server::Server) {
+        s.name = self.name.clone();
+        s.host = self.host.clone();
+        s.user = self.user.clone();
+        s.port = self.port;
+        // A keyboard-interactive Server shows as "asks" whatever its flag says; unchanged, it
+        // keeps the flag it had.
+        let stays_interactive = matches!(s.auth, log_core::remote::server::AuthMethod::KeyboardInteractive) && self.auth() == s.auth;
+        s.auth = self.auth();
+        if !stays_interactive {
+            s.needs_sign_in_prompt = self.asks;
+        }
+        s.keepalive_interval_secs = self.keepalive_secs;
+        s.keepalive_max_missed = self.keepalive_missed;
+        s.forwards = self.forwards.clone();
+        // A rule written in the form has no id until saved: `f1`, `f2`… the first free.
+        let mut n = 0;
+        for i in 0..s.forwards.len() {
+            if s.forwards[i].id.is_empty() {
+                let id = loop {
+                    n += 1;
+                    let id = format!("f{n}");
+                    if !s.forwards.iter().any(|f| f.id == id) {
+                        break id;
+                    }
+                };
+                s.forwards[i].id = id;
+            }
+        }
+        s.tags = self.tags.clone();
     }
 
     /// ADB: its default app (the Device Variable `package`) as written,
@@ -278,19 +480,86 @@ impl Device {
         LogcatSpec { buffers: self.logcat_buffers.clone(), packages: self.apps(), advanced: self.logcat_advanced.clone() }
     }
 
+    /// The status bar's words for a Device that lost its connection: "Connection lost · retrying",
+    /// and for an ADB Device that goes through an SSH Device, that one named: "Connection lost ·
+    /// lab-box is not reachable".
+    pub fn lost_words(&self) -> String {
+        match (self.kind, self.adb_server.ssh_device()) {
+            (Kind::Adb, Some(ssh)) => format!("Connection lost · {ssh} is not reachable"),
+            _ => "Connection lost · retrying".to_string(),
+        }
+    }
+
+    /// The Route the form has chosen.
+    pub fn route_choice(&self) -> RouteChoice {
+        if self.command.is_some() {
+            RouteChoice::Command
+        } else if self.proxy.is_some() {
+            RouteChoice::Proxy
+        } else if self.jump.is_some() {
+            RouteChoice::Jump
+        } else {
+            RouteChoice::Direct
+        }
+    }
+
+    /// Chooses a Route: only the chosen way is kept (the draft of another is dropped, as Save
+    /// would). A Proxy starts as SOCKS5 on 1080 and a Proxy command empty, for the user to fill;
+    /// choosing the way already chosen changes nothing.
+    pub fn set_route(&mut self, choice: RouteChoice) {
+        if self.route_choice() == choice {
+            return;
+        }
+        self.jump = None;
+        self.proxy = None;
+        self.command = None;
+        match choice {
+            RouteChoice::Direct => {}
+            // Chosen, none picked yet: Save asks for one.
+            RouteChoice::Jump => self.jump = Some(String::new()),
+            RouteChoice::Proxy => {
+                self.proxy = Some(log_core::remote::server::ProxySpec { kind: Default::default(), host: String::new(), port: log_core::remote::server::ProxyKind::default().default_port(), user: String::new() })
+            }
+            RouteChoice::Command => self.command = Some(String::new()),
+        }
+    }
+
+    /// The Route this Device's own first hop takes, for a Server: a Jump Server is not here (the
+    /// Store knows the other Servers) and reads as Direct.
+    pub fn own_route(&self) -> log_core::remote::server::Route {
+        use log_core::remote::server::Route;
+        match (&self.command, &self.proxy) {
+            (Some(c), _) => Route::Command(c.clone()),
+            (None, Some(p)) => Route::Proxy(p.clone()),
+            _ => Route::Direct,
+        }
+    }
+
+    /// The line under the keepalive fields: after how long a silent connection counts as lost.
+    pub fn keepalive_line(&self) -> String {
+        format!("A silent connection counts as lost after {} s", self.keepalive_secs.saturating_mul(self.keepalive_missed))
+    }
+
     /// Where it is reached, as the status bar writes it.
     pub fn address(&self) -> String {
         match self.kind {
             Kind::Ssh => {
                 let at = if self.user.is_empty() { self.host.clone() } else { format!("{}@{}", self.user, self.host) };
                 let port = if self.port == 22 { String::new() } else { format!(":{}", self.port) };
-                match &self.jump {
-                    Some(j) => format!("{at}{port} via {j}"),
-                    None => format!("{at}{port}"),
+                match (&self.command, &self.proxy, &self.jump) {
+                    (Some(_), _, _) => format!("{at}{port} via command"),
+                    (None, Some(p), _) => format!("{at}{port} via {} {}", p.kind.label(), p.address()),
+                    (None, None, Some(j)) if !j.is_empty() => format!("{at}{port} via {j}"),
+                    _ => format!("{at}{port}"),
                 }
             }
-            Kind::Adb if self.host.is_empty() => format!("adb · USB · {}", self.adb_serial),
-            Kind::Adb => format!("adb · Wi-Fi · {}:{}", self.host, self.port),
+            Kind::Adb => {
+                let how = if self.host.is_empty() { format!("USB · {}", self.adb_serial) } else { format!("Wi-Fi · {}:{}", self.host, self.port) };
+                match self.adb_server.on_words() {
+                    Some(on) => format!("adb · {how} {on}"),
+                    None => format!("adb · {how}"),
+                }
+            }
             Kind::Serial => format!("{} · {} 8N1", self.serial_port, self.baud),
             Kind::Telnet => format!("telnet {}:{}", self.host, self.port),
             Kind::Browser => self.browser_addr(),
@@ -334,8 +603,13 @@ impl Device {
         let port = |usual: u16| if self.port == usual { String::new() } else { format!(":{}", self.port) };
         match self.kind {
             Kind::Ssh => format!("{}{}", self.host, port(22)),
-            Kind::Adb if self.host.is_empty() => format!("USB · {}", self.adb_serial),
-            Kind::Adb => format!("{}:{}", self.host, self.port),
+            Kind::Adb => {
+                let how = if self.host.is_empty() { format!("USB · {}", self.adb_serial) } else { format!("{}:{}", self.host, self.port) };
+                match self.adb_server.on_words() {
+                    Some(on) => format!("{how} {on}"),
+                    None => how,
+                }
+            }
             Kind::Serial => self.serial_port.rsplit('/').next().unwrap_or(&self.serial_port).to_string(),
             Kind::Telnet => format!("{}{}", self.host, port(23)),
             Kind::Browser => self.browser_addr(),
@@ -508,6 +782,10 @@ pub struct Extra {
     /// files have none, and all defaults write nothing.
     #[serde(default, skip_serializing_if = "log_core::adb::advanced::LogcatAdvanced::is_default")]
     pub logcat_advanced: log_core::adb::advanced::LogcatAdvanced,
+    /// ADB: the adb server it goes through (`Device::adb_server`); older
+    /// files have none and read as This Computer.
+    #[serde(default, skip_serializing_if = "AdbHost::is_local")]
+    pub adb_server: AdbHost,
 }
 
 #[cfg(test)]
@@ -641,6 +919,16 @@ mod tests {
         }
         assert_eq!((Kind::Browser.label(), Kind::Browser.word()), ("Browser", "browser"));
         assert!(!Kind::Browser.help().is_empty());
+    }
+
+    #[test]
+    fn a_lost_adb_device_names_the_ssh_device_it_goes_through() {
+        let mut d = Device::new("pixel-7", Kind::Adb);
+        assert_eq!(d.lost_words(), "Connection lost · retrying");
+        d.adb_server = AdbHost::Ssh { device: "lab-box".into() };
+        assert_eq!(d.lost_words(), "Connection lost · lab-box is not reachable");
+        d.adb_server = AdbHost::Address { host: "10.0.0.9".into(), port: 5037 };
+        assert_eq!(d.lost_words(), "Connection lost · retrying");
     }
 
     #[test]

@@ -147,15 +147,19 @@ fn devices_dock_and_device_tab() {
     let addr = bounds(&app, "dev-addr");
     // Sign in: the notes of ssh-agent and Password are one line each, so Route stays where it is between them; Key file
     // adds its field and pushes it; "asks more" says on the switch's second line that it never reconnects (add-device-ux 04).
+    app.press("id:set-signin-password").unwrap();
+    settle(&mut app, 150);
+    let password_y = bounds(&app, "set-route").1;
     app.press("id:set-signin-ssh-agent").unwrap();
     settle(&mut app, 150);
     let route = bounds(&app, "set-route");
+    assert!(route.1 > password_y, "ssh-agent has its Agent choice and key field: they push Route");
     app.press("id:set-signin-password").unwrap();
     settle(&mut app, 150);
-    assert_eq!(bounds(&app, "set-route").1, route.1, "Password note is one line like ssh-agent's");
+    assert_eq!(bounds(&app, "set-route").1, password_y, "back to Password: the note is one line");
     app.press("id:set-signin-key-file").unwrap();
     settle(&mut app, 150);
-    assert!(bounds(&app, "set-route").1 > route.1, "the Key file field pushes Route: {:?}", bounds(&app, "set-signin-note"));
+    assert!(bounds(&app, "set-route").1 > password_y, "the Key file field pushes Route: {:?}", bounds(&app, "set-signin-note"));
     app.press("id:set-signin-ssh-agent").unwrap();
     settle(&mut app, 150);
     assert_eq!(bounds(&app, "set-route").1, route.1);

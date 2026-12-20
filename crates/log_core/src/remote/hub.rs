@@ -8,7 +8,7 @@ pub(crate) use super::auth::{HostKeyRequest, SignInRequest};
 use super::health::{HealthBoard, ServerState};
 use super::known_hosts::KnownHosts;
 use super::secrets::SecretStore;
-use super::server::{Server, ServerStore};
+use super::server::{Route, Server, ServerStore};
 pub(crate) use super::session::RemoteSession;
 use russh::client::{self, Handle};
 use std::collections::HashMap;
@@ -23,6 +23,8 @@ use tokio::runtime::Runtime;
 pub enum ConnectError {
     /// A password or passphrase is needed and not in the Keychain.
     NeedsSecret { server_id: String, server_name: String },
+    /// The Proxy of the Server's Route has a user and its password is not in the Keychain.
+    ProxyNeedsSecret { server_id: String, server_name: String, proxy: String },
     AuthFailed { server_name: String },
     /// The host key is not the trusted one.
     HostKeyChanged { address: String },
@@ -46,6 +48,7 @@ impl ConnectError {
     pub fn message(&self) -> String {
         match self {
             ConnectError::NeedsSecret { server_name, .. } => format!("Password needed for {server_name}"),
+            ConnectError::ProxyNeedsSecret { proxy, .. } => format!("Password needed for proxy {proxy}"),
             ConnectError::AuthFailed { .. } => "Authentication failed".into(),
             ConnectError::HostKeyChanged { .. } => "Host key changed".into(),
             ConnectError::HostKeyRejected { .. } => "Host key not trusted".into(),
@@ -98,6 +101,8 @@ pub struct RemoteHub {
     runs: Arc<AtomicUsize>,
     /// Bytes received on the SFTP channels.
     sftp_bytes: Arc<AtomicU64>,
+    /// The destinations of the Remote Port Forward rules that are on, per Server id.
+    remote_targets: Mutex<HashMap<String, super::forward::RemoteTargets>>,
     /// Held while one Server is being connected, so files that ask at the
     /// same time share one session (and one host key question).
     connecting: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
@@ -129,9 +134,25 @@ impl RemoteHub {
             health: HealthBoard::new(),
             runs: Arc::default(),
             sftp_bytes: Arc::default(),
+            remote_targets: Mutex::default(),
             connecting: Mutex::default(),
         });
         (hub, requests)
+    }
+
+    /// Where the Remote rules of `server_id` send what the server forwards (by listening port).
+    pub(super) fn remote_targets(&self, server_id: &str) -> super::forward::RemoteTargets {
+        self.remote_targets.lock().unwrap().entry(server_id.to_string()).or_default().clone()
+    }
+
+    /// The Server's live shared session, without connecting one.
+    pub(super) async fn current_session(&self, server_id: &str) -> Option<Arc<RemoteSession>> {
+        self.live_session(server_id).await
+    }
+
+    /// Whether the Server waits for the user to sign in (Sign-in Prompts), so nothing connects it by itself.
+    pub(super) fn waits_for_sign_in(&self, server: &Server) -> bool {
+        self.needs_sign_in_prompt(server)
     }
 
     /// The Sign-in Prompts to show the user (answer each through `reply`).
@@ -178,9 +199,27 @@ impl RemoteHub {
         }
     }
 
+    /// The password of a Server's Proxy, typed by the user for this run; kept in the Keychain too
+    /// when the Server remembers its secrets.
+    pub fn provide_proxy_secret(&self, server: &Server, secret: &str) {
+        self.typed_secrets.lock().unwrap().insert(server.proxy_secret_account(), secret.to_string());
+        if server.remember_secret {
+            if let Err(e) = self.secrets.set(&server.proxy_secret_account(), secret) {
+                log::warn!("save secret failed: keychain (proxy of Device {}): {e}", server.name);
+            }
+        }
+    }
+
+    fn proxy_secret_for(&self, server: &Server) -> Option<String> {
+        let account = server.proxy_secret_account();
+        self.typed_secrets.lock().unwrap().get(&account).cloned().or_else(|| self.secrets.get(&account))
+    }
+
     /// Forgets a secret typed this run for `server_id` (a Test's: never kept).
     pub fn forget_typed_secret(&self, server_id: &str) {
-        self.typed_secrets.lock().unwrap().remove(server_id);
+        let mut typed = self.typed_secrets.lock().unwrap();
+        typed.remove(server_id);
+        typed.remove(&format!("{server_id}:proxy"));
     }
 
     /// Forget a secret the Server refused, typed or remembered, so the user
@@ -277,6 +316,7 @@ impl RemoteHub {
                 self.health.update(server_id, |h| {
                     h.state = match e {
                         ConnectError::NeedsSecret { .. }
+                        | ConnectError::ProxyNeedsSecret { .. }
                         | ConnectError::HostKeyChanged { .. }
                         | ConnectError::HostKeyRejected { .. }
                         | ConnectError::SignInRequired { .. }
@@ -413,10 +453,58 @@ impl RemoteHub {
                 known: self.known_hosts.clone(),
                 prompts: self.prompts.clone(),
                 refused: refused.clone(),
+                // Only the target of the chain gets the connections of its Remote rules.
+                remote_targets: (i + 1 == chain.len()).then(|| self.remote_targets(target_id)),
             };
             let started = Instant::now();
             let connecting = match hops.last() {
-                None => client::connect(config.clone(), (server.host.as_str(), server.port), handler).await,
+                None => match &server.route {
+                    Route::Proxy(spec) => {
+                        let password = self.proxy_secret_for(server);
+                        if !spec.user.is_empty() && password.is_none() {
+                            return Err(ConnectError::ProxyNeedsSecret { server_id: server.id.clone(), server_name: server.name.clone(), proxy: spec.address() });
+                        }
+                        match super::proxy::connect(spec, password.as_deref(), &server.host, server.port).await {
+                            Ok(tcp) => client::connect_stream(config.clone(), tcp, handler).await,
+                            Err(why) => {
+                                say(i, server, TestStepKind::Tcp, started, Err(why.clone()));
+                                return Err(ConnectError::Network(why));
+                            }
+                        }
+                    }
+                    Route::Command(command) => {
+                        let line = match super::proxy_command::expand(command, &server.host, server.port, &server.user, &server.host) {
+                            Ok(line) => line,
+                            Err(token) => {
+                                let why = format!("Unknown token {token} in the Proxy command");
+                                say(i, server, TestStepKind::Tcp, started, Err(why.clone()));
+                                return Err(ConnectError::Other(why));
+                            }
+                        };
+                        let (stream, info) = match super::proxy_command::spawn(&line) {
+                            Ok(pair) => pair,
+                            Err(e) => {
+                                let why = format!("Proxy command could not start: {}", crate::fail::describe(&e));
+                                say(i, server, TestStepKind::Tcp, started, Err(why.clone()));
+                                return Err(ConnectError::Network(why));
+                            }
+                        };
+                        match client::connect_stream(config.clone(), stream, handler).await {
+                            Ok(handle) => Ok(handle),
+                            Err(e) => {
+                                // The stream is gone with the failed connection: its command
+                                // says why, by its exit code and stderr.
+                                if refused.lock().unwrap().is_none() && !key_checked.load(Ordering::SeqCst) {
+                                    let why = info.explain().await;
+                                    say(i, server, TestStepKind::Tcp, started, Err(why.clone()));
+                                    return Err(ConnectError::Network(why));
+                                }
+                                Err(e)
+                            }
+                        }
+                    }
+                    _ => client::connect(config.clone(), (server.host.as_str(), server.port), handler).await,
+                },
                 Some(previous) => {
                     let channel = match previous
                         .channel_open_direct_tcpip(server.host.clone(), u32::from(server.port), "127.0.0.1", 0)

@@ -69,10 +69,12 @@ pub mod otel;
 pub mod otel_tab;
 pub mod patterns_tab;
 pub mod picker;
+pub mod plugins;
+mod plugins_ui;
 pub mod prefs;
 #[doc(hidden)]
 pub mod probe;
-/// "Follow output of a program…": the default path, the sample command per platform, the waiting words.
+/// The waiting words of a tab whose file is not there yet.
 pub mod program_log;
 /// Changing the Row Order of a Log Space and the direction of a Rotation Chain's numbers (openspec `row-order`).
 pub mod row_order;
@@ -110,7 +112,6 @@ mod left_dock;
 mod live;
 mod marks;
 mod os_words;
-mod this_computer;
 pub mod follow_browser;
 mod more_cmds;
 mod log_format_ui;
@@ -126,6 +127,8 @@ mod devices;
 pub use devices::edit as device_edit;
 mod picker_ui;
 mod right_dock;
+pub mod saved_scope_store;
+pub mod scope_ui;
 mod ruler;
 mod ruler_lens;
 mod saved;
@@ -141,6 +144,7 @@ mod status_bar;
 mod tab_bar;
 mod theme_ui;
 mod font_ui;
+mod term_input;
 mod term_shell;
 mod terminal;
 mod time_delta;
@@ -360,7 +364,6 @@ pub fn App() -> impl IntoElement {
             .child(picker_ui::picker_overlay(w))
             .child(compare::picker::overlay(w))
             .child(devices::add_dialog::overlay(w))
-            .child(this_computer::overlay(w))
             .child(follow_browser::overlay(w))
             .child(space_ask::overlay(w))
             .child(live::edit::overlay(w))

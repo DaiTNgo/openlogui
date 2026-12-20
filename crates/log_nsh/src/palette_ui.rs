@@ -298,6 +298,13 @@ pub fn builtin() -> Vec<Command> {
         all("dock.commands", "Dock", "Commands", None, Some(|w| w.left.get() == Some(LeftPanel::Commands)), |w| toggle_left(w, LeftPanel::Commands)),
         all("sidebar.toggle_right", "Dock", "Right Sidebar", Some(K::ToggleContextSidebar), Some(|w| w.side.get()), |w| w.side.set(!w.side.get())),
         // The window's right dock: only where it shows.
+        Command { key: "mod+alt+4".into(), log_only: true, ..Command::window("panel.scope", "Panel", "Scope", |w| show_panel(w, Panel::Scope)) },
+        // The Scope with `args` (main-view-scope 5.5): an agent changes it as the user does; Saved Scopes have no Command at all.
+        vc::agent("scope.set", "Scope", "Set Values", vc::SCOPE_SET, vc::set_scope),
+        vc::agent("scope.set_text", "Scope", "Set Text", vc::SCOPE_TEXT, vc::set_scope_text),
+        vc::both("scope.show_all", "Scope", "Show All Lines", &[], vc::scope_show_all),
+        vc::both("scope.clear_all", "Scope", "Clear All", &[], vc::scope_clear),
+        vc::both("scope.drop_held", "Scope", "Drop Held Lines Now", &[], vc::scope_drop),
         Command { key: "mod+alt+1".into(), log_only: true, ..Command::window("panel.filter", "Panel", "Filter", |w| show_panel(w, Panel::Filter)) },
         Command { key: "mod+alt+2".into(), log_only: true, ..Command::window("panel.columns", "Panel", "Columns", |w| show_panel(w, Panel::Columns)) },
         Command { key: "mod+alt+3".into(), log_only: true, ..Command::window("panel.highlights", "Panel", "Highlights", |w| show_panel(w, Panel::Highlights)) },
@@ -327,6 +334,8 @@ pub fn builtin() -> Vec<Command> {
         // Rows and Level Markers (agent-group-mcp 5.4, 5.6).
         vc::agent("navigate.go_to_row", "Navigate", "Go to Row", vc::GO_TO_ROW, vc::go_to_row),
         vc::agent("navigate.select_rows", "Navigate", "Select Rows", vc::SELECT_ROWS, vc::select_rows),
+        // By the Gutter's line number; a line the Scope did not keep goes to the next kept one (main-view-scope 3.3).
+        vc::agent("navigate.go_to_line", "Navigate", "Go to Line", crate::view_nav::GO_TO_LINE, crate::view_nav::go_to_line),
         nav("navigate.next_warning", "Next Warning", Some(K::GoNextWarning), |cx| vc::jump_warning(cx, true)),
         nav("navigate.prev_warning", "Previous Warning", Some(K::GoPrevWarning), |cx| vc::jump_warning(cx, false)),
         // The Bottom View is the window's (`bottom::install` puts in the one that also hides it).
@@ -595,6 +604,8 @@ pub struct Here {
     pub live: bool,
     /// The tab has a Terminal (a Live Log Space that follows a Device).
     pub term: bool,
+    /// The tab is a Terminal Log Space (its Log Terminal's own Commands; never for an agent).
+    pub log_terminal: bool,
 }
 
 impl Here {
@@ -608,14 +619,15 @@ impl Here {
             let live = in_log && crate::view_nav::shows_live(w);
             // The Terminal's commands only where there is a Terminal.
             let term = in_log && crate::terminal::has_terminal(w);
-            return Here { shown, in_log, live, term };
+            let log_terminal = in_log && crate::live::terminal_ui::is_here(w);
+            return Here { shown, in_log, live, term, log_terminal };
         }
         // The user's View while an Agent Tab shows: kept in its Log Space, nothing runs on it.
         let Some(v) = w.view(view).filter(|_| !view.is_user()) else { return Here::default() };
         let Some((id, part)) = v.file.with(|f| f.as_ref().map(|f| (f.id, f.part))) else { return Here { in_log: true, ..Here::default() } };
         let live = part.is_none() && crate::live::is_live(w, id);
         let term = crate::live::devices_of(w, id).iter().any(|d| w.dev.list.with(|l| crate::terminal::shell_device(d, l)).is_some());
-        Here { shown, in_log: true, live, term }
+        Here { shown, in_log: true, live, term, log_terminal: false }
     }
 
     /// Whether `c` can run here; `Err` says why not, in a few English words.
@@ -631,6 +643,9 @@ impl Here {
         }
         if !self.live && LIVE_ONLY.contains(&c.id.as_str()) {
             return Err("only in a Live Log Space");
+        }
+        if !self.log_terminal && crate::live::terminal::is_log_terminal_command(&c.id) {
+            return Err("only in a Terminal Log Space");
         }
         if !self.term && crate::terminal::needs_terminal(&c.id) {
             return Err("needs a Terminal (a Live Log Space that follows a Device)");
@@ -1155,8 +1170,8 @@ mod tests {
         let cmd = |id: &'static str, log_only| Command { log_only, ..Command::window(id, "G", "T", |_| {}) };
         let settings = Here { shown: true, ..Here::default() };
         let log = Here { shown: true, in_log: true, ..Here::default() };
-        let live = Here { shown: true, in_log: true, live: true, term: false };
-        let device = Here { shown: true, in_log: true, live: true, term: true };
+        let live = Here { shown: true, in_log: true, live: true, term: false, log_terminal: false };
+        let device = Here { shown: true, in_log: true, live: true, term: true, log_terminal: false };
         assert_eq!(settings.allows(&cmd("workspace.open", false)), Ok(()));
         assert_eq!(settings.allows(&cmd("marker.add", true)), Err("only in a log tab"));
         assert_eq!(log.allows(&cmd("marker.add", true)), Ok(()));
@@ -1170,11 +1185,25 @@ mod tests {
         assert!(builtin().iter().filter(|c| device.allows(c).is_err()).all(|c| c.id == "command_palette.toggle"));
     }
 
+    /// An agent changes the Scope as the user does (on a View, with `args`),
+    /// and has no Command at all for Saved Scopes (main-view-scope 5.5).
+    #[test]
+    fn agents_can_change_the_scope_but_have_no_command_for_saved_scopes() {
+        let all = builtin();
+        let scope: Vec<&str> = all.iter().filter(|c| c.id.starts_with("scope.")).map(|c| &*c.id).collect();
+        assert_eq!(scope, ["scope.set", "scope.set_text", "scope.show_all", "scope.clear_all", "scope.drop_held"]);
+        for id in ["scope.set", "scope.set_text"] {
+            let c = all.iter().find(|c| c.id == id).unwrap();
+            assert!(!c.args.is_empty() && !c.palette, "{id} takes `args` and is for agents");
+        }
+        assert!(all.iter().all(|c| !c.id.contains("saved")), "no Command for Saved Scopes");
+    }
+
     /// An Agent Tab in the background runs the Commands on a View; those on
     /// the window only where they show.
     #[test]
     fn a_view_in_the_background_runs_only_commands_on_a_view() {
-        let hidden = Here { shown: false, in_log: true, live: true, term: false };
+        let hidden = Here { shown: false, in_log: true, live: true, term: false, log_terminal: false };
         let on_view = Command { log_only: true, ..Command::view("navigate.next_error", "Navigate", "Next Error", |_| Ok(Value::Null)) };
         let on_window = Command { log_only: true, ..Command::window("panel.filter", "Panel", "Filter", |_| {}) };
         let shared = Command::shared("sidebar.toggle_right", "Dock", "Right Sidebar", |_| {});

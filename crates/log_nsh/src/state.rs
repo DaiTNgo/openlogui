@@ -70,6 +70,15 @@ pub enum Undo {
     /// changed in Sources: the offsets of every Device and the switch as they
     /// were before the press (or the run of presses that followed one another).
     Clock { id: u64, offsets: BTreeMap<String, i64>, raw: bool },
+    /// A change to the Scope of Log Space `id`: its conditions as they were.
+    Scope { id: u64, before: log_core::scope::Scope },
+    /// A change to the library of Saved Scopes (save, overwrite, rename, delete, ★).
+    SavedScopes(crate::scope_ui::LibUndo),
+    /// Clear on a Terminal Log Space `id`: its lines and Breaks, to put back
+    /// (what a command that still runs wrote since stays below them).
+    Cleared { id: u64, kept: Vec<crate::live::held::ClearedText> },
+    /// A Reader Plugin removed in Settings › Plugins (kept until the app starts again).
+    Plugin(log_core::plugin::Removed),
 }
 
 /// What Remove Log Space took away, for its Undo.
@@ -117,6 +126,9 @@ pub enum ToastAction {
     /// "Show in Finder" (Explorer, Folder) after "Unpacked to …": shows the
     /// folder an Archive was unpacked into.
     Reveal { folder: PathBuf },
+    /// "Choose a Reader Plugin…" after "OpenTelemetry: Show Traces" found no
+    /// telemetry: the Log Format `format`'s editor at its Telemetry section.
+    ChooseReader { format: String },
 }
 
 impl ToastAction {
@@ -124,6 +136,7 @@ impl ToastAction {
         match self {
             ToastAction::NewSpace { .. } => "Make a new one",
             ToastAction::Reveal { .. } => crate::os_words::show_in_label_here(),
+            ToastAction::ChooseReader { .. } => crate::otel_tab::CHOOSE_READER,
         }
     }
 }
@@ -362,6 +375,8 @@ impl Page {
 /// A panel of the right dock: one shows at a time, picked by the buttons of the dock's footer.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Panel {
+    /// Which lines are kept (openspec `main-view-scope`); before the Filter.
+    Scope,
     Filter,
     Highlights,
     Columns,
@@ -369,9 +384,10 @@ pub enum Panel {
 
 impl Panel {
     /// The order of the footer's buttons.
-    pub const FOOTER: [Panel; 3] = [Panel::Filter, Panel::Columns, Panel::Highlights];
+    pub const FOOTER: [Panel; 4] = [Panel::Scope, Panel::Filter, Panel::Columns, Panel::Highlights];
     pub fn label(self) -> &'static str {
         match self {
+            Panel::Scope => "Scope",
             Panel::Filter => "Filter",
             Panel::Highlights => "Highlights",
             Panel::Columns => "Columns",
@@ -379,6 +395,7 @@ impl Panel {
     }
     pub fn icon(self) -> &'static str {
         match self {
+            Panel::Scope => ic::EYE,
             Panel::Filter => ic::FILTER,
             Panel::Highlights => ic::HIGHLIGHTS,
             Panel::Columns => ic::COLUMNS,
@@ -387,6 +404,7 @@ impl Panel {
     /// The footer button's tooltip (the Command Palette's registry binds the shortcuts).
     pub fn tip(self) -> String {
         let (name, stroke) = match self {
+            Panel::Scope => ("Scope", "mod+alt+4"),
             Panel::Filter => ("Filter", "mod+alt+1"),
             Panel::Columns => ("Columns", "mod+alt+2"),
             Panel::Highlights => ("Highlights", "mod+alt+3"),
@@ -395,6 +413,7 @@ impl Panel {
     }
     pub fn button_id(self) -> &'static str {
         match self {
+            Panel::Scope => "panel-scope",
             Panel::Filter => "panel-filter",
             Panel::Highlights => "panel-highlights",
             Panel::Columns => "panel-columns",
@@ -1190,6 +1209,7 @@ impl Ws {
                     }
                 }));
             }
+            ToastAction::ChooseReader { format } => crate::plugins_ui::edit_reader(self, &format),
         }
     }
 
@@ -1374,6 +1394,10 @@ impl Ws {
             Undo::ViewHighlights { view, space, before } => crate::agent_group::put_highlights_back(self, view, space, *before),
             Undo::Format { id, space, files, live } => crate::log_format_ui::put_formats_back(self, id, space, files, live),
             Undo::Clock { id, offsets, raw } => crate::live::sources::put_clock_back(self, id, offsets, raw),
+            Undo::Scope { id, before } => crate::scope_ui::put_scope_back(self, id, before),
+            Undo::SavedScopes(u) => crate::scope_ui::put_library_back(u),
+            Undo::Cleared { id, kept } => crate::live::put_cleared_back(self, id, kept),
+            Undo::Plugin(r) => crate::plugins_ui::put_back(self, r),
         }
         toast.set(None);
     }
@@ -1466,11 +1490,17 @@ impl Ws {
     /// there is none): it was read, read again, or a Live one grew.
     pub fn put_loaded(self, id: u64, kind: SpaceKind, space: Arc<Space>) {
         let mut v = self.spaces.get_untracked();
+        // The Scope a Log Space starts on, when this reading gives it one (the ★ Saved Scope of its format).
+        let mut started: Option<crate::scope_ui::Started> = None;
         match v.iter_mut().find(|e| e.id == id) {
             Some(e) => {
+                let before = e.scope.clone();
                 e.read_from(&space);
                 // Highlights: a Log Space read for the first time starts on the ★ of its format; one read again whose format changed follows the ★ of the new one.
                 crate::hl_ui::reading_changed(e, &space);
+                if e.scope != before {
+                    started = Some(crate::scope_ui::Started { live: e.kind == SpaceKind::Live, scope: e.scope.clone() });
+                }
             }
             None => {
                 let mut e = SpaceEntry::new(id, space.name.clone(), kind, ViewState::for_new(self));
@@ -1480,10 +1510,17 @@ impl Ws {
                     e.row_order = Some(log_core::row_order::RowOrder::File);
                 }
                 crate::hl_ui::start_highlights(&mut e, &space);
+                e.scope = crate::scope_ui::starting(&crate::hl_ui::key_of_space(&space));
+                if e.scope.is_applied() {
+                    started = Some(crate::scope_ui::Started { live: kind == SpaceKind::Live, scope: e.scope.clone() });
+                }
                 v.push(e);
             }
         }
         self.spaces.set(v);
+        if let Some(s) = started {
+            crate::scope_ui::started(self, id, s);
+        }
     }
 
     /// The key of the view the log tab shows: its Log Space's id and the
@@ -2003,6 +2040,8 @@ impl Ws {
         let (row_order, numbering, listed) = id
             .and_then(|id| self.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| (e.row_order(), e.rotation_numbering, e.file_order.clone()))))
             .unwrap_or((log_core::row_order::RowOrder::Auto, Default::default(), Vec::new()));
+        // The Scope it is read under: the Log Space's own (a new one reads every line).
+        let scope = Arc::new(id.and_then(|id| self.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| e.scope.compile()))).unwrap_or_default());
         root.run(|| spawn(async move {
             let label = space_label.clone();
             let label_for_log = space_label.clone();
@@ -2025,7 +2064,7 @@ impl Ws {
                     }
                 }
                 let idx_progress = shows_progress.then(|| unpacking.begin_indexing(&opened));
-                Space::open_in_with_progress_ordered(&crate::formats::library(), label, &opened, &names, format, &file_formats, RULER_BUCKETS, CONTENTS_LABELS, idx_progress, row_order, numbering, &listed).map(|sp| (Opened::Read(sp), reports))
+                Space::open_in_with_progress_ordered(&crate::formats::library(), label, &opened, &names, format, &file_formats, RULER_BUCKETS, CONTENTS_LABELS, idx_progress, row_order, numbering, &listed, &scope).map(|sp| (Opened::Read(sp), reports))
             };
             // The status line and loading bar follow unpacking & indexing while the read runs off the UI thread.
             match self.unpacking(&progress, shows_progress, &space_label, blocking(open)).await {
@@ -2114,7 +2153,7 @@ impl Ws {
             return None;
         };
         let Some(g) = guard else { return Some((id, sp)) };
-        if (&now.name, &now.sources, &now.names, &now.format) != (&g.base.name, &g.base.sources, &g.base.names, &g.base.format) {
+        if (&now.name, &now.sources, &now.names, &now.format, &now.scope) != (&g.base.name, &g.base.sources, &g.base.names, &g.base.format, &g.base.scope) {
             // It changed meanwhile: read it again from what it is now.
             status.set(String::new());
             load_pct.set(None);
@@ -2148,12 +2187,16 @@ impl Ws {
             fs => format!("{} files", fs.len()),
         };
         log::info!("opened Log Space {id} \"{space_label}\": {} files, {} rows", sp.files.len(), sp.len());
+        // The line selected now (when this view is read again, e.g. under a new Scope): kept if the new rows still have it, else the nearest kept line after it.
+        // (A file Shown Alone is made step by step off this thread: it keeps no line.)
+        let keep = if part.is_none() { crate::scope_ui::line_before(self, id, None) } else { None };
         let space = Arc::new(sp);
         self.put_loaded(id, SpaceKind::Static, space.clone());
         match part {
             Some(i) => self.show_file(id, i),
             None => self.activate(Some(SharedSpace { id, space, part: None })),
         }
+        crate::scope_ui::line_after(self, keep);
         self.status.set(String::new());
         self.load_pct.set(None);
         if say_opened {
@@ -2431,6 +2474,12 @@ impl Ws {
         }
         let p = picker::expand(q);
         if p.is_file() {
+            return vec![p];
+        }
+        // Following, a file that is not there yet is taken when the folder is: the
+        // source waits for it ("Waiting for <path>"), as for a log that is deleted
+        // and made again.
+        if self.pk.opt.follow_local.get() && p.is_absolute() && !q.ends_with('/') && !picker::is_glob(&p.to_string_lossy()) && !p.exists() && p.parent().is_some_and(|d| d.is_dir()) {
             return vec![p];
         }
         let (dir, pat) = picker::split_query(q);

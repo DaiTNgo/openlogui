@@ -10,6 +10,10 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
+/// What `open_direct_tcpip` says when the Server's sshd has
+/// `AllowTcpForwarding no` (or a `PermitOpen` that leaves the port out).
+pub const FORWARD_PROHIBITED: &str = "port forwarding is not allowed";
+
 /// A live connection to one Server (and the hops in front of it).
 pub struct RemoteSession {
     pub(crate) server: Server,
@@ -68,7 +72,14 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for CountingStream<S> {
 pub struct ExecOutput {
     pub stdout: Vec<u8>,
     stderr: Vec<u8>,
-    pub(crate) exit_status: Option<u32>,
+    pub exit_status: Option<u32>,
+}
+
+impl ExecOutput {
+    /// What the command wrote on stderr.
+    pub fn stderr_text(&self) -> String {
+        String::from_utf8_lossy(&self.stderr).into_owned()
+    }
 }
 
 impl RemoteSession {
@@ -106,6 +117,23 @@ impl RemoteSession {
         let channel = self.handle.channel_open_session().await.map_err(|e| e.to_string())?;
         channel.request_subsystem(true, "sftp").await.map_err(|e| e.to_string())?;
         Ok(channel.into_stream())
+    }
+
+    /// A `direct-tcpip` channel to `host:port` as the Server sees it: a byte
+    /// stream to a service on that machine (its adb server), with nothing
+    /// listening on this computer. A Server that does not allow forwarding
+    /// answers `FORWARD_PROHIBITED`.
+    pub async fn open_direct_tcpip(&self, host: &str, port: u16) -> Result<russh::ChannelStream<client::Msg>, String> {
+        match self.handle.channel_open_direct_tcpip(host, u32::from(port), "127.0.0.1", 0).await {
+            Ok(channel) => Ok(channel.into_stream()),
+            Err(russh::Error::ChannelOpenFailure(russh::ChannelOpenFailure::AdministrativelyProhibited)) => {
+                Err(FORWARD_PROHIBITED.to_string())
+            }
+            Err(russh::Error::ChannelOpenFailure(russh::ChannelOpenFailure::ConnectFailed)) => {
+                Err(format!("nothing answers at {host}:{port} on that machine"))
+            }
+            Err(e) => Err(e.to_string()),
+        }
     }
 
     /// Run a command and collect its output.

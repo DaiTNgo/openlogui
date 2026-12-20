@@ -85,7 +85,19 @@ impl Store {
                 AuthMethod::Agent { .. } => (SignIn::Agent, String::new(), s.needs_sign_in_prompt),
                 AuthMethod::KeyboardInteractive => (SignIn::Password, String::new(), true),
             };
+            if let AuthMethod::Agent { socket, preferred_key } = &s.auth {
+                d.agent = socket.clone();
+                d.preferred_key = preferred_key.clone().unwrap_or_default();
+            }
+            d.keepalive_secs = s.keepalive_interval_secs;
+            d.keepalive_missed = s.keepalive_max_missed;
             d.jump = s.jump_server_id.as_ref().and_then(|id| self.servers.get(id)).map(|j| j.name.clone());
+            match &s.route {
+                log_core::remote::server::Route::Proxy(p) => d.proxy = Some(p.clone()),
+                log_core::remote::server::Route::Command(c) => d.command = Some(c.clone()),
+                _ => {}
+            }
+            d.forwards = s.forwards.clone();
             d.tags = s.tags.clone();
             d.imported = match &s.origin {
                 Some(Origin::SshConfig { alias }) => Some(alias.clone()),
@@ -119,6 +131,7 @@ impl Store {
             d.variables = e.variables.clone();
             d.logcat_buffers = e.logcat_buffers.clone();
             d.logcat_advanced = e.logcat_advanced.clone();
+            d.adb_server = e.adb_server.clone();
             out.push(d);
         }
         out.sort_by_key(|d| d.name.to_lowercase());
@@ -169,8 +182,51 @@ impl Store {
                 return Err(Invalid::at("set-user", "Enter a user"));
             }
         }
+        if d.kind == Kind::Ssh {
+            if d.sign_in == SignIn::Agent && matches!(&d.agent, log_core::remote::server::AgentSocket::Path(p) if p.trim().is_empty()) {
+                return Err(Invalid::at("set-agent-socket", "Enter the path of the agent's socket"));
+            }
+            if d.jump.as_deref() == Some("") {
+                return Err(Invalid::at("set-route-menu", "Choose a Jump Server"));
+            }
+            if let Some(p) = &d.proxy {
+                if p.host.trim().is_empty() {
+                    return Err(Invalid::at("set-proxy-host", "Enter the proxy's address"));
+                }
+                if p.port == 0 {
+                    return Err(Invalid::at("set-proxy-port", PORT_MESSAGE));
+                }
+            }
+            if let Some(c) = &d.command {
+                if c.trim().is_empty() {
+                    return Err(Invalid::at("set-proxy-command", "Enter a Proxy command"));
+                }
+                if let Err(token) = log_core::remote::proxy_command::check_tokens(c) {
+                    return Err(Invalid::at("set-proxy-command", format!("Unknown token {token}")));
+                }
+            }
+            if let Some(f) = d.forwards.iter().find(|f| f.problem().is_some()) {
+                return Err(Invalid::at("set-forwards", format!("{}: {}", f.summary(), f.problem().unwrap_or_default())));
+            }
+            if !log_core::remote::server::KEEPALIVE_SECS_RANGE.contains(&d.keepalive_secs) {
+                return Err(Invalid::at("set-keepalive", KEEPALIVE_SECS_MESSAGE));
+            }
+            if !log_core::remote::server::KEEPALIVE_MISSED_RANGE.contains(&d.keepalive_missed) {
+                return Err(Invalid::at("set-keepalive-missed", KEEPALIVE_MISSED_MESSAGE));
+            }
+        }
         if d.kind == Kind::Adb && d.adb_serial.trim().is_empty() && d.host.trim().is_empty() {
             return Err(Invalid::at("set-adb-serial", "Enter a serial (USB) or an address (Wi-Fi)"));
+        }
+        if d.kind == Kind::Adb {
+            match &d.adb_server {
+                AdbHost::Local => {}
+                AdbHost::Ssh { device } if device.trim().is_empty() => return Err(Invalid::at("set-adb-server-ssh", "Pick the SSH Device the adb server is on")),
+                AdbHost::Ssh { .. } => {}
+                AdbHost::Address { host, .. } if host.trim().is_empty() => return Err(Invalid::at("set-adb-host", "Enter the address of the adb server")),
+                AdbHost::Address { port: 0, .. } => return Err(Invalid::at("set-adb-port", PORT_MESSAGE)),
+                AdbHost::Address { .. } => {}
+            }
         }
         // An ADB Device over USB (a serial, no address) has no port to ask for.
         let has_port = match d.kind {
@@ -199,25 +255,26 @@ impl Store {
         let old_server = self.servers.by_name(old_name).cloned();
         self.extras.retain(|e| e.name != old_name);
         if d.kind == Kind::Ssh {
-            let auth = d.auth();
             let copied = from.and_then(|f| self.servers.by_name(f)).cloned().map(|mut c| {
                 c.id = String::new();
                 c.origin = None;
                 c.remember_secret = false;
                 c
             });
-            let mut s = old_server.clone().or(copied).unwrap_or_else(|| Server::new(&d.name, &d.host, &d.user, auth.clone()));
-            s.name = d.name.clone();
-            s.host = d.host.clone();
-            s.user = d.user.clone();
-            s.port = d.port;
-            s.auth = auth;
+            let mut s = old_server.clone().or(copied).unwrap_or_else(|| Server::new(&d.name, &d.host, &d.user, d.auth()));
+            d.apply_to(&mut s);
             if let Some(alias) = &d.imported {
                 s.origin = Some(Origin::SshConfig { alias: alias.clone() });
             }
-            s.needs_sign_in_prompt = d.asks;
-            s.tags = d.tags.clone();
-            s.jump_server_id = d.jump.as_ref().and_then(|j| self.servers.by_name(j)).map(|j| j.id.clone());
+            // One Route: the Jump Server's id is kept in both places for one version (`sync_route`).
+            s.route = d.own_route();
+            s.jump_server_id = match s.route {
+                log_core::remote::server::Route::Direct => d.jump.as_ref().and_then(|j| self.servers.by_name(j)).map(|j| j.id.clone()),
+                _ => None,
+            };
+            if let Some(id) = &s.jump_server_id {
+                s.route = log_core::remote::server::Route::Jump(id.clone());
+            }
             self.servers.save(s).map_err(|e| e.message())?;
             self.extras.push(Extra { name: d.name.clone(), kind: Kind::Ssh, default_logs: d.default_logs.clone(), agents: d.agents, variables: d.variables.clone(), ..Extra::default() });
         } else {
@@ -241,7 +298,16 @@ impl Store {
                 variables: d.variables.clone(),
                 logcat_buffers: d.logcat_buffers.clone(),
                 logcat_advanced: d.logcat_advanced.clone(),
+                adb_server: if d.kind == Kind::Adb { d.adb_server.clone() } else { AdbHost::Local },
             });
+        }
+        if old_name != d.name && !old_name.is_empty() {
+            // Renaming an SSH Device: the ADB Devices that go through it follow it.
+            for e in &mut self.extras {
+                if matches!(&e.adb_server, AdbHost::Ssh { device } if device == old_name) {
+                    e.adb_server = AdbHost::Ssh { device: d.name.clone() };
+                }
+            }
         }
         self.save()
     }
@@ -289,8 +355,24 @@ impl Store {
         Ok(d)
     }
 
-    /// Deletes a Device (a Jump Server other Devices go through stays).
+    /// The ADB Devices that reach their adb server through the SSH Device `name`.
+    pub fn adb_through(&self, name: &str) -> Vec<String> {
+        let mut v: Vec<String> = self.extras.iter().filter(|e| e.kind == Kind::Adb && e.adb_server.ssh_device() == Some(name)).map(|e| e.name.clone()).collect();
+        v.sort();
+        v
+    }
+
+    /// Deletes a Device (a Jump Server other Devices go through stays). An SSH
+    /// Device an ADB Device reaches its adb server through is refused, naming
+    /// those Devices.
     pub fn remove(&mut self, name: &str) -> Result<(), String> {
+        let through = self.adb_through(name);
+        if !through.is_empty() {
+            return Err(match through.as_slice() {
+                [one] => format!("{one} reaches its adb server through {name}: change it first"),
+                many => format!("{} reach their adb server through {name}: change them first", many.join(", ")),
+            });
+        }
         if let Some(s) = self.servers.by_name(name).cloned() {
             self.servers.delete(&s.id, Vec::new()).map_err(|e| e.message())?;
         }
@@ -298,14 +380,15 @@ impl Store {
         self.save()
     }
 
-    /// Imports every host of `~/.ssh/config` that has no Device yet; the names
+    /// Imports every host of `~/.ssh/config` that has no Device yet and is ticked by default (a
+    /// `ProxyCommand` row is not: it runs a command on this computer, so the user ticks it); the names
     /// made. They have no `devices.json` entry, so "Agents may use this
     /// Device" is off on each.
     pub fn import_ssh_config(&mut self) -> Result<Vec<String>, String> {
         let env = Env::current();
         let Some(parsed) = ssh_config::read_config(&RealFs, &env) else { return Err("No ~/.ssh/config".to_string()) };
         let all = ssh_config::candidates(&parsed, &RealFs, &env, &self.servers);
-        let picked: Vec<String> = all.iter().filter(|c| c.error.is_none() && !c.name_taken && self.servers.by_name(&c.name).is_none()).map(|c| c.alias.clone()).collect();
+        let picked: Vec<String> = all.iter().filter(|c| c.ticked() && c.error.is_none() && !c.name_taken && self.servers.by_name(&c.name).is_none()).map(|c| c.alias.clone()).collect();
         let report = ssh_config::apply_import(&mut self.servers, &all, &picked, None);
         self.save()?;
         Ok(report.created)
@@ -400,6 +483,46 @@ mod tests {
     }
 
     #[test]
+    fn keepalive_outside_its_range_is_refused_with_the_range() {
+        use log_core::remote::server::AgentSocket;
+        let s = store();
+        let mut d = ssh("10.0.0.9", "ops", 22);
+        d.keepalive_secs = 2;
+        assert_eq!(s.validate("", &d), Err(Invalid::at("set-keepalive", "Keepalive must be 5–300 s")));
+        d.keepalive_secs = 15;
+        d.keepalive_missed = 11;
+        assert_eq!(s.validate("", &d), Err(Invalid::at("set-keepalive-missed", KEEPALIVE_MISSED_MESSAGE)));
+        d.keepalive_missed = 4;
+        assert_eq!(s.validate("", &d), Ok(()));
+        assert_eq!(d.keepalive_line(), "A silent connection counts as lost after 60 s");
+        d.agent = AgentSocket::Path(" ".into());
+        assert_eq!(s.validate("", &d), Err(Invalid::at("set-agent-socket", "Enter the path of the agent's socket")));
+    }
+
+    #[test]
+    fn the_agent_choice_becomes_the_socket_and_the_key_the_preferred_key() {
+        use log_core::remote::server::{AgentSocket, AuthMethod};
+        let mut d = ssh("10.0.0.9", "ops", 22);
+        d.agent = AgentChoice::Secretive.socket(&d.agent);
+        d.preferred_key = " ~/.ssh/work.pub ".into();
+        assert_eq!(d.auth(), AuthMethod::Agent { socket: AgentSocket::Secretive, preferred_key: Some("~/.ssh/work.pub".into()) });
+        d.agent = AgentChoice::Other.socket(&d.agent);
+        d.agent = AgentSocket::Path("/run/agent.sock".into());
+        d.preferred_key.clear();
+        assert_eq!(d.auth(), AuthMethod::Agent { socket: AgentSocket::Path("/run/agent.sock".into()), preferred_key: None });
+        assert_eq!(AgentChoice::Other.socket(&d.agent), AgentSocket::Path("/run/agent.sock".into()), "Other keeps the typed path");
+    }
+
+    #[test]
+    fn the_agent_choices_follow_the_os() {
+        use crate::picker::Platform;
+        let labels = |p| AgentChoice::for_os(p).iter().map(|c| c.label()).collect::<Vec<_>>();
+        assert_eq!(labels(Platform::MacOs), ["System", "1Password", "Secretive", "Other socket…"]);
+        assert_eq!(labels(Platform::Linux), ["System", "1Password", "Other socket…"]);
+        assert_eq!(labels(Platform::Windows), ["System", "1Password", "Pageant"]);
+    }
+
+    #[test]
     fn adb_needs_a_serial_or_an_address() {
         let s = store();
         let mut d = Device::new("pixel", Kind::Adb);
@@ -414,6 +537,57 @@ mod tests {
         assert_eq!(s.validate("", &d), Ok(()));
         d.port = 0;
         assert_eq!(s.validate("", &d), Err(Invalid::at("set-port", PORT_MESSAGE)));
+    }
+
+    #[test]
+    fn an_older_adb_device_goes_through_this_computer() {
+        let e: Extra = serde_json::from_str(r#"{"name":"pixel-7","kind":"Adb","adb_serial":"R58N"}"#).unwrap();
+        assert_eq!(e.adb_server, AdbHost::Local);
+        assert!(!serde_json::to_string(&e).unwrap().contains("adb_server"), "This Computer writes nothing");
+        let e: Extra = serde_json::from_str(r#"{"name":"p","kind":"Adb","adb_server":{"Ssh":{"device":"lab-box"}}}"#).unwrap();
+        assert_eq!(e.adb_server.ssh_device(), Some("lab-box"));
+    }
+
+    #[test]
+    fn the_ssh_device_in_use_is_not_deleted_and_its_rename_is_followed() {
+        let mut s = store();
+        let mut lab = ssh("10.0.0.9", "ops", 22);
+        lab.name = "lab-box".into();
+        s.servers = ServerStore::default();
+        // Not saved to disk: only the model is checked.
+        s.servers.save(Server::new("lab-box", "10.0.0.9", "ops", AuthMethod::Password)).unwrap();
+        s.extras.push(Extra { name: "pixel-7".into(), kind: Kind::Adb, adb_server: AdbHost::Ssh { device: "lab-box".into() }, ..Extra::default() });
+        assert_eq!(s.adb_through("lab-box"), ["pixel-7"]);
+        assert_eq!(s.remove("lab-box"), Err("pixel-7 reaches its adb server through lab-box: change it first".to_string()));
+        assert!(s.servers.by_name("lab-box").is_some());
+    }
+
+    #[test]
+    fn the_server_is_said_where_it_is_not_this_computer() {
+        let mut d = Device::new("pixel-7", Kind::Adb);
+        d.adb_serial = "R58N123ABC".into();
+        assert_eq!(d.address(), "adb · USB · R58N123ABC");
+        d.adb_server = AdbHost::Ssh { device: "lab-box".into() };
+        assert_eq!(d.address(), "adb · USB · R58N123ABC on lab-box");
+        assert_eq!(d.short(), "USB · R58N123ABC on lab-box");
+        d.adb_server = AdbHost::Address { host: "10.0.0.9".into(), port: 5037 };
+        assert_eq!(d.address(), "adb · USB · R58N123ABC at 10.0.0.9:5037");
+    }
+
+    #[test]
+    fn the_adb_server_of_a_device_is_asked_for_what_it_needs() {
+        let mut d = Device::new("pixel", Kind::Adb);
+        d.adb_serial = "R58N".into();
+        d.adb_server = AdbHost::Address { host: " ".into(), port: 5037 };
+        assert_eq!(store().validate("", &d), Err(Invalid::at("set-adb-host", "Enter the address of the adb server")));
+        d.adb_server = AdbHost::Address { host: "10.0.0.9".into(), port: 0 };
+        assert_eq!(store().validate("", &d), Err(Invalid::at("set-adb-port", PORT_MESSAGE)));
+        d.adb_server = AdbHost::Address { host: "10.0.0.9".into(), port: 5037 };
+        assert_eq!(store().validate("", &d), Ok(()));
+        d.adb_server = AdbHost::Ssh { device: String::new() };
+        assert!(store().validate("", &d).is_err());
+        d.adb_server = AdbHost::Ssh { device: "lab-box".into() };
+        assert_eq!(store().validate("", &d), Ok(()));
     }
 
     #[test]

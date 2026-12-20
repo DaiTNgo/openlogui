@@ -19,6 +19,7 @@ use log_core::index::view_rows::{ViewRows, pack};
 use log_core::live::source::EarlierFile;
 use log_core::live::{BreakKind, SourceCommand, SourceEvent, SourceHandle, SourceStatus};
 use log_core::row_order::RowOrder;
+use log_core::scope::{LineKeeper, ScopeTest, SourceKind};
 use log_core::space_view::ParsedFile;
 use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
@@ -30,6 +31,10 @@ pub const BROWSER_KEY: &str = "browser-console";
 /// The key every Logcat's Log Format is kept by: the built-in "logcat"
 /// format's glob (`logcat*`) picks it on its own.
 pub const LOGCAT_KEY: &str = "logcat";
+
+/// The key a Log Terminal's Log Format is kept by (a command's output has no
+/// file name of its own).
+pub const TERMINAL_KEY: &str = "terminal";
 
 /// The `format_key` of a followed file at `path` on a Device: its name.
 pub fn key_of_path(path: &str) -> String {
@@ -312,6 +317,16 @@ pub struct LiveFile {
     /// lines stay in its Remote Cache.
     asleep: bool,
     options: IndexOptions,
+    /// Which of its lines are kept (the Scope): the others are dropped as
+    /// they arrive, before they are held anywhere. Its Line Index reads what
+    /// is held, so `options` keeps every line.
+    keeper: LineKeeper,
+    /// Bytes of lines dropped after the last line held, which the next line
+    /// kept takes into its length (the lines held then add up to the bytes
+    /// read from the Device).
+    carry: u64,
+    /// Lines the Scope dropped since it was followed.
+    dropped: u64,
     /// The Arrival Times of its lines, when it is a Local Live File whose
     /// lines have no time of their own (read by `options`, so a Line Index
     /// built again keeps them).
@@ -341,6 +356,10 @@ pub struct LiveFile {
     pending: VecDeque<SourceEvent>,
     /// New lines in `pending`.
     pub waiting: usize,
+    /// The lines of the Append and Tail events in `pending` were judged by the Scope
+    /// when they came, so only the kept ones wait and are counted in `waiting`: set
+    /// while one of them is applied, so the Scope does not judge it again.
+    pre_kept: bool,
     /// The place of the first line held among every line this file ever
     /// held: it only grows, so lines that come later can be told apart
     /// after older ones were dropped, read back or cleared.
@@ -372,6 +391,9 @@ pub struct LiveFile {
     /// written into a line (ADR-0007). Empty for any other source, and while
     /// the source is lost or ended.
     pub processes: Vec<(u32, String)>,
+    /// A Log Terminal: where to type into it and read its state for the
+    /// panel (`live::terminal`). None for any other source.
+    pub terminal: Option<log_core::terminal::TerminalLink>,
 }
 
 /// What a Live file that follows a tab of a Device Browser keeps beside its
@@ -393,13 +415,59 @@ fn joined(lines: &[String]) -> Vec<u8> {
     b
 }
 
-/// The next [`LiveFile::uid`].
-static NEXT_UID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+/// The next [`LiveFile::uid`]. Far above the places a Static Log Space's
+/// `Space::row_key` uses for its files, so a key is never both.
+static NEXT_UID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1 << 40);
+
+/// The lines each Live file holds outside the Scope now in force (after a
+/// narrowing; they stay until "Drop them now"), by [`LiveFile::uid`]: the
+/// places among every line the file held (`Space::row_key`'s second half),
+/// sorted. Lines that come later are read under the Scope, so they are never
+/// in it. Shared, so the Main View asks it per row (`Space::outside_scope`)
+/// with no build of the rows when the Scope changes.
+static OUTSIDE: std::sync::RwLock<BTreeMap<u64, Vec<i64>>> = std::sync::RwLock::new(BTreeMap::new());
+/// Whether `OUTSIDE` holds anything: the common case answers without the lock.
+static ANY_OUTSIDE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Sets the lines of file `uid` outside the Scope (`seqs` sorted; empty: none).
+fn publish_outside(uid: u64, seqs: Vec<i64>) {
+    use std::sync::atomic::Ordering;
+    if seqs.is_empty() && !ANY_OUTSIDE.load(Ordering::Relaxed) {
+        return;
+    }
+    let mut map = OUTSIDE.write().unwrap_or_else(|e| e.into_inner());
+    if seqs.is_empty() {
+        map.remove(&uid);
+    } else {
+        map.insert(uid, seqs);
+    }
+    ANY_OUTSIDE.store(!map.is_empty(), Ordering::Relaxed);
+}
+
+/// Whether the line at place `seq` of file `uid` is held outside the Scope.
+fn is_outside(uid: u64, seq: i64) -> bool {
+    if !ANY_OUTSIDE.load(std::sync::atomic::Ordering::Relaxed) {
+        return false;
+    }
+    let map = OUTSIDE.read().unwrap_or_else(|e| e.into_inner());
+    map.get(&uid).is_some_and(|seqs| seqs.binary_search(&seq).is_ok())
+}
+
+impl Space {
+    /// Whether row `n` is a line held outside the Scope now in force (a
+    /// narrowing keeps what is held until "Drop them now"): the Main View
+    /// draws it muted. O(log) and false for any row of a Static Log Space.
+    pub fn outside_scope(&self, n: usize) -> bool {
+        self.row_key(n).is_some_and(|(uid, seq)| is_outside(uid, seq))
+    }
+}
 
 impl LiveFile {
     pub fn new(name: String, device: String, what: Follow, handle: SourceHandle, options: IndexOptions, window: usize) -> Self {
         let arrival = Arc::new(log_core::index::arrival::ArrivalTable::new());
-        let options = IndexOptions { arrival: Some(arrival.clone()), ..options };
+        let scope = options.scope.clone();
+        let options = IndexOptions { arrival: Some(arrival.clone()), scope: Arc::default(), ..options };
+        let keeper = LineKeeper::new(scope, options.format.clone(), options.config.clone());
         let text = Text::Memory(Arc::new(BytesSource::new(Vec::new())));
         let parsed = Self::index(text.source(), &options);
         LiveFile {
@@ -414,6 +482,9 @@ impl LiveFile {
             since_checkpoint: 0,
             asleep: false,
             options,
+            keeper,
+            carry: 0,
+            dropped: 0,
             arrival,
             own: None,
             reads: None,
@@ -428,6 +499,7 @@ impl LiveFile {
             lost: None,
             pending: VecDeque::new(),
             waiting: 0,
+            pre_kept: false,
             first: 0,
             asked: false,
             asks: 0,
@@ -436,7 +508,14 @@ impl LiveFile {
             uid: NEXT_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             browser: None,
             processes: Vec::new(),
+            terminal: None,
         }
+    }
+
+    /// It is a Log Terminal's output, typed into through `link`.
+    pub fn with_terminal(mut self, link: log_core::terminal::TerminalLink) -> Self {
+        self.terminal = Some(link);
+        self
     }
 
     /// Keeps its lines on disk in the Remote Cache in `dir` (a Remote File or
@@ -540,6 +619,7 @@ impl LiveFile {
             // One key for every browser source: a Log Format chosen for one is for all.
             Follow::Tab(_) | Follow::UrlPattern(_) => BROWSER_KEY.to_string(),
             Follow::Logcat(_) => LOGCAT_KEY.to_string(),
+            Follow::Terminal => TERMINAL_KEY.to_string(),
         }
     }
 
@@ -557,6 +637,7 @@ impl LiveFile {
         }
         self.reads = id;
         self.options = IndexOptions { arrival: Some(self.arrival.clone()), ..crate::formats::options_of(format) };
+        self.keeper.read_with(self.options.format.clone(), self.options.config.clone());
         self.parsed = Self::index(self.text.source(), &self.options);
         true
     }
@@ -576,6 +657,7 @@ impl LiveFile {
             Follow::Tab(url) => format!("{} › {}", self.device, crate::device::browser_url::host_path(url)),
             Follow::UrlPattern(p) => format!("{} › {}", self.device, crate::device::browser_url::pattern_text(p)),
             Follow::Logcat(spec) => spec.name(&self.device),
+            Follow::Terminal => "Terminal".to_string(),
         }
     }
 
@@ -638,7 +720,6 @@ impl LiveFile {
     }
 
     /// The lines held, as they were written.
-    #[cfg(test)]
     pub fn bytes(&self) -> Vec<u8> {
         let source = self.text.source();
         let n = source.len().unwrap_or(0) as usize;
@@ -721,6 +802,159 @@ impl LiveFile {
             };
         }
         if self.window > limits.window { Top::Extended } else { Top::Left }
+    }
+
+    /// Which kind of source it is, for what widening the Scope can give back.
+    pub fn source_kind(&self) -> SourceKind {
+        match &self.what {
+            Follow::File(_) if self.device == crate::os_words::LOCAL_DEVICE => SourceKind::LocalLiveFile,
+            Follow::File(_) => SourceKind::RemoteFile,
+            Follow::Command(_) => SourceKind::RemoteCommand,
+            Follow::Tab(_) | Follow::UrlPattern(_) => SourceKind::BrowserConsole,
+            Follow::Logcat(_) => SourceKind::Logcat,
+            Follow::Terminal => SourceKind::TerminalLogSpace,
+        }
+    }
+
+    /// Whether widening the Scope can give back lines it dropped: the
+    /// source can be read again (a file), not a one-way stream.
+    pub fn is_rereadable(&self) -> bool {
+        self.source_kind().is_rereadable()
+    }
+
+    /// Lines the Scope dropped since it was followed.
+    pub fn dropped(&self) -> u64 {
+        self.dropped
+    }
+
+    /// The lines of a batch of new ones that the Scope keeps, with their
+    /// lengths on the Device (a dropped line's bytes go to the line before it).
+    fn keep(&mut self, lines: Vec<String>, bytes: Vec<u32>) -> (Vec<String>, Vec<u32>) {
+        if self.keeper.keeps_all() {
+            return (lines, bytes);
+        }
+        let kept = self.keeper.filter(lines, &bytes);
+        self.dropped += kept.dropped;
+        self.carry += kept.lead_bytes;
+        let mut lens = kept.lens;
+        if self.carry > 0 {
+            if let Some(first) = lens.first_mut() {
+                *first = first.saturating_add(u32::try_from(self.carry).unwrap_or(u32::MAX));
+                self.carry = 0;
+            }
+        }
+        (kept.lines, lens)
+    }
+
+    /// [`Self::keep`] for lines older than everything held: their group is
+    /// settled in a batch of its own, and the bytes dropped above the first
+    /// line kept go to it (nothing older is held to take them).
+    fn keep_older(&mut self, lines: Vec<String>, bytes: Vec<u32>) -> (Vec<String>, Vec<u32>) {
+        if self.keeper.keeps_all() {
+            return (lines, bytes);
+        }
+        let kept = self.keeper.restarted().filter(lines, &bytes);
+        self.dropped += kept.dropped;
+        let mut lens = kept.lens;
+        if let Some(first) = lens.first_mut() {
+            *first = first.saturating_add(u32::try_from(kept.lead_bytes).unwrap_or(u32::MAX));
+        }
+        (kept.lines, lens)
+    }
+
+    /// The Scope is now `scope`: the lines that come are read under it. The
+    /// lines held stay as they are, outside it or not, until they leave the
+    /// Live Window or [`Self::drop_outside`] drops them.
+    pub fn set_scope(&mut self, scope: Arc<ScopeTest>) {
+        if self.keeper.scope_key() != scope.key() {
+            self.keeper.set_test(scope);
+            self.carry = 0;
+            self.publish_held_outside();
+        }
+    }
+
+    /// Tells [`Space::outside_scope`] which of the lines held the Scope now
+    /// in force does not keep (worked out once per Scope change).
+    fn publish_held_outside(&self) {
+        let seqs = match self.held_under_scope() {
+            Some(kept) if kept.dropped > 0 => {
+                let mut kept_at = kept.from.iter().copied().peekable();
+                (0..self.held())
+                    .filter(|&i| {
+                        while kept_at.next_if(|&k| k < i).is_some() {}
+                        kept_at.next_if(|&k| k == i).is_none()
+                    })
+                    .map(|i| self.first + i as i64)
+                    .collect()
+            }
+            _ => Vec::new(),
+        };
+        publish_outside(self.uid, seqs);
+    }
+
+    /// The lines held read again under the Scope now in force: those it
+    /// keeps and those it does not. `None` when there is nothing to tell
+    /// (the Scope keeps everything, the file is asleep or cannot be written,
+    /// or its lines have an Arrival Time and no time of their own).
+    fn held_under_scope(&self) -> Option<log_core::scope::Kept> {
+        if self.keeper.keeps_all() || self.asleep || self.cache_error.is_some() || self.arrival.is_arrival() {
+            return None;
+        }
+        let source = self.text.source();
+        let n = source.len().unwrap_or(0) as usize;
+        let bytes = source.read_range(0, n).unwrap_or_default();
+        let held: Vec<String> = bytes
+            .split(|&b| b == b'\n')
+            .take(self.held())
+            .map(|l| String::from_utf8_lossy(l.strip_suffix(b"\r").unwrap_or(l)).into_owned())
+            .collect();
+        Some(self.keeper.restarted().filter(held, &[]))
+    }
+
+    /// How many of the lines held the Scope now in force does not keep.
+    pub fn held_outside(&self) -> u64 {
+        self.held_under_scope().map_or(0, |k| k.dropped)
+    }
+
+    /// Drops the lines held that the Scope does not keep, at once, whatever
+    /// the kind of source (the user asked: "Drop them now"). Returns how many
+    /// went.
+    pub fn drop_outside(&mut self) -> u64 {
+        let Some(kept) = self.held_under_scope() else { return 0 };
+        if kept.dropped == 0 {
+            return 0;
+        }
+        let end = self.next_seq();
+        let old = match self.text.change(Change::Clear) {
+            Ok(old) => old,
+            Err(e) => {
+                self.cache_failed(&e);
+                return 0;
+            }
+        };
+        if let Err(e) = self.text.begin_generation().and_then(|()| self.text.append(&kept.lines, &kept.lens)) {
+            self.cache_failed(&e);
+            return 0;
+        }
+        self.parsed = Self::index(self.text.source(), &self.options);
+        if let Some(old) = old {
+            old.release();
+        }
+        self.text.retry_removals();
+        // Breaks and Generations stay above the lines they were above.
+        let moved = |at: usize| kept.from.partition_point(|&f| f < at);
+        self.breaks = std::mem::take(&mut self.breaks).into_iter().map(|(at, t)| (moved(at), t)).collect();
+        self.generations = std::mem::take(&mut self.generations)
+            .into_iter()
+            .filter_map(|(at, name)| Some(moved(at)).filter(|&p| p > 0).map(|p| (p, name)))
+            .collect();
+        self.since_checkpoint = self.since_checkpoint.min(kept.lines.len());
+        if self.held() == 0 {
+            self.first = end;
+        }
+        self.dropped += kept.dropped;
+        publish_outside(self.uid, Vec::new());
+        kept.dropped
     }
 
     /// Lines at the end. Returns whether the rows before them changed too
@@ -816,6 +1050,11 @@ impl LiveFile {
         self.processes.clear();
         self.pending.clear();
         self.waiting = 0;
+        // Read again from the first line: no group is open, nothing is dropped yet.
+        self.keeper = self.keeper.restarted();
+        self.carry = 0;
+        self.dropped = 0;
+        publish_outside(self.uid, Vec::new());
     }
 
     /// Applies one event. Returns whether rows other than new ones at the
@@ -828,21 +1067,38 @@ impl LiveFile {
         }
         // A new Generation decides again whether its lines take Arrival
         // Time, and its lines go to a new Generation of the Remote Cache.
-        if let SourceEvent::Break { kind } = &ev {
-            if kind.starts_generation() {
-                self.arrival.new_generation();
-                if let Err(e) = self.text.begin_generation() {
-                    self.cache_failed(&e);
-                    return false;
-                }
+        let starts_generation = match &ev {
+            SourceEvent::Break { kind } => kind.starts_generation(),
+            // A command of a Log Terminal starts a Run.
+            SourceEvent::Marker { starts_generation, .. } => *starts_generation,
+            _ => false,
+        };
+        if starts_generation {
+            self.arrival.new_generation();
+            if let Err(e) = self.text.begin_generation() {
+                self.cache_failed(&e);
+                return false;
             }
         }
         match ev {
+            // A Break in its own words: where a command of a Log Terminal starts or ends.
+            SourceEvent::Marker { text, .. } => {
+                self.breaks
+                    .entry(self.held())
+                    .and_modify(|t| {
+                        t.push_str(" · ");
+                        t.push_str(&text);
+                    })
+                    .or_insert(text);
+                false
+            }
             SourceEvent::Tail { lines, bytes, .. } => {
+                let (lines, bytes) = if self.pre_kept { (lines, bytes) } else { self.keep(lines, bytes) };
                 self.since_checkpoint += lines.len();
                 self.push(&lines, &bytes)
             }
             SourceEvent::Append { lines, bytes, arrival_ms, .. } => {
+                let (lines, bytes) = if self.pre_kept { (lines, bytes) } else { self.keep(lines, bytes) };
                 let from = self.held();
                 // Before the lines are indexed, which read their times from it.
                 self.arrival.batch(from, &lines, arrival_ms, self.options.format.as_deref());
@@ -855,11 +1111,16 @@ impl LiveFile {
                 if self.cleared.is_some() {
                     return false;
                 }
+                // A batch shorter than asked for reached the file's first line,
+                // whatever the Scope kept of it.
+                let read = lines.len();
+                let (lines, bytes) = self.keep_older(lines, bytes);
                 let n = lines.len();
-                self.prepend(&lines, &bytes, None);
-                // A batch shorter than asked for reached the file's first line.
+                if n > 0 {
+                    self.prepend(&lines, &bytes, None);
+                }
                 let asked = self.window.saturating_sub(self.held() - n).min(log_core::live::remote::BACKFILL_BATCH);
-                if n < asked {
+                if read < asked {
                     self.older_left = false;
                     self.loading = None;
                 } else if self.held() >= self.window {
@@ -876,12 +1137,16 @@ impl LiveFile {
                 if self.cleared.is_some() {
                     return false;
                 }
+                let (lines, bytes) = self.keep_older(lines, bytes);
                 let n = lines.len();
                 // The lines below these came from the file of the oldest
                 // line held until now, not always the file followed.
                 let below = self.top_file().to_string();
-                self.prepend(&lines, &bytes, start.as_ref().map(|s| s.name.as_str()));
-                if let Some(s) = start {
+                if n > 0 {
+                    self.prepend(&lines, &bytes, start.as_ref().map(|s| s.name.as_str()));
+                }
+                // A Rotated File the Scope kept nothing of has no Break.
+                if let Some(s) = start.filter(|_| n > 0) {
                     self.breaks.insert(n, format!("{} · {} ends here; the lines below are {below}", self.shown_label(), s.name));
                     self.generations.insert(n, s.name);
                 }
@@ -1030,7 +1295,8 @@ impl LiveFile {
         self.lost = None;
         self.asked = false;
         let held = self.held();
-        let k = self.since_checkpoint.min(held);
+        // A Log Terminal sends no Checkpoint: nothing it sent is sent again.
+        let k = if self.what == Follow::Terminal { 0 } else { self.since_checkpoint.min(held) };
         if k > 0 {
             match self.text.drop_bottom(k) {
                 Ok(()) => {
@@ -1082,17 +1348,43 @@ impl LiveFile {
 
     /// The Live Window holds: the oldest lines past it go (not after Load more).
     fn keep_window(&mut self, limits: &Limits) -> bool {
-        if self.loading.is_some() || self.window > limits.window || self.cleared.is_some() {
+        if self.loading.is_some() || self.window > limits.window || (self.cleared.is_some() && self.what != Follow::Terminal) {
             return false;
         }
         // A Load more that read fewer lines than the Live Window still
         // keeps a whole Live Window.
         let (held, window) = (self.held(), self.window.max(limits.window));
         if held > window + window / 10 {
-            self.drop_oldest(held - window);
+            let mut drop = held - window;
+            // A Log Terminal drops its oldest Runs whole: to the next Run's
+            // Break, unless the one that runs now is all that is left.
+            if self.what == Follow::Terminal {
+                drop = whole_runs(&self.breaks, drop, held);
+            }
+            self.drop_oldest(drop);
             return true;
         }
         false
+    }
+}
+
+/// What a Clear took out of a Log Terminal's file `file`, to put back (⌘Z):
+/// its lines as they were, with the Breaks and Generations among them.
+#[derive(Clone, PartialEq)]
+pub struct ClearedText {
+    pub file: usize,
+    pub bytes: Vec<u8>,
+    pub breaks: BTreeMap<usize, String>,
+    pub generations: BTreeMap<usize, String>,
+}
+
+/// How many of the oldest lines go so that only whole Runs of a Log Terminal
+/// do: `want` lines at least, up to the next Break (where a Run starts),
+/// and `want` when there is no Break after it that leaves something held.
+fn whole_runs(breaks: &BTreeMap<usize, String>, want: usize, held: usize) -> usize {
+    match breaks.range(want..held).next() {
+        Some((&at, _)) if at > 0 => at,
+        _ => want,
     }
 }
 
@@ -1489,6 +1781,95 @@ impl LiveSpace {
         true
     }
 
+    /// Lines the Scope dropped in every file since they were followed.
+    pub fn dropped(&self) -> u64 {
+        self.files.iter().map(LiveFile::dropped).sum()
+    }
+
+    /// The kinds of source the files are, once each: what the Scope's hint names.
+    pub fn source_kinds(&self) -> Vec<SourceKind> {
+        let mut kinds = Vec::new();
+        for f in &self.files {
+            let kind = f.source_kind();
+            if !kinds.contains(&kind) {
+                kinds.push(kind);
+            }
+        }
+        kinds
+    }
+
+    /// The Scope is now `scope`: the lines that come are read under it, and
+    /// the lines held stay. Returns how many of them it does not keep (for
+    /// the toast and the chip's "held outside").
+    pub fn set_scope(&mut self, scope: Arc<ScopeTest>) -> u64 {
+        for f in &mut self.files {
+            f.set_scope(scope.clone());
+        }
+        self.held_outside()
+    }
+
+    /// The Scope is now `scope`, and it keeps more lines than before (a Hide
+    /// removed, a Show added, conditions cleared, Scope off): each file that
+    /// can be read again starts again on a new source from `follow`, which
+    /// reads its newest Live Window lines under it (what is held goes, as in
+    /// [`Self::reread`]); a one-way stream (`follow` is not asked) only keeps
+    /// the lines that come, and what it dropped does not come back. Returns
+    /// how many files are read again.
+    pub fn widen_scope(&mut self, scope: Arc<ScopeTest>, mut follow: impl FnMut(&LiveFile) -> Option<SourceHandle>) -> usize {
+        let window = self.limits.window;
+        let mut again = Vec::new();
+        for f in &mut self.files {
+            f.set_scope(scope.clone());
+            if !f.is_rereadable() || f.asleep {
+                continue;
+            }
+            if let Some(h) = follow(f) {
+                f.restart(h, window);
+                f.status = SourceStatus::Connecting;
+                f.asked = false;
+                f.asks = 0;
+                again.push(f.uid);
+            }
+        }
+        for &uid in &again {
+            // Read again from scratch: its lines start again in the order they came in.
+            self.forget(uid);
+        }
+        if !again.is_empty() {
+            self.version += 1;
+            self.rebuild = true;
+        }
+        again.len()
+    }
+
+    /// Lines held that the Scope now in force does not keep, in every file.
+    pub fn held_outside(&self) -> u64 {
+        self.files.iter().map(LiveFile::held_outside).sum()
+    }
+
+    /// "Drop them now": the lines held outside the Scope go at once from
+    /// every file, the space is built again. Returns how many went.
+    pub fn drop_outside(&mut self) -> u64 {
+        let mut dropped = 0;
+        for i in 0..self.files.len() {
+            let n = self.files[i].drop_outside();
+            if n > 0 {
+                // The order the lines of this file came in is lost with the lines that went: they follow the others.
+                let f = &self.files[i];
+                self.arrived.retain(|&(uid, _)| uid != f.uid);
+                for line in 0..f.held() {
+                    self.arrived.push_back((f.uid, f.first + line as i64));
+                }
+            }
+            dropped += n;
+        }
+        if dropped > 0 {
+            self.version += 1;
+            self.rebuild = true;
+        }
+        dropped
+    }
+
     /// Builds again from what it holds, whatever the Row Order (the order of the files changed).
     pub fn force_rebuild(&mut self) {
         self.version += 1;
@@ -1572,8 +1953,14 @@ impl LiveSpace {
                 continue;
             }
             let resume = f.resume_point();
-            let fresh = resume.is_none();
+            // A Log Terminal's lines are never read again from scratch: what it held stays.
+            let fresh = resume.is_none() && f.what != Follow::Terminal;
             let handle = open(f, resume);
+            if f.what == Follow::Terminal
+                && let Some(link) = super::terminal::take_link()
+            {
+                f.terminal = Some(link);
+            }
             f.wake(handle, fresh, window);
         }
         self.dormant = false;
@@ -1637,13 +2024,15 @@ impl LiveSpace {
             if self.paused.is_none() {
                 while let Some(ev) = f.pending.pop_front() {
                     reformat |= matches!(ev, SourceEvent::CommandChanged { .. });
+                    f.pre_kept = true;
                     let structural = f.apply_noted(ev, &limits, i, &mut note);
+                    f.pre_kept = false;
                     self.rebuild |= structural;
                     changed = true;
                 }
             }
             while taken < LINES_PER_PUMP {
-                let Ok(ev) = f.handle.events.try_recv() else { break };
+                let Ok(mut ev) = f.handle.events.try_recv() else { break };
                 taken += match &ev {
                     SourceEvent::Append { lines, .. } | SourceEvent::Tail { lines, .. } => lines.len().max(1),
                     _ => 1,
@@ -1651,8 +2040,19 @@ impl LiveSpace {
                 // While Paused, lines wait; how the connection is shown at once.
                 let now_too = matches!(ev, SourceEvent::Status(_) | SourceEvent::Problem(_) | SourceEvent::Processes(_));
                 if self.paused.is_some() && !now_too {
-                    if let SourceEvent::Append { lines, .. } = &ev {
-                        f.waiting += lines.len();
+                    // The Scope judges the lines as they come, even while Paused: a line it does not
+                    // keep is not stored and does not count as a new line waiting.
+                    match &mut ev {
+                        SourceEvent::Append { lines, bytes, .. } => {
+                            let (kept, lens) = f.keep(std::mem::take(lines), std::mem::take(bytes));
+                            (*lines, *bytes) = (kept, lens);
+                            f.waiting += lines.len();
+                        }
+                        SourceEvent::Tail { lines, bytes, .. } => {
+                            let (kept, lens) = f.keep(std::mem::take(lines), std::mem::take(bytes));
+                            (*lines, *bytes) = (kept, lens);
+                        }
+                        _ => {}
                     }
                     f.pending.push_back(ev);
                     changed = true;
@@ -1764,6 +2164,48 @@ impl LiveSpace {
     /// New lines waiting while Paused, all files together.
     pub fn waiting(&self) -> usize {
         self.files.iter().map(|f| f.waiting).sum()
+    }
+
+    /// What [`Self::clear`] is about to take from the Log Terminals of this
+    /// space, for [`Self::put_back`]: their lines, Breaks and Generations.
+    pub fn text_to_keep(&self) -> Vec<ClearedText> {
+        self.files
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.what == Follow::Terminal && f.held() > 0)
+            .map(|(file, f)| ClearedText { file, bytes: f.bytes(), breaks: f.breaks.clone(), generations: f.generations.clone() })
+            .collect()
+    }
+
+    /// Puts back what a Clear took from the Log Terminals: their lines above
+    /// those written since (a command that runs goes on), with the Breaks.
+    /// Returns the lines put back. Their Arrival Times are not kept.
+    pub fn put_back(&mut self, kept: &[ClearedText]) -> usize {
+        let mut put = 0;
+        for k in kept {
+            let Some(f) = self.files.get_mut(k.file).filter(|f| f.what == Follow::Terminal) else { continue };
+            let pieces: Vec<&[u8]> = k.bytes.split_inclusive(|b| *b == b'\n').collect();
+            let lines: Vec<String> = pieces.iter().map(|p| String::from_utf8_lossy(p).trim_end_matches(['\n', '\r']).to_string()).collect();
+            let lens: Vec<u32> = pieces.iter().map(|p| p.len() as u32).collect();
+            if lines.is_empty() {
+                continue;
+            }
+            f.prepend(&lines, &lens, None);
+            // What was written since moved down with its Breaks; the old ones go above them.
+            for (at, text) in &k.breaks {
+                f.breaks.entry(*at).and_modify(|t| *t = format!("{text} · {t}")).or_insert_with(|| text.clone());
+            }
+            for (at, name) in &k.generations {
+                f.generations.entry(*at).or_insert_with(|| name.clone());
+            }
+            f.cleared = None;
+            put += lines.len();
+        }
+        if put > 0 {
+            self.arrived.clear();
+            self.rebuild = true;
+        }
+        put
     }
 
     /// Drops every line held (the files on the Device are unchanged): only
@@ -2151,6 +2593,235 @@ mod tests {
         (from..to).map(|i| format!("2026-12-08 10:00:{:02}.000 INFO api line {i}", i % 60)).collect()
     }
 
+    /// A file whose Scope hides tag `chatty`.
+    fn scoped(window: usize) -> LiveFile {
+        let mut scope = log_core::scope::Scope::default();
+        scope.set_value("module", "chatty", log_core::filter::ValueState::Hide);
+        let (_tx, events) = async_channel::unbounded();
+        let (commands, _rx) = async_channel::unbounded();
+        let options = IndexOptions { scope: Arc::new(scope.compile()), ..IndexOptions::default() };
+        LiveFile::new("app.log".into(), "prod-2".into(), Follow::File("/var/log/app.log".into()), SourceHandle { events, commands }, options, window)
+    }
+
+    /// `[tag]` lines at second `sec`.
+    fn tagged(sec: usize, tag: &str, msg: &str) -> String {
+        format!("2026-12-08 10:00:{sec:02}.000 [INFO] [{tag}] {msg}")
+    }
+
+    fn held_text(f: &LiveFile) -> Vec<String> {
+        String::from_utf8(f.bytes()).unwrap().lines().map(str::to_string).collect()
+    }
+
+    fn feed(f: &mut LiveFile, lines: Vec<String>) {
+        f.apply(SourceEvent::Append { lines, bytes: vec![], streams: None, arrival_ms: None }, &Limits::default());
+    }
+
+    #[test]
+    fn lines_outside_the_scope_are_not_held_and_a_trace_goes_with_its_parent() {
+        let mut f = scoped(100);
+        f.apply(SourceEvent::Tail { lines: vec![tagged(1, "net", "a"), tagged(2, "chatty", "noise")], generation: 0, bytes: vec![], end_offset: 0 }, &Limits::default());
+        // A trace cut between two batches goes with its Parent Line.
+        feed(&mut f, vec!["    at A.b".into()]);
+        feed(&mut f, vec![tagged(3, "db", "b"), "    at C.d".into(), tagged(4, "chatty", "more")]);
+        feed(&mut f, vec!["    at E.f".into(), tagged(5, "net", "c")]);
+        assert_eq!(held_text(&f), vec![tagged(1, "net", "a"), tagged(3, "db", "b"), "    at C.d".to_string(), tagged(5, "net", "c")]);
+        assert_eq!(f.held(), 4);
+        assert_eq!(f.dropped(), 4);
+        assert_eq!(f.source_kind(), SourceKind::RemoteFile);
+    }
+
+    #[test]
+    fn a_file_with_no_scope_holds_every_line() {
+        let (mut f, _tx, _rx) = fake(100);
+        feed(&mut f, lines(0, 5));
+        assert_eq!((f.held(), f.dropped()), (5, 0));
+    }
+
+    /// A Scope change reads only the lines that come; the lines held stay
+    /// until "Drop them now".
+    #[test]
+    fn a_scope_change_keeps_what_is_held_until_it_is_dropped() {
+        let (mut f, _tx, _rx) = fake(100);
+        let mut all = vec![];
+        for i in 0..6 {
+            all.push(tagged(i, if i % 2 == 0 { "net" } else { "chatty" }, &format!("m{i}")));
+        }
+        feed(&mut f, all.clone());
+        f.breaks.insert(4, "rotated".into());
+        let mut scope = log_core::scope::Scope::default();
+        scope.set_value("module", "chatty", log_core::filter::ValueState::Hide);
+        f.set_scope(Arc::new(scope.compile()));
+        assert_eq!((f.held(), f.held_outside(), f.dropped()), (6, 3, 0));
+        assert_eq!(held_text(&f), all);
+        feed(&mut f, vec![tagged(7, "chatty", "later"), tagged(8, "db", "kept")]);
+        assert_eq!((f.held(), f.dropped()), (7, 1));
+
+        assert_eq!(f.drop_outside(), 3);
+        assert_eq!(held_text(&f), vec![all[0].clone(), all[2].clone(), all[4].clone(), tagged(8, "db", "kept")]);
+        assert_eq!((f.held(), f.held_outside(), f.dropped()), (4, 0, 4));
+        // The Break stays above the line it was above (m4, now the third).
+        assert_eq!(f.breaks.keys().copied().collect::<Vec<_>>(), vec![2]);
+        assert_eq!(f.drop_outside(), 0);
+        // Widened: nothing held to drop, new lines are kept again.
+        scope.show_all();
+        f.set_scope(Arc::new(scope.compile()));
+        feed(&mut f, vec![tagged(9, "chatty", "now kept")]);
+        assert_eq!((f.held(), f.held_outside()), (5, 0));
+    }
+
+    /// The lines held outside the Scope after a narrowing are told per row,
+    /// to a build already made too (the Main View draws them muted); a
+    /// widening or "Drop them now" clears them.
+    #[test]
+    fn rows_held_outside_the_scope_are_told_per_row() {
+        let (mut api, _tx, _rx) = fake(100);
+        feed(&mut api, vec![tagged(1, "net", "a"), tagged(2, "chatty", "x"), "    at A.b".into(), tagged(3, "db", "b")]);
+        let mut s = LiveSpace::new("checkout".into(), Limits::default());
+        s.add(api);
+        // Lines fed straight into the file have no arrival order: read the rows in File order.
+        s.order = RowOrder::File;
+        let built = s.build(8, 2).unwrap();
+        let outside = |sp: &Space| (0..sp.len()).map(|n| sp.outside_scope(n)).collect::<Vec<_>>();
+        assert_eq!(outside(&built), vec![false; 4]);
+        let mut scope = log_core::scope::Scope::default();
+        scope.set_value("module", "chatty", log_core::filter::ValueState::Hide);
+        assert_eq!(s.set_scope(Arc::new(scope.compile())), 2);
+        // The same build tells it: a Scope change builds nothing again.
+        assert_eq!(outside(&built), vec![false, true, true, false]);
+        // A line that comes now is read under the Scope, so it is never outside it.
+        feed(&mut s.files[0], vec![tagged(4, "net", "c")]);
+        let grown = s.build(8, 2).unwrap();
+        assert_eq!(outside(&grown), vec![false, true, true, false, false]);
+        // Widened: what is held is inside again.
+        scope.show_all();
+        s.set_scope(Arc::new(scope.compile()));
+        assert_eq!(outside(&grown), vec![false; 5]);
+        // Narrowed again, then dropped: none is outside any more.
+        scope.set_value("module", "chatty", log_core::filter::ValueState::Hide);
+        s.set_scope(Arc::new(scope.compile()));
+        assert_eq!(outside(&grown).iter().filter(|o| **o).count(), 2);
+        assert_eq!(s.drop_outside(), 2);
+        assert_eq!(outside(&grown), vec![false; 5]);
+    }
+
+    /// A stack trace cut by a Scope change goes with the Parent Line read before it.
+    #[test]
+    fn a_trace_cut_by_a_scope_change_follows_its_parent() {
+        let mut f = scoped(100);
+        feed(&mut f, vec![tagged(1, "net", "a")]);
+        let mut scope = log_core::scope::Scope::default();
+        scope.set_value("module", "net", log_core::filter::ValueState::Hide);
+        f.set_scope(Arc::new(scope.compile()));
+        // The new Scope hides `net`, but the group of line 1 was kept: its trace is.
+        feed(&mut f, vec!["    at A.b".into(), tagged(2, "net", "b"), "    at C.d".into(), tagged(3, "db", "c")]);
+        assert_eq!(held_text(&f), vec![tagged(1, "net", "a"), "    at A.b".to_string(), tagged(3, "db", "c")]);
+    }
+
+    #[test]
+    fn a_space_keeps_held_lines_and_drops_them_on_request() {
+        let (mut api, _tx1, _rx1) = fake(100);
+        api.name = "api".into();
+        let (mut wrk, _tx2, _rx2) = fake(100);
+        wrk.name = "worker".into();
+        wrk.what = Follow::File("/var/log/worker.log".into());
+        feed(&mut api, vec![tagged(1, "net", "a"), tagged(2, "chatty", "x")]);
+        feed(&mut wrk, vec![tagged(3, "chatty", "y"), tagged(4, "db", "b")]);
+        let mut s = LiveSpace::new("checkout".into(), Limits::default());
+        s.add(api);
+        s.add(wrk);
+        let mut scope = log_core::scope::Scope::default();
+        scope.set_value("module", "chatty", log_core::filter::ValueState::Hide);
+        assert_eq!(s.source_kinds(), vec![SourceKind::RemoteFile]);
+        assert_eq!(s.set_scope(Arc::new(scope.compile())), 2);
+        assert_eq!(s.files.iter().map(LiveFile::held).collect::<Vec<_>>(), vec![2, 2]);
+        assert_eq!(s.drop_outside(), 2);
+        assert_eq!((s.dropped(), s.held_outside()), (2, 0));
+        let built = s.build(8, 2).unwrap();
+        assert_eq!(msgs(&built), vec!["a".to_string(), "b".to_string()]);
+        assert_eq!(s.drop_outside(), 0);
+    }
+
+    /// Widening reads the files again under the new Scope; a stream only keeps new lines.
+    #[test]
+    fn widening_reads_files_again_and_streams_only_keep_new_lines() {
+        let mut scope = log_core::scope::Scope::default();
+        scope.set_value("module", "chatty", log_core::filter::ValueState::Hide);
+        let hide = Arc::new(scope.compile());
+        let mut file = scoped(100);
+        file.name = "app.log".into();
+        feed(&mut file, vec![tagged(1, "net", "a"), tagged(2, "chatty", "x")]);
+        let (_tx, events) = async_channel::unbounded();
+        let (commands, _rx) = async_channel::unbounded();
+        let mut logcat = LiveFile::new("logcat".into(), "phone".into(), Follow::Logcat(Default::default()), SourceHandle { events, commands }, IndexOptions::default(), 100);
+        logcat.set_scope(hide.clone());
+        feed(&mut logcat, vec![tagged(3, "net", "b"), tagged(4, "chatty", "y")]);
+        assert_eq!((file.dropped(), logcat.dropped()), (1, 1));
+        let mut s = LiveSpace::new("checkout".into(), Limits::default());
+        s.add(file);
+        s.add(logcat);
+        scope.show_all();
+        let (new_tx, new_events) = async_channel::unbounded();
+        let (new_commands, new_rx) = async_channel::unbounded();
+        let mut handle = Some(SourceHandle { events: new_events, commands: new_commands });
+        let again = s.widen_scope(Arc::new(scope.compile()), |f| {
+            assert!(f.is_rereadable(), "a stream is not asked");
+            handle.take()
+        });
+        assert_eq!(again, 1);
+        // The file starts again on the new source and takes its lines under the wide Scope.
+        assert_eq!(s.files[0].held(), 0);
+        assert_eq!(s.files[0].dropped(), 0);
+        assert_eq!(new_rx.try_recv().ok(), None);
+        new_tx.try_send(SourceEvent::Tail { lines: vec![tagged(1, "net", "a"), tagged(2, "chatty", "x")], generation: 0, bytes: vec![], end_offset: 0 }).unwrap();
+        new_events_next(&mut s, 0);
+        assert_eq!(held_text(&s.files[0]), vec![tagged(1, "net", "a"), tagged(2, "chatty", "x")]);
+        // The stream keeps what it held, drops nothing more, and does not come back for `y`.
+        assert_eq!((s.files[1].held(), s.files[1].dropped()), (1, 1));
+        feed(&mut s.files[1], vec![tagged(5, "chatty", "later")]);
+        assert_eq!((s.files[1].held(), s.files[1].dropped()), (2, 1));
+    }
+
+    /// Narrowing is the same for every kind of source: the lines held stay,
+    /// those outside are counted, and "Drop them now" drops them.
+    #[test]
+    fn narrowing_holds_then_drops_in_a_stream_as_in_a_file() {
+        let mut scope = log_core::scope::Scope::default();
+        scope.set_value("module", "chatty", log_core::filter::ValueState::Hide);
+        let hide = Arc::new(scope.compile());
+        let (mut file, _tx, _rx) = fake(100);
+        let (_tx2, events) = async_channel::unbounded();
+        let (commands, _rx2) = async_channel::unbounded();
+        let mut logcat = LiveFile::new("logcat".into(), "phone".into(), Follow::Logcat(Default::default()), SourceHandle { events, commands }, IndexOptions::default(), 100);
+        for f in [&mut file, &mut logcat] {
+            feed(f, vec![tagged(1, "net", "a"), tagged(2, "chatty", "x"), "    at A.b".into(), tagged(3, "db", "b")]);
+            f.set_scope(hide.clone());
+            assert_eq!((f.held(), f.held_outside(), f.dropped()), (4, 2, 0), "{:?}", f.source_kind());
+            assert_eq!(f.drop_outside(), 2);
+            assert_eq!(held_text(f), vec![tagged(1, "net", "a"), tagged(3, "db", "b")]);
+        }
+        assert!(file.is_rereadable() && !logcat.is_rereadable());
+    }
+
+    /// Takes the one event waiting on the new source of file `i` and applies it.
+    fn new_events_next(s: &mut LiveSpace, i: usize) {
+        let ev = s.files[i].handle.events.try_recv().unwrap();
+        s.files[i].apply(ev, &Limits::default());
+    }
+
+    /// A batch of older lines shorter than asked still says the file's first
+    /// line was reached, whatever the Scope kept of it.
+    #[test]
+    fn a_backfill_the_scope_thins_still_tells_the_start_was_reached() {
+        let mut f = scoped(100);
+        feed(&mut f, vec![tagged(30, "net", "new")]);
+        f.older_left = true;
+        let older: Vec<String> = (0..4).map(|i| tagged(i, "chatty", "old")).chain([tagged(5, "net", "kept")]).collect();
+        f.apply(SourceEvent::Backfill { lines: older, generation: 0, bytes: vec![] }, &Limits::default());
+        assert_eq!(held_text(&f), vec![tagged(5, "net", "kept"), tagged(30, "net", "new")]);
+        assert!(!f.older_left, "5 lines read, 99 asked: the start of the file");
+        assert_eq!(f.dropped(), 4);
+    }
+
     fn msgs(sp: &Space) -> Vec<String> {
         sp.parsed(0, sp.len()).iter().map(|r| r.message().to_string()).collect()
     }
@@ -2485,6 +3156,28 @@ mod tests {
         tx.try_send(SourceEvent::Append { lines: lines(6, 7), bytes: vec![], streams: None, arrival_ms: None }).unwrap();
         s.pump();
         assert_eq!(msgs(&s.build(8, 2).unwrap()), vec!["api line 6"]);
+    }
+
+    /// Lines the Scope does not keep are neither stored nor counted as waiting while Paused
+    /// (openspec `main-view-scope` 6.4), and what waited is not judged again on Resume.
+    #[test]
+    fn paused_lines_the_scope_drops_do_not_wait_and_are_not_counted() {
+        let (f, tx, _rx) = fake(100);
+        let mut s = LiveSpace::new("prod-2".into(), Limits::default());
+        s.add(f);
+        let mut scope = log_core::scope::Scope::default();
+        scope.set_value("module", "chatty", log_core::filter::ValueState::Hide);
+        s.set_scope(Arc::new(scope.compile()));
+        s.pause();
+        tx.try_send(SourceEvent::Append { lines: vec![tagged(1, "net", "a"), tagged(2, "chatty", "noise"), "    at A.b".into(), tagged(3, "db", "b")], bytes: vec![], streams: None, arrival_ms: None }).unwrap();
+        s.pump();
+        // The chatty line and its trace do not wait; they count as dropped.
+        assert_eq!(s.waiting(), 2);
+        assert_eq!(s.files[0].dropped(), 2);
+        s.resume();
+        s.pump();
+        assert_eq!((s.files[0].held(), s.files[0].dropped()), (2, 2), "not judged a second time");
+        assert_eq!(held_text(&s.files[0]), vec![tagged(1, "net", "a"), tagged(3, "db", "b")]);
     }
 
     #[test]
@@ -3503,5 +4196,92 @@ mod tests {
         tx.try_send(SourceEvent::CommandChanged { from: "a".into(), to: "b".into() }).unwrap();
         s.pump();
         assert!(s.files[0].breaks.is_empty());
+    }
+
+    #[test]
+    fn a_log_terminals_runs_leave_breaks_in_their_own_words() {
+        let (f, tx, _rx) = fake(100);
+        let mut s = LiveSpace::new("This Mac".into(), Limits::default());
+        s.add(f);
+        let marker = |text: &str, starts_generation| SourceEvent::Marker { text: text.into(), starts_generation };
+        tx.try_send(marker("▶ docker logs -f api · ~/app", true)).unwrap();
+        tx.try_send(SourceEvent::Append { lines: vec!["a1".into(), "a2".into()], bytes: vec![], streams: None, arrival_ms: Some(0) }).unwrap();
+        tx.try_send(marker("stopped · exit 130", false)).unwrap();
+        tx.try_send(marker("▶ docker logs -f worker · ~/app", true)).unwrap();
+        tx.try_send(SourceEvent::Append { lines: vec!["w1".into()], bytes: vec![], streams: None, arrival_ms: Some(1) }).unwrap();
+        s.pump();
+        let breaks = &s.files[0].breaks;
+        assert_eq!(breaks.get(&0).map(String::as_str), Some("▶ docker logs -f api · ~/app"), "{breaks:?}");
+        // The end of one Run and the start of the next sit on one Break, above the new lines.
+        assert_eq!(breaks.get(&2).map(String::as_str), Some("stopped · exit 130 · ▶ docker logs -f worker · ~/app"), "{breaks:?}");
+        assert_eq!(s.files[0].held(), 3);
+    }
+
+    #[test]
+    fn whole_runs_go_to_the_next_break() {
+        let breaks: BTreeMap<usize, String> = [(0, "a".to_string()), (5, "b".to_string()), (10, "c".to_string())].into();
+        // 3 lines over: the first Run (5 lines) goes whole.
+        assert_eq!(whole_runs(&breaks, 3, 15), 5);
+        // Exactly at a Break: that many.
+        assert_eq!(whole_runs(&breaks, 5, 15), 5);
+        // Past the last Break: the Run that runs now is all that is left, so just what is over.
+        assert_eq!(whole_runs(&breaks, 12, 15), 12);
+        // No Breaks: just what is over.
+        assert_eq!(whole_runs(&BTreeMap::new(), 4, 15), 4);
+    }
+
+    #[test]
+    fn a_log_terminal_keeps_whole_runs_in_its_live_window() {
+        let (tx, events) = async_channel::unbounded();
+        let (commands, _rx) = async_channel::unbounded();
+        let f = LiveFile::new("Terminal".into(), "This computer".into(), Follow::Terminal, SourceHandle { events, commands }, IndexOptions::default(), 10);
+        let mut s = LiveSpace::new("Terminal".into(), Limits { window: 10, step: 10, full: 100 });
+        s.add(f);
+        let marker = |text: &str| SourceEvent::Marker { text: text.into(), starts_generation: true };
+        let append = |from: usize, to: usize| SourceEvent::Append { lines: (from..to).map(|i| format!("l{i}")).collect(), bytes: vec![], streams: None, arrival_ms: Some(0) };
+        // Three Runs of five lines: 15 held is past the window (10 and a tenth).
+        tx.try_send(marker("▶ one")).unwrap();
+        tx.try_send(append(0, 5)).unwrap();
+        tx.try_send(marker("▶ two")).unwrap();
+        tx.try_send(append(5, 10)).unwrap();
+        tx.try_send(marker("▶ three")).unwrap();
+        tx.try_send(append(10, 15)).unwrap();
+        s.pump();
+        let breaks: Vec<(usize, &str)> = s.files[0].breaks.iter().map(|(at, t)| (*at, t.as_str())).collect();
+        assert_eq!(breaks.len(), 2, "the first Run left whole, with its Break: {breaks:?}");
+        assert!(breaks[0].0 == 0 && breaks[0].1.contains("two") && breaks[1].0 == 5 && breaks[1].1.contains("three"), "{breaks:?}");
+        assert_eq!(s.files[0].held(), 10);
+    }
+
+    #[test]
+    fn clear_on_a_log_terminal_can_be_put_back_below_what_was_written_since() {
+        let (tx, events) = async_channel::unbounded();
+        let (commands, _rx) = async_channel::unbounded();
+        let f = LiveFile::new("Terminal".into(), "This computer".into(), Follow::Terminal, SourceHandle { events, commands }, IndexOptions::default(), 100);
+        let mut s = LiveSpace::new("Terminal".into(), Limits { window: 100, step: 10, full: 1000 });
+        s.add(f);
+        let marker = |text: &str| SourceEvent::Marker { text: text.into(), starts_generation: true };
+        let append = |lines: &[&str]| SourceEvent::Append { lines: lines.iter().map(|l| l.to_string()).collect(), bytes: vec![], streams: None, arrival_ms: Some(0) };
+        tx.try_send(marker("▶ one")).unwrap();
+        tx.try_send(append(&["a1", "a2", "a3"])).unwrap();
+        s.pump();
+        let kept = s.text_to_keep();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(s.clear(), 3);
+        assert_eq!(s.files[0].held(), 0);
+        // The command that still runs writes on.
+        tx.try_send(append(&["b1", "b2"])).unwrap();
+        s.pump();
+        assert_eq!(s.files[0].held(), 2);
+        assert_eq!(s.put_back(&kept), 3);
+        assert_eq!(s.files[0].held(), 5);
+        let text = String::from_utf8(s.files[0].bytes()).unwrap();
+        assert!(text.contains("a1") && text.find("a3").unwrap() < text.find("b1").unwrap(), "{text:?}");
+        assert_eq!(s.files[0].breaks.get(&0).map(String::as_str), Some("▶ one"), "{:?}", s.files[0].breaks);
+        // Nothing to put back for a file that is not a Log Terminal.
+        let (f2, _tx2, _rx2) = fake(100);
+        let mut s2 = LiveSpace::new("api".into(), Limits::default());
+        s2.add(f2);
+        assert!(s2.text_to_keep().is_empty());
     }
 }

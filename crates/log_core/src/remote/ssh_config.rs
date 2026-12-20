@@ -5,7 +5,7 @@
 
 use crate::glob::{Glob, is_glob};
 use crate::local_path::{PathStyle, is_absolute, join_like, split_last};
-use super::server::{AgentSocket, AuthMethod, MAX_JUMPS, Origin, Server, ServerStore};
+use super::server::{AgentSocket, AuthMethod, Forward, ForwardKind, KEEPALIVE_MISSED_RANGE, KEEPALIVE_SECS_RANGE, MAX_JUMPS, Origin, Route, Server, ServerStore};
 use std::collections::{HashMap, HashSet};
 
 pub use super::ssh_import::{FieldChange, ImportReport, RefreshRow, apply_changes, apply_import, changes_for, refresh};
@@ -76,8 +76,22 @@ struct ConfigHost {
     identity_files: Vec<String>,
     identity_agent: Option<String>,
     proxy_jump: Option<String>,
+    /// `ProxyCommand` as written (`none` is `Some("none")`).
+    proxy_command: Option<String>,
+    /// Which of `ProxyJump` and `ProxyCommand` the file has first: that one is used, as OpenSSH.
+    proxy_first: Option<ProxyFirst>,
+    server_alive_interval: Option<String>,
+    server_alive_count_max: Option<String>,
+    /// `LocalForward`, `RemoteForward` and `DynamicForward` lines, in file order.
+    forwards: Vec<Forward>,
     /// Options that matter for connecting and are not supported.
     unsupported: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ProxyFirst {
+    Jump,
+    Command,
 }
 
 /// Something in the file that is left out, for the "Skipped" list.
@@ -115,6 +129,11 @@ fn tokenize_line(line: &str) -> Option<(String, Vec<String>)> {
     let mut rest = line[key_end..].trim_start();
     if let Some(after) = rest.strip_prefix('=') {
         rest = after.trim_start();
+    }
+    // ProxyCommand is the rest of the line as written, quotes and all (OpenSSH runs it in a shell).
+    if key == "proxycommand" {
+        let command = rest.trim();
+        return Some((key, if command.is_empty() { Vec::new() } else { vec![command.to_string()] }));
     }
     let mut values = Vec::new();
     let mut chars = rest.chars().peekable();
@@ -211,12 +230,11 @@ fn is_pattern(name: &str) -> bool {
 
 /// Options that decide how a connection is made and that this app does not
 /// support.
-const UNSUPPORTED_OPTIONS: [(&str, &str); 5] = [
-    ("proxycommand", "ProxyCommand"),
-    ("localforward", "LocalForward"),
-    ("remoteforward", "RemoteForward"),
-    ("dynamicforward", "DynamicForward"),
+const UNSUPPORTED_OPTIONS: [(&str, &str); 4] = [
+    ("forwardx11", "ForwardX11"),
+    ("forwardagent", "ForwardAgent"),
     ("certificatefile", "CertificateFile"),
+    ("proxyusefdpass", "ProxyUseFdpass"),
 ];
 
 /// Read the config at `~/.ssh/config`; `None` when there is no such file.
@@ -274,12 +292,33 @@ fn resolve_host(items: &[Item], env: &Env, alias: &str) -> ConfigHost {
                     "user" if seen.insert("user") => host.user = Some(value),
                     "port" if seen.insert("port") => host.port = value.trim().parse().ok(),
                     "identityagent" if seen.insert("identityagent") => host.identity_agent = Some(value),
-                    "proxyjump" if seen.insert("proxyjump") => host.proxy_jump = Some(value),
+                    "proxyjump" if seen.insert("proxyjump") => {
+                        host.proxy_jump = Some(value);
+                        host.proxy_first.get_or_insert(ProxyFirst::Jump);
+                    }
+                    "proxycommand" if seen.insert("proxycommand") => {
+                        host.proxy_command = Some(value);
+                        host.proxy_first.get_or_insert(ProxyFirst::Command);
+                    }
+                    "serveraliveinterval" if seen.insert("serveraliveinterval") => host.server_alive_interval = Some(value),
+                    "serveralivecountmax" if seen.insert("serveralivecountmax") => host.server_alive_count_max = Some(value),
+                    "localforward" | "remoteforward" | "dynamicforward" => {
+                        let kind = match key.as_str() {
+                            "localforward" => ForwardKind::Local,
+                            "remoteforward" => ForwardKind::Remote,
+                            _ => ForwardKind::Dynamic,
+                        };
+                        if let Some(f) = parse_forward(kind, values) {
+                            host.forwards.push(f);
+                        }
+                    }
                     "identityfile" => {
                         if let Some(first) = values.first() {
                             host.identity_files.push(first.clone());
                         }
                     }
+                    // `ForwardX11 no` and `ForwardAgent no` ask for nothing.
+                    "forwardx11" | "forwardagent" if value.eq_ignore_ascii_case("no") => {}
                     other => {
                         if let Some((_, shown)) = UNSUPPORTED_OPTIONS.iter().find(|(k, _)| *k == other)
                             && !host.unsupported.iter().any(|u| u == shown)
@@ -291,6 +330,12 @@ fn resolve_host(items: &[Item], env: &Env, alias: &str) -> ConfigHost {
             }
             Item::Option { .. } => {}
         }
+    }
+    // One way to the host: the first of ProxyJump and ProxyCommand in the file.
+    match host.proxy_first {
+        Some(ProxyFirst::Jump) => host.proxy_command = None,
+        Some(ProxyFirst::Command) => host.proxy_jump = None,
+        None => {}
     }
     // Tokens and `~`, once the values are known.
     let remote_host = host.host_name.as_deref().map(|h| expand_tokens(h, alias, alias, &host.user, env));
@@ -307,6 +352,36 @@ fn resolve_host(items: &[Item], env: &Env, alias: &str) -> ConfigHost {
         .as_deref()
         .map(|a| tilde(&expand_tokens(a, alias, &host_for_tokens, &user, env), env));
     host
+}
+
+/// `[bind:]port host:hostport` (Local, Remote) or `[bind:]port` (Dynamic), as a rule. `[::1]:8080`
+/// is a bind address with a port; a bare port listens on the kind's usual address.
+fn parse_forward(kind: ForwardKind, values: &[String]) -> Option<Forward> {
+    fn split_port(spec: &str) -> Option<(String, u16)> {
+        let spec = spec.trim();
+        match spec.rsplit_once(':') {
+            Some((addr, port)) => Some((addr.trim_matches(['[', ']']).to_string(), port.parse().ok()?)),
+            None => Some((String::new(), spec.parse().ok()?)),
+        }
+    }
+    let mut f = Forward::new(kind);
+    let (addr, port) = split_port(values.first()?)?;
+    f.bind_port = port;
+    if !addr.is_empty() && addr != "*" {
+        f.bind_addr = addr;
+    } else if addr == "*" {
+        f.bind_addr = "0.0.0.0".into();
+    }
+    if kind.has_destination() {
+        let dest = values.get(1)?;
+        let (host, dest_port) = split_port(dest)?;
+        if host.is_empty() {
+            return None;
+        }
+        f.dest_host = host;
+        f.dest_port = dest_port;
+    }
+    Some(f)
 }
 
 /// `~` and `~/…` as the home folder.
@@ -357,6 +432,26 @@ pub struct Candidate {
     pub(crate) hops: Vec<Hop>,
     /// Ticked when the dialog opens.
     checked: bool,
+    /// The `ProxyCommand` this Host runs on this computer (not `none`): its row is not ticked
+    /// until the user ticks it, and then the Device is imported with it as its Proxy command.
+    pub proxy_command: Option<String>,
+}
+
+impl Candidate {
+    /// Whether the dialog ticks this row when it opens (and "Import N hosts" takes it).
+    pub fn ticked(&self) -> bool {
+        self.checked
+    }
+
+    /// The row's note for a `ProxyCommand`: what runs on this computer if it is ticked.
+    pub fn runs_note(&self) -> Option<String> {
+        self.proxy_command.as_ref().map(|c| format!("Runs on this computer: {c}"))
+    }
+
+    /// The notes of the row (warnings, with the ProxyCommand's among them).
+    pub fn notes(&self) -> &[String] {
+        &self.warnings
+    }
 }
 
 /// One Jump Server in a chain to import.
@@ -478,22 +573,62 @@ fn candidate(
     );
     server.port = host.port.unwrap_or(22);
     server.origin = Some(Origin::SshConfig { alias: host.alias.clone() });
-    let proxy_command = host.unsupported.iter().any(|u| u == "ProxyCommand");
+    let command = host.proxy_command.as_deref().filter(|c| !c.eq_ignore_ascii_case("none")).map(str::to_string);
     for option in &host.unsupported {
         warnings.push(format!("{option} is not supported"));
     }
-    let (hops, error) = match resolve_hops(host, by_alias, env, store) {
+    let (hops, mut error) = match resolve_hops(host, by_alias, env, store) {
         Ok(hops) => (hops, None),
         Err(e) => (Vec::new(), Some(e)),
     };
+    // A ProxyCommand is shown, never ticked by itself, and runs on this computer when it is.
+    if let Some(command) = &command {
+        match super::proxy_command::check_tokens(command) {
+            Ok(()) => {
+                warnings.push(format!("Runs on this computer: {command}"));
+                server.route = Route::Command(command.clone());
+            }
+            Err(token) => error = error.or(Some(format!("The ProxyCommand has {token}, which is not a token of the Proxy command (%h %p %r %n %%)"))),
+        }
+    }
+    // Keepalive: kept inside what the form allows, with a note when it was moved.
+    if let Some(text) = &host.server_alive_interval {
+        let wanted: i64 = text.trim().parse().unwrap_or(-1);
+        let kept = if wanted == 0 { super::server::DEFAULT_KEEPALIVE_SECS } else { wanted.clamp(*KEEPALIVE_SECS_RANGE.start() as i64, *KEEPALIVE_SECS_RANGE.end() as i64) as u32 };
+        if wanted < 0 {
+            warnings.push(format!("ServerAliveInterval {text} is not a number; kept {} s", server.keepalive_interval_secs));
+        } else {
+            if i64::from(kept) != wanted {
+                warnings.push(format!("ServerAliveInterval {wanted} kept as {kept} s"));
+            }
+            server.keepalive_interval_secs = kept;
+        }
+    }
+    if let Some(text) = &host.server_alive_count_max {
+        let wanted: i64 = text.trim().parse().unwrap_or(-1);
+        if wanted < 0 {
+            warnings.push(format!("ServerAliveCountMax {text} is not a number; kept {}", server.keepalive_max_missed));
+        } else {
+            let kept = wanted.clamp(*KEEPALIVE_MISSED_RANGE.start() as i64, *KEEPALIVE_MISSED_RANGE.end() as i64) as u32;
+            if i64::from(kept) != wanted {
+                warnings.push(format!("ServerAliveCountMax {wanted} kept as {kept}"));
+            }
+            server.keepalive_max_missed = kept;
+        }
+    }
+    // Port Forward rules, off.
+    server.forwards = host.forwards.clone();
+    for (i, f) in server.forwards.iter_mut().enumerate() {
+        f.id = format!("f{}", i + 1);
+    }
     let name_taken = store
         .by_name(&host.alias)
         .is_some_and(|s| s.origin != Some(Origin::SshConfig { alias: host.alias.clone() }));
     if name_taken {
         warnings.push("Name already used".into());
     }
-    let checked = !proxy_command && !name_taken && error.is_none();
-    Candidate { alias: host.alias.clone(), name: host.alias.clone(), server, warnings, error, name_taken, hops, checked }
+    let checked = command.is_none() && !name_taken && error.is_none();
+    Candidate { alias: host.alias.clone(), name: host.alias.clone(), server, warnings, error, name_taken, hops, checked, proxy_command: command }
 }
 
 /// The chain of a `ProxyJump`, outermost first.
@@ -786,8 +921,10 @@ mod tests {
 
     #[test]
     fn unsupported_options_are_named() {
-        let (parsed, _) = parse("Host legacy\n  ProxyCommand ssh -W %h:%p gw\n  LocalForward 8080 localhost:80\n", &[]);
-        assert_eq!(host(&parsed, "legacy").unsupported, vec!["ProxyCommand", "LocalForward"]);
+        let (parsed, _) = parse("Host legacy\n  ForwardX11 yes\n  ForwardAgent yes\n  CertificateFile ~/.ssh/c\n  ProxyUseFdpass yes\n  ForwardX11Trusted no\n", &[]);
+        assert_eq!(host(&parsed, "legacy").unsupported, vec!["ForwardX11", "ForwardAgent", "CertificateFile", "ProxyUseFdpass"]);
+        let (parsed, _) = parse("Host quiet\n  ForwardX11 no\n  ForwardAgent no\n", &[]);
+        assert!(host(&parsed, "quiet").unsupported.is_empty(), "`no` asks for nothing");
     }
 
     fn list(config: &str, extra: &[(&str, &str)], store: &ServerStore) -> Vec<Candidate> {
@@ -851,11 +988,79 @@ mod tests {
     }
 
     #[test]
-    fn proxy_command_is_not_ticked() {
+    fn proxy_command_is_not_ticked_and_shows_its_command() {
         let all = list("Host legacy\n  ProxyCommand ssh -W %h:%p gw\n", &[], &ServerStore::default());
         let legacy = find(&all, "legacy");
-        assert!(!legacy.checked);
-        assert_eq!(legacy.warnings, vec!["ProxyCommand is not supported"]);
+        assert!(!legacy.ticked());
+        assert_eq!(legacy.warnings, vec!["Runs on this computer: ssh -W %h:%p gw"]);
+        assert_eq!(legacy.runs_note().as_deref(), Some("Runs on this computer: ssh -W %h:%p gw"));
+        assert_eq!(legacy.server.route, Route::Command("ssh -W %h:%p gw".into()), "ticked, it imports with the command");
+    }
+
+    #[test]
+    fn ticking_the_proxy_command_row_imports_the_command_and_the_rules() {
+        let mut store = ServerStore::default();
+        let all = list("Host legacy\n  ProxyCommand ssh -W %h:%p gw\n  LocalForward 8080 db:5432\nHost plain\n  HostName p\n", &[], &store);
+        // What the invitation's "Import N hosts" picks: the ticked rows only.
+        let ticked: Vec<String> = all.iter().filter(|c| c.ticked()).map(|c| c.alias.clone()).collect();
+        assert_eq!(ticked, ["plain"]);
+        let report = apply_import(&mut store, &all, &["legacy".to_string()], None);
+        assert_eq!(report.created, ["legacy"]);
+        let legacy = store.by_name("legacy").unwrap();
+        assert_eq!(legacy.route, Route::Command("ssh -W %h:%p gw".into()));
+        assert_eq!(legacy.forwards.len(), 1);
+    }
+
+    #[test]
+    fn proxy_command_keeps_its_quotes_and_none_is_direct() {
+        let all = list("Host a\n  ProxyCommand sh -c \"nc %h %p\"\nHost b\n  ProxyCommand none\n", &[], &ServerStore::default());
+        assert_eq!(find(&all, "a").server.route, Route::Command("sh -c \"nc %h %p\"".into()));
+        let b = find(&all, "b");
+        assert_eq!(b.server.route, Route::Direct);
+        assert!(b.ticked() && b.proxy_command.is_none());
+    }
+
+    #[test]
+    fn the_first_of_proxyjump_and_proxycommand_wins() {
+        let all = list("Host jump\n  HostName j\nHost a\n  ProxyJump jump\n  ProxyCommand nc %h %p\nHost b\n  ProxyCommand nc %h %p\n  ProxyJump jump\n", &[], &ServerStore::default());
+        let a = find(&all, "a");
+        assert_eq!((a.hops.len(), a.proxy_command.clone()), (1, None));
+        let b = find(&all, "b");
+        assert_eq!((b.hops.len(), b.proxy_command.as_deref()), (0, Some("nc %h %p")));
+    }
+
+    #[test]
+    fn a_proxy_command_with_a_token_of_its_own_is_not_importable() {
+        let all = list("Host a\n  ProxyCommand nc %h %u\n", &[], &ServerStore::default());
+        let a = find(&all, "a");
+        assert!(a.error.as_deref().unwrap().contains("%u"), "{:?}", a.error);
+    }
+
+    #[test]
+    fn keepalive_and_forwards_are_mapped() {
+        let all = list(
+            "Host web1\n  ServerAliveInterval 20\n  ServerAliveCountMax 5\n  LocalForward 8080 db.internal:5432\n  RemoteForward 9000 localhost:3000\n  DynamicForward 1080\n  LocalForward [::1]:8081 h:80\n",
+            &[],
+            &ServerStore::default(),
+        );
+        let web1 = find(&all, "web1");
+        assert_eq!((web1.server.keepalive_interval_secs, web1.server.keepalive_max_missed), (20, 5));
+        assert!(web1.warnings.is_empty(), "{:?}", web1.warnings);
+        let summaries: Vec<String> = web1.server.forwards.iter().map(Forward::summary).collect();
+        assert_eq!(summaries, ["L 127.0.0.1:8080 \u{2192} db.internal:5432", "R :9000 \u{2192} localhost:3000", "D 127.0.0.1:1080", "L ::1:8081 \u{2192} h:80"]);
+        assert!(web1.ticked(), "forwards ask nothing of the user: ticked, and off until switched on");
+    }
+
+    #[test]
+    fn keepalive_outside_the_form_is_moved_with_a_note() {
+        let all = list("Host a\n  ServerAliveInterval 0\n  ServerAliveCountMax 99\nHost b\n  ServerAliveInterval 2\n  ServerAliveInterval 9\nHost c\n  ServerAliveInterval 1000\n", &[], &ServerStore::default());
+        let a = find(&all, "a");
+        assert_eq!((a.server.keepalive_interval_secs, a.server.keepalive_max_missed), (30, 10));
+        assert_eq!(a.warnings, vec!["ServerAliveInterval 0 kept as 30 s", "ServerAliveCountMax 99 kept as 10"], "0 (off) becomes the default, with a note");
+        let b = find(&all, "b");
+        assert_eq!(b.server.keepalive_interval_secs, 5, "the first value wins, then it is clamped");
+        assert_eq!(b.warnings, vec!["ServerAliveInterval 2 kept as 5 s"]);
+        assert_eq!(find(&all, "c").server.keepalive_interval_secs, 300);
     }
 
     #[test]

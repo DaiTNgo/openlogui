@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, UNIX_EPOCH};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
+use super::wire::AdbStream;
 
 use super::wire::{AdbError, AdbServer};
 
@@ -160,7 +160,7 @@ struct Dent {
 
 /// A connection in the `sync:` service.
 struct SyncConn {
-    stream: TcpStream,
+    stream: AdbStream,
 }
 
 impl SyncConn {
@@ -321,7 +321,7 @@ enum Reply {
 }
 
 /// Reads until `buf` holds `n` bytes.
-async fn fill(stream: &mut TcpStream, buf: &mut Vec<u8>, n: usize) -> Result<(), AdbError> {
+async fn fill(stream: &mut AdbStream, buf: &mut Vec<u8>, n: usize) -> Result<(), AdbError> {
     let mut tmp = [0u8; 1024];
     while buf.len() < n {
         let k = stream.read(&mut tmp).await.map_err(io)?;
@@ -334,7 +334,7 @@ async fn fill(stream: &mut TcpStream, buf: &mut Vec<u8>, n: usize) -> Result<(),
 }
 
 /// OKAY or FAIL with its message; `buf` is what was already read of it.
-async fn read_reply(stream: &mut TcpStream, mut buf: Vec<u8>) -> Result<Reply, AdbError> {
+async fn read_reply(stream: &mut AdbStream, mut buf: Vec<u8>) -> Result<Reply, AdbError> {
     fill(stream, &mut buf, 8).await?;
     let n = le32(&buf[4..8]) as usize;
     match &tag(&buf) {
@@ -433,7 +433,7 @@ pub async fn push(
 /// permission): when something is already waiting, that is the end.
 async fn early_fail(conn: &mut SyncConn) -> Result<(), String> {
     let mut peek = [0u8; 512];
-    match conn.stream.try_read(&mut peek) {
+    match tokio::time::timeout(std::time::Duration::ZERO, conn.stream.read(&mut peek)).await.unwrap_or_else(|_| Err(std::io::ErrorKind::WouldBlock.into())) {
         Ok(0) => Err(AdbError::Io("closed by the device".to_string()).to_string()),
         Ok(n) => match read_reply(&mut conn.stream, peek[..n].to_vec()).await {
             Ok(Reply::Fail(m)) => Err(m),

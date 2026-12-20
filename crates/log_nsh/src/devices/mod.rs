@@ -8,14 +8,17 @@
 //! in a signal (reply channels, the Shell's input, its output so far, the
 //! Terminal) is in a thread-local [`Side`] per Device.
 
+pub mod adb_server_ui;
 pub mod adb_tab;
 pub mod add_dialog;
 pub mod browser;
+pub mod bugreport;
 pub mod cmds;
 pub mod dock;
 pub mod edit;
 pub mod files;
 pub mod files_view;
+pub mod forwards;
 mod form_index;
 mod jump_new;
 pub mod settings;
@@ -230,6 +233,14 @@ pub struct Rt {
     pub browser: browser::BrowserRt,
     /// An ADB Device: its Logcat and command as chosen in its tab.
     pub adb: adb_tab::AdbRt,
+    /// Take bug report: Some while one is being taken or downloaded.
+    pub bug: Option<bugreport::Bug>,
+    /// Port Forward rules that are on, and what each is doing (read from the manager).
+    pub rules: Vec<(String, log_core::remote::RuleState)>,
+    /// Rules switched on that wait for the connection.
+    pub rules_pending: Vec<String>,
+    /// Why a rule is off (a port in use, a connection that failed), until it is switched on again.
+    pub rules_error: BTreeMap<String, String>,
 }
 
 impl Rt {
@@ -368,8 +379,6 @@ pub struct Devs {
     pub form_error: Signal<Option<FormError>>,
     /// The Device just added: its row in the dock shows an accent for a moment.
     pub just_added: Signal<Option<String>>,
-    /// The "Follow output of a program…" card of This Computer's row (`this_computer`).
-    pub prog: crate::this_computer::Prog,
     /// The "Follow a browser…" card (`follow_browser`).
     pub fb: crate::follow_browser::Fb,
     /// The Device whose Files list was the last thing pressed: its keys act.
@@ -392,7 +401,6 @@ impl Devs {
             adding: signal(None),
             form_error: signal(None),
             just_added: signal(None),
-            prog: crate::this_computer::Prog::new(),
             fb: crate::follow_browser::Fb::new(),
             list_on: signal(None),
         }
@@ -605,6 +613,7 @@ fn conn_event(w: Ws, name: &str, ev: ConnEvent, shell: bool, was_lost: bool) -> 
         }
         ConnEvent::Failed(e) => {
             log::warn!("connect failed: Device {name}: {e}");
+            forwards::connect_failed(w, name, &e);
             if devs.rt_of(name).conn == Conn::Lost {
                 devs.update(name, |rt| {
                     rt.retries += 1;
@@ -642,6 +651,8 @@ fn connected(w: Ws, name: &str, ms: Option<u64>, shell: bool, was_lost: bool) {
         rt.retries = 0;
         rt.lost_at.clear();
     });
+    // Port forwards switched on while it connected open now.
+    forwards::open_pending(w, name);
     // A Device whose connection is lost on its own (ADB: the device left
     // adb's list) says so; an SSH one is lost when its Shell ends.
     if let Some(d) = devs.get(name) {
@@ -709,6 +720,14 @@ pub fn disconnect(w: Ws, name: &str) {
     if w.dev.rt.with_untracked(|m| m.get(name).is_some_and(|r| r.conn != Conn::Off)) {
         log::info!("device {name}: disconnected");
     }
+    // Disconnect turns every Port Forward rule of the Device off.
+    forwards::all_off(w, name);
+    disconnect_connection(w, name);
+}
+
+/// [`disconnect`] without the Port Forward rules: the tab was closed, and a rule that is on keeps
+/// the Device connected ([`release`] sees it).
+fn disconnect_connection(w: Ws, name: &str) {
     // Files being edited stop being watched; what was not uploaded is kept.
     edit::end_device(w, name);
     let (shell, ask, key) = side(name, |s| {
@@ -750,7 +769,10 @@ pub fn disconnect(w: Ws, name: &str) {
 /// questions waiting and the Shell's output all go; opened again, the tab
 /// starts afresh (on its Settings, or connecting on a double click).
 pub fn tab_closed(w: Ws, name: &str) {
-    disconnect(w, name);
+    if w.dev.rt_with(name, |rt| rt.conn != Conn::Off) {
+        log::info!("device {name}: tab closed");
+    }
+    disconnect_connection(w, name);
     // `leaving` and the generations stay: a connect or Shell still under way is dropped.
     side(name, |s| {
         s.transcript.clear();
@@ -777,7 +799,7 @@ fn followed(w: Ws, name: &str) -> bool {
 /// the tab disconnects or closes, and when a Live Log Space closes.
 pub fn release(w: Ws, name: &str) {
     let tab_on = w.pages.with_untracked(|v| v.contains(&Page::Device(name.to_string()))) && w.dev.rt.with_untracked(|m| m.get(name).is_some_and(|r| r.conn != Conn::Off));
-    if tab_on || followed(w, name) {
+    if tab_on || followed(w, name) || forwards::holds(w, name) {
         return;
     }
     crate::activity::record("live-disconnect", "a device".to_string());
@@ -848,7 +870,8 @@ fn retry_later(w: Ws, name: &str) {
     let retries = w.dev.rt_of(name).retries;
     // An ADB device over USB waits as long as it is in use (plugged back
     // any time); over Wi-Fi, the SSH backoff for about five minutes.
-    let usb = d.kind == Kind::Adb && d.host.trim().is_empty();
+    // Through an SSH Device it is that Device's reconnect that is waited for, as over Wi-Fi.
+    let usb = d.kind == Kind::Adb && d.host.trim().is_empty() && d.adb_server.is_local();
     let limit = if d.kind == Kind::Adb && !usb { 12 } else { 5 };
     if d.asks || (!usb && retries >= limit) {
         return;
@@ -2371,13 +2394,18 @@ pub fn add_device(w: Ws) {
 /// address, Delete Device…. Nothing that connects, disconnects or opens
 /// Settings: a double click, a click and the tab's status bar do those.
 pub fn row_menu(w: Ws, name: &str, at: Point<Points>) {
-    let (a, b, c) = (name.to_string(), name.to_string(), name.to_string());
-    let items = vec![
+    let (a, b, c, e) = (name.to_string(), name.to_string(), name.to_string(), name.to_string());
+    let mut items = vec![
         MenuItem::new("Duplicate").on_select(move || duplicate(w, &a)),
         MenuItem::new("Copy address").on_select(move || copy_address(w, &b)),
-        MenuItem::separator(),
-        MenuItem::new("Delete Device…").on_select(move || w.dev.deleting.set(Some(c.clone()))),
     ];
+    // Take bug report: a connected ADB Device's; greyed with its reason while one runs.
+    if bugreport::offered(w, name) {
+        let running = bugreport::busy(w, name);
+        items.push(MenuItem::new(if running { bugreport::BUSY } else { "Take bug report" }).disabled(running).on_select(move || bugreport::take(w, &e)));
+    }
+    items.push(MenuItem::separator());
+    items.push(MenuItem::new("Delete Device…").on_select(move || w.dev.deleting.set(Some(c.clone()))));
     let _ = popup_menu_at(items, at);
 }
 

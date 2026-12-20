@@ -37,6 +37,10 @@ pub struct FakeRemote {
     follows: Mutex<Vec<FakeFollow>>,
     /// The Devices whose connection was ended ([`Remote::disconnect`]), in order.
     pub disconnected: Mutex<Vec<String>>,
+    /// The Port Forward rules on, by Device name and rule id.
+    forwards_on: Mutex<std::collections::BTreeMap<(String, String), log_core::remote::RuleState>>,
+    /// Listening ports something else uses: a rule on one of them stays off ("Port N is in use").
+    busy_ports: Mutex<std::collections::HashSet<u16>>,
     /// Each file or command followed, with the Starting Time asked, oldest first.
     pub starts: Mutex<Vec<(String, Option<String>)>>,
     /// The Devices signed in to (a host with `pw` in it asks a password the first time).
@@ -89,6 +93,11 @@ pub struct FakeRemote {
     pub probed: Mutex<Vec<Device>>,
     /// Every `address` and `code` [`Remote::pair`] was asked to pair with, oldest first.
     pub paired: Mutex<Vec<(String, String)>>,
+    /// Every adb server [`Remote::restart_adb_server`] restarted, with whether it was the verbose
+    /// restart, oldest first. Cancel in the question leaves it empty.
+    pub restarted: Mutex<Vec<(AdbHost, bool)>>,
+    /// Every adb server [`Remote::discover`] was asked about, oldest first.
+    pub discovered: Mutex<Vec<AdbHost>>,
     /// Every Device [`Remote::draft_packages`] listed the apps of, as the form held it, oldest first.
     pub listed: Mutex<Vec<Device>>,
     /// What [`Remote::probe`] says for a host (an ADB Device: its serial, or its `host:port`), set
@@ -119,6 +128,10 @@ struct FakeAdb {
     install_answers: Mutex<HashMap<String, Result<String, String>>>,
     /// Every `install` asked: the Device and the NAME of the local file, oldest first.
     installs: Mutex<Vec<(String, String)>>,
+    /// What `bug_report` answers, by Device (none set: the zip `/bugreports/bugreport-<device>.zip`).
+    bug_answers: Mutex<HashMap<String, Result<String, String>>>,
+    /// The Devices a bug report was taken on, oldest first.
+    bug_reports: Mutex<Vec<String>>,
     /// Folders adb is not let read (`Android/data`), as `list` is asked for them.
     unreadable: Mutex<std::collections::HashSet<String>>,
 }
@@ -156,6 +169,12 @@ impl FakeRemote {
 
     /// Adds a file (and its folders); one there already is written over
     /// (truncated to `content`).
+    /// A file of any bytes (a zip) on the Device.
+    pub fn put_bytes(&self, path: &str, bytes: &[u8]) {
+        self.put(path, "");
+        self.files.lock().unwrap().insert(path.to_string(), bytes.to_vec());
+    }
+
     pub fn put(&self, path: &str, content: &str) {
         self.files.lock().unwrap().insert(path.to_string(), content.as_bytes().to_vec());
         self.touch(path);
@@ -439,7 +458,7 @@ impl FakeRemote {
             Follow::File(p) => self.files.lock().unwrap().get(p).map(|b| String::from_utf8_lossy(b).lines().map(str::to_string).collect()).unwrap_or_default(),
             // A Logcat reads the fake file "logcat" (`grow("logcat", …)`).
             Follow::Logcat(_) => self.files.lock().unwrap().get(crate::live::held::LOGCAT_KEY).map(|b| String::from_utf8_lossy(b).lines().map(str::to_string).collect()).unwrap_or_default(),
-            Follow::Command(_) | Follow::Tab(_) | Follow::UrlPattern(_) => Vec::new(),
+            Follow::Command(_) | Follow::Tab(_) | Follow::UrlPattern(_) | Follow::Terminal => Vec::new(),
         };
         // A Device not signed in yet cannot be read: it says so, and reads on Reconnect.
         let (device, locked) = (d.name.clone(), d.host.contains("pw") && !self.signed.lock().unwrap().contains(&d.name));
@@ -672,6 +691,16 @@ impl FakeRemote {
 
     /// What a Test of the Device at `host` (an ADB Device: its serial, or `host:port`) says, in
     /// place of what its words say.
+    /// A listening port something else uses.
+    pub fn port_busy(&self, port: u16) {
+        self.busy_ports.lock().unwrap().insert(port);
+    }
+
+    /// What a rule is doing now (a reconnect under way, a sign-in waited for).
+    pub fn rule_is(&self, device: &str, rule_id: &str, state: log_core::remote::RuleState) {
+        self.forwards_on.lock().unwrap().insert((device.to_string(), rule_id.to_string()), state);
+    }
+
     pub fn probe_says(&self, host: &str, result: Result<String, String>) {
         self.probe_says.lock().unwrap().insert(host.to_string(), result);
     }
@@ -698,6 +727,18 @@ impl FakeRemote {
     /// (`INSTALL_FAILED_VERSION_DOWNGRADE: …`).
     pub fn set_install(&self, device: &str, answer: Result<String, String>) {
         self.adb.install_answers.lock().unwrap().insert(device.to_string(), answer);
+    }
+
+    /// What [`Remote::bug_report`] answers on `device` from now on: the path
+    /// of the zip on the Device (the default is `/bugreports/bugreport-<device>.zip`)
+    /// or the words of a failure.
+    pub fn set_bug_report(&self, device: &str, answer: Result<String, String>) {
+        self.adb.bug_answers.lock().unwrap().insert(device.to_string(), answer);
+    }
+
+    /// The Devices a bug report was started on, oldest first.
+    pub fn bug_reports(&self) -> Vec<String> {
+        self.adb.bug_reports.lock().unwrap().clone()
     }
 
     /// Every [`Remote::install`] asked so far, oldest first: the Device's
@@ -753,7 +794,20 @@ impl FakeRemote {
 }
 
 impl Remote for FakeRemote {
-    fn discover(&self) -> Option<mpsc::UnboundedReceiver<Result<Vec<log_core::adb::Found>, String>>> {
+    fn adb_status_line(&self, on: &AdbHost) -> String {
+        match on.name() {
+            Some(n) => format!("fake adb server on {n}"),
+            None => "Found /fake/platform-tools/adb · 1.0.41 · server 1.0.41 running on port 5037 · mDNS on (openscreen)".to_string(),
+        }
+    }
+
+    fn restart_adb_server(&self, on: &AdbHost, verbose: bool) -> Result<(), String> {
+        self.restarted.lock().unwrap().push((on.clone(), verbose));
+        Ok(())
+    }
+
+    fn discover(&self, on: &AdbHost) -> Option<mpsc::UnboundedReceiver<Result<Vec<log_core::adb::Found>, String>>> {
+        self.discovered.lock().unwrap().push(on.clone());
         let (tx, rx) = mpsc::unbounded_channel();
         if let Some(now) = self.adb.found.lock().unwrap().clone() {
             let _ = tx.send(now);
@@ -762,7 +816,7 @@ impl Remote for FakeRemote {
         Some(rx)
     }
 
-    fn pair(&self, addr: &str, code: &str, _sure: bool) -> Result<Paired, PairError> {
+    fn pair(&self, _on: &AdbHost, addr: &str, code: &str, _sure: bool) -> Result<Paired, PairError> {
         self.paired.lock().unwrap().push((addr.to_string(), code.to_string()));
         let host = addr.trim().rsplit_once(':').map_or(addr.trim(), |(h, _)| h).to_string();
         match self.adb.pairing.lock().unwrap().get(&host) {
@@ -882,6 +936,29 @@ impl Remote for FakeRemote {
             }
         }
         Ok(format!("Signed in as {}", d.user))
+    }
+
+    fn forward_on(&self, d: &Device, rule: &log_core::remote::server::Forward) -> Result<(), String> {
+        if let Some(why) = rule.problem() {
+            return Err(why.to_string());
+        }
+        if self.busy_ports.lock().unwrap().contains(&rule.bind_port) && rule.kind != log_core::remote::server::ForwardKind::Remote {
+            return Err(format!("Port {} is in use", rule.bind_port));
+        }
+        self.forwards_on.lock().unwrap().insert((d.name.clone(), rule.id.clone()), log_core::remote::RuleState::On);
+        Ok(())
+    }
+
+    fn forward_off(&self, d: &Device, rule_id: &str) {
+        self.forwards_on.lock().unwrap().remove(&(d.name.clone(), rule_id.to_string()));
+    }
+
+    fn forward_off_all(&self, d: &Device) {
+        self.forwards_on.lock().unwrap().retain(|(n, _), _| n != &d.name);
+    }
+
+    fn forward_states(&self, d: &Device) -> Vec<(String, log_core::remote::RuleState)> {
+        self.forwards_on.lock().unwrap().iter().filter(|((n, _), _)| n == &d.name).map(|((_, r), s)| (r.clone(), s.clone())).collect()
     }
 
     fn disconnect(&self, d: &Device) {
@@ -1111,6 +1188,38 @@ impl Remote for FakeRemote {
             }
         }
         self.adb.install_answers.lock().unwrap().get(&d.name).cloned().unwrap_or_else(|| Ok("Installed".into()))
+    }
+
+    /// Notes the call ([`FakeRemote::bug_reports`]), then reports 0, 30, 60
+    /// and 100 percent with a pause between (as long as an upload takes, in
+    /// three; a Cancel ends it soon with "Cancelled"), and answers what
+    /// [`FakeRemote::set_bug_report`] said.
+    fn bug_report(&self, d: &Device, progress: &(dyn Fn(u32) + Sync), stop: &AtomicBool) -> Result<String, String> {
+        if self.down.load(Ordering::SeqCst) {
+            return Err(format!("{} was lost while taking the bug report", d.name));
+        }
+        self.adb.bug_reports.lock().unwrap().push(d.name.clone());
+        let pause = std::time::Duration::from_millis(self.upload_ms.load(Ordering::SeqCst) / 3);
+        let answer = self.adb.bug_answers.lock().unwrap().get(&d.name).cloned().unwrap_or_else(|| Ok(format!("/bugreports/bugreport-{}.zip", d.name)));
+        for (i, pct) in [0u32, 30, 60, 100].into_iter().enumerate() {
+            if stop.load(Ordering::SeqCst) {
+                return Err(CANCELLED.into());
+            }
+            if i == 3 && answer.is_err() {
+                break;
+            }
+            progress(pct);
+            if i < 3 {
+                let until = std::time::Instant::now() + pause;
+                while std::time::Instant::now() < until {
+                    if stop.load(Ordering::SeqCst) {
+                        return Err(CANCELLED.into());
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+            }
+        }
+        answer
     }
 
     /// Half of the file, then (unless [`FakeRemote::cut_reads`] drops the

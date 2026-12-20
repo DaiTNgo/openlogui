@@ -104,15 +104,15 @@ impl ColumnCondition {
 
 /// A `ColumnCondition` folded once, to test values by their text.
 #[derive(Debug, Clone)]
-struct ValueTest {
+pub(crate) struct ValueTest {
     /// The column, its key read once for every row tested.
-    column: ColumnRef,
+    pub(crate) column: ColumnRef,
     values: Vec<Needle>,
     custom: Vec<Needle>,
 }
 
 impl ValueTest {
-    fn new(condition: &ColumnCondition) -> Self {
+    pub(crate) fn new(condition: &ColumnCondition) -> Self {
         Self {
             column: ColumnRef::new(&condition.column),
             values: condition.values.iter().map(|v| Needle::new(v)).collect(),
@@ -122,7 +122,7 @@ impl ValueTest {
 
     /// Whether a row holding `value` in the column meets the condition. A
     /// row with no value never does.
-    fn matches(&self, value: Option<&str>) -> bool {
+    pub(crate) fn matches(&self, value: Option<&str>) -> bool {
         let Some(v) = value else { return false };
         self.values.iter().any(|n| n.equals(v)) || self.custom.iter().any(|n| n.is_in(v))
     }
@@ -222,7 +222,7 @@ impl From<SavedColumnFilter> for ColumnFilter {
 }
 
 impl ColumnFilter {
-    fn new(column: &str) -> Self {
+    pub(crate) fn new(column: &str) -> Self {
         Self { condition: ColumnCondition { column: column.to_string(), ..ColumnCondition::default() }, ..Self::default() }
     }
 
@@ -232,7 +232,7 @@ impl ColumnFilter {
     }
 
     /// The hidden values as a condition: the rows that meet it are hidden.
-    fn hidden_condition(&self) -> ColumnCondition {
+    pub(crate) fn hidden_condition(&self) -> ColumnCondition {
         ColumnCondition { column: self.condition.column.clone(), values: self.hidden.clone(), custom: self.hidden_custom.clone() }
     }
 
