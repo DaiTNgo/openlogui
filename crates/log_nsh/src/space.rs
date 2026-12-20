@@ -1204,21 +1204,37 @@ impl Space {
             out.optimize();
             return Some(out);
         }
-        // Merged multi-file space: scan each file sequentially in raw blocks into
-        // a compact per-file bitset, then resolve `range` rows in parallel.
-        let file_total: usize = self.files.iter().map(|f| f.parsed.len()).sum();
+        // Merged multi-file space: the rows of `range` take, from each file, the
+        // lines between the first and the last it holds (rows keep the order of
+        // a file's lines). Only those lines are scanned, in raw blocks, into a
+        // compact per-file bitset; then the rows of `range` are resolved in parallel.
+        let mut first: Vec<usize> = vec![usize::MAX; self.files.len()];
+        let mut last: Vec<usize> = vec![0; self.files.len()];
+        for row in range.clone() {
+            if let Some((f, line)) = self.at(row) {
+                first[f] = first[f].min(line);
+                last[f] = last[f].max(line);
+            }
+        }
+        let lines_of = |f: usize| if first[f] == usize::MAX { 0..0 } else { first[f]..(last[f] + 1).min(self.files[f].parsed.len()) };
+        let file_total: usize = (0..self.files.len()).map(|f| lines_of(f).len()).sum();
         let total_work = (file_total + span).max(1);
         let done = AtomicUsize::new(0);
+        // Per file: the bits of its scanned lines, counted from the first of them.
         let mut file_bits: Vec<Vec<u64>> = Vec::with_capacity(self.files.len());
-        for file in &self.files {
+        for (f, file) in self.files.iter().enumerate() {
             if cancel.load(Ordering::Relaxed) {
                 return None;
             }
-            let len = file.parsed.len();
-            let mut bits = vec![0u64; len.div_ceil(64)];
+            let lines = lines_of(f);
+            let mut bits = vec![0u64; lines.len().div_ceil(64)];
+            if lines.is_empty() {
+                file_bits.push(bits);
+                continue;
+            }
             if file.parsed.indexed.is_some() {
                 let hits = file.parsed.scan_raw(
-                    0..len,
+                    lines.clone(),
                     cancel,
                     &|n| {
                         let d = done.fetch_add(n, Ordering::Relaxed) + n;
@@ -1227,20 +1243,22 @@ impl Space {
                     match_line,
                 )?;
                 for line in hits {
-                    if let Some(word) = bits.get_mut(line / 64) {
-                        *word |= 1u64 << (line % 64);
+                    let at = line - lines.start;
+                    if let Some(word) = bits.get_mut(at / 64) {
+                        *word |= 1u64 << (at % 64);
                     }
                 }
             } else {
-                for l in 0..len {
+                for l in lines.clone() {
                     if cancel.load(Ordering::Relaxed) {
                         return None;
                     }
                     if file.parsed.line(l).is_some_and(|t| match_line(&t)) {
-                        bits[l / 64] |= 1u64 << (l % 64);
+                        let at = l - lines.start;
+                        bits[at / 64] |= 1u64 << (at % 64);
                     }
                 }
-                let d = done.fetch_add(len, Ordering::Relaxed) + len;
+                let d = done.fetch_add(lines.len(), Ordering::Relaxed) + lines.len();
                 on_progress(d, total_work);
             }
             file_bits.push(bits);
@@ -1249,7 +1267,8 @@ impl Space {
             let count = part.len();
             for row in part {
                 if let Some((f, line)) = self.at(row) {
-                    if file_bits[f].get(line / 64).is_some_and(|w| (w >> (line % 64)) & 1 != 0) {
+                    let at = line.wrapping_sub(first[f]);
+                    if file_bits[f].get(at / 64).is_some_and(|w| (w >> (at % 64)) & 1 != 0) {
                         out.push(row);
                     }
                 }

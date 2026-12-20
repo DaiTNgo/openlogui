@@ -422,12 +422,20 @@ pub fn install(w: Ws) {
 pub fn start(v: TabView, w: Ws) {
     let TabView { query, regex, file, owner, found, search_error: error, pending, search_progress, runs, .. } = v;
     let last_done: Rc<RefCell<Option<(u64, u64, usize, (String, bool), Arc<RowSet>)>>> = Default::default();
+    // The scan under way: (Log Space key, lineage, Search source). A Live batch that
+    // comes while it runs does not restart it: it is followed by an append scan
+    // over the rows it did not see, so a fast Live never scans from row 0 again.
+    let inflight: Rc<RefCell<Option<(u64, u64, (String, bool))>>> = Default::default();
+    // Bumped when a scan ends and its Log Space grew meanwhile: runs the effect again.
+    let again = signal(0u64);
     // The lines it looks among are the Log Space's (its key).
     let scanner: Scanner<u64> = Scanner::new(runs.search);
     effect(move || {
         // An Agent Tab shows: its own Search runs, and is mirrored in.
+        again.get();
         if v.mirrored(w) {
             scanner.stop();
+            *inflight.borrow_mut() = None;
             return;
         }
         let text = query.get();
@@ -454,6 +462,7 @@ pub fn start(v: TabView, w: Ws) {
                 ScanStep::Keep => return,
                 ScanStep::Clear => {
                     scanner.stop();
+                    *inflight.borrow_mut() = None;
                     *last_done.borrow_mut() = None;
                     pending.set(false);
                     search_progress.set(None);
@@ -464,6 +473,7 @@ pub fn start(v: TabView, w: Ws) {
             };
             let Some(sp) = sp else {
                 scanner.stop();
+                *inflight.borrow_mut() = None;
                 *last_done.borrow_mut() = None;
                 pending.set(false);
                 search_progress.set(None);
@@ -472,6 +482,11 @@ pub fn start(v: TabView, w: Ws) {
             };
             let lineage = sp.space.lineage();
             let new_len = sp.space.len();
+            // The same Search over the same lines is still being scanned: let it end;
+            // its commit runs this again for the rows added since.
+            if pending.get_untracked() && inflight.borrow().as_ref() == Some(&(sp.key(), lineage, c.source.clone())) {
+                return;
+            }
             let append_from = last_done.borrow().as_ref().and_then(|(k, lin, old_len, src, prev_rows)| {
                 (*k == sp.key()
                     && *lin == lineage
@@ -488,12 +503,14 @@ pub fn start(v: TabView, w: Ws) {
             m.compiled = Some(c.clone());
             found.set(m);
             pending.set(true);
+            *inflight.borrow_mut() = Some((sp.key(), lineage, c.source.clone()));
             if append_from.is_none() {
                 search_progress.set(Some(0));
             } else {
                 search_progress.set(None);
             }
             let last_done_commit = last_done.clone();
+            let inflight_commit = inflight.clone();
             owner.run(|| {
                 let space = sp.space.clone();
                 let c2 = c.clone();
@@ -527,6 +544,11 @@ pub fn start(v: TabView, w: Ws) {
                         found.set(Matches { space: sp.key(), compiled: Some(c), rows });
                         pending.set(false);
                         search_progress.set(None);
+                        *inflight_commit.borrow_mut() = None;
+                        // Rows came while it ran (same lineage): scan only those now.
+                        if file.get_untracked().is_some_and(|f| f.key() == key && f.space.lineage() == lineage && f.space.len() > new_len) {
+                            again.update(|n| *n += 1);
+                        }
                     },
                 );
             });
