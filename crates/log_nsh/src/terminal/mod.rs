@@ -1,3 +1,7 @@
+//! Terminal — the Device Terminal (Bottom View Terminal, Log Terminal).
+//! Belongs here: the Terminal console, its shell emulator glue, its app-owned input and suggestions (embedded by `live/`'s Log Terminal).
+//! Not here: a Device's connection → `devices/`; a Live Log Space → `live/`; Commands tabs → `commands/`.
+//!
 //! The Terminal of a log tab (⌃`): a console in the manner of an agent CLI,
 //! not a shell attached to the machine. It sits above the Focus Pane.
 //!
@@ -55,6 +59,9 @@
 //!
 //! The commands it runs are the Commands': their files are read by
 //! [`crate::commands::model`], their steps run by [`crate::commands::engine`].
+
+pub(crate) mod shell;
+pub(crate) mod input;
 
 use nsh_icon_lucide::Lucide;
 use crate::commands::engine::{Sink, Step, arg_names, needs_value, not_on, run_steps, spec_on, steps_on};
