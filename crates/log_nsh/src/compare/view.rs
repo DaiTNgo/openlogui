@@ -62,7 +62,7 @@ fn centered(text: String, bad: bool, test_id: &str) -> View {
         .items_center()
         .justify_center()
         .p_3()
-        .child(ui(text).text_xs().whitespace_normal().text_color(if bad { theme().destructive } else { tokens::app("faint") }).test_id(test_id))
+        .child(ui(text).text_xs().whitespace_normal().text_color(if bad { theme().destructive } else { theme().color("faint").unwrap() }).test_id(test_id))
 }
 
 /// The tab once the two sides are worked out.
@@ -190,9 +190,9 @@ fn header(w: Ws, id: u64, o: Arc<Outcome>, pane: Pane) -> View {
         .py_1p5()
         .bg(theme().muted)
         .test_id(&format!("compare-head-{tag}"))
-        .child(ui(parts.join(" · ")).truncate().text_xs().font_weight(FontWeight::MEDIUM).text_color(tokens::app("fg-2")));
+        .child(ui(parts.join(" · ")).truncate().text_xs().font_weight(FontWeight::MEDIUM).text_color(theme().color("fg-2").unwrap()));
     if b.side.truncated {
-        head = head.child(ui("Cut at 10,000 lines — narrow the Filter").text_xs().text_color(tokens::app("warn-text")).test_id(&format!("compare-cut-{tag}")));
+        head = head.child(ui("Cut at 10,000 lines — narrow the Filter").text_xs().text_color(theme().color("warn-text").unwrap()).test_id(&format!("compare-cut-{tag}")));
     }
     let o2 = o.clone();
     head.child(dynamic(move || {
@@ -256,13 +256,13 @@ fn half(w: Ws, id: u64, o: &Outcome, r: usize, pane: Pane, line: Option<usize>, 
     let b = o.built(pane);
     let l = &b.side.lines[i];
     let differs = kind.is_difference();
-    cell = cell.bg(if differs { tokens::app("error-soft") } else { theme().background });
+    cell = cell.bg(if differs { theme().color("error-soft").unwrap() } else { theme().background });
     cell = cell
-        .child(mono(plus(l.dt)).w(px(DT_W)).flex_none().text_xs().text_color(tokens::app("faint")))
-        .child(mono(level_name(l.level)).w(px(LEVEL_W)).flex_none().text_xs().text_color(rgb(crate::file::level_color(l.level))));
+        .child(mono(plus(l.dt)).w(px(DT_W)).flex_none().text_xs().text_color(theme().color("faint").unwrap()))
+        .child(mono(level_name(l.level)).w(px(LEVEL_W)).flex_none().text_xs().text_color(rgb(crate::file::level_color(&crate::tokens::Palette::now(), l.level))));
     cell = cell.child(message(&l.message, &values));
     if !b.side.lines[i].source.is_empty() {
-        cell = cell.child(ui(l.source.clone()).flex_none().text_xs().text_color(tokens::app("faint")));
+        cell = cell.child(ui(l.source.clone()).flex_none().text_xs().text_color(theme().color("faint").unwrap()));
     }
     // The chosen cell offers Open Line.
     cell.child(dynamic(move || {
@@ -289,7 +289,7 @@ fn message(text: &str, values: &[std::ops::Range<usize>]) -> View {
         if v.start > at {
             row = row.child(plain(&text[at..v.start]));
         }
-        row = row.child(plain(&text[v.clone()]).bg(tokens::app("warn-soft")));
+        row = row.child(plain(&text[v.clone()]).bg(theme().color("warn-soft").unwrap()));
         at = v.end;
     }
     if at < text.len() {
@@ -328,8 +328,8 @@ fn legend() -> View {
         .border_t(px(1.0))
         .border_color(theme().border)
         .test_id("compare-legend")
-        .child(chip("On one side only, or another LEVEL", theme().destructive, tokens::app("error-soft")))
-        .child(chip("Same line, other values", tokens::app("warn-text"), tokens::app("warn-soft")))
+        .child(chip("On one side only, or another LEVEL", theme().destructive, theme().color("error-soft").unwrap()))
+        .child(chip("Same line, other values", theme().color("warn-text").unwrap(), theme().color("warn-soft").unwrap()))
         .child(spacer())
         .child(key_cap("N"))
         .child(ui("next").text_xs().text_color(theme().muted_foreground))

@@ -310,7 +310,7 @@ pub fn part(adv: AdvState, id: &str, reads: Reads, runs: impl Fn(&LogcatAdvanced
             })
             .child(icon(if open { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_SM).text_color(theme().muted_foreground))
             .child(ui("Advanced…").text_xs().text_color(theme().muted_foreground))
-            .child(mono(folded).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(tokens::app("faint")))
+            .child(mono(folded).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().color("faint").unwrap()))
     });
     let rid = id.clone();
     let rest = dynamic(move || {
@@ -390,11 +390,11 @@ fn body(adv: AdvState, id: Rc<str>, reads: Reads, runs: Rc<dyn Fn(&LogcatAdvance
         if !a.regex.is_empty() {
             said.extend(unsupported(&r, LogcatAdvanced { regex: a.regex.clone(), ..Default::default() }));
         }
-        messages(said, tokens::app("warn-text"), &format!("{ru}-unsupported"))
+        messages(said, theme().color("warn-text").unwrap(), &format!("{ru}-unsupported"))
     });
     let runs_row = dynamic(move || {
         let a = adv.get();
-        view().child(text(runs(&a)).font_family(crate::kit::mono_family()).text_xs().text_color(tokens::app("fg-2")).test_id(&format!("{rr}-runs")))
+        view().child(text(runs(&a)).font_family(crate::kit::mono_family()).text_xs().text_color(theme().color("fg-2").unwrap()).test_id(&format!("{rr}-runs")))
     });
 
     view()

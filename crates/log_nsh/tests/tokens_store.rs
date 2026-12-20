@@ -1,6 +1,6 @@
 //! `log_nsh::tokens::to_tokens` with no engine (tickets 14 and 20): every name of every
 //! Theme reads back exactly, and no shadcn name is missing. Not a run-time test of the
-//! snapshot or `set_tokens` (those need the engine).
+//! `set_tokens` (that needs the engine); `tests/palette.rs` covers `Palette`.
 
 use log_core::zed_theme::{Catalog, Tokens as Zed};
 use log_nsh::tokens::{self, SHADCN, to_tokens};
@@ -16,7 +16,7 @@ fn read(t: &Tokens, name: &str, dark: bool, alpha: bool) -> u32 {
     hex(t.color(name).unwrap_or_else(|| panic!("no token {name}")), dark, alpha)
 }
 
-/// Each field with the first name it is read by (`Name::field` and `all_names` agree with `to_tokens`).
+/// Each field with the first name it is read by (`names_of` and `all_names` agree with `to_tokens`).
 fn check(z: &Zed, t: &Tokens, dark: bool, bad: &mut Vec<String>) {
     macro_rules! chk {
         ($($name:ident = $v:expr),* $(,)?) => {$(
@@ -24,7 +24,6 @@ fn check(z: &Zed, t: &Tokens, dark: bool, bad: &mut Vec<String>) {
                 let field = stringify!($name);
                 let alpha = field.starts_with("BACKDROP");
                 let want = z.$name;
-                let n = tokens::Name::$name;
                 // Every name the field fills reads the same value.
                 for name in tokens::names_of(field) {
                     let got = read(t, &name, dark, alpha);
@@ -32,7 +31,6 @@ fn check(z: &Zed, t: &Tokens, dark: bool, bad: &mut Vec<String>) {
                         bad.push(format!("{field}/{name}: {got:#x} != {want:#x}"));
                     }
                 }
-                let _ = n;
             }
         )*};
     }

@@ -16,14 +16,14 @@ use log_core::remote::server::Forward;
 /// What a rule shows next to its switch, and in what colour.
 pub fn state_words(state: Option<&RuleState>, error: Option<&str>, connecting: bool) -> (String, AdaptiveColor) {
     match state {
-        Some(RuleState::On) => ("On".to_string(), tokens::app("ok-text")),
-        Some(RuleState::Reconnecting) => ("reconnecting".to_string(), tokens::app("warn-text")),
-        Some(RuleState::WaitingForSignIn) => ("waiting for sign-in".to_string(), tokens::app("warn-text")),
+        Some(RuleState::On) => ("On".to_string(), theme().color("ok-text").unwrap()),
+        Some(RuleState::Reconnecting) => ("reconnecting".to_string(), theme().color("warn-text").unwrap()),
+        Some(RuleState::WaitingForSignIn) => ("waiting for sign-in".to_string(), theme().color("warn-text").unwrap()),
         Some(RuleState::Failed(why)) => (format!("off: {why}"), theme().destructive),
-        None if connecting => ("connecting…".to_string(), tokens::app("hint")),
+        None if connecting => ("connecting…".to_string(), theme().color("hint").unwrap()),
         None => match error {
             Some(e) => (e.to_string(), theme().destructive),
-            None => ("Off".to_string(), tokens::app("hint")),
+            None => ("Off".to_string(), theme().color("hint").unwrap()),
         },
     }
 }

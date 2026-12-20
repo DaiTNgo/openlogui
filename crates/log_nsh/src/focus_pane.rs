@@ -32,7 +32,6 @@
 //! (`saved::ViewState`): nothing of it is kept over a restart or a closed tab.
 
 use nsh_base::theme;
-use crate::tokens::app;
 use crate::cmd_args::{Arg, ArgKind};
 use crate::cmd_ctx::{Ctx, NO_LOG};
 use crate::grid::{FrameIds, Gutter, ListKind};
@@ -373,7 +372,7 @@ fn find_hits(w: Ws) {
         let text = fp.find.get();
         let rx = fp.find_regex.get();
         let sp = file.get_untracked();
-        let typed = Compiled::compile(&text, rx).map(|c| c.map(Arc::new));
+        let typed = Compiled::compile(&text, rx, crate::colors::tone()).map(|c| c.map(Arc::new));
         fp.find_error.set(typed.as_ref().err().cloned());
         let typed = typed.map_err(|_| ());
         let c = match scanner.next(typed, &l) {
@@ -1091,7 +1090,7 @@ fn find_bar(w: Ws) -> View {
         .gap_1()
         .px_2p5()
         .border_b(px(1.0))
-        .border_color(app("line-soft"))
+        .border_color(theme().color("line-soft").unwrap())
         .child(find_field(w))
         .child(icon_btn(ic::FILTER, "Show only lines with a find (Find Filter)", "fp-find-filter", move || fp.find_filter.get(), move || fp.find_filter.set(!fp.find_filter.get())).flex_shrink_0())
         // Search Highlight (Settings › Log view): whether Search's Matches are painted in the Bottom View.
@@ -1177,7 +1176,7 @@ fn empty_notice(w: Ws) -> View {
         .right(px(0.0))
         .items_center()
         .gap_2()
-        .child(text(move || SharedString::from(empty_text(w).unwrap_or_default())).font_family(SANS).text_xs().text_color(app("faint")).test_id("fp-notice"))
+        .child(text(move || SharedString::from(empty_text(w).unwrap_or_default())).font_family(SANS).text_xs().text_color(theme().color("faint").unwrap()).test_id("fp-notice"))
         // Only the Find Filter emptied the tab: turning it off lists them again.
         .child(when(move || fp.listed.with(|l| l.notice.is_none()), move || {
             pressable()
@@ -1188,7 +1187,7 @@ fn empty_notice(w: Ws) -> View {
                 .border_color(theme().border)
                 .test_id("fp-find-filter-off")
                 .on_press(move || fp.find_filter.set(false))
-                .child(ui("Turn off Find Filter").text_xs().text_color(app("fg-2")))
+                .child(ui("Turn off Find Filter").text_xs().text_color(theme().color("fg-2").unwrap()))
         }))
 }
 
@@ -1256,7 +1255,7 @@ mod tests {
             crate::probe::take();
             for i in places {
                 let n = shown[i];
-                with_line(&cache, &sp, shown, i, n, |r, _| assert!(!r.message_syntax().is_empty()));
+                with_line(&cache, &sp, shown, i, n, |r, _| assert!(!r.message_syntax(&crate::tokens::Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT)).is_empty()));
             }
             crate::probe::take().row_syntax
         };

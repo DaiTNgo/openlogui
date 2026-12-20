@@ -2,18 +2,18 @@
 //! phase 3 of the theme migration).
 //!
 //! Not a store and not a token layer: every color is `nsh_base::theme()` (a shadcn field) or
-//! `tokens::app(..)`; these only mix two of them with nsh's own `Hsla::blend`, one half at a time
+//! `theme().color(..).unwrap()`; these only mix two of them with nsh's own `Hsla::blend`, one half at a time
 //! (the light halves together, the dark halves together), so the result flips light/dark natively
 //! like a token does and the pixels are the same as the `u32` versions. Engine thread only: they
 //! read `theme()` (reactive).
 //!
-//! The `*_u32` versions mix `0xRRGGBB` snapshot colors for the callers that run off the engine
-//! thread (`ansi.rs`, `agent_group.rs`, `search.rs` over spawn_blocking results, tests).
+//! [`mix`], [`tint_on`] and [`hovered_on`] mix `0xRRGGBB` colors a `tokens::Palette` gave, for the
+//! callers that run off the engine thread (`ansi.rs`, `agent_group.rs`, `search.rs`, tests).
 //! A function is here only when the same expression is used at several places. A plain
 //! `.hover(|s| ..)`, `.active`, `.selected` or `AdaptiveColor::opacity` stays inline where it is used once.
 
 use crate::kit::alpha;
-use crate::tokens::{self, c};
+use crate::tokens::Palette;
 use log_core::palette::Tone;
 use nsh_base::theme;
 use nsh_core::color::{rgb};
@@ -59,24 +59,26 @@ pub(crate) fn soft_hover_overlay(ground: AdaptiveColor) -> AdaptiveColor {
     blend(ground, theme().foreground, alpha::SOFT_HOVER_OVERLAY)
 }
 
-/// The Highlight Palette's tone for the Theme in use.
+/// The Highlight Palette's tone for the Theme in use (engine thread; off it, `Palette::tone`).
 pub(crate) fn tone() -> Tone {
-    if tokens::is_dark() { Tone::Dark } else { Tone::Light }
+    if nsh_core::element::dark() { Tone::Dark } else { Tone::Light }
 }
 
-// ---- off the engine thread: `0xRRGGBB` of the snapshot ------------------------------------------
+// ---- off the engine thread: plain `0xRRGGBB` mixing of colors a `Palette` gave ---------------------
 
-/// [`blend`] of `0xRRGGBB` colors (snapshot reads).
-pub(crate) fn blend_u32(base: u32, over: u32, a: f32) -> u32 {
+/// `over` at `a` (0..1) laid on `base`, both `0xRRGGBB`, mixed in sRGB: the same pixels as [`blend`].
+/// Pure: the colors come from a `Palette` (`palette.bg()`, `palette.fg()`, ...).
+pub(crate) fn mix(base: u32, over: u32, a: f32) -> u32 {
     u32::from(rgb(base).blend(rgb(over).alpha(a))) >> 8
 }
 
-/// [`tint`] of a `0xRRGGBB` color over the snapshot's `BG`.
-pub(crate) fn tint_u32(color: u32, a: f32) -> u32 {
-    blend_u32(c!(BG), color, a)
+/// [`tint`] of a `0xRRGGBB` color over the Palette's `bg`.
+pub(crate) fn tint_on(p: &Palette, color: u32, a: f32) -> u32 {
+    mix(p.bg(), color, a)
 }
 
-/// [`hovered`] of a `0xRRGGBB` ground, `FG` from the snapshot.
-pub(crate) fn hovered_u32(ground: u32) -> u32 {
-    blend_u32(ground, c!(FG), alpha::ROW_HOVER_BLEND)
+/// [`hovered`] of a `0xRRGGBB` ground, `fg` from the Palette (pins in tests).
+#[cfg(test)]
+pub(crate) fn hovered_on(p: &Palette, ground: u32) -> u32 {
+    mix(ground, p.fg(), alpha::ROW_HOVER_BLEND)
 }

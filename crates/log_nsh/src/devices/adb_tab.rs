@@ -95,7 +95,7 @@ pub fn app_field(value: Signal<String>, apps: Signal<Vec<String>>, id: &'static 
                         value.set(now.clone());
                         changed(now);
                     })
-                    .child(mono(app).text_xs().text_color(tokens::app("fg-2"))),
+                    .child(mono(app).text_xs().text_color(theme().color("fg-2").unwrap())),
             );
         }
         chips

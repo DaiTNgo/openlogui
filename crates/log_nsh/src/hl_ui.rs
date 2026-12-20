@@ -252,12 +252,12 @@ pub fn extras(w: Ws) -> View {
             if n.is_empty() {
                 return view();
             }
-            view().child(ui(n).pl_3().pb_1().text_xs().text_color(tokens::app("warn-text")).test_id("hl-paste-note"))
+            view().child(ui(n).pl_3().pb_1().text_xs().text_color(theme().color("warn-text").unwrap()).test_id("hl-paste-note"))
         }))
 }
 
 fn caption(text: impl IntoReactive<SharedString>) -> Text {
-    ui(text).text_xs().text_color(tokens::app("faint"))
+    ui(text).text_xs().text_color(theme().color("faint").unwrap())
 }
 
 /// While the list left its Template (●) or its Template is gone: Back to template, Save to template, Save as new template.

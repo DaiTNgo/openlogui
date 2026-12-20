@@ -9,7 +9,6 @@
 use crate::hl_template::{FormatKey, SpaceHighlights};
 use crate::hl_template_store::{self as templates, HighlightTemplateStore};
 use crate::state::{TabView, Undo, Ws};
-use crate::tokens::c;
 
 use log_core::column_key::ColumnKey;
 use log_core::filter::{FilterPass, FilterState, parse_time_bound};
@@ -38,9 +37,9 @@ pub fn rule_colors() -> [u32; 6] {
     rule_colors_for(tone())
 }
 
-/// The Highlight Palette's tone for the Theme in use (`tokens::is_dark`).
+/// The Highlight Palette's tone for the Theme in use (engine thread: `dark()`).
 fn tone() -> Tone {
-    if crate::tokens::is_dark() { Tone::Dark } else { Tone::Light }
+    crate::colors::tone()
 }
 
 /// How much of a rule's color a painted row shows: light enough that every
@@ -51,12 +50,13 @@ pub const ROW_ALPHA_DARK: f32 = crate::kit::alpha::ROW_PAINT_DARK;
 
 /// The ground of a row a rule paints: its color, lighter. The swatches keep the full color.
 pub fn row_ground(color: u32) -> u32 {
-    row_ground_on(c!(BG), color, crate::tokens::is_dark())
+    let p = crate::tokens::Palette::now();
+    row_ground_on(p.bg(), color, p.is_dark())
 }
 
 /// [`row_ground`] on a page of color `bg`.
 pub fn row_ground_on(bg: u32, color: u32, dark: bool) -> u32 {
-    crate::colors::blend_u32(bg, color, if dark { ROW_ALPHA_DARK } else { ROW_ALPHA })
+    crate::colors::mix(bg, color, if dark { ROW_ALPHA_DARK } else { ROW_ALPHA })
 }
 
 /// A column the Filter can use, with its values and how many rows hold each.

@@ -220,7 +220,7 @@ impl Drop for CancelOnDrop {
 }
 
 pub async fn search_rows(ui: &WsHandle, a: SearchRows, who: &Who) -> Result<Value, String> {
-    let compiled = match Compiled::compile(&a.query, a.regex) {
+    let compiled = match Compiled::compile(&a.query, a.regex, log_core::palette::Tone::Light) {
         Ok(Some(c)) => c,
         Ok(None) => return Err("The query is empty".to_string()),
         Err(search::Bad { message, .. }) => return Err(message),

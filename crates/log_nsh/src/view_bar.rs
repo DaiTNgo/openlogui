@@ -1,7 +1,6 @@
 //! The view bar: Search, which takes all the room Go to time leaves, then Go to time.
 
 use nsh_base::theme;
-use crate::tokens::app;
 use crate::file::{fmt_clock, GoTo};
 use crate::kit::*;
 use crate::state::*;
@@ -124,7 +123,7 @@ pub fn go_to_field(w: Ws) -> View {
         .min_w(px(GO_TO_MIN_W))
         .border_color(move || {
             if wrong() {
-                app("error-edge")
+                theme().color("error-edge").unwrap()
             } else if has() {
                 theme().ring
             } else {
@@ -190,7 +189,7 @@ pub fn go_to_field(w: Ws) -> View {
                             .child(
                                 mono(crate::palette_ui::key_label("ctrl+g"))
                                     .text_xs()
-                                    .text_color(app("faint")),
+                                    .text_color(theme().color("faint").unwrap()),
                             ),
                     )
             }
@@ -238,9 +237,9 @@ fn regex_btn(regex: Signal<bool>, label: &'static str, id: &'static str) -> View
     field_btn()
         .bg(move || {
             if regex.get() {
-                app("primary-soft")
+                theme().color("primary-soft").unwrap()
             } else {
-                app("primary-soft").opacity(0.0)
+                theme().color("primary-soft").unwrap().opacity(0.0)
             }
         })
         .label(label)
@@ -270,7 +269,7 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
         // The search compiled from this text (the install of the field sets
         // it in the same effect run): reused, never compiled again here.
         let compiled = compiled();
-        let segs = crate::search::field_segments(&q, regex.get(), error.get().as_ref(), compiled.as_deref());
+        let segs = crate::search::field_segments(&crate::tokens::Palette::now(), &q, regex.get(), error.get().as_ref(), compiled.as_deref());
         let mut t = mono("").text_sm().text_color(rgba(0));
         for (r, bg, ud) in segs {
             let mut s = text(SharedString::from(q[r].to_string()));
@@ -299,7 +298,7 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
     let mut f = field()
         .border_color(move || {
             if bad() {
-                app("error-edge")
+                theme().color("error-edge").unwrap()
             } else if regex.get() {
                 theme().ring
             } else {
@@ -353,7 +352,7 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
             .bottom(px(0.0))
             .h_0p5()
             .rounded_xs()
-            .bg(app("line-soft"))
+            .bg(theme().color("line-soft").unwrap())
             .pointer_events(PointerEvents::None)
             .test_id(loading_id)
             .child(
@@ -423,7 +422,7 @@ pub fn search_field(w: Ws) -> View {
         .text_xs()
         .text_color(move || {
             if bad() {
-                app("ghost")
+                theme().color("ghost").unwrap()
             } else {
                 theme().muted_foreground
             }
@@ -464,7 +463,7 @@ pub fn view_bar(w: Ws) -> View {
         .items_center()
         .px_2p5()
         .border_b(px(1.0))
-        .border_color(app("line-soft"))
+        .border_color(theme().color("line-soft").unwrap())
         .bg(theme().background)
         .test_id("viewbar")
         .child(search_field(w))
@@ -493,7 +492,7 @@ fn scope_chip(w: Ws) -> View {
             .px_2()
             .rounded_md()
             .items_center()
-            .bg(if off { theme().background } else { app("primary-soft") })
+            .bg(if off { theme().background } else { theme().color("primary-soft").unwrap() })
             .label("Which lines are kept: open the Scope")
             .test_id("scope-chip")
             .on_press(move || {

@@ -10,7 +10,7 @@
 //! wires it to the ruler's column.
 
 use nsh_base::theme;
-use crate::tokens::{app, c};
+use crate::tokens::Palette;
 use crate::ruler::{self as rl, LENS_STRETCHES};
 use crate::state::Ws;
 use nsh_core::prelude::*;
@@ -290,19 +290,13 @@ fn search_before(w: Ws, r: usize) -> usize {
 }
 
 /// The band over the ruler for the rows the picture draws.
-/// `over` laid on `base` at `alpha` (sRGB) for a data color (`u32`): the stripes are `u32` and the
-/// band is built from a `dynamic` over a snapshot, so this stays on the snapshot reads (`c!`).
-fn mix(base: u32, over: u32, alpha: f32) -> u32 {
-    u32::from(rgb(base).blend(rgb(over).alpha(alpha))) >> 8
-}
-
 fn view_band(w: Ws, shot: Memo<Option<Shot>>) -> View {
     view().absolute().left(px(0.0)).right(px(0.0)).top(px(0.0)).bottom(px(0.0)).pointer_events(PointerEvents::None).child(dynamic(move || {
         let Some(s) = shot.get() else { return Vec::<View>::new() };
         let rows = w.line_count().max(1) as f32;
         let top = s.window.start as f32 / rows;
         let len = s.window.len() as f32 / rows;
-        let accent = c!(ACCENT);
+        let accent = Palette::now().accent();
         vec![
             view()
                 .absolute()
@@ -326,24 +320,25 @@ fn stripe(left: f32, width: f32, i: usize, n: usize, color: u32) -> View {
 
 /// The picture of `s`, beside a ruler `height` tall with the pointer at `y`.
 fn picture(s: &Shot, y: f32, height: f32) -> View {
-    let ground = c!(RULER);
+    let pal = Palette::now();
+    let ground = pal.ruler();
     let body = match &s.picture {
         Picture::Wide(wd) => {
             let n = LENS_STRETCHES;
             let mut v = view().absolute().left(px(0.0)).right(px(0.0)).top(px(0.0)).bottom(px(0.0));
             let lane = |steps: &[u8], color: u32, left: f32, width: f32, mut v: View| {
                 for (i, st) in steps.iter().enumerate().filter(|(_, st)| **st > 0) {
-                    v = v.child(stripe(left, width, i, n, crate::grid::lane_color(color, *st)));
+                    v = v.child(stripe(left, width, i, n, crate::grid::lane_color(&pal, color, *st)));
                 }
                 v
             };
-            v = lane(&wd.highlight, c!(MUTED), 8.0, 14.0, v);
+            v = lane(&wd.highlight, pal.muted(), 8.0, 14.0, v);
             for (i, (st, errors)) in wd.level.iter().enumerate().filter(|(_, (st, _))| *st > 0) {
-                v = v.child(stripe(24.0, 18.0, i, n, crate::grid::lane_color(if *errors { c!(ERROR) } else { c!(WARN) }, *st)));
+                v = v.child(stripe(24.0, 18.0, i, n, crate::grid::lane_color(&pal, if *errors { pal.error() } else { pal.warn() }, *st)));
             }
-            v = lane(&wd.matches, c!(RULER_MATCH), 44.0, 10.0, v);
+            v = lane(&wd.matches, pal.ruler_match(), 44.0, 10.0, v);
             for (i, _) in wd.marker.iter().enumerate().filter(|(_, m)| **m) {
-                v = v.child(stripe(56.0, 10.0, i, n, c!(FG)).min_h(px(2.0)));
+                v = v.child(stripe(56.0, 10.0, i, n, pal.fg()).min_h(px(2.0)));
             }
             v.test_id("ruler-lens-wide")
         }
@@ -352,18 +347,18 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
             let mut v = view().absolute().left(px(0.0)).right(px(0.0)).top(px(0.0)).bottom(px(0.0));
             for (i, r) in rows.iter().enumerate() {
                 if let Some(c) = r.tint {
-                    v = v.child(stripe(8.0, BOX_W - 16.0, i, n, mix(ground, c, 0.55)));
+                    v = v.child(stripe(8.0, BOX_W - 16.0, i, n, crate::colors::mix(ground, c, 0.55)));
                 }
                 match r.level {
-                    2 => v = v.child(stripe(0.0, 5.0, i, n, c!(ERROR))),
-                    1 => v = v.child(stripe(0.0, 5.0, i, n, c!(WARN))),
+                    2 => v = v.child(stripe(0.0, 5.0, i, n, pal.error())),
+                    1 => v = v.child(stripe(0.0, 5.0, i, n, pal.warn())),
                     _ => {}
                 }
                 if let Some(c) = r.marker {
                     v = v.child(stripe(BOX_W - 8.0, 6.0, i, n, c).min_h(px(2.0)));
                 }
                 if r.found {
-                    v = v.child(stripe(BOX_W - 14.0, 4.0, i, n, c!(RULER_MATCH)).min_h(px(1.0)));
+                    v = v.child(stripe(BOX_W - 14.0, 4.0, i, n, pal.ruler_match()).min_h(px(1.0)));
                 }
             }
             v.test_id("ruler-lens-narrow")
@@ -406,7 +401,7 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
                         .test_id("ruler-lens-error"),
                     None => view(),
                 })
-                .child(crate::kit::ui(s.label.clone()).text_xs().text_color(app("fg-2")))
+                .child(crate::kit::ui(s.label.clone()).text_xs().text_color(theme().color("fg-2").unwrap()))
                 .test_id("ruler-lens-label"),
         )
 }

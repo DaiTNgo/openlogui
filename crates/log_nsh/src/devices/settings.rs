@@ -188,7 +188,7 @@ fn adb_server_part(v: View, w: Ws, n: &str) -> View {
             }) as Box<dyn Fn()>,
         ),
     ]);
-    let hint = |t: String| text(t).font_family(SANS).text_xs().text_color(tokens::app("hint"));
+    let hint = |t: String| text(t).font_family(SANS).text_xs().text_color(theme().color("hint").unwrap());
     let mut v = v.child(section("adb server")).child(choose);
     match &now {
         AdbHost::Local => {}
@@ -248,7 +248,7 @@ fn adb_server_part(v: View, w: Ws, n: &str) -> View {
                             },
                         )),
                 )
-                .child(text(ADDRESS_NOTE.to_string()).font_family(SANS).text_xs().text_color(tokens::app("warn-text")).pt_1p5().test_id("set-adb-server-note"));
+                .child(text(ADDRESS_NOTE.to_string()).font_family(SANS).text_xs().text_color(theme().color("warn-text").unwrap()).pt_1p5().test_id("set-adb-server-note"));
         }
     }
     v
@@ -256,7 +256,7 @@ fn adb_server_part(v: View, w: Ws, n: &str) -> View {
 
 /// A section's heading with one grey line of help under it.
 fn section_help(title: &str, help: &str) -> View {
-    section(title).child(text(help.to_string()).font_family(SANS).text_xs().text_color(tokens::app("hint")))
+    section(title).child(text(help.to_string()).font_family(SANS).text_xs().text_color(theme().color("hint").unwrap()))
 }
 
 /// A labeled text field of the draft.
@@ -301,7 +301,7 @@ pub(super) fn field_hint(w: Ws, name: &str, label: &str, id: &str, mono_font: bo
         .px_2()
         .rounded_md()
         .border_1()
-        .border_color(move || if outlined() { tokens::app("error-edge") } else { theme().border })
+        .border_color(move || if outlined() { theme().color("error-edge").unwrap() } else { theme().border })
         .bg(theme().background)
         .font_family(if mono_font { mono_family() } else { SharedString::from(SANS) })
         .text_xs()
@@ -467,7 +467,7 @@ fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
         v = v
             .child(section("Log command"))
             .child(field(w, &n, "Command", "set-log-command", true, |d| d.log_command.clone(), |d, s| d.log_command = s.to_string()))
-            .child(text("Telnet sends the password and every line unencrypted. Use it only on a network you trust.").font_family(SANS).text_xs().text_color(tokens::app("warn-text")).pt_1p5());
+            .child(text("Telnet sends the password and every line unencrypted. Use it only on a network you trust.").font_family(SANS).text_xs().text_color(theme().color("warn-text").unwrap()).pt_1p5());
     }
 
     // A Browser: its program, Open a browser and Test. It has no logs to default to, nor Terminal Commands to fill.
@@ -497,7 +497,7 @@ fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
                 .flex_row()
                 .items_center()
                 .gap_2p5()
-                .child(ui(format!("Imported from ~/.ssh/config · Host {alias}")).text_color(tokens::app("fg-2")))
+                .child(ui(format!("Imported from ~/.ssh/config · Host {alias}")).text_color(theme().color("fg-2").unwrap()))
                 .child(super::tab::button("Refresh from config", "set-refresh-config", false, move || refresh(w, &nr))),
         );
     }
@@ -559,7 +559,7 @@ fn connect_with(v: View, w: Ws, n: &str, d: &Device) -> View {
             (k.label().to_string(), d.kind == k, format!("set-kind-{}", k.word()), go)
         })
         .collect();
-    v.child(section("Connect with")).child(segments_of(kinds)).child(text(d.kind.help()).font_family(SANS).text_xs().text_color(tokens::app("hint")).pt_1())
+    v.child(section("Connect with")).child(segments_of(kinds)).child(text(d.kind.help()).font_family(SANS).text_xs().text_color(theme().color("hint").unwrap()).pt_1())
 }
 
 /// Name: the Device's label, on its own row under Connect with. Empty, Add names it after its address.
@@ -624,7 +624,7 @@ fn open_port_warning(w: Ws, n: &str) -> View {
             text(format!("{shown} is not this computer. An open debugging port gives full control of the browser: every page, and every site it is signed in to. The app only reads the console, but anything that can reach the port can do more. Use it only on a network and a machine you trust."))
                 .font_family(SANS)
                 .text_xs()
-                .text_color(tokens::app("warn-text")),
+                .text_color(theme().color("warn-text").unwrap()),
         )
     }))
 }
@@ -685,7 +685,7 @@ fn profile_about() -> impl IntoElement {
                 text("The browser has a profile of this app’s own, kept between runs: sign in to a site once and it stays signed in. It listens on 127.0.0.1 only and runs apart from this app, so quitting the app leaves it open; one already answering on the port is used as it is. Chrome 136 and later ignore the debugging port on your default profile, so a browser you start yourself needs its own --user-data-dir.")
                     .font_family(SANS)
                     .text_xs()
-                    .text_color(tokens::app("hint"))
+                    .text_color(theme().color("hint").unwrap())
                     .pt_1p5()
                     .test_id("set-browser-profile-note"),
             );
@@ -748,7 +748,7 @@ fn test_row(v: View, w: Ws, n: &str) -> View {
                 .pt_1p5()
                 .max_w(px(FORM_MAX_W))
                 .test_id("set-test-hostkey")
-                .child(text(format!("{at} has not been seen before. Its key is {fingerprint}. Trust it?")).font_family(SANS).text_xs().text_color(tokens::app("warn-text")))
+                .child(text(format!("{at} has not been seen before. Its key is {fingerprint}. Trust it?")).font_family(SANS).text_xs().text_color(theme().color("warn-text").unwrap()))
                 .child(
                     view()
                         .flex_row()
@@ -772,7 +772,7 @@ fn test_row(v: View, w: Ws, n: &str) -> View {
                 .pt_1p5()
                 .max_w(px(FORM_MAX_W))
                 .test_id("set-test-ask")
-                .child(text(title).font_family(SANS).text_xs().text_color(tokens::app("warn-text")))
+                .child(text(title).font_family(SANS).text_xs().text_color(theme().color("warn-text").unwrap()))
                 .child(
                     view()
                         .flex_row()
@@ -784,7 +784,7 @@ fn test_row(v: View, w: Ws, n: &str) -> View {
                                 .px_2()
                                 .rounded_md()
                                 .border_1()
-                                .border_color(tokens::app("primary-border"))
+                                .border_color(theme().color("primary-border").unwrap())
                                 .font_family(crate::kit::mono_family())
                                 .text_xs()
                                 .masked(true)
@@ -865,15 +865,15 @@ fn sign_in(v: View, w: Ws, n: &str, d: &Device) -> View {
             .pt_2()
             .gap_1()
             .child(super::ssh_fill::key_row(w, n, field(w, n, "Key file", "set-key", true, |d| d.key_path.clone(), |d, s| d.key_path = s.to_string())))
-            .child(text("If the key has a passphrase, the app asks for it when connecting.").font_family(SANS).text_xs().text_color(tokens::app("hint"))),
-        SignIn::Password => view().pt_1p5().child(text("Asked when connecting; kept in the Keychain only if you say so there.").font_family(SANS).text_xs().text_color(tokens::app("hint"))),
+            .child(text("If the key has a passphrase, the app asks for it when connecting.").font_family(SANS).text_xs().text_color(theme().color("hint").unwrap())),
+        SignIn::Password => view().pt_1p5().child(text("Asked when connecting; kept in the Keychain only if you say so there.").font_family(SANS).text_xs().text_color(theme().color("hint").unwrap())),
     }));
     let n2 = n.to_string();
     // Reconnecting by itself is the normal case and needs no words: only the switch on says that it stops.
     let (line, color) = if d.asks {
-        ("Answers are never stored, so this device never reconnects by itself: after a lost connection it waits for you to press Retry.", tokens::app("warn-text"))
+        ("Answers are never stored, so this device never reconnects by itself: after a lost connection it waits for you to press Retry.", theme().color("warn-text").unwrap())
     } else {
-        ("Such as a one-time code. Answers are never stored.", tokens::app("hint"))
+        ("Such as a one-time code. Answers are never stored.", theme().color("hint").unwrap())
     };
     v.child(
         view()
@@ -906,7 +906,7 @@ fn agent_part(w: Ws, n: &str, d: &Device) -> View {
             (c.label().to_string(), now == c, id, Box::new(move || edit(w, &n, |d| d.agent = c.socket(&d.agent))) as Box<dyn Fn()>)
         })
         .collect();
-    let mut v = view().pt_2().gap_1().child(ui("Agent").text_color(tokens::app("fg-2"))).child(segments(items));
+    let mut v = view().pt_2().gap_1().child(ui("Agent").text_color(theme().color("fg-2").unwrap())).child(segments(items));
     if now == AgentChoice::Other {
         v = v.child(field_hint(
             w,
@@ -927,7 +927,7 @@ fn agent_part(w: Ws, n: &str, d: &Device) -> View {
         n,
         field_hint(w, n, "Use only this key", "set-preferred-key", true, "~/.ssh/work.pub or SHA256:…", |d| d.preferred_key.clone(), |d, s| d.preferred_key = s.to_string()),
     ))
-    .child(text("Empty: the app tries every key the agent holds. The private key stays in the agent; the app only asks it to sign.").font_family(SANS).text_xs().text_color(tokens::app("hint")))
+    .child(text("Empty: the app tries every key the agent holds. The private key stays in the agent; the app only asks it to sign.").font_family(SANS).text_xs().text_color(theme().color("hint").unwrap()))
 }
 
 /// A number field's text as a number: digits only, anything else is 0, which the form refuses
@@ -953,7 +953,7 @@ fn keepalive(v: View, w: Ws, n: &str) -> View {
         )
         .child(view().test_id("set-keepalive-line").child(dynamic(move || {
             let line = draft(w, &nl).map(|d| d.keepalive_line()).unwrap_or_default();
-            text(line).font_family(SANS).text_xs().text_color(tokens::app("hint"))
+            text(line).font_family(SANS).text_xs().text_color(theme().color("hint").unwrap())
         })))
 }
 
@@ -991,7 +991,7 @@ fn forward_row(w: Ws, n: &str, i: usize, kind: ForwardKind, id: &str) -> View {
             .child(rule_field(w, n, i, if kind == ForwardKind::Remote { "To (here)" } else { "To (from the server)" }, "dest-host", "db.internal", |f| f.dest_host.clone(), |f, s| f.dest_host = s.trim().to_string()))
             .child(rule_field(w, n, i, "Port", "dest-port", "", |f| if f.dest_port == 0 { String::new() } else { f.dest_port.to_string() }, |f, s| f.dest_port = port_of(s)));
     } else {
-        second = second.child(text("A SOCKS5 proxy: each program names where it goes.").font_family(SANS).text_xs().text_color(tokens::app("hint")));
+        second = second.child(text("A SOCKS5 proxy: each program names where it goes.").font_family(SANS).text_xs().text_color(theme().color("hint").unwrap()));
     }
     second = second.child(rule_field(w, n, i, "Label", "label", "optional", |f| f.label.clone(), |f, s| f.label = s.to_string()));
     // A rule saved has a switch here too (it uses the saved rule: Save first to switch an edited one).
@@ -1011,7 +1011,7 @@ fn forward_row(w: Ws, n: &str, i: usize, kind: ForwardKind, id: &str) -> View {
         .child(second)
         .child(view().test_id(&format!("set-fwd-{i}-warn")).child(dynamic(move || {
             let exposed = draft(w, &nw).and_then(|d| d.forwards.get(i).map(Forward::is_exposed)).unwrap_or(false);
-            if exposed { view().child(text(EXPOSED_WARNING).font_family(SANS).text_xs().text_color(tokens::app("warn-text"))) } else { view() }
+            if exposed { view().child(text(EXPOSED_WARNING).font_family(SANS).text_xs().text_color(theme().color("warn-text").unwrap())) } else { view() }
         })))
 }
 
@@ -1221,13 +1221,13 @@ fn proxy_route(v: View, w: Ws, n: &str, d: &Device) -> View {
                 p.user = s.to_string();
             }
         }))
-        .child(text("With a user, the proxy's password is asked when connecting; kept in the Keychain only if you say so there.").font_family(SANS).text_xs().text_color(tokens::app("hint")).pt_1p5())
+        .child(text("With a user, the proxy's password is asked when connecting; kept in the Keychain only if you say so there.").font_family(SANS).text_xs().text_color(theme().color("hint").unwrap()).pt_1p5())
 }
 
 /// Route › Proxy command: the command, as OpenSSH's `ProxyCommand`, and what it means.
 fn command_route(v: View, w: Ws, n: &str) -> View {
     v.child(view().pt_2().child(field_hint(w, n, "Command", "set-proxy-command", true, "ssh -W %h:%p gw.corp", |d| d.command.clone().unwrap_or_default(), |d, s| d.command = Some(s.to_string()))))
-        .child(text("Runs on this computer each time this Device connects; its input and output carry the SSH connection. %h host, %p port, %r user, %n the host as typed, %% a %.").font_family(SANS).text_xs().text_color(tokens::app("warn-text")).pt_1p5().test_id("set-proxy-command-note"))
+        .child(text("Runs on this computer each time this Device connects; its input and output carry the SSH connection. %h host, %p port, %r user, %n the host as typed, %% a %.").font_family(SANS).text_xs().text_color(theme().color("warn-text").unwrap()).pt_1p5().test_id("set-proxy-command-note"))
 }
 
 /// The route line: this computer, the proxy or command or Jump Servers, then the Device.
@@ -1239,11 +1239,11 @@ fn route_line(w: Ws, n: &str) -> impl IntoElement {
         let mut row = view().flex_row().flex_wrap().items_center().gap_1p5().pt_1p5().test_id("set-route");
         for (i, hop) in hops.into_iter().enumerate() {
             if i > 0 {
-                row = row.child(mono("→").text_xs().text_color(tokens::app("faint")));
+                row = row.child(mono("→").text_xs().text_color(theme().color("faint").unwrap()));
             }
             let mut one = view().flex_row();
             for (t, faint) in hop {
-                one = one.child(mono(t).text_xs().text_color(if faint { tokens::app("faint") } else { theme().muted_foreground }));
+                one = one.child(mono(t).text_xs().text_color(if faint { theme().color("faint").unwrap() } else { theme().muted_foreground }));
             }
             row = row.child(one);
         }
@@ -1284,8 +1284,8 @@ fn jump_route(v: View, w: Ws, n: &str, d: &Device) -> View {
             open.set(if shown { None } else { Some(kt.clone()) });
         })
         .child(ui(current.0).flex_shrink(1.0).min_w(px(0.0)).number_of_lines(1u32).text_color(theme().foreground))
-        .child(view().flex_1().min_w(px(0.0)).child(mono(current.1).text_xs().number_of_lines(1u32).text_color(tokens::app("faint"))))
-        .child(icon(ic::CHEV_DOWN, size::ICON_SM).text_color(tokens::app("faint")));
+        .child(view().flex_1().min_w(px(0.0)).child(mono(current.1).text_xs().number_of_lines(1u32).text_color(theme().color("faint").unwrap())))
+        .child(icon(ic::CHEV_DOWN, size::ICON_SM).text_color(theme().color("faint").unwrap()));
 
     let km = key.clone();
     let on = computed(move || open.with(|o| o.as_deref() == Some(km.as_str())));
@@ -1312,7 +1312,7 @@ fn jump_route(v: View, w: Ws, n: &str, d: &Device) -> View {
                     None => row.opacity(alpha::DISABLED).accessibility_state(AccessibilityState { disabled: true, ..AccessibilityState::default() }),
                 };
                 row.child(ui(label).flex_shrink(1.0).min_w(px(0.0)).number_of_lines(1u32).text_color(theme().foreground))
-                    .child(view().flex_1().min_w(px(0.0)).child(mono(hint).text_xs().number_of_lines(1u32).text_color(tokens::app("faint"))))
+                    .child(view().flex_1().min_w(px(0.0)).child(mono(hint).text_xs().number_of_lines(1u32).text_color(theme().color("faint").unwrap())))
             };
             if words.is_empty() {
                 let k = kn.clone();
@@ -1347,7 +1347,7 @@ fn jump_route(v: View, w: Ws, n: &str, d: &Device) -> View {
                 count += 1;
             }
             if count == 0 {
-                list = list.child(view().h(px(size::ROW_H)).px_2p5().justify_center().child(ui("No SSH Device matches").text_color(tokens::app("faint"))));
+                list = list.child(view().h(px(size::ROW_H)).px_2p5().justify_center().child(ui("No SSH Device matches").text_color(theme().color("faint").unwrap())));
                 count = 1;
             }
             scroll().h(px(count.min(ROUTE_MENU_ROWS) as f32 * size::ROW_H + 2.0 * sp::XS)).child(list)
@@ -1438,7 +1438,7 @@ fn variables(v: View, w: Ws, n: &str) -> View {
         }
         v = v.pt_1p5();
         for (i, s) in said.into_iter().enumerate() {
-            v = v.child(view().test_id(&format!("set-vars-not-kept-{i}")).child(text(s).font_family(SANS).text_xs().text_color(tokens::app("warn-text"))));
+            v = v.child(view().test_id(&format!("set-vars-not-kept-{i}")).child(text(s).font_family(SANS).text_xs().text_color(theme().color("warn-text").unwrap())));
         }
         v
     });
@@ -1462,7 +1462,7 @@ fn tags(v: View, w: Ws, n: &str, d: &Device) -> View {
     for t in d.tags.clone() {
         let n = n.to_string();
         let t2 = t.clone();
-        chips = chips.child(chip_pill(view()).child(ui(t.clone()).text_xs().text_color(tokens::app("fg-2"))).child(chip_x(&format!("Remove {t}"), &format!("set-tag-x-{t}"), move || edit(w, &n, |d| d.tags.retain(|x| x != &t2)))));
+        chips = chips.child(chip_pill(view()).child(ui(t.clone()).text_xs().text_color(theme().color("fg-2").unwrap())).child(chip_x(&format!("Remove {t}"), &format!("set-tag-x-{t}"), move || edit(w, &n, |d| d.tags.retain(|x| x != &t2)))));
     }
     let new_tag = signal(String::new());
     let n4 = n.to_string();
@@ -1504,7 +1504,7 @@ fn agents(v: View, w: Ws, n: &str, d: &Device, mode: Mode) -> View {
     let n2 = n.to_string();
     let allowed = w.set.prefs.with(|p| p.switch(crate::prefs::MCP_DEVICES));
     let lead = if allowed { "Allow devices is on in" } else { "Agents will see it once Allow devices is on in" };
-    let note = |t: String| text(t).font_family(SANS).text_xs().text_color(tokens::app("hint"));
+    let note = |t: String| text(t).font_family(SANS).text_xs().text_color(theme().color("hint").unwrap());
     let line = if mode == Mode::Edit {
         view()
             .flex_row()
@@ -1689,7 +1689,7 @@ fn adb_section(v: View, w: Ws, n: &str) -> View {
     let name = n.to_string();
     let picked = computed(move || draft(w, &name).map(|d| d.adb_serial.trim().to_string()).unwrap_or_default());
     let name = n.to_string();
-    let hint = |t: String| text(t).font_family(SANS).text_xs().text_color(tokens::app("hint"));
+    let hint = |t: String| text(t).font_family(SANS).text_xs().text_color(theme().color("hint").unwrap());
     let list = dynamic(move || {
         let picked = picked.get();
         let mut col = view().gap_0p5().test_id("set-adb-found");
@@ -1734,7 +1734,7 @@ fn adb_section(v: View, w: Ws, n: &str) -> View {
                             })
                             .child(mark)
                             .child(ui(f.display_model()).text_color(if on { theme().primary } else { theme().foreground }))
-                            .child(mono(format!("{} · {} · {}", f.serial, f.reach.label(), f.state.words())).text_xs().text_color(tokens::app("faint"))),
+                            .child(mono(format!("{} · {} · {}", f.serial, f.reach.label(), f.state.words())).text_xs().text_color(theme().color("faint").unwrap())),
                     );
                 }
             }
@@ -1760,8 +1760,8 @@ fn adb_section(v: View, w: Ws, n: &str) -> View {
         dynamic(move || {
             let asked = w.dev.form_error.with(|e| e.as_ref().is_some_and(|e| e.key == name && e.field == Some("set-adb-serial")));
             let (words, color) = match draft(w, &name).as_ref().and_then(adb_points_at) {
-                Some(at) => (format!("This Device connects to: {at}"), tokens::app("fg-2")),
-                None => ("Nothing picked yet. Pick a device above, or enter it by hand.".to_string(), if asked { theme().destructive } else { tokens::app("hint") }),
+                Some(at) => (format!("This Device connects to: {at}"), theme().color("fg-2").unwrap()),
+                None => ("Nothing picked yet. Pick a device above, or enter it by hand.".to_string(), if asked { theme().destructive } else { theme().color("hint").unwrap() }),
             };
             view().pt_1p5().test_id("set-adb-summary").child(text(words).font_family(SANS).text_xs().text_color(color))
         })
@@ -1938,7 +1938,7 @@ fn wifi_switch_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<boo
             "Puts the phone on TCP port 5555 and moves this Device to its Wi-Fi address, so you can unplug the cable. Works on any Android version.",
         ));
         if newer {
-            col = col.child(text(SWITCH_ENCRYPTED.to_string()).font_family(SANS).text_xs().text_color(tokens::app("hint")).test_id("set-adb-wifi-encrypted"));
+            col = col.child(text(SWITCH_ENCRYPTED.to_string()).font_family(SANS).text_xs().text_color(theme().color("hint").unwrap()).test_id("set-adb-wifi-encrypted"));
         }
         col.child(view().pt_1p5().child(beside(
             view().flex_row().child(super::tab::button("Switch to Wi-Fi", "set-adb-wifi-go", false, move || {
@@ -2004,7 +2004,7 @@ fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<bool>) -> 
                         .test_id("set-adb-pair-open")
                         .child(ui("Pair with code…")),
                 )
-                .child(text(crate::device::adb::PAIR_AT_ADDRESS.to_string()).font_family(SANS).text_xs().text_color(tokens::app("hint")).pt_1().test_id("set-adb-pair-address-note")),
+                .child(text(crate::device::adb::PAIR_AT_ADDRESS.to_string()).font_family(SANS).text_xs().text_color(theme().color("hint").unwrap()).pt_1().test_id("set-adb-pair-address-note")),
         );
     }
     let open = signal(false);
@@ -2105,9 +2105,9 @@ fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<bool>) -> 
                 Some(code) => {
                     p = p
                         .child(qr_view(&code.qr_text()).test_id("set-adb-qr-code"))
-                        .child(text(log_core::adb::pair::HOW_TO_SCAN.to_string()).font_family(SANS).text_xs().text_color(tokens::app("fg-2")).test_id("set-adb-qr-how"));
+                        .child(text(log_core::adb::pair::HOW_TO_SCAN.to_string()).font_family(SANS).text_xs().text_color(theme().color("fg-2").unwrap()).test_id("set-adb-qr-how"));
                     if matches!(draft(w, &nq).map(|d| d.adb_server), Some(AdbHost::Ssh { .. })) {
-                        p = p.child(text(log_core::adb::pair::THROUGH_SSH.to_string()).font_family(SANS).text_xs().text_color(tokens::app("hint")));
+                        p = p.child(text(log_core::adb::pair::THROUGH_SSH.to_string()).font_family(SANS).text_xs().text_color(theme().color("hint").unwrap()));
                     }
                 }
                 None if !failed && qr_ask.get().is_none() && note_now == Note::None => return view(),
@@ -2130,7 +2130,7 @@ fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<bool>) -> 
                     view()
                         .gap_1p5()
                         .test_id("set-adb-qr-ask")
-                        .child(text(q).font_family(SANS).text_xs().text_color(tokens::app("warn-text")))
+                        .child(text(q).font_family(SANS).text_xs().text_color(theme().color("warn-text").unwrap()))
                         .child(view().flex_row().gap_2().child(super::tab::button("Pair anyway", "set-adb-qr-anyway", false, move || anyway(true))).child(super::tab::button("Cancel", "set-adb-qr-cancel", false, move || qr_ask.set(None)))),
                 );
             }
@@ -2180,7 +2180,7 @@ fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<bool>) -> 
                 view()
                     .gap_1p5()
                     .test_id("set-adb-pair-ask")
-                    .child(text(q).font_family(SANS).text_xs().text_color(tokens::app("warn-text")))
+                    .child(text(q).font_family(SANS).text_xs().text_color(theme().color("warn-text").unwrap()))
                     .child(view().flex_row().gap_2().child(super::tab::button("Pair anyway", "set-adb-pair-anyway", false, move || anyway(true))).child(super::tab::button("Cancel", "set-adb-pair-cancel", false, move || ask.set(None)))),
             );
         }
@@ -2257,7 +2257,7 @@ fn logcat_defaults(v: View, w: Ws, n: &str) -> View {
                         edit(w, &n, move |d| d.logcat_buffers = if ordered == defaults { Vec::new() } else { ordered });
                     })
                     .child(checkbox(on, size::ICON, theme().primary, ic::CHECK))
-                    .child(mono(b).text_xs().text_color(tokens::app("fg-2"))),
+                    .child(mono(b).text_xs().text_color(theme().color("fg-2").unwrap())),
             );
         }
         row
@@ -2386,7 +2386,7 @@ fn default_app(w: Ws, n: &str) -> View {
             let mut row = view().flex_row().flex_wrap().gap_1p5().items_center().test_id("set-adb-apps");
             for a in d.apps() {
                 let (n, gone) = (name.clone(), a.clone());
-                row = row.child(chip_pill(view()).test_id(&format!("set-adb-app-chip-{a}")).child(mono(a.clone()).text_xs().text_color(tokens::app("fg-2"))).child(chip_x(
+                row = row.child(chip_pill(view()).test_id(&format!("set-adb-app-chip-{a}")).child(mono(a.clone()).text_xs().text_color(theme().color("fg-2").unwrap())).child(chip_x(
                     &format!("Remove {a}"),
                     &format!("set-adb-app-x-{a}"),
                     move || {
@@ -2439,7 +2439,7 @@ fn default_app(w: Ws, n: &str) -> View {
     let hints = {
         let name = name.clone();
         dynamic(move || {
-            let note = |t: String| text(t).font_family(SANS).text_xs().text_color(tokens::app("hint"));
+            let note = |t: String| text(t).font_family(SANS).text_xs().text_color(theme().color("hint").unwrap());
             match lookup.get().1 {
                 Apps::Idle => view(),
                 Apps::Asking => view().child(note("Looking for its apps…".to_string())),
@@ -2462,7 +2462,7 @@ fn default_app(w: Ws, n: &str) -> View {
                                     add(vec![a.clone()]);
                                     typed.set(String::new());
                                 })
-                                .child(mono(app).text_xs().text_color(tokens::app("fg-2"))),
+                                .child(mono(app).text_xs().text_color(theme().color("fg-2").unwrap())),
                         );
                     }
                     found

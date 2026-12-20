@@ -483,7 +483,7 @@ fn names_panel(w: Ws, now: IntoNow) -> View {
                         .px_1p5()
                         .rounded_md()
                         .border_1()
-                        .border_color(move || if v1().bad { tokens::app("error-edge") } else { theme().border })
+                        .border_color(move || if v1().bad { theme().color("error-edge").unwrap() } else { theme().border })
                         .font_family(crate::kit::mono_family())
                         .text_xs()
                         .label(label_text)
@@ -492,7 +492,7 @@ fn names_panel(w: Ws, now: IntoNow) -> View {
                         .test_id(&id),
                 )
                 .child({
-                    let note = ui(move || SharedString::from(v3().note)).truncate().text_xs().text_color(move || if v4().bad { theme().destructive } else { tokens::app("faint") }).test_id(&format!("{id}-note"));
+                    let note = ui(move || SharedString::from(v3().note)).truncate().text_xs().text_color(move || if v4().bad { theme().destructive } else { theme().color("faint").unwrap() }).test_id(&format!("{id}-note"));
                     match note_w {
                         Some(nw) => note.w(px(nw)).flex_none(),
                         None => note,
@@ -522,7 +522,7 @@ fn names_panel(w: Ws, now: IntoNow) -> View {
                         .border_color(theme().border)
                         .opacity(alpha::DISABLED)
                         .test_id("pk-space-name-off")
-                        .child(mono(into).truncate().text_color(tokens::app("faint"))),
+                        .child(mono(into).truncate().text_color(theme().color("faint").unwrap())),
                 ),
             );
         }
@@ -543,7 +543,7 @@ fn names_panel(w: Ws, now: IntoNow) -> View {
                 .items_center()
                 .child(label(if i == 0 { if paths.len() > 1 { "File names" } else { "File name" } } else { "" }))
                 .child(field(value, FILE_NAME_W, Some(NAME_NOTE_W), format!("pk-name-{i}"), "File name", on))
-                .child(mono(picker::tilde(path)).flex_1().min_w(px(0.0)).ml_2().truncate().text_xs().text_color(tokens::app("ghost")));
+                .child(mono(picker::tilde(path)).flex_1().min_w(px(0.0)).ml_2().truncate().text_xs().text_color(theme().color("ghost").unwrap()));
             v = v.child(row);
         }
         v
@@ -575,7 +575,7 @@ fn holds_many(name: &str) -> bool {
 // ----- the parts the sentence and Options are made of --------------------------
 
 fn word(t: impl Into<String>) -> View {
-    view().child(ui(t.into()).text_xs().text_color(tokens::app("fg-2")))
+    view().child(ui(t.into()).text_xs().text_color(theme().color("fg-2").unwrap()))
 }
 
 /// A choice of the sentence: its value in accent; a press opens its menu.
@@ -584,7 +584,7 @@ pub fn tok(w: Ws, t: impl Into<String>, which: &'static str, id: &str) -> View {
     view()
         .cursor_pointer()
         .border_b(px(1.0))
-        .border_color(tokens::app("primary-border"))
+        .border_color(theme().color("primary-border").unwrap())
         .test_id(id)
         .on_press(move || pop.set(if pop.get_untracked() == Some(which) { None } else { Some(which) }))
         .child(ui(t.into()).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().primary))
@@ -626,8 +626,8 @@ pub fn pop_menu(w: Ws, which: &'static str, left: f32, id: &str, items: Vec<Opt>
             .px_2p5()
             .test_id(&o.id)
             .child(view().w(px(size::ICON_SM)).child(ui(if o.on { "✓" } else { "" }).text_color(theme().primary)))
-            .child(ui(o.label.clone()).text_xs().text_color(if o.ok { theme().foreground } else { tokens::app("ghost") }))
-            .child(ui(o.hint.clone()).flex_1().truncate().text_xs().text_color(tokens::app("faint")));
+            .child(ui(o.label.clone()).text_xs().text_color(if o.ok { theme().foreground } else { theme().color("ghost").unwrap() }))
+            .child(ui(o.hint.clone()).flex_1().truncate().text_xs().text_color(theme().color("faint").unwrap()));
         m = m.child(if o.ok {
             let pick = o.pick.clone();
             row.cursor_pointer().hover_bg().on_press(move || {
@@ -695,8 +695,8 @@ pub fn go_button(label: &str, id: &str, can: bool, go: impl Fn() + 'static) -> V
                 go();
             }
         })
-        .child(ui(label.to_string()).text_color(if can { theme().background } else { tokens::app("ghost") }).font_weight(FontWeight::SEMIBOLD))
-        .child(ui("⏎").text_xs().text_color(if can { theme().background } else { tokens::app("ghost") }))
+        .child(ui(label.to_string()).text_color(if can { theme().background } else { theme().color("ghost").unwrap() }).font_weight(FontWeight::SEMIBOLD))
+        .child(ui("⏎").text_xs().text_color(if can { theme().background } else { theme().color("ghost").unwrap() }))
 }
 
 /// The Options button beside the sentence (⌘.).
@@ -712,8 +712,8 @@ pub fn options_button(w: Ws) -> View {
         .px(px(TIGHT_PAD))
         .rounded_md()
         .border_1()
-        .border_color(if on { tokens::app("primary-border") } else { theme().border })
-        .bg(if on { tokens::app("selected") } else { theme().background })
+        .border_color(if on { theme().color("primary-border").unwrap() } else { theme().border })
+        .bg(if on { theme().color("selected").unwrap() } else { theme().background })
         .cursor_pointer()
         .label(format!("Options ({})", crate::palette_ui::key_label("mod+.")))
         .test_id("pk-options")
@@ -721,8 +721,8 @@ pub fn options_button(w: Ws) -> View {
             adv.set(!adv.get_untracked());
             w.pk.opt.pop.set(None);
         })
-        .child(icon(ic::COMMANDS, OPTIONS_ICON).text_color(if on { theme().primary } else { tokens::app("fg-2") }))
-        .child(ui("Options").text_xs().text_color(if on { theme().primary } else { tokens::app("fg-2") }))
+        .child(icon(ic::COMMANDS, OPTIONS_ICON).text_color(if on { theme().primary } else { theme().color("fg-2").unwrap() }))
+        .child(ui("Options").text_xs().text_color(if on { theme().primary } else { theme().color("fg-2").unwrap() }))
 }
 
 /// The foot of the picker: the sentence, then its buttons, over its menus.
@@ -735,7 +735,7 @@ pub fn foot(sentence: View, buttons: Vec<View>, menus: Vec<View>) -> View {
         .gap_2p5()
         .px_3p5()
         .border_t(px(1.0))
-        .border_color(tokens::app("line-soft"))
+        .border_color(theme().color("line-soft").unwrap())
         .bg(theme().sidebar)
         .relative()
         .child(sentence.flex_1().min_w(px(0.0)));
@@ -940,13 +940,13 @@ fn row(glyph: &'static str, glyph_c: AdaptiveColor, name: String, sub: String, m
         .px_3p5()
         .child(icon(glyph, size::ICON).text_color(glyph_c))
         .child(mono(name).max_w(px(ROW_NAME_MAX_W)).truncate().text_xs().text_color(theme().foreground))
-        .child(mono(sub).flex_1().truncate().text_xs().text_color(tokens::app("faint")))
-        .child(mono(meta).text_xs().text_color(tokens::app("faint")))
+        .child(mono(sub).flex_1().truncate().text_xs().text_color(theme().color("faint").unwrap()))
+        .child(mono(meta).text_xs().text_color(theme().color("faint").unwrap()))
 }
 
 /// A heading of the list (the folder listed, Recent, Devices).
 pub fn head(t: String) -> View {
-    view().h(px(size::ROW_H)).flex_none().justify_end().pb_1().px_3p5().child(ui(t).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(tokens::app("faint")))
+    view().h(px(size::ROW_H)).flex_none().justify_end().pb_1().px_3p5().child(ui(t).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().color("faint").unwrap()))
 }
 
 /// A file of this Mac in the list: ticked by a press; off (dimmed) when it cannot be followed.
@@ -960,17 +960,17 @@ fn file_row(w: Ws, glyph: &'static str, name: String, tip: String, size: u64, on
         .items_center()
         .gap_2()
         .px_3p5()
-        .bg(if on { tokens::app("selected") } else { theme().background })
+        .bg(if on { theme().color("selected").unwrap() } else { theme().background })
         .opacity(if ok { 1.0 } else { 0.5 })
         .test_id(&id)
         .child(checkbox(on, size::ICON, theme().primary, ic::CHECK))
-        .child(icon(glyph, size::ICON).text_color(tokens::app("hint")))
+        .child(icon(glyph, size::ICON).text_color(theme().color("hint").unwrap()))
         .child(mono(name).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().foreground))
-        .child(mono(log_core::units::format_bytes(size)).flex_none().text_xs().text_color(tokens::app("faint")));
+        .child(mono(log_core::units::format_bytes(size)).flex_none().text_xs().text_color(theme().color("faint").unwrap()));
     let _ = w;
     let r = if tip.is_empty() { r } else { r.tooltip(crate::start::tip(tip)) };
     if ok {
-        r.cursor_pointer().hover_row(on, tokens::app("selected")).on_press(press)
+        r.cursor_pointer().hover_row(on, theme().color("selected").unwrap()).on_press(press)
     } else {
         r
     }
@@ -996,7 +996,7 @@ fn local_list(w: Ws) -> View {
                 v = v.child(up);
             }
             if entries.is_empty() {
-                v = v.child(view().px_3p5().py_2().child(ui("Nothing here matches.").text_xs().text_color(tokens::app("faint"))));
+                v = v.child(view().px_3p5().py_2().child(ui("Nothing here matches.").text_xs().text_color(theme().color("faint").unwrap())));
             }
             let ticked = pk_ticked.get();
             let zips = o.zips.get();
@@ -1004,7 +1004,7 @@ fn local_list(w: Ws) -> View {
             for e in entries {
                 if e.is_dir {
                     let into = format!("{}/", picker::tilde(&e.path).trim_end_matches('/'));
-                    v = v.child(row(ic::FOLDER, tokens::app("hint"), format!("{}/", e.name), String::new(), String::new()).test_id(&format!("pk-dir-{}", e.name)).on_press(move || nav(w, into.clone())));
+                    v = v.child(row(ic::FOLDER, theme().color("hint").unwrap(), format!("{}/", e.name), String::new(), String::new()).test_id(&format!("pk-dir-{}", e.name)).on_press(move || nav(w, into.clone())));
                     continue;
                 }
                 let archive = is_archive_name(&e.name);
@@ -1068,12 +1068,12 @@ fn local_list(w: Ws) -> View {
                                     });
                                 });
                             })
-                            .child(icon(if is_open { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_SM).text_color(tokens::app("hint"))),
+                            .child(icon(if is_open { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_SM).text_color(theme().color("hint").unwrap())),
                     ),
                 );
                 match opened {
                     None => {}
-                    Some(None) => v = v.child(view().pl(px(ENTRY_NOTE_INDENT)).py_1().child(ui(format!("Reading {}…", e.name)).text_xs().text_color(tokens::app("faint")))),
+                    Some(None) => v = v.child(view().pl(px(ENTRY_NOTE_INDENT)).py_1().child(ui(format!("Reading {}…", e.name)).text_xs().text_color(theme().color("faint").unwrap()))),
                     Some(Some(Err(err))) => v = v.child(view().pl(px(ENTRY_NOTE_INDENT)).py_1().child(ui(format!("Can't read {}: {err}", e.name)).text_xs().text_color(theme().destructive))),
                     Some(Some(Ok(inside))) => {
                         for (entry, size) in inside {
@@ -1158,12 +1158,12 @@ fn start_list(w: Ws) -> View {
         view()
             .child(head(crate::os_words::this_computer_here().into()))
             .child(view().px_3p5().py_1().child(switch))
-            .child(row(ic::TERMINAL, tokens::app("hint"), "Terminal…".into(), "a shell in a new Log Space: what its commands print is the log".into(), String::new()).test_id("pk-terminal").on_press(move || {
+            .child(row(ic::TERMINAL, theme().color("hint").unwrap(), "Terminal…".into(), "a shell in a new Log Space: what its commands print is the log".into(), String::new()).test_id("pk-terminal").on_press(move || {
                 w.close_picker();
                 crate::live::terminal::make(w);
             }))
-            .child(row(crate::devices::dock::kic::BROWSER, tokens::app("hint"), "Follow a browser…".into(), "the console of a web app in Chrome or Edge".into(), String::new()).test_id("pk-follow-browser").on_press(move || crate::follow_browser::open_dialog(w)))
-            .child(row(ic::COMPUTER, tokens::app("hint"), crate::os_words::browse_label_here(), "the system's open dialog".into(), String::new()).test_id("pk-browse").on_press(move || w.browse_mac()))
+            .child(row(crate::devices::dock::kic::BROWSER, theme().color("hint").unwrap(), "Follow a browser…".into(), "the console of a web app in Chrome or Edge".into(), String::new()).test_id("pk-follow-browser").on_press(move || crate::follow_browser::open_dialog(w)))
+            .child(row(ic::COMPUTER, theme().color("hint").unwrap(), crate::os_words::browse_label_here(), "the system's open dialog".into(), String::new()).test_id("pk-browse").on_press(move || w.browse_mac()))
     };
     let rec = recent.get();
     if !rec.is_empty() {
@@ -1186,7 +1186,7 @@ fn start_list(w: Ws) -> View {
                 view()
                     .flex_row()
                     .items_center()
-                    .child(row(glyph, tokens::app("hint"), name, r.place(), picker::ago(r.at, now)).flex_1().test_id(&format!("recent-{i}")).on_press(move || reopen(w, r1.clone())))
+                    .child(row(glyph, theme().color("hint").unwrap(), name, r.place(), picker::ago(r.at, now)).flex_1().test_id(&format!("recent-{i}")).on_press(move || reopen(w, r1.clone())))
                     .child(
                         pressable()
                             .w(px(RECENT_EDIT_W))
@@ -1196,9 +1196,9 @@ fn start_list(w: Ws) -> View {
                             .label("Change before opening")
                             .test_id(&format!("recent-edit-{i}"))
                             .on_press(move || change_first(w, r2.clone()))
-                            .child(more_dots(size::ICON).text_color(tokens::app("hint"))),
+                            .child(more_dots(size::ICON).text_color(theme().color("hint").unwrap())),
                     )
-                    .child(view().w(px(RECENT_VERB_W)).pr_3p5().items_end().child(ui(format!("{} ⏎", r.verb.label())).text_xs().text_color(tokens::app("faint")))),
+                    .child(view().w(px(RECENT_VERB_W)).pr_3p5().items_end().child(ui(format!("{} ⏎", r.verb.label())).text_xs().text_color(theme().color("faint").unwrap()))),
             );
         }
     }
@@ -1209,12 +1209,12 @@ fn start_list(w: Ws) -> View {
     let n = devs.len();
     for d in devs.into_iter().take(if all { usize::MAX } else { 4 }) {
         let typed = format!("{}:", d.name);
-        v = v.child(row(ic::DEVICES, tokens::app("hint"), d.name.clone(), d.full(), String::new()).test_id(&format!("pk-dev-{}", d.name)).on_press(move || nav(w, typed.clone())));
+        v = v.child(row(ic::DEVICES, theme().color("hint").unwrap(), d.name.clone(), d.full(), String::new()).test_id(&format!("pk-dev-{}", d.name)).on_press(move || nav(w, typed.clone())));
     }
     if !all && n > 4 {
-        v = v.child(row(ic::DEVICES, tokens::app("ghost"), format!("+{} more", n - 4), String::new(), String::new()).test_id("pk-dev-more").on_press(move || o.more_devs.set(true)));
+        v = v.child(row(ic::DEVICES, theme().color("ghost").unwrap(), format!("+{} more", n - 4), String::new(), String::new()).test_id("pk-dev-more").on_press(move || o.more_devs.set(true)));
     }
-    v = v.child(row(ic::PLUS, tokens::app("hint"), "Quick Connect…".into(), "a server that is no Device yet".into(), crate::palette_ui::key_label("mod+shift+o")).test_id("pk-quick").on_press(move || {
+    v = v.child(row(ic::PLUS, theme().color("hint").unwrap(), "Quick Connect…".into(), "a server that is no Device yet".into(), crate::palette_ui::key_label("mod+shift+o")).test_id("pk-quick").on_press(move || {
         o.quick.set(true);
         pk_field.focus();
     }));
@@ -1269,7 +1269,7 @@ fn up_name(up: &str) -> String {
 /// named on the right. None at `~/` or `/`, or when no folder is listed.
 pub fn up_row(w: Ws) -> Option<View> {
     let up = untracked(|| up_of(w, &w.pk.q.get_untracked()))?;
-    Some(row(ic::UP, tokens::app("faint"), "..".into(), String::new(), up_name(&up)).label("Up to the folder holding this one").test_id("pk-up").on_press(move || go_up(w)))
+    Some(row(ic::UP, theme().color("faint").unwrap(), "..".into(), String::new(), up_name(&up)).label("Up to the folder holding this one").test_id("pk-up").on_press(move || go_up(w)))
 }
 
 /// Up (⌘↑, the `..` row): to the folder holding the one listed. Back comes here again.
@@ -1316,20 +1316,20 @@ fn quick_list(w: Ws, q: &str) -> View {
     let mut v = view().py_1().child(head("Quick Connect".into()));
     if !is_quick(w, q) {
         // The "Connect to" row keeps its place while the server is typed (ticket 20).
-        v = v.child(row(ic::DEVICES, tokens::app("ghost"), "Connect to user@host".into(), String::new(), String::new()).test_id("pk-quick-go-off"));
+        v = v.child(row(ic::DEVICES, theme().color("ghost").unwrap(), "Connect to user@host".into(), String::new(), String::new()).test_id("pk-quick-go-off"));
     } else {
         let (who, host, port, _) = quick_parts(q);
         let typed = q.trim().to_string();
         v = v.child(
-            row(ic::DEVICES, tokens::app("hint"), format!("Connect to {who}"), String::new(), format!("port {port}"))
-                .bg(tokens::app("selected"))
+            row(ic::DEVICES, theme().color("hint").unwrap(), format!("Connect to {who}"), String::new(), format!("port {port}"))
+                .bg(theme().color("selected").unwrap())
                 .test_id("pk-quick-go")
                 .on_press(move || quick_go(w, &typed)),
         );
         // A saved Device on the same host: maybe that one was meant.
         for d in w.dev.list.get().into_iter().filter(|d| d.host == host) {
             let n = d.name.clone();
-            v = v.child(row(ic::DEVICES, tokens::app("hint"), d.full(), format!("saved as {}", d.name), String::new()).test_id(&format!("pk-mean-{n}")).on_press(move || {
+            v = v.child(row(ic::DEVICES, theme().color("hint").unwrap(), d.full(), format!("saved as {}", d.name), String::new()).test_id(&format!("pk-mean-{n}")).on_press(move || {
                 o.quick.set(false);
                 nav(w, format!("{n}:"));
             }));
@@ -1424,7 +1424,7 @@ pub fn picker_overlay(w: Ws) -> impl IntoElement {
             .items_center()
             .pt(px(DIALOG_TOP))
             .test_id("picker-overlay")
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(tokens::app("backdrop-strong")).test_id("picker-backdrop").on_press(move || {
+            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().color("backdrop-strong").unwrap()).test_id("picker-backdrop").on_press(move || {
                 close_picker();
             }))
             .child(picker_dialog(w))
@@ -1464,7 +1464,7 @@ fn field_bar(w: Ws) -> View {
         .gap_2p5()
         .px_3p5()
         .border_b(px(1.0))
-        .border_color(tokens::app("line-soft"))
+        .border_color(theme().color("line-soft").unwrap())
         // Back: up a folder, else to where the picker was before; it names where.
         // Always there, off on the start list, so the field never moves (ticket 20).
         .child(dynamic(move || {
@@ -1482,8 +1482,8 @@ fn field_bar(w: Ws) -> View {
                 .border_color(theme().border)
                 .bg(theme().background)
                 .label("Back")
-                .child(icon(ic::BACK, size::ICON).text_color(tokens::app("fg-2")))
-                .child(ui("Back").text_xs().text_color(tokens::app("fg-2")));
+                .child(icon(ic::BACK, size::ICON).text_color(theme().color("fg-2").unwrap()))
+                .child(ui("Back").text_xs().text_color(theme().color("fg-2").unwrap()));
             if can {
                 b.cursor_pointer().hover_bg().test_id("pk-back").on_press(move || go_back(w))
             } else {
@@ -1518,7 +1518,7 @@ fn field_bar(w: Ws) -> View {
             })
         })
         .text_xs()
-        .text_color(tokens::app("faint"))))
+        .text_color(theme().color("faint").unwrap())))
 }
 
 /// The field: a path, a glob, a Device's path, or user@host.
@@ -1588,7 +1588,7 @@ fn options_panel(w: Ws) -> impl IntoElement {
             return view();
         }
         let inner = untracked(|| if m == 1 { local_options(w) } else { crate::live::picker::options(w) });
-        view().flex_none().px_3p5().py_2p5().border_t(px(1.0)).border_color(tokens::app("line-soft")).test_id("pk-options-panel").child(inner)
+        view().flex_none().px_3p5().py_2p5().border_t(px(1.0)).border_color(theme().color("line-soft").unwrap()).test_id("pk-options-panel").child(inner)
     })
 }
 

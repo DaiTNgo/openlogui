@@ -17,7 +17,7 @@
 //! without a screen; [`painter`] turns it into a `Painter`, which the engine
 //! renders to a PNG ([`render`]) where the platform can.
 
-use crate::tokens::c;
+use crate::tokens::Palette;
 use crate::bookmarks::{CARD_ONE_ROW_W, GAP_ROW_H, LINE_NO_W, NOTE_INSET, Part, items};
 use crate::kit::{MONO, SANS, alpha, font, size, sp, spaced};
 use crate::layers::{Span, layer};
@@ -194,7 +194,7 @@ impl Block<'_> {
 /// picture as fit under the platform's limit; a card taller than a picture is
 /// cut between lines, each part with the head again. `measure(font, text)`
 /// is the width of `text` in the canvas font `font`.
-pub fn pictures(rows: &[(usize, Row)], width: f32, measure: &dyn Fn(&str, &str) -> f32) -> Vec<Picture> {
+pub fn pictures(rows: &[(usize, Row)], width: f32, measure: &dyn Fn(&str, &str) -> f32, pal: &Palette) -> Vec<Picture> {
     let narrow = width - 2.0 * sp::XL < CARD_ONE_ROW_W;
     let max_h = MAX_H.min(MAX_PIXELS / (SCALE * SCALE * width));
     let mut cards: Vec<Block> = Vec::new();
@@ -232,20 +232,20 @@ pub fn pictures(rows: &[(usize, Row)], width: f32, measure: &dyn Fn(&str, &str) 
     for block in blocks {
         let h = sp::MD + block.height(narrow);
         if !group.is_empty() && used + h + sp::LG > max_h {
-            out.push(draw(std::mem::take(&mut group), width, narrow, measure));
+            out.push(draw(std::mem::take(&mut group), width, narrow, measure, pal));
             used = 0.0;
         }
         used += h;
         group.push(block);
     }
     if !group.is_empty() {
-        out.push(draw(group, width, narrow, measure));
+        out.push(draw(group, width, narrow, measure, pal));
     }
     out
 }
 
 /// One picture of the cards `blocks`.
-fn draw(blocks: Vec<Block>, width: f32, narrow: bool, measure: &dyn Fn(&str, &str) -> f32) -> Picture {
+fn draw(blocks: Vec<Block>, width: f32, narrow: bool, measure: &dyn Fn(&str, &str) -> f32, pal: &Palette) -> Picture {
     let mut ops = vec![];
     let cw = width - 2.0 * sp::XL;
     let cx = sp::XL;
@@ -253,15 +253,15 @@ fn draw(blocks: Vec<Block>, width: f32, narrow: bool, measure: &dyn Fn(&str, &st
     for block in &blocks {
         y += sp::MD;
         let h = block.height(narrow);
-        ops.push(Op::Stroke { x: cx, y, w: cw, h, color: c!(CELL_LINE), radius: 6.0 }); // canvas stroke: no builder; the same 6 pt as `rounded_md`
+        ops.push(Op::Stroke { x: cx, y, w: cw, h, color: pal.cell_line(), radius: 6.0 }); // canvas stroke: no builder; the same 6 pt as `rounded_md`
         let Row::Head { k, note, file, range, time, by } = block.head else { continue };
-        head_ops(&mut ops, cx, y + 1.0, cw, narrow, &HeadText { k: *k, note, file, range, time, by: by.as_deref() }, measure);
+        head_ops(&mut ops, cx, y + 1.0, cw, narrow, &HeadText { k: *k, note, file, range, time, by: by.as_deref() }, measure, pal);
         let mut at = y + head_h(narrow);
         for row in &block.lines {
             match row {
-                Row::Line { num, text, paint, can_x } => line_ops(&mut ops, cx, cw, at, *num, text, paint, *can_x, measure),
-                Row::Gone { num } => gone_ops(&mut ops, cx, at, *num),
-                Row::Gap => ops.push(Op::Text { x: cx + 1.0 + LINE_NO_W, y: at + GAP_ROW_H / 2.0, text: "⋯".into(), font: mono_css(font::TEXT_XS), color: c!(FAINT), right: false, alpha: 1.0 }),
+                Row::Line { num, text, paint, can_x } => line_ops(&mut ops, cx, cw, at, *num, text, paint, *can_x, measure, pal),
+                Row::Gone { num } => gone_ops(&mut ops, cx, at, *num, pal),
+                Row::Gap => ops.push(Op::Text { x: cx + 1.0 + LINE_NO_W, y: at + GAP_ROW_H / 2.0, text: "⋯".into(), font: mono_css(font::TEXT_XS), color: pal.faint(), right: false, alpha: 1.0 }),
                 Row::Head { .. } | Row::End => {}
             }
             at += row_h(row);
@@ -269,7 +269,7 @@ fn draw(blocks: Vec<Block>, width: f32, narrow: bool, measure: &dyn Fn(&str, &st
         y += h;
     }
     let height = y + sp::LG;
-    ops.insert(0, Op::Fill { x: 0.0, y: 0.0, w: width, h: height, color: c!(BG), radius: 0.0 });
+    ops.insert(0, Op::Fill { x: 0.0, y: 0.0, w: width, h: height, color: pal.bg(), radius: 0.0 });
     Picture { width, height, ops }
 }
 
@@ -283,22 +283,22 @@ struct HeadText<'a> {
 }
 
 /// A card's head, its box starting at (`cx`, `top`) inside the card's top border.
-fn head_ops(ops: &mut Vec<Op>, cx: f32, top: f32, cw: f32, narrow: bool, h: &HeadText, measure: &dyn Fn(&str, &str) -> f32) {
+fn head_ops(ops: &mut Vec<Op>, cx: f32, top: f32, cw: f32, narrow: bool, h: &HeadText, measure: &dyn Fn(&str, &str) -> f32, pal: &Palette) {
     let inner_l = cx + 1.0 + sp::MD;
     let inner_r = cx + cw - 1.0 - sp::MD;
     let mid = top + size::FIELD_H / 2.0;
     let number_font = font_css(FontWeight::BOLD, false, font::TEXT_XS, MONO);
     let number = h.k.to_string();
     let number_w = measure(&number_font, &number);
-    ops.push(Op::Text { x: inner_l, y: mid, text: number, font: number_font, color: c!(ACCENT), right: false, alpha: 1.0 });
+    ops.push(Op::Text { x: inner_l, y: mid, text: number, font: number_font, color: pal.accent(), right: false, alpha: 1.0 });
     let after_number = inner_l + number_w + sp::MD;
 
     // File, range, time and the agent that made it: one run, from the right edge.
     let place_font = mono_css(font::TEXT_XS);
     let agent_font = font_css(FontWeight::NORMAL, false, font::TEXT_XS, SANS);
-    let mut parts: Vec<(String, String, u32)> = vec![(h.file.to_string(), place_font.clone(), c!(SYN_IDENT)), (h.range.to_string(), place_font.clone(), c!(MUTED)), (h.time.to_string(), place_font.clone(), c!(FAINT))];
+    let mut parts: Vec<(String, String, u32)> = vec![(h.file.to_string(), place_font.clone(), pal.syn_ident()), (h.range.to_string(), place_font.clone(), pal.muted()), (h.time.to_string(), place_font.clone(), pal.faint())];
     if let Some(agent) = h.by {
-        parts.push((agent.to_string(), agent_font, c!(FAINT)));
+        parts.push((agent.to_string(), agent_font, pal.faint()));
     }
     parts.retain(|(t, _, _)| !t.is_empty());
     let gaps = sp::MD * parts.len().saturating_sub(1) as f32;
@@ -324,24 +324,24 @@ fn head_ops(ops: &mut Vec<Op>, cx: f32, top: f32, cw: f32, narrow: bool, h: &Hea
     let (note_x, note_y, note_r) = if narrow { (cx + 1.0 + NOTE_INSET, top + size::FIELD_H + size::ROW_H / 2.0, inner_r) } else { (after_number, mid, inner_r - place_w - sp::MD) };
     if !h.note.is_empty() && note_r > note_x {
         ops.push(Op::Clip { x: note_x, y: note_y - size::FIELD_H / 2.0, w: note_r - note_x, h: size::FIELD_H });
-        ops.push(Op::Text { x: note_x, y: note_y, text: h.note.to_string(), font: note_font, color: c!(FG), right: false, alpha: 1.0 });
+        ops.push(Op::Text { x: note_x, y: note_y, text: h.note.to_string(), font: note_font, color: pal.fg(), right: false, alpha: 1.0 });
         ops.push(Op::Unclip);
     }
     let bottom = top + size::FIELD_H + if narrow { size::ROW_H } else { 0.0 };
-    ops.push(Op::Rule { x1: cx + 1.0, x2: cx + cw - 1.0, y: bottom, color: c!(LINE_SOFT) });
+    ops.push(Op::Rule { x1: cx + 1.0, x2: cx + cw - 1.0, y: bottom, color: pal.line_soft() });
 }
 
 /// A line held: its number, then its text cut where the card cuts it, with
 /// Syntax Color for the text and Markers and Text Highlights behind it.
 #[allow(clippy::too_many_arguments)]
-fn line_ops(ops: &mut Vec<Op>, cx: f32, cw: f32, top: f32, num: usize, text: &str, paint: &[Span], can_x: bool, measure: &dyn Fn(&str, &str) -> f32) {
+fn line_ops(ops: &mut Vec<Op>, cx: f32, cw: f32, top: f32, num: usize, text: &str, paint: &[Span], can_x: bool, measure: &dyn Fn(&str, &str) -> f32, pal: &Palette) {
     let mid = top + size::BTN_XS / 2.0;
-    ops.push(Op::Text { x: cx + 1.0 + LINE_NO_W - sp::LG, y: mid, text: spaced(num), font: mono_css(font::TEXT_XS), color: c!(GHOST), right: true, alpha: 1.0 });
+    ops.push(Op::Text { x: cx + 1.0 + LINE_NO_W - sp::LG, y: mid, text: spaced(num), font: mono_css(font::TEXT_XS), color: pal.ghost(), right: true, alpha: 1.0 });
     let text_x = cx + 1.0 + LINE_NO_W;
     let avail = cw - 2.0 - LINE_NO_W - if can_x { size::BTN_XS } else { 0.0 };
     let mono = mono_css(font::TEXT_XS);
     let (end, cut) = fit(text, avail, &mono, measure);
-    let syn: Vec<Span> = crate::file::spans_of(text).into_iter().map(|s| (s.start..s.end, s.color)).collect();
+    let syn: Vec<Span> = crate::file::spans_of(text, pal).into_iter().map(|s| (s.start..s.end, s.color)).collect();
     let mut x = text_x;
     for seg in layer(text, 0..end, &[&syn, paint]) {
         let piece = &text[seg.range.clone()];
@@ -349,19 +349,19 @@ fn line_ops(ops: &mut Vec<Op>, cx: f32, cw: f32, top: f32, num: usize, text: &st
         if let Some(bg) = seg.on[1] {
             ops.push(Op::Fill { x, y: mid - 8.0, w, h: 16.0, color: bg, radius: 0.0 });
         }
-        ops.push(Op::Text { x, y: mid, text: piece.to_string(), font: mono.clone(), color: seg.on[0].unwrap_or(c!(SYN_TEXT)), right: false, alpha: 1.0 });
+        ops.push(Op::Text { x, y: mid, text: piece.to_string(), font: mono.clone(), color: seg.on[0].unwrap_or(pal.syn_text()), right: false, alpha: 1.0 });
         x += w;
     }
     if cut {
-        ops.push(Op::Text { x, y: mid, text: "…".into(), font: mono, color: c!(SYN_TEXT), right: false, alpha: 1.0 });
+        ops.push(Op::Text { x, y: mid, text: "…".into(), font: mono, color: pal.syn_text(), right: false, alpha: 1.0 });
     }
 }
 
 /// A line that left the Live Window: its number and "no longer held", faded.
-fn gone_ops(ops: &mut Vec<Op>, cx: f32, top: f32, num: usize) {
+fn gone_ops(ops: &mut Vec<Op>, cx: f32, top: f32, num: usize, pal: &Palette) {
     let mid = top + size::BTN_XS / 2.0;
-    ops.push(Op::Text { x: cx + 1.0 + LINE_NO_W - sp::LG, y: mid, text: spaced(num), font: mono_css(font::TEXT_XS), color: c!(GHOST), right: true, alpha: alpha::DISABLED });
-    ops.push(Op::Text { x: cx + 1.0 + LINE_NO_W, y: mid, text: "no longer held".into(), font: font_css(FontWeight::NORMAL, true, font::TEXT_XS, SANS), color: c!(FAINT), right: false, alpha: alpha::DISABLED });
+    ops.push(Op::Text { x: cx + 1.0 + LINE_NO_W - sp::LG, y: mid, text: spaced(num), font: mono_css(font::TEXT_XS), color: pal.ghost(), right: true, alpha: alpha::DISABLED });
+    ops.push(Op::Text { x: cx + 1.0 + LINE_NO_W, y: mid, text: "no longer held".into(), font: font_css(FontWeight::NORMAL, true, font::TEXT_XS, SANS), color: pal.faint(), right: false, alpha: alpha::DISABLED });
 }
 
 // ----- to the engine ----------------------------------------------------------
@@ -443,7 +443,7 @@ mod tests {
     #[test]
     fn the_picture_draws_what_the_card_shows_and_no_button() {
         let rows = vec![head(1, "the gateway fails"), line(1, 88, "2026-12-08 10:02:12.101 INFO call"), (1, Row::Gone { num: 89 }), (1, Row::Gap), line(1, 91, "2026-12-08 10:02:12.903 ERROR 502"), (1, Row::End)];
-        let pics = pictures(&rows, PICTURE_W, &mono);
+        let pics = pictures(&rows, PICTURE_W, &mono, &Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT));
         assert_eq!(pics.len(), 1);
         // A line is drawn in pieces (Syntax Color): its pieces joined are its text.
         let texts = pics[0].texts();
@@ -459,7 +459,7 @@ mod tests {
         let long = "x".repeat(400);
         let cut = |can_x: bool| {
             let rows = vec![head(1, ""), (1, Row::Line { num: 1, text: long.clone(), paint: Vec::new(), can_x }), (1, Row::End)];
-            let t = pictures(&rows, PICTURE_W, &mono)[0].texts().iter().map(|s| s.to_string()).collect::<Vec<_>>();
+            let t = pictures(&rows, PICTURE_W, &mono, &Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT))[0].texts().iter().map(|s| s.to_string()).collect::<Vec<_>>();
             t.iter().filter(|s| s.starts_with('x')).map(|s| s.chars().count()).sum::<usize>()
         };
         // Width 936 − 2 − 56 = 878 points: 125 characters, one for the "…"; the × slot takes 20 points off.
@@ -471,7 +471,7 @@ mod tests {
     fn markers_color_the_text_behind_it() {
         let paint: Vec<Span> = vec![(4..9, 0xFF8800)];
         let rows = vec![head(1, ""), (1, Row::Line { num: 1, text: "the order=1042 failed".into(), paint, can_x: false }), (1, Row::End)];
-        let p = &pictures(&rows, PICTURE_W, &mono)[0];
+        let p = &pictures(&rows, PICTURE_W, &mono, &Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT))[0];
         let behind: Vec<&Op> = p.ops.iter().filter(|o| matches!(o, Op::Fill { color: 0xFF8800, .. })).collect();
         assert_eq!(behind.len(), 1, "one stretch painted: {behind:?}");
         let Op::Fill { x, w, .. } = behind[0] else { unreachable!() };
@@ -482,8 +482,8 @@ mod tests {
     #[test]
     fn a_narrow_head_takes_two_rows_with_the_note_under_it() {
         let rows = vec![head(1, "why"), line(1, 1, "a"), (1, Row::End)];
-        let wide = &pictures(&rows, 700.0, &mono)[0];
-        let narrow = &pictures(&rows, 500.0, &mono)[0];
+        let wide = &pictures(&rows, 700.0, &mono, &Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT))[0];
+        let narrow = &pictures(&rows, 500.0, &mono, &Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT))[0];
         assert_eq!(narrow.height - wide.height, size::ROW_H);
         let note_x = |p: &Picture| p.ops.iter().find_map(|o| if let Op::Text { x, text, .. } = o { (text == "why").then_some(*x) } else { None });
         assert_eq!(note_x(narrow), Some(sp::XL + 1.0 + NOTE_INSET));
@@ -498,7 +498,7 @@ mod tests {
             rows.extend((0..100).map(|i| line(k, i + 1, "text")));
             rows.push((k, Row::End));
         }
-        let pics = pictures(&rows, PICTURE_W, &mono);
+        let pics = pictures(&rows, PICTURE_W, &mono, &Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT));
         assert_eq!(pics.len(), 2);
         assert!(pics.iter().all(|p| p.height <= MAX_H), "{:?}", pics.iter().map(|p| p.height).collect::<Vec<_>>());
         let cards = |p: &Picture| p.texts().iter().filter(|t| **t == "api.log").count();
@@ -507,7 +507,7 @@ mod tests {
         let mut big = vec![head(1, "why")];
         big.extend((0..500).map(|i| line(1, i + 1, "text")));
         big.push((1, Row::End));
-        let pics = pictures(&big, PICTURE_W, &mono);
+        let pics = pictures(&big, PICTURE_W, &mono, &Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT));
         assert_eq!(pics.len(), 2);
         assert!(pics.iter().all(|p| p.height <= MAX_H));
         assert!(pics.iter().all(|p| p.texts().contains(&"why")), "the head leads every part");

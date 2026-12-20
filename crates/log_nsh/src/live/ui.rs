@@ -86,16 +86,16 @@ fn paused_of(w: Ws) -> Memo<Option<bool>> {
 fn strip(text_: String, glyph: &'static str, amber: bool, id: &str, acts: Vec<View>) -> View {
     let (bg, bc, fg, ic) = if amber {
         (
-            tokens::app("warn-soft"),
-            tokens::app("warn-edge"),
-            tokens::app("warn-text"),
-            tokens::app("warn-dot"),
+            theme().color("warn-soft").unwrap(),
+            theme().color("warn-edge").unwrap(),
+            theme().color("warn-text").unwrap(),
+            theme().color("warn-dot").unwrap(),
         )
     } else {
         (
-            tokens::app("primary-wash"),
-            tokens::app("primary-wash-edge"),
-            tokens::app("fg-2"),
+            theme().color("primary-wash").unwrap(),
+            theme().color("primary-wash-edge").unwrap(),
+            theme().color("fg-2").unwrap(),
             theme().primary,
         )
     };
@@ -139,7 +139,7 @@ fn act(label: impl Into<SharedString>, id: &str, primary: bool, go: impl Fn() + 
         .border_color(if primary {
             theme().primary
         } else {
-            tokens::app("sep")
+            theme().color("sep").unwrap()
         })
         .bg(if primary {
             theme().primary
@@ -406,7 +406,7 @@ pub fn status_chips(w: Ws) -> View {
                 .child(
                     ui(text_)
                         .text_xs()
-                        .text_color(tokens::app("fg-2"))
+                        .text_color(theme().color("fg-2").unwrap())
                         .test_id("live-state"),
                 )
         }))
@@ -460,12 +460,12 @@ pub fn follow_chip(w: Ws) -> View {
                 .px_1p5()
                 .py(px(1.0))
                 .rounded_md()
-                .bg(tokens::app("ok-soft"))
+                .bg(theme().color("ok-soft").unwrap())
                 .test_id("live-following")
                 .child(
                     ui("Following")
                         .text_xs()
-                        .text_color(tokens::app("ok-text")),
+                        .text_color(theme().color("ok-text").unwrap()),
                 )
         } else {
             row_btn()
@@ -507,12 +507,12 @@ pub fn state_text(info: &Info) -> (String, AdaptiveColor) {
                     .join(", ")
             ),
         };
-        return (text, tokens::app("warn-dot"));
+        return (text, theme().color("warn-dot").unwrap());
     }
     if info.paused.is_some() {
         return (
             format!("Paused · {} waiting", grouped(info.waiting)),
-            tokens::app("warn-dot"),
+            theme().color("warn-dot").unwrap(),
         );
     }
     let total = info.files.len();
@@ -523,7 +523,7 @@ pub fn state_text(info: &Info) -> (String, AdaptiveColor) {
             .first()
             .map(|f| f.status.clone())
             .unwrap_or_default();
-        return (s, tokens::app("ghost"));
+        return (s, theme().color("ghost").unwrap());
     }
     // The Devices the files are on, as shown (this computer's files are one
     // of them, under its own word: "This Mac"): their names up to two, else how many.
@@ -534,7 +534,7 @@ pub fn state_text(info: &Info) -> (String, AdaptiveColor) {
         .collect();
     (
         crate::live_sources::live_text(&devices, live, total),
-        tokens::app("ok-dot"),
+        theme().color("ok-dot").unwrap(),
     )
 }
 
@@ -975,7 +975,7 @@ pub fn sign_in_overlay(w: Ws) -> impl IntoElement {
                     .left(px(0.0))
                     .right(px(0.0))
                     .bottom(px(0.0))
-                    .bg(tokens::app("backdrop"))
+                    .bg(theme().color("backdrop").unwrap())
                     .test_id("live-sign-in-backdrop"),
             )
             .child(card)

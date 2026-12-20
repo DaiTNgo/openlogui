@@ -177,7 +177,7 @@ fn state_of(w: Ws, a: GetState, include: &[String]) -> Result<Value, String> {
                 json!({
                     "name": g.name,
                     "mine": mine == Some(g.id),
-                    "color": crate::kit::css_hex(group_color(g.color)),
+                    "color": crate::kit::css_hex(group_color(&crate::tokens::Palette::now(), g.color)),
                     "follow": g.follow,
                     "busy": g.busy > 0,
                     "open": g.open,

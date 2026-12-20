@@ -211,7 +211,7 @@ pub fn settings_page(w: Ws) -> View {
                     .pt(px(PAGE_PT))
                     .pb(px(PAGE_PB))
                     .child(text(title).font_family(SANS).text_lg().font_weight(FontWeight::SEMIBOLD).test_id("settings-title"))
-                    .child(ui(about).mt_1().mb_3p5().text_color(tokens::app("hint")).whitespace_normal())
+                    .child(ui(about).mt_1().mb_3p5().text_color(theme().color("hint").unwrap()).whitespace_normal())
                     .child(body),
             )
         }))
@@ -223,9 +223,9 @@ fn nav(w: Ws) -> View {
     let mut list = view()
         .w(px(NAV_W))
         .flex_none()
-        .bg(tokens::app("sunk"))
+        .bg(theme().color("sunk").unwrap())
         .border_r(px(1.0))
-        .border_color(tokens::app("line-soft"))
+        .border_color(theme().color("line-soft").unwrap())
         .px_2()
         .py_3()
         .gap_0p5()
@@ -241,7 +241,7 @@ fn nav(w: Ws) -> View {
                 .border_1()
                 .border_color(theme().border)
                 .bg(theme().background)
-                .child(icon(ic::SEARCH, size::ICON_SM).text_color(tokens::app("faint")))
+                .child(icon(ic::SEARCH, size::ICON_SM).text_color(theme().color("faint").unwrap()))
                 .child(
                     input()
                         .flex_1()
@@ -261,7 +261,7 @@ fn nav(w: Ws) -> View {
                 .h(px(CTRL_H))
                 .px_2p5()
                 .rounded_md()
-                .bg(move || if s.q.with(|q| q.trim().is_empty()) && s.page.get() == p { tokens::app("primary-row") } else { no_ground() })
+                .bg(move || if s.q.with(|q| q.trim().is_empty()) && s.page.get() == p { theme().color("primary-row").unwrap() } else { no_ground() })
                 .test_id(&format!("set-page-{}", p.id()))
                 .on_press(move || {
                     s.page.set(p);
@@ -272,7 +272,7 @@ fn nav(w: Ws) -> View {
                 .child(dynamic(move || {
                     let on = s.q.with(|q| q.trim().is_empty()) && s.page.get() == p;
                     // One weight chosen or not (ticket 25): the color and the ground say which.
-                    ui(p.label()).text_color(if on { tokens::app("primary-text") } else { tokens::app("fg-2") })
+                    ui(p.label()).text_color(if on { theme().color("primary-text").unwrap() } else { theme().color("fg-2").unwrap() })
                 }))
                 .child(spacer())
                 .child(dot(theme().primary, CHANGED_DOT).opacity(move || if s.prefs.with(|v| v.page_changed(p)) { 1.0_f32 } else { 0.0 })),
@@ -282,7 +282,7 @@ fn nav(w: Ws) -> View {
         ui("Changes apply at once and are kept across restarts. A blue dot marks a value you changed; ↺ puts the default back.")
             .whitespace_normal()
             .text_xs()
-            .text_color(tokens::app("faint"))
+            .text_color(theme().color("faint").unwrap())
             .px_2p5()
             .py_2(),
     )
@@ -303,7 +303,7 @@ fn rows(w: Ws, page: Option<SetPage>) -> View {
                 ui(format!("No setting matches “{}”. Try a Keymap command name in the Keymap page.", q.trim()))
                     .whitespace_normal()
                     .py_6()
-                    .text_color(tokens::app("hint"))
+                    .text_color(theme().color("hint").unwrap())
                     .test_id("settings-empty"),
             );
         }
@@ -330,7 +330,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
         .relative()
         .mt_1()
         .pl(px(UNDER_NAME))
-        .child(view().opacity(move || if bad().is_some() { 0.0_f32 } else { 1.0 }).child(ui(d.help).whitespace_normal().text_xs().text_color(tokens::app("hint"))))
+        .child(view().opacity(move || if bad().is_some() { 0.0_f32 } else { 1.0 }).child(ui(d.help).whitespace_normal().text_xs().text_color(theme().color("hint").unwrap())))
         .child(dynamic(move || match bad() {
             Some(t) => view()
                 .absolute()
@@ -353,11 +353,11 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .gap(px(DOT_GAP))
                 .child(dot(theme().primary, CHANGED_DOT).opacity(move || if changed() { 1.0_f32 } else { 0.0 }))
                 .child(ui(d.label).text_sm().font_weight(FontWeight::MEDIUM))
-                .child(mono(place).text_xs().text_color(tokens::app("ghost"))),
+                .child(mono(place).text_xs().text_color(theme().color("ghost").unwrap())),
         )
         .child(help);
     if !d.live {
-        info = info.child(ui("Kept now; this build does not use it yet.").text_xs().text_color(tokens::app("warn-text")).mt_0p5().pl(px(UNDER_NAME)));
+        info = info.child(ui("Kept now; this build does not use it yet.").text_xs().text_color(theme().color("warn-text").unwrap()).mt_0p5().pl(px(UNDER_NAME)));
     }
     if key == prefs::MCP_DEVICES {
         info = info.child(devices_for_agents(w));
@@ -394,8 +394,8 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .opacity(alpha::DISABLED)
                 .label(format!("{}, set by {var}", d.label))
                 .accessibility_state(AccessibilityState { disabled: true, ..AccessibilityState::default() })
-                .child(mono(port.to_string()).text_xs().text_color(tokens::app("fg-2")).test_id(&format!("set-{key}-value")))
-                .child(ui(format!("Set by {var}")).text_xs().text_color(tokens::app("hint")).test_id(&format!("set-{key}-env")))
+                .child(mono(port.to_string()).text_xs().text_color(theme().color("fg-2").unwrap()).test_id(&format!("set-{key}-value")))
+                .child(ui(format!("Set by {var}")).text_xs().text_color(theme().color("hint").unwrap()).test_id(&format!("set-{key}-env")))
         }
         Kind::Number { unit, .. } => {
             let typed = signal(prefs::shown(key, s.prefs.get_untracked().number(key)));
@@ -424,7 +424,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                     .label(if up { "Increase" } else { "Decrease" })
                     .test_id(&format!("set-{key}-{}", if up { "plus" } else { "minus" }))
                     .on_press(move || bump(up))
-                    .child(ui(if up { "+" } else { "−" }).text_xs().text_color(tokens::app("fg-2")))
+                    .child(ui(if up { "+" } else { "−" }).text_xs().text_color(theme().color("fg-2").unwrap()))
             };
             let mut line = view().flex_row().items_center().gap_1p5();
             if stepper.is_some() {
@@ -454,7 +454,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                         .px_2()
                         .rounded_md()
                         .border_1()
-                        .border_color(move || if s.bad.with(|v| v.iter().any(|(k, _)| k == key)) { tokens::app("error-edge") } else { theme().border })
+                        .border_color(move || if s.bad.with(|v| v.iter().any(|(k, _)| k == key)) { theme().color("error-edge").unwrap() } else { theme().border })
                         .font_family(crate::kit::mono_family())
                         .text_xs()
                         .label(d.label)
@@ -467,7 +467,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
             if stepper.is_some() {
                 line = line.child(step_btn(true));
             }
-            line.child(ui(unit).w(px(UNIT_W)).text_xs().text_color(tokens::app("hint")))
+            line.child(ui(unit).w(px(UNIT_W)).text_xs().text_color(theme().color("hint").unwrap()))
         }
         Kind::Theme => crate::theme_ui::control(w),
         // The Data Font is picked from the fonts of this computer.
@@ -513,7 +513,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .max_w(px(NUMBER_W * 2.0))
                 .truncate()
                 .text_xs()
-                .text_color(tokens::app("fg-2"))
+                .text_color(theme().color("fg-2").unwrap())
                 .test_id(&format!("set-{key}-path")),
             )
             .child(crate::devices::tab::button("Choose…", &format!("set-{key}-choose"), false, move || {
@@ -585,7 +585,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                             .max_w(px(NUMBER_W * 2.0))
                             .truncate()
                             .text_xs()
-                            .text_color(tokens::app("fg-2"))
+                            .text_color(theme().color("fg-2").unwrap())
                             .test_id(&format!("set-{key}-path")),
                         )
                         .child(crate::devices::tab::button("Choose…", &format!("set-{key}-choose"), false, move || {
@@ -601,7 +601,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                             });
                         })),
                 )
-                .child(mono(move || SharedString::from(found.get())).text_xs().text_color(tokens::app("hint")).test_id(&format!("set-{key}-found")))
+                .child(mono(move || SharedString::from(found.get())).text_xs().text_color(theme().color("hint").unwrap()).test_id(&format!("set-{key}-found")))
                 .child(crate::devices::adb_server_ui::controls(w, std::rc::Rc::new(|| crate::device::AdbHost::Local), "set-adb", refresh))
         }
         Kind::Choice { opts, .. } => {
@@ -631,7 +631,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
         .gap_5()
         .py(px(ROW_PY))
         .border_t(px(1.0))
-        .border_color(tokens::app("line-soft"))
+        .border_color(theme().color("line-soft").unwrap())
         .test_id(&format!("row-{key}"))
         .child(info)
         .child(
@@ -666,7 +666,7 @@ fn devices_for_agents(w: Ws) -> View {
             1 => "1 Device marked for agents.".to_string(),
             n => format!("{n} Devices marked for agents."),
         };
-        ui(t).whitespace_normal().text_xs().text_color(tokens::app("hint")).test_id("set-mcpDevices-count")
+        ui(t).whitespace_normal().text_xs().text_color(theme().color("hint").unwrap()).test_id("set-mcpDevices-count")
     }))
 }
 
@@ -677,10 +677,10 @@ fn devices_for_agents(w: Ws) -> View {
 fn mcp_server(w: Ws) -> View {
     use crate::mcp::status::{self, Status};
     let note = |t: String, color: AdaptiveColor, id: &str| ui(t).whitespace_normal().text_xs().text_color(color).test_id(id);
-    let v = view().pt_2().border_t(px(1.0)).border_color(tokens::app("line-soft")).test_id("mcp-server");
+    let v = view().pt_2().border_t(px(1.0)).border_color(theme().color("line-soft").unwrap()).test_id("mcp-server");
     match status::status(w) {
-        Status::Off => v.child(note("The MCP Server is off. Turn it on to see its address and copy the config for your agent.".to_string(), tokens::app("hint"), "mcp-server-off")),
-        Status::Failed(why) => v.child(note(format!("The MCP Server is not running: {why}"), tokens::app("warn-text"), "mcp-server-failed")),
+        Status::Off => v.child(note("The MCP Server is off. Turn it on to see its address and copy the config for your agent.".to_string(), theme().color("hint").unwrap(), "mcp-server-off")),
+        Status::Failed(why) => v.child(note(format!("The MCP Server is not running: {why}"), theme().color("warn-text").unwrap(), "mcp-server-failed")),
         Status::Running { port } => v.child(
             view()
                 .flex_row()
@@ -805,7 +805,7 @@ pub(crate) fn set_shortcut(w: Ws, cmd: Command, sc: Shortcut) -> Result<String, 
 
 fn keymap_page(w: Ws) -> View {
     let s = w.set;
-    let head = |t: &'static str| ui(t).text_xs().text_color(tokens::app("faint"));
+    let head = |t: &'static str| ui(t).text_xs().text_color(theme().color("faint").unwrap());
     view()
         .child(
             view()
@@ -842,7 +842,7 @@ fn keymap_page(w: Ws) -> View {
                         .cursor_pointer()
                         .test_id("keys-only-changed")
                         .on_press(move || s.only_changed.set(!s.only_changed.get_untracked()))
-                        .child(ui("Only changed").text_color(tokens::app("fg-2"))),
+                        .child(ui("Only changed").text_color(theme().color("fg-2").unwrap())),
                 ),
         )
         // Takes the key presses while a row waits for its new Shortcut.
@@ -866,7 +866,7 @@ fn keymap_page(w: Ws) -> View {
                 .px_2()
                 .py_1p5()
                 .border_b(px(1.0))
-                .border_color(tokens::app("line-soft"))
+                .border_color(theme().color("line-soft").unwrap())
                 .test_id("keys-head")
                 .child(head("Command").flex_1())
                 .child(head("Shortcut").w(px(KEYS_W)))
@@ -899,9 +899,9 @@ fn keymap_page(w: Ws) -> View {
                         .px_2()
                         .py_1p5()
                         .border_b(px(1.0))
-                        .border_color(tokens::app("line-faint"))
-                        .bg(move || if editing() { tokens::app("primary-row") } else { theme().background })
-                        .hover(move |st| st.bg(move || if editing() { colors::hovered(tokens::app("primary-row")) } else { colors::fg_over(alpha::SOFT_HOVER_OVERLAY) }))
+                        .border_color(theme().color("line-faint").unwrap())
+                        .bg(move || if editing() { theme().color("primary-row").unwrap() } else { theme().background })
+                        .hover(move |st| st.bg(move || if editing() { colors::hovered(theme().color("primary-row").unwrap()) } else { colors::fg_over(alpha::SOFT_HOVER_OVERLAY) }))
                         .cursor_pointer()
                         .test_id(&format!("key-{}", c.id()))
                         .on_press(move || {
@@ -930,20 +930,20 @@ fn keymap_page(w: Ws) -> View {
                                 .items_center()
                                 .gap_1p5()
                                 .child(ui(c.name()))
-                                .child(mono(c.id()).text_xs().text_color(tokens::app("ghost")).truncate()),
+                                .child(mono(c.id()).text_xs().text_color(theme().color("ghost").unwrap()).truncate()),
                         )
                         .child(view().w(px(KEYS_W)).child(dynamic(move || {
                             if editing() {
                                 ui("Press keys…  Esc cancels").text_xs().text_color(theme().primary)
                             } else {
-                                mono(keys_text.clone()).text_xs().text_color(if no_keys { tokens::app("ghost") } else { tokens::app("fg-2") })
+                                mono(keys_text.clone()).text_xs().text_color(if no_keys { theme().color("ghost").unwrap() } else { theme().color("fg-2").unwrap() })
                             }
                         })))
-                        .child(ui(if user { "User" } else { "Default" }).w(px(SOURCE_W)).text_xs().text_color(if user { theme().primary } else { tokens::app("faint") })),
+                        .child(ui(if user { "User" } else { "Default" }).w(px(SOURCE_W)).text_xs().text_color(if user { theme().primary } else { theme().color("faint").unwrap() })),
                 );
             }
             if n == 0 {
-                list = list.child(ui("No command matches.").py_4().text_color(tokens::app("hint")));
+                list = list.child(ui("No command matches.").py_4().text_color(theme().color("hint").unwrap()));
             }
             list
         }))
@@ -952,7 +952,7 @@ fn keymap_page(w: Ws) -> View {
                 .whitespace_normal()
                 .mt_2p5()
                 .text_xs()
-                .text_color(tokens::app("faint")),
+                .text_color(theme().color("faint").unwrap()),
         )
 }
 
@@ -1021,14 +1021,14 @@ fn formats_page(w: Ws) -> View {
                                 .child(ui(auto_name).text_sm().font_weight(FontWeight::MEDIUM))
                                 .child(view().px_1p5().py(px(1.0)).rounded_md().bg(theme().muted).child(ui(auto_tag).text_xs().text_color(theme().muted_foreground))),
                         )
-                        .child(ui(auto_help).whitespace_normal().mt_1().text_xs().text_color(tokens::app("faint"))),
+                        .child(ui(auto_help).whitespace_normal().mt_1().text_xs().text_color(theme().color("faint").unwrap())),
                 );
             entries.push((FormatKey::AutoDetect, tpl::entry(w, FormatKey::AutoDetect, auto_name.to_string(), auto_head)));
             for f in formats::library() {
                 let users = by_format.iter().find(|(_, id)| *id == f.id).map(|(u, _)| u.clone()).unwrap_or_default();
                 let files: usize = users.iter().map(|u| u.1).sum();
                 let (tag, tag_c, tag_bg) = match users.first() {
-                    Some((name, _)) => (format!("used by {name}"), tokens::app("ok-text"), tokens::app("ok-soft")),
+                    Some((name, _)) => (format!("used by {name}"), theme().color("ok-text").unwrap(), theme().color("ok-soft").unwrap()),
                     None if formats::is_built_in(&f.id) => ("built-in".to_string(), theme().muted_foreground, theme().muted),
                     None => ("yours".to_string(), theme().muted_foreground, theme().muted),
                 };
@@ -1055,8 +1055,8 @@ fn formats_page(w: Ws) -> View {
                                     .child(ui(f.name.clone()).text_sm().font_weight(FontWeight::MEDIUM))
                                     .child(view().px_1p5().py(px(1.0)).rounded_md().bg(tag_bg).child(ui(tag).text_xs().text_color(tag_c))),
                             )
-                            .child(mono(f.template.clone()).truncate().mt_1().text_xs().text_color(tokens::app("hint")))
-                            .child(ui(format!("Applies to {globs} · {used}")).mt_0p5().text_xs().text_color(tokens::app("faint"))),
+                            .child(mono(f.template.clone()).truncate().mt_1().text_xs().text_color(theme().color("hint").unwrap()))
+                            .child(ui(format!("Applies to {globs} · {used}")).mt_0p5().text_xs().text_color(theme().color("faint").unwrap())),
                     )
                     .child(
                         view()
@@ -1065,7 +1065,7 @@ fn formats_page(w: Ws) -> View {
                             .rounded_md()
                             .justify_center()
                             .border_1()
-                            .border_color(tokens::app("primary-border"))
+                            .border_color(theme().color("primary-border").unwrap())
                             .cursor_pointer()
                             .test_id(&format!("format-edit-{}", f.id))
                             .on_press(move || crate::log_format_ui::open(w, &name))
@@ -1077,7 +1077,7 @@ fn formats_page(w: Ws) -> View {
             // Highlight Templates under a Log Format that is no longer in the library stay findable (and deletable).
             for key in tpl::orphan_keys() {
                 let head = view().child(ui("Log Format not found").text_sm().font_weight(FontWeight::MEDIUM)).child(
-                    ui(format!("“{}” is not in the library now. Its Highlight Templates are kept in case it comes back.", key.as_str())).whitespace_normal().mt_1().text_xs().text_color(tokens::app("faint")),
+                    ui(format!("“{}” is not in the library now. Its Highlight Templates are kept in case it comes back.", key.as_str())).whitespace_normal().mt_1().text_xs().text_color(theme().color("faint").unwrap()),
                 );
                 entries.push((key.clone(), tpl::entry(w, key.clone(), key.as_str().to_string(), head)));
             }

@@ -10,7 +10,7 @@ use std::io;
 use std::ops::Range;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
-use crate::tokens::c;
+use crate::tokens::Palette;
 
 
 /// A colored stretch of a row: byte offsets in the row's text, `0xRRGGBB`.
@@ -31,7 +31,8 @@ pub struct ParsedRow {
     /// time written in it: the TIMESTAMP cell shows it in muted italics.
     pub arrival: bool,
     pub level: Cell,
-    pub level_color: u32,
+    /// The row's level, colored at draw time ([`level_color`] of the Palette in use): a row keeps no color.
+    pub level_kind: Option<LogLevel>,
     /// The gutter tick id of an Error / Warn row ([`ERROR_MARK`] / [`WARN_MARK`]), none for the others.
     pub marker: Option<u32>,
     pub tag: Cell,
@@ -60,7 +61,7 @@ type Kinds = Vec<(Range<usize>, TokenKind)>;
 /// stack trace line), worked out the first time the row is drawn with
 /// Syntax Color on and not again while the row is kept (`grid::Cache`, the
 /// Focus Pane's lines read). Kinds, not colors: each draw colors them from
-/// the palette in use, so a theme changed shows at once.
+/// the [`Palette`] given, so a theme changed shows at once.
 #[derive(Debug, Clone, Default)]
 pub struct Syntax {
     message: OnceLock<Kinds>,
@@ -85,8 +86,8 @@ fn kinds_of(text: &str) -> Kinds {
     tokenize(text, Scope::Line).into_iter().map(|t| (t.range, t.kind)).collect()
 }
 
-fn colored(kinds: &Kinds) -> Vec<(Range<usize>, u32)> {
-    kinds.iter().map(|(r, k)| (r.clone(), token_color(*k))).collect()
+fn colored(kinds: &Kinds, p: &Palette) -> Vec<(Range<usize>, u32)> {
+    kinds.iter().map(|(r, k)| (r.clone(), token_color(p, *k))).collect()
 }
 
 /// The text of a [`ParsedRow`] cell.
@@ -146,7 +147,7 @@ impl ParsedRow {
             time: Cell::of(line, e.time_str()),
             arrival: e.is_arrival(),
             level: Cell::of(line, e.level_text()),
-            level_color: level_color(e.level),
+            level_kind: Some(e.level),
             marker: level_marker(e.level),
             tag: Cell::of(line, e.tag()),
             message: Cell::of(line, e.payload()),
@@ -156,6 +157,11 @@ impl ParsedRow {
             cont: e.is_continuation(),
             syntax: Syntax::default(),
         }
+    }
+
+    /// The color of the LEVEL cell in the Palette `p`.
+    pub fn level_rgb(&self, p: &Palette) -> u32 {
+        level_color(p, self.level_kind.unwrap_or(LogLevel::Debug))
     }
 
     pub fn time(&self) -> &str {
@@ -180,15 +186,15 @@ impl ParsedRow {
         self.fields.iter().find(|(k, _)| *k == key).map_or(("", None), |(_, c)| (c.text(&self.raw), c.at()))
     }
 
-    /// Syntax Color of MESSAGE in the palette in use: tokenized the first
+    /// Syntax Color of MESSAGE in the palette `p`: tokenized the first
     /// time, kept with the row.
-    pub fn message_syntax(&self) -> Vec<(Range<usize>, u32)> {
-        colored(self.syntax.message.get_or_init(|| kinds_of(self.message())))
+    pub fn message_syntax(&self, p: &Palette) -> Vec<(Range<usize>, u32)> {
+        colored(self.syntax.message.get_or_init(|| kinds_of(self.message())), p)
     }
 
     /// Syntax Color of the whole stored line, as `message_syntax`.
-    pub fn line_syntax(&self) -> Vec<(Range<usize>, u32)> {
-        colored(self.syntax.line.get_or_init(|| kinds_of(self.raw.as_str())))
+    pub fn line_syntax(&self, p: &Palette) -> Vec<(Range<usize>, u32)> {
+        colored(self.syntax.line.get_or_init(|| kinds_of(self.raw.as_str())), p)
     }
 }
 
@@ -308,12 +314,12 @@ pub struct LogFile {
 
 /// The text color of a level: only Error / Fatal and Warn are colored, so
 /// that they stand out of the lines around them.
-pub fn level_color(level: LogLevel) -> u32 {
+pub fn level_color(p: &Palette, level: LogLevel) -> u32 {
     match level {
-        LogLevel::Fatal | LogLevel::Error => c!(LV_ERROR),
-        LogLevel::Warn => c!(LV_WARN),
-        LogLevel::Info => c!(LV_INFO),
-        _ => c!(LV_DEBUG),
+        LogLevel::Fatal | LogLevel::Error => p.lv_error(),
+        LogLevel::Warn => p.lv_warn(),
+        LogLevel::Info => p.lv_info(),
+        _ => p.lv_debug(),
     }
 }
 
@@ -324,10 +330,10 @@ pub const ERROR_MARK: u32 = u32::MAX;
 pub const WARN_MARK: u32 = u32::MAX - 1;
 
 /// The color of a gutter tick in the Theme in use.
-pub fn mark_color(mark: u32) -> u32 {
+pub fn mark_color(p: &Palette, mark: u32) -> u32 {
     match mark {
-        ERROR_MARK => c!(ERROR),
-        WARN_MARK => c!(WARN_DOT),
+        ERROR_MARK => p.error(),
+        WARN_MARK => p.warn_dot(),
         other => other,
     }
 }
@@ -341,23 +347,23 @@ pub fn level_marker(level: LogLevel) -> Option<u32> {
     }
 }
 
-fn token_color(kind: TokenKind) -> u32 {
+fn token_color(p: &Palette, kind: TokenKind) -> u32 {
     match kind {
-        TokenKind::Timestamp => c!(SYN_TIME),
-        TokenKind::Level(l) => level_color(l),
-        TokenKind::StackTrace => c!(SYN_STACK),
-        TokenKind::CausedBy => c!(SYN_CAUSED),
-        TokenKind::Module => c!(SYN_MODULE),
-        TokenKind::Number => c!(SYN_NUMBER),
-        TokenKind::String => c!(SYN_STRING),
-        TokenKind::Identifier => c!(SYN_IDENT),
-        TokenKind::Key => c!(SYN_KEY),
+        TokenKind::Timestamp => p.syn_time(),
+        TokenKind::Level(l) => level_color(p, l),
+        TokenKind::StackTrace => p.syn_stack(),
+        TokenKind::CausedBy => p.syn_caused(),
+        TokenKind::Module => p.syn_module(),
+        TokenKind::Number => p.syn_number(),
+        TokenKind::String => p.syn_string(),
+        TokenKind::Identifier => p.syn_ident(),
+        TokenKind::Key => p.syn_key(),
     }
 }
 
 /// Syntax Color of a whole stored line (Raw View).
-pub fn spans_of(line: &str) -> Vec<Span> {
-    tokenize(line, Scope::Line).into_iter().map(|t| Span { start: t.range.start, end: t.range.end, color: token_color(t.kind) }).collect()
+pub fn spans_of(line: &str, p: &Palette) -> Vec<Span> {
+    tokenize(line, Scope::Line).into_iter().map(|t| Span { start: t.range.start, end: t.range.end, color: token_color(p, t.kind) }).collect()
 }
 
 impl LogFile {
@@ -610,11 +616,11 @@ mod tests {
 
     #[test]
     fn error_and_warn_marks_are_non_rgb_ids_mapped_to_theme_tokens() {
-        crate::probe::use_theme(&log_core::zed_theme::LOG_NSH_LIGHT);
+        let p = Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT);
         assert!(ERROR_MARK > 0xFF_FFFF);
         assert!(WARN_MARK > 0xFF_FFFF);
         assert_ne!(ERROR_MARK, WARN_MARK);
-        assert_eq!(mark_color(ERROR_MARK), c!(ERROR));
-        assert_eq!(mark_color(WARN_MARK), c!(WARN_DOT));
+        assert_eq!(mark_color(&p, ERROR_MARK), p.error());
+        assert_eq!(mark_color(&p, WARN_MARK), p.warn_dot());
     }
 }

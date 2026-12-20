@@ -4,6 +4,7 @@
 //! part) and Settings › Live & remote › ADB. Nothing runs until the user
 //! agrees; Cancel runs nothing.
 
+use nsh_base::theme;
 use super::browser::Note;
 use crate::device::AdbHost;
 use crate::device::adb_server::{RESTART_QUESTION, can_restart, restart_label};
@@ -89,7 +90,7 @@ pub fn controls(w: Ws, on: Rc<dyn Fn() -> AdbHost>, ids: &'static str, after: Rc
                 .gap_1p5()
                 .pt_1p5()
                 .test_id(&format!("{ids}-ask"))
-                .child(text(RESTART_QUESTION.to_string()).font_family(SANS).text_xs().text_color(tokens::app("warn-text")))
+                .child(text(RESTART_QUESTION.to_string()).font_family(SANS).text_xs().text_color(theme().color("warn-text").unwrap()))
                 .child(
                     view()
                         .flex_row()

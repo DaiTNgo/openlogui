@@ -107,7 +107,7 @@ pub fn tab_bar(w: Ws) -> View {
                 .right(px(0.0))
                 .bottom(px(0.0))
                 .h_0p5()
-                .bg(tokens::app("line-soft"))
+                .bg(theme().color("line-soft").unwrap())
                 .pointer_events(PointerEvents::None)
                 .test_id("loading-bar")
                 .child(
@@ -128,7 +128,7 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
     // A tab is current only while no page shows over it.
     let shown = if w.page.with(|p| p.is_some()) { None } else { w.shown_tab_tracked() };
     let groups = w.groups.list.get();
-    let colors = group_colors();
+    let colors = group_colors(&crate::tokens::Palette::now());
     let all: Vec<(usize, TabRef)> = tabs.get().into_iter().enumerate().collect();
     let names = names.get();
     let name_of = |i: usize| names.get(i).cloned().unwrap_or_default();
@@ -163,7 +163,7 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
     }
     // An Agent Tab whose group is not in the table (made without one, as a test does): no chip.
     for (i, t) in all.iter().filter(|(_, t)| t.group.is_some_and(|g| !groups.iter().any(|x| x.id == g))) {
-        row = row.child(log_tab(w, *i, *t, name_of(*i), shown == Some(*i), Some(tokens::app("ghost")), reveal_for(*i)));
+        row = row.child(log_tab(w, *i, *t, name_of(*i), shown == Some(*i), Some(theme().color("ghost").unwrap()), reveal_for(*i)));
     }
     // Then one tab per open page (Settings, a Log Format, a Device).
     let current = w.page.get();
@@ -220,7 +220,7 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
             status_slot = status_slot.child(
                 ui(msg.clone())
                     .text_xs()
-                    .text_color(if loading.is_some() { theme().muted_foreground } else { tokens::app("faint") })
+                    .text_color(if loading.is_some() { theme().muted_foreground } else { theme().color("faint").unwrap() })
                     .test_id("tabbar-status"),
             );
         }
@@ -260,7 +260,7 @@ fn close_box(label: &'static str, id: String, press: impl Fn() + 'static) -> Vie
         .label(label)
         .test_id(&id)
         .on_press(press)
-        .child(icon(ic::CLOSE, TAB_CLOSE_ICON).text_color(tokens::app("faint")))
+        .child(icon(ic::CLOSE, TAB_CLOSE_ICON).text_color(theme().color("faint").unwrap()))
 }
 
 /// The tab `t` (at `i` in `Ws::tabs`), named `name`, showing (`on`) or
@@ -276,7 +276,7 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<Ada
     let mark = match group {
         Some(c) => c,
         None if on => theme().primary,
-        None => tokens::app("ghost"),
+        None => theme().color("ghost").unwrap(),
     };
     let hover = signal(false);
     let mut tab = view()
@@ -430,8 +430,8 @@ fn sign_slot(sign: Memo<Option<Sign>>, part: Option<usize>, mark: AdaptiveColor,
             }
             Some(Sign::NewLines) => slot().tooltip(tip("New lines since you left this tab")).test_id(&format!("tab-new-lines-{key}")).child(dot(theme().primary, size::DOT)),
             Some(Sign::Live) => slot().tooltip(tip("Live — new lines come in as they are written")).test_id(&format!("tab-live-{key}")).child(match part {
-                None => dot(tokens::app("ok-dot"), size::DOT),
-                Some(_) => file(tokens::app("ok-dot")),
+                None => dot(theme().color("ok-dot").unwrap(), size::DOT),
+                Some(_) => file(theme().color("ok-dot").unwrap()),
             }),
             None => slot().child(match part {
                 None => dot(mark, size::DOT),
@@ -497,7 +497,7 @@ fn group_chip(w: Ws, g: &AgentGroup, count: usize, color: u32, lit: bool) -> Vie
         .child(band(AdaptiveColor::from(rgb(color))))
         .child(icon(if g.open { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_XS).text_color(theme().muted_foreground))
         .child(view().flex_none().child(icon(ic::AGENT, size::ICON_SM).text_color(rgb(color))))
-        .child(ui(g.name.clone()).max_w(px(CHIP_NAME_MAX_W)).truncate().text_color(tokens::app("fg-2")))
+        .child(ui(g.name.clone()).max_w(px(CHIP_NAME_MAX_W)).truncate().text_color(theme().color("fg-2").unwrap()))
         .child(busy_mark(n, busy, color))
         .child(
             inner_box_btn(size::BADGE_H, size::BADGE_H).rounded_md()
@@ -505,7 +505,7 @@ fn group_chip(w: Ws, g: &AgentGroup, count: usize, color: u32, lit: bool) -> Vie
                 .label("Agent Group menu")
                 .test_id(&format!("group-menu-{n}"))
                 .on_press(move || group_menu(w, id))
-                .child(more_dots(size::ICON).text_color(tokens::app("fg-2"))),
+                .child(more_dots(size::ICON).text_color(theme().color("fg-2").unwrap())),
         )
 }
 
@@ -513,7 +513,7 @@ fn group_chip(w: Ws, g: &AgentGroup, count: usize, color: u32, lit: bool) -> Vie
 /// while a call of its agent runs, an empty ring while it is idle.
 fn busy_mark(n: u32, busy: bool, color: u32) -> View {
     let mark = view().w(px(size::DOT)).h(px(size::DOT)).flex_none().rounded_full();
-    if busy { mark.bg(rgb(color)).label("Working").test_id(&format!("group-{n}-busy")) } else { mark.border(px(1.0)).border_color(tokens::app("ghost")).label("Idle").test_id(&format!("group-{n}-idle")) }
+    if busy { mark.bg(rgb(color)).label("Working").test_id(&format!("group-{n}-busy")) } else { mark.border(px(1.0)).border_color(theme().color("ghost").unwrap()).label("Idle").test_id(&format!("group-{n}-idle")) }
 }
 
 /// The chip's menu: Follow agent (ticked while on), Close group.

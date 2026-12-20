@@ -6,7 +6,6 @@
 //! this computer.
 
 use nsh_base::theme;
-use crate::tokens::app;
 use crate::kit::*;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
@@ -41,5 +40,5 @@ pub(crate) fn stop_button(id: &str, press: impl Fn() + 'static) -> View {
         .tooltip(crate::start::tip("Stop what runs · ⌃C"))
         .test_id(id)
         .on_press(press)
-        .child(ui("Stop").text_xs().font_weight(FontWeight::MEDIUM).text_color(app("fg-2")))
+        .child(ui("Stop").text_xs().font_weight(FontWeight::MEDIUM).text_color(theme().color("fg-2").unwrap()))
 }

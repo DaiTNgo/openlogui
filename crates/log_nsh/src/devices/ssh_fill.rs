@@ -99,16 +99,16 @@ pub(super) fn host_suggestions(w: Ws, name: &str) -> Option<View> {
                         .label(format!("Fill from Host {}", f.alias))
                         .test_id(&format!("set-host-pick-{}", f.alias))
                         .on_press(move || settings::edit(w, &n2, |d| apply_fill(d, &f2)))
-                        .child(ui(f.alias.clone()).text_xs().text_color(tokens::app("fg-2"))),
+                        .child(ui(f.alias.clone()).text_xs().text_color(theme().color("fg-2").unwrap())),
                 );
             }
             if matching.len() > SUGGESTED {
-                chips = chips.child(ui(format!("{} more: type to narrow", matching.len() - SUGGESTED)).text_xs().text_color(tokens::app("hint")));
+                chips = chips.child(ui(format!("{} more: type to narrow", matching.len() - SUGGESTED)).text_xs().text_color(theme().color("hint").unwrap()));
             }
             col = col.child(chips);
         }
         if let Some(alias) = &d.imported {
-            col = col.child(text(format!("Filled from Host {alias} of ~/.ssh/config")).font_family(SANS).text_xs().text_color(tokens::app("hint")).test_id("set-host-source"));
+            col = col.child(text(format!("Filled from Host {alias} of ~/.ssh/config")).font_family(SANS).text_xs().text_color(theme().color("hint").unwrap()).test_id("set-host-source"));
         }
         col
     })))

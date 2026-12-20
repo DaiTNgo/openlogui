@@ -41,15 +41,6 @@ pub fn without_row_ids() {
     NO_ROW_IDS.store(true, Relaxed);
 }
 
-/// Uses theme colors `t` from now on, as a theme chosen does (no window is
-/// built again): for tests of colors in light and dark themes. Engine-free:
-/// fills the `tokens` snapshot through `apply_snapshot_only` (the same Theme
-/// as light and dark).
-#[cfg(any(test, feature = "testing"))]
-pub fn use_theme(t: &log_core::zed_theme::Tokens) {
-    crate::tokens::apply_snapshot_only(t, t);
-}
-
 #[cfg(any(test, feature = "testing"))]
 static NO_ROW_IDS: AtomicBool = AtomicBool::new(false);
 

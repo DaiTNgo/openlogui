@@ -15,7 +15,6 @@
 //! kept per line. It is not a row: no number, no Match, never copied.
 
 use nsh_base::theme;
-use crate::tokens::app;
 use crate::cmd_ctx::{Ctx, NO_LOG};
 use crate::duration_fmt::format_duration;
 use crate::kit::*;
@@ -152,7 +151,7 @@ pub fn gap_mark(label: String, n: usize) -> View {
         .right(px(0.0))
         .top(px(0.0))
         .h(px(1.0))
-        .bg(app("track-off"))
+        .bg(theme().color("track-off").unwrap())
         .label(format!("{label} since the line before"))
         .test_id(&format!("gap-{}", n + 1))
         .child(
@@ -162,7 +161,7 @@ pub fn gap_mark(label: String, n: usize) -> View {
                 .top(px(0.0))
                 .px_1()
                 .bg(theme().background)
-                .child(text(label).font_family(SANS).text_xs().line_height(px(font::TEXT_XS)).text_color(app("faint"))),
+                .child(text(label).font_family(SANS).text_xs().line_height(px(font::TEXT_XS)).text_color(theme().color("faint").unwrap())),
         )
 }
 
