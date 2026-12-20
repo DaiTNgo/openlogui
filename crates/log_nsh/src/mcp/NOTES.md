@@ -301,6 +301,15 @@ as from the UI). `palette: false` unless noted "(palette)". Rows are
   checked against the View's Filter columns once worked out (a column with
   too many values refused; `time` → use the Time Range). Passing rows are
   worked out after: read them with `get_state`/`read_rows filtered`.
+- Scope (main-view-scope): `scope.set` `column`!, `show`/`hide`/`off`:Texts;
+  `scope.set_text` `text`!, `state`; `scope.show_all`, `scope.clear_all`,
+  `scope.drop_held` → the Scope `{conditions, off, columns}`. The Scope
+  decides which lines are kept (the loaded Space holds only kept lines, so
+  `read_rows`/`search_rows` run over kept rows); the Filter only narrows the
+  Focus. Saved Scopes have no Command. `get_state` gives `view.scope` (and
+  `spaces[].scope` when it has a condition): `{applied, off, columns:
+  [{column, show, show_containing, hide, hide_containing}], dropped,
+  held_outside}`.
 - Columns: `columns.hide` `column`!, `columns.show` `column`! → `{hidden|shown:
   NAME, columns:[keys drawn]}`; `columns.show_all` (palette) → `{showed: n}`.
   Pin: not done (the app has no pinned column to reuse).

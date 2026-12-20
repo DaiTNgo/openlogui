@@ -141,7 +141,23 @@ impl IndexedFile {
             return None;
         }
         let start = self.generation_of(&self.generations.lock().unwrap(), n);
-        Some((start.first_number + n - start.pos, start.generation))
+        let skipped = self.indexed.data.read().file.skips.before(n) as usize;
+        Some((start.first_number + n - start.pos + skipped, start.generation))
+    }
+
+    /// Whether the Scope dropped any line of the file.
+    pub fn has_skips(&self) -> bool {
+        !self.indexed.data.read().file.skips.is_empty()
+    }
+
+    /// Row `n`'s number in its file (1-based, the lines the Scope dropped
+    /// counted) and how many lines it dropped just above the row.
+    pub fn numbering(&self, n: usize) -> Option<(usize, u64)> {
+        if n >= self.len() {
+            return None;
+        }
+        let data = self.indexed.data.read();
+        Some((data.file.file_line(n) as usize, data.file.skips.gap_before(n)))
     }
 
     fn generation_of(&self, generations: &[GenerationStart], n: usize) -> GenerationStart {
@@ -150,12 +166,15 @@ impl IndexedFile {
 
     /// Number the entry of line `n` in its Generation, and give the first
     /// line of a Generation its Break, with what `Placing` took of the file.
-    fn place(&self, placing: &Placing, n: usize, entry: &mut LogEntry) {
+    fn place(&self, placing: &Placing, block: &Block, n: usize, entry: &mut LogEntry) {
         let start = self.generation_of(placing.generations, n);
-        entry.index = start.first_number + n - start.pos;
+        // Lines the Scope dropped count in a line's number.
+        entry.index = start.first_number + n - start.pos + block.skipped_before(n) as usize;
         entry.generation = start.generation;
         // The line above a Generation is no parent of its lines.
-        entry.parent = entry.parent.and_then(|p| (p > start.pos).then(|| p - start.pos + start.first_number - 1));
+        entry.parent = entry
+            .parent
+            .and_then(|p| (p > start.pos).then(|| p - start.pos + start.first_number - 1 + block.skipped_before(p - 1) as usize));
         if n == start.pos {
             entry.break_before = start.mark;
         }
@@ -270,7 +289,7 @@ impl IndexedFile {
             .into_iter()
             .enumerate()
             .map(|(i, mut entry)| {
-                self.place(&placing, block.first + i, &mut entry);
+                self.place(&placing, block, block.first + i, &mut entry);
                 if let Some(Some(us)) = arrivals.get(i) {
                     entry.set_arrival(*us);
                 }
@@ -616,6 +635,10 @@ impl IndexedFile {
         if let (Some((last, _)), Some(removed)) = (cut_last, removed) {
             data.file.lines.pop();
             data.file.meta.truncate(last);
+            // The lines dropped after it are read again with it.
+            data.file.skips.retain_through(last);
+            data.group_dropped = false;
+            data.parent_seen = data.filter.first_timed_row().is_some_and(|r| r < last) || !data.file.skips.is_empty();
             let parent_row = (0..last).rev().find(|&r| data.file.meta.get(r).is_some_and(|m| m.parent_dist == 0)).unwrap_or(0);
             data.filter.truncate_to(last, parent_row, &[removed][..]);
             // Only the line read again changes: the rows above it stay.

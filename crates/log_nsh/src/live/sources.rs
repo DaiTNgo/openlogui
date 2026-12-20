@@ -220,17 +220,21 @@ fn shown_panel(w: Ws) -> Option<Panel> {
 
 // ----- ticks ---------------------------------------------------------------------
 
-/// Whether the source `name` is unticked in the view shown: its rows are hidden.
+/// Whether the source `name` is unticked in the Log Space shown: its lines
+/// are not kept (the SOURCE condition of its Scope, openspec `main-view-scope`).
 pub fn is_hidden(w: Ws, name: &str) -> bool {
-    w.shown_view().filter.with(|f| f.value_state("source", name) == ValueState::Hide)
+    let Some((id, _)) = w.view_key_tracked() else { return false };
+    crate::scope_ui::scope_tracked(w, id).value_state(log_core::scope::SOURCE_COLUMN, name) == ValueState::Hide
 }
 
-/// Ticks (`shown`) or unticks the source `name` in the view shown.
+/// Ticks (`shown`) or unticks the source `name` in the Log Space shown: its
+/// lines are kept again (read again when the source can be), or not kept
+/// from now on. A step of ⌘Z.
 pub fn set_shown(w: Ws, name: &str, shown: bool) {
-    let v = w.shown_view();
-    let mut f = v.filter.get_untracked();
-    f.set_value("source", name, if shown { ValueState::Off } else { ValueState::Hide });
-    v.filter.set(f);
+    let Some((id, _)) = w.view_key() else { return };
+    let n = name.to_string();
+    let said = if shown { format!("Keeping {name} again") } else { format!("Not kept from now: source “{name}”") };
+    crate::scope_ui::change(w, id, move |s| s.set_value(log_core::scope::SOURCE_COLUMN, &n, if shown { ValueState::Off } else { ValueState::Hide }), move |_| said);
 }
 
 /// The Sources button's count: "2 of 3" while a source is unticked, else None.
@@ -515,7 +519,11 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
                 .px(px(sp::LG))
                 .gap(px(sp::MD))
                 .hover_soft()
-                .label(format!("{name} — {label}"))
+                .label({
+                    let n = name.clone();
+                    let base = format!("{name} — {label}");
+                    move || if is_hidden(w, &n) { format!("{base}\nUnticked: its lines are not kept") } else { base.clone() }
+                })
                 .test_id(&format!("live-source-{name}"))
                 .on_press(move || {
                     let ticked = !is_hidden(w, &n_press);

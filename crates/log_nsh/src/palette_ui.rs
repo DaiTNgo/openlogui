@@ -298,6 +298,13 @@ pub fn builtin() -> Vec<Command> {
         all("dock.commands", "Dock", "Commands", None, Some(|w| w.left.get() == Some(LeftPanel::Commands)), |w| toggle_left(w, LeftPanel::Commands)),
         all("sidebar.toggle_right", "Dock", "Right Sidebar", Some(K::ToggleContextSidebar), Some(|w| w.side.get()), |w| w.side.set(!w.side.get())),
         // The window's right dock: only where it shows.
+        Command { key: "mod+alt+4".into(), log_only: true, ..Command::window("panel.scope", "Panel", "Scope", |w| show_panel(w, Panel::Scope)) },
+        // The Scope with `args` (main-view-scope 5.5): an agent changes it as the user does; Saved Scopes have no Command at all.
+        vc::agent("scope.set", "Scope", "Set Values", vc::SCOPE_SET, vc::set_scope),
+        vc::agent("scope.set_text", "Scope", "Set Text", vc::SCOPE_TEXT, vc::set_scope_text),
+        vc::both("scope.show_all", "Scope", "Show All Lines", &[], vc::scope_show_all),
+        vc::both("scope.clear_all", "Scope", "Clear All", &[], vc::scope_clear),
+        vc::both("scope.drop_held", "Scope", "Drop Held Lines Now", &[], vc::scope_drop),
         Command { key: "mod+alt+1".into(), log_only: true, ..Command::window("panel.filter", "Panel", "Filter", |w| show_panel(w, Panel::Filter)) },
         Command { key: "mod+alt+2".into(), log_only: true, ..Command::window("panel.columns", "Panel", "Columns", |w| show_panel(w, Panel::Columns)) },
         Command { key: "mod+alt+3".into(), log_only: true, ..Command::window("panel.highlights", "Panel", "Highlights", |w| show_panel(w, Panel::Highlights)) },
@@ -327,6 +334,8 @@ pub fn builtin() -> Vec<Command> {
         // Rows and Level Markers (agent-group-mcp 5.4, 5.6).
         vc::agent("navigate.go_to_row", "Navigate", "Go to Row", vc::GO_TO_ROW, vc::go_to_row),
         vc::agent("navigate.select_rows", "Navigate", "Select Rows", vc::SELECT_ROWS, vc::select_rows),
+        // By the Gutter's line number; a line the Scope did not keep goes to the next kept one (main-view-scope 3.3).
+        vc::agent("navigate.go_to_line", "Navigate", "Go to Line", crate::view_nav::GO_TO_LINE, crate::view_nav::go_to_line),
         nav("navigate.next_warning", "Next Warning", Some(K::GoNextWarning), |cx| vc::jump_warning(cx, true)),
         nav("navigate.prev_warning", "Previous Warning", Some(K::GoPrevWarning), |cx| vc::jump_warning(cx, false)),
         // The Bottom View is the window's (`bottom::install` puts in the one that also hides it).
@@ -1168,6 +1177,20 @@ mod tests {
         assert!(device.allows(&cmd("command_palette.toggle", false)).is_err());
         // The builtins: the palette's own toggle is never listed.
         assert!(builtin().iter().filter(|c| device.allows(c).is_err()).all(|c| c.id == "command_palette.toggle"));
+    }
+
+    /// An agent changes the Scope as the user does (on a View, with `args`),
+    /// and has no Command at all for Saved Scopes (main-view-scope 5.5).
+    #[test]
+    fn agents_can_change_the_scope_but_have_no_command_for_saved_scopes() {
+        let all = builtin();
+        let scope: Vec<&str> = all.iter().filter(|c| c.id.starts_with("scope.")).map(|c| &*c.id).collect();
+        assert_eq!(scope, ["scope.set", "scope.set_text", "scope.show_all", "scope.clear_all", "scope.drop_held"]);
+        for id in ["scope.set", "scope.set_text"] {
+            let c = all.iter().find(|c| c.id == id).unwrap();
+            assert!(!c.args.is_empty() && !c.palette, "{id} takes `args` and is for agents");
+        }
+        assert!(all.iter().all(|c| !c.id.contains("saved")), "no Command for Saved Scopes");
     }
 
     /// An Agent Tab in the background runs the Commands on a View; those on

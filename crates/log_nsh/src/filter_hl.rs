@@ -564,6 +564,26 @@ impl FilterHl {
         self.filter.set(s);
     }
 
+    /// Whether the Filter has a Message card (a row in the Filter panel).
+    pub fn has_message_card(self) -> bool {
+        self.shown.with_untracked(|v| v.iter().any(|k| k == MESSAGE_COLUMN))
+    }
+
+    /// Adds the Message card to the Filter panel, open, when it is not there.
+    pub fn show_message_card(self) {
+        if self.has_message_card() {
+            return;
+        }
+        let mut v = self.shown.get_untracked();
+        v.push(MESSAGE_COLUMN.to_string());
+        self.shown.set(v);
+        let mut o = self.open.get_untracked();
+        if !o.iter().any(|k| k == MESSAGE_COLUMN) {
+            o.push(MESSAGE_COLUMN.to_string());
+            self.open.set(o);
+        }
+    }
+
     pub fn find_of(self, key: &str) -> String {
         self.find.with(|v| v.iter().find(|(k, _)| k == key).map(|(_, q)| q.clone()).unwrap_or_default())
     }
@@ -618,7 +638,8 @@ impl FilterHl {
                     let (shown, hidden) = c.items(|v| info.map_or_else(|| v.to_string(), |i| i.display(v)));
                     let mut said = Vec::new();
                     if !shown.is_empty() {
-                        said.push(format!("is {}", shown.join(" or ")));
+                        let verb = if c.condition.column == MESSAGE_COLUMN { "contains" } else { "is" };
+                        said.push(format!("{verb} {}", shown.join(" or ")));
                     }
                     if !hidden.is_empty() {
                         said.push(format!("not {}", hidden.join(", ")));

@@ -93,6 +93,53 @@ fn with_space<T>(id: u64, f: impl FnOnce(&mut LiveSpace) -> T) -> Option<T> {
     Some(f(&mut ls))
 }
 
+/// The Scope of the Live Log Space `id` is now `scope`. `widen`: it may keep
+/// lines it did not, so the files that can be read again start again on a
+/// new source (their Remote Cache and Live Window go, as with Edit…); a
+/// stream only takes the new Scope, as every file does when it narrows.
+/// Returns how many lines held lie outside it, for the toast and the chip.
+pub(crate) fn apply_scope(w: Ws, id: u64, scope: &log_core::scope::Scope, widen: bool) -> u64 {
+    let test = std::sync::Arc::new(scope.compile());
+    let window = limits(w).window;
+    let starts: Vec<(String, String, Option<String>)> = w
+        .spaces
+        .with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| e.sources.clone()))
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|s| match s {
+            crate::saved::SourceSpec::RemoteFile { device, path, starting_time } => Some((device, path, starting_time)),
+            _ => None,
+        })
+        .collect();
+    with_space(id, |ls| {
+        if widen {
+            ls.widen_scope(test, |f| {
+                let d = w.dev.get(&f.device)?;
+                let path = match &f.what {
+                    Follow::File(p) => p.clone(),
+                    _ => return None,
+                };
+                let start = starts.iter().find(|(dev, p, _)| *dev == f.device && *p == path).and_then(|(.., s)| s.clone());
+                device::remote().follow_from(&d, &f.what, window, start.as_deref(), None).ok()
+            });
+        } else {
+            ls.set_scope(test);
+        }
+        ls.held_outside()
+    })
+    .unwrap_or(0)
+}
+
+/// "Drop them now" in the Live Log Space `id`: the lines held outside its Scope go.
+pub(crate) fn drop_outside(id: u64) -> u64 {
+    with_space(id, |ls| ls.drop_outside()).unwrap_or(0)
+}
+
+/// How many lines of the Live Log Space `id` lie outside its Scope, how many its files dropped, and the kinds of source it has.
+pub(crate) fn scope_counts(id: u64) -> Option<(u64, u64, Vec<log_core::scope::SourceKind>)> {
+    read_space(id, |ls| (ls.held_outside(), ls.dropped(), ls.source_kinds()))
+}
+
 /// Changes what the Live Log Space `id` shows of its files' sign-ins only:
 /// not what a build is made of.
 fn sign_ins<T>(id: u64, f: impl FnOnce(&mut LiveSpace) -> T) -> Option<T> {

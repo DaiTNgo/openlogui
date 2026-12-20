@@ -254,7 +254,21 @@ pub fn parsed_along_with_progress(
     along: &[PathBuf],
     progress: Option<Arc<std::sync::atomic::AtomicU64>>,
 ) -> std::io::Result<ParsedFile> {
+    parsed_under_scope(path, format, &Arc::default(), along, progress)
+}
+
+/// [`parsed_along_with_progress`], keeping only the lines `scope` keeps (the
+/// Scope of the Log Space; widening it reads the file again with the new one,
+/// from the Index Cache when that holds the file for this Scope).
+pub fn parsed_under_scope(
+    path: &Path,
+    format: Option<&LogFormat>,
+    scope: &Arc<log_core::scope::ScopeTest>,
+    along: &[PathBuf],
+    progress: Option<Arc<std::sync::atomic::AtomicU64>>,
+) -> std::io::Result<ParsedFile> {
     let mut opts = options_of(format);
+    opts.scope = scope.clone();
     opts.progress = progress;
     let file = crate::index_cache::indexed(path, opts, along)?;
     Ok(ParsedFile::from_indexed(file))
@@ -300,6 +314,24 @@ pub fn mismatches(file: &ParsedFile, format: &LogFormat) -> (usize, usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Widening the Scope of a file reads it again: the lines it dropped are rows again.
+    #[test]
+    fn a_file_read_again_under_a_wider_scope_has_its_lines_back() {
+        let dir = std::env::temp_dir().join(format!("scope-reread-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("app.log");
+        let text: String = (0..6).map(|i| format!("2026-12-08 10:00:0{i}.000 [INFO] [{}] m{i}\n", if i % 2 == 0 { "net" } else { "chatty" })).collect();
+        std::fs::write(&path, text).unwrap();
+        let mut scope = log_core::scope::Scope::default();
+        scope.set_value("module", "chatty", log_core::filter::ValueState::Hide);
+        let narrow = parsed_under_scope(&path, None, &Arc::new(scope.compile()), &[], None).unwrap();
+        assert_eq!(narrow.len(), 3);
+        scope.show_all();
+        let wide = parsed_under_scope(&path, None, &Arc::new(scope.compile()), &[], None).unwrap();
+        assert_eq!(wide.len(), 6);
+        std::fs::remove_dir_all(&dir).ok();
+    }
 
     #[test]
     fn every_built_in_compiles_and_reads_its_sample() {

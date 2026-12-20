@@ -38,6 +38,7 @@ pub mod row_set;
 pub mod rotation_name;
 pub mod row_order;
 pub mod rows;
+pub mod scope;
 pub mod search;
 pub mod search_color;
 pub mod search_expr;

@@ -76,6 +76,21 @@ impl LineIndex {
         self.end += len;
     }
 
+    /// Bytes of the file that no kept line holds follow the line indexed
+    /// last (or come first, before any): lines the Scope did not keep. They
+    /// count to that line's length, so every reader that slices lines by
+    /// length still finds each kept line where it starts; `line_text` ends a
+    /// line at its first line break, which leaves the dropped lines out.
+    pub(crate) fn skip(&mut self, bytes: u64) {
+        if bytes == 0 {
+            return;
+        }
+        match self.pop() {
+            Some(len) => self.push(len + bytes),
+            None => self.end += bytes,
+        }
+    }
+
     /// Start and length (with its line break) of line `n`, 0-based.
     pub(crate) fn span(&self, n: usize) -> Option<(u64, u64)> {
         if n >= self.lines {
@@ -194,10 +209,11 @@ impl LineIndex {
 }
 
 /// The text of a line read with its line break: without `\n`, and without
-/// the `\r` of a `\r\n` (as `str::lines` reads it).
+/// the `\r` of a `\r\n` (as `str::lines` reads it). A line followed by lines
+/// the Scope dropped (`LineIndex::skip`) ends at its own line break.
 pub(crate) fn line_text(bytes: &[u8]) -> &[u8] {
-    match bytes.strip_suffix(b"\n") {
-        Some(text) => text.strip_suffix(b"\r").unwrap_or(text),
+    match memchr::memchr(b'\n', bytes) {
+        Some(at) => bytes[..at].strip_suffix(b"\r").unwrap_or(&bytes[..at]),
         None => bytes,
     }
 }
