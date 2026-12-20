@@ -44,12 +44,6 @@ pub fn estimate(w: Ws, id: u64) -> u64 {
     lines * LINE_BYTES + crate::live::held_bytes(id)
 }
 
-/// Whether the Log Space `id` is a Warm Tab now (left, its lines kept).
-#[allow(dead_code)] // not read yet: an Agent Tab's call tells it read nothing by `live::call::begin`
-pub fn is_warm(id: u64) -> bool {
-    LEFT.with(|l| l.borrow().contains(&id))
-}
-
 /// Works out which Log Spaces are Warm (read, with a tab, reading nothing
 /// now) and lets those past the budget go Dormant, the one left longest ago
 /// first.

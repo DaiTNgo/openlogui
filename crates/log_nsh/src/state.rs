@@ -1652,7 +1652,6 @@ impl Ws {
     /// user's View for the user's tab that shows (another tab of the user
     /// has only the view its Log Space keeps, `SpaceEntry::view_of`).
     // For the MCP tools' `target` (agent-group-mcp tasks 4, 7).
-    #[allow(dead_code)]
     pub fn tab_view(self, i: usize) -> Option<TabView> {
         let t = self.tabs.with_untracked(|v| v.get(i).copied())?;
         if t.is_user() {

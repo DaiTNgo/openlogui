@@ -56,6 +56,7 @@ impl Default for AndroidState {
 
 /// The saved ADB Device of `serial`: the same serial, or a Wi-Fi device
 /// adb names by mDNS (`adb-<serial>-xxxx._adb-tls-connect._tcp`).
+#[cfg(test)]
 pub fn saved_of<'a>(devices: &'a [Device], serial: &str) -> Option<&'a Device> {
     saved_on(devices, serial, &AdbHost::Local)
 }

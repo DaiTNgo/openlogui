@@ -12,6 +12,7 @@
 //! the layout's name, and is greyed with a tooltip, never hidden.
 
 use nsh_icon_lucide::Lucide;
+#[cfg(test)]
 use crate::device::{Follow, LogcatSpec};
 use crate::kit::*;
 use nsh_base::theme;
@@ -157,31 +158,12 @@ pub fn blocked_by(advanced: &LogcatAdvanced, pid_text: &str, apps: &[String]) ->
 
 /// The tooltip of "Hide tag" and "Show tag" on a row of the Logcat `what`:
 /// `None` when it has a tag column or is not a Logcat.
+#[cfg(test)]
 pub fn tag_grey_of(what: &Follow) -> Option<String> {
     match what {
         Follow::Logcat(spec) => LogcatShape::why_no_tag(&spec.advanced),
         _ => None,
     }
-}
-
-/// [`tag_grey_of`] for a row of the Log Space shown that came from `source`
-/// (`ParsedRow::source`, the name of the file in its Sources): what the Line
-/// Menu's "Hide tag" and "Show tag" ask before they are drawn. Not tracked.
-pub fn tag_grey(w: Ws, source: &str) -> Option<String> {
-    let id = w.file.with_untracked(|f| f.as_ref().map(|f| f.id))?;
-    w.live.info.with_untracked(|m| m.get(&id).and_then(|i| i.files.iter().find(|f| f.name == source)).and_then(|f| tag_grey_of(&f.what)))
-}
-
-/// The Logcat that the file `source` of the Live Log Space shown follows
-/// (its Advanced options say what its lines carry). Not tracked.
-pub fn logcat_of(w: Ws, source: &str) -> Option<LogcatSpec> {
-    let id = w.file.with_untracked(|f| f.as_ref().map(|f| f.id))?;
-    w.live.info.with_untracked(|m| {
-        m.get(&id).and_then(|i| i.files.iter().find(|f| f.name == source)).and_then(|f| match &f.what {
-            Follow::Logcat(spec) => Some(spec.clone()),
-            _ => None,
-        })
-    })
 }
 
 // ----- the device it reads --------------------------------------------------------

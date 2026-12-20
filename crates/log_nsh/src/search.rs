@@ -292,7 +292,7 @@ impl<L: PartialEq + Clone> Scanner<L> {
     /// is set. Its result goes to `commit` (on the UI thread) unless a newer
     /// scan, or [`Scanner::stop`], came since. Call it under the owner the
     /// scan belongs to.
-    #[allow(dead_code)]
+    #[allow(dead_code)] // no caller seen with grep, only scan_with; cannot tell without the compiler
     pub fn scan<R: Send + 'static>(&self, work: impl FnOnce(&AtomicBool) -> Option<R> + Send + 'static, commit: impl FnOnce(R) + 'static) {
         self.scan_with(PAUSE, None, move |stop, _| work(stop), commit);
     }

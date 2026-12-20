@@ -84,7 +84,7 @@ pub fn reads_hidden(w: Ws, id: u64) -> bool {
 }
 
 /// Whether a tab of the Live Log Space `id` is on Watch.
-#[allow(dead_code)] // for live-tab-watch groups 2, 4 and 5
+#[allow(dead_code)] // only reads_hidden (itself unused) calls it; cannot tell without the compiler
 pub fn is_watched(w: Ws, id: u64) -> bool {
     w.tabs.with_untracked(|v| v.iter().any(|t| t.space == id && t.watch)) && is_live_kind(w, id)
 }

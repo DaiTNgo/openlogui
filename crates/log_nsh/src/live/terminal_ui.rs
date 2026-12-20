@@ -284,7 +284,6 @@ fn pump_display(id: u64, screen: ComponentRef<Terminal>, cursor: &Cell<DisplayCu
 
 /// The screen of the Terminal Log Space `id`.
 fn screen(w: Ws, id: u64) -> View {
-    let t = w.live.terminal;
     let tref = component_ref::<Terminal>();
     SCREEN.with(|s| *s.borrow_mut() = Some(tref.clone()));
     let cursor = Rc::new(Cell::new(DisplayCursor::default()));
