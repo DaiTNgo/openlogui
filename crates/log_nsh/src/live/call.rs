@@ -66,7 +66,7 @@ pub fn is_dormant(w: Ws, id: u64) -> bool {
 pub fn begin(w: Ws, view: ViewId) -> Option<Instant> {
     let t = agent_tab(w, view)?;
     let read = reads_now(w, t.space).is_some() && !is_dormant(w, t.space);
-    w.groups.called.update(|c| c.push(view));
+    w.groups.call_began(view);
     // It reads now: at once, not at the next tick.
     settle_reads(w);
     (!read).then(Instant::now)
@@ -76,10 +76,8 @@ pub fn begin(w: Ws, view: ViewId) -> Option<Instant> {
 /// it reads for another reason (and goes Warm, or Dormant past the Warm
 /// Tab Budget). Once per [`begin`].
 pub fn end(w: Ws, view: ViewId) {
-    let Some(i) = w.groups.called.with_untracked(|c| c.iter().position(|v| *v == view)) else { return };
-    w.groups.called.update(|c| {
-        c.remove(i);
-    });
+    let Some(i) = w.groups.called().with_untracked(|c| c.iter().position(|v| *v == view)) else { return };
+    w.groups.call_ended(i);
     settle_reads(w);
     // A Static one, or a Live one Paused already: it counts in the budget now.
     crate::spaces::warm::check_soon(w);

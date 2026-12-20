@@ -7,7 +7,7 @@
 //! The text, its limits and the plan of a paste are `log_core::view_settings`
 //! (pure, unit-tested). This module reads the shown View into that model
 //! ([`snapshot`]), applies a plan as one Undo step ([`apply`], the same
-//! `Undo::Applied` as "Apply to my view"), and has the menus, the Commands and
+//! `crate::mcp::Undo::Applied` as "Apply to my view"), and has the menus, the Commands and
 //! the two sheets. MCP's `get_view_settings` / `apply_view_settings` go
 //! through [`snapshot`], [`plan_for`] and [`apply`] too (`mcp::view_settings`).
 //!
@@ -66,12 +66,12 @@ pub struct PasteSheet {
 /// Every signal of the two sheets; one field of [`Ws`].
 #[derive(Clone, Copy)]
 pub struct Share {
-    pub copy: Signal<Option<CopySheet>>,
-    pub paste: Signal<Option<PasteSheet>>,
+    pub(in crate::view) copy: Signal<Option<CopySheet>>,
+    pub(in crate::view) paste: Signal<Option<PasteSheet>>,
     /// The Scope panel's name field: `Some(None)` is "Save current Scope…",
     /// `Some(Some(id))` renames Saved Scope `id`. Here so a toast's "Save as
     /// Saved Scope…" can open it.
-    pub scope_naming: Signal<Option<Option<log_core::saved_scope_store::ScopeId>>>,
+    pub(in crate::view) scope_naming: Signal<Option<Option<log_core::saved_scope_store::ScopeId>>>,
     /// The parts ticked in the last Copy sheet, kept for the next one (this run).
     remembered: Signal<Option<Vec<Part>>>,
 }
@@ -83,9 +83,19 @@ impl Default for Share {
 }
 
 impl Share {
+    /// The name field of the Scope panel that "Save current Scope…" / "Rename…" open (None: closed).
+    pub fn scope_naming(self) -> ReadSignal<Option<Option<log_core::saved_scope_store::ScopeId>>> {
+        self.scope_naming.read_only()
+    }
+
     pub fn new() -> Self {
         Share { copy: signal(None), paste: signal(None), scope_naming: signal(None), remembered: signal(None) }
     }
+}
+
+/// Opens the Scope panel's name field (`Some(None)`: save the current Scope, `Some(Some(id))`: rename Saved Scope `id`) or closes it (`None`).
+pub fn name_scope(w: Ws, naming: Option<Option<log_core::saved_scope_store::ScopeId>>) {
+    w.share.scope_naming.set(naming);
 }
 
 // ----- the View as the plan sees it ---------------------------------------------------
@@ -376,11 +386,11 @@ pub(crate) fn apply(w: Ws, snap: &Snap, plan: &Plan, agent: bool) -> Applied {
             text.push_str(&format!(" · {} held stay", crate::kit::plural(*outside as usize, "line")));
         }
     }
-    let looks_step = looks_changed.then(|| Undo::Applied { at: snap.at, before: Box::new(before) });
+    let looks_step = looks_changed.then(|| crate::mcp::Undo::Applied { at: snap.at, before: Box::new(before) }.into());
     match (scope_step, looks_step) {
         // Paste never saves a Saved Scope itself: the toast offers it.
-        (Some((b, _)), None) => w.did_and(text, Undo::Scope { id, before: b }, ToastAction::SaveScope),
-        (Some((b, _)), Some(l)) => w.did_and(text, Undo::Group(vec![Undo::Scope { id, before: b }, l]), ToastAction::SaveScope),
+        (Some((b, _)), None) => w.did_and(text, crate::filter::Undo::Scope { id, before: b }, ToastAction::SaveScope),
+        (Some((b, _)), Some(l)) => w.did_and(text, Undo::Group(vec![crate::filter::Undo::Scope { id, before: b }.into(), l]), ToastAction::SaveScope),
         (None, Some(l)) => w.did(text, l),
         (None, None) => {}
     }

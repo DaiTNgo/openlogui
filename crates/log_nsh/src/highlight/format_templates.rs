@@ -13,7 +13,7 @@
 //!
 //! Deleting goes through [`crate::highlight::panel::delete_template`] (the Log Spaces and
 //! Agent Tabs that followed the Template keep its rules as their own lists, and
-//! the status bar says so with an Undo that gives it back, `Undo::TemplateDeleted`).
+//! the status bar says so with an Undo that gives it back, `crate::highlight::Undo::TemplateDeleted`).
 //!
 //! Entry point for others: [`follower_counts`].
 
@@ -173,7 +173,7 @@ fn section(w: Ws, key: FormatKey, format_name: String) -> View {
     view().mt_3().test_id(&format!("templates-{}", key.as_str())).child(dynamic(move || {
         s.tick.get();
         // Every change to the library (here, from a Log Space's Highlights, an Undo) goes up this one.
-        let _ = w.groups.templates.get();
+        let _ = w.groups.templates().get();
         let counts = counts.get();
         let (list, default) = store::with(|st| (st.templates(&key).to_vec(), st.default_id(&key)));
         let mut col = view().gap_0p5().child(

@@ -166,7 +166,7 @@ pub fn install(w: Ws, show_active: bool) {
         // Bookmarks and their Notes: not in `w.spaces` until saved (kept_bookmarks `fold`).
         w.marks.kept.with(|_| ());
         w.tabs.with(|_| ());
-        w.cmp.specs.with(|_| ());
+        w.cmp.specs().with(|_| ());
         w.file.with(|_| ());
         // (Not Search or the Focus Tabs: `spaces.json` does not keep them.)
         w.fh.filter.with(|_| ());

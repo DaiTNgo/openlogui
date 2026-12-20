@@ -19,7 +19,8 @@ pub(crate) mod ansi;
 pub mod tokens;
 pub mod themes;
 pub(crate) mod colors;
-pub(crate) mod fonts;
+mod fonts;
+pub(crate) use fonts::register as register_fonts;
 pub(crate) mod os_words;
 
 use crate::kit::tokens::{Palette, AppTheme};

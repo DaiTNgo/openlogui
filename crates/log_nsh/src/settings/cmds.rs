@@ -108,7 +108,7 @@ pub(crate) fn value_now(w: crate::ws::Ws, key: &str) -> Value {
 /// The Keymap's command `name` names: a Command of the Command Palette by
 /// its id (one with a Keymap command), or the Keymap's own id.
 fn keymap_command(cx: &Ctx, name: &str) -> Option<keymap::Command> {
-    let by_palette = cx.w.palette.commands.with_untracked(|v| v.iter().find(|c| *c.id == *name).and_then(|c| c.keymap));
+    let by_palette = cx.w.palette.commands().with_untracked(|v| v.iter().find(|c| *c.id == *name).and_then(|c| c.keymap));
     by_palette.or_else(|| keymap::Command::ALL.iter().copied().find(|k| k.id() == name))
 }
 

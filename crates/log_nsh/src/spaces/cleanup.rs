@@ -70,7 +70,7 @@ fn expire(w: Ws, gone: impl Fn(&Pending) -> bool) {
         return;
     }
     let ids: Vec<u64> = ended.iter().map(|e| e.id).collect();
-    w.undo_stack.update(|v| v.retain(|u| !matches!(u, Undo::RemoveSpace(r) if ids.contains(&r.entry.id))));
+    w.undo_stack.update(|v| v.retain(|u| !matches!(u, Undo::Spaces(crate::spaces::Undo::RemoveSpace(r)) if ids.contains(&r.entry.id))));
     let mut keep: Vec<SpaceEntry> = w.spaces.get_untracked();
     PENDING.with(|p| keep.extend(p.borrow().iter().map(|x| x.entry.clone())));
     let copies = crate::devices::copies_root();

@@ -178,26 +178,27 @@ pub struct Info {
 #[derive(Clone, Copy)]
 pub struct Live {
     /// Every Live Log Space, by id.
-    pub info: Signal<HashMap<u64, Info>>,
+    pub(in crate::live) info: Signal<HashMap<u64, Info>>,
     /// The view shows its newest row (Follow is on).
-    pub at_end: Signal<bool>,
+    pub(in crate::live) at_end: Signal<bool>,
     /// Rows added while the view was scrolled up.
-    pub unseen: Signal<usize>,
+    pub(in crate::live) unseen: Signal<usize>,
     /// The first and last row the Main View shows (as it last said): what a
     /// build keeps in place while Follow is off (live-keep-place). Read untracked.
-    pub view_rows: Signal<Option<(usize, usize)>>,
+    pub(in crate::live) view_rows: Signal<Option<(usize, usize)>>,
+    /// The Follow part of the Open picker: `files/picker` resets and fills it (R3 gap: ticket 09 Comments).
     pub pk: picker::PkState,
     /// "Android devices" in the Open picker.
-    pub android: android::AndroidState,
+    pub(in crate::live) android: android::AndroidState,
     /// Edit… on a Logcat.
-    pub logcat_edit: logcat_edit::LogcatEdit,
+    pub(in crate::live) logcat_edit: logcat_edit::LogcatEdit,
     /// Edit… on a Remote File or a Live Glob.
-    pub edit: edit::EditState,
+    pub(in crate::live) edit: edit::EditState,
     pub(super) running: Signal<bool>,
     /// The Device being signed in to, and who asked for it: its questions
     /// (password, host key) show as a dialog over the window while it asks. The
     /// dialog belongs to its owner and goes with it ([`install_sign_in_owner`]).
-    pub signin: Signal<Option<SignIn>>,
+    pub(in crate::live) signin: Signal<Option<SignIn>>,
     /// For each tab (its Log Space, file and View), the ERROR lines its Log
     /// Space had when it last showed or was left (`watch::new_errors`).
     pub(crate) seen: Signal<HashMap<(u64, Option<usize>, ViewId), u64>>,
@@ -205,9 +206,33 @@ pub struct Live {
     /// changed since they were left (`new_lines`).
     pub(crate) new_lines: Signal<HashSet<u64>>,
     /// The Sources panel of the log tab's top bar (`sources`).
-    pub sources: sources::SourcesState,
+    pub(in crate::live) sources: sources::SourcesState,
     /// The Log Terminal's panel and button (`terminal_ui`).
-    pub terminal: terminal_ui::TerminalUi,
+    pub(in crate::live) terminal: terminal_ui::TerminalUi,
+}
+
+impl Live {
+    /// The Log Terminal's panel state.
+    pub fn terminal(self) -> terminal_ui::TerminalUi {
+        self.terminal
+    }
+
+    /// Asks a Device's questions in the sign-in dialog (None: closes it).
+    pub fn sign_in(self, who: Option<SignIn>) {
+        self.signin.set(who);
+    }
+
+    pub fn at_end(self) -> ReadSignal<bool> {
+        self.at_end.read_only()
+    }
+
+    pub fn info(self) -> ReadSignal<HashMap<u64, Info>> {
+        self.info.read_only()
+    }
+
+    pub fn signin(self) -> ReadSignal<Option<SignIn>> {
+        self.signin.read_only()
+    }
 }
 
 impl Default for Live {

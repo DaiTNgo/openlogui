@@ -14,8 +14,8 @@
 //! in bytes of the stored lines.
 
 pub(crate) mod cmds;
-pub(crate) mod pretty;
-pub(crate) mod time_band;
+mod pretty;
+mod time_band;
 
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
@@ -306,7 +306,7 @@ fn process_band(w: Ws) -> View {
         if pid.is_empty() {
             return view();
         }
-        let Some(name) = w.live.info.with(|m| m.get(&sp.id).and_then(|i| crate::live::ui::process_name(i, &r.source, &pid))) else { return view() };
+        let Some(name) = w.live.info().with(|m| m.get(&sp.id).and_then(|i| crate::live::ui::process_name(i, &r.source, &pid))) else { return view() };
         view()
             .flex_none()
             .px_2()

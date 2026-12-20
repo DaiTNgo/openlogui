@@ -40,7 +40,7 @@ pub fn install(w: Ws) {
             if stroke == "shift+enter" {
                 if focused.get() {
                     history::note(w, Which::Search);
-                } else if w.hist.find_focused.get() {
+                } else if history::find_focused(w) {
                     history::note(w, Which::Find);
                 }
             }

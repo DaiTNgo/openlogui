@@ -333,7 +333,7 @@ fn start_open(w: Ws, a: OpenTab, paths: Option<Vec<PathBuf>>, live: bool, calls:
             let why = w.toast.with_untracked(|t| t.as_ref().filter(|t| Some(t.seq) != toast).map(|t| t.text.clone()));
             return Err(why.unwrap_or_else(|| "Could not follow those files".into()));
         }
-        crate::shell::left_dock::set_made_by(w, before, Some(actor.clone()));
+        crate::spaces::actions::set_made_by(w, before, Some(actor.clone()));
         let view = w.open_group_tab(g, before, None)?;
         w.agent_touched(g, view);
         calls.add(w, view, false)?;
@@ -351,7 +351,7 @@ fn start_open(w: Ws, a: OpenTab, paths: Option<Vec<PathBuf>>, live: bool, calls:
         a.name.clone(),
         Box::new(move |w: Ws, r: Result<u64, String>| {
             let r = r.and_then(|id| {
-                crate::shell::left_dock::set_made_by(w, id, Some(then_actor.clone()));
+                crate::spaces::actions::set_made_by(w, id, Some(then_actor.clone()));
                 let name = w.name_of(id).unwrap_or_default();
                 // A new Log Space in the sidebar: the user is told who made it.
                 acting(Some(&then_actor), || w.say(format!("Opened {name}")));

@@ -24,7 +24,7 @@ pub(super) const PREFIX: &str = "terminal./";
 pub(super) fn register(w: Ws) {
     let cmds = all(w);
     let ids: Vec<String> = cmds.iter().map(|c| format!("{PREFIX}{}", c.name)).collect();
-    w.palette.commands.update(|v| v.retain(|c| !c.id.starts_with(PREFIX) || ids.iter().any(|id| *id == *c.id)));
+    w.palette.retain_commands(|c| !c.id.starts_with(PREFIX) || ids.iter().any(|id| *id == *c.id));
     for (c, id) in cmds.into_iter().zip(ids) {
         let name = c.name.clone();
         // The Terminal of the tab shown (over MCP: task 6.4).

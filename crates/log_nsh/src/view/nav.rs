@@ -94,7 +94,7 @@ pub fn jump_break(cx: &Ctx, forward: bool) -> Result<Value, String> {
     let (id, part) = v.file.with_untracked(|f| f.as_ref().map(|f| (f.id, f.part))).ok_or(NO_LOG)?;
     let from = v.selected.get_untracked();
     // Merged only: a file shown alone draws no Break.
-    let found = cx.w.live.info.with_untracked(|m| m.get(&id).filter(|_| part.is_none()).and_then(|info| break_stop(&info.breaks, from, forward)));
+    let found = cx.w.live.info().with_untracked(|m| m.get(&id).filter(|_| part.is_none()).and_then(|info| break_stop(&info.breaks, from, forward)));
     Ok(match found {
         Some(n) => {
             cx.show_line(n);

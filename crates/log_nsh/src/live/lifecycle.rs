@@ -244,7 +244,7 @@ pub(super) fn wake_space(w: Ws, id: u64) -> bool {
 /// prompt shows for them are forgotten (`term_shell`).
 pub(super) fn end_shells(w: Ws, id: u64) {
     crate::terminal::shell::close_space(id);
-    w.term.cwd.update(|m| m.retain(|(space, _), _| *space != id));
+    w.term.forget_shells(id);
 }
 
 /// What [`stop`] and [`let_go`] share: the sources close, the lines go.

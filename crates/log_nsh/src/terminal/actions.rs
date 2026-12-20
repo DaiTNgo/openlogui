@@ -5,12 +5,15 @@ use crate::commands::model::{TermCmd, builtins};
 use log_core::device::Device;
 use crate::kit::*;
 use crate::palette::key_label;
-use crate::ws::Ws;
+use crate::ws::{SharedSpace, Ws};
+use crate::commands::model::{load, project_file, set_files, stamp, user_file, Loaded};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::rc::Rc;
 use std::time::Duration;
-use super::{Caused, Kind, Line, SETTLE, all, device_name, focus, not_here, pick, show};
+use super::{Caused, Kind, Line, SETTLE, focus, not_here, register, shell_device, prompt_dir, prompt_name, show};
 
 // ----- running -------------------------------------------------------------------
 
@@ -359,4 +362,169 @@ pub(super) fn bookmark(w: Ws, note: &str) {
         k.last = Some(id);
     });
     say(w, Kind::Note, format!("▸ Bookmarked {}", plural(n, "line")));
+}
+
+/// The name of the Device `!` runs on, in the Log Space shown: a Live Log
+/// Space follows files on several Devices (and on this Mac), so it is
+///
+/// - with one Device that has a Shell: that one, without asking (files of
+///   this Mac do not count);
+/// - with several: the Device of the selected row; with no row selected, or
+///   one of a file of this Mac, the one chosen when the Terminal asked
+///   ([`which_row`]), until a row of another Device is selected;
+/// - none (`None`) when a space has no Device with a Shell, or while it has
+///   several and none is chosen yet (the Terminal asks when a command runs).
+///
+/// The Devices come from a memo: a Live batch sets `file` and the Live info,
+/// but the Devices stay the same, so what reads them is not made again. The
+/// selected row is read only when there are several.
+pub fn device_name(w: Ws) -> Option<String> {
+    match pick(w) {
+        log_core::live::sources::TermPick::Run(d) => Some(d),
+        _ => None,
+    }
+}
+
+/// What the Terminal does about the Device now (see [`device_name`]).
+pub(super) fn pick(w: Ws) -> log_core::live::sources::TermPick {
+    let shell = w.term.shell.get();
+    let selected = if shell.len() > 1 { selected_device(w) } else { None };
+    log_core::live::sources::terminal_pick(&shell, selected.as_deref(), w.term.chosen.get().as_deref())
+}
+
+/// The Device of the file the selected row is from (None: no row is
+/// selected, or the Log Space shown is not a Live one). A file of this Mac
+/// gives its own name, which no Terminal Device is.
+pub(super) fn selected_device(w: Ws) -> Option<String> {
+    let row = w.selected.get()?;
+    let sp = w.file.get_untracked()?;
+    crate::live::device_of_row(sp.id, row, sp.part)
+}
+
+/// The Devices the Terminal can run on in the Log Space shown, once each, in
+/// order: those its files are on that have a Shell, from the shown space,
+/// the Live info and the saved Devices. A space of files of this Mac only has none.
+pub(crate) fn shell_devices(file: Signal<Option<SharedSpace>>, info: ReadSignal<HashMap<u64, crate::live::Info>>, devices: Signal<Vec<Device>>) -> Vec<String> {
+    let Some(id) = file.with(|f| f.as_ref().map(|f| f.id)) else { return Vec::new() };
+    let names: Vec<String> = info.with(|m| m.get(&id).map(|i| i.files.iter().map(|f| f.device.clone()).collect()).unwrap_or_default());
+    devices.with(|l| log_core::live::sources::distinct(&names).into_iter().filter_map(|n| shell_device(&n, l)).collect())
+}
+
+/// The Terminal is there (its tab, ⌃`, its commands in the Command Palette)
+/// only on a Live Log Space that follows a Device with a Shell (SSH or ADB):
+/// one that follows files of this Mac only has none ([`NO_DEVICE`] says so).
+pub fn has_terminal(w: Ws) -> bool {
+    w.term.shell.with(|v| !v.is_empty())
+}
+
+/// The connection to the Device is lost: its Live files are reconnecting, or its tab lost it.
+pub(super) fn offline(w: Ws, name: &str) -> bool {
+    w.dev.rt_of(name).conn == crate::devices::Conn::Lost || crate::live::shown(w).is_some_and(|(_, _, i)| i.files.iter().any(|f| f.device == name && f.lost.is_some()))
+}
+
+/// "prod-2 ›", and whether the connection is lost (the prompt is faint then,
+/// and the hint on the right says "prod-2 is offline"). The prompt's text never
+/// changes with the connection, so the field and what is typed in it hold still.
+pub(super) fn prompt_text(w: Ws) -> (String, bool) {
+    // While a `!` line runs, what is typed goes to it: the prompt names it.
+    if let Some(p) = w.term.feeding.get() {
+        return (format!("{p} ›"), false);
+    }
+    match device_name(w) {
+        Some(n) => {
+            let off = offline(w, &n);
+            // Offline too: the text stays, so the field does not move.
+            match shell_dir(w, &n) {
+                Some((dir, home)) => (format!("{} {} ›", prompt_name(&n), prompt_dir(&dir, &home)), off),
+                None => (format!("{} ›", prompt_name(&n)), off),
+            }
+        }
+        None => ("›".to_string(), false),
+    }
+}
+
+/// The folder and home of the Terminal's own shell on `device`, in the Log
+/// Space shown (`term_shell`), once a `!` line ran there.
+fn shell_dir(w: Ws, device: &str) -> Option<(String, String)> {
+    let space = w.file.with(|f| f.as_ref().map(|f| f.id))?;
+    w.term.cwd.with(|m| m.get(&(space, device.to_string())).cloned())
+}
+
+/// The full folder of the shell the prompt names, for its tooltip.
+pub(super) fn prompt_tip(w: Ws) -> Option<String> {
+    let n = device_name(w)?;
+    shell_dir(w, &n).map(|(dir, _)| dir)
+}
+
+/// Every command: the built-ins, then the project's and the user's.
+pub fn all(w: Ws) -> Vec<TermCmd> {
+    let mut v = builtins();
+    v.extend(w.term.loaded.with(|l| l.cmds.clone()));
+    v
+}
+
+/// The project's `commands.toml` for the shown Log Space: the one of its first
+/// file's folder. A Live Log Space's files are on its Device, so it takes the
+/// project of the first Log Space open from this Mac, else of the folder the
+/// app was started in. With it, this Project's folder: where `.logviewer/`
+/// is, else the folder looked from.
+fn project_of(w: Ws) -> (Option<PathBuf>, Option<PathBuf>) {
+    fn local_dir(s: &SharedSpace) -> Option<PathBuf> {
+        let d = s.space.files.first()?.path.parent()?.to_path_buf();
+        (d.is_absolute() && d.is_dir()).then_some(d)
+    }
+    let shown = w.file.with(|f| f.as_ref().map(|f| (f.id, local_dir(f))));
+    let dir = match &shown {
+        Some((_, Some(d))) => Some(d.clone()),
+        _ => w.loaded().iter().filter(|s| shown.as_ref().map(|x| x.0) != Some(s.id)).find_map(local_dir).or_else(|| std::env::current_dir().ok()),
+    };
+    let Some(dir) = dir else { return (None, None) };
+    let file = project_file(&dir);
+    let root = file.as_ref().and_then(|f| f.parent()?.parent().map(Path::to_path_buf)).unwrap_or(dir);
+    (Some(root), file)
+}
+
+/// This Project's name: its folder's.
+pub fn project_name(w: Ws) -> String {
+    w.term.loaded.with(|l| l.root.as_ref().and_then(|r| r.file_name()).map(|n| n.to_string_lossy().to_string())).unwrap_or_else(|| "this Project".to_string())
+}
+
+/// Reads the files again when they changed (or the shown space's project did);
+/// the shortcuts are bound again.
+pub fn reload(w: Ws) {
+    refresh(w, false);
+}
+
+/// Reads the files again now (after the app wrote one).
+pub fn reload_now(w: Ws) {
+    refresh(w, true);
+}
+
+/// Reads the files (`force`: even when none changed) and writes `loaded` only
+/// when what was read differs, so a read that finds the same does not wake
+/// every reader. The shortcuts are bound again only when a name or a key moved:
+/// a keystroke in a Script changes neither.
+fn refresh(w: Ws, force: bool) {
+    let (root, project) = project_of(w);
+    if !force {
+        let user = user_file();
+        let mut stamps = vec![project.as_deref().and_then(stamp), stamp(&user)];
+        stamps.extend(set_files().iter().map(|f| stamp(f)));
+        let fresh = w.term.loaded.with(|l| l.project == project && l.root == root && l.user == user && l.stamp == stamps);
+        if fresh && w.term.loaded.with(|l| !l.stamp.is_empty()) {
+            return;
+        }
+    }
+    let now = load(root, project);
+    fn keys(l: &Loaded) -> Vec<(&str, &str)> {
+        l.cmds.iter().map(|c| (c.name.as_str(), c.key.as_str())).collect()
+    }
+    let (same, same_keys) = w.term.loaded.with_untracked(|old| (*old == now, !old.stamp.is_empty() && keys(old) == keys(&now)));
+    if same {
+        return;
+    }
+    w.term.loaded.set(now);
+    if !same_keys {
+        register(w);
+    }
 }

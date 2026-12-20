@@ -607,7 +607,7 @@ pub fn close_list(w: Ws, n: u32) {
     }
     let rest: Vec<u32> = lists.iter().copied().filter(|&x| x != n).collect();
     let to = rest[0];
-    let undo = Undo::Lists { kept: w.marks.kept.get_untracked(), lists, list: w.bottom.list.get_untracked(), names: w.bottom.names.get_untracked() };
+    let undo = crate::marks::Undo::Lists { kept: w.marks.kept.get_untracked(), lists, list: w.bottom.list.get_untracked(), names: w.bottom.names.get_untracked() };
     let to_name = list_name(w, to);
     let mut moved = 0;
     w.marks.kept.update(|k| {

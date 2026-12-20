@@ -14,12 +14,14 @@
 //! written to its file at once ([`store`]) and taken back with ⌘Z (the files
 //! as they were, [`restore`]). The Terminal reads the files again.
 
+mod undo;
+pub use undo::Undo;
 pub mod android;
 pub mod dock;
 pub mod engine;
 pub mod model;
 pub mod run;
-pub mod store;
+mod store;
 pub mod tab;
 
 pub use run::{Run, run_in_tab};
@@ -27,7 +29,7 @@ pub use run::{Run, run_in_tab};
 use crate::palette::args::{Arg, ArgKind};
 use crate::palette::ctx::Ctx;
 use crate::palette::Command;
-use crate::ws::{Page, Undo, Ws};
+use crate::ws::{Page, Ws};
 use crate::terminal;
 use model::{CmdSet, SetKind, Source, TermCmd};
 use nsh_core::prelude::*;

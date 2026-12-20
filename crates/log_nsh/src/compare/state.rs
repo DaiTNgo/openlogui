@@ -1,7 +1,6 @@
 //! Compare's memory: the signals of the tab and what each side has worked out.
 
 use crate::spaces::entry::CompareSpec;
-use crate::ws::*;
 use super::build::RunRow;
 use log_core::compare::{Comparison, Side, Summary};
 use nsh_core::prelude::*;
@@ -97,12 +96,18 @@ pub struct Tab {
 #[derive(Clone, Copy)]
 pub struct Compares {
     /// The tabs open, kept in `spaces.json`.
-    pub specs: Signal<Vec<CompareSpec>>,
+    pub(in crate::compare) specs: Signal<Vec<CompareSpec>>,
     /// What each has worked out, by id.
-    pub tabs: Signal<BTreeMap<u64, Tab>>,
-    pub picker: picker::Picker,
+    pub(in crate::compare) tabs: Signal<BTreeMap<u64, Tab>>,
+    pub(in crate::compare) picker: picker::Picker,
     /// The list of the tab shown, to scroll it.
-    pub list: ElementRef,
+    pub(in crate::compare) list: ElementRef,
+}
+
+impl Compares {
+    pub fn specs(self) -> ReadSignal<Vec<CompareSpec>> {
+        self.specs.read_only()
+    }
 }
 
 impl Compares {

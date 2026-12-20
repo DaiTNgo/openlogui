@@ -96,26 +96,32 @@ impl Draft {
 /// The state of the Log Format tabs, one field of `Ws`.
 #[derive(Clone, Copy)]
 pub struct FormatState {
-    pub drafts: Signal<Vec<Draft>>,
+    pub(in crate::formats) drafts: Signal<Vec<Draft>>,
     /// The tab whose close waits for Save / Discard / Cancel.
-    pub ask: Signal<Option<String>>,
+    pub(in crate::formats) ask: Signal<Option<String>>,
     /// Bumped at every save, so lists of the library show it.
-    pub lib: Signal<u64>,
+    pub(in crate::formats) lib: Signal<u64>,
     /// Why the last Save did not happen (a name taken or empty).
-    pub note: Signal<String>,
+    pub(in crate::formats) note: Signal<String>,
     /// The file each tab previews (by page), when the user picked one.
-    pub preview: Signal<Vec<(String, std::path::PathBuf)>>,
+    pub(in crate::formats) preview: Signal<Vec<(String, std::path::PathBuf)>>,
     /// What "Find a token" has typed.
-    pub tok_q: Signal<String>,
+    pub(in crate::formats) tok_q: Signal<String>,
     /// "+ Custom token": its form shows; the name and regex typed.
-    pub custom: Signal<Option<(String, String)>>,
+    pub(in crate::formats) custom: Signal<Option<(String, String)>>,
     /// Where each tab (by page) was opened from, when it says so at its top:
     /// a Log Space of several files, or a file row of one.
-    pub origin: Signal<Vec<(String, Origin)>>,
+    pub(in crate::formats) origin: Signal<Vec<(String, Origin)>>,
     /// The tabs (by page) whose Telemetry section is open; it starts folded.
-    pub tel_open: Signal<Vec<String>>,
+    pub(in crate::formats) tel_open: Signal<Vec<String>>,
     /// Bumped when a Reader Plugin has read a Preview in the background.
-    pub tel_read: Signal<u64>,
+    pub(in crate::formats) tel_read: Signal<u64>,
+}
+
+impl FormatState {
+    pub fn lib(self) -> ReadSignal<u64> {
+        self.lib.read_only()
+    }
 }
 
 /// Where a Log Format's editor was opened from (ADR-0022).
@@ -425,8 +431,8 @@ struct Before {
 }
 
 impl Before {
-    fn undo(self, id: u64) -> Undo {
-        Undo::Format { id, space: self.space, files: self.files, live: self.live }
+    fn undo(self, id: u64) -> crate::formats::Undo {
+        crate::formats::Undo::Format { id, space: self.space, files: self.files, live: self.live }
     }
 }
 
@@ -467,7 +473,7 @@ fn live_key(f: &crate::live::FileInfo) -> String {
 
 /// The files of the Log Space `id`, in order: as it follows or reads them, else as it keeps them.
 fn file_refs(w: Ws, id: u64) -> Vec<FileRef> {
-    if let Some(files) = w.live.info.with_untracked(|m| m.get(&id).map(|i| i.files.iter().map(|f| FileRef { name: f.name.clone(), key: live_key(f), path: None }).collect::<Vec<_>>())) {
+    if let Some(files) = w.live.info().with_untracked(|m| m.get(&id).map(|i| i.files.iter().map(|f| FileRef { name: f.name.clone(), key: live_key(f), path: None }).collect::<Vec<_>>())) {
         return files;
     }
     if let Some(s) = w.loaded_space_untracked(id) {
@@ -625,11 +631,11 @@ pub fn apply_every(w: Ws, id: u64, choice: FormatChoice) {
     // The entry of the Log Format just chosen, if it is still the newest.
     let mut kept = None;
     w.undo_stack.update(|v| {
-        if matches!(v.last(), Some(Undo::Format { id: i, .. }) if *i == id) {
+        if matches!(v.last(), Some(crate::ws::Undo::Formats(crate::formats::Undo::Format { id: i, .. })) if *i == id) {
             kept = v.pop();
         }
     });
-    let undo = kept.unwrap_or_else(|| snapshot(w, id).undo(id));
+    let undo = kept.unwrap_or_else(|| snapshot(w, id).undo(id).into());
     if crate::live::source_formats(id).is_some() {
         let keys: BTreeMap<String, FormatChoice> = file_refs(w, id).into_iter().map(|f| (f.key, choice.clone())).collect();
         crate::live::set_source_formats(w, id, keys);

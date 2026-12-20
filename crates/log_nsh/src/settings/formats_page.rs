@@ -24,7 +24,7 @@ pub(crate) fn formats_page(w: Ws) -> View {
     // Who uses each format, as a memo: `w.spaces` is written by every Live
     // batch, but this only changes when a Log Space starts or stops using one.
     let users_of = computed(move || {
-        w.fmt.lib.get();
+        w.fmt.lib().get();
         let spaces = w.loaded();
         formats::library().into_iter().map(|f| (crate::formats::editor::users(&spaces, &f.id), f.id)).collect::<Vec<(Vec<(String, usize)>, String)>>()
     });
@@ -46,10 +46,10 @@ pub(crate) fn formats_page(w: Ws) -> View {
         .child(dynamic(move || {
             use crate::highlight::format_templates as tpl;
             use crate::hl_template::FormatKey;
-            w.fmt.lib.get();
+            w.fmt.lib().get();
             // A Template deleted from its last Log Format entry leaves or keeps an orphan entry.
             w.set.tpl.tick.get();
-            let _ = w.groups.templates.get();
+            let _ = w.groups.templates().get();
             // Esc leaves a Highlight Template's rename.
             tpl::escape_cancels(w);
             let by_format = users_of.get();

@@ -14,7 +14,8 @@
 
 pub mod prefs;
 pub(crate) mod appearance;
-pub(crate) mod font_picker;
+mod font_picker;
+pub(crate) use font_picker::font_overlay;
 pub(crate) mod cmds;
 
 mod actions;

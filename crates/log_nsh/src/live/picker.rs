@@ -110,10 +110,10 @@ fn rotated_or_archive(name: &str) -> bool {
 pub fn install(w: Ws) {
     let pk = w.live.pk;
     effect(move || {
-        if !w.pk.open.get() {
+        if !w.pk.open().get() {
             return;
         }
-        let q = w.pk.q.get();
+        let q = w.pk.q().get();
         if crate::files::paths::is_local(q.trim()) {
             return;
         }
@@ -156,7 +156,7 @@ pub fn install(w: Ws) {
                     // Still only the Device typed: typing on (`prod-2:/var/log/c/c.log`)
                     // passes through `prod-2`, and its Default Logs must not win over
                     // the path typed meanwhile.
-                    let still = w.pk.q.with_untracked(|q| matches!(parse(q), Some(Typed::Device(n)) if n == d.name));
+                    let still = w.pk.q().with_untracked(|q| matches!(parse(q), Some(Typed::Device(n)) if n == d.name));
                     if seed && still {
                         // The Default Logs: files as named, and the logs in a folder named.
                         let mut t = Vec::new();
@@ -187,8 +187,8 @@ pub fn install(w: Ws) {
 pub fn install_leave(w: Ws) {
     let pk = w.live.pk;
     effect(move || {
-        let open = w.pk.open.get();
-        let q = w.pk.q.get();
+        let open = w.pk.open().get();
+        let q = w.pk.q().get();
         let tried = pk.tried.get();
         if tried.is_empty() {
             return;
@@ -222,7 +222,7 @@ pub fn up_of(w: Ws, q: &str) -> Option<String> {
 
 /// What Follow reads now: the files ticked, or the file or glob typed, or the command.
 pub fn targets(w: Ws) -> Option<(String, Vec<Follow>, bool)> {
-    let t = parse(&w.pk.q.get())?;
+    let t = parse(&w.pk.q().get())?;
     let d = w.dev.get(device_of(&t))?;
     match &t {
         Typed::Command(_, c) if !c.is_empty() => return Some((d.name, vec![Follow::Command(c.clone())], false)),
@@ -290,7 +290,7 @@ pub fn go(w: Ws) {
         return;
     }
     let o = w.pk.opt;
-    let typed = match parse(&w.pk.q.get()) {
+    let typed = match parse(&w.pk.q().get()) {
         Some(Typed::Path(_, p)) if glob => Some(p),
         _ => None,
     };
@@ -620,7 +620,7 @@ fn connecting(w: Ws, name: &str) -> Option<View> {
 /// The list of the picker when a Device is typed.
 pub fn body(w: Ws) -> View {
     let pk = w.live.pk;
-    let q = w.pk.q.get();
+    let q = w.pk.q().get();
     let Some(t) = parse(&q) else { return view() };
     let name = device_of(&t).to_string();
     let Some(_) = w.dev.get(&name) else {
@@ -807,7 +807,7 @@ pub fn footer(w: Ws) -> View {
     let n = what.len();
     let cmd = matches!(what.first(), Some(Follow::Command(_)));
     let copy = o.copy.get() && !cmd;
-    let q = w.pk.q.get();
+    let q = w.pk.q().get();
     if device.is_empty() {
         return foot(sentence(vec![view().child(ui("Type a Device's name, then a path: prod-2:/var/log/api/").text_xs().text_color(theme().faint()))]), vec![]);
     }
@@ -893,7 +893,7 @@ pub fn options(w: Ws) -> View {
 
 /// The Device, the folder and the file name (or glob) typed in the picker's field.
 fn typed_parts(w: Ws) -> (String, String, String) {
-    let q = w.pk.q.get();
+    let q = w.pk.q().get();
     match parse(&q) {
         Some(Typed::Path(d, p)) => (d, device::dir_of(if p.is_empty() { "/" } else { &p }), if p.ends_with('/') || p.is_empty() { String::new() } else { p.rsplit('/').next().unwrap_or("").to_string() }),
         Some(Typed::Device(d)) => (d, String::new(), String::new()),
@@ -927,7 +927,7 @@ fn device_chips(w: Ws) -> impl IntoElement {
                     .bg(if here { theme().selected() } else { theme().background })
                     .cursor_pointer()
                     .test_id(&format!("pk-chip-{}", d.name))
-                    .on_press(move || crate::files::picker::nav(w, on_device(&w.pk.q.get_untracked(), &name)))
+                    .on_press(move || crate::files::picker::nav(w, on_device(&w.pk.q().get_untracked(), &name)))
                     .child(ui(d.name.clone()).text_xs().text_color(if here { theme().primary } else { theme().muted_foreground })),
             );
         }

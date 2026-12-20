@@ -1,6 +1,5 @@
 //! The Bottom View's memory: its signals.
 
-use crate::ws::*;
 use super::dnd::{DropPlan, Grab, Rect};
 use super::layout::{MAX_COLS, N_GROUPS, Slot, load};
 use nsh_core::prelude::*;

@@ -50,6 +50,12 @@ pub struct Sidebar {
 }
 
 impl Sidebar {
+    pub fn collapsed(self) -> ReadSignal<Vec<u64>> {
+        self.collapsed.read_only()
+    }
+}
+
+impl Sidebar {
     pub fn new() -> Self {
         Sidebar { collapsed: signal(Vec::new()), hover: signal(None), drop_over: signal(None), file_over: signal(None) }
     }
@@ -214,7 +220,7 @@ fn tree_of(w: Ws) -> Tree {
         all.iter()
             .map(|e| {
                 let id = e.id;
-                let connected = w.live.info.with(|m| m.get(&id).is_some_and(|i| i.files.iter().any(|f| f.live && f.lost.is_none())));
+                let connected = w.live.info().with(|m| m.get(&id).is_some_and(|i| i.files.iter().any(|f| f.live && f.lost.is_none())));
                 // Its files as read, or (no tab reads it) as kept: name, where it is,
                 // whether it was not found when read, and whether most of its lines
                 // do not match the Log Space's Log Format.
@@ -504,16 +510,6 @@ fn agent_mark(id: u64, agent: &str) -> View {
         .tooltip(tip(says))
         .test_id(&format!("space-{id}-agent"))
         .child(icon(Lucide::Sparkles, size::ICON_XS).text_color(theme().faint()))
-}
-
-/// Marks the Log Space `id` made by the agent `agent` (None: the user; kept
-/// in `spaces.json`). For the MCP Server's `open_tab` (agent-group-mcp).
-pub(crate) fn set_made_by(w: Ws, id: u64, agent: Option<String>) {
-    w.spaces.update(|v| {
-        if let Some(e) = v.iter_mut().find(|e| e.id == id) {
-            e.made_by = agent;
-        }
-    });
 }
 
 /// The test id of the "Missing" label of a space's row (`file` None) or a file's.

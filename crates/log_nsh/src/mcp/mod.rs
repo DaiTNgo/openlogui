@@ -15,22 +15,26 @@
 //! `config_dir()/mcp-token` (0600 on Unix; on Windows the per-user config
 //! folder's own permissions keep it), never logged nor shown.
 
+mod undo;
+pub use undo::Undo;
 pub(crate) mod agent_groups;
 
 pub mod bridge;
-pub mod cmds;
+mod cmds;
+#[cfg(test)]
+pub(crate) use cmds::testing as cmds_testing;
 pub mod gate;
-pub mod groups;
+mod groups;
 pub mod logbuf;
-pub mod logfile;
+mod logfile;
 pub mod rows;
-pub mod space;
-pub mod state;
+mod space;
+mod get_state;
 pub mod status;
-pub mod target;
-pub mod term;
+mod target;
+mod term;
 pub mod tools;
-pub mod view_settings;
+mod view_settings;
 
 pub use gate::{Level, gate};
 

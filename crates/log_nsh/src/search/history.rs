@@ -152,16 +152,16 @@ fn load() -> (History, History) {
 /// The two histories and the list (one field of `Ws`).
 #[derive(Clone, Copy)]
 pub struct Hist {
-    pub search: Signal<History>,
-    pub find: Signal<History>,
+    pub(in crate::search) search: Signal<History>,
+    pub(in crate::search) find: Signal<History>,
     /// The field whose list is open.
-    pub open: Signal<Option<Which>>,
+    pub(in crate::search) open: Signal<Option<Which>>,
     /// The entry ↑↓ picked in the open list.
-    pub at: Signal<usize>,
+    pub(in crate::search) at: Signal<usize>,
     /// The entry under the pointer (its × shows).
-    pub hover: Signal<Option<usize>>,
+    pub(in crate::search) hover: Signal<Option<usize>>,
     /// The Focus Find field has the keyboard focus (⇧Enter writes its entry).
-    pub find_focused: Signal<bool>,
+    pub(in crate::search) find_focused: Signal<bool>,
 }
 
 impl Hist {
@@ -226,6 +226,16 @@ fn field_now(w: Ws, which: Which) -> (String, bool) {
         Which::Search => (w.query.get_untracked(), w.regex.get_untracked()),
         Which::Find => (w.fp.find.get_untracked(), w.fp.find_regex.get_untracked()),
     }
+}
+
+/// The Focus Find field has the keyboard focus (⇧Enter writes its entry).
+pub fn find_focused(w: Ws) -> bool {
+    w.hist.find_focused.get()
+}
+
+/// Tells the History the Focus Find field got or lost the keyboard focus.
+pub fn set_find_focused(w: Ws, on: bool) {
+    w.hist.find_focused.set(on);
 }
 
 /// Writes what `which`'s field holds into its history (Enter, ⇧Enter, the

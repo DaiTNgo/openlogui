@@ -275,7 +275,7 @@ pub async fn show_view(view: u32) {
 
 /// Every Command of the registry that asks but takes no `args` (task 4.8).
 pub async fn asking_without_args() -> Vec<String> {
-    on_ui(|w| w.palette.commands.with_untracked(|v| crate::palette::asking_without_args(v))).await
+    on_ui(|w| w.palette.commands().with_untracked(|v| crate::palette::asking_without_args(v))).await
 }
 
 /// Runs Command `id` on View `view` with `args`, as an agent named "test"
@@ -283,7 +283,7 @@ pub async fn asking_without_args() -> Vec<String> {
 pub async fn run_command(view: Option<u32>, id: &str, args: serde_json::Value) -> Result<serde_json::Value, String> {
     let id = id.to_string();
     on_ui(move |w| {
-        let c = w.palette.commands.with_untracked(|v| v.iter().find(|c| *c.id == *id).cloned()).ok_or_else(|| format!("no command {id}"))?;
+        let c = w.palette.commands().with_untracked(|v| v.iter().find(|c| *c.id == *id).cloned()).ok_or_else(|| format!("no command {id}"))?;
         let view = view.map_or(ViewId::USER, ViewId);
         crate::palette::available(w, view, &c).map_err(str::to_string)?;
         crate::palette::args::check(Some(&args), c.args)?;
@@ -406,7 +406,7 @@ pub struct CmdSeen {
 /// Every Command of the registry now.
 pub async fn registry() -> Vec<CmdSeen> {
     on_ui(|w| {
-        w.palette.commands.with_untracked(|v| {
+        w.palette.commands().with_untracked(|v| {
             v.iter()
                 .map(|c| CmdSeen { id: c.id.to_string(), asks: c.asks, palette: c.palette, needs: c.needs.word(), device_arg: c.device_arg, args: c.args.iter().map(|a| (a.name, a.required)).collect() })
                 .collect()
@@ -461,8 +461,8 @@ pub async fn set_setting(key: &str, value: &str) {
 pub async fn shortcuts(id: &str) -> Vec<String> {
     let id = id.to_string();
     on_ui(move |w| {
-        let k = w.palette.commands.with_untracked(|v| v.iter().find(|c| *c.id == *id).and_then(|c| c.keymap));
-        k.map(|k| w.palette.keymap.with_untracked(|m| m.shortcuts(k).iter().map(crate::palette::stroke_of).collect())).unwrap_or_default()
+        let k = w.palette.commands().with_untracked(|v| v.iter().find(|c| *c.id == *id).and_then(|c| c.keymap));
+        k.map(|k| w.palette.keymap().with_untracked(|m| m.shortcuts(k).iter().map(crate::palette::stroke_of).collect())).unwrap_or_default()
     })
     .await
 }

@@ -74,14 +74,14 @@ pub fn saved_on<'a>(devices: &'a [Device], serial: &str, on: &AdbHost) -> Option
 pub fn install(w: Ws) {
     let a = w.live.android;
     effect(move || {
-        if !w.pk.open.get() || a.tracking.get_untracked() {
+        if !w.pk.open().get() || a.tracking.get_untracked() {
             return;
         }
         let Some(mut rx) = log_core::device::remote().discover(&log_core::device::AdbHost::Local) else { return };
         a.tracking.set(true);
         spawn(async move {
             while let Some(list) = rx.recv().await {
-                if !w.pk.open.get_untracked() {
+                if !w.pk.open().get_untracked() {
                     break;
                 }
                 a.found.set(Some(list));
@@ -92,7 +92,7 @@ pub fn install(w: Ws) {
     // The other adb servers a saved ADB Device goes through, while the picker is open: an SSH
     // Device's only while it is connected (the picker never connects it), an address's always.
     effect(move || {
-        if !w.pk.open.get() {
+        if !w.pk.open().get() {
             return;
         }
         for on in other_servers(w) {
@@ -106,7 +106,7 @@ pub fn install(w: Ws) {
             });
             spawn(async move {
                 while let Some(list) = rx.recv().await {
-                    if !w.pk.open.get_untracked() {
+                    if !w.pk.open().get_untracked() {
                         break;
                     }
                     let (k, list) = (key.clone(), list);
@@ -177,7 +177,7 @@ pub fn follow_logcat(w: Ws, f: &Found, on: &AdbHost) {
     }
     let kernel = w.live.android.kernel.with_untracked(|k| k.contains(&f.serial));
     let spec = LogcatSpec { buffers: with_kernel(&d.logcat_buffers, kernel), packages, advanced };
-    let into = w.pk.into.get_untracked().filter(|id| crate::live::spaces(w).iter().any(|(i, _)| i == id));
+    let into = w.pk.into().get_untracked().filter(|id| crate::live::spaces(w).iter().any(|(i, _)| i == id));
     if w.dev.rt_of(&name).conn == Conn::On {
         crate::live::follow(w, &name, vec![Follow::Logcat(spec)], into, None);
         w.close_picker();

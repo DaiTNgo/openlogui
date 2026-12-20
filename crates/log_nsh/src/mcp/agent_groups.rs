@@ -51,21 +51,52 @@ pub struct AgentGroup {
 /// The Agent Groups of the window, in the order they were opened.
 #[derive(Clone, Copy)]
 pub struct Groups {
-    pub list: Signal<Vec<AgentGroup>>,
+    pub(in crate::mcp) list: Signal<Vec<AgentGroup>>,
     /// The key the next group gets: never one used before in the session.
     next: Signal<u32>,
     /// What an agent's Command said last (`Ctx::note`): a count, its View
     /// and the text. An MCP call waiting for work that ends later (Next
     /// Error on a big log) answers with it when the work found nothing.
-    pub said: Signal<(u64, ViewId, String)>,
+    pub(in crate::mcp) said: Signal<(u64, ViewId, String)>,
     /// The Agent Tabs an MCP call runs on now, once per call (a tab two
     /// calls run on is here twice): their Log Spaces read until the calls
     /// end (`live::Reason::Call`, `live::call`). Not tracked.
-    pub called: Signal<Vec<ViewId>>,
+    pub(in crate::mcp) called: Signal<Vec<ViewId>>,
     /// Goes up when the Highlight Template library changed
     /// ([`Ws::agent_templates_changed`]): the Agent Tabs that follow a
     /// Template work their rules in force out again ([`TabView::rules_in_force`]).
-    pub templates: Signal<u64>,
+    pub(in crate::mcp) templates: Signal<u64>,
+}
+
+impl Groups {
+    /// An MCP call began on Agent Tab `view`.
+    pub fn call_began(self, view: ViewId) {
+        self.called.update(|c| c.push(view));
+    }
+
+    /// The call on the Agent Tab at place `i` of [`Groups::called`] ended.
+    pub fn call_ended(self, i: usize) {
+        self.called.update(|c| {
+            c.remove(i);
+        });
+    }
+
+    /// An agent's Command said `text` on `view` (the call waiting on it reads it).
+    pub fn said_on(self, view: ViewId, text: String) {
+        self.said.update(|s| *s = (s.0 + 1, view, text));
+    }
+
+    pub fn called(self) -> ReadSignal<Vec<ViewId>> {
+        self.called.read_only()
+    }
+
+    pub fn list(self) -> ReadSignal<Vec<AgentGroup>> {
+        self.list.read_only()
+    }
+
+    pub fn templates(self) -> ReadSignal<u64> {
+        self.templates.read_only()
+    }
 }
 
 impl Groups {
@@ -332,7 +363,7 @@ impl Ws {
             self.page.set(None);
         }
         let name = self.name_of(t.space).unwrap_or_default();
-        self.did(format!("Applied the Agent Tab's Filter, Search, columns and Highlights to your tab {name}"), Undo::Applied { at, before: Box::new(before) });
+        self.did(format!("Applied the Agent Tab's Filter, Search, columns and Highlights to your tab {name}"), crate::mcp::Undo::Applied { at, before: Box::new(before) });
     }
 }
 
@@ -419,7 +450,7 @@ pub fn sync_window_rules(w: Ws) {
     }
 }
 
-/// Undo of a `highlight.*` call (`Undo::ViewHighlights`).
+/// Undo of a `highlight.*` call (`crate::mcp::Undo::ViewHighlights`).
 pub fn put_highlights_back(w: Ws, view: ViewId, space: u64, before: SpaceHighlights) {
     w.fh.cancel_edit();
     w.fh.recolor.set(None);
@@ -527,7 +558,7 @@ fn change_highlights<R>(cx: &Ctx, toast: &str, f: impl FnOnce(&HighlightTemplate
         w.set_highlights_of(cx.view, h)?;
         if cx.view.is_user() {
             if let Some(space) = space {
-                acting(cx.actor.as_deref(), || w.did(toast.to_string(), Undo::ViewHighlights { view: cx.view, space, before: Box::new(before) }));
+                acting(cx.actor.as_deref(), || w.did(toast.to_string(), crate::mcp::Undo::ViewHighlights { view: cx.view, space, before: Box::new(before) }));
             }
         }
     }

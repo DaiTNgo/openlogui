@@ -1133,12 +1133,12 @@ fn find_field(w: Ws) -> View {
         })
         // ↑↓ and ⇧Enter in the field are bound as Search's are (`search::install`).
         .on_focus(move || {
-            w.hist.find_focused.set(true);
+            history::set_find_focused(w, true);
             fp.find_focused.set(true);
             fp.keys_here.set(true);
         })
         .on_blur(move || {
-            w.hist.find_focused.set(false);
+            history::set_find_focused(w, false);
             fp.find_focused.set(false);
             history::note(w, Which::Find);
         })

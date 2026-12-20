@@ -220,7 +220,7 @@ impl FilterHl {
         // tab, the Log Spaces, the Highlight Templates or the Theme change.
         effect(move || {
             crate::kit::tokens::track();
-            let _ = w.groups.templates.get();
+            let _ = w.groups.templates().get();
             let _ = w.shown.get();
             let _ = w.view_key_tracked();
             w.spaces.with(|_| ());
@@ -315,7 +315,7 @@ impl FilterHl {
             return false;
         }
         self.paste_note.set(String::new());
-        w.did(toast.to_string(), Undo::ViewHighlights { view, space, before: Box::new(before) });
+        w.did(toast.to_string(), crate::mcp::Undo::ViewHighlights { view, space, before: Box::new(before) });
         true
     }
 
@@ -558,12 +558,13 @@ pub fn clear_time_range(w: Ws, v: TabView) {
 
 /// What Undo puts back after "Clear all" or the Time Range's × in View `v`.
 pub(crate) fn undo_point(w: Ws, v: TabView) -> crate::ws::Undo {
-    crate::ws::Undo::Filter {
+    crate::filter::Undo::Filter {
         at: w.view_key(),
         filter: v.filter.get_untracked(),
         from: v.time_from.get_untracked(),
         to: v.time_to.get_untracked(),
     }
+    .into()
 }
 
 /// Works the Filter columns, the passing rows and the paints of View `v`

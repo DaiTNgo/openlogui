@@ -2,7 +2,6 @@
 
 use log_core::device::SignIn;
 use crate::kit::*;
-use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::path::PathBuf;
@@ -53,6 +52,20 @@ pub struct Picker {
     pub names: PkNames,
     /// Open or Follow, from when, Options shown, ….
     pub opt: PkOpts,
+}
+
+impl Picker {
+    pub fn into(self) -> ReadSignal<Option<u64>> {
+        self.into.read_only()
+    }
+
+    pub fn open(self) -> ReadSignal<bool> {
+        self.open.read_only()
+    }
+
+    pub fn q(self) -> ReadSignal<String> {
+        self.q.read_only()
+    }
 }
 
 impl Picker {

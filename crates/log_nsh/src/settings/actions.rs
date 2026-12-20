@@ -149,7 +149,7 @@ pub(crate) fn set_shortcut(w: Ws, cmd: Command, sc: Shortcut) -> Result<String, 
             }
             w.set.keymap.set(km.clone());
             // The Command Palette shows and binds the Shortcuts from its own copy.
-            w.palette.keymap.set(km);
+            w.palette.set_keymap(km);
             Ok(match moved {
                 Some(other) => format!("{} now runs {} — {} no longer has it.", glyphs(&sc), cmd.name(), other.name()),
                 None => format!("{} now runs {}.", glyphs(&sc), cmd.name()),

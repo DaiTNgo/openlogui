@@ -9,6 +9,8 @@
 //! is indexed with it: lines it does not match are read by Auto-detect. No
 //! nsh in here.
 
+mod undo;
+pub use undo::Undo;
 pub(crate) mod cmds;
 pub(crate) mod editor;
 mod built_ins;

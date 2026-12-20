@@ -1,0 +1,34 @@
+//! The Undo of Live Log Spaces: what ⌘Z (or the note's Undo) takes back, and how it is put back (R6, ADR 0048).
+
+use crate::ws::*;
+use nsh_core::prelude::*;
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+/// A change of this area that ⌘Z takes back. `ws::Undo::Live` holds it.
+#[derive(Clone, PartialEq)]
+pub enum Undo {
+    /// A Clock Offset (or "Giờ như trong file") of the Live Log Space `id`
+    /// changed in Sources: the offsets of every Device and the switch as they
+    /// were before the press (or the run of presses that followed one another).
+    Clock { id: u64, offsets: BTreeMap<String, i64>, raw: bool },
+    /// Clear on a Terminal Log Space `id`: its lines and Breaks, to put back
+    /// (what a command that still runs wrote since stays below them).
+    Cleared { id: u64, kept: Vec<crate::live::held::ClearedText> },
+}
+
+impl Undo {
+    /// Puts the change back.
+    pub fn put_back(self, w: Ws) {
+        match self {
+            Undo::Clock { id, offsets, raw } => crate::live::sources::put_clock_back(w, id, offsets, raw),
+            Undo::Cleared { id, kept } => crate::live::put_cleared_back(w, id, kept),
+        }
+    }
+}
+
+impl From<Undo> for crate::ws::Undo {
+    fn from(u: Undo) -> Self {
+        crate::ws::Undo::Live(u)
+    }
+}

@@ -11,7 +11,7 @@ use super::cmds::{self, ListCommands, RunCommand};
 use super::groups::{self, CloseTab, ListTabs, OpenGroup, OpenTab};
 use super::logbuf;
 use super::rows::{self, ReadRows, SearchRows};
-use super::state::{self, GetState};
+use super::get_state::{self as state, GetState};
 use super::view_settings::{self, ApplyViewSettings, GetViewSettings};
 use super::target::Who;
 use rmcp::handler::server::{router::tool::ToolRouter, wrapper::Parameters};

@@ -58,7 +58,7 @@ pub fn reads_now(w: Ws, id: u64) -> Option<Reason> {
     }
     let (watched, called, tabbed) = w.tabs.with_untracked(|v| {
         let of: Vec<&TabRef> = v.iter().filter(|t| t.space == id).collect();
-        let called = w.groups.called.with_untracked(|c| of.iter().any(|t| !t.is_user() && c.contains(&t.view)));
+        let called = w.groups.called().with_untracked(|c| of.iter().any(|t| !t.is_user() && c.contains(&t.view)));
         (of.iter().any(|t| t.watch), called, !of.is_empty())
     });
     if !tabbed {

@@ -967,7 +967,7 @@ impl SpacesFile {
         let tabs: Vec<TabRef> = w.tabs.with_untracked(|v| v.iter().filter(|t| t.is_user()).copied().collect());
         let key = if user { w.view_key() } else { w.user_key() };
         let active = key.and_then(|(id, part)| tabs.iter().position(|t| t.space == id && t.part == part));
-        SpacesFile { version: SPACES_VERSION, spaces, tabs, active, compares: w.cmp.specs.get_untracked(), rules: Vec::new() }
+        SpacesFile { version: SPACES_VERSION, spaces, tabs, active, compares: w.cmp.specs().get_untracked(), rules: Vec::new() }
     }
 
     pub fn to_json(&self) -> String {

@@ -9,6 +9,7 @@ use crate::ws::*;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 
+mod actions;
 mod back;
 mod dialog;
 mod into;

@@ -115,11 +115,11 @@ pub fn App() -> impl IntoElement {
     // The core reads the ADB settings through these (it has no Settings of its own).
     log_core::device::adb::set_settings(settings_adb_port, settings_adb_program);
     // IBM Plex, built in: before any text is measured.
-    kit::fonts::register();
+    kit::register_fonts();
     let w = Ws::new();
     // Unit tests of the MCP tools reach the window through a bridge.
     #[cfg(test)]
-    mcp::cmds::testing::hook(w);
+    mcp::cmds_testing::hook(w);
     // Every Shell's emulator: nsh's own, in the palette's colors (the page is light in any appearance).
     // The emulators run off the engine thread, so they read the Theme through a handle kept at `Palette::now`.
     let term_palette = kit::ansi::Shared::default();
@@ -173,11 +173,11 @@ pub fn App() -> impl IntoElement {
         if view::columns::cancel() {
             return;
         }
-        if w.pk.open.get() {
+        if w.pk.open().get() {
             w.close_picker();
         } else if w.target().is_some() {
             w.end_target();
-        } else if !w.palette.open.get() && w.marks.lines.with(|v| !v.is_empty()) {
+        } else if !w.palette.open().get() && w.marks.lines.with(|v| !v.is_empty()) {
             // Esc lets go of the Line Selection.
             w.marks.lines.set(Vec::new());
         }
@@ -253,7 +253,7 @@ pub fn App() -> impl IntoElement {
                                     .h_full()
                                     .flex_none()
                                     .child(view().h(px(size::COL_HEADER_H)).flex_none().bg(theme().sidebar).border_b(px(1.0)).border_color(theme().border))
-                                    .child(view::ruler_lens::Lens::new().attach(w, view().flex_1().min_h(px(0.0)).relative().child(view::grid::ruler(w)).child(view::grid::bar(w.list, nsh_core::geometry::Axis::Vertical, "vbar", "Scroll lines")).child(view::grid::ruler_marker_hits(w)))),
+                                    .child(view::Lens::new().attach(w, view().flex_1().min_h(px(0.0)).relative().child(view::grid::ruler(w)).child(view::grid::bar(w.list, nsh_core::geometry::Axis::Vertical, "vbar", "Scroll lines")).child(view::grid::ruler_marker_hits(w)))),
                             ),
                     )
                     .child(bottom::bottom_view(w))
@@ -273,9 +273,9 @@ pub fn App() -> impl IntoElement {
             None if w.tabs.with(|v| v.is_empty()) => Center::Start,
             None => Center::Log,
         });
-        let center = view().flex_1().min_w(px(0.0)).child(spaces::tab_bar::tab_bar(w)).child(dynamic(move || match what.get() {
-            Center::Page(p) => untracked(|| shell::page::page_view(w, p)),
-            Center::Start => untracked(|| shell::start::start_page(w)),
+        let center = view().flex_1().min_w(px(0.0)).child(spaces::tab_bar(w)).child(dynamic(move || match what.get() {
+            Center::Page(p) => untracked(|| shell::page_view(w, p)),
+            Center::Start => untracked(|| shell::start_page(w)),
             Center::Log => untracked(|| log_view()),
         }));
         view()
@@ -283,7 +283,7 @@ pub fn App() -> impl IntoElement {
             .relative()
             .bg(theme().background)
             .text_color(theme().foreground)
-            .child(shell::title::title(w))
+            .child(shell::title(w))
             .child(
                 view()
                     .flex_1()
@@ -297,12 +297,12 @@ pub fn App() -> impl IntoElement {
                             // Each tab has its own status bar and right dock: a Device tab's are its own.
                             .child(dynamic(move || match devices::shown(w) {
                                 Some(n) => untracked(|| devices::tab::status_bar(w, n)),
-                                None => untracked(|| shell::status_bar::status_bar(w)),
+                                None => untracked(|| shell::status_bar(w)),
                             })),
                     )
                     .child(dynamic(move || match devices::shown(w) {
                         // A row, so the dock inside keeps the full height.
-                        Some(n) => untracked(|| view().flex_none().flex_row().child(devices::files::right_dock(w, n))),
+                        Some(n) => untracked(|| view().flex_none().flex_row().child(devices::right_dock(w, n))),
                         None => untracked(|| view().flex_none().flex_row().child(shell::right_dock::right_dock(w))),
                     })),
             )
@@ -318,7 +318,7 @@ pub fn App() -> impl IntoElement {
             .child(view::share::copy_overlay(w))
             .child(view::share::paste_overlay(w))
             .child(live::edit::overlay(w))
-            .child(live::logcat_edit::overlay(w))
+            .child(live::logcat_overlay(w))
             .child(live::ui::sign_in_overlay(w))
             // Files or folders dropped anywhere on the window open as a new Log Space.
             .on_file_drop(move |e: &nsh_core::element::FileDropEvent| w.drop_files(e))
@@ -337,13 +337,13 @@ pub fn App() -> impl IntoElement {
             .text_color(move || theme().foreground)
             .child(dynamic(move || {
                 // `set_tokens` or an appearance flip rebuilds the window; a Data Font change has its own signal.
-                w.theme.font_generation.get();
+                w.theme.font_generation().get();
                 kit::tokens::track();
                 untracked(main)
             }))
             .child(palette::palette_overlay(w))
             .child(settings::appearance::theme_overlay(w))
-            .child(settings::font_picker::font_overlay(w))
+            .child(settings::font_overlay(w))
             .child(palette::palette_keys(w))
             .child(view::share::keys(w))
     };

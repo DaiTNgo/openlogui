@@ -173,11 +173,6 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
     })
 }
 
-/// Whether `key` is a field of the lines (a Log Format's or Detected), not a fixed column.
-pub fn is_detected(key: &str) -> bool {
-    !log_core::columns::BUILT_IN.iter().any(|(k, _)| *k == key)
-}
-
 /// Columns' "Detected" section: the fields of the lines, each a switch, off
 /// at first; the field most lines hold on top, no count shown.
 fn detected_columns(w: Ws, fmt: Memo<Vec<String>>) -> impl IntoElement {
@@ -187,7 +182,7 @@ fn detected_columns(w: Ws, fmt: Memo<Vec<String>>) -> impl IntoElement {
     let names = computed(move || {
         // Not a column of the Log Format: those are listed above. Ordered by how many lines have it.
         let fields = fmt.get();
-        let mut keys: Vec<(String, usize)> = fh.columns.with(|v| v.iter().filter(|c| is_detected(&c.key) && !fields.contains(&c.key)).map(|c| (c.key.clone(), c.lines)).collect());
+        let mut keys: Vec<(String, usize)> = fh.columns.with(|v| v.iter().filter(|c| crate::view::is_detected(&c.key) && !fields.contains(&c.key)).map(|c| (c.key.clone(), c.lines)).collect());
         keys.sort_by(|a, b| b.1.cmp(&a.1));
         keys.into_iter().map(|(k, _)| k).collect::<Vec<String>>()
     });
@@ -394,7 +389,7 @@ fn scope_panel(w: Ws) -> View {
             .test_id("scope-add-text")
     };
     // Saved Scopes: a button that opens the menu, and the name field that "Save current Scope…" and "Rename…" open.
-    let naming = w.share.scope_naming;
+    let naming = w.share.scope_naming();
     let saved_button = dynamic(move || {
         let Some(id) = id_of() else { return view() };
         let n = crate::filter::scope::saved_list(w, id).len();
@@ -404,7 +399,7 @@ fn scope_panel(w: Ws) -> View {
             .gap_1p5()
             .label("Save the conditions under a name, and apply them in another Log Space of this format")
             .test_id("scope-saved")
-            .on_press(move || saved_scopes_menu(w, id, naming))
+            .on_press(move || saved_scopes_menu(w, id))
             .child(ui(if n == 0 { "Saved Scopes".to_string() } else { format!("Saved Scopes · {n}") }).text_xs().text_color(theme().primary))
             .child(icon(Lucide::ChevronDown, size::ICON_XS).text_color(theme().primary))
     });
@@ -422,7 +417,7 @@ fn scope_panel(w: Ws) -> View {
                 None => crate::filter::scope::save_current(w, id, &text),
             };
             match done {
-                Ok(()) => naming.set(None),
+                Ok(()) => crate::view::share::name_scope(w, None),
                 Err(e) => w.say(e.to_string()),
             }
         };
@@ -518,9 +513,9 @@ fn scope_panel(w: Ws) -> View {
 }
 
 /// The Saved Scopes menu of Log Space `id`: save the current Scope, then each one of the format with its own submenu.
-fn saved_scopes_menu(w: Ws, id: u64, naming: Signal<Option<Option<log_core::saved_scope_store::ScopeId>>>) {
+fn saved_scopes_menu(w: Ws, id: u64) {
     use nsh_core::element::desktop::{MenuItem, popup_menu};
-    let mut items = vec![MenuItem::new("Save current Scope…").on_select(move || naming.set(Some(None)))];
+    let mut items = vec![MenuItem::new("Save current Scope…").on_select(move || crate::view::share::name_scope(w, Some(None)))];
     let list = crate::filter::scope::saved_list(w, id);
     if !list.is_empty() {
         items.push(MenuItem::separator());
@@ -534,7 +529,7 @@ fn saved_scopes_menu(w: Ws, id: u64, naming: Signal<Option<Option<log_core::save
             MenuItem::new("Overwrite with the current Scope").on_select(move || {
                 crate::filter::scope::overwrite_saved(w, id, sid);
             }),
-            MenuItem::new("Rename…").on_select(move || naming.set(Some(Some(sid)))),
+            MenuItem::new("Rename…").on_select(move || crate::view::share::name_scope(w, Some(Some(sid)))),
             MenuItem::new(if star { "Remove default" } else { "Make default" }).on_select(move || {
                 crate::filter::scope::set_default_saved(w, sid, !star);
             }),

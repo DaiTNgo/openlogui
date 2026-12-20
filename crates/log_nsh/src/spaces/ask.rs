@@ -42,9 +42,9 @@ const EVERY_FILE_LISTED: usize = 3;
 /// The Log Spaces menu's questions: one field of [`Ws`].
 #[derive(Clone, Copy)]
 pub struct SpaceAsk {
-    pub ask: Signal<Option<Ask>>,
+    pub(in crate::spaces) ask: Signal<Option<Ask>>,
     /// The name typed (Rename…).
-    pub text: Signal<String>,
+    pub(in crate::spaces) text: Signal<String>,
     field: ElementRef,
 }
 

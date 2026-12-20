@@ -222,11 +222,11 @@ fn state_of(w: Ws, a: GetState, include: &[String]) -> Result<Value, String> {
             "left": left,
             "right": { "open": w.side.get_untracked(), "panel": panel },
             "bottom": { "open": w.focus_open.get_untracked(), "tab": bottom_tab },
-            "palette_open": w.palette.open.get_untracked(),
-            "picker_open": w.pk.open.get_untracked(),
+            "palette_open": w.palette.open().get_untracked(),
+            "picker_open": w.pk.open().get_untracked(),
         },
         "status_bar": {
-            "text": crate::shell::status_bar::state_label(w),
+            "text": crate::live::ui::state_label(w),
             // Reading files: "Opening 3 files…" (none when done).
             "progress": w.status.with_untracked(|s| (!s.is_empty() && s != "No Log Space").then(|| s.clone())),
             "note": w.toast.with_untracked(|t| t.as_ref().map(|t| t.text.clone())),
@@ -321,10 +321,10 @@ fn view_of(w: Ws, v: &TabView) -> Option<Value> {
         "focus_tabs": focus,
     });
     if kind_of == SpaceKind::Live {
-        let paused = w.live.info.with_untracked(|m| m.get(&sp.id).map(|i| i.paused.is_some()));
+        let paused = w.live.info().with_untracked(|m| m.get(&sp.id).map(|i| i.paused.is_some()));
         // Follow is the window's: what the user's view does.
         if v.id == ViewId::USER {
-            out["follow"] = json!(w.live.at_end.get_untracked());
+            out["follow"] = json!(w.live.at_end().get_untracked());
         }
         out["paused"] = json!(paused.unwrap_or(false));
     }

@@ -77,3 +77,7 @@ Compile errors from the splits, fixed in commit `layout 05: fix build after merg
 - `view/grid/mod.rs`: `pub use list::ROW_H` (re-exported by `lib.rs`).
 
 Results after the fixes: `lib` 626 pass; `views`, `devices_files`, `live`, `terminal_commands`, `mcp_otel` exactly as the baseline plus the two known pre-existing failures (see ticket 04's merger comment for the list). No new failures. Guards: `check_charters.py` ok; `check_layout.sh` and `feature_graph.py` report 8 new R1 findings (the `state.rs` files import `ws`, `palette`/`mcp` import `shell`) for the guard tickets.
+
+### Comment: role part done in branch `layout-09` (ticket 09)
+
+`ws/mod.rs` (2.8k) is now `Ws` + `new()` (232 lines) with `ids.rs`, `toast.rs`, `undo.rs`; the open/close/show actions moved to `spaces/`, columns, Go to time and Agent Tab Views to `view/`, picker actions to `files/picker/actions.rs`; `ws::Undo` wraps per-feature Undo types (R6); the 8 R1 findings are fixed. The grouping of `Ws`'s bare signals into `<Area>State` handles and the last private-module pass are still open: see ticket 09 Comments.

@@ -18,7 +18,7 @@
 //! it, and Undo opens it again. A side that is a Live Log Space is a
 //! snapshot: "New lines · Update" reads it again.
 
-pub mod build;
+mod build;
 pub mod cmds;
 pub mod picker;
 pub mod view;

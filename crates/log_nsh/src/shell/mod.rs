@@ -2,10 +2,14 @@
 //! Belongs here: the title bar, the left dock, the right dock, the status bar, the center of a non-log tab (`Page` → feature entry fn), the start page with no Log Space. They host features' entry fns. This is R13's closed list (ADR 0048).
 //! Not here: what is inside a dock panel or page → its feature folder (the Filter panel → `filter/`, Settings → `settings/`); `registry.rs` is the one list of features' commands (R4); pages, panels and boot are still to come (ticket 05).
 //!
-pub(crate) mod title;
+mod title;
+pub(crate) use title::title;
 pub(crate) mod left_dock;
 pub(crate) mod right_dock;
-pub(crate) mod status_bar;
-pub(crate) mod page;
-pub(crate) mod start;
+mod status_bar;
+pub(crate) use status_bar::status_bar;
+mod page;
+pub(crate) use page::page_view;
+mod start;
+pub(crate) use start::start_page;
 pub(crate) mod registry;

@@ -223,32 +223,71 @@ pub enum SettingsJump {
 /// The palette's state: one field of [`Ws`].
 #[derive(Clone, Copy)]
 pub struct Palette {
-    pub open: Signal<bool>,
-    pub q: Signal<String>,
+    pub(in crate::palette) open: Signal<bool>,
+    pub(in crate::palette) q: Signal<String>,
     /// The picked row, among the commands and settings listed.
-    pub sel: Signal<usize>,
+    pub(in crate::palette) sel: Signal<usize>,
     /// Ids of the commands run last, newest first.
-    pub recent: Signal<Vec<String>>,
+    pub(in crate::palette) recent: Signal<Vec<String>>,
     /// Every command, in the order "All commands" lists them.
-    pub commands: Signal<Vec<Command>>,
-    pub keymap: Signal<Keymap>,
+    pub(in crate::palette) commands: Signal<Vec<Command>>,
+    pub(in crate::palette) keymap: Signal<Keymap>,
     /// The hook of the Settings page: where it should go (see [`SettingsJump`]).
-    pub jump: Signal<Option<SettingsJump>>,
-    pub field: ElementRef,
+    pub(in crate::palette) jump: Signal<Option<SettingsJump>>,
+    pub(in crate::palette) field: ElementRef,
 }
 
 impl Palette {
-    pub fn new() -> Self {
+    pub fn commands(self) -> ReadSignal<Vec<Command>> {
+        self.commands.read_only()
+    }
+
+    pub fn keymap(self) -> ReadSignal<Keymap> {
+        self.keymap.read_only()
+    }
+
+    pub fn open(self) -> ReadSignal<bool> {
+        self.open.read_only()
+    }
+}
+
+impl Palette {
+    /// `commands`: the registry's list (`shell::registry::all`), so the palette knows no feature (R1).
+    pub fn new(commands: Vec<Command>) -> Self {
         Palette {
             open: signal(false),
             q: signal(String::new()),
             sel: signal(0),
             recent: signal(load_recent()),
-            commands: signal(builtin()),
+            commands: signal(commands),
             keymap: signal(Keymap::load(&config_dir().join("keymap.json")).unwrap_or_default()),
             jump: signal(None),
             field: element_ref(),
         }
+    }
+
+    pub fn recent(self) -> ReadSignal<Vec<String>> {
+        self.recent.read_only()
+    }
+
+    /// The commands run lately, newest first.
+    pub fn set_recent(self, v: Vec<String>) {
+        self.recent.set(v);
+    }
+
+    /// Takes out of the registry the commands `keep` refuses.
+    pub fn retain_commands(self, keep: impl Fn(&Command) -> bool) {
+        self.commands.update(|v| v.retain(|c| keep(c)));
+    }
+
+    /// Where the Settings page opens next ([`SettingsJump`]).
+    pub fn jump_to(self, to: SettingsJump) {
+        self.jump.set(Some(to));
+    }
+
+    /// The Shortcuts the palette shows and binds, as the Settings page saved them.
+    pub fn set_keymap(self, km: Keymap) {
+        self.keymap.set(km);
     }
 
     /// Adds `c` to the registry (its shortcut is bound at once); one with the same id is replaced.
@@ -373,8 +412,6 @@ pub fn builtin() -> Vec<Command> {
         Command::shared("appearance.dark", "Appearance", "Dark", |w| crate::settings::appearance::choose_appearance(w, "dark")),
         Command { asks: true, args: crate::settings::appearance::SELECT_ARGS, ..Command::view("theme.select", "Theme", "Select…", crate::settings::appearance::select) },
     ];
-    // The features' own (R4): `shell/registry.rs` is the one list.
-    out.extend(crate::shell::registry::commands());
     out
 }
 
@@ -460,7 +497,7 @@ pub fn go_to_time(cx: &Ctx) -> Result<Value, String> {
             let typed_clock = typed.rsplit([' ', 'T']).next().unwrap_or(&typed);
             let after = if !typed.starts_with('-') && clock(&ts).starts_with(typed_clock) { String::new() } else { format!(" — first line after {}", fmt_clock(target)) };
             let src = f2.raw(n).map(|(_, src)| src).unwrap_or_default();
-            w.did(format!("Went to {ts} · {src}{after}"), Undo::Line(prev));
+            w.did(format!("Went to {ts} · {src}{after}"), crate::view::Undo::Line(prev));
         })
     });
     Ok(json!({ "time": fmt_clock(target) }))

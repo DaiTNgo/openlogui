@@ -111,7 +111,7 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
     let Ws { tabs, status, .. } = w;
     // A tab is current only while no page shows over it.
     let shown = if w.page.with(|p| p.is_some()) { None } else { w.shown_tab_tracked() };
-    let groups = w.groups.list.get();
+    let groups = w.groups.list().get();
     let colors = group_colors(&crate::kit::tokens::Palette::now());
     let all: Vec<(usize, TabRef)> = tabs.get().into_iter().enumerate().collect();
     let names = names.get();
