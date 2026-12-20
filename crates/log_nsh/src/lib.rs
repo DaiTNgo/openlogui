@@ -77,7 +77,7 @@ pub mod hl_template {
     }
 }
 pub use log_core::hl_template_store;
-pub mod hl_ui;
+pub use highlight::panel as hl_ui;
 /// The rules of a Live Log Space that follows several Devices (names, status text, Clock Offset text, Terminal Device), apart from the window.
 pub use log_core::live::sources as live_sources;
 pub mod mcp;
@@ -120,7 +120,7 @@ mod disk_sweep;
 use log_core::duration_fmt;
 mod focus_pane;
 pub(crate) use kit::fonts;
-mod format_templates_ui;
+pub(crate) use highlight::format_templates as format_templates_ui;
 pub(crate) use view::grid;
 pub(crate) use search::history;
 mod index_cache;
@@ -180,6 +180,7 @@ mod shell;
 mod spaces;
 mod view;
 mod filter;
+mod highlight;
 
 pub use crate::grid::ROW_H;
 pub use crate::state::{Cols, SharedSpace};
