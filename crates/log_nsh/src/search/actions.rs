@@ -1,0 +1,235 @@
+//! The keys of the Search field and the Matches of the window's View.
+
+use crate::kit::*;
+use crate::ws::*;
+use log_core::row_set::RowSet;
+use nsh_core::prelude::*;
+use crate::kit::tokens::AppTheme;
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+use super::{Compiled, Matches, PAUSE, SEARCHING, ScanStep, Scanner, Search, position_text, wrap_step};
+
+/// The keys of the field, and the Matches of the window's View
+/// ([`start`]). Installed once, by the root component.
+pub fn install(w: Ws) {
+    let focused = w.search.focused;
+    // ↑↓ and ⇧Enter while the field has the focus (a native input keeps its
+    // keys from the views around it, so they are bindings that let the key
+    // go on elsewhere); Enter is the field's submit. While the field's
+    // Search History is open, its list takes them (`history`).
+    use crate::search::history::{self, Which};
+    let keys = KeyOptions { when: nsh_core::keymap::When::Always, pass_through: true, ..KeyOptions::default() };
+    let find_focused = w.fp.find_focused;
+    // Focus Find's field takes the same keys the same way (its ↑↓ buttons
+    // and Enter are the bar's own).
+    for (stroke, forward) in [("down", true), ("up", false), ("shift+enter", false)] {
+        // ⇧Enter is kept from the field, which would submit it too.
+        let keys = KeyOptions { pass_through: stroke != "shift+enter", ..keys };
+        on_key_with(stroke, keys, move |_| {
+            if focused.get() {
+                if !history::is_open(w, Which::Search) {
+                    let _ = step(&crate::palette::ctx::Ctx::shown(w), forward);
+                }
+            } else if find_focused.get() && !history::is_open(w, Which::Find) {
+                crate::focus::tabs::find_step(w, forward);
+            }
+            // ⇧Enter writes the field's Search History entry (Focus Find's too).
+            if stroke == "shift+enter" {
+                if focused.get() {
+                    history::note(w, Which::Search);
+                } else if w.hist.find_focused.get() {
+                    history::note(w, Which::Find);
+                }
+            }
+        });
+    }
+    start(w.user_view(), w);
+}
+
+/// Looks for the Matches of View `v` again whenever its field, its Regex
+/// switch or its Log Space changes: the window's View (`install`) and each
+/// Agent Tab's (`TabView::new`), under the View's owner. A newer Search of the
+/// same View stops the scan of the one before; another View's never does.
+pub fn start(v: TabView, w: Ws) {
+    let TabView { query, regex, file, owner, found, search_error: error, pending, search_progress, runs, .. } = v;
+    let last_done: Rc<RefCell<Option<(u64, u64, usize, (String, bool), Arc<RowSet>)>>> = Default::default();
+    // The scan under way: (Log Space key, lineage, Search source). A Live batch that
+    // comes while it runs does not restart it: it is followed by an append scan
+    // over the rows it did not see, so a fast Live never scans from row 0 again.
+    let inflight: Rc<RefCell<Option<(u64, u64, (String, bool))>>> = Default::default();
+    // Bumped when a scan ends and its Log Space grew meanwhile: runs the effect again.
+    let again = signal(0u64);
+    // The lines it looks among are the Log Space's (its key).
+    let scanner: Scanner<u64> = Scanner::new(runs.search);
+    effect(move || {
+        // An Agent Tab shows: its own Search runs, and is mirrored in.
+        again.get();
+        if v.mirrored(w) {
+            scanner.stop();
+            *inflight.borrow_mut() = None;
+            return;
+        }
+        let text = query.get();
+        let rx = regex.get();
+        let compiled = Compiled::compile(&text, rx, crate::kit::colors::tone());
+        // Only a Search that scans follows each Live batch (it scans the new rows). With no
+        // Search it follows the build, which stays while a batch only adds rows. A wrong one
+        // follows the Log Space: it is scanned for the last valid Search when another shows.
+        let sp = match &compiled {
+            Ok(None) => {
+                w.build.get();
+                file.get_untracked()
+            }
+            _ => file.get(),
+        };
+        let key = sp.as_ref().map_or(0, |s| s.key());
+        let bad = compiled.as_ref().err().cloned();
+        // Wrong text leaves the last valid Search, and its scan, as they are (while the Log Space stays).
+        let step = scanner.next(compiled.map(|c| c.map(Arc::new)).map_err(|_| ()), &key);
+        untracked(|| {
+            error.set(bad);
+            let c = match step {
+                // The Matches of the last valid Search stay.
+                ScanStep::Keep => return,
+                ScanStep::Clear => {
+                    scanner.stop();
+                    *inflight.borrow_mut() = None;
+                    *last_done.borrow_mut() = None;
+                    pending.set(false);
+                    search_progress.set(None);
+                    found.set(Matches { space: key, ..Matches::default() });
+                    return;
+                }
+                ScanStep::Scan(c) => c,
+            };
+            let Some(sp) = sp else {
+                scanner.stop();
+                *inflight.borrow_mut() = None;
+                *last_done.borrow_mut() = None;
+                pending.set(false);
+                search_progress.set(None);
+                found.set(Matches { compiled: Some(c), ..Matches::default() });
+                return;
+            };
+            let lineage = sp.space.lineage();
+            let new_len = sp.space.len();
+            // The same Search over the same lines is still being scanned: let it end;
+            // its commit runs this again for the rows added since.
+            if pending.get_untracked() && inflight.borrow().as_ref() == Some(&(sp.key(), lineage, c.source.clone())) {
+                return;
+            }
+            let append_from = last_done.borrow().as_ref().and_then(|(k, lin, old_len, src, prev_rows)| {
+                (*k == sp.key()
+                    && *lin == lineage
+                    && *src == c.source
+                    && new_len > *old_len
+                    && !pending.get_untracked())
+                .then(|| (*old_len, prev_rows.clone()))
+            });
+            // The typed Search paints at once; its rows follow the scan.
+            let mut m = found.get();
+            if m.space != sp.key() {
+                m = Matches { space: sp.key(), ..Matches::default() };
+            }
+            m.compiled = Some(c.clone());
+            found.set(m);
+            pending.set(true);
+            *inflight.borrow_mut() = Some((sp.key(), lineage, c.source.clone()));
+            if append_from.is_none() {
+                search_progress.set(Some(0));
+            } else {
+                search_progress.set(None);
+            }
+            let last_done_commit = last_done.clone();
+            let inflight_commit = inflight.clone();
+            owner.run(|| {
+                let space = sp.space.clone();
+                let c2 = c.clone();
+                let is_append = append_from.is_some();
+                scanner.scan_with(
+                    if is_append { Duration::ZERO } else { PAUSE },
+                    if is_append { None } else { Some(search_progress) },
+                    move |stop, pct| {
+                        if let Some((old_len, prev_rows)) = append_from {
+                            let more = space.scan_rows(old_len..new_len, stop, &|_, _| {}, &|line| c2.is_match(line))?;
+                            let mut merged = (*prev_rows).clone();
+                            merged.union_with(&more);
+                            merged.optimize();
+                            Some(merged)
+                        } else {
+                            let rows = space.scan_rows(
+                                0..new_len,
+                                stop,
+                                &|done, total| {
+                                    pct.store(((done * 100) / total.max(1)).min(99) as u8, Ordering::Relaxed);
+                                },
+                                &|line| c2.is_match(line),
+                            )?;
+                            Some(rows)
+                        }
+                    },
+                    move |rows| {
+                        crate::diagnostics::activity::record("search-run", format!("{} matches in {} rows", rows.len(), sp.space.len()));
+                        let rows = Arc::new(rows);
+                        *last_done_commit.borrow_mut() = Some((sp.key(), lineage, new_len, c.source.clone(), rows.clone()));
+                        found.set(Matches { space: sp.key(), compiled: Some(c), rows });
+                        pending.set(false);
+                        search_progress.set(None);
+                        *inflight_commit.borrow_mut() = None;
+                        // Rows came while it ran (same lineage): scan only those now.
+                        if file.get_untracked().is_some_and(|f| f.key() == key && f.space.lineage() == lineage && f.space.len() > new_len) {
+                            again.update(|n| *n += 1);
+                        }
+                    },
+                );
+            });
+        });
+    });
+}
+
+/// Selects the next (or previous) Match after the selected row of the View
+/// of `cx`, wrapping around; on screen, the list scrolls to it. The row, or
+/// `Null` with no Match.
+pub fn step(cx: &crate::palette::ctx::Ctx, forward: bool) -> Result<serde_json::Value, String> {
+    let v = cx.tab_view()?;
+    let m = v.found.get_untracked();
+    let Some(i) = wrap_step(m.rows.len(), |r| m.rows.partition_point(r), v.selected.get_untracked(), forward) else { return Ok(serde_json::Value::Null) };
+    let Some(row) = m.rows.get(i) else { return Ok(serde_json::Value::Null) };
+    cx.show_line(row);
+    Ok(serde_json::json!({ "row": row }))
+}
+
+/// Pure formatter behind [`position`], separating pending `"Searching…"`
+/// feedback from stale counts even when prior matches are still present.
+pub(super) fn position_label(pending: bool, progress: Option<u8>, rows: &RowSet, selected: Option<usize>) -> String {
+    if pending {
+        if let Some(pct) = progress {
+            return if pct > 0 && pct < 100 {
+                format!("{SEARCHING} {pct}%")
+            } else {
+                SEARCHING.to_string()
+            };
+        }
+        if rows.is_empty() {
+            return SEARCHING.to_string();
+        }
+    }
+    let at = selected.and_then(|s| rows.binary_search(&s).ok());
+    position_text(at, rows.len(), "match", "matches")
+}
+
+/// Where the selection is among the Matches: "2 of 5", "5 matches" while the
+/// selected row is none of them, "No matches"; `None` with no Search.
+pub fn position(w: Ws) -> Option<String> {
+    let Ws { search, selected, query, .. } = w;
+    if query.with(|q| q.trim().is_empty()) {
+        return None;
+    }
+    search.found.with(|m| {
+        m.compiled.as_ref()?;
+        Some(position_label(search.pending.get(), search.progress.get(), &m.rows, selected.get()))
+    })
+}
