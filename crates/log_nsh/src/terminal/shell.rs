@@ -36,10 +36,10 @@
 //! Terminal Commands never run here: a script written once for every Device
 //! (rule 52) must not depend on what a user typed before.
 //!
-//! [`Remote::pipe`]: crate::device::Remote::pipe
+//! [`Remote::pipe`]: log_core::device::Remote::pipe
 
 use crate::commands::engine::{self, Sink};
-use crate::device::{self, Device, ExecOut, ShellIn};
+use log_core::device::{self, Device, ExecOut, ShellIn};
 use crate::terminal::Kind;
 use nsh_core::prelude::timer;
 use std::cell::RefCell;
@@ -526,8 +526,8 @@ pub(crate) async fn run(sink: Rc<dyn Sink>, space: u64, d: Device, cmd: String) 
     with_slot(&key, |s| s.feeding = Some(live.input.clone()));
     sink.feeding(Some(&program(&cmd)));
     let t = Instant::now();
-    let mut carry = crate::ansi::Carry::default();
-    let say = |got: Vec<String>, carry: &mut crate::ansi::Carry| {
+    let mut carry = crate::kit::ansi::Carry::default();
+    let say = |got: Vec<String>, carry: &mut crate::kit::ansi::Carry| {
         for l in got {
             sink.say(Kind::Out, carry.carry(&l));
         }
