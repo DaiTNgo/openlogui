@@ -7,9 +7,9 @@
 //! width back to Auto-fit (`grid::auto_fit`). Spec `column-resize`.
 
 use nsh_base::theme;
-use crate::grid::{self, COL_GUTTER, FLOOR};
+use crate::view::grid::{self, COL_GUTTER, FLOOR};
 use crate::kit::*;
-use crate::state::*;
+use crate::ws::*;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use nsh_core::{TouchEvent, TouchPhase};

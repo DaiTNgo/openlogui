@@ -2,20 +2,20 @@
 //! (four lanes: Highlight, Level, Match, Marker; the Ruler Lens in `ruler_lens` shows over it).
 
 use nsh_icon_lucide::Lucide;
-use crate::colors;
-use crate::file::{Cell, ParsedRow};
+use crate::kit::colors;
+use crate::files::reading::{Cell, ParsedRow};
 use std::borrow::Cow;
 use crate::kit::*;
-use crate::tokens::Palette;
+use crate::kit::tokens::Palette;
 
 use nsh_base::theme;
 use crate::search::{Compiled, Finds, painted_marked, painted_message};
 use crate::marks::CellAt;
 use nsh_core::{TouchEvent, TouchPhase};
 use nsh_core::element::desktop::{MenuItem, popup_menu_at};
-use crate::state::*;
+use crate::ws::*;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use std::sync::{Arc, Mutex};
 
 /// A row of the Main View at Density Comfortable: the 12 pt mono line with
@@ -153,10 +153,10 @@ pub(crate) fn with_row<T>(cache: &Mutex<Cache>, sp: &SharedSpace, n: usize, f: i
 /// shows, so each is a mount item every bind sends to the platform (6 of a
 /// Main View row's 12); the app as shipped has none, and makes no string
 /// for them. The frame probe switches them off
-/// ([`crate::probe::without_row_ids`]) to measure the app as shipped.
+/// ([`crate::diagnostics::probe::without_row_ids`]) to measure the app as shipped.
 pub(crate) trait RowId: Interactive {
     fn row_id(self, id: impl FnOnce() -> String) -> Self {
-        if crate::probe::row_ids() { self.test_id(&id()) } else { self }
+        if crate::diagnostics::probe::row_ids() { self.test_id(&id()) } else { self }
     }
 }
 
@@ -341,7 +341,7 @@ fn late_extra_chars(w: Ws) -> usize {
 
 /// What the TIMESTAMP cell of a Late Line says when hovered: how much earlier than the newest line above it is.
 pub(crate) fn late_tip(secs: f64) -> String {
-    format!("{} earlier than the newest line above", crate::duration_fmt::format_duration((secs * 1000.0).round() as i64, true))
+    format!("{} earlier than the newest line above", log_core::duration_fmt::format_duration((secs * 1000.0).round() as i64, true))
 }
 
 /// The width effect's work (`lib.rs`): the widths of the columns now into
@@ -592,7 +592,7 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
         .label("Click, drag or Shift-click to select lines")
         .row_id(|| format!("{pre}gutter-{}", n + 1))
         .on_press(move |e: &PressEvent| {
-            let (m, p) = (e.modifiers, crate::picker::Platform::current());
+            let (m, p) = (e.modifiers, crate::files::paths::Platform::current());
             // ⌃-click on a Mac opens the lines' menu: the selection stays as it is.
             if p.is_secondary_click(m.cmd, m.ctrl) {
                 return;
@@ -628,7 +628,7 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
     // The triangle's room, 8 wide: one view, only on a row with a Marker. Without one its room is
     // added to the left padding, so the number's box (and the + over it) is where it was.
     let g_view = match marker {
-        Some(c) => g_view.child(text("▲").w_2().text_center().text_size(px(TRI_SIZE)).text_color(rgb(crate::file::mark_color(&Palette::now(), c)))),
+        Some(c) => g_view.child(text("▲").w_2().text_center().text_size(px(TRI_SIZE)).text_color(rgb(crate::files::reading::mark_color(&Palette::now(), c)))),
         None => g_view,
     };
     g_view
@@ -820,7 +820,7 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
                 let time = match (late, crate::live::ui::shifted_time(w, r)) {
                     (Some(secs), _) => {
                         let shown = format!("{LATE_MARK} {}", r.time.text(&r.raw));
-                        one(wd.time, "time".into(), CellText::Name(shown.into()), CellAt::Outside, pal.faint(), None).tooltip(crate::overlay_kit::tip(late_tip(secs)))
+                        one(wd.time, "time".into(), CellText::Name(shown.into()), CellAt::Outside, pal.faint(), None).tooltip(crate::kit::overlay::tip(late_tip(secs)))
                     }
                     (None, Some(shifted)) => one(wd.time, "time".into(), CellText::Name(shifted.into()), CellAt::Outside, pal.muted(), None),
                     (None, None) => one(wd.time, "time".into(), CellText::of(r, &r.time), at_or(r.time.at(), false), pal.muted(), None),
@@ -849,7 +849,7 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
                 // A Logcat line's `pid`: the name of its process on hover (said, not written into the cell).
                 match key.as_str() {
                     "pid" if !cont => match crate::live::ui::process_name_of_row(w, r) {
-                        Some(name) => cell.tooltip(crate::overlay_kit::tip(name)),
+                        Some(name) => cell.tooltip(crate::kit::overlay::tip(name)),
                         None => cell,
                     },
                     _ => cell,
@@ -965,8 +965,8 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
                 let k = key.clone();
                 items.push(MenuItem::new("Hide column").on_select(move || w.hide_column(&k)));
             }
-            items.push(MenuItem::new("Auto-fit all columns").on_select(move || crate::col_resize::auto_fit_all(w)));
-            items.push(MenuItem::new("Columns…").on_select(move || crate::palette_ui::show_panel(w, Panel::Columns)));
+            items.push(MenuItem::new("Auto-fit all columns").on_select(move || crate::view::columns::auto_fit_all(w)));
+            items.push(MenuItem::new("Columns…").on_select(move || crate::palette::show_panel(w, Panel::Columns)));
             let _ = popup_menu_at(items, e.page_position);
         })
     };
@@ -987,7 +987,7 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
             v = v.border_color(theme().border);
         }
         // The Column Resize Handle at the cell's right edge (MESSAGE has none).
-        let v = v.relative().child(crate::col_resize::handle(w, id, c.key()));
+        let v = v.relative().child(crate::view::columns::handle(w, id, c.key()));
         h = h.child(menu(v, c.key().to_string(), *c != ViewCol::Time));
     }
     // MESSAGE, and at its end "+N hidden", which opens Columns.
@@ -1002,7 +1002,7 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
                 .justify_center()
                 .label("Columns switched off: show Columns")
                 .test_id(&format!("{id}-hidden"))
-                .on_press(move || crate::palette_ui::show_panel(w, Panel::Columns))
+                .on_press(move || crate::palette::show_panel(w, Panel::Columns))
                 .child(ui(format!("+{hidden} hidden")).text_xs().text_color(theme().primary)),
         );
     }
@@ -1080,7 +1080,7 @@ impl RowMemos {
 pub(crate) fn with_ground(row: View, paint: Option<u32>, current: bool) -> View {
     match paint {
         Some(c) if !current => {
-            let c = crate::filter_hl::row_ground(c);
+            let c = crate::filter::compute::row_ground(c);
             row.bg(rgb(c)).hover(move |s| s.bg(colors::hovered(rgb(c).into())))
         }
         _ => row,
@@ -1101,7 +1101,7 @@ pub(crate) struct FrameIds {
     /// The box that holds the rows and the rules, if it has an id.
     pub rows: Option<&'static str>,
     /// Whose sideways scroll and Column Resize guide line this is.
-    pub pane: crate::col_resize::Pane,
+    pub pane: crate::view::columns::Pane,
 }
 
 /// What a list of rows sits in, in both views: a view that scrolls sideways
@@ -1131,7 +1131,7 @@ pub(crate) fn frame(w: Ws, ids: FrameIds, hscroll: ElementRef, hscroll_w: Signal
                 .flex_1()
                 .min_h(px(0.0))
                 .on_layout(move |b: &Bounds<Points>| hscroll_w.set(b.size.width.0))
-                .on_scroll(move |e: &ScrollEvent| crate::col_resize::scrolled(ids.pane, e.offset.x.0))
+                .on_scroll(move |e: &ScrollEvent| crate::view::columns::scrolled(ids.pane, e.offset.x.0))
                 .test_id(ids.hscroll)
                 .child(
                     view()
@@ -1150,7 +1150,7 @@ pub(crate) fn frame(w: Ws, ids: FrameIds, hscroll: ElementRef, hscroll_w: Signal
                         // The columns' rules, once for all rows, over them (after them).
                         .child(rows.child(list).child(col_rules(w, rows_h)))
                         // The guide line of a Column Resize Handle held, over the header and the rows.
-                        .child(crate::col_resize::guide(ids.pane)),
+                        .child(crate::view::columns::guide(ids.pane)),
                 ),
         )
         .child(bar(hscroll, nsh_core::geometry::Axis::Horizontal, ids.hbar, ids.hbar_label))
@@ -1210,7 +1210,7 @@ impl ListKind {
     fn search_on(self) -> fn(Ws) -> bool {
         match self {
             ListKind::Main => |_| true,
-            ListKind::Bottom => crate::focus_pane::search_highlight,
+            ListKind::Bottom => crate::focus::tabs::search_highlight,
         }
     }
 
@@ -1315,9 +1315,9 @@ pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl In
                     #[cfg(any(test, feature = "testing"))]
                     {
                         if main {
-                            crate::probe::main_row(n);
+                            crate::diagnostics::probe::main_row(n);
                         } else {
-                            crate::probe::focus_row(n);
+                            crate::diagnostics::probe::focus_row(n);
                         }
                     }
                     // The build, tracked through `build`: a Live batch that only adds rows does not draw it again.
@@ -1341,10 +1341,10 @@ pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl In
                     let (row, gap) = with_row_near(&cache, &sp, n, || kind.near(w, place, n, sp.space.len()), |r| match r {
                         Some(r) => {
                             let gap = match gap_s {
-                                Some(gap_s) if brk.is_none() => crate::view_nav::row_gap(&sp, n, r.time(), gap_s),
+                                Some(gap_s) if brk.is_none() => crate::view::nav::row_gap(&sp, n, r.time(), gap_s),
                                 _ => None,
                             };
-                            let pane = (!main).then(|| PaneRow { at: place, gutter: crate::focus_pane::pane_gutter(w, row_h), find: find.as_deref(), find_here });
+                            let pane = (!main).then(|| PaneRow { at: place, gutter: crate::focus::tabs::pane_gutter(w, row_h), find: find.as_deref(), find_here });
                             (parsed_row(w, n, r, g, &layout, hl.as_deref(), look, pane), gap)
                         }
                         None => (view().h(px(row_h)), None),
@@ -1352,7 +1352,7 @@ pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl In
                     let row = with_ground(row, paint, g.current).row_id(|| kind.row_id(n));
                     // The Time Gap: over the row's top edge, not a row of its own.
                     let row = match gap {
-                        Some(label) => row.relative().child(crate::view_nav::gap_mark(label, n)),
+                        Some(label) => row.relative().child(crate::view::nav::gap_mark(label, n)),
                         None => row,
                     };
                     match brk {
@@ -1360,7 +1360,7 @@ pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl In
                         None => row,
                     }
                 };
-                if main { crate::probe::row(build) } else { build() }
+                if main { crate::diagnostics::probe::row(build) } else { build() }
             }))
     })
     .estimated_item_size(px(row_h))
@@ -1447,9 +1447,9 @@ pub(crate) fn bar(target: ElementRef, axis: nsh_core::geometry::Axis, id: &str, 
     use nsh_core::geometry::Axis;
     let vertical = axis == Axis::Vertical;
     let thumb = if vertical {
-        bars::ruler_thumb_class(&crate::tokens::Palette::now())
+        bars::ruler_thumb_class(&crate::kit::tokens::Palette::now())
     } else {
-        bars::thumb_class(&crate::tokens::Palette::now())
+        bars::thumb_class(&crate::kit::tokens::Palette::now())
     };
     let bar = nsh_base::scrollbar()
         .scroll(target)
@@ -1485,7 +1485,7 @@ pub(crate) fn hbar_room(w: Ws, view_w: Signal<f32>) -> View {
 /// ruler's ground at an alpha that grows with the step, so a stretch with one
 /// row is pale and the fullest is the lane's own color.
 pub(crate) fn lane_color(p: &Palette, color: u32, step: u8) -> u32 {
-    use crate::ruler::STEPS;
+    use crate::view::ruler::STEPS;
     let alpha = 0.30 + 0.70 * (step.clamp(1, STEPS) - 1) as f32 / (STEPS - 1) as f32;
     colors::mix(p.ruler(), color, alpha)
 }
@@ -1520,7 +1520,7 @@ pub(crate) fn level_totals(w: Ws) -> Option<[usize; 2]> {
     let Some(rows) = rows else { return whole };
     let space = w.file.with(|f| f.as_ref().map(|f| f.space.clone()))?;
     let total = space.len();
-    let (_, all) = crate::ruler::count_levels((0..rows.len()).filter_map(|i| rows.get(i)), total, 1, |r| space.level_at(r));
+    let (_, all) = crate::view::ruler::count_levels((0..rows.len()).filter_map(|i| rows.get(i)), total, 1, |r| space.level_at(r));
     Some([all[0] as usize, all[1] as usize])
 }
 
@@ -1551,7 +1551,7 @@ fn marker_rows(w: Ws) -> impl Fn() -> Vec<usize> + Copy {
 /// Views, not a canvas: a canvas drew no faster (`tests/ruler_cost.rs`)
 /// and has to draw again whenever the ruler's height changes.
 pub fn ruler(w: Ws) -> impl IntoElement {
-    use crate::ruler as rl;
+    use crate::view::ruler as rl;
     let Ws { stats, search, .. } = w;
     let height = signal(0.0f32);
     let stretches = computed(move || rl::stretches_for_height(height.get()));
@@ -1628,7 +1628,7 @@ pub fn ruler(w: Ws) -> impl IntoElement {
             let (error, warn) = (pal.error(), pal.warn());
             let marks: Vec<View> = levels.iter().enumerate().filter(|(_, (s, _))| *s > 0).map(|(i, (s, e))| lane_stripe(rl::LANE_LEVEL, i, n, lane_color(&pal, if *e { error } else { warn }, *s))).collect();
             #[cfg(any(test, feature = "testing"))]
-            crate::probe::ruler_marks(marks.len());
+            crate::diagnostics::probe::ruler_marks(marks.len());
             marks
         }))
         // The Matches, over the errors.
@@ -1639,7 +1639,7 @@ pub fn ruler(w: Ws) -> impl IntoElement {
             let color = pal.ruler_match();
             let ticks: Vec<View> = steps.iter().enumerate().filter(|(_, s)| **s > 0).map(|(i, s)| lane_stripe(rl::LANE_MATCH, i, n, lane_color(&pal, color, *s)).test_id("ruler-match")).collect();
             #[cfg(any(test, feature = "testing"))]
-            crate::probe::ruler_matches(ticks.len());
+            crate::diagnostics::probe::ruler_matches(ticks.len());
             ticks
         }))
         // The Markers: a stripe each, whole, on top.
@@ -1659,7 +1659,7 @@ pub fn ruler(w: Ws) -> impl IntoElement {
 /// line; anywhere else the bar keeps the press (spec `overview-ruler`, "Bấm
 /// trên ruler").
 pub fn ruler_marker_hits(w: Ws) -> View {
-    use crate::ruler as rl;
+    use crate::view::ruler as rl;
     let markers = marker_rows(w);
     view().absolute().top(px(0.0)).bottom(px(0.0)).left(px(0.0)).right(px(0.0)).pointer_events(PointerEvents::BoxNone).child(dynamic(move || {
         let rows = markers();
@@ -1689,7 +1689,7 @@ pub fn ruler_marker_hits(w: Ws) -> View {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::space::Space;
+    use crate::spaces::timeline::Space;
 
     /// A space of `lines` rows, in a file of its own.
     pub(crate) fn space_of(tag: &str, lines: usize) -> SharedSpace {
@@ -1702,12 +1702,12 @@ pub(crate) mod tests {
     }
 
     fn screen(cache: &Mutex<Cache>, sp: &SharedSpace, rows: std::ops::Range<usize>) -> usize {
-        crate::probe::take();
+        crate::diagnostics::probe::take();
         for n in rows {
             let msg = with_row(cache, sp, n, |r| r.map(|r| r.message().to_string()));
             assert_eq!(msg.as_deref(), Some(format!("api line {n}").as_str()));
         }
-        crate::probe::take().parsed
+        crate::diagnostics::probe::take().parsed
     }
 
     #[test]
@@ -1735,13 +1735,13 @@ pub(crate) mod tests {
 
     /// Draws rows `rows` with Syntax Color; how many rows were tokenized.
     fn colored(cache: &Mutex<Cache>, sp: &SharedSpace, rows: std::ops::Range<usize>) -> usize {
-        crate::probe::take();
+        crate::diagnostics::probe::take();
         let pal = Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT);
         for n in rows {
             let syn = with_row(cache, sp, n, |r| r.map(|r| r.message_syntax(&pal)));
             assert!(syn.is_some_and(|s| !s.is_empty()), "row {n} colored");
         }
-        crate::probe::take().row_syntax
+        crate::diagnostics::probe::take().row_syntax
     }
 
     #[test]
@@ -1778,14 +1778,14 @@ pub(crate) mod tests {
 
     #[test]
     fn a_live_batch_reads_only_the_block_it_ends() {
-        use crate::space::{Reading, SpaceFile};
+        use crate::spaces::timeline::{Reading, SpaceFile};
         use log_core::index::BytesSource;
         use log_core::index::file::IndexedFile;
         use log_core::space_view::ParsedFile;
         let line = |i: usize| format!("2026-12-08 10:{:02}:{:02}.000 INFO api line {i}\n", i / 60 % 60, i % 60);
         let src = Arc::new(BytesSource::new((0..1000).map(line).collect::<String>().into_bytes()));
         let file = ParsedFile::from_indexed(IndexedFile::index_now(src.clone(), Default::default()).unwrap());
-        let s = crate::space::Space::of_read("live".into(), vec![SpaceFile::read("app.log".into(), "h:/a".into(), file.clone())], Reading::default(), 4, 2);
+        let s = crate::spaces::timeline::Space::of_read("live".into(), vec![SpaceFile::read("app.log".into(), "h:/a".into(), file.clone())], Reading::default(), 4, 2);
         let sp = SharedSpace { id: 1, space: Arc::new(s), part: None };
         let cache = Mutex::new(Cache::default());
         // The newest rows on screen (blocks 896 and 960, cut at 1000).

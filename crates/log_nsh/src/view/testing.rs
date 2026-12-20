@@ -6,7 +6,7 @@
 
 use crate::hl_template::SpaceHighlightsExt as _;
 use crate::mcp::bridge::{WsBridge, WsHandle};
-use crate::state::{GroupId, TabView, ViewId, Ws};
+use crate::ws::{GroupId, TabView, ViewId, Ws};
 use log_core::filter::{FilterPass, ValueState};
 use std::cell::RefCell;
 use std::sync::Mutex;
@@ -252,7 +252,7 @@ pub async fn time_range(view: Option<u32>) -> (String, String) {
 /// them: each one's Log Space and Agent Group (None: the user's).
 pub async fn tabs_after_restart() -> Vec<(u64, Option<u32>)> {
     on_ui(|w| {
-        let f = crate::saved::SpacesFile::from_json(&crate::saved::SpacesFile::now(w).to_json()).expect("spaces.json reads back");
+        let f = crate::spaces::entry::SpacesFile::from_json(&crate::spaces::entry::SpacesFile::now(w).to_json()).expect("spaces.json reads back");
         f.tabs.iter().map(|t| (t.space, t.group.map(|g| g.0))).collect()
     })
     .await
@@ -275,7 +275,7 @@ pub async fn show_view(view: u32) {
 
 /// Every Command of the registry that asks but takes no `args` (task 4.8).
 pub async fn asking_without_args() -> Vec<String> {
-    on_ui(|w| w.palette.commands.with_untracked(|v| crate::palette_ui::asking_without_args(v))).await
+    on_ui(|w| w.palette.commands.with_untracked(|v| crate::palette::asking_without_args(v))).await
 }
 
 /// Runs Command `id` on View `view` with `args`, as an agent named "test"
@@ -285,9 +285,9 @@ pub async fn run_command(view: Option<u32>, id: &str, args: serde_json::Value) -
     on_ui(move |w| {
         let c = w.palette.commands.with_untracked(|v| v.iter().find(|c| *c.id == *id).cloned()).ok_or_else(|| format!("no command {id}"))?;
         let view = view.map_or(ViewId::USER, ViewId);
-        crate::palette_ui::available(w, view, &c).map_err(str::to_string)?;
-        crate::cmd_args::check(Some(&args), c.args)?;
-        c.call(&crate::cmd_ctx::Ctx::on(w, view, args, Some("test".into())))
+        crate::palette::available(w, view, &c).map_err(str::to_string)?;
+        crate::palette::args::check(Some(&args), c.args)?;
+        c.call(&crate::palette::ctx::Ctx::on(w, view, args, Some("test".into())))
     })
     .await
 }
@@ -366,7 +366,7 @@ pub async fn rules() -> Vec<(u64, String, bool)> {
 pub async fn rules_of(view: Option<u32>) -> Vec<(u64, String, bool)> {
     on_ui(move |w| {
         let Some(h) = w.highlights_of(view.map_or(ViewId::USER, ViewId)) else { return Vec::new() };
-        crate::hl_template_store::with(|s| h.effective_now(s)).into_iter().map(|r| (r.id, r.text, r.on)).collect()
+        log_core::hl_template_store::with(|s| h.effective_now(s)).into_iter().map(|r| (r.id, r.text, r.on)).collect()
     })
     .await
 }
@@ -436,7 +436,7 @@ pub async fn spaces() -> Vec<SpaceSeen> {
                     id: e.id,
                     name: e.loaded.as_ref().map_or_else(|| e.name.clone(), |s| s.name.clone()),
                     files: e.loaded.as_ref().map_or_else(|| e.names.clone(), |s| s.files.iter().map(|f| f.name.clone()).collect()),
-                    live: e.kind == crate::saved::SpaceKind::Live,
+                    live: e.kind == crate::spaces::entry::SpaceKind::Live,
                     loaded: e.loaded.is_some(),
                 })
                 .collect()
@@ -448,7 +448,7 @@ pub async fn spaces() -> Vec<SpaceSeen> {
 /// Setting `key` now (a switch: true/false; a number; a choice's id; a theme's name).
 pub async fn setting(key: &str) -> serde_json::Value {
     let key = key.to_string();
-    on_ui(move |w| crate::settings_cmds::value_now(w, &key)).await
+    on_ui(move |w| crate::settings::cmds::value_now(w, &key)).await
 }
 
 /// Sets `key` to `value` as the user does in Settings (Allow control…).
@@ -462,7 +462,7 @@ pub async fn shortcuts(id: &str) -> Vec<String> {
     let id = id.to_string();
     on_ui(move |w| {
         let k = w.palette.commands.with_untracked(|v| v.iter().find(|c| *c.id == *id).and_then(|c| c.keymap));
-        k.map(|k| w.palette.keymap.with_untracked(|m| m.shortcuts(k).iter().map(crate::palette_ui::stroke_of).collect())).unwrap_or_default()
+        k.map(|k| w.palette.keymap.with_untracked(|m| m.shortcuts(k).iter().map(crate::palette::stroke_of).collect())).unwrap_or_default()
     })
     .await
 }

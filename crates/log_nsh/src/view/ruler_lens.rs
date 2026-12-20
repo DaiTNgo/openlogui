@@ -10,11 +10,11 @@
 //! wires it to the ruler's column.
 
 use nsh_base::theme;
-use crate::tokens::Palette;
-use crate::ruler::{self as rl, LENS_STRETCHES};
-use crate::state::Ws;
+use crate::kit::tokens::Palette;
+use crate::view::ruler::{self as rl, LENS_STRETCHES};
+use crate::ws::Ws;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use std::ops::Range;
 
 /// The size of the picture, in points.
@@ -175,14 +175,14 @@ impl Lens {
         let size = self.size.get().map_or_else(|| rl::window_default(rows), |s| s.clamp(rl::WINDOW_MIN.min(rows), rl::window_max(rows).max(rl::WINDOW_MIN.min(rows))));
         let window = rl::window(center, rows, size);
         let space = w.file.with(|f| f.as_ref().map(|f| f.space.clone()))?;
-        let place = |row: usize| match crate::time_delta::time_of(&space, row) {
+        let place = |row: usize| match crate::inspector::time_band::time_of(&space, row) {
             Some(us) => clock(us),
             None => format!("line {}", row + 1),
         };
         let label = place(center);
         // The levels count the rows the Filter lets through when there is a Filter (as the ruler's
         // Level lane and the status bar do): a running total over the window's rows, made once.
-        let passing = crate::grid::passing_rows(w);
+        let passing = crate::view::grid::passing_rows(w);
         let running: Option<Vec<[u32; 2]>> = passing.as_ref().map(|rows| {
             let mut cum = vec![[0u32; 2]; window.len() + 1];
             let mut acc = [0u32; 2];
@@ -329,13 +329,13 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
             let mut v = view().absolute().left(px(0.0)).right(px(0.0)).top(px(0.0)).bottom(px(0.0));
             let lane = |steps: &[u8], color: u32, left: f32, width: f32, mut v: View| {
                 for (i, st) in steps.iter().enumerate().filter(|(_, st)| **st > 0) {
-                    v = v.child(stripe(left, width, i, n, crate::grid::lane_color(&pal, color, *st)));
+                    v = v.child(stripe(left, width, i, n, crate::view::grid::lane_color(&pal, color, *st)));
                 }
                 v
             };
             v = lane(&wd.highlight, pal.muted(), 8.0, 14.0, v);
             for (i, (st, errors)) in wd.level.iter().enumerate().filter(|(_, (st, _))| *st > 0) {
-                v = v.child(stripe(24.0, 18.0, i, n, crate::grid::lane_color(&pal, if *errors { pal.error() } else { pal.warn() }, *st)));
+                v = v.child(stripe(24.0, 18.0, i, n, crate::view::grid::lane_color(&pal, if *errors { pal.error() } else { pal.warn() }, *st)));
             }
             v = lane(&wd.matches, pal.ruler_match(), 44.0, 10.0, v);
             for (i, _) in wd.marker.iter().enumerate().filter(|(_, m)| **m) {
@@ -348,7 +348,7 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
             let mut v = view().absolute().left(px(0.0)).right(px(0.0)).top(px(0.0)).bottom(px(0.0));
             for (i, r) in rows.iter().enumerate() {
                 if let Some(c) = r.tint {
-                    v = v.child(stripe(8.0, BOX_W - 16.0, i, n, crate::colors::mix(ground, c, 0.55)));
+                    v = v.child(stripe(8.0, BOX_W - 16.0, i, n, crate::kit::colors::mix(ground, c, 0.55)));
                 }
                 match r.level {
                     2 => v = v.child(stripe(0.0, 5.0, i, n, pal.error())),
