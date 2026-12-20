@@ -16,5 +16,9 @@
 - `CONTEXT.md` split so each feature folder has its glossary section reachable in one click: either `docs/context/<area>.md` with `CONTEXT.md` as index (maintainability 08), or each folder's `mod.rs` doc lists its terms with a link. Pick one in maintainability 08; this ticket only needs the link from each folder.
 - A short "terms people mix up" list at the top of the index (Scope vs Filter, Focus Tab vs Bottom View, Log Space vs File View, Device vs Server).
 
-- [ ] Every feature folder appears in the test map
-- [ ] Every feature folder links its glossary terms
+- [x] Every feature folder appears in the test map
+- [x] Every feature folder links its glossary terms
+
+## Comment
+
+Test map and glossary-link tables are in `crates/log_nsh/README.md` (Tests), chosen over `mod.rs` links to avoid conflicts with the parallel file moves; links go to CONTEXT.md section anchors because terms are not headings. "Terms people mix up" added at the top of `CONTEXT.md`. Folder-to-file matches are by name and `use`; not compiled or run. Maintainability 08 may re-point the anchors when CONTEXT.md is split.
