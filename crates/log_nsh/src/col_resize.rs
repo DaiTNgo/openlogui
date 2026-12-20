@@ -6,6 +6,7 @@
 //! "Columns: Auto-fit All" and the header's "Auto-fit all columns" give the
 //! width back to Auto-fit (`grid::auto_fit`). Spec `column-resize`.
 
+use nsh_base::theme;
 use crate::grid::{self, COL_GUTTER, FLOOR};
 use crate::kit::*;
 use crate::state::*;
@@ -238,7 +239,7 @@ pub(crate) fn handle(w: Ws, id: &str, key: &str) -> View {
         .bottom(px(0.0))
         .left(px(inset))
         .w(px(HANDLE_LINE))
-        .bg(move || if hover.get() || held() { rgb(pal::ACCENT.get()) } else { rgba(0) });
+        .bg(move || if hover.get() || held() { theme().primary } else { rgba(0).into() });
     let (k_touch, k_press) = (key.to_string(), key.to_string());
     view()
         .absolute()
@@ -276,16 +277,16 @@ pub(crate) fn guide(pane: Pane) -> impl IntoElement {
             .flex_row()
             .items_center()
             .rounded_md()
-            .bg(rgb(pal::BG.get()))
+            .bg(theme().background)
             .test_id(&format!("{id}-label"))
-            .child(ui(move || SharedString::from(format!("{} px", s.guide_w.get().round() as i64))).text_xs().text_color(rgb(pal::ACCENT.get())));
+            .child(ui(move || SharedString::from(format!("{} px", s.guide_w.get().round() as i64))).text_xs().text_color(theme().primary));
         view()
             .absolute()
             .top(px(0.0))
             .bottom(px(0.0))
             .left(move || Length::from(px(s.resize.with(|r| r.as_ref().map_or(0.0, |r| r.left)) + s.guide_w.get() - GUIDE_W / 2.0)))
             .w(px(GUIDE_W))
-            .bg(rgb(pal::ACCENT.get()))
+            .bg(theme().primary)
             .pointer_events(PointerEvents::None)
             .test_id(id)
             .child(label)

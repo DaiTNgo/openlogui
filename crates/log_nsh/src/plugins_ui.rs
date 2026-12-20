@@ -13,6 +13,8 @@
 
 use crate::formats;
 use crate::kit::*;
+use crate::tokens;
+use nsh_base::theme;
 use crate::space::Space;
 use crate::state::*;
 use log_core::log_format::LogFormat;
@@ -20,6 +22,7 @@ use log_core::plugin::{Listed, Manifest, Removed};
 use log_core::telemetry::{PluginRef, ReaderRef};
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use std::path::PathBuf;
 
 /// What the app says of every plugin before it is installed (spec `settings`).
@@ -371,18 +374,18 @@ pub fn edit_reader(w: Ws, name: &str) {
 fn button(label: &'static str, id: &'static str, primary: bool, press: impl Fn() + 'static) -> View {
     let b = view().h(px(CTRL_H)).px_3().rounded_md().justify_center().cursor_pointer().test_id(id).on_press(press);
     if primary {
-        b.bg(rgb(pal::ACCENT.get())).child(ui(label).text_color(rgb(pal::BG.get())).font_weight(FontWeight::MEDIUM))
+        b.bg(theme().primary).child(ui(label).text_color(theme().background).font_weight(FontWeight::MEDIUM))
     } else {
-        b.border_1().border_color(rgb(pal::ACCENT_BORDER.get())).child(ui(label).text_color(rgb(pal::ACCENT.get())))
+        b.border_1().border_color(theme().primary_border()).child(ui(label).text_color(theme().primary))
     }
 }
 
 fn card() -> View {
-    view().p_3().mb_2p5().gap_2().rounded_lg().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::SUNK.get()))
+    view().p_3().mb_2p5().gap_2().rounded_lg().border_1().border_color(theme().border).bg(theme().sunk())
 }
 
 fn hint(t: impl Into<SharedString>) -> Text {
-    ui(t.into()).whitespace_normal().text_xs().text_color(rgb(pal::FAINT.get()))
+    ui(t.into()).whitespace_normal().text_xs().text_color(theme().faint())
 }
 
 /// The confirm card of the plugin waiting to be installed.
@@ -396,7 +399,7 @@ fn pending_card(w: Ws, p: Pending) -> View {
     card()
         .test_id("plugin-confirm")
         .child(ui(title).text_sm().font_weight(FontWeight::MEDIUM))
-        .child(ui(SANDBOX).whitespace_normal().text_color(rgb(pal::FG2.get())).test_id("plugin-sandbox"))
+        .child(ui(SANDBOX).whitespace_normal().text_color(theme().fg_2()).test_id("plugin-sandbox"))
         .child(hint(format!("From {}", p.from.display())))
         .child(view().flex_row().gap_1p5().child(button("Install", "plugin-confirm-ok", true, move || confirm(w))).child(button("Cancel", "plugin-confirm-cancel", false, move || cancel(w))))
 }
@@ -432,14 +435,14 @@ fn row(w: Ws, l: Listed, lib: &[LogFormat], last: Option<LastRead>) -> View {
         .items_center()
         .gap_2()
         .child(ui(name.clone()).text_sm().font_weight(FontWeight::MEDIUM))
-        .child(view().px_1p5().py(px(1.0)).rounded_md().bg(rgb(pal::CHROME.get())).child(ui(kind).text_xs().text_color(rgb(pal::MUTED.get()))));
+        .child(view().px_1p5().py(px(1.0)).rounded_md().bg(theme().muted).child(ui(kind).text_xs().text_color(theme().muted_foreground)));
     if !version.is_empty() {
-        head = head.child(mono(version).text_xs().text_color(rgb(pal::HINT.get())).test_id(&format!("plugin-version-{name}")));
+        head = head.child(mono(version).text_xs().text_color(theme().hint()).test_id(&format!("plugin-version-{name}")));
     }
-    let mut info = view().flex_1().min_w(px(0.0)).child(head).child(ui(used_text(&users)).mt_1().text_xs().text_color(rgb(pal::FG2.get())).test_id(&format!("plugin-users-{name}")));
-    info = info.child(ui(last_text(last)).mt_0p5().text_xs().text_color(rgb(pal::FAINT.get())).test_id(&format!("plugin-last-{name}")));
+    let mut info = view().flex_1().min_w(px(0.0)).child(head).child(ui(used_text(&users)).mt_1().text_xs().text_color(theme().fg_2()).test_id(&format!("plugin-users-{name}")));
+    info = info.child(ui(last_text(last)).mt_0p5().text_xs().text_color(theme().faint()).test_id(&format!("plugin-last-{name}")));
     if let Some(why) = why {
-        info = info.child(ui(why).whitespace_normal().mt_0p5().text_xs().text_color(rgb(pal::ERROR.get())).test_id(&format!("plugin-problem-{name}")));
+        info = info.child(ui(why).whitespace_normal().mt_0p5().text_xs().text_color(theme().destructive).test_id(&format!("plugin-problem-{name}")));
     }
     let n = name.clone();
     view()
@@ -448,7 +451,7 @@ fn row(w: Ws, l: Listed, lib: &[LogFormat], last: Option<LastRead>) -> View {
         .gap_3()
         .py_2p5()
         .border_b(px(1.0))
-        .border_color(rgb(pal::LINE_SOFT.get()))
+        .border_color(theme().line_soft())
         .test_id(&format!("plugin-{name}"))
         .child(info)
         .child(
@@ -457,7 +460,7 @@ fn row(w: Ws, l: Listed, lib: &[LogFormat], last: Option<LastRead>) -> View {
                 .label(format!("{name} menu"))
                 .test_id(&format!("plugin-menu-{name}"))
                 .on_press(move || menu(w, n.clone()))
-                .child(more_dots(size::ICON).text_color(rgb(pal::FG2.get()))),
+                .child(more_dots(size::ICON).text_color(theme().fg_2())),
         )
 }
 
@@ -468,7 +471,7 @@ pub fn page(w: Ws) -> View {
         .child(view().flex_row().items_center().mb_2().child(spacer()).child(button("Install Plugin…", "plugin-install", true, move || install(w))))
         .child(dynamic(move || {
             let note = p.note.get();
-            if note.is_empty() { view() } else { view().mb_2().test_id("plugin-note").child(ui(note).whitespace_normal().text_color(rgb(pal::ERROR.get()))) }
+            if note.is_empty() { view() } else { view().mb_2().test_id("plugin-note").child(ui(note).whitespace_normal().text_color(theme().destructive)) }
         }))
         .child(dynamic(move || match p.pending.get() {
             Some(x) => untracked(|| pending_card(w, x)),

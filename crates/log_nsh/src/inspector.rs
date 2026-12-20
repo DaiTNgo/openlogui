@@ -9,6 +9,7 @@
 //! key a row; it only shows it so: a copy, a Marker and a Match still count
 //! in bytes of the stored lines.
 
+use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use crate::layers::{Paint, render_layers};
@@ -17,6 +18,7 @@ use crate::state::*;
 use crate::time_delta::{LOOK_BACK, Looked, Origin, Since, band, look};
 use nsh_core::element::ElementRef;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use std::ops::Range;
 use std::time::Duration;
 
@@ -59,11 +61,11 @@ pub fn pretty_switch(w: Ws) -> View {
         .items_center()
         .justify_center()
         .rounded_md()
-        .bg(move || if pretty_on(w) { rgb(pal::ACCENT_SOFT.get()) } else { rgba(0) })
+        .bg(move || if pretty_on(w) { theme().primary_soft() } else { rgba(0).into() })
         .label("Pretty: show the JSON of a line indented")
         .test_id("inspector-pretty")
         .on_press(move || toggle_pretty(w))
-        .child(icon(Lucide::Braces, size::ICON_SM).text_color(move || rgb(if pretty_on(w) { pal::ACCENT.get() } else { pal::MUTED.get() })))
+        .child(icon(Lucide::Braces, size::ICON_SM).text_color(move || if pretty_on(w) { theme().primary } else { theme().muted_foreground }))
 }
 
 /// The block of the current line: its Parent Line and every Continuation
@@ -109,16 +111,17 @@ pub fn body(w: Ws) -> View {
             });
         }
     });
-    view().flex_1().min_h(px(0.0)).bg(rgb(pal::BG.get())).test_id("inspector").child(time_band(w)).child(process_band(w)).child(scroll().flex_1().min_h(px(0.0)).element_ref(&scroller).child(dynamic(move || {
+    view().flex_1().min_h(px(0.0)).bg(theme().background).test_id("inspector").child(time_band(w)).child(process_band(w)).child(scroll().flex_1().min_h(px(0.0)).element_ref(&scroller).child(dynamic(move || {
         let body = view().pt_2p5().pb_2p5().pr_3p5();
         let Some((_, rows)) = block.get() else {
             rows_shown.borrow_mut().clear();
-            return body.pl(px(GUTTER_W)).child(text("Click a line to see all of its text here.").font_family(SANS).text_xs().text_color(rgb(pal::FAINT.get())));
+            return body.pl(px(GUTTER_W)).child(text("Click a line to see all of its text here.").font_family(sans()).text_xs().text_color(theme().faint()));
         };
         // The lines of the rows, which are the same in every space of one build.
         let Some(sp) = w.file.get_untracked() else { return body };
         let pretty = pretty_on(w);
         let syntax = w.set.prefs.with(|p| p.switch("syntaxColor"));
+        let pal = crate::tokens::Palette::now();
         let hl = w.search.found.with(|f| f.compiled.clone());
         let lines: Vec<String> = rows.iter().map(|&r| sp.space.raw(r).map(|(l, _)| l).unwrap_or_default()).collect();
         let mut pieces: Vec<crate::pretty::Piece> = Vec::new();
@@ -129,9 +132,9 @@ pub fn body(w: Ws) -> View {
         for (i, (&row, line)) in rows.iter().zip(&lines).enumerate() {
             let shown = if pretty { crate::pretty::rows(line) } else { vec![crate::pretty::PrettyRow { range: 0..line.len(), depth: 0 }] };
             let look = Look {
-                syn: if syntax { crate::file::spans_of(line).into_iter().map(|s| (s.start..s.end, s.color)).collect() } else { Vec::new() },
+                syn: if syntax { crate::file::spans_of(line, &pal).into_iter().map(|s| (s.start..s.end, s.color)).collect() } else { Vec::new() },
                 paint: w.paint_of(row, line),
-                hits: hl.as_ref().map(|c| c.ranges(line).into_iter().map(|(a, b, k)| (a..b, crate::search::hit_bg(c.color(k), false))).collect()).unwrap_or_default(),
+                hits: hl.as_ref().map(|c| c.ranges(line).into_iter().map(|(a, b, k)| (a..b, crate::search::hit_bg(&pal, c.color(k), false))).collect()).unwrap_or_default(),
             };
             let current = move || multi && w.selected.get() == Some(row);
             let r = element_ref();
@@ -147,7 +150,7 @@ pub fn body(w: Ws) -> View {
                 view()
                     .flex_row()
                     .element_ref(&r)
-                    .bg(move || if current() { rgb(pal::HOVER.get()) } else { rgba(0) })
+                    .bg(move || if current() { theme().accent } else { rgba(0).into() })
                     .test_id(&format!("inspector-row-{}", row + 1))
                     // Rows a Pretty line adds have no number: it is on its first row only.
                     // It is no list marker to a copy (a short text beside the text is):
@@ -161,7 +164,7 @@ pub fn body(w: Ws) -> View {
                             .text_right()
                             .text_xs()
                             // Darker on the current line's row.
-                            .text_color(move || rgb(if current() { pal::FG.get() } else { pal::GHOST.get() })),
+                            .text_color(move || if current() { theme().foreground } else { theme().ghost() }),
                     )
                     .child(texts),
             );
@@ -191,7 +194,7 @@ struct Look {
 /// The bytes `at` of `line` as one text, painted as the whole line is: a
 /// Match paints over a Marker. Matches are named `inspector-hit-0`, … for tests.
 fn piece(line: &str, at: Range<usize>, look: &Look, k: &mut usize) -> Text {
-    let out = mono("").text_xs().text_color(rgb(pal::SYN_TEXT.get()));
+    let out = mono("").text_xs().text_color(theme().syn_text());
     render_layers(line, out, at, &[&look.syn, &look.hits, &look.paint], |on| {
         let (fg, hit, mark) = (on[0], on[1], on[2]);
         let id = hit.map(|_| {
@@ -277,7 +280,7 @@ fn time_band(w: Ws) -> View {
             return view();
         }
         rows.into_iter().fold(
-            view().flex_none().gap(px(1.0)).px_2().py_1p5().bg(rgb(pal::CHROME.get())).border_b(px(1.0)).border_color(rgb(pal::LINE.get())).test_id("time-band"),
+            view().flex_none().gap(px(1.0)).px_2().py_1p5().bg(theme().muted).border_b(px(1.0)).border_color(theme().border).test_id("time-band"),
             |v, s| v.child(band_row(w, s)),
         )
     }))
@@ -300,9 +303,9 @@ fn process_band(w: Ws) -> View {
             .flex_none()
             .px_2()
             .py_1()
-            .bg(rgb(pal::CHROME.get()))
+            .bg(theme().muted)
             .border_b(px(1.0))
-            .border_color(rgb(pal::LINE.get()))
+            .border_color(theme().border)
             .test_id("process-band")
             .child(
                 view()
@@ -310,8 +313,8 @@ fn process_band(w: Ws) -> View {
                     .items_center()
                     .gap_3()
                     .px_1p5()
-                    .child(ui("Process").flex_1().min_w(px(0.0)).truncate().font_family(SANS).text_xs().text_color(rgb(pal::MUTED.get())))
-                    .child(mono(format!("{pid} · {name}")).text_xs().text_color(rgb(pal::FG2.get())).test_id("process-band-value")),
+                    .child(ui("Process").flex_1().min_w(px(0.0)).truncate().font_family(sans()).text_xs().text_color(theme().muted_foreground))
+                    .child(mono(format!("{pid} · {name}")).text_xs().text_color(theme().fg_2()).test_id("process-band-value")),
             )
     }))
 }
@@ -328,8 +331,8 @@ fn band_row(w: Ws, s: Since) -> View {
         .py(px(1.0))
         .rounded_md()
         .test_id(id)
-        .child(ui(s.label).flex_1().min_w(px(0.0)).truncate().font_family(SANS).text_xs().text_color(rgb(pal::MUTED.get())))
-        .child(mono(s.mark.text()).text_xs().text_color(rgb(if to.is_some() { pal::FG2.get() } else { pal::FAINT.get() })).test_id(&format!("{id}-value")));
+        .child(ui(s.label).flex_1().min_w(px(0.0)).truncate().font_family(sans()).text_xs().text_color(theme().muted_foreground))
+        .child(mono(s.mark.text()).text_xs().text_color(if to.is_some() { theme().fg_2() } else { theme().faint() }).test_id(&format!("{id}-value")));
     match to {
         Some(to) => row.cursor_pointer().hover_bg().label("Go to the line it is measured from").on_press(move || w.show_line(to)),
         None => row,

@@ -14,11 +14,13 @@
 //! It is worked out while the row is drawn, from the Line Index: nothing is
 //! kept per line. It is not a row: no number, no Match, never copied.
 
+use nsh_base::theme;
 use crate::cmd_ctx::{Ctx, NO_LOG};
 use crate::duration_fmt::format_duration;
 use crate::kit::*;
 use crate::state::*;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -150,7 +152,7 @@ pub fn gap_mark(label: String, n: usize) -> View {
         .right(px(0.0))
         .top(px(0.0))
         .h(px(1.0))
-        .bg(rgb(pal::TRACK_OFF.get()))
+        .bg(theme().track_off())
         .label(format!("{label} since the line before"))
         .test_id(&format!("gap-{}", n + 1))
         .child(
@@ -159,8 +161,8 @@ pub fn gap_mark(label: String, n: usize) -> View {
                 .left_4()
                 .top(px(0.0))
                 .px_1()
-                .bg(rgb(pal::BG.get()))
-                .child(text(label).font_family(SANS).text_xs().line_height(px(font::TEXT_XS)).text_color(rgb(pal::FAINT.get()))),
+                .bg(theme().background)
+                .child(text(label).font_family(sans()).text_xs().line_height(px(font::TEXT_XS)).text_color(theme().faint())),
         )
 }
 

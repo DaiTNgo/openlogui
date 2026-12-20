@@ -7,12 +7,15 @@ use nsh_icon_lucide::Lucide;
 use super::logcat_advanced_ui::{self as adv_ui, AdvState, Reads};
 use crate::device::{Follow, LogcatSpec};
 use crate::kit::*;
+use nsh_base::theme;
+use crate::tokens;
 use crate::picker_ui::go_button;
 use crate::saved::SourceSpec;
 use crate::state::*;
 use log_core::adb::advanced::LogcatAdvanced;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 
 const CARD_W: f32 = 520.0; // token-ok: the same width as Edit Remote File's card
 const CARD_PAD: f32 = 18.0; // token-ok: the card's own padding, as Edit Remote File's
@@ -169,8 +172,8 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                                 None => v.push(b.to_string()),
                             });
                         })
-                        .child(checkbox(on, size::ICON, pal::ACCENT.get(), Lucide::Check))
-                        .child(mono(b).text_xs().text_color(rgb(pal::FG2.get()))),
+                        .child(checkbox(on, size::ICON, theme().primary, Lucide::Check))
+                        .child(mono(b).text_xs().text_color(theme().fg_2())),
                 );
             }
             row
@@ -194,18 +197,18 @@ pub fn overlay(w: Ws) -> impl IntoElement {
         let was = ed.was.clone();
         let foot = dynamic(move || {
             if let Some(why) = e.error.get() {
-                return view().child(ui(why).text_xs().text_color(rgb(pal::ERROR.get())).test_id("logcat-edit-error"));
+                return view().child(ui(why).text_xs().text_color(theme().destructive).test_id("logcat-edit-error"));
             }
             let new = spec_of(&e.buffers.get(), &e.app.get(), e.adv.get());
             // Apps set and a layout with no pid: the reason is said here (the field is greyed, its tooltip says it too).
             if let Some(why) = adv_ui::apps_need_pid(&new.advanced, &new.packages) {
-                return view().child(ui(why).text_xs().text_color(rgb(pal::ERROR.get())).test_id("logcat-edit-blocked"));
+                return view().child(ui(why).text_xs().text_color(theme().destructive).test_id("logcat-edit-blocked"));
             }
             let same = new == was;
             view().child(
                 ui(if same { "Change the buffers, the apps or Advanced to save".to_string() } else { "The lines read so far stay; a Break shows where the new Logcat starts".to_string() })
                     .text_xs()
-                    .text_color(rgb(if same { pal::FAINT.get() } else { pal::FG2.get() }))
+                    .text_color(if same { theme().faint() } else { theme().fg_2() })
                     .test_id("logcat-edit-note"),
             )
         });
@@ -215,8 +218,8 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .gap_2p5()
             .test_id("logcat-edit")
             .on_press(|| {})
-            .child(ui("Edit Logcat").text_sm().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
-            .child(mono(ed.was.name(&ed.device)).truncate().text_xs().text_color(rgb(pal::FAINT.get())).test_id("logcat-edit-was"))
+            .child(ui("Edit Logcat").text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
+            .child(mono(ed.was.name(&ed.device)).truncate().text_xs().text_color(theme().faint()).test_id("logcat-edit-was"))
             .child(crate::picker_ui::orow("Buffers", ticks))
             .child(crate::picker_ui::orow("App", app))
             .child(advanced)
@@ -243,7 +246,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .bottom(px(0.0))
             .items_center()
             .pt(px(BACKDROP_TOP))
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(rgba(pal::BACKDROP.get())).test_id("logcat-edit-backdrop").on_press(move || cancel(w)))
+            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().backdrop()).test_id("logcat-edit-backdrop").on_press(move || cancel(w)))
             .child(card)
     })
 }

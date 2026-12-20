@@ -9,13 +9,16 @@
 use super::build::{self, RunRow};
 use crate::filter_hl::Latest;
 use crate::kit::*;
-use crate::picker_ui::{DIALOG_RADIUS, DIALOG_TOP, DIALOG_W};
+use crate::tokens;
+use nsh_base::theme;
+use crate::picker_ui::{DIALOG_TOP, DIALOG_W};
 use crate::saved::{CompareSide, CompareSpec, StartKeyword};
 use crate::state::*;
 use log_core::compare::{RunInfo, default_left, default_right};
 use nsh_core::element::{input, list};
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -304,7 +307,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .items_center()
             .pt(px(DIALOG_TOP))
             .test_id("compare-overlay")
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(rgba(pal::BACKDROP_STRONG.get())).test_id("compare-backdrop").on_press(move || close(w)))
+            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().backdrop_strong()).test_id("compare-backdrop").on_press(move || close(w)))
             .child(card(w))
     })
 }
@@ -313,10 +316,10 @@ fn card(w: Ws) -> View {
     let p = w.cmp.picker;
     view()
         .w(px(DIALOG_W))
-        .rounded(px(DIALOG_RADIUS))
+        .rounded(theme().radius)
         .border_1()
-        .border_color(rgb(pal::LINE.get()))
-        .bg(rgb(pal::BG.get()))
+        .border_color(theme().border)
+        .bg(theme().background)
         .overflow_hidden()
         .test_id("compare-card")
         .on_press(|| {})
@@ -326,9 +329,9 @@ fn card(w: Ws) -> View {
                 .px_6()
                 .py_2p5()
                 .border_b(px(1.0))
-                .border_color(rgb(pal::LINE.get()))
-                .child(ui("Compare Runs").text_sm().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
-                .child(ui("A Run is the stretch of a log from a line that contains the Start Keyword to the next one.").text_xs().text_color(rgb(pal::MUTED.get()))),
+                .border_color(theme().border)
+                .child(ui("Compare Runs").text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
+                .child(ui("A Run is the stretch of a log from a line that contains the Start Keyword to the next one.").text_xs().text_color(theme().muted_foreground)),
         )
         .child(
             view()
@@ -348,7 +351,7 @@ fn card(w: Ws) -> View {
                 .px_6()
                 .py_2p5()
                 .border_t(px(1.0))
-                .border_color(rgb(pal::LINE.get()))
+                .border_color(theme().border)
                 .child(spacer())
                 .child(action_btn_state("Cancel", "compare-cancel", false, true, move || close(w)))
                 .child(dynamic(move || action_btn_state("Compare", "compare-open", true, ready(p), move || commit(w)).into_element())),
@@ -384,7 +387,7 @@ fn side_view(w: Ws, is_left: bool) -> View {
         .min_w(px(0.0))
         .gap_2()
         .test_id(&format!("compare-{tag}"))
-        .child(ui(title).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::MUTED.get())))
+        .child(ui(title).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().muted_foreground))
         .child(dynamic(move || {
             let current = side.space.get();
             let mut chips = view().flex_row().flex_wrap().gap_1();
@@ -405,7 +408,7 @@ fn side_view(w: Ws, is_left: bool) -> View {
                         input()
                             .flex_1()
                             .min_w(px(0.0))
-                            .font_family(SANS)
+                            .font_family(sans())
                             .text_xs()
                             .label(format!("{title} Start Keyword"))
                             .placeholder("Start Keyword")
@@ -423,7 +426,7 @@ fn side_view(w: Ws, is_left: bool) -> View {
                 .flex_none()
                 .rounded_md()
                 .border_1()
-                .border_color(rgb(pal::LINE.get()))
+                .border_color(theme().border)
                 .overflow_hidden()
                 .child(runs_list),
         )
@@ -440,7 +443,7 @@ fn note(r: &Runs, tag: &str) -> View {
     };
     view()
         .p_2p5()
-        .child(ui(text).whitespace_normal().text_xs().text_color(rgb(if bad { pal::ERROR.get() } else { pal::FAINT.get() })).test_id(&format!("compare-{tag}-note")))
+        .child(ui(text).whitespace_normal().text_xs().text_color(if bad { theme().destructive } else { theme().faint() }).test_id(&format!("compare-{tag}-note")))
 }
 
 /// One Run of a list: its place, start time, length, lines and ERROR mark.
@@ -452,14 +455,14 @@ fn run_row(side: SideState, i: usize, r: &RunRow, tag: &str) -> View {
             side.chosen.set(Some(i));
             side.touched.set(true);
         })
-        .child(mono(format!("#{}", i + 1)).text_xs().text_color(rgb(pal::MUTED.get())))
-        .child(mono(if r.start_text.is_empty() { "no time".to_string() } else { r.start_text.clone() }).text_xs().text_color(rgb(pal::FG.get())));
+        .child(mono(format!("#{}", i + 1)).text_xs().text_color(theme().muted_foreground))
+        .child(mono(if r.start_text.is_empty() { "no time".to_string() } else { r.start_text.clone() }).text_xs().text_color(theme().foreground));
     if let Some(d) = duration {
-        row = row.child(ui(d).text_xs().text_color(rgb(pal::MUTED.get())));
+        row = row.child(ui(d).text_xs().text_color(theme().muted_foreground));
     }
-    row = row.child(ui(plural(r.info.lines(), "line")).text_xs().text_color(rgb(pal::MUTED.get())));
+    row = row.child(ui(plural(r.info.lines(), "line")).text_xs().text_color(theme().muted_foreground));
     if r.info.has_error {
-        row = row.child(chip("ERROR", pal::ERROR.get(), pal::ERROR_SOFT.get()));
+        row = row.child(chip("ERROR", theme().destructive, theme().error_soft()));
     }
     row
 }

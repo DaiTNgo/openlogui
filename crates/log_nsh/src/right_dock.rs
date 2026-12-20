@@ -1,9 +1,11 @@
 //! The right dock: full height beside the center and the status bar, one panel at a time (Filter / Highlights / Columns).
 
+use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use crate::state::*;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use crate::filter_hl::{Rule, RuleKind, rule_colors, time_ok};
 use log_core::filter::ValueState;
 use log_core::highlight::MESSAGE_COLUMN;
@@ -72,7 +74,7 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                         .test_id(&format!("col-{key}"))
                         // Switched here, SOURCE no longer follows Settings' Source Column.
                         .on_press(move || cols.update(|c| c.flip(&k)))
-                        .child(mono(label).flex_1().text_color(rgb(pal::FG.get())))
+                        .child(mono(label).flex_1().text_color(theme().foreground))
                         .child(switch(on))
                 };
                 let m = merged.get();
@@ -89,8 +91,8 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                         .pr_2()
                         .mx_1p5()
                         .test_id(id)
-                        .child(mono(label).flex_1().text_color(rgb(pal::FG.get())))
-                        .child(ui(note).text_xs().text_color(rgb(pal::FAINT.get())))
+                        .child(mono(label).flex_1().text_color(theme().foreground))
+                        .child(ui(note).text_xs().text_color(theme().faint()))
                 };
                 // "Show all" while a column of the format, or SOURCE, is off.
                 let show_all = (c.hidden(&fields, m) > 0).then(|| {
@@ -103,7 +105,7 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                         .label("Show every column of the Log Format")
                         .test_id("cols-show-all")
                         .on_press(move || w.show_all_columns())
-                        .child(ui("Show all").text_xs().text_color(rgb(pal::ACCENT.get())))
+                        .child(ui("Show all").text_xs().text_color(theme().primary))
                 });
                 let mut list = view().child(head(Panel::Columns.label(), "", show_all));
                 for (i, x) in listed.into_iter().enumerate() {
@@ -129,9 +131,9 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
             .items_center()
             .gap_0p5()
             .px_1p5()
-            .bg(rgb(pal::CHROME.get()))
+            .bg(theme().muted)
             .border_t(px(1.0))
-            .border_color(rgb(pal::LINE.get()))
+            .border_color(theme().border)
             .test_id("right-dock-footer");
         for p in Panel::FOOTER {
             let on = move || panel.get() == p;
@@ -141,11 +143,11 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                     .test_id(p.button_id())
                     .on_press(move || panel.set(p))
                     .relative()
-                    .child(icon(p.icon(), size::ICON).text_color(move || rgb(if on() { pal::ACCENT.get() } else { pal::MUTED.get() })))
+                    .child(icon(p.icon(), size::ICON).text_color(move || if on() { theme().primary } else { theme().muted_foreground }))
                     // A dot while the Filter has conditions on.
-                    .child(when(move || p == Panel::Filter && fh.active(w) > 0, move || view().absolute().top_0p5().right_1().child(dynamic(move || dot(if fh.paused() { pal::GHOST.get() } else { pal::ACCENT.get() }, ON_DOT)))))
+                    .child(when(move || p == Panel::Filter && fh.active(w) > 0, move || view().absolute().top_0p5().right_1().child(dynamic(move || dot(if fh.paused() { theme().ghost() } else { theme().primary }, ON_DOT)))))
                     // A dot while a Highlight Template this Log Space left has changed and the Highlights panel does not show (no mark on the sidebar).
-                    .child(when(move || p == Panel::Highlights && panel.get() != Panel::Highlights && crate::hl_ui::has_notice(w), move || view().absolute().top_0p5().right_1().test_id("hl-changed-dot").child(dot(pal::ACCENT.get(), ON_DOT)))),
+                    .child(when(move || p == Panel::Highlights && panel.get() != Panel::Highlights && crate::hl_ui::has_notice(w), move || view().absolute().top_0p5().right_1().test_id("hl-changed-dot").child(dot(theme().primary, ON_DOT)))),
             );
         }
         let footer = footer.child(spacer()).child(
@@ -153,15 +155,15 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                 .label(format!("Hide the right dock  {}", crate::palette_ui::key_label("mod+alt+b")))
                 .test_id("hide-right-dock")
                 .on_press(move || side.set(false))
-                .child(icon(Lucide::PanelRight, size::ICON).text_color(rgb(pal::ACCENT.get()))),
+                .child(icon(Lucide::PanelRight, size::ICON).text_color(theme().primary)),
         );
         view()
             .w(move || px(crate::bottom::dock_w(w, false)))
             .relative()
             .flex_none()
-            .bg(rgb(pal::DOCK.get()))
+            .bg(theme().sidebar)
             .border_l(px(1.0))
-            .border_color(rgb(pal::LINE.get()))
+            .border_color(theme().border)
             .test_id("right-dock")
             // Scrolls: a column lists all its values, as many as there are.
             .child(scroll().flex_1().min_h(px(0.0)).child(body))
@@ -194,7 +196,7 @@ fn detected_columns(w: Ws, fmt: Memo<Vec<String>>) -> impl IntoElement {
         if keys.is_empty() {
             return v;
         }
-        v = v.child(ui("Detected").pl(px(NAME_X - sp::SM)).pt_2().pb_0p5().text_xs().text_color(rgb(pal::FAINT.get())).test_id("cols-detected"));
+        v = v.child(ui("Detected").pl(px(NAME_X - sp::SM)).pt_2().pb_0p5().text_xs().text_color(theme().faint()).test_id("cols-detected"));
         for key in keys {
             let k2 = key.clone();
             let on = move || w.det_cols.with(|v| v.contains(&k2));
@@ -218,7 +220,7 @@ fn detected_columns(w: Ws, fmt: Memo<Vec<String>>) -> impl IntoElement {
                         }
                         w.det_cols.set(v);
                     })
-                    .child(mono(key.clone()).flex_1().text_color(rgb(pal::FG.get())))
+                    .child(mono(key.clone()).flex_1().text_color(theme().foreground))
                     .child(dynamic(move || switch(on()))),
             );
         }
@@ -237,10 +239,10 @@ fn head(name: &'static str, sum: impl IntoReactive<SharedString>, action: Option
         .pl_3()
         .pr_2()
         .border_b(px(1.0))
-        .border_color(rgb(pal::CELL_LINE.get()))
+        .border_color(theme().cell_line())
         .test_id("panel-head")
-        .child(ui(name).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
-        .child(ui(sum).flex_1().truncate().text_xs().text_color(rgb(pal::FAINT.get())).test_id("panel-sum"));
+        .child(ui(name).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
+        .child(ui(sum).flex_1().truncate().text_xs().text_color(theme().faint()).test_id("panel-sum"));
     if let Some(a) = action {
         h = h.child(a);
     }
@@ -256,7 +258,7 @@ fn link(label: impl IntoReactive<SharedString>, id: String, press: impl Fn() + '
         .rounded_md()
         .test_id(&id)
         .on_press(press)
-        .child(ui(label).text_xs().text_color(rgb(pal::ACCENT.get())))
+        .child(ui(label).text_xs().text_color(theme().primary))
 }
 
 /// The checkbox of a Filter Value or Custom Value: empty (off), ticked in
@@ -264,15 +266,15 @@ fn link(label: impl IntoReactive<SharedString>, id: String, press: impl Fn() + '
 /// through the three.
 fn value_checkbox(state: ValueState) -> View {
     match state {
-        ValueState::Off => checkbox(false, CHECK_BOX, pal::ACCENT.get(), Lucide::Check),
-        ValueState::Show => checkbox(true, CHECK_BOX, pal::ACCENT.get(), Lucide::Check),
-        ValueState::Hide => checkbox(true, CHECK_BOX, pal::MUTED.get(), Lucide::X),
+        ValueState::Off => checkbox(false, CHECK_BOX, theme().primary, Lucide::Check),
+        ValueState::Show => checkbox(true, CHECK_BOX, theme().primary, Lucide::Check),
+        ValueState::Hide => checkbox(true, CHECK_BOX, theme().muted_foreground, Lucide::X),
     }
 }
 
 /// A value's text: muted while it hides its rows.
-fn value_color(state: ValueState) -> u32 {
-    if state == ValueState::Hide { pal::MUTED.get() } else { pal::FG.get() }
+fn value_color(state: ValueState) -> AdaptiveColor {
+    if state == ValueState::Hide { theme().muted_foreground } else { theme().foreground }
 }
 
 /// The Scope panel: which lines are kept. The conditions it has (a value or
@@ -303,7 +305,7 @@ fn scope_panel(w: Ws) -> View {
     });
     let hint = dynamic(move || {
         let text = id_of().map(|id| crate::scope_ui::hint(w, id)).unwrap_or_default();
-        ui(text).mx_3().my_1p5().text_xs().text_color(rgb(pal::FAINT.get())).test_id("scope-hint")
+        ui(text).mx_3().my_1p5().text_xs().text_color(theme().faint()).test_id("scope-hint")
     });
     // The conditions, one row each: its checkbox steps Show → Hide → Off, the text says which column and value.
     let rows = dynamic(move || {
@@ -337,7 +339,7 @@ fn scope_panel(w: Ws) -> View {
                             crate::scope_ui::change(w, id, move |s| if custom { s.cycle_custom(&k, &v) } else { s.cycle_value(&k, &v) }, |_| "Changed the Scope".to_string());
                         })
                         .child(value_checkbox(state))
-                        .child(mono(label).flex_1().truncate().text_color(rgb(value_color(state)))),
+                        .child(mono(label).flex_1().truncate().text_color(value_color(state))),
                 );
             }
         }
@@ -375,8 +377,8 @@ fn scope_panel(w: Ws) -> View {
             .px_1p5()
             .rounded_md()
             .border_1()
-            .border_color(rgb(pal::LINE.get()))
-            .bg(rgb(pal::BG.get()))
+            .border_color(theme().border)
+            .bg(theme().background)
             .font_family(crate::kit::mono_family())
             .text_xs()
             .placeholder("Hide lines containing… (Enter)")
@@ -397,8 +399,8 @@ fn scope_panel(w: Ws) -> View {
             .label("Save the conditions under a name, and apply them in another Log Space of this format")
             .test_id("scope-saved")
             .on_press(move || saved_scopes_menu(w, id, naming))
-            .child(ui(if n == 0 { "Saved Scopes".to_string() } else { format!("Saved Scopes · {n}") }).text_xs().text_color(rgb(pal::ACCENT.get())))
-            .child(icon(Lucide::ChevronDown, size::ICON_XS).text_color(rgb(pal::ACCENT.get())))
+            .child(ui(if n == 0 { "Saved Scopes".to_string() } else { format!("Saved Scopes · {n}") }).text_xs().text_color(theme().primary))
+            .child(icon(Lucide::ChevronDown, size::ICON_XS).text_color(theme().primary))
     });
     let name_field = dynamic(move || {
         let Some(target) = naming.get() else { return view() };
@@ -425,8 +427,8 @@ fn scope_panel(w: Ws) -> View {
             .px_1p5()
             .rounded_md()
             .border_1()
-            .border_color(rgb(pal::ACCENT_RING.get()))
-            .bg(rgb(pal::BG.get()))
+            .border_color(theme().ring)
+            .bg(theme().background)
             .font_family(crate::kit::mono_family())
             .text_xs()
             .placeholder(if target.is_some() { "New name (Enter)" } else { "Name of the Saved Scope (Enter)" })
@@ -447,7 +449,7 @@ fn scope_panel(w: Ws) -> View {
             let key = c.key.clone();
             let open = open_cols.with(|o| o.contains(&key));
             let k = key.clone();
-            let mut island = view().mx_2p5().mt_1().rounded_md().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).overflow_hidden().test_id(&format!("sisland-{key}")).child(
+            let mut island = view().mx_2p5().mt_1().rounded_md().border_1().border_color(theme().border).bg(theme().background).overflow_hidden().test_id(&format!("sisland-{key}")).child(
                 view()
                     .h(px(size::ROW_H))
                     .flex_row()
@@ -465,8 +467,8 @@ fn scope_panel(w: Ws) -> View {
                             None => o.push(k.clone()),
                         })
                     })
-                    .child(icon(if open { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(rgb(pal::MUTED.get())))
-                    .child(mono(c.name.clone()).flex_1().truncate().text_color(rgb(pal::FG.get()))),
+                    .child(icon(if open { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(theme().muted_foreground))
+                    .child(mono(c.name.clone()).flex_1().truncate().text_color(theme().foreground)),
             );
             if open {
                 let mut values = scroll().max_h(px(COLUMN_VALUES_MAX_H)).test_id(&format!("slist-{key}"));
@@ -486,7 +488,7 @@ fn scope_panel(w: Ws) -> View {
                                 crate::scope_ui::change(w, id, move |s| s.cycle_value(&k, &d), |_| "Changed the Scope".to_string());
                             })
                             .child(value_checkbox(state))
-                            .child(mono(display.clone()).flex_1().truncate().text_color(rgb(value_color(state)))),
+                            .child(mono(display.clone()).flex_1().truncate().text_color(value_color(state))),
                     );
                 }
                 values = values.child(inner);
@@ -498,7 +500,7 @@ fn scope_panel(w: Ws) -> View {
     });
     view()
         .child(head("Scope", summary, Some(view().flex_row().items_center().child(actions))))
-        .child(ui("which lines are kept").mx_3().mt_1().text_xs().text_color(rgb(pal::MUTED.get())))
+        .child(ui("which lines are kept").mx_3().mt_1().text_xs().text_color(theme().muted_foreground))
         .child(hint)
         .child(add)
         .child(drop)
@@ -553,9 +555,9 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
             .border_1()
             .border_color(move || {
                 let t = sig.get();
-                rgb(if !time_ok(&t) { pal::ERROR.get() } else if t.trim().is_empty() { pal::LINE.get() } else { pal::ACCENT_RING.get() })
+                if !time_ok(&t) { theme().destructive } else if t.trim().is_empty() { theme().border } else { theme().ring }
             })
-            .bg(rgb(pal::BG.get()))
+            .bg(theme().background)
             .font_family(crate::kit::mono_family())
             .text_xs()
             .placeholder(placeholder)
@@ -587,16 +589,16 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
         let paused = fh.paused();
         box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
             .ml_1()
-            .bg(if paused { rgb(pal::ACCENT_SOFT.get()) } else { no_ground() })
+            .bg(if paused { theme().primary_soft() } else { no_ground().into() })
             .label(if paused { "Resume Filter" } else { "Pause Filter — every line goes to the Bottom View, conditions are kept" })
             .test_id("filter-pause")
             .on_press(move || fh.set_paused(!fh.paused()))
-            .child(icon(if paused { "M5 3.5l7 4.5-7 4.5z" } else { "M5.5 3.5v9 M10.5 3.5v9" }, size::ICON_SM).text_color(rgb(if paused { pal::ACCENT.get() } else { pal::MUTED.get() })))
+            .child(icon(if paused { "M5 3.5l7 4.5-7 4.5z" } else { "M5.5 3.5v9 M10.5 3.5v9" }, size::ICON_SM).text_color(if paused { theme().primary } else { theme().muted_foreground }))
     });
     view()
         .child(head(Panel::Filter.label(), summary, Some(view().flex_row().items_center().child(clear_all).child(pause))))
         // What the Filter does and does not: only the Focus below (the Scope decides which lines are kept).
-        .child(ui(crate::scope_ui::FILTER_HINT).mx_3().mt_1p5().text_xs().text_color(rgb(pal::FAINT.get())).test_id("filter-hint"))
+        .child(ui(crate::scope_ui::FILTER_HINT).mx_3().mt_1p5().text_xs().text_color(theme().faint()).test_id("filter-hint"))
         .child(
             view()
                 .mt_1()
@@ -607,9 +609,9 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
                 .gap_1p5()
                 .pl(px(NAME_X))
                 .pr_2()
-                .child(ui("Time").w(px(TIME_LABEL_W)).text_xs().text_color(rgb(pal::FG.get())))
+                .child(ui("Time").w(px(TIME_LABEL_W)).text_xs().text_color(theme().foreground))
                 .child(time_field("from", time_from, "time-from"))
-                .child(ui("–").text_color(rgb(pal::GHOST.get())))
+                .child(ui("–").text_color(theme().ghost()))
                 .child(time_field("to", time_to, "time-to"))
                 // × while From or To has something: empties both, with an Undo.
                 // Empty, its room stays, so the fields keep their width while typing.
@@ -622,7 +624,7 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
                         .label("Clear the Time Range")
                         .test_id("time-clear")
                         .on_press(move || fh.clear_time(w))
-                        .child(icon(Lucide::X, size::ICON_XS).text_color(rgb(pal::MUTED.get())))
+                        .child(icon(Lucide::X, size::ICON_XS).text_color(theme().muted_foreground))
                 })),
         )
         // An island per column, kept by its key: a Live batch changes neither
@@ -640,13 +642,13 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
                 .cursor_pointer()
                 .test_id("filter-by-column")
                 .on_press(move || fh.adding.set(!fh.adding.get_untracked()))
-                .child(icon(Lucide::Plus, size::ICON_XS).text_color(rgb(pal::ACCENT.get())))
-                .child(ui("Filter by column").text_xs().text_color(rgb(pal::ACCENT.get()))),
+                .child(icon(Lucide::Plus, size::ICON_XS).text_color(theme().primary))
+                .child(ui("Filter by column").text_xs().text_color(theme().primary)),
         )
         .child(when(move || fh.adding.get(), move || {
             dynamic(move || {
                 let shown = fh.shown.get();
-                let mut menu = view().mx_2p5().mb_2().py_1().rounded_md().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).test_id("filter-pick");
+                let mut menu = view().mx_2p5().mb_2().py_1().rounded_md().border_1().border_color(theme().border).bg(theme().background).test_id("filter-pick");
                 let cols: Vec<_> = fh.columns.get().into_iter().filter(|c| !shown.contains(&c.key)).collect();
                 let message_left = !shown.iter().any(|k| k == MESSAGE_COLUMN);
                 if cols.is_empty() && !message_left {
@@ -662,7 +664,7 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
                         .gap_2()
                         .px_2p5()
                         .test_id(&format!("fpick-{key}"))
-                        .child(mono(c.name.clone()).flex_1().text_color(rgb(if c.overflow { pal::GHOST.get() } else { pal::FG.get() })));
+                        .child(mono(c.name.clone()).flex_1().text_color(if c.overflow { theme().ghost() } else { theme().foreground }));
                     if c.overflow {
                         const WHY: &str = "Too many values to filter (at most 1000). Search for it instead.";
                         // Not added: says why, in the tooltip and when picked.
@@ -697,7 +699,7 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
                                 fh.show_message_card();
                                 fh.adding.set(false);
                             })
-                            .child(mono("Message").flex_1().text_color(rgb(pal::FG.get()))),
+                            .child(mono("Message").flex_1().text_color(theme().foreground)),
                     );
                 }
                 menu
@@ -726,7 +728,7 @@ fn pattern_card(prefix: &str, remove_label: &'static str, patterns: Vec<log_core
         return view();
     }
     let mut card = view().mt_1().flex_col().test_id(&format!("{prefix}-patterns")).child(
-        ui("Patterns").pl(px(NAME_X)).pt_1().text_xs().text_color(rgb(pal::FG.get())),
+        ui("Patterns").pl(px(NAME_X)).pt_1().text_xs().text_color(theme().foreground),
     );
     for (i, p) in patterns.into_iter().enumerate() {
         let text = p.text();
@@ -747,7 +749,7 @@ fn pattern_card(prefix: &str, remove_label: &'static str, patterns: Vec<log_core
                         .scrollbar(false)
                         .flex_1()
                         .min_w(px(0.0))
-                        .child(mono(text).text_xs().text_color(rgb(pal::MUTED.get())).flex_none()),
+                        .child(mono(text).text_xs().text_color(theme().muted_foreground).flex_none()),
                 )
                 .child(
                     box_btn(size::BADGE_H, size::BADGE_H).rounded_md()
@@ -755,7 +757,7 @@ fn pattern_card(prefix: &str, remove_label: &'static str, patterns: Vec<log_core
                         .label(remove_label)
                         .test_id(&format!("{prefix}-pattern-remove-{i}"))
                         .on_press(move || remove(&p))
-                        .child(icon(Lucide::X, size::ICON_XS).text_color(rgb(pal::MUTED.get()))),
+                        .child(icon(Lucide::X, size::ICON_XS).text_color(theme().muted_foreground)),
                 ),
         );
     }
@@ -800,8 +802,8 @@ fn column_row(w: Ws, key: String) -> View {
                 }
                 fh.open.set(o);
             })
-            .child(icon(if open { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(rgb(pal::MUTED.get())))
-            .child(mono(name.get()).flex_1().min_w(px(0.0)).truncate().text_color(rgb(pal::FG.get())));
+            .child(icon(if open { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(theme().muted_foreground))
+            .child(mono(name.get()).flex_1().min_w(px(0.0)).truncate().text_color(theme().foreground));
         let mut row = view()
             .h(px(size::ROW_H))
             .flex_row()
@@ -816,7 +818,7 @@ fn column_row(w: Ws, key: String) -> View {
             })
             .child(toggle);
         if open {
-            row = row.border_b(px(1.0)).border_color(rgb(pal::CELL_LINE.get()));
+            row = row.border_b(px(1.0)).border_color(theme().cell_line());
         }
         row.child(
             inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
@@ -829,7 +831,7 @@ fn column_row(w: Ws, key: String) -> View {
                     fh.shown.set(fh.shown.get_untracked().into_iter().filter(|x| *x != k).collect());
                     fh.open.set(fh.open.get_untracked().into_iter().filter(|x| *x != k).collect());
                 })
-                .child(icon(Lucide::X, size::ICON_XS).text_color(rgb(pal::MUTED.get()))),
+                .child(icon(Lucide::X, size::ICON_XS).text_color(theme().muted_foreground)),
         )
     });
     let k3 = key.clone();
@@ -838,8 +840,8 @@ fn column_row(w: Ws, key: String) -> View {
         .mt_1p5()
         .rounded_md()
         .border_1()
-        .border_color(rgb(pal::LINE.get()))
-        .bg(rgb(pal::BG.get()))
+        .border_color(theme().border)
+        .bg(theme().background)
         .overflow_hidden()
         .test_id(&island_id)
         .child(header)
@@ -890,10 +892,10 @@ fn expanded(w: Ws, key: String) -> View {
                         .px_1p5()
                         .rounded_md()
                         .border_1()
-                        .border_color(move || rgb(if focused.get() { pal::ACCENT_RING.get() } else { pal::LINE.get() }))
+                        .border_color(move || if focused.get() { theme().ring } else { theme().border })
                         .on_focus(move || focused.set(true))
                         .on_blur(move || focused.set(false))
-                        .bg(rgb(pal::BG.get()))
+                        .bg(theme().background)
                         .font_family(crate::kit::mono_family())
                         .text_xs()
                         .placeholder(if is_message { "Lines containing… (Enter)" } else { "Find or add value…" })
@@ -935,7 +937,7 @@ fn expanded(w: Ws, key: String) -> View {
                                 .test_id(&format!("fcustom-{key}-{t}"))
                                 .on_press(move || fh.edit(|f| f.cycle_custom(&k, &t2)))
                                 .child(value_checkbox(state))
-                                .child(mono(format!("“{t}”")).flex_1().truncate().text_color(rgb(value_color(state)))),
+                                .child(mono(format!("“{t}”")).flex_1().truncate().text_color(value_color(state))),
                         );
                     }
                     for (display, folded) in values.into_iter().filter(|v| ql.is_empty() || v.0.to_lowercase().contains(&ql)) {
@@ -951,7 +953,7 @@ fn expanded(w: Ws, key: String) -> View {
                                 .test_id(&format!("fval-{key}-{folded}"))
                                 .on_press(move || fh.edit(|f| f.cycle_value(&k, &d)))
                                 .child(value_checkbox(state))
-                                .child(mono(display).flex_1().truncate().text_color(rgb(value_color(state)))),
+                                .child(mono(display).flex_1().truncate().text_color(value_color(state))),
                         );
                     }
                     list
@@ -978,8 +980,8 @@ fn highlights(w: Ws) -> View {
             fh.new_open.set(!fh.new_open.get_untracked());
             fh.new_err.set(String::new());
         })
-        .child(icon(Lucide::Plus, size::ICON_XS).text_color(rgb(pal::ACCENT.get())))
-        .child(ui("New rule").text_xs().text_color(rgb(pal::ACCENT.get())));
+        .child(icon(Lucide::Plus, size::ICON_XS).text_color(theme().primary))
+        .child(ui("New rule").text_xs().text_color(theme().primary));
     // The picker of the Highlight Template this Log Space follows sits in the title, before New rule.
     let actions = view().flex_row().items_center().gap_1().child(crate::hl_ui::picker_button(w)).child(new_btn);
     view()
@@ -990,7 +992,7 @@ fn highlights(w: Ws) -> View {
         .child(dynamic(move || {
             let rules = fh.rules.get();
             if rules.is_empty() {
-                return view().pt_2p5().px(px(HINT_X)).child(text("A Highlight Rule paints every row that matches it.").font_family(SANS).text_xs().text_color(rgb(pal::HINT.get())));
+                return view().pt_2p5().px(px(HINT_X)).child(text("A Highlight Rule paints every row that matches it.").font_family(sans()).text_xs().text_color(theme().hint()));
             }
             // Built again when a rule starts or ends being edited or recolored,
             // not while its field is typed in.
@@ -1021,7 +1023,7 @@ fn highlights(w: Ws) -> View {
             if hs.is_empty() {
                 return list;
             }
-            list = list.child(ui("Text Highlights  H").pl_3p5().pt_2p5().pb_0p5().text_xs().text_color(rgb(pal::FAINT.get())).test_id("hl-texts"));
+            list = list.child(ui("Text Highlights  H").pl_3p5().pt_2p5().pb_0p5().text_xs().text_color(theme().faint()).test_id("hl-texts"));
             let off = w.marks.hl_off.get();
             for h in hs {
                 let key = h.key();
@@ -1041,14 +1043,14 @@ fn highlights(w: Ws) -> View {
                         .opacity(if on { 1.0 } else { alpha::INACTIVE })
                         .label("Text Highlight — paints the text everywhere")
                         .child(view().w(px(size::ICON_SM)).h(px(size::ICON_SM)).rounded_sm().flex_none().bg(rgb(crate::marks::paint_rgb(&h.color))))
-                        .child(mono(h.text.clone()).flex_1().truncate().text_color(rgb(pal::FG.get())))
+                        .child(mono(h.text.clone()).flex_1().truncate().text_color(theme().foreground))
                         .child(view().cursor_pointer().test_id(&format!("hl-text-{key}")).on_press(move || w.flip_text_highlight(&k1)).child(switch(on)))
                         .child(
                             inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
                                 .label("Remove the highlight everywhere")
                                 .test_id(&format!("hl-text-remove-{key}"))
                                 .on_press(move || w.remove_text_highlight(&k2))
-                                .child(icon(Lucide::X, size::ICON_XS).text_color(rgb(pal::MUTED.get()))),
+                                .child(icon(Lucide::X, size::ICON_XS).text_color(theme().muted_foreground)),
                         ),
                 );
             }
@@ -1069,7 +1071,7 @@ fn new_rule(w: Ws) -> View {
                 .cursor_pointer()
                 .bg(rgb(c))
                 .border_2()
-                .border_color(move || if fh.new_color.get() == c { rgb(pal::FG2.get()) } else { rgb(pal::BG.get()) })
+                .border_color(move || if fh.new_color.get() == c { theme().fg_2() } else { theme().background })
                 .test_id(&format!("hl-color-{i}"))
                 .on_press(move || fh.new_color.set(c)),
         );
@@ -1081,15 +1083,15 @@ fn new_rule(w: Ws) -> View {
         .gap_2()
         .rounded_md()
         .border_1()
-        .border_color(rgb(pal::LINE.get()))
-        .bg(rgb(pal::BG.get()))
+        .border_color(theme().border)
+        .bg(theme().background)
         .child(
             input()
                 .h(px(size::BTN))
                 .px_1p5()
                 .rounded_md()
                 .border_1()
-                .border_color(move || rgb(if fh.new_err.get().is_empty() { pal::LINE.get() } else { pal::ERROR.get() }))
+                .border_color(move || if fh.new_err.get().is_empty() { theme().border } else { theme().destructive })
                 .font_family(crate::kit::mono_family())
                 .text_xs()
                 .placeholder("LEVEL = ERROR, or timeout && payment")
@@ -1119,11 +1121,11 @@ fn rule_preview(color: u32, condition: String) -> View {
         .px_2()
         .rounded_md()
         .border_1()
-        .border_color(rgb(pal::ACCENT.get()))
-        .bg(rgb(pal::BG.get()))
+        .border_color(theme().primary)
+        .bg(theme().background)
         .test_id("hl-drag-preview")
         .child(view().w(px(size::ICON_SM)).h(px(size::ICON_SM)).rounded_sm().flex_none().bg(rgb(color)))
-        .child(mono(condition).max_w(px(RULE_PREVIEW_MAX_W)).truncate().text_color(rgb(pal::FG.get())))
+        .child(mono(condition).max_w(px(RULE_PREVIEW_MAX_W)).truncate().text_color(theme().foreground))
 }
 
 /// A Highlight Rule in the list: its grip (while the pointer is on the row),
@@ -1158,7 +1160,7 @@ fn rule_row(w: Ws, r: Rule, editing: bool) -> View {
         .test_id(&format!("hl-grip-{id}"))
         .drag_value(DragValue::new(RuleDrag(id)))
         .drag_preview(rule_preview(r.color, r.text.clone()))
-        .child(icon(Lucide::GripVertical, size::ICON_XS).text_color(move || rgba(if fh.hover.get() == Some(id) { (pal::FAINT.get() << 8) | 0xFF } else { 0 })));
+        .child(icon(Lucide::GripVertical, size::ICON_XS).text_color(move || if fh.hover.get() == Some(id) { theme().faint() } else { theme().faint().opacity(0.0) }));
     let swatch = view()
         .w(px(size::ICON_SM))
         .h(px(size::ICON_SM))
@@ -1182,8 +1184,8 @@ fn rule_row(w: Ws, r: Rule, editing: bool) -> View {
                     .px_1p5()
                     .rounded_md()
                     .border_1()
-                    .border_color(move || rgb(if fh.edit_err.get().is_empty() { pal::ACCENT_RING.get() } else { pal::ERROR.get() }))
-                    .bg(rgb(pal::BG.get()))
+                    .border_color(move || if fh.edit_err.get().is_empty() { theme().ring } else { theme().destructive })
+                    .bg(theme().background)
                     .font_family(crate::kit::mono_family())
                     .text_xs()
                     .label("The rule's condition: Enter keeps it, Esc leaves it as it was")
@@ -1225,7 +1227,7 @@ fn rule_row(w: Ws, r: Rule, editing: bool) -> View {
                     fh.start_edit(id);
                 }
             })
-            .child(mono(r.text.clone()).truncate().text_color(rgb(pal::FG.get())))
+            .child(mono(r.text.clone()).truncate().text_color(theme().foreground))
     };
     let row = view()
         .relative()
@@ -1287,14 +1289,14 @@ fn rule_row(w: Ws, r: Rule, editing: bool) -> View {
                 .label(if pinned { "Unpin from the ruler" } else { "Pin to the ruler: its rows show on the overview ruler" })
                 .test_id(&format!("hl-pin-{id}"))
                 .on_press(move || fh.pin_rule(w, id))
-                .child(icon(Lucide::Pin, size::ICON_XS).text_color(rgb(if pinned { pal::ACCENT.get() } else { pal::FAINT.get() }))),
+                .child(icon(Lucide::Pin, size::ICON_XS).text_color(if pinned { theme().primary } else { theme().faint() })),
         )
         .child(
             inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
                 .label("Remove the rule")
                 .test_id(&format!("hl-remove-{id}"))
                 .on_press(move || fh.remove_rule(w, id))
-                .child(icon(Lucide::X, size::ICON_XS).text_color(rgb(pal::MUTED.get()))),
+                .child(icon(Lucide::X, size::ICON_XS).text_color(theme().muted_foreground)),
         )
         .child(when(
             move || fh.drop_over.get().is_some_and(|(t, _)| t == id),
@@ -1305,7 +1307,7 @@ fn rule_row(w: Ws, r: Rule, editing: bool) -> View {
                     .left_1()
                     .right_1()
                     .h_0p5()
-                    .bg(rgb(pal::ACCENT.get()))
+                    .bg(theme().primary)
                     .test_id(&format!("hl-drop-{id}"));
                 if below { line.bottom(px(0.0)) } else { line.top(px(0.0)) }
             },
@@ -1327,7 +1329,7 @@ fn why_line(err: Signal<String>, id: &'static str) -> View {
             // A no-break space: a line of text, but not a blank "text" to tests.
             return ui("\u{a0}").text_xs();
         }
-        ui(e).text_xs().text_color(rgb(pal::ERROR.get())).test_id(id)
+        ui(e).text_xs().text_color(theme().destructive).test_id(id)
     }))
 }
 
@@ -1346,7 +1348,7 @@ fn recolor_row(w: Ws, id: u64) -> View {
                 .cursor_pointer()
                 .bg(rgb(c))
                 .border_2()
-                .border_color(rgb(if now == Some(c) { pal::FG2.get() } else { pal::BG.get() }))
+                .border_color(if now == Some(c) { theme().fg_2() } else { theme().background })
                 .test_id(&format!("hl-recolor-{id}-{i}"))
                 .on_press(move || fh.set_rule_color(w, id, c)),
         );
@@ -1365,7 +1367,7 @@ pub fn filter_chip(w: Ws) -> AnyElement {
         }
         let desc = fh.describe(w);
         let paused = fh.paused();
-        let c = if paused { pal::FAINT.get() } else { pal::ACCENT.get() };
+        let c = if paused { theme().faint() } else { theme().primary };
         row_btn()
             .gap_1p5()
             .ml_2p5()
@@ -1378,7 +1380,7 @@ pub fn filter_chip(w: Ws) -> AnyElement {
                 side.set(true);
                 panel.set(Panel::Filter);
             })
-            .child(icon(Lucide::Funnel, size::ICON_SM).text_color(rgb(c)))
-            .child(ui(if paused { "Filter paused" } else { "Filter" }).text_xs().text_color(rgb(c)))
+            .child(icon(Lucide::Funnel, size::ICON_SM).text_color(c))
+            .child(ui(if paused { "Filter paused" } else { "Filter" }).text_xs().text_color(c))
     })
 }

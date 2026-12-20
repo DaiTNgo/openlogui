@@ -3,11 +3,13 @@
 //! Two places show it: the Device tab's Shell (nsh's `Terminal`, whose
 //! emulator `Lit` wraps so that its colors are ours) and the lines of the
 //! Log Space's Terminal and of a command's result (`parse`, on `vte`).
-//! Both read the 16 ANSI colors from `pal::ANSI` (made for a light page:
+//! Both read the 16 ANSI colors from a `tokens::Palette` (`Palette::ansi`, made for a light page:
 //! "white" and "yellow" text stay readable), 256 and 24-bit colors as given,
 //! and every text color is darkened until it reads on its ground (4.5:1).
 
-use crate::kit::pal;
+use crate::colors;
+use crate::tokens::Palette;
+
 use nsh_core::color::rgb;
 use nsh_base::{TerminalColor, TerminalCursor, TerminalEmulator, TerminalEmulatorEvent, TerminalLine, TerminalModes, TerminalSize, VtEmulator};
 use std::ops::Range;
@@ -31,9 +33,9 @@ impl From<TerminalColor> for Col {
 }
 
 /// The 256-color palette past the 16: a 6×6×6 cube, then 24 grays.
-fn indexed(n: u8) -> u32 {
+fn indexed(p: &Palette, n: u8) -> u32 {
     match n {
-        0..=15 => pal::ANSI[n as usize].get(),
+        0..=15 => p.ansi(n as usize),
         16..=231 => {
             let n = n - 16;
             let level = |v: u8| if v == 0 { 0 } else { 55 + v as u32 * 40 };
@@ -47,19 +49,19 @@ fn indexed(n: u8) -> u32 {
 }
 
 /// `c` as text.
-pub fn fg_rgb(c: Col) -> u32 {
+pub fn fg_rgb(p: &Palette, c: Col) -> u32 {
     match c {
-        Col::Idx(n) => indexed(n),
+        Col::Idx(n) => indexed(p, n),
         Col::Rgb(v) => v,
     }
 }
 
 /// `c` as the ground of cells: the 16 a light tint of their hue (black and
 /// grey stay dark: a program that asks for them puts light text on them).
-pub fn bg_rgb(c: Col) -> u32 {
+pub fn bg_rgb(p: &Palette, c: Col) -> u32 {
     match c {
-        Col::Idx(n @ 0..=15) => pal::ANSI_BG[n as usize].get(),
-        other => fg_rgb(other),
+        Col::Idx(n @ 0..=15) => p.ansi_bg(n as usize),
+        other => fg_rgb(p, other),
     }
 }
 
@@ -70,12 +72,12 @@ pub fn contrast(a: u32, b: u32) -> f32 {
 
 /// `fg`, moved toward dark (or light, on a dark ground) only as far as it
 /// takes to read on `bg` at 4.5:1: its hue kept where it can be.
-pub fn readable(fg: u32, bg: u32) -> u32 {
+pub fn readable(p: &Palette, fg: u32, bg: u32) -> u32 {
     if contrast(fg, bg) >= 4.5 {
         return fg;
     }
-    let to = if contrast(pal::FG.get(), bg) >= contrast(pal::BG.get(), bg) { pal::FG.get() } else { pal::BG.get() };
-    (1..=10).map(|i| pal::blend(fg, to, i as f32 / 10.0)).find(|&c| contrast(c, bg) >= 4.5).unwrap_or(to)
+    let to = if contrast(p.fg(), bg) >= contrast(p.bg(), bg) { p.fg() } else { p.bg() };
+    (1..=10).map(|i| colors::mix(fg, to, i as f32 / 10.0)).find(|&c| contrast(c, bg) >= 4.5).unwrap_or(to)
 }
 
 // ----- how a stretch is drawn ------------------------------------------------
@@ -194,25 +196,25 @@ impl Sgr {
 
     /// Text color and ground, resolved on a page whose text is `base`:
     /// inverse swapped, the text readable on what is under it.
-    pub fn resolve(&self, base: u32, page: u32) -> (u32, Option<u32>) {
-        let mut fg = self.fg.map(fg_rgb).unwrap_or(base);
-        let mut bg = self.bg.map(bg_rgb);
+    pub fn resolve(&self, p: &Palette, base: u32, page: u32) -> (u32, Option<u32>) {
+        let mut fg = self.fg.map(|c| fg_rgb(p, c)).unwrap_or(base);
+        let mut bg = self.bg.map(|c| bg_rgb(p, c));
         if self.inverse {
             let under = bg.unwrap_or(page);
             bg = Some(fg);
             fg = under;
         }
         if self.dim {
-            fg = pal::blend(fg, bg.unwrap_or(page), crate::kit::alpha::FAINT);
+            fg = colors::mix(fg, bg.unwrap_or(page), crate::kit::alpha::FAINT);
         }
-        (readable(fg, bg.unwrap_or(page)), bg)
+        (readable(p, fg, bg.unwrap_or(page)), bg)
     }
 
     /// How a stretch in this state is drawn: [`Sgr::resolve`] and its styles.
-    fn look(&self, base: u32, page: u32) -> Look {
+    fn look(&self, p: &Palette, base: u32, page: u32) -> Look {
         #[cfg(test)]
         LOOKS.with(|n| n.set(n.get() + 1));
-        let (fg, bg) = self.resolve(base, page);
+        let (fg, bg) = self.resolve(p, base, page);
         Look { fg, bg, bold: self.bold, italic: self.italic, underline: self.underline }
     }
 }
@@ -290,13 +292,19 @@ impl vte::Perform for Line {
     }
 }
 
-/// One line as a command printed it: its text with no escape, the
-/// stretches (bytes of that text) and how each is drawn on a page whose
-/// text is `base`, and the SGR state the line ends in (for the next line).
-pub fn parse_from(raw: &str, start: Sgr, base: u32, page: u32) -> (String, Vec<(Range<usize>, Look)>, Sgr) {
+/// The cells of one line as a command printed it, from the SGR state `start`: no color resolved.
+fn scan(raw: &str, start: Sgr) -> Line {
     let mut line = Line { sgr: start, cells: Vec::new(), col: 0 };
     let mut parser = vte::Parser::new();
     parser.advance(&mut line, raw.as_bytes());
+    line
+}
+
+/// One line as a command printed it: its text with no escape, the
+/// stretches (bytes of that text) and how each is drawn on a page whose
+/// text is `base`, and the SGR state the line ends in (for the next line).
+pub fn parse_from(p: &Palette, raw: &str, start: Sgr, base: u32, page: u32) -> (String, Vec<(Range<usize>, Look)>, Sgr) {
+    let line = scan(raw, start);
     let mut text = String::with_capacity(line.cells.len());
     let mut spans: Vec<(Range<usize>, Look)> = Vec::new();
     // The colors are resolved once per run of chars in the same SGR state
@@ -311,7 +319,7 @@ pub fn parse_from(raw: &str, start: Sgr, base: u32, page: u32) -> (String, Vec<(
         let look = match last {
             Some((was, look)) if was == *s => look,
             _ => {
-                let look = s.look(base, page);
+                let look = s.look(p, base, page);
                 last = Some((*s, look));
                 look
             }
@@ -331,8 +339,8 @@ thread_local! {
 }
 
 /// A line as it shows on the console (`base` its text color).
-pub fn parse(raw: &str, base: u32) -> (String, Vec<(Range<usize>, Look)>) {
-    let (t, s, _) = parse_from(raw, Sgr::default(), base, pal::CONSOLE.get());
+pub fn parse(p: &Palette, raw: &str, base: u32) -> (String, Vec<(Range<usize>, Look)>) {
+    let (t, s, _) = parse_from(p, raw, Sgr::default(), base, p.console());
     (t, s)
 }
 
@@ -343,44 +351,48 @@ pub type Parsed = std::rc::Rc<(String, Vec<(Range<usize>, Look)>)>;
 const CACHE_MAX: usize = 4096;
 
 thread_local! {
-    /// Lines parsed, by the hash of (line, text color, the palette): each
-    /// with its line, to tell two lines of one hash apart.
-    static CACHE: std::cell::RefCell<std::collections::HashMap<u64, (Box<str>, Parsed)>> = Default::default();
+    /// The Palette the lines below were parsed with, and the lines by the hash of (line, text color):
+    /// each with its line, to tell two lines of one hash apart. Another Palette (a new Theme or
+    /// appearance) empties it.
+    static CACHE: std::cell::RefCell<(Option<Palette>, std::collections::HashMap<u64, (Box<str>, Parsed)>)> = Default::default();
 }
 
 /// [`parse`], kept: a row of the Terminal scrolled back into sight (its
-/// cell made again) does not parse its line again. Keyed by the palette
-/// too, so another Theme parses again.
-pub fn parse_cached(raw: &str, base: u32) -> Parsed {
+/// cell made again) does not parse its line again. Keyed by the Palette
+/// too (its identity), so another Theme parses again.
+pub fn parse_cached(p: &Palette, raw: &str, base: u32) -> Parsed {
     use std::hash::{Hash, Hasher};
-    let page = pal::CONSOLE.get();
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    (raw, base, page, pal::FG.get(), pal::BG.get()).hash(&mut h);
-    for t in pal::ANSI.iter().chain(pal::ANSI_BG.iter()) {
-        t.get().hash(&mut h);
-    }
+    (raw, base).hash(&mut h);
     let key = h.finish();
-    if let Some(p) = CACHE.with(|c| c.borrow().get(&key).filter(|(l, _)| &**l == raw).map(|(_, p)| p.clone())) {
-        return p;
+    let hit = CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.0.as_ref() != Some(p) {
+            *c = (Some(p.clone()), Default::default());
+        }
+        c.1.get(&key).filter(|(l, _)| &**l == raw).map(|(_, p)| p.clone())
+    });
+    if let Some(hit) = hit {
+        return hit;
     }
-    let (t, s, _) = parse_from(raw, Sgr::default(), base, page);
-    let p: Parsed = std::rc::Rc::new((t, s));
+    let (t, s, _) = parse_from(p, raw, Sgr::default(), base, p.console());
+    let parsed: Parsed = std::rc::Rc::new((t, s));
     CACHE.with(|c| {
         let mut c = c.borrow_mut();
-        if c.len() >= CACHE_MAX {
-            c.clear();
+        if c.1.len() >= CACHE_MAX {
+            c.1.clear();
         }
-        c.insert(key, (raw.into(), p.clone()));
+        c.1.insert(key, (raw.into(), parsed.clone()));
     });
-    p
+    parsed
 }
 
-/// `s` without its escapes, as it shows.
+/// `s` without its escapes, as it shows (no color is resolved: no Palette).
 pub fn strip(s: &str) -> String {
     if !s.contains(['\x1b', '\r', '\x08']) {
         return s.to_string();
     }
-    parse(s, pal::FG.get()).0
+    scan(s, Sgr::default()).cells.iter().map(|(c, _)| *c).collect()
 }
 
 /// The colors a command's output leaves on, kept from one line to the
@@ -392,7 +404,7 @@ pub struct Carry(Sgr);
 impl Carry {
     pub fn carry(&mut self, line: &str) -> String {
         let lead = self.0.escapes();
-        self.0 = parse_from(line, self.0, pal::FG.get(), pal::CONSOLE.get()).2;
+        self.0 = scan(line, self.0).sgr;
         if lead.is_empty() { line.to_string() } else { format!("{lead}{line}") }
     }
 }
@@ -400,14 +412,30 @@ impl Carry {
 // ----- the Device tab's Shell ------------------------------------------------
 
 /// nsh's own emulator (`vte` too), its colors made the palette's: text it
-/// leaves to the theme takes `pal::FG` (the theme's follows a dark
+/// leaves to the theme takes `FG` (the theme's follows a dark
 /// appearance, the page here is always light), the 16 and every other
-/// color as `pal::ANSI` and `readable` give them.
-pub struct Lit(VtEmulator);
+/// color as `Palette::ansi` and `readable` give them.
+pub struct Lit(VtEmulator, Shared);
+
+/// The Palette the Shells' emulators read: the emulator runs off the engine thread (nsh's Terminal asks
+/// it for lines), so the root keeps this handle at the Theme in use (`set`, in an effect that follows
+/// `Palette::now`) and the emulator reads it per line. Before the first `set` it is the light Theme.
+#[derive(Clone, Default)]
+pub struct Shared(std::sync::Arc<std::sync::RwLock<Option<Palette>>>);
+
+impl Shared {
+    pub fn set(&self, p: Palette) {
+        *self.0.write().unwrap() = Some(p);
+    }
+
+    fn get(&self) -> Palette {
+        self.0.read().unwrap().clone().unwrap_or_else(|| Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT))
+    }
+}
 
 impl Lit {
-    pub fn new(size: TerminalSize, scrollback: usize) -> Self {
-        Self(VtEmulator::new(size, scrollback))
+    pub fn new(size: TerminalSize, scrollback: usize, palette: Shared) -> Self {
+        Self(VtEmulator::new(size, scrollback), palette)
     }
 }
 
@@ -423,10 +451,11 @@ impl TerminalEmulator for Lit {
     }
     fn line(&self, index: usize) -> TerminalLine {
         let mut line = self.0.line(index);
+        let p = self.1.get();
         for run in &mut line.runs {
             let s = &mut run.style;
             let sgr = Sgr { fg: s.fg.map(Col::from), bg: s.bg.map(Col::from), bold: s.bold, dim: s.dim, italic: s.italic, underline: s.underline, inverse: s.inverse };
-            let (fg, bg) = sgr.resolve(pal::FG.get(), pal::BG.get());
+            let (fg, bg) = sgr.resolve(&p, p.fg(), p.bg());
             s.fg = Some(TerminalColor::Rgb((fg >> 16) as u8, (fg >> 8) as u8, fg as u8));
             s.bg = bg.map(|b| TerminalColor::Rgb((b >> 16) as u8, (b >> 8) as u8, b as u8));
             // Resolved here: inverse and faint are in the colors already.
@@ -457,30 +486,31 @@ mod tests {
     /// to nsh-core: readable text on a few grounds, a hovered row, a tint.
     #[test]
     fn colors_keep_their_values() {
+        let p = Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT);
         let fgs = [0xFFFFFF, 0xFFFF00, 0x00FFFF, 0x777777, 0xFF0000, 0x0000FF, 0x00FF00, 0xFF00FF];
-        let on = |bg: u32| fgs.iter().map(|&f| readable(f, bg)).collect::<Vec<_>>();
-        assert_eq!(on(pal::BG.get()), [0x62666E, 0x626622, 0x137C83, 0x6E6F70, 0xE90405, 0x0000FF, 0x137C1D, 0xBC0BC1]);
+        let on = |bg: u32| fgs.iter().map(|&f| readable(&p, f, bg)).collect::<Vec<_>>();
+        assert_eq!(on(p.bg()), [0x62666E, 0x626622, 0x137C83, 0x6E6F70, 0xE90405, 0x0000FF, 0x137C1D, 0xBC0BC1]);
         assert_eq!(on(0x1E1E1E), [0xFFFFFF, 0xFFFF00, 0x00FFFF, 0x858585, 0xFF3333, 0x8080FF, 0x00FF00, 0xFF00FF]);
-        let ansi_on = |bg: u32| pal::ANSI.iter().map(|f| f.get()).map(|f| readable(f, bg)).collect::<Vec<_>>();
-        assert_eq!(ansi_on(pal::BG.get()), pal::ANSI.iter().map(|f| f.get()).collect::<Vec<_>>());
+        let ansi_on = |bg: u32| (0..16).map(|i| p.ansi(i)).map(|f| readable(&p, f, bg)).collect::<Vec<_>>();
+        assert_eq!(ansi_on(p.bg()), (0..16).map(|i| p.ansi(i)).collect::<Vec<_>>());
         #[rustfmt::skip]
         assert_eq!(ansi_on(0x1E1E1E), [
             0x8F9298, 0xD4726D, 0x4C9571, 0xAE7C33, 0x618CE2, 0xBA6DB1, 0x3E90A6, 0x8C939E,
             0x89909D, 0xDF6D6D, 0x449964, 0xB48139, 0x5182EF, 0xBE60C7, 0x579F9A, 0x898E96,
         ]);
         #[rustfmt::skip]
-        assert_eq!(ansi_on(pal::ANSI_BG[1].get()), [
+        assert_eq!(ansi_on(p.ansi_bg(1)), [
             0x1F2430, 0xB2342F, 0x1F714A, 0x8E5605, 0x1D5BD6, 0x9C2F8F, 0x106C86, 0x5B6474,
             0x5C6473, 0xAD2D2F, 0x176E3A, 0x87560F, 0x245DD8, 0xA21CAF, 0x116E68, 0x3A4250,
         ]);
-        let hovered: Vec<u32> = [pal::BG.get(), 0x000000, pal::ANSI_BG[1].get(), 0x3366CC, 0xFFFF00, 0x808080].iter().map(|&g| pal::hovered(g)).collect();
+        let hovered: Vec<u32> = [p.bg(), 0x000000, p.ansi_bg(1), 0x3366CC, 0xFFFF00, 0x808080].iter().map(|&g| colors::hovered_on(&p, g)).collect();
         assert_eq!(hovered, [0xF5F5F6, 0x010202, 0xECD6D4, 0x3263C5, 0xF5F502, 0x7C7C7C]);
-        let tints: Vec<u32> = [0.0, 0.3, 0.4, 0.55, 0.7, 1.0].iter().map(|&a| pal::tint(0x3366CC, a)).collect();
+        let tints: Vec<u32> = [0.0, 0.3, 0.4, 0.55, 0.7, 1.0].iter().map(|&a| colors::tint_on(&p, 0x3366CC, a)).collect();
         assert_eq!(tints, [0xFFFFFF, 0xC2D1F0, 0xADC2EB, 0x8FABE3, 0x7094DB, 0x3366CC]);
-        assert_eq!(pal::tint(0xFF0000, 0.4), 0xFF9999);
-        assert_eq!(pal::tint(0x00FF7F, 0.55), 0x73FFB9);
+        assert_eq!(colors::tint_on(&p, 0xFF0000, 0.4), 0xFF9999);
+        assert_eq!(colors::tint_on(&p, 0x00FF7F, 0.55), 0x73FFB9);
         assert!((contrast(0x3366CC, 0xFFFFFF) - 5.3664).abs() < 1e-3);
-        assert!((contrast(pal::FG.get(), pal::BG.get()) - 15.5177).abs() < 1e-3);
+        assert!((contrast(p.fg(), p.bg()) - 15.5177).abs() < 1e-3);
     }
 
     fn look(fg: u32) -> Look {
@@ -489,43 +519,49 @@ mod tests {
 
     #[test]
     fn plain_text_is_kept() {
-        assert_eq!(parse("a b", pal::FG.get()), ("a b".to_string(), vec![]));
+        let p = Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT);
+        assert_eq!(parse(&p, "a b", p.fg()), ("a b".to_string(), vec![]));
     }
 
     #[test]
     fn the_16_colors_are_the_palettes() {
-        let (t, s) = parse("\x1b[01;31mERR\x1b[0m ok \x1b[32mgood\x1b[m", pal::FG.get());
+        let p = Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT);
+        let (t, s) = parse(&p, "\x1b[01;31mERR\x1b[0m ok \x1b[32mgood\x1b[m", p.fg());
         assert_eq!(t, "ERR ok good");
-        assert_eq!(s, vec![(0..3, Look { bold: true, ..look(pal::ANSI[1].get()) }), (7..11, look(pal::ANSI[2].get()))]);
+        assert_eq!(s, vec![(0..3, Look { bold: true, ..look(p.ansi(1)) }), (7..11, look(p.ansi(2)))]);
     }
 
     #[test]
     fn white_and_yellow_text_read_on_the_light_page() {
+        let p = Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT);
         for code in ["37", "33", "93", "97", "38;5;255", "38;2;250;250;250"] {
-            let (_, s) = parse(&format!("\x1b[{code}mx"), pal::FG.get());
-            assert!(contrast(s[0].1.fg, pal::CONSOLE.get()) >= 4.5, "{code}: {:06X}", s[0].1.fg);
+            let (_, s) = parse(&p, &format!("\x1b[{code}mx"), p.fg());
+            assert!(contrast(s[0].1.fg, p.console()) >= 4.5, "{code}: {:06X}", s[0].1.fg);
         }
     }
 
     #[test]
     fn text_on_a_dark_ground_turns_light() {
+        let p = Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT);
         for code in ["30;40", "7", "37;47", "97;100"] {
-            let (_, s) = parse(&format!("\x1b[{code}mx"), pal::FG.get());
+            let (_, s) = parse(&p, &format!("\x1b[{code}mx"), p.fg());
             assert!(contrast(s[0].1.fg, s[0].1.bg.unwrap()) >= 4.5, "{code}");
         }
     }
 
     #[test]
     fn colon_and_semicolon_forms() {
-        let a = parse("\x1b[38;5;196mx", pal::FG.get()).1;
-        let b = parse("\x1b[38:5:196mx", pal::FG.get()).1;
+        let p = Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT);
+        let a = parse(&p, "\x1b[38;5;196mx", p.fg()).1;
+        let b = parse(&p, "\x1b[38:5:196mx", p.fg()).1;
         assert_eq!(a, b);
-        let c = parse("\x1b[38;2;0;100;0mx", pal::FG.get()).1;
+        let c = parse(&p, "\x1b[38;2;0;100;0mx", p.fg()).1;
         assert_eq!(c[0].1.fg, 0x006400);
     }
 
     #[test]
     fn other_escapes_are_dropped_and_cr_writes_over() {
+        let p = Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT);
         assert_eq!(strip("\x1b[2K\x1b[1Gdone\x1b]0;title\x07!"), "done!");
         assert_eq!(strip(" 10%\r 55%\r100%"), "100%");
         assert_eq!(strip("ab\x08c"), "ac");
@@ -538,42 +574,56 @@ mod tests {
 
     #[test]
     fn colors_are_resolved_once_per_sgr_run_not_per_char() {
+        let p = Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT);
         looks();
         // Three runs (red, plain, green+bold, red again): 3 resolves for 3 colored runs, however long.
         let long = "x".repeat(500);
-        let (t, s) = parse(&format!("\x1b[31m{long}\x1b[0m {long} \x1b[1;32m{long}\x1b[31m{long}"), pal::FG.get());
+        let (t, s) = parse(&p, &format!("\x1b[31m{long}\x1b[0m {long} \x1b[1;32m{long}\x1b[31m{long}"), p.fg());
         assert_eq!(t.len(), 4 * 500 + 2);
         assert_eq!(s.len(), 3, "{s:?}");
         assert_eq!(looks(), 3);
         // The same as resolving each char: the stretches match a per-char resolve.
-        assert_eq!(s[0], (0..500, look(pal::ANSI[1].get())));
+        assert_eq!(s[0], (0..500, look(p.ansi(1))));
         assert_eq!(s[2].0, 1502..2002);
         // A plain line resolves nothing.
-        parse(&long, pal::FG.get());
+        parse(&p, &long, p.fg());
         assert_eq!(looks(), 0);
     }
 
     #[test]
     fn a_line_parsed_again_comes_from_the_cache() {
+        let p = Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT);
         let raw = "\x1b[33mcached line\x1b[0m";
-        let a = parse_cached(raw, pal::FG.get());
+        let a = parse_cached(&p, raw, p.fg());
         looks();
-        let b = parse_cached(raw, pal::FG.get());
+        let b = parse_cached(&p, raw, p.fg());
         assert!(std::rc::Rc::ptr_eq(&a, &b));
         assert_eq!(looks(), 0, "not parsed again");
-        assert_eq!(*a, parse(raw, pal::FG.get()));
+        assert_eq!(*a, parse(&p, raw, p.fg()));
         // Another text color is another entry.
-        let c = parse_cached(raw, pal::MUTED.get());
+        let c = parse_cached(&p, raw, p.muted());
         assert!(!std::rc::Rc::ptr_eq(&a, &c));
     }
 
     #[test]
+    fn a_new_palette_parses_again() {
+        let l = &log_core::zed_theme::LOG_NSH_LIGHT;
+        let (p1, p2) = (Palette::of(l), Palette::of(l));
+        let raw = "\x1b[34mblue\x1b[0m";
+        let a = parse_cached(&p1, raw, p1.fg());
+        assert!(std::rc::Rc::ptr_eq(&a, &parse_cached(&p1, raw, p1.fg())));
+        // The same colors in other Tokens are another Palette: the cache starts again.
+        assert!(!std::rc::Rc::ptr_eq(&a, &parse_cached(&p2, raw, p2.fg())));
+    }
+
+    #[test]
     fn a_color_carries_to_the_next_lines() {
+        let p = Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT);
         let mut c = Carry::default();
         let lines: Vec<String> = ["\x1b[34mone", "two", "three\x1b[0m", "four"].iter().map(|l| c.carry(l)).collect();
-        let fg = |l: &str| parse(l, pal::FG.get()).1.first().map(|s| s.1.fg);
-        assert_eq!(fg(&lines[1]), Some(pal::ANSI[4].get()));
-        assert_eq!(fg(&lines[2]), Some(pal::ANSI[4].get()));
+        let fg = |l: &str| parse(&p, l, p.fg()).1.first().map(|s| s.1.fg);
+        assert_eq!(fg(&lines[1]), Some(p.ansi(4)));
+        assert_eq!(fg(&lines[2]), Some(p.ansi(4)));
         assert_eq!(fg(&lines[3]), None);
         assert_eq!(strip(&lines[1]), "two");
     }

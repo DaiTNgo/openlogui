@@ -10,10 +10,13 @@ use super::form_index::{INDEX_W, Nav};
 use super::settings::{self, ADDING, Mode};
 use crate::device::{Device, Kind, Store};
 use crate::kit::*;
-use crate::picker_ui::{DIALOG_RADIUS, DIALOG_TOP, DIALOG_W};
+use nsh_base::theme;
+use crate::tokens;
+use crate::picker_ui::{DIALOG_TOP, DIALOG_W};
 use crate::state::*;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 
 /// The card keeps this share of the window's height (a long form scrolls inside it).
 const DIALOG_H: f32 = 0.85; // token-ok: the dialog's own share of the window's height
@@ -146,7 +149,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .items_center()
             .pt(px(DIALOG_TOP))
             .test_id("add-dialog-overlay")
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(rgba(pal::BACKDROP_STRONG.get())).test_id("add-dialog-backdrop").on_press(move || {
+            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().backdrop_strong()).test_id("add-dialog-backdrop").on_press(move || {
                 // A slip must not lose a form typed: only an untouched dialog closes on the backdrop.
                 if !changed(w) {
                     cancel(w);
@@ -197,15 +200,15 @@ fn faded_scroll(nav: &Nav, content: View) -> View {
 
 /// One edge's fade: the card's ground, opaque at the edge and clear towards the body, shown while `shown`.
 fn fade(top: bool, shown: impl Fn() -> bool + 'static) -> View {
-    let ground = pal::BG.get();
+    let ground = theme().background;
     let v = view()
         .absolute()
         .left(px(0.0))
         .right(px(0.0))
         .h(px(FADE_H))
         .pointer_events(PointerEvents::None)
-        .gradient_from(rgb(ground))
-        .gradient_to(rgba(ground << 8))
+        .gradient_from(ground)
+        .gradient_to(ground.opacity(0.0))
         .opacity(move || if shown() { 1.0f32 } else { 0.0 });
     if top { v.top(px(0.0)).bg_linear_to_b() } else { v.bottom(px(0.0)).bg_linear_to_t() }
 }
@@ -220,10 +223,10 @@ fn card(w: Ws) -> View {
         // A height, not a max height: the form scrolls inside a card of known height, and its foot (Add)
         // stays in view. With only a max, the scroll's basis of 0 collapsed the form to nothing.
         .h(percentage(DIALOG_H))
-        .rounded(px(DIALOG_RADIUS))
+        .rounded(theme().radius)
         .border_1()
-        .border_color(rgb(pal::LINE.get()))
-        .bg(rgb(pal::BG.get()))
+        .border_color(theme().border)
+        .bg(theme().background)
         .overflow_hidden()
         .test_id("add-dialog")
         .child(
@@ -232,8 +235,8 @@ fn card(w: Ws) -> View {
                 .px_6()
                 .py_2p5()
                 .border_b(px(1.0))
-                .border_color(rgb(pal::LINE.get()))
-                .child(ui("Add Device").text_sm().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get()))),
+                .border_color(theme().border)
+                .child(ui("Add Device").text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground)),
         )
         .child(
             view()
@@ -252,7 +255,7 @@ fn card(w: Ws) -> View {
                 .px_6()
                 .py_2p5()
                 .border_t(px(1.0))
-                .border_color(rgb(pal::LINE.get()))
+                .border_color(theme().border)
                 .child(view().flex_1().min_w(px(0.0)).child(settings::error_line(w, ADDING, "add-dialog-error")))
                 .child(super::tab::button("Cancel", "add-dialog-cancel", false, move || cancel(w)))
                 .child(super::tab::button("Add and Connect", "add-dialog-add-connect", false, move || add_and_connect(w)))

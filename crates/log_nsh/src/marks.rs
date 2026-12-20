@@ -10,6 +10,7 @@
 //! restores is one value, [`Kept`], so a change is "keep a copy, change,
 //! say so with Undo".
 
+use nsh_base::theme;
 use crate::file::clock;
 use crate::palette_ui::stroke_label;
 use crate::picker::Platform;
@@ -21,6 +22,7 @@ use log_core::palette::{HighlightColor, Hue, Shade};
 use log_core::text_highlight::{HighlightMatcher, TextHighlight, add_text_highlight};
 use nsh_core::element::desktop::{MenuItem, popup_menu, popup_menu_at};
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -196,7 +198,7 @@ pub fn swatch(i: usize) -> HighlightColor {
 }
 
 pub fn paint_rgb(c: &HighlightColor) -> u32 {
-    c.rgb(crate::kit::pal::tone())
+    c.rgb(crate::colors::tone())
 }
 
 /// A value its copies share until one of them changes it (copy on write):
@@ -1138,7 +1140,7 @@ impl Ws {
                     // written all the same, with no link to a picture.
                     let pictures = untracked(|| {
                         let rows = crate::bookmarks_image::rows(&sp, &list, |n, raw| self.paint_of(n, raw));
-                        crate::bookmarks_image::pictures(&rows, crate::bookmarks_image::PICTURE_W, &|font, text| measure_text(font, text).0)
+                        crate::bookmarks_image::pictures(&rows, crate::bookmarks_image::PICTURE_W, &|font, text| measure_text(font, text).0, &crate::tokens::Palette::now())
                     });
                     let (pngs, no_picture) = match crate::bookmarks_image::render(&pictures).await {
                         Ok(pngs) => (pngs, None),
@@ -1602,12 +1604,12 @@ mod tests {
 /// Markers and Text Highlights.
 pub(crate) fn painted(line: &str, size: f32, paint: &[(std::ops::Range<usize>, u32)]) -> nsh_core::element::Text {
     use crate::file::spans_of;
-    use crate::kit::pal;
     use crate::kit::mono;
     if paint.is_empty() {
         return crate::kit::colored(line, size);
     }
-    let syn: Vec<crate::layers::Span> = spans_of(line).into_iter().map(|sp| (sp.start..sp.end, sp.color)).collect();
-    let out = mono("").text_size(px(size)).text_color(rgb(pal::SYN_TEXT.get()));
+    let pal = crate::tokens::Palette::now();
+    let syn: Vec<crate::layers::Span> = spans_of(line, &pal).into_iter().map(|sp| (sp.start..sp.end, sp.color)).collect();
+    let out = mono("").text_size(px(size)).text_color(theme().syn_text());
     crate::layers::render_layers(line, out, 0..line.len(), &[&syn, paint], |on| crate::layers::Paint { fg: on[0], bg: on[1], hit: false, id: None })
 }

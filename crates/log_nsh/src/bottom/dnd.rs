@@ -17,6 +17,7 @@
 use super::layout::*;
 use super::*;
 use crate::kit::*;
+use nsh_base::theme;
 use nsh_core::{Cursor, TouchEvent, TouchPhase};
 
 /// A frame in the window's points.
@@ -569,7 +570,7 @@ pub(super) fn splitter(w: Ws, rows: bool, label: &'static str, id: &str, start: 
     let v = view().absolute().cursor(if rows { Cursor::RowResize } else { Cursor::ColResize });
     let v = if rows { v.left(px(0.0)).right(px(0.0)).h(px(SPLITTER_W)) } else { v.top(px(0.0)).bottom(px(0.0)).w(px(SPLITTER_W)) };
     let inset = (SPLITTER_W - SPLITTER_LINE) / 2.0;
-    let line = view().absolute().bg(move || if hover.get() || held(w, &is) { rgb(pal::ACCENT.get()) } else { rgba(0) });
+    let line = view().absolute().bg(move || if hover.get() || held(w, &is) { theme().primary } else { AdaptiveColor::TRANSPARENT });
     let line = if rows { line.left(px(0.0)).right(px(0.0)).top(px(inset)).h(px(SPLITTER_LINE)) } else { line.top(px(0.0)).bottom(px(0.0)).left(px(inset)).w(px(SPLITTER_LINE)) };
     v.label(label)
         .test_id(id)

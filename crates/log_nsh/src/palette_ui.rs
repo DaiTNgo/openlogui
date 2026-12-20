@@ -18,6 +18,7 @@
 //! `log_core::keymap::Command` takes its shortcut from the user's
 //! `keymap.json`, and says "Changed" when it is not the default.
 
+use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
 use crate::cmd_args::{Arg, ArgKind};
 use crate::cmd_ctx::{self, Ctx, NO_LOG};
@@ -32,6 +33,7 @@ use log_core::keymap::{self, Keymap};
 use nsh_core::element::input;
 use nsh_core::keymap::{Keystroke, When};
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use std::rc::Rc;
 
 /// The most commands "Recently used" lists.
@@ -175,6 +177,7 @@ pub struct Setting {
 /// The settings of the design's Settings tab, by page.
 pub const SETTINGS: &[Setting] = &[
     Setting { key: "theme", label: "Theme", page: "Appearance" },
+    Setting { key: "appearance", label: "Appearance", page: "Appearance" },
     Setting { key: "perfMonitor", label: "Performance Monitor", page: "Appearance" },
     Setting { key: "searchHighlight", label: "Search Highlight", page: "Log view" },
     Setting { key: "syntaxColor", label: "Syntax Color", page: "Log view" },
@@ -357,6 +360,10 @@ pub fn builtin() -> Vec<Command> {
         vc::agent("focus_tab.switch", "Focus Tab", "Switch", vc::SWITCH_TAB, vc::switch_focus_tab),
         Command { keymap: Some(K::CommandPalette), ..Command::window("command_palette.toggle", "Workspace", "Command Palette", toggle) },
         // A setting (`name`); without, the list of themes.
+        // Appearance: the setting, from the palette (a Keymap command like any other).
+        Command::shared("appearance.system", "Appearance", "Follow System", |w| crate::theme_ui::choose_appearance(w, "system")),
+        Command::shared("appearance.light", "Appearance", "Light", |w| crate::theme_ui::choose_appearance(w, "light")),
+        Command::shared("appearance.dark", "Appearance", "Dark", |w| crate::theme_ui::choose_appearance(w, "dark")),
         Command { asks: true, args: crate::theme_ui::SELECT_ARGS, ..Command::view("theme.select", "Theme", "Select…", crate::theme_ui::select) },
     ];
     // Log Space: rename, add and remove files, Log Format, read again (task 5.8).
@@ -900,15 +907,15 @@ fn name_text(name: &str, cut: usize, mask: &[bool]) -> Text {
             j += 1;
         }
         let seg: String = chars[i..j].iter().collect();
-        let color = if hit { pal::ACCENT_TEXT.get() } else if head { pal::HINT.get() } else { pal::FG.get() };
-        out = out.child(text(SharedString::from(seg)).text_color(rgb(color)));
+        let color = if hit { theme().primary_text() } else if head { theme().hint() } else { theme().foreground };
+        out = out.child(text(SharedString::from(seg)).text_color(color));
         i = j;
     }
     out
 }
 
-fn tag(label: &str, fg: u32, bg: u32) -> View {
-    view().px_1p5().py(px(1.0)).rounded_md().bg(rgb(bg)).child(ui(label.to_string()).text_xs().text_color(rgb(fg)))
+fn tag(label: &str, fg: AdaptiveColor, bg: AdaptiveColor) -> View {
+    view().px_1p5().py(px(1.0)).rounded_md().bg(bg).child(ui(label.to_string()).text_xs().text_color(fg))
 }
 
 
@@ -934,7 +941,7 @@ pub fn palette_overlay(w: Ws) -> impl IntoElement {
             .items_center()
             .pt(px(OVERLAY_TOP))
             .test_id("palette-overlay")
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(rgba(pal::BACKDROP.get())).test_id("palette-backdrop").on_press(move || close(w)))
+            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().backdrop()).test_id("palette-backdrop").on_press(move || close(w)))
             .child(dialog(w))
     })
 }
@@ -971,12 +978,12 @@ fn field_bar(w: Ws) -> View {
         .pl_3p5()
         .pr_3()
         .border_b(px(1.0))
-        .border_color(rgb(pal::LINE_SOFT.get()))
-        .child(icon(Lucide::TextSearch, size::ICON).text_color(rgb(pal::FAINT.get())))
+        .border_color(theme().line_soft())
+        .child(icon(Lucide::TextSearch, size::ICON).text_color(theme().faint()))
         .child(
             input()
                 .flex_1()
-                .font_family(SANS)
+                .font_family(sans())
                 .text_sm()
                 .placeholder("Run a command…")
                 .label("Run a command")
@@ -989,7 +996,7 @@ fn field_bar(w: Ws) -> View {
                 .element_ref(&p.field)
                 .test_id("pal-input"),
         )
-        .child(ui(scope).text_xs().text_color(rgb(pal::FAINT.get())).test_id("pal-scope"))
+        .child(ui(scope).text_xs().text_color(theme().faint()).test_id("pal-scope"))
 }
 
 /// The keys to use, and how many commands and settings are listed.
@@ -1006,7 +1013,7 @@ fn foot(w: Ws) -> View {
         }
         SharedString::from(t)
     };
-    let hint = |k: &'static str, t: &'static str| view().flex_row().gap_1().child(mono(k).text_xs().text_color(rgb(pal::FAINT.get()))).child(ui(t).text_xs().text_color(rgb(pal::FAINT.get())));
+    let hint = |k: &'static str, t: &'static str| view().flex_row().gap_1().child(mono(k).text_xs().text_color(theme().faint())).child(ui(t).text_xs().text_color(theme().faint()));
     view()
         .flex_none()
         .flex_row()
@@ -1015,12 +1022,12 @@ fn foot(w: Ws) -> View {
         .px_3()
         .py_1p5()
         .border_t(px(1.0))
-        .border_color(rgb(pal::LINE_SOFT.get()))
+        .border_color(theme().line_soft())
         .child(hint("↑↓", "choose"))
         .child(hint("↵", "run"))
         .child(hint("Esc", "close"))
         .child(spacer())
-        .child(ui(count).text_xs().text_color(rgb(pal::FAINT.get())).test_id("pal-count"))
+        .child(ui(count).text_xs().text_color(theme().faint()).test_id("pal-count"))
 }
 
 /// The list: headings, commands and settings for what is typed.
@@ -1036,7 +1043,7 @@ fn list(w: Ws) -> impl IntoElement {
         for r in rows {
             match r {
                 Row::Head(h) => {
-                    v = v.child(view().pt_2().pb_1().px_2p5().child(ui(h.to_uppercase()).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FAINT.get()))));
+                    v = v.child(view().pt_2().pb_1().px_2p5().child(ui(h.to_uppercase()).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().faint())));
                 }
                 Row::Cmd(c, mask) => {
                     v = v.child(cmd_row(w, c, &mask, k == sel));
@@ -1070,8 +1077,8 @@ fn cmd_row(w: Ws, c: Command, mask: &[bool], on_row: bool) -> View {
         .pr_1p5()
         .rounded_md()
         .cursor_pointer()
-        .bg(rgb(if on_row { pal::ACCENT_ROW.get() } else { pal::BG.get() }))
-        .hover(|s| s.bg(rgb(if on_row { pal::ACCENT_ROW.get() } else { pal::HOVER.get() })))
+        .bg(if on_row { theme().primary_row() } else { theme().background })
+        .hover(|s| s.bg(if on_row { theme().primary_row() } else { theme().accent }))
         .label(name.clone())
         .test_id(&format!("pal-{}", c.id.replace('.', "-")))
         .on_press({
@@ -1080,14 +1087,14 @@ fn cmd_row(w: Ws, c: Command, mask: &[bool], on_row: bool) -> View {
         })
         .child(name_text(&name, cut, mask).flex_1().min_w(px(0.0)).truncate());
     if let Some(on) = c.on {
-        row = row.child(if on(w) { tag("On", pal::OK_TEXT.get(), pal::OK_SOFT.get()) } else { tag("Off", pal::HINT.get(), pal::CHROME.get()) });
+        row = row.child(if on(w) { tag("On", theme().ok_text(), theme().ok_soft()) } else { tag("Off", theme().hint(), theme().muted) });
     }
     if changed {
-        row = row.child(tag("Changed", pal::HINT.get(), pal::CHROME.get()));
+        row = row.child(tag("Changed", theme().hint(), theme().muted));
     }
     if !stroke.is_empty() {
         row = row.child(
-            view().px_1p5().py(px(1.0)).rounded_md().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::RULER.get())).child(mono(key_label(&stroke)).text_xs().text_color(rgb(pal::MUTED.get()))),
+            view().px_1p5().py(px(1.0)).rounded_md().border_1().border_color(theme().border).bg(theme().ruler()).child(mono(key_label(&stroke)).text_xs().text_color(theme().muted_foreground)),
         );
     }
     // The keyboard button: change the shortcut on Settings' Keymap page, without running the command.
@@ -1099,11 +1106,11 @@ fn cmd_row(w: Ws, c: Command, mask: &[bool], on_row: bool) -> View {
             .items_center()
             .justify_center()
             .opacity(if on_row { 1.0 } else { 0.35 })
-            .hover(|s| s.bg(rgb(pal::HOVER.get())).opacity(1.0))
+            .hover(|s| s.bg(theme().accent).opacity(1.0))
             .label("Change shortcut")
             .test_id(&format!("pal-rebind-{}", c.id.replace('.', "-")))
             .on_press(move || to_settings(w, SettingsJump::Rebind(c.id.clone())))
-            .child(icon(Lucide::Keyboard, size::ICON).text_color(rgb(pal::HINT.get()))),
+            .child(icon(Lucide::Keyboard, size::ICON).text_color(theme().hint())),
     )
 }
 
@@ -1122,13 +1129,13 @@ fn set_row(w: Ws, s: Setting, mask: Vec<bool>, on_row: bool) -> View {
         .pr_2p5()
         .rounded_md()
         .cursor_pointer()
-        .bg(rgb(if on_row { pal::ACCENT_ROW.get() } else { pal::BG.get() }))
-        .hover(|st| st.bg(rgb(if on_row { pal::ACCENT_ROW.get() } else { pal::HOVER.get() })))
+        .bg(if on_row { theme().primary_row() } else { theme().background })
+        .hover(|st| st.bg(if on_row { theme().primary_row() } else { theme().accent }))
         .label(name.clone())
         .test_id(&format!("pal-setting-{}", s.key))
         .on_press(move || to_settings(w, SettingsJump::Setting(s.key)))
         .child(name_text(&name, "Settings: ".len(), &m).flex_1().min_w(px(0.0)).truncate())
-        .child(ui(s.page).text_xs().text_color(rgb(pal::FAINT.get())))
+        .child(ui(s.page).text_xs().text_color(theme().faint()))
 }
 
 /// No command has what is typed: offer to search the settings for it.
@@ -1139,13 +1146,13 @@ fn no_match(w: Ws, typed: String) -> View {
         .pb_3()
         .px_2p5()
         .gap_2()
-        .child(ui(format!("No command matches “{typed}”.")).text_sm().text_color(rgb(pal::FG2.get())))
+        .child(ui(format!("No command matches “{typed}”.")).text_sm().text_color(theme().fg_2()))
         .child(
             view()
                 .cursor_pointer()
                 .test_id("pal-search-settings")
                 .on_press(move || to_settings(w, SettingsJump::Search(search.clone())))
-                .child(ui(format!("Search settings for “{typed}” →")).text_sm().text_color(rgb(pal::ACCENT.get()))),
+                .child(ui(format!("Search settings for “{typed}” →")).text_sm().text_color(theme().primary)),
         )
 }
 

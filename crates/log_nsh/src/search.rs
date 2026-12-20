@@ -20,15 +20,19 @@
 //! text), [`wrap_step`] for ↑↓, [`position_text`] for the count, and the
 //! keys of both fields ([`install`]).
 
+use nsh_base::theme;
+use crate::tokens::Palette;
 use crate::kit::*;
 use crate::layers::{Paint, Span, hit_spans, layer, render_layers};
 use crate::space::Space;
 use crate::state::*;
+use log_core::palette::Tone;
 use log_core::row_set::RowSet;
 use log_core::search_color::{CURRENT_MATCH_OPACITY, MATCH_OPACITY, phrase_hues, phrase_rgb};
 use log_core::search_expr::{self, Matcher};
 use nsh_core::element::ElementRef;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use regex::{Regex, RegexBuilder};
 use std::cell::RefCell;
 use std::ops::Range;
@@ -82,7 +86,9 @@ pub struct Bad {
 
 impl Compiled {
     /// `Ok(None)` for an empty field.
-    pub fn compile(text: &str, regex: bool) -> Result<Option<Compiled>, Bad> {
+    /// `tone`: the Highlight Palette's tone the Phrase colors are made for (`colors::tone()` on the engine
+    /// thread; a caller off it, or one that only matches, passes `Tone::Light`: it never reads them).
+    pub fn compile(text: &str, regex: bool, tone: Tone) -> Result<Option<Compiled>, Bad> {
         if text.trim().is_empty() {
             return Ok(None);
         }
@@ -93,14 +99,14 @@ impl Compiled {
                 .dfa_size_limit(4 << 20)
                 .build()
                 .map_err(|e| Bad { message: format!("Not a valid regex: {}", regex_reason(&e)), span: 0..text.len() })?;
-            let colors = vec![phrase_rgb(phrase_hues(&[text])[0], crate::kit::pal::tone())];
+            let colors = vec![phrase_rgb(phrase_hues(&[text])[0], tone)];
             return Ok(Some(Compiled { engine: Engine::Regex(re), colors, source: (text.to_string(), true) }));
         }
         match search_expr::parse(text) {
             Ok(None) => Ok(None),
             Ok(Some(expr)) => {
                 let m = Matcher::compile(&expr);
-                let colors = phrase_hues(&m.phrase_keys()).into_iter().map(|h| phrase_rgb(h, crate::kit::pal::tone())).collect();
+                let colors = phrase_hues(&m.phrase_keys()).into_iter().map(|h| phrase_rgb(h, tone)).collect();
                 Ok(Some(Compiled { engine: Engine::Expr(m), colors, source: (text.to_string(), false) }))
             }
             Err(e) => {
@@ -133,7 +139,7 @@ impl Compiled {
     }
 
     pub(crate) fn color(&self, i: usize) -> u32 {
-        self.colors.get(i).or(self.colors.first()).copied().unwrap_or(pal::FIND.get())
+        self.colors.get(i).or(self.colors.first()).copied().unwrap_or(log_core::zed_theme::LOG_NSH_LIGHT.FIND)
     }
 }
 
@@ -440,7 +446,7 @@ pub fn start(v: TabView, w: Ws) {
         }
         let text = query.get();
         let rx = regex.get();
-        let compiled = Compiled::compile(&text, rx);
+        let compiled = Compiled::compile(&text, rx, crate::colors::tone());
         // Only a Search that scans follows each Live batch (it scans the new rows). With no
         // Search it follows the build, which stays while a batch only adds rows. A wrong one
         // follows the Log Space: it is scanned for the last valid Search when another shows.
@@ -600,9 +606,10 @@ pub fn position(w: Ws) -> Option<String> {
     })
 }
 
-/// The color behind a Match: stronger on the selected row.
-pub fn hit_bg(color: u32, current: bool) -> u32 {
-    pal::tint(color, if current { CURRENT_MATCH_OPACITY } else { MATCH_OPACITY })
+/// The color behind a Match: stronger on the selected row. A data color (`0xRRGGBB`, a phrase hue) laid over
+/// the page ground of the Palette at the opacity.
+pub fn hit_bg(p: &Palette, color: u32, current: bool) -> u32 {
+    crate::colors::tint_on(p, color, if current { CURRENT_MATCH_OPACITY } else { MATCH_OPACITY })
 }
 
 /// What a Focus Tab paints over Search's Matches: its Find's finds, each in
@@ -623,8 +630,8 @@ pub struct Finds<'a> {
 /// and Text Highlights (`marks`: bytes of `s`, colors) behind the text;
 /// `id` names the painted stretches (`<id>-0`, `<id>-1`, ...) for tests:
 /// made only in a build for tests, and only when there is a Match.
-pub fn painted_marked(s: &str, color: u32, hl: Option<&Compiled>, current: bool, id: impl FnOnce() -> String, marks: &[(Range<usize>, u32)], finds: Finds) -> Text {
-    painted_spans(s, &[], marks, color, hl, current, id, finds)
+pub fn painted_marked(p: &Palette, s: &str, color: u32, hl: Option<&Compiled>, current: bool, id: impl FnOnce() -> String, marks: &[(Range<usize>, u32)], finds: Finds) -> Text {
+    painted_spans(p, s, &[], marks, color, hl, current, id, finds)
 }
 
 /// A message cell: its Syntax Color (`syn`, the row's kept spans, none
@@ -632,8 +639,8 @@ pub fn painted_marked(s: &str, color: u32, hl: Option<&Compiled>, current: bool,
 /// Highlights (`marks`: bytes of `s`, colors) behind the text; a Match
 /// paints over a Marker.
 #[allow(clippy::too_many_arguments)]
-pub fn painted_message(s: &str, size: f32, syn: &[Span], hl: Option<&Compiled>, current: bool, id: impl FnOnce() -> String, marks: &[(Range<usize>, u32)], finds: Finds) -> Text {
-    painted_spans(s, syn, marks, pal::SYN_TEXT.get(), hl, current, id, finds).text_size(px(size))
+pub fn painted_message(p: &Palette, s: &str, size: f32, syn: &[Span], hl: Option<&Compiled>, current: bool, id: impl FnOnce() -> String, marks: &[(Range<usize>, u32)], finds: Finds) -> Text {
+    painted_spans(p, s, syn, marks, p.syn_text(), hl, current, id, finds).text_size(px(size))
 }
 
 /// The one painter of a cell's text, in both views: Syntax Color, Search's
@@ -641,26 +648,26 @@ pub fn painted_message(s: &str, size: f32, syn: &[Span], hl: Option<&Compiled>, 
 /// Each Match is in its Phrase's color, stronger on the current line (`current`);
 /// each find likewise, stronger on the one stood on (`finds.here`).
 #[allow(clippy::too_many_arguments)]
-fn painted_spans(s: &str, syn: &[Span], marks: &[Span], color: u32, hl: Option<&Compiled>, current: bool, id: impl FnOnce() -> String, finds: Finds) -> Text {
+fn painted_spans(p: &Palette, s: &str, syn: &[Span], marks: &[Span], color: u32, hl: Option<&Compiled>, current: bool, id: impl FnOnce() -> String, finds: Finds) -> Text {
     let hits = hl.map(|c| hit_spans(&c.ranges(s), |i| c.color(i))).unwrap_or_default();
     let found = finds.find.map(|c| hit_spans(&c.ranges(s), |i| c.color(i))).unwrap_or_default();
     let id = (!(hits.is_empty() && found.is_empty()) && crate::probe::row_ids()).then(id);
-    let mut paint = painter(id, current, finds);
+    let mut paint = painter(p, id, current, finds);
     render_layers(s, mono("").text_color(rgb(color)), 0..s.len(), &[syn, &hits, &found, marks], &mut paint)
 }
 
 /// How each stretch of a cell is drawn from its layers (Syntax Color, a
 /// Match, a find, a Marker), numbering the Matches and finds for tests.
-fn painter(id: Option<String>, current: bool, finds: Finds) -> impl FnMut(&[Option<u32>]) -> Paint {
+fn painter(p: &Palette, id: Option<String>, current: bool, finds: Finds) -> impl FnMut(&[Option<u32>]) -> Paint {
     let (mut kh, mut kf) = (0usize, 0usize);
     move |on| {
         let (fg, hit, find, mark) = (on[0], on[1], on[2], on[3]);
         let (bg, name) = if let Some(c) = find {
             kf += 1;
-            (Some(hit_bg(c, finds.here)), Some(("find", kf - 1)))
+            (Some(hit_bg(p, c, finds.here)), Some(("find", kf - 1)))
         } else if let Some(c) = hit {
             kh += 1;
-            (Some(hit_bg(c, current)), Some(("hit", kh - 1)))
+            (Some(hit_bg(p, c, current)), Some(("hit", kh - 1)))
         } else {
             (mark, None)
         };
@@ -698,15 +705,15 @@ pub fn pieces_of(s: &str, piece: usize) -> Vec<Range<usize>> {
 /// for in the whole of `s`, so one across two pieces is painted in both;
 /// nothing of the text is left out.
 #[allow(clippy::too_many_arguments)]
-pub fn painted_pieces(s: &str, size: f32, syn: &[Span], hl: Option<&Compiled>, current: bool, id: impl FnOnce() -> String, marks: &[(Range<usize>, u32)], finds: Finds) -> Vec<(Range<usize>, Text)> {
+pub fn painted_pieces(p: &Palette, s: &str, size: f32, syn: &[Span], hl: Option<&Compiled>, current: bool, id: impl FnOnce() -> String, marks: &[(Range<usize>, u32)], finds: Finds) -> Vec<(Range<usize>, Text)> {
     let hits = hl.map(|c| hit_spans(&c.ranges(s), |i| c.color(i))).unwrap_or_default();
     let found = finds.find.map(|c| hit_spans(&c.ranges(s), |i| c.color(i))).unwrap_or_default();
     let id = (!(hits.is_empty() && found.is_empty()) && crate::probe::row_ids()).then(id);
-    let mut paint = painter(id, current, finds);
+    let mut paint = painter(p, id, current, finds);
     pieces_of(s, PIECE)
         .into_iter()
         .map(|r| {
-            let t = render_layers(s, mono("").text_color(rgb(pal::SYN_TEXT.get())), r.clone(), &[syn, &hits, &found, marks], &mut paint).text_size(px(size));
+            let t = render_layers(s, mono("").text_color(theme().syn_text()), r.clone(), &[syn, &hits, &found, marks], &mut paint).text_size(px(size));
             (r, t)
         })
         .collect()
@@ -718,7 +725,7 @@ pub fn painted_pieces(s: &str, size: f32, syn: &[Span], hl: Option<&Compiled>, c
 /// (`Matches::compiled`), already compiled from the field by `install`: it
 /// colors the Phrases only while it was compiled from this very text, so a
 /// keystroke never compiles the Search a second time.
-pub fn field_segments(text: &str, regex: bool, bad: Option<&Bad>, compiled: Option<&Compiled>) -> Vec<(Range<usize>, Option<u32>, bool)> {
+pub fn field_segments(p: &Palette, text: &str, regex: bool, bad: Option<&Bad>, compiled: Option<&Compiled>) -> Vec<(Range<usize>, Option<u32>, bool)> {
     let mut colored: Vec<Span> = Vec::new();
     if bad.is_none() {
         if let Some(c) = compiled.filter(|c| c.compiled_from(text, regex)) {
@@ -742,7 +749,7 @@ pub fn field_segments(text: &str, regex: bool, bad: Option<&Bad>, compiled: Opti
     let wrong: Vec<Span> = bad.map(|b| if b.span.is_empty() || b.span.end > text.len() { 0..text.len() } else { b.span.clone() }).map(|r| (r, 0)).into_iter().collect();
     layer(text, 0..text.len(), &[&colored, &wrong])
         .into_iter()
-        .map(|g| (g.range, g.on[0].map(|c| pal::tint(c, MATCH_OPACITY)), g.on[1].is_some()))
+        .map(|g| (g.range, g.on[0].map(|c| crate::colors::tint_on(p, c, MATCH_OPACITY)), g.on[1].is_some()))
         .collect()
 }
 
@@ -765,25 +772,25 @@ mod tests {
 
     #[test]
     fn compiles_expressions_and_regexes() {
-        let c = Compiled::compile("payment && (timeout || refused)", false).unwrap().unwrap();
+        let c = Compiled::compile("payment && (timeout || refused)", false, Tone::Light).unwrap().unwrap();
         assert!(c.is_match("PAYMENT timeout"));
         assert!(!c.is_match("payment ok"));
         assert_eq!(c.colors.len(), 3, "one color per Phrase");
-        assert!(Compiled::compile("  ", false).unwrap().is_none());
-        let bad = Compiled::compile("payment &&", false).err().unwrap();
+        assert!(Compiled::compile("  ", false, Tone::Light).unwrap().is_none());
+        let bad = Compiled::compile("payment &&", false, Tone::Light).err().unwrap();
         assert_eq!(bad.message, "Missing term");
 
-        let r = Compiled::compile(r"5\d\d|REFUSED", true).unwrap().unwrap();
+        let r = Compiled::compile(r"5\d\d|REFUSED", true, Tone::Light).unwrap().unwrap();
         assert!(r.is_match("code 503") && r.is_match("refused"));
         assert_eq!(r.ranges("a 503 b"), vec![(2, 5, 0)]);
-        let bad = Compiled::compile("time(out", true).err().unwrap();
+        let bad = Compiled::compile("time(out", true, Tone::Light).err().unwrap();
         assert_eq!(bad.message, "Not a valid regex: unclosed group");
     }
 
     #[test]
     fn scan_finds_rows_and_stops_when_cancelled() {
         let sp = crate::grid::tests::space_of("search_scan", 30);
-        let c = Compiled::compile(r"line 1\d*$", true).unwrap().unwrap();
+        let c = Compiled::compile(r"line 1\d*$", true, Tone::Light).unwrap().unwrap();
         let rows = scan(&sp.space, &c, &|| false).expect("not cancelled");
         // "line 1", "line 10".."line 19".
         assert_eq!(rows.len(), 11);
@@ -824,11 +831,11 @@ mod tests {
 
     #[test]
     fn the_wrong_part_of_the_field_is_underlined() {
-        let c = Compiled::compile("a || b", false).unwrap().unwrap();
-        let segs = field_segments("a || b", false, None, Some(&c));
+        let c = Compiled::compile("a || b", false, Tone::Light).unwrap().unwrap();
+        let segs = field_segments(&Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT), "a || b", false, None, Some(&c));
         assert!(segs.iter().filter(|s| s.1.is_some()).count() == 2 && segs.iter().all(|s| !s.2));
-        let bad = Compiled::compile("a ||", false).err().unwrap();
-        let segs = field_segments("a ||", false, Some(&bad), Some(&c));
+        let bad = Compiled::compile("a ||", false, Tone::Light).err().unwrap();
+        let segs = field_segments(&Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT), "a ||", false, Some(&bad), Some(&c));
         assert!(segs.iter().any(|s| s.2) && segs.iter().all(|s| s.1.is_none()));
     }
 
@@ -849,16 +856,16 @@ mod tests {
 
     #[test]
     fn the_field_reuses_the_compiled_search_only_for_its_own_text() {
-        let c = Compiled::compile("a || b", false).unwrap().unwrap();
+        let c = Compiled::compile("a || b", false, Tone::Light).unwrap().unwrap();
         let colored = |segs: Vec<(Range<usize>, Option<u32>, bool)>| segs.iter().filter(|s| s.1.is_some()).count();
-        assert_eq!(colored(field_segments("a || b", false, None, Some(&c))), 2);
+        assert_eq!(colored(field_segments(&Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT), "a || b", false, None, Some(&c))), 2);
         // Typed ahead of the Search in use, or the Regex switch flipped: no
         // colors until `install` compiles the new text.
-        assert_eq!(colored(field_segments("a || bc", false, None, Some(&c))), 0);
-        assert_eq!(colored(field_segments("a || b", true, None, Some(&c))), 0);
-        assert_eq!(colored(field_segments("a || b", false, None, None)), 0);
-        let r = Compiled::compile("a || b", true).unwrap().unwrap();
-        let segs = field_segments("a || b", true, None, Some(&r));
+        assert_eq!(colored(field_segments(&Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT), "a || bc", false, None, Some(&c))), 0);
+        assert_eq!(colored(field_segments(&Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT), "a || b", true, None, Some(&c))), 0);
+        assert_eq!(colored(field_segments(&Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT), "a || b", false, None, None)), 0);
+        let r = Compiled::compile("a || b", true, Tone::Light).unwrap().unwrap();
+        let segs = field_segments(&Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT), "a || b", true, None, Some(&r));
         assert_eq!(colored(segs.clone()), 1);
         assert_eq!(segs[0].0, 0..6);
     }

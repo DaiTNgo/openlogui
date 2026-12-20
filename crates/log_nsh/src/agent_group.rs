@@ -12,7 +12,8 @@ use crate::cmd_ctx::{Ctx, acting};
 use crate::filter_hl::{ColInfo, Rule, RuleKind, parse_rule};
 use crate::hl_template::{SpaceHighlights, Template};
 use crate::hl_template_store::{self as templates, HighlightTemplateStore};
-use crate::kit::pal;
+use crate::colors;
+use crate::tokens::Palette;
 use crate::saved::{TabRef, ViewState, schedule_save};
 use crate::state::{Cols, GroupId, TabView, Undo, ViewId, Ws};
 use log_core::filter::FilterState;
@@ -145,34 +146,34 @@ fn apart(a: u32, b: u32) -> bool {
 /// (what is pressed or chosen) or a colour already taken is passed over.
 /// Each is made `readable` on the tab bar's ground. A Theme with fewer
 /// hues than that has the first ones again, moved toward the text colour.
-pub fn group_colors() -> [u32; GROUPS_MAX] {
-    let bg = pal::CHROME.get();
-    let meaning = [pal::ERROR.get(), pal::WARN.get(), pal::WARN_TEXT.get(), pal::ACCENT.get()];
-    let tried = [pal::SYN_IDENT.get(), pal::SYN_NUMBER.get(), pal::SYN_STRING.get(), pal::ANSI[5].get(), pal::ANSI[6].get(), pal::ANSI[2].get(), pal::PLACEHOLDER.get(), pal::ANSI[13].get(), pal::ANSI[14].get()];
+pub fn group_colors(p: &Palette) -> [u32; GROUPS_MAX] {
+    let bg = p.chrome();
+    let meaning = [p.error(), p.warn(), p.warn_text(), p.accent()];
+    let tried = [p.syn_ident(), p.syn_number(), p.syn_string(), p.ansi(5), p.ansi(6), p.ansi(2), p.placeholder(), p.ansi(13), p.ansi(14)];
     let mut out: Vec<u32> = Vec::with_capacity(GROUPS_MAX);
     for c in tried {
         if out.len() == GROUPS_MAX {
             break;
         }
-        let c = crate::ansi::readable(c, bg);
+        let c = crate::ansi::readable(p, c, bg);
         if meaning.iter().chain(out.iter()).all(|&o| apart(o, c)) {
             out.push(c);
         }
     }
     if out.is_empty() {
-        out.push(crate::ansi::readable(pal::SYN_IDENT.get(), bg));
+        out.push(crate::ansi::readable(p, p.syn_ident(), bg));
     }
     let hues = out.len();
     while out.len() < GROUPS_MAX {
         let base = out[out.len() % hues];
-        out.push(crate::ansi::readable(pal::blend(base, pal::FG.get(), REPEAT_TOWARD_FG), bg));
+        out.push(crate::ansi::readable(p, colors::mix(base, p.fg(), REPEAT_TOWARD_FG), bg));
     }
     [out[0], out[1], out[2], out[3]]
 }
 
 /// The colour of a group's place `i` (its `AgentGroup::color`).
-pub fn group_color(i: usize) -> u32 {
-    group_colors()[i % GROUPS_MAX]
+pub fn group_color(p: &Palette, i: usize) -> u32 {
+    group_colors(p)[i % GROUPS_MAX]
 }
 
 impl Ws {
@@ -448,7 +449,8 @@ impl TabView {
         match self.highlights {
             None => w.fh.rules.get(),
             Some(h) => {
-                let _ = (w.groups.templates.get(), w.theme.generation.get());
+                let _ = w.groups.templates.get();
+                crate::tokens::track();
                 h.with(|h| templates::with(|s| h.effective_now(s)))
             }
         }
@@ -556,7 +558,7 @@ pub fn add_rule(cx: &Ctx, typed: &str, color: Option<u32>, cols: &[ColInfo]) -> 
     let id = templates::next_rule_id();
     let rule = parse_rule(id, typed, chosen, cols)?;
     change_highlights(cx, "Added a Highlight Rule", |s, h| {
-        h.edit(s, pal::tone(), |v| v.push(rule));
+        h.edit(s, crate::colors::tone(), |v| v.push(rule));
         Ok(())
     })?;
     if color.is_none() {
@@ -573,7 +575,7 @@ pub fn add_rule(cx: &Ctx, typed: &str, color: Option<u32>, cols: &[ColInfo]) -> 
 /// Undo step. The switch is the View's and never leaves a Template.
 pub fn edit_rule(cx: &Ctx, id: u64, typed: Option<&str>, color: Option<u32>, on: Option<bool>, cols: &[ColInfo]) -> Result<(), String> {
     change_highlights(cx, "Edited the Highlight Rule", |s, h| {
-        let tone = pal::tone();
+        let tone = crate::colors::tone();
         let old = h.effective(s, tone).into_iter().find(|r| r.id == id).ok_or_else(|| format!("there is no Highlight Rule {id}"))?;
         let parsed = typed.map(|t| parse_rule(id, t, color.unwrap_or(old.color), cols)).transpose()?;
         if parsed.is_some() || color.is_some() {

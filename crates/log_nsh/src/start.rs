@@ -4,11 +4,13 @@
 //! line. No boxes, no Recent, no tips, no tour. The whole window takes dropped
 //! files (see `lib.rs`); the page only says so.
 
+use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use crate::palette_ui::key_label;
 use crate::state::*;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 
 /// The title's icon: larger than any `size::ICON*`, it leads the page.
 const HERO_ICON_SIZE: f32 = 36.0;
@@ -23,7 +25,7 @@ const ROW_PY: f32 = 7.0;
 
 /// A key hint (`⌘O`): plain faint text, no box.
 fn kbd(k: String) -> View {
-    view().child(mono(k).text_xs().text_color(rgb(pal::FAINT.get())))
+    view().child(mono(k).text_xs().text_color(theme().faint()))
 }
 
 /// A section: its heading in capitals, a thin line to the edge, then its rows.
@@ -34,8 +36,8 @@ fn section(title: &'static str, rows: Vec<View>) -> View {
         .gap_3()
         .px_3()
         .pb_1p5()
-        .child(ui(title).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FAINT.get())))
-        .child(view().flex_1().h(px(1.0)).bg(rgb(pal::LINE.get())));
+        .child(ui(title).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().faint()))
+        .child(view().flex_1().h(px(1.0)).bg(theme().border));
     rows.into_iter().fold(view().child(heading), |v, r| v.child(r))
 }
 
@@ -50,10 +52,10 @@ fn entry(glyph: nsh_icon::Icon, name: &'static str, hint: Option<&'static str>, 
         .label(name)
         .test_id(id)
         .on_press(press)
-        .child(icon(glyph, size::ICON_LG).text_color(rgb(pal::FG2.get())))
-        .child(ui(name).text_sm().text_color(rgb(pal::FG.get())));
+        .child(icon(glyph, size::ICON_LG).text_color(theme().fg_2()))
+        .child(ui(name).text_sm().text_color(theme().foreground));
     row = match hint {
-        Some(h) => row.child(view().flex_1().min_w(px(0.0)).child(ui(h).truncate().text_xs().text_color(rgb(pal::FAINT.get())))),
+        Some(h) => row.child(view().flex_1().min_w(px(0.0)).child(ui(h).truncate().text_xs().text_color(theme().faint()))),
         None => row.child(view().flex_1()),
     };
     if let Some(k) = key {
@@ -64,7 +66,7 @@ fn entry(glyph: nsh_icon::Icon, name: &'static str, hint: Option<&'static str>, 
 
 /// A dark tooltip of one line.
 pub(crate) fn tip(t: impl Into<SharedString>) -> View {
-    view().px_2().py_1().rounded_md().bg(rgb(pal::FG.get())).child(ui(t.into()).text_xs().text_color(rgb(pal::BG.get())))
+    view().px_2().py_1().rounded_md().bg(theme().foreground).child(ui(t.into()).text_xs().text_color(theme().background))
 }
 
 pub fn start_page(w: Ws) -> View {
@@ -73,13 +75,13 @@ pub fn start_page(w: Ws) -> View {
         .items_center()
         .gap_4()
         .px_3()
-        .child(icon(Lucide::FileDown, HERO_ICON_SIZE).text_color(rgb(pal::ACCENT.get())))
+        .child(icon(Lucide::FileDown, HERO_ICON_SIZE).text_color(theme().primary))
         .child(
             view()
                 .flex_1()
                 .min_w(px(0.0))
-                .child(text("Open a log to begin").font_family(SANS).text_lg().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
-                .child(ui("Files on this computer or on a server. Each open becomes a Log Space on the left.").mt_1().text_sm().text_color(rgb(pal::MUTED.get()))),
+                .child(text("Open a log to begin").font_family(sans()).text_lg().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
+                .child(ui("Files on this computer or on a server. Each open becomes a Log Space on the left.").mt_1().text_sm().text_color(theme().muted_foreground)),
         );
     let open = section(
         "OPEN",
@@ -89,8 +91,8 @@ pub fn start_page(w: Ws) -> View {
             view()
                 .px_3()
                 .pt_1p5()
-                .child(ui("Drop log files or a folder anywhere in this window").text_xs().text_color(rgb(pal::MUTED.get())))
-                .child(ui(".log, .txt, .gz and .zip · files are read where they are, never changed").text_xs().text_color(rgb(pal::FAINT.get()))),
+                .child(ui("Drop log files or a folder anywhere in this window").text_xs().text_color(theme().muted_foreground))
+                .child(ui(".log, .txt, .gz and .zip · files are read where they are, never changed").text_xs().text_color(theme().faint())),
         ],
     );
     let servers = section(
@@ -116,7 +118,7 @@ pub fn start_page(w: Ws) -> View {
         .min_h(px(0.0))
         .items_center()
         .justify_center()
-        .bg(rgb(pal::BG.get()))
+        .bg(theme().background)
         .test_id("start-page")
         .child(view().w(px(PAGE_W)).gap(px(PAGE_GAP)).py(px(PAGE_PY)).child(title).child(open).child(servers).child(more))
 }

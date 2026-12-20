@@ -9,9 +9,12 @@
 //! The pure part (`wide`, `narrow`, `clock`) is here and tested; `Lens::attach`
 //! wires it to the ruler's column.
 
+use nsh_base::theme;
+use crate::tokens::Palette;
 use crate::ruler::{self as rl, LENS_STRETCHES};
 use crate::state::Ws;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use std::ops::Range;
 
 /// The size of the picture, in points.
@@ -294,7 +297,7 @@ fn view_band(w: Ws, shot: Memo<Option<Shot>>) -> View {
         let rows = w.line_count().max(1) as f32;
         let top = s.window.start as f32 / rows;
         let len = s.window.len() as f32 / rows;
-        let accent = crate::kit::pal::ACCENT.get();
+        let accent = Palette::now().accent();
         vec![
             view()
                 .absolute()
@@ -318,25 +321,25 @@ fn stripe(left: f32, width: f32, i: usize, n: usize, color: u32) -> View {
 
 /// The picture of `s`, beside a ruler `height` tall with the pointer at `y`.
 fn picture(s: &Shot, y: f32, height: f32) -> View {
-    use crate::kit::pal;
-    let ground = pal::RULER.get();
+    let pal = Palette::now();
+    let ground = pal.ruler();
     let body = match &s.picture {
         Picture::Wide(wd) => {
             let n = LENS_STRETCHES;
             let mut v = view().absolute().left(px(0.0)).right(px(0.0)).top(px(0.0)).bottom(px(0.0));
             let lane = |steps: &[u8], color: u32, left: f32, width: f32, mut v: View| {
                 for (i, st) in steps.iter().enumerate().filter(|(_, st)| **st > 0) {
-                    v = v.child(stripe(left, width, i, n, crate::grid::lane_color(color, *st)));
+                    v = v.child(stripe(left, width, i, n, crate::grid::lane_color(&pal, color, *st)));
                 }
                 v
             };
-            v = lane(&wd.highlight, pal::MUTED.get(), 8.0, 14.0, v);
+            v = lane(&wd.highlight, pal.muted(), 8.0, 14.0, v);
             for (i, (st, errors)) in wd.level.iter().enumerate().filter(|(_, (st, _))| *st > 0) {
-                v = v.child(stripe(24.0, 18.0, i, n, crate::grid::lane_color(if *errors { pal::ERROR.get() } else { pal::WARN.get() }, *st)));
+                v = v.child(stripe(24.0, 18.0, i, n, crate::grid::lane_color(&pal, if *errors { pal.error() } else { pal.warn() }, *st)));
             }
-            v = lane(&wd.matches, pal::RULER_MATCH.get(), 44.0, 10.0, v);
+            v = lane(&wd.matches, pal.ruler_match(), 44.0, 10.0, v);
             for (i, _) in wd.marker.iter().enumerate().filter(|(_, m)| **m) {
-                v = v.child(stripe(56.0, 10.0, i, n, pal::FG.get()).min_h(px(2.0)));
+                v = v.child(stripe(56.0, 10.0, i, n, pal.fg()).min_h(px(2.0)));
             }
             v.test_id("ruler-lens-wide")
         }
@@ -345,18 +348,18 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
             let mut v = view().absolute().left(px(0.0)).right(px(0.0)).top(px(0.0)).bottom(px(0.0));
             for (i, r) in rows.iter().enumerate() {
                 if let Some(c) = r.tint {
-                    v = v.child(stripe(8.0, BOX_W - 16.0, i, n, crate::kit::pal::blend(ground, c, 0.55)));
+                    v = v.child(stripe(8.0, BOX_W - 16.0, i, n, crate::colors::mix(ground, c, 0.55)));
                 }
                 match r.level {
-                    2 => v = v.child(stripe(0.0, 5.0, i, n, pal::ERROR.get())),
-                    1 => v = v.child(stripe(0.0, 5.0, i, n, pal::WARN.get())),
+                    2 => v = v.child(stripe(0.0, 5.0, i, n, pal.error())),
+                    1 => v = v.child(stripe(0.0, 5.0, i, n, pal.warn())),
                     _ => {}
                 }
                 if let Some(c) = r.marker {
                     v = v.child(stripe(BOX_W - 8.0, 6.0, i, n, c).min_h(px(2.0)));
                 }
                 if r.found {
-                    v = v.child(stripe(BOX_W - 14.0, 4.0, i, n, pal::RULER_MATCH.get()).min_h(px(1.0)));
+                    v = v.child(stripe(BOX_W - 14.0, 4.0, i, n, pal.ruler_match()).min_h(px(1.0)));
                 }
             }
             v.test_id("ruler-lens-narrow")
@@ -374,11 +377,11 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
         .overflow_hidden()
         .bg(rgb(ground))
         .border_1()
-        .border_color(rgb(pal::LINE.get()))
+        .border_color(theme().border)
         .test_id("ruler-lens")
         .child(body)
         // Where the pointer is.
-        .child(view().absolute().left(px(0.0)).right(px(0.0)).top(relative(s.at)).h(px(1.0)).bg(rgb(pal::FG.get())).test_id("ruler-lens-at"))
+        .child(view().absolute().left(px(0.0)).right(px(0.0)).top(relative(s.at)).h(px(1.0)).bg(theme().foreground).test_id("ruler-lens-at"))
         .child(
             view()
                 .absolute()
@@ -394,12 +397,12 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
                         .flex_row()
                         .items_center()
                         .gap_1()
-                        .child(view().w(px(6.0)).h(px(6.0)).rounded(px(3.0)).bg(rgb(pal::ERROR.get())).test_id("ruler-lens-error-dot"))
-                        .child(crate::kit::ui(t.clone()).text_xs().text_color(rgb(pal::FG.get())))
+                        .child(view().w(px(6.0)).h(px(6.0)).rounded(px(3.0)).bg(theme().destructive).test_id("ruler-lens-error-dot"))
+                        .child(crate::kit::ui(t.clone()).text_xs().text_color(theme().foreground))
                         .test_id("ruler-lens-error"),
                     None => view(),
                 })
-                .child(crate::kit::ui(s.label.clone()).text_xs().text_color(rgb(pal::FG2.get())))
+                .child(crate::kit::ui(s.label.clone()).text_xs().text_color(theme().fg_2()))
                 .test_id("ruler-lens-label"),
         )
 }

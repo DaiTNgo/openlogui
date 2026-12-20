@@ -19,6 +19,7 @@
 //! opens the tab; the console is read as before). The words and rules that
 //! need no window are the pure functions of this file.
 
+use nsh_base::theme;
 use crate::device::browser_launch;
 use crate::device::{Device, Kind, Store};
 use crate::devices::browser::{FollowRequest, Note, PatternState, Pick, follow, pattern_state};
@@ -29,6 +30,7 @@ use crate::state::*;
 use nsh_core::element::input;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 
 /// Width of the card.
 const CARD_W: f32 = 520.0; // token-ok: one-of-a-kind card width
@@ -210,8 +212,8 @@ fn destinations(w: Ws, label: &str) -> View {
             .hover_bg()
             .test_id(&id)
             .on_press(move || f.into.set(to))
-            .child(ui(if on { "●" } else { "○" }).text_color(rgb(if on { pal::ACCENT.get() } else { pal::FAINT.get() })))
-            .child(ui(text).flex_1().min_w(px(0.0)).truncate().text_color(rgb(pal::FG.get())))
+            .child(ui(if on { "●" } else { "○" }).text_color(if on { theme().primary } else { theme().faint() }))
+            .child(ui(text).flex_1().min_w(px(0.0)).truncate().text_color(theme().foreground))
     };
     let mut v = view().child(choice(if label.is_empty() { "A new Live Log Space".to_string() } else { format!("A new Live Log Space “{label}”") }, "fb-into-new".to_string(), None));
     for (id, name) in crate::live::spaces(w) {
@@ -225,14 +227,14 @@ pub fn overlay(w: Ws) -> impl IntoElement {
     when(move || f.open.get(), move || {
         let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
         on_key_with("escape", always, move |_| close(w));
-        let label = |t: &'static str| ui(t).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::MUTED.get()));
+        let label = |t: &'static str| ui(t).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().muted_foreground);
         let field = |name: &'static str, id: &'static str, placeholder: &'static str, value: Signal<String>, change: Box<dyn Fn(&str)>, auto: bool| {
             input()
                 .h(px(size::SMALL_BAR_H))
                 .px_2()
                 .rounded_md()
                 .border_1()
-                .border_color(rgb(pal::ACCENT_BORDER.get()))
+                .border_color(theme().primary_border())
                 .font_family(crate::kit::mono_family())
                 .text_xs()
                 .label(name)
@@ -264,16 +266,16 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .label("Follow a browser")
             .test_id("fb-dialog")
             .on_press(|| {})
-            .child(ui("Follow a browser").text_sm().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
-            .child(text("The console of a web app in Chrome or Edge, in a Live Log Space: errors, console calls and the browser’s own messages. The app opens the browser on its own profile; it runs no script in any tab.").font_family(SANS).text_xs().text_color(rgb(pal::MUTED.get())))
+            .child(ui("Follow a browser").text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
+            .child(text("The console of a web app in Chrome or Edge, in a Live Log Space: errors, console calls and the browser’s own messages. The app opens the browser on its own profile; it runs no script in any tab.").font_family(sans()).text_xs().text_color(theme().muted_foreground))
             .child(label("URL of the app"))
             .child(field("URL of the app", "fb-url", "localhost:3000", f.url, url_change, true))
             .child(label("URL Pattern (every tab it matches is read, also tabs opened later)"))
             .child(field("URL Pattern", "fb-pattern", "host:port/*", f.pattern, pattern_change, false))
-            .child(text(move || SharedString::from(foot_text(&f.pattern.get()))).font_family(SANS).text_xs().text_color(rgb(pal::HINT.get())).test_id("fb-foot"))
+            .child(text(move || SharedString::from(foot_text(&f.pattern.get()))).font_family(sans()).text_xs().text_color(theme().hint()).test_id("fb-foot"))
             .child(label("Into"))
             .child(dynamic(move || destinations(w, &host_port(&f.url.get()))))
-            .child(text(move || SharedString::from(note.get().text().to_string())).font_family(SANS).text_xs().text_color(move || rgb(note.get().color())).test_id("fb-note"))
+            .child(text(move || SharedString::from(note.get().text().to_string())).font_family(sans()).text_xs().text_color(move || note.get().color()).test_id("fb-note"))
             .child(
                 view()
                     .flex_row()
@@ -294,7 +296,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .bottom(px(0.0))
             .items_center()
             .pt(px(BACKDROP_TOP))
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(rgba(pal::BACKDROP.get())).test_id("fb-backdrop").on_press(move || close(w)))
+            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().backdrop()).test_id("fb-backdrop").on_press(move || close(w)))
             .child(card)
     })
 }

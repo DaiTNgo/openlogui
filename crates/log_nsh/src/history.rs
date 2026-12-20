@@ -15,6 +15,8 @@
 //! While it is closed, the field's keys keep their meaning.
 
 use nsh_icon_lucide::Lucide;
+use crate::colors;
+use nsh_base::theme;
 use crate::config_file::{esc, unesc};
 use crate::kit::*;
 use crate::search::Compiled;
@@ -23,6 +25,7 @@ use nsh_core::element::ElementRef;
 use nsh_core::keymap::When;
 use nsh_core::overlay::{Align, Placement};
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use std::path::PathBuf;
 
 /// A Search History entry: 2 pt taller than a list row (`size::ROW_H`), so the
@@ -97,7 +100,7 @@ impl Which {
 
 /// Whether `text` would be written: not blank, and a valid Search (regex).
 pub fn worth_keeping(text: &str, regex: bool) -> bool {
-    matches!(Compiled::compile(text, regex), Ok(Some(_)))
+    matches!(Compiled::compile(text, regex, log_core::palette::Tone::Light), Ok(Some(_)))
 }
 
 /// `history.tsv`: one line per entry, newest first: `search` or `find`,
@@ -300,7 +303,7 @@ pub fn button(w: Ws, which: Which) -> View {
     let open = move || w.hist.open.get() == Some(which);
     box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
         .flex_none()
-        .bg(move || if open() { rgb(pal::ACCENT_SOFT.get()) } else { rgba(0) })
+        .bg(move || if open() { theme().primary_soft() } else { rgba(0).into() })
         .opacity(move || if empty() && !open() { 0.45_f32 } else { 1.0 })
         // Pressed, it leaves the keyboard in the field: no blur, so what is
         // being typed is not written (the field was not left).
@@ -308,7 +311,7 @@ pub fn button(w: Ws, which: Which) -> View {
         .label("History")
         .test_id(&format!("{}-button", which.id()))
         .on_press(move || toggle(w, which))
-        .child(icon(Lucide::RotateCcwClock, 13.0).text_color(move || rgb(if open() { pal::ACCENT.get() } else { pal::MUTED.get() })))
+        .child(icon(Lucide::RotateCcwClock, 13.0).text_color(move || if open() { theme().primary } else { theme().muted_foreground }))
 }
 
 /// The list of `which`, below `anchor` (the field), while it is open.
@@ -341,7 +344,7 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
             let mut col = view();
             if items.is_empty() {
                 return col.child(
-                    view().h(px(size::FIELD_H)).px_2p5().justify_center().child(ui("No history yet").text_xs().text_color(rgb(pal::FAINT.get())).test_id(&format!("{id}-empty"))),
+                    view().h(px(size::FIELD_H)).px_2p5().justify_center().child(ui("No history yet").text_xs().text_color(theme().faint()).test_id(&format!("{id}-empty"))),
                 );
             }
             for (i, e) in items.into_iter().enumerate() {
@@ -354,8 +357,8 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                     .pl_2p5()
                     .pr_1()
                     .cursor_pointer()
-                    .bg(move || rgb(if picked() { pal::ACCENT_ROW.get() } else { pal::BG.get() }))
-                    .hover(move |s| s.bg(move || if picked() { rgb(pal::hovered(pal::ACCENT_ROW.get())) } else { pal::soft_hover_overlay() }))
+                    .bg(move || if picked() { theme().primary_row() } else { theme().background })
+                    .hover(move |s| s.bg(move || if picked() { colors::hovered(theme().primary_row()) } else { colors::soft_hover_overlay(theme().background) }))
                     .focusable(false)
                     .label(e.text.clone())
                     .test_id(&format!("{id}-item-{}", i + 1))
@@ -366,9 +369,9 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                         }
                     })
                     .on_press(move || use_entry(w, which, i))
-                    .child(mono(SharedString::from(e.text.clone())).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(pal::FG.get())));
+                    .child(mono(SharedString::from(e.text.clone())).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().foreground));
                 if e.regex {
-                    row = row.child(mono(".*").font_weight(FontWeight::SEMIBOLD).text_xs().text_color(rgb(pal::ACCENT.get())).test_id(&format!("{id}-regex-{}", i + 1)));
+                    row = row.child(mono(".*").font_weight(FontWeight::SEMIBOLD).text_xs().text_color(theme().primary).test_id(&format!("{id}-regex-{}", i + 1)));
                 }
                 row = row.child(dynamic(move || {
                     if hover.get() != Some(i) {
@@ -393,11 +396,11 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                                 at.set(n.saturating_sub(1));
                             }
                         })
-                        .child(icon(Lucide::X, 10.0).text_color(rgb(pal::MUTED.get())))
+                        .child(icon(Lucide::X, 10.0).text_color(theme().muted_foreground))
                 }));
                 col = col.child(row);
             }
-            col.child(view().h(px(1.0)).my_1().bg(rgb(pal::LINE_SOFT.get()))).child(
+            col.child(view().h(px(1.0)).my_1().bg(theme().line_soft())).child(
                 view()
                     .h(px(size::ROW_H))
                     .px_2p5()
@@ -410,7 +413,7 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                         h.update(History::clear);
                         at.set(0);
                     })
-                    .child(ui("Clear history").text_xs().text_color(rgb(pal::MUTED.get()))),
+                    .child(ui("Clear history").text_xs().text_color(theme().muted_foreground)),
             )
         });
         overlay()
@@ -420,7 +423,7 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
             .offset(Points(4.0))
             .on_press_outside(move |_: &Point<Points>| close(w))
             .on_cancel(move || close(w))
-            .child(view().w(px(width)).py_1().rounded_lg().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).test_id(id).child(rows))
+            .child(view().w(px(width)).py_1().rounded_lg().border_1().border_color(theme().border).bg(theme().background).test_id(id).child(rows))
     }))
 }
 

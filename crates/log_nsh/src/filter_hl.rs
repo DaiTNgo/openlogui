@@ -9,6 +9,7 @@
 use crate::hl_template::{FormatKey, SpaceHighlights};
 use crate::hl_template_store::{self as templates, HighlightTemplateStore};
 use crate::state::{TabView, Undo, Ws};
+
 use log_core::column_key::ColumnKey;
 use log_core::filter::{FilterPass, FilterState, parse_time_bound};
 use log_core::filter_index::{ColumnIndex, ViewIndexRead};
@@ -33,7 +34,12 @@ pub fn rule_colors_for(tone: Tone) -> [u32; 6] {
 
 /// The six swatches of a new Highlight Rule in the Theme in use.
 pub fn rule_colors() -> [u32; 6] {
-    rule_colors_for(crate::kit::pal::tone())
+    rule_colors_for(tone())
+}
+
+/// The Highlight Palette's tone for the Theme in use (engine thread: `dark()`).
+fn tone() -> Tone {
+    crate::colors::tone()
 }
 
 /// How much of a rule's color a painted row shows: light enough that every
@@ -44,12 +50,13 @@ pub const ROW_ALPHA_DARK: f32 = crate::kit::alpha::ROW_PAINT_DARK;
 
 /// The ground of a row a rule paints: its color, lighter. The swatches keep the full color.
 pub fn row_ground(color: u32) -> u32 {
-    row_ground_on(crate::kit::pal::BG.get(), color, crate::kit::pal::is_dark())
+    let p = crate::tokens::Palette::now();
+    row_ground_on(p.bg(), color, p.is_dark())
 }
 
 /// [`row_ground`] on a page of color `bg`.
 pub fn row_ground_on(bg: u32, color: u32, dark: bool) -> u32 {
-    crate::kit::pal::blend(bg, color, if dark { ROW_ALPHA_DARK } else { ROW_ALPHA })
+    crate::colors::mix(bg, color, if dark { ROW_ALPHA_DARK } else { ROW_ALPHA })
 }
 
 /// A column the Filter can use, with its values and how many rows hold each.
@@ -360,13 +367,13 @@ impl FilterHl {
     /// ([`start_view`]). Called once, by the root component.
     pub fn start(self, w: Ws) {
         let fh = self;
-        let theme_gen = w.theme.generation;
         effect(move || {
-            let _ = theme_gen.get();
+            // A Theme (`set_tokens`) or a light/dark flip runs it again.
+            crate::tokens::track();
             let now = rule_colors();
             let cur = fh.new_color.get_untracked();
             if !now.contains(&cur) {
-                let other = rule_colors_for(match crate::kit::pal::tone() {
+                let other = rule_colors_for(match tone() {
                     Tone::Light => Tone::Dark,
                     Tone::Dark => Tone::Light,
                 });
@@ -378,7 +385,7 @@ impl FilterHl {
         // (its Log Space's, or an Agent Tab's own): worked out again when the
         // tab, the Log Spaces, the Highlight Templates or the Theme change.
         effect(move || {
-            let _ = w.theme.generation.get();
+            crate::tokens::track();
             let _ = w.groups.templates.get();
             let _ = w.shown.get();
             let _ = w.view_key_tracked();
@@ -456,7 +463,7 @@ impl FilterHl {
     /// through [`SpaceHighlights::edit`]: a list that follows a Template is
     /// copied first and leaves it (●). One Undo step of that tab.
     pub fn change_rules(self, w: Ws, toast: &str, f: impl FnOnce(&mut Vec<Rule>)) {
-        self.change_hl(w, toast, |s, h| h.edit(s, crate::kit::pal::tone(), f));
+        self.change_hl(w, toast, |s, h| h.edit(s, tone(), f));
     }
 
     /// Changes the Highlight state of the tab shown with `f` (which says
@@ -1110,7 +1117,7 @@ mod tests {
         for (l, d) in light.into_iter().zip(dark) {
             assert_ne!(l, d);
         }
-        for e in log_core::zed_theme::Catalog::load(None).themes {
+        for e in log_core::zed_theme::bundled() {
             let t = &e.tokens;
             let tone = if t.dark { Tone::Dark } else { Tone::Light };
             for c in rule_colors_for(tone) {
@@ -1124,7 +1131,7 @@ mod tests {
     #[test]
     fn a_painted_row_reads_in_every_theme() {
         use log_core::color_math::contrast_ratio;
-        for e in log_core::zed_theme::Catalog::load(None).themes {
+        for e in log_core::zed_theme::bundled() {
             let t = &e.tokens;
             let tone = if t.dark { Tone::Dark } else { Tone::Light };
             for c in rule_colors_for(tone) {

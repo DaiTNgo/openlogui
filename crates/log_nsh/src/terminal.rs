@@ -62,12 +62,17 @@ use crate::commands::model::{Loaded, Source, TermCmd, builtins, load, project_fi
 use crate::device::Device;
 use crate::term_shell;
 use crate::kit::*;
+use crate::tokens::Palette;
+
+use nsh_base::theme;
+use crate::tokens;
 use crate::palette_ui::{Command, key_label};
 use crate::state::{SharedSpace, Ws};
 use nsh_core::element::desktop::{MenuItem, popup_menu_at};
 use nsh_core::element::input;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -715,17 +720,17 @@ fn comp_list(w: Ws, v: Vec<String>) -> View {
                 .px_2()
                 .py_1()
                 .rounded_md()
-                .bg(rgb(if i == sel { pal::ACCENT_ROW.get() } else { pal::BG.get() }))
-                .hover_row(i == sel, pal::ACCENT_ROW.get())
+                .bg(if i == sel { theme().primary_row() } else { theme().background })
+                .hover_row(i == sel, theme().primary_row())
                 .test_id(&format!("term-comp-{i}"))
                 .on_press(move || {
                     take_name(w, &name);
                     focus(w);
                 })
-                .child(mono(n.clone()).text_color(rgb(if n.ends_with('/') { pal::ACCENT_TEXT.get() } else { pal::FG.get() }))),
+                .child(mono(n.clone()).text_color(if n.ends_with('/') { theme().primary_text() } else { theme().foreground })),
         );
     }
-    let hint = |s: &'static str| ui(s).text_xs().text_color(rgb(pal::FAINT.get()));
+    let hint = |s: &'static str| ui(s).text_xs().text_color(theme().faint());
     view()
         .absolute()
         .left_2()
@@ -733,8 +738,8 @@ fn comp_list(w: Ws, v: Vec<String>) -> View {
         .w(px(SLASH_LIST_W))
         .rounded_lg()
         .border_1()
-        .border_color(rgb(pal::LINE.get()))
-        .bg(rgb(pal::BG.get()))
+        .border_color(theme().border)
+        .bg(theme().background)
         .test_id("term-comp")
         .child(scroll().max_h(px(SLASH_LIST_MAX_H)).child(list))
         .child(
@@ -746,7 +751,7 @@ fn comp_list(w: Ws, v: Vec<String>) -> View {
                 .pb_1()
                 .mt_1()
                 .border_t(px(1.0))
-                .border_color(rgb(pal::LINE_SOFT.get()))
+                .border_color(theme().line_soft())
                 .child(hint("↑↓ choose"))
                 .child(hint("Tab or Enter take"))
                 .child(hint("Esc close")),
@@ -1161,7 +1166,7 @@ fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
         ui("Save as command")
             .ml_2p5()
             .text_xs()
-            .text_color(rgb(pal::ACCENT.get()))
+            .text_color(theme().primary)
             .cursor_pointer()
             .tooltip(crate::start::tip("Save this line as a command"))
             .test_id(&format!("term-save-{i}"))
@@ -1181,10 +1186,10 @@ fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
         .py_1p5()
         .rounded_md()
         .border_1()
-        .border_color(rgb(pal::ACCENT_WASH_EDGE.get()))
-        .bg(rgb(pal::ACCENT_WASH.get()))
+        .border_color(theme().primary_wash_edge())
+        .bg(theme().primary_wash())
         .test_id("term-save-form")
-        .child(ui("Save as").text_xs().text_color(rgb(pal::MUTED.get())))
+        .child(ui("Save as").text_xs().text_color(theme().muted_foreground))
         .child(
             input()
                 .w(px(SAVE_NAME_W))
@@ -1198,39 +1203,42 @@ fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
                 .on_submit(move |_: &str| crate::commands::save_line(w, &line, &typed.get_untracked()))
                 .test_id("term-save-name"),
         )
-        .child(ui("My commands, every Project").flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(pal::MUTED.get())))
+        .child(ui("My commands, every Project").flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().muted_foreground))
         .child(
             view()
                 .h(px(size::BTN))
                 .px_2p5()
                 .rounded_md()
-                .bg(rgb(pal::ACCENT.get()))
+                .bg(theme().primary)
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
                 .test_id("term-save-do")
                 .on_press(move || crate::commands::save_line(w, &line2, &typed.get_untracked()))
-                .child(ui("Save").text_xs().font_weight(FontWeight::MEDIUM).text_color(rgb(pal::BG.get()))),
+                .child(ui("Save").text_xs().font_weight(FontWeight::MEDIUM).text_color(theme().background)),
         )
-        .child(view().cursor_pointer().label("Cancel").test_id("term-save-x").on_press(move || cs.saving.set(None)).child(icon(Lucide::X, size::ICON_SM).text_color(rgb(pal::HINT.get()))));
+        .child(
+view().cursor_pointer().label("Cancel").test_id("term-save-x").on_press(move || cs.saving.set(None)).child(icon(Lucide::X, size::ICON_SM).text_color(theme().hint())));
     view().child(row).child(form)
 }
 
 fn line_view(w: Ws, i: usize, l: &Line) -> View {
-    // What the command printed reads darkest; what the app says about it is quieter.
+    // What the command printed reads darkest; what the app says about it is quieter. `ansi_text` takes the
+    // Palette and `0xRRGGBB` (its spans are made like the Lit emulator's).
+    let pal = Palette::now();
     let (pre, color, weight) = match l.kind {
-        Kind::You => ("› ", pal::FG.get(), FontWeight::SEMIBOLD),
-        Kind::Out => ("  ", pal::FG.get(), FontWeight::NORMAL),
-        Kind::Err => ("  ", pal::ERROR.get(), FontWeight::NORMAL),
-        Kind::Note => ("  ", pal::MUTED.get(), FontWeight::NORMAL),
-        Kind::Caused => ("  ", pal::MUTED.get(), FontWeight::NORMAL),
+        Kind::You => ("› ", pal.fg(), FontWeight::SEMIBOLD),
+        Kind::Out => ("  ", pal.fg(), FontWeight::NORMAL),
+        Kind::Err => ("  ", pal.error(), FontWeight::NORMAL),
+        Kind::Note => ("  ", pal.muted(), FontWeight::NORMAL),
+        Kind::Caused => ("  ", pal.muted(), FontWeight::NORMAL),
     };
     let mut row = view().flex_row().when(l.kind == Kind::You, |v| v.mt_2());
     if !pre.is_empty() {
-        row = row.child(mono(pre).text_color(rgb(if l.kind == Kind::You { pal::ACCENT.get() } else { pal::GHOST.get() })).font_weight(FontWeight::SEMIBOLD));
+        row = row.child(mono(pre).text_color(if l.kind == Kind::You { theme().primary } else { theme().ghost() }).font_weight(FontWeight::SEMIBOLD));
     }
     let Some((r, c)) = l.link.clone() else {
-        return row.child(ansi_text(&l.text, color).whitespace_normal().flex_1().min_w(px(0.0)).font_weight(weight));
+        return row.child(ansi_text(&pal, &l.text, color).whitespace_normal().flex_1().min_w(px(0.0)).font_weight(weight));
     };
     // "12 new lines in api-prod" is a link to the first of them.
     let piece = |s: &str| mono(s.to_string()).text_color(rgb(color));
@@ -1242,7 +1250,7 @@ fn line_view(w: Ws, i: usize, l: &Line) -> View {
         .child(piece(&l.text[..r.start]))
         .child(
             mono(l.text[r.clone()].to_string())
-                .text_color(rgb(pal::ACCENT.get()))
+                .text_color(theme().primary)
                 .underline()
                 .cursor_pointer()
                 .label("Show the first of these lines in the view")
@@ -1263,8 +1271,8 @@ pub fn console_text(w: Ws) -> String {
 /// (`crate::ansi`), the rest in `color`, no escape shown.
 /// Parsed once per line and color (`ansi::parse_cached`): a row scrolled
 /// back into sight does not parse it again.
-pub(crate) fn ansi_text(raw: &str, color: u32) -> Text {
-    let parsed = crate::ansi::parse_cached(raw, color);
+pub(crate) fn ansi_text(p: &Palette, raw: &str, color: u32) -> Text {
+    let parsed = crate::ansi::parse_cached(p, raw, color);
     let (plain, spans) = (&parsed.0, &parsed.1);
     if spans.is_empty() {
         return mono(plain.clone()).text_color(rgb(color));
@@ -1367,7 +1375,7 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
         if items.is_empty() {
             continue;
         }
-        list = list.child(ui(title).pt_1p5().pb_1().px_2().text_xs().text_color(rgb(pal::FAINT.get())));
+        list = list.child(ui(title).pt_1p5().pb_1().px_2().text_xs().text_color(theme().faint()));
         for c in items {
             let i = v.iter().position(|x| x == c).unwrap_or(0);
             let on = i == sel;
@@ -1381,8 +1389,8 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
                 .px_2()
                 .py_1p5()
                 .rounded_md()
-                .bg(rgb(if on { pal::ACCENT_ROW.get() } else { pal::BG.get() }))
-                .hover_row(on, pal::ACCENT_ROW.get())
+                .bg(if on { theme().primary_row() } else { theme().background })
+                .hover_row(on, theme().primary_row())
                 .opacity(if why.is_some() { alpha::DISABLED } else { 1.0 });
             if let Some(why) = why {
                 item = item.label(why.clone()).tooltip(crate::start::tip(why));
@@ -1396,26 +1404,26 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
                         submit(w);
                         focus(w);
                     })
-                    .child(mono(format!("/{}", c.name)).text_color(rgb(pal::ACCENT_TEXT.get())).font_weight(FontWeight::SEMIBOLD))
+                    .child(mono(format!("/{}", c.name)).text_color(theme().primary_text()).font_weight(FontWeight::SEMIBOLD))
                     // The values left to type on this Device: not those it fills.
-                    .child(mono(spec_on(&c.args, dev.as_ref())).text_xs().text_color(rgb(pal::FAINT.get())))
-                    .child(ui(c.about.clone()).flex_1().min_w(px(0.0)).truncate().text_color(rgb(pal::MUTED.get())))
+                    .child(mono(spec_on(&c.args, dev.as_ref())).text_xs().text_color(theme().faint()))
+                    .child(ui(c.about.clone()).flex_1().min_w(px(0.0)).truncate().text_color(theme().muted_foreground))
                     .child(
                         box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
                             .label(if pin_on { "Unpin from above the prompt" } else { "Pin above the prompt" })
                             .tooltip(crate::start::tip(if pin_on { "Unpin from above the prompt" } else { "Pin above the prompt" }))
                             .test_id(&format!("term-pin-{}", c.name))
                             .on_press(move || crate::commands::toggle_pin(w, &pin_name))
-                            .child(icon(Lucide::Pin, size::ICON_SM).text_color(rgb(if pin_on { pal::ACCENT_TEXT.get() } else { pal::GHOST.get() }))),
+                            .child(icon(Lucide::Pin, size::ICON_SM).text_color(if pin_on { theme().primary_text() } else { theme().ghost() })),
                     )
-                    .child(mono(if c.key.is_empty() { String::new() } else { key_label(&c.key) }).text_xs().text_color(rgb(pal::MUTED.get()))),
+                    .child(mono(if c.key.is_empty() { String::new() } else { key_label(&c.key) }).text_xs().text_color(theme().muted_foreground)),
             );
         }
     }
     if v.is_empty() {
-        list = list.child(ui("No command matches · /help lists them").p_2().text_color(rgb(pal::FAINT.get())));
+        list = list.child(ui("No command matches · /help lists them").p_2().text_color(theme().faint()));
     }
-    let hint = |s: &'static str| ui(s).text_xs().text_color(rgb(pal::FAINT.get()));
+    let hint = |s: &'static str| ui(s).text_xs().text_color(theme().faint());
     // A popup over the console, from just above the field.
     view()
         .absolute()
@@ -1424,8 +1432,8 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
         .w(px(SLASH_LIST_W))
         .rounded_lg()
         .border_1()
-        .border_color(rgb(pal::LINE.get()))
-        .bg(rgb(pal::BG.get()))
+        .border_color(theme().border)
+        .bg(theme().background)
         .test_id("term-slash")
         .child(scroll().max_h(px(SLASH_LIST_MAX_H)).child(list))
         .child(
@@ -1437,13 +1445,13 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
             .pb_1()
             .mt_1()
             .border_t(px(1.0))
-            .border_color(rgb(pal::LINE_SOFT.get()))
+            .border_color(theme().line_soft())
             .child(hint("↑↓ choose"))
             .child(hint("Tab complete"))
             .child(hint("Enter run"))
             .child(spacer())
-            .child(ui(format!("Pin to keep a command above the prompt · runs on {}", server(w).map_or("no Device".to_string(), |d| d.name))).text_xs().text_color(rgb(pal::FAINT.get())))
-            .child(ui("Manage commands…").text_xs().text_color(rgb(pal::ACCENT.get())).cursor_pointer().test_id("term-manage").on_press(move || crate::commands::show_dock(w))),
+            .child(ui(format!("Pin to keep a command above the prompt · runs on {}", server(w).map_or("no Device".to_string(), |d| d.name))).text_xs().text_color(theme().faint()))
+            .child(ui("Manage commands…").text_xs().text_color(theme().primary).cursor_pointer().test_id("term-manage").on_press(move || crate::commands::show_dock(w))),
         )
 }
 
@@ -1476,21 +1484,21 @@ fn pins_row(w: Ws) -> View {
             .px_2()
             .rounded_full()
             .border_1()
-            .border_color(rgb(pal::LINE.get()))
-            .bg(rgb(pal::DOCK.get()))
+            .border_color(theme().border)
+            .bg(theme().sidebar)
             .tooltip(crate::start::tip(tip_text))
             .test_id(&format!("term-pinned-{}", c.name))
             .on_press(move || run_pinned(w, &run_c))
             .on_context_menu(move |e: &ContextMenuEvent| pin_menu(w, menu_c.clone(), e.page_position))
-            .child(mono(format!("/{}", c.name)).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::ACCENT_TEXT.get())));
+            .child(mono(format!("/{}", c.name)).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().primary_text()));
         if let Some(y) = &why {
             chip = chip.label(y.clone());
         }
         if !spec.is_empty() {
-            chip = chip.child(mono(spec).text_xs().text_color(rgb(pal::FAINT.get())));
+            chip = chip.child(mono(spec).text_xs().text_color(theme().faint()));
         }
         if !c.key.is_empty() {
-            chip = chip.child(mono(key_label(&c.key)).text_xs().text_color(rgb(pal::MUTED.get())));
+            chip = chip.child(mono(key_label(&c.key)).text_xs().text_color(theme().muted_foreground));
         }
         row = row.child(chip);
     }
@@ -1500,7 +1508,7 @@ fn pins_row(w: Ws) -> View {
             .tooltip(crate::start::tip("Commands dock"))
             .test_id("term-cmds-dock")
             .on_press(move || crate::commands::show_dock(w))
-            .child(icon(Lucide::ListVideo, size::ICON_SM).text_color(rgb(pal::MUTED.get()))),
+            .child(icon(Lucide::ListVideo, size::ICON_SM).text_color(theme().muted_foreground)),
     )
 }
 
@@ -1519,13 +1527,13 @@ fn prompt_row(w: Ws) -> View {
             mono(move || SharedString::from(prompt_text(w).0))
                 .flex_none()
                 .font_weight(FontWeight::BOLD)
-                .text_color(move || rgb(if prompt_text(w).1 { pal::FAINT.get() } else if t.q.with(|q| q.starts_with('!')) { pal::OK_TEXT.get() } else { pal::ACCENT_TEXT.get() }))
+                .text_color(move || if prompt_text(w).1 { theme().faint() } else if t.q.with(|q| q.starts_with('!')) { theme().ok_text() } else { theme().primary_text() })
                 // The shell's whole folder (the prompt may cut it), else the Device.
                 .tooltip(
-                    view().px_2().py_1().rounded_md().bg(rgb(pal::FG.get())).child(
+                    view().px_2().py_1().rounded_md().bg(theme().foreground).child(
                         ui(move || SharedString::from(prompt_tip(w).or_else(|| device_name(w).map(|n| format!("Runs on {n}"))).unwrap_or_default()))
                             .text_xs()
-                            .text_color(rgb(pal::BG.get())),
+                            .text_color(theme().background),
                     ),
                 )
                 .test_id("term-prompt"),
@@ -1563,7 +1571,7 @@ fn prompt_row(w: Ws) -> View {
                         })
                     })
                     .text_xs()
-                    .text_color(rgb(pal::FAINT.get())),
+                    .text_color(theme().faint()),
                 )
                 .child(when(move || t.busy.get(), move || stop_button(w))),
         )
@@ -1598,14 +1606,14 @@ fn confirm_row(w: Ws, line: String) -> View {
             .px_2p5()
             .rounded_md()
             .border_1()
-            .border_color(rgb(if primary { pal::ACCENT.get() } else { pal::LINE.get() }))
-            .bg(rgb(if primary { pal::ACCENT.get() } else { pal::BG.get() }))
+            .border_color(if primary { theme().primary } else { theme().border })
+            .bg(if primary { theme().primary } else { theme().background })
             .items_center()
             .justify_center()
             .cursor_pointer()
             .test_id(id)
             .on_press(move || press(w))
-            .child(ui(label).text_xs().font_weight(FontWeight::MEDIUM).text_color(rgb(if primary { pal::BG.get() } else { pal::FG2.get() })))
+            .child(ui(label).text_xs().font_weight(FontWeight::MEDIUM).text_color(if primary { theme().background } else { theme().fg_2() }))
     };
     view()
         .h(px(PROMPT_H))
@@ -1614,18 +1622,18 @@ fn confirm_row(w: Ws, line: String) -> View {
         .gap_2()
         .pl_3p5()
         .pr_2p5()
-        .bg(rgb(pal::ACCENT_WASH.get()))
+        .bg(theme().primary_wash())
         .label("Run this command?")
         .test_id("term-confirm")
         .focusable(false)
         .on_press(move || t.ask_run.focus())
         .child(ui("Run").flex_none().font_weight(FontWeight::MEDIUM))
-        .child(mono(line).min_w(px(0.0)).truncate().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::ACCENT_TEXT.get())))
+        .child(mono(line).min_w(px(0.0)).truncate().font_weight(FontWeight::SEMIBOLD).text_color(theme().primary_text()))
         .child(ui(on).flex_none().font_weight(FontWeight::MEDIUM))
         // Why it asks and what runs: what is left of the row, cut at its end.
-        .child(ui(why).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(pal::MUTED.get())).test_id("term-confirm-why"))
+        .child(ui(why).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().muted_foreground).test_id("term-confirm-why"))
         // Whether Enter and Esc answer it now; before the buttons, so they hold still.
-        .child(ui(move || SharedString::from(if t.ask_focused.get() { "Enter runs · Esc cancels" } else { "Waiting for an answer" })).flex_none().text_xs().text_color(rgb(pal::FAINT.get())).test_id("term-confirm-hint"))
+        .child(ui(move || SharedString::from(if t.ask_focused.get() { "Enter runs · Esc cancels" } else { "Waiting for an answer" })).flex_none().text_xs().text_color(theme().faint()).test_id("term-confirm-hint"))
         .child(
             button("Run", "term-confirm-run", true, confirmed)
                 .focusable(true)
@@ -1650,14 +1658,14 @@ fn which_row(w: Ws, line: String) -> View {
             .px_2p5()
             .rounded_md()
             .border_1()
-            .border_color(rgb(if primary { pal::ACCENT.get() } else { pal::LINE.get() }))
-            .bg(rgb(if primary { pal::ACCENT.get() } else { pal::BG.get() }))
+            .border_color(if primary { theme().primary } else { theme().border })
+            .bg(if primary { theme().primary } else { theme().background })
             .items_center()
             .justify_center()
             .cursor_pointer()
             .test_id(&id)
             .on_press(move || press())
-            .child(ui(label).text_xs().font_weight(FontWeight::MEDIUM).text_color(rgb(if primary { pal::BG.get() } else { pal::FG2.get() })))
+            .child(ui(label).text_xs().font_weight(FontWeight::MEDIUM).text_color(if primary { theme().background } else { theme().fg_2() }))
     };
     let mut row = view()
         .h(px(PROMPT_H))
@@ -1666,11 +1674,11 @@ fn which_row(w: Ws, line: String) -> View {
         .gap_2()
         .pl_3p5()
         .pr_2p5()
-        .bg(rgb(pal::ACCENT_WASH.get()))
+        .bg(theme().primary_wash())
         .label("Run on which Device?")
         .test_id("term-which")
         .child(ui("Run").flex_none().font_weight(FontWeight::MEDIUM))
-        .child(mono(line).min_w(px(0.0)).truncate().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::ACCENT_TEXT.get())))
+        .child(mono(line).min_w(px(0.0)).truncate().font_weight(FontWeight::SEMIBOLD).text_color(theme().primary_text()))
         .child(ui("on which Device?").flex_none().font_weight(FontWeight::MEDIUM))
         .child(spacer());
     for d in devices {
@@ -1709,7 +1717,7 @@ pub fn body(w: Ws) -> View {
     let body = view()
         .flex_1()
         .min_h(px(0.0))
-        .bg(rgb(pal::CONSOLE.get()))
+        .bg(theme().console())
         .selectable(true)
         .on_text_selection_change(move |e: &TextSelectionEvent| t.selected.set(e.text.to_string()))
         .on_context_menu(move |e: &ContextMenuEvent| console_menu(w, e.page_position))
@@ -1722,8 +1730,8 @@ pub fn body(w: Ws) -> View {
         .flex_none()
         .relative()
         .border_t(px(1.0))
-        .border_color(rgb(pal::CELL_LINE.get()))
-        .bg(rgb(pal::BG.get()))
+        .border_color(theme().cell_line())
+        .bg(theme().background)
         .child(dynamic(move || pins_row(w)))
         // The prompt, or in its place "Run /restart on prod-2?" (the same height: nothing moves).
         .child(dynamic(move || match (choosing.get(), asking.get()) {
@@ -1769,7 +1777,7 @@ pub fn body(w: Ws) -> View {
         on_key_with("escape", KeyOptions::default(), move |_| cancelled(w));
         view()
     });
-    view().flex_1().min_h(px(0.0)).bg(rgb(pal::BG.get())).test_id("terminal").child(keys).child(comp_keys).child(stop_keys).child(ask_keys).child(body).child(field)
+    view().flex_1().min_h(px(0.0)).bg(theme().background).test_id("terminal").child(keys).child(comp_keys).child(stop_keys).child(ask_keys).child(body).child(field)
 }
 
 // ----- Settings › Terminal commands -----------------------------------------------
@@ -1787,35 +1795,35 @@ pub fn settings_page(w: Ws) -> View {
             .p_4()
             .rounded_lg()
             .border_1()
-            .border_color(rgb(pal::CELL_LINE.get()))
-            .bg(rgb(pal::DOCK.get()))
+            .border_color(theme().cell_line())
+            .bg(theme().sidebar)
             .test_id("set-term-card")
             .child(
                 view()
                     .flex_1()
                     .min_w(px(0.0))
                     .child(ui("Terminal Commands have their own dock").text_sm().font_weight(FontWeight::MEDIUM))
-                    .child(ui("Run, pin and share them from the Commands dock; ✎ on a command edits it in a tab. Their shortcuts are in Keymap.").whitespace_normal().mt_1().text_xs().text_color(rgb(pal::FAINT.get()))),
+                    .child(ui("Run, pin and share them from the Commands dock; ✎ on a command edits it in a tab. Their shortcuts are in Keymap.").whitespace_normal().mt_1().text_xs().text_color(theme().faint())),
             )
             .child(
                 view()
                     .h(px(size::SMALL_BAR_H))
                     .px_3()
                     .rounded_md()
-                    .bg(rgb(pal::ACCENT.get()))
+                    .bg(theme().primary)
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
                     .test_id("set-term-open-dock")
                     .on_press(move || crate::commands::show_dock(w))
-                    .child(ui("Open the Commands dock").font_weight(FontWeight::MEDIUM).text_color(rgb(pal::BG.get()))),
+                    .child(ui("Open the Commands dock").font_weight(FontWeight::MEDIUM).text_color(theme().background)),
             ),
     );
     if let Some(p) = l.project.clone() {
-        out = out.child(ui("Open .logviewer/commands.toml").mt_2p5().text_xs().text_color(rgb(pal::ACCENT.get())).cursor_pointer().test_id("set-term-open").on_press(move || open_file(w, p.clone())));
+        out = out.child(ui("Open .logviewer/commands.toml").mt_2p5().text_xs().text_color(theme().primary).cursor_pointer().test_id("set-term-open").on_press(move || open_file(w, p.clone())));
     }
     for e in &l.errors {
-        out = out.child(ui(e.clone()).whitespace_normal().mt_1p5().text_xs().text_color(rgb(pal::ERROR.get())));
+        out = out.child(ui(e.clone()).whitespace_normal().mt_1p5().text_xs().text_color(theme().destructive));
     }
     out
 }

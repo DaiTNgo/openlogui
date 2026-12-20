@@ -12,8 +12,11 @@ use super::FormError;
 use super::settings::{self, ADDING, draft, edit};
 use crate::device::{Device, Invalid, Kind, SignIn, Store};
 use crate::kit::*;
+use nsh_base::theme;
+use crate::tokens;
 use crate::state::*;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 
 /// The key of the new Jump Server's draft in `w.dev.drafts`. No saved Device can have it (a name
 /// starting with a control character), nor the Add Device dialog ([`ADDING`] is empty).
@@ -94,7 +97,7 @@ fn body(w: Ws, target: &str) -> View {
                 (s.label().to_string(), on, format!("set-newjump-signin-{}", s.label().to_lowercase().replace(' ', "-")), Box::new(move || edit(w, KEY, |d| d.sign_in = s)) as Box<dyn Fn()>)
             })
             .collect();
-        let mut v = view().gap_1p5().child(ui("Sign in").text_xs().text_color(rgb(pal::MUTED.get()))).child(settings::segments(ways));
+        let mut v = view().gap_1p5().child(ui("Sign in").text_xs().text_color(theme().muted_foreground)).child(settings::segments(ways));
         if way.get() == Some(SignIn::Key) {
             let key = settings::field_hint(w, KEY, "Key file", "set-newjump-key", true, "~/.ssh/id_ed25519", |d| d.key_path.clone(), |d, s| d.key_path = s.to_string());
             v = v.child(super::ssh_fill::key_row_in(w, KEY, "set-newjump", key));
@@ -111,9 +114,9 @@ fn body(w: Ws, target: &str) -> View {
                 .gap_2()
                 .rounded_lg()
                 .border_1()
-                .border_color(rgb(pal::LINE.get()))
+                .border_color(theme().border)
                 .test_id("set-newjump")
-                .child(ui("New Jump Server").font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
+                .child(ui("New Jump Server").font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
                 .child(
                     view()
                         .flex_row()
@@ -130,10 +133,10 @@ fn body(w: Ws, target: &str) -> View {
                 )
                 .child(dynamic(ways))
                 .child(dynamic(move || match err.get() {
-                    Some(text_) => view().test_id("set-newjump-error").child(text(text_).font_family(SANS).text_xs().text_color(rgb(pal::ERROR.get()))),
+                    Some(text_) => view().test_id("set-newjump-error").child(text(text_).font_family(sans()).text_xs().text_color(theme().destructive)),
                     None => view(),
                 }))
-                .child(text("Saved as its own Device, like any other; it is this Device's Jump Server once you have saved this form.").font_family(SANS).text_xs().text_color(rgb(pal::HINT.get())))
+                .child(text("Saved as its own Device, like any other; it is this Device's Jump Server once you have saved this form.").font_family(sans()).text_xs().text_color(theme().hint()))
                 .child(
                     view()
                         .flex_row()

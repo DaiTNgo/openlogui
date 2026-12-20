@@ -234,7 +234,7 @@ the shown tab's value only (`ViewState::capture`/`apply` on a tab switch).
   window's `w.fh.rules`; an Agent Tab's: its state's effective list, tracking
   `w.groups.templates` and the Theme). A change to the Template library:
   call `w.agent_templates_changed(deleted)` so Agent Tabs follow it.
-- Group colours: `agent_group::group_colors()` (see its comment).
+- Group colours: `agent_group::group_colors(&Palette)` (see its comment).
 
 ## Commands on a `Ctx` (tasks 4.1, 4.3, 4.4, 4.6–4.8)
 

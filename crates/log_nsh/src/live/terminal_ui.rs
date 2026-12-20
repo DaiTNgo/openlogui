@@ -15,11 +15,14 @@
 use nsh_icon_lucide::Lucide;
 use super::terminal as logic;
 use crate::kit::*;
+use nsh_base::theme;
+use crate::tokens;
 use crate::state::*;
 use log_core::terminal::keys::SshTarget;
 use log_core::terminal::{DisplayCursor, Phase, TerminalState};
 use nsh_base::{Terminal, TerminalApi, TerminalEvent, TerminalProps};
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
@@ -173,18 +176,18 @@ pub fn button(w: Ws) -> View {
             .bg(move || {
                 if alert.get() {
                     // Waiting for input: amber and still with Reduce Motion, else blinking.
-                    if amber(true, t.blink.get(), reduce_motion()) { rgb(pal::WARN_SOFT.get()) } else { no_ground() }
+                    if amber(true, t.blink.get(), reduce_motion()) { theme().warn_soft() } else { no_ground() }
                 } else {
                     soft_ground(t.open.get())
                 }
             })
-            .hover(|s| s.bg(rgb(pal::HOVER.get())))
+            .hover(|s| s.bg(theme().accent))
             .label("Terminal — type commands here; their output is this Log Space")
             .test_id("live-terminal")
             .element_ref(&t.anchor)
             .on_press(move || press_button(w))
-            .child(icon(Lucide::Terminal, size::ICON).text_color(rgb(pal::MUTED.get())))
-            .child(ui("Terminal").text_xs().text_color(rgb(pal::FG2.get())))
+            .child(icon(Lucide::Terminal, size::ICON).text_color(theme().muted_foreground))
+            .child(ui("Terminal").text_xs().text_color(theme().fg_2()))
     }))
     .child(panel_holder(w))
 }
@@ -248,8 +251,8 @@ fn panel_holder(w: Ws) -> View {
                     .gap_1()
                     .rounded_lg()
                     .border_1()
-                    .border_color(rgb(pal::LINE.get()))
-                    .bg(rgb(pal::BG.get()))
+                    .border_color(theme().border)
+                    .bg(theme().background)
                     .test_id("log-terminal")
                     .child(panel(w)),
             )
@@ -319,9 +322,9 @@ fn screen(w: Ws, id: u64) -> View {
         });
     }
     // The cursor in the palette's text color, as the Device tab's Shell has.
-    let cursor_style = nsh_core::element::Style::from(nsh_core::element::StyleRefinement::default().bg(rgba((pal::FG.get() << 8) | 0x99)));
+    let cursor_style = nsh_core::element::Style::from(nsh_core::element::StyleRefinement::default().bg(theme().foreground.opacity(0x99 as f32 / 255.0)));
     let term = Terminal::element(TerminalProps {
-        font_family: Some(SharedString::from(MONO)).into(),
+        font_family: Some(mono_stack()).into(),
         font_size: Points(font::TEXT_XS).into(),
         line_height: Points(LINE_H).into(),
         cursor_style: cursor_style.into(),
@@ -338,7 +341,7 @@ fn screen(w: Ws, id: u64) -> View {
         .px_1p5()
         .py_1()
         .rounded_md()
-        .bg(rgb(pal::CHROME.get()))
+        .bg(theme().muted)
         .label("Log Terminal — keys go to the shell; what a command prints is this Log Space")
         .test_id("log-terminal-screen")
         .child(term.flex_1())
@@ -354,9 +357,9 @@ fn body(w: Ws) -> View {
     // Nothing to say (an idle shell, no greeting): no row, so the panel is no taller than its screen.
     if !status.is_empty() || !state.pending.is_empty() || running {
         let mut row = view().flex_row().items_center().gap_2().min_h(px(ROW_H)).px_1p5();
-        row = row.child(ui(status).flex_1().truncate().text_xs().text_color(rgb(pal::MUTED.get())).test_id("log-terminal-status"));
+        row = row.child(ui(status).flex_1().truncate().text_xs().text_color(theme().muted_foreground).test_id("log-terminal-status"));
         if !state.pending.is_empty() {
-            row = row.child(mono(state.pending.clone()).text_xs().text_color(rgb(pal::WARN_TEXT.get())).test_id("log-terminal-pending"));
+            row = row.child(mono(state.pending.clone()).text_xs().text_color(theme().warn_text()).test_id("log-terminal-pending"));
         }
         // Stop: ⌃C, and the program is killed if it stays (vim and other full-screen programs do not leave on ⌃C).
         if running {
@@ -365,7 +368,7 @@ fn body(w: Ws) -> View {
         v = v.child(row);
     }
     if let Some(note) = note_text(&state) {
-        v = v.child(ui(note).text_xs().text_color(rgb(pal::HINT.get())).px_1p5().test_id("log-terminal-note"));
+        v = v.child(ui(note).text_xs().text_color(theme().hint()).px_1p5().test_id("log-terminal-note"));
     }
     if let Some(target) = t.ssh_hint.get() {
         v = v.child(ssh_chip(w, target));
@@ -386,12 +389,12 @@ fn ssh_chip(w: Ws, target: SshTarget) -> View {
                 .px_2()
                 .rounded_full()
                 .border_1()
-                .border_color(rgb(pal::ACCENT_BORDER.get()))
-                .bg(rgb(pal::ACCENT_SOFT.get()))
+                .border_color(theme().primary_border())
+                .bg(theme().primary_soft())
                 .tooltip(crate::start::tip("An SSH Device reads files with history, reconnects, and has its own Terminal"))
                 .test_id("log-terminal-ssh-hint")
                 .on_press(move || logic::save_ssh(w))
-                .child(ui(format!("Save {host} as an SSH Device")).text_xs().text_color(rgb(pal::ACCENT_TEXT.get()))),
+                .child(ui(format!("Save {host} as an SSH Device")).text_xs().text_color(theme().primary_text())),
         )
         // × : not now (it is offered once per host).
         .child(
@@ -399,7 +402,7 @@ fn ssh_chip(w: Ws, target: SshTarget) -> View {
                 .label("Dismiss")
                 .test_id("log-terminal-ssh-dismiss")
                 .on_press(move || logic::dismiss_ssh(w))
-                .child(icon(Lucide::X, size::ICON_XS).text_color(rgb(pal::MUTED.get()))),
+                .child(icon(Lucide::X, size::ICON_XS).text_color(theme().muted_foreground)),
         )
 }
 
