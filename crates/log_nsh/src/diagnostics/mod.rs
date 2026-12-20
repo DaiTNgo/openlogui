@@ -27,15 +27,15 @@ pub(crate) mod perf_monitor;
 pub mod probe;
 
 use nsh_base::theme;
-use crate::activity::Crumb;
-use crate::cmd_args::{Arg, ArgKind};
-use crate::cmd_ctx::Ctx;
+use crate::diagnostics::activity::Crumb;
+use crate::palette::args::{Arg, ArgKind};
+use crate::palette::ctx::Ctx;
 use crate::kit::*;
 use crate::mcp::logbuf;
-use crate::saved::SpaceKind;
-use crate::state::Ws;
+use crate::spaces::entry::SpaceKind;
+use crate::ws::Ws;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use serde_json::{Value, json};
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -391,7 +391,7 @@ pub fn report(f: &Facts, full_paths: bool) -> String {
         }
     }
     let _ = writeln!(o);
-    let _ = writeln!(o, "== Recent activity (last {} breadcrumbs: names and counts only) ==", crate::activity::CAPACITY);
+    let _ = writeln!(o, "== Recent activity (last {} breadcrumbs: names and counts only) ==", crate::diagnostics::activity::CAPACITY);
     if f.activity.is_empty() {
         let _ = writeln!(o, "none noted since launch");
     }
@@ -466,7 +466,7 @@ pub fn gather(w: Ws) -> Facts {
         tabs.push(TabInfo { kind, files, rows: space.as_ref().map(|sp| sp.len()), bytes, loaded: space.is_some(), active, format, live });
     }
 
-    let devices = crate::device::Store::load().devices();
+    let devices = log_core::device::Store::load().devices();
     let mut redact: Vec<String> = Vec::new();
     for d in &devices {
         redact.extend([d.host.clone(), d.user.clone(), d.name.clone(), d.adb_serial.clone(), d.serial_port.clone()]);
@@ -485,7 +485,7 @@ pub fn gather(w: Ws) -> Facts {
         devices: devices.len(),
         changed: w.set.prefs.with_untracked(|p| p.changed()),
         fps,
-        activity: crate::activity::snapshot(),
+        activity: crate::diagnostics::activity::snapshot(),
         log,
         redact,
     }
@@ -507,7 +507,7 @@ pub fn save(w: Ws) {
 fn save_cmd(cx: &Ctx) -> Result<Value, String> {
     let w = cx.w;
     let Some(typed) = cx.text("path") else {
-        crate::activity::record("save-diagnostics", "asked".to_string());
+        crate::diagnostics::activity::record("save-diagnostics", "asked".to_string());
         let cx = cx.clone();
         w.root.run(|| {
             spawn(async move {
@@ -518,7 +518,7 @@ fn save_cmd(cx: &Ctx) -> Result<Value, String> {
         });
         return Ok(Value::Null);
     };
-    let path = crate::picker::expand(typed.trim());
+    let path = crate::files::paths::expand(typed.trim());
     if path.is_dir() {
         return Err(format!("{} is a folder: give the file's path", path.display()));
     }
@@ -543,8 +543,8 @@ fn save_cmd(cx: &Ctx) -> Result<Value, String> {
 }
 
 /// The Palette's command.
-pub fn command() -> crate::palette_ui::Command {
-    crate::palette_ui::Command { asks: true, args: SAVE_ARGS, ..crate::palette_ui::Command::view("diagnostics.save", "Diagnostics", "Save Diagnostics…", save_cmd) }
+pub fn command() -> crate::palette::Command {
+    crate::palette::Command { asks: true, args: SAVE_ARGS, ..crate::palette::Command::view("diagnostics.save", "Diagnostics", "Save Diagnostics…", save_cmd) }
 }
 
 /// Under the rows of Appearance: the button, its tick, and what the file holds.
