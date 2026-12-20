@@ -210,6 +210,7 @@ pub(crate) struct QueryField {
     pub loading_id: &'static str,
 }
 
+/// Kept beside `kit::small_icon_btn`: a text glyph in the field's `BTN_SM` box with the plain HOVER (not the stronger in-row one).
 /// A button of a field that steps to the previous or the next one.
 fn arrow_btn(glyph: &'static str, label: String, id: &'static str, step: Rc<dyn Fn(bool)>, forward: bool) -> View {
     field_btn()
@@ -220,6 +221,7 @@ fn arrow_btn(glyph: &'static str, label: String, id: &'static str, step: Rc<dyn 
         .child(ui(glyph).text_color(theme().muted_foreground))
 }
 
+/// Kept: a toggle whose ground and text both follow `regex`, in the field box `field_btn` (like `kit::icon_btn`, but mono text).
 /// The `.*` button of a field: the whole text is one regex while it is on.
 fn regex_btn(regex: Signal<bool>, label: &'static str, id: &'static str) -> View {
     field_btn()

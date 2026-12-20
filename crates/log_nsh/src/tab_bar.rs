@@ -259,19 +259,7 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
 
 /// A tab's × box (`label` for screen readers), always there.
 fn close_box(label: &'static str, id: String, press: impl Fn() + 'static) -> View {
-    view()
-        .w(px(size::BADGE_H))
-        .h(px(size::BADGE_H))
-        .flex_none()
-        .rounded_md()
-        .items_center()
-        .justify_center()
-        .cursor_pointer()
-        .hover_in_hover_bg()
-        .label(label)
-        .test_id(&id)
-        .on_press(press)
-        .child(icon(Lucide::X, TAB_CLOSE_ICON).text_color(theme().faint()))
+    small_icon_btn(Lucide::X, size::BADGE_H, TAB_CLOSE_ICON, theme().faint(), label, id, press)
 }
 
 /// The tab `t` (at `i` in `Ws::tabs`), named `name`, showing (`on`) or

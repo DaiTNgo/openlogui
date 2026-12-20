@@ -318,6 +318,7 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
     m
 }
 
+/// Kept: a pressable pill with a border and a ticked state; `kit::chip` is a plain badge with no press, and `scope_ui::chip` only builds text.
 /// A Device chip of "Runs on": ticked, it is blue.
 pub(crate) fn chip(name: String, on: bool, tip_text: String, id: &str, press: impl Fn() + 'static) -> View {
     view()
@@ -409,14 +410,8 @@ fn whole(w: Ws, c: &TermCmd) -> TermCmd {
 }
 
 pub(crate) fn small_btn(path: nsh_icon::Icon, label: &'static str, id: &str, color: AdaptiveColor, press: impl Fn() + 'static) -> View {
-    // Mostly inside a row that shows HOVER: its own hover is the stronger one.
-    inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
-        .flex_none()
-        .label(label)
-        .tooltip(tip(label.to_string()))
-        .test_id(id)
-        .on_press(press)
-        .child(icon(path, BTN_ICON).text_color(color))
+    // Mostly inside a row that shows HOVER: its own hover is the stronger one (`kit::small_icon_btn`).
+    small_icon_btn(path, size::BTN_XS, BTN_ICON, color, label, id, press).tooltip(tip(label.to_string()))
 }
 
 /// A command's menu: Pin / Unpin, Move to another Set…, Delete (a click edits it).
