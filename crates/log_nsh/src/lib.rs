@@ -162,7 +162,8 @@ mod warm;
 pub use crate::grid::ROW_H;
 pub use crate::state::{Cols, SharedSpace};
 
-use crate::kit::{pal, size};
+use crate::kit::size;
+use crate::tokens::{c, cr};
 use crate::state::Ws;
 use nsh_core::desktop::{TitleBarOptions, TitleBarStyle, WindowAttributes};
 use nsh_core::element::desktop::window as app_window;
@@ -309,7 +310,7 @@ pub fn App() -> impl IntoElement {
                                 view()
                                     .h_full()
                                     .flex_none()
-                                    .child(view().h(px(size::COL_HEADER_H)).flex_none().bg(rgb(pal::DOCK.get())).border_b(px(1.0)).border_color(rgb(pal::LINE.get())))
+                                    .child(view().h(px(size::COL_HEADER_H)).flex_none().bg(rgb(c!(DOCK))).border_b(px(1.0)).border_color(rgb(c!(LINE))))
                                     .child(ruler_lens::Lens::new().attach(w, view().flex_1().min_h(px(0.0)).relative().child(grid::ruler(w)).child(grid::bar(w.list, nsh_core::geometry::Axis::Vertical, "vbar", "Scroll lines")).child(grid::ruler_marker_hits(w)))),
                             ),
                     )
@@ -338,8 +339,8 @@ pub fn App() -> impl IntoElement {
         view()
             .flex_1()
             .relative()
-            .bg(rgb(pal::BG.get()))
-            .text_color(rgb(pal::FG.get()))
+            .bg(rgb(c!(BG)))
+            .text_color(rgb(c!(FG)))
             .child(title::title(w))
             .child(
                 view()
@@ -388,13 +389,10 @@ pub fn App() -> impl IntoElement {
             .flex_1()
             .relative()
             // The text of the overlays outside `main` (the Command Palette, the theme list).
-            .text_color(move || {
-                w.theme.generation.get();
-                rgb(pal::FG.get())
-            })
+            .text_color(move || rgb(cr!(FG)))
             .child(dynamic(move || {
-                w.theme.generation.get();
-                // `set_tokens` or an appearance flip alone rebuilds the window (`generation` goes with ticket 16).
+                // `set_tokens` or an appearance flip rebuilds the window; a Data Font change has its own signal.
+                w.theme.font_generation.get();
                 tokens::track();
                 if proto::mode() == proto::Mode::Step1 {
                     tokens();
