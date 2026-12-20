@@ -15,7 +15,8 @@
 //! Chain are one block, and move together).
 
 use crate::colors;
-use crate::tokens::{c, cr};
+use nsh_base::theme;
+use crate::tokens::{app, c};
 use crate::actions::Target;
 use crate::kit::*;
 use crate::start::tip;
@@ -91,11 +92,11 @@ fn space_preview(glyph: &'static str, name: String) -> View {
         .px_2()
         .rounded_md()
         .border_1()
-        .border_color(rgb(c!(ACCENT)))
-        .bg(rgb(c!(BG)))
+        .border_color(theme().primary)
+        .bg(theme().background)
         .test_id("space-drag-preview")
-        .child(icon(glyph, size::ICON).text_color(rgb(c!(ACCENT))))
-        .child(ui(name).max_w(px(NAME_MAX_W)).truncate().text_color(rgb(c!(FG))))
+        .child(icon(glyph, size::ICON).text_color(theme().primary))
+        .child(ui(name).max_w(px(NAME_MAX_W)).truncate().text_color(theme().foreground))
 }
 
 /// The end of a row: the green dot of a connected Live Log Space (`dot`, its
@@ -117,7 +118,7 @@ fn more(w: Ws, key: (u64, Option<usize>), t: Target, dot_id: Option<String>) -> 
             .label("Log Space actions")
             .test_id(&format!("row-more-{}-{}", key.0, key.1.map_or("space".to_string(), |i| i.to_string())))
             .on_press(move || w.popup_actions(t))
-            .child(more_dots(size::ICON).text_color(rgb(c!(FG2))))
+            .child(more_dots(size::ICON).text_color(app("fg-2")))
     })
 }
 
@@ -127,7 +128,7 @@ fn more(w: Ws, key: (u64, Option<usize>), t: Target, dot_id: Option<String>) -> 
 fn row_ground(row: View, on: bool) -> View {
     let row = row.mx_1().rounded_md();
     if on {
-        row.bg(rgb(c!(ACCENT_SOFT)))
+        row.bg(app("primary-soft"))
     } else {
         row.hover_bg()
     }
@@ -275,7 +276,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
     let v = view().py_1().test_id("sidebar");
     let (rows, shown) = match tree {
         Tree::Empty(msg) => {
-            return v.child(text(msg).font_family(SANS).text_xs().line_height(px(NOTE_LINE_H)).text_color(rgb(c!(FAINT))).px_3p5().pt_2p5().test_id("spaces-empty"));
+            return v.child(text(msg).font_family(SANS).text_xs().line_height(px(NOTE_LINE_H)).text_color(app("faint")).px_3p5().pt_2p5().test_id("spaces-empty"));
         }
         Tree::Rows(rows, shown) => (rows, shown),
     };
@@ -306,7 +307,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                     }
                     sb.collapsed.set(c);
                 })
-                .child(icon(if open { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_XS).text_color(rgb(c!(MUTED))))
+                .child(icon(if open { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_XS).text_color(theme().muted_foreground))
         } else {
             view().w(px(size::ICON_LG)).flex_none()
         };
@@ -432,7 +433,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                         move || sb.file_over.get().is_some_and(|(s, f, _)| s == id && f == i),
                         move || {
                             let below = sb.file_over.get().is_some_and(|(_, _, b)| b);
-                            let line = view().absolute().left_1().right_1().h_0p5().bg(rgb(c!(ACCENT))).test_id(&format!("space-{id}-file-drop-{i}"));
+                            let line = view().absolute().left_1().right_1().h_0p5().bg(theme().primary).test_id(&format!("space-{id}-file-drop-{i}"));
                             if below { line.bottom(px(0.0)) } else { line.top(px(0.0)) }
                         },
                     ));
@@ -445,7 +446,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                             .label("Most lines of this file do not match the Log Space's Log Format")
                             .tooltip(tip("Most lines of this file do not match the Log Space's Log Format".to_string()))
                             .test_id(&format!("mismatch-{id}-{i}"))
-                            .child(ui("⚠").text_xs().text_color(rgb(c!(WARN_TEXT)))),
+                            .child(ui("⚠").text_xs().text_color(app("warn-text"))),
                     )
                 } else {
                     file_row
@@ -464,7 +465,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                     .left_1()
                     .right_1()
                     .h_0p5()
-                    .bg(rgb(c!(ACCENT)))
+                    .bg(theme().primary)
                     .test_id(&format!("space-drop-{id}"));
                 if below { line.bottom(px(0.0)) } else { line.top(px(0.0)) }
             },
@@ -489,7 +490,7 @@ fn arrival_flag(id: u64, i: Option<usize>) -> View {
         .label("Arrival time")
         .tooltip(tip(ARRIVAL_TIP.to_string()))
         .test_id(&test_id)
-        .child(ui("Arrival time").text_xs().text_color(rgb(c!(FAINT))).italic())
+        .child(ui("Arrival time").text_xs().text_color(app("faint")).italic())
 }
 
 /// The mark of a Log Space an agent made, its name in the tooltip.
@@ -501,7 +502,7 @@ fn agent_mark(id: u64, agent: &str) -> View {
         .label(says.clone())
         .tooltip(tip(says))
         .test_id(&format!("space-{id}-agent"))
-        .child(icon(ic::AGENT, size::ICON_XS).text_color(rgb(c!(FAINT))))
+        .child(icon(ic::AGENT, size::ICON_XS).text_color(app("faint")))
 }
 
 /// Marks the Log Space `id` made by the agent `agent` (None: the user; kept
@@ -538,9 +539,9 @@ fn id_utf16(id: u64, file: Option<usize>) -> String {
 /// there (the row's tooltip says how to write it as UTF-8).
 fn row_of(glyph: &'static str, name: String, sub: String, on: bool, missing: Option<String>, utf16: Option<String>) -> View {
     let sub = match (missing, utf16) {
-        (Some(tid), _) => ui("Missing").flex_1().truncate().text_xs().text_color(rgb(c!(ERROR))).test_id(&tid),
-        (None, Some(tid)) => ui(log_core::index::encoding::UTF16_NOTICE).flex_1().truncate().text_xs().text_color(rgb(c!(WARN_TEXT))).test_id(&tid),
-        (None, None) => ui(sub).flex_1().truncate().text_xs().text_color(rgb(c!(GHOST))),
+        (Some(tid), _) => ui("Missing").flex_1().truncate().text_xs().text_color(theme().destructive).test_id(&tid),
+        (None, Some(tid)) => ui(log_core::index::encoding::UTF16_NOTICE).flex_1().truncate().text_xs().text_color(app("warn-text")).test_id(&tid),
+        (None, None) => ui(sub).flex_1().truncate().text_xs().text_color(app("ghost")),
     };
     view()
         .h(px(size::ROW_H))
@@ -549,8 +550,8 @@ fn row_of(glyph: &'static str, name: String, sub: String, on: bool, missing: Opt
         .gap_1p5()
         .pl_1()
         .pr_2()
-        .child(icon(glyph, size::ICON).text_color(rgb(if on { c!(ACCENT) } else { c!(MUTED) })))
-        .child(ui(name).max_w(px(NAME_MAX_W)).truncate().text_color(rgb(if on { c!(ACCENT) } else { c!(FG) })))
+        .child(icon(glyph, size::ICON).text_color(if on { theme().primary } else { theme().muted_foreground }))
+        .child(ui(name).max_w(px(NAME_MAX_W)).truncate().text_color(if on { theme().primary } else { theme().foreground }))
         .child(sub)
 }
 
@@ -567,14 +568,14 @@ pub fn left_dock(w: Ws) -> View {
     let head = move || {
         // The ▾: its menu floats under it, over the panel.
         let more = element_ref();
-        view().flex_none().px_2().pt_2().pb_1p5().border_b(px(1.0)).border_color(rgb(c!(LINE_SOFT))).child(
+        view().flex_none().px_2().pt_2().pb_1p5().border_b(px(1.0)).border_color(app("line-soft")).child(
         view()
             .h(px(size::SMALL_BAR_H))
             .flex_row()
             .rounded_md()
             .border_1()
-            .border_color(rgb(c!(ACCENT_BORDER)))
-            .bg(rgb(c!(BG)))
+            .border_color(app("primary-border"))
+            .bg(theme().background)
             .overflow_hidden()
             .child(
                 row_btn()
@@ -589,10 +590,10 @@ pub fn left_dock(w: Ws) -> View {
                             open_picker();
                         }
                     })
-                    .child(ui("+").text_sm().text_color(rgb(c!(ACCENT))))
-                    .child(ui(move || SharedString::from(if devices() { "Add Device" } else { "Open Files…" })).text_color(rgb(c!(ACCENT))).font_weight(FontWeight::MEDIUM))
+                    .child(ui("+").text_sm().text_color(theme().primary))
+                    .child(ui(move || SharedString::from(if devices() { "Add Device" } else { "Open Files…" })).text_color(theme().primary).font_weight(FontWeight::MEDIUM))
                     .child(spacer())
-                    .child(mono(move || SharedString::from(if devices() { String::new() } else { crate::palette_ui::key_label("mod+o") })).text_xs().text_color(rgb(c!(FAINT)))),
+                    .child(mono(move || SharedString::from(if devices() { String::new() } else { crate::palette_ui::key_label("mod+o") })).text_xs().text_color(app("faint"))),
             )
             // ▾ only on the Devices dock (Add Device, Import, Quick Connect): Open
             // Files has every way to open in its own dialog.
@@ -602,10 +603,10 @@ pub fn left_dock(w: Ws) -> View {
                     .items_center()
                     .justify_center()
                     .border_l(px(1.0))
-                    .border_color(rgb(c!(LINE)))
+                    .border_color(theme().border)
                     .cursor_pointer()
-                    .bg(move || if open_menu.get() { rgb(cr!(ACCENT_SOFT)) } else { no_ground() })
-                    .hover(move |s| s.bg(move || rgb(if open_menu.get() { colors::hovered(cr!(ACCENT_SOFT)) } else { cr!(HOVER) })))
+                    .bg(move || if open_menu.get() { app("primary-soft") } else { no_ground().into() })
+                    .hover(move |s| s.bg(move || if open_menu.get() { colors::hovered(app("primary-soft")) } else { theme().accent }))
                     .label("More ways to open logs")
                     .element_ref(&more)
                     .test_id("open-more")
@@ -614,7 +615,7 @@ pub fn left_dock(w: Ws) -> View {
                         w.dev.quick.set(None);
                         open_menu.set(!open_menu.get());
                     })
-                    .child(icon(ic::CHEV_DOWN, size::ICON_XS).text_color(rgb(c!(ACCENT))))
+                    .child(icon(ic::CHEV_DOWN, size::ICON_XS).text_color(theme().primary))
             })),
         )
         .child(when(devices, move || crate::devices::dock::add_menu(w, more)))
@@ -630,9 +631,9 @@ pub fn left_dock(w: Ws) -> View {
         .w(move || px(crate::bottom::dock_w(w, true)))
         .relative()
         .flex_none()
-        .bg(rgb(c!(DOCK)))
+        .bg(theme().sidebar)
         .border_r(px(1.0))
-        .border_color(rgb(c!(LINE)))
+        .border_color(theme().border)
         .test_id("left-dock")
         // The Commands dock has its own head (filter, + New command).
         .child(when(move || left.get() != Some(LeftPanel::Commands), head))
