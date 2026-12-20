@@ -19,13 +19,13 @@ pub(crate) mod time_band;
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
-use crate::layers::{Paint, render_layers};
+use crate::kit::text_layers::{Paint, render_layers};
 use crate::marks::{CellAt, FpTab};
-use crate::state::*;
-use crate::time_delta::{LOOK_BACK, Looked, Origin, Since, band, look};
+use crate::ws::*;
+use crate::inspector::time_band::{LOOK_BACK, Looked, Origin, Since, band, look};
 use nsh_core::element::ElementRef;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use std::ops::Range;
 use std::time::Duration;
 
@@ -128,18 +128,18 @@ pub fn body(w: Ws) -> View {
         let Some(sp) = w.file.get_untracked() else { return body };
         let pretty = pretty_on(w);
         let syntax = w.set.prefs.with(|p| p.switch("syntaxColor"));
-        let pal = crate::tokens::Palette::now();
+        let pal = crate::kit::tokens::Palette::now();
         let hl = w.search.found.with(|f| f.compiled.clone());
         let lines: Vec<String> = rows.iter().map(|&r| sp.space.raw(r).map(|(l, _)| l).unwrap_or_default()).collect();
-        let mut pieces: Vec<crate::pretty::Piece> = Vec::new();
+        let mut pieces: Vec<crate::inspector::pretty::Piece> = Vec::new();
         let mut refs = Vec::new();
         let multi = rows.len() > 1;
         let mut text_col = view().flex_1().min_w(px(0.0));
         let mut hits_k = 0usize;
         for (i, (&row, line)) in rows.iter().zip(&lines).enumerate() {
-            let shown = if pretty { crate::pretty::rows(line) } else { vec![crate::pretty::PrettyRow { range: 0..line.len(), depth: 0 }] };
+            let shown = if pretty { crate::inspector::pretty::rows(line) } else { vec![crate::inspector::pretty::PrettyRow { range: 0..line.len(), depth: 0 }] };
             let look = Look {
-                syn: if syntax { crate::file::spans_of(line, &pal).into_iter().map(|s| (s.start..s.end, s.color)).collect() } else { Vec::new() },
+                syn: if syntax { crate::files::reading::spans_of(line, &pal).into_iter().map(|s| (s.start..s.end, s.color)).collect() } else { Vec::new() },
                 paint: w.paint_of(row, line),
                 hits: hl.as_ref().map(|c| c.ranges(line).into_iter().map(|(a, b, k)| (a..b, crate::search::hit_bg(&pal, c.color(k), false))).collect()).unwrap_or_default(),
             };
@@ -148,7 +148,7 @@ pub fn body(w: Ws) -> View {
             refs.push((row, r));
             let mut texts = view().flex_1().min_w(px(0.0));
             for (k, p) in shown.iter().enumerate() {
-                pieces.push(crate::pretty::Piece { line: i, range: p.range.clone() });
+                pieces.push(crate::inspector::pretty::Piece { line: i, range: p.range.clone() });
                 // A Pretty line's rows are one line to a copy: nothing between them.
                 let t = piece(line, p.range.clone(), &look, &mut hits_k).continues_text(k > 0).whitespace_normal().test_id(&format!("inspector-piece-{}-{k}", row + 1));
                 texts = texts.child(view().pl(px(p.depth as f32 * INDENT)).child(t));
@@ -215,7 +215,7 @@ fn piece(line: &str, at: Range<usize>, look: &Look, k: &mut usize) -> Text {
 /// What the Inspector's selection reports, as text of its stored lines:
 /// within one line it can be painted; over two it is copied only. What ⌘C
 /// copies is always stored text, never the breaks or indent of Pretty.
-fn text_selected(w: Ws, rows: &[usize], lines: &[String], pieces: &[crate::pretty::Piece], text: &str, start: Option<u32>) {
+fn text_selected(w: Ws, rows: &[usize], lines: &[String], pieces: &[crate::inspector::pretty::Piece], text: &str, start: Option<u32>) {
     let mine = |s: &Option<(String, String)>| s.as_ref().is_some_and(|(f, _)| f.ends_with(":inspector"));
     if text.is_empty() {
         if w.marks.sel_text.with_untracked(mine) {
@@ -225,7 +225,7 @@ fn text_selected(w: Ws, rows: &[usize], lines: &[String], pieces: &[crate::prett
         return;
     }
     let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
-    match crate::pretty::picked(&refs, pieces, text, start) {
+    match crate::inspector::pretty::picked(&refs, pieces, text, start) {
         Some(p) if p.from.0 == p.to.0 => {
             let (l, at) = p.from;
             let start16 = lines[l][..at].encode_utf16().count() as u32;
