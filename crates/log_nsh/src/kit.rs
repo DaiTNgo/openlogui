@@ -134,134 +134,137 @@ pub(crate) mod pal {
     }
 }
 
-/// Icon paths of the design (16×16 viewBox, stroked).
-/// Every icon path of the app (16×16, stroked), one place, grouped by role.
+/// Every icon path of the app, one place, grouped by role. The paths are
+/// Lucide's (24×24 viewBox, stroke 2, round caps and joins; lucide-static
+/// 1.94.0, ISC, see `assets/ICONS.md`), flattened to one `d` string by
+/// `scripts/lucide_icons.py`, which owns the `// lucide: <name>` comments:
+/// re-run it instead of editing a path by hand.
 /// A path is drawn once: two names with one path are a mistake, except the
 /// pairs `registry_has_no_duplicate_paths` lists until their own pictures come.
 pub(crate) mod ic {
     // ── Objects ──
     /// Stacked sheets: a Log Space.
-    pub const SPACES: &str = "M5.5 2.5h8v8h-8z M2.5 5.5v8h8";
-    pub const FOLDER: &str = "M2 4.5h4.2l1.5 1.6H14v6.4H2z";
-    pub const FILE: &str = "M4 1.8h5.2L12 4.6v9.6H4z M9 1.8v3h3";
-    pub const DEVICES: &str = "M2.5 2.5h11v4.5h-11z M2.5 9h11v4.5h-11z M5 4.75h1 M5 11.25h1";
+    pub const SPACES: &str = "M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12 M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"; // lucide: layers
+    pub const FOLDER: &str = "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"; // lucide: folder
+    pub const FILE: &str = "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z M14 2v5a1 1 0 0 0 1 1h5"; // lucide: file
+    pub const DEVICES: &str = "M4 2h16a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-4a2 2 0 0 1 2 -2z M4 14h16a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-4a2 2 0 0 1 2 -2z M6 6L6.01 6 M6 18L6.01 18"; // lucide: server
     /// A monitor: this computer (no platform's logo).
-    pub const COMPUTER: &str = "M2.5 3h11v7.5h-11z M6 13.5h4 M8 10.5v3";
-    pub const STATIC: &str = "M2.5 3h11v3h-11z M3.5 6v7h9V6 M6.5 8.5h3";
+    pub const COMPUTER: &str = "M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2z M8 21L16 21 M12 17L12 21"; // lucide: monitor
+    pub const STATIC: &str = "M3 3h18a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1h-18a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1z M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8 M10 12h4"; // lucide: archive
     /// A four-point spark: made by an agent.
-    pub const AGENT: &str = "M8 2l1.4 4.6L14 8l-4.6 1.4L8 14l-1.4-4.6L2 8l4.6-1.4z";
+    pub const AGENT: &str = "M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z M20 2v4 M22 4h-4 M2 20a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z"; // lucide: sparkles
     /// An archive: a box with a zip seam.
-    pub const ZIP: &str = "M3 2h10v12H3z M8 2v2 M8 5v2 M8 8v2";
+    pub const ZIP: &str = "M13.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v11.5 M14 2v5a1 1 0 0 0 1 1h5 M8 12v-1 M8 18v-2 M8 7V6 M6 20a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z"; // lucide: file-archive
     /// A wildcard: several files at once.
-    pub const GLOB: &str = "M5.5 2.5l-1.5 11 M11.5 2.5l-1.5 11 M2.5 6h11 M2 10h11";
+    pub const GLOB: &str = "M12 5v14 M0 0m18.065 8.496-12.125 7 M0 0m5.94 8.504 12.125 7"; // lucide: asterisk
     /// A package: Install APK….
-    pub const INSTALL: &str = "M8 1.8l5.5 2.7v7L8 14.2l-5.5-2.7v-7z M2.5 4.5L8 7.2l5.5-2.7 M8 7.2v7";
+    pub const INSTALL: &str = "M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z M12 22V12 M3.29 7L12 12L20.71 7 M0 0m7.5 4.27 9 5.15"; // lucide: package
     /// A bug: Take bug report.
-    pub const BUG: &str = "M5.5 5.5a2.5 2.5 0 0 1 5 0v4.5a2.5 2.5 0 0 1-5 0z M5.5 7.5h-3 M10.5 7.5h3 M5.5 10.5L3 12 M10.5 10.5L13 12 M6 3.2L4.5 1.8 M10 3.2l1.5-1.4";
+    pub const BUG: &str = "M12 20v-9 M14 7a4 4 0 0 1 4 4v3a6 6 0 0 1-12 0v-3a4 4 0 0 1 4-4z M14.12 3.88 16 2 M21 21a4 4 0 0 0-3.81-4 M21 5a4 4 0 0 1-3.55 3.97 M22 13h-4 M3 21a4 4 0 0 1 3.81-4 M3 5a4 4 0 0 0 3.55 3.97 M6 13H2 M0 0m8 2 1.88 1.88 M9 7.13V6a3 3 0 1 1 6 0v1.13"; // lucide: bug
     /// A file with an arrow going in: drop files here.
-    pub const DROP_ICON: &str = "M4 1.8h5.2L12 4.6v9.6H4z M9 1.8v3h3 M8 7.5v4.5 M6 10l2 2 2-2";
+    pub const DROP_ICON: &str = "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z M14 2v5a1 1 0 0 0 1 1h5 M12 18v-6 M0 0m9 15 3 3 3-3"; // lucide: file-down
 
     // ── Connection kinds ──
-    /// A padlock: an SSH Device (the secure shell).
-    pub const SSH: &str = "M3 7.5h10v6.5H3z M5.5 7.5V5.5a2.5 2.5 0 0 1 5 0v2 M8 10v1.5";
-    pub const ADB: &str = "M4.5 1.5h7v13h-7z M7 12.5h2";
-    pub const SERIAL: &str = "M3 5h10v6H3z M5 5V3 M8 5V3 M11 5V3 M5 11v2 M8 11v2 M11 11v2";
-    pub const TELNET: &str = "M2 3h12v10H2z M4.5 6l2 2-2 2 M8 10.5h3.5";
-    /// A window with a title bar and its three dots.
-    pub const BROWSER: &str = "M2 3h12v10H2z M2 6h12 M4 4.5h.01 M6 4.5h.01";
+    /// A key: an SSH Device (the secure shell).
+    pub const SSH: &str = "M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z M16 7.5a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0z"; // lucide: key-round
+    pub const ADB: &str = "M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-16a2 2 0 0 1 2 -2z M12 18h.01"; // lucide: smartphone
+    pub const SERIAL: &str = "M17 19a1 1 0 0 1-1-1v-2a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a1 1 0 0 1-1 1z M17 21v-2 M19 14V6.5a1 1 0 0 0-7 0v11a1 1 0 0 1-7 0V10 M21 21v-2 M3 5V3 M4 10a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2a2 2 0 0 1-2 2z M7 5V3"; // lucide: cable
+    pub const TELNET: &str = "m7 11 2-2-2-2 M11 13h4 M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z"; // lucide: square-terminal
+    /// A globe: a Browser Device.
+    pub const BROWSER: &str = "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0z M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20 M2 12h20"; // lucide: globe
 
     // ── Docks, panels and views ──
     /// The Commands dock: a list with a play mark.
-    pub const COMMANDS: &str = "M2.5 4h6 M2.5 8h4 M2.5 12h6 M10 6l4 2.5-4 2.5z";
+    pub const COMMANDS: &str = "M21 5H3 M10 12H3 M10 19H3 M15 12.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997a1 1 0 0 1-1.517-.86z"; // lucide: list-video
     /// Three sliders: Options.
-    pub const OPTIONS: &str = "M2.5 4h11 M2.5 8h11 M2.5 12h11 M5 2.5v3 M10.5 6.5v3 M7 10.5v3";
-    /// A box with a search bar: the Command Palette (no key glyph, Windows too).
-    pub const PALETTE: &str = "M2 2.5h12v11H2z M4 4.5h8v2.5H4z M4 9.5h5";
-    /// Brackets around what stays in: the Scope panel.
-    pub const SCOPE: &str = "M5 3H3v10h2 M11 3h2v10h-2 M6.5 8h3";
-    pub const HIGHLIGHTS: &str = "M3 13h10 M5 10.5l5.5-7 2 1.5-5.5 7H5z";
-    pub const FILTER: &str = "M2 3h12l-4.5 5.5V13l-3-1.5V8.5z";
-    pub const COLUMNS: &str = "M2 3h12v10H2z M6 3v10 M10 3v10";
-    pub const RIGHT_DOCK: &str = "M2 3h12v10H2z M10 3v10";
+    pub const OPTIONS: &str = "M10 5H3 M12 19H3 M14 3v4 M16 17v4 M21 12h-9 M21 19h-5 M21 5h-7 M8 10v4 M8 12H3"; // lucide: sliders-horizontal
+    /// A magnifier over text lines: the Command Palette (no key glyph, Windows too).
+    pub const PALETTE: &str = "M21 5H3 M10 12H3 M10 19H3 M14 15a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z M0 0m21 19-1.9-1.9"; // lucide: text-search
+    /// Corner brackets round what stays in: the Scope panel.
+    pub const SCOPE: &str = "M3 7V5a2 2 0 0 1 2-2h2 M17 3h2a2 2 0 0 1 2 2v2 M21 17v2a2 2 0 0 1-2 2h-2 M7 21H5a2 2 0 0 1-2-2v-2"; // lucide: scan
+    pub const HIGHLIGHTS: &str = "m9 11-6 6v3h9l3-3 M0 0m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"; // lucide: highlighter
+    pub const FILTER: &str = "M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z"; // lucide: funnel
+    pub const COLUMNS: &str = "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z M9 3v18 M15 3v18"; // lucide: columns-3
+    pub const RIGHT_DOCK: &str = "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z M15 3v18"; // lucide: panel-right
     /// A box with a right strip holding two arrows: the Device tab's Files and Transfers dock.
-    pub const FILES_DOCK: &str = "M2 3h12v10H2z M10 3v10 M11.2 11V6 M10.2 7l1-1 1 1 M12.8 6v5 M11.8 10l1 1 1-1";
-    /// Two panes side by side (Compare).
-    pub const COMPARE: &str = "M2 3h5v10H2z M9 3h5v10H9z";
+    pub const FILES_DOCK: &str = "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z M15 3v18 M0 0m10 15-3-3 3-3"; // lucide: panel-right-open
+    /// Two nodes with a pair of arrows between them: Compare.
+    pub const COMPARE: &str = "M15 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z M3 6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z M13 6h3a2 2 0 0 1 2 2v7 M11 18H8a2 2 0 0 1-2-2V9"; // lucide: git-compare
     /// The Bottom View: a window with its lower part marked.
-    pub const BOTTOM_VIEW: &str = "M2 3h12v10H2z M2 9.5h12";
+    pub const BOTTOM_VIEW: &str = "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z M3 15h18"; // lucide: panel-bottom
     /// A prompt: a Terminal.
-    pub const TERMINAL: &str = "M3 4.5l3 3.5-3 3.5 M8 11.5h5";
-    /// A shell in a folder: Open in Shell.
-    pub const SHELL_HERE: &str = "M2 4.5h4.2l1.5 1.6H14v6.4H2z M5.5 8l1.75 1.25L5.5 10.5 M8.5 10.5h2.5";
+    pub const TERMINAL: &str = "M12 19h8 M0 0m4 17 6-6-6-6"; // lucide: terminal
+    /// An arrow going into a folder: Open in Shell.
+    pub const SHELL_HERE: &str = "M2 13h8 M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1 M0 0m7 16 3-3-3-3"; // lucide: folder-input
     /// A folder joined by a link to a prompt: Files follows the Shell's folder.
-    pub const FOLLOW_CWD: &str = "M2 2.5h3.5l1 1.2H10v3.8H2z M4 7.5v4.5h3 M8.5 10l2 2-2 2 M12 14h2.5";
+    pub const FOLLOW_CWD: &str = "M9 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v.5 M12 10v4h4 M0 0m12 14 1.535-1.605a5 5 0 0 1 8 1.5 M22 22v-4h-4 M0 0m22 18-1.535 1.605a5 5 0 0 1-8-1.5"; // lucide: folder-sync
     /// Curly braces: the pretty-printed view.
-    pub const PRETTY_ICON: &str = "M5.5 3H4v3.5L2.5 8 4 9.5V13h1.5 M10.5 3H12v3.5L13.5 8 12 9.5V13h-1.5";
+    pub const PRETTY_ICON: &str = "M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1 M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"; // lucide: braces
     /// Two panes: split the group.
-    pub const SPLIT_ICON: &str = "M6.5 3.5h7v9h-7z M1.5 8h7 M5.5 5.5L8.5 8l-3 2.5";
-    /// A tab leaving its group.
-    pub const DOCK_ICON: &str = "M2.5 4.5h8v8h-8z M5.5 4.5V2.5h8v8h-3";
+    pub const SPLIT_ICON: &str = "M12 2v20 M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3 M8 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3"; // lucide: square-split-horizontal
+    /// A window with a title bar: a tab leaving its group.
+    pub const DOCK_ICON: &str = "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2z M14 4v4 M18 4v4 M2 8h20"; // lucide: app-window
     /// A four-way move cross (it opens the Move/Split menu, it resizes nothing).
-    pub const PLACE_ICON: &str = "M8 2v12 M2 8h12 M6 4l2-2 2 2 M6 12l2 2 2-2 M4 6L2 8l2 2 M12 6l2 2-2 2";
-    pub const KEYBOARD: &str = "M1.5 4.5h13v7h-13z M4 7h1 M7 7h1 M10 7h1 M5 9.5h6";
+    pub const PLACE_ICON: &str = "M12 2v20 M0 0m15 19-3 3-3-3 M0 0m19 9 3 3-3 3 M2 12h20 M0 0m5 9-3 3 3 3 M0 0m9 5 3-3 3 3"; // lucide: move
+    pub const KEYBOARD: &str = "M10 8h.01 M12 12h.01 M14 8h.01 M16 12h.01 M18 8h.01 M6 8h.01 M7 16h10 M8 12h.01 M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2z"; // lucide: keyboard
 
     // ── Actions ──
-    pub const PIN: &str = "M10 2l4 4-2.5 1L9 9.5 9.5 13 3 6.5 6.5 7 9 4.5z M5.5 10.5L2 14";
-    pub const PEN: &str = "M10.5 2.5l3 3L6 13H3v-3z";
-    pub const GEAR: &str = "M8 5.7a2.3 2.3 0 1 1 0 4.6a2.3 2.3 0 0 1 0-4.6z M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4";
-    pub const SEARCH: &str = "M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 0 1 0-9z M10.3 10.3L14 14";
-    pub const PLUS: &str = "M8 3v10 M3 8h10";
-    pub const CLOSE: &str = "M3.5 3.5l9 9 M12.5 3.5l-9 9";
-    pub const COPY: &str = "M5.5 5.5h7v8h-7z M3.5 10.5v-8h7";
-    pub const CHECK: &str = "M3.5 8.5l3 3 6-7";
-    pub const DELETE: &str = "M3 4.5h10 M6 4.5V3h4v1.5 M4.5 4.5l.7 9h5.6l.7-9";
-    pub const REFRESH: &str = "M13 8a5 5 0 1 1-1.5-3.6 M13 2.5v3h-3";
-    pub const NEW_FOLDER: &str = "M2 4.5h4.2l1.5 1.6H14v6.4H2z M8 7.5v3.5 M6.25 9.25h3.5";
-    pub const NEW_FILE: &str = "M4 1.8h5.2L12 4.6v9.6H4z M9 1.8v3h3 M8 7.5v4.5 M5.75 9.75h4.5";
-    /// Arcs and a dot: Wi-Fi.
-    pub const WIFI: &str = "M2 6.5a8 8 0 0 1 12 0 M4.5 9a4.5 4.5 0 0 1 7 0 M8 12h.01";
-    pub const LINK: &str = "M6.5 9.5l3-3 M7 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1 M9 11.5l-1 1a2.5 2.5 0 0 1-3.5-3.5l1-1";
-    /// A tray open to the right with an arrow leaving to the side: Export…
-    pub const EXPORT_ICON: &str = "M9 3H3v10h6 M6 8h8 M11.5 5.5L14 8l-2.5 2.5";
-    pub const UPLOAD: &str = "M8 12V3 M4.5 6.5L8 3l3.5 3.5 M3 13.5h10";
-    pub const DOWNLOAD: &str = "M8 3v9 M4.5 8.5L8 12l3.5-3.5 M3 13.5h10";
-    pub const TRANSFERS: &str = "M5 13V3 M2.5 5.5L5 3l2.5 2.5 M11 3v10 M8.5 10.5L11 13l2.5-2.5";
+    pub const PIN: &str = "M12 17v5 M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"; // lucide: pin
+    pub const PEN: &str = "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z M0 0m15 5 4 4"; // lucide: pencil
+    pub const GEAR: &str = "M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915 M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z"; // lucide: settings
+    pub const SEARCH: &str = "m21 21-4.34-4.34 M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0z"; // lucide: search
+    pub const PLUS: &str = "M5 12h14 M12 5v14"; // lucide: plus
+    pub const CLOSE: &str = "M18 6 6 18 M0 0m6 6 12 12"; // lucide: x
+    pub const COPY: &str = "M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2z M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"; // lucide: copy
+    pub const CHECK: &str = "M20 6 9 17l-5-5"; // lucide: check
+    pub const DELETE: &str = "M10 11v6 M14 11v6 M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6 M3 6h18 M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"; // lucide: trash-2
+    pub const REFRESH: &str = "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8 M21 3v5h-5 M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16 M8 16H3v5"; // lucide: refresh-cw
+    pub const NEW_FOLDER: &str = "M12 10v6 M9 13h6 M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"; // lucide: folder-plus
+    pub const NEW_FILE: &str = "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z M14 2v5a1 1 0 0 0 1 1h5 M9 15h6 M12 18v-6"; // lucide: file-plus
+    /// Wi-Fi arcs and a dot.
+    pub const WIFI: &str = "M12 20h.01 M2 8.82a15 15 0 0 1 20 0 M5 12.859a10 10 0 0 1 14 0 M8.5 16.429a5 5 0 0 1 7 0"; // lucide: wifi
+    pub const LINK: &str = "m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13 M0 0m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11 M0 0m9 15 6-6"; // lucide: link
+    /// A file with an arrow leaving it: Export…
+    pub const EXPORT_ICON: &str = "M14 2v5a1 1 0 0 0 1 1h5 M4 9.344V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2H6a2 2 0 0 1-1.821-1.172 M0 0m7 12-3 3 M0 0m7 18-3-3h8"; // lucide: file-output
+    pub const UPLOAD: &str = "M12 3v12 M0 0m17 8-5-5-5 5 M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"; // lucide: upload
+    pub const DOWNLOAD: &str = "M12 15V3 M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M0 0m7 10 5 5 5-5"; // lucide: download
+    pub const TRANSFERS: &str = "m3 16 4 4 4-4 M7 20V4 M0 0m21 8-4-4-4 4 M17 4v16"; // lucide: arrow-down-up
     /// An eye: Watch (a tab that reads on while another shows).
-    pub const EYE: &str = "M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z M8 6a2 2 0 1 1 0 4a2 2 0 0 1 0-4z";
-    /// A dashed file outline: Show hidden files.
-    pub const HIDDEN: &str = "M4 1.8h1.6 M7.4 1.8h1.8L10.4 3 M12 5v1.4 M12 8.4v1.6 M12 12v.2h-1.2 M9 14.2H7.4 M5.6 14.2H4v-1.4 M4 11V9.4 M4 7.4V5.8 M4 4V2.8";
+    pub const EYE: &str = "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0 M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z"; // lucide: eye
+    /// A file with a minus: Show hidden files.
+    pub const HIDDEN: &str = "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z M14 2v5a1 1 0 0 0 1 1h5 M9 15h6"; // lucide: file-minus
     /// An eye crossed out: hide this part.
-    pub const HIDE: &str = "M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z M3 13L13 3";
-    pub const DOTS: &str = "M3.5 8h.01 M8 8h.01 M12.5 8h.01";
-    pub const GRIP: &str = "M6 4h.01 M10 4h.01 M6 8h.01 M10 8h.01 M6 12h.01 M10 12h.01";
+    pub const HIDE: &str = "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49 M14.084 14.158a3 3 0 0 1-4.242-4.242 M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143 M0 0m2 2 20 20"; // lucide: eye-off
+    pub const DOTS: &str = "M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z M18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z"; // lucide: ellipsis
+    pub const GRIP: &str = "M8 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z M8 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z M8 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z M14 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z M14 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z M14 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z"; // lucide: grip-vertical
 
     // ── Navigation and state ──
-    pub const UP: &str = "M8 13V3 M4 7l4-4 4 4";
+    pub const UP: &str = "m5 12 7-7 7 7 M12 19V5"; // lucide: arrow-up
     /// A chevron to the left: history Back in the Files toolbar.
-    pub const NAV_BACK: &str = "M10 3L5 8l5 5";
+    pub const NAV_BACK: &str = "m12 19-7-7 7-7 M19 12H5"; // lucide: arrow-left
     /// A chevron to the right: history Forward in the Files toolbar.
-    pub const NAV_FORWARD: &str = "M6 3l5 5-5 5";
-    pub const HOME: &str = "M2.5 7.5L8 3l5.5 4.5 M4 6.5V13h3v-3.5h2V13h3V6.5";
-    pub const CHEV_DOWN: &str = "M4 6l4 4 4-4";
-    pub const CHEV_RIGHT: &str = "M6 4l4 4-4 4";
-    pub const CLOCK: &str = "M8 2.5a5.5 5.5 0 1 1 0 11a5.5 5.5 0 0 1 0-11z M8 5v3.2l2.2 1.4";
+    pub const NAV_FORWARD: &str = "M5 12h14 M0 0m12 5 7 7-7 7"; // lucide: arrow-right
+    pub const HOME: &str = "M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8 M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"; // lucide: house
+    pub const CHEV_DOWN: &str = "m6 9 6 6 6-6"; // lucide: chevron-down
+    pub const CHEV_RIGHT: &str = "m9 18 6-6-6-6"; // lucide: chevron-right
+    pub const CLOCK: &str = "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0z M12 6v6l4 2"; // lucide: clock
     /// A clock with an arrow going back round it (Search History).
-    pub const HISTORY: &str = "M2.8 8a5.2 5.2 0 1 0 1.6-3.8 M2.6 2.4v2.4H5 M8 5.2v3l2 1.3";
+    pub const HISTORY: &str = "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M12 7v5l4 2"; // lucide: history
 
     // ── Live strips ──
-    pub const PLAY: &str = "M4 2.5l9 5.5-9 5.5z";
-    pub const PAUSE: &str = "M5.5 3.5v9 M10.5 3.5v9";
-    pub const CLEAR: &str = "M8 2.5a5.5 5.5 0 1 1 0 11a5.5 5.5 0 0 1 0-11z M4.1 4.1l7.8 7.8";
+    pub const PLAY: &str = "M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"; // lucide: play
+    pub const PAUSE: &str = "M15 3h3a1 1 0 0 1 1 1v16a1 1 0 0 1 -1 1h-3a1 1 0 0 1 -1 -1v-16a1 1 0 0 1 1 -1z M6 3h3a1 1 0 0 1 1 1v16a1 1 0 0 1 -1 1h-3a1 1 0 0 1 -1 -1v-16a1 1 0 0 1 1 -1z"; // lucide: pause
+    pub const CLEAR: &str = "M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21 M0 0m5.082 11.09 8.828 8.828"; // lucide: eraser
     /// An arrow up to a bar: the top of the held lines (older ones left, Extended, Generation, Limit).
-    pub const TOP: &str = "M8 13.5v-8 M4.5 9L8 5.5l3.5 3.5 M3 2.5h10";
+    pub const TOP: &str = "M5 3h14 M0 0m18 13-6-6-6 6 M12 7v14"; // lucide: arrow-up-to-line
     /// A chevron over stacked lines: Load more (older lines above).
-    pub const LOAD_MORE: &str = "M4.5 6L8 2.5 11.5 6 M3 9h10 M3 12.5h10";
-    /// A dashed line cut by a gap: a Break between rows.
-    pub const BREAK: &str = "M1.5 8h3 M11.5 8h3 M6.5 5.5v5 M9.5 5.5v5";
+    pub const LOAD_MORE: &str = "m17 11-5-5-5 5 M0 0m17 18-5-5-5 5"; // lucide: chevrons-up
+    /// A line with arrows pointing apart: a Break between rows.
+    pub const BREAK: &str = "m16 16-4 4-4-4 M3 12h18 M0 0m8 8 4-4 4 4"; // lucide: separator-horizontal
     /// A page with output lines: the Result of a command.
-    pub const RESULT: &str = "M4 1.8h8v12.4H4z M6 5h4 M6 8h4 M6 11h2.5";
+    pub const RESULT: &str = "M15 12h-5 M15 8h-5 M19 17V5a2 2 0 0 0-2-2H4 M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"; // lucide: scroll-text
     /// A broken line: the connection is lost.
-    pub const LOST: &str = "M2 8h4 M10 8h4 M6.5 4.5l3 7";
+    pub const LOST: &str = "m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13 M0 0m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11 M17 20v2 M2 7h2 M20 17h2 M7 2v2"; // lucide: unlink
 }
 
 /// The data font: IBM Plex Mono, built in (`fonts`). The rest only shows if
@@ -397,10 +400,12 @@ pub(crate) mod size {
     pub const ICON: f32 = 14.0;
     /// Header and empty-state icons.
     pub const ICON_LG: f32 = 16.0;
-    /// The empty edge inside an `ICON` box before its stroke begins (the
-    /// 16-unit paths start about 2.5 units in, less half the stroke). Taken
-    /// off where an icon must line up with text or a box edge.
-    pub const ICON_BEARING: f32 = 1.5;
+    /// The empty edge inside an `ICON` box before its stroke begins. Lucide
+    /// keeps its shapes 2 units (of 24) inside the box, so the stroke's outer
+    /// edge, half the stroke width (1 unit) further out, is 1 unit in:
+    /// 1 / 24 × 14 ≈ 0.6 (the old 16-unit paths began 2.5 in, 1.5 here).
+    /// Taken off where an icon must line up with text or a box edge.
+    pub const ICON_BEARING: f32 = 0.6;
     /// Scrollbar track thickness (and horizontal scrollbar room under rows).
     pub const SCROLL_TRACK: f32 = 12.0;
     /// Overview ruler width.
@@ -517,10 +522,10 @@ pub(crate) fn soft_ground(on: bool) -> Rgba {
 
 // ----- small builders -------------------------------------------------------
 
-/// A stroked icon of the design, in the element's text color.
+/// A stroked Lucide icon (24×24 box, stroke 2), in the element's text color.
 pub(crate) fn icon(path: &'static str, size: f32) -> nsh_core::element::Svg {
     let markup = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="{path}" stroke="currentColor" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>"#
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="{path}" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#
     );
     svg(ImageSrc::svg_markup(&markup)).w(px(size)).h(px(size)).flex_none()
 }
@@ -1178,7 +1183,9 @@ mod tests {
             .filter_map(|l| {
                 let l = l.trim().strip_prefix("pub const ")?;
                 let (name, rest) = l.split_once(": &str = \"")?;
-                Some((name.to_string(), rest.trim_end_matches("\";").to_string()))
+                // The path ends at `";`; a `// lucide: …` note follows it.
+                let (path, _) = rest.split_once("\";")?;
+                Some((name.to_string(), path.to_string()))
             })
             .collect()
     }
