@@ -4,13 +4,13 @@
 //! as the Logcat row of Files chooses it. The tab itself is the SSH one
 //! (`tab`): Device Files beside the Device Shell.
 
-use crate::device::{Device, LogcatSpec, adb::DEFAULT_BUFFERS};
+use log_core::device::{Device, LogcatSpec, adb::DEFAULT_BUFFERS};
 use crate::kit::*;
 use nsh_base::theme;
-use crate::state::*;
+use crate::ws::*;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 
 /// The buffers a Logcat can read, in the order shown.
 pub const BUFFERS: [&str; 6] = ["main", "system", "crash", "events", "radio", "kernel"];
@@ -41,7 +41,7 @@ fn split_last(typed: &str) -> (&str, &str) {
 /// the ones already in `typed` are not offered again.
 pub fn suggestions(apps: &[String], typed: &str, n: usize) -> Vec<String> {
     let t = split_last(typed).1.trim().to_lowercase();
-    let have = crate::device::adb::parse_packages(typed);
+    let have = log_core::device::adb::parse_packages(typed);
     apps.iter().filter(|a| t.is_empty() || a.to_lowercase().contains(&t)).filter(|a| !have.contains(a)).take(n).cloned().collect()
 }
 
@@ -111,7 +111,7 @@ pub fn seed(w: Ws, d: &Device) {
         let spec = d.logcat();
         w.dev.update(&name, |rt| {
             rt.adb.seeded = true;
-            rt.adb.app = crate::device::adb::packages_text(&spec.packages);
+            rt.adb.app = log_core::device::adb::packages_text(&spec.packages);
         });
     }
     if w.dev.rt_with(&name, |rt| rt.adb.apps.is_none()) {
@@ -119,7 +119,7 @@ pub fn seed(w: Ws, d: &Device) {
         let d = d.clone();
         w.root.run(|| {
             spawn(async move {
-                let apps = blocking(move || crate::device::remote().packages(&d)).await.unwrap_or_else(|e| Err(e.to_string()));
+                let apps = blocking(move || log_core::device::remote().packages(&d)).await.unwrap_or_else(|e| Err(e.to_string()));
                 w.dev.update(&name, |rt| rt.adb.apps = Some(apps));
             })
         });
@@ -146,13 +146,13 @@ pub fn chosen_logcat(d: &Device, buffers: &[String], app: &str) -> LogcatSpec {
     if b == defaults && d.logcat_buffers.is_empty() {
         b.clear();
     }
-    LogcatSpec { buffers: b, packages: crate::device::adb::parse_packages(app), advanced: d.logcat_advanced.clone() }
+    LogcatSpec { buffers: b, packages: log_core::device::adb::parse_packages(app), advanced: d.logcat_advanced.clone() }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::device::Kind;
+    use log_core::device::Kind;
 
     #[test]
     fn the_app_field_finds_apps_in_their_order() {

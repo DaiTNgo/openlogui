@@ -8,14 +8,14 @@
 use super::Adding;
 use super::form_index::{INDEX_W, Nav};
 use super::settings::{self, ADDING, Mode};
-use crate::device::{Device, Kind, Store};
+use log_core::device::{Device, Kind, Store};
 use crate::kit::*;
 use nsh_base::theme;
-use crate::picker_ui::{DIALOG_TOP, DIALOG_W};
-use crate::state::*;
+use crate::files::picker::{DIALOG_TOP, DIALOG_W};
+use crate::ws::*;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 
 /// The card keeps this share of the window's height (a long form scrolls inside it).
 const DIALOG_H: f32 = 0.85; // token-ok: the dialog's own share of the window's height
@@ -31,7 +31,7 @@ pub fn open(w: Ws, seed: Device, from: Option<String>) {
         return;
     }
     w.close_picker();
-    crate::palette_ui::close(w);
+    crate::palette::close(w);
     w.dev.form_error.set(None);
     w.dev.drafts.update(|m| {
         m.insert(ADDING.to_string(), seed.clone());

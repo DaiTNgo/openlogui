@@ -6,12 +6,12 @@
 
 use nsh_base::theme;
 use super::browser::Note;
-use crate::device::AdbHost;
-use crate::device::adb_server::{RESTART_QUESTION, can_restart, restart_label};
+use log_core::device::AdbHost;
+use log_core::device::adb_server::{RESTART_QUESTION, can_restart, restart_label};
 use crate::kit::*;
-use crate::state::*;
+use crate::ws::*;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use std::rc::Rc;
 
 /// What is being asked: restart, or restart with the verbose log.
@@ -38,10 +38,10 @@ pub fn controls(w: Ws, on: Rc<dyn Fn() -> AdbHost>, ids: &'static str, after: Rc
         note.set(Note::Working("Opening the adb log…".to_string()));
         w.root.run(|| {
             spawn(async move {
-                match blocking(move || crate::device::remote().adb_log_copy(&on)).await {
+                match blocking(move || log_core::device::remote().adb_log_copy(&on)).await {
                     Ok(Ok(path)) => {
                         note.set(Note::None);
-                        crate::picker_ui::open_local(w, vec![path], None, Some("adb log".to_string()), Vec::new());
+                        crate::files::picker::open_local(w, vec![path], None, Some("adb log".to_string()), Vec::new());
                     }
                     Ok(Err(e)) => note.set(Note::Failed(e)),
                     Err(e) => note.set(Note::Failed(e.to_string())),
@@ -58,7 +58,7 @@ pub fn controls(w: Ws, on: Rc<dyn Fn() -> AdbHost>, ids: &'static str, after: Rc
             note.set(Note::Working("Restarting the adb server…".to_string()));
             w.root.run(|| {
                 spawn(async move {
-                    let r = blocking(move || crate::device::remote().restart_adb_server(&on, verbose)).await;
+                    let r = blocking(move || log_core::device::remote().restart_adb_server(&on, verbose)).await;
                     after();
                     match r {
                         Ok(Ok(())) => note.set(Note::Done(if verbose { "Restarted with the verbose log on. Devices are found again in a moment.".to_string() } else { "Restarted. Devices are found again in a moment.".to_string() })),

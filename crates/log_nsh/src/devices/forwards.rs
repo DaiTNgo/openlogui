@@ -4,12 +4,12 @@
 //! all of them are off when the app starts.
 
 use super::{Conn, View as DView, blocking};
-use crate::device::{self, Device, Kind};
+use log_core::device::{self, Device, Kind};
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::state::*;
+use crate::ws::*;
 use log_core::remote::RuleState;
 use log_core::remote::server::Forward;
 

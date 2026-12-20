@@ -30,9 +30,9 @@ mod ssh_fill;
 pub mod tab;
 pub mod xfer;
 
-use crate::device::{self, ConnEvent, Device, FileEntry, Kind, ShellIn, Store};
-use crate::file::fmt_clock;
-use crate::state::{Page, Ws};
+use log_core::device::{self, ConnEvent, Device, FileEntry, Kind, ShellIn, Store};
+use crate::files::reading::fmt_clock;
+use crate::ws::{Page, Ws};
 use nsh_base::{Terminal, TerminalApi};
 use nsh_core::element::desktop::{MenuItem, popup_menu_at};
 use nsh_core::prelude::*;
@@ -384,7 +384,7 @@ pub struct Devs {
     /// The Device just added: its row in the dock shows an accent for a moment.
     pub just_added: Signal<Option<String>>,
     /// The "Follow a browser…" card (`follow_browser`).
-    pub fb: crate::follow_browser::Fb,
+    pub fb: crate::live::follow_browser::Fb,
     /// The Device whose Files list was the last thing pressed: its keys act.
     pub list_on: Signal<Option<String>>,
 }
@@ -405,7 +405,7 @@ impl Devs {
             adding: signal(None),
             form_error: signal(None),
             just_added: signal(None),
-            fb: crate::follow_browser::Fb::new(),
+            fb: crate::live::follow_browser::Fb::new(),
             list_on: signal(None),
         }
     }
@@ -497,7 +497,7 @@ fn connect_with(w: Ws, name: &str, shell: bool) {
         return;
     }
     let was_lost = w.dev.rt_of(name).conn == Conn::Lost;
-    crate::activity::record("live-connect", format!("a device (shell: {shell}, after a lost connection: {was_lost})"));
+    crate::diagnostics::activity::record("live-connect", format!("a device (shell: {shell}, after a lost connection: {was_lost})"));
     let generation = begin_connecting(w, name, shell, was_lost);
     // A browser has no sign-in, Shell or Files: its hub is the connection.
     if d.kind == Kind::Browser {
@@ -806,7 +806,7 @@ pub fn release(w: Ws, name: &str) {
     if tab_on || followed(w, name) || forwards::holds(w, name) {
         return;
     }
-    crate::activity::record("live-disconnect", "a device".to_string());
+    crate::diagnostics::activity::record("live-disconnect", "a device".to_string());
     let Some(d) = w.dev.get(name) else { return };
     // A browser's connection is its hub: it ends with the Device's.
     if d.kind == Kind::Browser {
@@ -855,7 +855,7 @@ fn lost(w: Ws, name: &str) {
     if side(name, |s| s.leaving) || w.dev.rt_of(name).conn != Conn::On {
         return;
     }
-    crate::activity::record("live-lost", "a device lost its connection".to_string());
+    crate::diagnostics::activity::record("live-lost", "a device lost its connection".to_string());
     log::warn!("device connection lost: the Device does not answer (Device {name}): retrying");
     side(name, |s| {
         s.shell = None;
@@ -891,7 +891,7 @@ fn retry_later(w: Ws, name: &str) {
     });
 }
 
-pub use crate::picker::now_ms;
+pub use crate::files::paths::now_ms;
 
 /// The most folders Back remembers.
 const HISTORY_MAX: usize = 50;
@@ -1034,7 +1034,7 @@ pub fn copies_dir(name: &str) -> PathBuf {
 
 /// The Device copies folder, in the app's cache folder: one folder a Device.
 pub fn copies_root() -> PathBuf {
-    crate::picker::cache_dir().join(COPIES_FOLDER)
+    crate::files::paths::cache_dir().join(COPIES_FOLDER)
 }
 
 /// Runs one transfer in the background, its progress in Transfers: one
@@ -1065,7 +1065,7 @@ static SAVING: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new()
 /// Device's name in front, then a number). The names are kept for these
 /// downloads until [`download_ended`].
 pub fn download_targets(name: &str, files: &[String]) -> Vec<PathBuf> {
-    targets_in(&crate::picker::downloads_dir(), name, files)
+    targets_in(&crate::files::paths::downloads_dir(), name, files)
 }
 
 /// [`download_targets`] in the folder `to`.
@@ -1306,10 +1306,10 @@ thread_local! {
 
 /// The file a Static Log Space reads the source `s` from, when the app may
 /// have it under the Device copies folder: a Remote Copy's, or a plain path.
-fn copy_path(s: &crate::saved::SourceSpec) -> Option<&PathBuf> {
+fn copy_path(s: &crate::spaces::entry::SourceSpec) -> Option<&PathBuf> {
     match s {
-        crate::saved::SourceSpec::RemoteCopy { data_path, .. } => Some(data_path),
-        crate::saved::SourceSpec::Local(p) => Some(p),
+        crate::spaces::entry::SourceSpec::RemoteCopy { data_path, .. } => Some(data_path),
+        crate::spaces::entry::SourceSpec::Local(p) => Some(p),
         _ => None,
     }
 }
@@ -1318,9 +1318,9 @@ fn copy_path(s: &crate::saved::SourceSpec) -> Option<&PathBuf> {
 /// `locals` a Log Space reads: one of those, or one removed whose Undo is
 /// still there (Undo shows it again, read from that copy). Such a copy is
 /// not written: the Log Space reads it through its Line Index.
-fn copies_held(w: Ws, locals: &[PathBuf]) -> (Vec<crate::saved::SpaceEntry>, Vec<bool>) {
-    let spaces: Vec<crate::saved::SpaceEntry> = w.spaces.with_untracked(|v| v.iter().filter(|e| e.kind == crate::saved::SpaceKind::Static).cloned().collect());
-    let undoable = crate::space_cleanup::undoable();
+fn copies_held(w: Ws, locals: &[PathBuf]) -> (Vec<crate::spaces::entry::SpaceEntry>, Vec<bool>) {
+    let spaces: Vec<crate::spaces::entry::SpaceEntry> = w.spaces.with_untracked(|v| v.iter().filter(|e| e.kind == crate::spaces::entry::SpaceKind::Static).cloned().collect());
+    let undoable = crate::spaces::cleanup::undoable();
     let held = locals.iter().map(|p| p.is_file() && spaces.iter().chain(&undoable).any(|e| e.sources.iter().any(|s| copy_path(s) == Some(p)))).collect();
     (spaces, held)
 }
@@ -1331,8 +1331,8 @@ fn copies_held(w: Ws, locals: &[PathBuf]) -> (Vec<crate::saved::SpaceEntry>, Vec
 /// Device, its path there, and the copy it is read from. None: it is not a
 /// Remote Copy.
 pub fn remote_copy_of(w: Ws, id: u64, i: usize) -> Option<(String, String, PathBuf)> {
-    w.spaces.with_untracked(|v| match v.iter().find(|e| e.id == id && e.kind == crate::saved::SpaceKind::Static)?.sources.get(i)? {
-        crate::saved::SourceSpec::RemoteCopy { device, path, data_path } => Some((device.clone(), path.clone(), data_path.clone())),
+    w.spaces.with_untracked(|v| match v.iter().find(|e| e.id == id && e.kind == crate::spaces::entry::SpaceKind::Static)?.sources.get(i)? {
+        crate::spaces::entry::SourceSpec::RemoteCopy { device, path, data_path } => Some((device.clone(), path.clone(), data_path.clone())),
         _ => None,
     })
 }
@@ -1373,7 +1373,7 @@ pub fn reload_copies(w: Ws, id: u64, files: Vec<usize>) {
         w.say(format!("Still copying {what}"));
         return;
     }
-    crate::activity::record("reload-copy", format!("{} file(s)", copies.len()));
+    crate::diagnostics::activity::record("reload-copy", format!("{} file(s)", copies.len()));
     let what = copies.iter().map(|(_, p, _)| base(p)).collect::<Vec<_>>().join(", ");
     let mut devices: Vec<String> = copies.iter().map(|(d, _, _)| d.clone()).collect();
     devices.sort();
@@ -1521,7 +1521,7 @@ fn read_copies(w: Ws, name: &str, files: Vec<(String, PathBuf)>, one: Done) {
 /// new copies when it opens), and the note says how it went.
 fn reloaded(w: Ws, id: u64, what: &str, devices: &[String], note: &str, count: usize, failed: Vec<(String, String)>) {
     if failed.len() < count && w.loaded_space_untracked(id).is_some() {
-        w.load_planned(id, false, std::rc::Rc::new(|e: &crate::saved::SpaceEntry| Some(e.clone())));
+        w.load_planned(id, false, std::rc::Rc::new(|e: &crate::spaces::entry::SpaceEntry| Some(e.clone())));
     } else if w.status.with_untracked(|s| s == note) {
         w.status.set(String::new());
     }
@@ -1823,7 +1823,7 @@ pub fn answer_big(w: Ws, name: &str, edit_it: bool) {
 /// Space), or with "Follow from Files" set to the open Live Log Space, the
 /// newest one with a tab open that follows something on this Device.
 pub fn follow_into(w: Ws, name: &str) -> Option<u64> {
-    if w.set.prefs.with_untracked(|p| p.choice(crate::prefs::FILES_FOLLOW)) != "open" {
+    if w.set.prefs.with_untracked(|p| p.choice(crate::settings::prefs::FILES_FOLLOW)) != "open" {
         return None;
     }
     crate::live::spaces(w).into_iter().map(|(id, _)| id).filter(|id| crate::live::follows_on(w, *id, name) && w.loaded_space_untracked(*id).is_some()).max()
@@ -1935,7 +1935,7 @@ pub fn row_pressed(w: Ws, name: &str, key: &str, e: &nsh_core::PressEvent) {
         edit_blur(w, name);
     }
     let mods = e.modifiers;
-    let add = crate::picker::Platform::current().adds_to_selection(mods.cmd, mods.ctrl);
+    let add = crate::files::paths::Platform::current().adds_to_selection(mods.cmd, mods.ctrl);
     if e.clicks >= 2 && !add && !mods.shift {
         activate(w, name, key);
         return;
@@ -2458,7 +2458,7 @@ pub fn remove(w: Ws, name: &str) {
 
 pub fn import_ssh_config(w: Ws) {
     // The same run as "Devices: Import from ~/.ssh/config".
-    if let Err(e) = cmds::import_ssh(&crate::cmd_ctx::Ctx::shown(w)) {
+    if let Err(e) = cmds::import_ssh(&crate::palette::ctx::Ctx::shown(w)) {
         w.say(e);
     }
 }
@@ -2480,7 +2480,7 @@ pub fn quick_save(w: Ws, typed: &str, sign_in: device::SignIn, jump: Option<Stri
                 if let Some(mut d) = store.devices().into_iter().find(|d| d.name == name) {
                     d.sign_in = sign_in;
                     if sign_in == device::SignIn::Key {
-                        let ssh = crate::picker::home().join(".ssh");
+                        let ssh = crate::files::paths::home().join(".ssh");
                         let key = ["id_ed25519", "id_ecdsa", "id_rsa"].iter().map(|k| ssh.join(k)).find(|p| p.is_file()).unwrap_or_else(|| ssh.join("id_ed25519"));
                         d.key_path = key.display().to_string();
                     }

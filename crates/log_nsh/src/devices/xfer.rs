@@ -15,7 +15,7 @@ pub const MAX_AT_ONCE: u64 = 8;
 /// The most files one Device copies at once (Settings › Live & remote ›
 /// Devices, 1 to 8, 4 by default); the others wait their turn.
 fn at_once(w: Ws) -> usize {
-    w.set.prefs.with_untracked(|p| p.number(crate::prefs::XFER_AT_ONCE)).clamp(1, MAX_AT_ONCE) as usize
+    w.set.prefs.with_untracked(|p| p.number(crate::settings::prefs::XFER_AT_ONCE)).clamp(1, MAX_AT_ONCE) as usize
 }
 
 /// One file to copy, as part of the Transfer row `tid`.
@@ -468,7 +468,7 @@ impl ClashItem {
             (base(&self.remote), device::dir_of(&self.remote))
         } else {
             let n = self.local.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            (n, crate::picker::tilde(self.local.parent().unwrap_or(Path::new("/"))))
+            (n, crate::files::paths::tilde(self.local.parent().unwrap_or(Path::new("/"))))
         }
     }
 }
@@ -527,7 +527,7 @@ pub fn answer_clash(w: Ws, name: &str, choice: Choice, all: bool) {
 /// After a file of an upload or a Download to…: the list shows it, or the note says why not.
 fn ended_one(w: Ws, name: &str, up: bool, dir: &str, r: Result<PathBuf, String>) {
     match r {
-        Ok(p) if !up => w.say(format!("Saved {}", crate::picker::tilde(&p))),
+        Ok(p) if !up => w.say(format!("Saved {}", crate::files::paths::tilde(&p))),
         Ok(_) => {
             if w.dev.rt_of(name).dir == dir {
                 list(w, name, &w.dev.rt_of(name).path);
@@ -689,7 +689,7 @@ pub fn download(w: Ws, name: &str, items: Vec<String>, to: Option<PathBuf>) {
     let Some(d) = w.dev.get(name) else { return };
     let ask = to.is_some();
     // A quick download goes to a folder of the Device's own in the Download folder.
-    let to = to.unwrap_or_else(|| crate::picker::downloads_dir().join(super::files_view::folder_name(name)));
+    let to = to.unwrap_or_else(|| crate::files::paths::downloads_dir().join(super::files_view::folder_name(name)));
     let (files, dirs): (Vec<String>, Vec<String>) = items.into_iter().partition(|p| !p.ends_with('/'));
     // Files: one row each, as before.
     let targets = if ask { files.iter().map(|f| to.join(base(f))).collect() } else { super::targets_numbered(&to, &files) };
@@ -709,7 +709,7 @@ pub fn download(w: Ws, name: &str, items: Vec<String>, to: Option<PathBuf>) {
         file(w, name, false, local, f, move |r| {
             super::download_ended(&l2);
             match r {
-                Ok(saved) => w.say(format!("Saved {n}:{from} as {}", crate::picker::tilde(&saved))),
+                Ok(saved) => w.say(format!("Saved {n}:{from} as {}", crate::files::paths::tilde(&saved))),
                 Err(e) if e == device::CANCELLED => {}
                 Err(e) => w.say(format!("Could not download {}: {e}", base(&from))),
             }
@@ -766,14 +766,14 @@ pub fn download(w: Ws, name: &str, items: Vec<String>, to: Option<PathBuf>) {
                     w.say(format!("Could not download {}: {e}", base(&top)));
                     continue;
                 }
-                let what = format!("{n}:{top} → {}", crate::picker::tilde(&root));
+                let what = format!("{n}:{top} → {}", crate::files::paths::tilde(&root));
                 let (n2, top2) = (n.clone(), top.clone());
                 folder(w, &n, false, what, root, go, Box::new(move |r| match r {
                     Ok(saved) => {
                         for (p, t) in &times {
                             device::set_local_mtime(p, *t);
                         }
-                        w.say(format!("Saved {n2}:{top2} as {}", crate::picker::tilde(&saved)))
+                        w.say(format!("Saved {n2}:{top2} as {}", crate::files::paths::tilde(&saved)))
                     }
                     Err(e) if e == device::CANCELLED => {}
                     Err(e) => w.say(format!("Could not download {}: {e}", base(&top2))),
