@@ -1,3 +1,7 @@
+//! Palette — the Command Palette (⌘K) and the Command contract.
+//! Belongs here: the ⌘K card and `Command`, command arguments and context, the palette's keys; `cmds.rs` is the old `more_cmds.rs` catch-all, still to be dissolved into each feature's `cmds.rs` (ticket 05).
+//! Not here: a command's logic → the feature's `cmds.rs`; MCP tools → `mcp/`.
+//!
 //! The Command Palette (⌘K, or the ⌘K button of the title bar), over the
 //! workspace: one field, the commands that work in the tab shown, each with
 //! its shortcut on the right.
@@ -17,6 +21,10 @@
 //! key and the row the palette shows never disagree. A command tied to a
 //! `log_core::keymap::Command` takes its shortcut from the user's
 //! `keymap.json`, and says "Changed" when it is not the default.
+
+pub(crate) mod args;
+pub(crate) mod ctx;
+pub(crate) mod cmds;
 
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
