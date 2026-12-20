@@ -21,3 +21,9 @@
 
 - [ ] No `mod.rs` over ~400 lines
 - [ ] No file over ~1,500 lines of non-test code, or a note why
+
+## Comment: live/ split (branch layout-05-live)
+
+`live/held.rs` (4.3k) is now a 44-line surface plus `held/limits.rs`, `held/text.rs`, `held/file.rs`, `held/space.rs` and `held/tests.rs` (the one test module, with its shared helpers).
+`live/mod.rs` (2.4k) is now 113 lines (docs, `mod`, re-exports, `TICK`) plus `state.rs`, `follow.rs`, `cache.rs`, `lifecycle.rs`, `pump.rs`, `anchors.rs`, `controls.rs`, `format_clock.rs`, `order.rs`, `files.rs`, `install.rs`, `cmds.rs`.
+Pure moves; private items became `pub(super)`; the parent re-exports each name explicitly so callers did not change. Not compiled (no cargo, by request).
