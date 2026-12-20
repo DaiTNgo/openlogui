@@ -400,57 +400,14 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .child(mono(port.to_string()).text_xs().text_color(theme().fg_2()).test_id(&format!("set-{key}-value")))
                 .child(ui(format!("Set by {var}")).text_xs().text_color(theme().hint()).test_id(&format!("set-{key}-env")))
         }
+        // A number with a step (the Data Font size) is a `NumberInput`.
+        Kind::Number { unit, .. } if prefs::step(key).is_some() => stepper_number(w, key, d.label, unit),
         Kind::Number { unit, .. } => {
             let typed = signal(prefs::shown(key, s.prefs.get_untracked().number(key)));
             // The field follows the value (a reset, another window's change).
             effect(move || typed.set(prefs::shown(key, s.prefs.with(|p| p.number(key)))));
-            // A number with a step has − and + around its field, and the wheel over it steps it.
-            let stepper = prefs::step(key);
-            let bump = move |up: bool| {
-                let Some(by) = stepper else { return };
-                let now = s.prefs.get_untracked().number(key);
-                let next = if up { now.saturating_add(by) } else { now.saturating_sub(by) };
-                let next = prefs::range(key).map_or(next, |r| next.clamp(*r.start(), *r.end()));
-                if next != now {
-                    s.bad.update(|v| v.retain(|(k, _)| k != key));
-                    set_value(w, key, next.to_string());
-                }
-            };
-            let at_limit = move |up: bool| {
-                let now = s.prefs.with(|p| p.number(key));
-                prefs::range(key).is_some_and(|r| if up { now >= *r.end() } else { now <= *r.start() })
-            };
-            let step_btn = move |up: bool| {
-                box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
-                    .opacity(move || if at_limit(up) { alpha::DISABLED } else { 1.0 })
-                    .hover_bg()
-                    .label(if up { "Increase" } else { "Decrease" })
-                    .test_id(&format!("set-{key}-{}", if up { "plus" } else { "minus" }))
-                    .on_press(move || bump(up))
-                    .child(ui(if up { "+" } else { "−" }).text_xs().text_color(theme().fg_2()))
-            };
-            let mut line = view().flex_row().items_center().gap_1p5();
-            if stepper.is_some() {
-                // A notch of a mouse wheel is a step; a touchpad adds up to one every WHEEL_STEP points.
-                let rest = signal(0.0_f32);
-                line = line.on_wheel(move |e: &nsh_core::WheelEvent| {
-                    let y = e.delta.points(Points(WHEEL_STEP)).y.0;
-                    let mut acc = rest.get_untracked() + y;
-                    // Up (negative) is more, as a spin box's.
-                    while acc <= -WHEEL_STEP {
-                        bump(true);
-                        acc += WHEEL_STEP;
-                    }
-                    while acc >= WHEEL_STEP {
-                        bump(false);
-                        acc -= WHEEL_STEP;
-                    }
-                    rest.set(acc);
-                });
-                line = line.child(step_btn(false));
-            }
-            let mut line = line
-                .child(
+            let line = view().flex_row().items_center().gap_1p5();
+            line.child(
                     input()
                         .w(px(NUMBER_W))
                         .h(px(size::ROW_H))
@@ -466,11 +423,8 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                         .on_submit(move |t: &str| commit_number(w, key, t, typed))
                         .on_blur(move || commit_number(w, key, &typed.get_untracked(), typed))
                         .test_id(&format!("set-{key}-input")),
-                );
-            if stepper.is_some() {
-                line = line.child(step_btn(true));
-            }
-            line.child(ui(unit).w(px(UNIT_W)).text_xs().text_color(theme().hint()))
+                )
+                .child(ui(unit).w(px(UNIT_W)).text_xs().text_color(theme().hint()))
         }
         Kind::Theme => crate::theme_ui::control(w),
         // The Data Font is picked from the fonts of this computer.
@@ -710,6 +664,85 @@ fn mcp_server(w: Ws) -> View {
 }
 
 /// A number field was left or Enter pressed: a whole number applies; anything else is kept out and said.
+/// A number with a step on nsh-base's `NumberInput`: − field +, Up/Down/PageUp/PageDown, a value held to the range on Enter or blur. The look is the app's (the − / + are the slots, the field is `input_style`).
+/// Gaps in `NumberInput` 0.10.1: it has no wheel stepping, so the row keeps the app's `on_wheel`; it holds a typed number to the range instead of marking it wrong, so a stepper number never shows the error edge.
+fn stepper_number(w: Ws, key: &'static str, label: &'static str, unit: &'static str) -> View {
+    let s = w.set;
+    let by = prefs::step(key).unwrap_or(1);
+    let range = prefs::range(key);
+    let bump = move |up: bool| {
+        let now = s.prefs.get_untracked().number(key);
+        let next = if up { now.saturating_add(by) } else { now.saturating_sub(by) };
+        let next = range.as_ref().map_or(next, |r| next.clamp(*r.start(), *r.end()));
+        if next != now {
+            s.bad.update(|v| v.retain(|(k, _)| k != key));
+            set_value(w, key, next.to_string());
+        }
+    };
+    let at_limit = move |up: bool| {
+        let now = s.prefs.with(|p| p.number(key));
+        prefs::range(key).is_some_and(|r| if up { now >= *r.end() } else { now <= *r.start() })
+    };
+    // The button itself is NumberInput's (it steps and is disabled at a limit); this is what is drawn in it.
+    let face = move |up: bool| {
+        box_btn(size::BTN_SM, size::BTN_SM)
+            .rounded_md()
+            .opacity(move || if at_limit(up) { alpha::DISABLED } else { 1.0 })
+            .hover_bg()
+            .test_id(&format!("set-{key}-{}", if up { "plus" } else { "minus" }))
+            .child(ui(if up { "+" } else { "−" }).text_xs().text_color(theme().fg_2()))
+    };
+    let mut field = nsh_base::number_input()
+        .value(move || Some(s.prefs.with(|p| p.number(key)) as f64))
+        .step(by as f64)
+        .accessibility_label(label)
+        .decrement_button(face(false))
+        .increment_button(face(true))
+        .input_style(|st| {
+            st.w(px(NUMBER_W))
+                .h(px(size::ROW_H))
+                .px_2()
+                .rounded_md()
+                .border_1()
+                .border_color(theme().border)
+                .font_family(crate::kit::mono_family())
+                .text_xs()
+        })
+        // Typing reports numbers on the way (`1` on the way to `16`); only one in range is a value (Enter or blur holds the rest to it).
+        .on_change(move |v: &Option<f64>| {
+            let Some(n) = v.filter(|n| *n >= 0.0 && n.fract() == 0.0).map(|n| n as u64) else { return };
+            if range.as_ref().is_none_or(|r| r.contains(&n)) && n != s.prefs.get_untracked().number(key) {
+                s.bad.update(|v| v.retain(|(k, _)| k != key));
+                set_value(w, key, n.to_string());
+            }
+        });
+    if let Some(r) = prefs::range(key) {
+        field = field.min(*r.start() as f64).max(*r.end() as f64);
+    }
+    // A notch of a mouse wheel is a step; a touchpad adds up to one every WHEEL_STEP points.
+    let rest = signal(0.0_f32);
+    view()
+        .flex_row()
+        .items_center()
+        .gap_1p5()
+        .on_wheel(move |e: &nsh_core::WheelEvent| {
+            let y = e.delta.points(Points(WHEEL_STEP)).y.0;
+            let mut acc = rest.get_untracked() + y;
+            // Up (negative) is more, as a spin box's.
+            while acc <= -WHEEL_STEP {
+                bump(true);
+                acc += WHEEL_STEP;
+            }
+            while acc >= WHEEL_STEP {
+                bump(false);
+                acc -= WHEEL_STEP;
+            }
+            rest.set(acc);
+        })
+        .child(field.test_id(&format!("set-{key}-input")))
+        .child(ui(unit).w(px(UNIT_W)).text_xs().text_color(theme().hint()))
+}
+
 fn commit_number(w: Ws, key: &'static str, typed: &str, field: Signal<String>) {
     let s = w.set;
     // The field still shows the value it has: nothing was typed (a blur after a wrong number).
