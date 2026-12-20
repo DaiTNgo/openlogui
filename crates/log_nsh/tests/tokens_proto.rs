@@ -404,3 +404,45 @@ fn theme_off_thread_panics() {
     println!("nsh_base::theme() on a plain thread: {}", if r.is_err() { "panics" } else { "returns" });
     assert!(r.is_err());
 }
+
+/// Ticket 21: does the appearance (OS flip, forced scheme) reach a static adaptive color, a closure on
+/// `dark()`, and a `dynamic` on `tokens()` + `dark()`? And how many builds per flip?
+#[test]
+fn appearance_reaches_what_reads_it() {
+    use nsh_core::platform::ColorScheme;
+    let builds = || proto::APPEARANCE_BUILDS.load(Relaxed);
+    let mut app = Headless::start(config(Root::of::<proto::ProtoAppearance>())).unwrap();
+    settle(&mut app, 500);
+    let grounds = |app: &Headless| (bg(app, "adaptive"), bg(app, "reactive"), bg(app, "rebuilt"));
+    println!("light  : {:x?}, builds {}", grounds(&app), builds());
+    let b0 = builds();
+    app.set_environment("setColorScheme(dark)", |e| e.color_scheme = ColorScheme::Dark).unwrap();
+    settle(&mut app, 500);
+    let dark = grounds(&app);
+    println!("OS dark: {dark:x?}, builds {} (+{})", builds(), builds() - b0);
+    // 2. a static AdaptiveColor follows with no rebuild of its own; 1. the closure reads dark()
+    assert_eq!(dark.0, Some(0x000000), "static AdaptiveColor shows the dark half");
+    assert_eq!(dark.1, Some(0x000001), "a closure on dark() re-runs");
+    assert_eq!(dark.2, Some(0x111111), "a dynamic on dark() rebuilds");
+    // 3. one rebuild per flip
+    assert_eq!(builds() - b0, 1, "one build per flip");
+    // forced scheme while the OS is dark: Light wins, then System returns to dark
+    let b1 = builds();
+    app.press("id:force-light").unwrap();
+    settle(&mut app, 500);
+    let forced = grounds(&app);
+    println!("forced light on OS dark: {forced:x?}, builds +{}", builds() - b1);
+    assert_eq!(forced.0, Some(0xFFFFFF));
+    assert_eq!(forced.2, Some(0xEEEEEE));
+    app.press("id:force-system").unwrap();
+    settle(&mut app, 500);
+    assert_eq!(grounds(&app).2, Some(0x111111), "System follows the OS again");
+    // 3b. a flip and a set_tokens in the same turn: how many builds
+    let b2 = builds();
+    app.set_environment("setColorScheme(light)", |e| e.color_scheme = ColorScheme::Light).unwrap();
+    app.press("id:tokens-change").unwrap();
+    settle(&mut app, 500);
+    println!("flip + set_tokens close together: builds +{}, rebuilt {:x?}", builds() - b2, grounds(&app).2);
+    assert_eq!(grounds(&app).2, Some(0xEEEEEE));
+    drop(app);
+}

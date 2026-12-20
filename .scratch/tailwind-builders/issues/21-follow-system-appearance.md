@@ -22,11 +22,13 @@
 6. **Theme list and preview**: the list shows families; previewing a family shows the variant of the current appearance; Esc restores. A variant is still reachable (Gruvbox Hard/Soft) as a second choice under the family.
 7. **User theme files** keep working as they are (families by their `"name"`).
 
-## To verify first (a short test, headless engine, `nsh-testing`)
+## Verified (2026-12-20, `tests/tokens_proto.rs` `appearance_reaches_what_reads_it`, headless; `proto::ProtoAppearance`)
 
-- [ ] `dark()` is reactive (a closure or `dynamic` reading it re-runs when the appearance flips) and `set_color_scheme(Appearance::Dark)` changes it (the harness can set the environment's `dark`; if it cannot, say so and test `set_color_scheme` alone)
-- [ ] A static `.bg(AdaptiveColor)` shows the dark half after the flip without a rebuild (so surfaces may keep adaptive colors)
-- [ ] The root `dynamic` with `tokens(); dark();` rebuilds once per flip, not twice (the flip and a `set_tokens` in the same turn)
+- [x] `dark()` is reactive and follows both the OS flip (`Headless::set_environment(.., color_scheme = Dark)`) and a forced scheme: a closure `.bg(move || if dark() {..})` re-ran on the flip; forcing `Appearance::Light` while the OS is dark showed light, `System` returned to dark.
+- [x] A static `.bg(AdaptiveColor::rgb(0xFFFFFF, 0x000000))` showed the dark half after the flip with no rebuild of its own (so surfaces may keep adaptive colors and flip natively).
+- [x] A `dynamic` reading `tokens()` and `dark()` rebuilt **once** per OS flip (builds +1). A flip and a `set_tokens` sent as two separate actions rebuild twice (+2), so a Theme change and an appearance change in the same user action should be applied in one `set_tokens` call and one `set_color_scheme` call, in that order, to keep it at one or two builds. Not tested: both in a single engine turn.
+
+Not verified: Windows 11 / Linux reporting of the system scheme (the test simulates the platform report), the Cloud PC.
 
 ## Acceptance
 
