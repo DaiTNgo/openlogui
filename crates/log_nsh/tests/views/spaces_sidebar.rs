@@ -179,7 +179,7 @@ fn start_page_then_spaces_sidebar() {
     app.right_click("id:space-1").unwrap();
     settle(&mut app, 100);
     // Log Format: the Log Space's own (ADR-0022), picked from its submenu.
-    assert_eq!(menu(&app), vec!["Add files…", "Log Format > Auto-detect", "Log Format > Spring Boot", "Log Format > logcat", "Log Format > logcat (time)", "Log Format > logcat (brief)", "Log Format > logcat (process)", "Log Format > logcat (tag)", "Log Format > logcat (thread)", "Log Format > logcat (long)", "Log Format > logcat (Android Studio)", "Log Format > syslog", "Log Format > nginx access", "Log Format > JSON lines", "Log Format > Browser Console", "Log Format > OTLP JSON Lines", "Log Format > raw", "Rename…", "Remove Log Space"], "a space of several files");
+    assert_eq!(menu(&app), vec!["Compare…", "Add files…", "Log Format > Auto-detect", "Log Format > Spring Boot", "Log Format > logcat", "Log Format > logcat (time)", "Log Format > logcat (brief)", "Log Format > logcat (process)", "Log Format > logcat (tag)", "Log Format > logcat (thread)", "Log Format > logcat (long)", "Log Format > logcat (Android Studio)", "Log Format > syslog", "Log Format > nginx access", "Log Format > JSON lines", "Log Format > Browser Console", "Log Format > OTLP JSON Lines", "Log Format > raw", "Order > By time", "Order > By file", "Order > Auto", "Order > Rotated files: Higher number is older", "Order > Rotated files: Higher number is newer", "Sort files by > Added", "Sort files by > Name", "Rename…", "Remove Log Space"], "a space of several files");
     // Rename…: the new name shows in the sidebar.
     app.choose_menu_item("Rename…").unwrap();
     settle(&mut app, 200);
@@ -203,7 +203,7 @@ fn start_page_then_spaces_sidebar() {
     assert!(on(&app, "id:space-3") && !on(&app, "id:chevron-3") && !on(&app, "id:space-3-file-0"), "one file, one row, no chevron: {all:?}");
     app.right_click("id:space-3").unwrap();
     settle(&mut app, 100);
-    assert_eq!(menu(&app), vec!["Add files…", "Reveal in Finder", "Copy path", "Log Format > Auto-detect", "Log Format > Spring Boot", "Log Format > logcat", "Log Format > logcat (time)", "Log Format > logcat (brief)", "Log Format > logcat (process)", "Log Format > logcat (tag)", "Log Format > logcat (thread)", "Log Format > logcat (long)", "Log Format > logcat (Android Studio)", "Log Format > syslog", "Log Format > nginx access", "Log Format > JSON lines", "Log Format > Browser Console", "Log Format > OTLP JSON Lines", "Log Format > raw", "Rename…", "Remove Log Space"]);
+    assert_eq!(menu(&app), vec!["Compare…", "Add files…", "Reveal in Finder", "Copy path", "Log Format > Auto-detect", "Log Format > Spring Boot", "Log Format > logcat", "Log Format > logcat (time)", "Log Format > logcat (brief)", "Log Format > logcat (process)", "Log Format > logcat (tag)", "Log Format > logcat (thread)", "Log Format > logcat (long)", "Log Format > logcat (Android Studio)", "Log Format > syslog", "Log Format > nginx access", "Log Format > JSON lines", "Log Format > Browser Console", "Log Format > OTLP JSON Lines", "Log Format > raw", "Rename…", "Remove Log Space"]);
     // Remove Log Space asks nothing: it goes, and the note offers Undo.
     app.choose_menu_item("Remove Log Space").unwrap();
     settle(&mut app, 300);
@@ -231,7 +231,7 @@ fn start_page_then_spaces_sidebar() {
     assert!(!on(&app, "id:tab-1") && on(&app, "id:space-1"), "closed, still in the sidebar: {:?}", texts(&app));
     app.right_click("id:space-1").unwrap();
     settle(&mut app, 100);
-    assert_eq!(menu(&app), vec!["Add files…", "Rename…", "Remove Log Space"], "a closed Static space");
+    assert_eq!(menu(&app), vec!["Compare…", "Add files…", "Rename…", "Remove Log Space"], "a closed Static space");
     app.choose_menu_item("Add files…").unwrap();
     settle(&mut app, 200);
     let extra = root.join("extra.log");

@@ -1152,7 +1152,7 @@ mod tests {
             assert_eq!(shortcut_label("shift+alt+mod+b", p), "Ctrl+Alt+Shift+B");
             assert_eq!(shortcut_label("ctrl+`", p), "Ctrl+`");
             let label = shortcut_label("mod+ctrl+alt+shift+tab", p);
-            assert!(!label.contains(['⌘', '⌥', '⇧', '⌃', "Win", "Super"]));
+            assert!(!["⌘", "⌥", "⇧", "⌃", "Win", "Super"].iter().any(|k| label.contains(k)));
         }
     }
 }

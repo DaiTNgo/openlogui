@@ -874,7 +874,8 @@ fn text_btn_with(label: impl IntoReactive<SharedString>, id: impl AsRef<str>, op
 /// left it, so the note does not hide under it (WCAG 2.2.1).
 pub(crate) fn note_btn(id: impl AsRef<str>, held: impl Fn(bool) + Clone + 'static, press: impl Fn() + 'static, content: impl IntoElement) -> View {
     let (on, off) = (held.clone(), held);
-    pressable().flex_row().rounded_md().child(
+    // `Button` has no focus events: the wrapper tells the note the focus came and went.
+    pressable().flex_none().flex_row().rounded_md().on_focus(move || on(true)).on_blur(move || off(false)).child(
         button()
             .flex_row()
             .gap_1p5()
@@ -885,8 +886,6 @@ pub(crate) fn note_btn(id: impl AsRef<str>, held: impl Fn(bool) + Clone + 'stati
             .cursor_pointer()
             .focus_visible(|s| s.bg(theme().accent))
             .test_id(id.as_ref())
-            .on_focus(move || on(true))
-            .on_blur(move || off(false))
             .on_press(press)
             .child(content),
     )
@@ -1181,7 +1180,7 @@ impl Scrim {
 pub(crate) fn dialog(top: f32, scrim: Scrim, cancel: impl Fn() + 'static, card: impl IntoElement) -> Dialog {
     let cancel: Rc<dyn Fn()> = Rc::new(cancel);
     let press = cancel.clone();
-    dialog_with(top, scrim, cancel, move || press(), card)
+    dialog_with(top, scrim, move || cancel(), move || press(), card)
 }
 
 /// [`dialog`] whose press on the scrim does something else than Escape (the Add Device card keeps a typed form
@@ -1448,7 +1447,7 @@ pub(crate) fn text_btn_in(label: &'static str, id: impl AsRef<str>, color: impl 
 /// `inset` is the search field's look (a little off both sides, rounded track), otherwise the tab bar's (edge to edge).
 /// `id` is the track's test id. nsh's `Progress` has no test id for the indicator, so the old `loading-bar-fill` id is gone.
 pub(crate) fn loading_bar(id: &str, pct: u8, min: u8, inset: bool, label: impl Into<SharedString>) -> View {
-    use nsh_core::element::{Style, StyleRefinement};
+    use nsh_core::element::StyleRefinement;
     let track = StyleRefinement::default().size_full().bg(theme().line_soft());
     let track = if inset { track.rounded_xs() } else { track };
     let indicator = StyleRefinement::default().h_full().rounded_xs().bg(theme().primary);
@@ -1459,8 +1458,8 @@ pub(crate) fn loading_bar(id: &str, pct: u8, min: u8, inset: bool, label: impl I
             .bottom(px(0.0))
             .h_0p5()
             .pointer_events(PointerEvents::None)
-            .track_style(Style::from(track))
-            .indicator_style(Style::from(indicator)),
+            .track_style(move |_| track)
+            .indicator_style(move |_| indicator),
         label.into(),
     )
     .test_id(id);

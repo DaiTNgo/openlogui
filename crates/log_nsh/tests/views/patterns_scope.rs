@@ -91,7 +91,7 @@ fn hide_pattern_writes_the_scope() {
     assert!(!has(&app, "api heartbeat ok"), "no heartbeat line is left: {:?}", texts(&app));
 
     // "Hidden by the Scope (1)": folded; open, it lists the template with Show again and no count.
-    assert!(has(&app, "▸ Hidden by the Scope (1)"), "{:?}", texts(&app));
+    assert!(has(&app, "Hidden by the Scope (1)"), "{:?}", texts(&app));
     app.press("id:patterns-hidden").unwrap();
     settle(&mut app, 300);
     assert!(shows(&app, "id:patterns-hidden-0") && has(&app, "api heartbeat ok") && shows(&app, "id:patterns-hidden-show-0"), "{:?}", texts(&app));

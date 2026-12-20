@@ -463,7 +463,7 @@ fn scope_panel(w: Ws) -> View {
                     .gap_1p5()
                     .pl_2()
                     .cursor_pointer()
-                    .hover_bg()
+                    .hover(|s| s.bg(crate::colors::fg_over(alpha::HOVER_OVERLAY)))
                     .accessibility_label(c.name.clone())
                     .test_id(&format!("scol-{key}"))
                     .child({
@@ -503,7 +503,7 @@ fn scope_panel(w: Ws) -> View {
             }));
             list = list.child(island.child(accordion_item().value(key.clone()).child(head).child(panel)));
         }
-        list
+        view().child(list)
     });
     view()
         .child(head("Scope", summary, Some(view().flex_row().items_center().child(actions))))

@@ -117,13 +117,14 @@ fn a_note_typed_twice_across_a_reread_and_remove_with_undo_keep_the_bookmark_and
 
     // (c) The Log Space is read again with a file added: the Note comes back; typed on, read again, typed on.
     add_file(&mut app, &root.join("more/extra.log"));
-    until(&mut app, "5 lines", |a| has(a, "5 lines"));
+    // The line selected is kept by a reread (Main View Scope), so the line info says "3 of 5", not "5 lines": the files say it was read.
+    until(&mut app, "3 files", |a| has(a, "Static · 3 files"));
     assert!(shows(&app, "id:bm-card-1"), "{:?}", texts(&app));
     assert_eq!(note(&app).as_deref(), Some("first"), "after the first reread: {:?}", texts(&app));
     app.type_text("id:bm-1-note", " second").unwrap();
     settle(&mut app, 200);
     add_file(&mut app, &root.join("more/extra2.log"));
-    until(&mut app, "6 lines", |a| has(a, "6 lines"));
+    until(&mut app, "4 files", |a| has(a, "Static · 4 files"));
     assert_eq!(note(&app).as_deref(), Some("first second"), "after the second reread: {:?}", texts(&app));
     app.type_text("id:bm-1-note", " third").unwrap();
     settle(&mut app, 200);
