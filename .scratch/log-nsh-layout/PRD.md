@@ -79,5 +79,15 @@ Research only: no file was moved. This effort makes `project-organization/04` (d
 | 09 | Signals private to their feature (R3 by the compiler) | task | 05 |
 | 10 | Feature → test binary map, glossary per folder | task | 03 |
 | 11 | A charter in every folder (R14), one-owner check | task | 03 |
+| 12 | Break edges into `palette` (command vocabulary moves down) | task | 09 |
+| 13 | Break edges into `spaces` | task | 09 |
+| 14 | Break edges into `settings` | task | 09 |
+| 15 | Break edges into `mcp` | task | 09 |
+| 16 | Break edges into `bottom` | task | 09 |
+| 17 | Break edges into `live` | task | 09 |
+| 18 | Break edges into `view` | task | 09 |
+| 19 | Break edges into `files` (incl. `kit`) | task | 09 |
+| 20 | Break single-item edges (11 pairs) | task | 09 |
+| 21 | `mcp`, `palette` must not import `shell` | task | 09 |
 
 Order: 01 now (paper only). Merge or drop the 17 `reuse-*` branches. Then 02 → 03 in one sitting (one session, sequential: every move edits `lib.rs` and `use crate::…`). 04, 05, 06 after; 05 can run in parallel per file. 07–10 close the gaps a newcomer hits when adding a feature (review 2026-12-21): 08 and 10 right after 03, 09 after 05, 07 last (its example needs the final shape). 11 is written during 03 (each moved folder gets its charter) and checked by 06; R11–R15 were added to ADR 0048 on 2026-12-21.
