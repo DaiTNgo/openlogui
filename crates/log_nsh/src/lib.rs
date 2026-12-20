@@ -74,6 +74,8 @@ mod plugins_ui;
 pub mod prefs;
 #[doc(hidden)]
 pub mod probe;
+/// Throwaway prototype of ticket 03 (colors as nsh Tokens).
+pub mod proto;
 /// The waiting words of a tab whose file is not there yet.
 pub mod program_log;
 /// Changing the Row Order of a Log Space and the direction of a Rotation Chain's numbers (openspec `row-order`).
@@ -390,6 +392,9 @@ pub fn App() -> impl IntoElement {
             })
             .child(dynamic(move || {
                 w.theme.generation.get();
+                if proto::mode() == proto::Mode::Step1 {
+                    tokens();
+                }
                 untracked(main)
             }))
             .child(palette_ui::palette_overlay(w))
