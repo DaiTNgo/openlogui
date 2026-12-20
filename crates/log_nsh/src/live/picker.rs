@@ -8,7 +8,8 @@
 use crate::device::{self, Device, FileEntry, Follow};
 use crate::devices::Conn;
 use crate::kit::*;
-use crate::tokens::c;
+use nsh_base::theme;
+use crate::tokens;
 use crate::picker::{Recent, Verb};
 use crate::picker_ui::{Since, foot, go_button, opt, opt_off, options_button, orow, pop_menu, seg, sentence, tok};
 use crate::state::*;
@@ -552,8 +553,8 @@ pub(crate) fn rescan(w: Ws, id: u64) {
     }
 }
 
-fn note(t: impl Into<SharedString>, color: u32) -> View {
-    view().p_3p5().child(text(t.into()).font_family(SANS).text_xs().text_color(rgb(color)))
+fn note(t: impl Into<SharedString>, color: AdaptiveColor) -> View {
+    view().p_3p5().child(text(t.into()).font_family(SANS).text_xs().text_color(color))
 }
 
 /// A Device not connected yet, in place of its folder: the steps of
@@ -578,17 +579,17 @@ fn connecting(w: Ws, name: &str) -> Option<View> {
         .flex_row()
         .items_center()
         .gap_2()
-        .child(icon(ic::DEVICES, size::ICON).text_color(rgb(c!(HINT))))
-        .child(ui(format!("Connecting to {name}")).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(rgb(c!(FG))))
-        .child(mono(d.full()).flex_1().truncate().text_xs().text_color(rgb(c!(FAINT))));
-    let mut card = view().mx_3p5().my_2p5().p_4().gap_3().rounded_lg().border_1().border_color(rgb(c!(LINE))).bg(rgb(c!(BG))).test_id("pk-connecting").child(title);
+        .child(icon(ic::DEVICES, size::ICON).text_color(tokens::app("hint")))
+        .child(ui(format!("Connecting to {name}")).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
+        .child(mono(d.full()).flex_1().truncate().text_xs().text_color(tokens::app("faint")));
+    let mut card = view().mx_3p5().my_2p5().p_4().gap_3().rounded_lg().border_1().border_color(theme().border).bg(theme().background).test_id("pk-connecting").child(title);
     let failed = conn == Conn::Off && w.live.pk.tried.get() == n && !error.is_empty();
     if failed || (conn == Conn::Lost && d.asks) {
         let why = if failed { format!("Could not connect: {error}") } else { format!("Connection lost at {lost_at}.") };
         let again = n.clone();
         let settings = n.clone();
         return Some(
-            card.child(text(why).font_family(SANS).text_xs().text_color(rgb(c!(ERROR))).test_id("pk-connect-error")).child(
+            card.child(text(why).font_family(SANS).text_xs().text_color(theme().destructive).test_id("pk-connect-error")).child(
                 view()
                     .flex_row()
                     .gap_2()
@@ -625,7 +626,7 @@ pub fn body(w: Ws) -> View {
         let all = w.dev.list.get();
         let like: Vec<Device> = all.into_iter().filter(|d| d.name.starts_with(&name)).collect();
         if like.is_empty() || name.contains('@') {
-            return note(format!("No Device called {name}. Add it in the Devices dock (Add Device… or Quick Connect), then type its name here."), c!(MUTED));
+            return note(format!("No Device called {name}. Add it in the Devices dock (Add Device… or Quick Connect), then type its name here."), theme().muted_foreground);
         }
         let mut v = view().py_1().child(crate::picker_ui::head("Devices".into()));
         for d in like {
@@ -637,9 +638,9 @@ pub fn body(w: Ws) -> View {
                     .px_3p5()
                     .test_id(&format!("pk-device-{n}"))
                     .on_press(move || crate::picker_ui::nav(w, n.clone()))
-                    .child(icon(ic::DEVICES, size::ICON).text_color(rgb(c!(HINT))))
-                    .child(mono(d.name.clone()).text_xs().text_color(rgb(c!(FG))))
-                    .child(mono(d.full()).flex_1().truncate().text_xs().text_color(rgb(c!(FAINT)))),
+                    .child(icon(ic::DEVICES, size::ICON).text_color(tokens::app("hint")))
+                    .child(mono(d.name.clone()).text_xs().text_color(theme().foreground))
+                    .child(mono(d.full()).flex_1().truncate().text_xs().text_color(tokens::app("faint"))),
             );
         }
         return v;
@@ -657,16 +658,16 @@ pub fn body(w: Ws) -> View {
                     .items_center()
                     .gap_2()
                     .px_3p5()
-                    .bg(rgb(c!(SELECTED)))
+                    .bg(tokens::app("selected"))
                     .test_id("pk-logcat")
-                    .child(checkbox(true, size::ICON, c!(ACCENT), ic::CHECK))
-                    .child(mono(spec.name(&name)).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(c!(FG))))
-                    .child(mono(spec.buffers_arg()).flex_none().text_xs().text_color(rgb(c!(FAINT)))),
+                    .child(checkbox(true, size::ICON, theme().primary, ic::CHECK))
+                    .child(mono(spec.name(&name)).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().foreground))
+                    .child(mono(spec.buffers_arg()).flex_none().text_xs().text_color(tokens::app("faint"))),
             )
             .child(match super::logcat_advanced_ui::blocked_by(&spec.advanced, "", &spec.packages) {
-                Some(why) => note(format!("Not followed: {why}. Change its Logcat defaults in its Settings."), c!(ERROR)),
-                None if spec.advanced.is_default() => note(format!("Follow reads its Logcat; the app and buffers are its defaults (its Settings), or chosen in its tab. {name}$ <command> follows a command."), c!(MUTED)),
-                None => note(format!("Follow reads its Logcat with its defaults (its Settings), Advanced: {}. {name}$ <command> follows a command.", spec.advanced.summary().replace('\n', ", ")), c!(MUTED)),
+                Some(why) => note(format!("Not followed: {why}. Change its Logcat defaults in its Settings."), theme().destructive),
+                None if spec.advanced.is_default() => note(format!("Follow reads its Logcat; the app and buffers are its defaults (its Settings), or chosen in its tab. {name}$ <command> follows a command."), theme().muted_foreground),
+                None => note(format!("Follow reads its Logcat with its defaults (its Settings), Advanced: {}. {name}$ <command> follows a command.", spec.advanced.summary().replace('\n', ", ")), theme().muted_foreground),
             });
     }
     if let Some(v) = connecting(w, &name) {
@@ -675,12 +676,12 @@ pub fn body(w: Ws) -> View {
     if let Typed::Command(_, c) = &t {
         return note(
             if c.is_empty() { format!("Type the command to run on {name}; its output is the log: {name}$ kubectl logs -f worker") } else { format!("Runs {c} on {name}; what it prints is the log, read as it comes.") },
-            c!(MUTED),
+            theme().muted_foreground,
         );
     }
     let glob = matches!(&t, Typed::Path(_, p) if device::is_glob(p));
     let listing = pk.listing.get();
-    let Some((n, dir, r)) = listing.filter(|(n, _, _)| *n == name) else { return note(format!("Reading {name}…"), c!(FAINT)) };
+    let Some((n, dir, r)) = listing.filter(|(n, _, _)| *n == name) else { return note(format!("Reading {name}…"), tokens::app("faint")) };
     let _ = n;
     let mut v = view().py_1();
     // The folder listed, always, with the `..` row: typing a pattern moves no row (ticket 20).
@@ -689,8 +690,8 @@ pub fn body(w: Ws) -> View {
         v = v.child(up);
     }
     let entries = match r {
-        None => return v.child(note(format!("Listing {dir} on {name}…"), c!(FAINT))),
-        Some(Err(e)) => return v.child(note(format!("Can't list {dir} on {name}: {e}"), c!(ERROR))),
+        None => return v.child(note(format!("Listing {dir} on {name}…"), tokens::app("faint"))),
+        Some(Err(e)) => return v.child(note(format!("Can't list {dir} on {name}: {e}"), theme().destructive)),
         Some(Ok(e)) => e,
     };
     let typed_path = match &t {
@@ -711,8 +712,8 @@ pub fn body(w: Ws) -> View {
                     .px_3p5()
                     .test_id(&format!("pk-dir-{}", e.name))
                     .on_press(move || crate::picker_ui::nav(w, format!("{n2}:{into}")))
-                    .child(icon(ic::FOLDER, size::ICON).text_color(rgb(c!(HINT))))
-                    .child(mono(format!("{}/", e.name)).text_xs().text_color(rgb(c!(FG)))),
+                    .child(icon(ic::FOLDER, size::ICON).text_color(tokens::app("hint")))
+                    .child(mono(format!("{}/", e.name)).text_xs().text_color(theme().foreground)),
             );
             continue;
         }
@@ -727,18 +728,18 @@ pub fn body(w: Ws) -> View {
             .gap_2()
             .px_3p5()
             .opacity(if archive || (glob && !on) { alpha::DIM } else { 1.0 })
-            .bg(rgb(if on { c!(SELECTED) } else { c!(BG) }))
+            .bg(if on { tokens::app("selected") } else { theme().background })
             .test_id(&format!("pk-rfile-{}", e.name))
-            .child(checkbox(on, size::ICON, c!(ACCENT), ic::CHECK))
-            .child(icon(ic::FILE, size::ICON).text_color(rgb(c!(HINT))))
-            .child(mono(e.name.clone()).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(c!(FG))))
-            .child(mono(log_core::units::format_bytes(e.size)).flex_none().text_xs().text_color(rgb(c!(FAINT))));
+            .child(checkbox(on, size::ICON, theme().primary, ic::CHECK))
+            .child(icon(ic::FILE, size::ICON).text_color(tokens::app("hint")))
+            .child(mono(e.name.clone()).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().foreground))
+            .child(mono(log_core::units::format_bytes(e.size)).flex_none().text_xs().text_color(tokens::app("faint")));
         // No tag on the row: a dimmed archive says why when the pointer is on it.
         let row = if archive { row.tooltip(crate::start::tip("An archive: Copy whole reads it, Follow cannot")) } else { row };
         v = v.child(if archive || glob {
             row
         } else {
-            row.cursor_pointer().hover_row(on, c!(SELECTED)).on_press(move || {
+            row.cursor_pointer().hover_row(on, tokens::app("selected")).on_press(move || {
                 let mut t = pk.ticks.get();
                 match t.iter().position(|x| *x == f2) {
                     Some(i) => {
@@ -803,7 +804,7 @@ pub fn footer(w: Ws) -> View {
     let copy = o.copy.get() && !cmd;
     let q = w.pk.q.get();
     if device.is_empty() {
-        return foot(sentence(vec![view().child(ui("Type a Device's name, then a path: prod-2:/var/log/api/").text_xs().text_color(rgb(c!(FAINT))))]), vec![], vec![]);
+        return foot(sentence(vec![view().child(ui("Type a Device's name, then a path: prod-2:/var/log/api/").text_xs().text_color(tokens::app("faint")))]), vec![], vec![]);
     }
     let names = names_of(&what);
     let what_text = if glob {
@@ -822,14 +823,14 @@ pub fn footer(w: Ws) -> View {
     let parts = if n == 0 {
         Vec::new()
     } else if copy {
-        vec![tok(w, "Copy whole", "how", "pk-how"), view().child(ui(what_text).truncate().text_xs().text_color(rgb(c!(FG)))), view().child(ui("from").text_xs().text_color(rgb(c!(FG2)))), tok(w, device.clone(), "on", "pk-on"), view().child(ui("into a new Static Log Space").text_xs().text_color(rgb(c!(FG2))))]
+        vec![tok(w, "Copy whole", "how", "pk-how"), view().child(ui(what_text).truncate().text_xs().text_color(theme().foreground)), view().child(ui("from").text_xs().text_color(tokens::app("fg-2"))), tok(w, device.clone(), "on", "pk-on"), view().child(ui("into a new Static Log Space").text_xs().text_color(tokens::app("fg-2")))]
     } else {
-        let mut v = vec![tok(w, "Follow", "how", "pk-how"), view().child(ui(what_text).truncate().text_xs().text_color(rgb(c!(FG)))), view().child(ui("on").text_xs().text_color(rgb(c!(FG2)))), tok(w, device.clone(), "on", "pk-on")];
+        let mut v = vec![tok(w, "Follow", "how", "pk-how"), view().child(ui(what_text).truncate().text_xs().text_color(theme().foreground)), view().child(ui("on").text_xs().text_color(tokens::app("fg-2"))), tok(w, device.clone(), "on", "pk-on")];
         if !cmd {
-            v.push(view().child(ui("from").text_xs().text_color(rgb(c!(FG2)))));
+            v.push(view().child(ui("from").text_xs().text_color(tokens::app("fg-2"))));
             v.push(tok(w, since.label(&at), "from", "pk-from"));
         }
-        v.push(view().child(ui("in").text_xs().text_color(rgb(c!(FG2)))));
+        v.push(view().child(ui("in").text_xs().text_color(tokens::app("fg-2"))));
         v.push(tok(w, into_text(w, &device), "into", "pk-live-into"));
         v
     };
@@ -922,12 +923,12 @@ fn device_chips(w: Ws) -> impl IntoElement {
                     .gap_1()
                     .rounded_full()
                     .border_1()
-                    .border_color(rgb(if here { c!(ACCENT_BORDER) } else { c!(LINE) }))
-                    .bg(rgb(if here { c!(SELECTED) } else { c!(BG) }))
+                    .border_color(if here { tokens::app("primary-border") } else { theme().border })
+                    .bg(if here { tokens::app("selected") } else { theme().background })
                     .cursor_pointer()
                     .test_id(&format!("pk-chip-{}", d.name))
                     .on_press(move || crate::picker_ui::nav(w, on_device(&w.pk.q.get_untracked(), &name)))
-                    .child(ui(d.name.clone()).text_xs().text_color(rgb(if here { c!(ACCENT) } else { c!(MUTED) }))),
+                    .child(ui(d.name.clone()).text_xs().text_color(if here { theme().primary } else { theme().muted_foreground })),
             );
         }
         v
@@ -940,7 +941,7 @@ const OPT_FIELD_SM_W: f32 = 150.0; // token-ok: a file name, glob or time field
 
 /// A mono field of Options, `w_px` wide.
 fn opt_field(w_px: f32, label: &'static str, id: &'static str) -> nsh_core::element::Input {
-    input().w(px(w_px)).h(px(size::BTN)).px_1p5().rounded_md().border_1().border_color(rgb(c!(LINE))).font_family(crate::kit::mono_family()).text_xs().label(label).test_id(id)
+    input().w(px(w_px)).h(px(size::BTN)).px_1p5().rounded_md().border_1().border_color(theme().border).font_family(crate::kit::mono_family()).text_xs().label(label).test_id(id)
 }
 
 /// The folder and the file name (or glob) apart: each edits the typed path.
@@ -986,9 +987,9 @@ fn start_row(w: Ws) -> impl IntoElement {
                     .cursor_pointer()
                     .test_id("pk-opt-rot")
                     .on_press(move || o.rot.set(!o.rot.get_untracked()))
-                    .child(checkbox(rot, size::ICON, c!(ACCENT), ic::CHECK))
-                    .child(ui("Also copy rotated files").text_xs().text_color(rgb(c!(FG))))
-                    .child(mono(hint).truncate().text_xs().text_color(rgb(c!(FAINT)))),
+                    .child(checkbox(rot, size::ICON, theme().primary, ic::CHECK))
+                    .child(ui("Also copy rotated files").text_xs().text_color(theme().foreground))
+                    .child(mono(hint).truncate().text_xs().text_color(tokens::app("faint"))),
             );
         }
         let since = o.since.get();
@@ -1008,7 +1009,7 @@ fn into_row(w: Ws) -> impl IntoElement {
     let typed = computed(move || typed_parts(w).0);
     dynamic(move || {
         if o.copy.get() {
-            return orow("Into", view().child(ui("a new Static Log Space").text_xs().text_color(rgb(c!(FG2)))));
+            return orow("Into", view().child(ui("a new Static Log Space").text_xs().text_color(tokens::app("fg-2"))));
         }
         let d = typed.get();
         let items = into_opts(w, &d, true).into_iter().filter(|x| x.ok).take(4).map(|x| (if x.id.ends_with("-new") { "New Log Space".to_string() } else { x.label.trim_end_matches(" (Live)").to_string() }, x.on, x.id, x.pick)).collect();
@@ -1031,10 +1032,10 @@ fn name_row(w: Ws) -> impl IntoElement {
                 .px_1p5()
                 .rounded_md()
                 .border_1()
-                .border_color(rgb(c!(LINE)))
+                .border_color(theme().border)
                 .opacity(alpha::DISABLED)
                 .test_id("pk-opt-name-off")
-                .child(mono(d).truncate().text_color(rgb(c!(FAINT))));
+                .child(mono(d).truncate().text_color(tokens::app("faint")));
             return orow("Name", off);
         }
         orow("Name", opt_field(OPT_FIELD_W, "Log Space name", "pk-opt-name").placeholder(d).value(move || o.live_name.get().unwrap_or_default()).on_change(move |t: &str| o.live_name.set(Some(t.to_string()))))
@@ -1057,6 +1058,6 @@ fn command_row(w: Ws) -> View {
             crate::picker_ui::nav(w, format!("{d}$ "));
             w.pk.field.focus();
         })
-        .child(ui("Run a command instead…").text_xs().text_color(rgb(c!(ACCENT))))
-        .child(mono("e.g. journalctl -f").text_xs().text_color(rgb(c!(FAINT))))
+        .child(ui("Run a command instead…").text_xs().text_color(theme().primary))
+        .child(mono("e.g. journalctl -f").text_xs().text_color(tokens::app("faint")))
 }

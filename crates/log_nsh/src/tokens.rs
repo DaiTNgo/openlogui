@@ -8,10 +8,17 @@
 //!   `border`, ...), a lowercase kebab-case app name for the rest (`primary-soft`,
 //!   `syn-key`, `lv-error`, `ansi-0`). Until ticket 21 lands callers pass the same
 //!   Theme twice.
-//! - [`apply`] (UI thread) writes a snapshot, then `set_tokens`. [`color`] reads the
-//!   snapshot from any thread; [`color_reactive`] reads `tokens()` and `dark()` and
-//!   subscribes, for closures on the engine thread.
-//! - `c!(ACCENT)` is the typed read: an unknown app name does not compile.
+//! - Reads in nsh's own syntax (engine thread only, they subscribe): `nsh_base::theme().muted_foreground`
+//!   for a shadcn name (the typed `AdaptiveColor` fields, `theme().selection()` for the selection),
+//!   [`app`]`("primary-soft")` / [`app_n`]`("field-bg", i)` for the app's own. An `AdaptiveColor` goes
+//!   straight into `.bg(..)`, `.text_color(..)`, `.border_color(..)` and flips light/dark natively.
+//!   The old name `ACCENT_SOFT` is its first name in [`names_of`] (`primary-soft`); if that is in
+//!   [`SHADCN`] it is the field of `theme()`, else the app token.
+//! - [`apply`] (UI thread) writes a snapshot, then `set_tokens`. [`color`] reads the snapshot
+//!   from any thread (`c!(ACCENT)` is its typed form: an unknown app name does not compile) and
+//!   [`color_reactive`] reads `tokens()` and `dark()`. Those `0xRRGGBB` reads stay for code that runs
+//!   OFF the engine thread (spawn_blocking, the Lit terminal emulator `ansi.rs`, `mcp/*`, `file::level_color`,
+//!   tests with no engine) with [`ansi`], [`ansi_bg`], [`field_bg`], [`field_fg`].
 //!
 //! A name missing from the tokens fails loudly: a `debug_assert` failure in debug builds and
 //! magenta (`0xFF00FF`) in release. The snapshot is filled by `theme_ui::apply_at_start` before
@@ -265,6 +272,29 @@ pub fn color_reactive(k: impl Key) -> u32 {
         .unwrap_or_else(|| missing(k.token()))
 }
 
+/// An app token (not a shadcn field of `theme()`) by name: `tokens::app("primary-soft")`. The
+/// `AdaptiveColor` goes straight into `.bg(..)`, `.text_color(..)`, `.border_color(..)` and flips
+/// light/dark natively. Engine thread only and subscribes, like `nsh_base::theme()`. A shadcn name
+/// is `theme().<field>` instead (`muted-foreground` is `theme().muted_foreground`).
+///
+/// A name missing from the Theme is a `debug_assert` failure in debug builds and magenta in release.
+pub fn app(name: &str) -> AdaptiveColor {
+    // `tokens()` can still be empty on the turn of the first `apply` (see `color_reactive`): the
+    // snapshot already holds the Theme then.
+    nsh_base::theme()
+        .color(name)
+        .or_else(|| snap().and_then(|s| s.tokens.color(name)))
+        .unwrap_or_else(|| {
+            debug_assert!(false, "no color token {name:?} (no Theme applied yet, or a name no Theme sets)");
+            AdaptiveColor::rgb(0xFF00FF, 0xFF00FF)
+        })
+}
+
+/// [`app`] of an indexed name: `app_n("field-bg", 3)` is `field-bg-3` (`ansi`, `ansi-bg`, `field-bg`, `field-fg`).
+pub fn app_n(name: &str, i: usize) -> AdaptiveColor {
+    app(&format!("{name}-{i}"))
+}
+
 /// The array colors (`ansi-i`, `ansi-bg-i`, `field-bg-i`, `field-fg-i`) read the snapshot too.
 fn array(name: String) -> u32 {
     snap().and_then(|s| s.tokens.color(&name).map(|c| resolve(c, s.dark, false))).unwrap_or_else(|| missing(&name))
@@ -312,3 +342,33 @@ macro_rules! cr {
     };
 }
 pub(crate) use {c, cr};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every name a read looks up exists in what `to_tokens` sets: the first name of each field
+    /// (`tokens::app(..)` for the app's own, `theme().x` for shadcn's) and every shadcn name `theme()` has a field for.
+    #[test]
+    fn every_name_a_read_uses_is_set() {
+        let all = all_names();
+        for f in NAMES {
+            let first = names_of(f).remove(0);
+            assert!(all.contains(&first), "{f}: first name {first:?} is not set by to_tokens");
+        }
+        for n in SHADCN {
+            assert!(all.iter().any(|a| a == n), "shadcn name {n:?} is not set by to_tokens");
+        }
+        // The indexed names `app_n` builds.
+        for i in 0..FIELDS {
+            for p in ["field-bg", "field-fg"] {
+                assert!(all.contains(&format!("{p}-{i}")));
+            }
+        }
+        for i in 0..16 {
+            assert!(all.contains(&format!("ansi-{i}")) && all.contains(&format!("ansi-bg-{i}")));
+        }
+        // `theme().selection()` reads `selection`.
+        assert!(all.iter().any(|a| a == "selection"));
+    }
+}

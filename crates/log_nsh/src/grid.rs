@@ -6,6 +6,9 @@ use crate::file::{Cell, ParsedRow};
 use std::borrow::Cow;
 use crate::kit::*;
 use crate::tokens::c;
+
+use nsh_base::theme;
+use crate::tokens;
 use crate::search::{Compiled, Finds, painted_marked, painted_message};
 use crate::marks::CellAt;
 use nsh_core::{TouchEvent, TouchPhase};
@@ -579,11 +582,11 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
         .pr_2()
         .relative()
         // Clear unless the line is picked: the row's ground (hover, current, a Highlight Rule) shows through.
-        .bg(move || if picked() { rgb(c!(ACCENT_SOFT)) } else { rgba(0) })
+        .bg(move || if picked() { tokens::app("primary-soft") } else { AdaptiveColor::TRANSPARENT })
         // The gutter's right edge: the line is the gutter's own border (no view of its own), an accent
         // edge on the current line, which hovering does not take away. An overlay would cover the accent.
         .border_r_1()
-        .border_color(rgb(if s.current { c!(ACCENT) } else { c!(LINE_FAINT) }))
+        .border_color(if s.current { theme().primary } else { tokens::app("line-faint") })
         .cursor_pointer()
         .label("Click, drag or Shift-click to select lines")
         .row_id(|| format!("{pre}gutter-{}", n + 1))
@@ -615,12 +618,12 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
     // Lines the Scope did not keep above this row: a faint dashed edge across the gutter, said on hover.
     let g_view = if gap > 0 {
         let said = format!("{} not kept (outside the Scope)", if gap == 1 { "1 line".to_string() } else { format!("{gap} lines") });
-        g_view.child(view().absolute().left(px(0.0)).right(px(0.0)).top(px(0.0)).h_0p5().bg(rgb(c!(ACCENT))).label(said).test_id(&format!("{pre}notch-{}", n + 1)))
+        g_view.child(view().absolute().left(px(0.0)).right(px(0.0)).top(px(0.0)).h_0p5().bg(theme().primary).label(said).test_id(&format!("{pre}notch-{}", n + 1)))
     } else {
         g_view
     };
     // In a Bookmark: a blue bar at its left edge (`s` is the row's, made again when it changes).
-    let g_view = if s.kept { g_view.child(view().absolute().left(px(0.0)).top(px(0.0)).bottom(px(0.0)).w_1().bg(rgb(c!(KEPT)))) } else { g_view };
+    let g_view = if s.kept { g_view.child(view().absolute().left(px(0.0)).top(px(0.0)).bottom(px(0.0)).w_1().bg(tokens::app("kept"))) } else { g_view };
     // The triangle's room, 8 wide: one view, only on a row with a Marker. Without one its room is
     // added to the left padding, so the number's box (and the + over it) is where it was.
     let g_view = match marker {
@@ -643,14 +646,14 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
                 .rounded_md()
                 .items_center()
                 .justify_center()
-                .bg(rgb(c!(ACCENT)))
+                .bg(theme().primary)
                 .cursor_pointer()
                 .label(tip)
                 .test_id(&format!("{}-{}", if g.pane { "fp-add" } else { "bm-add" }, n + 1))
                 .on_press(move || g.bookmark(w, n))
-                .child(icon(ic::PLUS, PLUS_ICON).text_color(rgb(c!(BG))))
+                .child(icon(ic::PLUS, PLUS_ICON).text_color(theme().background))
         }))
-        .child(mono(format!("{number}")).flex_1().text_right().text_xs().text_color(move || rgb(if s.current || picked() { c!(ACCENT) } else { c!(FAINT) })))
+        .child(mono(format!("{number}")).flex_1().text_right().text_xs().text_color(move || if s.current || picked() { theme().primary } else { tokens::app("faint") }))
 }
 
 /// A column's cell: the painted text itself is the cell (one view, not a view
@@ -771,7 +774,7 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
     // `bold`: the weight of the text, when the column sets one (LEVEL).
     let one = |width: f32, name: Cow<'static, str>, text: CellText, at: CellAt, color: u32, bold: Option<bool>| -> Text {
         if cont {
-            return cell(mono("_").text_color(rgb(c!(GHOST))), width);
+            return cell(mono("_").text_color(tokens::app("ghost")), width);
         }
         let shown = text.text();
         let body = painted_marked(shown, color, hl, selected, || if in_pane { format!("fp-{}-{name}", n + 1) } else { format!("hit-{n}-{name}") }, &marks(at, shown), finds);
@@ -800,8 +803,8 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
         .h(px(look.row_h))
         .flex_row()
         .items_center()
-        .bg(rgb(if selected { c!(SELECTED) } else { c!(BG) }))
-        .hover(move |s| s.bg(rgb(colors::hovered(if selected { c!(SELECTED) } else { c!(BG) }))))
+        .bg(if selected { tokens::app("selected") } else { theme().background })
+        .hover(move |s| s.bg(colors::hovered(if selected { tokens::app("selected") } else { theme().background })))
         .child(lead);
     for c in layout {
         row = row.child(match c {
@@ -942,9 +945,9 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
             .px_2()
             .overflow_hidden()
             .border_r(px(1.0))
-            .border_color(rgb(c!(CELL_LINE)))
+            .border_color(tokens::app("cell-line"))
             .child(cap(name).flex_shrink(1.0).min_w(px(0.0)).truncate())
-            .child(text(tag).font_family(SANS).text_xs().text_color(rgb(c!(FAINT))));
+            .child(text(tag).font_family(SANS).text_xs().text_color(tokens::app("faint")));
         match w {
             Some(w) => v.w(px(w)).flex_none(),
             None => v.flex_1(),
@@ -969,16 +972,16 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
         .h(px(size::COL_HEADER_H))
         .flex_none()
         .flex_row()
-        .bg(rgb(c!(DOCK)))
+        .bg(theme().sidebar)
         .border_b(px(1.0))
-        .border_color(rgb(c!(LINE)))
+        .border_color(theme().border)
         .test_id(id)
         .child(view().w(px(COL_GUTTER)).flex_none());
     for c in layout {
         let tag = if matches!(c, ViewCol::Detected(_)) { "detected" } else { "" };
         let mut v = head(c.name(), tag, Some(wd.of(c)));
         if *c == ViewCol::Time {
-            v = v.border_color(rgb(c!(LINE)));
+            v = v.border_color(theme().border);
         }
         // The Column Resize Handle at the cell's right edge (MESSAGE has none).
         let v = v.relative().child(crate::col_resize::handle(w, id, c.key()));
@@ -997,7 +1000,7 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
                 .label("Columns switched off: show Columns")
                 .test_id(&format!("{id}-hidden"))
                 .on_press(move || crate::palette_ui::show_panel(w, Panel::Columns))
-                .child(ui(format!("+{hidden} hidden")).text_xs().text_color(rgb(c!(ACCENT)))),
+                .child(ui(format!("+{hidden} hidden")).text_xs().text_color(theme().primary)),
         );
     }
     h.child(menu(message, "message".into(), false))
@@ -1075,7 +1078,7 @@ pub(crate) fn with_ground(row: View, paint: Option<u32>, current: bool) -> View 
     match paint {
         Some(c) if !current => {
             let c = crate::filter_hl::row_ground(c);
-            row.bg(rgb(c)).hover(move |s| s.bg(rgb(colors::hovered(c))))
+            row.bg(rgb(c)).hover(move |s| s.bg(colors::hovered(rgb(c).into())))
         }
         _ => row,
     }
@@ -1413,7 +1416,7 @@ pub(crate) fn col_rules(w: Ws, rows_h: impl Fn() -> f32 + 'static) -> View {
                 .top(px(0.0))
                 .bottom(px(0.0))
                 .w(px(1.0))
-                .bg(move || rgb(c!(LINE)))
+                .bg(move || theme().border)
                 .test_id("col-rule-time")
         }))
 }
@@ -1481,7 +1484,7 @@ pub(crate) fn hbar_room(w: Ws, view_w: Signal<f32>) -> View {
 pub(crate) fn lane_color(color: u32, step: u8) -> u32 {
     use crate::ruler::STEPS;
     let alpha = 0.30 + 0.70 * (step.clamp(1, STEPS) - 1) as f32 / (STEPS - 1) as f32;
-    colors::blend(c!(RULER), color, alpha)
+    colors::blend_u32(c!(RULER), color, alpha)
 }
 
 /// A stripe of one lane: stretch `i` of `n`, `left`/`width` pixels in from the strip's left edge.
@@ -1598,9 +1601,9 @@ pub fn ruler(w: Ws) -> impl IntoElement {
         .h_full()
         .flex_none()
         .relative()
-        .bg(move || rgb(c!(RULER)))
+        .bg(move || tokens::app("ruler"))
         .border_l(px(1.0))
-        .border_color(move || rgb(c!(LINE_SOFT)))
+        .border_color(move || tokens::app("line-soft"))
         .on_layout(move |b: &Bounds<Points>| {
             if (height.get_untracked() - b.size.height.0).abs() > 0.5 {
                 height.set(b.size.height.0);
