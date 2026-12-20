@@ -16,6 +16,7 @@ use crate::cmd_args::{Arg, ArgKind};
 use crate::cmd_ctx::Ctx;
 use crate::formats;
 use crate::kit::*;
+use crate::tokens::{self, c, cr};
 use crate::prefs::SetPage;
 use crate::state::*;
 use crate::space::Space;
@@ -980,14 +981,14 @@ pub fn format_page(w: Ws, page: String) -> View {
     // Read once: the page is built again only when another tab shows.
     let d0 = untracked(|| draft(w, &page));
     let Some(d0) = d0 else {
-        return view().flex_1().p_6().bg(rgb(pal::BG.get())).test_id("page").child(ui(format!("No Log Format named {page}.")).text_color(rgb(pal::MUTED.get())));
+        return view().flex_1().p_6().bg(rgb(c!(BG))).test_id("page").child(ui(format!("No Log Format named {page}.")).text_color(rgb(c!(MUTED))));
     };
     let get = {
         let p = p.clone();
         move || draft(w, &p).unwrap_or_else(|| d0.clone())
     };
     let crumb = |t: &'static str, id: &'static str| {
-        view().cursor_pointer().test_id(id).on_press(move || crate::settings::open(w, SetPage::Formats)).child(ui(t).text_xs().text_color(rgb(pal::HINT.get())))
+        view().cursor_pointer().test_id(id).on_press(move || crate::settings::open(w, SetPage::Formats)).child(ui(t).text_xs().text_color(rgb(c!(HINT))))
     };
     let g1 = get.clone();
     let g2 = get.clone();
@@ -1007,27 +1008,27 @@ pub fn format_page(w: Ws, page: String) -> View {
         .pl_3p5()
         .pr_2p5()
         .border_b(px(1.0))
-        .border_color(rgb(pal::LINE_SOFT.get()))
+        .border_color(rgb(c!(LINE_SOFT)))
         .child(crumb("Settings", "crumb-settings"))
-        .child(ui("›").text_color(rgb(pal::GHOST.get())))
+        .child(ui("›").text_color(rgb(c!(GHOST))))
         .child(crumb("Log Formats", "crumb-formats"))
-        .child(ui("›").text_color(rgb(pal::GHOST.get())))
+        .child(ui("›").text_color(rgb(c!(GHOST))))
         .child(ui(move || SharedString::from(g1().name)).text_xs())
         .child(spacer())
         .child(dynamic(move || {
             let d = g2();
             let n = used_n.get();
             let (t, c) = if compile_template(&d.template).is_err() {
-                ("Fix the template to save".to_string(), pal::ERROR.get())
+                ("Fix the template to save".to_string(), c!(ERROR))
             } else if d.dirty() {
-                ("Preview only — the open files still use the saved template".to_string(), pal::WARN_TEXT.get())
+                ("Preview only — the open files still use the saved template".to_string(), c!(WARN_TEXT))
             } else {
-                (format!("Saved · used by {}", plural(n, "open file")), pal::OK_TEXT.get())
+                (format!("Saved · used by {}", plural(n, "open file")), c!(OK_TEXT))
             };
             let note = w.fmt.note.get();
             let mut v = view().flex_row().items_center().gap_1p5();
             if !note.is_empty() {
-                v = v.child(ui(note).text_xs().text_color(rgb(pal::ERROR.get())).test_id("format-note"));
+                v = v.child(ui(note).text_xs().text_color(rgb(c!(ERROR))).test_id("format-note"));
             }
             let ok = compile_template(&d.template).is_ok() && d.dirty();
             let label = if !d.dirty() {
@@ -1046,12 +1047,12 @@ pub fn format_page(w: Ws, page: String) -> View {
                         .rounded_md()
                         .justify_center()
                         .border_1()
-                        .border_color(rgb(pal::LINE.get()))
+                        .border_color(rgb(c!(LINE)))
                         .opacity(if d.dirty() { 1.0 } else { alpha::MUTED })
                         .cursor_pointer()
                         .test_id("format-revert")
                         .on_press(move || revert(w, &pr))
-                        .child(ui("Revert").text_xs().text_color(rgb(pal::FG2.get()))),
+                        .child(ui("Revert").text_xs().text_color(rgb(c!(FG2)))),
                 )
                 .child(
                     view()
@@ -1062,7 +1063,7 @@ pub fn format_page(w: Ws, page: String) -> View {
                         .flex_row()
                         .items_center()
                         .justify_center()
-                        .bg(rgb(if ok { pal::ACCENT.get() } else { pal::ACCENT_OFF.get() }))
+                        .bg(rgb(if ok { c!(ACCENT) } else { c!(ACCENT_OFF) }))
                         .cursor_pointer()
                         .test_id("format-save")
                         .on_press(move || {
@@ -1070,7 +1071,7 @@ pub fn format_page(w: Ws, page: String) -> View {
                                 save(w, &ps);
                             }
                         })
-                        .child(ui(label).text_xs().text_color(rgb(pal::BG.get())).font_weight(FontWeight::MEDIUM)),
+                        .child(ui(label).text_xs().text_color(rgb(c!(BG))).font_weight(FontWeight::MEDIUM)),
                 )
         }));
 
@@ -1089,7 +1090,7 @@ pub fn format_page(w: Ws, page: String) -> View {
             n => format!(" Saving re-reads {n} open files."),
         };
         let btn = |t: &'static str, id: &'static str, fg: u32, bg: u32| {
-            view().h(px(size::BTN)).px_2p5().rounded_md().justify_center().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(bg)).cursor_pointer().test_id(id).child(ui(t).text_xs().text_color(rgb(fg)))
+            view().h(px(size::BTN)).px_2p5().rounded_md().justify_center().border_1().border_color(rgb(c!(LINE))).bg(rgb(bg)).cursor_pointer().test_id(id).child(ui(t).text_xs().text_color(rgb(fg)))
         };
         let (pc, pd, ps) = (pa.clone(), pa.clone(), pa.clone());
         view()
@@ -1099,19 +1100,19 @@ pub fn format_page(w: Ws, page: String) -> View {
             .gap_2p5()
             .px_3p5()
             .py_2()
-            .bg(rgb(pal::WARN_SOFT.get()))
+            .bg(rgb(c!(WARN_SOFT)))
             .border_b(px(1.0))
-            .border_color(rgb(pal::WARN_EDGE.get()))
+            .border_color(rgb(c!(WARN_EDGE)))
             .label("Unsaved changes")
             .test_id("format-ask")
-            .child(ui(format!("{name} has changes that are not saved.{reads}")).text_color(rgb(pal::WARN_INK.get())))
+            .child(ui(format!("{name} has changes that are not saved.{reads}")).text_color(rgb(c!(WARN_INK))))
             .child(spacer())
-            .child(btn("Cancel", "ask-cancel", pal::FG2.get(), pal::BG.get()).on_press(move || {
+            .child(btn("Cancel", "ask-cancel", c!(FG2), c!(BG)).on_press(move || {
                 let _ = &pc;
                 w.fmt.ask.set(None)
             }))
-            .child(btn("Discard", "ask-discard", pal::ERROR.get(), pal::BG.get()).on_press(move || close_now(w, &pd)))
-            .child(btn("Save", "ask-save", pal::BG.get(), if can { pal::ACCENT.get() } else { pal::ACCENT_OFF.get() }).on_press(move || {
+            .child(btn("Discard", "ask-discard", c!(ERROR), c!(BG)).on_press(move || close_now(w, &pd)))
+            .child(btn("Save", "ask-save", c!(BG), if can { c!(ACCENT) } else { c!(ACCENT_OFF) }).on_press(move || {
                 if can && save(w, &ps) {
                     let name = draft(w, &ps).map(|d| d.page).unwrap_or(ps.clone());
                     close_now(w, &name);
@@ -1131,7 +1132,7 @@ pub fn format_page(w: Ws, page: String) -> View {
     view()
         .flex_1()
         .min_h(px(0.0))
-        .bg(rgb(pal::BG.get()))
+        .bg(rgb(c!(BG)))
         .test_id("page")
         .child(top)
         .child(below_top)
@@ -1144,7 +1145,7 @@ pub fn format_page(w: Ws, page: String) -> View {
 fn origin_note(w: Ws, page: String) -> View {
     view().flex_none().child(dynamic(move || {
         let link = |t: String, id: &'static str, go: Box<dyn Fn()>| {
-            view().cursor_pointer().test_id(id).on_press(move || go()).child(ui(t).text_xs().text_color(rgb(pal::ACCENT.get())))
+            view().cursor_pointer().test_id(id).on_press(move || go()).child(ui(t).text_xs().text_color(rgb(c!(ACCENT))))
         };
         let (text, action) = match origin_of(w, &page) {
             Some(Origin::Space(id)) if merged_space(w, id).is_some() => {
@@ -1166,21 +1167,21 @@ fn origin_note(w: Ws, page: String) -> View {
             .gap_2p5()
             .px_3p5()
             .py_1p5()
-            .bg(rgb(pal::ACCENT_SOFT.get()))
+            .bg(rgb(c!(ACCENT_SOFT)))
             .border_b(px(1.0))
-            .border_color(rgb(pal::LINE_SOFT.get()))
+            .border_color(rgb(c!(LINE_SOFT)))
             .test_id("format-origin")
-            .child(ui(text).text_xs().text_color(rgb(pal::FG2.get())).test_id("format-origin-text"))
+            .child(ui(text).text_xs().text_color(rgb(c!(FG2))).test_id("format-origin-text"))
             .child(action)
     }))
 }
 
 fn label_input(label: &'static str, field: nsh_core::element::Input) -> View {
-    view().gap_1().child(ui(label).text_xs().text_color(rgb(pal::HINT.get()))).child(field)
+    view().gap_1().child(ui(label).text_xs().text_color(rgb(c!(HINT)))).child(field)
 }
 
 fn field_box() -> nsh_core::element::Input {
-    input().h(px(CTRL_H)).px_2().rounded_md().border_1().border_color(rgb(pal::LINE.get())).text_xs()
+    input().h(px(CTRL_H)).px_2().rounded_md().border_1().border_color(rgb(c!(LINE))).text_xs()
 }
 
 fn main(w: Ws, page: String, get: impl Fn() -> Draft + Clone + 'static) -> View {
@@ -1219,17 +1220,17 @@ fn main(w: Ws, page: String, get: impl Fn() -> Draft + Clone + 'static) -> View 
                     )
                     .flex_1(),
                 )
-                .child(view().gap_1().child(ui("Used by").text_xs().text_color(rgb(pal::HINT.get()))).child(dynamic(move || {
+                .child(view().gap_1().child(ui("Used by").text_xs().text_color(rgb(c!(HINT)))).child(dynamic(move || {
                     let u = users_now.get();
                     let mut v = view().h(px(CTRL_H)).flex_row().items_center().gap_1p5();
                     if u.is_empty() {
-                        return v.child(ui("no open file").text_xs().text_color(rgb(pal::FAINT.get())));
+                        return v.child(ui("no open file").text_xs().text_color(rgb(c!(FAINT))));
                     }
                     let files: usize = u.iter().map(|x| x.1).sum();
                     for (name, _) in u {
-                        v = v.child(view().px_2().py_0p5().rounded_md().bg(rgb(pal::OK_SOFT.get())).child(ui(name).text_xs().text_color(rgb(pal::OK_TEXT.get()))));
+                        v = v.child(view().px_2().py_0p5().rounded_md().bg(rgb(c!(OK_SOFT))).child(ui(name).text_xs().text_color(rgb(c!(OK_TEXT)))));
                     }
-                    v.child(ui(format!("{} open", plural(files, "file"))).text_xs().text_color(rgb(pal::HINT.get())))
+                    v.child(ui(format!("{} open", plural(files, "file"))).text_xs().text_color(rgb(c!(HINT))))
                 }))),
         )
         .child(cap("Template").mt(px(BLOCK_GAP)).mb_1p5())
@@ -1239,7 +1240,7 @@ fn main(w: Ws, page: String, get: impl Fn() -> Draft + Clone + 'static) -> View 
                 .px_2p5()
                 .rounded_md()
                 .border_1()
-                .border_color(move || rgb(if compile_template(&g3().template).is_err() { pal::ERROR_EDGE.get() } else { pal::ACCENT_BORDER.get() }))
+                .border_color(move || rgb(if compile_template(&g3().template).is_err() { cr!(ERROR_EDGE) } else { cr!(ACCENT_BORDER) }))
                 .font_family(crate::kit::mono_family())
                 .text_sm()
                 .label("Template")
@@ -1253,7 +1254,7 @@ fn main(w: Ws, page: String, get: impl Fn() -> Draft + Clone + 'static) -> View 
                 .whitespace_normal()
                 .mt_1p5()
                 .text_xs()
-                .text_color(rgb(pal::FAINT.get())),
+                .text_color(rgb(c!(FAINT))),
         )
         .child(dynamic({
             let g = get.clone();
@@ -1275,7 +1276,7 @@ enum Part {
 /// part red and the reason under it. Both are one line, the reason's kept
 /// while there is none, so nothing below moves as the user types (ticket 22).
 fn template_line(t: &str) -> View {
-    let mut line = mono("").text_xs().text_color(rgb(pal::MUTED.get())).truncate();
+    let mut line = mono("").text_xs().text_color(rgb(c!(MUTED))).truncate();
     let (err_span, err) = match compile_template(t) {
         Ok(_) => (None, None),
         Err(e) => (Some(e.span.clone()), Some(e.message)),
@@ -1290,18 +1291,18 @@ fn template_line(t: &str) -> View {
         let bad = err_span.as_ref().is_some_and(|s| s.start < end && (s.end > i || (s.start == s.end && s.start >= i && s.start < end)));
         let mut span = text(SharedString::from(piece.to_string()));
         if bad {
-            span = span.text_color(rgb(pal::ERROR.get())).underline().text_decoration_wavy().text_decoration_color(rgb(pal::ERROR.get()));
+            span = span.text_color(rgb(c!(ERROR))).underline().text_decoration_wavy().text_decoration_color(rgb(c!(ERROR)));
         } else if piece.starts_with("%{") && piece.contains(':') {
-            span = span.text_color(rgb(pal::FIELD_FG[field % pal::FIELD_FG.len()].get())).font_weight(FontWeight::SEMIBOLD);
+            span = span.text_color(rgb(tokens::field_fg(field % pal::FIELD_FG.len()))).font_weight(FontWeight::SEMIBOLD);
             field += 1;
         } else if piece.starts_with("%{") {
-            span = span.text_color(rgb(pal::FG2.get()));
+            span = span.text_color(rgb(c!(FG2)));
         }
         line = line.child(span);
         i = end;
     }
     let reason = match err {
-        Some(e) => ui(e).text_color(rgb(pal::ERROR.get())).test_id("format-error"),
+        Some(e) => ui(e).text_color(rgb(c!(ERROR))).test_id("format-error"),
         None => ui(" "),
     };
     view().mt_1p5().test_id("format-echo").child(line).child(view().mt_1p5().child(reason.truncate().text_xs()))
@@ -1320,7 +1321,7 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
         if part == Part::Preview {
             return out;
         }
-        return out.child(ui("The preview starts once the template can be read.").mt(px(BLOCK_GAP)).text_color(rgb(pal::FAINT.get())));
+        return out.child(ui("The preview starts once the template can be read.").mt(px(BLOCK_GAP)).text_color(rgb(c!(FAINT))));
     };
     let preview = preview_format(&c, &parents, parents.iter().map(|(i, l)| (*i, *l)));
     // Fields: name, token, the column it fills, and how many lines it was read on.
@@ -1328,13 +1329,13 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
     if part == Part::Fields {
         let toks = field_tokens(if stale { &d.good } else { &d.template }, &c.fields);
         out = out.child(cap("Fields").mt(px(BLOCK_GAP)).mb_1p5().test_id("format-fields-cap"));
-        let head = |t: &'static str| ui(t).text_xs().text_color(rgb(pal::FAINT.get()));
+        let head = |t: &'static str| ui(t).text_xs().text_color(rgb(c!(FAINT)));
         out = out.child(
             view()
                 .flex_row()
                 .py_1()
                 .border_b(px(1.0))
-                .border_color(rgb(pal::LINE_SOFT.get()))
+                .border_color(rgb(c!(LINE_SOFT)))
                 .child(head("Field").w(px(FIELD_COL_W)))
                 .child(head("Token").w(px(FIELD_COL_W)))
                 .child(head("Column").flex_1())
@@ -1344,18 +1345,18 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
             let hits = preview.lines.iter().filter(|l| l.fields.iter().any(|(r, k)| *k == fi && r.start < r.end)).count();
             let fixed = FIXED_FIELDS.contains(&f.as_str());
             let col = if fixed { format!("{} (fixed column)", f.to_uppercase()) } else { format!("New column “{f}”") };
-            let cov_c = if hits == total { pal::OK_TEXT.get() } else if hits > 0 { pal::WARN_TEXT.get() } else { pal::ERROR.get() };
+            let cov_c = if hits == total { c!(OK_TEXT) } else if hits > 0 { c!(WARN_TEXT) } else { c!(ERROR) };
             out = out.child(
                 view()
                     .flex_row()
                     .items_center()
                     .py_1p5()
                     .border_b(px(1.0))
-                    .border_color(rgb(pal::LINE_FAINT.get()))
+                    .border_color(rgb(c!(LINE_FAINT)))
                     .test_id(&format!("format-field-{f}"))
-                    .child(view().w(px(FIELD_COL_W)).flex_row().items_center().gap_1p5().child(view().w(px(SWATCH)).h(px(SWATCH)).rounded_sm().bg(rgb(pal::FIELD_BG[fi % pal::FIELD_BG.len()].get()))).child(mono(f.clone())))
-                    .child(mono(toks[fi].clone()).w(px(FIELD_COL_W)).text_color(rgb(pal::MUTED.get())))
-                    .child(ui(col).flex_1().text_color(rgb(if fixed { pal::FG2.get() } else { pal::ACCENT_TEXT.get() })))
+                    .child(view().w(px(FIELD_COL_W)).flex_row().items_center().gap_1p5().child(view().w(px(SWATCH)).h(px(SWATCH)).rounded_sm().bg(rgb(tokens::field_bg(fi % pal::FIELD_BG.len())))).child(mono(f.clone())))
+                    .child(mono(toks[fi].clone()).w(px(FIELD_COL_W)).text_color(rgb(c!(MUTED))))
+                    .child(ui(col).flex_1().text_color(rgb(if fixed { c!(FG2) } else { c!(ACCENT_TEXT) })))
                     .child(mono(format!("{hits} of {total} lines")).w(px(READ_ON_W)).text_right().text_color(rgb(cov_c))),
             );
         }
@@ -1373,9 +1374,9 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
     let all = preview.matched() == total;
     // A stale preview says so in this heading row, not on a line of its own
     // that would push the preview down (ticket 22).
-    let mut said = view().flex_1().min_w(px(0.0)).flex_row().items_center().gap_2p5().child(ui(format!("· first {} lines", lines.len())).text_xs().text_color(rgb(pal::HINT.get())).flex_none());
+    let mut said = view().flex_1().min_w(px(0.0)).flex_row().items_center().gap_2p5().child(ui(format!("· first {} lines", lines.len())).text_xs().text_color(rgb(c!(HINT))).flex_none());
     if stale {
-        said = said.child(ui("Showing last valid pattern — the preview updates again once the template is fixed.").truncate().min_w(px(0.0)).text_xs().text_color(rgb(pal::WARN_TEXT.get())).test_id("format-stale"));
+        said = said.child(ui("Showing last valid pattern — the preview updates again once the template is fixed.").truncate().min_w(px(0.0)).text_xs().text_color(rgb(c!(WARN_TEXT))).test_id("format-stale"));
     }
     out = out.child(
         view()
@@ -1385,10 +1386,10 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
             .mt(px(BLOCK_GAP))
             .mb_1p5()
             .child(cap("Preview"))
-            .child(ui("sample from").text_xs().text_color(rgb(pal::HINT.get())))
+            .child(ui("sample from").text_xs().text_color(rgb(c!(HINT))))
             .child(preview_pick(w, d, source, files))
             .child(said)
-            .child(ui(summary).text_xs().text_color(rgb(if all { pal::OK_TEXT.get() } else { pal::WARN_TEXT.get() })).test_id("format-count")),
+            .child(ui(summary).text_xs().text_color(rgb(if all { c!(OK_TEXT) } else { c!(WARN_TEXT) })).test_id("format-count")),
     );
     if let Some(name) = reading {
         out = out.child(
@@ -1396,7 +1397,7 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
                 .flex_row()
                 .justify_end()
                 .mb_1p5()
-                .child(ui(format!("Reading with {name}…")).text_xs().text_color(rgb(pal::HINT.get())).test_id("format-tel-count")),
+                .child(ui(format!("Reading with {name}…")).text_xs().text_color(rgb(c!(HINT))).test_id("format-tel-count")),
         );
     }
     if let Some(t) = &tel {
@@ -1406,19 +1407,19 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
                 .flex_row()
                 .justify_end()
                 .mb_1p5()
-                .child(ui(n.summary()).text_xs().text_color(rgb(if n.errors == 0 { pal::OK_TEXT.get() } else { pal::ERROR.get() })).test_id("format-tel-count")),
+                .child(ui(n.summary()).text_xs().text_color(rgb(if n.errors == 0 { c!(OK_TEXT) } else { c!(ERROR) })).test_id("format-tel-count")),
         );
     }
-    let mut box_ = view().rounded_md().border_1().border_color(rgb(pal::LINE_SOFT.get())).overflow_hidden().opacity(if stale { alpha::DISABLED } else { 1.0 }).test_id("format-preview");
+    let mut box_ = view().rounded_md().border_1().border_color(rgb(c!(LINE_SOFT))).overflow_hidden().opacity(if stale { alpha::DISABLED } else { 1.0 }).test_id("format-preview");
     let mut pi = 0usize;
     for (i, l) in lines.iter().enumerate() {
         let (body, note, note_c, bg) = if cont(i, l) {
-            (mono(l.clone()).text_color(rgb(pal::FG.get())), "goes with the line above", pal::FAINT.get(), pal::BG.get())
+            (mono(l.clone()).text_color(rgb(c!(FG))), "goes with the line above", c!(FAINT), c!(BG))
         } else {
             let pl = &preview.lines[pi];
             pi += 1;
             if pl.matched {
-                let mut t = mono("").text_color(rgb(pal::FG.get()));
+                let mut t = mono("").text_color(rgb(c!(FG)));
                 let mut at = 0;
                 for (r, k) in &pl.fields {
                     if r.start < at {
@@ -1427,15 +1428,15 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
                     if r.start > at {
                         t = t.child(SharedString::from(l[at..r.start].to_string()));
                     }
-                    t = t.child(text(SharedString::from(l[r.clone()].to_string())).text_color(rgb(pal::FIELD_FG[k % pal::FIELD_FG.len()].get())));
+                    t = t.child(text(SharedString::from(l[r.clone()].to_string())).text_color(rgb(tokens::field_fg(k % pal::FIELD_FG.len()))));
                     at = r.end;
                 }
                 if at < l.len() {
                     t = t.child(SharedString::from(l[at..].to_string()));
                 }
-                (t, "", pal::FAINT.get(), pal::BG.get())
+                (t, "", c!(FAINT), c!(BG))
             } else {
-                (mono(l.clone()).text_color(rgb(pal::FG.get())), "not matched — stays in MESSAGE", pal::WARN_TEXT.get(), pal::WARN_SOFT.get())
+                (mono(l.clone()).text_color(rgb(c!(FG))), "not matched — stays in MESSAGE", c!(WARN_TEXT), c!(WARN_SOFT))
             }
         };
         let mut row = view()
@@ -1445,9 +1446,9 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
             .px_2p5()
             .py_1()
             .border_t(px(1.0))
-            .border_color(rgb(pal::LINE_FAINT.get()))
+            .border_color(rgb(c!(LINE_FAINT)))
             .bg(rgb(bg))
-            .child(mono(format!("{}", i + 1)).w(px(LINE_NO_W)).text_right().text_xs().text_color(rgb(pal::GHOST.get())))
+            .child(mono(format!("{}", i + 1)).w(px(LINE_NO_W)).text_right().text_xs().text_color(rgb(c!(GHOST))))
             .child(view().flex_1().min_w(px(0.0)).child(body.text_xs().whitespace_normal()))
             .child(ui(note).text_xs().text_color(rgb(note_c)));
         if let Some(t) = &tel {
@@ -1460,16 +1461,16 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
             .whitespace_normal()
             .mt_1p5()
             .text_xs()
-            .text_color(rgb(pal::FAINT.get())),
+            .text_color(rgb(c!(FAINT))),
     )
 }
 
 /// "sample from api-prod › app.log ▾": another open file this Log Format reads.
 fn preview_pick(w: Ws, d: &Draft, source: String, files: Vec<(String, std::path::PathBuf)>) -> View {
     let page = d.page.clone();
-    let mut v = view().flex_row().items_center().gap_1().px_1().rounded_md().test_id("format-preview-pick").child(mono(source).text_xs().text_color(rgb(pal::FG2.get())));
+    let mut v = view().flex_row().items_center().gap_1().px_1().rounded_md().test_id("format-preview-pick").child(mono(source).text_xs().text_color(rgb(c!(FG2))));
     if files.len() > 1 {
-        v = v.cursor_pointer().hover_bg().label("Pick another open file this Log Format reads").child(ui("▾").text_xs().text_color(rgb(pal::MUTED.get()))).on_press(move || {
+        v = v.cursor_pointer().hover_bg().label("Pick another open file this Log Format reads").child(ui("▾").text_xs().text_color(rgb(c!(MUTED)))).on_press(move || {
             let items: Vec<nsh_core::element::desktop::MenuItem> = files
                 .iter()
                 .map(|(label, path)| {
@@ -1508,8 +1509,8 @@ fn custom_token(w: Ws, page: String) -> View {
                 .px_1p5()
                 .rounded_md()
                 .border_1()
-                .border_color(rgb(pal::LINE.get()))
-                .bg(rgb(pal::BG.get()))
+                .border_color(rgb(c!(LINE)))
+                .bg(rgb(c!(BG)))
                 .font_family(crate::kit::mono_family())
                 .text_xs()
                 .placeholder(placeholder)
@@ -1536,8 +1537,8 @@ fn custom_token(w: Ws, page: String) -> View {
                 view()
                     .flex_row()
                     .gap_1p5()
-                    .child(view().px_2().py_1().rounded_md().bg(rgb(pal::ACCENT.get())).cursor_pointer().test_id("custom-token-add").on_press(add).child(ui("Add").text_xs().text_color(rgb(pal::BG.get()))))
-                    .child(view().px_2().py_1().rounded_md().border_1().border_color(rgb(pal::LINE.get())).cursor_pointer().on_press(move || c.set(None)).child(ui("Cancel").text_xs())),
+                    .child(view().px_2().py_1().rounded_md().bg(rgb(c!(ACCENT))).cursor_pointer().test_id("custom-token-add").on_press(add).child(ui("Add").text_xs().text_color(rgb(c!(BG)))))
+                    .child(view().px_2().py_1().rounded_md().border_1().border_color(rgb(c!(LINE))).cursor_pointer().on_press(move || c.set(None)).child(ui("Cancel").text_xs())),
             )
     };
     // The form opens above the link: the box grows upward from the window's
@@ -1546,21 +1547,21 @@ fn custom_token(w: Ws, page: String) -> View {
         .px_3()
         .py_2p5()
         .border_t(px(1.0))
-        .border_color(rgb(pal::LINE_SOFT.get()))
+        .border_color(rgb(c!(LINE_SOFT)))
         .child(when(move || c.get().is_some(), form))
         .child(
             view()
                 .cursor_pointer()
                 .test_id("custom-token")
                 .on_press(move || c.set(if c.get_untracked().is_some() { None } else { Some(Default::default()) }))
-                .child(ui("+ Custom token (name + regex)…").text_xs().text_color(rgb(pal::ACCENT.get()))),
+                .child(ui("+ Custom token (name + regex)…").text_xs().text_color(rgb(c!(ACCENT)))),
         )
-        .child(ui("Regex lives only here, to say which stretch of a line a field takes.").whitespace_normal().mt_1().text_xs().text_color(rgb(pal::HINT.get())))
+        .child(ui("Regex lives only here, to say which stretch of a line a field takes.").whitespace_normal().mt_1().text_xs().text_color(rgb(c!(HINT))))
 }
 
 /// The right side: templates to start from, then the Format Tokens (a click adds one at the end).
 fn aside(w: Ws, page: String) -> View {
-    let mut starts = view().px_3().pt_3().pb_2p5().border_b(px(1.0)).border_color(rgb(pal::LINE_SOFT.get())).child(cap("Start from").mb_1p5());
+    let mut starts = view().px_3().pt_3().pb_2p5().border_b(px(1.0)).border_color(rgb(c!(LINE_SOFT))).child(cap("Start from").mb_1p5());
     for (i, (name, t, _)) in log_core::log_format::BUILT_IN.iter().enumerate() {
         let p = page.clone();
         starts = starts.child(
@@ -1570,8 +1571,8 @@ fn aside(w: Ws, page: String) -> View {
                 .rounded_md()
                 .test_id(&format!("format-start-{i}"))
                 .on_press(move || edit(w, &p, |d| d.template = t.to_string()))
-                .child(ui(*name).text_color(rgb(pal::FG.get())))
-                .child(mono(*t).truncate().text_xs().text_color(rgb(pal::FAINT.get()))),
+                .child(ui(*name).text_color(rgb(c!(FG))))
+                .child(mono(*t).truncate().text_xs().text_color(rgb(c!(FAINT)))),
         );
     }
     let p2 = page.clone();
@@ -1580,7 +1581,7 @@ fn aside(w: Ws, page: String) -> View {
     let mut toks = view().px_1p5().pb_2();
     let found = tokens_matching(&w.fmt.tok_q.get());
     if found.is_empty() {
-        toks = toks.child(ui("No token has that").px_2().py_1p5().text_xs().text_color(rgb(pal::FAINT.get())));
+        toks = toks.child(ui("No token has that").px_2().py_1p5().text_xs().text_color(rgb(c!(FAINT))));
     }
     for tok in found {
         let p = page.clone();
@@ -1600,9 +1601,9 @@ fn aside(w: Ws, page: String) -> View {
                         d.template = format!("{} %{{{tok}:{name}}}", d.template.trim_end());
                     })
                 })
-                .child(mono(tok).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::ACCENT_TEXT.get())))
-                .child(ui(d).text_xs().text_color(rgb(pal::FG2.get())))
-                .child(mono(ex).truncate().text_xs().text_color(rgb(pal::FAINT.get()))),
+                .child(mono(tok).font_weight(FontWeight::SEMIBOLD).text_color(rgb(c!(ACCENT_TEXT))))
+                .child(ui(d).text_xs().text_color(rgb(c!(FG2))))
+                .child(mono(ex).truncate().text_xs().text_color(rgb(c!(FAINT)))),
         );
     }
     toks
@@ -1613,8 +1614,8 @@ fn aside(w: Ws, page: String) -> View {
         .px_1p5()
         .rounded_md()
         .border_1()
-        .border_color(rgb(pal::LINE.get()))
-        .bg(rgb(pal::BG.get()))
+        .border_color(rgb(c!(LINE)))
+        .bg(rgb(c!(BG)))
         .text_xs()
         .placeholder("Find a token")
         .value(w.fmt.tok_q)
@@ -1623,9 +1624,9 @@ fn aside(w: Ws, page: String) -> View {
     view()
         .w(px(ASIDE_W))
         .flex_none()
-        .bg(rgb(pal::SUNK.get()))
+        .bg(rgb(c!(SUNK)))
         .border_l(px(1.0))
-        .border_color(rgb(pal::LINE_SOFT.get()))
+        .border_color(rgb(c!(LINE_SOFT)))
         .child(starts)
         .child(view().px_3().pt_3().pb_2().child(cap("Format Tokens")).child(find))
         .child(scroll().flex_1().min_h(px(0.0)).child(toks))
@@ -2022,12 +2023,12 @@ fn tel_label(i: usize, t: Option<&LineTel>) -> View {
     let Some(t) = t else { return slot };
     let word = kind_label(t.kind).to_lowercase();
     if t.errors.is_empty() {
-        let fg = if t.kind == LineKind::Skip { pal::FAINT.get() } else { pal::FG2.get() };
-        return slot.child(chip(word, fg, pal::CHROME.get()));
+        let fg = if t.kind == LineKind::Skip { c!(FAINT) } else { c!(FG2) };
+        return slot.child(chip(word, fg, c!(CHROME)));
     }
     let why = t.errors.join("; ");
     let said = if t.kind == LineKind::Skip { "error".to_string() } else { format!("{word} · error") };
-    slot.child(view().label(why.clone()).tooltip(tip(why)).test_id(&format!("format-tel-error-{}", i + 1)).child(chip(said, pal::ERROR.get(), pal::ERROR_SOFT.get())))
+    slot.child(view().label(why.clone()).tooltip(tip(why)).test_id(&format!("format-tel-error-{}", i + 1)).child(chip(said, c!(ERROR), c!(ERROR_SOFT))))
 }
 
 fn tip(t: String) -> View {
@@ -2082,11 +2083,11 @@ fn telemetry_section(w: Ws, page: String, get: impl Fn() -> Draft + Clone + 'sta
 }
 
 fn hint(t: impl Into<String>) -> Text {
-    ui(t.into()).whitespace_normal().text_xs().text_color(rgb(pal::FAINT.get()))
+    ui(t.into()).whitespace_normal().text_xs().text_color(rgb(c!(FAINT)))
 }
 
 fn tel_body(w: Ws, page: &str, s: TelShape) -> View {
-    let title = ui(s.title.clone()).font_weight(FontWeight::MEDIUM).text_color(rgb(pal::FG2.get())).test_id("format-telemetry-title");
+    let title = ui(s.title.clone()).font_weight(FontWeight::MEDIUM).text_color(rgb(c!(FG2))).test_id("format-telemetry-title");
     if s.built_in {
         return view().child(
             view()
@@ -2095,7 +2096,7 @@ fn tel_body(w: Ws, page: &str, s: TelShape) -> View {
                 .gap_2p5()
                 .test_id("format-telemetry-head")
                 .child(title)
-                .child(ui("Read by the built-in OTLP reader; it cannot be changed here.").text_xs().text_color(rgb(pal::FAINT.get()))),
+                .child(ui("Read by the built-in OTLP reader; it cannot be changed here.").text_xs().text_color(rgb(c!(FAINT)))),
         );
     }
     let p = page.to_string();
@@ -2114,7 +2115,7 @@ fn tel_body(w: Ws, page: &str, s: TelShape) -> View {
                 }
             })
         })
-        .child(icon(if s.open { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_SM).text_color(rgb(pal::MUTED.get())))
+        .child(icon(if s.open { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_SM).text_color(rgb(c!(MUTED))))
         .child(title);
     let mut out = view().child(view().flex_row().child(head));
     // Said once, folded or not: it goes with the next Save.
@@ -2124,7 +2125,7 @@ fn tel_body(w: Ws, page: &str, s: TelShape) -> View {
                 .whitespace_normal()
                 .mt_1()
                 .text_xs()
-                .text_color(rgb(pal::WARN_TEXT.get()))
+                .text_color(rgb(c!(WARN_TEXT)))
                 .test_id("format-telemetry-mapping-gone"),
         );
     }
@@ -2142,7 +2143,7 @@ fn tel_body(w: Ws, page: &str, s: TelShape) -> View {
             .items_center()
             .gap_1p5()
             .mt_1p5()
-            .child(ui("Read with").w(px(TEL_FIELD_W)).text_xs().text_color(rgb(pal::HINT.get())))
+            .child(ui("Read with").w(px(TEL_FIELD_W)).text_xs().text_color(rgb(c!(HINT))))
             .child(pick),
     );
     match &s.plugin {
@@ -2224,7 +2225,7 @@ fn setting_row(w: Ws, page: &str, st: &Setting) -> View {
                     .px_1p5()
                     .rounded_md()
                     .border_1()
-                    .border_color(rgb(pal::LINE.get()))
+                    .border_color(rgb(c!(LINE)))
                     .font_family(crate::kit::mono_family())
                     .text_xs()
                     .label(st.label.clone())
@@ -2244,9 +2245,9 @@ fn setting_row(w: Ws, page: &str, st: &Setting) -> View {
         .gap_1p5()
         .py_1()
         .border_b(px(1.0))
-        .border_color(rgb(pal::LINE_FAINT.get()))
+        .border_color(rgb(c!(LINE_FAINT)))
         .test_id(&format!("{id}-row"))
-        .child(ui(st.label.clone()).w(px(TEL_FIELD_W)).flex_none().text_xs().text_color(rgb(pal::FG2.get())))
+        .child(ui(st.label.clone()).w(px(TEL_FIELD_W)).flex_none().text_xs().text_color(rgb(c!(FG2))))
         .child(control)
 }
 
@@ -2261,13 +2262,13 @@ fn pick_btn(label: String, id: String, items: impl Fn() -> Vec<MenuItem> + 'stat
         .gap_1()
         .rounded_md()
         .border_1()
-        .border_color(rgb(pal::LINE.get()))
+        .border_color(rgb(c!(LINE)))
         .test_id(&id)
         .on_press(move || {
             let _ = popup_menu(items());
         })
-        .child(mono(label).text_color(rgb(pal::FG2.get())))
-        .child(ui("▾").text_xs().text_color(rgb(pal::MUTED.get())))
+        .child(mono(label).text_color(rgb(c!(FG2))))
+        .child(ui("▾").text_xs().text_color(rgb(c!(MUTED))))
 }
 
 #[cfg(test)]
