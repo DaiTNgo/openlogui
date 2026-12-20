@@ -15,17 +15,17 @@
 //! While it is closed, the field's keys keep their meaning.
 
 use nsh_icon_lucide::Lucide;
-use crate::colors;
+use crate::kit::colors;
 use nsh_base::theme;
-use crate::config_file::{esc, unesc};
+use log_core::files::config_file::{esc, unesc};
 use crate::kit::*;
 use crate::search::Compiled;
-use crate::state::*;
+use crate::ws::*;
 use nsh_core::element::ElementRef;
 use nsh_core::keymap::When;
 use nsh_core::overlay::{Align, Placement};
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use std::path::PathBuf;
 
 /// A Search History entry: 2 pt taller than a list row (`size::ROW_H`), so the
@@ -142,7 +142,7 @@ pub fn from_text(text: &str) -> (History, History) {
 }
 
 pub fn file() -> PathBuf {
-    crate::config_file::path("history.tsv")
+    log_core::files::config_file::path("history.tsv")
 }
 
 fn load() -> (History, History) {
@@ -201,9 +201,9 @@ pub fn install(w: Ws) {
         if first.replace(false) {
             return;
         }
-        crate::config_file::write_to(&file(), &text);
+        log_core::files::config_file::write_to(&file(), &text);
     });
-    use crate::palette_ui::Command;
+    use crate::palette::Command;
     use log_core::keymap::Command as K;
     // A menu over the window's fields: only on the View shown.
     w.palette.add(Command { keymap: Some(K::ShowSearchHistory), log_only: true, ..Command::window("search.show_history", "Search", "Show History", |w| show(w, Which::Search)) });
@@ -416,7 +416,7 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                     .child(ui("Clear history").text_xs().text_color(theme().muted_foreground)),
             )
         });
-        crate::overlay_kit::popover_at(&anchor, Placement::Bottom, Align::Start, 4.0, move || close(w), view().w(px(width)).py_1().rounded_lg().border_1().border_color(theme().border).bg(theme().background).test_id(id).child(rows))
+        crate::kit::overlay::popover_at(&anchor, Placement::Bottom, Align::Start, 4.0, move || close(w), view().w(px(width)).py_1().rounded_lg().border_1().border_color(theme().border).bg(theme().background).test_id(id).child(rows))
     }))
 }
 
