@@ -73,7 +73,7 @@ pub(crate) fn browsed(w: Ws, paths: Vec<PathBuf>, follow: bool, into: Option<u64
 /// One open Log Space as the Into choice shows it: the part of `w.spaces`
 /// that a Live batch does not change.
 #[derive(Clone, PartialEq)]
-struct IntoRow {
+pub(crate) struct IntoRow {
     pub(crate) id: u64,
     pub(crate) name: String,
     /// Whether the files can go into it, the way the picker opens them.
