@@ -284,3 +284,37 @@ pub fn ProtoRows() -> impl IntoElement {
     };
     nsh_core::element::desktop::window().id("main").content(content)
 }
+
+// ---- ticket 21 verification: does the appearance reach what reads it? -------
+
+pub static APPEARANCE_BUILDS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Three probes of the appearance: a static `AdaptiveColor` ground, a closure reading `dark()`, and a
+/// `dynamic` that reads `tokens()` and `dark()` and counts its builds. Buttons: force dark / light / system,
+/// and `set_tokens` of a changed token (to check one rebuild, not two, when both happen).
+#[component]
+pub fn ProtoAppearance() -> impl IntoElement {
+    use nsh_core::element::{dark, set_color_scheme};
+    use nsh_core::platform::Appearance;
+    let content = move || {
+        view()
+            .size_full()
+            .child(view().flex_none().h(px(20.0)).w(px(40.0)).test_id("adaptive").bg(AdaptiveColor::rgb(0xFFFFFF, 0x000000)))
+            .child(view().flex_none().h(px(20.0)).w(px(40.0)).test_id("reactive").bg(move || if dark() { rgb(0x000001) } else { rgb(0xFFFFFE) }))
+            .child(dynamic(move || {
+                tokens();
+                let d = dark();
+                APPEARANCE_BUILDS.fetch_add(1, Relaxed);
+                untracked(move || view().flex_none().h(px(20.0)).w(px(40.0)).test_id("rebuilt").bg(rgb(if d { 0x111111 } else { 0xEEEEEE })))
+            }))
+            .child(view().flex_none().h(px(10.0)).w(px(40.0)).test_id("force-dark").on_press(|| set_color_scheme(Appearance::Dark)))
+            .child(view().flex_none().h(px(10.0)).w(px(40.0)).test_id("force-light").on_press(|| set_color_scheme(Appearance::Light)))
+            .child(view().flex_none().h(px(10.0)).w(px(40.0)).test_id("force-system").on_press(|| set_color_scheme(Appearance::System)))
+            .child(view().flex_none().h(px(10.0)).w(px(40.0)).test_id("tokens-change").on_press(|| {
+                let mut t = Tokens::default();
+                t.set_color("X", AdaptiveColor::rgb(0x123456, 0x654321));
+                set_tokens(t);
+            }))
+    };
+    nsh_core::element::desktop::window().id("main").content(content)
+}
