@@ -75,6 +75,7 @@ pub mod prefs;
 #[doc(hidden)]
 pub mod probe;
 /// The Theme's colors as nsh Tokens (tickets 14, 20 of `.scratch/tailwind-builders`).
+pub mod themes;
 pub mod tokens;
 mod colors;
 /// The waiting words of a tab whose file is not there yet.

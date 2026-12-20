@@ -3,7 +3,7 @@
 //! whole line tokenized once while the row is kept, and colored again from
 //! the `Palette` given (no global: the same rows colored by two Palettes).
 
-use log_core::zed_theme::{Catalog, LOG_NSH_LIGHT};
+use log_core::zed_theme::{LOG_NSH_LIGHT, bundled};
 use log_nsh::file::{LogFile, spans_of};
 use log_nsh::tokens::Palette;
 use std::ops::Range;
@@ -31,7 +31,7 @@ fn a_row_is_tokenized_once_and_colored_by_the_theme_in_use() {
     let rows = f.parsed(0, 2);
     let _ = std::fs::remove_file(&path);
     assert_eq!(rows.len(), 2);
-    let dark = Catalog::load(None).themes.into_iter().find(|t| t.dark).expect("a dark theme bundled").tokens;
+    let dark = bundled().into_iter().find(|t| t.dark).expect("a dark theme bundled").tokens;
 
     let (light, dark) = (Palette::of(&LOG_NSH_LIGHT), Palette::of(&dark));
     log_nsh::probe::take();
