@@ -64,11 +64,6 @@ pub(super) fn take_link() -> Option<TerminalLink> {
     NEXT_LINK.with(|l| l.borrow_mut().take())
 }
 
-/// The user's home folder.
-pub fn home() -> PathBuf {
-    std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
-}
-
 /// Where the shell integration files are written.
 fn support_dir() -> PathBuf {
     crate::picker::cache_dir().join("terminal-shell")
@@ -83,7 +78,7 @@ const ROWS: u16 = 3;
 /// left for [`take_link`].
 pub(super) fn source(folder: Option<&str>, start_now: bool) -> SourceHandle {
     use log_core::live::LineSource;
-    let folder = folder.map(PathBuf::from).filter(|p| p.is_dir()).unwrap_or_else(home);
+    let folder = folder.map(PathBuf::from).filter(|p| p.is_dir()).unwrap_or_else(crate::picker::home);
     let config = TerminalConfig { shell: String::new(), folder, support_dir: support_dir(), cols: COLS, rows: ROWS, start_now };
     let (source, link) = TerminalSource::new(config);
     NEXT_LINK.with(|l| *l.borrow_mut() = Some(link));

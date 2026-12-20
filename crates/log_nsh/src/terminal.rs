@@ -172,13 +172,17 @@ pub fn is_terminal_command(id: &str) -> bool {
 
 /// The Device's name as the prompt says it: cut in the middle past 24 characters.
 pub fn prompt_name(name: &str) -> String {
-    const MAX: usize = 24;
-    let chars: Vec<char> = name.chars().collect();
-    if chars.len() <= MAX {
-        return name.to_string();
+    cut_middle(name, 24)
+}
+
+/// `s` as it is, or cut in the middle with `…` so that it holds `max` characters.
+fn cut_middle(s: &str, max: usize) -> String {
+    let chars: Vec<char> = s.chars().collect();
+    if chars.len() <= max {
+        return s.to_string();
     }
-    let head = (MAX - 1) / 2;
-    let tail = MAX - 1 - head;
+    let head = (max - 1) / 2;
+    let tail = max - 1 - head;
     let mut out: String = chars[..head].iter().collect();
     out.push('…');
     out.extend(&chars[chars.len() - tail..]);
@@ -234,7 +238,6 @@ fn prompt_tip(w: Ws) -> Option<String> {
 /// A folder as the prompt says it: the home folder as `~`, cut in the
 /// middle past 32 characters.
 pub fn prompt_dir(dir: &str, home: &str) -> String {
-    const MAX: usize = 32;
     let short = if !home.is_empty() && home != "/" && dir == home {
         "~".to_string()
     } else if !home.is_empty() && home != "/" && dir.starts_with(&format!("{home}/")) {
@@ -242,16 +245,7 @@ pub fn prompt_dir(dir: &str, home: &str) -> String {
     } else {
         dir.to_string()
     };
-    let chars: Vec<char> = short.chars().collect();
-    if chars.len() <= MAX {
-        return short;
-    }
-    let head = (MAX - 1) / 2;
-    let tail = MAX - 1 - head;
-    let mut out: String = chars[..head].iter().collect();
-    out.push('…');
-    out.extend(&chars[chars.len() - tail..]);
-    out
+    cut_middle(&short, 32)
 }
 
 /// The prompt row under the console: one of a kind (the field and its inset).
