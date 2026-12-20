@@ -27,3 +27,8 @@
 Branch `layout-05-cmds-r12` (from `layout-04`), code only, nothing compiled:
 - `palette/cmds.rs` (old `more_cmds.rs`) dissolved: Quick Connect -> `files/cmds.rs` (`quick_connect`, no Command of its own); Regex -> `search/cmds.rs`; Markers, Text Highlights, Bookmarks -> `marks/cmds.rs`; Log Format of the file shown -> `formats/cmds.rs`; Pretty -> `inspector/cmds.rs`; Devices' already in `devices/cmds.rs`. Command ids, titles, keys unchanged.
 - `shell/registry.rs` is the one list of features' `commands()` (spaces, settings, search, marks, diagnostics, formats, inspector, devices, perf monitor); `palette::builtin()` ends with `shell::registry::commands()`. `palette::cmds::install` and its call in `lib.rs` are gone (the commands are in `builtin()`, same order). Not yet in the registry: pages, right-dock panels, Bottom View groups, Settings pages; `view/`, `compare/`, `mcp/` commands still come from `palette::builtin()` itself.
+## Comment: live/ split (branch layout-05-live)
+
+`live/held.rs` (4.3k) is now a 44-line surface plus `held/limits.rs`, `held/text.rs`, `held/file.rs`, `held/space.rs` and `held/tests.rs` (the one test module, with its shared helpers).
+`live/mod.rs` (2.4k) is now 113 lines (docs, `mod`, re-exports, `TICK`) plus `state.rs`, `follow.rs`, `cache.rs`, `lifecycle.rs`, `pump.rs`, `anchors.rs`, `controls.rs`, `format_clock.rs`, `order.rs`, `files.rs`, `install.rs`, `cmds.rs`.
+Pure moves; private items became `pub(super)`; the parent re-exports each name explicitly so callers did not change. Not compiled (no cargo, by request).
