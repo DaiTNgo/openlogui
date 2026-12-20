@@ -12,13 +12,12 @@ use super::browser::{self, Note};
 use super::form_index::Nav;
 use crate::device::{AgentChoice, AdbHost, Device, Invalid, RouteChoice, Kind, SignIn, Store, free_name_by, not_kept_text, parse_vars, vars_text};
 use crate::kit::*;
-use nsh_base::theme;
+use nsh_base::{SelectEntry, SelectEvent, SelectItem, SelectValue, select, theme};
 use crate::tokens;
 use crate::state::*;
 use log_core::remote::server::{AgentSocket, Forward, ForwardKind, ProxyKind};
-use nsh_core::element::{input, overlay};
+use nsh_core::element::input;
 use nsh_core::keymap::When;
-use nsh_core::overlay::{Align, Placement};
 use nsh_core::prelude::*;
 use crate::tokens::AppTheme;
 use nsh_core::{AccessibilityRole, AccessibilityState, Checked};
@@ -1262,14 +1261,25 @@ fn jump_route(v: View, w: Ws, n: &str, d: &Device) -> View {
     if open.with_untracked(|o| o.as_deref() == Some(n)) {
         open.set(None);
     }
-    let anchor = element_ref();
     let current = match &d.jump {
         None => ("None (direct)".to_string(), String::new()),
         Some(j) if j.is_empty() => ("Choose a Jump Server".to_string(), String::new()),
         Some(j) => (j.clone(), w.dev.list.with_untracked(|l| l.iter().find(|o| o.name == *j).map(hop_at).unwrap_or_default())),
     };
-    let kt = key.clone();
-    let trigger = row_btn()
+    // Values of the picker's items: the two actions, and `d:` + a Device's name (so no Device's name can
+    // be taken for an action).
+    const PICK_NONE: &str = "@none";
+    const PICK_NEW: &str = "@new";
+    let chosen: Option<SharedString> = match &d.jump {
+        None => Some(PICK_NONE.into()),
+        Some(j) if j.is_empty() => None,
+        Some(j) => Some(format!("d:{j}").into()),
+    };
+    // The trigger: ours. `Select` makes it the combobox (role, label, expanded, keys, Down/Space/Return
+    // to open, typeahead) and opens the list on a press, so it carries no `on_press` of its own.
+    let trigger = view()
+        .flex_row()
+        .items_center()
         .w(px(ROUTE_MENU_W))
         .h(px(size::SMALL_BAR_H))
         .px_2()
@@ -1278,112 +1288,95 @@ fn jump_route(v: View, w: Ws, n: &str, d: &Device) -> View {
         .border_1()
         .border_color(theme().border)
         .bg(theme().background)
-        .element_ref(&anchor)
-        .label(format!("Jump Server: {}", current.0))
+        .cursor_pointer()
         .test_id("set-route-menu")
-        .on_press(move || {
-            let shown = open.with_untracked(|o| o.as_deref() == Some(kt.as_str()));
-            open.set(if shown { None } else { Some(kt.clone()) });
-        })
-        .child(ui(current.0).flex_shrink(1.0).min_w(px(0.0)).number_of_lines(1u32).text_color(theme().foreground))
+        .child(ui(current.0.clone()).flex_shrink(1.0).min_w(px(0.0)).number_of_lines(1u32).text_color(theme().foreground))
         .child(view().flex_1().min_w(px(0.0)).child(mono(current.1).text_xs().number_of_lines(1u32).text_color(theme().faint())))
         .child(icon(Lucide::ChevronDown, size::ICON_SM).text_color(theme().faint()));
 
+    // The open state stays `route_menu` (the Add Device dialog's Esc reads it).
     let km = key.clone();
     let on = computed(move || open.with(|o| o.as_deref() == Some(km.as_str())));
     let ks = key.clone();
-    let current_jump = d.jump.clone();
-    let menu = when(move || on.get(), move || {
-        if ks != ADDING {
-            let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
-            on_key_with("escape", always, move |_| open.set(None));
-        }
-        let all: Vec<Device> = w.dev.list.with_untracked(|l| l.iter().filter(|o| o.kind == Kind::Ssh).cloned().collect());
-        let blocked: Vec<Option<&'static str>> = w.dev.list.with_untracked(|l| all.iter().map(|o| jump_blocked(l, &ks, &o.name)).collect());
-        let many = all.len() > ROUTE_MENU_ROWS;
-        let q = signal(String::new());
-        let (kn, cj) = (ks.clone(), current_jump.clone());
-        let rows = dynamic(move || {
-            let words = q.get().to_lowercase();
-            let mut list = view().py_1();
-            let mut count = 0usize;
-            let item = |label: String, hint: String, id: String, on: bool, go: Option<Box<dyn Fn()>>| {
-                let row = row_btn().h(px(size::ROW_H)).px_2p5().gap_2().bg(soft_ground(on)).label(label.clone()).test_id(&id);
-                let row = match go {
-                    Some(go) => row.on_press(move || go()),
-                    None => row.opacity(alpha::DISABLED).accessibility_state(AccessibilityState { disabled: true, ..AccessibilityState::default() }),
-                };
-                row.child(ui(label).flex_shrink(1.0).min_w(px(0.0)).number_of_lines(1u32).text_color(theme().foreground))
-                    .child(view().flex_1().min_w(px(0.0)).child(mono(hint).text_xs().number_of_lines(1u32).text_color(theme().faint())))
-            };
-            if words.is_empty() {
-                let k = kn.clone();
-                list = list.child(item("None (direct)".to_string(), String::new(), "set-jump-none".to_string(), cj.is_none(), Some(Box::new(move || {
-                    open.set(None);
-                    edit(w, &k, |d| d.jump = None);
-                }))));
-                count += 1;
-                let k = kn.clone();
-                list = list.child(item("Add new Jump Server…".to_string(), "a new SSH Device".to_string(), "set-newjump-item".to_string(), false, Some(Box::new(move || {
-                    open.set(None);
-                    super::jump_new::open(w, &k);
-                }))));
-                count += 1;
+    // Items: None (direct) first, Add new Jump Server… second, then the SSH Devices by name; the title
+    // carries the address too, so the search finds a Device by either. A Device that would loop is
+    // disabled (the row says why).
+    let items = move || {
+        w.dev.list.with(|l| {
+            let mut items = vec![SelectItem::new(PICK_NONE, "None (direct)"), SelectItem::new(PICK_NEW, "Add new Jump Server…")];
+            for o in l.iter().filter(|o| o.kind == Kind::Ssh) {
+                items.push(SelectItem::new(format!("d:{}", o.name), format!("{} {}", o.name, hop_at(o))).disabled(jump_blocked(l, &ks, &o.name).is_some()));
             }
-            for (o, why) in all.iter().zip(blocked.iter()) {
-                let at = hop_at(o);
-                if !words.split_whitespace().all(|x| o.name.to_lowercase().contains(x) || at.to_lowercase().contains(x)) {
-                    continue;
+            items
+        })
+    };
+    let many = move || w.dev.list.with(|l| l.iter().filter(|o| o.kind == Kind::Ssh).count() > ROUTE_MENU_ROWS);
+    let kr = key.clone();
+    // A row as it looked in the hand-made list: the name, then its `user@host` (or why it is off) in
+    // mono, faint.
+    let render = move |e: &SelectEntry| {
+        let (label, hint, id) = match e.value.as_ref() {
+            PICK_NONE => ("None (direct)".to_string(), String::new(), "set-jump-none".to_string()),
+            PICK_NEW => ("Add new Jump Server…".to_string(), "a new SSH Device".to_string(), "set-newjump-item".to_string()),
+            v => {
+                let name = v.strip_prefix("d:").unwrap_or(v).to_string();
+                let hint = w.dev.list.with(|l| match jump_blocked(l, &kr, &name) {
+                    Some(why) => why.to_string(),
+                    None => l.iter().find(|o| o.name == name).map(hop_at).unwrap_or_default(),
+                });
+                let id = format!("set-jump-{name}");
+                (name, hint, id)
+            }
+        };
+        view()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .w_full()
+            .h(px(size::ROW_H))
+            .px_2p5()
+            .test_id(&id)
+            .child(ui(label).flex_shrink(1.0).min_w(px(0.0)).number_of_lines(1u32).text_color(theme().foreground))
+            .child(view().flex_1().min_w(px(0.0)).child(mono(hint).text_xs().number_of_lines(1u32).text_color(theme().faint())))
+    };
+    let kc = key.clone();
+    let list_h = ROUTE_MENU_ROWS as f32 * size::ROW_H + 2.0 * sp::XS;
+    let picker = select()
+        .test_id("set-route-list")
+        .items(items)
+        .value(SelectValue::Controlled(chosen))
+        .open(on)
+        .searchable(many)
+        .search_placeholder("Filter: name or address")
+        .search_accessibility_label("Filter Jump Servers")
+        .search_test_id("set-route-filter")
+        .accessibility_label(format!("Jump Server: {}", current.0))
+        .offset(Points(sp::XS))
+        .popup_class("rounded-lg border border-border bg-background")
+        .list_class(format!("py-1 max-h-[{list_h}px]"))
+        .item_class("focus:bg-accent selected:bg-accent disabled:opacity-50")
+        .empty(ui("No SSH Device matches").text_color(theme().faint()).px_2p5().h(px(size::ROW_H)))
+        .trigger(trigger)
+        .render_item(render)
+        .on_open_change({
+            let k = key.clone();
+            move |e: &SelectEvent| {
+                if let SelectEvent::OpenChange(next, _) = e {
+                    open.set(if *next { Some(k.clone()) } else { None });
                 }
-                let (k, name) = (kn.clone(), o.name.clone());
-                let go: Option<Box<dyn Fn()>> = match why {
-                    Some(_) => None,
-                    None => Some(Box::new(move || {
-                        open.set(None);
-                        let name = name.clone();
-                        edit(w, &k, move |d| d.jump = Some(name));
-                    })),
-                };
-                let hint = why.map(str::to_string).unwrap_or(at);
-                list = list.child(item(o.name.clone(), hint, format!("set-jump-{}", o.name), cj.as_deref() == Some(o.name.as_str()), go));
-                count += 1;
             }
-            if count == 0 {
-                list = list.child(view().h(px(size::ROW_H)).px_2p5().justify_center().child(ui("No SSH Device matches").text_color(theme().faint())));
-                count = 1;
+        })
+        .on_change(move |v: &Option<SharedString>| match v.as_deref() {
+            Some(PICK_NONE) => edit(w, &kc, |d| d.jump = None),
+            Some(PICK_NEW) => super::jump_new::open(w, &kc),
+            Some(v) => {
+                let name = v.strip_prefix("d:").unwrap_or(v).to_string();
+                edit(w, &kc, move |d| d.jump = Some(name));
             }
-            scroll().h(px(count.min(ROUTE_MENU_ROWS) as f32 * size::ROW_H + 2.0 * sp::XS)).child(list)
+            None => {}
         });
-        let mut card = view().w(px(ROUTE_MENU_W)).rounded_lg().border_1().border_color(theme().border).bg(theme().background).test_id("set-route-list");
-        if many {
-            card = card.child(view().px_1().pt_1().child(
-                input()
-                    .h(px(size::SMALL_BAR_H))
-                    .px_2()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(theme().border)
-                    .bg(theme().background)
-                    .font_family(sans())
-                    .text_xs()
-                    .label("Filter Jump Servers")
-                    .placeholder("Filter: name or address")
-                    .value(q)
-                    .on_change(move |s: &str| q.set(s.to_string()))
-                    .auto_focus(true)
-                    .test_id("set-route-filter"),
-            ));
-        }
-        overlay()
-            .anchor(&anchor)
-            .placement(Placement::Bottom)
-            .align(Align::Start)
-            .offset(Points(sp::XS))
-            .on_press_outside(move |_: &Point<Points>| open.set(None))
-            .child(card.child(rows))
-    });
 
-    v.child(view().pt_2().child(trigger).child(menu)).child(route_line(w, n)).child(super::jump_new::panel(w, n))
+    v.child(view().pt_2().child(picker)).child(route_line(w, n)).child(super::jump_new::panel(w, n))
 }
 
 /// Default Logs: paths or globs ticked when the Device is opened without a path.
