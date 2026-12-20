@@ -21,3 +21,11 @@
 
 - [ ] No `mod.rs` over ~400 lines
 - [ ] No file over ~1,500 lines of non-test code, or a note why
+
+## Comments
+
+**devices/ split (branch `layout-05-devices`, not compiled):**
+- `devices/mod.rs` (69 lines) now declares and re-exports; code moved to `state.rs` 406, `conn.rs` 447, `nav.rs` 115, `transfers.rs` 171 (+ its test), `follow.rs` 175, `reload.rs` 238, `fileops.rs` 183, `list.rs` 448, `shell.rs` 233, `actions.rs` 136.
+- `devices/settings/`: `mod.rs` 292, `adb_server`, `fields`, `connect`, `test_row`, `sign_in`, `forwards`, `route` (+ tests), `meta`, `adb`, `pair`, `logcat`.
+- `devices/files/`: `mod.rs` 202, `panel`, `toolbar`, `path`, `dialogs`, `filter`, `selection`, `list`, `logcat`, `menus`, `rows` (+ test), `transfers`.
+- Moves only. Private items became `pub(super)`; old `pub(super)` items in settings children became `pub(in crate::devices)`; `super::x` in moved code became `crate::devices::x`.
