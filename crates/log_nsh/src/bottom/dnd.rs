@@ -570,16 +570,15 @@ fn held(w: Ws, is: impl Fn(Grab) -> bool) -> bool {
     w.bottom.grab.with(|g| g.is_some_and(|(what, ..)| is(what)))
 }
 
-/// A splitter: a strip wide enough to take, with a thin line in its middle
+/// A column splitter: a strip wide enough to take, with a thin line in its middle
 /// that shows under the pointer and while held; `start` is what it moves,
 /// taken when it is pressed.
-pub(super) fn splitter(w: Ws, rows: bool, label: &'static str, id: &str, start: impl Fn() -> Grab + 'static, is: impl Fn(Grab) -> bool + 'static) -> View {
+pub(super) fn splitter(w: Ws, label: &'static str, id: &str, start: impl Fn() -> Grab + 'static, is: impl Fn(Grab) -> bool + 'static) -> View {
     let hover = signal(false);
-    let v = view().absolute().cursor(if rows { Cursor::RowResize } else { Cursor::ColResize });
-    let v = if rows { v.left(px(0.0)).right(px(0.0)).h(px(SPLITTER_W)) } else { v.top(px(0.0)).bottom(px(0.0)).w(px(SPLITTER_W)) };
+    let v = view().absolute().cursor(Cursor::ColResize).top(px(0.0)).bottom(px(0.0)).w(px(SPLITTER_W));
     let inset = (SPLITTER_W - SPLITTER_LINE) / 2.0;
     let line = view().absolute().bg(move || if hover.get() || held(w, &is) { theme().primary } else { AdaptiveColor::TRANSPARENT });
-    let line = if rows { line.left(px(0.0)).right(px(0.0)).top(px(inset)).h(px(SPLITTER_LINE)) } else { line.top(px(0.0)).bottom(px(0.0)).left(px(inset)).w(px(SPLITTER_LINE)) };
+    let line = line.top(px(0.0)).bottom(px(0.0)).left(px(inset)).w(px(SPLITTER_LINE));
     v.label(label)
         .test_id(id)
         .on_mouse_enter(move |_: &MouseEvent| hover.set(true))

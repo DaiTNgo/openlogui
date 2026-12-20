@@ -632,7 +632,7 @@ fn column(w: Ws, c: usize, first: bool, last: bool, split: bool) -> View {
     if last {
         return v;
     }
-    let splitter = splitter(w, false, "Drag to resize the column; double-click to give every column the same width", &format!("col-splitter-{c}"), move || Grab::Split(c, w.bottom.layout.with_untracked(|l| l.width(c))), move |g| matches!(g, Grab::Split(o, _) if o == c))
+    let splitter = splitter(w, "Drag to resize the column; double-click to give every column the same width", &format!("col-splitter-{c}"), move || Grab::Split(c, w.bottom.layout.with_untracked(|l| l.width(c))), move |g| matches!(g, Grab::Split(o, _) if o == c))
         .on_press(move |e: &PressEvent| {
             if e.clicks == 2 {
                 share_widths(w);
