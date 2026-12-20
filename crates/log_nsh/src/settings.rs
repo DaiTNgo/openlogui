@@ -11,7 +11,6 @@
 use crate::colors;
 use crate::formats;
 use crate::kit::*;
-use crate::tokens::{c, cr};
 use nsh_base::theme;
 use crate::tokens;
 use crate::prefs::{self, Def, Kind, Prefs, SetPage};

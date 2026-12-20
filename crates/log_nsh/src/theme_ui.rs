@@ -20,7 +20,6 @@
 use crate::cmd_args::{Arg, ArgKind};
 use crate::cmd_ctx::Ctx;
 use crate::kit::*;
-use crate::tokens::{c, cr};
 use nsh_base::theme;
 use crate::tokens;
 use crate::state::*;

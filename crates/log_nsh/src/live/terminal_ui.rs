@@ -14,7 +14,6 @@
 
 use super::terminal as logic;
 use crate::kit::*;
-use crate::tokens::c;
 use nsh_base::theme;
 use crate::tokens;
 use crate::state::*;

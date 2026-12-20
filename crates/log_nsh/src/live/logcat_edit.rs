@@ -6,7 +6,6 @@
 use super::logcat_advanced_ui::{self as adv_ui, AdvState, Reads};
 use crate::device::{Follow, LogcatSpec};
 use crate::kit::*;
-use crate::tokens::c;
 use nsh_base::theme;
 use crate::tokens;
 use crate::picker_ui::go_button;

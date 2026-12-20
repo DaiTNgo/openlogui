@@ -17,7 +17,6 @@
 use super::layout::*;
 use super::*;
 use crate::kit::*;
-use crate::tokens::{c, cr};
 use nsh_base::theme;
 use nsh_core::{Cursor, TouchEvent, TouchPhase};
 

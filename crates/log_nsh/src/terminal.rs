@@ -62,6 +62,7 @@ use crate::device::Device;
 use crate::term_shell;
 use crate::kit::*;
 use crate::tokens::c;
+
 use nsh_base::theme;
 use crate::tokens;
 use crate::palette_ui::{Command, key_label};
@@ -718,7 +719,7 @@ fn comp_list(w: Ws, v: Vec<String>) -> View {
                 .py_1()
                 .rounded_md()
                 .bg(if i == sel { tokens::app("primary-row") } else { theme().background })
-                .hover_row(i == sel, c!(ACCENT_ROW))
+                .hover_row(i == sel, tokens::app("primary-row"))
                 .test_id(&format!("term-comp-{i}"))
                 .on_press(move || {
                     take_name(w, &name);
@@ -1219,7 +1220,8 @@ fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
 }
 
 fn line_view(w: Ws, i: usize, l: &Line) -> View {
-    // What the command printed reads darkest; what the app says about it is quieter.
+    // What the command printed reads darkest; what the app says about it is quieter. `ansi_text` takes the
+    // snapshot `0xRRGGBB` (its spans are made like the Lit emulator's, off the engine thread).
     let (pre, color, weight) = match l.kind {
         Kind::You => ("› ", c!(FG), FontWeight::SEMIBOLD),
         Kind::Out => ("  ", c!(FG), FontWeight::NORMAL),
@@ -1384,7 +1386,7 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
                 .py_1p5()
                 .rounded_md()
                 .bg(if on { tokens::app("primary-row") } else { theme().background })
-                .hover_row(on, c!(ACCENT_ROW))
+                .hover_row(on, tokens::app("primary-row"))
                 .opacity(if why.is_some() { alpha::DISABLED } else { 1.0 });
             if let Some(why) = why {
                 item = item.label(why.clone()).tooltip(crate::start::tip(why));
@@ -1521,7 +1523,7 @@ fn prompt_row(w: Ws) -> View {
             mono(move || SharedString::from(prompt_text(w).0))
                 .flex_none()
                 .font_weight(FontWeight::BOLD)
-                .text_color(move || rgb(if prompt_text(w).1 { c!(FAINT) } else if t.q.with(|q| q.starts_with('!')) { c!(OK_TEXT) } else { c!(ACCENT_TEXT) }))
+                .text_color(move || if prompt_text(w).1 { tokens::app("faint") } else if t.q.with(|q| q.starts_with('!')) { tokens::app("ok-text") } else { tokens::app("primary-text") })
                 // The shell's whole folder (the prompt may cut it), else the Device.
                 .tooltip(
                     view().px_2().py_1().rounded_md().bg(theme().foreground).child(

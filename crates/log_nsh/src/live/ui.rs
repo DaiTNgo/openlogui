@@ -8,7 +8,6 @@ use super::{FileInfo, Info};
 use crate::actions::{Item, Target};
 use crate::device::Follow;
 use crate::kit::*;
-use crate::tokens::c;
 use nsh_base::theme;
 use crate::tokens;
 use crate::os_words::shown_device_here;

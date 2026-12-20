@@ -17,7 +17,6 @@
 
 use super::{FileInfo, Info, device_states_of, follow_other_in, read_space, tick_space, with_space};
 use crate::kit::*;
-use crate::tokens::c;
 use nsh_base::theme;
 use crate::tokens;
 use crate::os_words::shown_device_here;

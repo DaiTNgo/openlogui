@@ -8,7 +8,6 @@
 use crate::device::{self, Device, FileEntry, Follow};
 use crate::devices::Conn;
 use crate::kit::*;
-use crate::tokens::c;
 use nsh_base::theme;
 use crate::tokens;
 use crate::picker::{Recent, Verb};

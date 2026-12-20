@@ -10,6 +10,7 @@ use crate::hl_template::{FormatKey, SpaceHighlights};
 use crate::hl_template_store::{self as templates, HighlightTemplateStore};
 use crate::state::{TabView, Undo, Ws};
 use crate::tokens::c;
+
 use log_core::column_key::ColumnKey;
 use log_core::filter::{FilterPass, FilterState, parse_time_bound};
 use log_core::filter_index::{ColumnIndex, ViewIndexRead};
@@ -55,7 +56,7 @@ pub fn row_ground(color: u32) -> u32 {
 
 /// [`row_ground`] on a page of color `bg`.
 pub fn row_ground_on(bg: u32, color: u32, dark: bool) -> u32 {
-    crate::colors::blend(bg, color, if dark { ROW_ALPHA_DARK } else { ROW_ALPHA })
+    crate::colors::blend_u32(bg, color, if dark { ROW_ALPHA_DARK } else { ROW_ALPHA })
 }
 
 /// A column the Filter can use, with its values and how many rows hold each.

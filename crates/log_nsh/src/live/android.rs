@@ -8,7 +8,6 @@ use super::logcat_advanced_ui::{self as adv_ui, AdvState, Reads};
 use crate::device::{AdbHost, Device, Follow, Kind, LogcatSpec, Store};
 use crate::devices::Conn;
 use crate::kit::*;
-use crate::tokens::c;
 use nsh_base::theme;
 use crate::tokens;
 use crate::state::*;

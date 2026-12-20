@@ -8,7 +8,6 @@ use super::layout::*;
 use super::*;
 use crate::bookmarks::{LIST_NAME_MAX, cancel_rename, close_list, commit_rename, list_name, new_list, open_list, start_rename};
 use crate::kit::*;
-use crate::tokens::{c, cr};
 use nsh_base::theme;
 use crate::tokens;
 use nsh_core::element::desktop::{popup_menu_at, window as app_window};

@@ -162,7 +162,6 @@ pub use crate::grid::ROW_H;
 pub use crate::state::{Cols, SharedSpace};
 
 use crate::kit::size;
-use crate::tokens::{c, cr};
 use nsh_base::theme;
 use crate::state::Ws;
 use nsh_core::desktop::{TitleBarOptions, TitleBarStyle, WindowAttributes};

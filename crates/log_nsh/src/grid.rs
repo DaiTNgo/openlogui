@@ -6,6 +6,7 @@ use crate::file::{Cell, ParsedRow};
 use std::borrow::Cow;
 use crate::kit::*;
 use crate::tokens::c;
+
 use nsh_base::theme;
 use crate::tokens;
 use crate::search::{Compiled, Finds, painted_marked, painted_message};
@@ -581,7 +582,7 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
         .pr_2()
         .relative()
         // Clear unless the line is picked: the row's ground (hover, current, a Highlight Rule) shows through.
-        .bg(move || if picked() { tokens::app("primary-soft") } else { rgba(0) })
+        .bg(move || if picked() { tokens::app("primary-soft") } else { AdaptiveColor::TRANSPARENT })
         // The gutter's right edge: the line is the gutter's own border (no view of its own), an accent
         // edge on the current line, which hovering does not take away. An overlay would cover the accent.
         .border_r_1()
@@ -803,7 +804,7 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
         .flex_row()
         .items_center()
         .bg(if selected { tokens::app("selected") } else { theme().background })
-        .hover(move |s| s.bg(rgb(colors::hovered(if selected { c!(SELECTED) } else { c!(BG) }))))
+        .hover(move |s| s.bg(colors::hovered(if selected { tokens::app("selected") } else { theme().background })))
         .child(lead);
     for c in layout {
         row = row.child(match c {
@@ -1077,7 +1078,7 @@ pub(crate) fn with_ground(row: View, paint: Option<u32>, current: bool) -> View 
     match paint {
         Some(c) if !current => {
             let c = crate::filter_hl::row_ground(c);
-            row.bg(rgb(c)).hover(move |s| s.bg(rgb(colors::hovered(c))))
+            row.bg(rgb(c)).hover(move |s| s.bg(colors::hovered(rgb(c).into())))
         }
         _ => row,
     }
@@ -1483,7 +1484,7 @@ pub(crate) fn hbar_room(w: Ws, view_w: Signal<f32>) -> View {
 pub(crate) fn lane_color(color: u32, step: u8) -> u32 {
     use crate::ruler::STEPS;
     let alpha = 0.30 + 0.70 * (step.clamp(1, STEPS) - 1) as f32 / (STEPS - 1) as f32;
-    colors::blend(c!(RULER), color, alpha)
+    colors::blend_u32(c!(RULER), color, alpha)
 }
 
 /// A stripe of one lane: stretch `i` of `n`, `left`/`width` pixels in from the strip's left edge.

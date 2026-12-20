@@ -9,6 +9,7 @@
 
 use crate::colors;
 use crate::tokens::c;
+
 use nsh_core::color::rgb;
 use nsh_base::{TerminalColor, TerminalCursor, TerminalEmulator, TerminalEmulatorEvent, TerminalLine, TerminalModes, TerminalSize, VtEmulator};
 use std::ops::Range;
@@ -76,7 +77,7 @@ pub fn readable(fg: u32, bg: u32) -> u32 {
         return fg;
     }
     let to = if contrast(c!(FG), bg) >= contrast(c!(BG), bg) { c!(FG) } else { c!(BG) };
-    (1..=10).map(|i| colors::blend(fg, to, i as f32 / 10.0)).find(|&c| contrast(c, bg) >= 4.5).unwrap_or(to)
+    (1..=10).map(|i| colors::blend_u32(fg, to, i as f32 / 10.0)).find(|&c| contrast(c, bg) >= 4.5).unwrap_or(to)
 }
 
 // ----- how a stretch is drawn ------------------------------------------------
@@ -204,7 +205,7 @@ impl Sgr {
             fg = under;
         }
         if self.dim {
-            fg = colors::blend(fg, bg.unwrap_or(page), crate::kit::alpha::FAINT);
+            fg = colors::blend_u32(fg, bg.unwrap_or(page), crate::kit::alpha::FAINT);
         }
         (readable(fg, bg.unwrap_or(page)), bg)
     }
@@ -475,12 +476,12 @@ mod tests {
             0x1F2430, 0xB2342F, 0x1F714A, 0x8E5605, 0x1D5BD6, 0x9C2F8F, 0x106C86, 0x5B6474,
             0x5C6473, 0xAD2D2F, 0x176E3A, 0x87560F, 0x245DD8, 0xA21CAF, 0x116E68, 0x3A4250,
         ]);
-        let hovered: Vec<u32> = [c!(BG), 0x000000, crate::tokens::ansi_bg(1), 0x3366CC, 0xFFFF00, 0x808080].iter().map(|&g| colors::hovered(g)).collect();
+        let hovered: Vec<u32> = [c!(BG), 0x000000, crate::tokens::ansi_bg(1), 0x3366CC, 0xFFFF00, 0x808080].iter().map(|&g| colors::hovered_u32(g)).collect();
         assert_eq!(hovered, [0xF5F5F6, 0x010202, 0xECD6D4, 0x3263C5, 0xF5F502, 0x7C7C7C]);
-        let tints: Vec<u32> = [0.0, 0.3, 0.4, 0.55, 0.7, 1.0].iter().map(|&a| colors::tint(0x3366CC, a)).collect();
+        let tints: Vec<u32> = [0.0, 0.3, 0.4, 0.55, 0.7, 1.0].iter().map(|&a| colors::tint_u32(0x3366CC, a)).collect();
         assert_eq!(tints, [0xFFFFFF, 0xC2D1F0, 0xADC2EB, 0x8FABE3, 0x7094DB, 0x3366CC]);
-        assert_eq!(colors::tint(0xFF0000, 0.4), 0xFF9999);
-        assert_eq!(colors::tint(0x00FF7F, 0.55), 0x73FFB9);
+        assert_eq!(colors::tint_u32(0xFF0000, 0.4), 0xFF9999);
+        assert_eq!(colors::tint_u32(0x00FF7F, 0.55), 0x73FFB9);
         assert!((contrast(0x3366CC, 0xFFFFFF) - 5.3664).abs() < 1e-3);
         assert!((contrast(c!(FG), c!(BG)) - 15.5177).abs() < 1e-3);
     }
