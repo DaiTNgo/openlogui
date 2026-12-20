@@ -1296,7 +1296,7 @@ fn jump_route(v: View, w: Ws, n: &str, d: &Device) -> View {
 
     // The open state stays `route_menu` (the Add Device dialog's Esc reads it).
     let km = key.clone();
-    let on = computed(move || open.with(|o| o.as_deref() == Some(km.as_str())));
+    let on = computed(move || Some(open.with(|o| o.as_deref() == Some(km.as_str()))));
     let ks = key.clone();
     // Items: None (direct) first, Add new Jump Server… second, then the SSH Devices by name; the title
     // carries the address too, so the search finds a Device by either. A Device that would loop is
