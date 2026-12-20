@@ -2034,7 +2034,7 @@ fn tel_label(i: usize, t: Option<&LineTel>) -> View {
     slot.child(view().label(why.clone()).tooltip(tip(why)).test_id(&format!("format-tel-error-{}", i + 1)).child(chip(said, theme().destructive, theme().error_soft())))
 }
 
-fn tip(t: String) -> View {
+fn tip(t: String) -> nsh_base::TooltipElement {
     crate::start::tip(t)
 }
 

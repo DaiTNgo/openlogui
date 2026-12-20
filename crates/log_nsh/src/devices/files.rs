@@ -1396,14 +1396,7 @@ fn listing(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
         }
         if cols_open.get() {
             v = v.child(
-                overlay()
-                    .anchor(&cols_btn)
-                    .placement(Placement::Bottom)
-                    .align(Align::End)
-                    .offset(Points(sp::XS))
-                    .on_press_outside(move |_: &Point<Points>| cols_open.set(false))
-                    .on_cancel(move || cols_open.set(false))
-                    .child(cols_menu(w)),
+                crate::overlay_kit::popover_at(&cols_btn, Placement::Bottom, Align::End, sp::XS, move || cols_open.set(false), cols_menu(w)),
             );
         }
         match &rt.entries {

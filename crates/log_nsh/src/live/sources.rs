@@ -404,14 +404,7 @@ fn panel_holder(w: Ws) -> View {
         let keys = KeyOptions { when: When::Always, ..KeyOptions::default() };
         on_key_with("escape", keys, move |_| st.open.set(false));
         let data = computed(move || shown_panel(w));
-        overlay()
-            .anchor(&st.anchor)
-            .placement(Placement::Bottom)
-            .align(Align::End)
-            .offset(Points(4.0))
-            .on_press_outside(move |_: &Point<Points>| st.open.set(false))
-            .on_cancel(move || st.open.set(false))
-            .child(
+        crate::overlay_kit::popover_at(&st.anchor, Placement::Bottom, Align::End, 4.0, move || st.open.set(false),
                 view()
                     .w(px(PANEL_W))
                     .py_1()
@@ -424,7 +417,7 @@ fn panel_holder(w: Ws) -> View {
                         Some(p) => body(w, p),
                         None => view(),
                     })),
-            )
+        )
     }))
 }
 

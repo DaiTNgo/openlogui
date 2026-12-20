@@ -1227,10 +1227,10 @@ fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool) -> View {
     let first_row = it.counted.first;
     let first_line: Signal<Option<String>> = signal(None);
     let fallback = it.text.clone();
-    let tooltip = view().px_2().py_1().rounded_md().bg(theme().foreground).max_w(px(720.0)).test_id("patterns-first-line").child(dynamic(move || {
+    let tooltip = crate::start::tip_bubble().max_w(px(720.0)).child(view().test_id("patterns-first-line").child(dynamic(move || {
         let text = first_line.get().unwrap_or_else(|| fallback.clone());
         mono(text).text_xs().text_color(theme().background)
-    }));
+    })));
     let count = view()
         .w(px(COUNT_W))
         .flex_none()

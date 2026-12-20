@@ -70,17 +70,8 @@ fn field_btn() -> View {
 }
 
 /// The dark tooltip of a field.
-fn tip_box(tip: impl IntoReactive<SharedString>) -> View {
-    view()
-        .px_2()
-        .py_1()
-        .rounded_md()
-        .bg(theme().foreground)
-        .child(
-            ui(tip)
-                .text_xs()
-                .text_color(theme().background),
-        )
+fn tip_box(tip: impl IntoReactive<SharedString>) -> nsh_base::TooltipElement {
+    crate::start::tip_live(tip)
 }
 
 /// Go to time, right of Search: jumps to the first line at or after a moment, never narrows.
