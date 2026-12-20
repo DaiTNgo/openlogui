@@ -12,7 +12,6 @@
 
 use crate::config_file::{self, Cached, Named, PerFormat};
 use crate::hl_template::{FormatKey, HlRule, Rev, RuleId, Template, TemplateId};
-use crate::picker::config_dir;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -131,7 +130,7 @@ pub struct HighlightTemplateStore {
 impl HighlightTemplateStore {
     /// The library at `path`; empty when there is none yet or it cannot be read (a damaged file is read as empty).
     pub fn load(path: &Path) -> Self {
-        let mut s: Self = log_core::fail::read_json(path, "highlight templates");
+        let mut s: Self = crate::fail::read_json(path, "highlight templates");
         s.fix();
         s
     }
@@ -376,7 +375,7 @@ impl HighlightTemplateStore {
 
 /// Where the library is kept: `highlight_templates.json` next to `log_formats.json`.
 pub fn store_path() -> PathBuf {
-    config_dir().join("highlight_templates.json")
+    config_file::path("highlight_templates.json")
 }
 
 type Listener = Arc<dyn Fn(&TemplateChange) + Send + Sync>;
@@ -398,7 +397,7 @@ pub fn update<R>(f: impl FnOnce(&mut HighlightTemplateStore) -> R) -> R {
         let changes = store.changes_since(before);
         if !changes.is_empty() {
             let _ = store.save_to(path).inspect_err(|e| {
-                log::warn!("save highlight templates failed: {} ({}): {}", log_core::fail::file_name(path), path.display(), log_core::fail::describe(e));
+                log::warn!("save highlight templates failed: {} ({}): {}", crate::fail::file_name(path), path.display(), crate::fail::describe(e));
             });
         }
         (out, changes)
@@ -443,7 +442,7 @@ pub fn reserve_rule_ids_above(used: RuleId) {
 mod tests {
     use super::*;
     use crate::hl_template::TemplateColor;
-    use crate::filter_hl::RuleKind;
+    use crate::hl_rule::RuleKind;
 
     fn rule(id: RuleId, text: &str) -> HlRule {
         HlRule { id, kind: RuleKind::Expr(text.to_string()), text: text.to_string(), color: TemplateColor::Swatch(0) }

@@ -60,8 +60,23 @@ pub mod compare;
 pub use log_core::device;
 pub mod file;
 pub mod formats;
-pub mod hl_template;
-pub mod hl_template_store;
+/// Highlight Templates now live in `log_core`; this keeps the old path and adds what needs the Theme.
+pub mod hl_template {
+    pub use log_core::hl_template::*;
+
+    /// [`SpaceHighlights`] for the Theme in use.
+    pub trait SpaceHighlightsExt {
+        /// [`SpaceHighlights::effective`] for the Theme in use.
+        fn effective_now(&self, store: &crate::hl_template_store::HighlightTemplateStore) -> Vec<log_core::hl_rule::Rule>;
+    }
+
+    impl SpaceHighlightsExt for SpaceHighlights {
+        fn effective_now(&self, store: &crate::hl_template_store::HighlightTemplateStore) -> Vec<log_core::hl_rule::Rule> {
+            self.effective(store, crate::colors::tone())
+        }
+    }
+}
+pub use log_core::hl_template_store;
 pub mod hl_ui;
 /// The rules of a Live Log Space that follows several Devices (names, status text, Clock Offset text, Terminal Device), apart from the window.
 pub use log_core::live::sources as live_sources;
@@ -134,7 +149,7 @@ mod devices;
 pub use devices::edit as device_edit;
 mod picker_ui;
 mod right_dock;
-pub mod saved_scope_store;
+pub use log_core::saved_scope_store;
 pub mod scope_ui;
 mod ruler;
 mod ruler_lens;

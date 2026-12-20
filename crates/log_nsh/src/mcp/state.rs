@@ -6,7 +6,7 @@
 //! password, token, key file or Server id is ever in it.
 
 use crate::agent_group::group_color;
-use crate::hl_template::{AUTO_DETECT_KEY, FormatKey};
+use crate::hl_template::{AUTO_DETECT_KEY, FormatKey, SpaceHighlightsExt as _};
 use crate::hl_template_store as templates;
 use crate::mcp::target::{Who, enter, resolve, tab_id};
 use crate::prefs::{self, Kind as PrefKind, MCP_CONTROL, MCP_DEVICES, MCP_SERVER};

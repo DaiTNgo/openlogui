@@ -29,7 +29,7 @@ pub const MARKER_H: f32 = 2.0;
 pub const MARKER_SNAP_PX: f32 = 3.0;
 
 /// At most this many Highlight Rules are pinned to the ruler.
-pub const MAX_PINNED: usize = 3;
+pub use log_core::hl_rule::MAX_PINNED;
 
 /// How many stretches a ruler `height` pixels tall has.
 pub fn stretches_for_height(height: f32) -> usize {

@@ -7,9 +7,9 @@
 //! color ([`TemplateColor`]); the app-wide library of Templates is
 //! `hl_template_store`.
 
-use crate::filter_hl::{ColInfo, RULE_HUES, Rule, RuleKind, parse_rule};
+use crate::hl_rule::{ColInfo, RULE_HUES, Rule, RuleKind, parse_rule};
 use crate::hl_template_store::{HighlightTemplateStore, NameError};
-use log_core::palette::{HighlightColor, Hue, Shade, Tone, format_hex};
+use crate::palette::{HighlightColor, Hue, Shade, Tone, format_hex};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -328,7 +328,7 @@ pub struct PinFull;
 
 impl PinFull {
     pub fn message(self) -> String {
-        format!("Only {} rules can be pinned to the ruler. Unpin one first.", crate::ruler::MAX_PINNED)
+        format!("Only {} rules can be pinned to the ruler. Unpin one first.", crate::hl_rule::MAX_PINNED)
     }
 }
 
@@ -452,11 +452,6 @@ impl SpaceHighlights {
         self.rules(store).iter().map(|r| r.to_rule(tone, !self.off.contains(&r.id), self.pinned.contains(&r.id))).collect()
     }
 
-    /// [`SpaceHighlights::effective`] for the Theme in use.
-    pub fn effective_now(&self, store: &HighlightTemplateStore) -> Vec<Rule> {
-        self.effective(store, crate::colors::tone())
-    }
-
     /// Whether rule `id` is switched on in this Log Space.
     pub fn is_on(&self, id: RuleId) -> bool {
         !self.off.contains(&id)
@@ -481,7 +476,7 @@ impl SpaceHighlights {
         if self.pinned.contains(&id) {
             return Ok(false);
         }
-        if self.pinned.len() >= crate::ruler::MAX_PINNED {
+        if self.pinned.len() >= crate::hl_rule::MAX_PINNED {
             return Err(PinFull);
         }
         Ok(self.pinned.insert(id))
@@ -779,7 +774,7 @@ pub fn merge_pasted(list: &mut Vec<HlRule>, pasted: Vec<HlRule>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::filter_hl::rule_colors_for;
+    use crate::hl_rule::rule_colors_for;
 
     fn hr(id: RuleId, text: &str, color: TemplateColor) -> HlRule {
         HlRule { id, kind: RuleKind::Expr(text.to_string()), text: text.to_string(), color }
