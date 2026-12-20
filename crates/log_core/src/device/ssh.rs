@@ -1,12 +1,12 @@
 //! SSH through log_core's `RemoteHub`.
 
 use super::*;
-use crate::picker::config_dir;
-use log_core::live::{LineSource, RemoteCommandSource, RemoteFileSource, SourceHandle};
-use log_core::remote::browse;
+use crate::files::picker::config_dir;
+use crate::live::{LineSource, RemoteCommandSource, RemoteFileSource, SourceHandle};
+use crate::remote::browse;
 use russh_sftp::client::SftpSession;
-use log_core::remote::server::Server;
-use log_core::remote::{ConnectError, Keychain, KnownHosts, RemoteHub, RemoteSession, TestStep, TestStepKind};
+use crate::remote::server::Server;
+use crate::remote::{ConnectError, Keychain, KnownHosts, RemoteHub, RemoteSession, TestStep, TestStepKind};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -67,7 +67,7 @@ pub struct SshRemote {
     /// The SFTP session of Files, by Server id: one per Device, not one per request.
     browse: Mutex<HashMap<String, Browse>>,
     /// The Port Forward rules that are on.
-    forwards: Arc<log_core::remote::ForwardManager>,
+    forwards: Arc<crate::remote::ForwardManager>,
 }
 
 impl SshRemote {
@@ -90,7 +90,7 @@ impl SshRemote {
                 if ok {
                     let file = config_dir().join("known_hosts.json");
                     if let Err(e) = known.lock().unwrap().save_to(&file) {
-                        log::warn!("save known hosts failed: known_hosts.json ({}): {}", file.display(), log_core::fail::describe(&e));
+                        log::warn!("save known hosts failed: known_hosts.json ({}): {}", file.display(), crate::fail::describe(&e));
                     }
                 }
                 let _ = req.reply.send(ok);
@@ -112,13 +112,13 @@ impl SshRemote {
                 let _ = req.reply.send(answer.blocking_recv().unwrap_or(None));
             }
         });
-        let forwards = log_core::remote::ForwardManager::new(hub.clone());
+        let forwards = crate::remote::ForwardManager::new(hub.clone());
         SshRemote { hub, asks, browse: Mutex::default(), forwards }
     }
 
     /// The sessions of the SSH Device `name`, looked up at each use (an ADB Device that goes
     /// through it dials over whichever session is live then).
-    pub fn sessions_of(&self, name: &str) -> Arc<dyn log_core::adb::SessionSource> {
+    pub fn sessions_of(&self, name: &str) -> Arc<dyn crate::adb::SessionSource> {
         Arc::new(HubSession { hub: self.hub.clone(), name: name.to_string() })
     }
 
@@ -189,7 +189,7 @@ impl SshRemote {
 /// (saved or not): its Jump Servers, saved ones, outermost first, then the
 /// draft itself under an id of its own, so nothing it types or learns is
 /// filed under a saved Server. No Server is kept remembering a secret.
-fn probe_chain(d: &Device, store: &log_core::remote::server::ServerStore) -> Result<Vec<Server>, String> {
+fn probe_chain(d: &Device, store: &crate::remote::server::ServerStore) -> Result<Vec<Server>, String> {
     static PROBES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     Store::validate_reach(d).map_err(|e| e.message)?;
     let name = if d.name.trim().is_empty() { d.host.trim().to_string() } else { d.name.clone() };
@@ -277,7 +277,7 @@ struct HubSession {
     name: String,
 }
 
-impl log_core::adb::SessionSource for HubSession {
+impl crate::adb::SessionSource for HubSession {
     fn session(&self) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Arc<RemoteSession>, String>> + Send>> {
         let (hub, name) = (self.hub.clone(), self.name.clone());
         Box::pin(async move {
@@ -410,7 +410,7 @@ impl Remote for SshRemote {
         result.map(|()| format!("Signed in as {}", chain[target].user))
     }
 
-    fn forward_on(&self, d: &Device, rule: &log_core::remote::server::Forward) -> Result<(), String> {
+    fn forward_on(&self, d: &Device, rule: &crate::remote::server::Forward) -> Result<(), String> {
         let id = d.server_id.clone().ok_or("Not an SSH Device")?;
         let store = Arc::new(Store::load().servers);
         self.hub.handle().block_on(self.forwards.switch_on(store, &id, rule.clone()))
@@ -428,7 +428,7 @@ impl Remote for SshRemote {
         }
     }
 
-    fn forward_states(&self, d: &Device) -> Vec<(String, log_core::remote::RuleState)> {
+    fn forward_states(&self, d: &Device) -> Vec<(String, crate::remote::RuleState)> {
         let Some(id) = &d.server_id else { return Vec::new() };
         self.forwards.on_rules(id).into_iter().filter_map(|r| self.forwards.state(id, &r).map(|s| (r, s))).collect()
     }
@@ -844,7 +844,7 @@ impl Remote for SshRemote {
     }
 
     fn exec(&self, d: &Device, command: &str, stop: &AtomicBool, out: &mut dyn FnMut(ExecOut)) -> Result<Option<u32>, String> {
-        use log_core::remote::ExecEvent;
+        use crate::remote::ExecEvent;
         let s = self.session(d).map_err(|e| format!("{} is not connected: {e}", d.name))?;
         self.hub.handle().block_on(async {
             let mut run = s.exec_stream(command).await?;
@@ -873,7 +873,7 @@ impl Remote for SshRemote {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use log_core::remote::server::AuthMethod;
+    use crate::remote::server::AuthMethod;
 
     #[test]
     fn pid_line_is_dropped() {
@@ -893,7 +893,7 @@ mod tests {
 
     #[test]
     fn a_test_goes_through_the_jump_server_and_names_the_draft() {
-        let mut store = log_core::remote::server::ServerStore::default();
+        let mut store = crate::remote::server::ServerStore::default();
         let jump_id = store.save(Server::new("jump", "bastion.lab", "ops", AuthMethod::Password)).unwrap();
         let mut d = draft("10.0.0.5");
         d.jump = Some("jump".into());
@@ -912,8 +912,8 @@ mod tests {
 
     #[test]
     fn a_test_uses_the_chosen_agent_key_and_keepalive() {
-        use log_core::remote::server::AgentSocket;
-        let store = log_core::remote::server::ServerStore::default();
+        use crate::remote::server::AgentSocket;
+        let store = crate::remote::server::ServerStore::default();
         let mut d = draft("10.0.0.5");
         d.agent = AgentSocket::Secretive;
         d.preferred_key = "SHA256:abc".into();
@@ -926,7 +926,7 @@ mod tests {
 
     #[test]
     fn a_failed_proxy_or_command_says_its_own_words() {
-        let store = log_core::remote::server::ServerStore::default();
+        let store = crate::remote::server::ServerStore::default();
         let chain = probe_chain(&draft("10.0.0.5"), &store).unwrap();
         let step = |why: &str| TestStep { hop: 0, server_name: "lab-1".into(), kind: TestStepKind::Tcp, result: Err(why.into()), elapsed: Duration::ZERO };
         let cmd = "Proxy command exited 255: ssh: connect to host gw.corp port 22: Connection refused";
@@ -937,7 +937,7 @@ mod tests {
 
     #[test]
     fn a_failed_test_names_its_step() {
-        let store = log_core::remote::server::ServerStore::default();
+        let store = crate::remote::server::ServerStore::default();
         let chain = probe_chain(&draft("10.0.0.5"), &store).unwrap();
         let tcp = TestStep { hop: 0, server_name: "lab-1".into(), kind: TestStepKind::Tcp, result: Err("Connection refused".into()), elapsed: Duration::ZERO };
         let net = ConnectError::Network("lab-1: Connection refused".into());

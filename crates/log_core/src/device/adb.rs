@@ -1,4 +1,4 @@
-//! ADB through the adb server on this computer (`log_core::adb`, ADR-0033).
+//! ADB through the adb server on this computer (`crate::adb`, ADR-0033).
 //!
 //! An ADB Device reads its Logcat and Remote Commands, runs Terminal
 //! Commands (`exec`), and has Device Files (`sync:` list, push and pull;
@@ -7,16 +7,16 @@
 //! pseudo-terminal, and Remote Files followed with `tail -F`.
 
 use super::*;
-use log_core::adb::{self, AdbExec, AdbPlace, AdbServer, AdbSession, Found, Target};
-use log_core::live::{LineSource, SourceHandle};
-use log_core::adb::sync::{ListError, SyncEntry};
-use log_core::remote::{ExecEvent, PresetFields, shell_quote};
+use crate::adb::{self, AdbExec, AdbPlace, AdbServer, AdbSession, Found, Target};
+use crate::live::{LineSource, SourceHandle};
+use crate::adb::sync::{ListError, SyncEntry};
+use crate::remote::{ExecEvent, PresetFields, shell_quote};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use crate::picker::now_ms;
+use crate::files::picker::now_ms;
 use tokio::sync::mpsc;
 
 /// How often a running [`Remote::exec`] looks at its `stop` while the
@@ -96,7 +96,7 @@ impl AdbRemote {
                 let ssh = Store::load().devices().into_iter().find(|s| s.kind == Kind::Ssh && s.name == *device);
                 let port = ssh.as_ref().and_then(|s| s.var("adb_port")).and_then(|p| p.trim().parse().ok()).unwrap_or(5037);
                 let adb = ssh.as_ref().and_then(|s| s.var("adb")).map(str::to_string);
-                log_core::adb::SshDialer::server(self.ssh.sessions_of(device), port, device, adb)
+                crate::adb::SshDialer::server(self.ssh.sessions_of(device), port, device, adb)
             }
         }
     }
@@ -106,7 +106,7 @@ impl AdbRemote {
         self.rt.block_on(f)
     }
 
-    pub(super) fn ssh_sessions(&self, name: &str) -> Arc<dyn log_core::adb::SessionSource> {
+    pub(super) fn ssh_sessions(&self, name: &str) -> Arc<dyn crate::adb::SessionSource> {
         self.ssh.sessions_of(name)
     }
 
@@ -224,7 +224,7 @@ pub struct LogcatSpec {
     pub packages: Vec<String>,
     /// The Advanced options (filter on the device, time, layout, extra
     /// arguments); all defaults: a plain Logcat.
-    pub advanced: log_core::adb::advanced::LogcatAdvanced,
+    pub advanced: crate::adb::advanced::LogcatAdvanced,
 }
 
 /// The buffers a Logcat reads when none are chosen.
@@ -308,7 +308,7 @@ impl LogcatSpec {
     /// clearing the Filter cannot bring those lines back.
     pub fn notes(&self) -> Vec<String> {
         let mut out = Vec::new();
-        if !log_core::adb::advanced::LogcatShape::of(&self.advanced).date {
+        if !crate::adb::advanced::LogcatShape::of(&self.advanced).date {
             out.push(NO_DATES_NOTE.to_string());
         }
         if self.advanced.filters_on_device() {
@@ -322,7 +322,7 @@ impl LogcatSpec {
     /// (the apps, a layout and a time other than the default come after the
     /// buffers, when set).
     pub fn now_reads(&self) -> String {
-        use log_core::adb::advanced::{LogcatLayout, LogcatTime};
+        use crate::adb::advanced::{LogcatLayout, LogcatTime};
         let mut text = format!("now reads {}", self.buffers_arg().split(',').collect::<Vec<_>>().join(", "));
         let apps = self.apps();
         if !apps.is_empty() {
@@ -356,7 +356,7 @@ pub const NO_DATES_NOTE: &str = "no dates on these lines: ordered by the time th
 /// What the device is asked to leave out, as typed: the filter specs, `--pid`,
 /// `-e` and the extra arguments (`OkHttp:D *:S --pid 4127`); empty when
 /// nothing is.
-pub fn device_filter_text(a: &log_core::adb::advanced::LogcatAdvanced) -> String {
+pub fn device_filter_text(a: &crate::adb::advanced::LogcatAdvanced) -> String {
     let mut parts: Vec<String> = Vec::new();
     if !a.device_filter.trim().is_empty() {
         parts.push(a.device_filter.trim().to_string());
@@ -435,7 +435,7 @@ impl Remote for AdbRemote {
                 let mid = (asked + now_ms()) / 2;
                 // Whether the device has a kernel buffer (decision 16): its size is told when it does.
                 let kernel = s.run("logcat -g -b kernel").await.ok().map(|o| o.has_kernel_buffer());
-                Ok::<_, log_core::remote::ConnectError>((s, ms, out, mid, feats, kernel))
+                Ok::<_, crate::remote::ConnectError>((s, ms, out, mid, feats, kernel))
             });
             match result {
                 Ok((s, ms, out, mid, feats, kernel)) => {
@@ -633,7 +633,7 @@ impl Remote for AdbRemote {
             }
             // Read once and ended: a Run of `logcat -L -d` of the same buffers and apps, never resumed.
             Follow::LastBoot(spec) => {
-                let command = log_core::remote::command::logcat_last_boot_command(&spec.buffer_list(), &spec.apps());
+                let command = crate::remote::command::logcat_last_boot_command(&spec.buffer_list(), &spec.apps());
                 adb::AdbCommandSource { command, preset: None, restart_on_exit: false, name: spec.last_boot_name(&d.name), packages: spec.apps(), ..base }.spawn()
             }
             Follow::Tab(_) | Follow::UrlPattern(_) => return Err(format!("{} is not a browser: a tab's console is read from a Device Browser", d.name)),
@@ -716,7 +716,7 @@ impl Remote for AdbRemote {
         self.info(d)
     }
 
-    fn logcat_replace(&self, d: &Device, spec: &LogcatSpec, window: usize) -> Result<log_core::live::SourceCommand, String> {
+    fn logcat_replace(&self, d: &Device, spec: &LogcatSpec, window: usize) -> Result<crate::live::SourceCommand, String> {
         // The source works out the apps' processes itself; a missing package
         // fails there ("<pkg> is not installed on <device>").
         self.session(d)?;
@@ -724,7 +724,7 @@ impl Remote for AdbRemote {
     }
 
     fn pair(&self, on: &AdbHost, addr: &str, code: &str, sure: bool) -> Result<Paired, PairError> {
-        use log_core::adb::program::{self, PairCheck, Places};
+        use crate::adb::program::{self, PairCheck, Places};
         let server = self.server_of(on);
         let said = match on {
             AdbHost::Local => {
@@ -761,7 +761,7 @@ impl Remote for AdbRemote {
     }
 
     fn pair_qr(&self, on: &AdbHost, qr: &adb::pair::QrPairing, sure: bool, cancel: &AtomicBool) -> Result<Paired, PairError> {
-        use log_core::adb::program::{self, PairCheck, Places};
+        use crate::adb::program::{self, PairCheck, Places};
         let server = self.server_of(on);
         // The version check first: it is asked before the code waits for a scan, not after.
         match on {
@@ -804,12 +804,12 @@ impl Remote for AdbRemote {
 
 /// The Replace that tells a followed Logcat of `d` to read `spec` (its apps)
 /// from now on.
-pub fn replace_with(d: &Device, spec: &LogcatSpec, window: usize) -> log_core::live::SourceCommand {
+pub fn replace_with(d: &Device, spec: &LogcatSpec, window: usize) -> crate::live::SourceCommand {
     let preset = PresetFields::Logcat { buffers: spec.buffers_arg(), lines: window.min(u32::MAX as usize) as u32, advanced: spec.advanced.clone() };
     let command = preset.first_command().unwrap_or_default();
-    log_core::live::SourceCommand::Replace {
+    crate::live::SourceCommand::Replace {
         server_id: d.name.clone(),
-        target: log_core::workspace::RemoteTarget::Command { command, preset: Some(preset), restart_on_exit: true, packages: spec.apps() },
+        target: crate::workspace::RemoteTarget::Command { command, preset: Some(preset), restart_on_exit: true, packages: spec.apps() },
         name: spec.name(&d.name),
     }
 }
@@ -855,8 +855,8 @@ fn connect_ssh_first(ssh: &SshRemote, name: &str, events: &mpsc::UnboundedSender
 
 /// The serial to use for an "any" Device when several devices of its kind are there: ask which
 /// (the connect dialog's question, a number typed). `None`: one or none, `reach` says which.
-async fn which_one(server: &AdbServer, place: &AdbPlace, events: &mpsc::UnboundedSender<ConnEvent>) -> Result<Option<String>, log_core::remote::ConnectError> {
-    use log_core::remote::ConnectError;
+async fn which_one(server: &AdbServer, place: &AdbPlace, events: &mpsc::UnboundedSender<ConnEvent>) -> Result<Option<String>, crate::remote::ConnectError> {
+    use crate::remote::ConnectError;
     adb::live::ensure_server(server, place.program.clone()).await?;
     let list = adb::devices::list(server).await.map_err(|e| ConnectError::Network(e.to_string()))?;
     let adb::transport::PickError::Several(many) = (match adb::transport::pick(&place.target, &list) {
@@ -886,22 +886,30 @@ pub fn pick_answer(many: &[Found], typed: &str) -> Option<String> {
     t.parse::<usize>().ok().and_then(|n| n.checked_sub(1)).and_then(|i| many.get(i)).or_else(|| many.iter().find(|f| f.serial == t)).map(|f| f.serial.clone())
 }
 
+/// Where the app's Settings (Settings › ADB) are read from: set once by the app at start,
+/// since the core has no Settings of its own. Unset (tests, other front ends): no setting.
+static SETTINGS: std::sync::OnceLock<(fn() -> Option<u16>, fn() -> Option<PathBuf>)> = std::sync::OnceLock::new();
+
+/// Tells the core how to read the ADB port and ADB program settings (each read when needed,
+/// so a change shows at once). Only the first call counts.
+pub fn set_settings(port: fn() -> Option<u16>, program: fn() -> Option<PathBuf>) {
+    let _ = SETTINGS.set((port, program));
+}
+
 /// The port of This Computer's adb server that Settings › ADB sets; None: not set.
 pub fn port_setting() -> Option<u16> {
-    let prefs = crate::prefs::Prefs::load();
-    prefs.is_changed(crate::prefs::ADB_PORT).then(|| prefs.number(crate::prefs::ADB_PORT)).and_then(|n| u16::try_from(n).ok()).filter(|p| *p != 0)
+    SETTINGS.get().and_then(|(port, _)| port())
 }
 
 /// The ADB program setting (Settings › Live & remote › ADB); None: found on its own.
 pub fn program_setting() -> Option<PathBuf> {
-    let p = crate::prefs::Prefs::load().choice(crate::prefs::ADB_PROGRAM);
-    (!p.trim().is_empty()).then(|| PathBuf::from(p.trim()))
+    SETTINGS.get().and_then(|(_, program)| program())
 }
 
 /// The line under the ADB program setting: the program found (and its
 /// version), and whether a server runs now. Blocking.
 pub fn found_line() -> String {
-    use log_core::adb::program::{self, Places};
+    use crate::adb::program::{self, Places};
     let prog = match program::find(&Places::from_env(program_setting())) {
         Some(p) => format!("Found adb {} · {}", p.version.text, p.path.display()),
         None => program::NOT_FOUND.to_string(),
@@ -942,7 +950,7 @@ mod tests {
 
     #[test]
     fn advanced_options_are_said_after_the_name_and_in_the_tooltip() {
-        use log_core::adb::advanced::{LogcatAdvanced, LogcatLayout, LogcatTime};
+        use crate::adb::advanced::{LogcatAdvanced, LogcatLayout, LogcatTime};
         // All defaults: the names and tooltips it always had, no note.
         let plain = LogcatSpec::default();
         assert_eq!(plain.name("pixel-7"), "pixel-7:logcat");
@@ -970,7 +978,7 @@ mod tests {
 
     #[test]
     fn the_break_of_an_edited_logcat_says_what_it_reads_now() {
-        use log_core::adb::advanced::{LogcatAdvanced, LogcatLayout, LogcatTime};
+        use crate::adb::advanced::{LogcatAdvanced, LogcatLayout, LogcatTime};
         let filtered = LogcatSpec { advanced: LogcatAdvanced { device_filter: "OkHttp:D *:S".into(), ..Default::default() }, ..Default::default() };
         assert_eq!(filtered.now_reads(), "now reads main, system, crash · filtered on the device: OkHttp:D *:S");
         assert_eq!(LogcatSpec::default().now_reads(), "now reads main, system, crash");
@@ -1031,6 +1039,6 @@ mod tests {
         assert_eq!(list_error("pixel-7", "/sdcard/Android/data/", ListError::NotReadable), "pixel-7 does not let adb read /sdcard/Android/data/");
         assert_eq!(list_error("pixel-7", "/nope/", ListError::NotFound), "No such folder: /nope/");
         assert_eq!(list_error("pixel-7", "/sdcard/a.txt", ListError::NotADirectory), "/sdcard/a.txt is not a folder");
-        assert_eq!(list_error("pixel-7", "/", ListError::Adb(log_core::adb::AdbError::Fail("device offline".into()))), "device offline");
+        assert_eq!(list_error("pixel-7", "/", ListError::Adb(crate::adb::AdbError::Fail("device offline".into()))), "device offline");
     }
 }

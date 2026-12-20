@@ -2,7 +2,7 @@
 //! `.bz2`): opening one unpacks it beside itself (ADR-0028, spec
 //! `archive-unpack`) and opens the Unpacked Files like any local file. A
 //! multi-file Archive gets a folder named after it, a single-file one a file;
-//! nothing is ever overwritten (`log_core::unpack`). The Archive itself is
+//! nothing is ever overwritten (`crate::unpack`). The Archive itself is
 //! never changed.
 //!
 //! `unpacked.tsv` in the config folder remembers which Archive (path, size,
@@ -10,8 +10,8 @@
 //! them, and a file local to the opened set that is one of them counts once.
 //! It is a hint only: without it the next unpacking just gets ` (2)`.
 
-use log_core::archive::{self, ArchiveKind};
-use log_core::unpack::{self, Dest, Room, Unpacking};
+use crate::archive::{self, ArchiveKind};
+use crate::unpack::{self, Dest, Room, Unpacking};
 use std::collections::{HashMap, HashSet};
 use std::fmt::Display;
 use std::path::{Path, PathBuf};
@@ -197,21 +197,21 @@ pub fn entries(path: &Path) -> Result<Vec<(String, u64)>, String> {
 /// file names. A file given that is also an Unpacked File of an Archive in
 /// `paths` counts once (the first of them stays). Blocking.
 pub fn expand(paths: &[PathBuf], names: &[String], progress: &Progress) -> Result<Opened, String> {
-    expand_in(&crate::picker::config_dir(), &crate::picker::cache_dir(), paths, names, progress)
+    expand_in(&crate::files::picker::config_dir(), &crate::files::picker::cache_dir(), paths, names, progress)
 }
 
 /// Only the entries `wanted` of the Archive `path` (the ones ticked in the
 /// Open picker), each named by `names` at its place, else by its file name.
 /// Blocking.
 pub fn unpack_entries(path: &Path, wanted: &[String], names: &[String], progress: &Progress) -> Result<Opened, String> {
-    unpack_entries_in(&crate::picker::config_dir(), &crate::picker::cache_dir(), path, wanted, names, progress)
+    unpack_entries_in(&crate::files::picker::config_dir(), &crate::files::picker::cache_dir(), path, wanted, names, progress)
 }
 
 /// Unpacks `inner` of `archive` beside it, for an Archive Entry of an older
 /// version: its Unpacked File, or None when the Archive is gone, no longer
 /// holds the entry, or unpacking failed. Blocking.
 pub fn unpack_entry(archive: &Path, inner: &str) -> Option<PathBuf> {
-    unpack_entry_in(&crate::picker::config_dir(), &crate::picker::cache_dir(), archive, inner)
+    unpack_entry_in(&crate::files::picker::config_dir(), &crate::files::picker::cache_dir(), archive, inner)
 }
 
 fn unpack_entry_in(config: &Path, cache: &Path, archive: &Path, inner: &str) -> Option<PathBuf> {
@@ -266,7 +266,7 @@ fn expand_in(config: &Path, cache: &Path, paths: &[PathBuf], names: &[String], p
                 }
                 let name = match names.get(i) {
                     Some(n) => n.clone(),
-                    None => crate::space::file_names(std::slice::from_ref(p), &out.names).remove(0),
+                    None => crate::files::names::file_names(std::slice::from_ref(p), &out.names).remove(0),
                 };
                 out.paths.push(p.clone());
                 out.names.push(name);
@@ -278,7 +278,7 @@ fn expand_in(config: &Path, cache: &Path, paths: &[PathBuf], names: &[String], p
                         continue;
                     }
                     let given = names.get(i).filter(|n| lone && !n.trim().is_empty()).cloned();
-                    let name = given.unwrap_or_else(|| crate::space::file_names(std::slice::from_ref(path), &out.names).remove(0));
+                    let name = given.unwrap_or_else(|| crate::files::names::file_names(std::slice::from_ref(path), &out.names).remove(0));
                     out.paths.push(path.clone());
                     out.names.push(name);
                 }
@@ -308,7 +308,7 @@ fn unpack_entries_in(config: &Path, cache: &Path, path: &Path, wanted: &[String]
         };
         let name = match names.get(i).filter(|n| !n.trim().is_empty()) {
             Some(n) => n.clone(),
-            None => crate::space::file_names(std::slice::from_ref(&p), &out.names).remove(0),
+            None => crate::files::names::file_names(std::slice::from_ref(&p), &out.names).remove(0),
         };
         out.paths.push(p);
         out.names.push(name);
@@ -485,7 +485,7 @@ struct Line {
     entries: Vec<(String, PathBuf)>,
 }
 
-use crate::config_file::{esc as escape, unesc as unescape};
+use crate::files::config_file::{esc as escape, unesc as unescape};
 
 fn path_text(p: &Path) -> String {
     escape(&p.to_string_lossy())
@@ -527,7 +527,7 @@ fn write_ledger(config: &Path, lines: &[Line]) -> std::io::Result<()> {
     if !text.is_empty() {
         text.push('\n');
     }
-    log_core::fs_util::write_atomic(&config.join(LEDGER), text.as_bytes())
+    crate::fs_util::write_atomic(&config.join(LEDGER), text.as_bytes())
 }
 
 /// The line of exactly this Archive (path, size and mtime), if there is one.

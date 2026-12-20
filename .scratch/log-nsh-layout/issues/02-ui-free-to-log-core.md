@@ -16,5 +16,15 @@
 - One commit per module; run only the test binaries that use it (`devices_files`, `live`).
 
 - [ ] No `log_nsh` module without UI left (list any kept on purpose, with why)
-- [ ] `log_nsh/src/device/` gone; `devices/` is only screens
+- [x] `log_nsh/src/device/` gone; `devices/` is only screens
 - [ ] Related test binaries pass
+
+## Comments
+
+Part A (branch `layout-02a`, no cargo run; compile not checked):
+
+- Moved with `git mv`: `device/` -> `log_core::device`; `picker`, `config_file` -> `log_core::files::{picker, config_file}`; `archives` -> `log_core::files::archives`; `live_sources` -> `log_core::live::sources`; `duration_fmt` -> `log_core::duration_fmt`; `numbered` + `file_names` (from `space`) -> `log_core::files::names` (`space` re-exports them).
+- Old paths kept in `log_nsh/src/lib.rs` (`pub use log_core::device;`, `pub use ... as live_sources`, `use log_core::files::{archives, config_file}`, `duration_fmt`). `log_nsh/src/picker.rs` is now a shim: `pub use log_core::files::picker::*` plus `downloads_dir()`, the one function that reads Settings (core has `downloads_dir_with(setting)`).
+- Prefs cut: device's ADB port / program settings go through `device::adb::set_settings(fn, fn)`, called at the top of `App()`; unset means no setting. `live::held::LOGCAT_KEY` is now `log_core::live::LOGCAT_KEY` (held re-exports it).
+- Cargo: log_core gains the `testing` feature (log_nsh's `testing` turns it on, for `FakeRemote`) and `getrandom` (used by `device::write_tag`; Cargo.lock of both workspaces edited by hand).
+- Kept in log_nsh: `file.rs` (colors take `tokens::Palette`, `probe::row_syntax`: needs a split of the colored part from the reading part) and `space.rs` (uses `formats`, `index_cache`, `copy_one_file`, `probe`, and `file`): real redesign, left for after those move.

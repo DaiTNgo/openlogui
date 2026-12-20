@@ -1,17 +1,17 @@
 //! What goes over the network: the [`Remote`] trait, its values, and the
 //! one the app uses ([`set_remote`], [`remote`]).
 
-pub use log_core::live::remote::ResumeFrom;
+pub use crate::live::remote::ResumeFrom;
 use super::*;
-use log_core::glob::{self, Glob};
-use log_core::live::SourceHandle;
+use crate::glob::{self, Glob};
+use crate::live::SourceHandle;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32};
 use std::sync::{Arc, Mutex};
 use tokio::sync::{mpsc, oneshot};
 use std::future::Future;
 use std::pin::Pin;
-use log_core::adb::Found;
+use crate::adb::Found;
 
 
 /// A file or folder on a Device.
@@ -110,14 +110,14 @@ pub trait Remote: Send + Sync {
     fn disconnect(&self, d: &Device);
     /// Port Forward rules (SSH): switches `rule` on once the Device is connected; `Err` is why not
     /// (a port in use), and the rule stays off.
-    fn forward_on(&self, _d: &Device, _rule: &log_core::remote::server::Forward) -> Result<(), String> {
+    fn forward_on(&self, _d: &Device, _rule: &crate::remote::server::Forward) -> Result<(), String> {
         Err("Port forwards are for SSH Devices".into())
     }
     fn forward_off(&self, _d: &Device, _rule_id: &str) {}
     /// Every rule of `d` off (Disconnect).
     fn forward_off_all(&self, _d: &Device) {}
     /// The rules of `d` that are on, with what each is doing.
-    fn forward_states(&self, _d: &Device) -> Vec<(String, log_core::remote::RuleState)> {
+    fn forward_states(&self, _d: &Device) -> Vec<(String, crate::remote::RuleState)> {
         Vec::new()
     }
     /// Whether a rule of `d` is on: it keeps the Device connected.
@@ -169,7 +169,7 @@ pub trait Remote: Send + Sync {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
         // No flush to disk: a copy that can be read again.
-        log_core::fs_util::write_whole_with(local, |out| self.read_file(d, remote, out, progress).map_err(std::io::Error::other)).map_err(|e: std::io::Error| e.to_string())
+        crate::fs_util::write_whole_with(local, |out| self.read_file(d, remote, out, progress).map_err(std::io::Error::other)).map_err(|e: std::io::Error| e.to_string())
     }
     /// Install APK…: installs the app `local` (an `.apk` of this computer)
     /// on the Device, over an app already there (the data stays). The file
@@ -267,7 +267,7 @@ pub trait Remote: Send + Sync {
     /// Pairs by the QR code `qr` shows (Android Studio's way): waits for the phone that scans it
     /// (up to two minutes, or until `cancel` is set), pairs with it, then looks its connect address
     /// up as [`Remote::pair`] does. Blocks: call it from `blocking`.
-    fn pair_qr(&self, on: &AdbHost, qr: &log_core::adb::pair::QrPairing, sure: bool, cancel: &AtomicBool) -> Result<Paired, PairError> {
+    fn pair_qr(&self, on: &AdbHost, qr: &crate::adb::pair::QrPairing, sure: bool, cancel: &AtomicBool) -> Result<Paired, PairError> {
         let _ = (on, qr, sure, cancel);
         Err(PairError::Failed("This cannot pair with a device".into()))
     }
@@ -329,7 +329,7 @@ pub trait Remote: Send + Sync {
     /// What tells a Logcat of `d` already followed to read `spec` from now
     /// on, in place (the lines read stay, a Break before the new ones): the
     /// app's uid looked up on the device. Blocks: call it from `blocking`.
-    fn logcat_replace(&self, d: &Device, spec: &LogcatSpec, window: usize) -> Result<log_core::live::SourceCommand, String> {
+    fn logcat_replace(&self, d: &Device, spec: &LogcatSpec, window: usize) -> Result<crate::live::SourceCommand, String> {
         let _ = (spec, window);
         Err(format!("{} is not an Android device", d.name))
     }
@@ -412,7 +412,7 @@ pub fn download_until(r: &dyn Remote, d: &Device, remote: &str, local: &Path, pr
     if let Some(dir) = local.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let res = log_core::fs_util::write_whole_with(local, |out| r.read_file(d, remote, &mut StopWriter { out, stop }, progress).map_err(std::io::Error::other)).map_err(|e: std::io::Error| e.to_string());
+    let res = crate::fs_util::write_whole_with(local, |out| r.read_file(d, remote, &mut StopWriter { out, stop }, progress).map_err(std::io::Error::other)).map_err(|e: std::io::Error| e.to_string());
     if stop.load(std::sync::atomic::Ordering::SeqCst) && res.is_err() {
         return Err(CANCELLED.into());
     }
@@ -650,7 +650,7 @@ impl Remote for Router {
     fn disconnect(&self, d: &Device) {
         self.of(d).disconnect(d)
     }
-    fn forward_on(&self, d: &Device, rule: &log_core::remote::server::Forward) -> Result<(), String> {
+    fn forward_on(&self, d: &Device, rule: &crate::remote::server::Forward) -> Result<(), String> {
         self.of(d).forward_on(d, rule)
     }
     fn forward_off(&self, d: &Device, rule_id: &str) {
@@ -659,7 +659,7 @@ impl Remote for Router {
     fn forward_off_all(&self, d: &Device) {
         self.of(d).forward_off_all(d)
     }
-    fn forward_states(&self, d: &Device) -> Vec<(String, log_core::remote::RuleState)> {
+    fn forward_states(&self, d: &Device) -> Vec<(String, crate::remote::RuleState)> {
         self.of(d).forward_states(d)
     }
     fn forwards_hold(&self, d: &Device) -> bool {
@@ -746,7 +746,7 @@ impl Remote for Router {
     fn pair(&self, on: &AdbHost, addr: &str, code: &str, sure: bool) -> Result<Paired, PairError> {
         self.adb.pair(on, addr, code, sure)
     }
-    fn pair_qr(&self, on: &AdbHost, qr: &log_core::adb::pair::QrPairing, sure: bool, cancel: &AtomicBool) -> Result<Paired, PairError> {
+    fn pair_qr(&self, on: &AdbHost, qr: &crate::adb::pair::QrPairing, sure: bool, cancel: &AtomicBool) -> Result<Paired, PairError> {
         self.adb.pair_qr(on, qr, sure, cancel)
     }
     fn switch_to_wifi(&self, d: &Device, step: &(dyn Fn(String) + Sync)) -> Result<WifiSwitch, String> {
@@ -764,7 +764,7 @@ impl Remote for Router {
     fn adb_info(&self, d: &Device) -> Option<AdbInfo> {
         self.of(d).adb_info(d)
     }
-    fn logcat_replace(&self, d: &Device, spec: &LogcatSpec, window: usize) -> Result<log_core::live::SourceCommand, String> {
+    fn logcat_replace(&self, d: &Device, spec: &LogcatSpec, window: usize) -> Result<crate::live::SourceCommand, String> {
         self.of(d).logcat_replace(d, spec, window)
     }
 }

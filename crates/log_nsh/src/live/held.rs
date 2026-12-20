@@ -30,7 +30,7 @@ use std::time::{Duration, Instant};
 pub const BROWSER_KEY: &str = "browser-console";
 /// The key every Logcat's Log Format is kept by: the built-in "logcat"
 /// format's glob (`logcat*`) picks it on its own.
-pub const LOGCAT_KEY: &str = "logcat";
+pub use log_core::live::LOGCAT_KEY;
 
 /// The key a Log Terminal's Log Format is kept by (a command's output has no
 /// file name of its own).

@@ -28,7 +28,7 @@ harness = false
 [features]
 # `device::FakeRemote`, a Device in memory: for tests only, out of the app.
 # The integration tests get it through the self dev-dependency below.
-testing = []
+testing = ["log_core/testing"]
 
 [dependencies]
 log_core = { path = "../log_core" }

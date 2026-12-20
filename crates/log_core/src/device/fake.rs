@@ -1,8 +1,8 @@
 //! A Device in memory, for tests (feature `testing`).
 
 use super::*;
-use log_core::live::source::{EarlierFile, EarlierStart};
-use log_core::live::{BreakKind, SourceCommand, SourceEvent, SourceHandle, SourceStatus};
+use crate::live::source::{EarlierFile, EarlierStart};
+use crate::live::{BreakKind, SourceCommand, SourceEvent, SourceHandle, SourceStatus};
 use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -38,7 +38,7 @@ pub struct FakeRemote {
     /// The Devices whose connection was ended ([`Remote::disconnect`]), in order.
     pub disconnected: Mutex<Vec<String>>,
     /// The Port Forward rules on, by Device name and rule id.
-    forwards_on: Mutex<std::collections::BTreeMap<(String, String), log_core::remote::RuleState>>,
+    forwards_on: Mutex<std::collections::BTreeMap<(String, String), crate::remote::RuleState>>,
     /// Listening ports something else uses: a rule on one of them stays off ("Port N is in use").
     busy_ports: Mutex<std::collections::HashSet<u16>>,
     /// Each file or command followed, with the Starting Time asked, oldest first.
@@ -112,8 +112,8 @@ pub struct FakeRemote {
 #[derive(Default)]
 struct FakeAdb {
     /// What adb sees now (None: no adb); every `discover` hears each change.
-    found: Mutex<Option<Result<Vec<log_core::adb::Found>, String>>>,
-    finders: Mutex<Vec<mpsc::UnboundedSender<Result<Vec<log_core::adb::Found>, String>>>>,
+    found: Mutex<Option<Result<Vec<crate::adb::Found>, String>>>,
+    finders: Mutex<Vec<mpsc::UnboundedSender<Result<Vec<crate::adb::Found>, String>>>>,
     /// The apps every ADB Device lists.
     apps: Mutex<Vec<String>>,
     /// The serials allowed (or back) since they waited.
@@ -323,7 +323,7 @@ impl FakeRemote {
         let base = &path[dir.len()..];
         let files = self.files.lock().unwrap();
         let here = files.iter().filter(|(p, _)| dir_of(p) == dir).map(|(p, b)| (p[dir.len()..].to_string(), b.len() as u64, None));
-        log_core::remote::rotated::order_rotated(base, here)
+        crate::remote::rotated::order_rotated(base, here)
             .into_iter()
             .filter_map(|r| {
                 let lines: Vec<String> = String::from_utf8_lossy(files.get(&format!("{dir}{}", r.name))?).lines().map(str::to_string).collect();
@@ -479,7 +479,7 @@ impl FakeRemote {
         let all: Vec<String> = match what {
             Follow::File(p) => self.files.lock().unwrap().get(p).map(|b| String::from_utf8_lossy(b).lines().map(str::to_string).collect()).unwrap_or_default(),
             // A Logcat reads the fake file "logcat" (`grow("logcat", …)`).
-            Follow::Logcat(_) => self.files.lock().unwrap().get(crate::live::held::LOGCAT_KEY).map(|b| String::from_utf8_lossy(b).lines().map(str::to_string).collect()).unwrap_or_default(),
+            Follow::Logcat(_) => self.files.lock().unwrap().get(crate::live::LOGCAT_KEY).map(|b| String::from_utf8_lossy(b).lines().map(str::to_string).collect()).unwrap_or_default(),
             // The last boot's log reads the fake file "logcat-last-boot" (`put`; none: it kept no log).
             Follow::LastBoot(spec) => {
                 self.adb.last_boots.lock().unwrap().push(spec.clone());
@@ -649,11 +649,11 @@ impl FakeRemote {
 }
 
 /// FNV-1a of the first 4 KiB of `text` and of the 4 KiB before `end`, as
-/// the real source hashes a file (`log_core::live::remote`).
+/// the real source hashes a file (`crate::live::remote`).
 fn hashes(text: &[u8], end: usize) -> (u64, u64) {
     let end = end.min(text.len());
     let n = 4096.min(end);
-    (log_core::remote::cache::fnv64(&text[..n]), log_core::remote::cache::fnv64(&text[end - n..end]))
+    (crate::remote::cache::fnv64(&text[..n]), crate::remote::cache::fnv64(&text[end - n..end]))
 }
 
 /// The Rotated File Load more reads next among those `left` (newest first), as offered.
@@ -692,14 +692,14 @@ fn first_since(lines: &[String], start: &str) -> Option<usize> {
 
 impl FakeRemote {
     /// adb sees `list` now (`Err`: adb was not found).
-    pub fn adb_found(&self, list: Result<Vec<log_core::adb::Found>, String>) {
+    pub fn adb_found(&self, list: Result<Vec<crate::adb::Found>, String>) {
         *self.adb.found.lock().unwrap() = Some(list.clone());
         self.adb.finders.lock().unwrap().retain(|tx| tx.send(list.clone()).is_ok());
     }
 
     /// A device as adb lists it: `model` as adb writes it (`Pixel_7`).
-    pub fn adb_device(serial: &str, model: &str, state: log_core::adb::DeviceState) -> log_core::adb::Found {
-        log_core::adb::Found { serial: serial.into(), state, model: Some(model.into()), product: None, transport_id: None, reach: log_core::adb::Reach::of_serial(serial) }
+    pub fn adb_device(serial: &str, model: &str, state: crate::adb::DeviceState) -> crate::adb::Found {
+        crate::adb::Found { serial: serial.into(), state, model: Some(model.into()), product: None, transport_id: None, reach: crate::adb::Reach::of_serial(serial) }
     }
 
     /// The device at `host` pairs (Pair with code), and mDNS then finds `connect` for it (None:
@@ -769,7 +769,7 @@ impl FakeRemote {
     }
 
     /// What a rule is doing now (a reconnect under way, a sign-in waited for).
-    pub fn rule_is(&self, device: &str, rule_id: &str, state: log_core::remote::RuleState) {
+    pub fn rule_is(&self, device: &str, rule_id: &str, state: crate::remote::RuleState) {
         self.forwards_on.lock().unwrap().insert((device.to_string(), rule_id.to_string()), state);
     }
 
@@ -843,7 +843,7 @@ impl FakeRemote {
         std::thread::spawn(move || {
             let mut serial = d.adb_serial.clone();
             if let Some(any) = d.adb_any {
-                let ours: Vec<_> = list.iter().filter(|f| log_core::adb::devices::pick_any(any, std::slice::from_ref(f)).is_ok()).cloned().collect();
+                let ours: Vec<_> = list.iter().filter(|f| crate::adb::devices::pick_any(any, std::slice::from_ref(f)).is_ok()).cloned().collect();
                 match ours.as_slice() {
                     [] => {
                         let _ = events.send(ConnEvent::Failed(any.none_words().to_string()));
@@ -867,7 +867,7 @@ impl FakeRemote {
                 }
                 if let Some(f) = list.iter().find(|f| f.serial == serial) {
                     let mut i = info.lock().unwrap();
-                    i.phone = Some(log_core::adb::devices::named(f));
+                    i.phone = Some(crate::adb::devices::named(f));
                     i.reach = f.reach.label().to_string();
                     store.lock().unwrap().insert(d.name.clone(), i.clone());
                 }
@@ -912,7 +912,7 @@ impl Remote for FakeRemote {
         Ok(())
     }
 
-    fn discover(&self, on: &AdbHost) -> Option<mpsc::UnboundedReceiver<Result<Vec<log_core::adb::Found>, String>>> {
+    fn discover(&self, on: &AdbHost) -> Option<mpsc::UnboundedReceiver<Result<Vec<crate::adb::Found>, String>>> {
         self.discovered.lock().unwrap().push(on.clone());
         let (tx, rx) = mpsc::unbounded_channel();
         if let Some(now) = self.adb.found.lock().unwrap().clone() {
@@ -931,19 +931,19 @@ impl Remote for FakeRemote {
         }
     }
 
-    fn pair_qr(&self, on: &AdbHost, qr: &log_core::adb::pair::QrPairing, sure: bool, cancel: &AtomicBool) -> Result<Paired, PairError> {
+    fn pair_qr(&self, on: &AdbHost, qr: &crate::adb::pair::QrPairing, sure: bool, cancel: &AtomicBool) -> Result<Paired, PairError> {
         self.adb.qr_texts.lock().unwrap().push(qr.qr_text());
         let waits = std::time::Duration::from_millis(self.adb.scan_wait_ms.lock().unwrap().unwrap_or(120_000));
         let start = std::time::Instant::now();
         loop {
             if cancel.load(std::sync::atomic::Ordering::SeqCst) {
-                return Err(PairError::Failed(log_core::adb::pair::CANCELLED.to_string()));
+                return Err(PairError::Failed(crate::adb::pair::CANCELLED.to_string()));
             }
             if let Some((host, port)) = self.adb.scan.lock().unwrap().take() {
                 return self.pair(on, &format!("{host}:{port}"), qr.password(), sure);
             }
             if start.elapsed() >= waits {
-                return Err(PairError::Failed(format!("{} {}.", log_core::adb::pair::NOT_SCANNED, log_core::adb::pair::HOW_TO_SCAN)));
+                return Err(PairError::Failed(format!("{} {}.", crate::adb::pair::NOT_SCANNED, crate::adb::pair::HOW_TO_SCAN)));
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
@@ -954,14 +954,14 @@ impl Remote for FakeRemote {
         let answer = self.adb.wifi.lock().unwrap().get(&d.name).cloned().unwrap_or_else(|| Ok("192.168.1.20".to_string()));
         let ip = match answer {
             Ok(ip) => ip,
-            Err(_) => return Err(log_core::adb::tcpip::no_wifi_words(&d.name)),
+            Err(_) => return Err(crate::adb::tcpip::no_wifi_words(&d.name)),
         };
         step(format!("Putting {} on TCP port 5555", d.name));
         step(format!("Connecting to {ip}:5555"));
         self.adb.switched.lock().unwrap().push(d.name.clone());
         let serial = if d.adb_serial.trim().is_empty() { self.adb.info.lock().unwrap().get(&d.name).and_then(|i| i.phone.clone()).and_then(|p| p.rsplit_once('(').map(|(_, s)| s.trim_end_matches(')').to_string())).unwrap_or_default() } else { d.adb_serial.trim().to_string() };
-        let done = log_core::adb::tcpip::Switched { host: ip.clone(), port: 5555 };
-        Ok(WifiSwitch { host: ip, port: 5555, serial, said: log_core::adb::tcpip::result_words(&d.name, &done) })
+        let done = crate::adb::tcpip::Switched { host: ip.clone(), port: 5555 };
+        Ok(WifiSwitch { host: ip, port: 5555, serial, said: crate::adb::tcpip::result_words(&d.name, &done) })
     }
 
     fn packages(&self, d: &Device) -> Result<Vec<String>, String> {
@@ -1077,14 +1077,14 @@ impl Remote for FakeRemote {
         Ok(format!("Signed in as {}", d.user))
     }
 
-    fn forward_on(&self, d: &Device, rule: &log_core::remote::server::Forward) -> Result<(), String> {
+    fn forward_on(&self, d: &Device, rule: &crate::remote::server::Forward) -> Result<(), String> {
         if let Some(why) = rule.problem() {
             return Err(why.to_string());
         }
-        if self.busy_ports.lock().unwrap().contains(&rule.bind_port) && rule.kind != log_core::remote::server::ForwardKind::Remote {
+        if self.busy_ports.lock().unwrap().contains(&rule.bind_port) && rule.kind != crate::remote::server::ForwardKind::Remote {
             return Err(format!("Port {} is in use", rule.bind_port));
         }
-        self.forwards_on.lock().unwrap().insert((d.name.clone(), rule.id.clone()), log_core::remote::RuleState::On);
+        self.forwards_on.lock().unwrap().insert((d.name.clone(), rule.id.clone()), crate::remote::RuleState::On);
         Ok(())
     }
 
@@ -1096,7 +1096,7 @@ impl Remote for FakeRemote {
         self.forwards_on.lock().unwrap().retain(|(n, _), _| n != &d.name);
     }
 
-    fn forward_states(&self, d: &Device) -> Vec<(String, log_core::remote::RuleState)> {
+    fn forward_states(&self, d: &Device) -> Vec<(String, crate::remote::RuleState)> {
         self.forwards_on.lock().unwrap().iter().filter(|((n, _), _)| n == &d.name).map(|((_, r), s)| (r.clone(), s.clone())).collect()
     }
 

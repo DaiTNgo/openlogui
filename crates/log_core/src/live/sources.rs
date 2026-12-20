@@ -24,7 +24,7 @@ pub fn suggest_name(base: &str, device: &str, taken: &[(String, String)]) -> Str
         return base.to_string();
     }
     if taken.iter().any(|(n, d)| n == base && d == device) {
-        return crate::space::numbered(base, &names);
+        return crate::files::names::numbered(base, &names);
     }
     let with = format!("{base}@{device}");
     if !names.iter().any(|n| *n == with) {
