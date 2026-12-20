@@ -149,7 +149,7 @@ mod devices;
 pub use devices::edit as device_edit;
 mod picker_ui;
 mod right_dock;
-pub mod saved_scope_store;
+pub use log_core::saved_scope_store;
 pub mod scope_ui;
 mod ruler;
 mod ruler_lens;

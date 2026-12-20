@@ -18,3 +18,11 @@
 - [ ] No `log_nsh` module without UI left (list any kept on purpose, with why)
 - [ ] `log_nsh/src/device/` gone; `devices/` is only screens
 - [ ] Related test binaries pass
+
+## Comments
+
+### Part B (layout-02b): hl_template, hl_template_store, saved_scope_store
+
+- `hl_template` -> `log_core::hl_template`. Its Highlight Rule types moved down first, to the new `log_core::hl_rule` (`Rule`, `RuleKind`, `ColInfo`, `parse_rule`, `RULE_HUES`, `rule_colors_for`, `MAX_PINNED`); `filter_hl` and `ruler` re-export them, so old paths hold. `SpaceHighlights::effective_now` needs the Theme (`colors::tone()`), so it stays in log_nsh as the trait `SpaceHighlightsExt` in the `crate::hl_template` shim in `lib.rs` (3 callers import it).
+- `hl_template_store` -> `log_core::hl_template_store`, `saved_scope_store` -> `log_core::saved_scope_store`; `lib.rs` has `pub use log_core::<name>;`. They get their file path from `config_file::path(..)` instead of `picker::config_dir()`.
+- They use `crate::config_file` (`Cached`, `Named`, `PerFormat`, `save_json`, ...) inside log_core: this needs part A to land `config_file` at `log_core::config_file` (else change the one `use` line in each store).

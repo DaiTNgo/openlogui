@@ -10,8 +10,7 @@
 
 use crate::config_file::{self, Cached, Named, PerFormat};
 use crate::hl_template::FormatKey;
-use crate::picker::config_dir;
-use log_core::scope::{SOURCE_COLUMN, Scope};
+use crate::scope::{SOURCE_COLUMN, Scope};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -99,7 +98,7 @@ fn without_sources(scope: &Scope) -> Scope {
 impl SavedScopeStore {
     /// The library at `path`; empty when there is none yet or it cannot be read.
     pub fn load(path: &Path) -> Self {
-        let mut s: Self = log_core::fail::read_json(path, "saved scopes");
+        let mut s: Self = crate::fail::read_json(path, "saved scopes");
         s.fix();
         s
     }
@@ -221,7 +220,7 @@ impl SavedScopeStore {
 // ─── The library of the process ──────────────────────────────────────────────
 
 pub fn store_path() -> PathBuf {
-    config_dir().join("saved_scopes.json")
+    config_file::path("saved_scopes.json")
 }
 
 static STORE: Cached<SavedScopeStore> = Cached::new();
@@ -237,7 +236,7 @@ pub fn update<R>(f: impl FnOnce(&mut SavedScopeStore) -> R) -> R {
         let out = f(store);
         if *store != before {
             let _ = store.save_to(path).inspect_err(|e| {
-                log::warn!("save saved scopes failed: {} ({}): {}", log_core::fail::file_name(path), path.display(), log_core::fail::describe(e));
+                log::warn!("save saved scopes failed: {} ({}): {}", crate::fail::file_name(path), path.display(), crate::fail::describe(e));
             });
         }
         out
@@ -247,7 +246,7 @@ pub fn update<R>(f: impl FnOnce(&mut SavedScopeStore) -> R) -> R {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use log_core::filter::ValueState;
+    use crate::filter::ValueState;
 
     fn logcat() -> FormatKey {
         FormatKey::Format("builtin-logcat".to_string())
@@ -282,7 +281,7 @@ mod tests {
     #[test]
     fn a_saved_scope_carries_its_hidden_patterns() {
         let mut scope = quiet();
-        let template = log_core::pattern::template::Template::from_text("heartbeat ok seq=∅");
+        let template = crate::pattern::template::Template::from_text("heartbeat ok seq=∅");
         scope.hide_pattern(template.clone());
         let mut st = SavedScopeStore::default();
         let id = st.create(&logcat(), "Quiet system", &scope).unwrap();
