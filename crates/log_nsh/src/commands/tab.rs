@@ -23,7 +23,9 @@ use crate::terminal::Kind;
 use crate::kit::*;
 use nsh_base::theme;
 use crate::tokens::Palette;
-use crate::overlay_kit::tip;
+use crate::overlay_kit::{menu_popup_style, menu_sep, tip};
+use nsh_base::{MenuEvent, MenuItemElement, menu, menu_item};
+use nsh_core::overlay::{Align, Placement};
 use nsh_core::element::desktop::{MenuItem, popup_menu, popup_menu_at};
 use nsh_core::keymap::When;
 use nsh_core::element::input;
@@ -840,21 +842,16 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
         .cursor_pointer()
         .tooltip(tip("The Set decides which Projects this command is in".to_string()))
         .test_id("cmd-set")
-        .on_press(move || {
-            if !ro {
-                w.cmds.drafts.update(|m| {
-                    if let Some(d) = m.get_mut(&p3) {
-                        d.set_open = !d.set_open;
-                    }
-                });
-            }
-        })
         .child(ui(set_label).text_xs().text_color(if green { theme().ok_text() } else { theme().fg_2() }))
         .child(icon(Lucide::ChevronDown, CHEV).text_color(theme().muted_foreground));
-    let mut set_box = view().relative().child(set_btn);
-    if d.set_open && !ro {
-        set_box = set_box.child(set_options(w, c, set.as_ref()));
-    }
+    // The Set button opens the Set menu (`Menu`: arrow keys, Return, Escape, a press outside closes it); the
+    // draft keeps whether it is open, as before. A command that cannot change has the button alone.
+    let set_box = if ro {
+        view().relative().child(set_btn)
+    } else {
+        let is_open = d.set_open;
+        view().relative().child(set_menu(w, c, set.as_ref(), set_btn, is_open, p3.clone()))
+    };
     let try_tip = match &why {
         Some(y) => y.clone(),
         None => match &d.dev {
@@ -935,20 +932,11 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
         )
 }
 
-/// The Set menu of the tab: each Set used here, then + New Set….
-fn set_options(w: Ws, c: &TermCmd, now: Option<&CmdSet>) -> View {
+/// The Set menu of the tab: each Set used here, then + New Set…, hanging under `button`. `page` is the draft that
+/// keeps `set_open`.
+fn set_menu(w: Ws, c: &TermCmd, now: Option<&CmdSet>, button: View, open: bool, page: String) -> impl IntoElement {
     let project = terminal::project_name(w);
-    let mut m = view()
-        .absolute()
-        .left(px(0.0))
-        .top(px(size::ROW_H + sp::XS))
-        .w(px(SET_MENU_W))
-        .p_1()
-        .rounded_lg()
-        .border_1()
-        .border_color(theme().border)
-        .bg(theme().background)
-        .test_id("cmd-set-menu");
+    let mut list = view().test_id("cmd-set-menu");
     for s in sets(w).into_iter().filter(|s| s.here || now.is_some_and(|n| n.file == s.file)) {
         let on = now.is_some_and(|n| n.file == s.file);
         let mut sub = match s.kind {
@@ -963,26 +951,50 @@ fn set_options(w: Ws, c: &TermCmd, now: Option<&CmdSet>) -> View {
             sub.push_str(&format!(" · on {}", s.scope()));
         }
         let (x, f) = (c.clone(), s.file.clone());
-        m = m.child(option(if on { "✓" } else { "" }, s.label(), sub, &format!("cmd-set-{}", s.name), move || move_into(w, &x, &f)));
+        list = list.child(option(if on { "✓" } else { "" }, s.label(), sub, &format!("cmd-set-{}", s.name), move || move_into(w, &x, &f)));
     }
     let n = c.name.clone();
-    m.child(view().h(px(1.0)).mx_0p5().my_1().bg(theme().line_soft())).child(option("", "+ New Set…".to_string(), format!("give it a name; /{n} goes in it"), "cmd-set-new", move || {
+    list = list.child(menu_sep().mx_0p5()).child(option("", "+ New Set…".to_string(), format!("give it a name; /{n} goes in it"), "cmd-set-new", move || {
         show_dock(w);
         w.cmds.add_for.set(Some(n.clone()));
         w.cmds.add_open.set(true);
-    }))
+    }));
+    menu()
+        .open(move || Some(open))
+        .on_open_change(move |e: &MenuEvent| {
+            if let MenuEvent::OpenChange(now, _) = e {
+                let now = *now;
+                w.cmds.drafts.update(|m| {
+                    if let Some(d) = m.get_mut(&page) {
+                        d.set_open = now;
+                    }
+                });
+            }
+        })
+        .placement(Placement::Bottom)
+        .align(Align::Start)
+        .offset(Points(sp::XS))
+        .popup_style(move |s| menu_popup_style(SET_MENU_W)(s).p_1())
+        .trigger(button)
+        .child(list)
 }
 
-fn option(mark: &'static str, label: String, sub: String, id: &str, press: impl Fn() + 'static) -> View {
-    pressable()
+/// An item of the Set menu: a tick when it is the Set now, its name, and where it applies under it.
+fn option(mark: &'static str, label: String, sub: String, id: &str, press: impl Fn() + 'static) -> MenuItemElement {
+    menu_item()
         .flex_row()
         .items_start()
         .gap_2()
         .px_2()
         .py_1p5()
         .rounded_md()
+        .cursor_pointer()
+        .hover(|s| s.bg(crate::colors::fg_over(alpha::HOVER_OVERLAY)))
+        .focus(|s| s.bg(crate::colors::fg_over(alpha::HOVER_OVERLAY)))
+        .accessibility_label(label.clone())
+        .accessibility_description(sub.clone())
         .test_id(id)
-        .on_press(press)
+        .on_select(press)
         .child(ui(mark).w(px(size::ICON_SM)).font_weight(FontWeight::SEMIBOLD).text_color(theme().primary))
         .child(view().flex_1().min_w(px(0.0)).child(ui(label).font_weight(FontWeight::MEDIUM)).child(ui(sub).truncate().text_xs().text_color(theme().faint())))
 }

@@ -8,6 +8,9 @@ use nsh_icon_lucide::Lucide;
 use crate::device::SignIn;
 use crate::kit::*;
 use nsh_base::theme;
+use nsh_base::{MenuEvent, MenuItemElement, menu, menu_item};
+use crate::overlay_kit::{menu_list, menu_popup_style};
+use nsh_core::overlay::{Align, Placement};
 use crate::picker::{self, Recent, Verb};
 use crate::saved::SpaceKind;
 use crate::space::{file_names, numbered, space_name};
@@ -35,7 +38,6 @@ const FIELD_BAR_H: f32 = size::FIELD_H + 2.0 * sp::LG;
 const FOOT_H: f32 = size::SMALL_BAR_H + 2.0 * sp::LG;
 /// A choice's menu: its width, and its bottom just over the foot's buttons.
 const MENU_W: f32 = 300.0; // token-ok: wide enough for a choice and its hint
-const MENU_BOTTOM: f32 = FOOT_H - sp::XS;
 /// The label column of Options' rows ("Read", "Into", "File names").
 const LABEL_W: f32 = 96.0; // token-ok: the widest Options label
 /// The Name fields: the new Log Space's, and each file's.
@@ -575,16 +577,36 @@ fn word(t: impl Into<String>) -> View {
     view().child(ui(t.into()).text_xs().text_color(theme().fg_2()))
 }
 
-/// A choice of the sentence: its value in accent; a press opens its menu.
-pub fn tok(w: Ws, t: impl Into<String>, which: &'static str, id: &str) -> View {
+/// A choice of the sentence: its value in accent, and the `Menu` a press opens above it (Up/Down/Return/Escape,
+/// a press outside closes it). `which` names it in `w.pk.opt.pop`, which other code clears to close every menu.
+pub fn tok(w: Ws, t: impl Into<String>, which: &'static str, id: &str, menu_id: &str, items: Vec<Opt>) -> View {
     let pop = w.pk.opt.pop;
-    view()
+    let trigger = view()
         .cursor_pointer()
         .border_b(px(1.0))
         .border_color(theme().primary_border())
         .test_id(id)
-        .on_press(move || pop.set(if pop.get_untracked() == Some(which) { None } else { Some(which) }))
-        .child(ui(t.into()).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().primary))
+        .child(ui(t.into()).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().primary));
+    let list = items.into_iter().fold(menu_list(menu_id), |m, o| m.child(opt_row(o)));
+    view().flex_none().child(
+        menu()
+            .open(move || Some(pop.get() == Some(which)))
+            .on_open_change(move |e: &MenuEvent| {
+                if let MenuEvent::OpenChange(open, _) = e {
+                    if *open {
+                        pop.set(Some(which));
+                    } else if pop.get_untracked() == Some(which) {
+                        pop.set(None);
+                    }
+                }
+            })
+            .placement(Placement::Top)
+            .align(Align::Start)
+            .offset(Points(sp::XS))
+            .popup_style(menu_popup_style(MENU_W))
+            .trigger(trigger)
+            .child(list),
+    )
 }
 
 /// One item of a choice's menu.
@@ -606,36 +628,31 @@ pub fn opt_off(label: impl Into<String>, hint: impl Into<String>, id: impl Into<
     Opt { label: label.into(), hint: hint.into(), on: false, ok: false, id: id.into(), pick: Rc::new(|| {}) }
 }
 
-/// The menu of the choice `which`, above the sentence, while it is open.
-pub fn pop_menu(w: Ws, which: &'static str, left: f32, id: &str, items: Vec<Opt>) -> View {
-    let pop = w.pk.opt.pop;
-    if pop.get() != Some(which) {
-        // Out of the row's flow: a closed menu adds no gap beside the buttons.
-        return view().absolute();
-    }
-    let mut m = view().absolute().left(px(left)).bottom(px(MENU_BOTTOM)).w(px(MENU_W)).py_1().rounded_lg().border_1().border_color(theme().border).bg(theme().background).test_id(id);
-    for o in items {
-        let row = view()
-            .h(px(size::SMALL_BAR_H))
-            .flex_row()
-            .items_center()
-            .gap_2()
-            .px_2p5()
-            .test_id(&o.id)
-            .child(if o.on { view().w(px(size::ICON_SM)).child(icon(Lucide::Check, size::ICON_SM).text_color(theme().primary)) } else { view().w(px(size::ICON_SM)) })
-            .child(ui(o.label.clone()).text_xs().text_color(if o.ok { theme().foreground } else { theme().ghost() }))
-            .child(ui(o.hint.clone()).flex_1().truncate().text_xs().text_color(theme().faint()));
-        m = m.child(if o.ok {
-            let pick = o.pick.clone();
-            row.cursor_pointer().hover_bg().on_press(move || {
-                pick();
-                pop.set(None);
-            })
-        } else {
-            row.label(o.hint.clone())
-        });
-    }
-    m
+/// One item of a choice's menu: a tick when it is the current one, its label, its hint. An item that is off is
+/// shown dimmed, with its hint saying why, and cannot be chosen.
+fn opt_row(o: Opt) -> MenuItemElement {
+    let on = o.on;
+    let pick = o.pick.clone();
+    let tick = if on { view().w(px(size::ICON_SM)).child(icon(Lucide::Check, size::ICON_SM).text_color(theme().primary)) } else { view().w(px(size::ICON_SM)) };
+    menu_item()
+        .flex_row()
+        .items_center()
+        .h(px(size::SMALL_BAR_H))
+        .gap_2()
+        .px_2p5()
+        .cursor_pointer()
+        .hover(|s| s.bg(crate::colors::fg_over(alpha::HOVER_OVERLAY)))
+        .focus(|s| s.bg(crate::colors::fg_over(alpha::HOVER_OVERLAY)))
+        .role(AccessibilityRole::MenuItemRadio)
+        .checked(move || Some(on))
+        .disabled(!o.ok)
+        .accessibility_label(o.label.clone())
+        .accessibility_description(o.hint.clone())
+        .test_id(&o.id)
+        .on_select(move || pick())
+        .child(tick)
+        .child(ui(o.label.clone()).text_xs().text_color(if o.ok { theme().foreground } else { theme().ghost() }))
+        .child(ui(o.hint.clone()).flex_1().truncate().text_xs().text_color(theme().faint()))
 }
 
 /// A row of Options: its label on the left, its control on the right.
@@ -723,7 +740,7 @@ pub fn options_button(w: Ws) -> View {
 }
 
 /// The foot of the picker: the sentence, then its buttons, over its menus.
-pub fn foot(sentence: View, buttons: Vec<View>, menus: Vec<View>) -> View {
+pub fn foot(sentence: View, buttons: Vec<View>) -> View {
     let mut row = view()
         .h(px(FOOT_H))
         .flex_none()
@@ -738,9 +755,6 @@ pub fn foot(sentence: View, buttons: Vec<View>, menus: Vec<View>) -> View {
         .child(sentence.flex_1().min_w(px(0.0)));
     for b in buttons {
         row = row.child(b);
-    }
-    for m in menus {
-        row = row.child(m);
     }
     row
 }
@@ -814,15 +828,14 @@ fn local_foot(w: Ws, now: IntoNow, can: Memo<bool>) -> View {
     let what = local_what(w, &targets, &entries);
     let can = can.get();
     // Nothing to open yet: no sentence and no Options, only the list.
-    let parts = if what.is_empty() { Vec::new() } else { vec![tok(w, if follow { "Follow" } else { "Open" }, "lhow", "pk-lhow"), word(what.clone()), word("in"), tok(w, local_into_text(w, now), "into", "pk-into")] };
     let lhow = vec![
         opt("Open", "as they are · Static", !follow, "pk-lhow-open", move || o.follow_local.set(false)),
         opt("Follow", "as they grow · Live", follow, "pk-lhow-follow", move || o.follow_local.set(true)),
     ];
+    let parts = if what.is_empty() { Vec::new() } else { vec![tok(w, if follow { "Follow" } else { "Open" }, "lhow", "pk-lhow", "pk-lhow-menu", lhow), word(what.clone()), word("in"), tok(w, local_into_text(w, now), "into", "pk-into", "pk-into-menu", local_into_opts(w, now, false))] };
     foot(
         sentence(parts),
         if what.is_empty() { vec![go_button(if follow { "Follow" } else { "Open" }, "pk-open", false, || {})] } else { vec![options_button(w), go_button(if follow { "Follow" } else { "Open" }, "pk-open", can, move || go_local(w))] },
-        vec![pop_menu(w, "lhow", 14.0, "pk-lhow-menu", lhow), pop_menu(w, "into", 90.0, "pk-into-menu", local_into_opts(w, now, false))],
     )
 }
 
@@ -1375,7 +1388,7 @@ fn quick_foot(w: Ws) -> View {
     let o = w.pk.opt;
     let q = w.pk.q.get();
     if !is_quick(w, &q) {
-        return foot(sentence(Vec::new()), vec![go_button("Connect", "pk-connect", false, || {})], Vec::new());
+        return foot(sentence(Vec::new()), vec![go_button("Connect", "pk-connect", false, || {})]);
     }
     let (who, _, _, path) = quick_parts(&q);
     let sign = o.sign_in.get();
@@ -1386,7 +1399,6 @@ fn quick_foot(w: Ws) -> View {
         SignIn::Password => "a password",
     };
     let jump_text = jump.as_ref().map(|j| format!("through {j}")).unwrap_or_else(|| "directly".into());
-    let parts = vec![word("Sign in to"), view().child(mono(who).text_xs().text_color(theme().foreground)), word("with"), tok(w, auth_text, "auth", "pk-auth"), word(","), tok(w, jump_text, "jump", "pk-jump"), word(", then list"), view().child(mono(path).text_xs().text_color(theme().foreground))];
     let auth = vec![
         opt("ssh-agent", "the keys the agent holds", sign == SignIn::Agent, "pk-auth-agent", move || o.sign_in.set(SignIn::Agent)),
         opt("a key file", "~/.ssh/id_ed25519, or set it in Settings", sign == SignIn::Key, "pk-auth-key", move || o.sign_in.set(SignIn::Key)),
@@ -1397,7 +1409,8 @@ fn quick_foot(w: Ws) -> View {
         let n = d.name.clone();
         jumps.push(opt(format!("through {}", d.name), "Jump Server", jump.as_deref() == Some(d.name.as_str()), format!("pk-jump-{}", d.name), move || o.jump.set(Some(n.clone()))));
     }
-    foot(sentence(parts), vec![go_button("Connect", "pk-connect", true, move || quick_go(w, &q))], vec![pop_menu(w, "auth", 150.0, "pk-auth-menu", auth), pop_menu(w, "jump", 250.0, "pk-jump-menu", jumps)])
+    let parts = vec![word("Sign in to"), view().child(mono(who).text_xs().text_color(theme().foreground)), word("with"), tok(w, auth_text, "auth", "pk-auth", "pk-auth-menu", auth), word(","), tok(w, jump_text, "jump", "pk-jump", "pk-jump-menu", jumps), word(", then list"), view().child(mono(path).text_xs().text_color(theme().foreground))];
+    foot(sentence(parts), vec![go_button("Connect", "pk-connect", true, move || quick_go(w, &q))])
 }
 
 // ----- the picker ------------------------------------------------------------------
@@ -1603,7 +1616,7 @@ fn picker_foot(w: Ws) -> impl IntoElement {
         let q = pk_q.get();
         if q.trim().is_empty() {
             // The start list keeps the foot too: typing never takes 48 pt from the list (ticket 20).
-            if o.quick.get() { quick_foot(w) } else { foot(sentence(Vec::new()), Vec::new(), Vec::new()) }
+            if o.quick.get() { quick_foot(w) } else { foot(sentence(Vec::new()), Vec::new()) }
         } else if o.quick.get() || is_quick(w, &q) {
             quick_foot(w)
         } else if w.pk_local() {

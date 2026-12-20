@@ -11,7 +11,7 @@ use crate::devices::Conn;
 use crate::kit::*;
 use nsh_base::theme;
 use crate::picker::{Recent, Verb};
-use crate::picker_ui::{Since, foot, go_button, opt, opt_off, options_button, orow, pop_menu, seg, sentence, tok};
+use crate::picker_ui::{Since, foot, go_button, opt, opt_off, options_button, orow, seg, sentence, tok};
 use crate::state::*;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
@@ -809,7 +809,7 @@ pub fn footer(w: Ws) -> View {
     let copy = o.copy.get() && !cmd;
     let q = w.pk.q.get();
     if device.is_empty() {
-        return foot(sentence(vec![view().child(ui("Type a Device's name, then a path: prod-2:/var/log/api/").text_xs().text_color(theme().faint()))]), vec![], vec![]);
+        return foot(sentence(vec![view().child(ui("Type a Device's name, then a path: prod-2:/var/log/api/").text_xs().text_color(theme().faint()))]), vec![]);
     }
     let names = names_of(&what);
     let what_text = if glob {
@@ -825,20 +825,6 @@ pub fn footer(w: Ws) -> View {
     };
     let since = o.since.get();
     let at = o.at.get();
-    let parts = if n == 0 {
-        Vec::new()
-    } else if copy {
-        vec![tok(w, "Copy whole", "how", "pk-how"), view().child(ui(what_text).truncate().text_xs().text_color(theme().foreground)), view().child(ui("from").text_xs().text_color(theme().fg_2())), tok(w, device.clone(), "on", "pk-on"), view().child(ui("into a new Static Log Space").text_xs().text_color(theme().fg_2()))]
-    } else {
-        let mut v = vec![tok(w, "Follow", "how", "pk-how"), view().child(ui(what_text).truncate().text_xs().text_color(theme().foreground)), view().child(ui("on").text_xs().text_color(theme().fg_2())), tok(w, device.clone(), "on", "pk-on")];
-        if !cmd {
-            v.push(view().child(ui("from").text_xs().text_color(theme().fg_2())));
-            v.push(tok(w, since.label(&at), "from", "pk-from"));
-        }
-        v.push(view().child(ui("in").text_xs().text_color(theme().fg_2())));
-        v.push(tok(w, into_text(w, &device), "into", "pk-live-into"));
-        v
-    };
     let how = if cmd {
         vec![opt("Follow", "live, keeps new lines", true, "pk-how-follow", || {}), opt_off("Copy whole", "a command's output cannot be copied whole", "pk-how-copy")]
     } else {
@@ -860,15 +846,24 @@ pub fn footer(w: Ws) -> View {
         }),
     ];
     let can = n > 0;
+    let into = into_opts(w, &device, false);
+    let parts = if n == 0 {
+        Vec::new()
+    } else if copy {
+        vec![tok(w, "Copy whole", "how", "pk-how", "pk-how-menu", how), view().child(ui(what_text).truncate().text_xs().text_color(theme().foreground)), view().child(ui("from").text_xs().text_color(theme().fg_2())), tok(w, device.clone(), "on", "pk-on", "pk-on-menu", on), view().child(ui("into a new Static Log Space").text_xs().text_color(theme().fg_2()))]
+    } else {
+        let mut v = vec![tok(w, "Follow", "how", "pk-how", "pk-how-menu", how), view().child(ui(what_text).truncate().text_xs().text_color(theme().foreground)), view().child(ui("on").text_xs().text_color(theme().fg_2())), tok(w, device.clone(), "on", "pk-on", "pk-on-menu", on)];
+        if !cmd {
+            v.push(view().child(ui("from").text_xs().text_color(theme().fg_2())));
+            v.push(tok(w, since.label(&at), "from", "pk-from", "pk-from-menu", from));
+        }
+        v.push(view().child(ui("in").text_xs().text_color(theme().fg_2())));
+        v.push(tok(w, into_text(w, &device), "into", "pk-live-into", "pk-live-into-menu", into));
+        v
+    };
     foot(
         sentence(parts),
         vec![options_button(w), go_button(if copy { "Copy" } else { "Follow" }, "pk-follow", can, move || go(w))],
-        vec![
-            pop_menu(w, "how", 14.0, "pk-how-menu", how),
-            pop_menu(w, "on", 140.0, "pk-on-menu", on),
-            pop_menu(w, "from", 220.0, "pk-from-menu", from),
-            pop_menu(w, "into", 300.0, "pk-live-into-menu", into_opts(w, &device, false)),
-        ],
     )
 }
 
