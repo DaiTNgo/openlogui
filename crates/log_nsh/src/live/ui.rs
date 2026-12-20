@@ -206,21 +206,21 @@ fn top_strip(w: Ws, info: &Info, f: &FileInfo) -> Option<View> {
     };
     Some(match &f.top {
         Top::Start => return None,
-        Top::Left if adb => strip(format!("{label} · older lines left the Live Window ({}); Open a copy or Download reads the whole file", grouped(info.limits.window)), ic::UP, false, "live-top", vec![]),
-        Top::Limit if adb => strip(format!("{label} · holds {} lines, the Full Read Limit; Open a copy or Download reads the whole file", grouped(info.limits.full)), ic::UP, false, "live-top", vec![]),
-        Top::Left if browser => strip(format!("{label} · older lines left the Live Window ({}) and are gone: a browser keeps none", grouped(info.limits.window)), ic::UP, false, "live-top", vec![]),
-        Top::Left if f.held < info.limits.window => strip(format!("{label} · read from where the file ended when Live started; older lines are on {}", shown_device_here(&f.device)), ic::UP, false, "live-top", vec![load_more_button(w, info)]),
-        Top::Left => strip(format!("{label} · older lines left the window (Live Window {})", grouped(info.limits.window)), ic::UP, false, "live-top", vec![load_more_button(w, info)]),
+        Top::Left if adb => strip(format!("{label} · older lines left the Live Window ({}); Open a copy or Download reads the whole file", grouped(info.limits.window)), ic::TOP, false, "live-top", vec![]),
+        Top::Limit if adb => strip(format!("{label} · holds {} lines, the Full Read Limit; Open a copy or Download reads the whole file", grouped(info.limits.full)), ic::TOP, false, "live-top", vec![]),
+        Top::Left if browser => strip(format!("{label} · older lines left the Live Window ({}) and are gone: a browser keeps none", grouped(info.limits.window)), ic::TOP, false, "live-top", vec![]),
+        Top::Left if f.held < info.limits.window => strip(format!("{label} · read from where the file ended when Live started; older lines are on {}", shown_device_here(&f.device)), ic::TOP, false, "live-top", vec![load_more_button(w, info)]),
+        Top::Left => strip(format!("{label} · older lines left the window (Live Window {})", grouped(info.limits.window)), ic::TOP, false, "live-top", vec![load_more_button(w, info)]),
         Top::Loading { want, got } => strip(
             format!("{label} · reading {} older lines from {}… {} so far", grouped(*want), shown_device_here(&f.device), grouped(*got)),
-            ic::MORE,
+            ic::LOAD_MORE,
             false,
             "live-top",
             vec![act("Cancel", "live-load-cancel", false, move || super::cancel_load(w)), load_more_button(w, info).opacity(alpha::DISABLED).pointer_events(PointerEvents::None)],
         ),
         Top::Extended => strip(
             format!("{label} · {} lines held, Extended — new lines no longer push these out", grouped(f.held)),
-            ic::UP,
+            ic::TOP,
             false,
             "live-top",
             vec![act("Back to Live Window", "live-back-window", false, move || super::back_to_window(w)), load_more_button(w, info)],
@@ -229,12 +229,12 @@ fn top_strip(w: Ws, info: &Info, f: &FileInfo) -> Option<View> {
         // above the one followed; Load more reads on into the one before it.
         Top::Generation { top, next } => strip(
             format!("{label} · this is line 1 of {top} — {} ({}) is on {}", next.name, log_core::units::format_bytes(next.size), shown_device_here(&f.device)),
-            ic::UP,
+            ic::TOP,
             false,
             "live-top",
             vec![load_more_button(w, info)],
         ),
-        Top::Limit => strip(format!("{label} · holds {} lines, the Full Read Limit", grouped(info.limits.full)), ic::UP, false, "live-top", vec![open_full("live-open-full")]),
+        Top::Limit => strip(format!("{label} · holds {} lines, the Full Read Limit", grouped(info.limits.full)), ic::TOP, false, "live-top", vec![open_full("live-open-full")]),
         Top::Cleared { at, freed } if browser => strip(format!("{label} cleared {at} — {} lines freed; new console lines come on", grouped(*freed)), ic::DELETE, false, "live-top", vec![]),
         Top::Cleared { at, freed } => strip(format!("{label} cleared {at} — {} lines freed; the file on {} is unchanged", grouped(*freed), shown_device_here(&f.device)), ic::DELETE, false, "live-top", vec![]),
     })
@@ -262,7 +262,7 @@ pub fn bottom_break(w: Ws) -> View {
         let Some((_, _, info)) = super::shown(w) else { return view() };
         let mut v = view().flex_none();
         for t in &info.trailing {
-            v = v.child(strip(t.clone(), ic::CHEV_DOWN, false, "live-break-end", vec![]));
+            v = v.child(strip(t.clone(), ic::BREAK, false, "live-break-end", vec![]));
         }
         for f in &info.files {
             if let Some((at, tries, secs)) = &f.lost {
@@ -306,7 +306,7 @@ pub fn row_break_text(w: Ws, n: usize) -> Option<String> {
 pub fn break_of(n: usize, t: Option<String>) -> Option<View> {
     Some(strip(
         t?,
-        ic::CHEV_DOWN,
+        ic::BREAK,
         false,
         &format!("live-break-{n}"),
         vec![],

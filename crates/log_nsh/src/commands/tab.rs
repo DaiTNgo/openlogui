@@ -875,7 +875,7 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
                 }
             })
         })
-        .child(icon(if result { ic::PEN } else { ic::PLAY }, size::ICON_XS).text_color(rgb(pal::MUTED.get())))
+        .child(icon(if result { ic::PEN } else { ic::RESULT }, size::ICON_XS).text_color(rgb(pal::MUTED.get())))
         .child(ui(if result { "Edit" } else { "Result" }).text_xs().text_color(rgb(pal::FG2.get())));
     let run_btn = if result {
         view()
