@@ -13,7 +13,7 @@ use crate::colors;
 use crate::file::spans_of;
 use crate::tokens::Palette;
 
-use nsh_base::{button, checkbox as base_checkbox, switch as base_switch, theme, toggle};
+use nsh_base::{button, checkbox as base_checkbox, progress as base_progress, switch as base_switch, theme, toggle};
 use nsh_core::element::{ComponentBuilder, ImageSrc, svg};
 use nsh_core::{AccessibilityState, Checked};
 use nsh_core::prelude::*;
@@ -1204,4 +1204,29 @@ pub(crate) fn text_btn_in(label: &'static str, id: impl AsRef<str>, color: impl 
             .on_press(press)
             .child(ui(label).text_xs().text_color(color.into())),
     )
+}
+
+/// A thin loading bar along the bottom edge of its parent (which must be positioned), on an nsh-base `Progress`
+/// (progressbar role, value 0–100). `pct` is held to `min..=100` so a started load always shows a sliver;
+/// `inset` is the search field's look (a little off both sides, rounded track), otherwise the tab bar's (edge to edge).
+/// `id` is the track's test id. nsh's `Progress` has no test id for the indicator, so the old `loading-bar-fill` id is gone.
+pub(crate) fn loading_bar(id: &str, pct: u8, min: u8, inset: bool, label: impl Into<SharedString>) -> View {
+    use nsh_core::element::{Style, StyleRefinement};
+    let track = StyleRefinement::default().size_full().bg(theme().line_soft());
+    let track = if inset { track.rounded_xs() } else { track };
+    let indicator = StyleRefinement::default().h_full().rounded_xs().bg(theme().primary);
+    let bar = ComponentBuilder::accessibility_label(
+        base_progress()
+            .value(f32::from(pct.clamp(min, 100)))
+            .absolute()
+            .bottom(px(0.0))
+            .h_0p5()
+            .pointer_events(PointerEvents::None)
+            .track_style(Style::from(track))
+            .indicator_style(Style::from(indicator)),
+        label.into(),
+    )
+    .test_id(id);
+    let bar = if inset { bar.left_1().right_1() } else { bar.left(px(0.0)).right(px(0.0)) };
+    view().child(bar)
 }

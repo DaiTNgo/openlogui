@@ -334,24 +334,7 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
         let Some(pct) = loading.get() else {
             return view().absolute().pointer_events(PointerEvents::None);
         };
-        let fill = f32::from(pct.clamp(8, 100)) / 100.0;
-        view()
-            .absolute()
-            .left_1()
-            .right_1()
-            .bottom(px(0.0))
-            .h_0p5()
-            .rounded_xs()
-            .bg(theme().line_soft())
-            .pointer_events(PointerEvents::None)
-            .test_id(loading_id)
-            .child(
-                view()
-                    .h_full()
-                    .w(percentage(fill))
-                    .rounded_xs()
-                    .bg(theme().primary),
-            )
+        crate::kit::loading_bar(loading_id, pct, 8, true, "Loading")
     }))
 }
 
