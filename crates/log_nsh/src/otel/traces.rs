@@ -16,16 +16,16 @@
 //! model or walks its spans (change `reader-plugins`, task 6.4).
 
 use nsh_icon_lucide::Lucide;
-use crate::colors;
+use crate::kit::colors;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::state::*;
+use crate::ws::*;
 use log_core::telemetry::assemble::{NodeKind, TraceSummary, TraceTree, TreeRow};
 use log_core::telemetry::diag::{DiagGroup, Level};
 use log_core::telemetry::{AttrValue, Attrs, SpanId, SpanRec, Src, StatusCode, TraceId};
 use nsh_core::element::input;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use nsh_core::keymap::When;
 use nsh_core::{TouchEvent, TouchPhase};
 use std::cell::RefCell;
@@ -686,13 +686,13 @@ fn parts(w: Ws, tab: Tab) -> View {
 /// The config file the widths are kept in, for the whole app.
 const WIDTHS_FILE: &str = "otel_tab.tsv";
 /// A splitter's strip: the Column Header handle's (`col_resize::strip`).
-const SPLIT_W: f32 = crate::col_resize::HANDLE_W;
+const SPLIT_W: f32 = crate::view::columns::HANDLE_W;
 /// A width less than this away from the one shown is not a change (a click).
 const MOVED: f32 = 0.5;
 
 /// The widths kept from before (the defaults when there are none).
 pub fn load_widths() -> Widths {
-    crate::config_file::read(WIDTHS_FILE).map(|t| Widths::from_text(&t)).unwrap_or_default()
+    log_core::files::config_file::read(WIDTHS_FILE).map(|t| Widths::from_text(&t)).unwrap_or_default()
 }
 
 fn set_width(w: Ws, s: Split, v: f32) {
@@ -700,7 +700,7 @@ fn set_width(w: Ws, s: Split, v: f32) {
     let now = was.with(s, v);
     if now != was {
         w.bottom.otel_widths.set(now);
-        crate::config_file::write(WIDTHS_FILE, &now.to_text());
+        log_core::files::config_file::write(WIDTHS_FILE, &now.to_text());
     }
 }
 
@@ -767,7 +767,7 @@ fn split_touch(w: Ws, tab: Tab, s: Split, e: &TouchEvent) {
 
 fn splitter(w: Ws, tab: Tab, s: Split, id: &'static str, label: &'static str) -> View {
     let held = move || tab.drag.with(|d| d.is_some_and(|d| d.split == s));
-    crate::col_resize::strip(held)
+    crate::view::columns::strip(held)
         .left(move || Length::from(px(split_x(tab, s, tab.fitted.get().width(s)) - SPLIT_W / 2.0)))
         .label(label)
         .test_id(id)
@@ -790,7 +790,7 @@ fn guide(tab: Tab) -> impl IntoElement {
         on_key_with("escape", always, move |_| {
             tab.drag.set(None);
         });
-        let line = crate::col_resize::guide_line("otel-split-guide", move || split_x(tab, s, tab.guide.get()), size::ROW_H + sp::SM, move || tab.guide.get());
+        let line = crate::view::columns::guide_line("otel-split-guide", move || split_x(tab, s, tab.guide.get()), size::ROW_H + sp::SM, move || tab.guide.get());
         view()
             .absolute()
             .left(px(0.0))
@@ -824,7 +824,7 @@ fn poll(w: Ws, tab: Tab) {
                     let diags = m.snapshot().diagnostics.to_vec();
                     w.file.with_untracked(|f| {
                         if let Some(f) = f {
-                            crate::plugins_ui::note_read(w, &f.space, &diags);
+                            crate::formats::plugins_page::note_read(w, &f.space, &diags);
                         }
                     });
                 }
@@ -1390,7 +1390,7 @@ fn diagnostics_list(w: Ws, tab: Tab) -> View {
     let mut v = view().flex_1().min_h(px(0.0)).flex_col().p_2().gap_1().test_id("otel-diag-list");
     v = v.child(view().flex_row().items_center().child(section_cap("Lines the reader took but could not read")).child(spacer()).child(text_btn("Back to the traces", "otel-diag-back", move || tab.diag_open.set(false))));
     // The plugin of each file, named with its version (task 11.3).
-    let plugins: Vec<Option<String>> = w.file.with_untracked(|f| f.as_ref().map(|f| (0..f.space.files.len()).map(|i| crate::plugins_ui::file_plugin(&f.space, i).map(|n| crate::plugins_ui::plugin_label(&n))).collect()).unwrap_or_default());
+    let plugins: Vec<Option<String>> = w.file.with_untracked(|f| f.as_ref().map(|f| (0..f.space.files.len()).map(|i| crate::formats::plugins_page::file_plugin(&f.space, i).map(|n| crate::formats::plugins_page::plugin_label(&n))).collect()).unwrap_or_default());
     for (i, g) in groups.into_iter().enumerate() {
         let shown = diag_text(plugins.get(g.first.file as usize).and_then(Option::as_deref), &g);
         let at = g.first;
@@ -1414,7 +1414,7 @@ fn diagnostics_list(w: Ws, tab: Tab) -> View {
 fn missing_plugin(w: Ws) -> Option<String> {
     w.file.with_untracked(|f| {
         let sp = &f.as_ref()?.space;
-        (0..sp.files.len()).filter_map(|i| crate::plugins_ui::file_plugin(sp, i)).find(|n| !crate::plugins_ui::is_installed(n))
+        (0..sp.files.len()).filter_map(|i| crate::formats::plugins_page::file_plugin(sp, i)).find(|n| !crate::formats::plugins_page::is_installed(n))
     })
 }
 
@@ -1427,7 +1427,7 @@ fn empty_state(w: Ws, tab: Tab) -> View {
     let text = empty_text(missing.as_deref(), errors, top.as_deref());
     let buttons = match missing {
         // Not installed: Settings › Plugins in place of the Telemetry Reader.
-        Some(_) => view().flex_row().gap_1p5().child(action_btn("Open Settings › Plugins", "otel-open-plugins", true, move || crate::plugins_ui::open(w))),
+        Some(_) => view().flex_row().gap_1p5().child(action_btn("Open Settings › Plugins", "otel-open-plugins", true, move || crate::formats::plugins_page::open(w))),
         None => view()
             .flex_row()
             .gap_1p5()
@@ -1446,7 +1446,7 @@ fn reading_format(w: Ws) -> Option<String> {
 /// format that reads the Log Space, at its Telemetry section.
 pub fn edit_reader(w: Ws) {
     match reading_format(w) {
-        Some(name) => crate::plugins_ui::edit_reader(w, &name),
+        Some(name) => crate::formats::plugins_page::edit_reader(w, &name),
         None => w.say("No Log Format reads this Log Space: choose one for its files first".to_string()),
     }
 }
