@@ -6,7 +6,7 @@ use crate::kit::*;
 use crate::state::*;
 use nsh_core::prelude::*;
 use crate::tokens::AppTheme;
-use crate::filter_hl::{Rule, RuleKind, rule_colors, time_ok};
+use crate::filter_hl::{RULE_COLOR_NAMES, Rule, RuleKind, rule_colors, time_ok};
 use log_core::filter::ValueState;
 use log_core::highlight::MESSAGE_COLUMN;
 use nsh_core::element::input;
@@ -1070,21 +1070,7 @@ fn highlights(w: Ws) -> View {
 fn new_rule(w: Ws) -> View {
     let fh = w.fh;
     let add = move || fh.add_rule(w);
-    let mut swatches = view().flex_row().items_center().gap_1p5();
-    for (i, c) in rule_colors().iter().copied().enumerate() {
-        swatches = swatches.child(
-            view()
-                .w(px(SWATCH))
-                .h(px(SWATCH))
-                .rounded_md()
-                .cursor_pointer()
-                .bg(rgb(c))
-                .border_2()
-                .border_color(move || if fh.new_color.get() == c { theme().fg_2() } else { theme().background })
-                .test_id(&format!("hl-color-{i}"))
-                .on_press(move || fh.new_color.set(c)),
-        );
-    }
+    let swatches = swatch_row(&rule_colors(), &RULE_COLOR_NAMES, SWATCH, move || Some(fh.new_color.get()), "hl-color", move |c| fh.new_color.set(c));
     view()
         .mx_2p5()
         .my_2()
@@ -1347,22 +1333,11 @@ fn why_line(err: Signal<String>, id: &'static str) -> View {
 fn recolor_row(w: Ws, id: u64) -> View {
     let fh = w.fh;
     let now = fh.rules.with_untracked(|v| v.iter().find(|r| r.id == id).map(|r| r.color));
-    let mut swatches = view().flex_row().items_center().gap_1p5().pl(px(RECOLOR_X)).pt_0p5().pb_1p5().test_id(&format!("hl-recolor-{id}"));
-    for (i, c) in rule_colors().iter().copied().enumerate() {
-        swatches = swatches.child(
-            view()
-                .w(px(SWATCH))
-                .h(px(SWATCH))
-                .rounded_md()
-                .cursor_pointer()
-                .bg(rgb(c))
-                .border_2()
-                .border_color(if now == Some(c) { theme().fg_2() } else { theme().background })
-                .test_id(&format!("hl-recolor-{id}-{i}"))
-                .on_press(move || fh.set_rule_color(w, id, c)),
-        );
-    }
-    swatches
+    swatch_row(&rule_colors(), &RULE_COLOR_NAMES, SWATCH, move || now, &format!("hl-recolor-{id}"), move |c| fh.set_rule_color(w, id, c))
+        .pl(px(RECOLOR_X))
+        .pt_0p5()
+        .pb_1p5()
+        .test_id(&format!("hl-recolor-{id}"))
 }
 
 /// In the status bar while the Filter has conditions on and its panel does not
