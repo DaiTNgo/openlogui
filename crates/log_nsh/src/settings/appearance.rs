@@ -17,23 +17,23 @@
 //! window's content again (`tokens::apply` sets the nsh Tokens, the window root reads them); this list and the
 //! Command Palette stay out of that, so the field keeps the keys.
 
-use crate::cmd_args::{Arg, ArgKind};
-use crate::cmd_ctx::Ctx;
+use crate::palette::args::{Arg, ArgKind};
+use crate::palette::ctx::Ctx;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::state::*;
+use crate::ws::*;
 use serde_json::{Value, json};
-use crate::themes::{Appearances, Catalog, DEFAULT_THEME, Family, ThemeSource, Variant};
+use crate::kit::themes::{Appearances, Catalog, DEFAULT_THEME, Family, ThemeSource, Variant};
 use nsh_core::platform::Appearance;
 use nsh_core::element::ElementRef;
 use nsh_core::element::input;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::palette_ui::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP};
+use crate::palette::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP};
 
 /// The theme list's width.
 const THEME_W: f32 = 480.0; // token-ok: the theme list's own width
@@ -79,7 +79,7 @@ impl ThemeState {
 
 /// The user's themes: `.json` files in nsh's theme format or Zed's.
 pub fn user_dir() -> PathBuf {
-    crate::picker::config_dir().join("themes")
+    crate::files::paths::config_dir().join("themes")
 }
 
 fn reload(w: Ws) -> Arc<Catalog> {
@@ -157,7 +157,7 @@ fn show(w: Ws, name: &str) -> bool {
     }
     // Both variants go into the Tokens (a family with one appearance only: the same one twice); the rebuild is
     // driven by `tokens::apply` (`set_tokens`), which the window root reads, and an OS flip by `dark()`.
-    crate::tokens::apply(t.family.tokens(t.light, t.dark));
+    crate::kit::tokens::apply(t.family.tokens(t.light, t.dark));
     w.theme.shown.set(name.to_string());
     true
 }
@@ -180,7 +180,7 @@ pub fn set_appearance(id: &str) {
 
 /// Keeps Appearance `id` (the setting) and applies it.
 pub fn choose_appearance(w: Ws, id: &str) {
-    crate::settings::set_value(w, crate::prefs::APPEARANCE, id.to_string());
+    crate::settings::set_value(w, crate::settings::prefs::APPEARANCE, id.to_string());
 }
 
 /// At start: the chosen theme, or "log_nsh Light" and a word when it is gone
@@ -301,7 +301,7 @@ pub fn items(c: &Catalog, q: &str) -> Vec<Item> {
 /// Opens the list on the theme in use.
 pub fn open(w: Ws) {
     let t = w.theme;
-    crate::palette_ui::close(w);
+    crate::palette::close(w);
     let c = reload(w);
     let now = t.shown.get_untracked();
     t.before.set(now.clone());
@@ -355,7 +355,7 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
             // The picked row is read by each row's own bindings, so an arrow key
             // does not make the whole list again.
             // Colors of the theme shown, as it changes under the list.
-            crate::tokens::track();
+            crate::kit::tokens::track();
             let mut v = view().p_1().test_id("theme-list");
             if rows.is_empty() {
                 return v.child(ui(format!("No theme matches “{}”.", t.q.get().trim())).p_3().text_color(theme().fg_2()).test_id("theme-none"));

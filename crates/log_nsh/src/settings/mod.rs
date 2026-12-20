@@ -18,17 +18,17 @@ pub(crate) mod font_picker;
 pub(crate) mod cmds;
 
 use nsh_icon_lucide::Lucide;
-use crate::colors;
+use crate::kit::colors;
 use crate::formats;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::prefs::{Def, Kind, Prefs, SetPage};
-use crate::state::*;
+use crate::settings::prefs::{Def, Kind, Prefs, SetPage};
+use crate::ws::*;
 use log_core::keymap::{Command, Keymap, Shortcut};
 use nsh_core::element::input;
 use nsh_core::keyboard::{KeyCapture, KeyEvent};
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use nsh_core::{AccessibilityRole, AccessibilityState, Checked};
 use nsh_core::element::ElementRef;
 
@@ -49,11 +49,11 @@ pub struct SettingsState {
     pub recorder: ElementRef,
     pub keys_field: ElementRef,
     /// Log Formats page: what its Highlight Templates sections keep (`format_templates_ui`).
-    pub tpl: crate::format_templates_ui::TemplatesState,
+    pub tpl: crate::highlight::format_templates::TemplatesState,
     /// The Data Font's list (`font_ui`).
-    pub font: crate::font_ui::FontState,
+    pub font: crate::settings::font_picker::FontState,
     /// Plugins page: the plugin waiting to be installed, the Log Formats offered, the last reads (`plugins_ui`).
-    pub plugins: crate::plugins_ui::PluginsState,
+    pub plugins: crate::formats::plugins_page::PluginsState,
 }
 
 /// The page's column: a reading width for rows of name, help and control.
@@ -89,7 +89,7 @@ const KEYS_W: f32 = 150.0;
 const SOURCE_W: f32 = 70.0;
 
 fn keymap_file() -> std::path::PathBuf {
-    crate::picker::config_dir().join("keymap.json")
+    crate::files::paths::config_dir().join("keymap.json")
 }
 
 impl SettingsState {
@@ -106,9 +106,9 @@ impl SettingsState {
             key_note: signal(String::new()),
             recorder: element_ref(),
             keys_field: element_ref(),
-            tpl: crate::format_templates_ui::TemplatesState::new(),
-            font: crate::font_ui::FontState::new(),
-            plugins: crate::plugins_ui::PluginsState::new(),
+            tpl: crate::highlight::format_templates::TemplatesState::new(),
+            font: crate::settings::font_picker::FontState::new(),
+            plugins: crate::formats::plugins_page::PluginsState::new(),
         }
     }
 }
@@ -119,7 +119,7 @@ pub fn apply_at_start(w: Ws) {
     let p = w.set.prefs.get_untracked();
     crate::kit::data_font::apply(&p.data_font(), p.data_font_size());
     // Once, before the first build: the saved Appearance (System follows the OS).
-    crate::theme_ui::set_appearance(&p.choice(prefs::APPEARANCE));
+    crate::settings::appearance::set_appearance(&p.choice(prefs::APPEARANCE));
     w.cols.update(|c| {
         if !c.source_own {
             c.source = p.switch("sourceCol");
@@ -129,7 +129,7 @@ pub fn apply_at_start(w: Ws) {
 
 /// Sets `key`, keeps it, and does what it does now.
 pub fn set_value(w: Ws, key: &str, value: String) {
-    crate::activity::record_setting(key, &value);
+    crate::diagnostics::activity::record_setting(key, &value);
     let mut p = w.set.prefs.get_untracked();
     p.set(key, value);
     apply(w, key, &p);
@@ -138,7 +138,7 @@ pub fn set_value(w: Ws, key: &str, value: String) {
 }
 
 pub(crate) fn reset(w: Ws, key: &str) {
-    crate::activity::record("setting-changed", format!("{key} reset to default"));
+    crate::diagnostics::activity::record("setting-changed", format!("{key} reset to default"));
     let mut p = w.set.prefs.get_untracked();
     p.reset(key);
     apply(w, key, &p);
@@ -148,14 +148,14 @@ pub(crate) fn reset(w: Ws, key: &str) {
 }
 
 fn apply(w: Ws, key: &str, p: &Prefs) {
-    if key == crate::perf_monitor::KEY {
-        crate::perf_monitor::apply(&p.choice(key));
+    if key == crate::diagnostics::perf_monitor::KEY {
+        crate::diagnostics::perf_monitor::apply(&p.choice(key));
     }
     if key == prefs::APPEARANCE {
-        crate::theme_ui::set_appearance(&p.choice(prefs::APPEARANCE));
+        crate::settings::appearance::set_appearance(&p.choice(prefs::APPEARANCE));
     }
     if key == "theme" {
-        crate::theme_ui::chosen_changed(w, &p.choice("theme"));
+        crate::settings::appearance::chosen_changed(w, &p.choice("theme"));
     }
     // The Data Font: the windows build their content again, (a font is not a token, so it has its own signal).
     if key == prefs::DATA_FONT || key == prefs::DATA_FONT_SIZE {
@@ -206,9 +206,9 @@ pub fn settings_page(w: Ws) -> View {
                 match page {
                     SetPage::Keymap => keymap_page(w),
                     SetPage::Formats => formats_page(w),
-                    SetPage::Plugins => crate::plugins_ui::page(w),
+                    SetPage::Plugins => crate::formats::plugins_page::page(w),
                     SetPage::Terminal => crate::terminal::settings_page(w),
-                    SetPage::Appearance => view().child(rows(w, Some(SetPage::Appearance))).child(dynamic(move || crate::theme_ui::notes(w))).child(crate::diagnostics::settings_block(w)),
+                    SetPage::Appearance => view().child(rows(w, Some(SetPage::Appearance))).child(dynamic(move || crate::settings::appearance::notes(w))).child(crate::diagnostics::settings_block(w)),
                     SetPage::Agents => view().child(rows(w, Some(SetPage::Agents))).child(dynamic(move || mcp_server(w))),
                     p => rows(w, Some(p)),
                 }
@@ -435,9 +435,9 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                 )
                 .child(ui(unit).w(px(UNIT_W)).text_xs().text_color(theme().hint()))
         }
-        Kind::Theme => crate::theme_ui::control(w),
+        Kind::Theme => crate::settings::appearance::control(w),
         // The Data Font is picked from the fonts of this computer.
-        Kind::Text { .. } if key == prefs::DATA_FONT => crate::font_ui::control(w),
+        Kind::Text { .. } if key == prefs::DATA_FONT => crate::settings::font_picker::control(w),
         Kind::Text { default } => {
             let typed = signal(s.prefs.get_untracked().choice(key));
             // The field follows the value (a reset, another window's change).
@@ -529,7 +529,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
             let refresh: std::rc::Rc<dyn Fn()> = std::rc::Rc::new(move || {
                 w.root.run(|| {
                     spawn(async move {
-                        let line = blocking(|| crate::device::remote().adb_status_line(&crate::device::AdbHost::Local)).await.unwrap_or_default();
+                        let line = blocking(|| log_core::device::remote().adb_status_line(&log_core::device::AdbHost::Local)).await.unwrap_or_default();
                         found.set(line);
                     })
                 });
@@ -568,7 +568,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                         })),
                 )
                 .child(mono(move || SharedString::from(found.get())).text_xs().text_color(theme().hint()).test_id(&format!("set-{key}-found")))
-                .child(crate::devices::adb_server_ui::controls(w, std::rc::Rc::new(|| crate::device::AdbHost::Local), "set-adb", refresh))
+                .child(crate::devices::adb_server_ui::controls(w, std::rc::Rc::new(|| log_core::device::AdbHost::Local), "set-adb", refresh))
         }
         Kind::Choice { opts, .. } => segments(
             "Choice",
@@ -597,7 +597,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                     box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
                         .opacity(move || if changed() { 1.0_f32 } else { 0.0 })
                         .label("Reset to default")
-                        .tooltip(crate::overlay_kit::tip(tip))
+                        .tooltip(crate::kit::overlay::tip(tip))
                         .test_id(&format!("reset-{key}"))
                         .on_press(move || {
                             if changed() {
@@ -770,7 +770,7 @@ fn commit_number(w: Ws, key: &'static str, typed: &str, field: Signal<String>) {
 /// `cmd-shift-f` as the platform writes it (`Keystroke::label`): ⇧⌘F on
 /// macOS (Apple HIG order ⌃⌥⇧⌘), Ctrl+Shift+F on Windows and Linux.
 pub fn glyphs(sc: &Shortcut) -> String {
-    crate::kit::shortcut_label(&crate::palette_ui::stroke_of(sc), crate::picker::Platform::current())
+    crate::kit::shortcut_label(&crate::palette::stroke_of(sc), crate::files::paths::Platform::current())
 }
 
 /// A key press as a Shortcut (Control counts as ⌘, as the Keymap reads it).
@@ -845,7 +845,7 @@ fn keymap_page(w: Ws) -> View {
                         .border_color(theme().border)
                         .font_family(sans())
                         .text_xs()
-                        .placeholder(format!("Search commands, or a shortcut like {}", crate::palette_ui::key_label("mod+o")))
+                        .placeholder(format!("Search commands, or a shortcut like {}", crate::palette::key_label("mod+o")))
                         .label("Search commands")
                         .value(s.keys_q)
                         .on_change(move |t: &str| s.keys_q.set(t.to_string()))
@@ -970,7 +970,7 @@ fn keymap_page(w: Ws) -> View {
             list
         }))
         .child(
-            ui(format!("Click a row, then press the new shortcut. Giving a shortcut another command has moves it, and that command shows the change. Only changed commands are kept, in keymap.json. This build still runs its own fixed keys ({}, {}, {}).", crate::palette_ui::key_label("mod+o"), crate::palette_ui::key_label("ctrl+g"), crate::palette_ui::key_label("mod+,")))
+            ui(format!("Click a row, then press the new shortcut. Giving a shortcut another command has moves it, and that command shows the change. Only changed commands are kept, in keymap.json. This build still runs its own fixed keys ({}, {}, {}).", crate::palette::key_label("mod+o"), crate::palette::key_label("ctrl+g"), crate::palette::key_label("mod+,")))
                 .whitespace_normal()
                 .mt_2p5()
                 .text_xs()
@@ -996,7 +996,7 @@ fn formats_page(w: Ws) -> View {
     let users_of = computed(move || {
         w.fmt.lib.get();
         let spaces = w.loaded();
-        formats::library().into_iter().map(|f| (crate::log_format_ui::users(&spaces, &f.id), f.id)).collect::<Vec<(Vec<(String, usize)>, String)>>()
+        formats::library().into_iter().map(|f| (crate::formats::editor::users(&spaces, &f.id), f.id)).collect::<Vec<(Vec<(String, usize)>, String)>>()
     });
     view()
         .child(
@@ -1009,12 +1009,12 @@ fn formats_page(w: Ws) -> View {
                     .bg(theme().primary)
                     .cursor_pointer()
                     .test_id("format-new")
-                    .on_press(move || crate::log_format_ui::new_format(w))
+                    .on_press(move || crate::formats::editor::new_format(w))
                     .child(ui("+ New Log Format").text_color(theme().background).font_weight(FontWeight::MEDIUM)),
             ),
         )
         .child(dynamic(move || {
-            use crate::format_templates_ui as tpl;
+            use crate::highlight::format_templates as tpl;
             use crate::hl_template::FormatKey;
             w.fmt.lib.get();
             // A Template deleted from its last Log Format entry leaves or keeps an orphan entry.
@@ -1090,7 +1090,7 @@ fn formats_page(w: Ws) -> View {
                             .border_color(theme().primary_border())
                             .cursor_pointer()
                             .test_id(&format!("format-edit-{}", f.id))
-                            .on_press(move || crate::log_format_ui::open(w, &name))
+                            .on_press(move || crate::formats::editor::open(w, &name))
                             .child(ui("Edit…").text_color(theme().primary)),
                     );
                 let key = FormatKey::Format(f.id.clone());

@@ -8,10 +8,10 @@
 //! nothing without `args`: not in the Command Palette (Settings and the
 //! Keymap page are where the user does this).
 
-use crate::cmd_args::{Arg, ArgKind};
-use crate::cmd_ctx::Ctx;
-use crate::palette_ui::Command;
-use crate::prefs::{self, Kind};
+use crate::palette::args::{Arg, ArgKind};
+use crate::palette::ctx::Ctx;
+use crate::palette::Command;
+use crate::settings::prefs::{self, Kind};
 use log_core::keymap::{self, Shortcut};
 use serde_json::{Value, json};
 
@@ -84,7 +84,7 @@ fn set(cx: &Ctx) -> Result<Value, String> {
         let text = value_for(key, d.kind, v)?;
         if d.kind == Kind::Theme {
             // The theme's own run: it knows the themes there are.
-            return crate::theme_ui::select(&cx.with_args(json!({ "name": text })));
+            return crate::settings::appearance::select(&cx.with_args(json!({ "name": text })));
         }
         if key == prefs::MCP_DEVICES && text == "true" && !w.set.prefs.with_untracked(|p| p.switch(prefs::MCP_CONTROL)) {
             return Err("\"Allow devices\" turns on only while \"Allow control\" is on".into());
@@ -96,7 +96,7 @@ fn set(cx: &Ctx) -> Result<Value, String> {
 
 /// Setting `key` now, as JSON (a switch: true/false, a number, a choice's
 /// id or a theme's name); `Null` for no such setting.
-pub(crate) fn value_now(w: crate::state::Ws, key: &str) -> Value {
+pub(crate) fn value_now(w: crate::ws::Ws, key: &str) -> Value {
     let Some(d) = prefs::def_of(key) else { return Value::Null };
     w.set.prefs.with_untracked(|p| match d.kind {
         Kind::Switch(_) => json!(p.switch(key)),
