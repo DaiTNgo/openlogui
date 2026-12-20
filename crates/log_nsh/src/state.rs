@@ -404,7 +404,7 @@ impl Panel {
     }
     pub fn icon(self) -> &'static str {
         match self {
-            Panel::Scope => ic::EYE,
+            Panel::Scope => ic::SCOPE,
             Panel::Filter => ic::FILTER,
             Panel::Highlights => ic::HIGHLIGHTS,
             Panel::Columns => ic::COLUMNS,

@@ -20,7 +20,7 @@ use nsh_core::prelude::*;
 
 pub fn kind_icon(k: Kind) -> &'static str {
     match k {
-        Kind::Ssh => ic::DEVICES,
+        Kind::Ssh => ic::SSH,
         Kind::Adb => ic::ADB,
         Kind::Serial => ic::SERIAL,
         Kind::Telnet => ic::TELNET,

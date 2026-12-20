@@ -106,7 +106,7 @@ pub fn start_page(w: Ws) -> View {
     let more = section(
         "MORE",
         vec![
-            entry(ic::COMMANDS, "Command Palette", None, Some(key_label("mod+k")), "start-palette", move || crate::palette_ui::open(w)),
+            entry(ic::PALETTE, "Command Palette", None, Some(key_label("mod+k")), "start-palette", move || crate::palette_ui::open(w)),
             entry(ic::GEAR, "Settings", None, Some(key_label("mod+,")), "start-settings", move || w.show_page(Page::Settings)),
         ],
     );
