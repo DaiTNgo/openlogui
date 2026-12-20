@@ -1,0 +1,51 @@
+//! One test binary for the `devices_files` tests: each file here is a module, so the
+//! crate and its dependencies are linked once, not once per file (145 files made
+//! `target/` tens of GB). The tests set process-wide state (`LOG_NSH_CONFIG_DIR`,
+//! the open path), which used to be safe because each file was its own process;
+//! now every test takes `serial()` first.
+
+use std::sync::{Mutex, MutexGuard};
+
+static SERIAL: Mutex<()> = Mutex::new(());
+
+/// Held by a test for its whole run. A test that panicked poisons it; the next one goes on.
+pub fn serial() -> MutexGuard<'static, ()> {
+    SERIAL.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+mod add_device_dialog;
+mod archive_unpack;
+mod cache_folder;
+mod copy_one_file;
+mod device_downloads;
+mod device_files_browse;
+mod device_files_edit;
+mod device_files_transfer;
+mod device_host_key;
+mod device_jump_new;
+mod device_port_forwards;
+mod device_read_whole;
+mod device_rename;
+mod device_route;
+mod device_route_choices;
+mod device_row_menu;
+mod device_save_keeps_server;
+mod device_shell_folder;
+mod device_test_button;
+mod device_variables;
+mod devices;
+mod devices_adb;
+mod devices_adb_server;
+mod devices_adb_wifi;
+mod exports;
+mod missing_files;
+mod open_a_copy_again;
+mod open_files;
+mod open_files_into;
+mod open_picker;
+mod remote_copy_reload;
+mod source_file_set_format;
+mod source_file_shown_alone;
+mod this_computer;
+mod unpacked_file_menu;
+mod utf16_file;

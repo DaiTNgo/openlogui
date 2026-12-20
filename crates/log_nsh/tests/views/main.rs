@@ -1,0 +1,71 @@
+//! One test binary for the `views` tests: each file here is a module, so the
+//! crate and its dependencies are linked once, not once per file (145 files made
+//! `target/` tens of GB). The tests set process-wide state (`LOG_NSH_CONFIG_DIR`,
+//! the open path), which used to be safe because each file was its own process;
+//! now every test takes `serial()` first.
+
+use std::sync::{Mutex, MutexGuard};
+
+static SERIAL: Mutex<()> = Mutex::new(());
+
+/// Held by a test for its whole run. A test that panicked poisons it; the next one goes on.
+pub fn serial() -> MutexGuard<'static, ()> {
+    SERIAL.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+mod bookmark_lists;
+mod bookmarks;
+mod bottom_no_shift;
+mod bottom_view;
+mod bottom_view_shown;
+mod cell_selection;
+mod column_resize;
+mod columns;
+mod columns_line_up;
+mod compare_runs_ui;
+mod diagnostics;
+mod error_log;
+mod filter_highlights;
+mod filter_values;
+mod focus_pane;
+mod go_to_time;
+mod inspector;
+mod kept_bookmarks;
+mod kept_bookmarks_notes;
+mod level_counts;
+mod line_and_text_menus;
+mod loading_bars;
+mod log_format;
+mod log_format_reader_ui;
+mod log_space_persistence;
+mod log_space_tabs;
+mod main_view_scroll;
+mod no_duplicate_spaces;
+mod no_literals;
+mod palette;
+mod patterns_hover;
+mod patterns_scope;
+mod patterns_tab;
+mod perf_monitor_log;
+mod program_log;
+mod remove_space;
+mod right_dock_format_chip;
+mod row_views;
+mod ruler_lens;
+mod ruler_lens_narrow;
+mod scope_default;
+mod scope_menu;
+mod scope_muted_rows;
+mod search;
+mod search_history;
+mod settings;
+mod shipped_row_ids;
+mod smoke;
+mod spaces_sidebar;
+mod syntax_kept;
+mod tab_signs;
+mod tab_strip_reveal;
+mod themes;
+mod time_deltas;
+mod view_navigation;
+mod view_settings;

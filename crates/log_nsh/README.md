@@ -14,8 +14,8 @@ cd crates/log_nsh
 cargo run -- path/to/file.log      # the native window (macOS / Linux / Windows backend)
 cargo run --release -- file.log    # as shipped: thin LTO (dev builds optimize the dependencies too, see Cargo.toml)
 nsh check                          # cargo check of the crate and its tests
-nsh test                           # unit tests and tests/*.rs (nsh-testing, headless)
-cargo test --test smoke            # only the smoke test
+nsh test                           # unit tests and the six binaries in tests/ (nsh-testing, headless)
+cargo test --test views smoke      # only the smoke test (a module of the `views` binary)
 nsh package --target macos         # (not run for this crate yet)
 ```
 
@@ -100,7 +100,12 @@ pulls `nsh-js` -> `quickjs-jit-stdlib 0.14.2`, which asks for `rsa/sha2`, a feat
 
 ## Tests
 
-`tests/smoke.rs` opens `crates/log_gpui/tests/fixtures/formats/log4j_ttcc.log` (there is no root
+The 145 test files are modules of six binaries (`tests/<binary>/main.rs`: `views`, `devices_files`,
+`live`, `terminal_commands`, `mcp_otel`, `perf`), so the crate links six times, not 145. Run one file with
+`cargo test --test <binary> <module>`. Every test takes `crate::serial()` first, because they set
+process-wide state (`LOG_NSH_CONFIG_DIR`); a new test file is a `mod` line in its binary's `main.rs`.
+
+`tests/views/smoke.rs` opens `crates/log_gpui/tests/fixtures/formats/log4j_ttcc.log` (there is no root
 `tests/fixtures`; the path moves when `log_gpui` goes) through the same `set_open_path` the command
 line uses, and checks the left dock, the tab, the row numbers and texts, then the docks and panels.
 The TTCC fixture has no timestamp the Auto-detect understands, so the Parsed cells of that file are
