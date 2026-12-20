@@ -737,21 +737,10 @@ fn commit_number(w: Ws, key: &'static str, typed: &str, field: Signal<String>) {
 
 // ----- Keymap ---------------------------------------------------------------
 
-/// `cmd-shift-f` as the design writes it: ⌘⇧F on macOS (the modifiers as
-/// ⌥⇧⌘), Ctrl+Shift+F on Windows and Linux.
+/// `cmd-shift-f` as the platform writes it (`Keystroke::label`): ⇧⌘F on
+/// macOS (Apple HIG order ⌃⌥⇧⌘), Ctrl+Shift+F on Windows and Linux.
 pub fn glyphs(sc: &Shortcut) -> String {
-    use crate::palette_ui::Mod;
-    let mut mods = Vec::new();
-    if sc.alt {
-        mods.push(Mod::Alt);
-    }
-    if sc.shift {
-        mods.push(Mod::Shift);
-    }
-    if sc.cmd {
-        mods.push(Mod::Cmd);
-    }
-    crate::palette_ui::shortcut_label(&mods, &sc.key, crate::picker::Platform::current())
+    crate::kit::shortcut_label(&crate::palette_ui::stroke_of(sc), crate::picker::Platform::current())
 }
 
 /// A key press as a Shortcut (Control counts as ⌘, as the Keymap reads it).

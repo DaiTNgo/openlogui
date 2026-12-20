@@ -1205,3 +1205,22 @@ pub(crate) fn text_btn_in(label: &'static str, id: impl AsRef<str>, color: impl 
             .child(ui(label).text_xs().text_color(color.into())),
     )
 }
+
+/// A stroke as nsh writes it (`mod+alt+b`) as `platform` writes it, from
+/// `Keystroke::label`: Apple HIG on macOS (`⌥⌘B`, order ⌃⌥⇧⌘, ↩, ⎋), else
+/// `Ctrl+Alt+B` (`mod` is Ctrl, never Win/Super: `pressed(true)`). A text nsh
+/// cannot parse is shown as written.
+pub fn shortcut_label(stroke: &str, platform: crate::picker::Platform) -> String {
+    use crate::picker::Platform;
+    use nsh_core::keymap::Keystroke;
+    use nsh_core::platform::Os;
+    let (os, apple) = match platform {
+        Platform::MacOs => (Os::MacOs, true),
+        Platform::Windows => (Os::Windows, false),
+        Platform::Linux => (Os::Linux, false),
+    };
+    match Keystroke::parse_with(stroke, apple) {
+        Ok(k) => k.pressed(!apple).label(os, apple),
+        Err(_) => stroke.to_string(),
+    }
+}
