@@ -1,0 +1,193 @@
+//! Toast: the short note in the status bar (one with at most one button), and what says it.
+
+use crate::ws::*;
+use nsh_core::prelude::*;
+use std::path::PathBuf;
+
+/// A short note in the status bar, with at most one button. `seq` tells one
+/// note from the next (each said note gets a new one).
+#[derive(Clone, PartialEq, Debug)]
+pub struct Toast {
+    pub text: String,
+    pub button: Option<ToastButton>,
+    pub seq: u64,
+}
+
+/// The toast's button: Undo (⌘Z), or another action.
+#[derive(Clone, PartialEq, Debug)]
+pub enum ToastButton {
+    Undo,
+    Act(ToastAction),
+    /// Undo and another action, side by side.
+    UndoAnd(ToastAction),
+}
+
+/// What holds the note on screen.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum ToastHold {
+    /// The pointer is over it.
+    Pointer,
+    /// The keyboard focus is on one of its buttons.
+    Focus,
+}
+
+/// What the toast's button does when it is not Undo.
+#[derive(Clone, PartialEq, Debug)]
+pub enum ToastAction {
+    /// "Make a new one": opens `paths` as a new Static Log Space, even though
+    /// one of the same files is there.
+    NewSpace { paths: Vec<PathBuf>, name: Option<String>, names: Vec<String> },
+    /// "Show in Finder" (Explorer, Folder) after "Unpacked to …": shows the
+    /// folder an Archive was unpacked into.
+    Reveal { folder: PathBuf },
+    /// "Choose a Reader Plugin…" after "OpenTelemetry: Show Traces" found no
+    /// telemetry: the Log Format `format`'s editor at its Telemetry section.
+    ChooseReader { format: String },
+    /// "Save as Saved Scope…" after View Settings with a Scope were pasted:
+    /// the Scope panel, with its name field open.
+    SaveScope,
+}
+
+impl ToastAction {
+    pub fn label(&self) -> &'static str {
+        match self {
+            ToastAction::NewSpace { .. } => "Make a new one",
+            ToastAction::Reveal { .. } => crate::kit::os_words::show_in_label_here(),
+            ToastAction::ChooseReader { .. } => crate::otel::traces::CHOOSE_READER,
+            ToastAction::SaveScope => "Save as Saved Scope…",
+        }
+    }
+}
+
+impl Ws {
+    pub fn say(self, text: String) {
+        self.toast_for(text, None);
+    }
+
+    /// Says `text` with a button that does `action`.
+    pub fn say_with(self, text: String, action: ToastAction) {
+        self.toast_for(text, Some(ToastButton::Act(action)));
+    }
+
+    /// The toast's button (not Undo): does what it says, and the toast goes.
+    pub fn toast_act(self) {
+        let Some(action) = self.toast.with_untracked(|t| match t.as_ref().and_then(|t| t.button.as_ref()) {
+            Some(ToastButton::Act(a) | ToastButton::UndoAnd(a)) => Some(a.clone()),
+            _ => None,
+        }) else {
+            return;
+        };
+        self.toast.set(None);
+        match action {
+            ToastAction::NewSpace { paths, name, names } => self.open_space_as(paths, None, name, names),
+            ToastAction::Reveal { folder } => {
+                let shown = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| folder.display().to_string());
+                self.root.run(|| spawn(async move {
+                    match nsh_core::element::reveal_path(folder).await {
+                        Ok(()) => self.say(crate::kit::os_words::revealed_here(&shown)),
+                        Err(e) => self.say(format!("Could not show {shown}: {e}")),
+                    }
+                }));
+            }
+            ToastAction::ChooseReader { format } => crate::formats::plugins_page::edit_reader(self, &format),
+            ToastAction::SaveScope => {
+                crate::palette::show_panel(self, Panel::Scope);
+                self.share.scope_naming.set(Some(None));
+            }
+        }
+    }
+
+    /// A change that ⌘Z takes back: says `text` with Undo.
+    pub fn did(self, text: String, undo: Undo) {
+        let mut v = self.undo_stack.get();
+        v.push(undo);
+        self.undo_stack.set(v);
+        self.toast_for(text, Some(ToastButton::Undo));
+    }
+
+    /// [`Ws::did`] with a second button, `action`, next to Undo.
+    pub fn did_and(self, text: String, undo: Undo, action: ToastAction) {
+        let mut v = self.undo_stack.get();
+        v.push(undo);
+        self.undo_stack.set(v);
+        self.toast_for(text, Some(ToastButton::UndoAnd(action)));
+    }
+
+    /// [`Ws::did`] for a change that follows another of the same kind (the
+    /// press of a − or + after one before it): when the newest step is one
+    /// `same` accepts, the change joins it (⌘Z takes back all of them at
+    /// once) and only the note is said again; else it is a step of its own.
+    pub fn did_joined(self, text: String, undo: Undo, same: impl Fn(&Undo) -> bool) {
+        if self.undo_stack.with_untracked(|v| v.last().is_some_and(|u| same(u))) {
+            self.toast_for(text, Some(ToastButton::Undo));
+        } else {
+            self.did(text, undo);
+        }
+    }
+
+    /// Shows `text` (with `button`) for six seconds, unless another note comes first.
+    fn toast_for(self, text: String, button: Option<ToastButton>) {
+        // An agent's call: its name first (`cmd_ctx::acting`).
+        let text = crate::palette::ctx::by_agent(text);
+        let toast = self.toast;
+        let seq = TOAST_SEQ.with(|s| {
+            s.set(s.get() + 1);
+            s.get()
+        });
+        toast.set(Some(Toast { text, button, seq }));
+        // Held (hovered or focused) as it comes: it waits until it is let go.
+        TOAST_ARMED.with(|a| a.set(a.get() + 1));
+        if !TOAST_HELD.with(|h| h.get() == (false, false)) {
+            return;
+        }
+        self.toast_arm(seq);
+    }
+
+    /// Hides the note `seq` after six seconds, unless it is held or another timer is armed first.
+    fn toast_arm(self, seq: u64) {
+        let toast = self.toast;
+        let armed = TOAST_ARMED.with(|a| {
+            a.set(a.get() + 1);
+            a.get()
+        });
+        // Under the window's owner: a note said from a menu item outlives the menu.
+        self.root.run(|| {
+            set_timeout(std::time::Duration::from_secs(6), move || {
+                if TOAST_ARMED.with(|a| a.get()) == armed && toast.with(|t| t.as_ref().map(|t| t.seq)) == Some(seq) {
+                    toast.set(None);
+                }
+            })
+        });
+    }
+
+    /// The pointer or the keyboard focus came to the note (`on`) or left it. While either is on it, the
+    /// timeout stands still; once both have left, the note stays six more seconds.
+    pub fn toast_hold(self, by: ToastHold, on: bool) {
+        TOAST_HELD.with(|h| {
+            let (p, f) = h.get();
+            h.set(if by == ToastHold::Pointer { (on, f) } else { (p, on) });
+        });
+        if TOAST_HELD.with(|h| h.get() != (false, false)) {
+            // Cancels the armed timer.
+            TOAST_ARMED.with(|a| a.set(a.get() + 1));
+        } else if let Some(seq) = self.toast.with_untracked(|t| t.as_ref().map(|t| t.seq)) {
+            self.toast_arm(seq);
+        }
+    }
+
+    /// The note's view went away: nothing holds a note that is not there.
+    pub fn toast_unheld(self) {
+        TOAST_HELD.with(|h| h.set((false, false)));
+    }
+}
+
+thread_local! {
+    /// The `seq` of the newest toast said.
+    static TOAST_SEQ: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// Whether the pointer is over the note, and whether the keyboard focus is in it: while either
+    /// holds, the note stays (WCAG 2.2.1 / 2.2.2).
+    static TOAST_HELD: std::cell::Cell<(bool, bool)> = const { std::cell::Cell::new((false, false)) };
+    /// Counts the timers armed: a timer only hides the note if it is still the newest one armed, so
+    /// holding the note (or saying another) cancels the timer by arming none or a later one.
+    static TOAST_ARMED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
