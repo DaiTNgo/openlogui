@@ -6,7 +6,7 @@
 
 use crate::device::{Device, LogcatSpec, adb::DEFAULT_BUFFERS};
 use crate::kit::*;
-use crate::tokens::c;
+use nsh_base::theme;
 use crate::state::*;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
@@ -62,8 +62,8 @@ pub fn app_field(value: Signal<String>, apps: Signal<Vec<String>>, id: &'static 
         .px_2()
         .rounded_md()
         .border_1()
-        .border_color(rgb(c!(LINE)))
-        .bg(rgb(c!(BG)))
+        .border_color(theme().border)
+        .bg(theme().background)
         .font_family(crate::kit::mono_family())
         .text_xs()
         .placeholder("Every app")
@@ -94,12 +94,12 @@ pub fn app_field(value: Signal<String>, apps: Signal<Vec<String>>, id: &'static 
                         value.set(now.clone());
                         changed(now);
                     })
-                    .child(mono(app).text_xs().text_color(rgb(c!(FG2)))),
+                    .child(mono(app).text_xs().text_color(tokens::app("fg-2"))),
             );
         }
         chips
     });
-    view().gap_1().child(view().flex_row().items_center().gap_2().child(ui("App").text_xs().text_color(rgb(c!(MUTED)))).child(field)).child(list)
+    view().gap_1().child(view().flex_row().items_center().gap_2().child(ui("App").text_xs().text_color(theme().muted_foreground)).child(field)).child(list)
 }
 
 /// The Device's default app the first time its Files show connected; the

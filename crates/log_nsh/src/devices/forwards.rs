@@ -7,22 +7,23 @@ use super::{Conn, View as DView, blocking};
 use crate::device::{self, Device, Kind};
 use nsh_core::prelude::*;
 use crate::kit::*;
-use crate::tokens::c;
+use nsh_base::theme;
+use crate::tokens;
 use crate::state::*;
 use log_core::remote::RuleState;
 use log_core::remote::server::Forward;
 
 /// What a rule shows next to its switch, and in what colour.
-pub fn state_words(state: Option<&RuleState>, error: Option<&str>, connecting: bool) -> (String, u32) {
+pub fn state_words(state: Option<&RuleState>, error: Option<&str>, connecting: bool) -> (String, AdaptiveColor) {
     match state {
-        Some(RuleState::On) => ("On".to_string(), c!(OK_TEXT)),
-        Some(RuleState::Reconnecting) => ("reconnecting".to_string(), c!(WARN_TEXT)),
-        Some(RuleState::WaitingForSignIn) => ("waiting for sign-in".to_string(), c!(WARN_TEXT)),
-        Some(RuleState::Failed(why)) => (format!("off: {why}"), c!(ERROR)),
-        None if connecting => ("connecting…".to_string(), c!(HINT)),
+        Some(RuleState::On) => ("On".to_string(), tokens::app("ok-text")),
+        Some(RuleState::Reconnecting) => ("reconnecting".to_string(), tokens::app("warn-text")),
+        Some(RuleState::WaitingForSignIn) => ("waiting for sign-in".to_string(), tokens::app("warn-text")),
+        Some(RuleState::Failed(why)) => (format!("off: {why}"), theme().destructive),
+        None if connecting => ("connecting…".to_string(), tokens::app("hint")),
         None => match error {
-            Some(e) => (e.to_string(), c!(ERROR)),
-            None => ("Off".to_string(), c!(HINT)),
+            Some(e) => (e.to_string(), theme().destructive),
+            None => ("Off".to_string(), tokens::app("hint")),
         },
     }
 }
@@ -186,8 +187,8 @@ pub fn strip(w: Ws, name: String) -> View {
             return view();
         }
         let Some(d) = w.dev.get(&n) else { return view() };
-        let mut v = view().gap_1().px_2p5().py_1p5().bg(rgb(c!(CHROME))).border_b(px(1.0)).border_color(rgb(c!(LINE))).flex_none().test_id("dev-forwards");
-        v = v.child(ui("Port forwards").text_xs().text_color(rgb(c!(MUTED))));
+        let mut v = view().gap_1().px_2p5().py_1p5().bg(theme().muted).border_b(px(1.0)).border_color(theme().border).flex_none().test_id("dev-forwards");
+        v = v.child(ui("Port forwards").text_xs().text_color(theme().muted_foreground));
         for f in d.forwards.iter() {
             v = v.child(rule_row(w, &n, f));
         }
@@ -203,7 +204,7 @@ pub fn switch_cell(w: Ws, name: &str, rule_id: &str) -> View {
     let line = dynamic(move || {
         let (state, err, connecting) = w.dev.rt_with(&n2, |rt| (rt.rules.iter().find(|(r, _)| r == &id2).map(|(_, s)| s.clone()), rt.rules_error.get(&id2).cloned(), rt.rules_pending.contains(&id2)));
         let (words, color) = state_words(state.as_ref(), err.as_deref(), connecting);
-        text(words).font_family(SANS).text_xs().text_color(rgb(color))
+        text(words).font_family(SANS).text_xs().text_color(color)
     });
     let (nt, idt) = (name.to_string(), rule_id.to_string());
     view()
@@ -220,5 +221,5 @@ pub fn switch_cell(w: Ws, name: &str, rule_id: &str) -> View {
 /// One rule: its switch and state, and its summary.
 pub fn rule_row(w: Ws, name: &str, f: &Forward) -> View {
     let summary = if f.label.trim().is_empty() { f.summary() } else { format!("{} · {}", f.label.trim(), f.summary()) };
-    view().flex_row().items_center().gap_2p5().test_id(&format!("fwd-{}", f.id)).child(switch_cell(w, name, &f.id)).child(mono(summary).text_xs().text_color(rgb(c!(FG))).truncate())
+    view().flex_row().items_center().gap_2p5().test_id(&format!("fwd-{}", f.id)).child(switch_cell(w, name, &f.id)).child(mono(summary).text_xs().text_color(theme().foreground).truncate())
 }

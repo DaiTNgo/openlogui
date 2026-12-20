@@ -12,7 +12,8 @@
 use super::{Conn, open, open_settings};
 use crate::device::{Device, Kind};
 use crate::kit::*;
-use crate::tokens::c;
+use nsh_base::theme;
+use crate::tokens;
 use crate::state::*;
 use nsh_core::element::{ElementRef, input, overlay};
 use nsh_core::overlay::{Align, Placement};
@@ -38,12 +39,12 @@ pub fn kind_icon(k: Kind) -> &'static str {
     }
 }
 
-pub fn dot_color(c: Conn) -> u32 {
+pub fn dot_color(c: Conn) -> AdaptiveColor {
     match c {
-        Conn::On => c!(OK_DOT),
-        Conn::Lost => c!(WARN_DOT),
-        Conn::Connecting => c!(ACCENT_RING),
-        Conn::Off => c!(CONTROL_EDGE),
+        Conn::On => tokens::app("ok-dot"),
+        Conn::Lost => tokens::app("warn-dot"),
+        Conn::Connecting => theme().ring,
+        Conn::Off => theme().input,
     }
 }
 
@@ -63,8 +64,8 @@ pub fn panel(w: Ws) -> View {
             .px_2()
             .rounded_md()
             .border_1()
-            .border_color(rgb(c!(LINE)))
-            .bg(rgb(c!(BG)))
+            .border_color(theme().border)
+            .bg(theme().background)
             .font_family(SANS)
             .text_xs()
             .placeholder(placeholder)
@@ -73,7 +74,7 @@ pub fn panel(w: Ws) -> View {
             .test_id(id)
     };
     let q = dev.q;
-    let filter = view().flex_none().flex_row().items_center().gap_1p5().px_2().pt_2().pb_1().child(icon(ic::SEARCH, size::ICON_SM).text_color(rgb(c!(FAINT)))).child(field("dev-filter", "Filter: name, address, kind or tag", q));
+    let filter = view().flex_none().flex_row().items_center().gap_1p5().px_2().pt_2().pb_1().child(icon(ic::SEARCH, size::ICON_SM).text_color(tokens::app("faint"))).child(field("dev-filter", "Filter: name, address, kind or tag", q));
 
     // Built again only when the Devices or the filter change: a row stays
     // the same view while its tab opens or connects, so a double click on it
@@ -92,17 +93,17 @@ pub fn panel(w: Ws) -> View {
                     .rounded_md()
                     .test_id(id)
                     .on_press(move || go())
-                    .child(icon(ic::PLUS, size::ICON_XS).text_color(rgb(c!(ACCENT))))
-                    .child(ui(label).text_color(rgb(c!(ACCENT))))
+                    .child(icon(ic::PLUS, size::ICON_XS).text_color(theme().primary))
+                    .child(ui(label).text_color(theme().primary))
             };
             return v
-                .child(text("No Devices yet").font_family(SANS).text_xs().text_color(rgb(c!(FAINT))).px_3p5().pt_2p5().pb_1p5())
+                .child(text("No Devices yet").font_family(SANS).text_xs().text_color(tokens::app("faint")).px_3p5().pt_2p5().pb_1p5())
                 .child(btn("Import from ~/.ssh/config…", "dev-import", Box::new(move || super::import_ssh_config(w))))
                 .child(btn("Add Device…", "dev-add", Box::new(move || super::add_device(w))));
         }
         let found: Vec<Device> = all.into_iter().filter(|d| d.matches(&q)).collect();
         if found.is_empty() {
-            return v.child(text(format!("No Device matches “{}”", q.trim())).font_family(SANS).text_xs().text_color(rgb(c!(MUTED))).p_3().test_id("dev-none"));
+            return v.child(text(format!("No Device matches “{}”", q.trim())).font_family(SANS).text_xs().text_color(theme().muted_foreground).p_3().test_id("dev-none"));
         }
         for d in found {
             v = v.child(row(w, d));
@@ -128,10 +129,10 @@ pub fn add_menu(w: Ws, anchor: ElementRef) -> View {
             .gap_1()
             .rounded_lg()
             .border_1()
-            .border_color(rgb(c!(LINE)))
-            .bg(rgb(c!(BG)))
+            .border_color(theme().border)
+            .bg(theme().background)
             .test_id("dev-quick-card")
-            .child(ui("Quick Connect").text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(c!(MUTED))))
+            .child(ui("Quick Connect").text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().muted_foreground))
             .child(
                 view().flex_row().gap_1p5().child(
                     input()
@@ -140,8 +141,8 @@ pub fn add_menu(w: Ws, anchor: ElementRef) -> View {
                         .px_2()
                         .rounded_md()
                         .border_1()
-                        .border_color(rgb(c!(ACCENT_BORDER)))
-                        .bg(rgb(c!(BG)))
+                        .border_color(tokens::app("primary-border"))
+                        .bg(theme().background)
                         .font_family(crate::kit::mono_family())
                         .text_xs()
                         .placeholder("user@host[:port][:/path]")
@@ -156,7 +157,7 @@ pub fn add_menu(w: Ws, anchor: ElementRef) -> View {
                 text("Opens the Device with that address, saving it when it is new.")
                     .font_family(SANS)
                     .text_xs()
-                    .text_color(rgb(c!(HINT))),
+                    .text_color(tokens::app("hint")),
             );
         overlay()
             .anchor(&anchor)
@@ -179,16 +180,16 @@ pub fn add_menu(w: Ws, anchor: ElementRef) -> View {
                     open_menu.set(false);
                     go();
                 })
-                .child(view().flex_1().child(ui(label).text_color(rgb(c!(FG)))).child(ui(hint).text_xs().text_color(rgb(c!(FAINT)))))
-                .child(mono(key).text_xs().text_color(rgb(c!(FAINT))))
+                .child(view().flex_1().child(ui(label).text_color(theme().foreground)).child(ui(hint).text_xs().text_color(tokens::app("faint"))))
+                .child(mono(key).text_xs().text_color(tokens::app("faint")))
         };
         let card = view()
             .w(px(MENU_CARD_W))
             .py_1()
             .rounded_lg()
             .border_1()
-            .border_color(rgb(c!(LINE)))
-            .bg(rgb(c!(BG)))
+            .border_color(theme().border)
+            .bg(theme().background)
             .test_id("dev-menu")
             .child(item("Quick Connect…", "user@host, opened at once", crate::palette_ui::key_label("mod+shift+o"), "dev-menu-quick", Box::new(move || dev.quick.set(Some(String::new())))))
             .child(item("Import from ~/.ssh/config…", "every Host that is not a Device yet", String::new(), "dev-menu-import", Box::new(move || super::import_ssh_config(w))))
@@ -240,10 +241,10 @@ fn row(w: Ws, d: Device) -> View {
             .gap_1p5()
             .pl_2p5()
             .pr_2p5()
-            .bg(rgb(if on { c!(ACCENT_ROW) } else { c!(DOCK) }))
+            .bg(if on { tokens::app("primary-row") } else { theme().sidebar })
             .border_l_1()
-            .border_color(rgb(if on { c!(ACCENT) } else { c!(DOCK) }))
-            .hover_row(on, c!(ACCENT_ROW))
+            .border_color(if on { theme().primary } else { theme().sidebar })
+            .hover_row(on, tokens::app("primary-row"))
             .label(format!("{tip}\nClick: Settings · Double-click: connect"))
             .child(
                 view()
@@ -251,11 +252,11 @@ fn row(w: Ws, d: Device) -> View {
                     .flex_none()
                     .w(px(size::ICON_LG))
                     .h(px(size::ICON_LG))
-                    .child(icon(kind_icon(d.kind), size::ICON).text_color(rgb(if on { c!(ACCENT) } else { c!(MUTED) })))
-                    .child(view().absolute().right(px(-2.0)).bottom(px(-1.0)).w(px(size::DOT)).h(px(size::DOT)).rounded_full().border_1().border_color(rgb(c!(DOCK))).bg(rgb(dot_color(conn))).test_id(&format!("dev-dot-{}", d.name))), // token-ok: negative offset
+                    .child(icon(kind_icon(d.kind), size::ICON).text_color(if on { theme().primary } else { theme().muted_foreground }))
+                    .child(view().absolute().right(px(-2.0)).bottom(px(-1.0)).w(px(size::DOT)).h(px(size::DOT)).rounded_full().border_1().border_color(theme().sidebar).bg(dot_color(conn)).test_id(&format!("dev-dot-{}", d.name))), // token-ok: negative offset
             )
-            .child(ui(d.name.clone()).flex_1().min_w(px(0.0)).truncate().text_color(rgb(if on { c!(ACCENT) } else { c!(FG) })))
-            .child(text(d.short()).max_w(percentage(0.5)).truncate().font_family(SANS).text_xs().whitespace_nowrap().text_color(rgb(c!(FAINT))));
+            .child(ui(d.name.clone()).flex_1().min_w(px(0.0)).truncate().text_color(if on { theme().primary } else { theme().foreground }))
+            .child(text(d.short()).max_w(percentage(0.5)).truncate().font_family(SANS).text_xs().whitespace_nowrap().text_color(tokens::app("faint")));
         if fresh { row.test_id("dev-just-added") } else { row }
     });
     let (m, asking) = (name.clone(), name.clone());
@@ -285,20 +286,20 @@ fn ask_delete(w: Ws, name: String) -> View {
         .px_2p5()
         .py_1p5()
         .gap_1p5()
-        .bg(rgb(c!(BG)))
+        .bg(theme().background)
         .border_l_1()
-        .border_color(rgb(c!(ERROR)))
+        .border_color(theme().destructive)
         .element_ref(&me)
         .test_id(&format!("dev-ask-delete-{name}"))
         .child(
             view()
                 .flex_row()
                 .items_center()
-                .child(ui("Delete ").flex_none().text_color(rgb(c!(ERROR))))
-                .child(ui(name.clone()).flex_shrink(1.0).min_w(px(0.0)).number_of_lines(1u32).text_overflow(nsh_core::EllipsizeMode::Middle).text_color(rgb(c!(ERROR))).font_weight(FontWeight::MEDIUM))
-                .child(ui("?").flex_none().text_color(rgb(c!(ERROR)))),
+                .child(ui("Delete ").flex_none().text_color(theme().destructive))
+                .child(ui(name.clone()).flex_shrink(1.0).min_w(px(0.0)).number_of_lines(1u32).text_overflow(nsh_core::EllipsizeMode::Middle).text_color(theme().destructive).font_weight(FontWeight::MEDIUM))
+                .child(ui("?").flex_none().text_color(theme().destructive)),
         )
-        .child(ui("This cannot be undone.").text_xs().text_color(rgb(c!(MUTED))))
+        .child(ui("This cannot be undone.").text_xs().text_color(theme().muted_foreground))
         .child(
             view()
                 .flex_row()

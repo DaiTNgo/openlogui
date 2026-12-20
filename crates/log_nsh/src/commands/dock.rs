@@ -9,7 +9,8 @@
 
 use super::*;
 use crate::kit::*;
-use crate::tokens::{c, cr};
+use nsh_base::theme;
+use crate::tokens;
 use crate::start::tip;
 use nsh_core::element::{FileDropEvent, input};
 use nsh_core::element::desktop::{MenuItem, popup_menu};
@@ -49,11 +50,11 @@ fn head(w: Ws) -> View {
         .pt_2()
         .pb_1p5()
         .border_b(px(1.0))
-        .border_color(rgb(c!(LINE_SOFT)))
+        .border_color(tokens::app("line-soft"))
         .child(dynamic(move || {
             let n = count.get();
             if n <= FILTER_AT && empty.get() {
-                view().flex_1().child(ui(format!("{n} commands · double-click runs one")).flex_1().text_xs().text_color(rgb(c!(MUTED))).test_id("cmds-count"))
+                view().flex_1().child(ui(format!("{n} commands · double-click runs one")).flex_1().text_xs().text_color(theme().muted_foreground).test_id("cmds-count"))
             } else {
                 view().flex_1().min_w(px(0.0)).child(input()
                     .flex_1()
@@ -71,13 +72,13 @@ fn head(w: Ws) -> View {
         .child(
             box_btn(size::ROW_H, size::ROW_H).rounded_md()
                 .border_1()
-                .border_color(rgb(c!(LINE)))
-                .bg(rgb(c!(BG)))
+                .border_color(theme().border)
+                .bg(theme().background)
                 .label("New command")
                 .tooltip(tip("New command".to_string()))
                 .test_id("cmds-new")
                 .on_press(move || new_command(w))
-                .child(icon(ic::PLUS, BTN_ICON).text_color(rgb(c!(ACCENT)))),
+                .child(icon(ic::PLUS, BTN_ICON).text_color(theme().primary)),
         )
 }
 
@@ -95,19 +96,19 @@ fn banner(w: Ws) -> View {
             .py_2()
             .rounded_md()
             .border_1()
-            .border_color(rgb(c!(ACCENT_WASH_EDGE)))
-            .bg(rgb(c!(ACCENT_WASH)))
+            .border_color(tokens::app("primary-wash-edge"))
+            .bg(tokens::app("primary-wash"))
             .test_id("cmds-banner")
             .child(ui(b.text.clone()).whitespace_normal().text_xs().line_height(px(BANNER_LINE_H)));
         if !b.warn.is_empty() {
-            v = v.child(ui(b.warn.clone()).whitespace_normal().text_xs().text_color(rgb(c!(WARN_TEXT))));
+            v = v.child(ui(b.warn.clone()).whitespace_normal().text_xs().text_color(tokens::app("warn-text")));
         }
         v.child(
             view()
                 .flex_row()
                 .gap_3()
                 .mt_1()
-                .child(ui("Undo").text_xs().font_weight(FontWeight::MEDIUM).text_color(rgb(c!(ACCENT))).cursor_pointer().test_id("cmds-banner-undo").on_press(move || {
+                .child(ui("Undo").text_xs().font_weight(FontWeight::MEDIUM).text_color(theme().primary).cursor_pointer().test_id("cmds-banner-undo").on_press(move || {
                     c.banner.set(None);
                     restore(w, undo.undo.clone());
                     if let Some(n) = &undo.close {
@@ -118,7 +119,7 @@ fn banner(w: Ws) -> View {
                     }
                     w.say(undo.undo_note.clone());
                 }))
-                .child(ui("OK").text_xs().text_color(rgb(c!(HINT))).cursor_pointer().test_id("cmds-banner-ok").on_press(move || c.banner.set(None))),
+                .child(ui("OK").text_xs().text_color(tokens::app("hint")).cursor_pointer().test_id("cmds-banner-ok").on_press(move || c.banner.set(None))),
         )
     }))
 }
@@ -156,14 +157,14 @@ fn list(w: Ws) -> View {
                 v = v.child(set_menu(w, s));
             }
             if s.cmds.is_empty() {
-                v = v.child(ui("Empty. Open a command and choose this Set.").whitespace_normal().px_3().pt_0p5().pb_1p5().text_xs().text_color(rgb(c!(FAINT))));
+                v = v.child(ui("Empty. Open a command and choose this Set.").whitespace_normal().px_3().pt_0p5().pb_1p5().text_xs().text_color(tokens::app("faint")));
             }
             for x in shown {
                 v = v.child(row(w, Some(s.clone()), x, &devs));
             }
         }
         for e in &l.errors {
-            v = v.child(ui(e.clone()).whitespace_normal().px_3().pt_1p5().text_xs().text_color(rgb(c!(ERROR))));
+            v = v.child(ui(e.clone()).whitespace_normal().px_3().pt_1p5().text_xs().text_color(theme().destructive));
         }
         v.child(add_set(w))
     });
@@ -218,8 +219,8 @@ fn group_head(w: Ws, s: Option<CmdSet>, name: String, sub: String) -> View {
         .pl_3()
         .pr_2()
         .test_id(&id)
-        .child(cap(name.to_uppercase()).text_color(rgb(if s.as_ref().is_some_and(|s| s.kind == SetKind::Project) { c!(OK_TEXT) } else { c!(MUTED) })))
-        .child(ui(sub).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(c!(GHOST))));
+        .child(cap(name.to_uppercase()).text_color(if s.as_ref().is_some_and(|s| s.kind == SetKind::Project) { tokens::app("ok-text") } else { theme().muted_foreground }))
+        .child(ui(sub).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(tokens::app("ghost")));
     if let Some(s) = s {
         let file = s.file.clone();
         v = v
@@ -227,7 +228,7 @@ fn group_head(w: Ws, s: Option<CmdSet>, name: String, sub: String) -> View {
             .hover_bg()
             .tooltip(tip(format!("Where {} is used, and the Devices it runs on", s.label())))
             .on_press(move || c.set_menu.set(if c.set_menu.get_untracked().as_ref() == Some(&file) { None } else { Some(file.clone()) }))
-            .child(more_dots(size::ICON).text_color(rgb(c!(FAINT))));
+            .child(more_dots(size::ICON).text_color(tokens::app("faint")));
     }
     v
 }
@@ -246,10 +247,10 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
         .p_1()
         .rounded_lg()
         .border_1()
-        .border_color(rgb(c!(LINE)))
-        .bg(rgb(c!(BG)))
+        .border_color(theme().border)
+        .bg(theme().background)
         .test_id("cmds-set-menu")
-        .child(ui(note).whitespace_normal().px_2().py_1().text_xs().text_color(rgb(c!(FAINT))));
+        .child(ui(note).whitespace_normal().px_2().py_1().text_xs().text_color(tokens::app("faint")));
     // Runs on: one chip per Device; none ticked is every Device.
     let devs = w.dev.list.get();
     let ticked = s.devices.len();
@@ -261,9 +262,9 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
         chips = chips.child(chip(d.name.clone(), s.devices.contains(&d.name), format!("{:?}", d.kind).to_uppercase(), &format!("cmds-set-dev-{}", d.name), move || flip_device(w, &set, &name)));
     }
     if devs.is_empty() {
-        chips = chips.child(ui("No Devices yet").text_xs().text_color(rgb(c!(FAINT))));
+        chips = chips.child(ui("No Devices yet").text_xs().text_color(tokens::app("faint")));
     }
-    m = m.child(view().px_2().pt_1().pb_1p5().gap_1p5().child(ui(format!("Runs on · {prev}")).text_xs().text_color(rgb(c!(MUTED)))).child(chips));
+    m = m.child(view().px_2().pt_1().pb_1p5().gap_1p5().child(ui(format!("Runs on · {prev}")).text_xs().text_color(theme().muted_foreground)).child(chips));
     // Used in: the Projects it lists, and this one.
     if s.kind == SetKind::Named {
         let root = w.term.loaded.with_untracked(|l| l.root.clone());
@@ -273,7 +274,7 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
                 all.insert(0, r.clone());
             }
         }
-        m = m.child(ui("Used in").px_2().pt_1().pb_0p5().text_xs().text_color(rgb(c!(FAINT))));
+        m = m.child(ui("Used in").px_2().pt_1().pb_0p5().text_xs().text_color(tokens::app("faint")));
         for p in all {
             let on = s.projects.contains(&p);
             let this = root.as_ref() == Some(&p);
@@ -288,11 +289,11 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
                     .on_press(move || flip_project(w, &set, &p2))
                     .child(check(on))
                     .child(ui(p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()).flex_1().font_weight(if this { FontWeight::SEMIBOLD } else { FontWeight::NORMAL }))
-                    .child(ui(if this { "this Project" } else { "" }).text_xs().text_color(rgb(c!(FAINT)))),
+                    .child(ui(if this { "this Project" } else { "" }).text_xs().text_color(tokens::app("faint"))),
             );
         }
     }
-    m = m.child(view().h(px(1.0)).mx_0p5().my_1().bg(rgb(c!(LINE_SOFT))));
+    m = m.child(view().h(px(1.0)).mx_0p5().my_1().bg(tokens::app("line-soft")));
     let act = |label: &'static str, hint: &'static str, color: u32, id: &'static str, f: Box<dyn Fn()>| {
         row_btn()
             .px_2()
@@ -300,17 +301,17 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
             .rounded_md()
             .test_id(id)
             .on_press(move || f())
-            .child(ui(label).flex_1().text_color(rgb(color)))
-            .child(ui(hint).text_xs().text_color(rgb(c!(FAINT))))
+            .child(ui(label).flex_1().text_color(color))
+            .child(ui(hint).text_xs().text_color(tokens::app("faint")))
     };
     let (a, b) = (s.clone(), s.clone());
-    m = m.child(act("Export file…", ".toml", c!(FG), "cmds-set-export", Box::new(move || export_set(w, &a))));
-    m = m.child(act("Copy as text", "", c!(FG), "cmds-set-copy", Box::new(move || copy_set(w, &b))));
+    m = m.child(act("Export file…", ".toml", theme().foreground, "cmds-set-export", Box::new(move || export_set(w, &a))));
+    m = m.child(act("Copy as text", "", theme().foreground, "cmds-set-copy", Box::new(move || copy_set(w, &b))));
     if s.kind == SetKind::Named {
         let (a, b) = (s.clone(), s.clone());
-        m = m.child(view().h(px(1.0)).mx_0p5().my_1().bg(rgb(c!(LINE_SOFT))));
-        m = m.child(act("Remove from this Project", "", c!(FG), "cmds-set-remove", Box::new(move || remove_here(w, &a))));
-        m = m.child(act("Delete Set", "", c!(ERROR), "cmds-set-delete", Box::new(move || delete_set(w, &b))));
+        m = m.child(view().h(px(1.0)).mx_0p5().my_1().bg(tokens::app("line-soft")));
+        m = m.child(act("Remove from this Project", "", theme().foreground, "cmds-set-remove", Box::new(move || remove_here(w, &a))));
+        m = m.child(act("Delete Set", "", theme().destructive, "cmds-set-delete", Box::new(move || delete_set(w, &b))));
     }
     m
 }
@@ -322,15 +323,15 @@ pub(crate) fn chip(name: String, on: bool, tip_text: String, id: &str, press: im
         .px_2()
         .rounded_full()
         .border_1()
-        .border_color(rgb(if on { c!(ACCENT_RING) } else { c!(LINE) }))
-        .bg(rgb(if on { c!(ACCENT_SOFT) } else { c!(BG) }))
+        .border_color(if on { theme().ring } else { theme().border })
+        .bg(if on { tokens::app("primary-soft") } else { theme().background })
         .items_center()
         .justify_center()
         .cursor_pointer()
         .tooltip(tip(tip_text))
         .test_id(id)
         .on_press(press)
-        .child(ui(name).text_xs().text_color(rgb(if on { c!(ACCENT) } else { c!(FG2) })))
+        .child(ui(name).text_xs().text_color(if on { theme().primary } else { tokens::app("fg-2") }))
 }
 
 /// A tick box.
@@ -341,11 +342,11 @@ pub(crate) fn check(on: bool) -> View {
         .flex_none()
         .rounded_sm()
         .border(px(CHECK_BORDER))
-        .border_color(rgb(if on { c!(ACCENT) } else { c!(TRACK_OFF) }))
-        .bg(rgb(if on { c!(ACCENT) } else { c!(BG) }))
+        .border_color(if on { theme().primary } else { tokens::app("track-off") })
+        .bg(if on { theme().primary } else { theme().background })
         .items_center()
         .justify_center();
-    if on { b.child(icon(ic::CHECK, size::ICON_XS).text_color(rgb(c!(BG)))) } else { b }
+    if on { b.child(icon(ic::CHECK, size::ICON_XS).text_color(theme().background)) } else { b }
 }
 
 /// One command: ▸ name args key ⋯. A click opens it to edit; a double
@@ -384,20 +385,20 @@ fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[crate::device::Device]) -
         .test_id(&format!("cmds-row-{}", c.name))
         .on_press(move |e: &PressEvent| if e.clicks >= 2 { run_in_tab(w, &run_c) } else { edit(w, &whole(w, &edit_c)) })
         .on_context_menu(move |_: &ContextMenuEvent| row_menu(w, &whole(w, &menu_c)))
-        .child(icon(ic::PLAY, PLAY_ICON).text_color(rgb(if usable { c!(OK_TEXT) } else { c!(GHOST) })))
-        .child(mono(format!("/{}", c.name)).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(if hidden.is_some() { c!(GHOST) } else { c!(ACCENT) })))
-        .child(mono(args).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(c!(GHOST))));
+        .child(icon(ic::PLAY, PLAY_ICON).text_color(if usable { tokens::app("ok-text") } else { tokens::app("ghost") }))
+        .child(mono(format!("/{}", c.name)).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(if hidden.is_some() { tokens::app("ghost") } else { theme().primary }))
+        .child(mono(args).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(tokens::app("ghost")));
     if usable && !c.key.is_empty() {
-        r = r.child(mono(crate::palette_ui::key_label(&c.key)).text_xs().text_color(rgb(c!(MUTED))));
+        r = r.child(mono(crate::palette_ui::key_label(&c.key)).text_xs().text_color(theme().muted_foreground));
     }
     // The pin's room is kept while unpinned, so the shortcut label does not
     // move on Pin / Unpin and lines up between rows (ticket 16, row 5).
     r = if pin_on {
-        r.child(small_btn(ic::PIN, "Unpin from the Terminal", &format!("cmds-pin-{}", c.name), c!(ACCENT), move || toggle_pin(w, &pin_c.name)))
+        r.child(small_btn(ic::PIN, "Unpin from the Terminal", &format!("cmds-pin-{}", c.name), theme().primary, move || toggle_pin(w, &pin_c.name)))
     } else {
         r.child(view().w(px(size::BTN_XS)).h(px(size::BTN_XS)).flex_none())
     };
-    r.child(small_btn(ic::DOTS, "More", &format!("cmds-more-{}", c.name), c!(FAINT), move || row_menu(w, &whole(w, &c))))
+    r.child(small_btn(ic::DOTS, "More", &format!("cmds-more-{}", c.name), tokens::app("faint"), move || row_menu(w, &whole(w, &c))))
 }
 
 /// `c` as the files hold it now, with its steps (the rows are made without them).
@@ -413,7 +414,7 @@ pub(crate) fn small_btn(path: &'static str, label: &'static str, id: &str, color
         .tooltip(tip(label.to_string()))
         .test_id(id)
         .on_press(press)
-        .child(icon(path, BTN_ICON).text_color(rgb(color)))
+        .child(icon(path, BTN_ICON).text_color(color))
 }
 
 /// A command's menu: Pin / Unpin, Move to another Set…, Delete (a click edits it).
@@ -453,12 +454,12 @@ fn add_set(w: Ws) -> View {
             .px_2()
             .rounded_md()
             .border_1()
-            .border_color(rgb(c!(ACCENT_WASH_EDGE)))
+            .border_color(tokens::app("primary-wash-edge"))
             .tooltip(tip("Put a Set of commands in this Project".to_string()))
             .test_id("cmds-add-set")
             .on_press(move || c.add_open.set(true))
-            .child(ui("+").font_weight(FontWeight::SEMIBOLD).text_color(rgb(c!(ACCENT))))
-            .child(ui("Add Set").text_color(rgb(c!(ACCENT))));
+            .child(ui("+").font_weight(FontWeight::SEMIBOLD).text_color(theme().primary))
+            .child(ui("Add Set").text_color(theme().primary));
     }
     let others: Vec<CmdSet> = untracked(|| sets(w)).into_iter().filter(|s| s.kind == SetKind::Named && !s.here).collect();
     // What is typed is read in the parts that show it: the field stays as it is.
@@ -473,8 +474,8 @@ fn add_set(w: Ws) -> View {
         .gap_2()
         .rounded_lg()
         .border_1()
-        .border_color(rgb(c!(ACCENT_RING)))
-        .bg(rgb(c!(ACCENT_WASH)))
+        .border_color(theme().ring)
+        .bg(tokens::app("primary-wash"))
         .test_id("cmds-add-panel")
         .child(
             view()
@@ -482,13 +483,13 @@ fn add_set(w: Ws) -> View {
                 .items_center()
                 .gap_1p5()
                 .child(ui("Add Set").flex_1().font_weight(FontWeight::SEMIBOLD))
-                .child(small_btn(ic::CLOSE, "Close", "cmds-add-close", c!(HINT), move || {
+                .child(small_btn(ic::CLOSE, "Close", "cmds-add-close", tokens::app("hint"), move || {
                     c.add_open.set(false);
                     c.add_for.set(None);
                 })),
         );
     if !others.is_empty() {
-        p = p.child(ui("Your other Sets").text_xs().text_color(rgb(c!(MUTED))));
+        p = p.child(ui("Your other Sets").text_xs().text_color(theme().muted_foreground));
         for s in others {
             let used: Vec<String> = s.projects.iter().map(|x| x.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()).collect();
             let sub = if used.is_empty() { "no Project yet".to_string() } else { format!("in {}", used.join(", ")) };
@@ -499,21 +500,21 @@ fn add_set(w: Ws) -> View {
                     .items_center()
                     .gap_2()
                     .tooltip(tip(format!("{sub} · runs on {}", s.scope())))
-                    .child(view().flex_1().min_w(px(0.0)).child(ui(s.name.clone()).font_weight(FontWeight::MEDIUM)).child(ui(sub).truncate().text_xs().text_color(rgb(c!(FAINT)))))
-                    .child(ui("Use here").text_xs().text_color(rgb(c!(ACCENT))).cursor_pointer().test_id(&format!("cmds-use-{}", s.name)).on_press(move || {
+                    .child(view().flex_1().min_w(px(0.0)).child(ui(s.name.clone()).font_weight(FontWeight::MEDIUM)).child(ui(sub).truncate().text_xs().text_color(tokens::app("faint"))))
+                    .child(ui("Use here").text_xs().text_color(theme().primary).cursor_pointer().test_id(&format!("cmds-use-{}", s.name)).on_press(move || {
                         use_here(w, &s2);
                         c.add_open.set(false);
                     })),
             );
         }
-        p = p.child(view().h(px(1.0)).bg(rgb(c!(LINE_SOFT))));
+        p = p.child(view().h(px(1.0)).bg(tokens::app("line-soft")));
     }
     let for_cmd = c.add_for.get();
     p = p
         .child(ui(match &for_cmd {
             Some(n) => format!("New Set · /{n} moves into it"),
             None => "New Set".to_string(),
-        }).text_xs().text_color(rgb(c!(MUTED))))
+        }).text_xs().text_color(theme().muted_foreground))
         .child(
             input()
                 .w_full()
@@ -532,7 +533,7 @@ fn add_set(w: Ws) -> View {
         let slot = view().h(px(CLASH_LINE_H)).flex_none().flex_row().items_center();
         if !name.trim().is_empty() && set_taken(w, &name) {
             let says = format!("You have a Set named {}: pick it above.", name.trim());
-            slot.label(says.clone()).tooltip(tip(says.clone())).child(ui(says).flex_1().min_w(px(0.0)).truncate().text_xs().line_height(px(CLASH_LINE_H)).text_color(rgb(c!(WARN_TEXT))).test_id("cmds-add-taken"))
+            slot.label(says.clone()).tooltip(tip(says.clone())).child(ui(says).flex_1().min_w(px(0.0)).truncate().text_xs().line_height(px(CLASH_LINE_H)).text_color(tokens::app("warn-text")).test_id("cmds-add-taken"))
         } else {
             slot
         }
@@ -550,13 +551,13 @@ fn add_set(w: Ws) -> View {
             })
         }));
     }
-    p.child(ui(if picked.is_empty() { "Runs on · none ticked: every Device".to_string() } else { format!("Runs on · {}", picked.join(", ")) }).text_xs().text_color(rgb(c!(MUTED))))
+    p.child(ui(if picked.is_empty() { "Runs on · none ticked: every Device".to_string() } else { format!("Runs on · {}", picked.join(", ")) }).text_xs().text_color(theme().muted_foreground))
         .child(chips)
         .child(
             view()
                 .flex_row()
                 .items_center()
-                .child(ui("From a file…").text_xs().text_color(rgb(c!(ACCENT))).cursor_pointer().tooltip(tip(".toml a teammate sent".to_string())).test_id("cmds-add-file").on_press(move || {
+                .child(ui("From a file…").text_xs().text_color(theme().primary).cursor_pointer().tooltip(tip(".toml a teammate sent".to_string())).test_id("cmds-add-file").on_press(move || {
                     c.add_open.set(false);
                     import_dialog(w);
                 }))
@@ -568,11 +569,11 @@ fn add_set(w: Ws) -> View {
                         .rounded_md()
                         .items_center()
                         .justify_center()
-                        .bg(move || rgb(if ok() { cr!(ACCENT) } else { cr!(ACCENT_OFF) }))
+                        .bg(move || if ok() { theme().primary } else { tokens::app("primary-off") })
                         .cursor_pointer()
                         .test_id("cmds-add-create")
                         .on_press(move || create_set(w))
-                        .child(ui("Create Set").font_weight(FontWeight::MEDIUM).text_color(rgb(c!(BG)))),
+                        .child(ui("Create Set").font_weight(FontWeight::MEDIUM).text_color(theme().background)),
                 ),
         )
 }
@@ -586,7 +587,7 @@ fn footer(w: Ws) -> View {
         .gap_1p5()
         .px_3()
         .border_t(px(1.0))
-        .border_color(rgb(c!(LINE_SOFT)))
-        .child(ui("Click edits · double-click runs").flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(c!(MUTED))).test_id("cmds-target"))
-        .child(ui("Import…").text_xs().text_color(rgb(c!(ACCENT))).cursor_pointer().tooltip(tip("Or drop a .toml file on this list".to_string())).test_id("cmds-import").on_press(move || import_dialog(w)))
+        .border_color(tokens::app("line-soft"))
+        .child(ui("Click edits · double-click runs").flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().muted_foreground).test_id("cmds-target"))
+        .child(ui("Import…").text_xs().text_color(theme().primary).cursor_pointer().tooltip(tip("Or drop a .toml file on this list".to_string())).test_id("cmds-import").on_press(move || import_dialog(w)))
 }
