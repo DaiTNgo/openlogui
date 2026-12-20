@@ -35,7 +35,7 @@ pub(crate) fn add_set(cx: &Ctx) -> Result<Value, String> {
     if let Some(d) = devs.iter().find(|d| w.dev.get(d).is_none()) {
         return Err(format!("there is no Device \"{d}\""));
     }
-    let Some(root) = w.term.loaded.with(|l| l.root.clone()) else {
+    let Some(root) = w.term.loaded().with(|l| l.root.clone()) else {
         return Err(format!("No Project here yet: open a log file from {} first", crate::kit::os_words::this_computer_lower_here()));
     };
     let f = model::sets_dir().join(format!("{name}.toml"));

@@ -107,7 +107,7 @@ pub(crate) fn format_name(key: &FormatKey) -> String {
 /// The Highlight state of the tab shown with the format key it reads with,
 /// tracked (a panel using it is drawn again when it changes).
 fn tracked_state(w: Ws) -> Option<(SpaceHighlights, FormatKey)> {
-    let _ = w.groups.templates.get();
+    let _ = w.groups.templates().get();
     let shown = w.shown.get();
     if shown.is_user() {
         let id = w.view_key_tracked()?.0;

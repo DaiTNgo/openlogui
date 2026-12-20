@@ -104,7 +104,7 @@ impl PkNames {
 /// Space `id`: the file's name; with the Device's name after an `@` when
 /// a file of another Device has it; numbered when one of this Mac has it.
 fn live_file_names(w: Ws, id: u64, paths: &[PathBuf]) -> Vec<String> {
-    let mut taken: Vec<(String, String)> = w.live.info.with_untracked(|m| m.get(&id).map(|i| i.files.iter().map(|f| (f.name.clone(), crate::kit::os_words::shown_device_here(&f.device))).collect()).unwrap_or_default());
+    let mut taken: Vec<(String, String)> = w.live.info().with_untracked(|m| m.get(&id).map(|i| i.files.iter().map(|f| (f.name.clone(), crate::kit::os_words::shown_device_here(&f.device))).collect()).unwrap_or_default());
     let here = crate::kit::os_words::shown_device_here(crate::kit::os_words::LOCAL_DEVICE);
     paths
         .iter()

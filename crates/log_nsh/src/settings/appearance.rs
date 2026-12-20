@@ -48,17 +48,23 @@ const NOTES_TOP: f32 = 18.0; // token-ok: room between the rows and the notes
 pub struct ThemeState {
     /// Counts Data Font changes (family or size): the window root reads it and builds again.
     /// A font is not a color, so it is not a token (ticket 17).
-    pub font_generation: Signal<u64>,
+    pub(in crate::settings) font_generation: Signal<u64>,
     /// Every theme on offer, as last read.
-    pub catalog: Signal<Arc<Catalog>>,
+    pub(in crate::settings) catalog: Signal<Arc<Catalog>>,
     /// The name of the theme shown now (a preview, or the chosen one).
-    pub shown: Signal<String>,
-    pub open: Signal<bool>,
-    pub q: Signal<String>,
-    pub sel: Signal<usize>,
+    pub(in crate::settings) shown: Signal<String>,
+    pub(in crate::settings) open: Signal<bool>,
+    pub(in crate::settings) q: Signal<String>,
+    pub(in crate::settings) sel: Signal<usize>,
     /// What shows when the list opened: Esc goes back to it.
-    pub before: Signal<String>,
-    pub field: ElementRef,
+    pub(in crate::settings) before: Signal<String>,
+    pub(in crate::settings) field: ElementRef,
+}
+
+impl ThemeState {
+    pub fn font_generation(self) -> ReadSignal<u64> {
+        self.font_generation.read_only()
+    }
 }
 
 impl ThemeState {

@@ -220,7 +220,7 @@ impl FilterHl {
         // tab, the Log Spaces, the Highlight Templates or the Theme change.
         effect(move || {
             crate::kit::tokens::track();
-            let _ = w.groups.templates.get();
+            let _ = w.groups.templates().get();
             let _ = w.shown.get();
             let _ = w.view_key_tracked();
             w.spaces.with(|_| ());

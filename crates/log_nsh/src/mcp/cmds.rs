@@ -153,7 +153,7 @@ fn list_on_ui(w: Ws, a: ListCommands) -> Result<Value, String> {
         None => w.shown.get_untracked(),
         Some(t) => resolve(w, Some(t), a.group.as_deref(), false)?.view,
     };
-    let cmds: Vec<Command> = w.palette.commands.get_untracked();
+    let cmds: Vec<Command> = w.palette.commands().get_untracked();
     // The Log Terminal's own Commands are not listed: an agent never sees them.
     let list: Vec<Value> = cmds.iter().filter(|c| !crate::live::terminal::is_log_terminal_command(&c.id)).map(|c| describe(w, view, c)).collect();
     Ok(json!({ "commands": list }))
@@ -202,7 +202,7 @@ fn wait_for(w: Ws, id: &str, view: ViewId, device: Option<&str>) -> Wait {
     }
     if id == "live.load_more" {
         let Some(space) = w.view(view).and_then(|v| v.file.with_untracked(|f| f.as_ref().map(|f| f.id))) else { return Wait::Now };
-        let info = w.live.info.with_untracked(|m| m.get(&space).map(|i| (i.can_load_more, i.files.iter().map(|f| f.held).sum::<usize>())));
+        let info = w.live.info().with_untracked(|m| m.get(&space).map(|i| (i.can_load_more, i.files.iter().map(|f| f.held).sum::<usize>())));
         return match info {
             Some((true, held)) => Wait::LoadMore { space, held, seen: Cell::new(false) },
             _ => Wait::Now,
@@ -251,7 +251,7 @@ fn start_run(w: Ws, a: RunCommand) -> Result<Started, String> {
     gate(w, Level::Control, None)?;
     user_only(&id, &args)?;
     let on = resolve(w, a.target.as_deref(), a.group.as_deref(), true)?;
-    let Some(c) = w.palette.commands.with_untracked(|v| v.iter().find(|c| *c.id == *id).cloned()) else {
+    let Some(c) = w.palette.commands().with_untracked(|v| v.iter().find(|c| *c.id == *id).cloned()) else {
         return Err(format!("there is no command with id \"{id}\" (list_commands gives the ids)"));
     };
     log_terminal_refusal(w, &id)?;
@@ -337,7 +337,7 @@ fn run_done(w: Ws, s: &Result<Started, String>) -> Option<Result<Value, String>>
             (seq > *said && view == s.view).then(|| Ok(answer(w, s, Some(text))))
         }
         Wait::LoadMore { space, held, seen } => {
-            let (loading, now) = w.live.info.with(|m| m.get(space).map(|i| (i.files.iter().any(|f| matches!(f.top, Top::Loading { .. })), i.files.iter().map(|f| f.held).sum::<usize>()))).unwrap_or((false, *held));
+            let (loading, now) = w.live.info().with(|m| m.get(space).map(|i| (i.files.iter().any(|f| matches!(f.top, Top::Loading { .. })), i.files.iter().map(|f| f.held).sum::<usize>()))).unwrap_or((false, *held));
             if loading {
                 seen.set(true);
                 return None;
@@ -508,8 +508,8 @@ mod tests {
         read(app, |w| Seen {
             side: w.side.get_untracked(),
             selected: w.selected.get_untracked(),
-            recent: w.palette.recent.get_untracked(),
-            palette_open: w.palette.open.get_untracked(),
+            recent: w.palette.recent().get_untracked(),
+            palette_open: w.palette.open().get_untracked(),
             page: w.page.with_untracked(|p| p.is_some()),
         })
     }
@@ -540,7 +540,7 @@ mod tests {
         assert_eq!(read(&mut app, |w| w.stats.get_untracked().is_some()), true, "the log opened");
 
         // Recently used starts with one command in it (from the palette).
-        read(&mut app, |w| w.palette.recent.set(vec!["workspace.open".into()]));
+        read(&mut app, |w| w.palette.set_recent(vec!["workspace.open".into()]));
 
         // Allow control off: nothing is runnable, and nothing runs.
         set_control(&mut app, false);
@@ -644,7 +644,7 @@ mod tests {
         assert!(read(&mut app, |w| crate::live::terminal::make(w).is_some()), "a Terminal Log Space opened");
         settle(&mut app, 600);
         assert!(read(&mut app, crate::live::terminal_ui::is_here), "the Terminal Log Space shows");
-        let registered: Vec<String> = read(&mut app, |w| w.palette.commands.with_untracked(|v| v.iter().map(|c| c.id.to_string()).filter(|id| crate::live::terminal::is_log_terminal_command(id)).collect()));
+        let registered: Vec<String> = read(&mut app, |w| w.palette.commands().with_untracked(|v| v.iter().map(|c| c.id.to_string()).filter(|id| crate::live::terminal::is_log_terminal_command(id)).collect()));
         let mut want: Vec<String> = crate::live::terminal::COMMANDS.iter().map(|s| s.to_string()).collect();
         let mut got = registered;
         want.sort();
@@ -654,20 +654,20 @@ mod tests {
         let listed: Vec<String> = list(&mut app).iter().map(|c| c["id"].as_str().unwrap().to_string()).collect();
         assert!(listed.iter().all(|id| !crate::live::terminal::is_log_terminal_command(id)), "{listed:?}");
         // Never run, ⌃`'s command included while it would open the Log Terminal: refused, and the panel does not move.
-        let open_before = read(&mut app, |w| w.live.terminal.open.get_untracked());
+        let open_before = read(&mut app, |w| w.live.terminal().open.get_untracked());
         let sent_before = read(&mut app, |w| crate::live::terminal::link_of(crate::live::shown(w).unwrap().0).map(|l| l.state()));
         for id in crate::live::terminal::COMMANDS.iter().copied().chain(["terminal.toggle"]) {
             let err = run(&mut app, id).unwrap_err();
             assert!(err.contains("Log Terminal is the user's"), "{id}: {err}");
         }
         settle(&mut app, 200);
-        assert_eq!(read(&mut app, |w| w.live.terminal.open.get_untracked()), open_before);
+        assert_eq!(read(&mut app, |w| w.live.terminal().open.get_untracked()), open_before);
         let sent_after = read(&mut app, |w| crate::live::terminal::link_of(crate::live::shown(w).unwrap().0).map(|l| l.state()));
         assert_eq!(sent_before.map(|s| (s.phase, s.command)), sent_after.map(|s| (s.phase, s.command)), "nothing reached the shell");
         // The user's own run of the same Command works.
-        read(&mut app, |w| w.live.terminal.open.set(false));
-        read(&mut app, |w| w.palette.commands.with_untracked(|v| v.iter().find(|c| &*c.id == "log_terminal.toggle").cloned()).map(|c| palette_ui::run(w, &c)));
+        read(&mut app, |w| w.live.terminal().open.set(false));
+        read(&mut app, |w| w.palette.commands().with_untracked(|v| v.iter().find(|c| &*c.id == "log_terminal.toggle").cloned()).map(|c| palette_ui::run(w, &c)));
         settle(&mut app, 100);
-        assert!(read(&mut app, |w| w.live.terminal.open.get_untracked()), "the user's Show / Hide opens the panel");
+        assert!(read(&mut app, |w| w.live.terminal().open.get_untracked()), "the user's Show / Hide opens the panel");
     }
 }

@@ -140,7 +140,7 @@ impl Ctx {
     fn told(&self, text: &str) {
         if self.actor.is_some() {
             let (view, text) = (self.view, text.to_string());
-            self.w.groups.said.update(|s| *s = (s.0 + 1, view, text));
+            self.w.groups.said_on(view, text);
         }
     }
 }

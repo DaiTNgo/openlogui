@@ -236,7 +236,7 @@ pub fn install(w: Ws) {
 fn panel_holder(w: Ws) -> View {
     let t = w.live.terminal;
     // The Open picker is a dialog of its own: the panel gives way to it (and is there again after).
-    view().absolute().child(when(move || t.open.get() && is_here(w) && !w.pk.open.get(), move || {
+    view().absolute().child(when(move || t.open.get() && is_here(w) && !w.pk.open().get(), move || {
         let width = NORMAL_W;
         overlay()
             .anchor(&t.anchor)

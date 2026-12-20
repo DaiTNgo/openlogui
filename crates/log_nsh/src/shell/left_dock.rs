@@ -50,6 +50,12 @@ pub struct Sidebar {
 }
 
 impl Sidebar {
+    pub fn collapsed(self) -> ReadSignal<Vec<u64>> {
+        self.collapsed.read_only()
+    }
+}
+
+impl Sidebar {
     pub fn new() -> Self {
         Sidebar { collapsed: signal(Vec::new()), hover: signal(None), drop_over: signal(None), file_over: signal(None) }
     }
@@ -214,7 +220,7 @@ fn tree_of(w: Ws) -> Tree {
         all.iter()
             .map(|e| {
                 let id = e.id;
-                let connected = w.live.info.with(|m| m.get(&id).is_some_and(|i| i.files.iter().any(|f| f.live && f.lost.is_none())));
+                let connected = w.live.info().with(|m| m.get(&id).is_some_and(|i| i.files.iter().any(|f| f.live && f.lost.is_none())));
                 // Its files as read, or (no tab reads it) as kept: name, where it is,
                 // whether it was not found when read, and whether most of its lines
                 // do not match the Log Space's Log Format.

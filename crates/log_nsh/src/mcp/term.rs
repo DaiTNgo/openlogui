@@ -87,7 +87,7 @@ pub fn device_for(w: Ws, view: ViewId, args: &Value) -> Option<String> {
 /// command its steps run), and only the user answers that (commands-review
 /// 03, 15). `None`: it does not ask.
 pub fn asks_user(w: Ws, name: &str) -> Option<String> {
-    let asker = untracked(|| w.term.loaded.with(|l| l.asker(name)))?;
+    let asker = untracked(|| w.term.loaded().with(|l| l.asker(name)))?;
     let via = if asker == name { String::new() } else { format!(" (via /{asker})") };
     Some(format!("/{name} asks before running{via}: only the user runs it"))
 }

@@ -134,38 +134,38 @@ impl Caused {
 /// The Terminal's signals: one field of `Ws`.
 #[derive(Clone, Copy)]
 pub struct Term {
-    pub open: Signal<bool>,
+    pub(in crate::terminal) open: Signal<bool>,
     /// What is typed.
-    pub q: Signal<String>,
+    pub(in crate::terminal) q: Signal<String>,
     /// The picked row of the `/` list.
-    pub sel: Signal<usize>,
-    pub lines: Signal<Vec<Line>>,
-    pub loaded: Signal<Loaded>,
-    pub caused: Signal<Option<Caused>>,
+    pub(in crate::terminal) sel: Signal<usize>,
+    pub(in crate::terminal) lines: Signal<Vec<Line>>,
+    pub(in crate::terminal) loaded: Signal<Loaded>,
+    pub(in crate::terminal) caused: Signal<Option<Caused>>,
     /// Lines typed before (oldest first), and where ↑ is among them: in
     /// memory for this run of the app only, never written to a file.
-    pub history: Signal<Vec<String>>,
-    pub hist_at: Signal<Option<usize>>,
+    pub(in crate::terminal) history: Signal<Vec<String>>,
+    pub(in crate::terminal) hist_at: Signal<Option<usize>>,
     /// A command is running: what is typed waits.
-    pub busy: Signal<bool>,
+    pub(in crate::terminal) busy: Signal<bool>,
     /// The command running is a `!` line in the Terminal's own shell, the
     /// program it starts named so ("docker"): Enter sends what is typed to
     /// it as its input ([`term_shell::input`]), and the prompt names it.
-    pub feeding: Signal<Option<String>>,
-    pub focused: Signal<bool>,
+    pub(in crate::terminal) feeding: Signal<Option<String>>,
+    pub(in crate::terminal) focused: Signal<bool>,
     /// The console's text selected now (empty: none).
-    pub selected: Signal<String>,
-    pub field: ElementRef,
-    pub scroller: ElementRef,
+    pub(in crate::terminal) selected: Signal<String>,
+    pub(in crate::terminal) field: ElementRef,
+    pub(in crate::terminal) scroller: ElementRef,
     /// The Devices of the Log Space shown that have a Shell (see [`device_name`]).
     pub(super) shell: Memo<Vec<String>>,
     /// The Device the user chose when the Terminal asked, kept until a row of
     /// another Device is selected or another Log Space shows.
     pub(super) chosen: Signal<Option<String>>,
     /// A line waiting for "Run on which Device?" to be answered.
-    pub which: Signal<Option<String>>,
+    pub(in crate::terminal) which: Signal<Option<String>>,
     /// A line waiting for "Run /restart on prod-2?" to be answered.
-    pub confirm: Signal<Option<String>>,
+    pub(in crate::terminal) confirm: Signal<Option<String>>,
     /// The question's Run: it takes the keyboard focus while it is asked.
     pub(super) ask_run: ElementRef,
     /// The question's Run has the keyboard focus: only then do Enter and
@@ -178,12 +178,23 @@ pub struct Term {
     pub(super) run_gen: Signal<u64>,
     /// The folder and home of each own shell (`term_shell`), by Log Space id
     /// and Device name, for the prompt: in memory only, never in a file.
-    pub cwd: Signal<HashMap<(u64, String), (String, String)>>,
+    pub(in crate::terminal) cwd: Signal<HashMap<(u64, String), (String, String)>>,
     /// The names a Tab on a `!` line offered (more than one), and where the
     /// word they complete starts in the line.
-    pub comp: Signal<Option<(usize, Vec<String>)>>,
+    pub(in crate::terminal) comp: Signal<Option<(usize, Vec<String>)>>,
     /// Moved on by each Tab: an answer for an older one is dropped.
     pub(super) comp_gen: Signal<u64>,
+}
+
+impl Term {
+    /// The Terminal's own shells of Log Space `id` ended: the folders its prompt showed are forgotten.
+    pub fn forget_shells(self, id: u64) {
+        self.cwd.update(|m| m.retain(|(space, _), _| *space != id));
+    }
+
+    pub fn loaded(self) -> ReadSignal<Loaded> {
+        self.loaded.read_only()
+    }
 }
 
 impl Term {

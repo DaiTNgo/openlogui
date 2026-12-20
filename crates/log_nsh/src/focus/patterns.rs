@@ -945,7 +945,7 @@ fn since_popup(w: Ws, tab: Tab, at: Point<Points>) {
     let live = crate::live::is_live(w, sp.id);
     let opened = tab.model.get_untracked().and_then(|m| m.opened_at);
     let last_break = (live && sp.part.is_none())
-        .then(|| w.live.info.with_untracked(|m| m.get(&sp.id).and_then(|i| i.breaks.keys().next_back().copied())))
+        .then(|| w.live.info().with_untracked(|m| m.get(&sp.id).and_then(|i| i.breaks.keys().next_back().copied())))
         .flatten()
         .and_then(|row| own_time(&sp.space, row, false));
     let current = w.selected.get_untracked().and_then(|row| own_time(&sp.space, row, true));

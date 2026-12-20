@@ -173,11 +173,11 @@ pub fn App() -> impl IntoElement {
         if view::columns::cancel() {
             return;
         }
-        if w.pk.open.get() {
+        if w.pk.open().get() {
             w.close_picker();
         } else if w.target().is_some() {
             w.end_target();
-        } else if !w.palette.open.get() && w.marks.lines.with(|v| !v.is_empty()) {
+        } else if !w.palette.open().get() && w.marks.lines.with(|v| !v.is_empty()) {
             // Esc lets go of the Line Selection.
             w.marks.lines.set(Vec::new());
         }
@@ -337,7 +337,7 @@ pub fn App() -> impl IntoElement {
             .text_color(move || theme().foreground)
             .child(dynamic(move || {
                 // `set_tokens` or an appearance flip rebuilds the window; a Data Font change has its own signal.
-                w.theme.font_generation.get();
+                w.theme.font_generation().get();
                 kit::tokens::track();
                 untracked(main)
             }))

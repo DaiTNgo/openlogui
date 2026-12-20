@@ -214,7 +214,7 @@ impl Ws {
             fmt: crate::formats::editor::FormatState::new(),
             dev,
             fp: crate::focus::tabs::Fp::new(),
-            term: crate::terminal::Term::new(computed(move || crate::terminal::shell_devices(file, live.info, dev.list))),
+            term: crate::terminal::Term::new(computed(move || crate::terminal::shell_devices(file, live.info(), dev.list))),
             cmds: crate::commands::Cmds::new(),
             ask: crate::spaces::ask::SpaceAsk::new(),
             share: crate::view::share::Share::new(),

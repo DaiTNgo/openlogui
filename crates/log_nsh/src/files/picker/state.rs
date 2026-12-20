@@ -55,6 +55,20 @@ pub struct Picker {
 }
 
 impl Picker {
+    pub fn into(self) -> ReadSignal<Option<u64>> {
+        self.into.read_only()
+    }
+
+    pub fn open(self) -> ReadSignal<bool> {
+        self.open.read_only()
+    }
+
+    pub fn q(self) -> ReadSignal<String> {
+        self.q.read_only()
+    }
+}
+
+impl Picker {
     pub fn new() -> Self {
         Picker { open: signal(false), q: signal(String::new()), ticked: signal(Vec::new()), into: signal(None), field: element_ref(), names: PkNames::new(), opt: PkOpts::new() }
     }

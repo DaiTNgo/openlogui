@@ -205,7 +205,7 @@ pub fn page(w: Ws, name: String) -> View {
         .border_color(theme().line_soft())
         .child(name_field)
         .child(dynamic(move || {
-            w.term.loaded.with(|_| ());
+            w.term.loaded().with(|_| ());
             w.cmds.drafts.with(|_| ());
             let Some(d) = untracked(|| draft(w, &p1)) else { return view() };
             let Some(c) = current(w, &d) else { return view() };
@@ -235,7 +235,7 @@ fn edit_body(w: Ws, page: String) -> View {
     };
     let (pn, pa, ps, pq, pr) = (page.clone(), page.clone(), page.clone(), page.clone(), page.clone());
     let mut body = view().w_full().max_w(px(FORM_MAX_W)).px(px(PAGE_PAD)).pt_5().pb(px(PAGE_PAD)).child(dynamic(move || {
-        w.term.loaded.with(|_| ());
+        w.term.loaded().with(|_| ());
         w.cmds.drafts.with(|_| ());
         if gone() {
             return view().mb_3p5().child(ui("This command is gone from its file.").text_color(theme().faint()));
@@ -811,7 +811,7 @@ fn var_text(name: &str, x: &str, vars: &[String], devs: &[log_core::device::Devi
 /// between the form and the result, ⋯ (they follow the files).
 fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
     let ro = d.file.is_none();
-    let loaded = w.term.loaded.get_untracked();
+    let loaded = w.term.loaded().get_untracked();
     let set = loaded.set_of(&c.from).cloned();
     let why = why_not(w, set.as_ref(), c);
     let can = why.is_none();
@@ -1006,7 +1006,7 @@ fn more_menu(w: Ws, c: &TermCmd) {
     let mut items = vec![
         MenuItem::new("Pinned above the prompt").checked(pinned(w, &c.name)).on_select(move || toggle_pin(w, &a.name)),
         MenuItem::new(format!("Shortcut…  {key}")).on_select(move || {
-            w.palette.jump.set(Some(crate::palette::SettingsJump::Search(format!("/{}", b.name))));
+            w.palette.jump_to(crate::palette::SettingsJump::Search(format!("/{}", b.name)));
             crate::settings::open(w, crate::settings::prefs::SetPage::Keymap);
         }),
         MenuItem::separator(),
@@ -1022,7 +1022,7 @@ fn more_menu(w: Ws, c: &TermCmd) {
 
 /// Why it does not run here, or that it cannot change.
 fn note(w: Ws, d: &Draft, c: &TermCmd) -> View {
-    let loaded = w.term.loaded.get_untracked();
+    let loaded = w.term.loaded().get_untracked();
     let set = loaded.set_of(&c.from).cloned();
     let project = terminal::project_name(w);
     let note = if d.file.is_none() {

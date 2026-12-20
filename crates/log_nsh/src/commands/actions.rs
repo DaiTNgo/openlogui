@@ -100,18 +100,18 @@ pub(crate) fn try_change(w: Ws, fs: &[&Path], done: String, change: impl FnOnce(
 // ----- what the dock and the tab show -------------------------------------------
 
 pub fn sets(w: Ws) -> Vec<CmdSet> {
-    w.term.loaded.with(|l| l.sets.clone())
+    w.term.loaded().with(|l| l.sets.clone())
 }
 
 /// The Set file a new command goes in: "My commands".
 pub fn mine(w: Ws) -> PathBuf {
-    w.term.loaded.with(|l| l.user.clone())
+    w.term.loaded().with(|l| l.user.clone())
 }
 
 /// Why `c` (of `set`) cannot run here, or `None` when it can. The Log
 /// Space shown has no say: a command runs on a Device chosen for it.
 pub fn why_not(w: Ws, set: Option<&CmdSet>, c: &TermCmd) -> Option<String> {
-    if let Some(by) = w.term.loaded.with(|l| l.hidden_by(c)) {
+    if let Some(by) = w.term.loaded().with(|l| l.hidden_by(c)) {
         return Some(format!("Hidden here by the {by}'s /{}", c.name));
     }
     if let Some(s) = set {
@@ -262,7 +262,7 @@ pub fn find(w: Ws, name: &str) -> Option<TermCmd> {
 
 /// Use here: the Set is used in this Project too.
 pub fn use_here(w: Ws, set: &CmdSet) {
-    let Some(root) = w.term.loaded.with(|l| l.root.clone()) else { return };
+    let Some(root) = w.term.loaded().with(|l| l.root.clone()) else { return };
     let mut p = set.projects.clone();
     if !p.contains(&root) {
         p.push(root);
@@ -273,7 +273,7 @@ pub fn use_here(w: Ws, set: &CmdSet) {
 
 /// Remove from this Project: the Set stays, used elsewhere.
 pub fn remove_here(w: Ws, set: &CmdSet) {
-    let Some(root) = w.term.loaded.with(|l| l.root.clone()) else { return };
+    let Some(root) = w.term.loaded().with(|l| l.root.clone()) else { return };
     let p: Vec<PathBuf> = set.projects.iter().filter(|x| **x != root).cloned().collect();
     let f = set.file.clone();
     w.cmds.set_menu.set(None);
@@ -350,7 +350,7 @@ pub(crate) fn import_file(w: Ws, path: &Path) -> Result<String, String> {
         Ok((c, _)) => c,
         Err(e) => return Err(format!("{}: {e}", path.display())),
     };
-    let Some(root) = w.term.loaded.with(|l| l.root.clone()) else {
+    let Some(root) = w.term.loaded().with(|l| l.root.clone()) else {
         return Err(format!("No Project here yet: open a log file from {} first", crate::kit::os_words::this_computer_lower_here()));
     };
     let base = model::set_name(path);
@@ -364,7 +364,7 @@ pub(crate) fn import_file(w: Ws, path: &Path) -> Result<String, String> {
     }
     terminal::reload_now(w);
     let n = cmds.len();
-    let warn: Vec<String> = w.term.loaded.with(|l| cmds.iter().filter_map(|c| l.cmds.iter().find(|x| x.name == c.name).filter(|x| x.from.file() != Some(&f)).map(|x| format!("/{} is hidden by the {}'s", c.name, l.set_of(&x.from).map(|s| s.label()).unwrap_or_default()))).collect());
+    let warn: Vec<String> = w.term.loaded().with(|l| cmds.iter().filter_map(|c| l.cmds.iter().find(|x| x.name == c.name).filter(|x| x.from.file() != Some(&f)).map(|x| format!("/{} is hidden by the {}'s", c.name, l.set_of(&x.from).map(|s| s.label()).unwrap_or_default()))).collect());
     w.cmds.banner.set(Some(Banner {
         text: format!("Added {name}: {}, used in {}.", crate::kit::plural(n, "command"), terminal::project_name(w)),
         warn: warn.join(" · "),

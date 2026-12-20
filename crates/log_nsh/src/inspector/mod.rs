@@ -306,7 +306,7 @@ fn process_band(w: Ws) -> View {
         if pid.is_empty() {
             return view();
         }
-        let Some(name) = w.live.info.with(|m| m.get(&sp.id).and_then(|i| crate::live::ui::process_name(i, &r.source, &pid))) else { return view() };
+        let Some(name) = w.live.info().with(|m| m.get(&sp.id).and_then(|i| crate::live::ui::process_name(i, &r.source, &pid))) else { return view() };
         view()
             .flex_none()
             .px_2()

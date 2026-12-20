@@ -41,7 +41,7 @@ fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
         return row;
     }
     let cs = w.cmds;
-    let saving = cs.saving.with(|s| s.as_ref().filter(|(at, _)| *at == i).map(|(_, n)| n.clone()));
+    let saving = cs.saving().with(|s| s.as_ref().filter(|(at, _)| *at == i).map(|(_, n)| n.clone()));
     let text = l.text.clone();
     let row = row.child(
         ui("Save as command")
@@ -51,7 +51,7 @@ fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
             .cursor_pointer()
             .tooltip(crate::kit::overlay::tip("Save this line as a command"))
             .test_id(&format!("term-save-{i}"))
-            .on_press(move || cs.saving.set(Some((i, crate::commands::name_for(&text))))),
+            .on_press(move || cs.save_line(Some((i, crate::commands::name_for(&text))))),
     );
     let Some(name) = saving else { return row };
     let typed = signal(name);
@@ -99,7 +99,7 @@ fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
                 .child(ui("Save").text_xs().font_weight(FontWeight::MEDIUM).text_color(theme().background)),
         )
         .child(
-view().cursor_pointer().label("Cancel").test_id("term-save-x").on_press(move || cs.saving.set(None)).child(icon(Lucide::X, size::ICON_SM).text_color(theme().hint())));
+view().cursor_pointer().label("Cancel").test_id("term-save-x").on_press(move || cs.save_line(None)).child(icon(Lucide::X, size::ICON_SM).text_color(theme().hint())));
     view().child(row).child(form)
 }
 

@@ -404,7 +404,7 @@ pub(super) fn selected_device(w: Ws) -> Option<String> {
 /// The Devices the Terminal can run on in the Log Space shown, once each, in
 /// order: those its files are on that have a Shell, from the shown space,
 /// the Live info and the saved Devices. A space of files of this Mac only has none.
-pub(crate) fn shell_devices(file: Signal<Option<SharedSpace>>, info: Signal<HashMap<u64, crate::live::Info>>, devices: Signal<Vec<Device>>) -> Vec<String> {
+pub(crate) fn shell_devices(file: Signal<Option<SharedSpace>>, info: ReadSignal<HashMap<u64, crate::live::Info>>, devices: Signal<Vec<Device>>) -> Vec<String> {
     let Some(id) = file.with(|f| f.as_ref().map(|f| f.id)) else { return Vec::new() };
     let names: Vec<String> = info.with(|m| m.get(&id).map(|i| i.files.iter().map(|f| f.device.clone()).collect()).unwrap_or_default());
     devices.with(|l| log_core::live::sources::distinct(&names).into_iter().filter_map(|n| shell_device(&n, l)).collect())

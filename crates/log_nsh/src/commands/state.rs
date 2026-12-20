@@ -62,23 +62,34 @@ pub struct Draft {
 /// The Commands dock's state, one field of `Ws`.
 #[derive(Clone, Copy)]
 pub struct Cmds {
-    pub q: Signal<String>,
-    pub banner: Signal<Option<Banner>>,
+    pub(in crate::commands) q: Signal<String>,
+    pub(in crate::commands) banner: Signal<Option<Banner>>,
     /// The Set whose menu shows (by file).
-    pub set_menu: Signal<Option<PathBuf>>,
+    pub(in crate::commands) set_menu: Signal<Option<PathBuf>>,
     /// + Add Set: open, the new Set's name, the Devices ticked, the command that goes in it.
-    pub add_open: Signal<bool>,
-    pub add_name: Signal<String>,
-    pub add_devs: Signal<Vec<String>>,
-    pub add_for: Signal<Option<String>>,
+    pub(in crate::commands) add_open: Signal<bool>,
+    pub(in crate::commands) add_name: Signal<String>,
+    pub(in crate::commands) add_devs: Signal<Vec<String>>,
+    pub(in crate::commands) add_for: Signal<Option<String>>,
     /// The commands pinned above the Terminal's prompt, by name.
-    pub pins: Signal<Vec<String>>,
+    pub(in crate::commands) pins: Signal<Vec<String>>,
     /// The Commands tabs, by the name in their page.
-    pub drafts: Signal<BTreeMap<String, Draft>>,
+    pub(in crate::commands) drafts: Signal<BTreeMap<String, Draft>>,
     /// The Terminal line being saved as a command: its place and the name typed.
-    pub saving: Signal<Option<(usize, String)>>,
+    pub(in crate::commands) saving: Signal<Option<(usize, String)>>,
     /// What each Commands tab printed when it last ran, by the name in its page.
-    pub runs: Signal<BTreeMap<String, Run>>,
+    pub(in crate::commands) runs: Signal<BTreeMap<String, Run>>,
+}
+
+impl Cmds {
+    /// Opens (`Some((line, name))`) or closes the "Save this line as a command" form of the Terminal.
+    pub fn save_line(self, v: Option<(usize, String)>) {
+        self.saving.set(v);
+    }
+
+    pub fn saving(self) -> ReadSignal<Option<(usize, String)>> {
+        self.saving.read_only()
+    }
 }
 
 impl Cmds {

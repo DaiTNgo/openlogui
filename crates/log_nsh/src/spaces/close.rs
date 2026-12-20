@@ -155,7 +155,7 @@ impl Ws {
             entry.loaded = None;
         }
         let tabs: Vec<(usize, TabRef)> = self.tabs.with_untracked(|v| v.iter().copied().enumerate().filter(|(_, t)| t.space == id).collect());
-        let collapsed = self.sb.collapsed.with_untracked(|c| c.contains(&id));
+        let collapsed = self.sb.collapsed().with_untracked(|c| c.contains(&id));
         let mut kept = self.marks.kept.get_untracked();
         let of_it = |key: u64| key >> 16 == id;
         let (bookmarks, others): (Vec<_>, Vec<_>) = std::mem::take(&mut kept.bookmarks).into_iter().partition(|b| of_it(b.space));

@@ -117,7 +117,7 @@ impl Default for Fb {
 /// "Follow a browser…": the card, empty. From the picker, the Live Log Space
 /// it had picked (if it is a live one) is where the console goes.
 pub fn open_dialog(w: Ws) {
-    let into = if w.pk.open.get_untracked() { w.pk.into.get_untracked().filter(|id| crate::live::spaces(w).iter().any(|(i, _)| i == id)) } else { None };
+    let into = if w.pk.open().get_untracked() { w.pk.into().get_untracked().filter(|id| crate::live::spaces(w).iter().any(|(i, _)| i == id)) } else { None };
     w.close_picker();
     let f = w.dev.fb;
     f.url.set(String::new());
