@@ -1,7 +1,6 @@
 //! Compare's memory: the signals of the tab and what each side has worked out.
 
 use crate::spaces::entry::CompareSpec;
-use crate::ws::*;
 use super::build::RunRow;
 use log_core::compare::{Comparison, Side, Summary};
 use nsh_core::prelude::*;

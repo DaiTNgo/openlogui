@@ -3,7 +3,6 @@
 use crate::formats;
 use crate::kit::*;
 use crate::settings::prefs::{Prefs, SetPage};
-use crate::ws::*;
 use log_core::keymap::{Command, Keymap};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;

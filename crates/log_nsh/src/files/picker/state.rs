@@ -2,7 +2,6 @@
 
 use log_core::device::SignIn;
 use crate::kit::*;
-use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::path::PathBuf;
