@@ -14,6 +14,8 @@
 use crate::device::{Follow, LogcatSpec};
 use crate::kit::*;
 use crate::tokens::c;
+use nsh_base::theme;
+use crate::tokens;
 use crate::state::*;
 use log_core::adb::advanced::{LogcatAdvanced, LogcatLayout, LogcatShape, LogcatTime, unsupported_message, unsupported_words};
 use log_core::remote::PresetFields;
@@ -241,8 +243,8 @@ fn text_field(value: Signal<String>, label: &'static str, hint: &'static str, id
         .px_2()
         .rounded_md()
         .border_1()
-        .border_color(rgb(c!(LINE)))
-        .bg(rgb(c!(BG)))
+        .border_color(theme().border)
+        .bg(theme().background)
         .font_family(crate::kit::mono_family())
         .text_xs()
         .placeholder(hint)
@@ -261,7 +263,7 @@ fn arow(label: &'static str, control: impl IntoElement) -> View {
         .flex_row()
         .items_start()
         .min_h(px(size::SMALL_BAR_H))
-        .child(ui(label).w(px(LABEL_W)).flex_none().h(px(size::SMALL_BAR_H)).text_xs().text_color(rgb(c!(MUTED))))
+        .child(ui(label).w(px(LABEL_W)).flex_none().h(px(size::SMALL_BAR_H)).text_xs().text_color(theme().muted_foreground))
         .child(view().flex_1().min_w(px(0.0)).child(control))
 }
 
@@ -307,9 +309,9 @@ pub fn part(adv: AdvState, id: &str, reads: Reads, runs: impl Fn(&LogcatAdvanced
                 adv.open.update(|o| *o = !*o);
                 ch();
             })
-            .child(icon(if open { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_SM).text_color(rgb(c!(MUTED))))
-            .child(ui("Advanced…").text_xs().text_color(rgb(c!(MUTED))))
-            .child(mono(folded).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(c!(FAINT))))
+            .child(icon(if open { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_SM).text_color(theme().muted_foreground))
+            .child(ui("Advanced…").text_xs().text_color(theme().muted_foreground))
+            .child(mono(folded).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(tokens::app("faint")))
     });
     let rid = id.clone();
     let rest = dynamic(move || {
@@ -393,7 +395,7 @@ fn body(adv: AdvState, id: Rc<str>, reads: Reads, runs: Rc<dyn Fn(&LogcatAdvance
     });
     let runs_row = dynamic(move || {
         let a = adv.get();
-        view().child(text(runs(&a)).font_family(crate::kit::mono_family()).text_xs().text_color(rgb(c!(FG2))).test_id(&format!("{rr}-runs")))
+        view().child(text(runs(&a)).font_family(crate::kit::mono_family()).text_xs().text_color(tokens::app("fg-2")).test_id(&format!("{rr}-runs")))
     });
 
     view()

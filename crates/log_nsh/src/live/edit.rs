@@ -22,6 +22,8 @@ use crate::device::{self, FileEntry, Follow};
 use crate::devices::Conn;
 use crate::kit::*;
 use crate::tokens::c;
+use nsh_base::theme;
+use crate::tokens;
 use crate::picker::{Recent, Verb};
 use crate::picker_ui::{Since, go_button, orow, seg};
 use crate::saved::SourceSpec;
@@ -717,7 +719,7 @@ pub fn set_glob_stopped(w: Ws, id: u64, g: &GlobSpec, stopped: bool) {
 
 /// A mono field of the dialog, `w_px` wide.
 fn field(w_px: f32, label: &'static str, id: &'static str) -> nsh_core::element::Input {
-    input().w(px(w_px)).h(px(size::BTN)).px_1p5().rounded_md().border_1().border_color(rgb(c!(LINE))).font_family(crate::kit::mono_family()).text_xs().label(label).test_id(id)
+    input().w(px(w_px)).h(px(size::BTN)).px_1p5().rounded_md().border_1().border_color(theme().border).font_family(crate::kit::mono_family()).text_xs().label(label).test_id(id)
 }
 
 /// A chip per Device whose files can be followed; the one typed is chosen.
@@ -837,8 +839,8 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .gap_2p5()
             .test_id("live-edit")
             .on_press(|| {})
-            .child(ui(title).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(rgb(c!(FG))))
-            .child(mono(was).truncate().text_xs().text_color(rgb(c!(FAINT))).test_id("live-edit-was"))
+            .child(ui(title).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
+            .child(mono(was).truncate().text_xs().text_color(tokens::app("faint")).test_id("live-edit-was"))
             .child(orow("Device", device_chips(w)));
         if glob {
             card = card

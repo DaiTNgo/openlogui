@@ -8,6 +8,8 @@
 use crate::colors;
 use crate::file::spans_of;
 use crate::tokens::c;
+use nsh_base::theme;
+use crate::tokens;
 use nsh_core::element::{ImageSrc, svg};
 use nsh_core::prelude::*;
 use std::rc::Rc;
@@ -305,7 +307,7 @@ pub(crate) fn no_ground() -> Rgba {
 
 /// `ACCENT_SOFT` when `on`, and [`no_ground`] when off.
 pub(crate) fn soft_ground(on: bool) -> Rgba {
-    if on { rgb(c!(ACCENT_SOFT)) } else { no_ground() }
+    if on { tokens::app("primary-soft") } else { no_ground() }
 }
 
 // ----- small builders -------------------------------------------------------
@@ -339,7 +341,7 @@ pub(crate) fn cap(s: impl IntoReactive<SharedString>) -> Text {
         .font_family(SANS)
         .text_xs()
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(rgb(c!(MUTED)))
+        .text_color(theme().muted_foreground)
         .whitespace_nowrap()
 }
 
@@ -351,7 +353,7 @@ pub(crate) fn section_cap(title: impl IntoReactive<SharedString>) -> Text {
 
 /// A 1 px vertical separator of the bars.
 pub(crate) fn vsep() -> View {
-    view().w(px(1.0)).h(px(size::SEP_H)).mx_1p5().bg(rgb(c!(SEP)))
+    view().w(px(1.0)).h(px(size::SEP_H)).mx_1p5().bg(tokens::app("sep"))
 }
 
 pub(crate) fn spacer() -> View {
@@ -411,7 +413,7 @@ pub(crate) fn checkbox(ticked: bool, size: f32, color: u32, mark: &'static str) 
         .bg(rgb(if ticked { color } else { c!(BG) }))
         .items_center()
         .justify_center()
-        .child(icon(mark, (size - sp::XS).max(0.0)).text_color(rgb(c!(BG))).opacity(if ticked { 1.0 } else { 0.0 }))
+        .child(icon(mark, (size - sp::XS).max(0.0)).text_color(theme().background).opacity(if ticked { 1.0 } else { 0.0 }))
 }
 
 /// A switch of the Columns and Settings panels.
@@ -431,7 +433,7 @@ pub(crate) fn switch(on: bool) -> View {
                 .w(px(size::SWITCH_THUMB))
                 .h(px(size::SWITCH_THUMB))
                 .rounded_full()
-                .bg(rgb(c!(BG))),
+                .bg(theme().background),
         )
 }
 
@@ -465,7 +467,7 @@ pub(crate) fn spaced(n: usize) -> String {
 
 /// Text with Syntax Color: stretches of it in the color of their token.
 pub(crate) fn colored(line: &str, size: f32) -> Text {
-    let mut out = mono("").text_size(px(size)).text_color(rgb(c!(SYN_TEXT)));
+    let mut out = mono("").text_size(px(size)).text_color(tokens::app("syn-text"));
     let mut at = 0usize;
     for s in spans_of(line) {
         if s.start > at {
@@ -643,7 +645,7 @@ pub(crate) fn text_btn(label: impl IntoReactive<SharedString>, id: impl AsRef<st
         .rounded_md()
         .test_id(id.as_ref())
         .on_press(press)
-        .child(ui(label).text_xs().text_color(rgb(c!(ACCENT))))
+        .child(ui(label).text_xs().text_color(theme().primary))
 }
 
 // ----- repeated controls (tickets 03, 04, 25) --------------------------------
@@ -709,9 +711,9 @@ pub(crate) fn small_bar(top_border: bool) -> View {
         .flex_row()
         .items_center()
         .px_2()
-        .bg(rgb(c!(DOCK)));
+        .bg(theme().sidebar);
     let v = if top_border { v.border_t(px(1.0)) } else { v.border_b(px(1.0)) };
-    v.border_color(rgb(c!(LINE)))
+    v.border_color(theme().border)
 }
 
 /// A 26 pt list row across docks, menus and rule lists: `ACCENT_SOFT`
@@ -841,7 +843,7 @@ pub(crate) fn field_box(focused: bool) -> View {
         .rounded_lg()
         .border_1()
         .border_color(rgb(if focused { c!(ACCENT_RING) } else { c!(LINE) }))
-        .bg(rgb(c!(BG)))
+        .bg(theme().background)
 }
 
 /// Reactive variant of [`field_box`], updating border color without rebuilding child inputs.
@@ -856,7 +858,7 @@ pub(crate) fn field_box_on(focused: impl Fn() -> bool + 'static) -> View {
         .rounded_lg()
         .border_1()
         .border_color(move || rgb(if focused() { c!(ACCENT_RING) } else { c!(LINE) }))
-        .bg(rgb(c!(BG)))
+        .bg(theme().background)
 }
 
 /// A compact rounded-full pill count badge (`rounded_full`, `px_1p5()`, `text_xs()`).
@@ -870,8 +872,8 @@ pub(crate) fn pill_badge(text_: impl IntoReactive<SharedString>) -> View {
         .justify_center()
         .px_1p5()
         .rounded_full()
-        .bg(rgb(c!(CHROME)))
-        .child(mono(text_).text_xs().text_color(rgb(c!(MUTED))))
+        .bg(theme().muted)
+        .child(mono(text_).text_xs().text_color(theme().muted_foreground))
 }
 
 /// A compact status or tag chip (`rounded_md`, `px_1p5()`, `text_xs()`) in `fg` on `bg`.
@@ -901,9 +903,9 @@ pub(crate) fn key_cap(keys: impl IntoReactive<SharedString>) -> View {
         .py(px(1.0))
         .rounded_sm()
         .border_1()
-        .border_color(rgb(c!(LINE)))
-        .bg(rgb(c!(DOCK)))
-        .child(mono(keys).text_xs().text_color(rgb(c!(MUTED))))
+        .border_color(theme().border)
+        .bg(theme().sidebar)
+        .child(mono(keys).text_xs().text_color(theme().muted_foreground))
 }
 
 /// A modal dialog, card or floating menu surface (`rounded_lg`, 1 pt `SEP` border on `BG`).
@@ -913,8 +915,8 @@ pub(crate) fn dialog_surface(width: f32) -> View {
         .w(px(width))
         .rounded_lg()
         .border_1()
-        .border_color(rgb(c!(SEP)))
-        .bg(rgb(c!(BG)))
+        .border_color(tokens::app("sep"))
+        .bg(theme().background)
 }
 
 /// A segmented choice holder (`CHROME` track with `sp::XXS` padding and gap).
@@ -925,7 +927,7 @@ pub(crate) fn segment_bar() -> View {
         .p_0p5()
         .gap_0p5()
         .rounded_md()
-        .bg(rgb(c!(CHROME)))
+        .bg(theme().muted)
 }
 
 /// One segment inside [`segment_bar`]: `BG` ground and `FG` text
@@ -949,7 +951,7 @@ pub(crate) fn segment_btn(
         .px_2p5()
         .rounded_sm()
         .cursor_pointer()
-        .bg(move || if on_bg() { rgb(c!(BG)) } else { no_ground() })
+        .bg(move || if on_bg() { theme().background } else { no_ground() })
         .test_id(id.as_ref())
         .on_press(press)
         .child(
@@ -989,7 +991,7 @@ mod tests {
         crate::probe::use_theme(&log_core::zed_theme::LOG_NSH_LIGHT);
         assert_eq!(u32::from(no_ground()), 0);
         assert_eq!(soft_ground(false), no_ground());
-        assert_eq!(soft_ground(true), rgb(c!(ACCENT_SOFT)));
+        assert_eq!(soft_ground(true), tokens::app("primary-soft"));
 
         let thumb = bars::thumb_class();
         assert!(thumb.contains("/30") && thumb.contains("hover:") && thumb.contains("/50") && thumb.contains("/65"));

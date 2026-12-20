@@ -9,6 +9,8 @@ use crate::device::{AdbHost, Device, Follow, Kind, LogcatSpec, Store};
 use crate::devices::Conn;
 use crate::kit::*;
 use crate::tokens::c;
+use nsh_base::theme;
+use crate::tokens;
 use crate::state::*;
 use log_core::adb::advanced::LogcatAdvanced;
 use log_core::adb::{DeviceState, Found};
@@ -289,9 +291,9 @@ fn part_of(w: Ws, on: &AdbHost) -> View {
                 .h(px(size::FIELD_H))
                 .opacity(alpha::DIM)
                 .test_id(&format!("pk-android-saved-{}", d.name))
-                .child(icon(crate::devices::dock::kind_icon(Kind::Adb), size::ICON).text_color(rgb(c!(HINT))))
-                .child(mono(d.name.clone()).text_xs().text_color(rgb(c!(FG))))
-                .child(ui("not plugged in").text_xs().text_color(rgb(c!(FAINT)))),
+                .child(icon(crate::devices::dock::kind_icon(Kind::Adb), size::ICON).text_color(tokens::app("hint")))
+                .child(mono(d.name.clone()).text_xs().text_color(theme().foreground))
+                .child(ui("not plugged in").text_xs().text_color(tokens::app("faint"))),
         );
     }
     v
@@ -332,7 +334,7 @@ fn kernel_tick(w: Ws, serial: &str) -> View {
             let s = serial.to_string();
             move || checkbox(a.kernel.with(|k| k.contains(&s)), size::ICON, c!(ACCENT), ic::CHECK)
         }))
-        .child(mono("kernel").text_xs().text_color(rgb(c!(FG2))))
+        .child(mono("kernel").text_xs().text_color(tokens::app("fg-2")))
 }
 
 /// One device adb sees: model, how it is reached, its state, the App, Follow logcat.
@@ -359,8 +361,8 @@ fn row(w: Ws, f: Found, saved: &[Device], on: &AdbHost) -> View {
             .px_1p5()
             .rounded_md()
             .border_1()
-            .border_color(rgb(c!(LINE)))
-            .bg(rgb(c!(BG)))
+            .border_color(theme().border)
+            .bg(theme().background)
             .font_family(crate::kit::mono_family())
             .text_xs()
             .placeholder("Every app")
@@ -428,10 +430,10 @@ fn row(w: Ws, f: Found, saved: &[Device], on: &AdbHost) -> View {
         let (steps, error) = w.dev.rt_with(&n, |rt| (rt.steps.clone(), rt.error.clone()));
         let mut col = view().px_3p5().pb_1().gap_0p5().test_id(&format!("pk-android-steps-{n}"));
         if let Some(last) = steps.last() {
-            col = col.child(mono(last.clone()).text_xs().text_color(rgb(c!(HINT))));
+            col = col.child(mono(last.clone()).text_xs().text_color(tokens::app("hint")));
         }
         if !error.is_empty() {
-            col = col.child(mono(error).text_xs().text_color(rgb(c!(ERROR))));
+            col = col.child(mono(error).text_xs().text_color(theme().destructive));
         }
         col
     });
@@ -444,9 +446,9 @@ fn row(w: Ws, f: Found, saved: &[Device], on: &AdbHost) -> View {
                 .px_3p5()
                 .h(px(size::FIELD_H))
                 .test_id(&format!("pk-android-{serial}"))
-                .child(icon(crate::devices::dock::kind_icon(Kind::Adb), size::ICON).text_color(rgb(c!(HINT))))
-                .child(ui(f.display_model()).text_xs().text_color(rgb(c!(FG))))
-                .child(mono(state).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(c!(FAINT))))
+                .child(icon(crate::devices::dock::kind_icon(Kind::Adb), size::ICON).text_color(tokens::app("hint")))
+                .child(ui(f.display_model()).text_xs().text_color(theme().foreground))
+                .child(mono(state).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(tokens::app("faint")))
                 .child(field)
                 .child(kernel_tick(w, &serial))
                 .child(follow),

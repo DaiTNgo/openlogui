@@ -163,6 +163,7 @@ pub use crate::state::{Cols, SharedSpace};
 
 use crate::kit::size;
 use crate::tokens::{c, cr};
+use nsh_base::theme;
 use crate::state::Ws;
 use nsh_core::desktop::{TitleBarOptions, TitleBarStyle, WindowAttributes};
 use nsh_core::element::desktop::window as app_window;
@@ -310,7 +311,7 @@ pub fn App() -> impl IntoElement {
                                 view()
                                     .h_full()
                                     .flex_none()
-                                    .child(view().h(px(size::COL_HEADER_H)).flex_none().bg(rgb(c!(DOCK))).border_b(px(1.0)).border_color(rgb(c!(LINE))))
+                                    .child(view().h(px(size::COL_HEADER_H)).flex_none().bg(theme().sidebar).border_b(px(1.0)).border_color(theme().border))
                                     .child(ruler_lens::Lens::new().attach(w, view().flex_1().min_h(px(0.0)).relative().child(grid::ruler(w)).child(grid::bar(w.list, nsh_core::geometry::Axis::Vertical, "vbar", "Scroll lines")).child(grid::ruler_marker_hits(w)))),
                             ),
                     )
@@ -339,8 +340,8 @@ pub fn App() -> impl IntoElement {
         view()
             .flex_1()
             .relative()
-            .bg(rgb(c!(BG)))
-            .text_color(rgb(c!(FG)))
+            .bg(theme().background)
+            .text_color(theme().foreground)
             .child(title::title(w))
             .child(
                 view()
@@ -389,7 +390,7 @@ pub fn App() -> impl IntoElement {
             .flex_1()
             .relative()
             // The text of the overlays outside `main` (the Command Palette, the theme list).
-            .text_color(move || rgb(cr!(FG)))
+            .text_color(move || theme().foreground)
             .child(dynamic(move || {
                 // `set_tokens` or an appearance flip rebuilds the window; a Data Font change has its own signal.
                 w.theme.font_generation.get();

@@ -9,6 +9,8 @@ use super::*;
 use crate::bookmarks::{LIST_NAME_MAX, cancel_rename, close_list, commit_rename, list_name, new_list, open_list, start_rename};
 use crate::kit::*;
 use crate::tokens::{c, cr};
+use nsh_base::theme;
+use crate::tokens;
 use nsh_core::element::desktop::{popup_menu_at, window as app_window};
 use nsh_core::{Cursor, TouchEvent};
 use std::rc::Rc;
@@ -39,7 +41,7 @@ fn list_label(w: Ws, n: u32, open: bool, lit: impl Fn() -> bool + Copy + 'static
                 .px_1()
                 .rounded_sm()
                 .border_1()
-                .border_color(rgb(c!(ACCENT_BORDER)))
+                .border_color(tokens::app("primary-border"))
                 .text_xs()
                 .label("List name")
                 .drag_value(DragValue::new(NoDrag))
@@ -107,7 +109,7 @@ fn btn(w: Ws, path: &'static str, label: impl Into<SharedString>, id: String, pr
         .label(label.into())
         .test_id(&id)
         .on_press(move |e: &PressEvent| press(w, e.page_position))
-        .child(icon(path, size::ICON_SM).text_color(rgb(c!(MUTED))))
+        .child(icon(path, size::ICON_SM).text_color(theme().muted_foreground))
 }
 
 /// The place icon of group `k` in the Bottom View: it opens the places
@@ -119,7 +121,7 @@ fn place_btn(w: Ws, k: FpTab) -> View {
         .label(PLACE_TIP)
         .test_id(&id)
         .on_press(move |e: &PressEvent| place_menu(w, k, e.page_position))
-        .child(icon(PLACE_ICON, size::ICON_SM).text_color(rgb(c!(MUTED))))
+        .child(icon(PLACE_ICON, size::ICON_SM).text_color(theme().muted_foreground))
 }
 
 /// The native drag preview follows the pointer without a window-wide touch
@@ -131,12 +133,12 @@ fn drag_preview(k: FpTab) -> View {
         .items_center()
         .px_2()
         .py_1()
-        .bg(rgb(c!(BG)))
+        .bg(theme().background)
         .border_1()
-        .border_color(rgb(c!(ACCENT)))
+        .border_color(theme().primary)
         .rounded_sm()
         .opacity(0.95)
-        .child(ui(name_of(k)).text_color(rgb(c!(FG))).font_weight(FontWeight::SEMIBOLD))
+        .child(ui(name_of(k)).text_color(theme().foreground).font_weight(FontWeight::SEMIBOLD))
 }
 
 const SPLIT_ICON: &str = "M2 3h12v10H2z M8 3v10";
@@ -217,7 +219,7 @@ const CLOSE_GLYPH: f32 = 9.0;
 
 /// The strip a group's box sits on: its boxes stand on its bottom line.
 fn strip() -> View {
-    view().h(px(ROW_H)).flex_none().flex_row().items_end().gap_2().px_2().bg(rgb(c!(DOCK))).border_b(px(1.0)).border_color(rgb(c!(LINE)))
+    view().h(px(ROW_H)).flex_none().flex_row().items_end().gap_2().px_2().bg(theme().sidebar).border_b(px(1.0)).border_color(theme().border)
 }
 
 /// The box of group `k` in a strip, square-cornered: its tabs side by
@@ -235,8 +237,8 @@ fn group_box(w: Ws, k: FpTab, tabs: Vec<View>, acts: Option<Rc<dyn Fn() -> View>
         .border_t(px(1.0))
         .border_l(px(1.0))
         .border_r(px(1.0))
-        .border_color(rgb(c!(LINE)))
-        .bg(rgb(c!(DOCK)))
+        .border_color(theme().border)
+        .bg(theme().sidebar)
         // Slid along the tab row while a drag there shows a new order (read here only: nothing is built again).
         .left(move || px(w.bottom.rail_dx.with(|a| a[idx(k)])))
         // Dimmed while held up or dragged: it stays where it is until the drop.
@@ -265,7 +267,7 @@ fn group_box(w: Ws, k: FpTab, tabs: Vec<View>, acts: Option<Rc<dyn Fn() -> View>
 /// The rule between two tabs of a box, and before its buttons: as tall as
 /// the box and of its edge's color, so a box reads as cells.
 fn rule() -> View {
-    view().w(px(1.0)).flex_none().bg(rgb(c!(LINE)))
+    view().w(px(1.0)).flex_none().bg(theme().border)
 }
 
 /// A tab of the row: its name, × on hover when its group has two tabs or more.
@@ -322,7 +324,7 @@ fn tab_of(label: impl IntoElement + 'static, id: String, open: bool, lit: impl F
     };
     // The open tab: the ground of what it shows, over the strip's line. Another: a
     // shade darker under the pointer (lighter on a dark Theme), square like the tab.
-    t = if open { t.bg(rgb(c!(BG))).mb(px(-1.0)) } else { t.hover(|s| s.bg(rgb(colors::hovered(c!(DOCK))))) }; // token-ok: -1 lays the open tab over the strip's 1 pt line
+    t = if open { t.bg(theme().background).mb(px(-1.0)) } else { t.hover(|s| s.bg(rgb(colors::hovered(c!(DOCK))))) }; // token-ok: -1 lays the open tab over the strip's 1 pt line
     if let Some((cid, f)) = close {
         // Its room is kept while hidden: the pointer coming on never shifts the row.
         let f = Rc::new(f);
@@ -341,7 +343,7 @@ fn tab_of(label: impl IntoElement + 'static, id: String, open: bool, lit: impl F
                 .test_id(&cid)
                 .drag_value(DragValue::new(NoDrag))
                 .on_press(move || f())
-                .child(icon(ic::CLOSE, CLOSE_GLYPH).text_color(rgb(c!(MUTED))))
+                .child(icon(ic::CLOSE, CLOSE_GLYPH).text_color(theme().muted_foreground))
         })));
     }
     t
@@ -352,7 +354,7 @@ fn tab_of(label: impl IntoElement + 'static, id: String, open: bool, lit: impl F
 /// more (no key closes a Focus Tab: ⌘W is the Log Space's tab).
 fn focus_tab(w: Ws, i: usize, number: u32, count: usize, open: bool, lit: impl Fn() -> bool + Copy + 'static) -> View {
     let funnel = when(move || crate::focus_pane::narrows(w, i), move || {
-        view().label("Find Filter is on").test_id(&format!("focus-tab-{number}-funnel")).child(icon(ic::FILTER, size::ICON_XS).text_color(rgb(c!(ACCENT))))
+        view().label("Find Filter is on").test_id(&format!("focus-tab-{number}-funnel")).child(icon(ic::FILTER, size::ICON_XS).text_color(theme().primary))
     });
     let close: Close = Some((count > 1).then(|| (format!("focus-tab-{number}-close"), Box::new(move || crate::focus_pane::close_tab(w, i)) as Box<dyn Fn()>)));
     let name = tab_text(ui(crate::focus_pane::tab_name(number)), open, lit);
@@ -445,12 +447,12 @@ fn tab_row(w: Ws, c: usize, first: bool) -> View {
                                 .gap_1p5()
                                 .rounded_md()
                                 .border(px(1.0))
-                                .border_color(rgb(c!(LINE)))
+                                .border_color(theme().border)
                                 .label("In a window of its own — click to bring it back")
                                 .test_id(&format!("bv-chip-{}", id_of(k)))
                                 .on_press(move || move_to(w, k, MoveTo::First))
-                                .child(icon(DOCK_ICON, size::ICON_SM).text_color(rgb(c!(MUTED))))
-                                .child(ui(format!("{} · own window", name_of(k))).text_xs().text_color(rgb(c!(MUTED)))),
+                                .child(icon(DOCK_ICON, size::ICON_SM).text_color(theme().muted_foreground))
+                                .child(ui(format!("{} · own window", name_of(k))).text_xs().text_color(theme().muted_foreground)),
                         );
                     }
                 }
@@ -545,9 +547,9 @@ fn terminal_note(w: Ws) -> View {
         .ml_1p5()
         .label("Lines a command causes show in this Log Space, in the view above")
         .test_id("term-note")
-        .child(ui("Lines it causes in").text_xs().text_color(rgb(c!(FAINT))))
-        .child(ui(move || SharedString::from(w.space_name())).truncate().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(cr!(FG2))))
-        .child(ui("show in the view above").truncate().text_xs().text_color(rgb(c!(FAINT))))
+        .child(ui("Lines it causes in").text_xs().text_color(tokens::app("faint")))
+        .child(ui(move || SharedString::from(w.space_name())).truncate().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(tokens::app("fg-2")))
+        .child(ui("show in the view above").truncate().text_xs().text_color(tokens::app("faint")))
 }
 
 /// The first size of a part's own window: one of a kind, room for a
@@ -561,8 +563,8 @@ const GAP: f32 = sp::SM;
 /// A column of the Bottom View on the ground of what it shows; an island
 /// (edged, rounded) while `split`, there being two columns or more.
 fn island(split: bool) -> View {
-    let v = view().flex_col().bg(rgb(c!(BG))).overflow_hidden();
-    if split { v.border_1().border_color(rgb(c!(LINE))).rounded_lg() } else { v }
+    let v = view().flex_col().bg(theme().background).overflow_hidden();
+    if split { v.border_1().border_color(theme().border).rounded_lg() } else { v }
 }
 
 /// The Bottom View: its top edge resizes it; its columns side by side, each
@@ -581,7 +583,7 @@ pub fn bottom_view(w: Ws) -> impl IntoElement {
             .bg(move || rgb(if split.get() { cr!(WELL) } else { cr!(BG) }))
             .p(move || px(if split.get() { GAP } else { 0.0 }))
             .border_t(px(1.0))
-            .border_color(rgb(c!(LINE)))
+            .border_color(theme().border)
             .flex_col()
             .test_id("focus")
             .element_ref(&w.bottom.view_ref)
@@ -664,7 +666,7 @@ fn drop_zone(w: Ws) -> (impl IntoElement, impl IntoElement) {
                 .w(at(zone, |r| r.w))
                 .h(at(zone, |r| r.h))
                 .border(px(2.0))
-                .border_color(rgb(c!(ACCENT)))
+                .border_color(theme().primary)
                 .rounded_lg()
                 .bg(rgba((c!(ACCENT) << 8) | 0x22))
                 .items_center()
@@ -677,9 +679,9 @@ fn drop_zone(w: Ws) -> (impl IntoElement, impl IntoElement) {
                         .px_2p5()
                         .py_1()
                         .rounded_full()
-                        .bg(rgb(c!(ACCENT)))
+                        .bg(theme().primary)
                         .test_id("bv-drop-label")
-                        .child(ui(move || SharedString::from(label.get())).font_weight(FontWeight::SEMIBOLD).text_color(rgb(cr!(BG))))
+                        .child(ui(move || SharedString::from(label.get())).font_weight(FontWeight::SEMIBOLD).text_color(theme().background))
                 }))
     });
     let insert = when(move || line.with(|z| z.is_some()), move || {
@@ -690,7 +692,7 @@ fn drop_zone(w: Ws) -> (impl IntoElement, impl IntoElement) {
                 .w(at(line, |r| r.w))
                 .h(at(line, |r| r.h))
                 .rounded_xs()
-                .bg(rgb(c!(ACCENT)))
+                .bg(theme().primary)
                 .pointer_events(PointerEvents::None)
                 .test_id("bv-drop-line")
     });
@@ -737,7 +739,7 @@ fn lift_layers(w: Ws) -> (impl IntoElement, impl IntoElement, impl IntoElement) 
                             .h(px((r.h - 4.0).max(0.0)))
                             .border(px(1.0))
                             .border_dashed()
-                            .border_color(rgb(c!(LINE)))
+                            .border_color(theme().border)
                             .rounded_lg()
                             .pointer_events(PointerEvents::None)
                             .test_id(&format!("bv-edge-{c}-{side}")),
@@ -776,12 +778,12 @@ pub fn windows(w: Ws) -> impl IntoElement {
                     view().flex_1().child(dynamic(move || {
                         crate::tokens::track();
                         untracked(move || {
-                            let v = view().flex_1().bg(rgb(c!(BG))).text_color(rgb(c!(FG))).test_id(&format!("window-{}", id_of(k)));
+                            let v = view().flex_1().bg(theme().background).text_color(theme().foreground).test_id(&format!("window-{}", id_of(k)));
                             if !matches!(k, FpTab::Terminal | FpTab::Otel) {
                                 return v.child(head(w, k)).child(body(w, k));
                             }
                             v.child(when(move || present(w, k), move || view().flex_1().min_h(px(0.0)).child(head(w, k)).child(body(w, k))))
-                                .child(when(move || !present(w, k), move || ui(absent_text(k)).p_4().text_color(rgb(cr!(FAINT))).test_id(&format!("window-{}-none", id_of(k)))))
+                                .child(when(move || !present(w, k), move || ui(absent_text(k)).p_4().text_color(tokens::app("faint")).test_id(&format!("window-{}-none", id_of(k)))))
                         })
                     }))
                 }),

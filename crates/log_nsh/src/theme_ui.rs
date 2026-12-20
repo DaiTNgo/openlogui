@@ -21,6 +21,8 @@ use crate::cmd_args::{Arg, ArgKind};
 use crate::cmd_ctx::Ctx;
 use crate::kit::*;
 use crate::tokens::{c, cr};
+use nsh_base::theme;
+use crate::tokens;
 use crate::state::*;
 use serde_json::{Value, json};
 use log_core::zed_theme::{Appearances, Catalog, DEFAULT_THEME, Family, ThemeSource, Tokens as Zed};
@@ -364,7 +366,7 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
             crate::tokens::track();
             let mut v = view().p_1().test_id("theme-list");
             if rows.is_empty() {
-                return v.child(ui(format!("No theme matches “{}”.", t.q.get().trim())).p_3().text_color(rgb(c!(FG2))).test_id("theme-none"));
+                return v.child(ui(format!("No theme matches “{}”.", t.q.get().trim())).p_3().text_color(tokens::app("fg-2")).test_id("theme-none"));
             }
             for (k, it) in rows.into_iter().enumerate() {
                 let on_row = move || t.sel.get() == k;
@@ -390,8 +392,8 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
                             t.open.set(false);
                         })
                         .child(ui(it.name).flex_1().min_w(px(0.0)).truncate().text_sm())
-                        .child(ui(it.note).text_xs().text_color(rgb(c!(FAINT))))
-                        .child(ui(it.from).text_xs().text_color(rgb(c!(FAINT)))),
+                        .child(ui(it.note).text_xs().text_color(tokens::app("faint")))
+                        .child(ui(it.from).text_xs().text_color(tokens::app("faint"))),
                 );
             }
             v
@@ -468,8 +470,8 @@ pub fn control(w: Ws) -> View {
         .px_2p5()
         .rounded_md()
         .border_1()
-        .border_color(rgb(c!(LINE)))
-        .bg(rgb(c!(BG)))
+        .border_color(theme().border)
+        .bg(theme().background)
         .label("Theme")
         .test_id("set-theme")
         .on_press(move || open(w))
@@ -485,10 +487,10 @@ pub fn control(w: Ws) -> View {
                 })).unwrap_or(""))
             })
             .text_xs()
-            .text_color(rgb(c!(FAINT)))
+            .text_color(tokens::app("faint"))
             .test_id("set-theme-only"),
         )
-        .child(ui("▾").text_xs().text_color(rgb(c!(HINT))))
+        .child(ui("▾").text_xs().text_color(tokens::app("hint")))
 }
 
 /// Under the rows of Appearance: where to put themes, and the files that could not be read.
@@ -499,19 +501,19 @@ pub fn notes(w: Ws) -> View {
         ui(format!("Add a theme: put a Zed theme file (.json) in {}. It shows the next time the list opens.", user_dir().display()))
             .whitespace_normal()
             .text_xs()
-            .text_color(rgb(c!(HINT))),
+            .text_color(tokens::app("hint")),
     );
     let name = chosen(w);
     if resolve(&c, &name).is_none() {
-        v = v.child(ui(gone_note(&name)).whitespace_normal().text_xs().text_color(rgb(c!(WARN_TEXT))).test_id("theme-gone"));
+        v = v.child(ui(gone_note(&name)).whitespace_normal().text_xs().text_color(tokens::app("warn-text")).test_id("theme-gone"));
     }
     for (file, why) in &c.errors {
-        v = v.child(ui(format!("{file} could not be read: {why}")).whitespace_normal().text_xs().text_color(rgb(c!(ERROR))).test_id("theme-file-error"));
+        v = v.child(ui(format!("{file} could not be read: {why}")).whitespace_normal().text_xs().text_color(theme().destructive).test_id("theme-file-error"));
     }
     for (name, file) in &c.shadowed {
-        v = v.child(ui(format!("“{name}” in {file} is hidden by the built-in theme of the same name.")).whitespace_normal().text_xs().text_color(rgb(c!(WARN_TEXT))).test_id("theme-shadowed"));
+        v = v.child(ui(format!("“{name}” in {file} is hidden by the built-in theme of the same name.")).whitespace_normal().text_xs().text_color(tokens::app("warn-text")).test_id("theme-shadowed"));
     }
-    v.child(ui("Bundled themes from Zed (One, Ayu, Gruvbox) are under the MIT license of their authors.").text_xs().text_color(rgb(c!(FAINT))))
+    v.child(ui("Bundled themes from Zed (One, Ayu, Gruvbox) are under the MIT license of their authors.").text_xs().text_color(tokens::app("faint")))
 }
 
 #[cfg(test)]

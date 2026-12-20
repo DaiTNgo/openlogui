@@ -7,6 +7,8 @@ use super::logcat_advanced_ui::{self as adv_ui, AdvState, Reads};
 use crate::device::{Follow, LogcatSpec};
 use crate::kit::*;
 use crate::tokens::c;
+use nsh_base::theme;
+use crate::tokens;
 use crate::picker_ui::go_button;
 use crate::saved::SourceSpec;
 use crate::state::*;
@@ -170,7 +172,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                             });
                         })
                         .child(checkbox(on, size::ICON, c!(ACCENT), ic::CHECK))
-                        .child(mono(b).text_xs().text_color(rgb(c!(FG2)))),
+                        .child(mono(b).text_xs().text_color(tokens::app("fg-2"))),
                 );
             }
             row
@@ -194,12 +196,12 @@ pub fn overlay(w: Ws) -> impl IntoElement {
         let was = ed.was.clone();
         let foot = dynamic(move || {
             if let Some(why) = e.error.get() {
-                return view().child(ui(why).text_xs().text_color(rgb(c!(ERROR))).test_id("logcat-edit-error"));
+                return view().child(ui(why).text_xs().text_color(theme().destructive).test_id("logcat-edit-error"));
             }
             let new = spec_of(&e.buffers.get(), &e.app.get(), e.adv.get());
             // Apps set and a layout with no pid: the reason is said here (the field is greyed, its tooltip says it too).
             if let Some(why) = adv_ui::apps_need_pid(&new.advanced, &new.packages) {
-                return view().child(ui(why).text_xs().text_color(rgb(c!(ERROR))).test_id("logcat-edit-blocked"));
+                return view().child(ui(why).text_xs().text_color(theme().destructive).test_id("logcat-edit-blocked"));
             }
             let same = new == was;
             view().child(
@@ -215,8 +217,8 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .gap_2p5()
             .test_id("logcat-edit")
             .on_press(|| {})
-            .child(ui("Edit Logcat").text_sm().font_weight(FontWeight::SEMIBOLD).text_color(rgb(c!(FG))))
-            .child(mono(ed.was.name(&ed.device)).truncate().text_xs().text_color(rgb(c!(FAINT))).test_id("logcat-edit-was"))
+            .child(ui("Edit Logcat").text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
+            .child(mono(ed.was.name(&ed.device)).truncate().text_xs().text_color(tokens::app("faint")).test_id("logcat-edit-was"))
             .child(crate::picker_ui::orow("Buffers", ticks))
             .child(crate::picker_ui::orow("App", app))
             .child(advanced)

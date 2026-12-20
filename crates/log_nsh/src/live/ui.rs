@@ -9,6 +9,8 @@ use crate::actions::{Item, Target};
 use crate::device::Follow;
 use crate::kit::*;
 use crate::tokens::c;
+use nsh_base::theme;
+use crate::tokens;
 use crate::os_words::shown_device_here;
 use crate::state::*;
 use nsh_core::element::desktop::{popup_menu, MenuItem};
@@ -405,7 +407,7 @@ pub fn status_chips(w: Ws) -> View {
                 .child(
                     ui(text_)
                         .text_xs()
-                        .text_color(rgb(c!(FG2)))
+                        .text_color(tokens::app("fg-2"))
                         .test_id("live-state"),
                 )
         }))
@@ -459,12 +461,12 @@ pub fn follow_chip(w: Ws) -> View {
                 .px_1p5()
                 .py(px(1.0))
                 .rounded_md()
-                .bg(rgb(c!(OK_SOFT)))
+                .bg(tokens::app("ok-soft"))
                 .test_id("live-following")
                 .child(
                     ui("Following")
                         .text_xs()
-                        .text_color(rgb(c!(OK_TEXT))),
+                        .text_color(tokens::app("ok-text")),
                 )
         } else {
             row_btn()
@@ -481,7 +483,7 @@ pub fn follow_chip(w: Ws) -> View {
                         "Follow ↓".to_string()
                     })
                     .text_xs()
-                    .text_color(rgb(c!(ACCENT))),
+                    .text_color(theme().primary),
                 )
         };
         view().flex_row().items_center().child(vsep()).child(chip)
@@ -950,12 +952,12 @@ pub fn sign_in_overlay(w: Ws) -> impl IntoElement {
                 ui(format!("Connect to {name}"))
                     .text_sm()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(c!(FG))),
+                    .text_color(theme().foreground),
             )
             .child(
                 ui("This Log Space reads a file on this Device and cannot until you sign in.")
                     .text_xs()
-                    .text_color(rgb(c!(MUTED))),
+                    .text_color(theme().muted_foreground),
             )
             .child(crate::devices::tab::sign_in(w, name))
             .child(view().flex_row().child(spacer()).child(cancel));
