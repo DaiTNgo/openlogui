@@ -15,3 +15,8 @@ Each ask is a gap named in ADR-0047's exceptions table. Paths are under `nsh-bas
 
 ## 4. `DataTable`: per-cell spans
 - `data_table/mod.rs:439` `DataTableProps`, `data_table/data.rs` cells hold number/bool/text. Ask for a cell made of styled spans (Syntax Color, Value Colors), a selection mode of Lines (not rows/columns/cells; `DataTableEvent::SelectionChange`, `mod.rs:580`), and resize on release with a guide line (`ColumnResize` reports every step of a drag, `mod.rs:~615`).
+
+## 5. A hook to wrap `nsh_engine::logging`'s Logger
+- `nsh-engine-0.10.1/src/logging.rs`: `install(LogOptions)` makes the runners' rolling file + panic logger the process's logger, but `Logger` is `pub(crate)` and `install` calls `log::set_logger` itself, so an app that wants its own record sink (log_nsh keeps an in-memory ring that the MCP `app_logs` tool reads) cannot wrap it. `LogOptions::output` is called only for lines the filter lets through and gets no panics.
+- Ask: either `LogOptions::sink: Option<Box<dyn Fn(&Record) + Send + Sync>>` that also sees panic lines (or a public `Logger` that implements `log::Log` and a `write_panic`), or `install` returning the `&'static Logger` without setting it, so the app can wrap it.
+- Why: log_nsh now carries its own copy of the rolling file (`crates/log_nsh/src/mcp/logfile.rs`, same names, limits and line format as nsh's `app.log`, folder `config_dir()/logs`) and registers it with `nsh_core::log_file::set`. With the hook the copy can be deleted and the app can use `nsh_engine::logging::install` directly (nsh-engine is only a dev-dependency today).

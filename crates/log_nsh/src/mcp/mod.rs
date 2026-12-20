@@ -16,6 +16,7 @@ pub mod cmds;
 pub mod gate;
 pub mod groups;
 pub mod logbuf;
+pub mod logfile;
 pub mod rows;
 pub mod space;
 pub mod state;

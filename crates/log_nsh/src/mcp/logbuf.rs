@@ -10,9 +10,12 @@
 //! Lines logged anywhere in the app must never carry the content of the
 //! user's logs, passwords or tokens: names, paths and counts only.
 //!
+//! They also go to a rolling file in the config folder (`logfile`), the ones
+//! `RUST_LOG` lets through (`info` and above when unset).
+//!
 //! [`install`] also installs a panic hook ([`install_panic_hook`]): a panic
 //! on any thread becomes an `error` record with its message, source place,
-//! thread and a short backtrace of this app's own frames.
+//! thread and a short backtrace of this app's own frames; it is written to the file too.
 
 use std::collections::VecDeque;
 use std::sync::{Mutex, Once, OnceLock};
@@ -121,12 +124,18 @@ impl Log for Logger {
     }
 
     fn log(&self, r: &Record) {
-        if self.inner.matches(r) {
+        let matched = self.inner.matches(r);
+        if matched {
             self.inner.log(r);
         }
-        if kept(r.level(), r.target()) {
+        let keep = kept(r.level(), r.target());
+        if matched || keep {
             let message = r.args().to_string();
-            if let Ok(mut ring) = ring().lock() {
+            // The file gets what the filter lets through, as stderr does.
+            if matched {
+                super::logfile::write(r.level(), r.target(), &message);
+            }
+            if keep && let Ok(mut ring) = ring().lock() {
                 ring.push(now_ms(), r.level(), r.target(), message);
             }
         }
@@ -140,7 +149,10 @@ impl Log for Logger {
 /// Sets the app's logger; call once from `main` in place of
 /// `env_logger::init()`. Does nothing if a logger is already set.
 pub fn install() {
-    let inner = env_logger::Builder::from_default_env().build();
+    // The file lives in the app's config folder; nothing is written until
+    // the first record. `RUST_LOG` filters as before, `info` when unset.
+    super::logfile::open(super::logfile::dir());
+    let inner = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).build();
     // Let the app's `debug` records reach the wrapper even when `RUST_LOG`
     // is stricter; `env_logger` still filters what it prints.
     let max = inner.filter().max(LevelFilter::Debug);
@@ -180,8 +192,11 @@ pub fn install_panic_hook() {
             );
             // Never panic in the hook: a poisoned or busy ring loses the record.
             if let Ok(mut ring) = ring().try_lock() {
-                ring.push(now_ms(), Level::Error, PANIC_TARGET, text);
+                ring.push(now_ms(), Level::Error, PANIC_TARGET, text.clone());
             }
+            // The file too, whatever the filter: a packaged app's stderr
+            // is often nowhere.
+            super::logfile::write_panic(&text);
             previous(info);
         }));
     });
