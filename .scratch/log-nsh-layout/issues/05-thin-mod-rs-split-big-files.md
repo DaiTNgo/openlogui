@@ -43,3 +43,15 @@ Pure moves; private items became `pub(super)`; the parent re-exports each name e
 - `formats/editor/page.rs` (780), `formats/editor/telemetry.rs` (742): `formats/editor.rs` 2376 -> 866, re-exports both with `pub use`.
 - `spaces/store.rs` (186): saving and reading `spaces.json` out of `entry.rs` (2093 -> 1919, re-exported from `entry`).
 - `spaces/timeline/levels.rs` (88), `spaces/timeline/scan.rs` (199): `timeline.rs` 2437 -> 2160 (about 1,410 non-test).
+### Session `layout-05-small-features` (from `layout-04`): terminal, marks, otel, search, diagnostics
+
+One commit per folder; code only, no cargo run (compile not checked). Method: a script moved line ranges (pure moves, no renames), kept doc comments and tests with their code, gave every new file its own `use` lines (names it mentions), `use super::{..}` for siblings' items, and raised items to `pub(super)` only where another new file of the folder uses them. Each `mod.rs` keeps the charter, `mod` lines, `pub use <file>::*`.
+
+New files (`crates/log_nsh/src/`), lines:
+- `terminal/`: `state.rs` 434 (+ tests), `cmds.rs` 346, `actions.rs` 362, `console.rs` 717; `mod.rs` 73.
+- `marks/`: `model.rs` 177, `state.rs` 140, `actions.rs` 324, `selection.rs` 140, `markers.rs` 739 (+ tests), `markdown.rs` 137; `mod.rs` 32.
+- `otel/`: `reader.rs` 409, `model.rs` 339, `snapshot.rs` 161, `assembler.rs` 132; `mod.rs` 93 (entry fns `row_of`, `src_of`, `model_for`, `forget`). `traces.rs` 1378 (1,130 non-test) + `traces/layout.rs` 410 (pure texts, Folds, bar and width math).
+- `search/`: `model.rs` 167, `scan.rs` 316 (+ tests), `actions.rs` 235, `paint.rs` 160; `mod.rs` 36.
+- `diagnostics/`: `report.rs` 509 (+ tests), `save.rs` 194; `mod.rs` 32.
+
+Risks: (1) test paths changed (`terminal::state::tests`, `marks::markers::tests`, `search::scan::tests`, `diagnostics::report::tests`); (2) glob re-exports of `pub(super)` items, and a sibling import that a local binding shadows, may give unused-import warnings; (3) a private item used in a way the name search missed (macro bodies, `Self::` consts) would need `pub(super)`; (4) `marks::FpTab` re-export moved with `marks/state.rs`; (5) `traces.rs` is a file with a child dir `traces/` (no `traces/mod.rs`).
