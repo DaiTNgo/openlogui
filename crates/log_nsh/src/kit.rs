@@ -70,17 +70,25 @@ pub(crate) const MONO: &str = "IBM Plex Mono, Menlo, Consolas, monospace";
 /// The UI font: IBM Plex Sans, built in (`fonts`).
 pub(crate) const SANS: &str = "IBM Plex Sans, system-ui";
 
-/// The UI font as the Theme sets it (`font-sans` of its `theme` block; the built-in files hold [`SANS`]).
-/// Engine thread (it reads `theme()`). [`SANS`] stands in only for a Theme that sets none, so text keeps
-/// the built-in font instead of falling to the system's.
+/// The UI font as the Theme sets it (`font-sans` of its `theme` block). nsh keeps only the first family of
+/// the list a file writes, so the built-in `IBM Plex Sans` is put back with its fallback ([`SANS`]); another
+/// family gets `system-ui` behind it. A Theme that sets none gets [`SANS`]. Engine thread (it reads `theme()`).
 pub(crate) fn sans() -> SharedString {
-    theme().font_sans.clone().unwrap_or_else(|| SharedString::from(SANS))
+    stack(theme().font_sans.as_deref(), SANS, "system-ui")
 }
 
-/// The data font stack as the Theme sets it (`font-mono`; the built-in files hold [`MONO`]). Engine thread.
-/// The log rows and the monospace text the user's Data Font changes go through [`mono_family`], not this.
+/// The data font stack as the Theme sets it (`font-mono`), the same way ([`MONO`]). Engine thread. The log
+/// rows and the monospace text the user's Data Font changes go through [`mono_family`], not this.
 pub(crate) fn mono_stack() -> SharedString {
-    theme().font_mono.clone().unwrap_or_else(|| SharedString::from(MONO))
+    stack(theme().font_mono.as_deref(), MONO, "Menlo, Consolas, monospace")
+}
+
+/// `family` (the Theme's) in front of the fallback `tail`; the built-in family is `built_in` as it is.
+fn stack(family: Option<&str>, built_in: &'static str, tail: &str) -> SharedString {
+    match family {
+        Some(f) if !f.eq_ignore_ascii_case(built_in.split(',').next().unwrap_or_default().trim()) => SharedString::from(format!("{f}, {tail}")),
+        _ => SharedString::from(built_in),
+    }
 }
 
 /// The data font the user chose (Settings › Appearance › Data Font and Data

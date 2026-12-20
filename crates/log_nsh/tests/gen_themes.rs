@@ -184,9 +184,9 @@ fn verify(f: &Fam, json: &str) -> usize {
     let (l, d) = (f.light.first().or(f.dark.first()).unwrap(), f.dark.first().or(f.light.first()).unwrap());
     let want = to_tokens(&l.tokens, &d.tokens);
     let got = fam.default_tokens();
-    // The `theme` block: the fonts and the radius the app drew with, read by nsh into the tokens.
-    assert_eq!(got.font("font-sans").map(|f| f.to_string()).as_deref(), Some(SANS), "{}", f.name);
-    assert_eq!(got.font("font-mono").map(|f| f.to_string()).as_deref(), Some(MONO), "{}", f.name);
+    // The `theme` block: the fonts (nsh keeps the first family of a list) and the radius the app drew with, read by nsh into the tokens.
+    assert_eq!(got.font("font-sans").map(|f| f.to_string()).as_deref(), Some(SANS.split(',').next().unwrap()), "{}", f.name);
+    assert_eq!(got.font("font-mono").map(|f| f.to_string()).as_deref(), Some(MONO.split(',').next().unwrap()), "{}", f.name);
     assert_eq!(got.number("radius"), Some(10.0), "{}", f.name);
     let mut n = 0;
     for name in all_names() {
