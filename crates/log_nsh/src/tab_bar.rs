@@ -22,7 +22,7 @@ use nsh_icon_lucide::Lucide;
 use crate::colors;
 use crate::agent_group::{AgentGroup, GROUPS_MAX, group_colors};
 use crate::kit::*;
-use nsh_base::theme;
+use nsh_base::{TabElement, tab as base_tab, tabs as base_tabs, theme};
 use crate::tokens;
 use crate::saved::TabRef;
 use crate::start::tip;
@@ -188,23 +188,33 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
             .bg(if on { theme().background } else { theme().muted })
             .border_r(px(1.0))
             .border_color(theme().border)
-            .test_id(&format!("tab-{}", p.test_id()))
-            .on_press(move || {
-                w.follow_off();
-                w.show_page(show.clone())
-            });
+            .test_id(&format!("tab-{}", p.test_id()));
         if matches!(p, Page::Compare(_)) {
             tab = tab.child(icon(Lucide::GitCompare, size::ICON_SM).text_color(if on { theme().foreground } else { theme().muted_foreground }));
         }
+        // `Tab` carries the press and the selected state; the view inside, the look and test id.
         row = row.child(
-            tab.child(ui(name).max_w(px(TAB_NAME_MAX_W)).truncate().text_color(if on { theme().foreground } else { theme().muted_foreground }))
-                .child(close_box("Close", format!("close-tab-{}", p.test_id()), move || w.close_page(&close))),
+            base_tab()
+                .selected(on)
+                .flex_row()
+                .items_stretch()
+                .flex_none()
+                .on_press(move |_: &()| {
+                    w.follow_off();
+                    w.show_page(show.clone())
+                })
+                .child(
+                    tab.child(ui(name).max_w(px(TAB_NAME_MAX_W)).truncate().text_color(if on { theme().foreground } else { theme().muted_foreground }))
+                        .child(close_box("Close", format!("close-tab-{}", p.test_id()), move || w.close_page(&close))),
+                ),
         );
     }
     let msg = status.get();
     let loading = w.load_pct.get();
     // The tabs scroll sideways when they are wider than the bar; the status and "Apply to my view" stay put.
-    let strip = scroll().horizontal().scrollbar(false).flex_shrink(1.0).min_w(px(0.0)).h_full().test_id("tabbar-scroll").child(row);
+    // `Tabs` is the tab list (one stop of the keyboard, arrows/Home/End move between tabs, no indicator); the scroll view around it scrolls it.
+    let list = base_tabs().orientation(Some(nsh_core::geometry::Axis::Horizontal)).accessibility_label("Tabs").flex_row().items_stretch().h_full().flex_none().child(row);
+    let strip = scroll().horizontal().scrollbar(false).flex_shrink(1.0).min_w(px(0.0)).h_full().test_id("tabbar-scroll").child(list);
     let mut bar = view().flex_1().min_w(px(0.0)).flex_row().items_stretch().child(strip);
     if (!msg.is_empty() && msg != "No Log Space") || loading.is_some() {
         let mut status_slot = view().flex_none().flex_row().items_center().gap_1p5().px_3();
@@ -268,7 +278,7 @@ fn close_box(label: &'static str, id: String, press: impl Fn() + 'static) -> Vie
 /// The tab `t` (at `i` in `Ws::tabs`), named `name`, showing (`on`) or
 /// not. `group`: an Agent Tab's group colour (its dot and band; × only
 /// while the pointer is on it, its room kept); None: the user's tab.
-fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<AdaptiveColor>, reveal: Option<nsh_core::element::ElementRef>) -> View {
+fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<AdaptiveColor>, reveal: Option<nsh_core::element::ElementRef>) -> TabElement {
     let (id, part) = (t.space, t.part);
     let key = match (t.group, part) {
         (Some(_), _) => format!("v{}", t.view.0),
@@ -294,16 +304,6 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<Ada
         .border_r(px(1.0))
         .border_color(theme().border)
         .test_id(&format!("tab-{key}"))
-        .on_press(move || {
-            // Back from a page to the tab it covered: keep its line and scroll.
-            if w.shown_tab() == Some(i) {
-                w.page.set(None);
-            } else {
-                // The user goes elsewhere: no group leads the window any more.
-                w.follow_off();
-                w.activate_tab(i);
-            }
-        })
         .on_context_menu(move |_: &ContextMenuEvent| tab_menu(w, i));
     if let Some(r) = &reveal {
         tab = tab.element_ref(r);
@@ -317,7 +317,7 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<Ada
         tab = tab.label(move || SharedString::from(tab_says(&name, sign.get())));
     }
     let close_id = format!("close-tab-{key}");
-    match group {
+    let inner = match group {
         None => tab.child(close_box("Close Tab", close_id, move || w.close_tab(i))),
         Some(c) => {
             tab = tab.on_mouse_enter(move |_: &MouseEvent| hover.set(true)).on_mouse_leave(move |_: &MouseEvent| hover.set(false)).child(band(c));
@@ -330,7 +330,26 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<Ada
                 },
             )))
         }
-    }
+    };
+    // `Tab` carries the press (also reported when an arrow key moves the focus to it) and the
+    // selected state; `nsh_base::Tab` forwards no context menu, tooltip, element ref or test id,
+    // so the view inside keeps them, with the look.
+    base_tab()
+        .selected(on)
+        .flex_row()
+        .items_stretch()
+        .flex_none()
+        .on_press(move |_: &()| {
+            // Back from a page to the tab it covered: keep its line and scroll.
+            if w.shown_tab() == Some(i) {
+                w.page.set(None);
+            } else {
+                // The user goes elsewhere: no group leads the window any more.
+                w.follow_off();
+                w.activate_tab(i);
+            }
+        })
+        .child(inner)
 }
 
 /// What a tab's sign slot shows: one sign at most, the first that holds
