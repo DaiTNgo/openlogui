@@ -21,3 +21,12 @@
 
 - [ ] No `mod.rs` over ~400 lines
 - [ ] No file over ~1,500 lines of non-test code, or a note why
+
+## Comments
+
+`spaces/` and `formats/` done on branch `layout-05-spaces-formats` (from `layout-04`), no cargo run (compile not checked). New files in `crates/log_nsh/src/`:
+
+- `formats/built_ins.rs` (65), `formats/store.rs` (91): `formats/mod.rs` 526 -> 385.
+- `formats/editor/page.rs` (780), `formats/editor/telemetry.rs` (742): `formats/editor.rs` 2376 -> 866, re-exports both with `pub use`.
+- `spaces/store.rs` (186): saving and reading `spaces.json` out of `entry.rs` (2093 -> 1919, re-exported from `entry`).
+- `spaces/timeline/levels.rs` (88), `spaces/timeline/scan.rs` (199): `timeline.rs` 2437 -> 2160 (about 1,410 non-test).
