@@ -910,8 +910,6 @@ fn tag(label: &str, fg: u32, bg: u32) -> View {
     view().px_1p5().py(px(1.0)).rounded_md().bg(rgb(bg)).child(ui(label.to_string()).text_xs().text_color(rgb(fg)))
 }
 
-const KEYBOARD: &str = "M1.5 4.5h13v7h-13z M4 7h1 M7 7h1 M10 7h1 M5 9.5h6";
-const PROMPT: &str = "M3 4.5l3 3.5-3 3.5 M8 11.5h5";
 
 pub fn palette_overlay(w: Ws) -> impl IntoElement {
     let p = w.palette;
@@ -973,7 +971,7 @@ fn field_bar(w: Ws) -> View {
         .pr_3()
         .border_b(px(1.0))
         .border_color(rgb(pal::LINE_SOFT.get()))
-        .child(icon(PROMPT, size::ICON).text_color(rgb(pal::FAINT.get())))
+        .child(icon(ic::TERMINAL, size::ICON).text_color(rgb(pal::FAINT.get())))
         .child(
             input()
                 .flex_1()
@@ -1104,7 +1102,7 @@ fn cmd_row(w: Ws, c: Command, mask: &[bool], on_row: bool) -> View {
             .label("Change shortcut")
             .test_id(&format!("pal-rebind-{}", c.id.replace('.', "-")))
             .on_press(move || to_settings(w, SettingsJump::Rebind(c.id.clone())))
-            .child(icon(KEYBOARD, size::ICON).text_color(rgb(pal::HINT.get()))),
+            .child(icon(ic::KEYBOARD, size::ICON).text_color(rgb(pal::HINT.get()))),
     )
 }
 

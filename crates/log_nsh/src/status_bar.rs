@@ -155,7 +155,7 @@ fn log_status_bar(w: Ws) -> View {
         .child(view().min_w(px(FOLLOW_SLOT_W)).flex_none().flex_row().items_center().test_id("follow-slot").child(crate::live::ui::follow_chip(w)))
         .child(vsep())
         // The Bottom View (⌘J), highlighted while it shows.
-        .child(bar_btn(BOTTOM_VIEW, format!("Bottom View  {} — Focus, Bookmarks, Terminal, Inspector", key_label("mod+j")), "bottom-view", move || focus_open.get(), move || crate::bottom::toggle(w)))
+        .child(bar_btn(ic::BOTTOM_VIEW, format!("Bottom View  {} — Focus, Bookmarks, Terminal, Inspector", key_label("mod+j")), "bottom-view", move || focus_open.get(), move || crate::bottom::toggle(w)))
         // Only while the right dock is hidden: when it shows, its footer's hide button sits in this corner.
         .child(when(move || !side.get(), move || bar_btn(ic::RIGHT_DOCK, format!("Show the right dock: Filter, Highlights, Columns  {}", key_label("mod+alt+b")), "dock-right", || false, move || side.set(true))))
 }
@@ -206,7 +206,6 @@ const INFO_MIN_W: f32 = 24.0 * INFO_CHAR_W;
 /// "Follow ↓ 99,999 new". One of a kind.
 const FOLLOW_SLOT_W: f32 = 140.0;
 
-const BOTTOM_VIEW: &str = "M2 3h12v10H2z M2 9.5h12";
 
 /// The least width the note's text keeps when the bar is tight (cut with "…"): with
 /// two buttons ("Undo" and "Save as Saved Scope…") the text must not shrink to nothing.

@@ -16,8 +16,6 @@ use nsh_core::prelude::*;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-const GLOB: &str = "M5.5 2.5l-1.5 11 M11.5 2.5l-1.5 11 M2.5 6h11 M2 10h11";
-const ZIP: &str = "M3 2h10v12H3z M8 2v2 M8 5v2 M8 8v2";
 
 // ----- the picker's own lengths ---------------------------------------------------
 // One of a kind to the picker; each says why it is not a `kit` token.
@@ -1024,7 +1022,7 @@ fn local_list(w: Ws) -> View {
                     (true, false) => "An archive: opens its file".to_string(),
                     _ => String::new(),
                 };
-                let file = file_row(w, if archive { ZIP } else { ic::FILE }, e.name.clone(), sub, e.size, on, !(follow && archive), format!("pk-file-{}", e.name), tick);
+                let file = file_row(w, if archive { ic::ZIP } else { ic::FILE }, e.name.clone(), sub, e.size, on, !(follow && archive), format!("pk-file-{}", e.name), tick);
                 if !(archive && holds_many(&e.name)) || follow {
                     // The chevron's slot, empty: sizes line up with an archive's (ticket 20).
                     v = v.child(view().flex_row().items_center().child(file.flex_1()).child(trail()));
@@ -1160,7 +1158,7 @@ fn start_list(w: Ws) -> View {
                 w.close_picker();
                 crate::live::terminal::make(w);
             }))
-            .child(row(crate::devices::dock::kic::BROWSER, pal::HINT.get(), "Follow a browser…".into(), "the console of a web app in Chrome or Edge".into(), String::new()).test_id("pk-follow-browser").on_press(move || crate::follow_browser::open_dialog(w)))
+            .child(row(ic::BROWSER, pal::HINT.get(), "Follow a browser…".into(), "the console of a web app in Chrome or Edge".into(), String::new()).test_id("pk-follow-browser").on_press(move || crate::follow_browser::open_dialog(w)))
             .child(row(ic::COMPUTER, pal::HINT.get(), crate::os_words::browse_label_here(), "the system's open dialog".into(), String::new()).test_id("pk-browse").on_press(move || w.browse_mac()))
     };
     let rec = recent.get();
@@ -1169,9 +1167,9 @@ fn start_list(w: Ws) -> View {
         let now = picker::now();
         for (i, r) in rec.into_iter().enumerate() {
             let glyph = match (&r.device, &r.glob, r.paths.len()) {
-                (_, Some(_), _) => GLOB,
+                (_, Some(_), _) => ic::GLOB,
                 (Some(_), None, _) => ic::DEVICES,
-                (None, None, 1) => if is_archive_name(&r.paths[0].to_string_lossy()) { ZIP } else { ic::FILE },
+                (None, None, 1) => if is_archive_name(&r.paths[0].to_string_lossy()) { ic::ZIP } else { ic::FILE },
                 _ => ic::STATIC,
             };
             let name = match (r.glob_name(), r.paths.as_slice()) {

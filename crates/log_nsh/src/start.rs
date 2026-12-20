@@ -9,7 +9,6 @@ use crate::palette_ui::key_label;
 use crate::state::*;
 use nsh_core::prelude::*;
 
-const DROP_ICON: &str = "M4 1.8h5.2L12 4.6v9.6H4z M9 1.8v3h3 M8 7.5v4.5 M6 10l2 2 2-2";
 /// The title's icon: larger than any `size::ICON*`, it leads the page.
 const HERO_ICON_SIZE: f32 = 36.0;
 /// The start page's column: a reading width, not a shared box.
@@ -20,7 +19,6 @@ const PAGE_PY: f32 = 32.0;
 const PAGE_GAP: f32 = 26.0;
 /// A row's room above and below its one line of text.
 const ROW_PY: f32 = 7.0;
-const TERMINAL: &str = "M3 4.5l3 3.5-3 3.5 M8 11.5h5";
 
 /// A key hint (`⌘O`): plain faint text, no box.
 fn kbd(k: String) -> View {
@@ -74,7 +72,7 @@ pub fn start_page(w: Ws) -> View {
         .items_center()
         .gap_4()
         .px_3()
-        .child(icon(DROP_ICON, HERO_ICON_SIZE).text_color(rgb(pal::ACCENT.get())))
+        .child(icon(ic::DROP_ICON, HERO_ICON_SIZE).text_color(rgb(pal::ACCENT.get())))
         .child(
             view()
                 .flex_1()
@@ -97,7 +95,7 @@ pub fn start_page(w: Ws) -> View {
     let servers = section(
         "ON A SERVER",
         vec![
-            entry(TERMINAL, "Quick Connect…", Some("user@host:/var/log/app.log — in the Open picker"), Some(key_label("mod+shift+o")), "start-quick-connect", move || crate::more_cmds::quick_connect(w)),
+            entry(ic::TERMINAL, "Quick Connect…", Some("user@host:/var/log/app.log — in the Open picker"), Some(key_label("mod+shift+o")), "start-quick-connect", move || crate::more_cmds::quick_connect(w)),
             entry(ic::DEVICES, "Import hosts from ~/.ssh/config", Some("every Host that is not a Device yet"), None, "start-import-ssh", move || {
                 w.left.set(Some(LeftPanel::Devices));
                 crate::devices::import_ssh_config(w)

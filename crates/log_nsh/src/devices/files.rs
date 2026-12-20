@@ -52,30 +52,6 @@ const SCRIM_ALPHA: u32 = 0x66;
 const REVEAL_WAIT_MS: u64 = 30;
 use std::path::PathBuf;
 
-/// Toolbar icons (16×16, stroked).
-mod tic {
-    pub const UPLOAD: &str = "M8 12V3 M4.5 6.5L8 3l3.5 3.5 M3 13.5h10";
-    pub const DOWNLOAD: &str = "M8 3v9 M4.5 8.5L8 12l3.5-3.5 M3 13.5h10";
-    pub const NEW_FOLDER: &str = "M2 4.5h4.2l1.5 1.6H14v6.4H2z M8 7.5v3.5 M6.25 9.25h3.5";
-    pub const DELETE: &str = "M3 4.5h10 M6 4.5V3h4v1.5 M4.5 4.5l.7 9h5.6l.7-9";
-    pub const FOLLOW_CWD: &str = "M2 3h12v10H2z M4.5 6l2 2-2 2 M8 10.5h3.5";
-    /// An eye: Show hidden files.
-    pub const HIDDEN: &str = "M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z M8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z";
-    pub const REFRESH: &str = "M13 8a5 5 0 1 1-1.5-3.6 M13 2.5v3h-3";
-    pub const TRANSFERS: &str = "M5 13V3 M2.5 5.5L5 3l2.5 2.5 M11 3v10 M8.5 10.5L11 13l2.5-2.5";
-    pub const UP: &str = "M8 13V3 M4 7l4-4 4 4";
-    pub const HOME: &str = "M2.5 7.5L8 3l5.5 4.5 M4 6.5V13h3v-3.5h2V13h3V6.5";
-    pub const NEW_FILE: &str = "M4 1.8h5.2L12 4.6v9.6H4z M9 1.8v3h3 M8 7.5v4.5 M5.75 9.75h4.5";
-    pub const SHELL_HERE: &str = "M2 4.5h4.2l1.5 1.6H14v6.4H2z M5.5 8l1.75 1.25L5.5 10.5 M8.5 10.5h2.5";
-    pub const BACK: &str = "M10 3L5 8l5 5";
-    pub const FORWARD: &str = "M6 3l5 5-5 5";
-    pub const LINK: &str = "M6.5 9.5l3-3 M7 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1 M9 11.5l-1 1a2.5 2.5 0 0 1-3.5-3.5l1-1";
-    /// A package: Install APK….
-    pub const INSTALL: &str = "M8 1.8l5.5 2.7v7L8 14.2l-5.5-2.7v-7z M2.5 4.5L8 7.2l5.5-2.7 M8 7.2v7";
-    /// A bug: Take bug report.
-    pub const BUG: &str = "M5.5 5.5a2.5 2.5 0 0 1 5 0v4.5a2.5 2.5 0 0 1-5 0z M5.5 7.5h-3 M10.5 7.5h3 M5.5 10.5L3 12 M10.5 10.5L13 12 M6 3.2L4.5 1.8 M10 3.2l1.5-1.4";
-}
-
 /// The dock, whenever it is on and the Shell side of the tab shows: it does
 /// not come and go with the connection, so the Shell keeps its width
 /// (ticket 23, row 4). Until the Device is connected, Files says so.
@@ -143,7 +119,7 @@ fn footer(w: Ws, name: String) -> View {
         .border_color(rgb(pal::LINE.get()))
         .test_id("device-dock-footer")
         .child(btn(DPanel::Files, ic::FOLDER, format!("Files  {}", crate::palette_ui::key_label("mod+alt+1")), "dev-panel-files"))
-        .child(btn(DPanel::Transfers, tic::TRANSFERS, format!("Transfers  {}", crate::palette_ui::key_label("mod+alt+2")), "dev-panel-transfers"))
+        .child(btn(DPanel::Transfers, ic::TRANSFERS, format!("Transfers  {}", crate::palette_ui::key_label("mod+alt+2")), "dev-panel-transfers"))
         .child(spacer())
         .child(bar_btn(ic::RIGHT_DOCK, format!("Hide the right dock  {}", crate::palette_ui::key_label("mod+alt+b")), "dev-hide-dock", || true, move || devs.update(&n, |rt| rt.dock = false)))
 }
@@ -320,7 +296,7 @@ fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             .px_2()
             .border_b(px(1.0))
             .border_color(rgb(pal::CELL_LINE.get()))
-            .child(tool_text(tic::UPLOAD, "Upload", format!("Upload files or folders from this computer to {dir} — or drop them on the list"), "dev-upload", true, move || {
+            .child(tool_text(ic::UPLOAD, "Upload", format!("Upload files or folders from this computer to {dir} — or drop them on the list"), "dev-upload", true, move || {
                 let n = a.clone();
                 w.root.run(|| {
                     spawn(async move {
@@ -332,14 +308,14 @@ fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
                 });
             }))
             .child(tool_text(
-                tic::DOWNLOAD,
+                ic::DOWNLOAD,
                 "Download",
                 if names.is_empty() { "Select files or folders to download them".to_string() } else { format!("Download {} to the Download folder", names.join(", ")) },
                 "dev-download",
                 !picks.is_empty(),
                 move || super::download(w, &b, picks.clone()),
             ))
-            .child(tool(tic::NEW_FOLDER, "New folder".to_string(), "dev-mkdir", true, false, {
+            .child(tool(ic::NEW_FOLDER, "New folder".to_string(), "dev-mkdir", true, false, {
                 let n = n.clone();
                 move || super::start_new(w, &n, true)
             }))
@@ -347,13 +323,13 @@ fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             .child(if adb {
                 view()
             } else {
-                tool(tic::NEW_FILE, "New file".to_string(), "dev-newfile", true, false, {
+                tool(ic::NEW_FILE, "New file".to_string(), "dev-newfile", true, false, {
                     let n = n.clone();
                     move || super::start_new(w, &n, false)
                 })
             })
             .child(tool(
-                tic::DELETE,
+                ic::DELETE,
                 if names.is_empty() { "Select files or folders to delete them".to_string() } else { format!("Delete {} selected — asks first", names.len()) },
                 "dev-delete",
                 !picks2.is_empty(),
@@ -362,7 +338,7 @@ fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             ))
             // Install APK…: an ADB Device's, and no other Connection Type's.
             .child(if adb {
-                tool(tic::INSTALL, format!("Install APK… on {nin}: pick one or more .apk files; each is a Transfer"), "dev-install", true, false, move || install_apks(w, &nin))
+                tool(ic::INSTALL, format!("Install APK… on {nin}: pick one or more .apk files; each is a Transfer"), "dev-install", true, false, move || install_apks(w, &nin))
             } else {
                 view()
             })
@@ -371,13 +347,13 @@ fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             // Switch to Wi-Fi: only while the phone is connected over USB (it is also in Settings).
             .child(if adb && super::settings::connected_over_usb(w, &n) {
                 let nw = n.clone();
-                tool_text(tic::LINK, "Switch to Wi-Fi", "Switch to Wi-Fi: puts the phone on TCP port 5555 and moves this Device to its Wi-Fi address, so you can unplug it. The channel is not encrypted; Pair with code or QR code (Settings) is the encrypted way on Android 11 and newer".to_string(), "dev-wifi", true, move || switch_to_wifi(w, &nw))
+                tool_text(ic::LINK, "Switch to Wi-Fi", "Switch to Wi-Fi: puts the phone on TCP port 5555 and moves this Device to its Wi-Fi address, so you can unplug it. The channel is not encrypted; Pair with code or QR code (Settings) is the encrypted way on Android 11 and newer".to_string(), "dev-wifi", true, move || switch_to_wifi(w, &nw))
             } else {
                 view()
             })
             .child(spacer())
             .child(if ssh {
-                tool(tic::SHELL_HERE, format!("Open in Shell: types cd {dir2} into the Shell, as if you typed it"), "dev-cd-here", true, false, {
+                tool(ic::SHELL_HERE, format!("Open in Shell: types cd {dir2} into the Shell, as if you typed it"), "dev-cd-here", true, false, {
                     let n = n.clone();
                     move || super::cd_shell(w, &n, &dir2)
                 })
@@ -389,7 +365,7 @@ fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
                 view()
             } else {
                 tool(
-                    tic::FOLLOW_CWD,
+                    ic::FOLLOW_CWD,
                     if rt.follow_cwd { "Files follows the Shell’s folder — click to stop".to_string() } else { "Make Files follow the Shell’s folder".to_string() },
                     "dev-follow-cwd",
                     true,
@@ -403,7 +379,7 @@ fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             .child({
                 let shown = devs.fview.get().hidden;
                 tool(
-                    tic::HIDDEN,
+                    ic::HIDDEN,
                     if shown { "Hidden files show — click to hide them".to_string() } else { "Show hidden files (names starting with a dot)".to_string() },
                     "dev-hidden",
                     true,
@@ -416,7 +392,7 @@ fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
                     },
                 )
             })
-            .child(tool(tic::REFRESH, format!("Refresh  {}", crate::palette_ui::key_label(if apple_keys() { "mod+r" } else { "f5" })), "dev-refresh", true, false, move || super::refresh(w, &d)))
+            .child(tool(ic::REFRESH, format!("Refresh  {}", crate::palette_ui::key_label(if apple_keys() { "mod+r" } else { "f5" })), "dev-refresh", true, false, move || super::refresh(w, &d)))
     })
 }
 
@@ -425,7 +401,7 @@ fn bug_report_tool(w: Ws, name: &str, bug: Option<super::bugreport::Bug>) -> Vie
     let running = bug.is_some();
     let tip = if running { super::bugreport::BUSY.to_string() } else { format!("Take bug report on {name}: the phone makes a zip, which comes down as a Transfer and opens as an Archive") };
     let n = name.to_string();
-    tool(tic::BUG, tip, "dev-bugreport", !running, false, move || super::bugreport::take(w, &n))
+    tool(ic::BUG, tip, "dev-bugreport", !running, false, move || super::bugreport::take(w, &n))
 }
 
 /// Under the toolbar while a bug report is taken: "Taking bug report… 42%" and Cancel
@@ -822,16 +798,16 @@ fn path_row(w: Ws, name: &str) -> View {
                     view()
                         .flex_row()
                         .gap_0p5()
-                        .child(tool(tic::BACK, format!("Back  {}", crate::palette_ui::key_label(kb)), "dev-back", back, false, move || super::go_back(w, &nb)))
-                        .child(tool(tic::FORWARD, format!("Forward  {}", crate::palette_ui::key_label(kf)), "dev-forward", fwd, false, move || super::go_forward(w, &nf)))
+                        .child(tool(ic::NAV_BACK, format!("Back  {}", crate::palette_ui::key_label(kb)), "dev-back", back, false, move || super::go_back(w, &nb)))
+                        .child(tool(ic::NAV_FORWARD, format!("Forward  {}", crate::palette_ui::key_label(kf)), "dev-forward", fwd, false, move || super::go_forward(w, &nf)))
                 }))
                 // Kept at `/`, disabled: the path field does not move (ticket 23, row 8).
                 .child(dynamic(move || {
                     let n = n3.clone();
                     let up = nav.get().0 != "/";
-                    tool(tic::UP, if up { "Up one folder".to_string() } else { "At the top folder".to_string() }, "dev-up", up, false, move || super::go_up(w, &n))
+                    tool(ic::UP, if up { "Up one folder".to_string() } else { "At the top folder".to_string() }, "dev-up", up, false, move || super::go_up(w, &n))
                 }))
-                .child(tool(tic::HOME, "Home folder".to_string(), "dev-home", true, false, move || super::go_home(w, &nh)))
+                .child(tool(ic::HOME, "Home folder".to_string(), "dev-home", true, false, move || super::go_home(w, &nh)))
                 .child(path_box)
                 // The Filter opens in this row, where its button was (as Explorer's search box
                 // beside the path): the list below does not move.
@@ -1819,9 +1795,9 @@ fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[String], glob: b
                 .relative()
                 .child(icon(if e.is_dir { ic::FOLDER } else { ic::FILE }, size::ICON).text_color(rgb(if e.is_dir { pal::MUTED.get() } else { pal::FG2.get() })))
                 .child(if e.link.is_some() {
-                    icon(tic::LINK, size::ICON_SM).absolute().right(px(-LINK_NUDGE)).bottom(px(-LINK_NUDGE)).text_color(rgb(pal::ACCENT.get())).test_id(&format!("dev-link-{}", e.name))
+                    icon(ic::LINK, size::ICON_SM).absolute().right(px(-LINK_NUDGE)).bottom(px(-LINK_NUDGE)).text_color(rgb(pal::ACCENT.get())).test_id(&format!("dev-link-{}", e.name))
                 } else {
-                    icon(tic::LINK, 0.0)
+                    icon(ic::LINK, 0.0)
                 }),
         )
         .child(
