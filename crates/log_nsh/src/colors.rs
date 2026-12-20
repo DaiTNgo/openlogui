@@ -1,55 +1,75 @@
-//! Computed grounds: pure functions over `0xRRGGBB` colors (tickets 18 of `.scratch/tailwind-builders`).
+//! Computed grounds over the Theme's `AdaptiveColor`s (ticket 18 of `.scratch/tailwind-builders`,
+//! phase 3 of the theme migration).
 //!
-//! Not a store and not a token layer: every color is an nsh token (`c!(NAME)`, `tokens`); these
-//! only mix two of them (or one of them and a given color) with nsh's own `Rgba::blend`, the way
-//! they did when they were `kit::pal`'s helpers, so the pixels are the same. A function is here
-//! only when the same expression is used at several places. A plain `.hover(|s| ..)`, `.active`,
-//! `.selected` or `AdaptiveColor::opacity` stays inline where it is used once.
+//! Not a store and not a token layer: every color is `nsh_base::theme()` (a shadcn field) or
+//! `tokens::app(..)`; these only mix two of them with nsh's own `Hsla::blend`, one half at a time
+//! (the light halves together, the dark halves together), so the result flips light/dark natively
+//! like a token does and the pixels are the same as the `u32` versions. Engine thread only: they
+//! read `theme()` (reactive).
+//!
+//! The `*_u32` versions mix `0xRRGGBB` snapshot colors for the callers that run off the engine
+//! thread (`ansi.rs`, `agent_group.rs`, `search.rs` over spawn_blocking results, tests).
+//! A function is here only when the same expression is used at several places. A plain
+//! `.hover(|s| ..)`, `.active`, `.selected` or `AdaptiveColor::opacity` stays inline where it is used once.
 
 use crate::kit::alpha;
 use crate::tokens::{self, c};
 use log_core::palette::Tone;
-use nsh_core::color::{Rgba, rgb, rgba};
+use nsh_base::theme;
+use nsh_core::color::{rgb};
+use nsh_core::prelude::*;
 
-/// `over` laid on `base` at `alpha` (0..1), mixed in sRGB.
-pub(crate) fn blend(base: u32, over: u32, alpha: f32) -> u32 {
-    u32::from(rgb(base).blend(rgb(over).alpha(alpha))) >> 8
+/// `over` laid on `base` at `a` (0..1), mixed in sRGB, per half.
+pub(crate) fn blend(base: AdaptiveColor, over: AdaptiveColor, a: f32) -> AdaptiveColor {
+    AdaptiveColor::new(base.light.blend(over.light.opacity(a)), base.dark.blend(over.dark.opacity(a)))
 }
 
-/// `color` laid over `BG` at `alpha` (0..1): a lighter ground of the same hue.
-pub(crate) fn tint(color: u32, alpha: f32) -> u32 {
-    blend(c!(BG), color, alpha)
+/// `c` laid over `background` at `a` (0..1): a lighter ground of the same hue.
+pub(crate) fn tint(c: AdaptiveColor, a: f32) -> AdaptiveColor {
+    blend(theme().background, c, a)
 }
 
 /// A row's ground under the pointer: its own ground a little darker (lighter on a dark Theme),
 /// so a chosen or painted row keeps its color.
-pub(crate) fn hovered(ground: u32) -> u32 {
-    blend(ground, c!(FG), alpha::ROW_HOVER_BLEND)
+pub(crate) fn hovered(ground: AdaptiveColor) -> AdaptiveColor {
+    blend(ground, theme().foreground, alpha::ROW_HOVER_BLEND)
 }
 
-/// A button's ground under the pointer when it sits on a row or tab that already shows `HOVER`:
-/// `HOVER` a step darker (lighter on a dark Theme), so the button stands out from the row around it.
-pub(crate) fn hover_in_hover() -> u32 {
-    blend(c!(HOVER), c!(FG), alpha::HOVER_STRONG)
+/// A button's ground under the pointer when it sits on a row or tab that already shows the hover
+/// ground (`accent`): that a step darker (lighter on a dark Theme), so the button stands out from the row around it.
+pub(crate) fn hover_in_hover() -> AdaptiveColor {
+    blend(theme().accent, theme().foreground, alpha::HOVER_STRONG)
 }
 
-/// `FG` at `alpha` laid over whatever ground is behind it. Unlike a solid `HOVER` it differs from
-/// every ground (BG, DOCK, CHROME, a selected row) by the same step, so a hover never vanishes into one.
-fn fg_over(alpha: f32) -> Rgba {
-    rgba((c!(FG) << 8) | (alpha * 255.0).round() as u32)
-}
-
-/// The ground under the pointer on anything that can be pressed (`HoverBg`).
-pub(crate) fn hover_overlay() -> Rgba {
-    fg_over(alpha::HOVER_OVERLAY)
+/// The ground under the pointer on anything that can be pressed (`HoverBg`): `foreground` over
+/// `ground` by a step, so it differs from every ground (background, sidebar, muted, a selected row) by the same amount.
+pub(crate) fn hover_overlay(ground: AdaptiveColor) -> AdaptiveColor {
+    blend(ground, theme().foreground, alpha::HOVER_OVERLAY)
 }
 
 /// The softer one, for the rows of a dense list (`HoverSoft`).
-pub(crate) fn soft_hover_overlay() -> Rgba {
-    fg_over(alpha::SOFT_HOVER_OVERLAY)
+pub(crate) fn soft_hover_overlay(ground: AdaptiveColor) -> AdaptiveColor {
+    blend(ground, theme().foreground, alpha::SOFT_HOVER_OVERLAY)
 }
 
 /// The Highlight Palette's tone for the Theme in use.
 pub(crate) fn tone() -> Tone {
     if tokens::is_dark() { Tone::Dark } else { Tone::Light }
+}
+
+// ---- off the engine thread: `0xRRGGBB` of the snapshot ------------------------------------------
+
+/// [`blend`] of `0xRRGGBB` colors (snapshot reads).
+pub(crate) fn blend_u32(base: u32, over: u32, a: f32) -> u32 {
+    u32::from(rgb(base).blend(rgb(over).alpha(a))) >> 8
+}
+
+/// [`tint`] of a `0xRRGGBB` color over the snapshot's `BG`.
+pub(crate) fn tint_u32(color: u32, a: f32) -> u32 {
+    blend_u32(c!(BG), color, a)
+}
+
+/// [`hovered`] of a `0xRRGGBB` ground, `FG` from the snapshot.
+pub(crate) fn hovered_u32(ground: u32) -> u32 {
+    blend_u32(ground, c!(FG), alpha::ROW_HOVER_BLEND)
 }

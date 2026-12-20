@@ -265,6 +265,29 @@ pub fn color_reactive(k: impl Key) -> u32 {
         .unwrap_or_else(|| missing(k.token()))
 }
 
+/// An app token (not a shadcn field of `theme()`) by name: `tokens::app("primary-soft")`. The
+/// `AdaptiveColor` goes straight into `.bg(..)`, `.text_color(..)`, `.border_color(..)` and flips
+/// light/dark natively. Engine thread only and subscribes, like `nsh_base::theme()`. A shadcn name
+/// is `theme().<field>` instead (`muted-foreground` is `theme().muted_foreground`).
+///
+/// A name missing from the Theme is a `debug_assert` failure in debug builds and magenta in release.
+pub fn app(name: &str) -> AdaptiveColor {
+    // `tokens()` can still be empty on the turn of the first `apply` (see `color_reactive`): the
+    // snapshot already holds the Theme then.
+    nsh_base::theme()
+        .color(name)
+        .or_else(|| snap().and_then(|s| s.tokens.color(name)))
+        .unwrap_or_else(|| {
+            debug_assert!(false, "no color token {name:?} (no Theme applied yet, or a name no Theme sets)");
+            AdaptiveColor::rgb(0xFF00FF, 0xFF00FF)
+        })
+}
+
+/// [`app`] of an indexed name: `app_n("field-bg", 3)` is `field-bg-3` (`ansi`, `ansi-bg`, `field-bg`, `field-fg`).
+pub fn app_n(name: &str, i: usize) -> AdaptiveColor {
+    app(&format!("{name}-{i}"))
+}
+
 /// The array colors (`ansi-i`, `ansi-bg-i`, `field-bg-i`, `field-fg-i`) read the snapshot too.
 fn array(name: String) -> u32 {
     snap().and_then(|s| s.tokens.color(&name).map(|c| resolve(c, s.dark, false))).unwrap_or_else(|| missing(&name))
