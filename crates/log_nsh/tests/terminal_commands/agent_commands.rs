@@ -274,7 +274,8 @@ fn workspace_log_space_settings_and_devices_commands_take_args() {
     until(&mut app, "connected", |a| device_named(a, "test-gw").filter(|d| d.connected).map(|_| ()));
     let out = run(&mut app, agent, "devices.transfer", json!({ "device": "test-gw", "direction": "download", "files": ["/var/log/api/app.log"] })).unwrap();
     assert_eq!(out["downloading"], json!(["/var/log/api/app.log"]), "{out}");
-    let saved = downloads.join("app.log");
+    // A quick download goes to a folder of the Device's own in the Download folder.
+    let saved = downloads.join("test-gw").join("app.log");
     until(&mut app, "downloaded", |_| std::fs::read_to_string(&saved).ok().filter(|t| t == LOG).map(|_| ()));
     let out = run(&mut app, agent, "devices.transfer", json!({ "device": "test-gw", "direction": "upload", "files": [first.display().to_string()], "to": "/tmp/up" })).unwrap();
     assert_eq!(out["to"], "/tmp/up/", "{out}");

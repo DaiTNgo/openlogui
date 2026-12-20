@@ -96,7 +96,15 @@ fn choose(app: &mut Headless, id: u64) {
 
 /// The Remote Cache folder of the Live Log Space `id` in this run.
 fn space_dir(cache: &Path, id: u64) -> PathBuf {
-    cache.join("remote-cache").join(format!("run-{}", std::process::id())).join(id.to_string())
+    // The app names a run `run-<pid>` for the first thread that asks and
+    // `run-<pid>.<n>` for the others, so which one this test's engine got
+    // depends on the tests that ran before it: take the one that holds `id`.
+    let pid = std::process::id();
+    let runs = std::fs::read_dir(cache.join("remote-cache")).into_iter().flatten().flatten().map(|e| e.path());
+    runs.filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n == format!("run-{pid}") || n.starts_with(&format!("run-{pid}."))))
+        .map(|p| p.join(id.to_string()))
+        .find(|p| p.is_dir())
+        .unwrap_or_else(|| cache.join("remote-cache").join(format!("run-{pid}")).join(id.to_string()))
 }
 
 #[test]

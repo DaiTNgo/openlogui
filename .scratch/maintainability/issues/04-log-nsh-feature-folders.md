@@ -20,3 +20,7 @@
 - [ ] No top-level file in `src/` that belongs to a feature with two or more files
 - [ ] `lib.rs` re-exports keep test paths working
 - [ ] The test binaries touched by moved modules pass (`cargo test --test <binary>`)
+
+## Comments
+
+- 2026-12-21: made concrete in `.scratch/log-nsh-layout/` (PRD map + tickets 01–06). Work from there.

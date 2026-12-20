@@ -478,24 +478,19 @@ pub(crate) fn run_of(p: &Press) -> impl Fn() + 'static {
     move || p()
 }
 
-fn switch_track(on: bool) -> nsh_core::element::Style {
-    use nsh_core::element::{Style, StyleRefinement};
-    Style::from(StyleRefinement::default().size_full().rounded_full().relative().bg(if on { theme().primary } else { theme().track_off() }))
+fn switch_track(on: bool, s: nsh_core::element::StyleRefinement) -> nsh_core::element::StyleRefinement {
+    s.size_full().rounded_full().relative().bg(if on { theme().primary } else { theme().track_off() })
 }
 
-fn switch_thumb(on: bool) -> nsh_core::element::Style {
-    use nsh_core::element::{Style, StyleRefinement};
+fn switch_thumb(on: bool, s: nsh_core::element::StyleRefinement) -> nsh_core::element::StyleRefinement {
     let thumb_on_x = size::SWITCH_W - size::SWITCH_THUMB - sp::XXS;
-    Style::from(
-        StyleRefinement::default()
-            .absolute()
-            .top_0p5()
-            .left(px(if on { thumb_on_x } else { sp::XXS }))
-            .w(px(size::SWITCH_THUMB))
-            .h(px(size::SWITCH_THUMB))
-            .rounded_full()
-            .bg(theme().background),
-    )
+    s.absolute()
+        .top_0p5()
+        .left(px(if on { thumb_on_x } else { sp::XXS }))
+        .w(px(size::SWITCH_THUMB))
+        .h(px(size::SWITCH_THUMB))
+        .rounded_full()
+        .bg(theme().background)
 }
 
 /// The look of [`switch`] on an nsh-base `Switch`, in a box of the switch's size.
@@ -506,8 +501,8 @@ fn switch_component(on: bool, label: impl Into<SharedString>, id: Option<&str>, 
             .size_full()
             .cursor_pointer()
             .focus_visible(|s| s.bg(theme().accent))
-            .track_style(switch_track(on))
-            .thumb_style(switch_thumb(on))
+            .track_style(move |s| switch_track(on, s))
+            .thumb_style(move |s| switch_thumb(on, s))
             .on_change(move |_: &bool| press()),
         label.into(),
     );

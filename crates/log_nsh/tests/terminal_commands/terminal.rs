@@ -416,8 +416,8 @@ fn terminal_commands_shell_and_shortcuts() {
     settle(&mut app, 100);
     app.press("id:bv-col-1 >> id:term-place").unwrap();
     settle(&mut app, 100);
-    assert_eq!(menu(&app), vec!["Split Left", "Split Right", "Move to > Focus Tab · Bookmarks · Inspector", "Open in new window"]);
-    app.choose_menu_item("Move to > Focus Tab · Bookmarks · Inspector").unwrap();
+    assert_eq!(menu(&app), vec!["Split Left", "Split Right", "Move to > Focus Tab · Bookmarks · Patterns · Inspector", "Open in new window"]);
+    app.choose_menu_item("Move to > Focus Tab · Bookmarks · Patterns · Inspector").unwrap();
     settle(&mut app, 150);
     assert!(!shows(&app, "id:bv-col-1"));
 

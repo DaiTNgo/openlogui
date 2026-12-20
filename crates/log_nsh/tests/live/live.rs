@@ -266,7 +266,7 @@ fn live_log_spaces() {
     // ---- The menu of a Live Log Space not shown: its sources, no Pause, Clear or Load more (they are in the top bar).
     app.right_click("id:space-1").unwrap();
     settle(&mut app, 100);
-    assert_eq!(menu(&app), with_log_format(&["Follow other files…", "Open Device", "Download remote files…"], &["Rename…", "Remove Log Space"]), "connected: no Reconnect");
+    assert_eq!(menu(&app), with_log_format(&["Compare…", "Follow other files…", "Open Device", "Download remote files…"], &["Order > As received", "Order > By time", "Order > By file", "Sort files by > Added", "Sort files by > Name", "Copy as one file", "Rename…", "Remove Log Space"]), "connected: no Reconnect");
     app.close_menu().unwrap();
     assert!(shows(&app, "id:live-pause") && shows(&app, "id:live-clear"), "Pause and Clear stay in the top bar");
     // A file of it: no sources, no Pause, Clear or Load more.
@@ -298,7 +298,7 @@ fn live_log_spaces() {
         let _ = app.close_menu();
     }
     assert!(lost, "Reconnect while a file is lost: {:?}", menu(&app));
-    assert_eq!(menu(&app), with_log_format(&["Follow other files…", "Reconnect", "Open Device", "Download remote files…"], &["Rename…", "Remove Log Space"]));
+    assert_eq!(menu(&app), with_log_format(&["Compare…", "Follow other files…", "Reconnect", "Open Device", "Download remote files…"], &["Order > As received", "Order > By time", "Order > By file", "Sort files by > Added", "Sort files by > Name", "Copy as one file", "Rename…", "Remove Log Space"]));
     app.choose_menu_item("Reconnect").unwrap();
     settle(&mut app, 200);
     assert_eq!(asked(&fake), before + 1, "tried again at once");
@@ -314,7 +314,7 @@ fn live_log_spaces() {
     // The one-file space shown: its sources, then its file's items.
     app.right_click(&newest_row(&app)).unwrap();
     settle(&mut app, 100);
-    assert_eq!(menu(&app), with_log_format(&["Follow other files…", "Open Device", "Edit…", "Download", "Copy path"], &["Rename…", "Remove Log Space"]));
+    assert_eq!(menu(&app), with_log_format(&["Compare…", "Follow other files…", "Open Device", "Edit…", "Download", "Copy path"], &["Copy as one file", "Rename…", "Remove Log Space"]));
     app.close_menu().unwrap();
     let load_more = right_edge(&app, "id:live-load-more");
     app.press("id:live-load-more").unwrap();
