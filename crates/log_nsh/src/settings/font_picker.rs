@@ -12,14 +12,14 @@
 
 use nsh_base::theme;
 use crate::kit::*;
-use crate::palette_ui::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP};
-use crate::prefs::DATA_FONT;
-use crate::state::*;
+use crate::palette::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP};
+use crate::settings::prefs::DATA_FONT;
+use crate::ws::*;
 use nsh_core::element::ElementRef;
 use nsh_core::element::input;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use std::sync::Arc;
 
 /// The picker's width.
@@ -128,7 +128,7 @@ fn rows_now(w: Ws) -> Vec<Row> {
 /// Opens the list on the font in use.
 pub fn open(w: Ws) {
     let f = w.set.font;
-    crate::palette_ui::close(w);
+    crate::palette::close(w);
     f.q.set(String::new());
     f.sel.set(0);
     f.open.set(true);

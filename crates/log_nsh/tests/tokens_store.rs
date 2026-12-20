@@ -1,9 +1,9 @@
-//! `log_nsh::tokens::to_tokens` with no engine (tickets 14 and 20): every name of every
+//! `log_nsh::kit::tokens::to_tokens` with no engine (tickets 14 and 20): every name of every
 //! Theme reads back exactly, and no shadcn name is missing. Not a run-time test of the
 //! `set_tokens` (that needs the engine); `tests/palette.rs` covers `Palette`.
 
 use log_core::zed_theme::{Tokens as Zed, bundled};
-use log_nsh::tokens::{self, SHADCN, to_tokens};
+use log_nsh::kit::tokens::{self, SHADCN, to_tokens};
 use nsh_core::color::Rgba;
 use nsh_core::prelude::*;
 
@@ -124,7 +124,7 @@ fn all_names_are_the_names_set_and_unique() {
 /// `derived` in `tests/gen_themes.rs`). A name missing from a file would be nsh's default color in the window.
 #[test]
 fn every_built_in_file_sets_every_name_in_both_halves() {
-    use log_nsh::themes::{BUILT_IN, Catalog};
+    use log_nsh::kit::themes::{BUILT_IN, Catalog};
     let c = Catalog::load(None);
     assert!(c.ignored.is_empty(), "nsh ignored: {:?}", c.ignored);
     assert!(c.errors.is_empty() && c.shadowed.is_empty());
@@ -159,7 +159,7 @@ fn every_built_in_file_sets_every_name_in_both_halves() {
 /// The Catalog lists what it listed with Zed files: log_nsh first (light only), One, Ayu, Gruvbox, and the extra variants.
 #[test]
 fn the_catalog_offers_what_it_offered() {
-    use log_nsh::themes::{Appearances, Catalog, DEFAULT_THEME};
+    use log_nsh::kit::themes::{Appearances, Catalog, DEFAULT_THEME};
     let c = Catalog::load(None);
     let names: Vec<&str> = c.families().iter().map(|f| f.name.as_str()).collect();
     assert_eq!(names, ["log_nsh", "One", "Ayu", "Gruvbox"]);
@@ -183,7 +183,7 @@ fn the_catalog_offers_what_it_offered() {
 /// A user file in either format: nsh's as it is, Zed's converted; a broken one is reported; a built-in name wins.
 #[test]
 fn user_files_in_both_formats_and_a_broken_one() {
-    use log_nsh::themes::{Appearances, Catalog};
+    use log_nsh::kit::themes::{Appearances, Catalog};
     let dir = std::env::temp_dir().join(format!("themes-both-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("a_nsh.json"), r##"{"name":"Nshy","appearances":"dark","cssVars":{"dark":{"background":"#112233","no-such-thing":"oklch(banana)"}}}"##).unwrap();
@@ -210,7 +210,7 @@ fn user_files_in_both_formats_and_a_broken_one() {
 /// (the rest is log_nsh's same half; a name set in one half is the other's too).
 #[test]
 fn a_sparse_user_file_is_applied_over_log_nsh() {
-    use log_nsh::themes::Catalog;
+    use log_nsh::kit::themes::Catalog;
     let dir = std::env::temp_dir().join(format!("themes-sparse-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("sparse.json"), r##"{"name":"Sparse","cssVars":{"light":{"background":"#112233","primary":"#445566"}}}"##).unwrap();

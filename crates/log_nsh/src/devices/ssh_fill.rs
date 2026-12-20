@@ -5,14 +5,14 @@
 //! temporary HOME.
 
 use super::settings::{self, ADDING};
-use crate::device::{Device, SignIn};
+use log_core::device::{Device, SignIn};
 use crate::kit::*;
 use nsh_base::theme;
-use crate::state::*;
+use crate::ws::*;
 use log_core::remote::{quick, ssh_config};
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use std::rc::Rc;
 
 /// How many `Host` entries of the config show under Host before "more".
@@ -78,7 +78,7 @@ pub(super) fn host_suggestions(w: Ws, name: &str) -> Option<View> {
     if name != ADDING {
         return None;
     }
-    let jumps: Vec<String> = w.dev.list.with_untracked(|l| l.iter().filter(|o| o.kind == crate::device::Kind::Ssh).map(|o| o.name.clone()).collect());
+    let jumps: Vec<String> = w.dev.list.with_untracked(|l| l.iter().filter(|o| o.kind == log_core::device::Kind::Ssh).map(|o| o.name.clone()).collect());
     let fills = Rc::new(ssh_config::config_host_fills(&jumps));
     if fills.is_empty() {
         return None;
@@ -177,7 +177,7 @@ fn key_menu(w: Ws, name: &str, keys: Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::device::Kind;
+    use log_core::device::Kind;
 
     #[test]
     fn an_address_fills_user_host_and_port() {

@@ -8,8 +8,8 @@
 //! keeps the order the lines came in, which Row Order Received shows. No nsh
 //! in here.
 
-use crate::device::Follow;
-use crate::space::{Space, SpaceFile};
+use log_core::device::Follow;
+use crate::spaces::timeline::{Space, SpaceFile};
 use log_core::index::{BytesSource, ChainSource, DiskSource, HandleBudget};
 use log_core::remote::cache::{Checkpoint, RemoteCache};
 use log_core::index::file::{Extended, IndexedFile};
@@ -278,14 +278,14 @@ impl Text {
     /// last Checkpoint, and where the oldest line kept starts on the Device
     /// when it is of the newest Generation. None: no Checkpoint to tell the
     /// file is the same.
-    fn resume_point(&self) -> Option<crate::device::ResumeFrom> {
+    fn resume_point(&self) -> Option<log_core::device::ResumeFrom> {
         let Text::Cache { cache, .. } = self else { return None };
         let checkpoint = cache.checkpoint()?;
         let generations = &cache.meta().generations;
         let lens = cache.lens_of(generations.len().checked_sub(1)?);
         let held: u64 = lens.iter().map(|&l| u64::from(l)).sum();
         let held_start = (generations.len() == 1).then(|| checkpoint.server_end.saturating_sub(held));
-        crate::device::ResumeFrom::from_checkpoint(checkpoint, held_start).map(|r| r.with_held_lines(lens.len()))
+        log_core::device::ResumeFrom::from_checkpoint(checkpoint, held_start).map(|r| r.with_held_lines(lens.len()))
     }
 
     /// Files a reader held open when they were dropped go now.
@@ -380,7 +380,7 @@ pub struct LiveFile {
     swapped: bool,
     /// Who it is, for as long as it is followed here: never the same for two
     /// files (a file Edit… swaps in gets its own). With [`Self::first`] it
-    /// makes each row's key in the Main View ([`crate::space::Space::row_key`]).
+    /// makes each row's key in the Main View ([`crate::spaces::timeline::Space::row_key`]).
     uid: u64,
     /// A Browser Console tab: where its source says the tab's latest URL, and
     /// the one the Log Space kept as `last_url` ([`BrowserLink`]).
@@ -658,8 +658,8 @@ impl LiveFile {
         match &self.what {
             Follow::File(p) => format!("{}:{p}", self.device),
             Follow::Command(c) => format!("{}$ {c}", self.device),
-            Follow::Tab(url) => format!("{} › {}", self.device, crate::device::browser_url::host_path(url)),
-            Follow::UrlPattern(p) => format!("{} › {}", self.device, crate::device::browser_url::pattern_text(p)),
+            Follow::Tab(url) => format!("{} › {}", self.device, log_core::device::browser_url::host_path(url)),
+            Follow::UrlPattern(p) => format!("{} › {}", self.device, log_core::device::browser_url::pattern_text(p)),
             Follow::Logcat(spec) => spec.name(&self.device),
             Follow::LastBoot(spec) => spec.last_boot_name(&self.device),
             Follow::Terminal => "Terminal".to_string(),
@@ -668,7 +668,7 @@ impl LiveFile {
 
     /// [`Self::label`] as shown: files of this computer say its word ("This PC:…").
     fn shown_label(&self) -> String {
-        crate::os_words::shown_source_here(&self.label())
+        crate::kit::os_words::shown_source_here(&self.label())
     }
 
     /// Where it is, as Clock Offsets are kept: its Device's name, or
@@ -690,7 +690,7 @@ impl LiveFile {
     pub fn status_label(&self) -> String {
         match (&self.status, &self.what) {
             (SourceStatus::WaitingForFile, what) if what.is_browser() => "Waiting for a tab".to_string(),
-            (SourceStatus::WaitingForFile, Follow::File(path)) if self.device == crate::os_words::LOCAL_DEVICE => crate::program_log::waiting_text(&crate::picker::tilde(std::path::Path::new(path))),
+            (SourceStatus::WaitingForFile, Follow::File(path)) if self.device == crate::kit::os_words::LOCAL_DEVICE => crate::spaces::waiting::waiting_text(&crate::files::paths::tilde(std::path::Path::new(path))),
             (SourceStatus::Utf16, _) => log_core::index::encoding::utf16_message(),
             (s, _) => s.label(),
         }
@@ -812,7 +812,7 @@ impl LiveFile {
     /// Which kind of source it is, for what widening the Scope can give back.
     pub fn source_kind(&self) -> SourceKind {
         match &self.what {
-            Follow::File(_) if self.device == crate::os_words::LOCAL_DEVICE => SourceKind::LocalLiveFile,
+            Follow::File(_) if self.device == crate::kit::os_words::LOCAL_DEVICE => SourceKind::LocalLiveFile,
             Follow::File(_) => SourceKind::RemoteFile,
             Follow::Command(_) => SourceKind::RemoteCommand,
             Follow::Tab(_) | Follow::UrlPattern(_) => SourceKind::BrowserConsole,
@@ -1230,7 +1230,7 @@ impl LiveFile {
                                 Follow::Logcat(spec) if !log_core::adb::advanced::LogcatShape::of(&spec.advanced).date => "it reads from now on: lines in between may be missing",
                                 _ => "it read on where it stopped",
                             };
-                            self.breaks.insert(self.held(), format!("{} · connection lost {} — back {}; {went_on}", crate::os_words::shown_device_here(&self.device), l.at, now()));
+                            self.breaks.insert(self.held(), format!("{} · connection lost {} — back {}; {went_on}", crate::kit::os_words::shown_device_here(&self.device), l.at, now()));
                         }
                     }
                     _ => {}
@@ -1326,7 +1326,7 @@ impl LiveFile {
 
     /// Where its new source reads on from, when its Log Space wakes: None
     /// when the file must be read again from scratch ([`Self::restart`]).
-    pub fn resume_point(&self) -> Option<crate::device::ResumeFrom> {
+    pub fn resume_point(&self) -> Option<log_core::device::ResumeFrom> {
         self.text.resume_point()
     }
 
@@ -1447,7 +1447,7 @@ pub struct LiveSpace {
     /// reconnects. `apply_format` never reads it: the whole Log Space is read
     /// with `format` whatever it holds.
     pub source_formats: BTreeMap<String, log_core::log_format::FormatChoice>,
-    reading: crate::space::Reading,
+    reading: crate::spaces::timeline::Reading,
     /// Counts the changes made to it from outside a pump (and each build
     /// taken in): a build prepared before one of them is not taken in.
     pub version: u64,
@@ -1513,7 +1513,7 @@ pub struct Plan {
     base: Option<(Arc<Space>, Vec<usize>)>,
     name: String,
     files: Vec<SpaceFile>,
-    reading: crate::space::Reading,
+    reading: crate::spaces::timeline::Reading,
     /// What each file reads with when Shown Alone (Source File's Log Format, else its own).
     alone: Vec<Option<log_core::log_format::LogFormat>>,
     had: Vec<usize>,
@@ -1613,7 +1613,7 @@ impl LiveSpace {
             changed |= f.read_with(applied.as_ref());
         }
         self.format = kept.clone();
-        let reading = crate::space::Reading::of(applied, kept);
+        let reading = crate::spaces::timeline::Reading::of(applied, kept);
         if changed || reading != self.reading {
             self.rebuild = true;
         }
@@ -1947,7 +1947,7 @@ impl LiveSpace {
     /// its Remote Cache and reads on with the source `open` makes for it,
     /// given where it stopped (None: read it again from its Starting Time,
     /// what it kept going). A file whose Remote Cache failed reads nothing.
-    pub fn wake(&mut self, mut open: impl FnMut(&LiveFile, Option<crate::device::ResumeFrom>) -> Result<SourceHandle, String>) {
+    pub fn wake(&mut self, mut open: impl FnMut(&LiveFile, Option<log_core::device::ResumeFrom>) -> Result<SourceHandle, String>) {
         let window = self.limits.window;
         for f in &mut self.files {
             if f.cache_error.is_some() {
@@ -2452,7 +2452,7 @@ impl LiveSpace {
         let files = self.files.iter().enumerate().map(|(i, f)| SpaceFile::read(f.name.clone(), PathBuf::from(f.label()), f.parsed.clone()).with_clock_offset_ms(self.offset_for_row(i)).with_row_key(f.uid, f.first)).collect();
         // The order the lines came in, for a build from scratch in Received.
         let arrived = (base.is_none() && self.order == RowOrder::Received).then(|| self.arrived.iter().copied().collect());
-        Some(Plan { base, name: self.name.clone(), files, reading: self.reading.clone(), alone, had: now, first: self.files.iter().map(|f| f.first).collect(), version: self.version, order: self.order, listed: crate::saved::listed_order(&self.listed, self.files.len()), arrived, uids: self.files.iter().map(|f| f.uid).collect(), ticks: self.ticks })
+        Some(Plan { base, name: self.name.clone(), files, reading: self.reading.clone(), alone, had: now, first: self.files.iter().map(|f| f.first).collect(), version: self.version, order: self.order, listed: crate::spaces::entry::listed_order(&self.listed, self.files.len()), arrived, uids: self.files.iter().map(|f| f.uid).collect(), ticks: self.ticks })
     }
 
     /// A file waits on a lost connection or on a sign-in: the UI keeps
@@ -4141,14 +4141,14 @@ mod tests {
 
     // ---- A Logcat with Advanced options (openspec logcat-advanced).
 
-    fn logcat_fake(spec: crate::device::LogcatSpec) -> (LiveFile, async_channel::Sender<SourceEvent>, async_channel::Receiver<SourceCommand>) {
+    fn logcat_fake(spec: log_core::device::LogcatSpec) -> (LiveFile, async_channel::Sender<SourceEvent>, async_channel::Receiver<SourceCommand>) {
         let (tx, events) = async_channel::unbounded();
         let (commands, rx) = async_channel::unbounded();
         let f = LiveFile::new("logcat".into(), "pixel-7".into(), Follow::Logcat(spec), SourceHandle { events, commands }, IndexOptions::default(), 100);
         (f, tx, rx)
     }
 
-    fn lost_and_back(spec: crate::device::LogcatSpec) -> String {
+    fn lost_and_back(spec: log_core::device::LogcatSpec) -> String {
         let (f, tx, _rx) = logcat_fake(spec);
         let mut s = LiveSpace::new("pixel-7".into(), Limits::default());
         s.add(f);
@@ -4162,7 +4162,7 @@ mod tests {
     #[test]
     fn a_logcat_with_no_dates_says_it_reads_from_now_on_after_a_lost_connection() {
         use log_core::adb::advanced::{LogcatAdvanced, LogcatLayout, LogcatTime};
-        let with = |advanced| crate::device::LogcatSpec { advanced, ..Default::default() };
+        let with = |advanced| log_core::device::LogcatSpec { advanced, ..Default::default() };
         for advanced in [
             LogcatAdvanced { layout: LogcatLayout::Brief, ..Default::default() },
             LogcatAdvanced { layout: LogcatLayout::Raw, ..Default::default() },
@@ -4181,13 +4181,13 @@ mod tests {
     #[test]
     fn editing_a_logcat_leaves_a_break_with_what_it_reads_now() {
         use log_core::adb::advanced::LogcatAdvanced;
-        let (f, tx, _rx) = logcat_fake(crate::device::LogcatSpec::default());
+        let (f, tx, _rx) = logcat_fake(log_core::device::LogcatSpec::default());
         let mut s = LiveSpace::new("pixel-7".into(), Limits::default());
         s.add(f);
         tx.try_send(SourceEvent::Append { lines: vec!["I/tag( 1): before".into()], bytes: vec![], streams: None, arrival_ms: None }).unwrap();
         s.pump();
         // Edit… gave the Logcat its new options; the source then says the command changed.
-        s.files[0].what = Follow::Logcat(crate::device::LogcatSpec { advanced: LogcatAdvanced { device_filter: "OkHttp:D *:S".into(), ..Default::default() }, ..Default::default() });
+        s.files[0].what = Follow::Logcat(log_core::device::LogcatSpec { advanced: LogcatAdvanced { device_filter: "OkHttp:D *:S".into(), ..Default::default() }, ..Default::default() });
         tx.try_send(SourceEvent::CommandChanged { from: "pixel-7:logcat".into(), to: "pixel-7:logcat · advanced".into() }).unwrap();
         assert!(s.pump());
         let text = s.files[0].breaks.get(&1).cloned().unwrap_or_default();

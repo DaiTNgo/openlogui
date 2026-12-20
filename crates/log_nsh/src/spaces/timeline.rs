@@ -3,7 +3,7 @@
 //! Line Index, so no row text is kept: the rows on screen are read again. No
 //! nsh in here.
 
-use crate::file::{GoTo, ParsedRow, Stats, clock, clock_ms};
+use crate::files::reading::{GoTo, ParsedRow, Stats, clock, clock_ms};
 use log_core::filter_index::{ViewIndex, ViewIndexRead};
 use log_core::log_format::{FormatChoice, LogFormat};
 use log_core::index::view_rows::ViewRows;
@@ -44,7 +44,7 @@ pub struct SpaceFile {
     row_key: Option<(u64, i64)>,
     /// A copy made by Copy as one file (`copy_one_file`): the Source File of
     /// each of its lines, shown in the SOURCE column in place of `name`.
-    row_sources: Option<Arc<crate::copy_one_file::SourceMap>>,
+    row_sources: Option<Arc<crate::live::copy_one_file::SourceMap>>,
 }
 
 /// The Log Format a Log Space reads its lines with (ADR-0022), and the
@@ -203,7 +203,7 @@ impl Levels {
 
     /// The rows in `buckets` equal stretches: row `r` of `n` is in stretch
     /// `r * buckets / n`.
-    fn buckets(&self, buckets: usize) -> Vec<crate::file::Bucket> {
+    fn buckets(&self, buckets: usize) -> Vec<crate::files::reading::Bucket> {
         let n = self.len();
         // The first row of stretch `b`: the least `r` with `r * buckets >= b * n`.
         let start = |b: usize| (b * n).div_ceil(buckets);
@@ -212,7 +212,7 @@ impl Levels {
                 let (lo, hi) = (start(b), start(b + 1).min(n));
                 let (a, z) = (self.before(lo), self.before(hi));
                 let (errors, warns) = ((z[0] - a[0]) as usize, (z[1] - a[1]) as usize);
-                crate::file::Bucket { errors, warns, others: hi.saturating_sub(lo) - errors - warns }
+                crate::files::reading::Bucket { errors, warns, others: hi.saturating_sub(lo) - errors - warns }
             })
             .collect()
     }
@@ -512,7 +512,7 @@ impl Space {
         let mut files: Vec<SpaceFile> = parsed.into_iter().zip(given).map(|((path, parsed, missing), name)| SpaceFile { source: Arc::from(name.as_str()), name, path, parsed, missing, mismatch: false, held: false, offset_us: 0, row_key: None, row_sources: None }).collect();
         // A copy of Copy as one file read alone: its `.sources` gives each line's Source File.
         if let [one] = files.as_mut_slice() {
-            one.row_sources = crate::copy_one_file::load_for(&one.path, one.line_count());
+            one.row_sources = crate::live::copy_one_file::load_for(&one.path, one.line_count());
         }
         // Received is a Live Log Space's: a Static one reads it as Time.
         let order = if order.allowed(false) { order } else { RowOrder::Time };
@@ -877,9 +877,9 @@ impl Space {
         let along: Vec<PathBuf> = self.files.iter().map(|x| x.path.clone()).collect();
         let started = std::time::Instant::now();
         // What the Index Cache holds of it is there at once; else it is read on.
-        let (indexed, from_cache) = match crate::index_cache::cached(&f.path, &options) {
+        let (indexed, from_cache) = match crate::files::index_cache::cached(&f.path, &options) {
             Some(x) => (x, true),
-            None => (crate::index_cache::fresh(&f.path, options.clone()), false),
+            None => (crate::files::index_cache::fresh(&f.path, options.clone()), false),
         };
         let mut file = f.again();
         file.mismatch = false;
@@ -919,7 +919,7 @@ impl Space {
         }
         if !from_cache {
             log::info!("read {} again with its own Log Format: {} lines in {:.2?}", f.path.display(), had, started.elapsed());
-            crate::index_cache::keep(&f.path, &options, &reading_file, started, &along);
+            crate::files::index_cache::keep(&f.path, &options, &reading_file, started, &along);
         }
         let whole = shown?;
         // Made once: a read of it that raced this one gives its own.
@@ -1029,7 +1029,7 @@ impl Space {
 
     /// The rows in `stretches` equal stretches, with the errors and warns of each (the overview ruler's Level lane).
     /// Counted from the levels kept, not by reading rows, so any number of stretches costs the same.
-    pub fn level_stretches(&self, stretches: usize) -> Vec<crate::file::Bucket> {
+    pub fn level_stretches(&self, stretches: usize) -> Vec<crate::files::reading::Bucket> {
         self.levels.buckets(stretches.max(1))
     }
 
@@ -1110,7 +1110,7 @@ impl Space {
     /// Rows `from..from + count`, parsed (time, level, tag, message, source).
     pub fn parsed(&self, from: usize, count: usize) -> Vec<ParsedRow> {
         #[cfg(any(test, feature = "testing"))]
-        crate::probe::parsed();
+        crate::diagnostics::probe::parsed();
         let to = (from + count).min(self.len());
         let places: Vec<Option<(usize, usize)>> = (from..to).map(|n| self.at(n)).collect();
         let mut out = Vec::with_capacity(places.len());
@@ -1357,7 +1357,7 @@ impl Space {
     /// Row `n`'s text as stored, and the name of its file.
     pub fn raw(&self, n: usize) -> Option<(String, String)> {
         #[cfg(any(test, feature = "testing"))]
-        crate::probe::raw();
+        crate::diagnostics::probe::raw();
         let (f, line) = self.at(n)?;
         let file = &self.files[f];
         Some((file.parsed.line(line).map(|t| t.to_string()).unwrap_or_default(), file.source_name(line).to_string()))
@@ -1631,8 +1631,8 @@ impl Space {
             let data: Vec<_> = self.files.iter().map(|f| f.parsed.indexed.as_ref().map(|ix| ix.indexed.data.read())).collect();
             for row in from..n {
                 let meta = self.at(row).and_then(|(f, line)| data.get(f)?.as_ref()?.file.meta.get(line).copied());
-                levels.push(match meta.and_then(|m| crate::file::level_marker(m.level())) {
-                    Some(crate::file::ERROR_MARK) => {
+                levels.push(match meta.and_then(|m| crate::files::reading::level_marker(m.level())) {
+                    Some(crate::files::reading::ERROR_MARK) => {
                         st.errors += 1;
                         2
                     }
@@ -1789,7 +1789,7 @@ mod tests {
     /// What the status bar and the ruler count, the slow way: every row read.
     fn counted_by_reading(s: &Space) -> (usize, usize, Option<u64>, Option<u64>) {
         let rows = s.parsed(0, s.len());
-        let errors = rows.iter().filter(|r| r.marker == Some(crate::file::ERROR_MARK)).count();
+        let errors = rows.iter().filter(|r| r.marker == Some(crate::files::reading::ERROR_MARK)).count();
         let warns = rows.iter().filter(|r| r.marker.is_some()).count() - errors;
         let clocks: Vec<u64> = rows.iter().filter_map(|r| clock_ms(r.time())).collect();
         (errors, warns, clocks.first().copied(), clocks.last().copied())
@@ -2035,7 +2035,7 @@ mod tests {
         let by_index = t.elapsed();
         let t = Instant::now();
         let slow = s.first_at_or_after_by_reading(target);
-        println!("go to {} near the end: from the index {by_index:.2?}, by reading {:.2?} (row {:?})", crate::file::fmt_clock(target), t.elapsed(), fast.as_ref().map(|f| f.0));
+        println!("go to {} near the end: from the index {by_index:.2?}, by reading {:.2?} (row {:?})", crate::files::reading::fmt_clock(target), t.elapsed(), fast.as_ref().map(|f| f.0));
         assert_eq!(fast, slow);
         let t = Instant::now();
         let slow = counted_by_reading(&s);
@@ -2240,7 +2240,7 @@ mod tests {
                 levels.push(level(r));
             }
             for buckets in [1, 4, 72] {
-                let mut want = vec![crate::file::Bucket::default(); buckets];
+                let mut want = vec![crate::files::reading::Bucket::default(); buckets];
                 for r in 0..n {
                     let b = &mut want[r * buckets / n];
                     match level(r) {

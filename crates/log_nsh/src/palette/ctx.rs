@@ -14,7 +14,7 @@
 //! ([`Ctx::show_line`]), never the window's list, and says nothing on the
 //! status bar ([`Ctx::note`] gives the text back instead).
 
-use crate::state::{TabView, ViewId, Ws};
+use crate::ws::{TabView, ViewId, Ws};
 use serde_json::{Value, json};
 
 /// Why a Command acting on a log has none.

@@ -10,12 +10,12 @@
 
 use super::FormError;
 use super::settings::{self, ADDING, draft, edit};
-use crate::device::{Device, Invalid, Kind, SignIn, Store};
+use log_core::device::{Device, Invalid, Kind, SignIn, Store};
 use crate::kit::*;
 use nsh_base::theme;
-use crate::state::*;
+use crate::ws::*;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 
 /// The key of the new Jump Server's draft in `w.dev.drafts`. No saved Device can have it (a name
 /// starting with a control character), nor the Add Device dialog ([`ADDING`] is empty).

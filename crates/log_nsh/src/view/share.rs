@@ -16,21 +16,21 @@
 //! always comes first.
 
 use nsh_icon_lucide::Lucide;
-use crate::colors;
+use crate::kit::colors;
 use nsh_base::theme;
-use crate::agent_group::{ViewLooks, put_user_looks, user_looks};
-use crate::filter_hl::{ColInfo, parse_rule, time_check};
+use crate::mcp::agent_groups::{ViewLooks, put_user_looks, user_looks};
+use crate::filter::compute::{ColInfo, parse_rule, time_check};
 use crate::hl_template::{FormatKey, SpaceHighlights, Source, from_clipboard_text, parse_color, to_clipboard_text};
-use crate::hl_template_store as templates;
+use log_core::hl_template_store as templates;
 use crate::kit::*;
-use crate::palette_ui::Command;
-use crate::state::*;
+use crate::palette::Command;
+use crate::ws::*;
 use log_core::filter::{ColumnFilter, FilterState, TimeRange};
 use log_core::view_settings::{self as vs, Choice, ColumnInfo, Current, Env, FilterPart, HighlightsPart, Mode, Part, PartResult, Plan, SearchPart, TemplateInfo, TemplateLink, ViewSettings};
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 
 /// Width of the sheets.
 const SHEET_W: f32 = 560.0; // token-ok: one-of-a-kind sheet width
@@ -71,7 +71,7 @@ pub struct Share {
     /// The Scope panel's name field: `Some(None)` is "Save current Scope…",
     /// `Some(Some(id))` renames Saved Scope `id`. Here so a toast's "Save as
     /// Saved Scope…" can open it.
-    pub scope_naming: Signal<Option<Option<crate::saved_scope_store::ScopeId>>>,
+    pub scope_naming: Signal<Option<Option<log_core::saved_scope_store::ScopeId>>>,
     /// The parts ticked in the last Copy sheet, kept for the next one (this run).
     remembered: Signal<Option<Vec<Part>>>,
 }
@@ -128,7 +128,7 @@ fn no_view(w: Ws) -> Option<String> {
         return Some("View settings work on your own tab: an Agent Tab shows now".to_string());
     }
     if w.page.get_untracked().is_some() || w.view_key().is_none() {
-        return Some(crate::cmd_ctx::NO_LOG.to_string());
+        return Some(crate::palette::ctx::NO_LOG.to_string());
     }
     None
 }
@@ -138,10 +138,10 @@ pub(crate) fn snapshot(w: Ws) -> Result<Snap, String> {
     if let Some(why) = no_view(w) {
         return Err(why);
     }
-    let at = w.view_key().ok_or_else(|| crate::cmd_ctx::NO_LOG.to_string())?;
+    let at = w.view_key().ok_or_else(|| crate::palette::ctx::NO_LOG.to_string())?;
     let looks = user_looks(w, at);
-    let key = crate::hl_ui::key_of_view(w, ViewId::USER);
-    let format = crate::hl_ui::format_name(&key);
+    let key = crate::highlight::panel::key_of_view(w, ViewId::USER);
+    let format = crate::highlight::panel::format_name(&key);
     let fields = w.fmt_fields();
     let merged = w.merged();
     let filter_cols: Vec<ColInfo> = w.fh.columns.get_untracked().into_iter().filter(|c| c.key != "source").collect();
@@ -155,7 +155,7 @@ pub(crate) fn snapshot(w: Ws) -> Result<Snap, String> {
         .collect();
     let mut scope_columns = columns.clone();
     scope_columns.push(ColumnInfo { key: "message".into(), header: "MESSAGE".into(), filterable: false, known: Default::default(), can_hide: false });
-    let (kept_scope_source, scope): (Vec<ColumnFilter>, Vec<ColumnFilter>) = crate::scope_ui::scope_of(w, at.0).columns.into_iter().partition(|c| c.condition.column == log_core::scope::SOURCE_COLUMN);
+    let (kept_scope_source, scope): (Vec<ColumnFilter>, Vec<ColumnFilter>) = crate::filter::scope::scope_of(w, at.0).columns.into_iter().partition(|c| c.condition.column == log_core::scope::SOURCE_COLUMN);
     let listed = Cols::listed(&fields, merged);
     let view_columns = listed.iter().map(|c| ColumnInfo { key: c.key().to_string(), header: c.name(), filterable: false, known: Default::default(), can_hide: *c != ViewCol::Time }).collect();
     let hidden = listed
@@ -340,7 +340,7 @@ pub(crate) fn apply(w: Ws, snap: &Snap, plan: &Plan, agent: bool) -> Applied {
     let id = snap.at.0;
     let kept = &snap.kept_scope_source;
     let scope_step = scope_new.and_then(|cols| {
-        crate::scope_ui::change_quiet(w, id, |s| {
+        crate::filter::scope::change_quiet(w, id, |s| {
             s.columns = cols.into_iter().chain(kept.iter().cloned()).collect();
             s.off = false;
         })
@@ -364,9 +364,9 @@ pub(crate) fn apply(w: Ws, snap: &Snap, plan: &Plan, agent: bool) -> Applied {
         });
     }
     if searched {
-        crate::history::note(w, crate::history::Which::Search);
+        crate::search::history::note(w, crate::search::history::Which::Search);
     }
-    let by = crate::cmd_ctx::by_agent(String::new());
+    let by = crate::palette::ctx::by_agent(String::new());
     let mut text = if agent && by.is_empty() { "An agent applied view settings".to_string() } else if agent { "applied view settings".to_string() } else { "Applied view settings".to_string() };
     if skipped > 0 {
         text.push_str(&format!(" · {skipped} skipped"));

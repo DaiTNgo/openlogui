@@ -6,15 +6,15 @@
 use nsh_icon_lucide::Lucide;
 use super::held::{grouped, Top};
 use super::{FileInfo, Info};
-use crate::actions::{Item, Target};
-use crate::device::Follow;
+use crate::spaces::actions::{Item, Target};
+use log_core::device::Follow;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::os_words::shown_device_here;
-use crate::state::*;
+use crate::kit::os_words::shown_device_here;
+use crate::ws::*;
 use nsh_core::element::desktop::{popup_menu, MenuItem};
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 
 /// A Break's icon, a little under `size::ICON` beside its 12 pt text.
 const STRIP_ICON: f32 = 13.0;
@@ -198,7 +198,7 @@ fn top_strip(w: Ws, info: &Info, f: &FileInfo) -> Option<View> {
     // A browser keeps no older lines: what left the Live Window is gone, so there is nothing to Load more or Open in full.
     let browser = f.what.is_browser();
     // A file followed over adb has no Rotated Files, Load more or Open in full (Open a copy and Download read it whole).
-    let adb = matches!(f.what, Follow::File(_)) && w.dev.get(&f.device).is_some_and(|d| d.kind == crate::device::Kind::Adb);
+    let adb = matches!(f.what, Follow::File(_)) && w.dev.get(&f.device).is_some_and(|d| d.kind == log_core::device::Kind::Adb);
     let open_full = move |id: &str| {
         let (d, p) = (device.clone(), remote_file.clone());
         act("Open in full…", id, true, move || {
@@ -322,7 +322,7 @@ pub fn break_of(n: usize, t: Option<String>) -> Option<View> {
 /// file's text as it is (no offset, "Giờ như trong file" is on, a row with no
 /// time, or the Log Space shown is not a Live one). Not tracked: an offset
 /// changed builds the Log Space again, which draws the rows again.
-pub fn shifted_time(w: Ws, r: &crate::file::ParsedRow) -> Option<String> {
+pub fn shifted_time(w: Ws, r: &crate::files::reading::ParsedRow) -> Option<String> {
     let id = w.file.with_untracked(|f| f.as_ref().map(|f| f.id))?;
     let ms = w.live.info.with_untracked(|m| {
         let i = m.get(&id)?;
@@ -340,7 +340,7 @@ pub fn shifted_time(w: Ws, r: &crate::file::ParsedRow) -> Option<String> {
     if !time_order_shown(w) {
         return None;
     }
-    crate::live_sources::shown_time(text, ms)
+    log_core::live::sources::shown_time(text, ms)
 }
 
 /// Whether the rows of the Log Space shown are ordered by time (Row Order Time), which is
@@ -361,7 +361,7 @@ pub fn process_name(info: &Info, source: &str, pid: &str) -> Option<String> {
 
 /// [`process_name`] of row `r` of the Log Space shown, for the `pid` cell's
 /// tooltip and the Inspector. Not tracked: it is read when the row is drawn.
-pub fn process_name_of_row(w: Ws, r: &crate::file::ParsedRow) -> Option<String> {
+pub fn process_name_of_row(w: Ws, r: &crate::files::reading::ParsedRow) -> Option<String> {
     let id = w.file.with_untracked(|f| f.as_ref().map(|f| f.id))?;
     let pid = r.field("pid").0;
     if pid.is_empty() {
@@ -377,7 +377,7 @@ pub fn time_extra_chars(w: Ws) -> usize {
         w.live.info.with_untracked(|m| m.get(&id).is_some_and(|i| i.files.iter().any(|f| f.offset_ms != 0)))
     });
     // Outside Time no offset is shown beside a time.
-    if any && time_order_shown(w) { crate::live_sources::SUFFIX_CHARS } else { 0 }
+    if any && time_order_shown(w) { log_core::live::sources::SUFFIX_CHARS } else { 0 }
 }
 
 /// The Live state in the status bar: the connection (Follow is [`follow_chip`]).
@@ -528,7 +528,7 @@ pub fn state_text(info: &Info) -> (String, AdaptiveColor) {
         .map(|f| shown_device_here(&f.device))
         .collect();
     (
-        crate::live_sources::live_text(&devices, live, total),
+        log_core::live::sources::live_text(&devices, live, total),
         theme().ok_dot(),
     )
 }
@@ -577,7 +577,7 @@ pub fn menu_items(w: Ws, t: Target) -> Option<Vec<Item>> {
         }
         // The saved Devices its files are on (this computer's files are none): one
         // is opened by the item, several by a submenu of them.
-        let devices: Vec<String> = crate::live_sources::distinct(
+        let devices: Vec<String> = log_core::live::sources::distinct(
             &info.files.iter().map(|f| f.device.clone()).collect::<Vec<_>>(),
         )
         .into_iter()
@@ -740,9 +740,9 @@ pub fn menu_items(w: Ws, t: Target) -> Option<Vec<Item>> {
     }
     // Log Format ▸, as on a Static Log Space's rows: the Log Space's of several files, else the file's own.
     let formats = match (t, info.files.len() > 1) {
-        (Target::Space(id), true) => Some(crate::log_format_ui::space_format_items(w, id)),
+        (Target::Space(id), true) => Some(crate::formats::editor::space_format_items(w, id)),
         // A file of several: the format it reads alone with in this Log Space (ADR-0029).
-        (Target::File(id, i), true) => Some(crate::log_format_ui::source_format_items(w, id, i)),
+        (Target::File(id, i), true) => Some(crate::formats::editor::source_format_items(w, id, i)),
         _ => one.as_ref().map(|f| {
             let key = match &f.what {
                 Follow::File(p) => p.rsplit(['/', '\\']).next().unwrap_or(p).to_string(),
@@ -751,7 +751,7 @@ pub fn menu_items(w: Ws, t: Target) -> Option<Vec<Item>> {
                 Follow::Logcat(_) | Follow::LastBoot(_) => super::held::LOGCAT_KEY.to_string(),
                 Follow::Terminal => super::held::TERMINAL_KEY.to_string(),
             };
-            crate::log_format_ui::file_format_items(w, std::path::Path::new(&key))
+            crate::formats::editor::file_format_items(w, std::path::Path::new(&key))
         }),
     };
     // Log Format comes after Copy path; with no Copy path (a space of several files) it opens the group.
@@ -797,9 +797,9 @@ pub fn menu_items(w: Ws, t: Target) -> Option<Vec<Item>> {
     }
     // Order ▸ and Sort files by ▸: on the space's row, when it follows several files.
     if matches!(t, Target::Space(_)) {
-        out.extend(crate::actions::order_items(w, id, info.files.len()));
+        out.extend(crate::spaces::actions::order_items(w, id, info.files.len()));
         // Every line the Live Window holds, in the order shown, as one file.
-        out.push(Item { sub: None, label: "Copy as one file", sep: false, run: Box::new(move || crate::copy_one_file::copy_as_one_file(w, id)) });
+        out.push(Item { sub: None, label: "Copy as one file", sep: false, run: Box::new(move || crate::live::copy_one_file::copy_as_one_file(w, id)) });
     }
     let rename_t = match t {
         Target::File(id, i) if info.files.len() > 1 => Target::File(id, i),
@@ -810,7 +810,7 @@ pub fn menu_items(w: Ws, t: Target) -> Option<Vec<Item>> {
         sub: None,
         label: "Rename…",
         sep,
-        run: Box::new(move || crate::space_ask::rename(w, rename_t)),
+        run: Box::new(move || crate::spaces::ask::rename(w, rename_t)),
     });
     match t {
         Target::File(id, i) if info.files.len() > 1 => out.push(Item {

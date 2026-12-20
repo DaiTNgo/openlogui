@@ -3,7 +3,7 @@
 //! Duplicate, and a `devices.json` written before them still read. Its own
 //! test binary (one test: `LOG_NSH_CONFIG_DIR` is the process's).
 
-use log_nsh::device::{Device, Kind, Store};
+use log_core::device::{Device, Kind, Store};
 
 fn vars(v: &[(&str, &str)]) -> Vec<(String, String)> {
     v.iter().map(|(n, x)| (n.to_string(), x.to_string())).collect()

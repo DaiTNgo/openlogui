@@ -3,7 +3,7 @@
 //! uses (a mode as `rwx`, a free name for Keep both, a path quoted for the
 //! Shell). The sort and the columns are kept in `files_view.tsv`.
 
-use crate::device::FileEntry;
+use log_core::device::FileEntry;
 use std::path::{Path, PathBuf};
 
 /// The column Files is sorted by.
@@ -43,7 +43,7 @@ pub struct FilesView {
 
 impl FilesView {
     pub fn file() -> PathBuf {
-        crate::config_file::path("files_view.tsv")
+        log_core::files::config_file::path("files_view.tsv")
     }
 
     pub fn load() -> Self {
@@ -70,7 +70,7 @@ impl FilesView {
     }
 
     pub fn save(self) {
-        crate::config_file::write_to(&Self::file(), &self.to_text());
+        log_core::files::config_file::write_to(&Self::file(), &self.to_text());
     }
 
     /// A press on the header `key`: that column ascending, or the other way when it is already the one.

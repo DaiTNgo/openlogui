@@ -27,12 +27,12 @@
 
 use super::held::{LiveFile, LiveSpace};
 use super::{SPACES, closed_live, is_live, keep_sources, limits, lock, read_space, sign_ins, start, tick_space};
-use crate::device::browser_url::{host_path, pattern_text};
-use crate::device::{Device, Follow, Kind};
+use log_core::device::browser_url::{host_path, pattern_text};
+use log_core::device::{Device, Follow, Kind};
 use crate::devices::browser::{self as hubs, FollowRequest};
-use crate::os_words::shown_device_here;
-use crate::saved::SourceSpec;
-use crate::state::*;
+use crate::kit::os_words::shown_device_here;
+use crate::spaces::entry::SourceSpec;
+use crate::ws::*;
 use log_core::browser_console::FORMAT_ID;
 use log_core::live::BrowserFollow;
 use std::sync::{Arc, Mutex};
@@ -122,7 +122,7 @@ fn open(w: Ws, d: &Device, starts: Vec<Start>, into: Option<u64>, name: Option<S
     });
     let space_name = match into {
         Some(id) => w.name_of(id).unwrap_or_default(),
-        None => crate::space::numbered(name.as_deref().filter(|n| !n.trim().is_empty()).unwrap_or(&shown_device_here(device)), &w.names_taken()),
+        None => crate::spaces::timeline::numbered(name.as_deref().filter(|n| !n.trim().is_empty()).unwrap_or(&shown_device_here(device)), &w.names_taken()),
     };
     // The lines are read with the Browser Console Log Format (the library's, as the user may have edited it).
     let lib = crate::formats::library();
@@ -162,7 +162,7 @@ fn open(w: Ws, d: &Device, starts: Vec<Start>, into: Option<u64>, name: Option<S
             }
             match hubs::console_source(d, follow, lim.window) {
                 Ok((handle, latest)) => {
-                    let name = crate::live_sources::suggest_name(&base, &on, &taken);
+                    let name = log_core::live::sources::suggest_name(&base, &on, &taken);
                     taken.push((name.clone(), on.clone()));
                     let mut file = LiveFile::new(name.clone(), device.to_string(), what, handle, options.clone(), lim.window).with_own(own.clone());
                     if let Some(saved) = saved {
@@ -197,7 +197,7 @@ fn open(w: Ws, d: &Device, starts: Vec<Start>, into: Option<u64>, name: Option<S
     start(w);
     // The tab shows at once (its lines come with the next pump); not for an agent's Agent Tab (`state::quietly`).
     tick_space(w, id, true);
-    if let Some(sp) = w.loaded_space_untracked(id).filter(|_| !crate::state::is_quiet()) {
+    if let Some(sp) = w.loaded_space_untracked(id).filter(|_| !crate::ws::is_quiet()) {
         w.activate(Some(sp));
         w.list.scroll_to_end(false);
         w.live.at_end.set(true);

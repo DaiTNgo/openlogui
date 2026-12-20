@@ -21,7 +21,7 @@
 //! is logged (`log::warn!`) and kept in [`Catalog::ignored`]. A file that is no theme at all is in
 //! [`Catalog::errors`] and Settings says so.
 
-use crate::tokens;
+use crate::kit::tokens;
 use log_core::zed_theme::import;
 pub use log_core::zed_theme::DEFAULT_THEME;
 use nsh_base::Theme;

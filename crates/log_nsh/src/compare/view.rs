@@ -7,12 +7,12 @@ use nsh_icon_lucide::Lucide;
 use super::{Outcome, Pane, Phase, Tab};
 use crate::kit::*;
 use nsh_base::theme;
-use crate::state::*;
+use crate::ws::*;
 use log_core::compare::{RowKind, Shown, differing_values, layout, place_of};
 use log_core::model::LogLevel;
 use nsh_core::element::list;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use std::sync::Arc;
 
 /// How wide the Δt column of a side is.
@@ -37,7 +37,7 @@ fn level_name(l: LogLevel) -> &'static str {
 /// "+12.4 s": seconds from the start of a Run, as the top line and the rows write it.
 fn plus(dt: Option<f64>) -> String {
     match dt {
-        Some(s) => format!("+{}", crate::duration_fmt::format_duration((s * 1000.0).round() as i64, true)),
+        Some(s) => format!("+{}", log_core::duration_fmt::format_duration((s * 1000.0).round() as i64, true)),
         None => String::new(),
     }
 }
@@ -260,7 +260,7 @@ fn half(w: Ws, id: u64, o: &Outcome, r: usize, pane: Pane, line: Option<usize>, 
     cell = cell.bg(if differs { theme().error_soft() } else { theme().background });
     cell = cell
         .child(mono(plus(l.dt)).w(px(DT_W)).flex_none().text_xs().text_color(theme().faint()))
-        .child(mono(level_name(l.level)).w(px(LEVEL_W)).flex_none().text_xs().text_color(rgb(crate::file::level_color(&crate::tokens::Palette::now(), l.level))));
+        .child(mono(level_name(l.level)).w(px(LEVEL_W)).flex_none().text_xs().text_color(rgb(crate::files::reading::level_color(&crate::kit::tokens::Palette::now(), l.level))));
     cell = cell.child(message(&l.message, &values));
     if !b.side.lines[i].source.is_empty() {
         cell = cell.child(ui(l.source.clone()).flex_none().text_xs().text_color(theme().faint()));

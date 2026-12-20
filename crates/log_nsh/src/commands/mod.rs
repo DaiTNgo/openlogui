@@ -22,10 +22,10 @@ pub mod run;
 pub mod store;
 pub mod tab;
 
-use crate::cmd_args::{Arg, ArgKind};
-use crate::cmd_ctx::Ctx;
-use crate::palette_ui::Command;
-use crate::state::{Page, Undo, Ws};
+use crate::palette::args::{Arg, ArgKind};
+use crate::palette::ctx::Ctx;
+use crate::palette::Command;
+use crate::ws::{Page, Undo, Ws};
 use crate::terminal;
 use model::{CmdSet, SetKind, Source, TermCmd};
 use nsh_core::prelude::*;
@@ -67,7 +67,7 @@ pub struct Draft {
     pub args: String,
     pub key: String,
     /// The Connection Types it runs on (none ticked: every type).
-    pub types: Vec<crate::device::Kind>,
+    pub types: Vec<log_core::device::Kind>,
     /// "Ask before running" is ticked.
     pub ask: bool,
     /// The Set menu shows.
@@ -138,7 +138,7 @@ impl Default for Cmds {
 // ----- pins ------------------------------------------------------------------
 
 fn pins_file() -> PathBuf {
-    crate::config_file::path("pinned-commands.txt")
+    log_core::files::config_file::path("pinned-commands.txt")
 }
 
 fn load_pins() -> Vec<String> {
@@ -159,7 +159,7 @@ pub fn toggle_pin(w: Ws, name: &str) {
         }
     });
     let text: String = w.cmds.pins.get_untracked().iter().map(|n| format!("{n}\n")).collect();
-    crate::config_file::write_to(&pins_file(), &text);
+    log_core::files::config_file::write_to(&pins_file(), &text);
 }
 
 /// The pinned commands usable here, in the order pinned.
@@ -179,7 +179,7 @@ fn snapshot(fs: &[&Path]) -> Vec<(PathBuf, Option<String>)> {
 pub fn restore(w: Ws, files: Vec<(PathBuf, Option<String>)>) {
     for (f, text) in files {
         match text {
-            Some(t) => crate::config_file::write_to(&f, &t),
+            Some(t) => log_core::files::config_file::write_to(&f, &t),
             None => {
                 if let Err(e) = std::fs::remove_file(&f) {
                     if e.kind() != std::io::ErrorKind::NotFound {
@@ -209,7 +209,7 @@ fn try_change(w: Ws, fs: &[&Path], done: String, change: impl FnOnce() -> Result
     match change() {
         Ok(()) => {
             terminal::reload_now(w);
-            w.did(format!("{done} · Undo {}", crate::palette_ui::key_label("mod+z")), Undo::Files(before));
+            w.did(format!("{done} · Undo {}", crate::palette::key_label("mod+z")), Undo::Files(before));
             Ok(())
         }
         Err(e) => {
@@ -271,7 +271,7 @@ pub fn edit(w: Ws, c: &TermCmd) {
 /// A name not taken by a built-in or another command of this Project.
 fn free_name(w: Ws, base: &str) -> String {
     let taken: Vec<String> = terminal::all(w).into_iter().map(|c| c.name).chain(sets(w).into_iter().flat_map(|s| s.cmds.into_iter().map(|c| c.name))).collect();
-    crate::device::free_name_sep(base, "-", |n| taken.iter().any(|t| t == n))
+    log_core::device::free_name_sep(base, "-", |n| taken.iter().any(|t| t == n))
 }
 
 /// + New command: `/my-command` in My commands, opened in its tab; the banner says so.
@@ -406,7 +406,7 @@ fn add_set(cx: &Ctx) -> Result<Value, String> {
         return Err(format!("there is no Device \"{d}\""));
     }
     let Some(root) = w.term.loaded.with(|l| l.root.clone()) else {
-        return Err(format!("No Project here yet: open a log file from {} first", crate::os_words::this_computer_lower_here()));
+        return Err(format!("No Project here yet: open a log file from {} first", crate::kit::os_words::this_computer_lower_here()));
     };
     let f = model::sets_dir().join(format!("{name}.toml"));
     let f2 = f.clone();
@@ -476,7 +476,7 @@ pub fn delete_set(w: Ws, set: &CmdSet) {
 
 /// Export file…: the Set's file, copied to Downloads.
 pub fn export_set(w: Ws, set: &CmdSet) {
-    let to = crate::picker::downloads_dir().join(format!("{}.toml", set.name));
+    let to = crate::files::paths::downloads_dir().join(format!("{}.toml", set.name));
     w.cmds.set_menu.set(None);
     match std::fs::read_to_string(&set.file).and_then(|t| std::fs::write(&to, t)) {
         Ok(()) => w.say(format!("Saved {}.toml to Downloads: a teammate drops it on their Commands dock", set.name)),
@@ -510,7 +510,7 @@ fn import_file(w: Ws, path: &Path) -> Result<String, String> {
         Err(e) => return Err(format!("{}: {e}", path.display())),
     };
     let Some(root) = w.term.loaded.with(|l| l.root.clone()) else {
-        return Err(format!("No Project here yet: open a log file from {} first", crate::os_words::this_computer_lower_here()));
+        return Err(format!("No Project here yet: open a log file from {} first", crate::kit::os_words::this_computer_lower_here()));
     };
     let base = model::set_name(path);
     let name = if set_taken(w, &base) { (2..).map(|i| format!("{base}-{i}")).find(|n| !set_taken(w, n)).expect("free") } else { base };
@@ -548,7 +548,7 @@ fn import_sets(cx: &Ctx) -> Result<Value, String> {
     };
     let (mut made, mut errors) = (Vec::new(), Vec::new());
     for p in paths {
-        match import_file(w, &crate::picker::expand(p.trim())) {
+        match import_file(w, &crate::files::paths::expand(p.trim())) {
             Ok(name) => made.push(name),
             Err(e) => {
                 // The user's run says it, as a drop on the dock does.
@@ -580,7 +580,7 @@ pub fn import_dialog(w: Ws) {
 
 /// Shows the Commands dock.
 pub fn show_dock(w: Ws) {
-    w.left.set(Some(crate::state::LeftPanel::Commands));
+    w.left.set(Some(crate::ws::LeftPanel::Commands));
 }
 
 // ----- Save this line as a command ---------------------------------------------

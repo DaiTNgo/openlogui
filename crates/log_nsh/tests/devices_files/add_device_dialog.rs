@@ -5,7 +5,7 @@
 //! test binary: the config folder and the fake are per process.
 
 use log_core::adb::DeviceState;
-use log_nsh::device::{self, FakeRemote, Kind, Store};
+use log_core::device::{self, FakeRemote, Kind, Store};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Point, Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};

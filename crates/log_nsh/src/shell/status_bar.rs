@@ -3,12 +3,12 @@
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
-use crate::palette_ui::key_label;
-use crate::state::*;
-use crate::time_delta::{SCAN_NOW, Span, selection_span, selection_span_quick};
+use crate::palette::key_label;
+use crate::ws::*;
+use crate::inspector::time_band::{SCAN_NOW, Span, selection_span, selection_span_quick};
 use nsh_core::element::ComponentBuilder;
 use nsh_core::{LiveRegion, prelude::*};
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 
 /// The status bar of the tab shown: Settings and a Log Format have only the dock
 /// icons and what the app says; the start page (no tab open) has them and says so, nothing more.
@@ -82,7 +82,7 @@ fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
             .rounded_md()
             .label(if error { "Errors — go to the next one" } else { "Warnings — go to the next one" })
             .on_press(move || {
-                let _ = crate::palette_ui::jump_marked(&crate::cmd_ctx::Ctx::shown(w), if error { crate::file::ERROR_MARK } else { crate::file::WARN_MARK }, true);
+                let _ = crate::palette::jump_marked(&crate::palette::ctx::Ctx::shown(w), if error { crate::files::reading::ERROR_MARK } else { crate::files::reading::WARN_MARK }, true);
             })
             .test_id(if error { "errors" } else { "warnings" })
             .child({
@@ -91,7 +91,7 @@ fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
                 if error { dot.rounded_xs() } else { dot.rounded_full() }
             })
             .child(
-                ui(move || SharedString::from(crate::grid::level_totals(w).map_or("–".to_string(), |c| fmt_count(if error { c[0] } else { c[1] }))))
+                ui(move || SharedString::from(crate::view::grid::level_totals(w).map_or("–".to_string(), |c| fmt_count(if error { c[0] } else { c[1] }))))
                     .text_xs()
                     .text_color(theme().fg_2()),
             )
@@ -106,7 +106,7 @@ fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
         .child(vsep())
         // The Filter chip before the state text: "Reconnecting … in 4 s" ticks
         // and must not push it (ticket 14, row 3).
-        .child(crate::right_dock::filter_chip(w))
+        .child(crate::shell::right_dock::filter_chip(w))
         // A Live Log Space says how it reads (Live · prod-2, Paused, Reconnecting).
         .child(dynamic(move || if live.get() { crate::live::ui::status_chips(w) } else { view().flex_row().items_center().gap_1p5().ml_1p5().child(dot(theme().ghost(), size::DOT)).child(
             ui(move || {
@@ -150,8 +150,8 @@ fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
                 .rounded_md()
                 .label("The Log Format this Log Space reads with")
                 .test_id("log-format")
-                .on_press(move || crate::log_format_ui::choose_shown_format(w))
-                .child(ui(move || SharedString::from(crate::log_format_ui::space_format(w).unwrap_or_else(|| "Auto-detect".to_string()))).text_xs().text_color(theme().fg_2())),
+                .on_press(move || crate::formats::editor::choose_shown_format(w))
+                .child(ui(move || SharedString::from(crate::formats::editor::space_format(w).unwrap_or_else(|| "Auto-detect".to_string()))).text_xs().text_color(theme().fg_2())),
         )
         // Follow on a Live Log Space, after the Log Format, in a slot of its
         // own that is there on every tab (empty on a Static one or while

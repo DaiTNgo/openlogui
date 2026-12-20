@@ -18,17 +18,17 @@
 //! outside cancels, nothing changes until Save.
 
 use super::held::LiveFile;
-use crate::device::{self, FileEntry, Follow};
+use log_core::device::{self, FileEntry, Follow};
 use crate::devices::Conn;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::picker::{Recent, Verb};
-use crate::picker_ui::{Since, go_button, orow, seg};
-use crate::saved::SourceSpec;
-use crate::state::*;
+use crate::files::paths::{Recent, Verb};
+use crate::files::picker::{Since, go_button, orow, seg};
+use crate::spaces::entry::SourceSpec;
+use crate::ws::*;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use std::rc::Rc;
 
 /// Width of the card.
@@ -145,7 +145,7 @@ pub fn globs(w: Ws, id: u64) -> Vec<GlobSpec> {
 /// The Starting Time of `path` on `device` in the Log Space `id`, when it was
 /// added by its path (a file a Live Glob brought is not kept one by one).
 pub fn kept_file(w: Ws, id: u64, device: &str, path: &str) -> Option<Option<String>> {
-    if device == crate::os_words::LOCAL_DEVICE {
+    if device == crate::kit::os_words::LOCAL_DEVICE {
         return None;
     }
     w.spaces.with_untracked(|v| {
@@ -539,7 +539,7 @@ pub fn apply_file(w: Ws, id: u64, from_device: &str, from_path: &str, device: &s
         let i = ls.files.iter().position(|f| f.device == from_device && f.what == old)?;
         let taken = ls.files.iter().enumerate().any(|(j, f)| j != i && f.device == device && f.what == new);
         // The names in use (not the file's own) with the Device each is on, as shown.
-        let names: Vec<(String, String)> = ls.files.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, f)| (f.name.clone(), crate::os_words::shown_device_here(&f.device))).collect();
+        let names: Vec<(String, String)> = ls.files.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, f)| (f.name.clone(), crate::kit::os_words::shown_device_here(&f.device))).collect();
         Some((i, taken, names))
     })
     .flatten();
@@ -556,7 +556,7 @@ pub fn apply_file(w: Ws, id: u64, from_device: &str, from_path: &str, device: &s
     } else {
         let base = base_of(path);
         let lib = crate::formats::library();
-        let name = crate::live_sources::suggest_name(&base, &crate::os_words::shown_device_here(device), &names);
+        let name = log_core::live::sources::suggest_name(&base, &crate::kit::os_words::shown_device_here(device), &names);
         let own = crate::formats::format_for(&lib, std::path::Path::new(&base));
         let f = super::cached(LiveFile::new(name, device.to_string(), new.clone(), handle, super::options_for(&lib, &base), window).with_own(own), id, window);
         super::with_space(id, |ls| ls.swap(i, f)).flatten()
@@ -571,7 +571,7 @@ pub fn apply_file(w: Ws, id: u64, from_device: &str, from_path: &str, device: &s
             }
         }
     });
-    crate::picker_ui::keep_recent(w, Recent { name: device.to_string(), paths: vec![path.into()], device: Some(device.to_string()), verb: Verb::Follow, glob: None, at: crate::picker::now() });
+    crate::files::picker::keep_recent(w, Recent { name: device.to_string(), paths: vec![path.into()], device: Some(device.to_string()), verb: Verb::Follow, glob: None, at: crate::files::paths::now() });
     super::tick_space(w, id, true);
     // The title names the file shown: its new name, as Rename… does.
     if w.file.with_untracked(|f| f.as_ref().is_some_and(|f| f.id == id)) {
@@ -603,7 +603,7 @@ pub fn apply_glob(w: Ws, id: u64, old: &GlobSpec, new: &GlobSpec, plan: GlobPlan
         let out: Vec<usize> = plan.remove.iter().filter_map(|p| ls.files.iter().position(|f| f.device == old.device && f.what == Follow::File(p.clone()))).collect();
         let left = ls.files.len() - out.len();
         // The names in use with the Device each is on, as shown.
-        let names: Vec<(String, String)> = ls.files.iter().map(|f| (f.name.clone(), crate::os_words::shown_device_here(&f.device))).collect();
+        let names: Vec<(String, String)> = ls.files.iter().map(|f| (f.name.clone(), crate::kit::os_words::shown_device_here(&f.device))).collect();
         (out, left, names)
     });
     let Some((mut out, left, mut names)) = found else { return Err(format!("{space} does not read now")) };
@@ -617,8 +617,8 @@ pub fn apply_glob(w: Ws, id: u64, old: &GlobSpec, new: &GlobSpec, plan: GlobPlan
         let base = base_of(p);
         match device::remote().follow_from(&d, &Follow::File(p.clone()), window, None, None) {
             Ok(handle) => {
-                let name = crate::live_sources::suggest_name(&base, &crate::os_words::shown_device_here(&new.device), &names);
-                names.push((name.clone(), crate::os_words::shown_device_here(&new.device)));
+                let name = log_core::live::sources::suggest_name(&base, &crate::kit::os_words::shown_device_here(&new.device), &names);
+                names.push((name.clone(), crate::kit::os_words::shown_device_here(&new.device)));
                 let own = crate::formats::format_for(&lib, std::path::Path::new(&base));
                 files.push(super::cached(LiveFile::new(name, new.device.clone(), Follow::File(p.clone()), handle, super::options_for(&lib, &base), window).with_own(own), id, window));
                 joined.push(p.clone());
@@ -656,7 +656,7 @@ pub fn apply_glob(w: Ws, id: u64, old: &GlobSpec, new: &GlobSpec, plan: GlobPlan
         super::picker::watch_glob(w, id, new.device.clone(), new.pat());
     }
     let paths: Vec<std::path::PathBuf> = brought.into_iter().map(Into::into).collect();
-    crate::picker_ui::keep_recent(w, Recent { name: new.device.clone(), paths, device: Some(new.device.clone()), verb: Verb::Follow, glob: Some(new.pat()), at: crate::picker::now() });
+    crate::files::picker::keep_recent(w, Recent { name: new.device.clone(), paths, device: Some(new.device.clone()), verb: Verb::Follow, glob: Some(new.pat()), at: crate::files::paths::now() });
     super::tick_space(w, id, true);
     // A file taken out was shown alone, or the files after it moved up: the whole space shows.
     if !gone.is_empty() && w.file.with_untracked(|f| f.as_ref().is_some_and(|f| f.id == id && f.part.is_some())) {
@@ -699,13 +699,13 @@ pub fn set_glob_stopped(w: Ws, id: u64, g: &GlobSpec, stopped: bool) {
     let pat = g.pat();
     if stopped {
         super::picker::end_watch(id, &g.device, &pat);
-        crate::activity::record("live-glob", "stopped watching".to_string());
+        crate::diagnostics::activity::record("live-glob", "stopped watching".to_string());
         w.say(format!("Stopped watching {pat} on {} — its files keep reading; new matching files are not added until you resume", g.device));
     } else {
         if super::is_live(w, id) {
             super::picker::watch_glob_now(w, id, g.device.clone(), pat.clone());
         }
-        crate::activity::record("live-glob", "resumed watching".to_string());
+        crate::diagnostics::activity::record("live-glob", "resumed watching".to_string());
         w.say(format!("Resumed watching {pat} on {}: new matching files join", g.device));
     }
 }

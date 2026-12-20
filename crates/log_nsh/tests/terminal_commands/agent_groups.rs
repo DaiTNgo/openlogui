@@ -7,7 +7,7 @@
 //! left once the app starts again. Its own test binary (the open path is one
 //! per process).
 
-use log_nsh::view_testing::{self as vt, Seen};
+use log_nsh::view::testing::{self as vt, Seen};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};

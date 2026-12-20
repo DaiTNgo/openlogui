@@ -11,14 +11,14 @@
 use nsh_icon_lucide::Lucide;
 use super::dock::dot_color;
 use super::{Conn, DPanel, View as DView};
-use crate::device::{Kind, ShellIn};
+use log_core::device::{Kind, ShellIn};
 use crate::kit::*;
 use nsh_base::theme;
-use crate::state::*;
+use crate::ws::*;
 use nsh_base::{Terminal, TerminalEvent, TerminalProps};
 use nsh_core::element::input;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 
 /// Width of the centred card (connect, unsupported); wider than any dock row, so it is its own length.
 const CARD_W: f32 = 420.0;
@@ -416,9 +416,9 @@ fn shell(w: Ws, name: String) -> View {
 
 /// The address the status bar shows. An ADB Device that is any USB device (or any emulator) names
 /// the phone it reached once connected: `adb · Any USB · Pixel 7 (R58N123ABC)`.
-pub fn address_with_phone(d: &crate::device::Device, conn: Conn) -> String {
+pub fn address_with_phone(d: &log_core::device::Device, conn: Conn) -> String {
     let phone = match (d.adb_any, conn) {
-        (Some(any), Conn::On) => crate::device::remote().adb_info(d).and_then(|i| i.phone).map(|p| (any, p)),
+        (Some(any), Conn::On) => log_core::device::remote().adb_info(d).and_then(|i| i.phone).map(|p| (any, p)),
         _ => None,
     };
     match phone {
@@ -515,7 +515,7 @@ pub fn status_bar(w: Ws, name: String) -> View {
         // gear never moves under the pointer (ticket 23, row 2).
         if !dock_on && !settings && d.supported() && d.kind.has_files() {
             let n4 = n.clone();
-            v = v.child(bar_btn(Lucide::PanelRight, format!("Show the right dock: Files, Transfers  {}", crate::palette_ui::key_label("mod+alt+b")), "dev-show-dock", || false, move || devs.update(&n4, |rt| rt.dock = true)));
+            v = v.child(bar_btn(Lucide::PanelRight, format!("Show the right dock: Files, Transfers  {}", crate::palette::key_label("mod+alt+b")), "dev-show-dock", || false, move || devs.update(&n4, |rt| rt.dock = true)));
         } else {
             v = v.child(view().w(px(size::BTN)).h(px(size::BTN)).flex_none().test_id("dev-show-dock-slot"));
         }

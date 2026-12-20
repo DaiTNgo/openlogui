@@ -50,7 +50,7 @@ impl Ring {
 
 static RING: Mutex<Ring> = Mutex::new(Ring { items: VecDeque::new() });
 
-use crate::picker::now_ms;
+use crate::files::paths::now_ms;
 
 /// Notes that `kind` happened, with `detail` (names and counts only).
 pub fn record(kind: &str, detail: String) {

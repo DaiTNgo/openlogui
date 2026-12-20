@@ -3,7 +3,7 @@
 //! survives a tag edit. Its own test binary: the config folder is per process.
 
 use log_core::remote::server::{AgentSocket, AuthMethod, Origin, Server, ServerStore};
-use log_nsh::device::Store;
+use log_core::device::Store;
 
 #[test]
 fn save_with_no_edit_changes_nothing_and_a_tag_edit_keeps_the_agent() {
@@ -62,7 +62,7 @@ fn save_with_no_edit_changes_nothing_and_a_tag_edit_keeps_the_agent() {
     // Each Route round-trips through the form's Device: Direct, Jump Server, Proxy, Proxy command;
     // choosing one drops the draft of another.
     use log_core::remote::server::{ProxyKind, ProxySpec, Route};
-    use log_nsh::device::{Device, Kind, RouteChoice};
+    use log_core::device::{Device, Kind, RouteChoice};
     let mut d = Device::new("routed", Kind::Ssh);
     d.host = "10.0.1.9".into();
     d.user = "ops".into();

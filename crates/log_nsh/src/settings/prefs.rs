@@ -44,7 +44,7 @@ impl SetPage {
             SetPage::Live => "How much of each remote file the app keeps and reads. One value for the whole app.",
             SetPage::Memory => "What the app keeps in memory for tabs you are not looking at, and on disk for large files.",
             SetPage::Agents => "Let an AI agent (Claude Code or another MCP client) see and read what this app has open, on this computer only. Off unless you turn it on.",
-            SetPage::Keymap => return format!("Which shortcut runs which command. Same commands as the Command Palette ({}).", crate::palette_ui::key_label("mod+k")),
+            SetPage::Keymap => return format!("Which shortcut runs which command. Same commands as the Command Palette ({}).", crate::palette::key_label("mod+k")),
             SetPage::Formats => "Templates that turn a line into columns, and the Highlight Templates kept under each format. Shared by every Project.",
             SetPage::Plugins => "Reader Plugins read a Log Format's lines as OpenTelemetry. You write or get them and install them here; a Log Format chooses which one reads it.",
             SetPage::Terminal => "The / commands of the Terminal and their shortcuts.",
@@ -238,7 +238,7 @@ pub struct Prefs {
 }
 
 pub fn prefs_file() -> PathBuf {
-    crate::config_file::path("settings.tsv")
+    log_core::files::config_file::path("settings.tsv")
 }
 
 impl Prefs {
@@ -262,7 +262,7 @@ impl Prefs {
 
     pub fn save(&self) {
         let text: String = self.changed.iter().map(|(k, v)| format!("{k}\t{v}\n")).collect();
-        crate::config_file::write_to(&prefs_file(), &text);
+        log_core::files::config_file::write_to(&prefs_file(), &text);
     }
 
     /// Every changed setting as `(key, value)`, by key.
@@ -362,7 +362,7 @@ impl Prefs {
     /// The row height of the Parsed View at this Density, grown with the
     /// Data Font Size above its default so a larger font keeps its room.
     pub fn row_h(&self) -> f32 {
-        let base = if self.choice("density") == "compact" { ROW_H_COMPACT } else { crate::grid::ROW_H };
+        let base = if self.choice("density") == "compact" { ROW_H_COMPACT } else { crate::view::grid::ROW_H };
         (base * crate::kit::data_font::row_scale(self.data_font_size())).round()
     }
 }
@@ -419,14 +419,14 @@ mod tests {
         assert_eq!(p.choice(DATA_FONT), "IBM Plex Mono");
         assert_eq!(p.data_font(), "IBM Plex Mono");
         assert_eq!(p.data_font_size(), 12.0);
-        assert_eq!(p.row_h(), crate::grid::ROW_H);
+        assert_eq!(p.row_h(), crate::view::grid::ROW_H);
         p.set(DATA_FONT, "  JetBrains Mono ".into());
         assert!(p.is_changed(DATA_FONT) && p.page_changed(SetPage::Appearance));
         assert_eq!(p.data_font(), "JetBrains Mono");
         p.set(DATA_FONT_SIZE, "24".into());
         assert_eq!(p.data_font_size(), 24.0);
         // A larger font keeps its room: the row grows with it, Density still counts.
-        assert_eq!(p.row_h(), crate::grid::ROW_H * 2.0);
+        assert_eq!(p.row_h(), crate::view::grid::ROW_H * 2.0);
         p.set("density", "compact".into());
         assert_eq!(p.row_h(), ROW_H_COMPACT * 2.0);
         // Back at the defaults, nothing is kept.

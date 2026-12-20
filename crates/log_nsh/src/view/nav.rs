@@ -15,12 +15,12 @@
 //! kept per line. It is not a row: no number, no Match, never copied.
 
 use nsh_base::theme;
-use crate::cmd_ctx::{Ctx, NO_LOG};
-use crate::duration_fmt::format_duration;
+use crate::palette::ctx::{Ctx, NO_LOG};
+use log_core::duration_fmt::format_duration;
 use crate::kit::*;
-use crate::state::*;
+use crate::ws::*;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -234,7 +234,7 @@ mod tests {
     /// A Received Log Space of two files, the text of `a` and of `b`, its
     /// rows the (file, line) pairs of `order`.
     fn received(a: &str, b: &str, order: &[(usize, usize)]) -> SharedSpace {
-        use crate::space::{Reading, Space, SpaceFile};
+        use crate::spaces::timeline::{Reading, Space, SpaceFile};
         use log_core::index::view_rows::{ViewRows, pack};
         use log_core::space_view::ParsedFile;
         let files = vec![SpaceFile::read("a.log".into(), "h:/a".into(), ParsedFile::from_text(a)), SpaceFile::read("b.log".into(), "h:/b".into(), ParsedFile::from_text(b))];

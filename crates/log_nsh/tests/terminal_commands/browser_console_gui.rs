@@ -13,7 +13,7 @@
 //! ```
 
 use log_core::cdp::{BrowserHub, Endpoint, TabKind};
-use log_nsh::device::{Device, Kind, Store};
+use log_core::device::{Device, Kind, Store};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};

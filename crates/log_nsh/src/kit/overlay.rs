@@ -78,7 +78,7 @@ pub(crate) fn menu_row(label: impl Into<SharedString>, key: impl Into<SharedStri
     if bold {
         l = l.font_weight(FontWeight::SEMIBOLD);
     }
-    let ground = |s: StyleRefinement| s.bg(crate::colors::fg_over(alpha::HOVER_OVERLAY));
+    let ground = |s: StyleRefinement| s.bg(crate::kit::colors::fg_over(alpha::HOVER_OVERLAY));
     menu_item()
         .flex_row()
         .items_center()
@@ -120,8 +120,8 @@ pub(crate) fn menu_check_row(label: impl Into<SharedString>, on: impl Fn() -> bo
         .gap_2()
         .px_2p5()
         .cursor_pointer()
-        .hover(|s| s.bg(crate::colors::fg_over(alpha::HOVER_OVERLAY)))
-        .focus(|s| s.bg(crate::colors::fg_over(alpha::HOVER_OVERLAY)))
+        .hover(|s| s.bg(crate::kit::colors::fg_over(alpha::HOVER_OVERLAY)))
+        .focus(|s| s.bg(crate::kit::colors::fg_over(alpha::HOVER_OVERLAY)))
         .checked(move || Some(on()))
         .close_on_select(false)
         .accessibility_label(label.clone())

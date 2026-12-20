@@ -27,18 +27,18 @@
 pub(crate) mod history;
 
 use nsh_base::theme;
-use crate::tokens::Palette;
+use crate::kit::tokens::Palette;
 use crate::kit::*;
-use crate::layers::{Paint, Span, hit_spans, layer, render_layers};
-use crate::space::Space;
-use crate::state::*;
+use crate::kit::text_layers::{Paint, Span, hit_spans, layer, render_layers};
+use crate::spaces::timeline::Space;
+use crate::ws::*;
 use log_core::palette::Tone;
 use log_core::row_set::RowSet;
 use log_core::search_color::{CURRENT_MATCH_OPACITY, MATCH_OPACITY, phrase_hues, phrase_rgb};
 use log_core::search_expr::{self, Matcher};
 use nsh_core::element::ElementRef;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use regex::Regex;
 use std::cell::RefCell;
 use std::ops::Range;
@@ -182,7 +182,7 @@ pub struct Search {
     pub field: ElementRef,
     /// The scan of the newest Search typed: a newer one stops it. The
     /// window's own (the user's View); each Agent Tab's View has its own.
-    pub run: crate::filter_hl::Latest,
+    pub run: crate::filter::compute::Latest,
 }
 
 impl Search {
@@ -194,7 +194,7 @@ impl Search {
             progress: signal(None),
             focused: signal(false),
             field: element_ref(),
-            run: crate::filter_hl::Latest::new(),
+            run: crate::filter::compute::Latest::new(),
         }
     }
 }
@@ -256,13 +256,13 @@ pub(crate) fn next_scan_step<C: Clone>(typed: Result<Option<C>, ()>, same_lines:
 /// ([`Scanner::scan`]). `L` is what the scan looks among: it tells new
 /// lines from the same ones.
 pub(crate) struct Scanner<L> {
-    run: crate::filter_hl::Latest,
+    run: crate::filter::compute::Latest,
     /// The lines last scanned among, and the last valid Search.
     seen: Rc<RefCell<(Option<L>, Option<Option<Arc<Compiled>>>)>>,
 }
 
 impl<L: PartialEq + Clone> Scanner<L> {
-    pub fn new(run: crate::filter_hl::Latest) -> Self {
+    pub fn new(run: crate::filter::compute::Latest) -> Self {
         Scanner { run, seen: Rc::default() }
     }
 
@@ -387,7 +387,7 @@ pub fn install(w: Ws) {
     // keys from the views around it, so they are bindings that let the key
     // go on elsewhere); Enter is the field's submit. While the field's
     // Search History is open, its list takes them (`history`).
-    use crate::history::{self, Which};
+    use crate::search::history::{self, Which};
     let keys = KeyOptions { when: nsh_core::keymap::When::Always, pass_through: true, ..KeyOptions::default() };
     let find_focused = w.fp.find_focused;
     // Focus Find's field takes the same keys the same way (its ↑↓ buttons
@@ -398,10 +398,10 @@ pub fn install(w: Ws) {
         on_key_with(stroke, keys, move |_| {
             if focused.get() {
                 if !history::is_open(w, Which::Search) {
-                    let _ = step(&crate::cmd_ctx::Ctx::shown(w), forward);
+                    let _ = step(&crate::palette::ctx::Ctx::shown(w), forward);
                 }
             } else if find_focused.get() && !history::is_open(w, Which::Find) {
-                crate::focus_pane::find_step(w, forward);
+                crate::focus::tabs::find_step(w, forward);
             }
             // ⇧Enter writes the field's Search History entry (Focus Find's too).
             if stroke == "shift+enter" {
@@ -441,7 +441,7 @@ pub fn start(v: TabView, w: Ws) {
         }
         let text = query.get();
         let rx = regex.get();
-        let compiled = Compiled::compile(&text, rx, crate::colors::tone());
+        let compiled = Compiled::compile(&text, rx, crate::kit::colors::tone());
         // Only a Search that scans follows each Live batch (it scans the new rows). With no
         // Search it follows the build, which stays while a batch only adds rows. A wrong one
         // follows the Log Space: it is scanned for the last valid Search when another shows.
@@ -539,7 +539,7 @@ pub fn start(v: TabView, w: Ws) {
                         }
                     },
                     move |rows| {
-                        crate::activity::record("search-run", format!("{} matches in {} rows", rows.len(), sp.space.len()));
+                        crate::diagnostics::activity::record("search-run", format!("{} matches in {} rows", rows.len(), sp.space.len()));
                         let rows = Arc::new(rows);
                         *last_done_commit.borrow_mut() = Some((sp.key(), lineage, new_len, c.source.clone(), rows.clone()));
                         found.set(Matches { space: sp.key(), compiled: Some(c), rows });
@@ -560,7 +560,7 @@ pub fn start(v: TabView, w: Ws) {
 /// Selects the next (or previous) Match after the selected row of the View
 /// of `cx`, wrapping around; on screen, the list scrolls to it. The row, or
 /// `Null` with no Match.
-pub fn step(cx: &crate::cmd_ctx::Ctx, forward: bool) -> Result<serde_json::Value, String> {
+pub fn step(cx: &crate::palette::ctx::Ctx, forward: bool) -> Result<serde_json::Value, String> {
     let v = cx.tab_view()?;
     let m = v.found.get_untracked();
     let Some(i) = wrap_step(m.rows.len(), |r| m.rows.partition_point(r), v.selected.get_untracked(), forward) else { return Ok(serde_json::Value::Null) };
@@ -604,7 +604,7 @@ pub fn position(w: Ws) -> Option<String> {
 /// The color behind a Match: stronger on the selected row. A data color (`0xRRGGBB`, a phrase hue) laid over
 /// the page ground of the Palette at the opacity.
 pub fn hit_bg(p: &Palette, color: u32, current: bool) -> u32 {
-    crate::colors::tint_on(p, color, if current { CURRENT_MATCH_OPACITY } else { MATCH_OPACITY })
+    crate::kit::colors::tint_on(p, color, if current { CURRENT_MATCH_OPACITY } else { MATCH_OPACITY })
 }
 
 /// What a Focus Tab paints over Search's Matches: its Find's finds, each in
@@ -646,7 +646,7 @@ pub fn painted_message(p: &Palette, s: &str, size: f32, syn: &[Span], hl: Option
 fn painted_spans(p: &Palette, s: &str, syn: &[Span], marks: &[Span], color: u32, hl: Option<&Compiled>, current: bool, id: impl FnOnce() -> String, finds: Finds) -> Text {
     let hits = hl.map(|c| hit_spans(&c.ranges(s), |i| c.color(i))).unwrap_or_default();
     let found = finds.find.map(|c| hit_spans(&c.ranges(s), |i| c.color(i))).unwrap_or_default();
-    let id = (!(hits.is_empty() && found.is_empty()) && crate::probe::row_ids()).then(id);
+    let id = (!(hits.is_empty() && found.is_empty()) && crate::diagnostics::probe::row_ids()).then(id);
     let mut paint = painter(p, id, current, finds);
     render_layers(s, mono("").text_color(rgb(color)), 0..s.len(), &[syn, &hits, &found, marks], &mut paint)
 }
@@ -703,7 +703,7 @@ pub fn pieces_of(s: &str, piece: usize) -> Vec<Range<usize>> {
 pub fn painted_pieces(p: &Palette, s: &str, size: f32, syn: &[Span], hl: Option<&Compiled>, current: bool, id: impl FnOnce() -> String, marks: &[(Range<usize>, u32)], finds: Finds) -> Vec<(Range<usize>, Text)> {
     let hits = hl.map(|c| hit_spans(&c.ranges(s), |i| c.color(i))).unwrap_or_default();
     let found = finds.find.map(|c| hit_spans(&c.ranges(s), |i| c.color(i))).unwrap_or_default();
-    let id = (!(hits.is_empty() && found.is_empty()) && crate::probe::row_ids()).then(id);
+    let id = (!(hits.is_empty() && found.is_empty()) && crate::diagnostics::probe::row_ids()).then(id);
     let mut paint = painter(p, id, current, finds);
     pieces_of(s, PIECE)
         .into_iter()
@@ -744,7 +744,7 @@ pub fn field_segments(p: &Palette, text: &str, regex: bool, bad: Option<&Bad>, c
     let wrong: Vec<Span> = bad.map(|b| if b.span.is_empty() || b.span.end > text.len() { 0..text.len() } else { b.span.clone() }).map(|r| (r, 0)).into_iter().collect();
     layer(text, 0..text.len(), &[&colored, &wrong])
         .into_iter()
-        .map(|g| (g.range, g.on[0].map(|c| crate::colors::tint_on(p, c, MATCH_OPACITY)), g.on[1].is_some()))
+        .map(|g| (g.range, g.on[0].map(|c| crate::kit::colors::tint_on(p, c, MATCH_OPACITY)), g.on[1].is_some()))
         .collect()
 }
 
@@ -784,7 +784,7 @@ mod tests {
 
     #[test]
     fn scan_finds_rows_and_stops_when_cancelled() {
-        let sp = crate::grid::tests::space_of("search_scan", 30);
+        let sp = crate::view::grid::tests::space_of("search_scan", 30);
         let c = Compiled::compile(r"line 1\d*$", true, Tone::Light).unwrap().unwrap();
         let rows = scan(&sp.space, &c, &|| false).expect("not cancelled");
         // "line 1", "line 10".."line 19".
@@ -820,7 +820,7 @@ mod tests {
     fn the_ruler_counts_the_matches_of_each_stretch_from_the_rows() {
         let mut rows = RowSet::new();
         rows.extend([0usize, 1, 2, 95]);
-        let counts = crate::ruler::count_by_prefix(0..100, 10, |r| rows.partition_point(r));
+        let counts = crate::view::ruler::count_by_prefix(0..100, 10, |r| rows.partition_point(r));
         assert_eq!(counts, vec![3, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
     }
 

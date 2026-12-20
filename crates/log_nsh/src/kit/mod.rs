@@ -22,8 +22,8 @@ pub(crate) mod colors;
 pub(crate) mod fonts;
 pub(crate) mod os_words;
 
-use crate::file::spans_of;
-use crate::tokens::Palette;
+use crate::files::reading::spans_of;
+use crate::kit::tokens::Palette;
 
 use nsh_base::{button, checkbox as base_checkbox, color_swatch, dialog as base_dialog, progress as base_progress, radio, radio_group, switch as base_switch, theme, toggle};
 use nsh_core::element::{ComponentBuilder, Dialog, ImageSrc, svg};
@@ -31,7 +31,7 @@ use nsh_core::geometry::Axis;
 use nsh_core::ModalAnimation;
 use nsh_core::{AccessibilityState, Checked};
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use nsh_icon::Icon;
 use std::rc::Rc;
 
@@ -687,7 +687,7 @@ pub(crate) fn colored(line: &str, size: f32) -> Text {
 /// the view scrolls (and while the pointer is on it), then fades away.
 pub(crate) mod bars {
     use super::{alpha, size};
-    use crate::tokens::Palette;
+    use crate::kit::tokens::Palette;
     use nsh_base::{ScrollbarEntrance, ScrollbarLook, ScrollbarMode, ScrollbarMotion, ScrollbarTheme};
     use nsh_core::prelude::*;
 
@@ -1310,7 +1310,7 @@ pub(crate) fn segments(label: &'static str, size: SegSize, items: Vec<Seg>) -> V
         }
         let mut cell = view().h(px(height)).flex_none().flex_row().child(r);
         if let Some(why) = why_off {
-            cell = cell.tooltip(crate::overlay_kit::tip(why));
+            cell = cell.tooltip(crate::kit::overlay::tip(why));
         }
         group = group.child(cell);
     }
@@ -1485,8 +1485,8 @@ pub(crate) fn loading_bar(id: &str, pct: u8, min: u8, inset: bool, label: impl I
 /// `Keystroke::label`: Apple HIG on macOS (`⌥⌘B`, order ⌃⌥⇧⌘, ↩, ⎋), else
 /// `Ctrl+Alt+B` (`mod` is Ctrl, never Win/Super: `pressed(true)`). A text nsh
 /// cannot parse is shown as written.
-pub fn shortcut_label(stroke: &str, platform: crate::picker::Platform) -> String {
-    use crate::picker::Platform;
+pub fn shortcut_label(stroke: &str, platform: crate::files::paths::Platform) -> String {
+    use crate::files::paths::Platform;
     use nsh_core::keymap::Keystroke;
     use nsh_core::platform::Os;
     let (os, apple) = match platform {

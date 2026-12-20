@@ -8,7 +8,7 @@
 //! question, Undo instead) or Remove from Log Space (a file of a space of several). Also the other ways
 //! in: a file shown alone, files dropped on the window, Open Folder….
 
-use crate::state::*;
+use crate::ws::*;
 use nsh_core::element::FileDropEvent;
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 use log_core::row_order::{RotationNumbering, RowOrder};
@@ -41,7 +41,7 @@ pub(crate) fn order_items(w: Ws, id: u64, files: usize) -> Vec<Item> {
     if files < 2 {
         return Vec::new();
     }
-    let Some((now, numbering, sort, live)) = w.spaces.with(|v| v.iter().find(|e| e.id == id).map(|e| (e.row_order(), e.rotation_numbering, e.file_sort(), e.kind == crate::saved::SpaceKind::Live))) else { return Vec::new() };
+    let Some((now, numbering, sort, live)) = w.spaces.with(|v| v.iter().find(|e| e.id == id).map(|e| (e.row_order(), e.rotation_numbering, e.file_sort(), e.kind == crate::spaces::entry::SpaceKind::Live))) else { return Vec::new() };
     let mut order: Vec<MenuItem> = Vec::new();
     for (o, label) in [(RowOrder::Received, "As received"), (RowOrder::Time, "By time"), (RowOrder::File, "By file"), (RowOrder::Auto, "Auto")] {
         if o.allowed(live) {
@@ -55,11 +55,11 @@ pub(crate) fn order_items(w: Ws, id: u64, files: usize) -> Vec<Item> {
         }
     }
     let mut sort_items = vec![
-        MenuItem::new("Added").checked(sort == crate::saved::FileSort::Added).on_select(move || w.sort_files(id, crate::saved::FileSort::Added)),
-        MenuItem::new("Name").checked(sort == crate::saved::FileSort::Name).on_select(move || w.sort_files(id, crate::saved::FileSort::Name)),
+        MenuItem::new("Added").checked(sort == crate::spaces::entry::FileSort::Added).on_select(move || w.sort_files(id, crate::spaces::entry::FileSort::Added)),
+        MenuItem::new("Name").checked(sort == crate::spaces::entry::FileSort::Name).on_select(move || w.sort_files(id, crate::spaces::entry::FileSort::Name)),
     ];
     // Custom is made by dragging a file in the sidebar; it is listed while it is in force.
-    if sort == crate::saved::FileSort::Custom {
+    if sort == crate::spaces::entry::FileSort::Custom {
         sort_items.push(MenuItem::new("Custom").checked(true));
     }
     vec![
@@ -70,14 +70,14 @@ pub(crate) fn order_items(w: Ws, id: u64, files: usize) -> Vec<Item> {
 
 /// A pick in Order ▸: the Log Space `id` is built again in that Row Order.
 fn set_row_order(w: Ws, id: u64, order: RowOrder) {
-    if !crate::row_order::set_row_order(w, id, order) {
+    if !crate::spaces::row_order::set_row_order(w, id, order) {
         w.say("The rows could not be put in that order".to_string());
     }
 }
 
 /// A pick of "Rotated files: …" in Order ▸.
 fn set_numbering(w: Ws, id: u64, n: RotationNumbering) {
-    if !crate::row_order::set_rotation_numbering(w, id, n) {
+    if !crate::spaces::row_order::set_rotation_numbering(w, id, n) {
         w.say("The rotated files could not be numbered that way".to_string());
     }
 }
@@ -112,7 +112,7 @@ impl Ws {
         }
         // The file's space as it is read, step by step, ending with the whole
         // one; the channel closes when the reading ends.
-        let (tx, rx) = async_channel::unbounded::<std::sync::Arc<crate::space::Space>>();
+        let (tx, rx) = async_channel::unbounded::<std::sync::Arc<crate::spaces::timeline::Space>>();
         self.root.run(|| {
             spawn(async move {
                 let _ = blocking(move || {
@@ -208,7 +208,7 @@ impl Ws {
             Target::Space(id) | Target::File(id, _) => id,
         };
         // The row of a Static Log Space (open or not): Add files… into it.
-        let is_static = self.spaces.with(|v| v.iter().any(|e| e.id == id && e.kind == crate::saved::SpaceKind::Static));
+        let is_static = self.spaces.with(|v| v.iter().any(|e| e.id == id && e.kind == crate::spaces::entry::SpaceKind::Static));
         if matches!(t, Target::Space(_)) && is_static {
             out.push(Item { sub: None, label: "Add files…", sep: false, run: Box::new(move || self.open_picker_into(id)) });
         }
@@ -218,7 +218,7 @@ impl Ws {
             out.extend(crate::live::ui::glob_items(self, id, crate::live::edit::globs(self, id)).into_iter().filter(|it| !it.label.starts_with("Edit")));
             if self.name_of(id).is_some() {
                 let sep = !out.is_empty();
-                out.push(Item { sub: None, label: "Rename…", sep, run: Box::new(move || crate::space_ask::rename(self, Target::Space(id))) });
+                out.push(Item { sub: None, label: "Rename…", sep, run: Box::new(move || crate::spaces::ask::rename(self, Target::Space(id))) });
                 out.push(Item { sub: None, label: "Remove Log Space", sep: false, run: Box::new(move || self.remove_space(id)) });
             }
             return out;
@@ -271,20 +271,20 @@ impl Ws {
                 label: "Open in new Log Space",
                 sep: false,
                 // The file keeps the Log Format it reads alone with here (ADR-0029).
-                run: Box::new(move || crate::log_format_ui::open_file_in_new_space(self, id, i, path.clone(), name.clone())),
+                run: Box::new(move || crate::formats::editor::open_file_in_new_space(self, id, i, path.clone(), name.clone())),
             });
         }
         // An Unpacked File is a plain local file: Finder shows it, not its Archive.
         if let Some((path, name)) = file {
             out.push(Item {
                 sub: None,
-                label: crate::os_words::reveal_label_here(),
+                label: crate::kit::os_words::reveal_label_here(),
                 sep: false,
                 run: Box::new(move || {
                     let (path, name) = (path.clone(), name.clone());
                     self.root.run(|| spawn(async move {
                         match nsh_core::element::reveal_path(path).await {
-                            Ok(()) => self.say(crate::os_words::revealed_here(&name)),
+                            Ok(()) => self.say(crate::kit::os_words::revealed_here(&name)),
                             Err(e) => self.say(format!("Could not show {name}: {e}")),
                         }
                     }));
@@ -309,11 +309,11 @@ impl Ws {
         }
         // Log Format ▸: a file's own (a Log Space of one file), a Log Space's of several files (ADR-0022) or what a file of one reads alone with (ADR-0029), picked from the list.
         let formats = match t {
-            Target::Space(id) if many => Some(crate::log_format_ui::space_format_items(self, id)),
+            Target::Space(id) if many => Some(crate::formats::editor::space_format_items(self, id)),
             // A file of a Log Space of several files: the format it reads alone with here (ADR-0029).
-            Target::File(id, i) if many => sp.space.files.get(i).map(|_| crate::log_format_ui::source_format_items(self, id, i)),
-            Target::File(_, i) => sp.space.files.get(i).map(|f| crate::log_format_ui::file_format_items(self, &f.path)),
-            Target::Space(_) => sp.space.files.first().map(|f| crate::log_format_ui::file_format_items(self, &f.path)),
+            Target::File(id, i) if many => sp.space.files.get(i).map(|_| crate::formats::editor::source_format_items(self, id, i)),
+            Target::File(_, i) => sp.space.files.get(i).map(|f| crate::formats::editor::file_format_items(self, &f.path)),
+            Target::Space(_) => sp.space.files.first().map(|f| crate::formats::editor::file_format_items(self, &f.path)),
         };
         if let Some(sub) = formats {
             out.push(Item { sub: Some(sub), label: "Log Format", sep: false, run: Box::new(|| {}) });
@@ -332,7 +332,7 @@ impl Ws {
             Target::File(id, i) if many => Target::File(id, i),
             Target::Space(id) | Target::File(id, _) => Target::Space(id),
         };
-        out.push(Item { sub: None, label: "Rename…", sep, run: Box::new(move || crate::space_ask::rename(self, rename_t)) });
+        out.push(Item { sub: None, label: "Rename…", sep, run: Box::new(move || crate::spaces::ask::rename(self, rename_t)) });
         match t {
             Target::File(id, i) if many => out.push(Item { sub: None, label: "Remove from Log Space", sep: false, run: Box::new(move || self.remove_file(id, i)) }),
             Target::Space(id) | Target::File(id, _) => out.push(Item { sub: None, label: "Remove Log Space", sep: false, run: Box::new(move || self.remove_space(id)) }),
@@ -393,7 +393,7 @@ impl Ws {
         self.spaces.update(|v| {
             let Some(e) = v.iter_mut().find(|e| e.id == id) else { return };
             let mut blocks = e.file_blocks(&refs);
-            if crate::saved::move_block(&mut blocks, file, over) {
+            if crate::spaces::entry::move_block(&mut blocks, file, over) {
                 e.file_order = blocks.concat();
                 moved = true;
             }
@@ -405,15 +405,15 @@ impl Ws {
 
     /// "Sort files by": the files of the Log Space `id` in the order added
     /// (`FileSort::Added`) or by name. A Custom order is made by dragging.
-    pub fn sort_files(self, id: u64, by: crate::saved::FileSort) {
+    pub fn sort_files(self, id: u64, by: crate::spaces::entry::FileSort) {
         let names = self.file_names_of(id);
         let mut changed = false;
         self.spaces.update(|v| {
             let Some(e) = v.iter_mut().find(|e| e.id == id) else { return };
             let order = match by {
-                crate::saved::FileSort::Added => Vec::new(),
-                crate::saved::FileSort::Name => crate::saved::name_order(&names),
-                crate::saved::FileSort::Custom => return,
+                crate::spaces::entry::FileSort::Added => Vec::new(),
+                crate::spaces::entry::FileSort::Name => crate::spaces::entry::name_order(&names),
+                crate::spaces::entry::FileSort::Custom => return,
             };
             // Kept as nothing when it is the order added in (that is "Added").
             let order = if order.iter().copied().eq(0..order.len()) { Vec::new() } else { order };
@@ -431,7 +431,7 @@ impl Ws {
     /// again with it. A Live one builds again from what it holds; a Static one is read again, as Locate… does.
     fn files_reordered(self, id: u64) {
         let Some(e) = self.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).cloned()) else { return };
-        if e.kind == crate::saved::SpaceKind::Live {
+        if e.kind == crate::spaces::entry::SpaceKind::Live {
             crate::live::rebuild_now(self, id);
             return;
         }
@@ -508,7 +508,7 @@ impl Ws {
         self.load_planned(
             id,
             false,
-            std::rc::Rc::new(move |e: &crate::saved::SpaceEntry| {
+            std::rc::Rc::new(move |e: &crate::spaces::entry::SpaceEntry| {
                 let mut e = e.clone();
                 match t {
                     Target::Space(_) => e.name = to.clone(),
@@ -534,7 +534,7 @@ impl Ws {
         self.load_planned(
             id,
             false,
-            std::rc::Rc::new(move |e: &crate::saved::SpaceEntry| {
+            std::rc::Rc::new(move |e: &crate::spaces::entry::SpaceEntry| {
                 let mut e = e.clone();
                 let j = e.names.iter().position(|n| *n == gone_name).or_else(|| e.sources.iter().position(|s| s.local_path().as_ref() == Some(&path)))?;
                 e.drop_file(j);

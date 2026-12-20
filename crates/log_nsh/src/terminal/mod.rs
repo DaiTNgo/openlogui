@@ -15,7 +15,7 @@
 //!
 //! A line starting with `!` runs a shell command on a Device the Live Log
 //! Space shown follows (which one: below, and [`device_name`]), in the
-//! Terminal's own shell on that Device ([`crate::term_shell`]): one shell per
+//! Terminal's own shell on that Device ([`crate::terminal::shell`]): one shell per
 //! Log Space and Device, so `cd`, `export`, `source` and aliases stay from
 //! one command to the next, and the prompt says its folder ("prod-2 ~/app ›").
 //! What it prints streams into the console. Tab on a `!` line completes its
@@ -66,19 +66,19 @@ pub(crate) mod input;
 use nsh_icon_lucide::Lucide;
 use crate::commands::engine::{Sink, Step, arg_names, needs_value, not_on, run_steps, spec_on, steps_on};
 use crate::commands::model::{Loaded, Source, TermCmd, builtins, load, project_file, set_files, set_name, stamp, user_file};
-use crate::device::Device;
-use crate::term_shell;
+use log_core::device::Device;
+use crate::terminal::shell as term_shell;
 use crate::kit::*;
-use crate::tokens::Palette;
+use crate::kit::tokens::Palette;
 
 use nsh_base::theme;
-use crate::palette_ui::{Command, key_label};
-use crate::state::{SharedSpace, Ws};
+use crate::palette::{Command, key_label};
+use crate::ws::{SharedSpace, Ws};
 use nsh_core::element::desktop::{MenuItem, popup_menu_at};
 use nsh_core::element::input;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -111,16 +111,16 @@ pub const NO_DEVICE: &str = "This Log Space has no Device to run commands on";
 /// selected row is read only when there are several.
 pub fn device_name(w: Ws) -> Option<String> {
     match pick(w) {
-        crate::live_sources::TermPick::Run(d) => Some(d),
+        log_core::live::sources::TermPick::Run(d) => Some(d),
         _ => None,
     }
 }
 
 /// What the Terminal does about the Device now (see [`device_name`]).
-fn pick(w: Ws) -> crate::live_sources::TermPick {
+fn pick(w: Ws) -> log_core::live::sources::TermPick {
     let shell = w.term.shell.get();
     let selected = if shell.len() > 1 { selected_device(w) } else { None };
-    crate::live_sources::terminal_pick(&shell, selected.as_deref(), w.term.chosen.get().as_deref())
+    log_core::live::sources::terminal_pick(&shell, selected.as_deref(), w.term.chosen.get().as_deref())
 }
 
 /// The Device of the file the selected row is from (None: no row is
@@ -138,7 +138,7 @@ fn selected_device(w: Ws) -> Option<String> {
 fn shell_devices(file: Signal<Option<SharedSpace>>, info: Signal<HashMap<u64, crate::live::Info>>, devices: Signal<Vec<Device>>) -> Vec<String> {
     let Some(id) = file.with(|f| f.as_ref().map(|f| f.id)) else { return Vec::new() };
     let names: Vec<String> = info.with(|m| m.get(&id).map(|i| i.files.iter().map(|f| f.device.clone()).collect()).unwrap_or_default());
-    devices.with(|l| crate::live_sources::distinct(&names).into_iter().filter_map(|n| shell_device(&n, l)).collect())
+    devices.with(|l| log_core::live::sources::distinct(&names).into_iter().filter_map(|n| shell_device(&n, l)).collect())
 }
 
 /// `name` when the Terminal can run on it: a Device of a Connection Type
@@ -146,9 +146,9 @@ fn shell_devices(file: Signal<Option<SharedSpace>>, info: Signal<HashMap<u64, cr
 /// Serial, Telnet and Browser run none, so a Live Log Space that follows one
 /// has no Terminal. A name that is no saved Device (deleted since) keeps its Terminal.
 ///
-/// [`Kind::runs_commands`]: crate::device::Kind::runs_commands
+/// [`Kind::runs_commands`]: log_core::device::Kind::runs_commands
 pub fn shell_device(name: &str, devices: &[Device]) -> Option<String> {
-    if name == crate::os_words::LOCAL_DEVICE {
+    if name == crate::kit::os_words::LOCAL_DEVICE {
         return None;
     }
     devices.iter().find(|d| d.name == name).is_none_or(|d| d.kind.runs_commands()).then(|| name.to_string())
@@ -256,7 +256,7 @@ pub fn prompt_dir(dir: &str, home: &str) -> String {
 }
 
 /// The prompt row under the console: one of a kind (the field and its inset).
-const PROMPT_H: f32 = crate::term_input::PROMPT_H;
+const PROMPT_H: f32 = crate::terminal::input::PROMPT_H;
 /// The "Save as" field: one of a kind, room for a command's name.
 const SAVE_NAME_W: f32 = 130.0;
 /// The `/` list: its width, how far above the field's row it opens (the
@@ -539,7 +539,7 @@ pub fn install(w: Ws) {
                 return;
             }
             let kept = t.chosen.get();
-            let after = crate::live_sources::remembered_after(&shell, selected.as_deref(), kept.as_deref());
+            let after = log_core::live::sources::remembered_after(&shell, selected.as_deref(), kept.as_deref());
             if after != kept {
                 t.chosen.set(after);
             }
@@ -818,7 +818,7 @@ fn steps_of(w: Ws, line: &str, depth: usize) -> Result<Vec<Step>, String> {
 pub fn run_line(w: Ws, line: String) {
     // Several Devices and none chosen: it asks which first ([`which_row`]),
     // unless it only changes the Terminal (`/clear`, `/help`: no Device).
-    if let crate::live_sources::TermPick::Ask(_) = untracked(|| pick(w)) {
+    if let log_core::live::sources::TermPick::Ask(_) = untracked(|| pick(w)) {
         let own = line.strip_prefix('/').and_then(|r| r.split_whitespace().next()).is_some_and(|n| builtins().iter().any(|b| b.name == n));
         if !own {
             return ask_which(w, line);
@@ -1168,7 +1168,7 @@ fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
             .text_xs()
             .text_color(theme().primary)
             .cursor_pointer()
-            .tooltip(crate::overlay_kit::tip("Save this line as a command"))
+            .tooltip(crate::kit::overlay::tip("Save this line as a command"))
             .test_id(&format!("term-save-{i}"))
             .on_press(move || cs.saving.set(Some((i, crate::commands::name_for(&text))))),
     );
@@ -1254,7 +1254,7 @@ fn line_view(w: Ws, i: usize, l: &Line) -> View {
                 .underline()
                 .cursor_pointer()
                 .label("Show the first of these lines in the view")
-                .tooltip(crate::overlay_kit::tip("Show the first of these lines in the view"))
+                .tooltip(crate::kit::overlay::tip("Show the first of these lines in the view"))
                 .test_id(&format!("term-caused-{i}"))
                 .on_press(move || show_caused(w, &c)),
         )
@@ -1264,15 +1264,15 @@ fn line_view(w: Ws, i: usize, l: &Line) -> View {
 
 /// The console's text as it shows: what was typed after "› ", every line in order.
 pub fn console_text(w: Ws) -> String {
-    w.term.lines.with_untracked(|v| v.iter().map(|l| if l.kind == Kind::You { format!("› {}", l.text) } else { crate::ansi::strip(&l.text) }).collect::<Vec<_>>().join("\n"))
+    w.term.lines.with_untracked(|v| v.iter().map(|l| if l.kind == Kind::You { format!("› {}", l.text) } else { crate::kit::ansi::strip(&l.text) }).collect::<Vec<_>>().join("\n"))
 }
 
 /// A line as a command printed it: its ANSI colors in the palette's
-/// (`crate::ansi`), the rest in `color`, no escape shown.
+/// (`crate::kit::ansi`), the rest in `color`, no escape shown.
 /// Parsed once per line and color (`ansi::parse_cached`): a row scrolled
 /// back into sight does not parse it again.
 pub(crate) fn ansi_text(p: &Palette, raw: &str, color: u32) -> Text {
-    let parsed = crate::ansi::parse_cached(p, raw, color);
+    let parsed = crate::kit::ansi::parse_cached(p, raw, color);
     let (plain, spans) = (&parsed.0, &parsed.1);
     if spans.is_empty() {
         return mono(plain.clone()).text_color(rgb(color));
@@ -1393,7 +1393,7 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
                 .hover_row(on, theme().primary_row())
                 .opacity(if why.is_some() { alpha::DISABLED } else { 1.0 });
             if let Some(why) = why {
-                item = item.label(why.clone()).tooltip(crate::overlay_kit::tip(why));
+                item = item.label(why.clone()).tooltip(crate::kit::overlay::tip(why));
             }
             list = list.child(
                 item
@@ -1411,7 +1411,7 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
                     .child(
                         box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
                             .label(if pin_on { "Unpin from above the prompt" } else { "Pin above the prompt" })
-                            .tooltip(crate::overlay_kit::tip(if pin_on { "Unpin from above the prompt" } else { "Pin above the prompt" }))
+                            .tooltip(crate::kit::overlay::tip(if pin_on { "Unpin from above the prompt" } else { "Pin above the prompt" }))
                             .test_id(&format!("term-pin-{}", c.name))
                             .on_press(move || crate::commands::toggle_pin(w, &pin_name))
                             .child(icon(Lucide::Pin, size::ICON_SM).text_color(if pin_on { theme().primary_text() } else { theme().ghost() })),
@@ -1486,7 +1486,7 @@ fn pins_row(w: Ws) -> View {
             .border_1()
             .border_color(theme().border)
             .bg(theme().sidebar)
-            .tooltip(crate::overlay_kit::tip(tip_text))
+            .tooltip(crate::kit::overlay::tip(tip_text))
             .test_id(&format!("term-pinned-{}", c.name))
             .on_press(move || run_pinned(w, &run_c))
             .on_context_menu(move |e: &ContextMenuEvent| pin_menu(w, menu_c.clone(), e.page_position))
@@ -1505,7 +1505,7 @@ fn pins_row(w: Ws) -> View {
     row.child(spacer()).child(
         box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
             .label("Commands dock")
-            .tooltip(crate::overlay_kit::tip("Commands dock"))
+            .tooltip(crate::kit::overlay::tip("Commands dock"))
             .test_id("term-cmds-dock")
             .on_press(move || crate::commands::show_dock(w))
             .child(icon(Lucide::ListVideo, size::ICON_SM).text_color(theme().muted_foreground)),
@@ -1529,13 +1529,13 @@ fn prompt_row(w: Ws) -> View {
                 .font_weight(FontWeight::BOLD)
                 .text_color(move || if prompt_text(w).1 { theme().faint() } else if t.q.with(|q| q.starts_with('!')) { theme().ok_text() } else { theme().primary_text() })
                 // The shell's whole folder (the prompt may cut it), else the Device.
-                .tooltip(crate::overlay_kit::tip_live(move || {
+                .tooltip(crate::kit::overlay::tip_live(move || {
                     SharedString::from(prompt_tip(w).or_else(|| device_name(w).map(|n| format!("Runs on {n}"))).unwrap_or_default())
                 }))
                 .test_id("term-prompt"),
         )
         .child(
-            crate::term_input::line_field(t.q)
+            crate::terminal::input::line_field(t.q)
                 .placeholder(move || if t.feeding.with(Option::is_some) { "input for the running command".to_string() } else { "/ command · ! shell".to_string() })
                 .label("Terminal")
                 .on_change(move |s: &str| {
@@ -1576,7 +1576,7 @@ fn prompt_row(w: Ws) -> View {
 /// Stop, while a command runs: no taller than the prompt row. Pressed, it
 /// leaves the keyboard focus where it is (⌃C still stops from the field).
 fn stop_button(w: Ws) -> View {
-    crate::term_input::stop_button("term-stop", move || stop(w))
+    crate::terminal::input::stop_button("term-stop", move || stop(w))
 }
 
 /// "Run /restart on prod-2?" in place of the prompt, before a command that
@@ -1869,7 +1869,7 @@ mod tests {
     /// The Terminal is only on a Live Log Space that follows a Device with a Shell.
     #[test]
     fn only_a_device_with_a_shell_has_a_terminal() {
-        use crate::device::Kind;
+        use log_core::device::Kind;
         let devices: Vec<Device> = [("prod-2", Kind::Ssh), ("tv-box", Kind::Adb), ("board-01", Kind::Serial), ("router-old", Kind::Telnet), ("chrome-dev", Kind::Browser)].iter().map(|(n, k)| Device::new(n, *k)).collect();
         assert_eq!(shell_device("prod-2", &devices).as_deref(), Some("prod-2"));
         assert_eq!(shell_device("tv-box", &devices).as_deref(), Some("tv-box"));
@@ -1877,6 +1877,6 @@ mod tests {
             assert_eq!(shell_device(n, &devices), None, "{n}");
         }
         // This Mac has none either.
-        assert_eq!(shell_device(crate::os_words::LOCAL_DEVICE, &devices), None);
+        assert_eq!(shell_device(crate::kit::os_words::LOCAL_DEVICE, &devices), None);
     }
 }

@@ -7,8 +7,8 @@
 //! process is left behind.
 
 use crate::commands::model::{BUILT, CmdSet, TermCmd};
-use crate::device::{self, Device, ExecOut};
-use crate::state::Ws;
+use log_core::device::{self, Device, ExecOut};
+use crate::ws::Ws;
 use crate::terminal::Kind;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -305,7 +305,7 @@ fn fill_device(step: &str, dev: Option<&Device>) -> String {
     let Some(d) = dev else { return step.to_string() };
     let mut s = step.replace("{device}", &d.name).replace("{user}", &d.user);
     for (n, v) in &d.variables {
-        if n == crate::device::APP_VAR {
+        if n == log_core::device::APP_VAR {
             // `{package}` is one app: the first of the several a Device may
             // hold; with none it stays, and the step says it has no package.
             if let Some(first) = d.first_app() {
@@ -468,7 +468,7 @@ pub(crate) async fn run_steps(steps: Vec<Step>, dev: Option<Device>, sink: Rc<dy
                 let d = dev.clone().expect("a Device");
                 on = Some(d.name.clone());
                 let ok = match sink.shell_space() {
-                    Some(space) => crate::term_shell::run(sink.clone(), space, d, cmd).await,
+                    Some(space) => crate::terminal::shell::run(sink.clone(), space, d, cmd).await,
                     None => shell(sink.clone(), d, cmd).await,
                 };
                 if !ok {
@@ -507,7 +507,7 @@ pub(crate) async fn shell(sink: Rc<dyn Sink>, d: Device, cmd: String) -> bool {
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Ev>();
     let device = d.name.clone();
     // An Android device older than shell protocol v2 gives no exit status: a step ends as done.
-    let no_status = d.kind == crate::device::Kind::Adb && device::remote().adb_info(&d).is_some_and(|i| !i.v2);
+    let no_status = d.kind == log_core::device::Kind::Adb && device::remote().adb_info(&d).is_some_and(|i| !i.v2);
     let t = std::time::Instant::now();
     let stop = Arc::new(AtomicBool::new(false));
     let _stop = StopOnDrop(stop.clone());
@@ -522,8 +522,8 @@ pub(crate) async fn shell(sink: Rc<dyn Sink>, d: Device, cmd: String) -> bool {
     // Output comes in pieces: a line shows once it ends (or the command does).
     let mut part = [String::new(), String::new()];
     // A color a line leaves on goes on to the next lines of the same stream.
-    let mut carry = [crate::ansi::Carry::default(), crate::ansi::Carry::default()];
-    let flush = |part: &mut String, carry: &mut crate::ansi::Carry, kind: Kind, all: bool| {
+    let mut carry = [crate::kit::ansi::Carry::default(), crate::kit::ansi::Carry::default()];
+    let flush = |part: &mut String, carry: &mut crate::kit::ansi::Carry, kind: Kind, all: bool| {
         while let Some(i) = part.find('\n') {
             let l: String = part.drain(..=i).collect();
             sink.say(kind, carry.carry(l.trim_end_matches(['\n', '\r'])));

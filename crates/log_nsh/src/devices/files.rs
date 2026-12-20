@@ -15,18 +15,18 @@
 use nsh_icon_lucide::Lucide;
 use super::files_view::{self, SortKey};
 use super::{Conn, DPanel, Devs, Rt, View as DView, adb_tab, base, edit, picked, xfer};
-use crate::device::{self, FileEntry, Kind};
+use log_core::device::{self, FileEntry, Kind};
 use log_core::units::format_bytes;
 use crate::kit::*;
 use nsh_base::theme;
 use nsh_base::{ContextMenuElement, ContextMenuEvents, MenuEvent, context_menu, menu};
-use crate::overlay_kit::{menu_check_row, menu_list, menu_popup_style, menu_row, menu_sep};
-use crate::state::*;
+use crate::kit::overlay::{menu_check_row, menu_list, menu_popup_style, menu_row, menu_sep};
+use crate::ws::*;
 use nsh_core::element::{input, overlay};
 use nsh_core::keymap::When;
 use nsh_core::overlay::{Align, Placement};
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 
 /// The tab's "transfers running" dot, a notch smaller than the status `size::DOT`.
 const XFER_DOT: f32 = 6.0;
@@ -123,10 +123,10 @@ fn footer(w: Ws, name: String) -> View {
         .border_t(px(1.0))
         .border_color(theme().border)
         .test_id("device-dock-footer")
-        .child(btn(DPanel::Files, Lucide::Folder, format!("Files  {}", crate::palette_ui::key_label("mod+alt+1")), "dev-panel-files"))
-        .child(btn(DPanel::Transfers, Lucide::ArrowDownUp, format!("Transfers  {}", crate::palette_ui::key_label("mod+alt+2")), "dev-panel-transfers"))
+        .child(btn(DPanel::Files, Lucide::Folder, format!("Files  {}", crate::palette::key_label("mod+alt+1")), "dev-panel-files"))
+        .child(btn(DPanel::Transfers, Lucide::ArrowDownUp, format!("Transfers  {}", crate::palette::key_label("mod+alt+2")), "dev-panel-transfers"))
         .child(spacer())
-        .child(bar_btn(Lucide::PanelRight, format!("Hide the right dock  {}", crate::palette_ui::key_label("mod+alt+b")), "dev-hide-dock", || true, move || devs.update(&n, |rt| rt.dock = false)))
+        .child(bar_btn(Lucide::PanelRight, format!("Hide the right dock  {}", crate::palette::key_label("mod+alt+b")), "dev-hide-dock", || true, move || devs.update(&n, |rt| rt.dock = false)))
 }
 
 /// A `file:` URL of a drop, as a path of this computer.
@@ -138,7 +138,7 @@ fn tool(path: nsh_icon::Icon, tip: String, id: &'static str, enabled: bool, on: 
     box_btn(size::ROW_H, size::BTN).rounded_md()
         .opacity(if enabled { 1.0 } else { alpha::MUTED })
         .bg(if on { theme().primary_soft() } else { theme().sidebar })
-        .tooltip(crate::overlay_kit::tip(tip.clone()))
+        .tooltip(crate::kit::overlay::tip(tip.clone()))
         .label(tip)
         .test_id(id)
         .on_press(move || {
@@ -165,7 +165,7 @@ fn tool_label(path: nsh_icon::Icon, text: String, tip: String, id: &'static str,
         .flex_none()
         .opacity(if enabled { 1.0 } else { alpha::MUTED })
         .bg(theme().sidebar)
-        .tooltip(crate::overlay_kit::tip(tip.clone()))
+        .tooltip(crate::kit::overlay::tip(tip.clone()))
         .label(tip)
         .test_id(id)
         .on_press(move || {
@@ -397,7 +397,7 @@ fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
                     },
                 )
             })
-            .child(tool(Lucide::RefreshCw, format!("Refresh  {}", crate::palette_ui::key_label(if apple_keys() { "mod+r" } else { "f5" })), "dev-refresh", true, false, move || super::refresh(w, &d)))
+            .child(tool(Lucide::RefreshCw, format!("Refresh  {}", crate::palette::key_label(if apple_keys() { "mod+r" } else { "f5" })), "dev-refresh", true, false, move || super::refresh(w, &d)))
     })
 }
 
@@ -803,8 +803,8 @@ fn path_row(w: Ws, name: &str) -> View {
                     view()
                         .flex_row()
                         .gap_0p5()
-                        .child(tool(Lucide::ArrowLeft, format!("Back  {}", crate::palette_ui::key_label(kb)), "dev-back", back, false, move || super::go_back(w, &nb)))
-                        .child(tool(Lucide::ArrowRight, format!("Forward  {}", crate::palette_ui::key_label(kf)), "dev-forward", fwd, false, move || super::go_forward(w, &nf)))
+                        .child(tool(Lucide::ArrowLeft, format!("Back  {}", crate::palette::key_label(kb)), "dev-back", back, false, move || super::go_back(w, &nb)))
+                        .child(tool(Lucide::ArrowRight, format!("Forward  {}", crate::palette::key_label(kf)), "dev-forward", fwd, false, move || super::go_forward(w, &nf)))
                 }))
                 // Kept at `/`, disabled: the path field does not move (ticket 23, row 8).
                 .child(dynamic(move || {
@@ -825,7 +825,7 @@ fn path_row(w: Ws, name: &str) -> View {
                         if filtering.get() {
                             return untracked(|| filter_field(w, &n));
                         }
-                        tool(Lucide::Search, format!("Filter names  {}", crate::palette_ui::key_label("mod+f")), "dev-files-filter-toggle", true, false, move || {
+                        tool(Lucide::Search, format!("Filter names  {}", crate::palette::key_label("mod+f")), "dev-files-filter-toggle", true, false, move || {
                             devs.update(&n, |rt| rt.filter = Some(String::new()))
                         })
                     }
@@ -1457,7 +1457,7 @@ fn logcat_row(w: Ws, name: &str, rt: &Rt, app: Signal<String>, apps: Signal<Vec<
         .child(
             dots.bg(if menu_open { theme().primary_soft() } else if on { theme().primary_row() } else { theme().sidebar })
                 .hover_in_hover_bg()
-                .tooltip(crate::overlay_kit::tip("More for logcat"))
+                .tooltip(crate::kit::overlay::tip("More for logcat"))
                 .label("More for logcat")
                 .test_id("dev-more-logcat")
                 .on_press(move || {
@@ -1793,12 +1793,12 @@ fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[String], glob: b
     }
     row = row
         .child(mono(size).w(px(META_COL_W)).flex_none().text_right().text_xs().text_color(theme().faint()))
-        .child(ui(modified).w(px(META_COL_W)).flex_none().text_right().text_xs().text_color(theme().faint()).tooltip(crate::overlay_kit::tip(modified_full)))
+        .child(ui(modified).w(px(META_COL_W)).flex_none().text_right().text_xs().text_color(theme().faint()).tooltip(crate::kit::overlay::tip(modified_full)))
         .child(
             dots
                 .bg(if menu_open { theme().primary_soft() } else if on { theme().primary_row() } else { theme().sidebar })
                 .hover_in_hover_bg()
-                .tooltip(crate::overlay_kit::tip(format!("More for {}", e.name)))
+                .tooltip(crate::kit::overlay::tip(format!("More for {}", e.name)))
                 .label(format!("More for {}", e.name))
                 .test_id(&format!("dev-more-{}", e.name))
                 .on_press({
@@ -2076,7 +2076,7 @@ fn transfers_panel(w: Ws, name: String) -> View {
                             }
                         }));
                     })
-                    .child(ui(crate::os_words::show_in_label_here()).text_xs().text_color(theme().primary))
+                    .child(ui(crate::kit::os_words::show_in_label_here()).text_xs().text_color(theme().primary))
             });
             let bar = if t.error.is_some() { theme().destructive } else if t.cancelled { theme().border } else if t.finished { theme().ok_dot() } else { theme().primary };
             v = v.child(

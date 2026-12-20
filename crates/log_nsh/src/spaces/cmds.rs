@@ -10,11 +10,11 @@
 //! `args` filled in (one path). The Commands that mean nothing without
 //! `args` are left out of the Command Palette (`palette: false`).
 
-use crate::actions::{Target, folder_files};
-use crate::cmd_args::{Arg, ArgKind};
-use crate::cmd_ctx::{Ctx, NO_LOG};
-use crate::palette_ui::Command;
-use crate::saved::{SpaceEntry, SpaceKind};
+use crate::spaces::actions::{Target, folder_files};
+use crate::palette::args::{Arg, ArgKind};
+use crate::palette::ctx::{Ctx, NO_LOG};
+use crate::palette::Command;
+use crate::spaces::entry::{SpaceEntry, SpaceKind};
 use log_core::log_format::FormatChoice;
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -76,7 +76,7 @@ fn files_of(cx: &Ctx, folders: bool) -> Result<Vec<PathBuf>, String> {
     let mut files = Vec::new();
     let mut missing = Vec::new();
     for g in given {
-        let p = crate::picker::expand(g.trim());
+        let p = crate::files::paths::expand(g.trim());
         if p.is_dir() && folders {
             files.extend(folder_files(&p));
         } else if p.is_file() {
@@ -138,7 +138,7 @@ pub fn open_files(cx: &Ctx) -> Result<Value, String> {
     if live {
         crate::live::follow_local(w, files, into, name, names);
     } else {
-        crate::picker_ui::open_local(w, files, into, name, names);
+        crate::files::picker::open_local(w, files, into, name, names);
     }
     Ok(json!({ "opening": shown, "kind": if live { "live" } else { "static" }, "into": into }))
 }
@@ -169,7 +169,7 @@ pub(crate) fn rename(cx: &Ctx) -> Result<Value, String> {
         None => Target::Space(e.id),
     };
     let Some(new) = cx.text("name").map(str::trim) else {
-        crate::space_ask::rename(cx.window()?, t);
+        crate::spaces::ask::rename(cx.window()?, t);
         return Ok(Value::Null);
     };
     if new.is_empty() {
@@ -198,7 +198,7 @@ fn add_files(cx: &Ctx) -> Result<Value, String> {
     }
     let files = files_of(cx, true)?;
     let shown: Vec<String> = files.iter().map(|p| p.display().to_string()).collect();
-    crate::picker_ui::open_local(cx.w, files, Some(e.id), None, names_arg(cx));
+    crate::files::picker::open_local(cx.w, files, Some(e.id), None, names_arg(cx));
     Ok(json!({ "space": e.id, "adding": shown }))
 }
 
@@ -225,7 +225,7 @@ fn remove_file(cx: &Ctx) -> Result<Value, String> {
 /// Space of several files: that file's Source File's Log Format (read when it
 /// shows alone); a Log Space of one file: that file's own (ADR-0022).
 fn set_format(cx: &Ctx) -> Result<Value, String> {
-    use crate::log_format_ui::Every;
+    use crate::formats::editor::Every;
     let e = space_of(cx)?;
     let typed = cx.text("format").map(str::trim).ok_or("missing `format`")?;
     let lib = crate::formats::library();
@@ -244,12 +244,12 @@ fn set_format(cx: &Ctx) -> Result<Value, String> {
     };
     match file {
         // Several files: the Source File's Log Format of that file (ADR-0029).
-        Some(i) if e.sources.len() > 1 => crate::log_format_ui::set_source_format(cx.w, e.id, i, choice),
+        Some(i) if e.sources.len() > 1 => crate::formats::editor::set_source_format(cx.w, e.id, i, choice),
         Some(i) => {
             let path = e.sources.get(i).and_then(|s| s.local_path()).ok_or_else(|| format!("file {i} of {} is not on this computer", e.name))?;
-            crate::log_format_ui::set_file_format(cx.w, &path, choice);
+            crate::formats::editor::set_file_format(cx.w, &path, choice);
         }
-        None => crate::log_format_ui::set_space_format(cx.w, e.id, choice, if every { Every::Yes } else { Every::No }),
+        None => crate::formats::editor::set_space_format(cx.w, e.id, choice, if every { Every::Yes } else { Every::No }),
     }
     Ok(json!({ "space": e.id, "format": what, "file": file, "every": file.is_none() && every }))
 }

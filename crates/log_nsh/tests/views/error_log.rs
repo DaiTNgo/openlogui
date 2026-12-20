@@ -3,7 +3,7 @@
 //! wording `<operation> failed: <what> (<path>): <error>`.
 
 use log_nsh::mcp::logbuf;
-use log_nsh::space::Space;
+use log_nsh::spaces::timeline::Space;
 
 fn scratch(tag: &str) -> std::path::PathBuf {
     let d = std::env::temp_dir().join(format!("log_nsh-error-log-{tag}-{}", std::process::id()));

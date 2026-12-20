@@ -15,13 +15,13 @@
 //! ([`SpacesFile`]); [`schedule_save`] is called on every change to it and
 //! writes it, gathered, half a second later; [`install`] reads it at start.
 
-use crate::filter_hl::Rule;
-use crate::focus_pane::FTab;
+use crate::filter::compute::Rule;
+use crate::focus::tabs::FTab;
 use crate::hl_template::{FormatKey, HlRule, Source, SpaceHighlights, same_list};
-use crate::hl_template_store::HighlightTemplateStore;
-use crate::kept_bookmarks::Saved;
-use crate::space::Space;
-use crate::state::{Cols, GroupId, ViewId, Ws};
+use log_core::hl_template_store::HighlightTemplateStore;
+use crate::marks::kept::Saved;
+use crate::spaces::timeline::Space;
+use crate::ws::{Cols, GroupId, ViewId, Ws};
 use log_core::filter::FilterState;
 use log_core::workspace::ViewMode;
 use nsh_core::prelude::*;
@@ -201,7 +201,7 @@ impl SourceSpec {
     /// not there, so the file reads as missing. None: a Live source. Blocking.
     pub fn open_path(&self) -> Option<PathBuf> {
         match self {
-            SourceSpec::ArchiveEntry { archive, inner } => Some(crate::archives::unpack_entry(archive, inner).unwrap_or_else(|| PathBuf::from(self.label()))),
+            SourceSpec::ArchiveEntry { archive, inner } => Some(log_core::files::archives::unpack_entry(archive, inner).unwrap_or_else(|| PathBuf::from(self.label()))),
             other => other.local_path(),
         }
     }
@@ -231,9 +231,9 @@ impl SourceSpec {
             SourceSpec::RemoteCopy { device, path, .. } | SourceSpec::RemoteFile { device, path, .. } => format!("{device}:{path}"),
             SourceSpec::RemoteCommand { device, command } => format!("{device}$ {command}"),
             SourceSpec::LiveGlob { device, dir, pattern, .. } => format!("{device}:{dir}{pattern}"),
-            SourceSpec::BrowserTab { device, url, .. } => format!("{device} › {}", crate::device::browser_url::host_path(url)),
-            SourceSpec::UrlPattern { device, pattern } => format!("{device} › {}", crate::device::browser_url::pattern_text(pattern)),
-            SourceSpec::Logcat { device, buffers, packages, advanced } => crate::device::LogcatSpec { buffers: buffers.clone(), packages: packages.clone(), advanced: advanced.clone() }.name(device),
+            SourceSpec::BrowserTab { device, url, .. } => format!("{device} › {}", log_core::device::browser_url::host_path(url)),
+            SourceSpec::UrlPattern { device, pattern } => format!("{device} › {}", log_core::device::browser_url::pattern_text(pattern)),
+            SourceSpec::Logcat { device, buffers, packages, advanced } => log_core::device::LogcatSpec { buffers: buffers.clone(), packages: packages.clone(), advanced: advanced.clone() }.name(device),
             SourceSpec::Terminal { .. } => "Terminal".to_string(),
         }
     }
@@ -361,7 +361,7 @@ impl ViewState {
 
     /// The view shown now.
     pub fn capture(w: Ws) -> Self {
-        let (focus_tabs, focus_active) = crate::focus_pane::kept_tabs(w);
+        let (focus_tabs, focus_active) = crate::focus::tabs::kept_tabs(w);
         ViewState {
             query: w.query.get_untracked(),
             regex: w.regex.get_untracked(),
@@ -401,7 +401,7 @@ impl ViewState {
             }
             w.cols.set(cols);
             w.det_cols.set(self.det_cols.clone());
-            crate::focus_pane::put_tabs(w, self.focus_tabs.clone(), self.focus_active);
+            crate::focus::tabs::put_tabs(w, self.focus_tabs.clone(), self.focus_active);
             // The view bar's Search is the Log Space's.
             w.query.set(self.query.clone());
             w.regex.set(self.regex);
@@ -924,7 +924,7 @@ const MIGRATED_TEMPLATE_NAME: &str = "Project";
 const SAVE_AFTER: std::time::Duration = std::time::Duration::from_millis(500);
 
 pub fn spaces_file() -> PathBuf {
-    crate::picker::config_dir().join("spaces.json")
+    crate::files::paths::config_dir().join("spaces.json")
 }
 
 impl SpacesFile {
@@ -954,7 +954,7 @@ impl SpacesFile {
     pub fn now(w: Ws) -> Self {
         let mut spaces = w.spaces.get_untracked();
         // The Bookmarks of the Log Spaces read now, as kept now (not in the entries until here).
-        crate::kept_bookmarks::fold(&mut spaces);
+        crate::marks::kept::fold(&mut spaces);
         let user = w.shown.get_untracked().is_user();
         if user {
             if let Some((id, part)) = w.view_key() {
@@ -974,11 +974,11 @@ impl SpacesFile {
     }
 
     /// Reads `s` with the Highlight Template library of the process
-    /// ([`crate::hl_template_store::update`]): a version 1 file's Highlight
+    /// ([`log_core::hl_template_store::update`]): a version 1 file's Highlight
     /// Rules move to its Log Spaces ([`SpacesFile::migrate_highlights`]),
     /// and new rule ids are kept above every id read.
     pub fn from_json(s: &str) -> Result<Self, serde_json::Error> {
-        crate::hl_template_store::update(|store| Self::from_json_in(s, store))
+        log_core::hl_template_store::update(|store| Self::from_json_in(s, store))
     }
 
     /// [`SpacesFile::from_json`] with the library `store` (tests give one of their own).
@@ -1076,7 +1076,7 @@ impl SpacesFile {
         if self.rules.is_empty() {
             for (i, r) in found.iter_mut().enumerate() {
                 r.id = i as u64 + 1;
-                if let crate::filter_hl::RuleKind::Column(h) = &mut r.kind {
+                if let crate::filter::compute::RuleKind::Column(h) = &mut r.kind {
                     h.id = r.id;
                 }
             }
@@ -1153,7 +1153,7 @@ fn read_file() -> Result<Option<SpacesFile>, String> {
     match SpacesFile::from_json(&text) {
         Ok(mut f) => {
             // What moved to the cache folder is read from there.
-            crate::cache_move::follow_saved(&mut f);
+            crate::files::cache_move::follow_saved(&mut f);
             Ok(Some(f))
         }
         Err(e) => {
@@ -1186,7 +1186,7 @@ fn restore(w: Ws, f: SpacesFile, show: bool) {
     let watched: Vec<u64> = w.tabs.with_untracked(|v| v.iter().filter(|t| t.watch).map(|t| t.space).collect());
     for id in watched {
         if w.loaded_space_untracked(id).is_none() && !crate::live::is_live(w, id) {
-            crate::state::quietly(|| crate::live::reopen(w, id));
+            crate::ws::quietly(|| crate::live::reopen(w, id));
         }
     }
 }
@@ -1201,7 +1201,7 @@ pub fn install(w: Ws, show_active: bool) {
         s.waiting = false;
         s.run
     });
-    crate::cache_move::move_old_folders();
+    crate::files::cache_move::move_old_folders();
     UPGRADED.with(|u| u.set(false));
     let read = read_file();
     let upgraded = UPGRADED.with(|u| u.replace(false));
@@ -1213,9 +1213,9 @@ pub fn install(w: Ws, show_active: bool) {
     crate::live::sweep_old_runs();
     // A command an earlier run left running (it crashed) is said, with its process id.
     crate::live::terminal::report_leftovers(w);
-    match crate::disk_sweep::spaces_of(&read) {
-        Some(spaces) => crate::disk_sweep::start(spaces),
-        None => crate::index_cache::first_limit_pass(Vec::new()),
+    match crate::files::disk_sweep::spaces_of(&read) {
+        Some(spaces) => crate::files::disk_sweep::start(spaces),
+        None => crate::files::index_cache::first_limit_pass(Vec::new()),
     }
     let written = match read {
         Ok(Some(f)) => {
@@ -1618,7 +1618,7 @@ mod tests {
     }
 
     fn project_rules() -> Vec<Rule> {
-        use crate::filter_hl::{RuleKind, rule_colors_for};
+        use crate::filter::compute::{RuleKind, rule_colors_for};
         let colors = rule_colors_for(log_core::palette::Tone::Light);
         let rule = |id: u64, text: &str, color: u32, on: bool| Rule { id, kind: RuleKind::Expr(text.into()), text: text.into(), color, on, pinned: false };
         vec![rule(2, "timeout", colors[1], true), rule(1, "payment", colors[0], false), rule(3, "odd", 0x123456, true)]
@@ -1827,11 +1827,11 @@ mod tests {
         e.sources = vec![
             SourceSpec::RemoteFile { device: "prod-1".into(), path: "/var/log/api/app.log".into(), starting_time: None },
             SourceSpec::RemoteFile { device: "prod-2".into(), path: "/srv/payment/app.log".into(), starting_time: Some("1h".into()) },
-            SourceSpec::RemoteFile { device: crate::os_words::LOCAL_DEVICE.into(), path: "/Users/me/app/flutter.log".into(), starting_time: None },
+            SourceSpec::RemoteFile { device: crate::kit::os_words::LOCAL_DEVICE.into(), path: "/Users/me/app/flutter.log".into(), starting_time: None },
         ];
         e.names = vec!["api".into(), "payment".into(), "flutter.log".into()];
         e.clock_offsets.insert("prod-2".into(), 1200);
-        e.clock_offsets.insert(crate::os_words::LOCAL_DEVICE.into(), -300);
+        e.clock_offsets.insert(crate::kit::os_words::LOCAL_DEVICE.into(), -300);
         e.raw_time = true;
         e
     }
@@ -1854,7 +1854,7 @@ mod tests {
                 other => panic!("{other:?}"),
             })
             .collect();
-        assert_eq!(devices, ["prod-1", "prod-2", crate::os_words::LOCAL_DEVICE]);
+        assert_eq!(devices, ["prod-1", "prod-2", crate::kit::os_words::LOCAL_DEVICE]);
         // By the Device's name, in milliseconds.
         let v: serde_json::Value = serde_json::from_str(&f.to_json()).unwrap();
         assert_eq!(v["spaces"][0]["clock_offsets"]["prod-2"], 1200);

@@ -18,7 +18,7 @@ use crate::mcp::target::{Who, enter, resolve};
 use log_core::filter::FilterPass;
 use log_core::row_set::RowSet;
 use crate::search::{self, Compiled};
-use crate::space::Space;
+use crate::spaces::timeline::Space;
 use serde_json::{Map, Value, json};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock};
@@ -260,7 +260,7 @@ pub async fn search_rows(ui: &WsHandle, a: SearchRows, who: &Who) -> Result<Valu
 #[cfg(feature = "testing")]
 pub mod testing {
     use super::*;
-    use crate::state::Ws;
+    use crate::ws::Ws;
     use std::cell::RefCell;
     use std::sync::Mutex;
 

@@ -20,10 +20,10 @@
 //! draws is [`has_new_lines`].
 
 use super::watch::reads_now;
-use crate::device::{self, Device, FileEntry, FileStat, Follow};
-use crate::os_words::LOCAL_DEVICE;
-use crate::saved::{SourceSpec, SpaceKind};
-use crate::state::*;
+use log_core::device::{self, Device, FileEntry, FileStat, Follow};
+use crate::kit::os_words::LOCAL_DEVICE;
+use crate::spaces::entry::{SourceSpec, SpaceKind};
+use crate::ws::*;
 use nsh_core::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};

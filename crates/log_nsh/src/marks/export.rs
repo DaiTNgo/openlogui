@@ -8,21 +8,21 @@
 //! cuts it; the Markdown beside the picture has it whole.
 //!
 //! The engine draws no view into an image, so the list is laid out again here
-//! from the same data the tab is built from: the rows of [`crate::bookmarks::items`],
+//! from the same data the tab is built from: the rows of [`crate::marks::bookmarks::items`],
 //! the same sizes and colors, [`crate::marks::range_in`] and
-//! [`crate::marks::card_time_in`] for the head, [`crate::file::spans_of`] and
+//! [`crate::marks::card_time_in`] for the head, [`crate::files::reading::spans_of`] and
 //! the Markers and Text Highlights (`paint_of`) laid over the text by
-//! [`crate::layers::layer`], as a card line does. The layout is a list of
+//! [`crate::kit::text_layers::layer`], as a card line does. The layout is a list of
 //! drawing steps ([`Op`]) worked out from a text measurer, so it is tested
 //! without a screen; [`painter`] turns it into a `Painter`, which the engine
 //! renders to a PNG ([`render`]) where the platform can.
 
-use crate::tokens::Palette;
-use crate::bookmarks::{CARD_ONE_ROW_W, GAP_ROW_H, LINE_NO_W, NOTE_INSET, Part, items};
+use crate::kit::tokens::Palette;
+use crate::marks::bookmarks::{CARD_ONE_ROW_W, GAP_ROW_H, LINE_NO_W, NOTE_INSET, Part, items};
 use crate::kit::{MONO, SANS, alpha, font, size, sp, grouped};
-use crate::layers::{Span, layer};
+use crate::kit::text_layers::{Span, layer};
 use crate::marks::{Bookmark, card_time_in, range_in};
-use crate::state::SharedSpace;
+use crate::ws::SharedSpace;
 use nsh_core::prelude::*;
 
 /// The width of a picture, in points: wide enough for a head of one row and
@@ -341,7 +341,7 @@ fn line_ops(ops: &mut Vec<Op>, cx: f32, cw: f32, top: f32, num: usize, text: &st
     let avail = cw - 2.0 - LINE_NO_W - if can_x { size::BTN_XS } else { 0.0 };
     let mono = mono_css(font::TEXT_XS);
     let (end, cut) = fit(text, avail, &mono, measure);
-    let syn: Vec<Span> = crate::file::spans_of(text, pal).into_iter().map(|s| (s.start..s.end, s.color)).collect();
+    let syn: Vec<Span> = crate::files::reading::spans_of(text, pal).into_iter().map(|s| (s.start..s.end, s.color)).collect();
     let mut x = text_x;
     for seg in layer(text, 0..end, &[&syn, paint]) {
         let piece = &text[seg.range.clone()];
@@ -522,7 +522,7 @@ mod tests {
 2026-12-08 10:00:01.252 WARN [API] slow\n";
 
     fn shared() -> SharedSpace {
-        use crate::space::{Reading, Space, SpaceFile};
+        use crate::spaces::timeline::{Reading, Space, SpaceFile};
         let files = vec![SpaceFile::read("api.log".to_string(), "api.log".into(), log_core::space_view::ParsedFile::from_text(API))];
         SharedSpace { id: 1, space: std::sync::Arc::new(Space::of_read("s".into(), files, Reading::default(), 4, 2)), part: None }
     }

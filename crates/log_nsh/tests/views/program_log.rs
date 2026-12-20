@@ -1,6 +1,6 @@
 //! The words of a tab while the file it follows is not there yet.
 
-use log_nsh::program_log::*;
+use log_nsh::spaces::waiting::*;
 
 #[test]
 fn waiting_words() {

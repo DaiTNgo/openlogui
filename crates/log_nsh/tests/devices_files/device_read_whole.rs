@@ -2,7 +2,7 @@
 //! which Download, Open in full and Open a copy all save with), over a
 //! `FakeRemote` whose connection drops halfway: no network, no window.
 
-use log_nsh::device::{Device, FakeRemote, Kind, Remote};
+use log_core::device::{Device, FakeRemote, Kind, Remote};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 

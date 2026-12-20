@@ -11,17 +11,17 @@
 
 use nsh_icon_lucide::Lucide;
 use super::{Conn, open, open_settings};
-use crate::device::{Device, Kind};
+use log_core::device::{Device, Kind};
 use crate::kit::*;
-use crate::overlay_kit::{menu_list, menu_popup_style};
+use crate::kit::overlay::{menu_list, menu_popup_style};
 use nsh_base::{MenuEvent, menu, menu_item};
 use nsh_base::theme;
-use crate::state::*;
+use crate::ws::*;
 use nsh_core::element::{ElementRef, input, overlay};
 use nsh_core::overlay::{Align, Placement};
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 
 pub fn kind_icon(k: Kind) -> nsh_icon::Icon {
     match k {
@@ -152,7 +152,7 @@ pub fn add_menu(w: Ws, anchor: ElementRef, trigger: View) -> View {
                     .text_xs()
                     .text_color(theme().hint()),
             );
-        crate::overlay_kit::popover_at(&anchor, Placement::Bottom, Align::End, sp::XS, move || dev.quick.set(None), card)
+        crate::kit::overlay::popover_at(&anchor, Placement::Bottom, Align::End, sp::XS, move || dev.quick.set(None), card)
     });
 
     let item = |label: &'static str, hint: &'static str, key: String, id: &'static str, go: Box<dyn Fn()>| {
@@ -163,8 +163,8 @@ pub fn add_menu(w: Ws, anchor: ElementRef, trigger: View) -> View {
             .gap_2()
             .px_2p5()
             .cursor_pointer()
-            .hover(|s| s.bg(crate::colors::fg_over(alpha::HOVER_OVERLAY)))
-            .focus(|s| s.bg(crate::colors::fg_over(alpha::HOVER_OVERLAY)))
+            .hover(|s| s.bg(crate::kit::colors::fg_over(alpha::HOVER_OVERLAY)))
+            .focus(|s| s.bg(crate::kit::colors::fg_over(alpha::HOVER_OVERLAY)))
             .accessibility_label(label)
             .accessibility_description(hint)
             .test_id(id)
@@ -173,7 +173,7 @@ pub fn add_menu(w: Ws, anchor: ElementRef, trigger: View) -> View {
             .child(mono(key).text_xs().text_color(theme().faint()))
     };
     let list = menu_list("dev-menu")
-        .child(item("Quick Connect…", "user@host, opened at once", crate::palette_ui::key_label("mod+shift+o"), "dev-menu-quick", Box::new(move || dev.quick.set(Some(String::new())))))
+        .child(item("Quick Connect…", "user@host, opened at once", crate::palette::key_label("mod+shift+o"), "dev-menu-quick", Box::new(move || dev.quick.set(Some(String::new())))))
         .child(item("Import from ~/.ssh/config…", "every Host that is not a Device yet", String::new(), "dev-menu-import", Box::new(move || super::import_ssh_config(w))))
         .child(item("Add Device…", "SSH, ADB or Browser", String::new(), "dev-menu-add", Box::new(move || super::add_device(w))));
     let menu = menu()

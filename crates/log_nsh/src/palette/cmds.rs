@@ -8,11 +8,11 @@
 //! They join the registry at start ([`install`]), so their shortcuts are
 //! bound by it like the built-in ones.
 
-use crate::cmd_args::{Arg, ArgKind};
-use crate::cmd_ctx::{Ctx, NO_LOG};
+use crate::palette::args::{Arg, ArgKind};
+use crate::palette::ctx::{Ctx, NO_LOG};
 use crate::marks::SWATCH_NAMES;
-use crate::palette_ui::{Command, Scope};
-use crate::state::*;
+use crate::palette::{Command, Scope};
+use crate::ws::*;
 use serde_json::{Value, json};
 
 /// Quick Connect (⌘⇧O): the Open picker, its field ready for
@@ -36,13 +36,13 @@ pub fn commands() -> Vec<Command> {
         v("bookmark.add_to_last", "Bookmark", "Add to Last Used", "shift+b", |cx| bookmark(cx, true)),
         crate::diagnostics::command(),
         // The editor of a Log Format, on the window (a page of its own; a menu to pick from first, sometimes).
-        Command { log_only: true, asks: true, args: crate::log_format_ui::EDIT_ARGS, scope: Scope::Window, ..Command::view("log_format.edit_this", "Log Format", "Edit for This File…", crate::log_format_ui::edit_this) },
+        Command { log_only: true, asks: true, args: crate::formats::editor::EDIT_ARGS, scope: Scope::Window, ..Command::view("log_format.edit_this", "Log Format", "Edit for This File…", crate::formats::editor::edit_this) },
         // No Shortcut of its own: the Keymap can give it one. A setting: whatever the View.
         Command { keymap: Some(log_core::keymap::Command::ToggleInspectorPretty), on: Some(crate::inspector::pretty_on), ..Command::shared("inspector.toggle_pretty", "Inspector", "Toggle Pretty", crate::inspector::toggle_pretty) },
     ];
     // Quick Connect and the Devices': add, edit, delete, import, connect, disconnect, Transfer.
     out.extend(crate::devices::cmds::commands());
-    out.extend(crate::perf_monitor::commands());
+    out.extend(crate::diagnostics::perf_monitor::commands());
     out
 }
 

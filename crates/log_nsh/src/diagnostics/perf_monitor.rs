@@ -6,9 +6,9 @@
 //! run: the platform has turned the monitor on, so the saved value is not
 //! applied at start.
 
-use crate::palette_ui::Command;
-use crate::prefs::Prefs;
-use crate::state::*;
+use crate::palette::Command;
+use crate::settings::prefs::Prefs;
+use crate::ws::*;
 use nsh_core::FpsMode;
 use std::sync::Mutex;
 

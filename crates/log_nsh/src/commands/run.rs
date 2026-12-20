@@ -14,7 +14,7 @@
 //! Esc too while its Run has the keyboard focus), every time it runs.
 
 use super::*;
-use crate::device::Device;
+use log_core::device::Device;
 use crate::devices::{self, Conn};
 use crate::commands::engine::{Sink, run_steps};
 use crate::terminal::Kind;
@@ -64,7 +64,7 @@ impl Run {
     }
     /// The lines as they show, one per line.
     pub fn text(&self) -> String {
-        self.lines.iter().map(|(k, t)| if *k == Kind::You { format!("$ {t}") } else { crate::ansi::strip(t) }).collect::<Vec<_>>().join("\n")
+        self.lines.iter().map(|(k, t)| if *k == Kind::You { format!("$ {t}") } else { crate::kit::ansi::strip(t) }).collect::<Vec<_>>().join("\n")
     }
 }
 

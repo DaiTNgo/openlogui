@@ -5,7 +5,7 @@
 //! written again, even after they are deleted.
 
 use super::store::{self, CmdText};
-use crate::device::Kind;
+use log_core::device::Kind;
 use std::path::Path;
 
 /// The file whose presence says the commands were written once.
@@ -57,7 +57,7 @@ pub fn device_saved(kind: Kind) {
     if kind != Kind::Adb {
         return;
     }
-    let mark = crate::picker::config_dir().join(MADE_MARK);
+    let mark = crate::files::paths::config_dir().join(MADE_MARK);
     if let Err(e) = write_once(&super::model::user_file(), &mark) {
         log::warn!("write the Android commands failed: {e}");
     }

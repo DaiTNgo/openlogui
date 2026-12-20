@@ -10,14 +10,14 @@ use nsh_icon_lucide::Lucide;
 use super::FormError;
 use super::browser::{self, Note};
 use super::form_index::Nav;
-use crate::device::{AgentChoice, AdbHost, Device, Invalid, RouteChoice, Kind, SignIn, Store, free_name_by, not_kept_text, parse_vars, vars_text};
+use log_core::device::{AgentChoice, AdbHost, Device, Invalid, RouteChoice, Kind, SignIn, Store, free_name_by, not_kept_text, parse_vars, vars_text};
 use crate::kit::*;
 use nsh_base::{SelectEntry, SelectEvent, SelectItem, SelectValue, select, theme};
-use crate::state::*;
+use crate::ws::*;
 use log_core::remote::server::{AgentSocket, Forward, ForwardKind, ProxyKind};
 use nsh_core::element::input;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use nsh_core::{AccessibilityRole, AccessibilityState, Checked};
 
 /// The "add a tag" field: about 15 characters, no token for it.
@@ -420,7 +420,7 @@ pub fn sections(w: Ws, name: String, mode: Mode, nav: &Nav) -> impl IntoElement 
     // the draft.
     let shape = computed(move || {
         let others: Vec<String> = w.dev.list.with(|l| l.iter().filter(|o| o.kind == Kind::Ssh && o.name != n).map(|o| o.name.clone()).collect());
-        let allowed = w.set.prefs.with(|p| p.switch(crate::prefs::MCP_DEVICES));
+        let allowed = w.set.prefs.with(|p| p.switch(crate::settings::prefs::MCP_DEVICES));
         // Which adb server it goes through, not its address: a keystroke in the address changes nothing here.
         draft(w, &n).map(|d| (d.kind, d.sign_in, d.asks, d.agents, d.jump.clone(), d.tags.clone(), d.imported.clone(), others, allowed, d.route_choice(), d.proxy.as_ref().map(|p| p.kind), (AgentChoice::of(&d.agent), d.forwards.iter().map(|f| f.kind).collect::<Vec<_>>(), adb_server_shape(&d.adb_server))))
     });
@@ -646,7 +646,7 @@ fn browser_section(v: View, w: Ws, n: &str) -> View {
         }
         browser::test_browser(w, browser::endpoint_of(&d), tested);
     });
-    let found = crate::device::browser_launch::found().map(|p| p.display().to_string()).unwrap_or_else(|| "Chrome or Edge not found".to_string());
+    let found = log_core::device::browser_launch::found().map(|p| p.display().to_string()).unwrap_or_else(|| "Chrome or Edge not found".to_string());
     v.child(section("Browser program"))
         .child(field_hint(w, n, "Path", "set-browser-path", true, &found, |d| d.browser_path.clone(), |d, s| d.browser_path = s.to_string()))
         .child(section("Open a browser"))
@@ -792,7 +792,7 @@ fn test_row(v: View, w: Ws, n: &str) -> View {
 /// came of it. The questions it asks go to `asking`, their answers back
 /// through `replies`.
 fn test_device(w: Ws, d: Device, note: Signal<Note>, asking: Signal<Option<TestAsk>>, replies: std::sync::Arc<std::sync::Mutex<TestReplies>>) {
-    use crate::device::ConnEvent;
+    use log_core::device::ConnEvent;
     let at = if d.kind == Kind::Adb && !d.adb_serial.trim().is_empty() { d.adb_serial.trim().to_string() } else { format!("{}:{}", d.host.trim(), d.port) };
     note.set(Note::Working(format!("Testing {at}…")));
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<ConnEvent>();
@@ -823,7 +823,7 @@ fn test_device(w: Ws, d: Device, note: Signal<Note>, asking: Signal<Option<TestA
     });
     w.root.run(|| {
         spawn(async move {
-            let r = blocking(move || crate::device::remote().probe(&d, tx)).await.unwrap_or_else(|e| Err(e.to_string()));
+            let r = blocking(move || log_core::device::remote().probe(&d, tx)).await.unwrap_or_else(|e| Err(e.to_string()));
             done.store(true, std::sync::atomic::Ordering::SeqCst);
             asking.set(None);
             note.set(match r {
@@ -878,7 +878,7 @@ fn sign_in(v: View, w: Ws, n: &str, d: &Device) -> View {
 /// Sign in › ssh-agent: which agent (the choices of this OS, "Other socket…" with its path) and
 /// "Use only this key" (a `.pub` path, with Browse… at `~/.ssh`, or a `SHA256:` fingerprint).
 fn agent_part(w: Ws, n: &str, d: &Device) -> View {
-    let mut choices: Vec<AgentChoice> = AgentChoice::for_os(crate::picker::Platform::current()).to_vec();
+    let mut choices: Vec<AgentChoice> = AgentChoice::for_os(crate::files::paths::Platform::current()).to_vec();
     // An agent the form of this OS does not list (an import from another machine) stays seen.
     let now = AgentChoice::of(&d.agent);
     if !choices.contains(&now) {
@@ -1221,7 +1221,7 @@ fn route_line(w: Ws, n: &str) -> impl IntoElement {
     let nr = n.to_string();
     dynamic(move || {
         let Some(d) = draft(w, &nr) else { return view() };
-        let hops = w.dev.list.with(|l| route_hops(l, &d, crate::os_words::this_computer_here()));
+        let hops = w.dev.list.with(|l| route_hops(l, &d, crate::kit::os_words::this_computer_here()));
         let mut row = view().flex_row().flex_wrap().items_center().gap_1p5().pt_1p5().test_id("set-route");
         for (i, hop) in hops.into_iter().enumerate() {
             if i > 0 {
@@ -1482,7 +1482,7 @@ fn tags(v: View, w: Ws, n: &str, d: &Device) -> View {
 /// leaving it would drop the draft.
 fn agents(v: View, w: Ws, n: &str, d: &Device, mode: Mode) -> View {
     let n2 = n.to_string();
-    let allowed = w.set.prefs.with(|p| p.switch(crate::prefs::MCP_DEVICES));
+    let allowed = w.set.prefs.with(|p| p.switch(crate::settings::prefs::MCP_DEVICES));
     let lead = if allowed { "Allow devices is on in" } else { "Agents will see it once Allow devices is on in" };
     let note = |t: String| text(t).font_family(sans()).text_xs().text_color(theme().hint());
     let line = if mode == Mode::Edit {
@@ -1491,7 +1491,7 @@ fn agents(v: View, w: Ws, n: &str, d: &Device, mode: Mode) -> View {
             .flex_wrap()
             .items_center()
             .child(note(format!("{lead} ")))
-            .child(text_btn("Settings › Agents", "set-agents-link", move || crate::settings::open(w, crate::prefs::SetPage::Agents)))
+            .child(text_btn("Settings › Agents", "set-agents-link", move || crate::settings::open(w, crate::settings::prefs::SetPage::Agents)))
             .child(note(".".to_string()))
     } else {
         view().child(note(format!("{lead} Settings › Agents.")))
@@ -1647,7 +1647,7 @@ fn adb_section(v: View, w: Ws, n: &str) -> View {
         std::rc::Rc::new(move || {
             found.set(None);
             let on = draft(w, &name).map(|d| d.adb_server).unwrap_or_default();
-            if let Some(mut rx) = crate::device::remote().discover(&on) {
+            if let Some(mut rx) = log_core::device::remote().discover(&on) {
                 let name = name.clone();
                 w.root.run(|| {
                     spawn(async move {
@@ -1851,7 +1851,7 @@ fn adb_section(v: View, w: Ws, n: &str) -> View {
 
 /// Switch to Wi-Fi of the saved, connected ADB Device `name`: each step is said in `note`, then the
 /// result (or why not); `done` gets what it did, to save. Off the UI thread.
-pub(super) fn run_switch(w: Ws, name: &str, note: Signal<Note>, toast: bool, done: impl Fn(crate::device::WifiSwitch) + 'static) {
+pub(super) fn run_switch(w: Ws, name: &str, note: Signal<Note>, toast: bool, done: impl Fn(log_core::device::WifiSwitch) + 'static) {
     let Some(d) = w.dev.get(name) else { return };
     if matches!(note.get_untracked(), Note::Working(_)) {
         return;
@@ -1877,7 +1877,7 @@ pub(super) fn run_switch(w: Ws, name: &str, note: Signal<Note>, toast: bool, don
     });
     w.root.run(|| {
         spawn(async move {
-            let r = blocking(move || crate::device::remote().switch_to_wifi(&d, &|s| {
+            let r = blocking(move || log_core::device::remote().switch_to_wifi(&d, &|s| {
                 let _ = tx.send(s);
             }))
             .await
@@ -1897,7 +1897,7 @@ pub(super) fn run_switch(w: Ws, name: &str, note: Signal<Note>, toast: bool, don
 /// Whether the saved ADB Device `name` is connected over USB now: Switch to Wi-Fi is offered then.
 pub(super) fn connected_over_usb(w: Ws, name: &str) -> bool {
     let Some(d) = w.dev.get(name) else { return false };
-    d.kind == Kind::Adb && w.dev.rt_with(name, |rt| rt.conn) == super::Conn::On && crate::device::remote().adb_info(&d).is_some_and(|i| i.reach == "USB")
+    d.kind == Kind::Adb && w.dev.rt_with(name, |rt| rt.conn) == super::Conn::On && log_core::device::remote().adb_info(&d).is_some_and(|i| i.reach == "USB")
 }
 
 /// "Switch to Wi-Fi": for a phone connected over USB, puts it on TCP port 5555 and moves the Device
@@ -1911,7 +1911,7 @@ fn wifi_switch_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<boo
             return view();
         }
         let (n2, n3) = (name.clone(), name.clone());
-        let newer = crate::device::remote()
+        let newer = log_core::device::remote()
             .adb_info(&w.dev.get(&name).unwrap_or_else(|| Device::new(&name, Kind::Adb)))
             .is_some_and(|i| i.android.split('.').next().and_then(|m| m.trim().parse::<u32>().ok()).is_some_and(|m| m >= 11));
         let mut col = view().gap_1p5().test_id("set-adb-wifi").child(section_help(
@@ -1946,7 +1946,7 @@ pub const SWITCH_ENCRYPTED: &str = "This phone can pair instead (Pair with code 
 
 /// What a pairing that worked says. When the connect address was found it fills Address and Port
 /// (and Enter by hand shows them); when not, the note says why if adb's mDNS is off.
-fn paired_note(w: Ws, name: &str, by: Signal<By>, hand: Signal<bool>, paired: crate::device::Paired) -> Note {
+fn paired_note(w: Ws, name: &str, by: Signal<By>, hand: Signal<bool>, paired: log_core::device::Paired) -> Note {
     match paired.connect {
         Some((host, port)) => {
             let at = format!("{host}:{port}");
@@ -1980,12 +1980,12 @@ fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<bool>) -> 
                     view()
                         .flex_row()
                         .opacity(alpha::DISABLED)
-                        .label(format!("Pair with code…, {}", crate::device::adb::PAIR_AT_ADDRESS))
+                        .label(format!("Pair with code…, {}", log_core::device::adb::PAIR_AT_ADDRESS))
                         .accessibility_state(AccessibilityState { disabled: true, ..AccessibilityState::default() })
                         .test_id("set-adb-pair-open")
                         .child(ui("Pair with code…")),
                 )
-                .child(text(crate::device::adb::PAIR_AT_ADDRESS.to_string()).font_family(sans()).text_xs().text_color(theme().hint()).pt_1().test_id("set-adb-pair-address-note")),
+                .child(text(log_core::device::adb::PAIR_AT_ADDRESS.to_string()).font_family(sans()).text_xs().text_color(theme().hint()).pt_1().test_id("set-adb-pair-address-note")),
         );
     }
     let open = signal(false);
@@ -1995,7 +1995,7 @@ fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<bool>) -> 
     let go: std::rc::Rc<dyn Fn(bool)> = {
         let name = n.to_string();
         std::rc::Rc::new(move |sure: bool| {
-            use crate::device::PairError;
+            use log_core::device::PairError;
             let (a, c) = (addr.get_untracked().trim().to_string(), code.get_untracked().trim().to_string());
             if a.is_empty() || c.is_empty() {
                 return note.set(Note::Failed("Type the address and port, and the code".into()));
@@ -2006,7 +2006,7 @@ fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<bool>) -> 
             let on = draft(w, &name).map(|d| d.adb_server).unwrap_or_default();
             w.root.run(|| {
                 spawn(async move {
-                    let r = blocking(move || crate::device::remote().pair(&on, &a, &c, sure)).await.unwrap_or_else(|e| Err(PairError::Failed(e.to_string())));
+                    let r = blocking(move || log_core::device::remote().pair(&on, &a, &c, sure)).await.unwrap_or_else(|e| Err(PairError::Failed(e.to_string())));
                     match r {
                         Ok(paired) => {
                             code.set(String::new());
@@ -2030,7 +2030,7 @@ fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<bool>) -> 
     let start_qr: std::rc::Rc<dyn Fn(bool)> = {
         let (name, cancel) = (n.to_string(), qr_cancel.clone());
         std::rc::Rc::new(move |sure: bool| {
-            use crate::device::PairError;
+            use log_core::device::PairError;
             // A code still waiting stops being waited for.
             cancel.borrow().store(true, std::sync::atomic::Ordering::SeqCst);
             let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -2049,7 +2049,7 @@ fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<bool>) -> 
             w.root.run(|| {
                 spawn(async move {
                     let cancelled = flag.clone();
-                    let r = blocking(move || crate::device::remote().pair_qr(&on, &pairing, sure, &cancelled)).await.unwrap_or_else(|e| Err(PairError::Failed(e.to_string())));
+                    let r = blocking(move || log_core::device::remote().pair_qr(&on, &pairing, sure, &cancelled)).await.unwrap_or_else(|e| Err(PairError::Failed(e.to_string())));
                     // Closed (or a newer code started) while it waited: nothing to say.
                     if flag.load(std::sync::atomic::Ordering::SeqCst) {
                         return;
@@ -2211,7 +2211,7 @@ fn logcat_defaults(v: View, w: Ws, n: &str) -> View {
     let name = n.to_string();
     let ticks = dynamic(move || {
         let d = draft(w, &name).unwrap_or_else(|| Device::new(&name, Kind::Adb));
-        let now: Vec<String> = if d.logcat_buffers.is_empty() { crate::device::adb::DEFAULT_BUFFERS.iter().map(|s| s.to_string()).collect() } else { d.logcat_buffers.clone() };
+        let now: Vec<String> = if d.logcat_buffers.is_empty() { log_core::device::adb::DEFAULT_BUFFERS.iter().map(|s| s.to_string()).collect() } else { d.logcat_buffers.clone() };
         let mut row = view().flex_row().flex_wrap().gap_1p5().test_id("set-adb-buffers");
         for b in BUFFERS {
             let on = now.iter().any(|x| x == b);
@@ -2227,7 +2227,7 @@ fn logcat_defaults(v: View, w: Ws, n: &str) -> View {
                             next.push(b.to_string());
                         }
                         let ordered: Vec<String> = BUFFERS.iter().filter(|x| next.iter().any(|y| y == *x)).map(|s| s.to_string()).collect();
-                        let defaults: Vec<String> = crate::device::adb::DEFAULT_BUFFERS.iter().map(|s| s.to_string()).collect();
+                        let defaults: Vec<String> = log_core::device::adb::DEFAULT_BUFFERS.iter().map(|s| s.to_string()).collect();
                         edit(w, &n, move |d| d.logcat_buffers = if ordered == defaults { Vec::new() } else { ordered });
             });
             row = row.child(
@@ -2284,7 +2284,7 @@ fn logcat_defaults(v: View, w: Ws, n: &str) -> View {
         "set-adb-adv",
         adv_ui::Reads::of(w, n),
         move |a: &log_core::adb::advanced::LogcatAdvanced| {
-            let buffers = draft(w, &nr).map(|d| d.logcat().buffers_arg()).unwrap_or_else(|| crate::device::LogcatSpec::default().buffers_arg());
+            let buffers = draft(w, &nr).map(|d| d.logcat().buffers_arg()).unwrap_or_else(|| log_core::device::LogcatSpec::default().buffers_arg());
             adv_ui::runs_line(&buffers, window, a)
         },
         move || {
@@ -2318,7 +2318,7 @@ enum Apps {
 /// The apps are read from the device the form points at (its serial or address), once per
 /// target: an unreachable device says so quietly and typing still works.
 fn default_app(w: Ws, n: &str) -> View {
-    use crate::device::adb::parse_packages;
+    use log_core::device::adb::parse_packages;
     let name = n.to_string();
     let typed = signal(String::new());
     let lookup: Signal<(String, Apps)> = signal((String::new(), Apps::Idle));
@@ -2349,7 +2349,7 @@ fn default_app(w: Ws, n: &str) -> View {
             let name = name.clone();
             w.root.run(|| {
                 spawn(async move {
-                    let r = blocking(move || crate::device::remote().draft_packages(&d)).await.unwrap_or_else(|e| Err(e.to_string()));
+                    let r = blocking(move || log_core::device::remote().draft_packages(&d)).await.unwrap_or_else(|e| Err(e.to_string()));
                     if !form_shown(w, &name) || lookup.with_untracked(|l| l.0 != at) {
                         return;
                     }

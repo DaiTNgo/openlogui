@@ -2,12 +2,12 @@
 
 use nsh_base::{theme, toolbar, ToolbarElement};
 use nsh_icon_lucide::Lucide;
-use crate::file::{fmt_clock, GoTo};
+use crate::files::reading::{fmt_clock, GoTo};
 use crate::kit::*;
-use crate::state::*;
+use crate::ws::*;
 use nsh_core::element::{input, ComponentBuilder};
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use crate::search::{Bad, Compiled};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -55,7 +55,7 @@ fn lead_slot(icon: nsh_core::element::Svg) -> View {
 /// Shift+Enter as the running platform writes it: `⇧↩` on macOS,
 /// `Shift+Enter` on Windows and Linux.
 fn shift_enter() -> String {
-    crate::kit::shortcut_label("shift+enter", crate::picker::Platform::current())
+    crate::kit::shortcut_label("shift+enter", crate::files::paths::Platform::current())
 }
 
 fn field_btn() -> View {
@@ -74,8 +74,8 @@ pub fn go_to_field(w: Ws) -> View {
     let Ws { gt_q, gt_field, .. } = w;
     // Enter, or ↵: Go to Time's Command with what was typed (one way to go there).
     let go_to_time = move || {
-        let cx = crate::cmd_ctx::Ctx::shown(w).with_args(serde_json::json!({ "time": gt_q.get_untracked() }));
-        let _ = crate::palette_ui::go_to_time(&cx);
+        let cx = crate::palette::ctx::Ctx::shown(w).with_args(serde_json::json!({ "time": gt_q.get_untracked() }));
+        let _ = crate::palette::go_to_time(&cx);
     };
     let gt_read = move || w.gt_read();
     let gt_target = move || w.gt_target();
@@ -95,7 +95,7 @@ pub fn go_to_field(w: Ws) -> View {
             .map(|(a, b)| format!("{} – {}", fmt_clock(a), fmt_clock(b)))
             .unwrap_or_else(|| "no times".to_string());
         SharedString::from(match g {
-            GoTo::Empty => format!("Go to time  {} — the first line at or after it. 10:42, 10:42:07, 2026-12-08 10:42, -15m", crate::palette_ui::key_label("ctrl+g")),
+            GoTo::Empty => format!("Go to time  {} — the first line at or after it. 10:42, 10:42:07, 2026-12-08 10:42, -15m", crate::palette::key_label("ctrl+g")),
             GoTo::Bad => "Not a time: try 10:42, 10:42:07, 2026-12-08 10:42 or -15m".to_string(),
             GoTo::At(t) if gt_target().is_some() => format!("Enter goes to the first line at or after {}", fmt_clock(t)),
             GoTo::At(_) => format!("Outside this view: it spans {spans}"),
@@ -119,7 +119,7 @@ pub fn go_to_field(w: Ws) -> View {
             }
         })
         .test_id("go-to-time")
-        .tooltip(crate::overlay_kit::tip_live(tip))
+        .tooltip(crate::kit::overlay::tip_live(tip))
         .child(lead_slot(icon(Lucide::Clock, size::ICON).text_color(
             move || {
                 if wrong() {
@@ -175,7 +175,7 @@ pub fn go_to_field(w: Ws) -> View {
                             .border_1()
                             .border_color(theme().border)
                             .child(
-                                mono(crate::palette_ui::key_label("ctrl+g"))
+                                mono(crate::palette::key_label("ctrl+g"))
                                     .text_xs()
                                     .text_color(theme().faint()),
                             ),
@@ -259,7 +259,7 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
         // The search compiled from this text (the install of the field sets
         // it in the same effect run): reused, never compiled again here.
         let compiled = compiled();
-        let segs = crate::search::field_segments(&crate::tokens::Palette::now(), &q, regex.get(), error.get().as_ref(), compiled.as_deref());
+        let segs = crate::search::field_segments(&crate::kit::tokens::Palette::now(), &q, regex.get(), error.get().as_ref(), compiled.as_deref());
         let mut t = mono("").text_sm().text_color(rgba(0));
         for (r, bg, ud) in segs {
             let mut s = text(SharedString::from(q[r].to_string()));
@@ -295,7 +295,7 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
                 theme().border
             }
         })
-        .tooltip(crate::overlay_kit::tip_live(move || tip()))
+        .tooltip(crate::kit::overlay::tip_live(move || tip()))
         .child(lead_slot(icon(Lucide::Search, size::ICON).text_color(
             move || {
                 if bad() {
@@ -343,7 +343,7 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
 /// Matches of the last valid Search staying. ↑↓, Enter and ⇧Enter move between
 /// the Matches. The clock before `.*` opens its Search History.
 pub fn search_field(w: Ws) -> View {
-    use crate::history::{self, Which};
+    use crate::search::history::{self, Which};
     let Ws {
         regex,
         query,
@@ -353,7 +353,7 @@ pub fn search_field(w: Ws) -> View {
     let me = element_ref();
     let bad = move || search.error.with(|e| e.is_some());
     let step: Rc<dyn Fn(bool)> = Rc::new(move |forward: bool| {
-        let _ = crate::search::step(&crate::cmd_ctx::Ctx::shown(w), forward);
+        let _ = crate::search::step(&crate::palette::ctx::Ctx::shown(w), forward);
     });
     let tip = move || {
         let shift_enter = shift_enter();
@@ -461,7 +461,7 @@ fn scope_chip(w: Ws) -> View {
         let _ = w.file.get();
         let _ = w.spaces.get();
         let Some((id, _)) = w.view_key() else { return view() };
-        let Some(chip) = crate::scope_ui::chip(w, id) else { return view() };
+        let Some(chip) = crate::filter::scope::chip(w, id) else { return view() };
         let off = chip.text == "Scope off";
         let main = pressable()
             .h(px(size::BTN_SM))
@@ -490,7 +490,7 @@ fn scope_chip(w: Ws) -> View {
                     .label(format!("Drop the {} lines held outside the Scope", crate::kit::grouped(n)))
                     .test_id("scope-chip-drop")
                     .on_press(move || {
-                        crate::scope_ui::drop_outside(w, id);
+                        crate::filter::scope::drop_outside(w, id);
                     })
                     .child(ui("Drop them now").text_xs().text_color(theme().primary)),
             );

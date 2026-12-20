@@ -2,9 +2,9 @@
 //! Start Keyword makes in it, and the lines of one Run that pass its Filter,
 //! as a [`Side`] for `log_core::compare`.
 
-use crate::saved::StartKeyword;
+use crate::spaces::entry::StartKeyword;
 use crate::search::{Bad, Compiled};
-use crate::space::Space;
+use crate::spaces::timeline::Space;
 use log_core::compare::{self as core, Line, RunInfo, Side};
 use log_core::filter::FilterState;
 use log_core::model::LogLevel;
@@ -60,7 +60,7 @@ pub fn passing(space: &Space, filter: &FilterState, from: &str, to: &str, cancel
     }
     space.with_rows(|rows, idx| {
         let newest = idx.time_span().map(|(_, last)| last);
-        let range = (crate::filter_hl::resolve(&f.time_range.from, newest), crate::filter_hl::resolve(&f.time_range.to, newest));
+        let range = (crate::filter::compute::resolve(&f.time_range.from, newest), crate::filter::compute::resolve(&f.time_range.to, newest));
         f.set_time_range(&range.0, &range.1);
         f.evaluate_cancellable(idx, rows, cancel).map(Some)
     })

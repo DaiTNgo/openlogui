@@ -56,8 +56,8 @@ pub use dnd::{dock_splitter, dock_w, grab_cursor, share_widths};
 pub use layout::{FpTab, Layout, Slot};
 pub use view::{bottom_view, windows};
 
-use crate::palette_ui::Command;
-use crate::state::*;
+use crate::palette::Command;
+use crate::ws::*;
 use dnd::{DropPlan, Grab, Rect};
 use layout::{KINDS, MAX_COLS, N_GROUPS, idx, layout_file, load, name_of};
 use nsh_core::element::desktop::MenuItem;
@@ -123,7 +123,7 @@ pub struct Bottom {
     /// its lineage changes, not at every Live batch.
     pub otel_here: Signal<bool>,
     /// The widths of the Traces tab's parts, as dragged (`otel_tab.tsv`, for the whole app).
-    pub otel_widths: Signal<crate::otel_tab::Widths>,
+    pub otel_widths: Signal<crate::otel::traces::Widths>,
 }
 
 impl Bottom {
@@ -164,7 +164,7 @@ impl Bottom {
             seen: signal((false, 0)),
             restoring: signal(false),
             otel_here: signal(false),
-            otel_widths: signal(crate::otel_tab::load_widths()),
+            otel_widths: signal(crate::otel::traces::load_widths()),
         }
     }
 }
@@ -185,7 +185,7 @@ pub fn present(w: Ws, k: FpTab) -> bool {
 
 /// What the status bar says when group `k` is asked for where it is not there.
 fn absent_text(k: FpTab) -> &'static str {
-    if k == FpTab::Otel { crate::otel_tab::NO_TELEMETRY } else { crate::terminal::NO_DEVICE }
+    if k == FpTab::Otel { crate::otel::traces::NO_TELEMETRY } else { crate::terminal::NO_DEVICE }
 }
 
 /// Keeps `otel_here` right: looked at again only when another Log Space
@@ -300,7 +300,7 @@ pub fn open_on(w: Ws, k: FpTab) {
     if !present(w, k) {
         match k {
             // Why, and "Choose a Reader Plugin…" (spec `otel-viewer`).
-            FpTab::Otel => crate::otel_tab::say_no_telemetry(w),
+            FpTab::Otel => crate::otel::traces::say_no_telemetry(w),
             FpTab::Terminal => w.say(absent_text(k).to_string()),
             _ => {}
         }
@@ -420,9 +420,9 @@ pub fn install(w: Ws) {
         if w.bottom.grab.with(|g| g.is_some()) {
             return;
         }
-        crate::config_file::write_to(&layout_file(), &l.to_text());
+        log_core::files::config_file::write_to(&layout_file(), &l.to_text());
     });
-    crate::bookmarks::keep_lists(w);
+    crate::marks::bookmarks::keep_lists(w);
     effect(move || fix_open(w));
     effect(move || {
         let _ = w.focus_open.get();
@@ -462,7 +462,7 @@ pub fn install(w: Ws) {
     // No key of its own (change `line-patterns`, task 4.6).
     w.palette.add(Command { log_only: true, on: Some(|w| in_sight(w, FpTab::Patterns)), ..Command::window("patterns.show", "Patterns", "Show", |w| open_on(w, FpTab::Patterns)) });
     w.palette.add(Command { log_only: true, ..Command::window("bottom_view.reset", "Bottom View", "Reset Panel Layout", reset) });
-    w.palette.add(Command { log_only: true, ..Command::window("bottom_view.new_bookmarks", "Bottom View", "New Bookmarks", crate::bookmarks::new_list) });
+    w.palette.add(Command { log_only: true, ..Command::window("bottom_view.new_bookmarks", "Bottom View", "New Bookmarks", crate::marks::bookmarks::new_list) });
 }
 
 /// (id, title, group, where) of each Move command. The ids are those of the

@@ -19,10 +19,10 @@ pub(crate) mod export;
 pub(crate) mod kept;
 
 use nsh_base::theme;
-use crate::file::clock;
+use crate::files::reading::clock;
 use crate::kit::shortcut_label;
-use crate::picker::Platform;
-use crate::state::{SharedSpace, Undo, Ws};
+use crate::files::paths::Platform;
+use crate::ws::{SharedSpace, Undo, Ws};
 use log_core::filter::{FilterState, ValueState};
 use log_core::highlight::MESSAGE_COLUMN;
 use log_core::marker::{TextMarker, add_marker_by};
@@ -30,7 +30,7 @@ use log_core::palette::{HighlightColor, Hue, Shade};
 use log_core::text_highlight::{HighlightMatcher, TextHighlight, add_text_highlight};
 use nsh_core::element::desktop::{MenuItem, popup_menu, popup_menu_at};
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -115,7 +115,7 @@ fn focus_value_label(column: &str, value: &str, focused: bool) -> String {
 
 /// The label of the Selection Menu's focus item for message text `text`.
 fn focus_text_label(text: &str, focused: bool) -> String {
-    format!("{} lines containing “{}”", if focused { "Stop focusing on" } else { "Focus on" }, crate::scope_ui::short(text))
+    format!("{} lines containing “{}”", if focused { "Stop focusing on" } else { "Focus on" }, crate::filter::scope::short(text))
 }
 
 /// The text of the Filter's Message card that `text` is (any case) and the
@@ -206,7 +206,7 @@ pub fn swatch(i: usize) -> HighlightColor {
 }
 
 pub fn paint_rgb(c: &HighlightColor) -> u32 {
-    c.rgb(crate::colors::tone())
+    c.rgb(crate::kit::colors::tone())
 }
 
 /// A value its copies share until one of them changes it (copy on write):
@@ -468,7 +468,7 @@ pub fn row_mark_index(markers: &[RowMarks]) -> RowMarkIndex {
 
 impl Marks {
     pub fn new() -> Self {
-        let kept = signal(if crate::probe::paint_seeded() { probe_kept() } else { Kept { next_id: 1, ..Kept::default() } });
+        let kept = signal(if crate::diagnostics::probe::paint_seeded() { probe_kept() } else { Kept { next_id: 1, ..Kept::default() } });
         let text_sel: Signal<Option<TextSel>> = signal(None);
         let hl_off: Signal<Vec<String>> = signal(Vec::new());
         // The ones switched on, then compiled from them: a change of the
@@ -602,7 +602,7 @@ impl Ws {
             Some(t) => self.add_to_bookmark(t, rows),
             None => {
                 // Lines selected in a Focus Tab get its Search and Filter as their note.
-                let note = crate::focus_pane::note_for(self, &rows);
+                let note = crate::focus::tabs::note_for(self, &rows);
                 let list = self.bottom.list.get_untracked();
                 self.change_kept("Bookmarked", |k| {
                     k.bookmark_runs(space, &rows, &note, list, None);
@@ -709,7 +709,7 @@ impl Ws {
     /// "Move to ▸": Bookmark `id` goes to the end of list `to`, with its
     /// lines and note; Target and the Bookmark used last stay.
     pub fn move_to_list(self, id: u64, to: u32) {
-        let name = crate::bookmarks::list_name(self, to);
+        let name = crate::marks::bookmarks::list_name(self, to);
         self.change_kept(format!("Moved to {name}"), |k| {
             let Some(at) = k.bookmarks.iter().position(|b| b.id == id && b.list != to) else { return };
             let mut b = k.bookmarks.remove(at);
@@ -724,7 +724,7 @@ impl Ws {
         let mut items = Vec::new();
         let moves: Vec<MenuItem> = move_to_items(&self.bottom.lists.get_untracked(), self.marks.kept.with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map(|b| b.list)).unwrap_or(1))
             .into_iter()
-            .map(|n| MenuItem::new(crate::bookmarks::list_name(self, n)).on_select(move || self.move_to_list(id, n)))
+            .map(|n| MenuItem::new(crate::marks::bookmarks::list_name(self, n)).on_select(move || self.move_to_list(id, n)))
             .collect();
         if !moves.is_empty() {
             items.push(MenuItem::submenu("Move to", moves));
@@ -829,24 +829,24 @@ impl Ws {
         if let (Some(cell), Some((id, _)), 1) = (cell, self.view_key(), count) {
             let column = self.fh.columns.with_untracked(|v| v.iter().find(|i| i.key == cell.key).map(|i| i.name.to_lowercase())).unwrap_or_else(|| cell.key.clone());
             items.push(MenuItem::separator());
-            let hidden = crate::scope_ui::scope_of(self, id).value_state(&cell.key, &cell.value) == ValueState::Hide;
-            let label = crate::scope_ui::short(&cell.value);
+            let hidden = crate::filter::scope::scope_of(self, id).value_state(&cell.key, &cell.value) == ValueState::Hide;
+            let label = crate::filter::scope::short(&cell.value);
             let (hide_cell, focus_cell, focus_column) = (cell.clone(), cell.clone(), column.clone());
             if hidden {
                 // Already not kept: the menu says how to keep it again.
                 items.push(MenuItem::new(format!("Stop hiding {column} “{label}”")).on_select(move || {
-                    crate::scope_ui::stop_hiding_value(self, id, &hide_cell.key, &column, &hide_cell.value);
+                    crate::filter::scope::stop_hiding_value(self, id, &hide_cell.key, &column, &hide_cell.value);
                 }));
             } else {
                 items.push(MenuItem::new(format!("Hide {column} “{label}”")).on_select(move || {
-                    crate::scope_ui::hide_value(self, id, &hide_cell.key, &column, &hide_cell.value);
+                    crate::filter::scope::hide_value(self, id, &hide_cell.key, &column, &hide_cell.value);
                 }));
             }
             // The Filter shows only this value in the Focus, and the Bottom View opens on it;
             // when it already does, the item takes the value off the Filter again.
             let focused = self.fh.filter.with_untracked(|f| f.value_state(&focus_cell.key, &focus_cell.value)) == ValueState::Show;
             items.push(MenuItem::new(focus_value_label(&focus_column, &label, focused)).on_select(move || {
-                let short = crate::scope_ui::short(&focus_cell.value);
+                let short = crate::filter::scope::short(&focus_cell.value);
                 if focused {
                     self.fh.edit(|f| f.set_value(&focus_cell.key, &focus_cell.value, ValueState::Off));
                     self.say(format!("Focus no longer lists only {focus_column} “{short}”"));
@@ -1032,7 +1032,7 @@ impl Ws {
             .map(|a| match a {
                 None => MenuItem::separator(),
                 Some(a) => MenuItem::new(match (a, &m.hide) {
-                    (TextAct::HideLines, Some(text)) => format!("Hide lines containing “{}”", crate::scope_ui::short(text)),
+                    (TextAct::HideLines, Some(text)) => format!("Hide lines containing “{}”", crate::filter::scope::short(text)),
                     (TextAct::FocusLines, Some(text)) => focus_text_label(text, focused),
                     _ => a.label(Platform::current()),
                 }).on_select({ let hide = m.hide.clone(); move || match a {
@@ -1047,7 +1047,7 @@ impl Ws {
                     }
                     TextAct::HideLines => {
                         if let (Some(text), Some((id, _))) = (hide.as_ref(), self.view_key()) {
-                            crate::scope_ui::hide_text(self, id, text);
+                            crate::filter::scope::hide_text(self, id, text);
                         }
                     }
                     TextAct::FocusLines => {
@@ -1065,7 +1065,7 @@ impl Ws {
     /// opens on the Focus Tab; `focused`, the text is there already and
     /// comes out instead ("Stop focusing on …").
     pub fn focus_on_text(self, text: &str, focused: bool) {
-        let short = crate::scope_ui::short(text);
+        let short = crate::filter::scope::short(text);
         if focused {
             let mut gone = false;
             self.fh.edit(|f| gone = stop_focusing_message_text(f, text));
@@ -1092,8 +1092,8 @@ impl Ws {
             return self.say("Select some text in a line first, then pick its color".into());
         }
         let pick = move |color: &'static str, everywhere: bool| {
-            let cx = crate::cmd_ctx::Ctx::shown(self).with_args(serde_json::json!({ "color": color, "everywhere": everywhere }));
-            let _ = crate::more_cmds::highlight_color(&cx);
+            let cx = crate::palette::ctx::Ctx::shown(self).with_args(serde_json::json!({ "color": color, "everywhere": everywhere }));
+            let _ = crate::palette::cmds::highlight_color(&cx);
         };
         let mut items = Vec::new();
         for name in SWATCH_NAMES {
@@ -1120,8 +1120,8 @@ impl Ws {
     /// The card's Δt: from the earliest to the latest timestamp of its lines
     /// still held, with two of them or more.
     /// Reads `file` untracked, like [`Ws::range_of`].
-    pub fn bookmark_span(self, b: &Bookmark) -> Option<crate::time_delta::Span> {
-        self.file.with_untracked(|f| f.as_ref().and_then(|f| crate::time_delta::card_span(&f.space, &b.rows)))
+    pub fn bookmark_span(self, b: &Bookmark) -> Option<crate::inspector::time_band::Span> {
+        self.file.with_untracked(|f| f.as_ref().and_then(|f| crate::inspector::time_band::card_span(&f.space, &b.rows)))
     }
 
     /// Export…: the Bookmarks saved as `<name>.md`, the Markdown with every
@@ -1147,10 +1147,10 @@ impl Ws {
                     // off the UI thread. Where none can be drawn the Markdown is
                     // written all the same, with no link to a picture.
                     let pictures = untracked(|| {
-                        let rows = crate::bookmarks_image::rows(&sp, &list, |n, raw| self.paint_of(n, raw));
-                        crate::bookmarks_image::pictures(&rows, crate::bookmarks_image::PICTURE_W, &|font, text| measure_text(font, text).0, &crate::tokens::Palette::now())
+                        let rows = crate::marks::export::rows(&sp, &list, |n, raw| self.paint_of(n, raw));
+                        crate::marks::export::pictures(&rows, crate::marks::export::PICTURE_W, &|font, text| measure_text(font, text).0, &crate::kit::tokens::Palette::now())
                     });
-                    let (pngs, no_picture) = match crate::bookmarks_image::render(&pictures).await {
+                    let (pngs, no_picture) = match crate::marks::export::render(&pictures).await {
                         Ok(pngs) => (pngs, None),
                         Err(why) => (Vec::new(), Some(why)),
                     };
@@ -1234,11 +1234,11 @@ pub fn range_in(sp: &SharedSpace, b: &Bookmark) -> (String, usize, usize) {
 
 /// "10:00:12 · 2.4 s": the time of a card's first line held, then the Δt of
 /// its lines when two of them or more have a timestamp. What the card's head
-/// shows ([`crate::bookmarks`]) and the Markdown's step heading (blocking:
+/// shows ([`crate::marks::bookmarks`]) and the Markdown's step heading (blocking:
 /// it reads the lines).
 pub fn card_time_in(sp: &SharedSpace, b: &Bookmark) -> String {
     let time = b.rows.first().and_then(|&r| sp.space.parsed(r, 1).first().map(|r| clock(r.time()))).unwrap_or_default();
-    match crate::time_delta::card_span(&sp.space, &b.rows) {
+    match crate::inspector::time_band::card_span(&sp.space, &b.rows) {
         Some(span) if time.is_empty() => span.text(),
         Some(span) => format!("{time} · {}", span.text()),
         None => time,
@@ -1262,7 +1262,7 @@ fn fence_for(body: &str) -> String {
 /// own quote, "Why these lines matter", not part of the heading; the lines
 /// still held follow in a code block with their numbers in the file, whole
 /// (lines no longer held are left out). `images` are the files of the
-/// list's picture ([`crate::bookmarks_image`]), linked at the top; none for
+/// list's picture ([`crate::marks::export`]), linked at the top; none for
 /// the clipboard, which has no files beside it.
 pub fn bookmarks_markdown_in(sp: &SharedSpace, list: &[Bookmark], title: &str, images: &[String]) -> String {
     let mut out = format!("# {title} — Bookmarks\n\n");
@@ -1307,7 +1307,7 @@ pub async fn write_off_ui(write: impl FnOnce() -> std::io::Result<()> + Send + '
     let write = {
         let ui = std::thread::current().id();
         move || {
-            crate::probe::export_on(std::thread::current().id() != ui);
+            crate::diagnostics::probe::export_on(std::thread::current().id() != ui);
             write()
         }
     };
@@ -1324,7 +1324,7 @@ pub fn keys(w: Ws) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::space::SpaceFile;
+    use crate::spaces::timeline::SpaceFile;
     use log_core::space_view::ParsedFile;
 
     const API: &str = "2026-12-08 10:00:00.000 INFO [DB] open\n\
@@ -1335,7 +1335,7 @@ mod tests {
 
     fn shared(text: &str) -> SharedSpace {
         let files = vec![SpaceFile::read("api.log".to_string(), "api.log".into(), ParsedFile::from_text(text))];
-        SharedSpace { id: 1, space: Arc::new(crate::space::Space::of_read("s".into(), files, crate::space::Reading::default(), 4, 2)), part: None }
+        SharedSpace { id: 1, space: Arc::new(crate::spaces::timeline::Space::of_read("s".into(), files, crate::spaces::timeline::Reading::default(), 4, 2)), part: None }
     }
 
     fn bookmark(rows: &[usize], note: &str) -> Bookmark {
@@ -1611,13 +1611,13 @@ mod tests {
 /// Text with Syntax Color, and `paint` (bytes of `line`, colors) behind it:
 /// Markers and Text Highlights.
 pub(crate) fn painted(line: &str, size: f32, paint: &[(std::ops::Range<usize>, u32)]) -> nsh_core::element::Text {
-    use crate::file::spans_of;
+    use crate::files::reading::spans_of;
     use crate::kit::mono;
     if paint.is_empty() {
         return crate::kit::colored(line, size);
     }
-    let pal = crate::tokens::Palette::now();
-    let syn: Vec<crate::layers::Span> = spans_of(line, &pal).into_iter().map(|sp| (sp.start..sp.end, sp.color)).collect();
+    let pal = crate::kit::tokens::Palette::now();
+    let syn: Vec<crate::kit::text_layers::Span> = spans_of(line, &pal).into_iter().map(|sp| (sp.start..sp.end, sp.color)).collect();
     let out = mono("").text_size(px(size)).text_color(theme().syn_text());
-    crate::layers::render_layers(line, out, 0..line.len(), &[&syn, paint], |on| crate::layers::Paint { fg: on[0], bg: on[1], hit: false, id: None })
+    crate::kit::text_layers::render_layers(line, out, 0..line.len(), &[&syn, paint], |on| crate::kit::text_layers::Paint { fg: on[0], bg: on[1], hit: false, id: None })
 }

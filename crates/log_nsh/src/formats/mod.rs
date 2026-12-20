@@ -13,8 +13,8 @@ pub(crate) mod editor;
 pub mod plugins;
 pub(crate) mod plugins_page;
 
-use crate::config_file::{self, Cached};
-use crate::picker::config_dir;
+use log_core::files::config_file::{self, Cached};
+use crate::files::paths::config_dir;
 use log_core::browser_console;
 use log_core::index::indexing::IndexOptions;
 use log_core::log_format::{FormatChoice, FormatChoices, LogFormat, LogFormatStore, compile_template, resolve};
@@ -265,7 +265,7 @@ pub fn parsed_under_scope(
     let mut opts = options_of(format);
     opts.scope = scope.clone();
     opts.progress = progress;
-    let file = crate::index_cache::indexed(path, opts, along)?;
+    let file = crate::files::index_cache::indexed(path, opts, along)?;
     Ok(ParsedFile::from_indexed(file))
 }
 

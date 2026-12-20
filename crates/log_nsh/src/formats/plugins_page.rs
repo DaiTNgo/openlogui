@@ -14,14 +14,14 @@
 use crate::formats;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::space::Space;
-use crate::state::*;
+use crate::spaces::timeline::Space;
+use crate::ws::*;
 use log_core::log_format::LogFormat;
 use log_core::plugin::{Listed, Manifest, Removed};
 use log_core::telemetry::{PluginRef, ReaderRef};
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use std::path::PathBuf;
 
 /// What the app says of every plugin before it is installed (spec `settings`).
@@ -71,7 +71,7 @@ impl PluginsState {
     pub fn new() -> Self {
         // Removed plugins are kept for Undo until the app starts again.
         static PURGED: std::sync::Once = std::sync::Once::new();
-        PURGED.call_once(|| crate::plugins::store().purge_removed());
+        PURGED.call_once(|| crate::formats::plugins::store().purge_removed());
         PluginsState { tick: signal(0), pending: signal(None), offer: signal(None), note: signal(String::new()), last: signal(Vec::new()) }
     }
 }
@@ -141,9 +141,9 @@ pub fn suggested(lib: &[LogFormat], m: &Manifest) -> Vec<(String, String)> {
 /// `name version` of the plugin a file reads with, as diagnostics name it
 /// (`logcat-otel 0.1.0`); the name alone while it is not loaded.
 pub fn plugin_label(name: &str) -> String {
-    match crate::plugins::loaded(name) {
+    match crate::formats::plugins::loaded(name) {
         Some(p) => format!("{name} {}", p.manifest.version),
-        None => match crate::plugins::store().list().into_iter().find(|l| l.name == name).and_then(|l| l.manifest.ok()) {
+        None => match crate::formats::plugins::store().list().into_iter().find(|l| l.name == name).and_then(|l| l.manifest.ok()) {
             Some(m) => format!("{name} {}", m.version),
             None => name.to_string(),
         },
@@ -152,7 +152,7 @@ pub fn plugin_label(name: &str) -> String {
 
 /// The plugin `name` installed now, readable or not.
 pub fn is_installed(name: &str) -> bool {
-    crate::plugins::store().list().iter().any(|l| l.name == name)
+    crate::formats::plugins::store().list().iter().any(|l| l.name == name)
 }
 
 // ----- what the Traces tab tells the page -----------------------------------------
@@ -229,7 +229,7 @@ pub fn install(w: Ws) {
 /// Reads the plugin at `from` and asks the user to install it.
 pub fn pick(w: Ws, from: PathBuf) {
     let p = w.set.plugins;
-    let store = crate::plugins::store();
+    let store = crate::formats::plugins::store();
     match store.peek(&from) {
         Ok(manifest) => {
             let replaces = store.list().into_iter().find(|l| l.name == manifest.name).map(|l| l.manifest.map(|m| m.version).unwrap_or_default());
@@ -249,12 +249,12 @@ pub fn confirm(w: Ws) {
     let p = w.set.plugins;
     let Some(pending) = p.pending.get_untracked() else { return };
     p.pending.set(None);
-    match crate::plugins::store().install(&pending.from) {
+    match crate::formats::plugins::store().install(&pending.from) {
         Ok(done) => {
             let m = done.manifest;
-            crate::plugins::forget(&m.name);
+            crate::formats::plugins::forget(&m.name);
             read_again(w, &m.name);
-            crate::activity::record("plugin-installed", format!("{} {}", m.name, m.version));
+            crate::diagnostics::activity::record("plugin-installed", format!("{} {}", m.name, m.version));
             w.say(if done.replaced { format!("Updated {} to {}", m.name, m.version) } else { format!("Installed {} {}", m.name, m.version) });
             let offer = suggested(&formats::library(), &m);
             if !offer.is_empty() {
@@ -294,7 +294,7 @@ pub fn attach(w: Ws) {
 /// Reload: the plugin's `.wasm` is read again (no install), and the open Log Spaces
 /// that read with it read their telemetry again.
 pub fn reload(w: Ws, name: &str) {
-    crate::plugins::forget(name);
+    crate::formats::plugins::forget(name);
     let n = read_again(w, name);
     w.say(match n {
         0 => format!("Reloaded {name}"),
@@ -304,12 +304,12 @@ pub fn reload(w: Ws, name: &str) {
 
 /// Show in Finder / Explorer: the plugin's folder.
 pub fn reveal(w: Ws, name: &str) {
-    let dir = crate::plugins::store().dir(name);
+    let dir = crate::formats::plugins::store().dir(name);
     let name = name.to_string();
     w.root.run(|| {
         spawn(async move {
             match nsh_core::element::reveal_path(dir).await {
-                Ok(()) => w.say(crate::os_words::revealed_here(&name)),
+                Ok(()) => w.say(crate::kit::os_words::revealed_here(&name)),
                 Err(e) => w.say(format!("Could not show {name}: {e}")),
             }
         })
@@ -319,11 +319,11 @@ pub fn reveal(w: Ws, name: &str) {
 /// Remove: the plugin goes (kept until the app starts again), with Undo. Log Formats
 /// that name it keep naming it: their files say it is not installed.
 pub fn remove(w: Ws, name: &str) {
-    match crate::plugins::store().remove(name) {
+    match crate::formats::plugins::store().remove(name) {
         Ok(r) => {
-            crate::plugins::forget(name);
+            crate::formats::plugins::forget(name);
             read_again(w, name);
-            crate::activity::record("plugin-removed", name.to_string());
+            crate::diagnostics::activity::record("plugin-removed", name.to_string());
             w.did(format!("Removed the plugin {name}"), Undo::Plugin(r));
         }
         Err(e) => w.say(format!("Could not remove {name}: {e}")),
@@ -332,9 +332,9 @@ pub fn remove(w: Ws, name: &str) {
 
 /// Undo of [`remove`]: the plugin is back, and what reads with it reads again.
 pub fn put_back(w: Ws, r: Removed) {
-    match crate::plugins::store().undo_remove(&r) {
+    match crate::formats::plugins::store().undo_remove(&r) {
         Ok(()) => {
-            crate::plugins::forget(&r.name);
+            crate::formats::plugins::forget(&r.name);
             read_again(w, &r.name);
         }
         Err(e) => w.say(format!("Could not put {} back: {e}", r.name)),
@@ -345,7 +345,7 @@ fn menu(w: Ws, name: String) {
     let (a, b, c) = (name.clone(), name.clone(), name);
     let items = vec![
         MenuItem::new("Reload").on_select(move || reload(w, &a)),
-        MenuItem::new(crate::os_words::show_in_label_here()).on_select(move || reveal(w, &b)),
+        MenuItem::new(crate::kit::os_words::show_in_label_here()).on_select(move || reveal(w, &b)),
         MenuItem::separator(),
         MenuItem::new("Remove").on_select(move || remove(w, &c)),
     ];
@@ -356,13 +356,13 @@ fn menu(w: Ws, name: String) {
 
 /// Opens Settings › Plugins.
 pub fn open(w: Ws) {
-    crate::settings::open(w, crate::prefs::SetPage::Plugins);
+    crate::settings::open(w, crate::settings::prefs::SetPage::Plugins);
 }
 
 /// "Telemetry Reader…" / "Choose a Reader Plugin…": the editor of the Log Format
 /// `name`, its Telemetry section open.
 pub fn edit_reader(w: Ws, name: &str) {
-    crate::log_format_ui::open(w, name);
+    crate::formats::editor::open(w, name);
     w.fmt.tel_open.update(|v| {
         if !v.iter().any(|p| p == name) {
             v.push(name.to_string());
@@ -417,7 +417,7 @@ fn offer_card(w: Ws, o: Offer) -> View {
 pub fn problem(l: &Listed) -> Option<String> {
     match &l.manifest {
         Err(e) => Some(e.to_string()),
-        Ok(_) => crate::plugins::load_error(&l.name),
+        Ok(_) => crate::formats::plugins::load_error(&l.name),
     }
 }
 
@@ -486,7 +486,7 @@ pub fn page(w: Ws) -> View {
             let last = p.last.get();
             untracked(|| {
                 let lib = formats::library();
-                let listed = crate::plugins::store().list();
+                let listed = crate::formats::plugins::store().list();
                 if listed.is_empty() {
                     return view().test_id("plugins-empty").child(hint("No plugin is installed. A plugin is a folder with plugin.toml and its .wasm, or a .zip of one: see plugins/template in the app's repository to write one."));
                 }

@@ -11,13 +11,13 @@
 
 
 use nsh_icon_lucide::Lucide;
-use crate::file::{GoTo, Stats, parse_go_to};
-use crate::filter_hl::{ColInfo, Latest, Paints, Passing};
-use crate::focus_pane::{FTab, Listed};
-use crate::picker::{self, Entry, Recent};
-use crate::saved::{CompareSpec, SourceSpec, SpaceEntry, SpaceKind, TabRef, ViewState, schedule_save};
+use crate::files::reading::{GoTo, Stats, parse_go_to};
+use crate::filter::compute::{ColInfo, Latest, Paints, Passing};
+use crate::focus::tabs::{FTab, Listed};
+use crate::files::paths::{self as picker, Entry, Recent};
+use crate::spaces::entry::{CompareSpec, SourceSpec, SpaceEntry, SpaceKind, TabRef, ViewState, schedule_save};
 use crate::search::{Bad, Matches};
-use crate::space::{Space, numbered};
+use crate::spaces::timeline::{Space, numbered};
 use log_core::filter::FilterState;
 use nsh_core::element::ElementRef;
 use nsh_core::element::reactive::create_root;
@@ -54,13 +54,13 @@ pub enum Undo {
     /// template", "Save as new template"): the Highlight state of the View as
     /// it was (`before`, as `ViewHighlights`) and what the Template was
     /// (`template`), so one ⌘Z puts back both.
-    TemplateHighlights { view: ViewId, space: u64, before: Box<crate::hl_template::SpaceHighlights>, template: crate::hl_ui::TemplateUndo },
+    TemplateHighlights { view: ViewId, space: u64, before: Box<crate::hl_template::SpaceHighlights>, template: crate::highlight::panel::TemplateUndo },
     /// A Highlight Template deleted in Settings ▸ Log Formats, and the Log
     /// Spaces that followed it (they kept its rules as their own lists).
-    TemplateDeleted { deleted: Box<crate::hl_template_store::DeletedTemplate>, followers: Vec<u64> },
+    TemplateDeleted { deleted: Box<log_core::hl_template_store::DeletedTemplate>, followers: Vec<u64> },
     /// "Apply to my view": what the user's view of a Log Space (or File
     /// View) held before an Agent Tab's was copied in (`agent_group`).
-    Applied { at: (u64, Option<usize>), before: Box<crate::agent_group::ViewLooks> },
+    Applied { at: (u64, Option<usize>), before: Box<crate::mcp::agent_groups::ViewLooks> },
     /// The Highlight state (`SpaceHighlights`) of View `view` as it was before
     /// a `highlight.*` call of an agent changed it. The user's View: the one
     /// of its Log Space `space` (it may show another tab by now).
@@ -78,7 +78,7 @@ pub enum Undo {
     /// A change to the Scope of Log Space `id`: its conditions as they were.
     Scope { id: u64, before: log_core::scope::Scope },
     /// A change to the library of Saved Scopes (save, overwrite, rename, delete, ★).
-    SavedScopes(crate::scope_ui::LibUndo),
+    SavedScopes(crate::filter::scope::LibUndo),
     /// Clear on a Terminal Log Space `id`: its lines and Breaks, to put back
     /// (what a command that still runs wrote since stays below them).
     Cleared { id: u64, kept: Vec<crate::live::held::ClearedText> },
@@ -163,8 +163,8 @@ impl ToastAction {
     pub fn label(&self) -> &'static str {
         match self {
             ToastAction::NewSpace { .. } => "Make a new one",
-            ToastAction::Reveal { .. } => crate::os_words::show_in_label_here(),
-            ToastAction::ChooseReader { .. } => crate::otel_tab::CHOOSE_READER,
+            ToastAction::Reveal { .. } => crate::kit::os_words::show_in_label_here(),
+            ToastAction::ChooseReader { .. } => crate::otel::traces::CHOOSE_READER,
             ToastAction::SaveScope => "Save as Saved Scope…",
         }
     }
@@ -172,11 +172,11 @@ impl ToastAction {
 
 /// What a new Log Space of `paths` is called: the Archive's name without its
 /// compression suffix when it is exactly one Archive (`bundle.zip` is
-/// "bundle", ADR-0028), else as [`crate::space::space_name`].
+/// "bundle", ADR-0028), else as [`crate::spaces::timeline::space_name`].
 fn name_of(paths: &[PathBuf]) -> String {
     match paths {
-        [one] if crate::archives::kind(one).is_some() => crate::archives::space_name(one),
-        _ => crate::space::space_name(paths),
+        [one] if log_core::files::archives::kind(one).is_some() => log_core::files::archives::space_name(one),
+        _ => crate::spaces::timeline::space_name(paths),
     }
 }
 
@@ -185,8 +185,8 @@ fn name_of(paths: &[PathBuf]) -> String {
 /// Unpacked Files were all there already: the open says nothing of it).
 /// A folder that could not be written to, and the entries skipped (a path
 /// too long), are named in it.
-pub(crate) fn unpack_note(reports: &[crate::archives::Report]) -> Option<(String, PathBuf)> {
-    let shown: Vec<&crate::archives::Report> = reports.iter().filter(|r| r.wrote || !r.skipped.is_empty()).collect();
+pub(crate) fn unpack_note(reports: &[log_core::files::archives::Report]) -> Option<(String, PathBuf)> {
+    let shown: Vec<&log_core::files::archives::Report> = reports.iter().filter(|r| r.wrote || !r.skipped.is_empty()).collect();
     let first = shown.first()?;
     let mut text = match shown.as_slice() {
         [one] => format!("Unpacked to {}", picker::tilde(&one.folder)),
@@ -216,16 +216,16 @@ const UNPACK_TICK: std::time::Duration = std::time::Duration::from_millis(120);
 thread_local! {
     /// Archives unpacked before the read that opens their files starts (the
     /// Open picker's ticked entries): the read says where they went.
-    static NOTED: RefCell<Vec<crate::archives::Report>> = const { RefCell::new(Vec::new()) };
+    static NOTED: RefCell<Vec<log_core::files::archives::Report>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Remembers `reports` of an unpacking for the read that follows at once.
-pub(crate) fn note_unpacked(reports: Vec<crate::archives::Report>) {
+pub(crate) fn note_unpacked(reports: Vec<log_core::files::archives::Report>) {
     NOTED.with(|n| n.borrow_mut().extend(reports));
 }
 
 /// What [`note_unpacked`] kept, given back (and forgotten).
-pub(crate) fn take_noted() -> Vec<crate::archives::Report> {
+pub(crate) fn take_noted() -> Vec<log_core::files::archives::Report> {
     NOTED.with(|n| std::mem::take(&mut *n.borrow_mut()))
 }
 
@@ -335,7 +335,7 @@ impl SharedSpace {
 }
 
 /// What a view shows, as rows: its [`SharedSpace::key`] and
-/// [`Space::lineage`](crate::space::Space::lineage). The same while a Live
+/// [`Space::lineage`](crate::spaces::timeline::Space::lineage). The same while a Live
 /// batch only adds rows at the end: the rows read stay as they were.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Build {
@@ -351,7 +351,7 @@ fn with_new(mut all: Vec<PathBuf>, mut all_names: Vec<String>, paths: Vec<PathBu
         let given = names.next();
         if !all.contains(&p) {
             all.push(p.clone());
-            let n = given.unwrap_or_else(|| crate::space::file_names(&[p], &all_names).remove(0));
+            let n = given.unwrap_or_else(|| crate::spaces::timeline::file_names(&[p], &all_names).remove(0));
             all_names.push(n);
         }
     }
@@ -438,7 +438,7 @@ impl Panel {
             Panel::Columns => ("Columns", "mod+alt+2"),
             Panel::Highlights => ("Highlights", "mod+alt+3"),
         };
-        format!("{name}  {}", crate::palette_ui::key_label(stroke))
+        format!("{name}  {}", crate::palette::key_label(stroke))
     }
     pub fn button_id(self) -> &'static str {
         match self {
@@ -845,8 +845,8 @@ impl TabView {
         v.owner.run(|| {
             v.follow(w);
             crate::search::start(v, w);
-            crate::filter_hl::start_view(v, w);
-            crate::focus_pane::list_lines(v, w);
+            crate::filter::compute::start_view(v, w);
+            crate::focus::tabs::list_lines(v, w);
         });
         v
     }
@@ -991,7 +991,7 @@ pub struct Ws {
     /// Unified determinate loading progress (`Some(0..=100)`) while unpacking / indexing.
     pub load_pct: Signal<Option<u8>>,
     /// The Open picker (⌘O), and its Recent list.
-    pub pk: crate::picker_ui::Picker,
+    pub pk: crate::files::picker::Picker,
     pub recent: Signal<Vec<Recent>>,
     pub open_menu: Signal<bool>,
     pub selected: Signal<Option<usize>>,
@@ -1011,10 +1011,10 @@ pub struct Ws {
     pub cols: Signal<Cols>,
     /// How wide each column is, for the Column Headers and the rows of both
     /// views: the longest value it holds (`grid::col_widths`).
-    pub(crate) widths: Signal<crate::grid::ColWidths>,
+    pub(crate) widths: Signal<crate::view::grid::ColWidths>,
     /// What the width of the columns remembers while the window is open (not
     /// kept): the widest each Auto column has been, per Log Space.
-    pub(crate) width_memo: Stored<crate::grid::WidthMemo>,
+    pub(crate) width_memo: Stored<crate::view::grid::WidthMemo>,
     /// Detected columns switched on in Columns (off by default), by key.
     pub det_cols: Signal<Vec<String>>,
     pub query: Signal<String>,
@@ -1043,38 +1043,38 @@ pub struct Ws {
     /// every change of page, only when the Device changes.
     pub shown_dev: Memo<Option<String>>,
     /// The Log Spaces sidebar: which spaces are collapsed.
-    pub sb: crate::left_dock::Sidebar,
+    pub sb: crate::shell::left_dock::Sidebar,
     /// Search: its Matches (for the view, the ruler and the Focus Pane) and its error.
     pub search: crate::search::Search,
     /// Filter and Highlight Rules (the right dock's panels).
-    pub fh: crate::filter_hl::FilterHl,
+    pub fh: crate::filter::compute::FilterHl,
     /// Lines selected in the gutter, Bookmarks, Markers (`marks`).
     pub marks: crate::marks::Marks,
     /// The Command Palette (⌘K) and its registry of commands.
-    pub palette: crate::palette_ui::Palette,
+    pub palette: crate::palette::Palette,
     /// Settings and the Log Format editors.
     pub set: crate::settings::SettingsState,
     /// The Theme in use and its picker.
-    pub theme: crate::theme_ui::ThemeState,
-    pub fmt: crate::log_format_ui::FormatState,
+    pub theme: crate::settings::appearance::ThemeState,
+    pub fmt: crate::formats::editor::FormatState,
     /// The Devices dock and the Device tabs.
     pub dev: crate::devices::Devs,
     /// The Focus Pane's Focus Tabs: their lines, Find, and the pane's gutter.
-    pub fp: crate::focus_pane::Fp,
+    pub fp: crate::focus::tabs::Fp,
     /// The Terminal of the log tab (`/` commands, `!` on a Device).
     pub term: crate::terminal::Term,
     /// The Commands dock, the Commands tabs and the Terminal's pins.
     pub cmds: crate::commands::Cmds,
     /// What the Log Spaces menu asks first: Rename….
-    pub ask: crate::space_ask::SpaceAsk,
+    pub ask: crate::spaces::ask::SpaceAsk,
     /// Copy / Paste View Settings: the two sheets (`view_share`).
-    pub share: crate::view_share::Share,
+    pub share: crate::view::share::Share,
     /// Live Log Spaces: what they show, Follow, the picker on a Device.
     pub live: crate::live::Live,
     /// The Bottom View: where each part sits, its sizes, the Bookmarks lists.
     pub bottom: crate::bottom::Bottom,
     /// Search History: Search's and Focus Find's, and the list open.
-    pub hist: crate::history::Hist,
+    pub hist: crate::search::history::Hist,
     /// The View the log tab shows: the user's (the window's own signals,
     /// [`Ws::user_view`]) or an Agent Tab's, mirrored into them while it
     /// shows ([`Ws::show_view`]).
@@ -1084,7 +1084,7 @@ pub struct Ws {
     next_view: Signal<u32>,
     /// The Agent Groups (ADR-0025): their codes, names, colours, Follow
     /// agent and busy marks. For the session only (`agent_group`).
-    pub groups: crate::agent_group::Groups,
+    pub groups: crate::mcp::agent_groups::Groups,
     /// While an Agent Tab shows: the owner of what mirrors it into the
     /// window, and the user's tab that showed before it (its Log Space and part).
     mirror: Stored<Option<Owner>>,
@@ -1110,7 +1110,7 @@ impl Ws {
             shown_name: signal(String::new()),
             status: signal(String::from("No Log Space")),
             load_pct: signal(None),
-            pk: crate::picker_ui::Picker::new(),
+            pk: crate::files::picker::Picker::new(),
             recent: signal(picker::load_recent()),
             open_menu: signal(false),
             selected: signal(None),
@@ -1125,8 +1125,8 @@ impl Ws {
             regex: signal(false),
             cols: signal(Cols::starting(true)),
             det_cols: signal(Vec::new()),
-            widths: signal(crate::grid::ColWidths::default()),
-            width_memo: stored(crate::grid::WidthMemo::default()),
+            widths: signal(crate::view::grid::ColWidths::default()),
+            width_memo: stored(crate::view::grid::WidthMemo::default()),
             query: signal(String::new()),
             time_from: signal(String::new()),
             time_to: signal(String::new()),
@@ -1142,27 +1142,27 @@ impl Ws {
                 Some(Page::Device(n)) => Some(n),
                 _ => None,
             }),
-            sb: crate::left_dock::Sidebar::new(),
+            sb: crate::shell::left_dock::Sidebar::new(),
             search: crate::search::Search::new(),
-            fh: crate::filter_hl::FilterHl::new(),
+            fh: crate::filter::compute::FilterHl::new(),
             marks: crate::marks::Marks::new(),
-            palette: crate::palette_ui::Palette::new(),
+            palette: crate::palette::Palette::new(),
             set: crate::settings::SettingsState::new(),
-            theme: crate::theme_ui::ThemeState::new(),
-            fmt: crate::log_format_ui::FormatState::new(),
+            theme: crate::settings::appearance::ThemeState::new(),
+            fmt: crate::formats::editor::FormatState::new(),
             dev,
-            fp: crate::focus_pane::Fp::new(),
+            fp: crate::focus::tabs::Fp::new(),
             term: crate::terminal::Term::new(file, live.info, dev.list),
             cmds: crate::commands::Cmds::new(),
-            ask: crate::space_ask::SpaceAsk::new(),
-            share: crate::view_share::Share::new(),
+            ask: crate::spaces::ask::SpaceAsk::new(),
+            share: crate::view::share::Share::new(),
             live,
             bottom: crate::bottom::Bottom::new(),
-            hist: crate::history::Hist::new(),
+            hist: crate::search::history::Hist::new(),
             shown: signal(ViewId::USER),
             views: signal(Vec::new()),
             next_view: signal(1),
-            groups: crate::agent_group::Groups::new(),
+            groups: crate::mcp::agent_groups::Groups::new(),
             mirror: stored(None),
             user_key: stored(None),
         }
@@ -1197,7 +1197,7 @@ impl Ws {
     /// off for an agent's read, which shows nothing).
     pub(crate) async fn unpacking<T>(
         self,
-        progress: &crate::archives::Progress,
+        progress: &log_core::files::archives::Progress,
         show: bool,
         space_label: &str,
         mut job: tokio::task::JoinHandle<T>,
@@ -1240,14 +1240,14 @@ impl Ws {
                 let shown = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| folder.display().to_string());
                 self.root.run(|| spawn(async move {
                     match nsh_core::element::reveal_path(folder).await {
-                        Ok(()) => self.say(crate::os_words::revealed_here(&shown)),
+                        Ok(()) => self.say(crate::kit::os_words::revealed_here(&shown)),
                         Err(e) => self.say(format!("Could not show {shown}: {e}")),
                     }
                 }));
             }
-            ToastAction::ChooseReader { format } => crate::plugins_ui::edit_reader(self, &format),
+            ToastAction::ChooseReader { format } => crate::formats::plugins_page::edit_reader(self, &format),
             ToastAction::SaveScope => {
-                crate::palette_ui::show_panel(self, Panel::Scope);
+                crate::palette::show_panel(self, Panel::Scope);
                 self.share.scope_naming.set(Some(None));
             }
         }
@@ -1284,7 +1284,7 @@ impl Ws {
     /// Shows `text` (with `button`) for six seconds, unless another note comes first.
     fn toast_for(self, text: String, button: Option<ToastButton>) {
         // An agent's call: its name first (`cmd_ctx::acting`).
-        let text = crate::cmd_ctx::by_agent(text);
+        let text = crate::palette::ctx::by_agent(text);
         let toast = self.toast;
         let seq = TOAST_SEQ.with(|s| {
             s.set(s.get() + 1);
@@ -1404,7 +1404,7 @@ impl Ws {
             });
             return Some(col.name());
         }
-        let detected = crate::right_dock::is_detected(key) && v.columns.with_untracked(|c| c.iter().any(|c| c.key == key));
+        let detected = crate::shell::right_dock::is_detected(key) && v.columns.with_untracked(|c| c.iter().any(|c| c.key == key));
         if !detected {
             return None;
         }
@@ -1461,7 +1461,7 @@ impl Ws {
             Undo::Line(Some(n)) => self.show_line(n),
             Undo::Line(None) => selected.set(None),
             Undo::Marks(kept) => self.marks.kept.set(kept),
-            Undo::Lists { kept, lists, list, names } => crate::bookmarks::put_lists_back(self, kept, lists, list, names),
+            Undo::Lists { kept, lists, list, names } => crate::marks::bookmarks::put_lists_back(self, kept, lists, list, names),
             Undo::Files(files) => crate::commands::restore(self, files),
             Undo::RemoveSpace(r) => self.put_back(*r),
             // Only in the view it was hidden in (another tab shows: nothing).
@@ -1481,18 +1481,18 @@ impl Ws {
                     self.time_to.set(to);
                 }
             }
-            Undo::TemplateHighlights { view, space, before, template } => crate::hl_ui::put_template_back(self, view, space, *before, template),
-            Undo::TemplateDeleted { deleted, followers } => crate::hl_ui::put_deleted_template_back(self, *deleted, followers),
+            Undo::TemplateHighlights { view, space, before, template } => crate::highlight::panel::put_template_back(self, view, space, *before, template),
+            Undo::TemplateDeleted { deleted, followers } => crate::highlight::panel::put_deleted_template_back(self, *deleted, followers),
             // In the user's view it was applied to, shown or kept.
-            Undo::Applied { at, before } => crate::agent_group::put_user_looks(self, at, *before),
+            Undo::Applied { at, before } => crate::mcp::agent_groups::put_user_looks(self, at, *before),
             // A change to the Highlight state of the user's tab or an Agent Tab (`highlight.*` over MCP).
-            Undo::ViewHighlights { view, space, before } => crate::agent_group::put_highlights_back(self, view, space, *before),
-            Undo::Format { id, space, files, live } => crate::log_format_ui::put_formats_back(self, id, space, files, live),
+            Undo::ViewHighlights { view, space, before } => crate::mcp::agent_groups::put_highlights_back(self, view, space, *before),
+            Undo::Format { id, space, files, live } => crate::formats::editor::put_formats_back(self, id, space, files, live),
             Undo::Clock { id, offsets, raw } => crate::live::sources::put_clock_back(self, id, offsets, raw),
-            Undo::Scope { id, before } => crate::scope_ui::put_scope_back(self, id, before),
-            Undo::SavedScopes(u) => crate::scope_ui::put_library_back(u),
+            Undo::Scope { id, before } => crate::filter::scope::put_scope_back(self, id, before),
+            Undo::SavedScopes(u) => crate::filter::scope::put_library_back(u),
             Undo::Cleared { id, kept } => crate::live::put_cleared_back(self, id, kept),
-            Undo::Plugin(r) => crate::plugins_ui::put_back(self, r),
+            Undo::Plugin(r) => crate::formats::plugins_page::put_back(self, r),
         }
     }
 
@@ -1585,15 +1585,15 @@ impl Ws {
     pub fn put_loaded(self, id: u64, kind: SpaceKind, space: Arc<Space>) {
         let mut v = self.spaces.get_untracked();
         // The Scope a Log Space starts on, when this reading gives it one (the ★ Saved Scope of its format).
-        let mut started: Option<crate::scope_ui::Started> = None;
+        let mut started: Option<crate::filter::scope::Started> = None;
         match v.iter_mut().find(|e| e.id == id) {
             Some(e) => {
                 let before = e.scope.clone();
                 e.read_from(&space);
                 // Highlights: a Log Space read for the first time starts on the ★ of its format; one read again whose format changed follows the ★ of the new one.
-                crate::hl_ui::reading_changed(e, &space);
+                crate::highlight::panel::reading_changed(e, &space);
                 if e.scope != before {
-                    started = Some(crate::scope_ui::Started { live: e.kind == SpaceKind::Live, scope: e.scope.clone() });
+                    started = Some(crate::filter::scope::Started { live: e.kind == SpaceKind::Live, scope: e.scope.clone() });
                 }
             }
             None => {
@@ -1603,17 +1603,17 @@ impl Ws {
                 if kind == SpaceKind::Static && space.files.iter().any(|f| f.has_row_sources()) {
                     e.row_order = Some(log_core::row_order::RowOrder::File);
                 }
-                crate::hl_ui::start_highlights(&mut e, &space);
-                e.scope = crate::scope_ui::starting(&crate::hl_ui::key_of_space(&space));
+                crate::highlight::panel::start_highlights(&mut e, &space);
+                e.scope = crate::filter::scope::starting(&crate::highlight::panel::key_of_space(&space));
                 if e.scope.is_applied() {
-                    started = Some(crate::scope_ui::Started { live: kind == SpaceKind::Live, scope: e.scope.clone() });
+                    started = Some(crate::filter::scope::Started { live: kind == SpaceKind::Live, scope: e.scope.clone() });
                 }
                 v.push(e);
             }
         }
         self.spaces.set(v);
         if let Some(s) = started {
-            crate::scope_ui::started(self, id, s);
+            crate::filter::scope::started(self, id, s);
         }
     }
 
@@ -1655,7 +1655,7 @@ impl Ws {
 
     pub fn activate_tab(self, i: usize) {
         let Some(t) = self.tabs.with_untracked(|v| v.get(i).copied()) else { return };
-        crate::activity::record("switch-tab", format!("tab {} of {}", i + 1, self.tabs.with_untracked(|v| v.len())));
+        crate::diagnostics::activity::record("switch-tab", format!("tab {} of {}", i + 1, self.tabs.with_untracked(|v| v.len())));
         if !t.is_user() {
             self.show_view(t.view);
             return;
@@ -1743,7 +1743,7 @@ impl Ws {
         });
         let v = TabView::new(self, id, &ViewState::fresh(self));
         // Its Highlight Rules start as the user's Log Space has them.
-        crate::agent_group::start_agent_highlights(self, v, space);
+        crate::mcp::agent_groups::start_agent_highlights(self, v, space);
         self.views.update(|vs| vs.push(v));
         Some(id)
     }
@@ -1788,7 +1788,7 @@ impl Ws {
         self.shown.set(id);
         self.put_on_window(v);
         // The Highlights panel lists the Agent Tab's own rules from now on.
-        crate::agent_group::sync_window_rules(self);
+        crate::mcp::agent_groups::sync_window_rules(self);
         self.start_mirror(v);
         self.page.set(None);
         self.marks.lines.set(Vec::new());
@@ -1823,7 +1823,7 @@ impl Ws {
                 self.fh.open.set(Vec::new());
                 self.fh.find.set(Vec::new());
                 self.fh.adding.set(false);
-                crate::focus_pane::put_tabs(self, v.focus_tabs.get_untracked(), v.focus_active.get_untracked());
+                crate::focus::tabs::put_tabs(self, v.focus_tabs.get_untracked(), v.focus_active.get_untracked());
                 copy(v.found, u.found);
                 copy(v.search_error, u.search_error);
                 copy(v.pending, u.pending);
@@ -1886,8 +1886,8 @@ impl Ws {
                 effect(move || {
                     let (tabs, at) = (v.focus_tabs.get(), v.focus_active.get());
                     untracked(|| {
-                        if crate::focus_pane::kept_tabs(w) != (tabs.clone(), at) {
-                            crate::focus_pane::put_tabs(w, tabs, at);
+                        if crate::focus::tabs::kept_tabs(w) != (tabs.clone(), at) {
+                            crate::focus::tabs::put_tabs(w, tabs, at);
                         }
                     });
                 });
@@ -2015,7 +2015,7 @@ impl Ws {
                 for p in &paths {
                     let given = names.next();
                     if !e.sources.iter().any(|s| s.local_path().as_ref() == Some(p)) {
-                        let n = given.unwrap_or_else(|| crate::space::file_names(std::slice::from_ref(p), &e.names).remove(0));
+                        let n = given.unwrap_or_else(|| crate::spaces::timeline::file_names(std::slice::from_ref(p), &e.names).remove(0));
                         e.sources.push(SourceSpec::of_path(p));
                         e.names.push(n);
                     }
@@ -2120,7 +2120,7 @@ impl Ws {
         let all = recent_paths;
         let count = all.len();
         status.set(format!("Opening {}…", crate::kit::plural(count, "file")));
-        crate::activity::record("open-file", format!("{count} file(s) into {}", if id.is_some() { "a Log Space" } else { "a new Log Space" }));
+        crate::diagnostics::activity::record("open-file", format!("{count} file(s) into {}", if id.is_some() { "a Log Space" } else { "a new Log Space" }));
         // An agent's read shows nothing; the user's says where Archives were unpacked.
         let shows_progress = quiet.is_none();
         if shows_progress {
@@ -2139,7 +2139,7 @@ impl Ws {
             let label = space_label.clone();
             let label_for_log = space_label.clone();
             // An Archive unpacks beside itself and opens as the files it gave.
-            let progress = crate::archives::Progress::new();
+            let progress = log_core::files::archives::Progress::new();
             if had_noted {
                 progress.mark_had_archive();
             }
@@ -2147,7 +2147,7 @@ impl Ws {
             let open = move || {
                 let (opened, names) = files();
                 let asked = opened.len();
-                let crate::archives::Opened { paths: opened, names, reports } = crate::archives::expand(&opened, &names, &unpacking).map_err(std::io::Error::other)?;
+                let log_core::files::archives::Opened { paths: opened, names, reports } = log_core::files::archives::expand(&opened, &names, &unpacking).map_err(std::io::Error::other)?;
                 // The places the Source File's Log Formats are kept by hold only while no Archive gave more files.
                 let file_formats = if opened.len() == asked { file_formats } else { Default::default() };
                 if !existing.is_empty() {
@@ -2282,14 +2282,14 @@ impl Ws {
         log::info!("opened Log Space {id} \"{space_label}\": {} files, {} rows", sp.files.len(), sp.len());
         // The line selected now (when this view is read again, e.g. under a new Scope): kept if the new rows still have it, else the nearest kept line after it.
         // (A file Shown Alone is made step by step off this thread: it keeps no line.)
-        let keep = if part.is_none() { crate::scope_ui::line_before(self, id, None) } else { None };
+        let keep = if part.is_none() { crate::filter::scope::line_before(self, id, None) } else { None };
         let space = Arc::new(sp);
         self.put_loaded(id, SpaceKind::Static, space.clone());
         match part {
             Some(i) => self.show_file(id, i),
             None => self.activate(Some(SharedSpace { id, space, part: None })),
         }
-        crate::scope_ui::line_after(self, keep);
+        crate::filter::scope::line_after(self, keep);
         self.status.set(String::new());
         self.load_pct.set(None);
         if say_opened {
@@ -2314,7 +2314,7 @@ impl Ws {
     /// Warm Tab Budget as any tab left (rule 44).
     pub fn close_tab(self, i: usize) {
         let Some(t) = self.tabs.with_untracked(|v| v.get(i).copied()) else { return };
-        crate::activity::record("close-tab", format!("tab {} of {}", i + 1, self.tabs.with_untracked(|v| v.len())));
+        crate::diagnostics::activity::record("close-tab", format!("tab {} of {}", i + 1, self.tabs.with_untracked(|v| v.len())));
         let was_shown = self.shown_tab() == Some(i);
         self.tabs.update(|v| {
             v.remove(i);
@@ -2383,7 +2383,7 @@ impl Ws {
         let mut live = false;
         self.spaces.update(|v| {
             if let Some(e) = v.iter_mut().find(|e| e.id == id) {
-                crate::kept_bookmarks::fold_entry(e, true);
+                crate::marks::kept::fold_entry(e, true);
                 e.loaded = None;
                 live = e.kind == SpaceKind::Live;
             }
@@ -2422,7 +2422,7 @@ impl Ws {
         }
         let mut entry = self.spaces.with_untracked(|v| v[index].clone());
         // Undo puts it back with the Bookmarks it had.
-        crate::kept_bookmarks::fold_entry(&mut entry, false);
+        crate::marks::kept::fold_entry(&mut entry, false);
         log::info!("removed Log Space {id} \"{}\"", entry.name);
         // A Live one stops reading with its last tab: Undo follows it again.
         if entry.kind == SpaceKind::Live {
@@ -2465,14 +2465,14 @@ impl Ws {
         let compares = crate::compare::close_using(self, id);
         let removed = Removed { entry, index, tabs, shown, collapsed, bookmarks, markers, compares };
         self.did(format!("Removed the Log Space {name} — the files stay where they are"), Undo::RemoveSpace(Box::new(removed.clone())));
-        crate::space_cleanup::removed(self, removed.entry);
+        crate::spaces::cleanup::removed(self, removed.entry);
     }
 
     /// Undo of Remove Log Space: the Log Space at its place, its tabs at
     /// theirs, its Bookmarks; the tab of it that showed shows again.
     fn put_back(self, r: Removed) {
         let id = r.entry.id;
-        crate::space_cleanup::undone(id);
+        crate::spaces::cleanup::undone(id);
         if self.spaces.with_untracked(|v| v.iter().any(|e| e.id == id)) {
             return;
         }
@@ -2587,7 +2587,7 @@ impl Ws {
             crate::live::picker::go(self);
             return;
         }
-        crate::picker_ui::go_local(self);
+        crate::files::picker::go_local(self);
     }
 
     /// "Browse this Mac…": the system's open dialog. The files picked follow the
@@ -2596,13 +2596,13 @@ impl Ws {
     pub fn browse_mac(self) {
         let Ws { root, .. } = self;
         let follow = self.pk.opt.follow_local.get_untracked();
-        let into = crate::picker_ui::follow_dest(self).filter(|_| follow);
+        let into = crate::files::picker::follow_dest(self).filter(|_| follow);
         let close_picker = move || self.close_picker();
         close_picker();
         root.run(|| spawn(async move {
             let dialog = nsh_core::file_dialog::OpenDialog::files().multiple(true).title(if follow { "Follow log files" } else { "Open log files" }).button_label(if follow { "Follow" } else { "Open" });
             if let Ok(Some(paths)) = nsh_core::element::pick_paths(dialog).await {
-                crate::picker_ui::browsed(self, paths, follow, into);
+                crate::files::picker::browsed(self, paths, follow, into);
             }
         }));
     }
@@ -2625,7 +2625,7 @@ impl Ws {
     /// Device's tab disconnects it.
     pub fn close_page(self, p: &Page) {
         // A Log Format with changes not saved asks first.
-        if crate::log_format_ui::ask_before_close(self, p) {
+        if crate::formats::editor::ask_before_close(self, p) {
             return;
         }
         // A Device with files edited whose changes are not uploaded asks first.
@@ -2706,8 +2706,8 @@ impl Ws {
 mod tests {
     use super::*;
 
-    fn report(archive: &str, folder: &str, wrote: bool) -> crate::archives::Report {
-        crate::archives::Report { archive: archive.into(), folder: folder.into(), wrote, ..Default::default() }
+    fn report(archive: &str, folder: &str, wrote: bool) -> log_core::files::archives::Report {
+        log_core::files::archives::Report { archive: archive.into(), folder: folder.into(), wrote, ..Default::default() }
     }
 
     #[test]

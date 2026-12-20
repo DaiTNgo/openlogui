@@ -6,7 +6,7 @@
 //! Its own test binary: the config folder and the fake are per process.
 
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
-use log_nsh::device::{self, FakeRemote, Store};
+use log_core::device::{self, FakeRemote, Store};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};
@@ -92,7 +92,7 @@ fn device_files_browse() {
     // The editor is the test: it notes the file it was asked to open.
     let opened: std::sync::Arc<std::sync::Mutex<Vec<PathBuf>>> = Default::default();
     let o2 = opened.clone();
-    log_nsh::device_edit::set_opener(Some(Arc::new(move |p: &std::path::Path, _: &str| {
+    log_nsh::devices::edit::set_opener(Some(Arc::new(move |p: &std::path::Path, _: &str| {
         o2.lock().unwrap().push(p.to_path_buf());
         Ok(())
     })));

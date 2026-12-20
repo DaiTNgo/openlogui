@@ -11,8 +11,8 @@
 //! what it uses. Nothing outside the app's own folders is ever deleted: the
 //! files a Log Space reads stay where they are.
 
-use crate::saved::{SourceSpec, SpaceEntry};
-use crate::state::{Undo, Ws};
+use crate::spaces::entry::{SourceSpec, SpaceEntry};
+use crate::ws::{Undo, Ws};
 use nsh_core::element::desktop::on_app_quit;
 use nsh_core::prelude::*;
 use std::cell::RefCell;
@@ -74,12 +74,12 @@ fn expire(w: Ws, gone: impl Fn(&Pending) -> bool) {
     let mut keep: Vec<SpaceEntry> = w.spaces.get_untracked();
     PENDING.with(|p| keep.extend(p.borrow().iter().map(|x| x.entry.clone())));
     let copies = crate::devices::copies_root();
-    let index = crate::index_cache::root();
+    let index = crate::files::index_cache::root();
     for e in &ended {
         let indexed = indexed_files(e, &keep);
         clear(e, &keep, &copies);
         for p in &indexed {
-            crate::index_cache::remove_in(&index, p);
+            crate::files::index_cache::remove_in(&index, p);
         }
     }
 }
@@ -147,7 +147,7 @@ fn prune_dirs(file: &Path, root: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::saved::{SpaceKind, ViewState};
+    use crate::spaces::entry::{SpaceKind, ViewState};
 
     fn entry(id: u64, sources: Vec<SourceSpec>) -> SpaceEntry {
         let mut e = SpaceEntry::new(id, format!("s{id}"), SpaceKind::Static, ViewState::default());
@@ -222,7 +222,7 @@ mod tests {
         let files = indexed_files(&gone, &keep);
         assert_eq!(files, vec![alone.clone()]);
         for p in &files {
-            crate::index_cache::remove_in(&store.root, p);
+            crate::files::index_cache::remove_in(&store.root, p);
         }
         assert!(store.lines_of(&alone.to_string_lossy()).is_none() && store.lines_of(&shared.to_string_lossy()).is_some());
         assert!(alone.exists() && shared.exists(), "the files themselves stay");

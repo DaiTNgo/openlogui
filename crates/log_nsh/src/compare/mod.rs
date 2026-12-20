@@ -23,9 +23,9 @@ pub mod cmds;
 pub mod picker;
 pub mod view;
 
-use crate::saved::{CompareSide, CompareSpec, SpaceKind, StartKeyword};
-use crate::space::Space;
-use crate::state::*;
+use crate::spaces::entry::{CompareSide, CompareSpec, SpaceKind, StartKeyword};
+use crate::spaces::timeline::Space;
+use crate::ws::*;
 use build::RunRow;
 use log_core::compare::{Comparison, Side, Summary};
 use log_core::filter::FilterState;
@@ -272,7 +272,7 @@ pub fn with_space(w: Ws, id: u64, then: impl FnOnce(Ws, Result<Arc<Space>, Strin
             }),
         ),
         SpaceKind::Live => {
-            crate::state::quietly(|| crate::live::reopen(w, id));
+            crate::ws::quietly(|| crate::live::reopen(w, id));
             w.root.run(|| {
                 spawn(async move {
                     let mut waited = std::time::Duration::ZERO;
@@ -316,7 +316,7 @@ pub fn filter_of(w: Ws, id: u64) -> (FilterState, String, String) {
 fn input(w: Ws, side: &CompareSide, space: Arc<Space>) -> Input {
     let (filter, from, to) = filter_of(w, side.space);
     let (kind, name) = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == side.space).map(|e| (e.kind, e.name.clone()))).unwrap_or((SpaceKind::Static, String::new()));
-    let scope = crate::scope_ui::scope_of(w, side.space);
+    let scope = crate::filter::scope::scope_of(w, side.space);
     Input { space, kind, name, filter, from, to, scope, keyword: side.keyword.clone(), run: side.run, id: side.space }
 }
 
@@ -333,7 +333,7 @@ fn work(i: &Input, stop: &AtomicBool) -> Result<Option<Built>, String> {
     };
     let Some(pass) = build::passing(&i.space, &i.filter, &i.from, &i.to, stop) else { return Ok(None) };
     // Only kept lines that also pass the Filter: the lines held outside the Scope are left out.
-    let pass = match (pass, crate::copy_one_file::kept_rows(&i.space, &i.scope)) {
+    let pass = match (pass, crate::live::copy_one_file::kept_rows(&i.space, &i.scope)) {
         (Some(a), Some(b)) => Some(a.intersect(&b)),
         (a, None) => a,
         (None, b) => b,

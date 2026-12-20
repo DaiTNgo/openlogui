@@ -53,7 +53,7 @@ fn saved_diagnostics_hold_the_facts_and_none_of_the_secrets() {
     log::info!(target: "nsh::fps", "fps 118/120 frame 1.21/1.10/2.40/3.90 over 2% cpu 24% mem 92.4 MB");
     log::info!(target: "nsh::fps", "fps 30/120 frame 20.00/1.10/2.40/602.23 gap 8.33/8.33/8.40/16.70 over 2% tick 0.4/0.4/0.5/0.9 drain 20.0/0.3/0.4/602.22 commits 12");
     // A breadcrumb a call site would never write, to see the report scrub it all the same.
-    log_nsh::activity::record("live-connect", format!("to {} as deploy-user", SECRETS[4]));
+    log_nsh::diagnostics::activity::record("live-connect", format!("to {} as deploy-user", SECRETS[4]));
     log::warn!("Device prod-2 ({}) could not connect; key {}", SECRETS[4], root.join("keys/id_secret").display());
 
     log_nsh::set_open_path(Some(path.clone()));

@@ -5,7 +5,7 @@
 //! follow. A Local Live File, so no Device is needed. Its own test binary:
 //! `LOG_NSH_CONFIG_DIR` is the process's.
 
-use log_nsh::device::{self, FakeRemote};
+use log_core::device::{self, FakeRemote};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};

@@ -43,11 +43,11 @@ pub mod watch;
 pub use watch::{Reason, WATCH_FULL, WATCH_MAX, can_watch, has_command, is_watched, new_errors, reads_hidden, reads_now, set_watch, tab_name, toggle_watch, watch_full, watch_of};
 pub use new_lines::has_new_lines;
 
-use crate::cmd_ctx::Ctx;
-use crate::device::{self, Follow};
-use crate::os_words::{LOCAL_DEVICE, shown_device_here, shown_source_here};
-use crate::saved::{SourceSpec, SpaceEntry, SpaceKind, ViewState};
-use crate::state::*;
+use crate::palette::ctx::Ctx;
+use log_core::device::{self, Follow};
+use crate::kit::os_words::{LOCAL_DEVICE, shown_device_here, shown_source_here};
+use crate::spaces::entry::{SourceSpec, SpaceEntry, SpaceKind, ViewState};
+use crate::ws::*;
 use held::{Limits, LiveFile, LiveSpace, Prepared, Top};
 use log_core::row_order::RowOrder;
 use nsh_core::prelude::*;
@@ -116,7 +116,7 @@ pub(crate) fn apply_scope(w: Ws, id: u64, scope: &log_core::scope::Scope, widen:
         .unwrap_or_default()
         .into_iter()
         .filter_map(|s| match s {
-            crate::saved::SourceSpec::RemoteFile { device, path, starting_time } => Some((device, path, starting_time)),
+            crate::spaces::entry::SourceSpec::RemoteFile { device, path, starting_time } => Some((device, path, starting_time)),
             _ => None,
         })
         .collect();
@@ -167,7 +167,7 @@ fn read_space<T>(id: u64, f: impl FnOnce(&LiveSpace) -> T) -> Option<T> {
 /// The Device of the file row `row` of the Live Log Space `id` is from (of
 /// file `part` alone, when the tab shows one file): None when it is no Live
 /// Log Space, the row is not in its last build, or its file was removed.
-/// A file of this Mac gives [`crate::os_words::LOCAL_DEVICE`].
+/// A file of this Mac gives [`crate::kit::os_words::LOCAL_DEVICE`].
 pub(crate) fn device_of_row(id: u64, row: usize, part: Option<usize>) -> Option<String> {
     read_space(id, |ls| {
         let (i, _, _) = ls.line_at(row, part)?;
@@ -299,7 +299,7 @@ pub fn shown(w: Ws) -> Option<(u64, Option<usize>, Info)> {
 /// `multi-device-live-space`), each once, in the order its files first name
 /// them; its files on this computer are [`LOCAL_DEVICE`].
 pub fn devices_of(w: Ws, id: u64) -> Vec<String> {
-    w.live.info.with(|m| m.get(&id).map(|i| crate::live_sources::distinct(&i.files.iter().map(|f| f.device.clone()).collect::<Vec<_>>())).unwrap_or_default())
+    w.live.info.with(|m| m.get(&id).map(|i| log_core::live::sources::distinct(&i.files.iter().map(|f| f.device.clone()).collect::<Vec<_>>())).unwrap_or_default())
 }
 
 /// Whether the Live Log Space `id` follows something on the Device `device`.
@@ -432,7 +432,7 @@ pub fn sidebar(w: Ws, id: u64) -> Option<SidebarInfo> {
         [one] => one.label.clone(),
         fs => {
             // A Log Space follows several Devices: each named once, wherever its files are in the list.
-            let on = crate::live_sources::distinct(&devices.iter().map(|d| shown_device_here(d)).collect::<Vec<_>>());
+            let on = log_core::live::sources::distinct(&devices.iter().map(|d| shown_device_here(d)).collect::<Vec<_>>());
             format!("Live Log Space · {} files on {}", fs.len(), on.join(", "))
         }
     };
@@ -500,10 +500,10 @@ fn local_source(f: &Follow, window: usize) -> Result<log_core::live::SourceHandl
     use log_core::live::LineSource;
     match f {
         Follow::File(p) => Ok(log_core::live::LocalFileSource::new(p, tail_offset(std::path::Path::new(p), window)).spawn()),
-        Follow::Command(_) | Follow::Logcat(_) | Follow::LastBoot(_) => Err(format!("{} runs no commands as a log", crate::os_words::this_computer_here())),
+        Follow::Command(_) | Follow::Logcat(_) | Follow::LastBoot(_) => Err(format!("{} runs no commands as a log", crate::kit::os_words::this_computer_here())),
         // Started by `terminal::make`, with its link.
         Follow::Terminal => Err("A Log Terminal is made with Terminal…".to_string()),
-        Follow::Tab(_) | Follow::UrlPattern(_) => Err(format!("{} has no browser to read: tabs are read from a Device Browser", crate::os_words::this_computer_here())),
+        Follow::Tab(_) | Follow::UrlPattern(_) => Err(format!("{} has no browser to read: tabs are read from a Device Browser", crate::kit::os_words::this_computer_here())),
     }
 }
 
@@ -558,7 +558,7 @@ fn follow_open(
     });
     let space_name = match into {
         Some(id) => w.name_of(id).unwrap_or_default(),
-        None => name.unwrap_or_else(|| crate::space::numbered(&shown_device_here(device), &w.names_taken())),
+        None => name.unwrap_or_else(|| crate::spaces::timeline::numbered(&shown_device_here(device), &w.names_taken())),
     };
     let lib = crate::formats::library();
     let mut added = Vec::new();
@@ -594,8 +594,8 @@ fn follow_open(
             let base = match &f {
                 Follow::File(p) => p.rsplit(['/', '\\']).next().unwrap_or(p).to_string(),
                 Follow::Command(c) => command_name(c),
-                Follow::Tab(url) => crate::device::browser_url::host_path(url),
-                Follow::UrlPattern(p) => crate::device::browser_url::pattern_text(p),
+                Follow::Tab(url) => log_core::device::browser_url::host_path(url),
+                Follow::UrlPattern(p) => log_core::device::browser_url::pattern_text(p),
                 Follow::Logcat(spec) => spec.name("").trim_start_matches(':').to_string(),
                 Follow::LastBoot(spec) => spec.last_boot_name("").trim_start_matches(':').to_string(),
                 Follow::Terminal => "Terminal".to_string(),
@@ -606,7 +606,7 @@ fn follow_open(
             }
             match open(&f, start.as_deref()) {
                 Ok(handle) => {
-                    let name = given.unwrap_or_else(|| crate::live_sources::suggest_name(&base, &on, &taken));
+                    let name = given.unwrap_or_else(|| log_core::live::sources::suggest_name(&base, &on, &taken));
                     let own = own_format(&lib, &f, &base);
                     let options = crate::formats::options_of(own.as_ref());
                     if keep {
@@ -646,7 +646,7 @@ fn follow_open(
     // The tab shows at once (its lines come with the next pump); not for
     // an agent's Agent Tab (`state::quietly`).
     tick_space(w, id, true);
-    if let Some(sp) = w.loaded_space_untracked(id).filter(|_| !crate::state::is_quiet()) {
+    if let Some(sp) = w.loaded_space_untracked(id).filter(|_| !crate::ws::is_quiet()) {
         w.activate(Some(sp));
         w.list.scroll_to_end(false);
         w.live.at_end.set(true);
@@ -673,7 +673,7 @@ pub fn cache_root() -> std::path::PathBuf {
         0 => format!("run-{}", std::process::id()),
         n => format!("run-{}.{n}", std::process::id()),
     };
-    log_core::remote::cache::root_in(&crate::picker::cache_dir()).join(run)
+    log_core::remote::cache::root_in(&crate::files::paths::cache_dir()).join(run)
 }
 
 /// The folder of the Remote Caches of the Live Log Space `id`.
@@ -705,7 +705,7 @@ fn remove_caches_in(dir: &std::path::Path) {
 /// app (one that crashed leaves them) go; a cache another running app holds
 /// stays (decision 3). Returns how many runs' folders went.
 pub fn sweep_old_runs() -> usize {
-    let root = log_core::remote::cache::root_in(&crate::picker::cache_dir());
+    let root = log_core::remote::cache::root_in(&crate::files::paths::cache_dir());
     let pid = std::process::id();
     let (ours, ours_more) = (format!("run-{pid}"), format!("run-{pid}."));
     let mut gone = 0;
@@ -807,7 +807,7 @@ pub fn keep_sources(w: Ws, id: u64, name: &str, sources: Vec<SourceSpec>) {
             Some(i) => i,
             None => {
                 // Read later: its Highlights start on the ★ of the format it reads with then.
-                crate::hl_ui::mark_fresh(id);
+                crate::highlight::panel::mark_fresh(id);
                 v.push(SpaceEntry::new(id, name.to_string(), SpaceKind::Live, fresh));
                 v.len() - 1
             }
@@ -839,7 +839,7 @@ pub fn reopen(w: Ws, id: u64) {
         let (device, what) = match s {
             SourceSpec::RemoteFile { device, path, starting_time } => (device, (Follow::File(path), starting_time)),
             SourceSpec::RemoteCommand { device, command } => (device, (Follow::Command(command), None)),
-            SourceSpec::Logcat { device, buffers, packages, advanced } => (device, (Follow::Logcat(crate::device::LogcatSpec { buffers, packages, advanced }), None)),
+            SourceSpec::Logcat { device, buffers, packages, advanced } => (device, (Follow::Logcat(log_core::device::LogcatSpec { buffers, packages, advanced }), None)),
             SourceSpec::LiveGlob { device, dir, pattern, stopped, files } => {
                 globs.push((device, dir, pattern, stopped, files));
                 continue;
@@ -888,7 +888,7 @@ pub fn reopen(w: Ws, id: u64) {
 /// unless something else still uses it. Opened again, it follows again
 /// from its sources ([`reopen`]).
 pub fn stop(w: Ws, id: u64) {
-    crate::activity::record("live-stop", "a Live Log Space stopped reading".to_string());
+    crate::diagnostics::activity::record("live-stop", "a Live Log Space stopped reading".to_string());
     terminal::end(w, id);
     terminal::forget(id);
     end_shells(w, id);
@@ -906,14 +906,14 @@ pub fn stop(w: Ws, id: u64) {
 }
 
 /// The Live Log Space `id` becomes a Dormant Tab (past the Warm Tab Budget,
-/// `crate::warm`): its sources close, the lines it held go (its Bookmarks
+/// `crate::spaces::warm`): its sources close, the lines it held go (its Bookmarks
 /// keep them as no longer held) and its Live Globs stop watching, but the
 /// connection to its Device stays while a tab of the user's of it is open.
 /// Its Agent Tabs alone do not keep it (live-tab-watch decision 6): their
 /// next call connects again ([`uses_device`]). Chosen again, it follows
 /// again from its sources ([`reopen`]).
 pub fn let_go(w: Ws, id: u64) {
-    crate::activity::record("live-dormant", "a Live Log Space went Dormant".to_string());
+    crate::diagnostics::activity::record("live-dormant", "a Live Log Space went Dormant".to_string());
     // A Log Terminal's shell ends; its lines stay in its Remote Cache and its folder in the Log Space.
     terminal::end(w, id);
     end_shells(w, id);
@@ -1000,7 +1000,7 @@ fn wake_space(w: Ws, id: u64) -> bool {
     log::info!("Live Log Space {id} woke: its lines shown from its Remote Caches, reading on");
     start(w);
     tick_space(w, id, true);
-    if let Some(sp) = w.loaded_space_untracked(id).filter(|_| !crate::state::is_quiet()) {
+    if let Some(sp) = w.loaded_space_untracked(id).filter(|_| !crate::ws::is_quiet()) {
         w.activate(Some(sp));
     }
     true
@@ -1009,7 +1009,7 @@ fn wake_space(w: Ws, id: u64) -> bool {
 /// The Terminal's own shells of the Log Space `id` end, and the folders the
 /// prompt shows for them are forgotten (`term_shell`).
 fn end_shells(w: Ws, id: u64) {
-    crate::term_shell::close_space(id);
+    crate::terminal::shell::close_space(id);
     w.term.cwd.update(|m| m.retain(|(space, _), _| *space != id));
 }
 
@@ -1191,7 +1191,7 @@ fn hide(w: Ws, id: u64) {
     log::info!("Live Log Space {id} stopped reading: no tab reads it (rule 44)");
     // What its files are now: from here, one that changes gives its tab the New Lines Sign.
     new_lines::left(w, id);
-    crate::warm::check_soon(w);
+    crate::spaces::warm::check_soon(w);
 }
 
 /// A tab reads the Live Log Space `id` again: its sources read on from
@@ -1362,14 +1362,14 @@ fn take_in(w: Ws, id: u64, ls: &Shared, changed: bool, prepared: Option<Prepared
 
 /// The rows a new build of the Log Space shown moved (`before` was shown,
 /// `now` is): the selection, the Line Selection and where a Shift-click
-/// starts follow their lines by [`crate::space::Space::row_key`]. A selected
+/// starts follow their lines by [`crate::spaces::timeline::Space::row_key`]. A selected
 /// line no longer held goes to the oldest line held; a Line Selection loses
 /// its lines that left, and is cleared when none is left. With Follow off, a line in view that left the Live Window takes
 /// the view to the oldest line held, and only the rows that came below the
 /// view count as new. (The list itself keeps the line in view where it is:
 /// its rows are keyed by the same key, `grid`.) A build that only added rows
 /// at the end (the same lineage) moves nothing.
-fn keep_place(w: Ws, before: &crate::space::Space, now: &crate::space::Space) {
+fn keep_place(w: Ws, before: &crate::spaces::timeline::Space, now: &crate::spaces::timeline::Space) {
     let following = w.live.at_end.get_untracked();
     if before.lineage() == now.lineage() {
         let grew = now.len().saturating_sub(before.len());
@@ -1446,7 +1446,7 @@ fn keep_place(w: Ws, before: &crate::space::Space, now: &crate::space::Space) {
 
 /// The row of `now` of each line in `keys` (`usize::MAX` for one it no
 /// longer holds): one pass over its rows.
-fn rows_now(now: &crate::space::Space, mut keys: std::collections::HashMap<(u64, i64), usize>) -> std::collections::HashMap<(u64, i64), usize> {
+fn rows_now(now: &crate::spaces::timeline::Space, mut keys: std::collections::HashMap<(u64, i64), usize>) -> std::collections::HashMap<(u64, i64), usize> {
     let mut left = keys.len();
     for n in 0..now.len() {
         if left == 0 {
@@ -1592,7 +1592,7 @@ fn follow_bookmarks(w: Ws, id: u64, ls: &LiveSpace, anchored: Vec<Anchored>, hel
     (kept != before).then_some(kept)
 }
 
-fn info_of(ls: &LiveSpace, space: Option<&crate::space::Space>) -> Info {
+fn info_of(ls: &LiveSpace, space: Option<&crate::spaces::timeline::Space>) -> Info {
     let breaks = space.map(|s| ls.break_rows(s)).unwrap_or_default();
     let now = Instant::now();
     Info {
@@ -1668,7 +1668,7 @@ fn control_shown(w: Ws, drop_build: bool, f: impl FnOnce(&mut LiveSpace)) -> Opt
 /// Pause: new lines wait, nothing is lost; the view, Filter and Bottom View
 /// do not change (a build a worker is making now is not taken in).
 pub fn pause(w: Ws) {
-    crate::activity::record("live-pause", "paused".to_string());
+    crate::diagnostics::activity::record("live-pause", "paused".to_string());
     let name = w.space_name();
     if control_shown(w, true, |ls| ls.pause()).is_some() {
         w.say(format!("Paused {name} — new lines wait, nothing is lost"));
@@ -1677,7 +1677,7 @@ pub fn pause(w: Ws) {
 
 /// Resume: a worker takes what waited at once.
 pub fn resume(w: Ws) {
-    crate::activity::record("live-pause", "resumed".to_string());
+    crate::diagnostics::activity::record("live-pause", "resumed".to_string());
     let name = w.space_name();
     if let Some(id) = control_shown(w, false, |ls| ls.resume()) {
         tick_space(w, id, false);
@@ -1703,8 +1703,8 @@ pub fn is_paused(w: Ws) -> bool {
 /// Clear: the lines received so far leave the view; the files are unchanged.
 /// Rename… on a Live Log Space or one of its files: the space is built
 /// again from the lines held, under the new name. `false` when `t` is not live.
-pub fn rename(w: Ws, t: crate::actions::Target, new: String) -> bool {
-    use crate::actions::Target;
+pub fn rename(w: Ws, t: crate::spaces::actions::Target, new: String) -> bool {
+    use crate::spaces::actions::Target;
     let (id, file) = match t {
         Target::Space(id) => (id, None),
         Target::File(id, i) => (id, Some(i)),
@@ -1834,11 +1834,11 @@ pub fn set_raw_time(w: Ws, id: u64, raw: bool) -> bool {
 
 /// The Row Order the Live Log Space `id` opens with: the one kept with it
 /// (`SpaceEntry::row_order`), else Received. A new space may be given another
-/// by the environment variable named in [`crate::row_order::ENV_LIVE_ORDER`]
+/// by the environment variable named in [`crate::spaces::row_order::ENV_LIVE_ORDER`]
 /// (tests that read a merged timeline set Time with it).
 pub(crate) fn kept_row_order(w: Ws, id: u64) -> RowOrder {
     let kept = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).and_then(|e| e.row_order));
-    kept.filter(|o| o.allowed(true)).unwrap_or_else(crate::row_order::live_default)
+    kept.filter(|o| o.allowed(true)).unwrap_or_else(crate::spaces::row_order::live_default)
 }
 
 /// The order the user listed the files of the Live Log Space `id` in
@@ -2005,7 +2005,7 @@ pub fn clear(w: Ws) {
         w.selected.set(None);
         w.marks.lines.set(Vec::new());
         if let (Some(id), false) = (id, kept.is_empty()) {
-            w.did(format!("Cleared {name} — {} lines freed; the shell and what runs in it go on", held::grouped(freed)), crate::state::Undo::Cleared { id, kept });
+            w.did(format!("Cleared {name} — {} lines freed; the shell and what runs in it go on", held::grouped(freed)), crate::ws::Undo::Cleared { id, kept });
             return;
         }
         // Every Device the space follows files on (it may follow several).
@@ -2091,7 +2091,7 @@ pub fn download(w: Ws, device: String, path: String) {
 /// Read and written off the UI thread (`marks::write_off_ui`).
 pub fn save_output(w: Ws, id: u64, file: usize) {
     let Some((name, write)) = read_space(id, |ls| ls.files.get(file).map(|f| (f.name.clone(), f.write_later()))).flatten() else { return };
-    let dir = crate::picker::downloads_dir();
+    let dir = crate::files::paths::downloads_dir();
     let to = dir.join(format!("{name}.log"));
     w.root.run(|| {
         spawn(async move {
@@ -2099,7 +2099,7 @@ pub fn save_output(w: Ws, id: u64, file: usize) {
             // Copied from its Remote Cache on disk, never read whole into memory.
             let r = crate::marks::write_off_ui(move || std::fs::create_dir_all(&dir).and_then(|_| write(&path))).await;
             match r {
-                Ok(()) => w.say(format!("Saved the output of {name} to {}", crate::picker::tilde(&to))),
+                Ok(()) => w.say(format!("Saved the output of {name} to {}", crate::files::paths::tilde(&to))),
                 Err(e) => {
                     log::warn!("save live output failed: {name} ({}): {}", to.display(), log_core::fail::describe(&e));
                     w.say(format!("Could not save {name}: {e}"));
@@ -2143,7 +2143,7 @@ pub fn install(w: Ws) {
     terminal_ui::install(w);
     new_lines::install(w);
     edit::install(w);
-    crate::copy_one_file::install(w);
+    crate::live::copy_one_file::install(w);
 }
 
 /// Whether the Live Log Space `id` reads now (it has its files and is not Dormant).
@@ -2205,7 +2205,7 @@ pub fn rows_held(id: u64, part: Option<usize>, lines: &[(usize, i64)]) -> Vec<us
 /// moves the window's list, Follow other files… opens the picker: only
 /// where they show.
 pub fn register(w: Ws) {
-    use crate::palette_ui::Command;
+    use crate::palette::Command;
     use log_core::keymap::Command as K;
     w.palette.add(Command { keymap: Some(K::TogglePause), log_only: true, on: Some(is_paused), ..Command::view("live.pause", "Live", "Pause / Resume", pause_cmd) });
     w.palette.add(Command { log_only: true, ..Command::view("live.clear", "Live", "Clear", clear_cmd) });
@@ -2216,9 +2216,9 @@ pub fn register(w: Ws) {
 }
 
 /// What Watch takes (an agent turning it on or off on one of its tabs).
-const WATCH_ARGS: &[crate::cmd_args::Arg] = &[crate::cmd_args::Arg::optional(
+const WATCH_ARGS: &[crate::palette::args::Arg] = &[crate::palette::args::Arg::optional(
     "on",
-    crate::cmd_args::ArgKind::Bool,
+    crate::palette::args::ArgKind::Bool,
     "true puts the tab on Watch (it reads on while not shown; at most 3 tabs at once, the user's counted), false takes it off; without, it switches.",
 )];
 
@@ -2232,8 +2232,8 @@ fn watch_cmd(cx: &Ctx) -> Result<Value, String> {
     // The user's View only while it shows (an error otherwise).
     cx.tab_view()?;
     let i = if cx.view.is_user() { w.shown_tab() } else { w.tabs.with_untracked(|v| v.iter().position(|t| !t.is_user() && t.view == cx.view)) };
-    let Some(i) = i else { return Err(crate::cmd_ctx::NO_LOG.into()) };
-    let Some(t) = w.tabs.with_untracked(|v| v.get(i).copied()) else { return Err(crate::cmd_ctx::NO_LOG.into()) };
+    let Some(i) = i else { return Err(crate::palette::ctx::NO_LOG.into()) };
+    let Some(t) = w.tabs.with_untracked(|v| v.get(i).copied()) else { return Err(crate::palette::ctx::NO_LOG.into()) };
     let on = cx.flag("on").unwrap_or(!t.watch);
     match set_watch(w, i, on) {
         Ok(()) => {}
@@ -2246,9 +2246,9 @@ fn watch_cmd(cx: &Ctx) -> Result<Value, String> {
 }
 
 /// What Follow other files… takes instead of the Open picker.
-const FOLLOW_OTHER_ARGS: &[crate::cmd_args::Arg] = &[
-    crate::cmd_args::Arg::required("paths", crate::cmd_args::ArgKind::Paths, "Files to follow too, on the Device the Live Log Space follows (on this computer for one of this computer's files)."),
-    crate::cmd_args::Arg::optional("device", crate::cmd_args::ArgKind::Text, "The Device the files are on: needed when the Live Log Space follows files on several Devices; a saved Device's name, or this computer's."),
+const FOLLOW_OTHER_ARGS: &[crate::palette::args::Arg] = &[
+    crate::palette::args::Arg::required("paths", crate::palette::args::ArgKind::Paths, "Files to follow too, on the Device the Live Log Space follows (on this computer for one of this computer's files)."),
+    crate::palette::args::Arg::optional("device", crate::palette::args::ArgKind::Text, "The Device the files are on: needed when the Live Log Space follows files on several Devices; a saved Device's name, or this computer's."),
 ];
 
 /// Follow other files…: `paths` join the Live Log Space of the View of
@@ -2281,7 +2281,7 @@ fn follow_other_cmd(cx: &Ctx) -> Result<Value, String> {
     let mut what = Vec::new();
     for p in &paths {
         if local {
-            let full = crate::picker::expand(p);
+            let full = crate::files::paths::expand(p);
             if !full.is_file() {
                 return Err(format!("no file at {p}"));
             }
@@ -2297,7 +2297,7 @@ fn follow_other_cmd(cx: &Ctx) -> Result<Value, String> {
 /// The Live Log Space of the View of `cx` (merged, or a file of it alone).
 fn space_of(cx: &Ctx) -> Result<u64, String> {
     let v = cx.tab_view()?;
-    let id = v.file.with_untracked(|f| f.as_ref().map(|f| f.id)).ok_or(crate::cmd_ctx::NO_LOG)?;
+    let id = v.file.with_untracked(|f| f.as_ref().map(|f| f.id)).ok_or(crate::palette::ctx::NO_LOG)?;
     if !cx.w.live.info.with_untracked(|m| m.contains_key(&id)) {
         return Err("not a Live Log Space".into());
     }
@@ -2317,11 +2317,11 @@ fn pause_cmd(cx: &Ctx) -> Result<Value, String> {
     }
     let name = w.name_of(id).unwrap_or_default();
     if paused {
-        crate::activity::record("live-pause", "resumed".to_string());
+        crate::diagnostics::activity::record("live-pause", "resumed".to_string());
         control(w, id, false, |ls| ls.resume());
         tick_space(w, id, false);
     } else {
-        crate::activity::record("live-pause", "paused".to_string());
+        crate::diagnostics::activity::record("live-pause", "paused".to_string());
         control(w, id, true, |ls| ls.pause());
     }
     let mut out = cx.shared_note(if paused { format!("Resumed {name}") } else { format!("Paused {name} — new lines wait, nothing is lost") });

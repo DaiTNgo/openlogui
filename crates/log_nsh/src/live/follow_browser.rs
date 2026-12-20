@@ -20,16 +20,16 @@
 //! need no window are the pure functions of this file.
 
 use nsh_base::theme;
-use crate::device::browser_launch;
-use crate::device::{Device, Kind, Store};
+use log_core::device::browser_launch;
+use log_core::device::{Device, Kind, Store};
 use crate::devices::browser::{FollowRequest, Note, PatternState, Pick, follow, pattern_state};
 use crate::kit::*;
-use crate::picker::Platform;
-use crate::saved::SourceSpec;
-use crate::state::*;
+use crate::files::paths::Platform;
+use crate::spaces::entry::SourceSpec;
+use crate::ws::*;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 
 /// Width of the card.
 const CARD_W: f32 = 520.0; // token-ok: one-of-a-kind card width
@@ -75,7 +75,7 @@ pub fn find_device(devices: &[Device]) -> Option<&Device> {
 
 /// What the Device Browser made for this computer is called: "Browser on This Mac".
 pub fn new_device_name(platform: Platform) -> String {
-    format!("Browser on {}", crate::os_words::this_computer(platform))
+    format!("Browser on {}", crate::kit::os_words::this_computer(platform))
 }
 
 /// The line under the pattern: what Follow will read, or why the pattern is not good.
@@ -178,7 +178,7 @@ fn go(w: Ws) {
     w.root.run(|| {
         spawn(async move {
             let id = name.clone();
-            let r = blocking(move || browser_launch::open_for_follow(over.as_deref(), port, &crate::picker::config_dir(), &id, &url, &|u| matcher.is_match(u), browser_launch::WAIT)).await.unwrap_or_else(|e| Err(e.to_string()));
+            let r = blocking(move || browser_launch::open_for_follow(over.as_deref(), port, &crate::files::paths::config_dir(), &id, &url, &|u| matcher.is_match(u), browser_launch::WAIT)).await.unwrap_or_else(|e| Err(e.to_string()));
             f.busy.set(false);
             let said = r.and_then(|_| {
                 let pick = Pick { spec: SourceSpec::UrlPattern { device: name.clone(), pattern }, target_id: None };

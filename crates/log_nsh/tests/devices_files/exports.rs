@@ -1,7 +1,7 @@
 //! Exports off the UI thread, and a large Bookmark virtualized (headless,
 //! `nsh-testing`): a Focus Tab's Export lines… and the Bookmarks' Export…
 //! (one name: its Markdown) write their files from a thread of the
-//! blocking pool, not the UI thread (`log_nsh::probe::take_exports`); "Bookmark
+//! blocking pool, not the UI thread (`log_nsh::diagnostics::probe::take_exports`); "Bookmark
 //! all lines" of 300 lines makes a card whose lines out of sight are not
 //! built. Its own test binary (one test: `LOG_NSH_CONFIG_DIR` is the
 //! process's).
@@ -66,7 +66,7 @@ fn exports_are_written_off_the_ui_thread_and_a_large_bookmark_is_virtualized() {
     app.type_text("id:search", "line").unwrap();
     wait_until(&mut app, "Focus Pane lists", |a| shows(a, "focus-tab-1"));
     settle(&mut app, 300);
-    log_nsh::probe::take_exports();
+    log_nsh::diagnostics::probe::take_exports();
 
     // Export lines… of the tab: the file has its 300 lines, written off the UI thread.
     let focus = root.join("focus.log");
@@ -76,7 +76,7 @@ fn exports_are_written_off_the_ui_thread_and_a_large_bookmark_is_virtualized() {
     app.choose_menu_item("Export lines…").unwrap();
     wait_until(&mut app, "the tab's lines saved", |_| read(&focus).lines().count() == 300);
     assert!(read(&focus).starts_with("2026-12-08 10:00:00.000 INFO api line 0\n"));
-    assert_eq!(log_nsh::probe::take_exports(), vec![true], "written off the UI thread");
+    assert_eq!(log_nsh::diagnostics::probe::take_exports(), vec![true], "written off the UI thread");
 
     // Bookmark all lines: one card of 300 lines; only those in sight are built.
     app.right_click("id:focus-tab-1").unwrap();
@@ -96,7 +96,7 @@ fn exports_are_written_off_the_ui_thread_and_a_large_bookmark_is_virtualized() {
     app.press("id:bm-export").unwrap();
     wait_until(&mut app, "the Markdown saved", |_| read(&md).contains("api line 299\n```"));
     assert!(read(&md).contains("## Step 1 · big.log : 1–300"), "{}", read(&md));
-    assert_eq!(log_nsh::probe::take_exports(), vec![true], "written off the UI thread");
+    assert_eq!(log_nsh::diagnostics::probe::take_exports(), vec![true], "written off the UI thread");
     // The headless engine draws no image: the Markdown is written all the same, with no link to
     // a picture that is not there, and the status bar says so.
     assert!(!read(&md).contains("!["), "{}", read(&md));
@@ -109,6 +109,6 @@ fn exports_are_written_off_the_ui_thread_and_a_large_bookmark_is_virtualized() {
     app.press("id:bm-export").unwrap();
     wait_until(&mut app, "the typed name saved", |_| read(&typed).contains("api line 299\n```"));
     assert!(!root.join("typed.md.md").exists());
-    assert_eq!(log_nsh::probe::take_exports(), vec![true]);
+    assert_eq!(log_nsh::diagnostics::probe::take_exports(), vec![true]);
     let _ = std::fs::remove_dir_all(&root);
 }

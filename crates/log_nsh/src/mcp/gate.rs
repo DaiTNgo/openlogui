@@ -13,9 +13,9 @@
 //! ([`BLOCKED_DEVICE_FIELDS`], [`device_change_allowed`]) are refused when
 //! a Command that changes settings or edits a Device runs over MCP.
 
-use crate::device::Device;
-use crate::prefs::{self, Prefs, SetPage};
-use crate::state::Ws;
+use log_core::device::Device;
+use crate::settings::prefs::{self, Prefs, SetPage};
+use crate::ws::Ws;
 
 /// What a call over MCP needs turned on.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, PartialOrd, Ord, Hash)]
@@ -160,7 +160,7 @@ pub fn device_change_allowed(old: Option<&Device>, new: &Device) -> Result<(), S
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::device::Kind;
+    use log_core::device::Kind;
 
     fn dev(name: &str, agents: bool) -> Device {
         let mut d = Device::new(name, Kind::Ssh);

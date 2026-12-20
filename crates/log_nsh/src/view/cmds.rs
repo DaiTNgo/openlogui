@@ -16,13 +16,13 @@
 //! their groups' places; those that mean nothing without `args` are left
 //! out of the palette's list (`palette: false`).
 
-use crate::cmd_args::{Arg, ArgKind};
-use crate::cmd_ctx::{Ctx, NO_LOG};
-use crate::filter_hl::{ColInfo, RULE_COLOR_NAMES, rule_colors};
-use crate::focus_pane::FTab;
+use crate::palette::args::{Arg, ArgKind};
+use crate::palette::ctx::{Ctx, NO_LOG};
+use crate::filter::compute::{ColInfo, RULE_COLOR_NAMES, rule_colors};
+use crate::focus::tabs::FTab;
 use crate::marks::SWATCH_NAMES;
-use crate::palette_ui::Command;
-use crate::state::{Cols, SharedSpace, TabView};
+use crate::palette::Command;
+use crate::ws::{Cols, SharedSpace, TabView};
 use log_core::filter::ValueState;
 use serde_json::{Value, json};
 
@@ -261,7 +261,7 @@ pub fn set_time_range(cx: &Ctx) -> Result<Value, String> {
         return Err("give `from`, `to` or both (\"\" empties one)".into());
     }
     for t in [from, to].into_iter().flatten() {
-        if !crate::filter_hl::time_ok(t) {
+        if !crate::filter::compute::time_ok(t) {
             return Err(format!("\"{t}\" is not a time: try 10:30, 2026-12-08 10:30:00 or -15m"));
         }
     }
@@ -277,7 +277,7 @@ pub fn set_time_range(cx: &Ctx) -> Result<Value, String> {
 /// Filter: Clear Time Range: the Time Range's ×.
 pub fn clear_time_range(cx: &Ctx) -> Result<Value, String> {
     let v = cx.tab_view()?;
-    crate::filter_hl::clear_time_range(cx.w, v);
+    crate::filter::compute::clear_time_range(cx.w, v);
     Ok(json!({ "conditions": conditions(v) }))
 }
 
@@ -291,14 +291,14 @@ pub fn pause_filter(cx: &Ctx) -> Result<Value, String> {
 }
 
 /// Whether the Filter of the View shown is paused (the palette's On/Off).
-pub fn filter_paused(w: crate::state::Ws) -> bool {
+pub fn filter_paused(w: crate::ws::Ws) -> bool {
     w.fh.paused()
 }
 
 /// Filter: Clear All: every condition and the Time Range go.
 pub fn clear_filter(cx: &Ctx) -> Result<Value, String> {
     let v = cx.tab_view()?;
-    crate::filter_hl::clear_filter(cx.w, v);
+    crate::filter::compute::clear_filter(cx.w, v);
     Ok(json!({ "conditions": 0 }))
 }
 
@@ -325,8 +325,8 @@ fn scope_space(cx: &Ctx) -> Result<(u64, TabView), String> {
     Ok((id, v))
 }
 
-fn scope_state(w: crate::state::Ws, id: u64) -> Value {
-    let s = crate::scope_ui::scope_of(w, id);
+fn scope_state(w: crate::ws::Ws, id: u64) -> Value {
+    let s = crate::filter::scope::scope_of(w, id);
     json!({ "conditions": s.condition_count(), "off": s.off, "columns": s.columns.iter().filter(|c| c.is_active()).map(|c| json!({
         "column": c.condition.column, "show": c.condition.values, "hide": c.hidden, "show_text": c.condition.custom, "hide_text": c.hidden_custom,
     })).collect::<Vec<_>>() })
@@ -340,7 +340,7 @@ pub fn set_scope(cx: &Ctx) -> Result<Value, String> {
     if show.is_empty() && hide.is_empty() && off.is_empty() {
         return Err("give values in `show`, `hide` or `off`".into());
     }
-    crate::scope_ui::change(
+    crate::filter::scope::change(
         cx.w,
         id,
         |s| {
@@ -367,7 +367,7 @@ pub fn set_scope_text(cx: &Ctx) -> Result<Value, String> {
         return Err("`text` is empty".into());
     }
     let state = cx.text("state").unwrap_or("hide").to_string();
-    crate::scope_ui::change(
+    crate::filter::scope::change(
         cx.w,
         id,
         |s| {
@@ -390,21 +390,21 @@ pub fn set_scope_text(cx: &Ctx) -> Result<Value, String> {
 /// Scope: Show All Lines: the Scope off, its conditions kept.
 pub fn scope_show_all(cx: &Ctx) -> Result<Value, String> {
     let (id, _) = scope_space(cx)?;
-    crate::scope_ui::show_all_lines(cx.w, id);
+    crate::filter::scope::show_all_lines(cx.w, id);
     Ok(scope_state(cx.w, id))
 }
 
 /// Scope: Clear All: every condition goes but the ticks of the sources.
 pub fn scope_clear(cx: &Ctx) -> Result<Value, String> {
     let (id, _) = scope_space(cx)?;
-    crate::scope_ui::clear_all(cx.w, id);
+    crate::filter::scope::clear_all(cx.w, id);
     Ok(scope_state(cx.w, id))
 }
 
 /// Scope: Drop Held Now: the lines held that the Scope does not keep go.
 pub fn scope_drop(cx: &Ctx) -> Result<Value, String> {
     let (id, _) = scope_space(cx)?;
-    crate::scope_ui::drop_outside(cx.w, id);
+    crate::filter::scope::drop_outside(cx.w, id);
     Ok(scope_state(cx.w, id))
 }
 
@@ -516,7 +516,7 @@ pub fn select_rows(cx: &Ctx) -> Result<Value, String> {
 /// Navigate: Next / Previous Warning: the next Level Marker of a warning,
 /// as the status bar's warning count goes to it.
 pub fn jump_warning(cx: &Ctx, forward: bool) -> Result<Value, String> {
-    crate::palette_ui::jump_marked(cx, crate::file::WARN_MARK, forward)
+    crate::palette::jump_marked(cx, crate::files::reading::WARN_MARK, forward)
 }
 
 // ----- 5.5 Bookmarks -------------------------------------------------------------
@@ -580,7 +580,7 @@ pub fn add_rows(cx: &Ctx) -> Result<Value, String> {
 /// Bookmark: Rename List: a Bookmarks list's name, as typed on its tab.
 pub fn rename_list(cx: &Ctx) -> Result<Value, String> {
     let n = list_arg(cx, "list")?;
-    let name = crate::bookmarks::rename_list(cx.w, n, cx.text("name").unwrap_or_default());
+    let name = crate::marks::bookmarks::rename_list(cx.w, n, cx.text("name").unwrap_or_default());
     Ok(json!({ "list": n, "name": name }))
 }
 
@@ -594,7 +594,7 @@ pub fn close_list(cx: &Ctx) -> Result<Value, String> {
     }
     let to = lists.iter().copied().find(|&x| x != n).unwrap_or(1);
     let moved = w.marks.kept.with_untracked(|k| k.bookmarks.iter().filter(|b| b.list == n).count());
-    crate::bookmarks::close_list(w, n);
+    crate::marks::bookmarks::close_list(w, n);
     Ok(json!({ "closed": n, "moved": moved, "to": to }))
 }
 
@@ -603,11 +603,11 @@ pub fn close_list(cx: &Ctx) -> Result<Value, String> {
 pub fn switch_list(cx: &Ctx) -> Result<Value, String> {
     let n = list_arg(cx, "list")?;
     if cx.on_screen() {
-        crate::bookmarks::open_list(cx.w, n);
+        crate::marks::bookmarks::open_list(cx.w, n);
     } else {
         cx.w.bottom.list.set(n);
     }
-    Ok(json!({ "list": n, "name": crate::bookmarks::list_name(cx.w, n) }))
+    Ok(json!({ "list": n, "name": crate::marks::bookmarks::list_name(cx.w, n) }))
 }
 
 // ----- 5.6 Markers and Highlight Rules ---------------------------------------------
@@ -699,7 +699,7 @@ fn rule_columns(cx: &Ctx) -> Vec<ColInfo> {
 /// (an Agent Tab's own, or the user's Log Space's: `agent_group::rule_of`).
 fn rule_id(cx: &Ctx) -> Result<u64, String> {
     let id = int(cx, "id").and_then(|n| u64::try_from(n).ok()).ok_or("missing `id`")?;
-    if !crate::agent_group::has_rule(cx, id) {
+    if !crate::mcp::agent_groups::has_rule(cx, id) {
         return Err(format!("there is no Highlight Rule {id}"));
     }
     Ok(id)
@@ -708,7 +708,7 @@ fn rule_id(cx: &Ctx) -> Result<u64, String> {
 /// Highlight Rule `id` as an agent reads it.
 fn rule_json(cx: &Ctx, id: u64) -> Value {
     let colors = rule_colors();
-    crate::agent_group::rule_of(cx, id).map_or(Value::Null, |r| {
+    crate::mcp::agent_groups::rule_of(cx, id).map_or(Value::Null, |r| {
         json!({
             "id": r.id,
             "rule": r.text,
@@ -723,7 +723,7 @@ fn rule_json(cx: &Ctx, id: u64) -> Value {
 /// never a Highlight Template).
 pub fn add_rule(cx: &Ctx) -> Result<Value, String> {
     let color = rule_color(cx)?;
-    let id = crate::agent_group::add_rule(cx, cx.text("rule").unwrap_or_default(), color, &rule_columns(cx))?;
+    let id = crate::mcp::agent_groups::add_rule(cx, cx.text("rule").unwrap_or_default(), color, &rule_columns(cx))?;
     Ok(rule_json(cx, id))
 }
 
@@ -736,14 +736,14 @@ pub fn edit_rule(cx: &Ctx) -> Result<Value, String> {
     if typed.is_none() && color.is_none() && on.is_none() {
         return Err("give `rule`, `color` or `on`".into());
     }
-    crate::agent_group::edit_rule(cx, id, typed, color, on, &rule_columns(cx))?;
+    crate::mcp::agent_groups::edit_rule(cx, id, typed, color, on, &rule_columns(cx))?;
     Ok(rule_json(cx, id))
 }
 
 /// Highlight: Remove Rule: its ×, with an Undo on the user's tab.
 pub fn remove_rule(cx: &Ctx) -> Result<Value, String> {
     let id = rule_id(cx)?;
-    crate::agent_group::remove_rule(cx, id)?;
+    crate::mcp::agent_groups::remove_rule(cx, id)?;
     Ok(json!({ "removed": id }))
 }
 
@@ -792,11 +792,11 @@ pub fn open_focus_tab(cx: &Ctx) -> Result<Value, String> {
     let make = move |number| FTab { number, find, find_regex, find_filter };
     let number = if cx.on_screen() {
         let w = cx.w;
-        let number = w.fp.tabs.with_untracked(|v| crate::focus_pane::next_number(&v.iter().map(|t| t.number).collect::<Vec<_>>()));
-        crate::focus_pane::add_tab(w, make);
+        let number = w.fp.tabs.with_untracked(|v| crate::focus::tabs::next_number(&v.iter().map(|t| t.number).collect::<Vec<_>>()));
+        crate::focus::tabs::add_tab(w, make);
         number
     } else {
-        crate::focus_pane::add_view_tab(cx.tab_view()?, make)
+        crate::focus::tabs::add_view_tab(cx.tab_view()?, make)
     };
     let mut out = tabs_json(cx);
     out["tab"] = json!(number);
@@ -815,9 +815,9 @@ pub fn close_focus_tab(cx: &Ctx) -> Result<Value, String> {
     }
     let number = tabs.get(i).map(|t| t.number);
     if cx.on_screen() {
-        crate::focus_pane::close_tab(cx.w, i);
+        crate::focus::tabs::close_tab(cx.w, i);
     } else {
-        crate::focus_pane::close_view_tab(cx.tab_view()?, i);
+        crate::focus::tabs::close_view_tab(cx.tab_view()?, i);
     }
     let mut out = tabs_json(cx);
     out["closed"] = json!(number);
@@ -829,7 +829,7 @@ pub fn close_focus_tab(cx: &Ctx) -> Result<Value, String> {
 pub fn switch_focus_tab(cx: &Ctx) -> Result<Value, String> {
     let i = tab_place(cx, int(cx, "tab").ok_or("missing `tab`")?)?;
     if cx.on_screen() {
-        crate::focus_pane::switch_tab(cx.w, i);
+        crate::focus::tabs::switch_tab(cx.w, i);
     } else {
         cx.tab_view()?.focus_active.set(i);
     }

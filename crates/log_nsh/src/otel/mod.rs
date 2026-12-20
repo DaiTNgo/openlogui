@@ -37,7 +37,7 @@
 
 pub mod traces;
 
-use crate::space::Space;
+use crate::spaces::timeline::Space;
 use log_core::log_format::LogFormat;
 use log_core::space_view::ParsedFile;
 use arc_swap::ArcSwap;
@@ -79,7 +79,7 @@ enum Way {
 
 /// How a file is read by the plugin `p` names: loaded, or why it cannot be.
 fn plugin_way(p: &PluginRef) -> Way {
-    match crate::plugins::load(&p.name) {
+    match crate::formats::plugins::load(&p.name) {
         Ok(l) => {
             let settings = l.manifest.settings_json(Some(&p.settings));
             Way::Plugin(l, Arc::from(settings))

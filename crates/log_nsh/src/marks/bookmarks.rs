@@ -10,12 +10,12 @@
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
 use crate::bottom::FpTab;
-use crate::config_file::{esc, unesc};
+use log_core::files::config_file::{esc, unesc};
 use crate::kit::*;
 use crate::marks::Bookmark;
-use crate::state::*;
+use crate::ws::*;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use nsh_core::element::input;
 use std::path::PathBuf;
 
@@ -567,7 +567,7 @@ impl Tabs {
 }
 
 pub fn tabs_file() -> PathBuf {
-    crate::config_file::path("bottom_tabs.tsv")
+    log_core::files::config_file::path("bottom_tabs.tsv")
 }
 
 /// The Bookmarks lists as they are now.
@@ -696,7 +696,7 @@ pub fn keep_lists(w: Ws) {
     load_tabs(w);
     effect(move || {
         let text = tabs_now(w).to_text();
-        crate::config_file::write_to(&tabs_file(), &text);
+        log_core::files::config_file::write_to(&tabs_file(), &text);
     });
 }
 

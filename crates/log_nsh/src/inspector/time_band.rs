@@ -5,8 +5,8 @@
 //! (`Space::own_time`); a Continuation Line goes by its Parent Line's.
 //! No nsh in here.
 
-use crate::duration_fmt::format_duration;
-use crate::space::Space;
+use log_core::duration_fmt::format_duration;
+use crate::spaces::timeline::Space;
 
 /// How far back the Time band looks for a line of the same MODULE or file.
 pub const LOOK_BACK: usize = 200_000;
@@ -267,12 +267,12 @@ pub fn band(space: &Space, n: usize, origin: Origin, looked: Option<Looked>) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::space::SpaceFile;
+    use crate::spaces::timeline::SpaceFile;
     use log_core::space_view::ParsedFile;
 
     fn space(files: &[(&str, &str)]) -> Space {
         let files = files.iter().map(|(name, text)| SpaceFile::read(name.to_string(), name.into(), ParsedFile::from_text(text))).collect();
-        Space::of_read("s".into(), files, crate::space::Reading::default(), 4, 2)
+        Space::of_read("s".into(), files, crate::spaces::timeline::Reading::default(), 4, 2)
     }
 
     const ONE: &str = "2026-12-08 10:00:00.000 INFO [DB] open\n\
@@ -415,7 +415,7 @@ mod tests {
             SpaceFile::read("b.log".into(), "b.log".into(), ParsedFile::from_text("2026-12-08 09:59:58 INFO b late\n")),
         ];
         let rows = ViewRows::Merged(vec![pack(0, 0), pack(1, 0), pack(0, 1)].into());
-        let s = Space::of_arrival_with("r".into(), files, rows, crate::space::Reading::default(), vec![None, None], 4, 2);
+        let s = Space::of_arrival_with("r".into(), files, rows, crate::spaces::timeline::Reading::default(), vec![None, None], 4, 2);
         assert_eq!(s.late(1), Some(2.0));
         let b = band(&s, 1, Origin::First, Some(look(&s, 1, LOOK_BACK)));
         assert_eq!(said(&b)[0], ("Since previous line".to_string(), "\u{2212}2 s".to_string()));

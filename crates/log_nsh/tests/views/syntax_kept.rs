@@ -4,8 +4,8 @@
 //! the `Palette` given (no global: the same rows colored by two Palettes).
 
 use log_core::zed_theme::{LOG_NSH_LIGHT, bundled};
-use log_nsh::file::{LogFile, spans_of};
-use log_nsh::tokens::Palette;
+use log_nsh::files::reading::{LogFile, spans_of};
+use log_nsh::kit::tokens::Palette;
 use std::ops::Range;
 
 fn as_spans(line: &str, p: &Palette) -> Vec<(Range<usize>, u32)> {
@@ -34,14 +34,14 @@ fn a_row_is_tokenized_once_and_colored_by_the_theme_in_use() {
     let dark = bundled().into_iter().find(|t| t.dark).expect("a dark theme bundled").tokens;
 
     let (light, dark) = (Palette::of(&LOG_NSH_LIGHT), Palette::of(&dark));
-    log_nsh::probe::take();
+    log_nsh::diagnostics::probe::take();
     let light_colors: Vec<_> = rows.iter().map(|r| r.message_syntax(&light)).collect();
     for r in &rows {
         assert_eq!(r.message_syntax(&light), as_spans(r.message(), &light), "light, MESSAGE");
         assert_eq!(r.line_syntax(&light), as_spans(r.raw.as_str(), &light), "light, the stored line");
     }
     // Each row's MESSAGE and line tokenized once, however often drawn.
-    assert_eq!(log_nsh::probe::take().row_syntax, 4);
+    assert_eq!(log_nsh::diagnostics::probe::take().row_syntax, 4);
 
     // A dark theme: the kept rows colored again, nothing tokenized again.
     for r in &rows {
@@ -49,6 +49,6 @@ fn a_row_is_tokenized_once_and_colored_by_the_theme_in_use() {
         assert_eq!(r.line_syntax(&dark), as_spans(r.raw.as_str(), &dark), "dark, the stored line");
     }
     assert_ne!(rows.iter().map(|r| r.message_syntax(&dark)).collect::<Vec<_>>(), light_colors, "dark colors differ");
-    assert_eq!(log_nsh::probe::take().row_syntax, 0);
+    assert_eq!(log_nsh::diagnostics::probe::take().row_syntax, 0);
     assert_eq!(rows.iter().map(|r| r.message_syntax(&light)).collect::<Vec<_>>(), light_colors);
 }
