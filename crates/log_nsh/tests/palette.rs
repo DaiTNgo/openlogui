@@ -3,14 +3,14 @@
 //! appearance, a new Theme is a different Palette (the key of what is cached by it), and `backdrop`
 //! keeps its alpha. Not run by the author; the owner runs it.
 
-use log_core::zed_theme::{Catalog, Tokens as Zed};
+use log_core::zed_theme::{Tokens as Zed, bundled};
 use log_nsh::tokens::Palette;
 
 /// A light and a dark Theme of the Catalog whose BG differ.
 fn pair() -> (Zed, Zed) {
-    let c = Catalog::load(None);
-    let l = c.themes.iter().find(|t| !t.tokens.dark).expect("a light theme bundled").tokens.clone();
-    let d = c.themes.iter().find(|t| t.tokens.dark).expect("a dark theme bundled").tokens.clone();
+    let c = bundled();
+    let l = c.iter().find(|t| !t.tokens.dark).expect("a light theme bundled").tokens.clone();
+    let d = c.iter().find(|t| t.tokens.dark).expect("a dark theme bundled").tokens.clone();
     assert_ne!(l.BG, d.BG, "the fixture needs different backgrounds");
     (l, d)
 }

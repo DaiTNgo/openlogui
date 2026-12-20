@@ -8,6 +8,11 @@ edition = "2024"
 # (no gpui, gpui-component, gpui-kit, nsh): CI checks the dependency tree of
 # this crate for them (scripts/check_core_deps.sh).
 
+[features]
+# The Ayu and Gruvbox Zed files and `zed_theme::bundled()`: what the generator of the built-in nsh theme
+# files (`log_nsh/tests/gen_themes.rs`) and the tests that check every theme start from. Off in the app.
+bundled-zed = []
+
 [dependencies]
 chrono = { version = "0.4.46", features = ["serde"] }
 regex = "1.13.2"

@@ -1117,7 +1117,7 @@ mod tests {
         for (l, d) in light.into_iter().zip(dark) {
             assert_ne!(l, d);
         }
-        for e in log_core::zed_theme::Catalog::load(None).themes {
+        for e in log_core::zed_theme::bundled() {
             let t = &e.tokens;
             let tone = if t.dark { Tone::Dark } else { Tone::Light };
             for c in rule_colors_for(tone) {
@@ -1131,7 +1131,7 @@ mod tests {
     #[test]
     fn a_painted_row_reads_in_every_theme() {
         use log_core::color_math::contrast_ratio;
-        for e in log_core::zed_theme::Catalog::load(None).themes {
+        for e in log_core::zed_theme::bundled() {
             let t = &e.tokens;
             let tone = if t.dark { Tone::Dark } else { Tone::Light };
             for c in rule_colors_for(tone) {

@@ -2,7 +2,7 @@
 //! Theme reads back exactly, and no shadcn name is missing. Not a run-time test of the
 //! `set_tokens` (that needs the engine); `tests/palette.rs` covers `Palette`.
 
-use log_core::zed_theme::{Catalog, Tokens as Zed};
+use log_core::zed_theme::{Tokens as Zed, bundled};
 use log_nsh::tokens::{self, SHADCN, to_tokens};
 use nsh_core::color::Rgba;
 use nsh_core::prelude::*;
@@ -53,9 +53,9 @@ fn check(z: &Zed, t: &Tokens, dark: bool, bad: &mut Vec<String>) {
 
 #[test]
 fn every_name_of_every_theme_round_trips() {
-    let c = Catalog::load(None);
+    let c = bundled();
     let mut bad = Vec::new();
-    for th in &c.themes {
+    for th in &c {
         let t = to_tokens(&th.tokens, &th.tokens);
         // Light = dark: both halves read the same.
         check(&th.tokens, &t, false, &mut bad);
@@ -66,8 +66,8 @@ fn every_name_of_every_theme_round_trips() {
 
 #[test]
 fn a_light_and_a_dark_variant_each_read_their_own() {
-    let c = Catalog::load(None);
-    let (l, d) = (&c.themes[0].tokens, &c.themes.last().unwrap().tokens);
+    let c = bundled();
+    let (l, d) = (&c[0].tokens, &c.last().unwrap().tokens);
     let t = to_tokens(l, d);
     let mut bad = Vec::new();
     // `check` takes one Zed theme: the light half against `l`, the dark half against `d`.
@@ -82,8 +82,8 @@ fn a_light_and_a_dark_variant_each_read_their_own() {
 #[test]
 fn no_shadcn_name_is_missing_in_any_theme() {
     assert_eq!(SHADCN.len(), 31);
-    let c = Catalog::load(None);
-    for th in &c.themes {
+    let c = bundled();
+    for th in &c {
         let t = to_tokens(&th.tokens, &th.tokens);
         for n in SHADCN {
             assert!(t.color(n).is_some(), "{}: no {n}", th.name);
@@ -94,8 +94,8 @@ fn no_shadcn_name_is_missing_in_any_theme() {
 
 #[test]
 fn backdrop_keeps_its_alpha_and_accent_is_primary() {
-    let c = Catalog::load(None);
-    let z = &c.themes[0].tokens;
+    let c = bundled();
+    let z = &c[0].tokens;
     let t = to_tokens(z, z);
     assert_eq!(read(&t, "backdrop", false, true), z.BACKDROP);
     assert_eq!(read(&t, "backdrop-strong", false, true), z.BACKDROP_STRONG);
@@ -105,8 +105,8 @@ fn backdrop_keeps_its_alpha_and_accent_is_primary() {
 
 #[test]
 fn all_names_are_the_names_set_and_unique() {
-    let c = Catalog::load(None);
-    let z = &c.themes[0].tokens;
+    let c = bundled();
+    let z = &c[0].tokens;
     let t = to_tokens(z, z);
     let names = tokens::all_names();
     for n in &names {
@@ -116,4 +116,90 @@ fn all_names_are_the_names_set_and_unique() {
     for n in SHADCN {
         assert!(names.iter().any(|x| x == n), "{n}");
     }
+}
+
+/// The built-in theme files (`assets/themes/*.json`, nsh's `cssVars` format): each parses with nothing
+/// ignored, and writes every name of `all_names()` (the 31 shadcn ones and the app's) in BOTH halves, and in
+/// the half of each extra variant. A name missing from a file would be nsh's default color in the window.
+#[test]
+fn every_built_in_file_sets_every_name_in_both_halves() {
+    use log_nsh::themes::{BUILT_IN, Catalog};
+    let c = Catalog::load(None);
+    assert!(c.ignored.is_empty(), "nsh ignored: {:?}", c.ignored);
+    assert!(c.errors.is_empty() && c.shadowed.is_empty());
+    assert_eq!(c.families().len(), BUILT_IN.len());
+    let names = tokens::all_names();
+    assert!(SHADCN.iter().all(|s| names.iter().any(|n| n == s)));
+    let has_all = |file: &str, what: &str, o: Option<&serde_json::Map<String, serde_json::Value>>, bad: &mut Vec<String>| {
+        let Some(o) = o else { return bad.push(format!("{file}: no {what}")) };
+        for n in &names {
+            match o.get(n).and_then(|v| v.as_str()) {
+                Some(v) if v.starts_with('#') => {}
+                _ => bad.push(format!("{file}: {what}.{n} is not a #hex color")),
+            }
+        }
+        assert_eq!(o.len(), names.len(), "{file}: {what} holds names all_names() does not list");
+    };
+    let mut bad = Vec::new();
+    for (file, json) in BUILT_IN {
+        let v: serde_json::Value = serde_json::from_str(json).unwrap();
+        for half in ["light", "dark"] {
+            has_all(file, half, v["cssVars"][half].as_object(), &mut bad);
+        }
+        for x in v["variants"].as_array().into_iter().flatten() {
+            let side = x["appearance"].as_str().unwrap();
+            has_all(file, &format!("variant {} {side}", x["name"]), x["cssVars"][side].as_object(), &mut bad);
+        }
+    }
+    assert!(bad.is_empty(), "{} problems, first: {:?}", bad.len(), &bad[..bad.len().min(10)]);
+}
+
+/// The Catalog lists what it listed with Zed files: log_nsh first (light only), One, Ayu, Gruvbox, and the extra variants.
+#[test]
+fn the_catalog_offers_what_it_offered() {
+    use log_nsh::themes::{Appearances, Catalog, DEFAULT_THEME};
+    let c = Catalog::load(None);
+    let names: Vec<&str> = c.families().iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["log_nsh", "One", "Ayu", "Gruvbox"]);
+    let nsh = c.family("log_nsh").unwrap();
+    assert_eq!((nsh.appearances(), nsh.pick(true).name.as_str()), (Appearances::LightOnly, DEFAULT_THEME));
+    let v = |f: &str, dark| c.family(f).unwrap().variants(dark).iter().map(|v| v.name.clone()).collect::<Vec<_>>();
+    assert_eq!(v("One", false), ["One Light"]);
+    assert_eq!(v("Ayu", true), ["Ayu Dark", "Ayu Mirage"]);
+    assert_eq!(v("Gruvbox", true), ["Gruvbox Dark", "Gruvbox Dark Hard", "Gruvbox Dark Soft"]);
+    assert_eq!(v("Gruvbox", false), ["Gruvbox Light", "Gruvbox Light Hard", "Gruvbox Light Soft"]);
+    // A variant picked on one side keeps the family's default on the other.
+    let g = c.family("Gruvbox").unwrap();
+    let hard = &g.dark[1];
+    let t = g.tokens(g.pick(false), hard);
+    let (def, h) = (g.default_tokens(), hard.tokens());
+    assert!(t.color("background").unwrap().light == def.color("background").unwrap().light);
+    assert!(t.color("background").unwrap().dark == h.color("background").unwrap().dark);
+    assert!(t.color("background").unwrap().dark != def.color("background").unwrap().dark, "Hard is not the default dark");
+}
+
+/// A user file in either format: nsh's as it is, Zed's converted; a broken one is reported; a built-in name wins.
+#[test]
+fn user_files_in_both_formats_and_a_broken_one() {
+    use log_nsh::themes::{Appearances, Catalog};
+    let dir = std::env::temp_dir().join(format!("themes-both-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("a_nsh.json"), r##"{"name":"Nshy","appearances":"dark","cssVars":{"dark":{"background":"#112233","no-such-thing":"oklch(banana)"}}}"##).unwrap();
+    std::fs::write(dir.join("b_zed.json"), r##"{"name":"Zedy","themes":[{"name":"Zedy","appearance":"light","style":{"background":"#abcdefff"}}]}"##).unwrap();
+    std::fs::write(dir.join("c_broken.json"), "{ nope").unwrap();
+    std::fs::write(dir.join("d_nocss.json"), r##"{"name":"X","cssVars":5}"##).unwrap();
+    std::fs::write(dir.join("e_shadow.json"), r##"{"name":"One","cssVars":{"light":{"background":"#000000"}}}"##).unwrap();
+    let c = Catalog::load(Some(&dir));
+    std::fs::remove_dir_all(&dir).unwrap();
+    let n = c.family("Nshy").unwrap();
+    assert_eq!(n.appearances(), Appearances::DarkOnly);
+    let t = n.default_tokens();
+    let hex = |t: &Tokens, dark| u32::from(Rgba::from(if dark { t.color("background").unwrap().dark } else { t.color("background").unwrap().light })) >> 8;
+    assert_eq!(hex(&t, true), 0x112233);
+    let z = c.family("Zedy").unwrap();
+    assert_eq!(hex(&z.default_tokens(), false), 0xABCDEF);
+    let files: Vec<&str> = c.errors.iter().map(|(f, _)| f.as_str()).collect();
+    assert_eq!(files, ["c_broken.json", "d_nocss.json"]);
+    assert_eq!(c.shadowed, [("One".to_string(), "e_shadow.json".to_string())]);
+    assert!(c.ignored.iter().any(|(f, _)| f == "a_nsh.json"), "{:?}", c.ignored);
 }

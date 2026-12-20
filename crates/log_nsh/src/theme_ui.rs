@@ -3,13 +3,13 @@
 //! field, the theme families, each with where it comes from). Moving through that list shows each theme on the whole window;
 //! Esc puts the one before back, Enter keeps the one picked.
 //!
-//! The themes are `log_core::zed_theme`'s: "log_nsh Light", the bundled Zed
-//! themes, and the `.json` files of `themes/` in the config folder (read
-//! again each time the list opens). A Theme is a **family** (One, Ayu,
+//! The themes are `themes::Catalog`'s: the built-in nsh theme files (log_nsh, One, Ayu,
+//! Gruvbox: `assets/themes/*.json`) and the `.json` files of `themes/` in the config folder, in
+//! nsh's format or Zed's (read again each time the list opens). A Theme is a **family** (One, Ayu,
 //! Gruvbox...) with a light and a dark variant; the choice is the `theme`
 //! setting (a family's name; an old variant's name still works and is
 //! rewritten to its family at start). Both variants go into the same nsh
-//! Tokens (`tokens::apply`) and the `appearance` setting (System, Light,
+//! Tokens (`tokens::apply`: `set_tokens` of the family's file) and the `appearance` setting (System, Light,
 //! Dark) is `nsh_core::element::set_color_scheme`: with System the family
 //! switches variant when the OS flips, with no restart.
 //!
@@ -24,7 +24,7 @@ use nsh_base::theme;
 use crate::tokens;
 use crate::state::*;
 use serde_json::{Value, json};
-use log_core::zed_theme::{Appearances, Catalog, DEFAULT_THEME, Family, ThemeSource, Tokens as Zed};
+use crate::themes::{Appearances, Catalog, DEFAULT_THEME, Family, ThemeSource, Variant};
 use nsh_core::platform::Appearance;
 use nsh_core::element::ElementRef;
 use nsh_core::element::input;
@@ -77,7 +77,7 @@ impl ThemeState {
     }
 }
 
-/// The user's themes: `.json` files in Zed's format.
+/// The user's themes: `.json` files in nsh's theme format or Zed's.
 pub fn user_dir() -> PathBuf {
     crate::picker::config_dir().join("themes")
 }
@@ -96,8 +96,8 @@ pub fn chosen(w: Ws) -> String {
 /// What a theme name shows: the family and the light and the dark variant.
 struct Shown<'a> {
     family: &'a Family,
-    light: &'a Zed,
-    dark: &'a Zed,
+    light: &'a Variant,
+    dark: &'a Variant,
 }
 
 /// The family `value` names, else the variant it names (then that variant fills its side, the
@@ -105,14 +105,14 @@ struct Shown<'a> {
 fn resolve<'a>(c: &'a Catalog, value: &str) -> Option<Shown<'a>> {
     let family = c.family(value).or_else(|| if value == DEFAULT_THEME { c.family("log_nsh") } else { None });
     if let Some(f) = family {
-        return Some(Shown { family: f, light: &f.pick(false).tokens, dark: &f.pick(true).tokens });
+        return Some(Shown { family: f, light: f.pick(false), dark: f.pick(true) });
     }
     for f in c.families() {
         if let Some(v) = f.light.iter().find(|v| v.name == value) {
-            return Some(Shown { family: f, light: &v.tokens, dark: &f.pick(true).tokens });
+            return Some(Shown { family: f, light: v, dark: f.pick(true) });
         }
         if let Some(v) = f.dark.iter().find(|v| v.name == value) {
-            return Some(Shown { family: f, light: &f.pick(false).tokens, dark: &v.tokens });
+            return Some(Shown { family: f, light: f.pick(false), dark: v });
         }
     }
     None
@@ -157,7 +157,7 @@ fn show(w: Ws, name: &str) -> bool {
     }
     // Both variants go into the Tokens (a family with one appearance only: the same one twice); the rebuild is
     // driven by `tokens::apply` (`set_tokens`), which the window root reads, and an OS flip by `dark()`.
-    crate::tokens::apply(t.light, t.dark);
+    crate::tokens::apply(t.family.tokens(t.light, t.dark));
     w.theme.shown.set(name.to_string());
     true
 }
@@ -492,7 +492,7 @@ pub fn notes(w: Ws) -> View {
     let c = w.theme.catalog.get();
     let mut v = view().pt(px(NOTES_TOP)).gap_1p5().test_id("theme-notes");
     v = v.child(
-        ui(format!("Add a theme: put a Zed theme file (.json) in {}. It shows the next time the list opens.", user_dir().display()))
+        ui(format!("Add a theme: put a theme file (.json, nsh's theme format or a Zed theme) in {}. It shows the next time the list opens.", user_dir().display()))
             .whitespace_normal()
             .text_xs()
             .text_color(theme().color("hint").unwrap()),
@@ -542,6 +542,6 @@ mod tests {
         assert!(!t.light.dark && t.dark.dark);
         // A variant name keeps its variant on its side.
         let h = resolve(&c, "Gruvbox Dark Hard").unwrap();
-        assert!(h.dark.dark && h.dark != &c.family("Gruvbox").unwrap().pick(true).tokens);
+        assert!(h.dark.dark && h.dark.name == "Gruvbox Dark Hard" && h.dark.name != c.family("Gruvbox").unwrap().pick(true).name);
     }
 }

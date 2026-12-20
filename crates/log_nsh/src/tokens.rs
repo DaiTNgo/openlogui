@@ -2,12 +2,22 @@
 //! `.scratch/tailwind-builders`): the one color store. There is no other: nsh's `theme()` is the
 //! only color API (no global `0xRRGGBB` snapshot is left).
 //!
-//! - [`to_tokens`] turns two `log_core::zed_theme::Tokens` (light, dark) into nsh
-//!   `Tokens`, each color an `AdaptiveColor::rgb(light, dark)` under the names of
-//!   ticket 20: shadcn's where the meaning is the same (`background`, `primary`,
-//!   `border`, ...), a lowercase kebab-case app name for the rest (`primary-soft`,
-//!   `syn-key`, `lv-error`, `ansi-0`).
-//! - [`apply`] (engine thread) is `set_tokens(to_tokens(..))`.
+//! ## Where the colors come from (final design, ticket 14)
+//!
+//! A theme is an nsh theme file, one per family: `assets/themes/<family>.json`, in nsh's own
+//! `cssVars` format with a `light` and a `dark` half, holding all of [`SHADCN`] and every token of
+//! the app ([`all_names`]); `assets/themes/README.md` says how to write one. `themes::Catalog` reads them
+//! (`nsh_base::Theme::from_json_lenient`; the built-in files are `include_str!`ed, the user's are the
+//! `.json` files of the themes folder, in nsh's format or Zed's), and [`apply`] is
+//! `set_tokens(theme.into_tokens())` of the Tokens a family and its two chosen variants make
+//! (`themes::Family::tokens`). Each color is an `AdaptiveColor` of its light and dark half under the
+//! names of ticket 20: shadcn's where the meaning is the same (`background`, `primary`, `border`, ...), a
+//! lowercase kebab-case app name for the rest (`primary-soft`, `syn-key`, `lv-error`, `ansi-0`).
+//!
+//! [`to_tokens`] / [`names_of`] are NOT how a theme is shown any more. They are the Zed importer's:
+//! they give a Zed theme file the user dropped in the themes folder its nsh Tokens in memory, they are
+//! what the generator of the built-in files (`tests/gen_themes.rs`) converts with, and they build the
+//! [`Palette`] of an engine-free test from a `log_core::zed_theme::Tokens`.
 //! - Engine-thread reads, in nsh's own syntax and no wrapper (they subscribe): `nsh_base::theme().muted_foreground`
 //!   for a shadcn name (the typed `AdaptiveColor` fields, `theme().selection()` for the selection),
 //!   `theme().color("primary-soft").unwrap()` for the app's own and `theme().color(&format!("field-bg-{i}")).unwrap()`
@@ -90,7 +100,7 @@ macro_rules! declare {
         /// the arrays (`ANSI`, `ANSI_BG`, `FIELD_BG`, `FIELD_FG`) are not here, see [`all_names`].
         pub const NAMES: &[&str] = &[$(stringify!($name)),*];
 
-        /// The nsh Tokens of two Zed themes (light, dark).
+        /// The nsh Tokens of two Zed themes (light, dark): the importer's and the generator's (see the top of this file).
         pub fn to_tokens(light: &Zed, dark: &Zed) -> Tokens {
             let mut t = Tokens::default();
             $(
@@ -144,10 +154,10 @@ pub fn all_names() -> Vec<String> {
 
 // ---- engine thread ---------------------------------------------------------
 
-/// Shows the Theme: `set_tokens(to_tokens(..))` (the window root reads `tokens()`, so it rebuilds).
-/// Engine thread. `light` and `dark` are the variants of the Theme family (the same one twice when it has one appearance only).
-pub fn apply(light: &Zed, dark: &Zed) {
-    set_tokens(to_tokens(light, dark));
+/// Shows the Theme: `set_tokens(..)` of the Tokens of a family file (`Family::tokens`; the window root
+/// reads `tokens()`, so it rebuilds). Engine thread.
+pub fn apply(tokens: Tokens) {
+    set_tokens(tokens);
 }
 
 /// Reads `tokens()` and `dark()` (subscribing). The window root calls it in its `dynamic`, so a new
@@ -198,6 +208,12 @@ impl Palette {
     /// variant's own flag (pass the same Theme twice and a dark Theme reads its colors, a light one too).
     pub fn of_pair(light: &Zed, dark: &Zed) -> Self {
         Self { tokens: Arc::new(to_tokens(light, dark)), dark: dark.dark }
+    }
+
+    /// The Palette of a Theme family's default variants (both halves), reading `dark`'s half when `dark`;
+    /// no engine (tests of the built-in files).
+    pub fn of_family(f: &crate::themes::Family, dark: bool) -> Self {
+        Self { tokens: Arc::new(f.default_tokens()), dark }
     }
 
     /// The same colors read in the other appearance (tests of light and dark with one Theme family).

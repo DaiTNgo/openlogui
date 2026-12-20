@@ -3,7 +3,7 @@
 //! file of the user's. The tests share this binary's config folder, so they
 //! run one at a time.
 
-use log_core::zed_theme::{Catalog, LOG_NSH_LIGHT};
+use log_core::zed_theme::{LOG_NSH_LIGHT, bundled};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{ColorScheme, Environment, Idiom, Os};
@@ -55,8 +55,14 @@ fn page_bg(app: &Headless) -> u32 {
     s.background_color.expect("a ground") >> 8
 }
 
+/// What the Zed theme of that name maps to: the built-in nsh files were generated from it
+/// (`tests/gen_themes.rs`), so what the window shows must be the same.
+fn zed_of(name: &str) -> log_core::zed_theme::Tokens {
+    bundled().into_iter().find(|t| t.name == name).unwrap().tokens
+}
+
 fn bg_of(name: &str) -> u32 {
-    Catalog::load(None).find(name).unwrap().tokens.BG
+    zed_of(name).BG
 }
 
 fn open_appearance(app: &mut Headless) {
@@ -121,7 +127,7 @@ fn preview_esc_choose_and_keep_across_restart() {
     assert_eq!(page_bg(&app), bg_of("One Dark"));
     app.press("id:set-theme").unwrap();
     settle(&mut app, 300);
-    let fg = Catalog::load(None).find("One Dark").unwrap().tokens.FG;
+    let fg = zed_of("One Dark").FG;
     let name = app.screen().span_style("id:theme-ayu >> text:Ayu").unwrap();
     assert_eq!(name.color, nsh_core::Color::from(nsh_core::color::rgb(fg)), "the name of a theme reads on a dark theme");
     app.press_key("escape").unwrap();
@@ -150,6 +156,12 @@ fn a_user_theme_file_shows_and_a_broken_one_is_reported() {
         r##"{"name":"Mine","themes":[{"name":"Mine Night","appearance":"dark","style":{"editor.background":"#101418ff","text":"#e0e0e0ff"}}]}"##,
     )
     .unwrap();
+    // A file in nsh's own format works too: its own `dark` half, the rest nsh's default theme.
+    std::fs::write(
+        themes.join("nshmine.json"),
+        r##"{"name":"NshMine","appearances":"dark","cssVars":{"dark":{"background":"#102030","foreground":"#eeeeee"}}}"##,
+    )
+    .unwrap();
     std::fs::write(themes.join("broken.json"), "{ nope").unwrap();
     // The chosen theme is gone: log_nsh Light shows, and the app says so.
     std::fs::write(dir().join("config/settings.tsv"), "theme\tGone Theme\n").unwrap();
@@ -168,6 +180,12 @@ fn a_user_theme_file_shows_and_a_broken_one_is_reported() {
     app.press("id:theme-mine").unwrap();
     settle(&mut app, 400);
     assert_eq!(page_bg(&app), 0x101418);
+    app.press("id:set-theme").unwrap();
+    settle(&mut app, 300);
+    assert_eq!(app.screen().count("id:theme-nshmine").unwrap(), 1, "an nsh theme file is listed");
+    app.press("id:theme-nshmine").unwrap();
+    settle(&mut app, 400);
+    assert_eq!(page_bg(&app), 0x102030, "and shows as it is");
 }
 
 fn flip_os(app: &mut Headless, os: ColorScheme) {
