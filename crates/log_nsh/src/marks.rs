@@ -10,7 +10,7 @@
 //! restores is one value, [`Kept`], so a change is "keep a copy, change,
 //! say so with Undo".
 
-use crate::tokens::app;
+use nsh_base::theme;
 use crate::file::clock;
 use crate::palette_ui::stroke_label;
 use crate::picker::Platform;
@@ -1609,6 +1609,6 @@ pub(crate) fn painted(line: &str, size: f32, paint: &[(std::ops::Range<usize>, u
     }
     let pal = crate::tokens::Palette::now();
     let syn: Vec<crate::layers::Span> = spans_of(line, &pal).into_iter().map(|sp| (sp.start..sp.end, sp.color)).collect();
-    let out = mono("").text_size(px(size)).text_color(app("syn-text"));
+    let out = mono("").text_size(px(size)).text_color(theme().color("syn-text").unwrap());
     crate::layers::render_layers(line, out, 0..line.len(), &[&syn, paint], |on| crate::layers::Paint { fg: on[0], bg: on[1], hit: false, id: None })
 }

@@ -360,7 +360,7 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
             crate::tokens::track();
             let mut v = view().p_1().test_id("theme-list");
             if rows.is_empty() {
-                return v.child(ui(format!("No theme matches “{}”.", t.q.get().trim())).p_3().text_color(tokens::app("fg-2")).test_id("theme-none"));
+                return v.child(ui(format!("No theme matches “{}”.", t.q.get().trim())).p_3().text_color(theme().color("fg-2").unwrap()).test_id("theme-none"));
             }
             for (k, it) in rows.into_iter().enumerate() {
                 let on_row = move || t.sel.get() == k;
@@ -377,8 +377,8 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
                         .pl(px(if it.variant { INDENT } else { 10.0 })) // token-ok: a variant row sits under its family
                         .rounded_md()
                         .cursor_pointer()
-                        .bg(move || if on_row() { tokens::app("primary-row") } else { theme().background })
-                        .hover(move |s| s.bg(move || if on_row() { tokens::app("primary-row") } else { theme().accent }))
+                        .bg(move || if on_row() { theme().color("primary-row").unwrap() } else { theme().background })
+                        .hover(move |s| s.bg(move || if on_row() { theme().color("primary-row").unwrap() } else { theme().accent }))
                         .label(it.name.clone())
                         .test_id(&format!("theme-{id}"))
                         .on_press(move || {
@@ -386,26 +386,26 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
                             t.open.set(false);
                         })
                         .child(ui(it.name).flex_1().min_w(px(0.0)).truncate().text_sm())
-                        .child(ui(it.note).text_xs().text_color(tokens::app("faint")))
-                        .child(ui(it.from).text_xs().text_color(tokens::app("faint"))),
+                        .child(ui(it.note).text_xs().text_color(theme().color("faint").unwrap()))
+                        .child(ui(it.from).text_xs().text_color(theme().color("faint").unwrap())),
                 );
             }
             v
         });
-        let hint = |k: &'static str, s: &'static str| view().flex_row().gap_1().child(mono(k).text_xs().text_color(move || tokens::app("faint"))).child(ui(s).text_xs().text_color(move || tokens::app("faint")));
+        let hint = |k: &'static str, s: &'static str| view().flex_row().gap_1().child(mono(k).text_xs().text_color(move || theme().color("faint").unwrap())).child(ui(s).text_xs().text_color(move || theme().color("faint").unwrap()));
         let dialog = view()
             .w(px(THEME_W))
             .max_h(px(DIALOG_MAX_H))
             .rounded_lg()
             .border_1()
-            .border_color(move || tokens::app("sep"))
+            .border_color(move || theme().color("sep").unwrap())
             .bg(move || theme().background)
             .overflow_hidden()
             .label("Select a theme")
             .test_id("theme-picker")
             .on_press(|| {})
             .child(
-                view().h(px(FIELD_BAR_H)).flex_none().flex_row().items_center().px_3p5().border_b(px(1.0)).border_color(move || tokens::app("line-soft")).child(
+                view().h(px(FIELD_BAR_H)).flex_none().flex_row().items_center().px_3p5().border_b(px(1.0)).border_color(move || theme().color("line-soft").unwrap()).child(
                     input()
                         .flex_1()
                         .font_family(SANS)
@@ -433,7 +433,7 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
                     .px_3()
                     .py_1p5()
                     .border_t(px(1.0))
-                    .border_color(move || tokens::app("line-soft"))
+                    .border_color(move || theme().color("line-soft").unwrap())
                     .child(hint("↑↓", "preview"))
                     .child(hint("↵", "use"))
                     .child(hint("Esc", "back")),
@@ -447,7 +447,7 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
             .items_center()
             .pt(px(OVERLAY_TOP))
             .test_id("theme-overlay")
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(move || tokens::app("backdrop")).on_press(move || close(w, false)))
+            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(move || theme().color("backdrop").unwrap()).on_press(move || close(w, false)))
             .child(dialog)
     })
 }
@@ -481,10 +481,10 @@ pub fn control(w: Ws) -> View {
                 })).unwrap_or(""))
             })
             .text_xs()
-            .text_color(tokens::app("faint"))
+            .text_color(theme().color("faint").unwrap())
             .test_id("set-theme-only"),
         )
-        .child(ui("▾").text_xs().text_color(tokens::app("hint")))
+        .child(ui("▾").text_xs().text_color(theme().color("hint").unwrap()))
 }
 
 /// Under the rows of Appearance: where to put themes, and the files that could not be read.
@@ -495,19 +495,19 @@ pub fn notes(w: Ws) -> View {
         ui(format!("Add a theme: put a Zed theme file (.json) in {}. It shows the next time the list opens.", user_dir().display()))
             .whitespace_normal()
             .text_xs()
-            .text_color(tokens::app("hint")),
+            .text_color(theme().color("hint").unwrap()),
     );
     let name = chosen(w);
     if resolve(&c, &name).is_none() {
-        v = v.child(ui(gone_note(&name)).whitespace_normal().text_xs().text_color(tokens::app("warn-text")).test_id("theme-gone"));
+        v = v.child(ui(gone_note(&name)).whitespace_normal().text_xs().text_color(theme().color("warn-text").unwrap()).test_id("theme-gone"));
     }
     for (file, why) in &c.errors {
         v = v.child(ui(format!("{file} could not be read: {why}")).whitespace_normal().text_xs().text_color(theme().destructive).test_id("theme-file-error"));
     }
     for (name, file) in &c.shadowed {
-        v = v.child(ui(format!("“{name}” in {file} is hidden by the built-in theme of the same name.")).whitespace_normal().text_xs().text_color(tokens::app("warn-text")).test_id("theme-shadowed"));
+        v = v.child(ui(format!("“{name}” in {file} is hidden by the built-in theme of the same name.")).whitespace_normal().text_xs().text_color(theme().color("warn-text").unwrap()).test_id("theme-shadowed"));
     }
-    v.child(ui("Bundled themes from Zed (One, Ayu, Gruvbox) are under the MIT license of their authors.").text_xs().text_color(tokens::app("faint")))
+    v.child(ui("Bundled themes from Zed (One, Ayu, Gruvbox) are under the MIT license of their authors.").text_xs().text_color(theme().color("faint").unwrap()))
 }
 
 #[cfg(test)]

@@ -10,7 +10,7 @@
 //! wires it to the ruler's column.
 
 use nsh_base::theme;
-use crate::tokens::{Palette, app};
+use crate::tokens::Palette;
 use crate::ruler::{self as rl, LENS_STRETCHES};
 use crate::state::Ws;
 use nsh_core::prelude::*;
@@ -401,7 +401,7 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
                         .test_id("ruler-lens-error"),
                     None => view(),
                 })
-                .child(crate::kit::ui(s.label.clone()).text_xs().text_color(app("fg-2")))
+                .child(crate::kit::ui(s.label.clone()).text_xs().text_color(theme().color("fg-2").unwrap()))
                 .test_id("ruler-lens-label"),
         )
 }

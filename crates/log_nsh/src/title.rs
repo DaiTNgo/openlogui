@@ -3,7 +3,6 @@
 //! right on Windows).
 
 use nsh_base::theme;
-use crate::tokens::app;
 use crate::kit::*;
 use crate::state::*;
 use nsh_core::prelude::*;
@@ -57,7 +56,7 @@ pub fn title(w: Ws) -> View {
         .window_drag(true)
         .child(view().min_w(px(0.0)).px_2().py_1().rounded_md().hover_bg().label("Project").test_id("project").child(ui(move || SharedString::from(project.get())).min_w(px(0.0)).max_w(px(CRUMB_MAX_W)).truncate().text_sm().font_weight(FontWeight::SEMIBOLD)))
         // The shown Log Space, once there is one: the start page has none to name.
-        .child(when(move || w.file.with(|f| f.is_some()), move || view().min_w(px(0.0)).flex_row().items_center().gap_1().child(ui("/").text_color(app("ghost"))).child(
+        .child(when(move || w.file.with(|f| f.is_some()), move || view().min_w(px(0.0)).flex_row().items_center().gap_1().child(ui("/").text_color(theme().color("ghost").unwrap())).child(
             view()
                 .min_w(px(0.0))
                 .flex_row()
@@ -67,7 +66,7 @@ pub fn title(w: Ws) -> View {
                 .py_1()
                 .rounded_md()
                 .hover_bg()
-                .child(ui(move || SharedString::from(space_name())).min_w(px(0.0)).max_w(px(CRUMB_MAX_W)).truncate().text_sm().text_color(app("fg-2")).test_id("space"))
+                .child(ui(move || SharedString::from(space_name())).min_w(px(0.0)).max_w(px(CRUMB_MAX_W)).truncate().text_sm().text_color(theme().color("fg-2").unwrap()).test_id("space"))
                 .child(ui(move || SharedString::from(if crate::live::shown(w).is_some() { "live" } else { "static" })).text_xs().text_color(theme().muted_foreground)),
         )))
         .child(spacer())

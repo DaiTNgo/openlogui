@@ -158,14 +158,14 @@ fn set_field(w: Ws, page: &str, f: impl FnOnce(&mut Draft)) {
 /// the command printed when it ran from here ([`result_body`]).
 pub fn page(w: Ws, name: String) -> View {
     let Some(d) = untracked(|| draft(w, &name)) else {
-        return view().flex_1().child(ui("This command is no longer open.").p_5().text_color(tokens::app("faint")));
+        return view().flex_1().child(ui("This command is no longer open.").p_5().text_color(theme().color("faint").unwrap()));
     };
     let ro = d.file.is_none();
     let name_q = signal(d.name_q.clone());
     let page = name.clone();
     let p1 = page.clone();
     let name_field: View = if ro {
-        view().w(px(NAME_W)).child(mono(format!("/{name}")).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(tokens::app("primary-text")))
+        view().w(px(NAME_W)).child(mono(format!("/{name}")).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().color("primary-text").unwrap()))
     } else {
         let (p2, p3, p4) = (page.clone(), page.clone(), page.clone());
         view().child(input()
@@ -198,7 +198,7 @@ pub fn page(w: Ws, name: String) -> View {
         .gap_2p5()
         .px_4()
         .border_b(px(1.0))
-        .border_color(tokens::app("line-soft"))
+        .border_color(theme().color("line-soft").unwrap())
         .child(name_field)
         .child(dynamic(move || {
             w.term.loaded.with(|_| ());
@@ -234,7 +234,7 @@ fn edit_body(w: Ws, page: String) -> View {
         w.term.loaded.with(|_| ());
         w.cmds.drafts.with(|_| ());
         if gone() {
-            return view().mb_3p5().child(ui("This command is gone from its file.").text_color(tokens::app("faint")));
+            return view().mb_3p5().child(ui("This command is gone from its file.").text_color(theme().color("faint").unwrap()));
         }
         let Some(d) = untracked(|| draft(w, &pn)) else { return view() };
         let Some(c) = current(w, &d) else { return view() };
@@ -243,8 +243,8 @@ fn edit_body(w: Ws, page: String) -> View {
     if ro {
         let c = model::builtins().into_iter().find(|c| c.name == name).unwrap_or_else(|| model::builtins().remove(0));
         body = body
-            .child(ui(c.about.clone()).whitespace_normal().text_color(tokens::app("fg-2")))
-            .child(mono(if c.run.first().is_some_and(|r| !r.is_empty()) { format!("e.g. {}", c.run[0]) } else { "built into the app".to_string() }).mt_2p5().px(px(BOX_PAD_X)).py(px(BOX_PAD_Y)).rounded_md().border_1().border_color(theme().border).bg(theme().sidebar).text_color(tokens::app("faint")));
+            .child(ui(c.about.clone()).whitespace_normal().text_color(theme().color("fg-2").unwrap()))
+            .child(mono(if c.run.first().is_some_and(|r| !r.is_empty()) { format!("e.g. {}", c.run[0]) } else { "built into the app".to_string() }).mt_2p5().px(px(BOX_PAD_X)).py(px(BOX_PAD_Y)).rounded_md().border_1().border_color(theme().border).bg(theme().sidebar).text_color(theme().color("faint").unwrap()));
     } else {
         body = body
             .child(
@@ -280,7 +280,7 @@ fn edit_body(w: Ws, page: String) -> View {
                     })
                     .test_id("cmd-script"),
             )
-            .child(ui("Sent to the Device each time it runs; nothing is installed there. One line per step; a line starting with / runs another command. Write {name} for a value that changes: typed when it runs, unless the Device has a Device Variable of that name.").whitespace_normal().mt_1p5().text_xs().text_color(tokens::app("faint")))
+            .child(ui("Sent to the Device each time it runs; nothing is installed there. One line per step; a line starting with / runs another command. Write {name} for a value that changes: typed when it runs, unless the Device has a Device Variable of that name.").whitespace_normal().mt_1p5().text_xs().text_color(theme().color("faint").unwrap()))
             .child(dynamic(move || shell_warnings(&script.get())))
             .child(dynamic(move || vars_view(&untracked(|| draft(w, &pq)).map(|d| d.name).unwrap_or_default(), &script.get(), &w.dev.list.get())))
             .child(run_rules(w, pr));
@@ -298,7 +298,7 @@ fn edit_body(w: Ws, page: String) -> View {
             .test_id("cmd-pin")
             .on_press(move || toggle_pin(w, &n))
             .child(check(on))
-            .child(ui("Pinned above the Terminal's prompt").text_color(tokens::app("fg-2")))
+            .child(ui("Pinned above the Terminal's prompt").text_color(theme().color("fg-2").unwrap()))
     }));
     body = body.child(view().flex_row().items_center().mt_2().child(small_btn(ic::COMMANDS, "Commands dock", "cmd-dock", theme().muted_foreground, move || show_dock(w))).child(ui("Open the Commands dock").ml_1p5().text_xs().text_color(theme().primary).cursor_pointer().on_press(move || show_dock(w))));
     view().flex_1().min_h(px(0.0)).child(scroll().flex_1().min_h(px(0.0)).child(body))
@@ -328,7 +328,7 @@ fn run_rules(w: Ws, page: String) -> View {
                     .items_center()
                     .gap_2()
                     .test_id("cmd-nowhere")
-                    .child(ui(said).text_xs().text_color(tokens::app("warn-text")))
+                    .child(ui(said).text_xs().text_color(theme().color("warn-text").unwrap()))
                     .child(ui("Clear").text_xs().text_color(theme().primary).cursor_pointer().test_id("cmd-nowhere-clear").on_press(move || set_field(w, &p, |d| d.types.clear()))),
             );
             above = true;
@@ -356,11 +356,11 @@ fn run_rules(w: Ws, page: String) -> View {
                             })
                         })
                         .child(check(types.contains(&k)))
-                        .child(ui(k.label()).text_color(tokens::app("fg-2"))),
+                        .child(ui(k.label()).text_color(theme().color("fg-2").unwrap())),
                 );
             }
             let hint = if types.is_empty() { "None ticked: every type that runs commands" } else { "Not offered on a Device of another type" };
-            out = out.child(row).child(ui(hint).mt_1p5().text_xs().text_color(tokens::app("faint")));
+            out = out.child(row).child(ui(hint).mt_1p5().text_xs().text_color(theme().color("faint").unwrap()));
             above = true;
         }
         let p = page.clone();
@@ -374,8 +374,8 @@ fn run_rules(w: Ws, page: String) -> View {
                 .test_id("cmd-ask")
                 .on_press(move || set_field(w, &p, |d| d.ask = !d.ask))
                 .child(check(ask))
-                .child(ui("Ask before running").text_color(tokens::app("fg-2")))
-                .child(ui("Run asks first, here and in the Terminal; an agent cannot run it").text_xs().text_color(tokens::app("faint"))),
+                .child(ui("Ask before running").text_color(theme().color("fg-2").unwrap()))
+                .child(ui("Run asks first, here and in the Terminal; an agent cannot run it").text_xs().text_color(theme().color("faint").unwrap())),
         )
     }))
 }
@@ -396,7 +396,7 @@ fn btn(label: impl Into<String>, id: &str, primary: bool, press: impl Fn() + 'st
         .cursor_pointer()
         .test_id(id)
         .on_press(press)
-        .child(ui(label.into()).text_xs().font_weight(FontWeight::MEDIUM).text_color(if primary { theme().background } else { tokens::app("fg-2") }))
+        .child(ui(label.into()).text_xs().font_weight(FontWeight::MEDIUM).text_color(if primary { theme().background } else { theme().color("fg-2").unwrap() }))
 }
 
 /// What the command printed when it last ran from here: its first line
@@ -482,9 +482,9 @@ fn result_body(w: Ws, page: String) -> View {
         .flex_1()
         .min_h(px(0.0))
         .mt_2()
-        .bg(tokens::app("console"))
+        .bg(theme().color("console").unwrap())
         .border_t(px(1.0))
-        .border_color(tokens::app("line-soft"))
+        .border_color(theme().color("line-soft").unwrap())
         .selectable(true)
         .on_text_selection_change(move |e: &TextSelectionEvent| selected.set(e.text.to_string()))
         .on_context_menu({
@@ -519,17 +519,17 @@ fn result_line(k: Kind, t: &str) -> View {
     view()
         .flex_row()
         .when(k == Kind::You, |v| v.mt_1p5())
-        .child(mono(pre).text_color(if k == Kind::You { theme().primary } else { tokens::app("ghost") }).font_weight(FontWeight::SEMIBOLD))
+        .child(mono(pre).text_color(if k == Kind::You { theme().primary } else { theme().color("ghost").unwrap() }).font_weight(FontWeight::SEMIBOLD))
         .child(crate::terminal::ansi_text(&pal, t, color).whitespace_normal().flex_1().min_w(px(0.0)).font_weight(weight))
 }
 
 /// The first line of the result view.
 fn result_head(w: Ws, page: &str, d: &Draft, run: Option<&Run>) -> View {
-    let mut v = view().flex_none().flex_row().items_center().gap_2p5().px_4().pt_3().child(mono(format!("/{}", d.name)).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(tokens::app("primary-text")));
+    let mut v = view().flex_none().flex_row().items_center().gap_2p5().px_4().pt_3().child(mono(format!("/{}", d.name)).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().color("primary-text").unwrap()));
     let Some(run) = run else {
         let p = page.to_string();
         return v
-            .child(ui("Not run yet").text_color(tokens::app("faint")).test_id("cmd-res-status"))
+            .child(ui("Not run yet").text_color(theme().color("faint").unwrap()).test_id("cmd-res-status"))
             .child(spacer())
             .child(btn("Run", "cmd-res-run", true, move || run::run_here(w, &p, false)));
     };
@@ -546,7 +546,7 @@ fn result_head(w: Ws, page: &str, d: &Draft, run: Option<&Run>) -> View {
         );
     }
     let color = match run.status {
-        Status::Done => tokens::app("ok-text"),
+        Status::Done => theme().color("ok-text").unwrap(),
         Status::Failed(_) => theme().destructive,
         _ => theme().muted_foreground,
     };
@@ -592,21 +592,21 @@ fn run_on(w: Ws, page: &str, runs: bool) -> View {
                 .rounded_md()
                 .test_id(&format!("cmd-pick-{}", d.name))
                 .on_press(move || run::picked(w, &p, &n, false))
-                .child(dot(if on { tokens::app("ok-text") } else { tokens::app("ghost") }, size::DOT))
+                .child(dot(if on { theme().color("ok-text").unwrap() } else { theme().color("ghost").unwrap() }, size::DOT))
                 .child(ui(d.name.clone()).flex_1().font_weight(FontWeight::MEDIUM))
-                .child(ui(if on { "connected".to_string() } else { d.short() }).text_xs().text_color(tokens::app("faint"))),
+                .child(ui(if on { "connected".to_string() } else { d.short() }).text_xs().text_color(theme().color("faint").unwrap())),
         );
     }
     let p = page.to_string();
-    m.child(view().h(px(1.0)).mx_0p5().my_1().bg(tokens::app("line-soft"))).child(
+    m.child(view().h(px(1.0)).mx_0p5().my_1().bg(theme().color("line-soft").unwrap())).child(
         row_btn()
             .px_2()
             .py_1p5()
             .rounded_md()
             .test_id("cmd-pick-cancel")
             .on_press(move || run::cancel(w, &p))
-            .child(ui("Cancel").flex_1().text_color(tokens::app("fg-2")))
-            .child(ui("Esc").text_xs().text_color(tokens::app("faint"))),
+            .child(ui("Cancel").flex_1().text_color(theme().color("fg-2").unwrap()))
+            .child(ui("Esc").text_xs().text_color(theme().color("faint").unwrap())),
     )
 }
 
@@ -640,7 +640,7 @@ fn ask_values(w: Ws, page: &str) -> View {
         .border_color(theme().border)
         .bg(theme().background)
         .test_id("cmd-res-ask")
-        .child(mono(format!("/{} {spec}", c.name)).text_color(tokens::app("placeholder")))
+        .child(mono(format!("/{} {spec}", c.name)).text_color(theme().color("placeholder").unwrap()))
         .child(
             input()
                 .w(px(ARGS_W))
@@ -657,8 +657,8 @@ fn ask_values(w: Ws, page: &str) -> View {
                 .test_id("cmd-res-args"),
         )
         .child(btn("Run", "cmd-res-args-run", true, move || run::submit_args(w, &p2, &typed.get_untracked())))
-        .child(ui("Esc cancels").text_xs().text_color(tokens::app("faint")))
-        .child(if elsewhere.is_empty() { view() } else { view().pr_2().test_id("cmd-res-ask-elsewhere").child(ui(elsewhere).text_xs().text_color(tokens::app("faint"))) })
+        .child(ui("Esc cancels").text_xs().text_color(theme().color("faint").unwrap()))
+        .child(if elsewhere.is_empty() { view() } else { view().pr_2().test_id("cmd-res-ask-elsewhere").child(ui(elsewhere).text_xs().text_color(theme().color("faint").unwrap())) })
 }
 
 /// "Run /restart on prod-2?" before a command that asks runs, with why it
@@ -716,7 +716,7 @@ fn confirm_run(w: Ws, page: &str) -> View {
                         .items_center()
                         .gap_1p5()
                         .child(ui("Run").font_weight(FontWeight::MEDIUM))
-                        .child(mono(what).min_w(px(0.0)).truncate().font_weight(FontWeight::SEMIBOLD).text_color(tokens::app("primary-text")))
+                        .child(mono(what).min_w(px(0.0)).truncate().font_weight(FontWeight::SEMIBOLD).text_color(theme().color("primary-text").unwrap()))
                         .child(ui(format!("on {on}?")).flex_none().font_weight(FontWeight::MEDIUM)),
                 )
                 // Why it asks and what runs: one line, cut at its end.
@@ -734,7 +734,7 @@ fn confirm_run(w: Ws, page: &str) -> View {
         )
         .child(btn("Cancel", "cmd-res-confirm-cancel", false, move || run::cancel(w, &p2)).focusable(false))
         // Says whether the keys answer it now; the buttons stay where they are.
-        .child(ui(move || SharedString::from(if focused.get() { "Enter runs · Esc cancels" } else { "Waiting for an answer" })).flex_none().text_xs().text_color(tokens::app("faint")).test_id("cmd-res-confirm-hint"));
+        .child(ui(move || SharedString::from(if focused.get() { "Enter runs · Esc cancels" } else { "Waiting for an answer" })).flex_none().text_xs().text_color(theme().color("faint").unwrap()).test_id("cmd-res-confirm-hint"));
     view().self_start().child(card).child(keys)
 }
 
@@ -765,7 +765,7 @@ fn shell_warnings(script: &str) -> View {
     for (i, line) in script.lines().enumerate() {
         let Some(warn) = engine::shell_runs_value(line, &spec) else { continue };
         let said = if steps > 1 { format!("Line {}: {warn}", i + 1) } else { warn };
-        list = list.child(view().mt_1p5().test_id(&format!("cmd-shell-warn-{i}")).child(ui(said).whitespace_normal().text_xs().text_color(tokens::app("warn-text"))));
+        list = list.child(view().mt_1p5().test_id(&format!("cmd-shell-warn-{i}")).child(ui(said).whitespace_normal().text_xs().text_color(theme().color("warn-text").unwrap())));
     }
     list
 }
@@ -783,7 +783,7 @@ fn vars_view(name: &str, script: &str, devs: &[crate::device::Device]) -> View {
                 .items_center()
                 .gap_2p5()
                 .test_id(&format!("cmd-var-{x}"))
-                .child(mono(format!("{{{x}}}")).min_w(px(VAR_W)).text_xs().text_color(tokens::app("placeholder")))
+                .child(mono(format!("{{{x}}}")).min_w(px(VAR_W)).text_xs().text_color(theme().color("placeholder").unwrap()))
                 .child(ui(var_text(name, x, &vars, devs)).text_color(theme().muted_foreground)),
         );
     }
@@ -830,8 +830,8 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
         .px_2p5()
         .rounded_full()
         .border_1()
-        .border_color(if green { tokens::app("ok-edge") } else { theme().border })
-        .bg(if d.set_open { tokens::app("primary-soft") } else { theme().background })
+        .border_color(if green { theme().color("ok-edge").unwrap() } else { theme().border })
+        .bg(if d.set_open { theme().color("primary-soft").unwrap() } else { theme().background })
         .flex_row()
         .items_center()
         .gap_1p5()
@@ -847,7 +847,7 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
                 });
             }
         })
-        .child(ui(set_label).text_xs().text_color(if green { tokens::app("ok-text") } else { tokens::app("fg-2") }))
+        .child(ui(set_label).text_xs().text_color(if green { theme().color("ok-text").unwrap() } else { theme().color("fg-2").unwrap() }))
         .child(icon(ic::CHEV_DOWN, CHEV).text_color(theme().muted_foreground));
     let mut set_box = view().relative().child(set_btn);
     if d.set_open && !ro {
@@ -880,7 +880,7 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
             })
         })
         .child(icon(if result { ic::PEN } else { ic::PLAY }, size::ICON_XS).text_color(theme().muted_foreground))
-        .child(ui(if result { "Edit" } else { "Result" }).text_xs().text_color(tokens::app("fg-2")));
+        .child(ui(if result { "Edit" } else { "Result" }).text_xs().text_color(theme().color("fg-2").unwrap()));
     let run_btn = if result {
         view()
     } else {
@@ -891,7 +891,7 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
             .flex_row()
             .items_center()
             .gap_1p5()
-            .bg(if can { theme().primary } else { tokens::app("primary-off") })
+            .bg(if can { theme().primary } else { theme().color("primary-off").unwrap() })
             .cursor_pointer()
             .tooltip(tip(try_tip))
             .test_id("cmd-try")
@@ -913,7 +913,7 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
         // A bad name is said here, beside the name, in place of where it is
         // saved: in the head, so the form below does not move (ticket 24, row 1).
         .child(if d.bad.is_empty() {
-            ui(saved).text_xs().text_color(tokens::app("faint")).test_id("cmd-saved")
+            ui(saved).text_xs().text_color(theme().color("faint").unwrap()).test_id("cmd-saved")
         } else {
             let bad = format!("{} · the name stays /{}", d.bad, d.name);
             ui(bad.clone()).flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(theme().destructive).tooltip(tip(bad)).test_id("cmd-bad")
@@ -964,7 +964,7 @@ fn set_options(w: Ws, c: &TermCmd, now: Option<&CmdSet>) -> View {
         m = m.child(option(if on { "✓" } else { "" }, s.label(), sub, &format!("cmd-set-{}", s.name), move || move_into(w, &x, &f)));
     }
     let n = c.name.clone();
-    m.child(view().h(px(1.0)).mx_0p5().my_1().bg(tokens::app("line-soft"))).child(option("", "+ New Set…".to_string(), format!("give it a name; /{n} goes in it"), "cmd-set-new", move || {
+    m.child(view().h(px(1.0)).mx_0p5().my_1().bg(theme().color("line-soft").unwrap())).child(option("", "+ New Set…".to_string(), format!("give it a name; /{n} goes in it"), "cmd-set-new", move || {
         show_dock(w);
         w.cmds.add_for.set(Some(n.clone()));
         w.cmds.add_open.set(true);
@@ -982,7 +982,7 @@ fn option(mark: &'static str, label: String, sub: String, id: &str, press: impl 
         .test_id(id)
         .on_press(press)
         .child(ui(mark).w(px(size::ICON_SM)).font_weight(FontWeight::SEMIBOLD).text_color(theme().primary))
-        .child(view().flex_1().min_w(px(0.0)).child(ui(label).font_weight(FontWeight::MEDIUM)).child(ui(sub).truncate().text_xs().text_color(tokens::app("faint"))))
+        .child(view().flex_1().min_w(px(0.0)).child(ui(label).font_weight(FontWeight::MEDIUM)).child(ui(sub).truncate().text_xs().text_color(theme().color("faint").unwrap())))
 }
 
 /// ⋯: Pinned above the prompt, Shortcut…, then Make a copy (a built-in) or Delete.
@@ -1023,7 +1023,7 @@ fn note(w: Ws, d: &Draft, c: &TermCmd) -> View {
         None
     };
     match note {
-        Some((text, warn)) => view().mb_3p5().px_3().py_2().rounded_md().bg(if warn { tokens::app("warn-soft") } else { tokens::app("primary-wash") }).test_id("cmd-note").child(ui(text).whitespace_normal().text_color(if warn { tokens::app("warn-ink") } else { tokens::app("fg-2") })),
+        Some((text, warn)) => view().mb_3p5().px_3().py_2().rounded_md().bg(if warn { theme().color("warn-soft").unwrap() } else { theme().color("primary-wash").unwrap() }).test_id("cmd-note").child(ui(text).whitespace_normal().text_color(if warn { theme().color("warn-ink").unwrap() } else { theme().color("fg-2").unwrap() })),
         None => view(),
     }
 }

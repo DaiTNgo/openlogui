@@ -21,7 +21,7 @@
 //! keys of both fields ([`install`]).
 
 use nsh_base::theme;
-use crate::tokens::{Palette, app};
+use crate::tokens::Palette;
 use crate::kit::*;
 use crate::layers::{Paint, Span, hit_spans, layer, render_layers};
 use crate::space::Space;
@@ -712,7 +712,7 @@ pub fn painted_pieces(p: &Palette, s: &str, size: f32, syn: &[Span], hl: Option<
     pieces_of(s, PIECE)
         .into_iter()
         .map(|r| {
-            let t = render_layers(s, mono("").text_color(app("syn-text")), r.clone(), &[syn, &hits, &found, marks], &mut paint).text_size(px(size));
+            let t = render_layers(s, mono("").text_color(theme().color("syn-text").unwrap()), r.clone(), &[syn, &hits, &found, marks], &mut paint).text_size(px(size));
             (r, t)
         })
         .collect()

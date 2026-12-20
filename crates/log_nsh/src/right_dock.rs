@@ -1,7 +1,6 @@
 //! The right dock: full height beside the center and the status bar, one panel at a time (Filter / Highlights / Columns).
 
 use nsh_base::theme;
-use crate::tokens::app;
 use crate::kit::*;
 use crate::state::*;
 use nsh_core::prelude::*;
@@ -91,7 +90,7 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                         .mx_1p5()
                         .test_id(id)
                         .child(mono(label).flex_1().text_color(theme().foreground))
-                        .child(ui(note).text_xs().text_color(app("faint")))
+                        .child(ui(note).text_xs().text_color(theme().color("faint").unwrap()))
                 };
                 // "Show all" while a column of the format, or SOURCE, is off.
                 let show_all = (c.hidden(&fields, m) > 0).then(|| {
@@ -144,7 +143,7 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                     .relative()
                     .child(icon(p.icon(), size::ICON).text_color(move || if on() { theme().primary } else { theme().muted_foreground }))
                     // A dot while the Filter has conditions on.
-                    .child(when(move || p == Panel::Filter && fh.active(w) > 0, move || view().absolute().top_0p5().right_1().child(dynamic(move || dot(if fh.paused() { crate::tokens::app("ghost") } else { theme().primary }, ON_DOT)))))
+                    .child(when(move || p == Panel::Filter && fh.active(w) > 0, move || view().absolute().top_0p5().right_1().child(dynamic(move || dot(if fh.paused() { theme().color("ghost").unwrap() } else { theme().primary }, ON_DOT)))))
                     // A dot while a Highlight Template this Log Space left has changed and the Highlights panel does not show (no mark on the sidebar).
                     .child(when(move || p == Panel::Highlights && panel.get() != Panel::Highlights && crate::hl_ui::has_notice(w), move || view().absolute().top_0p5().right_1().test_id("hl-changed-dot").child(dot(theme().primary, ON_DOT)))),
             );
@@ -195,7 +194,7 @@ fn detected_columns(w: Ws, fmt: Memo<Vec<String>>) -> impl IntoElement {
         if keys.is_empty() {
             return v;
         }
-        v = v.child(ui("Detected").pl(px(NAME_X - sp::SM)).pt_2().pb_0p5().text_xs().text_color(app("faint")).test_id("cols-detected"));
+        v = v.child(ui("Detected").pl(px(NAME_X - sp::SM)).pt_2().pb_0p5().text_xs().text_color(theme().color("faint").unwrap()).test_id("cols-detected"));
         for key in keys {
             let k2 = key.clone();
             let on = move || w.det_cols.with(|v| v.contains(&k2));
@@ -238,10 +237,10 @@ fn head(name: &'static str, sum: impl IntoReactive<SharedString>, action: Option
         .pl_3()
         .pr_2()
         .border_b(px(1.0))
-        .border_color(app("cell-line"))
+        .border_color(theme().color("cell-line").unwrap())
         .test_id("panel-head")
         .child(ui(name).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
-        .child(ui(sum).flex_1().truncate().text_xs().text_color(app("faint")).test_id("panel-sum"));
+        .child(ui(sum).flex_1().truncate().text_xs().text_color(theme().color("faint").unwrap()).test_id("panel-sum"));
     if let Some(a) = action {
         h = h.child(a);
     }
@@ -304,7 +303,7 @@ fn scope_panel(w: Ws) -> View {
     });
     let hint = dynamic(move || {
         let text = id_of().map(|id| crate::scope_ui::hint(w, id)).unwrap_or_default();
-        ui(text).mx_3().my_1p5().text_xs().text_color(app("faint")).test_id("scope-hint")
+        ui(text).mx_3().my_1p5().text_xs().text_color(theme().color("faint").unwrap()).test_id("scope-hint")
     });
     // The conditions, one row each: its checkbox steps Show → Hide → Off, the text says which column and value.
     let rows = dynamic(move || {
@@ -588,7 +587,7 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
         let paused = fh.paused();
         box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
             .ml_1()
-            .bg(if paused { app("primary-soft") } else { no_ground().into() })
+            .bg(if paused { theme().color("primary-soft").unwrap() } else { no_ground().into() })
             .label(if paused { "Resume Filter" } else { "Pause Filter — every line goes to the Bottom View, conditions are kept" })
             .test_id("filter-pause")
             .on_press(move || fh.set_paused(!fh.paused()))
@@ -597,7 +596,7 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
     view()
         .child(head(Panel::Filter.label(), summary, Some(view().flex_row().items_center().child(clear_all).child(pause))))
         // What the Filter does and does not: only the Focus below (the Scope decides which lines are kept).
-        .child(ui(crate::scope_ui::FILTER_HINT).mx_3().mt_1p5().text_xs().text_color(app("faint")).test_id("filter-hint"))
+        .child(ui(crate::scope_ui::FILTER_HINT).mx_3().mt_1p5().text_xs().text_color(theme().color("faint").unwrap()).test_id("filter-hint"))
         .child(
             view()
                 .mt_1()
@@ -610,7 +609,7 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
                 .pr_2()
                 .child(ui("Time").w(px(TIME_LABEL_W)).text_xs().text_color(theme().foreground))
                 .child(time_field("from", time_from, "time-from"))
-                .child(ui("–").text_color(app("ghost")))
+                .child(ui("–").text_color(theme().color("ghost").unwrap()))
                 .child(time_field("to", time_to, "time-to"))
                 // × while From or To has something: empties both, with an Undo.
                 // Empty, its room stays, so the fields keep their width while typing.
@@ -663,7 +662,7 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
                         .gap_2()
                         .px_2p5()
                         .test_id(&format!("fpick-{key}"))
-                        .child(mono(c.name.clone()).flex_1().text_color(if c.overflow { app("ghost") } else { theme().foreground }));
+                        .child(mono(c.name.clone()).flex_1().text_color(if c.overflow { theme().color("ghost").unwrap() } else { theme().foreground }));
                     if c.overflow {
                         const WHY: &str = "Too many values to filter (at most 1000). Search for it instead.";
                         // Not added: says why, in the tooltip and when picked.
@@ -817,7 +816,7 @@ fn column_row(w: Ws, key: String) -> View {
             })
             .child(toggle);
         if open {
-            row = row.border_b(px(1.0)).border_color(app("cell-line"));
+            row = row.border_b(px(1.0)).border_color(theme().color("cell-line").unwrap());
         }
         row.child(
             inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
@@ -991,7 +990,7 @@ fn highlights(w: Ws) -> View {
         .child(dynamic(move || {
             let rules = fh.rules.get();
             if rules.is_empty() {
-                return view().pt_2p5().px(px(HINT_X)).child(text("A Highlight Rule paints every row that matches it.").font_family(SANS).text_xs().text_color(app("hint")));
+                return view().pt_2p5().px(px(HINT_X)).child(text("A Highlight Rule paints every row that matches it.").font_family(SANS).text_xs().text_color(theme().color("hint").unwrap()));
             }
             // Built again when a rule starts or ends being edited or recolored,
             // not while its field is typed in.
@@ -1022,7 +1021,7 @@ fn highlights(w: Ws) -> View {
             if hs.is_empty() {
                 return list;
             }
-            list = list.child(ui("Text Highlights  H").pl_3p5().pt_2p5().pb_0p5().text_xs().text_color(app("faint")).test_id("hl-texts"));
+            list = list.child(ui("Text Highlights  H").pl_3p5().pt_2p5().pb_0p5().text_xs().text_color(theme().color("faint").unwrap()).test_id("hl-texts"));
             let off = w.marks.hl_off.get();
             for h in hs {
                 let key = h.key();
@@ -1070,7 +1069,7 @@ fn new_rule(w: Ws) -> View {
                 .cursor_pointer()
                 .bg(rgb(c))
                 .border_2()
-                .border_color(move || if fh.new_color.get() == c { app("fg-2") } else { theme().background })
+                .border_color(move || if fh.new_color.get() == c { theme().color("fg-2").unwrap() } else { theme().background })
                 .test_id(&format!("hl-color-{i}"))
                 .on_press(move || fh.new_color.set(c)),
         );
@@ -1159,7 +1158,7 @@ fn rule_row(w: Ws, r: Rule, editing: bool) -> View {
         .test_id(&format!("hl-grip-{id}"))
         .drag_value(DragValue::new(RuleDrag(id)))
         .drag_preview(rule_preview(r.color, r.text.clone()))
-        .child(icon(ic::GRIP, size::ICON_XS).text_color(move || if fh.hover.get() == Some(id) { app("faint") } else { app("faint").opacity(0.0) }));
+        .child(icon(ic::GRIP, size::ICON_XS).text_color(move || if fh.hover.get() == Some(id) { theme().color("faint").unwrap() } else { theme().color("faint").unwrap().opacity(0.0) }));
     let swatch = view()
         .w(px(size::ICON_SM))
         .h(px(size::ICON_SM))
@@ -1288,7 +1287,7 @@ fn rule_row(w: Ws, r: Rule, editing: bool) -> View {
                 .label(if pinned { "Unpin from the ruler" } else { "Pin to the ruler: its rows show on the overview ruler" })
                 .test_id(&format!("hl-pin-{id}"))
                 .on_press(move || fh.pin_rule(w, id))
-                .child(icon(ic::PIN, size::ICON_XS).text_color(if pinned { theme().primary } else { app("faint") })),
+                .child(icon(ic::PIN, size::ICON_XS).text_color(if pinned { theme().primary } else { theme().color("faint").unwrap() })),
         )
         .child(
             inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
@@ -1347,7 +1346,7 @@ fn recolor_row(w: Ws, id: u64) -> View {
                 .cursor_pointer()
                 .bg(rgb(c))
                 .border_2()
-                .border_color(if now == Some(c) { app("fg-2") } else { theme().background })
+                .border_color(if now == Some(c) { theme().color("fg-2").unwrap() } else { theme().background })
                 .test_id(&format!("hl-recolor-{id}-{i}"))
                 .on_press(move || fh.set_rule_color(w, id, c)),
         );
@@ -1366,7 +1365,7 @@ pub fn filter_chip(w: Ws) -> AnyElement {
         }
         let desc = fh.describe(w);
         let paused = fh.paused();
-        let c = if paused { app("faint") } else { theme().primary };
+        let c = if paused { theme().color("faint").unwrap() } else { theme().primary };
         row_btn()
             .gap_1p5()
             .ml_2p5()

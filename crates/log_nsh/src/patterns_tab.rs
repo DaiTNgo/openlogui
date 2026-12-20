@@ -284,7 +284,7 @@ fn level_color(level: Option<log_core::model::LogLevel>) -> AdaptiveColor {
     use log_core::model::LogLevel::*;
     match level {
         Some(Error | Fatal) => theme().destructive,
-        Some(Warn) => tokens::app("warn"),
+        Some(Warn) => theme().color("warn").unwrap(),
         _ => theme().muted_foreground,
     }
 }
@@ -757,7 +757,7 @@ fn hidden_section(w: Ws) -> View {
         }
         let shown = open.get();
         let head = text_btn(format!("{} Hidden by the Scope ({})", if shown { "▾" } else { "▸" }, patterns.len()), "patterns-hidden", move || open.update(|o| *o = !*o));
-        let mut col = view().flex_col().border_t(px(1.0)).border_color(tokens::app("line-soft")).px_2().py_1().child(head);
+        let mut col = view().flex_col().border_t(px(1.0)).border_color(theme().color("line-soft").unwrap()).px_2().py_1().child(head);
         if shown {
             for (i, p) in patterns.into_iter().enumerate() {
                 let (text, again) = (p.text(), p.clone());
@@ -872,14 +872,14 @@ fn values_panel(w: Ws, tab: Tab) -> View {
             .px_2()
             .h(px(size::ROW_H))
             .child(ui("Values behind ∅").text_xs().text_color(theme().muted_foreground))
-            .child(mono(v.text.clone()).flex_1().min_w(px(0.0)).text_xs().text_color(tokens::app("faint")))
+            .child(mono(v.text.clone()).flex_1().min_w(px(0.0)).text_xs().text_color(theme().color("faint").unwrap()))
             .child(close);
         let mut body = view().flex_col().px_2().pb_1p5().gap_1();
         match &v.values {
-            None => body = body.child(ui("Reading the lines…").text_color(tokens::app("faint")).test_id("patterns-values-reading")),
+            None => body = body.child(ui("Reading the lines…").text_color(theme().color("faint").unwrap()).test_id("patterns-values-reading")),
             Some(vals) => {
                 if vals.slots.is_empty() {
-                    body = body.child(ui("This pattern has no ∅: every line says the same.").text_color(tokens::app("faint")));
+                    body = body.child(ui("This pattern has no ∅: every line says the same.").text_color(theme().color("faint").unwrap()));
                 }
                 for (n, slot) in vals.slots.iter().enumerate() {
                     let asked = v.slot == Some(n);
@@ -919,22 +919,22 @@ fn values_panel(w: Ws, tab: Tab) -> View {
                                     let _ = popup_menu_at(items, e.page_position);
                                 })
                                 .child(mono(val.text.clone()).text_xs())
-                                .child(mono(format!("· {} · {}%", grouped(val.count), pct)).text_xs().text_color(tokens::app("faint"))),
+                                .child(mono(format!("· {} · {}%", grouped(val.count), pct)).text_xs().text_color(theme().color("faint").unwrap())),
                         );
                     }
                     if slot.more > 0 {
-                        col = col.child(ui(format!("+{} more values", grouped(slot.more))).text_xs().text_color(tokens::app("faint")));
+                        col = col.child(ui(format!("+{} more values", grouped(slot.more))).text_xs().text_color(theme().color("faint").unwrap()));
                     }
                     body = body.child(col);
                 }
                 if vals.read < vals.of {
                     body = body.child(
-                        ui(format!("from the first {} of {} lines", grouped(vals.read), grouped(vals.of))).text_xs().text_color(tokens::app("faint")),
+                        ui(format!("from the first {} of {} lines", grouped(vals.read), grouped(vals.of))).text_xs().text_color(theme().color("faint").unwrap()),
                     );
                 }
             }
         }
-        view().flex_none().h(px(200.0)).flex_col().border_t(px(1.0)).border_color(tokens::app("line-soft")).test_id("patterns-values").child(head).child(scroll().flex_1().min_h(px(0.0)).child(body))
+        view().flex_none().h(px(200.0)).flex_col().border_t(px(1.0)).border_color(theme().color("line-soft").unwrap()).test_id("patterns-values").child(head).child(scroll().flex_1().min_h(px(0.0)).child(body))
     }))
 }
 
@@ -999,7 +999,7 @@ fn head(w: Ws, tab: Tab) -> View {
         let Some(s) = s else { return view() };
         let msg = if s.capped { Some(format!("Stopped at {} patterns: this log has too many distinct messages", grouped(MAX_PATTERNS))) } else { s.notice.map(str::to_string) };
         match msg {
-            Some(m) => view().px_2().pb_1().child(ui(m).text_xs().text_color(tokens::app("faint")).test_id("patterns-notice")),
+            Some(m) => view().px_2().pb_1().child(ui(m).text_xs().text_color(theme().color("faint").unwrap()).test_id("patterns-notice")),
             None => view(),
         }
     });
@@ -1089,7 +1089,7 @@ fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Memo<Rc<Vec<u
         .gap_1p5()
         .px_2()
         .border_b(px(1.0))
-        .border_color(tokens::app("line-soft"))
+        .border_color(theme().color("line-soft").unwrap())
         .child(sort_title(tab, "Count", Some(Sort::Count), COUNT_W, "patterns-sort-count"))
         .child(sort_title(tab, "Level", Some(Sort::Level), LEVEL_W, "patterns-sort-level"))
         .child(view().flex_1().min_w(px(160.0)).child(ui("Pattern").text_xs().text_color(theme().muted_foreground)))
@@ -1122,7 +1122,7 @@ fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Memo<Rc<Vec<u
         } else {
             "No pattern in the counted lines."
         };
-        view().p_2p5().child(ui(text).text_color(tokens::app("faint")).test_id("patterns-empty"))
+        view().p_2p5().child(ui(text).text_color(theme().color("faint").unwrap()).test_id("patterns-empty"))
     }))
     .flex_1()
     .min_h(px(0.0));
@@ -1135,7 +1135,7 @@ fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Memo<Rc<Vec<u
                 .px_2()
                 .h(px(size::BADGE_H))
                 .rounded_md()
-                .bg(tokens::app("primary-soft"))
+                .bg(theme().color("primary-soft").unwrap())
                 .on_press(move || resort(tab, fresh))
                 .child(ui("Re-sort").text_xs().text_color(theme().primary)),
         )
@@ -1226,7 +1226,7 @@ fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool) -> View {
         .gap_1()
         .items_center()
         .child(mono(grouped(it.counted.count)).text_xs())
-        .child(mono(share(it.counted.count, total)).text_xs().text_color(tokens::app("faint")));
+        .child(mono(share(it.counted.count, total)).text_xs().text_color(theme().color("faint").unwrap()));
     let place = dynamic(move || match chosen().then(|| place_text(w, tab, id)).flatten() {
         Some(t) => view().flex_none().child(mono(t).text_xs().text_color(theme().primary)),
         None => view(),
@@ -1256,7 +1256,7 @@ fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool) -> View {
                 .gap_1p5()
                 .child(chip_text(&it.text, i, move |k| open_values_at(w, tab, id, Some(k))))
                 .child(when(move || new, move || {
-                    ui("New").flex_none().px_1p5().rounded_md().bg(tokens::app("primary-soft")).text_xs().text_color(theme().primary).test_id(&format!("patterns-new-{i}"))
+                    ui("New").flex_none().px_1p5().rounded_md().bg(theme().color("primary-soft").unwrap()).text_xs().text_color(theme().primary).test_id(&format!("patterns-new-{i}"))
                 }))
                 .child(place),
         )

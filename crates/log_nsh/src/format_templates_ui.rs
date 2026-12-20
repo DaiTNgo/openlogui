@@ -156,7 +156,7 @@ pub(crate) fn entry(w: Ws, key: FormatKey, name: String, head: View) -> View {
         .py_3()
         .px_2()
         .border_t(px(1.0))
-        .border_color(tokens::app("line-soft"))
+        .border_color(theme().color("line-soft").unwrap())
         .rounded_md()
         .bg(move || soft_ground(focused()))
         .test_id(&format!("format-entry-{}", key.as_str()))
@@ -181,14 +181,14 @@ fn section(w: Ws, key: FormatKey, format_name: String) -> View {
                 .gap_2()
                 .mb_1p5()
                 .child(cap("Highlight Templates"))
-                .child(ui(if list.is_empty() { "none".to_string() } else { plural(list.len(), "template") }).text_xs().text_color(tokens::app("faint"))),
+                .child(ui(if list.is_empty() { "none".to_string() } else { plural(list.len(), "template") }).text_xs().text_color(theme().color("faint").unwrap())),
         );
         if list.is_empty() {
             return col.child(
                 ui("No Highlight Templates yet. To make one, open a Log Space that reads with this format, change its Highlights and choose “Save as new template…” in the Highlights section.")
                     .whitespace_normal()
                     .text_xs()
-                    .text_color(tokens::app("hint"))
+                    .text_color(theme().color("hint").unwrap())
                     .test_id(&format!("templates-none-{}", key.as_str())),
             );
         }
@@ -200,7 +200,7 @@ fn section(w: Ws, key: FormatKey, format_name: String) -> View {
                 .whitespace_normal()
                 .mt_2()
                 .text_xs()
-                .text_color(tokens::app("faint"))
+                .text_color(theme().color("faint").unwrap())
                 .test_id(&format!("templates-note-{}", key.as_str())),
         )
     }))
@@ -239,7 +239,7 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
                     .px_2()
                     .rounded_md()
                     .border_1()
-                    .border_color(tokens::app("primary-border"))
+                    .border_color(theme().color("primary-border").unwrap())
                     .font_family(SANS)
                     .text_xs()
                     .label("Highlight Template name")
@@ -252,7 +252,7 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
             } else {
                 let mut line = row_btn().gap_2().min_w(px(0.0)).child(ui(name.clone()).font_weight(FontWeight::MEDIUM).test_id(&format!("tpl-name-{id}")));
                 if is_default {
-                    line = line.child(chip("★ default", tokens::app("ok-text"), tokens::app("ok-soft")).test_id(&format!("tpl-star-chip-{id}")));
+                    line = line.child(chip("★ default", theme().color("ok-text").unwrap(), theme().color("ok-soft").unwrap()).test_id(&format!("tpl-star-chip-{id}")));
                 }
                 line.on_press(toggle).into_element()
             }
@@ -288,7 +288,7 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
             }
             let mut list = view().pl(px(RULES_INDENT)).pt_1().pb_1p5().gap_0p5().test_id(&format!("tpl-rules-{id}"));
             if rules.is_empty() {
-                return list.child(ui("No rules.").text_xs().text_color(tokens::app("faint")));
+                return list.child(ui("No rules.").text_xs().text_color(theme().color("faint").unwrap()));
             }
             for r in &rules {
                 list = list.child(
@@ -328,7 +328,7 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
                         .child(dynamic(move || icon(if is_open() { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_SM).text_color(theme().muted_foreground))),
                 )
                 .child(view().flex_row().items_center().flex_1().min_w(px(0.0)).child(name_part))
-                .child(ui(summary).text_xs().text_color(tokens::app("hint")).test_id(&format!("tpl-summary-{id}")))
+                .child(ui(summary).text_xs().text_color(theme().color("hint").unwrap()).test_id(&format!("tpl-summary-{id}")))
                 .child(buttons),
         )
         .child(err)

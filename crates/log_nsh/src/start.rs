@@ -5,7 +5,6 @@
 //! files (see `lib.rs`); the page only says so.
 
 use nsh_base::theme;
-use crate::tokens::app;
 use crate::kit::*;
 use crate::palette_ui::key_label;
 use crate::state::*;
@@ -26,7 +25,7 @@ const TERMINAL: &str = "M3 4.5l3 3.5-3 3.5 M8 11.5h5";
 
 /// A key hint (`⌘O`): plain faint text, no box.
 fn kbd(k: String) -> View {
-    view().child(mono(k).text_xs().text_color(app("faint")))
+    view().child(mono(k).text_xs().text_color(theme().color("faint").unwrap()))
 }
 
 /// A section: its heading in capitals, a thin line to the edge, then its rows.
@@ -37,7 +36,7 @@ fn section(title: &'static str, rows: Vec<View>) -> View {
         .gap_3()
         .px_3()
         .pb_1p5()
-        .child(ui(title).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(app("faint")))
+        .child(ui(title).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().color("faint").unwrap()))
         .child(view().flex_1().h(px(1.0)).bg(theme().border));
     rows.into_iter().fold(view().child(heading), |v, r| v.child(r))
 }
@@ -53,10 +52,10 @@ fn entry(glyph: &'static str, name: &'static str, hint: Option<&'static str>, ke
         .label(name)
         .test_id(id)
         .on_press(press)
-        .child(icon(glyph, size::ICON_LG).text_color(app("fg-2")))
+        .child(icon(glyph, size::ICON_LG).text_color(theme().color("fg-2").unwrap()))
         .child(ui(name).text_sm().text_color(theme().foreground));
     row = match hint {
-        Some(h) => row.child(view().flex_1().min_w(px(0.0)).child(ui(h).truncate().text_xs().text_color(app("faint")))),
+        Some(h) => row.child(view().flex_1().min_w(px(0.0)).child(ui(h).truncate().text_xs().text_color(theme().color("faint").unwrap()))),
         None => row.child(view().flex_1()),
     };
     if let Some(k) = key {
@@ -93,7 +92,7 @@ pub fn start_page(w: Ws) -> View {
                 .px_3()
                 .pt_1p5()
                 .child(ui("Drop log files or a folder anywhere in this window").text_xs().text_color(theme().muted_foreground))
-                .child(ui(".log, .txt, .gz and .zip · files are read where they are, never changed").text_xs().text_color(app("faint"))),
+                .child(ui(".log, .txt, .gz and .zip · files are read where they are, never changed").text_xs().text_color(theme().color("faint").unwrap())),
         ],
     );
     let servers = section(

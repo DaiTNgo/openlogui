@@ -8,9 +8,12 @@
 //!   `border`, ...), a lowercase kebab-case app name for the rest (`primary-soft`,
 //!   `syn-key`, `lv-error`, `ansi-0`).
 //! - [`apply`] (engine thread) is `set_tokens(to_tokens(..))`.
-//! - Engine-thread reads, in nsh's own syntax (they subscribe): `nsh_base::theme().muted_foreground`
+//! - Engine-thread reads, in nsh's own syntax and no wrapper (they subscribe): `nsh_base::theme().muted_foreground`
 //!   for a shadcn name (the typed `AdaptiveColor` fields, `theme().selection()` for the selection),
-//!   [`app`]`("primary-soft")` / [`app_n`]`("field-bg", i)` for the app's own. An `AdaptiveColor` goes
+//!   `theme().color("primary-soft").unwrap()` for the app's own and `theme().color(&format!("field-bg-{i}")).unwrap()`
+//!   for an indexed one. A name no Theme sets panics at the read; a typo is also caught by the test
+//!   `every_color_literal_in_src_is_a_token` (it scans `src/**/*.rs` for each literal given to `.color(..)`
+//!   and checks it is in [`all_names`]). An `AdaptiveColor` goes
 //!   straight into `.bg(..)`, `.text_color(..)`, `.border_color(..)` and flips light/dark natively.
 //! - Off the engine thread (`spawn_blocking`, the Lit terminal emulator `ansi.rs`, `file` syntax
 //!   colors, `grid` cell colors, `mcp/*`, tests with no engine) `theme()` and `tokens()` panic, so
@@ -20,7 +23,7 @@
 //!   plus the flag), so a new Theme or appearance drops it. Engine-free tests build one with
 //!   [`Palette::of`] / [`Palette::of_pair`].
 //!
-//! A name missing from the tokens fails loudly: a `debug_assert` failure in debug builds and
+//! A name missing from a [`Palette`] fails loudly: a `debug_assert` failure in debug builds and
 //! magenta (`0xFF00FF`) in release.
 
 use log_core::zed_theme::Tokens as Zed;
@@ -149,30 +152,6 @@ pub fn apply(light: &Zed, dark: &Zed) {
 pub fn track() {
     let _ = tokens();
     let _ = nsh_core::element::dark();
-}
-
-/// An app token (not a shadcn field of `theme()`) by name: `tokens::app("primary-soft")`. The
-/// `AdaptiveColor` goes straight into `.bg(..)`, `.text_color(..)`, `.border_color(..)` and flips
-/// light/dark natively. Engine thread only and subscribes, like `nsh_base::theme()`. A shadcn name
-/// is `theme().<field>` instead (`muted-foreground` is `theme().muted_foreground`).
-///
-/// A name missing from the Theme is a `debug_assert` failure in debug builds and magenta in release.
-/// Before the first Theme has landed (`set_tokens` is an action: the first build of the window can
-/// run before it) every read is magenta and quiet: the window root rebuilds when the Tokens arrive.
-pub fn app(name: &str) -> AdaptiveColor {
-    let theme = nsh_base::theme();
-    theme.color(name).unwrap_or_else(|| {
-        debug_assert!(theme.color(PROBE).is_none(), "no color token {name:?} (a name no Theme sets)");
-        AdaptiveColor::rgb(0xFF00FF, 0xFF00FF)
-    })
-}
-
-/// A token every Theme sets and no default Tokens has: whether a Theme has been applied yet.
-const PROBE: &str = "syn-text";
-
-/// [`app`] of an indexed name: `app_n("field-bg", 3)` is `field-bg-3` (`ansi`, `ansi-bg`, `field-bg`, `field-fg`).
-pub fn app_n(name: &str, i: usize) -> AdaptiveColor {
-    app(&format!("{name}-{i}"))
 }
 
 /// How many fields the Log Format editor colors (`FIELD_BG`, `FIELD_FG`), in template order.
@@ -307,7 +286,7 @@ mod tests {
     use super::*;
 
     /// Every name a read looks up exists in what `to_tokens` sets: the first name of each field
-    /// (`tokens::app(..)` for the app's own, `theme().x` for shadcn's) and every shadcn name `theme()` has a field for.
+    /// (`theme().color("..")` for the app's own, `theme().x` for shadcn's) and every shadcn name `theme()` has a field for.
     #[test]
     fn every_name_a_read_uses_is_set() {
         let all = all_names();
@@ -318,7 +297,7 @@ mod tests {
         for n in SHADCN {
             assert!(all.iter().any(|a| a == n), "shadcn name {n:?} is not set by to_tokens");
         }
-        // The indexed names `app_n` builds.
+        // The indexed names `theme().color(&format!("field-bg-{i}"))` builds.
         for i in 0..FIELDS {
             for p in ["field-bg", "field-fg"] {
                 assert!(all.contains(&format!("{p}-{i}")));
@@ -342,5 +321,46 @@ mod tests {
         let p = Palette::of(l);
         assert_eq!(p.bg(), l.BG);
         assert_eq!(p.ansi(1), l.ANSI[1]);
+    }
+
+    /// A typo in a color name read through `theme().color("..")` would panic only when that code runs:
+    /// every string literal given to `.color(..)` in `src` is a token `to_tokens` sets (and so is the
+    /// prefix of every `.color(&format!("prefix-{..}"))`).
+    #[test]
+    fn every_color_literal_in_src_is_a_token() {
+        fn files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for e in std::fs::read_dir(dir).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    files(&p, out);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    out.push(p);
+                }
+            }
+        }
+        let mut all_files = Vec::new();
+        files(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut all_files);
+        let all = all_names();
+        let (mut seen, mut bad) = (0, Vec::new());
+        for f in all_files.into_iter().filter(|f| !f.ends_with("tokens.rs")) {
+            let text = std::fs::read_to_string(&f).unwrap();
+            for (at, _) in text.match_indices(".color(") {
+                let rest = &text[at + ".color(".len()..];
+                let (lit, indexed) = if let Some(r) = rest.strip_prefix("&format!(\"") {
+                    (r.split('"').next().unwrap_or(""), true)
+                } else if let Some(r) = rest.strip_prefix('"') {
+                    (r.split('"').next().unwrap_or(""), false)
+                } else {
+                    continue;
+                };
+                seen += 1;
+                let name = if indexed { lit.split("-{").next().unwrap_or("").to_string() + "-0" } else { lit.to_string() };
+                if !all.contains(&name) {
+                    bad.push(format!("{}: {lit:?}", f.display()));
+                }
+            }
+        }
+        assert!(seen > 100, "the scan found only {seen} color literals: did the pattern change?");
+        assert!(bad.is_empty(), "not tokens: {bad:?}");
     }
 }

@@ -411,7 +411,7 @@ fn off(w: Ws, name: String) -> View {
         text("Not connected. The tabs of the browser show once it is. Start Chrome or Edge with a remote debugging port, or press Open a browser in Settings.")
             .font_family(SANS)
             .text_xs()
-            .text_color(tokens::app("fg-2")),
+            .text_color(theme().color("fg-2").unwrap()),
     );
     if !error.is_empty() {
         c = c.child(text(format!("Last try: {error}")).font_family(SANS).text_xs().text_color(theme().destructive).test_id("dev-error"));
@@ -465,7 +465,7 @@ fn connected(w: Ws, name: String) -> View {
             .child(icon(super::dock::kind_icon(Kind::Browser), size::ICON_LG).text_color(theme().muted_foreground))
             .child(ui(format!("{n} · {}", if b.version.is_empty() { "Browser".to_string() } else { browser_name(&b.version) })).font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground).test_id("dev-browser-name"))
             .child(spacer())
-            .child(mono(format!("{address} · {}, {}", plural(counts.0, "tab"), plural(counts.1, "worker"))).text_xs().text_color(tokens::app("faint")).test_id("dev-browser-counts"))
+            .child(mono(format!("{address} · {}, {}", plural(counts.0, "tab"), plural(counts.1, "worker"))).text_xs().text_color(theme().color("faint").unwrap()).test_id("dev-browser-counts"))
     });
 
     // Lost: the list stays, and a line says so.
@@ -481,11 +481,11 @@ fn connected(w: Ws, name: String) -> View {
             .px_3()
             .py_2()
             .rounded_md()
-            .bg(tokens::app("warn-soft"))
+            .bg(theme().color("warn-soft").unwrap())
             .border_1()
-            .border_color(tokens::app("warn-edge"))
+            .border_color(theme().color("warn-edge").unwrap())
             .test_id("dev-browser-lost")
-            .child(ui(format!("Connection lost at {at} — retrying. The list shows what was open then.")).truncate().text_xs().text_color(tokens::app("warn-text")))
+            .child(ui(format!("Connection lost at {at} — retrying. The list shows what was open then.")).truncate().text_xs().text_color(theme().color("warn-text").unwrap()))
     });
 
     // The tabs, then the workers.
@@ -501,7 +501,7 @@ fn connected(w: Ws, name: String) -> View {
         let mut v = view().pb_1p5().opacity(if conn == Conn::Lost { alpha::DIM } else { 1.0 }).test_id("dev-browser-tabs");
         v = v.child(cap("TABS").px(px(LIST_PAD_X)).py_1p5());
         if pages.is_empty() {
-            v = v.child(text("No tab is open in the browser.").font_family(SANS).text_xs().text_color(tokens::app("faint")).px(px(LIST_PAD_X)).py_1p5().test_id("dev-browser-no-tabs"));
+            v = v.child(text("No tab is open in the browser.").font_family(SANS).text_xs().text_color(theme().color("faint").unwrap()).px(px(LIST_PAD_X)).py_1p5().test_id("dev-browser-no-tabs"));
         }
         for r in &pages {
             v = v.child(tab_row(w, &n, r));
@@ -551,7 +551,7 @@ fn connected(w: Ws, name: String) -> View {
         };
         let ticked = tabs.iter().filter(|t| b.ticks.contains(&t.target_id)).count();
         let (said, bad) = foot_text(ticked, &pattern, matching);
-        view().min_w(px(0.0)).test_id("dev-browser-selection").child(ui(said).truncate().text_xs().text_color(if bad { theme().destructive } else { tokens::app("hint") }))
+        view().min_w(px(0.0)).test_id("dev-browser-selection").child(ui(said).truncate().text_xs().text_color(if bad { theme().destructive } else { theme().color("hint").unwrap() }))
     });
     // Which Log Space: a new one named after the Device, or one of this Device's that is open.
     let n = name.clone();
@@ -576,7 +576,7 @@ fn connected(w: Ws, name: String) -> View {
                     .label(label.clone())
                     .test_id(&test)
                     .on_press(move || devs.update(&n, |rt| rt.browser.into = id))
-                    .child(ui(label).text_xs().text_color(if on { theme().primary } else { tokens::app("fg-2") })),
+                    .child(ui(label).text_xs().text_color(if on { theme().primary } else { theme().color("fg-2").unwrap() })),
             );
         }
         chips
@@ -611,7 +611,7 @@ fn tab_row(w: Ws, name: &str, r: &Row) -> View {
         TabKind::ServiceWorker => "Service worker · ",
         TabKind::SharedWorker => "Shared worker · ",
     };
-    let mut sub = view().flex_row().items_center().gap_1p5().child(mono(format!("{kind}{}", r.url)).flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(tokens::app("faint")));
+    let mut sub = view().flex_row().items_center().gap_1p5().child(mono(format!("{kind}{}", r.url)).flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(theme().color("faint").unwrap()));
     if r.matches {
         sub = sub.child(ui("matches").flex_none().text_xs().text_color(theme().primary));
     }
@@ -619,7 +619,7 @@ fn tab_row(w: Ws, name: &str, r: &Row) -> View {
         .gap_2()
         .px(px(LIST_PAD_X))
         .py(px(ROW_PY))
-        .bg(if r.ticked { tokens::app("primary-wash") } else { theme().background })
+        .bg(if r.ticked { theme().color("primary-wash").unwrap() } else { theme().background })
         .label(format!("Tick {} to read it", r.title))
         .test_id(&format!("dev-tab-{}", r.target_id))
         .on_press(move || {
@@ -696,7 +696,7 @@ impl Note {
     pub fn color(&self) -> AdaptiveColor {
         match self.token() {
             "destructive" => theme().destructive,
-            name => tokens::app(name),
+            name => theme().color(name).unwrap(),
         }
     }
 }

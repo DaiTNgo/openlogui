@@ -989,7 +989,7 @@ pub fn format_page(w: Ws, page: String) -> View {
         move || draft(w, &p).unwrap_or_else(|| d0.clone())
     };
     let crumb = |t: &'static str, id: &'static str| {
-        view().cursor_pointer().test_id(id).on_press(move || crate::settings::open(w, SetPage::Formats)).child(ui(t).text_xs().text_color(tokens::app("hint")))
+        view().cursor_pointer().test_id(id).on_press(move || crate::settings::open(w, SetPage::Formats)).child(ui(t).text_xs().text_color(theme().color("hint").unwrap()))
     };
     let g1 = get.clone();
     let g2 = get.clone();
@@ -1009,11 +1009,11 @@ pub fn format_page(w: Ws, page: String) -> View {
         .pl_3p5()
         .pr_2p5()
         .border_b(px(1.0))
-        .border_color(tokens::app("line-soft"))
+        .border_color(theme().color("line-soft").unwrap())
         .child(crumb("Settings", "crumb-settings"))
-        .child(ui("›").text_color(tokens::app("ghost")))
+        .child(ui("›").text_color(theme().color("ghost").unwrap()))
         .child(crumb("Log Formats", "crumb-formats"))
-        .child(ui("›").text_color(tokens::app("ghost")))
+        .child(ui("›").text_color(theme().color("ghost").unwrap()))
         .child(ui(move || SharedString::from(g1().name)).text_xs())
         .child(spacer())
         .child(dynamic(move || {
@@ -1022,9 +1022,9 @@ pub fn format_page(w: Ws, page: String) -> View {
             let (t, c) = if compile_template(&d.template).is_err() {
                 ("Fix the template to save".to_string(), theme().destructive)
             } else if d.dirty() {
-                ("Preview only — the open files still use the saved template".to_string(), tokens::app("warn-text"))
+                ("Preview only — the open files still use the saved template".to_string(), theme().color("warn-text").unwrap())
             } else {
-                (format!("Saved · used by {}", plural(n, "open file")), tokens::app("ok-text"))
+                (format!("Saved · used by {}", plural(n, "open file")), theme().color("ok-text").unwrap())
             };
             let note = w.fmt.note.get();
             let mut v = view().flex_row().items_center().gap_1p5();
@@ -1053,7 +1053,7 @@ pub fn format_page(w: Ws, page: String) -> View {
                         .cursor_pointer()
                         .test_id("format-revert")
                         .on_press(move || revert(w, &pr))
-                        .child(ui("Revert").text_xs().text_color(tokens::app("fg-2"))),
+                        .child(ui("Revert").text_xs().text_color(theme().color("fg-2").unwrap())),
                 )
                 .child(
                     view()
@@ -1064,7 +1064,7 @@ pub fn format_page(w: Ws, page: String) -> View {
                         .flex_row()
                         .items_center()
                         .justify_center()
-                        .bg(if ok { theme().primary } else { tokens::app("primary-off") })
+                        .bg(if ok { theme().primary } else { theme().color("primary-off").unwrap() })
                         .cursor_pointer()
                         .test_id("format-save")
                         .on_press(move || {
@@ -1101,19 +1101,19 @@ pub fn format_page(w: Ws, page: String) -> View {
             .gap_2p5()
             .px_3p5()
             .py_2()
-            .bg(tokens::app("warn-soft"))
+            .bg(theme().color("warn-soft").unwrap())
             .border_b(px(1.0))
-            .border_color(tokens::app("warn-edge"))
+            .border_color(theme().color("warn-edge").unwrap())
             .label("Unsaved changes")
             .test_id("format-ask")
-            .child(ui(format!("{name} has changes that are not saved.{reads}")).text_color(tokens::app("warn-ink")))
+            .child(ui(format!("{name} has changes that are not saved.{reads}")).text_color(theme().color("warn-ink").unwrap()))
             .child(spacer())
-            .child(btn("Cancel", "ask-cancel", tokens::app("fg-2"), theme().background).on_press(move || {
+            .child(btn("Cancel", "ask-cancel", theme().color("fg-2").unwrap(), theme().background).on_press(move || {
                 let _ = &pc;
                 w.fmt.ask.set(None)
             }))
             .child(btn("Discard", "ask-discard", theme().destructive, theme().background).on_press(move || close_now(w, &pd)))
-            .child(btn("Save", "ask-save", theme().background, if can { theme().primary } else { tokens::app("primary-off") }).on_press(move || {
+            .child(btn("Save", "ask-save", theme().background, if can { theme().primary } else { theme().color("primary-off").unwrap() }).on_press(move || {
                 if can && save(w, &ps) {
                     let name = draft(w, &ps).map(|d| d.page).unwrap_or(ps.clone());
                     close_now(w, &name);
@@ -1168,17 +1168,17 @@ fn origin_note(w: Ws, page: String) -> View {
             .gap_2p5()
             .px_3p5()
             .py_1p5()
-            .bg(tokens::app("primary-soft"))
+            .bg(theme().color("primary-soft").unwrap())
             .border_b(px(1.0))
-            .border_color(tokens::app("line-soft"))
+            .border_color(theme().color("line-soft").unwrap())
             .test_id("format-origin")
-            .child(ui(text).text_xs().text_color(tokens::app("fg-2")).test_id("format-origin-text"))
+            .child(ui(text).text_xs().text_color(theme().color("fg-2").unwrap()).test_id("format-origin-text"))
             .child(action)
     }))
 }
 
 fn label_input(label: &'static str, field: nsh_core::element::Input) -> View {
-    view().gap_1().child(ui(label).text_xs().text_color(tokens::app("hint"))).child(field)
+    view().gap_1().child(ui(label).text_xs().text_color(theme().color("hint").unwrap())).child(field)
 }
 
 fn field_box() -> nsh_core::element::Input {
@@ -1221,17 +1221,17 @@ fn main(w: Ws, page: String, get: impl Fn() -> Draft + Clone + 'static) -> View 
                     )
                     .flex_1(),
                 )
-                .child(view().gap_1().child(ui("Used by").text_xs().text_color(tokens::app("hint"))).child(dynamic(move || {
+                .child(view().gap_1().child(ui("Used by").text_xs().text_color(theme().color("hint").unwrap())).child(dynamic(move || {
                     let u = users_now.get();
                     let mut v = view().h(px(CTRL_H)).flex_row().items_center().gap_1p5();
                     if u.is_empty() {
-                        return v.child(ui("no open file").text_xs().text_color(tokens::app("faint")));
+                        return v.child(ui("no open file").text_xs().text_color(theme().color("faint").unwrap()));
                     }
                     let files: usize = u.iter().map(|x| x.1).sum();
                     for (name, _) in u {
-                        v = v.child(view().px_2().py_0p5().rounded_md().bg(tokens::app("ok-soft")).child(ui(name).text_xs().text_color(tokens::app("ok-text"))));
+                        v = v.child(view().px_2().py_0p5().rounded_md().bg(theme().color("ok-soft").unwrap()).child(ui(name).text_xs().text_color(theme().color("ok-text").unwrap())));
                     }
-                    v.child(ui(format!("{} open", plural(files, "file"))).text_xs().text_color(tokens::app("hint")))
+                    v.child(ui(format!("{} open", plural(files, "file"))).text_xs().text_color(theme().color("hint").unwrap()))
                 }))),
         )
         .child(cap("Template").mt(px(BLOCK_GAP)).mb_1p5())
@@ -1241,7 +1241,7 @@ fn main(w: Ws, page: String, get: impl Fn() -> Draft + Clone + 'static) -> View 
                 .px_2p5()
                 .rounded_md()
                 .border_1()
-                .border_color(move || if compile_template(&g3().template).is_err() { tokens::app("error-edge") } else { tokens::app("primary-border") })
+                .border_color(move || if compile_template(&g3().template).is_err() { theme().color("error-edge").unwrap() } else { theme().color("primary-border").unwrap() })
                 .font_family(crate::kit::mono_family())
                 .text_sm()
                 .label("Template")
@@ -1255,7 +1255,7 @@ fn main(w: Ws, page: String, get: impl Fn() -> Draft + Clone + 'static) -> View 
                 .whitespace_normal()
                 .mt_1p5()
                 .text_xs()
-                .text_color(tokens::app("faint")),
+                .text_color(theme().color("faint").unwrap()),
         )
         .child(dynamic({
             let g = get.clone();
@@ -1294,10 +1294,10 @@ fn template_line(t: &str) -> View {
         if bad {
             span = span.text_color(theme().destructive).underline().text_decoration_wavy().text_decoration_color(theme().destructive);
         } else if piece.starts_with("%{") && piece.contains(':') {
-            span = span.text_color(tokens::app_n("field-fg", field % tokens::FIELDS)).font_weight(FontWeight::SEMIBOLD);
+            span = span.text_color(theme().color(&format!("field-fg-{}", field % tokens::FIELDS)).unwrap()).font_weight(FontWeight::SEMIBOLD);
             field += 1;
         } else if piece.starts_with("%{") {
-            span = span.text_color(tokens::app("fg-2"));
+            span = span.text_color(theme().color("fg-2").unwrap());
         }
         line = line.child(span);
         i = end;
@@ -1322,7 +1322,7 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
         if part == Part::Preview {
             return out;
         }
-        return out.child(ui("The preview starts once the template can be read.").mt(px(BLOCK_GAP)).text_color(tokens::app("faint")));
+        return out.child(ui("The preview starts once the template can be read.").mt(px(BLOCK_GAP)).text_color(theme().color("faint").unwrap()));
     };
     let preview = preview_format(&c, &parents, parents.iter().map(|(i, l)| (*i, *l)));
     // Fields: name, token, the column it fills, and how many lines it was read on.
@@ -1330,13 +1330,13 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
     if part == Part::Fields {
         let toks = field_tokens(if stale { &d.good } else { &d.template }, &c.fields);
         out = out.child(cap("Fields").mt(px(BLOCK_GAP)).mb_1p5().test_id("format-fields-cap"));
-        let head = |t: &'static str| ui(t).text_xs().text_color(tokens::app("faint"));
+        let head = |t: &'static str| ui(t).text_xs().text_color(theme().color("faint").unwrap());
         out = out.child(
             view()
                 .flex_row()
                 .py_1()
                 .border_b(px(1.0))
-                .border_color(tokens::app("line-soft"))
+                .border_color(theme().color("line-soft").unwrap())
                 .child(head("Field").w(px(FIELD_COL_W)))
                 .child(head("Token").w(px(FIELD_COL_W)))
                 .child(head("Column").flex_1())
@@ -1346,18 +1346,18 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
             let hits = preview.lines.iter().filter(|l| l.fields.iter().any(|(r, k)| *k == fi && r.start < r.end)).count();
             let fixed = FIXED_FIELDS.contains(&f.as_str());
             let col = if fixed { format!("{} (fixed column)", f.to_uppercase()) } else { format!("New column “{f}”") };
-            let cov_c = if hits == total { tokens::app("ok-text") } else if hits > 0 { tokens::app("warn-text") } else { theme().destructive };
+            let cov_c = if hits == total { theme().color("ok-text").unwrap() } else if hits > 0 { theme().color("warn-text").unwrap() } else { theme().destructive };
             out = out.child(
                 view()
                     .flex_row()
                     .items_center()
                     .py_1p5()
                     .border_b(px(1.0))
-                    .border_color(tokens::app("line-faint"))
+                    .border_color(theme().color("line-faint").unwrap())
                     .test_id(&format!("format-field-{f}"))
-                    .child(view().w(px(FIELD_COL_W)).flex_row().items_center().gap_1p5().child(view().w(px(SWATCH)).h(px(SWATCH)).rounded_sm().bg(tokens::app_n("field-bg", fi % tokens::FIELDS))).child(mono(f.clone())))
+                    .child(view().w(px(FIELD_COL_W)).flex_row().items_center().gap_1p5().child(view().w(px(SWATCH)).h(px(SWATCH)).rounded_sm().bg(theme().color(&format!("field-bg-{}", fi % tokens::FIELDS)).unwrap())).child(mono(f.clone())))
                     .child(mono(toks[fi].clone()).w(px(FIELD_COL_W)).text_color(theme().muted_foreground))
-                    .child(ui(col).flex_1().text_color(if fixed { tokens::app("fg-2") } else { tokens::app("primary-text") }))
+                    .child(ui(col).flex_1().text_color(if fixed { theme().color("fg-2").unwrap() } else { theme().color("primary-text").unwrap() }))
                     .child(mono(format!("{hits} of {total} lines")).w(px(READ_ON_W)).text_right().text_color(cov_c)),
             );
         }
@@ -1375,9 +1375,9 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
     let all = preview.matched() == total;
     // A stale preview says so in this heading row, not on a line of its own
     // that would push the preview down (ticket 22).
-    let mut said = view().flex_1().min_w(px(0.0)).flex_row().items_center().gap_2p5().child(ui(format!("· first {} lines", lines.len())).text_xs().text_color(tokens::app("hint")).flex_none());
+    let mut said = view().flex_1().min_w(px(0.0)).flex_row().items_center().gap_2p5().child(ui(format!("· first {} lines", lines.len())).text_xs().text_color(theme().color("hint").unwrap()).flex_none());
     if stale {
-        said = said.child(ui("Showing last valid pattern — the preview updates again once the template is fixed.").truncate().min_w(px(0.0)).text_xs().text_color(tokens::app("warn-text")).test_id("format-stale"));
+        said = said.child(ui("Showing last valid pattern — the preview updates again once the template is fixed.").truncate().min_w(px(0.0)).text_xs().text_color(theme().color("warn-text").unwrap()).test_id("format-stale"));
     }
     out = out.child(
         view()
@@ -1387,10 +1387,10 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
             .mt(px(BLOCK_GAP))
             .mb_1p5()
             .child(cap("Preview"))
-            .child(ui("sample from").text_xs().text_color(tokens::app("hint")))
+            .child(ui("sample from").text_xs().text_color(theme().color("hint").unwrap()))
             .child(preview_pick(w, d, source, files))
             .child(said)
-            .child(ui(summary).text_xs().text_color(if all { tokens::app("ok-text") } else { tokens::app("warn-text") }).test_id("format-count")),
+            .child(ui(summary).text_xs().text_color(if all { theme().color("ok-text").unwrap() } else { theme().color("warn-text").unwrap() }).test_id("format-count")),
     );
     if let Some(name) = reading {
         out = out.child(
@@ -1398,7 +1398,7 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
                 .flex_row()
                 .justify_end()
                 .mb_1p5()
-                .child(ui(format!("Reading with {name}…")).text_xs().text_color(tokens::app("hint")).test_id("format-tel-count")),
+                .child(ui(format!("Reading with {name}…")).text_xs().text_color(theme().color("hint").unwrap()).test_id("format-tel-count")),
         );
     }
     if let Some(t) = &tel {
@@ -1408,14 +1408,14 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
                 .flex_row()
                 .justify_end()
                 .mb_1p5()
-                .child(ui(n.summary()).text_xs().text_color(if n.errors == 0 { tokens::app("ok-text") } else { theme().destructive }).test_id("format-tel-count")),
+                .child(ui(n.summary()).text_xs().text_color(if n.errors == 0 { theme().color("ok-text").unwrap() } else { theme().destructive }).test_id("format-tel-count")),
         );
     }
-    let mut box_ = view().rounded_md().border_1().border_color(tokens::app("line-soft")).overflow_hidden().opacity(if stale { alpha::DISABLED } else { 1.0 }).test_id("format-preview");
+    let mut box_ = view().rounded_md().border_1().border_color(theme().color("line-soft").unwrap()).overflow_hidden().opacity(if stale { alpha::DISABLED } else { 1.0 }).test_id("format-preview");
     let mut pi = 0usize;
     for (i, l) in lines.iter().enumerate() {
         let (body, note, note_c, bg) = if cont(i, l) {
-            (mono(l.clone()).text_color(theme().foreground), "goes with the line above", tokens::app("faint"), theme().background)
+            (mono(l.clone()).text_color(theme().foreground), "goes with the line above", theme().color("faint").unwrap(), theme().background)
         } else {
             let pl = &preview.lines[pi];
             pi += 1;
@@ -1429,15 +1429,15 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
                     if r.start > at {
                         t = t.child(SharedString::from(l[at..r.start].to_string()));
                     }
-                    t = t.child(text(SharedString::from(l[r.clone()].to_string())).text_color(tokens::app_n("field-fg", k % tokens::FIELDS)));
+                    t = t.child(text(SharedString::from(l[r.clone()].to_string())).text_color(theme().color(&format!("field-fg-{}", k % tokens::FIELDS)).unwrap()));
                     at = r.end;
                 }
                 if at < l.len() {
                     t = t.child(SharedString::from(l[at..].to_string()));
                 }
-                (t, "", tokens::app("faint"), theme().background)
+                (t, "", theme().color("faint").unwrap(), theme().background)
             } else {
-                (mono(l.clone()).text_color(theme().foreground), "not matched — stays in MESSAGE", tokens::app("warn-text"), tokens::app("warn-soft"))
+                (mono(l.clone()).text_color(theme().foreground), "not matched — stays in MESSAGE", theme().color("warn-text").unwrap(), theme().color("warn-soft").unwrap())
             }
         };
         let mut row = view()
@@ -1447,9 +1447,9 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
             .px_2p5()
             .py_1()
             .border_t(px(1.0))
-            .border_color(tokens::app("line-faint"))
+            .border_color(theme().color("line-faint").unwrap())
             .bg(bg)
-            .child(mono(format!("{}", i + 1)).w(px(LINE_NO_W)).text_right().text_xs().text_color(tokens::app("ghost")))
+            .child(mono(format!("{}", i + 1)).w(px(LINE_NO_W)).text_right().text_xs().text_color(theme().color("ghost").unwrap()))
             .child(view().flex_1().min_w(px(0.0)).child(body.text_xs().whitespace_normal()))
             .child(ui(note).text_xs().text_color(note_c));
         if let Some(t) = &tel {
@@ -1462,14 +1462,14 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
             .whitespace_normal()
             .mt_1p5()
             .text_xs()
-            .text_color(tokens::app("faint")),
+            .text_color(theme().color("faint").unwrap()),
     )
 }
 
 /// "sample from api-prod › app.log ▾": another open file this Log Format reads.
 fn preview_pick(w: Ws, d: &Draft, source: String, files: Vec<(String, std::path::PathBuf)>) -> View {
     let page = d.page.clone();
-    let mut v = view().flex_row().items_center().gap_1().px_1().rounded_md().test_id("format-preview-pick").child(mono(source).text_xs().text_color(tokens::app("fg-2")));
+    let mut v = view().flex_row().items_center().gap_1().px_1().rounded_md().test_id("format-preview-pick").child(mono(source).text_xs().text_color(theme().color("fg-2").unwrap()));
     if files.len() > 1 {
         v = v.cursor_pointer().hover_bg().label("Pick another open file this Log Format reads").child(ui("▾").text_xs().text_color(theme().muted_foreground)).on_press(move || {
             let items: Vec<nsh_core::element::desktop::MenuItem> = files
@@ -1548,7 +1548,7 @@ fn custom_token(w: Ws, page: String) -> View {
         .px_3()
         .py_2p5()
         .border_t(px(1.0))
-        .border_color(tokens::app("line-soft"))
+        .border_color(theme().color("line-soft").unwrap())
         .child(when(move || c.get().is_some(), form))
         .child(
             view()
@@ -1557,12 +1557,12 @@ fn custom_token(w: Ws, page: String) -> View {
                 .on_press(move || c.set(if c.get_untracked().is_some() { None } else { Some(Default::default()) }))
                 .child(ui("+ Custom token (name + regex)…").text_xs().text_color(theme().primary)),
         )
-        .child(ui("Regex lives only here, to say which stretch of a line a field takes.").whitespace_normal().mt_1().text_xs().text_color(tokens::app("hint")))
+        .child(ui("Regex lives only here, to say which stretch of a line a field takes.").whitespace_normal().mt_1().text_xs().text_color(theme().color("hint").unwrap()))
 }
 
 /// The right side: templates to start from, then the Format Tokens (a click adds one at the end).
 fn aside(w: Ws, page: String) -> View {
-    let mut starts = view().px_3().pt_3().pb_2p5().border_b(px(1.0)).border_color(tokens::app("line-soft")).child(cap("Start from").mb_1p5());
+    let mut starts = view().px_3().pt_3().pb_2p5().border_b(px(1.0)).border_color(theme().color("line-soft").unwrap()).child(cap("Start from").mb_1p5());
     for (i, (name, t, _)) in log_core::log_format::BUILT_IN.iter().enumerate() {
         let p = page.clone();
         starts = starts.child(
@@ -1573,7 +1573,7 @@ fn aside(w: Ws, page: String) -> View {
                 .test_id(&format!("format-start-{i}"))
                 .on_press(move || edit(w, &p, |d| d.template = t.to_string()))
                 .child(ui(*name).text_color(theme().foreground))
-                .child(mono(*t).truncate().text_xs().text_color(tokens::app("faint"))),
+                .child(mono(*t).truncate().text_xs().text_color(theme().color("faint").unwrap())),
         );
     }
     let p2 = page.clone();
@@ -1582,7 +1582,7 @@ fn aside(w: Ws, page: String) -> View {
     let mut toks = view().px_1p5().pb_2();
     let found = tokens_matching(&w.fmt.tok_q.get());
     if found.is_empty() {
-        toks = toks.child(ui("No token has that").px_2().py_1p5().text_xs().text_color(tokens::app("faint")));
+        toks = toks.child(ui("No token has that").px_2().py_1p5().text_xs().text_color(theme().color("faint").unwrap()));
     }
     for tok in found {
         let p = page.clone();
@@ -1602,9 +1602,9 @@ fn aside(w: Ws, page: String) -> View {
                         d.template = format!("{} %{{{tok}:{name}}}", d.template.trim_end());
                     })
                 })
-                .child(mono(tok).font_weight(FontWeight::SEMIBOLD).text_color(tokens::app("primary-text")))
-                .child(ui(d).text_xs().text_color(tokens::app("fg-2")))
-                .child(mono(ex).truncate().text_xs().text_color(tokens::app("faint"))),
+                .child(mono(tok).font_weight(FontWeight::SEMIBOLD).text_color(theme().color("primary-text").unwrap()))
+                .child(ui(d).text_xs().text_color(theme().color("fg-2").unwrap()))
+                .child(mono(ex).truncate().text_xs().text_color(theme().color("faint").unwrap())),
         );
     }
     toks
@@ -1625,9 +1625,9 @@ fn aside(w: Ws, page: String) -> View {
     view()
         .w(px(ASIDE_W))
         .flex_none()
-        .bg(tokens::app("sunk"))
+        .bg(theme().color("sunk").unwrap())
         .border_l(px(1.0))
-        .border_color(tokens::app("line-soft"))
+        .border_color(theme().color("line-soft").unwrap())
         .child(starts)
         .child(view().px_3().pt_3().pb_2().child(cap("Format Tokens")).child(find))
         .child(scroll().flex_1().min_h(px(0.0)).child(toks))
@@ -2024,12 +2024,12 @@ fn tel_label(i: usize, t: Option<&LineTel>) -> View {
     let Some(t) = t else { return slot };
     let word = kind_label(t.kind).to_lowercase();
     if t.errors.is_empty() {
-        let fg = if t.kind == LineKind::Skip { tokens::app("faint") } else { tokens::app("fg-2") };
+        let fg = if t.kind == LineKind::Skip { theme().color("faint").unwrap() } else { theme().color("fg-2").unwrap() };
         return slot.child(chip(word, fg, theme().muted));
     }
     let why = t.errors.join("; ");
     let said = if t.kind == LineKind::Skip { "error".to_string() } else { format!("{word} · error") };
-    slot.child(view().label(why.clone()).tooltip(tip(why)).test_id(&format!("format-tel-error-{}", i + 1)).child(chip(said, theme().destructive, tokens::app("error-soft"))))
+    slot.child(view().label(why.clone()).tooltip(tip(why)).test_id(&format!("format-tel-error-{}", i + 1)).child(chip(said, theme().destructive, theme().color("error-soft").unwrap())))
 }
 
 fn tip(t: String) -> View {
@@ -2084,11 +2084,11 @@ fn telemetry_section(w: Ws, page: String, get: impl Fn() -> Draft + Clone + 'sta
 }
 
 fn hint(t: impl Into<String>) -> Text {
-    ui(t.into()).whitespace_normal().text_xs().text_color(tokens::app("faint"))
+    ui(t.into()).whitespace_normal().text_xs().text_color(theme().color("faint").unwrap())
 }
 
 fn tel_body(w: Ws, page: &str, s: TelShape) -> View {
-    let title = ui(s.title.clone()).font_weight(FontWeight::MEDIUM).text_color(tokens::app("fg-2")).test_id("format-telemetry-title");
+    let title = ui(s.title.clone()).font_weight(FontWeight::MEDIUM).text_color(theme().color("fg-2").unwrap()).test_id("format-telemetry-title");
     if s.built_in {
         return view().child(
             view()
@@ -2097,7 +2097,7 @@ fn tel_body(w: Ws, page: &str, s: TelShape) -> View {
                 .gap_2p5()
                 .test_id("format-telemetry-head")
                 .child(title)
-                .child(ui("Read by the built-in OTLP reader; it cannot be changed here.").text_xs().text_color(tokens::app("faint"))),
+                .child(ui("Read by the built-in OTLP reader; it cannot be changed here.").text_xs().text_color(theme().color("faint").unwrap())),
         );
     }
     let p = page.to_string();
@@ -2126,7 +2126,7 @@ fn tel_body(w: Ws, page: &str, s: TelShape) -> View {
                 .whitespace_normal()
                 .mt_1()
                 .text_xs()
-                .text_color(tokens::app("warn-text"))
+                .text_color(theme().color("warn-text").unwrap())
                 .test_id("format-telemetry-mapping-gone"),
         );
     }
@@ -2144,7 +2144,7 @@ fn tel_body(w: Ws, page: &str, s: TelShape) -> View {
             .items_center()
             .gap_1p5()
             .mt_1p5()
-            .child(ui("Read with").w(px(TEL_FIELD_W)).text_xs().text_color(tokens::app("hint")))
+            .child(ui("Read with").w(px(TEL_FIELD_W)).text_xs().text_color(theme().color("hint").unwrap()))
             .child(pick),
     );
     match &s.plugin {
@@ -2246,9 +2246,9 @@ fn setting_row(w: Ws, page: &str, st: &Setting) -> View {
         .gap_1p5()
         .py_1()
         .border_b(px(1.0))
-        .border_color(tokens::app("line-faint"))
+        .border_color(theme().color("line-faint").unwrap())
         .test_id(&format!("{id}-row"))
-        .child(ui(st.label.clone()).w(px(TEL_FIELD_W)).flex_none().text_xs().text_color(tokens::app("fg-2")))
+        .child(ui(st.label.clone()).w(px(TEL_FIELD_W)).flex_none().text_xs().text_color(theme().color("fg-2").unwrap()))
         .child(control)
 }
 
@@ -2268,7 +2268,7 @@ fn pick_btn(label: String, id: String, items: impl Fn() -> Vec<MenuItem> + 'stat
         .on_press(move || {
             let _ = popup_menu(items());
         })
-        .child(mono(label).text_color(tokens::app("fg-2")))
+        .child(mono(label).text_color(theme().color("fg-2").unwrap()))
         .child(ui("▾").text_xs().text_color(theme().muted_foreground))
 }
 

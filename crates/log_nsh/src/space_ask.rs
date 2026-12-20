@@ -7,7 +7,6 @@
 //! outside all keep those formats, and only its second button writes.
 
 use nsh_base::theme;
-use crate::tokens::app;
 use crate::actions::Target;
 use crate::cmd_ctx::Ctx;
 use crate::kit::*;
@@ -162,7 +161,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                     .px_2()
                     .rounded_md()
                     .border_1()
-                    .border_color(app("primary-border"))
+                    .border_color(theme().color("primary-border").unwrap())
                     .font_family(SANS)
                     .text_sm()
                     .label("New name")
@@ -179,7 +178,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                 card = card.child(ui(format!("{file} — {format}")).text_xs().text_color(theme().muted_foreground).test_id(&format!("space-ask-file-{i}")));
             }
             if files.len() > EVERY_FILE_LISTED {
-                card = card.child(ui(format!("and {} more", files.len() - EVERY_FILE_LISTED)).text_xs().text_color(app("faint")).test_id("space-ask-more"));
+                card = card.child(ui(format!("and {} more", files.len() - EVERY_FILE_LISTED)).text_xs().text_color(theme().color("faint").unwrap()).test_id("space-ask-more"));
             }
             // Enter, Esc and a click outside keep the files' formats: "Keep
             // their formats" is the default; only the other button writes.
@@ -202,7 +201,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                 .bottom(px(0.0))
                 .items_center()
                 .pt(px(BACKDROP_TOP))
-                .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(app("backdrop")).test_id("space-ask-backdrop").on_press(move || cancel(w)))
+                .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().color("backdrop").unwrap()).test_id("space-ask-backdrop").on_press(move || cancel(w)))
                 .child(card);
         }
         let go_btn = view()
@@ -236,7 +235,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .bottom(px(0.0))
             .items_center()
             .pt(px(BACKDROP_TOP))
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(app("backdrop")).test_id("space-ask-backdrop").on_press(move || cancel(w)))
+            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().color("backdrop").unwrap()).test_id("space-ask-backdrop").on_press(move || cancel(w)))
             .child(card)
     })
 }
