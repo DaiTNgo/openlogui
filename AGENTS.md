@@ -15,3 +15,7 @@ Single-context layout using root `CONTEXT.md` and `docs/adr/`. See `docs/agents/
 ## Build
 
 Never run `cargo build` (nor `cargo check`/`cargo run` just to see if it compiles): it can block the machine and take very long. To check a change, run only the tests related to it (`cargo test --test <name>`), which compile what they need.
+
+## Layout
+
+A new `log_nsh` file goes into its area folder (ADR 0048, `docs/adr/0048-*.md`); run `scripts/check_layout.sh` before committing (no cargo; known violations in `scripts/layout_allowlist.txt`).

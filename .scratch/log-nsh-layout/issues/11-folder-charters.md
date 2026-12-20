@@ -21,8 +21,8 @@ A folder that does not say what it is not gets files that fit elsewhere too. ADR
 - The files R12 splits: `filter_hl.rs` → `filter/compute.rs` + `highlight/paint.rs` (or one owner, recorded); `time_delta.rs` → `log_core` arithmetic + `view/` and `inspector/` screens.
 - `scripts/check_charters.py` (stdlib), run by the guard (ticket 06): every folder has the three lines; no `CONTEXT.md` term appears under "Belongs here" of two folders; every folder named after "→" exists.
 
-- [ ] Every folder of `crates/log_nsh/src` has a charter
-- [ ] Check passes on main and fails when two charters claim one term
+- [x] Every folder of `crates/log_nsh/src` has a charter
+- [x] Check passes on main and fails when two charters claim one term
 - [ ] `filter_hl.rs` and `time_delta.rs` split or their single owner recorded
 
 ## Comments
@@ -35,3 +35,5 @@ Splits pending (files moved whole, not split):
 - `right_dock.rs` sits whole in `shell/`; the Filter panel part -> `filter/panel.rs` not done. `palette/cmds.rs` (old `more_cmds.rs`) must be dissolved into feature `cmds.rs`.
 
 Not done here: `scripts/check_charters.py`; `ws/` charter lists R13's closed list but `ws/mod.rs` still holds all of `state.rs` (ticket 05).
+
+`scripts/check_charters.py` built: three-line shape, every `→ \`folder\`` target exists (`log_core…` skipped), no CONTEXT term claimed by two charters unless exactly one claimant folder is named after the term (then a note: Bottom View, Device, Log Space, Main View, Search, Settings, Terminal are mentioned as prose by other charters). Passes on `layout-guards` (24 folders); failed when `Bookmarks` was added to `otel/`'s Belongs here. The `filter_hl.rs` / `time_delta.rs` split item stays open.
