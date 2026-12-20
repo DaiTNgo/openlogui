@@ -12,6 +12,6 @@ This partly replaces [0009](0009-embedded-ssh-client.md). The SSH client stays e
 
 ## Consequences
 
-- `ProxyCommand`, `Match` blocks and options outside the mapped list are not supported; the import lists what it skipped. OpenSSH's own `known_hosts` is still not used.
+- `ProxyCommand` is no longer unsupported: [ADR-0045](0045-ssh-route-and-port-forwards-follow-the-ssh-tools-and-a-proxy-command-is-the-second-exception.md) replaces this part. `Match` blocks and options outside the mapped list are not supported; the import lists what it skipped. OpenSSH's own `known_hosts` is still not used.
 - A Server that needs a Sign-in Prompt waits for the user after a lost connection or when a Project is reopened (rule L17), unlike other Servers (L6).
 - `servers.json` gets new fields with defaults. Before the first Server using Agent or keyboard-interactive is written, the old file is kept as `servers.v1.json` so the change can be rolled back.

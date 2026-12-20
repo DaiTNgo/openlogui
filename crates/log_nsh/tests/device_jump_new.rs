@@ -73,6 +73,8 @@ fn add_new_jump_server_from_route() {
     app.press("id:open-files").unwrap();
     until(&mut app, "the dialog", |a| shows(a, "id:add-dialog-add"));
     assert!(!shows(&app, "id:set-newjump"), "the panel is closed until it is asked for");
+    app.press("id:set-route-jump").unwrap();
+    until(&mut app, "the Jump Server trigger", |a| shows(a, "id:set-route-menu"));
     app.press("id:set-route-menu").unwrap();
     until(&mut app, "the menu", |a| shows(a, "id:set-newjump-item"));
     app.press("id:set-newjump-item").unwrap();
@@ -117,6 +119,8 @@ fn add_new_jump_server_from_route() {
     // ---- A saved Device's Settings: the same panel; the Route is a draft until Save.
     app.press("id:dev-box").unwrap();
     until(&mut app, "its Settings", |a| shows(a, "id:dev-settings"));
+    app.press("id:set-route-jump").unwrap();
+    until(&mut app, "the Jump Server trigger", |a| shows(a, "id:set-route-menu"));
     app.press("id:set-route-menu").unwrap();
     until(&mut app, "the menu", |a| shows(a, "id:set-newjump-item"));
     app.press("id:set-newjump-item").unwrap();

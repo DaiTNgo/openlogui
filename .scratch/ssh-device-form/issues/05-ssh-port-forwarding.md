@@ -1,6 +1,6 @@
 # 05: SSH: port forwarding (tunnels)
 
-**Status:** needs-triage
+**Status:** resolved by the OpenSpec change `ssh-route-and-tunnels` (2026-12-20)
 
 ## What happens
 

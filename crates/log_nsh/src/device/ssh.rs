@@ -66,6 +66,8 @@ pub struct SshRemote {
     asks: Arc<Mutex<HashMap<String, mpsc::UnboundedSender<ConnEvent>>>>,
     /// The SFTP session of Files, by Server id: one per Device, not one per request.
     browse: Mutex<HashMap<String, Browse>>,
+    /// The Port Forward rules that are on.
+    forwards: Arc<log_core::remote::ForwardManager>,
 }
 
 impl SshRemote {
@@ -110,7 +112,8 @@ impl SshRemote {
                 let _ = req.reply.send(answer.blocking_recv().unwrap_or(None));
             }
         });
-        SshRemote { hub, asks, browse: Mutex::default() }
+        let forwards = log_core::remote::ForwardManager::new(hub.clone());
+        SshRemote { hub, asks, browse: Mutex::default(), forwards }
     }
 
     fn session(&self, d: &Device) -> Result<Arc<RemoteSession>, String> {
@@ -185,9 +188,14 @@ fn probe_chain(d: &Device, store: &log_core::remote::server::ServerStore) -> Res
     Store::validate_reach(d).map_err(|e| e.message)?;
     let name = if d.name.trim().is_empty() { d.host.trim().to_string() } else { d.name.clone() };
     let mut target = Server::new(&name, d.host.trim(), d.user.trim(), d.auth());
+    // The draft's own agent socket, preferred key and keepalive, as the form has them.
+    d.apply_to(&mut target);
+    // Its own first hop (a Proxy or a Proxy command); a Jump Server is the chain's.
+    target.route = d.own_route();
+    target.name = name;
+    target.host = d.host.trim().to_string();
+    target.user = d.user.trim().to_string();
     target.id = format!("probe-{}", PROBES.fetch_add(1, Ordering::SeqCst) + 1);
-    target.port = d.port;
-    target.needs_sign_in_prompt = d.asks;
     let mut chain = vec![target];
     let mut next = match &d.jump {
         Some(j) => Some(store.by_name(j).ok_or_else(|| format!("Jump Server {j} is gone"))?.id.clone()),
@@ -215,6 +223,13 @@ fn ask_secret(events: &mpsc::UnboundedSender<ConnEvent>, name: &str, sign_in: Si
     answer.blocking_recv().ok().flatten().map(|v| v.into_iter().next().unwrap_or_default())
 }
 
+/// Asks for the password of a Device's Proxy; the same dialog, and nothing is kept unless the Device remembers.
+fn ask_proxy_secret(events: &mpsc::UnboundedSender<ConnEvent>, name: &str, proxy: &str) -> Option<String> {
+    let (reply, answer) = oneshot::channel();
+    let _ = events.send(ConnEvent::Ask { title: format!("{name} asks for the password of proxy {proxy}"), prompts: vec![("Proxy password".to_string(), false)], reply });
+    answer.blocking_recv().ok().flatten().map(|v| v.into_iter().next().unwrap_or_default())
+}
+
 /// What a failed Test says, naming the step that failed: the hop (a Jump
 /// Server's name comes first), then host key, address or sign-in.
 fn probe_words(chain: &[Server], failed: Option<&TestStep>, e: &ConnectError) -> String {
@@ -226,7 +241,10 @@ fn probe_words(chain: &[Server], failed: Option<&TestStep>, e: &ConnectError) ->
         ConnectError::HostKeyChanged { .. } => "Host key changed".to_string(),
         ConnectError::Network(_) if failed.is_some_and(|s| s.kind == TestStepKind::Tcp) => {
             let why = failed.and_then(|s| s.result.as_ref().err()).map_or("", String::as_str);
-            if why.contains("refused") { format!("{} refused the connection", at.address()) } else { format!("No answer from {}", at.address()) }
+            // A Proxy or a Proxy command says its own words (its reply, its exit code and stderr).
+            if why.starts_with("Proxy") {
+                why.to_string()
+            } else if why.contains("refused") { format!("{} refused the connection", at.address()) } else { format!("No answer from {}", at.address()) }
         }
         ConnectError::AuthFailed { .. } => format!("Sign-in refused for {}", at.user),
         ConnectError::Network(m) | ConnectError::Other(m) | ConnectError::Stopped(m) => m.clone(),
@@ -271,6 +289,18 @@ impl Remote for SshRemote {
             let result = loop {
                 let r = hub.handle().block_on(hub.session_with(&store, &id, true));
                 match r {
+                    // The password of the Proxy, not in the Keychain: ask for it, then try again.
+                    Err(ConnectError::ProxyNeedsSecret { server_id, proxy, .. }) if tries < 3 => {
+                        tries += 1;
+                        match ask_proxy_secret(&events, &d.name, &proxy) {
+                            Some(secret) => {
+                                if let Some(server) = store.get(&server_id) {
+                                    hub.provide_proxy_secret(server, &secret);
+                                }
+                            }
+                            None => break Err("Cancelled".to_string()),
+                        }
+                    }
                     // A password not in the Keychain: ask for it, then try again.
                     Err(ConnectError::NeedsSecret { .. }) | Err(ConnectError::AuthFailed { .. }) if tries < 3 && d.sign_in != SignIn::Agent => {
                         tries += 1;
@@ -318,6 +348,14 @@ impl Remote for SshRemote {
             steps.lock().unwrap().clear();
             match self.hub.handle().block_on(self.hub.probe(&chain, &report)) {
                 Ok(()) => break Ok(()),
+                // The password of the Proxy: asked, and never kept by a Test.
+                Err(ConnectError::ProxyNeedsSecret { server_id, proxy, .. }) if tries < 3 => {
+                    tries += 1;
+                    let Some(secret) = ask_proxy_secret(&events, &chain[target].name, &proxy) else { break Err("Cancelled".to_string()) };
+                    let server = chain.iter().find(|s| s.id == server_id).unwrap_or(&chain[target]);
+                    self.hub.provide_proxy_secret(server, &secret);
+                    typed.push(server.id.clone());
+                }
                 // A password or passphrase not in the Keychain: ask for it, then try again.
                 Err(ConnectError::NeedsSecret { server_id, .. }) | Err(ConnectError::AuthFailed { server_name: server_id, .. }) if tries < 3 && d.sign_in != SignIn::Agent => {
                     tries += 1;
@@ -347,6 +385,29 @@ impl Remote for SshRemote {
             }
         }
         result.map(|()| format!("Signed in as {}", chain[target].user))
+    }
+
+    fn forward_on(&self, d: &Device, rule: &log_core::remote::server::Forward) -> Result<(), String> {
+        let id = d.server_id.clone().ok_or("Not an SSH Device")?;
+        let store = Arc::new(Store::load().servers);
+        self.hub.handle().block_on(self.forwards.switch_on(store, &id, rule.clone()))
+    }
+
+    fn forward_off(&self, d: &Device, rule_id: &str) {
+        if let Some(id) = &d.server_id {
+            self.hub.handle().block_on(self.forwards.switch_off(id, rule_id));
+        }
+    }
+
+    fn forward_off_all(&self, d: &Device) {
+        if let Some(id) = &d.server_id {
+            self.hub.handle().block_on(self.forwards.switch_off_all(id));
+        }
+    }
+
+    fn forward_states(&self, d: &Device) -> Vec<(String, log_core::remote::RuleState)> {
+        let Some(id) = &d.server_id else { return Vec::new() };
+        self.forwards.on_rules(id).into_iter().filter_map(|r| self.forwards.state(id, &r).map(|s| (r, s))).collect()
     }
 
     fn disconnect(&self, d: &Device) {
@@ -824,6 +885,31 @@ mod tests {
         let mut no_port = draft("10.0.0.5");
         no_port.port = 0;
         assert_eq!(probe_chain(&no_port, &store).unwrap_err(), PORT_MESSAGE);
+    }
+
+    #[test]
+    fn a_test_uses_the_chosen_agent_key_and_keepalive() {
+        use log_core::remote::server::AgentSocket;
+        let store = log_core::remote::server::ServerStore::default();
+        let mut d = draft("10.0.0.5");
+        d.agent = AgentSocket::Secretive;
+        d.preferred_key = "SHA256:abc".into();
+        d.keepalive_secs = 15;
+        d.keepalive_missed = 4;
+        let chain = probe_chain(&d, &store).unwrap();
+        assert_eq!(chain[0].auth, AuthMethod::Agent { socket: AgentSocket::Secretive, preferred_key: Some("SHA256:abc".into()) });
+        assert_eq!((chain[0].keepalive_interval_secs, chain[0].keepalive_max_missed), (15, 4));
+    }
+
+    #[test]
+    fn a_failed_proxy_or_command_says_its_own_words() {
+        let store = log_core::remote::server::ServerStore::default();
+        let chain = probe_chain(&draft("10.0.0.5"), &store).unwrap();
+        let step = |why: &str| TestStep { hop: 0, server_name: "lab-1".into(), kind: TestStepKind::Tcp, result: Err(why.into()), elapsed: Duration::ZERO };
+        let cmd = "Proxy command exited 255: ssh: connect to host gw.corp port 22: Connection refused";
+        assert_eq!(probe_words(&chain, Some(&step(cmd)), &ConnectError::Network(cmd.into())), cmd);
+        let http = "Proxy proxy.corp:8080 refused: 407 Proxy Authentication Required";
+        assert_eq!(probe_words(&chain, Some(&step(http)), &ConnectError::Network(http.into())), http);
     }
 
     #[test]
