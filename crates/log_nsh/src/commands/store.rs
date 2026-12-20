@@ -3,7 +3,7 @@
 //! with `toml_edit`, so what the user wrote by hand (comments, order, other
 //! keys) stays.
 
-use crate::device::Kind;
+use log_core::device::Kind;
 use std::path::{Path, PathBuf};
 use toml_edit::{Array, ArrayOfTables, DocumentMut, Item, Table, value};
 

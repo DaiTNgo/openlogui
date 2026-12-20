@@ -9,11 +9,11 @@
 
 use nsh_icon_lucide::Lucide;
 use super::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use nsh_base::theme;
 use nsh_core::prelude::AdaptiveColor;
-use crate::overlay_kit::tip;
+use crate::kit::overlay::tip;
 use nsh_core::element::{FileDropEvent, input};
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 
@@ -175,7 +175,7 @@ fn list(w: Ws) -> View {
         .min_h(px(0.0))
         .on_file_drop(move |e: &FileDropEvent| {
             for u in &e.uris {
-                if let Some(p) = crate::actions::file_path(u).filter(|p| p.extension().is_some_and(|x| x == "toml")) {
+                if let Some(p) = crate::spaces::actions::file_path(u).filter(|p| p.extension().is_some_and(|x| x == "toml")) {
                     import(w, &p);
                 }
             }
@@ -357,7 +357,7 @@ pub(crate) fn check(on: bool) -> View {
 /// click says why). No Device is chosen here: its values show as written,
 /// and the tooltip says which saved Devices fill one themselves (`devs`,
 /// commands-review 11).
-fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[crate::device::Device]) -> View {
+fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[log_core::device::Device]) -> View {
     let why = untracked(|| why_not(w, set.as_ref(), &c));
     let hidden = w.term.loaded.with_untracked(|l| l.hidden_by(&c));
     let usable = why.is_none();
@@ -392,7 +392,7 @@ fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[crate::device::Device]) -
         .child(mono(format!("/{}", c.name)).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(if hidden.is_some() { theme().ghost() } else { theme().primary }))
         .child(mono(args).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().ghost()));
     if usable && !c.key.is_empty() {
-        r = r.child(mono(crate::palette_ui::key_label(&c.key)).text_xs().text_color(theme().muted_foreground));
+        r = r.child(mono(crate::palette::key_label(&c.key)).text_xs().text_color(theme().muted_foreground));
     }
     // The pin's room is kept while unpinned, so the shortcut label does not
     // move on Pin / Unpin and lines up between rows (ticket 16, row 5).

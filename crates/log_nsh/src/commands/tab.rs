@@ -14,16 +14,16 @@
 
 use nsh_icon_lucide::Lucide;
 use super::dock::{check, small_btn};
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use super::run::{self, Run, Status};
 use super::*;
-use crate::device::Kind as DevKind;
+use log_core::device::Kind as DevKind;
 use crate::devices::Conn;
 use crate::terminal::Kind;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::tokens::Palette;
-use crate::overlay_kit::{menu_popup_style, menu_sep, tip};
+use crate::kit::tokens::Palette;
+use crate::kit::overlay::{menu_popup_style, menu_sep, tip};
 use nsh_base::{MenuEvent, MenuItemElement, menu, menu_item};
 use nsh_core::overlay::{Align, Placement};
 use nsh_core::element::desktop::{MenuItem, popup_menu, popup_menu_at};
@@ -777,7 +777,7 @@ fn shell_warnings(script: &str) -> View {
 /// The values the script takes, each typed when it runs; one that saved
 /// Devices fill themselves (a Device Variable of that name) says on which,
 /// as no Device is chosen in the form (commands-review 11).
-fn vars_view(name: &str, script: &str, devs: &[crate::device::Device]) -> View {
+fn vars_view(name: &str, script: &str, devs: &[log_core::device::Device]) -> View {
     let vars = vars_of(script);
     let mut list = view().mt_3p5().gap_2().test_id("cmd-vars");
     for x in &vars {
@@ -796,7 +796,7 @@ fn vars_view(name: &str, script: &str, devs: &[crate::device::Device]) -> View {
 
 /// What the form says of the value `x`: typed when it runs (with an
 /// example), or which saved Devices fill it and that it is asked elsewhere.
-fn var_text(name: &str, x: &str, vars: &[String], devs: &[crate::device::Device]) -> String {
+fn var_text(name: &str, x: &str, vars: &[String], devs: &[log_core::device::Device]) -> String {
     let by: Vec<&str> = devs.iter().filter(|d| d.fills(x)).map(|d| d.name.as_str()).collect();
     if by.is_empty() {
         return format!("typed when it runs, e.g. /{} {}", name.trim_start_matches('/'), vars.iter().map(|v| if v == x { "api" } else { "…" }).collect::<Vec<_>>().join(" "));
@@ -989,8 +989,8 @@ fn option(mark: &'static str, label: String, sub: String, id: &str, press: impl 
         .py_1p5()
         .rounded_md()
         .cursor_pointer()
-        .hover(|s| s.bg(crate::colors::fg_over(alpha::HOVER_OVERLAY)))
-        .focus(|s| s.bg(crate::colors::fg_over(alpha::HOVER_OVERLAY)))
+        .hover(|s| s.bg(crate::kit::colors::fg_over(alpha::HOVER_OVERLAY)))
+        .focus(|s| s.bg(crate::kit::colors::fg_over(alpha::HOVER_OVERLAY)))
         .accessibility_label(label.clone())
         .accessibility_description(sub.clone())
         .test_id(id)
@@ -1002,12 +1002,12 @@ fn option(mark: &'static str, label: String, sub: String, id: &str, press: impl 
 /// ⋯: Pinned above the prompt, Shortcut…, then Make a copy (a built-in) or Delete.
 fn more_menu(w: Ws, c: &TermCmd) {
     let (a, b) = (c.clone(), c.clone());
-    let key = if c.key.is_empty() { "none".to_string() } else { crate::palette_ui::key_label(&c.key) };
+    let key = if c.key.is_empty() { "none".to_string() } else { crate::palette::key_label(&c.key) };
     let mut items = vec![
         MenuItem::new("Pinned above the prompt").checked(pinned(w, &c.name)).on_select(move || toggle_pin(w, &a.name)),
         MenuItem::new(format!("Shortcut…  {key}")).on_select(move || {
-            w.palette.jump.set(Some(crate::palette_ui::SettingsJump::Search(format!("/{}", b.name))));
-            crate::settings::open(w, crate::prefs::SetPage::Keymap);
+            w.palette.jump.set(Some(crate::palette::SettingsJump::Search(format!("/{}", b.name))));
+            crate::settings::open(w, crate::settings::prefs::SetPage::Keymap);
         }),
         MenuItem::separator(),
     ];
@@ -1060,7 +1060,7 @@ mod tests {
 
     #[test]
     fn the_form_says_which_devices_fill_a_value() {
-        use crate::device::Device;
+        use log_core::device::Device;
         let with = |n: &str| {
             let mut d = Device::new(n, DevKind::Ssh);
             d.variables = vec![("log_dir".into(), "/srv/logs".into())];
