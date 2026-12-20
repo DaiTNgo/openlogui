@@ -20,8 +20,8 @@
 //! text), [`wrap_step`] for ↑↓, [`position_text`] for the count, and the
 //! keys of both fields ([`install`]).
 
-use crate::colors;
-use crate::tokens::c;
+use nsh_base::theme;
+use crate::tokens::{app, c};
 use crate::kit::*;
 use crate::layers::{Paint, Span, hit_spans, layer, render_layers};
 use crate::space::Space;
@@ -602,9 +602,15 @@ pub fn position(w: Ws) -> Option<String> {
     })
 }
 
+/// A data color (`0xRRGGBB`, a phrase hue) laid over the page ground at `alpha`: a plain `u32` (it feeds the
+/// layers and runs off the engine thread), so it reads the snapshot (`c!`) and not `theme()`.
+fn tint_u32(color: u32, alpha: f32) -> u32 {
+    u32::from(rgb(c!(BG)).blend(rgb(color).alpha(alpha))) >> 8
+}
+
 /// The color behind a Match: stronger on the selected row.
 pub fn hit_bg(color: u32, current: bool) -> u32 {
-    colors::tint(color, if current { CURRENT_MATCH_OPACITY } else { MATCH_OPACITY })
+    tint_u32(color, if current { CURRENT_MATCH_OPACITY } else { MATCH_OPACITY })
 }
 
 /// What a Focus Tab paints over Search's Matches: its Find's finds, each in
@@ -708,7 +714,7 @@ pub fn painted_pieces(s: &str, size: f32, syn: &[Span], hl: Option<&Compiled>, c
     pieces_of(s, PIECE)
         .into_iter()
         .map(|r| {
-            let t = render_layers(s, mono("").text_color(rgb(c!(SYN_TEXT))), r.clone(), &[syn, &hits, &found, marks], &mut paint).text_size(px(size));
+            let t = render_layers(s, mono("").text_color(app("syn-text")), r.clone(), &[syn, &hits, &found, marks], &mut paint).text_size(px(size));
             (r, t)
         })
         .collect()
@@ -744,7 +750,7 @@ pub fn field_segments(text: &str, regex: bool, bad: Option<&Bad>, compiled: Opti
     let wrong: Vec<Span> = bad.map(|b| if b.span.is_empty() || b.span.end > text.len() { 0..text.len() } else { b.span.clone() }).map(|r| (r, 0)).into_iter().collect();
     layer(text, 0..text.len(), &[&colored, &wrong])
         .into_iter()
-        .map(|g| (g.range, g.on[0].map(|c| colors::tint(c, MATCH_OPACITY)), g.on[1].is_some()))
+        .map(|g| (g.range, g.on[0].map(|c| tint_u32(c, MATCH_OPACITY)), g.on[1].is_some()))
         .collect()
 }
 

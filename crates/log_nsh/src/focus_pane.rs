@@ -31,7 +31,8 @@
 //! The group lives in the Log Space's view for the session only
 //! (`saved::ViewState`): nothing of it is kept over a restart or a closed tab.
 
-use crate::tokens::c;
+use nsh_base::theme;
+use crate::tokens::app;
 use crate::cmd_args::{Arg, ArgKind};
 use crate::cmd_ctx::{Ctx, NO_LOG};
 use crate::grid::{FrameIds, Gutter, ListKind};
@@ -1090,12 +1091,12 @@ fn find_bar(w: Ws) -> View {
         .gap_1()
         .px_2p5()
         .border_b(px(1.0))
-        .border_color(rgb(c!(LINE_SOFT)))
+        .border_color(app("line-soft"))
         .child(find_field(w))
         .child(icon_btn(ic::FILTER, "Show only lines with a find (Find Filter)", "fp-find-filter", move || fp.find_filter.get(), move || fp.find_filter.set(!fp.find_filter.get())).flex_shrink_0())
         // Search Highlight (Settings › Log view): whether Search's Matches are painted in the Bottom View.
         .child(icon_btn(ic::HIGHLIGHTS, "Paint what Search finds in this tab (Search Highlight)", "fp-search-highlight", move || search_highlight(w), move || crate::settings::set_value(w, "searchHighlight", (!search_highlight(w)).to_string())).flex_shrink_0())
-        .child(mono(move || SharedString::from(count_now(w))).ml_1p5().flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(rgb(c!(MUTED))).test_id("fp-count"))
+        .child(mono(move || SharedString::from(count_now(w))).ml_1p5().flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(theme().muted_foreground).test_id("fp-count"))
 }
 
 /// The Find field: Search's field (`view_bar::query_field`) bound to the open
@@ -1176,7 +1177,7 @@ fn empty_notice(w: Ws) -> View {
         .right(px(0.0))
         .items_center()
         .gap_2()
-        .child(text(move || SharedString::from(empty_text(w).unwrap_or_default())).font_family(SANS).text_xs().text_color(rgb(c!(FAINT))).test_id("fp-notice"))
+        .child(text(move || SharedString::from(empty_text(w).unwrap_or_default())).font_family(SANS).text_xs().text_color(app("faint")).test_id("fp-notice"))
         // Only the Find Filter emptied the tab: turning it off lists them again.
         .child(when(move || fp.listed.with(|l| l.notice.is_none()), move || {
             pressable()
@@ -1184,10 +1185,10 @@ fn empty_notice(w: Ws) -> View {
                 .py_1()
                 .rounded_md()
                 .border(px(1.0))
-                .border_color(rgb(c!(LINE)))
+                .border_color(theme().border)
                 .test_id("fp-find-filter-off")
                 .on_press(move || fp.find_filter.set(false))
-                .child(ui("Turn off Find Filter").text_xs().text_color(rgb(c!(FG2))))
+                .child(ui("Turn off Find Filter").text_xs().text_color(app("fg-2")))
         }))
 }
 
