@@ -11,7 +11,8 @@ use crate::colors;
 use crate::hl_template::{FormatKey, HlRule, Source, SpaceHighlights, Template, TemplateChanged, TemplateId, from_clipboard_text, same_list, to_clipboard_text};
 use crate::hl_template_store::{self as templates, DeletedTemplate};
 use crate::kit::*;
-use crate::tokens::{c, cr};
+use crate::tokens;
+use nsh_base::theme;
 use crate::saved::SpaceEntry;
 use crate::space::Space;
 use crate::state::*;
@@ -176,8 +177,8 @@ pub fn picker_button(w: Ws) -> View {
         .label("Highlight Template: the list this Log Space follows")
         .test_id("hl-template")
         .on_press(move || pick_menu(w))
-        .child(ui(move || SharedString::from(info.get().title)).truncate().text_xs().text_color(rgb(c!(FG))).test_id("hl-template-title"))
-        .child(icon(ic::CHEV_DOWN, size::ICON_XS).text_color(rgb(c!(MUTED))))
+        .child(ui(move || SharedString::from(info.get().title)).truncate().text_xs().text_color(theme().foreground).test_id("hl-template-title"))
+        .child(icon(ic::CHEV_DOWN, size::ICON_XS).text_color(theme().muted_foreground))
 }
 
 /// The picker's menu: the Templates of the format (★ the default, ✓ the one
@@ -251,12 +252,12 @@ pub fn extras(w: Ws) -> View {
             if n.is_empty() {
                 return view();
             }
-            view().child(ui(n).pl_3().pb_1().text_xs().text_color(rgb(c!(WARN_TEXT))).test_id("hl-paste-note"))
+            view().child(ui(n).pl_3().pb_1().text_xs().text_color(tokens::app("warn-text")).test_id("hl-paste-note"))
         }))
 }
 
 fn caption(text: impl IntoReactive<SharedString>) -> Text {
-    ui(text).text_xs().text_color(rgb(c!(FAINT)))
+    ui(text).text_xs().text_color(tokens::app("faint"))
 }
 
 /// While the list left its Template (●) or its Template is gone: Back to template, Save to template, Save as new template.
@@ -296,9 +297,9 @@ fn notice_row(w: Ws, n: TemplateChanged) -> View {
         .px_2()
         .py_1()
         .rounded_md()
-        .bg(rgb(colors::tint(c!(ACCENT), 0.12)))
+        .bg(colors::tint(theme().primary, 0.12))
         .test_id("hl-template-changed")
-        .child(ui(format!("“{}” changed", n.name)).text_xs().text_color(rgb(c!(FG))).mr_1p5())
+        .child(ui(format!("“{}” changed", n.name)).text_xs().text_color(theme().foreground).mr_1p5())
         .child(text_btn(move || SharedString::from(if fh.diff_open.get() { "Hide differences" } else { "See differences" }), "hl-diff", move || fh.diff_open.set(!fh.diff_open.get_untracked())))
         .child(text_btn("Take template", "hl-take-template", move || revert(w, "Took the template")))
         .child(text_btn("Dismiss", "hl-dismiss", move || dismiss(w)))
@@ -320,7 +321,7 @@ fn dismiss(w: Ws) {
 fn diff_panel(w: Ws) -> View {
     let Some((h, _)) = tracked_state(w) else { return view() };
     let Some(d) = templates::with(|s| h.diff_from_template(s)) else { return view() };
-    let mut panel = view().mx_2p5().my_1p5().py_1().rounded_md().border_1().border_color(rgb(c!(LINE))).test_id("hl-diff-panel");
+    let mut panel = view().mx_2p5().my_1p5().py_1().rounded_md().border_1().border_color(theme().border).test_id("hl-diff-panel");
     if d.is_empty() {
         return panel.child(caption("No differences").px_2().py_1());
     }
@@ -358,7 +359,7 @@ fn diff_row(w: Ws, r: &HlRule, button: Option<&'static str>, here: Option<String
         .px_2()
         .test_id(&format!("hl-diff-{id}"))
         .child(view().w(px(size::ICON_SM)).h(px(size::ICON_SM)).rounded_sm().flex_none().bg(rgb(r.color.to_rgb(colors::tone()))))
-        .child(mono(r.text.clone()).flex_1().min_w(px(0.0)).truncate().text_color(rgb(c!(FG))));
+        .child(mono(r.text.clone()).flex_1().min_w(px(0.0)).truncate().text_color(theme().foreground));
     if let Some(h) = here {
         row = row.label(format!("Here: {h}"));
     }
@@ -477,8 +478,8 @@ fn save_card(w: Ws) -> View {
         .gap_2()
         .rounded_md()
         .border_1()
-        .border_color(rgb(c!(LINE)))
-        .bg(rgb(c!(BG)))
+        .border_color(theme().border)
+        .bg(theme().background)
         .test_id("hl-save-card")
         .child(caption("Save as a new Highlight Template"))
         .child(
@@ -487,7 +488,7 @@ fn save_card(w: Ws) -> View {
                 .px_1p5()
                 .rounded_md()
                 .border_1()
-                .border_color(move || rgb(if fh.save_err.get().is_empty() { cr!(LINE) } else { cr!(ERROR) }))
+                .border_color(move || if fh.save_err.get().is_empty() { theme().border } else { theme().destructive })
                 .font_family(SANS)
                 .text_xs()
                 .label("The name of the new Highlight Template")
@@ -512,7 +513,7 @@ fn save_card(w: Ws) -> View {
             if e.is_empty() {
                 return view();
             }
-            view().child(ui(e).text_xs().text_color(rgb(c!(ERROR))).test_id("hl-save-error"))
+            view().child(ui(e).text_xs().text_color(theme().destructive).test_id("hl-save-error"))
         }))
         .child(view().flex_row().items_center().child(spacer()).child(text_btn("Cancel", "hl-save-cancel", move || close_save_box(w))).child(text_btn("Save", "hl-save-ok", move || commit_save(w))))
 }

@@ -5,7 +5,8 @@
 
 use super::{Outcome, Pane, Phase, Tab};
 use crate::kit::*;
-use crate::tokens::{c, cr};
+use crate::tokens;
+use nsh_base::theme;
 use crate::state::*;
 use log_core::compare::{RowKind, Shown, differing_values, layout, place_of};
 use log_core::model::LogLevel;
@@ -61,7 +62,7 @@ fn centered(text: String, bad: bool, test_id: &str) -> View {
         .items_center()
         .justify_center()
         .p_3()
-        .child(ui(text).text_xs().whitespace_normal().text_color(rgb(if bad { c!(ERROR) } else { c!(FAINT) })).test_id(test_id))
+        .child(ui(text).text_xs().whitespace_normal().text_color(if bad { theme().destructive } else { tokens::app("faint") }).test_id(test_id))
 }
 
 /// The tab once the two sides are worked out.
@@ -144,9 +145,9 @@ fn toolbar(w: Ws, id: u64, o: Arc<Outcome>) -> View {
         .px_3()
         .py_2()
         .border_b(px(1.0))
-        .border_color(rgb(c!(LINE)))
-        .child(view().flex_1().min_w(px(0.0)).child(ui(says).truncate().text_sm().text_color(rgb(c!(FG))).test_id("compare-summary")))
-        .child(mono(move || counter.get()).text_xs().text_color(rgb(c!(MUTED))).test_id("compare-counter"))
+        .border_color(theme().border)
+        .child(view().flex_1().min_w(px(0.0)).child(ui(says).truncate().text_sm().text_color(theme().foreground).test_id("compare-summary")))
+        .child(mono(move || counter.get()).text_xs().text_color(theme().muted_foreground).test_id("compare-counter"))
         .child(action_btn_state("Previous Difference", "compare-prev", false, n > 0, move || super::step(w, id, false)))
         .child(action_btn_state("Next Difference", "compare-next", false, n > 0, move || super::step(w, id, true)))
         .child(soft_toggle("Only differences", "compare-only", only, move || w.cmp.update(id, |t: &mut Tab| t.only_differences = !t.only_differences)))
@@ -187,11 +188,11 @@ fn header(w: Ws, id: u64, o: Arc<Outcome>, pane: Pane) -> View {
         .gap_1()
         .px_3()
         .py_1p5()
-        .bg(rgb(c!(CHROME)))
+        .bg(theme().muted)
         .test_id(&format!("compare-head-{tag}"))
-        .child(ui(parts.join(" · ")).truncate().text_xs().font_weight(FontWeight::MEDIUM).text_color(rgb(c!(FG2))));
+        .child(ui(parts.join(" · ")).truncate().text_xs().font_weight(FontWeight::MEDIUM).text_color(tokens::app("fg-2")));
     if b.side.truncated {
-        head = head.child(ui("Cut at 10,000 lines — narrow the Filter").text_xs().text_color(rgb(c!(WARN_TEXT))).test_id(&format!("compare-cut-{tag}")));
+        head = head.child(ui("Cut at 10,000 lines — narrow the Filter").text_xs().text_color(tokens::app("warn-text")).test_id(&format!("compare-cut-{tag}")));
     }
     let o2 = o.clone();
     head.child(dynamic(move || {
@@ -225,7 +226,7 @@ fn row_view(w: Ws, id: u64, o: Arc<Outcome>, r: usize, at: Memo<Option<(usize, P
 fn half(w: Ws, id: u64, o: &Outcome, r: usize, pane: Pane, line: Option<usize>, kind: RowKind, values: Vec<std::ops::Range<usize>>, at: Memo<Option<(usize, Pane)>>) -> View {
     let tag = if pane == Pane::Left { "left" } else { "right" };
     let selected = move || at.get() == Some((r, pane));
-    let border = move || rgb(if selected() { cr!(ACCENT_RING) } else { cr!(BG) });
+    let border = move || if selected() { theme().ring } else { theme().background };
     let mut cell = view()
         .flex_1()
         .min_w(px(0.0))
@@ -250,18 +251,18 @@ fn half(w: Ws, id: u64, o: &Outcome, r: usize, pane: Pane, line: Option<usize>, 
         });
     let Some(i) = line else {
         // Nothing on this side: a blank, grey where the other side has the line.
-        return cell.bg(rgb(c!(CHROME)));
+        return cell.bg(theme().muted);
     };
     let b = o.built(pane);
     let l = &b.side.lines[i];
     let differs = kind.is_difference();
-    cell = cell.bg(rgb(if differs { c!(ERROR_SOFT) } else { c!(BG) }));
+    cell = cell.bg(if differs { tokens::app("error-soft") } else { theme().background });
     cell = cell
-        .child(mono(plus(l.dt)).w(px(DT_W)).flex_none().text_xs().text_color(rgb(c!(FAINT))))
+        .child(mono(plus(l.dt)).w(px(DT_W)).flex_none().text_xs().text_color(tokens::app("faint")))
         .child(mono(level_name(l.level)).w(px(LEVEL_W)).flex_none().text_xs().text_color(rgb(crate::file::level_color(l.level))));
     cell = cell.child(message(&l.message, &values));
     if !b.side.lines[i].source.is_empty() {
-        cell = cell.child(ui(l.source.clone()).flex_none().text_xs().text_color(rgb(c!(FAINT))));
+        cell = cell.child(ui(l.source.clone()).flex_none().text_xs().text_color(tokens::app("faint")));
     }
     // The chosen cell offers Open Line.
     cell.child(dynamic(move || {
@@ -276,9 +277,9 @@ fn half(w: Ws, id: u64, o: &Outcome, r: usize, pane: Pane, line: Option<usize>, 
 /// A message, with the values that differ on a yellow ground.
 fn message(text: &str, values: &[std::ops::Range<usize>]) -> View {
     let mut row = view().flex_1().min_w(px(0.0)).flex_row().overflow_hidden();
-    let plain = |s: &str| mono(s.to_string()).flex_none().text_xs().text_color(rgb(c!(FG)));
+    let plain = |s: &str| mono(s.to_string()).flex_none().text_xs().text_color(theme().foreground);
     if values.is_empty() {
-        return view().flex_1().min_w(px(0.0)).overflow_hidden().child(mono(text.to_string()).text_xs().text_color(rgb(c!(FG))).truncate());
+        return view().flex_1().min_w(px(0.0)).overflow_hidden().child(mono(text.to_string()).text_xs().text_color(theme().foreground).truncate());
     }
     let mut at = 0;
     for v in values {
@@ -288,7 +289,7 @@ fn message(text: &str, values: &[std::ops::Range<usize>]) -> View {
         if v.start > at {
             row = row.child(plain(&text[at..v.start]));
         }
-        row = row.child(plain(&text[v.clone()]).bg(rgb(c!(WARN_SOFT))));
+        row = row.child(plain(&text[v.clone()]).bg(tokens::app("warn-soft")));
         at = v.end;
     }
     if at < text.len() {
@@ -304,15 +305,15 @@ fn fold_view(w: Ws, id: u64, range: std::ops::Range<usize>) -> View {
         .h(px(size::ROW_H))
         .px_3()
         .gap_1p5()
-        .bg(rgb(c!(CHROME)))
+        .bg(theme().muted)
         .test_id(&format!("compare-fold-{start}"))
         .on_press(move || {
             w.cmp.update(id, |t| {
                 t.open.insert(start);
             })
         })
-        .child(icon(ic::CHEV_RIGHT, size::ICON_XS).text_color(rgb(c!(MUTED))))
-        .child(ui(format!("{} equal rows", range.len())).text_xs().text_color(rgb(c!(MUTED))))
+        .child(icon(ic::CHEV_RIGHT, size::ICON_XS).text_color(theme().muted_foreground))
+        .child(ui(format!("{} equal rows", range.len())).text_xs().text_color(theme().muted_foreground))
 }
 
 /// What the colors mean, and the keys.
@@ -325,17 +326,17 @@ fn legend() -> View {
         .px_3()
         .py_1p5()
         .border_t(px(1.0))
-        .border_color(rgb(c!(LINE)))
+        .border_color(theme().border)
         .test_id("compare-legend")
-        .child(chip("On one side only, or another LEVEL", c!(ERROR), c!(ERROR_SOFT)))
-        .child(chip("Same line, other values", c!(WARN_TEXT), c!(WARN_SOFT)))
+        .child(chip("On one side only, or another LEVEL", theme().destructive, tokens::app("error-soft")))
+        .child(chip("Same line, other values", tokens::app("warn-text"), tokens::app("warn-soft")))
         .child(spacer())
         .child(key_cap("N"))
-        .child(ui("next").text_xs().text_color(rgb(c!(MUTED))))
+        .child(ui("next").text_xs().text_color(theme().muted_foreground))
         .child(key_cap("⇧N"))
-        .child(ui("previous").text_xs().text_color(rgb(c!(MUTED))))
+        .child(ui("previous").text_xs().text_color(theme().muted_foreground))
         .child(key_cap("⏎"))
-        .child(ui("Open Line").text_xs().text_color(rgb(c!(MUTED))))
+        .child(ui("Open Line").text_xs().text_color(theme().muted_foreground))
 }
 
 // ----- scrolling -----------------------------------------------------------------------------
