@@ -2475,7 +2475,6 @@ impl Ws {
         pk.opt.reset();
         self.live.pk.reset();
         pk.open.set(true);
-        set_timeout(std::time::Duration::from_millis(30), move || pk.field.focus());
     }
 
     /// Add files… (the menu of a Static Log Space's row): Open Files with the

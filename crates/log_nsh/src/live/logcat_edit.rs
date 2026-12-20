@@ -12,7 +12,6 @@ use crate::picker_ui::go_button;
 use crate::saved::SourceSpec;
 use crate::state::*;
 use log_core::adb::advanced::LogcatAdvanced;
-use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use crate::tokens::AppTheme;
 
@@ -145,9 +144,7 @@ pub fn apply(w: Ws, ed: &Editing, new: LogcatSpec, cmd: log_core::live::SourceCo
 pub fn overlay(w: Ws) -> impl IntoElement {
     let e = w.live.logcat_edit;
     when(move || e.editing.with(|x| x.is_some()), move || {
-        let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
-        on_key_with("escape", always, move |_| cancel(w));
-        let Some(ed) = e.editing.get_untracked() else { return view() };
+        let Some(ed) = e.editing.get_untracked() else { return view().into_element() };
         let ticks = dynamic(move || {
             let now = e.buffers.get();
             let mut row = view().flex_row().flex_wrap().gap_1p5().test_id("logcat-edit-buffers");
@@ -238,16 +235,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                         go_button("Save", "logcat-edit-save", can, move || save(w))
                     })),
             );
-        view()
-            .absolute()
-            .top(px(0.0))
-            .left(px(0.0))
-            .right(px(0.0))
-            .bottom(px(0.0))
-            .items_center()
-            .pt(px(BACKDROP_TOP))
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().backdrop()).test_id("logcat-edit-backdrop").on_press(move || cancel(w)))
-            .child(card)
+        dialog(BACKDROP_TOP, Scrim::new().backdrop_id("logcat-edit-backdrop"), move || cancel(w), card).into_element()
     })
 }
 

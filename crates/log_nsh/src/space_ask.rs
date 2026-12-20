@@ -17,7 +17,6 @@ use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use crate::tokens::AppTheme;
 use serde_json::json;
-use std::time::Duration;
 
 /// Width of the card.
 const CARD_W: f32 = 400.0; // token-ok: one-of-a-kind card width
@@ -80,8 +79,6 @@ pub fn rename(w: Ws, t: Target) {
     let Some(name) = current_name(w, t) else { return };
     w.ask.text.set(name);
     w.ask.ask.set(Some(Ask::Rename(t)));
-    let f = w.ask.field;
-    set_timeout(Duration::from_millis(30), move || f.focus());
 }
 
 /// "Use ‹format› for every file?": asks whether `choice`, just applied to the
@@ -137,7 +134,6 @@ pub fn overlay(w: Ws) -> impl IntoElement {
     let a = w.ask;
     when(move || a.ask.with(|x| x.is_some()), move || {
         let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
-        on_key_with("escape", always, move |_| cancel(w));
         let ask = a.ask.get_untracked();
         let (title, body, go, danger): (String, Option<String>, &str, bool) = match &ask {
             Some(Ask::Rename(Target::Space(_))) => ("Rename Log Space".into(), None, "Rename", false),
@@ -166,6 +162,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                     .font_family(sans())
                     .text_sm()
                     .label("New name")
+                    .auto_focus(true)
                     .value(a.text)
                     .on_change(move |s: &str| a.text.set(s.to_string()))
                     .on_submit(move |_: &str| confirm(w))
@@ -194,16 +191,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                     .child(crate::devices::tab::button("Keep their formats", "space-ask-keep", true, move || cancel(w)))
                     .child(crate::devices::tab::button(format!("Use {} for every file", choice_name(choice)), "space-ask-every", false, move || use_every(w))),
             );
-            return view()
-                .absolute()
-                .top(px(0.0))
-                .left(px(0.0))
-                .right(px(0.0))
-                .bottom(px(0.0))
-                .items_center()
-                .pt(px(BACKDROP_TOP))
-                .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().backdrop()).test_id("space-ask-backdrop").on_press(move || cancel(w)))
-                .child(card);
+            return dialog(BACKDROP_TOP, Scrim::new().backdrop_id("space-ask-backdrop"), move || cancel(w), card);
         }
         let go_btn = view()
             .h(px(size::ROW_H))
@@ -228,15 +216,6 @@ pub fn overlay(w: Ws) -> impl IntoElement {
         if !renaming {
             on_key_with("enter", always, move |_| confirm(w));
         }
-        view()
-            .absolute()
-            .top(px(0.0))
-            .left(px(0.0))
-            .right(px(0.0))
-            .bottom(px(0.0))
-            .items_center()
-            .pt(px(BACKDROP_TOP))
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().backdrop()).test_id("space-ask-backdrop").on_press(move || cancel(w)))
-            .child(card)
+        dialog(BACKDROP_TOP, Scrim::new().backdrop_id("space-ask-backdrop"), move || cancel(w), card)
     })
 }

@@ -1415,19 +1415,7 @@ pub fn picker_overlay(w: Ws) -> impl IntoElement {
         });
         // ⌘↑: up a folder, as the `..` row.
         on_key_with("mod+up", always, move |_| go_up(w));
-        view()
-            .absolute()
-            .top(px(0.0))
-            .left(px(0.0))
-            .right(px(0.0))
-            .bottom(px(0.0))
-            .items_center()
-            .pt(px(DIALOG_TOP))
-            .test_id("picker-overlay")
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().backdrop_strong()).test_id("picker-backdrop").on_press(move || {
-                close_picker();
-            }))
-            .child(picker_dialog(w))
+        dialog(DIALOG_TOP, Scrim::new().strong().overlay_id("picker-overlay").backdrop_id("picker-backdrop"), close_picker, picker_dialog(w))
     })
 }
 
@@ -1543,6 +1531,7 @@ fn path_field(w: Ws) -> impl IntoElement {
                 w.pk_go()
             }
         })
+        .auto_focus(true)
         .element_ref(&w.pk.field)
         .test_id("pk-input")
 }

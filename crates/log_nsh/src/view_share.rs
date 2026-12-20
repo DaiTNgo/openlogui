@@ -533,10 +533,6 @@ pub fn install(w: Ws) {
 
 // ----- the sheets ---------------------------------------------------------------------------
 
-fn backdrop(id: &str, close: impl Fn() + 'static) -> View {
-    view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().backdrop()).test_id(id).on_press(close)
-}
-
 fn tick_row(label: String, on: bool, id: String, press: impl Fn() + 'static) -> View {
     let press = press_of(press);
     let cb = checkbox_in_row(on, size::ICON, theme().primary, Lucide::Check, label.clone(), &press);
@@ -571,8 +567,6 @@ fn buttons(cancel: impl Fn() + 'static, cancel_id: &str, go_label: &str, go_id: 
 pub fn copy_overlay(w: Ws) -> impl IntoElement {
     let s = w.share;
     when(move || s.copy.with(|c| c.is_some()), move || {
-        let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
-        on_key_with("escape", always, move |_| s.copy.set(None));
         let card = dialog_surface(SHEET_W)
             .p(px(SHEET_PAD))
             .gap_2p5()
@@ -589,16 +583,7 @@ pub fn copy_overlay(w: Ws) -> impl IntoElement {
                     .child(ui(format!("{n} characters{}", if warn { " — long for chat; untick a part" } else { "" })).text_xs().text_color(if warn { theme().warn() } else { theme().faint() }).test_id("vs-copy-size"))
                     .child(buttons(move || s.copy.set(None), "vs-copy-cancel", "Copy", "vs-copy-go", move || if !none { confirm_copy(w) }))
             }));
-        view()
-            .absolute()
-            .top(px(0.0))
-            .left(px(0.0))
-            .right(px(0.0))
-            .bottom(px(0.0))
-            .items_center()
-            .pt(px(SHEET_TOP))
-            .child(backdrop("vs-copy-backdrop", move || s.copy.set(None)))
-            .child(card)
+        dialog(SHEET_TOP, Scrim::new().backdrop_id("vs-copy-backdrop"), move || s.copy.set(None), card)
     })
 }
 
@@ -634,7 +619,6 @@ pub fn paste_overlay(w: Ws) -> impl IntoElement {
     let s = w.share;
     when(move || s.paste.with(|p| p.is_some()), move || {
         let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
-        on_key_with("escape", always, move |_| s.paste.set(None));
         on_key_with("enter", always, move |_| confirm_paste(w));
         let card = dialog_surface(SHEET_W)
             .p(px(SHEET_PAD))
@@ -644,16 +628,7 @@ pub fn paste_overlay(w: Ws) -> impl IntoElement {
             .child(sheet_title("Paste View Settings"))
             .child(dynamic(move || paste_body(w)))
             .child(buttons(move || s.paste.set(None), "vs-paste-cancel", "Apply", "vs-paste-go", move || confirm_paste(w)));
-        view()
-            .absolute()
-            .top(px(0.0))
-            .left(px(0.0))
-            .right(px(0.0))
-            .bottom(px(0.0))
-            .items_center()
-            .pt(px(SHEET_TOP))
-            .child(backdrop("vs-paste-backdrop", move || s.paste.set(None)))
-            .child(card)
+        dialog(SHEET_TOP, Scrim::new().backdrop_id("vs-paste-backdrop"), move || s.paste.set(None), card)
     })
 }
 

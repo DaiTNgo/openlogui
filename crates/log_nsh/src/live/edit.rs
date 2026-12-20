@@ -27,11 +27,9 @@ use crate::picker_ui::{Since, go_button, orow, seg};
 use crate::saved::SourceSpec;
 use crate::state::*;
 use nsh_core::element::input;
-use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use crate::tokens::AppTheme;
 use std::rc::Rc;
-use std::time::Duration;
 
 /// Width of the card.
 const CARD_W: f32 = 520.0; // token-ok: one-of-a-kind card width, room for a long path
@@ -317,8 +315,6 @@ fn open(w: Ws, ed: Editing) {
     e.error.set(None);
     e.tried.set(String::new());
     e.editing.set(Some(ed));
-    let f = e.field;
-    set_timeout(Duration::from_millis(30), move || f.focus());
 }
 
 fn cancel(w: Ws) {
@@ -825,9 +821,7 @@ fn status(w: Ws) -> View {
 pub fn overlay(w: Ws) -> impl IntoElement {
     let e = w.live.edit;
     when(move || e.editing.with(|x| x.is_some()), move || {
-        let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
-        on_key_with("escape", always, move |_| cancel(w));
-        let Some(ed) = e.editing.get_untracked() else { return view() };
+        let Some(ed) = e.editing.get_untracked() else { return view().into_element() };
         let (title, was, glob) = match &ed {
             Editing::File { device, path, .. } => ("Edit Remote File", format!("{device}:{path}"), false),
             Editing::Glob { glob, .. } => ("Edit Live Glob", format!("{}:{}", glob.device, glob.pat()), true),
@@ -848,7 +842,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                     field(FIELD_W, "Folder", "live-edit-folder").value(e.path).on_change(move |s: &str| {
                         edited();
                         e.path.set(s.to_string());
-                    }).element_ref(&e.field),
+                    }).auto_focus(true).element_ref(&e.field),
                 ))
                 .child(orow(
                     "Files",
@@ -864,7 +858,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                     field(FIELD_W, "Path", "live-edit-path").value(e.path).on_change(move |s: &str| {
                         edited();
                         e.path.set(s.to_string());
-                    }).element_ref(&e.field),
+                    }).auto_focus(true).element_ref(&e.field),
                 ))
                 .child(start_row(w));
         }
@@ -880,16 +874,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                     go_button("Save", "live-edit-save", can, move || save(w))
                 })),
         );
-        view()
-            .absolute()
-            .top(px(0.0))
-            .left(px(0.0))
-            .right(px(0.0))
-            .bottom(px(0.0))
-            .items_center()
-            .pt(px(BACKDROP_TOP))
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().backdrop()).test_id("live-edit-backdrop").on_press(move || cancel(w)))
-            .child(card)
+        dialog(BACKDROP_TOP, Scrim::new().backdrop_id("live-edit-backdrop"), move || cancel(w), card).into_element()
     })
 }
 
