@@ -5,8 +5,8 @@
 
 use super::adb::{AdbRemote, port_setting, program_setting};
 use super::*;
-use log_core::adb::program::{self, Places};
-use log_core::adb::status::{self, ServerStatus};
+use crate::adb::program::{self, Places};
+use crate::adb::status::{self, ServerStatus};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -62,7 +62,7 @@ impl AdbRemote {
                 let (source, device) = (self.ssh_sessions(device), device.clone());
                 self.rt_block(async move {
                     let session = source.session().await?;
-                    log_core::adb::forward::restart_over_ssh(&session, &device, adb.as_deref(), port, verbose).await
+                    crate::adb::forward::restart_over_ssh(&session, &device, adb.as_deref(), port, verbose).await
                 })
             }
             AdbHost::Address { host, port } => Err(format!("The adb server at {host}:{port} is restarted on the machine that runs it")),
@@ -85,7 +85,7 @@ impl AdbRemote {
                 let (device, on_device) = (device.clone(), device.clone());
                 let bytes = self.rt_block(async move {
                     let session = source.session().await?;
-                    let quoted = if path.contains('$') { path.clone() } else { log_core::remote::shell_quote(&path) };
+                    let quoted = if path.contains('$') { path.clone() } else { crate::remote::shell_quote(&path) };
                     let out = session.exec(&format!("cat {quoted}")).await?;
                     if out.exit_status.is_some_and(|c| c != 0) {
                         return Err(format!("No adb log on {on_device}: {}", out.stderr_text().trim()));

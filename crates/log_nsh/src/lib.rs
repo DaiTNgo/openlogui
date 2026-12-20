@@ -57,7 +57,7 @@ pub mod activity;
 /// Copy as one file: a Live Log Space's held lines in one file, and its `.sources` companion.
 pub mod copy_one_file;
 pub mod compare;
-pub mod device;
+pub use log_core::device;
 pub mod file;
 pub mod formats;
 pub mod hl_template;
@@ -184,6 +184,16 @@ fn open_path() -> Option<PathBuf> {
     OPEN_PATH.lock().unwrap().clone()
 }
 
+fn settings_adb_port() -> Option<u16> {
+    let prefs = prefs::Prefs::load();
+    prefs.is_changed(prefs::ADB_PORT).then(|| prefs.number(prefs::ADB_PORT)).and_then(|n| u16::try_from(n).ok()).filter(|p| *p != 0)
+}
+
+fn settings_adb_program() -> Option<PathBuf> {
+    let p = prefs::Prefs::load().choice(prefs::ADB_PROGRAM);
+    (!p.trim().is_empty()).then(|| PathBuf::from(p.trim()))
+}
+
 /// The app's UI set (`nsh.json` `"rust"`): what a TSX entry may import.
 #[native_module("log-nsh/native")]
 fn native(registry: &mut Registry) {
@@ -195,6 +205,8 @@ fn native(registry: &mut Registry) {
 #[component]
 pub fn App() -> impl IntoElement {
     log_core::par::init_pool();
+    // The core reads the ADB settings through these (it has no Settings of its own).
+    log_core::device::adb::set_settings(settings_adb_port, settings_adb_program);
     // IBM Plex, built in: before any text is measured.
     fonts::register();
     let w = Ws::new();

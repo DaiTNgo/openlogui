@@ -9,6 +9,8 @@ edition = "2024"
 # this crate for them (scripts/check_core_deps.sh).
 
 [features]
+# `device::FakeRemote`, a Device in memory: for tests only (log_nsh's `testing` turns it on).
+testing = []
 # The Ayu and Gruvbox Zed files and `zed_theme::bundled()`: what the generator of the built-in nsh theme
 # files (`log_nsh/tests/gen_themes.rs`) and the tests that check every theme start from. Off in the app.
 bundled-zed = []
@@ -39,6 +41,8 @@ async-channel = "2.5.0"
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect"] }
 # `next` and `send` on that WebSocket (already in the tree through it).
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+# A random tag in the name of a file written beside its target (`device::write_tag`).
+getrandom = "0.4.4"
 keyring = "4.2.0"
 # Wiping a password or passphrase so the compiler cannot drop the write
 # (already in the tree through russh).

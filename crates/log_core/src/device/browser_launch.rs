@@ -13,7 +13,7 @@
 //! [`open_browser`] is what does it, and it blocks (the port is waited for),
 //! so it runs off the UI thread.
 
-use crate::picker::Platform;
+use crate::files::picker::Platform;
 use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};

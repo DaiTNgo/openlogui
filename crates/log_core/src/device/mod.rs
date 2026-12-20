@@ -218,8 +218,8 @@ impl AgentChoice {
     /// What the form lists on `os`: macOS System, 1Password, Secretive, Other socket…; Linux
     /// System, 1Password, Other socket…; Windows System, 1Password, Pageant (ADR-0010: the
     /// presets of Windows are pipes, so "Other socket…" is not offered there).
-    pub fn for_os(os: crate::picker::Platform) -> &'static [AgentChoice] {
-        use crate::picker::Platform;
+    pub fn for_os(os: crate::files::picker::Platform) -> &'static [AgentChoice] {
+        use crate::files::picker::Platform;
         match os {
             Platform::MacOs => &[AgentChoice::System, AgentChoice::OnePassword, AgentChoice::Secretive, AgentChoice::Other],
             Platform::Linux => &[AgentChoice::System, AgentChoice::OnePassword, AgentChoice::Other],
@@ -227,8 +227,8 @@ impl AgentChoice {
         }
     }
 
-    pub fn of(socket: &log_core::remote::server::AgentSocket) -> AgentChoice {
-        use log_core::remote::server::AgentSocket as S;
+    pub fn of(socket: &crate::remote::server::AgentSocket) -> AgentChoice {
+        use crate::remote::server::AgentSocket as S;
         match socket {
             S::System => AgentChoice::System,
             S::OnePassword => AgentChoice::OnePassword,
@@ -239,8 +239,8 @@ impl AgentChoice {
     }
 
     /// The socket this choice stands for; "Other socket…" keeps the path already typed.
-    pub fn socket(self, current: &log_core::remote::server::AgentSocket) -> log_core::remote::server::AgentSocket {
-        use log_core::remote::server::AgentSocket as S;
+    pub fn socket(self, current: &crate::remote::server::AgentSocket) -> crate::remote::server::AgentSocket {
+        use crate::remote::server::AgentSocket as S;
         match self {
             AgentChoice::System => S::System,
             AgentChoice::OnePassword => S::OnePassword,
@@ -273,7 +273,7 @@ pub struct Device {
     pub key_path: String,
     /// The ssh-agent socket, when `sign_in` is `Agent` (kept as loaded, so an imported
     /// `IdentityAgent` survives Save).
-    pub agent: log_core::remote::server::AgentSocket,
+    pub agent: crate::remote::server::AgentSocket,
     /// "Use only this key" of an `Agent` sign-in: a `.pub` path or a `SHA256:` fingerprint
     /// (empty: every key the agent holds).
     pub preferred_key: String,
@@ -286,11 +286,11 @@ pub struct Device {
     /// the form keeps at most one of them set (`Device::set_route`).
     pub jump: Option<String>,
     /// Route › Proxy (SOCKS5, SOCKS4 or HTTP CONNECT), while it is the chosen way.
-    pub proxy: Option<log_core::remote::server::ProxySpec>,
+    pub proxy: Option<crate::remote::server::ProxySpec>,
     /// Route › Proxy command, while it is the chosen way.
     pub command: Option<String>,
     /// Its Port Forward rules (SSH). Whether one is on is not kept here: see `Remote::forward_states`.
-    pub forwards: Vec<log_core::remote::server::Forward>,
+    pub forwards: Vec<crate::remote::server::Forward>,
     pub tags: Vec<String>,
     /// Paths or globs of this Device's logs (`/var/log/api/*.log`).
     pub default_logs: String,
@@ -322,11 +322,11 @@ pub struct Device {
     pub logcat_buffers: Vec<String>,
     /// ADB: the Advanced options a new Logcat of it starts with (Device
     /// Settings › Logcat › Advanced…); all defaults: a plain Logcat.
-    pub logcat_advanced: log_core::adb::advanced::LogcatAdvanced,
+    pub logcat_advanced: crate::adb::advanced::LogcatAdvanced,
     /// ADB: the adb server it goes through (Device Settings › adb server).
     pub adb_server: AdbHost,
     /// ADB: "any USB device" or "any emulator" of its server, instead of one serial or address.
-    pub adb_any: Option<log_core::adb::Any>,
+    pub adb_any: Option<crate::adb::Any>,
 }
 
 /// The Device Variable that holds an ADB Device's default app: a Logcat
@@ -351,8 +351,8 @@ impl Device {
             key_path: String::new(),
             agent: Default::default(),
             preferred_key: String::new(),
-            keepalive_secs: log_core::remote::server::DEFAULT_KEEPALIVE_SECS,
-            keepalive_missed: log_core::remote::server::DEFAULT_KEEPALIVE_MISSED,
+            keepalive_secs: crate::remote::server::DEFAULT_KEEPALIVE_SECS,
+            keepalive_missed: crate::remote::server::DEFAULT_KEEPALIVE_MISSED,
             asks: false,
             jump: None,
             proxy: None,
@@ -401,8 +401,8 @@ impl Device {
     }
 
     /// How an SSH Device signs in, as a Server keeps it.
-    pub fn auth(&self) -> log_core::remote::server::AuthMethod {
-        use log_core::remote::server::AuthMethod;
+    pub fn auth(&self) -> crate::remote::server::AuthMethod {
+        use crate::remote::server::AuthMethod;
         match self.sign_in {
             SignIn::Agent => {
                 let key = self.preferred_key.trim();
@@ -419,14 +419,14 @@ impl Device {
     /// Server (its id, where it was imported from, what is remembered, a group) stays as it is,
     /// so opening the form and saving it with no edit changes nothing. The Jump Server is the
     /// Store's to set: it needs the other Servers.
-    pub fn apply_to(&self, s: &mut log_core::remote::server::Server) {
+    pub fn apply_to(&self, s: &mut crate::remote::server::Server) {
         s.name = self.name.clone();
         s.host = self.host.clone();
         s.user = self.user.clone();
         s.port = self.port;
         // A keyboard-interactive Server shows as "asks" whatever its flag says; unchanged, it
         // keeps the flag it had.
-        let stays_interactive = matches!(s.auth, log_core::remote::server::AuthMethod::KeyboardInteractive) && self.auth() == s.auth;
+        let stays_interactive = matches!(s.auth, crate::remote::server::AuthMethod::KeyboardInteractive) && self.auth() == s.auth;
         s.auth = self.auth();
         if !stays_interactive {
             s.needs_sign_in_prompt = self.asks;
@@ -522,7 +522,7 @@ impl Device {
             // Chosen, none picked yet: Save asks for one.
             RouteChoice::Jump => self.jump = Some(String::new()),
             RouteChoice::Proxy => {
-                self.proxy = Some(log_core::remote::server::ProxySpec { kind: Default::default(), host: String::new(), port: log_core::remote::server::ProxyKind::default().default_port(), user: String::new() })
+                self.proxy = Some(crate::remote::server::ProxySpec { kind: Default::default(), host: String::new(), port: crate::remote::server::ProxyKind::default().default_port(), user: String::new() })
             }
             RouteChoice::Command => self.command = Some(String::new()),
         }
@@ -530,8 +530,8 @@ impl Device {
 
     /// The Route this Device's own first hop takes, for a Server: a Jump Server is not here (the
     /// Store knows the other Servers) and reads as Direct.
-    pub fn own_route(&self) -> log_core::remote::server::Route {
-        use log_core::remote::server::Route;
+    pub fn own_route(&self) -> crate::remote::server::Route {
+        use crate::remote::server::Route;
         match (&self.command, &self.proxy) {
             (Some(c), _) => Route::Command(c.clone()),
             (None, Some(p)) => Route::Proxy(p.clone()),
@@ -795,15 +795,15 @@ pub struct Extra {
     pub logcat_buffers: Vec<String>,
     /// ADB: the Logcat's Advanced options (`Device::logcat_advanced`); older
     /// files have none, and all defaults write nothing.
-    #[serde(default, skip_serializing_if = "log_core::adb::advanced::LogcatAdvanced::is_default")]
-    pub logcat_advanced: log_core::adb::advanced::LogcatAdvanced,
+    #[serde(default, skip_serializing_if = "crate::adb::advanced::LogcatAdvanced::is_default")]
+    pub logcat_advanced: crate::adb::advanced::LogcatAdvanced,
     /// ADB: the adb server it goes through (`Device::adb_server`); older
     /// files have none and read as This Computer.
     #[serde(default, skip_serializing_if = "AdbHost::is_local")]
     pub adb_server: AdbHost,
     /// ADB: "any USB device" / "any emulator" (`Device::adb_any`); older files have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub adb_any: Option<log_core::adb::Any>,
+    pub adb_any: Option<crate::adb::Any>,
 }
 
 #[cfg(test)]

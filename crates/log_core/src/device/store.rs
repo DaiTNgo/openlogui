@@ -1,9 +1,9 @@
 //! Every saved Device: `servers.json` and `devices.json`.
 
 use super::*;
-use crate::picker::config_dir;
-use log_core::remote::server::{AuthMethod, Origin, Server, ServerStore};
-use log_core::remote::ssh_config::{self, Env, RealFs};
+use crate::files::picker::config_dir;
+use crate::remote::server::{AuthMethod, Origin, Server, ServerStore};
+use crate::remote::ssh_config::{self, Env, RealFs};
 use std::path::PathBuf;
 
 
@@ -56,21 +56,21 @@ fn extras_file() -> PathBuf {
 
 impl Store {
     pub fn load() -> Self {
-        let extras = log_core::fail::read_json(&extras_file(), "devices");
+        let extras = crate::fail::read_json(&extras_file(), "devices");
         Store { servers: ServerStore::load(&servers_file()), extras }
     }
 
     pub fn save(&self) -> Result<(), String> {
         if let Err(e) = std::fs::create_dir_all(config_dir()) {
-            log::warn!("save devices failed: config folder could not be made ({}): {}", config_dir().display(), log_core::fail::describe(&e));
+            log::warn!("save devices failed: config folder could not be made ({}): {}", config_dir().display(), crate::fail::describe(&e));
         }
         self.servers.save_to(&servers_file()).map_err(|e| {
-            log::warn!("save devices failed: servers.json ({}): {}", servers_file().display(), log_core::fail::describe(&e));
+            log::warn!("save devices failed: servers.json ({}): {}", servers_file().display(), crate::fail::describe(&e));
             e.to_string()
         })?;
         let text = serde_json::to_string_pretty(&self.extras).map_err(|e| e.to_string())?;
-        log_core::fs_util::write_atomic(&extras_file(), text.as_bytes()).map_err(|e| {
-            log::warn!("save devices failed: devices.json ({}): {}", extras_file().display(), log_core::fail::describe(&e));
+        crate::fs_util::write_atomic(&extras_file(), text.as_bytes()).map_err(|e| {
+            log::warn!("save devices failed: devices.json ({}): {}", extras_file().display(), crate::fail::describe(&e));
             e.to_string()
         })
     }
@@ -98,8 +98,8 @@ impl Store {
             d.keepalive_missed = s.keepalive_max_missed;
             d.jump = s.jump_server_id.as_ref().and_then(|id| self.servers.get(id)).map(|j| j.name.clone());
             match &s.route {
-                log_core::remote::server::Route::Proxy(p) => d.proxy = Some(p.clone()),
-                log_core::remote::server::Route::Command(c) => d.command = Some(c.clone()),
+                crate::remote::server::Route::Proxy(p) => d.proxy = Some(p.clone()),
+                crate::remote::server::Route::Command(c) => d.command = Some(c.clone()),
                 _ => {}
             }
             d.forwards = s.forwards.clone();
@@ -189,7 +189,7 @@ impl Store {
             }
         }
         if d.kind == Kind::Ssh {
-            if d.sign_in == SignIn::Agent && matches!(&d.agent, log_core::remote::server::AgentSocket::Path(p) if p.trim().is_empty()) {
+            if d.sign_in == SignIn::Agent && matches!(&d.agent, crate::remote::server::AgentSocket::Path(p) if p.trim().is_empty()) {
                 return Err(Invalid::at("set-agent-socket", "Enter the path of the agent's socket"));
             }
             if d.jump.as_deref() == Some("") {
@@ -207,17 +207,17 @@ impl Store {
                 if c.trim().is_empty() {
                     return Err(Invalid::at("set-proxy-command", "Enter a Proxy command"));
                 }
-                if let Err(token) = log_core::remote::proxy_command::check_tokens(c) {
+                if let Err(token) = crate::remote::proxy_command::check_tokens(c) {
                     return Err(Invalid::at("set-proxy-command", format!("Unknown token {token}")));
                 }
             }
             if let Some(f) = d.forwards.iter().find(|f| f.problem().is_some()) {
                 return Err(Invalid::at("set-forwards", format!("{}: {}", f.summary(), f.problem().unwrap_or_default())));
             }
-            if !log_core::remote::server::KEEPALIVE_SECS_RANGE.contains(&d.keepalive_secs) {
+            if !crate::remote::server::KEEPALIVE_SECS_RANGE.contains(&d.keepalive_secs) {
                 return Err(Invalid::at("set-keepalive", KEEPALIVE_SECS_MESSAGE));
             }
-            if !log_core::remote::server::KEEPALIVE_MISSED_RANGE.contains(&d.keepalive_missed) {
+            if !crate::remote::server::KEEPALIVE_MISSED_RANGE.contains(&d.keepalive_missed) {
                 return Err(Invalid::at("set-keepalive-missed", KEEPALIVE_MISSED_MESSAGE));
             }
         }
@@ -275,11 +275,11 @@ impl Store {
             // One Route: the Jump Server's id is kept in both places for one version (`sync_route`).
             s.route = d.own_route();
             s.jump_server_id = match s.route {
-                log_core::remote::server::Route::Direct => d.jump.as_ref().and_then(|j| self.servers.by_name(j)).map(|j| j.id.clone()),
+                crate::remote::server::Route::Direct => d.jump.as_ref().and_then(|j| self.servers.by_name(j)).map(|j| j.id.clone()),
                 _ => None,
             };
             if let Some(id) = &s.jump_server_id {
-                s.route = log_core::remote::server::Route::Jump(id.clone());
+                s.route = crate::remote::server::Route::Jump(id.clone());
             }
             self.servers.save(s).map_err(|e| e.message())?;
             self.extras.push(Extra { name: d.name.clone(), kind: Kind::Ssh, default_logs: d.default_logs.clone(), agents: d.agents, variables: d.variables.clone(), ..Extra::default() });
@@ -429,13 +429,13 @@ impl Store {
         if let Some(d) = self.devices().into_iter().find(|d| d.name == typed) {
             return Ok((d.name, None));
         }
-        let (target, path) = match log_core::remote::quick::parse(typed) {
+        let (target, path) = match crate::remote::quick::parse(typed) {
             Ok(t) => {
                 let path = Some(t.path.clone());
                 (t, path)
             }
             // No path: `user@host[:port]` alone.
-            Err(_) => match log_core::remote::quick::parse(&format!("{typed}:/")) {
+            Err(_) => match crate::remote::quick::parse(&format!("{typed}:/")) {
                 Ok(t) => (t, None),
                 Err(e) => return Err(e),
             },
@@ -443,7 +443,7 @@ impl Store {
         if let Some(d) = self.devices().into_iter().find(|d| d.host == target.host && (target.user.is_none() || target.user.as_deref() == Some(d.user.as_str()))) {
             return Ok((d.name, path));
         }
-        let user = target.user.clone().or_else(log_core::fs_util::user_name).unwrap_or_default();
+        let user = target.user.clone().or_else(crate::fs_util::user_name).unwrap_or_default();
         let name = self.free_name(&target.host);
         let mut s = Server::new(&name, &target.host, &user, AuthMethod::Agent { socket: Default::default(), preferred_key: None });
         s.port = target.port.unwrap_or(22);
@@ -491,7 +491,7 @@ mod tests {
 
     #[test]
     fn keepalive_outside_its_range_is_refused_with_the_range() {
-        use log_core::remote::server::AgentSocket;
+        use crate::remote::server::AgentSocket;
         let s = store();
         let mut d = ssh("10.0.0.9", "ops", 22);
         d.keepalive_secs = 2;
@@ -508,7 +508,7 @@ mod tests {
 
     #[test]
     fn the_agent_choice_becomes_the_socket_and_the_key_the_preferred_key() {
-        use log_core::remote::server::{AgentSocket, AuthMethod};
+        use crate::remote::server::{AgentSocket, AuthMethod};
         let mut d = ssh("10.0.0.9", "ops", 22);
         d.agent = AgentChoice::Secretive.socket(&d.agent);
         d.preferred_key = " ~/.ssh/work.pub ".into();
@@ -522,7 +522,7 @@ mod tests {
 
     #[test]
     fn the_agent_choices_follow_the_os() {
-        use crate::picker::Platform;
+        use crate::files::picker::Platform;
         let labels = |p| AgentChoice::for_os(p).iter().map(|c| c.label()).collect::<Vec<_>>();
         assert_eq!(labels(Platform::MacOs), ["System", "1Password", "Secretive", "Other socket…"]);
         assert_eq!(labels(Platform::Linux), ["System", "1Password", "Other socket…"]);
@@ -548,7 +548,7 @@ mod tests {
 
     #[test]
     fn any_usb_device_needs_no_serial_and_is_kept() {
-        use log_core::adb::Any;
+        use crate::adb::Any;
         let s = store();
         let mut d = Device::new("any-usb", Kind::Adb);
         d.adb_any = Some(Any::Usb);
