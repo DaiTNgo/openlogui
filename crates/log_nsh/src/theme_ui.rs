@@ -9,12 +9,13 @@
 //! again each time the list opens). The choice is the `theme` setting.
 //!
 //! nsh reads a color when it builds an element, so a new Theme builds the
-//! window's content again ([`ThemeState::generation`]); this list and the
+//! window's content again (`tokens::apply` sets the nsh Tokens, the window root reads them); this list and the
 //! Command Palette stay out of that, so the field keeps the keys.
 
 use crate::cmd_args::{Arg, ArgKind};
 use crate::cmd_ctx::Ctx;
 use crate::kit::*;
+use crate::tokens::{c, cr};
 use crate::state::*;
 use serde_json::{Value, json};
 use log_core::zed_theme::{Catalog, DEFAULT_THEME, ThemeSource};
@@ -36,8 +37,9 @@ const NOTES_TOP: f32 = 18.0; // token-ok: room between the rows and the notes
 /// The Theme state: one field of `Ws`.
 #[derive(Clone, Copy)]
 pub struct ThemeState {
-    /// Counts the Themes applied: what builds with colors reads it.
-    pub generation: Signal<u64>,
+    /// Counts Data Font changes (family or size): the window root reads it and builds again.
+    /// A font is not a color, so it is not a token (ticket 17).
+    pub font_generation: Signal<u64>,
     /// Every theme on offer, as last read.
     pub catalog: Signal<Arc<Catalog>>,
     /// The name of the theme shown now (a preview, or the chosen one).
@@ -53,7 +55,7 @@ pub struct ThemeState {
 impl ThemeState {
     pub fn new() -> Self {
         ThemeState {
-            generation: signal(0),
+            font_generation: signal(0),
             catalog: signal(Arc::new(Catalog::default())),
             shown: signal(DEFAULT_THEME.to_string()),
             open: signal(false),
@@ -85,16 +87,14 @@ pub fn chosen(w: Ws) -> String {
 fn show(w: Ws, name: &str) -> bool {
     let c = w.theme.catalog.get_untracked();
     let Some(t) = c.find(name) else { return false };
-    if w.theme.shown.with_untracked(|s| s == name) && w.theme.generation.get_untracked() > 0 {
+    if w.theme.shown.with_untracked(|s| s == name) {
         return true;
     }
-    let rebuild = crate::proto::apply(&t.tokens);
+    // The rebuild is driven by `tokens::apply` (`set_tokens`), which the window root reads.
+    crate::proto::apply(&t.tokens);
     // The nsh Tokens beside `pal` (until ticket 18); light = dark until ticket 21.
     crate::tokens::apply(&t.tokens, &t.tokens);
     w.theme.shown.set(name.to_string());
-    if rebuild {
-        w.theme.generation.update(|g| *g += 1);
-    }
     true
 }
 
@@ -226,12 +226,9 @@ fn pick(w: Ws, i: usize) {
     }
 }
 
-/// `tok` as it is now, again after each Theme (a preview included).
-fn live(t: ThemeState, tok: &'static pal::Token) -> impl Fn() -> Rgba + 'static {
-    move || {
-        t.generation.get();
-        rgb(tok.get())
-    }
+/// `name` as it is now, again after each Theme (a preview included): read through the tokens.
+fn live(name: crate::tokens::Name) -> impl Fn() -> Rgba + 'static {
+    move || rgb(crate::tokens::color_reactive(name))
 }
 
 pub fn theme_overlay(w: Ws) -> impl IntoElement {
@@ -252,16 +249,16 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
             // The picked row is read by each row's own bindings, so an arrow key
             // does not make the whole list again.
             // Colors of the theme shown, as it changes under the list.
-            t.generation.get();
+            crate::tokens::track();
             let mut v = view().p_1().test_id("theme-list");
             if rows.is_empty() {
-                return v.child(ui(format!("No theme matches “{}”.", t.q.get().trim())).p_3().text_color(rgb(pal::FG2.get())).test_id("theme-none"));
+                return v.child(ui(format!("No theme matches “{}”.", t.q.get().trim())).p_3().text_color(rgb(c!(FG2))).test_id("theme-none"));
             }
             let mut group = None;
             for (k, it) in rows.into_iter().enumerate() {
                 if group != Some(it.dark) {
                     group = Some(it.dark);
-                    v = v.child(view().pt_2().pb_1().px_2p5().child(ui(if it.dark { "DARK" } else { "LIGHT" }).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FAINT.get()))));
+                    v = v.child(view().pt_2().pb_1().px_2p5().child(ui(if it.dark { "DARK" } else { "LIGHT" }).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(c!(FAINT)))));
                 }
                 let on_row = move || t.sel.get() == k;
                 let name = it.name.clone();
@@ -276,8 +273,8 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
                         .px_2p5()
                         .rounded_md()
                         .cursor_pointer()
-                        .bg(move || rgb(if on_row() { pal::ACCENT_ROW.get() } else { pal::BG.get() }))
-                        .hover(move |s| s.bg(move || rgb(if on_row() { pal::ACCENT_ROW.get() } else { pal::HOVER.get() })))
+                        .bg(move || rgb(if on_row() { cr!(ACCENT_ROW) } else { cr!(BG) }))
+                        .hover(move |s| s.bg(move || rgb(if on_row() { cr!(ACCENT_ROW) } else { cr!(HOVER) })))
                         .label(it.name.clone())
                         .test_id(&format!("theme-{id}"))
                         .on_press(move || {
@@ -285,25 +282,25 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
                             t.open.set(false);
                         })
                         .child(ui(it.name).flex_1().min_w(px(0.0)).truncate().text_sm())
-                        .child(ui(it.from).text_xs().text_color(rgb(pal::FAINT.get()))),
+                        .child(ui(it.from).text_xs().text_color(rgb(c!(FAINT)))),
                 );
             }
             v
         });
-        let hint = |k: &'static str, s: &'static str| view().flex_row().gap_1().child(mono(k).text_xs().text_color(live(t, &pal::FAINT))).child(ui(s).text_xs().text_color(live(t, &pal::FAINT)));
+        let hint = |k: &'static str, s: &'static str| view().flex_row().gap_1().child(mono(k).text_xs().text_color(live(crate::tokens::Name::FAINT))).child(ui(s).text_xs().text_color(live(crate::tokens::Name::FAINT)));
         let dialog = view()
             .w(px(THEME_W))
             .max_h(px(DIALOG_MAX_H))
             .rounded_lg()
             .border_1()
-            .border_color(live(t, &pal::SEP))
-            .bg(live(t, &pal::BG))
+            .border_color(live(crate::tokens::Name::SEP))
+            .bg(live(crate::tokens::Name::BG))
             .overflow_hidden()
             .label("Select a theme")
             .test_id("theme-picker")
             .on_press(|| {})
             .child(
-                view().h(px(FIELD_BAR_H)).flex_none().flex_row().items_center().px_3p5().border_b(px(1.0)).border_color(live(t, &pal::LINE_SOFT)).child(
+                view().h(px(FIELD_BAR_H)).flex_none().flex_row().items_center().px_3p5().border_b(px(1.0)).border_color(live(crate::tokens::Name::LINE_SOFT)).child(
                     input()
                         .flex_1()
                         .font_family(SANS)
@@ -331,7 +328,7 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
                     .px_3()
                     .py_1p5()
                     .border_t(px(1.0))
-                    .border_color(live(t, &pal::LINE_SOFT))
+                    .border_color(live(crate::tokens::Name::LINE_SOFT))
                     .child(hint("↑↓", "preview"))
                     .child(hint("↵", "use"))
                     .child(hint("Esc", "back")),
@@ -345,7 +342,7 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
             .items_center()
             .pt(px(OVERLAY_TOP))
             .test_id("theme-overlay")
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(move || { t.generation.get(); rgba(pal::BACKDROP.get()) }).on_press(move || close(w, false)))
+            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(move || rgba(cr!(BACKDROP))).on_press(move || close(w, false)))
             .child(dialog)
     })
 }
@@ -362,13 +359,13 @@ pub fn control(w: Ws) -> View {
         .px_2p5()
         .rounded_md()
         .border_1()
-        .border_color(rgb(pal::LINE.get()))
-        .bg(rgb(pal::BG.get()))
+        .border_color(rgb(c!(LINE)))
+        .bg(rgb(c!(BG)))
         .label("Theme")
         .test_id("set-theme")
         .on_press(move || open(w))
         .child(ui(move || SharedString::from(s.prefs.with(|p| p.choice("theme")))).flex_1().text_xs().test_id("set-theme-name"))
-        .child(ui("▾").text_xs().text_color(rgb(pal::HINT.get())))
+        .child(ui("▾").text_xs().text_color(rgb(c!(HINT))))
 }
 
 /// Under the rows of Appearance: where to put themes, and the files that could not be read.
@@ -379,19 +376,19 @@ pub fn notes(w: Ws) -> View {
         ui(format!("Add a theme: put a Zed theme file (.json) in {}. It shows the next time the list opens.", user_dir().display()))
             .whitespace_normal()
             .text_xs()
-            .text_color(rgb(pal::HINT.get())),
+            .text_color(rgb(c!(HINT))),
     );
     let name = chosen(w);
     if c.find(&name).is_none() {
-        v = v.child(ui(gone_note(&name)).whitespace_normal().text_xs().text_color(rgb(pal::WARN_TEXT.get())).test_id("theme-gone"));
+        v = v.child(ui(gone_note(&name)).whitespace_normal().text_xs().text_color(rgb(c!(WARN_TEXT))).test_id("theme-gone"));
     }
     for (file, why) in &c.errors {
-        v = v.child(ui(format!("{file} could not be read: {why}")).whitespace_normal().text_xs().text_color(rgb(pal::ERROR.get())).test_id("theme-file-error"));
+        v = v.child(ui(format!("{file} could not be read: {why}")).whitespace_normal().text_xs().text_color(rgb(c!(ERROR))).test_id("theme-file-error"));
     }
     for (name, file) in &c.shadowed {
-        v = v.child(ui(format!("“{name}” in {file} is hidden by the built-in theme of the same name.")).whitespace_normal().text_xs().text_color(rgb(pal::WARN_TEXT.get())).test_id("theme-shadowed"));
+        v = v.child(ui(format!("“{name}” in {file} is hidden by the built-in theme of the same name.")).whitespace_normal().text_xs().text_color(rgb(c!(WARN_TEXT))).test_id("theme-shadowed"));
     }
-    v.child(ui("Bundled themes from Zed (One, Ayu, Gruvbox) are under the MIT license of their authors.").text_xs().text_color(rgb(pal::FAINT.get())))
+    v.child(ui("Bundled themes from Zed (One, Ayu, Gruvbox) are under the MIT license of their authors.").text_xs().text_color(rgb(c!(FAINT))))
 }
 
 #[cfg(test)]
