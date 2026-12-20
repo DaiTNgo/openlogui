@@ -35,7 +35,7 @@ fn bar() -> View {
 
 fn docks_bar(w: Ws) -> View {
     let Ws { left, .. } = w;
-    let dock = |p: LeftPanel, path: &'static str, label: &'static str, id: &'static str| {
+    let dock = |p: LeftPanel, path: nsh_icon::Icon, label: &'static str, id: &'static str| {
         bar_btn(path, label, id, move || left.get() == Some(p), move || left.set(if left.get() == Some(p) { None } else { Some(p) }))
     };
     bar()
@@ -66,7 +66,7 @@ fn log_status_bar(w: Ws) -> View {
     // Whether the tab is live, as a memo: the state text below is made again when that
     // changes, not on every change of what `shown` carries (a Live batch's Info).
     let live = computed(move || crate::live::shown(w).is_some());
-    let dock = |p: LeftPanel, path: &'static str, label: &'static str, id: &'static str| {
+    let dock = |p: LeftPanel, path: nsh_icon::Icon, label: &'static str, id: &'static str| {
         bar_btn(path, label, id, move || left.get() == Some(p), move || left.set(if left.get() == Some(p) { None } else { Some(p) }))
     };
     let counts = move |error: bool| {

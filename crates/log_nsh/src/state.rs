@@ -402,7 +402,7 @@ impl Panel {
             Panel::Columns => "Columns",
         }
     }
-    pub fn icon(self) -> &'static str {
+    pub fn icon(self) -> nsh_icon::Icon {
         match self {
             Panel::Scope => ic::SCOPE,
             Panel::Filter => ic::FILTER,

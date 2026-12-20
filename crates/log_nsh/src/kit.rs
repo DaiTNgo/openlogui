@@ -3,6 +3,7 @@
 use crate::file::spans_of;
 use nsh_core::element::{ImageSrc, svg};
 use nsh_core::prelude::*;
+use nsh_icon::Icon;
 use std::rc::Rc;
 
 /// The workspace palette. Every color of the UI comes from here, named for
@@ -134,139 +135,139 @@ pub(crate) mod pal {
     }
 }
 
-/// Every icon path of the app, one place, grouped by role. The paths are
-/// Lucide's (24×24 viewBox, stroke 2, round caps and joins), the `Lucide::X`
-/// icons of the `nsh-icon-lucide` crate (Lucide 1.43.0, ISC AND MIT), each as
-/// its `data:` URI so a constant stays a `&'static str`: `icon()` and
-/// `icon_btn()` take it as before. Change an icon by naming another `Lucide::`.
-/// A path is drawn once: two names with one path are a mistake, except the
+/// Every icon of the app, one place, grouped by role: the `Lucide::X` icons of
+/// the `nsh-icon-lucide` crate (Lucide 1.43.0, ISC AND MIT; 24×24 viewBox,
+/// stroke 2, round caps and joins), which `icon()` and `icon_btn()` draw.
+/// Change an icon by naming another `Lucide::`.
+/// An icon is used once: two names with one icon are a mistake, except the
 /// pairs `registry_has_no_duplicate_paths` lists until their own pictures come.
 pub(crate) mod ic {
+    use nsh_icon::Icon;
     use nsh_icon_lucide::Lucide;
 
     // ── Objects ──
     /// Stacked sheets: a Log Space.
-    pub const SPACES: &str = Lucide::Layers.data_uri();
-    pub const FOLDER: &str = Lucide::Folder.data_uri();
-    pub const FILE: &str = Lucide::File.data_uri();
-    pub const DEVICES: &str = Lucide::Server.data_uri();
+    pub const SPACES: Icon = Lucide::Layers;
+    pub const FOLDER: Icon = Lucide::Folder;
+    pub const FILE: Icon = Lucide::File;
+    pub const DEVICES: Icon = Lucide::Server;
     /// A monitor: this computer (no platform's logo).
-    pub const COMPUTER: &str = Lucide::Monitor.data_uri();
-    pub const STATIC: &str = Lucide::Archive.data_uri();
+    pub const COMPUTER: Icon = Lucide::Monitor;
+    pub const STATIC: Icon = Lucide::Archive;
     /// A four-point spark: made by an agent.
-    pub const AGENT: &str = Lucide::Sparkles.data_uri();
+    pub const AGENT: Icon = Lucide::Sparkles;
     /// An archive: a box with a zip seam.
-    pub const ZIP: &str = Lucide::FileArchive.data_uri();
+    pub const ZIP: Icon = Lucide::FileArchive;
     /// A wildcard: several files at once.
-    pub const GLOB: &str = Lucide::Asterisk.data_uri();
+    pub const GLOB: Icon = Lucide::Asterisk;
     /// A package: Install APK….
-    pub const INSTALL: &str = Lucide::Package.data_uri();
+    pub const INSTALL: Icon = Lucide::Package;
     /// A bug: Take bug report.
-    pub const BUG: &str = Lucide::Bug.data_uri();
+    pub const BUG: Icon = Lucide::Bug;
     /// A file with an arrow going in: drop files here.
-    pub const DROP_ICON: &str = Lucide::FileDown.data_uri();
+    pub const DROP_ICON: Icon = Lucide::FileDown;
 
     // ── Connection kinds ──
     /// A key: an SSH Device (the secure shell).
-    pub const SSH: &str = Lucide::KeyRound.data_uri();
-    pub const ADB: &str = Lucide::Smartphone.data_uri();
-    pub const SERIAL: &str = Lucide::Cable.data_uri();
-    pub const TELNET: &str = Lucide::SquareTerminal.data_uri();
+    pub const SSH: Icon = Lucide::KeyRound;
+    pub const ADB: Icon = Lucide::Smartphone;
+    pub const SERIAL: Icon = Lucide::Cable;
+    pub const TELNET: Icon = Lucide::SquareTerminal;
     /// A globe: a Browser Device.
-    pub const BROWSER: &str = Lucide::Globe.data_uri();
+    pub const BROWSER: Icon = Lucide::Globe;
 
     // ── Docks, panels and views ──
     /// The Commands dock: a list with a play mark.
-    pub const COMMANDS: &str = Lucide::ListVideo.data_uri();
+    pub const COMMANDS: Icon = Lucide::ListVideo;
     /// Three sliders: Options.
-    pub const OPTIONS: &str = Lucide::SlidersHorizontal.data_uri();
+    pub const OPTIONS: Icon = Lucide::SlidersHorizontal;
     /// A magnifier over text lines: the Command Palette (no key glyph, Windows too).
-    pub const PALETTE: &str = Lucide::TextSearch.data_uri();
+    pub const PALETTE: Icon = Lucide::TextSearch;
     /// Corner brackets round what stays in: the Scope panel.
-    pub const SCOPE: &str = Lucide::Scan.data_uri();
-    pub const HIGHLIGHTS: &str = Lucide::Highlighter.data_uri();
-    pub const FILTER: &str = Lucide::Funnel.data_uri();
-    pub const COLUMNS: &str = Lucide::Columns3.data_uri();
-    pub const RIGHT_DOCK: &str = Lucide::PanelRight.data_uri();
+    pub const SCOPE: Icon = Lucide::Scan;
+    pub const HIGHLIGHTS: Icon = Lucide::Highlighter;
+    pub const FILTER: Icon = Lucide::Funnel;
+    pub const COLUMNS: Icon = Lucide::Columns3;
+    pub const RIGHT_DOCK: Icon = Lucide::PanelRight;
     /// A box with a right strip holding two arrows: the Device tab's Files and Transfers dock.
-    pub const FILES_DOCK: &str = Lucide::PanelRightOpen.data_uri();
+    pub const FILES_DOCK: Icon = Lucide::PanelRightOpen;
     /// Two nodes with a pair of arrows between them: Compare.
-    pub const COMPARE: &str = Lucide::GitCompare.data_uri();
+    pub const COMPARE: Icon = Lucide::GitCompare;
     /// The Bottom View: a window with its lower part marked.
-    pub const BOTTOM_VIEW: &str = Lucide::PanelBottom.data_uri();
+    pub const BOTTOM_VIEW: Icon = Lucide::PanelBottom;
     /// A prompt: a Terminal.
-    pub const TERMINAL: &str = Lucide::Terminal.data_uri();
+    pub const TERMINAL: Icon = Lucide::Terminal;
     /// An arrow going into a folder: Open in Shell.
-    pub const SHELL_HERE: &str = Lucide::FolderInput.data_uri();
+    pub const SHELL_HERE: Icon = Lucide::FolderInput;
     /// A folder joined by a link to a prompt: Files follows the Shell's folder.
-    pub const FOLLOW_CWD: &str = Lucide::FolderSync.data_uri();
+    pub const FOLLOW_CWD: Icon = Lucide::FolderSync;
     /// Curly braces: the pretty-printed view.
-    pub const PRETTY_ICON: &str = Lucide::Braces.data_uri();
+    pub const PRETTY_ICON: Icon = Lucide::Braces;
     /// Two panes: split the group.
-    pub const SPLIT_ICON: &str = Lucide::SquareSplitHorizontal.data_uri();
+    pub const SPLIT_ICON: Icon = Lucide::SquareSplitHorizontal;
     /// A window with a title bar: a tab leaving its group.
-    pub const DOCK_ICON: &str = Lucide::AppWindow.data_uri();
+    pub const DOCK_ICON: Icon = Lucide::AppWindow;
     /// A four-way move cross (it opens the Move/Split menu, it resizes nothing).
-    pub const PLACE_ICON: &str = Lucide::Move.data_uri();
-    pub const KEYBOARD: &str = Lucide::Keyboard.data_uri();
+    pub const PLACE_ICON: Icon = Lucide::Move;
+    pub const KEYBOARD: Icon = Lucide::Keyboard;
 
     // ── Actions ──
-    pub const PIN: &str = Lucide::Pin.data_uri();
-    pub const PEN: &str = Lucide::Pencil.data_uri();
-    pub const GEAR: &str = Lucide::Settings.data_uri();
-    pub const SEARCH: &str = Lucide::Search.data_uri();
-    pub const PLUS: &str = Lucide::Plus.data_uri();
-    pub const CLOSE: &str = Lucide::X.data_uri();
-    pub const COPY: &str = Lucide::Copy.data_uri();
-    pub const CHECK: &str = Lucide::Check.data_uri();
-    pub const DELETE: &str = Lucide::Trash.data_uri();
-    pub const REFRESH: &str = Lucide::RefreshCw.data_uri();
-    pub const NEW_FOLDER: &str = Lucide::FolderPlus.data_uri();
-    pub const NEW_FILE: &str = Lucide::FilePlus.data_uri();
+    pub const PIN: Icon = Lucide::Pin;
+    pub const PEN: Icon = Lucide::Pencil;
+    pub const GEAR: Icon = Lucide::Settings;
+    pub const SEARCH: Icon = Lucide::Search;
+    pub const PLUS: Icon = Lucide::Plus;
+    pub const CLOSE: Icon = Lucide::X;
+    pub const COPY: Icon = Lucide::Copy;
+    pub const CHECK: Icon = Lucide::Check;
+    pub const DELETE: Icon = Lucide::Trash;
+    pub const REFRESH: Icon = Lucide::RefreshCw;
+    pub const NEW_FOLDER: Icon = Lucide::FolderPlus;
+    pub const NEW_FILE: Icon = Lucide::FilePlus;
     /// Wi-Fi arcs and a dot.
-    pub const WIFI: &str = Lucide::Wifi.data_uri();
-    pub const LINK: &str = Lucide::Link.data_uri();
+    pub const WIFI: Icon = Lucide::Wifi;
+    pub const LINK: Icon = Lucide::Link;
     /// A file with an arrow leaving it: Export…
-    pub const EXPORT_ICON: &str = Lucide::FileOutput.data_uri();
-    pub const UPLOAD: &str = Lucide::Upload.data_uri();
-    pub const DOWNLOAD: &str = Lucide::Download.data_uri();
-    pub const TRANSFERS: &str = Lucide::ArrowDownUp.data_uri();
+    pub const EXPORT_ICON: Icon = Lucide::FileOutput;
+    pub const UPLOAD: Icon = Lucide::Upload;
+    pub const DOWNLOAD: Icon = Lucide::Download;
+    pub const TRANSFERS: Icon = Lucide::ArrowDownUp;
     /// An eye: Watch (a tab that reads on while another shows).
-    pub const EYE: &str = Lucide::Eye.data_uri();
+    pub const EYE: Icon = Lucide::Eye;
     /// A file with a minus: Show hidden files.
-    pub const HIDDEN: &str = Lucide::FileMinus.data_uri();
+    pub const HIDDEN: Icon = Lucide::FileMinus;
     /// An eye crossed out: hide this part.
-    pub const HIDE: &str = Lucide::EyeOff.data_uri();
-    pub const DOTS: &str = Lucide::Ellipsis.data_uri();
-    pub const GRIP: &str = Lucide::GripVertical.data_uri();
+    pub const HIDE: Icon = Lucide::EyeOff;
+    pub const DOTS: Icon = Lucide::Ellipsis;
+    pub const GRIP: Icon = Lucide::GripVertical;
 
     // ── Navigation and state ──
-    pub const UP: &str = Lucide::ArrowUp.data_uri();
+    pub const UP: Icon = Lucide::ArrowUp;
     /// A chevron to the left: history Back in the Files toolbar.
-    pub const NAV_BACK: &str = Lucide::ArrowLeft.data_uri();
+    pub const NAV_BACK: Icon = Lucide::ArrowLeft;
     /// A chevron to the right: history Forward in the Files toolbar.
-    pub const NAV_FORWARD: &str = Lucide::ArrowRight.data_uri();
-    pub const HOME: &str = Lucide::House.data_uri();
-    pub const CHEV_DOWN: &str = Lucide::ChevronDown.data_uri();
-    pub const CHEV_RIGHT: &str = Lucide::ChevronRight.data_uri();
-    pub const CLOCK: &str = Lucide::Clock.data_uri();
+    pub const NAV_FORWARD: Icon = Lucide::ArrowRight;
+    pub const HOME: Icon = Lucide::House;
+    pub const CHEV_DOWN: Icon = Lucide::ChevronDown;
+    pub const CHEV_RIGHT: Icon = Lucide::ChevronRight;
+    pub const CLOCK: Icon = Lucide::Clock;
     /// A clock with an arrow going back round it (Search History).
-    pub const HISTORY: &str = Lucide::RotateCcwClock.data_uri();
+    pub const HISTORY: Icon = Lucide::RotateCcwClock;
 
     // ── Live strips ──
-    pub const PLAY: &str = Lucide::Play.data_uri();
-    pub const PAUSE: &str = Lucide::Pause.data_uri();
-    pub const CLEAR: &str = Lucide::Eraser.data_uri();
+    pub const PLAY: Icon = Lucide::Play;
+    pub const PAUSE: Icon = Lucide::Pause;
+    pub const CLEAR: Icon = Lucide::Eraser;
     /// An arrow up to a bar: the top of the held lines (older ones left, Extended, Generation, Limit).
-    pub const TOP: &str = Lucide::ArrowUpToLine.data_uri();
+    pub const TOP: Icon = Lucide::ArrowUpToLine;
     /// A chevron over stacked lines: Load more (older lines above).
-    pub const LOAD_MORE: &str = Lucide::ChevronsUp.data_uri();
+    pub const LOAD_MORE: Icon = Lucide::ChevronsUp;
     /// A line with arrows pointing apart: a Break between rows.
-    pub const BREAK: &str = Lucide::SeparatorHorizontal.data_uri();
+    pub const BREAK: Icon = Lucide::SeparatorHorizontal;
     /// A page with output lines: the Result of a command.
-    pub const RESULT: &str = Lucide::ScrollText.data_uri();
+    pub const RESULT: Icon = Lucide::ScrollText;
     /// A broken line: the connection is lost.
-    pub const LOST: &str = Lucide::Unlink.data_uri();
+    pub const LOST: Icon = Lucide::Unlink;
 }
 
 /// The data font: IBM Plex Mono, built in (`fonts`). The rest only shows if
@@ -525,9 +526,9 @@ pub(crate) fn soft_ground(on: bool) -> Rgba {
 // ----- small builders -------------------------------------------------------
 
 /// A stroked Lucide icon (24×24 box, stroke 2), in the element's text color.
-/// `src` is an `ic` constant (a `data:` URI).
-pub(crate) fn icon(src: &'static str, size: f32) -> nsh_core::element::Svg {
-    svg(ImageSrc::from(src)).w(px(size)).h(px(size)).flex_none()
+/// `src` is an `ic` constant, or a closure or signal giving one.
+pub(crate) fn icon(src: impl IntoReactive<ImageSrc>, size: f32) -> nsh_core::element::Svg {
+    nsh_icon::icon(src).w(px(size)).h(px(size)).flex_none()
 }
 
 /// The "more" mark (⋯): three filled dots, `size` points square, larger and
@@ -575,7 +576,7 @@ pub(crate) fn dot(color: u32, size: f32) -> View {
 }
 
 /// The design's 24×24 icon button (`.ib`): pressed paints it accent on a soft accent ground.
-pub(crate) fn icon_btn(path: &'static str, label: &'static str, id: &'static str, on: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
+pub(crate) fn icon_btn(path: Icon, label: &'static str, id: &'static str, on: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
     let on = Rc::new(on);
     let (on_bg, on_fg) = (on.clone(), on);
     view()
@@ -595,7 +596,7 @@ pub(crate) fn icon_btn(path: &'static str, label: &'static str, id: &'static str
 
 /// A toggle of the status bar and the dock footers: no ground while on, only
 /// the icon turns accent (off it is muted); a ground shows on hover only.
-pub(crate) fn bar_btn(path: &'static str, label: impl IntoReactive<SharedString>, id: &'static str, on: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
+pub(crate) fn bar_btn(path: Icon, label: impl IntoReactive<SharedString>, id: &'static str, on: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
     view()
         .w(px(size::BTN))
         .h(px(size::BTN))
@@ -611,8 +612,8 @@ pub(crate) fn bar_btn(path: &'static str, label: impl IntoReactive<SharedString>
 }
 
 /// A `size`-point square checkbox: ticked, it is filled with `color` and
-/// shows `mark` (an icon path) in the ground color; unticked, an empty box.
-pub(crate) fn checkbox(ticked: bool, size: f32, color: u32, mark: &'static str) -> View {
+/// shows `mark` (an icon) in the ground color; unticked, an empty box.
+pub(crate) fn checkbox(ticked: bool, size: f32, color: u32, mark: Icon) -> View {
     view()
         .w(px(size))
         .h(px(size))
@@ -1174,7 +1175,7 @@ pub(crate) fn segment_btn(
 mod tests {
     use super::*;
 
-    /// The `ic` registry's source: its `NAME: expression` pairs (`Lucide::Xxx.data_uri()`).
+    /// The `ic` registry's source: its `NAME: expression` pairs (`Lucide::Xxx`).
     fn registry() -> Vec<(String, String)> {
         let src = include_str!("kit.rs");
         let from = src.find("pub(crate) mod ic {").unwrap();
@@ -1182,7 +1183,7 @@ mod tests {
         body.lines()
             .filter_map(|l| {
                 let l = l.trim().strip_prefix("pub const ")?;
-                let (name, rest) = l.split_once(": &str = ")?;
+                let (name, rest) = l.split_once(": Icon = ")?;
                 Some((name.to_string(), rest.trim_end_matches(';').to_string()))
             })
             .collect()

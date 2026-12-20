@@ -99,7 +99,7 @@ fn body(w: Ws, k: FpTab) -> View {
     }
 }
 
-fn btn(w: Ws, path: &'static str, label: impl Into<SharedString>, id: String, press: impl Fn(Ws, Point<Points>) + 'static) -> View {
+fn btn(w: Ws, path: nsh_icon::Icon, label: impl Into<SharedString>, id: String, press: impl Fn(Ws, Point<Points>) + 'static) -> View {
     box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
         .flex_shrink_0()
         .label(label.into())

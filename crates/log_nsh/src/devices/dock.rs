@@ -18,7 +18,7 @@ use nsh_core::overlay::{Align, Placement};
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 
-pub fn kind_icon(k: Kind) -> &'static str {
+pub fn kind_icon(k: Kind) -> nsh_icon::Icon {
     match k {
         Kind::Ssh => ic::SSH,
         Kind::Adb => ic::ADB,
