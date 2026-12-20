@@ -144,9 +144,9 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                     .relative()
                     .child(icon(p.icon(), size::ICON).text_color(move || if on() { theme().primary } else { theme().muted_foreground }))
                     // A dot while the Filter has conditions on.
-                    .child(when(move || p == Panel::Filter && fh.active(w) > 0, move || view().absolute().top_0p5().right_1().child(dynamic(move || dot(if fh.paused() { c!(GHOST) } else { c!(ACCENT) }, ON_DOT)))))
+                    .child(when(move || p == Panel::Filter && fh.active(w) > 0, move || view().absolute().top_0p5().right_1().child(dynamic(move || dot(if fh.paused() { crate::tokens::app("ghost") } else { theme().primary }, ON_DOT)))))
                     // A dot while a Highlight Template this Log Space left has changed and the Highlights panel does not show (no mark on the sidebar).
-                    .child(when(move || p == Panel::Highlights && panel.get() != Panel::Highlights && crate::hl_ui::has_notice(w), move || view().absolute().top_0p5().right_1().test_id("hl-changed-dot").child(dot(c!(ACCENT), ON_DOT)))),
+                    .child(when(move || p == Panel::Highlights && panel.get() != Panel::Highlights && crate::hl_ui::has_notice(w), move || view().absolute().top_0p5().right_1().test_id("hl-changed-dot").child(dot(theme().primary, ON_DOT)))),
             );
         }
         let footer = footer.child(spacer()).child(
@@ -265,9 +265,9 @@ fn link(label: impl IntoReactive<SharedString>, id: String, press: impl Fn() + '
 /// through the three.
 fn value_checkbox(state: ValueState) -> View {
     match state {
-        ValueState::Off => checkbox(false, CHECK_BOX, c!(ACCENT), ic::CHECK),
-        ValueState::Show => checkbox(true, CHECK_BOX, c!(ACCENT), ic::CHECK),
-        ValueState::Hide => checkbox(true, CHECK_BOX, c!(MUTED), ic::CLOSE),
+        ValueState::Off => checkbox(false, CHECK_BOX, theme().primary, ic::CHECK),
+        ValueState::Show => checkbox(true, CHECK_BOX, theme().primary, ic::CHECK),
+        ValueState::Hide => checkbox(true, CHECK_BOX, theme().muted_foreground, ic::CLOSE),
     }
 }
 

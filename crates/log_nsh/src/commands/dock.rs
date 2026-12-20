@@ -10,6 +10,7 @@
 use super::*;
 use crate::kit::*;
 use nsh_base::theme;
+use nsh_core::prelude::AdaptiveColor;
 use crate::tokens;
 use crate::start::tip;
 use nsh_core::element::{FileDropEvent, input};
@@ -294,7 +295,7 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
         }
     }
     m = m.child(view().h(px(1.0)).mx_0p5().my_1().bg(tokens::app("line-soft")));
-    let act = |label: &'static str, hint: &'static str, color: u32, id: &'static str, f: Box<dyn Fn()>| {
+    let act = |label: &'static str, hint: &'static str, color: AdaptiveColor, id: &'static str, f: Box<dyn Fn()>| {
         row_btn()
             .px_2()
             .py_1p5()
@@ -406,7 +407,7 @@ fn whole(w: Ws, c: &TermCmd) -> TermCmd {
     w.term.loaded.with_untracked(|l| l.sets.iter().flat_map(|s| &s.cmds).find(|x| x.name == c.name && x.from == c.from).cloned()).unwrap_or_else(|| c.clone())
 }
 
-pub(crate) fn small_btn(path: &'static str, label: &'static str, id: &str, color: u32, press: impl Fn() + 'static) -> View {
+pub(crate) fn small_btn(path: &'static str, label: &'static str, id: &str, color: AdaptiveColor, press: impl Fn() + 'static) -> View {
     // Mostly inside a row that shows HOVER: its own hover is the stronger one.
     inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
         .flex_none()

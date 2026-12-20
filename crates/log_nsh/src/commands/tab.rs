@@ -20,7 +20,7 @@ use crate::devices::Conn;
 use crate::terminal::Kind;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::tokens;
+use crate::tokens::{self, c};
 use crate::start::tip;
 use nsh_core::element::desktop::{MenuItem, popup_menu, popup_menu_at};
 use nsh_core::keymap::When;
@@ -509,10 +509,11 @@ fn result_body(w: Ws, page: String) -> View {
 /// One line of what the command printed.
 fn result_line(k: Kind, t: &str) -> View {
     let (pre, color, weight) = match k {
-        Kind::You => ("$ ", theme().foreground, FontWeight::SEMIBOLD),
-        Kind::Err => ("  ", theme().destructive, FontWeight::NORMAL),
-        Kind::Note => ("  ", theme().muted_foreground, FontWeight::NORMAL),
-        _ => ("  ", theme().foreground, FontWeight::NORMAL),
+        // `ansi_text` takes the u32 snapshot colors (the Lit emulator's, any thread).
+        Kind::You => ("$ ", c!(FG), FontWeight::SEMIBOLD),
+        Kind::Err => ("  ", c!(ERROR), FontWeight::NORMAL),
+        Kind::Note => ("  ", c!(MUTED), FontWeight::NORMAL),
+        _ => ("  ", c!(FG), FontWeight::NORMAL),
     };
     view()
         .flex_row()

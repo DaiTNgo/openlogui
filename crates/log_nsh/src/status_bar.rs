@@ -20,7 +20,7 @@ pub fn status_bar(w: Ws) -> View {
         } else if start.get() {
             docks_bar(w)
                 .child(vsep())
-                .child(view().flex_row().items_center().gap_1p5().ml_1p5().child(dot(c!(GHOST), size::DOT)).child(ui("No Log Space").text_xs().text_color(theme().muted_foreground)))
+                .child(view().flex_row().items_center().gap_1p5().ml_1p5().child(dot(crate::tokens::app("ghost"), size::DOT)).child(ui("No Log Space").text_xs().text_color(theme().muted_foreground)))
                 // What the app says shows here too (a Log Space removed, with Undo; a file that could not open).
                 .child(spacer())
                 .child(toast_view(w))
@@ -105,7 +105,7 @@ fn log_status_bar(w: Ws) -> View {
         // and must not push it (ticket 14, row 3).
         .child(crate::right_dock::filter_chip(w))
         // A Live Log Space says how it reads (Live · prod-2, Paused, Reconnecting).
-        .child(dynamic(move || if live.get() { crate::live::ui::status_chips(w) } else { view().flex_row().items_center().gap_1p5().ml_1p5().child(dot(c!(GHOST), size::DOT)).child(
+        .child(dynamic(move || if live.get() { crate::live::ui::status_chips(w) } else { view().flex_row().items_center().gap_1p5().ml_1p5().child(dot(crate::tokens::app("ghost"), size::DOT)).child(
             ui(move || {
                 SharedString::from(file.with(|f| match f {
                     Some(f) => format!("Static · {}", plural(f.space.files.len(), "file")),

@@ -275,7 +275,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .child(text(move || SharedString::from(foot_text(&f.pattern.get()))).font_family(SANS).text_xs().text_color(app("hint")).test_id("fb-foot"))
             .child(label("Into"))
             .child(dynamic(move || destinations(w, &host_port(&f.url.get()))))
-            .child(text(move || SharedString::from(note.get().text().to_string())).font_family(SANS).text_xs().text_color(move || rgb(note.get().color())).test_id("fb-note"))
+            .child(text(move || SharedString::from(note.get().text().to_string())).font_family(SANS).text_xs().text_color(move || note.get().color()).test_id("fb-note"))
             .child(
                 view()
                     .flex_row()

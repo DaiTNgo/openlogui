@@ -240,7 +240,7 @@ fn regex_btn(regex: Signal<bool>, label: &'static str, id: &'static str) -> View
             if regex.get() {
                 app("primary-soft")
             } else {
-                rgba(0)
+                app("primary-soft").opacity(0.0)
             }
         })
         .label(label)

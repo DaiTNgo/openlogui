@@ -110,7 +110,7 @@ fn more(w: Ws, key: (u64, Option<usize>), t: Target, dot_id: Option<String>) -> 
         if hover.get() != Some(key) {
             let mut v = view().w(px(size::BTN_XS)).h(px(size::BTN_XS)).flex_none().mr_1().items_center().justify_center();
             if let Some(id) = &dot_id {
-                v = v.child(view().test_id(id).child(dot(c!(OK_DOT), size::DOT)));
+                v = v.child(view().test_id(id).child(dot(crate::tokens::app("ok-dot"), size::DOT)));
             }
             return v;
         }

@@ -546,7 +546,7 @@ fn tick_row(label: String, on: bool, id: String, press: impl Fn() + 'static) -> 
         .cursor_pointer()
         .test_id(&id)
         .on_press(press)
-        .child(checkbox(on, size::ICON, c!(ACCENT), ic::CHECK))
+        .child(checkbox(on, size::ICON, theme().primary, ic::CHECK))
         .child(ui(label).text_xs().text_color(theme().foreground))
 }
 
