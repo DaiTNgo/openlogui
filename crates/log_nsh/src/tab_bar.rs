@@ -101,24 +101,7 @@ pub fn tab_bar(w: Ws) -> View {
             let Some(pct) = w.load_pct.get() else {
                 return view().absolute().pointer_events(PointerEvents::None);
             };
-            let fill = f32::from(pct.clamp(6, 100)) / 100.0;
-            view()
-                .absolute()
-                .left(px(0.0))
-                .right(px(0.0))
-                .bottom(px(0.0))
-                .h_0p5()
-                .bg(theme().line_soft())
-                .pointer_events(PointerEvents::None)
-                .test_id("loading-bar")
-                .child(
-                    view()
-                        .h_full()
-                        .w(percentage(fill))
-                        .rounded_xs()
-                        .bg(theme().primary)
-                        .test_id("loading-bar-fill"),
-                )
+            crate::kit::loading_bar("loading-bar", pct, 6, false, "Loading")
         }))
 }
 
