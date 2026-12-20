@@ -17,8 +17,8 @@
 //! kept by that (the Zed importer is not the source of truth any more, the files are).
 
 use log_core::zed_theme::{Imported, bundled};
-use log_nsh::themes::{Appearances, ThemeSource, parse_nsh};
-use log_nsh::tokens::{SHADCN, all_names, to_tokens};
+use log_nsh::kit::themes::{Appearances, ThemeSource, parse_nsh};
+use log_nsh::kit::tokens::{SHADCN, all_names, to_tokens};
 use nsh_core::color::{Hsla, Rgba};
 use nsh_core::prelude::*;
 use std::fmt::Write as _;

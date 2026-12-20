@@ -13,7 +13,7 @@
 //!   of 1000 rows joined to it as the append does, 20 times.
 
 use log_core::row_set::RowSet;
-use log_nsh::space::Space;
+use log_nsh::spaces::timeline::Space;
 use std::io::Write;
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;

@@ -1,9 +1,9 @@
 //! The rules behind the Sources panel, the TIMESTAMP cell, the status bar's
 //! Live text and the Terminal's Device in a Live Log Space of several Devices
 //! (`multi-device-live-space`, tasks 4.1 to 4.4). They are plain functions
-//! (`log_nsh::live_sources`): no window is made.
+//! (`log_core::live::sources`): no window is made.
 
-use log_nsh::live_sources::*;
+use log_core::live::sources::*;
 
 fn taken(v: &[(&str, &str)]) -> Vec<(String, String)> {
     v.iter().map(|(n, d)| (n.to_string(), d.to_string())).collect()

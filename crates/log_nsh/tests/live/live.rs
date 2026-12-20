@@ -10,7 +10,7 @@
 
 use log_core::live::SourceCommand;
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
-use log_nsh::device::{self, FakeRemote, Store};
+use log_core::device::{self, FakeRemote, Store};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size, point};
 use nsh_core::platform::{Environment, Idiom, Os};

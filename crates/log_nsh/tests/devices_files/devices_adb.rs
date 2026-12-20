@@ -13,7 +13,7 @@
 //! the fake are per process.
 
 use log_core::adb::DeviceState;
-use log_nsh::device::{self, Device, FakeRemote, Kind, Store};
+use log_core::device::{self, Device, FakeRemote, Kind, Store};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};

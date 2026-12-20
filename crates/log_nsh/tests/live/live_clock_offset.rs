@@ -9,8 +9,8 @@
 //! `LiveSpace::offset_for_row`).
 
 use log_core::space_view::ParsedFile;
-use log_nsh::file::clock_ms;
-use log_nsh::space::{Reading, Space, SpaceFile};
+use log_nsh::files::reading::clock_ms;
+use log_nsh::spaces::timeline::{Reading, Space, SpaceFile};
 
 const API: &str = "2026-12-08 10:42:07.112 INFO api POST /api/checkout\n\
 2026-12-08 10:42:08.500 INFO api checkout done\n";

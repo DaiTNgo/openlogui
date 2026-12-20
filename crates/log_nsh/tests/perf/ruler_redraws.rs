@@ -1,14 +1,14 @@
 //! When the overview ruler is made again (headless, `nsh-testing`, over a
 //! `FakeRemote`): a Live batch that changes no stretch's step of darkness
 //! makes none of its Level marks or Match ticks again, and a Search makes only
-//! the Match ticks again (`log_nsh::probe`). The ruler has a stretch per 2 px
+//! the Match ticks again (`log_nsh::diagnostics::probe`). The ruler has a stretch per 2 px
 //! of its height, so the file holds many rows to a stretch: a few more rows
 //! leave every stretch in the step it was in (spec `overview-ruler`, "Chỉ vẽ
 //! lại làn đã đổi"). Its own test binary: the config
 //! folder and the fake are per process.
 
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
-use log_nsh::device::{self, FakeRemote, Store};
+use log_core::device::{self, FakeRemote, Store};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};
@@ -110,13 +110,13 @@ fn the_ruler_is_made_again_only_when_its_marks_change() {
     // opened and settled first, as the height is not what is tested.)
     app.press_key("mod+j").unwrap();
     settle(&mut app, 600);
-    log_nsh::probe::take();
+    log_nsh::diagnostics::probe::take();
     app.clear("id:search").unwrap();
     app.type_text("id:search", "line").unwrap();
     until(&mut app, "the Matches", |a| a.screen().count("id:ruler-match").unwrap_or(0) > 50);
     settle(&mut app, 400);
     let ticks = app.screen().count("id:ruler-match").unwrap();
-    let c = log_nsh::probe::take();
+    let c = log_nsh::diagnostics::probe::take();
     assert!(c.ruler_match_builds >= 1, "Search: Match ticks made {} times", c.ruler_match_builds);
     assert_eq!(c.ruler_mark_builds, 0, "Search: Error / Warn marks made again");
     if shows(&app, "live-follow") {
@@ -131,11 +131,11 @@ fn the_ruler_is_made_again_only_when_its_marks_change() {
     // the total changes and once when Search's rows follow it.
     for batch in 0..3 {
         let from = ROWS + batch * 3;
-        log_nsh::probe::take();
+        log_nsh::diagnostics::probe::take();
         fake.grow(APP, &(from..from + 3).map(line).collect::<String>());
         until(&mut app, "the batch shown", |a| lines_shown(a, from + 3) && shows(a, &format!("row-{}", from + 2)));
         settle(&mut app, 600);
-        let c = log_nsh::probe::take();
+        let c = log_nsh::diagnostics::probe::take();
         assert!(!c.main_rows.is_empty(), "batch {batch}: the new rows were drawn");
         assert_eq!(c.ruler_mark_builds, 0, "batch {batch}: Level marks made again ({} marks)", c.ruler_marks);
         assert!(c.ruler_match_builds <= 2, "batch {batch}: Match ticks made {} times ({} ticks)", c.ruler_match_builds, c.ruler_matches);
@@ -143,11 +143,11 @@ fn the_ruler_is_made_again_only_when_its_marks_change() {
     }
 
     // A batch with an error at its end marks the last stretch: the Level marks are made again, once.
-    log_nsh::probe::take();
+    log_nsh::diagnostics::probe::take();
     fake.grow(APP, "2026-12-08 10:59:59.000 ERROR api line boom\n");
     until(&mut app, "the error shown", |a| lines_shown(a, ROWS + 10));
     settle(&mut app, 600);
-    let c = log_nsh::probe::take();
+    let c = log_nsh::diagnostics::probe::take();
     assert_eq!(c.ruler_mark_builds, 1, "a new error: marks made {} times", c.ruler_mark_builds);
     assert_eq!(c.ruler_marks, 2, "the first stretch's error and the last's");
     assert!(c.ruler_match_builds <= 2, "a new error: Match ticks made {} times", c.ruler_match_builds);

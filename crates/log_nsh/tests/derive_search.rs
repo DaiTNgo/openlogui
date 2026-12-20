@@ -9,7 +9,7 @@
 //! the best one (smallest max delta) with that delta. `gen_themes.rs` has the chosen ones in `DERIVED`.
 
 use log_core::zed_theme::{Imported, bundled};
-use log_nsh::tokens::{all_names, to_tokens};
+use log_nsh::kit::tokens::{all_names, to_tokens};
 use nsh_core::color::Rgba;
 use nsh_core::prelude::*;
 use std::collections::BTreeMap;

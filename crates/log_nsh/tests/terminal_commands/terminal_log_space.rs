@@ -10,7 +10,7 @@
 
 #![cfg(unix)]
 
-use log_nsh::device::{self, FakeRemote};
+use log_core::device::{self, FakeRemote};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};

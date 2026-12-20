@@ -13,7 +13,7 @@ use log_core::log_format::{FormatChoice, LogFormat};
 use log_core::space_view::ParsedFile;
 use log_core::telemetry::{ReaderRef, Src, TraceId};
 use log_nsh::otel::{self, ListFilter, ListView, Model, Phase, Snapshot, SortBy};
-use log_nsh::space::{Reading, Space, SpaceFile};
+use log_nsh::spaces::timeline::{Reading, Space, SpaceFile};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;

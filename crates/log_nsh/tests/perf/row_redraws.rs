@@ -1,7 +1,7 @@
 //! What another line chosen draws again (headless, `nsh-testing`): only the
 //! row left and the row chosen, in the Main View and in the Focus Pane; and
 //! the rows on screen drawn again read nothing and work out no Syntax Color
-//! again (`log_nsh::probe`). Its own
+//! again (`log_nsh::diagnostics::probe`). Its own
 //! test binary (one test: `LOG_NSH_CONFIG_DIR` is the process's).
 
 use nsh_core::element::Root;
@@ -68,14 +68,14 @@ fn another_line_chosen_draws_two_rows_and_reads_nothing() {
     // A line chosen in the Main View.
     app.press("id:row-55").unwrap();
     settle(&mut app, 300);
-    log_nsh::probe::take();
+    log_nsh::diagnostics::probe::take();
 
     // Another one: the row left and the row chosen are built again, and
     // nothing is read. (The Focus Pane scrolls to the line chosen in the
     // view, so it builds the rows that come in sight: not counted here.)
     app.press("id:row-60").unwrap();
     settle(&mut app, 300);
-    let c = log_nsh::probe::take();
+    let c = log_nsh::diagnostics::probe::take();
     assert_eq!(set(&c.main_rows), set(&[55, 60]), "Main View rows built: {:?}", c.main_rows);
     assert_eq!(c.parsed, 0, "rows read");
     assert_eq!(c.row_syntax, 0, "rows tokenized again");
@@ -86,10 +86,10 @@ fn another_line_chosen_draws_two_rows_and_reads_nothing() {
     assert!(shows(&app, "fp-row-66") && shows(&app, "fp-row-67"));
     app.press("id:fp-row-66").unwrap();
     settle(&mut app, 300);
-    log_nsh::probe::take();
+    log_nsh::diagnostics::probe::take();
     app.press("id:fp-row-67").unwrap();
     settle(&mut app, 300);
-    let c = log_nsh::probe::take();
+    let c = log_nsh::diagnostics::probe::take();
     assert_eq!(set(&c.focus_rows), set(&[65, 66]), "Focus Pane rows built: {:?}", c.focus_rows);
     assert_eq!(c.row_syntax, 0, "rows tokenized again");
 
@@ -97,7 +97,7 @@ fn another_line_chosen_draws_two_rows_and_reads_nothing() {
     // stay): nothing is read.
     app.type_text("id:search", " ").unwrap();
     settle(&mut app, 600);
-    let c = log_nsh::probe::take();
+    let c = log_nsh::diagnostics::probe::take();
     assert!(c.main_rows.len() >= 20, "Main View drawn again: {:?}", c.main_rows);
     assert!(c.focus_rows.len() >= 5, "Focus Pane drawn again: {:?}", c.focus_rows);
     assert_eq!(c.parsed, 0, "rows read for a redraw");
@@ -111,10 +111,10 @@ fn another_line_chosen_draws_two_rows_and_reads_nothing() {
     app.press_key("mod+shift+b").unwrap();
     wait_until(&mut app, "the card", |a| shows(a, "bm-1-note"));
     settle(&mut app, 300);
-    log_nsh::probe::take();
+    log_nsh::diagnostics::probe::take();
     app.type_text("id:bm-1-note", "why").unwrap();
     settle(&mut app, 300);
-    let c = log_nsh::probe::take();
+    let c = log_nsh::diagnostics::probe::take();
     assert!(c.main_rows.is_empty(), "Main View rows built for a note: {:?}", c.main_rows);
     assert!(c.focus_rows.is_empty(), "Focus Pane rows built for a note: {:?}", c.focus_rows);
     // The note is kept, and ⌘Z… is not needed: the card still shows it after a redraw.

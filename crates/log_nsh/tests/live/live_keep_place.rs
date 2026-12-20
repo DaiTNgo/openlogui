@@ -14,7 +14,7 @@
 //! its own tests (`row-order` 8.4).
 
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
-use log_nsh::device::{self, FakeRemote, Store};
+use log_core::device::{self, FakeRemote, Store};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size, point};
 use nsh_core::platform::{Environment, Idiom, Os};
@@ -115,7 +115,7 @@ fn the_line_in_view_stays_while_rows_move_under_it() {
     // SAFETY: set before the engine starts, in this test binary's only test.
     unsafe {
         std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg"));
-        std::env::set_var(log_nsh::row_order::ENV_LIVE_ORDER, "time");
+        std::env::set_var(log_nsh::spaces::row_order::ENV_LIVE_ORDER, "time");
     }
     seed(&root);
     let fake = FakeRemote::new();

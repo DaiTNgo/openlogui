@@ -4,7 +4,7 @@
 //! keeps its alpha. Not run by the author; the owner runs it.
 
 use log_core::zed_theme::{Tokens as Zed, bundled};
-use log_nsh::tokens::Palette;
+use log_nsh::kit::tokens::Palette;
 
 /// A light and a dark Theme of the Catalog whose BG differ.
 fn pair() -> (Zed, Zed) {

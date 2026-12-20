@@ -43,7 +43,7 @@ const ROW_PARTS: [&str; 12] = ["row-", "gutter-", "cell-", "msg-", "bm-add-", "f
 #[test]
 fn rows_with_matches_send_no_test_ids() {
     let _serial = crate::serial();
-    log_nsh::probe::without_row_ids();
+    log_nsh::diagnostics::probe::without_row_ids();
     let path = std::env::temp_dir().join(format!("log_nsh_shipped_ids_{}.log", std::process::id()));
     std::fs::File::create(&path).unwrap().write_all(LOG.as_bytes()).unwrap();
     // SAFETY: set before the engine starts, in this test binary's only test.

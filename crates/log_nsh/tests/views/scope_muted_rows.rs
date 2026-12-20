@@ -5,7 +5,7 @@
 //! per process.
 
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
-use log_nsh::device::{self, FakeRemote, Store};
+use log_core::device::{self, FakeRemote, Store};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};
@@ -91,7 +91,7 @@ fn a_scope_change_draws_the_rows_shown_again() {
     settle(&mut app, 400);
 
     // Hide the level INFO: the lines held stay, muted: the rows shown are built again.
-    log_nsh::probe::take();
+    log_nsh::diagnostics::probe::take();
     app.hover("id:cell-level-3").unwrap();
     app.right_click("id:cell-level-3").unwrap();
     settle(&mut app, 150);
@@ -103,17 +103,17 @@ fn a_scope_change_draws_the_rows_shown_again() {
     let dock = app.screen().layout("id:right-dock").unwrap().unwrap().bounds.origin.x.0;
     assert!(right("id:scope-chip-drop") <= dock, "Drop them now ends at {} under the dock at {dock}", right("id:scope-chip-drop"));
     assert!(right("id:live-sources") <= dock, "Sources ends at {} under the dock at {dock}", right("id:live-sources"));
-    let c = log_nsh::probe::take();
+    let c = log_nsh::diagnostics::probe::take();
     // Three of four lines are INFO: the rows shown are all drawn again, muted or not.
     assert!(c.main_rows.len() >= 15, "the rows shown are drawn again: built {:?}", c.main_rows);
     assert!(has(&app, "20 lines"), "nothing went: {:?}", texts(&app));
 
     // Drop them now: the lines go; the rows left are drawn again where they moved.
-    log_nsh::probe::take();
+    log_nsh::diagnostics::probe::take();
     app.press("id:scope-chip-drop").unwrap();
     until(&mut app, "the lines went", |a| has(a, "5 lines"));
     settle(&mut app, 600);
-    let c = log_nsh::probe::take();
+    let c = log_nsh::diagnostics::probe::take();
     assert!(!c.main_rows.is_empty(), "rows drawn again after Drop them now");
     let _ = std::fs::remove_dir_all(&root);
 }

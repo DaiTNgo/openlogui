@@ -3,8 +3,8 @@
 //! build then without panicking, with the built-in log_nsh value, and show the chosen Theme's once it lands.
 
 use log_core::zed_theme::LOG_NSH_LIGHT;
-use log_nsh::tokens::AppTheme;
-use log_nsh::{themes, tokens};
+use log_nsh::kit::tokens::AppTheme;
+use log_nsh::kit::{themes, tokens};
 use nsh_base::theme;
 use nsh_core::element::Root;
 use nsh_core::element::desktop::window as app_window;

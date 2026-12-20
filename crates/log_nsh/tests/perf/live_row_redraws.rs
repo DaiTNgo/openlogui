@@ -1,11 +1,11 @@
 //! What a Live batch draws again (headless, `nsh-testing`, over a
 //! `FakeRemote`): only its new rows, in the Main View and in the Focus Pane,
 //! while Search paints; the rows kept are not read again
-//! (`log_nsh::probe`). Its own test binary: the config folder and the fake
+//! (`log_nsh::diagnostics::probe`). Its own test binary: the config folder and the fake
 //! are per process.
 
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
-use log_nsh::device::{self, FakeRemote, Store};
+use log_core::device::{self, FakeRemote, Store};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};
@@ -103,12 +103,12 @@ fn a_live_batch_draws_only_its_new_rows() {
 
     for batch in 0..3 {
         let from = 100 + batch * 3;
-        log_nsh::probe::take();
+        log_nsh::diagnostics::probe::take();
         fake.grow(APP, &(from..from + 3).map(line).collect::<String>());
         let total = format!("{} lines", from + 3);
         until(&mut app, "the batch shown", |a| has(a, &total) && shows(a, &format!("row-{}", from + 2)) && shows(a, &format!("fp-row-{}", from + 3)));
         settle(&mut app, 600);
-        let c = log_nsh::probe::take();
+        let c = log_nsh::diagnostics::probe::take();
         let new: Vec<usize> = (from..from + 3).collect();
         assert!(!c.main_rows.is_empty() && c.main_rows.iter().all(|n| new.contains(n)), "batch {batch}: Main View rows built {:?}", c.main_rows);
         assert!(c.focus_rows.iter().all(|n| new.contains(n)), "batch {batch}: Focus Pane rows built {:?}", c.focus_rows);

@@ -5,8 +5,8 @@
 //! Its own test binary: the config folder and the fake are per process.
 
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
-use log_nsh::device::{self, FakeRemote, Store};
-use log_nsh::picker::{Recent, Verb};
+use log_core::device::{self, FakeRemote, Store};
+use log_nsh::files::paths::{Recent, Verb};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};
@@ -66,8 +66,8 @@ fn live_file_asks_for_the_password_in_a_dialog() {
     let again = Recent { name: "pw-recent".into(), paths: vec!["/var/log/api/app.log".into()], device: Some("pw-recent".into()), verb: Verb::Follow, ..Default::default() };
     let shut = Recent { name: "pw-closed".into(), paths: vec!["/var/log/api/app.log".into()], device: Some("pw-closed".into()), verb: Verb::Follow, ..Default::default() };
     let mut recents = Vec::new();
-    log_nsh::picker::remember(&mut recents, shut);
-    log_nsh::picker::remember(&mut recents, again);
+    log_nsh::files::paths::remember(&mut recents, shut);
+    log_nsh::files::paths::remember(&mut recents, again);
     let fake = FakeRemote::new();
     fake.put("/var/log/api/app.log", "2026-12-08 10:00:01.000 INFO api line 1\n");
     device::set_remote(fake.clone() as Arc<dyn device::Remote>);

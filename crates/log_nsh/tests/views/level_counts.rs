@@ -97,17 +97,17 @@ fn the_counts_of_the_status_bar_are_of_the_rows_the_filter_lets_through() {
     type_in(&mut app, "id:time-from", "");
     until(&mut app, "every row again", |a| says(a, "errors", 3));
     app.wait(Duration::from_millis(300)).unwrap();
-    log_nsh::probe::take();
+    log_nsh::diagnostics::probe::take();
     type_in(&mut app, "id:time-to", "10:00:04");
     until(&mut app, "no error nor warn in the Filter's rows", |a| says(a, "errors", 0) && says(a, "warnings", 0));
     app.wait(Duration::from_millis(300)).unwrap();
-    assert_eq!(log_nsh::probe::take().ruler_marks, 0, "the Level lane draws nothing");
+    assert_eq!(log_nsh::diagnostics::probe::take().ruler_marks, 0, "the Level lane draws nothing");
 
     // Cleared: every row again.
-    log_nsh::probe::take();
+    log_nsh::diagnostics::probe::take();
     app.press("id:time-clear").unwrap();
     until(&mut app, "every row", |a| says(a, "errors", 3) && says(a, "warnings", 2));
     app.wait(Duration::from_millis(300)).unwrap();
-    assert!(log_nsh::probe::take().ruler_marks > 0, "the Level lane draws the errors and warns again");
+    assert!(log_nsh::diagnostics::probe::take().ruler_marks > 0, "the Level lane draws the errors and warns again");
     let _ = std::fs::remove_file(&path);
 }
