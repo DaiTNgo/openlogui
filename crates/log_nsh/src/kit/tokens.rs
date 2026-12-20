@@ -225,7 +225,7 @@ macro_rules! app_tokens {
         fn token(theme: &nsh_base::Theme, name: &str) -> AdaptiveColor {
             theme
                 .color(name)
-                .or_else(|| crate::themes::builtin_tokens().color(name))
+                .or_else(|| crate::kit::themes::builtin_tokens().color(name))
                 .unwrap_or_else(|| panic!("theme token {name:?} is in no theme file, not even the built-in one"))
         }
 
@@ -331,7 +331,7 @@ impl Palette {
 
     /// The Palette of a Theme family's default variants (both halves), reading `dark`'s half when `dark`;
     /// no engine (tests of the built-in files).
-    pub fn of_family(f: &crate::themes::Family, dark: bool) -> Self {
+    pub fn of_family(f: &crate::kit::themes::Family, dark: bool) -> Self {
         Self { tokens: Arc::new(f.default_tokens()), dark }
     }
 
@@ -360,9 +360,9 @@ impl Palette {
         u32::from(Rgba::from(if self.dark { c.dark } else { c.light })) >> 8
     }
 
-    /// The Tokens' color `name`, else the built-in log_nsh one (see [`crate::themes::builtin_tokens`]).
+    /// The Tokens' color `name`, else the built-in log_nsh one (see [`crate::kit::themes::builtin_tokens`]).
     fn lookup(&self, name: &str) -> Option<AdaptiveColor> {
-        self.tokens.color(name).or_else(|| crate::themes::builtin_tokens().color(name))
+        self.tokens.color(name).or_else(|| crate::kit::themes::builtin_tokens().color(name))
     }
 
     /// The color named `name` as `0xRRGGBB` (`backdrop*`: `0xRRGGBBAA`), in this appearance. A name the Theme does not
@@ -434,7 +434,7 @@ mod tests {
     #[test]
     fn every_app_token_reads_before_a_theme_lands() {
         let default = nsh_base::Theme::default();
-        let builtin = crate::themes::builtin_tokens();
+        let builtin = crate::kit::themes::builtin_tokens();
         let mut missing_in_default = 0;
         for (_, name) in APP_TOKENS {
             if default.color(name).is_none() {

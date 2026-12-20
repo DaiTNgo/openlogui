@@ -13,7 +13,7 @@
 //! `.hover(|s| ..)`, `.active`, `.selected` or `AdaptiveColor::opacity` stays inline where it is used once.
 
 use crate::kit::alpha;
-use crate::tokens::Palette;
+use crate::kit::tokens::Palette;
 use log_core::palette::Tone;
 use nsh_base::theme;
 use nsh_core::color::{rgb};

@@ -7,8 +7,8 @@
 //! "white" and "yellow" text stay readable), 256 and 24-bit colors as given,
 //! and every text color is darkened until it reads on its ground (4.5:1).
 
-use crate::colors;
-use crate::tokens::Palette;
+use crate::kit::colors;
+use crate::kit::tokens::Palette;
 
 use nsh_core::color::rgb;
 use nsh_base::{TerminalColor, TerminalCursor, TerminalEmulator, TerminalEmulatorEvent, TerminalLine, TerminalModes, TerminalSize, VtEmulator};
