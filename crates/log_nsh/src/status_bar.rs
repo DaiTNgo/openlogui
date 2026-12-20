@@ -6,7 +6,7 @@ use crate::kit::*;
 use crate::palette_ui::key_label;
 use crate::state::*;
 use crate::time_delta::{SCAN_NOW, Span, selection_span, selection_span_quick};
-use nsh_core::prelude::*;
+use nsh_core::{LiveRegion, prelude::*};
 use crate::tokens::AppTheme;
 
 /// The status bar of the tab shown: Settings and a Log Format have only the dock
@@ -215,11 +215,21 @@ const FOLLOW_SLOT_W: f32 = 140.0;
 const TOAST_TEXT_MIN_W: f32 = 140.0; // token-ok: the note's own minimum
 
 /// The note the app says (with Undo, or another button), at the right of the status bar.
+///
+/// Reads aloud as a polite live region (role `status`: said without moving the focus). Hover and focus
+/// hold the timeout ([`Ws::toast_hold`]; WCAG 2.2.1, 2.2.2); six seconds more after both have left.
+/// Gap (ADR-0047 point 3): nsh-base `ToastStack` is a floating stack drawn over the window and our note
+/// lives in the status bar, one at a time, so only the rules are reused: its `Toast` root's `status` role
+/// and polite announcement, and the manager's pause-while-hovered timeout. Not `ToastManager` itself: it
+/// needs an interval and keeps a list; the note is one signal. Ask nsh for a stack-less `Toast` host if a
+/// second note at a time is ever wanted.
 fn toast_view(w: Ws) -> impl IntoElement {
     let Ws { toast, .. } = w;
     let undo = move || w.undo();
     let button = move || toast.with(|t| t.as_ref().and_then(|t| t.button.clone()));
+    let focus = move |on: bool| w.toast_hold(ToastHold::Focus, on);
     when(move || toast.with(|t| t.is_some()), move || {
+    cleanup(move || w.toast_unheld());
     view()
         .flex_row()
         .items_center()
@@ -231,28 +241,32 @@ fn toast_view(w: Ws) -> impl IntoElement {
         .min_w(px(0.0))
         .flex_shrink(1.0)
         .overflow_hidden()
+        .role(AccessibilityRole::Status)
+        .accessibility_live_region(LiveRegion::Polite)
+        .on_mouse_enter(move || w.toast_hold(ToastHold::Pointer, true))
+        .on_mouse_leave(move || w.toast_hold(ToastHold::Pointer, false))
         .test_id("toast")
         .child(ui(move || SharedString::from(toast.with(|t| t.as_ref().map(|t| t.text.clone()).unwrap_or_default()))).truncate().min_w(px(TOAST_TEXT_MIN_W)).flex_shrink(1.0).text_xs().text_color(theme().fg_2()))
         .child(when(move || matches!(button(), Some(ToastButton::Undo | ToastButton::UndoAnd(_))), move || {
-            pressable()
-                .px_1p5()
-                .py(px(1.0))
-                .rounded_md()
-                .test_id("undo")
-                .on_press(undo)
-                .flex_row()
-                .gap_1p5()
-                .child(ui("Undo").text_xs().text_color(theme().primary).font_weight(FontWeight::SEMIBOLD))
-                .child(ui(key_label("mod+z")).text_xs().text_color(theme().faint()))
+            note_btn(
+                "undo",
+                focus,
+                undo,
+                view()
+                    .flex_row()
+                    .gap_1p5()
+                    .child(ui("Undo").text_xs().text_color(theme().primary).font_weight(FontWeight::SEMIBOLD))
+                    .child(ui(key_label("mod+z")).text_xs().text_color(theme().faint())),
+            )
         }))
         .child(when(move || matches!(button(), Some(ToastButton::Act(_) | ToastButton::UndoAnd(_))), move || {
-            pressable()
-                .px_1p5()
-                .py(px(1.0))
-                .rounded_md()
-                .test_id("toast-action")
-                .on_press(move || w.toast_act())
-                .child(ui(move || SharedString::from(match button() { Some(ToastButton::Act(a) | ToastButton::UndoAnd(a)) => a.label(), _ => "" })).text_xs().text_color(theme().primary).font_weight(FontWeight::SEMIBOLD))
+            note_btn(
+                "toast-action",
+                focus,
+                move || w.toast_act(),
+                ui(move || SharedString::from(match button() { Some(ToastButton::Act(a) | ToastButton::UndoAnd(a)) => a.label(), _ => "" })).text_xs().text_color(theme().primary).font_weight(FontWeight::SEMIBOLD),
+            )
         }))
 })
 }
+
