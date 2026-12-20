@@ -1,9 +1,13 @@
 //! The design's icons, sizes and the small builders every part of the workspace uses.
 //!
-//! Colors are not here: every color of the UI is an nsh token of the Theme in use, read with
-//! `c!(NAME)` / `cr!(NAME)` (`tokens`). Colors carry meaning: red is for errors only, amber for
+//! Colors are not here: every color of the UI is an nsh token of the Theme in use, read in nsh's own
+//! syntax: `nsh_base::theme().muted_foreground` for a shadcn name, `tokens::app("primary-soft")` for the
+//! app's own. Each is an `AdaptiveColor` that goes straight into `.bg(..)`, `.text_color(..)` and
+//! `.border_color(..)` and flips light/dark natively (engine thread only; the `u32` snapshot
+//! `c!(NAME)` is for off-thread code). Colors carry meaning: red is for errors only, amber for
 //! warnings only, the accent blue for what can be pressed or is chosen; everything else is neutral
-//! or a hue that means none of those. Computed grounds (tints, hovers) are `colors`.
+//! or a hue that means none of those. Computed grounds (tints, hovers) are `colors`. Builders that
+//! take a color (`dot`, `checkbox`, `chip`, `row_hover_ground`) take `impl Into<AdaptiveColor>`.
 
 use crate::colors;
 use crate::file::spans_of;
@@ -301,12 +305,12 @@ pub(crate) mod alpha {
 // ----- grounds --------------------------------------------------------------
 
 /// A fully clear ground (`rgba(0)`), for controls that paint no fill while idle or off.
-pub(crate) fn no_ground() -> Rgba {
-    rgba(0)
+pub(crate) fn no_ground() -> AdaptiveColor {
+    AdaptiveColor::TRANSPARENT
 }
 
 /// `ACCENT_SOFT` when `on`, and [`no_ground`] when off.
-pub(crate) fn soft_ground(on: bool) -> Rgba {
+pub(crate) fn soft_ground(on: bool) -> AdaptiveColor {
     if on { tokens::app("primary-soft") } else { no_ground() }
 }
 
@@ -360,8 +364,8 @@ pub(crate) fn spacer() -> View {
     view().flex_1()
 }
 
-pub(crate) fn dot(color: u32, size: f32) -> View {
-    view().w(px(size)).h(px(size)).rounded_full().bg(rgb(color)).flex_none()
+pub(crate) fn dot(color: impl Into<AdaptiveColor>, size: f32) -> View {
+    view().w(px(size)).h(px(size)).rounded_full().bg(color.into()).flex_none()
 }
 
 /// The design's 24×24 icon button (`.ib`): pressed paints it accent on a soft accent ground.
@@ -380,7 +384,7 @@ pub(crate) fn icon_btn(path: &'static str, label: &'static str, id: &'static str
         .label(label)
         .test_id(id)
         .on_press(press)
-        .child(icon(path, size::ICON).text_color(move || rgb(if on_fg() { c!(ACCENT) } else { c!(MUTED) })))
+        .child(icon(path, size::ICON).text_color(move || if on_fg() { theme().primary } else { theme().muted_foreground }))
 }
 
 /// A toggle of the status bar and the dock footers: no ground while on, only
@@ -397,20 +401,21 @@ pub(crate) fn bar_btn(path: &'static str, label: impl IntoReactive<SharedString>
         .label(label)
         .test_id(id)
         .on_press(press)
-        .child(icon(path, size::ICON).text_color(move || rgb(if on() { c!(ACCENT) } else { c!(MUTED) })))
+        .child(icon(path, size::ICON).text_color(move || if on() { theme().primary } else { theme().muted_foreground }))
 }
 
 /// A `size`-point square checkbox: ticked, it is filled with `color` and
 /// shows `mark` (an icon path) in the ground color; unticked, an empty box.
-pub(crate) fn checkbox(ticked: bool, size: f32, color: u32, mark: &'static str) -> View {
+pub(crate) fn checkbox(ticked: bool, size: f32, color: impl Into<AdaptiveColor>, mark: &'static str) -> View {
+    let color = color.into();
     view()
         .w(px(size))
         .h(px(size))
         .flex_none()
         .rounded_sm()
         .border_1()
-        .border_color(rgb(if ticked { color } else { c!(CONTROL_EDGE) }))
-        .bg(rgb(if ticked { color } else { c!(BG) }))
+        .border_color(if ticked { color } else { theme().input })
+        .bg(if ticked { color } else { theme().background })
         .items_center()
         .justify_center()
         .child(icon(mark, (size - sp::XS).max(0.0)).text_color(theme().background).opacity(if ticked { 1.0 } else { 0.0 }))
@@ -423,7 +428,7 @@ pub(crate) fn switch(on: bool) -> View {
         .w(px(size::SWITCH_W))
         .h(px(size::SWITCH_H))
         .rounded_full()
-        .bg(rgb(if on { c!(ACCENT) } else { c!(TRACK_OFF) }))
+        .bg(if on { theme().primary } else { tokens::app("track-off") })
         .relative()
         .child(
             view()
@@ -575,7 +580,7 @@ pub(crate) fn plural<N: std::fmt::Display + PartialEq + From<u8>>(n: N, word: &s
 /// The HOVER ground under the pointer, on anything that can be pressed.
 pub(crate) trait HoverBg: Interactive {
     fn hover_bg(self) -> Self {
-        self.hover(|s| s.bg(colors::hover_overlay()))
+        self.hover(|s| s.bg(colors::fg_over(alpha::HOVER_OVERLAY)))
     }
 }
 
@@ -584,7 +589,7 @@ impl<T: Interactive> HoverBg for T {}
 /// The softer ground under the pointer, for the rows of a dense list.
 pub(crate) trait HoverSoft: Interactive {
     fn hover_soft(self) -> Self {
-        self.hover(|s| s.bg(colors::soft_hover_overlay()))
+        self.hover(|s| s.bg(colors::fg_over(alpha::SOFT_HOVER_OVERLAY)))
     }
 }
 
@@ -592,15 +597,16 @@ impl<T: Interactive> HoverSoft for T {}
 
 /// A row that may be selected, under the pointer: the selected ground one step
 /// darker when it is (a selection keeps its tint), else HOVER.
-pub(crate) fn row_hover_ground(selected: bool, selected_ground: u32) -> u32 {
-    if selected { colors::hovered(selected_ground) } else { c!(HOVER) }
+pub(crate) fn row_hover_ground(selected: bool, selected_ground: impl Into<AdaptiveColor>) -> AdaptiveColor {
+    if selected { colors::hovered(selected_ground.into()) } else { theme().accent }
 }
 
 /// The hover ground of a row that may be `on` (selected, painted `selected_ground`):
 /// use it in place of `hover_bg()` on such a row, or the pointer turns the selection gray.
 pub(crate) trait HoverRow: Interactive {
-    fn hover_row(self, on: bool, selected_ground: u32) -> Self {
-        self.hover(move |s| s.bg(rgb(row_hover_ground(on, selected_ground))))
+    fn hover_row(self, on: bool, selected_ground: impl Into<AdaptiveColor>) -> Self {
+        let selected_ground = selected_ground.into();
+        self.hover(move |s| s.bg(row_hover_ground(on, selected_ground)))
     }
 }
 
@@ -610,7 +616,7 @@ impl<T: Interactive> HoverRow for T {}
 /// that already shows HOVER (`colors::hover_in_hover`).
 pub(crate) trait HoverInHoverBg: Interactive {
     fn hover_in_hover_bg(self) -> Self {
-        self.hover(|s| s.bg(rgb(colors::hover_in_hover())))
+        self.hover(|s| s.bg(colors::hover_in_hover()))
     }
 }
 
@@ -662,11 +668,11 @@ fn soft_toggle_base(id: impl AsRef<str>, on: Rc<dyn Fn() -> bool>, press: impl F
         .cursor_pointer()
         .bg(move || soft_ground(on_bg()))
         .hover(move |s| {
-            s.bg(rgb(if on_hover() {
-                colors::hovered(c!(ACCENT_SOFT))
+            s.bg(if on_hover() {
+                colors::hovered(tokens::app("primary-soft"))
             } else {
-                c!(HOVER)
-            }))
+                theme().accent
+            })
         })
         .test_id(id.as_ref())
         .on_press(press)
@@ -697,7 +703,7 @@ pub(crate) fn soft_toggle(
         .child(
             ui(label)
                 .text_xs()
-                .text_color(move || rgb(if on_fg() { c!(ACCENT) } else { c!(MUTED) })),
+                .text_color(move || if on_fg() { theme().primary } else { theme().muted_foreground }),
         )
 }
 
@@ -721,7 +727,7 @@ pub(crate) fn small_bar(top_border: bool) -> View {
 /// preserves selection tint. Never varies font weight by `selected` (ticket 25).
 #[allow(dead_code)]
 pub(crate) fn list_row(selected: bool) -> View {
-    let hover = if selected { colors::hovered(c!(ACCENT_SOFT)) } else { c!(HOVER) };
+    let hover = if selected { colors::hovered(tokens::app("primary-soft")) } else { theme().accent };
     view()
         .h(px(size::ROW_H))
         .flex_none()
@@ -731,7 +737,7 @@ pub(crate) fn list_row(selected: bool) -> View {
         .gap_1p5()
         .cursor_pointer()
         .bg(soft_ground(selected))
-        .hover(move |s| s.bg(rgb(hover)))
+        .hover(move |s| s.bg(hover))
 }
 
 /// Reactive variant of [`list_row`] driven by a signal/closure `selected`.
@@ -749,11 +755,11 @@ pub(crate) fn list_row_on(selected: impl Fn() -> bool + 'static) -> View {
         .cursor_pointer()
         .bg(move || soft_ground(sel_bg()))
         .hover(move |s| {
-            s.bg(rgb(if sel_hover() {
-                colors::hovered(c!(ACCENT_SOFT))
+            s.bg(if sel_hover() {
+                colors::hovered(tokens::app("primary-soft"))
             } else {
-                c!(HOVER)
-            }))
+                theme().accent
+            })
         })
 }
 
@@ -770,19 +776,19 @@ pub(crate) fn action_btn_state(
 ) -> View {
     let (bg_c, border_c, fg_c, hover_bg, hover_border) = if primary {
         (
-            c!(ACCENT),
-            c!(ACCENT),
-            c!(BG),
-            c!(ACCENT_HOVER),
-            c!(ACCENT_HOVER),
+            theme().primary,
+            theme().primary,
+            theme().background,
+            tokens::app("primary-hover"),
+            tokens::app("primary-hover"),
         )
     } else {
         (
-            c!(BG),
-            c!(CONTROL_EDGE),
-            c!(FG),
-            c!(HOVER),
-            c!(CONTROL_EDGE),
+            theme().background,
+            theme().input,
+            theme().foreground,
+            theme().accent,
+            theme().input,
         )
     };
     let v = view()
@@ -794,13 +800,13 @@ pub(crate) fn action_btn_state(
         .px_2p5()
         .rounded_md()
         .border_1()
-        .border_color(rgb(border_c))
-        .bg(rgb(bg_c))
+        .border_color(border_c)
+        .bg(bg_c)
         .test_id(id.as_ref())
-        .child(ui(label.into()).text_color(rgb(fg_c)).font_weight(FontWeight::MEDIUM));
+        .child(ui(label.into()).text_color(fg_c).font_weight(FontWeight::MEDIUM));
     if enabled {
         v.cursor_pointer()
-            .hover(move |s| s.bg(rgb(hover_bg)).border_color(rgb(hover_border)))
+            .hover(move |s| s.bg(hover_bg).border_color(hover_border))
             .on_press(press)
     } else {
         v.opacity(alpha::DISABLED)
@@ -842,7 +848,7 @@ pub(crate) fn field_box(focused: bool) -> View {
         .px_2()
         .rounded_lg()
         .border_1()
-        .border_color(rgb(if focused { c!(ACCENT_RING) } else { c!(LINE) }))
+        .border_color(if focused { theme().ring } else { theme().border })
         .bg(theme().background)
 }
 
@@ -857,7 +863,7 @@ pub(crate) fn field_box_on(focused: impl Fn() -> bool + 'static) -> View {
         .px_2()
         .rounded_lg()
         .border_1()
-        .border_color(move || rgb(if focused() { c!(ACCENT_RING) } else { c!(LINE) }))
+        .border_color(move || if focused() { theme().ring } else { theme().border })
         .bg(theme().background)
 }
 
@@ -878,7 +884,7 @@ pub(crate) fn pill_badge(text_: impl IntoReactive<SharedString>) -> View {
 
 /// A compact status or tag chip (`rounded_md`, `px_1p5()`, `text_xs()`) in `fg` on `bg`.
 #[allow(dead_code)]
-pub(crate) fn chip(text_: impl IntoReactive<SharedString>, fg: u32, bg: u32) -> View {
+pub(crate) fn chip(text_: impl IntoReactive<SharedString>, fg: impl Into<AdaptiveColor>, bg: impl Into<AdaptiveColor>) -> View {
     view()
         .h(px(size::BADGE_H))
         .flex_none()
@@ -887,8 +893,8 @@ pub(crate) fn chip(text_: impl IntoReactive<SharedString>, fg: u32, bg: u32) -> 
         .justify_center()
         .px_1p5()
         .rounded_md()
-        .bg(rgb(bg))
-        .child(ui(text_).text_xs().text_color(rgb(fg)))
+        .bg(bg.into())
+        .child(ui(text_).text_xs().text_color(fg.into()))
 }
 
 /// A keyboard shortcut cap (`⌃G`, `⌘⌥1`): `text_xs()` monospace in a 1 pt
@@ -957,7 +963,7 @@ pub(crate) fn segment_btn(
         .child(
             ui(label)
                 .text_xs()
-                .text_color(move || rgb(if on_fg() { c!(FG) } else { c!(MUTED) })),
+                .text_color(move || if on_fg() { theme().foreground } else { theme().muted_foreground }),
         )
 }
 
@@ -1026,7 +1032,7 @@ mod tests {
         let _ = field_box(true);
         let _ = field_box_on(|| false);
         let _ = pill_badge("42");
-        let _ = chip("On", c!(OK_TEXT), c!(OK_SOFT));
+        let _ = chip("On", tokens::app("ok-text"), tokens::app("ok-soft"));
         let _ = key_cap("⌃G");
         let _ = dialog_surface(400.0);
         let _ = section_cap("COLUMNS");

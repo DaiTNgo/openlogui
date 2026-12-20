@@ -47,6 +47,13 @@ pub(crate) fn hover_overlay(ground: AdaptiveColor) -> AdaptiveColor {
     blend(ground, theme().foreground, alpha::HOVER_OVERLAY)
 }
 
+/// `foreground` at `a` laid over whatever ground is behind it (translucent). Unlike a solid ground it
+/// differs from every ground (background, sidebar, muted, a selected row) by the same step, so a hover never vanishes into one:
+/// `HoverBg` and `HoverSoft` use it where the ground is not known.
+pub(crate) fn fg_over(a: f32) -> AdaptiveColor {
+    theme().foreground.opacity(a)
+}
+
 /// The softer one, for the rows of a dense list (`HoverSoft`).
 pub(crate) fn soft_hover_overlay(ground: AdaptiveColor) -> AdaptiveColor {
     blend(ground, theme().foreground, alpha::SOFT_HOVER_OVERLAY)
