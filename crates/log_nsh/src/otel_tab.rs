@@ -25,6 +25,7 @@ use log_core::telemetry::diag::{DiagGroup, Level};
 use log_core::telemetry::{AttrValue, Attrs, SpanId, SpanRec, Src, StatusCode, TraceId};
 use nsh_core::element::input;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use nsh_core::keymap::When;
 use nsh_core::{TouchEvent, TouchPhase};
 use std::cell::RefCell;
@@ -1008,7 +1009,7 @@ fn head(tab: Tab) -> View {
             (e, 0) => plural(e as usize, "error"),
             (e, wn) => format!("{} · {}", plural(e as usize, "error"), plural(wn as usize, "warning")),
         };
-        let (fg, bg) = if e > 0 { (theme().destructive, theme().color("error-soft").unwrap()) } else { (theme().color("warn-text").unwrap(), theme().color("warn-soft").unwrap()) };
+        let (fg, bg) = if e > 0 { (theme().destructive, theme().error_soft()) } else { (theme().warn_text(), theme().warn_soft()) };
         pressable()
             .rounded_md()
             .label("Lines a rule took but could not read — click to list them")
@@ -1025,7 +1026,7 @@ fn head(tab: Tab) -> View {
         })
     })
     .text_xs()
-    .text_color(theme().color("faint").unwrap())
+    .text_color(theme().faint())
     .test_id("otel-progress");
     small_bar(false)
         .gap_1p5()
@@ -1065,7 +1066,7 @@ fn trace_list(w: Ws, tab: Tab) -> View {
         .gap_1p5()
         .px_2()
         .border_b(px(1.0))
-        .border_color(theme().color("line-soft").unwrap())
+        .border_color(theme().line_soft())
         .child(sort_title(tab, "Root span", Some(SortBy::Start), None, "otel-sort-start"))
         .child(sort_title(tab, "Duration", Some(SortBy::Duration), Some(64.0), "otel-sort-duration"))
         .child(when(move || full_list(tab), move || sort_title(tab, "Spans", None, Some(40.0), "otel-col-spans")))
@@ -1080,7 +1081,7 @@ fn trace_list(w: Ws, tab: Tab) -> View {
     })
     .estimated_item_size(px(size::ROW_H * 2.0))
     .empty(
-        view().p_2p5().gap_1p5().child(ui("No trace matches the filter.").text_color(theme().color("faint").unwrap()).test_id("otel-no-match")).child(text_btn("Clear the filter", "otel-no-match-clear", move || tab.filter.set(ListFilter::default()))),
+        view().p_2p5().gap_1p5().child(ui("No trace matches the filter.").text_color(theme().faint()).test_id("otel-no-match")).child(text_btn("Clear the filter", "otel-no-match-clear", move || tab.filter.set(ListFilter::default()))),
     )
     .flex_1()
     .min_h(px(0.0));
@@ -1128,11 +1129,11 @@ fn trace_row(w: Ws, tab: Tab, i: usize, t: TraceSummary) -> View {
                         .child(when(move || errors > 0, move || dot(theme().destructive, size::DOT).test_id("otel-trace-error")))
                         .child(ui(name.clone()).truncate().text_color(if t.has_root { theme().foreground } else { theme().muted_foreground })),
                 )
-                .child(mono(format!("{} · {} · {}", t.root_service, time_text(t.start_ns), &id.to_string()[..8])).truncate().text_xs().text_color(theme().color("faint").unwrap())),
+                .child(mono(format!("{} · {} · {}", t.root_service, time_text(t.start_ns), &id.to_string()[..8])).truncate().text_xs().text_color(theme().faint())),
         )
         .child(mono(duration_text(t.duration_ns())).w(px(64.0)).flex_none().text_xs())
         .child(when(move || full_list(tab), move || mono(span_count.to_string()).w(px(40.0)).flex_none().text_xs().text_color(theme().muted_foreground)))
-        .child(when(move || full_list(tab), move || mono(errors.to_string()).w(px(40.0)).flex_none().text_xs().text_color(if errors > 0 { theme().destructive } else { theme().color("faint").unwrap() })))
+        .child(when(move || full_list(tab), move || mono(errors.to_string()).w(px(40.0)).flex_none().text_xs().text_color(if errors > 0 { theme().destructive } else { theme().faint() })))
 }
 
 /// Whether the trace list is wide enough for its Spans and Errors columns.
@@ -1158,7 +1159,7 @@ fn waterfall(w: Ws, tab: Tab) -> View {
         }))
     })
     .estimated_item_size(px(size::ROW_H))
-    .empty(view().p_2p5().child(ui("Choose a trace on the left to see its spans.").text_color(theme().color("faint").unwrap()).test_id("otel-no-trace")))
+    .empty(view().p_2p5().child(ui("Choose a trace on the left to see its spans.").text_color(theme().faint()).test_id("otel-no-trace")))
     .flex_1()
     .min_h(px(0.0));
     let scale = dynamic(move || {
@@ -1169,7 +1170,7 @@ fn waterfall(w: Ws, tab: Tab) -> View {
         let n = scale_steps(f.fall - 2.0 * sp::MD - f.name - sp::SM);
         let mut v = view().flex_1().min_w(px(0.0)).h(px(size::ROW_H - 2.0 * sp::SM)).relative().overflow_hidden().test_id("otel-scale");
         for q in 0..=n {
-            let label = view().absolute().top(px(0.0)).child(mono(duration_text(total * q / n)).text_xs().text_color(theme().color("faint").unwrap()));
+            let label = view().absolute().top(px(0.0)).child(mono(duration_text(total * q / n)).text_xs().text_color(theme().faint()));
             v = v.child(if q == n { label.right(px(0.0)) } else { label.left(relative(q as f32 / n as f32)) });
         }
         view().flex_row().items_center().w_full().child(view().w(move || Length::from(px(tab.fitted.get().name))).flex_none().child(mono(format!("{} · {}", plural(t.rows.len(), "span"), &t.trace_id.to_string()[..8])).text_xs().text_color(theme().muted_foreground))).child(v)
@@ -1185,7 +1186,7 @@ fn waterfall(w: Ws, tab: Tab) -> View {
         .on_focus(move || tab.pane.set(Some(Pane::Waterfall)))
         .on_blur(move || tab.pane.update(|p| if *p == Some(Pane::Waterfall) { *p = None }))
         .test_id("otel-waterfall")
-        .child(view().h(px(size::ROW_H)).flex_none().flex_row().items_center().px_2().border_b(px(1.0)).border_color(theme().color("line-soft").unwrap()).child(scale))
+        .child(view().h(px(size::ROW_H)).flex_none().flex_row().items_center().px_2().border_b(px(1.0)).border_color(theme().line_soft()).child(scale))
         .child(list)
 }
 
@@ -1193,9 +1194,9 @@ fn bar_color(r: &TreeRow) -> AdaptiveColor {
     if r.span.status == StatusCode::Error {
         theme().destructive
     } else if r.kind != NodeKind::Span {
-        theme().color("faint").unwrap()
+        theme().faint()
     } else {
-        theme().color(&format!("field-fg-{}", service_color(&r.span.service))).unwrap()
+        theme().field_fg(service_color(&r.span.service))
     }
 }
 
@@ -1236,7 +1237,7 @@ fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View {
         .child(chevron)
         .child(ui(name).truncate().flex_1().min_w(px(0.0)).text_xs().text_color(if r.kind == NodeKind::Span { theme().foreground } else { theme().muted_foreground }));
     if r.clock_skew {
-        name_cell = name_cell.child(view().label("Starts before its parent: the clocks of their hosts differ").test_id(&format!("otel-skew-{n}")).child(ui("⚠").text_xs().text_color(theme().color("warn-text").unwrap())));
+        name_cell = name_cell.child(view().label("Starts before its parent: the clocks of their hosts differ").test_id(&format!("otel-skew-{n}")).child(ui("⚠").text_xs().text_color(theme().warn_text())));
     }
     let mut bar_v = view()
         .absolute()
@@ -1264,7 +1265,7 @@ fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View {
                 .left(relative(x))
                 .w(px(3.0))
                 .h(px(size::ROW_H - 8.0))
-                .bg(if sev.0 >= log_core::telemetry::Severity::ERROR.0 { theme().destructive } else { theme().color("fg-2").unwrap() })
+                .bg(if sev.0 >= log_core::telemetry::Severity::ERROR.0 { theme().destructive } else { theme().fg_2() })
                 .cursor_pointer()
                 .label(move || SharedString::from(model.get().and_then(|m| m.full_log(src)).map_or_else(|| "A log record".to_string(), |l| l.body)))
                 .test_id(&format!("otel-log-{n}-{j}"))
@@ -1418,7 +1419,7 @@ fn detail(w: Ws, tab: Tab) -> View {
 fn detail_line(w: Ws, i: usize, l: Line) -> View {
     match l {
         Line::Head(t) => view().pt_2().px_2().child(section_cap(t)),
-        Line::Note(t) => view().px_2().child(ui(t).whitespace_normal().text_xs().text_color(theme().color("faint").unwrap())),
+        Line::Note(t) => view().px_2().child(ui(t).whitespace_normal().text_xs().text_color(theme().faint())),
         Line::Kv(k, v) => {
             let copy = v.clone();
             row_btn()
@@ -1456,7 +1457,7 @@ fn diagnostics_list(w: Ws, tab: Tab) -> View {
     for (i, g) in groups.into_iter().enumerate() {
         let shown = diag_text(plugins.get(g.first.file as usize).and_then(Option::as_deref), &g);
         let at = g.first;
-        let color = if g.level == Level::Error { theme().destructive } else { theme().color("warn-text").unwrap() };
+        let color = if g.level == Level::Error { theme().destructive } else { theme().warn_text() };
         v = v.child(
             row_btn()
                 .min_h(px(size::ROW_H))

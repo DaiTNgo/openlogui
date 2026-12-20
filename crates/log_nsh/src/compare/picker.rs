@@ -18,6 +18,7 @@ use log_core::compare::{RunInfo, default_left, default_right};
 use nsh_core::element::{input, list};
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -306,7 +307,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .items_center()
             .pt(px(DIALOG_TOP))
             .test_id("compare-overlay")
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().color("backdrop-strong").unwrap()).test_id("compare-backdrop").on_press(move || close(w)))
+            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().backdrop_strong()).test_id("compare-backdrop").on_press(move || close(w)))
             .child(card(w))
     })
 }
@@ -442,7 +443,7 @@ fn note(r: &Runs, tag: &str) -> View {
     };
     view()
         .p_2p5()
-        .child(ui(text).whitespace_normal().text_xs().text_color(if bad { theme().destructive } else { theme().color("faint").unwrap() }).test_id(&format!("compare-{tag}-note")))
+        .child(ui(text).whitespace_normal().text_xs().text_color(if bad { theme().destructive } else { theme().faint() }).test_id(&format!("compare-{tag}-note")))
 }
 
 /// One Run of a list: its place, start time, length, lines and ERROR mark.
@@ -461,7 +462,7 @@ fn run_row(side: SideState, i: usize, r: &RunRow, tag: &str) -> View {
     }
     row = row.child(ui(plural(r.info.lines(), "line")).text_xs().text_color(theme().muted_foreground));
     if r.info.has_error {
-        row = row.child(chip("ERROR", theme().destructive, theme().color("error-soft").unwrap()));
+        row = row.child(chip("ERROR", theme().destructive, theme().error_soft()));
     }
     row
 }

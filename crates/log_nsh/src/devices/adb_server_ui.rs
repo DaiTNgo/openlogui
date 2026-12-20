@@ -12,6 +12,7 @@ use crate::kit::*;
 use crate::tokens;
 use crate::state::*;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use std::rc::Rc;
 
 /// What is being asked: restart, or restart with the verbose log.
@@ -90,7 +91,7 @@ pub fn controls(w: Ws, on: Rc<dyn Fn() -> AdbHost>, ids: &'static str, after: Rc
                 .gap_1p5()
                 .pt_1p5()
                 .test_id(&format!("{ids}-ask"))
-                .child(text(RESTART_QUESTION.to_string()).font_family(sans()).text_xs().text_color(theme().color("warn-text").unwrap()))
+                .child(text(RESTART_QUESTION.to_string()).font_family(sans()).text_xs().text_color(theme().warn_text()))
                 .child(
                     view()
                         .flex_row()

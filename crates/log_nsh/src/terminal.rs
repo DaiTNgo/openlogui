@@ -71,6 +71,7 @@ use nsh_core::element::desktop::{MenuItem, popup_menu_at};
 use nsh_core::element::input;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -718,17 +719,17 @@ fn comp_list(w: Ws, v: Vec<String>) -> View {
                 .px_2()
                 .py_1()
                 .rounded_md()
-                .bg(if i == sel { theme().color("primary-row").unwrap() } else { theme().background })
-                .hover_row(i == sel, theme().color("primary-row").unwrap())
+                .bg(if i == sel { theme().primary_row() } else { theme().background })
+                .hover_row(i == sel, theme().primary_row())
                 .test_id(&format!("term-comp-{i}"))
                 .on_press(move || {
                     take_name(w, &name);
                     focus(w);
                 })
-                .child(mono(n.clone()).text_color(if n.ends_with('/') { theme().color("primary-text").unwrap() } else { theme().foreground })),
+                .child(mono(n.clone()).text_color(if n.ends_with('/') { theme().primary_text() } else { theme().foreground })),
         );
     }
-    let hint = |s: &'static str| ui(s).text_xs().text_color(theme().color("faint").unwrap());
+    let hint = |s: &'static str| ui(s).text_xs().text_color(theme().faint());
     view()
         .absolute()
         .left_2()
@@ -749,7 +750,7 @@ fn comp_list(w: Ws, v: Vec<String>) -> View {
                 .pb_1()
                 .mt_1()
                 .border_t(px(1.0))
-                .border_color(theme().color("line-soft").unwrap())
+                .border_color(theme().line_soft())
                 .child(hint("↑↓ choose"))
                 .child(hint("Tab or Enter take"))
                 .child(hint("Esc close")),
@@ -1184,8 +1185,8 @@ fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
         .py_1p5()
         .rounded_md()
         .border_1()
-        .border_color(theme().color("primary-wash-edge").unwrap())
-        .bg(theme().color("primary-wash").unwrap())
+        .border_color(theme().primary_wash_edge())
+        .bg(theme().primary_wash())
         .test_id("term-save-form")
         .child(ui("Save as").text_xs().text_color(theme().muted_foreground))
         .child(
@@ -1215,7 +1216,7 @@ fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
                 .on_press(move || crate::commands::save_line(w, &line2, &typed.get_untracked()))
                 .child(ui("Save").text_xs().font_weight(FontWeight::MEDIUM).text_color(theme().background)),
         )
-        .child(ui("×").text_sm().text_color(theme().color("hint").unwrap()).cursor_pointer().label("Cancel").test_id("term-save-x").on_press(move || cs.saving.set(None)));
+        .child(ui("×").text_sm().text_color(theme().hint()).cursor_pointer().label("Cancel").test_id("term-save-x").on_press(move || cs.saving.set(None)));
     view().child(row).child(form)
 }
 
@@ -1232,7 +1233,7 @@ fn line_view(w: Ws, i: usize, l: &Line) -> View {
     };
     let mut row = view().flex_row().when(l.kind == Kind::You, |v| v.mt_2());
     if !pre.is_empty() {
-        row = row.child(mono(pre).text_color(if l.kind == Kind::You { theme().primary } else { theme().color("ghost").unwrap() }).font_weight(FontWeight::SEMIBOLD));
+        row = row.child(mono(pre).text_color(if l.kind == Kind::You { theme().primary } else { theme().ghost() }).font_weight(FontWeight::SEMIBOLD));
     }
     let Some((r, c)) = l.link.clone() else {
         return row.child(ansi_text(&pal, &l.text, color).whitespace_normal().flex_1().min_w(px(0.0)).font_weight(weight));
@@ -1372,7 +1373,7 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
         if items.is_empty() {
             continue;
         }
-        list = list.child(ui(title).pt_1p5().pb_1().px_2().text_xs().text_color(theme().color("faint").unwrap()));
+        list = list.child(ui(title).pt_1p5().pb_1().px_2().text_xs().text_color(theme().faint()));
         for c in items {
             let i = v.iter().position(|x| x == c).unwrap_or(0);
             let on = i == sel;
@@ -1386,8 +1387,8 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
                 .px_2()
                 .py_1p5()
                 .rounded_md()
-                .bg(if on { theme().color("primary-row").unwrap() } else { theme().background })
-                .hover_row(on, theme().color("primary-row").unwrap())
+                .bg(if on { theme().primary_row() } else { theme().background })
+                .hover_row(on, theme().primary_row())
                 .opacity(if why.is_some() { alpha::DISABLED } else { 1.0 });
             if let Some(why) = why {
                 item = item.label(why.clone()).tooltip(crate::start::tip(why));
@@ -1401,9 +1402,9 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
                         submit(w);
                         focus(w);
                     })
-                    .child(mono(format!("/{}", c.name)).text_color(theme().color("primary-text").unwrap()).font_weight(FontWeight::SEMIBOLD))
+                    .child(mono(format!("/{}", c.name)).text_color(theme().primary_text()).font_weight(FontWeight::SEMIBOLD))
                     // The values left to type on this Device: not those it fills.
-                    .child(mono(spec_on(&c.args, dev.as_ref())).text_xs().text_color(theme().color("faint").unwrap()))
+                    .child(mono(spec_on(&c.args, dev.as_ref())).text_xs().text_color(theme().faint()))
                     .child(ui(c.about.clone()).flex_1().min_w(px(0.0)).truncate().text_color(theme().muted_foreground))
                     .child(
                         box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
@@ -1411,16 +1412,16 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
                             .tooltip(crate::start::tip(if pin_on { "Unpin from above the prompt" } else { "Pin above the prompt" }))
                             .test_id(&format!("term-pin-{}", c.name))
                             .on_press(move || crate::commands::toggle_pin(w, &pin_name))
-                            .child(icon(ic::PIN, size::ICON_SM).text_color(if pin_on { theme().color("primary-text").unwrap() } else { theme().color("ghost").unwrap() })),
+                            .child(icon(ic::PIN, size::ICON_SM).text_color(if pin_on { theme().primary_text() } else { theme().ghost() })),
                     )
                     .child(mono(if c.key.is_empty() { String::new() } else { key_label(&c.key) }).text_xs().text_color(theme().muted_foreground)),
             );
         }
     }
     if v.is_empty() {
-        list = list.child(ui("No command matches · /help lists them").p_2().text_color(theme().color("faint").unwrap()));
+        list = list.child(ui("No command matches · /help lists them").p_2().text_color(theme().faint()));
     }
-    let hint = |s: &'static str| ui(s).text_xs().text_color(theme().color("faint").unwrap());
+    let hint = |s: &'static str| ui(s).text_xs().text_color(theme().faint());
     // A popup over the console, from just above the field.
     view()
         .absolute()
@@ -1442,12 +1443,12 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
             .pb_1()
             .mt_1()
             .border_t(px(1.0))
-            .border_color(theme().color("line-soft").unwrap())
+            .border_color(theme().line_soft())
             .child(hint("↑↓ choose"))
             .child(hint("Tab complete"))
             .child(hint("Enter run"))
             .child(spacer())
-            .child(ui(format!("Pin to keep a command above the prompt · runs on {}", server(w).map_or("no Device".to_string(), |d| d.name))).text_xs().text_color(theme().color("faint").unwrap()))
+            .child(ui(format!("Pin to keep a command above the prompt · runs on {}", server(w).map_or("no Device".to_string(), |d| d.name))).text_xs().text_color(theme().faint()))
             .child(ui("Manage commands…").text_xs().text_color(theme().primary).cursor_pointer().test_id("term-manage").on_press(move || crate::commands::show_dock(w))),
         )
 }
@@ -1487,12 +1488,12 @@ fn pins_row(w: Ws) -> View {
             .test_id(&format!("term-pinned-{}", c.name))
             .on_press(move || run_pinned(w, &run_c))
             .on_context_menu(move |e: &ContextMenuEvent| pin_menu(w, menu_c.clone(), e.page_position))
-            .child(mono(format!("/{}", c.name)).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().color("primary-text").unwrap()));
+            .child(mono(format!("/{}", c.name)).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().primary_text()));
         if let Some(y) = &why {
             chip = chip.label(y.clone());
         }
         if !spec.is_empty() {
-            chip = chip.child(mono(spec).text_xs().text_color(theme().color("faint").unwrap()));
+            chip = chip.child(mono(spec).text_xs().text_color(theme().faint()));
         }
         if !c.key.is_empty() {
             chip = chip.child(mono(key_label(&c.key)).text_xs().text_color(theme().muted_foreground));
@@ -1524,7 +1525,7 @@ fn prompt_row(w: Ws) -> View {
             mono(move || SharedString::from(prompt_text(w).0))
                 .flex_none()
                 .font_weight(FontWeight::BOLD)
-                .text_color(move || if prompt_text(w).1 { theme().color("faint").unwrap() } else if t.q.with(|q| q.starts_with('!')) { theme().color("ok-text").unwrap() } else { theme().color("primary-text").unwrap() })
+                .text_color(move || if prompt_text(w).1 { theme().faint() } else if t.q.with(|q| q.starts_with('!')) { theme().ok_text() } else { theme().primary_text() })
                 // The shell's whole folder (the prompt may cut it), else the Device.
                 .tooltip(
                     view().px_2().py_1().rounded_md().bg(theme().foreground).child(
@@ -1568,7 +1569,7 @@ fn prompt_row(w: Ws) -> View {
                         })
                     })
                     .text_xs()
-                    .text_color(theme().color("faint").unwrap()),
+                    .text_color(theme().faint()),
                 )
                 .child(when(move || t.busy.get(), move || stop_button(w))),
         )
@@ -1610,7 +1611,7 @@ fn confirm_row(w: Ws, line: String) -> View {
             .cursor_pointer()
             .test_id(id)
             .on_press(move || press(w))
-            .child(ui(label).text_xs().font_weight(FontWeight::MEDIUM).text_color(if primary { theme().background } else { theme().color("fg-2").unwrap() }))
+            .child(ui(label).text_xs().font_weight(FontWeight::MEDIUM).text_color(if primary { theme().background } else { theme().fg_2() }))
     };
     view()
         .h(px(PROMPT_H))
@@ -1619,18 +1620,18 @@ fn confirm_row(w: Ws, line: String) -> View {
         .gap_2()
         .pl_3p5()
         .pr_2p5()
-        .bg(theme().color("primary-wash").unwrap())
+        .bg(theme().primary_wash())
         .label("Run this command?")
         .test_id("term-confirm")
         .focusable(false)
         .on_press(move || t.ask_run.focus())
         .child(ui("Run").flex_none().font_weight(FontWeight::MEDIUM))
-        .child(mono(line).min_w(px(0.0)).truncate().font_weight(FontWeight::SEMIBOLD).text_color(theme().color("primary-text").unwrap()))
+        .child(mono(line).min_w(px(0.0)).truncate().font_weight(FontWeight::SEMIBOLD).text_color(theme().primary_text()))
         .child(ui(on).flex_none().font_weight(FontWeight::MEDIUM))
         // Why it asks and what runs: what is left of the row, cut at its end.
         .child(ui(why).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().muted_foreground).test_id("term-confirm-why"))
         // Whether Enter and Esc answer it now; before the buttons, so they hold still.
-        .child(ui(move || SharedString::from(if t.ask_focused.get() { "Enter runs · Esc cancels" } else { "Waiting for an answer" })).flex_none().text_xs().text_color(theme().color("faint").unwrap()).test_id("term-confirm-hint"))
+        .child(ui(move || SharedString::from(if t.ask_focused.get() { "Enter runs · Esc cancels" } else { "Waiting for an answer" })).flex_none().text_xs().text_color(theme().faint()).test_id("term-confirm-hint"))
         .child(
             button("Run", "term-confirm-run", true, confirmed)
                 .focusable(true)
@@ -1662,7 +1663,7 @@ fn which_row(w: Ws, line: String) -> View {
             .cursor_pointer()
             .test_id(&id)
             .on_press(move || press())
-            .child(ui(label).text_xs().font_weight(FontWeight::MEDIUM).text_color(if primary { theme().background } else { theme().color("fg-2").unwrap() }))
+            .child(ui(label).text_xs().font_weight(FontWeight::MEDIUM).text_color(if primary { theme().background } else { theme().fg_2() }))
     };
     let mut row = view()
         .h(px(PROMPT_H))
@@ -1671,11 +1672,11 @@ fn which_row(w: Ws, line: String) -> View {
         .gap_2()
         .pl_3p5()
         .pr_2p5()
-        .bg(theme().color("primary-wash").unwrap())
+        .bg(theme().primary_wash())
         .label("Run on which Device?")
         .test_id("term-which")
         .child(ui("Run").flex_none().font_weight(FontWeight::MEDIUM))
-        .child(mono(line).min_w(px(0.0)).truncate().font_weight(FontWeight::SEMIBOLD).text_color(theme().color("primary-text").unwrap()))
+        .child(mono(line).min_w(px(0.0)).truncate().font_weight(FontWeight::SEMIBOLD).text_color(theme().primary_text()))
         .child(ui("on which Device?").flex_none().font_weight(FontWeight::MEDIUM))
         .child(spacer());
     for d in devices {
@@ -1714,7 +1715,7 @@ pub fn body(w: Ws) -> View {
     let body = view()
         .flex_1()
         .min_h(px(0.0))
-        .bg(theme().color("console").unwrap())
+        .bg(theme().console())
         .selectable(true)
         .on_text_selection_change(move |e: &TextSelectionEvent| t.selected.set(e.text.to_string()))
         .on_context_menu(move |e: &ContextMenuEvent| console_menu(w, e.page_position))
@@ -1727,7 +1728,7 @@ pub fn body(w: Ws) -> View {
         .flex_none()
         .relative()
         .border_t(px(1.0))
-        .border_color(theme().color("cell-line").unwrap())
+        .border_color(theme().cell_line())
         .bg(theme().background)
         .child(dynamic(move || pins_row(w)))
         // The prompt, or in its place "Run /restart on prod-2?" (the same height: nothing moves).
@@ -1792,7 +1793,7 @@ pub fn settings_page(w: Ws) -> View {
             .p_4()
             .rounded_lg()
             .border_1()
-            .border_color(theme().color("cell-line").unwrap())
+            .border_color(theme().cell_line())
             .bg(theme().sidebar)
             .test_id("set-term-card")
             .child(
@@ -1800,7 +1801,7 @@ pub fn settings_page(w: Ws) -> View {
                     .flex_1()
                     .min_w(px(0.0))
                     .child(ui("Terminal Commands have their own dock").text_sm().font_weight(FontWeight::MEDIUM))
-                    .child(ui("Run, pin and share them from the Commands dock; ✎ on a command edits it in a tab. Their shortcuts are in Keymap.").whitespace_normal().mt_1().text_xs().text_color(theme().color("faint").unwrap())),
+                    .child(ui("Run, pin and share them from the Commands dock; ✎ on a command edits it in a tab. Their shortcuts are in Keymap.").whitespace_normal().mt_1().text_xs().text_color(theme().faint())),
             )
             .child(
                 view()

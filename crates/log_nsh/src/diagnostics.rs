@@ -27,6 +27,7 @@ use crate::mcp::logbuf;
 use crate::saved::SpaceKind;
 use crate::state::Ws;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use serde_json::{Value, json};
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -545,14 +546,14 @@ pub fn settings_block(w: Ws) -> View {
         .pt_3()
         .gap_1p5()
         .border_t(px(1.0))
-        .border_color(theme().color("line-soft").unwrap())
+        .border_color(theme().line_soft())
         .test_id("diagnostics")
         .child(ui("Diagnostics").text_sm().font_weight(FontWeight::MEDIUM))
         .child(
             ui("Save a text file with the app's version, OS, renderer, the tabs' sizes, the settings you changed, the monitor's latest numbers and the app's warnings. It holds no line of your logs, no Search or Highlight text, no passwords and no Device hosts. Read it, then attach it to a report; nothing is sent by the app.")
                 .whitespace_normal()
                 .text_xs()
-                .text_color(theme().color("hint").unwrap()),
+                .text_color(theme().hint()),
         )
         .child(
             view()
@@ -574,7 +575,7 @@ pub fn settings_block(w: Ws) -> View {
                             full.set(on);
                         })
                         .child(dynamic(move || switch(full.get())))
-                        .child(ui("Include full paths (file names only otherwise)").text_xs().text_color(theme().color("fg-2").unwrap())),
+                        .child(ui("Include full paths (file names only otherwise)").text_xs().text_color(theme().fg_2())),
                 ),
         )
 }

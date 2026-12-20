@@ -18,6 +18,7 @@ use crate::state::*;
 use nsh_base::{Terminal, TerminalEvent, TerminalProps};
 use nsh_core::element::input;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 
 /// Width of the centred card (connect, unsupported); wider than any dock row, so it is its own length.
 const CARD_W: f32 = 420.0;
@@ -124,10 +125,10 @@ pub(crate) fn button(label: impl Into<SharedString>, id: &str, primary: bool, go
         .border_color(if primary { theme().primary } else { theme().border })
         .bg(if primary { theme().primary } else { theme().background })
         .cursor_pointer()
-        .hover(move |s| s.bg(if primary { theme().color("primary-hover").unwrap() } else { theme().accent }))
+        .hover(move |s| s.bg(if primary { theme().primary_hover() } else { theme().accent }))
         .test_id(id)
         .on_press(go)
-        .child(ui(label.into()).text_color(if primary { theme().background } else { theme().color("fg-2").unwrap() }).font_weight(FontWeight::MEDIUM))
+        .child(ui(label.into()).text_color(if primary { theme().background } else { theme().fg_2() }).font_weight(FontWeight::MEDIUM))
 }
 
 pub(super) fn card() -> View {
@@ -141,7 +142,7 @@ pub(super) fn centered(c: View) -> View {
 fn off(w: Ws, name: String) -> View {
     let error = w.dev.rt_with(&name, |rt| rt.error.clone());
     let n = name.clone();
-    let mut c = card().child(ui(format!("Not connected. Files show once {name} is connected.")).text_color(theme().color("fg-2").unwrap()));
+    let mut c = card().child(ui(format!("Not connected. Files show once {name} is connected.")).text_color(theme().fg_2()));
     if !error.is_empty() {
         c = c.child(text(format!("Last try: {error}")).font_family(sans()).text_xs().text_color(theme().destructive).test_id("dev-error"));
     }
@@ -168,7 +169,7 @@ pub(crate) fn sign_in(w: Ws, name: String) -> View {
                 view()
                     .flex_row()
                     .gap_2()
-                    .child(text(if last { "…" } else { "✓" }).font_family(sans()).text_xs().text_color(if last { theme().foreground } else { theme().color("ok-text").unwrap() }))
+                    .child(text(if last { "…" } else { "✓" }).font_family(sans()).text_xs().text_color(if last { theme().foreground } else { theme().ok_text() }))
                     .child(ui(s).text_xs().text_color(theme().foreground)),
             );
         }
@@ -208,7 +209,7 @@ pub(crate) fn sign_in(w: Ws, name: String) -> View {
             .gap_1p5()
             .test_id("dev-ask")
             .child(ui(format!("{p0} (asked by {n2})")).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
-            .child(ui(q.title).text_xs().text_color(theme().color("hint").unwrap()))
+            .child(ui(q.title).text_xs().text_color(theme().hint()))
             .child(
                 view()
                     .flex_row()
@@ -220,7 +221,7 @@ pub(crate) fn sign_in(w: Ws, name: String) -> View {
                             .px_2()
                             .rounded_md()
                             .border_1()
-                            .border_color(theme().color("primary-border").unwrap())
+                            .border_color(theme().primary_border())
                             .font_family(crate::kit::mono_family())
                             .text_xs()
                             .masked(!shown)
@@ -234,7 +235,7 @@ pub(crate) fn sign_in(w: Ws, name: String) -> View {
                     )
                     .child(button("Continue", "dev-answer-go", true, go2)),
             )
-            .child(text("Answers are never stored.").font_family(sans()).text_xs().text_color(theme().color("faint").unwrap()))
+            .child(text("Answers are never stored.").font_family(sans()).text_xs().text_color(theme().faint()))
     });
     view().gap_2p5().child(steps).child(ask)
 }
@@ -255,7 +256,7 @@ fn reads(w: Ws, name: String) -> View {
         card()
             .test_id("dev-reads")
             .child(ui(format!("{name} · {}", kind.label())).font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
-            .child(text("What to read is chosen here: the tab has no Shell and no Files.").font_family(sans()).text_xs().text_color(theme().color("fg-2").unwrap()))
+            .child(text("What to read is chosen here: the tab has no Shell and no Files.").font_family(sans()).text_xs().text_color(theme().fg_2()))
             .child(view().flex_row().child(button("Settings", "dev-open-settings", false, move || w.dev.update(&n, |rt| rt.view = DView::Settings)))),
     )
 }
@@ -274,7 +275,7 @@ fn unsupported(w: Ws, name: String) -> View {
         card()
             .test_id("dev-unsupported")
             .child(ui(format!("{name} · {}", kind.label())).font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
-            .child(text(format!("{what} is not built yet. This Device is saved: its Settings can be edited.")).font_family(sans()).text_xs().text_color(theme().color("fg-2").unwrap()))
+            .child(text(format!("{what} is not built yet. This Device is saved: its Settings can be edited.")).font_family(sans()).text_xs().text_color(theme().fg_2()))
             .child(view().flex_row().child(button("Settings", "dev-open-settings", false, move || w.dev.update(&n, |rt| rt.view = DView::Settings)))),
     )
 }
@@ -312,11 +313,11 @@ fn shell(w: Ws, name: String) -> View {
                 .px_3()
                 .py_2()
                 .rounded_md()
-                .bg(theme().color("warn-soft").unwrap())
+                .bg(theme().warn_soft())
                 .border_1()
-                .border_color(theme().color("warn-edge").unwrap())
+                .border_color(theme().warn_edge())
                 .test_id("dev-lost")
-                .child(ui(what).flex_1().truncate().text_xs().text_color(theme().color("warn-text").unwrap()))
+                .child(ui(what).flex_1().truncate().text_xs().text_color(theme().warn_text()))
                 .child(button("Retry now", "dev-retry", false, move || super::connect(w, &n2)))
         }
     });
@@ -447,11 +448,11 @@ pub fn status_bar(w: Ws, name: String) -> View {
         let Some(d) = devs.get(&n) else { return view() };
         let (conn, latency) = linked.get();
         let (t, c) = match (d.supported(), conn) {
-            (false, _) => (format!("{} · not built yet", d.kind.label()), theme().color("hint").unwrap()),
-            (_, Conn::On) => (latency.map_or("Connected".to_string(), |l| format!("Connected · {l} ms")), theme().color("ok-text").unwrap()),
-            (_, Conn::Lost) => (d.lost_words(), theme().color("warn-text").unwrap()),
-            (_, Conn::Connecting) => ("Connecting…".to_string(), theme().color("hint").unwrap()),
-            (_, Conn::Off) => ("Not connected".to_string(), theme().color("hint").unwrap()),
+            (false, _) => (format!("{} · not built yet", d.kind.label()), theme().hint()),
+            (_, Conn::On) => (latency.map_or("Connected".to_string(), |l| format!("Connected · {l} ms")), theme().ok_text()),
+            (_, Conn::Lost) => (d.lost_words(), theme().warn_text()),
+            (_, Conn::Connecting) => ("Connecting…".to_string(), theme().hint()),
+            (_, Conn::Off) => ("Not connected".to_string(), theme().hint()),
         };
         view()
             .flex_row()
@@ -460,7 +461,7 @@ pub fn status_bar(w: Ws, name: String) -> View {
             .min_w(px(0.0))
             .child(dot(dot_color(conn), STATE_DOT))
             .child(ui(t).min_w(px(STATE_W)).flex_none().text_xs().text_color(c).test_id("dev-state"))
-            .child(mono(address_with_phone(&d, conn)).text_xs().truncate().text_color(theme().color("faint").unwrap()).label("Address and user of this Device").test_id("dev-addr"))
+            .child(mono(address_with_phone(&d, conn)).text_xs().truncate().text_color(theme().faint()).label("Address and user of this Device").test_id("dev-addr"))
     });
     let n = name.clone();
     let shape = computed(move || devs.rt_with(&n, |rt| (rt.view, rt.running(), rt.dock, rt.panel)));
@@ -471,7 +472,7 @@ pub fn status_bar(w: Ws, name: String) -> View {
         let settings = vw == DView::Settings;
         let mut v = view().flex_row().items_center().gap_1p5();
         if settings {
-            v = v.child(ui("Changes apply on the next connect").text_xs().text_color(theme().color("faint").unwrap()).mr_1p5());
+            v = v.child(ui("Changes apply on the next connect").text_xs().text_color(theme().faint()).mr_1p5());
         }
         // Uploads do not take over the dock: this chip says they run, and opens Transfers.
         let transfers_shown = dock_on && panel == DPanel::Transfers && !settings && d.supported() && d.kind.has_files();
@@ -536,6 +537,6 @@ pub fn status_bar(w: Ws, name: String) -> View {
         .child(dock(LeftPanel::Commands, ic::COMMANDS, "Commands", "dock-commands"))
         .child(vsep())
         .child(view().flex_1().min_w(px(0.0)).flex_row().items_center().child(state))
-        .child(when(move || toast.with(|t| t.is_some()), move || ui(move || SharedString::from(toast.with(|t| t.as_ref().map(|t| t.text.clone()).unwrap_or_default()))).text_xs().text_color(theme().color("fg-2").unwrap()).mr_2p5().test_id("toast")))
+        .child(when(move || toast.with(|t| t.is_some()), move || ui(move || SharedString::from(toast.with(|t| t.as_ref().map(|t| t.text.clone()).unwrap_or_default()))).text_xs().text_color(theme().fg_2()).mr_2p5().test_id("toast")))
         .child(right)
 }

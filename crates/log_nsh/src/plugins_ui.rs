@@ -22,6 +22,7 @@ use log_core::plugin::{Listed, Manifest, Removed};
 use log_core::telemetry::{PluginRef, ReaderRef};
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use std::path::PathBuf;
 
 /// What the app says of every plugin before it is installed (spec `settings`).
@@ -375,16 +376,16 @@ fn button(label: &'static str, id: &'static str, primary: bool, press: impl Fn()
     if primary {
         b.bg(theme().primary).child(ui(label).text_color(theme().background).font_weight(FontWeight::MEDIUM))
     } else {
-        b.border_1().border_color(theme().color("primary-border").unwrap()).child(ui(label).text_color(theme().primary))
+        b.border_1().border_color(theme().primary_border()).child(ui(label).text_color(theme().primary))
     }
 }
 
 fn card() -> View {
-    view().p_3().mb_2p5().gap_2().rounded_lg().border_1().border_color(theme().border).bg(theme().color("sunk").unwrap())
+    view().p_3().mb_2p5().gap_2().rounded_lg().border_1().border_color(theme().border).bg(theme().sunk())
 }
 
 fn hint(t: impl Into<SharedString>) -> Text {
-    ui(t.into()).whitespace_normal().text_xs().text_color(theme().color("faint").unwrap())
+    ui(t.into()).whitespace_normal().text_xs().text_color(theme().faint())
 }
 
 /// The confirm card of the plugin waiting to be installed.
@@ -398,7 +399,7 @@ fn pending_card(w: Ws, p: Pending) -> View {
     card()
         .test_id("plugin-confirm")
         .child(ui(title).text_sm().font_weight(FontWeight::MEDIUM))
-        .child(ui(SANDBOX).whitespace_normal().text_color(theme().color("fg-2").unwrap()).test_id("plugin-sandbox"))
+        .child(ui(SANDBOX).whitespace_normal().text_color(theme().fg_2()).test_id("plugin-sandbox"))
         .child(hint(format!("From {}", p.from.display())))
         .child(view().flex_row().gap_1p5().child(button("Install", "plugin-confirm-ok", true, move || confirm(w))).child(button("Cancel", "plugin-confirm-cancel", false, move || cancel(w))))
 }
@@ -436,10 +437,10 @@ fn row(w: Ws, l: Listed, lib: &[LogFormat], last: Option<LastRead>) -> View {
         .child(ui(name.clone()).text_sm().font_weight(FontWeight::MEDIUM))
         .child(view().px_1p5().py(px(1.0)).rounded_md().bg(theme().muted).child(ui(kind).text_xs().text_color(theme().muted_foreground)));
     if !version.is_empty() {
-        head = head.child(mono(version).text_xs().text_color(theme().color("hint").unwrap()).test_id(&format!("plugin-version-{name}")));
+        head = head.child(mono(version).text_xs().text_color(theme().hint()).test_id(&format!("plugin-version-{name}")));
     }
-    let mut info = view().flex_1().min_w(px(0.0)).child(head).child(ui(used_text(&users)).mt_1().text_xs().text_color(theme().color("fg-2").unwrap()).test_id(&format!("plugin-users-{name}")));
-    info = info.child(ui(last_text(last)).mt_0p5().text_xs().text_color(theme().color("faint").unwrap()).test_id(&format!("plugin-last-{name}")));
+    let mut info = view().flex_1().min_w(px(0.0)).child(head).child(ui(used_text(&users)).mt_1().text_xs().text_color(theme().fg_2()).test_id(&format!("plugin-users-{name}")));
+    info = info.child(ui(last_text(last)).mt_0p5().text_xs().text_color(theme().faint()).test_id(&format!("plugin-last-{name}")));
     if let Some(why) = why {
         info = info.child(ui(why).whitespace_normal().mt_0p5().text_xs().text_color(theme().destructive).test_id(&format!("plugin-problem-{name}")));
     }
@@ -450,7 +451,7 @@ fn row(w: Ws, l: Listed, lib: &[LogFormat], last: Option<LastRead>) -> View {
         .gap_3()
         .py_2p5()
         .border_b(px(1.0))
-        .border_color(theme().color("line-soft").unwrap())
+        .border_color(theme().line_soft())
         .test_id(&format!("plugin-{name}"))
         .child(info)
         .child(
@@ -459,7 +460,7 @@ fn row(w: Ws, l: Listed, lib: &[LogFormat], last: Option<LastRead>) -> View {
                 .label(format!("{name} menu"))
                 .test_id(&format!("plugin-menu-{name}"))
                 .on_press(move || menu(w, n.clone()))
-                .child(more_dots(size::ICON).text_color(theme().color("fg-2").unwrap())),
+                .child(more_dots(size::ICON).text_color(theme().fg_2())),
         )
 }
 

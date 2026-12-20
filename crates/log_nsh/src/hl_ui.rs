@@ -19,6 +19,7 @@ use crate::state::*;
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 use nsh_core::element::input;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use std::cell::RefCell;
 use std::collections::HashSet;
 
@@ -252,12 +253,12 @@ pub fn extras(w: Ws) -> View {
             if n.is_empty() {
                 return view();
             }
-            view().child(ui(n).pl_3().pb_1().text_xs().text_color(theme().color("warn-text").unwrap()).test_id("hl-paste-note"))
+            view().child(ui(n).pl_3().pb_1().text_xs().text_color(theme().warn_text()).test_id("hl-paste-note"))
         }))
 }
 
 fn caption(text: impl IntoReactive<SharedString>) -> Text {
-    ui(text).text_xs().text_color(theme().color("faint").unwrap())
+    ui(text).text_xs().text_color(theme().faint())
 }
 
 /// While the list left its Template (●) or its Template is gone: Back to template, Save to template, Save as new template.

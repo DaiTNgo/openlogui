@@ -24,6 +24,7 @@ use nsh_core::element::ElementRef;
 use nsh_core::keymap::When;
 use nsh_core::overlay::{Align, Placement};
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use std::path::PathBuf;
 
 /// A Search History entry: 2 pt taller than a list row (`size::ROW_H`), so the
@@ -301,7 +302,7 @@ pub fn button(w: Ws, which: Which) -> View {
     let open = move || w.hist.open.get() == Some(which);
     box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
         .flex_none()
-        .bg(move || if open() { theme().color("primary-soft").unwrap() } else { rgba(0).into() })
+        .bg(move || if open() { theme().primary_soft() } else { rgba(0).into() })
         .opacity(move || if empty() && !open() { 0.45_f32 } else { 1.0 })
         // Pressed, it leaves the keyboard in the field: no blur, so what is
         // being typed is not written (the field was not left).
@@ -342,7 +343,7 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
             let mut col = view();
             if items.is_empty() {
                 return col.child(
-                    view().h(px(size::FIELD_H)).px_2p5().justify_center().child(ui("No history yet").text_xs().text_color(theme().color("faint").unwrap()).test_id(&format!("{id}-empty"))),
+                    view().h(px(size::FIELD_H)).px_2p5().justify_center().child(ui("No history yet").text_xs().text_color(theme().faint()).test_id(&format!("{id}-empty"))),
                 );
             }
             for (i, e) in items.into_iter().enumerate() {
@@ -355,8 +356,8 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                     .pl_2p5()
                     .pr_1()
                     .cursor_pointer()
-                    .bg(move || if picked() { theme().color("primary-row").unwrap() } else { theme().background })
-                    .hover(move |s| s.bg(move || if picked() { colors::hovered(theme().color("primary-row").unwrap()) } else { colors::soft_hover_overlay(theme().background) }))
+                    .bg(move || if picked() { theme().primary_row() } else { theme().background })
+                    .hover(move |s| s.bg(move || if picked() { colors::hovered(theme().primary_row()) } else { colors::soft_hover_overlay(theme().background) }))
                     .focusable(false)
                     .label(e.text.clone())
                     .test_id(&format!("{id}-item-{}", i + 1))
@@ -398,7 +399,7 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                 }));
                 col = col.child(row);
             }
-            col.child(view().h(px(1.0)).my_1().bg(theme().color("line-soft").unwrap())).child(
+            col.child(view().h(px(1.0)).my_1().bg(theme().line_soft())).child(
                 view()
                     .h(px(size::ROW_H))
                     .px_2p5()

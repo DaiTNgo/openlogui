@@ -30,6 +30,7 @@ use crate::state::*;
 use nsh_core::element::input;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -738,8 +739,8 @@ fn device_chips(w: Ws) -> impl IntoElement {
                     .items_center()
                     .rounded_full()
                     .border_1()
-                    .border_color(if here { theme().color("primary-border").unwrap() } else { theme().border })
-                    .bg(if here { theme().color("selected").unwrap() } else { theme().background })
+                    .border_color(if here { theme().primary_border() } else { theme().border })
+                    .bg(if here { theme().selected() } else { theme().background })
                     .cursor_pointer()
                     .test_id(&format!("live-edit-device-{}", d.name))
                     .on_press(move || {
@@ -793,10 +794,10 @@ fn status(w: Ws) -> View {
     }
     let glob = e.editing.with(|x| matches!(x, Some(Editing::Glob { .. })));
     match check(w) {
-        Check::Same => line(if glob { "Change the glob, the folder or the Device to save".into() } else { "Change the path, the Device or the Starting Time to save".into() }, theme().color("faint").unwrap(), "live-edit-same"),
+        Check::Same => line(if glob { "Change the glob, the folder or the Device to save".into() } else { "Change the path, the Device or the Starting Time to save".into() }, theme().faint(), "live-edit-same"),
         Check::Wait(t) => {
             let device = e.device.get();
-            let mut v = view().gap_2().child(line(t, theme().color("faint").unwrap(), "live-edit-wait"));
+            let mut v = view().gap_2().child(line(t, theme().faint(), "live-edit-wait"));
             // The Device asks something (a password, a host key to trust) before it lists.
             if w.dev.rt_of(&device).conn == Conn::Connecting {
                 v = v.child(crate::devices::tab::sign_in(w, device));
@@ -805,9 +806,9 @@ fn status(w: Ws) -> View {
         }
         Check::Bad(t) => line(t, theme().destructive, "live-edit-error"),
         Check::File { note, other } => {
-            let mut v = view().gap_1().child(line(note, theme().color("fg-2").unwrap(), "live-edit-note"));
+            let mut v = view().gap_1().child(line(note, theme().fg_2(), "live-edit-note"));
             if other {
-                v = v.child(line("Another file: the lines read so far go, and leave their Bookmarks".into(), theme().color("warn-text").unwrap(), "live-edit-warn"));
+                v = v.child(line("Another file: the lines read so far go, and leave their Bookmarks".into(), theme().warn_text(), "live-edit-warn"));
             }
             v
         }
@@ -839,7 +840,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .test_id("live-edit")
             .on_press(|| {})
             .child(ui(title).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
-            .child(mono(was).truncate().text_xs().text_color(theme().color("faint").unwrap()).test_id("live-edit-was"))
+            .child(mono(was).truncate().text_xs().text_color(theme().faint()).test_id("live-edit-was"))
             .child(orow("Device", device_chips(w)));
         if glob {
             card = card
@@ -888,7 +889,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .bottom(px(0.0))
             .items_center()
             .pt(px(BACKDROP_TOP))
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().color("backdrop").unwrap()).test_id("live-edit-backdrop").on_press(move || cancel(w)))
+            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().backdrop()).test_id("live-edit-backdrop").on_press(move || cancel(w)))
             .child(card)
     })
 }

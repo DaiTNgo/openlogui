@@ -17,6 +17,7 @@ use crate::state::*;
 use crate::time_delta::{LOOK_BACK, Looked, Origin, Since, band, look};
 use nsh_core::element::ElementRef;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use std::ops::Range;
 use std::time::Duration;
 
@@ -60,7 +61,7 @@ pub fn pretty_switch(w: Ws) -> View {
         .items_center()
         .justify_center()
         .rounded_md()
-        .bg(move || if pretty_on(w) { theme().color("primary-soft").unwrap() } else { rgba(0).into() })
+        .bg(move || if pretty_on(w) { theme().primary_soft() } else { rgba(0).into() })
         .label("Pretty: show the JSON of a line indented")
         .test_id("inspector-pretty")
         .on_press(move || toggle_pretty(w))
@@ -114,7 +115,7 @@ pub fn body(w: Ws) -> View {
         let body = view().pt_2p5().pb_2p5().pr_3p5();
         let Some((_, rows)) = block.get() else {
             rows_shown.borrow_mut().clear();
-            return body.pl(px(GUTTER_W)).child(text("Click a line to see all of its text here.").font_family(sans()).text_xs().text_color(theme().color("faint").unwrap()));
+            return body.pl(px(GUTTER_W)).child(text("Click a line to see all of its text here.").font_family(sans()).text_xs().text_color(theme().faint()));
         };
         // The lines of the rows, which are the same in every space of one build.
         let Some(sp) = w.file.get_untracked() else { return body };
@@ -163,7 +164,7 @@ pub fn body(w: Ws) -> View {
                             .text_right()
                             .text_xs()
                             // Darker on the current line's row.
-                            .text_color(move || if current() { theme().foreground } else { theme().color("ghost").unwrap() }),
+                            .text_color(move || if current() { theme().foreground } else { theme().ghost() }),
                     )
                     .child(texts),
             );
@@ -193,7 +194,7 @@ struct Look {
 /// The bytes `at` of `line` as one text, painted as the whole line is: a
 /// Match paints over a Marker. Matches are named `inspector-hit-0`, … for tests.
 fn piece(line: &str, at: Range<usize>, look: &Look, k: &mut usize) -> Text {
-    let out = mono("").text_xs().text_color(theme().color("syn-text").unwrap());
+    let out = mono("").text_xs().text_color(theme().syn_text());
     render_layers(line, out, at, &[&look.syn, &look.hits, &look.paint], |on| {
         let (fg, hit, mark) = (on[0], on[1], on[2]);
         let id = hit.map(|_| {
@@ -313,7 +314,7 @@ fn process_band(w: Ws) -> View {
                     .gap_3()
                     .px_1p5()
                     .child(ui("Process").flex_1().min_w(px(0.0)).truncate().font_family(sans()).text_xs().text_color(theme().muted_foreground))
-                    .child(mono(format!("{pid} · {name}")).text_xs().text_color(theme().color("fg-2").unwrap()).test_id("process-band-value")),
+                    .child(mono(format!("{pid} · {name}")).text_xs().text_color(theme().fg_2()).test_id("process-band-value")),
             )
     }))
 }
@@ -331,7 +332,7 @@ fn band_row(w: Ws, s: Since) -> View {
         .rounded_md()
         .test_id(id)
         .child(ui(s.label).flex_1().min_w(px(0.0)).truncate().font_family(sans()).text_xs().text_color(theme().muted_foreground))
-        .child(mono(s.mark.text()).text_xs().text_color(if to.is_some() { theme().color("fg-2").unwrap() } else { theme().color("faint").unwrap() }).test_id(&format!("{id}-value")));
+        .child(mono(s.mark.text()).text_xs().text_color(if to.is_some() { theme().fg_2() } else { theme().faint() }).test_id(&format!("{id}-value")));
     match to {
         Some(to) => row.cursor_pointer().hover_bg().label("Go to the line it is measured from").on_press(move || w.show_line(to)),
         None => row,

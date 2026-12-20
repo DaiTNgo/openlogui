@@ -16,6 +16,7 @@ use crate::picker_ui::{DIALOG_TOP, DIALOG_W};
 use crate::state::*;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 
 /// The card keeps this share of the window's height (a long form scrolls inside it).
 const DIALOG_H: f32 = 0.85; // token-ok: the dialog's own share of the window's height
@@ -148,7 +149,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .items_center()
             .pt(px(DIALOG_TOP))
             .test_id("add-dialog-overlay")
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().color("backdrop-strong").unwrap()).test_id("add-dialog-backdrop").on_press(move || {
+            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().backdrop_strong()).test_id("add-dialog-backdrop").on_press(move || {
                 // A slip must not lose a form typed: only an untouched dialog closes on the backdrop.
                 if !changed(w) {
                     cancel(w);

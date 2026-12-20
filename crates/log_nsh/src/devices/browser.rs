@@ -40,6 +40,7 @@ use log_core::cdp::{self, BrowserHub, Endpoint, HubConfig, HubState, HubStatus, 
 use log_core::live::{BrowserConsoleSource, BrowserFollow, LatestUrl, LineSource, SourceHandle, TabClaims};
 use nsh_core::element::input;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -411,7 +412,7 @@ fn off(w: Ws, name: String) -> View {
         text("Not connected. The tabs of the browser show once it is. Start Chrome or Edge with a remote debugging port, or press Open a browser in Settings.")
             .font_family(sans())
             .text_xs()
-            .text_color(theme().color("fg-2").unwrap()),
+            .text_color(theme().fg_2()),
     );
     if !error.is_empty() {
         c = c.child(text(format!("Last try: {error}")).font_family(sans()).text_xs().text_color(theme().destructive).test_id("dev-error"));
@@ -465,7 +466,7 @@ fn connected(w: Ws, name: String) -> View {
             .child(icon(super::dock::kind_icon(Kind::Browser), size::ICON_LG).text_color(theme().muted_foreground))
             .child(ui(format!("{n} · {}", if b.version.is_empty() { "Browser".to_string() } else { browser_name(&b.version) })).font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground).test_id("dev-browser-name"))
             .child(spacer())
-            .child(mono(format!("{address} · {}, {}", plural(counts.0, "tab"), plural(counts.1, "worker"))).text_xs().text_color(theme().color("faint").unwrap()).test_id("dev-browser-counts"))
+            .child(mono(format!("{address} · {}, {}", plural(counts.0, "tab"), plural(counts.1, "worker"))).text_xs().text_color(theme().faint()).test_id("dev-browser-counts"))
     });
 
     // Lost: the list stays, and a line says so.
@@ -481,11 +482,11 @@ fn connected(w: Ws, name: String) -> View {
             .px_3()
             .py_2()
             .rounded_md()
-            .bg(theme().color("warn-soft").unwrap())
+            .bg(theme().warn_soft())
             .border_1()
-            .border_color(theme().color("warn-edge").unwrap())
+            .border_color(theme().warn_edge())
             .test_id("dev-browser-lost")
-            .child(ui(format!("Connection lost at {at} — retrying. The list shows what was open then.")).truncate().text_xs().text_color(theme().color("warn-text").unwrap()))
+            .child(ui(format!("Connection lost at {at} — retrying. The list shows what was open then.")).truncate().text_xs().text_color(theme().warn_text()))
     });
 
     // The tabs, then the workers.
@@ -501,7 +502,7 @@ fn connected(w: Ws, name: String) -> View {
         let mut v = view().pb_1p5().opacity(if conn == Conn::Lost { alpha::DIM } else { 1.0 }).test_id("dev-browser-tabs");
         v = v.child(cap("TABS").px(px(LIST_PAD_X)).py_1p5());
         if pages.is_empty() {
-            v = v.child(text("No tab is open in the browser.").font_family(sans()).text_xs().text_color(theme().color("faint").unwrap()).px(px(LIST_PAD_X)).py_1p5().test_id("dev-browser-no-tabs"));
+            v = v.child(text("No tab is open in the browser.").font_family(sans()).text_xs().text_color(theme().faint()).px(px(LIST_PAD_X)).py_1p5().test_id("dev-browser-no-tabs"));
         }
         for r in &pages {
             v = v.child(tab_row(w, &n, r));
@@ -551,7 +552,7 @@ fn connected(w: Ws, name: String) -> View {
         };
         let ticked = tabs.iter().filter(|t| b.ticks.contains(&t.target_id)).count();
         let (said, bad) = foot_text(ticked, &pattern, matching);
-        view().min_w(px(0.0)).test_id("dev-browser-selection").child(ui(said).truncate().text_xs().text_color(if bad { theme().destructive } else { theme().color("hint").unwrap() }))
+        view().min_w(px(0.0)).test_id("dev-browser-selection").child(ui(said).truncate().text_xs().text_color(if bad { theme().destructive } else { theme().hint() }))
     });
     // Which Log Space: a new one named after the Device, or one of this Device's that is open.
     let n = name.clone();
@@ -576,7 +577,7 @@ fn connected(w: Ws, name: String) -> View {
                     .label(label.clone())
                     .test_id(&test)
                     .on_press(move || devs.update(&n, |rt| rt.browser.into = id))
-                    .child(ui(label).text_xs().text_color(if on { theme().primary } else { theme().color("fg-2").unwrap() })),
+                    .child(ui(label).text_xs().text_color(if on { theme().primary } else { theme().fg_2() })),
             );
         }
         chips
@@ -611,7 +612,7 @@ fn tab_row(w: Ws, name: &str, r: &Row) -> View {
         TabKind::ServiceWorker => "Service worker · ",
         TabKind::SharedWorker => "Shared worker · ",
     };
-    let mut sub = view().flex_row().items_center().gap_1p5().child(mono(format!("{kind}{}", r.url)).flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(theme().color("faint").unwrap()));
+    let mut sub = view().flex_row().items_center().gap_1p5().child(mono(format!("{kind}{}", r.url)).flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(theme().faint()));
     if r.matches {
         sub = sub.child(ui("matches").flex_none().text_xs().text_color(theme().primary));
     }
@@ -619,7 +620,7 @@ fn tab_row(w: Ws, name: &str, r: &Row) -> View {
         .gap_2()
         .px(px(LIST_PAD_X))
         .py(px(ROW_PY))
-        .bg(if r.ticked { theme().color("primary-wash").unwrap() } else { theme().background })
+        .bg(if r.ticked { theme().primary_wash() } else { theme().background })
         .label(format!("Tick {} to read it", r.title))
         .test_id(&format!("dev-tab-{}", r.target_id))
         .on_press(move || {
@@ -676,6 +677,14 @@ pub enum Note {
     Failed(String),
 }
 
+/// How a [`Note`] is drawn: hint, success or error.
+#[derive(Debug, PartialEq, Eq)]
+enum Tone {
+    Hint,
+    Ok,
+    Error,
+}
+
 impl Note {
     pub fn text(&self) -> &str {
         match self {
@@ -684,19 +693,20 @@ impl Note {
         }
     }
 
-    /// The token the note is drawn in (`"destructive"` is shadcn's, the others the app's).
-    fn token(&self) -> &'static str {
-        match self {
-            Note::None | Note::Working(_) => "hint",
-            Note::Done(_) => "ok-text",
-            Note::Failed(_) => "destructive",
+    /// The color the note is drawn in (`destructive` is shadcn's, the others the app's).
+    pub fn color(&self) -> AdaptiveColor {
+        match self.tone() {
+            Tone::Hint => theme().hint(),
+            Tone::Ok => theme().ok_text(),
+            Tone::Error => theme().destructive,
         }
     }
 
-    pub fn color(&self) -> AdaptiveColor {
-        match self.token() {
-            "destructive" => theme().destructive,
-            name => theme().color(name).unwrap(),
+    fn tone(&self) -> Tone {
+        match self {
+            Note::None | Note::Working(_) => Tone::Hint,
+            Note::Done(_) => Tone::Ok,
+            Note::Failed(_) => Tone::Error,
         }
     }
 }
@@ -944,8 +954,8 @@ mod tests {
     fn a_notes_color_follows_what_happened() {
         assert_eq!(Note::None.text(), "");
         assert_eq!(Note::Done("ok".into()).text(), "ok");
-        assert_ne!(Note::Done("x".into()).token(), Note::Failed("x".into()).token());
-        assert_eq!(Note::Working("x".into()).token(), Note::None.token());
+        assert_ne!(Note::Done("x".into()).tone(), Note::Failed("x".into()).tone());
+        assert_eq!(Note::Working("x".into()).tone(), Note::None.tone());
     }
 
     #[test]

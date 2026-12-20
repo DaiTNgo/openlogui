@@ -61,6 +61,14 @@ meaning (red only for errors, amber for warnings, the accent for what can be pre
 when choosing a value; the tests in `log_core/src/zed_theme.rs` (`text_reads_on_its_grounds_in_every_theme`,
 `states_show_on_every_ground_in_every_theme`) say what contrast the built-in themes keep.
 
+## Adding a token
+
+The app reads its own tokens as methods of `tokens::AppTheme` (`theme().syn_key()`, the name with `-` as `_`).
+To add one: add `method => "token-name"` to the `app_tokens!` list in `src/tokens.rs` (the one list; it generates the
+trait, its impl and `APP_TOKENS`) and its field to `log_core`'s `for_each_color_token`, then give it a value in every
+theme file with the generator (`tests/gen_themes.rs`). `tokens_store` and `app_tokens_are_the_names_the_themes_set`
+fail until the list, `all_names()` and the files agree.
+
 ## Adding a family
 
 1. Copy `log_nsh.json` to `<family>.json` here and change `name`, `names` and the values (both halves; for a

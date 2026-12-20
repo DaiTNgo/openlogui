@@ -6,6 +6,7 @@
 use super::{Conn, View as DView, blocking};
 use crate::device::{self, Device, Kind};
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use crate::kit::*;
 use nsh_base::theme;
 use crate::tokens;
@@ -16,14 +17,14 @@ use log_core::remote::server::Forward;
 /// What a rule shows next to its switch, and in what colour.
 pub fn state_words(state: Option<&RuleState>, error: Option<&str>, connecting: bool) -> (String, AdaptiveColor) {
     match state {
-        Some(RuleState::On) => ("On".to_string(), theme().color("ok-text").unwrap()),
-        Some(RuleState::Reconnecting) => ("reconnecting".to_string(), theme().color("warn-text").unwrap()),
-        Some(RuleState::WaitingForSignIn) => ("waiting for sign-in".to_string(), theme().color("warn-text").unwrap()),
+        Some(RuleState::On) => ("On".to_string(), theme().ok_text()),
+        Some(RuleState::Reconnecting) => ("reconnecting".to_string(), theme().warn_text()),
+        Some(RuleState::WaitingForSignIn) => ("waiting for sign-in".to_string(), theme().warn_text()),
         Some(RuleState::Failed(why)) => (format!("off: {why}"), theme().destructive),
-        None if connecting => ("connecting…".to_string(), theme().color("hint").unwrap()),
+        None if connecting => ("connecting…".to_string(), theme().hint()),
         None => match error {
             Some(e) => (e.to_string(), theme().destructive),
-            None => ("Off".to_string(), theme().color("hint").unwrap()),
+            None => ("Off".to_string(), theme().hint()),
         },
     }
 }

@@ -48,6 +48,7 @@ use nsh_core::element::ElementRef;
 use nsh_core::element::desktop::{MenuItem, popup_menu_at};
 use nsh_core::element::input;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use serde_json::{Value, json};
 #[cfg(test)]
 use std::sync::atomic::AtomicBool;
@@ -1090,7 +1091,7 @@ fn find_bar(w: Ws) -> View {
         .gap_1()
         .px_2p5()
         .border_b(px(1.0))
-        .border_color(theme().color("line-soft").unwrap())
+        .border_color(theme().line_soft())
         .child(find_field(w))
         .child(icon_btn(ic::FILTER, "Show only lines with a find (Find Filter)", "fp-find-filter", move || fp.find_filter.get(), move || fp.find_filter.set(!fp.find_filter.get())).flex_shrink_0())
         // Search Highlight (Settings › Log view): whether Search's Matches are painted in the Bottom View.
@@ -1176,7 +1177,7 @@ fn empty_notice(w: Ws) -> View {
         .right(px(0.0))
         .items_center()
         .gap_2()
-        .child(text(move || SharedString::from(empty_text(w).unwrap_or_default())).font_family(sans()).text_xs().text_color(theme().color("faint").unwrap()).test_id("fp-notice"))
+        .child(text(move || SharedString::from(empty_text(w).unwrap_or_default())).font_family(sans()).text_xs().text_color(theme().faint()).test_id("fp-notice"))
         // Only the Find Filter emptied the tab: turning it off lists them again.
         .child(when(move || fp.listed.with(|l| l.notice.is_none()), move || {
             pressable()
@@ -1187,7 +1188,7 @@ fn empty_notice(w: Ws) -> View {
                 .border_color(theme().border)
                 .test_id("fp-find-filter-off")
                 .on_press(move || fp.find_filter.set(false))
-                .child(ui("Turn off Find Filter").text_xs().text_color(theme().color("fg-2").unwrap()))
+                .child(ui("Turn off Find Filter").text_xs().text_color(theme().fg_2()))
         }))
 }
 

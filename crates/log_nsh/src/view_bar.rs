@@ -6,6 +6,7 @@ use crate::kit::*;
 use crate::state::*;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use crate::search::{Bad, Compiled};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -123,7 +124,7 @@ pub fn go_to_field(w: Ws) -> View {
         .min_w(px(GO_TO_MIN_W))
         .border_color(move || {
             if wrong() {
-                theme().color("error-edge").unwrap()
+                theme().error_edge()
             } else if has() {
                 theme().ring
             } else {
@@ -189,7 +190,7 @@ pub fn go_to_field(w: Ws) -> View {
                             .child(
                                 mono(crate::palette_ui::key_label("ctrl+g"))
                                     .text_xs()
-                                    .text_color(theme().color("faint").unwrap()),
+                                    .text_color(theme().faint()),
                             ),
                     )
             }
@@ -237,9 +238,9 @@ fn regex_btn(regex: Signal<bool>, label: &'static str, id: &'static str) -> View
     field_btn()
         .bg(move || {
             if regex.get() {
-                theme().color("primary-soft").unwrap()
+                theme().primary_soft()
             } else {
-                theme().color("primary-soft").unwrap().opacity(0.0)
+                theme().primary_soft().opacity(0.0)
             }
         })
         .label(label)
@@ -298,7 +299,7 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
     let mut f = field()
         .border_color(move || {
             if bad() {
-                theme().color("error-edge").unwrap()
+                theme().error_edge()
             } else if regex.get() {
                 theme().ring
             } else {
@@ -352,7 +353,7 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
             .bottom(px(0.0))
             .h_0p5()
             .rounded_xs()
-            .bg(theme().color("line-soft").unwrap())
+            .bg(theme().line_soft())
             .pointer_events(PointerEvents::None)
             .test_id(loading_id)
             .child(
@@ -422,7 +423,7 @@ pub fn search_field(w: Ws) -> View {
         .text_xs()
         .text_color(move || {
             if bad() {
-                theme().color("ghost").unwrap()
+                theme().ghost()
             } else {
                 theme().muted_foreground
             }
@@ -463,7 +464,7 @@ pub fn view_bar(w: Ws) -> View {
         .items_center()
         .px_2p5()
         .border_b(px(1.0))
-        .border_color(theme().color("line-soft").unwrap())
+        .border_color(theme().line_soft())
         .bg(theme().background)
         .test_id("viewbar")
         .child(search_field(w))
@@ -492,7 +493,7 @@ fn scope_chip(w: Ws) -> View {
             .px_2()
             .rounded_md()
             .items_center()
-            .bg(if off { theme().background } else { theme().color("primary-soft").unwrap() })
+            .bg(if off { theme().background } else { theme().primary_soft() })
             .label("Which lines are kept: open the Scope")
             .test_id("scope-chip")
             .on_press(move || {

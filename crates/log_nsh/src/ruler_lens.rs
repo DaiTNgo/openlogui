@@ -14,6 +14,7 @@ use crate::tokens::Palette;
 use crate::ruler::{self as rl, LENS_STRETCHES};
 use crate::state::Ws;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use std::ops::Range;
 
 /// The size of the picture, in points.
@@ -401,7 +402,7 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
                         .test_id("ruler-lens-error"),
                     None => view(),
                 })
-                .child(crate::kit::ui(s.label.clone()).text_xs().text_color(theme().color("fg-2").unwrap()))
+                .child(crate::kit::ui(s.label.clone()).text_xs().text_color(theme().fg_2()))
                 .test_id("ruler-lens-label"),
         )
 }
