@@ -33,7 +33,7 @@ use log_core::search_expr::{self, Matcher};
 use nsh_core::element::ElementRef;
 use nsh_core::prelude::*;
 use crate::tokens::AppTheme;
-use regex::{Regex, RegexBuilder};
+use regex::Regex;
 use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
@@ -89,31 +89,27 @@ impl Compiled {
     /// `tone`: the Highlight Palette's tone the Phrase colors are made for (`colors::tone()` on the engine
     /// thread; a caller off it, or one that only matches, passes `Tone::Light`: it never reads them).
     pub fn compile(text: &str, regex: bool, tone: Tone) -> Result<Option<Compiled>, Bad> {
-        if text.trim().is_empty() {
-            return Ok(None);
-        }
-        if regex {
-            let re = RegexBuilder::new(text)
-                .case_insensitive(true)
-                .size_limit(1 << 20)
-                .dfa_size_limit(4 << 20)
-                .build()
-                .map_err(|e| Bad { message: format!("Not a valid regex: {}", regex_reason(&e)), span: 0..text.len() })?;
-            let colors = vec![phrase_rgb(phrase_hues(&[text])[0], tone)];
-            return Ok(Some(Compiled { engine: Engine::Regex(re), colors, source: (text.to_string(), true) }));
-        }
-        match search_expr::parse(text) {
+        match search_expr::compile(text, regex) {
             Ok(None) => Ok(None),
-            Ok(Some(expr)) => {
-                let m = Matcher::compile(&expr);
+            Ok(Some(search_expr::Compiled::Regex(re))) => {
+                let colors = vec![phrase_rgb(phrase_hues(&[text])[0], tone)];
+                Ok(Some(Compiled { engine: Engine::Regex(re), colors, source: (text.to_string(), true) }))
+            }
+            Ok(Some(search_expr::Compiled::Expr(m))) => {
                 let colors = phrase_hues(&m.phrase_keys()).into_iter().map(|h| phrase_rgb(h, tone)).collect();
                 Ok(Some(Compiled { engine: Engine::Expr(m), colors, source: (text.to_string(), false) }))
             }
             Err(e) => {
-                let msg = e.message();
-                let mut c = msg.chars();
-                let msg = c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default();
-                Err(Bad { message: msg, span: e.span() })
+                let span = e.span(text);
+                let message = match e {
+                    search_expr::CompileError::Regex { reason } => format!("Not a valid regex: {reason}"),
+                    search_expr::CompileError::Expr(e) => {
+                        let msg = e.message();
+                        let mut c = msg.chars();
+                        c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+                    }
+                };
+                Err(Bad { message, span })
             }
         }
     }
@@ -141,13 +137,6 @@ impl Compiled {
     pub(crate) fn color(&self, i: usize) -> u32 {
         self.colors.get(i).or(self.colors.first()).copied().unwrap_or(log_core::zed_theme::LOG_NSH_LIGHT.FIND)
     }
-}
-
-/// The regex crate's error, last line only ("unclosed group").
-fn regex_reason(e: &regex::Error) -> String {
-    let s = e.to_string();
-    let last = s.lines().filter(|l| !l.trim().is_empty()).last().unwrap_or(&s).trim().to_string();
-    last.strip_prefix("error: ").unwrap_or(&last).to_string()
 }
 
 /// The Matches in use: the Search that found them (it also paints), the

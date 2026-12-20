@@ -12,7 +12,65 @@
 //! special characters. `and` / `or` are ordinary words.
 
 use crate::unicode_text::Needle;
+use regex::{Regex, RegexBuilder};
 use std::ops::Range;
+
+/// `RegexBuilder::size_limit` of a regex Search.
+pub const REGEX_SIZE_LIMIT: usize = 1 << 20;
+/// `RegexBuilder::dfa_size_limit` of a regex Search.
+pub const REGEX_DFA_LIMIT: usize = 4 << 20;
+
+/// A Search text compiled: a case-insensitive regex, or a Search Expression.
+#[derive(Debug, Clone)]
+pub enum Compiled {
+    Regex(Regex),
+    Expr(Matcher),
+}
+
+/// Why a Search text does not compile.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CompileError {
+    /// The regex crate's error, last line only ("unclosed group").
+    Regex { reason: String },
+    Expr(SearchError),
+}
+
+impl CompileError {
+    /// The stretch of the text at fault (all of it for a regex).
+    pub fn span(&self, text: &str) -> Range<usize> {
+        match self {
+            CompileError::Regex { .. } => 0..text.len(),
+            CompileError::Expr(e) => e.span(),
+        }
+    }
+}
+
+/// Compile a Search text the one way: `Ok(None)` for blank text, else the regex (`regex`) or the Search
+/// Expression, with the app's size limits.
+pub fn compile(text: &str, regex: bool) -> Result<Option<Compiled>, CompileError> {
+    if text.trim().is_empty() {
+        return Ok(None);
+    }
+    if regex {
+        let re = RegexBuilder::new(text)
+            .case_insensitive(true)
+            .size_limit(REGEX_SIZE_LIMIT)
+            .dfa_size_limit(REGEX_DFA_LIMIT)
+            .build()
+            .map_err(|e| CompileError::Regex { reason: regex_reason(&e) })?;
+        return Ok(Some(Compiled::Regex(re)));
+    }
+    match parse(text).map_err(CompileError::Expr)? {
+        None => Ok(None),
+        Some(expr) => Ok(Some(Compiled::Expr(Matcher::compile(&expr)))),
+    }
+}
+
+fn regex_reason(e: &regex::Error) -> String {
+    let s = e.to_string();
+    let last = s.lines().filter(|l| !l.trim().is_empty()).last().unwrap_or(&s).trim().to_string();
+    last.strip_prefix("error: ").unwrap_or(&last).to_string()
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SearchError {
