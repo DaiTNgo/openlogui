@@ -25,7 +25,7 @@ use crate::kit::*;
 use nsh_base::{TabElement, tab as base_tab, tabs as base_tabs, theme};
 use crate::tokens;
 use crate::saved::TabRef;
-use crate::start::tip;
+use crate::overlay_kit::tip;
 use crate::state::*;
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 use nsh_core::prelude::*;

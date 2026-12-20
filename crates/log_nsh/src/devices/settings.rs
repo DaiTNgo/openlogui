@@ -394,7 +394,7 @@ fn segments_of(items: Vec<(String, bool, String, Option<Box<dyn Fn()>>)>) -> Vie
                 .opacity(alpha::DISABLED)
                 .label(format!("{label}, not built yet"))
                 .accessibility_state(AccessibilityState { disabled: true, ..AccessibilityState::default() })
-                .tooltip(crate::start::tip("Not built yet")),
+                .tooltip(crate::overlay_kit::tip("Not built yet")),
         };
         // One weight, chosen or not: chosen is said by color and ground,
         // so the segments after it do not shift (ticket 25).

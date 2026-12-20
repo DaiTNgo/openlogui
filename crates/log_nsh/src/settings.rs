@@ -645,7 +645,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                     box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
                         .opacity(move || if changed() { 1.0_f32 } else { 0.0 })
                         .label("Reset to default")
-                        .tooltip(crate::start::tip(tip))
+                        .tooltip(crate::overlay_kit::tip(tip))
                         .test_id(&format!("reset-{key}"))
                         .on_press(move || {
                             if changed() {

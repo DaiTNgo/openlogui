@@ -821,7 +821,7 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
                 let time = match (late, crate::live::ui::shifted_time(w, r)) {
                     (Some(secs), _) => {
                         let shown = format!("{LATE_MARK} {}", r.time.text(&r.raw));
-                        one(wd.time, "time".into(), CellText::Name(shown.into()), CellAt::Outside, pal.faint(), None).tooltip(crate::start::tip(late_tip(secs)))
+                        one(wd.time, "time".into(), CellText::Name(shown.into()), CellAt::Outside, pal.faint(), None).tooltip(crate::overlay_kit::tip(late_tip(secs)))
                     }
                     (None, Some(shifted)) => one(wd.time, "time".into(), CellText::Name(shifted.into()), CellAt::Outside, pal.muted(), None),
                     (None, None) => one(wd.time, "time".into(), CellText::of(r, &r.time), at_or(r.time.at(), false), pal.muted(), None),
@@ -850,7 +850,7 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
                 // A Logcat line's `pid`: the name of its process on hover (said, not written into the cell).
                 match key.as_str() {
                     "pid" if !cont => match crate::live::ui::process_name_of_row(w, r) {
-                        Some(name) => cell.tooltip(crate::start::tip(name)),
+                        Some(name) => cell.tooltip(crate::overlay_kit::tip(name)),
                         None => cell,
                     },
                     _ => cell,

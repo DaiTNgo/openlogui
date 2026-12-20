@@ -737,7 +737,7 @@ pub fn body(w: Ws) -> View {
             .child(mono(e.name.clone()).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().foreground))
             .child(mono(log_core::units::format_bytes(e.size)).flex_none().text_xs().text_color(theme().faint()));
         // No tag on the row: a dimmed archive says why when the pointer is on it.
-        let row = if archive { row.tooltip(crate::start::tip("An archive: Copy whole reads it, Follow cannot")) } else { row };
+        let row = if archive { row.tooltip(crate::overlay_kit::tip("An archive: Copy whole reads it, Follow cannot")) } else { row };
         v = v.child(if archive || glob {
             row
         } else {

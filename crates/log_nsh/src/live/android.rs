@@ -322,7 +322,7 @@ fn kernel_tick(w: Ws, serial: &str) -> View {
         .px_1p5()
         .py_1()
         .label("Read the kernel buffer")
-        .tooltip(crate::start::tip("Read the kernel buffer too: many phones keep none"))
+        .tooltip(crate::overlay_kit::tip("Read the kernel buffer too: many phones keep none"))
         .test_id(&id)
         .on_press(move || {
             a.kernel.update(|k| {
@@ -393,7 +393,7 @@ fn row(w: Ws, f: Found, saved: &[Device], on: &AdbHost) -> View {
         let (f4, press_why, id, on) = (f3.clone(), why.clone(), format!("pk-android-follow-{s3}"), on.clone());
         let mut v = view().opacity(if why.is_none() && can_press { 1.0 } else { alpha::DIM });
         if let Some(why) = why {
-            v = v.label(why.clone()).tooltip(crate::start::tip(why)).test_id(&format!("{id}-greyed"));
+            v = v.label(why.clone()).tooltip(crate::overlay_kit::tip(why)).test_id(&format!("{id}-greyed"));
         }
         v.child(crate::devices::tab::button(
             "Follow logcat",

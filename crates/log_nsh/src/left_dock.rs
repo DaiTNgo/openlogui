@@ -19,7 +19,7 @@ use crate::colors;
 use nsh_base::theme;
 use crate::actions::Target;
 use crate::kit::*;
-use crate::start::tip;
+use crate::overlay_kit::tip;
 use crate::state::*;
 use nsh_core::prelude::*;
 use crate::tokens::AppTheme;
