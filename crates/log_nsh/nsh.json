@@ -4,5 +4,11 @@
   "version": "1.0.0",
   "build": 1,
   "rust": ".",
-  "root": "App"
+  "root": "App",
+  "singleInstance": true,
+  "fileTypes": [
+    { "name": "Log File", "extensions": ["log"], "mimeTypes": ["text/x-log"], "role": "viewer" },
+    { "name": "Text File", "extensions": ["txt"], "mimeTypes": ["text/plain"], "role": "viewer" },
+    { "name": "Archive", "extensions": ["gz", "zip"], "mimeTypes": ["application/gzip", "application/zip"], "role": "viewer" }
+  ]
 }

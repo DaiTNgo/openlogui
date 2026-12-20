@@ -292,6 +292,12 @@ pub fn App() -> impl IntoElement {
         w.open_new_space(vec![path], None, Vec::new());
     }
 
+    // Files the system opens the app with (Finder, Open With, a drop on the
+    // icon) and a second launch (Windows/Linux, `singleInstance`) open as new
+    // Log Spaces of this window. The file of the command line may come again
+    // as the launch file: it opens once.
+    install_open_files(w);
+
     // Title bar on top; under it the left dock and the center, with the status bar
     // under both, and the right dock beside them all, down to the bottom.
     let main = move || {
@@ -430,4 +436,40 @@ pub fn App() -> impl IntoElement {
     let mut attrs = WindowAttributes::default();
     attrs.title_bar = Some(bar);
     app_window().id("main").attributes(attrs).content(content)
+}
+
+/// Opens the files the system hands the running app: `next_open_files` and
+/// the arguments of a second launch (`next_second_instance`).
+fn install_open_files(w: Ws) {
+    w.root.run(|| spawn(async move {
+        // The command line's file is open already: its echo from the system is skipped once.
+        let mut skip = open_path();
+        loop {
+            let mut paths = nsh_core::element::next_open_files().await;
+            if let Some(first) = skip.take() {
+                paths.retain(|p| *p != first);
+            }
+            if !paths.is_empty() {
+                w.open_paths(paths);
+            }
+        }
+    }));
+    w.root.run(|| spawn(async move {
+        loop {
+            let second = nsh_core::element::next_second_instance().await;
+            let cwd = PathBuf::from(&second.cwd);
+            let paths = second
+                .args
+                .iter()
+                .filter(|a| !a.starts_with('-'))
+                .map(|a| {
+                    let p = PathBuf::from(a);
+                    if p.is_absolute() || second.cwd.is_empty() { p } else { cwd.join(p) }
+                })
+                .collect::<Vec<_>>();
+            if !paths.is_empty() {
+                w.open_paths(paths);
+            }
+        }
+    }));
 }
