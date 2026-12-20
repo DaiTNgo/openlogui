@@ -164,7 +164,7 @@ pub(crate) mod sp {
 }
 
 /// The boxes of controls and shared bar/row heights that must agree across parts.
-#[allow(dead_code)]
+#[allow(dead_code)] // token table: not every constant has a user
 pub(crate) mod size {
     /// Status and tab indicator dot.
     pub const DOT: f32 = 7.0;
@@ -243,11 +243,11 @@ pub(crate) mod font {
 }
 
 /// Opacity, tint/blend ratios and scrollbar thumb percentage tokens.
-#[allow(dead_code)]
+#[allow(dead_code)] // token table: not every constant has a user
 pub(crate) mod alpha {
     /// Blend ratio of `FG` over a row's own ground under the pointer (`colors::hovered`).
     pub const ROW_HOVER_BLEND: f32 = 0.045;
-    /// `FG` laid over the ground under the pointer (`colors::hover_overlay`): about what the solid HOVER was on BG.
+    /// `FG` laid over the ground under the pointer about what the solid HOVER was on BG.
     pub const HOVER_OVERLAY: f32 = 0.11;
     /// The same for a dense list's rows (`colors::soft_hover_overlay`).
     pub const SOFT_HOVER_OVERLAY: f32 = 0.055;
@@ -330,7 +330,6 @@ pub(crate) fn cap(s: impl IntoReactive<SharedString>) -> Text {
 }
 
 /// A section caption (`text_xs()`, `FontWeight::SEMIBOLD`, `MUTED`).
-#[allow(dead_code)]
 pub(crate) fn section_cap(title: impl IntoReactive<SharedString>) -> Text {
     cap(title)
 }
@@ -544,7 +543,6 @@ pub(crate) mod bars {
 
     /// The vertical scrollbar thumb laid over the overview ruler (`grid::bar`):
     /// see-through so the error, warning and match marks stay visible beneath it.
-    #[allow(dead_code)]
     pub(crate) fn ruler_thumb_class(p: &Palette) -> String {
         let c = format!("#{:06X}", p.scroll_thumb());
         let (idle, border, hover, active) = (
@@ -716,19 +714,9 @@ fn soft_toggle_base(id: impl AsRef<str>, on: Rc<dyn Fn() -> bool>, press: impl F
         .child(t)
 }
 
-/// An unlabelled soft-accent toggle container (`BTN_SM`×`BTN_SM` by default;
-/// callers may chain `.w`/`.h`/`.px` and `.child(...)`), painting [`soft_ground`]
-/// when `on` and keeping its exact box in both states.
-#[allow(dead_code)]
-pub(crate) fn soft_toggle_box(id: impl AsRef<str>, on: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
-    // Children chained on the result sit beside the press target, not inside it; nothing does that today.
-    soft_toggle_base(id, Rc::new(on), press, None).w(px(size::BTN_SM))
-}
-
 /// A text toggle chip/button that paints `ACCENT_SOFT` ground and
 /// `ACCENT` text when `on`, [`no_ground`] and `MUTED` text when
 /// off, with fixed dimensions and a single font weight in both states.
-#[allow(dead_code)]
 pub(crate) fn soft_toggle(
     label: impl IntoReactive<SharedString>,
     id: impl AsRef<str>,
@@ -745,7 +733,6 @@ pub(crate) fn soft_toggle(
 
 /// A 28 pt small bar (status bar, dock header or footer, target or break strip),
 /// with a 1 pt top (`top_border == true`) or bottom (`false`) line in `LINE`.
-#[allow(dead_code)]
 pub(crate) fn small_bar(top_border: bool) -> View {
     let v = view()
         .h(px(size::SMALL_BAR_H))
@@ -758,26 +745,8 @@ pub(crate) fn small_bar(top_border: bool) -> View {
     v.border_color(theme().border)
 }
 
-/// A 26 pt list row across docks, menus and rule lists: `ACCENT_SOFT`
-/// ground when `selected`, [`no_ground`] otherwise, and a hover ground that
-/// preserves selection tint. Never varies font weight by `selected` (ticket 25).
-#[allow(dead_code)]
-pub(crate) fn list_row(selected: bool) -> View {
-    let hover = if selected { colors::hovered(theme().primary_soft()) } else { theme().accent };
-    view()
-        .h(px(size::ROW_H))
-        .flex_none()
-        .flex_row()
-        .items_center()
-        .px_2()
-        .gap_1p5()
-        .cursor_pointer()
-        .bg(soft_ground(selected))
-        .hover(move |s| s.bg(hover))
-}
-
-/// Reactive variant of [`list_row`] driven by a signal/closure `selected`.
-#[allow(dead_code)]
+/// A 26 pt list row across docks, menus and rule lists driven by a signal/closure `selected`: `ACCENT_SOFT`
+/// ground when selected, and a hover ground that preserves the selection tint.
 pub(crate) fn list_row_on(selected: impl Fn() -> bool + 'static) -> View {
     let selected = Rc::new(selected);
     let (sel_bg, sel_hover) = (selected.clone(), selected);
@@ -802,7 +771,6 @@ pub(crate) fn list_row_on(selected: impl Fn() -> bool + 'static) -> View {
 /// A 24 pt primary or secondary action button with an enabled flag: both
 /// variants carry `.border_1()` so primary, secondary, hover and disabled states
 /// share the exact same outer box and never shift by 2 pt.
-#[allow(dead_code)]
 pub(crate) fn action_btn_state(
     label: impl Into<SharedString>,
     id: impl AsRef<str>,
@@ -858,20 +826,7 @@ pub(crate) fn action_btn_state(
     }
 }
 
-/// Alias of [`action_btn_state`] for primary/secondary text action buttons with `enabled` state.
-#[allow(dead_code)]
-pub(crate) fn text_btn_state(
-    label: impl Into<SharedString>,
-    id: impl AsRef<str>,
-    primary: bool,
-    enabled: bool,
-    press: impl Fn() + 'static,
-) -> View {
-    action_btn_state(label, id, primary, enabled, press)
-}
-
 /// Enabled 24 pt primary (`primary == true`) or secondary (`false`) action button.
-#[allow(dead_code)]
 pub(crate) fn action_btn(
     label: impl Into<SharedString>,
     id: impl AsRef<str>,
@@ -883,7 +838,6 @@ pub(crate) fn action_btn(
 
 /// A 30 pt text field container matching `view_bar.rs`: `rounded_lg`, 1 pt
 /// border (`ACCENT_RING` when `focused`, `LINE` when idle) on `BG`.
-#[allow(dead_code)]
 pub(crate) fn field_box(focused: bool) -> View {
     view()
         .h(px(size::FIELD_H))
@@ -898,7 +852,6 @@ pub(crate) fn field_box(focused: bool) -> View {
 }
 
 /// Reactive variant of [`field_box`], updating border color without rebuilding child inputs.
-#[allow(dead_code)]
 pub(crate) fn field_box_on(focused: impl Fn() -> bool + 'static) -> View {
     view()
         .h(px(size::FIELD_H))
@@ -912,23 +865,7 @@ pub(crate) fn field_box_on(focused: impl Fn() -> bool + 'static) -> View {
         .bg(theme().background)
 }
 
-/// A compact rounded-full pill count badge (`rounded_full`, `px_1p5()`, `text_xs()`).
-#[allow(dead_code)]
-pub(crate) fn pill_badge(text_: impl IntoReactive<SharedString>) -> View {
-    view()
-        .h(px(size::BADGE_H))
-        .flex_none()
-        .flex_row()
-        .items_center()
-        .justify_center()
-        .px_1p5()
-        .rounded_full()
-        .bg(theme().muted)
-        .child(mono(text_).text_xs().text_color(theme().muted_foreground))
-}
-
 /// A compact status or tag chip (`rounded_md`, `px_1p5()`, `text_xs()`) in `fg` on `bg`.
-#[allow(dead_code)]
 pub(crate) fn chip(text_: impl IntoReactive<SharedString>, fg: impl Into<AdaptiveColor>, bg: impl Into<AdaptiveColor>) -> View {
     view()
         .h(px(size::BADGE_H))
@@ -944,7 +881,6 @@ pub(crate) fn chip(text_: impl IntoReactive<SharedString>, fg: impl Into<Adaptiv
 
 /// A keyboard shortcut cap (`⌃G`, `⌘⌥1`): `text_xs()` monospace in a 1 pt
 /// `LINE` bordered `rounded_sm` box on `DOCK`.
-#[allow(dead_code)]
 pub(crate) fn key_cap(keys: impl IntoReactive<SharedString>) -> View {
     view()
         .flex_none()
@@ -960,7 +896,6 @@ pub(crate) fn key_cap(keys: impl IntoReactive<SharedString>) -> View {
 }
 
 /// A modal dialog, card or floating menu surface (`rounded_lg`, 1 pt `SEP` border on `BG`).
-#[allow(dead_code)]
 pub(crate) fn dialog_surface(width: f32) -> View {
     view()
         .w(px(width))
@@ -971,7 +906,6 @@ pub(crate) fn dialog_surface(width: f32) -> View {
 }
 
 /// A segmented choice holder (`CHROME` track with `sp::XXS` padding and gap).
-#[allow(dead_code)]
 pub(crate) fn segment_bar() -> View {
     view()
         .flex_row()
@@ -984,7 +918,6 @@ pub(crate) fn segment_bar() -> View {
 /// One segment inside [`segment_bar`]: `BG` ground and `FG` text
 /// when `on`, [`no_ground`] and `MUTED` when off, with a single font
 /// weight in both states so adjacent segments never shift (ticket 25).
-#[allow(dead_code)]
 pub(crate) fn segment_btn(
     label: impl IntoReactive<SharedString>,
     id: impl AsRef<str>,

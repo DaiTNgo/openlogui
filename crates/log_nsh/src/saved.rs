@@ -187,7 +187,6 @@ impl SourceSpec {
 
     /// The URL a [`SourceSpec::BrowserTab`] finds its tab again by: the
     /// latest one it saw, else the one it was followed at.
-    #[allow(dead_code)] // for the wiring of BrowserConsoleSource (browser-console 5.x)
     pub fn latest_url(&self) -> Option<&str> {
         match self {
             SourceSpec::BrowserTab { url, last_url, .. } => Some(if last_url.is_empty() { url } else { last_url }),

@@ -339,6 +339,7 @@ thread_local! {
 }
 
 /// A line as it shows on the console (`base` its text color).
+#[cfg(test)]
 pub fn parse(p: &Palette, raw: &str, base: u32) -> (String, Vec<(Range<usize>, Look)>) {
     let (t, s, _) = parse_from(p, raw, Sgr::default(), base, p.console());
     (t, s)

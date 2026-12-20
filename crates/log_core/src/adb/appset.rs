@@ -588,6 +588,7 @@ pub(crate) struct LogcatFilter {
 }
 
 impl LogcatFilter {
+    #[cfg(test)]
     pub(crate) fn new(apps: AppSet, uid_column: bool) -> Self {
         Self::with_layout(apps, uid_column, LogcatLayout::Threadtime)
     }

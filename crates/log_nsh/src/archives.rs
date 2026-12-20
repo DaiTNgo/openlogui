@@ -132,7 +132,7 @@ impl Progress {
     }
 
     /// Stops the unpacking: what was being written is not kept. The hook for a Stop button (not wired yet).
-    #[allow(dead_code)]
+    #[allow(dead_code)] // kept for the Stop button; nothing calls it yet (cannot tell without the compiler)
     pub fn cancel(&self) {
         self.unpacking.cancel.store(true, Ordering::Relaxed);
     }

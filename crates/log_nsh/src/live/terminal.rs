@@ -33,6 +33,7 @@ pub const NAME: &str = "Terminal";
 /// focuses it, changes its size). None is for an agent: MCP never lists or
 /// runs one (`mcp::cmds`), and a test fails when a Command with the prefix
 /// is not in this list, or one in it is reachable (ADR-0039, decision D12).
+#[cfg(test)]
 pub const COMMANDS: &[&str] = &["log_terminal.toggle"];
 
 /// What MCP answers to a Command that would reach a Log Terminal.

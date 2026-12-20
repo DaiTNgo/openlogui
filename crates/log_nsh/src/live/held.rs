@@ -1623,7 +1623,6 @@ impl LiveSpace {
     /// The Source File's Log Format of the file `key` (its `format_key()`)
     /// is now `choice`. Returns whether that changed anything; the next
     /// build is made again then (what Shown Alone reads comes from it).
-    #[allow(dead_code)] // for source-file-log-format 3.x/4.x/5.x
     pub fn set_source_format(&mut self, key: &str, choice: log_core::log_format::FormatChoice) -> bool {
         if self.source_formats.get(key) == Some(&choice) {
             return false;
@@ -1637,7 +1636,6 @@ impl LiveSpace {
 
     /// Every file's Source File's Log Format at once (an Undo puts back the
     /// map it replaced). Returns whether that changed anything.
-    #[allow(dead_code)] // for source-file-log-format 3.x/4.x/5.x
     pub fn replace_source_formats(&mut self, formats: BTreeMap<String, log_core::log_format::FormatChoice>) -> bool {
         if self.source_formats == formats {
             return false;
@@ -1657,7 +1655,7 @@ impl LiveSpace {
     }
 
     /// The Source File's Log Format of the file at place `i` (None: it has none).
-    #[allow(dead_code)] // for source-file-log-format 3.x/4.x/5.x
+    #[cfg(test)]
     pub fn source_format_of(&self, i: usize) -> Option<&log_core::log_format::FormatChoice> {
         self.files.get(i).and_then(|f| self.source_formats.get(&f.format_key()))
     }

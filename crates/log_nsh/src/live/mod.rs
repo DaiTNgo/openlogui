@@ -1731,14 +1731,12 @@ pub fn set_format(w: Ws, id: u64, choice: log_core::log_format::FormatChoice) ->
 /// The Source File's Log Format of the file `key` (its `format_key()`, the
 /// file's name) in the Live Log Space `id`: None when it has none, or the
 /// space is not live.
-#[allow(dead_code)] // for source-file-log-format 3.x/4.x/5.x (Shown Alone, the row menu, Undo)
 pub fn source_format(id: u64, key: &str) -> Option<log_core::log_format::FormatChoice> {
     read_space(id, |ls| ls.source_formats.get(key).cloned()).flatten()
 }
 
 /// Every Source File's Log Format of the Live Log Space `id`, by file name
 /// (None: it is not live).
-#[allow(dead_code)] // for source-file-log-format 3.x/4.x/5.x (Shown Alone, the row menu, Undo)
 pub fn source_formats(id: u64) -> Option<BTreeMap<String, log_core::log_format::FormatChoice>> {
     read_space(id, |ls| ls.source_formats.clone())
 }
@@ -1747,7 +1745,6 @@ pub fn source_formats(id: u64) -> Option<BTreeMap<String, log_core::log_format::
 /// Alone from now on; kept with the Log Space (`spaces.json`) and across
 /// reconnects. The space is built again; what the whole Log Space shows
 /// does not change (`apply_format` does not use it). `false` when it is not live.
-#[allow(dead_code)] // for source-file-log-format 3.x/4.x/5.x (Shown Alone, the row menu, Undo)
 pub fn set_source_format(w: Ws, id: u64, key: &str, choice: log_core::log_format::FormatChoice) -> bool {
     adopt_upgraded_formats(w, id);
     let Some(map) = with_space(id, |ls| {
@@ -1764,7 +1761,6 @@ pub fn set_source_format(w: Ws, id: u64, key: &str, choice: log_core::log_format
 /// Puts every Source File's Log Format of the Live Log Space `id` back to
 /// `formats` (an Undo of a Log Format chosen with "every file", which wrote
 /// them all). `false` when it is not live.
-#[allow(dead_code)] // for source-file-log-format 3.x/4.x/5.x (Shown Alone, the row menu, Undo)
 pub fn set_source_formats(w: Ws, id: u64, formats: BTreeMap<String, log_core::log_format::FormatChoice>) -> bool {
     adopt_upgraded_formats(w, id);
     let Some(map) = with_space(id, |ls| {
@@ -1800,14 +1796,6 @@ fn keep_source_formats(w: Ws, id: u64, map: BTreeMap<String, log_core::log_forma
             e.live_file_formats = map;
         }
     });
-}
-
-/// The Clock Offsets (milliseconds by Device; `os_words::LOCAL_DEVICE` for
-/// this computer's files) and the "Giờ như trong file" switch of the Live
-/// Log Space `id` (None: it is not live).
-#[allow(dead_code)] // for multi-device-live-space 4.2 (Sources)
-pub fn clock_state(id: u64) -> Option<(BTreeMap<String, i64>, bool)> {
-    read_space(id, |ls| (ls.clock_offsets.clone(), ls.raw_time))
 }
 
 /// The Clock Offset of `device` in the Live Log Space `id` is now `ms`

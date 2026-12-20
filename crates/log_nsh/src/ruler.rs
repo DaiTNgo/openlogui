@@ -158,6 +158,7 @@ pub fn row_at(y: f32, height: f32, rows: usize) -> usize {
 }
 
 /// Where a row is on a ruler `height` tall, over `rows` rows.
+#[cfg(test)]
 pub fn y_of(row: usize, height: f32, rows: usize) -> f32 {
     if rows == 0 {
         return 0.0;
@@ -167,6 +168,7 @@ pub fn y_of(row: usize, height: f32, rows: usize) -> f32 {
 
 /// The Marker a click at `y` takes: the nearest of `marker_ys` (heights of the
 /// stripes) within `tol` pixels, as its index; None when none is near.
+#[cfg(test)]
 pub fn snap_marker(y: f32, marker_ys: &[f32], tol: f32) -> Option<usize> {
     marker_ys
         .iter()
@@ -238,6 +240,7 @@ pub fn zoom(size: usize, clicks: i32, rows: usize) -> usize {
 /// The row a click at fraction `f` (0..1) down a Lens's body of `window`
 /// takes: in Narrow the row under the pointer, in Wide the first row of the
 /// small stretch under it.
+#[cfg(test)]
 pub fn lens_target(f: f32, window: &Range<usize>) -> usize {
     let len = window.len();
     if len == 0 {
