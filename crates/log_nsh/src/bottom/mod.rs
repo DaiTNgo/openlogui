@@ -1,3 +1,7 @@
+//! Bottom — the Bottom View (groups of tabs under the Main View).
+//! Belongs here: laying out the Bottom View's groups and columns, docking, drag and drop of parts, windows of their own.
+//! Not here: what is inside a group → its feature (`focus/`, `inspector/`, `marks/`, `terminal/`).
+//!
 //! The Bottom View (design 01b, ADR-0034): the pane under the Main View (the
 //! log) that was the Focus Pane. Its groups are Focus Tabs | Bookmarks |
 //! Patterns | Terminal | Inspector | OpenTelemetry. A tab shows its name only. The

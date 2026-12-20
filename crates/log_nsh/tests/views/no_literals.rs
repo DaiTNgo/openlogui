@@ -610,7 +610,7 @@ fn collect_rs_files(root: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) {
                 .unwrap()
                 .to_string_lossy()
                 .replace('\\', "/");
-            if rel != "kit.rs" {
+            if rel != "kit/mod.rs" {
                 out.push((rel, path));
             }
         }
@@ -628,8 +628,8 @@ fn ui_literals_stay_within_per_file_ratchet() {
     let mut ceiling_map = BTreeMap::new();
     for &(rel, max) in CEILINGS {
         assert!(
-            rel != "kit.rs",
-            "kit.rs owns the design tokens and must not appear in CEILINGS"
+            rel != "kit/mod.rs",
+            "kit/mod.rs owns the design tokens and must not appear in CEILINGS"
         );
         assert!(
             ceiling_map.insert(rel, max).is_none(),
@@ -677,7 +677,7 @@ fn ui_literals_stay_within_per_file_ratchet() {
 
     assert!(
         failures.is_empty(),
-        "UI literal ratchet failed (use tokens from `kit.rs`, or `// token-ok: <reason>` for bespoke values):\n\n{}",
+        "UI literal ratchet failed (use tokens from `kit/mod.rs`, or `// token-ok: <reason>` for bespoke values):\n\n{}",
         failures.join("\n\n")
     );
 }

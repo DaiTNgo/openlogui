@@ -1,3 +1,7 @@
+//! Live — Live Log Spaces (Live Log Space, held lines, Follow, Live Window).
+//! Belongs here: following Devices into a Live Log Space, its held lines, logcat, Edit, its Terminal embed, the Follow browser, Copy as one file (reads a Live Log Space, writes nothing of it, R12).
+//! Not here: the Device and its connection → `devices/`; the engine's live rules → `log_core::live`; the Terminal's own input → `terminal/`; Static Log Spaces → `spaces/`.
+//!
 //! Live Log Spaces: files followed on a Device as they grow (and Remote
 //! Commands, whose output is the log). Each one is a tab like a Static Log
 //! Space, its files merged by timestamp; new lines are added at the end of
@@ -15,6 +19,9 @@
 //! ⋯ menu Load more and Download (a Remote File) or Save output (a Remote
 //! Command). Breaks show above rows: older lines that left the Live Window
 //! (with Load more), a cleared file, a rotated file, a lost connection.
+
+pub mod follow_browser;
+pub mod copy_one_file;
 
 pub mod android;
 pub mod browser;

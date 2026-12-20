@@ -1,3 +1,7 @@
+//! Devices — Devices in the UI (Devices panel, Device tab, Device Files).
+//! Belongs here: the Devices dock panel, the Device tab, its Shell, Device Files browse/edit/transfer, add/edit dialogs, ADB and SSH settings screens.
+//! Not here: the transports and Device types → `log_core::device`; following a Device into a log → `live/`; the Terminal's own input → `terminal/`.
+//!
 //! Devices in the UI: the Devices panel of the left dock ([`dock`]), and the
 //! Device tab ([`tab`]): its Shell in the middle, its right dock with Files
 //! and Transfers ([`files`]), its own status bar ([`tab::status_bar`]) and

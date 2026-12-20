@@ -34,7 +34,7 @@ selected and the list scrolled where the user left it.
   tab they should key by View.
 - The scroll position is the window list's (`w.list`); a View would keep the
   first row shown and restore it on show (`scroll_to_index` is a no-op while
-  the list is not mounted, see mcp/NOTES.md 1.1).
+  the list is not mounted, see openspec/specs/mcp-server/NOTES.md 1.1).
 
 ## Acceptance criteria
 

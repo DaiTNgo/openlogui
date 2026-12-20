@@ -1,3 +1,7 @@
+//! Compare — Compare tab (Runs of a log side by side).
+//! Belongs here: the Compare tab, its picker, the Runs and the diff engine.
+//! Not here: the Main View's rows → `view/`; Runs of a Live Log Space → `live/`.
+//!
 //! Compare (spec `log-compare`, ADR-0036): a tab of its own that sets two
 //! Runs of a log side by side like git diff. A Run is cut from a Log Space
 //! at the lines a Start Keyword matches; the matching and the differences

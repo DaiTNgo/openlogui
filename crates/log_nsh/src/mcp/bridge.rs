@@ -9,7 +9,7 @@
 //! `set_interval`: nsh's executor is woken from any thread (a task's waker
 //! notifies the engine loop, `nsh_core::element::task`), so a job runs as soon
 //! as the UI thread is free, with no tick to wait for (~0.1 ms against ~half a
-//! tick; `tests/mcp_bridge.rs` measures both, see `NOTES.md`).
+//! tick; `tests/mcp_bridge.rs` measures both, see `openspec/specs/mcp-server/NOTES.md`).
 //!
 //! Jobs must be short: read signals, take an `Arc<Space>`, run a Command.
 //! Reading rows and scanning go to `spawn_blocking` with what the job returned.

@@ -1,3 +1,7 @@
+//! Commands — Terminal Commands managed by hand (Commands dock, Commands tab).
+//! Belongs here: the Commands dock panel, the Commands tab that edits and runs one command, their model and store.
+//! Not here: running a command as a Live Log Space → `live/`; the Device it runs on → `devices/`.
+//!
 //! Terminal Commands managed by hand: the Commands dock (the third panel of
 //! the left dock), the Commands tab that edits one command and shows what it
 //! printed when run from here ([`run`]), and what the Terminal shows of them

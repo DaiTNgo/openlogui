@@ -53,12 +53,12 @@
 /// `log_nsh`.
 pub const APP_NAME: &str = "openlogui";
 
-pub mod activity;
+pub use diagnostics::activity;
 /// Copy as one file: a Live Log Space's held lines in one file, and its `.sources` companion.
-pub mod copy_one_file;
+pub use live::copy_one_file;
 pub mod compare;
 pub use log_core::device;
-pub mod file;
+pub use files::reading as file;
 pub mod formats;
 /// Highlight Templates now live in `log_core`; this keeps the old path and adds what needs the Theme.
 pub mod hl_template {
@@ -77,104 +77,113 @@ pub mod hl_template {
     }
 }
 pub use log_core::hl_template_store;
-pub mod hl_ui;
+pub use highlight::panel as hl_ui;
 /// The rules of a Live Log Space that follows several Devices (names, status text, Clock Offset text, Terminal Device), apart from the window.
 pub use log_core::live::sources as live_sources;
 pub mod mcp;
 pub mod otel;
-pub mod otel_tab;
-pub mod patterns_tab;
-pub mod picker;
-pub mod plugins;
-mod plugins_ui;
-pub mod prefs;
+pub use otel::traces as otel_tab;
+pub use focus::patterns as patterns_tab;
+pub use files::paths as picker;
+pub use formats::plugins;
+pub(crate) use formats::plugins_page as plugins_ui;
+pub use settings::prefs;
 #[doc(hidden)]
-pub mod probe;
+pub use diagnostics::probe;
 /// The Theme's colors as nsh Tokens (tickets 14, 20 of `.scratch/tailwind-builders`).
-pub mod themes;
-pub mod tokens;
-mod colors;
+pub use kit::themes;
+pub use kit::tokens;
+pub(crate) use kit::colors;
 /// The waiting words of a tab whose file is not there yet.
-pub mod program_log;
+pub use spaces::waiting as program_log;
 /// Changing the Row Order of a Log Space and the direction of a Rotation Chain's numbers (openspec `row-order`).
-pub mod row_order;
-pub mod space;
+pub use spaces::row_order;
+pub use spaces::timeline as space;
 /// Agent Tabs' Views reached from tests (`tests/agent_tab_views.rs`).
 #[cfg(feature = "testing")]
 #[doc(hidden)]
-pub mod view_testing;
+pub use view::testing as view_testing;
 
-mod actions;
-mod agent_group;
-mod ansi;
+pub(crate) use spaces::actions;
+pub(crate) use mcp::agent_groups as agent_group;
+pub(crate) use kit::ansi;
 use log_core::files::archives;
-mod filter_hl;
-mod bookmarks;
-mod bookmarks_image;
+pub(crate) use filter::compute as filter_hl;
+pub(crate) use marks::bookmarks;
+pub(crate) use marks::export as bookmarks_image;
 mod bottom;
-mod cache_move;
+pub(crate) use files::cache_move;
 mod commands;
 mod diagnostics;
 use log_core::files::config_file;
-mod disk_sweep;
+pub(crate) use files::disk_sweep;
 use log_core::duration_fmt;
-mod focus_pane;
-mod fonts;
-mod format_templates_ui;
-mod grid;
-mod history;
-mod index_cache;
+pub(crate) use focus::tabs as focus_pane;
+pub(crate) use kit::fonts;
+pub(crate) use highlight::format_templates as format_templates_ui;
+pub(crate) use view::grid;
+pub(crate) use search::history;
+pub(crate) use files::index_cache;
 mod inspector;
-mod kept_bookmarks;
+pub(crate) use marks::kept as kept_bookmarks;
 mod kit;
-mod overlay_kit;
-mod layers;
-mod view_share;
-mod left_dock;
+pub(crate) use kit::overlay as overlay_kit;
+pub(crate) use kit::text_layers as layers;
+pub(crate) use view::share as view_share;
+pub(crate) use shell::left_dock;
 mod live;
 mod marks;
-mod os_words;
-pub mod follow_browser;
-mod more_cmds;
-mod log_format_ui;
-mod page;
-mod perf_monitor;
-mod pretty;
-mod cmd_args;
-mod cmd_ctx;
-mod col_resize;
-mod palette_ui;
+pub(crate) use kit::os_words;
+pub use live::follow_browser;
+pub(crate) use palette::cmds as more_cmds;
+pub(crate) use formats::editor as log_format_ui;
+pub(crate) use shell::page;
+pub(crate) use diagnostics::perf_monitor;
+pub(crate) use inspector::pretty;
+pub(crate) use palette::args as cmd_args;
+pub(crate) use palette::ctx as cmd_ctx;
+pub(crate) use view::columns as col_resize;
+mod palette;
+pub(crate) use palette as palette_ui;
 mod devices;
 /// Edit… of Device Files, for the tests (`set_opener`, `set_timing`, `edit_path`).
 pub use devices::edit as device_edit;
-mod picker_ui;
-mod right_dock;
+pub(crate) use files::picker as picker_ui;
+pub(crate) use shell::right_dock;
 pub use log_core::saved_scope_store;
-pub mod scope_ui;
-mod ruler;
-mod ruler_lens;
-mod saved;
-mod start;
+pub use filter::scope as scope_ui;
+pub(crate) use view::ruler;
+pub(crate) use view::ruler_lens;
+pub(crate) use spaces::entry as saved;
+pub(crate) use shell::start;
 mod search;
-mod space_ask;
-mod space_cmds;
-mod space_cleanup;
+pub(crate) use spaces::ask as space_ask;
+pub(crate) use spaces::cmds as space_cmds;
+pub(crate) use spaces::cleanup as space_cleanup;
 mod settings;
-mod settings_cmds;
-mod state;
-mod status_bar;
-mod tab_bar;
-mod theme_ui;
-mod font_ui;
-mod term_input;
-mod term_shell;
+pub(crate) use settings::cmds as settings_cmds;
+mod ws;
+pub(crate) use ws as state;
+pub(crate) use shell::status_bar;
+pub(crate) use spaces::tab_bar;
+pub(crate) use settings::appearance as theme_ui;
+pub(crate) use settings::font_picker as font_ui;
+pub(crate) use terminal::input as term_input;
+pub(crate) use terminal::shell as term_shell;
 mod terminal;
-mod time_delta;
-mod title;
-mod view_bar;
-mod view_nav;
-mod view_cmds;
-mod warm;
+pub(crate) use inspector::time_band as time_delta;
+pub(crate) use shell::title;
+pub(crate) use view::bar as view_bar;
+pub(crate) use view::nav as view_nav;
+pub(crate) use view::cmds as view_cmds;
+pub(crate) use spaces::warm;
+mod shell;
+mod spaces;
+mod view;
+mod filter;
+mod highlight;
+mod focus;
+mod files;
 
 pub use crate::grid::ROW_H;
 pub use crate::state::{Cols, SharedSpace};

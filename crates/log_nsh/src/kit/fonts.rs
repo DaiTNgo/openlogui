@@ -13,14 +13,14 @@ use nsh_core::prelude::register_font;
 
 /// Each face's file, as `include_bytes!` reads it.
 const FACES: &[&[u8]] = &[
-    include_bytes!("../assets/fonts/IBMPlexMono-Regular.ttf"),
-    include_bytes!("../assets/fonts/IBMPlexMono-Medium.ttf"),
-    include_bytes!("../assets/fonts/IBMPlexMono-SemiBold.ttf"),
-    include_bytes!("../assets/fonts/IBMPlexMono-Bold.ttf"),
-    include_bytes!("../assets/fonts/IBMPlexSans-Regular.ttf"),
-    include_bytes!("../assets/fonts/IBMPlexSans-Medium.ttf"),
-    include_bytes!("../assets/fonts/IBMPlexSans-SemiBold.ttf"),
-    include_bytes!("../assets/fonts/IBMPlexSans-Bold.ttf"),
+    include_bytes!("../../assets/fonts/IBMPlexMono-Regular.ttf"),
+    include_bytes!("../../assets/fonts/IBMPlexMono-Medium.ttf"),
+    include_bytes!("../../assets/fonts/IBMPlexMono-SemiBold.ttf"),
+    include_bytes!("../../assets/fonts/IBMPlexMono-Bold.ttf"),
+    include_bytes!("../../assets/fonts/IBMPlexSans-Regular.ttf"),
+    include_bytes!("../../assets/fonts/IBMPlexSans-Medium.ttf"),
+    include_bytes!("../../assets/fonts/IBMPlexSans-SemiBold.ttf"),
+    include_bytes!("../../assets/fonts/IBMPlexSans-Bold.ttf"),
 ];
 
 /// Registers every face with the text engine. Text measured before is

@@ -1,3 +1,7 @@
+//! Marks — Line Selection, Markers, Bookmarks (CONTEXT: Marking).
+//! Belongs here: the gutter selection of lines, Markers (M), highlights from selected text (H), Bookmarks (B), their export as an image, the kept Bookmarks.
+//! Not here: Focus Tabs that show Bookmark cards → `focus/`; Highlight Rules → `highlight/`; Search Matches → `search/`.
+//!
 //! Lines selected in the gutter, Bookmarks and Markers: what the user keeps
 //! and paints by hand. The gutter selects whole lines (click, drag,
 //! Shift-click for a range, ⌘-click to add one); B bookmarks them, ⇧B adds
@@ -9,6 +13,10 @@
 //! The state is one [`Marks`] handle on [`Ws`]; what it keeps that Undo
 //! restores is one value, [`Kept`], so a change is "keep a copy, change,
 //! say so with Undo".
+
+pub(crate) mod bookmarks;
+pub(crate) mod export;
+pub(crate) mod kept;
 
 use nsh_base::theme;
 use crate::file::clock;

@@ -1,3 +1,7 @@
+//! Kit — building blocks every screen uses (Tokens, Themes, icons, sizes).
+//! Belongs here: builders, icons, sizes, Tokens, the theme catalog, computed grounds, built-in fonts, popovers, coloured text spans, ANSI program output in palette colors, Finder / Explorer / This Mac words. This is R13's closed list (ADR 0048): nothing else goes in.
+//! Not here: anything that knows a Log Space or a Device → its feature folder; the `Ws` handle → `ws/`; window frame parts → `shell/`.
+//!
 //! The design's icons, sizes and the small builders every part of the workspace uses.
 //!
 //! Colors are not here: every color of the UI is an nsh token of the Theme in use, read in nsh's own
@@ -9,7 +13,15 @@
 //! or a hue that means none of those. Computed grounds (tints, hovers) are `colors`. Builders that
 //! take a color (`dot`, `checkbox`, `chip`, `row_hover_ground`) take `impl Into<AdaptiveColor>`.
 
-use crate::colors;
+pub(crate) mod overlay;
+pub(crate) mod text_layers;
+pub(crate) mod ansi;
+pub mod tokens;
+pub mod themes;
+pub(crate) mod colors;
+pub(crate) mod fonts;
+pub(crate) mod os_words;
+
 use crate::file::spans_of;
 use crate::tokens::Palette;
 
