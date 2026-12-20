@@ -13,6 +13,7 @@
 
 use crate::device::{Follow, LogcatSpec};
 use crate::kit::*;
+use crate::tokens::c;
 use crate::state::*;
 use log_core::adb::advanced::{LogcatAdvanced, LogcatLayout, LogcatShape, LogcatTime, unsupported_message, unsupported_words};
 use log_core::remote::PresetFields;
@@ -240,8 +241,8 @@ fn text_field(value: Signal<String>, label: &'static str, hint: &'static str, id
         .px_2()
         .rounded_md()
         .border_1()
-        .border_color(rgb(pal::LINE.get()))
-        .bg(rgb(pal::BG.get()))
+        .border_color(rgb(c!(LINE)))
+        .bg(rgb(c!(BG)))
         .font_family(crate::kit::mono_family())
         .text_xs()
         .placeholder(hint)
@@ -260,7 +261,7 @@ fn arow(label: &'static str, control: impl IntoElement) -> View {
         .flex_row()
         .items_start()
         .min_h(px(size::SMALL_BAR_H))
-        .child(ui(label).w(px(LABEL_W)).flex_none().h(px(size::SMALL_BAR_H)).text_xs().text_color(rgb(pal::MUTED.get())))
+        .child(ui(label).w(px(LABEL_W)).flex_none().h(px(size::SMALL_BAR_H)).text_xs().text_color(rgb(c!(MUTED))))
         .child(view().flex_1().min_w(px(0.0)).child(control))
 }
 
@@ -306,9 +307,9 @@ pub fn part(adv: AdvState, id: &str, reads: Reads, runs: impl Fn(&LogcatAdvanced
                 adv.open.update(|o| *o = !*o);
                 ch();
             })
-            .child(icon(if open { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_SM).text_color(rgb(pal::MUTED.get())))
-            .child(ui("Advanced…").text_xs().text_color(rgb(pal::MUTED.get())))
-            .child(mono(folded).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(pal::FAINT.get())))
+            .child(icon(if open { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_SM).text_color(rgb(c!(MUTED))))
+            .child(ui("Advanced…").text_xs().text_color(rgb(c!(MUTED))))
+            .child(mono(folded).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(c!(FAINT))))
     });
     let rid = id.clone();
     let rest = dynamic(move || {
@@ -331,8 +332,8 @@ fn body(adv: AdvState, id: Rc<str>, reads: Reads, runs: Rc<dyn Fn(&LogcatAdvance
     let pid = grey(view().flex_row().w(px(PID_W)).flex_none().child(text_field(adv.pid, "Process id", "pid", &format!("{id}-pid"), changed.clone())), pid_why, &format!("{id}-pid"));
     let regex = grey(view().flex_row().flex_1().min_w(px(0.0)).child(text_field(adv.regex, "Regex", "regex (-e)", &format!("{id}-regex"), changed.clone())), regex_why, &format!("{id}-regex"));
     let (rf, rp) = (id.clone(), id.clone());
-    let refused_filter = dynamic(move || messages(refused_lines(&adv.get()).0, pal::ERROR.get(), &format!("{rf}-filter-refused")));
-    let pid_error = dynamic(move || messages(parse_pid(&adv.pid.get()).err().into_iter().collect(), pal::ERROR.get(), &format!("{rp}-pid-error")));
+    let refused_filter = dynamic(move || messages(refused_lines(&adv.get()).0, c!(ERROR), &format!("{rf}-filter-refused")));
+    let pid_error = dynamic(move || messages(parse_pid(&adv.pid.get()).err().into_iter().collect(), c!(ERROR), &format!("{rp}-pid-error")));
     let device = view().gap_1().child(specs).child(refused_filter).child(view().flex_row().gap_1p5().child(pid).child(regex)).child(pid_error);
 
     // Time: ms, µs, ns, since boot. A word the Device's Android lacks is greyed.
@@ -371,7 +372,7 @@ fn body(adv: AdvState, id: Rc<str>, reads: Reads, runs: Rc<dyn Fn(&LogcatAdvance
 
     // Extra arguments.
     let re = id.clone();
-    let refused_extra = dynamic(move || messages(refused_lines(&adv.get()).1, pal::ERROR.get(), &format!("{re}-extra-refused")));
+    let refused_extra = dynamic(move || messages(refused_lines(&adv.get()).1, c!(ERROR), &format!("{re}-extra-refused")));
     let extra = view().gap_1().child(view().flex_row().child(text_field(adv.extra, "Extra arguments", "other logcat options", &format!("{id}-extra"), changed.clone()))).child(refused_extra);
 
     // What was chosen that the Device's Android lacks, and the command.
@@ -388,11 +389,11 @@ fn body(adv: AdvState, id: Rc<str>, reads: Reads, runs: Rc<dyn Fn(&LogcatAdvance
         if !a.regex.is_empty() {
             said.extend(unsupported(&r, LogcatAdvanced { regex: a.regex.clone(), ..Default::default() }));
         }
-        messages(said, pal::WARN_TEXT.get(), &format!("{ru}-unsupported"))
+        messages(said, c!(WARN_TEXT), &format!("{ru}-unsupported"))
     });
     let runs_row = dynamic(move || {
         let a = adv.get();
-        view().child(text(runs(&a)).font_family(crate::kit::mono_family()).text_xs().text_color(rgb(pal::FG2.get())).test_id(&format!("{rr}-runs")))
+        view().child(text(runs(&a)).font_family(crate::kit::mono_family()).text_xs().text_color(rgb(c!(FG2))).test_id(&format!("{rr}-runs")))
     });
 
     view()

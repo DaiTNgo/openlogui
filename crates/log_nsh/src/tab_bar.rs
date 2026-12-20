@@ -20,7 +20,7 @@
 
 use crate::agent_group::{AgentGroup, GROUPS_MAX, group_colors};
 use crate::kit::*;
-use crate::proto::c;
+use crate::tokens::c;
 use crate::saved::TabRef;
 use crate::start::tip;
 use crate::state::*;
