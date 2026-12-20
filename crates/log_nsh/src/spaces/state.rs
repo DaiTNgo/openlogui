@@ -6,7 +6,6 @@ use crate::files::paths::{self as picker, Entry, Recent};
 use crate::spaces::entry::{CompareSpec, SourceSpec, SpaceEntry, SpaceKind, TabRef, ViewState, schedule_save};
 use crate::spaces::timeline::{Space, numbered};
 use nsh_core::prelude::*;
-use crate::ws::*;
 use crate::kit::*;
 use std::cell::RefCell;
 use std::collections::BTreeMap;

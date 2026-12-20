@@ -8,7 +8,7 @@ use crate::spaces::timeline::{Space, numbered};
 use nsh_core::prelude::*;
 use crate::ws::*;
 use crate::kit::*;
-use super::state::{both_ways, copy, one_way};
+use super::tab_view::{both_ways, copy, one_way};
 use crate::filter::compute::{ColInfo, Latest, Paints, Passing};
 use crate::focus::tabs::{FTab, Listed};
 use crate::search::{Bad, Matches};
@@ -109,7 +109,7 @@ impl Ws {
             });
             return Some(col.name());
         }
-        let detected = crate::shell::right_dock::is_detected(key) && v.columns.with_untracked(|c| c.iter().any(|c| c.key == key));
+        let detected = super::is_detected(key) && v.columns.with_untracked(|c| c.iter().any(|c| c.key == key));
         if !detected {
             return None;
         }

@@ -33,7 +33,7 @@ mod get_state;
 pub mod status;
 mod target;
 mod term;
-mod tools;
+pub mod tools;
 mod view_settings;
 
 pub use gate::{Level, gate};

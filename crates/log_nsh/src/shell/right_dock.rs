@@ -173,11 +173,6 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
     })
 }
 
-/// Whether `key` is a field of the lines (a Log Format's or Detected), not a fixed column.
-pub fn is_detected(key: &str) -> bool {
-    !log_core::columns::BUILT_IN.iter().any(|(k, _)| *k == key)
-}
-
 /// Columns' "Detected" section: the fields of the lines, each a switch, off
 /// at first; the field most lines hold on top, no count shown.
 fn detected_columns(w: Ws, fmt: Memo<Vec<String>>) -> impl IntoElement {
@@ -187,7 +182,7 @@ fn detected_columns(w: Ws, fmt: Memo<Vec<String>>) -> impl IntoElement {
     let names = computed(move || {
         // Not a column of the Log Format: those are listed above. Ordered by how many lines have it.
         let fields = fmt.get();
-        let mut keys: Vec<(String, usize)> = fh.columns.with(|v| v.iter().filter(|c| is_detected(&c.key) && !fields.contains(&c.key)).map(|c| (c.key.clone(), c.lines)).collect());
+        let mut keys: Vec<(String, usize)> = fh.columns.with(|v| v.iter().filter(|c| crate::view::is_detected(&c.key) && !fields.contains(&c.key)).map(|c| (c.key.clone(), c.lines)).collect());
         keys.sort_by(|a, b| b.1.cmp(&a.1));
         keys.into_iter().map(|(k, _)| k).collect::<Vec<String>>()
     });

@@ -51,7 +51,7 @@ Fixed names; a feature uses only those it needs.
 
 - **R1** Dependencies go down the layers only.
 - **R2** From outside, a feature is `crate::<feature>::Item`; submodules are private, so the compiler enforces it.
-- **R3** One writer per signal: other features call the owner's `actions`.
+- **R3** One writer per signal: other features call the owner's `actions`. A feature's signals are `pub(in crate::<feature>)` with `ReadSignal` accessors for other folders, so a `.set()` from another feature does not compile. What can be tested without a `Ws` does not live in `actions.rs` or a screen: it goes to `model.rs` (R8).
 - **R4** `shell/registry.rs` is the only list of all features; no catch-all files (`more_cmds.rs`).
 - **R5** `palette/` and `mcp/` call `cmds` or exported queries, never internals.
 - **R6** `ws::Undo` wraps per-feature Undo types.
