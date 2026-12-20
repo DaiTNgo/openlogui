@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="LogCairn Concept 2 - LC Monogram">
+  <title>LogCairn — LC Monogram</title>
+  <!-- Rounded dark app icon tile -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#111827"/>
+  <!-- Bold L (timeline axis + base) -->
+  <path d="M22 28 H37 V85 H52 V100 H22 Z" fill="#F4F4F5"/>
+  <!-- Sharp C (framing the log space) with rust accent marker inside -->
+  <path d="M106 28 H79 C63 28 54 39 54 55 V73 C54 89 63 100 79 100 H106 V85 H81 C73 85 69 80 69 71 V57 C69 48 73 43 81 43 H106 Z" fill="#F4F4F5"/>
+  <!-- Highlighted rust-copper log marker bar inside C -->
+  <rect x="78" y="56.5" width="28" height="15" rx="4" fill="#E06C40"/>
+</svg>

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="LogCairn Concept 3 - Timeline Marker">
+  <title>LogCairn — Timeline Marker</title>
+  <!-- Rounded dark app icon tile -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#111827"/>
+  <!-- Vertical timeline spine -->
+  <rect x="31" y="22" width="10" height="84" rx="5" fill="#F4F4F5" fill-opacity="0.35"/>
+  <!-- Log lines branching from timeline -->
+  <rect x="52" y="28" width="44" height="12" rx="4" fill="#F4F4F5"/>
+  <rect x="52" y="58" width="52" height="12" rx="4" fill="#E06C40"/>
+  <rect x="52" y="88" width="32" height="12" rx="4" fill="#F4F4F5"/>
+  <!-- Active timeline nodes (cairn stones on the spine) -->
+  <circle cx="36" cy="34" r="6" fill="#F4F4F5"/>
+  <polygon points="36,52 48,64 36,76 24,64" fill="#E06C40"/>
+  <circle cx="36" cy="94" r="6" fill="#F4F4F5"/>
+</svg>

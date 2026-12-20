@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="LogCairn app icon">
+  <title>LogCairn App Icon</title>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#111827"/>
+  <!-- Subtle inner border -->
+  <rect x="4.75" y="4.75" width="118.5" height="118.5" rx="27.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1.5"/>
+  <!-- Staggered cairn / log-span bars -->
+  <rect x="48" y="31" width="32" height="13" rx="6.5" fill="#F4F4F5"/>
+  <rect x="35" y="50" width="46" height="13" rx="6.5" fill="#E06C40"/>
+  <rect x="40" y="69" width="51" height="13" rx="6.5" fill="#F4F4F5"/>
+  <rect x="27" y="88" width="74" height="13" rx="6.5" fill="#F4F4F5"/>
+</svg>
