@@ -1,0 +1,170 @@
+//! Length, font and opacity tokens (`sp`, `size`, `font`, `alpha`) and the two idle grounds.
+
+use nsh_base::theme;
+use nsh_core::prelude::*;
+use crate::kit::tokens::AppTheme;
+
+// ----- length & alpha tokens -------------------------------------------------
+// Every length, font weight and opacity of the UI comes from these, as every
+// color comes from the tokens (`c!`): `sp` for gaps and padding, the `rounded_*`
+// builders for corners, `size` for the boxes of controls and shared bar/row heights, the
+// `text_*` builders for text (`font` keeps glyph metrics), `alpha` for opacities
+// and blend ratios. All lengths are in points.
+//
+// Scale fold decisions (ticket 01):
+// - Corner radii are the nsh-core builders (`rounded_xs/sm/md/lg/full`): buttons,
+//   chips and rows `rounded_md`; dialogs, cards and menus `rounded_lg`; pills,
+//   circular badges and switch tracks `rounded_full`.
+// - Gaps and padding are the nsh-core step builders (`gap_1p5()`, `px_2()`,
+//   `mt_0p5()`, ...: 4 pt steps). `sp` keeps only the steps that computed
+//   geometry (constants and sums) and the few lengths with no builder
+//   (`content_padding_*`, overlay offsets) still read.
+// - Text sizes are the nsh-core presets: `text_xs()` for UI text, captions and
+//   counts, `text_sm()` for titles and Search text, `text_lg()` for page headings.
+
+/// Spacing steps still read by computed geometry (constants, sums) and by
+/// lengths with no step builder (`content_padding_*`, overlay offsets).
+/// Everything else uses the builders (`gap_1p5()`, `px_2()`, ...).
+pub(crate) mod sp {
+    pub const XXS: f32 = 2.0;
+    pub const XS: f32 = 4.0;
+    pub const SM: f32 = 6.0;
+    pub const MD: f32 = 8.0;
+    pub const LG: f32 = 10.0;
+    pub const XL: f32 = 12.0;
+    pub const XL2: f32 = 14.0;
+    pub const XXL: f32 = 16.0;
+}
+
+/// The boxes of controls and shared bar/row heights that must agree across parts.
+#[allow(dead_code)] // token table: not every constant has a user
+pub(crate) mod size {
+    /// Status and tab indicator dot.
+    pub const DOT: f32 = 7.0;
+    /// Compact chevrons and close glyphs.
+    pub const ICON_XS: f32 = 10.0;
+    /// Small inline icons.
+    pub const ICON_SM: f32 = 12.0;
+    /// An icon's square.
+    pub const ICON: f32 = 14.0;
+    /// Header and empty-state icons.
+    pub const ICON_LG: f32 = 16.0;
+    /// The empty edge inside an `ICON` box before its stroke begins. Lucide
+    /// keeps its shapes 2 units (of 24) inside the box, so the stroke's outer
+    /// edge, half the stroke width (1 unit) further out, is 1 unit in:
+    /// 1 / 24 × 14 ≈ 0.6 (the old 16-unit paths began 2.5 in, 1.5 here).
+    /// Taken off where an icon must line up with text or a box edge.
+    pub const ICON_BEARING: f32 = 0.6;
+    /// Scrollbar track thickness (and horizontal scrollbar room under rows).
+    pub const SCROLL_TRACK: f32 = 12.0;
+    /// Overview ruler width.
+    pub const RULER_W: f32 = 14.0;
+    /// Height of a vertical bar separator (`vsep`).
+    pub const SEP_H: f32 = 14.0;
+    /// Switch track width, height and thumb diameter (`switch`).
+    pub const SWITCH_W: f32 = 24.0;
+    pub const SWITCH_H: f32 = 14.0;
+    pub const SWITCH_THUMB: f32 = 10.0;
+    /// Compact pill badge and status chip height.
+    pub const BADGE_H: f32 = 18.0;
+    /// Compact inline icon or toggle slot.
+    pub const BTN_XS: f32 = 20.0;
+    /// A button inside a field, and the slot of a field's leading icon.
+    pub const BTN_SM: f32 = 22.0;
+    /// A button standing alone (`icon_btn`, `bar_btn`, `action_btn`).
+    pub const BTN: f32 = 24.0;
+    /// A list row across docks, menus and rule lists.
+    pub const ROW_H: f32 = 26.0;
+    /// The Column Header and the top band over the overview ruler.
+    pub const COL_HEADER_H: f32 = 26.0;
+    /// Status bar, dock headers and footers, target/break strips (`STATUS_H`).
+    pub const SMALL_BAR_H: f32 = 28.0;
+    /// A text field's height.
+    pub const FIELD_H: f32 = 30.0;
+    /// The inset of a field: its border to its first and last button, the
+    /// same on every side (the field's height less its 1 pt borders and a
+    /// `BTN_SM`, halved), so both ends of a field look alike.
+    pub const FIELD_INSET: f32 = (FIELD_H - 2.0 - BTN_SM) / 2.0;
+    /// The workspace tab bar.
+    pub const TAB_BAR_H: f32 = 32.0;
+    /// The window title bar (and Device files top alignment).
+    pub const TITLE_BAR_H: f32 = 34.0;
+    /// The Bottom View's tab row and each tab inside a group.
+    pub const BOTTOM_ROW_H: f32 = 36.0;
+    pub const BOTTOM_TAB_H: f32 = 29.0;
+    /// A bar's height (the view bar).
+    pub const BAR_H: f32 = 44.0;
+}
+
+/// Font facts the text builders (`text_xs()`, `text_sm()`) cannot say: widths
+/// worked out from a size. No design size lives here; text is sized with the
+/// builders, and log rows with the user's data font size (`data_font`).
+pub(crate) mod font {
+    /// The size of `text_xs()` (nsh-core gives no accessor), for widths worked out from it.
+    pub const TEXT_XS: f32 = 12.0;
+    /// The advance of one Plex Mono cell, as a fraction of its size (`7.3` pt at `12.0` pt).
+    pub const MONO_ADVANCE: f32 = 7.3 / 12.0;
+    /// The advance of one uppercase Plex Sans header cell, as a fraction of its size (`7.2` pt at `11.0` pt).
+    pub const CAP_ADVANCE: f32 = 7.2 / 11.0;
+
+    /// Advance of one cell of `text_xs()` monospace text.
+    pub const MONO_CHAR_W: f32 = TEXT_XS * MONO_ADVANCE;
+    /// Advance of one uppercase header cell of `text_xs()` text, for `grid.rs`.
+    pub const CAP_CHAR_W: f32 = TEXT_XS * CAP_ADVANCE;
+    /// One tree / JSON Pretty indent step: two cells of `text_xs()` monospace text.
+    pub const TREE_INDENT: f32 = 2.0 * MONO_CHAR_W;
+}
+
+/// Opacity, tint/blend ratios and scrollbar thumb percentage tokens.
+#[allow(dead_code)] // token table: not every constant has a user
+pub(crate) mod alpha {
+    /// Blend ratio of `FG` over a row's own ground under the pointer (`colors::hovered`).
+    pub const ROW_HOVER_BLEND: f32 = 0.045;
+    /// `FG` laid over the ground under the pointer about what the solid HOVER was on BG.
+    pub const HOVER_OVERLAY: f32 = 0.11;
+    /// The same for a dense list's rows (`colors::soft_hover_overlay`).
+    pub const SOFT_HOVER_OVERLAY: f32 = 0.055;
+    /// Stronger hover blend over colored tabs or chips.
+    pub const HOVER_STRONG: f32 = 0.12;
+    /// Highlight Rule row tint on a dark Theme.
+    pub const ROW_PAINT_DARK: f32 = 0.20;
+    /// Subtle idle affordance (e.g. shortcut rebind icon before row hover, ANSI dim).
+    pub const FAINT: f32 = 0.35;
+    /// Muted control opacity when clean/unchanged.
+    pub const MUTED: f32 = 0.40;
+    /// Search match highlight tint (`colors::tint`).
+    pub const MATCH: f32 = 0.40;
+    /// Dimmed Secondary/Unavailable item opacity.
+    pub const DIM: f32 = 0.45;
+    /// Highlight Rule row tint on a light Theme.
+    pub const ROW_PAINT: f32 = 0.45;
+    /// Disabled control or stale preview opacity.
+    pub const DISABLED: f32 = 0.55;
+    /// Current Search match highlight tint (`colors::tint`).
+    pub const MATCH_CURRENT: f32 = 0.55;
+    /// Switched-off rule or invalid-submit button opacity.
+    pub const INACTIVE: f32 = 0.60;
+
+    /// Standard scrollbar thumb opacity percentages (idle / hover / dragged).
+    pub const THUMB_IDLE_PCT: u8 = 30;
+    pub const THUMB_HOVER_PCT: u8 = 50;
+    pub const THUMB_ACTIVE_PCT: u8 = 65;
+
+    /// Overview-ruler scrollbar thumb opacity percentages (idle / border / hover / dragged).
+    pub const RULER_IDLE_PCT: u8 = 20;
+    pub const RULER_BORDER_PCT: u8 = 25;
+    pub const RULER_HOVER_PCT: u8 = 35;
+    pub const RULER_ACTIVE_PCT: u8 = 50;
+}
+
+// ----- grounds --------------------------------------------------------------
+
+/// A fully clear ground (`rgba(0)`), for controls that paint no fill while idle or off.
+pub(crate) fn no_ground() -> AdaptiveColor {
+    AdaptiveColor::TRANSPARENT
+}
+
+/// `ACCENT_SOFT` when `on`, and [`no_ground`] when off.
+pub(crate) fn soft_ground(on: bool) -> AdaptiveColor {
+    if on { theme().primary_soft() } else { no_ground() }
+}
