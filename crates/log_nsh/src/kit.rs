@@ -14,7 +14,6 @@ use crate::file::spans_of;
 use crate::tokens::Palette;
 
 use nsh_base::{button, theme, toggle};
-use crate::tokens;
 use nsh_core::element::{ComponentBuilder, ImageSrc, svg};
 use nsh_core::{AccessibilityState, Checked};
 use nsh_core::prelude::*;

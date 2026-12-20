@@ -9,7 +9,6 @@ use nsh_core::prelude::*;
 use crate::tokens::AppTheme;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::tokens;
 use crate::state::*;
 use log_core::remote::RuleState;
 use log_core::remote::server::Forward;

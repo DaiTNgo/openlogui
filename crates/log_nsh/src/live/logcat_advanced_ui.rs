@@ -15,7 +15,6 @@ use nsh_icon_lucide::Lucide;
 use crate::device::{Follow, LogcatSpec};
 use crate::kit::*;
 use nsh_base::theme;
-use crate::tokens;
 use crate::state::*;
 use log_core::adb::advanced::{LogcatAdvanced, LogcatLayout, LogcatShape, LogcatTime, unsupported_message, unsupported_words};
 use log_core::remote::PresetFields;

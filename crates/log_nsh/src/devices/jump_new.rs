@@ -13,7 +13,6 @@ use super::settings::{self, ADDING, draft, edit};
 use crate::device::{Device, Invalid, Kind, SignIn, Store};
 use crate::kit::*;
 use nsh_base::theme;
-use crate::tokens;
 use crate::state::*;
 use nsh_core::prelude::*;
 use crate::tokens::AppTheme;

@@ -65,7 +65,6 @@ use crate::kit::*;
 use crate::tokens::Palette;
 
 use nsh_base::theme;
-use crate::tokens;
 use crate::palette_ui::{Command, key_label};
 use crate::state::{SharedSpace, Ws};
 use nsh_core::element::desktop::{MenuItem, popup_menu_at};

@@ -9,7 +9,6 @@ use crate::kit::*;
 use crate::tokens::Palette;
 
 use nsh_base::theme;
-use crate::tokens;
 use crate::search::{Compiled, Finds, painted_marked, painted_message};
 use crate::marks::CellAt;
 use nsh_core::{TouchEvent, TouchPhase};

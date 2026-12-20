@@ -34,7 +34,6 @@ use crate::device::browser_url::{UrlMatcher, host_path, pattern_text};
 use crate::device::{Device, Kind};
 use crate::kit::*;
 use nsh_base::theme;
-use crate::tokens;
 use crate::saved::SourceSpec;
 use crate::state::*;
 use log_core::cdp::{self, BrowserHub, Endpoint, HubConfig, HubState, HubStatus, TabInfo, TabKind};

@@ -8,7 +8,6 @@ use super::settings::{self, ADDING};
 use crate::device::{Device, SignIn};
 use crate::kit::*;
 use nsh_base::theme;
-use crate::tokens;
 use crate::state::*;
 use log_core::remote::{quick, ssh_config};
 use nsh_core::element::desktop::{MenuItem, popup_menu};

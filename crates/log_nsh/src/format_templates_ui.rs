@@ -23,7 +23,6 @@ use crate::formats;
 use crate::hl_template::{FormatKey, Template, TemplateId};
 use crate::hl_template_store as store;
 use crate::kit::*;
-use crate::tokens;
 use nsh_base::theme;
 use crate::state::*;
 use nsh_core::element::{ElementRef, input};

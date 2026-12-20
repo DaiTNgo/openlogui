@@ -22,7 +22,6 @@ use crate::device::{self, FileEntry, Follow};
 use crate::devices::Conn;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::tokens;
 use crate::picker::{Recent, Verb};
 use crate::picker_ui::{Since, go_button, orow, seg};
 use crate::saved::SourceSpec;

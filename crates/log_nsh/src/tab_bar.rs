@@ -23,7 +23,6 @@ use crate::colors;
 use crate::agent_group::{AgentGroup, GROUPS_MAX, group_colors};
 use crate::kit::*;
 use nsh_base::{TabElement, tab as base_tab, tabs as base_tabs, theme};
-use crate::tokens;
 use crate::saved::TabRef;
 use crate::start::tip;
 use crate::state::*;

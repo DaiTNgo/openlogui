@@ -21,7 +21,6 @@ use crate::cmd_args::{Arg, ArgKind};
 use crate::cmd_ctx::Ctx;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::tokens;
 use crate::state::*;
 use serde_json::{Value, json};
 use crate::themes::{Appearances, Catalog, DEFAULT_THEME, Family, ThemeSource, Variant};

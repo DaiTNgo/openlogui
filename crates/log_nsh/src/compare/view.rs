@@ -6,7 +6,6 @@
 use nsh_icon_lucide::Lucide;
 use super::{Outcome, Pane, Phase, Tab};
 use crate::kit::*;
-use crate::tokens;
 use nsh_base::theme;
 use crate::state::*;
 use log_core::compare::{RowKind, Shown, differing_values, layout, place_of};

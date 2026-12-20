@@ -14,7 +14,6 @@ use super::{Conn, DPanel, View as DView};
 use crate::device::{Kind, ShellIn};
 use crate::kit::*;
 use nsh_base::theme;
-use crate::tokens;
 use crate::state::*;
 use nsh_base::{Terminal, TerminalEvent, TerminalProps};
 use nsh_core::element::input;
