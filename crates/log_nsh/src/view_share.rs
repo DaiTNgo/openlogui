@@ -1,6 +1,6 @@
 //! Copy and Paste View Settings (openspec change `share-view-settings`, ADR-0043):
 //! the Log Space's looks — Filter and Time Range, Search, Highlight Rules and
-//! hidden columns (the Scope when `main-view-scope` lands) — as a short TOML
+//! hidden columns and the Scope — as a short TOML
 //! text for a chat, and a text pasted back through a sheet that says what it
 //! would change.
 //!
@@ -64,6 +64,10 @@ pub struct PasteSheet {
 pub struct Share {
     pub copy: Signal<Option<CopySheet>>,
     pub paste: Signal<Option<PasteSheet>>,
+    /// The Scope panel's name field: `Some(None)` is "Save current Scope…",
+    /// `Some(Some(id))` renames Saved Scope `id`. Here so a toast's "Save as
+    /// Saved Scope…" can open it.
+    pub scope_naming: Signal<Option<Option<crate::saved_scope_store::ScopeId>>>,
     /// The parts ticked in the last Copy sheet, kept for the next one (this run).
     remembered: Signal<Option<Vec<Part>>>,
 }
@@ -76,7 +80,7 @@ impl Default for Share {
 
 impl Share {
     pub fn new() -> Self {
-        Share { copy: signal(None), paste: signal(None), remembered: signal(None) }
+        Share { copy: signal(None), paste: signal(None), scope_naming: signal(None), remembered: signal(None) }
     }
 }
 
@@ -92,6 +96,12 @@ pub(crate) struct Snap {
     pub key: FormatKey,
     pub fields: Vec<String>,
     pub merged: bool,
+    /// The Scope's conditions, SOURCE left out (a text never carries it).
+    pub scope: Vec<ColumnFilter>,
+    /// The Scope's SOURCE conditions (the Sources ticks), put back whatever the paste does.
+    pub kept_scope_source: Vec<ColumnFilter>,
+    /// The columns a Scope can hold: the Filter's and MESSAGE.
+    pub scope_columns: Vec<ColumnInfo>,
     /// The Filter columns, SOURCE left out (a text never carries it).
     pub filter_cols: Vec<ColInfo>,
     /// The Filter as the plan sees it: no SOURCE condition, the Time Range in it.
@@ -135,10 +145,13 @@ pub(crate) fn snapshot(w: Ws) -> Result<Snap, String> {
     let (source, rest): (Vec<ColumnFilter>, Vec<ColumnFilter>) = filter.columns.drain(..).partition(|c| c.condition.column == "source");
     filter.columns = rest;
     filter.time_range = TimeRange { from: looks.time_from.clone(), to: looks.time_to.clone() };
-    let columns = filter_cols
+    let columns: Vec<ColumnInfo> = filter_cols
         .iter()
         .map(|c| ColumnInfo { key: c.key.clone(), header: c.name.clone(), filterable: !c.overflow, known: c.values.iter().map(|v| v.1.clone()).collect(), can_hide: false })
         .collect();
+    let mut scope_columns = columns.clone();
+    scope_columns.push(ColumnInfo { key: "message".into(), header: "MESSAGE".into(), filterable: false, known: Default::default(), can_hide: false });
+    let (kept_scope_source, scope): (Vec<ColumnFilter>, Vec<ColumnFilter>) = crate::scope_ui::scope_of(w, at.0).columns.into_iter().partition(|c| c.condition.column == log_core::scope::SOURCE_COLUMN);
     let listed = Cols::listed(&fields, merged);
     let view_columns = listed.iter().map(|c| ColumnInfo { key: c.key().to_string(), header: c.name(), filterable: false, known: Default::default(), can_hide: *c != ViewCol::Time }).collect();
     let hidden = listed
@@ -158,15 +171,16 @@ pub(crate) fn snapshot(w: Ws) -> Result<Snap, String> {
         let infos = s.templates(&key).iter().map(|t| TemplateInfo { name: t.name.clone(), rules: t.rules.iter().map(line).collect() }).collect();
         (lines, followed, infos)
     });
-    Ok(Snap { at, looks, format, key, fields, merged, filter_cols, filter, kept_source: source, columns, view_columns, rule_lines, followed, templates: templates_info, hidden })
+    Ok(Snap { at, looks, format, key, fields, merged, scope, kept_scope_source, scope_columns, filter_cols, filter, kept_source: source, columns, view_columns, rule_lines, followed, templates: templates_info, hidden })
 }
 
 /// The View as a View Settings model: every part that holds something (Copy
-/// writes the ticked ones). The Scope is not written while it is not supported.
+/// writes the ticked ones).
 pub(crate) fn current_settings(snap: &Snap) -> ViewSettings {
     let header_of = |key: &str| snap.filter_cols.iter().find(|c| c.key == key).map_or_else(|| key.to_uppercase(), |c| c.name.clone());
     let display = |key: &str, folded: &str| snap.filter_cols.iter().find(|c| c.key == key).map_or_else(|| folded.to_string(), |c| c.display(folded));
     let mut s = ViewSettings::new(&snap.format);
+    s.scope = Some(FilterPart::from_state(&FilterState { columns: snap.scope.clone(), ..FilterState::default() }, &header_of, &display).columns);
     s.filter = Some(FilterPart::from_state(&snap.filter, &header_of, &display));
     s.search = Some(SearchPart { text: snap.looks.query.trim().to_string(), regex: snap.looks.regex, colors: Vec::new() });
     s.highlights = Some(HighlightsPart { template: snap.followed.clone(), rules: snap.rule_lines.clone() });
@@ -188,7 +202,8 @@ fn check_rule(line: &str, cols: &[ColInfo]) -> Result<(), String> {
 pub(crate) fn plan_for(snap: &Snap, pasted: &ViewSettings, choices: &[Choice]) -> Plan {
     let cur = Current {
         format: &snap.format,
-        scope: &[],
+        scope: &snap.scope,
+        scope_columns: &snap.scope_columns,
         filter: &snap.filter,
         search_text: &snap.looks.query,
         search_regex: snap.looks.regex,
@@ -280,6 +295,7 @@ pub(crate) fn apply(w: Ws, snap: &Snap, plan: &Plan, agent: bool) -> Applied {
     let before = snap.looks.clone();
     let mut looks = before.clone();
     let (mut narrowed, mut suggest) = (false, None);
+    let mut scope_new: Option<Vec<ColumnFilter>> = None;
     for p in &plan.parts {
         match &p.result {
             PartResult::Filter { filter } => {
@@ -308,24 +324,41 @@ pub(crate) fn apply(w: Ws, snap: &Snap, plan: &Plan, agent: bool) -> Applied {
                     suggest = Some(name.clone());
                 }
             }
-            PartResult::Scope { .. } | PartResult::None => {}
+            PartResult::Scope { columns } => {
+                if p.changes_view() {
+                    scope_new = Some(columns.clone());
+                }
+            }
+            PartResult::None => {}
         }
     }
-    if looks == before {
+    // The Scope first: the lines it drops are read again before the rest is shown.
+    let id = snap.at.0;
+    let kept = &snap.kept_scope_source;
+    let scope_step = scope_new.and_then(|cols| {
+        crate::scope_ui::change_quiet(w, id, |s| {
+            s.columns = cols.into_iter().chain(kept.iter().cloned()).collect();
+            s.off = false;
+        })
+    });
+    let looks_changed = looks != before;
+    if !looks_changed && scope_step.is_none() {
         return Applied { changed: false, skipped };
     }
     let searched = looks.query != before.query || looks.regex != before.regex;
-    batch(|| {
-        put_user_looks(w, snap.at, looks);
-        // Pre-fills "Save as new template" with the pasted Template's name.
-        if let Some(name) = suggest {
-            w.fh.save_name.set(name);
-        }
-        // The Bottom View lists what the Filter and Search found: it opens when they were applied.
-        if narrowed && !w.focus_open.get_untracked() {
-            w.focus_open.set(true);
-        }
-    });
+    if looks_changed {
+        batch(|| {
+            put_user_looks(w, snap.at, looks);
+            // Pre-fills "Save as new template" with the pasted Template's name.
+            if let Some(name) = suggest {
+                w.fh.save_name.set(name);
+            }
+            // The Bottom View lists what the Filter and Search found: it opens when they were applied.
+            if narrowed && !w.focus_open.get_untracked() {
+                w.focus_open.set(true);
+            }
+        });
+    }
     if searched {
         crate::history::note(w, crate::history::Which::Search);
     }
@@ -334,7 +367,19 @@ pub(crate) fn apply(w: Ws, snap: &Snap, plan: &Plan, agent: bool) -> Applied {
     if skipped > 0 {
         text.push_str(&format!(" · {skipped} skipped"));
     }
-    w.did(text, Undo::Applied { at: snap.at, before: Box::new(before) });
+    if let Some((_, outside)) = &scope_step {
+        if *outside > 0 {
+            text.push_str(&format!(" · {} held stay", crate::kit::plural(*outside as usize, "line")));
+        }
+    }
+    let looks_step = looks_changed.then(|| Undo::Applied { at: snap.at, before: Box::new(before) });
+    match (scope_step, looks_step) {
+        // Paste never saves a Saved Scope itself: the toast offers it.
+        (Some((b, _)), None) => w.did_and(text, Undo::Scope { id, before: b }, ToastAction::SaveScope),
+        (Some((b, _)), Some(l)) => w.did_and(text, Undo::Group(vec![Undo::Scope { id, before: b }, l]), ToastAction::SaveScope),
+        (None, Some(l)) => w.did(text, l),
+        (None, None) => {}
+    }
     Applied { changed: true, skipped }
 }
 
@@ -363,7 +408,7 @@ pub fn open_copy(w: Ws) {
     let settings = current_settings(&snap);
     let present = settings.present();
     if present.is_empty() {
-        return w.say("Nothing to copy: no Filter, Search, Highlight Rule or hidden column".to_string());
+        return w.say("Nothing to copy: no Scope, Filter, Search, Highlight Rule or hidden column".to_string());
     }
     let ticked = match w.share.remembered.get_untracked() {
         Some(r) => present.iter().copied().filter(|p| r.contains(p)).collect(),
@@ -479,10 +524,7 @@ pub fn install(w: Ws) {
     for (id, title, part) in ONE {
         w.palette.add(Command { log_only: true, ..Command::window(id, "View", title, move |w| copy_part(w, part)) });
     }
-    // The Scope's: the same Command, in the list once the Scope is supported.
-    if vs::SCOPE_SUPPORTED {
-        w.palette.add(Command { log_only: true, ..Command::window("view_settings.copy_scope", "View", "Copy Scope as View Settings", |w| copy_part(w, Part::Scope)) });
-    }
+    w.palette.add(Command { log_only: true, ..Command::window("view_settings.copy_scope", "View", "Copy Scope as View Settings", |w| copy_part(w, Part::Scope)) });
 }
 
 // ----- the sheets ---------------------------------------------------------------------------

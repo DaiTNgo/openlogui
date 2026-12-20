@@ -21,13 +21,6 @@ use toml::{Table, Value};
 /// The version of the text this build writes and the newest it reads.
 pub const VERSION: u32 = 1;
 
-/// Whether the Scope part is supported: the Scope (change `main-view-scope`)
-/// is not in main yet. While this is `false`, `[scope]` is never written by
-/// the app and a pasted one is listed "not supported in this version". It is
-/// the one switch to turn on when the Scope lands; the model, the text and the
-/// planning of the part below already work.
-pub const SCOPE_SUPPORTED: bool = false;
-
 /// Largest text read: 64 KiB.
 pub const MAX_BYTES: usize = 64 * 1024;
 /// Most columns one part may name.
@@ -742,8 +735,11 @@ pub struct TemplateInfo {
 pub struct Current<'a> {
     /// The Log Format name of the view.
     pub format: &'a str,
-    /// The Scope's columns, when the app has a Scope.
+    /// The Scope's columns, the SOURCE conditions left out (the ticks of the
+    /// Sources stay as they are, whatever a paste does).
     pub scope: &'a [ColumnFilter],
+    /// The columns a Scope can hold: the Filter's, and MESSAGE (typed texts only).
+    pub scope_columns: &'a [ColumnInfo],
     pub filter: &'a FilterState,
     pub search_text: &'a str,
     pub search_regex: bool,
@@ -1076,11 +1072,7 @@ fn plan_conditions(
 
 fn plan_scope(current: &Current<'_>, pasted: &ViewSettings, mode: Mode, env: &Env<'_>) -> PartPlan {
     let mut pp = PartPlan::new(Part::Scope, mode);
-    if !SCOPE_SUPPORTED {
-        pp.skipped.push("the Scope — not supported in this version".to_string());
-        return pp;
-    }
-    let cols = plan_conditions("Scope", pasted.scope.as_deref().unwrap_or_default(), current.scope, mode, current.columns, env, &mut pp);
+    let cols = plan_conditions("Scope", pasted.scope.as_deref().unwrap_or_default(), current.scope, mode, current.scope_columns, env, &mut pp);
     pp.result = PartResult::Scope { columns: cols };
     pp
 }
@@ -1345,6 +1337,7 @@ mod tests {
         Current {
             format: "Android logcat",
             scope: &[],
+            scope_columns: columns,
             filter,
             search_text: "",
             search_regex: false,
@@ -1700,14 +1693,27 @@ mod tests {
     }
 
     #[test]
-    fn scope_is_not_supported_until_the_switch_is_on() {
-        assert!(!SCOPE_SUPPORTED, "turn this test around when main-view-scope lands");
+    fn scope_adds_replaces_and_reads_message_texts() {
         let columns = cols();
         let f = FilterState::default();
-        let p = run(&current(&columns, &f), &sample().to_text(&[Part::Scope]), &[Choice { part: Part::Scope, mode: Mode::Add }]);
+        let text = "[view]\nversion = 1\n[scope]\nTAG.hide = [\"chatty\"]\nMESSAGE.hide_contains = [\"heartbeat\"]\nNOPE.show = [\"x\"]\n";
+        let mut cur = current(&columns, &f);
+        let mut scope_cols: Vec<ColumnInfo> = columns.iter().filter(|c| c.key != "message").cloned().collect();
+        let without = scope_cols.clone();
+        scope_cols.push(ColumnInfo { key: "message".into(), header: "MESSAGE".into(), filterable: false, known: Default::default(), can_hide: false });
+        cur.scope_columns = &scope_cols;
+        let p = run(&cur, text, &[Choice { part: Part::Scope, mode: Mode::Add }]);
         let sp = p.part(Part::Scope).unwrap();
-        assert_eq!(sp.skipped, ["the Scope — not supported in this version"]);
-        assert_eq!(sp.result, PartResult::None);
+        assert_eq!(sp.skipped, ["column `NOPE` — not in this log"]);
+        let PartResult::Scope { columns: out } = &sp.result else { panic!("{:?}", sp.result) };
+        let keys: Vec<&str> = out.iter().map(|c| c.condition.column.as_str()).collect();
+        assert_eq!(keys, ["tag", "message"]);
+        assert!(sp.changes.iter().any(|c| c.starts_with("Scope · TAG")), "{:?}", sp.changes);
+        assert!(sp.changes.iter().any(|c| c.starts_with("Scope · MESSAGE")), "{:?}", sp.changes);
+        // Without MESSAGE among the Scope's columns it is skipped, not silently dropped.
+        cur.scope_columns = &without;
+        let p = run(&cur, text, &[Choice { part: Part::Scope, mode: Mode::Add }]);
+        assert!(p.part(Part::Scope).unwrap().skipped.iter().any(|s| s.contains("MESSAGE")));
     }
 
     #[test]

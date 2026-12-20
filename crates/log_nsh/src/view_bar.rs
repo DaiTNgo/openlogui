@@ -466,5 +466,51 @@ pub fn view_bar(w: Ws) -> View {
         .test_id("viewbar")
         .child(search_field(w))
         .child(go_to_field(w).ml(px(sp::LG)))
+        .child(scope_chip(w))
         .child(crate::live::ui::top_buttons(w))
+}
+
+/// The Scope's chip: while the Log Space shown has a Scope with a condition,
+/// "Scope · 3 hidden · 18,204 lines dropped" (and "· N held outside" with a
+/// "Drop them now" beside it), or "Scope off". Pressing it opens the Scope
+/// section of the right dock; nothing shows without conditions.
+fn scope_chip(w: Ws) -> View {
+    view().flex_row().items_center().child(dynamic(move || {
+        // Every Live batch sets `w.file`: the counts are read again with it.
+        let _ = w.file.get();
+        let _ = w.spaces.get();
+        let Some((id, _)) = w.view_key() else { return view() };
+        let Some(chip) = crate::scope_ui::chip(w, id) else { return view() };
+        let off = chip.text == "Scope off";
+        let main = pressable()
+            .h(px(size::BTN_SM))
+            .px(px(sp::MD))
+            .rounded(px(radius::MD))
+            .items_center()
+            .bg(rgb(if off { pal::BG.get() } else { pal::ACCENT_SOFT.get() }))
+            .label("Which lines are kept: open the Scope")
+            .test_id("scope-chip")
+            .on_press(move || {
+                w.panel.set(Panel::Scope);
+                w.side.set(true);
+            })
+            .child(ui(chip.text.clone()).text_size(px(font::SM)).text_color(rgb(if off { pal::MUTED.get() } else { pal::ACCENT.get() })));
+        let mut row = view().flex_row().items_center().ml(px(sp::LG)).gap(px(sp::XS)).child(main);
+        if let Some(n) = chip.drop {
+            row = row.child(
+                pressable()
+                    .h(px(size::BTN_SM))
+                    .px(px(sp::MD))
+                    .rounded(px(radius::MD))
+                    .items_center()
+                    .label(format!("Drop the {} lines held outside the Scope", crate::prefs::grouped(n)))
+                    .test_id("scope-chip-drop")
+                    .on_press(move || {
+                        crate::scope_ui::drop_outside(w, id);
+                    })
+                    .child(ui("Drop them now").text_size(px(font::SM)).text_color(rgb(pal::ACCENT.get()))),
+            );
+        }
+        row
+    }))
 }

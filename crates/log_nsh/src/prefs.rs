@@ -16,11 +16,12 @@ pub enum SetPage {
     Agents,
     Keymap,
     Formats,
+    Plugins,
     Terminal,
 }
 
 impl SetPage {
-    pub const ALL: [SetPage; 8] = [SetPage::Appearance, SetPage::LogView, SetPage::Live, SetPage::Memory, SetPage::Agents, SetPage::Keymap, SetPage::Formats, SetPage::Terminal];
+    pub const ALL: [SetPage; 9] = [SetPage::Appearance, SetPage::LogView, SetPage::Live, SetPage::Memory, SetPage::Agents, SetPage::Keymap, SetPage::Formats, SetPage::Plugins, SetPage::Terminal];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -31,6 +32,7 @@ impl SetPage {
             SetPage::Agents => "Agents",
             SetPage::Keymap => "Keymap",
             SetPage::Formats => "Log Formats",
+            SetPage::Plugins => "Plugins",
             SetPage::Terminal => "Terminal commands",
         }
     }
@@ -44,6 +46,7 @@ impl SetPage {
             SetPage::Agents => "Let an AI agent (Claude Code or another MCP client) see and read what this app has open, on this computer only. Off unless you turn it on.",
             SetPage::Keymap => return format!("Which shortcut runs which command. Same commands as the Command Palette ({}).", crate::palette_ui::key_label("mod+k")),
             SetPage::Formats => "Templates that turn a line into columns, and the Highlight Templates kept under each format. Shared by every Project.",
+            SetPage::Plugins => "Reader Plugins read a Log Format's lines as OpenTelemetry. You write or get them and install them here; a Log Format chooses which one reads it.",
             SetPage::Terminal => "The / commands of the Terminal and their shortcuts.",
         };
         text.to_string()
@@ -58,6 +61,7 @@ impl SetPage {
             SetPage::Agents => "agents",
             SetPage::Keymap => "keys",
             SetPage::Formats => "formats",
+            SetPage::Plugins => "plugins",
             SetPage::Terminal => "cmds",
         }
     }
@@ -108,7 +112,7 @@ pub const PERF_MONITOR_OPTS: &[(&str, &str)] = &[("off", "Off"), ("fps", "Frame 
 pub const DENSITY_OPTS: &[(&str, &str)] = &[("compact", "Compact"), ("comfortable", "Comfortable")];
 
 /// Every setting, page by page.
-pub const DEFS: [Def; 29] = [
+pub const DEFS: [Def; 30] = [
     def(SetPage::Appearance, "theme", "Theme", "all windows", "The colors of every window, light or dark. Moving through the list shows each one; Esc goes back.", Kind::Theme, true),
     def(SetPage::Appearance, DATA_FONT, "Data Font", "log rows and code", "The font of the log lines and of all monospace text, by its family name as installed on this computer (JetBrains Mono, Consolas, Menlo). Empty, or a name this computer does not have: IBM Plex Mono, built into the app. A list of names works too (Fira Code, Menlo).", Kind::Text { default: "IBM Plex Mono" }, true),
     def(SetPage::Appearance, DATA_FONT_SIZE, "Data Font Size", "log rows", "The size of the text of the log lines, from 8 to 32 pt. Rows and columns grow with it.", Kind::Number { def: 12, unit: "pt" }, true),
@@ -131,6 +135,7 @@ pub const DEFS: [Def; 29] = [
     def(SetPage::Live, XFER_AT_ONCE, "Files copied at once", "per Device", "How many files Upload and Download copy at the same time on one Device, from 1 to 8; the others wait. Every copy shares the Device's connection with its Shell and its live files: more makes them slower.", Kind::Number { def: 4, unit: "files" }, true),
     def(SetPage::Live, EDITOR, "Editor", "Device Files", "What Edit… opens a file of a Device with: a command such as code, subl or notepad++, given the file's path as its last argument. Empty: the default app of this computer for that kind of file. Each save is uploaded to the Device as you save.", Kind::Command { default: "the default app of this computer" }, true),
     Def { group: "ADB", ..def(SetPage::Live, ADB_PROGRAM, "ADB program", "ADB Devices", "The adb program that starts the adb server when none runs. Empty: the one of the Android SDK (ANDROID_HOME, the usual SDK folder) or on the PATH. A server already running is used as it is.", Kind::Path { default: "found on its own" }, true) },
+    def(SetPage::Live, ADB_PORT, "adb server port", "ADB Devices on This Computer", "The port of the adb server of this computer, when it is not adb's own 5037. ADB_SERVER_SOCKET decides first, then this setting, then ANDROID_ADB_SERVER_PORT. A server the app starts is started on it.", Kind::Number { def: 5037, unit: "" }, true),
     def(SetPage::Memory, "warmBudget", "Warm Tab Budget", "all tabs", "Memory tabs you left may keep so they come back at once. 0 turns it off: a tab stops holding lines as soon as you leave it.", Kind::Number { def: 512, unit: "MB" }, false),
     Def { group: "Disk", ..def(SetPage::Memory, "indexCache", "Index Cache", "all files", "Keep on disk what reading a large file built, so it opens again at once, even after a restart. Only what was written since is read. Off: every kept index is deleted.", Kind::Switch(true), true) },
     def(SetPage::Memory, "indexCacheLimit", "Index Cache Limit", "", "The most disk space the Index Cache may take. Past it, the indexes opened longest ago go, never those of the open tabs.", Kind::Number { def: 1024, unit: "MB" }, true),
@@ -160,6 +165,9 @@ pub const EDITOR: &str = "editor";
 /// ADB); empty: found on its own (`log_core::adb::program`).
 pub const ADB_PROGRAM: &str = "adbProgram";
 
+/// The port of This Computer's adb server (Settings › Live & remote › ADB); 5037 when not set.
+pub const ADB_PORT: &str = "adbPort";
+
 /// The MCP Server is on (Settings › Agents).
 pub const MCP_SERVER: &str = "mcpServer";
 /// The agent may run commands, not only read (Settings › Agents).
@@ -180,6 +188,7 @@ pub const DATA_FONT_SIZE_MAX: u64 = 32;
 pub fn range(key: &str) -> Option<std::ops::RangeInclusive<u64>> {
     match key {
         MCP_PORT => Some(1024..=65535),
+        ADB_PORT => Some(1..=65535),
         DATA_FONT_SIZE => Some(DATA_FONT_SIZE_MIN..=DATA_FONT_SIZE_MAX),
         _ => None,
     }
@@ -450,6 +459,15 @@ mod tests {
         p.set("theme", "log_nsh Light".into());
         assert!(!p.is_changed("theme"));
         assert_eq!(search("theme").first().map(|d| d.key), Some("theme"));
+    }
+
+    #[test]
+    fn plugins_follows_log_formats_before_terminal_commands() {
+        let at = |p| SetPage::ALL.iter().position(|x| *x == p).unwrap();
+        assert_eq!(at(SetPage::Plugins), at(SetPage::Formats) + 1);
+        assert_eq!(at(SetPage::Terminal), at(SetPage::Plugins) + 1);
+        assert_eq!((SetPage::Plugins.label(), SetPage::Plugins.id()), ("Plugins", "plugins"));
+        assert!(!Prefs::default().page_changed(SetPage::Plugins));
     }
 
     #[test]

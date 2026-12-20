@@ -72,6 +72,8 @@ mod tic {
     pub const LINK: &str = "M6.5 9.5l3-3 M7 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1 M9 11.5l-1 1a2.5 2.5 0 0 1-3.5-3.5l1-1";
     /// A package: Install APK….
     pub const INSTALL: &str = "M8 1.8l5.5 2.7v7L8 14.2l-5.5-2.7v-7z M2.5 4.5L8 7.2l5.5-2.7 M8 7.2v7";
+    /// A bug: Take bug report.
+    pub const BUG: &str = "M5.5 5.5a2.5 2.5 0 0 1 5 0v4.5a2.5 2.5 0 0 1-5 0z M5.5 7.5h-3 M10.5 7.5h3 M5.5 10.5L3 12 M10.5 10.5L13 12 M6 3.2L4.5 1.8 M10 3.2l1.5-1.4";
 }
 
 /// The dock, whenever it is on and the Shell side of the tab shows: it does
@@ -169,6 +171,11 @@ fn tool(path: &'static str, tip: String, id: &'static str, enabled: bool, on: bo
 /// A toolbar button with its icon and a word (Upload, Download): the
 /// commands used most say what they do without a tooltip.
 fn tool_text(path: &'static str, text: &'static str, tip: String, id: &'static str, enabled: bool, go: impl Fn() + 'static) -> View {
+    tool_label(path, text.to_string(), tip, id, enabled, go)
+}
+
+/// [`tool_text`] with words that change (Take bug report's percentage).
+fn tool_label(path: &'static str, text: String, tip: String, id: &'static str, enabled: bool, go: impl Fn() + 'static) -> View {
     row_btn()
         .h(px(size::BTN))
         .px(px(sp::SM))
@@ -207,6 +214,7 @@ fn files_of(devs: Devs, name: &str) -> Memo<Rt> {
             entries: rt.entries.clone(),
             ticks: rt.ticks.clone(),
             logcat_tick: rt.logcat_tick,
+            bug: rt.bug.clone(),
             menu: rt.menu.clone(),
             menu_at: rt.menu_at,
             dir_menu: rt.dir_menu,
@@ -278,6 +286,7 @@ fn files_panel(w: Ws, name: String) -> View {
             view()
         }))
         .child(toolbar(w, &name, files))
+        .child(bug_strip(w, &name, files))
         .child(path_row(w, &name))
         .child(list_box(w, &name, files))
         .child(selection(w, &name, files))
@@ -357,6 +366,8 @@ fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             } else {
                 view()
             })
+            // Take bug report: an ADB Device's, with its percentage and Cancel while the phone makes it.
+            .child(if adb { bug_report_tool(w, &n, rt.bug.clone()) } else { view() })
             .child(spacer())
             .child(if ssh {
                 tool(tic::SHELL_HERE, format!("Open in Shell: types cd {dir2} into the Shell, as if you typed it"), "dev-cd-here", true, false, {
@@ -399,6 +410,46 @@ fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
                 )
             })
             .child(tool(tic::REFRESH, format!("Refresh  {}", crate::palette_ui::key_label(if apple_keys() { "mod+r" } else { "f5" })), "dev-refresh", true, false, move || super::refresh(w, &d)))
+    })
+}
+
+/// Take bug report: an icon in the toolbar, greyed with its reason while one runs.
+fn bug_report_tool(w: Ws, name: &str, bug: Option<super::bugreport::Bug>) -> View {
+    let running = bug.is_some();
+    let tip = if running { super::bugreport::BUSY.to_string() } else { format!("Take bug report on {name}: the phone makes a zip, which comes down as a Transfer and opens as an Archive") };
+    let n = name.to_string();
+    tool(tic::BUG, tip, "dev-bugreport", !running, false, move || super::bugreport::take(w, &n))
+}
+
+/// Under the toolbar while a bug report is taken: "Taking bug report… 42%" and Cancel
+/// (once the zip comes down, the Transfer's own Cancel is the one).
+fn bug_strip(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
+    let n = name.to_string();
+    dynamic(move || match files.get().bug {
+        None => view(),
+        Some(bug) => {
+            let n = n.clone();
+            let cancel = (!bug.pulling).then(|| {
+                row_btn()
+                    .h(px(size::BTN_SM))
+                    .px(px(sp::MD))
+                    .rounded(px(radius::MD))
+                    .bg(soft_ground(false))
+                    .label("Cancel the bug report: nothing is downloaded")
+                    .test_id("dev-bugreport-cancel")
+                    .on_press(move || super::bugreport::cancel(w, &n))
+                    .child(ui("Cancel").text_size(px(font::SM)).text_color(rgb(pal::FG2.get())))
+            });
+            view()
+                .flex_row()
+                .items_center()
+                .gap(px(sp::MD))
+                .px(px(sp::MD))
+                .py(px(sp::XS))
+                .test_id("dev-bugreport-status")
+                .child(ui(super::bugreport::words(&Some(bug))).flex_1().text_size(px(font::SM)).text_color(rgb(pal::FG2.get())))
+                .children(cancel)
+        }
     })
 }
 

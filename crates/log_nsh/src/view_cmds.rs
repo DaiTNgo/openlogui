@@ -302,6 +302,112 @@ pub fn clear_filter(cx: &Ctx) -> Result<Value, String> {
     Ok(json!({ "conditions": 0 }))
 }
 
+// ----- Scope (main-view-scope 5.5) ----------------------------------------------
+
+/// What Scope: Set Values takes.
+pub const SCOPE_SET: &[Arg] = &[
+    COLUMN,
+    Arg::optional("hide", ArgKind::Texts, "Values of the column whose lines are not kept from now on (the lines held stay until Drop them now)."),
+    Arg::optional("show", ArgKind::Texts, "Values of the column to keep: a line is kept only when it holds one of the shown values."),
+    Arg::optional("off", ArgKind::Texts, "Values of the column that no longer show nor hide."),
+];
+
+/// What Scope: Set Text takes.
+pub const SCOPE_TEXT: &[Arg] = &[
+    Arg::required("text", ArgKind::Text, "A text of the MESSAGE: lines whose message contains it, in any case, no regex."),
+    Arg::optional("state", ArgKind::OneOf(&["hide", "show", "off"]), "hide (the default): not kept; show: kept only if it has one; off: the text goes."),
+];
+
+/// The Log Space the View of `cx` shows, as the Scope is its.
+fn scope_space(cx: &Ctx) -> Result<(u64, TabView), String> {
+    let v = cx.tab_view()?;
+    let id = space_of(v)?.id;
+    Ok((id, v))
+}
+
+fn scope_state(w: crate::state::Ws, id: u64) -> Value {
+    let s = crate::scope_ui::scope_of(w, id);
+    json!({ "conditions": s.condition_count(), "off": s.off, "columns": s.columns.iter().filter(|c| c.is_active()).map(|c| json!({
+        "column": c.condition.column, "show": c.condition.values, "hide": c.hidden, "show_text": c.condition.custom, "hide_text": c.hidden_custom,
+    })).collect::<Vec<_>>() })
+}
+
+/// Scope: Set Values: values of a column kept, not kept or off, as the Scope panel's checkboxes do.
+pub fn set_scope(cx: &Ctx) -> Result<Value, String> {
+    let (id, v) = scope_space(cx)?;
+    let key = filter_column(v, cx.text("column").unwrap_or_default())?;
+    let (show, hide, off) = (texts(cx, "show"), texts(cx, "hide"), texts(cx, "off"));
+    if show.is_empty() && hide.is_empty() && off.is_empty() {
+        return Err("give values in `show`, `hide` or `off`".into());
+    }
+    crate::scope_ui::change(
+        cx.w,
+        id,
+        |s| {
+            for x in &off {
+                s.set_value(&key, x, ValueState::Off);
+            }
+            for x in &show {
+                s.set_value(&key, x, ValueState::Show);
+            }
+            for x in &hide {
+                s.set_value(&key, x, ValueState::Hide);
+            }
+        },
+        |n| if n > 0 { format!("Scope changed · {} held stay", crate::kit::plural(n as usize, "line")) } else { "Scope changed".to_string() },
+    );
+    Ok(scope_state(cx.w, id))
+}
+
+/// Scope: Set Text: a text of the MESSAGE not kept, kept or taken away.
+pub fn set_scope_text(cx: &Ctx) -> Result<Value, String> {
+    let (id, _) = scope_space(cx)?;
+    let text = cx.text("text").unwrap_or_default().trim().to_string();
+    if text.is_empty() {
+        return Err("`text` is empty".into());
+    }
+    let state = cx.text("state").unwrap_or("hide").to_string();
+    crate::scope_ui::change(
+        cx.w,
+        id,
+        |s| {
+            s.remove_custom("message", &text);
+            match state.as_str() {
+                "hide" => {
+                    s.add_hidden_custom("message", &text);
+                }
+                "show" => {
+                    s.add_custom("message", &text);
+                }
+                _ => {}
+            }
+        },
+        |_| "Scope changed".to_string(),
+    );
+    Ok(scope_state(cx.w, id))
+}
+
+/// Scope: Show All Lines: the Scope off, its conditions kept.
+pub fn scope_show_all(cx: &Ctx) -> Result<Value, String> {
+    let (id, _) = scope_space(cx)?;
+    crate::scope_ui::show_all_lines(cx.w, id);
+    Ok(scope_state(cx.w, id))
+}
+
+/// Scope: Clear All: every condition goes but the ticks of the sources.
+pub fn scope_clear(cx: &Ctx) -> Result<Value, String> {
+    let (id, _) = scope_space(cx)?;
+    crate::scope_ui::clear_all(cx.w, id);
+    Ok(scope_state(cx.w, id))
+}
+
+/// Scope: Drop Held Now: the lines held that the Scope does not keep go.
+pub fn scope_drop(cx: &Ctx) -> Result<Value, String> {
+    let (id, _) = scope_space(cx)?;
+    crate::scope_ui::drop_outside(cx.w, id);
+    Ok(scope_state(cx.w, id))
+}
+
 // ----- 5.3 Columns -------------------------------------------------------------
 
 const COLUMN_KEY: Arg = Arg::required("column", ArgKind::Text, "A column by its key or its name in the Column Headers (level, LEVEL, source, a field, a Detected Field).");

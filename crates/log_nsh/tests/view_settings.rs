@@ -151,7 +151,8 @@ fn start(port: u16) -> Headless {
     log_nsh::set_open_path(Some(log));
     let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
     config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
-    config.viewport = Size { width: Points(1400.0), height: Points(900.0) };
+    // Wide: the status bar has room for the note's text and both of its buttons (Undo, Save as Saved Scope…).
+    config.viewport = Size { width: Points(2000.0), height: Points(900.0) };
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     app.wait(Duration::from_millis(1500)).unwrap();
@@ -159,6 +160,7 @@ fn start(port: u16) -> Headless {
 }
 
 const TEXT: &str = "[view]\nversion = 1\nformat = \"Android logcat\"\n\
+[scope]\nLEVEL.hide = [\"DEBUG\"]\n\
 [filter]\nLEVEL.show = [\"ERROR\"]\nPID.hide = [\"1\"]\n\
 [search]\ntext = \"timeout\"\n\
 [highlights]\nrules = [\"red LEVEL = ERROR\", \"orange timeout\", \"bogus\"]\n\
@@ -201,7 +203,10 @@ fn copies_parts_and_applies_view_settings_with_one_undo() {
     // Applied with Allow control off: one step, a note with Undo.
     let done = c.call(&mut app, "apply_view_settings", json!({ "text": TEXT })).unwrap();
     assert_eq!(done["applied"], true, "{done}");
-    settle(&mut app, 400);
+    settle(&mut app, 1500);
+    // The Scope dropped the DEBUG line (the file was read again under it) and the toast offers to save it.
+    assert!(texts(&app).iter().any(|t| t == "6 lines"), "{:?}", texts(&app));
+    assert!(shows(&app, "toast-action") && said(&app, "Save as Saved Scope…"), "{:?}", texts(&app));
     assert_eq!(app.screen().input_text("id:search"), Ok(Some("timeout")), "{:?}", texts(&app));
     assert!(said(&app, "An agent applied view settings · 2 skipped"), "{:?}", texts(&app));
     let got = c.call(&mut app, "get_view_settings", json!({})).unwrap();
@@ -211,7 +216,8 @@ fn copies_parts_and_applies_view_settings_with_one_undo() {
     assert!(text.contains("hidden = [\"MODULE\"]"), "{text}");
     assert!(text.contains("\"red LEVEL = ERROR\"") && text.contains("\"orange timeout\""), "{text}");
     assert!(!text.contains("bogus") && !text.contains("PID"), "{text}");
-    assert_eq!(got["parts"], json!(["filter", "search", "highlights", "columns"]), "{got}");
+    assert_eq!(got["parts"], json!(["scope", "filter", "search", "highlights", "columns"]), "{got}");
+    assert!(text.to_lowercase().contains("level.hide = [\"debug\"]"), "{text}");
 
     // One part copied from the palette: only that part.
     palette(&mut app, "Copy Filter as View Settings", "view_settings.copy_filter");
@@ -222,21 +228,22 @@ fn copies_parts_and_applies_view_settings_with_one_undo() {
     // The Copy sheet: every non-empty part ticked, a preview; unticking Search leaves it out.
     palette(&mut app, "Copy View Settings", "view_settings.copy");
     assert!(shows(&app, "vs-copy-sheet"), "{:?}", texts(&app));
-    for part in ["filter", "search", "highlights", "columns"] {
+    for part in ["scope", "filter", "search", "highlights", "columns"] {
         assert!(shows(&app, &format!("vs-copy-tick-{part}")), "{part}: {:?}", texts(&app));
     }
-    assert!(!shows(&app, "vs-copy-tick-scope"), "the Scope is not supported yet");
+    assert!(shows(&app, "vs-copy-tick-scope"), "{:?}", texts(&app));
     app.press("id:vs-copy-tick-search").unwrap();
     settle(&mut app, 200);
     app.press("id:vs-copy-go").unwrap();
     settle(&mut app, 300);
     assert!(!shows(&app, "vs-copy-sheet"));
     let clip = app.screen().clipboard().unwrap_or_default().to_string();
-    assert!(clip.contains("[filter]") && clip.contains("[highlights]") && clip.contains("[columns]") && !clip.contains("[search]"), "{clip}");
+    assert!(clip.contains("[scope]") && clip.contains("[filter]") && clip.contains("[highlights]") && clip.contains("[columns]") && !clip.contains("[search]"), "{clip}");
 
     // ⌘Z takes all of it back at once.
     app.press_key("mod+z").unwrap();
-    settle(&mut app, 400);
+    settle(&mut app, 1500);
+    assert!(texts(&app).iter().any(|t| t == "7 lines"), "the DEBUG line is back: {:?}", texts(&app));
     let back = c.call(&mut app, "get_view_settings", json!({})).unwrap();
     assert_eq!(back["parts"], json!([]), "{back}");
     assert_eq!(app.screen().input_text("id:search"), Ok(Some("")));
@@ -264,7 +271,7 @@ fn copies_parts_and_applies_view_settings_with_one_undo() {
     let done = c.call(&mut app, "apply_view_settings", json!({ "text": TEXT })).unwrap();
     assert_eq!(done["applied"], true, "{done}");
     settle(&mut app, 400);
-    for (button, part, other) in [("filter", "Filter", "[columns]"), ("columns", "Columns", "[filter]"), ("highlights", "Highlights", "[columns]")] {
+    for (button, part, other) in [("scope", "Scope", "[columns]"), ("filter", "Filter", "[columns]"), ("columns", "Columns", "[filter]"), ("highlights", "Highlights", "[columns]")] {
         app.press(&format!("id:panel-{button}")).unwrap();
         settle(&mut app, 300);
         app.right_click("id:panel-head").unwrap();
@@ -295,4 +302,21 @@ fn copies_parts_and_applies_view_settings_with_one_undo() {
     settle(&mut app, 400);
     assert!(shows(&app, "vs-paste-sheet"), "{:?}", texts(&app));
     app.press("id:vs-paste-cancel").unwrap();
+
+    // The toast's "Save as Saved Scope…" opens the Scope panel with its name field; a paste saves nothing by itself.
+    // (Two steps back: the apply above, then the paste before it, which took the Scope with it.)
+    for _ in 0..2 {
+        app.press_key("mod+z").unwrap();
+        settle(&mut app, 1500);
+    }
+    assert!(!texts(&app).iter().any(|t| t.starts_with("Scope ·")), "no Scope now: {:?}", texts(&app));
+    let again = c.call(&mut app, "apply_view_settings", json!({ "text": TEXT })).unwrap();
+    assert_eq!(again["applied"], true, "{again}");
+    settle(&mut app, 1500);
+    assert!(shows(&app, "toast-action"), "{:?}", texts(&app));
+    assert!(!shows(&app, "scope-name"), "count {:?} hint {:?} {:?}", app.screen().count("id:scope-name"), app.screen().count("id:scope-hint"), texts(&app));
+    app.press("id:toast-action").unwrap();
+    settle(&mut app, 400);
+    assert!(shows(&app, "scope-name"), "the name field of the Scope panel: {:?}", texts(&app));
+    assert!(!texts(&app).iter().any(|t| t.starts_with("Saved Scopes ·")), "nothing saved yet: {:?}", texts(&app));
 }

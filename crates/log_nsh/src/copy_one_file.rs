@@ -1,5 +1,5 @@
 //! Copy as one file (openspec `row-order`, design D8): every line a Live Log
-//! Space holds, in the order shown, written to one `.log` file with a
+//! Space holds and its Scope keeps, in the order shown, written to one `.log` file with a
 //! companion `.log.sources` that says which Source File each line came from.
 //!
 //! The `.log` holds the text of the lines as they are, one per line, with
@@ -21,8 +21,11 @@
 
 use crate::cmd_ctx::{Ctx, NO_LOG};
 use crate::palette_ui::Command;
+use crate::saved::{SpaceEntry, SpaceKind};
 use crate::space::Space;
 use crate::state::*;
+use log_core::row_set::RowSet;
+use log_core::scope::Scope;
 use nsh_core::prelude::*;
 use serde_json::Value;
 use std::io::{self, BufWriter, Read, Write};
@@ -205,14 +208,33 @@ pub struct Copied {
     pub rows: usize,
 }
 
+/// The rows of `space` the Scope keeps (openspec `main-view-scope`): `None`
+/// when it keeps every one. A Live Log Space also holds the lines a Scope
+/// that narrowed left outside it, until "Drop them now"; a copy leaves them
+/// out, so what it writes is what the Scope keeps and the copy can be read
+/// again under the same Scope without losing a line. Blocking.
+pub fn kept_rows(space: &Space, scope: &Scope) -> Option<RowSet> {
+    if !scope.is_applied() {
+        return None;
+    }
+    let kept = space.with_rows(|rows, idx| scope.kept_rows(idx, rows));
+    (kept.len() < space.len()).then_some(kept)
+}
+
 /// Writes every row of `space`, in the order it has, as `<stem>.log` and
 /// `<stem>.log.sources` in `dir` (made if it is not there). The Filter and
 /// Quick Hide do not count: they are not in `space`'s rows. `done` counts the
 /// rows written, for a progress bar. Blocking: run it off the UI thread.
 pub fn write_copy(space: &Space, dir: &Path, stem: &str, done: &AtomicU64) -> io::Result<Copied> {
+    write_copy_kept(space, None, dir, stem, done)
+}
+
+/// [`write_copy`] of the rows in `kept` only (`None`: every row), in the
+/// order `space` has them.
+pub fn write_copy_kept(space: &Space, kept: Option<&RowSet>, dir: &Path, stem: &str, done: &AtomicU64) -> io::Result<Copied> {
     std::fs::create_dir_all(dir)?;
     let (log, side) = free_paths(dir, stem);
-    match write_files(space, &log, &side, done) {
+    match write_files(space, kept, &log, &side, done) {
         Ok(rows) => Ok(Copied { log, rows }),
         Err(e) => {
             let _ = std::fs::remove_file(&log);
@@ -222,31 +244,55 @@ pub fn write_copy(space: &Space, dir: &Path, stem: &str, done: &AtomicU64) -> io
     }
 }
 
-fn write_files(space: &Space, log: &Path, side: &Path, done: &AtomicU64) -> io::Result<usize> {
-    let n = space.len();
+fn write_files(space: &Space, kept: Option<&RowSet>, log: &Path, side: &Path, done: &AtomicU64) -> io::Result<usize> {
+    let n = kept.map_or(space.len(), RowSet::len);
     let names: Vec<String> = space.files.iter().map(|f| f.name.clone()).collect();
     if names.len() > u16::MAX as usize {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "too many files for one copy"));
     }
     let mut text = BufWriter::new(std::fs::File::create(log)?);
     let mut which: Vec<u16> = Vec::with_capacity(n);
-    for r in 0..n {
+    for i in 0..n {
+        let Some(r) = (match kept {
+            Some(k) => k.get(i),
+            None => Some(i),
+        }) else {
+            break;
+        };
         if let Some(t) = space.line_text(r) {
             text.write_all(t.as_bytes())?;
         }
         text.write_all(b"\n")?;
         which.push(space.at(r).map_or(0, |(f, _)| f as u16));
-        if r % 1024 == 0 {
-            done.store(r as u64, Ordering::Relaxed);
+        if i % 1024 == 0 {
+            done.store(i as u64, Ordering::Relaxed);
         }
     }
     text.flush()?;
     let mut sources = BufWriter::new(std::fs::File::create(side)?);
     write_sources(&mut sources, &names, &which)?;
     sources.flush()?;
-    done.store(n as u64, Ordering::Relaxed);
-    Ok(n)
+    done.store(which.len() as u64, Ordering::Relaxed);
+    Ok(which.len())
 }
+
+/// The new Log Space of the copy `log` takes `scope`, the Scope of the Log
+/// Space it was copied from: lines the copy holds are the lines that Scope
+/// kept, so it is given without reading the copy again. Returns the id of
+/// that Log Space and whether it was read under another Scope meanwhile (the
+/// ★ Saved Scope of its format) and must be read again. `None` while its
+/// entry is not there yet.
+pub fn adopt_scope(entries: &mut [SpaceEntry], log: &Path, scope: &Scope) -> Option<(u64, bool)> {
+    let want = log.file_name()?;
+    let e = entries.iter_mut().find(|e| e.kind == SpaceKind::Static && e.sources.len() == 1 && e.sources[0].local_path().is_some_and(|p| p.file_name() == Some(want)))?;
+    let reread = e.scope.is_applied() && e.scope != *scope;
+    e.scope = scope.clone();
+    Some((e.id, reread))
+}
+
+/// How long the new Log Space of a copy is waited for, to give it the Scope.
+const ADOPT_WAIT: Duration = Duration::from_secs(600);
+const ADOPT_POLL: Duration = Duration::from_millis(250);
 
 /// Copy as one file on the Live Log Space `id`: its held lines are written
 /// off the UI thread, with the progress on the status bar, and the copy
@@ -258,33 +304,68 @@ pub fn copy_as_one_file(w: Ws, id: u64) {
         return;
     };
     let space = shared.space;
-    let total = space.len();
-    if total == 0 {
+    let held = space.len();
+    if held == 0 {
         w.say(format!("{name} holds no lines to copy"));
         return;
     }
+    // Only the lines its Scope keeps are written, and the copy opens with that Scope.
+    let scope = crate::scope_ui::scope_of(w, id);
     let dir = crate::picker::cache_dir().join(COPIES);
     let stem = copy_stem(&name, &chrono::Local::now().format("%Y%m%d-%H%M%S").to_string());
     let done = Arc::new(AtomicU64::new(0));
     let counted = done.clone();
+    // The rows to write, known once the Scope has read the lines held (until then the lines held count).
+    let total = Arc::new(AtomicU64::new(held as u64));
+    let counting = total.clone();
+    let for_copy = scope.clone();
     w.status.set(format!("Copying {name} — 0%"));
     w.root.run(|| {
         spawn(async move {
-            let mut job = blocking(move || write_copy(&space, &dir, &stem, &counted));
+            let mut job = blocking(move || {
+                let kept = kept_rows(&space, &for_copy);
+                counting.store(kept.as_ref().map_or(held, RowSet::len) as u64, Ordering::Relaxed);
+                write_copy_kept(&space, kept.as_ref(), &dir, &stem, &counted)
+            });
             let res = loop {
                 tokio::select! {
                     r = &mut job => break r,
                     _ = timer(PROGRESS_TICK) => {
-                        let pct = done.load(Ordering::Relaxed) * 100 / total as u64;
+                        let pct = done.load(Ordering::Relaxed) * 100 / total.load(Ordering::Relaxed).max(1);
                         w.status.set(format!("Copying {name} — {pct}%"));
                     }
                 }
             };
             w.status.set(String::new());
             match res {
+                Ok(Ok(copied)) if copied.rows == 0 => {
+                    let _ = std::fs::remove_file(&copied.log);
+                    let _ = std::fs::remove_file(companion_path(&copied.log));
+                    w.say(format!("{name} holds no lines its Scope keeps, so there is nothing to copy"));
+                }
                 Ok(Ok(copied)) => {
-                    w.say(format!("Copied {} lines of {name} to {}", copied.rows, crate::picker::tilde(&copied.log)));
+                    let left_out = held.saturating_sub(copied.rows);
+                    let mut said = format!("Copied {} lines of {name} to {}", copied.rows, crate::picker::tilde(&copied.log));
+                    if left_out > 0 {
+                        said += &format!(" · {} held outside its Scope left out", crate::kit::plural(left_out, "line"));
+                    }
+                    w.say(said);
+                    let log = copied.log.clone();
                     w.open_space(vec![copied.log], None);
+                    // The new Log Space opens with the same Scope as this one.
+                    let mut waited = Duration::ZERO;
+                    while waited < ADOPT_WAIT {
+                        timer(ADOPT_POLL).await;
+                        waited += ADOPT_POLL;
+                        let mut spaces = w.spaces.get_untracked();
+                        let Some((new_id, reread)) = adopt_scope(&mut spaces, &log, &scope) else { continue };
+                        w.spaces.set(spaces);
+                        crate::saved::schedule_save(w);
+                        if reread {
+                            w.load_planned(new_id, false, std::rc::Rc::new(|e: &SpaceEntry| Some(e.clone())));
+                        }
+                        break;
+                    }
                 }
                 Ok(Err(e)) => {
                     log::warn!("copy as one file failed: {name}: {}", log_core::fail::describe(&e));
@@ -429,6 +510,75 @@ mod tests {
         // A damaged companion is ignored, not an error.
         std::fs::write(companion_path(&log), b"damaged").unwrap();
         assert!(load_for(&log, 3).is_none());
+    }
+
+    #[test]
+    fn a_copy_writes_only_the_lines_the_scope_keeps() {
+        let d = Dir::new("scoped");
+        // Rows 1, 2 and 5 are `chatty`, with a continuation line under row 2.
+        let text: String = (0..6)
+            .map(|i| {
+                let module = if i == 1 || i == 2 || i == 5 { "chatty" } else { "net" };
+                let more = if i == 2 { "  continuation of m2\n" } else { "" };
+                format!("2026-12-08 10:00:0{i}.000 [INFO] [{module}] m{i}\n{more}")
+            })
+            .collect();
+        let a = d.file("app.log", &text);
+        let space = Space::open("api".into(), &[a], 4, 2).unwrap();
+        assert_eq!(space.len(), 7);
+        let done = AtomicU64::new(0);
+        let out = d.0.join("copies");
+
+        // A Scope that keeps everything: no rows are left out.
+        let mut scope = Scope::default();
+        assert!(kept_rows(&space, &scope).is_none());
+        scope.set_value("module", "chatty", log_core::filter::ValueState::Hide);
+        let kept = kept_rows(&space, &scope).expect("the Scope drops rows");
+        // The continuation line goes with its parent line.
+        assert_eq!(kept.len(), 3);
+
+        let copied = write_copy_kept(&space, Some(&kept), &out, "scoped", &done).unwrap();
+        assert_eq!(copied.rows, 3);
+        assert_eq!(done.load(Ordering::Relaxed), 3);
+        let written = std::fs::read_to_string(&copied.log).unwrap();
+        assert_eq!(written.lines().count(), 3);
+        assert!(written.contains("m0") && written.contains("m3") && written.contains("m4"), "{written}");
+        assert!(!written.contains("chatty") && !written.contains("continuation"), "{written}");
+        // Its companion has one entry for each line written.
+        let again = Space::open("copy".into(), std::slice::from_ref(&copied.log), 4, 2).unwrap();
+        assert_eq!(again.len(), 3);
+        assert!(again.is_merged());
+        // Read again under the same Scope, the copy loses no line.
+        assert!(kept_rows(&again, &scope).is_none());
+    }
+
+    #[test]
+    fn the_copys_log_space_takes_the_scope_of_the_one_it_came_from() {
+        use crate::saved::{SourceSpec, ViewState};
+        let entry = |id: u64, path: &str| {
+            let mut e = SpaceEntry::new(id, format!("s{id}"), SpaceKind::Static, ViewState::default());
+            e.sources = vec![SourceSpec::of_path(Path::new(path))];
+            e
+        };
+        let mut scope = Scope::default();
+        scope.set_value("module", "chatty", log_core::filter::ValueState::Hide);
+        let mut entries = vec![entry(1, "/x/other.log"), entry(2, "/data/copies/api-20261218-101500.log")];
+        // Its entry is found by the copy's file name; the other one is left alone.
+        assert_eq!(adopt_scope(&mut entries, Path::new("/data/copies/api-20261218-101500.log"), &scope), Some((2, false)));
+        assert_eq!(entries[1].scope, scope);
+        assert!(entries[0].scope.is_empty());
+        // A copy read under another Scope in the meantime (a ★ Saved Scope) is read again.
+        let mut star = Scope::default();
+        star.set_value("module", "net", log_core::filter::ValueState::Hide);
+        entries[1].scope = star;
+        assert_eq!(adopt_scope(&mut entries, Path::new("/data/copies/api-20261218-101500.log"), &scope), Some((2, true)));
+        assert_eq!(entries[1].scope, scope);
+        // No entry yet: nothing is given.
+        assert_eq!(adopt_scope(&mut entries, Path::new("/data/copies/new.log"), &scope), None);
+        // A Live Log Space with a source of that name is not the copy.
+        let mut live = entry(3, "/data/copies/live.log");
+        live.kind = SpaceKind::Live;
+        assert_eq!(adopt_scope(&mut [live], Path::new("/data/copies/live.log"), &scope), None);
     }
 
     #[test]

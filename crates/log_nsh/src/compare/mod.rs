@@ -292,6 +292,8 @@ struct Input {
     filter: FilterState,
     from: String,
     to: String,
+    /// The Scope of its Log Space: a Live one holds lines a narrowing left outside it, which Compare does not read.
+    scope: log_core::scope::Scope,
     keyword: StartKeyword,
     run: usize,
     id: u64,
@@ -310,7 +312,8 @@ pub fn filter_of(w: Ws, id: u64) -> (FilterState, String, String) {
 fn input(w: Ws, side: &CompareSide, space: Arc<Space>) -> Input {
     let (filter, from, to) = filter_of(w, side.space);
     let (kind, name) = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == side.space).map(|e| (e.kind, e.name.clone()))).unwrap_or((SpaceKind::Static, String::new()));
-    Input { space, kind, name, filter, from, to, keyword: side.keyword.clone(), run: side.run, id: side.space }
+    let scope = crate::scope_ui::scope_of(w, side.space);
+    Input { space, kind, name, filter, from, to, scope, keyword: side.keyword.clone(), run: side.run, id: side.space }
 }
 
 /// Works a side out: its Runs, the one chosen, its lines that pass the Filter.
@@ -325,6 +328,12 @@ fn work(i: &Input, stop: &AtomicBool) -> Result<Option<Built>, String> {
         return Err(format!("{} has no Run #{} for \"{}\": it has {}", i.name, i.run + 1, i.keyword.text, crate::kit::plural(runs.len(), "Run")));
     };
     let Some(pass) = build::passing(&i.space, &i.filter, &i.from, &i.to, stop) else { return Ok(None) };
+    // Only kept lines that also pass the Filter: the lines held outside the Scope are left out.
+    let pass = match (pass, crate::copy_one_file::kept_rows(&i.space, &i.scope)) {
+        (Some(a), Some(b)) => Some(a.intersect(&b)),
+        (a, None) => a,
+        (None, b) => b,
+    };
     let (side, rows) = build::side_of(&i.space, &run.info, pass.as_ref());
     Ok(Some(Built {
         side,

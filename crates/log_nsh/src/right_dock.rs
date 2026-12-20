@@ -5,6 +5,7 @@ use crate::state::*;
 use nsh_core::prelude::*;
 use crate::filter_hl::{Rule, RuleKind, rule_colors, time_ok};
 use log_core::filter::ValueState;
+use log_core::highlight::MESSAGE_COLUMN;
 use nsh_core::element::input;
 use nsh_core::keymap::When;
 use nsh_core::{DragEvent, DragValue};
@@ -114,6 +115,7 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                 }
                 list.child(fixed("MESSAGE", "always shown", "col-message")).child(untracked(|| detected_columns(w, fmt))).on_context_menu(move |_: &ContextMenuEvent| crate::view_share::panel_menu(w, log_core::view_settings::Part::Columns))
             }
+            Panel::Scope => untracked(|| scope_panel(w)).on_context_menu(move |_: &ContextMenuEvent| crate::view_share::panel_menu(w, log_core::view_settings::Part::Scope)),
             Panel::Filter => untracked(|| filter(w, merged)).on_context_menu(move |_: &ContextMenuEvent| crate::view_share::panel_menu(w, log_core::view_settings::Part::Filter)),
         });
         // The footer, in line with the status bar: a button per panel (pressing the
@@ -272,6 +274,264 @@ fn value_color(state: ValueState) -> u32 {
     if state == ValueState::Hide { pal::MUTED.get() } else { pal::FG.get() }
 }
 
+/// The Scope panel: which lines are kept. The conditions it has (a value or
+/// a text, shown or hidden), the hint of what a change does to this Log
+/// Space's sources, "Show all lines", "Clear all" and, while lines held lie
+/// outside it, "Drop them now". Conditions are set from a cell's Line Menu,
+/// the Selection Menu, the Sources ticks, or the text box here.
+fn scope_panel(w: Ws) -> View {
+    let typed = signal(String::new());
+    let id_of = move || w.view_key().map(|(id, _)| id);
+    let off = move || id_of().is_some_and(|id| crate::scope_ui::scope_tracked(w, id).off);
+    let summary = move || SharedString::from(if off() { "off" } else { "" });
+    let actions = dynamic(move || {
+        let Some(id) = id_of() else { return view() };
+        let scope = crate::scope_ui::scope_tracked(w, id);
+        let mut row = view().flex_row().items_center();
+        if !scope.is_empty() && !scope.off {
+            row = row.child(link("Show all lines", "scope-show-all".to_string(), move || {
+                crate::scope_ui::show_all_lines(w, id);
+            }));
+        }
+        if !scope.is_empty() {
+            row = row.child(link("Clear all", "scope-clear-all".to_string(), move || {
+                crate::scope_ui::clear_all(w, id);
+            }));
+        }
+        row
+    });
+    let hint = dynamic(move || {
+        let text = id_of().map(|id| crate::scope_ui::hint(w, id)).unwrap_or_default();
+        ui(text).mx(px(sp::XL)).my(px(sp::SM)).text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())).test_id("scope-hint")
+    });
+    // The conditions, one row each: its checkbox steps Show → Hide → Off, the text says which column and value.
+    let rows = dynamic(move || {
+        let Some(id) = id_of() else { return view() };
+        let scope = crate::scope_ui::scope_tracked(w, id);
+        let cols = w.fh.columns.get();
+        let name_of = |key: &str| if key == "source" { "SOURCE".to_string() } else { cols.iter().find(|c| c.key == key).map_or_else(|| key.to_uppercase(), |c| c.name.clone()) };
+        let mut list = view();
+        for c in &scope.columns {
+            let key = c.condition.column.clone();
+            let name = name_of(&key);
+            let items = c.condition.values.iter().map(|v| (v.clone(), ValueState::Show, false))
+                .chain(c.hidden.iter().map(|v| (v.clone(), ValueState::Hide, false)))
+                .chain(c.condition.custom.iter().map(|v| (v.clone(), ValueState::Show, true)))
+                .chain(c.hidden_custom.iter().map(|v| (v.clone(), ValueState::Hide, true)));
+            for (value, state, custom) in items {
+                let k = key.clone();
+                let v = value.clone();
+                let label = if custom { format!("{name} contains {value}") } else { format!("{name}  {value}") };
+                list = list.child(
+                    row_btn()
+                        .h(px(size::ROW_H))
+                        .gap(px(sp::MD))
+                        .pl(px(NAME_X - sp::SM))
+                        .pr(px(sp::MD))
+                        .mx(px(sp::SM))
+                        .rounded(px(radius::MD))
+                        .test_id(&format!("scope-{key}-{value}"))
+                        .on_press(move || {
+                            let (k, v) = (k.clone(), v.clone());
+                            crate::scope_ui::change(w, id, move |s| if custom { s.cycle_custom(&k, &v) } else { s.cycle_value(&k, &v) }, |_| "Changed the Scope".to_string());
+                        })
+                        .child(value_checkbox(state))
+                        .child(mono(label).flex_1().truncate().text_color(rgb(value_color(state)))),
+                );
+            }
+        }
+        list
+    });
+    // "Drop them now" while lines held lie outside the Scope.
+    let drop = dynamic(move || {
+        let _ = w.file.get();
+        let Some(id) = id_of() else { return view() };
+        match crate::scope_ui::chip(w, id).and_then(|c| c.drop) {
+            Some(n) => link(format!("Drop {} held outside now", crate::prefs::grouped(n)), "scope-drop".to_string(), move || {
+                crate::scope_ui::drop_outside(w, id);
+            })
+            .mx(px(sp::SM)),
+            None => view(),
+        }
+    });
+    let add = {
+        let add = move || {
+            let text = typed.get_untracked();
+            if let Some(id) = id_of() {
+                if !text.trim().is_empty() && crate::scope_ui::hide_text(w, id, text.trim()) {
+                    typed.set(String::new());
+                }
+            }
+        };
+        input()
+            .h(px(size::BTN_SM))
+            .mx(px(sp::XL))
+            .px(px(sp::SM))
+            .rounded(px(radius::MD))
+            .border_1()
+            .border_color(rgb(pal::LINE.get()))
+            .bg(rgb(pal::BG.get()))
+            .font_family(crate::kit::mono_family())
+            .text_size(px(font::SM))
+            .placeholder("Hide lines containing… (Enter)")
+            .value(typed)
+            .on_change(move |s: &str| typed.set(s.to_string()))
+            .on_submit(move |_: &str| add())
+            .test_id("scope-add-text")
+    };
+    // Saved Scopes: a button that opens the menu, and the name field that "Save current Scope…" and "Rename…" open.
+    let naming = w.share.scope_naming;
+    let saved_button = dynamic(move || {
+        let Some(id) = id_of() else { return view() };
+        let n = crate::scope_ui::saved_list(w, id).len();
+        row_btn()
+            .h(px(size::ROW_H))
+            .px(px(sp::XL))
+            .gap(px(sp::SM))
+            .label("Save the conditions under a name, and apply them in another Log Space of this format")
+            .test_id("scope-saved")
+            .on_press(move || saved_scopes_menu(w, id, naming))
+            .child(ui(if n == 0 { "Saved Scopes".to_string() } else { format!("Saved Scopes · {n}") }).text_size(px(font::MONO)).text_color(rgb(pal::ACCENT.get())))
+            .child(icon(ic::CHEV_DOWN, size::ICON_XS).text_color(rgb(pal::ACCENT.get())))
+    });
+    let name_field = dynamic(move || {
+        let Some(target) = naming.get() else { return view() };
+        let name = signal(match target {
+            Some(sid) => crate::saved_scope_store::with(|s| s.get(sid).map(|x| x.name.clone())).unwrap_or_default(),
+            None => String::new(),
+        });
+        let submit = move || {
+            let Some(id) = id_of() else { return };
+            let text = name.get_untracked();
+            let done = match target {
+                Some(sid) => crate::scope_ui::rename_saved(w, sid, &text),
+                None => crate::scope_ui::save_current(w, id, &text),
+            };
+            match done {
+                Ok(()) => naming.set(None),
+                Err(e) => w.say(e.to_string()),
+            }
+        };
+        view().child(input()
+            .h(px(size::BTN_SM))
+            .mx(px(sp::XL))
+            .mb(px(sp::SM))
+            .px(px(sp::SM))
+            .rounded(px(radius::MD))
+            .border_1()
+            .border_color(rgb(pal::ACCENT_RING.get()))
+            .bg(rgb(pal::BG.get()))
+            .font_family(crate::kit::mono_family())
+            .text_size(px(font::SM))
+            .placeholder(if target.is_some() { "New name (Enter)" } else { "Name of the Saved Scope (Enter)" })
+            .value(name)
+            .on_change(move |s: &str| name.set(s.to_string()))
+            .on_submit(move |_: &str| submit())
+            .test_id("scope-name")
+            )
+    });
+    // Each column of the Log Format with the values the lines kept have (most frequent first): a press steps one through Show → Hide → Off.
+    let open_cols = signal(Vec::<String>::new());
+    let columns = dynamic(move || {
+        let Some(id) = id_of() else { return view() };
+        let cols = w.fh.columns.get();
+        let scope = crate::scope_ui::scope_tracked(w, id);
+        let mut list = view().mt(px(sp::SM));
+        for c in cols.into_iter().filter(|c| !c.overflow && !c.values.is_empty() && c.key != "source") {
+            let key = c.key.clone();
+            let open = open_cols.with(|o| o.contains(&key));
+            let k = key.clone();
+            let mut island = view().mx(px(sp::LG)).mt(px(sp::XS)).rounded(px(radius::MD)).border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).overflow_hidden().test_id(&format!("sisland-{key}")).child(
+                view()
+                    .h(px(size::ROW_H))
+                    .flex_row()
+                    .items_center()
+                    .gap(px(sp::SM))
+                    .pl(px(sp::MD))
+                    .cursor_pointer()
+                    .hover_bg()
+                    .test_id(&format!("scol-{key}"))
+                    .on_press(move || {
+                        open_cols.update(|o| match o.iter().position(|x| *x == k) {
+                            Some(i) => {
+                                o.remove(i);
+                            }
+                            None => o.push(k.clone()),
+                        })
+                    })
+                    .child(icon(if open { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_XS).text_color(rgb(pal::MUTED.get())))
+                    .child(mono(c.name.clone()).flex_1().truncate().text_color(rgb(pal::FG.get()))),
+            );
+            if open {
+                let mut values = scroll().max_h(px(COLUMN_VALUES_MAX_H)).test_id(&format!("slist-{key}"));
+                let mut inner = view().px(px(sp::SM)).pb(px(sp::XS));
+                for (display, folded, _) in c.values.iter().take(200) {
+                    let state = scope.column(&key).map_or(ValueState::Off, |cf| cf.value_state(folded));
+                    let (k, d) = (key.clone(), display.clone());
+                    inner = inner.child(
+                        row_btn()
+                            .h(px(size::BTN_SM))
+                            .gap(px(sp::SM))
+                            .px(px(sp::XS))
+                            .rounded(px(radius::MD))
+                            .test_id(&format!("sval-{key}-{folded}"))
+                            .on_press(move || {
+                                let (k, d) = (k.clone(), d.clone());
+                                crate::scope_ui::change(w, id, move |s| s.cycle_value(&k, &d), |_| "Changed the Scope".to_string());
+                            })
+                            .child(value_checkbox(state))
+                            .child(mono(display.clone()).flex_1().truncate().text_color(rgb(value_color(state)))),
+                    );
+                }
+                values = values.child(inner);
+                island = island.child(values);
+            }
+            list = list.child(island);
+        }
+        list
+    });
+    view()
+        .child(head("Scope", summary, Some(view().flex_row().items_center().child(actions))))
+        .child(ui("which lines are kept").mx(px(sp::XL)).mt(px(sp::XS)).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())))
+        .child(hint)
+        .child(add)
+        .child(drop)
+        .child(saved_button)
+        .child(name_field)
+        .child(rows)
+        .child(columns)
+}
+
+/// The Saved Scopes menu of Log Space `id`: save the current Scope, then each one of the format with its own submenu.
+fn saved_scopes_menu(w: Ws, id: u64, naming: Signal<Option<Option<crate::saved_scope_store::ScopeId>>>) {
+    use nsh_core::element::desktop::{MenuItem, popup_menu};
+    let mut items = vec![MenuItem::new("Save current Scope…").on_select(move || naming.set(Some(None)))];
+    let list = crate::scope_ui::saved_list(w, id);
+    if !list.is_empty() {
+        items.push(MenuItem::separator());
+    }
+    for (sid, name, star, now) in list {
+        let label = format!("{name}{}{}", if star { "  ★" } else { "" }, if now { "  ✓" } else { "" });
+        let sub = vec![
+            MenuItem::new("Apply").on_select(move || {
+                crate::scope_ui::apply_saved(w, id, sid);
+            }),
+            MenuItem::new("Overwrite with the current Scope").on_select(move || {
+                crate::scope_ui::overwrite_saved(w, id, sid);
+            }),
+            MenuItem::new("Rename…").on_select(move || naming.set(Some(Some(sid)))),
+            MenuItem::new(if star { "Remove default" } else { "Make default" }).on_select(move || {
+                crate::scope_ui::set_default_saved(w, sid, !star);
+            }),
+            MenuItem::new("Delete").on_select(move || {
+                crate::scope_ui::delete_saved(w, sid);
+            }),
+        ];
+        items.push(MenuItem::submenu(label, sub));
+    }
+    let _ = popup_menu(items);
+}
+
 /// The Filter panel: the Time Range, a row per column, "+ Filter by column".
 /// No counts: how many lines pass is read in the Focus Tab's Find bar.
 fn filter(w: Ws, merged: Memo<bool>) -> View {
@@ -329,6 +589,8 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
     });
     view()
         .child(head(Panel::Filter.label(), summary, Some(view().flex_row().items_center().child(clear_all).child(pause))))
+        // What the Filter does and does not: only the Focus below (the Scope decides which lines are kept).
+        .child(ui(crate::scope_ui::FILTER_HINT).mx(px(sp::XL)).mt(px(sp::SM)).text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())).test_id("filter-hint"))
         .child(
             view()
                 .mt(px(sp::XS))
@@ -379,7 +641,8 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
                 let shown = fh.shown.get();
                 let mut menu = view().mx(px(sp::LG)).mb(px(sp::MD)).py(px(sp::XS)).rounded(px(radius::MD)).border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).test_id("filter-pick");
                 let cols: Vec<_> = fh.columns.get().into_iter().filter(|c| !shown.contains(&c.key)).collect();
-                if cols.is_empty() {
+                let message_left = !shown.iter().any(|k| k == MESSAGE_COLUMN);
+                if cols.is_empty() && !message_left {
                     return view();
                 }
                 for c in cols {
@@ -409,6 +672,26 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
                         });
                     }
                     menu = menu.child(item);
+                }
+                // Message, last: a card with no values to list, only texts typed by hand (contains, any case).
+                if message_left {
+                    menu = menu.child(
+                        view()
+                            .h(px(size::BTN))
+                            .flex_row()
+                            .items_center()
+                            .gap(px(sp::MD))
+                            .px(px(sp::LG))
+                            .cursor_pointer()
+                            .hover_bg()
+                            .label("Lines whose message contains a text you type")
+                            .test_id(&format!("fpick-{MESSAGE_COLUMN}"))
+                            .on_press(move || {
+                                fh.show_message_card();
+                                fh.adding.set(false);
+                            })
+                            .child(mono("Message").flex_1().text_color(rgb(pal::FG.get()))),
+                    );
                 }
                 menu
             })
@@ -529,6 +812,8 @@ fn expanded(w: Ws, key: String) -> View {
     };
     let add2 = add.clone();
     let focused = signal(false);
+    // The Message card lists no values: its field only takes the texts to contain.
+    let is_message = key == MESSAGE_COLUMN;
     view()
         .child(
             view()
@@ -547,8 +832,8 @@ fn expanded(w: Ws, key: String) -> View {
                         .bg(rgb(pal::BG.get()))
                         .font_family(crate::kit::mono_family())
                         .text_size(px(font::SM))
-                        .placeholder("Find or add value…")
-                        .label("Find or add a value")
+                        .placeholder(if is_message { "Lines containing… (Enter)" } else { "Find or add value…" })
+                        .label(if is_message { "Add a text the message contains" } else { "Find or add a value" })
                         .value(q)
                         .on_change(move |s: &str| {
                             q.set(s.to_string());

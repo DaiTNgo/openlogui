@@ -76,6 +76,17 @@ impl<'a> LineFacts<'a> {
         self.fields.iter().chain(extra).find(|(k, _)| *k == key).map(|(_, v)| *v)
     }
 
+    /// The value of the line in the column `key` as a Scope reads it (the
+    /// line is a Parent Line), `message` being the line's message when the
+    /// reader has it. `None` when the line has no value there.
+    pub(crate) fn column_value(&self, key: &str, message: Option<&'a str>) -> Option<&'a str> {
+        match ColumnKey::parse(key) {
+            Some(ColumnKey::Message) => message.filter(|m| !m.is_empty()),
+            Some(k) => self.value(&Source::Key(k), true),
+            None => self.value(&Source::Field(FieldKey::new(key)), true),
+        }
+    }
+
     fn value(&self, source: &Source, as_parent: bool) -> Option<&'a str> {
         let v = match source {
             Source::Key(k) if k.of_file() => return k.file_value(self.source),
