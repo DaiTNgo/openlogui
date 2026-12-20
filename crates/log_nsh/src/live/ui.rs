@@ -8,6 +8,7 @@ use super::{FileInfo, Info};
 use crate::actions::{Item, Target};
 use crate::device::Follow;
 use crate::kit::*;
+use crate::tokens::c;
 use crate::os_words::shown_device_here;
 use crate::state::*;
 use nsh_core::element::desktop::{popup_menu, MenuItem};
@@ -84,17 +85,17 @@ fn paused_of(w: Ws) -> Memo<Option<bool>> {
 fn strip(text_: String, glyph: &'static str, amber: bool, id: &str, acts: Vec<View>) -> View {
     let (bg, bc, fg, ic) = if amber {
         (
-            pal::WARN_SOFT.get(),
-            pal::WARN_EDGE.get(),
-            pal::WARN_TEXT.get(),
-            pal::WARN_DOT.get(),
+            c!(WARN_SOFT),
+            c!(WARN_EDGE),
+            c!(WARN_TEXT),
+            c!(WARN_DOT),
         )
     } else {
         (
-            pal::ACCENT_WASH.get(),
-            pal::ACCENT_WASH_EDGE.get(),
-            pal::FG2.get(),
-            pal::ACCENT.get(),
+            c!(ACCENT_WASH),
+            c!(ACCENT_WASH_EDGE),
+            c!(FG2),
+            c!(ACCENT),
         )
     };
     let mut v = view()
@@ -135,14 +136,14 @@ fn act(label: impl Into<SharedString>, id: &str, primary: bool, go: impl Fn() + 
         .rounded_md()
         .border_1()
         .border_color(rgb(if primary {
-            pal::ACCENT.get()
+            c!(ACCENT)
         } else {
-            pal::SEP.get()
+            c!(SEP)
         }))
         .bg(rgb(if primary {
-            pal::ACCENT.get()
+            c!(ACCENT)
         } else {
-            pal::BG.get()
+            c!(BG)
         }))
         .cursor_pointer()
         .test_id(id)
@@ -151,9 +152,9 @@ fn act(label: impl Into<SharedString>, id: &str, primary: bool, go: impl Fn() + 
             ui(label.into())
                 .text_xs()
                 .text_color(rgb(if primary {
-                    pal::BG.get()
+                    c!(BG)
                 } else {
-                    pal::FG.get()
+                    c!(FG)
                 })),
         )
 }
@@ -404,7 +405,7 @@ pub fn status_chips(w: Ws) -> View {
                 .child(
                     ui(text_)
                         .text_xs()
-                        .text_color(rgb(pal::FG2.get()))
+                        .text_color(rgb(c!(FG2)))
                         .test_id("live-state"),
                 )
         }))
@@ -458,12 +459,12 @@ pub fn follow_chip(w: Ws) -> View {
                 .px_1p5()
                 .py(px(1.0))
                 .rounded_md()
-                .bg(rgb(pal::OK_SOFT.get()))
+                .bg(rgb(c!(OK_SOFT)))
                 .test_id("live-following")
                 .child(
                     ui("Following")
                         .text_xs()
-                        .text_color(rgb(pal::OK_TEXT.get())),
+                        .text_color(rgb(c!(OK_TEXT))),
                 )
         } else {
             row_btn()
@@ -480,7 +481,7 @@ pub fn follow_chip(w: Ws) -> View {
                         "Follow ↓".to_string()
                     })
                     .text_xs()
-                    .text_color(rgb(pal::ACCENT.get())),
+                    .text_color(rgb(c!(ACCENT))),
                 )
         };
         view().flex_row().items_center().child(vsep()).child(chip)
@@ -505,12 +506,12 @@ pub fn state_text(info: &Info) -> (String, u32) {
                     .join(", ")
             ),
         };
-        return (text, pal::WARN_DOT.get());
+        return (text, c!(WARN_DOT));
     }
     if info.paused.is_some() {
         return (
             format!("Paused · {} waiting", grouped(info.waiting)),
-            pal::WARN_DOT.get(),
+            c!(WARN_DOT),
         );
     }
     let total = info.files.len();
@@ -521,7 +522,7 @@ pub fn state_text(info: &Info) -> (String, u32) {
             .first()
             .map(|f| f.status.clone())
             .unwrap_or_default();
-        return (s, pal::GHOST.get());
+        return (s, c!(GHOST));
     }
     // The Devices the files are on, as shown (this computer's files are one
     // of them, under its own word: "This Mac"): their names up to two, else how many.
@@ -532,7 +533,7 @@ pub fn state_text(info: &Info) -> (String, u32) {
         .collect();
     (
         crate::live_sources::live_text(&devices, live, total),
-        pal::OK_DOT.get(),
+        c!(OK_DOT),
     )
 }
 
@@ -949,12 +950,12 @@ pub fn sign_in_overlay(w: Ws) -> impl IntoElement {
                 ui(format!("Connect to {name}"))
                     .text_sm()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(pal::FG.get())),
+                    .text_color(rgb(c!(FG))),
             )
             .child(
                 ui("This Log Space reads a file on this Device and cannot until you sign in.")
                     .text_xs()
-                    .text_color(rgb(pal::MUTED.get())),
+                    .text_color(rgb(c!(MUTED))),
             )
             .child(crate::devices::tab::sign_in(w, name))
             .child(view().flex_row().child(spacer()).child(cancel));
@@ -973,7 +974,7 @@ pub fn sign_in_overlay(w: Ws) -> impl IntoElement {
                     .left(px(0.0))
                     .right(px(0.0))
                     .bottom(px(0.0))
-                    .bg(rgba(pal::BACKDROP.get()))
+                    .bg(rgba(c!(BACKDROP)))
                     .test_id("live-sign-in-backdrop"),
             )
             .child(card)

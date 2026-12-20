@@ -4,7 +4,7 @@
 use crate::file::{Cell, ParsedRow};
 use std::borrow::Cow;
 use crate::kit::*;
-use crate::proto::c;
+use crate::tokens::c;
 use crate::search::{Compiled, Finds, painted_marked, painted_message};
 use crate::marks::CellAt;
 use nsh_core::{TouchEvent, TouchPhase};
@@ -799,9 +799,9 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
         .h(px(look.row_h))
         .flex_row()
         .items_center()
+        .bg(rgb(if selected { c!(SELECTED) } else { c!(BG) }))
         .hover(move |s| s.bg(rgb(pal::hovered(if selected { c!(SELECTED) } else { c!(BG) }))))
         .child(lead);
-    let mut row = crate::proto::row_bg(row, selected);
     for c in layout {
         row = row.child(match c {
             // A Device with a Clock Offset: the time moved by it, the offset beside it (not a stretch of the stored line).
@@ -917,7 +917,7 @@ pub(crate) fn value_color(v: &str) -> u32 {
     if v.is_empty() || log_core::value_color::is_plain_value(v) {
         return c!(FG2);
     }
-    log_core::value_color::value_rgb(v, pal::tone(), &LEVEL_HUES)
+    log_core::value_color::value_rgb(v, if crate::tokens::is_dark() { log_core::palette::Tone::Dark } else { log_core::palette::Tone::Light }, &LEVEL_HUES)
 }
 
 /// Hues a Value Color keeps away from (30° each side): the red of errors
@@ -1269,6 +1269,8 @@ impl ListKind {
 pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl IntoElement {
     let Ws { file, fp, .. } = w;
     let main = kind == ListKind::Main;
+    // Rows keep `ParsedRow.level_color` as a u32 read once (`c!`, the snapshot). The Cache is dropped on a Theme
+    // change: the window root's `dynamic` reads `tokens()`, so it rebuilds `row_list`, which makes a new Cache.
     let cache = Arc::new(Mutex::new(Cache::default()));
     // The memos every row reads (`ListMemos`, `RowMemos`), and the Time Gap's setting.
     let list_memos = ListMemos::new(w, kind.search_on());

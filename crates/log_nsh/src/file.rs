@@ -10,8 +10,7 @@ use std::io;
 use std::ops::Range;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
-use crate::kit::pal;
-use crate::proto::c;
+use crate::tokens::c;
 
 /// A colored stretch of a row: byte offsets in the row's text, `0xRRGGBB`.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -8,6 +8,7 @@ use super::logcat_advanced_ui::{self as adv_ui, AdvState, Reads};
 use crate::device::{AdbHost, Device, Follow, Kind, LogcatSpec, Store};
 use crate::devices::Conn;
 use crate::kit::*;
+use crate::tokens::c;
 use crate::state::*;
 use log_core::adb::advanced::LogcatAdvanced;
 use log_core::adb::{DeviceState, Found};
@@ -260,15 +261,15 @@ fn part_of(w: Ws, on: &AdbHost) -> View {
     if !matches!(found, Some(Ok(_))) && saved.is_empty() {
         // No server and nothing saved: the part says why only once adb was looked for.
         return match found {
-            Some(Err(e)) => view().child(crate::picker_ui::head(title)).child(line(e, pal::HINT.get(), "pk-android-none")),
+            Some(Err(e)) => view().child(crate::picker_ui::head(title)).child(line(e, c!(HINT), "pk-android-none")),
             _ => view(),
         };
     }
     let mut v = view().test_id(&tid).child(crate::picker_ui::head(title));
     if let Some(Err(e)) = &found {
-        v = v.child(line(e.clone(), pal::HINT.get(), "pk-android-none"));
+        v = v.child(line(e.clone(), c!(HINT), "pk-android-none"));
     } else if list.is_empty() {
-        v = v.child(line("adb sees no device. Plug one in with USB debugging on, or pair one over Wi-Fi.".into(), pal::HINT.get(), "pk-android-empty"));
+        v = v.child(line("adb sees no device. Plug one in with USB debugging on, or pair one over Wi-Fi.".into(), c!(HINT), "pk-android-empty"));
     }
     for f in list {
         v = v.child(row(w, f, &saved, on));
@@ -288,9 +289,9 @@ fn part_of(w: Ws, on: &AdbHost) -> View {
                 .h(px(size::FIELD_H))
                 .opacity(alpha::DIM)
                 .test_id(&format!("pk-android-saved-{}", d.name))
-                .child(icon(crate::devices::dock::kind_icon(Kind::Adb), size::ICON).text_color(rgb(pal::HINT.get())))
-                .child(mono(d.name.clone()).text_xs().text_color(rgb(pal::FG.get())))
-                .child(ui("not plugged in").text_xs().text_color(rgb(pal::FAINT.get()))),
+                .child(icon(crate::devices::dock::kind_icon(Kind::Adb), size::ICON).text_color(rgb(c!(HINT))))
+                .child(mono(d.name.clone()).text_xs().text_color(rgb(c!(FG))))
+                .child(ui("not plugged in").text_xs().text_color(rgb(c!(FAINT)))),
         );
     }
     v
@@ -329,9 +330,9 @@ fn kernel_tick(w: Ws, serial: &str) -> View {
         })
         .child(dynamic({
             let s = serial.to_string();
-            move || checkbox(a.kernel.with(|k| k.contains(&s)), size::ICON, pal::ACCENT.get(), ic::CHECK)
+            move || checkbox(a.kernel.with(|k| k.contains(&s)), size::ICON, c!(ACCENT), ic::CHECK)
         }))
-        .child(mono("kernel").text_xs().text_color(rgb(pal::FG2.get())))
+        .child(mono("kernel").text_xs().text_color(rgb(c!(FG2))))
 }
 
 /// One device adb sees: model, how it is reached, its state, the App, Follow logcat.
@@ -358,8 +359,8 @@ fn row(w: Ws, f: Found, saved: &[Device], on: &AdbHost) -> View {
             .px_1p5()
             .rounded_md()
             .border_1()
-            .border_color(rgb(pal::LINE.get()))
-            .bg(rgb(pal::BG.get()))
+            .border_color(rgb(c!(LINE)))
+            .bg(rgb(c!(BG)))
             .font_family(crate::kit::mono_family())
             .text_xs()
             .placeholder("Every app")
@@ -427,10 +428,10 @@ fn row(w: Ws, f: Found, saved: &[Device], on: &AdbHost) -> View {
         let (steps, error) = w.dev.rt_with(&n, |rt| (rt.steps.clone(), rt.error.clone()));
         let mut col = view().px_3p5().pb_1().gap_0p5().test_id(&format!("pk-android-steps-{n}"));
         if let Some(last) = steps.last() {
-            col = col.child(mono(last.clone()).text_xs().text_color(rgb(pal::HINT.get())));
+            col = col.child(mono(last.clone()).text_xs().text_color(rgb(c!(HINT))));
         }
         if !error.is_empty() {
-            col = col.child(mono(error).text_xs().text_color(rgb(pal::ERROR.get())));
+            col = col.child(mono(error).text_xs().text_color(rgb(c!(ERROR))));
         }
         col
     });
@@ -443,9 +444,9 @@ fn row(w: Ws, f: Found, saved: &[Device], on: &AdbHost) -> View {
                 .px_3p5()
                 .h(px(size::FIELD_H))
                 .test_id(&format!("pk-android-{serial}"))
-                .child(icon(crate::devices::dock::kind_icon(Kind::Adb), size::ICON).text_color(rgb(pal::HINT.get())))
-                .child(ui(f.display_model()).text_xs().text_color(rgb(pal::FG.get())))
-                .child(mono(state).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(pal::FAINT.get())))
+                .child(icon(crate::devices::dock::kind_icon(Kind::Adb), size::ICON).text_color(rgb(c!(HINT))))
+                .child(ui(f.display_model()).text_xs().text_color(rgb(c!(FG))))
+                .child(mono(state).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(c!(FAINT))))
                 .child(field)
                 .child(kernel_tick(w, &serial))
                 .child(follow),
