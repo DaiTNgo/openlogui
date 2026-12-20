@@ -1,3 +1,7 @@
+//! Inspector — the Inspector group of the Bottom View (Inspector, Time band).
+//! Belongs here: the Inspector panel for the selected line, the Pretty view of a value, the Time band (Δt between lines).
+//! Not here: the Bottom View's layout and drag → `bottom/`; the status bar Δt → `view/`; duration arithmetic → `log_core` (`time_delta.rs` is not yet split, R12: its arithmetic and status-bar part still sit here).
+//!
 //! The Inspector: the current line exactly as stored, in full, with its
 //! block (its Parent Line and every Continuation Line of it; the current
 //! line's row tinted when there are two or more). It sits where `panels`
@@ -8,6 +12,9 @@
 //! copies the lines only. Pretty (`pretty`) lays out the JSON of a line one
 //! key a row; it only shows it so: a copy, a Marker and a Match still count
 //! in bytes of the stored lines.
+
+pub(crate) mod pretty;
+pub(crate) mod time_band;
 
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
