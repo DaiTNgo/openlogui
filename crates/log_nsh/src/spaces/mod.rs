@@ -1,0 +1,14 @@
+//! Spaces — Log Spaces as the user manages them (Log Space, tab, Static Log Space, Row Order, Warm Tab Budget).
+//! Belongs here: open, show, close, remove, rename a Log Space; its tab and the tab bar; the Log Spaces list kept between runs; the merged timeline of a Static Log Space; Row Order and Rotation Chain direction; Warm Tab Budget; the words of a tab whose file is not there yet; Log Space commands.
+//! Not here: reading a file or the Open picker → `files/`; the rows drawn → `view/`; a Live Log Space's held lines → `live/`; Devices → `devices/`.
+//!
+pub(crate) mod entry;
+pub(crate) mod tab_bar;
+pub(crate) mod ask;
+pub(crate) mod cleanup;
+pub mod row_order;
+pub(crate) mod warm;
+pub mod waiting;
+pub(crate) mod cmds;
+pub mod timeline;
+pub(crate) mod actions;

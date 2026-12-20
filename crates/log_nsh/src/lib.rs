@@ -95,16 +95,16 @@ pub use kit::themes;
 pub use kit::tokens;
 pub(crate) use kit::colors;
 /// The waiting words of a tab whose file is not there yet.
-pub mod program_log;
+pub use spaces::waiting as program_log;
 /// Changing the Row Order of a Log Space and the direction of a Rotation Chain's numbers (openspec `row-order`).
-pub mod row_order;
-pub mod space;
+pub use spaces::row_order;
+pub use spaces::timeline as space;
 /// Agent Tabs' Views reached from tests (`tests/agent_tab_views.rs`).
 #[cfg(feature = "testing")]
 #[doc(hidden)]
 pub mod view_testing;
 
-mod actions;
+pub(crate) use spaces::actions;
 mod agent_group;
 pub(crate) use kit::ansi;
 use log_core::files::archives;
@@ -153,18 +153,18 @@ pub use log_core::saved_scope_store;
 pub mod scope_ui;
 mod ruler;
 mod ruler_lens;
-mod saved;
+pub(crate) use spaces::entry as saved;
 pub(crate) use shell::start;
 mod search;
-mod space_ask;
-mod space_cmds;
-mod space_cleanup;
+pub(crate) use spaces::ask as space_ask;
+pub(crate) use spaces::cmds as space_cmds;
+pub(crate) use spaces::cleanup as space_cleanup;
 mod settings;
 mod settings_cmds;
 mod ws;
 pub(crate) use ws as state;
 pub(crate) use shell::status_bar;
-mod tab_bar;
+pub(crate) use spaces::tab_bar;
 mod theme_ui;
 mod font_ui;
 mod term_input;
@@ -175,8 +175,9 @@ pub(crate) use shell::title;
 mod view_bar;
 mod view_nav;
 mod view_cmds;
-mod warm;
+pub(crate) use spaces::warm;
 mod shell;
+mod spaces;
 
 pub use crate::grid::ROW_H;
 pub use crate::state::{Cols, SharedSpace};
