@@ -7,8 +7,8 @@
 //! background of every row it matches.
 
 use crate::hl_template::{FormatKey, SpaceHighlights};
-use crate::hl_template_store::{self as templates, HighlightTemplateStore};
-use crate::state::{TabView, Undo, Ws};
+use log_core::hl_template_store::{self as templates, HighlightTemplateStore};
+use crate::ws::{TabView, Undo, Ws};
 
 use log_core::filter::{FilterPass, FilterState, parse_time_bound};
 use log_core::filter_index::ViewIndexRead;
@@ -29,7 +29,7 @@ pub fn rule_colors() -> [u32; 6] {
 
 /// The Highlight Palette's tone for the Theme in use (engine thread: `dark()`).
 fn tone() -> Tone {
-    crate::colors::tone()
+    crate::kit::colors::tone()
 }
 
 /// How much of a rule's color a painted row shows: light enough that every
@@ -40,13 +40,13 @@ pub const ROW_ALPHA_DARK: f32 = crate::kit::alpha::ROW_PAINT_DARK;
 
 /// The ground of a row a rule paints: its color, lighter. The swatches keep the full color.
 pub fn row_ground(color: u32) -> u32 {
-    let p = crate::tokens::Palette::now();
+    let p = crate::kit::tokens::Palette::now();
     row_ground_on(p.bg(), color, p.is_dark())
 }
 
 /// [`row_ground`] on a page of color `bg`.
 pub fn row_ground_on(bg: u32, color: u32, dark: bool) -> u32 {
-    crate::colors::mix(bg, color, if dark { ROW_ALPHA_DARK } else { ROW_ALPHA })
+    crate::kit::colors::mix(bg, color, if dark { ROW_ALPHA_DARK } else { ROW_ALPHA })
 }
 
 /// The rows that pass the Filter in one Log Space, for the Focus Pane.
@@ -277,7 +277,7 @@ impl FilterHl {
         let fh = self;
         effect(move || {
             // A Theme (`set_tokens`) or a light/dark flip runs it again.
-            crate::tokens::track();
+            crate::kit::tokens::track();
             let now = rule_colors();
             let cur = fh.new_color.get_untracked();
             if !now.contains(&cur) {
@@ -293,12 +293,12 @@ impl FilterHl {
         // (its Log Space's, or an Agent Tab's own): worked out again when the
         // tab, the Log Spaces, the Highlight Templates or the Theme change.
         effect(move || {
-            crate::tokens::track();
+            crate::kit::tokens::track();
             let _ = w.groups.templates.get();
             let _ = w.shown.get();
             let _ = w.view_key_tracked();
             w.spaces.with(|_| ());
-            untracked(|| crate::agent_group::sync_window_rules(w));
+            untracked(|| crate::mcp::agent_groups::sync_window_rules(w));
         });
         listen_to_templates(w);
         start_view(w.user_view(), w);
@@ -631,8 +631,8 @@ pub fn clear_time_range(w: Ws, v: TabView) {
 }
 
 /// What Undo puts back after "Clear all" or the Time Range's × in View `v`.
-pub(crate) fn undo_point(w: Ws, v: TabView) -> crate::state::Undo {
-    crate::state::Undo::Filter {
+pub(crate) fn undo_point(w: Ws, v: TabView) -> crate::ws::Undo {
+    crate::ws::Undo::Filter {
         at: w.view_key(),
         filter: v.filter.get_untracked(),
         from: v.time_from.get_untracked(),
@@ -756,7 +756,7 @@ thread_local! {
 /// Tabs that follow a Template theirs ([`Ws::agent_templates_changed`]); the
 /// Log Spaces not shown do it when they are shown (their list is worked out
 /// from the library then). A Template just deleted is passed by whoever
-/// deleted it ([`crate::hl_ui::delete_template`]), which also turns the Log
+/// deleted it ([`crate::highlight::panel::delete_template`]), which also turns the Log
 /// Spaces that followed it into own lists.
 fn listen_to_templates(w: Ws) {
     static ONCE: std::sync::Once = std::sync::Once::new();
@@ -948,7 +948,7 @@ mod tests {
             println!("{} made: {lines} lines, {} MB", p.display(), std::fs::metadata(&p).unwrap().len() >> 20);
         }
         let t = Instant::now();
-        let space = crate::space::Space::open("paint".into(), std::slice::from_ref(&p), 600, 6).unwrap();
+        let space = crate::spaces::timeline::Space::open("paint".into(), std::slice::from_ref(&p), 600, 6).unwrap();
         println!("{} rows opened in {:.2?}", space.len(), t.elapsed());
         assert_eq!(space.len(), lines, "{} holds another number of lines than LOG_PROBE_LINES: delete it to make it again", p.display());
         let cols = space.with_rows(|_, idx| idx.columns_in_use().filter(|c| c.key != "stream").map(ColInfo::of).collect::<Vec<_>>());
@@ -976,17 +976,17 @@ mod tests {
             println!("{name}: paint of {} rows {took:.2?} ({painted} rows painted)", bytes.len());
             // What the ruler then does with the bytes: pinned places 1..=3, 400 stretches (a 800 px ruler).
             let t = Instant::now();
-            let steps = crate::ruler::count_pinned(&bytes, &[1, 2, 3], 0..bytes.len(), 400);
+            let steps = crate::view::ruler::count_pinned(&bytes, &[1, 2, 3], 0..bytes.len(), 400);
             println!("  Highlight lane (3 pinned, 400 stretches): {:.2?} (fullest {})", t.elapsed(), steps.iter().max().unwrap());
             // The Lens' Wide picture over 6 % of the rows, and a Narrow one.
             let window = (bytes.len() / 2)..(bytes.len() / 2 + bytes.len() / 16);
             let t = Instant::now();
-            let _ = crate::ruler::count_pinned(&bytes, &[1, 2, 3], window.clone(), crate::ruler::LENS_STRETCHES);
+            let _ = crate::view::ruler::count_pinned(&bytes, &[1, 2, 3], window.clone(), crate::view::ruler::LENS_STRETCHES);
             println!("  Lens wide window of {} rows: {:.2?}", window.len(), t.elapsed());
         }
         // The Level lane and the status bar counts of a Filter letting every row through (the worst case).
         let t = Instant::now();
-        let (by, all) = crate::ruler::count_levels(0..space.len(), space.len(), 400, |r| space.level_at(r));
+        let (by, all) = crate::view::ruler::count_levels(0..space.len(), space.len(), 400, |r| space.level_at(r));
         println!("count_levels over every row, 400 stretches: {:.2?} ({} errors, {} warns, {} stretches)", t.elapsed(), all[0], all[1], by.len());
         let t = Instant::now();
         let b = space.level_stretches(400);

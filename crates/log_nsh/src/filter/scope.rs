@@ -4,8 +4,8 @@
 //! again when the Scope keeps more, and only reads the lines that come under
 //! it when it keeps less (the lines held stay until "Drop them now").
 
-use crate::saved::SpaceKind;
-use crate::state::{Undo, Ws};
+use crate::spaces::entry::SpaceKind;
+use crate::ws::{Undo, Ws};
 use log_core::scope::{Scope, SourceKind};
 
 /// The hint under the Filter header.
@@ -19,25 +19,25 @@ pub struct Started {
 
 /// The Scope a new Log Space reading with `key` starts on: the ★ Saved Scope of the format, else none.
 pub fn starting(key: &crate::hl_template::FormatKey) -> Scope {
-    crate::saved_scope_store::with(|s| s.default_scope(key).map(|d| d.scope.clone())).unwrap_or_default()
+    log_core::saved_scope_store::with(|s| s.default_scope(key).map(|d| d.scope.clone())).unwrap_or_default()
 }
 
 /// A Log Space was just read with a starting Scope: Live ones keep only lines under it from now on;
 /// Static ones are read again under it.
 pub fn started(w: Ws, id: u64, s: Started) {
-    crate::saved::schedule_save(w);
+    crate::spaces::entry::schedule_save(w);
     if s.live {
         crate::live::apply_scope(w, id, &s.scope, false);
         redraw(w);
     } else if w.spaces.with_untracked(|v| v.iter().any(|e| e.id == id && e.loaded.is_some())) {
-        w.load_planned(id, false, std::rc::Rc::new(|e: &crate::saved::SpaceEntry| Some(e.clone())));
+        w.load_planned(id, false, std::rc::Rc::new(|e: &crate::spaces::entry::SpaceEntry| Some(e.clone())));
     }
 }
 
 // ----- Saved Scopes ---------------------------------------------------------------
 
 use crate::hl_template::FormatKey;
-use crate::saved_scope_store::{self as lib, DeletedScope, NameError, ScopeId};
+use log_core::saved_scope_store::{self as lib, DeletedScope, NameError, ScopeId};
 
 /// What takes back a change to the library of Saved Scopes.
 #[derive(Clone, PartialEq)]
@@ -85,7 +85,7 @@ pub fn put_library_back(u: LibUndo) {
 /// The format key Saved Scopes of Log Space `id` hang under (None: it is not read).
 pub fn format_key(w: Ws, id: u64) -> Option<FormatKey> {
     let sp = w.loaded_space_untracked(id)?;
-    Some(crate::hl_ui::key_of_space(&sp.space))
+    Some(crate::highlight::panel::key_of_space(&sp.space))
 }
 
 /// The Saved Scopes of the Log Space `id`'s format: (id, name, ★, matches the Scope now).
@@ -238,7 +238,7 @@ fn set(w: Ws, id: u64, before: &Scope, next: Scope) -> u64 {
             e.scope = next.clone();
         }
     });
-    crate::saved::schedule_save(w);
+    crate::spaces::entry::schedule_save(w);
     match kind {
         SpaceKind::Live => {
             let n = crate::live::apply_scope(w, id, &next, widen);
@@ -248,7 +248,7 @@ fn set(w: Ws, id: u64, before: &Scope, next: Scope) -> u64 {
         SpaceKind::Static => {
             // Read again from its files, under the new Scope; a Log Space no tab shows reads so when it opens.
             if shown {
-                w.load_planned(id, false, std::rc::Rc::new(|e: &crate::saved::SpaceEntry| Some(e.clone())));
+                w.load_planned(id, false, std::rc::Rc::new(|e: &crate::spaces::entry::SpaceEntry| Some(e.clone())));
             }
             0
         }
@@ -275,7 +275,7 @@ pub type Place = (usize, usize);
 const SCAN_CAP: usize = 1_000_000;
 
 /// Row `n` of `space` as a [`Place`] (None: its file is not read as a whole).
-pub fn place_of(space: &crate::space::Space, n: usize) -> Option<Place> {
+pub fn place_of(space: &crate::spaces::timeline::Space, n: usize) -> Option<Place> {
     let (file, _) = space.place(n)?;
     let (number, _) = space.numbering(n)?;
     Some((file, number))
@@ -284,7 +284,7 @@ pub fn place_of(space: &crate::space::Space, n: usize) -> Option<Place> {
 /// The row of `space` for `want`, or for the nearest kept line after it in
 /// the same file (the line itself if it is kept). With none after it, the
 /// nearest kept line before it.
-pub fn row_for(space: &crate::space::Space, want: Place) -> Option<usize> {
+pub fn row_for(space: &crate::spaces::timeline::Space, want: Place) -> Option<usize> {
     nearest_row(space.len(), |n| place_of(space, n), want, SCAN_CAP)
 }
 
