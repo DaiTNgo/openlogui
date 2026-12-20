@@ -1,7 +1,7 @@
 # 06: Guard: nothing new at the top of `src/`
 
 **Type:** task
-**Status:** needs-triage
+**Status:** resolved
 **Blocked by:** 03
 
 ## What to build

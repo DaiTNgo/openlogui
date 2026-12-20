@@ -1,7 +1,7 @@
 # 03: Move the flat files into area folders
 
 **Type:** task (pure moves)
-**Status:** needs-triage
+**Status:** resolved
 **Blocked by:** 01, 02; the 17 `claude/reuse-*` branches merged or dropped
 
 ## What to build
