@@ -44,8 +44,9 @@ use nsh_core::color::{Rgba, rgba};
 use nsh_core::prelude::*;
 use std::sync::Arc;
 
-/// A token every Theme sets: its presence tells a Theme has landed in the Tokens.
-const PROBE: &str = "background";
+/// An APP token every Theme sets (never one of shadcn's: nsh's default theme has those): its presence tells our Theme
+/// has landed in the Tokens. `set_tokens` is an action, so it lands after the first build of the window.
+const PROBE: &str = "scroll-thumb";
 
 // ---- the names -------------------------------------------------------------
 
@@ -273,6 +274,12 @@ pub fn track() {
     let _ = nsh_core::element::dark();
 }
 
+/// Whether the app's Theme has landed in nsh's Tokens (reads `tokens()`: subscribes). Before it, the Tokens are nsh's
+/// default theme, which has none of the app's own tokens; the window builds nothing that reads them until then.
+pub fn landed() -> bool {
+    tokens().color(PROBE).is_some()
+}
+
 /// How many fields the Log Format editor colors (`FIELD_BG`, `FIELD_FG`), in template order.
 pub const FIELDS: usize = 7;
 
@@ -409,6 +416,16 @@ named! {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// nsh's default theme has every shadcn name but none of the app's own: it must not count as "the Theme landed"
+    /// (the first build of the window happens before `set_tokens` lands, with exactly these Tokens).
+    #[test]
+    fn nsh_default_theme_is_not_ours() {
+        let default = Palette { tokens: Arc::new(nsh_base::Theme::default().into_tokens()), dark: false };
+        assert!(default.tokens.color("background").is_some(), "the default has the shadcn names");
+        assert!(!default.has_theme(), "but not ours");
+        assert!(Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT).has_theme());
+    }
 
     /// Every name a read looks up exists in what `to_tokens` sets: the first name of each field
     /// (`theme().x()` of [`AppTheme`] for the app's own, `theme().x` for shadcn's) and every shadcn name `theme()` has a field for.

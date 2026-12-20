@@ -400,7 +400,10 @@ pub fn App() -> impl IntoElement {
     // A new Theme builds the window again (nsh reads a color when it builds an
     // element); the Command Palette and the theme list stay, so their field
     // keeps the keys while a theme is previewed.
-    let content = move || {
+    // `set_tokens` is an action: it lands after the first build, and until then the Tokens are nsh's default theme,
+    // which has none of the app's own tokens. Nothing that reads them is built before; `ready` turns true once.
+    let ready = computed(move || tokens::landed());
+    let content_ready = move || {
         view()
             .flex_1()
             .relative()
@@ -418,6 +421,7 @@ pub fn App() -> impl IntoElement {
             .child(palette_ui::palette_keys(w))
             .child(view_share::keys(w))
     };
+    let content = move || dynamic(move || if ready.get() { untracked(content_ready) } else { view() });
     let mut bar = TitleBarOptions::default();
     bar.style = TitleBarStyle::Hidden;
     bar.height = Some(px(size::TITLE_BAR_H));
