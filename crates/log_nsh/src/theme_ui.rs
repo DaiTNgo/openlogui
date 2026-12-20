@@ -88,9 +88,11 @@ fn show(w: Ws, name: &str) -> bool {
     if w.theme.shown.with_untracked(|s| s == name) && w.theme.generation.get_untracked() > 0 {
         return true;
     }
-    pal::apply(&t.tokens);
+    let rebuild = crate::proto::apply(&t.tokens);
     w.theme.shown.set(name.to_string());
-    w.theme.generation.update(|g| *g += 1);
+    if rebuild {
+        w.theme.generation.update(|g| *g += 1);
+    }
     true
 }
 

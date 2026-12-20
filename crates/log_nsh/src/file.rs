@@ -11,6 +11,7 @@ use std::ops::Range;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 use crate::kit::pal;
+use crate::proto::c;
 
 /// A colored stretch of a row: byte offsets in the row's text, `0xRRGGBB`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -309,10 +310,10 @@ pub struct LogFile {
 /// that they stand out of the lines around them.
 pub fn level_color(level: LogLevel) -> u32 {
     match level {
-        LogLevel::Fatal | LogLevel::Error => pal::LV_ERROR.get(),
-        LogLevel::Warn => pal::LV_WARN.get(),
-        LogLevel::Info => pal::LV_INFO.get(),
-        _ => pal::LV_DEBUG.get(),
+        LogLevel::Fatal | LogLevel::Error => c!(LV_ERROR),
+        LogLevel::Warn => c!(LV_WARN),
+        LogLevel::Info => c!(LV_INFO),
+        _ => c!(LV_DEBUG),
     }
 }
 
@@ -325,8 +326,8 @@ pub const WARN_MARK: u32 = u32::MAX - 1;
 /// The color of a gutter tick in the Theme in use.
 pub fn mark_color(mark: u32) -> u32 {
     match mark {
-        ERROR_MARK => pal::ERROR.get(),
-        WARN_MARK => pal::WARN_DOT.get(),
+        ERROR_MARK => c!(ERROR),
+        WARN_MARK => c!(WARN_DOT),
         other => other,
     }
 }
@@ -342,15 +343,15 @@ pub fn level_marker(level: LogLevel) -> Option<u32> {
 
 fn token_color(kind: TokenKind) -> u32 {
     match kind {
-        TokenKind::Timestamp => pal::SYN_TIME.get(),
+        TokenKind::Timestamp => c!(SYN_TIME),
         TokenKind::Level(l) => level_color(l),
-        TokenKind::StackTrace => pal::SYN_STACK.get(),
-        TokenKind::CausedBy => pal::SYN_CAUSED.get(),
-        TokenKind::Module => pal::SYN_MODULE.get(),
-        TokenKind::Number => pal::SYN_NUMBER.get(),
-        TokenKind::String => pal::SYN_STRING.get(),
-        TokenKind::Identifier => pal::SYN_IDENT.get(),
-        TokenKind::Key => pal::SYN_KEY.get(),
+        TokenKind::StackTrace => c!(SYN_STACK),
+        TokenKind::CausedBy => c!(SYN_CAUSED),
+        TokenKind::Module => c!(SYN_MODULE),
+        TokenKind::Number => c!(SYN_NUMBER),
+        TokenKind::String => c!(SYN_STRING),
+        TokenKind::Identifier => c!(SYN_IDENT),
+        TokenKind::Key => c!(SYN_KEY),
     }
 }
 
@@ -612,7 +613,7 @@ mod tests {
         assert!(ERROR_MARK > 0xFF_FFFF);
         assert!(WARN_MARK > 0xFF_FFFF);
         assert_ne!(ERROR_MARK, WARN_MARK);
-        assert_eq!(mark_color(ERROR_MARK), pal::ERROR.get());
-        assert_eq!(mark_color(WARN_MARK), pal::WARN_DOT.get());
+        assert_eq!(mark_color(ERROR_MARK), c!(ERROR));
+        assert_eq!(mark_color(WARN_MARK), c!(WARN_DOT));
     }
 }
