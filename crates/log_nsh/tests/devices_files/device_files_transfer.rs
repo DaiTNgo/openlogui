@@ -239,7 +239,7 @@ fn device_files_transfer() {
     }
     app.drop_files("id:dev-drop-target", vec![uri(&script)]).unwrap();
     until(&mut app, "script sent", |_| fake.has("/srv/app/deploy.sh"));
-    assert_eq!(fake.mtime_of("/srv/app/deploy.sh"), Some(1_700_000_000), "its time kept");
+    until(&mut app, "its time kept", |_| fake.mtime_of("/srv/app/deploy.sh") == Some(1_700_000_000));
     #[cfg(unix)]
     assert_eq!(fake.perm_of("/srv/app/deploy.sh"), 0o755, "its mode kept");
 
