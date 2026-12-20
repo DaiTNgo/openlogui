@@ -14,7 +14,7 @@ pub enum Undo {
     /// The Highlight state (`SpaceHighlights`) of View `view` as it was before
     /// a `highlight.*` call of an agent changed it. The user's View: the one
     /// of its Log Space `space` (it may show another tab by now).
-    ViewHighlights { view: ViewId, space: u64, before: Box<crate::hl_template::SpaceHighlights> },
+    ViewHighlights { view: ViewId, space: u64, before: Box<log_core::hl_template::SpaceHighlights> },
 }
 
 impl Undo {

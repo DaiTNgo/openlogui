@@ -158,12 +158,9 @@ pub fn keep_both_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
         .expect("a free name")
 }
 
-/// `path` quoted for a POSIX shell: `'…'`, a `'` inside written `'\''`.
-pub use log_core::remote::shell_quote as sh_quote;
-
 /// The command Open in Shell types: `cd` to `dir`, then Enter.
 pub fn cd_line(dir: &str) -> String {
-    format!("cd {}\r", sh_quote(dir))
+    format!("cd {}\r", log_core::remote::shell_quote(dir))
 }
 
 /// A folder on this computer free to be made in `to`: `name`, else `name (1)`, …
@@ -339,6 +336,6 @@ mod tests {
     #[test]
     fn paths_are_quoted_for_the_shell() {
         assert_eq!(cd_line("/srv/my app/"), "cd '/srv/my app/'\r");
-        assert_eq!(sh_quote("/tmp/it's"), r"'/tmp/it'\''s'");
+        assert_eq!(log_core::remote::shell_quote("/tmp/it's"), r"'/tmp/it'\''s'");
     }
 }

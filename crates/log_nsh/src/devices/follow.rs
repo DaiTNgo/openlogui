@@ -1,6 +1,7 @@
 //! Devices: Follow and Open a copy of files, Logcat, Install.
 
 use super::*;
+use crate::files::paths::now_ms;
 
 /// Follow: the files are followed live, in a new Live Log Space (`live`).
 /// Open a copy: they are copied to this computer, then open as one Static

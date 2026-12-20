@@ -1,6 +1,7 @@
 //! Devices: a Device's connection, sign-in questions, release and retry.
 
 use super::*;
+use crate::files::paths::now_ms;
 
 /// The Device of the shown tab.
 pub fn shown(w: Ws) -> Option<String> {

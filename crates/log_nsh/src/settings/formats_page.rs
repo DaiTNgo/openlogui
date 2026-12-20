@@ -45,7 +45,7 @@ pub(crate) fn formats_page(w: Ws) -> View {
         )
         .child(dynamic(move || {
             use crate::highlight::format_templates as tpl;
-            use crate::hl_template::FormatKey;
+            use log_core::hl_template::FormatKey;
             w.fmt.lib().get();
             // A Template deleted from its last Log Format entry leaves or keeps an orphan entry.
             w.set.tpl.tick.get();

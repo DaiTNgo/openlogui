@@ -18,7 +18,7 @@ pub struct Started {
 }
 
 /// The Scope a new Log Space reading with `key` starts on: the ★ Saved Scope of the format, else none.
-pub fn starting(key: &crate::hl_template::FormatKey) -> Scope {
+pub fn starting(key: &log_core::hl_template::FormatKey) -> Scope {
     log_core::saved_scope_store::with(|s| s.default_scope(key).map(|d| d.scope.clone())).unwrap_or_default()
 }
 
@@ -36,7 +36,7 @@ pub fn started(w: Ws, id: u64, s: Started) {
 
 // ----- Saved Scopes ---------------------------------------------------------------
 
-use crate::hl_template::FormatKey;
+use log_core::hl_template::FormatKey;
 use log_core::saved_scope_store::{self as lib, DeletedScope, NameError, ScopeId};
 
 /// What takes back a change to the library of Saved Scopes.

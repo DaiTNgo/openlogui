@@ -20,7 +20,7 @@ use crate::kit::colors;
 use nsh_base::theme;
 use crate::mcp::agent_groups::{ViewLooks, put_user_looks, user_looks};
 use crate::filter::compute::{ColInfo, parse_rule, time_check};
-use crate::hl_template::{FormatKey, SpaceHighlights, Source, from_clipboard_text, parse_color, to_clipboard_text};
+use log_core::hl_template::{FormatKey, SpaceHighlights, Source, from_clipboard_text, parse_color, to_clipboard_text};
 use log_core::hl_template_store as templates;
 use crate::kit::*;
 use crate::palette::Command;
@@ -177,7 +177,7 @@ pub(crate) fn snapshot(w: Ws) -> Result<Snap, String> {
         })
         .map(ViewCol::name)
         .collect();
-    let line = |r: &crate::hl_template::HlRule| to_clipboard_text(std::slice::from_ref(r));
+    let line = |r: &log_core::hl_template::HlRule| to_clipboard_text(std::slice::from_ref(r));
     let (rule_lines, followed, templates_info) = templates::with(|s| {
         let h = &looks.highlights;
         let lines = h.rules(s).iter().map(|r| if h.off.contains(&r.id) { format!("off {}", line(r)) } else { line(r) }).collect();

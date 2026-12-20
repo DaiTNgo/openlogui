@@ -88,7 +88,7 @@ pub(super) fn transfers_panel(w: Ws, name: String) -> View {
                 (Some(e), _) => format!("Failed: {e}"),
                 (None, true) => format!("{}{files}{}", if t.install { "Installed" } else if t.up { "Uploaded" } else { "Saved" }, if t.note.is_empty() { String::new() } else { format!(" · {}", t.note) }),
                 (None, false) if t.waiting || (t.done == 0 && t.files.is_none()) => "Waiting".to_string(),
-                (None, false) => match (t.speed(crate::devices::now_ms()), t.files.is_some() && t.total > 0) {
+                (None, false) => match (t.speed(crate::files::paths::now_ms()), t.files.is_some() && t.total > 0) {
                     (Some(b), true) => format!("{pct}%{files} · {}/{} · {}/s", format_bytes(t.done), format_bytes(t.total), format_bytes(b)),
                     (None, true) => format!("{pct}%{files} · {}/{}", format_bytes(t.done), format_bytes(t.total)),
                     (Some(b), false) => format!("{pct}%{files} · {} · {}/s", format_bytes(t.done), format_bytes(b)),

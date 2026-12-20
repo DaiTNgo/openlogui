@@ -71,7 +71,7 @@ pub struct TabView {
     /// An Agent Tab's own Highlight state (spec `highlight-rule`, "Highlight
     /// Rule của Agent Tab"), copied from the user's Log Space when it opened.
     /// None for the user's View: its is `SpaceEntry::highlights`.
-    pub highlights: Option<Signal<crate::hl_template::SpaceHighlights>>,
+    pub highlights: Option<Signal<log_core::hl_template::SpaceHighlights>>,
     /// Its runs under way: a newer one stops the one before, of this View
     /// only (the user's Search is never stopped by an Agent Tab's).
     pub runs: ViewRuns,
@@ -143,7 +143,7 @@ impl TabView {
                     paints: signal(None),
                     columns: signal(Vec::new()),
                     listed: signal(Listed::default()),
-                    highlights: Some(signal(crate::hl_template::SpaceHighlights::default())),
+                    highlights: Some(signal(log_core::hl_template::SpaceHighlights::default())),
                     runs: ViewRuns::new(),
                 }
             })

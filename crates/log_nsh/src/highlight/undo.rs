@@ -12,7 +12,7 @@ pub enum Undo {
     /// template", "Save as new template"): the Highlight state of the View as
     /// it was (`before`, as `ViewHighlights`) and what the Template was
     /// (`template`), so one ⌘Z puts back both.
-    TemplateHighlights { view: ViewId, space: u64, before: Box<crate::hl_template::SpaceHighlights>, template: crate::highlight::panel::TemplateUndo },
+    TemplateHighlights { view: ViewId, space: u64, before: Box<log_core::hl_template::SpaceHighlights>, template: crate::highlight::panel::TemplateUndo },
     /// A Highlight Template deleted in Settings ▸ Log Formats, and the Log
     /// Spaces that followed it (they kept its rules as their own lists).
     TemplateDeleted { deleted: Box<log_core::hl_template_store::DeletedTemplate>, followers: Vec<u64> },
