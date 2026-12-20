@@ -1127,6 +1127,8 @@ pub fn grid(w: Ws) -> impl IntoElement {
                 return view().h(px(row_h));
             }
             let Some(sp) = file.get_untracked() else { return view().h(px(row_h)) };
+            // A Scope change (or "Drop them now") draws the rows again: a line held outside it is muted at once.
+            w.scope_epoch.get();
             let g = GutterState { current: memos.current.get(), kept: memos.kept.get() };
             let layout = memos.layout.get();
             let hl = memos.hl.get().0;

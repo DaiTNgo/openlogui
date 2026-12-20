@@ -11,6 +11,8 @@ use std::sync::Arc;
 
 /// Go to time's width: room for `2026-12-08 10:42:07`.
 const GO_TO_W: f32 = 186.0;
+/// The least Go to time gets: it gives way, before the Scope chip's "Drop them now" goes under the right dock.
+const GO_TO_MIN_W: f32 = 120.0;
 /// The least Search gets, before Go to time gives way.
 const SEARCH_MIN_W: f32 = 350.0;
 /// The Search History list's width.
@@ -116,7 +118,8 @@ pub fn go_to_field(w: Ws) -> View {
     let ok = computed(move || gt_target().is_some());
     field()
         .w(px(GO_TO_W))
-        .flex_none()
+        .flex_shrink(1.0)
+        .min_w(px(GO_TO_MIN_W))
         .border_color(move || {
             rgb(if wrong() {
                 pal::ERROR_EDGE.get()
@@ -475,7 +478,8 @@ pub fn view_bar(w: Ws) -> View {
 /// "Drop them now" beside it), or "Scope off". Pressing it opens the Scope
 /// section of the right dock; nothing shows without conditions.
 fn scope_chip(w: Ws) -> View {
-    view().flex_row().items_center().child(dynamic(move || {
+    // It gives way to Search and Sources when the bar is short: its text is cut with "…", "Drop them now" stays whole.
+    view().flex_row().items_center().flex_shrink(1.0).min_w(px(0.0)).child(dynamic(move || {
         // Every Live batch sets `w.file`: the counts are read again with it.
         let _ = w.file.get();
         let _ = w.spaces.get();
@@ -484,6 +488,8 @@ fn scope_chip(w: Ws) -> View {
         let off = chip.text == "Scope off";
         let main = pressable()
             .h(px(size::BTN_SM))
+            .flex_shrink(1.0)
+            .min_w(px(0.0))
             .px(px(sp::MD))
             .rounded(px(radius::MD))
             .items_center()
@@ -494,12 +500,13 @@ fn scope_chip(w: Ws) -> View {
                 w.panel.set(Panel::Scope);
                 w.side.set(true);
             })
-            .child(ui(chip.text.clone()).text_size(px(font::SM)).text_color(rgb(if off { pal::MUTED.get() } else { pal::ACCENT.get() })));
-        let mut row = view().flex_row().items_center().ml(px(sp::LG)).gap(px(sp::XS)).child(main);
+            .child(ui(chip.text.clone()).truncate().min_w(px(0.0)).text_size(px(font::SM)).text_color(rgb(if off { pal::MUTED.get() } else { pal::ACCENT.get() })));
+        let mut row = view().flex_row().items_center().flex_shrink(1.0).min_w(px(0.0)).ml(px(sp::LG)).gap(px(sp::XS)).child(main);
         if let Some(n) = chip.drop {
             row = row.child(
                 pressable()
                     .h(px(size::BTN_SM))
+                    .flex_shrink_0()
                     .px(px(sp::MD))
                     .rounded(px(radius::MD))
                     .items_center()

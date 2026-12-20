@@ -82,7 +82,7 @@ Unticking a source writes Hide on its SOURCE value in the Scope (kept so for con
 ### D8. Line numbers and navigation
 - File-backed rows keep the file's own line numbers (gaps where lines were dropped; matches `grep -n` and stack traces); a notch between two rows of one file with a gap ("41 lines not kept (outside the Scope)").
 - One-way streams have no file line number: rows are numbered 1, 2, 3… over kept lines (per Generation as today).
-- Go to line N not kept → next kept row + "Line N is outside the Scope". Go to time → first kept row at or after. Next/Previous Error, Warning, Break, Bookmark, Marker over kept rows. A Scope change keeps the current line if kept, else the nearest kept row after it.
+- There is no Go to line. Go to time → first kept row at or after. Next/Previous Error, Warning, Break, Bookmark, Marker over kept rows. A Scope change keeps the current line if kept, else the nearest kept row after it.
 
 ### D9. Everything sees only kept lines
 Search, Matches and their count; the Overview Ruler and Ruler Lens (their lanes still follow the Filter, over kept rows); status bar error/warn counts; time histogram, Time Gap, Time Delta; Filter value lists; Bookmarks and Markers (a dropped line shows "no longer held", as a line out of the Live Window does); Compare; Copy as one file (writes kept lines, opens with the same Scope); MCP tools (no `scope: "all"` — there is nothing else). `get_state` reports the Scope and the dropped count.
@@ -106,7 +106,7 @@ Copy the Scope, Filter, Search (with Regex Switch) and Highlight Rules as one sh
 
 - [A line that mattered is dropped and cannot be read again] → the Scope's hint says so up front; the toast and the chip count dropped lines; for new Log Spaces from a default Saved Scope the chip shows from the first frame. No confirmation, by the user's choice.
 - [An agent narrows the Scope of a stream] → same as the user; the toast and chip show it, and the agent group (ADR-0025) records the change.
-- [A user forgets the Scope and thinks the log is short] → the chip is always on the Main View while the Scope has conditions; Go to line says "outside the Scope"; Gutter gaps and notches.
+- [A user forgets the Scope and thinks the log is short] → the chip is always on the Main View while the Scope has conditions; Gutter gaps and notches.
 - [Unticking a source now stops keeping it] → stated in the Sources list's tooltip ("Unticked: its lines are not kept"); Remote Files come back by re-reading.
 - [Re-reading a large file on every widening] → background and progressive; value-only toggles reuse the detected columns; a quick on/off is coalesced.
 - [Counts change meaning] → documented as BREAKING; the chip shows why.
