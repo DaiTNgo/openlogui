@@ -554,7 +554,7 @@ mod tests {
 
     #[test]
     fn fonts_are_css_the_canvas_reads() {
-        for f in [mono_css(12.0), font_css(700, false, 12.0, MONO), font_css(400, true, 12.0, SANS)] {
+        for f in [mono_css(12.0), font_css(FontWeight::BOLD, false, 12.0, MONO), font_css(FontWeight::NORMAL, true, 12.0, SANS)] {
             assert!(nsh_core::canvas::CanvasFont::parse(&f).is_some(), "{f}");
         }
     }
