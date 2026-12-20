@@ -56,6 +56,9 @@ pub struct AdbSession {
     /// The device speaks shell protocol v2.
     pub v2: bool,
     pub name: String,
+    /// "Pixel 7 (R58N123ABC)", for a Device that is any USB device or any emulator: which phone
+    /// this session reached.
+    pub phone: Option<String>,
     closed: Arc<AtomicBool>,
     watcher: Option<tokio::task::JoinHandle<()>>,
     /// What the Runs of a Logcat need: told before each Run (`use_apps`),
@@ -317,6 +320,10 @@ impl CommandSession for AdbSession {
     fn place_name(&self) -> String {
         self.name.clone()
     }
+
+    fn phone(&self) -> Option<String> {
+        self.phone.clone()
+    }
 }
 
 /// Reaches an ADB device for the supervisor.
@@ -410,6 +417,7 @@ async fn seen(server: &AdbServer, place: &AdbPlace) -> Result<Found, String> {
             let names: Vec<String> = many.iter().map(|f| format!("{} ({})", f.display_model(), f.serial)).collect();
             Err(format!("adb sees several devices: {}. Set the serial", names.join(", ")))
         }
+        Err(PickError::NoneOfKind(any)) => Err(any.none_words().to_string()),
         Err(PickError::NotSeen) => Err(match target.address() {
             Some(addr) => format!("{addr} does not answer"),
             None => transport::not_seen_words(cfg!(windows)),
@@ -469,12 +477,13 @@ pub async fn reach(
             }
             Err(PickError::Several(many)) => {
                 let names: Vec<String> = many.iter().map(|f| format!("{} ({})", f.display_model(), f.serial)).collect();
-                return Err(ConnectError::Stopped(format!(
-                    "adb sees several devices: {}. Set the serial of {} in its Settings.",
-                    names.join(", "),
-                    place.name
-                )));
+                return Err(ConnectError::Stopped(if target.any.is_some() {
+                    format!("Which one? {}", names.join(", "))
+                } else {
+                    format!("adb sees several devices: {}. Set the serial of {} in its Settings.", names.join(", "), place.name)
+                }));
             }
+            Err(PickError::NoneOfKind(any)) => any.none_words().to_string(),
             Err(PickError::NotSeen) => match target.address() {
                 Some(addr) if !tried_connect => {
                     tried_connect = true;
@@ -521,12 +530,14 @@ pub async fn reach(
             closed.store(true, Ordering::SeqCst);
         })
     };
+    let phone = target.any.map(|_| super::devices::named(&found));
     Ok(AdbSession {
         server: server.clone(),
         serial: found.serial.clone(),
         found,
         v2,
         name: place.name.clone(),
+        phone,
         closed,
         watcher: Some(watcher),
         logcat: Mutex::new(LogcatState::default()),

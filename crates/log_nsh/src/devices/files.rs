@@ -357,6 +357,13 @@ fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             } else {
                 view()
             })
+            // Switch to Wi-Fi: only while the phone is connected over USB (it is also in Settings).
+            .child(if adb && super::settings::connected_over_usb(w, &n) {
+                let nw = n.clone();
+                tool_text(tic::LINK, "Switch to Wi-Fi", "Switch to Wi-Fi: puts the phone on TCP port 5555 and moves this Device to its Wi-Fi address, so you can unplug it. The channel is not encrypted; Pair with code or QR code (Settings) is the encrypted way on Android 11 and newer".to_string(), "dev-wifi", true, move || switch_to_wifi(w, &nw))
+            } else {
+                view()
+            })
             .child(spacer())
             .child(if ssh {
                 tool(tic::SHELL_HERE, format!("Open in Shell: types cd {dir2} into the Shell, as if you typed it"), "dev-cd-here", true, false, {
@@ -403,6 +410,24 @@ fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
 }
 
 /// Install APK…: picks one or more `.apk` files on this computer; each is a Transfer "Install <name>".
+/// The tab's Switch to Wi-Fi: as Settings' (`settings::run_switch`), and saved at once, since the
+/// tab has no form: the Device keeps the serial and is reached at the Wi-Fi address from now on.
+fn switch_to_wifi(w: Ws, name: &str) {
+    // Each step, then the result, as a toast.
+    let note = signal(super::browser::Note::None);
+    let n = name.to_string();
+    super::settings::run_switch(w, name, note, true, move |sw| {
+        let Some(mut d) = w.dev.get(&n) else { return };
+        d.adb_serial = sw.serial;
+        d.host = sw.host;
+        d.port = sw.port;
+        d.adb_any = None;
+        if let Err(e) = super::cmds::save_device(w, &n, &d, false) {
+            w.say(format!("Could not save {n} on Wi-Fi: {e}"));
+        }
+    });
+}
+
 fn install_apks(w: Ws, name: &str) {
     let n = name.to_string();
     w.root.run(|| {
