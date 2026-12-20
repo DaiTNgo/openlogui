@@ -1,3 +1,7 @@
+//! Mcp — the MCP Server inside the app (protocol, tools, gate, bridge).
+//! Belongs here: protocol only: tools, bridge, gate, target, log buffer, status; Agent Groups (`agent_groups.rs`, moved here from `agent_group.rs`; `groups.rs` beside it holds the MCP tools of Agent Groups).
+//! Not here: feature logic → the feature's `cmds.rs`; the long design notes live in `openspec/specs/mcp-server/NOTES.md`.
+//!
 //! The MCP Server: lets an AI agent read and drive the window (openspec
 //! `add-mcp-server`).
 //!
@@ -10,6 +14,8 @@
 //! (403: a web page cannot call it). The token is made once and kept in
 //! `config_dir()/mcp-token` (0600 on Unix; on Windows the per-user config
 //! folder's own permissions keep it), never logged nor shown.
+
+pub(crate) mod agent_groups;
 
 pub mod bridge;
 pub mod cmds;

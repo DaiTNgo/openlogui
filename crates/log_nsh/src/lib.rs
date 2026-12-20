@@ -105,7 +105,7 @@ pub use spaces::timeline as space;
 pub use view::testing as view_testing;
 
 pub(crate) use spaces::actions;
-mod agent_group;
+pub(crate) use mcp::agent_groups as agent_group;
 pub(crate) use kit::ansi;
 use log_core::files::archives;
 pub(crate) use filter::compute as filter_hl;
