@@ -1,6 +1,6 @@
 # 0033. ADB Goes Through The Local adb Server; The adb Program Only Starts It And Pairs
 
-> **Revised 2026-12-19 (OpenSpec `adb-server`, not built yet):** each ADB Device names its adb server: This Computer (as below), the server of a machine reached through an SSH Device (one `direct-tcpip` channel per adb connection on that Device's session, adb started and paired there over SSH), or a server at an address (plain TCP, nothing started there). The app still never stops or restarts a server by itself, but runs `adb kill-server` and `adb start-server` when the user presses Restart adb server… and agrees, which may drop other tools' devices. The rest stands.
+> **Revised 2026-12-19 (OpenSpec `adb-server`, built 2026-12-20):** each ADB Device names its adb server: This Computer (as below), the server of a machine reached through an SSH Device (one `direct-tcpip` channel per adb connection on that Device's session, adb started and paired there over SSH), or a server at an address (plain TCP, nothing started there). The app still never stops or restarts a server by itself, but runs `adb kill-server` and `adb start-server` when the user presses Restart adb server… and agrees, which may drop other tools' devices. The rest stands.
 
 ## Context
 
@@ -18,9 +18,11 @@ The spike of `adb-logcat` (2026-12-17, Android 16 emulator, adb 1.0.41) recorded
 
 **The app talks to the adb server already running on this computer** over its local protocol, at `127.0.0.1:5037` unless `ADB_SERVER_SOCKET` or `ANDROID_ADB_SERVER_PORT` says otherwise, whatever version that server is. It uses `host:track-devices-l` to learn of devices coming and going (never polling), `host:transport:<serial>` to reach one, shell protocol v2 to run commands with stdout, stderr and the exit status apart, and later `sync:` for files.
 
-**The `adb` program is run only to start a server when none answers (`adb start-server`) and to pair (`adb pair`).** It is found under the ADB program setting, the Android SDK (`ANDROID_HOME`, `ANDROID_SDK_ROOT`, the SDK's usual folder per OS), Homebrew's folders on macOS, then `PATH`. The app never runs `adb kill-server`, never restarts a server it did not start, asks before pairing with a program whose version differs from the running server, and ships no `adb` of its own. What pairing leaves to look up, the device's connect port, is read from the server (`host:mdns:services`), not by running `adb mdns services`.
+**The `adb` program is run only to start a server when none answers (`adb start-server`) and to pair (`adb pair`).** It is found under the ADB program setting, the Android SDK (`ANDROID_HOME`, `ANDROID_SDK_ROOT`, the SDK's usual folder per OS), Homebrew's folders on macOS, then `PATH`. The app never runs `adb kill-server` by itself (see Restart below), asks before pairing with a program whose version differs from the running server, and ships no `adb` of its own. What pairing leaves to look up, the device's connect port, is read from the server (`host:mdns:services`), not by running `adb mdns services`.
 
-**The server's address is a value handed to the client**, so a later change can hand it the local end of an SSH tunnel to the adb server of another machine.
+**The server's address is a value handed to the client**, and so is how its connections are opened (`AdbServer`'s `Dial`): plain TCP, or a channel the caller gives. A server of another machine is reached through an SSH Device with one `direct-tcpip` channel per adb connection on that Device's session: no port is opened on this computer, so nothing else can use the tunnel. A server at an address is plain TCP and nothing is started, restarted or paired there; Settings says it is not encrypted.
+
+**Restart is the user's.** "Restart adb server…" (Settings › Live & remote › ADB for This Computer; in the adb server part of a Device that goes through an SSH Device) asks first, naming what it drops (Android Studio, scrcpy, other terminals), then runs `adb kill-server` and `adb start-server` (with `ADB_TRACE=all` for "Restart with verbose log…"). The only caller is that button's handler; a test keeps it so. The app still never stops a server on its own.
 
 ## Considered Options
 

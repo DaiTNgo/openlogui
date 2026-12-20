@@ -40,6 +40,8 @@ pub struct AdbInfo {
     /// Whether the device has a kernel buffer (`logcat -g -b kernel`): None
     /// when not read. Many phones sold to the public keep none (`ro.logd.kernel`).
     pub kernel_buffer: Option<bool>,
+    /// "Pixel 7 (R58N123ABC)": the phone an "any USB device" / "any emulator" Device reached.
+    pub phone: Option<String>,
 }
 
 /// The note Sources makes under a Logcat that reads the kernel buffer of a
@@ -56,41 +58,65 @@ pub fn last_boot_end(device: &str, lines: usize) -> String {
 /// The ADB side of [`Remote`]: one ready device per Device, by name.
 pub struct AdbRemote {
     rt: tokio::runtime::Runtime,
-    server: AdbServer,
+    /// SSH Devices: an ADB Device that goes through one connects it first and dials over its session.
+    ssh: Arc<SshRemote>,
     sessions: Arc<Mutex<HashMap<String, Arc<AdbSession>>>>,
     info: Arc<Mutex<HashMap<String, AdbInfo>>>,
     /// What each device says it can do (`ls_v2`, `abb_exec`, …), read once
     /// when it connected, by Device.
     features: Arc<Mutex<HashMap<String, Vec<String>>>>,
-}
-
-impl Default for AdbRemote {
-    fn default() -> Self {
-        Self::new()
-    }
+    /// The serial picked at "Which one?" for each "any" Device, until it disconnects.
+    chosen: Arc<Mutex<HashMap<String, String>>>,
 }
 
 impl AdbRemote {
-    pub fn new() -> Self {
+    pub fn new(ssh: Arc<SshRemote>) -> Self {
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .thread_name("adb")
             .enable_all()
             .build()
             .expect("the adb runtime starts");
-        AdbRemote { rt, server: AdbServer::from_env(), sessions: Arc::default(), info: Arc::default(), features: Arc::default() }
+        AdbRemote { rt, ssh, sessions: Arc::default(), info: Arc::default(), features: Arc::default(), chosen: Arc::default() }
     }
 
     pub fn handle(&self) -> tokio::runtime::Handle {
         self.rt.handle().clone()
     }
 
-    pub fn server(&self) -> &AdbServer {
-        &self.server
+    /// The adb server `on` names, as a client: This Computer's (by the port order of Settings ›
+    /// ADB), the one at an address, or the one of an SSH Device's machine, dialed over whichever
+    /// session that Device has when a connection is made.
+    pub fn server_of(&self, on: &AdbHost) -> AdbServer {
+        match on {
+            AdbHost::Local => AdbServer::local(port_setting()),
+            AdbHost::Address { host, port } => AdbServer::at(host, *port),
+            AdbHost::Ssh { device } => {
+                let ssh = Store::load().devices().into_iter().find(|s| s.kind == Kind::Ssh && s.name == *device);
+                let port = ssh.as_ref().and_then(|s| s.var("adb_port")).and_then(|p| p.trim().parse().ok()).unwrap_or(5037);
+                let adb = ssh.as_ref().and_then(|s| s.var("adb")).map(str::to_string);
+                log_core::adb::SshDialer::server(self.ssh.sessions_of(device), port, device, adb)
+            }
+        }
+    }
+
+    /// Runs `f` on the adb runtime and waits (call it off the UI thread).
+    pub(super) fn rt_block<T>(&self, f: impl std::future::Future<Output = T>) -> T {
+        self.rt.block_on(f)
+    }
+
+    pub(super) fn ssh_sessions(&self, name: &str) -> Arc<dyn log_core::adb::SessionSource> {
+        self.ssh.sessions_of(name)
+    }
+
+    fn server(&self, d: &Device) -> AdbServer {
+        self.server_of(&d.adb_server)
     }
 
     fn place(&self, d: &Device) -> AdbPlace {
-        AdbPlace { name: d.name.clone(), target: target_of(d), program: program_setting() }
+        let mut target = target_of(d);
+        target.chosen = self.chosen.lock().unwrap().get(&d.name).cloned();
+        AdbPlace { name: d.name.clone(), target, program: program_setting() }
     }
 
     /// The ready device of `d`, when it is connected and not lost since.
@@ -185,7 +211,7 @@ pub fn not_readable(device: &str, dir: &str) -> String {
 
 /// Where an ADB Device is: its serial, and over Wi-Fi its address.
 pub fn target_of(d: &Device) -> Target {
-    Target { serial: d.adb_serial.trim().to_string(), host: d.host.trim().to_string(), port: d.port }
+    Target { serial: d.adb_serial.trim().to_string(), host: d.host.trim().to_string(), port: d.port, any: d.adb_any, chosen: None }
 }
 
 /// The Logcat a Live Log Space follows on an ADB Device.
@@ -366,16 +392,35 @@ pub fn packages_text(packages: &[String]) -> String {
 impl Remote for AdbRemote {
     fn connect(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) {
         let place = self.place(d);
-        let server = self.server.clone();
+        let server = self.server(d);
+        let through = d.adb_server.ssh_device().map(str::to_string);
+        let ssh = self.ssh.clone();
         let handle = self.rt.handle().clone();
         let name = d.name.clone();
-        let (sessions, info, features) = (self.sessions.clone(), self.info.clone(), self.features.clone());
+        let (sessions, info, features, chosen) = (self.sessions.clone(), self.info.clone(), self.features.clone(), self.chosen.clone());
         std::thread::spawn(move || {
+            let mut place = place;
+            // Through an SSH Device: connect it first, its steps (and questions) shown here.
+            if let Some(ssh_name) = through {
+                if let Err(e) = connect_ssh_first(&ssh, &ssh_name, &events) {
+                    let _ = events.send(ConnEvent::Failed(e));
+                    return;
+                }
+            }
             let tx = events.clone();
             let result = handle.block_on(async {
                 let mut step = |s: String| {
                     let _ = tx.send(ConnEvent::Step(s));
                 };
+                // An "any" Device with several phones plugged in asks which one, for this connection only.
+                if place.target.any.is_some() {
+                    place.target.chosen = None;
+                    chosen.lock().unwrap().remove(&name);
+                    if let Some(serial) = which_one(&server, &place, &events).await? {
+                        chosen.lock().unwrap().insert(name.clone(), serial.clone());
+                        place.target.chosen = Some(serial);
+                    }
+                }
                 let s = adb::live::reach(&server, &place, &mut step).await?;
                 // What the device can do (`ls_v2`, `abb_exec`, …); not known: none.
                 let feats = adb::transport::features(&server, &s.serial).await.unwrap_or_default();
@@ -393,7 +438,7 @@ impl Remote for AdbRemote {
             });
             match result {
                 Ok((s, ms, out, mid, feats, kernel)) => {
-                    let mut i = AdbInfo { reach: s.found.reach.label().to_string(), v2: s.v2, ..Default::default() };
+                    let mut i = AdbInfo { reach: s.found.reach.label().to_string(), v2: s.v2, phone: s.phone.clone(), ..Default::default() };
                     i.kernel_buffer = kernel;
                     if let Some(out) = out {
                         let text = out.stdout_text();
@@ -424,11 +469,12 @@ impl Remote for AdbRemote {
     /// on the phone`, `offline`. Nothing is waited for, nothing kept.
     fn probe(&self, d: &Device, _events: mpsc::UnboundedSender<ConnEvent>) -> Result<String, String> {
         let place = self.place(d);
-        self.rt.block_on(adb::live::probe(&self.server, &place))
+        self.rt.block_on(adb::live::probe(&self.server(d), &place))
     }
 
     fn disconnect(&self, d: &Device) {
         self.sessions.lock().unwrap().remove(&d.name);
+        self.chosen.lock().unwrap().remove(&d.name);
     }
 
     /// `sync:` LIST (LIS2 where the device has `ls_v2`).
@@ -457,6 +503,19 @@ impl Remote for AdbRemote {
         let s = self.session(d)?;
         let features = self.features(d);
         self.rt.block_on(adb::install::install(&s.server, &s.serial, &features, local, progress, stop))
+    }
+
+    /// `bugreportz -p` (what `adb bugreport` runs); the zip is pulled by the caller.
+    fn bug_report(&self, d: &Device, progress: &(dyn Fn(u32) + Sync), stop: &AtomicBool) -> Result<String, String> {
+        use adb::bugreport::Failure;
+        let s = self.session(d)?;
+        let features = self.features(d);
+        self.rt.block_on(adb::bugreport::take(&s.server, &s.serial, &features, progress, stop)).map_err(|f| match f {
+            Failure::Cancelled => crate::device::CANCELLED.to_string(),
+            Failure::Unsupported => format!("{} cannot make a bug report zip (Android 7 or newer is needed)", d.name),
+            Failure::Lost => format!("{} was lost while taking the bug report", d.name),
+            Failure::Device(reason) => reason,
+        })
     }
 
     /// `shell,v2,pty,TERM=xterm-256color:` with the window size; a resize
@@ -546,7 +605,7 @@ impl Remote for AdbRemote {
     fn follow_from(&self, d: &Device, what: &Follow, window: usize, _start: Option<&str>, _resume: Option<ResumeFrom>) -> Result<SourceHandle, String> {
         let base = adb::AdbCommandSource {
             rt: self.rt.handle().clone(),
-            server: self.server.clone(),
+            server: self.server(d),
             place: self.place(d),
             device_id: d.name.clone(),
             command: String::new(),
@@ -569,7 +628,7 @@ impl Remote for AdbRemote {
             }
             // `tail -n <window> -F`, resumed by byte offset after a break.
             Follow::File(path) => {
-                adb::live::AdbFileSource { rt: self.rt.handle().clone(), server: self.server.clone(), place: self.place(d), device_id: d.name.clone(), path: path.clone(), name: format!("{}:{path}", d.name), window }.spawn()
+                adb::live::AdbFileSource { rt: self.rt.handle().clone(), server: self.server(d), place: self.place(d), device_id: d.name.clone(), path: path.clone(), name: format!("{}:{path}", d.name), window }.spawn()
             }
             // Read once and ended: a Run of `logcat -L -d` of the same buffers and apps, never resumed.
             Follow::LastBoot(spec) => {
@@ -581,14 +640,19 @@ impl Remote for AdbRemote {
         })
     }
 
-    fn discover(&self) -> Option<mpsc::UnboundedReceiver<Result<Vec<Found>, String>>> {
+    fn discover(&self, on: &AdbHost) -> Option<mpsc::UnboundedReceiver<Result<Vec<Found>, String>>> {
         let (tx, rx) = mpsc::unbounded_channel();
-        let server = self.server.clone();
+        let server = self.server_of(on);
         let program = program_setting();
+        let watch_only = !on.is_local();
         self.rt.spawn(async move {
-            if let Err(e) = adb::live::ensure_server(&server, program).await {
-                let _ = tx.send(Err(e.message()));
-                return;
+            // This Computer's server is started when none runs; another server is only watched:
+            // the picker never starts adb on a machine, nor connects an SSH Device by itself.
+            if !watch_only {
+                if let Err(e) = adb::live::ensure_server(&server, program).await {
+                    let _ = tx.send(Err(e.message()));
+                    return;
+                }
             }
             loop {
                 match adb::Tracker::start(&server).await {
@@ -658,16 +722,24 @@ impl Remote for AdbRemote {
         Ok(replace_with(d, spec, window))
     }
 
-    fn pair(&self, addr: &str, code: &str, sure: bool) -> Result<Paired, PairError> {
+    fn pair(&self, on: &AdbHost, addr: &str, code: &str, sure: bool) -> Result<Paired, PairError> {
         use log_core::adb::program::{self, PairCheck, Places};
-        let prog = program::find(&Places::from_env(program_setting())).ok_or_else(|| PairError::Failed(program::NOT_FOUND.to_string()))?;
-        let protocol = self.rt.block_on(async { tokio::time::timeout(Duration::from_secs(2), self.server.version()).await.ok()?.ok() });
-        match program::pair_check(&prog, protocol) {
-            PairCheck::TooOld(why) => return Err(PairError::Failed(why)),
-            PairCheck::AskFirst { program: p, server: s } if !sure => return Err(PairError::Ask(program::pair_question(p, s))),
-            _ => {}
-        }
-        let said = program::pair(&prog, addr, code).map_err(PairError::Failed)?;
+        let server = self.server_of(on);
+        let said = match on {
+            AdbHost::Local => {
+                let prog = program::find(&Places::from_env(program_setting())).ok_or_else(|| PairError::Failed(program::NOT_FOUND.to_string()))?;
+                let protocol = self.rt.block_on(async { tokio::time::timeout(Duration::from_secs(2), server.version()).await.ok()?.ok() });
+                match program::pair_check(&prog, protocol) {
+                    PairCheck::TooOld(why) => return Err(PairError::Failed(why)),
+                    PairCheck::AskFirst { program: p, server: s } if !sure => return Err(PairError::Ask(program::pair_question(p, s))),
+                    _ => {}
+                }
+                program::pair(&prog, addr, code).map_err(PairError::Failed)?
+            }
+            // On the SSH Device's machine: its adb, compared with its server.
+            AdbHost::Ssh { device } => self.pair_over_ssh(device, &server, addr, code, sure)?,
+            AdbHost::Address { .. } => return Err(PairError::Failed(PAIR_AT_ADDRESS.to_string())),
+        };
         let host = addr.trim().rsplit_once(':').map_or(addr.trim(), |(h, _)| h);
         // The device advertises its connect port a moment after pairing.
         let mut connect = None;
@@ -675,14 +747,47 @@ impl Remote for AdbRemote {
             if i > 0 {
                 std::thread::sleep(MDNS_WAIT);
             }
-            if let Ok(services) = self.rt.block_on(adb::transport::mdns_services(&self.server)) {
+            if let Ok(services) = self.rt.block_on(adb::transport::mdns_services(&server)) {
                 connect = program::connect_endpoint(&services, host);
                 if connect.is_some() {
                     break;
                 }
             }
         }
-        Ok(Paired { said, connect })
+        // Not found: the usual cause is adb's mDNS being off.
+        let mdns_off = connect.is_none() && self.rt.block_on(adb::status::mdns_check(&server)) == Some(false);
+        Ok(Paired { said, connect, mdns_off })
+    }
+
+    fn pair_qr(&self, on: &AdbHost, qr: &adb::pair::QrPairing, sure: bool, cancel: &AtomicBool) -> Result<Paired, PairError> {
+        use log_core::adb::program::{self, PairCheck, Places};
+        let server = self.server_of(on);
+        // The version check first: it is asked before the code waits for a scan, not after.
+        match on {
+            AdbHost::Local => {
+                let prog = program::find(&Places::from_env(program_setting())).ok_or_else(|| PairError::Failed(program::NOT_FOUND.to_string()))?;
+                let protocol = self.rt.block_on(async { tokio::time::timeout(Duration::from_secs(2), server.version()).await.ok()?.ok() });
+                match program::pair_check(&prog, protocol) {
+                    PairCheck::TooOld(why) => return Err(PairError::Failed(why)),
+                    PairCheck::AskFirst { program: p, server: s } if !sure => return Err(PairError::Ask(program::pair_question(p, s))),
+                    _ => {}
+                }
+            }
+            AdbHost::Address { .. } => return Err(PairError::Failed(PAIR_AT_ADDRESS.to_string())),
+            AdbHost::Ssh { .. } => {}
+        }
+        let (host, port) = self.rt.block_on(adb::pair::wait_for_scan(&server, qr, adb::pair::SCAN_WAIT, adb::pair::LOOK_EVERY, cancel)).map_err(PairError::Failed)?;
+        self.pair(on, &format!("{host}:{port}"), qr.password(), true)
+    }
+
+    fn switch_to_wifi(&self, d: &Device, step: &(dyn Fn(String) + Sync)) -> Result<WifiSwitch, String> {
+        let s = self.session(d)?;
+        if s.found.reach != adb::Reach::Usb {
+            return Err(format!("{} is not connected over USB", d.name));
+        }
+        let done = self.rt.block_on(adb::tcpip::switch(&s.server, &s.serial, &d.name, s.v2, |t| step(t.to_string())))?;
+        let said = adb::tcpip::result_words(&d.name, &done);
+        Ok(WifiSwitch { host: done.host, port: done.port, serial: s.serial.clone(), said })
     }
 
     fn packages(&self, d: &Device) -> Result<Vec<String>, String> {
@@ -692,7 +797,7 @@ impl Remote for AdbRemote {
 
     fn draft_packages(&self, d: &Device) -> Result<Vec<String>, String> {
         let place = self.place(d);
-        self.rt.block_on(adb::live::installed_apps(&self.server, &place))
+        self.rt.block_on(adb::live::installed_apps(&self.server(d), &place))
     }
 }
 
@@ -706,6 +811,84 @@ pub fn replace_with(d: &Device, spec: &LogcatSpec, window: usize) -> log_core::l
         target: log_core::workspace::RemoteTarget::Command { command, preset: Some(preset), restart_on_exit: true, packages: spec.apps() },
         name: spec.name(&d.name),
     }
+}
+
+/// Said where "Pair with code…" is greyed: a server at an address.
+pub const PAIR_AT_ADDRESS: &str = "Pair on the machine that runs the adb server";
+
+impl AdbRemote {
+    /// `adb pair` on the machine of the SSH Device `device`, after the same version check as here:
+    /// its program found there, compared with its running server.
+    fn pair_over_ssh(&self, device: &str, server: &AdbServer, addr: &str, code: &str, _sure: bool) -> Result<String, PairError> {
+        let adb = Store::load().devices().into_iter().find(|s| s.kind == Kind::Ssh && s.name == device).and_then(|s| s.var("adb").map(str::to_string));
+        let source = self.ssh.sessions_of(device);
+        let _ = server;
+        self.rt
+            .block_on(async move {
+                let session = source.session().await?;
+                adb::forward::pair_over_ssh(&session, device, adb.as_deref(), addr, code).await
+            })
+            .map_err(PairError::Failed)
+    }
+}
+
+/// Connects the SSH Device `name` and waits for it, handing on what it asks (a host key, a
+/// password) and its steps to `events`, the ADB Device's own.
+fn connect_ssh_first(ssh: &SshRemote, name: &str, events: &mpsc::UnboundedSender<ConnEvent>) -> Result<(), String> {
+    let Some(sd) = Store::load().devices().into_iter().find(|d| d.kind == Kind::Ssh && d.name == name) else {
+        return Err(format!("{name} is not a saved SSH Device"));
+    };
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    ssh.connect(&sd, tx);
+    while let Some(ev) = rx.blocking_recv() {
+        match ev {
+            ConnEvent::Ready(_) => return Ok(()),
+            ConnEvent::Failed(m) => return Err(m),
+            other => {
+                let _ = events.send(other);
+            }
+        }
+    }
+    Err(format!("{name} did not answer"))
+}
+
+/// The serial to use for an "any" Device when several devices of its kind are there: ask which
+/// (the connect dialog's question, a number typed). `None`: one or none, `reach` says which.
+async fn which_one(server: &AdbServer, place: &AdbPlace, events: &mpsc::UnboundedSender<ConnEvent>) -> Result<Option<String>, log_core::remote::ConnectError> {
+    use log_core::remote::ConnectError;
+    adb::live::ensure_server(server, place.program.clone()).await?;
+    let list = adb::devices::list(server).await.map_err(|e| ConnectError::Network(e.to_string()))?;
+    let adb::transport::PickError::Several(many) = (match adb::transport::pick(&place.target, &list) {
+        Err(e) => e,
+        Ok(_) => return Ok(None),
+    }) else {
+        return Ok(None);
+    };
+    let (title, prompt) = which_one_words(&many);
+    let (reply, answer) = tokio::sync::oneshot::channel();
+    let _ = events.send(ConnEvent::Ask { title, prompts: vec![(prompt, true)], reply });
+    let Some(typed) = answer.await.ok().flatten() else {
+        return Err(ConnectError::Stopped("No phone was picked".into()));
+    };
+    pick_answer(&many, typed.first().map(String::as_str).unwrap_or("")).map(Some).ok_or_else(|| ConnectError::Stopped(format!("{} is not one of the phones", typed.first().map(String::as_str).unwrap_or(""))))
+}
+
+/// The question "Which one?" and its prompt: a number per phone.
+pub fn which_one_words(many: &[Found]) -> (String, String) {
+    let rows: Vec<String> = many.iter().enumerate().map(|(i, f)| format!("{} {}", i + 1, adb::devices::named(f))).collect();
+    ("Which one?".to_string(), format!("{}. Type its number", rows.join(" · ")))
+}
+
+/// The serial of the phone the user answered with: its number (1…), or its serial.
+pub fn pick_answer(many: &[Found], typed: &str) -> Option<String> {
+    let t = typed.trim();
+    t.parse::<usize>().ok().and_then(|n| n.checked_sub(1)).and_then(|i| many.get(i)).or_else(|| many.iter().find(|f| f.serial == t)).map(|f| f.serial.clone())
+}
+
+/// The port of This Computer's adb server that Settings › ADB sets; None: not set.
+pub fn port_setting() -> Option<u16> {
+    let prefs = crate::prefs::Prefs::load();
+    prefs.is_changed(crate::prefs::ADB_PORT).then(|| prefs.number(crate::prefs::ADB_PORT)).and_then(|n| u16::try_from(n).ok()).filter(|p| *p != 0)
 }
 
 /// The ADB program setting (Settings › Live & remote › ADB); None: found on its own.
@@ -722,7 +905,7 @@ pub fn found_line() -> String {
         Some(p) => format!("Found adb {} · {}", p.version.text, p.path.display()),
         None => program::NOT_FOUND.to_string(),
     };
-    let server = AdbServer::from_env();
+    let server = AdbServer::local(port_setting());
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build();
     let running = rt.ok().and_then(|rt| rt.block_on(async { tokio::time::timeout(Duration::from_secs(2), server.version()).await.ok()?.ok() }));
     match running {

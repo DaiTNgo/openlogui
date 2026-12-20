@@ -131,6 +131,8 @@ impl Store {
             d.variables = e.variables.clone();
             d.logcat_buffers = e.logcat_buffers.clone();
             d.logcat_advanced = e.logcat_advanced.clone();
+            d.adb_server = e.adb_server.clone();
+            d.adb_any = e.adb_any;
             out.push(d);
         }
         out.sort_by_key(|d| d.name.to_lowercase());
@@ -214,8 +216,18 @@ impl Store {
                 return Err(Invalid::at("set-keepalive-missed", KEEPALIVE_MISSED_MESSAGE));
             }
         }
-        if d.kind == Kind::Adb && d.adb_serial.trim().is_empty() && d.host.trim().is_empty() {
+        if d.kind == Kind::Adb && d.adb_any.is_none() && d.adb_serial.trim().is_empty() && d.host.trim().is_empty() {
             return Err(Invalid::at("set-adb-serial", "Enter a serial (USB) or an address (Wi-Fi)"));
+        }
+        if d.kind == Kind::Adb {
+            match &d.adb_server {
+                AdbHost::Local => {}
+                AdbHost::Ssh { device } if device.trim().is_empty() => return Err(Invalid::at("set-adb-server-ssh", "Pick the SSH Device the adb server is on")),
+                AdbHost::Ssh { .. } => {}
+                AdbHost::Address { host, .. } if host.trim().is_empty() => return Err(Invalid::at("set-adb-host", "Enter the address of the adb server")),
+                AdbHost::Address { port: 0, .. } => return Err(Invalid::at("set-adb-port", PORT_MESSAGE)),
+                AdbHost::Address { .. } => {}
+            }
         }
         // An ADB Device over USB (a serial, no address) has no port to ask for.
         let has_port = match d.kind {
@@ -287,7 +299,17 @@ impl Store {
                 variables: d.variables.clone(),
                 logcat_buffers: d.logcat_buffers.clone(),
                 logcat_advanced: d.logcat_advanced.clone(),
+                adb_server: if d.kind == Kind::Adb { d.adb_server.clone() } else { AdbHost::Local },
+                adb_any: if d.kind == Kind::Adb { d.adb_any } else { None },
             });
+        }
+        if old_name != d.name && !old_name.is_empty() {
+            // Renaming an SSH Device: the ADB Devices that go through it follow it.
+            for e in &mut self.extras {
+                if matches!(&e.adb_server, AdbHost::Ssh { device } if device == old_name) {
+                    e.adb_server = AdbHost::Ssh { device: d.name.clone() };
+                }
+            }
         }
         self.save()
     }
@@ -335,8 +357,24 @@ impl Store {
         Ok(d)
     }
 
-    /// Deletes a Device (a Jump Server other Devices go through stays).
+    /// The ADB Devices that reach their adb server through the SSH Device `name`.
+    pub fn adb_through(&self, name: &str) -> Vec<String> {
+        let mut v: Vec<String> = self.extras.iter().filter(|e| e.kind == Kind::Adb && e.adb_server.ssh_device() == Some(name)).map(|e| e.name.clone()).collect();
+        v.sort();
+        v
+    }
+
+    /// Deletes a Device (a Jump Server other Devices go through stays). An SSH
+    /// Device an ADB Device reaches its adb server through is refused, naming
+    /// those Devices.
     pub fn remove(&mut self, name: &str) -> Result<(), String> {
+        let through = self.adb_through(name);
+        if !through.is_empty() {
+            return Err(match through.as_slice() {
+                [one] => format!("{one} reaches its adb server through {name}: change it first"),
+                many => format!("{} reach their adb server through {name}: change them first", many.join(", ")),
+            });
+        }
         if let Some(s) = self.servers.by_name(name).cloned() {
             self.servers.delete(&s.id, Vec::new()).map_err(|e| e.message())?;
         }
@@ -501,6 +539,78 @@ mod tests {
         assert_eq!(s.validate("", &d), Ok(()));
         d.port = 0;
         assert_eq!(s.validate("", &d), Err(Invalid::at("set-port", PORT_MESSAGE)));
+    }
+
+    #[test]
+    fn any_usb_device_needs_no_serial_and_is_kept() {
+        use log_core::adb::Any;
+        let s = store();
+        let mut d = Device::new("any-usb", Kind::Adb);
+        d.adb_any = Some(Any::Usb);
+        assert_eq!(s.validate("", &d), Ok(()));
+        assert_eq!(d.default_name(), "any-usb");
+        d.adb_any = Some(Any::Emulator);
+        assert_eq!(d.default_name(), "any-emulator");
+        assert_eq!(d.address(), "adb · Any emulator");
+        let e = Extra { name: "any-usb".into(), kind: Kind::Adb, adb_any: Some(Any::Usb), ..Extra::default() };
+        let text = serde_json::to_string(&e).unwrap();
+        assert!(text.contains(r#""adb_any":"usb""#), "{text}");
+        assert_eq!(serde_json::from_str::<Extra>(&text).unwrap().adb_any, Some(Any::Usb));
+        // An older Device has none and writes nothing.
+        let old: Extra = serde_json::from_str(r#"{"name":"pixel-7","kind":"Adb","adb_serial":"R58N"}"#).unwrap();
+        assert_eq!(old.adb_any, None);
+        assert!(!serde_json::to_string(&old).unwrap().contains("adb_any"));
+    }
+
+    #[test]
+    fn an_older_adb_device_goes_through_this_computer() {
+        let e: Extra = serde_json::from_str(r#"{"name":"pixel-7","kind":"Adb","adb_serial":"R58N"}"#).unwrap();
+        assert_eq!(e.adb_server, AdbHost::Local);
+        assert!(!serde_json::to_string(&e).unwrap().contains("adb_server"), "This Computer writes nothing");
+        let e: Extra = serde_json::from_str(r#"{"name":"p","kind":"Adb","adb_server":{"Ssh":{"device":"lab-box"}}}"#).unwrap();
+        assert_eq!(e.adb_server.ssh_device(), Some("lab-box"));
+    }
+
+    #[test]
+    fn the_ssh_device_in_use_is_not_deleted_and_its_rename_is_followed() {
+        let mut s = store();
+        let mut lab = ssh("10.0.0.9", "ops", 22);
+        lab.name = "lab-box".into();
+        s.servers = ServerStore::default();
+        // Not saved to disk: only the model is checked.
+        s.servers.save(Server::new("lab-box", "10.0.0.9", "ops", AuthMethod::Password)).unwrap();
+        s.extras.push(Extra { name: "pixel-7".into(), kind: Kind::Adb, adb_server: AdbHost::Ssh { device: "lab-box".into() }, ..Extra::default() });
+        assert_eq!(s.adb_through("lab-box"), ["pixel-7"]);
+        assert_eq!(s.remove("lab-box"), Err("pixel-7 reaches its adb server through lab-box: change it first".to_string()));
+        assert!(s.servers.by_name("lab-box").is_some());
+    }
+
+    #[test]
+    fn the_server_is_said_where_it_is_not_this_computer() {
+        let mut d = Device::new("pixel-7", Kind::Adb);
+        d.adb_serial = "R58N123ABC".into();
+        assert_eq!(d.address(), "adb · USB · R58N123ABC");
+        d.adb_server = AdbHost::Ssh { device: "lab-box".into() };
+        assert_eq!(d.address(), "adb · USB · R58N123ABC on lab-box");
+        assert_eq!(d.short(), "USB · R58N123ABC on lab-box");
+        d.adb_server = AdbHost::Address { host: "10.0.0.9".into(), port: 5037 };
+        assert_eq!(d.address(), "adb · USB · R58N123ABC at 10.0.0.9:5037");
+    }
+
+    #[test]
+    fn the_adb_server_of_a_device_is_asked_for_what_it_needs() {
+        let mut d = Device::new("pixel", Kind::Adb);
+        d.adb_serial = "R58N".into();
+        d.adb_server = AdbHost::Address { host: " ".into(), port: 5037 };
+        assert_eq!(store().validate("", &d), Err(Invalid::at("set-adb-host", "Enter the address of the adb server")));
+        d.adb_server = AdbHost::Address { host: "10.0.0.9".into(), port: 0 };
+        assert_eq!(store().validate("", &d), Err(Invalid::at("set-adb-port", PORT_MESSAGE)));
+        d.adb_server = AdbHost::Address { host: "10.0.0.9".into(), port: 5037 };
+        assert_eq!(store().validate("", &d), Ok(()));
+        d.adb_server = AdbHost::Ssh { device: String::new() };
+        assert!(store().validate("", &d).is_err());
+        d.adb_server = AdbHost::Ssh { device: "lab-box".into() };
+        assert_eq!(store().validate("", &d), Ok(()));
     }
 
     #[test]

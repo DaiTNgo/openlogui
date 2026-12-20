@@ -375,6 +375,20 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                 })
                 .child(dynamic(move || switch(on()).w(px(SWITCH_W)).h(px(SWITCH_H))))
         }
+        // The adb server port while an environment variable decides it: shown, greyed, and said.
+        Kind::Number { .. } if key == prefs::ADB_PORT && log_core::adb::AdbServer::deciding_variable(s.prefs.with_untracked(|p| p.is_changed(key))).is_some() => {
+            let var = log_core::adb::AdbServer::deciding_variable(s.prefs.with_untracked(|p| p.is_changed(key))).unwrap_or_default();
+            let port = log_core::adb::AdbServer::local(None).port();
+            view()
+                .flex_row()
+                .items_center()
+                .gap(px(sp::SM))
+                .opacity(alpha::DISABLED)
+                .label(format!("{}, set by {var}", d.label))
+                .accessibility_state(AccessibilityState { disabled: true, ..AccessibilityState::default() })
+                .child(mono(port.to_string()).text_size(px(font::MONO)).text_color(rgb(pal::FG2.get())).test_id(&format!("set-{key}-value")))
+                .child(ui(format!("Set by {var}")).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get())).test_id(&format!("set-{key}-env")))
+        }
         Kind::Number { unit, .. } => {
             let typed = signal(prefs::shown(key, s.prefs.get_untracked().number(key)));
             // The field follows the value (a reset, another window's change).
@@ -537,13 +551,16 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
         }
         Kind::Path { default } => {
             let found = signal(String::new());
-            // What is found now: the program, and a server already running.
-            w.root.run(|| {
-                spawn(async move {
-                    let line = blocking(crate::device::adb::found_line).await.unwrap_or_default();
-                    found.set(line);
-                })
+            // What is found now: the program, and the server running (read from it, nothing run).
+            let refresh: std::rc::Rc<dyn Fn()> = std::rc::Rc::new(move || {
+                w.root.run(|| {
+                    spawn(async move {
+                        let line = blocking(|| crate::device::remote().adb_status_line(&crate::device::AdbHost::Local)).await.unwrap_or_default();
+                        found.set(line);
+                    })
+                });
             });
+            refresh();
             view()
                 .flex_col()
                 .gap(px(sp::XXS))
@@ -577,6 +594,7 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                         })),
                 )
                 .child(mono(move || SharedString::from(found.get())).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get())).test_id(&format!("set-{key}-found")))
+                .child(crate::devices::adb_server_ui::controls(w, std::rc::Rc::new(|| crate::device::AdbHost::Local), "set-adb", refresh))
         }
         Kind::Choice { opts, .. } => {
             let mut seg = view().flex_row().p(px(sp::XXS)).rounded(px(radius::MD)).bg(rgb(pal::CHROME.get()));

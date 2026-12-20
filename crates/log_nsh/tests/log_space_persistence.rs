@@ -134,17 +134,17 @@ fn log_spaces_and_tabs_come_back_after_a_restart() {
     assert_eq!(tabs, vec![(1, serde_json::Value::Null), (1, serde_json::json!(1)), (2, serde_json::Value::Null), (4, serde_json::Value::Null)], "{v}");
     assert_eq!(v["active"], 3);
     assert!(v["spaces"][0].get("loaded").is_none());
-    // Search, the Focus Tabs, the Filter and the Time Range are not written (the Filter lives while the app runs).
+    // Search and the Focus Tabs are not written; the Filter is (ADR-0040).
     let view = v["spaces"][3]["view"].as_object().unwrap();
     assert!(!view.contains_key("query") && !view.contains_key("focus_tabs"), "{v}");
-    assert!(!view.contains_key("filter") && !view.contains_key("time_from") && !view.contains_key("time_to"), "the Filter is not written: {v}");
+    assert!(view.contains_key("filter"), "the Filter is written: {v}");
     drop(app);
 
     // Restart: the same sidebar and tabs; "auth" shows, read, with no Search.
     let mut app = start();
     wait_for_text(&mut app, "3 lines");
     assert_eq!(app.screen().input_text("id:search"), Ok(Some("")), "{:?}", texts(&app));
-    assert!(saved(&cfg)["spaces"][3]["view"].get("filter").is_none(), "the Filter did not come back");
+    assert!(saved(&cfg)["spaces"][3]["view"].get("filter").is_some(), "the Filter came back");
     for id in 1..=4 {
         assert!(shows(&app, &format!("id:space-{id}")), "space {id}: {:?}", texts(&app));
     }

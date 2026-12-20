@@ -462,12 +462,33 @@ impl Gutter {
     }
 }
 
+/// What row `n`'s gutter shows as its number, and how many lines the Scope did
+/// not keep just above it (the notch). A file read as a whole keeps its own
+/// line numbers, gaps where lines were dropped (they match `grep -n` and a
+/// stack trace); any other row is numbered by its place: in the list (Main
+/// View), in its file (Focus Pane), which for a stream is over kept lines.
+pub(crate) fn gutter_number(w: Ws, n: usize, in_pane: bool) -> (usize, u64) {
+    w.file.with_untracked(|f| {
+        let Some(f) = f.as_ref() else { return (n + 1, 0) };
+        let s = &f.space;
+        if s.file_numbered() {
+            if let Some(x) = s.numbering(n) {
+                return x;
+            }
+        }
+        match (in_pane, s.place(n)) {
+            (true, Some((_, l))) => (l + 1, 0),
+            _ => (n + 1, 0),
+        }
+    })
+}
+
 /// The gutter of the line at `at` in the list (row `n`, shown as `number`):
 /// the Error / Warn triangle, then the number, right-aligned. A click or a
 /// drag selects whole lines (Shift-click a range, ⌘-click one more);
 /// hovering shows a + that bookmarks the line.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, marker: Option<u32>, s: GutterState) -> View {
+pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: u64, marker: Option<u32>, s: GutterState) -> View {
     let lines = w.marks.lines;
     let hover = g.hover;
     let picked = move || lines.with(|v| v.binary_search(&n).is_ok());
@@ -516,6 +537,13 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, marke
                 hover.set(None);
             }
         });
+    // Lines the Scope did not keep above this row: a faint dashed edge across the gutter, said on hover.
+    let g_view = if gap > 0 {
+        let said = format!("{} not kept (outside the Scope)", if gap == 1 { "1 line".to_string() } else { format!("{gap} lines") });
+        g_view.child(view().absolute().left(px(0.0)).right(px(0.0)).top(px(0.0)).h(px(sp::HAIR)).bg(rgb(pal::ACCENT.get())).label(said).test_id(&format!("{pre}notch-{}", n + 1)))
+    } else {
+        g_view
+    };
     // In a Bookmark: a blue bar at its left edge (`s` is the row's, made again when it changes).
     let g_view = if s.kept { g_view.child(view().absolute().left(px(0.0)).top(px(0.0)).bottom(px(0.0)).w(px(sp::TINY)).bg(rgb(pal::KEPT.get()))) } else { g_view };
     // The triangle's room, 8 wide: one view, only on a row with a Marker. Without one its room is
@@ -681,16 +709,20 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
             None => body,
         };
         let id = || if in_pane { format!("fp-{name}-{}", n + 1) } else { format!("cell-{name}-{}", n + 1) };
-        text_cell(cell(body, width).row_id(id), w, n, named(name), text, at)
+        // What a right click on the row can hide in the Scope: this cell's column and value.
+        let hide = (!matches!(&*name, "time" | "msg")).then(|| (name.to_string(), text.text().to_string()));
+        let c = text_cell(cell(body, width).row_id(id), w, n, named(name), text, at);
+        match hide {
+            Some((key, value)) => c.on_mouse_enter(move |_: &MouseEvent| w.marks.cell.set(Some(crate::marks::HoverCell { row: n, key: key.clone(), value: value.clone() }))),
+            None => c,
+        }
     };
     let wd = w.widths.get();
     // The gutter: the pane's shows the line's number in its file.
+    let (number, gap) = gutter_number(w, n, in_pane);
     let lead = match pane {
-        Some(p) => {
-            let ln = w.file.with_untracked(|f| f.as_ref().and_then(|f| f.space.place(n)).map_or(n + 1, |(_, l)| l + 1));
-            gutter(w, p.gutter, p.at, n, ln, if cont { None } else { r.marker }, g)
-        }
-        None => gutter(w, Gutter::grid(w), n, n, n + 1, r.marker, g),
+        Some(p) => gutter(w, p.gutter, p.at, n, number, gap, if cont { None } else { r.marker }, g),
+        None => gutter(w, Gutter::grid(w), n, n, number, gap, r.marker, g),
     };
     let mut row = view()
         .h(px(look.row_h))
@@ -761,7 +793,8 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
         let id = || if in_pane { format!("fp-msg-{}", n + 1) } else { format!("msg-{}", n + 1) };
         if msg.len() <= crate::search::PIECES_AFTER {
             let body = painted_message(msg, crate::kit::data_font::size(), &syn, hl, selected, hit_id, &marks(at, msg), finds);
-            row = row.child(text_cell(message_cell(body).row_id(id), w, n, named("msg".into()), text, at));
+            // The pointer is on the MESSAGE: no column's value to hide from here.
+            row = row.child(text_cell(message_cell(body).row_id(id), w, n, named("msg".into()), text, at).on_mouse_enter(move |_: &MouseEvent| w.marks.cell.set(None)));
         } else {
             // A long MESSAGE, whole, in pieces side by side: only the pieces in sight are drawn
             // (`search::painted_pieces`). Each is selectable on its own, at its place in the line.
@@ -776,6 +809,10 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
             }
             row = row.child(cell_v);
         }
+    }
+    // A line held outside the Scope (kept after a narrowing until "Drop them now"): muted.
+    if !in_pane && w.file.with_untracked(|f| f.as_ref().is_some_and(|f| f.space.outside_scope(n))) {
+        row = row.opacity(alpha::DIM);
     }
     row
 }

@@ -12,6 +12,8 @@ pub mod indexing;
 pub mod line_index;
 pub mod meta;
 pub mod scan;
+#[cfg(test)]
+mod scoped_tests;
 pub mod source;
 pub mod tail;
 pub mod view_rows;
@@ -32,11 +34,81 @@ use std::ops::Range;
 /// Bytes read from a source at a time while indexing it.
 const READ_BLOCK: usize = 4 << 20;
 
+/// Where lines the Scope did not keep were: for each run of dropped lines,
+/// the row of the kept line after it and how many were dropped up to there,
+/// so a row's number in its file is `row + 1 + before(row)`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SkipTable {
+    /// (row, lines dropped before it, all runs up to it), rows ascending.
+    runs: Vec<(usize, u64)>,
+}
+
+impl SkipTable {
+    /// `lines` lines were dropped just before row `row`.
+    pub(crate) fn add(&mut self, row: usize, lines: u64) {
+        if lines == 0 {
+            return;
+        }
+        let total = self.total() + lines;
+        match self.runs.last_mut() {
+            Some(last) if last.0 == row => last.1 = total,
+            _ => self.runs.push((row, total)),
+        }
+    }
+
+    /// Forget the runs after row `row` (rows from it on were taken back).
+    pub(crate) fn retain_through(&mut self, row: usize) {
+        self.runs.retain(|&(r, _)| r <= row);
+    }
+
+    /// Lines dropped before row `row` and above it.
+    pub fn before(&self, row: usize) -> u64 {
+        let at = self.runs.partition_point(|&(r, _)| r <= row);
+        at.checked_sub(1).map_or(0, |i| self.runs[i].1)
+    }
+
+    /// Lines dropped in all.
+    pub fn total(&self) -> u64 {
+        self.runs.last().map_or(0, |&(_, t)| t)
+    }
+
+    /// The lines dropped between row `row - 1` and row `row`.
+    pub fn gap_before(&self, row: usize) -> u64 {
+        self.before(row) - row.checked_sub(1).map_or(0, |r| self.before(r))
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.runs.is_empty()
+    }
+
+    fn heap_bytes(&self) -> usize {
+        self.runs.capacity() * std::mem::size_of::<(usize, u64)>()
+    }
+
+    pub(crate) fn save(&self, w: &mut cache::bin::Writer) {
+        let rows: Vec<u64> = self.runs.iter().map(|&(r, _)| r as u64).collect();
+        let totals: Vec<u64> = self.runs.iter().map(|&(_, t)| t).collect();
+        w.u64s(&rows);
+        w.u64s(&totals);
+    }
+
+    pub(crate) fn load(r: &mut cache::bin::Reader) -> cache::bin::Read<Self> {
+        let (rows, totals) = (r.u64s()?, r.u64s()?);
+        let ordered = rows.windows(2).all(|w| w[0] < w[1]) && totals.windows(2).all(|w| w[0] < w[1]);
+        if rows.len() != totals.len() || !ordered {
+            return Err(cache::bin::Bad("skipped lines do not hold together".into()));
+        }
+        Ok(Self { runs: rows.into_iter().map(|r| r as usize).zip(totals).collect() })
+    }
+}
+
 /// A file's Line Index and the metadata of its lines.
 #[derive(Debug, Clone, Default)]
 pub struct FileIndex {
     pub lines: LineIndex,
     pub meta: MetaTable,
+    /// The lines the Scope dropped; empty when it keeps every line.
+    pub skips: SkipTable,
 }
 
 impl FileIndex {
@@ -55,13 +127,26 @@ impl FileIndex {
         self.meta.push(raw_meta(text, format));
     }
 
+    /// `lines` lines, `bytes` bytes of the file, were not kept: they come
+    /// before the next row.
+    pub(crate) fn skip(&mut self, bytes: u64, lines: u64) {
+        self.lines.skip(bytes);
+        self.skips.add(self.len(), lines);
+    }
+
+    /// The number of row `row` in its file (1-based).
+    pub fn file_line(&self, row: usize) -> u64 {
+        row as u64 + 1 + self.skips.before(row)
+    }
+
     fn shrink_to_fit(&mut self) {
         self.lines.shrink_to_fit();
         self.meta.shrink_to_fit();
+        self.skips.runs.shrink_to_fit();
     }
 
     pub fn heap_bytes(&self) -> usize {
-        self.lines.heap_bytes() + self.meta.heap_bytes()
+        self.lines.heap_bytes() + self.meta.heap_bytes() + self.skips.heap_bytes()
     }
 }
 
@@ -167,14 +252,37 @@ pub(crate) struct Block {
     pub(crate) lens: Vec<u64>,
     /// The Parent Line (1-based) of a Continuation Line at the top.
     parent: Option<usize>,
+    /// Lines the Scope dropped above each line (empty: none were), and
+    /// above the Parent Line of the line at the top.
+    skips: Vec<u64>,
+    parent_skip: u64,
 }
 
 impl Block {
     /// Lines `lines` of `index`, their lengths decoded in one pass.
     pub(crate) fn of(index: &FileIndex, lines: Range<usize>) -> Option<Self> {
         let (offset, lens) = index.lines.spans(lines.start, lines.end)?;
-        let parent = index.meta.get(lines.start).and_then(|m| m.parent_of(lines.start)).map(|p| p + 1);
-        Some(Self { first: lines.start, offset, lens, parent })
+        let parent_row = index.meta.get(lines.start).and_then(|m| m.parent_of(lines.start));
+        let parent = parent_row.map(|p| p + 1);
+        let (skips, parent_skip) = if index.skips.is_empty() {
+            (Vec::new(), 0)
+        } else {
+            let skips = (lines.start..lines.start + lens.len()).map(|r| index.skips.before(r)).collect();
+            (skips, parent_row.map_or(0, |p| index.skips.before(p)))
+        };
+        Some(Self { first: lines.start, offset, lens, parent, skips, parent_skip })
+    }
+
+    /// Lines the Scope dropped above row `row` (a row of the block, or the
+    /// Parent Line of its first).
+    pub(crate) fn skipped_before(&self, row: usize) -> u64 {
+        if self.skips.is_empty() {
+            return 0;
+        }
+        match row.checked_sub(self.first) {
+            Some(i) => self.skips.get(i).copied().unwrap_or(0),
+            None => self.parent_skip,
+        }
     }
 
     /// Past the last line.

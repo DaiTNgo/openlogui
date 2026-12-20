@@ -93,6 +93,11 @@ pub struct FakeRemote {
     pub probed: Mutex<Vec<Device>>,
     /// Every `address` and `code` [`Remote::pair`] was asked to pair with, oldest first.
     pub paired: Mutex<Vec<(String, String)>>,
+    /// Every adb server [`Remote::restart_adb_server`] restarted, with whether it was the verbose
+    /// restart, oldest first. Cancel in the question leaves it empty.
+    pub restarted: Mutex<Vec<(AdbHost, bool)>>,
+    /// Every adb server [`Remote::discover`] was asked about, oldest first.
+    pub discovered: Mutex<Vec<AdbHost>>,
     /// Every Device [`Remote::draft_packages`] listed the apps of, as the form held it, oldest first.
     pub listed: Mutex<Vec<Device>>,
     /// What [`Remote::probe`] says for a host (an ADB Device: its serial, or its `host:port`), set
@@ -114,7 +119,7 @@ struct FakeAdb {
     /// The serials allowed (or back) since they waited.
     allowed: Arc<Mutex<std::collections::HashSet<String>>>,
     /// What each ADB Device was read to be when it connected, by Device.
-    info: Mutex<HashMap<String, AdbInfo>>,
+    info: Arc<Mutex<HashMap<String, AdbInfo>>>,
     /// The Devices that have no kernel buffer ([`FakeRemote::adb_no_kernel`]).
     no_kernel: Mutex<std::collections::HashSet<String>>,
     /// The Logcats of the last boot followed, oldest first.
@@ -127,8 +132,24 @@ struct FakeAdb {
     install_answers: Mutex<HashMap<String, Result<String, String>>>,
     /// Every `install` asked: the Device and the NAME of the local file, oldest first.
     installs: Mutex<Vec<(String, String)>>,
+    /// What `bug_report` answers, by Device (none set: the zip `/bugreports/bugreport-<device>.zip`).
+    bug_answers: Mutex<HashMap<String, Result<String, String>>>,
+    /// The Devices a bug report was taken on, oldest first.
+    bug_reports: Mutex<Vec<String>>,
     /// Folders adb is not let read (`Android/data`), as `list` is asked for them.
     unreadable: Mutex<std::collections::HashSet<String>>,
+    /// The phone that scans the QR code next, as (host, pairing port) ([`FakeRemote::adb_scans`]).
+    scan: Mutex<Option<(String, u16)>>,
+    /// The text of every QR code shown, oldest first.
+    qr_texts: Mutex<Vec<String>>,
+    /// How long a QR code waits for a scan, in ms (the real one waits two minutes).
+    scan_wait_ms: Mutex<Option<u64>>,
+    /// What Switch to Wi-Fi finds, by Device name: the Wi-Fi address, or why not (none set: 192.168.1.20).
+    wifi: Mutex<HashMap<String, Result<String, String>>>,
+    /// The Devices switched to Wi-Fi, oldest first.
+    switched: Mutex<Vec<String>>,
+    /// The adb server's mDNS is off.
+    mdns_off: Mutex<bool>,
 }
 
 /// One Terminal shell a [`FakeRemote`] runs: its pid, and whether it was
@@ -154,6 +175,12 @@ struct FakeFollow {
 /// What a paused [`FakeFollow`] has not read yet.
 type Held = Arc<Mutex<Option<Vec<SourceEvent>>>>;
 
+impl FakeAdb {
+    fn info_handle(&self) -> Arc<Mutex<HashMap<String, AdbInfo>>> {
+        self.info.clone()
+    }
+}
+
 impl FakeRemote {
     pub fn new() -> Arc<Self> {
         let f = FakeRemote::default();
@@ -164,6 +191,12 @@ impl FakeRemote {
 
     /// Adds a file (and its folders); one there already is written over
     /// (truncated to `content`).
+    /// A file of any bytes (a zip) on the Device.
+    pub fn put_bytes(&self, path: &str, bytes: &[u8]) {
+        self.put(path, "");
+        self.files.lock().unwrap().insert(path.to_string(), bytes.to_vec());
+    }
+
     pub fn put(&self, path: &str, content: &str) {
         self.files.lock().unwrap().insert(path.to_string(), content.as_bytes().to_vec());
         self.touch(path);
@@ -675,6 +708,37 @@ impl FakeRemote {
         self.adb.pairing.lock().unwrap().insert(host.to_string(), connect.map(|(h, p)| (h.to_string(), p)));
     }
 
+    /// A phone scans the QR code from now on: it advertises its pairing service at `host:port`
+    /// (the fake pairs at once with the password of the code, and finds `connect` as [`FakeRemote::adb_pairs`] says).
+    pub fn adb_scans(&self, host: &str, port: u16) {
+        *self.adb.scan.lock().unwrap() = Some((host.to_string(), port));
+    }
+
+    /// The text of every QR code shown, oldest first.
+    pub fn qr_texts(&self) -> Vec<String> {
+        self.adb.qr_texts.lock().unwrap().clone()
+    }
+
+    /// A QR code waits this long for a scan (the real one two minutes).
+    pub fn qr_waits(&self, ms: u64) {
+        *self.adb.scan_wait_ms.lock().unwrap() = Some(ms);
+    }
+
+    /// What Switch to Wi-Fi finds for `device`: its Wi-Fi address, or why it has none.
+    pub fn adb_wifi(&self, device: &str, answer: Result<&str, &str>) {
+        self.adb.wifi.lock().unwrap().insert(device.to_string(), answer.map(str::to_string).map_err(str::to_string));
+    }
+
+    /// The Devices switched to Wi-Fi so far, oldest first.
+    pub fn switched(&self) -> Vec<String> {
+        self.adb.switched.lock().unwrap().clone()
+    }
+
+    /// The adb server's mDNS is off (pairing finds no connect address and says so).
+    pub fn adb_mdns_off(&self, off: bool) {
+        *self.adb.mdns_off.lock().unwrap() = off;
+    }
+
     /// The apps every ADB Device lists.
     pub fn adb_apps(&self, apps: &[&str]) {
         *self.adb.apps.lock().unwrap() = apps.iter().map(|a| a.to_string()).collect();
@@ -737,6 +801,18 @@ impl FakeRemote {
         self.adb.install_answers.lock().unwrap().insert(device.to_string(), answer);
     }
 
+    /// What [`Remote::bug_report`] answers on `device` from now on: the path
+    /// of the zip on the Device (the default is `/bugreports/bugreport-<device>.zip`)
+    /// or the words of a failure.
+    pub fn set_bug_report(&self, device: &str, answer: Result<String, String>) {
+        self.adb.bug_answers.lock().unwrap().insert(device.to_string(), answer);
+    }
+
+    /// The Devices a bug report was started on, oldest first.
+    pub fn bug_reports(&self) -> Vec<String> {
+        self.adb.bug_reports.lock().unwrap().clone()
+    }
+
     /// Every [`Remote::install`] asked so far, oldest first: the Device's
     /// name and the name of the local file (not its folder).
     pub fn installs(&self) -> Vec<(String, String)> {
@@ -756,12 +832,46 @@ impl FakeRemote {
         self.adb.allowed.lock().unwrap().insert(serial.to_string());
     }
 
-    /// The ADB Device `d` connects: as its serial says (see [`FakeAdb`]).
+    /// The ADB Device `d` connects: as its serial says (see [`FakeAdb`]). An "any" Device takes the
+    /// only USB device (or emulator) adb lists, and asks "Which one?" when there are several.
     fn connect_adb(&self, d: Device, events: mpsc::UnboundedSender<ConnEvent>) {
         let allowed = self.adb.allowed.clone();
-        self.adb.info.lock().unwrap().insert(d.name.clone(), AdbInfo { android: "16".into(), clock_ahead_ms: Some(0), reach: "USB".into(), v2: true, kernel_buffer: Some(!self.adb.no_kernel.lock().unwrap().contains(&d.name)) });
+        let list = self.adb.found.lock().unwrap().clone().and_then(|r| r.ok()).unwrap_or_default();
+        let info = Arc::new(Mutex::new(AdbInfo { android: "16".into(), clock_ahead_ms: Some(0), reach: "USB".into(), v2: true, phone: None, kernel_buffer: Some(!self.adb.no_kernel.lock().unwrap().contains(&d.name)) }));
+        self.adb.info.lock().unwrap().insert(d.name.clone(), info.lock().unwrap().clone());
+        let store = self.adb.info_handle();
         std::thread::spawn(move || {
-            let serial = d.adb_serial.clone();
+            let mut serial = d.adb_serial.clone();
+            if let Some(any) = d.adb_any {
+                let ours: Vec<_> = list.iter().filter(|f| log_core::adb::devices::pick_any(any, std::slice::from_ref(f)).is_ok()).cloned().collect();
+                match ours.as_slice() {
+                    [] => {
+                        let _ = events.send(ConnEvent::Failed(any.none_words().to_string()));
+                        return;
+                    }
+                    [one] => serial = one.serial.clone(),
+                    many => {
+                        let (title, prompt) = super::adb::which_one_words(many);
+                        let (reply, answer) = tokio::sync::oneshot::channel();
+                        let _ = events.send(ConnEvent::Ask { title, prompts: vec![(prompt, true)], reply });
+                        let Ok(Some(got)) = answer.blocking_recv() else {
+                            let _ = events.send(ConnEvent::Failed("No phone was picked".into()));
+                            return;
+                        };
+                        let Some(picked) = super::adb::pick_answer(many, got.first().map(String::as_str).unwrap_or("")) else {
+                            let _ = events.send(ConnEvent::Failed("That is not one of the phones".into()));
+                            return;
+                        };
+                        serial = picked;
+                    }
+                }
+                if let Some(f) = list.iter().find(|f| f.serial == serial) {
+                    let mut i = info.lock().unwrap();
+                    i.phone = Some(log_core::adb::devices::named(f));
+                    i.reach = f.reach.label().to_string();
+                    store.lock().unwrap().insert(d.name.clone(), i.clone());
+                }
+            }
             let _ = events.send(ConnEvent::Step(format!("Found adb · {serial}")));
             if serial.contains("gone") {
                 let _ = events.send(ConnEvent::Failed(format!("{serial} is not plugged in (adb does not see it)")));
@@ -790,7 +900,20 @@ impl FakeRemote {
 }
 
 impl Remote for FakeRemote {
-    fn discover(&self) -> Option<mpsc::UnboundedReceiver<Result<Vec<log_core::adb::Found>, String>>> {
+    fn adb_status_line(&self, on: &AdbHost) -> String {
+        match on.name() {
+            Some(n) => format!("fake adb server on {n}"),
+            None => "Found /fake/platform-tools/adb · 1.0.41 · server 1.0.41 running on port 5037 · mDNS on (openscreen)".to_string(),
+        }
+    }
+
+    fn restart_adb_server(&self, on: &AdbHost, verbose: bool) -> Result<(), String> {
+        self.restarted.lock().unwrap().push((on.clone(), verbose));
+        Ok(())
+    }
+
+    fn discover(&self, on: &AdbHost) -> Option<mpsc::UnboundedReceiver<Result<Vec<log_core::adb::Found>, String>>> {
+        self.discovered.lock().unwrap().push(on.clone());
         let (tx, rx) = mpsc::unbounded_channel();
         if let Some(now) = self.adb.found.lock().unwrap().clone() {
             let _ = tx.send(now);
@@ -799,13 +922,46 @@ impl Remote for FakeRemote {
         Some(rx)
     }
 
-    fn pair(&self, addr: &str, code: &str, _sure: bool) -> Result<Paired, PairError> {
+    fn pair(&self, _on: &AdbHost, addr: &str, code: &str, _sure: bool) -> Result<Paired, PairError> {
         self.paired.lock().unwrap().push((addr.to_string(), code.to_string()));
         let host = addr.trim().rsplit_once(':').map_or(addr.trim(), |(h, _)| h).to_string();
         match self.adb.pairing.lock().unwrap().get(&host) {
-            Some(connect) => Ok(Paired { said: format!("Paired with {host}"), connect: connect.clone() }),
+            Some(connect) => Ok(Paired { said: format!("Paired with {host}"), connect: connect.clone(), mdns_off: connect.is_none() && *self.adb.mdns_off.lock().unwrap() }),
             None => Err(PairError::Failed(format!("Failed to pair to {addr}: no such device"))),
         }
+    }
+
+    fn pair_qr(&self, on: &AdbHost, qr: &log_core::adb::pair::QrPairing, sure: bool, cancel: &AtomicBool) -> Result<Paired, PairError> {
+        self.adb.qr_texts.lock().unwrap().push(qr.qr_text());
+        let waits = std::time::Duration::from_millis(self.adb.scan_wait_ms.lock().unwrap().unwrap_or(120_000));
+        let start = std::time::Instant::now();
+        loop {
+            if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+                return Err(PairError::Failed(log_core::adb::pair::CANCELLED.to_string()));
+            }
+            if let Some((host, port)) = self.adb.scan.lock().unwrap().take() {
+                return self.pair(on, &format!("{host}:{port}"), qr.password(), sure);
+            }
+            if start.elapsed() >= waits {
+                return Err(PairError::Failed(format!("{} {}.", log_core::adb::pair::NOT_SCANNED, log_core::adb::pair::HOW_TO_SCAN)));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    fn switch_to_wifi(&self, d: &Device, step: &(dyn Fn(String) + Sync)) -> Result<WifiSwitch, String> {
+        step(format!("Reading the Wi-Fi address of {}", d.name));
+        let answer = self.adb.wifi.lock().unwrap().get(&d.name).cloned().unwrap_or_else(|| Ok("192.168.1.20".to_string()));
+        let ip = match answer {
+            Ok(ip) => ip,
+            Err(_) => return Err(log_core::adb::tcpip::no_wifi_words(&d.name)),
+        };
+        step(format!("Putting {} on TCP port 5555", d.name));
+        step(format!("Connecting to {ip}:5555"));
+        self.adb.switched.lock().unwrap().push(d.name.clone());
+        let serial = if d.adb_serial.trim().is_empty() { self.adb.info.lock().unwrap().get(&d.name).and_then(|i| i.phone.clone()).and_then(|p| p.rsplit_once('(').map(|(_, s)| s.trim_end_matches(')').to_string())).unwrap_or_default() } else { d.adb_serial.trim().to_string() };
+        let done = log_core::adb::tcpip::Switched { host: ip.clone(), port: 5555 };
+        Ok(WifiSwitch { host: ip, port: 5555, serial, said: log_core::adb::tcpip::result_words(&d.name, &done) })
     }
 
     fn packages(&self, d: &Device) -> Result<Vec<String>, String> {
@@ -1171,6 +1327,38 @@ impl Remote for FakeRemote {
             }
         }
         self.adb.install_answers.lock().unwrap().get(&d.name).cloned().unwrap_or_else(|| Ok("Installed".into()))
+    }
+
+    /// Notes the call ([`FakeRemote::bug_reports`]), then reports 0, 30, 60
+    /// and 100 percent with a pause between (as long as an upload takes, in
+    /// three; a Cancel ends it soon with "Cancelled"), and answers what
+    /// [`FakeRemote::set_bug_report`] said.
+    fn bug_report(&self, d: &Device, progress: &(dyn Fn(u32) + Sync), stop: &AtomicBool) -> Result<String, String> {
+        if self.down.load(Ordering::SeqCst) {
+            return Err(format!("{} was lost while taking the bug report", d.name));
+        }
+        self.adb.bug_reports.lock().unwrap().push(d.name.clone());
+        let pause = std::time::Duration::from_millis(self.upload_ms.load(Ordering::SeqCst) / 3);
+        let answer = self.adb.bug_answers.lock().unwrap().get(&d.name).cloned().unwrap_or_else(|| Ok(format!("/bugreports/bugreport-{}.zip", d.name)));
+        for (i, pct) in [0u32, 30, 60, 100].into_iter().enumerate() {
+            if stop.load(Ordering::SeqCst) {
+                return Err(CANCELLED.into());
+            }
+            if i == 3 && answer.is_err() {
+                break;
+            }
+            progress(pct);
+            if i < 3 {
+                let until = std::time::Instant::now() + pause;
+                while std::time::Instant::now() < until {
+                    if stop.load(Ordering::SeqCst) {
+                        return Err(CANCELLED.into());
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+            }
+        }
+        answer
     }
 
     /// Half of the file, then (unless [`FakeRemote::cut_reads`] drops the

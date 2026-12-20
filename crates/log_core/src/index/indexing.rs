@@ -56,6 +56,9 @@ pub struct IndexOptions {
     pub arrival: Option<Arc<super::arrival::ArrivalTable>>,
     /// Bytes indexed so far, incremented as ordered blocks land.
     pub progress: Option<Arc<AtomicU64>>,
+    /// Which lines are kept (the Scope): only they enter the index. The
+    /// default keeps every line.
+    pub scope: Arc<crate::scope::ScopeTest>,
 }
 
 /// What Indexing has built so far.
@@ -64,6 +67,12 @@ pub struct IndexedData {
     pub file: FileIndex,
     pub(crate) filter: FilterIndex,
     pub(crate) max_chars: FieldMaxChars,
+    /// The latest Parent Line read was not kept by the Scope, so the lines
+    /// after it that have no time of their own are not kept either.
+    pub(crate) group_dropped: bool,
+    /// A line with a time was read (kept or not): the lines after it that
+    /// have none belong to its group. Before that every line is its own.
+    pub(crate) parent_seen: bool,
 }
 
 impl IndexedData {
@@ -165,9 +174,10 @@ fn read_line(
     text: &str,
     options: &IndexOptions,
     locked: bool,
-    each: &mut dyn FnMut(RawMeta, &LineFacts),
+    each: &mut dyn FnMut(RawMeta, &LineFacts, Option<&str>),
 ) -> bool {
-    if locked {
+    // The fast reader does not give the message, which a Scope may read.
+    if locked && !options.scope.reads_message() {
         if let Some(facts) = fast::read_line(text, &options.config) {
             let raw = RawMeta {
                 has_time: true,
@@ -176,7 +186,7 @@ fn read_line(
                 not_utf8: false,
                 arrival: false,
             };
-            each(raw, &facts);
+            each(raw, &facts, None);
             return true;
         }
     }
@@ -184,7 +194,7 @@ fn read_line(
     let mut entry = LogEntry::from_event(event);
     entry.extra = options.config.extra_spans(&entry);
     let facts = LineFacts::of_entry(&entry);
-    each(RawMeta::of_entry(&entry), &facts);
+    each(RawMeta::of_entry(&entry), &facts, Some(entry.payload()));
     false
 }
 
@@ -206,7 +216,7 @@ fn decide_lock(head: &[u8], options: &IndexOptions) -> bool {
         let text = String::from_utf8_lossy(line_text(bytes));
         let Some(fast) = fast::read_line(&text, &options.config) else { continue };
         let mut same = false;
-        read_line(&text, options, false, &mut |_, slow| same = *slow == fast);
+        read_line(&text, options, false, &mut |_, slow, _| same = *slow == fast);
         if !same {
             return false;
         }
@@ -236,18 +246,153 @@ struct BlockOut {
     lens: Vec<u64>,
     metas: Vec<RawMeta>,
     columns: ChunkColumns,
+    /// With a Scope that drops lines: the lines at the top of the block
+    /// that have no time, read apart because they continue the Parent Line
+    /// of an earlier block, whose fate is known only when the blocks are
+    /// added in order.
+    head: Option<Head>,
+    /// Bytes of dropped lines before the first line kept here: the line
+    /// before takes them.
+    lead_bytes: u64,
+    /// Runs of dropped lines: (position in `lens` of the line after the
+    /// run, lines dropped). Their bytes are part of the line before.
+    gaps: Vec<(usize, u64)>,
+    /// Whether the last Parent Line of the block was kept (`None`: the
+    /// block has no Parent Line).
+    last_group: Option<bool>,
+}
+
+/// The unsettled top of a block (`BlockOut::head`): its lines read as the
+/// continuation of an earlier group, and, for a file that has no line with
+/// a time yet (each line is its own group), only those the Scope keeps.
+struct Head {
+    lens: Vec<u64>,
+    metas: Vec<RawMeta>,
+    columns: ChunkColumns,
+    own: OwnHead,
+}
+
+/// What a [`Head`] holds when each of its lines is judged alone.
+struct OwnHead {
+    lens: Vec<u64>,
+    metas: Vec<RawMeta>,
+    columns: ChunkColumns,
+    /// Bytes of lines dropped above the first kept, and the runs after.
+    lead_bytes: u64,
+    gaps: Vec<(usize, u64)>,
+    dropped: u64,
+}
+
+/// Collects the lines of a block, leaving out those the Scope drops.
+struct Collector<'a> {
+    scope: &'a crate::scope::ScopeTest,
+    overflowed: Overflowed,
+    out: BlockOut,
+    /// A line with a time was met in the block.
+    seen_parent: bool,
+    /// Whether the group of the latest such line is kept.
+    kept: bool,
+    /// Lines dropped since the latest line kept.
+    dropped: u64,
+}
+
+impl<'a> Collector<'a> {
+    fn new(seq: usize, scope: &'a crate::scope::ScopeTest, overflowed: Overflowed) -> Self {
+        let out = BlockOut {
+            seq,
+            lens: Vec::new(),
+            metas: Vec::new(),
+            columns: ChunkColumns::new(overflowed.clone()),
+            head: None,
+            lead_bytes: 0,
+            gaps: Vec::new(),
+            last_group: None,
+        };
+        Self { scope, overflowed, out, seen_parent: false, kept: true, dropped: 0 }
+    }
+
+    /// The next line, `len` bytes with its line break.
+    fn take(&mut self, len: u64, raw: RawMeta, facts: &LineFacts, message: Option<&str>) {
+        if !self.scope.keeps_all() {
+            if facts.has_time {
+                self.seen_parent = true;
+                self.kept = self.scope.keeps(|key| facts.column_value(key, message));
+            } else if !self.seen_parent {
+                let head = self.out.head.get_or_insert_with(|| Head {
+                    lens: Vec::new(),
+                    metas: Vec::new(),
+                    columns: ChunkColumns::new(self.overflowed.clone()),
+                    own: OwnHead {
+                        lens: Vec::new(),
+                        metas: Vec::new(),
+                        columns: ChunkColumns::new(self.overflowed.clone()),
+                        lead_bytes: 0,
+                        gaps: Vec::new(),
+                        dropped: 0,
+                    },
+                });
+                head.lens.push(len);
+                head.metas.push(raw);
+                head.columns.push(facts);
+                let own = &mut head.own;
+                if self.scope.keeps(|key| facts.column_value(key, message)) {
+                    if own.dropped > 0 {
+                        own.gaps.push((own.lens.len(), own.dropped));
+                        own.dropped = 0;
+                    }
+                    own.lens.push(len);
+                    own.metas.push(raw);
+                    own.columns.push(facts);
+                } else {
+                    match own.lens.last_mut() {
+                        Some(last) => *last += len,
+                        None => own.lead_bytes += len,
+                    }
+                    own.dropped += 1;
+                }
+                return;
+            }
+            if !self.kept {
+                match self.out.lens.last_mut() {
+                    Some(last) => *last += len,
+                    None => self.out.lead_bytes += len,
+                }
+                self.dropped += 1;
+                return;
+            }
+        }
+        if self.dropped > 0 {
+            self.out.gaps.push((self.out.lens.len(), self.dropped));
+            self.dropped = 0;
+        }
+        self.out.lens.push(len);
+        self.out.metas.push(raw);
+        self.out.columns.push(facts);
+    }
+
+    fn finish(mut self) -> BlockOut {
+        if let Some(head) = &mut self.out.head {
+            if head.own.dropped > 0 {
+                head.own.gaps.push((head.own.lens.len(), head.own.dropped));
+            }
+        }
+        if self.dropped > 0 {
+            self.out.gaps.push((self.out.lens.len(), self.dropped));
+        }
+        self.out.last_group = self.seen_parent.then_some(self.kept);
+        self.out
+    }
 }
 
 fn index_block(block: Block, options: &IndexOptions, locked: bool, overflowed: Overflowed) -> BlockOut {
-    let mut out = BlockOut { seq: block.seq, lens: Vec::new(), metas: Vec::new(), columns: ChunkColumns::new(overflowed) };
+    let mut collect = Collector::new(block.seq, &options.scope, overflowed);
     let mut arrival = options.arrival.as_ref().and_then(|table| table.cursor(block.first_line));
     for (i, bytes) in split_lines(&block.data).enumerate() {
-        out.lens.push(bytes.len() as u64);
+        let len = bytes.len() as u64;
         let text = String::from_utf8_lossy(line_text(bytes));
         let not_utf8 = matches!(text, Cow::Owned(_));
         let at = arrival.as_mut().and_then(|cursor| cursor.at(block.first_line + i));
-        let (metas, columns) = (&mut out.metas, &mut out.columns);
-        read_line(&text, options, locked, &mut |raw, facts| match at {
+        read_line(&text, options, locked, &mut |raw, facts, message| match at {
             // A line with an Arrival Time: that is its time, whatever its text says.
             Some(us) => {
                 let shown = super::arrival::arrival_text(us);
@@ -255,16 +400,12 @@ fn index_block(block: Block, options: &IndexOptions, locked: bool, overflowed: O
                 timed.has_time = true;
                 timed.timestamp = Some(seconds(us));
                 timed.time_str = &shown;
-                metas.push(RawMeta { not_utf8, has_time: true, ts_us: Some(us), arrival: true, ..raw });
-                columns.push(&timed);
+                collect.take(len, RawMeta { not_utf8, has_time: true, ts_us: Some(us), arrival: true, ..raw }, &timed, message);
             }
-            None => {
-                metas.push(RawMeta { not_utf8, ..raw });
-                columns.push(facts);
-            }
+            None => collect.take(len, RawMeta { not_utf8, ..raw }, facts, message),
         });
     }
-    out
+    collect.finish()
 }
 
 /// Lines read and parsed, to be added to a file's index (`add_more`): the
@@ -284,12 +425,44 @@ pub(crate) fn add_more(data: &mut IndexedData, more: MoreLines) {
 }
 
 fn add_block(data: &mut IndexedData, out: BlockOut) {
+    if let Some(head) = out.head {
+        if !data.parent_seen {
+            // No line with a time yet: each line is its own group.
+            data.file.lines.skip(head.own.lead_bytes);
+            push_lines(data, head.own.columns, head.own.lens, head.own.metas, &head.own.gaps);
+        } else if data.group_dropped {
+            // The lines of a group the Scope dropped: no row, the line
+            // before takes their bytes.
+            data.file.skip(head.lens.iter().sum(), head.lens.len() as u64);
+        } else {
+            push_lines(data, head.columns, head.lens, head.metas, &[]);
+        }
+    }
+    data.file.lines.skip(out.lead_bytes);
+    push_lines(data, out.columns, out.lens, out.metas, &out.gaps);
+    if let Some(kept) = out.last_group {
+        data.group_dropped = !kept;
+        data.parent_seen = true;
+    }
+}
+
+/// Add lines read into `columns`, `lens` and `metas`, with the runs of lines
+/// dropped between them (`BlockOut::gaps`).
+fn push_lines(data: &mut IndexedData, columns: ChunkColumns, lens: Vec<u64>, metas: Vec<RawMeta>, gaps: &[(usize, u64)]) {
     let continues = data.file.meta.continues();
-    data.max_chars.merge(&out.columns.settled_max_chars(continues));
-    data.filter.append_chunk(out.columns, continues);
-    for (len, raw) in out.lens.into_iter().zip(out.metas) {
-        data.file.lines.push(len);
+    data.max_chars.merge(&columns.settled_max_chars(continues));
+    data.filter.append_chunk(columns, continues);
+    let mut gaps = gaps.iter().peekable();
+    for (i, (len, raw)) in lens.iter().zip(metas).enumerate() {
+        while let Some(&&(_, lines)) = gaps.peek().filter(|g| g.0 == i) {
+            data.file.skips.add(data.file.len(), lines);
+            gaps.next();
+        }
+        data.file.lines.push(*len);
         data.file.meta.push(raw);
+    }
+    for &(_, lines) in gaps {
+        data.file.skips.add(data.file.len(), lines);
     }
 }
 

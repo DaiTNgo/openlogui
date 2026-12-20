@@ -78,6 +78,20 @@ pub struct Paired {
     /// The address and port to connect to, found by mDNS (the server's `host:mdns:services`) once paired;
     /// None: the device did not advertise it in time.
     pub connect: Option<(String, u16)>,
+    /// The connect address was not found and the adb server says its mDNS is off (the usual
+    /// cause): the result says how to turn it on.
+    pub mdns_off: bool,
+}
+
+/// What Switch to Wi-Fi did: the Device is now reached at `host:port`, and `serial` is the phone's
+/// own, to keep so that a device at that address is checked to be the same phone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WifiSwitch {
+    pub host: String,
+    pub port: u16,
+    pub serial: String,
+    /// The result sentence.
+    pub said: String,
 }
 
 /// What pairing came to when it did not work.
@@ -167,6 +181,17 @@ pub trait Remote: Send + Sync {
         let _ = (local, progress, stop);
         Err(format!("{} cannot install apps", d.name))
     }
+    /// Take bug report (ADB): runs `bugreportz -p` on the Device and gives
+    /// the path of the zip it made, on the Device. `progress(percent)` is
+    /// called as the Device reports it (0 first). `stop` turned on (Cancel)
+    /// closes the shell and ends it soon with "Cancelled". Err: the words to
+    /// show ("pixel-7 cannot make a bug report zip (Android 7 or newer is
+    /// needed)", "pixel-7 was lost while taking the bug report", or the
+    /// Device's own reason). Blocks.
+    fn bug_report(&self, d: &Device, progress: &(dyn Fn(u32) + Sync), stop: &AtomicBool) -> Result<String, String> {
+        let _ = (progress, stop);
+        Err(format!("{} cannot take a bug report", d.name))
+    }
     fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String>;
     /// The folder the shell `pid` is in.
     fn shell_cwd(&self, d: &Device, pid: u32) -> Option<String>;
@@ -225,16 +250,52 @@ pub trait Remote: Send + Sync {
     /// The devices adb sees, the whole list again each time it changes (the
     /// Open picker's "Android devices", Settings' found list). None: this
     /// Remote has no ADB.
-    fn discover(&self) -> Option<mpsc::UnboundedReceiver<Result<Vec<Found>, String>>> {
+    fn discover(&self, on: &AdbHost) -> Option<mpsc::UnboundedReceiver<Result<Vec<Found>, String>>> {
+        let _ = on;
         None
     }
 
     /// Pairs with an Android device by `adb pair` (Wireless debugging's pairing code), then looks
     /// the device up by mDNS for the address and port to connect to. `sure`: the question of
-    /// [`PairError::Ask`] was answered yes. Blocks: call it from `blocking`.
-    fn pair(&self, addr: &str, code: &str, sure: bool) -> Result<Paired, PairError> {
-        let _ = (addr, code, sure);
+    /// [`PairError::Ask`] was answered yes. `on`: the adb server to pair on (This Computer, or an
+    /// SSH Device: `adb pair` runs there). Blocks: call it from `blocking`.
+    fn pair(&self, on: &AdbHost, addr: &str, code: &str, sure: bool) -> Result<Paired, PairError> {
+        let _ = (on, addr, code, sure);
         Err(PairError::Failed("This cannot pair with a device".into()))
+    }
+
+    /// Pairs by the QR code `qr` shows (Android Studio's way): waits for the phone that scans it
+    /// (up to two minutes, or until `cancel` is set), pairs with it, then looks its connect address
+    /// up as [`Remote::pair`] does. Blocks: call it from `blocking`.
+    fn pair_qr(&self, on: &AdbHost, qr: &log_core::adb::pair::QrPairing, sure: bool, cancel: &AtomicBool) -> Result<Paired, PairError> {
+        let _ = (on, qr, sure, cancel);
+        Err(PairError::Failed("This cannot pair with a device".into()))
+    }
+
+    /// Switch to Wi-Fi for an ADB Device that is connected over USB: reads its Wi-Fi address, puts
+    /// its adbd on TCP port 5555, connects to it. Each step is said to `step`. Blocks.
+    fn switch_to_wifi(&self, d: &Device, step: &(dyn Fn(String) + Sync)) -> Result<WifiSwitch, String> {
+        let _ = step;
+        Err(format!("{} cannot switch to Wi-Fi", d.name))
+    }
+
+    /// The Status line of the adb server of `on` (Settings › ADB). Blocks.
+    fn adb_status_line(&self, on: &AdbHost) -> String {
+        let _ = on;
+        String::new()
+    }
+
+    /// "Restart adb server…" after the user agreed: kill and start the server of `on`, with
+    /// `ADB_TRACE=all` when `verbose`. Blocks.
+    fn restart_adb_server(&self, on: &AdbHost, verbose: bool) -> Result<(), String> {
+        let _ = (on, verbose);
+        Err("This cannot restart an adb server".into())
+    }
+
+    /// "Open adb log": a file on this computer with the log of the adb server of `on`. Blocks.
+    fn adb_log_copy(&self, on: &AdbHost) -> Result<std::path::PathBuf, String> {
+        let _ = on;
+        Err("This has no adb log".into())
     }
 
     /// The apps installed on an ADB Device, third-party first.
@@ -514,14 +575,15 @@ pub fn remote() -> Arc<dyn Remote> {
 /// SSH (and Browser, whose tabs are read through its hub) to [`SshRemote`],
 /// ADB to [`AdbRemote`]; Serial and Telnet are not built.
 pub struct Router {
-    ssh: SshRemote,
+    ssh: Arc<SshRemote>,
     adb: AdbRemote,
     none: NotBuilt,
 }
 
 impl Router {
     pub fn new() -> Self {
-        Router { ssh: SshRemote::new(), adb: AdbRemote::new(), none: NotBuilt }
+        let ssh = Arc::new(SshRemote::new());
+        Router { adb: AdbRemote::new(ssh.clone()), ssh, none: NotBuilt }
     }
 
     pub fn adb(&self) -> &AdbRemote {
@@ -530,7 +592,7 @@ impl Router {
 
     fn of(&self, d: &Device) -> &dyn Remote {
         match d.kind {
-            Kind::Ssh | Kind::Browser => &self.ssh,
+            Kind::Ssh | Kind::Browser => self.ssh.as_ref(),
             Kind::Adb => &self.adb,
             Kind::Serial | Kind::Telnet => &self.none,
         }
@@ -630,6 +692,9 @@ impl Remote for Router {
     fn install(&self, d: &Device, local: &Path, progress: &(dyn Fn(u64, u64) + Sync), stop: &AtomicBool) -> Result<String, String> {
         self.of(d).install(d, local, progress, stop)
     }
+    fn bug_report(&self, d: &Device, progress: &(dyn Fn(u32) + Sync), stop: &AtomicBool) -> Result<String, String> {
+        self.of(d).bug_report(d, progress, stop)
+    }
     fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String> {
         self.of(d).shell(d, cols, rows)
     }
@@ -666,11 +731,26 @@ impl Remote for Router {
     fn walk(&self, d: &Device, dir: &str) -> Result<Vec<(String, FileEntry)>, String> {
         self.of(d).walk(d, dir)
     }
-    fn discover(&self) -> Option<mpsc::UnboundedReceiver<Result<Vec<Found>, String>>> {
-        self.adb.discover()
+    fn discover(&self, on: &AdbHost) -> Option<mpsc::UnboundedReceiver<Result<Vec<Found>, String>>> {
+        self.adb.discover(on)
     }
-    fn pair(&self, addr: &str, code: &str, sure: bool) -> Result<Paired, PairError> {
-        self.adb.pair(addr, code, sure)
+    fn adb_status_line(&self, on: &AdbHost) -> String {
+        self.adb.status_line(on)
+    }
+    fn restart_adb_server(&self, on: &AdbHost, verbose: bool) -> Result<(), String> {
+        self.adb.restart_adb_server(on, verbose)
+    }
+    fn adb_log_copy(&self, on: &AdbHost) -> Result<std::path::PathBuf, String> {
+        self.adb.adb_log_copy(on)
+    }
+    fn pair(&self, on: &AdbHost, addr: &str, code: &str, sure: bool) -> Result<Paired, PairError> {
+        self.adb.pair(on, addr, code, sure)
+    }
+    fn pair_qr(&self, on: &AdbHost, qr: &log_core::adb::pair::QrPairing, sure: bool, cancel: &AtomicBool) -> Result<Paired, PairError> {
+        self.adb.pair_qr(on, qr, sure, cancel)
+    }
+    fn switch_to_wifi(&self, d: &Device, step: &(dyn Fn(String) + Sync)) -> Result<WifiSwitch, String> {
+        self.of(d).switch_to_wifi(d, step)
     }
     fn packages(&self, d: &Device) -> Result<Vec<String>, String> {
         self.of(d).packages(d)

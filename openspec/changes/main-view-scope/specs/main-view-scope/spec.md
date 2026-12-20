@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Scope lọc dòng lúc nạp
-Mỗi Log Space và mỗi File View SHALL có một Scope riêng, tách khỏi Filter. Mỗi dòng đọc từ một nguồn SHALL được xét Scope ngay khi tới, trước khi được lưu. Chỉ dòng nằm trong Scope SHALL được giữ (index, Live Window, Remote Cache, bộ nhớ) và đi tiếp vào Main View, Filter, Search, Focus, Bookmark, Compare và MCP. Dòng ngoài Scope SHALL bị bỏ và SHALL NOT được lưu ở bất kỳ đâu. Continuation Line SHALL theo Parent Line của nó: được giữ hay bị bỏ cùng Parent Line. Dòng trước timestamp đầu tiên (không có Parent Line) SHALL luôn được giữ. File gốc trên đĩa hay trên máy xa SHALL NOT bị app sửa hay xoá. Khi Scope rỗng, mọi dòng SHALL được giữ như trước.
+Mỗi Log Space và mỗi File View SHALL có một Scope riêng, tách khỏi Filter. Mỗi dòng đọc từ một nguồn SHALL được xét Scope ngay khi tới, trước khi được lưu. Chỉ dòng nằm trong Scope SHALL được giữ (index, Live Window, Remote Cache, bộ nhớ) và đi tiếp vào Main View, Filter, Search, Focus, Bookmark, Compare và MCP. Dòng ngoài Scope SHALL bị bỏ và SHALL NOT được lưu ở bất kỳ đâu. Continuation Line SHALL theo Parent Line của nó: được giữ hay bị bỏ cùng Parent Line. Dòng không có Parent Line (đứng trước dòng có timestamp đầu tiên, hoặc trong log không dòng nào có timestamp) SHALL được xét riêng như một nhóm một dòng. File gốc trên đĩa hay trên máy xa SHALL NOT bị app sửa hay xoá. Khi Scope rỗng, mọi dòng SHALL được giữ như trước.
 
 #### Scenario: Dòng ồn không được giữ
 - **WHEN** Scope ẩn tag `chatty` và Logcat gửi 200 dòng `chatty` cùng 3 dòng khác
@@ -10,6 +10,10 @@ Mỗi Log Space và mỗi File View SHALL có một Scope riêng, tách khỏi F
 #### Scenario: Stack trace đi theo dòng cha
 - **WHEN** Scope ẩn text `heartbeat` và một dòng có `heartbeat` có ba Continuation Line
 - **THEN** cả bốn dòng đều bị bỏ
+
+#### Scenario: Log không có timestamp
+- **WHEN** Scope ẩn text `noise` và file không dòng nào có timestamp
+- **THEN** từng dòng được xét riêng: dòng có message chứa `noise` bị bỏ, các dòng khác được giữ
 
 #### Scenario: Scope rỗng
 - **WHEN** Scope không có điều kiện nào
@@ -63,16 +67,27 @@ Khi Scope được nới (bỏ một Hide, thêm một Show, xoá điều kiện
 - **WHEN** Scope ẩn `chatty` trong một Live Log Space Logcat rồi người dùng bỏ ẩn `chatty`
 - **THEN** chỉ các dòng `chatty` tới sau đó được giữ, và các dòng `chatty` trước đó không quay lại
 
-### Requirement: Thu hẹp Scope bỏ dòng đang giữ
-Khi Scope được thu hẹp, các dòng đang giữ nay nằm ngoài Scope SHALL bị bỏ ngay khỏi bộ nhớ, index, Live Window và Remote Cache, không hỏi xác nhận, với mọi loại nguồn. Thông báo ngắn của thay đổi SHALL ghi số dòng đã bỏ.
+### Requirement: Đổi Scope chỉ áp dụng cho dòng mới
+Khi Scope thay đổi (thu hẹp hay nới), hệ thống SHALL chỉ dùng Scope mới cho các dòng đọc từ lúc đó trở đi. Các dòng đang giữ SHALL NOT bị bỏ chỉ vì đổi Scope, kể cả dòng nay nằm ngoài Scope, với mọi loại nguồn Live; chúng ở lại đến khi trôi ra khỏi Live Window. Thông báo ngắn của thay đổi SHALL ghi số dòng đang giữ nằm ngoài Scope.
 
 #### Scenario: Thu hẹp trên Logcat
 - **WHEN** Live Log Space Logcat đang giữ 1 204 dòng `chatty` và người dùng chọn "Hide tag “chatty”"
-- **THEN** 1 204 dòng bị bỏ ngay, không có hộp hỏi, và thông báo ghi "Not kept from now: tag “chatty” · 1 204 lines dropped"
+- **THEN** 1 204 dòng vẫn còn, các dòng `chatty` mới không được giữ, và thông báo ghi "Not kept from now: tag “chatty” · 1 204 held lines stay"
 
 #### Scenario: Thu hẹp trên file tĩnh
 - **WHEN** một file `.log` local đang hiện dòng `chatty` và người dùng chọn "Hide tag “chatty”"
-- **THEN** các dòng `chatty` bị bỏ ngay
+- **THEN** file được đọc lại với Scope mới và các dòng `chatty` không còn trong Main View
+
+### Requirement: Drop them now
+Khi có dòng đang giữ nằm ngoài Scope, chip Scope và mục Scope SHALL có nút "Drop them now". Bấm nút SHALL bỏ ngay các dòng đó khỏi bộ nhớ, index, Live Window và Remote Cache, với mọi loại nguồn, không hỏi xác nhận, và thông báo ghi số dòng đã bỏ. Các dòng nằm ngoài Scope đang giữ SHALL được vẽ mờ.
+
+#### Scenario: Bỏ các dòng còn giữ
+- **WHEN** Live Log Space đang giữ 1 204 dòng `chatty` sau khi Hide tag `chatty`, và người dùng bấm "Drop them now"
+- **THEN** 1 204 dòng bị bỏ ngay, chip hết "held outside", và Break và Bookmark còn lại giữ đúng chỗ
+
+#### Scenario: Không có gì để bỏ
+- **WHEN** mọi dòng đang giữ nằm trong Scope
+- **THEN** nút "Drop them now" không hiện
 
 ### Requirement: Hint riêng của Scope và Filter
 Mục Scope và mục Filter SHALL mỗi mục có một dòng hint riêng, chữ mờ, ngay dưới đầu mục, luôn hiện:
@@ -89,7 +104,7 @@ Hint SHALL NOT là hộp hỏi hay thanh có nút, và SHALL NOT chặn thao tá
 - **THEN** hint của Scope không nhắc tới Logcat hay command
 
 ### Requirement: Chip Scope trên Main View
-Khi Scope có điều kiện, view bar của Main View SHALL hiện chip "Scope · <N> hidden · <D> lines dropped", trong đó N là số giá trị và text đang Show hoặc Hide cộng số nguồn đang bỏ tick, và D là số dòng đã bỏ kể từ khi view được nạp, viết theo dạng số của app. Bấm chip SHALL mở context sidebar ở mục Scope. Khi Scope không có điều kiện, chip SHALL NOT hiện. Chip của Filter ở status bar SHALL giữ nguyên và chỉ nói về Focus.
+Khi Scope có điều kiện, view bar của Main View SHALL hiện chip "Scope · <N> hidden · <D> lines dropped", cộng "· <H> held outside" khi có H dòng đang giữ nằm ngoài Scope, trong đó N là số giá trị và text đang Show hoặc Hide cộng số nguồn đang bỏ tick, và D là số dòng đã bỏ kể từ khi view được nạp, viết theo dạng số của app. Bấm chip SHALL mở context sidebar ở mục Scope. Khi Scope không có điều kiện, chip SHALL NOT hiện. Chip của Filter ở status bar SHALL giữ nguyên và chỉ nói về Focus.
 
 #### Scenario: Chip hiện
 - **WHEN** Scope ẩn tag `chatty`, `BufferQueue` và text `heartbeat`, và 18 204 dòng đã bị bỏ
@@ -184,15 +199,11 @@ Với dòng đọc từ file (file local, Local Live File, archive, Remote File)
 - **THEN** dòng hiện tại là dòng đã giữ kế sau 4210, và thông báo ghi "Line 4210 is outside the Scope"
 
 ### Requirement: Mọi thứ đếm trên dòng đã giữ
-Overview Ruler, Ruler Lens, số lỗi và cảnh báo ở status bar, time histogram, Time Gap, Time Delta, Search, Bookmark, Marker, Compare, Copy as one file và các tool MCP (`get_state`, `read_rows`, `search_rows`) SHALL chỉ thấy các dòng đã giữ. Danh sách giá trị của Filter SHALL lấy từ các dòng đã giữ. Một dòng của Bookmark hay Marker bị bỏ khi Scope thu hẹp SHALL hiện trong Bookmark là "no longer held", như dòng rời Live Window. `get_state` SHALL trả các điều kiện Scope và số dòng đã bỏ. Agent SHALL đổi được Scope qua Command như người dùng.
+Overview Ruler, Ruler Lens, số lỗi và cảnh báo ở status bar, time histogram, Time Gap, Time Delta, Search, Bookmark, Marker, Compare, Copy as one file và các tool MCP (`get_state`, `read_rows`, `search_rows`) SHALL chỉ thấy các dòng đã giữ. Danh sách giá trị của Filter SHALL lấy từ các dòng đã giữ. `get_state` SHALL trả các điều kiện Scope và số dòng đã bỏ. Agent SHALL đổi được Scope qua Command như người dùng.
 
 #### Scenario: Lỗi bị Scope bỏ không được đếm
 - **WHEN** file có 5 lỗi trong đó 2 lỗi thuộc module `Sidecar` và Scope ẩn `Sidecar`
 - **THEN** status bar ghi 3 lỗi và làn Level của ruler chỉ có 3 lỗi
-
-#### Scenario: Bookmark mất dòng
-- **WHEN** Bookmark 2 có một dòng `chatty` và người dùng ẩn `chatty` khỏi Scope
-- **THEN** thẻ của Bookmark 2 ghi dòng đó là "no longer held"
 
 #### Scenario: Copy as one file
 - **WHEN** Scope ẩn `chatty` và người dùng chọn Copy as one file

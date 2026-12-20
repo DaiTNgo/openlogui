@@ -412,6 +412,22 @@ fn shell(w: Ws, name: String) -> View {
         .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).child(lost))
 }
 
+/// The address the status bar shows. An ADB Device that is any USB device (or any emulator) names
+/// the phone it reached once connected: `adb · Any USB · Pixel 7 (R58N123ABC)`.
+pub fn address_with_phone(d: &crate::device::Device, conn: Conn) -> String {
+    let phone = match (d.adb_any, conn) {
+        (Some(any), Conn::On) => crate::device::remote().adb_info(d).and_then(|i| i.phone).map(|p| (any, p)),
+        _ => None,
+    };
+    match phone {
+        Some((any, p)) => {
+            let on = d.adb_server.on_words().map(|o| format!(" {o}")).unwrap_or_default();
+            format!("adb · {} · {p}{on}", any.short_label())
+        }
+        None => d.address(),
+    }
+}
+
 /// The Device tab's status bar: the dock icons, then ● state and address,
 /// the transfers chip, the gear of Device Settings, and (while the right
 /// dock is hidden) the button that shows it. Connect and Cancel are in the
@@ -432,7 +448,7 @@ pub fn status_bar(w: Ws, name: String) -> View {
         let (t, c) = match (d.supported(), conn) {
             (false, _) => (format!("{} · not built yet", d.kind.label()), pal::HINT.get()),
             (_, Conn::On) => (latency.map_or("Connected".to_string(), |l| format!("Connected · {l} ms")), pal::OK_TEXT.get()),
-            (_, Conn::Lost) => ("Connection lost · retrying".to_string(), pal::WARN_TEXT.get()),
+            (_, Conn::Lost) => (d.lost_words(), pal::WARN_TEXT.get()),
             (_, Conn::Connecting) => ("Connecting…".to_string(), pal::HINT.get()),
             (_, Conn::Off) => ("Not connected".to_string(), pal::HINT.get()),
         };
@@ -443,7 +459,7 @@ pub fn status_bar(w: Ws, name: String) -> View {
             .min_w(px(0.0))
             .child(dot(dot_color(conn), STATE_DOT))
             .child(ui(t).min_w(px(STATE_W)).flex_none().text_size(px(font::MONO)).text_color(rgb(c)).test_id("dev-state"))
-            .child(mono(d.address()).text_size(px(font::SM)).truncate().text_color(rgb(pal::FAINT.get())).label("Address and user of this Device").test_id("dev-addr"))
+            .child(mono(address_with_phone(&d, conn)).text_size(px(font::SM)).truncate().text_color(rgb(pal::FAINT.get())).label("Address and user of this Device").test_id("dev-addr"))
     });
     let n = name.clone();
     let shape = computed(move || devs.rt_with(&n, |rt| (rt.view, rt.running(), rt.dock, rt.panel)));

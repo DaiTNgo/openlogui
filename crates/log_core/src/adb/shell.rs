@@ -4,8 +4,7 @@
 //! is no exit status).
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
-use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
-use tokio::net::TcpStream;
+use super::wire::AdbStream;
 
 use super::wire::{AdbError, AdbServer};
 use crate::remote::ExecEvent;
@@ -62,7 +61,7 @@ impl PacketReader {
 /// A command running on a device. Dropping it closes its socket, which ends
 /// the command on the device (adbd hangs it up).
 pub struct AdbExec {
-    stream: TcpStream,
+    stream: AdbStream,
     v2: bool,
     reader: PacketReader,
     ended: bool,
@@ -102,7 +101,7 @@ impl AdbExec {
     /// output while another writes input and window sizes. The command ends
     /// when both are dropped.
     pub fn split(self) -> (ExecReader, ExecWriter) {
-        let (read, write) = self.stream.into_split();
+        let (read, write) = tokio::io::split(self.stream);
         (ExecReader { read, v2: self.v2, reader: self.reader, ended: self.ended }, ExecWriter { write, v2: self.v2 })
     }
 
@@ -130,7 +129,7 @@ impl AdbExec {
 
 /// The reading half of an [`AdbExec`] (see [`AdbExec::split`]).
 pub struct ExecReader {
-    read: OwnedReadHalf,
+    read: tokio::io::ReadHalf<AdbStream>,
     v2: bool,
     reader: PacketReader,
     ended: bool,
@@ -146,7 +145,7 @@ impl ExecReader {
 
 /// The writing half of an [`AdbExec`] (see [`AdbExec::split`]).
 pub struct ExecWriter {
-    write: OwnedWriteHalf,
+    write: tokio::io::WriteHalf<AdbStream>,
     v2: bool,
 }
 

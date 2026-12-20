@@ -57,6 +57,9 @@ pub struct AdbSession {
     /// The device speaks shell protocol v2.
     pub v2: bool,
     pub name: String,
+    /// "Pixel 7 (R58N123ABC)", for a Device that is any USB device or any emulator: which phone
+    /// this session reached.
+    pub phone: Option<String>,
     closed: Arc<AtomicBool>,
     watcher: Option<tokio::task::JoinHandle<()>>,
     /// What the Runs of a Logcat need: told before each Run (`use_apps`),
@@ -347,6 +350,10 @@ impl CommandSession for AdbSession {
     fn place_name(&self) -> String {
         self.name.clone()
     }
+
+    fn phone(&self) -> Option<String> {
+        self.phone.clone()
+    }
 }
 
 /// Reaches an ADB device for the supervisor.
@@ -377,12 +384,27 @@ impl Connector for AdbConnector {
 }
 
 /// Make sure a server answers, starting one only when none does. The step
-/// it took, when it started one.
+/// it took, when it started one. This Computer's server is started with the
+/// `adb` program found here; the server of an SSH Device with the `adb` found
+/// there (over SSH); a server at an address is never started.
 pub async fn ensure_server(server: &AdbServer, program_setting: Option<PathBuf>) -> Result<Option<String>, ConnectError> {
-    match server.version().await {
+    let first = match server.version().await {
         Ok(_) => return Ok(None),
-        Err(AdbError::NoServer(_)) => {}
-        Err(e) => return Err(ConnectError::Network(e.to_string())),
+        Err(e) => e,
+    };
+    let AdbError::NoServer(why) = first else { return Err(ConnectError::Network(first.to_string())) };
+    if let super::wire::Dial::Channel(dialer) = &server.dial {
+        let machine = dialer.machine();
+        if why.contains(crate::remote::FORWARD_PROHIBITED) {
+            return Err(ConnectError::Stopped(super::forward::forwarding_refused_words(&machine)));
+        }
+        let Some(start) = dialer.start() else { return Err(ConnectError::Network(format!("No adb server answers on {machine}"))) };
+        let step = start.await.map_err(ConnectError::Stopped)?;
+        server.version().await.map_err(|e| ConnectError::Network(e.to_string()))?;
+        return Ok(Some(step));
+    }
+    if !server.starts_here {
+        return Err(ConnectError::Network(format!("No adb server answers at {}", server.addr)));
     }
     let port = server.addr.strip_prefix("127.0.0.1:").and_then(|p| p.parse::<u16>().ok());
     let found = tokio::task::spawn_blocking(move || {
@@ -425,6 +447,7 @@ async fn seen(server: &AdbServer, place: &AdbPlace) -> Result<Found, String> {
             let names: Vec<String> = many.iter().map(|f| format!("{} ({})", f.display_model(), f.serial)).collect();
             Err(format!("adb sees several devices: {}. Set the serial", names.join(", ")))
         }
+        Err(PickError::NoneOfKind(any)) => Err(any.none_words().to_string()),
         Err(PickError::NotSeen) => Err(match target.address() {
             Some(addr) => format!("{addr} does not answer"),
             None => transport::not_seen_words(cfg!(windows)),
@@ -451,7 +474,10 @@ pub async fn reach(
     place: &AdbPlace,
     step: &mut (dyn FnMut(String) + Send),
 ) -> Result<AdbSession, ConnectError> {
-    step(format!("Reaching the adb server ({})", server.addr));
+    match server.where_words() {
+        Some(w) => step(format!("Reaching the adb server {w}")),
+        None => step(format!("Reaching the adb server ({})", server.addr)),
+    }
     if let Some(started) = ensure_server(server, place.program.clone()).await? {
         step(started);
     }
@@ -481,12 +507,13 @@ pub async fn reach(
             }
             Err(PickError::Several(many)) => {
                 let names: Vec<String> = many.iter().map(|f| format!("{} ({})", f.display_model(), f.serial)).collect();
-                return Err(ConnectError::Stopped(format!(
-                    "adb sees several devices: {}. Set the serial of {} in its Settings.",
-                    names.join(", "),
-                    place.name
-                )));
+                return Err(ConnectError::Stopped(if target.any.is_some() {
+                    format!("Which one? {}", names.join(", "))
+                } else {
+                    format!("adb sees several devices: {}. Set the serial of {} in its Settings.", names.join(", "), place.name)
+                }));
             }
+            Err(PickError::NoneOfKind(any)) => any.none_words().to_string(),
             Err(PickError::NotSeen) => match target.address() {
                 Some(addr) if !tried_connect => {
                     tried_connect = true;
@@ -509,7 +536,8 @@ pub async fn reach(
         }
         last_words = Some(words);
     };
-    step(format!("Found {} ({}) over {}", found.display_model(), found.serial, found.reach.label()));
+    let on = server.where_words().map(|w| format!(" {w}")).unwrap_or_default();
+    step(format!("Found {} ({}) over {}{on}", found.display_model(), found.serial, found.reach.label()));
     let features = transport::features(server, &found.serial).await.map_err(|e| ConnectError::Network(e.to_string()))?;
     let v2 = features.iter().any(|f| f == "shell_v2");
     // A device reached by address must be the one saved.
@@ -532,12 +560,14 @@ pub async fn reach(
             closed.store(true, Ordering::SeqCst);
         })
     };
+    let phone = target.any.map(|_| super::devices::named(&found));
     Ok(AdbSession {
         server: server.clone(),
         serial: found.serial.clone(),
         found,
         v2,
         name: place.name.clone(),
+        phone,
         closed,
         watcher: Some(watcher),
         logcat: Mutex::new(LogcatState::default()),
