@@ -198,13 +198,14 @@ pub fn App() -> impl IntoElement {
     // Unit tests of the MCP tools reach the window through a bridge.
     #[cfg(test)]
     mcp::cmds::testing::hook(w);
-    kit::bars::install();
-    col_resize::install(w);
     // Every Shell's emulator: nsh's own, in the palette's colors (the page is light in any appearance).
     provide_context(nsh_base::TerminalEmulatorFactory::new(|size, scrollback| Box::new(ansi::Lit::new(size, scrollback))));
     settings::apply_at_start(w);
     perf_monitor::apply_at_start(&w.set.prefs.get_untracked());
     theme_ui::apply_at_start(w);
+    // After the first Theme: these read colors (`c!`), which no longer fall back to a default.
+    kit::bars::install();
+    col_resize::install(w);
     let look = grid::look_key(w);
 
     // Search, the Filter and the Highlight Rules of the window's View; an

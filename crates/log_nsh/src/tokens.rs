@@ -287,10 +287,9 @@ pub fn field_fg(i: usize) -> u32 {
 pub fn is_dark() -> bool {
     match snap() {
         Some(s) => s.tokens.number("dark").unwrap_or(0.0) > 0.5,
-        None => {
-            debug_assert!(false, "is_dark before any Theme was applied");
-            false
-        }
+        // `Ws::new()` builds the Highlight Rules' New-rule color before `apply_at_start`; the effect
+        // that keeps it restarts on the first `apply`, so light until then is right (as `pal::DARK` was).
+        None => false,
     }
 }
 
