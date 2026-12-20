@@ -209,16 +209,37 @@ pub trait Remote: Send + Sync {
     /// The devices adb sees, the whole list again each time it changes (the
     /// Open picker's "Android devices", Settings' found list). None: this
     /// Remote has no ADB.
-    fn discover(&self) -> Option<mpsc::UnboundedReceiver<Result<Vec<Found>, String>>> {
+    fn discover(&self, on: &AdbHost) -> Option<mpsc::UnboundedReceiver<Result<Vec<Found>, String>>> {
+        let _ = on;
         None
     }
 
     /// Pairs with an Android device by `adb pair` (Wireless debugging's pairing code), then looks
     /// the device up by mDNS for the address and port to connect to. `sure`: the question of
-    /// [`PairError::Ask`] was answered yes. Blocks: call it from `blocking`.
-    fn pair(&self, addr: &str, code: &str, sure: bool) -> Result<Paired, PairError> {
-        let _ = (addr, code, sure);
+    /// [`PairError::Ask`] was answered yes. `on`: the adb server to pair on (This Computer, or an
+    /// SSH Device: `adb pair` runs there). Blocks: call it from `blocking`.
+    fn pair(&self, on: &AdbHost, addr: &str, code: &str, sure: bool) -> Result<Paired, PairError> {
+        let _ = (on, addr, code, sure);
         Err(PairError::Failed("This cannot pair with a device".into()))
+    }
+
+    /// The Status line of the adb server of `on` (Settings › ADB). Blocks.
+    fn adb_status_line(&self, on: &AdbHost) -> String {
+        let _ = on;
+        String::new()
+    }
+
+    /// "Restart adb server…" after the user agreed: kill and start the server of `on`, with
+    /// `ADB_TRACE=all` when `verbose`. Blocks.
+    fn restart_adb_server(&self, on: &AdbHost, verbose: bool) -> Result<(), String> {
+        let _ = (on, verbose);
+        Err("This cannot restart an adb server".into())
+    }
+
+    /// "Open adb log": a file on this computer with the log of the adb server of `on`. Blocks.
+    fn adb_log_copy(&self, on: &AdbHost) -> Result<std::path::PathBuf, String> {
+        let _ = on;
+        Err("This has no adb log".into())
     }
 
     /// The apps installed on an ADB Device, third-party first.
@@ -493,14 +514,15 @@ pub fn remote() -> Arc<dyn Remote> {
 /// SSH (and Browser, whose tabs are read through its hub) to [`SshRemote`],
 /// ADB to [`AdbRemote`]; Serial and Telnet are not built.
 pub struct Router {
-    ssh: SshRemote,
+    ssh: Arc<SshRemote>,
     adb: AdbRemote,
     none: NotBuilt,
 }
 
 impl Router {
     pub fn new() -> Self {
-        Router { ssh: SshRemote::new(), adb: AdbRemote::new(), none: NotBuilt }
+        let ssh = Arc::new(SshRemote::new());
+        Router { adb: AdbRemote::new(ssh.clone()), ssh, none: NotBuilt }
     }
 
     pub fn adb(&self) -> &AdbRemote {
@@ -509,7 +531,7 @@ impl Router {
 
     fn of(&self, d: &Device) -> &dyn Remote {
         match d.kind {
-            Kind::Ssh | Kind::Browser => &self.ssh,
+            Kind::Ssh | Kind::Browser => self.ssh.as_ref(),
             Kind::Adb => &self.adb,
             Kind::Serial | Kind::Telnet => &self.none,
         }
@@ -630,11 +652,20 @@ impl Remote for Router {
     fn walk(&self, d: &Device, dir: &str) -> Result<Vec<(String, FileEntry)>, String> {
         self.of(d).walk(d, dir)
     }
-    fn discover(&self) -> Option<mpsc::UnboundedReceiver<Result<Vec<Found>, String>>> {
-        self.adb.discover()
+    fn discover(&self, on: &AdbHost) -> Option<mpsc::UnboundedReceiver<Result<Vec<Found>, String>>> {
+        self.adb.discover(on)
     }
-    fn pair(&self, addr: &str, code: &str, sure: bool) -> Result<Paired, PairError> {
-        self.adb.pair(addr, code, sure)
+    fn adb_status_line(&self, on: &AdbHost) -> String {
+        self.adb.status_line(on)
+    }
+    fn restart_adb_server(&self, on: &AdbHost, verbose: bool) -> Result<(), String> {
+        self.adb.restart_adb_server(on, verbose)
+    }
+    fn adb_log_copy(&self, on: &AdbHost) -> Result<std::path::PathBuf, String> {
+        self.adb.adb_log_copy(on)
+    }
+    fn pair(&self, on: &AdbHost, addr: &str, code: &str, sure: bool) -> Result<Paired, PairError> {
+        self.adb.pair(on, addr, code, sure)
     }
     fn packages(&self, d: &Device) -> Result<Vec<String>, String> {
         self.of(d).packages(d)

@@ -113,6 +113,12 @@ impl SshRemote {
         SshRemote { hub, asks, browse: Mutex::default() }
     }
 
+    /// The sessions of the SSH Device `name`, looked up at each use (an ADB Device that goes
+    /// through it dials over whichever session is live then).
+    pub fn sessions_of(&self, name: &str) -> Arc<dyn log_core::adb::SessionSource> {
+        Arc::new(HubSession { hub: self.hub.clone(), name: name.to_string() })
+    }
+
     fn session(&self, d: &Device) -> Result<Arc<RemoteSession>, String> {
         let store = Store::load().servers;
         let id = d.server_id.clone().ok_or("Not an SSH Device")?;
@@ -245,6 +251,23 @@ fn ids_to_names(text: &str) -> HashMap<u32, String> {
             (!name.is_empty() && !name.starts_with('#')).then(|| (id, name.to_string()))
         })
         .collect()
+}
+
+/// An SSH Device's session by name, from the hub, never asking the user a question.
+struct HubSession {
+    hub: Arc<RemoteHub>,
+    name: String,
+}
+
+impl log_core::adb::SessionSource for HubSession {
+    fn session(&self) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Arc<RemoteSession>, String>> + Send>> {
+        let (hub, name) = (self.hub.clone(), self.name.clone());
+        Box::pin(async move {
+            let store = Store::load().servers;
+            let id = store.by_name(&name).map(|s| s.id.clone()).ok_or_else(|| format!("{name} is not a saved SSH Device"))?;
+            hub.session_with(&store, &id, false).await.map_err(|e| e.message())
+        })
+    }
 }
 
 impl Default for SshRemote {

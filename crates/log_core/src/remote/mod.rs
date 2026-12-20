@@ -27,7 +27,7 @@ pub mod ssh_import;
 pub use command::{PresetFields, Refused, check_advanced, split_args};
 pub use command::shell_quote;
 pub use hub::{ConnectError, RemoteHub, TestStep, TestStepKind};
-pub use session::{ExecEvent, ExecOutput, ExecStream, RemoteSession, ShellInput, ShellOutput};
+pub use session::{FORWARD_PROHIBITED, ExecEvent, ExecOutput, ExecStream, RemoteSession, ShellInput, ShellOutput};
 pub use known_hosts::{HostKeyStatus, KnownHosts};
 pub use secrets::{Keychain, MemorySecrets, SecretStore};
 pub(crate) use server::ServerStore;

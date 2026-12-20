@@ -8,6 +8,7 @@
 //! in a signal (reply channels, the Shell's input, its output so far, the
 //! Terminal) is in a thread-local [`Side`] per Device.
 
+pub mod adb_server_ui;
 pub mod adb_tab;
 pub mod add_dialog;
 pub mod browser;
@@ -845,7 +846,8 @@ fn retry_later(w: Ws, name: &str) {
     let retries = w.dev.rt_of(name).retries;
     // An ADB device over USB waits as long as it is in use (plugged back
     // any time); over Wi-Fi, the SSH backoff for about five minutes.
-    let usb = d.kind == Kind::Adb && d.host.trim().is_empty();
+    // Through an SSH Device it is that Device's reconnect that is waited for, as over Wi-Fi.
+    let usb = d.kind == Kind::Adb && d.host.trim().is_empty() && d.adb_server.is_local();
     let limit = if d.kind == Kind::Adb && !usb { 12 } else { 5 };
     if d.asks || (!usb && retries >= limit) {
         return;

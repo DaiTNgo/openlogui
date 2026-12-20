@@ -9,7 +9,7 @@
 use super::FormError;
 use super::browser::{self, Note};
 use super::form_index::Nav;
-use crate::device::{Device, Invalid, Kind, SignIn, Store, free_name_by, not_kept_text, parse_vars, vars_text};
+use crate::device::{AdbHost, Device, Invalid, Kind, SignIn, Store, free_name_by, not_kept_text, parse_vars, vars_text};
 use crate::kit::*;
 use crate::state::*;
 use nsh_core::element::{input, overlay};
@@ -118,6 +118,137 @@ fn section(title: &str) -> View {
         .child(ui(title.to_string()).text_size(px(font::LG)).font_weight(font::weight::semibold()).text_color(rgb(pal::FG.get())));
     // The section index scrolls to it by its title.
     super::form_index::anchor(title, v)
+}
+
+/// What of an ADB Device's adb server remakes the form: which of the three, and which SSH Device.
+fn adb_server_shape(on: &AdbHost) -> (u8, String) {
+    match on {
+        AdbHost::Local => (0, String::new()),
+        AdbHost::Ssh { device } => (1, device.clone()),
+        AdbHost::Address { .. } => (2, String::new()),
+    }
+}
+
+/// What "Devices adb sees" is titled: it names the server when it is not This Computer.
+pub fn devices_title(on: &AdbHost) -> String {
+    match on.on_words() {
+        Some(w) => format!("Devices adb sees {w}"),
+        None => "Devices adb sees".to_string(),
+    }
+}
+
+/// How to fix an adb server that cannot be reached or has no adb, for that server.
+pub fn adb_fix_words(on: &AdbHost) -> String {
+    match on {
+        AdbHost::Local => "To fix it, install Android SDK Platform-Tools, or set Settings › Live & remote › ADB program. Then Try again.".to_string(),
+        AdbHost::Ssh { device } => format!("To fix it, install Android SDK Platform-Tools on {device}, or set the Variable adb of {device} to its path. Then Try again."),
+        AdbHost::Address { .. } => "To fix it, start the server there with `adb -a nodaemon server start`. Then Try again.".to_string(),
+    }
+}
+
+/// Said under the address of a server that is not behind an SSH connection.
+pub const ADDRESS_NOTE: &str = "The adb server there must be started with `adb -a nodaemon server start`. Everything between this computer and it, files and pairing codes included, is not encrypted: prefer an SSH Device on a network you do not trust.";
+
+/// "adb server": This Computer (the default), Through an SSH Device, or At an address, and what
+/// each needs; for an SSH Device, Restart adb server on it….
+fn adb_server_part(v: View, w: Ws, n: &str) -> View {
+    let now = draft(w, n).map(|d| d.adb_server).unwrap_or_default();
+    let ssh_names: Vec<String> = w.dev.list.with_untracked(|l| l.iter().filter(|o| o.kind == Kind::Ssh).map(|o| o.name.clone()).collect());
+    let (a, b, c) = (n.to_string(), n.to_string(), n.to_string());
+    let first = ssh_names.first().cloned();
+    let choose = segments(vec![
+        ("This Computer".to_string(), now == AdbHost::Local, "set-adb-server-local".to_string(), Box::new(move || edit(w, &a, |d| d.adb_server = AdbHost::Local)) as Box<dyn Fn()>),
+        (
+            "Through an SSH Device".to_string(),
+            matches!(now, AdbHost::Ssh { .. }),
+            "set-adb-server-ssh".to_string(),
+            Box::new(move || {
+                if let Some(first) = first.clone() {
+                    edit(w, &b, |d| {
+                        if d.adb_server.ssh_device().is_none() {
+                            d.adb_server = AdbHost::Ssh { device: first }
+                        }
+                    })
+                }
+            }) as Box<dyn Fn()>,
+        ),
+        (
+            "At an address".to_string(),
+            matches!(now, AdbHost::Address { .. }),
+            "set-adb-server-address".to_string(),
+            Box::new(move || {
+                edit(w, &c, |d| {
+                    if !matches!(d.adb_server, AdbHost::Address { .. }) {
+                        d.adb_server = AdbHost::Address { host: String::new(), port: 5037 }
+                    }
+                })
+            }) as Box<dyn Fn()>,
+        ),
+    ]);
+    let hint = |t: String| text(t).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get()));
+    let mut v = v.child(section("adb server")).child(choose);
+    match &now {
+        AdbHost::Local => {}
+        AdbHost::Ssh { device } => {
+            let mut which = Vec::new();
+            for name in ssh_names.iter() {
+                let (pick, nm) = (name.clone(), n.to_string());
+                which.push((name.clone(), name == device, format!("set-adb-server-via-{name}"), Box::new(move || edit(w, &nm, |d| d.adb_server = AdbHost::Ssh { device: pick.clone() })) as Box<dyn Fn()>));
+            }
+            if which.is_empty() {
+                v = v.child(hint("Add an SSH Device first: it is the machine the phone is plugged into.".to_string()).pt(px(sp::SM)));
+            } else {
+                v = v.child(view().pt(px(sp::SM)).child(segments(which)));
+                v = v.child(hint(format!("The adb server of {device}, reached over its connection. Connecting this Device connects {device} first, and starts adb there when no server runs.")).pt(px(sp::SM)));
+                let nm = n.to_string();
+                let on: std::rc::Rc<dyn Fn() -> AdbHost> = std::rc::Rc::new(move || draft(w, &nm).map(|d| d.adb_server).unwrap_or_default());
+                v = v.child(view().pt(px(sp::SM)).child(super::adb_server_ui::controls(w, on, "set-adb-server", std::rc::Rc::new(|| {}))));
+            }
+        }
+        AdbHost::Address { .. } => {
+            v = v
+                .child(
+                    view()
+                        .flex_row()
+                        .gap(px(sp::LG))
+                        .pt(px(sp::SM))
+                        .child(field(
+                            w,
+                            n,
+                            "Host *",
+                            "set-adb-host",
+                            true,
+                            |d| match &d.adb_server {
+                                AdbHost::Address { host, .. } => host.clone(),
+                                _ => String::new(),
+                            },
+                            |d, s| {
+                                if let AdbHost::Address { host, .. } = &mut d.adb_server {
+                                    *host = s.trim().to_string()
+                                }
+                            },
+                        ))
+                        .child(field(
+                            w,
+                            n,
+                            "Port *",
+                            "set-adb-port",
+                            true,
+                            |d| match &d.adb_server {
+                                AdbHost::Address { port, .. } => port.to_string(),
+                                _ => String::new(),
+                            },
+                            |d, s| {
+                                if let AdbHost::Address { port, .. } = &mut d.adb_server {
+                                    *port = port_of(s)
+                                }
+                            },
+                        )),
+                )
+                .child(text(ADDRESS_NOTE.to_string()).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::WARN_TEXT.get())).pt(px(sp::SM)).test_id("set-adb-server-note"));
+        }
+    }
+    v
 }
 
 /// A section's heading with one grey line of help under it.
@@ -302,7 +433,8 @@ pub fn sections(w: Ws, name: String, mode: Mode, nav: &Nav) -> impl IntoElement 
     let shape = computed(move || {
         let others: Vec<String> = w.dev.list.with(|l| l.iter().filter(|o| o.kind == Kind::Ssh && o.name != n).map(|o| o.name.clone()).collect());
         let allowed = w.set.prefs.with(|p| p.switch(crate::prefs::MCP_DEVICES));
-        draft(w, &n).map(|d| (d.kind, d.sign_in, d.asks, d.agents, d.jump.clone(), d.tags.clone(), d.imported.clone(), others, allowed))
+        // Which adb server it goes through, not its address: a keystroke in the address changes nothing here.
+        draft(w, &n).map(|d| (d.kind, d.sign_in, d.asks, d.agents, d.jump.clone(), d.tags.clone(), d.imported.clone(), others, allowed, adb_server_shape(&d.adb_server)))
     });
     let n = name.clone();
     dynamic(move || {
@@ -322,6 +454,7 @@ fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
     let v = if mode == Mode::Edit { head(v, w, &n, &d) } else { v };
     let v = connect_with(v, w, &n, &d);
     let v = name_row(v, w, &n);
+    let v = if d.kind == Kind::Adb { adb_server_part(v, w, &n) } else { v };
     let mut v = address(v, w, &n, &d);
     if d.kind == Kind::Ssh {
         v = route(sign_in(v, w, &n, &d), w, &n, &d);
@@ -1228,7 +1361,8 @@ fn adb_section(v: View, w: Ws, n: &str) -> View {
         let name = n.to_string();
         std::rc::Rc::new(move || {
             found.set(None);
-            if let Some(mut rx) = crate::device::remote().discover() {
+            let on = draft(w, &name).map(|d| d.adb_server).unwrap_or_default();
+            if let Some(mut rx) = crate::device::remote().discover(&on) {
                 let name = name.clone();
                 w.root.run(|| {
                     spawn(async move {
@@ -1261,7 +1395,7 @@ fn adb_section(v: View, w: Ws, n: &str) -> View {
                 let again = watch.clone();
                 col = col
                     .child(text(e).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::ERROR.get())).test_id("set-adb-found-error"))
-                    .child(hint("To fix it, install Android SDK Platform-Tools, or set Settings › Live & remote › ADB program. Then Try again.".to_string()).test_id("set-adb-found-fix"))
+                    .child(hint(adb_fix_words(&draft(w, &name).map(|d| d.adb_server).unwrap_or_default())).test_id("set-adb-found-fix"))
                     .child(view().flex_row().pt(px(sp::SM)).child(super::tab::button("Try again", "set-adb-retry", false, move || again())));
             }
             Some(Ok(l)) if l.is_empty() => col = col.child(hint("adb sees no device. Plug one in with USB debugging on (Settings › Developer options), or pair one over Wi-Fi below.".to_string())),
@@ -1386,7 +1520,10 @@ fn adb_section(v: View, w: Ws, n: &str) -> View {
         })
     };
     let v = v
-        .child(section("Devices adb sees"))
+        .child(dynamic({
+            let name = n.to_string();
+            move || section(&devices_title(&draft(w, &name).map(|d| d.adb_server).unwrap_or_default()))
+        }))
         .child(list)
         .child(summary)
         .child(by_hand);
@@ -1401,6 +1538,23 @@ fn adb_section(v: View, w: Ws, n: &str) -> View {
 /// device is looked up by mDNS and the form's Address and Port take its
 /// connect endpoint (and Enter by hand shows them).
 fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<bool>) -> View {
+    // A server at an address: pairing is done on the machine that runs it.
+    if matches!(draft(w, n).map(|d| d.adb_server), Some(AdbHost::Address { .. })) {
+        return v.child(section_help("Pair with code", "Wireless debugging's pairing code.")).child(
+            view()
+                .pt(px(sp::MD))
+                .child(
+                    view()
+                        .flex_row()
+                        .opacity(alpha::DISABLED)
+                        .label(format!("Pair with code…, {}", crate::device::adb::PAIR_AT_ADDRESS))
+                        .accessibility_state(AccessibilityState { disabled: true, ..AccessibilityState::default() })
+                        .test_id("set-adb-pair-open")
+                        .child(ui("Pair with code…")),
+                )
+                .child(text(crate::device::adb::PAIR_AT_ADDRESS.to_string()).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get())).pt(px(sp::XS)).test_id("set-adb-pair-address-note")),
+        );
+    }
     let open = signal(false);
     let (addr, code) = (signal(String::new()), signal(String::new()));
     let note = signal(Note::None);
@@ -1416,9 +1570,10 @@ fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<bool>) -> 
             note.set(Note::Working(format!("Pairing with {a}…")));
             ask.set(None);
             let name = name.clone();
+            let on = draft(w, &name).map(|d| d.adb_server).unwrap_or_default();
             w.root.run(|| {
                 spawn(async move {
-                    let r = blocking(move || crate::device::remote().pair(&a, &c, sure)).await.unwrap_or_else(|e| Err(PairError::Failed(e.to_string())));
+                    let r = blocking(move || crate::device::remote().pair(&on, &a, &c, sure)).await.unwrap_or_else(|e| Err(PairError::Failed(e.to_string())));
                     match r {
                         Ok(paired) => {
                             code.set(String::new());
