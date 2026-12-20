@@ -1,0 +1,233 @@
+//! Devices: the Shell of a Device tab.
+
+use super::*;
+
+// ----- the Shell --------------------------------------------------------------
+
+/// Starts a Shell (a new one replaces the current): its output goes to the
+/// Terminal, and a Shell that ends while connected means the connection dropped
+/// (or `exit` was typed: then New Shell).
+pub fn start_shell(w: Ws, name: &str) {
+    let Some(d) = w.dev.get(name) else { return };
+    let (old, generation) = side(name, |s| {
+        s.shell_gen += 1;
+        (s.shell.take(), s.shell_gen)
+    });
+    // A New Shell starts on an empty screen; the first one goes on under what connecting printed.
+    if let Some(o) = old {
+        let _ = o.send(ShellIn::Close);
+        side(name, |s| s.transcript.clear());
+        if let Some(api) = term_api(name) {
+            api.reset();
+        }
+    }
+    w.dev.update(name, |rt| {
+        rt.shell_ended = false;
+        rt.shell_menu = false;
+        rt.shell_cwd = None;
+    });
+    let n = name.to_string();
+    w.root.run(|| {
+        spawn(async move {
+            let r = blocking(move || device::remote().shell(&d, 120, 32)).await.unwrap_or_else(|e| Err(e.to_string()));
+            let mut sh = match r {
+                Ok(sh) => sh,
+                Err(e) => {
+                    write_term(&n, format!("Could not start a shell: {e}\r\n").as_bytes());
+                    return;
+                }
+            };
+            if side(&n, |s| s.shell_gen) != generation {
+                let _ = sh.input.send(ShellIn::Close);
+                return;
+            }
+            side(&n, |s| {
+                s.shell = Some(sh.input.clone());
+                s.pid = Some(sh.pid.clone());
+            });
+            while let Some(bytes) = sh.output.recv().await {
+                if side(&n, |s| s.shell_gen) != generation {
+                    return;
+                }
+                write_term(&n, &bytes);
+            }
+            if side(&n, |s| s.shell_gen) != generation {
+                return;
+            }
+            // The Shell ended: the connection dropped, unless the session is still fine (`exit`).
+            let d = w.dev.get(&n);
+            let alive = match d {
+                Some(d) => blocking(move || device::remote().list(&d, "/").is_ok()).await.unwrap_or(false),
+                None => false,
+            };
+            if alive {
+                side(&n, |s| s.shell = None);
+                write_term(&n, b"\r\n[The shell ended. Right-click: New Shell]\r\n");
+                w.dev.update(&n, |rt| rt.shell_ended = true);
+            } else {
+                lost(w, &n);
+            }
+        })
+    });
+}
+
+pub(super) fn term_api(name: &str) -> Option<std::rc::Rc<TerminalApi>> {
+    side(name, |s| s.term).and_then(|t| t.api::<TerminalApi>())
+}
+
+/// Shows Shell output and keeps it for a Terminal made later.
+pub(super) fn write_term(name: &str, bytes: &[u8]) {
+    side(name, |s| {
+        s.transcript.extend_from_slice(bytes);
+        if s.transcript.len() > TRANSCRIPT_MAX {
+            let cut = s.transcript.len() - TRANSCRIPT_MAX;
+            s.transcript.drain(..cut);
+        }
+    });
+    if let Some(api) = term_api(name) {
+        api.write_bytes(bytes);
+    }
+}
+
+/// A line of the Shell's own (not the Device's): what connecting does.
+pub(super) fn say(name: &str, line: &str) {
+    write_term(name, format!("{line}\r\n").as_bytes());
+}
+
+pub(super) fn focus_term(name: &str) {
+    if let Some(api) = term_api(name) {
+        api.focus();
+    }
+}
+
+/// What is typed in a Device tab's Shell. While connecting it answers the
+/// question printed there (a passphrase is not echoed, as `ssh` does;
+/// ⌃C cancels); once a connection failed or was cancelled, Enter connects
+/// again; else it goes to the Device's shell.
+pub fn term_input(w: Ws, name: &str, data: &str) {
+    set_list_focus(w.dev, name, false);
+    let rt = w.dev.rt_of(name);
+    match rt.conn {
+        Conn::Connecting => {
+            let asking = rt.host_key.is_some() || rt.ask.is_some();
+            let echo = rt.host_key.is_some() || rt.ask.as_ref().is_some_and(|q| q.prompts.first().is_some_and(|p| p.1));
+            for c in data.chars() {
+                match c {
+                    '\x03' => {
+                        write_term(name, b"^C\r\n");
+                        disconnect(w, name);
+                        say(name, "Cancelled. Press Enter to connect again.");
+                        w.dev.update(name, |rt| rt.log = true);
+                        return;
+                    }
+                    _ if !asking => {}
+                    '\r' | '\n' => {
+                        let typed = w.dev.rt_of(name).answer;
+                        write_term(name, b"\r\n");
+                        w.dev.update(name, |rt| rt.answer.clear());
+                        if rt.host_key.is_some() {
+                            match typed.trim().to_ascii_lowercase().as_str() {
+                                "yes" | "y" => trust(w, name, true),
+                                "no" | "n" => {
+                                    trust(w, name, false);
+                                    say(name, "Not trusted.");
+                                }
+                                _ => write_term(name, b"Please type yes or no: "),
+                            }
+                        } else {
+                            answer(w, name, Some(vec![typed]));
+                        }
+                        return;
+                    }
+                    '\x7f' | '\x08' => {
+                        let had = w.dev.rt_of(name).answer.pop().is_some();
+                        w.dev.update(name, |rt| {
+                            rt.answer.pop();
+                        });
+                        if echo && had {
+                            write_term(name, b"\x08 \x08");
+                        }
+                    }
+                    c if !c.is_control() => {
+                        w.dev.update(name, |rt| rt.answer.push(c));
+                        if echo {
+                            write_term(name, c.to_string().as_bytes());
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Conn::Off => {
+            if data.contains(['\r', '\n']) {
+                connect(w, name);
+            }
+        }
+        Conn::On | Conn::Lost => shell_input(name, ShellIn::Data(data.as_bytes().to_vec())),
+    }
+}
+
+/// What the Terminal sends: keys typed, and its size.
+pub fn shell_input(name: &str, m: ShellIn) {
+    if let Some(sh) = side(name, |s| s.shell.clone()) {
+        let _ = sh.send(m);
+    }
+}
+
+/// The Terminal of a Device tab was made: it shows what the Shell printed so far.
+pub fn attach_term(name: &str, r: ComponentRef<Terminal>) {
+    side(name, |s| s.term = Some(r));
+    let name = name.to_string();
+    // Its API is there once it is mounted.
+    set_timeout(Duration::from_millis(1), move || {
+        let bytes = side(&name, |s| s.transcript.clone());
+        if let Some(api) = term_api(&name) {
+            api.write_bytes(&bytes);
+            // Typing goes to the Shell: a question of connecting is answered there.
+            api.focus();
+        }
+    });
+}
+
+pub fn clear_shell(name: &str) {
+    side(name, |s| s.transcript.clear());
+    if let Some(api) = term_api(name) {
+        api.reset();
+    }
+    // Ask the shell for a fresh prompt.
+    shell_input(name, ShellIn::Data(b"\x0c".to_vec()));
+}
+
+/// The text the Terminal shows (for tests and Copy).
+pub fn shell_text(name: &str) -> String {
+    term_api(name).map(|a| a.text()).unwrap_or_default()
+}
+
+/// Files follows the Shell: when the Shell's folder changes (`cd`), Files
+/// lists it. The folder the Shell starts in does not move Files away from
+/// the Default Logs; `now` (the toggle was turned on) goes there at once.
+pub fn sync_cwd(w: Ws, name: &str, now: bool) {
+    let wanted = w.dev.rt_with(name, |rt| rt.follow_cwd && rt.conn == Conn::On && rt.dock && rt.panel == DPanel::Files && !device::is_glob(&rt.path));
+    if !wanted {
+        return;
+    }
+    let Some(d) = w.dev.get(name) else { return };
+    if d.kind != Kind::Ssh {
+        return;
+    }
+    let Some(pid) = side(name, |s| s.pid.as_ref().map(|p| p.load(Ordering::SeqCst))) else { return };
+    let n = name.to_string();
+    spawn(async move {
+        let cwd = blocking(move || device::remote().shell_cwd(&d, pid)).await.ok().flatten();
+        let Some(cwd) = cwd else { return };
+        let (known, follow, dir, on) = w.dev.rt_with(&n, |rt| (rt.shell_cwd.clone(), rt.follow_cwd, rt.dir.clone(), rt.conn == Conn::On));
+        let moved = known.as_ref().is_some_and(|c| c != &cwd);
+        // Written only when it changed: `update` wakes every reader of `w.dev.rt`, and this runs every 1.5 s.
+        if known.as_ref() != Some(&cwd) {
+            w.dev.update(&n, |rt| rt.shell_cwd = Some(cwd.clone()));
+        }
+        if (moved || now) && follow && dir != cwd && on {
+            list(w, &n, &cwd);
+        }
+    });
+}

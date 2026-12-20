@@ -32,3 +32,8 @@ Branch `layout-05-cmds-r12` (from `layout-04`), code only, nothing compiled:
 `live/held.rs` (4.3k) is now a 44-line surface plus `held/limits.rs`, `held/text.rs`, `held/file.rs`, `held/space.rs` and `held/tests.rs` (the one test module, with its shared helpers).
 `live/mod.rs` (2.4k) is now 113 lines (docs, `mod`, re-exports, `TICK`) plus `state.rs`, `follow.rs`, `cache.rs`, `lifecycle.rs`, `pump.rs`, `anchors.rs`, `controls.rs`, `format_clock.rs`, `order.rs`, `files.rs`, `install.rs`, `cmds.rs`.
 Pure moves; private items became `pub(super)`; the parent re-exports each name explicitly so callers did not change. Not compiled (no cargo, by request).
+**devices/ split (branch `layout-05-devices`, not compiled):**
+- `devices/mod.rs` (69 lines) now declares and re-exports; code moved to `state.rs` 406, `conn.rs` 447, `nav.rs` 115, `transfers.rs` 171 (+ its test), `follow.rs` 175, `reload.rs` 238, `fileops.rs` 183, `list.rs` 448, `shell.rs` 233, `actions.rs` 136.
+- `devices/settings/`: `mod.rs` 292, `adb_server`, `fields`, `connect`, `test_row`, `sign_in`, `forwards`, `route` (+ tests), `meta`, `adb`, `pair`, `logcat`.
+- `devices/files/`: `mod.rs` 202, `panel`, `toolbar`, `path`, `dialogs`, `filter`, `selection`, `list`, `logcat`, `menus`, `rows` (+ test), `transfers`.
+- Moves only. Private items became `pub(super)`; old `pub(super)` items in settings children became `pub(in crate::devices)`; `super::x` in moved code became `crate::devices::x`.

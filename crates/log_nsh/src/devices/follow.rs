@@ -1,0 +1,175 @@
+//! Devices: Follow and Open a copy of files, Logcat, Install.
+
+use super::*;
+
+/// Follow: the files are followed live, in a new Live Log Space (`live`).
+/// Open a copy: they are copied to this computer, then open as one Static
+/// Log Space. Files whose Remote Copies a Static Log Space reads already
+/// are not read from the Device again: the app goes to the Log Space of
+/// exactly these files and says so; when only some are held, or no one Log
+/// Space has exactly these, the others are read and all open as a new one.
+pub fn open_files(w: Ws, name: &str, files: Vec<String>, follow: bool) {
+    if files.is_empty() {
+        return;
+    }
+    // Follow: the files are read live, in a new Live Log Space or the Device's open one (Settings).
+    if follow {
+        w.dev.update(name, |rt| rt.ticks.clear());
+        crate::live::follow(w, name, files.into_iter().map(device::Follow::File).collect(), follow_into(w, name), None);
+        return;
+    }
+    let dir = copies_dir(name);
+    // Each file under its own folder path, so two `app.log` of two folders stay apart.
+    let locals: Vec<PathBuf> = files.iter().map(|f| dir.join(f.trim_start_matches('/'))).collect();
+    let names: Vec<String> = files.iter().map(|f| base(f)).collect();
+    let what = names.join(", ");
+    // Read by an earlier Open a copy that has not opened its Log Space yet: not read twice at once.
+    if COPYING.with(|c| locals.iter().any(|p| c.borrow().contains(p))) {
+        w.say(format!("Still copying {what} of {name}"));
+        return;
+    }
+    // A Remote Copy a Log Space reads is never written over: not read again.
+    let (spaces, held) = copies_held(w, &locals);
+    if held.iter().all(|h| *h) {
+        // The Static Log Space of exactly these files, in any order: the app goes to it.
+        let mine: std::collections::BTreeSet<&PathBuf> = locals.iter().collect();
+        let same = spaces.iter().find(|e| {
+            let theirs: Vec<Option<&PathBuf>> = e.sources.iter().map(copy_path).collect();
+            theirs.iter().all(|p| p.is_some()) && theirs.into_iter().flatten().collect::<std::collections::BTreeSet<_>>() == mine
+        });
+        if let Some(e) = same {
+            let (copies, was) = if names.len() == 1 { ("A copy", "was") } else { ("Copies", "were") };
+            let note = format!("{copies} of {what} of {name} {was} already open in the Log Space {}: not read again.", e.name);
+            let id = e.id;
+            w.dev.update(name, |rt| rt.ticks.clear());
+            w.open_entry(id, None);
+            w.say(note);
+            return;
+        }
+    }
+    // Every file's copy, in the order picked: there already, or once read (None: it could not be).
+    let got: std::rc::Rc<RefCell<Vec<Option<PathBuf>>>> = std::rc::Rc::new(RefCell::new(locals.iter().zip(&held).map(|(p, h)| h.then(|| p.clone())).collect()));
+    let left = std::rc::Rc::new(std::cell::Cell::new(held.iter().filter(|h| !**h).count()));
+    let n = name.to_string();
+    let open: std::rc::Rc<dyn Fn()> = std::rc::Rc::new({
+        let got = got.clone();
+        move || {
+            let paths: Vec<PathBuf> = got.borrow().iter().flatten().cloned().collect();
+            w.dev.update(&n, |rt| rt.ticks.clear());
+            if !paths.is_empty() {
+                w.open_space(paths, None);
+            }
+        }
+    });
+    if left.get() == 0 {
+        open();
+        return;
+    }
+    for (i, (f, local)) in files.into_iter().zip(locals).enumerate() {
+        if held[i] {
+            continue;
+        }
+        COPYING.with(|c| c.borrow_mut().push(local.clone()));
+        let (got, left, open, target) = (got.clone(), left.clone(), open.clone(), local.clone());
+        transfer(w, name, false, local, f, move |r| {
+            COPYING.with(|c| c.borrow_mut().retain(|p| p != &target));
+            got.borrow_mut()[i] = r.ok();
+            left.set(left.get() - 1);
+            if left.get() == 0 {
+                open();
+            }
+        });
+    }
+}
+
+/// The Logcat row of an ADB Device's Files has no path: this is the key its
+/// ⋯ menu is open under (`Rt::menu`), a name no full path can be.
+pub const LOGCAT_KEY: &str = "logcat";
+
+/// The Logcat the Logcat row of `name`'s Files follows: the Device's buffers
+/// and the apps typed in the row's App field.
+pub fn logcat_spec(w: Ws, name: &str) -> Option<device::LogcatSpec> {
+    let d = w.dev.get(name)?;
+    let app = w.dev.rt_with(name, |rt| rt.adb.app.clone());
+    Some(adb_tab::logcat_of(&d, &app))
+}
+
+/// A press on the Logcat row, as a file manager's on a file: a click selects
+/// only it; Cmd-click (Ctrl-click off the Mac) adds it to the selection or takes it out.
+pub fn logcat_pressed(w: Ws, name: &str, e: &nsh_core::PressEvent) {
+    set_list_focus(w.dev, name, true);
+    side(name, |s| s.row_press_ms = now_ms());
+    if w.dev.rt_with(name, |rt| rt.edit.is_some()) {
+        edit_blur(w, name);
+    }
+    let mods = e.modifiers;
+    let add = if cfg!(target_os = "macos") { mods.cmd } else { mods.ctrl || mods.cmd };
+    w.dev.update(name, |rt| {
+        rt.menu = None;
+        rt.dir_menu = None;
+        if add {
+            rt.logcat_tick = !rt.logcat_tick;
+        } else {
+            rt.ticks.clear();
+            rt.anchor = None;
+            rt.cursor = None;
+            rt.logcat_tick = true;
+        }
+    });
+}
+
+/// A right click on the Logcat row (`at`), or its ⋯ (None): its menu. The row is
+/// selected alone first, unless it is in the selection already.
+pub fn logcat_context(w: Ws, name: &str, at: Option<Point<Points>>) {
+    set_list_focus(w.dev, name, true);
+    side(name, |s| s.row_press_ms = now_ms());
+    w.dev.update(name, |rt| {
+        if !rt.logcat_tick {
+            rt.ticks.clear();
+            rt.logcat_tick = true;
+        }
+        rt.menu = Some(LOGCAT_KEY.to_string());
+        rt.menu_at = at;
+        rt.dir_menu = None;
+    });
+}
+
+/// Follow of an ADB Device's Files: the Logcat (when its row is ticked) and
+/// the files, in one Live Log Space, the Logcat first.
+pub fn follow_sources(w: Ws, name: &str, files: Vec<String>, logcat: bool) {
+    let mut what = Vec::new();
+    if logcat {
+        match logcat_spec(w, name) {
+            Some(spec) => what.push(device::Follow::Logcat(spec)),
+            None => return,
+        }
+    }
+    what.extend(files.into_iter().map(device::Follow::File));
+    if what.is_empty() {
+        return;
+    }
+    w.dev.update(name, |rt| {
+        rt.ticks.clear();
+        rt.logcat_tick = false;
+    });
+    crate::live::follow(w, name, what, follow_into(w, name), None);
+}
+
+/// Install APK…: the `.apk` files picked on this computer, each its own Transfer "Install <name>".
+pub fn install(w: Ws, name: &str, paths: Vec<PathBuf>) {
+    xfer::install(w, name, paths);
+}
+
+/// Open last boot's log of the Logcat row's menu: the Logcat's buffers and apps read once
+/// from the last boot (`logcat -L -d`), a source of its own.
+pub fn open_last_boot(w: Ws, name: &str) {
+    if let Some(spec) = logcat_spec(w, name) {
+        crate::live::android::open_last_boot(w, name, spec, follow_into(w, name));
+    }
+}
+
+/// Logcat settings… of the Logcat row's menu: Device Settings, shown at its Logcat.
+pub fn open_logcat_settings(w: Ws, name: &str) {
+    settings::reveal_logcat_when_built();
+    open_settings(w, name);
+}
