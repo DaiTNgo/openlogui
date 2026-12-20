@@ -717,7 +717,7 @@ pub fn options_button(w: Ws) -> View {
             adv.set(!adv.get_untracked());
             w.pk.opt.pop.set(None);
         })
-        .child(icon(ic::COMMANDS, OPTIONS_ICON).text_color(rgb(if on { pal::ACCENT.get() } else { pal::FG2.get() })))
+        .child(icon(ic::OPTIONS, OPTIONS_ICON).text_color(rgb(if on { pal::ACCENT.get() } else { pal::FG2.get() })))
         .child(ui("Options").text_xs().text_color(rgb(if on { pal::ACCENT.get() } else { pal::FG2.get() })))
 }
 
@@ -1478,7 +1478,7 @@ fn field_bar(w: Ws) -> View {
                 .border_color(rgb(pal::LINE.get()))
                 .bg(rgb(pal::BG.get()))
                 .label("Back")
-                .child(icon(ic::BACK, size::ICON).text_color(rgb(pal::FG2.get())))
+                .child(icon(ic::NAV_BACK, size::ICON).text_color(rgb(pal::FG2.get())))
                 .child(ui("Back").text_xs().text_color(rgb(pal::FG2.get())));
             if can {
                 b.cursor_pointer().hover_bg().test_id("pk-back").on_press(move || go_back(w))

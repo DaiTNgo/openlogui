@@ -971,7 +971,7 @@ fn field_bar(w: Ws) -> View {
         .pr_3()
         .border_b(px(1.0))
         .border_color(rgb(pal::LINE_SOFT.get()))
-        .child(icon(ic::TERMINAL, size::ICON).text_color(rgb(pal::FAINT.get())))
+        .child(icon(ic::PALETTE, size::ICON).text_color(rgb(pal::FAINT.get())))
         .child(
             input()
                 .flex_1()

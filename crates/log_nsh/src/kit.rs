@@ -140,7 +140,8 @@ pub(crate) mod pal {
 /// pairs `registry_has_no_duplicate_paths` lists until their own pictures come.
 pub(crate) mod ic {
     // ── Objects ──
-    pub const SPACES: &str = "M2 4.5h4.2l1.5 1.6H14v6.4H2z";
+    /// Stacked sheets: a Log Space.
+    pub const SPACES: &str = "M5.5 2.5h8v8h-8z M2.5 5.5v8h8";
     pub const FOLDER: &str = "M2 4.5h4.2l1.5 1.6H14v6.4H2z";
     pub const FILE: &str = "M4 1.8h5.2L12 4.6v9.6H4z M9 1.8v3h3";
     pub const DEVICES: &str = "M2.5 2.5h11v4.5h-11z M2.5 9h11v4.5h-11z M5 4.75h1 M5 11.25h1";
@@ -160,7 +161,9 @@ pub(crate) mod ic {
     /// A file with an arrow going in: drop files here.
     pub const DROP_ICON: &str = "M4 1.8h5.2L12 4.6v9.6H4z M9 1.8v3h3 M8 7.5v4.5 M6 10l2 2 2-2";
 
-    // ── Connection kinds (SSH is DEVICES) ──
+    // ── Connection kinds ──
+    /// A padlock: an SSH Device (the secure shell).
+    pub const SSH: &str = "M3 7.5h10v6.5H3z M5.5 7.5V5.5a2.5 2.5 0 0 1 5 0v2 M8 10v1.5";
     pub const ADB: &str = "M4.5 1.5h7v13h-7z M7 12.5h2";
     pub const SERIAL: &str = "M3 5h10v6H3z M5 5V3 M8 5V3 M11 5V3 M5 11v2 M8 11v2 M11 11v2";
     pub const TELNET: &str = "M2 3h12v10H2z M4.5 6l2 2-2 2 M8 10.5h3.5";
@@ -168,8 +171,14 @@ pub(crate) mod ic {
     pub const BROWSER: &str = "M2 3h12v10H2z M2 6h12 M4 4.5h.01 M6 4.5h.01";
 
     // ── Docks, panels and views ──
-    /// The Commands dock: three sliders.
-    pub const COMMANDS: &str = "M2.5 4h11 M2.5 8h11 M2.5 12h11 M5 2.5v3 M10.5 6.5v3 M7 10.5v3";
+    /// The Commands dock: a list with a play mark.
+    pub const COMMANDS: &str = "M2.5 4h6 M2.5 8h4 M2.5 12h6 M10 6l4 2.5-4 2.5z";
+    /// Three sliders: Options.
+    pub const OPTIONS: &str = "M2.5 4h11 M2.5 8h11 M2.5 12h11 M5 2.5v3 M10.5 6.5v3 M7 10.5v3";
+    /// A box with a search bar: the Command Palette (no key glyph, Windows too).
+    pub const PALETTE: &str = "M2 2.5h12v11H2z M4 4.5h8v2.5H4z M4 9.5h5";
+    /// Brackets around what stays in: the Scope panel.
+    pub const SCOPE: &str = "M5 3H3v10h2 M11 3h2v10h-2 M6.5 8h3";
     pub const HIGHLIGHTS: &str = "M3 13h10 M5 10.5l5.5-7 2 1.5-5.5 7H5z";
     pub const FILTER: &str = "M2 3h12l-4.5 5.5V13l-3-1.5V8.5z";
     pub const COLUMNS: &str = "M2 3h12v10H2z M6 3v10 M10 3v10";
@@ -221,7 +230,6 @@ pub(crate) mod ic {
 
     // ── Navigation and state ──
     pub const UP: &str = "M8 13V3 M4 7l4-4 4 4";
-    pub const BACK: &str = "M13 8H3 M7 4L3 8l4 4";
     /// A chevron to the left: history Back in the Files toolbar.
     pub const NAV_BACK: &str = "M10 3L5 8l5 5";
     /// A chevron to the right: history Forward in the Files toolbar.
@@ -1165,7 +1173,7 @@ mod tests {
     #[test]
     fn registry_has_no_duplicate_paths() {
         // Ticket 02 gives these their own pictures and empties the list.
-        let allowed = [("SPACES", "FOLDER"), ("TELNET", "FOLLOW_CWD")];
+        let allowed = [("TELNET", "FOLLOW_CWD")];
         let icons = registry();
         assert!(icons.len() > 50, "the registry was not read");
         for (i, (a, pa)) in icons.iter().enumerate() {
