@@ -18,6 +18,7 @@
 //! or ends a call, or when a tab's sign comes or goes: the × of an Agent
 //! Tab, the chip's busy mark and the sign slot keep their room.
 
+use nsh_icon_lucide::Lucide;
 use crate::colors;
 use crate::agent_group::{AgentGroup, GROUPS_MAX, group_colors};
 use crate::kit::*;
@@ -193,7 +194,7 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
                 w.show_page(show.clone())
             });
         if matches!(p, Page::Compare(_)) {
-            tab = tab.child(icon(ic::COMPARE, size::ICON_SM).text_color(if on { theme().foreground } else { theme().muted_foreground }));
+            tab = tab.child(icon(Lucide::GitCompare, size::ICON_SM).text_color(if on { theme().foreground } else { theme().muted_foreground }));
         }
         row = row.child(
             tab.child(ui(name).max_w(px(TAB_NAME_MAX_W)).truncate().text_color(if on { theme().foreground } else { theme().muted_foreground }))
@@ -261,7 +262,7 @@ fn close_box(label: &'static str, id: String, press: impl Fn() + 'static) -> Vie
         .label(label)
         .test_id(&id)
         .on_press(press)
-        .child(icon(ic::CLOSE, TAB_CLOSE_ICON).text_color(theme().faint()))
+        .child(icon(Lucide::X, TAB_CLOSE_ICON).text_color(theme().faint()))
 }
 
 /// The tab `t` (at `i` in `Ws::tabs`), named `name`, showing (`on`) or
@@ -399,7 +400,7 @@ fn sign_slot(sign: Memo<Option<Sign>>, part: Option<usize>, mark: AdaptiveColor,
     let key = key.to_string();
     view().w(px(size::ICON_SM)).h(px(size::ICON_SM)).flex_none().relative().test_id(&format!("tab-sign-{key}")).child(dynamic(move || {
         let slot = || view().w(px(size::ICON_SM)).h(px(size::ICON_SM)).flex_none().relative().items_center().justify_center();
-        let file = |color: AdaptiveColor| view().flex_none().child(icon(ic::FILE, TAB_FILE_ICON).text_color(color));
+        let file = |color: AdaptiveColor| view().flex_none().child(icon(Lucide::File, TAB_FILE_ICON).text_color(color));
         match sign.get() {
             Some(Sign::Watch(why, n)) => {
                 let says = match why {
@@ -408,7 +409,7 @@ fn sign_slot(sign: Memo<Option<Sign>>, part: Option<usize>, mark: AdaptiveColor,
                     _ => "On Watch — reads while another tab is shown",
                 };
                 let tip_text = if n == 0 { says.to_string() } else { format!("{says} · {}", new_errors_text(n)) };
-                let mut v = slot().tooltip(tip(tip_text)).test_id(&format!("tab-watch-{key}")).child(icon(ic::EYE, size::ICON_SM).text_color(theme().primary));
+                let mut v = slot().tooltip(tip(tip_text)).test_id(&format!("tab-watch-{key}")).child(icon(Lucide::Eye, size::ICON_SM).text_color(theme().primary));
                 if n > 0 {
                     v = v.child(
                         view()
@@ -496,8 +497,8 @@ fn group_chip(w: Ws, g: &AgentGroup, count: usize, color: u32, lit: bool) -> Vie
         .on_press(move || w.flip_group_open(id))
         .on_context_menu(move |_: &ContextMenuEvent| group_menu(w, id))
         .child(band(AdaptiveColor::from(rgb(color))))
-        .child(icon(if g.open { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_XS).text_color(theme().muted_foreground))
-        .child(view().flex_none().child(icon(ic::AGENT, size::ICON_SM).text_color(rgb(color))))
+        .child(icon(if g.open { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(theme().muted_foreground))
+        .child(view().flex_none().child(icon(Lucide::Sparkles, size::ICON_SM).text_color(rgb(color))))
         .child(ui(g.name.clone()).max_w(px(CHIP_NAME_MAX_W)).truncate().text_color(theme().fg_2()))
         .child(busy_mark(n, busy, color))
         .child(

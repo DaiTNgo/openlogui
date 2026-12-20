@@ -1,6 +1,7 @@
 //! The status bar under the left dock and the center.
 
 use nsh_base::theme;
+use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use crate::palette_ui::key_label;
 use crate::state::*;
@@ -37,13 +38,13 @@ fn bar() -> View {
 
 fn docks_bar(w: Ws) -> View {
     let Ws { left, .. } = w;
-    let dock = |p: LeftPanel, path: &'static str, label: &'static str, id: &'static str| {
+    let dock = |p: LeftPanel, path: nsh_icon::Icon, label: &'static str, id: &'static str| {
         bar_btn(path, label, id, move || left.get() == Some(p), move || left.set(if left.get() == Some(p) { None } else { Some(p) }))
     };
     bar()
-        .child(dock(LeftPanel::Spaces, ic::SPACES, "Log Spaces", "dock-spaces"))
-        .child(dock(LeftPanel::Devices, ic::DEVICES, "Devices", "dock-devices"))
-        .child(dock(LeftPanel::Commands, ic::COMMANDS, "Commands", "dock-commands"))
+        .child(dock(LeftPanel::Spaces, Lucide::Layers, "Log Spaces", "dock-spaces"))
+        .child(dock(LeftPanel::Devices, Lucide::Server, "Devices", "dock-devices"))
+        .child(dock(LeftPanel::Commands, Lucide::ListVideo, "Commands", "dock-commands"))
 }
 
 /// What the status bar says of the Log Space shown, as text: the Live state
@@ -68,7 +69,7 @@ fn log_status_bar(w: Ws) -> View {
     // Whether the tab is live, as a memo: the state text below is made again when that
     // changes, not on every change of what `shown` carries (a Live batch's Info).
     let live = computed(move || crate::live::shown(w).is_some());
-    let dock = |p: LeftPanel, path: &'static str, label: &'static str, id: &'static str| {
+    let dock = |p: LeftPanel, path: nsh_icon::Icon, label: &'static str, id: &'static str| {
         bar_btn(path, label, id, move || left.get() == Some(p), move || left.set(if left.get() == Some(p) { None } else { Some(p) }))
     };
     let counts = move |error: bool| {
@@ -94,9 +95,9 @@ fn log_status_bar(w: Ws) -> View {
             )
     };
     bar()
-        .child(dock(LeftPanel::Spaces, ic::SPACES, "Log Spaces", "dock-spaces"))
-        .child(dock(LeftPanel::Devices, ic::DEVICES, "Devices", "dock-devices"))
-        .child(dock(LeftPanel::Commands, ic::COMMANDS, "Commands", "dock-commands"))
+        .child(dock(LeftPanel::Spaces, Lucide::Layers, "Log Spaces", "dock-spaces"))
+        .child(dock(LeftPanel::Devices, Lucide::Server, "Devices", "dock-devices"))
+        .child(dock(LeftPanel::Commands, Lucide::ListVideo, "Commands", "dock-commands"))
         .child(vsep())
         .child(counts(true))
         .child(counts(false))
@@ -157,9 +158,9 @@ fn log_status_bar(w: Ws) -> View {
         .child(view().min_w(px(FOLLOW_SLOT_W)).flex_none().flex_row().items_center().test_id("follow-slot").child(crate::live::ui::follow_chip(w)))
         .child(vsep())
         // The Bottom View (⌘J), highlighted while it shows.
-        .child(bar_btn(BOTTOM_VIEW, format!("Bottom View  {} — Focus, Bookmarks, Terminal, Inspector", key_label("mod+j")), "bottom-view", move || focus_open.get(), move || crate::bottom::toggle(w)))
+        .child(bar_btn(Lucide::PanelBottom, format!("Bottom View  {} — Focus, Bookmarks, Terminal, Inspector", key_label("mod+j")), "bottom-view", move || focus_open.get(), move || crate::bottom::toggle(w)))
         // Only while the right dock is hidden: when it shows, its footer's hide button sits in this corner.
-        .child(when(move || !side.get(), move || bar_btn(ic::RIGHT_DOCK, format!("Show the right dock: Filter, Highlights, Columns  {}", key_label("mod+alt+b")), "dock-right", || false, move || side.set(true))))
+        .child(when(move || !side.get(), move || bar_btn(Lucide::PanelRight, format!("Show the right dock: Filter, Highlights, Columns  {}", key_label("mod+alt+b")), "dock-right", || false, move || side.set(true))))
 }
 
 /// The Line Selection while it has two lines or more: how many, and the
@@ -208,7 +209,6 @@ const INFO_MIN_W: f32 = 24.0 * INFO_CHAR_W;
 /// "Follow ↓ 99,999 new". One of a kind.
 const FOLLOW_SLOT_W: f32 = 140.0;
 
-const BOTTOM_VIEW: &str = "M2 3h12v10H2z M2 9.5h12";
 
 /// The least width the note's text keeps when the bar is tight (cut with "…"): with
 /// two buttons ("Undo" and "Save as Saved Scope…") the text must not shrink to nothing.

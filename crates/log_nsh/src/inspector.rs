@@ -10,6 +10,7 @@
 //! in bytes of the stored lines.
 
 use nsh_base::theme;
+use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use crate::layers::{Paint, render_layers};
 use crate::marks::{CellAt, FpTab};
@@ -48,7 +49,6 @@ pub fn toggle_pretty(w: Ws) {
     crate::settings::set_value(w, PRETTY, (!on).to_string());
 }
 
-const PRETTY_ICON: &str = "M5.5 3H4v3.5L2.5 8 4 9.5V13h1.5 M10.5 3H12v3.5L13.5 8 12 9.5V13h-1.5";
 
 /// "Pretty" in the Inspector's header, before the buttons of its place:
 /// always there, so the header does not move; on a line with no JSON it
@@ -65,7 +65,7 @@ pub fn pretty_switch(w: Ws) -> View {
         .label("Pretty: show the JSON of a line indented")
         .test_id("inspector-pretty")
         .on_press(move || toggle_pretty(w))
-        .child(icon(PRETTY_ICON, size::ICON_SM).text_color(move || if pretty_on(w) { theme().primary } else { theme().muted_foreground }))
+        .child(icon(Lucide::Braces, size::ICON_SM).text_color(move || if pretty_on(w) { theme().primary } else { theme().muted_foreground }))
 }
 
 /// The block of the current line: its Parent Line and every Continuation

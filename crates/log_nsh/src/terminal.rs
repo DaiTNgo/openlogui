@@ -56,6 +56,7 @@
 //! The commands it runs are the Commands': their files are read by
 //! [`crate::commands::model`], their steps run by [`crate::commands::engine`].
 
+use nsh_icon_lucide::Lucide;
 use crate::commands::engine::{Sink, Step, arg_names, needs_value, not_on, run_steps, spec_on, steps_on};
 use crate::commands::model::{Loaded, Source, TermCmd, builtins, load, project_file, set_files, set_name, stamp, user_file};
 use crate::device::Device;
@@ -1216,7 +1217,8 @@ fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
                 .on_press(move || crate::commands::save_line(w, &line2, &typed.get_untracked()))
                 .child(ui("Save").text_xs().font_weight(FontWeight::MEDIUM).text_color(theme().background)),
         )
-        .child(ui("×").text_sm().text_color(theme().hint()).cursor_pointer().label("Cancel").test_id("term-save-x").on_press(move || cs.saving.set(None)));
+        .child(
+view().cursor_pointer().label("Cancel").test_id("term-save-x").on_press(move || cs.saving.set(None)).child(icon(Lucide::X, size::ICON_SM).text_color(theme().hint())));
     view().child(row).child(form)
 }
 
@@ -1412,7 +1414,7 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
                             .tooltip(crate::start::tip(if pin_on { "Unpin from above the prompt" } else { "Pin above the prompt" }))
                             .test_id(&format!("term-pin-{}", c.name))
                             .on_press(move || crate::commands::toggle_pin(w, &pin_name))
-                            .child(icon(ic::PIN, size::ICON_SM).text_color(if pin_on { theme().primary_text() } else { theme().ghost() })),
+                            .child(icon(Lucide::Pin, size::ICON_SM).text_color(if pin_on { theme().primary_text() } else { theme().ghost() })),
                     )
                     .child(mono(if c.key.is_empty() { String::new() } else { key_label(&c.key) }).text_xs().text_color(theme().muted_foreground)),
             );
@@ -1506,7 +1508,7 @@ fn pins_row(w: Ws) -> View {
             .tooltip(crate::start::tip("Commands dock"))
             .test_id("term-cmds-dock")
             .on_press(move || crate::commands::show_dock(w))
-            .child(icon(ic::COMMANDS, size::ICON_SM).text_color(theme().muted_foreground)),
+            .child(icon(Lucide::ListVideo, size::ICON_SM).text_color(theme().muted_foreground)),
     )
 }
 

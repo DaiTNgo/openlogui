@@ -27,6 +27,7 @@
 //! and of Settings ([`browser_name`], [`test_text`], [`opened_text`],
 //! [`is_loopback_host`]) is pure functions, tested below.
 
+use nsh_icon_lucide::Lucide;
 use super::{Conn, View as DView};
 use crate::device::browser_launch::{self, Opened};
 use crate::device::browser_url::{UrlMatcher, host_path, pattern_text};
@@ -632,7 +633,7 @@ fn tab_row(w: Ws, name: &str, r: &Row) -> View {
                 }
             })
         })
-        .child(checkbox(r.ticked, size::ICON, theme().primary, ic::CHECK))
+        .child(checkbox(r.ticked, size::ICON, theme().primary, Lucide::Check))
         .child(view().flex_1().min_w(px(0.0)).gap_0p5().child(ui(r.title.clone()).truncate().text_color(theme().foreground)).child(sub))
 }
 

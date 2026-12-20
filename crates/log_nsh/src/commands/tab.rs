@@ -12,6 +12,7 @@
 //! then takes `<service>`; on a Device with a Device Variable `service`, its
 //! value is used and nothing is asked (`engine::spec_on`).
 
+use nsh_icon_lucide::Lucide;
 use super::dock::{check, small_btn};
 use crate::tokens::AppTheme;
 use super::run::{self, Run, Status};
@@ -301,7 +302,7 @@ fn edit_body(w: Ws, page: String) -> View {
             .child(check(on))
             .child(ui("Pinned above the Terminal's prompt").text_color(theme().fg_2()))
     }));
-    body = body.child(view().flex_row().items_center().mt_2().child(small_btn(ic::COMMANDS, "Commands dock", "cmd-dock", theme().muted_foreground, move || show_dock(w))).child(ui("Open the Commands dock").ml_1p5().text_xs().text_color(theme().primary).cursor_pointer().on_press(move || show_dock(w))));
+    body = body.child(view().flex_row().items_center().mt_2().child(small_btn(Lucide::ListVideo, "Commands dock", "cmd-dock", theme().muted_foreground, move || show_dock(w))).child(ui("Open the Commands dock").ml_1p5().text_xs().text_color(theme().primary).cursor_pointer().on_press(move || show_dock(w))));
     view().flex_1().min_h(px(0.0)).child(scroll().flex_1().min_h(px(0.0)).child(body))
 }
 
@@ -849,7 +850,7 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
             }
         })
         .child(ui(set_label).text_xs().text_color(if green { theme().ok_text() } else { theme().fg_2() }))
-        .child(icon(ic::CHEV_DOWN, CHEV).text_color(theme().muted_foreground));
+        .child(icon(Lucide::ChevronDown, CHEV).text_color(theme().muted_foreground));
     let mut set_box = view().relative().child(set_btn);
     if d.set_open && !ro {
         set_box = set_box.child(set_options(w, c, set.as_ref()));
@@ -880,7 +881,7 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
                 }
             })
         })
-        .child(icon(if result { ic::PEN } else { ic::PLAY }, size::ICON_XS).text_color(theme().muted_foreground))
+        .child(icon(if result { Lucide::Pencil } else { Lucide::ScrollText }, size::ICON_XS).text_color(theme().muted_foreground))
         .child(ui(if result { "Edit" } else { "Result" }).text_xs().text_color(theme().fg_2()));
     let run_btn = if result {
         view()
@@ -901,7 +902,7 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
                     run::run_here(w, &pr, false)
                 }
             })
-            .child(icon(ic::PLAY, size::ICON_XS).text_color(theme().background))
+            .child(icon(Lucide::Play, size::ICON_XS).text_color(theme().background))
             .child(ui("Run").font_weight(FontWeight::MEDIUM).text_color(theme().background))
     };
     view()

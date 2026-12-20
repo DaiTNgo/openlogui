@@ -14,6 +14,7 @@
 //! field: ↑↓ pick an entry, Enter uses it, Esc or a press outside closes it.
 //! While it is closed, the field's keys keep their meaning.
 
+use nsh_icon_lucide::Lucide;
 use crate::colors;
 use nsh_base::theme;
 use crate::config_file::{esc, unesc};
@@ -310,7 +311,7 @@ pub fn button(w: Ws, which: Which) -> View {
         .label("History")
         .test_id(&format!("{}-button", which.id()))
         .on_press(move || toggle(w, which))
-        .child(icon(ic::HISTORY, 13.0).text_color(move || if open() { theme().primary } else { theme().muted_foreground }))
+        .child(icon(Lucide::RotateCcwClock, 13.0).text_color(move || if open() { theme().primary } else { theme().muted_foreground }))
 }
 
 /// The list of `which`, below `anchor` (the field), while it is open.
@@ -395,7 +396,7 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                                 at.set(n.saturating_sub(1));
                             }
                         })
-                        .child(icon(ic::CLOSE, 10.0).text_color(theme().muted_foreground))
+                        .child(icon(Lucide::X, 10.0).text_color(theme().muted_foreground))
                 }));
                 col = col.child(row);
             }

@@ -1,4 +1,4 @@
-# LogCairn (crate `log_nsh`)
+# openlogui (crate `log_nsh`)
 
 The log viewer's UI in Rust on Native Shell (nsh 0.10.0), which replaced the removed `log_gpui` (ADR 0018, task 4.1 of
 `openspec/changes/migrate-to-native-shell`). So far: the workspace of the redesign canvas ("01b"): title bar, left
@@ -47,7 +47,7 @@ running app has open (ADR 0023). It is off by default.
    pasted once. For Claude Code, for example:
 
    ```sh
-   claude mcp add --transport http log_nsh http://127.0.0.1:47821/mcp \
+   claude mcp add --transport http openlogui http://127.0.0.1:47821/mcp \
      --header "Authorization: Bearer <token>"
    ```
 
@@ -87,6 +87,11 @@ and its `Cargo.toml` has its own `[workspace]`, as `nsh init --template rust` wr
 - `log_core` keeps no `gpui` or `nsh` crate in its tree: `scripts/check_core_deps.sh` (root
   workspace) still passes. `log_nsh` depends on `log_core` by path; its own `Cargo.lock` pins the
   versions of everything it builds with (`log_core`'s pins hold: `russh =0.65.1`, tokio `=1.54.1`).
+
+## Icons
+
+The icons of `kit::ic` are Lucide's, from the `nsh-icon-lucide` crate (Lucide 1.43.0, ISC AND MIT; its
+LICENSE ships with the crate), drawn through `nsh-icon`. Each constant names its `Lucide::X`.
 
 ## No JavaScript engine in the build
 

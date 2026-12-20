@@ -5,13 +5,13 @@
 //! files (see `lib.rs`); the page only says so.
 
 use nsh_base::theme;
+use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use crate::palette_ui::key_label;
 use crate::state::*;
 use nsh_core::prelude::*;
 use crate::tokens::AppTheme;
 
-const DROP_ICON: &str = "M4 1.8h5.2L12 4.6v9.6H4z M9 1.8v3h3 M8 7.5v4.5 M6 10l2 2 2-2";
 /// The title's icon: larger than any `size::ICON*`, it leads the page.
 const HERO_ICON_SIZE: f32 = 36.0;
 /// The start page's column: a reading width, not a shared box.
@@ -22,7 +22,6 @@ const PAGE_PY: f32 = 32.0;
 const PAGE_GAP: f32 = 26.0;
 /// A row's room above and below its one line of text.
 const ROW_PY: f32 = 7.0;
-const TERMINAL: &str = "M3 4.5l3 3.5-3 3.5 M8 11.5h5";
 
 /// A key hint (`⌘O`): plain faint text, no box.
 fn kbd(k: String) -> View {
@@ -43,7 +42,7 @@ fn section(title: &'static str, rows: Vec<View>) -> View {
 }
 
 /// A row: icon, name, what it does (faint), a key; a press does it.
-fn entry(glyph: &'static str, name: &'static str, hint: Option<&'static str>, key: Option<String>, id: &'static str, press: impl Fn() + 'static) -> View {
+fn entry(glyph: nsh_icon::Icon, name: &'static str, hint: Option<&'static str>, key: Option<String>, id: &'static str, press: impl Fn() + 'static) -> View {
     let mut row = row_btn()
         .w_full()
         .gap_3()
@@ -76,7 +75,7 @@ pub fn start_page(w: Ws) -> View {
         .items_center()
         .gap_4()
         .px_3()
-        .child(icon(DROP_ICON, HERO_ICON_SIZE).text_color(theme().primary))
+        .child(icon(Lucide::FileDown, HERO_ICON_SIZE).text_color(theme().primary))
         .child(
             view()
                 .flex_1()
@@ -87,8 +86,8 @@ pub fn start_page(w: Ws) -> View {
     let open = section(
         "OPEN",
         vec![
-            entry(ic::FILE, "Open Files…", None, Some(key_label("mod+o")), "start-open-files", move || w.open_picker()),
-            entry(ic::FOLDER, "Open Folder…", None, None, "start-open-folder", move || w.open_folder()),
+            entry(Lucide::File, "Open Files…", None, Some(key_label("mod+o")), "start-open-files", move || w.open_picker()),
+            entry(Lucide::Folder, "Open Folder…", None, None, "start-open-folder", move || w.open_folder()),
             view()
                 .px_3()
                 .pt_1p5()
@@ -99,19 +98,19 @@ pub fn start_page(w: Ws) -> View {
     let servers = section(
         "ON A SERVER",
         vec![
-            entry(TERMINAL, "Quick Connect…", Some("user@host:/var/log/app.log — in the Open picker"), Some(key_label("mod+shift+o")), "start-quick-connect", move || crate::more_cmds::quick_connect(w)),
-            entry(ic::DEVICES, "Import hosts from ~/.ssh/config", Some("every Host that is not a Device yet"), None, "start-import-ssh", move || {
+            entry(Lucide::Terminal, "Quick Connect…", Some("user@host:/var/log/app.log — in the Open picker"), Some(key_label("mod+shift+o")), "start-quick-connect", move || crate::more_cmds::quick_connect(w)),
+            entry(Lucide::Server, "Import hosts from ~/.ssh/config", Some("every Host that is not a Device yet"), None, "start-import-ssh", move || {
                 w.left.set(Some(LeftPanel::Devices));
                 crate::devices::import_ssh_config(w)
             }),
-            entry(ic::PLUS, "Add Device…", Some("SSH, ADB or Browser"), None, "start-add-device", move || crate::devices::add_device(w)),
+            entry(Lucide::Plus, "Add Device…", Some("SSH, ADB or Browser"), None, "start-add-device", move || crate::devices::add_device(w)),
         ],
     );
     let more = section(
         "MORE",
         vec![
-            entry(ic::COMMANDS, "Command Palette", None, Some(key_label("mod+k")), "start-palette", move || crate::palette_ui::open(w)),
-            entry(ic::GEAR, "Settings", None, Some(key_label("mod+,")), "start-settings", move || w.show_page(Page::Settings)),
+            entry(Lucide::TextSearch, "Command Palette", None, Some(key_label("mod+k")), "start-palette", move || crate::palette_ui::open(w)),
+            entry(Lucide::Settings, "Settings", None, Some(key_label("mod+,")), "start-settings", move || w.show_page(Page::Settings)),
         ],
     );
     view()

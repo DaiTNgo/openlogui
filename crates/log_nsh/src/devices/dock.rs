@@ -9,6 +9,7 @@
 //! A right click opens its menu: Duplicate, Copy address, Delete Device…
 //! (which asks on the row itself).
 
+use nsh_icon_lucide::Lucide;
 use super::{Conn, open, open_settings};
 use crate::device::{Device, Kind};
 use crate::kit::*;
@@ -21,22 +22,13 @@ use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use crate::tokens::AppTheme;
 
-/// Icons of the connection kinds (16×16, stroked); SSH is the dock's own.
-pub(crate) mod kic {
-    pub const ADB: &str = "M4.5 1.5h7v13h-7z M7 12.5h2";
-    pub const SERIAL: &str = "M3 5h10v6H3z M5 5V3 M8 5V3 M11 5V3 M5 11v2 M8 11v2 M11 11v2";
-    pub const TELNET: &str = "M2 3h12v10H2z M4.5 6l2 2-2 2 M8 10.5h3.5";
-    /// A window with a title bar and its three dots.
-    pub const BROWSER: &str = "M2 3h12v10H2z M2 6h12 M4 4.5h.01 M6 4.5h.01";
-}
-
-pub fn kind_icon(k: Kind) -> &'static str {
+pub fn kind_icon(k: Kind) -> nsh_icon::Icon {
     match k {
-        Kind::Ssh => ic::DEVICES,
-        Kind::Adb => kic::ADB,
-        Kind::Serial => kic::SERIAL,
-        Kind::Telnet => kic::TELNET,
-        Kind::Browser => kic::BROWSER,
+        Kind::Ssh => Lucide::KeyRound,
+        Kind::Adb => Lucide::Smartphone,
+        Kind::Serial => Lucide::Cable,
+        Kind::Telnet => Lucide::SquareTerminal,
+        Kind::Browser => Lucide::Globe,
     }
 }
 
@@ -75,7 +67,7 @@ pub fn panel(w: Ws) -> View {
             .test_id(id)
     };
     let q = dev.q;
-    let filter = view().flex_none().flex_row().items_center().gap_1p5().px_2().pt_2().pb_1().child(icon(ic::SEARCH, size::ICON_SM).text_color(theme().faint())).child(field("dev-filter", "Filter: name, address, kind or tag", q));
+    let filter = view().flex_none().flex_row().items_center().gap_1p5().px_2().pt_2().pb_1().child(icon(Lucide::Search, size::ICON_SM).text_color(theme().faint())).child(field("dev-filter", "Filter: name, address, kind or tag", q));
 
     // Built again only when the Devices or the filter change: a row stays
     // the same view while its tab opens or connects, so a double click on it
@@ -94,7 +86,7 @@ pub fn panel(w: Ws) -> View {
                     .rounded_md()
                     .test_id(id)
                     .on_press(move || go())
-                    .child(icon(ic::PLUS, size::ICON_XS).text_color(theme().primary))
+                    .child(icon(Lucide::Plus, size::ICON_XS).text_color(theme().primary))
                     .child(ui(label).text_color(theme().primary))
             };
             return v

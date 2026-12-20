@@ -81,7 +81,7 @@ pub(crate) fn connect_config(w: Ws) -> Option<String> {
 pub fn config_json(port: u16, token: &str) -> String {
     let v = serde_json::json!({
         "mcpServers": {
-            "log_nsh": {
+            "openlogui": {
                 "type": "http",
                 "url": format!("http://127.0.0.1:{port}/mcp"),
                 "headers": { "Authorization": format!("Bearer {token}") }

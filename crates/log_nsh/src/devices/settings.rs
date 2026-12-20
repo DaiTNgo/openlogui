@@ -6,6 +6,7 @@
 //! Default Logs and Variables, its port, the browser program, "Open a
 //! browser" and Test (`browser`).
 
+use nsh_icon_lucide::Lucide;
 use super::FormError;
 use super::browser::{self, Note};
 use super::form_index::Nav;
@@ -1286,7 +1287,7 @@ fn jump_route(v: View, w: Ws, n: &str, d: &Device) -> View {
         })
         .child(ui(current.0).flex_shrink(1.0).min_w(px(0.0)).number_of_lines(1u32).text_color(theme().foreground))
         .child(view().flex_1().min_w(px(0.0)).child(mono(current.1).text_xs().number_of_lines(1u32).text_color(theme().faint())))
-        .child(icon(ic::CHEV_DOWN, size::ICON_SM).text_color(theme().faint()));
+        .child(icon(Lucide::ChevronDown, size::ICON_SM).text_color(theme().faint()));
 
     let km = key.clone();
     let on = computed(move || open.with(|o| o.as_deref() == Some(km.as_str())));
@@ -1454,7 +1455,7 @@ pub(super) fn chip_pill(base: View) -> View {
 
 /// The close mark at the end of a chip.
 fn chip_x(label: &str, id: &str, go: impl Fn() + 'static) -> View {
-    view().cursor_pointer().label(label.to_string()).test_id(id).on_press(go).child(icon(ic::CLOSE, TAG_X).text_color(theme().muted_foreground))
+    view().cursor_pointer().label(label.to_string()).test_id(id).on_press(go).child(icon(Lucide::X, TAG_X).text_color(theme().muted_foreground))
 }
 
 /// Tags (no Device Group: the dock is flat): chips and a field to add one.
@@ -1529,7 +1530,7 @@ fn agents(v: View, w: Ws, n: &str, d: &Device, mode: Mode) -> View {
                 .accessibility_state(AccessibilityState { checked: Some(if d.agents { Checked::True } else { Checked::False }), ..AccessibilityState::default() })
                 .test_id("set-agents")
                 .on_press(move || edit(w, &n2, |d| d.agents = !d.agents))
-                .child(checkbox(d.agents, size::ICON, theme().primary, ic::CHECK))
+                .child(checkbox(d.agents, size::ICON, theme().primary, Lucide::Check))
                 .child(ui("Agents may use this Device").text_color(theme().foreground)),
         )
         .child(line.pt_1p5().test_id("set-agents-line"))
@@ -1710,7 +1711,7 @@ fn adb_section(v: View, w: Ws, n: &str) -> View {
                     let (serial, model) = (f.serial.clone(), f.display_model());
                     let on = !picked.is_empty() && picked == serial;
                     let mark = view().w(px(size::ICON)).h(px(size::ICON)).flex_none();
-                    let mark = if on { mark.child(icon(ic::CHECK, size::ICON).text_color(theme().primary)) } else { mark };
+                    let mark = if on { mark.child(icon(Lucide::Check, size::ICON).text_color(theme().primary)) } else { mark };
                     col = col.child(
                         row_btn()
                             .gap_2()
@@ -2257,7 +2258,7 @@ fn logcat_defaults(v: View, w: Ws, n: &str) -> View {
                         let defaults: Vec<String> = crate::device::adb::DEFAULT_BUFFERS.iter().map(|s| s.to_string()).collect();
                         edit(w, &n, move |d| d.logcat_buffers = if ordered == defaults { Vec::new() } else { ordered });
                     })
-                    .child(checkbox(on, size::ICON, theme().primary, ic::CHECK))
+                    .child(checkbox(on, size::ICON, theme().primary, Lucide::Check))
                     .child(mono(b).text_xs().text_color(theme().fg_2())),
             );
         }

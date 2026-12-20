@@ -32,6 +32,7 @@
 //! (`saved::ViewState`): nothing of it is kept over a restart or a closed tab.
 
 use nsh_base::theme;
+use nsh_icon_lucide::Lucide;
 use crate::cmd_args::{Arg, ArgKind};
 use crate::cmd_ctx::{Ctx, NO_LOG};
 use crate::grid::{FrameIds, Gutter, ListKind};
@@ -1093,9 +1094,9 @@ fn find_bar(w: Ws) -> View {
         .border_b(px(1.0))
         .border_color(theme().line_soft())
         .child(find_field(w))
-        .child(icon_btn(ic::FILTER, "Show only lines with a find (Find Filter)", "fp-find-filter", move || fp.find_filter.get(), move || fp.find_filter.set(!fp.find_filter.get())).flex_shrink_0())
+        .child(icon_btn(Lucide::Funnel, "Show only lines with a find (Find Filter)", "fp-find-filter", move || fp.find_filter.get(), move || fp.find_filter.set(!fp.find_filter.get())).flex_shrink_0())
         // Search Highlight (Settings › Log view): whether Search's Matches are painted in the Bottom View.
-        .child(icon_btn(ic::HIGHLIGHTS, "Paint what Search finds in this tab (Search Highlight)", "fp-search-highlight", move || search_highlight(w), move || crate::settings::set_value(w, "searchHighlight", (!search_highlight(w)).to_string())).flex_shrink_0())
+        .child(icon_btn(Lucide::Highlighter, "Paint what Search finds in this tab (Search Highlight)", "fp-search-highlight", move || search_highlight(w), move || crate::settings::set_value(w, "searchHighlight", (!search_highlight(w)).to_string())).flex_shrink_0())
         .child(mono(move || SharedString::from(count_now(w))).ml_1p5().flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(theme().muted_foreground).test_id("fp-count"))
 }
 

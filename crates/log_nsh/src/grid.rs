@@ -1,6 +1,7 @@
 //! The Parsed View: its grid of rows, the column headers above it and the overview ruler beside it
 //! (four lanes: Highlight, Level, Match, Marker; the Ruler Lens in `ruler_lens` shows over it).
 
+use nsh_icon_lucide::Lucide;
 use crate::colors;
 use crate::file::{Cell, ParsedRow};
 use std::borrow::Cow;
@@ -652,7 +653,7 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
                 .label(tip)
                 .test_id(&format!("{}-{}", if g.pane { "fp-add" } else { "bm-add" }, n + 1))
                 .on_press(move || g.bookmark(w, n))
-                .child(icon(ic::PLUS, PLUS_ICON).text_color(theme().background))
+                .child(icon(Lucide::Plus, PLUS_ICON).text_color(theme().background))
         }))
         .child(mono(format!("{number}")).flex_1().text_right().text_xs().text_color(move || if s.current || picked() { theme().primary } else { theme().faint() }))
 }

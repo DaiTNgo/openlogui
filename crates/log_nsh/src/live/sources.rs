@@ -15,6 +15,7 @@
 //! shows every source again. The tick reads the Filter, so it never disagrees
 //! with it.
 
+use nsh_icon_lucide::Lucide;
 use super::{FileInfo, Info, device_states_of, follow_other_in, read_space, tick_space, with_space};
 use crate::kit::*;
 use nsh_base::theme;
@@ -386,7 +387,7 @@ pub fn button(w: Ws) -> View {
             .test_id("live-sources")
             .element_ref(&st.anchor)
             .on_press(move || st.open.set(!st.open.get_untracked()))
-            .child(icon(ic::FILE, size::ICON).text_color(if hidden { theme().primary } else { theme().muted_foreground }))
+            .child(icon(Lucide::File, size::ICON).text_color(if hidden { theme().primary } else { theme().muted_foreground }))
             .child(ui("Sources").text_xs().text_color(theme().fg_2()))
             .child(match count {
                 Some(c) => ui(c).text_xs().text_color(theme().primary).test_id("live-sources-count"),
@@ -468,7 +469,7 @@ fn body(w: Ws, p: Panel) -> View {
                     w.live.sources.open.set(false);
                     follow_other_in(w, id);
                 })
-                .child(icon(ic::PLUS, size::ICON).text_color(theme().primary))
+                .child(icon(Lucide::Plus, size::ICON).text_color(theme().primary))
                 .child(ui("Add source…").text_xs().text_color(theme().primary)),
         )
 }
@@ -550,7 +551,7 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
                     let ticked = !is_hidden(w, &n_press);
                     set_shown(w, &n_press, !ticked);
                 })
-                .child(dynamic(move || checkbox(!is_hidden(w, &n_box), size::ICON, theme().primary, ic::CHECK)))
+                .child(dynamic(move || checkbox(!is_hidden(w, &n_box), size::ICON, theme().primary, Lucide::Check)))
                 .child(mono(name.clone()).flex_none().text_xs().text_color(theme().foreground))
                 .child(mono(label).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().faint()));
         if let Some(t) = tip_text {

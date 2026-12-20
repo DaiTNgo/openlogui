@@ -18,52 +18,8 @@ use crate::tokens;
 use nsh_core::element::{ImageSrc, svg};
 use nsh_core::prelude::*;
 use crate::tokens::AppTheme;
+use nsh_icon::Icon;
 use std::rc::Rc;
-
-/// Icon paths of the design (16×16 viewBox, stroked).
-pub(crate) mod ic {
-    pub const SPACES: &str = "M2 4.5h4.2l1.5 1.6H14v6.4H2z";
-    pub const DEVICES: &str = "M2.5 2.5h11v4.5h-11z M2.5 9h11v4.5h-11z M5 4.75h1 M5 11.25h1";
-    /// The Commands dock: three sliders.
-    pub const COMMANDS: &str = "M2.5 4h11 M2.5 8h11 M2.5 12h11 M5 2.5v3 M10.5 6.5v3 M7 10.5v3";
-    pub const PIN: &str = "M10 2l4 4-2.5 1L9 9.5 9.5 13 3 6.5 6.5 7 9 4.5z M5.5 10.5L2 14";
-    pub const PEN: &str = "M10.5 2.5l3 3L6 13H3v-3z";
-    pub const DOTS: &str = "M3.5 8h.01 M8 8h.01 M12.5 8h.01";
-    pub const PLAY: &str = "M4 2.5l9 5.5-9 5.5z";
-    /// Two panes side by side (Compare).
-    pub const COMPARE: &str = "M2 3h5v10H2z M9 3h5v10H9z";
-    pub const GEAR: &str = "M8 5.7a2.3 2.3 0 1 1 0 4.6a2.3 2.3 0 0 1 0-4.6z M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4";
-    pub const SEARCH: &str = "M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 0 1 0-9z M10.3 10.3L14 14";
-    pub const CLOCK: &str = "M8 2.5a5.5 5.5 0 1 1 0 11a5.5 5.5 0 0 1 0-11z M8 5v3.2l2.2 1.4";
-    pub const STATIC: &str = "M2.5 3h11v3h-11z M3.5 6v7h9V6 M6.5 8.5h3";
-    pub const FILE: &str = "M4 1.8h5.2L12 4.6v9.6H4z M9 1.8v3h3";
-    pub const FILTER: &str = "M2 3h12l-4.5 5.5V13l-3-1.5V8.5z";
-    pub const HIGHLIGHTS: &str = "M3 13h10 M5 10.5l5.5-7 2 1.5-5.5 7H5z";
-    pub const COLUMNS: &str = "M2 3h12v10H2z M6 3v10 M10 3v10";
-    pub const RIGHT_DOCK: &str = "M2 3h12v10H2z M10 3v10";
-    pub const PLUS: &str = "M8 3v10 M3 8h10";
-    pub const CLOSE: &str = "M3.5 3.5l9 9 M12.5 3.5l-9 9";
-    pub const COPY: &str = "M5.5 5.5h7v8h-7z M3.5 10.5v-8h7";
-    pub const GRIP: &str = "M6 4h.01 M10 4h.01 M6 8h.01 M10 8h.01 M6 12h.01 M10 12h.01";
-    pub const CHEV_DOWN: &str = "M4 6l4 4 4-4";
-    pub const CHEV_RIGHT: &str = "M6 4l4 4-4 4";
-    pub const FOLDER: &str = "M2 4.5h4.2l1.5 1.6H14v6.4H2z";
-    /// A monitor: this computer (no platform's logo).
-    pub const COMPUTER: &str = "M2.5 3h11v7.5h-11z M6 13.5h4 M8 10.5v3";
-    pub const UP: &str = "M8 13V3 M4 7l4-4 4 4";
-    pub const BACK: &str = "M13 8H3 M7 4L3 8l4 4";
-    pub const CHECK: &str = "M3.5 8.5l3 3 6-7";
-    /// A clock with an arrow going back round it (Search History).
-    pub const HISTORY: &str = "M2.8 8a5.2 5.2 0 1 0 1.6-3.8 M2.6 2.4v2.4H5 M8 5.2v3l2 1.3";
-    /// A four-point spark: made by an agent.
-    pub const AGENT: &str = "M8 2l1.4 4.6L14 8l-4.6 1.4L8 14l-1.4-4.6L2 8l4.6-1.4z";
-    /// An eye: Watch (a tab that reads on while another shows).
-    /// A prompt: a Terminal.
-    pub const TERMINAL: &str = "M3 4.5l3 3.5-3 3.5 M8 11.5h5";
-    /// Corners pointing outwards: the larger size.
-    pub const EXPAND: &str = "M9.5 2.5h4v4 M6.5 13.5h-4v-4 M13.5 2.5L9 7 M2.5 13.5L7 9";
-    pub const EYE: &str = "M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z M8 6a2 2 0 1 1 0 4a2 2 0 0 1 0-4z";
-}
 
 /// The data font: IBM Plex Mono, built in (`fonts`). The rest only shows if
 /// registering it failed; `font::MONO_ADVANCE` is Plex Mono's advance.
@@ -219,10 +175,12 @@ pub(crate) mod size {
     pub const ICON: f32 = 14.0;
     /// Header and empty-state icons.
     pub const ICON_LG: f32 = 16.0;
-    /// The empty edge inside an `ICON` box before its stroke begins (the
-    /// 16-unit paths start about 2.5 units in, less half the stroke). Taken
-    /// off where an icon must line up with text or a box edge.
-    pub const ICON_BEARING: f32 = 1.5;
+    /// The empty edge inside an `ICON` box before its stroke begins. Lucide
+    /// keeps its shapes 2 units (of 24) inside the box, so the stroke's outer
+    /// edge, half the stroke width (1 unit) further out, is 1 unit in:
+    /// 1 / 24 × 14 ≈ 0.6 (the old 16-unit paths began 2.5 in, 1.5 here).
+    /// Taken off where an icon must line up with text or a box edge.
+    pub const ICON_BEARING: f32 = 0.6;
     /// Scrollbar track thickness (and horizontal scrollbar room under rows).
     pub const SCROLL_TRACK: f32 = 12.0;
     /// Overview ruler width.
@@ -339,12 +297,10 @@ pub(crate) fn soft_ground(on: bool) -> AdaptiveColor {
 
 // ----- small builders -------------------------------------------------------
 
-/// A stroked icon of the design, in the element's text color.
-pub(crate) fn icon(path: &'static str, size: f32) -> nsh_core::element::Svg {
-    let markup = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="{path}" stroke="currentColor" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>"#
-    );
-    svg(ImageSrc::svg_markup(&markup)).w(px(size)).h(px(size)).flex_none()
+/// A stroked Lucide icon (24×24 box, stroke 2), in the element's text color.
+/// `src` is an `ic` constant, or a closure or signal giving one.
+pub(crate) fn icon(src: impl IntoReactive<ImageSrc>, size: f32) -> nsh_core::element::Svg {
+    nsh_icon::icon(src).w(px(size)).h(px(size)).flex_none()
 }
 
 /// The "more" mark (⋯): three filled dots, `size` points square, larger and
@@ -392,7 +348,7 @@ pub(crate) fn dot(color: impl Into<AdaptiveColor>, size: f32) -> View {
 }
 
 /// The design's 24×24 icon button (`.ib`): pressed paints it accent on a soft accent ground.
-pub(crate) fn icon_btn(path: &'static str, label: &'static str, id: &'static str, on: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
+pub(crate) fn icon_btn(path: Icon, label: &'static str, id: &'static str, on: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
     let on = Rc::new(on);
     let (on_bg, on_fg) = (on.clone(), on);
     view()
@@ -412,7 +368,7 @@ pub(crate) fn icon_btn(path: &'static str, label: &'static str, id: &'static str
 
 /// A toggle of the status bar and the dock footers: no ground while on, only
 /// the icon turns accent (off it is muted); a ground shows on hover only.
-pub(crate) fn bar_btn(path: &'static str, label: impl IntoReactive<SharedString>, id: &'static str, on: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
+pub(crate) fn bar_btn(path: Icon, label: impl IntoReactive<SharedString>, id: &'static str, on: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
     view()
         .w(px(size::BTN))
         .h(px(size::BTN))
@@ -428,8 +384,8 @@ pub(crate) fn bar_btn(path: &'static str, label: impl IntoReactive<SharedString>
 }
 
 /// A `size`-point square checkbox: ticked, it is filled with `color` and
-/// shows `mark` (an icon path) in the ground color; unticked, an empty box.
-pub(crate) fn checkbox(ticked: bool, size: f32, color: impl Into<AdaptiveColor>, mark: &'static str) -> View {
+/// shows `mark` (an icon) in the ground color; unticked, an empty box.
+pub(crate) fn checkbox(ticked: bool, size: f32, color: impl Into<AdaptiveColor>, mark: Icon) -> View {
     let color = color.into();
     view()
         .w(px(size))
@@ -995,6 +951,47 @@ pub(crate) fn segment_btn(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every `Lucide::Name` a screen draws is listed, with its meaning, in the Icons
+    /// section of CONTEXT.md (ADR-0046): the vocabulary is that document.
+    #[test]
+    fn every_lucide_icon_in_use_is_listed_in_context_md() {
+        fn rust_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for e in std::fs::read_dir(dir).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    rust_files(&p, out);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    out.push(p);
+                }
+            }
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let doc = std::fs::read_to_string(root.join("../../CONTEXT.md")).unwrap();
+        let from = doc.find("\n### Icons\n").expect("CONTEXT.md has no Icons section");
+        let icons = &doc[from + 1..];
+        let icons = &icons[..icons[4..].find("\n## ").map_or(icons.len(), |n| n + 4)];
+        let mut files = Vec::new();
+        rust_files(&root.join("src"), &mut files);
+        let mut used = std::collections::BTreeSet::new();
+        for f in files {
+            let text = std::fs::read_to_string(&f).unwrap();
+            for line in text.lines().filter(|l| !l.trim_start().starts_with("//")) {
+                let mut rest = line;
+                while let Some(at) = rest.find("Lucide::") {
+                    let after = &rest[at + "Lucide::".len()..];
+                    let end = after.find(|c: char| !c.is_ascii_alphanumeric()).unwrap_or(after.len());
+                    if end > 0 {
+                        used.insert(after[..end].to_string());
+                    }
+                    rest = &after[end..];
+                }
+            }
+        }
+        assert!(used.len() > 50, "the icons in use were not read");
+        let missing: Vec<&String> = used.iter().filter(|n| !icons.contains(&format!("`Lucide::{n}`"))).collect();
+        assert!(missing.is_empty(), "icons in use but not listed in CONTEXT.md (Icons): {missing:?}");
+    }
 
     #[test]
     fn spacing_size_and_font_scales_are_strictly_ordered() {

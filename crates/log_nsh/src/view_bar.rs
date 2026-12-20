@@ -1,6 +1,7 @@
 //! The view bar: Search, which takes all the room Go to time leaves, then Go to time.
 
 use nsh_base::theme;
+use nsh_icon_lucide::Lucide;
 use crate::file::{fmt_clock, GoTo};
 use crate::kit::*;
 use crate::state::*;
@@ -133,7 +134,7 @@ pub fn go_to_field(w: Ws) -> View {
         })
         .test_id("go-to-time")
         .tooltip(tip_box(tip))
-        .child(lead_slot(icon(ic::CLOCK, size::ICON).text_color(
+        .child(lead_slot(icon(Lucide::Clock, size::ICON).text_color(
             move || {
                 if wrong() {
                     theme().destructive
@@ -307,7 +308,7 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
             }
         })
         .tooltip(tip_box(move || tip()))
-        .child(lead_slot(icon(ic::SEARCH, size::ICON).text_color(
+        .child(lead_slot(icon(Lucide::Search, size::ICON).text_color(
             move || {
                 if bad() {
                     theme().destructive

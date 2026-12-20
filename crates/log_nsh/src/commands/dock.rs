@@ -7,6 +7,7 @@
 //! "+ Add Set" puts another Set in this Project or makes one. A `.toml`
 //! dropped on the list (or Import…) becomes a Set used here.
 
+use nsh_icon_lucide::Lucide;
 use super::*;
 use crate::tokens::AppTheme;
 use crate::kit::*;
@@ -80,7 +81,7 @@ fn head(w: Ws) -> View {
                 .tooltip(tip("New command".to_string()))
                 .test_id("cmds-new")
                 .on_press(move || new_command(w))
-                .child(icon(ic::PLUS, BTN_ICON).text_color(theme().primary)),
+                .child(icon(Lucide::Plus, BTN_ICON).text_color(theme().primary)),
         )
 }
 
@@ -348,7 +349,7 @@ pub(crate) fn check(on: bool) -> View {
         .bg(if on { theme().primary } else { theme().background })
         .items_center()
         .justify_center();
-    if on { b.child(icon(ic::CHECK, size::ICON_XS).text_color(theme().background)) } else { b }
+    if on { b.child(icon(Lucide::Check, size::ICON_XS).text_color(theme().background)) } else { b }
 }
 
 /// One command: ▸ name args key ⋯. A click opens it to edit; a double
@@ -387,7 +388,7 @@ fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[crate::device::Device]) -
         .test_id(&format!("cmds-row-{}", c.name))
         .on_press(move |e: &PressEvent| if e.clicks >= 2 { run_in_tab(w, &run_c) } else { edit(w, &whole(w, &edit_c)) })
         .on_context_menu(move |_: &ContextMenuEvent| row_menu(w, &whole(w, &menu_c)))
-        .child(icon(ic::PLAY, PLAY_ICON).text_color(if usable { theme().ok_text() } else { theme().ghost() }))
+        .child(icon(Lucide::Play, PLAY_ICON).text_color(if usable { theme().ok_text() } else { theme().ghost() }))
         .child(mono(format!("/{}", c.name)).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(if hidden.is_some() { theme().ghost() } else { theme().primary }))
         .child(mono(args).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().ghost()));
     if usable && !c.key.is_empty() {
@@ -396,11 +397,11 @@ fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[crate::device::Device]) -
     // The pin's room is kept while unpinned, so the shortcut label does not
     // move on Pin / Unpin and lines up between rows (ticket 16, row 5).
     r = if pin_on {
-        r.child(small_btn(ic::PIN, "Unpin from the Terminal", &format!("cmds-pin-{}", c.name), theme().primary, move || toggle_pin(w, &pin_c.name)))
+        r.child(small_btn(Lucide::Pin, "Unpin from the Terminal", &format!("cmds-pin-{}", c.name), theme().primary, move || toggle_pin(w, &pin_c.name)))
     } else {
         r.child(view().w(px(size::BTN_XS)).h(px(size::BTN_XS)).flex_none())
     };
-    r.child(small_btn(ic::DOTS, "More", &format!("cmds-more-{}", c.name), theme().faint(), move || row_menu(w, &whole(w, &c))))
+    r.child(small_btn(Lucide::Ellipsis, "More", &format!("cmds-more-{}", c.name), theme().faint(), move || row_menu(w, &whole(w, &c))))
 }
 
 /// `c` as the files hold it now, with its steps (the rows are made without them).
@@ -408,7 +409,7 @@ fn whole(w: Ws, c: &TermCmd) -> TermCmd {
     w.term.loaded.with_untracked(|l| l.sets.iter().flat_map(|s| &s.cmds).find(|x| x.name == c.name && x.from == c.from).cloned()).unwrap_or_else(|| c.clone())
 }
 
-pub(crate) fn small_btn(path: &'static str, label: &'static str, id: &str, color: AdaptiveColor, press: impl Fn() + 'static) -> View {
+pub(crate) fn small_btn(path: nsh_icon::Icon, label: &'static str, id: &str, color: AdaptiveColor, press: impl Fn() + 'static) -> View {
     // Mostly inside a row that shows HOVER: its own hover is the stronger one.
     inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
         .flex_none()
@@ -485,7 +486,7 @@ fn add_set(w: Ws) -> View {
                 .items_center()
                 .gap_1p5()
                 .child(ui("Add Set").flex_1().font_weight(FontWeight::SEMIBOLD))
-                .child(small_btn(ic::CLOSE, "Close", "cmds-add-close", theme().hint(), move || {
+                .child(small_btn(Lucide::X, "Close", "cmds-add-close", theme().hint(), move || {
                     c.add_open.set(false);
                     c.add_for.set(None);
                 })),

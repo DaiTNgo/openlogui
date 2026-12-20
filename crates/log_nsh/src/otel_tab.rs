@@ -15,6 +15,7 @@
 //! that thread (`Model::set_view`, `Model::choose`); nothing here locks the
 //! model or walks its spans (change `reader-plugins`, task 6.4).
 
+use nsh_icon_lucide::Lucide;
 use crate::colors;
 use crate::kit::*;
 use crate::tokens;
@@ -1222,7 +1223,7 @@ fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View {
             .label(if folded { "Open" } else { "Fold" })
             .test_id(&format!("otel-fold-{n}"))
             .on_press(toggle)
-            .child(icon(if folded { ic::CHEV_RIGHT } else { ic::CHEV_DOWN }, size::ICON_XS).text_color(theme().muted_foreground))
+            .child(icon(if folded { Lucide::ChevronRight } else { Lucide::ChevronDown }, size::ICON_XS).text_color(theme().muted_foreground))
     } else {
         view().w(px(size::ICON_LG)).flex_none()
     };
@@ -1411,7 +1412,7 @@ fn detail(w: Ws, tab: Tab) -> View {
                 .child(ui("Span").font_weight(FontWeight::SEMIBOLD))
                 .child(spacer())
                 .child(open_line)
-                .child(box_btn(size::BTN_SM, size::BTN_SM).rounded_md().label("Close").test_id("otel-detail-close").on_press(move || tab.span.set(None)).child(icon(ic::CLOSE, size::ICON_SM).text_color(theme().muted_foreground))),
+                .child(box_btn(size::BTN_SM, size::BTN_SM).rounded_md().label("Close").test_id("otel-detail-close").on_press(move || tab.span.set(None)).child(icon(Lucide::X, size::ICON_SM).text_color(theme().muted_foreground))),
         )
         .child(list)
 }

@@ -14,6 +14,7 @@
 //! elsewhere in the order of the Log Space's files (the files of a Rotation
 //! Chain are one block, and move together).
 
+use nsh_icon_lucide::Lucide;
 use crate::colors;
 use nsh_base::theme;
 use crate::actions::Target;
@@ -83,7 +84,7 @@ pub(crate) fn move_space(w: Ws, id: u64, to: usize) {
     });
 }
 
-fn space_preview(glyph: &'static str, name: String) -> View {
+fn space_preview(glyph: nsh_icon::Icon, name: String) -> View {
     view()
         .h(px(ROW))
         .flex_row()
@@ -289,7 +290,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
         let open = e.open;
         let arrival_here = e.arrival;
         let on = shown == Some((id, None));
-        let glyph = if many { ic::STATIC } else { ic::FILE };
+        let glyph = if many { Lucide::Archive } else { Lucide::File };
         let preview_name = e.name.clone();
         // The chevron is its own target: only it collapses or expands.
         let chevron = if many {
@@ -307,7 +308,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                     }
                     sb.collapsed.set(c);
                 })
-                .child(icon(if open { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_XS).text_color(theme().muted_foreground))
+                .child(icon(if open { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(theme().muted_foreground))
         } else {
             view().w(px(size::ICON_LG)).flex_none()
         };
@@ -382,14 +383,14 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                 let preview_name = f.name.clone();
                 let blocks_here = blocks.clone();
                 let file_row = row_ground(view().h(px(size::ROW_H)).relative().flex_row().items_center().pl(px(FILE_INDENT - sp::XS)), on).child(
-                    row_of(ic::FILE, f.name, f.device, on, f.missing.then(|| id_missing(id, Some(i))), f.utf16.then(|| id_utf16(id, Some(i))))
+                    row_of(Lucide::File, f.name, f.device, on, f.missing.then(|| id_missing(id, Some(i))), f.utf16.then(|| id_utf16(id, Some(i))))
                         .flex_1()
                         .min_w(px(0.0))
                         .cursor_pointer()
                         .test_id(&format!("space-{id}-file-{i}"))
                         .tooltip(tip(f.tooltip))
                         .drag_value(DragValue::new(FileDrag { space: id, file: i }))
-                        .drag_preview(space_preview(ic::FILE, preview_name))
+                        .drag_preview(space_preview(Lucide::File, preview_name))
                         .on_press(move || {
                             w.follow_off();
                             w.open_entry(id, Some(i))
@@ -502,7 +503,7 @@ fn agent_mark(id: u64, agent: &str) -> View {
         .label(says.clone())
         .tooltip(tip(says))
         .test_id(&format!("space-{id}-agent"))
-        .child(icon(ic::AGENT, size::ICON_XS).text_color(theme().faint()))
+        .child(icon(Lucide::Sparkles, size::ICON_XS).text_color(theme().faint()))
 }
 
 /// Marks the Log Space `id` made by the agent `agent` (None: the user; kept
@@ -537,7 +538,7 @@ fn id_utf16(id: u64, file: Option<usize>) -> String {
 /// place of the faint text. `utf16` (its test id): the file starts with a
 /// UTF-16 byte order mark and has no lines, "This file is UTF-16" stands
 /// there (the row's tooltip says how to write it as UTF-8).
-fn row_of(glyph: &'static str, name: String, sub: String, on: bool, missing: Option<String>, utf16: Option<String>) -> View {
+fn row_of(glyph: nsh_icon::Icon, name: String, sub: String, on: bool, missing: Option<String>, utf16: Option<String>) -> View {
     let sub = match (missing, utf16) {
         (Some(tid), _) => ui("Missing").flex_1().truncate().text_xs().text_color(theme().destructive).test_id(&tid),
         (None, Some(tid)) => ui(log_core::index::encoding::UTF16_NOTICE).flex_1().truncate().text_xs().text_color(theme().warn_text()).test_id(&tid),
@@ -615,7 +616,7 @@ pub fn left_dock(w: Ws) -> View {
                         w.dev.quick.set(None);
                         open_menu.set(!open_menu.get());
                     })
-                    .child(icon(ic::CHEV_DOWN, size::ICON_XS).text_color(theme().primary))
+                    .child(icon(Lucide::ChevronDown, size::ICON_XS).text_color(theme().primary))
             })),
         )
         .child(when(devices, move || crate::devices::dock::add_menu(w, more)))

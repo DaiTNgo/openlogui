@@ -11,6 +11,7 @@
 //! so the Main View keeps every line), or with the Focus switch the lines the
 //! Filter and Search pass.
 
+use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use crate::tokens;
 use nsh_base::theme;
@@ -757,7 +758,17 @@ fn hidden_section(w: Ws) -> View {
             return view();
         }
         let shown = open.get();
-        let head = text_btn(format!("{} Hidden by the Scope ({})", if shown { "▾" } else { "▸" }, patterns.len()), "patterns-hidden", move || open.update(|o| *o = !*o));
+        let head = pressable()
+            .flex_row()
+            .items_center()
+            .gap_1()
+            .px_1p5()
+            .py(px(1.0))
+            .rounded_md()
+            .test_id("patterns-hidden")
+            .on_press(move || open.update(|o| *o = !*o))
+            .child(icon(if shown { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(theme().primary))
+            .child(ui(format!("Hidden by the Scope ({})", patterns.len())).text_xs().text_color(theme().primary));
         let mut col = view().flex_col().border_t(px(1.0)).border_color(theme().line_soft()).px_2().py_1().child(head);
         if shown {
             for (i, p) in patterns.into_iter().enumerate() {

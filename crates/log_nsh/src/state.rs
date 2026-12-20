@@ -5,10 +5,10 @@
 //! Each part of the UI (`left_dock`, `right_dock`, ...) is a function of a
 //! `Ws`: it reads and writes these signals and calls these actions.
 
+use nsh_icon_lucide::Lucide;
 use crate::file::{GoTo, Stats, parse_go_to};
 use crate::filter_hl::{ColInfo, Latest, Paints, Passing};
 use crate::focus_pane::{FTab, Listed};
-use crate::kit::ic;
 use crate::picker::{self, Entry, Recent};
 use crate::saved::{CompareSpec, SourceSpec, SpaceEntry, SpaceKind, TabRef, ViewState, schedule_save};
 use crate::search::{Bad, Matches};
@@ -402,12 +402,12 @@ impl Panel {
             Panel::Columns => "Columns",
         }
     }
-    pub fn icon(self) -> &'static str {
+    pub fn icon(self) -> nsh_icon::Icon {
         match self {
-            Panel::Scope => ic::EYE,
-            Panel::Filter => ic::FILTER,
-            Panel::Highlights => ic::HIGHLIGHTS,
-            Panel::Columns => ic::COLUMNS,
+            Panel::Scope => Lucide::Scan,
+            Panel::Filter => Lucide::Funnel,
+            Panel::Highlights => Lucide::Highlighter,
+            Panel::Columns => Lucide::Columns3,
         }
     }
     /// The footer button's tooltip (the Command Palette's registry binds the shortcuts).

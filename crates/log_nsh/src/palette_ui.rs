@@ -19,6 +19,7 @@
 //! `keymap.json`, and says "Changed" when it is not the default.
 
 use nsh_base::theme;
+use nsh_icon_lucide::Lucide;
 use crate::cmd_args::{Arg, ArgKind};
 use crate::cmd_ctx::{self, Ctx, NO_LOG};
 use crate::file::{ERROR_MARK, GoTo, clock, fmt_clock, parse_go_to};
@@ -917,8 +918,6 @@ fn tag(label: &str, fg: AdaptiveColor, bg: AdaptiveColor) -> View {
     view().px_1p5().py(px(1.0)).rounded_md().bg(bg).child(ui(label.to_string()).text_xs().text_color(fg))
 }
 
-const KEYBOARD: &str = "M1.5 4.5h13v7h-13z M4 7h1 M7 7h1 M10 7h1 M5 9.5h6";
-const PROMPT: &str = "M3 4.5l3 3.5-3 3.5 M8 11.5h5";
 
 pub fn palette_overlay(w: Ws) -> impl IntoElement {
     let p = w.palette;
@@ -980,7 +979,7 @@ fn field_bar(w: Ws) -> View {
         .pr_3()
         .border_b(px(1.0))
         .border_color(theme().line_soft())
-        .child(icon(PROMPT, size::ICON).text_color(theme().faint()))
+        .child(icon(Lucide::TextSearch, size::ICON).text_color(theme().faint()))
         .child(
             input()
                 .flex_1()
@@ -1111,7 +1110,7 @@ fn cmd_row(w: Ws, c: Command, mask: &[bool], on_row: bool) -> View {
             .label("Change shortcut")
             .test_id(&format!("pal-rebind-{}", c.id.replace('.', "-")))
             .on_press(move || to_settings(w, SettingsJump::Rebind(c.id.clone())))
-            .child(icon(KEYBOARD, size::ICON).text_color(theme().hint())),
+            .child(icon(Lucide::Keyboard, size::ICON).text_color(theme().hint())),
     )
 }
 

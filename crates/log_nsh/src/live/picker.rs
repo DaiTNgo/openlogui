@@ -5,6 +5,7 @@
 //! verb is Follow: the files open in a new Live Log Space, or in one already
 //! open ("Follow other files…" opens the picker on `prod-2:` into its space).
 
+use nsh_icon_lucide::Lucide;
 use crate::device::{self, Device, FileEntry, Follow};
 use crate::devices::Conn;
 use crate::kit::*;
@@ -580,7 +581,7 @@ fn connecting(w: Ws, name: &str) -> Option<View> {
         .flex_row()
         .items_center()
         .gap_2()
-        .child(icon(ic::DEVICES, size::ICON).text_color(theme().hint()))
+        .child(icon(Lucide::Server, size::ICON).text_color(theme().hint()))
         .child(ui(format!("Connecting to {name}")).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
         .child(mono(d.full()).flex_1().truncate().text_xs().text_color(theme().faint()));
     let mut card = view().mx_3p5().my_2p5().p_4().gap_3().rounded_lg().border_1().border_color(theme().border).bg(theme().background).test_id("pk-connecting").child(title);
@@ -639,7 +640,7 @@ pub fn body(w: Ws) -> View {
                     .px_3p5()
                     .test_id(&format!("pk-device-{n}"))
                     .on_press(move || crate::picker_ui::nav(w, n.clone()))
-                    .child(icon(ic::DEVICES, size::ICON).text_color(theme().hint()))
+                    .child(icon(Lucide::Server, size::ICON).text_color(theme().hint()))
                     .child(mono(d.name.clone()).text_xs().text_color(theme().foreground))
                     .child(mono(d.full()).flex_1().truncate().text_xs().text_color(theme().faint())),
             );
@@ -661,7 +662,7 @@ pub fn body(w: Ws) -> View {
                     .px_3p5()
                     .bg(theme().selected())
                     .test_id("pk-logcat")
-                    .child(checkbox(true, size::ICON, theme().primary, ic::CHECK))
+                    .child(checkbox(true, size::ICON, theme().primary, Lucide::Check))
                     .child(mono(spec.name(&name)).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().foreground))
                     .child(mono(spec.buffers_arg()).flex_none().text_xs().text_color(theme().faint())),
             )
@@ -713,7 +714,7 @@ pub fn body(w: Ws) -> View {
                     .px_3p5()
                     .test_id(&format!("pk-dir-{}", e.name))
                     .on_press(move || crate::picker_ui::nav(w, format!("{n2}:{into}")))
-                    .child(icon(ic::FOLDER, size::ICON).text_color(theme().hint()))
+                    .child(icon(Lucide::Folder, size::ICON).text_color(theme().hint()))
                     .child(mono(format!("{}/", e.name)).text_xs().text_color(theme().foreground)),
             );
             continue;
@@ -731,8 +732,8 @@ pub fn body(w: Ws) -> View {
             .opacity(if archive || (glob && !on) { alpha::DIM } else { 1.0 })
             .bg(if on { theme().selected() } else { theme().background })
             .test_id(&format!("pk-rfile-{}", e.name))
-            .child(checkbox(on, size::ICON, theme().primary, ic::CHECK))
-            .child(icon(ic::FILE, size::ICON).text_color(theme().hint()))
+            .child(checkbox(on, size::ICON, theme().primary, Lucide::Check))
+            .child(icon(Lucide::File, size::ICON).text_color(theme().hint()))
             .child(mono(e.name.clone()).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().foreground))
             .child(mono(log_core::units::format_bytes(e.size)).flex_none().text_xs().text_color(theme().faint()));
         // No tag on the row: a dimmed archive says why when the pointer is on it.
@@ -988,7 +989,7 @@ fn start_row(w: Ws) -> impl IntoElement {
                     .cursor_pointer()
                     .test_id("pk-opt-rot")
                     .on_press(move || o.rot.set(!o.rot.get_untracked()))
-                    .child(checkbox(rot, size::ICON, theme().primary, ic::CHECK))
+                    .child(checkbox(rot, size::ICON, theme().primary, Lucide::Check))
                     .child(ui("Also copy rotated files").text_xs().text_color(theme().foreground))
                     .child(mono(hint).truncate().text_xs().text_color(theme().faint())),
             );

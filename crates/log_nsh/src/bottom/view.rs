@@ -4,6 +4,7 @@
 
 use crate::colors;
 use crate::tokens::AppTheme;
+use nsh_icon_lucide::Lucide;
 use super::dnd::{DropKind, bottom_touch, drag_left, drag_over, drop_group, drop_lift, edge_bands_but, lift, no_split_cols, splitter};
 use super::layout::*;
 use super::*;
@@ -103,7 +104,7 @@ fn body(w: Ws, k: FpTab) -> View {
     }
 }
 
-fn btn(w: Ws, path: &'static str, label: impl Into<SharedString>, id: String, press: impl Fn(Ws, Point<Points>) + 'static) -> View {
+fn btn(w: Ws, path: nsh_icon::Icon, label: impl Into<SharedString>, id: String, press: impl Fn(Ws, Point<Points>) + 'static) -> View {
     box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
         .flex_shrink_0()
         .label(label.into())
@@ -121,7 +122,7 @@ fn place_btn(w: Ws, k: FpTab) -> View {
         .label(PLACE_TIP)
         .test_id(&id)
         .on_press(move |e: &PressEvent| place_menu(w, k, e.page_position))
-        .child(icon(PLACE_ICON, size::ICON_SM).text_color(theme().muted_foreground))
+        .child(icon(Lucide::Move, size::ICON_SM).text_color(theme().muted_foreground))
 }
 
 /// The native drag preview follows the pointer without a window-wide touch
@@ -141,10 +142,6 @@ fn drag_preview(k: FpTab) -> View {
         .child(ui(name_of(k)).text_color(theme().foreground).font_weight(FontWeight::SEMIBOLD))
 }
 
-const SPLIT_ICON: &str = "M2 3h12v10H2z M8 3v10";
-const DOCK_ICON: &str = "M2.5 4.5h8v8h-8z M5.5 4.5V2.5h8v8h-3";
-/// The place icon: a maximize sign (it opens the places menu, it resizes nothing).
-const PLACE_ICON: &str = "M2.5 6V2.5H6 M10 2.5h3.5V6 M13.5 10v3.5H10 M6 13.5H2.5V10";
 const PLACE_TIP: &str = "Move: split, move to another column or a window (or drag a tab)";
 
 /// The value a drag from a tab's × or a name being edited carries: no
@@ -170,8 +167,6 @@ fn grip(w: Ws, k: FpTab, t: View) -> View {
 fn held(w: Ws, k: FpTab) -> bool {
     w.bottom.lifted.with(|l| l.map(|(g, _, _)| g)) == Some(k) || w.bottom.dragged.get() == Some(k)
 }
-/// A tray with an arrow going up out of it: Export…
-const EXPORT_ICON: &str = "M8 10V2.5 M5.2 5.2 8 2.5l2.8 2.7 M3 9.5v4h10v-4";
 
 /// The buttons of group `k`, inside its box after its last tab:
 /// Focus [+][copy][place], Bookmarks [+][export][place], the Terminal
@@ -182,21 +177,21 @@ fn actions(w: Ws, k: FpTab) -> View {
     match k {
         FpTab::Focus => {
             v = v
-                .child(btn(w, ic::PLUS, format!("New Focus Tab  {}", crate::palette_ui::key_label("mod+shift+f")), "new-focus-tab".into(), |w, _| crate::focus_pane::new_tab(w)))
+                .child(btn(w, Lucide::Plus, format!("New Focus Tab  {}", crate::palette_ui::key_label("mod+shift+f")), "new-focus-tab".into(), |w, _| crate::focus_pane::new_tab(w)))
                 // Its other actions are in the tab's right-click menu.
-                .child(btn(w, ic::COPY, format!("Copy the lines of this Focus Tab  {}", crate::palette_ui::key_label("shift+mod+c")), "fp-copy".into(), |w, _| crate::focus_pane::copy_lines(w)));
+                .child(btn(w, Lucide::Copy, format!("Copy the lines of this Focus Tab  {}", crate::palette_ui::key_label("shift+mod+c")), "fp-copy".into(), |w, _| crate::focus_pane::copy_lines(w)));
         }
         FpTab::Bookmarks => {
             // Export is always there (dimmed and inert while the list is
             // empty), so the list filling or emptying never moves the row.
             let some = move || !w.bookmarks().is_empty();
-            v = v.child(btn(w, ic::PLUS, "New Bookmarks", "new-bookmarks".into(), |w, _| new_list(w))).child(
+            v = v.child(btn(w, Lucide::Plus, "New Bookmarks", "new-bookmarks".into(), |w, _| new_list(w))).child(
                 view()
                     .flex_row()
                     .flex_shrink_0()
                     .opacity(move || if some() { 1.0 } else { alpha::DISABLED })
                     .test_id("bm-actions")
-                    .child(btn(w, EXPORT_ICON, "Export…", "bm-export".into(), move |w, _| if some() { w.export_bookmarks() })),
+                    .child(btn(w, Lucide::FileOutput, "Export…", "bm-export".into(), move |w, _| if some() { w.export_bookmarks() })),
             );
         }
         FpTab::Terminal | FpTab::Otel | FpTab::Patterns => {}
@@ -343,7 +338,7 @@ fn tab_of(label: impl IntoElement + 'static, id: String, open: bool, lit: impl F
                 .test_id(&cid)
                 .drag_value(DragValue::new(NoDrag))
                 .on_press(move || f())
-                .child(icon(ic::CLOSE, CLOSE_GLYPH).text_color(theme().muted_foreground))
+                .child(icon(Lucide::X, CLOSE_GLYPH).text_color(theme().muted_foreground))
         })));
     }
     t
@@ -354,7 +349,7 @@ fn tab_of(label: impl IntoElement + 'static, id: String, open: bool, lit: impl F
 /// more (no key closes a Focus Tab: ⌘W is the Log Space's tab).
 fn focus_tab(w: Ws, i: usize, number: u32, count: usize, open: bool, lit: impl Fn() -> bool + Copy + 'static) -> View {
     let funnel = when(move || crate::focus_pane::narrows(w, i), move || {
-        view().label("Find Filter is on").test_id(&format!("focus-tab-{number}-funnel")).child(icon(ic::FILTER, size::ICON_XS).text_color(theme().primary))
+        view().label("Find Filter is on").test_id(&format!("focus-tab-{number}-funnel")).child(icon(Lucide::Funnel, size::ICON_XS).text_color(theme().primary))
     });
     let close: Close = Some((count > 1).then(|| (format!("focus-tab-{number}-close"), Box::new(move || crate::focus_pane::close_tab(w, i)) as Box<dyn Fn()>)));
     let name = tab_text(ui(crate::focus_pane::tab_name(number)), open, lit);
@@ -451,7 +446,7 @@ fn tab_row(w: Ws, c: usize, first: bool) -> View {
                                 .label("In a window of its own — click to bring it back")
                                 .test_id(&format!("bv-chip-{}", id_of(k)))
                                 .on_press(move || move_to(w, k, MoveTo::First))
-                                .child(icon(DOCK_ICON, size::ICON_SM).text_color(theme().muted_foreground))
+                                .child(icon(Lucide::AppWindow, size::ICON_SM).text_color(theme().muted_foreground))
                                 .child(ui(format!("{} · own window", name_of(k))).text_xs().text_color(theme().muted_foreground)),
                         );
                     }
@@ -470,8 +465,8 @@ fn tab_row(w: Ws, c: usize, first: bool) -> View {
 fn group_tabs(w: Ws, k: FpTab) -> View {
     let lit = move || true;
     let acts: Option<Rc<dyn Fn() -> View>> = match k {
-        FpTab::Focus => Some(Rc::new(move || view().flex_row().items_center().px_1().child(btn(w, ic::PLUS, format!("New Focus Tab  {}", crate::palette_ui::key_label("mod+shift+f")), "new-focus-tab".into(), |w, _| crate::focus_pane::new_tab(w))))),
-        FpTab::Bookmarks => Some(Rc::new(move || view().flex_row().items_center().px_1().child(btn(w, ic::PLUS, "New Bookmarks", "new-bookmarks".into(), |w, _| new_list(w))))),
+        FpTab::Focus => Some(Rc::new(move || view().flex_row().items_center().px_1().child(btn(w, Lucide::Plus, format!("New Focus Tab  {}", crate::palette_ui::key_label("mod+shift+f")), "new-focus-tab".into(), |w, _| crate::focus_pane::new_tab(w))))),
+        FpTab::Bookmarks => Some(Rc::new(move || view().flex_row().items_center().px_1().child(btn(w, Lucide::Plus, "New Bookmarks", "new-bookmarks".into(), |w, _| new_list(w))))),
         _ => None,
     };
     view().flex_1().min_w(px(0.0)).h_full().flex_row().items_end().child(dynamic(move || {
@@ -528,10 +523,10 @@ fn head(w: Ws, k: FpTab) -> View {
         // The places menu, and × that hides the part.
         let id = id_of(k);
         buttons
-            .child(btn(w, PLACE_ICON, PLACE_TIP, format!("{id}-head-place"), move |w, at| place_menu(w, k, at)))
-            .child(btn(w, ic::CLOSE, hide_label(k), format!("{id}-head-close"), move |w, _| hide(w, k)))
+            .child(btn(w, Lucide::Move, PLACE_TIP, format!("{id}-head-place"), move |w, at| place_menu(w, k, at)))
+            .child(btn(w, Lucide::EyeOff, hide_label(k), format!("{id}-head-close"), move |w, _| hide(w, k)))
     } else {
-        buttons.child(btn(w, SPLIT_ICON, "Back to the Bottom View", format!("{}-to-tab", id_of(k)), move |w, _| move_to(w, k, MoveTo::First)))
+        buttons.child(btn(w, Lucide::SquareSplitHorizontal, "Back to the Bottom View", format!("{}-to-tab", id_of(k)), move |w, _| move_to(w, k, MoveTo::First)))
     };
     h.child(buttons)
 }

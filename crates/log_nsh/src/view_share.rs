@@ -15,6 +15,7 @@
 //! View, "Paste View Settings…") does, and what it reads is data: the sheet
 //! always comes first.
 
+use nsh_icon_lucide::Lucide;
 use crate::colors;
 use nsh_base::theme;
 use crate::agent_group::{ViewLooks, put_user_looks, user_looks};
@@ -546,7 +547,7 @@ fn tick_row(label: String, on: bool, id: String, press: impl Fn() + 'static) -> 
         .cursor_pointer()
         .test_id(&id)
         .on_press(press)
-        .child(checkbox(on, size::ICON, theme().primary, ic::CHECK))
+        .child(checkbox(on, size::ICON, theme().primary, Lucide::Check))
         .child(ui(label).text_xs().text_color(theme().foreground))
 }
 

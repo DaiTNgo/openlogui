@@ -12,6 +12,7 @@
 //! its pending line, Stop and the size. The panel stays open until the
 //! button or ⌃` closes it.
 
+use nsh_icon_lucide::Lucide;
 use super::terminal as logic;
 use crate::kit::*;
 use nsh_base::theme;
@@ -185,7 +186,7 @@ pub fn button(w: Ws) -> View {
             .test_id("live-terminal")
             .element_ref(&t.anchor)
             .on_press(move || press_button(w))
-            .child(icon(ic::TERMINAL, size::ICON).text_color(theme().muted_foreground))
+            .child(icon(Lucide::Terminal, size::ICON).text_color(theme().muted_foreground))
             .child(ui("Terminal").text_xs().text_color(theme().fg_2()))
     }))
     .child(panel_holder(w))
@@ -401,7 +402,7 @@ fn ssh_chip(w: Ws, target: SshTarget) -> View {
                 .label("Dismiss")
                 .test_id("log-terminal-ssh-dismiss")
                 .on_press(move || logic::dismiss_ssh(w))
-                .child(icon(ic::CLOSE, size::ICON_XS).text_color(theme().muted_foreground)),
+                .child(icon(Lucide::X, size::ICON_XS).text_color(theme().muted_foreground)),
         )
 }
 

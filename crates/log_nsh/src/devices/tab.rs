@@ -8,6 +8,7 @@
 //! a question the Device asks, a new host key, and Cancel), or Connect.
 //! There is no Disconnect: closing the tab disconnects (`devices::tab_closed`).
 
+use nsh_icon_lucide::Lucide;
 use super::dock::dot_color;
 use super::{Conn, DPanel, View as DView};
 use crate::device::{Kind, ShellIn};
@@ -436,7 +437,7 @@ pub fn address_with_phone(d: &crate::device::Device, conn: Conn) -> String {
 /// middle of the tab; closing the tab disconnects.
 pub fn status_bar(w: Ws, name: String) -> View {
     let Ws { left, toast, dev: devs, .. } = w;
-    let dock = |p: LeftPanel, path: &'static str, label: &'static str, id: &'static str| {
+    let dock = |p: LeftPanel, path: nsh_icon::Icon, label: &'static str, id: &'static str| {
         bar_btn(path, label, id, move || left.get() == Some(p), move || left.set(if left.get() == Some(p) { None } else { Some(p) }))
     };
     // The bar reads the Device's runtime state through memos of what it shows: a transfer chunk,
@@ -498,7 +499,7 @@ pub fn status_bar(w: Ws, name: String) -> View {
         }
         let n3 = n.clone();
         v = v.child(bar_btn(
-            ic::GEAR,
+            Lucide::Settings,
             if !settings {
                 "Settings of this Device"
             } else if d.kind.has_shell() {
@@ -515,7 +516,7 @@ pub fn status_bar(w: Ws, name: String) -> View {
         // gear never moves under the pointer (ticket 23, row 2).
         if !dock_on && !settings && d.supported() && d.kind.has_files() {
             let n4 = n.clone();
-            v = v.child(bar_btn(ic::RIGHT_DOCK, format!("Show the right dock: Files, Transfers  {}", crate::palette_ui::key_label("mod+alt+b")), "dev-show-dock", || false, move || devs.update(&n4, |rt| rt.dock = true)));
+            v = v.child(bar_btn(Lucide::PanelRightOpen, format!("Show the right dock: Files, Transfers  {}", crate::palette_ui::key_label("mod+alt+b")), "dev-show-dock", || false, move || devs.update(&n4, |rt| rt.dock = true)));
         } else {
             v = v.child(view().w(px(size::BTN)).h(px(size::BTN)).flex_none().test_id("dev-show-dock-slot"));
         }
@@ -532,9 +533,9 @@ pub fn status_bar(w: Ws, name: String) -> View {
         .border_t(px(1.0))
         .border_color(theme().border)
         .test_id("statusbar-device")
-        .child(dock(LeftPanel::Spaces, ic::SPACES, "Log Spaces", "dock-spaces"))
-        .child(dock(LeftPanel::Devices, ic::DEVICES, "Devices", "dock-devices"))
-        .child(dock(LeftPanel::Commands, ic::COMMANDS, "Commands", "dock-commands"))
+        .child(dock(LeftPanel::Spaces, Lucide::Layers, "Log Spaces", "dock-spaces"))
+        .child(dock(LeftPanel::Devices, Lucide::Server, "Devices", "dock-devices"))
+        .child(dock(LeftPanel::Commands, Lucide::ListVideo, "Commands", "dock-commands"))
         .child(vsep())
         .child(view().flex_1().min_w(px(0.0)).flex_row().items_center().child(state))
         .child(when(move || toast.with(|t| t.is_some()), move || ui(move || SharedString::from(toast.with(|t| t.as_ref().map(|t| t.text.clone()).unwrap_or_default()))).text_xs().text_color(theme().fg_2()).mr_2p5().test_id("toast")))

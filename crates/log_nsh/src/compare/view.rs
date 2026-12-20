@@ -3,6 +3,7 @@
 //! LEVEL, yellow on the values of equal lines that differ), equal rows
 //! folded, and the keys N / ⇧N / ⏎.
 
+use nsh_icon_lucide::Lucide;
 use super::{Outcome, Pane, Phase, Tab};
 use crate::kit::*;
 use crate::tokens;
@@ -313,7 +314,7 @@ fn fold_view(w: Ws, id: u64, range: std::ops::Range<usize>) -> View {
                 t.open.insert(start);
             })
         })
-        .child(icon(ic::CHEV_RIGHT, size::ICON_XS).text_color(theme().muted_foreground))
+        .child(icon(Lucide::ChevronRight, size::ICON_XS).text_color(theme().muted_foreground))
         .child(ui(format!("{} equal rows", range.len())).text_xs().text_color(theme().muted_foreground))
 }
 
