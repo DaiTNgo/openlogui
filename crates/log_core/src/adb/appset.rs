@@ -30,6 +30,9 @@ pub struct AppSet {
     uids: HashSet<u32>,
     /// pid → process name (`com.example.maps:remote`).
     pids: HashMap<u32, String>,
+    /// The Logcat reads the kernel buffer: its lines belong to no app and
+    /// are kept whatever the apps are.
+    kernel: bool,
 }
 
 impl AppSet {
@@ -43,11 +46,24 @@ impl AppSet {
                 kept.push(p.to_string());
             }
         }
-        Self { packages: kept, uids: HashSet::new(), pids: HashMap::new() }
+        Self { packages: kept, uids: HashSet::new(), pids: HashMap::new(), kernel: false }
     }
 
     pub fn packages(&self) -> &[String] {
         &self.packages
+    }
+
+    /// Keep the kernel buffer's lines too (the user ticked the buffer to see
+    /// them; they belong to no app). Which lines are the kernel's: logd
+    /// writes them with uid 0 and pid 0 (not yet checked on a device: spike
+    /// 10.1).
+    pub fn keep_kernel(&mut self, on: bool) {
+        self.kernel = on;
+    }
+
+    /// Is the line of `uid` and `pid` one of the kernel buffer's.
+    fn is_kernel(uid: u32, pid: u32) -> bool {
+        uid == 0 && pid == 0
     }
 
     /// Add the uids of the packages (all users). A uid of the system's
@@ -111,6 +127,9 @@ impl AppSet {
     /// Does the line of `uid` and `pid`, with `message` (what comes after the
     /// level: tag and text), belong to the apps.
     pub fn keeps(&self, uid: u32, pid: u32, message: &str) -> bool {
+        if self.kernel && Self::is_kernel(uid, pid) {
+            return true;
+        }
         if self.uids.contains(&uid) || self.pids.contains_key(&pid) {
             return true;
         }

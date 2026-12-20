@@ -343,16 +343,24 @@ struct Shell {
     /// The command goes on running with no exit packet (logcat) instead of
     /// exiting with status 0.
     stays: bool,
+    /// What it writes on stderr, and the exit status it ends with.
+    err: Vec<u8>,
+    status: u8,
 }
 
 impl Shell {
     fn once(text: &str) -> Shell {
-        Shell { out: vec![text.as_bytes().to_vec()], stays: false }
+        Shell { out: vec![text.as_bytes().to_vec()], stays: false, err: Vec::new(), status: 0 }
+    }
+
+    /// Ends at once with `status`, saying `message` on stderr.
+    fn failing(status: u8, message: &str) -> Shell {
+        Shell { out: Vec::new(), stays: false, err: message.as_bytes().to_vec(), status }
     }
 
     /// Lines written one by one, the command staying alive after them.
     fn stream(lines: &[String]) -> Shell {
-        Shell { out: lines.iter().map(|l| format!("{l}\n").into_bytes()).collect(), stays: true }
+        Shell { out: lines.iter().map(|l| format!("{l}\n").into_bytes()).collect(), stays: true, err: Vec::new(), status: 0 }
     }
 }
 
@@ -403,7 +411,10 @@ async fn fake_phone(
                             let _ = s.write_all(&bytes).await;
                             hold().await;
                         } else {
-                            bytes.extend(packet(3, &[0]));
+                            if !reply.err.is_empty() {
+                                bytes.extend(packet(2, &reply.err));
+                            }
+                            bytes.extend(packet(3, &[reply.status]));
                             let _ = s.write_all(&bytes).await;
                             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
                         }
@@ -953,4 +964,119 @@ async fn a_refused_option_never_reaches_the_server() {
         assert_eq!(first_logcat(&asked), format!("shell,v2,raw:{reaches}"), "{what}: {events:?}");
         assert!(asked.lock().unwrap().iter().all(|c| !c.contains("/sdcard")), "{what}");
     }
+}
+
+// ---------------------------------------------------------------------------
+// Kernel buffer and last boot's log (openspec change adb-logcat, decision 16)
+// ---------------------------------------------------------------------------
+
+/// `phone` that also answers the kernel buffer's size (`logcat -g -b kernel`):
+/// the buffer is there, or logcat fails on it as it does on an unknown buffer.
+/// `-L` (last boot's log) answers `last_boot`.
+fn kernel_phone(
+    has_kernel: bool,
+    last_boot: &'static str,
+    logcat: Vec<String>,
+) -> impl Fn(&str) -> Shell + Send + Sync + 'static {
+    let rest = phone(PACKAGES, "  PID   UID NAME\n 4127 10123 com.example.maps\n", logcat);
+    move |command: &str| {
+        if command.starts_with("logcat -g -b kernel") {
+            if has_kernel {
+                Shell::once("kernel: ring buffer is 256 KiB (3 KiB consumed), max entry is 5120 B, max payload is 4068 B\n")
+            } else {
+                Shell::failing(1, "logcat: Unknown -b buffer 'kernel'.\n")
+            }
+        } else if command.starts_with("logcat -L") {
+            Shell::once(last_boot)
+        } else {
+            rest(command)
+        }
+    }
+}
+
+/// A Logcat of `com.example.maps` reading `main,system,crash,kernel`.
+fn kernel_logcat_source(server: AdbServer) -> SourceHandle {
+    let preset = PresetFields::Logcat { buffers: "main,system,crash,kernel".into(), lines: 500, advanced: Default::default() };
+    AdbCommandSource {
+        rt: tokio::runtime::Handle::current(),
+        server,
+        place: AdbPlace {
+            name: "emu".into(),
+            target: Target { serial: "emulator-5554".into(), host: String::new(), port: 5555 },
+            program: None,
+        },
+        device_id: "d1".into(),
+        command: preset.first_command().unwrap(),
+        preset: Some(preset),
+        restart_on_exit: true,
+        name: "emu:logcat".into(),
+        window: 1000,
+        previous: Vec::new(),
+        packages: vec![MAPS.to_string()],
+    }
+    .spawn()
+}
+
+fn kernel_stream() -> (Vec<Row>, Vec<String>) {
+    let rows = vec![
+        row(1, APP_UID, 4127, 4127, 'I', "MapsApp", "Camera moved"),
+        row(2, CHAT_UID, 4500, 4500, 'I', "ChatApp", "Message sent"),
+        row(3, 0, 0, 0, 'I', "", "healthd: battery l=88 v=4010"),
+    ];
+    let wire = rows.iter().map(Row::wire).collect();
+    (rows, wire)
+}
+
+#[tokio::test]
+async fn a_kernel_buffer_the_device_has_is_read_and_its_lines_are_kept_whatever_the_apps() {
+    let (rows, wire) = kernel_stream();
+    let (server, asked) = fake_phone(kernel_phone(true, "", wire)).await;
+    let handle = kernel_logcat_source(server);
+    let events = logcat_events(&handle, 2).await;
+
+    assert!(first_logcat(&asked).contains(" -b main,system,crash,kernel "), "{asked:?}");
+    // The app's line and the kernel's; the other app's is dropped.
+    assert_eq!(appended(&events), vec![rows[0].stored(), rows[2].stored()], "{events:?}");
+    assert!(!events.iter().any(|e| matches!(e, SourceEvent::Problem(_))), "{events:?}");
+}
+
+#[tokio::test]
+async fn a_kernel_buffer_the_device_lacks_is_left_out_and_sources_says_so() {
+    let (rows, wire) = kernel_stream();
+    let (server, asked) = fake_phone(kernel_phone(false, "", wire)).await;
+    let handle = kernel_logcat_source(server);
+    let events = logcat_events(&handle, 1).await;
+
+    // Asked about the buffer, then read without it.
+    assert!(asked.lock().unwrap().iter().any(|c| c.ends_with("logcat -g -b kernel")), "{asked:?}");
+    let first = first_logcat(&asked);
+    assert!(first.contains(" -b main,system,crash ") && !first.contains("kernel"), "{first}");
+    let notes: Vec<&String> = events.iter().filter_map(|e| if let SourceEvent::Problem(p) = e { Some(p) } else { None }).collect();
+    assert_eq!(notes.len(), 1, "{events:?}");
+    assert!(notes[0].starts_with("emu keeps no kernel log"), "{notes:?}");
+    // Only the app's lines come: with no kernel buffer, uid 0 lines are no app's.
+    assert!(!appended(&events).contains(&rows[2].stored()), "{events:?}");
+    assert!(appended(&events).contains(&rows[0].stored()), "{events:?}");
+}
+
+#[tokio::test]
+async fn last_boots_log_is_read_once_and_a_phone_that_kept_none_gives_nothing() {
+    use log_core::remote::command::logcat_last_boot_command;
+    let buffers: Vec<String> = ["main", "system", "crash", "kernel"].iter().map(|s| s.to_string()).collect();
+    let command = logcat_last_boot_command(&buffers, &[MAPS.to_string()]);
+    assert_eq!(command, "logcat -L -d -v threadtime -v year -v zone -v uid -b main,system,crash,kernel");
+
+    let dump = "--------- beginning of main\n\
+                2026-12-17 08:00:01.000 +0700  1000   629   658 I ActivityManager: Start proc 4127:com.example.maps/u0a123 for service\n\
+                2026-12-17 08:00:02.000 +0700 10123  4127  4127 I MapsApp  : last boot\n";
+    let (server, _) = fake_phone(kernel_phone(true, dump, Vec::new())).await;
+    let out = shell::run(&server, "emulator-5554", &command, true).await.unwrap();
+    assert_eq!(out.status, Some(0));
+    assert_eq!(out.stdout_text(), dump);
+
+    // A phone that kept no log of its last boot: exit 0 and nothing written.
+    let (server, _) = fake_phone(kernel_phone(true, "", Vec::new())).await;
+    let out = shell::run(&server, "emulator-5554", &command, true).await.unwrap();
+    assert_eq!(out.status, Some(0));
+    assert!(out.stdout.is_empty() && out.stderr.is_empty());
 }

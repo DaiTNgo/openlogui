@@ -65,6 +65,62 @@ impl PresetFields {
     }
 }
 
+/// The buffers a Logcat can read, in the order the picker ticks them. `kernel`
+/// is the sixth and off by default: logd fills it only when the build lets it
+/// (`ro.logd.kernel`), so the source checks the device has it before the
+/// first Run (`adb::live`) and drops it with a note when it does not.
+pub const LOGCAT_BUFFERS: [&str; 6] = ["main", "system", "crash", "events", "radio", "kernel"];
+
+/// The buffer words of a Logcat, as the preset stores them (`main,system,crash`).
+pub const LOGCAT_DEFAULT_BUFFERS: &str = "main,system,crash";
+
+/// The name of the kernel buffer.
+pub const KERNEL_BUFFER: &str = "kernel";
+
+/// `buffers` as `-b` takes them: lowercase words split by commas, nothing else.
+fn clean_buffers(buffers: &str) -> String {
+    let kept: String = buffers.chars().filter(|c| c.is_ascii_lowercase() || *c == ',').collect();
+    kept.trim_matches(',').to_string()
+}
+
+/// Whether the buffer list of `command` (`-b main,kernel`) holds `kernel`.
+pub fn logcat_reads_kernel(command: &str) -> bool {
+    command_buffers(command).is_some_and(|b| b.split(',').any(|w| w == KERNEL_BUFFER))
+}
+
+/// The word after `-b` in a Logcat command.
+fn command_buffers(command: &str) -> Option<&str> {
+    let mut words = command.split(' ');
+    words.by_ref().find(|w| *w == "-b")?;
+    words.next()
+}
+
+/// `command` without `kernel` in its `-b` list (`-b` goes too when nothing
+/// else is in the list).
+pub fn logcat_without_kernel(command: &str) -> String {
+    let Some(list) = command_buffers(command) else { return command.to_string() };
+    let rest: Vec<&str> = list.split(',').filter(|w| *w != KERNEL_BUFFER).collect();
+    let from = format!(" -b {list}");
+    let to = if rest.is_empty() { String::new() } else { format!(" -b {}", rest.join(",")) };
+    command.replacen(&from, &to, 1)
+}
+
+/// The one-time command of "Open last boot's log": the log pstore kept from
+/// before the last restart, read once and ended (`-L -d`), with the same
+/// buffers. `-v uid` is there when apps are followed (the source tells their
+/// lines by it), as for the followed Logcat.
+pub fn logcat_last_boot_command(buffers: &[String], packages: &[String]) -> String {
+    let mut command = String::from("logcat -L -d -v threadtime -v year -v zone");
+    if packages.iter().any(|p| !p.trim().is_empty()) {
+        command.push_str(" -v uid");
+    }
+    let buffers = clean_buffers(&buffers.join(","));
+    if !buffers.is_empty() {
+        command.push_str(&format!(" -b {buffers}"));
+    }
+    command
+}
+
 /// `logcat` for the layout and time `advanced` asks (all defaults:
 /// `-v threadtime -v year -v zone -v uid`), reading `buffers` from `since`
 /// (`-T`: a count of lines, or `seconds.millis`), then the filter specs,
@@ -93,8 +149,8 @@ fn logcat(buffers: &str, since: &str, advanced: &LogcatAdvanced) -> String {
     if shape.pid {
         command.push_str(" -v uid");
     }
-    let buffers: String = buffers.chars().filter(|c| c.is_ascii_lowercase() || *c == ',').collect();
-    let buffers = buffers.trim_matches(',');
+    let buffers = clean_buffers(buffers);
+    let buffers = buffers.as_str();
     if !buffers.is_empty() {
         command.push_str(&format!(" -b {buffers}"));
     }
@@ -449,6 +505,30 @@ mod logcat_tests {
 
     fn plain(buffers: &str, lines: u32) -> PresetFields {
         PresetFields::Logcat { buffers: buffers.into(), lines, advanced: LogcatAdvanced::default() }
+    }
+
+    #[test]
+    fn kernel_is_a_buffer_the_command_can_drop() {
+        let p = plain("main,system,crash,kernel", 500);
+        let c = p.first_command().unwrap();
+        assert!(c.contains(" -b main,system,crash,kernel "), "{c}");
+        assert!(logcat_reads_kernel(&c));
+        assert_eq!(logcat_without_kernel(&c), "logcat -v threadtime -v year -v zone -v uid -b main,system,crash -T 500");
+        assert!(!logcat_reads_kernel(&logcat_without_kernel(&c)));
+        let only = plain("kernel", 10).first_command().unwrap();
+        assert_eq!(logcat_without_kernel(&only), "logcat -v threadtime -v year -v zone -v uid -T 10");
+        let none = plain("main", 10).first_command().unwrap();
+        assert!(!logcat_reads_kernel(&none));
+        assert_eq!(logcat_without_kernel(&none), none);
+    }
+
+    #[test]
+    fn last_boot_command_reads_once_with_the_same_buffers() {
+        let b: Vec<String> = ["main", "system", "kernel"].iter().map(|s| s.to_string()).collect();
+        let apps = vec!["com.example.maps".to_string()];
+        assert_eq!(logcat_last_boot_command(&b, &apps), "logcat -L -d -v threadtime -v year -v zone -v uid -b main,system,kernel");
+        assert_eq!(logcat_last_boot_command(&b, &[]), "logcat -L -d -v threadtime -v year -v zone -b main,system,kernel");
+        assert_eq!(logcat_last_boot_command(&[], &[]), "logcat -L -d -v threadtime -v year -v zone");
     }
 
     fn with(advanced: LogcatAdvanced) -> PresetFields {
