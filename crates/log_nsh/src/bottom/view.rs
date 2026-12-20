@@ -117,7 +117,7 @@ fn place_btn(w: Ws, k: FpTab) -> View {
         .label(PLACE_TIP)
         .test_id(&id)
         .on_press(move |e: &PressEvent| place_menu(w, k, e.page_position))
-        .child(icon(PLACE_ICON, size::ICON_SM).text_color(rgb(pal::MUTED.get())))
+        .child(icon(ic::PLACE_ICON, size::ICON_SM).text_color(rgb(pal::MUTED.get())))
 }
 
 /// The native drag preview follows the pointer without a window-wide touch
@@ -137,10 +137,6 @@ fn drag_preview(k: FpTab) -> View {
         .child(ui(name_of(k)).text_color(rgb(pal::FG.get())).font_weight(FontWeight::SEMIBOLD))
 }
 
-const SPLIT_ICON: &str = "M2 3h12v10H2z M8 3v10";
-const DOCK_ICON: &str = "M2.5 4.5h8v8h-8z M5.5 4.5V2.5h8v8h-3";
-/// The place icon: a maximize sign (it opens the places menu, it resizes nothing).
-const PLACE_ICON: &str = "M2.5 6V2.5H6 M10 2.5h3.5V6 M13.5 10v3.5H10 M6 13.5H2.5V10";
 const PLACE_TIP: &str = "Move: split, move to another column or a window (or drag a tab)";
 
 /// The value a drag from a tab's × or a name being edited carries: no
@@ -166,8 +162,6 @@ fn grip(w: Ws, k: FpTab, t: View) -> View {
 fn held(w: Ws, k: FpTab) -> bool {
     w.bottom.lifted.with(|l| l.map(|(g, _, _)| g)) == Some(k) || w.bottom.dragged.get() == Some(k)
 }
-/// A tray with an arrow going up out of it: Export…
-const EXPORT_ICON: &str = "M8 10V2.5 M5.2 5.2 8 2.5l2.8 2.7 M3 9.5v4h10v-4";
 
 /// The buttons of group `k`, inside its box after its last tab:
 /// Focus [+][copy][place], Bookmarks [+][export][place], the Terminal
@@ -192,7 +186,7 @@ fn actions(w: Ws, k: FpTab) -> View {
                     .flex_shrink_0()
                     .opacity(move || if some() { 1.0 } else { alpha::DISABLED })
                     .test_id("bm-actions")
-                    .child(btn(w, EXPORT_ICON, "Export…", "bm-export".into(), move |w, _| if some() { w.export_bookmarks() })),
+                    .child(btn(w, ic::EXPORT_ICON, "Export…", "bm-export".into(), move |w, _| if some() { w.export_bookmarks() })),
             );
         }
         FpTab::Terminal | FpTab::Otel | FpTab::Patterns => {}
@@ -447,7 +441,7 @@ fn tab_row(w: Ws, c: usize, first: bool) -> View {
                                 .label("In a window of its own — click to bring it back")
                                 .test_id(&format!("bv-chip-{}", id_of(k)))
                                 .on_press(move || move_to(w, k, MoveTo::First))
-                                .child(icon(DOCK_ICON, size::ICON_SM).text_color(rgb(pal::MUTED.get())))
+                                .child(icon(ic::DOCK_ICON, size::ICON_SM).text_color(rgb(pal::MUTED.get())))
                                 .child(ui(format!("{} · own window", name_of(k))).text_xs().text_color(rgb(pal::MUTED.get()))),
                         );
                     }
@@ -524,10 +518,10 @@ fn head(w: Ws, k: FpTab) -> View {
         // The places menu, and × that hides the part.
         let id = id_of(k);
         buttons
-            .child(btn(w, PLACE_ICON, PLACE_TIP, format!("{id}-head-place"), move |w, at| place_menu(w, k, at)))
+            .child(btn(w, ic::PLACE_ICON, PLACE_TIP, format!("{id}-head-place"), move |w, at| place_menu(w, k, at)))
             .child(btn(w, ic::CLOSE, hide_label(k), format!("{id}-head-close"), move |w, _| hide(w, k)))
     } else {
-        buttons.child(btn(w, SPLIT_ICON, "Back to the Bottom View", format!("{}-to-tab", id_of(k)), move |w, _| move_to(w, k, MoveTo::First)))
+        buttons.child(btn(w, ic::SPLIT_ICON, "Back to the Bottom View", format!("{}-to-tab", id_of(k)), move |w, _| move_to(w, k, MoveTo::First)))
     };
     h.child(buttons)
 }

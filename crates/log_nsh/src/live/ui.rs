@@ -13,12 +13,6 @@ use crate::state::*;
 use nsh_core::element::desktop::{popup_menu, MenuItem};
 use nsh_core::prelude::*;
 
-const PAUSE: &str = "M5.5 3.5v9 M10.5 3.5v9";
-const PLAY: &str = "M5 3.5l7.5 4.5-7.5 4.5z";
-const CLEAR: &str = "M8 2.5a5.5 5.5 0 1 1 0 11a5.5 5.5 0 0 1 0-11z M4.1 4.1l7.8 7.8";
-const MORE: &str = "M8 13.5v-8 M4.5 9L8 5.5l3.5 3.5 M3 2.5h10";
-const LOST: &str = "M2 8h4 M10 8h4 M6.5 4.5l3 7";
-const BIN: &str = "M3 4.5h10 M6 4.5V3h4v1.5 M4.5 4.5l.7 8.5h5.6l.7-8.5";
 /// A Break's icon, a little under `size::ICON` beside its 12 pt text.
 const STRIP_ICON: f32 = 13.0;
 /// The padding of a Break's buttons.
@@ -52,7 +46,7 @@ pub fn top_buttons(w: Ws) -> View {
                 .items_center()
                 .gap_0p5()
                 .child(icon_btn(
-                    if paused { PLAY } else { PAUSE },
+                    if paused { ic::PLAY } else { ic::PAUSE },
                     if paused {
                         "Resume — show the lines that waited"
                     } else {
@@ -63,7 +57,7 @@ pub fn top_buttons(w: Ws) -> View {
                     move || super::toggle_pause(w),
                 ))
                 .child(icon_btn(
-                    CLEAR,
+                    ic::CLEAR,
                     "Clear — drop the lines received so far from this view; the file is unchanged",
                     "live-clear",
                     || false,
@@ -219,7 +213,7 @@ fn top_strip(w: Ws, info: &Info, f: &FileInfo) -> Option<View> {
         Top::Left => strip(format!("{label} · older lines left the window (Live Window {})", grouped(info.limits.window)), ic::UP, false, "live-top", vec![load_more_button(w, info)]),
         Top::Loading { want, got } => strip(
             format!("{label} · reading {} older lines from {}… {} so far", grouped(*want), shown_device_here(&f.device), grouped(*got)),
-            MORE,
+            ic::MORE,
             false,
             "live-top",
             vec![act("Cancel", "live-load-cancel", false, move || super::cancel_load(w)), load_more_button(w, info).opacity(alpha::DISABLED).pointer_events(PointerEvents::None)],
@@ -241,8 +235,8 @@ fn top_strip(w: Ws, info: &Info, f: &FileInfo) -> Option<View> {
             vec![load_more_button(w, info)],
         ),
         Top::Limit => strip(format!("{label} · holds {} lines, the Full Read Limit", grouped(info.limits.full)), ic::UP, false, "live-top", vec![open_full("live-open-full")]),
-        Top::Cleared { at, freed } if browser => strip(format!("{label} cleared {at} — {} lines freed; new console lines come on", grouped(*freed)), BIN, false, "live-top", vec![]),
-        Top::Cleared { at, freed } => strip(format!("{label} cleared {at} — {} lines freed; the file on {} is unchanged", grouped(*freed), shown_device_here(&f.device)), BIN, false, "live-top", vec![]),
+        Top::Cleared { at, freed } if browser => strip(format!("{label} cleared {at} — {} lines freed; new console lines come on", grouped(*freed)), ic::DELETE, false, "live-top", vec![]),
+        Top::Cleared { at, freed } => strip(format!("{label} cleared {at} — {} lines freed; the file on {} is unchanged", grouped(*freed), shown_device_here(&f.device)), ic::DELETE, false, "live-top", vec![]),
     })
 }
 
@@ -276,7 +270,7 @@ pub fn bottom_break(w: Ws) -> View {
                 let why = f.why.as_ref().map_or(String::new(), |y| format!(" ({y})"));
                 v = v.child(strip(
                     format!("{} · connection lost {at} — trying again in {secs} s (try {tries}{why}); lines received so far are kept", shown_device_here(&f.device)),
-                    LOST,
+                    ic::LOST,
                     true,
                     "live-lost",
                     vec![act("Retry now", "live-retry", false, move || super::retry(w))],
@@ -286,7 +280,7 @@ pub fn bottom_break(w: Ws) -> View {
         if let Some(at) = &info.paused {
             v = v.child(strip(
                 format!("Paused {at} — {} new lines are waiting; the view, Filter and Bottom View do not change", grouped(info.waiting)),
-                PAUSE,
+                ic::PAUSE,
                 false,
                 "live-paused",
                 vec![act("Resume", "live-resume", true, move || super::resume(w))],

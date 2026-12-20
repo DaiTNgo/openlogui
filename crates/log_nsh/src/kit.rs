@@ -135,48 +135,112 @@ pub(crate) mod pal {
 }
 
 /// Icon paths of the design (16×16 viewBox, stroked).
+/// Every icon path of the app (16×16, stroked), one place, grouped by role.
+/// A path is drawn once: two names with one path are a mistake, except the
+/// pairs `registry_has_no_duplicate_paths` lists until their own pictures come.
 pub(crate) mod ic {
+    // ── Objects ──
     pub const SPACES: &str = "M2 4.5h4.2l1.5 1.6H14v6.4H2z";
+    pub const FOLDER: &str = "M2 4.5h4.2l1.5 1.6H14v6.4H2z";
+    pub const FILE: &str = "M4 1.8h5.2L12 4.6v9.6H4z M9 1.8v3h3";
     pub const DEVICES: &str = "M2.5 2.5h11v4.5h-11z M2.5 9h11v4.5h-11z M5 4.75h1 M5 11.25h1";
+    /// A monitor: this computer (no platform's logo).
+    pub const COMPUTER: &str = "M2.5 3h11v7.5h-11z M6 13.5h4 M8 10.5v3";
+    pub const STATIC: &str = "M2.5 3h11v3h-11z M3.5 6v7h9V6 M6.5 8.5h3";
+    /// A four-point spark: made by an agent.
+    pub const AGENT: &str = "M8 2l1.4 4.6L14 8l-4.6 1.4L8 14l-1.4-4.6L2 8l4.6-1.4z";
+    /// An archive: a box with a zip seam.
+    pub const ZIP: &str = "M3 2h10v12H3z M8 2v2 M8 5v2 M8 8v2";
+    /// A wildcard: several files at once.
+    pub const GLOB: &str = "M5.5 2.5l-1.5 11 M11.5 2.5l-1.5 11 M2.5 6h11 M2 10h11";
+    /// A package: Install APK….
+    pub const INSTALL: &str = "M8 1.8l5.5 2.7v7L8 14.2l-5.5-2.7v-7z M2.5 4.5L8 7.2l5.5-2.7 M8 7.2v7";
+    /// A bug: Take bug report.
+    pub const BUG: &str = "M5.5 5.5a2.5 2.5 0 0 1 5 0v4.5a2.5 2.5 0 0 1-5 0z M5.5 7.5h-3 M10.5 7.5h3 M5.5 10.5L3 12 M10.5 10.5L13 12 M6 3.2L4.5 1.8 M10 3.2l1.5-1.4";
+    /// A file with an arrow going in: drop files here.
+    pub const DROP_ICON: &str = "M4 1.8h5.2L12 4.6v9.6H4z M9 1.8v3h3 M8 7.5v4.5 M6 10l2 2 2-2";
+
+    // ── Connection kinds (SSH is DEVICES) ──
+    pub const ADB: &str = "M4.5 1.5h7v13h-7z M7 12.5h2";
+    pub const SERIAL: &str = "M3 5h10v6H3z M5 5V3 M8 5V3 M11 5V3 M5 11v2 M8 11v2 M11 11v2";
+    pub const TELNET: &str = "M2 3h12v10H2z M4.5 6l2 2-2 2 M8 10.5h3.5";
+    /// A window with a title bar and its three dots.
+    pub const BROWSER: &str = "M2 3h12v10H2z M2 6h12 M4 4.5h.01 M6 4.5h.01";
+
+    // ── Docks, panels and views ──
     /// The Commands dock: three sliders.
     pub const COMMANDS: &str = "M2.5 4h11 M2.5 8h11 M2.5 12h11 M5 2.5v3 M10.5 6.5v3 M7 10.5v3";
-    pub const PIN: &str = "M10 2l4 4-2.5 1L9 9.5 9.5 13 3 6.5 6.5 7 9 4.5z M5.5 10.5L2 14";
-    pub const PEN: &str = "M10.5 2.5l3 3L6 13H3v-3z";
-    pub const DOTS: &str = "M3.5 8h.01 M8 8h.01 M12.5 8h.01";
-    pub const PLAY: &str = "M4 2.5l9 5.5-9 5.5z";
-    /// Two panes side by side (Compare).
-    pub const COMPARE: &str = "M2 3h5v10H2z M9 3h5v10H9z";
-    pub const GEAR: &str = "M8 5.7a2.3 2.3 0 1 1 0 4.6a2.3 2.3 0 0 1 0-4.6z M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4";
-    pub const SEARCH: &str = "M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 0 1 0-9z M10.3 10.3L14 14";
-    pub const CLOCK: &str = "M8 2.5a5.5 5.5 0 1 1 0 11a5.5 5.5 0 0 1 0-11z M8 5v3.2l2.2 1.4";
-    pub const STATIC: &str = "M2.5 3h11v3h-11z M3.5 6v7h9V6 M6.5 8.5h3";
-    pub const FILE: &str = "M4 1.8h5.2L12 4.6v9.6H4z M9 1.8v3h3";
-    pub const FILTER: &str = "M2 3h12l-4.5 5.5V13l-3-1.5V8.5z";
     pub const HIGHLIGHTS: &str = "M3 13h10 M5 10.5l5.5-7 2 1.5-5.5 7H5z";
+    pub const FILTER: &str = "M2 3h12l-4.5 5.5V13l-3-1.5V8.5z";
     pub const COLUMNS: &str = "M2 3h12v10H2z M6 3v10 M10 3v10";
     pub const RIGHT_DOCK: &str = "M2 3h12v10H2z M10 3v10";
+    /// Two panes side by side (Compare).
+    pub const COMPARE: &str = "M2 3h5v10H2z M9 3h5v10H9z";
+    /// The Bottom View: a window with its lower part marked.
+    pub const BOTTOM_VIEW: &str = "M2 3h12v10H2z M2 9.5h12";
+    /// A prompt: a Terminal.
+    pub const TERMINAL: &str = "M3 4.5l3 3.5-3 3.5 M8 11.5h5";
+    /// A shell in a folder: Open in Shell.
+    pub const SHELL_HERE: &str = "M2 4.5h4.2l1.5 1.6H14v6.4H2z M5.5 8l1.75 1.25L5.5 10.5 M8.5 10.5h2.5";
+    pub const FOLLOW_CWD: &str = "M2 3h12v10H2z M4.5 6l2 2-2 2 M8 10.5h3.5";
+    /// Curly braces: the pretty-printed view.
+    pub const PRETTY_ICON: &str = "M5.5 3H4v3.5L2.5 8 4 9.5V13h1.5 M10.5 3H12v3.5L13.5 8 12 9.5V13h-1.5";
+    /// Two panes: split the group.
+    pub const SPLIT_ICON: &str = "M2 3h12v10H2z M8 3v10";
+    /// A tab leaving its group.
+    pub const DOCK_ICON: &str = "M2.5 4.5h8v8h-8z M5.5 4.5V2.5h8v8h-3";
+    /// A maximize sign (it opens the places menu, it resizes nothing).
+    pub const PLACE_ICON: &str = "M2.5 6V2.5H6 M10 2.5h3.5V6 M13.5 10v3.5H10 M6 13.5H2.5V10";
+    pub const KEYBOARD: &str = "M1.5 4.5h13v7h-13z M4 7h1 M7 7h1 M10 7h1 M5 9.5h6";
+
+    // ── Actions ──
+    pub const PIN: &str = "M10 2l4 4-2.5 1L9 9.5 9.5 13 3 6.5 6.5 7 9 4.5z M5.5 10.5L2 14";
+    pub const PEN: &str = "M10.5 2.5l3 3L6 13H3v-3z";
+    pub const GEAR: &str = "M8 5.7a2.3 2.3 0 1 1 0 4.6a2.3 2.3 0 0 1 0-4.6z M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4";
+    pub const SEARCH: &str = "M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 0 1 0-9z M10.3 10.3L14 14";
     pub const PLUS: &str = "M8 3v10 M3 8h10";
     pub const CLOSE: &str = "M3.5 3.5l9 9 M12.5 3.5l-9 9";
     pub const COPY: &str = "M5.5 5.5h7v8h-7z M3.5 10.5v-8h7";
+    pub const CHECK: &str = "M3.5 8.5l3 3 6-7";
+    pub const DELETE: &str = "M3 4.5h10 M6 4.5V3h4v1.5 M4.5 4.5l.7 9h5.6l.7-9";
+    pub const REFRESH: &str = "M13 8a5 5 0 1 1-1.5-3.6 M13 2.5v3h-3";
+    pub const NEW_FOLDER: &str = "M2 4.5h4.2l1.5 1.6H14v6.4H2z M8 7.5v3.5 M6.25 9.25h3.5";
+    pub const NEW_FILE: &str = "M4 1.8h5.2L12 4.6v9.6H4z M9 1.8v3h3 M8 7.5v4.5 M5.75 9.75h4.5";
+    pub const LINK: &str = "M6.5 9.5l3-3 M7 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1 M9 11.5l-1 1a2.5 2.5 0 0 1-3.5-3.5l1-1";
+    /// A tray with an arrow going up out of it: Export…
+    pub const EXPORT_ICON: &str = "M8 10V2.5 M5.2 5.2 8 2.5l2.8 2.7 M3 9.5v4h10v-4";
+    pub const UPLOAD: &str = "M8 12V3 M4.5 6.5L8 3l3.5 3.5 M3 13.5h10";
+    pub const DOWNLOAD: &str = "M8 3v9 M4.5 8.5L8 12l3.5-3.5 M3 13.5h10";
+    pub const TRANSFERS: &str = "M5 13V3 M2.5 5.5L5 3l2.5 2.5 M11 3v10 M8.5 10.5L11 13l2.5-2.5";
+    /// An eye: Watch (a tab that reads on while another shows).
+    pub const EYE: &str = "M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z M8 6a2 2 0 1 1 0 4a2 2 0 0 1 0-4z";
+    /// An eye: Show hidden files.
+    pub const HIDDEN: &str = "M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z M8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z";
+    pub const DOTS: &str = "M3.5 8h.01 M8 8h.01 M12.5 8h.01";
     pub const GRIP: &str = "M6 4h.01 M10 4h.01 M6 8h.01 M10 8h.01 M6 12h.01 M10 12h.01";
-    pub const CHEV_DOWN: &str = "M4 6l4 4 4-4";
-    pub const CHEV_RIGHT: &str = "M6 4l4 4-4 4";
-    pub const FOLDER: &str = "M2 4.5h4.2l1.5 1.6H14v6.4H2z";
-    /// A monitor: this computer (no platform's logo).
-    pub const COMPUTER: &str = "M2.5 3h11v7.5h-11z M6 13.5h4 M8 10.5v3";
+
+    // ── Navigation and state ──
     pub const UP: &str = "M8 13V3 M4 7l4-4 4 4";
     pub const BACK: &str = "M13 8H3 M7 4L3 8l4 4";
-    pub const CHECK: &str = "M3.5 8.5l3 3 6-7";
+    /// A chevron to the left: history Back in the Files toolbar.
+    pub const NAV_BACK: &str = "M10 3L5 8l5 5";
+    /// A chevron to the right: history Forward in the Files toolbar.
+    pub const NAV_FORWARD: &str = "M6 3l5 5-5 5";
+    pub const HOME: &str = "M2.5 7.5L8 3l5.5 4.5 M4 6.5V13h3v-3.5h2V13h3V6.5";
+    pub const CHEV_DOWN: &str = "M4 6l4 4 4-4";
+    pub const CHEV_RIGHT: &str = "M6 4l4 4-4 4";
+    pub const CLOCK: &str = "M8 2.5a5.5 5.5 0 1 1 0 11a5.5 5.5 0 0 1 0-11z M8 5v3.2l2.2 1.4";
     /// A clock with an arrow going back round it (Search History).
     pub const HISTORY: &str = "M2.8 8a5.2 5.2 0 1 0 1.6-3.8 M2.6 2.4v2.4H5 M8 5.2v3l2 1.3";
-    /// A four-point spark: made by an agent.
-    pub const AGENT: &str = "M8 2l1.4 4.6L14 8l-4.6 1.4L8 14l-1.4-4.6L2 8l4.6-1.4z";
-    /// An eye: Watch (a tab that reads on while another shows).
-    /// A prompt: a Terminal.
-    pub const TERMINAL: &str = "M3 4.5l3 3.5-3 3.5 M8 11.5h5";
-    /// Corners pointing outwards: the larger size.
-    pub const EXPAND: &str = "M9.5 2.5h4v4 M6.5 13.5h-4v-4 M13.5 2.5L9 7 M2.5 13.5L7 9";
-    pub const EYE: &str = "M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z M8 6a2 2 0 1 1 0 4a2 2 0 0 1 0-4z";
+
+    // ── Live strips ──
+    pub const PLAY: &str = "M4 2.5l9 5.5-9 5.5z";
+    pub const PAUSE: &str = "M5.5 3.5v9 M10.5 3.5v9";
+    pub const CLEAR: &str = "M8 2.5a5.5 5.5 0 1 1 0 11a5.5 5.5 0 0 1 0-11z M4.1 4.1l7.8 7.8";
+    /// An arrow up to a bar: Load more.
+    pub const MORE: &str = "M8 13.5v-8 M4.5 9L8 5.5l3.5 3.5 M3 2.5h10";
+    /// A broken line: the connection is lost.
+    pub const LOST: &str = "M2 8h4 M10 8h4 M6.5 4.5l3 7";
 }
 
 /// The data font: IBM Plex Mono, built in (`fonts`). The rest only shows if
@@ -1083,6 +1147,74 @@ pub(crate) fn segment_btn(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The `ic` registry's source: its `NAME: path` pairs.
+    fn registry() -> Vec<(String, String)> {
+        let src = include_str!("kit.rs");
+        let from = src.find("pub(crate) mod ic {").unwrap();
+        let body = &src[from..from + src[from..].find("\n}\n").unwrap()];
+        body.lines()
+            .filter_map(|l| {
+                let l = l.trim().strip_prefix("pub const ")?;
+                let (name, rest) = l.split_once(": &str = \"")?;
+                Some((name.to_string(), rest.trim_end_matches("\";").to_string()))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn registry_has_no_duplicate_paths() {
+        // Ticket 02 gives these their own pictures and empties the list.
+        let allowed = [("SPACES", "FOLDER"), ("TELNET", "FOLLOW_CWD")];
+        let icons = registry();
+        assert!(icons.len() > 50, "the registry was not read");
+        for (i, (a, pa)) in icons.iter().enumerate() {
+            for (b, pb) in &icons[i + 1..] {
+                if pa == pb {
+                    assert!(
+                        allowed.iter().any(|&(x, y)| (x == a && y == b) || (x == b && y == a)),
+                        "{a} and {b} draw the same path; use one"
+                    );
+                }
+            }
+        }
+    }
+
+    fn rust_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                rust_files(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+
+    #[test]
+    fn every_registry_icon_is_used_outside_the_registry() {
+        let mut files = Vec::new();
+        rust_files(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
+        let mut text = String::new();
+        for f in files {
+            let s = std::fs::read_to_string(&f).unwrap();
+            if f.ends_with("kit.rs") {
+                // Everything but the registry itself.
+                let from = s.find("pub(crate) mod ic {").unwrap();
+                let to = from + s[from..].find("\n}\n").unwrap();
+                text.push_str(&s[..from]);
+                text.push_str(&s[to..]);
+            } else {
+                text.push_str(&s);
+            }
+        }
+        let unused: Vec<String> = registry()
+            .into_iter()
+            .map(|(n, _)| n)
+            .filter(|n| !text.contains(&format!("ic::{n}")))
+            .collect();
+        assert!(unused.is_empty(), "icons nothing draws: {unused:?}");
+    }
 
     #[test]
     fn spacing_size_and_font_scales_are_strictly_ordered() {
