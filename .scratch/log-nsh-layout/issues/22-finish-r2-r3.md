@@ -1,0 +1,38 @@
+# 22: finish R2 and R3: state handles, panels in their features, explicit surfaces
+
+**Type:** task
+**Status:** needs-triage
+**Blocked by:** 09
+**Related:** 05, 06, 09, 12-21, ADR 0048 R2, R3, R7, R12; code review of `layout-review-fixes` (2026-12-21)
+
+## Problem
+
+Ticket 09 made the signals private for the features that had a clean owner and left the rest (see its Comments 2 and 4). The review of the layout branch found what is still open, all of it things the compiler could enforce:
+
+- `Ws` still holds about 40 bare signals (`spaces`, `tabs`, `file`, `status`, `cols`, `query`, `pages`, `shown`, `views`, ...) read by 128 files; they belong to no `<Area>State`.
+- R3 (`pub(in crate::<feature>)` fields, `ReadSignal` accessors, one writer) is not done for `FilterHl`, `Marks`, `Bottom`, `Devs`, `Fp`, `SettingsState`, `Search`, `Picker`, `Sidebar` (ticket 09 Comment 4 lists the writers).
+- The Filter panel is drawn and written in `shell/right_dock.rs` (and the Highlights panel too); R12 says the feature that writes the state draws it.
+- `use super::*` and `pub use x::*` chains, and blanket `pub(crate)` / `pub(super)`, make the surface of a folder whatever happens to be imported; 16 folders still declare `pub mod`.
+- Role-folder `mod.rs` files (moved from `foo.rs` to `foo/mod.rs` by the review) are not surfaces yet: `spaces/timeline/mod.rs` (2,160 lines), `otel/traces/mod.rs` (1,378), `formats/editor/mod.rs` (872), `devices/settings/mod.rs` (293). They split by role per R15.
+- The two guard checks that matter most are report-only: `pub mod` in a feature `mod.rs`, and `std::fs` outside `store.rs`.
+
+## What to build
+
+- Group `Ws`'s bare signals into `<Area>State` handles (`SpacesState`, `ViewState`, `PageState`, ...), each in the `state.rs` of the feature that writes it, with `ReadSignal` / `Memo` accessors; `Ws` fields are not `pub` beyond `ws/`.
+- R3 for `FilterHl`, `Marks`, `Bottom` (move the Bookmarks lists into `MarksState`), `Devs`, `Fp`, `SettingsState`, `Search`, `Picker`, `Sidebar`: fields `pub(in crate::<feature>)`; the writes from outside become owner actions; the mirror (`view/actions.rs`, `TabView::new`) uses a `bind(tab_view)` fn per owner.
+- Move the Filter panel out of `shell/right_dock.rs` into `filter/panel.rs`, and the Highlights panel into `highlight/panel.rs`; `shell/right_dock.rs` keeps the dock and calls their entry fns.
+- Replace `use super::*` and `pub use x::*` with explicit lists, and `pub(crate)` / `pub(super)` that nothing needs with private items; make the 16 `pub mod` folders `mod` plus `pub use` of what is used.
+- Thin the four role-folder `mod.rs` files above to a surface.
+- In `scripts/check_layout.sh`, make the `pub mod` check and the `std::fs` check fail (not report), once the counts are 0 or allowlisted per file.
+
+## Acceptance
+
+- [ ] `grep -c 'pub [a-z_]*: Signal' crates/log_nsh/src/ws/mod.rs` is 0; `Ws` holds only handles
+- [ ] A `.set()` on another feature's signal is a build error for every feature in the list above
+- [ ] `shell/right_dock.rs` has no Filter or Highlights panel code
+- [ ] No `pub use x::*` / `use super::*` outside tests; no `pub mod` in a feature `mod.rs`
+- [ ] No `mod.rs` over ~400 lines
+- [ ] The two report-only checks fail the script; `scripts/check_layout.sh` passes
+- [ ] Tests of the touched features pass (related tests only)
+
+## Comments
