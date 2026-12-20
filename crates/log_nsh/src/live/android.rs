@@ -6,16 +6,16 @@
 
 use nsh_icon_lucide::Lucide;
 use super::logcat_advanced_ui::{self as adv_ui, AdvState, Reads};
-use crate::device::{AdbHost, Device, Follow, Kind, LogcatSpec, Store};
+use log_core::device::{AdbHost, Device, Follow, Kind, LogcatSpec, Store};
 use crate::devices::Conn;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::state::*;
+use crate::ws::*;
 use log_core::adb::advanced::LogcatAdvanced;
 use log_core::adb::{DeviceState, Found};
 use nsh_core::element::input;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use std::collections::{HashMap, HashSet};
 
 /// The Android part of the picker.
@@ -77,7 +77,7 @@ pub fn install(w: Ws) {
         if !w.pk.open.get() || a.tracking.get_untracked() {
             return;
         }
-        let Some(mut rx) = crate::device::remote().discover(&crate::device::AdbHost::Local) else { return };
+        let Some(mut rx) = log_core::device::remote().discover(&log_core::device::AdbHost::Local) else { return };
         a.tracking.set(true);
         spawn(async move {
             while let Some(list) = rx.recv().await {
@@ -100,7 +100,7 @@ pub fn install(w: Ws) {
             if a.tracking_others.with_untracked(|t| t.contains(&key)) {
                 continue;
             }
-            let Some(mut rx) = crate::device::remote().discover(&on) else { continue };
+            let Some(mut rx) = log_core::device::remote().discover(&on) else { continue };
             a.tracking_others.update(|t| {
                 t.insert(key.clone());
             });
@@ -171,7 +171,7 @@ pub fn follow_logcat(w: Ws, f: &Found, on: &AdbHost) {
     let app = w.live.android.apps.with_untracked(|m| m.get(&f.serial).cloned()).unwrap_or_else(|| d.app().to_string());
     // The row's Advanced options, else the Device's: with apps, a layout that has no pid is not followed.
     let advanced = w.live.android.advanced.with_untracked(|m| m.get(&f.serial).map(|(a, _)| a.clone())).unwrap_or_else(|| d.logcat_advanced.clone());
-    let packages = crate::device::adb::parse_packages(&app);
+    let packages = log_core::device::adb::parse_packages(&app);
     if let Some(why) = adv_ui::blocked_by(&advanced, "", &packages) {
         return w.say(format!("Not followed: {why}"));
     }
@@ -190,13 +190,13 @@ pub fn follow_logcat(w: Ws, f: &Found, on: &AdbHost) {
 /// `buffers` (none: the defaults) with the kernel buffer on or off, in the usual order;
 /// the defaults stay empty.
 pub fn with_kernel(buffers: &[String], kernel: bool) -> Vec<String> {
-    let mut all: Vec<String> = if buffers.is_empty() { crate::device::adb::DEFAULT_BUFFERS.iter().map(|s| s.to_string()).collect() } else { buffers.to_vec() };
+    let mut all: Vec<String> = if buffers.is_empty() { log_core::device::adb::DEFAULT_BUFFERS.iter().map(|s| s.to_string()).collect() } else { buffers.to_vec() };
     all.retain(|b| b != "kernel");
     if kernel {
         all.push("kernel".to_string());
     }
     let ordered: Vec<String> = crate::devices::adb_tab::BUFFERS.iter().filter(|b| all.iter().any(|x| x == *b)).map(|s| s.to_string()).collect();
-    if ordered.iter().map(String::as_str).eq(crate::device::adb::DEFAULT_BUFFERS) { Vec::new() } else { ordered }
+    if ordered.iter().map(String::as_str).eq(log_core::device::adb::DEFAULT_BUFFERS) { Vec::new() } else { ordered }
 }
 
 /// "Open last boot's log": the Logcat `spec` of `device` read once from the
@@ -264,11 +264,11 @@ fn part_of(w: Ws, on: &AdbHost) -> View {
     if !matches!(found, Some(Ok(_))) && saved.is_empty() {
         // No server and nothing saved: the part says why only once adb was looked for.
         return match found {
-            Some(Err(e)) => view().child(crate::picker_ui::head(title)).child(line(e, theme().hint(), "pk-android-none")),
+            Some(Err(e)) => view().child(crate::files::picker::head(title)).child(line(e, theme().hint(), "pk-android-none")),
             _ => view(),
         };
     }
-    let mut v = view().test_id(&tid).child(crate::picker_ui::head(title));
+    let mut v = view().test_id(&tid).child(crate::files::picker::head(title));
     if let Some(Err(e)) = &found {
         v = v.child(line(e.clone(), theme().hint(), "pk-android-none"));
     } else if list.is_empty() {
@@ -329,7 +329,7 @@ fn kernel_tick(w: Ws, serial: &str) -> View {
         .px_1p5()
         .py_1()
         .label("Read the kernel buffer")
-        .tooltip(crate::overlay_kit::tip("Read the kernel buffer too: many phones keep none"))
+        .tooltip(crate::kit::overlay::tip("Read the kernel buffer too: many phones keep none"))
         .test_id(&id)
         .on_press(run_of(&flip))
         .child(dynamic({
@@ -390,11 +390,11 @@ fn row(w: Ws, f: Found, saved: &[Device], on: &AdbHost) -> View {
     let (f3, s3) = (f.clone(), serial.clone());
     let can_press = ready || matches!(f.state, DeviceState::Unauthorized);
     let follow = dynamic(move || {
-        let why = adv.blocked(&crate::device::adb::parse_packages(&app.get()));
+        let why = adv.blocked(&log_core::device::adb::parse_packages(&app.get()));
         let (f4, press_why, id, on) = (f3.clone(), why.clone(), format!("pk-android-follow-{s3}"), on.clone());
         let mut v = view().opacity(if why.is_none() && can_press { 1.0 } else { alpha::DIM });
         if let Some(why) = why {
-            v = v.label(why.clone()).tooltip(crate::overlay_kit::tip(why)).test_id(&format!("{id}-greyed"));
+            v = v.label(why.clone()).tooltip(crate::kit::overlay::tip(why)).test_id(&format!("{id}-greyed"));
         }
         v.child(crate::devices::tab::button(
             "Follow logcat",

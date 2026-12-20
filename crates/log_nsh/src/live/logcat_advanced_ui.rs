@@ -13,16 +13,16 @@
 
 use nsh_icon_lucide::Lucide;
 #[cfg(test)]
-use crate::device::{Follow, LogcatSpec};
+use log_core::device::{Follow, LogcatSpec};
 use crate::kit::*;
 use nsh_base::{collapsible, theme};
-use crate::state::*;
+use crate::ws::*;
 use log_core::adb::advanced::{LogcatAdvanced, LogcatLayout, LogcatShape, LogcatTime, unsupported_message, unsupported_words};
 use log_core::remote::PresetFields;
 use log_core::remote::command::check_advanced;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use std::rc::Rc;
 
 /// The width of the Process id field: a pid has at most ten digits.
@@ -178,7 +178,7 @@ pub struct Reads {
 impl Reads {
     /// `device`, with the Android release it told when it connected.
     pub fn of(w: Ws, device: &str) -> Reads {
-        let info = w.dev.get(device).and_then(|d| crate::device::remote().adb_info(&d)).unwrap_or_default();
+        let info = w.dev.get(device).and_then(|d| log_core::device::remote().adb_info(&d)).unwrap_or_default();
         Reads { device: device.to_string(), android: info.android }
     }
 }
@@ -200,7 +200,7 @@ fn unsupported(reads: &Reads, probe: LogcatAdvanced) -> Option<String> {
 fn grey(v: View, why: Option<String>, id: &str) -> View {
     match why {
         None => v,
-        Some(why) => v.opacity(alpha::DISABLED).label(why.clone()).tooltip(crate::overlay_kit::tip(why)).test_id(&format!("{id}-greyed")),
+        Some(why) => v.opacity(alpha::DISABLED).label(why.clone()).tooltip(crate::kit::overlay::tip(why)).test_id(&format!("{id}-greyed")),
     }
 }
 

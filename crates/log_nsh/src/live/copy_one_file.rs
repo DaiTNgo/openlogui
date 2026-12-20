@@ -19,11 +19,11 @@
 //! Without a companion, or with one that does not match, the file opens as
 //! one plain file.
 
-use crate::cmd_ctx::{Ctx, NO_LOG};
-use crate::palette_ui::Command;
-use crate::saved::{SpaceEntry, SpaceKind};
-use crate::space::Space;
-use crate::state::*;
+use crate::palette::ctx::{Ctx, NO_LOG};
+use crate::palette::Command;
+use crate::spaces::entry::{SpaceEntry, SpaceKind};
+use crate::spaces::timeline::Space;
+use crate::ws::*;
 use log_core::row_set::RowSet;
 use log_core::scope::Scope;
 use nsh_core::prelude::*;
@@ -310,8 +310,8 @@ pub fn copy_as_one_file(w: Ws, id: u64) {
         return;
     }
     // Only the lines its Scope keeps are written, and the copy opens with that Scope.
-    let scope = crate::scope_ui::scope_of(w, id);
-    let dir = crate::picker::cache_dir().join(COPIES);
+    let scope = crate::filter::scope::scope_of(w, id);
+    let dir = crate::files::paths::cache_dir().join(COPIES);
     let stem = copy_stem(&name, &chrono::Local::now().format("%Y%m%d-%H%M%S").to_string());
     let done = Arc::new(AtomicU64::new(0));
     let counted = done.clone();
@@ -345,7 +345,7 @@ pub fn copy_as_one_file(w: Ws, id: u64) {
                 }
                 Ok(Ok(copied)) => {
                     let left_out = held.saturating_sub(copied.rows);
-                    let mut said = format!("Copied {} lines of {name} to {}", copied.rows, crate::picker::tilde(&copied.log));
+                    let mut said = format!("Copied {} lines of {name} to {}", copied.rows, crate::files::paths::tilde(&copied.log));
                     if left_out > 0 {
                         said += &format!(" · {} held outside its Scope left out", crate::kit::plural(left_out, "line"));
                     }
@@ -360,7 +360,7 @@ pub fn copy_as_one_file(w: Ws, id: u64) {
                         let mut spaces = w.spaces.get_untracked();
                         let Some((new_id, reread)) = adopt_scope(&mut spaces, &log, &scope) else { continue };
                         w.spaces.set(spaces);
-                        crate::saved::schedule_save(w);
+                        crate::spaces::entry::schedule_save(w);
                         if reread {
                             w.load_planned(new_id, false, std::rc::Rc::new(|e: &SpaceEntry| Some(e.clone())));
                         }
@@ -554,7 +554,7 @@ mod tests {
 
     #[test]
     fn the_copys_log_space_takes_the_scope_of_the_one_it_came_from() {
-        use crate::saved::{SourceSpec, ViewState};
+        use crate::spaces::entry::{SourceSpec, ViewState};
         let entry = |id: u64, path: &str| {
             let mut e = SpaceEntry::new(id, format!("s{id}"), SpaceKind::Static, ViewState::default());
             e.sources = vec![SourceSpec::of_path(Path::new(path))];

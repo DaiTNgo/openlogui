@@ -5,15 +5,15 @@
 
 use nsh_icon_lucide::Lucide;
 use super::logcat_advanced_ui::{self as adv_ui, AdvState, Reads};
-use crate::device::{Follow, LogcatSpec};
+use log_core::device::{Follow, LogcatSpec};
 use crate::kit::*;
 use nsh_base::theme;
-use crate::picker_ui::go_button;
-use crate::saved::SourceSpec;
-use crate::state::*;
+use crate::files::picker::go_button;
+use crate::spaces::entry::SourceSpec;
+use crate::ws::*;
 use log_core::adb::advanced::LogcatAdvanced;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 
 const CARD_W: f32 = 520.0; // token-ok: the same width as Edit Remote File's card
 const CARD_PAD: f32 = 18.0; // token-ok: the card's own padding, as Edit Remote File's
@@ -52,7 +52,7 @@ impl Default for LogcatEdit {
 
 /// The buffers shown ticked for `spec` (none chosen: the defaults).
 fn ticked(buffers: &[String]) -> Vec<String> {
-    if buffers.is_empty() { crate::device::adb::DEFAULT_BUFFERS.iter().map(|s| s.to_string()).collect() } else { buffers.to_vec() }
+    if buffers.is_empty() { log_core::device::adb::DEFAULT_BUFFERS.iter().map(|s| s.to_string()).collect() } else { buffers.to_vec() }
 }
 
 /// What is typed, as a Logcat: buffers in their usual order (the defaults kept as none),
@@ -61,7 +61,7 @@ pub fn spec_of(buffers: &[String], app: &str, advanced: LogcatAdvanced) -> Logca
     use crate::devices::adb_tab::BUFFERS;
     let ordered: Vec<String> = BUFFERS.iter().filter(|b| buffers.iter().any(|x| x == *b)).map(|s| s.to_string()).collect();
     let defaults = ticked(&[]);
-    LogcatSpec { buffers: if ordered == defaults { Vec::new() } else { ordered }, packages: crate::device::adb::parse_packages(app), advanced }
+    LogcatSpec { buffers: if ordered == defaults { Vec::new() } else { ordered }, packages: log_core::device::adb::parse_packages(app), advanced }
 }
 
 /// Edit… on the Logcat `ix` of the Live Log Space `id`.
@@ -70,7 +70,7 @@ pub fn edit(w: Ws, id: u64, ix: usize) {
     let Follow::Logcat(was) = what else { return };
     let e = w.live.logcat_edit;
     e.buffers.set(ticked(&was.buffers));
-    e.app.set(crate::device::adb::packages_text(&was.packages));
+    e.app.set(log_core::device::adb::packages_text(&was.packages));
     // The Advanced… part shows what the Logcat reads with; unfolded when that is not the defaults.
     e.adv.load(&was.advanced);
     e.adv.open.set(!was.advanced.is_default());
@@ -100,7 +100,7 @@ fn save(w: Ws) {
     w.root.run(|| {
         spawn(async move {
             let spec = new.clone();
-            let r = blocking(move || crate::device::remote().logcat_replace(&d, &spec, window)).await.unwrap_or_else(|e| Err(e.to_string()));
+            let r = blocking(move || log_core::device::remote().logcat_replace(&d, &spec, window)).await.unwrap_or_else(|e| Err(e.to_string()));
             match r.and_then(|cmd| apply(w, &ed, new, cmd)) {
                 Ok(()) => e.editing.set(None),
                 Err(why) => e.error.set(Some(why)),
@@ -217,8 +217,8 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .on_press(|| {})
             .child(ui("Edit Logcat").text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
             .child(mono(ed.was.name(&ed.device)).truncate().text_xs().text_color(theme().faint()).test_id("logcat-edit-was"))
-            .child(crate::picker_ui::orow("Buffers", ticks))
-            .child(crate::picker_ui::orow("App", app))
+            .child(crate::files::picker::orow("Buffers", ticks))
+            .child(crate::files::picker::orow("App", app))
             .child(advanced)
             .child(foot)
             .child(

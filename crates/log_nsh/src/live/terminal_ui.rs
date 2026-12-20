@@ -16,12 +16,12 @@ use nsh_icon_lucide::Lucide;
 use super::terminal as logic;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::state::*;
+use crate::ws::*;
 use log_core::terminal::keys::SshTarget;
 use log_core::terminal::{DisplayCursor, Phase, TerminalState};
 use nsh_base::{Terminal, TerminalApi, TerminalEvent, TerminalProps};
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
@@ -202,7 +202,7 @@ pub fn amber(alert: bool, blink_on: bool, reduce_motion: bool) -> bool {
 /// program waits for input the button blinks, or stays amber with Reduce
 /// Motion. Looked at often only while a command runs.
 pub fn install(w: Ws) {
-    use crate::palette_ui::Command;
+    use crate::palette::Command;
     let t = w.live.terminal;
     // The user's own: MCP neither lists nor runs them (`mcp::cmds`, task 5.3). ⌃` itself is `terminal.toggle`.
     w.palette.add(Command { log_only: true, ..Command::window("log_terminal.toggle", "Terminal", "Show / Hide the Log Terminal", toggle) });
@@ -361,7 +361,7 @@ fn body(w: Ws) -> View {
         }
         // Stop: ⌃C, and the program is killed if it stays (vim and other full-screen programs do not leave on ⌃C).
         if running {
-            row = row.child(crate::term_input::stop_button("log-terminal-stop", move || logic::stop(w)));
+            row = row.child(crate::terminal::input::stop_button("log-terminal-stop", move || logic::stop(w)));
         }
         v = v.child(row);
     }
@@ -389,7 +389,7 @@ fn ssh_chip(w: Ws, target: SshTarget) -> View {
                 .border_1()
                 .border_color(theme().primary_border())
                 .bg(theme().primary_soft())
-                .tooltip(crate::overlay_kit::tip("An SSH Device reads files with history, reconnects, and has its own Terminal"))
+                .tooltip(crate::kit::overlay::tip("An SSH Device reads files with history, reconnects, and has its own Terminal"))
                 .test_id("log-terminal-ssh-hint")
                 .on_press(move || logic::save_ssh(w))
                 .child(ui(format!("Save {host} as an SSH Device")).text_xs().text_color(theme().primary_text())),

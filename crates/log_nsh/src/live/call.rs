@@ -17,7 +17,7 @@
 //! when nothing came at all: a Remote File polls every half second).
 
 use super::{BUSY, lock, reads_now, settle_reads, shared};
-use crate::state::*;
+use crate::ws::*;
 use nsh_core::prelude::*;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -48,7 +48,7 @@ pub(super) fn forget(id: u64) {
 }
 
 /// The Agent Tab of View `view`, if it is open.
-fn agent_tab(w: Ws, view: ViewId) -> Option<crate::saved::TabRef> {
+fn agent_tab(w: Ws, view: ViewId) -> Option<crate::spaces::entry::TabRef> {
     w.tabs.with_untracked(|v| v.iter().find(|t| !t.is_user() && t.view == view).copied())
 }
 
@@ -82,7 +82,7 @@ pub fn end(w: Ws, view: ViewId) {
     });
     settle_reads(w);
     // A Static one, or a Live one Paused already: it counts in the budget now.
-    crate::warm::check_soon(w);
+    crate::spaces::warm::check_soon(w);
 }
 
 /// Whether Agent Tab `view`, called since `since` ([`begin`]), caught up:
