@@ -3,6 +3,7 @@
 //! group's own window.
 
 use crate::colors;
+use crate::tokens::AppTheme;
 use super::dnd::{DropKind, bottom_touch, drag_left, drag_over, drop_group, drop_lift, edge_bands_but, lift, no_split_cols, splitter};
 use super::layout::*;
 use super::*;
@@ -40,7 +41,7 @@ fn list_label(w: Ws, n: u32, open: bool, lit: impl Fn() -> bool + Copy + 'static
                 .px_1()
                 .rounded_sm()
                 .border_1()
-                .border_color(theme().color("primary-border").unwrap())
+                .border_color(theme().primary_border())
                 .text_xs()
                 .label("List name")
                 .drag_value(DragValue::new(NoDrag))
@@ -546,9 +547,9 @@ fn terminal_note(w: Ws) -> View {
         .ml_1p5()
         .label("Lines a command causes show in this Log Space, in the view above")
         .test_id("term-note")
-        .child(ui("Lines it causes in").text_xs().text_color(theme().color("faint").unwrap()))
-        .child(ui(move || SharedString::from(w.space_name())).truncate().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().color("fg-2").unwrap()))
-        .child(ui("show in the view above").truncate().text_xs().text_color(theme().color("faint").unwrap()))
+        .child(ui("Lines it causes in").text_xs().text_color(theme().faint()))
+        .child(ui(move || SharedString::from(w.space_name())).truncate().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().fg_2()))
+        .child(ui("show in the view above").truncate().text_xs().text_color(theme().faint()))
 }
 
 /// The first size of a part's own window: one of a kind, room for a
@@ -579,7 +580,7 @@ pub fn bottom_view(w: Ws) -> impl IntoElement {
             .flex_none()
             .relative()
             .h(move || px(w.bottom.layout.with(|l| l.bottom_h)))
-            .bg(move || if split.get() { theme().color("well").unwrap() } else { theme().background })
+            .bg(move || if split.get() { theme().well() } else { theme().background })
             .p(move || px(if split.get() { GAP } else { 0.0 }))
             .border_t(px(1.0))
             .border_color(theme().border)
@@ -782,7 +783,7 @@ pub fn windows(w: Ws) -> impl IntoElement {
                                 return v.child(head(w, k)).child(body(w, k));
                             }
                             v.child(when(move || present(w, k), move || view().flex_1().min_h(px(0.0)).child(head(w, k)).child(body(w, k))))
-                                .child(when(move || !present(w, k), move || ui(absent_text(k)).p_4().text_color(theme().color("faint").unwrap()).test_id(&format!("window-{}-none", id_of(k)))))
+                                .child(when(move || !present(w, k), move || ui(absent_text(k)).p_4().text_color(theme().faint()).test_id(&format!("window-{}-none", id_of(k)))))
                         })
                     }))
                 }),

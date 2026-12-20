@@ -2,7 +2,7 @@
 //! phase 3 of the theme migration).
 //!
 //! Not a store and not a token layer: every color is `nsh_base::theme()` (a shadcn field) or
-//! `theme().color(..).unwrap()`; these only mix two of them with nsh's own `Hsla::blend`, one half at a time
+//! a typed `AppTheme` method (`theme().syn_key()`); these only mix two of them with nsh's own `Hsla::blend`, one half at a time
 //! (the light halves together, the dark halves together), so the result flips light/dark natively
 //! like a token does and the pixels are the same as the `u32` versions. Engine thread only: they
 //! read `theme()` (reactive).

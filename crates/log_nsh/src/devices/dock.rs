@@ -19,6 +19,7 @@ use nsh_core::element::{ElementRef, input, overlay};
 use nsh_core::overlay::{Align, Placement};
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 
 /// Icons of the connection kinds (16×16, stroked); SSH is the dock's own.
 pub(crate) mod kic {
@@ -41,8 +42,8 @@ pub fn kind_icon(k: Kind) -> &'static str {
 
 pub fn dot_color(c: Conn) -> AdaptiveColor {
     match c {
-        Conn::On => theme().color("ok-dot").unwrap(),
-        Conn::Lost => theme().color("warn-dot").unwrap(),
+        Conn::On => theme().ok_dot(),
+        Conn::Lost => theme().warn_dot(),
         Conn::Connecting => theme().ring,
         Conn::Off => theme().input,
     }
@@ -74,7 +75,7 @@ pub fn panel(w: Ws) -> View {
             .test_id(id)
     };
     let q = dev.q;
-    let filter = view().flex_none().flex_row().items_center().gap_1p5().px_2().pt_2().pb_1().child(icon(ic::SEARCH, size::ICON_SM).text_color(theme().color("faint").unwrap())).child(field("dev-filter", "Filter: name, address, kind or tag", q));
+    let filter = view().flex_none().flex_row().items_center().gap_1p5().px_2().pt_2().pb_1().child(icon(ic::SEARCH, size::ICON_SM).text_color(theme().faint())).child(field("dev-filter", "Filter: name, address, kind or tag", q));
 
     // Built again only when the Devices or the filter change: a row stays
     // the same view while its tab opens or connects, so a double click on it
@@ -97,7 +98,7 @@ pub fn panel(w: Ws) -> View {
                     .child(ui(label).text_color(theme().primary))
             };
             return v
-                .child(text("No Devices yet").font_family(sans()).text_xs().text_color(theme().color("faint").unwrap()).px_3p5().pt_2p5().pb_1p5())
+                .child(text("No Devices yet").font_family(sans()).text_xs().text_color(theme().faint()).px_3p5().pt_2p5().pb_1p5())
                 .child(btn("Import from ~/.ssh/config…", "dev-import", Box::new(move || super::import_ssh_config(w))))
                 .child(btn("Add Device…", "dev-add", Box::new(move || super::add_device(w))));
         }
@@ -141,7 +142,7 @@ pub fn add_menu(w: Ws, anchor: ElementRef) -> View {
                         .px_2()
                         .rounded_md()
                         .border_1()
-                        .border_color(theme().color("primary-border").unwrap())
+                        .border_color(theme().primary_border())
                         .bg(theme().background)
                         .font_family(crate::kit::mono_family())
                         .text_xs()
@@ -157,7 +158,7 @@ pub fn add_menu(w: Ws, anchor: ElementRef) -> View {
                 text("Opens the Device with that address, saving it when it is new.")
                     .font_family(sans())
                     .text_xs()
-                    .text_color(theme().color("hint").unwrap()),
+                    .text_color(theme().hint()),
             );
         overlay()
             .anchor(&anchor)
@@ -180,8 +181,8 @@ pub fn add_menu(w: Ws, anchor: ElementRef) -> View {
                     open_menu.set(false);
                     go();
                 })
-                .child(view().flex_1().child(ui(label).text_color(theme().foreground)).child(ui(hint).text_xs().text_color(theme().color("faint").unwrap())))
-                .child(mono(key).text_xs().text_color(theme().color("faint").unwrap()))
+                .child(view().flex_1().child(ui(label).text_color(theme().foreground)).child(ui(hint).text_xs().text_color(theme().faint())))
+                .child(mono(key).text_xs().text_color(theme().faint()))
         };
         let card = view()
             .w(px(MENU_CARD_W))
@@ -241,10 +242,10 @@ fn row(w: Ws, d: Device) -> View {
             .gap_1p5()
             .pl_2p5()
             .pr_2p5()
-            .bg(if on { theme().color("primary-row").unwrap() } else { theme().sidebar })
+            .bg(if on { theme().primary_row() } else { theme().sidebar })
             .border_l_1()
             .border_color(if on { theme().primary } else { theme().sidebar })
-            .hover_row(on, theme().color("primary-row").unwrap())
+            .hover_row(on, theme().primary_row())
             .label(format!("{tip}\nClick: Settings · Double-click: connect"))
             .child(
                 view()
@@ -256,7 +257,7 @@ fn row(w: Ws, d: Device) -> View {
                     .child(view().absolute().right(px(-2.0)).bottom(px(-1.0)).w(px(size::DOT)).h(px(size::DOT)).rounded_full().border_1().border_color(theme().sidebar).bg(dot_color(conn)).test_id(&format!("dev-dot-{}", d.name))), // token-ok: negative offset
             )
             .child(ui(d.name.clone()).flex_1().min_w(px(0.0)).truncate().text_color(if on { theme().primary } else { theme().foreground }))
-            .child(text(d.short()).max_w(percentage(0.5)).truncate().font_family(sans()).text_xs().whitespace_nowrap().text_color(theme().color("faint").unwrap()));
+            .child(text(d.short()).max_w(percentage(0.5)).truncate().font_family(sans()).text_xs().whitespace_nowrap().text_color(theme().faint()));
         if fresh { row.test_id("dev-just-added") } else { row }
     });
     let (m, asking) = (name.clone(), name.clone());

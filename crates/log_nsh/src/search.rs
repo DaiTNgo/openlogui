@@ -32,6 +32,7 @@ use log_core::search_color::{CURRENT_MATCH_OPACITY, MATCH_OPACITY, phrase_hues, 
 use log_core::search_expr::{self, Matcher};
 use nsh_core::element::ElementRef;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use regex::{Regex, RegexBuilder};
 use std::cell::RefCell;
 use std::ops::Range;
@@ -712,7 +713,7 @@ pub fn painted_pieces(p: &Palette, s: &str, size: f32, syn: &[Span], hl: Option<
     pieces_of(s, PIECE)
         .into_iter()
         .map(|r| {
-            let t = render_layers(s, mono("").text_color(theme().color("syn-text").unwrap()), r.clone(), &[syn, &hits, &found, marks], &mut paint).text_size(px(size));
+            let t = render_layers(s, mono("").text_color(theme().syn_text()), r.clone(), &[syn, &hits, &found, marks], &mut paint).text_size(px(size));
             (r, t)
         })
         .collect()

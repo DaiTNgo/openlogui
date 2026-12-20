@@ -20,6 +20,7 @@ use crate::duration_fmt::format_duration;
 use crate::kit::*;
 use crate::state::*;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -151,7 +152,7 @@ pub fn gap_mark(label: String, n: usize) -> View {
         .right(px(0.0))
         .top(px(0.0))
         .h(px(1.0))
-        .bg(theme().color("track-off").unwrap())
+        .bg(theme().track_off())
         .label(format!("{label} since the line before"))
         .test_id(&format!("gap-{}", n + 1))
         .child(
@@ -161,7 +162,7 @@ pub fn gap_mark(label: String, n: usize) -> View {
                 .top(px(0.0))
                 .px_1()
                 .bg(theme().background)
-                .child(text(label).font_family(sans()).text_xs().line_height(px(font::TEXT_XS)).text_color(theme().color("faint").unwrap())),
+                .child(text(label).font_family(sans()).text_xs().line_height(px(font::TEXT_XS)).text_color(theme().faint())),
         )
 }
 

@@ -13,6 +13,7 @@ use crate::state::*;
 use log_core::remote::{quick, ssh_config};
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use std::rc::Rc;
 
 /// How many `Host` entries of the config show under Host before "more".
@@ -99,16 +100,16 @@ pub(super) fn host_suggestions(w: Ws, name: &str) -> Option<View> {
                         .label(format!("Fill from Host {}", f.alias))
                         .test_id(&format!("set-host-pick-{}", f.alias))
                         .on_press(move || settings::edit(w, &n2, |d| apply_fill(d, &f2)))
-                        .child(ui(f.alias.clone()).text_xs().text_color(theme().color("fg-2").unwrap())),
+                        .child(ui(f.alias.clone()).text_xs().text_color(theme().fg_2())),
                 );
             }
             if matching.len() > SUGGESTED {
-                chips = chips.child(ui(format!("{} more: type to narrow", matching.len() - SUGGESTED)).text_xs().text_color(theme().color("hint").unwrap()));
+                chips = chips.child(ui(format!("{} more: type to narrow", matching.len() - SUGGESTED)).text_xs().text_color(theme().hint()));
             }
             col = col.child(chips);
         }
         if let Some(alias) = &d.imported {
-            col = col.child(text(format!("Filled from Host {alias} of ~/.ssh/config")).font_family(sans()).text_xs().text_color(theme().color("hint").unwrap()).test_id("set-host-source"));
+            col = col.child(text(format!("Filled from Host {alias} of ~/.ssh/config")).font_family(sans()).text_xs().text_color(theme().hint()).test_id("set-host-source"));
         }
         col
     })))

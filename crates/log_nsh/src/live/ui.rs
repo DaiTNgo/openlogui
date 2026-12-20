@@ -14,6 +14,7 @@ use crate::os_words::shown_device_here;
 use crate::state::*;
 use nsh_core::element::desktop::{popup_menu, MenuItem};
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 
 const PAUSE: &str = "M5.5 3.5v9 M10.5 3.5v9";
 const PLAY: &str = "M5 3.5l7.5 4.5-7.5 4.5z";
@@ -86,16 +87,16 @@ fn paused_of(w: Ws) -> Memo<Option<bool>> {
 fn strip(text_: String, glyph: &'static str, amber: bool, id: &str, acts: Vec<View>) -> View {
     let (bg, bc, fg, ic) = if amber {
         (
-            theme().color("warn-soft").unwrap(),
-            theme().color("warn-edge").unwrap(),
-            theme().color("warn-text").unwrap(),
-            theme().color("warn-dot").unwrap(),
+            theme().warn_soft(),
+            theme().warn_edge(),
+            theme().warn_text(),
+            theme().warn_dot(),
         )
     } else {
         (
-            theme().color("primary-wash").unwrap(),
-            theme().color("primary-wash-edge").unwrap(),
-            theme().color("fg-2").unwrap(),
+            theme().primary_wash(),
+            theme().primary_wash_edge(),
+            theme().fg_2(),
             theme().primary,
         )
     };
@@ -139,7 +140,7 @@ fn act(label: impl Into<SharedString>, id: &str, primary: bool, go: impl Fn() + 
         .border_color(if primary {
             theme().primary
         } else {
-            theme().color("sep").unwrap()
+            theme().sep()
         })
         .bg(if primary {
             theme().primary
@@ -406,7 +407,7 @@ pub fn status_chips(w: Ws) -> View {
                 .child(
                     ui(text_)
                         .text_xs()
-                        .text_color(theme().color("fg-2").unwrap())
+                        .text_color(theme().fg_2())
                         .test_id("live-state"),
                 )
         }))
@@ -460,12 +461,12 @@ pub fn follow_chip(w: Ws) -> View {
                 .px_1p5()
                 .py(px(1.0))
                 .rounded_md()
-                .bg(theme().color("ok-soft").unwrap())
+                .bg(theme().ok_soft())
                 .test_id("live-following")
                 .child(
                     ui("Following")
                         .text_xs()
-                        .text_color(theme().color("ok-text").unwrap()),
+                        .text_color(theme().ok_text()),
                 )
         } else {
             row_btn()
@@ -507,12 +508,12 @@ pub fn state_text(info: &Info) -> (String, AdaptiveColor) {
                     .join(", ")
             ),
         };
-        return (text, theme().color("warn-dot").unwrap());
+        return (text, theme().warn_dot());
     }
     if info.paused.is_some() {
         return (
             format!("Paused · {} waiting", grouped(info.waiting)),
-            theme().color("warn-dot").unwrap(),
+            theme().warn_dot(),
         );
     }
     let total = info.files.len();
@@ -523,7 +524,7 @@ pub fn state_text(info: &Info) -> (String, AdaptiveColor) {
             .first()
             .map(|f| f.status.clone())
             .unwrap_or_default();
-        return (s, theme().color("ghost").unwrap());
+        return (s, theme().ghost());
     }
     // The Devices the files are on, as shown (this computer's files are one
     // of them, under its own word: "This Mac"): their names up to two, else how many.
@@ -534,7 +535,7 @@ pub fn state_text(info: &Info) -> (String, AdaptiveColor) {
         .collect();
     (
         crate::live_sources::live_text(&devices, live, total),
-        theme().color("ok-dot").unwrap(),
+        theme().ok_dot(),
     )
 }
 
@@ -975,7 +976,7 @@ pub fn sign_in_overlay(w: Ws) -> impl IntoElement {
                     .left(px(0.0))
                     .right(px(0.0))
                     .bottom(px(0.0))
-                    .bg(theme().color("backdrop").unwrap())
+                    .bg(theme().backdrop())
                     .test_id("live-sign-in-backdrop"),
             )
             .child(card)

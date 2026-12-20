@@ -1,7 +1,7 @@
 //! The design's icons, sizes and the small builders every part of the workspace uses.
 //!
 //! Colors are not here: every color of the UI is an nsh token of the Theme in use, read in nsh's own
-//! syntax: `nsh_base::theme().muted_foreground` for a shadcn name, `theme().color("primary-soft").unwrap()` for the
+//! syntax: `nsh_base::theme().muted_foreground` for a shadcn name, `theme().primary_soft()` for the
 //! app's own. Each is an `AdaptiveColor` that goes straight into `.bg(..)`, `.text_color(..)` and
 //! `.border_color(..)` and flips light/dark natively (engine thread only; code that runs off it
 //! takes a `tokens::Palette` as a value, and a CSS string like the scroll bars' thumb is made from one). Colors carry meaning: red is for errors only, amber for
@@ -17,6 +17,7 @@ use nsh_base::theme;
 use crate::tokens;
 use nsh_core::element::{ImageSrc, svg};
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use std::rc::Rc;
 
 /// Icon paths of the design (16×16 viewBox, stroked).
@@ -333,7 +334,7 @@ pub(crate) fn no_ground() -> AdaptiveColor {
 
 /// `ACCENT_SOFT` when `on`, and [`no_ground`] when off.
 pub(crate) fn soft_ground(on: bool) -> AdaptiveColor {
-    if on { theme().color("primary-soft").unwrap() } else { no_ground() }
+    if on { theme().primary_soft() } else { no_ground() }
 }
 
 // ----- small builders -------------------------------------------------------
@@ -379,7 +380,7 @@ pub(crate) fn section_cap(title: impl IntoReactive<SharedString>) -> Text {
 
 /// A 1 px vertical separator of the bars.
 pub(crate) fn vsep() -> View {
-    view().w(px(1.0)).h(px(size::SEP_H)).mx_1p5().bg(theme().color("sep").unwrap())
+    view().w(px(1.0)).h(px(size::SEP_H)).mx_1p5().bg(theme().sep())
 }
 
 pub(crate) fn spacer() -> View {
@@ -450,7 +451,7 @@ pub(crate) fn switch(on: bool) -> View {
         .w(px(size::SWITCH_W))
         .h(px(size::SWITCH_H))
         .rounded_full()
-        .bg(if on { theme().primary } else { theme().color("track-off").unwrap() })
+        .bg(if on { theme().primary } else { theme().track_off() })
         .relative()
         .child(
             view()
@@ -494,7 +495,7 @@ pub(crate) fn spaced(n: usize) -> String {
 
 /// Text with Syntax Color: stretches of it in the color of their token.
 pub(crate) fn colored(line: &str, size: f32) -> Text {
-    let mut out = mono("").text_size(px(size)).text_color(theme().color("syn-text").unwrap());
+    let mut out = mono("").text_size(px(size)).text_color(theme().syn_text());
     let mut at = 0usize;
     let pal = Palette::now();
     for s in spans_of(line, &pal) {
@@ -693,7 +694,7 @@ fn soft_toggle_base(id: impl AsRef<str>, on: Rc<dyn Fn() -> bool>, press: impl F
         .bg(move || soft_ground(on_bg()))
         .hover(move |s| {
             s.bg(if on_hover() {
-                colors::hovered(theme().color("primary-soft").unwrap())
+                colors::hovered(theme().primary_soft())
             } else {
                 theme().accent
             })
@@ -751,7 +752,7 @@ pub(crate) fn small_bar(top_border: bool) -> View {
 /// preserves selection tint. Never varies font weight by `selected` (ticket 25).
 #[allow(dead_code)]
 pub(crate) fn list_row(selected: bool) -> View {
-    let hover = if selected { colors::hovered(theme().color("primary-soft").unwrap()) } else { theme().accent };
+    let hover = if selected { colors::hovered(theme().primary_soft()) } else { theme().accent };
     view()
         .h(px(size::ROW_H))
         .flex_none()
@@ -780,7 +781,7 @@ pub(crate) fn list_row_on(selected: impl Fn() -> bool + 'static) -> View {
         .bg(move || soft_ground(sel_bg()))
         .hover(move |s| {
             s.bg(if sel_hover() {
-                colors::hovered(theme().color("primary-soft").unwrap())
+                colors::hovered(theme().primary_soft())
             } else {
                 theme().accent
             })
@@ -803,8 +804,8 @@ pub(crate) fn action_btn_state(
             theme().primary,
             theme().primary,
             theme().background,
-            theme().color("primary-hover").unwrap(),
-            theme().color("primary-hover").unwrap(),
+            theme().primary_hover(),
+            theme().primary_hover(),
         )
     } else {
         (
@@ -945,7 +946,7 @@ pub(crate) fn dialog_surface(width: f32) -> View {
         .w(px(width))
         .rounded_lg()
         .border_1()
-        .border_color(theme().color("sep").unwrap())
+        .border_color(theme().sep())
         .bg(theme().background)
 }
 

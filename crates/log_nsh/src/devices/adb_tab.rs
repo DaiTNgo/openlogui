@@ -11,6 +11,7 @@ use crate::tokens;
 use crate::state::*;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 
 /// The buffers a Logcat can read, in the order shown.
 pub const BUFFERS: [&str; 6] = ["main", "system", "crash", "events", "radio", "kernel"];
@@ -95,7 +96,7 @@ pub fn app_field(value: Signal<String>, apps: Signal<Vec<String>>, id: &'static 
                         value.set(now.clone());
                         changed(now);
                     })
-                    .child(mono(app).text_xs().text_color(theme().color("fg-2").unwrap())),
+                    .child(mono(app).text_xs().text_color(theme().fg_2())),
             );
         }
         chips

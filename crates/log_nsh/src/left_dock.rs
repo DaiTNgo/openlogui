@@ -21,6 +21,7 @@ use crate::kit::*;
 use crate::start::tip;
 use crate::state::*;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use nsh_core::{DragEvent, DragValue};
 
 /// Payload carried when dragging a Log Space row in the sidebar (`nsh 0.10.0`).
@@ -109,7 +110,7 @@ fn more(w: Ws, key: (u64, Option<usize>), t: Target, dot_id: Option<String>) -> 
         if hover.get() != Some(key) {
             let mut v = view().w(px(size::BTN_XS)).h(px(size::BTN_XS)).flex_none().mr_1().items_center().justify_center();
             if let Some(id) = &dot_id {
-                v = v.child(view().test_id(id).child(dot(theme().color("ok-dot").unwrap(), size::DOT)));
+                v = v.child(view().test_id(id).child(dot(theme().ok_dot(), size::DOT)));
             }
             return v;
         }
@@ -117,7 +118,7 @@ fn more(w: Ws, key: (u64, Option<usize>), t: Target, dot_id: Option<String>) -> 
             .label("Log Space actions")
             .test_id(&format!("row-more-{}-{}", key.0, key.1.map_or("space".to_string(), |i| i.to_string())))
             .on_press(move || w.popup_actions(t))
-            .child(more_dots(size::ICON).text_color(theme().color("fg-2").unwrap()))
+            .child(more_dots(size::ICON).text_color(theme().fg_2()))
     })
 }
 
@@ -127,7 +128,7 @@ fn more(w: Ws, key: (u64, Option<usize>), t: Target, dot_id: Option<String>) -> 
 fn row_ground(row: View, on: bool) -> View {
     let row = row.mx_1().rounded_md();
     if on {
-        row.bg(theme().color("primary-soft").unwrap())
+        row.bg(theme().primary_soft())
     } else {
         row.hover_bg()
     }
@@ -275,7 +276,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
     let v = view().py_1().test_id("sidebar");
     let (rows, shown) = match tree {
         Tree::Empty(msg) => {
-            return v.child(text(msg).font_family(sans()).text_xs().line_height(px(NOTE_LINE_H)).text_color(theme().color("faint").unwrap()).px_3p5().pt_2p5().test_id("spaces-empty"));
+            return v.child(text(msg).font_family(sans()).text_xs().line_height(px(NOTE_LINE_H)).text_color(theme().faint()).px_3p5().pt_2p5().test_id("spaces-empty"));
         }
         Tree::Rows(rows, shown) => (rows, shown),
     };
@@ -445,7 +446,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                             .label("Most lines of this file do not match the Log Space's Log Format")
                             .tooltip(tip("Most lines of this file do not match the Log Space's Log Format".to_string()))
                             .test_id(&format!("mismatch-{id}-{i}"))
-                            .child(ui("⚠").text_xs().text_color(theme().color("warn-text").unwrap())),
+                            .child(ui("⚠").text_xs().text_color(theme().warn_text())),
                     )
                 } else {
                     file_row
@@ -489,7 +490,7 @@ fn arrival_flag(id: u64, i: Option<usize>) -> View {
         .label("Arrival time")
         .tooltip(tip(ARRIVAL_TIP.to_string()))
         .test_id(&test_id)
-        .child(ui("Arrival time").text_xs().text_color(theme().color("faint").unwrap()).italic())
+        .child(ui("Arrival time").text_xs().text_color(theme().faint()).italic())
 }
 
 /// The mark of a Log Space an agent made, its name in the tooltip.
@@ -501,7 +502,7 @@ fn agent_mark(id: u64, agent: &str) -> View {
         .label(says.clone())
         .tooltip(tip(says))
         .test_id(&format!("space-{id}-agent"))
-        .child(icon(ic::AGENT, size::ICON_XS).text_color(theme().color("faint").unwrap()))
+        .child(icon(ic::AGENT, size::ICON_XS).text_color(theme().faint()))
 }
 
 /// Marks the Log Space `id` made by the agent `agent` (None: the user; kept
@@ -539,8 +540,8 @@ fn id_utf16(id: u64, file: Option<usize>) -> String {
 fn row_of(glyph: &'static str, name: String, sub: String, on: bool, missing: Option<String>, utf16: Option<String>) -> View {
     let sub = match (missing, utf16) {
         (Some(tid), _) => ui("Missing").flex_1().truncate().text_xs().text_color(theme().destructive).test_id(&tid),
-        (None, Some(tid)) => ui(log_core::index::encoding::UTF16_NOTICE).flex_1().truncate().text_xs().text_color(theme().color("warn-text").unwrap()).test_id(&tid),
-        (None, None) => ui(sub).flex_1().truncate().text_xs().text_color(theme().color("ghost").unwrap()),
+        (None, Some(tid)) => ui(log_core::index::encoding::UTF16_NOTICE).flex_1().truncate().text_xs().text_color(theme().warn_text()).test_id(&tid),
+        (None, None) => ui(sub).flex_1().truncate().text_xs().text_color(theme().ghost()),
     };
     view()
         .h(px(size::ROW_H))
@@ -567,13 +568,13 @@ pub fn left_dock(w: Ws) -> View {
     let head = move || {
         // The ▾: its menu floats under it, over the panel.
         let more = element_ref();
-        view().flex_none().px_2().pt_2().pb_1p5().border_b(px(1.0)).border_color(theme().color("line-soft").unwrap()).child(
+        view().flex_none().px_2().pt_2().pb_1p5().border_b(px(1.0)).border_color(theme().line_soft()).child(
         view()
             .h(px(size::SMALL_BAR_H))
             .flex_row()
             .rounded_md()
             .border_1()
-            .border_color(theme().color("primary-border").unwrap())
+            .border_color(theme().primary_border())
             .bg(theme().background)
             .overflow_hidden()
             .child(
@@ -592,7 +593,7 @@ pub fn left_dock(w: Ws) -> View {
                     .child(ui("+").text_sm().text_color(theme().primary))
                     .child(ui(move || SharedString::from(if devices() { "Add Device" } else { "Open Files…" })).text_color(theme().primary).font_weight(FontWeight::MEDIUM))
                     .child(spacer())
-                    .child(mono(move || SharedString::from(if devices() { String::new() } else { crate::palette_ui::key_label("mod+o") })).text_xs().text_color(theme().color("faint").unwrap())),
+                    .child(mono(move || SharedString::from(if devices() { String::new() } else { crate::palette_ui::key_label("mod+o") })).text_xs().text_color(theme().faint())),
             )
             // ▾ only on the Devices dock (Add Device, Import, Quick Connect): Open
             // Files has every way to open in its own dialog.
@@ -604,8 +605,8 @@ pub fn left_dock(w: Ws) -> View {
                     .border_l(px(1.0))
                     .border_color(theme().border)
                     .cursor_pointer()
-                    .bg(move || if open_menu.get() { theme().color("primary-soft").unwrap() } else { no_ground().into() })
-                    .hover(move |s| s.bg(move || if open_menu.get() { colors::hovered(theme().color("primary-soft").unwrap()) } else { theme().accent }))
+                    .bg(move || if open_menu.get() { theme().primary_soft() } else { no_ground().into() })
+                    .hover(move |s| s.bg(move || if open_menu.get() { colors::hovered(theme().primary_soft()) } else { theme().accent }))
                     .label("More ways to open logs")
                     .element_ref(&more)
                     .test_id("open-more")

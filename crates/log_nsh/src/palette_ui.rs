@@ -32,6 +32,7 @@ use log_core::keymap::{self, Keymap};
 use nsh_core::element::input;
 use nsh_core::keymap::{Keystroke, When};
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use std::rc::Rc;
 
 /// The most commands "Recently used" lists.
@@ -905,7 +906,7 @@ fn name_text(name: &str, cut: usize, mask: &[bool]) -> Text {
             j += 1;
         }
         let seg: String = chars[i..j].iter().collect();
-        let color = if hit { theme().color("primary-text").unwrap() } else if head { theme().color("hint").unwrap() } else { theme().foreground };
+        let color = if hit { theme().primary_text() } else if head { theme().hint() } else { theme().foreground };
         out = out.child(text(SharedString::from(seg)).text_color(color));
         i = j;
     }
@@ -941,7 +942,7 @@ pub fn palette_overlay(w: Ws) -> impl IntoElement {
             .items_center()
             .pt(px(OVERLAY_TOP))
             .test_id("palette-overlay")
-            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().color("backdrop").unwrap()).test_id("palette-backdrop").on_press(move || close(w)))
+            .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(theme().backdrop()).test_id("palette-backdrop").on_press(move || close(w)))
             .child(dialog(w))
     })
 }
@@ -978,8 +979,8 @@ fn field_bar(w: Ws) -> View {
         .pl_3p5()
         .pr_3()
         .border_b(px(1.0))
-        .border_color(theme().color("line-soft").unwrap())
-        .child(icon(PROMPT, size::ICON).text_color(theme().color("faint").unwrap()))
+        .border_color(theme().line_soft())
+        .child(icon(PROMPT, size::ICON).text_color(theme().faint()))
         .child(
             input()
                 .flex_1()
@@ -996,7 +997,7 @@ fn field_bar(w: Ws) -> View {
                 .element_ref(&p.field)
                 .test_id("pal-input"),
         )
-        .child(ui(scope).text_xs().text_color(theme().color("faint").unwrap()).test_id("pal-scope"))
+        .child(ui(scope).text_xs().text_color(theme().faint()).test_id("pal-scope"))
 }
 
 /// The keys to use, and how many commands and settings are listed.
@@ -1013,7 +1014,7 @@ fn foot(w: Ws) -> View {
         }
         SharedString::from(t)
     };
-    let hint = |k: &'static str, t: &'static str| view().flex_row().gap_1().child(mono(k).text_xs().text_color(theme().color("faint").unwrap())).child(ui(t).text_xs().text_color(theme().color("faint").unwrap()));
+    let hint = |k: &'static str, t: &'static str| view().flex_row().gap_1().child(mono(k).text_xs().text_color(theme().faint())).child(ui(t).text_xs().text_color(theme().faint()));
     view()
         .flex_none()
         .flex_row()
@@ -1022,12 +1023,12 @@ fn foot(w: Ws) -> View {
         .px_3()
         .py_1p5()
         .border_t(px(1.0))
-        .border_color(theme().color("line-soft").unwrap())
+        .border_color(theme().line_soft())
         .child(hint("↑↓", "choose"))
         .child(hint("↵", "run"))
         .child(hint("Esc", "close"))
         .child(spacer())
-        .child(ui(count).text_xs().text_color(theme().color("faint").unwrap()).test_id("pal-count"))
+        .child(ui(count).text_xs().text_color(theme().faint()).test_id("pal-count"))
 }
 
 /// The list: headings, commands and settings for what is typed.
@@ -1043,7 +1044,7 @@ fn list(w: Ws) -> impl IntoElement {
         for r in rows {
             match r {
                 Row::Head(h) => {
-                    v = v.child(view().pt_2().pb_1().px_2p5().child(ui(h.to_uppercase()).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().color("faint").unwrap())));
+                    v = v.child(view().pt_2().pb_1().px_2p5().child(ui(h.to_uppercase()).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().faint())));
                 }
                 Row::Cmd(c, mask) => {
                     v = v.child(cmd_row(w, c, &mask, k == sel));
@@ -1077,8 +1078,8 @@ fn cmd_row(w: Ws, c: Command, mask: &[bool], on_row: bool) -> View {
         .pr_1p5()
         .rounded_md()
         .cursor_pointer()
-        .bg(if on_row { theme().color("primary-row").unwrap() } else { theme().background })
-        .hover(|s| s.bg(if on_row { theme().color("primary-row").unwrap() } else { theme().accent }))
+        .bg(if on_row { theme().primary_row() } else { theme().background })
+        .hover(|s| s.bg(if on_row { theme().primary_row() } else { theme().accent }))
         .label(name.clone())
         .test_id(&format!("pal-{}", c.id.replace('.', "-")))
         .on_press({
@@ -1087,14 +1088,14 @@ fn cmd_row(w: Ws, c: Command, mask: &[bool], on_row: bool) -> View {
         })
         .child(name_text(&name, cut, mask).flex_1().min_w(px(0.0)).truncate());
     if let Some(on) = c.on {
-        row = row.child(if on(w) { tag("On", theme().color("ok-text").unwrap(), theme().color("ok-soft").unwrap()) } else { tag("Off", theme().color("hint").unwrap(), theme().muted) });
+        row = row.child(if on(w) { tag("On", theme().ok_text(), theme().ok_soft()) } else { tag("Off", theme().hint(), theme().muted) });
     }
     if changed {
-        row = row.child(tag("Changed", theme().color("hint").unwrap(), theme().muted));
+        row = row.child(tag("Changed", theme().hint(), theme().muted));
     }
     if !stroke.is_empty() {
         row = row.child(
-            view().px_1p5().py(px(1.0)).rounded_md().border_1().border_color(theme().border).bg(theme().color("ruler").unwrap()).child(mono(key_label(&stroke)).text_xs().text_color(theme().muted_foreground)),
+            view().px_1p5().py(px(1.0)).rounded_md().border_1().border_color(theme().border).bg(theme().ruler()).child(mono(key_label(&stroke)).text_xs().text_color(theme().muted_foreground)),
         );
     }
     // The keyboard button: change the shortcut on Settings' Keymap page, without running the command.
@@ -1110,7 +1111,7 @@ fn cmd_row(w: Ws, c: Command, mask: &[bool], on_row: bool) -> View {
             .label("Change shortcut")
             .test_id(&format!("pal-rebind-{}", c.id.replace('.', "-")))
             .on_press(move || to_settings(w, SettingsJump::Rebind(c.id.clone())))
-            .child(icon(KEYBOARD, size::ICON).text_color(theme().color("hint").unwrap())),
+            .child(icon(KEYBOARD, size::ICON).text_color(theme().hint())),
     )
 }
 
@@ -1129,13 +1130,13 @@ fn set_row(w: Ws, s: Setting, mask: Vec<bool>, on_row: bool) -> View {
         .pr_2p5()
         .rounded_md()
         .cursor_pointer()
-        .bg(if on_row { theme().color("primary-row").unwrap() } else { theme().background })
-        .hover(|st| st.bg(if on_row { theme().color("primary-row").unwrap() } else { theme().accent }))
+        .bg(if on_row { theme().primary_row() } else { theme().background })
+        .hover(|st| st.bg(if on_row { theme().primary_row() } else { theme().accent }))
         .label(name.clone())
         .test_id(&format!("pal-setting-{}", s.key))
         .on_press(move || to_settings(w, SettingsJump::Setting(s.key)))
         .child(name_text(&name, "Settings: ".len(), &m).flex_1().min_w(px(0.0)).truncate())
-        .child(ui(s.page).text_xs().text_color(theme().color("faint").unwrap()))
+        .child(ui(s.page).text_xs().text_color(theme().faint()))
 }
 
 /// No command has what is typed: offer to search the settings for it.
@@ -1146,7 +1147,7 @@ fn no_match(w: Ws, typed: String) -> View {
         .pb_3()
         .px_2p5()
         .gap_2()
-        .child(ui(format!("No command matches “{typed}”.")).text_sm().text_color(theme().color("fg-2").unwrap()))
+        .child(ui(format!("No command matches “{typed}”.")).text_sm().text_color(theme().fg_2()))
         .child(
             view()
                 .cursor_pointer()

@@ -6,6 +6,7 @@ use crate::palette_ui::key_label;
 use crate::state::*;
 use crate::time_delta::{SCAN_NOW, Span, selection_span, selection_span_quick};
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 
 /// The status bar of the tab shown: Settings and a Log Format have only the dock
 /// icons and what the app says; the start page (no tab open) has them and says so, nothing more.
@@ -19,7 +20,7 @@ pub fn status_bar(w: Ws) -> View {
         } else if start.get() {
             docks_bar(w)
                 .child(vsep())
-                .child(view().flex_row().items_center().gap_1p5().ml_1p5().child(dot(theme().color("ghost").unwrap(), size::DOT)).child(ui("No Log Space").text_xs().text_color(theme().muted_foreground)))
+                .child(view().flex_row().items_center().gap_1p5().ml_1p5().child(dot(theme().ghost(), size::DOT)).child(ui("No Log Space").text_xs().text_color(theme().muted_foreground)))
                 // What the app says shows here too (a Log Space removed, with Undo; a file that could not open).
                 .child(spacer())
                 .child(toast_view(w))
@@ -83,13 +84,13 @@ fn log_status_bar(w: Ws) -> View {
             .test_id(if error { "errors" } else { "warnings" })
             .child({
                 // An error is a square-cornered mark, a warning a round dot.
-                let dot = view().w(px(size::DOT)).h(px(size::DOT)).bg(if error { theme().destructive } else { theme().color("warn-dot").unwrap() });
+                let dot = view().w(px(size::DOT)).h(px(size::DOT)).bg(if error { theme().destructive } else { theme().warn_dot() });
                 if error { dot.rounded_xs() } else { dot.rounded_full() }
             })
             .child(
                 ui(move || SharedString::from(crate::grid::level_totals(w).map_or("–".to_string(), |c| fmt_count(if error { c[0] } else { c[1] }))))
                     .text_xs()
-                    .text_color(theme().color("fg-2").unwrap()),
+                    .text_color(theme().fg_2()),
             )
     };
     bar()
@@ -104,7 +105,7 @@ fn log_status_bar(w: Ws) -> View {
         // and must not push it (ticket 14, row 3).
         .child(crate::right_dock::filter_chip(w))
         // A Live Log Space says how it reads (Live · prod-2, Paused, Reconnecting).
-        .child(dynamic(move || if live.get() { crate::live::ui::status_chips(w) } else { view().flex_row().items_center().gap_1p5().ml_1p5().child(dot(theme().color("ghost").unwrap(), size::DOT)).child(
+        .child(dynamic(move || if live.get() { crate::live::ui::status_chips(w) } else { view().flex_row().items_center().gap_1p5().ml_1p5().child(dot(theme().ghost(), size::DOT)).child(
             ui(move || {
                 SharedString::from(file.with(|f| match f {
                     Some(f) => format!("Static · {}", plural(f.space.files.len(), "file")),
@@ -112,7 +113,7 @@ fn log_status_bar(w: Ws) -> View {
                 }))
             })
             .text_xs()
-            .text_color(theme().color("fg-2").unwrap()),
+            .text_color(theme().fg_2()),
         ) }))
         .child(spacer())
         .child(toast_view(w))
@@ -147,7 +148,7 @@ fn log_status_bar(w: Ws) -> View {
                 .label("The Log Format this Log Space reads with")
                 .test_id("log-format")
                 .on_press(move || crate::log_format_ui::choose_shown_format(w))
-                .child(ui(move || SharedString::from(crate::log_format_ui::space_format(w).unwrap_or_else(|| "Auto-detect".to_string()))).text_xs().text_color(theme().color("fg-2").unwrap())),
+                .child(ui(move || SharedString::from(crate::log_format_ui::space_format(w).unwrap_or_else(|| "Auto-detect".to_string()))).text_xs().text_color(theme().fg_2())),
         )
         // Follow on a Live Log Space, after the Log Format, in a slot of its
         // own that is there on every tab (empty on a Static one or while
@@ -231,7 +232,7 @@ fn toast_view(w: Ws) -> impl IntoElement {
         .flex_shrink(1.0)
         .overflow_hidden()
         .test_id("toast")
-        .child(ui(move || SharedString::from(toast.with(|t| t.as_ref().map(|t| t.text.clone()).unwrap_or_default()))).truncate().min_w(px(TOAST_TEXT_MIN_W)).flex_shrink(1.0).text_xs().text_color(theme().color("fg-2").unwrap()))
+        .child(ui(move || SharedString::from(toast.with(|t| t.as_ref().map(|t| t.text.clone()).unwrap_or_default()))).truncate().min_w(px(TOAST_TEXT_MIN_W)).flex_shrink(1.0).text_xs().text_color(theme().fg_2()))
         .child(when(move || matches!(button(), Some(ToastButton::Undo | ToastButton::UndoAnd(_))), move || {
             pressable()
                 .px_1p5()
@@ -242,7 +243,7 @@ fn toast_view(w: Ws) -> impl IntoElement {
                 .flex_row()
                 .gap_1p5()
                 .child(ui("Undo").text_xs().text_color(theme().primary).font_weight(FontWeight::SEMIBOLD))
-                .child(ui(key_label("mod+z")).text_xs().text_color(theme().color("faint").unwrap()))
+                .child(ui(key_label("mod+z")).text_xs().text_color(theme().faint()))
         }))
         .child(when(move || matches!(button(), Some(ToastButton::Act(_) | ToastButton::UndoAnd(_))), move || {
             pressable()

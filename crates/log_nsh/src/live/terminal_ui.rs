@@ -21,6 +21,7 @@ use log_core::terminal::keys::SshTarget;
 use log_core::terminal::{DisplayCursor, Phase, TerminalState};
 use nsh_base::{Terminal, TerminalApi, TerminalEvent, TerminalProps};
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
@@ -174,7 +175,7 @@ pub fn button(w: Ws) -> View {
             .bg(move || {
                 if alert.get() {
                     // Waiting for input: amber and still with Reduce Motion, else blinking.
-                    if amber(true, t.blink.get(), reduce_motion()) { theme().color("warn-soft").unwrap() } else { no_ground() }
+                    if amber(true, t.blink.get(), reduce_motion()) { theme().warn_soft() } else { no_ground() }
                 } else {
                     soft_ground(t.open.get())
                 }
@@ -185,7 +186,7 @@ pub fn button(w: Ws) -> View {
             .element_ref(&t.anchor)
             .on_press(move || press_button(w))
             .child(icon(ic::TERMINAL, size::ICON).text_color(theme().muted_foreground))
-            .child(ui("Terminal").text_xs().text_color(theme().color("fg-2").unwrap()))
+            .child(ui("Terminal").text_xs().text_color(theme().fg_2()))
     }))
     .child(panel_holder(w))
 }
@@ -357,7 +358,7 @@ fn body(w: Ws) -> View {
         let mut row = view().flex_row().items_center().gap_2().min_h(px(ROW_H)).px_1p5();
         row = row.child(ui(status).flex_1().truncate().text_xs().text_color(theme().muted_foreground).test_id("log-terminal-status"));
         if !state.pending.is_empty() {
-            row = row.child(mono(state.pending.clone()).text_xs().text_color(theme().color("warn-text").unwrap()).test_id("log-terminal-pending"));
+            row = row.child(mono(state.pending.clone()).text_xs().text_color(theme().warn_text()).test_id("log-terminal-pending"));
         }
         // Stop: ⌃C, and the program is killed if it stays (vim and other full-screen programs do not leave on ⌃C).
         if running {
@@ -366,7 +367,7 @@ fn body(w: Ws) -> View {
         v = v.child(row);
     }
     if let Some(note) = note_text(&state) {
-        v = v.child(ui(note).text_xs().text_color(theme().color("hint").unwrap()).px_1p5().test_id("log-terminal-note"));
+        v = v.child(ui(note).text_xs().text_color(theme().hint()).px_1p5().test_id("log-terminal-note"));
     }
     if let Some(target) = t.ssh_hint.get() {
         v = v.child(ssh_chip(w, target));
@@ -387,12 +388,12 @@ fn ssh_chip(w: Ws, target: SshTarget) -> View {
                 .px_2()
                 .rounded_full()
                 .border_1()
-                .border_color(theme().color("primary-border").unwrap())
-                .bg(theme().color("primary-soft").unwrap())
+                .border_color(theme().primary_border())
+                .bg(theme().primary_soft())
                 .tooltip(crate::start::tip("An SSH Device reads files with history, reconnects, and has its own Terminal"))
                 .test_id("log-terminal-ssh-hint")
                 .on_press(move || logic::save_ssh(w))
-                .child(ui(format!("Save {host} as an SSH Device")).text_xs().text_color(theme().color("primary-text").unwrap())),
+                .child(ui(format!("Save {host} as an SSH Device")).text_xs().text_color(theme().primary_text())),
         )
         // × : not now (it is offered once per host).
         .child(

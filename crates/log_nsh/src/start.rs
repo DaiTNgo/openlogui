@@ -9,6 +9,7 @@ use crate::kit::*;
 use crate::palette_ui::key_label;
 use crate::state::*;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 
 const DROP_ICON: &str = "M4 1.8h5.2L12 4.6v9.6H4z M9 1.8v3h3 M8 7.5v4.5 M6 10l2 2 2-2";
 /// The title's icon: larger than any `size::ICON*`, it leads the page.
@@ -25,7 +26,7 @@ const TERMINAL: &str = "M3 4.5l3 3.5-3 3.5 M8 11.5h5";
 
 /// A key hint (`⌘O`): plain faint text, no box.
 fn kbd(k: String) -> View {
-    view().child(mono(k).text_xs().text_color(theme().color("faint").unwrap()))
+    view().child(mono(k).text_xs().text_color(theme().faint()))
 }
 
 /// A section: its heading in capitals, a thin line to the edge, then its rows.
@@ -36,7 +37,7 @@ fn section(title: &'static str, rows: Vec<View>) -> View {
         .gap_3()
         .px_3()
         .pb_1p5()
-        .child(ui(title).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().color("faint").unwrap()))
+        .child(ui(title).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().faint()))
         .child(view().flex_1().h(px(1.0)).bg(theme().border));
     rows.into_iter().fold(view().child(heading), |v, r| v.child(r))
 }
@@ -52,10 +53,10 @@ fn entry(glyph: &'static str, name: &'static str, hint: Option<&'static str>, ke
         .label(name)
         .test_id(id)
         .on_press(press)
-        .child(icon(glyph, size::ICON_LG).text_color(theme().color("fg-2").unwrap()))
+        .child(icon(glyph, size::ICON_LG).text_color(theme().fg_2()))
         .child(ui(name).text_sm().text_color(theme().foreground));
     row = match hint {
-        Some(h) => row.child(view().flex_1().min_w(px(0.0)).child(ui(h).truncate().text_xs().text_color(theme().color("faint").unwrap()))),
+        Some(h) => row.child(view().flex_1().min_w(px(0.0)).child(ui(h).truncate().text_xs().text_color(theme().faint()))),
         None => row.child(view().flex_1()),
     };
     if let Some(k) = key {
@@ -92,7 +93,7 @@ pub fn start_page(w: Ws) -> View {
                 .px_3()
                 .pt_1p5()
                 .child(ui("Drop log files or a folder anywhere in this window").text_xs().text_color(theme().muted_foreground))
-                .child(ui(".log, .txt, .gz and .zip · files are read where they are, never changed").text_xs().text_color(theme().color("faint").unwrap())),
+                .child(ui(".log, .txt, .gz and .zip · files are read where they are, never changed").text_xs().text_color(theme().faint())),
         ],
     );
     let servers = section(

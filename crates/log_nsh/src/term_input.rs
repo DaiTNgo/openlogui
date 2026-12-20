@@ -9,6 +9,7 @@ use nsh_base::theme;
 use crate::kit::*;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
+use crate::tokens::AppTheme;
 
 /// The prompt row's height, in both terminals.
 pub const PROMPT_H: f32 = 34.0;
@@ -40,5 +41,5 @@ pub(crate) fn stop_button(id: &str, press: impl Fn() + 'static) -> View {
         .tooltip(crate::start::tip("Stop what runs · ⌃C"))
         .test_id(id)
         .on_press(press)
-        .child(ui("Stop").text_xs().font_weight(FontWeight::MEDIUM).text_color(theme().color("fg-2").unwrap()))
+        .child(ui("Stop").text_xs().font_weight(FontWeight::MEDIUM).text_color(theme().fg_2()))
 }
