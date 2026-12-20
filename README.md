@@ -102,5 +102,5 @@ timeline.
 
 ## Status
 
-Early. Not packaged yet; build from source. The app's crate, folder and binary still use the old
-working name `log_nsh`.
+Early. Not packaged yet; build from source. The app is called openlogui, but its crate, folder
+and binary still use the old working name `log_nsh` (and the engine `log_core`).

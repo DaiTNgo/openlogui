@@ -134,7 +134,7 @@ fn rpc(port: u16, token: &str, method: &str, params: Value) -> Value {
 
 fn initialize(port: u16, token: &str) {
     let r = rpc(port, token, "initialize", json!({ "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "test", "version": "1" } }));
-    assert_eq!(r["serverInfo"]["name"], "log_nsh", "{r}");
+    assert_eq!(r["serverInfo"]["name"], "openlogui", "{r}");
 }
 
 /// Calls tool `name`: its JSON result, or Err(its message) when it is a tool error.

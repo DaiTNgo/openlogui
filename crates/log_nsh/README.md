@@ -47,7 +47,7 @@ running app has open (ADR 0023). It is off by default.
    pasted once. For Claude Code, for example:
 
    ```sh
-   claude mcp add --transport http log_nsh http://127.0.0.1:47821/mcp \
+   claude mcp add --transport http openlogui http://127.0.0.1:47821/mcp \
      --header "Authorization: Bearer <token>"
    ```
 

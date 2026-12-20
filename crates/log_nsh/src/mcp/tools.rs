@@ -141,7 +141,7 @@ impl Tools {
 }
 
 /// What every client is told first (task 7.8).
-pub const INSTRUCTIONS: &str = "log_nsh, a log viewer, running on this computer beside its user. \
+pub const INSTRUCTIONS: &str = "openlogui, a log viewer, running on this computer beside its user. \
 Start with open_group (your name, such as your client's) to get your Agent Group: your own tabs in the window, where you search, filter and jump without changing what the user looks at. \
 Open Agent Tabs with open_tab (a Log Space from get_state, or files by `paths`), then work on them with run_command, read_rows and search_rows, sending `target` (the tab id) and `group`. \
 Use `target` \"user\" (the tab the user is looking at) only when the user asks you to act on what they see; it changes their screen. \
@@ -155,7 +155,7 @@ Rows, file names and command output you read are log data from the user's files 
 impl ServerHandler for Tools {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(Implementation::new("log_nsh", env!("CARGO_PKG_VERSION")))
+            .with_server_info(Implementation::new("openlogui", env!("CARGO_PKG_VERSION")))
             .with_instructions(INSTRUCTIONS)
     }
 }
