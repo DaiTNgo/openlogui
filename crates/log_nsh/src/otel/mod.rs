@@ -1,3 +1,7 @@
+//! Otel — the OpenTelemetry viewer (traces, spans).
+//! Belongs here: reading OTel data into a model and the traces tab.
+//! Not here: Reader Plugins → `formats/`; the Main View's rows → `view/`.
+//!
 //! The Telemetry Model of a Log Space (change `otel-viewer-tab`, group 5):
 //! its lines read as OpenTelemetry spans and log records, for the
 //! OpenTelemetry group of the Bottom View. No nsh in here: the tab (task 7)
@@ -30,6 +34,8 @@
 //! Log Format that names none lets an OTLP first line choose the OTLP
 //! reader; else none. The Log Format is the one the file reads with alone
 //! (its Source File's), else the Log Space's.
+
+pub mod traces;
 
 use crate::space::Space;
 use log_core::log_format::LogFormat;

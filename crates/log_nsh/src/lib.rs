@@ -82,7 +82,7 @@ pub use highlight::panel as hl_ui;
 pub use log_core::live::sources as live_sources;
 pub mod mcp;
 pub mod otel;
-pub mod otel_tab;
+pub use otel::traces as otel_tab;
 pub use focus::patterns as patterns_tab;
 pub mod picker;
 pub mod plugins;
