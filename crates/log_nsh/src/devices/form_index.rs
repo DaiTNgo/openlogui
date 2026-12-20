@@ -8,7 +8,7 @@
 
 use crate::device::Kind;
 use crate::kit::*;
-use crate::tokens::{c, cr};
+use nsh_base::theme;
 use crate::state::*;
 use nsh_core::element::ElementRef;
 use nsh_core::prelude::*;
@@ -183,7 +183,7 @@ impl Nav {
             .px_2()
             .py_2p5()
             .border_r(px(1.0))
-            .border_color(rgb(c!(LINE)))
+            .border_color(theme().border)
             .test_id(prefix)
             .child(dynamic(move || {
                 let _ = nav.0.built.get();
@@ -214,5 +214,5 @@ fn item(nav: &Nav, listed: &Rc<Vec<Entry>>, pos: usize, prefix: &str) -> View {
         .accessibility_state(move || AccessibilityState { selected: on_state(), ..AccessibilityState::default() })
         .test_id(&format!("{prefix}-{}", label.to_lowercase().replace(' ', "-")))
         .on_press(move || go.go(title))
-        .child(ui(label).text_xs().text_color(move || rgb(if on_text() { cr!(ACCENT) } else { cr!(MUTED) })))
+        .child(ui(label).text_xs().text_color(move || if on_text() { theme().primary } else { theme().muted_foreground }))
 }

@@ -8,7 +8,7 @@ use super::browser::Note;
 use crate::device::AdbHost;
 use crate::device::adb_server::{RESTART_QUESTION, can_restart, restart_label};
 use crate::kit::*;
-use crate::tokens::c;
+use crate::tokens;
 use crate::state::*;
 use nsh_core::prelude::*;
 use std::rc::Rc;
@@ -89,7 +89,7 @@ pub fn controls(w: Ws, on: Rc<dyn Fn() -> AdbHost>, ids: &'static str, after: Rc
                 .gap_1p5()
                 .pt_1p5()
                 .test_id(&format!("{ids}-ask"))
-                .child(text(RESTART_QUESTION.to_string()).font_family(SANS).text_xs().text_color(rgb(c!(WARN_TEXT))))
+                .child(text(RESTART_QUESTION.to_string()).font_family(SANS).text_xs().text_color(tokens::app("warn-text")))
                 .child(
                     view()
                         .flex_row()
@@ -104,7 +104,7 @@ pub fn controls(w: Ws, on: Rc<dyn Fn() -> AdbHost>, ids: &'static str, after: Rc
         if n == Note::None {
             return view();
         }
-        view().pt_1().child(text(n.text().to_string()).font_family(SANS).text_xs().text_color(rgb(n.color())).test_id(&format!("{ids}-note")))
+        view().pt_1().child(text(n.text().to_string()).font_family(SANS).text_xs().text_color(n.color()).test_id(&format!("{ids}-note")))
     });
     view().gap_1().child(buttons).child(question).child(said)
 }
