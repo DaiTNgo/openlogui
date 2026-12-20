@@ -597,10 +597,12 @@ pub fn left_dock(w: Ws) -> View {
                     .child(mono(move || SharedString::from(if devices() { String::new() } else { crate::palette_ui::key_label("mod+o") })).text_xs().text_color(theme().faint())),
             )
             // ▾ only on the Devices dock (Add Device, Import, Quick Connect): Open
-            // Files has every way to open in its own dialog.
+            // Files has every way to open in its own dialog. It is the trigger of the
+            // dock's `Menu` ([`crate::devices::dock::add_menu`]), which opens it.
             .child(when(devices, move || {
-                view()
+                let caret = view()
                     .w(px(size::ROW_H))
+                    .h_full()
                     .items_center()
                     .justify_center()
                     .border_l(px(1.0))
@@ -611,15 +613,10 @@ pub fn left_dock(w: Ws) -> View {
                     .label("More ways to open logs")
                     .element_ref(&more)
                     .test_id("open-more")
-                    .on_press(move || {
-                        // Quick Connect floats where the menu does: one at a time.
-                        w.dev.quick.set(None);
-                        open_menu.set(!open_menu.get());
-                    })
-                    .child(icon(Lucide::ChevronDown, size::ICON_XS).text_color(theme().primary))
+                    .child(icon(Lucide::ChevronDown, size::ICON_XS).text_color(theme().primary));
+                crate::devices::dock::add_menu(w, more, caret)
             })),
         )
-        .child(when(devices, move || crate::devices::dock::add_menu(w, more)))
     };
     // The tree runs again only when what it shows changes, not on every Live batch.
     let tree = computed(move || tree_of(w));

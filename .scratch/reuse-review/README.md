@@ -27,7 +27,7 @@ ms, relative) does not fit `TimeField`; free-text suggestion fields do not fit `
 | # | Ticket | Kind | Status |
 |---|---|---|---|
 | 01 | Modal cards on `nsh_base::dialog()` (13 overlays) | AFK | ready-for-agent |
-| 02 | Hand-drawn menus on `Menu` / `ContextMenu` | AFK | ready-for-agent |
+| 02 | Hand-drawn menus on `Menu` / `ContextMenu` | AFK | resolved (on branch, not built or tested) |
 | 03 | Confirm questions on `AlertDialog` | AFK | ready-for-agent |
 | 04 | Palette, Theme and Data Font lists on `Command` | AFK | ready-for-agent |
 | 05 | Segmented choices (3 copies + Choice pref) on `RadioGroup` | AFK | ready-for-agent |

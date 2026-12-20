@@ -13,6 +13,8 @@ use nsh_icon_lucide::Lucide;
 use super::{Conn, open, open_settings};
 use crate::device::{Device, Kind};
 use crate::kit::*;
+use crate::overlay_kit::{menu_list, menu_popup_style};
+use nsh_base::{MenuEvent, menu, menu_item};
 use nsh_base::theme;
 use crate::state::*;
 use nsh_core::element::{ElementRef, input, overlay};
@@ -106,10 +108,9 @@ pub fn panel(w: Ws) -> View {
     view().flex_1().min_h(px(0.0)).test_id("devices-panel").child(filter).child(scroll().flex_1().min_h(px(0.0)).child(list))
 }
 
-/// The ▾ menu of the dock's head and its Quick Connect field, while the
-/// Devices panel shows: they float under the ▾ (`anchor`), over the panel,
-/// and push nothing down.
-pub fn add_menu(w: Ws, anchor: ElementRef) -> View {
+/// The ▾ of the dock's head (`trigger`, with `anchor` its element ref) as the trigger of its `Menu`, and the Quick
+/// Connect field, while the Devices panel shows: both float under the ▾, over the panel, and push nothing down.
+pub fn add_menu(w: Ws, anchor: ElementRef, trigger: View) -> View {
     let Ws { dev, open_menu, .. } = w;
     // Quick Connect: `user@host[:port][:/path]`, Enter opens it. It floats
     // under the ▾ too, like the menu, over the panel.
@@ -154,33 +155,45 @@ pub fn add_menu(w: Ws, anchor: ElementRef) -> View {
         crate::overlay_kit::popover_at(&anchor, Placement::Bottom, Align::End, sp::XS, move || dev.quick.set(None), card)
     });
 
-    view().child(quick).child(when(move || open_menu.get(), move || {
-        let item = |label: &'static str, hint: &'static str, key: String, id: &'static str, go: Box<dyn Fn()>| {
-            row_btn()
-                .h(px(MENU_ITEM_H))
-                .gap_2()
-                .px_2p5()
-                .test_id(id)
-                .on_press(move || {
-                    open_menu.set(false);
-                    go();
-                })
-                .child(view().flex_1().child(ui(label).text_color(theme().foreground)).child(ui(hint).text_xs().text_color(theme().faint())))
-                .child(mono(key).text_xs().text_color(theme().faint()))
-        };
-        let card = view()
-            .w(px(MENU_CARD_W))
-            .py_1()
-            .rounded_lg()
-            .border_1()
-            .border_color(theme().border)
-            .bg(theme().background)
-            .test_id("dev-menu")
-            .child(item("Quick Connect…", "user@host, opened at once", crate::palette_ui::key_label("mod+shift+o"), "dev-menu-quick", Box::new(move || dev.quick.set(Some(String::new())))))
-            .child(item("Import from ~/.ssh/config…", "every Host that is not a Device yet", String::new(), "dev-menu-import", Box::new(move || super::import_ssh_config(w))))
-            .child(item("Add Device…", "SSH, ADB or Browser", String::new(), "dev-menu-add", Box::new(move || super::add_device(w))));
-        crate::overlay_kit::popover_at(&anchor, Placement::Bottom, Align::End, sp::XS, move || open_menu.set(false), card)
-    }))
+    let item = |label: &'static str, hint: &'static str, key: String, id: &'static str, go: Box<dyn Fn()>| {
+        menu_item()
+            .flex_row()
+            .items_center()
+            .h(px(MENU_ITEM_H))
+            .gap_2()
+            .px_2p5()
+            .cursor_pointer()
+            .hover(|s| s.bg(crate::colors::fg_over(alpha::HOVER_OVERLAY)))
+            .focus(|s| s.bg(crate::colors::fg_over(alpha::HOVER_OVERLAY)))
+            .accessibility_label(label)
+            .accessibility_description(hint)
+            .test_id(id)
+            .on_select(move || go())
+            .child(view().flex_1().child(ui(label).text_color(theme().foreground)).child(ui(hint).text_xs().text_color(theme().faint())))
+            .child(mono(key).text_xs().text_color(theme().faint()))
+    };
+    let list = menu_list("dev-menu")
+        .child(item("Quick Connect…", "user@host, opened at once", crate::palette_ui::key_label("mod+shift+o"), "dev-menu-quick", Box::new(move || dev.quick.set(Some(String::new())))))
+        .child(item("Import from ~/.ssh/config…", "every Host that is not a Device yet", String::new(), "dev-menu-import", Box::new(move || super::import_ssh_config(w))))
+        .child(item("Add Device…", "SSH, ADB or Browser", String::new(), "dev-menu-add", Box::new(move || super::add_device(w))));
+    let menu = menu()
+        .open(move || Some(open_menu.get()))
+        .on_open_change(move |e: &MenuEvent| {
+            if let MenuEvent::OpenChange(now, _) = e {
+                if *now {
+                    // Quick Connect floats where the menu does: one at a time.
+                    dev.quick.set(None);
+                }
+                open_menu.set(*now);
+            }
+        })
+        .placement(Placement::Bottom)
+        .align(Align::End)
+        .offset(Points(sp::XS))
+        .popup_style(menu_popup_style(MENU_CARD_W))
+        .trigger(trigger)
+        .child(list);
+    view().child(quick).child(menu)
 }
 
 /// One Device: its kind's icon with the connection's dot, its name (one

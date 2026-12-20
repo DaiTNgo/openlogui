@@ -19,6 +19,8 @@ use crate::device::{self, FileEntry, Kind};
 use log_core::units::format_bytes;
 use crate::kit::*;
 use nsh_base::theme;
+use nsh_base::{ContextMenuElement, ContextMenuEvents, MenuEvent, context_menu, menu};
+use crate::overlay_kit::{menu_check_row, menu_list, menu_popup_style, menu_row, menu_sep};
 use crate::state::*;
 use nsh_core::element::{input, overlay};
 use nsh_core::keymap::When;
@@ -1316,10 +1318,6 @@ fn sort_head(w: Ws, label: &'static str, key: SortKey, width: Option<f32>, id: &
 /// The list: a header that sorts, then a row per file the Filter keeps (or why there is none).
 fn listing(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
     let n = name.to_string();
-    // The ⋯ the open menu hangs from: one for the list, made outside the
-    // region, so the menu keeps its anchor when the list runs again.
-    let more = element_ref();
-    let cols_btn = element_ref();
     let cols_open = signal(false);
     // The row the keys move: the list scrolls to it when it changes.
     let cur = element_ref();
@@ -1382,23 +1380,11 @@ fn listing(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
         head = head
             .child(sort_head(w, "Size", SortKey::Size, Some(META_COL_W), "dev-sort-size"))
             .child(sort_head(w, "Modified", SortKey::Modified, Some(META_COL_W), "dev-sort-modified"))
-            .child(
-                box_btn(size::BTN_SM, size::BTN_XS).rounded_md()
-                    .element_ref(&cols_btn)
-                    .label("Columns")
-                    .test_id("dev-cols")
-                    .on_press(move || cols_open.update(|o| *o = !*o))
-                    .child(icon(Lucide::Columns3, size::ICON_SM).text_color(theme().muted_foreground)),
-            );
+            .child(cols_menu(w, cols_open));
         v = v.child(head);
         // The Logcat: the first row of every folder of an ADB Device, before what the folder holds.
         if adb {
-            v = v.child(logcat_row(w, &n, &rt, &more, logcat_app, logcat_apps));
-        }
-        if cols_open.get() {
-            v = v.child(
-                crate::overlay_kit::popover_at(&cols_btn, Placement::Bottom, Align::End, sp::XS, move || cols_open.set(false), cols_menu(w)),
-            );
+            v = v.child(logcat_row(w, &n, &rt, logcat_app, logcat_apps));
         }
         match &rt.entries {
             None if rt.edit.is_some() => {}
@@ -1424,7 +1410,7 @@ fn listing(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
                     let full = format!("{}{}", rt.dir, e.name);
                     match rt.edit.as_ref() {
                         Some(ed) if matches!(&ed.kind, super::EditKind::Rename(p) if *p == full) => v = v.child(edit_row(w, &n, ed, e.is_dir)),
-                        _ => v = v.child(file_row(w, &n, &rt, e, &picks, glob, fv, &more, &cur)),
+                        _ => v = v.child(file_row(w, &n, &rt, e, &picks, glob, fv, &cur)),
                     }
                 }
             }
@@ -1437,17 +1423,14 @@ fn listing(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
 /// what it reads (the Device's buffers), its ⋯ menu, and under it the App
 /// field. Ticking it and pressing Follow adds a Logcat to the Live Log Space,
 /// as a file is added; there is no Open a copy of it.
-fn logcat_row(w: Ws, name: &str, rt: &Rt, more: &ElementRef, app: Signal<String>, apps: Signal<Vec<String>>) -> View {
+fn logcat_row(w: Ws, name: &str, rt: &Rt, app: Signal<String>, apps: Signal<Vec<String>>) -> View {
     let devs = w.dev;
     let on = rt.logcat_tick;
     let menu_open = rt.menu.as_deref() == Some(super::LOGCAT_KEY);
     let buffers = devs.get(name).map(|d| adb_tab::buffers_text(&d)).unwrap_or_default();
-    let (n1, n2, n3, n4) = (name.to_string(), name.to_string(), name.to_string(), name.to_string());
-    let mut dots = view().cursor_pointer().w(px(size::BTN_SM)).h(px(size::BTN_SM)).rounded_md().items_center().justify_center();
-    if menu_open {
-        dots = dots.element_ref(more);
-    }
-    let mut line = row_btn()
+    let (n1, n2, n4) = (name.to_string(), name.to_string(), name.to_string());
+    let dots = view().cursor_pointer().w(px(size::BTN_SM)).h(px(size::BTN_SM)).rounded_md().items_center().justify_center();
+    let line = row_btn()
         .h(px(size::ROW_H))
         .gap_1p5()
         .pl_2p5()
@@ -1460,7 +1443,6 @@ fn logcat_row(w: Ws, name: &str, rt: &Rt, more: &ElementRef, app: Signal<String>
         .label(format!("logcat · reads {buffers} · click selects it, then Follow reads it live"))
         .test_id("dev-logcat")
         .on_press(move |p: &PressEvent| super::logcat_pressed(w, &n1, p))
-        .on_context_menu(move |c: &ContextMenuEvent| super::logcat_context(w, &n3, Some(c.page_position)))
         .child(icon(super::dock::kind_icon(Kind::Adb), size::ICON).text_color(theme().fg_2()))
         .child(
             view()
@@ -1487,18 +1469,16 @@ fn logcat_row(w: Ws, name: &str, rt: &Rt, more: &ElementRef, app: Signal<String>
                 })
                 .child(ui("⋯").text_sm().text_color(theme().muted_foreground)),
         );
-    if menu_open {
-        let (na, nb) = (name.to_string(), name.to_string());
-        let o = match rt.menu_at {
-            Some(at) => overlay().anchor_point(move || at).placement(Placement::Bottom).align(Align::Start),
-            None => overlay().anchor(more).placement(Placement::Bottom).align(Align::End).offset(Points(sp::XS)),
-        };
-        line = view().child(line).child(
-            o.on_press_outside(move |_: &Point<Points>| devs.update(&na, |rt| rt.menu = None))
-                .on_cancel(move || devs.update(&nb, |rt| rt.menu = None))
-                .child(logcat_menu(w, name)),
-        );
-    }
+    // A right click on the row opens its menu at the pointer; the ⋯ opens it too (under the row).
+    let (na, nb, nc) = (name.to_string(), name.to_string(), name.to_string());
+    let line = ctx_menu(
+        line,
+        move || menu_open,
+        move || super::logcat_context(w, &na, None),
+        move || devs.update(&nb, |rt| rt.menu = None),
+        move || logcat_menu(w, &nc),
+        ROW_MENU_W,
+    );
     let field = adb_tab::app_field(app, apps, "dev-logcat-app", move |s| devs.update(&n4, |rt| rt.adb.app = s));
     view()
         .flex_none()
@@ -1515,41 +1495,47 @@ fn logcat_menu(w: Ws, name: &str) -> View {
     let (together, files) = w.dev.rt_with(name, |rt| (rt.logcat_tick, super::picked_files(rt)));
     let files: Vec<String> = if together { files.into_iter().filter(|p| !super::is_archive(p)).collect() } else { Vec::new() };
     let (a, b, c) = (name.to_string(), name.to_string(), name.to_string());
-    menu_box("dev-logcat-menu")
-        .child(menu_item(w, name, "Follow in a Log Space", "", false, true, "dev-m-logcat-follow", Box::new(move || super::follow_sources(w, &a, files.clone(), true))))
-        .child(menu_item(w, name, "Open last boot's log", "", false, false, "dev-m-logcat-last-boot", Box::new(move || super::open_last_boot(w, &c))))
-        .child(menu_item(w, name, "Logcat settings…", "", false, false, "dev-m-logcat-settings", Box::new(move || super::open_logcat_settings(w, &b))))
+    menu_list("dev-logcat-menu")
+        .child(menu_row("Follow in a Log Space", "", false, true, "dev-m-logcat-follow", Box::new(move || super::follow_sources(w, &a, files.clone(), true))))
+        .child(menu_row("Open last boot's log", "", false, false, "dev-m-logcat-last-boot", Box::new(move || super::open_last_boot(w, &c))))
+        .child(menu_row("Logcat settings…", "", false, false, "dev-m-logcat-settings", Box::new(move || super::open_logcat_settings(w, &b))))
 }
 
-/// The Columns menu of the header: Permissions and Owner, on or off.
-fn cols_menu(w: Ws) -> View {
+/// The Columns button of the header and its menu: Permissions and Owner, on or off (checkable items; the menu
+/// stays open while they are ticked). `open` is the menu's state.
+fn cols_menu(w: Ws, open: Signal<bool>) -> View {
     let fv = w.dev.fview;
     let item = |label: &'static str, id: &'static str, on: fn(&files_view::FilesView) -> bool, flip: fn(&mut files_view::FilesView)| {
-        let press = press_of(move || {
+        menu_check_row(label, move || on(&fv.get()), id, move || {
             let mut v = fv.get_untracked();
             flip(&mut v);
             fv.set(v);
             v.save();
-        });
-        row_btn()
-            .h(px(size::ROW_H))
-            .gap_2()
-            .px_2p5()
-            .test_id(id)
-            .on_press(run_of(&press))
-            .child(dynamic(move || checkbox_in_row(on(&fv.get()), size::ICON, theme().primary, Lucide::Check, label, &press)))
-            .child(ui(label).flex_1().text_color(theme().foreground))
+        })
     };
-    view()
-        .w(px(COLS_MENU_W))
-        .py_1()
-        .rounded_lg()
-        .border_1()
-        .border_color(theme().border)
-        .bg(theme().background)
-        .test_id("dev-cols-menu")
+    let list = menu_list("dev-cols-menu")
         .child(item("Permissions", "dev-col-perm", |v| v.perm, |v| v.perm = !v.perm))
-        .child(item("Owner", "dev-col-owner", |v| v.owner, |v| v.owner = !v.owner))
+        .child(item("Owner", "dev-col-owner", |v| v.owner, |v| v.owner = !v.owner));
+    let trigger = box_btn(size::BTN_SM, size::BTN_XS)
+        .rounded_md()
+        .label("Columns")
+        .test_id("dev-cols")
+        .child(icon(Lucide::Columns3, size::ICON_SM).text_color(theme().muted_foreground));
+    view().flex_none().child(
+        menu()
+            .open(move || Some(open.get()))
+            .on_open_change(move |e: &MenuEvent| {
+                if let MenuEvent::OpenChange(now, _) = e {
+                    open.set(*now);
+                }
+            })
+            .placement(Placement::Bottom)
+            .align(Align::End)
+            .offset(Points(sp::XS))
+            .popup_style(menu_popup_style(COLS_MENU_W))
+            .trigger(trigger)
+            .child(list),
+    )
 }
 
 /// The name field of a row being renamed, or of a new folder or file at the
@@ -1619,57 +1605,53 @@ fn dir_menu(w: Ws, name: &str) -> View {
     let n = name.to_string();
     let (a, b, c, d, e, f) = (n.clone(), n.clone(), n.clone(), n.clone(), n.clone(), n.clone());
     let (d1, d2, d3) = (dir.clone(), dir.clone(), dir.clone());
-    let mut m = menu_box("dev-dir-menu").child(menu_item(w, name, "New folder", "", false, false, "dev-dm-mkdir", Box::new(move || super::start_new(w, &a, true))));
+    let mut m = menu_list("dev-dir-menu").child(menu_row("New folder", "", false, false, "dev-dm-mkdir", Box::new(move || super::start_new(w, &a, true))));
     if !is_adb(devs, name) {
-        m = m.child(menu_item(w, name, "New file", "", false, false, "dev-dm-newfile", Box::new(move || super::start_new(w, &b, false))));
+        m = m.child(menu_row("New file", "", false, false, "dev-dm-newfile", Box::new(move || super::start_new(w, &b, false))));
     }
     m = m
-        .child(menu_item(w, name, "Upload here…", "", false, false, "dev-dm-upload", Box::new(move || upload_into(w, &c, d1.clone(), false))))
+        .child(menu_row("Upload here…", "", false, false, "dev-dm-upload", Box::new(move || upload_into(w, &c, d1.clone(), false))))
         .child(menu_sep())
-        .child(menu_item(w, name, "Refresh", if apple_keys() { "⌘R" } else { "F5" }, false, false, "dev-dm-refresh", Box::new(move || super::refresh(w, &d))))
-        .child(menu_item(w, name, "Copy path", "", false, false, "dev-dm-copy-path", Box::new(move || {
+        .child(menu_row("Refresh", if apple_keys() { "⌘R" } else { "F5" }, false, false, "dev-dm-refresh", Box::new(move || super::refresh(w, &d))))
+        .child(menu_row("Copy path", "", false, false, "dev-dm-copy-path", Box::new(move || {
             let _ = set_clipboard_text(d2.clone());
         })));
     if is_ssh(devs, name) {
-        m = m.child(menu_item(w, name, "Open in Shell", "cd", false, false, "dev-dm-cd", Box::new(move || super::cd_shell(w, &e, &d3))));
+        m = m.child(menu_row("Open in Shell", "cd", false, false, "dev-dm-cd", Box::new(move || super::cd_shell(w, &e, &d3))));
     }
     let _ = f;
     m
 }
 
-/// A menu of Files: its box.
-fn menu_box(id: &str) -> View {
-    view().w(px(ROW_MENU_W)).py_1().rounded_lg().border_1().border_color(theme().border).bg(theme().background).test_id(id)
+/// `trigger` with a `ContextMenu` on it (nsh-base): a right click opens `items` at the pointer, with the arrow
+/// keys, Return, Escape and a press outside. The app keeps which menu is open (`open`): `opened` runs when the user
+/// asks for it (select the row first there), `closed` when it closes however it did; setting the state true from
+/// the app (the ⋯) opens it under the trigger. The items are made when it opens, not with the row.
+fn ctx_menu(trigger: View, open: impl Fn() -> bool + 'static, opened: impl Fn() + 'static, closed: impl Fn() + 'static, items: impl Fn() -> View + 'static, width: f32) -> View {
+    view().child(ctx_menu_of(trigger, open, opened, closed, items, width, false))
 }
 
-fn menu_sep() -> View {
-    view().h(px(1.0)).mx_1p5().my_1().bg(theme().line_soft())
+/// [`ctx_menu`] around something that fills its parent (the list).
+fn ctx_menu_fill(trigger: View, open: impl Fn() -> bool + 'static, opened: impl Fn() + 'static, closed: impl Fn() + 'static, items: impl Fn() -> View + 'static, width: f32) -> View {
+    view().flex_1().min_h(px(0.0)).child(ctx_menu_of(trigger, open, opened, closed, items, width, true))
 }
 
-/// An item of a Files menu: pressing it closes the menu first. The default
-/// one (what a double click does) is bold.
-#[allow(clippy::too_many_arguments)]
-fn menu_item(w: Ws, name: &str, label: &str, key: &str, danger: bool, bold: bool, id: &str, go: Box<dyn Fn()>) -> View {
-    let devs = w.dev;
-    let n = name.to_string();
-    let mut l = ui(label.to_string()).flex_1().text_color(if danger { theme().destructive } else { theme().foreground });
-    if bold {
-        l = l.font_weight(FontWeight::SEMIBOLD);
-    }
-    row_btn()
-        .h(px(size::ROW_H))
-        .gap_2()
-        .px_2p5()
-        .test_id(id)
-        .on_press(move || {
-            devs.update(&n, |rt| {
-                rt.menu = None;
-                rt.dir_menu = None;
-            });
-            go()
+fn ctx_menu_of(trigger: View, open: impl Fn() -> bool + 'static, opened: impl Fn() + 'static, closed: impl Fn() + 'static, items: impl Fn() -> View + 'static, width: f32, fill: bool) -> ContextMenuElement {
+    let m = context_menu()
+        .open(move || Some(open()))
+        .on_open_change(move |e: &ContextMenuEvents| {
+            if let ContextMenuEvents::OpenChange(now, _) = e {
+                if *now {
+                    opened()
+                } else {
+                    closed()
+                }
+            }
         })
-        .child(l)
-        .child(mono(key.to_string()).text_xs().text_color(theme().faint()))
+        .popup_style(menu_popup_style(width))
+        .trigger(trigger)
+        .child(dynamic(move || untracked(|| items())));
+    if fill { m.flex_1().min_h(px(0.0)) } else { m }
 }
 
 /// The list in its scroll; files or folders dragged over it: drop them to upload here.
@@ -1700,29 +1682,12 @@ fn list_box(w: Ws, name: &str, files: Memo<Rt>) -> View {
         }
     });
     let (na, nb, nc) = (n.clone(), n.clone(), n.clone());
-    let (ne, nf) = (n.clone(), n.clone());
-    let ng = n.clone();
-    let dmenu = computed(move || devs.rt_with(&ng, |rt| rt.dir_menu));
-    let nm = n.clone();
-    let menu = dynamic(move || {
-        let Some(at) = dmenu.get() else { return view() };
-        let (n1, n2) = (nm.clone(), nm.clone());
-        view().child(
-            overlay()
-                .anchor_point(move || at)
-                .placement(Placement::Bottom)
-                .align(Align::Start)
-                .on_press_outside(move |_: &Point<Points>| devs.update(&n1, |rt| rt.dir_menu = None))
-                .on_cancel(move || devs.update(&n2, |rt| rt.dir_menu = None))
-                .child(untracked(|| dir_menu(w, &nm))),
-        )
-    });
-    view()
+    let ne = n.clone();
+    let area = view()
         .flex_1()
         .min_h(px(0.0))
         .relative()
         .on_press(move || super::empty_pressed(w, &ne))
-        .on_context_menu(move |e: &ContextMenuEvent| super::dir_context(w, &nf, e.page_position))
         .on_file_drag_enter(move |_: &FileDragEvent| devs.update(&na, |rt| rt.dropping = true))
         .on_file_drag_leave(move |_: &()| devs.update(&nb, |rt| rt.dropping = false))
         .on_file_drop(move |e: &FileDropEvent| {
@@ -1734,13 +1699,22 @@ fn list_box(w: Ws, name: &str, files: Memo<Rt>) -> View {
             let nh = n.clone();
             scroll().flex_1().min_h(px(0.0)).on_layout(move |b: &Bounds<Points>| super::set_list_height(&nh, b.size.height.0)).child(list)
         })
-        .child(drop_note)
-        .child(menu)
+        .child(drop_note);
+    // A right click on the list's empty space: the menu of the folder shown, at the pointer (a row's own right
+    // click opens the row's). `dir_menu` only says it is open now; the pointer is the menu's own.
+    let (open, o1, o2, o3) = (n.clone(), n.clone(), n.clone(), n.clone());
+    ctx_menu_fill(
+        area,
+        move || devs.rt_with(&open, |rt| rt.dir_menu.is_some()),
+        move || super::dir_context(w, &o1, Point { x: Points(0.0), y: Points(0.0) }),
+        move || devs.update(&o2, |rt| rt.dir_menu = None),
+        move || dir_menu(w, &o3),
+        ROW_MENU_W,
+    )
 }
 
-/// `more` is put on the ⋯ of the row whose menu is open only.
 #[allow(clippy::too_many_arguments)]
-fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[String], glob: bool, fv: files_view::FilesView, more: &ElementRef, cur: &ElementRef) -> View {
+fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[String], glob: bool, fv: files_view::FilesView, cur: &ElementRef) -> View {
     let devs = w.dev;
     let full = format!("{}{}", rt.dir, e.name);
     let key = if e.is_dir { format!("{full}/") } else { full.clone() };
@@ -1753,20 +1727,17 @@ fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[String], glob: b
     let modified_full = at.map(|t| t.format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default();
     let menu_open = rt.menu.as_deref() == Some(full.as_str());
     let cursor = rt.cursor.as_deref() == Some(key.as_str());
-    let (n1, n2, n3) = (name.to_string(), name.to_string(), name.to_string());
-    let (k1, k2) = (key.clone(), key.clone());
-    let (f2, f3) = (full.clone(), full.clone());
+    let (n1, n2) = (name.to_string(), name.to_string());
+    let k1 = key.clone();
+    let f2 = full.clone();
     // Taller than before, and a hover stronger than the row's own HOVER, or it vanishes into it.
-    let mut dots = view()
+    let dots = view()
         .cursor_pointer()
         .w(px(size::BTN_SM))
         .h(px(size::BTN_SM))
         .rounded_md()
         .items_center()
         .justify_center();
-    if menu_open {
-        dots = dots.element_ref(more);
-    }
     let label = match (&e.link, e.broken) {
         (Some(t), true) => format!("Broken link → {t}"),
         (Some(t), false) => format!("→ {t}"),
@@ -1788,7 +1759,6 @@ fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[String], glob: b
         .label(label)
         .test_id(&format!("dev-file-{}", e.name))
         .on_press(move |p: &PressEvent| super::row_pressed(w, &n1, &k1, p))
-        .on_context_menu(move |c: &ContextMenuEvent| super::row_context(w, &n3, &k2, &f3, Some(c.page_position)))
         .child(
             view()
                 .relative()
@@ -1843,25 +1813,24 @@ fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[String], glob: b
                 })
                 .child(ui("⋯").text_sm().text_color(theme().muted_foreground)),
         );
-    if menu_open {
-        // It floats under the ⋯, over the rows below: nothing moves. Beside
-        // the row, not in it, so its presses do not reach the row's.
-        // A right click opens it at the pointer; the ⋯, under it.
-        let (na, nb) = (name.to_string(), name.to_string());
-        let o = match rt.menu_at {
-            Some(at) => overlay().anchor_point(move || at).placement(Placement::Bottom).align(Align::Start),
-            None => overlay().anchor(more).placement(Placement::Bottom).align(Align::End).offset(Points(sp::XS)),
-        };
-        row = view().child(row).child(
-            o.on_press_outside(move |_: &Point<Points>| devs.update(&na, |rt| rt.menu = None))
-                .on_cancel(move || devs.update(&nb, |rt| rt.menu = None))
-                .child(row_menu(w, name, &full, e.is_dir, archive)),
-        );
-    }
     if cursor {
         row = row.element_ref(cur);
     }
-    row
+    // A right click on the row opens its menu at the pointer (the row is selected first, in `row_context`);
+    // the ⋯ opens it too, under the row. Beside the row's own presses: the menu is a popup of its own.
+    let (n4, k4, f4, n5) = (name.to_string(), key.clone(), full.clone(), name.to_string());
+    let (full_c, dir, arch) = (full.clone(), e.is_dir, archive);
+    ctx_menu(
+        row,
+        move || menu_open,
+        move || super::row_context(w, &n4, &k4, &f4, None),
+        move || devs.update(&n5, |rt| rt.menu = None),
+        {
+            let n = name.to_string();
+            move || row_menu(w, &n, &full_c, dir, arch)
+        },
+        ROW_MENU_W,
+    )
 }
 
 /// When a file was changed, in the Mac's own time: the hour today, the
@@ -1898,7 +1867,7 @@ fn upload_into(w: Ws, name: &str, dir: String, folders: bool) {
 /// click does first, in bold.
 fn row_menu(w: Ws, name: &str, full: &str, is_dir: bool, archive: bool) -> View {
     let devs = w.dev;
-    let item = |label: &str, key: &str, danger: bool, bold: bool, id: &str, go: Box<dyn Fn()>| menu_item(w, name, label, key, danger, bold, id, go);
+    let item = |label: &str, key: &str, danger: bool, bold: bool, id: &str, go: Box<dyn Fn()>| menu_row(label.to_string(), key.to_string(), danger, bold, id, go);
     let n = name.to_string();
     let ssh = is_ssh(devs, name);
     // What the menu acts on: the selection when this row is in it, else this row.
@@ -1907,7 +1876,7 @@ fn row_menu(w: Ws, name: &str, full: &str, is_dir: bool, archive: bool) -> View 
     let targets: Vec<String> = if ticks.contains(&key) { ticks } else { vec![key.clone()] };
     let (t_dl, t_dlto, t_del) = (targets.clone(), targets.clone(), targets.clone());
     let f = full.to_string();
-    let mut m = menu_box("dev-row-menu");
+    let mut m = menu_list("dev-row-menu");
     let adb = is_adb(devs, name);
     let (a, b, c, d, e, g, h, i) = (n.clone(), n.clone(), n.clone(), n.clone(), n.clone(), n.clone(), n.clone(), n.clone());
     let k_rename = key.clone();
@@ -1956,6 +1925,7 @@ fn row_menu(w: Ws, name: &str, full: &str, is_dir: bool, archive: bool) -> View 
                 }
             };
             let edit_item = item("Edit…", if archive { "archive" } else { "⏎" }, false, true, "dev-m-edit", Box::new(go));
+            let edit_item = edit_item.disabled(!on);
             m = m.child(if on { edit_item } else { edit_item.opacity(alpha::MUTED) });
         }
         m = m
@@ -1963,7 +1933,7 @@ fn row_menu(w: Ws, name: &str, full: &str, is_dir: bool, archive: bool) -> View 
             .child(if can_follow {
                 item(&follow, "", false, false, "dev-m-follow", Box::new(move || super::open_files(w, &a, live.clone(), true)))
             } else {
-                item(&follow, if archive { "archive" } else { "" }, false, false, "dev-m-follow", Box::new(|| {})).opacity(alpha::MUTED)
+                item(&follow, if archive { "archive" } else { "" }, false, false, "dev-m-follow", Box::new(|| {})).disabled(true).opacity(alpha::MUTED)
             })
             .child(menu_sep())
             .child(item("Download", "", false, false, "dev-m-download", Box::new(move || super::download(w, &g, t_dl.clone()))))
