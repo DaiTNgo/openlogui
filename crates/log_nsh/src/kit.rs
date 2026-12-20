@@ -13,7 +13,7 @@ use crate::colors;
 use crate::file::spans_of;
 use crate::tokens::Palette;
 
-use nsh_base::{button, checkbox as base_checkbox, progress as base_progress, switch as base_switch, theme, toggle};
+use nsh_base::{button, checkbox as base_checkbox, color_swatch, progress as base_progress, switch as base_switch, theme, toggle};
 use nsh_core::element::{ComponentBuilder, ImageSrc, svg};
 use nsh_core::{AccessibilityState, Checked};
 use nsh_core::prelude::*;
@@ -523,6 +523,33 @@ pub(crate) fn switch_btn(on: bool, label: impl Into<SharedString>, id: &str, pre
 /// A switch inside a row that keeps the pointer press: only the keyboard reaches the component (see above).
 pub(crate) fn switch_in_row(on: bool, label: impl Into<SharedString>, press: &Press) -> View {
     switch_component(on, label, None, true, run_of(press))
+}
+
+/// A row of color swatches on nsh-base `ColorSwatch` (no `ColorPicker` around: it reports the press).
+/// `colors` are `0xRRGGBB`, `names` what screen readers say of each; `selected` says which is outlined
+/// (read where the border paints, so a signal it reads repaints it); `press` gets the color pressed.
+/// Swatch `i` has the test id `{id_prefix}-{i}`. The caller adds the row's own padding and test id.
+pub(crate) fn swatch_row(colors: &[u32], names: &[&str], side: f32, selected: impl Fn() -> Option<u32> + Clone + 'static, id_prefix: &str, press: impl Fn(u32) + Clone + 'static) -> View {
+    let mut row = view().flex_row().items_center().gap_1p5();
+    for (i, c) in colors.iter().copied().enumerate() {
+        let selected = selected.clone();
+        let press = press.clone();
+        row = row.child(
+            color_swatch()
+                .color(Some(rgb(c).into()))
+                .accessibility_label(SharedString::from(names.get(i).copied().unwrap_or_default().to_string()))
+                .w(px(side))
+                .h(px(side))
+                .flex_none()
+                .rounded_md()
+                .cursor_pointer()
+                .border_2()
+                .border_color(move || if selected() == Some(c) { theme().fg_2() } else { theme().background })
+                .test_id(&format!("{id_prefix}-{i}"))
+                .on_press(move |_: &Hsla| press(c)),
+        );
+    }
+    row
 }
 
 /// The look of [`checkbox`] on an nsh-base `Checkbox`.
