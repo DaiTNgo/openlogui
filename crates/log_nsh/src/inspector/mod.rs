@@ -1,6 +1,6 @@
 //! Inspector — the Inspector group of the Bottom View (Inspector, Time band).
 //! Belongs here: the Inspector panel for the selected line, the Pretty view of a value, the Time band (Δt between lines).
-//! Not here: the Bottom View's layout and drag → `bottom/`; the status bar Δt → `view/`; duration arithmetic → `log_core` (`time_delta.rs` is not yet split, R12: its arithmetic and status-bar part still sit here).
+//! Not here: the Bottom View's layout and drag → `bottom/`; the status bar Δt (`view/delta.rs`); the length of time `Span` → `log_core::duration_fmt` (R12 split of `time_delta.rs`: done).
 //!
 //! The Inspector: the current line exactly as stored, in full, with its
 //! block (its Parent Line and every Continuation Line of it; the current
@@ -13,6 +13,7 @@
 //! key a row; it only shows it so: a copy, a Marker and a Match still count
 //! in bytes of the stored lines.
 
+pub(crate) mod cmds;
 pub(crate) mod pretty;
 pub(crate) mod time_band;
 

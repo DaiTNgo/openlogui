@@ -24,6 +24,7 @@
 //! text), [`wrap_step`] for ↑↓, [`position_text`] for the count, and the
 //! keys of both fields ([`install`]).
 
+pub(crate) mod cmds;
 pub(crate) mod history;
 
 use nsh_base::theme;
