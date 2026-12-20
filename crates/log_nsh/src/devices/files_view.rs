@@ -159,9 +159,7 @@ pub fn keep_both_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
 }
 
 /// `path` quoted for a POSIX shell: `'…'`, a `'` inside written `'\''`.
-pub fn sh_quote(path: &str) -> String {
-    format!("'{}'", path.replace('\'', r"'\''"))
-}
+pub use log_core::remote::shell_quote as sh_quote;
 
 /// The command Open in Shell types: `cd` to `dir`, then Enter.
 pub fn cd_line(dir: &str) -> String {

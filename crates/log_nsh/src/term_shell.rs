@@ -85,9 +85,7 @@ pub(crate) fn nonce() -> &'static str {
 }
 
 /// `s` as one shell word: in single quotes, a `'` as `'\''`.
-pub(crate) fn quote(s: &str) -> String {
-    format!("'{}'", s.replace('\'', r"'\''"))
-}
+pub(crate) use log_core::remote::shell_quote as quote;
 
 /// What the shell is sent once it started, a line at a time (each shorter
 /// than a terminal's line, 1024 bytes on some systems): no job control, no
