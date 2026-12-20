@@ -40,10 +40,7 @@ pub const CHAT_WARN: usize = 4_000;
 /// [`MAX_BYTES`] is refused with the limit named.
 const RECOGNISE_BYTES: usize = 1 << 20;
 
-/// `RegexBuilder::size_limit` of a pasted regex: Search's own.
-pub const REGEX_SIZE_LIMIT: usize = 1 << 20;
-/// `RegexBuilder::dfa_size_limit` of a pasted regex: Search's own.
-pub const REGEX_DFA_LIMIT: usize = 4 << 20;
+pub use crate::search_expr::{REGEX_DFA_LIMIT, REGEX_SIZE_LIMIT};
 
 // ─── Parts ───────────────────────────────────────────────────────────────────
 
@@ -1121,27 +1118,18 @@ fn plan_search(current: &Current<'_>, pasted: &ViewSettings, _mode: Mode) -> Par
     let s = pasted.search.clone().unwrap_or_default();
     let text = s.text.trim().to_string();
     let mut phrases: Vec<String> = Vec::new();
-    if s.regex {
-        if let Err(e) = regex::RegexBuilder::new(&text)
-            .case_insensitive(true)
-            .size_limit(REGEX_SIZE_LIMIT)
-            .dfa_size_limit(REGEX_DFA_LIMIT)
-            .build()
-        {
-            pp.skipped.push(format!("the Search — the regex does not compile: {}", first_line(&e.to_string())));
+    match crate::search_expr::compile(&text, s.regex) {
+        Ok(Some(crate::search_expr::Compiled::Expr(m))) => phrases = m.phrase_keys().into_iter().map(str::to_string).collect(),
+        Ok(Some(crate::search_expr::Compiled::Regex(_))) => {}
+        Ok(None) if s.regex => {}
+        Ok(None) => return pp,
+        Err(crate::search_expr::CompileError::Regex { reason }) => {
+            pp.skipped.push(format!("the Search — the regex does not compile: {reason}"));
             return pp;
         }
-    } else {
-        match crate::search_expr::parse(&text) {
-            Ok(Some(expr)) => {
-                let m = crate::search_expr::Matcher::compile(&expr);
-                phrases = m.phrase_keys().into_iter().map(str::to_string).collect();
-            }
-            Ok(None) => return pp,
-            Err(e) => {
-                pp.skipped.push(format!("the Search — {}", e.message()));
-                return pp;
-            }
+        Err(crate::search_expr::CompileError::Expr(e)) => {
+            pp.skipped.push(format!("the Search — {}", e.message()));
+            return pp;
         }
     }
     let mut colors = Vec::new();
@@ -1161,10 +1149,6 @@ fn plan_search(current: &Current<'_>, pasted: &ViewSettings, _mode: Mode) -> Par
     }
     pp.result = PartResult::Search { text, regex: s.regex, colors };
     pp
-}
-
-fn first_line(s: &str) -> String {
-    s.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or(s).trim().to_string()
 }
 
 fn is_hex_color(s: &str) -> bool {
