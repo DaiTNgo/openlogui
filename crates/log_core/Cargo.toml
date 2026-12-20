@@ -30,25 +30,25 @@ unicode-width = "0.2.3"
 # newtype over it.
 smol_str = { version = "0.3.7", features = ["serde"] }
 
-russh = "=0.66.2"
-russh-sftp = "=4.0.0"
-tokio = { version = "=1.54.2", features = ["rt-multi-thread", "net", "time", "sync", "io-util", "macros", "fs", "process"] }
-async-channel = "=2.5.0"
+russh = "0.66.2"
+russh-sftp = "4.0.0"
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "net", "time", "sync", "io-util", "macros", "fs", "process"] }
+async-channel = "2.5.0"
 # Reading a browser's console over the Chrome DevTools Protocol (`cdp`): one
 # WebSocket to the remote debugging port. Plain `ws://` only, so no TLS.
-tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["connect"] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect"] }
 # `next` and `send` on that WebSocket (already in the tree through it).
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
-keyring = "=4.2.0"
+keyring = "4.2.0"
 # Wiping a password or passphrase so the compiler cannot drop the write
 # (already in the tree through russh).
 zeroize = "1.9.2"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 tar = "0.4.47"
 flate2 = "1.1.11"
-ruzstd = "=0.9.1"
-lzma-rs = "=0.3.0"
-bzip2 = "=0.6.1"
+ruzstd = "0.9.1"
+lzma-rs = "0.3.0"
+bzip2 = "0.6.1"
 # Glob patterns (`glob`): compiled, so no pattern backtracks.
 globset = "0.4.22"
 # Finding line breaks while indexing a file.

@@ -33,8 +33,8 @@ testing = []
 [dependencies]
 log_core = { path = "../log_core" }
 # Keep every nsh-* crate at the version of the `nsh` CLI you run (`nsh --version`).
-nsh-core = "=0.10.0"
-nsh-base = "=0.10.0"
+nsh-core = "0.10.1"
+nsh-base = "0.10.1"
 # Icons (`kit::ic`): Lucide's, one `Lucide::X` constant each, as a `data:` URI string
 # (nsh-core 0.10 has only the `svg` element, no icon set; ISC AND MIT).
 nsh-icon = "0.2.5"
@@ -46,7 +46,7 @@ log = "0.4.35"
 regex = "1.13.2"
 # Settings › Appearance › Data Font lists the fonts of this computer (the version nsh-core's SVG text uses).
 fontdb = "0.24"
-tokio = { version = "=1.54.2", features = ["rt-multi-thread", "sync", "macros", "io-util", "time"] }
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "sync", "macros", "io-util", "time"] }
 # Devices: `devices.json`, and files over SFTP (the versions log_core uses).
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
@@ -58,20 +58,20 @@ toml_edit = "0.25.21"
 # where `*` crosses `/`, so not log_core's `glob` (the version log_core uses).
 globset = "0.4.22"
 # Live Log Spaces: the channels of log_core's live sources.
-async-channel = "=2.5.0"
+async-channel = "2.5.0"
 # The clock of the Terminal ("ran on prod-2 · 10:07:10") and of Live's Breaks.
 chrono = "0.4.46"
 # ANSI escapes in what a command prints (the version nsh-base's Terminal uses).
 vte = { version = "0.15.0", default-features = false }
 # MCP Server (openspec add-mcp-server): the protocol over Streamable HTTP,
 # served by axum on 127.0.0.1. See src/mcp/NOTES.md.
-rmcp = { version = "=3.15.0", default-features = false, features = ["server", "macros", "transport-streamable-http-server"] }
+rmcp = { version = "3.16.0", default-features = false, features = ["server", "macros", "transport-streamable-http-server"] }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 # The MCP token (32 random bytes); the version already in the lock file.
 getrandom = "0.4.4"
 
 # Files over SFTP (`device::ssh`): the version log_core uses.
-russh-sftp = "=4.0.0"
+russh-sftp = "4.0.0"
 # The Telemetry Model's snapshot, published by its Assembler thread and read
 # by the Traces tab without a lock (`otel`); the version already in the lock file.
 arc-swap = "1.9.5"
@@ -83,21 +83,21 @@ qrcode = { version = "0.15", default-features = false }
 # goes through log_core (SSH/SFTP) and axum (MCP), and it plays no sound.
 # nsh-platform-macos has no `net` or `sound` feature at all.
 [target.'cfg(target_os = "linux")'.dependencies]
-nsh-platform-linux = { version = "=0.10.0", default-features = false, features = ["shader", "editor", "emoji-picker", "highlight", "math", "plot", "rich-editor", "term", "websocket", "updater", "svg"] }
+nsh-platform-linux = { version = "0.10.1", default-features = false, features = ["shader", "editor", "emoji-picker", "highlight", "math", "plot", "rich-editor", "term", "websocket", "updater", "svg"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-nsh-platform-macos = { version = "=0.10.0", default-features = false, features = ["shader", "editor", "emoji-picker", "highlight", "math", "plot", "rich-editor", "term", "websocket", "updater", "svg"] }
+nsh-platform-macos = { version = "0.10.1", default-features = false, features = ["shader", "editor", "emoji-picker", "highlight", "math", "plot", "rich-editor", "term", "websocket", "updater", "svg"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-nsh-platform-windows = { version = "=0.10.0", default-features = false, features = ["shader", "editor", "emoji-picker", "highlight", "math", "plot", "rich-editor", "term", "websocket", "updater", "svg"] }
+nsh-platform-windows = { version = "0.10.1", default-features = false, features = ["shader", "editor", "emoji-picker", "highlight", "math", "plot", "rich-editor", "term", "websocket", "updater", "svg"] }
 
 [dev-dependencies]
 # This crate with `testing` on, so `tests/` see `device::FakeRemote`.
 log_nsh = { path = ".", features = ["testing"] }
 # The Zed files the built-in nsh themes were generated from (`tests/gen_themes.rs`), and every theme as Zed tokens for the tests.
 log_core = { path = "../log_core", features = ["bundled-zed"] }
-nsh-testing = "=0.10.0"
-nsh-engine = { version = "=0.10.0", default-features = false }
+nsh-testing = "0.10.1"
+nsh-engine = { version = "0.10.1", default-features = false }
 # Makes the Reader Plugin of `tests/otel_plugin.rs` a component.
 wit-component = "0.264"
 
