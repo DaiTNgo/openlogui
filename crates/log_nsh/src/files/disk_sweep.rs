@@ -15,7 +15,7 @@
 //! saved Log Space is compared with what is there, never deleted itself. What
 //! is written after the sweep was asked for stays.
 
-use crate::saved::{SourceSpec, SpaceEntry};
+use crate::spaces::entry::{SourceSpec, SpaceEntry};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -58,15 +58,15 @@ pub fn sweep(spaces: &[SpaceEntry], copies: &Path, archive_cache: &Path, before:
 /// What `read` (how reading `spaces.json` went) lets the sweep work from:
 /// the saved Log Spaces, or None when the file is not there or did not
 /// read, and nothing may be swept.
-pub fn spaces_of<E>(read: &Result<Option<crate::saved::SpacesFile>, E>) -> Option<Vec<SpaceEntry>> {
+pub fn spaces_of<E>(read: &Result<Option<crate::spaces::entry::SpacesFile>, E>) -> Option<Vec<SpaceEntry>> {
     read.as_ref().ok()?.as_ref().map(|f| f.spaces.clone())
 }
 
 /// Starts the sweep of the app's folders for the saved Log Spaces
 /// `spaces`, on a thread of its own: the caller does not wait for it.
 pub fn start(spaces: Vec<SpaceEntry>) {
-    let cache_dir = crate::picker::cache_dir();
-    start_in(spaces, crate::devices::copies_root(), log_core::archive_cache::root_in(&cache_dir), crate::index_cache::root());
+    let cache_dir = crate::files::paths::cache_dir();
+    start_in(spaces, crate::devices::copies_root(), log_core::archive_cache::root_in(&cache_dir), crate::files::index_cache::root());
 }
 
 fn start_in(spaces: Vec<SpaceEntry>, copies: PathBuf, archive_cache: PathBuf, index_cache: PathBuf) -> Option<std::thread::JoinHandle<usize>> {
@@ -77,7 +77,7 @@ fn start_in(spaces: Vec<SpaceEntry>, copies: PathBuf, archive_cache: PathBuf, in
         .spawn(move || {
             let n = sweep(&spaces, &copies, &archive_cache, before) + sweep_index_cache(&spaces, &index_cache, before);
             // The Index Cache within its limit: the saved Log Spaces' files keep theirs.
-            crate::index_cache::first_limit_pass_in(&index_cache, &kept(&spaces).into_iter().collect::<Vec<_>>());
+            crate::files::index_cache::first_limit_pass_in(&index_cache, &kept(&spaces).into_iter().collect::<Vec<_>>());
             n
         })
         .ok()
@@ -87,15 +87,15 @@ fn start_in(spaces: Vec<SpaceEntry>, copies: PathBuf, archive_cache: PathBuf, in
 /// `spaces` reads (nor an open tab), those not opened for long, and broken
 /// ones; what was written or opened from `before` on stays. How many went.
 pub fn sweep_index_cache(spaces: &[SpaceEntry], index_cache: &Path, before: SystemTime) -> usize {
-    use crate::index_cache::absolute;
+    use crate::files::index_cache::absolute;
     let keep: HashSet<PathBuf> = kept(spaces).iter().map(|p| absolute(p)).collect();
-    crate::index_cache::sweep_in(index_cache, |p| keep.contains(&absolute(p)), before)
+    crate::files::index_cache::sweep_in(index_cache, |p| keep.contains(&absolute(p)), before)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::saved::{SpaceKind, SpacesFile, ViewState};
+    use crate::spaces::entry::{SpaceKind, SpacesFile, ViewState};
 
     fn entry(id: u64, sources: Vec<SourceSpec>) -> SpaceEntry {
         let mut e = SpaceEntry::new(id, format!("s{id}"), SpaceKind::Static, ViewState::default());

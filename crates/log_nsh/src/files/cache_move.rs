@@ -1,12 +1,12 @@
 //! What the app caches used to live in the config folder: the archive cache
 //! and the Device copies. They are in the cache folder now
-//! ([`crate::picker::cache_dir`]), which on Windows is not in the roaming
+//! ([`crate::files::paths::cache_dir`]), which on Windows is not in the roaming
 //! profile. At start the old folders are moved there, once (after it there
 //! is no old folder), and the paths `spaces.json` kept follow. What could
 //! not be moved (the two folders on different disks, a file held open) stays
 //! where it is and is read from there.
 
-use crate::saved::{SourceSpec, SpacesFile};
+use crate::spaces::entry::{SourceSpec, SpacesFile};
 use std::path::{Path, PathBuf};
 
 /// The folders that moved from the config folder to the cache folder.
@@ -14,12 +14,12 @@ const FOLDERS: [&str; 2] = ["archive-cache", crate::devices::COPIES_FOLDER];
 
 /// Moves the old folders of this run's config folder to its cache folder.
 pub fn move_old_folders() {
-    move_old(&crate::picker::config_dir(), &crate::picker::cache_dir());
+    move_old(&crate::files::paths::config_dir(), &crate::files::paths::cache_dir());
 }
 
 /// The paths `f` kept that were in the old folders, where they are now.
 pub fn follow_saved(f: &mut SpacesFile) {
-    follow_in(f, &crate::picker::config_dir(), &crate::picker::cache_dir());
+    follow_in(f, &crate::files::paths::config_dir(), &crate::files::paths::cache_dir());
 }
 
 /// Moves `archive-cache` and `device-copies` of `config` into `cache`.
@@ -227,7 +227,7 @@ mod tests {
         });
         let mut f = SpacesFile::from_json(&json.to_string()).unwrap();
         follow_in(&mut f, &config, &cache);
-        let deleted = crate::space_cleanup::clear(&f.spaces[0], &[], &cache.join("device-copies"));
+        let deleted = crate::spaces::cleanup::clear(&f.spaces[0], &[], &cache.join("device-copies"));
         assert_eq!(deleted, 1);
         assert!(!new.exists() && cache.join("device-copies").exists(), "the copy in the cache folder goes, the folder stays");
         assert!(stuck.exists() && config.join("spaces.json").exists(), "nothing in the config folder is deleted");

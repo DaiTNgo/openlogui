@@ -47,7 +47,7 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 
 /// The folder of the Index Caches.
 pub fn root() -> PathBuf {
-    cache::root_in(&crate::picker::cache_dir())
+    cache::root_in(&crate::files::paths::cache_dir())
 }
 
 /// The Index Cache, unless it is off.
@@ -124,7 +124,7 @@ fn limit_pass(c: &IndexCache, mut open: Vec<String>, saved: &[PathBuf]) {
 /// Keeps what the reading threads know in step with the window: the
 /// setting and its limit, and the files the open tabs read. Called once, by
 /// the root component, before the saved Log Spaces are read.
-pub fn install(w: crate::state::Ws) {
+pub fn install(w: crate::ws::Ws) {
     use nsh_core::prelude::*;
     effect(move || {
         let (on, mb) = w.set.prefs.with(|p| (p.switch(SWITCH_KEY), p.number(LIMIT_KEY)));

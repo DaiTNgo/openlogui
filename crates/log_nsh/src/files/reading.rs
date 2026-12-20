@@ -10,7 +10,7 @@ use std::io;
 use std::ops::Range;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
-use crate::tokens::Palette;
+use crate::kit::tokens::Palette;
 
 
 /// A colored stretch of a row: byte offsets in the row's text, `0xRRGGBB`.
@@ -82,7 +82,7 @@ impl Eq for Syntax {}
 /// part on screen only).
 fn kinds_of(text: &str) -> Kinds {
     #[cfg(any(test, feature = "testing"))]
-    crate::probe::row_syntax();
+    crate::diagnostics::probe::row_syntax();
     tokenize(text, Scope::Line).into_iter().map(|t| (t.range, t.kind)).collect()
 }
 

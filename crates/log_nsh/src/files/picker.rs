@@ -5,20 +5,20 @@
 //! folder and files apart, rotated files, a command instead.
 
 use nsh_icon_lucide::Lucide;
-use crate::device::SignIn;
+use log_core::device::SignIn;
 use crate::kit::*;
 use nsh_base::theme;
 use nsh_base::{MenuEvent, MenuItemElement, menu, menu_item};
-use crate::overlay_kit::{menu_list, menu_popup_style};
+use crate::kit::overlay::{menu_list, menu_popup_style};
 use nsh_core::overlay::{Align, Placement};
-use crate::picker::{self, Recent, Verb};
-use crate::saved::SpaceKind;
-use crate::space::{file_names, numbered, space_name};
-use crate::state::*;
+use crate::files::paths::{self as picker, Recent, Verb};
+use crate::spaces::entry::SpaceKind;
+use crate::spaces::timeline::{file_names, numbered, space_name};
+use crate::ws::*;
 use nsh_core::element::input;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -336,8 +336,8 @@ fn suggested_base(w: Ws, paths: &[PathBuf]) -> String {
     let entries = w.pk.opt.entries.get();
     let from_one = |a: &PathBuf| entries.iter().all(|(x, _)| x == a);
     match (local.as_slice(), entries.first()) {
-        ([], Some((a, _))) if !w.pk.opt.follow_local.get() && from_one(a) => crate::archives::space_name(a),
-        ([one], None) if crate::archives::kind(one).is_some() => crate::archives::space_name(one),
+        ([], Some((a, _))) if !w.pk.opt.follow_local.get() && from_one(a) => log_core::files::archives::space_name(a),
+        ([one], None) if log_core::files::archives::kind(one).is_some() => log_core::files::archives::space_name(one),
         _ => space_name(paths),
     }
 }
@@ -441,13 +441,13 @@ impl PkNames {
 /// Space `id`: the file's name; with the Device's name after an `@` when
 /// a file of another Device has it; numbered when one of this Mac has it.
 fn live_file_names(w: Ws, id: u64, paths: &[PathBuf]) -> Vec<String> {
-    let mut taken: Vec<(String, String)> = w.live.info.with_untracked(|m| m.get(&id).map(|i| i.files.iter().map(|f| (f.name.clone(), crate::os_words::shown_device_here(&f.device))).collect()).unwrap_or_default());
-    let here = crate::os_words::shown_device_here(crate::os_words::LOCAL_DEVICE);
+    let mut taken: Vec<(String, String)> = w.live.info.with_untracked(|m| m.get(&id).map(|i| i.files.iter().map(|f| (f.name.clone(), crate::kit::os_words::shown_device_here(&f.device))).collect()).unwrap_or_default());
+    let here = crate::kit::os_words::shown_device_here(crate::kit::os_words::LOCAL_DEVICE);
     paths
         .iter()
         .map(|p| {
             let base = p.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-            let n = crate::live_sources::suggest_name(&base, &here, &taken);
+            let n = log_core::live::sources::suggest_name(&base, &here, &taken);
             taken.push((n.clone(), here.clone()));
             n
         })
@@ -641,8 +641,8 @@ fn opt_row(o: Opt) -> MenuItemElement {
         .gap_2()
         .px_2p5()
         .cursor_pointer()
-        .hover(|s| s.bg(crate::colors::fg_over(alpha::HOVER_OVERLAY)))
-        .focus(|s| s.bg(crate::colors::fg_over(alpha::HOVER_OVERLAY)))
+        .hover(|s| s.bg(crate::kit::colors::fg_over(alpha::HOVER_OVERLAY)))
+        .focus(|s| s.bg(crate::kit::colors::fg_over(alpha::HOVER_OVERLAY)))
         .role(AccessibilityRole::MenuItemRadio)
         .checked(move || Some(on))
         .disabled(!o.ok)
@@ -713,7 +713,7 @@ pub fn options_button(w: Ws) -> View {
         .border_color(if on { theme().primary_border() } else { theme().border })
         .bg(if on { theme().selected() } else { theme().background })
         .cursor_pointer()
-        .label(format!("Options ({})", crate::palette_ui::key_label("mod+.")))
+        .label(format!("Options ({})", crate::palette::key_label("mod+.")))
         .test_id("pk-options")
         .on_press(move || {
             adv.set(!adv.get_untracked());
@@ -873,14 +873,14 @@ pub fn go_local(w: Ws) {
     }
     // Entries of one Archive and nothing else: the Log Space is named after it.
     let only = paths.is_empty().then(|| entries.first().map(|(a, _)| a.clone()).filter(|a| entries.iter().all(|(x, _)| x == a))).flatten();
-    let name = name.or_else(|| only.map(|a| numbered(&crate::archives::space_name(&a), &w.names_taken())));
+    let name = name.or_else(|| only.map(|a| numbered(&log_core::files::archives::space_name(&a), &w.names_taken())));
     // Files inside Archives: only those are unpacked (beside their Archive,
     // into its folder), then they open with the rest.
     let label = name.clone().unwrap_or_else(|| "archive".to_string());
     w.load_pct.set(Some(0));
     w.root.run(|| {
         spawn(async move {
-            let progress = crate::archives::Progress::new();
+            let progress = log_core::files::archives::Progress::new();
             let unpacking = progress.clone();
             let job = blocking(move || {
                 // Each Archive once, its entries (`wanted`) with the names given them.
@@ -895,9 +895,9 @@ pub fn go_local(w: Ws) {
                         None => by_archive.push((a, vec![e], vec![n])),
                     }
                 }
-                let mut got = crate::archives::Opened::default();
+                let mut got = log_core::files::archives::Opened::default();
                 for (a, wanted, these) in by_archive {
-                    let more = crate::archives::unpack_entries(&a, &wanted, &these, &unpacking)?;
+                    let more = log_core::files::archives::unpack_entries(&a, &wanted, &these, &unpacking)?;
                     got.paths.extend(more.paths);
                     got.names.extend(more.names);
                     got.reports.extend(more.reports);
@@ -907,14 +907,14 @@ pub fn go_local(w: Ws) {
             let r = w.unpacking(&progress, true, &label, job).await.unwrap_or_else(|e| Err(e.to_string()));
             w.status.set(String::new());
             match r {
-                Ok(crate::archives::Opened { paths: more, names: more_names, reports }) => {
+                Ok(log_core::files::archives::Opened { paths: more, names: more_names, reports }) => {
                     let (mut all, mut all_names) = (paths, names);
                     all.extend(more);
                     all_names.extend(more_names);
                     // The read that follows says where they were unpacked.
-                    crate::state::note_unpacked(reports);
+                    crate::ws::note_unpacked(reports);
                     open_local(w, all, into, name, all_names);
-                    let _ = crate::state::take_noted();
+                    let _ = crate::ws::take_noted();
                 }
                 Err(e) => {
                     w.load_pct.set(None);
@@ -965,7 +965,7 @@ fn file_row(w: Ws, glyph: nsh_icon::Icon, name: String, tip: String, size: u64, 
         .child(mono(name).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().foreground))
         .child(mono(log_core::units::format_bytes(size)).flex_none().text_xs().text_color(theme().faint()));
     let _ = w;
-    let r = if tip.is_empty() { r } else { r.tooltip(crate::overlay_kit::tip(tip)) };
+    let r = if tip.is_empty() { r } else { r.tooltip(crate::kit::overlay::tip(tip)) };
     if ok {
         r.cursor_pointer().hover_row(on, theme().selected()).on_press(run_of(&press))
     } else {
@@ -1054,7 +1054,7 @@ fn local_list(w: Ws) -> View {
                                 w.root.run(|| {
                                     spawn(async move {
                                         let p = match_path.clone();
-                                        let res = blocking(move || crate::archives::entries(&p))
+                                        let res = blocking(move || log_core::files::archives::entries(&p))
                                             .await
                                             .unwrap_or_else(|e| Err(e.to_string()));
                                         o.zips.update(|z| {
@@ -1131,7 +1131,7 @@ pub fn change_first(w: Ws, r: Recent) {
                 }
                 None => {
                     let first = r.paths.first().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
-                    nav(w, format!("{d}:{}", crate::device::dir_of(&first)));
+                    nav(w, format!("{d}:{}", log_core::device::dir_of(&first)));
                     w.live.pk.ticks.set(r.paths.iter().map(|p| p.to_string_lossy().into_owned()).collect());
                 }
             }
@@ -1153,14 +1153,14 @@ fn start_list(w: Ws) -> View {
             ("Follow as they grow".into(), follow, "pk-start-follow".into(), Rc::new(move || o.follow_local.set(true))),
         ]);
         view()
-            .child(head(crate::os_words::this_computer_here().into()))
+            .child(head(crate::kit::os_words::this_computer_here().into()))
             .child(view().px_3p5().py_1().child(switch))
             .child(row(Lucide::Terminal, theme().hint(), "Terminal…".into(), "a shell in a new Log Space: what its commands print is the log".into(), String::new()).test_id("pk-terminal").on_press(move || {
                 w.close_picker();
                 crate::live::terminal::make(w);
             }))
-            .child(row(Lucide::Globe, theme().hint(), "Follow a browser…".into(), "the console of a web app in Chrome or Edge".into(), String::new()).test_id("pk-follow-browser").on_press(move || crate::follow_browser::open_dialog(w)))
-            .child(row(Lucide::Monitor, theme().hint(), crate::os_words::browse_label_here(), "the system's open dialog".into(), String::new()).test_id("pk-browse").on_press(move || w.browse_mac()))
+            .child(row(Lucide::Globe, theme().hint(), "Follow a browser…".into(), "the console of a web app in Chrome or Edge".into(), String::new()).test_id("pk-follow-browser").on_press(move || crate::live::follow_browser::open_dialog(w)))
+            .child(row(Lucide::Monitor, theme().hint(), crate::kit::os_words::browse_label_here(), "the system's open dialog".into(), String::new()).test_id("pk-browse").on_press(move || w.browse_mac()))
     };
     let rec = recent.get();
     if !rec.is_empty() {
@@ -1211,7 +1211,7 @@ fn start_list(w: Ws) -> View {
     if !all && n > 4 {
         v = v.child(row(Lucide::Server, theme().ghost(), format!("+{} more", n - 4), String::new(), String::new()).test_id("pk-dev-more").on_press(move || o.more_devs.set(true)));
     }
-    v = v.child(row(Lucide::Plus, theme().hint(), "Quick Connect…".into(), "a server that is no Device yet".into(), crate::palette_ui::key_label("mod+shift+o")).test_id("pk-quick").on_press(move || {
+    v = v.child(row(Lucide::Plus, theme().hint(), "Quick Connect…".into(), "a server that is no Device yet".into(), crate::palette::key_label("mod+shift+o")).test_id("pk-quick").on_press(move || {
         o.quick.set(true);
         pk_field.focus();
     }));
@@ -1337,7 +1337,7 @@ fn quick_list(w: Ws, q: &str) -> View {
     let sign_seg = seg(ways.iter().map(|&(s, l, id)| (l.to_string(), sign == s, id.to_string(), Rc::new(move || o.sign_in.set(s)) as Rc<dyn Fn()>)).collect());
     let jump = o.jump.get();
     let mut jumps = vec![("Directly".to_string(), jump.is_none(), "pk-through-none".to_string(), Rc::new(move || o.jump.set(None)) as Rc<dyn Fn()>)];
-    for d in w.dev.list.get().into_iter().filter(|d| d.kind == crate::device::Kind::Ssh).take(4) {
+    for d in w.dev.list.get().into_iter().filter(|d| d.kind == log_core::device::Kind::Ssh).take(4) {
         let n = d.name.clone();
         jumps.push((format!("via {}", d.name), jump.as_deref() == Some(d.name.as_str()), format!("pk-through-{}", d.name), Rc::new(move || o.jump.set(Some(n.clone())))));
     }
@@ -1389,7 +1389,7 @@ fn quick_foot(w: Ws) -> View {
         opt("a password", "asked when it connects", sign == SignIn::Password, "pk-auth-password", move || o.sign_in.set(SignIn::Password)),
     ];
     let mut jumps = vec![opt("directly", "no Jump Server", jump.is_none(), "pk-jump-none", move || o.jump.set(None))];
-    for d in w.dev.list.get().into_iter().filter(|d| d.kind == crate::device::Kind::Ssh) {
+    for d in w.dev.list.get().into_iter().filter(|d| d.kind == log_core::device::Kind::Ssh) {
         let n = d.name.clone();
         jumps.push(opt(format!("through {}", d.name), "Jump Server", jump.as_deref() == Some(d.name.as_str()), format!("pk-jump-{}", d.name), move || o.jump.set(Some(n.clone()))));
     }
