@@ -1211,7 +1211,7 @@ fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
                 .on_press(move || crate::commands::save_line(w, &line2, &typed.get_untracked()))
                 .child(ui("Save").text_xs().font_weight(FontWeight::MEDIUM).text_color(rgb(pal::BG.get()))),
         )
-        .child(ui("×").text_sm().text_color(rgb(pal::HINT.get())).cursor_pointer().label("Cancel").test_id("term-save-x").on_press(move || cs.saving.set(None)));
+        .child(view().cursor_pointer().label("Cancel").test_id("term-save-x").on_press(move || cs.saving.set(None)).child(icon(ic::CLOSE, size::ICON_SM).text_color(rgb(pal::HINT.get()))));
     view().child(row).child(form)
 }
 

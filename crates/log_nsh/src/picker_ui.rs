@@ -623,7 +623,7 @@ pub fn pop_menu(w: Ws, which: &'static str, left: f32, id: &str, items: Vec<Opt>
             .gap_2()
             .px_2p5()
             .test_id(&o.id)
-            .child(view().w(px(size::ICON_SM)).child(ui(if o.on { "✓" } else { "" }).text_color(rgb(pal::ACCENT.get()))))
+            .child(if o.on { view().w(px(size::ICON_SM)).child(icon(ic::CHECK, size::ICON_SM).text_color(rgb(pal::ACCENT.get()))) } else { view().w(px(size::ICON_SM)) })
             .child(ui(o.label.clone()).text_xs().text_color(rgb(if o.ok { pal::FG.get() } else { pal::GHOST.get() })))
             .child(ui(o.hint.clone()).flex_1().truncate().text_xs().text_color(rgb(pal::FAINT.get())));
         m = m.child(if o.ok {
