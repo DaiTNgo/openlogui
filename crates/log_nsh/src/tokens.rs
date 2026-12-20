@@ -1,6 +1,6 @@
-//! The Theme's colors as nsh-core [`Tokens`] (tickets 14 and 20 of
-//! `.scratch/tailwind-builders`): the one color store that replaces
-//! `pal::X.get()` (kit.rs) and `ThemeState::generation`.
+//! The Theme's colors as nsh-core [`Tokens`] (tickets 14, 18 and 20 of
+//! `.scratch/tailwind-builders`): the one color store (`kit::pal` and
+//! `ThemeState::generation` are gone).
 //!
 //! - [`to_tokens`] turns two `log_core::zed_theme::Tokens` (light, dark) into nsh
 //!   `Tokens`, each color an `AdaptiveColor::rgb(light, dark)` under the names of
@@ -13,12 +13,10 @@
 //!   subscribes, for closures on the engine thread.
 //! - `c!(ACCENT)` is the typed read: an unknown app name does not compile.
 //!
-//! A name missing from the tokens (before the first [`apply`]): a [`Name`] falls back
-//! to its `pal` value, so the first build does not panic. A bad `&str` name is a
-//! `debug_assert` failure and magenta. After ticket 18 (no `pal`) the fallback goes
-//! and a missing name must fail loudly.
+//! A name missing from the tokens fails loudly: a `debug_assert` failure in debug builds and
+//! magenta (`0xFF00FF`) in release. The snapshot is filled by `theme_ui::apply_at_start` before
+//! the first build; a test with no engine calls [`apply_snapshot_only`] first.
 
-use crate::kit::pal;
 use log_core::zed_theme::Tokens as Zed;
 use nsh_core::color::{Rgba, rgba};
 use nsh_core::prelude::*;
@@ -89,10 +87,6 @@ macro_rules! declare {
             pub const fn field(self) -> &'static str {
                 match self { $(Name::$name => stringify!($name)),* }
             }
-            /// What `pal` holds for it (the fallback before the first [`apply`]).
-            fn pal(self) -> u32 {
-                match self { $(Name::$name => pal::$name.get()),* }
-            }
         }
 
         /// The Rust field name of every app color token (`BACKDROP` and `BACKDROP_STRONG` included);
@@ -126,7 +120,7 @@ fn set_arrays(t: &mut Tokens, l: &Zed, d: &Zed) {
         t.set_color(&format!("ansi-{i}"), AdaptiveColor::rgb(l.ANSI[i], d.ANSI[i]));
         t.set_color(&format!("ansi-bg-{i}"), AdaptiveColor::rgb(l.ANSI_BG[i], d.ANSI_BG[i]));
     }
-    for i in 0..7 {
+    for i in 0..FIELDS {
         t.set_color(&format!("field-bg-{i}"), AdaptiveColor::rgb(l.FIELD_BG[i], d.FIELD_BG[i]));
         t.set_color(&format!("field-fg-{i}"), AdaptiveColor::rgb(l.FIELD_FG[i], d.FIELD_FG[i]));
     }
@@ -142,7 +136,7 @@ pub fn all_names() -> Vec<String> {
         v.push(format!("ansi-{i}"));
         v.push(format!("ansi-bg-{i}"));
     }
-    for i in 0..7 {
+    for i in 0..FIELDS {
         v.push(format!("field-bg-{i}"));
         v.push(format!("field-fg-{i}"));
     }
@@ -161,25 +155,17 @@ fn canonical(n: Name) -> &'static str {
 /// What names a token: a [`Name`] (typed) or a `&str` (a token name, kebab-case or shadcn's).
 pub trait Key {
     fn token(&self) -> &str;
-    /// The value `pal` holds, where the key has one (before the first [`apply`]).
-    fn fallback(&self) -> Option<u32>;
 }
 
 impl Key for Name {
     fn token(&self) -> &str {
         canonical(*self)
     }
-    fn fallback(&self) -> Option<u32> {
-        Some(self.pal())
-    }
 }
 
 impl Key for &str {
     fn token(&self) -> &str {
         self
-    }
-    fn fallback(&self) -> Option<u32> {
-        None
     }
 }
 
@@ -195,6 +181,16 @@ struct Snap {
 static SNAP: RwLock<Option<Arc<Snap>>> = RwLock::new(None);
 
 fn snap() -> Option<Arc<Snap>> {
+    // Unit tests of this crate have no `theme_ui::apply_at_start`: the first read puts the light Theme in
+    // (the tests that pin colors still call `probe::use_theme` themselves). A build of the app has no such default.
+    #[cfg(test)]
+    if SNAP.read().unwrap().is_none() {
+        let mut g = SNAP.write().unwrap();
+        if g.is_none() {
+            let l = &log_core::zed_theme::LOG_NSH_LIGHT;
+            *g = Some(Arc::new(Snap { tokens: Arc::new(to_tokens(l, l)), dark: false }));
+        }
+    }
     SNAP.read().unwrap().clone()
 }
 
@@ -215,10 +211,9 @@ pub fn apply(light: &Zed, dark: &Zed) {
 /// colors, a light one reads them too (the halves are equal). A later [`track`] does not run
 /// without an engine, so the flag stays as set here until the next call.
 ///
-/// What `c!` returns when nothing was applied (no [`apply`], no `apply_snapshot_only`):
-/// a [`Name`] (`c!(BG)`) falls back to its `pal` value (until ticket 18 removes `pal`); a `&str`
-/// name is a `debug_assert` failure in debug builds and `0xFF00FF` (magenta) in release. After the
-/// first call a missing `&str` name behaves the same way.
+/// A test with no engine MUST call this (with a Theme) before anything reads a color: with nothing
+/// applied (no [`apply`], no `apply_snapshot_only`) every read is a `debug_assert` failure in debug
+/// builds and `0xFF00FF` (magenta) in release.
 ///
 /// The snapshot is one process-wide store: tests in one binary run on parallel threads, so a test
 /// that applies a Theme and then reads must serialize with the others (a shared `Mutex`).
@@ -246,52 +241,57 @@ fn resolve(c: AdaptiveColor, dark: bool, alpha: bool) -> u32 {
     if alpha { v } else { v >> 8 }
 }
 
-fn missing(k: &impl Key) -> u32 {
-    k.fallback().unwrap_or_else(|| {
-        debug_assert!(false, "no color token {:?}", k.token());
-        0xFF00FF
-    })
+fn missing(name: &str) -> u32 {
+    debug_assert!(false, "no color token {name:?} (no Theme applied yet, or a name no Theme sets)");
+    0xFF00FF
 }
 
 /// The color `0xRRGGBB` (`BACKDROP*`: `0xRRGGBBAA`) in the appearance now, from the snapshot:
 /// any thread, no subscription. Build-time reads use this.
 pub fn color(k: impl Key) -> u32 {
     let alpha = k.token().starts_with("backdrop");
-    snap().and_then(|s| s.tokens.color(k.token()).map(|c| resolve(c, s.dark, alpha))).unwrap_or_else(|| missing(&k))
+    snap().and_then(|s| s.tokens.color(k.token()).map(|c| resolve(c, s.dark, alpha))).unwrap_or_else(|| missing(k.token()))
 }
 
 /// [`color`] read through `tokens()` and `dark()`: subscribes, engine thread only. For closures (`.bg(move || rgb(cr!(BG)))`).
 pub fn color_reactive(k: impl Key) -> u32 {
     let alpha = k.token().starts_with("backdrop");
     let dark = nsh_core::element::dark();
-    tokens().color(k.token()).map(|c| resolve(c, dark, alpha)).unwrap_or_else(|| missing(&k))
+    tokens().color(k.token()).map(|c| resolve(c, dark, alpha)).unwrap_or_else(|| missing(k.token()))
 }
 
-/// The array colors (`ansi-i`, `ansi-bg-i`, `field-bg-i`, `field-fg-i`) read the snapshot, and fall back to the
-/// `pal` value when there is no snapshot or no such token: the Terminal factory builds at App start, before the
-/// first [`apply`]. Ticket 18 removes `pal` and this fallback with it.
-fn array(name: String, pal_value: impl FnOnce() -> u32) -> u32 {
-    snap().and_then(|s| s.tokens.color(&name).map(|c| resolve(c, s.dark, false))).unwrap_or_else(pal_value)
+/// The array colors (`ansi-i`, `ansi-bg-i`, `field-bg-i`, `field-fg-i`) read the snapshot too.
+fn array(name: String) -> u32 {
+    snap().and_then(|s| s.tokens.color(&name).map(|c| resolve(c, s.dark, false))).unwrap_or_else(|| missing(&name))
 }
+
+/// How many fields the Log Format editor colors (`FIELD_BG`, `FIELD_FG`), in template order.
+pub const FIELDS: usize = 7;
 
 /// `ANSI[i]` of the Terminal.
 pub fn ansi(i: usize) -> u32 {
-    array(format!("ansi-{i}"), || pal::ANSI[i].get())
+    array(format!("ansi-{i}"))
 }
 pub fn ansi_bg(i: usize) -> u32 {
-    array(format!("ansi-bg-{i}"), || pal::ANSI_BG[i].get())
+    array(format!("ansi-bg-{i}"))
 }
 pub fn field_bg(i: usize) -> u32 {
-    array(format!("field-bg-{i}"), || pal::FIELD_BG[i].get())
+    array(format!("field-bg-{i}"))
 }
 pub fn field_fg(i: usize) -> u32 {
-    array(format!("field-fg-{i}"), || pal::FIELD_FG[i].get())
+    array(format!("field-fg-{i}"))
 }
 
 /// The Theme in use is dark (the Highlight Palette tone), from the snapshot: any thread.
 /// Before ticket 21 this is the Theme's own flag; after, `dark()`.
 pub fn is_dark() -> bool {
-    snap().map_or_else(pal::is_dark, |s| s.tokens.number("dark").unwrap_or(0.0) > 0.5)
+    match snap() {
+        Some(s) => s.tokens.number("dark").unwrap_or(0.0) > 0.5,
+        None => {
+            debug_assert!(false, "is_dark before any Theme was applied");
+            false
+        }
+    }
 }
 
 /// `c!(ACCENT)`: [`color`] of an app name; an unknown name does not compile.

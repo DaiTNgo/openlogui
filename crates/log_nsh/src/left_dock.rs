@@ -14,6 +14,7 @@
 //! elsewhere in the order of the Log Space's files (the files of a Rotation
 //! Chain are one block, and move together).
 
+use crate::colors;
 use crate::tokens::{c, cr};
 use crate::actions::Target;
 use crate::kit::*;
@@ -604,7 +605,7 @@ pub fn left_dock(w: Ws) -> View {
                     .border_color(rgb(c!(LINE)))
                     .cursor_pointer()
                     .bg(move || if open_menu.get() { rgb(cr!(ACCENT_SOFT)) } else { no_ground() })
-                    .hover(move |s| s.bg(move || rgb(if open_menu.get() { pal::hovered(cr!(ACCENT_SOFT)) } else { cr!(HOVER) })))
+                    .hover(move |s| s.bg(move || rgb(if open_menu.get() { colors::hovered(cr!(ACCENT_SOFT)) } else { cr!(HOVER) })))
                     .label("More ways to open logs")
                     .element_ref(&more)
                     .test_id("open-more")

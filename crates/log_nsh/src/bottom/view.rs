@@ -2,6 +2,7 @@
 //! drags its group), the open groups, the drag's preview layers and a
 //! group's own window.
 
+use crate::colors;
 use super::dnd::{DropKind, bottom_touch, drag_left, drag_over, drop_group, drop_lift, edge_bands_but, lift, no_split_cols, splitter};
 use super::layout::*;
 use super::*;
@@ -321,21 +322,21 @@ fn tab_of(label: impl IntoElement + 'static, id: String, open: bool, lit: impl F
     };
     // The open tab: the ground of what it shows, over the strip's line. Another: a
     // shade darker under the pointer (lighter on a dark Theme), square like the tab.
-    t = if open { t.bg(rgb(c!(BG))).mb(px(-1.0)) } else { t.hover(|s| s.bg(rgb(pal::hovered(c!(DOCK))))) }; // token-ok: -1 lays the open tab over the strip's 1 pt line
+    t = if open { t.bg(rgb(c!(BG))).mb(px(-1.0)) } else { t.hover(|s| s.bg(rgb(colors::hovered(c!(DOCK))))) }; // token-ok: -1 lays the open tab over the strip's 1 pt line
     if let Some((cid, f)) = close {
         // Its room is kept while hidden: the pointer coming on never shifts the row.
         let f = Rc::new(f);
         t = t.child(view().absolute().right_1p5().top(px(0.0)).bottom(px(0.0)).w(px(size::ICON_LG)).justify_center().child(when(move || hover.get(), move || {
             let f = f.clone();
             // A shade darker than the tab under it (the open tab's ground, or another's under the pointer).
-            let ground = if open { c!(BG) } else { pal::hovered(c!(DOCK)) };
+            let ground = if open { c!(BG) } else { colors::hovered(c!(DOCK)) };
             view()
                 .w(px(size::ICON_LG))
                 .h(px(size::ICON_LG))
                 .rounded_sm()
                 .items_center()
                 .justify_center()
-                .hover(move |s| s.bg(rgb(pal::blend(ground, cr!(FG), alpha::HOVER_STRONG))))
+                .hover(move |s| s.bg(rgb(colors::blend(ground, cr!(FG), alpha::HOVER_STRONG))))
                 .label("Close tab")
                 .test_id(&cid)
                 .drag_value(DragValue::new(NoDrag))
@@ -665,7 +666,7 @@ fn drop_zone(w: Ws) -> (impl IntoElement, impl IntoElement) {
                 .border(px(2.0))
                 .border_color(rgb(c!(ACCENT)))
                 .rounded_lg()
-                .bg(rgba(pal::accent_a(0x22)))
+                .bg(rgba((c!(ACCENT) << 8) | 0x22))
                 .items_center()
                 .justify_center()
                 .pointer_events(PointerEvents::None)

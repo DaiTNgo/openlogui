@@ -1293,7 +1293,7 @@ fn template_line(t: &str) -> View {
         if bad {
             span = span.text_color(rgb(c!(ERROR))).underline().text_decoration_wavy().text_decoration_color(rgb(c!(ERROR)));
         } else if piece.starts_with("%{") && piece.contains(':') {
-            span = span.text_color(rgb(tokens::field_fg(field % pal::FIELD_FG.len()))).font_weight(FontWeight::SEMIBOLD);
+            span = span.text_color(rgb(tokens::field_fg(field % tokens::FIELDS))).font_weight(FontWeight::SEMIBOLD);
             field += 1;
         } else if piece.starts_with("%{") {
             span = span.text_color(rgb(c!(FG2)));
@@ -1354,7 +1354,7 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
                     .border_b(px(1.0))
                     .border_color(rgb(c!(LINE_FAINT)))
                     .test_id(&format!("format-field-{f}"))
-                    .child(view().w(px(FIELD_COL_W)).flex_row().items_center().gap_1p5().child(view().w(px(SWATCH)).h(px(SWATCH)).rounded_sm().bg(rgb(tokens::field_bg(fi % pal::FIELD_BG.len())))).child(mono(f.clone())))
+                    .child(view().w(px(FIELD_COL_W)).flex_row().items_center().gap_1p5().child(view().w(px(SWATCH)).h(px(SWATCH)).rounded_sm().bg(rgb(tokens::field_bg(fi % tokens::FIELDS)))).child(mono(f.clone())))
                     .child(mono(toks[fi].clone()).w(px(FIELD_COL_W)).text_color(rgb(c!(MUTED))))
                     .child(ui(col).flex_1().text_color(rgb(if fixed { c!(FG2) } else { c!(ACCENT_TEXT) })))
                     .child(mono(format!("{hits} of {total} lines")).w(px(READ_ON_W)).text_right().text_color(rgb(cov_c))),
@@ -1428,7 +1428,7 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
                     if r.start > at {
                         t = t.child(SharedString::from(l[at..r.start].to_string()));
                     }
-                    t = t.child(text(SharedString::from(l[r.clone()].to_string())).text_color(rgb(tokens::field_fg(k % pal::FIELD_FG.len()))));
+                    t = t.child(text(SharedString::from(l[r.clone()].to_string())).text_color(rgb(tokens::field_fg(k % tokens::FIELDS))));
                     at = r.end;
                 }
                 if at < l.len() {

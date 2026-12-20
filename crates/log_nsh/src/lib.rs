@@ -74,10 +74,9 @@ mod plugins_ui;
 pub mod prefs;
 #[doc(hidden)]
 pub mod probe;
-/// Throwaway prototype of ticket 03 (colors as nsh Tokens).
-pub mod proto;
 /// The Theme's colors as nsh Tokens (tickets 14, 20 of `.scratch/tailwind-builders`).
 pub mod tokens;
+mod colors;
 /// The waiting words of a tab whose file is not there yet.
 pub mod program_log;
 /// Changing the Row Order of a Log Space and the direction of a Rotation Chain's numbers (openspec `row-order`).
@@ -394,9 +393,6 @@ pub fn App() -> impl IntoElement {
                 // `set_tokens` or an appearance flip rebuilds the window; a Data Font change has its own signal.
                 w.theme.font_generation.get();
                 tokens::track();
-                if proto::mode() == proto::Mode::Step1 {
-                    tokens();
-                }
                 untracked(main)
             }))
             .child(palette_ui::palette_overlay(w))

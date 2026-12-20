@@ -20,6 +20,7 @@
 //! text), [`wrap_step`] for ↑↓, [`position_text`] for the count, and the
 //! keys of both fields ([`install`]).
 
+use crate::colors;
 use crate::tokens::c;
 use crate::kit::*;
 use crate::layers::{Paint, Span, hit_spans, layer, render_layers};
@@ -94,14 +95,14 @@ impl Compiled {
                 .dfa_size_limit(4 << 20)
                 .build()
                 .map_err(|e| Bad { message: format!("Not a valid regex: {}", regex_reason(&e)), span: 0..text.len() })?;
-            let colors = vec![phrase_rgb(phrase_hues(&[text])[0], crate::kit::pal::tone())];
+            let colors = vec![phrase_rgb(phrase_hues(&[text])[0], crate::colors::tone())];
             return Ok(Some(Compiled { engine: Engine::Regex(re), colors, source: (text.to_string(), true) }));
         }
         match search_expr::parse(text) {
             Ok(None) => Ok(None),
             Ok(Some(expr)) => {
                 let m = Matcher::compile(&expr);
-                let colors = phrase_hues(&m.phrase_keys()).into_iter().map(|h| phrase_rgb(h, crate::kit::pal::tone())).collect();
+                let colors = phrase_hues(&m.phrase_keys()).into_iter().map(|h| phrase_rgb(h, crate::colors::tone())).collect();
                 Ok(Some(Compiled { engine: Engine::Expr(m), colors, source: (text.to_string(), false) }))
             }
             Err(e) => {
@@ -603,7 +604,7 @@ pub fn position(w: Ws) -> Option<String> {
 
 /// The color behind a Match: stronger on the selected row.
 pub fn hit_bg(color: u32, current: bool) -> u32 {
-    pal::tint(color, if current { CURRENT_MATCH_OPACITY } else { MATCH_OPACITY })
+    colors::tint(color, if current { CURRENT_MATCH_OPACITY } else { MATCH_OPACITY })
 }
 
 /// What a Focus Tab paints over Search's Matches: its Find's finds, each in
@@ -743,7 +744,7 @@ pub fn field_segments(text: &str, regex: bool, bad: Option<&Bad>, compiled: Opti
     let wrong: Vec<Span> = bad.map(|b| if b.span.is_empty() || b.span.end > text.len() { 0..text.len() } else { b.span.clone() }).map(|r| (r, 0)).into_iter().collect();
     layer(text, 0..text.len(), &[&colored, &wrong])
         .into_iter()
-        .map(|g| (g.range, g.on[0].map(|c| pal::tint(c, MATCH_OPACITY)), g.on[1].is_some()))
+        .map(|g| (g.range, g.on[0].map(|c| colors::tint(c, MATCH_OPACITY)), g.on[1].is_some()))
         .collect()
 }
 

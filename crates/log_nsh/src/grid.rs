@@ -1,6 +1,7 @@
 //! The Parsed View: its grid of rows, the column headers above it and the overview ruler beside it
 //! (four lanes: Highlight, Level, Match, Marker; the Ruler Lens in `ruler_lens` shows over it).
 
+use crate::colors;
 use crate::file::{Cell, ParsedRow};
 use std::borrow::Cow;
 use crate::kit::*;
@@ -800,7 +801,7 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
         .flex_row()
         .items_center()
         .bg(rgb(if selected { c!(SELECTED) } else { c!(BG) }))
-        .hover(move |s| s.bg(rgb(pal::hovered(if selected { c!(SELECTED) } else { c!(BG) }))))
+        .hover(move |s| s.bg(rgb(colors::hovered(if selected { c!(SELECTED) } else { c!(BG) }))))
         .child(lead);
     for c in layout {
         row = row.child(match c {
@@ -1074,7 +1075,7 @@ pub(crate) fn with_ground(row: View, paint: Option<u32>, current: bool) -> View 
     match paint {
         Some(c) if !current => {
             let c = crate::filter_hl::row_ground(c);
-            row.bg(rgb(c)).hover(move |s| s.bg(rgb(pal::hovered(c))))
+            row.bg(rgb(c)).hover(move |s| s.bg(rgb(colors::hovered(c))))
         }
         _ => row,
     }
@@ -1480,7 +1481,7 @@ pub(crate) fn hbar_room(w: Ws, view_w: Signal<f32>) -> View {
 pub(crate) fn lane_color(color: u32, step: u8) -> u32 {
     use crate::ruler::STEPS;
     let alpha = 0.30 + 0.70 * (step.clamp(1, STEPS) - 1) as f32 / (STEPS - 1) as f32;
-    pal::blend(c!(RULER), color, alpha)
+    colors::blend(c!(RULER), color, alpha)
 }
 
 /// A stripe of one lane: stretch `i` of `n`, `left`/`width` pixels in from the strip's left edge.

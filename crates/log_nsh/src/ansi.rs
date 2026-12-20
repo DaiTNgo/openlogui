@@ -7,7 +7,7 @@
 //! "white" and "yellow" text stay readable), 256 and 24-bit colors as given,
 //! and every text color is darkened until it reads on its ground (4.5:1).
 
-use crate::kit::pal;
+use crate::colors;
 use crate::tokens::c;
 use nsh_core::color::rgb;
 use nsh_base::{TerminalColor, TerminalCursor, TerminalEmulator, TerminalEmulatorEvent, TerminalLine, TerminalModes, TerminalSize, VtEmulator};
@@ -76,7 +76,7 @@ pub fn readable(fg: u32, bg: u32) -> u32 {
         return fg;
     }
     let to = if contrast(c!(FG), bg) >= contrast(c!(BG), bg) { c!(FG) } else { c!(BG) };
-    (1..=10).map(|i| pal::blend(fg, to, i as f32 / 10.0)).find(|&c| contrast(c, bg) >= 4.5).unwrap_or(to)
+    (1..=10).map(|i| colors::blend(fg, to, i as f32 / 10.0)).find(|&c| contrast(c, bg) >= 4.5).unwrap_or(to)
 }
 
 // ----- how a stretch is drawn ------------------------------------------------
@@ -204,7 +204,7 @@ impl Sgr {
             fg = under;
         }
         if self.dim {
-            fg = pal::blend(fg, bg.unwrap_or(page), crate::kit::alpha::FAINT);
+            fg = colors::blend(fg, bg.unwrap_or(page), crate::kit::alpha::FAINT);
         }
         (readable(fg, bg.unwrap_or(page)), bg)
     }
@@ -458,6 +458,7 @@ mod tests {
     /// to nsh-core: readable text on a few grounds, a hovered row, a tint.
     #[test]
     fn colors_keep_their_values() {
+        crate::probe::use_theme(&log_core::zed_theme::LOG_NSH_LIGHT);
         let fgs = [0xFFFFFF, 0xFFFF00, 0x00FFFF, 0x777777, 0xFF0000, 0x0000FF, 0x00FF00, 0xFF00FF];
         let on = |bg: u32| fgs.iter().map(|&f| readable(f, bg)).collect::<Vec<_>>();
         assert_eq!(on(c!(BG)), [0x62666E, 0x626622, 0x137C83, 0x6E6F70, 0xE90405, 0x0000FF, 0x137C1D, 0xBC0BC1]);
@@ -474,12 +475,12 @@ mod tests {
             0x1F2430, 0xB2342F, 0x1F714A, 0x8E5605, 0x1D5BD6, 0x9C2F8F, 0x106C86, 0x5B6474,
             0x5C6473, 0xAD2D2F, 0x176E3A, 0x87560F, 0x245DD8, 0xA21CAF, 0x116E68, 0x3A4250,
         ]);
-        let hovered: Vec<u32> = [c!(BG), 0x000000, crate::tokens::ansi_bg(1), 0x3366CC, 0xFFFF00, 0x808080].iter().map(|&g| pal::hovered(g)).collect();
+        let hovered: Vec<u32> = [c!(BG), 0x000000, crate::tokens::ansi_bg(1), 0x3366CC, 0xFFFF00, 0x808080].iter().map(|&g| colors::hovered(g)).collect();
         assert_eq!(hovered, [0xF5F5F6, 0x010202, 0xECD6D4, 0x3263C5, 0xF5F502, 0x7C7C7C]);
-        let tints: Vec<u32> = [0.0, 0.3, 0.4, 0.55, 0.7, 1.0].iter().map(|&a| pal::tint(0x3366CC, a)).collect();
+        let tints: Vec<u32> = [0.0, 0.3, 0.4, 0.55, 0.7, 1.0].iter().map(|&a| colors::tint(0x3366CC, a)).collect();
         assert_eq!(tints, [0xFFFFFF, 0xC2D1F0, 0xADC2EB, 0x8FABE3, 0x7094DB, 0x3366CC]);
-        assert_eq!(pal::tint(0xFF0000, 0.4), 0xFF9999);
-        assert_eq!(pal::tint(0x00FF7F, 0.55), 0x73FFB9);
+        assert_eq!(colors::tint(0xFF0000, 0.4), 0xFF9999);
+        assert_eq!(colors::tint(0x00FF7F, 0.55), 0x73FFB9);
         assert!((contrast(0x3366CC, 0xFFFFFF) - 5.3664).abs() < 1e-3);
         assert!((contrast(c!(FG), c!(BG)) - 15.5177).abs() < 1e-3);
     }
@@ -490,11 +491,13 @@ mod tests {
 
     #[test]
     fn plain_text_is_kept() {
+        crate::probe::use_theme(&log_core::zed_theme::LOG_NSH_LIGHT);
         assert_eq!(parse("a b", c!(FG)), ("a b".to_string(), vec![]));
     }
 
     #[test]
     fn the_16_colors_are_the_palettes() {
+        crate::probe::use_theme(&log_core::zed_theme::LOG_NSH_LIGHT);
         let (t, s) = parse("\x1b[01;31mERR\x1b[0m ok \x1b[32mgood\x1b[m", c!(FG));
         assert_eq!(t, "ERR ok good");
         assert_eq!(s, vec![(0..3, Look { bold: true, ..look(crate::tokens::ansi(1)) }), (7..11, look(crate::tokens::ansi(2)))]);
@@ -502,6 +505,7 @@ mod tests {
 
     #[test]
     fn white_and_yellow_text_read_on_the_light_page() {
+        crate::probe::use_theme(&log_core::zed_theme::LOG_NSH_LIGHT);
         for code in ["37", "33", "93", "97", "38;5;255", "38;2;250;250;250"] {
             let (_, s) = parse(&format!("\x1b[{code}mx"), c!(FG));
             assert!(contrast(s[0].1.fg, c!(CONSOLE)) >= 4.5, "{code}: {:06X}", s[0].1.fg);
@@ -510,6 +514,7 @@ mod tests {
 
     #[test]
     fn text_on_a_dark_ground_turns_light() {
+        crate::probe::use_theme(&log_core::zed_theme::LOG_NSH_LIGHT);
         for code in ["30;40", "7", "37;47", "97;100"] {
             let (_, s) = parse(&format!("\x1b[{code}mx"), c!(FG));
             assert!(contrast(s[0].1.fg, s[0].1.bg.unwrap()) >= 4.5, "{code}");
@@ -518,6 +523,7 @@ mod tests {
 
     #[test]
     fn colon_and_semicolon_forms() {
+        crate::probe::use_theme(&log_core::zed_theme::LOG_NSH_LIGHT);
         let a = parse("\x1b[38;5;196mx", c!(FG)).1;
         let b = parse("\x1b[38:5:196mx", c!(FG)).1;
         assert_eq!(a, b);
@@ -527,6 +533,7 @@ mod tests {
 
     #[test]
     fn other_escapes_are_dropped_and_cr_writes_over() {
+        crate::probe::use_theme(&log_core::zed_theme::LOG_NSH_LIGHT);
         assert_eq!(strip("\x1b[2K\x1b[1Gdone\x1b]0;title\x07!"), "done!");
         assert_eq!(strip(" 10%\r 55%\r100%"), "100%");
         assert_eq!(strip("ab\x08c"), "ac");
@@ -539,6 +546,7 @@ mod tests {
 
     #[test]
     fn colors_are_resolved_once_per_sgr_run_not_per_char() {
+        crate::probe::use_theme(&log_core::zed_theme::LOG_NSH_LIGHT);
         looks();
         // Three runs (red, plain, green+bold, red again): 3 resolves for 3 colored runs, however long.
         let long = "x".repeat(500);
@@ -556,6 +564,7 @@ mod tests {
 
     #[test]
     fn a_line_parsed_again_comes_from_the_cache() {
+        crate::probe::use_theme(&log_core::zed_theme::LOG_NSH_LIGHT);
         let raw = "\x1b[33mcached line\x1b[0m";
         let a = parse_cached(raw, c!(FG));
         looks();
@@ -570,6 +579,7 @@ mod tests {
 
     #[test]
     fn a_color_carries_to_the_next_lines() {
+        crate::probe::use_theme(&log_core::zed_theme::LOG_NSH_LIGHT);
         let mut c = Carry::default();
         let lines: Vec<String> = ["\x1b[34mone", "two", "three\x1b[0m", "four"].iter().map(|l| c.carry(l)).collect();
         let fg = |l: &str| parse(l, c!(FG)).1.first().map(|s| s.1.fg);

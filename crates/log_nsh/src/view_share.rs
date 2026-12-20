@@ -15,6 +15,7 @@
 //! View, "Paste View Settings…") does, and what it reads is data: the sheet
 //! always comes first.
 
+use crate::colors;
 use crate::tokens::c;
 use crate::agent_group::{ViewLooks, put_user_looks, user_looks};
 use crate::filter_hl::{ColInfo, parse_rule, time_check};
@@ -257,7 +258,7 @@ fn put_hidden(cols: &mut Cols, hidden: &[String], fields: &[String], merged: boo
 fn put_highlights(snap: &Snap, h: &mut SpaceHighlights, replace: bool, pasted: &[String], result: &[String], link: &TemplateLink) {
     let bare: Vec<String> = pasted.iter().map(|l| split_off(l).1.to_string()).collect();
     // Outside the library's lock: its counter is the library's.
-    let parsed = from_clipboard_text(&bare.join("\n"), &snap.filter_cols, pal::tone(), &mut || templates::next_rule_id());
+    let parsed = from_clipboard_text(&bare.join("\n"), &snap.filter_cols, colors::tone(), &mut || templates::next_rule_id());
     let off: Vec<String> = result.iter().filter_map(|l| split_off(l).0.then(|| condition_of(split_off(l).1).to_ascii_lowercase())).collect();
     templates::with(|s| {
         h.paste(s, parsed.rules, replace);
