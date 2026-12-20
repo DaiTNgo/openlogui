@@ -74,5 +74,10 @@ Research only: no file was moved. This effort makes `project-organization/04` (d
 | 04 | `lib.rs` as a map; tests on the new paths | task | 03 |
 | 05 | Thin `mod.rs` and split the biggest files | task | 03 |
 | 06 | Guard: nothing new at the top of `src/` | task | 03 |
+| 07 | "Add a feature" guide and scaffold | task | 03 |
+| 08 | R11: no cycles between features | task | 03 |
+| 09 | Signals private to their feature (R3 by the compiler) | task | 05 |
+| 10 | Feature → test binary map, glossary per folder | task | 03 |
+| 11 | A charter in every folder (R14), one-owner check | task | 03 |
 
-Order: 01 now (paper only). Merge or drop the 17 `reuse-*` branches. Then 02 → 03 in one sitting (one session, sequential: every move edits `lib.rs` and `use crate::…`). 04, 05, 06 after; 05 can run in parallel per file.
+Order: 01 now (paper only). Merge or drop the 17 `reuse-*` branches. Then 02 → 03 in one sitting (one session, sequential: every move edits `lib.rs` and `use crate::…`). 04, 05, 06 after; 05 can run in parallel per file. 07–10 close the gaps a newcomer hits when adding a feature (review 2026-12-21): 08 and 10 right after 03, 09 after 05, 07 last (its example needs the final shape). 11 is written during 03 (each moved folder gets its charter) and checked by 06; R11–R15 were added to ADR 0048 on 2026-12-21.

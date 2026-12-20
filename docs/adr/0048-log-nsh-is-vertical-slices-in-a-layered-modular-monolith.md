@@ -41,7 +41,7 @@ Fixed names; a feature uses only those it needs.
 | `mod.rs` | surface: doc (CONTEXT term, spec, ADR), private `mod` lines, `pub use`, entry fns (`panel(w)`, `page(w, id)`); no logic, ≤ ~200 lines |
 | `state.rs` | `<Area>State` of signals; no `Ws` import |
 | `actions.rs` | what can be done; the only writer of the area's signals; pushes its Undo, shows its Toast |
-| `model.rs` (or a domain name) | pure logic, unit-tested without a window; moves to `log_core` when shared or large |
+| `model.rs` (or a domain name) | pure logic of this feature only, unit-tested without a window; moves to `log_core` when another feature or crate needs it (R15) |
 | `store.rs` | the area's file on disk |
 | `panel.rs`, `tab.rs`, `page.rs`, `card.rs`, `menu.rs`, `bar.rs`, `row.rs` | screens, named by `CONTEXT.md` words; read state, call actions |
 | `cmds.rs` | `commands() -> Vec<Command>` for Palette, Keymap and MCP; thin |
@@ -59,15 +59,38 @@ Fixed names; a feature uses only those it needs.
 - **R8** Work off the UI thread lives in `model` / `log_core`.
 - **R9** Tests mirror folders: unit tests in the file, integration tests in `tests/<binary>/<feature>_*.rs`.
 - **R10** Only `lib.rs` and `main.rs` at the top of `src/`; no `_ui` / `_tab` / `_pane` / `_cmds` / `_store` suffixes; no `utils/`, `helpers/`, `common/`.
+- **R11** No cycles between features: the graph of feature → feature `use` is acyclic. When two features need each other, the shared part moves down (`ws/` for ids, `log_core` for logic), or a third feature orchestrates both and neither calls it (added 2026-12-21).
+
+### One right place for every file (R12–R15, added 2026-12-21)
+
+A folder means one thing, so two people placing the same file pick the same folder. No folder is "generic enough" to take a file that also fits elsewhere.
+
+- **R12 Owner by state, not by feeling.**
+  - A file that **writes** a feature's signals belongs to that feature (R3 makes the answer unique).
+  - A file that writes no state (a screen) belongs to the feature whose `CONTEXT.md` term names **the thing on screen**: the Δt in the Inspector is `inspector/time_band.rs`; the Δt arithmetic belongs to no screen and goes to `log_core`.
+  - A file that fits two features is doing two jobs: split it (`filter_hl.rs` → `filter/compute.rs` + `highlight/paint.rs`). If one pass must compute both for speed, the file belongs to the feature that produces the result, and the other only reads it.
+- **R13 Shared folders take a closed list only.**
+  - `kit/`: builders, icons, sizes, Tokens, themes, fonts, popovers, text spans, OS words.
+  - `ws/`: `Ws`, ids (`ViewId`, `GroupId`, `TabView`), `Page` / `Panel` / `LeftPanel`, `Undo`, `Toast`. A type written by one feature lives in that feature even when others read it.
+  - `shell/`: window frame, `registry.rs`, boot.
+  - Adding a kind of thing to these lists is an amendment to this ADR. No `utils/`, `helpers/`, `common/`, `shared/`, `misc/` at any depth.
+- **R14 Every folder has a charter** in its `mod.rs` `//!` doc: its `CONTEXT.md` term(s), **Belongs here**, **Not here → goes to X**. No term is claimed by two charters (checked by the guard). Example, `search/`: belongs: Search, Matches, Search History; not here: Filter → `filter/`, Focus Find → `focus/`, the view bar's field → `view/bar.rs` calls `search::field(w)`.
+- **R15 Sub-folders split a role, never open a new meaning.**
+  - A sub-folder appears when one role file passes ~600 lines (`devices/settings/{ssh,adb,route}.rs` is still Device Settings).
+  - A new `CONTEXT.md` term is a new top-level feature, never nested in another.
+  - At most two levels: `feature/role/`.
+  - `model.rs` vs `log_core`: pure logic used by **this feature only** stays in its `model.rs`; it moves to `log_core` when a second feature or crate needs it. No line-count rule.
 
 ### Where a new file goes
 
-1. Works without a window → `log_core/src/<area>/`.
-2. Building block with no product word → `kit/`.
-3. Id or state shared by features, or part of `Ws` → `ws/`.
-4. About a `CONTEXT.md` term → that feature's folder; the role table picks the file.
-5. About where parts sit → `shell/` or `bottom/`.
-6. None fits → add the term to `CONTEXT.md` first, then the folder.
+Ask in this order; the first answer wins.
+
+1. Works without a window (no nsh, no `Ws`) and is needed by more than one feature or crate → `log_core/src/<area>/`.
+2. Does it write some feature's signals? → that feature (R12).
+3. Is it on R13's closed list? → `kit/`, `ws/` or `shell/`.
+4. Is it a screen? → the feature whose term names what it shows (R12); the role table picks the file.
+5. Does the folder's charter (R14) take it? If two charters seem to, the file does two jobs: split it.
+6. None fits → add the term to `CONTEXT.md` first, then a top-level folder (R15).
 
 ### Code-only folder names
 
@@ -78,5 +101,7 @@ Fixed names; a feature uses only those it needs.
 - Moves are pure (`git mv`, path fixes, `pub use` for old test paths), one commit per folder, after the parallel `claude/reuse-*` branches are merged or dropped (tickets `log-nsh-layout/02`–`04`).
 - `Ws` is split into per-feature states and `more_cmds.rs` dissolves into features' `cmds.rs` (ticket 05, with `maintainability/03`).
 - UI-free modules move to `log_core` (ticket 02): `device/` becomes `log_core::device`, so `devices/` holds screens only.
-- A guard script checks R1, R7, R10 and "no `pub mod` in a feature" (ticket 06).
+- A guard script checks R1, R7, R10, R11, "no `pub mod` in a feature" and "no term in two charters" (tickets 06, 08, 11).
 - Until the moves land, new code already follows the role table and placement order, so the flat top level does not grow.
+- Known gaps for someone new adding a feature, tracked as `log-nsh-layout/07`–`10`: no add-a-feature guide or scaffold, the R11 graph check not yet built, R3 not yet enforced by the compiler, no feature → test binary map.
+- Every folder gets its charter (R14) in the moves of ticket 03, written from `design.md` §6; ticket 11 tracks it and the two-charter check.

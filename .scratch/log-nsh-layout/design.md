@@ -54,7 +54,7 @@ A feature uses only the files it needs. The names are fixed, so the same questio
 | `mod.rs` | The surface: `//!` doc (CONTEXT term, spec, ADR), private `mod` lines, `pub use` of what other folders may call, the entry fns (`panel(w)`, `page(w, id)`, `group(w)`). ≤ ~200 lines | its own files | hold logic; `pub mod` (submodules stay private) |
 | `state.rs` | `pub struct <Area>State { signals… }`: `Copy`, built once by `ws`. The feature's whole memory while the window is open | `kit`, `log_core`, `nsh_core` | import `Ws`, another feature, or do work |
 | `actions.rs` | What can be done: `pub fn do_x(w: Ws, …)`. The **only** writer of this feature's signals; pushes its Undo, shows its Toast, starts off-thread work | `ws`, its `model`/`store`, `log_core`, other features' `pub` actions | draw; read files directly (go through `store`) |
-| `model.rs` (or a domain name: `rules.rs`, `runs.rs`) | Pure logic of the area: no nsh, no `Ws`; unit-tested without a window | `log_core`, std | nsh, `Ws`. Once it is used by two crates or passes ~300 lines with no UI, it moves to `log_core` |
+| `model.rs` (or a domain name: `rules.rs`, `runs.rs`) | Pure logic of the area: no nsh, no `Ws`; unit-tested without a window | `log_core`, std | nsh, `Ws`. Moves to `log_core` when another feature or crate needs it (R15); no line-count rule |
 | `store.rs` | Reading/writing this feature's own file under the config folder | `log_core::fs_util`, serde | signals, drawing |
 | screens: `panel.rs`, `tab.rs`, `page.rs`, `card.rs`, `menu.rs`, `bar.rs`, `row.rs` | `fn …(w: Ws, …) -> View`. Named after what it is on screen (CONTEXT.md words) | `ws` (read), own `actions`, `kit`, other features' **entry fns** only to embed them | write signals directly (call `actions`); disk; heavy work on the UI thread |
 | `cmds.rs` | `pub fn commands() -> Vec<Command>`: every Command Palette / Keymap / MCP command of the area. Thin: args → `actions` | `palette::{Command, Ctx, Arg}`, own `actions` | logic of its own |
@@ -90,14 +90,38 @@ A screen file over ~600 lines splits by part of the screen (`files/{list,toolbar
 
 **R10 — Only `lib.rs` and `main.rs` at the top of `src/`.** No `_ui`, `_tab`, `_pane`, `_cmds`, `_store` suffix anywhere: the folder says the feature, the file says the role. No `utils/`, `helpers/`, `common/`.
 
-## 5. Where does a new file go? (decision order)
+**R11 — No cycles between features.** Feature → feature `use` is acyclic; shared parts move down, or a third feature orchestrates.
 
-1. Does it work without a window (no nsh, no `Ws`)? → `log_core/src/<area>/`.
-2. Is it a building block with no product word in it? → `kit/`.
-3. Is it an id or enum several features share, or part of `Ws`? → `ws/`.
-4. Which `CONTEXT.md` term is it about? → that feature's folder; inside it, the role in §3 picks the file.
-5. Is it about where parts sit (docks, title bar, Bottom View columns)? → `shell/` or `bottom/`.
-6. None fits → the area is missing from `CONTEXT.md`: add the term first (domain-modeling), then the folder.
+**R12 — Owner by state.** A file that writes a feature's signals is that feature's. A screen belongs to the feature whose term names what it shows. A file that fits two features does two jobs: split it.
+
+**R13 — Shared folders take a closed list.** `kit/`, `ws/`, `shell/` hold only what ADR 0048 lists; a type written by one feature lives there even if others read it. No `utils/`, `helpers/`, `common/`, `shared/`, `misc/`.
+
+**R14 — Every folder has a charter** (`mod.rs` `//!`): term(s), Belongs here, Not here → where. No term in two charters.
+
+**R15 — Sub-folders split a role**, never open a meaning; two levels at most; `model.rs` → `log_core` only when a second user appears.
+
+The ambiguous pairs these rules settle (review 2026-12-21):
+
+| Pair | Today's file | Settled by |
+|---|---|---|
+| `filter/` ↔ `highlight/` | `filter_hl.rs` | R12 split: `filter/compute.rs` (passing rows) + `highlight/paint.rs` (paints); if kept as one pass, `filter/` owns it, `highlight/` reads |
+| `search/` ↔ `filter/` ↔ `view/` | `view_bar.rs`, `view_share.rs` | bar is a `view/` screen embedding `search::field`; share writes several features' state through their actions → `view/share.rs` as orchestrator (R11) |
+| `view/` ↔ `inspector/` | `time_delta.rs` | arithmetic → `log_core`; status bar Δt → `view/`; Time band → `inspector/` |
+| `files/` ↔ `spaces/` | `picker_ui.rs`, `copy_one_file.rs` | picker writes picker state → `files/`; it calls `spaces::open`. Copy one file reads a Live Log Space, writes nothing of it → `live/` |
+| `terminal/` ↔ `live/` ↔ `devices/` | `term_input.rs` | input state written by the Terminal → `terminal/input.rs`; Log Terminal embeds it |
+| `kit/` ↔ feature | `layers.rs`, `ansi.rs` | on R13's list (text spans; ANSI is a text span source) → `kit/` |
+| `ws/` ↔ feature | `Page`, `TabView` | on R13's list → `ws/`; anything else → its writer |
+| `model.rs` ↔ `log_core` | `ruler.rs`, `files_view.rs` | one user each → stay in their feature's `model.rs` until a second appears |
+| sub-folders | `devices/settings/` | R15: same meaning, split by section |
+
+## 5. Where does a new file go? (decision order, ADR 0048)
+
+1. Works without a window and needed by more than one feature or crate → `log_core/src/<area>/`.
+2. Writes some feature's signals → that feature (R12).
+3. On R13's closed list → `kit/`, `ws/`, `shell/`.
+4. A screen → the feature whose term names what it shows; §3 picks the file.
+5. The folder's charter (R14) takes it; two charters seem to → split the file.
+6. None fits → add the term to `CONTEXT.md`, then a top-level folder (R15).
 
 ## 6. Folder by folder
 
@@ -175,9 +199,9 @@ Each row: target file ← today's file(s). "→ core" = moves to `log_core` (tic
 
 **`search/`** — Search and its history: `state.rs`/`actions.rs`/`model.rs` ← `search.rs`; `history.rs` ← `history.rs`; `cmds.rs` ← Regex from `more_cmds.rs`.
 
-**`filter/`** — Filter, Time Range, Scope: `compute.rs` ← `filter_hl.rs` (off-thread passing rows + paints); `scope.rs` ← `scope_ui.rs`; `panel.rs` ← Filter part of `right_dock.rs`; store → core ← `saved_scope_store.rs`.
+**`filter/`** — Filter, Time Range, Scope: `compute.rs` ← `filter_hl.rs` (off-thread passing rows; the paints part → `highlight/paint.rs`, R12); `scope.rs` ← `scope_ui.rs`; `panel.rs` ← Filter part of `right_dock.rs`; store → core ← `saved_scope_store.rs`.
 
-**`highlight/`** — Highlight Rules and Templates: `panel.rs` ← `hl_ui.rs`; `format_templates.rs` ← `format_templates_ui.rs`; `undo.rs` ← `TemplateUndo`; → core: `hl_template.rs` (pure), `hl_template_store.rs`.
+**`highlight/`** — Highlight Rules and Templates: `paint.rs` ← paints part of `filter_hl.rs`; `panel.rs` ← `hl_ui.rs`; `format_templates.rs` ← `format_templates_ui.rs`; `undo.rs` ← `TemplateUndo`; → core: `hl_template.rs` (pure), `hl_template_store.rs`.
 
 **`marks/`** — Line Selection, Markers, Bookmarks (CONTEXT: Marking): `selection.rs`, `markers.rs`, `actions.rs` ← `marks.rs` (1.6k, split by concept); `bookmarks.rs` ← `bookmarks.rs`; `export.rs` ← `bookmarks_image.rs`; `kept.rs` ← `kept_bookmarks.rs`; `undo.rs` ← `marks::Kept`; `cmds.rs` ← Markers/Bookmarks from `more_cmds.rs`.
 
@@ -187,7 +211,7 @@ Each row: target file ← today's file(s). "→ core" = moves to `log_core` (tic
 
 **`formats/`** — Log Formats and Reader Plugins: `mod.rs`/`library.rs` ← `formats.rs`; `editor.rs` ← `log_format_ui.rs`; `plugins.rs` ← `plugins.rs`; `plugins_page.rs` ← `plugins_ui.rs`.
 
-**`files/`** — opening local files: `picker.rs` ← `picker_ui.rs`; `copy_one_file.rs`, `index_cache.rs`, `disk_sweep.rs`, `cache_move.rs`; `cmds.rs` ← Quick Connect from `more_cmds.rs`; → core: `picker.rs` (paths, Recent), `file.rs`, `archives.rs` (unpack part).
+**`files/`** — opening local files: `picker.rs` ← `picker_ui.rs`; `index_cache.rs`, `disk_sweep.rs`, `cache_move.rs`; `cmds.rs` ← Quick Connect from `more_cmds.rs`; → core: `picker.rs` (paths, Recent), `file.rs`, `archives.rs` (unpack part).
 
 **`terminal/`** — the Device Terminal: `console.rs` ← `terminal.rs`; `shell.rs` ← `term_shell.rs`; `input.rs` ← `term_input.rs` (also used by `live/terminal`).
 
@@ -195,7 +219,7 @@ Each row: target file ← today's file(s). "→ core" = moves to `log_core` (tic
 
 **`diagnostics/`** — `save.rs` ← `diagnostics.rs`; `activity.rs`; `perf_monitor.rs`; `probe.rs`.
 
-**`live/`** (kept) — split `mod.rs` (2.4k) into `state.rs`/`actions.rs`; `held.rs` (4.3k) by concept; + `follow_browser.rs`; `live_sources.rs` → core.
+**`live/`** (kept) — split `mod.rs` (2.4k) into `state.rs`/`actions.rs`; `held.rs` (4.3k) by concept; + `follow_browser.rs`, `copy_one_file.rs` (R12: reads a Live Log Space); `live_sources.rs` → core.
 
 **`devices/`** (kept, screens only) — `device/` → `log_core::device`; `settings.rs` (2.6k) → `settings/` sub-folder per section; `files.rs` (2.2k) → `files/` sub-folder; `files_view.rs` (no nsh) → core.
 
