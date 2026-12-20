@@ -1228,5 +1228,6 @@ pub(crate) fn loading_bar(id: &str, pct: u8, min: u8, inset: bool, label: impl I
     )
     .test_id(id);
     let bar = if inset { bar.left_1().right_1() } else { bar.left(px(0.0)).right(px(0.0)) };
-    view().child(bar)
+    // An absolute wrapper over the parent: takes no room in its flex row, and the bar sits on its bottom edge.
+    view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).pointer_events(PointerEvents::None).child(bar)
 }
