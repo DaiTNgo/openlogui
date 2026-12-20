@@ -8,7 +8,7 @@
 //! the free functions at the end hold the one copy of the process, read at
 //! first use and written atomically after every change.
 
-use crate::config_file::{self, Cached, Named, PerFormat};
+use crate::files::config_file::{self, Cached, Named, PerFormat};
 use crate::hl_template::FormatKey;
 use crate::scope::{SOURCE_COLUMN, Scope};
 use serde::{Deserialize, Serialize};

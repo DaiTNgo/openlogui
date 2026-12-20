@@ -10,7 +10,7 @@
 //! from one counter ([`next_rule_id`]) so a rule copied between a Log Space
 //! and a Template never meets another with its id.
 
-use crate::config_file::{self, Cached, Named, PerFormat};
+use crate::files::config_file::{self, Cached, Named, PerFormat};
 use crate::hl_template::{FormatKey, HlRule, Rev, RuleId, Template, TemplateId};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
