@@ -2,6 +2,7 @@
 //! it, the traffic lights on the left on macOS, the caption buttons on the
 //! right on Windows).
 
+use crate::tokens::c;
 use crate::kit::*;
 use crate::state::*;
 use nsh_core::prelude::*;
@@ -48,14 +49,14 @@ pub fn title(w: Ws) -> View {
         // The system's window controls on the right (Windows caption buttons, a
         // GNOME close button) sit inside this bar: kept clear, as `left` is.
         .pr(move || px(title_bar().right.0.max(0.0) + sp::MD))
-        .bg(rgb(pal::CHROME.get()))
+        .bg(rgb(c!(CHROME)))
         .border_b(px(1.0))
-        .border_color(rgb(pal::LINE.get()))
+        .border_color(rgb(c!(LINE)))
         .test_id("titlebar")
         .window_drag(true)
         .child(view().min_w(px(0.0)).px_2().py_1().rounded_md().hover_bg().label("Project").test_id("project").child(ui(move || SharedString::from(project.get())).min_w(px(0.0)).max_w(px(CRUMB_MAX_W)).truncate().text_sm().font_weight(FontWeight::SEMIBOLD)))
         // The shown Log Space, once there is one: the start page has none to name.
-        .child(when(move || w.file.with(|f| f.is_some()), move || view().min_w(px(0.0)).flex_row().items_center().gap_1().child(ui("/").text_color(rgb(pal::GHOST.get()))).child(
+        .child(when(move || w.file.with(|f| f.is_some()), move || view().min_w(px(0.0)).flex_row().items_center().gap_1().child(ui("/").text_color(rgb(c!(GHOST)))).child(
             view()
                 .min_w(px(0.0))
                 .flex_row()
@@ -65,8 +66,8 @@ pub fn title(w: Ws) -> View {
                 .py_1()
                 .rounded_md()
                 .hover_bg()
-                .child(ui(move || SharedString::from(space_name())).min_w(px(0.0)).max_w(px(CRUMB_MAX_W)).truncate().text_sm().text_color(rgb(pal::FG2.get())).test_id("space"))
-                .child(ui(move || SharedString::from(if crate::live::shown(w).is_some() { "live" } else { "static" })).text_xs().text_color(rgb(pal::MUTED.get()))),
+                .child(ui(move || SharedString::from(space_name())).min_w(px(0.0)).max_w(px(CRUMB_MAX_W)).truncate().text_sm().text_color(rgb(c!(FG2))).test_id("space"))
+                .child(ui(move || SharedString::from(if crate::live::shown(w).is_some() { "live" } else { "static" })).text_xs().text_color(rgb(c!(MUTED)))),
         )))
         .child(spacer())
         .child(
@@ -77,7 +78,7 @@ pub fn title(w: Ws) -> View {
                 .label("Command Palette")
                 .test_id("palette-button")
                 .on_press(move || crate::palette_ui::open(w))
-                .child(mono(crate::palette_ui::key_label("mod+k")).text_color(rgb(pal::MUTED.get()))),
+                .child(mono(crate::palette_ui::key_label("mod+k")).text_color(rgb(c!(MUTED)))),
         )
         .child(icon_btn(ic::GEAR, "Settings", "settings", move || w.page.with(|p| p == &Some(Page::Settings)), move || w.show_page(Page::Settings)))
 }
