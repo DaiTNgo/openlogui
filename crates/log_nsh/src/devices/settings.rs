@@ -874,6 +874,7 @@ fn sign_in(v: View, w: Ws, n: &str, d: &Device) -> View {
     } else {
         ("Such as a one-time code. Answers are never stored.", theme().hint())
     };
+    let flip = press_of(move || edit(w, &n2, |d| d.asks = !d.asks));
     v.child(
         view()
             .flex_row()
@@ -882,8 +883,8 @@ fn sign_in(v: View, w: Ws, n: &str, d: &Device) -> View {
             .pt_2p5()
             .cursor_pointer()
             .test_id("set-asks")
-            .on_press(move || edit(w, &n2, |d| d.asks = !d.asks))
-            .child(switch(d.asks))
+            .on_press(run_of(&flip))
+            .child(switch_in_row(d.asks, "Device asks more questions after sign-in", &flip))
             .child(view().flex_1().min_w(px(0.0)).child(ui("Device asks more questions after sign-in").text_color(theme().foreground)).child(view().test_id("set-asks-line").child(text(line).font_family(sans()).text_xs().text_color(color)))),
     )
 }
@@ -1509,6 +1510,7 @@ fn agents(v: View, w: Ws, n: &str, d: &Device, mode: Mode) -> View {
     } else {
         view().child(note(format!("{lead} Settings › Agents.")))
     };
+    let flip = press_of(move || edit(w, &n2, |d| d.agents = !d.agents));
     v.child(section("Agents"))
         .child(
             view()
@@ -1520,8 +1522,8 @@ fn agents(v: View, w: Ws, n: &str, d: &Device, mode: Mode) -> View {
                 .role(AccessibilityRole::Checkbox)
                 .accessibility_state(AccessibilityState { checked: Some(if d.agents { Checked::True } else { Checked::False }), ..AccessibilityState::default() })
                 .test_id("set-agents")
-                .on_press(move || edit(w, &n2, |d| d.agents = !d.agents))
-                .child(checkbox(d.agents, size::ICON, theme().primary, Lucide::Check))
+                .on_press(run_of(&flip))
+                .child(checkbox_in_row(d.agents, size::ICON, theme().primary, Lucide::Check, "Agents may use this Device", &flip))
                 .child(ui("Agents may use this Device").text_color(theme().foreground)),
         )
         .child(line.pt_1p5().test_id("set-agents-line"))
@@ -2228,14 +2230,7 @@ fn logcat_defaults(v: View, w: Ws, n: &str) -> View {
         for b in BUFFERS {
             let on = now.iter().any(|x| x == b);
             let (n, now) = (name.clone(), now.clone());
-            row = row.child(
-                row_btn()
-                    .gap_1()
-                    .px_1p5()
-                    .py_1()
-                    .label(format!("Read the {b} buffer"))
-                    .test_id(&format!("set-adb-buffer-{b}"))
-                    .on_press(move || {
+            let flip = press_of(move || {
                         let mut next = now.clone();
                         if let Some(i) = next.iter().position(|x| x == b) {
                             if next.len() == 1 {
@@ -2248,8 +2243,16 @@ fn logcat_defaults(v: View, w: Ws, n: &str) -> View {
                         let ordered: Vec<String> = BUFFERS.iter().filter(|x| next.iter().any(|y| y == *x)).map(|s| s.to_string()).collect();
                         let defaults: Vec<String> = crate::device::adb::DEFAULT_BUFFERS.iter().map(|s| s.to_string()).collect();
                         edit(w, &n, move |d| d.logcat_buffers = if ordered == defaults { Vec::new() } else { ordered });
-                    })
-                    .child(checkbox(on, size::ICON, theme().primary, Lucide::Check))
+            });
+            row = row.child(
+                row_btn()
+                    .gap_1()
+                    .px_1p5()
+                    .py_1()
+                    .label(format!("Read the {b} buffer"))
+                    .test_id(&format!("set-adb-buffer-{b}"))
+                    .on_press(run_of(&flip))
+                    .child(checkbox_in_row(on, size::ICON, theme().primary, Lucide::Check, format!("Read the {b} buffer"), &flip))
                     .child(mono(b).text_xs().text_color(theme().fg_2())),
             );
         }

@@ -434,6 +434,9 @@ fn body(w: Ws, p: Panel) -> View {
         .child(view().h(px(1.0)).my_1().bg(theme().line_soft()));
     // "Giờ như trong file": the rows as written, the offsets kept. Only in Time, where the offsets apply.
     if time {
+        let flip = press_of(move || {
+            set_raw_time(w, id, !raw);
+        });
         panel = panel.child(
             row_btn()
                 .h(px(size::ROW_H))
@@ -442,10 +445,8 @@ fn body(w: Ws, p: Panel) -> View {
                 .hover_soft()
                 .label("Giờ như trong file — show and order the rows by the time in the files; the Clock Offsets are kept")
                 .test_id("live-sources-raw")
-                .on_press(move || {
-                    set_raw_time(w, id, !raw);
-                })
-                .child(switch(raw))
+                .on_press(run_of(&flip))
+                .child(switch_in_row(raw, "Giờ như trong file", &flip))
                 .child(ui("Giờ như trong file").text_xs().text_color(theme().foreground)),
         );
     }
@@ -525,6 +526,11 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
     }
     for (name, label) in g.files {
         let (n_box, n_press) = (name.clone(), name.clone());
+        let flip = press_of(move || {
+            let ticked = !is_hidden(w, &n_press);
+            set_shown(w, &n_press, !ticked);
+        });
+        let flip_box = flip.clone();
         let running = g.processes.iter().find(|(f, _)| *f == name).map(|(_, t)| t.clone());
         let tip_text = g.tips.iter().find(|(f, _)| *f == name).map(|(_, t)| t.clone());
         let file_notes = g.file_notes.iter().find(|(f, _)| *f == name).map(|(_, n)| n.clone()).unwrap_or_default();
@@ -539,11 +545,8 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
                     move || if is_hidden(w, &n) { format!("{base}\nUnticked: its lines are not kept") } else { base.clone() }
                 })
                 .test_id(&format!("live-source-{name}"))
-                .on_press(move || {
-                    let ticked = !is_hidden(w, &n_press);
-                    set_shown(w, &n_press, !ticked);
-                })
-                .child(dynamic(move || checkbox(!is_hidden(w, &n_box), size::ICON, theme().primary, Lucide::Check)))
+                .on_press(run_of(&flip))
+                .child(dynamic(move || checkbox_in_row(!is_hidden(w, &n_box), size::ICON, theme().primary, Lucide::Check, format!("Keep the lines of {n_box}"), &flip_box)))
                 .child(mono(name.clone()).flex_none().text_xs().text_color(theme().foreground))
                 .child(mono(label).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().faint()));
         if let Some(t) = tip_text {

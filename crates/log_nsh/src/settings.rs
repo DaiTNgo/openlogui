@@ -368,6 +368,12 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
             let on = move || s.prefs.with(|p| p.switch(key));
             // Allow devices can only be turned on while Allow control is on.
             let blocked = move || key == prefs::MCP_DEVICES && !on() && !s.prefs.with(|p| p.switch(prefs::MCP_CONTROL));
+            let lbl = d.label;
+            let flip = press_of(move || {
+                if !blocked() {
+                    set_value(w, key, (!on()).to_string())
+                }
+            });
             view()
                 .cursor(move || if blocked() { Cursor::Default } else { Cursor::Pointer })
                 .opacity(move || if blocked() { alpha::DISABLED } else { 1.0_f32 })
@@ -377,12 +383,8 @@ fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                 // `accessibility_state` keeps `disabled` from here, not its own.
                 .disabled(blocked)
                 .test_id(&format!("set-{key}"))
-                .on_press(move || {
-                    if !blocked() {
-                        set_value(w, key, (!on()).to_string())
-                    }
-                })
-                .child(dynamic(move || switch(on()).w(px(SWITCH_W)).h(px(SWITCH_H))))
+                .on_press(run_of(&flip))
+                .child(dynamic(move || switch_in_row(on(), lbl, &flip).w(px(SWITCH_W)).h(px(SWITCH_H))))
         }
         // The adb server port while an environment variable decides it: shown, greyed, and said.
         Kind::Number { .. } if key == prefs::ADB_PORT && log_core::adb::AdbServer::deciding_variable(s.prefs.with_untracked(|p| p.is_changed(key))).is_some() => {

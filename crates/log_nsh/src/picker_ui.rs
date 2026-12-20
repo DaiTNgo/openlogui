@@ -950,6 +950,9 @@ pub fn head(t: String) -> View {
 /// A file of the list: tick, glyph, name, size; no tag. `tip`, when not
 /// empty, says what is special about it (an archive) on hover.
 fn file_row(w: Ws, glyph: nsh_icon::Icon, name: String, tip: String, size: u64, on: bool, ok: bool, id: String, press: impl Fn() + 'static) -> View {
+    let press = press_of(press);
+    // A file that cannot be followed is not ticked by a press: its box is the plain look, nothing to focus.
+    let tick_box = if ok { checkbox_in_row(on, size::ICON, theme().primary, Lucide::Check, format!("Tick {name}"), &press) } else { checkbox(on, size::ICON, theme().primary, Lucide::Check) };
     let r = view()
         .h(px(size::FIELD_H))
         .flex_none()
@@ -960,14 +963,14 @@ fn file_row(w: Ws, glyph: nsh_icon::Icon, name: String, tip: String, size: u64, 
         .bg(if on { theme().selected() } else { theme().background })
         .opacity(if ok { 1.0 } else { 0.5 })
         .test_id(&id)
-        .child(checkbox(on, size::ICON, theme().primary, Lucide::Check))
+        .child(tick_box)
         .child(icon(glyph, size::ICON).text_color(theme().hint()))
         .child(mono(name).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().foreground))
         .child(mono(log_core::units::format_bytes(size)).flex_none().text_xs().text_color(theme().faint()));
     let _ = w;
     let r = if tip.is_empty() { r } else { r.tooltip(crate::overlay_kit::tip(tip)) };
     if ok {
-        r.cursor_pointer().hover_row(on, theme().selected()).on_press(press)
+        r.cursor_pointer().hover_row(on, theme().selected()).on_press(run_of(&press))
     } else {
         r
     }

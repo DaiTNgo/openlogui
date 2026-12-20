@@ -722,6 +722,18 @@ pub fn body(w: Ws) -> View {
         let archive = (e.name.ends_with(".gz") || e.name.ends_with(".zip")) && !copy;
         let on = !archive && (ticks.contains(&full) || picks.contains(&e.name) || (!glob && typed_path == full));
         let f2 = full.clone();
+        let flip = press_of(move || {
+            let mut t = pk.ticks.get();
+            match t.iter().position(|x| *x == f2) {
+                Some(i) => {
+                    t.remove(i);
+                }
+                None => t.push(f2.clone()),
+            }
+            pk.ticks.set(t);
+        });
+        // An archive (or a glob) is not ticked by a press: its box is the plain look, nothing to focus.
+        let tick_box = if archive || glob { checkbox(on, size::ICON, theme().primary, Lucide::Check) } else { checkbox_in_row(on, size::ICON, theme().primary, Lucide::Check, format!("Follow {}", e.name), &flip) };
         let row = view()
             .h(px(size::FIELD_H))
             .flex_row()
@@ -731,7 +743,7 @@ pub fn body(w: Ws) -> View {
             .opacity(if archive || (glob && !on) { alpha::DIM } else { 1.0 })
             .bg(if on { theme().selected() } else { theme().background })
             .test_id(&format!("pk-rfile-{}", e.name))
-            .child(checkbox(on, size::ICON, theme().primary, Lucide::Check))
+            .child(tick_box)
             .child(icon(Lucide::File, size::ICON).text_color(theme().hint()))
             .child(mono(e.name.clone()).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().foreground))
             .child(mono(log_core::units::format_bytes(e.size)).flex_none().text_xs().text_color(theme().faint()));
@@ -740,16 +752,7 @@ pub fn body(w: Ws) -> View {
         v = v.child(if archive || glob {
             row
         } else {
-            row.cursor_pointer().hover_row(on, theme().selected()).on_press(move || {
-                let mut t = pk.ticks.get();
-                match t.iter().position(|x| *x == f2) {
-                    Some(i) => {
-                        t.remove(i);
-                    }
-                    None => t.push(f2.clone()),
-                }
-                pk.ticks.set(t);
-            })
+            row.cursor_pointer().hover_row(on, theme().selected()).on_press(run_of(&flip))
         });
     }
     v
@@ -979,6 +982,7 @@ fn start_row(w: Ws) -> impl IntoElement {
             let found: Vec<String> = targets(w).map(|(_, what, _)| what.iter().filter_map(|f| if let Follow::File(p) = f { Some(p.clone()) } else { None }).collect()).unwrap_or_default();
             let extra: Vec<String> = rotated_of(w, &found).iter().map(|p| p.rsplit('/').next().unwrap_or(p).to_string()).collect();
             let hint = if extra.is_empty() { "none here".to_string() } else { extra.join(", ") };
+            let flip = press_of(move || o.rot.set(!o.rot.get_untracked()));
             return orow(
                 "Rotated",
                 view()
@@ -987,8 +991,8 @@ fn start_row(w: Ws) -> impl IntoElement {
                     .gap_1p5()
                     .cursor_pointer()
                     .test_id("pk-opt-rot")
-                    .on_press(move || o.rot.set(!o.rot.get_untracked()))
-                    .child(checkbox(rot, size::ICON, theme().primary, Lucide::Check))
+                    .on_press(run_of(&flip))
+                    .child(checkbox_in_row(rot, size::ICON, theme().primary, Lucide::Check, "Also copy rotated files", &flip))
                     .child(ui("Also copy rotated files").text_xs().text_color(theme().foreground))
                     .child(mono(hint).truncate().text_xs().text_color(theme().faint())),
             );

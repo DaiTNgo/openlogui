@@ -2208,12 +2208,14 @@ fn setting_row(w: Ws, page: &str, st: &Setting) -> View {
             };
             let (p2, st3) = (p.clone(), st.clone());
             let on2 = on.clone();
+            let flip = press_of(move || set_setting(w, &p2, &st3, Value::Bool(!on2(&p2))));
+            let label = st.label.clone();
             pressable()
                 .flex_none()
                 .label(st.label.clone())
                 .test_id(&id)
-                .on_press(move || set_setting(w, &p2, &st3, Value::Bool(!on2(&p2))))
-                .child(dynamic(move || switch(on(&p))))
+                .on_press(run_of(&flip))
+                .child(dynamic(move || switch_in_row(on(&p), label.clone(), &flip)))
         }
         kind => {
             let (pv, pc, sv, sc) = (page.to_string(), page.to_string(), st.clone(), st.clone());

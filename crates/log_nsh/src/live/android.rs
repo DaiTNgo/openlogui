@@ -317,6 +317,13 @@ fn kernel_tick(w: Ws, serial: &str) -> View {
     let a = w.live.android;
     let s = serial.to_string();
     let id = format!("pk-android-kernel-{serial}");
+    let flip = press_of(move || {
+        a.kernel.update(|k| {
+            if !k.remove(&s) {
+                k.insert(s.clone());
+            }
+        })
+    });
     row_btn()
         .gap_1()
         .px_1p5()
@@ -324,16 +331,10 @@ fn kernel_tick(w: Ws, serial: &str) -> View {
         .label("Read the kernel buffer")
         .tooltip(crate::overlay_kit::tip("Read the kernel buffer too: many phones keep none"))
         .test_id(&id)
-        .on_press(move || {
-            a.kernel.update(|k| {
-                if !k.remove(&s) {
-                    k.insert(s.clone());
-                }
-            })
-        })
+        .on_press(run_of(&flip))
         .child(dynamic({
             let s = serial.to_string();
-            move || checkbox(a.kernel.with(|k| k.contains(&s)), size::ICON, theme().primary, Lucide::Check)
+            move || checkbox_in_row(a.kernel.with(|k| k.contains(&s)), size::ICON, theme().primary, Lucide::Check, "Read the kernel buffer", &flip)
         }))
         .child(mono("kernel").text_xs().text_color(theme().fg_2()))
 }
