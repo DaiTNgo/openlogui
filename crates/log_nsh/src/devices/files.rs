@@ -125,7 +125,7 @@ fn footer(w: Ws, name: String) -> View {
         .child(btn(DPanel::Files, Lucide::Folder, format!("Files  {}", crate::palette_ui::key_label("mod+alt+1")), "dev-panel-files"))
         .child(btn(DPanel::Transfers, Lucide::ArrowDownUp, format!("Transfers  {}", crate::palette_ui::key_label("mod+alt+2")), "dev-panel-transfers"))
         .child(spacer())
-        .child(bar_btn(Lucide::PanelRightOpen, format!("Hide the right dock  {}", crate::palette_ui::key_label("mod+alt+b")), "dev-hide-dock", || true, move || devs.update(&n, |rt| rt.dock = false)))
+        .child(bar_btn(Lucide::PanelRight, format!("Hide the right dock  {}", crate::palette_ui::key_label("mod+alt+b")), "dev-hide-dock", || true, move || devs.update(&n, |rt| rt.dock = false)))
 }
 
 /// A `file:` URL of a drop, as a path of this computer.

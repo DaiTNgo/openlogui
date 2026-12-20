@@ -24,8 +24,7 @@
 | Docks, panels, views | the Filter panel and a Find Filter | `Lucide::Funnel` | 4 | bottom/view.rs (1), focus_pane.rs (1), right_dock.rs (1), state.rs (1) |
 | Docks, panels, views | the Highlights panel and Search Highlight | `Lucide::Highlighter` | 2 | focus_pane.rs (1), state.rs (1) |
 | Docks, panels, views | the Columns panel | `Lucide::Columns3` | 2 | devices/files.rs (1), state.rs (1) |
-| Docks, panels, views | the main right dock | `Lucide::PanelRight` | 2 | right_dock.rs (1), status_bar.rs (1) |
-| Docks, panels, views | the Device tab's Files and Transfers dock | `Lucide::PanelRightOpen` | 2 | devices/files.rs (1), devices/tab.rs (1) |
+| Docks, panels, views | a right dock, in a Log Space (Filter, Highlights, Columns) and in a Device tab (Files, Transfers): the same icon, it is one right sidebar | `Lucide::PanelRight` | 4 | devices/files.rs (1), devices/tab.rs (1), right_dock.rs (1), status_bar.rs (1) |
 | Docks, panels, views | the Bottom View | `Lucide::PanelBottom` | 1 | status_bar.rs (1) |
 | Docks, panels, views | Compare | `Lucide::GitCompare` | 1 | tab_bar.rs (1) |
 | Docks, panels, views | a Terminal or prompt | `Lucide::Terminal` | 3 | live/terminal_ui.rs (1), picker_ui.rs (1), start.rs (1) |
