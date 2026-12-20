@@ -52,10 +52,10 @@ fn lead_slot(icon: nsh_core::element::Svg) -> View {
 }
 
 /// A button inside a field.
-/// Shift+Enter as the running platform writes it: `⇧Enter` on macOS,
+/// Shift+Enter as the running platform writes it: `⇧↩` on macOS,
 /// `Shift+Enter` on Windows and Linux.
 fn shift_enter() -> String {
-    crate::palette_ui::mods_label(&[crate::palette_ui::Mod::Shift], crate::picker::Platform::current()) + "Enter"
+    crate::kit::shortcut_label("shift+enter", crate::picker::Platform::current())
 }
 
 fn field_btn() -> View {

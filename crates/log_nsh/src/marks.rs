@@ -12,7 +12,7 @@
 
 use nsh_base::theme;
 use crate::file::clock;
-use crate::palette_ui::stroke_label;
+use crate::kit::shortcut_label;
 use crate::picker::Platform;
 use crate::state::{SharedSpace, Undo, Ws};
 use log_core::filter::{FilterState, ValueState};
@@ -90,7 +90,7 @@ impl TextAct {
         match self {
             TextAct::Mark => "Mark here  M".to_string(),
             TextAct::Everywhere => "Highlight everywhere  H".to_string(),
-            TextAct::Color => format!("Color…  {}", stroke_label("mod+shift+h", platform)),
+            TextAct::Color => format!("Color…  {}", shortcut_label("mod+shift+h", platform)),
             TextAct::RemoveMarker => "Remove marker".to_string(),
             TextAct::RemoveHighlight => "Remove highlight".to_string(),
             TextAct::HideLines => "Hide lines containing…".to_string(),
@@ -177,7 +177,7 @@ fn text_menu_of(k: &Kept, sel: &TextSel) -> TextMenu {
 /// "Add to Bookmark ▸": the Bookmark used last first (with ⇧B), then the
 /// others by number, each with its note.
 pub fn add_to_items(bms: &[Bookmark], last: Option<u64>, platform: Platform) -> Vec<(u64, String)> {
-    let shift_b = stroke_label("shift+b", platform);
+    let shift_b = shortcut_label("shift+b", platform);
     let label = |i: usize, b: &Bookmark| {
         let note = if b.note.is_empty() { String::new() } else { format!(" · {}", b.note) };
         let key = if Some(b.id) == last { format!("  {shift_b}") } else { String::new() };
@@ -1444,7 +1444,7 @@ mod tests {
         // Over two lines (or not in a line): Copy alone.
         assert!(text_menu_items(&TextMenu::default()).is_empty());
         let plain = TextMenu { colors: true, ..TextMenu::default() };
-        assert_eq!(labels(&plain), vec!["Mark here  M", "Highlight everywhere  H", "—", "Color…  ⌘⇧H"]);
+        assert_eq!(labels(&plain), vec!["Mark here  M", "Highlight everywhere  H", "—", "Color…  ⇧⌘H"]);
         assert_eq!(TextAct::Color.label(Platform::Windows), "Color…  Ctrl+Shift+H");
         let on = TextMenu { colors: true, marker: true, highlight: Some("timeout".into()), hide: None };
         assert_eq!(labels(&on)[4..], ["—", "Remove marker", "Remove highlight"]);
