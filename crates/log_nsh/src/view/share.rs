@@ -66,12 +66,12 @@ pub struct PasteSheet {
 /// Every signal of the two sheets; one field of [`Ws`].
 #[derive(Clone, Copy)]
 pub struct Share {
-    pub copy: Signal<Option<CopySheet>>,
-    pub paste: Signal<Option<PasteSheet>>,
+    pub(in crate::view) copy: Signal<Option<CopySheet>>,
+    pub(in crate::view) paste: Signal<Option<PasteSheet>>,
     /// The Scope panel's name field: `Some(None)` is "Save current Scope…",
     /// `Some(Some(id))` renames Saved Scope `id`. Here so a toast's "Save as
     /// Saved Scope…" can open it.
-    pub scope_naming: Signal<Option<Option<log_core::saved_scope_store::ScopeId>>>,
+    pub(in crate::view) scope_naming: Signal<Option<Option<log_core::saved_scope_store::ScopeId>>>,
     /// The parts ticked in the last Copy sheet, kept for the next one (this run).
     remembered: Signal<Option<Vec<Part>>>,
 }
@@ -83,9 +83,19 @@ impl Default for Share {
 }
 
 impl Share {
+    /// The name field of the Scope panel that "Save current Scope…" / "Rename…" open (None: closed).
+    pub fn scope_naming(self) -> ReadSignal<Option<Option<log_core::saved_scope_store::ScopeId>>> {
+        self.scope_naming.read_only()
+    }
+
     pub fn new() -> Self {
         Share { copy: signal(None), paste: signal(None), scope_naming: signal(None), remembered: signal(None) }
     }
+}
+
+/// Opens the Scope panel's name field (`Some(None)`: save the current Scope, `Some(Some(id))`: rename Saved Scope `id`) or closes it (`None`).
+pub fn name_scope(w: Ws, naming: Option<Option<log_core::saved_scope_store::ScopeId>>) {
+    w.share.scope_naming.set(naming);
 }
 
 // ----- the View as the plan sees it ---------------------------------------------------

@@ -92,7 +92,7 @@ impl Ws {
             ToastAction::ChooseReader { format } => crate::formats::plugins_page::edit_reader(self, &format),
             ToastAction::SaveScope => {
                 crate::palette::show_panel(self, Panel::Scope);
-                self.share.scope_naming.set(Some(None));
+                crate::view::share::name_scope(self, Some(None));
             }
         }
     }
