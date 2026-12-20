@@ -1,6 +1,6 @@
 # 0039. The App Runs On This Computer Only What The User Types Into A Log Terminal
 
-> **Status: accepted (2026-12-19), spike partly done.** Decided with the OpenSpec change `terminal-log-space`; the spike ran on macOS only (see Spike results); the Windows and bash ≥ 4.4 parts are written and not yet run. Supersedes [ADR-0032](0032-the-app-runs-no-command-on-this-computer-program-output-is-followed-through-a-file.md) for commands typed into a Log Terminal; ADR-0032's "Follow output of a program…" and Arrival Time stay.
+> **Status: accepted (2026-12-19), spike partly done.** Decided with the OpenSpec change `terminal-log-space`; the spike ran on macOS only (see Spike results); the Windows and bash ≥ 4.4 parts are written and not yet run. Supersedes [ADR-0032](0032-the-app-runs-no-command-on-this-computer-program-output-is-followed-through-a-file.md) for commands typed into a Log Terminal; ADR-0032's Arrival Time stays; its "Follow output of a program…" was removed 2026-12-19.
 
 ## Context
 
@@ -26,7 +26,7 @@ The daily loop it leaves is slow: listen to service A, stop, listen to service B
 
 - **One entry reaches every local path** without an integration per tool, which no Device can.
 - **The switch A → ⌃C → B is the daily loop**; in one panel it takes a second.
-- **ADR-0032's reasons are answered, not ignored:** per-OS code is one pty crate plus three integration scripts; `flutter run` gets its keys through the pty; the agent hole stays closed by excluding the Log Terminal from the MCP server; a program that must outlive the app still has "Follow output of a program…".
+- **ADR-0032's reasons are answered, not ignored:** per-OS code is one pty crate plus three integration scripts; `flutter run` gets its keys through the pty; the agent hole stays closed by excluding the Log Terminal from the MCP server; a program that must outlive the app is run outside it with `tee` (the "Follow output of a program…" box was removed 2026-12-19).
 
 ## Considered Options
 
@@ -42,7 +42,7 @@ The daily loop it leaves is slow: listen to service A, stop, listen to service B
 - `CONTEXT.md` gets Terminal Log Space and Log Terminal; This Computer, Arrival Time, Terminal, Run, Keymap and the ADR-0026 exception change.
 - A running command keeps its Terminal Log Space reading while a tab is open, like a Remote Command (ADR-0026).
 - Lines are cached on disk for this run of the app only, capped by the Live Window; quitting, Clear and removing the Log Space delete them. Command history is never written.
-- Closing the last tab or quitting stops the shell and its command at once, without asking; a program that must outlive the app is run outside it and followed with "Follow output of a program…".
+- Closing the last tab or quitting stops the shell and its command at once, without asking; a program that must outlive the app is run outside it with `tee` and its file followed (the picker takes a path that is not there yet).
 - A Terminal Log Space may also follow Local Live Files; it has exactly one Log Terminal.
 - macOS gives no kill-on-parent-death: after a crash a program can be left running; the app reports it at the next start.
 - stdout and stderr arrive merged through the pty: no Stream column.
