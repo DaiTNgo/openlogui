@@ -1,4 +1,4 @@
-//! The Android Command Set (openspec adb-logcat, decision 12): three
+//! The Android Command Set (openspec adb-logcat, decision 12): four
 //! commands written into the user's own commands, limited to ADB, when the
 //! first ADB Device is saved. They are the user's from then on (edit,
 //! rename, delete); a mark in the config folder keeps them from being
@@ -25,6 +25,7 @@ pub fn commands() -> Vec<CmdText> {
         adb("app-restart", "Stop the app and start it again", "am force-stop {package} && monkey -p {package} -c android.intent.category.LAUNCHER 1", false),
         adb("app-stop", "Stop the app", "am force-stop {package}", false),
         adb("logcat-clear", "Empty the device's log buffers (for every reader)", "logcat -c", true),
+        adb("logcat-stats", "Show the size and use of the device's log buffers", "logcat -S", false),
     ]
 }
 
@@ -82,7 +83,7 @@ mod tests {
         let text = std::fs::read_to_string(&user).unwrap();
         assert!(text.starts_with("# mine"), "{text}");
         assert!(text.contains("echo mine") && !text.contains("am force-stop {package}\""), "the user's /app-stop stays: {text}");
-        assert!(text.contains("app-restart") && text.contains("logcat-clear") && text.contains("types = [\"adb\"]"), "{text}");
+        assert!(text.contains("app-restart") && text.contains("logcat-clear") && text.contains("logcat-stats") && text.contains("logcat -S") && text.contains("types = [\"adb\"]"), "{text}");
         // Deleted since: not written again.
         std::fs::write(&user, "").unwrap();
         assert!(!write_once(&user, &mark).unwrap());

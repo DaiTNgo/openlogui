@@ -7,6 +7,7 @@
 
 use log_core::adb::advanced::{LogcatAdvanced, LogcatLayout, LogcatTime};
 use log_core::adb::DeviceState;
+use log_core::remote::server::{AuthMethod, Server, ServerStore};
 use log_nsh::device::{self, FakeRemote, Kind, LogcatSpec, Store};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
@@ -56,8 +57,19 @@ fn until(app: &mut Headless, what: &str, f: impl Fn(&Headless) -> bool) {
     panic!("never: {what}\n{:?}", texts(app));
 }
 
+const PROD_LOG: &str = "/var/log/api/app.log";
+
 fn line(i: usize, level: &str, tag: &str, msg: &str) -> String {
     format!("2026-12-17 09:00:{:02}.{:03} +0700  1234  1250 {level} {tag}: {msg}\n", i % 60, i)
+}
+
+fn start_app() -> Headless {
+    log_nsh::set_open_path(None);
+    let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
+    config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
+    config.viewport = Size { width: Points(1400.0), height: Points(900.0) };
+    config.environment.window = config.viewport;
+    Headless::start(config).unwrap()
 }
 
 fn adb_devices() -> Vec<device::Device> {
@@ -74,7 +86,13 @@ fn follow_logcat_from_the_picker() {
         std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg"));
         std::env::set_var("LOG_NSH_DOWNLOAD_DIR", root.join("downloads"));
     }
+    // An SSH Device with a file, for the Logcat beside another Device's file (end of this test).
+    let mut servers = ServerStore::default();
+    let agent = AuthMethod::Agent { socket: Default::default(), preferred_key: None };
+    servers.save(Server::new("prod-1", "10.20.4.11", "deploy", agent)).unwrap();
+    servers.save_to(&root.join("cfg/servers.json")).unwrap();
     let fake = FakeRemote::new();
+    fake.put(PROD_LOG, "2026-12-17 09:00:30.000 INFO api line 1\n");
     fake.adb_found(Ok(vec![FakeRemote::adb_device("R58N12", "Pixel_7", DeviceState::Device)]));
     fake.adb_apps(&["com.example.maps", "com.example.mail"]);
     fake.put("logcat", &(line(1, "I", "ActivityManager", "Start proc com.example.maps") + &line(2, "E", "MapsCore", "tile fetch failed")));
@@ -291,4 +309,36 @@ fn follow_logcat_from_the_picker() {
     until(&mut app, "its device filter note", |a| has(a, ON_DEVICE));
     app.hover("label:/ — pixel-7:logcat · advanced$/").unwrap();
     until(&mut app, "its options in the tooltip", |a| has_part(a, "time: µs") && has_part(a, "layout: time"));
+
+    // ---- Saved and reopened: the Logcat is written with its Log Space, and a new start follows the same Logcat.
+    let followed = fake.logcats();
+    let last = followed.last().cloned().expect("a Logcat was followed");
+    settle(&mut app, 900);
+    assert!(spaces_json().contains("\"Logcat\""), "{}", spaces_json());
+    drop(app);
+    let mut app = start_app();
+    until(&mut app, "reopened and followed again", |_| fake.logcats().len() > followed.len());
+    assert_eq!(fake.logcats().last(), Some(&last), "the same Logcat (device, buffers, app, options) is followed");
+    assert_eq!(adb_devices().len(), 1, "no second Device for the reopened Logcat");
+    until(&mut app, "its lines read again", |a| has_part(a, "tile fetch failed"));
+
+    // ---- A Logcat beside a file of another Device in one Live Log Space.
+    app.press_key("mod+o").unwrap();
+    settle(&mut app, 150);
+    app.clear("id:pk-input").unwrap();
+    app.type_text("id:pk-input", &format!("prod-1:{PROD_LOG}")).unwrap();
+    settle(&mut app, 250);
+    until(&mut app, "prod-1 file listed", |a| has(a, "app.log") && has(a, "the newest lines"));
+    app.press("id:pk-live-into").unwrap();
+    settle(&mut app, 150);
+    app.press("id:pk-live-into-3").unwrap();
+    settle(&mut app, 150);
+    app.press("id:pk-follow").unwrap();
+    until(&mut app, "both Devices in one Space", |a| has_part(a, "api line 1") && has_part(a, "tile fetch failed"));
+    fake.grow(PROD_LOG, "2026-12-17 09:00:31.000 INFO api line 2\n");
+    fake.grow("logcat", &line(5, "I", "MapsCore", "after the file joined"));
+    until(&mut app, "each source reads on", |a| has_part(a, "api line 2") && has_part(a, "after the file joined"));
+    app.press("id:live-sources").unwrap();
+    until(&mut app, "both sources in Sources", |a| has_part(a, "pixel-7:logcat") && has_part(a, "prod-1:"));
+    app.press_key("escape").unwrap();
 }

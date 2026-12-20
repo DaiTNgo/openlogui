@@ -335,7 +335,6 @@ pub fn builtin() -> Vec<Command> {
         vc::agent("navigate.go_to_row", "Navigate", "Go to Row", vc::GO_TO_ROW, vc::go_to_row),
         vc::agent("navigate.select_rows", "Navigate", "Select Rows", vc::SELECT_ROWS, vc::select_rows),
         // By the Gutter's line number; a line the Scope did not keep goes to the next kept one (main-view-scope 3.3).
-        vc::agent("navigate.go_to_line", "Navigate", "Go to Line", crate::view_nav::GO_TO_LINE, crate::view_nav::go_to_line),
         nav("navigate.next_warning", "Next Warning", Some(K::GoNextWarning), |cx| vc::jump_warning(cx, true)),
         nav("navigate.prev_warning", "Previous Warning", Some(K::GoPrevWarning), |cx| vc::jump_warning(cx, false)),
         // The Bottom View is the window's (`bottom::install` puts in the one that also hides it).

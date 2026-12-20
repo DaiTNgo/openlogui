@@ -28,6 +28,7 @@ pub fn started(w: Ws, id: u64, s: Started) {
     crate::saved::schedule_save(w);
     if s.live {
         crate::live::apply_scope(w, id, &s.scope, false);
+        redraw(w);
     } else if w.spaces.with_untracked(|v| v.iter().any(|e| e.id == id && e.loaded.is_some())) {
         w.load_planned(id, false, std::rc::Rc::new(|e: &crate::saved::SpaceEntry| Some(e.clone())));
     }
@@ -239,7 +240,11 @@ fn set(w: Ws, id: u64, before: &Scope, next: Scope) -> u64 {
     });
     crate::saved::schedule_save(w);
     match kind {
-        SpaceKind::Live => crate::live::apply_scope(w, id, &next, widen),
+        SpaceKind::Live => {
+            let n = crate::live::apply_scope(w, id, &next, widen);
+            redraw(w);
+            n
+        }
         SpaceKind::Static => {
             // Read again from its files, under the new Scope; a Log Space no tab shows reads so when it opens.
             if shown {
@@ -361,17 +366,6 @@ pub fn line_after(w: Ws, keep: Option<Place>) {
     }
 }
 
-// ----- Go to line -----------------------------------------------------------------
-
-/// Where "Go to line" `line` goes in `len` rows whose [`Place`] `at` gives,
-/// the line looked for in file `file`: the row and the line number it shows.
-/// A line the Scope did not keep goes to the next kept line (the number
-/// shown is then above `line`); past the last kept line, to the last.
-pub fn line_stop(len: usize, at: impl Fn(usize) -> Option<Place>, file: usize, line: usize) -> Option<(usize, usize)> {
-    let row = nearest_row(len, &at, (file, line), SCAN_CAP)?;
-    Some((row, at(row)?.1))
-}
-
 /// `"tag “chatty”"`: how a note names a value of a column.
 fn named(column: &str, value: &str) -> String {
     format!("{column} “{}”", short(value))
@@ -425,7 +419,13 @@ pub fn drop_outside(w: Ws, id: u64) -> u64 {
     if n > 0 {
         w.say(format!("Dropped {}", crate::kit::plural(n as usize, "line")));
     }
+    redraw(w);
     n
+}
+
+/// The Main View's rows are drawn again: the Scope changed, so which lines are held outside it did.
+fn redraw(w: Ws) {
+    w.scope_epoch.update(|n| *n += 1);
 }
 
 /// What the chip on the Main View's view bar says, and whether it offers
@@ -532,14 +532,6 @@ mod tests {
         assert_eq!(nearest_row(4, at, (0, 6), 1000), Some(2), "file 1's line 6 is not file 0's");
         assert_eq!(nearest_row(4, at, (0, 3), 1000), Some(0));
         assert_eq!(nearest_row(4, at, (0, 99), 1000), Some(2), "none after it: the largest below");
-    }
-
-    #[test]
-    fn go_to_line_says_which_line_it_went_to() {
-        let kept = [1, 2, 3, 7, 8, 20];
-        assert_eq!(line_stop(kept.len(), rows(&kept), 0, 3), Some((2, 3)));
-        assert_eq!(line_stop(kept.len(), rows(&kept), 0, 5), Some((3, 7)));
-        assert_eq!(line_stop(kept.len(), rows(&kept), 0, 21), Some((5, 20)));
     }
 
     #[test]
