@@ -538,6 +538,8 @@ fn backdrop(id: &str, close: impl Fn() + 'static) -> View {
 }
 
 fn tick_row(label: String, on: bool, id: String, press: impl Fn() + 'static) -> View {
+    let press = press_of(press);
+    let cb = checkbox_in_row(on, size::ICON, theme().primary, Lucide::Check, label.clone(), &press);
     view()
         .h(px(size::ROW_H))
         .flex_none()
@@ -546,8 +548,8 @@ fn tick_row(label: String, on: bool, id: String, press: impl Fn() + 'static) -> 
         .gap_2()
         .cursor_pointer()
         .test_id(&id)
-        .on_press(press)
-        .child(checkbox(on, size::ICON, theme().primary, Lucide::Check))
+        .on_press(run_of(&press))
+        .child(cb)
         .child(ui(label).text_xs().text_color(theme().foreground))
 }
 

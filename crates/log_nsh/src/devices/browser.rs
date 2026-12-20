@@ -616,6 +616,15 @@ fn tab_row(w: Ws, name: &str, r: &Row) -> View {
     if r.matches {
         sub = sub.child(ui("matches").flex_none().text_xs().text_color(theme().primary));
     }
+    let flip = press_of(move || {
+        devs.update(&n, |rt| {
+            if let Some(i) = rt.browser.ticks.iter().position(|t| t == &id) {
+                rt.browser.ticks.remove(i);
+            } else {
+                rt.browser.ticks.push(id.clone());
+            }
+        })
+    });
     row_btn()
         .gap_2()
         .px(px(LIST_PAD_X))
@@ -623,16 +632,8 @@ fn tab_row(w: Ws, name: &str, r: &Row) -> View {
         .bg(if r.ticked { theme().primary_wash() } else { theme().background })
         .label(format!("Tick {} to read it", r.title))
         .test_id(&format!("dev-tab-{}", r.target_id))
-        .on_press(move || {
-            devs.update(&n, |rt| {
-                if let Some(i) = rt.browser.ticks.iter().position(|t| t == &id) {
-                    rt.browser.ticks.remove(i);
-                } else {
-                    rt.browser.ticks.push(id.clone());
-                }
-            })
-        })
-        .child(checkbox(r.ticked, size::ICON, theme().primary, Lucide::Check))
+        .on_press(run_of(&flip))
+        .child(checkbox_in_row(r.ticked, size::ICON, theme().primary, Lucide::Check, format!("Tick {} to read it", r.title), &flip))
         .child(view().flex_1().min_w(px(0.0)).gap_0p5().child(ui(r.title.clone()).truncate().text_color(theme().foreground)).child(sub))
 }
 

@@ -1015,12 +1015,14 @@ fn clash_box(w: Ws, name: &str) -> impl IntoElement {
             .child(line("There", there, "dev-clash-there"))
             .child(line("New", coming, "dev-clash-new"));
         if count > 1 {
+            let flip = press_of(move || all.update(|a| *a = !*a));
+            let label = format!("Apply to all {count}");
             b = b.child(
                 row_btn()
                     .gap_1p5()
                     .test_id("dev-clash-all")
-                    .on_press(move || all.update(|a| *a = !*a))
-                    .child(dynamic(move || checkbox(all.get(), size::ICON, theme().primary, Lucide::Check)))
+                    .on_press(run_of(&flip))
+                    .child(dynamic(move || checkbox_in_row(all.get(), size::ICON, theme().primary, Lucide::Check, label.clone(), &flip)))
                     .child(ui(format!("Apply to all {count}")).text_xs().text_color(theme().fg_2())),
             );
         }
@@ -1523,18 +1525,19 @@ fn logcat_menu(w: Ws, name: &str) -> View {
 fn cols_menu(w: Ws) -> View {
     let fv = w.dev.fview;
     let item = |label: &'static str, id: &'static str, on: fn(&files_view::FilesView) -> bool, flip: fn(&mut files_view::FilesView)| {
+        let press = press_of(move || {
+            let mut v = fv.get_untracked();
+            flip(&mut v);
+            fv.set(v);
+            v.save();
+        });
         row_btn()
             .h(px(size::ROW_H))
             .gap_2()
             .px_2p5()
             .test_id(id)
-            .on_press(move || {
-                let mut v = fv.get_untracked();
-                flip(&mut v);
-                fv.set(v);
-                v.save();
-            })
-            .child(dynamic(move || checkbox(on(&fv.get()), size::ICON, theme().primary, Lucide::Check)))
+            .on_press(run_of(&press))
+            .child(dynamic(move || checkbox_in_row(on(&fv.get()), size::ICON, theme().primary, Lucide::Check, label, &press)))
             .child(ui(label).flex_1().text_color(theme().foreground))
     };
     view()

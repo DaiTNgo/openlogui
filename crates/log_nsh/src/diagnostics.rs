@@ -561,7 +561,13 @@ pub fn settings_block(w: Ws) -> View {
                 .items_center()
                 .gap_3()
                 .child(action_btn("Save Diagnostics…", "diagnostics-save", false, move || save(w)))
-                .child(
+                .child({
+                    let flip = press_of(move || {
+                        let on = !full.get_untracked();
+                        set_include_full_paths(on);
+                        full.set(on);
+                    });
+                    let sw = flip.clone();
                     view()
                         .flex_row()
                         .items_center()
@@ -569,14 +575,10 @@ pub fn settings_block(w: Ws) -> View {
                         .cursor_pointer()
                         .label("Include full paths")
                         .test_id("diagnostics-full-paths")
-                        .on_press(move || {
-                            let on = !full.get_untracked();
-                            set_include_full_paths(on);
-                            full.set(on);
-                        })
-                        .child(dynamic(move || switch(full.get())))
-                        .child(ui("Include full paths (file names only otherwise)").text_xs().text_color(theme().fg_2())),
-                ),
+                        .on_press(run_of(&flip))
+                        .child(dynamic(move || switch_in_row(full.get(), "Include full paths", &sw)))
+                        .child(ui("Include full paths (file names only otherwise)").text_xs().text_color(theme().fg_2()))
+                }),
         )
 }
 

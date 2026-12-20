@@ -64,6 +64,7 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                 let c = cols.get();
                 let row = move |label: String, on: bool, key: String| {
                     let k = key.clone();
+                    let flip = press_of(move || cols.update(|c| c.flip(&k)));
                     row_btn()
                         .h(px(size::ROW_H))
                         .gap_2()
@@ -73,9 +74,9 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                         .rounded_md()
                         .test_id(&format!("col-{key}"))
                         // Switched here, SOURCE no longer follows Settings' Source Column.
-                        .on_press(move || cols.update(|c| c.flip(&k)))
-                        .child(mono(label).flex_1().text_color(theme().foreground))
-                        .child(switch(on))
+                        .on_press(run_of(&flip))
+                        .child(mono(label.clone()).flex_1().text_color(theme().foreground))
+                        .child(switch_in_row(on, label, &flip))
                 };
                 let m = merged.get();
                 // The columns of the Log Format the Log Space reads with, in its order (ADR-0022).
@@ -201,6 +202,17 @@ fn detected_columns(w: Ws, fmt: Memo<Vec<String>>) -> impl IntoElement {
             let k2 = key.clone();
             let on = move || w.det_cols.with(|v| v.contains(&k2));
             let k3 = key.clone();
+            let flip = press_of(move || {
+                let mut v = w.det_cols.get_untracked();
+                match v.iter().position(|x| *x == k3) {
+                    Some(i) => {
+                        v.remove(i);
+                    }
+                    None => v.push(k3.clone()),
+                }
+                w.det_cols.set(v);
+            });
+            let name = key.clone();
             v = v.child(
                 row_btn()
                     .h(px(size::ROW_H))
@@ -210,18 +222,9 @@ fn detected_columns(w: Ws, fmt: Memo<Vec<String>>) -> impl IntoElement {
                     .mx_1p5()
                     .rounded_md()
                     .test_id(&format!("col-det-{key}"))
-                    .on_press(move || {
-                        let mut v = w.det_cols.get_untracked();
-                        match v.iter().position(|x| *x == k3) {
-                            Some(i) => {
-                                v.remove(i);
-                            }
-                            None => v.push(k3.clone()),
-                        }
-                        w.det_cols.set(v);
-                    })
+                    .on_press(run_of(&flip))
                     .child(mono(key.clone()).flex_1().text_color(theme().foreground))
-                    .child(dynamic(move || switch(on()))),
+                    .child(dynamic(move || switch_in_row(on(), name.clone(), &flip))),
             );
         }
         v
@@ -264,11 +267,13 @@ fn link(label: impl IntoReactive<SharedString>, id: String, press: impl Fn() + '
 /// The checkbox of a Filter Value or Custom Value: empty (off), ticked in
 /// accent (shows its rows), or crossed in grey (hides them). A press steps
 /// through the three.
-fn value_checkbox(state: ValueState) -> View {
+///
+/// The row keeps the pointer press; the box is the keyboard's (`checkbox_in_row`).
+fn value_checkbox(state: ValueState, label: impl Into<SharedString>, press: &Press) -> View {
     match state {
-        ValueState::Off => checkbox(false, CHECK_BOX, theme().primary, Lucide::Check),
-        ValueState::Show => checkbox(true, CHECK_BOX, theme().primary, Lucide::Check),
-        ValueState::Hide => checkbox(true, CHECK_BOX, theme().muted_foreground, Lucide::X),
+        ValueState::Off => checkbox_in_row(false, CHECK_BOX, theme().primary, Lucide::Check, label, press),
+        ValueState::Show => checkbox_in_row(true, CHECK_BOX, theme().primary, Lucide::Check, label, press),
+        ValueState::Hide => checkbox_in_row(true, CHECK_BOX, theme().muted_foreground, Lucide::X, label, press),
     }
 }
 
@@ -325,6 +330,10 @@ fn scope_panel(w: Ws) -> View {
                 let k = key.clone();
                 let v = value.clone();
                 let label = if custom { format!("{name} contains {value}") } else { format!("{name}  {value}") };
+                let flip = press_of(move || {
+                    let (k, v) = (k.clone(), v.clone());
+                    crate::scope_ui::change(w, id, move |s| if custom { s.cycle_custom(&k, &v) } else { s.cycle_value(&k, &v) }, |_| "Changed the Scope".to_string());
+                });
                 list = list.child(
                     row_btn()
                         .h(px(size::ROW_H))
@@ -334,11 +343,8 @@ fn scope_panel(w: Ws) -> View {
                         .mx_1p5()
                         .rounded_md()
                         .test_id(&format!("scope-{key}-{value}"))
-                        .on_press(move || {
-                            let (k, v) = (k.clone(), v.clone());
-                            crate::scope_ui::change(w, id, move |s| if custom { s.cycle_custom(&k, &v) } else { s.cycle_value(&k, &v) }, |_| "Changed the Scope".to_string());
-                        })
-                        .child(value_checkbox(state))
+                        .on_press(run_of(&flip))
+                        .child(value_checkbox(state, label.clone(), &flip))
                         .child(mono(label).flex_1().truncate().text_color(value_color(state))),
                 );
             }
@@ -476,6 +482,10 @@ fn scope_panel(w: Ws) -> View {
                 for (display, folded, _) in c.values.iter().take(200) {
                     let state = scope.column(&key).map_or(ValueState::Off, |cf| cf.value_state(folded));
                     let (k, d) = (key.clone(), display.clone());
+                    let flip = press_of(move || {
+                        let (k, d) = (k.clone(), d.clone());
+                        crate::scope_ui::change(w, id, move |s| s.cycle_value(&k, &d), |_| "Changed the Scope".to_string());
+                    });
                     inner = inner.child(
                         row_btn()
                             .h(px(size::BTN_SM))
@@ -483,11 +493,8 @@ fn scope_panel(w: Ws) -> View {
                             .px_1()
                             .rounded_md()
                             .test_id(&format!("sval-{key}-{folded}"))
-                            .on_press(move || {
-                                let (k, d) = (k.clone(), d.clone());
-                                crate::scope_ui::change(w, id, move |s| s.cycle_value(&k, &d), |_| "Changed the Scope".to_string());
-                            })
-                            .child(value_checkbox(state))
+                            .on_press(run_of(&flip))
+                            .child(value_checkbox(state, display.clone(), &flip))
                             .child(mono(display.clone()).flex_1().truncate().text_color(value_color(state))),
                     );
                 }
@@ -928,6 +935,7 @@ fn expanded(w: Ws, key: String) -> View {
                     for (t, state) in custom.into_iter().filter(|(t, _)| ql.is_empty() || t.to_lowercase().contains(&ql)) {
                         let k = key.clone();
                         let t2 = t.clone();
+                        let flip = press_of(move || fh.edit(|f| f.cycle_custom(&k, &t2)));
                         list = list.child(
                             row_btn()
                                 .h(px(size::BTN_SM))
@@ -935,8 +943,8 @@ fn expanded(w: Ws, key: String) -> View {
                                 .px_1()
                                 .rounded_md()
                                 .test_id(&format!("fcustom-{key}-{t}"))
-                                .on_press(move || fh.edit(|f| f.cycle_custom(&k, &t2)))
-                                .child(value_checkbox(state))
+                                .on_press(run_of(&flip))
+                                .child(value_checkbox(state, format!("“{t}”"), &flip))
                                 .child(mono(format!("“{t}”")).flex_1().truncate().text_color(value_color(state))),
                         );
                     }
@@ -944,6 +952,7 @@ fn expanded(w: Ws, key: String) -> View {
                         let state = col.as_ref().map_or(ValueState::Off, |c| c.value_state(&folded));
                         let k = key.clone();
                         let d = display.clone();
+                        let flip = press_of(move || fh.edit(|f| f.cycle_value(&k, &d)));
                         list = list.child(
                             row_btn()
                                 .h(px(size::BTN_SM))
@@ -951,8 +960,8 @@ fn expanded(w: Ws, key: String) -> View {
                                 .px_1()
                                 .rounded_md()
                                 .test_id(&format!("fval-{key}-{folded}"))
-                                .on_press(move || fh.edit(|f| f.cycle_value(&k, &d)))
-                                .child(value_checkbox(state))
+                                .on_press(run_of(&flip))
+                                .child(value_checkbox(state, display.clone(), &flip))
                                 .child(mono(display).flex_1().truncate().text_color(value_color(state))),
                         );
                     }
@@ -1044,7 +1053,7 @@ fn highlights(w: Ws) -> View {
                         .label("Text Highlight — paints the text everywhere")
                         .child(view().w(px(size::ICON_SM)).h(px(size::ICON_SM)).rounded_sm().flex_none().bg(rgb(crate::marks::paint_rgb(&h.color))))
                         .child(mono(h.text.clone()).flex_1().truncate().text_color(theme().foreground))
-                        .child(view().cursor_pointer().test_id(&format!("hl-text-{key}")).on_press(move || w.flip_text_highlight(&k1)).child(switch(on)))
+                        .child(switch_btn(on, "Text Highlight", &format!("hl-text-{key}"), move || w.flip_text_highlight(&k1)))
                         .child(
                             inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
                                 .label("Remove the highlight everywhere")
@@ -1283,7 +1292,7 @@ fn rule_row(w: Ws, r: Rule, editing: bool) -> View {
         .child(grip)
         .child(swatch)
         .child(condition)
-        .child(view().cursor_pointer().test_id(&format!("hl-rule-{id}")).on_press(move || fh.flip_rule(w, id)).child(switch(r.on)))
+        .child(switch_btn(r.on, "Highlight rule", &format!("hl-rule-{id}"), move || fh.flip_rule(w, id)))
         .child(
             inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
                 .label(if pinned { "Unpin from the ruler" } else { "Pin to the ruler: its rows show on the overview ruler" })

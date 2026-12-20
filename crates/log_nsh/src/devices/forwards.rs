@@ -207,14 +207,15 @@ pub fn switch_cell(w: Ws, name: &str, rule_id: &str) -> View {
         text(words).font_family(sans()).text_xs().text_color(color)
     });
     let (nt, idt) = (name.to_string(), rule_id.to_string());
+    let flip = press_of(move || toggle(w, &nt, &idt));
     view()
         .flex_row()
         .items_center()
         .gap_2()
         .cursor_pointer()
         .test_id(&format!("fwd-{rule_id}-switch"))
-        .on_press(move || toggle(w, &nt, &idt))
-        .child(dynamic(move || switch(on.get())))
+        .on_press(run_of(&flip))
+        .child(dynamic(move || switch_in_row(on.get(), "Forward rule", &flip)))
         .child(view().test_id(&format!("fwd-{rule_id}-state")).child(line))
 }
 

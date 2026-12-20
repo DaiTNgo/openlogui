@@ -153,14 +153,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             let mut row = view().flex_row().flex_wrap().gap_1p5().test_id("logcat-edit-buffers");
             for b in crate::devices::adb_tab::BUFFERS {
                 let on = now.iter().any(|x| x == b);
-                row = row.child(
-                    row_btn()
-                        .gap_1()
-                        .px_1p5()
-                        .py_1()
-                        .label(format!("Read the {b} buffer"))
-                        .test_id(&format!("logcat-edit-buffer-{b}"))
-                        .on_press(move || {
+                let flip = press_of(move || {
                             e.error.set(None);
                             e.buffers.update(|v| match v.iter().position(|x| x == b) {
                                 // At least one buffer stays ticked.
@@ -170,8 +163,16 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                                 Some(_) => {}
                                 None => v.push(b.to_string()),
                             });
-                        })
-                        .child(checkbox(on, size::ICON, theme().primary, Lucide::Check))
+                });
+                row = row.child(
+                    row_btn()
+                        .gap_1()
+                        .px_1p5()
+                        .py_1()
+                        .label(format!("Read the {b} buffer"))
+                        .test_id(&format!("logcat-edit-buffer-{b}"))
+                        .on_press(run_of(&flip))
+                        .child(checkbox_in_row(on, size::ICON, theme().primary, Lucide::Check, format!("Read the {b} buffer"), &flip))
                         .child(mono(b).text_xs().text_color(theme().fg_2())),
                 );
             }

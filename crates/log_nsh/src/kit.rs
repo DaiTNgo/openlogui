@@ -13,7 +13,7 @@ use crate::colors;
 use crate::file::spans_of;
 use crate::tokens::Palette;
 
-use nsh_base::{button, theme, toggle};
+use nsh_base::{button, checkbox as base_checkbox, switch as base_switch, theme, toggle};
 use nsh_core::element::{ComponentBuilder, ImageSrc, svg};
 use nsh_core::{AccessibilityState, Checked};
 use nsh_core::prelude::*;
@@ -346,12 +346,37 @@ pub(crate) fn dot(color: impl Into<AdaptiveColor>, size: f32) -> View {
     view().w(px(size)).h(px(size)).rounded_full().bg(color.into()).flex_none()
 }
 
-/// The design's 24×24 icon button (`.ib`): pressed paints it accent on a soft accent ground.
+/// The design's 24×24 icon button (`.ib`): pressed paints it accent on soft accent ground.
 pub(crate) fn icon_btn(path: Icon, label: &'static str, id: &'static str, on: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
+    icon_btn_with(path, label, id, on, None, press)
+}
+
+/// [`icon_btn`] of a button that opens a popup (a menu, a popover the app shows): screen readers hear
+/// "has popup" and, by `open`, expanded or collapsed.
+pub(crate) fn icon_btn_popup(path: Icon, label: &'static str, id: &'static str, on: impl Fn() -> bool + 'static, open: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
+    icon_btn_with(path, label, id, on, Some(Rc::new(open)), press)
+}
+
+fn icon_btn_with(path: Icon, label: &'static str, id: &'static str, on: impl Fn() -> bool + 'static, open: Option<Rc<dyn Fn() -> bool>>, press: impl Fn() + 'static) -> View {
     let on = Rc::new(on);
     let (on_bg, on_sel, on_fg) = (on.clone(), on.clone(), on);
     // The box keeps the look (size, ground, hover); the nsh-base `Button` fills it and owns the press,
     // the keyboard focus and the state screen readers hear (`selected` while on).
+    let b = button()
+        .size_full()
+        .flex_row()
+        .items_center()
+        .justify_center()
+        .rounded_md()
+        .cursor_pointer()
+        .focus_visible(|s| s.bg(theme().accent))
+        .selected(move || on_sel())
+        .accessibility_label(label)
+        .test_id(id);
+    let b = match open {
+        Some(open) => b.has_popup(true).expanded(move || Some(open())),
+        None => b,
+    };
     view()
         .w(px(size::BTN))
         .h(px(size::BTN))
@@ -359,52 +384,48 @@ pub(crate) fn icon_btn(path: Icon, label: &'static str, id: &'static str, on: im
         .rounded_md()
         .bg(move || soft_ground(on_bg()))
         .hover_bg()
-        .child(
-            button()
-                .size_full()
-                .flex_row()
-                .items_center()
-                .justify_center()
-                .rounded_md()
-                .cursor_pointer()
-                .focus_visible(|s| s.bg(theme().accent))
-                .selected(move || on_sel())
-                .accessibility_label(label)
-                .test_id(id)
-                .on_press(press)
-                .child(icon(path, size::ICON).text_color(move || if on_fg() { theme().primary } else { theme().muted_foreground })),
-        )
+        .child(b.on_press(press).child(icon(path, size::ICON).text_color(move || if on_fg() { theme().primary } else { theme().muted_foreground })))
 }
 
 /// A toggle of the status bar and the dock footers: no ground while on, only
 /// the icon turns accent (off it is muted); a ground shows on hover only.
 pub(crate) fn bar_btn(path: Icon, label: impl IntoReactive<SharedString>, id: &'static str, on: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
+    bar_btn_with(path, label, id, on, None, press)
+}
+
+/// [`bar_btn`] of a button that opens a popup: see [`icon_btn_popup`].
+pub(crate) fn bar_btn_popup(path: Icon, label: impl IntoReactive<SharedString>, id: &'static str, on: impl Fn() -> bool + 'static, open: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
+    bar_btn_with(path, label, id, on, Some(Rc::new(open)), press)
+}
+
+fn bar_btn_with(path: Icon, label: impl IntoReactive<SharedString>, id: &'static str, on: impl Fn() -> bool + 'static, open: Option<Rc<dyn Fn() -> bool>>, press: impl Fn() + 'static) -> View {
     let on = Rc::new(on);
     let (on_sel, on_fg) = (on.clone(), on);
+    // `label` is a reactive text here, so it goes through `ComponentBuilder`'s setter.
+    let b = ComponentBuilder::accessibility_label(
+        button()
+            .size_full()
+            .flex_row()
+            .items_center()
+            .justify_center()
+            .rounded_md()
+            .cursor_pointer()
+            .focus_visible(|s| s.bg(theme().accent))
+            .selected(move || on_sel()),
+        label,
+    )
+    .test_id(id);
+    let b = match open {
+        Some(open) => b.has_popup(true).expanded(move || Some(open())),
+        None => b,
+    };
     view()
         .w(px(size::BTN))
         .h(px(size::BTN))
         .flex_row()
         .rounded_md()
         .hover_bg()
-        .child(
-            // `label` is a reactive text here, so it goes through `ComponentBuilder`'s setter.
-            ComponentBuilder::accessibility_label(
-                button()
-                    .size_full()
-                    .flex_row()
-                    .items_center()
-                    .justify_center()
-                    .rounded_md()
-                    .cursor_pointer()
-                    .focus_visible(|s| s.bg(theme().accent))
-                    .selected(move || on_sel()),
-                label,
-            )
-            .test_id(id)
-            .on_press(press)
-            .child(icon(path, size::ICON).text_color(move || if on_fg() { theme().primary } else { theme().muted_foreground })),
-        )
+        .child(b.on_press(press).child(icon(path, size::ICON).text_color(move || if on_fg() { theme().primary } else { theme().muted_foreground })))
 }
 
 /// A `size`-point square checkbox: ticked, it is filled with `color` and
@@ -430,31 +451,124 @@ pub(crate) fn checkbox(ticked: bool, size: f32, color: impl Into<AdaptiveColor>,
         .child(icon(mark, (size - sp::XS).max(0.0)).text_color(theme().background).opacity(if ticked { 1.0 } else { 0.0 }))
 }
 
-/// A switch of the Columns and Settings panels.
-pub(crate) fn switch(on: bool) -> View {
+// ----- switch and checkbox as nsh-base components (ADR-0047, ticket nsh-base 08) --------------------
+//
+// `checkbox(..)` above stays the bare look (a box that is not pressable: a dimmed or fixed row). The builders below render the nsh-base `Switch` / `Checkbox` with the same look: focusable,
+// Space/Return toggle it, screen readers hear its checked state.
+//
+// Who takes the press (it must never be both, or one click toggles twice):
+//  * `switch_btn` / `checkbox_btn`: the component owns the press and the test id. For a control that
+//    stands alone, or whose wrapper row was only there to carry the press.
+//  * `switch_in_row` / `checkbox_in_row`: the whole row stays pressable (the label toggles too), so the ROW
+//    keeps the pointer press and the component is inert to the pointer (`PointerEvents::None`: a click
+//    lands on the row, never on the component). Keyboard focus and Space/Return stay on the component,
+//    and its change calls the very same `Press` the row calls. One path per input device, so no double toggle.
+
+/// A press shared by a row and the component inside it (see above).
+pub(crate) type Press = Rc<dyn Fn()>;
+
+/// A `Press` from a closure.
+pub(crate) fn press_of(f: impl Fn() + 'static) -> Press {
+    Rc::new(f)
+}
+
+/// The press as a plain closure, for `.on_press(...)` of the row.
+pub(crate) fn run_of(p: &Press) -> impl Fn() + 'static {
+    let p = p.clone();
+    move || p()
+}
+
+fn switch_track(on: bool) -> nsh_core::element::Style {
+    use nsh_core::element::{Style, StyleRefinement};
+    Style::from(StyleRefinement::default().size_full().rounded_full().relative().bg(if on { theme().primary } else { theme().track_off() }))
+}
+
+fn switch_thumb(on: bool) -> nsh_core::element::Style {
+    use nsh_core::element::{Style, StyleRefinement};
     let thumb_on_x = size::SWITCH_W - size::SWITCH_THUMB - sp::XXS;
-    view()
-        // Only the look: the row or button around it takes the press. Screen readers hear its value.
-        .role(AccessibilityRole::Switch)
-        .accessibility_state(move || AccessibilityState {
-            checked: Some(if on { Checked::True } else { Checked::False }),
-            ..AccessibilityState::default()
-        })
-        .w(px(size::SWITCH_W))
-        .h(px(size::SWITCH_H))
-        .rounded_full()
-        .bg(if on { theme().primary } else { theme().track_off() })
-        .relative()
-        .child(
-            view()
-                .absolute()
-                .top_0p5()
-                .left(px(if on { thumb_on_x } else { sp::XXS }))
-                .w(px(size::SWITCH_THUMB))
-                .h(px(size::SWITCH_THUMB))
-                .rounded_full()
-                .bg(theme().background),
-        )
+    Style::from(
+        StyleRefinement::default()
+            .absolute()
+            .top_0p5()
+            .left(px(if on { thumb_on_x } else { sp::XXS }))
+            .w(px(size::SWITCH_THUMB))
+            .h(px(size::SWITCH_THUMB))
+            .rounded_full()
+            .bg(theme().background),
+    )
+}
+
+/// The look of [`switch`] on an nsh-base `Switch`, in a box of the switch's size.
+fn switch_component(on: bool, label: impl Into<SharedString>, id: Option<&str>, inert: bool, press: impl Fn() + 'static) -> View {
+    let mut sw = ComponentBuilder::accessibility_label(
+        base_switch()
+            .checked(on)
+            .size_full()
+            .cursor_pointer()
+            .focus_visible(|s| s.bg(theme().accent))
+            .track_style(switch_track(on))
+            .thumb_style(switch_thumb(on))
+            .on_change(move |_: &bool| press()),
+        label.into(),
+    );
+    if let Some(id) = id {
+        sw = sw.test_id(id);
+    }
+    if inert {
+        sw = sw.pointer_events(PointerEvents::None);
+    }
+    view().w(px(size::SWITCH_W)).h(px(size::SWITCH_H)).flex_none().child(sw)
+}
+
+/// A switch that owns its press and `id`: Space/Return and a click both call `press`. `label` is what screen readers say.
+pub(crate) fn switch_btn(on: bool, label: impl Into<SharedString>, id: &str, press: impl Fn() + 'static) -> View {
+    switch_component(on, label, Some(id), false, press)
+}
+
+/// A switch inside a row that keeps the pointer press: only the keyboard reaches the component (see above).
+pub(crate) fn switch_in_row(on: bool, label: impl Into<SharedString>, press: &Press) -> View {
+    switch_component(on, label, None, true, run_of(press))
+}
+
+/// The look of [`checkbox`] on an nsh-base `Checkbox`.
+fn checkbox_component(ticked: bool, size: f32, color: AdaptiveColor, mark: Icon, label: impl Into<SharedString>, id: Option<&str>, inert: bool, press: impl Fn() + 'static) -> View {
+    let mut cb = ComponentBuilder::accessibility_label(
+        base_checkbox()
+            .checked(ticked)
+            .cursor_pointer()
+            .focus_visible(|s| s.bg(theme().accent))
+            .indicator_style(move |s| {
+                s.w(px(size))
+                    .h(px(size))
+                    .flex_none()
+                    .rounded_sm()
+                    .border_1()
+                    .border_color(if ticked { color } else { theme().input })
+                    .bg(if ticked { color } else { theme().background })
+                    .items_center()
+                    .justify_center()
+            })
+            .indicator(icon(mark, (size - sp::XS).max(0.0)).text_color(theme().background).opacity(if ticked { 1.0 } else { 0.0 }))
+            .on_change(move |_: &bool| press()),
+        label.into(),
+    );
+    if let Some(id) = id {
+        cb = cb.test_id(id);
+    }
+    if inert {
+        cb = cb.pointer_events(PointerEvents::None);
+    }
+    view().w(px(size)).h(px(size)).flex_none().child(cb)
+}
+
+/// A checkbox that owns its press and `id`, in the look of [`checkbox`].
+pub(crate) fn checkbox_btn(ticked: bool, size: f32, color: impl Into<AdaptiveColor>, mark: Icon, label: impl Into<SharedString>, id: &str, press: impl Fn() + 'static) -> View {
+    checkbox_component(ticked, size, color.into(), mark, label, Some(id), false, press)
+}
+
+/// A checkbox inside a row that keeps the pointer press: only the keyboard reaches the component (see above).
+pub(crate) fn checkbox_in_row(ticked: bool, size: f32, color: impl Into<AdaptiveColor>, mark: Icon, label: impl Into<SharedString>, press: &Press) -> View {
+    checkbox_component(ticked, size, color.into(), mark, label, None, true, run_of(press))
 }
 
 /// A color as `#rrggbb` (an `0xRRGGBB` color; any bits above them are dropped).
@@ -661,19 +775,29 @@ pub(crate) fn row_btn() -> View {
 
 /// A small inline accent text button ("↑ More above", "+ Add lines").
 pub(crate) fn text_btn(label: impl IntoReactive<SharedString>, id: impl AsRef<str>, press: impl Fn() + 'static) -> View {
-    pressable().flex_row().rounded_md().child(
-        button()
-            .flex_row()
-            .items_center()
-            .px_1p5()
-            .py(px(1.0))
-            .rounded_md()
-            .cursor_pointer()
-            .focus_visible(|s| s.bg(theme().accent))
-            .test_id(id.as_ref())
-            .on_press(press)
-            .child(ui(label).text_xs().text_color(theme().primary)),
-    )
+    text_btn_with(label, id, None, press)
+}
+
+/// [`text_btn`] of a button that opens a popup: see [`icon_btn_popup`].
+pub(crate) fn text_btn_popup(label: impl IntoReactive<SharedString>, id: impl AsRef<str>, open: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
+    text_btn_with(label, id, Some(Rc::new(open)), press)
+}
+
+fn text_btn_with(label: impl IntoReactive<SharedString>, id: impl AsRef<str>, open: Option<Rc<dyn Fn() -> bool>>, press: impl Fn() + 'static) -> View {
+    let b = button()
+        .flex_row()
+        .items_center()
+        .px_1p5()
+        .py(px(1.0))
+        .rounded_md()
+        .cursor_pointer()
+        .focus_visible(|s| s.bg(theme().accent))
+        .test_id(id.as_ref());
+    let b = match open {
+        Some(open) => b.has_popup(true).expanded(move || Some(open())),
+        None => b,
+    };
+    pressable().flex_row().rounded_md().child(b.on_press(press).child(ui(label).text_xs().text_color(theme().primary)))
 }
 
 // ----- repeated controls (tickets 03, 04, 25) --------------------------------
