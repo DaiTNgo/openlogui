@@ -100,6 +100,8 @@ for_each_color_token!(def_tokens);
 #[derive(Debug, Clone)]
 struct ZedTheme {
     pub(crate) name: String,
+    /// The file's top-level `"name"` (the family); the theme's own name when the file has none.
+    family: String,
     dark: bool,
     style: Map<String, Value>,
 }
@@ -108,6 +110,7 @@ struct ZedTheme {
 fn parse_file(json: &str) -> Result<Vec<ZedTheme>, String> {
     let v: Value = serde_json::from_str(json).map_err(|e| format!("not valid JSON: {e}"))?;
     let themes = v.get("themes").and_then(Value::as_array).ok_or("no \"themes\" list")?;
+    let family = v.get("name").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
     let mut out = Vec::new();
     for (i, t) in themes.iter().enumerate() {
         let name = t.get("name").and_then(Value::as_str).ok_or(format!("theme {} has no \"name\"", i + 1))?;
@@ -117,7 +120,7 @@ fn parse_file(json: &str) -> Result<Vec<ZedTheme>, String> {
             _ => return Err(format!("\"{name}\": \"appearance\" is not \"light\" or \"dark\"")),
         };
         let style = t.get("style").and_then(Value::as_object).cloned().ok_or(format!("\"{name}\" has no \"style\""))?;
-        out.push(ZedTheme { name: name.to_string(), dark, style });
+        out.push(ZedTheme { name: name.to_string(), family: family.unwrap_or(name).to_string(), dark, style });
     }
     if out.is_empty() {
         return Err("the \"themes\" list is empty".into());
@@ -459,6 +462,68 @@ pub struct ThemeEntry {
     pub tokens: Tokens,
 }
 
+/// One theme of a [`Family`]: its name and its mapped tokens.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Variant {
+    pub name: String,
+    pub tokens: Tokens,
+}
+
+/// Which sides of a [`Family`] exist.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Appearances {
+    Both,
+    LightOnly,
+    DarkOnly,
+}
+
+/// A theme family (One, Ayu, Gruvbox...): its light and its dark variants.
+/// The first variant of a side is its default; the others (Gruvbox Hard and
+/// Soft, Ayu Mirage) are extra choices under the family. At least one side
+/// is not empty.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Family {
+    pub name: String,
+    pub light: Vec<Variant>,
+    pub dark: Vec<Variant>,
+}
+
+impl Family {
+    /// Which sides have a variant.
+    pub fn appearances(&self) -> Appearances {
+        match (self.light.is_empty(), self.dark.is_empty()) {
+            (false, true) => Appearances::LightOnly,
+            (true, false) => Appearances::DarkOnly,
+            _ => Appearances::Both,
+        }
+    }
+
+    /// The default variant of the asked side; the other side's default when
+    /// that side is empty.
+    pub fn pick(&self, dark: bool) -> &Variant {
+        let (side, other) = if dark { (&self.dark, &self.light) } else { (&self.light, &self.dark) };
+        side.first().or_else(|| other.first()).expect("a family has a variant")
+    }
+
+    /// The variants of the asked side (empty when that side does not exist).
+    pub fn variants(&self, dark: bool) -> &[Variant] {
+        if dark { &self.dark } else { &self.light }
+    }
+}
+
+fn add_variant(families: &mut Vec<Family>, family: &str, name: &str, dark: bool, tokens: &Tokens) {
+    let i = match families.iter().position(|f| f.name == family) {
+        Some(i) => i,
+        None => {
+            families.push(Family { name: family.to_string(), light: Vec::new(), dark: Vec::new() });
+            families.len() - 1
+        }
+    };
+    let f = &mut families[i];
+    let side = if dark { &mut f.dark } else { &mut f.light };
+    side.push(Variant { name: name.to_string(), tokens: tokens.clone() });
+}
+
 /// Every theme on offer, with what went wrong reading the user's files.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Catalog {
@@ -468,6 +533,7 @@ pub struct Catalog {
     pub errors: Vec<(String, String)>,
     /// `(theme name, file name)` of each user theme a built-in one of the same name hides.
     pub shadowed: Vec<(String, String)>,
+    families: Vec<Family>,
 }
 
 impl Catalog {
@@ -475,8 +541,10 @@ impl Catalog {
     pub fn load(user_dir: Option<&Path>) -> Catalog {
         let mut c = Catalog::default();
         c.themes.push(ThemeEntry { name: DEFAULT_THEME.into(), dark: false, source: ThemeSource::BuiltIn, tokens: LOG_NSH_LIGHT });
+        add_variant(&mut c.families, "log_nsh", DEFAULT_THEME, false, &LOG_NSH_LIGHT);
         for t in bundled_zed() {
             let tokens = map(&t, base_for(t.dark));
+            add_variant(&mut c.families, &t.family, &t.name, t.dark, &tokens);
             c.themes.push(ThemeEntry { name: t.name, dark: t.dark, source: ThemeSource::BuiltIn, tokens });
         }
         let Some(dir) = user_dir else { return c };
@@ -500,6 +568,7 @@ impl Catalog {
                             continue;
                         }
                         let tokens = map(&t, base_for(t.dark));
+                        add_variant(&mut c.families, &t.family, &t.name, t.dark, &tokens);
                         c.themes.push(ThemeEntry { name: t.name, dark: t.dark, source: ThemeSource::File(path.clone()), tokens });
                     }
                 }
@@ -510,6 +579,17 @@ impl Catalog {
 
     pub fn find(&self, name: &str) -> Option<&ThemeEntry> {
         self.themes.iter().find(|t| t.name == name)
+    }
+
+    /// The theme families, built-in first ("log_nsh" first of all), then the
+    /// user's by file name. A user theme hidden by a built-in one of the same
+    /// name (see `shadowed`) is not in them either.
+    pub fn families(&self) -> &[Family] {
+        &self.families
+    }
+
+    pub fn family(&self, name: &str) -> Option<&Family> {
+        self.families.iter().find(|f| f.name == name)
     }
 }
 
@@ -664,6 +744,71 @@ mod tests {
         // Worked out from the theme's own accent, not One Dark's.
         assert_eq!(k.ACCENT_HOVER, mix(0x44AAFF, 0xEEEEEE, 0.8));
         assert!(k.dark);
+    }
+
+    #[test]
+    fn one_has_light_and_dark_and_log_nsh_light_only() {
+        let c = Catalog::load(None);
+        let one = c.family("One").unwrap();
+        assert_eq!(one.appearances(), Appearances::Both);
+        assert_eq!(one.pick(false).name, "One Light");
+        assert_eq!(one.pick(true).name, "One Dark");
+        assert_eq!(one.pick(true).tokens, c.find("One Dark").unwrap().tokens);
+        let nsh = c.family("log_nsh").unwrap();
+        assert_eq!(nsh.appearances(), Appearances::LightOnly);
+        assert_eq!(nsh.pick(true).name, DEFAULT_THEME);
+        assert_eq!(c.families()[0].name, "log_nsh");
+    }
+
+    #[test]
+    fn gruvbox_keeps_three_variants_per_side() {
+        let c = Catalog::load(None);
+        let g = c.family("Gruvbox").unwrap();
+        let names = |v: &[Variant]| v.iter().map(|x| x.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&g.dark), ["Gruvbox Dark", "Gruvbox Dark Hard", "Gruvbox Dark Soft"]);
+        assert_eq!(names(&g.light), ["Gruvbox Light", "Gruvbox Light Hard", "Gruvbox Light Soft"]);
+        assert_eq!(g.pick(true).name, "Gruvbox Dark");
+        assert_eq!(g.variants(false).len(), 3);
+        assert_eq!(c.family("Ayu").unwrap().dark.len(), 2);
+    }
+
+    #[test]
+    fn a_dark_only_user_file_is_a_family_and_pick_falls_back() {
+        let dir = std::env::temp_dir().join(format!("zed-family-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("dracula.json"),
+            r##"{"name":"Dracula","themes":[{"name":"Dracula","appearance":"dark","style":{"background":"#282a36ff"}}]}"##,
+        )
+        .unwrap();
+        let c = Catalog::load(Some(&dir));
+        std::fs::remove_dir_all(&dir).unwrap();
+        let d = c.family("Dracula").unwrap();
+        assert_eq!(d.appearances(), Appearances::DarkOnly);
+        assert!(d.light.is_empty());
+        assert_eq!(d.pick(false).name, "Dracula");
+        assert_eq!(d.pick(true).tokens.BG, 0x282A36);
+        assert_eq!(c.families().last().unwrap().name, "Dracula");
+    }
+
+    #[test]
+    fn shadowed_themes_stay_out_of_families_and_every_old_name_is_found() {
+        let dir = std::env::temp_dir().join(format!("zed-family-shadow-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("mine.json"), r##"{"name":"Mine","themes":[{"name":"One Dark","appearance":"dark","style":{}}]}"##).unwrap();
+        let c = Catalog::load(Some(&dir));
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(c.shadowed.len(), 1);
+        assert!(c.family("Mine").is_none());
+        assert_eq!(c.family("One").unwrap().dark.len(), 1);
+        for e in &c.themes {
+            assert_eq!(c.find(&e.name).unwrap().name, e.name);
+            let f = c.families().iter().find(|f| f.light.iter().chain(&f.dark).any(|v| v.name == e.name));
+            assert!(f.is_some(), "{} is in no family", e.name);
+        }
+        for n in ["log_nsh Light", "One Light", "One Dark", "Ayu Mirage", "Gruvbox Dark Soft"] {
+            assert!(c.find(n).is_some(), "{n}");
+        }
     }
 
     #[test]
