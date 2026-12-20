@@ -102,6 +102,28 @@ fn only_kept_lines_enter_the_index_in_every_block_size() {
     }
 }
 
+/// A hidden pattern (change `line-patterns`) drops its Parent Lines and their stack traces when read, in
+/// every block size; the two banner lines before the first time are no group's and stay.
+#[test]
+fn a_hidden_pattern_is_tested_as_lines_are_read() {
+    let (text, lines) = generate(300);
+    let mut scope = Scope::default();
+    assert!(scope.hide_pattern(crate::pattern::template::Template::from_text("heartbeat tick ∅")));
+    let want: Vec<&Line> = lines.iter().filter(|l| l.text.contains("banner") || !text_group_says_heartbeat(&lines, l)).collect();
+    assert!(want.len() < lines.len() && want.len() > 2);
+    for block_bytes in [None, Some(37), Some(211), Some(1500)] {
+        let source = BytesSource::new(text.clone().into_bytes());
+        let (data, outcome) = index_all(&source, &options(&scope, block_bytes));
+        assert_eq!(outcome, Outcome::Done);
+        let label = format!("block {block_bytes:?}");
+        assert_eq!(data.file.len(), want.len(), "{label}");
+        assert_eq!(data.file.skips.total() as usize, lines.len() - want.len(), "{label}");
+        for (row, line) in want.iter().enumerate() {
+            assert_eq!(data.file.file_line(row) as usize, line.number, "{label}: row {row}");
+        }
+    }
+}
+
 /// Whether the group `line` belongs to has a parent saying `heartbeat`.
 fn text_group_says_heartbeat(lines: &[Line], line: &Line) -> bool {
     lines[..line.number].iter().rev().find(|l| !l.continuation).is_some_and(|p| p.text.contains("heartbeat"))

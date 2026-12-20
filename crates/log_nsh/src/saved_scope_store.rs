@@ -75,7 +75,7 @@ fn same_name(a: &str, b: &str) -> bool {
 
 /// `scope` as a Saved Scope keeps it: the active conditions, no SOURCE, turned on.
 fn without_sources(scope: &Scope) -> Scope {
-    Scope { columns: scope.columns.iter().filter(|c| c.is_active() && c.condition.column != SOURCE_COLUMN).cloned().collect(), off: false }
+    Scope { columns: scope.columns.iter().filter(|c| c.is_active() && c.condition.column != SOURCE_COLUMN).cloned().collect(), patterns: scope.patterns.clone(), off: false }
 }
 
 impl SavedScopeStore {
@@ -274,6 +274,24 @@ mod tests {
         // It is of its format only.
         assert_eq!(st.scopes(&logcat()).len(), 1);
         assert!(st.scopes(&json_lines()).is_empty());
+    }
+
+    /// Noise like a heartbeat is the same in every log of a format: a Saved Scope carries the hidden patterns,
+    /// and a library read from disk gives them back (change `line-patterns`).
+    #[test]
+    fn a_saved_scope_carries_its_hidden_patterns() {
+        let mut scope = quiet();
+        let template = log_core::pattern::template::Template::from_text("heartbeat ok seq=∅");
+        scope.hide_pattern(template.clone());
+        let mut st = SavedScopeStore::default();
+        let id = st.create(&logcat(), "Quiet system", &scope).unwrap();
+        assert_eq!(st.get(id).unwrap().scope.patterns, vec![template.clone()]);
+        let again: SavedScopeStore = serde_json::from_str(&serde_json::to_string(&st).unwrap()).unwrap();
+        assert_eq!(again.get(id).unwrap().scope.patterns, vec![template]);
+        // Applied to another view it brings the pattern, and leaves the sources alone.
+        let mut view = Scope::default();
+        view.replace_but_sources(&again.get(id).unwrap().scope, |_| true);
+        assert_eq!(view.patterns.len(), 1);
     }
 
     #[test]

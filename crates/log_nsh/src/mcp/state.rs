@@ -96,13 +96,18 @@ fn scope_json(scope: &Scope, dropped: u64, held_outside: u64) -> Value {
             })
         })
         .collect();
-    json!({
+    let mut out = json!({
         "applied": scope.is_applied(),
         "off": scope.off,
         "columns": columns,
         "dropped": dropped,
         "held_outside": held_outside,
-    })
+    });
+    // The patterns Hide pattern put in the Scope (change `line-patterns`), only when there are some.
+    if !scope.patterns.is_empty() {
+        out["hide_patterns"] = json!(scope.patterns.iter().map(|t| t.text()).collect::<Vec<_>>());
+    }
+    out
 }
 
 /// [`scope_json`] of Log Space `id`, with the counts its files keep (0 while it is not live).

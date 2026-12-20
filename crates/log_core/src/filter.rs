@@ -351,6 +351,11 @@ pub struct FilterState {
     /// line. Any change to a condition applies them again. Not saved.
     #[serde(skip)]
     pub paused: bool,
+    /// Patterns whose lines are left out (the Scope's hidden patterns, change
+    /// `line-patterns`): a row fails when its Parent Line, one with a time,
+    /// meets one of them. Not part of the Filter: only the Scope sets it.
+    #[serde(skip)]
+    pub hidden_patterns: Vec<Template>,
 }
 
 impl FilterState {
@@ -539,20 +544,23 @@ impl FilterState {
         let kept = crate::par::filter_parts(start..len.max(start), cancel, |part, out| {
             let mut parents = ParentCursor::new();
             // The last Parent Line the patterns were tried on: the rows of a stack trace share it.
-            let mut tried: Option<(usize, bool)> = None;
+            let mut tried: Option<(usize, bool, bool)> = None;
+            let by_pattern = !self.patterns.is_empty() || !self.hidden_patterns.is_empty();
             out.extend(part.filter(|&row| {
                 plan.by_index(index, row)
                     && plan.text.iter().all(|c| c.passes_row(rows, row, &mut parents))
-                    && (self.patterns.is_empty() || {
+                    && (!by_pattern || {
                         let parent = parents.parent_of(rows, row);
-                        match tried {
-                            Some((p, met)) if p == parent => met,
+                        let (shown, hidden) = match tried {
+                            Some((p, shown, hidden)) if p == parent => (shown, hidden),
                             _ => {
-                                let met = meets_one(&self.patterns, rows, parent);
-                                tried = Some((parent, met));
-                                met
+                                let shown = self.patterns.is_empty() || meets_one(&self.patterns, rows, parent);
+                                let hidden = !self.hidden_patterns.is_empty() && meets_hidden(&self.hidden_patterns, rows, parent);
+                                tried = Some((parent, shown, hidden));
+                                (shown, hidden)
                             }
-                        }
+                        };
+                        shown && !hidden
                     })
             }));
         })?;
@@ -597,6 +605,12 @@ fn meets_one<R: Rows + ?Sized>(patterns: &[Template], rows: &R, row: usize) -> b
     let message = entry.payload();
     let line = Analyzed::new(message);
     patterns.iter().any(|t| t.matches(&line, message))
+}
+
+/// [`meets_one`] for a pattern the Scope hides: only a line with a time can be
+/// hidden (a line before the first one has no Parent Line and is always kept).
+fn meets_hidden<R: Rows + ?Sized>(patterns: &[Template], rows: &R, row: usize) -> bool {
+    rows.get(row).is_some_and(|e| e.has_time) && meets_one(patterns, rows, row)
 }
 
 /// A Filter compiled for one view.

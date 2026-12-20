@@ -335,7 +335,7 @@ impl<'a> Collector<'a> {
                 head.metas.push(raw);
                 head.columns.push(facts);
                 let own = &mut head.own;
-                if self.scope.keeps(|key| facts.column_value(key, message)) {
+                if self.scope.keeps_orphan(|key| facts.column_value(key, message)) {
                     if own.dropped > 0 {
                         own.gaps.push((own.lens.len(), own.dropped));
                         own.dropped = 0;

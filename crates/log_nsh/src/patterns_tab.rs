@@ -129,6 +129,8 @@ fn reconcile(had: &[Seen], now: &[Seen]) -> Option<Vec<(usize, usize)>> {
 /// another lineage of a Live one, makes a new model).
 struct Model {
     key: u64,
+    /// The Scope the lines were kept by (`ScopeTest::key`): another Scope keeps other lines, so the table is made again.
+    scope: String,
     lineage: Cell<u64>,
     table: Arc<RwLock<PatternTable>>,
     scan: RefCell<Option<PatternScan>>,
@@ -457,6 +459,7 @@ pub fn body(w: Ws) -> View {
         .child(keys)
         .child(head(w, tab))
         .child(table_view(w, tab, shown, fresh, stale))
+        .child(hidden_section(w))
         .child(values_panel(w, tab))
 }
 
@@ -475,8 +478,9 @@ fn ensure(w: Ws, tab: Tab) {
     let now: Vec<Seen> = sources.iter().enumerate().map(|(i, s)| Seen { key: sp.space.files.get(i).and_then(|f| f.row_key()), lines: s.lines() }).collect();
     // The group is drawn again each time its tab opens: the Scan's work is kept, not redone.
     let have = tab.model.get_untracked().or_else(|| KEPT.with(|k| k.borrow().clone()));
+    let scope = crate::scope_ui::scope_of(w, sp.id).compile().key().to_string();
     // The same Log Space: appended lines (the same lineage) or a later build of it (a Live trim, another Row Order).
-    let go_on = have.filter(|m| m.key == sp.key()).and_then(|m| {
+    let go_on = have.filter(|m| m.key == sp.key() && m.scope == scope).and_then(|m| {
         let plan = reconcile(&m.seen.borrow(), &now)?;
         Some((m, plan))
     });
@@ -512,7 +516,7 @@ fn ensure(w: Ws, tab: Tab) {
         None => {
             let table = Arc::new(RwLock::new(PatternTable::new()));
             let scan = PatternScan::start(table.clone(), sources);
-            let m = Model { key: sp.key(), lineage: Cell::new(lineage), table, scan: RefCell::new(Some(scan)), seen: RefCell::new(now), dirty: Cell::new(false), opened_at: own_time(&sp.space, sp.space.len().saturating_sub(1), true) };
+            let m = Model { key: sp.key(), scope, lineage: Cell::new(lineage), table, scan: RefCell::new(Some(scan)), seen: RefCell::new(now), dirty: Cell::new(false), opened_at: own_time(&sp.space, sp.space.len().saturating_sub(1), true) };
             tab.chosen.set(None);
             tab.values.set(None);
             let m = ByPtr(Rc::new(m));
@@ -708,6 +712,16 @@ fn row_menu(w: Ws, tab: Tab, item: &Item, at: Point<Points>) {
             items.insert(2, MenuItem::new(label).on_select(move || focus_on(w, &t, &text, !on)));
         }
     }
+    // Hide pattern: a condition of the Scope, so the lines are dropped when read. A line before the first one
+    // with a time has no Parent Line and is always kept.
+    if !id.is_other() {
+        let template = tab.model.get_untracked().and_then(|m| m.table.read().template(id).cloned());
+        if let Some(t) = template {
+            let text = item.text.clone();
+            let label = if item.hideable { "Hide pattern" } else { "Hide pattern (lines before the first time are always kept)" };
+            items.insert(3, MenuItem::new(label).disabled(!item.hideable).on_select(move || hide_pattern(w, &t, &text)));
+        }
+    }
     items.push(MenuItem::new("Copy pattern").on_select(move || {
         let _ = set_clipboard_text(text.clone());
     }));
@@ -718,6 +732,52 @@ fn row_menu(w: Ws, tab: Tab, item: &Item, at: Point<Points>) {
         }
     }));
     let _ = popup_menu_at(items, at);
+}
+
+/// Hide pattern: a pattern condition of the Scope. The lines of the pattern (and their Continuation Lines)
+/// are dropped at once and no longer kept as they are read; one Undo step, and a toast that names it.
+fn hide_pattern(w: Ws, template: &Template, text: &str) {
+    let Some(id) = w.file.with_untracked(|f| f.as_ref().map(|f| f.id)) else { return };
+    let short = crate::scope_ui::short(text);
+    let t = template.clone();
+    crate::scope_ui::change(w, id, move |s| { s.hide_pattern(t); }, move |_| format!("Dropped from the Main View: {short}"));
+}
+
+/// Hidden by the Scope (n): the patterns Hide pattern put in the Scope, folded, each with Show again. They
+/// show no count: their lines are not kept.
+fn hidden_section(w: Ws) -> View {
+    let open = signal(false);
+    view().flex_none().child(dynamic(move || {
+        let Some(id) = w.file.with(|f| f.as_ref().map(|f| f.id)) else { return view() };
+        let patterns = crate::scope_ui::scope_tracked(w, id).patterns;
+        if patterns.is_empty() {
+            return view();
+        }
+        let shown = open.get();
+        let head = text_btn(format!("{} Hidden by the Scope ({})", if shown { "▾" } else { "▸" }, patterns.len()), "patterns-hidden", move || open.update(|o| *o = !*o));
+        let mut col = view().flex_col().border_t(px(1.0)).border_color(rgb(pal::LINE_SOFT.get())).px(px(sp::MD)).py(px(sp::XS)).child(head);
+        if shown {
+            for (i, p) in patterns.into_iter().enumerate() {
+                let (text, again) = (p.text(), p.clone());
+                let said = crate::scope_ui::short(&text);
+                col = col.child(
+                    view()
+                        .h(px(size::ROW_H))
+                        .flex_row()
+                        .items_center()
+                        .gap(px(sp::SM))
+                        .label(text.clone())
+                        .test_id(&format!("patterns-hidden-{i}"))
+                        .child(scroll().horizontal().scrollbar(false).flex_1().min_w(px(0.0)).child(mono(text).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())).flex_none()))
+                        .child(text_btn("Show again", format!("patterns-hidden-show-{i}"), move || {
+                            let (a, said) = (again.clone(), said.clone());
+                            crate::scope_ui::change(w, id, move |s| { s.show_pattern_again(&a); }, move |_| format!("Showing again: {said}"));
+                        })),
+                );
+            }
+        }
+        col
+    }))
 }
 
 /// Focus on pattern / Stop focusing: a pattern condition of the Filter (its

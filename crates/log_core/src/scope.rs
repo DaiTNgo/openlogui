@@ -14,6 +14,8 @@ use crate::filter_index::{ViewIndexRead, column_value};
 use crate::log_format::CompiledFormat;
 use crate::model::LogEntry;
 use crate::parser::text::{LineConfig, LineParser};
+use crate::pattern::mask::Analyzed;
+use crate::pattern::template::Template;
 use crate::row_set::RowSet;
 use crate::rows::Rows;
 use serde::{Deserialize, Serialize};
@@ -27,6 +29,12 @@ pub const SOURCE_COLUMN: &str = "source";
 pub struct Scope {
     #[serde(default)]
     pub columns: Vec<ColumnFilter>,
+    /// The patterns it hides (Hide pattern, change `line-patterns`): a line
+    /// whose Parent Line meets one is dropped, with its Continuation Lines.
+    /// Each is kept as a template, so it means the same after the file grows
+    /// or the app restarts. A line with no Parent Line is never hidden.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub patterns: Vec<Template>,
     /// "Show all lines": the conditions are kept but every line is kept.
     /// Any change to a condition turns the Scope on again. Not saved.
     #[serde(skip)]
@@ -46,7 +54,7 @@ impl Scope {
 
     /// Whether it has no condition: every line is kept.
     pub fn is_empty(&self) -> bool {
-        self.columns.iter().all(|c| !c.is_active())
+        self.patterns.is_empty() && self.columns.iter().all(|c| !c.is_active())
     }
 
     /// Whether it drops lines: it has a condition and is not off.
@@ -60,7 +68,30 @@ impl Scope {
         self.columns
             .iter()
             .map(|c| c.condition.values.len() + c.condition.custom.len() + c.hidden.len() + c.hidden_custom.len())
-            .sum()
+            .sum::<usize>()
+            + self.patterns.len()
+    }
+
+    /// Hide the lines of `pattern`. Returns whether it was added (not already hidden).
+    pub fn hide_pattern(&mut self, pattern: Template) -> bool {
+        self.off = false;
+        if self.patterns.contains(&pattern) {
+            return false;
+        }
+        self.patterns.push(pattern);
+        true
+    }
+
+    /// Show the lines of `pattern` again. Returns whether it was hidden.
+    pub fn show_pattern_again(&mut self, pattern: &Template) -> bool {
+        let n = self.patterns.len();
+        self.patterns.retain(|p| p != pattern);
+        self.off = false;
+        self.patterns.len() != n
+    }
+
+    pub fn hides_pattern(&self, pattern: &Template) -> bool {
+        self.patterns.contains(pattern)
     }
 
     pub fn column(&self, key: &str) -> Option<&ColumnFilter> {
@@ -119,6 +150,7 @@ impl Scope {
     /// the sources.
     pub fn clear_all_but_sources(&mut self) {
         self.columns.retain(|c| c.condition.column == SOURCE_COLUMN);
+        self.patterns.clear();
         self.off = false;
     }
 
@@ -128,6 +160,7 @@ impl Scope {
     pub fn replace_but_sources(&mut self, from: &Scope, has_column: impl Fn(&str) -> bool) -> usize {
         let mut dropped = 0;
         self.columns.retain(|c| c.condition.column == SOURCE_COLUMN);
+        self.patterns = from.patterns.clone();
         for column in from.columns.iter().filter(|c| c.is_active() && c.condition.column != SOURCE_COLUMN) {
             if has_column(&column.condition.column) {
                 self.columns.push(column.clone());
@@ -163,6 +196,12 @@ impl Scope {
                 })
                 .collect()
         };
+        // A pattern hidden before and not now brings lines back.
+        let pats = |s: &Scope| if s.off { Vec::new() } else { s.patterns.clone() };
+        let new_patterns = pats(self);
+        if pats(old).iter().any(|p| !new_patterns.contains(p)) {
+            return true;
+        }
         let (new, old) = (rules(self), rules(old));
         let of = |v: &[(String, Vec<String>, Vec<String>)], key: &str| v.iter().find(|(k, ..)| k == key).map(|(_, s, h)| (s.clone(), h.clone())).unwrap_or_default();
         let mut keys: Vec<&str> = new.iter().chain(&old).map(|(k, ..)| k.as_str()).collect();
@@ -195,8 +234,9 @@ impl Scope {
                 }
             }
         }
-        let key = if tests.is_empty() { String::new() } else { serde_json::to_string(&self.columns).unwrap_or_default() };
-        ScopeTest { tests, key }
+        let patterns = self.patterns.clone();
+        let key = if tests.is_empty() && patterns.is_empty() { String::new() } else { serde_json::to_string(&(&self.columns, &patterns)).unwrap_or_default() };
+        ScopeTest { tests, patterns, key }
     }
 }
 
@@ -205,6 +245,8 @@ impl Scope {
 pub struct ScopeTest {
     /// Per column: whether it hides, and the folded values and texts.
     tests: Vec<(bool, ValueTest)>,
+    /// The patterns it hides.
+    patterns: Vec<Template>,
     /// The conditions as text: what two tests that keep the same lines share.
     key: String,
 }
@@ -212,7 +254,7 @@ pub struct ScopeTest {
 impl ScopeTest {
     /// Whether it keeps every line.
     pub fn keeps_all(&self) -> bool {
-        self.tests.is_empty()
+        self.tests.is_empty() && self.patterns.is_empty()
     }
 
     /// The conditions as text (empty when every line is kept).
@@ -222,7 +264,7 @@ impl ScopeTest {
 
     /// Whether a condition reads the message of a line.
     pub fn reads_message(&self) -> bool {
-        self.tests.iter().any(|(_, t)| t.column.key() == "message")
+        !self.patterns.is_empty() || self.tests.iter().any(|(_, t)| t.column.key() == "message")
     }
 
     /// Whether a line is kept, `value` giving its value in a column by key
@@ -230,12 +272,35 @@ impl ScopeTest {
     /// column meets none of its values: it fails a column that shows some,
     /// and passes a column that only hides.
     pub fn keeps<'a>(&self, value: impl Fn(&str) -> Option<&'a str>) -> bool {
+        self.keeps_columns(&value) && !self.hides_message(value("message"))
+    }
+
+    /// [`keeps`](Self::keeps) for a line with no Parent Line above it (before
+    /// the first line with a time): it is its own group, and no pattern hides it.
+    pub fn keeps_orphan<'a>(&self, value: impl Fn(&str) -> Option<&'a str>) -> bool {
+        self.keeps_columns(&value)
+    }
+
+    fn keeps_columns<'a>(&self, value: &impl Fn(&str) -> Option<&'a str>) -> bool {
         self.tests.iter().all(|(hide, test)| test.matches(value(test.column.key())) != *hide)
+    }
+
+    /// Whether `message` (a Parent Line's) meets a pattern the Scope hides.
+    fn hides_message(&self, message: Option<&str>) -> bool {
+        if self.patterns.is_empty() {
+            return false;
+        }
+        let message = message.unwrap_or("");
+        let line = Analyzed::new(message);
+        self.patterns.iter().any(|t| t.matches(&line, message))
     }
 
     /// [`keeps`](Self::keeps) for a parsed line.
     pub fn keeps_entry(&self, entry: &LogEntry) -> bool {
-        self.tests.is_empty() || self.keeps(|key| column_value(entry, key))
+        if self.keeps_all() {
+            return true;
+        }
+        if entry.has_time { self.keeps(|key| column_value(entry, key)) } else { self.keeps_orphan(|key| column_value(entry, key)) }
     }
 
     /// Whether the column `key` is one a Scope reads from the line itself
@@ -283,7 +348,7 @@ impl Scope {
         if !self.is_applied() {
             return RowSet::from_range(0..len);
         }
-        FilterState { columns: self.columns.clone(), ..FilterState::default() }.evaluate(index, rows)
+        FilterState { columns: self.columns.clone(), hidden_patterns: self.patterns.clone(), ..FilterState::default() }.evaluate(index, rows)
     }
 }
 
@@ -492,6 +557,54 @@ mod tests {
         let test = scope.compile();
         let mut keeper = GroupKeeper::new(&test);
         entries.iter().enumerate().filter(|(_, e)| keeper.keep(e)).map(|(i, _)| i).collect()
+    }
+
+    /// Hide pattern (change `line-patterns`): the lines of a pattern are dropped with their
+    /// Continuation Lines; a line before the first one with a time is never hidden.
+    #[test]
+    fn a_hidden_pattern_drops_its_lines_and_their_continuations() {
+        let mut orphan = line(1, 0.0, "net", "retry 9/9 after 1 ms");
+        orphan.has_time = false;
+        let entries = [
+            orphan,
+            line(2, 1.0, "net", "retry 1/3 after 20 ms"),
+            cont(3, 2, "  at retry()"),
+            line(4, 2.0, "net", "heartbeat ok"),
+            line(5, 3.0, "net", "retry 2/3 after 40 ms"),
+        ];
+        let template = Template::from_text("retry ∅/∅ after ∅ ms");
+        let mut scope = Scope::default();
+        assert!(scope.hide_pattern(template.clone()) && !scope.hide_pattern(template.clone()), "twice is once");
+        assert!(scope.is_applied() && scope.condition_count() == 1 && scope.hides_pattern(&template));
+        assert!(scope.compile().reads_message() && !scope.compile().keeps_all());
+        // The orphan stays; the two retries and the trace under the first go.
+        assert_eq!(kept(&scope, &entries), vec![0, 3]);
+        // The lines held are narrowed the same way.
+        let rows: Vec<LogEntry> = entries.to_vec();
+        let index = crate::filter_index::FilterIndex::build(&rows);
+        let held: Vec<usize> = scope.kept_rows(&index.read(), &rows).iter().collect();
+        assert_eq!(held, vec![0, 3]);
+        // The key tells two Scopes with different patterns apart; it is kept as the template.
+        let mut other = Scope::default();
+        other.hide_pattern(Template::from_text("heartbeat ok"));
+        assert_ne!(scope.compile().key(), other.compile().key());
+        let json = serde_json::to_string(&scope).unwrap();
+        assert_eq!(serde_json::from_str::<Scope>(&json).unwrap(), scope);
+        assert!(!serde_json::to_string(&Scope::default()).unwrap().contains("patterns"));
+        // Showing it again widens the Scope; Show all lines turns it off, the pattern kept.
+        let mut shown = scope.clone();
+        assert!(shown.show_pattern_again(&template) && !shown.show_pattern_again(&template));
+        assert!(shown.may_keep_more_than(&scope) && !scope.may_keep_more_than(&shown));
+        let mut off = scope.clone();
+        off.show_all();
+        assert!(off.compile().keeps_all() && off.may_keep_more_than(&scope) && off.hides_pattern(&template));
+        // Clear all takes it out; replacing the conditions by a Saved Scope's brings its patterns.
+        let mut cleared = scope.clone();
+        cleared.clear_all_but_sources();
+        assert!(cleared.is_empty());
+        let mut applied = Scope::default();
+        applied.replace_but_sources(&scope, |_| true);
+        assert_eq!(applied.patterns, scope.patterns);
     }
 
     #[test]

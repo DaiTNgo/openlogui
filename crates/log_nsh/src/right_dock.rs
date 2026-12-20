@@ -340,7 +340,12 @@ fn scope_panel(w: Ws) -> View {
                 );
             }
         }
-        list
+        // The patterns Hide pattern put in the Scope (change `line-patterns`), each with a × that shows it again.
+        let again = move |p: &log_core::pattern::template::Template| {
+            let (p, text) = (p.clone(), p.text());
+            crate::scope_ui::change(w, id, move |s| { s.show_pattern_again(&p); }, move |_| format!("Showing again: {}", crate::scope_ui::short(&text)));
+        };
+        list.child(pattern_card("scope", "Show this pattern again", scope.patterns.clone(), again))
     });
     // "Drop them now" while lines held lie outside the Scope.
     let drop = dynamic(move || {
@@ -707,45 +712,53 @@ fn patterns_card(w: Ws) -> View {
     let fh = w.fh;
     view().child(dynamic(move || {
         let patterns = fh.filter.with(|f| f.patterns.clone());
-        if patterns.is_empty() {
-            return view();
-        }
-        let mut card = view().mt(px(sp::XS)).flex_col().test_id("filter-patterns").child(
-            ui("Patterns").pl(px(NAME_X)).pt(px(sp::XS)).text_size(px(font::MONO)).text_color(rgb(pal::FG.get())),
-        );
-        for (i, p) in patterns.into_iter().enumerate() {
-            let text = p.text();
-            let remove = p.clone();
-            card = card.child(
-                view()
-                    .h(px(size::BTN))
-                    .flex_row()
-                    .items_center()
-                    .gap(px(sp::SM))
-                    .pl(px(NAME_X))
-                    .pr(px(sp::XL - sp::XS))
-                    .label(text.clone())
-                    .test_id(&format!("filter-pattern-{i}"))
-                    .child(
-                        scroll()
-                            .horizontal()
-                            .scrollbar(false)
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .child(mono(text).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())).flex_none()),
-                    )
-                    .child(
-                        box_btn(size::BADGE_H, size::BADGE_H, radius::MD)
-                            .flex_none()
-                            .label("Stop focusing on this pattern")
-                            .test_id(&format!("filter-pattern-remove-{i}"))
-                            .on_press(move || crate::filter_hl::stop_focusing(w, w.shown_view(), &remove))
-                            .child(icon(ic::CLOSE, size::ICON_XS).text_color(rgb(pal::MUTED.get()))),
-                    ),
-            );
-        }
-        card
+        pattern_card("filter", "Stop focusing on this pattern", patterns, move |p| crate::filter_hl::stop_focusing(w, w.shown_view(), p))
     }))
+}
+
+/// A card of patterns, one line each, never cut (the row scrolls sideways, the
+/// tooltip has the whole text), each with a × that runs `remove` on it. Nothing
+/// while `patterns` is empty. Test ids `{prefix}-patterns`, `{prefix}-pattern-{i}`
+/// and `{prefix}-pattern-remove-{i}`.
+fn pattern_card(prefix: &str, remove_label: &'static str, patterns: Vec<log_core::pattern::template::Template>, remove: impl Fn(&log_core::pattern::template::Template) + Clone + 'static) -> View {
+    if patterns.is_empty() {
+        return view();
+    }
+    let mut card = view().mt(px(sp::XS)).flex_col().test_id(&format!("{prefix}-patterns")).child(
+        ui("Patterns").pl(px(NAME_X)).pt(px(sp::XS)).text_size(px(font::MONO)).text_color(rgb(pal::FG.get())),
+    );
+    for (i, p) in patterns.into_iter().enumerate() {
+        let text = p.text();
+        let remove = remove.clone();
+        card = card.child(
+            view()
+                .h(px(size::BTN))
+                .flex_row()
+                .items_center()
+                .gap(px(sp::SM))
+                .pl(px(NAME_X))
+                .pr(px(sp::XL - sp::XS))
+                .label(text.clone())
+                .test_id(&format!("{prefix}-pattern-{i}"))
+                .child(
+                    scroll()
+                        .horizontal()
+                        .scrollbar(false)
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .child(mono(text).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())).flex_none()),
+                )
+                .child(
+                    box_btn(size::BADGE_H, size::BADGE_H, radius::MD)
+                        .flex_none()
+                        .label(remove_label)
+                        .test_id(&format!("{prefix}-pattern-remove-{i}"))
+                        .on_press(move || remove(&p))
+                        .child(icon(ic::CLOSE, size::ICON_XS).text_color(rgb(pal::MUTED.get()))),
+                ),
+        );
+    }
+    card
 }
 
 /// One column of the Filter as a bounded-height island: its header (name and ×
