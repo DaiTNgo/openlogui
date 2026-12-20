@@ -1,11 +1,11 @@
 //! The view bar: Search, which takes all the room Go to time leaves, then Go to time.
 
-use nsh_base::theme;
+use nsh_base::{theme, toolbar, ToolbarElement};
 use nsh_icon_lucide::Lucide;
 use crate::file::{fmt_clock, GoTo};
 use crate::kit::*;
 use crate::state::*;
-use nsh_core::element::input;
+use nsh_core::element::{input, ComponentBuilder};
 use nsh_core::prelude::*;
 use crate::tokens::AppTheme;
 use crate::search::{Bad, Compiled};
@@ -445,8 +445,13 @@ pub fn search_field(w: Ws) -> View {
 /// No `gap` between the parts: each brings its own `sp::LG` on its left. The
 /// live buttons' holder keeps its room on a tab that is not live (empty), so
 /// Search and Go to time do not move on a tab switch (ticket 15).
-pub fn view_bar(w: Ws) -> View {
-    view()
+pub fn view_bar(w: Ws) -> ToolbarElement {
+    // An nsh-base `Toolbar` (WAI-ARIA toolbar pattern, ticket reuse-review/10): one Tab stop for the
+    // buttons inside it, arrows and Home/End between them. The Search and Go to time fields keep their
+    // own Tab stops and text keys; the chips made of `pressable()` views are not items of it (they stay
+    // stops of their own).
+    toolbar()
+        .accessibility_label("View Bar")
         .h(px(size::BAR_H))
         .flex_none()
         .flex_row()
