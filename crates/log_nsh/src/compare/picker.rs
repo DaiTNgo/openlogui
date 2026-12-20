@@ -323,19 +323,19 @@ fn card(w: Ws) -> View {
         .child(
             view()
                 .flex_none()
-                .px(px(sp::SECTION))
-                .py(px(sp::LG))
+                .px_6()
+                .py_2p5()
                 .border_b(px(1.0))
                 .border_color(rgb(pal::LINE.get()))
-                .child(ui("Compare Runs").text_size(px(font::TITLE)).font_weight(font::weight::semibold()).text_color(rgb(pal::FG.get())))
-                .child(ui("A Run is the stretch of a log from a line that contains the Start Keyword to the next one.").text_size(px(font::MD)).text_color(rgb(pal::MUTED.get()))),
+                .child(ui("Compare Runs").text_sm().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
+                .child(ui("A Run is the stretch of a log from a line that contains the Start Keyword to the next one.").text_xs().text_color(rgb(pal::MUTED.get()))),
         )
         .child(
             view()
                 .flex_row()
-                .gap(px(sp::XL))
-                .px(px(sp::SECTION))
-                .py(px(sp::LG))
+                .gap_3()
+                .px_6()
+                .py_2p5()
                 .child(side_view(w, true))
                 .child(side_view(w, false)),
         )
@@ -344,9 +344,9 @@ fn card(w: Ws) -> View {
                 .flex_none()
                 .flex_row()
                 .items_center()
-                .gap(px(sp::MD))
-                .px(px(sp::SECTION))
-                .py(px(sp::LG))
+                .gap_2()
+                .px_6()
+                .py_2p5()
                 .border_t(px(1.0))
                 .border_color(rgb(pal::LINE.get()))
                 .child(spacer())
@@ -382,12 +382,12 @@ fn side_view(w: Ws, is_left: bool) -> View {
     view()
         .flex_1()
         .min_w(px(0.0))
-        .gap(px(sp::MD))
+        .gap_2()
         .test_id(&format!("compare-{tag}"))
-        .child(ui(title).text_size(px(font::SM)).font_weight(font::weight::semibold()).text_color(rgb(pal::MUTED.get())))
+        .child(ui(title).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::MUTED.get())))
         .child(dynamic(move || {
             let current = side.space.get();
-            let mut chips = view().flex_row().flex_wrap().gap(px(sp::XS));
+            let mut chips = view().flex_row().flex_wrap().gap_1();
             for e in w.spaces.get() {
                 let id = e.id;
                 chips = chips.child(soft_toggle(e.name.clone(), format!("compare-{tag}-space-{id}"), move || side.space.get() == id, move || choose_space(w, is_left, id)));
@@ -399,14 +399,14 @@ fn side_view(w: Ws, is_left: bool) -> View {
             view()
                 .flex_row()
                 .items_center()
-                .gap(px(sp::SM))
+                .gap_1p5()
                 .child(
                     field_box_on(|| false).flex_1().min_w(px(0.0)).child(
                         input()
                             .flex_1()
                             .min_w(px(0.0))
                             .font_family(SANS)
-                            .text_size(px(font::MD))
+                            .text_xs()
                             .label(format!("{title} Start Keyword"))
                             .placeholder("Start Keyword")
                             .value(side.keyword)
@@ -421,7 +421,7 @@ fn side_view(w: Ws, is_left: bool) -> View {
             view()
                 .h(px(RUNS_H))
                 .flex_none()
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .border_1()
                 .border_color(rgb(pal::LINE.get()))
                 .overflow_hidden()
@@ -439,8 +439,8 @@ fn note(r: &Runs, tag: &str) -> View {
         Runs::List(_) => (String::new(), false),
     };
     view()
-        .p(px(sp::LG))
-        .child(ui(text).whitespace_normal().text_size(px(font::MD)).text_color(rgb(if bad { pal::ERROR.get() } else { pal::FAINT.get() })).test_id(&format!("compare-{tag}-note")))
+        .p_2p5()
+        .child(ui(text).whitespace_normal().text_xs().text_color(rgb(if bad { pal::ERROR.get() } else { pal::FAINT.get() })).test_id(&format!("compare-{tag}-note")))
 }
 
 /// One Run of a list: its place, start time, length, lines and ERROR mark.
@@ -452,12 +452,12 @@ fn run_row(side: SideState, i: usize, r: &RunRow, tag: &str) -> View {
             side.chosen.set(Some(i));
             side.touched.set(true);
         })
-        .child(mono(format!("#{}", i + 1)).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())))
-        .child(mono(if r.start_text.is_empty() { "no time".to_string() } else { r.start_text.clone() }).text_size(px(font::SM)).text_color(rgb(pal::FG.get())));
+        .child(mono(format!("#{}", i + 1)).text_xs().text_color(rgb(pal::MUTED.get())))
+        .child(mono(if r.start_text.is_empty() { "no time".to_string() } else { r.start_text.clone() }).text_xs().text_color(rgb(pal::FG.get())));
     if let Some(d) = duration {
-        row = row.child(ui(d).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())));
+        row = row.child(ui(d).text_xs().text_color(rgb(pal::MUTED.get())));
     }
-    row = row.child(ui(plural(r.info.lines(), "line")).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())));
+    row = row.child(ui(plural(r.info.lines(), "line")).text_xs().text_color(rgb(pal::MUTED.get())));
     if r.info.has_error {
         row = row.child(chip("ERROR", pal::ERROR.get(), pal::ERROR_SOFT.get()));
     }

@@ -249,15 +249,15 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
             // does not make the whole list again.
             // Colors of the theme shown, as it changes under the list.
             t.generation.get();
-            let mut v = view().p(px(sp::XS)).test_id("theme-list");
+            let mut v = view().p_1().test_id("theme-list");
             if rows.is_empty() {
-                return v.child(ui(format!("No theme matches “{}”.", t.q.get().trim())).p(px(sp::XL)).text_color(rgb(pal::FG2.get())).test_id("theme-none"));
+                return v.child(ui(format!("No theme matches “{}”.", t.q.get().trim())).p_3().text_color(rgb(pal::FG2.get())).test_id("theme-none"));
             }
             let mut group = None;
             for (k, it) in rows.into_iter().enumerate() {
                 if group != Some(it.dark) {
                     group = Some(it.dark);
-                    v = v.child(view().pt(px(sp::MD)).pb(px(sp::TINY)).px(px(sp::LG)).child(ui(if it.dark { "DARK" } else { "LIGHT" }).text_size(px(font::CAP)).font_weight(weight::semibold()).text_color(rgb(pal::FAINT.get()))));
+                    v = v.child(view().pt_2().pb_1().px_2p5().child(ui(if it.dark { "DARK" } else { "LIGHT" }).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FAINT.get()))));
                 }
                 let on_row = move || t.sel.get() == k;
                 let name = it.name.clone();
@@ -268,9 +268,9 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
                         .flex_none()
                         .flex_row()
                         .items_center()
-                        .gap(px(sp::MD))
-                        .px(px(sp::LG))
-                        .rounded(px(radius::MD))
+                        .gap_2()
+                        .px_2p5()
+                        .rounded_md()
                         .cursor_pointer()
                         .bg(move || rgb(if on_row() { pal::ACCENT_ROW.get() } else { pal::BG.get() }))
                         .hover(move |s| s.bg(move || rgb(if on_row() { pal::ACCENT_ROW.get() } else { pal::HOVER.get() })))
@@ -280,17 +280,17 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
                             choose(w, &name);
                             t.open.set(false);
                         })
-                        .child(ui(it.name).flex_1().min_w(px(0.0)).truncate().text_size(px(font::LG)))
-                        .child(ui(it.from).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get()))),
+                        .child(ui(it.name).flex_1().min_w(px(0.0)).truncate().text_sm())
+                        .child(ui(it.from).text_xs().text_color(rgb(pal::FAINT.get()))),
                 );
             }
             v
         });
-        let hint = |k: &'static str, s: &'static str| view().flex_row().gap(px(sp::XS)).child(mono(k).text_size(px(font::SM)).text_color(live(t, &pal::FAINT))).child(ui(s).text_size(px(font::SM)).text_color(live(t, &pal::FAINT)));
+        let hint = |k: &'static str, s: &'static str| view().flex_row().gap_1().child(mono(k).text_xs().text_color(live(t, &pal::FAINT))).child(ui(s).text_xs().text_color(live(t, &pal::FAINT)));
         let dialog = view()
             .w(px(THEME_W))
             .max_h(px(DIALOG_MAX_H))
-            .rounded(px(radius::XL))
+            .rounded_lg()
             .border_1()
             .border_color(live(t, &pal::SEP))
             .bg(live(t, &pal::BG))
@@ -299,11 +299,11 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
             .test_id("theme-picker")
             .on_press(|| {})
             .child(
-                view().h(px(FIELD_BAR_H)).flex_none().flex_row().items_center().px(px(sp::XL2)).border_b(px(1.0)).border_color(live(t, &pal::LINE_SOFT)).child(
+                view().h(px(FIELD_BAR_H)).flex_none().flex_row().items_center().px_3p5().border_b(px(1.0)).border_color(live(t, &pal::LINE_SOFT)).child(
                     input()
                         .flex_1()
                         .font_family(SANS)
-                        .text_size(px(font::TITLE))
+                        .text_sm()
                         .placeholder("Select a theme…")
                         .label("Select a theme")
                         .value(t.q)
@@ -323,9 +323,9 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
                     .flex_none()
                     .flex_row()
                     .items_center()
-                    .gap(px(sp::XL2))
-                    .px(px(sp::XL))
-                    .py(px(sp::SM))
+                    .gap_3p5()
+                    .px_3()
+                    .py_1p5()
                     .border_t(px(1.0))
                     .border_color(live(t, &pal::LINE_SOFT))
                     .child(hint("↑↓", "preview"))
@@ -354,40 +354,40 @@ pub fn control(w: Ws) -> View {
     row_btn()
         .h(px(size::ROW_H))
         .min_w(px(CONTROL_MIN_W))
-        .gap(px(sp::MD))
-        .px(px(sp::LG))
-        .rounded(px(radius::MD))
+        .gap_2()
+        .px_2p5()
+        .rounded_md()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::BG.get()))
         .label("Theme")
         .test_id("set-theme")
         .on_press(move || open(w))
-        .child(ui(move || SharedString::from(s.prefs.with(|p| p.choice("theme")))).flex_1().text_size(px(font::MD)).test_id("set-theme-name"))
-        .child(ui("▾").text_size(px(font::CAP)).text_color(rgb(pal::HINT.get())))
+        .child(ui(move || SharedString::from(s.prefs.with(|p| p.choice("theme")))).flex_1().text_xs().test_id("set-theme-name"))
+        .child(ui("▾").text_xs().text_color(rgb(pal::HINT.get())))
 }
 
 /// Under the rows of Appearance: where to put themes, and the files that could not be read.
 pub fn notes(w: Ws) -> View {
     let c = w.theme.catalog.get();
-    let mut v = view().pt(px(NOTES_TOP)).gap(px(sp::SM)).test_id("theme-notes");
+    let mut v = view().pt(px(NOTES_TOP)).gap_1p5().test_id("theme-notes");
     v = v.child(
         ui(format!("Add a theme: put a Zed theme file (.json) in {}. It shows the next time the list opens.", user_dir().display()))
             .whitespace_normal()
-            .text_size(px(font::SM))
+            .text_xs()
             .text_color(rgb(pal::HINT.get())),
     );
     let name = chosen(w);
     if c.find(&name).is_none() {
-        v = v.child(ui(gone_note(&name)).whitespace_normal().text_size(px(font::SM)).text_color(rgb(pal::WARN_TEXT.get())).test_id("theme-gone"));
+        v = v.child(ui(gone_note(&name)).whitespace_normal().text_xs().text_color(rgb(pal::WARN_TEXT.get())).test_id("theme-gone"));
     }
     for (file, why) in &c.errors {
-        v = v.child(ui(format!("{file} could not be read: {why}")).whitespace_normal().text_size(px(font::SM)).text_color(rgb(pal::ERROR.get())).test_id("theme-file-error"));
+        v = v.child(ui(format!("{file} could not be read: {why}")).whitespace_normal().text_xs().text_color(rgb(pal::ERROR.get())).test_id("theme-file-error"));
     }
     for (name, file) in &c.shadowed {
-        v = v.child(ui(format!("“{name}” in {file} is hidden by the built-in theme of the same name.")).whitespace_normal().text_size(px(font::SM)).text_color(rgb(pal::WARN_TEXT.get())).test_id("theme-shadowed"));
+        v = v.child(ui(format!("“{name}” in {file} is hidden by the built-in theme of the same name.")).whitespace_normal().text_xs().text_color(rgb(pal::WARN_TEXT.get())).test_id("theme-shadowed"));
     }
-    v.child(ui("Bundled themes from Zed (One, Ayu, Gruvbox) are under the MIT license of their authors.").text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())))
+    v.child(ui("Bundled themes from Zed (One, Ayu, Gruvbox) are under the MIT license of their authors.").text_xs().text_color(rgb(pal::FAINT.get())))
 }
 
 #[cfg(test)]

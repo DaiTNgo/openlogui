@@ -1086,15 +1086,15 @@ fn find_bar(w: Ws) -> View {
         .flex_none()
         .flex_row()
         .items_center()
-        .gap(px(sp::XS))
-        .px(px(sp::LG))
+        .gap_1()
+        .px_2p5()
         .border_b(px(1.0))
         .border_color(rgb(pal::LINE_SOFT.get()))
         .child(find_field(w))
         .child(icon_btn(ic::FILTER, "Show only lines with a find (Find Filter)", "fp-find-filter", move || fp.find_filter.get(), move || fp.find_filter.set(!fp.find_filter.get())).flex_shrink_0())
         // Search Highlight (Settings › Log view): whether Search's Matches are painted in the Bottom View.
         .child(icon_btn(ic::HIGHLIGHTS, "Paint what Search finds in this tab (Search Highlight)", "fp-search-highlight", move || search_highlight(w), move || crate::settings::set_value(w, "searchHighlight", (!search_highlight(w)).to_string())).flex_shrink_0())
-        .child(mono(move || SharedString::from(count_now(w))).ml(px(sp::SM)).flex_shrink(1.0).min_w(px(0.0)).truncate().text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())).test_id("fp-count"))
+        .child(mono(move || SharedString::from(count_now(w))).ml_1p5().flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(rgb(pal::MUTED.get())).test_id("fp-count"))
 }
 
 /// The Find field: Search's field (`view_bar::query_field`) bound to the open
@@ -1114,7 +1114,7 @@ fn find_field(w: Ws) -> View {
     };
     let field_input = input()
         .font_family(crate::kit::mono_family())
-        .text_size(px(crate::view_bar::FIELD_TEXT))
+        .text_sm()
         .placeholder(move || if fp.find_regex.get() { "Find (regex) in these lines".to_string() } else { "Find in these lines — && || \" \"".to_string() })
         .label("Find in Focus Tab")
         .value(fp.find)
@@ -1174,19 +1174,19 @@ fn empty_notice(w: Ws) -> View {
         .left(px(0.0))
         .right(px(0.0))
         .items_center()
-        .gap(px(sp::MD))
-        .child(text(move || SharedString::from(empty_text(w).unwrap_or_default())).font_family(SANS).text_size(px(font::MD)).text_color(rgb(pal::FAINT.get())).test_id("fp-notice"))
+        .gap_2()
+        .child(text(move || SharedString::from(empty_text(w).unwrap_or_default())).font_family(SANS).text_xs().text_color(rgb(pal::FAINT.get())).test_id("fp-notice"))
         // Only the Find Filter emptied the tab: turning it off lists them again.
         .child(when(move || fp.listed.with(|l| l.notice.is_none()), move || {
             pressable()
-                .px(px(sp::LG))
-                .py(px(sp::XS))
-                .rounded(px(radius::MD))
+                .px_2p5()
+                .py_1()
+                .rounded_md()
                 .border(px(1.0))
                 .border_color(rgb(pal::LINE.get()))
                 .test_id("fp-find-filter-off")
                 .on_press(move || fp.find_filter.set(false))
-                .child(ui("Turn off Find Filter").text_size(px(font::MONO)).text_color(rgb(pal::FG2.get())))
+                .child(ui("Turn off Find Filter").text_xs().text_color(rgb(pal::FG2.get())))
         }))
 }
 

@@ -16,7 +16,7 @@ pub const PROMPT_H: f32 = 34.0;
 /// submits. The caller adds what is its own (its placeholder, handlers,
 /// `element_ref`, test id).
 pub(crate) fn line_field(value: Signal<String>) -> nsh_core::element::Input {
-    input().flex_1().font_family(mono_family()).text_size(px(font::MD)).value(value).submit_behavior(nsh_core::SubmitBehavior::Submit)
+    input().flex_1().font_family(mono_family()).text_xs().value(value).submit_behavior(nsh_core::SubmitBehavior::Submit)
 }
 
 /// Stop, while a command runs: no taller than the prompt row. Pressed, it
@@ -24,10 +24,10 @@ pub(crate) fn line_field(value: Signal<String>) -> nsh_core::element::Input {
 pub(crate) fn stop_button(id: &str, press: impl Fn() + 'static) -> View {
     view()
         .flex_none()
-        .ml(px(sp::MD))
+        .ml_2()
         .h(px(size::BTN_SM))
-        .px(px(sp::MD))
-        .rounded(px(radius::MD))
+        .px_2()
+        .rounded_md()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::BG.get()))
@@ -39,5 +39,5 @@ pub(crate) fn stop_button(id: &str, press: impl Fn() + 'static) -> View {
         .tooltip(crate::start::tip("Stop what runs · ⌃C"))
         .test_id(id)
         .on_press(press)
-        .child(ui("Stop").text_size(px(font::CAP)).font_weight(font::weight::medium()).text_color(rgb(pal::FG2.get())))
+        .child(ui("Stop").text_xs().font_weight(FontWeight::MEDIUM).text_color(rgb(pal::FG2.get())))
 }

@@ -163,11 +163,11 @@ pub fn button(w: Ws) -> View {
         view()
             .w(px(BUTTON_W))
             .h(px(size::BTN))
-            .px(px(sp::MD))
+            .px_2()
             .flex_row()
             .items_center()
-            .gap(px(sp::SM))
-            .rounded(px(radius::MD))
+            .gap_1p5()
+            .rounded_md()
             .cursor_pointer()
             .bg(move || {
                 if alert.get() {
@@ -183,7 +183,7 @@ pub fn button(w: Ws) -> View {
             .element_ref(&t.anchor)
             .on_press(move || press_button(w))
             .child(icon(ic::TERMINAL, size::ICON).text_color(rgb(pal::MUTED.get())))
-            .child(ui("Terminal").text_size(px(font::MONO)).text_color(rgb(pal::FG2.get())))
+            .child(ui("Terminal").text_xs().text_color(rgb(pal::FG2.get())))
     }))
     .child(panel_holder(w))
 }
@@ -243,9 +243,9 @@ fn panel_holder(w: Ws) -> View {
             .child(
                 view()
                     .w(px(width))
-                    .p(px(sp::SM))
-                    .gap(px(sp::XS))
-                    .rounded(px(radius::LG))
+                    .p_1p5()
+                    .gap_1()
+                    .rounded_lg()
                     .border_1()
                     .border_color(rgb(pal::LINE.get()))
                     .bg(rgb(pal::BG.get()))
@@ -260,7 +260,7 @@ fn panel_holder(w: Ws) -> View {
 /// shell's state.
 fn panel(w: Ws) -> View {
     let shown_id = computed(move || logic::shown(w).map(|(id, _)| id));
-    view().gap(px(sp::XS)).child(dynamic(move || match shown_id.get() {
+    view().gap_1().child(dynamic(move || match shown_id.get() {
         Some(id) => screen(w, id),
         None => view(),
     })).child(dynamic(move || body(w)))
@@ -321,7 +321,7 @@ fn screen(w: Ws, id: u64) -> View {
     let cursor_style = nsh_core::element::Style::from(nsh_core::element::StyleRefinement::default().bg(rgba((pal::FG.get() << 8) | 0x99)));
     let term = Terminal::element(TerminalProps {
         font_family: Some(SharedString::from(MONO)).into(),
-        font_size: Points(font::MD).into(),
+        font_size: Points(font::TEXT_XS).into(),
         line_height: Points(LINE_H).into(),
         cursor_style: cursor_style.into(),
         ..Default::default()
@@ -334,9 +334,9 @@ fn screen(w: Ws, id: u64) -> View {
     });
     view()
         .h(px(SCREEN_ROWS * LINE_H))
-        .px(px(sp::SM))
-        .py(px(sp::XS))
-        .rounded(px(radius::MD))
+        .px_1p5()
+        .py_1()
+        .rounded_md()
         .bg(rgb(pal::CHROME.get()))
         .label("Log Terminal — keys go to the shell; what a command prints is this Log Space")
         .test_id("log-terminal-screen")
@@ -348,14 +348,14 @@ fn body(w: Ws) -> View {
     let t = w.live.terminal;
     let Some((_, state)) = logic::shown(w) else { return view() };
     let running = state.phase == Phase::Running;
-    let mut v = view().gap(px(sp::XS));
+    let mut v = view().gap_1();
     let status = status_text(&state);
     // Nothing to say (an idle shell, no greeting): no row, so the panel is no taller than its screen.
     if !status.is_empty() || !state.pending.is_empty() || running {
-        let mut row = view().flex_row().items_center().gap(px(sp::MD)).min_h(px(ROW_H)).px(px(sp::SM));
-        row = row.child(ui(status).flex_1().truncate().text_size(px(font::CAP)).text_color(rgb(pal::MUTED.get())).test_id("log-terminal-status"));
+        let mut row = view().flex_row().items_center().gap_2().min_h(px(ROW_H)).px_1p5();
+        row = row.child(ui(status).flex_1().truncate().text_xs().text_color(rgb(pal::MUTED.get())).test_id("log-terminal-status"));
         if !state.pending.is_empty() {
-            row = row.child(mono(state.pending.clone()).text_size(px(font::SM)).text_color(rgb(pal::WARN_TEXT.get())).test_id("log-terminal-pending"));
+            row = row.child(mono(state.pending.clone()).text_xs().text_color(rgb(pal::WARN_TEXT.get())).test_id("log-terminal-pending"));
         }
         // Stop: ⌃C, and the program is killed if it stays (vim and other full-screen programs do not leave on ⌃C).
         if running {
@@ -364,7 +364,7 @@ fn body(w: Ws) -> View {
         v = v.child(row);
     }
     if let Some(note) = note_text(&state) {
-        v = v.child(ui(note).text_size(px(font::CAP)).text_color(rgb(pal::HINT.get())).px(px(sp::SM)).test_id("log-terminal-note"));
+        v = v.child(ui(note).text_xs().text_color(rgb(pal::HINT.get())).px_1p5().test_id("log-terminal-note"));
     }
     if let Some(target) = t.ssh_hint.get() {
         v = v.child(ssh_chip(w, target));
@@ -377,24 +377,24 @@ fn ssh_chip(w: Ws, target: SshTarget) -> View {
     view()
         .flex_row()
         .items_center()
-        .gap(px(sp::SM))
-        .px(px(sp::SM))
+        .gap_1p5()
+        .px_1p5()
         .child(
             row_btn()
                 .h(px(size::BTN_SM))
-                .px(px(sp::MD))
-                .rounded(px(radius::FULL))
+                .px_2()
+                .rounded_full()
                 .border_1()
                 .border_color(rgb(pal::ACCENT_BORDER.get()))
                 .bg(rgb(pal::ACCENT_SOFT.get()))
                 .tooltip(crate::start::tip("An SSH Device reads files with history, reconnects, and has its own Terminal"))
                 .test_id("log-terminal-ssh-hint")
                 .on_press(move || logic::save_ssh(w))
-                .child(ui(format!("Save {host} as an SSH Device")).text_size(px(font::CAP)).text_color(rgb(pal::ACCENT_TEXT.get()))),
+                .child(ui(format!("Save {host} as an SSH Device")).text_xs().text_color(rgb(pal::ACCENT_TEXT.get()))),
         )
         // × : not now (it is offered once per host).
         .child(
-            box_btn(size::BTN_SM, size::BTN_SM, radius::FULL)
+            box_btn(size::BTN_SM, size::BTN_SM).rounded_full()
                 .label("Dismiss")
                 .test_id("log-terminal-ssh-dismiss")
                 .on_press(move || logic::dismiss_ssh(w))

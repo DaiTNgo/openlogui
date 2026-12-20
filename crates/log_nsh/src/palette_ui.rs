@@ -888,7 +888,7 @@ const PALETTE_W: f32 = 600.0; // token-ok: the palette's own width
 /// weight throughout: the rest of the name keeps its place as words are
 /// typed (ticket 25).
 fn name_text(name: &str, cut: usize, mask: &[bool]) -> Text {
-    let mut out = ui("").text_size(px(font::LG));
+    let mut out = ui("").text_sm();
     let chars: Vec<char> = name.chars().collect();
     let mut i = 0;
     while i < chars.len() {
@@ -907,7 +907,7 @@ fn name_text(name: &str, cut: usize, mask: &[bool]) -> Text {
 }
 
 fn tag(label: &str, fg: u32, bg: u32) -> View {
-    view().px(px(sp::SM)).py(px(1.0)).rounded(px(radius::MD)).bg(rgb(bg)).child(ui(label.to_string()).text_size(px(font::CAP)).text_color(rgb(fg)))
+    view().px_1p5().py(px(1.0)).rounded_md().bg(rgb(bg)).child(ui(label.to_string()).text_xs().text_color(rgb(fg)))
 }
 
 const KEYBOARD: &str = "M1.5 4.5h13v7h-13z M4 7h1 M7 7h1 M10 7h1 M5 9.5h6";
@@ -968,9 +968,9 @@ fn field_bar(w: Ws) -> View {
         .flex_none()
         .flex_row()
         .items_center()
-        .gap(px(sp::MD))
-        .pl(px(sp::XL2))
-        .pr(px(sp::XL))
+        .gap_2()
+        .pl_3p5()
+        .pr_3()
         .border_b(px(1.0))
         .border_color(rgb(pal::LINE_SOFT.get()))
         .child(icon(PROMPT, size::ICON).text_color(rgb(pal::FAINT.get())))
@@ -978,7 +978,7 @@ fn field_bar(w: Ws) -> View {
             input()
                 .flex_1()
                 .font_family(SANS)
-                .text_size(px(font::TITLE))
+                .text_sm()
                 .placeholder("Run a command…")
                 .label("Run a command")
                 .value(p.q)
@@ -990,7 +990,7 @@ fn field_bar(w: Ws) -> View {
                 .element_ref(&p.field)
                 .test_id("pal-input"),
         )
-        .child(ui(scope).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())).test_id("pal-scope"))
+        .child(ui(scope).text_xs().text_color(rgb(pal::FAINT.get())).test_id("pal-scope"))
 }
 
 /// The keys to use, and how many commands and settings are listed.
@@ -1007,21 +1007,21 @@ fn foot(w: Ws) -> View {
         }
         SharedString::from(t)
     };
-    let hint = |k: &'static str, t: &'static str| view().flex_row().gap(px(sp::XS)).child(mono(k).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get()))).child(ui(t).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())));
+    let hint = |k: &'static str, t: &'static str| view().flex_row().gap_1().child(mono(k).text_xs().text_color(rgb(pal::FAINT.get()))).child(ui(t).text_xs().text_color(rgb(pal::FAINT.get())));
     view()
         .flex_none()
         .flex_row()
         .items_center()
-        .gap(px(sp::XL2))
-        .px(px(sp::XL))
-        .py(px(sp::SM))
+        .gap_3p5()
+        .px_3()
+        .py_1p5()
         .border_t(px(1.0))
         .border_color(rgb(pal::LINE_SOFT.get()))
         .child(hint("↑↓", "choose"))
         .child(hint("↵", "run"))
         .child(hint("Esc", "close"))
         .child(spacer())
-        .child(ui(count).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())).test_id("pal-count"))
+        .child(ui(count).text_xs().text_color(rgb(pal::FAINT.get())).test_id("pal-count"))
 }
 
 /// The list: headings, commands and settings for what is typed.
@@ -1032,12 +1032,12 @@ fn list(w: Ws) -> impl IntoElement {
         let (rows, nc, _) = rows_in(w, here.get());
         let sel = p.sel.get();
         let q = p.q.get();
-        let mut v = view().p(px(sp::XS));
+        let mut v = view().p_1();
         let mut k = 0usize;
         for r in rows {
             match r {
                 Row::Head(h) => {
-                    v = v.child(view().pt(px(sp::MD)).pb(px(sp::TINY)).px(px(sp::LG)).child(ui(h.to_uppercase()).text_size(px(font::CAP)).font_weight(weight::semibold()).text_color(rgb(pal::FAINT.get()))));
+                    v = v.child(view().pt_2().pb_1().px_2p5().child(ui(h.to_uppercase()).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FAINT.get()))));
                 }
                 Row::Cmd(c, mask) => {
                     v = v.child(cmd_row(w, c, &mask, k == sel));
@@ -1066,10 +1066,10 @@ fn cmd_row(w: Ws, c: Command, mask: &[bool], on_row: bool) -> View {
         .flex_none()
         .flex_row()
         .items_center()
-        .gap(px(sp::MD))
-        .pl(px(sp::LG))
-        .pr(px(sp::SM))
-        .rounded(px(radius::MD))
+        .gap_2()
+        .pl_2p5()
+        .pr_1p5()
+        .rounded_md()
         .cursor_pointer()
         .bg(rgb(if on_row { pal::ACCENT_ROW.get() } else { pal::BG.get() }))
         .hover(|s| s.bg(rgb(if on_row { pal::ACCENT_ROW.get() } else { pal::HOVER.get() })))
@@ -1088,7 +1088,7 @@ fn cmd_row(w: Ws, c: Command, mask: &[bool], on_row: bool) -> View {
     }
     if !stroke.is_empty() {
         row = row.child(
-            view().px(px(sp::SM)).py(px(1.0)).rounded(px(radius::MD)).border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::RULER.get())).child(mono(key_label(&stroke)).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get()))),
+            view().px_1p5().py(px(1.0)).rounded_md().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::RULER.get())).child(mono(key_label(&stroke)).text_xs().text_color(rgb(pal::MUTED.get()))),
         );
     }
     // The keyboard button: change the shortcut on Settings' Keymap page, without running the command.
@@ -1096,7 +1096,7 @@ fn cmd_row(w: Ws, c: Command, mask: &[bool], on_row: bool) -> View {
         view()
             .w(px(size::BTN_SM))
             .h(px(size::BTN_SM))
-            .rounded(px(radius::MD))
+            .rounded_md()
             .items_center()
             .justify_center()
             .opacity(if on_row { 1.0 } else { 0.35 })
@@ -1118,10 +1118,10 @@ fn set_row(w: Ws, s: Setting, mask: Vec<bool>, on_row: bool) -> View {
         .flex_none()
         .flex_row()
         .items_center()
-        .gap(px(sp::MD))
-        .pl(px(sp::LG))
-        .pr(px(sp::LG))
-        .rounded(px(radius::MD))
+        .gap_2()
+        .pl_2p5()
+        .pr_2p5()
+        .rounded_md()
         .cursor_pointer()
         .bg(rgb(if on_row { pal::ACCENT_ROW.get() } else { pal::BG.get() }))
         .hover(|st| st.bg(rgb(if on_row { pal::ACCENT_ROW.get() } else { pal::HOVER.get() })))
@@ -1129,24 +1129,24 @@ fn set_row(w: Ws, s: Setting, mask: Vec<bool>, on_row: bool) -> View {
         .test_id(&format!("pal-setting-{}", s.key))
         .on_press(move || to_settings(w, SettingsJump::Setting(s.key)))
         .child(name_text(&name, "Settings: ".len(), &m).flex_1().min_w(px(0.0)).truncate())
-        .child(ui(s.page).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())))
+        .child(ui(s.page).text_xs().text_color(rgb(pal::FAINT.get())))
 }
 
 /// No command has what is typed: offer to search the settings for it.
 fn no_match(w: Ws, typed: String) -> View {
     let search = typed.clone();
     view()
-        .pt(px(sp::XL2))
-        .pb(px(sp::XL))
-        .px(px(sp::LG))
-        .gap(px(sp::MD))
-        .child(ui(format!("No command matches “{typed}”.")).text_size(px(font::LG)).text_color(rgb(pal::FG2.get())))
+        .pt_3p5()
+        .pb_3()
+        .px_2p5()
+        .gap_2()
+        .child(ui(format!("No command matches “{typed}”.")).text_sm().text_color(rgb(pal::FG2.get())))
         .child(
             view()
                 .cursor_pointer()
                 .test_id("pal-search-settings")
                 .on_press(move || to_settings(w, SettingsJump::Search(search.clone())))
-                .child(ui(format!("Search settings for “{typed}” →")).text_size(px(font::LG)).text_color(rgb(pal::ACCENT.get()))),
+                .child(ui(format!("Search settings for “{typed}” →")).text_sm().text_color(rgb(pal::ACCENT.get()))),
         )
 }
 

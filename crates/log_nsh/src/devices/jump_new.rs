@@ -94,7 +94,7 @@ fn body(w: Ws, target: &str) -> View {
                 (s.label().to_string(), on, format!("set-newjump-signin-{}", s.label().to_lowercase().replace(' ', "-")), Box::new(move || edit(w, KEY, |d| d.sign_in = s)) as Box<dyn Fn()>)
             })
             .collect();
-        let mut v = view().gap(px(sp::SM)).child(ui("Sign in").text_size(px(font::SM)).text_color(rgb(pal::MUTED.get()))).child(settings::segments(ways));
+        let mut v = view().gap_1p5().child(ui("Sign in").text_xs().text_color(rgb(pal::MUTED.get()))).child(settings::segments(ways));
         if way.get() == Some(SignIn::Key) {
             let key = settings::field_hint(w, KEY, "Key file", "set-newjump-key", true, "~/.ssh/id_ed25519", |d| d.key_path.clone(), |d, s| d.key_path = s.to_string());
             v = v.child(super::ssh_fill::key_row_in(w, KEY, "set-newjump", key));
@@ -104,40 +104,40 @@ fn body(w: Ws, target: &str) -> View {
     let err = computed(move || w.dev.form_error.with(|e| e.as_ref().filter(|e| e.key == KEY).map(|e| e.text.clone())));
     let t = target.to_string();
     view()
-        .pt(px(sp::MD))
+        .pt_2()
         .child(
             view()
-                .p(px(sp::LG))
-                .gap(px(sp::MD))
-                .rounded(px(radius::LG))
+                .p_2p5()
+                .gap_2()
+                .rounded_lg()
                 .border_1()
                 .border_color(rgb(pal::LINE.get()))
                 .test_id("set-newjump")
-                .child(ui("New Jump Server").font_weight(font::weight::semibold()).text_color(rgb(pal::FG.get())))
+                .child(ui("New Jump Server").font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
                 .child(
                     view()
                         .flex_row()
-                        .gap(px(sp::LG))
+                        .gap_2p5()
                         .child(settings::field_hint(w, KEY, "Host *", "set-newjump-host", true, "gate.example.com", |d| d.host.clone(), |d, s| d.host = s.to_string()))
                         .child(settings::field_hint(w, KEY, "Port *", "set-newjump-port", true, "", |d| d.port.to_string(), |d, s| d.port = settings::port_of(s))),
                 )
                 .child(
                     view()
                         .flex_row()
-                        .gap(px(sp::LG))
+                        .gap_2p5()
                         .child(settings::field_hint(w, KEY, "User *", "set-newjump-user", true, &login, |d| d.user.clone(), |d, s| d.user = s.to_string()))
                         .child(settings::field_hint(w, KEY, "Name", "set-newjump-name", false, "Its host, if empty", |d| d.name.clone(), |d, s| d.name = s.to_string())),
                 )
                 .child(dynamic(ways))
                 .child(dynamic(move || match err.get() {
-                    Some(text_) => view().test_id("set-newjump-error").child(text(text_).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::ERROR.get()))),
+                    Some(text_) => view().test_id("set-newjump-error").child(text(text_).font_family(SANS).text_xs().text_color(rgb(pal::ERROR.get()))),
                     None => view(),
                 }))
-                .child(text("Saved as its own Device, like any other; it is this Device's Jump Server once you have saved this form.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::HINT.get())))
+                .child(text("Saved as its own Device, like any other; it is this Device's Jump Server once you have saved this form.").font_family(SANS).text_xs().text_color(rgb(pal::HINT.get())))
                 .child(
                     view()
                         .flex_row()
-                        .gap(px(sp::MD))
+                        .gap_2()
                         .child(super::tab::button("Add and use", "set-newjump-add", true, move || add(w, &t)))
                         .child(super::tab::button("Cancel", "set-newjump-cancel", false, move || close(w))),
                 ),

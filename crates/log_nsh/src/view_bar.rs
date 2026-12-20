@@ -26,9 +26,9 @@ fn field() -> View {
         .h(px(size::FIELD_H))
         .flex_row()
         .items_center()
-        .gap(px(sp::XS))
+        .gap_1()
         .px(px(size::FIELD_INSET))
-        .rounded(px(radius::LG))
+        .rounded_lg()
         .border_1()
         .bg(rgb(pal::BG.get()))
 }
@@ -60,7 +60,7 @@ fn field_btn() -> View {
         .w(px(size::BTN_SM))
         .h(px(size::BTN_SM))
         .flex_none()
-        .rounded(px(radius::MD))
+        .rounded_md()
         .items_center()
         .justify_center()
         .cursor_pointer()
@@ -69,13 +69,13 @@ fn field_btn() -> View {
 /// The dark tooltip of a field.
 fn tip_box(tip: impl IntoReactive<SharedString>) -> View {
     view()
-        .px(px(sp::MD))
-        .py(px(sp::XS))
-        .rounded(px(radius::MD))
+        .px_2()
+        .py_1()
+        .rounded_md()
         .bg(rgb(pal::FG.get()))
         .child(
             ui(tip)
-                .text_size(px(font::SM))
+                .text_xs()
                 .text_color(rgb(pal::BG.get())),
         )
 }
@@ -147,7 +147,7 @@ pub fn go_to_field(w: Ws) -> View {
                 .flex_1()
                 .min_w(px(0.0))
                 .font_family(crate::kit::mono_family())
-                .text_size(px(font::MD))
+                .text_xs()
                 .placeholder("Go to time")
                 .label("Go to time")
                 .value(gt_q)
@@ -165,7 +165,7 @@ pub fn go_to_field(w: Ws) -> View {
                     .label("Go to time")
                     .test_id("go-to-time-go")
                     .on_press(move || go_to_time())
-                    .child(ui("↵").text_size(px(font::MD)).text_color(rgb(if ok {
+                    .child(ui("↵").text_xs().text_color(rgb(if ok {
                         pal::ACCENT.get()
                     } else {
                         pal::ERROR.get()
@@ -181,21 +181,19 @@ pub fn go_to_field(w: Ws) -> View {
                     .px(px((size::BTN_SM - size::ICON) / 2.0))
                     .child(
                         view()
-                            .px(px(sp::XS))
-                            .rounded(px(radius::SM))
+                            .px_1()
+                            .rounded_sm()
                             .border_1()
                             .border_color(rgb(pal::LINE.get()))
                             .child(
                                 mono(crate::palette_ui::key_label("ctrl+g"))
-                                    .text_size(px(font::XS))
+                                    .text_xs()
                                     .text_color(rgb(pal::FAINT.get())),
                             ),
                     )
             }
         }))
 }
-/// The text size of a Search-like field (its input and the backdrop under it).
-pub(crate) const FIELD_TEXT: f32 = font::LG;
 
 /// What a Search-like field binds to: Search's signals or Focus Find's. The
 /// look is one (`query_field`); only what it reads and what its buttons do
@@ -246,7 +244,7 @@ fn regex_btn(regex: Signal<bool>, label: &'static str, id: &'static str) -> View
         .label(label)
         .test_id(id)
         .on_press(move || regex.set(!regex.get()))
-        .child(mono(".*").font_weight(weight::semibold()).text_color(move || {
+        .child(mono(".*").font_weight(FontWeight::SEMIBOLD).text_color(move || {
             rgb(if regex.get() {
                 pal::ACCENT.get()
             } else {
@@ -271,11 +269,11 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
         // it in the same effect run): reused, never compiled again here.
         let compiled = compiled();
         let segs = crate::search::field_segments(&q, regex.get(), error.get().as_ref(), compiled.as_deref());
-        let mut t = mono("").text_size(px(FIELD_TEXT)).text_color(rgba(0));
+        let mut t = mono("").text_sm().text_color(rgba(0));
         for (r, bg, ud) in segs {
             let mut s = text(SharedString::from(q[r].to_string()));
             if let Some(c) = bg {
-                s = s.bg(rgb(c)).rounded(px(sp::XXS));
+                s = s.bg(rgb(c)).rounded_xs();
             }
             if ud {
                 s = s
@@ -335,7 +333,7 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
             .flex_none()
             .flex_row()
             .items_center()
-            .gap(px(sp::XXS))
+            .gap_0p5()
             .child(arrow_btn("↑", prev_label, prev_id, step.clone(), false))
             .child(arrow_btn("↓", next_label, next_id, step, true))
             .child(history)
@@ -348,11 +346,11 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
         let fill = f32::from(pct.clamp(8, 100)) / 100.0;
         view()
             .absolute()
-            .left(px(radius::SM))
-            .right(px(radius::SM))
+            .left_1()
+            .right_1()
             .bottom(px(0.0))
-            .h(px(sp::XXS))
-            .rounded(px(radius::XS))
+            .h_0p5()
+            .rounded_xs()
             .bg(rgb(pal::LINE_SOFT.get()))
             .pointer_events(PointerEvents::None)
             .test_id(loading_id)
@@ -360,7 +358,7 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
                 view()
                     .h_full()
                     .w(percentage(fill))
-                    .rounded(px(radius::XS))
+                    .rounded_xs()
                     .bg(rgb(pal::ACCENT.get())),
             )
     }))
@@ -394,7 +392,7 @@ pub fn search_field(w: Ws) -> View {
     let on_enter = step.clone();
     let field_input = input()
         .font_family(crate::kit::mono_family())
-        .text_size(px(FIELD_TEXT))
+        .text_sm()
         .placeholder(move || {
             if regex.get() {
                 "Regex — e.g. timeout|refused".to_string()
@@ -420,7 +418,7 @@ pub fn search_field(w: Ws) -> View {
         .element_ref(&search.field)
         .test_id("search");
     let count = mono(move || SharedString::from(crate::search::position(w).unwrap_or_default()))
-        .text_size(px(font::SM))
+        .text_xs()
         .text_color(move || {
             rgb(if bad() {
                 pal::GHOST.get()
@@ -462,13 +460,13 @@ pub fn view_bar(w: Ws) -> View {
         .flex_none()
         .flex_row()
         .items_center()
-        .px(px(sp::LG))
+        .px_2p5()
         .border_b(px(1.0))
         .border_color(rgb(pal::LINE_SOFT.get()))
         .bg(rgb(pal::BG.get()))
         .test_id("viewbar")
         .child(search_field(w))
-        .child(go_to_field(w).ml(px(sp::LG)))
+        .child(go_to_field(w).ml_2p5())
         .child(scope_chip(w))
         .child(crate::live::ui::top_buttons(w))
 }
@@ -490,8 +488,8 @@ fn scope_chip(w: Ws) -> View {
             .h(px(size::BTN_SM))
             .flex_shrink(1.0)
             .min_w(px(0.0))
-            .px(px(sp::MD))
-            .rounded(px(radius::MD))
+            .px_2()
+            .rounded_md()
             .items_center()
             .bg(rgb(if off { pal::BG.get() } else { pal::ACCENT_SOFT.get() }))
             .label("Which lines are kept: open the Scope")
@@ -500,22 +498,22 @@ fn scope_chip(w: Ws) -> View {
                 w.panel.set(Panel::Scope);
                 w.side.set(true);
             })
-            .child(ui(chip.text.clone()).truncate().min_w(px(0.0)).text_size(px(font::SM)).text_color(rgb(if off { pal::MUTED.get() } else { pal::ACCENT.get() })));
-        let mut row = view().flex_row().items_center().flex_shrink(1.0).min_w(px(0.0)).ml(px(sp::LG)).gap(px(sp::XS)).child(main);
+            .child(ui(chip.text.clone()).truncate().min_w(px(0.0)).text_xs().text_color(rgb(if off { pal::MUTED.get() } else { pal::ACCENT.get() })));
+        let mut row = view().flex_row().items_center().flex_shrink(1.0).min_w(px(0.0)).ml_2p5().gap_1().child(main);
         if let Some(n) = chip.drop {
             row = row.child(
                 pressable()
                     .h(px(size::BTN_SM))
                     .flex_shrink_0()
-                    .px(px(sp::MD))
-                    .rounded(px(radius::MD))
+                    .px_2()
+                    .rounded_md()
                     .items_center()
                     .label(format!("Drop the {} lines held outside the Scope", crate::prefs::grouped(n)))
                     .test_id("scope-chip-drop")
                     .on_press(move || {
                         crate::scope_ui::drop_outside(w, id);
                     })
-                    .child(ui("Drop them now").text_size(px(font::SM)).text_color(rgb(pal::ACCENT.get()))),
+                    .child(ui("Drop them now").text_xs().text_color(rgb(pal::ACCENT.get()))),
             );
         }
         row

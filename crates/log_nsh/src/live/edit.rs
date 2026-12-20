@@ -716,7 +716,7 @@ pub fn set_glob_stopped(w: Ws, id: u64, g: &GlobSpec, stopped: bool) {
 
 /// A mono field of the dialog, `w_px` wide.
 fn field(w_px: f32, label: &'static str, id: &'static str) -> nsh_core::element::Input {
-    input().w(px(w_px)).h(px(size::BTN)).px(px(sp::SM)).rounded(px(radius::MD)).border_1().border_color(rgb(pal::LINE.get())).font_family(crate::kit::mono_family()).text_size(px(font::MONO)).label(label).test_id(id)
+    input().w(px(w_px)).h(px(size::BTN)).px_1p5().rounded_md().border_1().border_color(rgb(pal::LINE.get())).font_family(crate::kit::mono_family()).text_xs().label(label).test_id(id)
 }
 
 /// A chip per Device whose files can be followed; the one typed is chosen.
@@ -724,17 +724,17 @@ fn device_chips(w: Ws) -> impl IntoElement {
     let e = w.live.edit;
     dynamic(move || {
         let cur = e.device.get();
-        let mut v = view().flex_row().flex_wrap().items_center().gap(px(sp::XS));
+        let mut v = view().flex_row().flex_wrap().items_center().gap_1();
         for d in super::picker::followable(w) {
             let here = d.name == cur;
             let n = d.name.clone();
             v = v.child(
                 view()
                     .h(px(size::BTN_SM))
-                    .px(px(sp::MD))
+                    .px_2()
                     .flex_row()
                     .items_center()
-                    .rounded(px(radius::FULL))
+                    .rounded_full()
                     .border_1()
                     .border_color(rgb(if here { pal::ACCENT_BORDER.get() } else { pal::LINE.get() }))
                     .bg(rgb(if here { pal::SELECTED.get() } else { pal::BG.get() }))
@@ -744,7 +744,7 @@ fn device_chips(w: Ws) -> impl IntoElement {
                         e.error.set(None);
                         e.device.set(n.clone());
                     })
-                    .child(ui(d.name.clone()).text_size(px(font::SM)).text_color(rgb(if here { pal::ACCENT.get() } else { pal::MUTED.get() }))),
+                    .child(ui(d.name.clone()).text_xs().text_color(rgb(if here { pal::ACCENT.get() } else { pal::MUTED.get() }))),
             );
         }
         v
@@ -771,7 +771,7 @@ fn start_row(w: Ws) -> impl IntoElement {
                 }) as Rc<dyn Fn()>,
             )
         };
-        let mut row = view().flex_row().items_center().gap(px(sp::MD)).child(seg(vec![s("Newest lines", Since::Newest, "live-edit-newest"), s("Last 1h", Since::Hour, "live-edit-1h"), s("Last 24h", Since::Day, "live-edit-24h"), s("A time…", Since::Time, "live-edit-time")]));
+        let mut row = view().flex_row().items_center().gap_2().child(seg(vec![s("Newest lines", Since::Newest, "live-edit-newest"), s("Last 1h", Since::Hour, "live-edit-1h"), s("Last 24h", Since::Day, "live-edit-24h"), s("A time…", Since::Time, "live-edit-time")]));
         if since == Since::Time {
             row = row.child(field(FIELD_SM_W, "Start from", "live-edit-at").placeholder("10:00 or 2026-12-12 09:30").value(e.at).on_change(move |t: &str| {
                 e.error.set(None);
@@ -785,7 +785,7 @@ fn start_row(w: Ws) -> impl IntoElement {
 /// What Save would do, or why it cannot: under the fields.
 fn status(w: Ws) -> View {
     let e = w.live.edit;
-    let line = |t: String, color: u32, id: &str| view().child(ui(t).text_size(px(font::MONO)).text_color(rgb(color)).test_id(id));
+    let line = |t: String, color: u32, id: &str| view().child(ui(t).text_xs().text_color(rgb(color)).test_id(id));
     if let Some(why) = e.error.get() {
         return line(why, pal::ERROR.get(), "live-edit-error");
     }
@@ -794,7 +794,7 @@ fn status(w: Ws) -> View {
         Check::Same => line(if glob { "Change the glob, the folder or the Device to save".into() } else { "Change the path, the Device or the Starting Time to save".into() }, pal::FAINT.get(), "live-edit-same"),
         Check::Wait(t) => {
             let device = e.device.get();
-            let mut v = view().gap(px(sp::MD)).child(line(t, pal::FAINT.get(), "live-edit-wait"));
+            let mut v = view().gap_2().child(line(t, pal::FAINT.get(), "live-edit-wait"));
             // The Device asks something (a password, a host key to trust) before it lists.
             if w.dev.rt_of(&device).conn == Conn::Connecting {
                 v = v.child(crate::devices::tab::sign_in(w, device));
@@ -803,14 +803,14 @@ fn status(w: Ws) -> View {
         }
         Check::Bad(t) => line(t, pal::ERROR.get(), "live-edit-error"),
         Check::File { note, other } => {
-            let mut v = view().gap(px(sp::XS)).child(line(note, pal::FG2.get(), "live-edit-note"));
+            let mut v = view().gap_1().child(line(note, pal::FG2.get(), "live-edit-note"));
             if other {
                 v = v.child(line("Another file: the lines read so far go, and leave their Bookmarks".into(), pal::WARN_TEXT.get(), "live-edit-warn"));
             }
             v
         }
         Check::Glob(plan) => {
-            let mut v = view().gap(px(sp::XS)).child(line(plan.summary(), pal::FG.get(), "live-edit-preview"));
+            let mut v = view().gap_1().child(line(plan.summary(), pal::FG.get(), "live-edit-preview"));
             let stopped = e.editing.with(|x| matches!(x, Some(Editing::Glob { glob, .. }) if glob.stopped));
             if stopped {
                 v = v.child(line("Stopped: matching files are added when you resume".into(), pal::MUTED.get(), "live-edit-stopped"));
@@ -833,11 +833,11 @@ pub fn overlay(w: Ws) -> impl IntoElement {
         let edited = move || e.error.set(None);
         let mut card = dialog_surface(CARD_W)
             .p(px(CARD_PAD))
-            .gap(px(sp::LG))
+            .gap_2p5()
             .test_id("live-edit")
             .on_press(|| {})
-            .child(ui(title).text_size(px(font::TITLE)).font_weight(weight::semibold()).text_color(rgb(pal::FG.get())))
-            .child(mono(was).truncate().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())).test_id("live-edit-was"))
+            .child(ui(title).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
+            .child(mono(was).truncate().text_xs().text_color(rgb(pal::FAINT.get())).test_id("live-edit-was"))
             .child(orow("Device", device_chips(w)));
         if glob {
             card = card
@@ -869,8 +869,8 @@ pub fn overlay(w: Ws) -> impl IntoElement {
         card = card.child(dynamic(move || status(w))).child(
             view()
                 .flex_row()
-                .gap(px(sp::MD))
-                .pt(px(sp::XS))
+                .gap_2()
+                .pt_1()
                 .child(spacer())
                 .child(crate::devices::tab::button("Cancel", "live-edit-cancel", false, move || cancel(w)))
                 .child(dynamic(move || {

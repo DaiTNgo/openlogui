@@ -147,14 +147,14 @@ pub fn overlay(w: Ws) -> impl IntoElement {
         let Some(ed) = e.editing.get_untracked() else { return view() };
         let ticks = dynamic(move || {
             let now = e.buffers.get();
-            let mut row = view().flex_row().flex_wrap().gap(px(sp::SM)).test_id("logcat-edit-buffers");
+            let mut row = view().flex_row().flex_wrap().gap_1p5().test_id("logcat-edit-buffers");
             for b in crate::devices::adb_tab::BUFFERS {
                 let on = now.iter().any(|x| x == b);
                 row = row.child(
                     row_btn()
-                        .gap(px(sp::XS))
-                        .px(px(sp::SM))
-                        .py(px(sp::XS))
+                        .gap_1()
+                        .px_1p5()
+                        .py_1()
                         .label(format!("Read the {b} buffer"))
                         .test_id(&format!("logcat-edit-buffer-{b}"))
                         .on_press(move || {
@@ -169,7 +169,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                             });
                         })
                         .child(checkbox(on, size::ICON, pal::ACCENT.get(), ic::CHECK))
-                        .child(mono(b).text_size(px(font::MONO)).text_color(rgb(pal::FG2.get()))),
+                        .child(mono(b).text_xs().text_color(rgb(pal::FG2.get()))),
                 );
             }
             row
@@ -193,17 +193,17 @@ pub fn overlay(w: Ws) -> impl IntoElement {
         let was = ed.was.clone();
         let foot = dynamic(move || {
             if let Some(why) = e.error.get() {
-                return view().child(ui(why).text_size(px(font::MONO)).text_color(rgb(pal::ERROR.get())).test_id("logcat-edit-error"));
+                return view().child(ui(why).text_xs().text_color(rgb(pal::ERROR.get())).test_id("logcat-edit-error"));
             }
             let new = spec_of(&e.buffers.get(), &e.app.get(), e.adv.get());
             // Apps set and a layout with no pid: the reason is said here (the field is greyed, its tooltip says it too).
             if let Some(why) = adv_ui::apps_need_pid(&new.advanced, &new.packages) {
-                return view().child(ui(why).text_size(px(font::MONO)).text_color(rgb(pal::ERROR.get())).test_id("logcat-edit-blocked"));
+                return view().child(ui(why).text_xs().text_color(rgb(pal::ERROR.get())).test_id("logcat-edit-blocked"));
             }
             let same = new == was;
             view().child(
                 ui(if same { "Change the buffers, the apps or Advanced to save".to_string() } else { "The lines read so far stay; a Break shows where the new Logcat starts".to_string() })
-                    .text_size(px(font::MONO))
+                    .text_xs()
                     .text_color(rgb(if same { pal::FAINT.get() } else { pal::FG2.get() }))
                     .test_id("logcat-edit-note"),
             )
@@ -211,11 +211,11 @@ pub fn overlay(w: Ws) -> impl IntoElement {
         let was2 = ed.was.clone();
         let card = dialog_surface(CARD_W)
             .p(px(CARD_PAD))
-            .gap(px(sp::LG))
+            .gap_2p5()
             .test_id("logcat-edit")
             .on_press(|| {})
-            .child(ui("Edit Logcat").text_size(px(font::TITLE)).font_weight(weight::semibold()).text_color(rgb(pal::FG.get())))
-            .child(mono(ed.was.name(&ed.device)).truncate().text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())).test_id("logcat-edit-was"))
+            .child(ui("Edit Logcat").text_sm().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
+            .child(mono(ed.was.name(&ed.device)).truncate().text_xs().text_color(rgb(pal::FAINT.get())).test_id("logcat-edit-was"))
             .child(crate::picker_ui::orow("Buffers", ticks))
             .child(crate::picker_ui::orow("App", app))
             .child(advanced)
@@ -223,8 +223,8 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .child(
                 view()
                     .flex_row()
-                    .gap(px(sp::MD))
-                    .pt(px(sp::XS))
+                    .gap_2()
+                    .pt_1()
                     .child(spacer())
                     .child(crate::devices::tab::button("Cancel", "logcat-edit-cancel", false, move || cancel(w)))
                     .child(dynamic(move || {

@@ -297,7 +297,7 @@ pub fn button(w: Ws, which: Which) -> View {
     let h = w.hist.of(which);
     let empty = move || h.with(|h| h.items.is_empty());
     let open = move || w.hist.open.get() == Some(which);
-    box_btn(size::BTN_SM, size::BTN_SM, radius::MD)
+    box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
         .flex_none()
         .bg(move || if open() { rgb(pal::ACCENT_SOFT.get()) } else { rgba(0) })
         .opacity(move || if empty() && !open() { 0.45_f32 } else { 1.0 })
@@ -340,7 +340,7 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
             let mut col = view();
             if items.is_empty() {
                 return col.child(
-                    view().h(px(size::FIELD_H)).px(px(sp::LG)).justify_center().child(ui("No history yet").text_size(px(font::MONO)).text_color(rgb(pal::FAINT.get())).test_id(&format!("{id}-empty"))),
+                    view().h(px(size::FIELD_H)).px_2p5().justify_center().child(ui("No history yet").text_xs().text_color(rgb(pal::FAINT.get())).test_id(&format!("{id}-empty"))),
                 );
             }
             for (i, e) in items.into_iter().enumerate() {
@@ -349,9 +349,9 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                     .h(px(ITEM_H))
                     .flex_row()
                     .items_center()
-                    .gap(px(sp::SM))
-                    .pl(px(sp::LG))
-                    .pr(px(sp::XS))
+                    .gap_1p5()
+                    .pl_2p5()
+                    .pr_1()
                     .cursor_pointer()
                     .bg(move || rgb(if picked() { pal::ACCENT_ROW.get() } else { pal::BG.get() }))
                     .hover(move |s| s.bg(move || if picked() { rgb(pal::hovered(pal::ACCENT_ROW.get())) } else { pal::soft_hover_overlay() }))
@@ -365,9 +365,9 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                         }
                     })
                     .on_press(move || use_entry(w, which, i))
-                    .child(mono(SharedString::from(e.text.clone())).flex_1().min_w(px(0.0)).truncate().text_size(px(font::MD)).text_color(rgb(pal::FG.get())));
+                    .child(mono(SharedString::from(e.text.clone())).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(pal::FG.get())));
                 if e.regex {
-                    row = row.child(mono(".*").font_weight(weight::semibold()).text_size(px(font::CAP)).text_color(rgb(pal::ACCENT.get())).test_id(&format!("{id}-regex-{}", i + 1)));
+                    row = row.child(mono(".*").font_weight(FontWeight::SEMIBOLD).text_xs().text_color(rgb(pal::ACCENT.get())).test_id(&format!("{id}-regex-{}", i + 1)));
                 }
                 row = row.child(dynamic(move || {
                     if hover.get() != Some(i) {
@@ -376,7 +376,7 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                     view()
                         .w(px(size::BTN_XS))
                         .h(px(size::BTN_XS))
-                        .rounded(px(radius::MD))
+                        .rounded_md()
                         .items_center()
                         .justify_center()
                         .cursor_pointer()
@@ -396,10 +396,10 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                 }));
                 col = col.child(row);
             }
-            col.child(view().h(px(1.0)).my(px(sp::XS)).bg(rgb(pal::LINE_SOFT.get()))).child(
+            col.child(view().h(px(1.0)).my_1().bg(rgb(pal::LINE_SOFT.get()))).child(
                 view()
                     .h(px(size::ROW_H))
-                    .px(px(sp::LG))
+                    .px_2p5()
                     .justify_center()
                     .cursor_pointer()
                     .hover_soft()
@@ -409,7 +409,7 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                         h.update(History::clear);
                         at.set(0);
                     })
-                    .child(ui("Clear history").text_size(px(font::MONO)).text_color(rgb(pal::MUTED.get()))),
+                    .child(ui("Clear history").text_xs().text_color(rgb(pal::MUTED.get()))),
             )
         });
         overlay()
@@ -419,7 +419,7 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
             .offset(Points(4.0))
             .on_press_outside(move |_: &Point<Points>| close(w))
             .on_cancel(move || close(w))
-            .child(view().w(px(width)).py(px(sp::XS)).rounded(px(radius::LG)).border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).test_id(id).child(rows))
+            .child(view().w(px(width)).py_1().rounded_lg().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get())).test_id(id).child(rows))
     }))
 }
 

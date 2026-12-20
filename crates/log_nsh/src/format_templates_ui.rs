@@ -140,7 +140,7 @@ fn set_default(w: Ws, key: &FormatKey, t: &Template, on: bool, format_name: &str
 // ─── The page ────────────────────────────────────────────────────────────────
 
 fn small_btn(label: &'static str, id: String, color: u32, press: impl Fn() + 'static) -> View {
-    pressable().px(px(sp::SM)).py(px(sp::XXS)).rounded(px(radius::MD)).test_id(&id).on_press(press).child(ui(label).text_size(px(font::SM)).text_color(rgb(color)))
+    pressable().px_1p5().py_0p5().rounded_md().test_id(&id).on_press(press).child(ui(label).text_xs().text_color(rgb(color)))
 }
 
 /// One entry of the Log Formats page: `head` (its name, tag, text and Edit…) with its Highlight Templates under it.
@@ -150,11 +150,11 @@ pub(crate) fn entry(w: Ws, key: FormatKey, name: String, head: View) -> View {
         move || w.set.tpl.focus.with(|f| f.as_ref() == Some(&key))
     };
     view()
-        .py(px(sp::XL))
-        .px(px(sp::MD))
+        .py_3()
+        .px_2()
         .border_t(px(1.0))
         .border_color(rgb(pal::LINE_SOFT.get()))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .bg(move || soft_ground(focused()))
         .test_id(&format!("format-entry-{}", key.as_str()))
         .child(head)
@@ -165,26 +165,26 @@ pub(crate) fn entry(w: Ws, key: FormatKey, name: String, head: View) -> View {
 fn section(w: Ws, key: FormatKey, format_name: String) -> View {
     let counts = computed(move || follower_counts(w));
     let s = w.set.tpl;
-    view().mt(px(sp::XL)).test_id(&format!("templates-{}", key.as_str())).child(dynamic(move || {
+    view().mt_3().test_id(&format!("templates-{}", key.as_str())).child(dynamic(move || {
         s.tick.get();
         // Every change to the library (here, from a Log Space's Highlights, an Undo) goes up this one.
         let _ = w.groups.templates.get();
         let counts = counts.get();
         let (list, default) = store::with(|st| (st.templates(&key).to_vec(), st.default_id(&key)));
-        let mut col = view().gap(px(sp::XXS)).child(
+        let mut col = view().gap_0p5().child(
             view()
                 .flex_row()
                 .items_baseline()
-                .gap(px(sp::MD))
-                .mb(px(sp::SM))
+                .gap_2()
+                .mb_1p5()
                 .child(cap("Highlight Templates"))
-                .child(ui(if list.is_empty() { "none".to_string() } else { plural(list.len(), "template") }).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get()))),
+                .child(ui(if list.is_empty() { "none".to_string() } else { plural(list.len(), "template") }).text_xs().text_color(rgb(pal::FAINT.get()))),
         );
         if list.is_empty() {
             return col.child(
                 ui("No Highlight Templates yet. To make one, open a Log Space that reads with this format, change its Highlights and choose “Save as new template…” in the Highlights section.")
                     .whitespace_normal()
-                    .text_size(px(font::SM))
+                    .text_xs()
                     .text_color(rgb(pal::HINT.get()))
                     .test_id(&format!("templates-none-{}", key.as_str())),
             );
@@ -195,8 +195,8 @@ fn section(w: Ws, key: FormatKey, format_name: String) -> View {
         col.child(
             ui("Rules change only from a Log Space: edit its Highlights, then choose “Save to template”. A rule cannot be added, edited, recolored, reordered or removed here.")
                 .whitespace_normal()
-                .mt(px(sp::MD))
-                .text_size(px(font::SM))
+                .mt_2()
+                .text_xs()
                 .text_color(rgb(pal::FAINT.get()))
                 .test_id(&format!("templates-note-{}", key.as_str())),
         )
@@ -233,12 +233,12 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
                     .flex_1()
                     .min_w(px(0.0))
                     .h(px(size::ROW_H))
-                    .px(px(sp::MD))
-                    .rounded(px(radius::MD))
+                    .px_2()
+                    .rounded_md()
                     .border_1()
                     .border_color(rgb(pal::ACCENT_BORDER.get()))
                     .font_family(SANS)
-                    .text_size(px(font::MD))
+                    .text_xs()
                     .label("Highlight Template name")
                     .value(s.name)
                     .on_change(move |t: &str| s.name.set(t.to_string()))
@@ -247,7 +247,7 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
                     .test_id(&format!("tpl-name-input-{id}"))
                     .into_element()
             } else {
-                let mut line = row_btn().gap(px(sp::MD)).min_w(px(0.0)).child(ui(name.clone()).font_weight(weight::medium()).test_id(&format!("tpl-name-{id}")));
+                let mut line = row_btn().gap_2().min_w(px(0.0)).child(ui(name.clone()).font_weight(FontWeight::MEDIUM).test_id(&format!("tpl-name-{id}")));
                 if is_default {
                     line = line.child(chip("★ default", pal::OK_TEXT.get(), pal::OK_SOFT.get()).test_id(&format!("tpl-star-chip-{id}")));
                 }
@@ -258,7 +258,7 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
     let buttons = {
         let (t, key, format_name) = (t.clone(), key.clone(), format_name.to_string());
         dynamic(move || {
-            let mut row = view().flex_row().items_center().gap(px(sp::XS));
+            let mut row = view().flex_row().items_center().gap_1();
             if s.renaming.get() == Some(id) {
                 row = row
                     .child(small_btn("Save", format!("tpl-rename-save-{id}"), pal::ACCENT.get(), move || commit_rename(w)))
@@ -283,18 +283,18 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
             if !is_open() {
                 return view();
             }
-            let mut list = view().pl(px(RULES_INDENT)).pt(px(sp::XS)).pb(px(sp::SM)).gap(px(sp::XXS)).test_id(&format!("tpl-rules-{id}"));
+            let mut list = view().pl(px(RULES_INDENT)).pt_1().pb_1p5().gap_0p5().test_id(&format!("tpl-rules-{id}"));
             if rules.is_empty() {
-                return list.child(ui("No rules.").text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())));
+                return list.child(ui("No rules.").text_xs().text_color(rgb(pal::FAINT.get())));
             }
             for r in &rules {
                 list = list.child(
                     view()
                         .flex_row()
                         .items_center()
-                        .gap(px(sp::MD))
+                        .gap_2()
                         .child(dot(r.color.to_rgb(pal::tone()), size::DOT))
-                        .child(mono(r.text.clone()).truncate().min_w(px(0.0)).text_size(px(font::MONO))),
+                        .child(mono(r.text.clone()).truncate().min_w(px(0.0)).text_xs()),
                 );
             }
             list
@@ -303,29 +303,29 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
     let err = dynamic(move || {
         let why = s.err.get();
         if s.renaming.get() == Some(id) && !why.is_empty() {
-            view().pl(px(RULES_INDENT)).child(ui(why).whitespace_normal().text_size(px(font::SM)).text_color(rgb(pal::ERROR.get())).test_id("tpl-error"))
+            view().pl(px(RULES_INDENT)).child(ui(why).whitespace_normal().text_xs().text_color(rgb(pal::ERROR.get())).test_id("tpl-error"))
         } else {
             view()
         }
     });
     view()
-        .py(px(sp::XXS))
+        .py_0p5()
         .test_id(&format!("tpl-{id}"))
         .child(
             view()
                 .flex_row()
                 .items_center()
-                .gap(px(sp::MD))
+                .gap_2()
                 .min_h(px(size::ROW_H))
                 .child(
-                    box_btn(size::ICON, size::ROW_H, radius::SM)
+                    box_btn(size::ICON, size::ROW_H).rounded_sm()
                         .label("Show the rules")
                         .test_id(&format!("tpl-open-{id}"))
                         .on_press(toggle)
                         .child(dynamic(move || icon(if is_open() { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_SM).text_color(rgb(pal::MUTED.get())))),
                 )
                 .child(view().flex_row().items_center().flex_1().min_w(px(0.0)).child(name_part))
-                .child(ui(summary).text_size(px(font::SM)).text_color(rgb(pal::HINT.get())).test_id(&format!("tpl-summary-{id}")))
+                .child(ui(summary).text_xs().text_color(rgb(pal::HINT.get())).test_id(&format!("tpl-summary-{id}")))
                 .child(buttons),
         )
         .child(err)

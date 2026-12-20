@@ -405,20 +405,20 @@ pub(super) fn tab(w: Ws, name: String) -> View {
 fn off(w: Ws, name: String) -> View {
     let error = w.dev.rt_with(&name, |rt| rt.error.clone());
     let (a, b) = (name.clone(), name.clone());
-    let mut c = super::tab::card().test_id("dev-browser-off").child(ui(format!("{name} · Browser")).font_weight(font::weight::semibold()).text_color(rgb(pal::FG.get()))).child(
+    let mut c = super::tab::card().test_id("dev-browser-off").child(ui(format!("{name} · Browser")).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get()))).child(
         text("Not connected. The tabs of the browser show once it is. Start Chrome or Edge with a remote debugging port, or press Open a browser in Settings.")
             .font_family(SANS)
-            .text_size(px(font::MD))
+            .text_xs()
             .text_color(rgb(pal::FG2.get())),
     );
     if !error.is_empty() {
-        c = c.child(text(format!("Last try: {error}")).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::ERROR.get())).test_id("dev-error"));
+        c = c.child(text(format!("Last try: {error}")).font_family(SANS).text_xs().text_color(rgb(pal::ERROR.get())).test_id("dev-error"));
     }
     super::tab::centered(
         c.child(
             view()
                 .flex_row()
-                .gap(px(sp::MD))
+                .gap_2()
                 .child(super::tab::button("Connect", "dev-connect", true, move || super::connect(w, &a)))
                 .child(super::tab::button("Settings", "dev-open-settings", false, move || w.dev.update(&b, |rt| rt.view = DView::Settings))),
         ),
@@ -430,7 +430,7 @@ fn connecting(w: Ws, name: String) -> View {
     super::tab::centered(
         super::tab::card()
             .test_id("dev-browser-connecting")
-            .child(ui(format!("Connecting to {name}…")).font_weight(font::weight::semibold()).text_color(rgb(pal::FG.get())))
+            .child(ui(format!("Connecting to {name}…")).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
             .child(super::tab::sign_in(w, name))
             .child(view().flex_row().child(super::tab::button("Cancel", "dev-cancel", false, move || super::disconnect(w, &n)))),
     )
@@ -457,13 +457,13 @@ fn connected(w: Ws, name: String) -> View {
             .flex_none()
             .flex_row()
             .items_center()
-            .gap(px(sp::MD))
+            .gap_2()
             .px(px(LIST_PAD_X))
-            .py(px(sp::MD))
+            .py_2()
             .child(icon(super::dock::kind_icon(Kind::Browser), size::ICON_LG).text_color(rgb(pal::MUTED.get())))
-            .child(ui(format!("{n} · {}", if b.version.is_empty() { "Browser".to_string() } else { browser_name(&b.version) })).font_weight(font::weight::semibold()).text_color(rgb(pal::FG.get())).test_id("dev-browser-name"))
+            .child(ui(format!("{n} · {}", if b.version.is_empty() { "Browser".to_string() } else { browser_name(&b.version) })).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())).test_id("dev-browser-name"))
             .child(spacer())
-            .child(mono(format!("{address} · {}, {}", plural(counts.0, "tab"), plural(counts.1, "worker"))).text_size(px(font::SM)).text_color(rgb(pal::FAINT.get())).test_id("dev-browser-counts"))
+            .child(mono(format!("{address} · {}, {}", plural(counts.0, "tab"), plural(counts.1, "worker"))).text_xs().text_color(rgb(pal::FAINT.get())).test_id("dev-browser-counts"))
     });
 
     // Lost: the list stays, and a line says so.
@@ -475,15 +475,15 @@ fn connected(w: Ws, name: String) -> View {
         view()
             .flex_none()
             .mx(px(LIST_PAD_X))
-            .mb(px(sp::SM))
-            .px(px(sp::XL))
-            .py(px(sp::MD))
-            .rounded(px(radius::MD))
+            .mb_1p5()
+            .px_3()
+            .py_2()
+            .rounded_md()
             .bg(rgb(pal::WARN_SOFT.get()))
             .border_1()
             .border_color(rgb(pal::WARN_EDGE.get()))
             .test_id("dev-browser-lost")
-            .child(ui(format!("Connection lost at {at} — retrying. The list shows what was open then.")).truncate().text_size(px(font::MONO)).text_color(rgb(pal::WARN_TEXT.get())))
+            .child(ui(format!("Connection lost at {at} — retrying. The list shows what was open then.")).truncate().text_xs().text_color(rgb(pal::WARN_TEXT.get())))
     });
 
     // The tabs, then the workers.
@@ -496,16 +496,16 @@ fn connected(w: Ws, name: String) -> View {
             _ => None,
         };
         let (pages, workers) = rows(&tabs, &b.ticks, matcher.as_ref());
-        let mut v = view().pb(px(sp::SM)).opacity(if conn == Conn::Lost { alpha::DIM } else { 1.0 }).test_id("dev-browser-tabs");
-        v = v.child(cap("TABS").px(px(LIST_PAD_X)).py(px(sp::SM)));
+        let mut v = view().pb_1p5().opacity(if conn == Conn::Lost { alpha::DIM } else { 1.0 }).test_id("dev-browser-tabs");
+        v = v.child(cap("TABS").px(px(LIST_PAD_X)).py_1p5());
         if pages.is_empty() {
-            v = v.child(text("No tab is open in the browser.").font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::FAINT.get())).px(px(LIST_PAD_X)).py(px(sp::SM)).test_id("dev-browser-no-tabs"));
+            v = v.child(text("No tab is open in the browser.").font_family(SANS).text_xs().text_color(rgb(pal::FAINT.get())).px(px(LIST_PAD_X)).py_1p5().test_id("dev-browser-no-tabs"));
         }
         for r in &pages {
             v = v.child(tab_row(w, &n, r));
         }
         if !workers.is_empty() {
-            v = v.child(cap("SERVICE WORKERS AND SHARED WORKERS").px(px(LIST_PAD_X)).pt(px(sp::XL)).pb(px(sp::SM)));
+            v = v.child(cap("SERVICE WORKERS AND SHARED WORKERS").px(px(LIST_PAD_X)).pt_3().pb_1p5());
             for r in &workers {
                 v = v.child(tab_row(w, &n, r));
             }
@@ -519,13 +519,13 @@ fn connected(w: Ws, name: String) -> View {
     let pattern_field = input()
         .flex_1()
         .h(px(size::SMALL_BAR_H))
-        .px(px(sp::MD))
-        .rounded(px(radius::MD))
+        .px_2()
+        .rounded_md()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::BG.get()))
         .font_family(crate::kit::mono_family())
-        .text_size(px(font::MD))
+        .text_xs()
         .placeholder("localhost:3000/*")
         .label("URL Pattern")
         .value(typed)
@@ -549,13 +549,13 @@ fn connected(w: Ws, name: String) -> View {
         };
         let ticked = tabs.iter().filter(|t| b.ticks.contains(&t.target_id)).count();
         let (said, bad) = foot_text(ticked, &pattern, matching);
-        view().min_w(px(0.0)).test_id("dev-browser-selection").child(ui(said).truncate().text_size(px(font::MONO)).text_color(rgb(if bad { pal::ERROR.get() } else { pal::HINT.get() })))
+        view().min_w(px(0.0)).test_id("dev-browser-selection").child(ui(said).truncate().text_xs().text_color(rgb(if bad { pal::ERROR.get() } else { pal::HINT.get() })))
     });
     // Which Log Space: a new one named after the Device, or one of this Device's that is open.
     let n = name.clone();
     let spaces = dynamic(move || {
         let (_, _, b) = model.get();
-        let mut chips = view().flex_row().flex_wrap().items_center().gap(px(sp::SM)).child(ui("Into").text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())));
+        let mut chips = view().flex_row().flex_wrap().items_center().gap_1p5().child(ui("Into").text_xs().text_color(rgb(pal::MUTED.get())));
         let mut options: Vec<(Option<u64>, String, String)> = vec![(None, format!("New Log Space “{n}”"), "dev-into-new".to_string())];
         for (id, sname) in spaces_of(w, &n) {
             options.push((Some(id), sname, format!("dev-into-{id}")));
@@ -568,13 +568,13 @@ fn connected(w: Ws, name: String) -> View {
             chips = chips.child(
                 row_btn()
                     .h(px(size::BTN_SM))
-                    .px(px(sp::MD))
-                    .rounded(px(radius::MD))
+                    .px_2()
+                    .rounded_md()
                     .bg(soft_ground(on))
                     .label(label.clone())
                     .test_id(&test)
                     .on_press(move || devs.update(&n, |rt| rt.browser.into = id))
-                    .child(ui(label).text_size(px(font::MONO)).text_color(rgb(if on { pal::ACCENT.get() } else { pal::FG2.get() }))),
+                    .child(ui(label).text_xs().text_color(rgb(if on { pal::ACCENT.get() } else { pal::FG2.get() }))),
             );
         }
         chips
@@ -588,16 +588,16 @@ fn connected(w: Ws, name: String) -> View {
     });
     let foot = view()
         .flex_none()
-        .gap(px(sp::SM))
+        .gap_1p5()
         .px(px(LIST_PAD_X))
-        .py(px(sp::MD))
+        .py_2()
         .border_t(px(1.0))
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::BG.get()))
         .test_id("dev-browser-foot")
-        .child(view().flex_row().items_center().gap(px(sp::MD)).child(ui("URL Pattern").text_size(px(font::SM)).text_color(rgb(pal::MUTED.get()))).child(pattern_field))
+        .child(view().flex_row().items_center().gap_2().child(ui("URL Pattern").text_xs().text_color(rgb(pal::MUTED.get()))).child(pattern_field))
         .child(line)
-        .child(view().flex_row().items_center().gap(px(sp::MD)).child(view().flex_1().min_w(px(0.0)).child(spaces)).child(follow_btn));
+        .child(view().flex_row().items_center().gap_2().child(view().flex_1().min_w(px(0.0)).child(spaces)).child(follow_btn));
     view().flex_1().min_h(px(0.0)).child(head).child(lost).child(scroll().flex_1().min_h(px(0.0)).child(list)).child(foot)
 }
 
@@ -609,12 +609,12 @@ fn tab_row(w: Ws, name: &str, r: &Row) -> View {
         TabKind::ServiceWorker => "Service worker · ",
         TabKind::SharedWorker => "Shared worker · ",
     };
-    let mut sub = view().flex_row().items_center().gap(px(sp::SM)).child(mono(format!("{kind}{}", r.url)).flex_shrink(1.0).min_w(px(0.0)).truncate().text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())));
+    let mut sub = view().flex_row().items_center().gap_1p5().child(mono(format!("{kind}{}", r.url)).flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(rgb(pal::FAINT.get())));
     if r.matches {
-        sub = sub.child(ui("matches").flex_none().text_size(px(font::CAP)).text_color(rgb(pal::ACCENT.get())));
+        sub = sub.child(ui("matches").flex_none().text_xs().text_color(rgb(pal::ACCENT.get())));
     }
     row_btn()
-        .gap(px(sp::MD))
+        .gap_2()
         .px(px(LIST_PAD_X))
         .py(px(ROW_PY))
         .bg(rgb(if r.ticked { pal::ACCENT_WASH.get() } else { pal::BG.get() }))
@@ -630,7 +630,7 @@ fn tab_row(w: Ws, name: &str, r: &Row) -> View {
             })
         })
         .child(checkbox(r.ticked, size::ICON, pal::ACCENT.get(), ic::CHECK))
-        .child(view().flex_1().min_w(px(0.0)).gap(px(sp::XXS)).child(ui(r.title.clone()).truncate().text_color(rgb(pal::FG.get()))).child(sub))
+        .child(view().flex_1().min_w(px(0.0)).gap_0p5().child(ui(r.title.clone()).truncate().text_color(rgb(pal::FG.get()))).child(sub))
 }
 
 /// Follow, pressed (or Enter in the URL Pattern field): what is picked goes to

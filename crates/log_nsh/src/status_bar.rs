@@ -18,7 +18,7 @@ pub fn status_bar(w: Ws) -> View {
         } else if start.get() {
             docks_bar(w)
                 .child(vsep())
-                .child(view().flex_row().items_center().gap(px(sp::SM)).ml(px(sp::SM)).child(dot(pal::GHOST.get(), size::DOT)).child(ui("No Log Space").text_size(px(font::MONO)).text_color(rgb(pal::MUTED.get()))))
+                .child(view().flex_row().items_center().gap_1p5().ml_1p5().child(dot(pal::GHOST.get(), size::DOT)).child(ui("No Log Space").text_xs().text_color(rgb(pal::MUTED.get()))))
                 // What the app says shows here too (a Log Space removed, with Undo; a file that could not open).
                 .child(spacer())
                 .child(toast_view(w))
@@ -30,7 +30,7 @@ pub fn status_bar(w: Ws) -> View {
 
 /// The status bar's own box: a `kit::small_bar` with a top line, on CHROME.
 fn bar() -> View {
-    small_bar(true).gap(px(sp::XS)).bg(rgb(pal::CHROME.get())).test_id("statusbar")
+    small_bar(true).gap_1().bg(rgb(pal::CHROME.get())).test_id("statusbar")
 }
 
 fn docks_bar(w: Ws) -> View {
@@ -71,19 +71,23 @@ fn log_status_bar(w: Ws) -> View {
     };
     let counts = move |error: bool| {
         row_btn()
-            .gap(px(sp::SM))
-            .px(px(sp::SM))
-            .py(px(sp::XXS))
-            .rounded(px(radius::MD))
+            .gap_1p5()
+            .px_1p5()
+            .py_0p5()
+            .rounded_md()
             .label(if error { "Errors — go to the next one" } else { "Warnings — go to the next one" })
             .on_press(move || {
                 let _ = crate::palette_ui::jump_marked(&crate::cmd_ctx::Ctx::shown(w), if error { crate::file::ERROR_MARK } else { crate::file::WARN_MARK }, true);
             })
             .test_id(if error { "errors" } else { "warnings" })
-            .child(view().w(px(size::DOT)).h(px(size::DOT)).rounded(px(if error { 1.0 } else { radius::FULL })).bg(rgb(if error { pal::ERROR.get() } else { pal::WARN_DOT.get() })))
+            .child({
+                // An error is a square-cornered mark, a warning a round dot.
+                let dot = view().w(px(size::DOT)).h(px(size::DOT)).bg(rgb(if error { pal::ERROR.get() } else { pal::WARN_DOT.get() }));
+                if error { dot.rounded_xs() } else { dot.rounded_full() }
+            })
             .child(
                 ui(move || SharedString::from(crate::grid::level_totals(w).map_or("–".to_string(), |c| fmt_count(if error { c[0] } else { c[1] }))))
-                    .text_size(px(font::MONO))
+                    .text_xs()
                     .text_color(rgb(pal::FG2.get())),
             )
     };
@@ -99,21 +103,21 @@ fn log_status_bar(w: Ws) -> View {
         // and must not push it (ticket 14, row 3).
         .child(crate::right_dock::filter_chip(w))
         // A Live Log Space says how it reads (Live · prod-2, Paused, Reconnecting).
-        .child(dynamic(move || if live.get() { crate::live::ui::status_chips(w) } else { view().flex_row().items_center().gap(px(sp::SM)).ml(px(sp::SM)).child(dot(pal::GHOST.get(), size::DOT)).child(
+        .child(dynamic(move || if live.get() { crate::live::ui::status_chips(w) } else { view().flex_row().items_center().gap_1p5().ml_1p5().child(dot(pal::GHOST.get(), size::DOT)).child(
             ui(move || {
                 SharedString::from(file.with(|f| match f {
                     Some(f) => format!("Static · {}", plural(f.space.files.len(), "file")),
                     None => "No Log Space".to_string(),
                 }))
             })
-            .text_size(px(font::MONO))
+            .text_xs()
             .text_color(rgb(pal::FG2.get())),
         ) }))
         .child(spacer())
         .child(toast_view(w))
         // Where the selection is among the Matches of Search.
         .child(when(move || crate::search::position(w).is_some(), move || {
-            mono(move || SharedString::from(crate::search::position(w).unwrap_or_default())).mr(px(sp::XL)).text_size(px(font::SM)).text_color(rgb(pal::ACCENT.get())).test_id("match-pos")
+            mono(move || SharedString::from(crate::search::position(w).unwrap_or_default())).mr_3().text_xs().text_color(rgb(pal::ACCENT.get())).test_id("match-pos")
         }))
         // The line info is right-aligned in a box of at least `INFO_MIN_W`, so
         // what is left of it (the match position, the toast) stays put as the
@@ -128,21 +132,21 @@ fn log_status_bar(w: Ws) -> View {
                     (None, None) => format!("{} lines", spaced(line_count())),
                 })
             })
-            .text_size(px(font::SM))
+            .text_xs()
             .text_color(rgb(pal::MUTED.get()))
             .test_id("info"),
         ))
         // The Log Format of the shown space, like a language picker: opens a menu of formats, with Log Format settings… at its end.
         .child(
             pressable()
-                .ml(px(sp::XL))
-                .px(px(sp::MD))
-                .py(px(sp::XXS))
-                .rounded(px(radius::MD))
+                .ml_3()
+                .px_2()
+                .py_0p5()
+                .rounded_md()
                 .label("The Log Format this Log Space reads with")
                 .test_id("log-format")
                 .on_press(move || crate::log_format_ui::choose_shown_format(w))
-                .child(ui(move || SharedString::from(crate::log_format_ui::space_format(w).unwrap_or_else(|| "Auto-detect".to_string()))).text_size(px(font::MONO)).text_color(rgb(pal::FG2.get()))),
+                .child(ui(move || SharedString::from(crate::log_format_ui::space_format(w).unwrap_or_else(|| "Auto-detect".to_string()))).text_xs().text_color(rgb(pal::FG2.get()))),
         )
         // Follow on a Live Log Space, after the Log Format, in a slot of its
         // own that is there on every tab (empty on a Static one or while
@@ -192,9 +196,9 @@ fn selection_delta(w: Ws) -> Signal<Option<(usize, Option<Span>)>> {
     sel
 }
 
-/// The advance of one cell of the line info's text (`font::SM` monospace),
-/// scaled from the 12 pt cell of `font::MONO_CHAR_W`.
-const INFO_CHAR_W: f32 = font::SM * (font::MONO_CHAR_W / font::MONO);
+/// The advance of one cell of the line info's text (`text_xs()` monospace),
+/// `font::MONO_CHAR_W`.
+const INFO_CHAR_W: f32 = font::MONO_CHAR_W;
 /// The line info's least width: 24 cells, room for "999 999 of 9 999 999"
 /// and "12 345 lines · Δt 12.3 s". One of a kind.
 const INFO_MIN_W: f32 = 24.0 * INFO_CHAR_W;
@@ -217,8 +221,8 @@ fn toast_view(w: Ws) -> impl IntoElement {
     view()
         .flex_row()
         .items_center()
-        .gap(px(sp::MD))
-        .mr(px(sp::XL))
+        .gap_2()
+        .mr_3()
         // The note gives way first when the bar is tight, so the reserved
         // slots after it (line info, Follow) never push the buttons at the
         // right end under the right dock's footer.
@@ -226,27 +230,27 @@ fn toast_view(w: Ws) -> impl IntoElement {
         .flex_shrink(1.0)
         .overflow_hidden()
         .test_id("toast")
-        .child(ui(move || SharedString::from(toast.with(|t| t.as_ref().map(|t| t.text.clone()).unwrap_or_default()))).truncate().min_w(px(TOAST_TEXT_MIN_W)).flex_shrink(1.0).text_size(px(font::MONO)).text_color(rgb(pal::FG2.get())))
+        .child(ui(move || SharedString::from(toast.with(|t| t.as_ref().map(|t| t.text.clone()).unwrap_or_default()))).truncate().min_w(px(TOAST_TEXT_MIN_W)).flex_shrink(1.0).text_xs().text_color(rgb(pal::FG2.get())))
         .child(when(move || matches!(button(), Some(ToastButton::Undo | ToastButton::UndoAnd(_))), move || {
             pressable()
-                .px(px(sp::SM))
+                .px_1p5()
                 .py(px(1.0))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .test_id("undo")
                 .on_press(undo)
                 .flex_row()
-                .gap(px(sp::SM))
-                .child(ui("Undo").text_size(px(font::MONO)).text_color(rgb(pal::ACCENT.get())).font_weight(font::weight::semibold()))
-                .child(ui(key_label("mod+z")).text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())))
+                .gap_1p5()
+                .child(ui("Undo").text_xs().text_color(rgb(pal::ACCENT.get())).font_weight(FontWeight::SEMIBOLD))
+                .child(ui(key_label("mod+z")).text_xs().text_color(rgb(pal::FAINT.get())))
         }))
         .child(when(move || matches!(button(), Some(ToastButton::Act(_) | ToastButton::UndoAnd(_))), move || {
             pressable()
-                .px(px(sp::SM))
+                .px_1p5()
                 .py(px(1.0))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .test_id("toast-action")
                 .on_press(move || w.toast_act())
-                .child(ui(move || SharedString::from(match button() { Some(ToastButton::Act(a) | ToastButton::UndoAnd(a)) => a.label(), _ => "" })).text_size(px(font::MONO)).text_color(rgb(pal::ACCENT.get())).font_weight(font::weight::semibold()))
+                .child(ui(move || SharedString::from(match button() { Some(ToastButton::Act(a) | ToastButton::UndoAnd(a)) => a.label(), _ => "" })).text_xs().text_color(rgb(pal::ACCENT.get())).font_weight(FontWeight::SEMIBOLD))
         }))
 })
 }

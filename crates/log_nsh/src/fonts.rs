@@ -7,7 +7,7 @@
 //! (`assets/fonts/OFL.txt`). Mono comes from google/fonts `ofl/ibmplexmono`,
 //! Sans from Google Fonts' IBM Plex Sans download (`static/`). Only the
 //! weights the UI sets are here: regular, medium, semibold and bold
-//! (`kit::font::weight`).
+//! (`FontWeight`).
 
 use nsh_core::prelude::register_font;
 

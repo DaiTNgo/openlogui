@@ -24,7 +24,7 @@ use std::rc::Rc;
 /// The width of the Process id field: a pid has at most ten digits.
 const PID_W: f32 = 96.0; // token-ok: ten digits and the padding of a field
 /// The width of the label of a row of this part ("Extra arguments").
-const LABEL_W: f32 = 118.0; // token-ok: the longest label of the part at font::MONO
+const LABEL_W: f32 = 118.0; // token-ok: the longest label of the part at text_xs
 
 // ----- the state -------------------------------------------------------------
 
@@ -237,13 +237,13 @@ fn text_field(value: Signal<String>, label: &'static str, hint: &'static str, id
     input()
         .flex_1()
         .h(px(size::SMALL_BAR_H))
-        .px(px(sp::MD))
-        .rounded(px(radius::MD))
+        .px_2()
+        .rounded_md()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::BG.get()))
         .font_family(crate::kit::mono_family())
-        .text_size(px(font::MD))
+        .text_xs()
         .placeholder(hint)
         .label(label)
         .value(value)
@@ -260,7 +260,7 @@ fn arow(label: &'static str, control: impl IntoElement) -> View {
         .flex_row()
         .items_start()
         .min_h(px(size::SMALL_BAR_H))
-        .child(ui(label).w(px(LABEL_W)).flex_none().h(px(size::SMALL_BAR_H)).text_size(px(font::MONO)).text_color(rgb(pal::MUTED.get())))
+        .child(ui(label).w(px(LABEL_W)).flex_none().h(px(size::SMALL_BAR_H)).text_xs().text_color(rgb(pal::MUTED.get())))
         .child(view().flex_1().min_w(px(0.0)).child(control))
 }
 
@@ -269,9 +269,9 @@ fn messages(items: Vec<String>, color: u32, id: &str) -> View {
     if items.is_empty() {
         return view();
     }
-    let mut col = view().gap(px(sp::XXS)).test_id(id);
+    let mut col = view().gap_0p5().test_id(id);
     for m in items {
-        col = col.child(text(m).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(color)));
+        col = col.child(text(m).font_family(SANS).text_xs().text_color(rgb(color)));
     }
     col
 }
@@ -297,9 +297,9 @@ pub fn part(adv: AdvState, id: &str, reads: Reads, runs: impl Fn(&LogcatAdvanced
         let folded = if open { String::new() } else { adv.get().summary().replace('\n', " · ") };
         let ch = ch.clone();
         row_btn()
-            .gap(px(sp::XS))
-            .px(px(sp::SM))
-            .py(px(sp::XS))
+            .gap_1()
+            .px_1p5()
+            .py_1()
             .label("Advanced…")
             .test_id(&format!("{hid}-toggle"))
             .on_press(move || {
@@ -307,8 +307,8 @@ pub fn part(adv: AdvState, id: &str, reads: Reads, runs: impl Fn(&LogcatAdvanced
                 ch();
             })
             .child(icon(if open { ic::CHEV_DOWN } else { ic::CHEV_RIGHT }, size::ICON_SM).text_color(rgb(pal::MUTED.get())))
-            .child(ui("Advanced…").text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())))
-            .child(mono(folded).flex_1().min_w(px(0.0)).truncate().text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())))
+            .child(ui("Advanced…").text_xs().text_color(rgb(pal::MUTED.get())))
+            .child(mono(folded).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(rgb(pal::FAINT.get())))
     });
     let rid = id.clone();
     let rest = dynamic(move || {
@@ -318,7 +318,7 @@ pub fn part(adv: AdvState, id: &str, reads: Reads, runs: impl Fn(&LogcatAdvanced
         let (reads, runs, changed, id) = (reads.clone(), runs.clone(), changed.clone(), rid.clone());
         untracked(|| body(adv, id, reads, runs, changed))
     });
-    view().gap(px(sp::XS)).test_id(&id).child(head).child(rest)
+    view().gap_1().test_id(&id).child(head).child(rest)
 }
 
 /// The unfolded fields. Made once per unfolding: a field keeps its text in
@@ -333,11 +333,11 @@ fn body(adv: AdvState, id: Rc<str>, reads: Reads, runs: Rc<dyn Fn(&LogcatAdvance
     let (rf, rp) = (id.clone(), id.clone());
     let refused_filter = dynamic(move || messages(refused_lines(&adv.get()).0, pal::ERROR.get(), &format!("{rf}-filter-refused")));
     let pid_error = dynamic(move || messages(parse_pid(&adv.pid.get()).err().into_iter().collect(), pal::ERROR.get(), &format!("{rp}-pid-error")));
-    let device = view().gap(px(sp::XS)).child(specs).child(refused_filter).child(view().flex_row().gap(px(sp::SM)).child(pid).child(regex)).child(pid_error);
+    let device = view().gap_1().child(specs).child(refused_filter).child(view().flex_row().gap_1p5().child(pid).child(regex)).child(pid_error);
 
     // Time: ms, µs, ns, since boot. A word the Device's Android lacks is greyed.
     let times: [(LogcatTime, &'static str, &'static str); 4] = [(LogcatTime::Ms, "ms", "ms"), (LogcatTime::Us, "µs", "us"), (LogcatTime::Ns, "ns", "ns"), (LogcatTime::SinceBoot, "since boot", "boot")];
-    let mut time_row = view().flex_row().flex_wrap().gap(px(sp::XS)).test_id(&format!("{id}-time"));
+    let mut time_row = view().flex_row().flex_wrap().gap_1().test_id(&format!("{id}-time"));
     for (t, label, key) in times {
         let why = unsupported(&reads, LogcatAdvanced { time: t, ..Default::default() });
         let cid = format!("{id}-time-{key}");
@@ -354,7 +354,7 @@ fn body(adv: AdvState, id: Rc<str>, reads: Reads, runs: Rc<dyn Fn(&LogcatAdvance
     }
 
     // Line layout: threadtime, time, brief, process, tag, thread, raw, long.
-    let mut layout_row = view().flex_row().flex_wrap().gap(px(sp::XS)).test_id(&format!("{id}-layout"));
+    let mut layout_row = view().flex_row().flex_wrap().gap_1().test_id(&format!("{id}-layout"));
     for l in LogcatLayout::ALL {
         let cid = format!("{id}-layout-{}", l.word());
         let ch = changed.clone();
@@ -372,7 +372,7 @@ fn body(adv: AdvState, id: Rc<str>, reads: Reads, runs: Rc<dyn Fn(&LogcatAdvance
     // Extra arguments.
     let re = id.clone();
     let refused_extra = dynamic(move || messages(refused_lines(&adv.get()).1, pal::ERROR.get(), &format!("{re}-extra-refused")));
-    let extra = view().gap(px(sp::XS)).child(view().flex_row().child(text_field(adv.extra, "Extra arguments", "other logcat options", &format!("{id}-extra"), changed.clone()))).child(refused_extra);
+    let extra = view().gap_1().child(view().flex_row().child(text_field(adv.extra, "Extra arguments", "other logcat options", &format!("{id}-extra"), changed.clone()))).child(refused_extra);
 
     // What was chosen that the Device's Android lacks, and the command.
     let (r, ru, rr) = (reads.clone(), id.clone(), id.clone());
@@ -392,12 +392,12 @@ fn body(adv: AdvState, id: Rc<str>, reads: Reads, runs: Rc<dyn Fn(&LogcatAdvance
     });
     let runs_row = dynamic(move || {
         let a = adv.get();
-        view().child(text(runs(&a)).font_family(crate::kit::mono_family()).text_size(px(font::MONO)).text_color(rgb(pal::FG2.get())).test_id(&format!("{rr}-runs")))
+        view().child(text(runs(&a)).font_family(crate::kit::mono_family()).text_xs().text_color(rgb(pal::FG2.get())).test_id(&format!("{rr}-runs")))
     });
 
     view()
-        .gap(px(sp::SM))
-        .pb(px(sp::XS))
+        .gap_1p5()
+        .pb_1()
         .child(arow("Filter on device", device))
         .child(arow("Time", time_row))
         .child(arow("Line layout", layout_row))

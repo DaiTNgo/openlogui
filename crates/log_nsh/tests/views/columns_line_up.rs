@@ -161,7 +161,7 @@ fn is_cut(app: &Headless, id: &str) -> bool {
     let nodes = app.screen().layout_nodes();
     let node = nodes.iter().find(|n| n.test_id.as_deref() == Some(id)).unwrap_or_else(|| panic!("{id} is not shown"));
     let t = node.text.as_ref().unwrap_or_else(|| panic!("{id} is a text"));
-    // Plex Mono: 7.3 pt a character at 12 pt (`font::MONO_CHAR_W`); these values are ASCII.
+    // Plex Mono: 7.3 pt a character at 12 pt (`font::MONO_ADVANCE`); these values are ASCII.
     let wanted = t.text.text.chars().count() as f32 * 7.3;
     t.text.max_lines == 1 && matches!(t.text.ellipsize, EllipsizeMode::Tail) && wanted > t.content.size.width.0 + 1.0
 }

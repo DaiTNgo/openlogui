@@ -370,7 +370,7 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
         .w(px(BOX_W))
         .h(px(BOX_H))
         .pointer_events(PointerEvents::None)
-        .rounded(px(crate::kit::radius::MD))
+        .rounded_md()
         .overflow_hidden()
         .bg(rgb(ground))
         .border_1()
@@ -393,13 +393,13 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
                     Some(t) => view()
                         .flex_row()
                         .items_center()
-                        .gap(px(crate::kit::sp::XS))
+                        .gap_1()
                         .child(view().w(px(6.0)).h(px(6.0)).rounded(px(3.0)).bg(rgb(pal::ERROR.get())).test_id("ruler-lens-error-dot"))
-                        .child(crate::kit::ui(t.clone()).text_size(px(crate::kit::font::XS)).text_color(rgb(pal::FG.get())))
+                        .child(crate::kit::ui(t.clone()).text_xs().text_color(rgb(pal::FG.get())))
                         .test_id("ruler-lens-error"),
                     None => view(),
                 })
-                .child(crate::kit::ui(s.label.clone()).text_size(px(crate::kit::font::XS)).text_color(rgb(pal::FG2.get())))
+                .child(crate::kit::ui(s.label.clone()).text_xs().text_color(rgb(pal::FG2.get())))
                 .test_id("ruler-lens-label"),
         )
 }

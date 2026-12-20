@@ -269,16 +269,16 @@ pub(crate) fn guide(pane: Pane) -> impl IntoElement {
     when(move || s.resize.with(|r| r.as_ref().is_some_and(|r| r.pane == pane)), move || {
         let label = view()
             .absolute()
-            .left(px(sp::SM))
+            .left_1p5()
             .top(px(size::COL_HEADER_H + sp::SM))
             .h(px(size::BADGE_H))
-            .px(px(sp::SM))
+            .px_1p5()
             .flex_row()
             .items_center()
-            .rounded(px(radius::MD))
+            .rounded_md()
             .bg(rgb(pal::BG.get()))
             .test_id(&format!("{id}-label"))
-            .child(ui(move || SharedString::from(format!("{} px", s.guide_w.get().round() as i64))).text_size(px(font::XS)).text_color(rgb(pal::ACCENT.get())));
+            .child(ui(move || SharedString::from(format!("{} px", s.guide_w.get().round() as i64))).text_xs().text_color(rgb(pal::ACCENT.get())));
         view()
             .absolute()
             .top(px(0.0))

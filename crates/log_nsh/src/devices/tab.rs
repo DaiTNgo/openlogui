@@ -108,17 +108,17 @@ pub fn center(w: Ws, name: String) -> View {
 }
 
 fn note_view(t: String) -> View {
-    view().flex_1().p(px(sp::SECTION)).child(text(t).font_family(SANS).text_size(px(font::LG)).text_color(rgb(pal::MUTED.get())))
+    view().flex_1().p_6().child(text(t).font_family(SANS).text_sm().text_color(rgb(pal::MUTED.get())))
 }
 
 pub(crate) fn button(label: impl Into<SharedString>, id: &str, primary: bool, go: impl Fn() + 'static) -> View {
     view()
         .h(px(size::ROW_H))
-        .px(px(sp::XL))
+        .px_3()
         .flex_row()
         .items_center()
         .justify_center()
-        .rounded(px(radius::MD))
+        .rounded_md()
         .border_1()
         .border_color(rgb(if primary { pal::ACCENT.get() } else { pal::LINE.get() }))
         .bg(rgb(if primary { pal::ACCENT.get() } else { pal::BG.get() }))
@@ -126,11 +126,11 @@ pub(crate) fn button(label: impl Into<SharedString>, id: &str, primary: bool, go
         .hover(move |s| s.bg(rgb(if primary { pal::ACCENT_HOVER.get() } else { pal::HOVER.get() })))
         .test_id(id)
         .on_press(go)
-        .child(ui(label.into()).text_color(rgb(if primary { pal::BG.get() } else { pal::FG2.get() })).font_weight(font::weight::medium()))
+        .child(ui(label.into()).text_color(rgb(if primary { pal::BG.get() } else { pal::FG2.get() })).font_weight(FontWeight::MEDIUM))
 }
 
 pub(super) fn card() -> View {
-    view().w(px(CARD_W)).max_w(percentage(0.9)).p(px(CARD_PAD)).gap(px(sp::LG)).rounded(px(radius::XL)).border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get()))
+    view().w(px(CARD_W)).max_w(percentage(0.9)).p(px(CARD_PAD)).gap_2p5().rounded_lg().border_1().border_color(rgb(pal::LINE.get())).bg(rgb(pal::BG.get()))
 }
 
 pub(super) fn centered(c: View) -> View {
@@ -142,7 +142,7 @@ fn off(w: Ws, name: String) -> View {
     let n = name.clone();
     let mut c = card().child(ui(format!("Not connected. Files show once {name} is connected.")).text_color(rgb(pal::FG2.get())));
     if !error.is_empty() {
-        c = c.child(text(format!("Last try: {error}")).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(pal::ERROR.get())).test_id("dev-error"));
+        c = c.child(text(format!("Last try: {error}")).font_family(SANS).text_xs().text_color(rgb(pal::ERROR.get())).test_id("dev-error"));
     }
     centered(c.child(view().flex_row().child(button("Connect", "dev-connect", true, move || super::connect(w, &n)))))
 }
@@ -159,16 +159,16 @@ pub(crate) fn sign_in(w: Ws, name: String) -> View {
     let steps_of = computed(move || devs.rt.with(|m| m.get(&n).map(|r| (r.steps.clone(), r.ask.is_none() && r.host_key.is_none()))).unwrap_or_default());
     let steps = dynamic(move || {
         let (list, idle) = steps_of.get();
-        let mut v = view().gap(px(sp::SM)).test_id("dev-steps");
+        let mut v = view().gap_1p5().test_id("dev-steps");
         let count = list.len();
         for (i, s) in list.into_iter().enumerate() {
             let last = i + 1 == count && idle;
             v = v.child(
                 view()
                     .flex_row()
-                    .gap(px(sp::MD))
-                    .child(text(if last { "…" } else { "✓" }).font_family(SANS).text_size(px(font::MONO)).text_color(rgb(if last { pal::FG.get() } else { pal::OK_TEXT.get() })))
-                    .child(ui(s).text_size(px(font::MONO)).text_color(rgb(pal::FG.get()))),
+                    .gap_2()
+                    .child(text(if last { "…" } else { "✓" }).font_family(SANS).text_xs().text_color(rgb(if last { pal::FG.get() } else { pal::OK_TEXT.get() })))
+                    .child(ui(s).text_xs().text_color(rgb(pal::FG.get()))),
             );
         }
         v
@@ -182,11 +182,11 @@ pub(crate) fn sign_in(w: Ws, name: String) -> View {
         if let Some(fp) = host_key {
             let (a, b) = (n.clone(), n.clone());
             return view()
-                .gap(px(sp::SM))
+                .gap_1p5()
                 .test_id("dev-host-key")
                 .child(ui(format!("First time on {n2}: is this its key?")).text_color(rgb(pal::FG.get())))
-                .child(mono(fp).text_size(px(font::SM)).text_color(rgb(pal::MUTED.get())))
-                .child(view().flex_row().gap(px(sp::MD)).child(button("Trust", "dev-trust", true, move || super::trust(w, &a, true))).child(button("Don’t trust", "dev-distrust", false, move || super::trust(w, &b, false))));
+                .child(mono(fp).text_xs().text_color(rgb(pal::MUTED.get())))
+                .child(view().flex_row().gap_2().child(button("Trust", "dev-trust", true, move || super::trust(w, &a, true))).child(button("Don’t trust", "dev-distrust", false, move || super::trust(w, &b, false))));
         }
         let Some(q) = ask else { return view() };
         let answer = devs.rt.with_untracked(|m| m.get(&n).map(|r| r.answer.clone()).unwrap_or_default());
@@ -204,24 +204,24 @@ pub(crate) fn sign_in(w: Ws, name: String) -> View {
         let field = element_ref();
         set_timeout(std::time::Duration::from_millis(30), move || field.focus());
         view()
-            .gap(px(sp::SM))
+            .gap_1p5()
             .test_id("dev-ask")
-            .child(ui(format!("{p0} (asked by {n2})")).text_size(px(font::MONO)).font_weight(font::weight::semibold()).text_color(rgb(pal::FG.get())))
-            .child(ui(q.title).text_size(px(font::SM)).text_color(rgb(pal::HINT.get())))
+            .child(ui(format!("{p0} (asked by {n2})")).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
+            .child(ui(q.title).text_xs().text_color(rgb(pal::HINT.get())))
             .child(
                 view()
                     .flex_row()
-                    .gap(px(sp::MD))
+                    .gap_2()
                     .child(
                         input()
                             .flex_1()
                             .h(px(size::ROW_H))
-                            .px(px(sp::MD))
-                            .rounded(px(radius::MD))
+                            .px_2()
+                            .rounded_md()
                             .border_1()
                             .border_color(rgb(pal::ACCENT_BORDER.get()))
                             .font_family(crate::kit::mono_family())
-                            .text_size(px(font::MONO))
+                            .text_xs()
                             .masked(!shown)
                             .placeholder(if shown { "6 digits" } else { "" })
                             .label(p0.clone())
@@ -233,9 +233,9 @@ pub(crate) fn sign_in(w: Ws, name: String) -> View {
                     )
                     .child(button("Continue", "dev-answer-go", true, go2)),
             )
-            .child(text("Answers are never stored.").font_family(SANS).text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())))
+            .child(text("Answers are never stored.").font_family(SANS).text_xs().text_color(rgb(pal::FAINT.get())))
     });
-    view().gap(px(sp::LG)).child(steps).child(ask)
+    view().gap_2p5().child(steps).child(ask)
 }
 
 /// What to read from a Device with no Shell and no Device Files: the port
@@ -253,8 +253,8 @@ fn reads(w: Ws, name: String) -> View {
     centered(
         card()
             .test_id("dev-reads")
-            .child(ui(format!("{name} · {}", kind.label())).font_weight(font::weight::semibold()).text_color(rgb(pal::FG.get())))
-            .child(text("What to read is chosen here: the tab has no Shell and no Files.").font_family(SANS).text_size(px(font::MD)).text_color(rgb(pal::FG2.get())))
+            .child(ui(format!("{name} · {}", kind.label())).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
+            .child(text("What to read is chosen here: the tab has no Shell and no Files.").font_family(SANS).text_xs().text_color(rgb(pal::FG2.get())))
             .child(view().flex_row().child(button("Settings", "dev-open-settings", false, move || w.dev.update(&n, |rt| rt.view = DView::Settings)))),
     )
 }
@@ -272,8 +272,8 @@ fn unsupported(w: Ws, name: String) -> View {
     centered(
         card()
             .test_id("dev-unsupported")
-            .child(ui(format!("{name} · {}", kind.label())).font_weight(font::weight::semibold()).text_color(rgb(pal::FG.get())))
-            .child(text(format!("{what} is not built yet. This Device is saved: its Settings can be edited.")).font_family(SANS).text_size(px(font::MD)).text_color(rgb(pal::FG2.get())))
+            .child(ui(format!("{name} · {}", kind.label())).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())))
+            .child(text(format!("{what} is not built yet. This Device is saved: its Settings can be edited.")).font_family(SANS).text_xs().text_color(rgb(pal::FG2.get())))
             .child(view().flex_row().child(button("Settings", "dev-open-settings", false, move || w.dev.update(&n, |rt| rt.view = DView::Settings)))),
     )
 }
@@ -305,17 +305,17 @@ fn shell(w: Ws, name: String) -> View {
                 .flex_none()
                 .flex_row()
                 .items_center()
-                .gap(px(sp::LG))
-                .mx(px(sp::XL2))
-                .my(px(sp::MD))
-                .px(px(sp::XL))
-                .py(px(sp::MD))
-                .rounded(px(radius::MD))
+                .gap_2p5()
+                .mx_3p5()
+                .my_2()
+                .px_3()
+                .py_2()
+                .rounded_md()
                 .bg(rgb(pal::WARN_SOFT.get()))
                 .border_1()
                 .border_color(rgb(pal::WARN_EDGE.get()))
                 .test_id("dev-lost")
-                .child(ui(what).flex_1().truncate().text_size(px(font::MONO)).text_color(rgb(pal::WARN_TEXT.get())))
+                .child(ui(what).flex_1().truncate().text_xs().text_color(rgb(pal::WARN_TEXT.get())))
                 .child(button("Retry now", "dev-retry", false, move || super::connect(w, &n2)))
         }
     });
@@ -326,7 +326,7 @@ fn shell(w: Ws, name: String) -> View {
     let cursor = nsh_core::element::Style::from(nsh_core::element::StyleRefinement::default().bg(rgba((pal::FG.get() << 8) | 0x99)));
     let term = Terminal::element(TerminalProps {
         font_family: Some(SharedString::from(MONO)).into(),
-        font_size: Points(font::MD).into(),
+        font_size: Points(font::TEXT_XS).into(),
         cursor_style: cursor.into(),
         ..Default::default()
     })
@@ -345,7 +345,7 @@ fn shell(w: Ws, name: String) -> View {
             let item = |label: &'static str, id: &'static str, go: Box<dyn Fn()>| {
                 row_btn()
                     .h(px(size::SMALL_BAR_H))
-                    .px(px(sp::XL))
+                    .px_3()
                     .test_id(id)
                     .on_press(move || go())
                     .child(ui(label).text_color(rgb(pal::FG.get())))
@@ -364,8 +364,8 @@ fn shell(w: Ws, name: String) -> View {
                         .left(px(x))
                         .top(px(y))
                         .w(px(MENU_W))
-                        .py(px(sp::XS))
-                        .rounded(px(radius::LG))
+                        .py_1()
+                        .rounded_lg()
                         .border_1()
                         .border_color(rgb(pal::LINE.get()))
                         .bg(rgb(pal::BG.get()))
@@ -397,8 +397,8 @@ fn shell(w: Ws, name: String) -> View {
                 .flex_1()
                 .min_h(px(0.0))
                 .relative()
-                .px(px(sp::LG))
-                .py(px(sp::SM))
+                .px_2p5()
+                .py_1p5()
                 .label("Shell — right-click: Copy all, Clear, New Shell")
                 .test_id("dev-shell")
                 .on_context_menu(move |e: &ContextMenuEvent| {
@@ -455,11 +455,11 @@ pub fn status_bar(w: Ws, name: String) -> View {
         view()
             .flex_row()
             .items_center()
-            .gap(px(sp::MD))
+            .gap_2()
             .min_w(px(0.0))
             .child(dot(dot_color(conn), STATE_DOT))
-            .child(ui(t).min_w(px(STATE_W)).flex_none().text_size(px(font::MONO)).text_color(rgb(c)).test_id("dev-state"))
-            .child(mono(address_with_phone(&d, conn)).text_size(px(font::SM)).truncate().text_color(rgb(pal::FAINT.get())).label("Address and user of this Device").test_id("dev-addr"))
+            .child(ui(t).min_w(px(STATE_W)).flex_none().text_xs().text_color(rgb(c)).test_id("dev-state"))
+            .child(mono(address_with_phone(&d, conn)).text_xs().truncate().text_color(rgb(pal::FAINT.get())).label("Address and user of this Device").test_id("dev-addr"))
     });
     let n = name.clone();
     let shape = computed(move || devs.rt_with(&n, |rt| (rt.view, rt.running(), rt.dock, rt.panel)));
@@ -468,9 +468,9 @@ pub fn status_bar(w: Ws, name: String) -> View {
         let Some(d) = devs.get(&n) else { return view() };
         let (vw, running, dock_on, panel) = shape.get();
         let settings = vw == DView::Settings;
-        let mut v = view().flex_row().items_center().gap(px(sp::SM));
+        let mut v = view().flex_row().items_center().gap_1p5();
         if settings {
-            v = v.child(ui("Changes apply on the next connect").text_size(px(font::MONO)).text_color(rgb(pal::FAINT.get())).mr(px(sp::SM)));
+            v = v.child(ui("Changes apply on the next connect").text_xs().text_color(rgb(pal::FAINT.get())).mr_1p5());
         }
         // Uploads do not take over the dock: this chip says they run, and opens Transfers.
         let transfers_shown = dock_on && panel == DPanel::Transfers && !settings && d.supported() && d.kind.has_files();
@@ -478,10 +478,10 @@ pub fn status_bar(w: Ws, name: String) -> View {
             let n2 = n.clone();
             v = v.child(
                 row_btn()
-                    .gap(px(sp::SM))
-                    .px(px(sp::MD))
-                    .py(px(sp::XXS))
-                    .rounded(px(radius::MD))
+                    .gap_1p5()
+                    .px_2()
+                    .py_0p5()
+                    .rounded_md()
                     .label("Show Transfers")
                     .test_id("dev-xchip")
                     .on_press(move || {
@@ -491,7 +491,7 @@ pub fn status_bar(w: Ws, name: String) -> View {
                             rt.view = DView::Shell;
                         })
                     })
-                    .child(ui(format!("↑↓ {}", plural(running, "transfer"))).text_size(px(font::MONO)).text_color(rgb(pal::ACCENT.get()))),
+                    .child(ui(format!("↑↓ {}", plural(running, "transfer"))).text_xs().text_color(rgb(pal::ACCENT.get()))),
             );
         }
         let n3 = n.clone();
@@ -524,8 +524,8 @@ pub fn status_bar(w: Ws, name: String) -> View {
         .flex_none()
         .flex_row()
         .items_center()
-        .gap(px(sp::XS))
-        .px(px(sp::MD))
+        .gap_1()
+        .px_2()
         .bg(rgb(pal::CHROME.get()))
         .border_t(px(1.0))
         .border_color(rgb(pal::LINE.get()))
@@ -535,6 +535,6 @@ pub fn status_bar(w: Ws, name: String) -> View {
         .child(dock(LeftPanel::Commands, ic::COMMANDS, "Commands", "dock-commands"))
         .child(vsep())
         .child(view().flex_1().min_w(px(0.0)).flex_row().items_center().child(state))
-        .child(when(move || toast.with(|t| t.is_some()), move || ui(move || SharedString::from(toast.with(|t| t.as_ref().map(|t| t.text.clone()).unwrap_or_default()))).text_size(px(font::MONO)).text_color(rgb(pal::FG2.get())).mr(px(sp::LG)).test_id("toast")))
+        .child(when(move || toast.with(|t| t.is_some()), move || ui(move || SharedString::from(toast.with(|t| t.as_ref().map(|t| t.text.clone()).unwrap_or_default()))).text_xs().text_color(rgb(pal::FG2.get())).mr_2p5().test_id("toast")))
         .child(right)
 }

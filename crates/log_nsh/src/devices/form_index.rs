@@ -179,8 +179,8 @@ impl Nav {
         view()
             .flex_none()
             .w(px(INDEX_W))
-            .px(px(sp::MD))
-            .py(px(sp::LG))
+            .px_2()
+            .py_2p5()
             .border_r(px(1.0))
             .border_color(rgb(pal::LINE.get()))
             .test_id(prefix)
@@ -188,7 +188,7 @@ impl Nav {
                 let _ = nav.0.built.get();
                 let Some(kind) = kind.get() else { return view() };
                 let listed = Rc::new(nav.listed(kind));
-                let mut col = view().gap(px(sp::XXS)).role(AccessibilityRole::Tablist).label("Sections");
+                let mut col = view().gap_0p5().role(AccessibilityRole::Tablist).label("Sections");
                 for pos in 0..listed.len() {
                     col = col.child(item(&nav, &listed, pos, prefix));
                 }
@@ -207,11 +207,11 @@ fn item(nav: &Nav, listed: &Rc<Vec<Entry>>, pos: usize, prefix: &str) -> View {
     let (on_row, on_state, on_text) = (on.clone(), on.clone(), on);
     let go = nav.clone();
     list_row_on(move || on_row())
-        .rounded(px(radius::MD))
+        .rounded_md()
         .role(AccessibilityRole::Tab)
         .label(label)
         .accessibility_state(move || AccessibilityState { selected: on_state(), ..AccessibilityState::default() })
         .test_id(&format!("{prefix}-{}", label.to_lowercase().replace(' ', "-")))
         .on_press(move || go.go(title))
-        .child(ui(label).text_size(px(font::MD)).text_color(move || rgb(if on_text() { pal::ACCENT.get() } else { pal::MUTED.get() })))
+        .child(ui(label).text_xs().text_color(move || rgb(if on_text() { pal::ACCENT.get() } else { pal::MUTED.get() })))
 }

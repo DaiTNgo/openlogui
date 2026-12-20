@@ -34,8 +34,8 @@ pub fn top_buttons(w: Ws) -> View {
         .flex_none()
         .flex_row()
         .items_center()
-        .gap(px(sp::XS))
-        .ml(px(sp::LG))
+        .gap_1()
+        .ml_2p5()
         .w(move || {
             // A Terminal Log Space has its own button, in Sources' room; Sources gets room again when it follows files.
             let terminal = super::terminal_ui::is_here(w);
@@ -50,7 +50,7 @@ pub fn top_buttons(w: Ws) -> View {
             view()
                 .flex_row()
                 .items_center()
-                .gap(px(sp::XXS))
+                .gap_0p5()
                 .child(icon_btn(
                     if paused { PLAY } else { PAUSE },
                     if paused {
@@ -101,10 +101,10 @@ fn strip(text_: String, glyph: &'static str, amber: bool, id: &str, acts: Vec<Vi
         .flex_none()
         .flex_row()
         .items_center()
-        .gap(px(sp::MD))
+        .gap_2()
         .min_h(px(size::SMALL_BAR_H))
-        .px(px(sp::XL))
-        .py(px(sp::TINY))
+        .px_3()
+        .py_1()
         .bg(rgb(bg))
         .border_t(px(1.0))
         .border_b(px(1.0))
@@ -116,7 +116,7 @@ fn strip(text_: String, glyph: &'static str, amber: bool, id: &str, acts: Vec<Vi
                 .flex_1()
                 .min_w(px(0.0))
                 .font_family(SANS)
-                .text_size(px(font::MONO))
+                .text_xs()
                 .text_color(rgb(fg))
                 .truncate(),
         );
@@ -132,7 +132,7 @@ fn act(label: impl Into<SharedString>, id: &str, primary: bool, go: impl Fn() + 
         .px(px(ACT_PAD_X))
         .flex_row()
         .items_center()
-        .rounded(px(radius::MD))
+        .rounded_md()
         .border_1()
         .border_color(rgb(if primary {
             pal::ACCENT.get()
@@ -149,7 +149,7 @@ fn act(label: impl Into<SharedString>, id: &str, primary: bool, go: impl Fn() + 
         .on_press(go)
         .child(
             ui(label.into())
-                .text_size(px(font::MONO))
+                .text_xs()
                 .text_color(rgb(if primary {
                     pal::BG.get()
                 } else {
@@ -166,7 +166,7 @@ fn load_more_button(w: Ws, info: &Info) -> View {
     let full = info.limits.full;
     view()
         .flex_row()
-        .gap(px(sp::SM))
+        .gap_1p5()
         .child(act(
             format!("Load more ({})", grouped(step)),
             "live-load-more",
@@ -390,8 +390,8 @@ pub fn status_chips(w: Ws) -> View {
     view()
         .flex_row()
         .items_center()
-        .gap(px(sp::MD))
-        .ml(px(sp::SM))
+        .gap_2()
+        .ml_1p5()
         .child(dynamic(move || {
             let Some((text_, color)) = state.get() else {
                 return view();
@@ -399,11 +399,11 @@ pub fn status_chips(w: Ws) -> View {
             view()
                 .flex_row()
                 .items_center()
-                .gap(px(sp::MD))
+                .gap_2()
                 .child(dot(color, 7.0))
                 .child(
                     ui(text_)
-                        .text_size(px(font::MONO))
+                        .text_xs()
                         .text_color(rgb(pal::FG2.get()))
                         .test_id("live-state"),
                 )
@@ -454,22 +454,22 @@ pub fn follow_chip(w: Ws) -> View {
             view()
                 .flex_row()
                 .items_center()
-                .gap(px(sp::SM))
-                .px(px(sp::SM))
+                .gap_1p5()
+                .px_1p5()
                 .py(px(1.0))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .bg(rgb(pal::OK_SOFT.get()))
                 .test_id("live-following")
                 .child(
                     ui("Following")
-                        .text_size(px(font::MONO))
+                        .text_xs()
                         .text_color(rgb(pal::OK_TEXT.get())),
                 )
         } else {
             row_btn()
-                .px(px(sp::SM))
+                .px_1p5()
                 .py(px(1.0))
-                .rounded(px(radius::MD))
+                .rounded_md()
                 .test_id("live-follow")
                 .label("Follow: back to the newest line")
                 .on_press(move || super::follow_end(w))
@@ -479,7 +479,7 @@ pub fn follow_chip(w: Ws) -> View {
                     } else {
                         "Follow ↓".to_string()
                     })
-                    .text_size(px(font::MONO))
+                    .text_xs()
                     .text_color(rgb(pal::ACCENT.get())),
                 )
         };
@@ -942,18 +942,18 @@ pub fn sign_in_overlay(w: Ws) -> impl IntoElement {
         });
         let card = dialog_surface(CARD_W)
             .p(px(CARD_PAD))
-            .gap(px(sp::XL))
+            .gap_3()
             .test_id("live-sign-in")
             .on_press(|| {})
             .child(
                 ui(format!("Connect to {name}"))
-                    .text_size(px(font::TITLE))
-                    .font_weight(weight::semibold())
+                    .text_sm()
+                    .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(pal::FG.get())),
             )
             .child(
                 ui("This Log Space reads a file on this Device and cannot until you sign in.")
-                    .text_size(px(font::MONO))
+                    .text_xs()
                     .text_color(rgb(pal::MUTED.get())),
             )
             .child(crate::devices::tab::sign_in(w, name))

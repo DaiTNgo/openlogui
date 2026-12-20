@@ -103,7 +103,7 @@ pub fn tab_bar(w: Ws) -> View {
                 .left(px(0.0))
                 .right(px(0.0))
                 .bottom(px(0.0))
-                .h(px(sp::XXS))
+                .h_0p5()
                 .bg(rgb(pal::LINE_SOFT.get()))
                 .pointer_events(PointerEvents::None)
                 .test_id("loading-bar")
@@ -111,7 +111,7 @@ pub fn tab_bar(w: Ws) -> View {
                     view()
                         .h_full()
                         .w(percentage(fill))
-                        .rounded(px(radius::XS))
+                        .rounded_xs()
                         .bg(rgb(pal::ACCENT.get()))
                         .test_id("loading-bar-fill"),
                 )
@@ -175,9 +175,9 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
         let mut tab = view()
             .flex_row()
             .items_center()
-            .gap(px(sp::SM))
-            .pl(px(sp::XL))
-            .pr(px(sp::MD))
+            .gap_1p5()
+            .pl_3()
+            .pr_2()
             .flex_none()
             .cursor_pointer()
             .bg(rgb(if on { pal::BG.get() } else { pal::CHROME.get() }))
@@ -202,21 +202,21 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
     let strip = scroll().horizontal().scrollbar(false).flex_shrink(1.0).min_w(px(0.0)).h_full().test_id("tabbar-scroll").child(row);
     let mut bar = view().flex_1().min_w(px(0.0)).flex_row().items_stretch().child(strip);
     if (!msg.is_empty() && msg != "No Log Space") || loading.is_some() {
-        let mut status_slot = view().flex_none().flex_row().items_center().gap(px(sp::SM)).px(px(sp::XL));
+        let mut status_slot = view().flex_none().flex_row().items_center().gap_1p5().px_3();
         if loading.is_some() {
             status_slot = status_slot.child(
                 view()
-                    .w(px(sp::SM))
-                    .h(px(sp::SM))
+                    .w_1p5()
+                    .h_1p5()
                     .flex_none()
-                    .rounded(px(radius::FULL))
+                    .rounded_full()
                     .bg(rgb(pal::ACCENT.get())),
             );
         }
         if !msg.is_empty() && msg != "No Log Space" {
             status_slot = status_slot.child(
                 ui(msg.clone())
-                    .text_size(px(font::SM))
+                    .text_xs()
                     .text_color(rgb(if loading.is_some() { pal::MUTED.get() } else { pal::FAINT.get() }))
                     .test_id("tabbar-status"),
             );
@@ -224,7 +224,7 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
         if let Some(pct) = loading.filter(|&p| p > 0 && !msg.ends_with('%')) {
             status_slot = status_slot.child(
                 mono(format!("{pct}%"))
-                    .text_size(px(font::XS))
+                    .text_xs()
                     .text_color(rgb(pal::ACCENT.get())),
             );
         }
@@ -233,7 +233,7 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
     // An Agent Tab shows: its view can go to the user's tab.
     if let Some(view_id) = shown.and_then(|i| all.get(i)).filter(|(_, t)| !t.is_user()).map(|(_, t)| t.view) {
         bar = bar.child(spacer()).child(
-            view().flex_none().flex_row().items_center().px(px(sp::MD)).tooltip(tip("Copy this Agent Tab's Filter, Time Range, Search and columns to your tab of this Log Space")).child(text_btn(
+            view().flex_none().flex_row().items_center().px_2().tooltip(tip("Copy this Agent Tab's Filter, Time Range, Search and columns to your tab of this Log Space")).child(text_btn(
                 "Apply to my view",
                 "apply-to-my-view",
                 move || w.apply_to_my_view(view_id),
@@ -249,7 +249,7 @@ fn close_box(label: &'static str, id: String, press: impl Fn() + 'static) -> Vie
         .w(px(size::BADGE_H))
         .h(px(size::BADGE_H))
         .flex_none()
-        .rounded(px(radius::MD))
+        .rounded_md()
         .items_center()
         .justify_center()
         .cursor_pointer()
@@ -279,9 +279,9 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<u32
     let mut tab = view()
         .flex_row()
         .items_center()
-        .gap(px(sp::SM))
-        .pl(px(sp::XL))
-        .pr(px(sp::MD))
+        .gap_1p5()
+        .pl_3()
+        .pr_2()
         .flex_none()
         .relative()
         .cursor_pointer()
@@ -409,18 +409,18 @@ fn sign_slot(sign: Memo<Option<Sign>>, part: Option<usize>, mark: u32, key: &str
                     v = v.child(
                         view()
                             .absolute()
-                            .top(px(-sp::SM))
-                            .right(px(-sp::SM))
+                            .top(px(-6.0)) // token-ok: negative offset
+                            .right(px(-6.0)) // token-ok: negative offset
                             .min_w(px(size::ICON_SM))
                             .h(px(size::ICON_SM))
-                            .px(px(sp::XXS))
+                            .px_0p5()
                             .flex_row()
                             .items_center()
                             .justify_center()
-                            .rounded(px(radius::FULL))
+                            .rounded_full()
                             .bg(rgb(pal::ERROR.get()))
                             .test_id(&format!("tab-errors-{key}"))
-                            .child(ui(count_text(n)).text_size(px(font::XS)).line_height(px(size::ICON_SM)).font_weight(font::weight::semibold()).text_color(rgb(pal::BG.get()))),
+                            .child(ui(count_text(n)).text_xs().line_height(px(size::ICON_SM)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::BG.get()))),
                     );
                 }
                 v
@@ -476,9 +476,9 @@ fn group_chip(w: Ws, g: &AgentGroup, count: usize, color: u32, lit: bool) -> Vie
     view()
         .flex_row()
         .items_center()
-        .gap(px(sp::SM))
-        .pl(px(sp::LG))
-        .pr(px(sp::XS))
+        .gap_1p5()
+        .pl_2p5()
+        .pr_1()
         .flex_none()
         .relative()
         .cursor_pointer()
@@ -497,7 +497,7 @@ fn group_chip(w: Ws, g: &AgentGroup, count: usize, color: u32, lit: bool) -> Vie
         .child(ui(g.name.clone()).max_w(px(CHIP_NAME_MAX_W)).truncate().text_color(rgb(pal::FG2.get())))
         .child(busy_mark(n, busy, color))
         .child(
-            inner_box_btn(size::BADGE_H, size::BADGE_H, radius::MD)
+            inner_box_btn(size::BADGE_H, size::BADGE_H).rounded_md()
                 .flex_none()
                 .label("Agent Group menu")
                 .test_id(&format!("group-menu-{n}"))
@@ -509,7 +509,7 @@ fn group_chip(w: Ws, g: &AgentGroup, count: usize, color: u32, lit: bool) -> Vie
 /// The chip's busy mark, always the same box: a dot of the group's colour
 /// while a call of its agent runs, an empty ring while it is idle.
 fn busy_mark(n: u32, busy: bool, color: u32) -> View {
-    let mark = view().w(px(size::DOT)).h(px(size::DOT)).flex_none().rounded(px(radius::FULL));
+    let mark = view().w(px(size::DOT)).h(px(size::DOT)).flex_none().rounded_full();
     if busy { mark.bg(rgb(color)).label("Working").test_id(&format!("group-{n}-busy")) } else { mark.border(px(1.0)).border_color(rgb(pal::GHOST.get())).label("Idle").test_id(&format!("group-{n}-idle")) }
 }
 

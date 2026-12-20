@@ -146,23 +146,23 @@ pub fn overlay(w: Ws) -> impl IntoElement {
         let renaming = matches!(ask, Some(Ask::Rename(_)));
         let mut card = dialog_surface(CARD_W)
             .p(px(CARD_PAD))
-            .gap(px(sp::LG))
+            .gap_2p5()
             .test_id("space-ask")
             .on_press(|| {})
-            .child(ui(title).text_size(px(font::TITLE)).font_weight(weight::semibold()).text_color(rgb(pal::FG.get())));
+            .child(ui(title).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(rgb(pal::FG.get())));
         if let Some(b) = body {
-            card = card.child(ui(b).text_size(px(font::MD)).text_color(rgb(pal::MUTED.get())));
+            card = card.child(ui(b).text_xs().text_color(rgb(pal::MUTED.get())));
         }
         if renaming {
             card = card.child(
                 input()
                     .h(px(size::SMALL_BAR_H))
-                    .px(px(sp::MD))
-                    .rounded(px(radius::MD))
+                    .px_2()
+                    .rounded_md()
                     .border_1()
                     .border_color(rgb(pal::ACCENT_BORDER.get()))
                     .font_family(SANS)
-                    .text_size(px(font::LG))
+                    .text_sm()
                     .label("New name")
                     .value(a.text)
                     .on_change(move |s: &str| a.text.set(s.to_string()))
@@ -174,10 +174,10 @@ pub fn overlay(w: Ws) -> impl IntoElement {
         if let Some(Ask::EveryFile { choice, files, .. }) = &ask {
             // Up to three files with the format each reads with, then "and N more".
             for (i, (file, format)) in files.iter().take(EVERY_FILE_LISTED).enumerate() {
-                card = card.child(ui(format!("{file} — {format}")).text_size(px(font::MD)).text_color(rgb(pal::MUTED.get())).test_id(&format!("space-ask-file-{i}")));
+                card = card.child(ui(format!("{file} — {format}")).text_xs().text_color(rgb(pal::MUTED.get())).test_id(&format!("space-ask-file-{i}")));
             }
             if files.len() > EVERY_FILE_LISTED {
-                card = card.child(ui(format!("and {} more", files.len() - EVERY_FILE_LISTED)).text_size(px(font::MD)).text_color(rgb(pal::FAINT.get())).test_id("space-ask-more"));
+                card = card.child(ui(format!("and {} more", files.len() - EVERY_FILE_LISTED)).text_xs().text_color(rgb(pal::FAINT.get())).test_id("space-ask-more"));
             }
             // Enter, Esc and a click outside keep the files' formats: "Keep
             // their formats" is the default; only the other button writes.
@@ -187,8 +187,8 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                     .flex_row()
                     .flex_wrap()
                     .justify_end()
-                    .gap(px(sp::MD))
-                    .pt(px(sp::XS))
+                    .gap_2()
+                    .pt_1()
                     .child(crate::devices::tab::button("Keep their formats", "space-ask-keep", true, move || cancel(w)))
                     .child(crate::devices::tab::button(format!("Use {} for every file", choice_name(choice)), "space-ask-every", false, move || use_every(w))),
             );
@@ -205,20 +205,20 @@ pub fn overlay(w: Ws) -> impl IntoElement {
         }
         let go_btn = view()
             .h(px(size::ROW_H))
-            .px(px(sp::XL))
+            .px_3()
             .items_center()
             .justify_center()
-            .rounded(px(radius::MD))
+            .rounded_md()
             .bg(rgb(if danger { pal::ERROR.get() } else { pal::ACCENT.get() }))
             .cursor_pointer()
             .test_id("space-ask-go")
             .on_press(move || confirm(w))
-            .child(ui(go).text_color(rgb(pal::BG.get())).font_weight(weight::medium()));
+            .child(ui(go).text_color(rgb(pal::BG.get())).font_weight(FontWeight::MEDIUM));
         card = card.child(
             view()
                 .flex_row()
-                .gap(px(sp::MD))
-                .pt(px(sp::XS))
+                .gap_2()
+                .pt_1()
                 .child(spacer())
                 .child(crate::devices::tab::button("Cancel", "space-ask-cancel", false, move || cancel(w)))
                 .child(go_btn),

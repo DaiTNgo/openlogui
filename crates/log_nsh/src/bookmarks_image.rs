@@ -18,7 +18,7 @@
 //! renders to a PNG ([`render`]) where the platform can.
 
 use crate::bookmarks::{CARD_ONE_ROW_W, GAP_ROW_H, LINE_NO_W, NOTE_INSET, Part, items};
-use crate::kit::{MONO, SANS, alpha, font, pal, radius, size, sp, spaced};
+use crate::kit::{MONO, SANS, alpha, font, pal, size, sp, spaced};
 use crate::layers::{Span, layer};
 use crate::marks::{Bookmark, card_time_in, range_in};
 use crate::state::SharedSpace;
@@ -121,13 +121,13 @@ impl Picture {
 }
 
 /// A font as the canvas's CSS shorthand takes it ("italic 600 12px "IBM Plex Mono", Menlo").
-fn font_css(weight: u16, italic: bool, size: f32, family: &str) -> String {
+fn font_css(weight: FontWeight, italic: bool, size: f32, family: &str) -> String {
     let family: Vec<String> = family.split(',').map(|f| f.trim()).map(|f| if f.contains(' ') { format!("\"{f}\"") } else { f.to_string() }).collect();
-    format!("{}{weight} {size}px {}", if italic { "italic " } else { "" }, family.join(", "))
+    format!("{}{} {size}px {}", if italic { "italic " } else { "" }, weight.0, family.join(", "))
 }
 
 fn mono_css(size: f32) -> String {
-    font_css(font::weight::NORMAL, false, size, MONO)
+    font_css(FontWeight::NORMAL, false, size, MONO)
 }
 
 /// The bytes of `text` that fit `avail` points in `font` with "…" after
@@ -252,7 +252,7 @@ fn draw(blocks: Vec<Block>, width: f32, narrow: bool, measure: &dyn Fn(&str, &st
     for block in &blocks {
         y += sp::MD;
         let h = block.height(narrow);
-        ops.push(Op::Stroke { x: cx, y, w: cw, h, color: pal::CELL_LINE.get(), radius: radius::MD });
+        ops.push(Op::Stroke { x: cx, y, w: cw, h, color: pal::CELL_LINE.get(), radius: 6.0 }); // canvas stroke: no builder; the same 6 pt as `rounded_md`
         let Row::Head { k, note, file, range, time, by } = block.head else { continue };
         head_ops(&mut ops, cx, y + 1.0, cw, narrow, &HeadText { k: *k, note, file, range, time, by: by.as_deref() }, measure);
         let mut at = y + head_h(narrow);
@@ -260,7 +260,7 @@ fn draw(blocks: Vec<Block>, width: f32, narrow: bool, measure: &dyn Fn(&str, &st
             match row {
                 Row::Line { num, text, paint, can_x } => line_ops(&mut ops, cx, cw, at, *num, text, paint, *can_x, measure),
                 Row::Gone { num } => gone_ops(&mut ops, cx, at, *num),
-                Row::Gap => ops.push(Op::Text { x: cx + 1.0 + LINE_NO_W, y: at + GAP_ROW_H / 2.0, text: "⋯".into(), font: mono_css(font::MONO), color: pal::FAINT.get(), right: false, alpha: 1.0 }),
+                Row::Gap => ops.push(Op::Text { x: cx + 1.0 + LINE_NO_W, y: at + GAP_ROW_H / 2.0, text: "⋯".into(), font: mono_css(font::TEXT_XS), color: pal::FAINT.get(), right: false, alpha: 1.0 }),
                 Row::Head { .. } | Row::End => {}
             }
             at += row_h(row);
@@ -286,15 +286,15 @@ fn head_ops(ops: &mut Vec<Op>, cx: f32, top: f32, cw: f32, narrow: bool, h: &Hea
     let inner_l = cx + 1.0 + sp::MD;
     let inner_r = cx + cw - 1.0 - sp::MD;
     let mid = top + size::FIELD_H / 2.0;
-    let number_font = font_css(font::weight::BOLD, false, font::MONO, MONO);
+    let number_font = font_css(FontWeight::BOLD, false, font::TEXT_XS, MONO);
     let number = h.k.to_string();
     let number_w = measure(&number_font, &number);
     ops.push(Op::Text { x: inner_l, y: mid, text: number, font: number_font, color: pal::ACCENT.get(), right: false, alpha: 1.0 });
     let after_number = inner_l + number_w + sp::MD;
 
     // File, range, time and the agent that made it: one run, from the right edge.
-    let place_font = mono_css(font::SM);
-    let agent_font = font_css(font::weight::NORMAL, false, font::SM, SANS);
+    let place_font = mono_css(font::TEXT_XS);
+    let agent_font = font_css(FontWeight::NORMAL, false, font::TEXT_XS, SANS);
     let mut parts: Vec<(String, String, u32)> = vec![(h.file.to_string(), place_font.clone(), pal::SYN_IDENT.get()), (h.range.to_string(), place_font.clone(), pal::MUTED.get()), (h.time.to_string(), place_font.clone(), pal::FAINT.get())];
     if let Some(agent) = h.by {
         parts.push((agent.to_string(), agent_font, pal::FAINT.get()));
@@ -319,7 +319,7 @@ fn head_ops(ops: &mut Vec<Op>, cx: f32, top: f32, cw: f32, narrow: bool, h: &Hea
     }
 
     // The note: one row with the rest, or a row of its own under the head's.
-    let note_font = font_css(font::weight::NORMAL, false, font::MD, SANS);
+    let note_font = font_css(FontWeight::NORMAL, false, font::TEXT_XS, SANS);
     let (note_x, note_y, note_r) = if narrow { (cx + 1.0 + NOTE_INSET, top + size::FIELD_H + size::ROW_H / 2.0, inner_r) } else { (after_number, mid, inner_r - place_w - sp::MD) };
     if !h.note.is_empty() && note_r > note_x {
         ops.push(Op::Clip { x: note_x, y: note_y - size::FIELD_H / 2.0, w: note_r - note_x, h: size::FIELD_H });
@@ -335,10 +335,10 @@ fn head_ops(ops: &mut Vec<Op>, cx: f32, top: f32, cw: f32, narrow: bool, h: &Hea
 #[allow(clippy::too_many_arguments)]
 fn line_ops(ops: &mut Vec<Op>, cx: f32, cw: f32, top: f32, num: usize, text: &str, paint: &[Span], can_x: bool, measure: &dyn Fn(&str, &str) -> f32) {
     let mid = top + size::BTN_XS / 2.0;
-    ops.push(Op::Text { x: cx + 1.0 + LINE_NO_W - sp::LG, y: mid, text: spaced(num), font: mono_css(font::CAP), color: pal::GHOST.get(), right: true, alpha: 1.0 });
+    ops.push(Op::Text { x: cx + 1.0 + LINE_NO_W - sp::LG, y: mid, text: spaced(num), font: mono_css(font::TEXT_XS), color: pal::GHOST.get(), right: true, alpha: 1.0 });
     let text_x = cx + 1.0 + LINE_NO_W;
     let avail = cw - 2.0 - LINE_NO_W - if can_x { size::BTN_XS } else { 0.0 };
-    let mono = mono_css(font::MONO);
+    let mono = mono_css(font::TEXT_XS);
     let (end, cut) = fit(text, avail, &mono, measure);
     let syn: Vec<Span> = crate::file::spans_of(text).into_iter().map(|s| (s.start..s.end, s.color)).collect();
     let mut x = text_x;
@@ -359,8 +359,8 @@ fn line_ops(ops: &mut Vec<Op>, cx: f32, cw: f32, top: f32, num: usize, text: &st
 /// A line that left the Live Window: its number and "no longer held", faded.
 fn gone_ops(ops: &mut Vec<Op>, cx: f32, top: f32, num: usize) {
     let mid = top + size::BTN_XS / 2.0;
-    ops.push(Op::Text { x: cx + 1.0 + LINE_NO_W - sp::LG, y: mid, text: spaced(num), font: mono_css(font::CAP), color: pal::GHOST.get(), right: true, alpha: alpha::DISABLED });
-    ops.push(Op::Text { x: cx + 1.0 + LINE_NO_W, y: mid, text: "no longer held".into(), font: font_css(font::weight::NORMAL, true, font::MONO, SANS), color: pal::FAINT.get(), right: false, alpha: alpha::DISABLED });
+    ops.push(Op::Text { x: cx + 1.0 + LINE_NO_W - sp::LG, y: mid, text: spaced(num), font: mono_css(font::TEXT_XS), color: pal::GHOST.get(), right: true, alpha: alpha::DISABLED });
+    ops.push(Op::Text { x: cx + 1.0 + LINE_NO_W, y: mid, text: "no longer held".into(), font: font_css(FontWeight::NORMAL, true, font::TEXT_XS, SANS), color: pal::FAINT.get(), right: false, alpha: alpha::DISABLED });
 }
 
 // ----- to the engine ----------------------------------------------------------
@@ -554,7 +554,7 @@ mod tests {
 
     #[test]
     fn fonts_are_css_the_canvas_reads() {
-        for f in [mono_css(12.0), font_css(700, false, 12.0, MONO), font_css(400, true, 12.0, SANS)] {
+        for f in [mono_css(12.0), font_css(FontWeight::BOLD, false, 12.0, MONO), font_css(FontWeight::NORMAL, true, 12.0, SANS)] {
             assert!(nsh_core::canvas::CanvasFont::parse(&f).is_some(), "{f}");
         }
     }

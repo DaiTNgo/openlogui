@@ -180,7 +180,7 @@ pub(crate) mod ic {
 }
 
 /// The data font: IBM Plex Mono, built in (`fonts`). The rest only shows if
-/// registering it failed; `font::MONO_CHAR_W` is Plex Mono's advance.
+/// registering it failed; `font::MONO_ADVANCE` is Plex Mono's advance.
 pub(crate) const MONO: &str = "IBM Plex Mono, Menlo, Consolas, monospace";
 /// The UI font: IBM Plex Sans, built in (`fonts`).
 pub(crate) const SANS: &str = "IBM Plex Sans, system-ui";
@@ -196,7 +196,7 @@ pub(crate) mod data_font {
     use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
     /// The size the log rows have unless the user sets one (pt).
-    pub const DEFAULT_SIZE: f32 = super::font::MONO;
+    pub const DEFAULT_SIZE: f32 = super::font::TEXT_XS;
     /// The family the app brings (the first of [`super::MONO`]).
     pub const BUILT_IN: &str = "IBM Plex Mono";
 
@@ -252,7 +252,7 @@ pub(crate) mod data_font {
     /// Mono's advance, which other monospace fonts come near (the `+ 1`
     /// character a width leaves covers the difference).
     pub fn char_w() -> f32 {
-        size() * (super::font::MONO_CHAR_W / super::font::MONO)
+        size() * super::font::MONO_ADVANCE
     }
 
     /// `size` as a multiple of the default one, never below 1: what the rows'
@@ -269,67 +269,34 @@ pub(crate) fn mono_family() -> SharedString {
 
 // ----- length & alpha tokens -------------------------------------------------
 // Every length, font weight and opacity of the UI comes from these, as every
-// color comes from `pal`: `sp` for gaps and padding, `radius` for corners,
-// `size` for the boxes of controls and shared bar/row heights, `font` (and
-// `font::weight`) for text and derived glyph metrics, `alpha` for opacities and
-// blend ratios. All lengths are in points.
+// color comes from `pal`: `sp` for gaps and padding, the `rounded_*`
+// builders for corners, `size` for the boxes of controls and shared bar/row heights, the
+// `text_*` builders for text (`font` keeps glyph metrics), `alpha` for opacities
+// and blend ratios. All lengths are in points.
 //
 // Scale fold decisions (ticket 01):
-// - Corner radii: off-scale 4 and 6 fold to 5.0 (`radius::MD`: one button and
-//   chip radius); 8.0 is `radius::XL` for dialogs, cards and floating menus;
-//   `radius::FULL` (`999.0`) is for pills, circular badges and switch tracks.
-// - Gaps and padding: off-scale 5 folds to 4.0 or 6.0 (`sp::XS` or `sp::SM`)
-//   and 7 folds to 6.0 or 8.0 (`sp::SM` or `sp::MD`), chosen case by case per
-//   part rather than adding off-scale steps; `sp::HAIR` (`1.0`) and `sp::TINY`
-//   (`3.0`) cover tight badge/scrollbar insets, while `sp::XL2` (`14.0`),
-//   `sp::XXL` (`16.0`), `sp::XXXL` (`20.0`) and `sp::SECTION` (`24.0`) cover
-//   card, dialog and page padding.
-// - Text sizes: off-scale 7, 10, 13.5, 15 and 20 fold to the nearest `font`
-//   step unless a part documents a one-of-a-kind constant with its reason.
+// - Corner radii are the nsh-core builders (`rounded_xs/sm/md/lg/full`): buttons,
+//   chips and rows `rounded_md`; dialogs, cards and menus `rounded_lg`; pills,
+//   circular badges and switch tracks `rounded_full`.
+// - Gaps and padding are the nsh-core step builders (`gap_1p5()`, `px_2()`,
+//   `mt_0p5()`, ...: 4 pt steps). `sp` keeps only the steps that computed
+//   geometry (constants and sums) and the few lengths with no builder
+//   (`content_padding_*`, overlay offsets) still read.
+// - Text sizes are the nsh-core presets: `text_xs()` for UI text, captions and
+//   counts, `text_sm()` for titles and Search text, `text_lg()` for page headings.
 
-/// The spacing scale: gaps between things and padding inside them. The
-/// whole scale is kept, steps not yet used too.
-#[allow(dead_code)]
+/// Spacing steps still read by computed geometry (constants, sums) and by
+/// lengths with no step builder (`content_padding_*`, overlay offsets).
+/// Everything else uses the builders (`gap_1p5()`, `px_2()`, ...).
 pub(crate) mod sp {
-    /// 1 pt hairline inset or gap.
-    pub const HAIR: f32 = 1.0;
     pub const XXS: f32 = 2.0;
-    /// Tight badge or scrollbar track inset.
-    pub const TINY: f32 = 3.0;
     pub const XS: f32 = 4.0;
     pub const SM: f32 = 6.0;
     pub const MD: f32 = 8.0;
     pub const LG: f32 = 10.0;
     pub const XL: f32 = 12.0;
-    /// Dialog bar inset and footer hint gap.
     pub const XL2: f32 = 14.0;
-    /// Card and dialog padding.
     pub const XXL: f32 = 16.0;
-    /// Alias of [`XXL`] for large container padding.
-    pub const PAD_LG: f32 = XXL;
-    /// Wide form row gap and hero padding.
-    pub const XXXL: f32 = 20.0;
-    /// Section and page padding.
-    pub const SECTION: f32 = 24.0;
-    /// Alias of [`SECTION`] for large section spacing.
-    pub const HUGE: f32 = SECTION;
-}
-
-/// Corner radii.
-#[allow(dead_code)]
-pub(crate) mod radius {
-    /// Tiny pips, ruler marks and inline phrase highlights.
-    pub const XS: f32 = 2.0;
-    /// Key caps, checkboxes, ruler scrollbar thumb.
-    pub const SM: f32 = 3.0;
-    /// Buttons, chips, list rows, tooltips (off-scale 4 and 6 fold here).
-    pub const MD: f32 = 5.0;
-    /// Text fields.
-    pub const LG: f32 = 7.0;
-    /// Dialogs, cards and floating menus.
-    pub const XL: f32 = 8.0;
-    /// Pills, circular badges, dots and switch tracks.
-    pub const FULL: f32 = 999.0;
 }
 
 /// The boxes of controls and shared bar/row heights that must agree across parts.
@@ -390,63 +357,24 @@ pub(crate) mod size {
     pub const BAR_H: f32 = 44.0;
 }
 
-/// Text sizes, weights and font-derived cell metrics.
-#[allow(dead_code)]
+/// Font facts the text builders (`text_xs()`, `text_sm()`) cannot say: widths
+/// worked out from a size. No design size lives here; text is sized with the
+/// builders, and log rows with the user's data font size (`data_font`).
 pub(crate) mod font {
-    /// Key caps and compact badges.
-    pub const XS: f32 = 10.5;
-    /// Section captions and column headers (`cap`).
-    pub const CAP: f32 = 11.0;
-    /// Counts, tooltips and secondary hints.
-    pub const SM: f32 = 11.5;
-    /// Monospace log rows, code and status counts (`mono`).
-    pub const MONO: f32 = 12.0;
-    /// UI text (`ui`).
-    pub const MD: f32 = 12.5;
-    /// Text typed into a Search field and prominent labels.
-    pub const LG: f32 = 13.0;
-    /// Dialog and panel titles.
-    pub const TITLE: f32 = 14.0;
-    /// Start page and major page headings.
-    pub const HERO: f32 = 18.0;
+    /// The size of `text_xs()` (nsh-core gives no accessor), for widths worked out from it.
+    pub const TEXT_XS: f32 = 12.0;
+    /// The advance of one Plex Mono cell, as a fraction of its size (`7.3` pt at `12.0` pt).
+    pub const MONO_ADVANCE: f32 = 7.3 / 12.0;
+    /// The advance of one uppercase Plex Sans header cell, as a fraction of its size (`7.2` pt at `11.0` pt).
+    pub const CAP_ADVANCE: f32 = 7.2 / 11.0;
 
-    /// Approximate advance of one cell in [`MONO`] (`7.3` pt at `12.0` pt), for `grid::CHAR_W`.
-    pub const MONO_CHAR_W: f32 = MONO * (7.3 / 12.0);
-    /// Approximate advance of one uppercase header cell in [`CAP`] (`7.2` pt at `11.0` pt), for `grid.rs`.
-    pub const CAP_CHAR_W: f32 = CAP * (7.2 / 11.0);
-    /// One tree / JSON Pretty indent step: two `0.6 em` cells of [`MD`] UI text (`15.0` pt at `12.5` pt).
-    pub const TREE_INDENT: f32 = 2.0 * MD * 0.6;
-
-    /// Named font weights and `FontWeight` constructors, so callers never write `FontWeight(<number>)`.
-    #[allow(dead_code)]
-    pub(crate) mod weight {
-        use nsh_core::prelude::FontWeight;
-
-        pub const NORMAL: u16 = 400;
-        pub const MEDIUM: u16 = 500;
-        pub const SEMIBOLD: u16 = 600;
-        pub const BOLD: u16 = 700;
-
-        pub const fn regular() -> FontWeight {
-            FontWeight(NORMAL)
-        }
-        pub const fn normal() -> FontWeight {
-            FontWeight(NORMAL)
-        }
-        pub const fn medium() -> FontWeight {
-            FontWeight(MEDIUM)
-        }
-        pub const fn semibold() -> FontWeight {
-            FontWeight(SEMIBOLD)
-        }
-        pub const fn bold() -> FontWeight {
-            FontWeight(BOLD)
-        }
-    }
+    /// Advance of one cell of `text_xs()` monospace text.
+    pub const MONO_CHAR_W: f32 = TEXT_XS * MONO_ADVANCE;
+    /// Advance of one uppercase header cell of `text_xs()` text, for `grid.rs`.
+    pub const CAP_CHAR_W: f32 = TEXT_XS * CAP_ADVANCE;
+    /// One tree / JSON Pretty indent step: two cells of `text_xs()` monospace text.
+    pub const TREE_INDENT: f32 = 2.0 * MONO_CHAR_W;
 }
-
-#[allow(unused_imports)]
-pub(crate) use font::weight;
 
 /// Opacity, tint/blend ratios and scrollbar thumb percentage tokens.
 #[allow(dead_code)]
@@ -524,20 +452,20 @@ pub(crate) fn mono(s: impl IntoReactive<SharedString>) -> Text {
 }
 
 pub(crate) fn ui(s: impl IntoReactive<SharedString>) -> Text {
-    text(s).font_family(SANS).text_size(px(font::MD)).whitespace_nowrap()
+    text(s).font_family(SANS).text_xs().whitespace_nowrap()
 }
 
 /// A small caps-like caption (column headers, section headings).
 pub(crate) fn cap(s: impl IntoReactive<SharedString>) -> Text {
     text(s)
         .font_family(SANS)
-        .text_size(px(font::CAP))
-        .font_weight(font::weight::semibold())
+        .text_xs()
+        .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(pal::MUTED.get()))
         .whitespace_nowrap()
 }
 
-/// A section caption (`font::CAP`, `weight::semibold()`, `pal::MUTED`).
+/// A section caption (`text_xs()`, `FontWeight::SEMIBOLD`, `pal::MUTED`).
 #[allow(dead_code)]
 pub(crate) fn section_cap(title: impl IntoReactive<SharedString>) -> Text {
     cap(title)
@@ -545,7 +473,7 @@ pub(crate) fn section_cap(title: impl IntoReactive<SharedString>) -> Text {
 
 /// A 1 px vertical separator of the bars.
 pub(crate) fn vsep() -> View {
-    view().w(px(1.0)).h(px(size::SEP_H)).mx(px(sp::SM)).bg(rgb(pal::SEP.get()))
+    view().w(px(1.0)).h(px(size::SEP_H)).mx_1p5().bg(rgb(pal::SEP.get()))
 }
 
 pub(crate) fn spacer() -> View {
@@ -553,7 +481,7 @@ pub(crate) fn spacer() -> View {
 }
 
 pub(crate) fn dot(color: u32, size: f32) -> View {
-    view().w(px(size)).h(px(size)).rounded(px(radius::FULL)).bg(rgb(color)).flex_none()
+    view().w(px(size)).h(px(size)).rounded_full().bg(rgb(color)).flex_none()
 }
 
 /// The design's 24×24 icon button (`.ib`): pressed paints it accent on a soft accent ground.
@@ -563,7 +491,7 @@ pub(crate) fn icon_btn(path: &'static str, label: &'static str, id: &'static str
     view()
         .w(px(size::BTN))
         .h(px(size::BTN))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .items_center()
         .justify_center()
         .cursor_pointer()
@@ -581,7 +509,7 @@ pub(crate) fn bar_btn(path: &'static str, label: impl IntoReactive<SharedString>
     view()
         .w(px(size::BTN))
         .h(px(size::BTN))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .items_center()
         .justify_center()
         .cursor_pointer()
@@ -599,7 +527,7 @@ pub(crate) fn checkbox(ticked: bool, size: f32, color: u32, mark: &'static str) 
         .w(px(size))
         .h(px(size))
         .flex_none()
-        .rounded(px(radius::SM))
+        .rounded_sm()
         .border_1()
         .border_color(rgb(if ticked { color } else { pal::CONTROL_EDGE.get() }))
         .bg(rgb(if ticked { color } else { pal::BG.get() }))
@@ -614,17 +542,17 @@ pub(crate) fn switch(on: bool) -> View {
     view()
         .w(px(size::SWITCH_W))
         .h(px(size::SWITCH_H))
-        .rounded(px(radius::FULL))
+        .rounded_full()
         .bg(rgb(if on { pal::ACCENT.get() } else { pal::TRACK_OFF.get() }))
         .relative()
         .child(
             view()
                 .absolute()
-                .top(px(sp::XXS))
+                .top_0p5()
                 .left(px(if on { thumb_on_x } else { sp::XXS }))
                 .w(px(size::SWITCH_THUMB))
                 .h(px(size::SWITCH_THUMB))
-                .rounded(px(radius::FULL))
+                .rounded_full()
                 .bg(rgb(pal::BG.get())),
         )
 }
@@ -678,7 +606,7 @@ pub(crate) fn colored(line: &str, size: f32) -> Text {
 /// over the content's edge, faint until the pointer is on it. It shows while
 /// the view scrolls (and while the pointer is on it), then fades away.
 pub(crate) mod bars {
-    use super::{alpha, pal, radius, size, sp};
+    use super::{alpha, pal, size};
     use nsh_base::{ScrollbarEntrance, ScrollbarLook, ScrollbarMode, ScrollbarMotion, ScrollbarTheme};
     use nsh_core::prelude::*;
 
@@ -715,26 +643,23 @@ pub(crate) mod bars {
     #[allow(dead_code)]
     pub(crate) fn ruler_thumb_class() -> String {
         let c = format!("#{:06X}", pal::SCROLL_THUMB.get());
-        let r = radius::SM as u32;
         let (idle, border, hover, active) = (
             alpha::RULER_IDLE_PCT,
             alpha::RULER_BORDER_PCT,
             alpha::RULER_HOVER_PCT,
             alpha::RULER_ACTIVE_PCT,
         );
-        format!("w-full h-full rounded-[{r}px] bg-[{c}]/{idle} border border-[{c}]/{border} hover:bg-[{c}]/{hover} active:bg-[{c}]/{active} transition-colors duration-150")
+        format!("w-full h-full rounded-sm bg-[{c}]/{idle} border border-[{c}]/{border} hover:bg-[{c}]/{hover} active:bg-[{c}]/{active} transition-colors duration-150")
     }
 
     /// The track, along the right edge (vertical) or the bottom (horizontal):
     /// a `size::SCROLL_TRACK` strip whose thumb thickens under the pointer.
     pub(crate) fn track_class(vertical: bool) -> String {
         let track = size::SCROLL_TRACK as u32;
-        let inset = sp::TINY as u32;
-        let hover_inset = sp::XXS as u32;
         if vertical {
-            format!("absolute inset-y-0 right-0 w-[{track}px] p-[{inset}px] hover:px-[{hover_inset}px] transition-all duration-150")
+            format!("absolute inset-y-0 right-0 w-[{track}px] p-1 hover:px-0.5 transition-all duration-150")
         } else {
-            format!("absolute inset-x-0 bottom-0 h-[{track}px] p-[{inset}px] hover:py-[{hover_inset}px] transition-all duration-150")
+            format!("absolute inset-x-0 bottom-0 h-[{track}px] p-1 hover:py-0.5 transition-all duration-150")
         }
     }
 
@@ -811,9 +736,9 @@ pub(crate) trait HoverInHoverBg: Interactive {
 impl<T: Interactive> HoverInHoverBg for T {}
 
 /// A `w`×`h` button inside a row or tab: the pointer cursor, and the
-/// stronger hover ground, so it shows over the row's own HOVER.
-pub(crate) fn inner_box_btn(w: f32, h: f32, radius: f32) -> View {
-    view().cursor_pointer().hover_in_hover_bg().w(px(w)).h(px(h)).rounded(px(radius)).items_center().justify_center()
+/// stronger hover ground, so it shows over the row's own HOVER. The caller sets the corners.
+pub(crate) fn inner_box_btn(w: f32, h: f32) -> View {
+    view().cursor_pointer().hover_in_hover_bg().w(px(w)).h(px(h)).items_center().justify_center()
 }
 
 /// Something to press: the pointer cursor, and the HOVER ground under it.
@@ -821,9 +746,9 @@ pub(crate) fn pressable() -> View {
     view().cursor_pointer().hover_bg()
 }
 
-/// A `w`×`h` button with its icon or glyph in the middle, corners of `radius`.
-pub(crate) fn box_btn(w: f32, h: f32, radius: f32) -> View {
-    pressable().w(px(w)).h(px(h)).rounded(px(radius)).items_center().justify_center()
+/// A `w`×`h` button with its icon or glyph in the middle; the caller sets the corners (`.rounded_md()`).
+pub(crate) fn box_btn(w: f32, h: f32) -> View {
+    pressable().w(px(w)).h(px(h)).items_center().justify_center()
 }
 
 /// A row to press (a menu item, a list row): its children side by side, centered across.
@@ -834,12 +759,12 @@ pub(crate) fn row_btn() -> View {
 /// A small inline accent text button ("↑ More above", "+ Add lines").
 pub(crate) fn text_btn(label: impl IntoReactive<SharedString>, id: impl AsRef<str>, press: impl Fn() + 'static) -> View {
     pressable()
-        .px(px(sp::SM))
+        .px_1p5()
         .py(px(1.0))
-        .rounded(px(radius::MD))
+        .rounded_md()
         .test_id(id.as_ref())
         .on_press(press)
-        .child(ui(label).text_size(px(font::SM)).text_color(rgb(pal::ACCENT.get())))
+        .child(ui(label).text_xs().text_color(rgb(pal::ACCENT.get())))
 }
 
 // ----- repeated controls (tickets 03, 04, 25) --------------------------------
@@ -852,7 +777,7 @@ fn soft_toggle_base(id: impl AsRef<str>, on: Rc<dyn Fn() -> bool>, press: impl F
         .flex_row()
         .items_center()
         .justify_center()
-        .rounded(px(radius::MD))
+        .rounded_md()
         .cursor_pointer()
         .bg(move || soft_ground(on_bg()))
         .hover(move |s| {
@@ -887,10 +812,10 @@ pub(crate) fn soft_toggle(
     let on: Rc<dyn Fn() -> bool> = Rc::new(on);
     let on_fg = on.clone();
     soft_toggle_base(id, on, press)
-        .px(px(sp::SM))
+        .px_1p5()
         .child(
             ui(label)
-                .text_size(px(font::SM))
+                .text_xs()
                 .text_color(move || rgb(if on_fg() { pal::ACCENT.get() } else { pal::MUTED.get() })),
         )
 }
@@ -904,7 +829,7 @@ pub(crate) fn small_bar(top_border: bool) -> View {
         .flex_none()
         .flex_row()
         .items_center()
-        .px(px(sp::MD))
+        .px_2()
         .bg(rgb(pal::DOCK.get()));
     let v = if top_border { v.border_t(px(1.0)) } else { v.border_b(px(1.0)) };
     v.border_color(rgb(pal::LINE.get()))
@@ -921,8 +846,8 @@ pub(crate) fn list_row(selected: bool) -> View {
         .flex_none()
         .flex_row()
         .items_center()
-        .px(px(sp::MD))
-        .gap(px(sp::SM))
+        .px_2()
+        .gap_1p5()
         .cursor_pointer()
         .bg(soft_ground(selected))
         .hover(move |s| s.bg(rgb(hover)))
@@ -938,8 +863,8 @@ pub(crate) fn list_row_on(selected: impl Fn() -> bool + 'static) -> View {
         .flex_none()
         .flex_row()
         .items_center()
-        .px(px(sp::MD))
-        .gap(px(sp::SM))
+        .px_2()
+        .gap_1p5()
         .cursor_pointer()
         .bg(move || soft_ground(sel_bg()))
         .hover(move |s| {
@@ -985,13 +910,13 @@ pub(crate) fn action_btn_state(
         .flex_row()
         .items_center()
         .justify_center()
-        .px(px(sp::LG))
-        .rounded(px(radius::MD))
+        .px_2p5()
+        .rounded_md()
         .border_1()
         .border_color(rgb(border_c))
         .bg(rgb(bg_c))
         .test_id(id.as_ref())
-        .child(ui(label.into()).text_color(rgb(fg_c)).font_weight(font::weight::medium()));
+        .child(ui(label.into()).text_color(rgb(fg_c)).font_weight(FontWeight::MEDIUM));
     if enabled {
         v.cursor_pointer()
             .hover(move |s| s.bg(rgb(hover_bg)).border_color(rgb(hover_border)))
@@ -1024,7 +949,7 @@ pub(crate) fn action_btn(
     action_btn_state(label, id, primary, true, press)
 }
 
-/// A 30 pt text field container matching `view_bar.rs`: `radius::LG`, 1 pt
+/// A 30 pt text field container matching `view_bar.rs`: `rounded_lg`, 1 pt
 /// border ([`pal::ACCENT_RING`] when `focused`, [`pal::LINE`] when idle) on [`pal::BG`].
 #[allow(dead_code)]
 pub(crate) fn field_box(focused: bool) -> View {
@@ -1032,9 +957,9 @@ pub(crate) fn field_box(focused: bool) -> View {
         .h(px(size::FIELD_H))
         .flex_row()
         .items_center()
-        .gap(px(sp::XS))
-        .px(px(sp::MD))
-        .rounded(px(radius::LG))
+        .gap_1()
+        .px_2()
+        .rounded_lg()
         .border_1()
         .border_color(rgb(if focused { pal::ACCENT_RING.get() } else { pal::LINE.get() }))
         .bg(rgb(pal::BG.get()))
@@ -1047,15 +972,15 @@ pub(crate) fn field_box_on(focused: impl Fn() -> bool + 'static) -> View {
         .h(px(size::FIELD_H))
         .flex_row()
         .items_center()
-        .gap(px(sp::XS))
-        .px(px(sp::MD))
-        .rounded(px(radius::LG))
+        .gap_1()
+        .px_2()
+        .rounded_lg()
         .border_1()
         .border_color(move || rgb(if focused() { pal::ACCENT_RING.get() } else { pal::LINE.get() }))
         .bg(rgb(pal::BG.get()))
 }
 
-/// A compact rounded-full pill count badge (`radius::FULL`, `px(sp::SM)`, `font::XS`).
+/// A compact rounded-full pill count badge (`rounded_full`, `px_1p5()`, `text_xs()`).
 #[allow(dead_code)]
 pub(crate) fn pill_badge(text_: impl IntoReactive<SharedString>) -> View {
     view()
@@ -1064,13 +989,13 @@ pub(crate) fn pill_badge(text_: impl IntoReactive<SharedString>) -> View {
         .flex_row()
         .items_center()
         .justify_center()
-        .px(px(sp::SM))
-        .rounded(px(radius::FULL))
+        .px_1p5()
+        .rounded_full()
         .bg(rgb(pal::CHROME.get()))
-        .child(mono(text_).text_size(px(font::XS)).text_color(rgb(pal::MUTED.get())))
+        .child(mono(text_).text_xs().text_color(rgb(pal::MUTED.get())))
 }
 
-/// A compact status or tag chip (`radius::MD`, `px(sp::SM)`, `font::XS`) in `fg` on `bg`.
+/// A compact status or tag chip (`rounded_md`, `px_1p5()`, `text_xs()`) in `fg` on `bg`.
 #[allow(dead_code)]
 pub(crate) fn chip(text_: impl IntoReactive<SharedString>, fg: u32, bg: u32) -> View {
     view()
@@ -1079,35 +1004,35 @@ pub(crate) fn chip(text_: impl IntoReactive<SharedString>, fg: u32, bg: u32) -> 
         .flex_row()
         .items_center()
         .justify_center()
-        .px(px(sp::SM))
-        .rounded(px(radius::MD))
+        .px_1p5()
+        .rounded_md()
         .bg(rgb(bg))
-        .child(ui(text_).text_size(px(font::XS)).text_color(rgb(fg)))
+        .child(ui(text_).text_xs().text_color(rgb(fg)))
 }
 
-/// A keyboard shortcut cap (`⌃G`, `⌘⌥1`): `font::XS` monospace in a 1 pt
-/// [`pal::LINE`] bordered `radius::SM` box on [`pal::DOCK`].
+/// A keyboard shortcut cap (`⌃G`, `⌘⌥1`): `text_xs()` monospace in a 1 pt
+/// [`pal::LINE`] bordered `rounded_sm` box on [`pal::DOCK`].
 #[allow(dead_code)]
 pub(crate) fn key_cap(keys: impl IntoReactive<SharedString>) -> View {
     view()
         .flex_none()
         .flex_row()
         .items_center()
-        .px(px(sp::XS))
+        .px_1()
         .py(px(1.0))
-        .rounded(px(radius::SM))
+        .rounded_sm()
         .border_1()
         .border_color(rgb(pal::LINE.get()))
         .bg(rgb(pal::DOCK.get()))
-        .child(mono(keys).text_size(px(font::XS)).text_color(rgb(pal::MUTED.get())))
+        .child(mono(keys).text_xs().text_color(rgb(pal::MUTED.get())))
 }
 
-/// A modal dialog, card or floating menu surface (`radius::XL`, 1 pt [`pal::SEP`] border on [`pal::BG`]).
+/// A modal dialog, card or floating menu surface (`rounded_lg`, 1 pt [`pal::SEP`] border on [`pal::BG`]).
 #[allow(dead_code)]
 pub(crate) fn dialog_surface(width: f32) -> View {
     view()
         .w(px(width))
-        .rounded(px(radius::XL))
+        .rounded_lg()
         .border_1()
         .border_color(rgb(pal::SEP.get()))
         .bg(rgb(pal::BG.get()))
@@ -1118,9 +1043,9 @@ pub(crate) fn dialog_surface(width: f32) -> View {
 pub(crate) fn segment_bar() -> View {
     view()
         .flex_row()
-        .p(px(sp::XXS))
-        .gap(px(sp::XXS))
-        .rounded(px(radius::MD))
+        .p_0p5()
+        .gap_0p5()
+        .rounded_md()
         .bg(rgb(pal::CHROME.get()))
 }
 
@@ -1142,15 +1067,15 @@ pub(crate) fn segment_btn(
         .flex_row()
         .items_center()
         .justify_center()
-        .px(px(sp::LG))
-        .rounded(px(radius::SM))
+        .px_2p5()
+        .rounded_sm()
         .cursor_pointer()
         .bg(move || if on_bg() { rgb(pal::BG.get()) } else { no_ground() })
         .test_id(id.as_ref())
         .on_press(press)
         .child(
             ui(label)
-                .text_size(px(font::MONO))
+                .text_xs()
                 .text_color(move || rgb(if on_fg() { pal::FG.get() } else { pal::MUTED.get() })),
         )
 }
@@ -1160,18 +1085,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn spacing_radius_size_and_font_scales_are_strictly_ordered() {
-        assert!(sp::HAIR < sp::XXS && sp::XXS < sp::TINY && sp::TINY < sp::XS);
-        assert!(sp::XS < sp::SM && sp::SM < sp::MD && sp::MD < sp::LG && sp::LG < sp::XL);
-        assert!(sp::XL < sp::XL2 && sp::XL2 < sp::XXL && sp::XXL < sp::XXXL && sp::XXXL < sp::SECTION);
-        assert_eq!(sp::PAD_LG, sp::XXL);
-        assert_eq!(sp::HUGE, sp::SECTION);
-
-        assert!(radius::XS < radius::SM && radius::SM < radius::MD && radius::MD < radius::LG);
-        assert!(radius::LG < radius::XL && radius::XL < radius::FULL);
-
-        assert!(font::XS < font::CAP && font::CAP < font::SM && font::SM < font::MONO);
-        assert!(font::MONO < font::MD && font::MD < font::LG && font::LG < font::TITLE && font::TITLE < font::HERO);
+    fn spacing_size_and_font_scales_are_strictly_ordered() {
+        assert!(sp::XXS < sp::XS && sp::XS < sp::SM && sp::SM < sp::MD && sp::MD < sp::LG && sp::LG < sp::XL);
+        assert!(sp::XL < sp::XL2 && sp::XL2 < sp::XXL);
 
         assert!(size::BTN_XS < size::BTN_SM && size::BTN_SM < size::BTN && size::BTN < size::ROW_H);
         assert_eq!(size::ROW_H, size::COL_HEADER_H);
@@ -1182,17 +1098,11 @@ mod tests {
     }
 
     #[test]
-    fn derived_text_metrics_and_weights_match_design_values() {
+    fn derived_text_metrics_match_design_values() {
         assert!((font::MONO_CHAR_W - 7.3).abs() < 1e-5);
-        assert!((font::CAP_CHAR_W - 7.2).abs() < 1e-5);
-        assert!((font::TREE_INDENT - 15.0).abs() < 1e-5);
+        assert!((font::CAP_CHAR_W - 7.2 * 12.0 / 11.0).abs() < 1e-4);
+        assert!((font::TREE_INDENT - 14.6).abs() < 1e-5);
         assert_eq!(size::FIELD_INSET, 3.0);
-
-        assert_eq!(font::weight::regular(), FontWeight(400));
-        assert_eq!(font::weight::normal(), FontWeight(400));
-        assert_eq!(font::weight::medium(), FontWeight(500));
-        assert_eq!(font::weight::semibold(), FontWeight(600));
-        assert_eq!(font::weight::bold(), FontWeight(700));
     }
 
     #[test]
@@ -1205,15 +1115,15 @@ mod tests {
         assert!(thumb.contains("/30") && thumb.contains("hover:") && thumb.contains("/50") && thumb.contains("/65"));
 
         let ruler = bars::ruler_thumb_class();
-        assert!(ruler.contains("rounded-[3px]") && ruler.contains("/20") && ruler.contains("/25") && ruler.contains("/35") && ruler.contains("/50"));
+        assert!(ruler.contains("rounded-sm") && ruler.contains("/20") && ruler.contains("/25") && ruler.contains("/35") && ruler.contains("/50"));
 
         assert_eq!(
             bars::track_class(true),
-            "absolute inset-y-0 right-0 w-[12px] p-[3px] hover:px-[2px] transition-all duration-150"
+            "absolute inset-y-0 right-0 w-[12px] p-1 hover:px-0.5 transition-all duration-150"
         );
         assert_eq!(
             bars::track_class(false),
-            "absolute inset-x-0 bottom-0 h-[12px] p-[3px] hover:py-[2px] transition-all duration-150"
+            "absolute inset-x-0 bottom-0 h-[12px] p-1 hover:py-0.5 transition-all duration-150"
         );
     }
 

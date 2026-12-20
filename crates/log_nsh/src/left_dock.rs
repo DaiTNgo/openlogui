@@ -85,9 +85,9 @@ fn space_preview(glyph: &'static str, name: String) -> View {
         .h(px(ROW))
         .flex_row()
         .items_center()
-        .gap(px(sp::SM))
-        .px(px(sp::MD))
-        .rounded(px(radius::MD))
+        .gap_1p5()
+        .px_2()
+        .rounded_md()
         .border_1()
         .border_color(rgb(pal::ACCENT.get()))
         .bg(rgb(pal::BG.get()))
@@ -103,9 +103,9 @@ fn space_preview(glyph: &'static str, name: String) -> View {
 fn more(w: Ws, key: (u64, Option<usize>), t: Target, dot_id: Option<String>) -> impl IntoElement {
     let hover = w.sb.hover;
     dynamic(move || {
-        let slot = || inner_box_btn(size::BTN_XS, size::BTN_XS, radius::MD).flex_none().mr(px(sp::XS));
+        let slot = || inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md().flex_none().mr_1();
         if hover.get() != Some(key) {
-            let mut v = view().w(px(size::BTN_XS)).h(px(size::BTN_XS)).flex_none().mr(px(sp::XS)).items_center().justify_center();
+            let mut v = view().w(px(size::BTN_XS)).h(px(size::BTN_XS)).flex_none().mr_1().items_center().justify_center();
             if let Some(id) = &dot_id {
                 v = v.child(view().test_id(id).child(dot(pal::OK_DOT.get(), size::DOT)));
             }
@@ -123,7 +123,7 @@ fn more(w: Ws, key: (u64, Option<usize>), t: Target, dot_id: Option<String>) -> 
 /// HOVER ground under the pointer otherwise. The whole row, its chevron and
 /// ⋯ included, inset and rounded.
 fn row_ground(row: View, on: bool) -> View {
-    let row = row.mx(px(sp::XS)).rounded(px(radius::MD));
+    let row = row.mx_1().rounded_md();
     if on {
         row.bg(rgb(pal::ACCENT_SOFT.get()))
     } else {
@@ -270,10 +270,10 @@ fn tree_of(w: Ws) -> Tree {
 /// region, through its memo).
 fn spaces_tree(w: Ws, tree: Tree) -> View {
     let sb = w.sb;
-    let v = view().py(px(sp::XS)).test_id("sidebar");
+    let v = view().py_1().test_id("sidebar");
     let (rows, shown) = match tree {
         Tree::Empty(msg) => {
-            return v.child(text(msg).font_family(SANS).text_size(px(font::MONO)).line_height(px(NOTE_LINE_H)).text_color(rgb(pal::FAINT.get())).px(px(sp::XL2)).pt(px(sp::LG)).test_id("spaces-empty"));
+            return v.child(text(msg).font_family(SANS).text_xs().line_height(px(NOTE_LINE_H)).text_color(rgb(pal::FAINT.get())).px_3p5().pt_2p5().test_id("spaces-empty"));
         }
         Tree::Rows(rows, shown) => (rows, shown),
     };
@@ -290,7 +290,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
         let preview_name = e.name.clone();
         // The chevron is its own target: only it collapses or expands.
         let chevron = if many {
-            box_btn(size::ICON_LG, size::ICON_LG, radius::SM)
+            box_btn(size::ICON_LG, size::ICON_LG).rounded_sm()
                 .flex_none()
                 .label(if open { "Collapse" } else { "Expand" })
                 .test_id(&format!("chevron-{id}"))
@@ -331,7 +331,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                 w.open_entry(id, None)
             })
             .on_context_menu(move |_: &ContextMenuEvent| w.popup_actions(Target::Space(id)));
-        let mut outer = view().h(px(ROW)).relative().flex_row().items_center().pl(px(sp::SM - sp::XS));
+        let mut outer = view().h(px(ROW)).relative().flex_row().items_center().pl_0p5();
         outer = row_ground(outer, on).child(chevron).child(row);
         // Made by an agent: its mark, always there (hover moves nothing).
         if let Some(agent) = &e.made_by {
@@ -430,7 +430,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                         move || sb.file_over.get().is_some_and(|(s, f, _)| s == id && f == i),
                         move || {
                             let below = sb.file_over.get().is_some_and(|(_, _, b)| b);
-                            let line = view().absolute().left(px(sp::XS)).right(px(sp::XS)).h(px(sp::XXS)).bg(rgb(pal::ACCENT.get())).test_id(&format!("space-{id}-file-drop-{i}"));
+                            let line = view().absolute().left_1().right_1().h_0p5().bg(rgb(pal::ACCENT.get())).test_id(&format!("space-{id}-file-drop-{i}"));
                             if below { line.bottom(px(0.0)) } else { line.top(px(0.0)) }
                         },
                     ));
@@ -439,11 +439,11 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                     file_row.child(
                         view()
                             .flex_none()
-                            .pr(px(sp::XS))
+                            .pr_1()
                             .label("Most lines of this file do not match the Log Space's Log Format")
                             .tooltip(tip("Most lines of this file do not match the Log Space's Log Format".to_string()))
                             .test_id(&format!("mismatch-{id}-{i}"))
-                            .child(ui("⚠").text_size(px(font::CAP)).text_color(rgb(pal::WARN_TEXT.get()))),
+                            .child(ui("⚠").text_xs().text_color(rgb(pal::WARN_TEXT.get()))),
                     )
                 } else {
                     file_row
@@ -459,9 +459,9 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                 let below = sb.drop_over.get().is_some_and(|(_, b)| b);
                 let line = view()
                     .absolute()
-                    .left(px(sp::XS))
-                    .right(px(sp::XS))
-                    .h(px(sp::XXS))
+                    .left_1()
+                    .right_1()
+                    .h_0p5()
                     .bg(rgb(pal::ACCENT.get()))
                     .test_id(&format!("space-drop-{id}"));
                 if below { line.bottom(px(0.0)) } else { line.top(px(0.0)) }
@@ -483,11 +483,11 @@ fn arrival_flag(id: u64, i: Option<usize>) -> View {
     };
     view()
         .flex_none()
-        .pr(px(sp::XS))
+        .pr_1()
         .label("Arrival time")
         .tooltip(tip(ARRIVAL_TIP.to_string()))
         .test_id(&test_id)
-        .child(ui("Arrival time").text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get())).italic())
+        .child(ui("Arrival time").text_xs().text_color(rgb(pal::FAINT.get())).italic())
 }
 
 /// The mark of a Log Space an agent made, its name in the tooltip.
@@ -495,7 +495,7 @@ fn agent_mark(id: u64, agent: &str) -> View {
     let says = format!("Made by {agent}");
     view()
         .flex_none()
-        .pr(px(sp::XS))
+        .pr_1()
         .label(says.clone())
         .tooltip(tip(says))
         .test_id(&format!("space-{id}-agent"))
@@ -536,17 +536,17 @@ fn id_utf16(id: u64, file: Option<usize>) -> String {
 /// there (the row's tooltip says how to write it as UTF-8).
 fn row_of(glyph: &'static str, name: String, sub: String, on: bool, missing: Option<String>, utf16: Option<String>) -> View {
     let sub = match (missing, utf16) {
-        (Some(tid), _) => ui("Missing").flex_1().truncate().text_size(px(font::CAP)).text_color(rgb(pal::ERROR.get())).test_id(&tid),
-        (None, Some(tid)) => ui(log_core::index::encoding::UTF16_NOTICE).flex_1().truncate().text_size(px(font::CAP)).text_color(rgb(pal::WARN_TEXT.get())).test_id(&tid),
-        (None, None) => ui(sub).flex_1().truncate().text_size(px(font::CAP)).text_color(rgb(pal::GHOST.get())),
+        (Some(tid), _) => ui("Missing").flex_1().truncate().text_xs().text_color(rgb(pal::ERROR.get())).test_id(&tid),
+        (None, Some(tid)) => ui(log_core::index::encoding::UTF16_NOTICE).flex_1().truncate().text_xs().text_color(rgb(pal::WARN_TEXT.get())).test_id(&tid),
+        (None, None) => ui(sub).flex_1().truncate().text_xs().text_color(rgb(pal::GHOST.get())),
     };
     view()
         .h(px(size::ROW_H))
         .flex_row()
         .items_center()
-        .gap(px(sp::SM))
-        .pl(px(sp::XS))
-        .pr(px(sp::MD))
+        .gap_1p5()
+        .pl_1()
+        .pr_2()
         .child(icon(glyph, size::ICON).text_color(rgb(if on { pal::ACCENT.get() } else { pal::MUTED.get() })))
         .child(ui(name).max_w(px(NAME_MAX_W)).truncate().text_color(rgb(if on { pal::ACCENT.get() } else { pal::FG.get() })))
         .child(sub)
@@ -565,11 +565,11 @@ pub fn left_dock(w: Ws) -> View {
     let head = move || {
         // The ▾: its menu floats under it, over the panel.
         let more = element_ref();
-        view().flex_none().px(px(sp::MD)).pt(px(sp::MD)).pb(px(sp::SM)).border_b(px(1.0)).border_color(rgb(pal::LINE_SOFT.get())).child(
+        view().flex_none().px_2().pt_2().pb_1p5().border_b(px(1.0)).border_color(rgb(pal::LINE_SOFT.get())).child(
         view()
             .h(px(size::SMALL_BAR_H))
             .flex_row()
-            .rounded(px(radius::MD))
+            .rounded_md()
             .border_1()
             .border_color(rgb(pal::ACCENT_BORDER.get()))
             .bg(rgb(pal::BG.get()))
@@ -577,8 +577,8 @@ pub fn left_dock(w: Ws) -> View {
             .child(
                 row_btn()
                     .flex_1()
-                    .gap(px(sp::SM))
-                    .px(px(sp::LG))
+                    .gap_1p5()
+                    .px_2p5()
                     .test_id("open-files")
                     .on_press(move || {
                         if devices() {
@@ -587,10 +587,10 @@ pub fn left_dock(w: Ws) -> View {
                             open_picker();
                         }
                     })
-                    .child(ui("+").text_size(px(font::TITLE)).text_color(rgb(pal::ACCENT.get())))
-                    .child(ui(move || SharedString::from(if devices() { "Add Device" } else { "Open Files…" })).text_color(rgb(pal::ACCENT.get())).font_weight(font::weight::medium()))
+                    .child(ui("+").text_sm().text_color(rgb(pal::ACCENT.get())))
+                    .child(ui(move || SharedString::from(if devices() { "Add Device" } else { "Open Files…" })).text_color(rgb(pal::ACCENT.get())).font_weight(FontWeight::MEDIUM))
                     .child(spacer())
-                    .child(mono(move || SharedString::from(if devices() { String::new() } else { crate::palette_ui::key_label("mod+o") })).text_size(px(font::CAP)).text_color(rgb(pal::FAINT.get()))),
+                    .child(mono(move || SharedString::from(if devices() { String::new() } else { crate::palette_ui::key_label("mod+o") })).text_xs().text_color(rgb(pal::FAINT.get()))),
             )
             // ▾ only on the Devices dock (Add Device, Import, Quick Connect): Open
             // Files has every way to open in its own dialog.
