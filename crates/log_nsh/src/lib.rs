@@ -1,51 +1,19 @@
-//! The log viewer's UI in Rust on Native Shell (task 4.1 of the openspec
-//! change `migrate-to-native-shell`): the workspace of the redesign canvas
-//! ("01b · Workspace", its Log tab): Static Log Spaces of local files, each
-//! one tab, its files merged by timestamp (`log_core`'s space view) into one
-//! `virtual_list`, with a SOURCE column when there is more than one file.
+//! `log_nsh`: the log viewer's UI on Native Shell. One crate, vertical slices in a
+//! layered modular monolith (`docs/adr/0048-*.md`); `use` goes down the layers only.
 //!
-//! Layout: the app's own title bar (the system's is hidden) across the top.
-//! Under it, on the left, the left dock (Log Spaces / Devices / Commands) and
-//! the center (tab bar; view bar with Search and Go to time; the Parsed View
-//! with its overview ruler; the Bottom View under it, `bottom`),
-//! with the status bar under both. On the right, the right dock runs the full
-//! height from the title bar to the bottom, as in Zed: one panel at a time
-//! (Filter / Highlights / Columns), each with a head line of its name and
-//! summary, and a footer in line with the status bar whose buttons pick the
-//! panel or hide the dock; while it is hidden, a button at the end of the
-//! status bar shows it again.
+//! - L4 `shell/`: the window frame (title bar, docks, status bar), page routing, the start page.
+//! - L3 features, one folder per `CONTEXT.md` area:
+//!   `spaces/` Log Spaces and tabs, `view/` the Main View (rows, ruler, view bar), `search/`,
+//!   `filter/` (Filter, Scope), `highlight/`, `marks/` (selection, Markers, Bookmarks),
+//!   `focus/` (Focus Tabs, Patterns), `inspector/`, `bottom/` (the Bottom View's layout),
+//!   `terminal/`, `commands/` (Terminal Commands), `devices/`, `live/` (Live Log Spaces),
+//!   `compare/`, `files/` (Open picker, index cache), `formats/` (Log Formats, Reader Plugins),
+//!   `otel/`, `settings/`, `palette/` (Command Palette), `diagnostics/`, `mcp/` (MCP Server).
+//! - L2 `ws/`: `Ws`, the handle of the window's state, with ids shared by features, Undo, Toast.
+//! - L1 `kit/`: builders, icons, Tokens, themes, fonts, popovers, text layers, OS words.
+//! - L0 `log_core`: everything that works without a window.
 //!
-//! Open files (⌘O, or the left dock's button) shows the app's own picker:
-//! Recent spaces, then folders to browse with ticks, a typed file or glob, a
-//! sentence saying what Open will do (a new space, or into an open one), and
-//! "Browse this Mac…" for the system's dialog. Servers come with the Devices
-//! dock. A file named on the command line opens as the first space.
-//!
-//! The gutter selects whole lines (click, drag, Shift-click, ⌘-click); B
-//! bookmarks them, ⇧B adds them to the last Bookmark, and the Focus Pane's
-//! Bookmarks tab shows the cards. Text selected in a cell takes a Marker (M)
-//! or is highlighted everywhere (H). ⌘Z takes back any of these and Go to
-//! time (`marks`, `bookmarks`).
-//!
-//! The Terminal (⌃`, `terminal`) runs `/` commands and `!` shell commands
-//! on a Device, and says how many lines each caused. The Bottom View
-//! (`bottom`, ⌘J) has four groups of tabs: Focus Tabs, Bookmarks, the
-//! Terminal (on a Live Log Space) and the Inspector (⌘I); any part can sit
-//! on the Left or Right of it or open in a window of its own. It starts
-//! hidden on each opening of a Log Space.
-//!
-//! Go to time (⌃G) jumps to the first line at or after a clock or `-15m`, with
-//! Undo in the status bar. Search (`search`) paints its Matches in the view,
-//! marks them on the ruler and moves between them with ↑↓ / Enter. Filter
-//! conditions, Highlight rules, the Devices list and the Focus Tab's lines are drawn but not wired: no screen
-//! behind them is ported yet. Columns, the docks and the Inspector work.
-//!
-//! Modules: `state` holds every signal of the window in one `Copy` handle
-//! (`Ws`) and the actions on it; each part of the layout is a function of a
-//! `Ws` in its own module (`title`, `left_dock`, `tab_bar`, `view_bar`,
-//! `grid`, `inspector`, `bottom`, `right_dock`, `focus_pane`, `status_bar`,
-//! `picker_ui`, `palette_ui`); `kit` has the palette, icons and small builders. `file`,
-//! `space` and `picker` are the non-UI parts (reading, merging, listing).
+//! Each folder's `mod.rs` says what belongs there. `App` below is the root component.
 
 /// The app's name: the window's title (`main.rs`) and the title bar's
 /// first crumb when no `.logviewer/` names a Project (`title`). It is the
@@ -53,144 +21,59 @@
 /// `log_nsh`.
 pub const APP_NAME: &str = "openlogui";
 
-pub use diagnostics::activity;
-/// Copy as one file: a Live Log Space's held lines in one file, and its `.sources` companion.
-pub use live::copy_one_file;
-pub mod compare;
-pub use log_core::device;
-pub use files::reading as file;
+// L4
+mod shell;
+// L3: features
+pub mod spaces;
+pub mod view;
+mod search;
+mod filter;
+mod highlight;
+mod marks;
+mod focus;
+mod inspector;
+mod bottom;
+mod terminal;
+mod commands;
+pub mod devices;
+pub mod live;
+mod compare;
+pub mod files;
 pub mod formats;
-/// Highlight Templates now live in `log_core`; this keeps the old path and adds what needs the Theme.
-pub mod hl_template {
+pub mod otel;
+mod settings;
+mod palette;
+pub mod diagnostics;
+pub mod mcp;
+// L2
+mod ws;
+// L1
+pub mod kit;
+
+/// Highlight Templates live in `log_core`; this adds what needs the Theme.
+pub(crate) mod hl_template {
     pub use log_core::hl_template::*;
 
     /// [`SpaceHighlights`] for the Theme in use.
     pub trait SpaceHighlightsExt {
         /// [`SpaceHighlights::effective`] for the Theme in use.
-        fn effective_now(&self, store: &crate::hl_template_store::HighlightTemplateStore) -> Vec<log_core::hl_rule::Rule>;
+        fn effective_now(&self, store: &log_core::hl_template_store::HighlightTemplateStore) -> Vec<log_core::hl_rule::Rule>;
     }
 
     impl SpaceHighlightsExt for SpaceHighlights {
-        fn effective_now(&self, store: &crate::hl_template_store::HighlightTemplateStore) -> Vec<log_core::hl_rule::Rule> {
-            self.effective(store, crate::colors::tone())
+        fn effective_now(&self, store: &log_core::hl_template_store::HighlightTemplateStore) -> Vec<log_core::hl_rule::Rule> {
+            self.effective(store, crate::kit::colors::tone())
         }
     }
 }
-pub use log_core::hl_template_store;
-pub use highlight::panel as hl_ui;
-/// The rules of a Live Log Space that follows several Devices (names, status text, Clock Offset text, Terminal Device), apart from the window.
-pub use log_core::live::sources as live_sources;
-pub mod mcp;
-pub mod otel;
-pub use otel::traces as otel_tab;
-pub use focus::patterns as patterns_tab;
-pub use files::paths as picker;
-pub use formats::plugins;
-pub(crate) use formats::plugins_page as plugins_ui;
-pub use settings::prefs;
-#[doc(hidden)]
-pub use diagnostics::probe;
-/// The Theme's colors as nsh Tokens (tickets 14, 20 of `.scratch/tailwind-builders`).
-pub use kit::themes;
-pub use kit::tokens;
-pub(crate) use kit::colors;
-/// The waiting words of a tab whose file is not there yet.
-pub use spaces::waiting as program_log;
-/// Changing the Row Order of a Log Space and the direction of a Rotation Chain's numbers (openspec `row-order`).
-pub use spaces::row_order;
-pub use spaces::timeline as space;
-/// Agent Tabs' Views reached from tests (`tests/agent_tab_views.rs`).
-#[cfg(feature = "testing")]
-#[doc(hidden)]
-pub use view::testing as view_testing;
 
-pub(crate) use spaces::actions;
-pub(crate) use mcp::agent_groups as agent_group;
-pub(crate) use kit::ansi;
-use log_core::files::archives;
-pub(crate) use filter::compute as filter_hl;
-pub(crate) use marks::bookmarks;
-pub(crate) use marks::export as bookmarks_image;
-mod bottom;
-pub(crate) use files::cache_move;
-mod commands;
-mod diagnostics;
-use log_core::files::config_file;
-pub(crate) use files::disk_sweep;
-use log_core::duration_fmt;
-pub(crate) use focus::tabs as focus_pane;
-pub(crate) use kit::fonts;
-pub(crate) use highlight::format_templates as format_templates_ui;
-pub(crate) use view::grid;
-pub(crate) use search::history;
-pub(crate) use files::index_cache;
-mod inspector;
-pub(crate) use marks::kept as kept_bookmarks;
-mod kit;
-pub(crate) use kit::overlay as overlay_kit;
-pub(crate) use kit::text_layers as layers;
-pub(crate) use view::share as view_share;
-pub(crate) use shell::left_dock;
-mod live;
-mod marks;
-pub(crate) use kit::os_words;
-pub use live::follow_browser;
-pub(crate) use palette::cmds as more_cmds;
-pub(crate) use formats::editor as log_format_ui;
-pub(crate) use shell::page;
-pub(crate) use diagnostics::perf_monitor;
-pub(crate) use inspector::pretty;
-pub(crate) use palette::args as cmd_args;
-pub(crate) use palette::ctx as cmd_ctx;
-pub(crate) use view::columns as col_resize;
-mod palette;
-pub(crate) use palette as palette_ui;
-mod devices;
-/// Edit… of Device Files, for the tests (`set_opener`, `set_timing`, `edit_path`).
-pub use devices::edit as device_edit;
-pub(crate) use files::picker as picker_ui;
-pub(crate) use shell::right_dock;
-pub use log_core::saved_scope_store;
-pub use filter::scope as scope_ui;
-pub(crate) use view::ruler;
-pub(crate) use view::ruler_lens;
-pub(crate) use spaces::entry as saved;
-pub(crate) use shell::start;
-mod search;
-pub(crate) use spaces::ask as space_ask;
-pub(crate) use spaces::cmds as space_cmds;
-pub(crate) use spaces::cleanup as space_cleanup;
-mod settings;
-pub(crate) use settings::cmds as settings_cmds;
-mod ws;
-pub(crate) use ws as state;
-pub(crate) use shell::status_bar;
-pub(crate) use spaces::tab_bar;
-pub(crate) use settings::appearance as theme_ui;
-pub(crate) use settings::font_picker as font_ui;
-pub(crate) use terminal::input as term_input;
-pub(crate) use terminal::shell as term_shell;
-mod terminal;
-pub(crate) use inspector::time_band as time_delta;
-pub(crate) use shell::title;
-pub(crate) use view::bar as view_bar;
-pub(crate) use view::nav as view_nav;
-pub(crate) use view::cmds as view_cmds;
-pub(crate) use spaces::warm;
-mod shell;
-mod spaces;
-mod view;
-mod filter;
-mod highlight;
-mod focus;
-mod files;
-
-pub use crate::grid::ROW_H;
-pub use crate::state::{Cols, SharedSpace};
+pub use crate::view::grid::ROW_H;
+pub use crate::ws::{Cols, SharedSpace};
 
 use crate::kit::size;
+use crate::ws::Ws;
+
 use nsh_base::theme;
-use crate::state::Ws;
 use nsh_core::desktop::{TitleBarOptions, TitleBarStyle, WindowAttributes};
 use nsh_core::element::desktop::window as app_window;
 use nsh_core::prelude::*;
@@ -209,12 +92,12 @@ fn open_path() -> Option<PathBuf> {
 }
 
 fn settings_adb_port() -> Option<u16> {
-    let prefs = prefs::Prefs::load();
-    prefs.is_changed(prefs::ADB_PORT).then(|| prefs.number(prefs::ADB_PORT)).and_then(|n| u16::try_from(n).ok()).filter(|p| *p != 0)
+    let prefs = settings::prefs::Prefs::load();
+    prefs.is_changed(settings::prefs::ADB_PORT).then(|| prefs.number(settings::prefs::ADB_PORT)).and_then(|n| u16::try_from(n).ok()).filter(|p| *p != 0)
 }
 
 fn settings_adb_program() -> Option<PathBuf> {
-    let p = prefs::Prefs::load().choice(prefs::ADB_PROGRAM);
+    let p = settings::prefs::Prefs::load().choice(settings::prefs::ADB_PROGRAM);
     (!p.trim().is_empty()).then(|| PathBuf::from(p.trim()))
 }
 
@@ -232,38 +115,38 @@ pub fn App() -> impl IntoElement {
     // The core reads the ADB settings through these (it has no Settings of its own).
     log_core::device::adb::set_settings(settings_adb_port, settings_adb_program);
     // IBM Plex, built in: before any text is measured.
-    fonts::register();
+    kit::fonts::register();
     let w = Ws::new();
     // Unit tests of the MCP tools reach the window through a bridge.
     #[cfg(test)]
     mcp::cmds::testing::hook(w);
     // Every Shell's emulator: nsh's own, in the palette's colors (the page is light in any appearance).
     // The emulators run off the engine thread, so they read the Theme through a handle kept at `Palette::now`.
-    let term_palette = ansi::Shared::default();
+    let term_palette = kit::ansi::Shared::default();
     {
         let term_palette = term_palette.clone();
-        provide_context(nsh_base::TerminalEmulatorFactory::new(move |size, scrollback| Box::new(ansi::Lit::new(size, scrollback, term_palette.clone()))));
+        provide_context(nsh_base::TerminalEmulatorFactory::new(move |size, scrollback| Box::new(kit::ansi::Lit::new(size, scrollback, term_palette.clone()))));
     }
     settings::apply_at_start(w);
-    perf_monitor::apply_at_start(&w.set.prefs.get_untracked());
-    theme_ui::apply_at_start(w);
+    diagnostics::perf_monitor::apply_at_start(&w.set.prefs.get_untracked());
+    settings::appearance::apply_at_start(w);
     // After the first Theme: these read colors, which have no default.
     {
         let term_palette = term_palette.clone();
-        effect(move || term_palette.set(tokens::Palette::now()));
+        effect(move || term_palette.set(kit::tokens::Palette::now()));
     }
     // The scroll bars' thumb color is CSS (a string made from the Palette): made again with each Theme.
     effect(move || {
-        let p = tokens::Palette::now();
+        let p = kit::tokens::Palette::now();
         if p.has_theme() {
             untracked(|| kit::bars::install(&p));
         }
     });
-    col_resize::install(w);
-    let look = grid::look_key(w);
+    view::columns::install(w);
+    let look = view::grid::look_key(w);
 
     // Search, the Filter and the Highlight Rules of the window's View; an
-    // Agent Tab's View starts its own (`state::View::new`).
+    // Agent Tab's View starts its own (`ws::View::new`).
     search::install(w);
     w.fh.start(w);
     live::install(w);
@@ -271,10 +154,10 @@ pub fn App() -> impl IntoElement {
     #[cfg(feature = "testing")]
     mcp::rows::testing::install(w);
     #[cfg(feature = "testing")]
-    view_testing::install(w);
+    view::testing::install(w);
     // Each column as wide as the user set it, else as its longest value, in
     // both views. What the lines give is shown once a frame at most.
-    effect(move || grid::refresh_widths(w));
+    effect(move || view::grid::refresh_widths(w));
     // The Log Format of the shown Log Space changed (or another shows): a
     // column it no longer has forgets its switch; a new one shows (ADR-0022).
     effect(move || {
@@ -284,10 +167,10 @@ pub fn App() -> impl IntoElement {
         }
     });
     // The commands' shortcuts (⌘K, ⌘O, ⌃G, ⌘I, ...) are bound by the
-    // Command Palette's registry: `palette_ui::palette_keys` below.
+    // Command Palette's registry: `palette::palette_keys` below.
     on_key("escape", move |_| {
         // A Column Resize Handle held: Esc only lets go of it, nothing is set.
-        if col_resize::cancel() {
+        if view::columns::cancel() {
             return;
         }
         if w.pk.open.get() {
@@ -300,23 +183,23 @@ pub fn App() -> impl IntoElement {
         }
     });
     marks::keys(w);
-    more_cmds::install(w);
-    focus_pane::install(w);
-    history::install(w);
+    palette::cmds::install(w);
+    focus::tabs::install(w);
+    search::history::install(w);
     terminal::install(w);
     commands::install(w);
     bottom::install(w);
-    view_share::install(w);
-    kept_bookmarks::install(w);
+    view::share::install(w);
+    marks::kept::install(w);
     // The Log Spaces and tabs kept at quit come back; the tab shown then is
     // read, unless a file from the command line is to show.
     // Before the saved Log Spaces are read: their files open through it.
-    index_cache::install(w);
+    files::index_cache::install(w);
     compare::install(w);
-    saved::install(w, open_path().is_none());
+    spaces::entry::install(w, open_path().is_none());
     // Tabs left keep their lines within the Warm Tab Budget (rule 44).
-    warm::install(w);
-    space_cleanup::install(w);
+    spaces::warm::install(w);
+    spaces::cleanup::install(w);
     // Files edited and not uploaded last time are kept; the rest of the edit folder goes.
     devices::edit::sweep(w);
     // The MCP Server follows its settings (off by default).
@@ -342,7 +225,7 @@ pub fn App() -> impl IntoElement {
             view()
                     .flex_1()
                     .min_h(px(0.0))
-                    .child(view_bar::view_bar(w))
+                    .child(view::bar::view_bar(w))
                     .child(
                         view()
                             .flex_1()
@@ -350,17 +233,17 @@ pub fn App() -> impl IntoElement {
                             .flex_row()
                             .relative()
                             // Over the top of the rows (and the ruler's band): out of the flow.
-                            .child(bookmarks::target_strip(w, "target-strip"))
-                            .child(grid::frame(
+                            .child(marks::bookmarks::target_strip(w, "target-strip"))
+                            .child(view::grid::frame(
                                 w,
-                                grid::FrameIds { hscroll: "hscroll", columns: "columns", hbar: "hbar", hbar_label: "Scroll sideways", rows: Some("gridbox"), pane: col_resize::Pane::Main },
+                                view::grid::FrameIds { hscroll: "hscroll", columns: "columns", hbar: "hbar", hbar_label: "Scroll sideways", rows: Some("gridbox"), pane: view::columns::Pane::Main },
                                 w.hscroll,
                                 w.hscroll_w,
                                 move || w.line_count() as f32 * w.set.prefs.with(|p| p.row_h()),
                                 dynamic(move || {
                                     // Density, Syntax Color and Value Colors draw the rows anew.
                                     look.get();
-                                    grid::grid(w)
+                                    view::grid::grid(w)
                                 }),
                             ))
                             // The overview ruler starts under the Column Header (whose band goes on
@@ -371,7 +254,7 @@ pub fn App() -> impl IntoElement {
                                     .h_full()
                                     .flex_none()
                                     .child(view().h(px(size::COL_HEADER_H)).flex_none().bg(theme().sidebar).border_b(px(1.0)).border_color(theme().border))
-                                    .child(ruler_lens::Lens::new().attach(w, view().flex_1().min_h(px(0.0)).relative().child(grid::ruler(w)).child(grid::bar(w.list, nsh_core::geometry::Axis::Vertical, "vbar", "Scroll lines")).child(grid::ruler_marker_hits(w)))),
+                                    .child(view::ruler_lens::Lens::new().attach(w, view().flex_1().min_h(px(0.0)).relative().child(view::grid::ruler(w)).child(view::grid::bar(w.list, nsh_core::geometry::Axis::Vertical, "vbar", "Scroll lines")).child(view::grid::ruler_marker_hits(w)))),
                             ),
                     )
                     .child(bottom::bottom_view(w))
@@ -381,7 +264,7 @@ pub fn App() -> impl IntoElement {
         // each builder reads is not tracked here.
         #[derive(Clone, PartialEq)]
         enum Center {
-            Page(state::Page),
+            Page(ws::Page),
             Start,
             Log,
         }
@@ -391,9 +274,9 @@ pub fn App() -> impl IntoElement {
             None if w.tabs.with(|v| v.is_empty()) => Center::Start,
             None => Center::Log,
         });
-        let center = view().flex_1().min_w(px(0.0)).child(tab_bar::tab_bar(w)).child(dynamic(move || match what.get() {
-            Center::Page(p) => untracked(|| page::page_view(w, p)),
-            Center::Start => untracked(|| start::start_page(w)),
+        let center = view().flex_1().min_w(px(0.0)).child(spaces::tab_bar::tab_bar(w)).child(dynamic(move || match what.get() {
+            Center::Page(p) => untracked(|| shell::page::page_view(w, p)),
+            Center::Start => untracked(|| shell::start::start_page(w)),
             Center::Log => untracked(|| log_view()),
         }));
         view()
@@ -401,7 +284,7 @@ pub fn App() -> impl IntoElement {
             .relative()
             .bg(theme().background)
             .text_color(theme().foreground)
-            .child(title::title(w))
+            .child(shell::title::title(w))
             .child(
                 view()
                     .flex_1()
@@ -411,30 +294,30 @@ pub fn App() -> impl IntoElement {
                         view()
                             .flex_1()
                             .min_w(px(0.0))
-                            .child(view().flex_1().min_h(px(0.0)).flex_row().child(when(move || w.left.get().is_some(), move || left_dock::left_dock(w))).child(center))
+                            .child(view().flex_1().min_h(px(0.0)).flex_row().child(when(move || w.left.get().is_some(), move || shell::left_dock::left_dock(w))).child(center))
                             // Each tab has its own status bar and right dock: a Device tab's are its own.
                             .child(dynamic(move || match devices::shown(w) {
                                 Some(n) => untracked(|| devices::tab::status_bar(w, n)),
-                                None => untracked(|| status_bar::status_bar(w)),
+                                None => untracked(|| shell::status_bar::status_bar(w)),
                             })),
                     )
                     .child(dynamic(move || match devices::shown(w) {
                         // A row, so the dock inside keeps the full height.
                         Some(n) => untracked(|| view().flex_none().flex_row().child(devices::files::right_dock(w, n))),
-                        None => untracked(|| view().flex_none().flex_row().child(right_dock::right_dock(w))),
+                        None => untracked(|| view().flex_none().flex_row().child(shell::right_dock::right_dock(w))),
                     })),
             )
             // The Bottom View's drop places while a ⋮⋮ is held, and the parts in windows of their own.
             .child(bottom::grab_cursor(w))
-            .child(col_resize::cursor_overlay())
+            .child(view::columns::cursor_overlay())
             .child(bottom::windows(w))
-            .child(picker_ui::picker_overlay(w))
+            .child(files::picker::picker_overlay(w))
             .child(compare::picker::overlay(w))
             .child(devices::add_dialog::overlay(w))
-            .child(follow_browser::overlay(w))
-            .child(space_ask::overlay(w))
-            .child(view_share::copy_overlay(w))
-            .child(view_share::paste_overlay(w))
+            .child(live::follow_browser::overlay(w))
+            .child(spaces::ask::overlay(w))
+            .child(view::share::copy_overlay(w))
+            .child(view::share::paste_overlay(w))
             .child(live::edit::overlay(w))
             .child(live::logcat_edit::overlay(w))
             .child(live::ui::sign_in_overlay(w))
@@ -446,7 +329,7 @@ pub fn App() -> impl IntoElement {
     // keeps the keys while a theme is previewed.
     // `set_tokens` is an action: it lands after the first build, and until then the Tokens are nsh's default theme,
     // which has none of the app's own tokens. Nothing that reads them is built before; `ready` turns true once.
-    let ready = computed(move || tokens::landed());
+    let ready = computed(move || kit::tokens::landed());
     let content_ready = move || {
         view()
             .flex_1()
@@ -456,14 +339,14 @@ pub fn App() -> impl IntoElement {
             .child(dynamic(move || {
                 // `set_tokens` or an appearance flip rebuilds the window; a Data Font change has its own signal.
                 w.theme.font_generation.get();
-                tokens::track();
+                kit::tokens::track();
                 untracked(main)
             }))
-            .child(palette_ui::palette_overlay(w))
-            .child(theme_ui::theme_overlay(w))
-            .child(font_ui::font_overlay(w))
-            .child(palette_ui::palette_keys(w))
-            .child(view_share::keys(w))
+            .child(palette::palette_overlay(w))
+            .child(settings::appearance::theme_overlay(w))
+            .child(settings::font_picker::font_overlay(w))
+            .child(palette::palette_keys(w))
+            .child(view::share::keys(w))
     };
     let content = move || dynamic(move || if ready.get() { untracked(content_ready) } else { view() });
     let mut bar = TitleBarOptions::default();
