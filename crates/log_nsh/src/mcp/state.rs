@@ -13,9 +13,10 @@ use crate::prefs::{self, Kind as PrefKind, MCP_CONTROL, MCP_DEVICES, MCP_SERVER}
 use crate::saved::SpaceKind;
 use crate::state::{Cols, GroupId, LeftPanel, Page, Panel, TabView, ViewId, Ws};
 use log_core::filter::FilterPass;
+use log_core::scope::Scope;
 use serde_json::{Value, json};
 
-pub const GET_STATE_DESC: &str = "What the log_nsh window has open: every Log Space (id, name, static or live, `row_order` (`received`, `time`, `file` or `auto`: whether the rows `read_rows` gives are in the order lines came, by time, file after file, or by time with rotated files in sequence), its files with paths, whether a tab has read it, `made_by` when an agent made it), the user's tabs in order and the one shown (or the page shown, such as Settings), the Agent Groups with their Agent Tabs (yours marked `mine` when you send `group`), each tab with `watch` (on Watch: it reads new lines while not shown; at most 3 tabs), the docks and panels, the status bar's note, the Devices (name, connection type, connected or not, `agents` whether agents may use it, and the open `tabs` of a connected Browser) and the three permission switches. `view`: the View of `target` (one of your Agent Tab ids, or \"user\" for the tab the user is looking at, the default): rows, rows passing its Filter, Search with Regex and Matches, Filter (each column's Show and Hide values) and Time Range, columns shown and hidden, the selected row, Focus Tabs with Focus Find and Find Filter, Follow and Pause (live); none while the user looks at a page. `include` adds: \"bookmarks\" (Bookmarks lists with their rows and who made each), \"highlight_rules\" (the Highlight Rules of `target` in force, with the Highlight Template it follows and whether it was edited away from it), \"settings\" (every setting and its value), \"log_formats\" (each Log Format and Auto-detect with the names and ★ of its Highlight Templates, read only). Changes nothing.";
+pub const GET_STATE_DESC: &str = "What the log_nsh window has open: every Log Space (id, name, static or live, `row_order` (`received`, `time`, `file` or `auto`: whether the rows `read_rows` gives are in the order lines came, by time, file after file, or by time with rotated files in sequence), its files with paths, whether a tab has read it, `made_by` when an agent made it), the user's tabs in order and the one shown (or the page shown, such as Settings), the Agent Groups with their Agent Tabs (yours marked `mine` when you send `group`), each tab with `watch` (on Watch: it reads new lines while not shown; at most 3 tabs), the docks and panels, the status bar's note, the Devices (name, connection type, connected or not, `agents` whether agents may use it, and the open `tabs` of a connected Browser) and the three permission switches. A Log Space with a Scope also has `scope` there (same shape as in `view`). `view`: the View of `target` (one of your Agent Tab ids, or \"user\" for the tab the user is looking at, the default): rows (the kept rows: lines its Scope dropped are not rows), rows passing its Filter, `scope` of its Log Space (`applied`: it drops lines; `off`: Show all lines is on; `columns` with each column's `show`, `show_containing`, `hide`, `hide_containing`; `dropped`: lines its files dropped; `held_outside`: lines a live Log Space still holds that the Scope does not keep), Search with Regex and Matches, Filter (each column's Show and Hide values) and Time Range, columns shown and hidden, the selected row, Focus Tabs with Focus Find and Find Filter, Follow and Pause (live); none while the user looks at a page. `include` adds: \"bookmarks\" (Bookmarks lists with their rows and who made each), \"highlight_rules\" (the Highlight Rules of `target` in force, with the Highlight Template it follows and whether it was edited away from it), \"settings\" (every setting and its value), \"log_formats\" (each Log Format and Auto-detect with the names and ★ of its Highlight Templates, read only). Changes nothing.";
 
 /// What `include` may name.
 pub const INCLUDES: &[&str] = &["bookmarks", "highlight_rules", "settings", "log_formats"];
@@ -74,6 +75,42 @@ pub fn passing_count(v: &TabView) -> Option<usize> {
     })
 }
 
+/// The Scope of a Log Space as `get_state` gives it: `applied` (it has a
+/// condition and is not off), `off` ("Show all lines"), the conditions per
+/// column (`show`, `show_containing`, `hide`, `hide_containing`, as the
+/// Filter's), `dropped` (lines its files dropped at ingest) and
+/// `held_outside` (lines a live Log Space still holds that the Scope does
+/// not keep). Pure: the counts come from the caller.
+fn scope_json(scope: &Scope, dropped: u64, held_outside: u64) -> Value {
+    let columns: Vec<Value> = scope
+        .columns
+        .iter()
+        .filter(|c| c.is_active())
+        .map(|c| {
+            json!({
+                "column": c.condition.column,
+                "show": c.condition.values,
+                "show_containing": c.condition.custom,
+                "hide": c.hidden,
+                "hide_containing": c.hidden_custom,
+            })
+        })
+        .collect();
+    json!({
+        "applied": scope.is_applied(),
+        "off": scope.off,
+        "columns": columns,
+        "dropped": dropped,
+        "held_outside": held_outside,
+    })
+}
+
+/// [`scope_json`] of Log Space `id`, with the counts its files keep (0 while it is not live).
+fn scope_of_space(w: Ws, id: u64) -> Value {
+    let (held_outside, dropped) = crate::live::scope_counts(id).map(|(o, d, _)| (o, d)).unwrap_or((0, 0));
+    scope_json(&crate::scope_ui::scope_of(w, id), dropped, held_outside)
+}
+
 /// `get_state`, on the UI thread (untracked): changes nothing.
 fn state_of(w: Ws, a: GetState, include: &[String]) -> Result<Value, String> {
     let page = w.page.get_untracked();
@@ -93,7 +130,13 @@ fn state_of(w: Ws, a: GetState, include: &[String]) -> Result<Value, String> {
                         .map(|(i, s)| json!({ "name": e.names.get(i).cloned().unwrap_or_default(), "path": s.label() }))
                         .collect(),
                 };
-                json!({ "id": e.id, "name": e.name, "kind": kind(e.kind), "row_order": e.row_order().name(), "files": files, "loaded": e.loaded.is_some(), "made_by": e.made_by })
+                let mut out = json!({ "id": e.id, "name": e.name, "kind": kind(e.kind), "row_order": e.row_order().name(), "files": files, "loaded": e.loaded.is_some(), "made_by": e.made_by });
+                // The Scope, for a Log Space that has one: its rows are the kept lines only.
+                if !e.scope.is_empty() {
+                    let (held_outside, dropped) = crate::live::scope_counts(e.id).map(|(o, d, _)| (o, d)).unwrap_or((0, 0));
+                    out["scope"] = scope_json(&e.scope, dropped, held_outside);
+                }
+                out
             })
             .collect()
     });
@@ -155,6 +198,7 @@ fn state_of(w: Ws, a: GetState, include: &[String]) -> Result<Value, String> {
         LeftPanel::Commands => "commands",
     });
     let panel = match w.panel.get_untracked() {
+        Panel::Scope => "scope",
         Panel::Filter => "filter",
         Panel::Highlights => "highlights",
         Panel::Columns => "columns",
@@ -259,6 +303,7 @@ fn view_of(w: Ws, v: &TabView) -> Option<Value> {
         "file": sp.part.and_then(|i| sp.space.files.get(i).map(|f| f.name.clone())),
         "rows": sp.space.len(),
         "passing": passing_count(v),
+        "scope": scope_of_space(w, sp.id),
         "search": search,
         "filter": {
             "applied": f.is_applied(),
@@ -441,4 +486,47 @@ fn log_formats() -> Value {
         out.push(json!({ "id": AUTO_DETECT_KEY, "name": "Auto-detect", "auto_detect": true, "highlight_templates": of(&FormatKey::AutoDetect) }));
         Value::Array(out)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use log_core::filter::ValueState;
+
+    #[test]
+    fn an_empty_scope_is_not_applied_and_has_no_columns() {
+        let v = scope_json(&Scope::default(), 0, 0);
+        assert_eq!(v, json!({ "applied": false, "off": false, "columns": [], "dropped": 0, "held_outside": 0 }));
+    }
+
+    #[test]
+    fn the_scope_gives_its_conditions_and_both_counts() {
+        let mut s = Scope::default();
+        s.set_value("module", "chatty", ValueState::Hide);
+        s.set_value("level", "error", ValueState::Show);
+        s.add_hidden_custom("message", "heartbeat");
+        let v = scope_json(&s, 18_204, 1_204);
+        assert_eq!(v["applied"], json!(true));
+        assert_eq!(v["off"], json!(false));
+        assert_eq!(v["dropped"], json!(18_204));
+        assert_eq!(v["held_outside"], json!(1_204));
+        let cols = v["columns"].as_array().unwrap();
+        assert_eq!(cols.len(), 3);
+        let of = |name: &str| cols.iter().find(|c| c["column"] == json!(name)).unwrap_or_else(|| panic!("no column {name}"));
+        assert_eq!(of("module")["hide"], json!(["chatty"]));
+        assert_eq!(of("level")["show"], json!(["error"]));
+        assert_eq!(of("message")["hide_containing"], json!(["heartbeat"]));
+    }
+
+    #[test]
+    fn show_all_lines_keeps_the_conditions_and_says_off() {
+        let mut s = Scope::default();
+        s.set_value("module", "chatty", ValueState::Hide);
+        s.show_all();
+        let v = scope_json(&s, 0, 7);
+        assert_eq!(v["applied"], json!(false));
+        assert_eq!(v["off"], json!(true));
+        assert_eq!(v["columns"].as_array().unwrap().len(), 1);
+        assert_eq!(v["held_outside"], json!(7));
+    }
 }

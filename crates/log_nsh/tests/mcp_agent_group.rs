@@ -324,7 +324,7 @@ fn an_agent_works_in_its_group() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|c| c["args"]["properties"].get("column").is_some() && c["args"]["properties"].get("show").is_some())
+        .find(|c| c["id"].as_str().is_some_and(|id| id.starts_with("filter.")) && c["args"]["properties"].get("column").is_some() && c["args"]["properties"].get("show").is_some())
         .expect("a Command sets a Filter with `column` and `show` (agent-group-mcp 4.5)")["id"]
         .as_str()
         .unwrap()

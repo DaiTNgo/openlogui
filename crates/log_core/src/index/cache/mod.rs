@@ -30,7 +30,7 @@ use std::time::{Duration, SystemTime};
 
 /// Raise whenever the parser, the fast reader or what `IndexedData` holds
 /// changes what Indexing builds: a cache of another version is not used.
-const INDEX_CACHE_VERSION: u32 = 1;
+const INDEX_CACHE_VERSION: u32 = 2;
 const MAGIC: &[u8; 8] = b"LGIDXC\0\x01";
 
 /// A file is worth a cache when Indexing took at least this long...
@@ -58,7 +58,8 @@ pub fn content_key(options: &IndexOptions) -> String {
         Some(f) => format!("{}|{:?}", f.regex.as_str(), f.fields),
         None => "auto".to_string(),
     };
-    let text = format!("v{INDEX_CACHE_VERSION}|{}|{format}|{:?}", env!("CARGO_PKG_VERSION"), options.config);
+    // A cache holds the lines the Scope kept: another Scope, another cache.
+    let text = format!("v{INDEX_CACHE_VERSION}|{}|{format}|{:?}|{}", env!("CARGO_PKG_VERSION"), options.config, options.scope.key());
     format!("{:016x}", crate::hash::fnv1a(text.as_bytes()))
 }
 
@@ -109,6 +110,11 @@ pub fn encode(data: &IndexedData, locked: bool) -> Vec<u8> {
     let max_chars = serde_json::to_value(&data.max_chars).and_then(|v| serde_json::to_vec(&v)).unwrap_or_default();
     section(&mut w, |w| w.bytes(&max_chars));
     section(&mut w, |w| w.bool(locked));
+    section(&mut w, |w| {
+        data.file.skips.save(w);
+        w.bool(data.group_dropped);
+        w.bool(data.parent_seen);
+    });
     w.buf
 }
 
@@ -137,13 +143,18 @@ pub fn decode(bytes: &[u8]) -> Read<Saved> {
     let mut part = read_section(&mut r)?;
     let locked = part.bool()?;
     end_of(&part)?;
+    let mut part = read_section(&mut r)?;
+    let skips = super::SkipTable::load(&mut part)?;
+    let group_dropped = part.bool()?;
+    let parent_seen = part.bool()?;
+    end_of(&part)?;
     if !r.at_end() {
         return Err(Bad("bytes after the last section".into()));
     }
     if index.len() != lines || meta.len() != lines || filter.rows() != lines {
         return Err(Bad("sections disagree on the lines".into()));
     }
-    Ok(Saved { data: IndexedData { file: FileIndex { lines: index, meta }, filter, max_chars }, locked })
+    Ok(Saved { data: IndexedData { file: FileIndex { lines: index, meta, skips }, filter, max_chars, group_dropped, parent_seen }, locked })
 }
 
 fn end_of(part: &Reader) -> Read<()> {

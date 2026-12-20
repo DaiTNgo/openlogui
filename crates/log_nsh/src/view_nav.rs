@@ -14,12 +14,13 @@
 //! It is worked out while the row is drawn, from the Line Index: nothing is
 //! kept per line. It is not a row: no number, no Match, never copied.
 
+use crate::cmd_args::{Arg, ArgKind};
 use crate::cmd_ctx::{Ctx, NO_LOG};
 use crate::duration_fmt::format_duration;
 use crate::kit::*;
 use crate::state::*;
 use nsh_core::prelude::*;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 /// How far up a row looks for the line it is measured from (a long stack
@@ -100,6 +101,57 @@ pub fn jump_break(cx: &Ctx, forward: bool) -> Result<Value, String> {
         }
         None => cx.note(format!("No Break {} this line", if forward { "after" } else { "before" })),
     })
+}
+
+// ----- Go to line ---------------------------------------------------------------
+
+/// What Navigate: Go to Line takes.
+pub const GO_TO_LINE: &[Arg] = &[Arg::required("number", ArgKind::Int, "The line number as the Gutter shows it (from 1). A line the Scope did not keep goes to the next kept line.")];
+
+/// What "Go to line" says for `line` when it went to the line numbered `found`
+/// (None: it went exactly where asked). `dropped`: the Scope dropped lines of
+/// the file, so a number above the last one kept may still be a line it dropped.
+pub fn line_note(line: usize, found: usize, dropped: bool) -> Result<Option<String>, String> {
+    match found.cmp(&line) {
+        std::cmp::Ordering::Equal => Ok(None),
+        std::cmp::Ordering::Greater => Ok(Some(format!("Line {line} is outside the Scope: went to the next kept line, {found}"))),
+        std::cmp::Ordering::Less if dropped => Ok(Some(format!("Line {line} is outside the Scope: no kept line after it, went to the last, {found}"))),
+        std::cmp::Ordering::Less => Err(format!("line {line} is not in this view: it has {found} lines")),
+    }
+}
+
+/// Navigate: Go to Line: the row of line `line` of the Gutter's numbers is
+/// selected. A line the Scope did not keep goes to the next kept line, and
+/// the status bar says "Line N is outside the Scope". A file read as a whole
+/// is looked up by the line's number in its file (the file of the selected
+/// line, else the first); any other view by its row (line 1 is the first).
+pub fn go_to_line(cx: &Ctx) -> Result<Value, String> {
+    let v = cx.tab_view()?;
+    let sp = v.file.get_untracked().ok_or(NO_LOG)?;
+    let asked = cx.arg("number").and_then(Value::as_i64).ok_or("missing `number`")?;
+    let line = usize::try_from(asked).ok().filter(|&l| l >= 1).ok_or_else(|| format!("line {asked} is not in this view: lines start at 1"))?;
+    let space = &sp.space;
+    let len = space.len();
+    if len == 0 {
+        return Err("this view has no rows".into());
+    }
+    let file_numbered = space.numbering(0).is_some();
+    let file = v.selected.get_untracked().and_then(|n| space.place(n)).map_or(0, |(f, _)| f);
+    let (row, found) = if file_numbered {
+        crate::scope_ui::line_stop(len, |n| crate::scope_ui::place_of(space, n), file, line).ok_or_else(|| format!("line {line} is not in this view"))?
+    } else {
+        let row = (line - 1).min(len - 1);
+        (row, row + 1)
+    };
+    let note = line_note(line, found, space.file_numbered())?;
+    cx.show_line(row);
+    let mut out = match note {
+        Some(text) => cx.note(text),
+        None => json!({}),
+    };
+    out["selected"] = json!(row);
+    out["line"] = json!(found);
+    Ok(out)
 }
 
 // ----- Time Gap -----------------------------------------------------------------
@@ -219,6 +271,18 @@ mod tests {
         assert_eq!(gap_label(12 * S, 0, 5, false), None, "clocks apart");
         assert_eq!(gap_label(12 * S, 12 * S, 0, false), None);
         assert_eq!(gap_label(0, 12_400_000, 30, true), None, "a higher threshold");
+    }
+
+    #[test]
+    fn go_to_line_says_when_the_line_is_outside_the_scope() {
+        assert_eq!(line_note(7, 7, true), Ok(None));
+        let next = line_note(5, 7, true).unwrap().unwrap();
+        assert!(next.starts_with("Line 5 is outside the Scope"), "{next}");
+        assert!(next.ends_with("7"), "{next}");
+        let last = line_note(99, 20, true).unwrap().unwrap();
+        assert!(last.starts_with("Line 99 is outside the Scope"), "{last}");
+        // Nothing dropped (or a stream): past the end is no line of the view.
+        assert!(line_note(99, 20, false).unwrap_err().contains("20 lines"));
     }
 
     #[test]

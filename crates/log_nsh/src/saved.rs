@@ -263,14 +263,13 @@ pub struct ViewState {
     #[serde(skip)]
     pub regex: bool,
     /// The Filter's conditions, its Time Range, and the columns with a row in the Filter panel.
-    /// The Filter and the Time Range live for the app's run only (spec
-    /// `log-filter`): read from an older file but dropped when it is loaded
-    /// ([`ViewState::drop_filter`]), never written. The columns are kept.
-    #[serde(skip_serializing)]
+    /// Kept across a start of the app (spec `log-filter`, ADR-0040 reversing
+    /// ADR-0030); its pause is not (`FilterState::paused` is not saved).
+    #[serde(default, skip_serializing_if = "is_default")]
     pub filter: FilterState,
-    #[serde(skip_serializing)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub time_from: String,
-    #[serde(skip_serializing)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub time_to: String,
     pub filter_columns: Vec<String>,
     /// The Highlight Rules a view had before they were the Project's (file
@@ -354,14 +353,6 @@ impl ViewState {
         self.focus_active = 0;
         self.bottom_shown = false;
         self.bottom_auto_done = false;
-    }
-
-    /// Lets go of the Filter and the Time Range (what an older file held):
-    /// they are not kept across a start of the app. The Filter's columns stay.
-    pub fn drop_filter(&mut self) {
-        self.filter = FilterState::default();
-        self.time_from.clear();
-        self.time_to.clear();
     }
 
     /// A new Log Space's columns.
@@ -575,6 +566,10 @@ pub struct SpaceEntry {
     /// filled in the next time (`compare-runs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compare_start: Option<StartKeyword>,
+    /// Its Scope: which lines are kept when they are read (openspec
+    /// `main-view-scope`). Empty: every line. Kept across restarts.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub scope: log_core::scope::Scope,
     /// A Terminal Log Space the user renamed: the app never gives it the name
     /// of a command again (openspec `terminal-log-space`, D18).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -656,7 +651,7 @@ impl std::fmt::Debug for SpaceEntry {
 
 impl SpaceEntry {
     pub fn new(id: u64, name: String, kind: SpaceKind, view: ViewState) -> Self {
-        SpaceEntry { id, name, kind, sources: Vec::new(), names: Vec::new(), file_order: Vec::new(), view, part_views: BTreeMap::new(), highlights: SpaceHighlights::default(), bookmarks: Vec::new(), format: None, file_formats: BTreeMap::new(), live_file_formats: BTreeMap::new(), file_formats_kept: true, made_by: None, clock_offsets: BTreeMap::new(), raw_time: false, row_order: None, rotation_numbering: Default::default(), compare_start: None, name_by_hand: false, loaded: None }
+        SpaceEntry { id, name, kind, sources: Vec::new(), names: Vec::new(), file_order: Vec::new(), view, part_views: BTreeMap::new(), highlights: SpaceHighlights::default(), bookmarks: Vec::new(), format: None, file_formats: BTreeMap::new(), live_file_formats: BTreeMap::new(), file_formats_kept: true, made_by: None, clock_offsets: BTreeMap::new(), raw_time: false, row_order: None, rotation_numbering: Default::default(), compare_start: None, name_by_hand: false, scope: Default::default(), loaded: None }
     }
 
     /// The Row Order in force: the one chosen, or the default of its kind
@@ -810,10 +805,20 @@ impl SpaceEntry {
 
     /// Lets go of the Filter and Time Range of the Log Space's view and of
     /// every File View: what a file read from disk is given (spec `log-filter`).
-    pub fn drop_filters(&mut self) {
-        self.view.drop_filter();
-        for v in self.part_views.values_mut() {
-            v.drop_filter();
+    pub fn move_sources_to_scope(&mut self) {
+        // An unticked source was a Filter condition before the Scope held it: it moves, once.
+        let key = log_core::scope::SOURCE_COLUMN;
+        let mut hidden: Vec<String> = Vec::new();
+        for v in std::iter::once(&mut self.view).chain(self.part_views.values_mut()) {
+            if let Some(c) = v.filter.columns.iter().find(|c| c.condition.column == key) {
+                hidden.extend(c.hidden.iter().cloned());
+                v.filter.clear_column(key);
+            }
+        }
+        for name in hidden {
+            if self.scope.value_state(key, &name) == log_core::filter::ValueState::Off {
+                self.scope.set_value(key, &name, log_core::filter::ValueState::Hide);
+            }
         }
     }
 
@@ -991,9 +996,9 @@ impl SpacesFile {
         if f.active.is_some_and(|a| a >= f.tabs.len()) {
             f.active = None;
         }
-        // Filter and Time Range are for the app's run only: an older file's are dropped.
+        // An older file's unticked sources are the Scope's now; the Filter and its Time Range stay.
         for e in &mut f.spaces {
-            e.drop_filters();
+            e.move_sources_to_scope();
         }
         f.take_view_rules();
         // A Log Space saved before Source File's Log Formats: its files are given the Log Space's (once).
@@ -1429,9 +1434,9 @@ mod tests {
         let json = serde_json::to_string(&v).unwrap();
         assert!(!json.contains("timeout") && !json.contains("user=42") && !json.contains("focus_"), "{json}");
         let back: ViewState = serde_json::from_str(&json).unwrap();
-        assert_eq!((back.query.as_str(), back.regex, back.time_from.as_str()), ("", false, ""));
+        assert_eq!((back.query.as_str(), back.regex, back.time_from.as_str()), ("", false, "-15m"));
         assert!(back.focus_tabs.len() <= 1 && back.focus_tabs.iter().all(|t| t.find.is_empty() && !t.find_filter), "{:?}", back.focus_tabs);
-        // An older file's Search and Focus Tabs are passed over (its Time Range is read, then dropped on load).
+        // An older file's Search and Focus Tabs are passed over (its Time Range is read).
         let old: ViewState = serde_json::from_str(r#"{"query":"timeout","regex":true,"focus_tabs":[{"number":2,"query":"x","regex":false,"find":"y","find_regex":false,"find_filter":true,"pen":true}],"focus_active":0,"time_from":"-1h"}"#).unwrap();
         assert_eq!((old.query.as_str(), old.time_from.as_str()), ("", "-1h"));
         assert!(old.focus_tabs.iter().all(|t| t.find.is_empty()));
@@ -1461,14 +1466,19 @@ mod tests {
     }
 
     #[test]
-    fn filter_and_time_range_are_not_written_but_their_columns_are() {
-        let v = filtered_view();
+    fn filter_and_time_range_are_written_and_come_back_but_not_the_pause() {
+        let mut v = filtered_view();
         assert!(v.filter.is_applied());
         let json = serde_json::to_value(&v).unwrap();
         for key in ["filter", "time_from", "time_to"] {
-            assert!(json.get(key).is_none(), "{key} written: {json}");
+            assert!(json.get(key).is_some(), "{key} not written: {json}");
         }
+        assert!(json["filter"].get("paused").is_none(), "{json}");
         assert_eq!(json["filter_columns"][0], "level");
+        // An empty one is not written at all.
+        v = ViewState::default();
+        let json = serde_json::to_value(&v).unwrap();
+        assert!(["filter", "time_from", "time_to"].iter().all(|k| json.get(*k).is_none()), "{json}");
         // A view and a File View of a Log Space, written and read again (the app started anew).
         let mut e = SpaceEntry::new(1, "a".into(), SpaceKind::Static, filtered_view());
         e.sources = vec![SourceSpec::Local("/x/a.log".into())];
@@ -1477,26 +1487,25 @@ mod tests {
         let back = SpacesFile::from_json(&SpacesFile { spaces: vec![e], ..SpacesFile::empty() }.to_json()).unwrap();
         let back = &back.spaces[0];
         for v in [&back.view, &back.part_views[&0]] {
-            assert!(!v.filter.is_applied() && v.filter == FilterState::default(), "{:?}", v.filter);
-            assert_eq!((v.time_from.as_str(), v.time_to.as_str()), ("", ""));
+            assert!(v.filter.is_applied() && v.filter == filtered_view().filter, "{:?}", v.filter);
+            assert_eq!((v.time_from.as_str(), v.time_to.as_str()), ("-15m", "10:00"));
             assert_eq!(v.filter_columns, ["level"]);
         }
     }
 
     #[test]
-    fn an_older_files_filter_and_time_range_are_dropped_when_it_is_loaded() {
+    fn an_older_files_filter_and_time_range_are_kept_when_it_is_loaded() {
         let old = r#"{"version":1,"spaces":[{"id":1,"name":"a","kind":"Static","sources":[],
             "view":{"time_from":"-1h","time_to":"10:00","filter":{"time_range":{"from":"-1h","to":""}},"filter_columns":["level"]},
             "part_views":{"0":{"time_from":"-5m","filter":{"time_range":{"from":"-5m","to":""}}}}}],"tabs":[]}"#;
         // Read as they were written ...
         let raw: SpacesFile = serde_json::from_str(old).unwrap();
         assert_eq!((raw.spaces[0].view.time_from.as_str(), raw.spaces[0].view.filter.active_count()), ("-1h", 1));
-        // ... and gone once loaded, the Filter's columns kept.
+        // ... and still there once loaded (ADR-0040).
         let f = SpacesFile::from_json(old).unwrap();
         let e = &f.spaces[0];
-        for v in [&e.view, &e.part_views[&0]] {
-            assert_eq!((v.time_from.as_str(), v.time_to.as_str(), v.filter.active_count()), ("", "", 0));
-        }
+        assert_eq!((e.view.time_from.as_str(), e.view.time_to.as_str(), e.view.filter.active_count()), ("-1h", "10:00", 1));
+        assert_eq!((e.part_views[&0].time_from.as_str(), e.part_views[&0].filter.active_count()), ("-5m", 1));
         assert_eq!(e.view.filter_columns, ["level"]);
     }
 
@@ -1779,8 +1788,8 @@ mod tests {
         let f = SpacesFile::from_json(old).unwrap();
         assert_eq!(f.spaces.len(), 2);
         assert_eq!(f.spaces[0].view.mode, ViewMode::Parsed);
-        // Its Time Range is not kept any more: dropped when the file is read.
-        assert_eq!(f.spaces[0].view.time_from, "");
+        // Its Time Range is kept now (ADR-0040).
+        assert_eq!(f.spaces[0].view.time_from, "-1h");
         assert_eq!(f.spaces[1].view.mode, ViewMode::Parsed);
         assert_eq!(f.spaces[1].part_views[&0].mode, ViewMode::Parsed);
         assert_eq!(f.active, Some(1));
@@ -1791,6 +1800,18 @@ mod tests {
 
     fn choice(id: &str) -> log_core::log_format::FormatChoice {
         log_core::log_format::FormatChoice::Format(id.into())
+    }
+
+    #[test]
+    fn an_unticked_source_in_an_old_filter_moves_into_the_scope() {
+        let mut e = static_entry(&["a.log"]);
+        e.view.filter.set_value("source", "worker.log", log_core::filter::ValueState::Hide);
+        e.view.filter.set_value("level", "info", log_core::filter::ValueState::Hide);
+        e.move_sources_to_scope();
+        assert!(e.view.filter.value_state("level", "info") == log_core::filter::ValueState::Hide, "the Filter stays");
+        assert!(e.view.filter.value_state("source", "worker.log") == log_core::filter::ValueState::Off, "the source left it");
+        assert_eq!(e.scope.value_state("source", "worker.log"), log_core::filter::ValueState::Hide);
+        assert_eq!(e.scope.value_state("level", "info"), log_core::filter::ValueState::Off, "only the sources move");
     }
 
     fn static_entry(files: &[&str]) -> SpaceEntry {
