@@ -5,10 +5,10 @@
 //!
 //! What an agent never does here: change a Device's "Agents may use this
 //! Device" box (no argument sets it, and every save goes through
-//! `mcp::gate::device_change_allowed`), or reach a Device it may not use.
+//! `ws::agent::gate::device_change_allowed`), or reach a Device it may not use.
 //! Connect, Disconnect and Transfer need Allow devices (`needs`) and name
 //! their Device in `device` (`device_arg`), which the MCP layer gives to
-//! `mcp::gate`; run by an agent, they check it again themselves. Add and
+//! `ws::agent::gate`; run by an agent, they check it again themselves. Add and
 //! Edit with `variables` (the Device Variables) need Allow devices when an
 //! agent sets them: their values fill a Terminal Command's steps.
 //!
@@ -21,7 +21,7 @@ use super::Conn;
 use crate::palette::args::{Arg, ArgKind};
 use crate::palette::ctx::Ctx;
 use log_core::device::{Device, Kind, SignIn, Store};
-use crate::mcp::Level;
+use crate::ws::agent::Level;
 use crate::palette::Command;
 use crate::ws::{Page, Ws};
 use serde_json::{Value, json};
@@ -109,7 +109,7 @@ fn device_of(cx: &Ctx) -> Result<Device, String> {
 /// Device's box), so no way round it reaches the Device.
 fn allowed(cx: &Ctx, d: &Device) -> Result<(), String> {
     if cx.actor.is_some() {
-        crate::mcp::gate(cx.w, Level::Devices, Some(d.name.as_str()))?;
+        crate::ws::agent::gate(cx.w, Level::Devices, Some(d.name.as_str()))?;
     }
     Ok(())
 }
@@ -178,7 +178,7 @@ fn apply_fields(cx: &Ctx, d: &mut Device) -> Result<(), String> {
     if let Some(t) = cx.text("variables") {
         // A value fills a Terminal Command's step on the Device: Allow devices, as for running one.
         if cx.actor.is_some() {
-            crate::mcp::gate(cx.w, Level::Devices, None)?;
+            crate::ws::agent::gate(cx.w, Level::Devices, None)?;
         }
         d.variables = vars_arg(t)?;
     }
@@ -209,7 +209,7 @@ pub(crate) fn save_device(w: Ws, old_name: &str, d: &Device, agent: bool) -> Res
 pub(crate) fn save_device_from(w: Ws, old_name: &str, d: &Device, agent: bool, from: Option<&str>) -> Result<(), String> {
     let old = w.dev.get(old_name);
     if agent {
-        crate::mcp::gate::device_change_allowed(old.as_ref(), d)?;
+        crate::ws::agent::gate::device_change_allowed(old.as_ref(), d)?;
     }
     let renamed = old.is_some() && d.name != old_name;
     if renamed {

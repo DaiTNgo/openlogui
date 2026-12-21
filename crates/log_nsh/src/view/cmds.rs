@@ -700,7 +700,7 @@ fn rule_columns(cx: &Ctx) -> Vec<ColInfo> {
 /// (an Agent Tab's own, or the user's Log Space's: `agent_group::rule_of`).
 fn rule_id(cx: &Ctx) -> Result<u64, String> {
     let id = int(cx, "id").and_then(|n| u64::try_from(n).ok()).ok_or("missing `id`")?;
-    if !crate::mcp::agent_groups::has_rule(cx, id) {
+    if !crate::view::agent_groups::has_rule(cx, id) {
         return Err(format!("there is no Highlight Rule {id}"));
     }
     Ok(id)
@@ -709,7 +709,7 @@ fn rule_id(cx: &Ctx) -> Result<u64, String> {
 /// Highlight Rule `id` as an agent reads it.
 fn rule_json(cx: &Ctx, id: u64) -> Value {
     let colors = rule_colors();
-    crate::mcp::agent_groups::rule_of(cx, id).map_or(Value::Null, |r| {
+    crate::view::agent_groups::rule_of(cx, id).map_or(Value::Null, |r| {
         json!({
             "id": r.id,
             "rule": r.text,
@@ -724,7 +724,7 @@ fn rule_json(cx: &Ctx, id: u64) -> Value {
 /// never a Highlight Template).
 pub fn add_rule(cx: &Ctx) -> Result<Value, String> {
     let color = rule_color(cx)?;
-    let id = crate::mcp::agent_groups::add_rule(cx, cx.text("rule").unwrap_or_default(), color, &rule_columns(cx))?;
+    let id = crate::view::agent_groups::add_rule(cx, cx.text("rule").unwrap_or_default(), color, &rule_columns(cx))?;
     Ok(rule_json(cx, id))
 }
 
@@ -737,14 +737,14 @@ pub fn edit_rule(cx: &Ctx) -> Result<Value, String> {
     if typed.is_none() && color.is_none() && on.is_none() {
         return Err("give `rule`, `color` or `on`".into());
     }
-    crate::mcp::agent_groups::edit_rule(cx, id, typed, color, on, &rule_columns(cx))?;
+    crate::view::agent_groups::edit_rule(cx, id, typed, color, on, &rule_columns(cx))?;
     Ok(rule_json(cx, id))
 }
 
 /// Highlight: Remove Rule: its ×, with an Undo on the user's tab.
 pub fn remove_rule(cx: &Ctx) -> Result<Value, String> {
     let id = rule_id(cx)?;
-    crate::mcp::agent_groups::remove_rule(cx, id)?;
+    crate::view::agent_groups::remove_rule(cx, id)?;
     Ok(json!({ "removed": id }))
 }
 

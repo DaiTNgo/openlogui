@@ -8,6 +8,7 @@ pub(crate) mod entry;
 mod store;
 mod tab_bar;
 pub(crate) use tab_bar::tab_bar;
+pub(crate) mod agent_groups;
 pub(crate) mod ask;
 pub(crate) mod cleanup;
 pub mod row_order;

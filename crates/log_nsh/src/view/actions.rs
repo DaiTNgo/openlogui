@@ -224,7 +224,7 @@ impl Ws {
         });
         let v = TabView::new(self, id, &ViewState::fresh(self));
         // Its Highlight Rules start as the user's Log Space has them.
-        crate::mcp::agent_groups::start_agent_highlights(self, v, space);
+        crate::view::agent_groups::start_agent_highlights(self, v, space);
         self.views.update(|vs| vs.push(v));
         Some(id)
     }
@@ -269,7 +269,7 @@ impl Ws {
         self.shown.set(id);
         self.put_on_window(v);
         // The Highlights panel lists the Agent Tab's own rules from now on.
-        crate::mcp::agent_groups::sync_window_rules(self);
+        crate::view::agent_groups::sync_window_rules(self);
         self.start_mirror(v);
         self.page.set(None);
         self.marks.lines.set(Vec::new());

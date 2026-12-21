@@ -1,5 +1,5 @@
 //! Ws — the window's state: the `Ws` handle, shared ids, Undo, Toast.
-//! Belongs here: the `Ws` handle composing every feature's state; ids and enums shared by several features (`ViewId`, `GroupId`, `TabView`, `Page`, `Panel`, `LeftPanel`); the Undo stack; the Toast. This is R13's closed list (ADR 0048).
+//! Belongs here: the `Ws` handle composing every feature's state; the permission gate and MCP status (`agent/`); ids and enums shared by several features (`ViewId`, `GroupId`, `TabView`, `Page`, `Panel`, `LeftPanel`); the Undo stack; the Toast. This is R13's closed list (ADR 0048).
 //! Not here: logic of a feature → its feature folder; drawing → `shell/` or the feature; building blocks → `kit/`.
 //!
 //! The `Ws` handle is every signal of the window in one `Copy` handle. What
@@ -8,6 +8,7 @@
 //! `view/`, the Open picker in `files/picker/`. Here: [`ids`] (the pages and
 //! panels shown), [`toast`] (the status bar's note) and [`undo`] (⌘Z).
 
+pub mod agent;
 mod ids;
 mod toast;
 mod undo;
@@ -146,7 +147,7 @@ pub struct Ws {
     pub(crate) next_view: Signal<u32>,
     /// The Agent Groups (ADR-0025): their codes, names, colours, Follow
     /// agent and busy marks. For the session only (`agent_group`).
-    pub groups: crate::mcp::agent_groups::Groups,
+    pub groups: crate::spaces::agent_groups::Groups,
     /// While an Agent Tab shows: the owner of what mirrors it into the
     /// window, and the user's tab that showed before it (its Log Space and part).
     pub(crate) mirror: Stored<Option<Owner>>,
@@ -224,7 +225,7 @@ impl Ws {
             shown: signal(ViewId::USER),
             views: signal(Vec::new()),
             next_view: signal(1),
-            groups: crate::mcp::agent_groups::Groups::new(),
+            groups: crate::spaces::agent_groups::Groups::new(),
             mirror: stored(None),
             user_key: stored(None),
         }

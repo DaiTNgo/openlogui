@@ -2,7 +2,7 @@
 
 use crate::palette::args::Arg;
 use crate::palette::ctx::{self as cmd_ctx, Ctx};
-use crate::mcp::Level;
+use crate::ws::agent::Level;
 use crate::ws::*;
 use log_core::keymap;
 use nsh_core::prelude::*;
@@ -56,7 +56,7 @@ pub struct Command {
     /// nothing without `args`).
     pub palette: bool,
     /// The argument that names the Device it acts on (`device`), when it
-    /// acts on one: the MCP layer gives its value to `mcp::gate` with
+    /// acts on one: the MCP layer gives its value to `ws::agent::gate` with
     /// `needs` (Allow devices, and that Device's "Agents may use this
     /// Device" box).
     pub device_arg: Option<&'static str>,

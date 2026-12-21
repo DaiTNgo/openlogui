@@ -3,7 +3,7 @@
 //! not a View's: they run whatever the View of their [`Ctx`].
 //!
 //! Run by an agent (`cx.actor`), a key of Settings › Agents (MCP Server,
-//! Allow control, Allow devices, Port) is refused (`mcp::gate::
+//! Allow control, Allow devices, Port) is refused (`ws::agent::gate::
 //! pref_change_allowed`): only the user grants an agent more. Both mean
 //! nothing without `args`: not in the Command Palette (Settings and the
 //! Keymap page are where the user does this).
@@ -71,7 +71,7 @@ fn set(cx: &Ctx) -> Result<Value, String> {
     let key = cx.text("key").map(str::trim).ok_or("missing `key`")?;
     let d = prefs::def_of(key).ok_or_else(|| format!("there is no setting \"{key}\""))?;
     if cx.actor.is_some() {
-        crate::mcp::gate::pref_change_allowed(key)?;
+        crate::ws::agent::gate::pref_change_allowed(key)?;
     }
     let key = d.key;
     if cx.flag("reset") == Some(true) {

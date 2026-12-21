@@ -4,7 +4,7 @@ use nsh_base::theme;
 use crate::palette::args::{Arg, ArgKind};
 use crate::palette::ctx::Ctx;
 use crate::kit::*;
-use crate::mcp::logbuf;
+use super::logbuf;
 use crate::spaces::entry::SpaceKind;
 use crate::ws::Ws;
 use nsh_core::prelude::*;

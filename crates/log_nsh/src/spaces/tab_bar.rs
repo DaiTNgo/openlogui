@@ -20,7 +20,7 @@
 
 use nsh_icon_lucide::Lucide;
 use crate::kit::colors;
-use crate::mcp::agent_groups::{AgentGroup, GROUPS_MAX, group_colors};
+use crate::spaces::agent_groups::{AgentGroup, GROUPS_MAX, group_colors};
 use crate::kit::*;
 use nsh_base::{TabElement, tab as base_tab, tabs as base_tabs, theme};
 use crate::spaces::entry::TabRef;

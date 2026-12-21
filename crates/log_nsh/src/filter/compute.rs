@@ -224,7 +224,7 @@ impl FilterHl {
             let _ = w.shown.get();
             let _ = w.view_key_tracked();
             w.spaces.with(|_| ());
-            untracked(|| crate::mcp::agent_groups::sync_window_rules(w));
+            untracked(|| crate::view::agent_groups::sync_window_rules(w));
         });
         listen_to_templates(w);
         start_view(w.user_view(), w);
@@ -315,7 +315,7 @@ impl FilterHl {
             return false;
         }
         self.paste_note.set(String::new());
-        w.did(toast.to_string(), crate::mcp::Undo::ViewHighlights { view, space, before: Box::new(before) });
+        w.did(toast.to_string(), crate::view::Undo::ViewHighlights { view, space, before: Box::new(before) });
         true
     }
 
