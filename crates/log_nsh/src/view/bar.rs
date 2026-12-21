@@ -77,8 +77,8 @@ pub fn go_to_field(w: Ws) -> View {
         let cx = crate::command::ctx::Ctx::shown(w).with_args(serde_json::json!({ "time": gt_q.get_untracked() }));
         let _ = super::nav::go_to_time(&cx);
     };
-    let gt_read = move || w.gt_read();
-    let gt_target = move || w.gt_target();
+    let gt_read = move || crate::view::actions::gt_read(w);
+    let gt_target = move || crate::view::actions::gt_target(w);
     // Red while the text is no time, or a time outside the file; blue while it is one.
     let wrong = move || {
         let (g, span) = gt_read();

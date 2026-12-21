@@ -33,7 +33,7 @@ pub fn close_tab(w: Ws, i: usize) {
     if !t.is_user() {
         // `shown` stays on it until another tab shows: `activate` then
         // does not take the window's signals for the user's view.
-        w.drop_view(t.view);
+        crate::view::actions::drop_view(w, t.view);
     }
     if was_shown {
         let left = w.tabs.with_untracked(|v| v.len());

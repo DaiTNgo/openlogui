@@ -52,7 +52,7 @@ fn docks_bar(w: Ws) -> nsh_base::ToolbarElement {
 
 fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
         let Ws { file, selected, left, side, focus_open, .. } = w;
-    let line_count = move || w.line_count();
+    let line_count = move || crate::view::actions::line_count(w);
     let sel = selection_delta(w);
     // Whether the tab is live, as a memo: the state text below is made again when that
     // changes, not on every change of what `shown` carries (a Live batch's Info).

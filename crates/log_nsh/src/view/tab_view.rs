@@ -280,7 +280,7 @@ impl crate::command::ctx::Ctx {
         if self.view.is_user() && !self.on_screen() {
             return Err(crate::command::ctx::USER_HIDDEN.into());
         }
-        self.w.view(self.view).ok_or_else(|| format!("there is no Agent Tab with view {} now (it was closed)", self.view.0))
+        crate::view::actions::view(self.w, self.view).ok_or_else(|| format!("there is no Agent Tab with view {} now (it was closed)", self.view.0))
     }
 }
 

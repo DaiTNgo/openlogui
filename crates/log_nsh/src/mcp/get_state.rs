@@ -172,7 +172,7 @@ fn state_of(w: Ws, a: GetState, include: &[String]) -> Result<Value, String> {
                     .enumerate()
                     .filter(|(_, t)| t.group == Some(g.id))
                     .map(|(i, t)| {
-                        let rows = w.view(t.view).and_then(|v| v.file.with_untracked(|f| f.as_ref().map(|f| f.space.len())));
+                        let rows = crate::view::actions::view(w, t.view).and_then(|v| v.file.with_untracked(|f| f.as_ref().map(|f| f.space.len())));
                         json!({ "tab": tab_id(t.view), "space": t.space, "file": file_name(t.space, t.part), "rows": rows, "shown": shown_i == Some(i), "watch": t.watch })
                     })
                     .collect();
@@ -199,7 +199,7 @@ fn state_of(w: Ws, a: GetState, include: &[String]) -> Result<Value, String> {
         },
     };
     // The View of `target`: none for the user while a page shows.
-    let view = if on.user && page.is_some() { None } else { w.view(on.view).and_then(|v| view_of(w, &v)) };
+    let view = if on.user && page.is_some() { None } else { crate::view::actions::view(w, on.view).and_then(|v| view_of(w, &v)) };
     let left = w.left.get_untracked().map(|l| match l {
         LeftPanel::Spaces => "log_spaces",
         LeftPanel::Devices => "devices",
@@ -417,7 +417,7 @@ fn bookmarks(w: Ws) -> Value {
 /// it left the Template (`edited`, the title's ●).
 fn highlight_rules(w: Ws, view: ViewId, user: bool) -> Value {
     let target = if user { "user".to_string() } else { tab_id(view) };
-    let Some(h) = w.highlights_of(view) else {
+    let Some(h) = crate::view::agent_groups::highlights_of(w, view) else {
         return json!({ "target": target, "template": null, "following": false, "edited": false, "template_changed": false, "rules": [] });
     };
     templates::with(|s| {

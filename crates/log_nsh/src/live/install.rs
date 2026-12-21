@@ -8,7 +8,7 @@ pub fn viewed(w: Ws, rows: Option<(usize, usize)>) {
         w.live.view_rows.set(rows);
     }
     let last = rows.map(|(_, last)| last);
-    let n = w.line_count();
+    let n = crate::view::actions::line_count(w);
     let at_end = n == 0 || last.is_some_and(|l| l + 1 >= n);
     if w.live.at_end.get_untracked() != at_end {
         w.live.at_end.set(at_end);

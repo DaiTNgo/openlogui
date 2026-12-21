@@ -42,7 +42,7 @@ async fn on_ui<T: Send + 'static>(f: impl FnOnce(Ws) -> T + Send + 'static) -> T
 }
 
 fn view_of(w: Ws, view: Option<u32>) -> TabView {
-    w.view(view.map_or(ViewId::USER, ViewId)).expect("no such View")
+    crate::view::actions::view(w, view.map_or(ViewId::USER, ViewId)).expect("no such View")
 }
 
 /// What a View holds and has worked out, as a test reads it.
@@ -69,7 +69,7 @@ pub async fn shown_space() -> Option<u64> {
 
 /// Opens (or gives) the Agent Tab of group `group` on the Log Space `space`: its View id.
 pub async fn open_agent_tab(group: u32, space: u64) -> Option<u32> {
-    on_ui(move |w| w.open_agent_tab(GroupId(group), space, None).map(|v| v.0)).await
+    on_ui(move |w| crate::view::actions::open_agent_tab(w, GroupId(group), space, None).map(|v| v.0)).await
 }
 
 /// Sets View `view`'s Search field and Regex switch.
@@ -209,7 +209,7 @@ pub async fn shown_view() -> u32 {
 
 /// "Apply to my view" of the Agent Tab of View `view` (as its button does).
 pub async fn apply_to_my_view(view: u32) {
-    on_ui(move |w| w.apply_to_my_view(ViewId(view))).await
+    on_ui(move |w| crate::view::agent_groups::apply_to_my_view(w, ViewId(view))).await
 }
 
 /// ⌘Z.
@@ -271,7 +271,7 @@ pub async fn space_ids() -> Vec<u64> {
 
 /// Shows the Agent Tab of View `view` (as a press on its tab does).
 pub async fn show_view(view: u32) {
-    on_ui(move |w| w.show_view(ViewId(view))).await
+    on_ui(move |w| crate::view::actions::show_view(w, ViewId(view))).await
 }
 
 /// Every Command of the registry that asks but takes no `args` (task 4.8).
@@ -366,7 +366,7 @@ pub async fn rules() -> Vec<(u64, String, bool)> {
 /// [`rules`] lists the ones of the tab shown: an Agent Tab has its own list.
 pub async fn rules_of(view: Option<u32>) -> Vec<(u64, String, bool)> {
     on_ui(move |w| {
-        let Some(h) = w.highlights_of(view.map_or(ViewId::USER, ViewId)) else { return Vec::new() };
+        let Some(h) = crate::view::agent_groups::highlights_of(w, view.map_or(ViewId::USER, ViewId)) else { return Vec::new() };
         log_core::hl_template_store::with(|s| h.effective_now(s)).into_iter().map(|r| (r.id, r.text, r.on)).collect()
     })
     .await

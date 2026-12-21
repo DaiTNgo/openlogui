@@ -27,7 +27,7 @@ pub fn activate(w: Ws, sp: Option<SharedSpace>) {
     let scroll_to_top = batch(|| {
         let from_agent = !w.shown.get_untracked().is_user();
         if from_agent {
-            w.leave_view();
+            crate::view::actions::leave_view(w);
         }
         let leaving = if from_agent { None } else { view_key(w) };
         let arriving = sp.as_ref().map(|s| (s.id, s.part));
@@ -176,7 +176,7 @@ pub fn activate_tab(w: Ws, i: usize) {
     let Some(t) = w.tabs.with_untracked(|v| v.get(i).copied()) else { return };
     crate::diagnostics::activity::record("switch-tab", format!("tab {} of {}", i + 1, w.tabs.with_untracked(|v| v.len())));
     if !t.is_user() {
-        w.show_view(t.view);
+        crate::view::actions::show_view(w, t.view);
         return;
     }
     crate::shell::open_entry::open_entry(w, t.space, t.part);

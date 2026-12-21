@@ -49,7 +49,7 @@ pub fn install(w: Ws) {
             }
         });
     }
-    start(w.user_view().into(), w);
+    start(crate::view::actions::user_view(w).into(), w);
 }
 
 /// What [`start`] reads and writes of one View (made from a `TabView` by `view::tab_view`: Search sits

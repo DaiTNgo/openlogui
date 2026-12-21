@@ -96,7 +96,7 @@ pub struct CloseTab {
 /// One Agent Tab as `open_tab` and `list_tabs` give it.
 pub(crate) fn tab_json(w: Ws, view: ViewId) -> Option<Value> {
     let t = w.tabs.with_untracked(|v| v.iter().find(|t| !t.is_user() && t.view == view).copied())?;
-    let v = w.view(view)?;
+    let v = crate::view::actions::view(w, view)?;
     let (name, kind, made_by, names) = w.spaces.with_untracked(|s| s.iter().find(|e| e.id == t.space).map(|e| (e.name.clone(), e.kind, e.made_by.clone(), e.names.clone())))?;
     let rows = v.file.with_untracked(|f| f.as_ref().map(|f| f.space.len()));
     let query = v.query.get_untracked();
@@ -259,7 +259,7 @@ fn open_on_space(w: Ws, g: GroupId, actor: &str, id: u64, part: Option<usize>, o
             gate(w, Level::Devices, Some(&dev))?;
         }
     }
-    let had = w.agent_tab(g, id, part);
+    let had = crate::view::actions::agent_tab(w, g, id, part);
     let view = crate::spaces::agent_groups::open_group_tab(w, g, id, part)?;
     crate::spaces::agent_groups::agent_touched(w, g, view);
     if loaded || had.is_some() {
@@ -374,7 +374,7 @@ fn open_done(w: Ws, s: &Result<Opened, String>) -> Option<Result<Value, String>>
     match opened.get()? {
         Err(e) => Some(Err(e)),
         Ok(view) => {
-            let Some(v) = w.view(view) else { return Some(Err("The Agent Tab was closed while its lines were read.".into())) };
+            let Some(v) = crate::view::actions::view(w, view) else { return Some(Err("The Agent Tab was closed while its lines were read.".into())) };
             // Its lines: once its Log Space is read (and a File View's file made).
             v.file.with(|f| f.is_some()).then(|| untracked(|| tab_json(w, view)).ok_or_else(|| "The Agent Tab was closed.".to_string()))
         }

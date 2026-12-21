@@ -285,7 +285,7 @@ pub fn show_caused(w: Ws, c: &Caused) {
     if w.file.with_untracked(|f| f.as_ref().map(|f| f.key())) != Some(c.space) {
         crate::shell::open_entry::open_entry(w, c.id, c.part);
     }
-    w.show_line(first);
+    crate::view::actions::show_line(w, first);
 }
 
 /// The Device `!` runs on ([`device_name`]); none where the Terminal has

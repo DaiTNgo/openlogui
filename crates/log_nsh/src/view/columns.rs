@@ -174,7 +174,7 @@ pub(crate) fn cancel() -> bool {
 /// Where column `key` starts in the content of its view: past the Gutter and the columns before it.
 fn left_of(w: Ws, key: &str) -> f32 {
     let mut x = COL_GUTTER;
-    for c in w.view_cols() {
+    for c in crate::view::actions::view_cols(w) {
         if c.key() == key {
             break;
         }

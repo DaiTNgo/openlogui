@@ -59,7 +59,7 @@ impl ListMemos {
     pub(crate) fn new(w: Ws, search_on: fn(Ws) -> bool) -> Self {
         let Ws { build, search, .. } = w;
         ListMemos {
-            layout: computed(move || w.view_cols()),
+            layout: computed(move || crate::view::actions::view_cols(w)),
             hl: computed(move || crate::search::SameSearch(if search_on(w) { search.found.with(|f| f.compiled.clone()) } else { None })),
             build,
         }
@@ -132,7 +132,7 @@ impl ListKind {
     /// How many places the list has (tracked).
     pub(crate) fn count(self, w: Ws) -> usize {
         match self {
-            ListKind::Main => w.line_count(),
+            ListKind::Main => crate::view::actions::line_count(w),
             ListKind::Bottom => w.fp.shown.with(|v| v.len()),
         }
     }
@@ -176,7 +176,7 @@ impl ListKind {
             ListKind::Bottom => {
                 w.fp.from_pane.set(true);
                 w.fp.keys_here.set(true);
-                w.show_line(n);
+                crate::view::actions::show_line(w, n);
             }
         }
     }

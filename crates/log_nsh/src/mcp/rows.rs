@@ -141,7 +141,7 @@ async fn take(ui: &WsHandle, space: Option<u64>, target: Option<String>, group: 
         if on.user && w.page.with_untracked(|p| p.is_some()) {
             return Err(format!("No log tab is shown (the app shows {}): give `space`, an id from get_state", w.page.with_untracked(|p| p.as_ref().map(|p| p.label())).unwrap_or_default()));
         }
-        let v = w.view(on.view).ok_or("There is no such Agent Tab: it was closed (list_tabs gives your group's tabs)")?;
+        let v = crate::view::actions::view(w, on.view).ok_or("There is no such Agent Tab: it was closed (list_tabs gives your group's tabs)")?;
         let sp = v.file.get_untracked().ok_or("This tab has no lines yet: its Log Space is still being read")?;
         if !filtered {
             return Ok((sp.space, None));

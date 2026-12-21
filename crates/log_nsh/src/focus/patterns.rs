@@ -638,7 +638,7 @@ fn move_choice(tab: Tab, shown: Memo<Rc<Vec<usize>>>, by: isize) {
 fn choose(w: Ws, tab: Tab, id: PatternId) {
     tab.chosen.set(Some(id));
     if let Some(row) = item_of(tab, id).and_then(|i| i.counted.first) {
-        w.show_line(row);
+        crate::view::actions::show_line(w, row);
     }
     tab.list_ref.focus();
 }
@@ -661,14 +661,14 @@ fn step(w: Ws, tab: Tab, forward: bool) {
     if s.wrapped {
         w.say(if forward { "Back at the first line of this pattern".to_string() } else { "Back at the last line of this pattern".to_string() });
     }
-    w.show_line(s.row);
+    crate::view::actions::show_line(w, s.row);
 }
 
 fn go_to_end(w: Ws, tab: Tab, id: PatternId, last: bool) {
     let Some(walk) = walk_of(tab, id) else { return };
     if let Some(s) = if last { walk.last() } else { walk.first() } {
         tab.chosen.set(Some(id));
-        w.show_line(s.row);
+        crate::view::actions::show_line(w, s.row);
     }
 }
 
@@ -697,7 +697,7 @@ fn row_menu(w: Ws, tab: Tab, item: &Item, at: Point<Points>) {
     if !id.is_other() {
         let template = tab.model.get_untracked().and_then(|m| m.table.read().template(id).cloned());
         if let Some(t) = template {
-            let on = w.shown_view().filter.with_untracked(|f| f.focuses_on(&t));
+            let on = crate::view::actions::shown_view(w).filter.with_untracked(|f| f.focuses_on(&t));
             let label = if on { "Stop focusing" } else { "Focus on pattern" };
             let text = item.text.clone();
             items.insert(2, MenuItem::new(label).on_select(move || focus_on(w, &t, &text, !on)));
@@ -786,7 +786,7 @@ fn hidden_section(w: Ws) -> View {
 /// Focus lists only the lines that meet the template), with one Undo step.
 /// Opens the Focus Tab when none is in sight, as a first condition does.
 fn focus_on(w: Ws, template: &Template, text: &str, on: bool) {
-    let v = w.shown_view();
+    let v = crate::view::actions::shown_view(w);
     let before = crate::filter::compute::undo_point(w, v.into());
     let changed = v.filter.with_untracked(|f| f.focuses_on(template) != on);
     if !changed {
@@ -909,7 +909,7 @@ fn values_panel(w: Ws, tab: Tab) -> View {
                                     let (fixed, copy, label) = (fixed.clone(), menu_text.clone(), shown_as.clone());
                                     let mut items = Vec::new();
                                     if let Some(t) = fixed {
-                                        let on = w.shown_view().filter.with_untracked(|f| f.focuses_on(&t));
+                                        let on = crate::view::actions::shown_view(w).filter.with_untracked(|f| f.focuses_on(&t));
                                         let name = if on { "Stop focusing on this value" } else { "Focus on this value" };
                                         items.push(MenuItem::new(name).on_select(move || focus_on(w, &t, &label, !on)));
                                     }

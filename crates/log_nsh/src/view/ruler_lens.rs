@@ -167,7 +167,7 @@ impl Lens {
     fn shot(self, w: Ws) -> Option<Shot> {
         let y = self.y.get()?;
         let h = self.height.get();
-        let rows = w.line_count();
+        let rows = crate::view::actions::line_count(w);
         if rows == 0 || h <= 0.0 {
             return None;
         }
@@ -263,7 +263,7 @@ impl Lens {
             if dy == 0.0 {
                 return;
             }
-            let rows = w.line_count();
+            let rows = crate::view::actions::line_count(w);
             let now = size.get_untracked().unwrap_or_else(|| rl::window_default(rows));
             // Up is closer (a smaller window), down is farther.
             size.set(Some(rl::zoom(now, if dy < 0.0 { -1 } else { 1 }, rows)));
@@ -294,7 +294,7 @@ fn search_before(w: Ws, r: usize) -> usize {
 fn view_band(w: Ws, shot: Memo<Option<Shot>>) -> View {
     view().absolute().left(px(0.0)).right(px(0.0)).top(px(0.0)).bottom(px(0.0)).pointer_events(PointerEvents::None).child(dynamic(move || {
         let Some(s) = shot.get() else { return Vec::<View>::new() };
-        let rows = w.line_count().max(1) as f32;
+        let rows = crate::view::actions::line_count(w).max(1) as f32;
         let top = s.window.start as f32 / rows;
         let len = s.window.len() as f32 / rows;
         let accent = Palette::now().accent();

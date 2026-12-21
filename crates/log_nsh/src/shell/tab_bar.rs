@@ -233,7 +233,7 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
             view().flex_none().flex_row().items_center().px_2().tooltip(tip("Copy this Agent Tab's Filter, Time Range, Search and columns to your tab of this Log Space")).child(text_btn(
                 "Apply to my view",
                 "apply-to-my-view",
-                move || w.apply_to_my_view(view_id),
+                move || crate::view::agent_groups::apply_to_my_view(w, view_id),
             )),
         );
     }

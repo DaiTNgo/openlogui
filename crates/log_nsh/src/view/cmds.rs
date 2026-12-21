@@ -452,7 +452,7 @@ pub fn hide_column(cx: &Ctx) -> Result<Value, String> {
     if matches!(key.as_str(), "time" | "message") {
         return Err("TIMESTAMP and MESSAGE always show".into());
     }
-    let name = cx.w.hide_column_in(v, &key).ok_or_else(|| format!("no column \"{given}\" here; it shows {}", drawn(v).join(", ")))?;
+    let name = crate::view::actions::hide_column_in(cx.w, v, &key).ok_or_else(|| format!("no column \"{given}\" here; it shows {}", drawn(v).join(", ")))?;
     Ok(json!({ "hidden": name, "columns": drawn(v) }))
 }
 
@@ -461,14 +461,14 @@ pub fn show_column(cx: &Ctx) -> Result<Value, String> {
     let v = cx.tab_view()?;
     let given = cx.text("column").unwrap_or_default();
     let key = col_key(v, given);
-    let name = cx.w.show_column_in(v, &key).ok_or_else(|| format!("no column \"{given}\" here (a column of the Log Format, source, or a field the lines hold)"))?;
+    let name = crate::view::actions::show_column_in(cx.w, v, &key).ok_or_else(|| format!("no column \"{given}\" here (a column of the Log Format, source, or a field the lines hold)"))?;
     Ok(json!({ "shown": name, "columns": drawn(v) }))
 }
 
 /// Columns: Show All: "Show all" of Columns.
 pub fn show_all_columns(cx: &Ctx) -> Result<Value, String> {
     let v = cx.tab_view()?;
-    let n = cx.w.show_all_columns_in(v);
+    let n = crate::view::actions::show_all_columns_in(cx.w, v);
     Ok(json!({ "showed": n, "columns": drawn(v) }))
 }
 

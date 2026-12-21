@@ -23,7 +23,7 @@ use crate::kit::tokens::AppTheme;
 
 /// The format key of the tab `view` shows (its Log Space's reading).
 pub(crate) fn key_of_view(w: Ws, view: ViewId) -> FormatKey {
-    let id = if view.is_user() { w.user_space() } else { w.view(view).and_then(|v| v.file.with_untracked(|f| f.as_ref().map(|f| f.id))) };
+    let id = if view.is_user() { crate::view::agent_groups::user_space(w) } else { crate::view::actions::view(w, view).and_then(|v| v.file.with_untracked(|f| f.as_ref().map(|f| f.id))) };
     id.and_then(|id| w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| e.format_key()))).unwrap_or(FormatKey::AutoDetect)
 }
 
@@ -46,7 +46,7 @@ fn tracked_state(w: Ws) -> Option<(SpaceHighlights, FormatKey)> {
         let id = crate::spaces::show::view_key_tracked(w)?.0;
         return w.spaces.with(|v| v.iter().find(|e| e.id == id).map(|e| (e.highlights.clone(), e.format_key())));
     }
-    let v = w.view(shown)?;
+    let v = crate::view::actions::view(w, shown)?;
     let h = v.highlights?.get();
     let id = v.file.with(|f| f.as_ref().map(|f| f.id))?;
     let key = w.spaces.with(|s| s.iter().find(|e| e.id == id).map(|e| e.format_key())).unwrap_or(FormatKey::AutoDetect);
@@ -120,7 +120,7 @@ pub fn picker_button(w: Ws) -> View {
 /// templates of ‹format›…".
 fn pick_menu(w: Ws) {
     let view = w.shown.get_untracked();
-    let Some(h) = w.highlights_of(view) else { return };
+    let Some(h) = crate::view::agent_groups::highlights_of(w, view) else { return };
     let key = key_of_view(w, view);
     let following = h.following_id();
     let mut items: Vec<MenuItem> = templates::with(|s| {
@@ -242,10 +242,10 @@ fn notice_row(w: Ws, n: TemplateChanged) -> View {
 /// "Dismiss": the line is hidden until the Template changes again (kept across starts). Not an Undo step.
 fn dismiss(w: Ws) {
     let view = w.shown.get_untracked();
-    let Some(mut h) = w.highlights_of(view) else { return };
+    let Some(mut h) = crate::view::agent_groups::highlights_of(w, view) else { return };
     if templates::with(|s| h.dismiss(s)) {
         w.fh.diff_open.set(false);
-        let _ = w.set_highlights_of(view, h);
+        let _ = crate::view::agent_groups::set_highlights_of(w, view, h);
     }
 }
 
@@ -323,7 +323,7 @@ pub enum TemplateUndo {
 /// "Save to template": the own list is written into the Template it came from, which is followed again; the Log Spaces that follow it change with it. One Undo step that also puts the Template back.
 fn save_into(w: Ws) {
     let view = w.shown.get_untracked();
-    let Some(before) = w.highlights_of(view) else { return };
+    let Some(before) = crate::view::agent_groups::highlights_of(w, view) else { return };
     let Some((id, _)) = before.from() else { return };
     let Some((old, name)) = templates::with(|s| s.get(id).map(|t| (t.rules.clone(), t.name.clone()))) else { return };
     let mut h = before.clone();
@@ -331,8 +331,8 @@ fn save_into(w: Ws) {
     if templates::update(|s| h.save_into_template(s)).is_none() {
         return;
     }
-    let space = w.user_space().unwrap_or(0);
-    if w.set_highlights_of(view, h).is_err() {
+    let space = crate::view::agent_groups::user_space(w).unwrap_or(0);
+    if crate::view::agent_groups::set_highlights_of(w, view, h).is_err() {
         return;
     }
     w.fh.diff_open.set(false);
@@ -359,14 +359,14 @@ pub fn put_template_back(w: Ws, view: ViewId, space: u64, before: SpaceHighlight
             }
         }
     }
-    w.put_highlights_back(view, space, before);
+    crate::view::agent_groups::put_highlights_back(w, view, space, before);
 }
 
 /// The name box of "Save as new template…", with a name to start from: the Template's with a number ("Crash 2").
 fn open_save_box(w: Ws) {
     let fh = w.fh;
     let view = w.shown.get_untracked();
-    let Some(h) = w.highlights_of(view) else { return };
+    let Some(h) = crate::view::agent_groups::highlights_of(w, view) else { return };
     let key = key_of_view(w, view);
     let name = templates::with(|s| match h.header(s).name {
         Some(n) => s.suggest_name(&key, &n),
@@ -387,15 +387,15 @@ fn close_save_box(w: Ws) {
 fn commit_save(w: Ws) {
     let fh = w.fh;
     let view = w.shown.get_untracked();
-    let Some(before) = w.highlights_of(view) else { return close_save_box(w) };
+    let Some(before) = crate::view::agent_groups::highlights_of(w, view) else { return close_save_box(w) };
     let key = key_of_view(w, view);
     let name = fh.save_name.get_untracked();
     let mut h = before.clone();
     match templates::update(|s| h.save_as_new(s, &key, &name)) {
         Err(e) => fh.save_err.set(e.to_string()),
         Ok(id) => {
-            let space = w.user_space().unwrap_or(0);
-            if w.set_highlights_of(view, h).is_ok() {
+            let space = crate::view::agent_groups::user_space(w).unwrap_or(0);
+            if crate::view::agent_groups::set_highlights_of(w, view, h).is_ok() {
                 close_save_box(w);
                 w.did(format!("Saved the list as the template “{}”", name.trim()), crate::highlight::Undo::TemplateHighlights { view, space, before: Box::new(before), template: TemplateUndo::Created { id } });
             }
@@ -467,7 +467,7 @@ pub fn delete_template(w: Ws, id: TemplateId) -> bool {
 
 /// "Copy" (rule `only`) or "Copy all": the rules in force, one a line, on the clipboard (no switches).
 pub fn copy_rules(w: Ws, only: Option<u64>) {
-    let Some(h) = w.highlights_of(w.shown.get_untracked()) else { return };
+    let Some(h) = crate::view::agent_groups::highlights_of(w, w.shown.get_untracked()) else { return };
     let mut rules = templates::with(|s| h.rules(s));
     if let Some(id) = only {
         rules.retain(|r| r.id == id);
@@ -502,7 +502,7 @@ pub fn paste(w: Ws, replace: bool) {
 }
 
 fn section_items(w: Ws) -> Vec<MenuItem> {
-    let empty = w.highlights_of(w.shown.get_untracked()).is_none_or(|h| templates::with(|s| h.rules(s).is_empty()));
+    let empty = crate::view::agent_groups::highlights_of(w, w.shown.get_untracked()).is_none_or(|h| templates::with(|s| h.rules(s).is_empty()));
     vec![
         MenuItem::new("Copy all").disabled(empty).on_select(move || copy_rules(w, None)),
         MenuItem::new("Paste").on_select(move || paste(w, false)),

@@ -358,7 +358,7 @@ pub fn line_before(w: Ws, id: u64, part: Option<usize>) -> Option<Place> {
 pub fn line_after(w: Ws, keep: Option<Place>) {
     let Some(want) = keep else { return };
     if let Some(n) = w.file.with_untracked(|f| f.as_ref().and_then(|f| row_for(&f.space, want))) {
-        w.show_line(n);
+        crate::view::actions::show_line(w, n);
     }
 }
 

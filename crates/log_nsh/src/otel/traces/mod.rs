@@ -535,7 +535,7 @@ fn go_to_line(w: Ws, at: Src) {
     match row {
         Some(row) => {
             GUARD.with(|g| g.borrow_mut().send(row));
-            w.show_line(row);
+            crate::view::actions::show_line(w, row);
         }
         None => w.say("That line is not in the view (a Filter or another file shows)".to_string()),
     }

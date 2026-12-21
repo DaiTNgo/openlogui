@@ -220,13 +220,13 @@ fn change_group(w: Ws, id: GroupId, f: impl FnOnce(&mut AgentGroup)) {
 /// [`TABS_MAX`] tabs already, or there is no such Log Space.
 pub fn open_group_tab(w: Ws, id: GroupId, space: u64, part: Option<usize>) -> Result<ViewId, String> {
     let Some(g) = group(w, id) else { return Err("This Agent Group is closed.".to_string()) };
-    if let Some(v) = w.agent_tab(id, space, part) {
+    if let Some(v) = crate::view::actions::agent_tab(w, id, space, part) {
         return Ok(v);
     }
     if group_tabs(w, id).len() >= TABS_MAX {
         return Err(format!("The Agent Group \"{}\" already has {TABS_MAX} Agent Tabs, the most a group can have: close one (close_tab) before opening another.", g.name));
     }
-    w.open_agent_tab(id, space, part).ok_or_else(|| format!("There is no Log Space {space}."))
+    crate::view::actions::open_agent_tab(w, id, space, part).ok_or_else(|| format!("There is no Log Space {space}."))
 }
 
 /// Closes the Agent Tab of View `view` (its group stays, even with no tab).
@@ -247,7 +247,7 @@ pub fn close_group(w: Ws, id: GroupId) {
     let shown_in_group = crate::spaces::show::shown_tab(w).and_then(|i| w.tabs.with_untracked(|v| v.get(i).map(|t| t.group == Some(id)))).unwrap_or(false);
     if shown_in_group {
         // Back to the user's tab it covered (else the user's last tab), not to a sibling.
-        let back = w.user_key();
+        let back = crate::view::actions::user_key(w);
         let to = w.tabs.with_untracked(|v| v.iter().position(|t| t.is_user() && back == Some((t.space, t.part))).or_else(|| v.iter().rposition(|t| t.is_user())));
         match to {
             Some(i) => crate::spaces::show::activate_tab(w, i),
@@ -289,7 +289,7 @@ pub fn agent_touched(w: Ws, id: GroupId, view: ViewId) {
         change_group(w, id, |g| g.open = true);
     }
     if w.shown.get_untracked() != view || w.page.with_untracked(|p| p.is_some()) {
-        w.show_view(view);
+        crate::view::actions::show_view(w, view);
     }
 }
 

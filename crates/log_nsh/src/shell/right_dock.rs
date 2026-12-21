@@ -53,8 +53,8 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
     // `w.merged()` and `w.fmt_fields()` read `w.file`, which every Live batch
     // sets. As memos they tell the panels only when the answer changes, so a
     // batch does not make a panel's rows again (signal-placement 03).
-    let merged = computed(move || w.merged());
-    let fmt = computed(move || w.fmt_fields());
+    let merged = computed(move || crate::view::actions::merged(w));
+    let fmt = computed(move || crate::view::actions::fmt_fields(w));
     // No Log Space open: nothing to filter, so no dock (⌘⌥B's choice is kept for later).
     // Settings, a Log Format and a Command page have no right dock: it is not shown there, and shows again on a Log Space.
     let on_page = computed(move || w.page.with(|p| matches!(p, Some(Page::Settings | Page::LogFormat(_) | Page::Command(_) | Page::Compare(_)))));
@@ -106,7 +106,7 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                         .justify_center()
                         .label("Show every column of the Log Format")
                         .test_id("cols-show-all")
-                        .on_press(move || w.show_all_columns())
+                        .on_press(move || crate::view::actions::show_all_columns(w))
                         .child(ui("Show all").text_xs().text_color(theme().primary))
                 });
                 let mut list = view().child(head(Panel::Columns.label(), "", show_all));
@@ -718,7 +718,7 @@ fn patterns_card(w: Ws) -> View {
     let fh = w.fh;
     view().child(dynamic(move || {
         let patterns = fh.filter.with(|f| f.patterns.clone());
-        pattern_card("filter", "Stop focusing on this pattern", patterns, move |p| crate::filter::compute::stop_focusing(w, w.shown_view().into(), p))
+        pattern_card("filter", "Stop focusing on this pattern", patterns, move |p| crate::filter::compute::stop_focusing(w, crate::view::actions::shown_view(w).into(), p))
     }))
 }
 
@@ -809,7 +809,7 @@ fn column_row(w: Ws, key: String) -> View {
             // Its column is not in the Log Format any more: kept, matching nothing.
             .opacity({
                 let key = key.clone();
-                move || if w.column_gone(&key) { alpha::DIM } else { 1.0_f32 }
+                move || if crate::view::actions::column_gone(w, &key) { alpha::DIM } else { 1.0_f32 }
             })
             .child(toggle);
         if open {
@@ -1137,9 +1137,9 @@ fn rule_row(w: Ws, r: Rule, editing: bool) -> View {
     };
     let gone_name = {
         let on_column = on_column.clone();
-        move || on_column.as_ref().filter(|(c, _)| w.column_gone(c)).map(|(_, name)| name.clone())
+        move || on_column.as_ref().filter(|(c, _)| crate::view::actions::column_gone(w, c)).map(|(_, name)| name.clone())
     };
-    let is_gone = move || on_column.as_ref().is_some_and(|(c, _)| w.column_gone(c));
+    let is_gone = move || on_column.as_ref().is_some_and(|(c, _)| crate::view::actions::column_gone(w, c));
     let on = r.on;
     let pinned = r.pinned;
     let grip = view()

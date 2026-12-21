@@ -94,7 +94,7 @@ impl Ctx {
     /// (the list goes there when the tab shows, `Ws::show_view`).
     pub fn show_line(&self, n: usize) {
         if self.on_screen() {
-            self.w.show_line(n);
+            crate::view::actions::show_line(self.w, n);
         } else if let Ok(v) = self.tab_view() {
             v.selected.set(Some(n));
         }

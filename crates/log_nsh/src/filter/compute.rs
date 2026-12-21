@@ -242,7 +242,7 @@ impl FilterHl {
     /// gets the next one), with an Undo. Its id (unique app-wide), or why it
     /// cannot be read.
     pub fn push_rule(self, w: Ws, typed: &str, color: Option<u32>, cols: &[ColInfo]) -> Result<u64, String> {
-        if w.highlights_of(w.shown.get_untracked()).is_none() {
+        if crate::view::agent_groups::highlights_of(w, w.shown.get_untracked()).is_none() {
             return Err("No Log Space shows, so there is no list to add the rule to".to_string());
         }
         let chosen = color.unwrap_or_else(|| self.new_color.get_untracked());
@@ -266,12 +266,12 @@ impl FilterHl {
     /// for it and it has no Undo. A fourth pin is refused with a note.
     pub fn pin_rule(self, w: Ws, id: u64) {
         let view = w.shown.get_untracked();
-        let Some(mut h) = w.highlights_of(view) else { return };
+        let Some(mut h) = crate::view::agent_groups::highlights_of(w, view) else { return };
         let pin = !h.is_pinned(id);
         match h.set_pinned(id, pin) {
             Ok(false) => {}
             Ok(true) => {
-                let _ = w.set_highlights_of(view, h);
+                let _ = crate::view::agent_groups::set_highlights_of(w, view, h);
             }
             Err(full) => w.say(full.message()),
         }
@@ -281,9 +281,9 @@ impl FilterHl {
     /// Space's: the list never leaves its Template for it, and it has no Undo.
     pub fn flip_rule(self, w: Ws, id: u64) {
         let view = w.shown.get_untracked();
-        let Some(mut h) = w.highlights_of(view) else { return };
+        let Some(mut h) = crate::view::agent_groups::highlights_of(w, view) else { return };
         h.flip(id);
-        let _ = w.set_highlights_of(view, h);
+        let _ = crate::view::agent_groups::set_highlights_of(w, view, h);
     }
 
     /// Changes the rules of the tab shown with `f` (as the panel sees them),
@@ -298,13 +298,13 @@ impl FilterHl {
     /// it was. Whether it changed.
     pub fn change_hl(self, w: Ws, toast: &str, f: impl FnOnce(&HighlightTemplateStore, &mut SpaceHighlights) -> bool) -> bool {
         let view = w.shown.get_untracked();
-        let Some(before) = w.highlights_of(view) else { return false };
+        let Some(before) = crate::view::agent_groups::highlights_of(w, view) else { return false };
         let mut h = before.clone();
         if !templates::with(|s| f(s, &mut h)) || h == before {
             return false;
         }
-        let space = w.user_space().unwrap_or(0);
-        if w.set_highlights_of(view, h).is_err() {
+        let space = crate::view::agent_groups::user_space(w).unwrap_or(0);
+        if crate::view::agent_groups::set_highlights_of(w, view, h).is_err() {
             return false;
         }
         self.paste_note.set(String::new());
@@ -444,13 +444,13 @@ impl FilterHl {
     /// Show only, no Time Range, not paused. The columns stay in the panel,
     /// folded. ⌘Z puts the Filter back as it was.
     pub fn clear_all(self, w: Ws) {
-        clear_filter(w, w.shown_view().into());
+        clear_filter(w, crate::view::actions::shown_view(w).into());
     }
 
     /// The × of the Time Range: empties From and To (typed, or set from the
     /// histogram), with an Undo.
     pub fn clear_time(self, w: Ws) {
-        clear_time_range(w, w.shown_view().into());
+        clear_time_range(w, crate::view::actions::shown_view(w).into());
     }
 
     /// How many conditions are on: columns with one, and the Time Range.
@@ -595,7 +595,7 @@ fn listen_to_templates(w: Ws) {
     ONCE.call_once(|| {
         templates::subscribe(|_change| {
             if let Some(w) = TEMPLATE_WINDOW.with(|c| c.get()) {
-                w.agent_templates_changed(None);
+                crate::view::agent_groups::agent_templates_changed(w, None);
             }
         });
     });

@@ -98,7 +98,7 @@ pub fn ruler(w: Ws) -> impl IntoElement {
     });
     let matches = computed(move || {
         let n = stretches.get();
-        let total = w.line_count();
+        let total = crate::view::actions::line_count(w);
         search.found.with(|m| rl::steps_of(&rl::count_by_prefix(0..total, n, |r| m.rows.partition_point(r))))
     });
     let highlight = computed(move || {
@@ -109,7 +109,7 @@ pub fn ruler(w: Ws) -> impl IntoElement {
         }
         // Over the rows the Filter lets through when there is a Filter, as the other lanes.
         let rows = passing_rows(w);
-        let total = w.line_count();
+        let total = crate::view::actions::line_count(w);
         w.fh.paints.with(|p| {
             p.as_ref()
                 .map(|p| {
@@ -172,7 +172,7 @@ pub fn ruler(w: Ws) -> impl IntoElement {
         // The Markers: a stripe each, whole, on top.
         .child(dynamic(move || {
             let rows = markers();
-            let total = w.line_count();
+            let total = crate::view::actions::line_count(w);
             let n = rl::MAX_STRETCHES;
             let mut at: Vec<usize> = rows.iter().map(|r| rl::stretch_of(*r, total, n)).collect();
             at.dedup();
@@ -190,7 +190,7 @@ pub fn ruler_marker_hits(w: Ws) -> View {
     let markers = marker_rows(w);
     view().absolute().top(px(0.0)).bottom(px(0.0)).left(px(0.0)).right(px(0.0)).pointer_events(PointerEvents::BoxNone).child(dynamic(move || {
         let rows = markers();
-        let total = w.line_count();
+        let total = crate::view::actions::line_count(w);
         let n = rl::MAX_STRETCHES;
         let mut seen = std::collections::BTreeSet::new();
         rows.into_iter()
@@ -206,7 +206,7 @@ pub fn ruler_marker_hits(w: Ws) -> View {
                         .h(px(2.0 * rl::MARKER_SNAP_PX + rl::MARKER_H))
                         .cursor_pointer()
                         .test_id("ruler-marker-hit")
-                        .on_press(move || w.show_line(row)),
+                        .on_press(move || crate::view::actions::show_line(w, row)),
                 )
             })
             .collect::<Vec<View>>()

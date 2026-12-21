@@ -52,7 +52,7 @@ impl Gutter {
     pub(crate) fn len(self, w: Ws) -> usize {
         match self.shown {
             Some(s) => s.with_untracked(|v| v.len()),
-            None => w.line_count(),
+            None => crate::view::actions::line_count(w),
         }
     }
 

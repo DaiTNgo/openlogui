@@ -131,7 +131,7 @@ pub fn App() -> impl IntoElement {
     search::install(w);
     w.fh.start(w);
     view::agent_groups::install_window_rules(w);
-    view::filter_run::start_view(w.user_view(), w);
+    view::filter_run::start_view(crate::view::actions::user_view(w), w);
     live::install(w);
     // Tests of the MCP tools reach the window through a bridge of their own.
     #[cfg(feature = "testing")]
@@ -228,7 +228,7 @@ pub fn App() -> impl IntoElement {
                                 view::grid::FrameIds { hscroll: "hscroll", columns: "columns", hbar: "hbar", hbar_label: "Scroll sideways", rows: Some("gridbox"), pane: view::columns::Pane::Main },
                                 w.hscroll,
                                 w.hscroll_w,
-                                move || w.line_count() as f32 * w.set.prefs.with(|p| crate::view::grid::row_h(p)),
+                                move || crate::view::actions::line_count(w) as f32 * w.set.prefs.with(|p| crate::view::grid::row_h(p)),
                                 dynamic(move || {
                                     // Density, Syntax Color and Value Colors draw the rows anew.
                                     look.get();

@@ -40,7 +40,7 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
             let mut items = Vec::new();
             if hideable {
                 let k = key.clone();
-                items.push(MenuItem::new("Hide column").on_select(move || w.hide_column(&k)));
+                items.push(MenuItem::new("Hide column").on_select(move || crate::view::actions::hide_column(w, &k)));
             }
             items.push(MenuItem::new("Auto-fit all columns").on_select(move || crate::view::columns::auto_fit_all(w)));
             items.push(MenuItem::new("Columns…").on_select(move || crate::spaces::show::show_panel(w, Panel::Columns)));

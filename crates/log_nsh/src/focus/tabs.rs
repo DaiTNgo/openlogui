@@ -226,7 +226,7 @@ pub fn with_traces<R: Rows + ?Sized>(rows: &R, base: &[usize]) -> (Vec<usize>, V
 /// Find change; and registers the pane's commands. Called once.
 pub fn install(w: Ws) {
     let fp = w.fp;
-    list_lines(w.user_view().into(), w);
+    list_lines(crate::view::actions::user_view(w).into(), w);
     find_hits(w);
 
     // The lines shown: only the hits while the Find Filter is on.
@@ -990,7 +990,7 @@ fn go(w: Ws, n: usize) {
         fp.list.scroll_to_index(at as u32, percentage(0.3), px(0.0), false);
     }
     fp.from_pane.set(true);
-    w.show_line(n);
+    crate::view::actions::show_line(w, n);
 }
 
 #[cfg(test)]

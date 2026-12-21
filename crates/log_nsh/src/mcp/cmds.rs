@@ -103,7 +103,7 @@ fn follow_other_device(w: Ws, view: ViewId, args: &Value) -> Option<String> {
     if let Some(d) = args.get("device").and_then(Value::as_str).map(str::trim).filter(|d| !d.is_empty()) {
         return Some(d.to_string());
     }
-    let id = w.view(view)?.file.with_untracked(|f| f.as_ref().map(|f| f.id))?;
+    let id = crate::view::actions::view(w, view)?.file.with_untracked(|f| f.as_ref().map(|f| f.id))?;
     match untracked(|| crate::live::devices_of(w, id)).as_slice() {
         [one] => Some(one.clone()),
         _ => None,
@@ -207,7 +207,7 @@ struct Started {
 /// What Command `id` is waited for, worked out before it runs.
 fn wait_for(w: Ws, id: &str, view: ViewId, device: Option<&str>) -> Wait {
     if id.starts_with("navigate.") {
-        let before = w.view(view).and_then(|v| v.selected.get_untracked());
+        let before = crate::view::actions::view(w, view).and_then(|v| v.selected.get_untracked());
         // Made under the call's wait; the timer under the window (it may outlive it).
         let over = signal(false);
         w.root.run(|| set_timeout(LINE_WAIT, move || {
@@ -216,7 +216,7 @@ fn wait_for(w: Ws, id: &str, view: ViewId, device: Option<&str>) -> Wait {
         return Wait::Line { before, said: w.groups.said().with_untracked(|s| s.0), over };
     }
     if id == "live.load_more" {
-        let Some(space) = w.view(view).and_then(|v| v.file.with_untracked(|f| f.as_ref().map(|f| f.id))) else { return Wait::Now };
+        let Some(space) = crate::view::actions::view(w, view).and_then(|v| v.file.with_untracked(|f| f.as_ref().map(|f| f.id))) else { return Wait::Now };
         let info = w.live.info().with_untracked(|m| m.get(&space).map(|i| (i.can_load_more, i.files.iter().map(|f| f.held).sum::<usize>())));
         return match info {
             Some((true, held)) => Wait::LoadMore { space, held, seen: Cell::new(false) },
@@ -328,7 +328,7 @@ fn answer(w: Ws, s: &Started, message: Option<String>) -> Value {
         if let Some(m) = message.filter(|_| out.get("message").is_none()) {
             out["message"] = Value::String(m);
         }
-        if let Some(v) = w.view(s.view) {
+        if let Some(v) = crate::view::actions::view(w, s.view) {
             let rows = v.file.with_untracked(|f| f.as_ref().map(|f| f.space.len()));
             out["view"] = json!({
                 "selected_row": v.selected.get_untracked(),
@@ -350,7 +350,7 @@ fn run_done(w: Ws, s: &Result<Started, String>) -> Option<Result<Value, String>>
     match &s.wait {
         Wait::Now => Some(Ok(answer(w, s, None))),
         Wait::Line { before, said, over } => {
-            let Some(v) = w.view(s.view) else { return Some(Err("The Agent Tab was closed.".into())) };
+            let Some(v) = crate::view::actions::view(w, s.view) else { return Some(Err("The Agent Tab was closed.".into())) };
             if v.selected.get() != *before || over.get() {
                 return Some(Ok(answer(w, s, None)));
             }
@@ -614,7 +614,7 @@ mod tests {
         assert_eq!(out["on"], was, "{out}");
 
         // Next Error moves the selected row: 0 -> 3 -> 6; the call answers once it moved.
-        read(&mut app, |w| w.show_line(0));
+        read(&mut app, |w| crate::view::actions::show_line(w, 0));
         let out = run(&mut app, "navigate.next_error").unwrap();
         assert!(out.get("on").is_none(), "{out}");
         assert_eq!(out["view"]["selected_row"], 3, "{out}");

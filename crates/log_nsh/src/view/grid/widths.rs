@@ -135,7 +135,7 @@ pub(crate) fn col_widths(w: Ws) -> ColWidths {
 
 /// [`col_widths`] and what it depended on.
 fn measure(w: Ws) -> (ColWidths, Basis) {
-    let cols = w.view_cols();
+    let cols = crate::view::actions::view_cols(w);
     let manual = w.cols.with(|c| c.widths.clone());
     let font = font_now(w);
     let look = (font.to_bits(), w.set.prefs.with(|p| crate::view::grid::row_h(p)).to_bits());
