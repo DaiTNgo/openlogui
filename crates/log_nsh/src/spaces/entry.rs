@@ -121,7 +121,7 @@ impl SourceSpec {
     /// (under the Device copies folder), or a local file (an Unpacked File
     /// is one).
     pub fn of_path(path: &Path) -> Self {
-        let copies = crate::devices::copies_root();
+        let copies = crate::files::paths::copies_root();
         if let Ok(rest) = path.strip_prefix(&copies) {
             let mut parts = rest.components();
             if let Some(device) = parts.next() {

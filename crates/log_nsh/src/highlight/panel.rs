@@ -20,8 +20,6 @@ use nsh_core::element::desktop::{MenuItem, popup_menu};
 use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use std::cell::RefCell;
-use std::collections::HashSet;
 
 // ----- the format of a Log Space ---------------------------------------------------
 
@@ -41,16 +39,7 @@ fn key_of_entry(e: &SpaceEntry) -> FormatKey {
     }
 }
 
-thread_local! {
-    /// Log Spaces made without their lines (a Live one made for its sources, a copy of a file): the first time they are read they start on the ★ of their format.
-    static FRESH: RefCell<HashSet<u64>> = RefCell::new(HashSet::new());
-}
-
-/// Log Space `id` was just made without being read: its Highlights start on
-/// the ★ of its format when it is first read ([`reading_changed`]).
-pub fn mark_fresh(id: u64) {
-    FRESH.with(|f| f.borrow_mut().insert(id));
-}
+pub use crate::ws::fresh::mark_fresh; // layout shim: ticket 20
 
 /// A new Log Space `e` read as `space`: its Highlights follow the ★ of the format it reads with (an empty own list when there is none).
 pub fn start_highlights(e: &mut SpaceEntry, space: &Space) {
@@ -67,13 +56,13 @@ pub fn start_highlights(e: &mut SpaceEntry, space: &Space) {
 /// `highlight-template`, "Đổi format của Log Space").
 pub fn reading_changed(e: &mut SpaceEntry, space: &Space) {
     let key = key_of_space(space);
-    let fresh = FRESH.with(|f| f.borrow_mut().remove(&e.id));
+    let fresh = crate::ws::fresh::take(e.id);
     templates::with(|s| {
         if fresh {
             e.highlights = SpaceHighlights::starting(s, &key);
             // The Scope starts on the ★ Saved Scope of the format too (a Log Space that has its own keeps it).
             if e.scope.is_empty() {
-                e.scope = crate::filter::scope::starting(&key);
+                e.scope = log_core::scope::starting(&key);
             }
             return;
         }

@@ -1,5 +1,5 @@
-//! Diagnostics — Save diagnostics, activity, performance monitor, probes.
-//! Belongs here: the diagnostics report, the activity log, the performance monitor, the test probes.
+//! Diagnostics — Save diagnostics, performance monitor, probes.
+//! Belongs here: the diagnostics report, the report's read of the activity log (`ws::breadcrumbs`), the performance monitor, the test probes.
 //! Not here: MCP logs → `mcp/`; Program logs of a Device → `devices/`.
 //!
 //! Save Diagnostics… (openspec-less ticket `perf-diagnostics/03`): a plain

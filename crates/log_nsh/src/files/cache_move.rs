@@ -10,7 +10,7 @@ use crate::spaces::entry::{SourceSpec, SpacesFile};
 use std::path::{Path, PathBuf};
 
 /// The folders that moved from the config folder to the cache folder.
-const FOLDERS: [&str; 2] = ["archive-cache", crate::devices::COPIES_FOLDER];
+const FOLDERS: [&str; 2] = ["archive-cache", crate::files::paths::COPIES_FOLDER];
 
 /// Moves the old folders of this run's config folder to its cache folder.
 pub fn move_old_folders() {

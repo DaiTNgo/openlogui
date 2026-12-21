@@ -9,3 +9,11 @@ use std::path::PathBuf;
 pub fn downloads_dir() -> PathBuf {
     downloads_dir_with(&crate::settings::prefs::Prefs::load().choice(crate::settings::prefs::DOWNLOAD_DIR))
 }
+
+/// The name of the Device copies folder.
+pub const COPIES_FOLDER: &str = "device-copies";
+
+/// The Device copies folder, in the app's cache folder: one folder a Device.
+pub fn copies_root() -> PathBuf {
+    cache_dir().join(COPIES_FOLDER)
+}

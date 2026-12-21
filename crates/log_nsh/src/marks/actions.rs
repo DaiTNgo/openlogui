@@ -70,7 +70,7 @@ impl Ws {
             Some(t) => self.add_to_bookmark(t, rows),
             None => {
                 // Lines selected in a Focus Tab get its Search and Filter as their note.
-                let note = crate::focus::tabs::note_for(self, &rows);
+                let note = crate::ws::tab_note::note_for(self, &rows);
                 let list = self.bottom.list.get_untracked();
                 self.change_kept("Bookmarked", |k| {
                     k.bookmark_runs(space, &rows, &note, list, None);

@@ -38,10 +38,11 @@ use crate::palette::ctx::{Ctx, NO_LOG};
 use crate::view::grid::{FrameIds, Gutter, ListKind};
 use crate::kit::*;
 use crate::marks::{Bookmark, FpTab};
-use crate::search::{Bad, Compiled, ScanStep, Scanner, position_text, wrap_step};
-// Find's steps are Search's (`search::next_scan_step`).
+use crate::ws::scanner::{ScanStep, Scanner, position_text, wrap_step};
+use log_core::search::{Bad, Compiled};
+// Find's steps are Search's (`ws::scanner::next_scan_step`).
 #[cfg(test)]
-use crate::search::{ScanStep as FindStep, next_scan_step as next_find_step};
+use crate::ws::scanner::{ScanStep as FindStep, next_scan_step as next_find_step};
 use crate::ws::*;
 use log_core::filter::FilterPass;
 use log_core::rows::Rows;
@@ -824,40 +825,7 @@ pub(crate) fn tab_menu(w: Ws, i: usize, at: Point<Points>) {
 
 // ----- the lines' actions ------------------------------------------------------
 
-/// The Log Space's Search, the tab's Find (while its Find Filter is on) and
-/// the Filter in words, the note of a Bookmark made here: "timeout && payment
-/// · user=42 · ERROR, WARN". An empty part is left out with its " · ".
-pub fn note(w: Ws) -> String {
-    let mut parts = Vec::new();
-    let q = w.query.get_untracked();
-    if !q.trim().is_empty() {
-        parts.push(q.trim().to_string());
-    }
-    let find = w.fp.find.get_untracked();
-    if w.fp.find_filter.get_untracked() && !find.trim().is_empty() {
-        parts.push(find.trim().to_string());
-    }
-    let cols = w.fh.columns.get_untracked();
-    w.fh.filter.with_untracked(|f| {
-        for c in f.columns.iter().filter(|c| c.is_active()) {
-            let info = cols.iter().find(|i| i.key == c.condition.column);
-            parts.push(c.summary(|v| info.map_or_else(|| v.to_string(), |i| i.display(v))));
-        }
-    });
-    let (from, to) = (w.time_from.get_untracked(), w.time_to.get_untracked());
-    match (from.trim(), to.trim()) {
-        ("", "") => {}
-        (a, "") => parts.push(format!("from {a}")),
-        ("", b) => parts.push(format!("to {b}")),
-        (a, b) => parts.push(format!("{a}–{b}")),
-    }
-    parts.join(" · ")
-}
-
-/// The note B gives the Bookmark of `rows`: the tab's, when they were selected in this pane.
-pub fn note_for(w: Ws, rows: &[usize]) -> String {
-    if !rows.is_empty() && w.fp.sel.with_untracked(|s| s.as_slice() == rows) { note(w) } else { String::new() }
-}
+pub use crate::ws::tab_note::{note, note_for}; // layout shim: ticket 20
 
 /// Bookmark all lines: every line the tab shows, in one Bookmark with the tab's note.
 pub fn bookmark_all(w: Ws) {
@@ -889,7 +857,7 @@ pub fn copy_lines(w: Ws) {
 
 /// Export lines…: the lines the tab shows, saved to `path`; without it, to
 /// a file the user picks (the dialog, once a file is picked, calls this
-/// again with it). Read and written off the UI thread (`marks::write_off_ui`).
+/// again with it). Read and written off the UI thread (`ws::write_off_ui`).
 pub fn export_lines(cx: &Ctx) -> Result<Value, String> {
     let w = cx.window()?;
     let Some(path) = cx.text("path") else {
@@ -912,7 +880,7 @@ pub fn export_lines(cx: &Ctx) -> Result<Value, String> {
     w.root.run(|| {
         spawn(async move {
             let to = path.clone();
-            let r = crate::marks::write_off_ui(move || std::fs::write(&to, crate::marks::lines_text_in(&sp, &rows) + "\n")).await;
+            let r = crate::ws::write_off_ui(move || std::fs::write(&to, crate::marks::lines_text_in(&sp, &rows) + "\n")).await;
             match r {
                 Ok(()) => w.say(format!("Saved the lines to {}", path.display())),
                 Err(e) => {
@@ -960,8 +928,8 @@ fn count_now_text(
 ) -> String {
     if pending {
         return match progress {
-            Some(pct) if pct > 0 && pct < 100 => format!("{} {pct}%", crate::search::SEARCHING),
-            _ => crate::search::SEARCHING.to_string(),
+            Some(pct) if pct > 0 && pct < 100 => format!("{} {pct}%", crate::ws::scanner::SEARCHING),
+            _ => crate::ws::scanner::SEARCHING.to_string(),
         };
     }
     count_text(finding, find_filter, at, hits, shown, listed)

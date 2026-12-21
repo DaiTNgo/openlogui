@@ -8,10 +8,17 @@
 //! `view/`, the Open picker in `files/picker/`. Here: [`ids`] (the pages and
 //! panels shown), [`toast`] (the status bar's note) and [`undo`] (⌘Z).
 
+pub mod breadcrumbs;
+mod disk;
+pub mod fresh;
 mod ids;
+pub(crate) mod tab_note;
+pub(crate) mod scanner;
+pub mod plugin_registry;
 mod toast;
 mod undo;
 
+pub use disk::write_off_ui;
 pub use ids::*;
 pub use toast::*;
 pub use undo::*;

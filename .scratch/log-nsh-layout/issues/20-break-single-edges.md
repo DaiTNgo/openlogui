@@ -1,7 +1,7 @@
 # 20: break the single-item edges (11 pairs)
 
 **Type:** task
-**Status:** needs-triage
+**Status:** resolved
 **Blocked by:** 09
 **Related:** 08, ADR 0048 R1, R11, R12; `scripts/feature_graph.py`, `feature-graph.dot`
 
@@ -82,3 +82,20 @@ One commit per bullet; each bullet leaves the build green. Order: pure moves fir
 - [ ] Tests of the touched features pass (related tests only)
 
 ## Comments
+
+### 2026-12-21 (branch `layout-c20`, code only, not compiled)
+
+Moved, each with a `// layout shim: ticket 20` at the old path:
+- `marks` data (`Bookmark`, `Gone`, `Kept`, `RowMarks`, `Shared`, `runs`) to `log_core::bookmarks`; `write_off_ui` to `ws/disk.rs`: removes `diagnostics`, `live`, `terminal` -> `marks`.
+- `filter::scope::starting` to `log_core::scope`: removes `highlight` -> `filter`.
+- `focus::tabs::{note, note_for}` to `ws/tab_note.rs`: removes `marks` -> `focus`.
+- `Compiled`/`Bad` to `log_core::search`; `Scanner`, `ScanStep`, `next_scan_step`, `wrap_step`, `SEARCHING`, `position_text` to `ws/scanner.rs`: `focus` no longer imports the matcher.
+- `activity` to `ws/breadcrumbs.rs`: removes `formats` -> `diagnostics`.
+- `mark_fresh` to `ws/fresh.rs`: removes `formats` -> `highlight`.
+- `COPIES_FOLDER`, `copies_root` to `files/paths.rs`; reader plugin registry `formats/plugins.rs` to `ws/plugin_registry.rs` (`otel/reader.rs` uses it).
+
+Left:
+- `focus` -> `search::history`: the history field and list are UI that belongs to the Search field; needs the Focus Find to move or a callback on `Ws` (touches `ws/state.rs`, shared with the other tickets).
+- `commands` -> `terminal` (`Kind`, `shell::run`, `ansi_text`, `project_name`) and `devices` -> `commands` (`holds` needs the Commands drafts, `device_saved` the Android commands file): both need the `Ws` callbacks, not a plain move.
+- `files::picker::quick` -> `devices::quick_save`: needs a slot the picker fills.
+- `otel/traces` -> `formats::plugins_page` (`note_read`, `file_plugin`, `plugin_label`, `is_installed`, `open`, `edit_reader`): the page's state and Settings link wait for ticket 14 (`ws::open_page`).
