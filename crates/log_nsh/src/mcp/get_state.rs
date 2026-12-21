@@ -457,7 +457,7 @@ fn settings(w: Ws) -> Value {
                         PrefKind::Choice { .. } | PrefKind::Theme | PrefKind::Text { .. } | PrefKind::Folder { .. } | PrefKind::Path { .. } | PrefKind::Command { .. } => json!(p.choice(d.key)),
                     };
                     let mut o = json!({ "key": d.key, "label": d.label, "page": format!("{:?}", d.page).to_ascii_lowercase(), "value": value });
-                    if crate::mcp::gate::blocked_pref(d.key) {
+                    if log_core::prefs::agent_blocked_pref(d.key) {
                         o["user_only"] = Value::Bool(true);
                     }
                     if let PrefKind::Choice { opts, .. } = d.kind {

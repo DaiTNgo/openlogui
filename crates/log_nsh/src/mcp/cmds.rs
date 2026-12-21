@@ -225,13 +225,13 @@ fn user_only(id: &str, args: &Value) -> Result<(), String> {
     if id.starts_with("settings.") || id.starts_with("setting.") {
         for k in ["key", "setting"] {
             if let Some(key) = args.get(k).and_then(Value::as_str) {
-                gate::pref_change_allowed(key.trim())?;
+                log_core::prefs::agent_pref_change_allowed(key.trim())?;
             }
         }
     }
     if id.starts_with("devices.") || id.starts_with("device.") {
         if let Some(f) = gate::BLOCKED_DEVICE_FIELDS.iter().find(|f| args.get(**f).is_some_and(|v| !v.is_null())) {
-            return Err(format!("`{f}` (\"Agents may use this Device\"): {}", gate::USER_ONLY));
+            return Err(format!("`{f}` (\"Agents may use this Device\"): {}", log_core::prefs::USER_ONLY));
         }
     }
     Ok(())
