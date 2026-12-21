@@ -242,7 +242,7 @@ impl FilterHl {
     /// gets the next one), with an Undo. Its id (unique app-wide), or why it
     /// cannot be read.
     pub fn push_rule(self, w: Ws, typed: &str, color: Option<u32>, cols: &[ColInfo]) -> Result<u64, String> {
-        if crate::view::agent_groups::highlights_of(w, w.shown.get_untracked()).is_none() {
+        if crate::highlight::state::highlights_of(w, w.shown.get_untracked()).is_none() {
             return Err("No Log Space shows, so there is no list to add the rule to".to_string());
         }
         let chosen = color.unwrap_or_else(|| self.new_color.get_untracked());
@@ -266,12 +266,12 @@ impl FilterHl {
     /// for it and it has no Undo. A fourth pin is refused with a note.
     pub fn pin_rule(self, w: Ws, id: u64) {
         let view = w.shown.get_untracked();
-        let Some(mut h) = crate::view::agent_groups::highlights_of(w, view) else { return };
+        let Some(mut h) = crate::highlight::state::highlights_of(w, view) else { return };
         let pin = !h.is_pinned(id);
         match h.set_pinned(id, pin) {
             Ok(false) => {}
             Ok(true) => {
-                let _ = crate::view::agent_groups::set_highlights_of(w, view, h);
+                let _ = crate::highlight::state::set_highlights_of(w, view, h);
             }
             Err(full) => w.say(full.message()),
         }
@@ -281,9 +281,9 @@ impl FilterHl {
     /// Space's: the list never leaves its Template for it, and it has no Undo.
     pub fn flip_rule(self, w: Ws, id: u64) {
         let view = w.shown.get_untracked();
-        let Some(mut h) = crate::view::agent_groups::highlights_of(w, view) else { return };
+        let Some(mut h) = crate::highlight::state::highlights_of(w, view) else { return };
         h.flip(id);
-        let _ = crate::view::agent_groups::set_highlights_of(w, view, h);
+        let _ = crate::highlight::state::set_highlights_of(w, view, h);
     }
 
     /// Changes the rules of the tab shown with `f` (as the panel sees them),
@@ -298,13 +298,13 @@ impl FilterHl {
     /// it was. Whether it changed.
     pub fn change_hl(self, w: Ws, toast: &str, f: impl FnOnce(&HighlightTemplateStore, &mut SpaceHighlights) -> bool) -> bool {
         let view = w.shown.get_untracked();
-        let Some(before) = crate::view::agent_groups::highlights_of(w, view) else { return false };
+        let Some(before) = crate::highlight::state::highlights_of(w, view) else { return false };
         let mut h = before.clone();
         if !templates::with(|s| f(s, &mut h)) || h == before {
             return false;
         }
-        let space = crate::view::agent_groups::user_space(w).unwrap_or(0);
-        if crate::view::agent_groups::set_highlights_of(w, view, h).is_err() {
+        let space = crate::highlight::state::user_space(w).unwrap_or(0);
+        if crate::highlight::state::set_highlights_of(w, view, h).is_err() {
             return false;
         }
         self.paste_note.set(String::new());
@@ -569,7 +569,7 @@ pub fn clear_time_range(w: Ws, v: ViewFilter) {
 /// What Undo puts back after "Clear all" or the Time Range's × in View `v`.
 pub(crate) fn undo_point(w: Ws, v: ViewFilter) -> crate::ws::Undo {
     crate::filter::Undo::Filter {
-        at: crate::spaces::show::view_key(w),
+        at: crate::highlight::state::view_key(w),
         filter: v.filter.get_untracked(),
         from: v.time_from.get_untracked(),
         to: v.time_to.get_untracked(),
@@ -584,7 +584,7 @@ thread_local! {
 
 /// Every change to the Highlight Template library (`hl_template_store`) makes
 /// the window work the list of rules of the tab shown out again, and the Agent
-/// Tabs that follow a Template theirs ([`crate::view::agent_groups::agent_templates_changed`]); the
+/// Tabs that follow a Template theirs ([`crate::highlight::state::agent_templates_changed`]); the
 /// Log Spaces not shown do it when they are shown (their list is worked out
 /// from the library then). A Template just deleted is passed by whoever
 /// deleted it ([`crate::highlight::panel::delete_template`]), which also turns the Log
@@ -595,7 +595,7 @@ fn listen_to_templates(w: Ws) {
     ONCE.call_once(|| {
         templates::subscribe(|_change| {
             if let Some(w) = TEMPLATE_WINDOW.with(|c| c.get()) {
-                crate::view::agent_groups::agent_templates_changed(w, None);
+                crate::highlight::state::agent_templates_changed(w, None);
             }
         });
     });

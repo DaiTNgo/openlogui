@@ -220,7 +220,7 @@ pub fn open_agent_tab(w: Ws, group: GroupId, space: u64, part: Option<usize>) ->
     });
     let v = TabView::new(w, id, &ViewState::fresh(w));
     // Its Highlight Rules start as the user's Log Space has them.
-    crate::view::agent_groups::start_agent_highlights(w, v, space);
+    crate::highlight::state::start_agent_highlights(w, v.highlights, space);
     w.views.update(|vs| vs.push(v));
     Some(id)
 }
@@ -265,7 +265,7 @@ pub fn show_view(w: Ws, id: ViewId) {
     w.shown.set(id);
     put_on_window(w, v);
     // The Highlights panel lists the Agent Tab's own rules from now on.
-    crate::view::agent_groups::sync_window_rules(w);
+    crate::highlight::state::sync_window_rules(w);
     start_mirror(w, v);
     w.page.set(None);
     w.marks.lines.set(Vec::new());

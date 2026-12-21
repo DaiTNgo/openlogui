@@ -58,7 +58,7 @@ pub struct Groups {
     /// end (`live::Reason::Call`, `live::call`). Not tracked.
     pub(in crate::spaces) called: Signal<Vec<ViewId>>,
     /// Goes up when the Highlight Template library changed
-    /// ([`crate::view::agent_groups::agent_templates_changed`]): the Agent Tabs that follow a
+    /// ([`crate::highlight::state::agent_templates_changed`]): the Agent Tabs that follow a
     /// Template work their rules in force out again ([`TabView::rules_in_force`]).
     pub(in crate::spaces) templates: Signal<u64>,
 }

@@ -1,13 +1,13 @@
 //! What a Log Space keeps of its Highlights, and what follows from the Highlight Template library: the
 //! key it is kept under (its format), where it starts, and what a Template deleted (or given back) does to
-//! the Log Spaces that followed it. The state is the entry's (`SpaceEntry::highlights`), so it is
-//! written here, not in `highlight/` (the Highlight folder sits below the Log Spaces; ticket 18).
+//! the Log Spaces that followed it. The state is the entry's (`SpaceEntry::highlights`), so
+//! `highlight/state.rs` writes it, and the effect below saves it (the Highlight folder sits below the Log Spaces).
 
 use crate::spaces::entry::{SpaceEntry, schedule_save};
 use crate::spaces::timeline::Space;
 use crate::ws::*;
-use log_core::hl_template::{FormatKey, Source, SpaceHighlights, Template, same_list};
-use log_core::hl_template_store::{self as templates, DeletedTemplate};
+use log_core::hl_template::{FormatKey, SpaceHighlights};
+use log_core::hl_template_store as templates;
 use nsh_core::prelude::*;
 
 /// The key Templates of a Log Space are kept under: the format it reads with
@@ -66,39 +66,12 @@ pub fn reading_changed(e: &mut SpaceEntry, space: &Space) {
     });
 }
 
-/// Template `t` is gone from the library: every Log Space that followed it keeps its rules as its own list (its title says the Template was deleted), and so do the Agent Tabs. The ids of the Log Spaces that followed it.
-pub fn forget_template(w: Ws, t: &Template) -> Vec<u64> {
-    let w = w;
-    let mut followers = Vec::new();
-    if w.spaces.with_untracked(|v| v.iter().any(|e| e.highlights.following_id() == Some(t.id))) {
-        w.spaces.update(|v| {
-            for e in v.iter_mut() {
-                if e.highlights.on_template_deleted(t) {
-                    followers.push(e.id);
-                }
-            }
-        });
-        schedule_save(w);
-    }
-    crate::view::agent_groups::agent_templates_changed(w, Some(t));
-    followers
-}
-
-/// The Undo of [`crate::highlight::panel::delete_template`].
-pub fn put_deleted_template_back(w: Ws, d: DeletedTemplate, followers: Vec<u64>) {
-    let w = w;
-    let t = d.template.clone();
-    templates::update(|s| s.restore(d));
-    if !followers.is_empty() {
-        w.spaces.update(|v| {
-            for e in v.iter_mut().filter(|e| followers.contains(&e.id)) {
-                let back = matches!(&e.highlights.source, Source::Own { rules, from: Some((tid, _)) } if *tid == t.id && same_list(rules, &t.rules));
-                if back {
-                    e.highlights.source = Source::Following { template: t.id };
-                }
-            }
-        });
-        schedule_save(w);
-    }
-    crate::view::agent_groups::agent_templates_changed(w, None);
+/// A change to a Log Space's Highlight state (written by `highlight/`, which sits below the Log Spaces and
+/// calls nothing of them) is saved with `spaces.json`. Called once, by the root component.
+pub fn save_when_changed(w: Ws) {
+    let held = computed(move || w.spaces.with(|v| v.iter().map(|e| (e.id, e.highlights.clone())).collect::<Vec<_>>()));
+    effect(move || {
+        let _ = held.get();
+        untracked(|| schedule_save(w));
+    });
 }

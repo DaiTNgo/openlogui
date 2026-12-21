@@ -1,5 +1,5 @@
 //! Highlight — Highlight Rules and Highlight Templates.
-//! Belongs here: the Highlight panel, the per-format Templates screen, Template undo; `paint.rs`: the paint types and helpers of a row (R12; the pass that fills them stays in `filter/compute.rs`, one pass for speed).
+//! Belongs here: the Highlight state of a View (`state.rs`: the user's is its Log Space's, an Agent Tab's its own), the Highlight panel, the per-format Templates screen, Template undo; `paint.rs`: the paint types and helpers of a row (R12; the pass that fills them stays in `filter/compute.rs`, one pass for speed).
 //! Not here: which rows pass → `filter/`; the pure rule and template types → `log_core::hl_rule`, `log_core::hl_template`; Markers → `marks/`.
 //!
 mod effective;
@@ -8,4 +8,5 @@ mod undo;
 pub use undo::Undo;
 pub mod panel;
 pub(crate) mod paint;
+pub(crate) mod state;
 pub(crate) mod format_templates;
