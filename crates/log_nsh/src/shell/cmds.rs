@@ -1,6 +1,7 @@
 //! The window's own Commands: Workspace (Open Files, Settings, tabs), Dock and Panel.
 //! They act on the frame (R12: the window is `shell/`), thin: each calls the window.
 
+use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::{Ctx, NO_LOG};
 use crate::command::Command;
 use crate::ws::SettingsJump;
@@ -49,6 +50,8 @@ pub fn workspace() -> Vec<Command> {
     vec![
         // Opens files as a new Log Space (`paths`); without, the Open picker.
         Command { keymap: Some(K::NewLogSpace), asks: true, args: crate::spaces::cmds::OPEN_ARGS, ..Command::view("workspace.open", "Workspace", "Open Files…", crate::spaces::cmds::open_files) },
+        // One click of the picker's Recent list, by its place there (get_state `include` recent).
+        Command { args: OPEN_RECENT_ARGS, palette: false, ..Command::view("workspace.open_recent", "Workspace", "Open a Recent entry", open_recent) },
         all("workspace.open_settings", "Workspace", "Settings", Some(K::OpenSettings), None, |w| w.show_page(Page::Settings)),
         all("workspace.open_keymap", "Workspace", "Keymap", Some(K::OpenKeymap), None, |w| {
             w.palette.jump_to(SettingsJump::Search("Keymap".into()));
@@ -62,6 +65,35 @@ pub fn workspace() -> Vec<Command> {
         }),
         win("workspace.close_all_tabs", "Close All Tabs", None, |w| w.close_all_tabs()),
     ]
+}
+
+const OPEN_RECENT_ARGS: &[Arg] = &[Arg::required("index", ArgKind::Int, "The entry's `index` in get_state's `recent` (0 is the newest).")];
+
+/// Open a Recent entry: the files open again the way they were opened, as
+/// one click in the picker's Recent does. An entry of a Device needs Allow
+/// devices and that Device's box, and the Device connected.
+fn open_recent(cx: &Ctx) -> Result<Value, String> {
+    let w = cx.w;
+    let i = cx.arg("index").and_then(Value::as_u64).ok_or("missing `index`")? as usize;
+    let list = w.recent.get_untracked();
+    let r = list.get(i).cloned().ok_or_else(|| format!("there is no Recent entry {i}: get_state with include recent lists {}", list.len()))?;
+    match &r.device {
+        Some(device) => {
+            if cx.actor.is_some() {
+                crate::mcp::gate(w, crate::mcp::Level::Devices, Some(device))?;
+            }
+            if w.dev.rt_of(device).conn != crate::devices::Conn::On {
+                return Err(format!("{device} is not connected: run devices.connect first"));
+            }
+        }
+        None => {
+            if let Some(p) = r.paths.iter().find(|p| !p.exists()) {
+                return Err(format!("no file at {}", p.display()));
+            }
+        }
+    }
+    crate::files::picker::reopen(w, r.clone());
+    Ok(json!({ "index": i, "name": r.name, "verb": r.verb.label().to_ascii_lowercase(), "device": r.device }))
 }
 
 /// Remove Log Space.

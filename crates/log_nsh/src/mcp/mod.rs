@@ -22,7 +22,7 @@ pub(crate) mod agent_groups {
 }
 
 pub mod bridge;
-mod cmds;
+pub(crate) mod cmds;
 #[cfg(test)]
 pub(crate) use cmds::testing as cmds_testing;
 pub mod gate;

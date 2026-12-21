@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 pub const GET_STATE_DESC: &str = "What the log_nsh window has open: every Log Space (id, name, static or live, `row_order` (`received`, `time`, `file` or `auto`: whether the rows `read_rows` gives are in the order lines came, by time, file after file, or by time with rotated files in sequence), its files with paths, whether a tab has read it, `made_by` when an agent made it), the user's tabs in order and the one shown (or the page shown, such as Settings), the Agent Groups with their Agent Tabs (yours marked `mine` when you send `group`), each tab with `watch` (on Watch: it reads new lines while not shown; at most 3 tabs), the docks and panels, the status bar's note, the Devices (name, connection type, connected or not, `agents` whether agents may use it, and the open `tabs` of a connected Browser) and the three permission switches. A Log Space with a Scope also has `scope` there (same shape as in `view`). `view`: the View of `target` (one of your Agent Tab ids, or \"user\" for the tab the user is looking at, the default): rows (the kept rows: lines its Scope dropped are not rows), rows passing its Filter, `scope` of its Log Space (`applied`: it drops lines; `off`: Show all lines is on; `columns` with each column's `show`, `show_containing`, `hide`, `hide_containing`; `dropped`: lines its files dropped; `held_outside`: lines a live Log Space still holds that the Scope does not keep), Search with Regex and Matches, Filter (each column's Show and Hide values) and Time Range, columns shown and hidden, the selected row, Focus Tabs with Focus Find and Find Filter, Follow and Pause (live); none while the user looks at a page. `include` adds: \"bookmarks\" (Bookmarks lists with their rows and who made each), \"highlight_rules\" (the Highlight Rules of `target` in force, with the Highlight Template it follows and whether it was edited away from it), \"settings\" (every setting and its value), \"log_formats\" (each Log Format and Auto-detect with the names and ★ of its Highlight Templates, read only), \"themes\" (the names `theme.select` takes, their appearances, the one in use), \"fonts\" (the font families of this computer, the Data Font in use), \"keymap\" (every Keymap command with its Shortcuts, its Command Palette Command if it has one, and Shortcuts two commands hold), \"storage\" (Index Cache, Archive Cache, Remote Copies: folder, bytes, files), \"performance\" (the Performance Monitor's mode and latest numbers), \"terminal_commands\" (every Command Set with whether it is used here and the Devices it runs on, and each Terminal Command's steps, `ask`, Connection Types, pin and what its last run from the Commands tab printed; agents organize them with the commands.* Commands of list_commands but never write a step: `commands.new` and `commands.import` are refused). `mcp`: the MCP Server's `state` (off, running or failed) and port, never the token. Changes nothing.";
 
 /// What `include` may name.
-pub const INCLUDES: &[&str] = &["bookmarks", "kept_bookmarks", "highlight_rules", "settings", "log_formats", "themes", "fonts", "keymap", "storage", "performance", "terminal_commands", "inspector", "history", "search_hits", "file_formats", "plugins"];
+pub const INCLUDES: &[&str] = &["bookmarks", "kept_bookmarks", "highlight_rules", "settings", "log_formats", "themes", "fonts", "keymap", "storage", "performance", "terminal_commands", "inspector", "history", "search_hits", "file_formats", "plugins", "recent"];
 
 /// What `get_state` reads off the UI thread first (a blocking read), for `state_of`.
 #[derive(Default)]
@@ -305,6 +305,7 @@ fn state_of(w: Ws, a: GetState, include: &[String], slow: Slow) -> Result<Value,
             "log_formats" => out["log_formats"] = log_formats(w),
             "file_formats" => out["file_formats"] = crate::formats::editor::file_formats_json(w),
             "plugins" => out["plugins"] = crate::formats::editor::plugins_json(w),
+            "recent" => out["recent"] = recent(w),
             _ => {}
         }
     }
@@ -424,7 +425,76 @@ fn devices(w: Ws) -> Value {
                         .unwrap_or_default();
                     out["tabs"] = Value::Array(tabs);
                 }
+                // Device Settings' fields, but for secrets (no password, key or Server id; the Device
+                // Variables by name only: their values can hold one).
+                out["settings"] = json!({
+                    "port": d.port,
+                    "user": d.user,
+                    "sign_in": d.sign_in.label(),
+                    "asks": d.asks,
+                    "jump": d.jump,
+                    "default_logs": d.default_logs,
+                    "variables": d.variables.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>(),
+                });
+                if d.kind == log_core::device::Kind::Adb {
+                    out["settings"]["adb_serial"] = json!(d.adb_serial);
+                    out["settings"]["logcat_buffers"] = json!(crate::devices::adb_app::buffers_text(d));
+                    out["settings"]["logcat_app"] = json!(d.apps());
+                    // What the phone has installed, once the tab read it (not read until then).
+                    if let Some(Ok(apps)) = r.and_then(|r| r.adb.apps.as_ref()) {
+                        out["apps"] = json!(apps);
+                    }
+                }
+                if let Some(b) = r.and_then(|r| r.bug.as_ref()) {
+                    out["bug_report"] = json!({ "percent": b.pct, "downloading": b.pulling });
+                }
+                // The Shell's last lines, read only (typing into it is the user's); only for a Device agents may use.
+                if d.agents && r.is_some_and(|r| r.conn == crate::devices::Conn::On) {
+                    out["shell_tail"] = json!(crate::devices::shell_tail(&d.name, 40, 8 * 1024));
+                }
+                // Port Forward rules and what each is doing (read only: switching them is the user's).
+                if !d.forwards.is_empty() {
+                    out["forwards"] = Value::Array(d.forwards.iter().map(|f| forward_json(f, r)).collect());
+                }
                 out
+            })
+            .collect(),
+    )
+}
+
+/// A Port Forward rule as an agent reads it: what it listens on and goes to, and whether it is on.
+fn forward_json(f: &log_core::remote::server::Forward, r: Option<&crate::devices::Rt>) -> Value {
+    use log_core::remote::RuleState;
+    let state = r.and_then(|r| r.rules.iter().find(|(id, _)| *id == f.id).map(|(_, s)| s));
+    let (words, why) = match state {
+        Some(RuleState::On) => ("on", None),
+        Some(RuleState::Reconnecting) => ("reconnecting", None),
+        Some(RuleState::WaitingForSignIn) => ("waiting for sign-in", None),
+        Some(RuleState::Failed(why)) => ("failed", Some(why.clone())),
+        None if r.is_some_and(|r| r.rules_pending.contains(&f.id)) => ("connecting", None),
+        None => ("off", r.and_then(|r| r.rules_error.get(&f.id).cloned())),
+    };
+    json!({ "id": f.id, "type": f.kind.label(), "label": f.label, "bind_addr": f.bind_addr, "bind_port": f.bind_port, "dest_host": f.dest_host, "dest_port": f.dest_port, "state": words, "why": why })
+}
+
+/// The Open picker's Recent list, newest first: what `workspace.open_recent` takes by `index`.
+fn recent(w: Ws) -> Value {
+    let now = crate::files::paths::now();
+    Value::Array(
+        w.recent
+            .get_untracked()
+            .iter()
+            .enumerate()
+            .map(|(index, r)| {
+                json!({
+                    "index": index,
+                    "name": r.name,
+                    "verb": r.verb.label().to_ascii_lowercase(),
+                    "device": r.device,
+                    "paths": r.paths.iter().map(|p| p.display().to_string()).collect::<Vec<_>>(),
+                    "glob": r.glob,
+                    "ago": crate::files::paths::ago(r.at, now),
+                })
             })
             .collect(),
     )

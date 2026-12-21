@@ -529,8 +529,8 @@ fn unfold_to(folds: Signal<Folds>, t: &TraceTree, span: SpanId) -> bool {
 
 /// The Main View of the Command's tab goes to the line a record was read from (`otel.go_to_line`):
 /// its row. The tab does not follow it back (decision 8).
-pub(crate) fn jump_to(cx: &crate::palette::ctx::Ctx, at: Src) -> Result<usize, String> {
-    let ss = cx.tab_view()?.file.get_untracked().ok_or_else(|| crate::palette::ctx::NO_LOG.to_string())?;
+pub(crate) fn jump_to(cx: &crate::command::ctx::Ctx, at: Src) -> Result<usize, String> {
+    let ss = cx.tab_view()?.file.get_untracked().ok_or_else(|| crate::command::ctx::NO_LOG.to_string())?;
     let row = crate::otel::row_of(&ss.space, at).ok_or("that line is not in the view (a Filter or another file shows)")?;
     if cx.on_screen() {
         GUARD.with(|g| g.borrow_mut().send(row));

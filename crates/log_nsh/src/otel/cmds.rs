@@ -13,8 +13,8 @@
 //! and `otel.clear` run only on the tab shown.
 
 use super::{ListFilter, Model, Phase, Snapshot, SortBy, model_for, trace_cmp};
-use crate::palette::args::{Arg, ArgKind};
-use crate::palette::ctx::{Ctx, NO_LOG};
+use crate::command::args::{Arg, ArgKind};
+use crate::command::ctx::{Ctx, NO_LOG};
 use crate::palette::{Command, Scope};
 use crate::marks::FpTab;
 use log_core::telemetry::assemble::{NodeKind, TraceSummary, TraceTree};

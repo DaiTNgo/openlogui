@@ -178,6 +178,28 @@ enum Wait {
     Transfer { device: String, from: u64 },
     /// A Terminal Command: its output and exit code.
     Terminal(term::Outcome),
+    /// A Command that reads in the background and gives its answer later
+    /// ([`later`]): what it sends is added to the answer.
+    Later(Later),
+}
+
+/// The answer a Command gives when its work ends later: `None` while it
+/// runs, then what it did (an object, added to the answer) or why not.
+pub(crate) type Later = Signal<Option<Result<Value, String>>>;
+
+thread_local! {
+    /// The answer the Command that ran now promised ([`later`]).
+    static LATER: std::cell::Cell<Option<Later>> = const { std::cell::Cell::new(None) };
+}
+
+/// For a Command whose work ends later (a folder listed on a Device): makes
+/// the answer `run_command` waits for, up to `timeout_s`. The Command sets it
+/// when its work ends, and gives nothing else. Run by the user it is not
+/// waited for: the Command does its work as it does for them.
+pub(crate) fn later() -> Later {
+    let s: Later = signal(None);
+    LATER.with(|l| l.set(Some(s)));
+    s
 }
 
 /// The longest a jump is waited for before the call answers with the
@@ -285,6 +307,7 @@ fn start_run(w: Ws, a: RunCommand) -> Result<Started, String> {
     cmd_args::check(Some(&args), c.args).map_err(|why| format!("\"{id}\": {why}"))?;
     let wait = wait_for(w, &id, on.view, device.as_deref());
     let seq = toast_seq(w);
+    LATER.with(|l| l.set(None));
     let cx = Ctx::on(w, on.view, args, Some(on.actor.clone()));
     // Under the window's owner, as from a Shortcut: what it leaves running
     // (a task, a timer) outlives this call.
@@ -306,6 +329,11 @@ fn start_run(w: Ws, a: RunCommand) -> Result<Started, String> {
         }
     }
     touched(w, &on);
+    // A Command that promised its answer for later: waited for.
+    let wait = match LATER.with(|l| l.take()) {
+        Some(l) => Wait::Later(l),
+        None => wait,
+    };
     Ok(Started { out, view: on.view, wait })
 }
 
@@ -389,6 +417,17 @@ fn run_done(w: Ws, s: &Result<Started, String>) -> Option<Result<Value, String>>
             }
         }
         Wait::Terminal(out) => out.get(),
+        Wait::Later(l) => l.get().map(|r| {
+            r.map(|v| {
+                let mut out = answer(w, s, None);
+                if let Value::Object(m) = v {
+                    for (k, v) in m {
+                        out[k.as_str()] = v;
+                    }
+                }
+                out
+            })
+        }),
     }
 }
 

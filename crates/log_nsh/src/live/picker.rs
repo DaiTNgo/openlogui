@@ -266,6 +266,14 @@ fn rotated_of(w: Ws, files: &[String]) -> Vec<String> {
         _ => None,
     });
     let Some((dir, entries)) = listing else { return Vec::new() };
+    rotated_in(&dir, &entries, files)
+}
+
+/// The Rotated Files of those of `files` that are in the folder `dir`, whose
+/// listing is `entries` (`app.log.1`, `app.log.2.gz`), as full paths: those
+/// of `files` themselves left out. Also for what is not the picker (an
+/// agent's `workspace.open_remote` with `rotated`).
+pub(crate) fn rotated_in(dir: &str, entries: &[FileEntry], files: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     for f in files {
         if device::dir_of(f) != dir {

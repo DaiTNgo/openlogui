@@ -1,4 +1,5 @@
 workspace.open|Workspace|Open Files…||Some(NewLogSpace)|false|true|true|View|5
+workspace.open_recent|Workspace|Open a Recent entry||None|false|false|false|View|1
 workspace.open_settings|Workspace|Settings||Some(OpenSettings)|false|false|true|View|0
 workspace.open_keymap|Workspace|Keymap||Some(OpenKeymap)|false|false|true|View|0
 workspace.close_tab|Workspace|Close Tab||Some(CloseTab)|true|false|true|View|0
@@ -100,7 +101,7 @@ log_format.set_reader|Log Format|Set Telemetry Reader||None|false|false|false|Vi
 inspector.toggle_pretty|Inspector|Toggle Pretty||Some(ToggleInspectorPretty)|false|false|true|View|0
 workspace.quick_connect|Workspace|Quick Connect…|mod+shift+o|None|false|true|true|View|1
 devices.add|Devices|Add Device…||None|false|true|true|View|16
-devices.edit|Devices|Edit Device||None|false|false|false|View|17
+devices.edit|Devices|Edit Device||None|false|false|false|View|19
 devices.delete|Devices|Delete Device||None|false|false|false|View|1
 devices.import_ssh|Devices|Import from ~/.ssh/config||None|false|false|true|View|0
 devices.connect|Devices|Connect||None|false|false|false|View|1
@@ -108,8 +109,26 @@ devices.disconnect|Devices|Disconnect||None|false|false|false|View|1
 devices.transfer|Devices|Transfer||None|false|false|false|View|4
 devices.open_browser|Devices|Open a browser||None|false|false|false|View|1
 devices.follow_browser|Devices|Follow browser tabs||None|false|false|false|View|4
-devices.take_bug_report|Devices|Take bug report||None|false|false|true|View|0
-devices.follow_logcat|Devices|Follow Android logcat…||None|false|false|true|View|0
+devices.take_bug_report|Devices|Take bug report||None|false|false|true|View|1
+devices.follow_logcat|Devices|Follow Android logcat…||None|false|true|true|View|4
+devices.list_dir|Devices|List a folder||None|false|false|false|View|2
+devices.delete_files|Devices|Delete files of a Device||None|false|false|false|View|3
+devices.rename|Devices|Rename a file of a Device||None|false|false|false|View|4
+devices.mkdir|Devices|New folder on a Device||None|false|false|false|View|3
+devices.new_file|Devices|New file on a Device||None|false|false|false|View|3
+devices.download|Devices|Download to…||None|false|false|false|View|3
+devices.upload_folder|Devices|Upload a folder||None|false|false|false|View|3
+devices.refresh|Devices|Refresh Files||None|false|false|false|View|2
+devices.follow_logs|Devices|Follow logs in a folder||None|false|false|false|View|2
+devices.test|Devices|Test a Device||None|false|false|false|View|1
+devices.duplicate|Devices|Duplicate a Device||None|false|false|false|View|2
+adb.wifi|Devices|Switch to Wi-Fi||None|false|false|false|View|1
+adb.install|Devices|Install APK||None|false|false|false|View|2
+adb.pair|Devices|Pair with code||None|false|false|false|View|4
+adb.restart_server|Devices|Restart adb server||None|false|false|false|View|3
+devices.cancel_bug_report|Devices|Cancel bug report||None|false|false|false|View|1
+workspace.open_remote|Devices|Open files of a Device||None|false|false|false|View|8
+workspace.follow_browser|Devices|Follow a browser…||None|false|true|true|View|3
 workspace.toggle_performance_monitor|Workspace|Toggle Performance Monitor||None|false|false|true|View|0
 search.next_match|Search|Next Match||Some(NextMatch)|true|false|true|View|0
 search.prev_match|Search|Previous Match||Some(PrevMatch)|true|false|true|View|0
