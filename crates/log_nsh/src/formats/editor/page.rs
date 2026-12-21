@@ -61,7 +61,7 @@ fn preview_files(w: Ws, d: &Draft) -> Vec<(String, std::path::PathBuf)> {
 /// Longest a Preview line is kept; the rows cut what does not fit on screen.
 const HEAD_LINE_MAX: usize = 64 * 1024;
 
-fn head_lines(path: &Path) -> Option<Vec<String>> {
+pub(super) fn head_lines(path: &Path) -> Option<Vec<String>> {
     thread_local! {
         static HEADS: std::cell::RefCell<std::collections::HashMap<std::path::PathBuf, (u64, Vec<String>)>> = Default::default();
     }

@@ -79,6 +79,10 @@ bookmark.add_lines|Bookmark|Add Lines|b|None|true|false|true|View|0
 bookmark.add_to_last|Bookmark|Add to Last Used|shift+b|None|true|false|true|View|0
 diagnostics.save|Diagnostics|Save Diagnostics…||None|false|true|true|View|1
 log_format.edit_this|Log Format|Edit for This File…||None|true|true|true|Window|1
+log_format.new|Log Format|New Log Format||None|false|false|false|View|3
+log_format.edit|Log Format|Edit Log Format||None|false|false|false|View|4
+log_format.preview|Log Format|Preview Log Format||None|false|false|false|View|3
+log_format.set_reader|Log Format|Set Telemetry Reader||None|false|false|false|View|4
 inspector.toggle_pretty|Inspector|Toggle Pretty||Some(ToggleInspectorPretty)|false|false|true|View|0
 workspace.quick_connect|Workspace|Quick Connect…|mod+shift+o|None|false|true|true|View|1
 devices.add|Devices|Add Device…||None|false|true|true|View|16

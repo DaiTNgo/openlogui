@@ -17,10 +17,10 @@ use log_core::filter::FilterPass;
 use log_core::scope::Scope;
 use serde_json::{Value, json};
 
-pub const GET_STATE_DESC: &str = "What the log_nsh window has open: every Log Space (id, name, static or live, `row_order` (`received`, `time`, `file` or `auto`: whether the rows `read_rows` gives are in the order lines came, by time, file after file, or by time with rotated files in sequence), its files with paths, whether a tab has read it, `made_by` when an agent made it), the user's tabs in order and the one shown (or the page shown, such as Settings), the Agent Groups with their Agent Tabs (yours marked `mine` when you send `group`), each tab with `watch` (on Watch: it reads new lines while not shown; at most 3 tabs), the docks and panels, the status bar's note, the Devices (name, connection type, connected or not, `agents` whether agents may use it, and the open `tabs` of a connected Browser) and the three permission switches. A Log Space with a Scope also has `scope` there (same shape as in `view`). `view`: the View of `target` (one of your Agent Tab ids, or \"user\" for the tab the user is looking at, the default): rows (the kept rows: lines its Scope dropped are not rows), rows passing its Filter, `scope` of its Log Space (`applied`: it drops lines; `off`: Show all lines is on; `columns` with each column's `show`, `show_containing`, `hide`, `hide_containing`; `dropped`: lines its files dropped; `held_outside`: lines a live Log Space still holds that the Scope does not keep), Search with Regex and Matches, Filter (each column's Show and Hide values) and Time Range, columns shown and hidden, the selected row, Focus Tabs with Focus Find and Find Filter, Follow and Pause (live); none while the user looks at a page. `include` adds: \"bookmarks\" (Bookmarks lists with their rows and who made each), \"highlight_rules\" (the Highlight Rules of `target` in force, with the Highlight Template it follows and whether it was edited away from it), \"settings\" (every setting and its value), \"log_formats\" (each Log Format and Auto-detect with the names and ★ of its Highlight Templates, read only). Changes nothing.";
+pub const GET_STATE_DESC: &str = "What the log_nsh window has open: every Log Space (id, name, static or live, `row_order` (`received`, `time`, `file` or `auto`: whether the rows `read_rows` gives are in the order lines came, by time, file after file, or by time with rotated files in sequence), its files with paths, whether a tab has read it, `made_by` when an agent made it), the user's tabs in order and the one shown (or the page shown, such as Settings), the Agent Groups with their Agent Tabs (yours marked `mine` when you send `group`), each tab with `watch` (on Watch: it reads new lines while not shown; at most 3 tabs), the docks and panels, the status bar's note, the Devices (name, connection type, connected or not, `agents` whether agents may use it, and the open `tabs` of a connected Browser) and the three permission switches. A Log Space with a Scope also has `scope` there (same shape as in `view`). `view`: the View of `target` (one of your Agent Tab ids, or \"user\" for the tab the user is looking at, the default): rows (the kept rows: lines its Scope dropped are not rows), rows passing its Filter, `scope` of its Log Space (`applied`: it drops lines; `off`: Show all lines is on; `columns` with each column's `show`, `show_containing`, `hide`, `hide_containing`; `dropped`: lines its files dropped; `held_outside`: lines a live Log Space still holds that the Scope does not keep), Search with Regex and Matches, Filter (each column's Show and Hide values) and Time Range, columns shown and hidden, the selected row, Focus Tabs with Focus Find and Find Filter, Follow and Pause (live); none while the user looks at a page. `include` adds: \"bookmarks\" (Bookmarks lists with their rows and who made each), \"highlight_rules\" (the Highlight Rules of `target` in force, with the Highlight Template it follows and whether it was edited away from it), \"settings\" (every setting and its value), \"log_formats\" (each Log Format with its template, file names, `fields`, `template_error`, `reader` (none, otlp or a Reader Plugin with its settings), `used_by` (open Log Spaces) and Auto-detect, with the names and ★ of their Highlight Templates, read only), \"file_formats\" (each open Log Space with the Log Format it reads with, and each file's format when read alone and the one its name picks), \"plugins\" (the installed Reader Plugins: version, kind, settings, the Log Formats using each, last read, why one cannot be used; read only: only the user installs, reloads or removes one). Changes nothing.";
 
 /// What `include` may name.
-pub const INCLUDES: &[&str] = &["bookmarks", "highlight_rules", "settings", "log_formats"];
+pub const INCLUDES: &[&str] = &["bookmarks", "highlight_rules", "settings", "log_formats", "file_formats", "plugins"];
 
 /// Arguments of `get_state`.
 #[derive(Default, serde::Deserialize, rmcp::schemars::JsonSchema)]
@@ -32,7 +32,7 @@ pub struct GetState {
     /// Your group's code (from open_group): your group is marked `mine`.
     #[serde(default)]
     pub group: Option<String>,
-    /// Big parts to add: "bookmarks", "highlight_rules", "settings", "log_formats".
+    /// Big parts to add: "bookmarks", "highlight_rules", "settings", "log_formats", "file_formats", "plugins".
     #[serde(default)]
     pub include: Option<Vec<String>>,
 }
@@ -245,7 +245,9 @@ fn state_of(w: Ws, a: GetState, include: &[String]) -> Result<Value, String> {
             "bookmarks" => out["bookmarks"] = bookmarks(w),
             "highlight_rules" => out["highlight_rules"] = highlight_rules(w, on.view, on.user),
             "settings" => out["settings"] = settings(w),
-            "log_formats" => out["log_formats"] = log_formats(),
+            "log_formats" => out["log_formats"] = log_formats(w),
+            "file_formats" => out["file_formats"] = crate::formats::editor::file_formats_json(w),
+            "plugins" => out["plugins"] = crate::formats::editor::plugins_json(w),
             _ => {}
         }
     }
@@ -471,7 +473,8 @@ fn settings(w: Ws) -> Value {
 
 /// Every Log Format with the names of its Highlight Templates and which is
 /// the ★, then Auto-detect (which keeps Templates too). Read only.
-fn log_formats() -> Value {
+fn log_formats(w: Ws) -> Value {
+    let spaces = w.loaded();
     templates::with(|s| {
         let of = |key: &FormatKey| {
             let default = s.default_id(key);
@@ -487,7 +490,13 @@ fn log_formats() -> Value {
         };
         let mut out: Vec<Value> = crate::formats::library()
             .iter()
-            .map(|f| json!({ "id": f.id, "name": f.name, "template": f.template, "globs": f.globs, "highlight_templates": of(&FormatKey::Format(f.id.clone())) }))
+            .map(|f| {
+                let mut o = json!({ "id": f.id, "name": f.name, "template": f.template, "globs": f.globs, "highlight_templates": of(&FormatKey::Format(f.id.clone())) });
+                if let (Value::Object(m), Value::Object(facts)) = (&mut o, crate::formats::editor::format_facts(f, &spaces)) {
+                    m.extend(facts);
+                }
+                o
+            })
             .collect();
         out.push(json!({ "id": AUTO_DETECT_KEY, "name": "Auto-detect", "auto_detect": true, "highlight_templates": of(&FormatKey::AutoDetect) }));
         Value::Array(out)
