@@ -3,7 +3,8 @@
 use super::dnd::{DropPlan, Grab, Rect};
 use super::layout::{MAX_COLS, N_GROUPS, Slot, idx, load};
 use nsh_core::prelude::*;
-use super::*;
+use super::layout::FpTab;
+use super::layout::Layout;
 
 /// The Bottom View's signals (one field of `Ws`). Whether it shows is
 /// `focus_open`; these are the rest.

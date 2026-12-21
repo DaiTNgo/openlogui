@@ -52,13 +52,11 @@ mod dnd;
 mod layout;
 
 pub(crate) use dnd::{DropKind, Grab, Rect, bottom_splitter, bottom_touch, dock_splitter, dock_w, drag_left, drag_over, drop_group, drop_lift, edge_bands_but, grab_cursor, lift, no_split_cols, share_widths, splitter};
-pub(crate) use layout::{FpTab, KINDS, Layout, Slot, id_of, idx, key_of, name_of};
+pub(crate) use layout::{FpTab, KINDS, Slot, id_of, idx, key_of, name_of};
 
 use crate::command::Command;
 use crate::ws::*;
-use dnd::DropPlan;
-use layout::{MAX_COLS, N_GROUPS, layout_file, load};
-use nsh_core::element::desktop::MenuItem;
+use layout::layout_file;
 use nsh_core::prelude::*;
 
 mod actions;

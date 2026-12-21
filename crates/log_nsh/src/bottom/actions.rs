@@ -4,7 +4,9 @@ use crate::ws::*;
 use super::layout::{KINDS, MAX_COLS, N_GROUPS, Slot, idx, name_of};
 use nsh_core::element::desktop::MenuItem;
 use nsh_core::prelude::*;
-use super::*;
+use super::dnd::share_widths;
+use super::layout::FpTab;
+use super::layout::Layout;
 
 // ----- what shows where --------------------------------------------------------------
 

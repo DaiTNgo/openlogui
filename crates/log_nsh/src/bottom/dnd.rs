@@ -15,7 +15,13 @@
 //! (ADR-0034).
 
 use super::layout::*;
-use super::*;
+use crate::bottom::cols;
+use crate::bottom::focus_part;
+use crate::bottom::open_in;
+use crate::bottom::presence;
+use crate::ws::*;
+use nsh_core::prelude::*;
+
 use crate::kit::*;
 use nsh_base::{HandleEdge, ResizeHandleState, theme};
 use nsh_core::geometry::Axis;

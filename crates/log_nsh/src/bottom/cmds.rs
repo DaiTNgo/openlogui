@@ -1,8 +1,11 @@
 //! The Bottom View's Move and Split commands.
 
 use crate::ws::*;
-use nsh_core::prelude::*;
-use super::*;
+use crate::bottom::MoveTo;
+use crate::bottom::absent_text;
+use crate::bottom::move_to;
+use crate::bottom::present;
+use super::layout::FpTab;
 
 /// (id, title, group, where) of each Move command. The ids are those of the
 /// commands they replace (Tab, Left, Right as `_split`, Window), so a
