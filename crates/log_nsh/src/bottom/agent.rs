@@ -1,8 +1,8 @@
 //! The Bottom View for agents: `bottom_view.move` and the layout as
 //! `get_state` reads it.
 
-use crate::palette::args::{Arg, ArgKind};
-use crate::palette::ctx::Ctx;
+use crate::command::args::{Arg, ArgKind};
+use crate::command::ctx::Ctx;
 use crate::palette::{Command, Scope};
 use crate::ws::*;
 use nsh_core::prelude::*;

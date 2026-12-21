@@ -1061,8 +1061,8 @@ pub fn more() -> Vec<Command> {
     vec![
         nav("navigate.next_marker", "Next Marker", K::GoNextMarker, |cx| super::nav::jump_marker(cx, true)),
         nav("navigate.prev_marker", "Previous Marker", K::GoPrevMarker, |cx| super::nav::jump_marker(cx, false)),
-        Command { palette: false, log_only: true, args: COLUMN_WIDTH_ARGS, scope: crate::palette::Scope::Window, ..Command::view("columns.set_width", "Columns", "Set Width", set_column_width) },
-        Command { palette: false, log_only: true, args: COLUMN_ARGS_FIT, scope: crate::palette::Scope::Window, ..Command::view("columns.auto_fit", "Columns", "Auto-fit", auto_fit_column) },
+        Command { palette: false, log_only: true, args: COLUMN_WIDTH_ARGS, scope: crate::command::Scope::Window, ..Command::view("columns.set_width", "Columns", "Set Width", set_column_width) },
+        Command { palette: false, log_only: true, args: COLUMN_ARGS_FIT, scope: crate::command::Scope::Window, ..Command::view("columns.auto_fit", "Columns", "Auto-fit", auto_fit_column) },
     ]
 }
 

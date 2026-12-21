@@ -66,6 +66,13 @@ focus_tab.open|Focus Tab|Open||None|true|false|false|View|3
 focus_tab.close|Focus Tab|Close||None|true|false|false|View|1
 focus_tab.duplicate|Focus Tab|Duplicate||None|true|false|false|View|1
 focus_tab.switch|Focus Tab|Switch||None|true|false|false|View|1
+patterns.list|Patterns|List||None|true|false|false|View|6
+patterns.values|Patterns|Values||None|true|false|false|View|2
+patterns.go|Patterns|Go to||None|true|false|false|View|3
+patterns.focus|Patterns|Focus on Pattern||None|true|false|false|View|3
+patterns.unfocus|Patterns|Stop Focusing||None|true|false|false|View|4
+patterns.hide|Patterns|Hide Pattern||None|true|false|false|View|1
+patterns.show_again|Patterns|Show Pattern Again||None|true|false|false|View|2
 command_palette.toggle|Workspace|Command Palette||Some(CommandPalette)|false|false|true|Window|0
 appearance.system|Appearance|Follow System||None|false|false|true|View|0
 appearance.light|Appearance|Light||None|false|false|true|View|0

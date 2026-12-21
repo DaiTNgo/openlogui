@@ -21,7 +21,7 @@ use log_core::files::config_file::{esc, unesc};
 use crate::kit::*;
 use crate::search::Compiled;
 use crate::ws::*;
-use crate::palette::ctx::Ctx;
+use crate::command::ctx::Ctx;
 use serde_json::{Value, json};
 use nsh_core::element::ElementRef;
 use nsh_core::keymap::When;
@@ -213,7 +213,7 @@ pub fn install(w: Ws) {
 }
 
 /// What Use and Remove take.
-const INDEX_ARGS: &[crate::palette::args::Arg] = &[crate::palette::args::Arg::required("index", crate::palette::args::ArgKind::Int, "The entry, from 0 (the newest), as the history Command lists them.")];
+const INDEX_ARGS: &[crate::command::args::Arg] = &[crate::command::args::Arg::required("index", crate::command::args::ArgKind::Int, "The entry, from 0 (the newest), as the history Command lists them.")];
 
 /// An agent's reach of both histories: list, use, remove one, clear (no key, no palette row).
 pub fn commands() -> Vec<crate::palette::Command> {
@@ -221,11 +221,11 @@ pub fn commands() -> Vec<crate::palette::Command> {
     let mut out = Vec::new();
     for (which, ns, group) in [(Which::Search, "search", "Search"), (Which::Find, "focus_find", "Focus Find")] {
         let id = |tail: &str| format!("{ns}.{tail}");
-        let mk = |tail: &str, title: &'static str, args: &'static [crate::palette::args::Arg], run: fn(&Ctx, Which) -> Result<Value, String>| Command {
+        let mk = |tail: &str, title: &'static str, args: &'static [crate::command::args::Arg], run: fn(&Ctx, Which) -> Result<Value, String>| Command {
             palette: false,
             log_only: true,
             args,
-            scope: crate::palette::Scope::Window,
+            scope: crate::command::Scope::Window,
             ..Command::view(id(tail), group, title, move |cx: &Ctx| run(cx, which))
         };
         out.push(mk("history", "History", &[], list_cmd));

@@ -29,7 +29,7 @@ pub fn agent_commands() -> Vec<Command> {
 /// Search: Next / Previous Match; Focus Find: Next / Previous.
 pub fn step_commands() -> Vec<Command> {
     use log_core::keymap::Command as K;
-    let find = |id: &'static str, title: &'static str, run: fn(&Ctx) -> Result<Value, String>| Command { palette: false, log_only: true, scope: crate::palette::Scope::Window, ..Command::view(id, "Focus Find", title, run) };
+    let find = |id: &'static str, title: &'static str, run: fn(&Ctx) -> Result<Value, String>| Command { palette: false, log_only: true, scope: crate::command::Scope::Window, ..Command::view(id, "Focus Find", title, run) };
     vec![
         Command { keymap: Some(K::NextMatch), log_only: true, ..Command::view("search.next_match", "Search", "Next Match", |cx| match_step(cx, true)) },
         Command { keymap: Some(K::PrevMatch), log_only: true, ..Command::view("search.prev_match", "Search", "Previous Match", |cx| match_step(cx, false)) },
