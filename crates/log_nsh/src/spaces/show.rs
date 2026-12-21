@@ -105,7 +105,7 @@ impl Ws {
     pub fn put_loaded(self, id: u64, kind: SpaceKind, space: Arc<Space>) {
         let mut v = self.spaces.get_untracked();
         // The Scope a Log Space starts on, when this reading gives it one (the ★ Saved Scope of its format).
-        let mut started: Option<crate::filter::scope::Started> = None;
+        let mut started: Option<crate::live::scope::Started> = None;
         match v.iter_mut().find(|e| e.id == id) {
             Some(e) => {
                 let before = e.scope.clone();
@@ -113,7 +113,7 @@ impl Ws {
                 // Highlights: a Log Space read for the first time starts on the ★ of its format; one read again whose format changed follows the ★ of the new one.
                 crate::highlight::panel::reading_changed(e, &space);
                 if e.scope != before {
-                    started = Some(crate::filter::scope::Started { live: e.kind == SpaceKind::Live, scope: e.scope.clone() });
+                    started = Some(crate::live::scope::Started { live: e.kind == SpaceKind::Live, scope: e.scope.clone() });
                 }
             }
             None => {
@@ -126,14 +126,14 @@ impl Ws {
                 crate::highlight::panel::start_highlights(&mut e, &space);
                 e.scope = log_core::scope::starting(&crate::highlight::panel::key_of_space(&space));
                 if e.scope.is_applied() {
-                    started = Some(crate::filter::scope::Started { live: kind == SpaceKind::Live, scope: e.scope.clone() });
+                    started = Some(crate::live::scope::Started { live: kind == SpaceKind::Live, scope: e.scope.clone() });
                 }
                 v.push(e);
             }
         }
         self.spaces.set(v);
         if let Some(s) = started {
-            crate::filter::scope::started(self, id, s);
+            crate::live::scope::started(self, id, s);
         }
     }
 

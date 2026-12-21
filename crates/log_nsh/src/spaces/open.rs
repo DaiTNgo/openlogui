@@ -513,14 +513,14 @@ impl Ws {
         log::info!("opened Log Space {id} \"{space_label}\": {} files, {} rows", sp.files.len(), sp.len());
         // The line selected now (when this view is read again, e.g. under a new Scope): kept if the new rows still have it, else the nearest kept line after it.
         // (A file Shown Alone is made step by step off this thread: it keeps no line.)
-        let keep = if part.is_none() { crate::filter::scope::line_before(self, id, None) } else { None };
+        let keep = if part.is_none() { crate::live::scope::line_before(self, id, None) } else { None };
         let space = Arc::new(sp);
         self.put_loaded(id, SpaceKind::Static, space.clone());
         match part {
             Some(i) => self.show_file(id, i),
             None => self.activate(Some(SharedSpace { id, space, part: None })),
         }
-        crate::filter::scope::line_after(self, keep);
+        crate::live::scope::line_after(self, keep);
         self.status.set(String::new());
         self.load_pct.set(None);
         if say_opened {

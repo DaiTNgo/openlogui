@@ -1,4 +1,4 @@
-//! The Undo of the Filter, the Scope and Saved Scopes: what ⌘Z (or the note's Undo) takes back, and how it is put back (R6, ADR 0048).
+//! The Undo of the Filter (the Scope's and Saved Scopes' are `live::Undo`): what ⌘Z (or the note's Undo) takes back, and how it is put back (R6, ADR 0048).
 
 use crate::ws::*;
 use nsh_core::prelude::*;
@@ -11,10 +11,6 @@ pub enum Undo {
     /// The Filter and its Time Range as they were before "Clear all" or the
     /// Time Range's ×, in the view it was cleared in.
     Filter { at: Option<(u64, Option<usize>)>, filter: log_core::filter::FilterState, from: String, to: String },
-    /// A change to the Scope of Log Space `id`: its conditions as they were.
-    Scope { id: u64, before: log_core::scope::Scope },
-    /// A change to the library of Saved Scopes (save, overwrite, rename, delete, ★).
-    SavedScopes(crate::filter::scope::LibUndo),
 }
 
 impl Undo {
@@ -28,8 +24,6 @@ impl Undo {
                     w.time_to.set(to);
                 }
             }
-            Undo::Scope { id, before } => crate::filter::scope::put_scope_back(w, id, before),
-            Undo::SavedScopes(u) => crate::filter::scope::put_library_back(u),
         }
     }
 }

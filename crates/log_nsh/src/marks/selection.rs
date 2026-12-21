@@ -74,24 +74,24 @@ impl Ws {
         if let (Some(cell), Some((id, _)), 1) = (cell, self.view_key(), count) {
             let column = self.fh.columns.with_untracked(|v| v.iter().find(|i| i.key == cell.key).map(|i| i.name.to_lowercase())).unwrap_or_else(|| cell.key.clone());
             items.push(MenuItem::separator());
-            let hidden = crate::filter::scope::scope_of(self, id).value_state(&cell.key, &cell.value) == ValueState::Hide;
-            let label = crate::filter::scope::short(&cell.value);
+            let hidden = crate::live::scope::scope_of(self, id).value_state(&cell.key, &cell.value) == ValueState::Hide;
+            let label = crate::live::scope::short(&cell.value);
             let (hide_cell, focus_cell, focus_column) = (cell.clone(), cell.clone(), column.clone());
             if hidden {
                 // Already not kept: the menu says how to keep it again.
                 items.push(MenuItem::new(format!("Stop hiding {column} “{label}”")).on_select(move || {
-                    crate::filter::scope::stop_hiding_value(self, id, &hide_cell.key, &column, &hide_cell.value);
+                    crate::live::scope::stop_hiding_value(self, id, &hide_cell.key, &column, &hide_cell.value);
                 }));
             } else {
                 items.push(MenuItem::new(format!("Hide {column} “{label}”")).on_select(move || {
-                    crate::filter::scope::hide_value(self, id, &hide_cell.key, &column, &hide_cell.value);
+                    crate::live::scope::hide_value(self, id, &hide_cell.key, &column, &hide_cell.value);
                 }));
             }
             // The Filter shows only this value in the Focus, and the Bottom View opens on it;
             // when it already does, the item takes the value off the Filter again.
             let focused = self.fh.filter.with_untracked(|f| f.value_state(&focus_cell.key, &focus_cell.value)) == ValueState::Show;
             items.push(MenuItem::new(focus_value_label(&focus_column, &label, focused)).on_select(move || {
-                let short = crate::filter::scope::short(&focus_cell.value);
+                let short = crate::live::scope::short(&focus_cell.value);
                 if focused {
                     self.fh.edit(|f| f.set_value(&focus_cell.key, &focus_cell.value, ValueState::Off));
                     self.say(format!("Focus no longer lists only {focus_column} “{short}”"));

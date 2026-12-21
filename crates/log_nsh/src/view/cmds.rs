@@ -329,7 +329,7 @@ fn scope_space(cx: &Ctx) -> Result<(u64, TabView), String> {
 }
 
 fn scope_state(w: crate::ws::Ws, id: u64) -> Value {
-    let s = crate::filter::scope::scope_of(w, id);
+    let s = crate::live::scope::scope_of(w, id);
     json!({ "conditions": s.condition_count(), "off": s.off, "columns": s.columns.iter().filter(|c| c.is_active()).map(|c| json!({
         "column": c.condition.column, "show": c.condition.values, "hide": c.hidden, "show_text": c.condition.custom, "hide_text": c.hidden_custom,
     })).collect::<Vec<_>>() })
@@ -343,7 +343,7 @@ pub fn set_scope(cx: &Ctx) -> Result<Value, String> {
     if show.is_empty() && hide.is_empty() && off.is_empty() {
         return Err("give values in `show`, `hide` or `off`".into());
     }
-    crate::filter::scope::change(
+    crate::live::scope::change(
         cx.w,
         id,
         |s| {
@@ -370,7 +370,7 @@ pub fn set_scope_text(cx: &Ctx) -> Result<Value, String> {
         return Err("`text` is empty".into());
     }
     let state = cx.text("state").unwrap_or("hide").to_string();
-    crate::filter::scope::change(
+    crate::live::scope::change(
         cx.w,
         id,
         |s| {
@@ -393,21 +393,21 @@ pub fn set_scope_text(cx: &Ctx) -> Result<Value, String> {
 /// Scope: Show All Lines: the Scope off, its conditions kept.
 pub fn scope_show_all(cx: &Ctx) -> Result<Value, String> {
     let (id, _) = scope_space(cx)?;
-    crate::filter::scope::show_all_lines(cx.w, id);
+    crate::live::scope::show_all_lines(cx.w, id);
     Ok(scope_state(cx.w, id))
 }
 
 /// Scope: Clear All: every condition goes but the ticks of the sources.
 pub fn scope_clear(cx: &Ctx) -> Result<Value, String> {
     let (id, _) = scope_space(cx)?;
-    crate::filter::scope::clear_all(cx.w, id);
+    crate::live::scope::clear_all(cx.w, id);
     Ok(scope_state(cx.w, id))
 }
 
 /// Scope: Drop Held Now: the lines held that the Scope does not keep go.
 pub fn scope_drop(cx: &Ctx) -> Result<Value, String> {
     let (id, _) = scope_space(cx)?;
-    crate::filter::scope::drop_outside(cx.w, id);
+    crate::live::scope::drop_outside(cx.w, id);
     Ok(scope_state(cx.w, id))
 }
 

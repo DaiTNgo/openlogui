@@ -469,7 +469,7 @@ fn ensure(w: Ws, tab: Tab) {
     let now: Vec<Seen> = sources.iter().enumerate().map(|(i, s)| Seen { key: sp.space.files.get(i).and_then(|f| f.row_key()), lines: s.lines() }).collect();
     // The group is drawn again each time its tab opens: the Scan's work is kept, not redone.
     let have = tab.model.get_untracked().or_else(|| KEPT.with(|k| k.borrow().clone()));
-    let scope = crate::filter::scope::scope_of(w, sp.id).compile().key().to_string();
+    let scope = crate::live::scope::scope_of(w, sp.id).compile().key().to_string();
     // The same Log Space: appended lines (the same lineage) or a later build of it (a Live trim, another Row Order).
     let go_on = have.filter(|m| m.key == sp.key() && m.scope == scope).and_then(|m| {
         let plan = reconcile(&m.seen.borrow(), &now)?;
@@ -729,9 +729,9 @@ fn row_menu(w: Ws, tab: Tab, item: &Item, at: Point<Points>) {
 /// are dropped at once and no longer kept as they are read; one Undo step, and a toast that names it.
 fn hide_pattern(w: Ws, template: &Template, text: &str) {
     let Some(id) = w.file.with_untracked(|f| f.as_ref().map(|f| f.id)) else { return };
-    let short = crate::filter::scope::short(text);
+    let short = crate::live::scope::short(text);
     let t = template.clone();
-    crate::filter::scope::change(w, id, move |s| { s.hide_pattern(t); }, move |_| format!("Dropped from the Main View: {short}"));
+    crate::live::scope::change(w, id, move |s| { s.hide_pattern(t); }, move |_| format!("Dropped from the Main View: {short}"));
 }
 
 /// Hidden by the Scope (n): the patterns Hide pattern put in the Scope, folded, each with Show again. They
@@ -740,7 +740,7 @@ fn hidden_section(w: Ws) -> View {
     let open = signal(false);
     view().flex_none().child(dynamic(move || {
         let Some(id) = w.file.with(|f| f.as_ref().map(|f| f.id)) else { return view() };
-        let patterns = crate::filter::scope::scope_tracked(w, id).patterns;
+        let patterns = crate::live::scope::scope_tracked(w, id).patterns;
         if patterns.is_empty() {
             return view();
         }
@@ -760,7 +760,7 @@ fn hidden_section(w: Ws) -> View {
         {
             for (i, p) in patterns.into_iter().enumerate() {
                 let (text, again) = (p.text(), p.clone());
-                let said = crate::filter::scope::short(&text);
+                let said = crate::live::scope::short(&text);
                 list = list.child(
                     view()
                         .h(px(size::ROW_H))
@@ -772,7 +772,7 @@ fn hidden_section(w: Ws) -> View {
                         .child(scroll().horizontal().scrollbar(false).flex_1().min_w(px(0.0)).child(mono(text).text_xs().text_color(theme().muted_foreground).flex_none()))
                         .child(text_btn("Show again", format!("patterns-hidden-show-{i}"), move || {
                             let (a, said) = (again.clone(), said.clone());
-                            crate::filter::scope::change(w, id, move |s| { s.show_pattern_again(&a); }, move |_| format!("Showing again: {said}"));
+                            crate::live::scope::change(w, id, move |s| { s.show_pattern_again(&a); }, move |_| format!("Showing again: {said}"));
                         })),
                 );
             }

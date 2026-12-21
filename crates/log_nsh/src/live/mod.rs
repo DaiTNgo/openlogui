@@ -38,6 +38,7 @@ pub mod picker;
 mod sources;
 pub mod terminal;
 pub mod terminal_panel;
+pub mod scope;
 pub mod ui;
 mod watch;
 

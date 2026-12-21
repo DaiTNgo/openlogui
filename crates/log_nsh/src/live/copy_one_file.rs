@@ -310,7 +310,7 @@ pub fn copy_as_one_file(w: Ws, id: u64) {
         return;
     }
     // Only the lines its Scope keeps are written, and the copy opens with that Scope.
-    let scope = crate::filter::scope::scope_of(w, id);
+    let scope = crate::live::scope::scope_of(w, id);
     let dir = crate::files::paths::cache_dir().join(COPIES);
     let stem = copy_stem(&name, &chrono::Local::now().format("%Y%m%d-%H%M%S").to_string());
     let done = Arc::new(AtomicU64::new(0));

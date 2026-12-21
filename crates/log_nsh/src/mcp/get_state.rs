@@ -115,7 +115,7 @@ fn scope_json(scope: &Scope, dropped: u64, held_outside: u64) -> Value {
 /// [`scope_json`] of Log Space `id`, with the counts its files keep (0 while it is not live).
 fn scope_of_space(w: Ws, id: u64) -> Value {
     let (held_outside, dropped) = crate::live::scope_counts(id).map(|(o, d, _)| (o, d)).unwrap_or((0, 0));
-    scope_json(&crate::filter::scope::scope_of(w, id), dropped, held_outside)
+    scope_json(&crate::live::scope::scope_of(w, id), dropped, held_outside)
 }
 
 /// `get_state`, on the UI thread (untracked): changes nothing.
