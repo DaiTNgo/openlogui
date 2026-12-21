@@ -14,6 +14,8 @@ pub(crate) mod cleanup;
 pub mod row_order;
 pub(crate) mod warm;
 pub mod waiting;
+pub(crate) mod fresh;
+pub(crate) mod tab_note;
 pub(crate) mod cmds;
 pub mod timeline;
 pub(crate) mod actions;

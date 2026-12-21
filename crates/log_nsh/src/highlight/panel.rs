@@ -39,7 +39,6 @@ fn key_of_entry(e: &SpaceEntry) -> FormatKey {
     }
 }
 
-pub use crate::ws::fresh::mark_fresh; // layout shim: ticket 20
 
 /// A new Log Space `e` read as `space`: its Highlights follow the ★ of the format it reads with (an empty own list when there is none).
 pub fn start_highlights(e: &mut SpaceEntry, space: &Space) {
@@ -48,7 +47,7 @@ pub fn start_highlights(e: &mut SpaceEntry, space: &Space) {
 }
 
 /// The Log Space `e` was read (again) as `space`. The first reading of a
-/// Log Space made unread starts on the ★ ([`mark_fresh`]); else a state that
+/// Log Space made unread starts on the ★ ([`crate::spaces::fresh::mark_fresh`]); else a state that
 /// points at a Template the library does not have is repaired, and one tied
 /// to a Template of another format than the one it reads with now moves:
 /// following goes to the ★ of the new format (an empty own list when it has
@@ -56,7 +55,7 @@ pub fn start_highlights(e: &mut SpaceEntry, space: &Space) {
 /// `highlight-template`, "Đổi format của Log Space").
 pub fn reading_changed(e: &mut SpaceEntry, space: &Space) {
     let key = key_of_space(space);
-    let fresh = crate::ws::fresh::take(e.id);
+    let fresh = crate::spaces::fresh::take(e.id);
     templates::with(|s| {
         if fresh {
             e.highlights = SpaceHighlights::starting(s, &key);

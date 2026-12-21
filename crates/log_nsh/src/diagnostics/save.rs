@@ -132,7 +132,7 @@ fn save_cmd(cx: &Ctx) -> Result<Value, String> {
     w.root.run(|| {
         spawn(async move {
             let to = path.clone();
-            match crate::ws::write_off_ui(move || std::fs::write(&to, text)).await {
+            match log_core::files::disk::write_off_ui(move || std::fs::write(&to, text)).await {
                 Ok(()) if !reveal => w.say(format!("Saved diagnostics to {}", path.display())),
                 Ok(()) => match nsh_core::element::reveal_path(path.clone()).await {
                     Ok(()) => w.say(format!("Saved diagnostics to {}", path.display())),

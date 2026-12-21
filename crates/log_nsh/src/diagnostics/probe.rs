@@ -200,16 +200,9 @@ mod counts {
         here(|t| t.counts.row_syntax += 1);
     }
 
-    /// Exports written, each whether it was off the UI thread (any thread).
-    static EXPORTS: Mutex<Vec<bool>> = Mutex::new(Vec::new());
-
-    pub(crate) fn export_on(off_ui: bool) {
-        EXPORTS.lock().unwrap_or_else(|e| e.into_inner()).push(off_ui);
-    }
-
     /// The exports written since the last call: for each, whether it was
     /// written off the UI thread.
     pub fn take_exports() -> Vec<bool> {
-        std::mem::take(&mut *EXPORTS.lock().unwrap_or_else(|e| e.into_inner()))
+        log_core::files::disk::take_exports()
     }
 }

@@ -121,4 +121,3 @@ pub fn bookmarks_markdown_in(sp: &SharedSpace, list: &[Bookmark], title: &str, i
     out
 }
 
-pub use crate::ws::write_off_ui; // layout shim: ticket 20

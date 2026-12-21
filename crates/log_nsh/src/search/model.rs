@@ -10,7 +10,7 @@ use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::sync::Arc;
 
-pub(super) use crate::ws::scanner::{PAUSE, PROGRESS_TICK};
+pub(super) use super::scan::{PAUSE, PROGRESS_TICK};
 /// Rows scanned between two looks at whether the scan is still wanted.
 pub(super) const SCAN_BLOCK: usize = 65_536;
 
