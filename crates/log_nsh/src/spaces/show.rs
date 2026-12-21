@@ -179,7 +179,7 @@ pub fn activate_tab(w: Ws, i: usize) {
         crate::view::actions::show_view(w, t.view);
         return;
     }
-    crate::shell::open_entry::open_entry(w, t.space, t.part);
+    crate::live::open_entry::open_entry(w, t.space, t.part);
 }
 
 /// Shows the right dock at panel `p` (a Log Space's tab, where the panels are).

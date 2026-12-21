@@ -347,7 +347,7 @@ fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>,
                 if let Some(then) = quiet {
                     return then(w, Ok(found));
                 }
-                crate::shell::open_entry::open_entry(w, found, None);
+                crate::live::open_entry::open_entry(w, found, None);
                 if let Some(again) = again {
                     w.say_with(format!("Opened the existing Log Space {name}"), again);
                 }

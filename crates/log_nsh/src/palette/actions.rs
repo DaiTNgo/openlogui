@@ -37,7 +37,7 @@ pub fn run(w: Ws, c: &Command) {
 pub fn to_settings(w: Ws, to: SettingsJump) {
     close(w);
     w.palette.jump.set(Some(to));
-    crate::shell::page::show_page(w, Page::Settings);
+    crate::ws::show_page(w, Page::Settings);
 }
 
 fn run_row(w: Ws, r: &Row) {

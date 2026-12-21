@@ -31,7 +31,7 @@ pub fn label(w: Ws, id: u64) -> String {
 pub fn open(w: Ws, spec: CompareSpec) {
     let id = spec.id;
     w.cmp.specs.update(|v| v.push(spec));
-    crate::shell::page::show_page(w, Page::Compare(id));
+    crate::ws::show_page(w, Page::Compare(id));
 }
 
 /// The page of Compare tab `id` shows: a tab put back from the last run or
@@ -346,7 +346,7 @@ pub fn open_line(w: Ws, id: u64) {
     let b = o.built(pane);
     let Some(&space_row) = b.rows.get(line) else { return };
     let space = b.space;
-    crate::shell::open_entry::open_entry(w, space, None);
+    crate::live::open_entry::open_entry(w, space, None);
     // The Log Space's tab shows once it is read: the line is chosen then.
     w.root.run(|| {
         spawn(async move {

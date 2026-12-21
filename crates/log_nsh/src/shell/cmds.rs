@@ -74,7 +74,7 @@ fn close_tab(cx: &Ctx) -> Result<Value, String> {
     // The user's tab: only while it shows (an Agent Tab may show instead).
     cx.tab_view()?;
     if let Some(i) = crate::spaces::show::shown_tab(cx.w) {
-        crate::shell::close::close_tab(cx.w, i)
+        crate::view::close_tab::close_tab(cx.w, i)
     }
     Ok(Value::Null)
 }

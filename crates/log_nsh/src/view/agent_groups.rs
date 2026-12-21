@@ -82,7 +82,7 @@ pub fn apply_to_my_view(w: Ws, view: ViewId) {
     put_user_looks(w, at, looks);
     // Show the user's tab: its kept view (just written) is put back.
     if !(w.shown.get_untracked().is_user() && crate::spaces::show::view_key(w) == Some(at)) {
-        crate::shell::open_entry::open_entry(w, t.space, t.part);
+        crate::live::open_entry::open_entry(w, t.space, t.part);
     } else {
         w.page.set(None);
     }

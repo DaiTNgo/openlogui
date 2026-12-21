@@ -131,7 +131,7 @@ pub async fn tabs() -> Vec<(u64, Option<u32>)> {
 pub async fn close_user_tab(space: u64) {
     on_ui(move |w| {
         if let Some(i) = w.tabs.with_untracked(|v| v.iter().position(|t| t.is_user() && t.space == space && t.part.is_none())) {
-            crate::shell::close::close_tab(w, i);
+            crate::view::close_tab::close_tab(w, i);
         }
     })
     .await

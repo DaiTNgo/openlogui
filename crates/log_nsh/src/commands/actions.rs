@@ -140,7 +140,7 @@ pub fn edit(w: Ws, c: &TermCmd) {
     w.cmds.drafts.update(|m| {
         m.entry(c.name.clone()).or_insert(d);
     });
-    crate::shell::page::show_page(w, Page::Command(c.name.clone()));
+    crate::ws::show_page(w, Page::Command(c.name.clone()));
 }
 
 /// A name not taken by a built-in or another command of this Project.
@@ -171,7 +171,7 @@ pub fn delete(w: Ws, c: &TermCmd) {
     let Some(f) = c.from.file().map(Path::to_path_buf) else { return };
     let name = c.name.clone();
     if change(w, &[&f], format!("Deleted /{name}"), || store::remove(&f, &name).map(|_| ())) {
-        crate::shell::page::close_page(w, &Page::Command(name.clone()));
+        crate::ws::close_page(w, &Page::Command(name.clone()));
         w.cmds.drafts.update(|m| {
             m.remove(&name);
         });

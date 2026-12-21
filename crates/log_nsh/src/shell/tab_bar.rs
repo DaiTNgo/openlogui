@@ -288,7 +288,7 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<Ada
     }
     let close_id = format!("close-tab-{key}");
     let inner = match group {
-        None => tab.child(close_box("Close Tab", close_id, move || crate::shell::close::close_tab(w, i))),
+        None => tab.child(close_box("Close Tab", close_id, move || crate::view::close_tab::close_tab(w, i))),
         Some(c) => {
             tab = tab.on_mouse_enter(move |_: &MouseEvent| hover.set(true)).on_mouse_leave(move |_: &MouseEvent| hover.set(false)).child(band(c));
             // × while the pointer is on it; its room is kept, so nothing moves.
@@ -296,7 +296,7 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<Ada
                 move || hover.get(),
                 move || {
                     let close_id = close_id.clone();
-                    close_box("Close Agent Tab", close_id, move || crate::shell::close::close_tab(w, i))
+                    close_box("Close Agent Tab", close_id, move || crate::view::close_tab::close_tab(w, i))
                 },
             )))
         }
@@ -447,7 +447,7 @@ fn tab_menu(w: Ws, i: usize) {
         items.push(MenuItem::new("Reconnect").on_select(move || crate::live::retry_space(w, id)));
         items.push(MenuItem::separator());
     }
-    items.push(MenuItem::new("Close Tab").on_select(move || crate::shell::close::close_tab(w, i)));
+    items.push(MenuItem::new("Close Tab").on_select(move || crate::view::close_tab::close_tab(w, i)));
     if t.is_user() {
         items.push(MenuItem::new("Compare…").on_select(move || crate::compare::picker::open(w, Some(t.space))));
         items.push(MenuItem::new("Close Other Tabs").on_select(move || crate::shell::close::close_other_tabs(w, i)));
