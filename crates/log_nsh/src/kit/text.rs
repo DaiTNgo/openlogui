@@ -86,7 +86,7 @@ pub fn level_color(p: &Palette, level: LogLevel) -> u32 {
     }
 }
 
-fn token_color(p: &Palette, kind: TokenKind) -> u32 {
+pub(crate) fn token_color(p: &Palette, kind: TokenKind) -> u32 {
     match kind {
         TokenKind::Timestamp => p.syn_time(),
         TokenKind::Level(l) => level_color(p, l),

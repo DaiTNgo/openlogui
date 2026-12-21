@@ -11,7 +11,8 @@ use std::ops::Range;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 use crate::kit::tokens::Palette;
-pub use crate::kit::text::{Span, level_color, spans_of}; // layout shim: ticket 19
+pub use crate::kit::{Span, level_color, spans_of}; // layout shim: ticket 19
+use crate::kit::token_color;
 
 
 /// One Parsed View row. Its cells are stretches of the stored line

@@ -47,6 +47,8 @@ pub use scroll_bars::*;
 pub use shapes::*;
 pub use sizes::*;
 pub use text::*;
+// Explicit: nsh_core's prelude has a `key_label` of its own.
+pub use text::key_label;
 
 #[cfg(test)]
 mod tests {

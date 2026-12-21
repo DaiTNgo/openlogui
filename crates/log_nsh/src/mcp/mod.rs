@@ -44,7 +44,7 @@ mod term;
 pub mod tools;
 mod view_settings;
 
-pub use crate::ws::agent::{Level, gate};
+pub use crate::ws::agent::Level;
 
 pub(crate) use server::install;
 pub use token::{TOKEN_FILE, ct_eq, token_in, token_path};
