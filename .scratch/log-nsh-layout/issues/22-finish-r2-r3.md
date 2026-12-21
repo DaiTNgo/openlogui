@@ -29,11 +29,11 @@ Ticket 09 made the signals private for the features that had a clean owner and l
 
 - [ ] `grep -c 'pub [a-z_]*: Signal' crates/log_nsh/src/ws/mod.rs` is 0; `Ws` holds only handles
 - [ ] A `.set()` on another feature's signal is a build error for every feature in the list above
-- [ ] `shell/right_dock.rs` has no Filter or Highlights panel code
-- [ ] No `pub use x::*` / `use super::*` outside tests; no `pub mod` in a feature `mod.rs`
-- [ ] No `mod.rs` over ~400 lines
-- [ ] The two report-only checks fail the script; `scripts/check_layout.sh` passes
-- [ ] Tests of the touched features pass (related tests only)
+- [x] `shell/right_dock.rs` has no Filter or Highlights panel code
+- [ ] No `pub use x::*` / `use super::*` outside tests (done: 0); no `pub mod` in a feature `mod.rs` (3 left)
+- [x] No `mod.rs` over ~400 lines
+- [x] The two report-only checks fail the script; `scripts/check_layout.sh` passes
+- [x] Tests of the touched features pass (related tests only)
 
 ## Comments
 
@@ -68,3 +68,16 @@ Verified first: log_core and log_nsh `--lib` green; `views` only the 3 known fai
   - `shown`, `mirror`, `user_key` (which View shows): `spaces/show.rs::leave_view` writes them; moving them to `view/` needs `leave_view` to move up and `activate` to take it as a parameter.
   - `gt_field`, `list`, `hscroll` (ElementRefs, no signal).
 - Left: step c (`use super::*`, `pub use x::*`), the four role-folder `mod.rs` files, the Scope panel to `filter/`, and the items above.
+
+### Agent, 2026-12-22 (step c: explicit imports and re-exports)
+
+- `use super::*` outside tests: 203 -> 0 (111 files; each now lists what it uses, the names the parent defined or imported itself kept explicit so the prelude/`ws`/`kit` globs cannot shadow them). `pub use x::*` / sibling `use x::*` / `use crate::files::picker::*` / the three `log_core` shims: about 160 -> 0 (each `mod.rs` re-exports the names used, `pub(crate) use`; `pub use` only for what `tests/` reach). Left on purpose: `use nsh_core::prelude::*`, `use crate::ws::*`, `use crate::kit::*` (layer surfaces), and `use super::*` inside `mod tests`.
+- `pub mod` in a feature `mod.rs`: 14 folders -> 3 (`diagnostics`, `kit`, `mcp`). The other 11 are `mod` / `pub(crate) mod` (a module with callers outside the folder is `pub(crate) mod`, kept by path: about 600 uses; moving each to a `pub use` is not done). `devices`, `spaces`, `files`, `formats`, `otel` give `tests/` what they use through `pub use` (tests changed to the shorter paths). The three left are reached by path from `tests/` (`diagnostics::{probe,activity,logbuf}`, `kit::{tokens,themes}`, `mcp::{bridge,rows,status,view_testing,tools}`); they stay in the allowlist. Two `state.rs` files that import `crate::ws` (`live/state.rs`, `otel/traces/state.rs`) were hidden by `use super::*` and are now allowlisted `layer:` lines.
+- Gone from `layout_allowlist.txt`: 11 `pub mod` files.
+
+Acceptance, still open:
+- [ ] `grep -c 'pub [a-z_]*: Signal' ws/mod.rs` is 9 (was 30 before step a): `selected`, `left`, `side`, `panel`, `pages`/`page`, `toast`, `undo_stack`, `shown`/`mirror`/`user_key`: back edge or R13, see the step a comment.
+- [ ] A `.set()` on another feature's signal is a build error: not for `FilterHl` and the bare `Ws` signals above (`Picker` is private to `files/`).
+- [ ] `pub mod` in a feature `mod.rs`: `diagnostics`, `kit`, `mcp` (above).
+
+Tests after step c: log_core `--lib` (one flaky `a_rule_holds_its_device...`, passes alone), log_nsh `--lib` 597 ok, `views` only the 3 known failures, `devices_files` only `open_a_copy_again` and `remote_copy_reload` (known), `live` 50 ok, `terminal_commands` 13 ok, `mcp_otel` only the known `set_format_every_and_file_write_...`. Guards: `check_layout.sh`, `check_charters.py`, `feature_graph.py` ok; `back_edges.py` 0.
