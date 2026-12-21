@@ -57,3 +57,7 @@ Ticket 08's cycle list. Intended direction (high to low): `palette, mcp, setting
 Left, with reason:
 - `focus/tabs.rs` uses `grid::{row_list, frame, vbar_over, Cache, ...}`, `columns::{track_scroll, Pane}`, `bar::{QueryField, query_field}`: these read `Ws` signals, so they cannot go to `kit` (R1) nor `log_core`. Needs a decision: either `focus/` Focus Tab body becomes a `view/` screen embedded by shell, or `grid` row list/frame moves to `ws/` as a closed-list item.
 - `filter|focus|highlight|marks|search/cmds.rs` use `view::cmds as vc` (`agent`, `both` helpers and the shared command bodies): not in this ticket's site list; the helpers belong to `palette::Command` builders.
+
+### 2026-12-21 re-scope
+
+The "intended direction" and "Fix" above are replaced by `../order.md` (fixed order, allowed and forbidden moves, scope by source folder). No new code in `ws/`, no hooks.

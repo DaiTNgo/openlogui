@@ -99,3 +99,7 @@ Left:
 - `commands` -> `terminal` (`Kind`, `shell::run`, `ansi_text`, `project_name`) and `devices` -> `commands` (`holds` needs the Commands drafts, `device_saved` the Android commands file): both need the `Ws` callbacks, not a plain move.
 - `files::picker::quick` -> `devices::quick_save`: needs a slot the picker fills.
 - `otel/traces` -> `formats::plugins_page` (`note_read`, `file_plugin`, `plugin_label`, `is_installed`, `open`, `edit_reader`): the page's state and Settings link wait for ticket 14 (`ws::open_page`).
+
+### 2026-12-21 re-scope
+
+The "intended direction" and "Fix" above are replaced by `../order.md` (fixed order, allowed and forbidden moves, scope by source folder). No new code in `ws/`, no hooks.
