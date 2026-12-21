@@ -14,7 +14,7 @@ pub use undo::Undo;
 pub(crate) mod editor;
 mod built_ins;
 mod store;
-pub mod plugins;
+pub(crate) mod plugins;
 pub(crate) mod plugins_page;
 
 mod resolve;

@@ -10,7 +10,7 @@
 
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
 use log_core::device::{self, FakeRemote, Remote, Store};
-use log_nsh::devices::edit as device_edit;
+use log_nsh::devices as device_edit;
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};

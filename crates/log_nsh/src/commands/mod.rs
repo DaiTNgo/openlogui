@@ -16,14 +16,14 @@
 
 mod undo;
 pub use undo::Undo;
-pub mod android;
-pub mod dock;
-pub mod engine;
-pub mod model;
-pub mod run;
+pub(crate) mod android;
+pub(crate) mod dock;
+pub(crate) mod engine;
+pub(crate) mod model;
+pub(crate) mod run;
 mod loaded;
 mod store;
-pub mod tab;
+pub(crate) mod tab;
 
 pub use loaded::{all, project_name, reload_now, watch};
 pub use run::run_in_tab;

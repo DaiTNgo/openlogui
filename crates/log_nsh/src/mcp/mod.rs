@@ -25,7 +25,7 @@ pub mod bridge;
 mod cmds;
 #[cfg(test)]
 pub(crate) use cmds::testing as cmds_testing;
-pub mod gate;
+pub(crate) mod gate;
 mod groups;
 // layout shim: ticket 15
 pub use crate::diagnostics::logbuf;

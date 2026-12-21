@@ -12,15 +12,16 @@
 //! in a signal (reply channels, the Shell's input, its output so far, the
 //! Terminal) is in a thread-local [`Side`] per Device.
 
-pub mod adb_app;
-pub mod adb_server;
-pub mod add_dialog;
-pub mod browser;
+pub(crate) mod adb_app;
+pub(crate) mod adb_server;
+pub(crate) mod add_dialog;
+pub(crate) mod browser;
 pub(crate) mod bugreport;
-pub mod cmds;
-pub mod dock;
-pub mod edit;
-pub mod logcat_advanced;
+pub(crate) mod cmds;
+pub(crate) mod dock;
+pub(crate) mod edit;
+pub use edit::{set_opener, set_timing};
+pub(crate) mod logcat_advanced;
 mod files;
 pub(crate) use files::right_dock;
 mod files_view;
@@ -28,9 +29,9 @@ mod forwards;
 mod form_index;
 mod jump_new;
 mod settings;
-pub mod sign_in_ask;
+pub(crate) mod sign_in_ask;
 mod ssh_fill;
-pub mod tab;
+pub(crate) mod tab;
 mod xfer;
 
 use nsh_core::prelude::*;

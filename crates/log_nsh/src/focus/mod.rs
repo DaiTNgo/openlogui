@@ -4,4 +4,4 @@
 //!
 pub(crate) mod tabs;
 pub(crate) mod scan;
-pub mod patterns;
+pub(crate) mod patterns;

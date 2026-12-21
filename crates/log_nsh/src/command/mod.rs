@@ -4,8 +4,8 @@
 //!
 //! [`Here`] says where a Command can run; `palette::here` makes it from the window and `Here::allows` checks one Command against it.
 
-pub mod args;
-pub mod ctx;
+pub(crate) mod args;
+pub(crate) mod ctx;
 
 use crate::ws::*;
 use self::args::Arg;

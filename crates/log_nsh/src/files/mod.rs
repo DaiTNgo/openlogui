@@ -4,6 +4,8 @@
 //!
 pub(crate) mod cmds;
 pub(crate) mod picker;
-pub mod paths;
-pub mod reading;
+pub(crate) mod paths;
+pub use paths::{Platform, Recent, Verb, remember, tilde};
+pub(crate) mod reading;
+pub use reading::{LogFile, clock_ms, spans_of};
 pub(crate) mod index_cache;

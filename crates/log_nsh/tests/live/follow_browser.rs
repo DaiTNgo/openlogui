@@ -9,7 +9,7 @@
 //! port 9222 the Follow part is skipped, so a browser of the user is never
 //! driven by a test.
 
-use log_nsh::files::paths::Platform;
+use log_nsh::files::Platform;
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};

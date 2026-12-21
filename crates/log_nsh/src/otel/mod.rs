@@ -35,7 +35,7 @@
 //! reader; else none. The Log Format is the one the file reads with alone
 //! (its Source File's), else the Log Space's.
 
-pub mod traces;
+pub(crate) mod traces;
 mod reader;
 mod model;
 mod snapshot;

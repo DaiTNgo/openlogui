@@ -9,7 +9,7 @@ pub use undo::Undo;
 mod state;
 mod rules;
 pub use state::Highlights;
-pub mod panel;
+pub(crate) mod panel;
 pub(crate) mod paint;
 pub(crate) mod of_view;
 pub(crate) mod format_templates;

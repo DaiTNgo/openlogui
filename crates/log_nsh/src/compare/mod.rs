@@ -19,9 +19,9 @@
 //! snapshot: "New lines · Update" reads it again.
 
 mod build;
-pub mod cmds;
-pub mod picker;
-pub mod view;
+pub(crate) mod cmds;
+pub(crate) mod picker;
+pub(crate) mod view;
 
 use crate::ws::*;
 use nsh_core::prelude::*;
