@@ -8,7 +8,40 @@
 //! dropped on the list (or Import…) becomes a Set used here.
 
 use nsh_icon_lucide::Lucide;
-use super::*;
+use crate::commands::copy_set;
+use crate::commands::create_set;
+use crate::commands::delete;
+use crate::commands::delete_set;
+use crate::commands::edit;
+use crate::commands::engine;
+use crate::commands::export_set;
+use crate::commands::flip_device;
+use crate::commands::flip_project;
+use crate::commands::import;
+use crate::commands::import_dialog;
+use crate::commands::model;
+use crate::commands::move_into;
+use crate::commands::new_command;
+use crate::commands::pinned;
+use crate::commands::remove_here;
+use crate::commands::restore;
+use crate::commands::set_name_ok;
+use crate::commands::set_taken;
+use crate::commands::sets;
+use crate::commands::show_dock;
+use crate::commands::toggle_pin;
+use crate::commands::use_here;
+use crate::commands::why_not;
+use crate::ws::Page;
+use crate::ws::Ws;
+use std::path::PathBuf;
+use super::model::CmdSet;
+use super::model::SetKind;
+use super::model::Source;
+use super::model::TermCmd;
+use super::run::run_in_tab;
+use nsh_core::prelude::*;
+
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use nsh_base::theme;

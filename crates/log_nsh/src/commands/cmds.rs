@@ -6,7 +6,14 @@ use crate::command::Command;
 use crate::ws::{Page, Ws};
 use nsh_core::prelude::*;
 use serde_json::{Value, json};
-use super::*;
+use crate::commands::import_file;
+use crate::commands::model;
+use crate::commands::new_command;
+use crate::commands::set_name_ok;
+use crate::commands::set_taken;
+use crate::commands::show_dock;
+use crate::commands::store;
+use crate::commands::try_change;
 
 /// What Add Set… takes instead of its panel.
 const ADD_SET_ARGS: &[Arg] = &[

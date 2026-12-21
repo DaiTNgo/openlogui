@@ -8,7 +8,11 @@ use nsh_core::prelude::*;
 use std::path::{Path, PathBuf};
 use serde_json::json;
 use super::store::CmdText;
-use super::*;
+use crate::commands::Banner;
+use crate::commands::Draft;
+use crate::commands::add_set;
+use crate::commands::model;
+use crate::commands::store;
 
 // ----- pins ------------------------------------------------------------------
 

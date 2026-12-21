@@ -25,19 +25,9 @@ mod loaded;
 mod store;
 pub mod tab;
 
-pub use loaded::{all, project_name, reload, reload_now, watch};
-pub use run::{Run, run_in_tab};
+pub use loaded::{all, project_name, reload_now, watch};
+pub use run::run_in_tab;
 
-use crate::command::args::{Arg, ArgKind};
-use crate::command::ctx::Ctx;
-use crate::command::Command;
-use crate::ws::{Page, Ws};
-use model::{CmdSet, SetKind, Source, TermCmd};
-use nsh_core::prelude::*;
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-use serde_json::{Value, json};
-use store::CmdText;
 
 mod actions;
 mod cmds;

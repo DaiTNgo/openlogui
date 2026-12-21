@@ -3,7 +3,9 @@
 use nsh_core::prelude::*;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use super::*;
+use crate::commands::load_pins;
+use super::run::Run;
+
 use super::model::Loaded;
 
 /// The banner over the dock's list: what was just added, with Undo and OK.

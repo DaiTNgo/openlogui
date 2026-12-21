@@ -13,7 +13,20 @@
 //! with why it asks and what runs (Run runs, Cancel runs nothing; Enter and
 //! Esc too while its Run has the keyboard focus), every time it runs.
 
-use super::*;
+use crate::commands::CmdView;
+use crate::commands::Draft;
+use crate::commands::edit;
+use crate::commands::engine::Step;
+use crate::commands::engine;
+use crate::commands::model;
+use crate::commands::sets;
+use crate::commands::why_not;
+use crate::ws::Page;
+use crate::ws::Ws;
+use super::model::Source;
+use super::model::TermCmd;
+use nsh_core::prelude::*;
+
 use log_core::device::Device;
 use crate::devices::{self, Conn};
 use crate::commands::engine::run_steps;
