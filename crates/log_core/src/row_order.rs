@@ -60,6 +60,41 @@ pub enum RotationNumbering {
     HigherIsNewer,
 }
 
+/// The name of the environment variable that gives a new Live Log Space
+/// another Row Order than Received when none is kept with it: `time` or
+/// `file`. For tests that read a merged timeline, and for trying the old
+/// behavior; the Log Space menu is the way a user changes it.
+pub const ENV_LIVE_ORDER: &str = "LOG_NSH_LIVE_ROW_ORDER";
+
+/// What [`ENV_LIVE_ORDER`] says: `value` is its content (None: not set).
+fn parse_live_default(value: Option<&str>) -> RowOrder {
+    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("time") => RowOrder::Time,
+        Some("file") => RowOrder::File,
+        _ => RowOrder::default_for(true),
+    }
+}
+
+/// The Row Order a Live Log Space has when none is kept with it: Received,
+/// unless [`ENV_LIVE_ORDER`] says another.
+pub fn live_default() -> RowOrder {
+    parse_live_default(std::env::var(ENV_LIVE_ORDER).ok().as_deref())
+}
+
+/// `order` when it holds each place `0..n` once, else the places as added.
+pub fn listed_order(order: &[usize], n: usize) -> Vec<usize> {
+    let mut seen = vec![false; n];
+    let valid = order.len() == n
+        && order.iter().all(|&i| {
+            let fresh = i < n && !seen[i];
+            if fresh {
+                seen[i] = true;
+            }
+            fresh
+        });
+    if valid { order.to_vec() } else { (0..n).collect() }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -75,5 +110,16 @@ mod tests {
         assert!(RowOrder::Received.allowed(true) && !RowOrder::Received.allowed(false));
         assert!(RowOrder::Auto.allowed(false) && !RowOrder::Auto.allowed(true));
         assert!(RowOrder::Time.allowed(true) && RowOrder::File.allowed(false));
+    }
+
+    #[test]
+    fn the_environment_names_a_live_default_and_anything_else_is_received() {
+        assert_eq!(parse_live_default(None), RowOrder::Received);
+        assert_eq!(parse_live_default(Some("time")), RowOrder::Time);
+        assert_eq!(parse_live_default(Some(" Time ")), RowOrder::Time);
+        assert_eq!(parse_live_default(Some("file")), RowOrder::File);
+        // Auto is not for a Live Log Space.
+        assert_eq!(parse_live_default(Some("auto")), RowOrder::Received);
+        assert_eq!(parse_live_default(Some("")), RowOrder::Received);
     }
 }

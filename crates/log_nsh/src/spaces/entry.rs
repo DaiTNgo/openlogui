@@ -426,19 +426,8 @@ pub enum FileSort {
     Custom,
 }
 
-/// `order` when it holds each place `0..n` once, else the places as added.
-pub fn listed_order(order: &[usize], n: usize) -> Vec<usize> {
-    let mut seen = vec![false; n];
-    let valid = order.len() == n
-        && order.iter().all(|&i| {
-            let fresh = i < n && !seen[i];
-            if fresh {
-                seen[i] = true;
-            }
-            fresh
-        });
-    if valid { order.to_vec() } else { (0..n).collect() }
-}
+// layout shim: ticket 13 (moved to `log_core::row_order`)
+pub use log_core::row_order::listed_order;
 
 /// The places of `names` sorted by name, case ignored, ties as added.
 pub fn name_order(names: &[String]) -> Vec<usize> {

@@ -175,7 +175,7 @@ fn list(w: Ws) -> View {
         .min_h(px(0.0))
         .on_file_drop(move |e: &FileDropEvent| {
             for u in &e.uris {
-                if let Some(p) = crate::spaces::actions::file_path(u).filter(|p| p.extension().is_some_and(|x| x == "toml")) {
+                if let Some(p) = log_core::space_text::file_path(u).filter(|p| p.extension().is_some_and(|x| x == "toml")) {
                     import(w, &p);
                 }
             }
