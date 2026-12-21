@@ -7,22 +7,14 @@
 # feature_graph.py, R11: no tangle of features is left (ticket 22, 2026-12-21); a new `cycle:` line is not allowed.
 
 # feature_graph.py, R1: lower layers import upwards (none known: kit/, ws/ and command/ import no feature)
+# feature_graph.py, R1: state.rs / model.rs importing crate::ws (made visible by explicit imports, ticket 22 step c; they hold `w: Ws` fns that belong in actions.rs)
+layer: live/state.rs->ws  # ticket 22: move the `w: Ws` fns to live/actions.rs
+layer: otel/traces/state.rs->ws  # ticket 22: the `show_line: fn(Ws, usize)` field type names Ws
 
-# check_layout.sh, R3: `pub mod` in a feature mod.rs (ticket 22 step c not done: the sub-modules are reached by path from other features; each needs `mod` + `pub use` of what is used)
-file: command/mod.rs  # ticket 22 step c: callers outside use the sub-module path
-file: commands/mod.rs  # ticket 22 step c: callers outside use the sub-module path
-file: compare/mod.rs  # ticket 22 step c: callers outside use the sub-module path
-file: devices/mod.rs  # ticket 22 step c: callers outside use the sub-module path
-file: diagnostics/mod.rs  # ticket 22 step c: callers outside use the sub-module path
-file: files/mod.rs  # ticket 22 step c: callers outside use the sub-module path
-file: focus/mod.rs  # ticket 22 step c: callers outside use the sub-module path
-file: formats/mod.rs  # ticket 22 step c: callers outside use the sub-module path
-file: highlight/mod.rs  # ticket 22 step c: callers outside use the sub-module path
-file: kit/mod.rs  # ticket 22 step c: callers outside use the sub-module path
-file: live/mod.rs  # ticket 22 step c: callers outside use the sub-module path
-file: mcp/mod.rs  # ticket 22 step c: callers outside use the sub-module path
-file: otel/mod.rs  # ticket 22 step c: callers outside use the sub-module path
-file: spaces/mod.rs  # ticket 22 step c: callers outside use the sub-module path
+# check_layout.sh, R3: `pub mod` in a feature mod.rs (ticket 22 step c: only the three folders whose sub-modules the integration tests in tests/ reach by path are left)
+file: diagnostics/mod.rs  # ticket 22 step c: tests/ reach the sub-modules by path (diagnostics::{probe,activity,logbuf}, kit::{tokens,themes}, mcp::{bridge,rows,status,view_testing,tools})
+file: kit/mod.rs  # ticket 22 step c: tests/ reach the sub-modules by path (diagnostics::{probe,activity,logbuf}, kit::{tokens,themes}, mcp::{bridge,rows,status,view_testing,tools})
+file: mcp/mod.rs  # ticket 22 step c: tests/ reach the sub-modules by path (diagnostics::{probe,activity,logbuf}, kit::{tokens,themes}, mcp::{bridge,rows,status,view_testing,tools})
 
 # check_layout.sh, R7: `std::fs` outside store.rs (ticket 22: disk access not yet moved into store.rs files)
 file: bottom/layout.rs  # ticket 22: disk access to move into the feature's store.rs
