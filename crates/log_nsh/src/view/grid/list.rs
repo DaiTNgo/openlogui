@@ -285,7 +285,7 @@ pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl In
                                 Some(gap_s) if brk.is_none() => crate::view::nav::row_gap(&sp, n, r.time(), gap_s),
                                 _ => None,
                             };
-                            let pane = (!main).then(|| PaneRow { at: place, gutter: crate::focus::tabs::pane_gutter(w, row_h), find: find.as_deref(), find_here });
+                            let pane = (!main).then(|| PaneRow { at: place, gutter: crate::view::focus_lines::pane_gutter(w, row_h), find: find.as_deref(), find_here });
                             (parsed_row(w, n, r, g, &layout, hl.as_deref(), look, pane), gap)
                         }
                         None => (view().h(px(row_h)), None),

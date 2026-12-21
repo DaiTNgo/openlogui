@@ -19,6 +19,7 @@ pub(crate) mod delta;
 mod cols;
 mod tab_view;
 pub(crate) mod filter_run;
+pub(crate) mod focus_lines;
 mod actions;
 
 pub use cols::*;

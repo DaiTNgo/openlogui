@@ -94,7 +94,7 @@ fn list_menu(w: Ws, n: u32, at: Point<Points>) {
 /// What part `k` shows, in whatever place.
 fn body(w: Ws, k: FpTab) -> View {
     match k {
-        FpTab::Focus => crate::focus::tabs::focus_tab(w),
+        FpTab::Focus => crate::view::focus_lines::focus_tab(w),
         FpTab::Bookmarks => crate::marks::bookmarks::bookmarks_tab(w),
         FpTab::Patterns => crate::focus::patterns::body(w),
         FpTab::Terminal => crate::terminal::body(w),
