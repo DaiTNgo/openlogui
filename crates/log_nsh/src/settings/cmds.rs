@@ -31,9 +31,12 @@ pub fn commands() -> Vec<Command> {
     vec![
         Command { args: SET_ARGS, palette: false, ..Command::view("settings.set", "Settings", "Set a Setting", set) },
         Command { args: SHORTCUT_ARGS, palette: false, ..Command::view("settings.set_shortcut", "Settings", "Set a Shortcut", set_shortcut) },
-        // A setting: whatever the View.
-        Command { on: Some(perf_on), ..Command::shared("workspace.toggle_performance_monitor", "Workspace", "Toggle Performance Monitor", toggle_perf) },
     ]
+}
+
+/// The Palette's toggle of the Performance Monitor (a setting: whatever the View).
+pub fn performance_monitor() -> Vec<Command> {
+    vec![Command { on: Some(perf_on), ..Command::shared("workspace.toggle_performance_monitor", "Workspace", "Toggle Performance Monitor", toggle_perf) }]
 }
 
 fn perf_on(w: Ws) -> bool {
