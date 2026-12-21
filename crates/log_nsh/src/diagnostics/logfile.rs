@@ -33,7 +33,7 @@ const FILE_STEM: &str = "app";
 
 /// The folder of the log files: `logs` in the app's config folder.
 pub fn dir() -> PathBuf {
-    crate::files::paths::config_dir().join("logs")
+    log_core::files::picker::config_dir().join("logs")
 }
 
 static FILE: OnceLock<Mutex<RollingFile>> = OnceLock::new();

@@ -251,6 +251,12 @@ pub enum SpaceKind {
     Live,
 }
 
+impl SpaceKind {
+    pub fn is_live(self) -> bool {
+        self == SpaceKind::Live
+    }
+}
+
 /// What a Log Space's view was when its tab was left, put back when it is
 /// shown again: Search Expression, Filter, Focus Tabs, view mode and
 /// columns (not the Highlight Rules: they are the Log Space's, [`SpaceEntry::highlights`]). Not the place in the view or the line selected.

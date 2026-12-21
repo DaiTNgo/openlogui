@@ -19,7 +19,7 @@
 
 use std::collections::VecDeque;
 use std::sync::{Mutex, Once, OnceLock};
-use crate::files::paths::now_ms;
+use log_core::files::picker::now_ms;
 
 use log::{Level, LevelFilter, Log, Metadata, Record};
 
