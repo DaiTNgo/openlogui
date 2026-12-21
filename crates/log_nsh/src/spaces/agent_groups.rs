@@ -105,7 +105,9 @@ fn new_code() -> Result<String, String> {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).map_err(|e| format!("Could not make a group code: {e}"))?;
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
 
+/// How far a colour used again moves toward the text colour, so it still
 /// differs from its first use.
 const REPEAT_TOWARD_FG: f32 = 0.45;
 /// How far apart two group colours must be (RGB distance) to tell apart.
