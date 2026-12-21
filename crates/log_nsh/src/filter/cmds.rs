@@ -1,7 +1,7 @@
 //! The Filter's and the Scope's Commands, for the Palette and MCP (the functions behind them are the View's: `view/cmds.rs`).
 //! Thin: each is a View command on the View of the run.
 
-use crate::palette::Command;
+use crate::ws::cmd::Command;
 
 /// Scope: Set Values, Set Text, Show All Lines, Clear All, Drop Held Lines Now (an agent changes it as the user does; Saved Scopes have no Command at all).
 pub fn scope() -> Vec<Command> {

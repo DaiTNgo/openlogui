@@ -4,7 +4,7 @@ use crate::commands::engine::{Sink, Step, arg_names, needs_value, run_steps, spe
 use crate::commands::model::{TermCmd, builtins};
 use log_core::device::Device;
 use crate::kit::*;
-use crate::palette::key_label;
+use crate::kit::key_label;
 use crate::ws::{SharedSpace, Ws};
 use crate::commands::model::{load, project_file, set_files, stamp, user_file, Loaded};
 use std::collections::HashMap;

@@ -128,7 +128,7 @@ impl Ws {
     /// Shows `text` (with `button`) for six seconds, unless another note comes first.
     fn toast_for(self, text: String, button: Option<ToastButton>) {
         // An agent's call: its name first (`cmd_ctx::acting`).
-        let text = crate::palette::ctx::by_agent(text);
+        let text = crate::ws::cmd::ctx::by_agent(text);
         let toast = self.toast;
         let seq = TOAST_SEQ.with(|s| {
             s.set(s.get() + 1);

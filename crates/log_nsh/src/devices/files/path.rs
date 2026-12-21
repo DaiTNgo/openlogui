@@ -312,8 +312,8 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                     view()
                         .flex_row()
                         .gap_0p5()
-                        .child(tool(Lucide::ArrowLeft, format!("Back  {}", crate::palette::key_label(kb)), "dev-back", back, false, move || crate::devices::go_back(w, &nb)))
-                        .child(tool(Lucide::ArrowRight, format!("Forward  {}", crate::palette::key_label(kf)), "dev-forward", fwd, false, move || crate::devices::go_forward(w, &nf)))
+                        .child(tool(Lucide::ArrowLeft, format!("Back  {}", crate::kit::key_label(kb)), "dev-back", back, false, move || crate::devices::go_back(w, &nb)))
+                        .child(tool(Lucide::ArrowRight, format!("Forward  {}", crate::kit::key_label(kf)), "dev-forward", fwd, false, move || crate::devices::go_forward(w, &nf)))
                 }))
                 // Kept at `/`, disabled: the path field does not move (ticket 23, row 8).
                 .child(dynamic(move || {
@@ -334,7 +334,7 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                         if filtering.get() {
                             return untracked(|| filter_field(w, &n));
                         }
-                        tool(Lucide::Search, format!("Filter names  {}", crate::palette::key_label("mod+f")), "dev-files-filter-toggle", true, false, move || {
+                        tool(Lucide::Search, format!("Filter names  {}", crate::kit::key_label("mod+f")), "dev-files-filter-toggle", true, false, move || {
                             devs.update(&n, |rt| rt.filter = Some(String::new()))
                         })
                     }

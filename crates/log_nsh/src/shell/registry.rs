@@ -1,7 +1,7 @@
 //! R4: the one list of all features' commands. `Ws::new` hands it to the palette
 //! (`Palette::new`), which knows no feature; a new feature adds one line here.
 
-use crate::palette::Command;
+use crate::ws::cmd::Command;
 
 /// Every Command, in the order the Command Palette lists them ("All commands" and the Keymap page keep it).
 pub fn all() -> Vec<Command> {
@@ -48,7 +48,7 @@ pub fn commands() -> Vec<Command> {
 
 #[cfg(test)]
 mod tests {
-    use crate::palette::Here;
+    use crate::ws::cmd::Here;
 
     /// The palette lists every feature's commands; a Device's Terminal tab loses only the palette's own toggle.
     #[test]

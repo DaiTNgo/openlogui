@@ -168,3 +168,14 @@ pub(crate) fn no_ground() -> AdaptiveColor {
 pub(crate) fn soft_ground(on: bool) -> AdaptiveColor {
     if on { theme().primary_soft() } else { no_ground() }
 }
+
+// ----- the overlays' own lengths ------------------------------------------------
+// Shared by the Command Palette and the theme list (`theme_ui`), which look alike.
+
+/// From the window's top to the dialog.
+pub(crate) const OVERLAY_TOP: f32 = 64.0; // token-ok: the overlay's place in the window
+/// The tallest the dialog gets, and its list.
+pub(crate) const DIALOG_MAX_H: f32 = 560.0; // token-ok: the overlay's tallest
+pub(crate) const LIST_H: f32 = 470.0; // token-ok: the overlay's list, under its tallest
+/// The field bar: a 14 pt field with room above and below.
+pub(crate) const FIELD_BAR_H: f32 = 42.0; // token-ok: the overlay's field bar

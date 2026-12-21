@@ -49,7 +49,7 @@ impl SetPage {
             SetPage::Live => "How much of each remote file the app keeps and reads. One value for the whole app.",
             SetPage::Memory => "What the app keeps in memory for tabs you are not looking at, and on disk for large files.",
             SetPage::Agents => "Let an AI agent (Claude Code or another MCP client) see and read what this app has open, on this computer only. Off unless you turn it on.",
-            SetPage::Keymap => return format!("Which shortcut runs which command. Same commands as the Command Palette ({}).", crate::palette::key_label("mod+k")),
+            SetPage::Keymap => return format!("Which shortcut runs which command. Same commands as the Command Palette ({}).", crate::kit::key_label("mod+k")),
             SetPage::Formats => "Templates that turn a line into columns, and the Highlight Templates kept under each format. Shared by every Project.",
             SetPage::Plugins => "Reader Plugins read a Log Format's lines as OpenTelemetry. You write or get them and install them here; a Log Format chooses which one reads it.",
             SetPage::Terminal => "The / commands of the Terminal and their shortcuts.",

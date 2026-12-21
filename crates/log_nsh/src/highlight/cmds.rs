@@ -1,6 +1,6 @@
 //! The Highlight Rules' Commands for agents (the Project's rules: from any tab). Thin.
 
-use crate::palette::Command;
+use crate::ws::cmd::Command;
 
 /// Add Rule, Edit Rule, Remove Rule (agent-group-mcp 5.7).
 pub fn commands() -> Vec<Command> {

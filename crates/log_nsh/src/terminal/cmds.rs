@@ -6,7 +6,7 @@ use log_core::device::Device;
 use crate::terminal::shell as term_shell;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::palette::Command;
+use crate::ws::cmd::Command;
 use crate::ws::Ws;
 use nsh_core::element::input;
 use nsh_core::prelude::*;

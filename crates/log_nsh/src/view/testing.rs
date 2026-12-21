@@ -275,7 +275,7 @@ pub async fn show_view(view: u32) {
 
 /// Every Command of the registry that asks but takes no `args` (task 4.8).
 pub async fn asking_without_args() -> Vec<String> {
-    on_ui(|w| w.palette.commands().with_untracked(|v| crate::palette::asking_without_args(v))).await
+    on_ui(|w| w.palette.commands().with_untracked(|v| crate::ws::cmd::asking_without_args(v))).await
 }
 
 /// Runs Command `id` on View `view` with `args`, as an agent named "test"
@@ -285,9 +285,9 @@ pub async fn run_command(view: Option<u32>, id: &str, args: serde_json::Value) -
     on_ui(move |w| {
         let c = w.palette.commands().with_untracked(|v| v.iter().find(|c| *c.id == *id).cloned()).ok_or_else(|| format!("no command {id}"))?;
         let view = view.map_or(ViewId::USER, ViewId);
-        crate::palette::available(w, view, &c).map_err(str::to_string)?;
-        crate::palette::args::check(Some(&args), c.args)?;
-        c.call(&crate::palette::ctx::Ctx::on(w, view, args, Some("test".into())))
+        crate::ws::cmd::available(w, view, &c).map_err(str::to_string)?;
+        crate::ws::cmd::args::check(Some(&args), c.args)?;
+        c.call(&crate::ws::cmd::ctx::Ctx::on(w, view, args, Some("test".into())))
     })
     .await
 }
@@ -462,7 +462,7 @@ pub async fn shortcuts(id: &str) -> Vec<String> {
     let id = id.to_string();
     on_ui(move |w| {
         let k = w.palette.commands().with_untracked(|v| v.iter().find(|c| *c.id == *id).and_then(|c| c.keymap));
-        k.map(|k| w.palette.keymap().with_untracked(|m| m.shortcuts(k).iter().map(crate::palette::stroke_of).collect())).unwrap_or_default()
+        k.map(|k| w.palette.keymap().with_untracked(|m| m.shortcuts(k).iter().map(crate::kit::stroke_of).collect())).unwrap_or_default()
     })
     .await
 }

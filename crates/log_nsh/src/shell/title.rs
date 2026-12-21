@@ -86,7 +86,7 @@ pub fn title(w: Ws) -> TitleBarElement {
                     .label("Command Palette")
                     .test_id("palette-button")
                     .on_press(move || crate::palette::open(w))
-                    .child(mono(crate::palette::key_label("mod+k")).text_color(theme().muted_foreground)),
+                    .child(mono(crate::kit::key_label("mod+k")).text_color(theme().muted_foreground)),
             )
             .child(icon_btn(Lucide::Settings, "Settings", "settings", move || w.page.with(|p| p == &Some(Page::Settings)), move || w.show_page(Page::Settings)))
         )

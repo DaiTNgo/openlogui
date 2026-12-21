@@ -126,7 +126,7 @@ pub(crate) fn start_list(w: Ws) -> View {
     if !all && n > 4 {
         v = v.child(row(Lucide::Server, theme().ghost(), format!("+{} more", n - 4), String::new(), String::new()).test_id("pk-dev-more").on_press(move || o.more_devs.set(true)));
     }
-    v = v.child(row(Lucide::Plus, theme().hint(), "Quick Connect…".into(), "a server that is no Device yet".into(), crate::palette::key_label("mod+shift+o")).test_id("pk-quick").on_press(move || {
+    v = v.child(row(Lucide::Plus, theme().hint(), "Quick Connect…".into(), "a server that is no Device yet".into(), crate::kit::key_label("mod+shift+o")).test_id("pk-quick").on_press(move || {
         o.quick.set(true);
         pk_field.focus();
     }));

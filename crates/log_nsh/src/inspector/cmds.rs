@@ -1,7 +1,7 @@
 //! Commands of the Inspector: the Pretty switch.
 
 use crate::marks::FpTab;
-use crate::palette::Command;
+use crate::ws::cmd::Command;
 
 pub fn commands() -> Vec<Command> {
     // No Shortcut of its own: the Keymap can give it one. A setting: whatever the View.

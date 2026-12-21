@@ -153,7 +153,7 @@ pub fn options_button(w: Ws) -> View {
         .border_color(if on { theme().primary_border() } else { theme().border })
         .bg(if on { theme().selected() } else { theme().background })
         .cursor_pointer()
-        .label(format!("Options ({})", crate::palette::key_label("mod+.")))
+        .label(format!("Options ({})", crate::kit::key_label("mod+.")))
         .test_id("pk-options")
         .on_press(move || {
             adv.set(!adv.get_untracked());

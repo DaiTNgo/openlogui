@@ -9,7 +9,7 @@
 //! the palette does not open or close and the user's Recently used stays as
 //! it was. Before anything runs: the level the Command needs is on
 //! (`mcp::gate`, with the Device it names for Allow devices), the Command
-//! can run on the target (`palette_ui::available`), and `args` fit
+//! can run on the target (`cmd_ui::available`), and `args` fit
 //! (`cmd_args::check`). A Terminal Command runs by name on a Device
 //! ([`term`]), never a shell line.
 //!
@@ -25,14 +25,14 @@
 //! What an agent says on the status bar starts with its name
 //! (`cmd_ctx::acting`); a change inside an Agent Tab says nothing there.
 
-use crate::palette::args as cmd_args;
-use crate::palette::ctx::{Ctx, acting};
+use crate::ws::cmd::args as cmd_args;
+use crate::ws::cmd::ctx::{Ctx, acting};
 use crate::live::held::Top;
 use crate::mcp::bridge::{BridgeError, WsHandle};
 use crate::mcp::gate::{self, Level, gate};
 use crate::mcp::target::{MAX_TIMEOUT_S, On, Who, enter, resolve, still_running, timeout_of};
 use crate::mcp::term;
-use crate::palette::{self as palette_ui, Command};
+use crate::ws::cmd::{self as cmd_ui, Command};
 use crate::ws::{ViewId, Ws};
 use nsh_core::prelude::*;
 use serde_json::{Value, json};
@@ -114,7 +114,7 @@ fn runnable(w: Ws, view: ViewId, c: &Command) -> Result<(), String> {
         return term::runnable(w, view, term::name_of(&c.id).unwrap_or_default());
     }
     gate(w, needs_of(c), None)?;
-    palette_ui::available(w, view, c).map_err(str::to_string)
+    cmd_ui::available(w, view, c).map_err(str::to_string)
 }
 
 /// One Command as `list_commands` gives it, for View `view`.
@@ -271,7 +271,7 @@ fn start_run(w: Ws, a: RunCommand) -> Result<Started, String> {
     let needs = needs_of(&c);
     let device = (needs == Level::Devices).then(|| device_arg(&c, &args).or_else(|| term::device_for(w, on.view, &Value::Null))).flatten();
     gate(w, needs, device.as_deref())?;
-    palette_ui::available(w, on.view, &c).map_err(|why| format!("\"{id}\" cannot run on this target: {why}"))?;
+    cmd_ui::available(w, on.view, &c).map_err(|why| format!("\"{id}\" cannot run on this target: {why}"))?;
     cmd_args::check(Some(&args), c.args).map_err(|why| format!("\"{id}\": {why}"))?;
     let wait = wait_for(w, &id, on.view, device.as_deref());
     let seq = toast_seq(w);
@@ -666,7 +666,7 @@ mod tests {
         assert_eq!(sent_before.map(|s| (s.phase, s.command)), sent_after.map(|s| (s.phase, s.command)), "nothing reached the shell");
         // The user's own run of the same Command works.
         read(&mut app, |w| w.live.terminal().open.set(false));
-        read(&mut app, |w| w.palette.commands().with_untracked(|v| v.iter().find(|c| &*c.id == "log_terminal.toggle").cloned()).map(|c| palette_ui::run(w, &c)));
+        read(&mut app, |w| w.palette.commands().with_untracked(|v| v.iter().find(|c| &*c.id == "log_terminal.toggle").cloned()).map(|c| c.call(&Ctx::shown(w)));
         settle(&mut app, 100);
         assert!(read(&mut app, |w| w.live.terminal().open.get_untracked()), "the user's Show / Hide opens the panel");
     }

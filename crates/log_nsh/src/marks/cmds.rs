@@ -3,9 +3,9 @@
 //! Highlights act on the text selected in the window, so only where it shows.
 
 use crate::marks::SWATCH_NAMES;
-use crate::palette::args::{Arg, ArgKind};
-use crate::palette::ctx::{Ctx, NO_LOG};
-use crate::palette::{Command, Scope};
+use crate::ws::cmd::args::{Arg, ArgKind};
+use crate::ws::cmd::ctx::{Ctx, NO_LOG};
+use crate::ws::cmd::{Command, Scope};
 use crate::ws::*;
 use serde_json::{Value, json};
 

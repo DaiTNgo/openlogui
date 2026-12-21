@@ -6,7 +6,7 @@
 //! run: the platform has turned the monitor on, so the saved value is not
 //! applied at start.
 
-use crate::palette::Command;
+use crate::ws::cmd::Command;
 use crate::ws::prefs::Prefs;
 use crate::ws::*;
 use nsh_core::FpsMode;

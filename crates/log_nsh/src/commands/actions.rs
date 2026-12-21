@@ -1,7 +1,7 @@
 //! What can be done with Terminal Commands and Sets: pins, undo, edit, Sets, import, Save as command.
 
-use crate::palette::ctx::Ctx;
-use crate::palette::Command;
+use crate::ws::cmd::ctx::Ctx;
+use crate::ws::cmd::Command;
 use crate::ws::{Page, Undo, Ws};
 use crate::terminal;
 use super::model::{CmdSet, SetKind, Source, TermCmd};
@@ -85,7 +85,7 @@ pub(crate) fn try_change(w: Ws, fs: &[&Path], done: String, change: impl FnOnce(
     match change() {
         Ok(()) => {
             terminal::reload_now(w);
-            w.did(format!("{done} · Undo {}", crate::palette::key_label("mod+z")), crate::commands::Undo::Files(before));
+            w.did(format!("{done} · Undo {}", crate::kit::key_label("mod+z")), crate::commands::Undo::Files(before));
             Ok(())
         }
         Err(e) => {

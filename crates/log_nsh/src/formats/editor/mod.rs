@@ -13,8 +13,8 @@
 //! to start from and the Format Tokens.
 
 use nsh_icon_lucide::Lucide;
-use crate::palette::args::{Arg, ArgKind};
-use crate::palette::ctx::Ctx;
+use crate::ws::cmd::args::{Arg, ArgKind};
+use crate::ws::cmd::ctx::Ctx;
 use crate::formats;
 use crate::kit::*;
 use crate::kit::tokens;
