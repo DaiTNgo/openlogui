@@ -100,7 +100,7 @@ pub fn save_current(w: Ws, id: u64, name: &str) -> Result<(), NameError> {
 /// Applies Saved Scope `sid` to Log Space `id`: it replaces the conditions (the source ticks stay), columns the view lacks are left out and counted.
 pub fn apply_saved(w: Ws, id: u64, sid: ScopeId) -> bool {
     let Some(saved) = lib::with(|s| s.get(sid).cloned()) else { return false };
-    let cols: Vec<String> = w.fh.columns.get_untracked().iter().map(|c| c.key.clone()).collect();
+    let cols: Vec<String> = w.hl.columns().get_untracked().iter().map(|c| c.key.clone()).collect();
     let left_out = std::cell::Cell::new(0usize);
     let name = saved.name.clone();
     change(

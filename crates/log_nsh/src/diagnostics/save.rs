@@ -74,7 +74,7 @@ pub fn gather(w: Ws) -> Facts {
         redact.extend([d.host.clone(), d.user.clone(), d.name.clone(), d.adb_serial.clone(), d.serial_port.clone()]);
     }
     redact.push(w.query.get_untracked());
-    w.fh.rules.with_untracked(|v| redact.extend(v.iter().map(|r| r.text.clone())));
+    w.hl.rules().with_untracked(|v| redact.extend(v.iter().map(|r| r.text.clone())));
 
     Facts {
         saved: chrono::Local::now().format("%Y-%m-%d %H:%M:%S %:z").to_string(),

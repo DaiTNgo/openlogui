@@ -114,12 +114,12 @@ pub(crate) fn put_user_looks(w: Ws, at: (u64, Option<usize>), looks: ViewLooks) 
     if user_view_shows(w, at) {
         batch(|| {
             // The Highlight state is the Log Space's (its entry); the window's list follows.
-            put_entry_highlights(w, at.0, looks.highlights.clone());
+            put_entry_highlights(w, crate::spaces::highlights::put, at.0, looks.highlights.clone());
             sync_window_rules(w);
             w.query.set(looks.query);
             w.regex.set(looks.regex);
-            w.fh.filter.set(looks.filter);
-            w.fh.shown.set(looks.filter_columns);
+            w.filter.set_filter(looks.filter);
+            w.filter.set_shown(looks.filter_columns);
             w.time_from.set(looks.time_from);
             w.time_to.set(looks.time_to);
             w.cols.set(looks.cols);
@@ -147,12 +147,12 @@ pub(crate) fn put_user_looks(w: Ws, at: (u64, Option<usize>), looks: ViewLooks) 
 
 impl TabView {
     /// The Highlight Rules this View paints with, as the panel lists them:
-    /// the user's View the window's (`w.fh.rules`, the user's Log Space's in
+    /// the user's View the window's (`w.hl.rules()`, the user's Log Space's in
     /// force), an Agent Tab its own state's. Tracked: it also follows a
     /// Template library change and the Theme.
     pub fn rules_in_force(&self, w: Ws) -> Vec<Rule> {
         match self.highlights {
-            None => w.fh.rules.get(),
+            None => w.hl.rules().get(),
             Some(h) => {
                 let _ = w.groups.templates().get();
                 crate::kit::tokens::track();
@@ -174,7 +174,7 @@ fn change_highlights<R>(cx: &Ctx, toast: &str, f: impl FnOnce(&HighlightTemplate
     let out = templates::with(|s| f(s, &mut h))?;
     if h != before {
         let space = user_space(w);
-        set_highlights_of(w, cx.view, h)?;
+        set_highlights_of(w, crate::spaces::highlights::put, cx.view, h)?;
         if cx.view.is_user() {
             if let Some(space) = space {
                 acting(cx.actor.as_deref(), || w.did(toast.to_string(), crate::highlight::Undo::ViewHighlights { view: cx.view, space, before: Box::new(before) }));
@@ -201,7 +201,7 @@ pub fn rule_of(cx: &Ctx, id: u64) -> Option<Rule> {
 /// then its own list, ●). The rule's id (unique app-wide).
 pub fn add_rule(cx: &Ctx, typed: &str, color: Option<u32>, cols: &[ColInfo]) -> Result<u64, String> {
     let w = cx.w;
-    let chosen = color.unwrap_or_else(|| w.fh.new_color.get_untracked());
+    let chosen = color.unwrap_or_else(|| w.hl.new_color().get_untracked());
     // Outside the library's lock (`with` below): the counter is the library's.
     // Read first, so a condition that does not read uses up no id.
     parse_rule(1, typed, chosen, cols)?;
@@ -215,7 +215,7 @@ pub fn add_rule(cx: &Ctx, typed: &str, color: Option<u32>, cols: &[ColInfo]) -> 
         // The next rule gets the next color.
         let colors = crate::filter::compute::rule_colors();
         let at = colors.iter().position(|c| *c == chosen).unwrap_or(0);
-        w.fh.new_color.set(colors[(at + 1) % colors.len()]);
+        w.hl.set_new_color(colors[(at + 1) % colors.len()]);
     }
     Ok(id)
 }

@@ -359,7 +359,7 @@ pub async fn markers(space: u64, row: usize) -> Vec<(std::ops::Range<usize>, Opt
 
 /// The Highlight Rules: each one's id, condition as listed, and switch.
 pub async fn rules() -> Vec<(u64, String, bool)> {
-    on_ui(|w| w.fh.rules.with_untracked(|v| v.iter().map(|r| (r.id, r.text.clone(), r.on)).collect())).await
+    on_ui(|w| w.hl.rules().with_untracked(|v| v.iter().map(|r| (r.id, r.text.clone(), r.on)).collect())).await
 }
 
 /// The Highlight Rules in force in View `view` (None: the user's), as

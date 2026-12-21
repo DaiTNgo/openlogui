@@ -12,12 +12,12 @@ use super::*;
 
 pub(crate) fn formats_page(w: Ws) -> View {
     // "Manage templates of ‹format›…" in a Log Space's Highlights (`hl_ui::manage_templates`)
-    // leaves the format to show in `fh.manage`: its entry goes first, and the key is taken.
+    // leaves the format to show in `Highlights::manage`: its entry goes first, and the key is taken.
     effect(move || {
-        if let Some(key) = w.fh.manage.get() {
+        if let Some(key) = w.hl.manage().get() {
             untracked(|| {
                 w.tpl.focus.set(Some(key));
-                w.fh.manage.set(None);
+                w.hl.clear_manage();
             });
         }
     });
@@ -74,7 +74,7 @@ pub(crate) fn formats_page(w: Ws) -> View {
                         )
                         .child(ui(auto_help).whitespace_normal().mt_1().text_xs().text_color(theme().faint())),
                 );
-            entries.push((FormatKey::AutoDetect, tpl::entry(w, FormatKey::AutoDetect, auto_name.to_string(), auto_head)));
+            entries.push((FormatKey::AutoDetect, tpl::entry(w, crate::spaces::highlights::put, FormatKey::AutoDetect, auto_name.to_string(), auto_head)));
             for f in formats::library() {
                 let users = by_format.iter().find(|(_, id)| *id == f.id).map(|(u, _)| u.clone()).unwrap_or_default();
                 let files: usize = users.iter().map(|u| u.1).sum();
@@ -123,14 +123,14 @@ pub(crate) fn formats_page(w: Ws) -> View {
                             .child(ui("Edit…").text_color(theme().primary)),
                     );
                 let key = FormatKey::Format(f.id.clone());
-                entries.push((key.clone(), tpl::entry(w, key, f.name.clone(), head)));
+                entries.push((key.clone(), tpl::entry(w, crate::spaces::highlights::put, key, f.name.clone(), head)));
             }
             // Highlight Templates under a Log Format that is no longer in the library stay findable (and deletable).
             for key in tpl::orphan_keys() {
                 let head = view().child(ui("Log Format not found").text_sm().font_weight(FontWeight::MEDIUM)).child(
                     ui(format!("“{}” is not in the library now. Its Highlight Templates are kept in case it comes back.", key.as_str())).whitespace_normal().mt_1().text_xs().text_color(theme().faint()),
                 );
-                entries.push((key.clone(), tpl::entry(w, key.clone(), key.as_str().to_string(), head)));
+                entries.push((key.clone(), tpl::entry(w, crate::spaces::highlights::put, key.clone(), key.as_str().to_string(), head)));
             }
             if let Some(at) = w.tpl.focus.get().and_then(|k| entries.iter().position(|(e, _)| *e == k)) {
                 let first = entries.remove(at);

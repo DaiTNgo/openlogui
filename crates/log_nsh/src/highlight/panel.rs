@@ -5,7 +5,7 @@
 //! paste of rules, and what a Log Space does when its format changes or a
 //! Template is deleted. The pure logic is `hl_template`; the library of
 //! Templates is `hl_template_store`; the list in force of the tab shown is
-//! `crate::highlight::of_view::highlights_of` (see `agent_group`) and `FilterHl::change_hl`.
+//! `crate::highlight::of_view::highlights_of` (see `agent_group`) and `Highlights::change_hl`.
 
 use nsh_icon_lucide::Lucide;
 use crate::kit::colors;
@@ -102,7 +102,7 @@ pub fn has_notice(w: Ws) -> bool {
 
 /// The picker in the Highlights title: the Template followed (with ●), and
 /// the menu of the Templates of the format.
-pub fn picker_button(w: Ws) -> View {
+pub fn picker_button(w: Ws, put: crate::highlight::of_view::Put) -> View {
     let info = computed(move || info(w));
     row_btn()
         .h(px(size::BTN_SM))
@@ -113,7 +113,7 @@ pub fn picker_button(w: Ws) -> View {
         .max_w(px(150.0))  // token-ok: the widest the name takes
         .label("Highlight Template: the list this Log Space follows")
         .test_id("hl-template")
-        .on_press(move || pick_menu(w))
+        .on_press(move || pick_menu(w, put))
         .child(ui(move || SharedString::from(info.get().title)).truncate().text_xs().text_color(theme().foreground).test_id("hl-template-title"))
         .child(icon(Lucide::ChevronDown, size::ICON_XS).text_color(theme().muted_foreground))
 }
@@ -121,7 +121,7 @@ pub fn picker_button(w: Ws) -> View {
 /// The picker's menu: the Templates of the format (★ the default, ✓ the one
 /// followed), "Only this Log Space", "Save as new template…" and "Manage
 /// templates of ‹format›…".
-fn pick_menu(w: Ws) {
+fn pick_menu(w: Ws, put: crate::highlight::of_view::Put) {
     let view = w.shown.get_untracked();
     let Some(h) = crate::highlight::of_view::highlights_of(w, view) else { return };
     let key = key_of_view(w, view);
@@ -131,7 +131,7 @@ fn pick_menu(w: Ws) {
             .iter()
             .map(|t| {
                 let (id, star) = (t.id, s.default_id(&key) == Some(t.id));
-                MenuItem::new(format!("{}{}", if star { "★ " } else { "" }, t.name)).checked(following == Some(id)).on_select(move || choose_template(w, id))
+                MenuItem::new(format!("{}{}", if star { "★ " } else { "" }, t.name)).checked(following == Some(id)).on_select(move || choose_template(w, put, id))
             })
             .collect()
     });
@@ -139,7 +139,7 @@ fn pick_menu(w: Ws) {
         items.push(MenuItem::separator());
     }
     let own_only = matches!(&h.source, Source::Own { from: None, .. });
-    items.push(MenuItem::new("Only this Log Space").checked(own_only).on_select(move || choose_none(w)));
+    items.push(MenuItem::new("Only this Log Space").checked(own_only).on_select(move || choose_none(w, put)));
     items.push(MenuItem::new("Save as new template…").on_select(move || open_save_box(w)));
     items.push(MenuItem::separator());
     let name = format_name(&key);
@@ -151,19 +151,19 @@ fn pick_menu(w: Ws) {
 /// "Manage templates of ‹format›…": Settings ▸ Log Formats, at that format
 /// (it reads `Ws::fh.manage`, the key to show, and sets it back to None).
 pub fn manage_templates(w: Ws, key: FormatKey) {
-    w.fh.manage.set(Some(key));
+    w.hl.manage.set(Some(key));
     w.open_settings(log_core::prefs::SetPage::Formats);
 }
 
 /// A pick in the menu: the tab follows Template `id`, its own list dropped. One Undo step.
-fn choose_template(w: Ws, id: TemplateId) {
+fn choose_template(w: Ws, put: crate::highlight::of_view::Put, id: TemplateId) {
     let name = templates::with(|s| s.get(id).map(|t| t.name.clone())).unwrap_or_default();
-    w.fh.change_hl(w, &format!("Follows the Highlight Template “{name}”"), |s, h| h.choose_template(s, id));
+    w.hl.change_hl(w, put, &format!("Follows the Highlight Template “{name}”"), |s, h| h.choose_template(s, id));
 }
 
 /// "Only this Log Space": an empty list of its own. One Undo step.
-fn choose_none(w: Ws) {
-    w.fh.change_hl(w, "Highlight Rules of this Log Space only", |_, h| {
+fn choose_none(w: Ws, put: crate::highlight::of_view::Put) {
+    w.hl.change_hl(w, put, "Highlight Rules of this Log Space only", |_, h| {
         h.choose_none();
         true
     });
@@ -173,17 +173,17 @@ fn choose_none(w: Ws) {
 
 /// Under the Highlights title: what a ● offers, the "template changed" line,
 /// the differences, the name box of "Save as new template", and what the last paste skipped.
-pub fn extras(w: Ws) -> View {
-    let fh = w.fh;
+pub fn extras(w: Ws, put: crate::highlight::of_view::Put) -> View {
+    let fh = w.hl;
     let info = computed(move || info(w));
     view()
-        .child(dynamic(move || actions_row(w, info.get())))
+        .child(dynamic(move || actions_row(w, put, info.get())))
         .child(dynamic(move || match info.get().notice {
-            Some(n) => notice_row(w, n),
+            Some(n) => notice_row(w, put, n),
             None => view(),
         }))
-        .child(dynamic(move || if fh.diff_open.get() { diff_panel(w) } else { view() }))
-        .child(when(move || fh.save_open.get(), move || untracked(|| save_card(w))))
+        .child(dynamic(move || if fh.diff_open.get() { diff_panel(w, put) } else { view() }))
+        .child(when(move || fh.save_open.get(), move || untracked(|| save_card(w, put))))
         .child(dynamic(move || {
             let n = fh.paste_note.get();
             if n.is_empty() {
@@ -198,14 +198,14 @@ fn caption(text: impl IntoReactive<SharedString>) -> Text {
 }
 
 /// While the list left its Template (●) or its Template is gone: Back to template, Save to template, Save as new template.
-fn actions_row(w: Ws, i: Info) -> View {
+fn actions_row(w: Ws, put: crate::highlight::of_view::Put, i: Info) -> View {
     if !i.edited && !i.gone {
         return view();
     }
     let mut row = view().flex_row().flex_wrap().items_center().gap_1().px_2().pt_1().test_id("hl-template-actions");
     if i.edited {
-        row = row.child(text_btn("Back to template", "hl-back", move || revert(w, "Went back to the template")));
-        row = row.child(text_btn("Save to template", "hl-save-into", move || save_into(w)));
+        row = row.child(text_btn("Back to template", "hl-back", move || revert(w, put, "Went back to the template")));
+        row = row.child(text_btn("Save to template", "hl-save-into", move || save_into(w, put)));
     }
     row = row.child(text_btn("Save as new template", "hl-save-new", move || open_save_box(w)));
     let mut col = view().child(row);
@@ -216,14 +216,14 @@ fn actions_row(w: Ws, i: Info) -> View {
 }
 
 /// "Back to template" and "Take template": the own list is dropped and the Template followed again. One Undo step.
-fn revert(w: Ws, toast: &str) {
-    w.fh.diff_open.set(false);
-    w.fh.change_hl(w, toast, |s, h| h.revert(s));
+fn revert(w: Ws, put: crate::highlight::of_view::Put, toast: &str) {
+    w.hl.diff_open.set(false);
+    w.hl.change_hl(w, put, toast, |s, h| h.revert(s));
 }
 
 /// "Template changed": See differences, Take template, Dismiss.
-fn notice_row(w: Ws, n: TemplateChanged) -> View {
-    let fh = w.fh;
+fn notice_row(w: Ws, put: crate::highlight::of_view::Put, n: TemplateChanged) -> View {
+    let fh = w.hl;
     view()
         .flex_row()
         .flex_wrap()
@@ -238,24 +238,24 @@ fn notice_row(w: Ws, n: TemplateChanged) -> View {
         .test_id("hl-template-changed")
         .child(ui(format!("“{}” changed", n.name)).text_xs().text_color(theme().foreground).mr_1p5())
         .child(text_btn(move || SharedString::from(if fh.diff_open.get() { "Hide differences" } else { "See differences" }), "hl-diff", move || fh.diff_open.set(!fh.diff_open.get_untracked())))
-        .child(text_btn("Take template", "hl-take-template", move || revert(w, "Took the template")))
-        .child(text_btn("Dismiss", "hl-dismiss", move || dismiss(w)))
+        .child(text_btn("Take template", "hl-take-template", move || revert(w, put, "Took the template")))
+        .child(text_btn("Dismiss", "hl-dismiss", move || dismiss(w, put)))
 }
 
 /// "Dismiss": the line is hidden until the Template changes again (kept across starts). Not an Undo step.
-fn dismiss(w: Ws) {
+fn dismiss(w: Ws, put: crate::highlight::of_view::Put) {
     let view = w.shown.get_untracked();
     let Some(mut h) = crate::highlight::of_view::highlights_of(w, view) else { return };
     if templates::with(|s| h.dismiss(s)) {
-        w.fh.diff_open.set(false);
-        let _ = crate::highlight::of_view::set_highlights_of(w, view, h);
+        w.hl.diff_open.set(false);
+        let _ = crate::highlight::of_view::set_highlights_of(w, put, view, h);
     }
 }
 
 // ----- See differences ------------------------------------------------------------------
 
 /// The rules that differ between the own list and the Template it came from: those only the Template has ("Add"), those with another color or condition ("Take"), those only here.
-fn diff_panel(w: Ws) -> View {
+fn diff_panel(w: Ws, put: crate::highlight::of_view::Put) -> View {
     let Some((h, _)) = tracked_state(w) else { return view() };
     let Some(d) = templates::with(|s| h.diff_from_template(s)) else { return view() };
     let mut panel = view().mx_2p5().my_1p5().py_1().rounded_md().border_1().border_color(theme().border).test_id("hl-diff-panel");
@@ -266,19 +266,19 @@ fn diff_panel(w: Ws) -> View {
     if !d.only_template.is_empty() {
         panel = panel.child(head("Only in the template"));
         for r in &d.only_template {
-            panel = panel.child(diff_row(w, r, Some("Add"), None));
+            panel = panel.child(diff_row(w, put, r, Some("Add"), None));
         }
     }
     if !d.changed.is_empty() {
         panel = panel.child(head("Different here"));
         for (own, tpl) in &d.changed {
-            panel = panel.child(diff_row(w, tpl, Some("Take"), Some(own.text.clone())));
+            panel = panel.child(diff_row(w, put, tpl, Some("Take"), Some(own.text.clone())));
         }
     }
     if !d.only_own.is_empty() {
         panel = panel.child(head("Only in this Log Space"));
         for r in &d.only_own {
-            panel = panel.child(diff_row(w, r, None, None));
+            panel = panel.child(diff_row(w, put, r, None, None));
         }
     }
     panel
@@ -286,7 +286,7 @@ fn diff_panel(w: Ws) -> View {
 
 /// A rule of the template in the differences, with its color; `button` takes it into this list.
 /// `here` is what this Log Space has for it, in its tooltip.
-fn diff_row(w: Ws, r: &HlRule, button: Option<&'static str>, here: Option<String>) -> View {
+fn diff_row(w: Ws, put: crate::highlight::of_view::Put, r: &HlRule, button: Option<&'static str>, here: Option<String>) -> View {
     let id = r.id;
     let mut row = view()
         .h(px(size::ROW_H))
@@ -301,15 +301,15 @@ fn diff_row(w: Ws, r: &HlRule, button: Option<&'static str>, here: Option<String
         row = row.label(format!("Here: {h}"));
     }
     if let Some(label) = button {
-        row = row.child(text_btn(label, format!("hl-take-{id}"), move || take_rule(w, id, label)));
+        row = row.child(text_btn(label, format!("hl-take-{id}"), move || take_rule(w, put, id, label)));
     }
     row
 }
 
 /// "Add" / "Take": the Template's rule `id` goes into the own list (replacing the rule with its id, else at the end). One Undo step.
-fn take_rule(w: Ws, id: u64, label: &str) {
+fn take_rule(w: Ws, put: crate::highlight::of_view::Put, id: u64, label: &str) {
     let toast = if label == "Add" { "Added a rule from the template" } else { "Took a rule from the template" };
-    w.fh.change_hl(w, toast, |s, h| h.take_rule(s, id));
+    w.hl.change_hl(w, put, toast, |s, h| h.take_rule(s, id));
 }
 
 // ----- Save to template, Save as new template ---------------------------------------------
@@ -324,7 +324,7 @@ pub enum TemplateUndo {
 }
 
 /// "Save to template": the own list is written into the Template it came from, which is followed again; the Log Spaces that follow it change with it. One Undo step that also puts the Template back.
-fn save_into(w: Ws) {
+fn save_into(w: Ws, put: crate::highlight::of_view::Put) {
     let view = w.shown.get_untracked();
     let Some(before) = crate::highlight::of_view::highlights_of(w, view) else { return };
     let Some((id, _)) = before.from() else { return };
@@ -335,15 +335,15 @@ fn save_into(w: Ws) {
         return;
     }
     let space = crate::highlight::of_view::user_space(w).unwrap_or(0);
-    if crate::highlight::of_view::set_highlights_of(w, view, h).is_err() {
+    if crate::highlight::of_view::set_highlights_of(w, put, view, h).is_err() {
         return;
     }
-    w.fh.diff_open.set(false);
+    w.hl.diff_open.set(false);
     w.did(format!("Saved the list into the template “{name}”"), crate::highlight::Undo::TemplateHighlights { view, space, before: Box::new(before), template: TemplateUndo::Rules { id, rules: old } });
 }
 
 /// The Undo of Save to template / Save as new template: the library as it was, and the tab's Highlight state.
-pub fn put_template_back(w: Ws, view: ViewId, space: u64, before: SpaceHighlights, template: TemplateUndo) {
+pub fn put_template_back(w: Ws, put: crate::highlight::of_view::Put, view: ViewId, space: u64, before: SpaceHighlights, template: TemplateUndo) {
     let mut before = before;
     match template {
         TemplateUndo::Rules { id, rules } => {
@@ -358,16 +358,16 @@ pub fn put_template_back(w: Ws, view: ViewId, space: u64, before: SpaceHighlight
         }
         TemplateUndo::Created { id } => {
             if let Some(d) = templates::update(|s| s.delete(id)) {
-                crate::highlight::of_view::forget_template(w, &d.template);
+                crate::highlight::of_view::forget_template(w, put, &d.template);
             }
         }
     }
-    crate::highlight::of_view::put_highlights_back(w, view, space, before);
+    crate::highlight::of_view::put_highlights_back(w, put, view, space, before);
 }
 
 /// The name box of "Save as new template…", with a name to start from: the Template's with a number ("Crash 2").
 fn open_save_box(w: Ws) {
-    let fh = w.fh;
+    let fh = w.hl;
     let view = w.shown.get_untracked();
     let Some(h) = crate::highlight::of_view::highlights_of(w, view) else { return };
     let key = key_of_view(w, view);
@@ -382,13 +382,13 @@ fn open_save_box(w: Ws) {
 }
 
 fn close_save_box(w: Ws) {
-    w.fh.save_open.set(false);
-    w.fh.save_err.set(String::new());
+    w.hl.save_open.set(false);
+    w.hl.save_err.set(String::new());
 }
 
 /// Enter in the name box: a new Template with the list in force (the switches are not written) under the format of the Log Space, followed from now on. A name taken or empty is said and the box stays.
-fn commit_save(w: Ws) {
-    let fh = w.fh;
+fn commit_save(w: Ws, put: crate::highlight::of_view::Put) {
+    let fh = w.hl;
     let view = w.shown.get_untracked();
     let Some(before) = crate::highlight::of_view::highlights_of(w, view) else { return close_save_box(w) };
     let key = key_of_view(w, view);
@@ -398,7 +398,7 @@ fn commit_save(w: Ws) {
         Err(e) => fh.save_err.set(e.to_string()),
         Ok(id) => {
             let space = crate::highlight::of_view::user_space(w).unwrap_or(0);
-            if crate::highlight::of_view::set_highlights_of(w, view, h).is_ok() {
+            if crate::highlight::of_view::set_highlights_of(w, put, view, h).is_ok() {
                 close_save_box(w);
                 w.did(format!("Saved the list as the template “{}”", name.trim()), crate::highlight::Undo::TemplateHighlights { view, space, before: Box::new(before), template: TemplateUndo::Created { id } });
             }
@@ -406,8 +406,8 @@ fn commit_save(w: Ws) {
     }
 }
 
-fn save_card(w: Ws) -> View {
-    let fh = w.fh;
+fn save_card(w: Ws, put: crate::highlight::of_view::Put) -> View {
+    let fh = w.hl;
     view()
         .mx_2p5()
         .my_2()
@@ -437,7 +437,7 @@ fn save_card(w: Ws) -> View {
                     fh.save_err.set(String::new());
                 })
                 .submit_behavior(nsh_core::SubmitBehavior::Submit)
-                .on_submit(move |_: &str| commit_save(w))
+                .on_submit(move |_: &str| commit_save(w, put))
                 .on_key_press(move |k: &str| {
                     if k == "Escape" {
                         close_save_box(w);
@@ -452,15 +452,15 @@ fn save_card(w: Ws) -> View {
             }
             view().child(ui(e).text_xs().text_color(theme().destructive).test_id("hl-save-error"))
         }))
-        .child(view().flex_row().items_center().child(spacer()).child(text_btn("Cancel", "hl-save-cancel", move || close_save_box(w))).child(text_btn("Save", "hl-save-ok", move || commit_save(w))))
+        .child(view().flex_row().items_center().child(spacer()).child(text_btn("Cancel", "hl-save-cancel", move || close_save_box(w))).child(text_btn("Save", "hl-save-ok", move || commit_save(w, put))))
 }
 
 // ----- a Template deleted --------------------------------------------------------------------
 
 /// Deletes Highlight Template `id` (Settings ▸ Log Formats): the Log Spaces and Agent Tabs that followed it keep its rules as their own lists, and the status bar says so with an Undo that gives the Template back and has them follow it again. Whether there was such a Template.
-pub fn delete_template(w: Ws, id: TemplateId) -> bool {
+pub fn delete_template(w: Ws, put: crate::highlight::of_view::Put, id: TemplateId) -> bool {
     let Some(d) = templates::update(|s| s.delete(id)) else { return false };
-    let followers = crate::highlight::of_view::forget_template(w, &d.template);
+    let followers = crate::highlight::of_view::forget_template(w, put, &d.template);
     let name = d.template.name.clone();
     w.did(format!("Deleted the Highlight Template “{name}”"), crate::highlight::Undo::TemplateDeleted { deleted: Box::new(d), followers });
     true
@@ -483,8 +483,8 @@ pub fn copy_rules(w: Ws, only: Option<u64>) {
 }
 
 /// "Paste" (the rules join the end of the list; a condition already there takes the pasted color) or "Paste and replace all". Lines that cannot be read are skipped and counted under the title. One Undo step, and an edit away from the Template.
-pub fn paste(w: Ws, replace: bool) {
-    let fh = w.fh;
+pub fn paste(w: Ws, put: crate::highlight::of_view::Put, replace: bool) {
+    let fh = w.hl;
     let text = clipboard_text();
     spawn(async move {
         let text = text.await;
@@ -499,32 +499,32 @@ pub fn paste(w: Ws, replace: bool) {
         }
         let rules = pasted.rules;
         let toast = if replace { "Replaced the Highlight Rules with the pasted ones" } else { "Pasted Highlight Rules" };
-        fh.change_hl(w, toast, |s, h| h.paste(s, rules, replace));
+        fh.change_hl(w, put, toast, |s, h| h.paste(s, rules, replace));
         fh.paste_note.set(note);
     });
 }
 
-fn section_items(w: Ws) -> Vec<MenuItem> {
+fn section_items(w: Ws, put: crate::highlight::of_view::Put) -> Vec<MenuItem> {
     let empty = crate::highlight::of_view::highlights_of(w, w.shown.get_untracked()).is_none_or(|h| templates::with(|s| h.rules(s).is_empty()));
     vec![
         MenuItem::new("Copy all").disabled(empty).on_select(move || copy_rules(w, None)),
-        MenuItem::new("Paste").on_select(move || paste(w, false)),
-        MenuItem::new("Paste and replace all").on_select(move || paste(w, true)),
+        MenuItem::new("Paste").on_select(move || paste(w, put, false)),
+        MenuItem::new("Paste and replace all").on_select(move || paste(w, put, true)),
     ]
 }
 
 /// The menu of the Highlights section (right click on its empty places): Copy all, Paste, Paste and replace all, then the View Settings items of every Side Panel (`view_settings`, handed in by the shell: `view/` is above `highlight/`).
-pub fn section_menu(w: Ws, view_settings: Vec<MenuItem>) {
-    let mut items = section_items(w);
+pub fn section_menu(w: Ws, put: crate::highlight::of_view::Put, view_settings: Vec<MenuItem>) {
+    let mut items = section_items(w, put);
     items.push(MenuItem::separator());
     items.extend(view_settings);
     let _ = popup_menu(items);
 }
 
 /// The menu of rule `id` (right click on it): Copy, then the section's.
-pub fn rule_menu(w: Ws, id: u64, view_settings: Vec<MenuItem>) {
+pub fn rule_menu(w: Ws, put: crate::highlight::of_view::Put, id: u64, view_settings: Vec<MenuItem>) {
     let mut items = vec![MenuItem::new("Copy").on_select(move || copy_rules(w, Some(id))), MenuItem::separator()];
-    items.extend(section_items(w));
+    items.extend(section_items(w, put));
     items.push(MenuItem::separator());
     items.extend(view_settings);
     let _ = popup_menu(items);
@@ -539,6 +539,8 @@ pub(crate) struct Up {
     pub column_gone: fn(Ws, &str) -> bool,
     /// The Text Highlights section (`marks/`).
     pub text_highlights: fn(Ws) -> AnyElement,
+    /// The write of the Highlight state the Log Spaces keep (`spaces/`).
+    pub put: crate::highlight::of_view::Put,
 }
 
 // ----- the Highlights panel of the right dock ----------------------------------------
@@ -559,7 +561,7 @@ const EDIT_ERR_X: f32 = 42.0;
 
 /// The Highlights panel: New rule, then the rules with their switch and remove button.
 pub(crate) fn highlights_panel(w: Ws, up: Up) -> View {
-    let fh = w.fh;
+    let fh = w.hl;
     let sum = move || {
         let off = w.marks.hl_off().get();
         let texts = w.marks.kept().with(|k| k.highlights.iter().filter(|h| !off.contains(&h.key())).count());
@@ -579,12 +581,12 @@ pub(crate) fn highlights_panel(w: Ws, up: Up) -> View {
         .child(icon(Lucide::Plus, size::ICON_XS).text_color(theme().primary))
         .child(ui("New rule").text_xs().text_color(theme().primary));
     // The picker of the Highlight Template this Log Space follows sits in the title, before New rule.
-    let actions = view().flex_row().items_center().gap_1().child(crate::highlight::panel::picker_button(w)).child(new_btn);
+    let actions = view().flex_row().items_center().gap_1().child(crate::highlight::panel::picker_button(w, up.put)).child(new_btn);
     view()
-        .on_context_menu(move |_: &ContextMenuEvent| section_menu(w, (up.share_items)(w)))
+        .on_context_menu(move |_: &ContextMenuEvent| section_menu(w, up.put, (up.share_items)(w)))
         .child(panel_head(Panel::Highlights.label(), sum, Some(actions)))
-        .child(untracked(|| crate::highlight::panel::extras(w)))
-        .child(when(move || fh.new_open.get(), move || untracked(|| new_rule(w))))
+        .child(untracked(|| crate::highlight::panel::extras(w, up.put)))
+        .child(when(move || fh.new_open.get(), move || untracked(|| new_rule(w, up.put))))
         .child(dynamic(move || {
             let rules = fh.rules.get();
             if rules.is_empty() {
@@ -598,7 +600,7 @@ pub(crate) fn highlights_panel(w: Ws, up: Up) -> View {
                 let id = r.id;
                 list = list.child(rule_row(w, r, editing == Some(id), up));
                 if recolor == Some(id) {
-                    list = list.child(recolor_row(w, id));
+                    list = list.child(recolor_row(w, up.put, id));
                 }
             }
             list
@@ -616,9 +618,9 @@ pub(crate) fn highlights_panel(w: Ws, up: Up) -> View {
         .child((up.text_highlights)(w))
 }
 
-fn new_rule(w: Ws) -> View {
-    let fh = w.fh;
-    let add = move || fh.add_rule(w);
+fn new_rule(w: Ws, put: crate::highlight::of_view::Put) -> View {
+    let fh = w.hl;
+    let add = move || fh.add_rule(w, put);
     let swatches = swatch_row(&rule_colors(), &RULE_COLOR_NAMES, SWATCH, move || Some(fh.new_color.get()), "hl-color", move |c| fh.new_color.set(c));
     view()
         .mx_2p5()
@@ -677,7 +679,7 @@ fn rule_preview(color: u32, condition: String) -> View {
 /// double click edits it in place), its switch and its ×. No count of the
 /// rows it paints. One on a column the Log Space shown has not is dimmed.
 fn rule_row(w: Ws, r: Rule, editing: bool, up: Up) -> View {
-    let fh = w.fh;
+    let fh = w.hl;
     let id = r.id;
     // Read in the row's own bindings (opacity, tooltip), not here: `column_gone`
     // reads `w.file`, which every Live batch sets, and the list is built tracked.
@@ -742,7 +744,7 @@ fn rule_row(w: Ws, r: Rule, editing: bool, up: Up) -> View {
                     })
                     // Enter keeps the focus: a condition it cannot take leaves the field open.
                     .submit_behavior(nsh_core::SubmitBehavior::Submit)
-                    .on_submit(move |_: &str| fh.commit_edit(w))
+                    .on_submit(move |_: &str| fh.commit_edit(w, up.put))
                     .on_key_press(move |k: &str| {
                         if k == "Escape" {
                             fh.cancel_edit();
@@ -814,10 +816,10 @@ fn rule_row(w: Ws, r: Rule, editing: bool, up: Up) -> View {
             fh.drop_over.set(None);
             let Some(&RuleDrag(from_id)) = ev.value.downcast_ref::<RuleDrag>() else { return };
             if let Some(to) = fh.rules.with_untracked(|v| v.iter().position(|x| x.id == id)) {
-                fh.move_rule(w, from_id, to);
+                fh.move_rule(w, up.put, from_id, to);
             }
         })
-        .on_context_menu(move |_: &ContextMenuEvent| rule_menu(w, id, (up.share_items)(w)))
+        .on_context_menu(move |_: &ContextMenuEvent| rule_menu(w, up.put, id, (up.share_items)(w)))
         .on_mouse_enter(move |_: &MouseEvent| fh.hover.set(Some(id)))
         .on_mouse_leave(move |_: &MouseEvent| {
             if fh.hover.get_untracked() == Some(id) {
@@ -827,19 +829,19 @@ fn rule_row(w: Ws, r: Rule, editing: bool, up: Up) -> View {
         .child(grip)
         .child(swatch)
         .child(condition)
-        .child(switch_btn(r.on, "Highlight rule", &format!("hl-rule-{id}"), move || fh.flip_rule(w, id)))
+        .child(switch_btn(r.on, "Highlight rule", &format!("hl-rule-{id}"), move || fh.flip_rule(w, up.put, id)))
         .child(
             inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
                 .label(if pinned { "Unpin from the ruler" } else { "Pin to the ruler: its rows show on the overview ruler" })
                 .test_id(&format!("hl-pin-{id}"))
-                .on_press(move || fh.pin_rule(w, id))
+                .on_press(move || fh.pin_rule(w, up.put, id))
                 .child(icon(Lucide::Pin, size::ICON_XS).text_color(if pinned { theme().primary } else { theme().faint() })),
         )
         .child(
             inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
                 .label("Remove the rule")
                 .test_id(&format!("hl-remove-{id}"))
-                .on_press(move || fh.remove_rule(w, id))
+                .on_press(move || fh.remove_rule(w, up.put, id))
                 .child(icon(Lucide::X, size::ICON_XS).text_color(theme().muted_foreground)),
         )
         .child(when(
@@ -879,10 +881,10 @@ fn why_line(err: Signal<String>, id: &'static str) -> View {
 
 /// The swatches under a rule whose color was pressed: its color outlined;
 /// one pressed paints the rule with it.
-fn recolor_row(w: Ws, id: u64) -> View {
-    let fh = w.fh;
+fn recolor_row(w: Ws, put: crate::highlight::of_view::Put, id: u64) -> View {
+    let fh = w.hl;
     let now = fh.rules.with_untracked(|v| v.iter().find(|r| r.id == id).map(|r| r.color));
-    swatch_row(&rule_colors(), &RULE_COLOR_NAMES, SWATCH, move || now, &format!("hl-recolor-{id}"), move |c| fh.set_rule_color(w, id, c))
+    swatch_row(&rule_colors(), &RULE_COLOR_NAMES, SWATCH, move || now, &format!("hl-recolor-{id}"), move |c| fh.set_rule_color(w, put, id, c))
         .pl(px(RECOLOR_X))
         .pt_0p5()
         .pb_1p5()

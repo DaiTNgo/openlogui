@@ -28,7 +28,7 @@ fn lane_stripe(lane: (f32, f32), i: usize, n: usize, color: u32) -> View {
 /// every row counts.
 pub(crate) fn passing_rows(w: Ws) -> Option<Arc<log_core::row_set::RowSet>> {
     let key = w.file.with(|f| f.as_ref().map(|f| f.key()))?;
-    w.fh.passing.with(|p| match p {
+    w.filter.passing().with(|p| match p {
         Some(p) if p.space == key => match &p.rows {
             log_core::filter::FilterPass::Rows(r) => Some(r.clone()),
             log_core::filter::FilterPass::All { .. } => None,
@@ -103,14 +103,14 @@ pub fn ruler(w: Ws) -> impl IntoElement {
     });
     let highlight = computed(move || {
         let n = stretches.get();
-        let pinned: Vec<u64> = w.fh.rules.with(|v| v.iter().filter(|r| r.on && r.pinned).map(|r| r.id).collect());
+        let pinned: Vec<u64> = w.hl.rules().with(|v| v.iter().filter(|r| r.on && r.pinned).map(|r| r.id).collect());
         if pinned.is_empty() {
             return Vec::new();
         }
         // Over the rows the Filter lets through when there is a Filter, as the other lanes.
         let rows = passing_rows(w);
         let total = crate::view::actions::line_count(w);
-        w.fh.paints.with(|p| {
+        w.filter.paints().with(|p| {
             p.as_ref()
                 .map(|p| {
                     let places = p.places_of(&pinned);

@@ -12,7 +12,7 @@ use nsh_core::prelude::*;
 fn restore(w: Ws, f: SpacesFile, show: bool) {
     let next = f.spaces.iter().map(|e| e.id + 1).max().unwrap_or(1);
     crate::spaces::set_next_id(w, next.max(w.next_id.get_untracked()));
-    // (The Highlight Rules are each Log Space's, in its entry: `w.fh.rules` is worked out when a tab shows.)
+    // (The Highlight Rules are each Log Space's, in its entry: `w.hl.rules()` is worked out when a tab shows.)
     crate::spaces::set_entries(w, f.spaces);
     crate::spaces::set_tabs(w, f.tabs);
     // The Compare tabs come back as they were left, each read when shown.
@@ -71,8 +71,8 @@ pub fn install(w: Ws, show_active: bool) {
         w.cmp.specs().with(|_| ());
         w.file.with(|_| ());
         // (Not Search or the Focus Tabs: `spaces.json` does not keep them.)
-        w.fh.filter.with(|_| ());
-        w.fh.rules.with(|_| ());
+        w.filter.filter().with(|_| ());
+        w.hl.rules().with(|_| ());
         w.time_from.with(|_| ());
         w.time_to.with(|_| ());
         w.cols.with(|_| ());

@@ -50,7 +50,7 @@ impl Ws {
             Undo::Spaces(u) => u.put_back(self),
             Undo::View(u) => u.put_back(self),
             Undo::Filter(u) => u.put_back(self),
-            Undo::Highlight(u) => u.put_back(self),
+            Undo::Highlight(u) => u.put_back(self, crate::spaces::highlights::put),
             Undo::Formats(u) => u.put_back(self),
             Undo::Live(u) => u.put_back(self),
         }

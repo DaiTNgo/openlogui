@@ -25,7 +25,7 @@ fn leave_view(w: Ws) {
     w.shown.set(ViewId::USER);
     w.user_key.replace(None);
     w.search.clear();
-    w.fh.passing.set(None);
+    w.filter.clear_passing();
 }
 
 /// Shows `sp` (None: nothing) in the log tab, in the user's tab of it.

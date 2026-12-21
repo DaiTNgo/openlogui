@@ -24,11 +24,11 @@ pub enum Undo {
 
 impl Undo {
     /// Puts the change back.
-    pub fn put_back(self, w: Ws) {
+    pub fn put_back(self, w: Ws, put: crate::highlight::of_view::Put) {
         match self {
-            Undo::TemplateHighlights { view, space, before, template } => crate::highlight::panel::put_template_back(w, view, space, *before, template),
-            Undo::ViewHighlights { view, space, before } => crate::highlight::of_view::put_highlights_back(w, view, space, *before),
-            Undo::TemplateDeleted { deleted, followers } => crate::highlight::of_view::put_deleted_template_back(w, *deleted, followers),
+            Undo::TemplateHighlights { view, space, before, template } => crate::highlight::panel::put_template_back(w, put, view, space, *before, template),
+            Undo::ViewHighlights { view, space, before } => crate::highlight::of_view::put_highlights_back(w, put, view, space, *before),
+            Undo::TemplateDeleted { deleted, followers } => crate::highlight::of_view::put_deleted_template_back(w, put, *deleted, followers),
         }
     }
 }

@@ -148,7 +148,7 @@ fn small_btn(label: &'static str, id: String, color: AdaptiveColor, press: impl 
 }
 
 /// One entry of the Log Formats page: `head` (its name, tag, text and Edit…) with its Highlight Templates under it.
-pub(crate) fn entry(w: Ws, key: FormatKey, name: String, head: View) -> View {
+pub(crate) fn entry(w: Ws, put: crate::highlight::of_view::Put, key: FormatKey, name: String, head: View) -> View {
     let focused = {
         let key = key.clone();
         move || w.tpl.focus.with(|f| f.as_ref() == Some(&key))
@@ -162,12 +162,12 @@ pub(crate) fn entry(w: Ws, key: FormatKey, name: String, head: View) -> View {
         .bg(move || soft_ground(focused()))
         .test_id(&format!("format-entry-{}", key.as_str()))
         .child(head)
-        .child(section(w, key, name))
+        .child(section(w, put, key, name))
 }
 
 /// Kept: not a heading builder but the whole section block (heading via `kit::cap`, list, buttons).
 /// The "Highlight Templates" section of the entry `key` (called `format_name` in sentences).
-fn section(w: Ws, key: FormatKey, format_name: String) -> View {
+fn section(w: Ws, put: crate::highlight::of_view::Put, key: FormatKey, format_name: String) -> View {
     let counts = computed(move || follower_counts(w));
     let s = w.tpl;
     view().mt_3().test_id(&format!("templates-{}", key.as_str())).child(dynamic(move || {
@@ -195,7 +195,7 @@ fn section(w: Ws, key: FormatKey, format_name: String) -> View {
             );
         }
         for t in &list {
-            col = col.child(template_row(w, &key, &format_name, t, default == Some(t.id), counts.get(&t.id).copied().unwrap_or(0)));
+            col = col.child(template_row(w, put, &key, &format_name, t, default == Some(t.id), counts.get(&t.id).copied().unwrap_or(0)));
         }
         col.child(
             ui("Rules change only from a Log Space: edit its Highlights, then choose “Save to template”. A rule cannot be added, edited, recolored, reordered or removed here.")
@@ -208,7 +208,7 @@ fn section(w: Ws, key: FormatKey, format_name: String) -> View {
     }))
 }
 
-fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_default: bool, followers: usize) -> View {
+fn template_row(w: Ws, put: crate::highlight::of_view::Put, key: &FormatKey, format_name: &str, t: &Template, is_default: bool, followers: usize) -> View {
     let s = w.tpl;
     let id = t.id;
     let is_open = move || s.open.with(|v| v.contains(&id));
@@ -275,7 +275,7 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
                     .child(small_btn(if is_default { "Remove ★" } else { "Make ★ default" }, format!("tpl-star-{id}"), theme().primary, move || set_default(w, &k, &t2, !is_default, &f)))
                     .child(small_btn("Delete", format!("tpl-delete-{id}"), theme().destructive, move || {
                         // The Log Spaces that follow it keep its rules as their own; the status bar offers Undo.
-                        crate::highlight::panel::delete_template(w, id);
+                        crate::highlight::panel::delete_template(w, put, id);
                         w.tpl.refresh();
                     }));
             }

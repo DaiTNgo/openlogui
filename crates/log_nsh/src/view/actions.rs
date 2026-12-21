@@ -150,10 +150,10 @@ pub fn user_view(w: Ws) -> TabView {
         file: w.file,
         query: w.query,
         regex: w.regex,
-        filter: w.fh.filter,
+        filter: w.filter.mirror().filter,
         time_from: w.time_from,
         time_to: w.time_to,
-        filter_columns: w.fh.shown,
+        filter_columns: w.filter.mirror().shown,
         cols: w.cols,
         det_cols: w.det_cols,
         selected: w.selected,
@@ -163,12 +163,12 @@ pub fn user_view(w: Ws) -> TabView {
         search_error: w.search.mirror().error,
         pending: w.search.mirror().pending,
         search_progress: w.search.mirror().progress,
-        passing: w.fh.passing,
-        paints: w.fh.paints,
-        columns: w.fh.columns,
+        passing: w.filter.mirror().passing,
+        paints: w.filter.mirror().paints,
+        columns: w.hl.mirror().columns,
         listed: w.fp.mirror().listed,
         highlights: None,
-        runs: ViewRuns { search: w.search.mirror().run, pass: w.fh.pass_run, paint: w.fh.paint_run, pass_seq: w.fh.pass_seq, list_seq: w.fp.mirror().seq },
+        runs: ViewRuns { search: w.search.mirror().run, pass: w.filter.mirror().pass_run, paint: w.filter.mirror().paint_run, pass_seq: w.filter.mirror().pass_seq, list_seq: w.fp.mirror().seq },
     }
 }
 
@@ -296,9 +296,7 @@ fn put_on_window(w: Ws, v: TabView) {
             copy(v.cols, u.cols);
             copy(v.det_cols, u.det_cols);
             copy(v.selected, u.selected);
-            w.fh.open.set(Vec::new());
-            w.fh.find.set(Vec::new());
-            w.fh.adding.set(false);
+            w.filter.reset_panel();
             crate::focus::tabs::put_tabs(w, v.focus_tabs.get_untracked(), v.focus_active.get_untracked());
             copy(v.found, u.found);
             copy(v.search_error, u.search_error);
@@ -425,7 +423,7 @@ pub fn column_gone(w: Ws, key: &str) -> bool {
         "time" => "timestamp",
         k => k,
     };
-    !fmt_fields(w).iter().any(|f| f == field) && !w.fh.columns.with(|c| c.iter().any(|c| c.key == key))
+    !fmt_fields(w).iter().any(|f| f == field) && !w.hl.columns().with(|c| c.iter().any(|c| c.key == key))
 }
 
 /// How many columns of the format (and SOURCE) are switched off.
