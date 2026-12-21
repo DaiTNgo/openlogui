@@ -28,17 +28,17 @@ pub fn reopen(w: Ws, r: Recent) {
 
 /// ⋯ on a Recent row: the picker shows it, to change before opening.
 pub fn change_first(w: Ws, r: Recent) {
-    let o = w.pk.opt;
-    o.adv.set(true);
+    let o = w.pk.opt();
+    o.set_adv(true);
     match &r.device {
         None => {
             let dir = r.paths.first().and_then(|p| p.parent()).map(picker::tilde).unwrap_or_else(|| "~/".into());
             nav(w, format!("{}/", dir.trim_end_matches('/')));
-            w.pk.ticked.set(r.paths.clone());
-            o.follow_local.set(r.verb == Verb::Follow);
+            w.pk.set_ticked(r.paths.clone());
+            o.set_follow_local(r.verb == Verb::Follow);
         }
         Some(d) => {
-            o.copy.set(r.verb == Verb::Copy);
+            o.set_copy(r.verb == Verb::Copy);
             match &r.glob {
                 Some(g) => {
                     nav(w, format!("{d}:{g}"));
@@ -56,16 +56,16 @@ pub fn change_first(w: Ws, r: Recent) {
 
 pub(crate) fn start_list(w: Ws) -> View {
     let Ws { recent, .. } = w;
-    let pk_field = w.pk.field;
-    let o = w.pk.opt;
+    let pk_field = w.pk.field();
+    let o = w.pk.opt();
     let mut v = view().py_1();
     // This computer's section: the Open / Follow switch (which "Browse this Mac…" obeys
     // too), the Terminal, "Follow a browser…" and the system's open dialog.
     let this_part = move || -> View {
-        let follow = o.follow_local.get();
+        let follow = o.follow_local().get();
         let switch = seg(vec![
-            ("Open as they are".into(), !follow, "pk-start-open".into(), Rc::new(move || o.follow_local.set(false)) as Rc<dyn Fn()>),
-            ("Follow as they grow".into(), follow, "pk-start-follow".into(), Rc::new(move || o.follow_local.set(true))),
+            ("Open as they are".into(), !follow, "pk-start-open".into(), Rc::new(move || o.set_follow_local(false)) as Rc<dyn Fn()>),
+            ("Follow as they grow".into(), follow, "pk-start-follow".into(), Rc::new(move || o.set_follow_local(true))),
         ]);
         view()
             .child(head(crate::kit::os_words::this_computer_here().into()))
@@ -117,17 +117,17 @@ pub(crate) fn start_list(w: Ws) -> View {
     // Devices: a press types `name:` to browse it; Quick Connect for a host that is not one.
     let devs = w.dev.list().get();
     v = v.child(head("Devices — pick one to browse it".into()));
-    let all = o.more_devs.get();
+    let all = o.more_devs().get();
     let n = devs.len();
     for d in devs.into_iter().take(if all { usize::MAX } else { 4 }) {
         let typed = format!("{}:", d.name);
         v = v.child(row(Lucide::Server, theme().hint(), d.name.clone(), d.full(), String::new()).test_id(&format!("pk-dev-{}", d.name)).on_press(move || nav(w, typed.clone())));
     }
     if !all && n > 4 {
-        v = v.child(row(Lucide::Server, theme().ghost(), format!("+{} more", n - 4), String::new(), String::new()).test_id("pk-dev-more").on_press(move || o.more_devs.set(true)));
+        v = v.child(row(Lucide::Server, theme().ghost(), format!("+{} more", n - 4), String::new(), String::new()).test_id("pk-dev-more").on_press(move || o.set_more_devs(true)));
     }
     v = v.child(row(Lucide::Plus, theme().hint(), "Quick Connect…".into(), "a server that is no Device yet".into(), crate::kit::key_label("mod+shift+o")).test_id("pk-quick").on_press(move || {
-        o.quick.set(true);
+        o.set_quick(true);
         pk_field.focus();
     }));
     v.child(this_part()).child(crate::live::android::part(w))

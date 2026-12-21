@@ -32,15 +32,15 @@ pub use quick::*;
 pub use start::*;
 
 pub fn picker_overlay(w: Ws) -> impl IntoElement {
-    let o = w.pk.opt;
-    let pk_open = w.pk.open;
+    let o = w.pk.opt();
+    let pk_open = w.pk.open();
     let close_picker = move || crate::files::picker::actions::close_picker(w);
     when(move || pk_open.get(), move || {
         // ⌘. shows or hides Options, in the field too.
         let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
         on_key_with("mod+.", always, move |_| {
-            o.adv.set(!o.adv.get_untracked());
-            o.pop.set(None);
+            o.set_adv(!o.adv().get_untracked());
+            o.set_pop(None);
         });
         // ⌘↑: up a folder, as the `..` row.
         on_key_with("mod+up", always, move |_| go_up(w));

@@ -36,7 +36,7 @@ fn quick_parts(q: &str) -> (String, String, u16, String) {
 /// saved Devices on its host, then how to sign in and through which Jump
 /// Server. A password or a new host key is asked here once it connects.
 pub(crate) fn quick_list(w: Ws, q: &str) -> View {
-    let o = w.pk.opt;
+    let o = w.pk.opt();
     let mut v = view().py_1().child(head("Quick Connect".into()));
     if !is_quick(w, q) {
         // The "Connect to" row keeps its place while the server is typed (ticket 20).
@@ -54,19 +54,19 @@ pub(crate) fn quick_list(w: Ws, q: &str) -> View {
         for d in w.dev.list().get().into_iter().filter(|d| d.host == host) {
             let n = d.name.clone();
             v = v.child(row(Lucide::Server, theme().hint(), d.full(), format!("saved as {}", d.name), String::new()).test_id(&format!("pk-mean-{n}")).on_press(move || {
-                o.quick.set(false);
+                o.set_quick(false);
                 nav(w, format!("{n}:"));
             }));
         }
     }
-    let sign = o.sign_in.get();
+    let sign = o.sign_in().get();
     let ways = [(SignIn::Agent, "ssh-agent", "pk-sign-agent"), (SignIn::Key, "Key file", "pk-sign-key"), (SignIn::Password, "Password", "pk-sign-password")];
-    let sign_seg = seg(ways.iter().map(|&(s, l, id)| (l.to_string(), sign == s, id.to_string(), Rc::new(move || o.sign_in.set(s)) as Rc<dyn Fn()>)).collect());
-    let jump = o.jump.get();
-    let mut jumps = vec![("Directly".to_string(), jump.is_none(), "pk-through-none".to_string(), Rc::new(move || o.jump.set(None)) as Rc<dyn Fn()>)];
+    let sign_seg = seg(ways.iter().map(|&(s, l, id)| (l.to_string(), sign == s, id.to_string(), Rc::new(move || o.set_sign_in(s)) as Rc<dyn Fn()>)).collect());
+    let jump = o.jump().get();
+    let mut jumps = vec![("Directly".to_string(), jump.is_none(), "pk-through-none".to_string(), Rc::new(move || o.set_jump(None)) as Rc<dyn Fn()>)];
     for d in w.dev.list().get().into_iter().filter(|d| d.kind == log_core::device::Kind::Ssh).take(4) {
         let n = d.name.clone();
-        jumps.push((format!("via {}", d.name), jump.as_deref() == Some(d.name.as_str()), format!("pk-through-{}", d.name), Rc::new(move || o.jump.set(Some(n.clone())))));
+        jumps.push((format!("via {}", d.name), jump.as_deref() == Some(d.name.as_str()), format!("pk-through-{}", d.name), Rc::new(move || o.set_jump(Some(n.clone())))));
     }
     v.child(
         view()
@@ -82,28 +82,28 @@ pub(crate) fn quick_list(w: Ws, q: &str) -> View {
 /// Saves the server as a Device and lists it here, in the picker: its
 /// files are ticked and followed like any Device's; Back returns.
 pub(crate) fn quick_go(w: Ws, typed: &str) {
-    let (s, j) = (w.pk.opt.sign_in.get_untracked(), w.pk.opt.jump.get_untracked());
+    let (s, j) = (w.pk.opt().sign_in().get_untracked(), w.pk.opt().jump().get_untracked());
     match crate::devices::quick_save(w, typed, s, j) {
         Ok((name, path)) => {
             // In place of what was typed (it names a Device now): Back goes to before it.
-            w.pk.opt.pop.set(None);
-            w.pk.opt.quick.set(false);
-            w.pk.q.set(format!("{name}:{}", path.unwrap_or_default()));
-            w.pk.field.focus();
+            w.pk.opt().set_pop(None);
+            w.pk.opt().set_quick(false);
+            w.pk.set_q(format!("{name}:{}", path.unwrap_or_default()));
+            w.pk.field().focus();
         }
         Err(e) => w.say(e),
     }
 }
 
 pub(crate) fn quick_foot(w: Ws) -> View {
-    let o = w.pk.opt;
-    let q = w.pk.q.get();
+    let o = w.pk.opt();
+    let q = w.pk.q().get();
     if !is_quick(w, &q) {
         return foot(sentence(Vec::new()), vec![go_button("Connect", "pk-connect", false, || {})]);
     }
     let (who, _, _, path) = quick_parts(&q);
-    let sign = o.sign_in.get();
-    let jump = o.jump.get();
+    let sign = o.sign_in().get();
+    let jump = o.jump().get();
     let auth_text = match sign {
         SignIn::Agent => "ssh-agent",
         SignIn::Key => "a key file",
@@ -111,14 +111,14 @@ pub(crate) fn quick_foot(w: Ws) -> View {
     };
     let jump_text = jump.as_ref().map(|j| format!("through {j}")).unwrap_or_else(|| "directly".into());
     let auth = vec![
-        opt("ssh-agent", "the keys the agent holds", sign == SignIn::Agent, "pk-auth-agent", move || o.sign_in.set(SignIn::Agent)),
-        opt("a key file", "~/.ssh/id_ed25519, or set it in Settings", sign == SignIn::Key, "pk-auth-key", move || o.sign_in.set(SignIn::Key)),
-        opt("a password", "asked when it connects", sign == SignIn::Password, "pk-auth-password", move || o.sign_in.set(SignIn::Password)),
+        opt("ssh-agent", "the keys the agent holds", sign == SignIn::Agent, "pk-auth-agent", move || o.set_sign_in(SignIn::Agent)),
+        opt("a key file", "~/.ssh/id_ed25519, or set it in Settings", sign == SignIn::Key, "pk-auth-key", move || o.set_sign_in(SignIn::Key)),
+        opt("a password", "asked when it connects", sign == SignIn::Password, "pk-auth-password", move || o.set_sign_in(SignIn::Password)),
     ];
-    let mut jumps = vec![opt("directly", "no Jump Server", jump.is_none(), "pk-jump-none", move || o.jump.set(None))];
+    let mut jumps = vec![opt("directly", "no Jump Server", jump.is_none(), "pk-jump-none", move || o.set_jump(None))];
     for d in w.dev.list().get().into_iter().filter(|d| d.kind == log_core::device::Kind::Ssh) {
         let n = d.name.clone();
-        jumps.push(opt(format!("through {}", d.name), "Jump Server", jump.as_deref() == Some(d.name.as_str()), format!("pk-jump-{}", d.name), move || o.jump.set(Some(n.clone()))));
+        jumps.push(opt(format!("through {}", d.name), "Jump Server", jump.as_deref() == Some(d.name.as_str()), format!("pk-jump-{}", d.name), move || o.set_jump(Some(n.clone()))));
     }
     let parts = vec![word("Sign in to"), view().child(mono(who).text_xs().text_color(theme().foreground)), word("with"), tok(w, auth_text, "auth", "pk-auth", "pk-auth-menu", auth), word(","), tok(w, jump_text, "jump", "pk-jump", "pk-jump-menu", jumps), word(", then list"), view().child(mono(path).text_xs().text_color(theme().foreground))];
     foot(sentence(parts), vec![go_button("Connect", "pk-connect", true, move || quick_go(w, &q))])

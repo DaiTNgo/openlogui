@@ -43,15 +43,15 @@ fn up_name(up: &str) -> String {
 /// The `..` row on top of a folder's list: up to the folder holding it,
 /// named on the right. None at `~/` or `/`, or when no folder is listed.
 pub fn up_row(w: Ws) -> Option<View> {
-    let up = untracked(|| up_of(w, &w.pk.q.get_untracked()))?;
+    let up = untracked(|| up_of(w, &w.pk.q().get_untracked()))?;
     Some(row(Lucide::ArrowUp, theme().faint(), "..".into(), String::new(), up_name(&up)).label("Up to the folder holding this one").test_id("pk-up").on_press(move || go_up(w)))
 }
 
 /// Up (⌘↑, the `..` row): to the folder holding the one listed. Back comes here again.
 pub fn go_up(w: Ws) {
-    let q = w.pk.q.get_untracked();
+    let q = w.pk.q().get_untracked();
     if let Some(up) = untracked(|| up_of(w, &q)) {
         nav(w, up);
-        w.pk.field.focus();
+        w.pk.field().focus();
     }
 }

@@ -8,7 +8,7 @@ use super::*;
 
 pub fn pk_go(w: Ws) {
     // A Device typed: Follow (or Copy whole).
-    if !w.pk.q.get().trim().is_empty() && !pk_local(w) {
+    if !w.pk.q().get().trim().is_empty() && !pk_local(w) {
         crate::live::picker::go(w);
         return;
     }
@@ -20,7 +20,7 @@ pub fn pk_go(w: Ws) {
 /// (into the Live Log Space picked, or a new one), Open opens them as they are.
 pub fn browse_mac(w: Ws) {
     let Ws { root, .. } = w;
-    let follow = w.pk.opt.follow_local.get_untracked();
+    let follow = w.pk.opt().follow_local().get_untracked();
     let into = follow_dest(w).filter(|_| follow);
     let close_picker = move || close_picker(w);
     close_picker();

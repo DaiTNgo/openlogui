@@ -25,14 +25,14 @@ fn into_ok(w: Ws, id: u64, follow: bool) -> bool {
 
 /// Where files of this Mac go: the open Log Space picked, if it can take them.
 pub fn local_into(w: Ws) -> Option<u64> {
-    let follow = w.pk.opt.follow_local.get();
-    w.pk.into.get().filter(|id| into_ok(w, *id, follow))
+    let follow = w.pk.opt().follow_local().get();
+    w.pk.into().get().filter(|id| into_ok(w, *id, follow))
 }
 
 /// Where files followed on this Mac go: the open Live Log Space picked, if it
 /// can take them (whatever the Open / Follow switch says now).
 pub(crate) fn follow_dest(w: Ws) -> Option<u64> {
-    w.pk.into.get_untracked().filter(|id| into_ok(w, *id, true))
+    w.pk.into().get_untracked().filter(|id| into_ok(w, *id, true))
 }
 
 /// Follows `paths` of this Mac, files that are not there yet included (the
@@ -94,7 +94,7 @@ pub(crate) struct IntoNow {
 pub(crate) fn into_now(w: Ws) -> IntoNow {
     let id = computed(move || local_into(w));
     let rows = computed(move || {
-        let follow = w.pk.opt.follow_local.get();
+        let follow = w.pk.opt().follow_local().get();
         let spaces: Vec<(u64, String, SpaceKind, usize)> = w.spaces.with(|v| v.iter().map(|e| (e.id, e.name.clone(), e.kind, e.names.len())).collect());
         spaces
             .into_iter()
@@ -122,7 +122,7 @@ pub(crate) fn into_now(w: Ws) -> IntoNow {
 /// Archives, when following: what is inside one cannot grow).
 pub fn local_targets(w: Ws) -> Vec<PathBuf> {
     let mut t = crate::files::picker::actions::pk_targets(w);
-    if w.pk.opt.follow_local.get() {
+    if w.pk.opt().follow_local().get() {
         t.retain(|p| !is_archive_name(&p.to_string_lossy()));
     }
     t
@@ -132,8 +132,8 @@ pub fn local_targets(w: Ws) -> Vec<PathBuf> {
 /// (by their own file name).
 pub fn local_named(w: Ws) -> Vec<PathBuf> {
     let mut v = local_targets(w);
-    if !w.pk.opt.follow_local.get() {
-        v.extend(w.pk.opt.entries.get().into_iter().map(|(_, e)| PathBuf::from(e.rsplit('/').next().unwrap_or(&e))));
+    if !w.pk.opt().follow_local().get() {
+        v.extend(w.pk.opt().entries().get().into_iter().map(|(_, e)| PathBuf::from(e.rsplit('/').next().unwrap_or(&e))));
     }
     v
 }
@@ -142,10 +142,10 @@ pub fn local_named(w: Ws) -> Vec<PathBuf> {
 /// opened is one Archive (or entries ticked from one), else as `space_name`.
 pub(crate) fn suggested_base(w: Ws, paths: &[PathBuf]) -> String {
     let local = local_targets(w);
-    let entries = w.pk.opt.entries.get();
+    let entries = w.pk.opt().entries().get();
     let from_one = |a: &PathBuf| entries.iter().all(|(x, _)| x == a);
     match (local.as_slice(), entries.first()) {
-        ([], Some((a, _))) if !w.pk.opt.follow_local.get() && from_one(a) => log_core::files::archives::space_name(a),
+        ([], Some((a, _))) if !w.pk.opt().follow_local().get() && from_one(a) => log_core::files::archives::space_name(a),
         ([one], None) if log_core::files::archives::kind(one).is_some() => log_core::files::archives::space_name(one),
         _ => space_name(paths),
     }
