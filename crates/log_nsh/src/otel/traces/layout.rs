@@ -56,7 +56,7 @@ pub const MIN_BAR: f32 = 0.002;
 /// How many colors services take turns at.
 pub const SERVICE_COLORS: usize = 7;
 
-pub use crate::otel::{ListFilter, ListView, SortBy};
+pub(crate) use crate::otel::{ListFilter, SortBy};
 
 /// The traces the list shows, filtered and in order, the way the model's
 /// Assembler thread orders them (`otel::trace_order`). Ties keep the older first.

@@ -41,10 +41,12 @@ mod model;
 mod snapshot;
 mod assembler;
 
-pub use reader::*;
-pub use model::*;
-pub use snapshot::*;
-pub use assembler::*;
+pub(crate) use reader::{file_plugin, has_telemetry, mapping_format, note_read};
+use reader::{Way, read_line, run, src};
+pub(crate) use model::{Model, Phase, Progress};
+use model::{FileRead, Shared};
+pub(crate) use snapshot::{ListFilter, ListView, Snapshot, SortBy, trace_cmp, trace_order};
+use assembler::{QUEUE, ToAsm, assemble};
 
 use crate::spaces::timeline::Space;
 use log_core::telemetry::Src;

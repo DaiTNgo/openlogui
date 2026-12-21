@@ -53,18 +53,17 @@ pub use watch::{Reason, WATCH_FULL, WATCH_MAX, can_watch, has_command, is_watche
 pub use new_lines::has_new_lines;
 
 use crate::command::ctx::Ctx;
-use log_core::device::{self, Follow};
-use crate::kit::os_words::{LOCAL_DEVICE, shown_device_here, shown_source_here};
+use log_core::device::Follow;
+use crate::kit::os_words::LOCAL_DEVICE;
 use crate::spaces::entry::{SourceSpec, SpaceEntry, SpaceKind, ViewState};
-use crate::ws::*;
 use held::{Limits, LiveFile, LiveSpace, Prepared, Top};
 pub use held::{BROWSER_KEY, TERMINAL_KEY, key_of_path};
 use log_core::row_order::RowOrder;
 use nsh_core::prelude::*;
-use serde_json::{Value, json};
+use serde_json::json;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// How often the sources are read.
@@ -85,8 +84,7 @@ pub(crate) mod cmds;
 
 pub use state::{FileInfo, Info, Live, limits, shown, devices_of, follows_on, follow_into, device_states_of, lost_devices, followed_files_on, is_live, waits_to_reconnect, can_reconnect, SidebarInfo, sidebar, spaces};
 pub(crate) use state::{stops, apply_scope, drop_outside, scope_counts, device_of_row};
-use crate::devices::sign_in_ask::{SignIn, SignInOwner};
-use state::{Shared, lock, SPACES, BUSY, STOPS, SLEEPING_MARKS, SYNC_TICKS, shared, with_space, sign_ins, read_space};
+use state::{lock, SPACES, BUSY, shared, with_space, sign_ins, read_space};
 pub use follow::{follow, follow_since, follow_local};
 pub(crate) use follow::{follow_with};
 use follow::follow_open;

@@ -46,7 +46,6 @@ use crate::otel::traces::Visible;
 use crate::otel::traces::fold_key;
 use crate::otel::traces::parent_row;
 use log_core::telemetry::assemble::TraceTree;
-use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
 

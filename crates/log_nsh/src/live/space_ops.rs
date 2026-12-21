@@ -17,7 +17,6 @@ use crate::spaces::actions::{Item, Target};
 use crate::spaces::entry::{SpaceEntry, SpaceKind};
 use crate::ws::Ws;
 use nsh_core::element::desktop::MenuItem;
-use nsh_core::prelude::*;
 use log_core::row_order::{RotationNumbering, RowOrder};
 use std::rc::Rc;
 
@@ -236,5 +235,4 @@ pub fn rename(w: Ws, t: Target, new: String) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
 }

@@ -25,16 +25,16 @@ mod waterfall;
 mod detail;
 mod keys;
 
-pub use layout::*;
+pub(crate) use layout::{Bar, CHOOSE_READER, FOLD_ABOVE, Fitted, FoldKey, Folds, LANE_MIN, LIST_FULL, LIST_MIN, LinkGuard, ListFilter, MIN_BAR, NAME_MIN, NO_TELEMETRY, SERVICE_COLORS, SortBy, Split, TELEMETRY_READER, WATERFALL_MIN, Widths, at, bar, diag_text, drag_range, dragged, duration_text, empty_text, fit, fold_key, log_dots, no_telemetry_text, node_hint, parent_row, root_label, rows_in_sight, scale_steps, service_color, share_of_trace, time_text, visible_traces};
 
 
 pub use body::body;
 pub use widths::load_widths;
 pub use detail::{edit_reader, say_no_telemetry};
-use state::*;
-use widths::*;
-use link::*;
-use list::*;
-use waterfall::*;
-use detail::*;
-use keys::*;
+use state::{ByPtr, INDENT, POLL, Pane, Tab, Visible, progress_none};
+use widths::{Drag, guide, splitter};
+use link::{go_to_line, link_from_main_view, nudge, poll, unfold_to};
+use list::{head, trace_list};
+use waterfall::waterfall;
+use detail::{detail, diagnostics_list, empty_state};
+use keys::keys;

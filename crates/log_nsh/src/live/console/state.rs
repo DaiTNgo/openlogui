@@ -1,7 +1,6 @@
 //! The console's own memory: its lines, what is typed, the question asked, the prompt's folders.
 
 use crate::terminal::Kind;
-use crate::kit::*;
 use nsh_core::prelude::*;
 use std::collections::HashMap;
 use std::time::Duration;

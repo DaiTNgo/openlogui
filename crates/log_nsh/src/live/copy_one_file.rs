@@ -24,7 +24,7 @@ use crate::command::Command;
 use crate::spaces::entry::{SpaceEntry, SpaceKind};
 use crate::spaces::timeline::Space;
 use crate::ws::*;
-use log_core::source_map::{SourceMap, companion_path, load_for, read_sources, write_sources};
+use log_core::source_map::{companion_path, load_for, read_sources, write_sources};
 use log_core::row_set::RowSet;
 use log_core::scope::Scope;
 use nsh_core::prelude::*;

@@ -5,7 +5,7 @@
 //! it when it keeps less (the lines held stay until "Drop them now").
 
 use crate::spaces::entry::SpaceKind;
-use crate::ws::{Undo, Ws};
+use crate::ws::Ws;
 use log_core::scope::{Scope, SourceKind};
 
 /// The hint under the Filter header.

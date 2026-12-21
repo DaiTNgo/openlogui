@@ -25,7 +25,6 @@
 //! drop what the browser sends again (`BrowserConsoleSource::with_previous`);
 //! what a Log Space held goes with it, as for a Remote Command.
 
-use crate::spaces::{is_quiet};
 use super::held::{LiveFile, LiveSpace};
 use super::{SPACES, closed_live, is_live, keep_sources, limits, lock, read_space, sign_ins, start, tick_space};
 use log_core::device::browser_url::{host_path, pattern_text};

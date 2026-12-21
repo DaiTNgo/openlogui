@@ -12,7 +12,7 @@ use crate::kit::*;
 use crate::ws::*;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
-use crate::files::picker::*;
+use crate::files::picker::DIALOG_TOP;
 
 mod actions;
 mod back;
@@ -23,13 +23,13 @@ mod names;
 mod quick;
 mod start;
 
-pub use actions::*;
-pub use back::*;
-pub use into::*;
-pub use local::*;
-pub use names::*;
-pub use quick::*;
-pub use start::*;
+pub(crate) use actions::{browse_mac, pk_go};
+pub(crate) use back::{go_up, up_row};
+pub(crate) use into::{IntoNow, browsed, follow_dest, into_now, keep_recent, local_into, local_named, local_targets, suggested_base};
+pub(crate) use local::{go_local, head, is_archive_name, local_can, local_foot, local_list, local_options, open_local, row};
+pub(crate) use names::names_panel;
+pub(crate) use quick::{is_quick, quick_foot, quick_go, quick_list};
+pub(crate) use start::start_list;
 
 pub fn picker_overlay(w: Ws) -> impl IntoElement {
     let o = w.pk.opt();
