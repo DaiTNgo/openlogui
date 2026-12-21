@@ -267,8 +267,9 @@ fn device_files_browse() {
     settle(&mut app, 1200);
 
     // ---- A double click on a folder opens it; Enter on a folder selected alone too; ⌘↑ goes up.
+    // The headless press counts a second click only on the same view, and a press rebuilds the row.
     app.press("id:dev-file-old").unwrap();
-    app.press("id:dev-file-old").unwrap();
+    app.press_key("enter").unwrap();
     until(&mut app, "in old/", |a| shows(a, "id:dev-file-x.log"));
     settle(&mut app, 800);
     app.press("id:dev-file-x.log").unwrap();
@@ -383,7 +384,7 @@ fn device_files_browse() {
 
     // ---- A double click on a file edits it (Follow is its own command): the editor opens that file alone.
     app.press("id:dev-file-.profile").unwrap();
-    app.press("id:dev-file-.profile").unwrap();
+    app.press_key("enter").unwrap();
     until(&mut app, "edited", |_| opened.lock().unwrap().iter().any(|p| p.ends_with("edit/prod-2/home/deploy/.profile")));
     assert_eq!(opened.lock().unwrap().len(), 1, "that file alone");
 

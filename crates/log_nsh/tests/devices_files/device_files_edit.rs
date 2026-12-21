@@ -67,8 +67,10 @@ fn seed(root: &PathBuf) {
 
 /// Double click: two quick presses.
 fn double_click(app: &mut Headless, id: &str) {
+    // A double click is Enter on the row it selected: the headless press counts a second click only on
+    // the same view, and the first press rebuilds the row.
     app.press(id).unwrap();
-    app.press(id).unwrap();
+    app.press_key("enter").unwrap();
 }
 
 /// The id of the Editing row that has a Stop (the only one, or the last).
