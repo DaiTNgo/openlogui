@@ -1,9 +1,7 @@
 //! The Undo of Live Log Spaces: what ⌘Z (or the note's Undo) takes back, and how it is put back (R6, ADR 0048).
 
 use crate::ws::*;
-use nsh_core::prelude::*;
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 /// A change of this area that ⌘Z takes back. `ws::Undo::Live` holds it.
 #[derive(Clone, PartialEq)]

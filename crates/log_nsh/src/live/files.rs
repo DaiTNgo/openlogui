@@ -1,6 +1,26 @@
 //! Files of a Live Log Space: format change, remove, Clear, Load more, retry, download, save output.
 
-use super::*;
+use crate::kit::os_words::shown_device_here;
+use crate::live::held;
+use crate::spaces::entry::SourceSpec;
+use log_core::device::Follow;
+use log_core::device;
+use super::controls::control;
+use super::controls::control_shown;
+use super::controls::on_shown;
+use super::format_clock::keep_source_formats;
+use super::held::LiveFile;
+use super::lifecycle::is_source_of;
+use super::lifecycle::own_format;
+use super::pump::tick_space;
+use super::state::SPACES;
+use super::state::device_states_of;
+use super::state::limits;
+use super::state::read_space;
+use super::state::shown;
+use super::state::with_space;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 /// The id of the Log Format the Live Log Space `id` reads with now (the
 /// outer None: it is not live; the inner: Auto-detect).

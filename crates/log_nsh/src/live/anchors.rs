@@ -1,6 +1,7 @@
 //! Bookmarks anchored to rows across a build.
 
-use super::*;
+use super::held::LiveSpace;
+use crate::ws::*;
 
 /// A Bookmark of a Live Log Space taken out of the rows of a build: its
 /// File View (by the file's place now; None for the Log Space), each line

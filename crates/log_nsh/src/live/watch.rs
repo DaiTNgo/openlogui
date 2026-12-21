@@ -18,7 +18,6 @@
 //! lines whose LEVEL is ERROR or above (`held::LiveFile::errors`); a tab's
 //! [`new_errors`] are those since it last showed.
 
-use crate::spaces::{quietly};
 use crate::spaces::entry::{SourceSpec, SpaceKind, TabRef};
 use crate::ws::*;
 use nsh_core::prelude::*;

@@ -1,6 +1,13 @@
 //! Controls on the shown Live Log Space: Pause and Resume.
 
-use super::*;
+use super::held::LiveSpace;
+use super::pump::show_info;
+use super::pump::tick_space;
+use super::state::lock;
+use super::state::shared;
+use super::state::shown;
+use super::state::with_space;
+use crate::ws::*;
 
 /// Runs `f` on the Live Log Space shown, then shows what changed at once.
 pub(super) fn on_shown(w: Ws, f: impl FnOnce(&mut LiveSpace)) -> bool {

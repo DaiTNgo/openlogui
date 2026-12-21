@@ -3,13 +3,10 @@
 use nsh_icon_lucide::Lucide;
 use crate::commands::engine::{needs_value, spec_on};
 use crate::commands::model::{Source, TermCmd, set_name};
-use log_core::device::Device;
 use crate::kit::*;
 use crate::kit::tokens::Palette;
-use crate::commands::all;
 use crate::terminal::{Kind, ansi_text, prompt_name};
 use nsh_base::theme;
-use crate::command::Command;
 use crate::kit::key_label;
 use crate::ws::Ws;
 use nsh_core::element::desktop::{MenuItem, popup_menu_at};
@@ -20,7 +17,7 @@ use crate::kit::tokens::AppTheme;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
-use super::{Caused, Line, arrow, asks, builtin, cancelled, cancelled_which, caused, chose_device, comp_list, complete, confirmed, device_name, focus, listed, needs, not_here, offline, prompt_text, prompt_tip, run_line, server, shell_listed, show_caused, stop, submit};
+use super::{Line, arrow, asks, builtin, cancelled, cancelled_which, chose_device, comp_list, complete, confirmed, device_name, focus, listed, not_here, prompt_text, prompt_tip, run_line, server, shell_listed, show_caused, stop, submit};
 
 /// The prompt row under the console: one of a kind (the field and its inset).
 const PROMPT_H: f32 = crate::terminal::input::PROMPT_H;

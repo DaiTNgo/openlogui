@@ -1,7 +1,40 @@
 //! The pump: the tick, taking in a build, keeping the place, the sign-in.
 
 use crate::spaces::{CONTENTS_LABELS, RULER_BUCKETS, SharedSpace};
-use super::*;
+use crate::devices::sign_in_ask::SignIn;
+use crate::devices::sign_in_ask::SignInOwner;
+use crate::kit::os_words::shown_source_here;
+use crate::live::browser;
+use crate::live::call;
+use crate::live::new_lines;
+use crate::live::picker;
+use crate::live::sources;
+use crate::live::terminal;
+use crate::spaces::entry::SpaceKind;
+use log_core::device::Follow;
+use std::sync::Arc;
+use std::time::Instant;
+use super::TICK;
+use super::anchors::anchor_bookmarks;
+use super::anchors::follow_bookmarks;
+use super::held::LiveSpace;
+use super::held::Prepared;
+use super::lifecycle::is_asleep;
+use super::lifecycle::stop;
+use super::state::BUSY;
+use super::state::FileInfo;
+use super::state::Info;
+use super::state::SLEEPING_MARKS;
+use super::state::SPACES;
+use super::state::SYNC_TICKS;
+use super::state::Shared;
+use super::state::lock;
+use super::state::read_space;
+use super::state::shared;
+use super::state::sign_ins;
+use super::watch::reads_now;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 /// Starts the pump (once per window).
 pub(super) fn start(w: Ws) {

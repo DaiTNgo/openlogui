@@ -1,6 +1,15 @@
 //! Held: where the text of a Live file's lines is kept.
 
-use super::*;
+use log_core::index::BytesSource;
+use log_core::index::ChainSource;
+use log_core::index::DiskSource;
+use log_core::index::HandleBudget;
+use log_core::index::source::ByteSource as Bytes;
+use log_core::remote::cache::Checkpoint;
+use log_core::remote::cache::RemoteCache;
+use std::sync::Arc;
+use super::file::joined;
+use super::file::memchr_nl;
 
 /// Where the text of a Live file's lines is kept (live-remote-cache
 /// decision 2): every change to it goes through here.

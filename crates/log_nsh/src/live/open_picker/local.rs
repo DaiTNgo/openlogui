@@ -2,7 +2,7 @@
 
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
-use nsh_base::{theme, menu};
+use nsh_base::theme;
 use crate::files::paths as picker;
 use crate::files::paths::{Recent, Verb};
 use log_core::files::names::{numbered, space_name};
@@ -11,7 +11,15 @@ use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::path::PathBuf;
 use std::rc::Rc;
-use super::*;
+use crate::live::open_picker::IntoNow;
+use crate::live::open_picker::into_now;
+use crate::live::open_picker::keep_recent;
+use crate::live::open_picker::local_into;
+use crate::live::open_picker::local_named;
+use crate::live::open_picker::local_targets;
+use crate::live::open_picker::names_panel;
+use crate::live::open_picker::up_row;
+use crate::files::picker::*;
 
 // ----- this Mac ---------------------------------------------------------------
 

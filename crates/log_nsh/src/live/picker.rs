@@ -5,7 +5,6 @@
 //! verb is Follow: the files open in a new Live Log Space, or in one already
 //! open ("Follow other files…" opens the picker on `prod-2:` into its space).
 
-use crate::spaces::{is_quiet, quietly};
 use nsh_icon_lucide::Lucide;
 use log_core::device::{self, Device, FileEntry, Follow};
 use crate::devices::Conn;

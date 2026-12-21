@@ -3,12 +3,14 @@
 use nsh_icon_lucide::Lucide;
 use log_core::device::SignIn;
 use crate::kit::*;
-use nsh_base::{theme, menu};
+use nsh_base::theme;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::rc::Rc;
-use super::*;
+use crate::live::open_picker::head;
+use crate::live::open_picker::row;
+use crate::files::picker::*;
 
 /// `user@host[:port][:/path]` whose host is not a Device: Quick Connect.
 pub fn is_quick(w: Ws, q: &str) -> bool {

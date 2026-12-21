@@ -1,6 +1,27 @@
 //! Held: every file of one Live Log Space, the plan of a build and the build itself.
 
-use super::*;
+use crate::spaces::timeline::Space;
+use crate::spaces::timeline::SpaceFile;
+use log_core::device::Follow;
+use log_core::index::view_rows::ViewRows;
+use log_core::index::view_rows::pack;
+use log_core::live::SourceCommand;
+use log_core::live::SourceEvent;
+use log_core::live::SourceHandle;
+use log_core::live::SourceStatus;
+use log_core::row_order::RowOrder;
+use log_core::scope::ScopeTest;
+use log_core::scope::SourceKind;
+use std::collections::BTreeMap;
+use std::collections::VecDeque;
+use std::path::PathBuf;
+use std::sync::Arc;
+use super::file::ClearedText;
+use super::file::LiveFile;
+use super::file::Note;
+use super::limits::Limits;
+use super::limits::now;
+use super::text::Change;
 
 /// Every file of one Live Log Space, and the space last built from them.
 pub struct LiveSpace {

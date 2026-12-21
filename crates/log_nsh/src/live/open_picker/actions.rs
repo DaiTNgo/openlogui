@@ -1,10 +1,11 @@
 //! The Open picker's actions that reach the Device part and the Log Spaces (⌘O).
 
-use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::files::picker::actions::{close_picker, pk_local};
-use super::*;
+use crate::live::open_picker::browsed;
+use crate::live::open_picker::follow_dest;
+use crate::live::open_picker::go_local;
 
 pub fn pk_go(w: Ws) {
     // A Device typed: Follow (or Copy whole).

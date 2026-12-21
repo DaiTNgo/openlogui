@@ -1,7 +1,34 @@
 //! Life of a Live Log Space: keeping its sources, reopening, stopping, letting go, sleeping and waking.
 
-use crate::spaces::{is_quiet};
-use super::*;
+use crate::live::browser;
+use crate::live::call;
+use crate::live::held;
+use crate::live::new_lines;
+use crate::live::picker;
+use crate::live::terminal;
+use crate::live::watch;
+use crate::spaces::entry::SourceSpec;
+use crate::spaces::entry::SpaceEntry;
+use crate::spaces::entry::SpaceKind;
+use crate::spaces::entry::ViewState;
+use log_core::device::Follow;
+use log_core::device;
+use std::sync::Arc;
+use super::anchors::anchor_bookmarks;
+use super::anchors::follow_bookmarks;
+use super::cache::remove_space_caches;
+use super::follow::follow_with;
+use super::pump::start;
+use super::pump::tick_space;
+use super::state::SLEEPING_MARKS;
+use super::state::SPACES;
+use super::state::STOPS;
+use super::state::limits;
+use super::state::lock;
+use super::state::read_space;
+use super::state::shared;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 /// A Live Log Space no tab reads now: Follow into it follows again under its id.
 pub(super) fn closed_live(w: Ws, id: u64) -> bool {

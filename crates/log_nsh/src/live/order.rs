@@ -1,6 +1,12 @@
 //! Row Order of a Live Log Space, and rebuilding it.
 
-use super::*;
+use log_core::row_order::RowOrder;
+use std::collections::BTreeMap;
+use super::pump::rows_now;
+use super::pump::tick_space;
+use super::state::with_space;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 /// The Row Order the Live Log Space `id` opens with: the one kept with it
 /// (`SpaceEntry::row_order`), else Received. A new space may be given another

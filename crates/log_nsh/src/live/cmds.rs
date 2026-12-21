@@ -1,6 +1,29 @@
 //! Commands of Live: register, and what they do.
 
-use super::*;
+use crate::command::ctx::Ctx;
+use crate::kit::os_words::LOCAL_DEVICE;
+use crate::live::held;
+use crate::live::watch;
+use log_core::device::Follow;
+use serde_json::Value;
+use serde_json::json;
+use super::controls::control;
+use super::controls::is_paused;
+use super::controls::toggle_pause;
+use super::files::clear;
+use super::files::load_more;
+use super::follow::follow;
+use super::install::follow_end;
+use super::pump::tick_space;
+use super::state::devices_of;
+use super::state::limits;
+use super::state::with_space;
+use super::watch::WATCH_FULL;
+use super::watch::set_watch;
+use super::watch::tab_name;
+use super::watch::watch_full;
+use crate::ws::*;
+
 use crate::command::args::{Arg, ArgKind};
 
 /// The Live commands of the Command Palette (Pause/Resume, Clear, Load more,

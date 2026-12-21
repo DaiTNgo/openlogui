@@ -9,7 +9,12 @@ use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::rc::Rc;
-use super::*;
+use crate::live::open_picker::browse_mac;
+use crate::live::open_picker::head;
+use crate::live::open_picker::is_archive_name;
+use crate::live::open_picker::keep_recent;
+use crate::live::open_picker::row;
+use crate::files::picker::*;
 
 // ----- the start: Recent, Devices, this Mac --------------------------------------
 

@@ -10,7 +10,11 @@ use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::path::PathBuf;
 use std::rc::Rc;
-use super::*;
+use crate::live::open_picker::IntoNow;
+use crate::live::open_picker::local_into;
+use crate::live::open_picker::local_named;
+use crate::live::open_picker::suggested_base;
+use crate::files::picker::*;
 
 impl PkNames {
     /// The Log Space's field (None when the files go into an open space),

@@ -4,12 +4,24 @@ use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use nsh_base::theme;
 use crate::files::paths as picker;
-use crate::files::paths::Recent;
 use crate::ws::*;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use super::*;
+use crate::live::open_picker::into_now;
+use crate::live::open_picker::is_quick;
+use crate::live::open_picker::local_can;
+use crate::live::open_picker::local_foot;
+use crate::live::open_picker::local_list;
+use crate::live::open_picker::local_options;
+use crate::live::open_picker::local_targets;
+use crate::live::open_picker::pk_go;
+use crate::live::open_picker::quick_foot;
+use crate::live::open_picker::quick_go;
+use crate::live::open_picker::quick_list;
+use crate::live::open_picker::start_list;
+use crate::files::picker::*;
+
 use crate::files::picker::parts::FIELD_BAR_H;
 
 // ----- the picker ------------------------------------------------------------------

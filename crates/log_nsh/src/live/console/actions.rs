@@ -12,7 +12,6 @@ use crate::command::ctx::Ctx;
 use crate::ws::{Ws};
 use std::collections::HashMap;
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 use std::rc::Rc;
 use std::time::Duration;
 use super::{Caused, Line, SETTLE, focus, not_here, show};

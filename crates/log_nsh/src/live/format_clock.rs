@@ -1,6 +1,11 @@
 //! Log Format, Clock Offset and raw time of a Live Log Space.
 
-use super::*;
+use std::collections::BTreeMap;
+use super::order::keep_clock;
+use super::pump::tick_space;
+use super::state::read_space;
+use super::state::with_space;
+use crate::ws::*;
 
 /// Clear: the lines received so far leave the view; the files are unchanged.
 /// Rename… on a Live Log Space or one of its files: the space is built

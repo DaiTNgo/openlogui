@@ -1,6 +1,19 @@
 //! Installing Live into the window: viewed rows, Follow, the sign-in owner, marks.
 
-use super::*;
+use crate::devices::sign_in_ask::SignIn;
+use crate::devices::sign_in_ask::SignInOwner;
+use crate::live::android;
+use crate::live::edit;
+use crate::live::lifecycle;
+use crate::live::new_lines;
+use crate::live::picker;
+use crate::live::terminal_panel;
+use crate::live::watch;
+use super::cmds::register;
+use super::state::read_space;
+use super::state::spaces;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 /// The view moved: Follow is on while its newest row shows; back there, the count of new rows goes.
 pub fn viewed(w: Ws, rows: Option<(usize, usize)>) {

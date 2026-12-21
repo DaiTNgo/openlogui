@@ -1,6 +1,8 @@
 //! Held: the limits, keys and small helpers of a Live Log Space.
 
-use super::*;
+use log_core::live::source::EarlierFile;
+use std::time::Duration;
+use std::time::Instant;
 
 /// The key every Logcat's Log Format is kept by: the built-in "logcat"
 /// format's glob (`logcat*`) picks it on its own.

@@ -7,9 +7,8 @@ use crate::spaces::entry::SpaceKind;
 use log_core::files::names::{numbered, space_name};
 use crate::ws::*;
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 use std::path::PathBuf;
-use super::*;
+use crate::live::open_picker::is_archive_name;
 
 /// Whether the Log Space `id` can take files of this Mac opened the way the
 /// picker says: a Static one for Open, any Live one for Follow (a Live Log

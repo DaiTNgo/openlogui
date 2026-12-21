@@ -1,7 +1,29 @@
 //! Following: opening the sources of a Live Log Space and putting it in a tab.
 
-use crate::spaces::{is_quiet};
-use super::*;
+use crate::kit::os_words::LOCAL_DEVICE;
+use crate::kit::os_words::shown_device_here;
+use crate::live::terminal;
+use log_core::device::Follow;
+use log_core::device;
+use std::sync::Arc;
+use std::sync::Mutex;
+use super::cache::cached;
+use super::held::LiveFile;
+use super::held::LiveSpace;
+use super::lifecycle::closed_live;
+use super::lifecycle::command_name;
+use super::lifecycle::keep_sources;
+use super::lifecycle::own_format;
+use super::lifecycle::source_of;
+use super::order::kept_file_order;
+use super::order::kept_row_order;
+use super::pump::start;
+use super::pump::tick_space;
+use super::state::SPACES;
+use super::state::is_live;
+use super::state::limits;
+use super::state::lock;
+use crate::ws::*;
 
 /// Follows `what` on the Device `device` in the Live Log Space `into`, or
 /// in a new one called `name` (None: the Device's name, numbered if taken).

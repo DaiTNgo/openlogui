@@ -1,13 +1,14 @@
 //! Up: the folder above the one listed, for this Mac and for a Device.
 
 use nsh_icon_lucide::Lucide;
-use crate::kit::*;
 use nsh_base::theme;
 use crate::files::paths as picker;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use super::*;
+use crate::live::open_picker::is_quick;
+use crate::live::open_picker::row;
+use crate::files::picker::*;
 
 /// The folder above the one listed, for Up: of this Mac up to `~/` or `/`,
 /// of a Device up to `/`; with a pattern or a file typed, above the folder
