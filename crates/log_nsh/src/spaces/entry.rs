@@ -15,6 +15,7 @@
 //! ([`SpacesFile`]); [`schedule_save`] is called on every change to it and
 //! writes it, gathered, half a second later; [`install`] reads it at start.
 
+use log_core::row_order::listed_order;
 use crate::view::{Cols};
 use crate::filter::compute::Rule;
 use crate::focus::tabs::FTab;
@@ -426,9 +427,6 @@ pub enum FileSort {
     /// An order the user made by dragging.
     Custom,
 }
-
-// layout shim: ticket 13 (moved to `log_core::row_order`)
-pub use log_core::row_order::listed_order;
 
 /// The places of `names` sorted by name, case ignored, ties as added.
 pub fn name_order(names: &[String]) -> Vec<usize> {

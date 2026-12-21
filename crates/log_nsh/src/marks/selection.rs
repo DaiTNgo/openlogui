@@ -9,7 +9,6 @@ use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use super::{Bookmark, add_to_items, focus_value_label, lines_text_in};
 
-pub use log_core::bookmarks::runs; // layout shim: ticket 20
 
 pub(super) fn merge_rows(into: &mut Vec<usize>, more: &[usize]) {
     into.extend_from_slice(more);

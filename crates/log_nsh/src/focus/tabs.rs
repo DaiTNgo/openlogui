@@ -43,7 +43,7 @@ use crate::marks::Bookmark;
 use crate::bottom::FpTab;
 use crate::search::{ScanStep, Scanner, position_text, wrap_step};
 use log_core::search::{Bad, Compiled};
-// Find's steps are Search's (`ws::scanner::next_scan_step`).
+// Find's steps are Search's (`search::next_scan_step`).
 #[cfg(test)]
 use crate::search::{ScanStep as FindStep, next_scan_step as next_find_step};
 use crate::ws::*;

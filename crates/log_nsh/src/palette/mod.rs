@@ -1,5 +1,5 @@
 //! Palette — the Command Palette (⌘K).
-//! Belongs here: the ⌘K card, the palette's state, ranking and keys; the `Command` contract lives in `ws/cmd.rs` and is only re-exported here (layout shims, ticket 12); the features' commands come from `shell/registry.rs` (R4).
+//! Belongs here: the ⌘K card, the palette's state, ranking and keys; the `Command` contract lives in `command/`; the features' commands come from `shell/registry.rs` (R4).
 //! Not here: a command's logic → the feature's `cmds.rs`; MCP tools → `mcp/`.
 //!
 //! The Command Palette (⌘K, or the ⌘K button of the title bar), over the
@@ -15,7 +15,7 @@
 //! command matches, "Search settings for …" does the same with the words.
 //! ↑ ↓ pick a row, Enter or a press runs it, Esc or the backdrop closes.
 //!
-//! The commands are a registry ([`Command`], defined in `ws/cmd.rs`): [`builtin`] lists those of the
+//! The commands are a registry ([`Command`], defined in `command/`): [`builtin`] lists those of the
 //! workspace, and any part of the UI adds its own with [`Palette::add`]. A
 //! command's shortcut is bound by the registry too ([`palette_keys`]), so the
 //! key and the row the palette shows never disagree. A command tied to a

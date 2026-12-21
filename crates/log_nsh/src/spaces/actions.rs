@@ -8,6 +8,7 @@
 //! question, Undo instead) or Remove from Log Space (a file of a space of several). Also the other ways
 //! in: a file shown alone, files dropped on the window, Open Folder….
 
+use log_core::space_text::file_path;
 use crate::spaces::{SharedSpace};
 use crate::ws::*;
 use nsh_core::element::FileDropEvent;
@@ -560,9 +561,6 @@ pub fn folder_files(dir: &std::path::Path) -> Vec<PathBuf> {
     v.sort();
     v
 }
-
-// layout shim: ticket 13 (moved to `log_core::space_text`)
-pub(crate) use log_core::space_text::file_path;
 
 /// Marks the Log Space `id` made by the agent `agent` (None: the user; kept
 /// in `spaces.json`). For the MCP Server's `open_tab` (agent-group-mcp).

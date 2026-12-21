@@ -17,7 +17,6 @@ pub struct Started {
     pub scope: Scope,
 }
 
-pub use log_core::scope::starting; // layout shim: ticket 20
 
 /// A Log Space was just read with a starting Scope: Live ones keep only lines under it from now on;
 /// Static ones are read again under it.

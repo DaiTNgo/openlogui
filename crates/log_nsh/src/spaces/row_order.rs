@@ -18,9 +18,6 @@ use crate::ws::{Ws};
 use log_core::row_order::{RotationNumbering, RowOrder};
 use std::rc::Rc;
 
-// layout shim: ticket 13 (moved to `log_core::row_order`)
-pub use log_core::row_order::{ENV_LIVE_ORDER, live_default};
-
 /// The Log Space `id` is ordered by `order` from now on. Returns `false` when
 /// there is no such Log Space, or its kind cannot have `order` (Received is
 /// for a Live Log Space, Auto for a Static one: [`RowOrder::allowed`]);

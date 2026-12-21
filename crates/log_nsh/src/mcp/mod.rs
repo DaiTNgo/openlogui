@@ -1,5 +1,5 @@
 //! Mcp — the MCP Server inside the app (protocol, tools, gate, bridge).
-//! Belongs here: protocol only: tools, bridge, target, the MCP tools of Agent Groups (`groups.rs`). The gate and the server's status are in `ws/agent/`, the log buffer in `diagnostics/`, Agent Groups' state in `spaces/` and `view/` (shims remain here, ticket 15).
+//! Belongs here: protocol only: tools, bridge, target, the MCP tools of Agent Groups (`groups.rs`). The gate and the server's status are here (`gate.rs`, `status.rs`), the log buffer in `diagnostics/`, Agent Groups' state in `spaces/` and `view/`.
 //! Not here: feature logic → the feature's `cmds.rs`; the long design notes live in `openspec/specs/mcp-server/NOTES.md`.
 //!
 //! The MCP Server: lets an AI agent read and drive the window (openspec
@@ -15,8 +15,6 @@
 //! `config_dir()/mcp-token` (0600 on Unix; on Windows the per-user config
 //! folder's own permissions keep it), never logged nor shown.
 
-// layout shim: ticket 15
-pub use crate::view::Undo;
 // layout shim: ticket 15 (Agent Groups live in `spaces/agent_groups.rs` and `view/agent_groups.rs`)
 pub(crate) mod agent_groups {
     pub use crate::spaces::agent_groups::*;

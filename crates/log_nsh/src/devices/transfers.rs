@@ -1,5 +1,6 @@
 //! Devices: Upload and Download, with their target names.
 
+use crate::files::paths::copies_root;
 use super::*;
 
 /// The files Download, Delete, Follow and Open a copy act on: those ticked, or what a glob matches.
@@ -21,7 +22,6 @@ pub(super) fn base(path: &str) -> String {
     path.trim_end_matches('/').rsplit('/').next().unwrap_or(path).to_string()
 }
 
-pub use crate::files::paths::{COPIES_FOLDER, copies_root}; // layout shim: ticket 20
 
 /// Where copies of a Device's files are kept to open as Log Spaces.
 pub fn copies_dir(name: &str) -> PathBuf {

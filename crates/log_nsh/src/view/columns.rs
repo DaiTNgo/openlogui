@@ -16,7 +16,6 @@ use nsh_core::{TouchEvent, TouchPhase};
 use std::cell::Cell;
 use std::time::Duration;
 
-pub(crate) use crate::kit::{HANDLE_W, guide_line, strip}; // layout shim: ticket 18
 /// A width less than this away from the one shown is not a change (a click).
 const MOVED: f32 = 0.5;
 
