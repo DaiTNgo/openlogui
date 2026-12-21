@@ -111,6 +111,7 @@ fn log_terminal_refusal(w: Ws, id: &str) -> Result<(), String> {
 /// asks before running, which only the user answers.
 fn runnable(w: Ws, view: ViewId, c: &Command) -> Result<(), String> {
     log_terminal_refusal(w, &c.id)?;
+    user_only(&c.id, &Value::Null)?;
     if crate::terminal::is_terminal_command(&c.id) {
         return term::runnable(w, view, term::name_of(&c.id).unwrap_or_default());
     }
@@ -177,6 +178,28 @@ enum Wait {
     Transfer { device: String, from: u64 },
     /// A Terminal Command: its output and exit code.
     Terminal(term::Outcome),
+    /// A Command that reads in the background and gives its answer later
+    /// ([`later`]): what it sends is added to the answer.
+    Later(Later),
+}
+
+/// The answer a Command gives when its work ends later: `None` while it
+/// runs, then what it did (an object, added to the answer) or why not.
+pub(crate) type Later = Signal<Option<Result<Value, String>>>;
+
+thread_local! {
+    /// The answer the Command that ran now promised ([`later`]).
+    static LATER: std::cell::Cell<Option<Later>> = const { std::cell::Cell::new(None) };
+}
+
+/// For a Command whose work ends later (a folder listed on a Device): makes
+/// the answer `run_command` waits for, up to `timeout_s`. The Command sets it
+/// when its work ends, and gives nothing else. Run by the user it is not
+/// waited for: the Command does its work as it does for them.
+pub(crate) fn later() -> Later {
+    let s: Later = signal(None);
+    LATER.with(|l| l.set(Some(s)));
+    s
 }
 
 /// The longest a jump is waited for before the call answers with the
@@ -222,6 +245,8 @@ fn wait_for(w: Ws, id: &str, view: ViewId, device: Option<&str>) -> Wait {
 /// Command that changes a setting or edits a Device is refused for them
 /// before it runs, whatever it checks itself.
 fn user_only(id: &str, args: &Value) -> Result<(), String> {
+    gate::command_steps_refusal(id)?;
+    gate::command_allowed(id)?;
     if id.starts_with("settings.") || id.starts_with("setting.") {
         for k in ["key", "setting"] {
             if let Some(key) = args.get(k).and_then(Value::as_str) {
@@ -236,6 +261,9 @@ fn user_only(id: &str, args: &Value) -> Result<(), String> {
     }
     Ok(())
 }
+
+/// Commands that show something in the user's tab: only with `target` "user".
+const USER_TAB_ONLY: &[&str] = &["workspace.show", "workspace.switch_tab"];
 
 /// After a call changed an Agent Tab: it shows while its group follows.
 fn touched(w: Ws, on: &On) {
@@ -252,6 +280,9 @@ fn start_run(w: Ws, a: RunCommand) -> Result<Started, String> {
     gate(w, Level::Control, None)?;
     user_only(&id, &args)?;
     let on = resolve(w, a.target.as_deref(), a.group.as_deref(), true)?;
+    if USER_TAB_ONLY.contains(&id.as_str()) && !on.user {
+        return Err(format!("\"{id}\" acts on the user's tab: target \"user\""));
+    }
     let Some(c) = w.palette.commands().with_untracked(|v| v.iter().find(|c| *c.id == *id).cloned()) else {
         return Err(format!("there is no command with id \"{id}\" (list_commands gives the ids)"));
     };
@@ -276,6 +307,7 @@ fn start_run(w: Ws, a: RunCommand) -> Result<Started, String> {
     cmd_args::check(Some(&args), c.args).map_err(|why| format!("\"{id}\": {why}"))?;
     let wait = wait_for(w, &id, on.view, device.as_deref());
     let seq = toast_seq(w);
+    LATER.with(|l| l.set(None));
     let cx = Ctx::on(w, on.view, args, Some(on.actor.clone()));
     // Under the window's owner, as from a Shortcut: what it leaves running
     // (a task, a timer) outlives this call.
@@ -297,6 +329,11 @@ fn start_run(w: Ws, a: RunCommand) -> Result<Started, String> {
         }
     }
     touched(w, &on);
+    // A Command that promised its answer for later: waited for.
+    let wait = match LATER.with(|l| l.take()) {
+        Some(l) => Wait::Later(l),
+        None => wait,
+    };
     Ok(Started { out, view: on.view, wait })
 }
 
@@ -380,6 +417,17 @@ fn run_done(w: Ws, s: &Result<Started, String>) -> Option<Result<Value, String>>
             }
         }
         Wait::Terminal(out) => out.get(),
+        Wait::Later(l) => l.get().map(|r| {
+            r.map(|v| {
+                let mut out = answer(w, s, None);
+                if let Value::Object(m) = v {
+                    for (k, v) in m {
+                        out[k.as_str()] = v;
+                    }
+                }
+                out
+            })
+        }),
     }
 }
 

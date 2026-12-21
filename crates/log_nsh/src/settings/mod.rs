@@ -15,7 +15,7 @@
 use log_core::prefs;
 pub(crate) mod appearance;
 mod copy;
-mod font_picker;
+pub(crate) mod font_picker;
 pub(crate) use font_picker::font_overlay;
 pub(crate) mod cmds;
 

@@ -25,3 +25,35 @@ pub fn agent_commands() -> Vec<Command> {
         vc::agent("search.set_regex", "Search", "Set Regex", vc::SET_REGEX, vc::set_regex),
     ]
 }
+
+/// Search: Next / Previous Match; Focus Find: Next / Previous.
+pub fn step_commands() -> Vec<Command> {
+    use log_core::keymap::Command as K;
+    let find = |id: &'static str, title: &'static str, run: fn(&Ctx) -> Result<Value, String>| Command { palette: false, log_only: true, scope: crate::command::Scope::Window, ..Command::view(id, "Focus Find", title, run) };
+    vec![
+        Command { keymap: Some(K::NextMatch), log_only: true, ..Command::view("search.next_match", "Search", "Next Match", |cx| match_step(cx, true)) },
+        Command { keymap: Some(K::PrevMatch), log_only: true, ..Command::view("search.prev_match", "Search", "Previous Match", |cx| match_step(cx, false)) },
+        find("focus_find.next", "Next", |cx| find_hit(cx, true)),
+        find("focus_find.prev", "Previous", |cx| find_hit(cx, false)),
+    ]
+}
+
+/// Search: Next / Previous Match: the row now selected and where it is among the Matches ("2 of 5").
+fn match_step(cx: &Ctx, forward: bool) -> Result<Value, String> {
+    let stepped = super::step(cx, forward)?;
+    let v = cx.tab_view()?;
+    let rows = v.found.with_untracked(|m| m.rows.clone());
+    let Some(row) = stepped.get("row").and_then(Value::as_u64).map(|r| r as usize) else {
+        return Ok(json!({ "row": null, "position": super::position_text(None, rows.len(), "match", "matches") }));
+    };
+    Ok(json!({ "row": row, "position": super::position_text(rows.binary_search(&row).ok(), rows.len(), "match", "matches") }))
+}
+
+/// Focus Find: Next / Previous: the next Find hit of the open Focus Tab after the selected line, wrapping around.
+fn find_hit(cx: &Ctx, forward: bool) -> Result<Value, String> {
+    let w = cx.window()?;
+    let hits = w.fp.hits.get_untracked().rows.len();
+    crate::focus::tabs::find_step(w, forward);
+    let row = w.fp.find_at.get_untracked();
+    Ok(json!({ "row": row, "hits": hits }))
+}

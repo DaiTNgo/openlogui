@@ -22,7 +22,7 @@ pub(crate) mod agent_groups {
 }
 
 pub mod bridge;
-mod cmds;
+pub(crate) mod cmds;
 #[cfg(test)]
 pub(crate) use cmds::testing as cmds_testing;
 pub mod gate;
@@ -33,11 +33,13 @@ pub mod rows;
 mod server;
 mod space;
 mod get_state;
+mod state_lists;
 pub mod status;
 mod target;
 mod token;
 mod term;
 pub mod tools;
+mod view_read;
 mod view_settings;
 
 pub use crate::command::Level;

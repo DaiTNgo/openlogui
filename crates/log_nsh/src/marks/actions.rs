@@ -1,6 +1,8 @@
 //! The one writer of Bookmarks: keep, add, move, remove, note, export.
 
+use crate::spaces::SharedSpace;
 use crate::ws::{Undo, Ws};
+use std::path::PathBuf;
 use nsh_core::element::desktop::{MenuItem, popup_menu_at};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
@@ -225,6 +227,28 @@ impl Ws {
         });
     }
 
+    /// Bookmark `id` to list `list` at place `index` of it (none: the end), with an Undo.
+    pub fn place_bookmark(self, id: u64, list: u32, index: Option<usize>) {
+        let name = crate::marks::bookmarks::list_name(self, list);
+        self.change_kept(format!("Moved to {name}"), |k| {
+            k.place_bookmark(id, list, index);
+        });
+    }
+
+    /// A note set at once (an agent's, not typed letter by letter), with an Undo.
+    pub fn set_note_undoable(self, id: u64, note: String) {
+        self.change_kept("Note changed", |k| {
+            if let Some(b) = k.bookmarks.iter_mut().find(|b| b.id == id) {
+                b.note = note;
+            }
+        });
+    }
+
+    /// "+ Add lines" is on for Bookmark `id` (none: off), not a toggle.
+    pub fn set_target(self, id: Option<u64>) {
+        self.marks.kept.update(|k| k.target = id);
+    }
+
     /// "+ Add lines" on a card: + and B add to it until Done or Esc.
     pub fn toggle_target(self, id: u64) {
         self.marks.kept.update(|k| k.target = if k.target == Some(id) { None } else { Some(id) });
@@ -279,45 +303,72 @@ impl Ws {
                     let Some(sp) = self.file.get_untracked() else { return };
                     let list = untracked(|| self.bookmarks());
                     let title = self.space_name();
-                    let names = export_names(&path);
-                    // The pictures: laid out here (the text measurer and the Markers are
-                    // the UI thread's), drawn by the engine, written with the Markdown
-                    // off the UI thread. Where none can be drawn the Markdown is
-                    // written all the same, with no link to a picture.
-                    let pictures = untracked(|| {
-                        let rows = crate::marks::export::rows(&sp, &list, |n, raw| self.paint_of(n, raw));
-                        crate::marks::export::pictures(&rows, crate::marks::export::PICTURE_W, &|font, text| measure_text(font, text).0, &crate::kit::tokens::Palette::now())
-                    });
-                    let (pngs, no_picture) = match crate::marks::export::render(&pictures).await {
-                        Ok(pngs) => (pngs, None),
-                        Err(why) => (Vec::new(), Some(why)),
-                    };
-                    let count = pngs.len();
-                    let links: Vec<String> = (1..=count).filter_map(|i| names.image(i).file_name().map(|n| n.to_string_lossy().into_owned())).collect();
-                    let to = names.clone();
-                    let r = write_off_ui(move || {
-                        for (i, png) in pngs.iter().enumerate() {
-                            std::fs::write(to.image(i + 1), png)?;
-                        }
-                        std::fs::write(&to.markdown, bookmarks_markdown_in(&sp, &list, &title, &links))
-                    })
-                    .await;
-                    match r {
-                        Ok(()) => self.say(match no_picture {
-                            None => format!("Saved the bookmarks to {} with {}", names.markdown.display(), crate::kit::plural(count, "picture")),
-                            Some(why) => {
-                                log::warn!("export bookmarks: no picture: {why}");
-                                format!("Saved the bookmarks to {}; no picture could be drawn ({why})", names.markdown.display())
-                            }
-                        }),
-                        Err(e) => {
-                            log::warn!("export bookmarks failed: ({}): {}", names.markdown.display(), log_core::fail::describe(&e));
-                            self.say(format!("Could not save: {e}"));
-                        }
-                    }
+                    self.export_bookmarks_to(sp, list, title, path, true, true).await;
                 }
             })
         });
     }
 
+    /// [`Ws::export_bookmarks_to`], not waited for.
+    pub fn export_bookmarks_in_background(self, sp: SharedSpace, list: Vec<Bookmark>, title: String, picked: PathBuf, markdown: bool, png: bool) {
+        self.root.run(|| {
+            spawn(async move { self.export_bookmarks_to(sp, list, title, picked, markdown, png).await })
+        });
+    }
+
+    /// Writes `list` (Bookmarks of `sp`) to `picked` (see [`export_names`]):
+    /// the Markdown when `markdown`, the pictures when `png` (the user's
+    /// Export… does both; an agent asks for one). Says how it went in the
+    /// status bar.
+    pub async fn export_bookmarks_to(self, sp: SharedSpace, list: Vec<Bookmark>, title: String, picked: PathBuf, markdown: bool, png: bool) {
+        let names = export_names(&picked);
+        // The pictures: laid out here (the text measurer and the Markers are
+        // the UI thread's), drawn by the engine, written with the Markdown
+        // off the UI thread. Where none can be drawn the Markdown is
+        // written all the same, with no link to a picture.
+        let space = sp.key();
+        let pictures = if png {
+            untracked(|| {
+                let rows = crate::marks::export::rows(&sp, &list, |n, raw| self.paint_in(space, n, raw));
+                crate::marks::export::pictures(&rows, crate::marks::export::PICTURE_W, &|font, text| measure_text(font, text).0, &crate::kit::tokens::Palette::now())
+            })
+        } else {
+            Vec::new()
+        };
+        let (pngs, no_picture) = match crate::marks::export::render(&pictures).await {
+            Ok(pngs) => (pngs, None),
+            Err(why) => (Vec::new(), Some(why)),
+        };
+        if !markdown && let Some(why) = &no_picture {
+            log::warn!("export bookmarks: no picture: {why}");
+            return self.say(format!("Could not draw the pictures ({why})"));
+        }
+        let count = pngs.len();
+        let links: Vec<String> = (1..=count).filter(|_| markdown).filter_map(|i| names.image(i).file_name().map(|n| n.to_string_lossy().into_owned())).collect();
+        let to = names.clone();
+        let r = write_off_ui(move || {
+            for (i, png) in pngs.iter().enumerate() {
+                std::fs::write(to.image(i + 1), png)?;
+            }
+            if markdown {
+                std::fs::write(&to.markdown, bookmarks_markdown_in(&sp, &list, &title, &links))?;
+            }
+            Ok(())
+        })
+        .await;
+        let first = if markdown { names.markdown.clone() } else { names.image(1) };
+        match r {
+            Ok(()) => self.say(match no_picture {
+                None => format!("Saved the bookmarks to {} with {}", first.display(), crate::kit::plural(count, "picture")),
+                Some(why) => {
+                    log::warn!("export bookmarks: no picture: {why}");
+                    format!("Saved the bookmarks to {}; no picture could be drawn ({why})", first.display())
+                }
+            }),
+            Err(e) => {
+                log::warn!("export bookmarks failed: ({}): {}", first.display(), log_core::fail::describe(&e));
+                self.say(format!("Could not save: {e}"));
+            }
+        }
+    }
 }

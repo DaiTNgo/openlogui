@@ -275,8 +275,20 @@ impl Ws {
     /// H: the selected text painted everywhere (a Text Highlight); H again changes its color.
     pub fn mark_everywhere(self, swatch_at: Option<usize>) {
         let Some(sel) = self.marks.text_sel.get() else { return self.say("Select some text in a line first, then press H".into()) };
+        self.highlight_text(&sel.text, swatch_at);
+    }
+
+    /// H on `text`: a Text Highlight in swatch `swatch_at`, or the color used
+    /// last (on one already there, the next color). With an Undo. The swatch
+    /// it painted with; None for text that cannot be highlighted (several
+    /// lines, only blanks).
+    pub fn highlight_text(self, text: &str, swatch_at: Option<usize>) -> Option<usize> {
+        if text.contains('\n') || text.trim().is_empty() {
+            return None;
+        }
+        let mut painted = None;
         self.change_kept("Highlighted everywhere", |k| {
-            let key = log_core::unicode_text::fold(&sel.text);
+            let key = log_core::unicode_text::fold(text);
             let now = k.highlights.iter().find(|h| h.key() == key).map(|h| h.color.clone());
             let color = match (swatch_at, now) {
                 (Some(c), _) => c,
@@ -284,8 +296,10 @@ impl Ws {
                 (None, None) => k.color,
             };
             k.color = color;
-            add_text_highlight(&mut k.highlights, &sel.text, swatch(color));
+            painted = Some(color);
+            add_text_highlight(&mut k.highlights, text, swatch(color));
         });
+        painted
     }
 
     /// "Remove marker": the Markers under the selected text go.
@@ -313,6 +327,11 @@ impl Ws {
     /// its Markers over the Text Highlights.
     pub fn paint_of(self, n: usize, raw: &str) -> Vec<(std::ops::Range<usize>, u32)> {
         let Some(space) = self.space_id() else { return Vec::new() };
+        self.paint_in(space, n, raw)
+    }
+
+    /// [`Ws::paint_of`] for row `n` of `space`, shown or not.
+    pub fn paint_in(self, space: u64, n: usize, raw: &str) -> Vec<(std::ops::Range<usize>, u32)> {
         let mut out: Vec<(std::ops::Range<usize>, u32)> = self.marks.hl_on.with(|h| h.matcher.ranges(raw).into_iter().map(|r| (r.range, paint_rgb(&r.color))).collect());
         self.marks.row_marks.with(|m| {
             for t in m.get(&(space, n)).into_iter().flatten() {
@@ -334,6 +353,20 @@ impl Ws {
             None => v.push(key.to_string()),
         }
         self.marks.hl_off.set(v);
+    }
+
+    /// Switches the Text Highlight `key` on (true) or off. Whether there is one.
+    pub fn set_text_highlight_on(self, key: &str, on: bool) -> bool {
+        if !self.marks.kept.with_untracked(|k| k.highlights.iter().any(|h| h.key() == key)) {
+            return false;
+        }
+        let mut v = self.marks.hl_off.get_untracked();
+        v.retain(|k| k != key);
+        if !on {
+            v.push(key.to_string());
+        }
+        self.marks.hl_off.set(v);
+        true
     }
 
     /// Removes the Text Highlight `key` everywhere (⌘Z brings it back).

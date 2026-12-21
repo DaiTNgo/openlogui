@@ -43,7 +43,7 @@ pub fn agent(id: &'static str, group: &'static str, title: &'static str, args: &
 // ----- reading `args` ----------------------------------------------------------
 
 /// The Log Space (or File View) View `v` shows, as read.
-fn space_of(v: TabView) -> Result<SharedSpace, String> {
+pub(crate) fn space_of(v: TabView) -> Result<SharedSpace, String> {
     v.file.get_untracked().ok_or_else(|| NO_LOG.to_string())
 }
 
@@ -53,7 +53,7 @@ fn int(cx: &Ctx, name: &str) -> Option<i64> {
 }
 
 /// Argument `name` as a row of a view of `len` rows.
-fn row_arg(cx: &Ctx, name: &str, len: usize) -> Result<usize, String> {
+pub(crate) fn row_arg(cx: &Ctx, name: &str, len: usize) -> Result<usize, String> {
     let n = int(cx, name).ok_or_else(|| format!("missing `{name}`"))?;
     row_in(n, len)
 }
@@ -613,6 +613,134 @@ pub fn switch_list(cx: &Ctx) -> Result<Value, String> {
     Ok(json!({ "list": n, "name": crate::marks::bookmarks::list_name(cx.w, n) }))
 }
 
+/// What Bookmark: Remove and Bookmark: Set Target take (Set Target: none = off).
+pub const BOOKMARK_ARG: &[Arg] = &[Arg::required("bookmark", ArgKind::Int, "The Bookmark's id (get_state with include bookmarks gives them).")];
+
+/// What Bookmark: Set Target takes.
+pub const TARGET_ARGS: &[Arg] = &[Arg::optional("bookmark", ArgKind::Int, "The Bookmark \"+ Add lines\" is turned on for: + and B add to it until it is turned off (left out: turned off).")];
+
+/// What Bookmark: Remove Line takes.
+pub const REMOVE_LINE: &[Arg] = &[
+    Arg::required("bookmark", ArgKind::Int, "The Bookmark's id."),
+    Arg::optional("row", ArgKind::Int, "The row (from 0) to take out of it."),
+    Arg::optional("file", ArgKind::Int, "A line no longer held (a Live Log Space's, `gone` in get_state): its `file`."),
+    Arg::optional("seq", ArgKind::Int, "A line no longer held: its `seq` (with `file`)."),
+];
+
+/// What Bookmark: Set Note takes.
+pub const SET_NOTE: &[Arg] = &[
+    Arg::required("bookmark", ArgKind::Int, "The Bookmark's id."),
+    Arg::required("note", ArgKind::Text, "Its note (\"\" clears it)."),
+];
+
+/// What Bookmark: Move takes.
+pub const MOVE: &[Arg] = &[
+    Arg::required("bookmark", ArgKind::Int, "The Bookmark's id."),
+    Arg::optional("list", ArgKind::Int, "The Bookmarks list it goes to (left out: its own, to reorder it)."),
+    Arg::optional("index", ArgKind::Int, "Its place among that list's Bookmarks, from 0 (left out: last)."),
+];
+
+/// What Bookmark: Export takes.
+pub const EXPORT: &[Arg] = &[
+    LIST,
+    Arg::required("format", ArgKind::OneOf(&["markdown", "png"]), "`markdown`: the Markdown of the list with every note and the whole lines; `png`: its pictures (`<path>-1.png`, ...)."),
+    Arg::required("path", ArgKind::Path, "Where it is written: a `.md` or `.png` at its end is dropped (`incident` gives `incident.md` or `incident-1.png`); made, or replaced."),
+];
+
+/// Argument `bookmark` as a Bookmark there is.
+fn bookmark_arg(cx: &Ctx) -> Result<u64, String> {
+    let id = int(cx, "bookmark").and_then(|n| u64::try_from(n).ok()).ok_or("missing `bookmark`")?;
+    cx.w.marks.kept.with_untracked(|k| k.bookmarks.iter().any(|b| b.id == id)).then_some(id).ok_or_else(|| format!("there is no Bookmark {id}"))
+}
+
+/// Bookmark: Remove: Bookmark `bookmark` goes (its ×), with an Undo.
+pub fn remove_bookmark(cx: &Ctx) -> Result<Value, String> {
+    let id = bookmark_arg(cx)?;
+    cx.w.remove_bookmark(id);
+    Ok(json!({ "removed": id }))
+}
+
+/// Bookmark: Remove Line: row `row`, or the line no longer held `file`/`seq`,
+/// leaves a Bookmark (it goes with no line left), with an Undo.
+pub fn remove_line(cx: &Ctx) -> Result<Value, String> {
+    let id = bookmark_arg(cx)?;
+    let b = cx.w.marks.kept.with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).cloned()).ok_or_else(|| format!("there is no Bookmark {id}"))?;
+    if let Some(row) = int(cx, "row") {
+        let row = usize::try_from(row).ok().filter(|r| b.rows.binary_search(r).is_ok()).ok_or_else(|| format!("row {row} is not in Bookmark {id}"))?;
+        let rest: Vec<usize> = b.rows.iter().copied().filter(|&r| r != row).collect();
+        cx.w.set_bookmark_rows(id, rest);
+    } else if let (Some(file), Some(seq)) = (int(cx, "file"), int(cx, "seq")) {
+        let file = usize::try_from(file).map_err(|_| "`file` is not a file place")?;
+        if !b.gone.iter().any(|g| g.file == file && g.seq == seq) {
+            return Err(format!("Bookmark {id} has no line no longer held with file {file} and seq {seq}"));
+        }
+        cx.w.remove_gone_line(id, file, seq);
+    } else {
+        return Err("give `row`, or `file` and `seq` of a line no longer held".into());
+    }
+    let left = cx.w.marks.kept.with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map(|b| b.len()));
+    Ok(json!({ "bookmark": id, "lines": left.unwrap_or(0), "removed_bookmark": left.is_none() }))
+}
+
+/// Bookmark: Set Note: a Bookmark's note, as typed on its card, with an Undo.
+pub fn set_note(cx: &Ctx) -> Result<Value, String> {
+    let id = bookmark_arg(cx)?;
+    cx.w.set_note_undoable(id, cx.text("note").unwrap_or_default().to_string());
+    Ok(json!({ "bookmark": id }))
+}
+
+/// Bookmark: Move: to another Bookmarks list ("Move to ▸") and/or a place
+/// in it (⋮⋮), with an Undo.
+pub fn move_bookmark(cx: &Ctx) -> Result<Value, String> {
+    let id = bookmark_arg(cx)?;
+    let own = cx.w.marks.kept.with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map_or(1, |b| b.list));
+    let list = if cx.arg("list").is_some() { list_arg(cx, "list")? } else { own };
+    let index = match int(cx, "index") {
+        Some(n) => Some(usize::try_from(n).map_err(|_| "`index` counts from 0")?),
+        None => None,
+    };
+    if list == own && index.is_none() {
+        return Err("give another `list`, or an `index` to reorder".into());
+    }
+    cx.w.place_bookmark(id, list, index);
+    Ok(json!({ "bookmark": id, "list": list }))
+}
+
+/// Bookmark: Set Target: "+ Add lines" on (or off) for a Bookmark.
+pub fn set_target(cx: &Ctx) -> Result<Value, String> {
+    let id = if cx.arg("bookmark").is_some() { Some(bookmark_arg(cx)?) } else { None };
+    cx.w.set_target(id);
+    Ok(json!({ "target": id }))
+}
+
+/// Bookmark: Export: the Bookmarks of `list` made on this tab's Log Space
+/// written as Markdown or pictures, off the UI thread (the status bar says
+/// when it is done).
+pub fn export_list(cx: &Ctx) -> Result<Value, String> {
+    let v = cx.tab_view()?;
+    let sp = space_of(v)?;
+    let list = list_arg(cx, "list")?;
+    let png = match cx.text("format") {
+        Some("markdown") => false,
+        Some("png") => true,
+        other => return Err(format!("`format` is markdown or png, not {other:?}")),
+    };
+    let typed = cx.text("path").ok_or("missing `path`")?;
+    let path = crate::files::paths::expand(typed.trim());
+    if path.is_dir() {
+        return Err(format!("{} is a folder: give the file's path", path.display()));
+    }
+    let bookmarks: Vec<crate::marks::Bookmark> = cx.w.marks.kept.with_untracked(|k| k.bookmarks.iter().filter(|b| b.space == sp.key() && b.list == list).cloned().collect());
+    if bookmarks.is_empty() {
+        return Err(format!("no Bookmark of this tab's Log Space is in list {list}"));
+    }
+    let title = cx.w.name_of(sp.key()).unwrap_or_default();
+    let names = crate::marks::export_names(&path);
+    cx.w.export_bookmarks_in_background(sp, bookmarks, title, path, !png, png);
+    let written = if png { names.image(1) } else { names.markdown };
+    Ok(json!({ "list": list, "format": if png { "png" } else { "markdown" }, "writing": written.to_string_lossy() }))
+}
+
 // ----- 5.6 Markers and Highlight Rules ---------------------------------------------
 
 /// What Marker: Paint takes.
@@ -629,7 +757,7 @@ pub const UNPAINT: &[Arg] = &[
 ];
 
 /// The bytes of the first place of `text` in row `row` of `sp`, as stored.
-fn text_range(sp: &SharedSpace, row: usize, text: &str) -> Result<std::ops::Range<usize>, String> {
+pub(crate) fn text_range(sp: &SharedSpace, row: usize, text: &str) -> Result<std::ops::Range<usize>, String> {
     let (raw, _) = sp.space.raw(row).ok_or_else(|| format!("row {row} cannot be read"))?;
     let at = raw.find(text).ok_or_else(|| format!("row {row} has no \"{text}\" (a Marker sits on the line's text as stored)"))?;
     Ok(at..at + text.len())
@@ -680,6 +808,13 @@ pub const EDIT_RULE: &[Arg] = &[
     Arg::optional("rule", ArgKind::Text, "Its new condition, as New rule takes it."),
     RULE_COLOR,
     Arg::optional("on", ArgKind::Bool, "Switched on (true) or off without being removed (false)."),
+    Arg::optional("pinned", ArgKind::Bool, "Pinned to the overview ruler (true) or let go (false); at most three are pinned."),
+];
+
+/// What Highlight: Move Rule takes.
+pub const MOVE_RULE: &[Arg] = &[
+    Arg::required("id", ArgKind::Int, "The rule's id."),
+    Arg::required("index", ArgKind::Int, "Its new place in the list, from 0 (the rule on top wins)."),
 ];
 
 /// What Highlight: Remove Rule takes.
@@ -717,6 +852,7 @@ fn rule_json(cx: &Ctx, id: u64) -> Value {
             "rule": r.text,
             "color": colors.iter().position(|c| *c == r.color).map(|i| RULE_COLOR_NAMES[i]),
             "on": r.on,
+            "pinned": r.pinned,
         })
     })
 }
@@ -736,10 +872,22 @@ pub fn edit_rule(cx: &Ctx) -> Result<Value, String> {
     let color = rule_color(cx)?;
     let on = cx.flag("on");
     let typed = cx.text("rule");
-    if typed.is_none() && color.is_none() && on.is_none() {
-        return Err("give `rule`, `color` or `on`".into());
+    let pinned = cx.flag("pinned");
+    if typed.is_none() && color.is_none() && on.is_none() && pinned.is_none() {
+        return Err("give `rule`, `color`, `on` or `pinned`".into());
     }
     crate::view::agent_groups::edit_rule(cx, id, typed, color, on, &rule_columns(cx))?;
+    if let Some(pin) = pinned {
+        crate::view::agent_groups::pin_rule(cx, id, pin)?;
+    }
+    Ok(rule_json(cx, id))
+}
+
+/// Highlight: Move Rule: the rule dragged to place `index` of the list.
+pub fn move_rule(cx: &Ctx) -> Result<Value, String> {
+    let id = rule_id(cx)?;
+    let to = int(cx, "index").and_then(|n| usize::try_from(n).ok()).ok_or("`index` is a place from 0")?;
+    crate::view::agent_groups::move_rule(cx, id, to)?;
     Ok(rule_json(cx, id))
 }
 
@@ -761,6 +909,9 @@ pub const OPEN_TAB: &[Arg] = &[
 
 /// What Focus Tab: Close takes.
 pub const CLOSE_TAB: &[Arg] = &[Arg::optional("tab", ArgKind::Int, "The tab by its number (Focus Tab N); left out: the open one.")];
+
+/// What Focus Tab: Duplicate takes.
+pub const DUPLICATE_TAB: &[Arg] = &[Arg::optional("tab", ArgKind::Int, "The tab to copy, by its number (Focus Tab N); left out: the open one. The copy has its Focus Find, Regex and Find Filter.")];
 
 /// What Focus Tab: Switch takes.
 pub const SWITCH_TAB: &[Arg] = &[Arg::required("tab", ArgKind::Int, "The tab to open, by its number (Focus Tab N).")];
@@ -827,6 +978,35 @@ pub fn close_focus_tab(cx: &Ctx) -> Result<Value, String> {
     Ok(out)
 }
 
+/// Focus Tab: Duplicate: a new Focus Tab with the Find, Regex and Find
+/// Filter of tab `tab` (the open one when left out); the copy opens.
+pub fn duplicate_focus_tab(cx: &Ctx) -> Result<Value, String> {
+    let (tabs, at) = focus_tabs(cx)?;
+    let i = match int(cx, "tab") {
+        Some(n) => tab_place(cx, n)?,
+        None => at,
+    };
+    let mut src = tabs.get(i).cloned().ok_or("there is no Focus Tab to copy")?;
+    // On the View shown the open tab's Find is the pane's: the copy takes it as typed.
+    if cx.on_screen() {
+        if let Some(t) = crate::focus::tabs::kept_tabs(cx.w).0.get(i) {
+            src = t.clone();
+        }
+    }
+    let make = move |number| FTab { number, ..src };
+    let number = if cx.on_screen() {
+        let w = cx.w;
+        let number = w.fp.tabs.with_untracked(|v| crate::focus::tabs::next_number(&v.iter().map(|t| t.number).collect::<Vec<_>>()));
+        crate::focus::tabs::add_tab(w, make);
+        number
+    } else {
+        crate::focus::tabs::add_view_tab(cx.tab_view()?, make)
+    };
+    let mut out = tabs_json(cx);
+    out["tab"] = json!(number);
+    Ok(out)
+}
+
 /// Focus Tab: Switch: another Focus Tab is the open one (its Focus Find
 /// and Find Filter apply; Search and the Filter are the Log Space's).
 pub fn switch_focus_tab(cx: &Ctx) -> Result<Value, String> {
@@ -872,6 +1052,52 @@ pub fn navigate() -> Vec<Command> {
         nav("navigate.next_warning", "Next Warning", Some(K::GoNextWarning), |cx| vc::jump_warning(cx, true)),
         nav("navigate.prev_warning", "Previous Warning", Some(K::GoPrevWarning), |cx| vc::jump_warning(cx, false)),
     ]
+}
+
+/// Navigate: Next / Previous Marker, and Columns: Set Width, Auto-fit (one column), added after the rest.
+pub fn more() -> Vec<Command> {
+    use log_core::keymap::Command as K;
+    let nav = |id: &'static str, title: &'static str, keymap: K, run: fn(&Ctx) -> Result<Value, String>| Command { keymap: Some(keymap), log_only: true, ..Command::view(id, "Navigate", title, run) };
+    vec![
+        nav("navigate.next_marker", "Next Marker", K::GoNextMarker, |cx| super::nav::jump_marker(cx, true)),
+        nav("navigate.prev_marker", "Previous Marker", K::GoPrevMarker, |cx| super::nav::jump_marker(cx, false)),
+        Command { palette: false, log_only: true, args: COLUMN_WIDTH_ARGS, scope: crate::command::Scope::Window, ..Command::view("columns.set_width", "Columns", "Set Width", set_column_width) },
+        Command { palette: false, log_only: true, args: COLUMN_ARGS_FIT, scope: crate::command::Scope::Window, ..Command::view("columns.auto_fit", "Columns", "Auto-fit", auto_fit_column) },
+    ]
+}
+
+/// What Columns: Set Width takes.
+pub const COLUMN_WIDTH_ARGS: &[Arg] = &[COLUMN_KEY, Arg::required("px", ArgKind::Number, "The width in points, as a drag of the column's handle sets it (not below the floor the handle keeps).")];
+
+/// What Columns: Auto-fit takes.
+pub const COLUMN_ARGS_FIT: &[Arg] = &[COLUMN_KEY];
+
+/// Columns: Set Width: one column `px` wide, as a drag of its handle.
+fn set_column_width(cx: &Ctx) -> Result<Value, String> {
+    let w = cx.window()?;
+    let v = cx.tab_view()?;
+    let given = cx.text("column").unwrap_or_default();
+    let key = col_key(v, given);
+    if !drawn(v).contains(&key) {
+        return Err(format!("no column \"{given}\" shows here; it shows {}", drawn(v).join(", ")));
+    }
+    let px = cx.arg("px").and_then(Value::as_f64).ok_or("missing `px`")?;
+    super::grid::set_width(w, &key, px as f32);
+    super::columns::settled(w);
+    Ok(json!({ "column": key, "px": super::grid::column_width(w, &key) }))
+}
+
+/// Columns: Auto-fit: one column back to the width of its longest value, as a double click on its handle.
+fn auto_fit_column(cx: &Ctx) -> Result<Value, String> {
+    let w = cx.window()?;
+    let v = cx.tab_view()?;
+    let given = cx.text("column").unwrap_or_default();
+    let key = col_key(v, given);
+    if !drawn(v).contains(&key) {
+        return Err(format!("no column \"{given}\" shows here; it shows {}", drawn(v).join(", ")));
+    }
+    super::columns::auto_fit_one(w, &key);
+    Ok(json!({ "column": key }))
 }
 
 #[cfg(test)]

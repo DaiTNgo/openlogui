@@ -99,6 +99,16 @@ pub fn gate(w: Ws, level: Level, device: Option<&str>) -> Result<(), String> {
     Ok(())
 }
 
+/// Commands agents never run: a Reader Plugin is code the app loads, so Install, Attach, Reload
+/// and Remove are the user's, in Settings › Plugins (ADR-0037, ADR-0025). Agents read the list
+/// (`get_state` `include: ["plugins"]`) and pick an installed one (`log_format.set_reader`).
+pub const USER_ONLY_COMMANDS: &[&str] = &["plugin.install", "plugin.attach", "plugin.reload", "plugin.remove"];
+
+/// A Command asked over MCP: refused when it is one of [`USER_ONLY_COMMANDS`].
+pub fn command_allowed(id: &str) -> Result<(), String> {
+    if USER_ONLY_COMMANDS.contains(&id) { Err(format!("\"{id}\": {USER_ONLY}")) } else { Ok(()) }
+}
+
 /// The settings agents never change: every key of Settings › Agents (MCP
 /// Server, Allow control, Allow devices, Port).
 pub fn blocked_pref(key: &str) -> bool {
@@ -120,6 +130,16 @@ pub fn pref_change_allowed(key: &str) -> Result<(), String> {
     if blocked_pref(key) { Err(format!("\"{key}\": {USER_ONLY}")) } else { Ok(()) }
 }
 
+/// The Commands that write a Terminal Command's steps (ADR-0025, "No shell text of the
+/// agent's own"): a new Command, and an import of a `.toml` (it holds steps). Agents
+/// read and organize Terminal Commands, they never create or edit one.
+pub const STEP_COMMANDS: &[&str] = &["commands.new", "commands.import"];
+
+/// A Command asked over MCP: refused when it would write a Terminal Command's steps.
+pub fn command_steps_refusal(id: &str) -> Result<(), String> {
+    if STEP_COMMANDS.contains(&id) { Err(format!("\"{id}\" writes a Terminal Command's steps: {USER_ONLY}")) } else { Ok(()) }
+}
+
 /// A Device edit asked over MCP (`old` as saved, `new` as asked): refused
 /// when it would change the "Agents may use this Device" box, or make a new
 /// Device (`old` None) with it ticked.
@@ -132,6 +152,10 @@ pub fn device_change_allowed(old: Option<&Device>, new: &Device) -> Result<(), S
     let (old_command, old_proxy) = old.map_or((None, None), |o| (o.command.as_ref(), o.proxy.as_ref()));
     if new.command.as_ref() != old_command || new.proxy.as_ref() != old_proxy {
         return Err(format!("Route of \"{}\": {USER_ONLY}", new.name));
+    }
+    // Port Forwards are the user's: a rule opens a port on this computer or on the Device.
+    if new.forwards != old.map_or(&[][..], |o| o.forwards.as_slice()) {
+        return Err(format!("Port Forwards of \"{}\": {USER_ONLY}", new.name));
     }
     Ok(())
 }
@@ -213,6 +237,28 @@ mod tests {
     }
 
     #[test]
+    fn agents_never_write_the_steps_of_a_terminal_command() {
+        for id in ["commands.new", "commands.import"] {
+            let err = command_steps_refusal(id).unwrap_err();
+            assert!(err.contains(id) && err.contains("only the user"), "{err}");
+        }
+        // Organizing them is open: pin, move, copy, delete, Use here, a new Set.
+        for id in ["commands.pin", "commands.move", "commands.copy", "commands.delete", "commands.use_here", "commands.add_set"] {
+            assert_eq!(command_steps_refusal(id), Ok(()), "{id}");
+        }
+    }
+
+    #[test]
+    fn an_agent_never_installs_attaches_reloads_or_removes_a_plugin() {
+        for id in ["plugin.install", "plugin.attach", "plugin.reload", "plugin.remove"] {
+            let err = command_allowed(id).unwrap_err();
+            assert!(err.contains(id) && err.contains("only the user"), "{err}");
+        }
+        // Choosing an installed plugin for a Log Format is the agent's.
+        assert_eq!(command_allowed("log_format.set_reader"), Ok(()));
+    }
+
+    #[test]
     fn agents_never_change_their_own_switches_or_a_devices_box() {
         // The ADB program and the Editor are programs the app runs: the user's too.
         assert_eq!(blocked_prefs(), [prefs::EDITOR, prefs::ADB_PROGRAM, prefs::MCP_SERVER, prefs::MCP_CONTROL, prefs::MCP_DEVICES, prefs::MCP_PORT]);
@@ -235,5 +281,26 @@ mod tests {
         assert!(device_change_allowed(Some(&off), &routed).unwrap_err().contains("Route"));
         assert!(device_change_allowed(None, &routed).is_err());
         assert_eq!(device_change_allowed(Some(&routed), &routed), Ok(()));
+    }
+
+    #[test]
+    fn agents_never_add_delete_or_change_a_port_forward() {
+        use log_core::remote::server::{Forward, ForwardKind};
+        let plain = dev("prod-2", false);
+        let mut f = Forward::new(ForwardKind::Local);
+        f.id = "r1".into();
+        f.bind_port = 8080;
+        let mut with = plain.clone();
+        with.forwards.push(f);
+        // Add, delete, and change a rule are all refused; saving a Device that keeps its rules is not.
+        assert!(device_change_allowed(Some(&plain), &with).unwrap_err().contains("Port Forwards"));
+        assert!(device_change_allowed(Some(&with), &plain).unwrap_err().contains("only the user"));
+        assert!(device_change_allowed(None, &with).is_err());
+        let mut changed = with.clone();
+        changed.forwards[0].bind_port = 9090;
+        assert!(device_change_allowed(Some(&with), &changed).is_err());
+        let mut renamed = with.clone();
+        renamed.host = "10.0.0.2".into();
+        assert_eq!(device_change_allowed(Some(&with), &renamed), Ok(()));
     }
 }

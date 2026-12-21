@@ -155,8 +155,9 @@ pub fn body(w: Ws) -> View {
         })
     });
     let seen = signal((0u64, progress_none()));
-    let filter = signal(ListFilter::default());
-    let sort = signal(SortBy::Start);
+    // The window's (`Bottom::otel_filter`): the Commands `otel.filter` and `otel.sort` set them.
+    let filter = w.bottom.otel_filter;
+    let sort = w.bottom.otel_sort;
     // The list as the model's Assembler thread last published it: no sort here.
     let traces = computed(move || {
         let _ = seen.get().0;
@@ -524,6 +525,18 @@ fn unfold_to(folds: Signal<Folds>, t: &TraceTree, span: SpanId) -> bool {
         folds.set(f);
     }
     true
+}
+
+/// The Main View of the Command's tab goes to the line a record was read from (`otel.go_to_line`):
+/// its row. The tab does not follow it back (decision 8).
+pub(crate) fn jump_to(cx: &crate::command::ctx::Ctx, at: Src) -> Result<usize, String> {
+    let ss = cx.tab_view()?.file.get_untracked().ok_or_else(|| crate::command::ctx::NO_LOG.to_string())?;
+    let row = crate::otel::row_of(&ss.space, at).ok_or("that line is not in the view (a Filter or another file shows)")?;
+    if cx.on_screen() {
+        GUARD.with(|g| g.borrow_mut().send(row));
+    }
+    cx.show_line(row);
+    Ok(row)
 }
 
 /// The Main View goes to the line a record was read from.

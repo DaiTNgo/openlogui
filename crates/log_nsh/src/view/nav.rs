@@ -70,6 +70,39 @@ pub fn jump_bookmark(cx: &Ctx, forward: bool) -> Result<Value, String> {
     })
 }
 
+// ----- Markers ------------------------------------------------------------------
+
+/// The line of the next (or previous) Marker from `from`, among `rows` (any
+/// order, repeats allowed). With no current line, Next looks from the first
+/// line and Previous from the last.
+pub fn marker_stop(rows: impl IntoIterator<Item = usize>, from: Option<usize>, forward: bool) -> Option<usize> {
+    let mut all: Vec<usize> = rows.into_iter().collect();
+    all.sort_unstable();
+    all.dedup();
+    match (forward, from) {
+        (true, Some(f)) => all.into_iter().find(|&r| r > f),
+        (true, None) => all.first().copied(),
+        (false, Some(f)) => all.into_iter().rev().find(|&r| r < f),
+        (false, None) => all.last().copied(),
+    }
+}
+
+/// Next (or Previous) Marker of the Log Space of the View of `cx` (shown or
+/// not): the line is selected and shown; at the end the status bar says so.
+pub fn jump_marker(cx: &Ctx, forward: bool) -> Result<Value, String> {
+    let v = cx.tab_view()?;
+    let id = v.file.with_untracked(|f| f.as_ref().map(|f| f.key())).ok_or(NO_LOG)?;
+    let from = v.selected.get_untracked();
+    let found = cx.w.marks.kept.with_untracked(|k| marker_stop(k.markers.iter().filter(|m| m.space == id).map(|m| m.row), from, forward));
+    Ok(match found {
+        Some(n) => {
+            cx.show_line(n);
+            json!({ "selected": n })
+        }
+        None => cx.note(format!("No Marker {} this line", if forward { "after" } else { "before" })),
+    })
+}
+
 // ----- Breaks -------------------------------------------------------------------
 
 /// The line under the next (or previous) Break from `from`: a key of
@@ -299,6 +332,17 @@ mod tests {
     use super::*;
 
     const S: i64 = 1_000_000;
+
+    #[test]
+    fn marker_stops_at_each_line_with_a_marker_and_does_not_wrap() {
+        let rows = || [7usize, 3, 3, 12];
+        assert_eq!(marker_stop(rows(), Some(3), true), Some(7));
+        assert_eq!(marker_stop(rows(), Some(12), true), None);
+        assert_eq!(marker_stop(rows(), Some(7), false), Some(3));
+        assert_eq!(marker_stop(rows(), Some(3), false), None);
+        assert_eq!(marker_stop(rows(), None, true), Some(3));
+        assert_eq!(marker_stop(rows(), None, false), Some(12));
+    }
 
     #[test]
     fn bookmark_stops_at_the_start_of_each_run() {

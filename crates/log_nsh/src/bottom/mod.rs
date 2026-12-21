@@ -64,10 +64,12 @@ use nsh_core::element::desktop::MenuItem;
 use nsh_core::prelude::*;
 
 mod actions;
+mod agent;
 mod cmds;
 mod state;
 
 pub use actions::*;
+pub use agent::layout_json;
 pub use cmds::*;
 pub use state::*;
 
@@ -108,6 +110,9 @@ pub fn install(w: Ws) {
     for (id, title, k, to) in COMMANDS {
         w.palette.add(Command { log_only: true, ..Command::window(id, "Bottom View", title, move |w| move_command(w, k, to)) });
     }
+    for c in agent::commands() {
+        w.palette.add(c);
+    }
     // ⌘I and ⌃` hide what they show (the same ids as the commands they replace).
     w.palette.add(Command { keymap: Some(log_core::keymap::Command::ToggleInspector), log_only: true, on: Some(|w| in_sight(w, FpTab::Inspector)), ..Command::window("inspector.toggle", "Inspector", "Show / Hide", |w| toggle_part(w, FpTab::Inspector)) });
     w.palette.add(Command { key: "ctrl+`".into(), log_only: true, on: Some(|w| in_sight(w, FpTab::Terminal)), ..Command::window("terminal.toggle", "Terminal", "Show / Hide", |w| {
@@ -120,6 +125,10 @@ pub fn install(w: Ws) {
     }) });
     // No key of its own (task 6.3).
     w.palette.add(Command { log_only: true, on: Some(|w| in_sight(w, FpTab::Otel)), ..Command::window("otel.show_traces", "OpenTelemetry", "Show Traces", |w| open_on(w, FpTab::Otel)) });
+    // What an agent reads and does in the OpenTelemetry group (`otel::cmds`).
+    for c in crate::otel::cmds::commands() {
+        w.palette.add(c);
+    }
     // No key of its own (change `line-patterns`, task 4.6).
     w.palette.add(Command { log_only: true, on: Some(|w| in_sight(w, FpTab::Patterns)), ..Command::window("patterns.show", "Patterns", "Show", |w| open_on(w, FpTab::Patterns)) });
     w.palette.add(Command { log_only: true, ..Command::window("bottom_view.reset", "Bottom View", "Reset Panel Layout", reset) });

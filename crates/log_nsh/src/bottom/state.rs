@@ -66,6 +66,10 @@ pub struct Bottom {
     pub otel_here: Signal<bool>,
     /// The widths of the Traces tab's parts, as dragged (`otel_tab.tsv`, for the whole app).
     pub otel_widths: Signal<crate::otel::traces::Widths>,
+    /// The Traces tab's filter box and sort: the window's, so the tab drawn again keeps them
+    /// and the Commands `otel.filter`, `otel.sort` and `otel.clear` set them.
+    pub otel_filter: Signal<crate::otel::ListFilter>,
+    pub otel_sort: Signal<crate::otel::SortBy>,
 }
 
 impl Bottom {
@@ -107,6 +111,8 @@ impl Bottom {
             restoring: signal(false),
             otel_here: signal(false),
             otel_widths: signal(crate::otel::traces::load_widths()),
+            otel_filter: signal(crate::otel::ListFilter::default()),
+            otel_sort: signal(crate::otel::SortBy::default()),
         }
     }
 }

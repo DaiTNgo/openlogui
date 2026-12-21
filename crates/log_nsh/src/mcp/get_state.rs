@@ -1,12 +1,14 @@
 //! The tool `get_state` (openspec `agent-group-mcp`, task 7.6): what the
 //! window has open, and one View in full (`target`: an Agent Tab, or
 //! `user`, the tab the user is looking at). `include` adds the big parts:
-//! `bookmarks`, `highlight_rules`, `settings`, `log_formats`. Reads
+//! `bookmarks`, `highlight_rules`, `settings`, `log_formats`, and the lists
+//! to pick from (`themes`, `fonts`, `keymap`, `storage`, `performance`: `state_lists`). Reads
 //! untracked on the UI thread; changes nothing. No Sign-in Prompt answer,
 //! password, token, key file or Server id is ever in it.
 
 use crate::view::{Cols, TabView};
-use crate::mcp::agent_groups::group_color;
+use crate::spaces::agent_groups::group_color;
+use crate::mcp::state_lists;
 use crate::highlight::SpaceHighlightsExt as _;
 use log_core::hl_template::{AUTO_DETECT_KEY, FormatKey};
 use log_core::hl_template_store as templates;
@@ -18,10 +20,17 @@ use log_core::filter::FilterPass;
 use log_core::scope::Scope;
 use serde_json::{Value, json};
 
-pub const GET_STATE_DESC: &str = "What the log_nsh window has open: every Log Space (id, name, static or live, `row_order` (`received`, `time`, `file` or `auto`: whether the rows `read_rows` gives are in the order lines came, by time, file after file, or by time with rotated files in sequence), its files with paths, whether a tab has read it, `made_by` when an agent made it), the user's tabs in order and the one shown (or the page shown, such as Settings), the Agent Groups with their Agent Tabs (yours marked `mine` when you send `group`), each tab with `watch` (on Watch: it reads new lines while not shown; at most 3 tabs), the docks and panels, the status bar's note, the Devices (name, connection type, connected or not, `agents` whether agents may use it, and the open `tabs` of a connected Browser) and the three permission switches. A Log Space with a Scope also has `scope` there (same shape as in `view`). `view`: the View of `target` (one of your Agent Tab ids, or \"user\" for the tab the user is looking at, the default): rows (the kept rows: lines its Scope dropped are not rows), rows passing its Filter, `scope` of its Log Space (`applied`: it drops lines; `off`: Show all lines is on; `columns` with each column's `show`, `show_containing`, `hide`, `hide_containing`; `dropped`: lines its files dropped; `held_outside`: lines a live Log Space still holds that the Scope does not keep), Search with Regex and Matches, Filter (each column's Show and Hide values) and Time Range, columns shown and hidden, the selected row, Focus Tabs with Focus Find and Find Filter, Follow and Pause (live); none while the user looks at a page. `include` adds: \"bookmarks\" (Bookmarks lists with their rows and who made each), \"highlight_rules\" (the Highlight Rules of `target` in force, with the Highlight Template it follows and whether it was edited away from it), \"settings\" (every setting and its value), \"log_formats\" (each Log Format and Auto-detect with the names and ★ of its Highlight Templates, read only). Changes nothing.";
+pub const GET_STATE_DESC: &str = "What the log_nsh window has open: every Log Space (id, name, static or live, `row_order` (`received`, `time`, `file` or `auto`: whether the rows `read_rows` gives are in the order lines came, by time, file after file, or by time with rotated files in sequence), its files with paths, whether a tab has read it, `made_by` when an agent made it), the user's tabs in order and the one shown (or the page shown, such as Settings), the Agent Groups with their Agent Tabs (yours marked `mine` when you send `group`), each tab with `watch` (on Watch: it reads new lines while not shown; at most 3 tabs), the docks and panels, the status bar's note, the Devices (name, connection type, connected or not, `agents` whether agents may use it, and the open `tabs` of a connected Browser) and the three permission switches. A Log Space with a Scope also has `scope` there (same shape as in `view`). `view`: the View of `target` (one of your Agent Tab ids, or \"user\" for the tab the user is looking at, the default): rows (the kept rows: lines its Scope dropped are not rows), rows passing its Filter, `scope` of its Log Space (`applied`: it drops lines; `off`: Show all lines is on; `columns` with each column's `show`, `show_containing`, `hide`, `hide_containing`; `dropped`: lines its files dropped; `held_outside`: lines a live Log Space still holds that the Scope does not keep), Search with Regex and Matches, Filter (each column's Show and Hide values) and Time Range, columns shown and hidden, the selected row, Focus Tabs with Focus Find and Find Filter, Follow and Pause (live); none while the user looks at a page. `include` adds: \"bookmarks\" (Bookmarks lists with their rows and who made each), \"highlight_rules\" (the Highlight Rules of `target` in force, with the Highlight Template it follows and whether it was edited away from it), \"settings\" (every setting and its value), \"log_formats\" (each Log Format and Auto-detect with the names and ★ of its Highlight Templates, read only), \"themes\" (the names `theme.select` takes, their appearances, the one in use), \"fonts\" (the font families of this computer, the Data Font in use), \"keymap\" (every Keymap command with its Shortcuts, its Command Palette Command if it has one, and Shortcuts two commands hold), \"storage\" (Index Cache, Archive Cache, Remote Copies: folder, bytes, files), \"performance\" (the Performance Monitor's mode and latest numbers), \"terminal_commands\" (every Command Set with whether it is used here and the Devices it runs on, and each Terminal Command's steps, `ask`, Connection Types, pin and what its last run from the Commands tab printed; agents organize them with the commands.* Commands of list_commands but never write a step: `commands.new` and `commands.import` are refused). `mcp`: the MCP Server's `state` (off, running or failed) and port, never the token. More `include` parts: \"kept_bookmarks\" (the Bookmarks kept with Log Spaces not read now: their list, note, files and number of lines), \"inspector\" (the block of the selected row, or of `row`, as the Inspector shows it: raw text, pretty JSON, the Time band's Δt), \"history\" (the Search and Focus Find histories), \"search_hits\" (the rows matching the View's Search, 200 from `from_hit`: row, time, level, message), \"file_formats\" (each open Log Space with the Log Format it reads with, and each file's format when read alone and the one its name picks), \"plugins\" (the installed Reader Plugins: version, kind, settings, the Log Formats using each, last read, why one cannot be used; read only: only the user installs, reloads or removes one), \"recent\" (the Open picker's Recent list, newest first: `index` for workspace.open_recent, name, verb open/follow/copy, device, paths, glob, ago). \"bookmarks\" gives every list with its `name`, whether it is `open`, and its cards in order: `id`, rows, `file`, `first_line`..`last_line`, `time` (the clock of its first line, then the Δt), `note`, `by`, `gone_lines` (`file`, `seq`, `line`, `name`), and whether it is the `target` of \"+ Add lines\" or the `last` one. \"log_formats\" also gives each format's `fields`, `template_error`, `reader` (none, otlp or a Reader Plugin with its settings) and `used_by` (open Log Spaces). `view` also has: `levels` (errors and warnings as the status bar counts them), `search.position` (\"2 of 5\"), `selection` (the user's Line Selection: its rows and Δt), `columns.order` with each column's manual width, and for a Live Log Space `live` (why it is paused, `unseen`, what each file holds, Breaks, seconds until a lost file is tried again, whether Load more has older lines). `undo` says what ⌘Z would take back. `docks.bottom` has `layout`: its `columns` (each with its `groups` left to right, the `open` one and `width`), `windows` (groups in a window of their own), `absent` (groups this Log Space has none of), and `search_highlight`. Each Device also has its `transfers` (finished ones too), `settings` (port, user, jump, default logs, ADB logcat buffers and app, Variable names only: never a secret), `forwards` with their state (only the user changes Port Forwards), an ADB Device's `apps` once read and `bug_report` progress, and `shell_tail`, the last lines of a connected, agent-allowed Device's Shell, read only. Changes nothing.";
 
 /// What `include` may name.
-pub const INCLUDES: &[&str] = &["bookmarks", "highlight_rules", "settings", "log_formats"];
+pub const INCLUDES: &[&str] = &["bookmarks", "kept_bookmarks", "highlight_rules", "settings", "log_formats", "themes", "fonts", "keymap", "storage", "performance", "terminal_commands", "inspector", "history", "search_hits", "file_formats", "plugins", "recent"];
+
+/// What `get_state` reads off the UI thread first (a blocking read), for `state_of`.
+#[derive(Default)]
+struct Slow {
+    fonts: Option<std::sync::Arc<Vec<crate::settings::font_picker::Family>>>,
+    storage: Option<Value>,
+}
 
 /// Arguments of `get_state`.
 #[derive(Default, serde::Deserialize, rmcp::schemars::JsonSchema)]
@@ -33,9 +42,15 @@ pub struct GetState {
     /// Your group's code (from open_group): your group is marked `mine`.
     #[serde(default)]
     pub group: Option<String>,
-    /// Big parts to add: "bookmarks", "highlight_rules", "settings", "log_formats".
+    /// Big parts to add: "bookmarks", "kept_bookmarks", "highlight_rules", "settings", "log_formats", "themes", "fonts", "keymap", "storage", "performance", "terminal_commands", "inspector", "history", "search_hits", "file_formats", "plugins", "recent".
     #[serde(default)]
     pub include: Option<Vec<String>>,
+    /// With `include: ["inspector"]`: the row whose block to give (default: the View's selected row).
+    #[serde(default)]
+    pub row: Option<usize>,
+    /// With `include: ["search_hits"]`: the first Match to give (0-based, default 0); up to 200 rows of it.
+    #[serde(default)]
+    pub from_hit: Option<usize>,
 }
 
 pub async fn get_state(ui: &crate::mcp::bridge::WsHandle, a: GetState, who: &Who) -> Result<Value, String> {
@@ -44,7 +59,19 @@ pub async fn get_state(ui: &crate::mcp::bridge::WsHandle, a: GetState, who: &Who
         return Err(format!("`include` \"{bad}\": use any of {}", INCLUDES.join(", ")));
     }
     let _busy = enter(ui, a.group.clone(), a.target.clone(), who).await?;
-    ui.on_ui(move |w| nsh_core::prelude::untracked(|| state_of(w, a, &include))).await.map_err(|e| e.to_string())?
+    // The font list and the folder sizes are read off the UI thread.
+    let mut slow = Slow::default();
+    if include.iter().any(|i| i == "fonts") {
+        slow.fonts = match ui.on_ui(state_lists::known_fonts).await.map_err(|e| e.to_string())? {
+            Some(known) => Some(known),
+            None => Some(std::sync::Arc::new(tokio::task::spawn_blocking(crate::settings::font_picker::read_system).await.map_err(|e| e.to_string())?)),
+        };
+    }
+    if include.iter().any(|i| i == "storage") {
+        let s = ui.on_ui(state_lists::storage_settings).await.map_err(|e| e.to_string())?;
+        slow.storage = Some(tokio::task::spawn_blocking(move || state_lists::storage(&s)).await.map_err(|e| e.to_string())?);
+    }
+    ui.on_ui(move |w| nsh_core::prelude::untracked(|| state_of(w, a, &include, slow))).await.map_err(|e| e.to_string())?
 }
 
 fn kind(k: SpaceKind) -> &'static str {
@@ -119,7 +146,7 @@ fn scope_of_space(w: Ws, id: u64) -> Value {
 }
 
 /// `get_state`, on the UI thread (untracked): changes nothing.
-fn state_of(w: Ws, a: GetState, include: &[String]) -> Result<Value, String> {
+fn state_of(w: Ws, a: GetState, include: &[String], slow: Slow) -> Result<Value, String> {
     let page = w.page.get_untracked();
     // The View of `target` (default: the user's), and the caller's group.
     let target = a.target.as_deref().map(str::trim).filter(|t| !t.is_empty()).unwrap_or(crate::mcp::target::USER);
@@ -223,7 +250,14 @@ fn state_of(w: Ws, a: GetState, include: &[String]) -> Result<Value, String> {
         "docks": {
             "left": left,
             "right": { "open": w.side.get_untracked(), "panel": panel },
-            "bottom": { "open": w.focus_open.get_untracked(), "tab": bottom_tab },
+            "bottom": {
+                "open": w.focus_open.get_untracked(),
+                "tab": bottom_tab,
+                // The columns, their groups, windows of their own and absent groups.
+                "layout": crate::bottom::layout_json(w),
+                // Search's Matches painted in the Bottom View (the setting Search Highlight).
+                "search_highlight": crate::focus::tabs::search_highlight(w),
+            },
             "palette_open": w.palette.open().get_untracked(),
             "picker_open": w.pk.open().get_untracked(),
         },
@@ -234,6 +268,7 @@ fn state_of(w: Ws, a: GetState, include: &[String]) -> Result<Value, String> {
             "note": w.toast.with_untracked(|t| t.as_ref().map(|t| t.text.clone())),
         },
         "devices": devices(w),
+        "mcp": state_lists::mcp(w),
         "permissions": w.set.prefs.with_untracked(|p| json!({
             "mcp_server": p.switch(MCP_SERVER),
             "allow_control": p.switch(MCP_CONTROL),
@@ -241,12 +276,36 @@ fn state_of(w: Ws, a: GetState, include: &[String]) -> Result<Value, String> {
         })),
     });
     out["view"] = out["space"].clone();
+    out["undo"] = crate::mcp::view_read::undo(w);
     for i in include {
         match i.as_str() {
+            "inspector" => {
+                out["inspector"] = match (on.user && page.is_some(), w.view(on.view)) {
+                    (false, Some(v)) => crate::mcp::view_read::inspector(w, &v, a.row)?,
+                    _ => Value::Null,
+                }
+            }
+            "history" => out["history"] = crate::mcp::view_read::history(w),
+            "search_hits" => {
+                out["search_hits"] = match (on.user && page.is_some(), w.view(on.view)) {
+                    (false, Some(v)) => crate::mcp::view_read::search_hits(&v, a.from_hit.unwrap_or(0)),
+                    _ => Value::Null,
+                }
+            }
             "bookmarks" => out["bookmarks"] = bookmarks(w),
+            "kept_bookmarks" => out["kept_bookmarks"] = kept_bookmarks(w),
             "highlight_rules" => out["highlight_rules"] = highlight_rules(w, on.view, on.user),
             "settings" => out["settings"] = settings(w),
-            "log_formats" => out["log_formats"] = log_formats(),
+            "terminal_commands" => out["terminal_commands"] = crate::commands::agent::state(w),
+            "themes" => out["themes"] = state_lists::themes(w),
+            "fonts" => out["fonts"] = state_lists::fonts(w, slow.fonts.as_deref().map_or(&[][..], |v| v.as_slice())),
+            "keymap" => out["keymap"] = state_lists::keymap(w),
+            "storage" => out["storage"] = slow.storage.clone().unwrap_or(Value::Null),
+            "performance" => out["performance"] = state_lists::performance(w),
+            "log_formats" => out["log_formats"] = log_formats(w),
+            "file_formats" => out["file_formats"] = crate::formats::editor::file_formats_json(w),
+            "plugins" => out["plugins"] = crate::formats::editor::plugins_json(w),
+            "recent" => out["recent"] = recent(w),
             _ => {}
         }
     }
@@ -265,6 +324,7 @@ fn view_of(w: Ws, v: &TabView) -> Option<Value> {
             "regex": v.regex.get_untracked(),
             "matches": compiled.then_some(matches),
             "searching": v.pending.get_untracked(),
+            "position": crate::mcp::view_read::search_position(v),
             "error": v.search_error.with_untracked(|e| e.as_ref().map(|e| e.message.clone())),
         })
     });
@@ -287,14 +347,7 @@ fn view_of(w: Ws, v: &TabView) -> Option<Value> {
     let time_range = (!from.trim().is_empty() || !to.trim().is_empty()).then(|| json!({ "from": from, "to": to }));
     let fields = sp.space.reading.fields.clone();
     let merged = sp.space.is_merged();
-    let cols: Cols = v.cols.get_untracked();
-    let det = v.det_cols.get_untracked();
-    let shown_cols: Vec<String> = cols.layout(&fields, merged, &det).iter().map(|c| c.name()).collect();
-    let hidden_cols: Vec<String> = Cols::listed(&fields, merged)
-        .into_iter()
-        .filter(|c| !cols.layout(&fields, merged, &det).contains(c))
-        .map(|c| c.name())
-        .collect();
+    let columns_json = crate::mcp::view_read::columns(v, &fields, merged);
     let active = v.focus_active.get_untracked();
     let focus: Vec<Value> = v
         .focus_tabs
@@ -318,7 +371,9 @@ fn view_of(w: Ws, v: &TabView) -> Option<Value> {
             "columns": columns,
             "time_range": time_range,
         },
-        "columns": { "shown": shown_cols, "hidden": hidden_cols },
+        "columns": columns_json,
+        "levels": crate::mcp::view_read::levels(v),
+        "selection": if v.id == ViewId::USER { crate::mcp::view_read::selection(w, v) } else { None },
         "selected_row": v.selected.get_untracked(),
         "focus_tabs": focus,
     });
@@ -329,6 +384,7 @@ fn view_of(w: Ws, v: &TabView) -> Option<Value> {
             out["follow"] = json!(w.live.at_end().get_untracked());
         }
         out["paused"] = json!(paused.unwrap_or(false));
+        out["live"] = crate::mcp::view_read::live(w, sp.id, v.id == ViewId::USER).unwrap_or(Value::Null);
     }
     Some(out)
 }
@@ -348,7 +404,7 @@ fn devices(w: Ws) -> Value {
                     crate::devices::Conn::Lost => "lost",
                 };
                 let transfers: Vec<Value> = r
-                    .map(|r| r.transfers.iter().filter(|t| !t.editing && (!t.finished || t.error.is_some())).map(|t| json!({ "what": t.what, "up": t.up, "done": t.done, "total": t.total, "finished": t.finished, "error": t.error })).collect())
+                    .map(|r| r.transfers.iter().filter(|t| !t.editing).map(crate::mcp::view_read::transfer).collect())
                     .unwrap_or_default();
                 let mut out = json!({
                     "name": d.name,
@@ -369,16 +425,89 @@ fn devices(w: Ws) -> Value {
                         .unwrap_or_default();
                     out["tabs"] = Value::Array(tabs);
                 }
+                // Device Settings' fields, but for secrets (no password, key or Server id; the Device
+                // Variables by name only: their values can hold one).
+                out["settings"] = json!({
+                    "port": d.port,
+                    "user": d.user,
+                    "sign_in": d.sign_in.label(),
+                    "asks": d.asks,
+                    "jump": d.jump,
+                    "default_logs": d.default_logs,
+                    "variables": d.variables.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>(),
+                });
+                if d.kind == log_core::device::Kind::Adb {
+                    out["settings"]["adb_serial"] = json!(d.adb_serial);
+                    out["settings"]["logcat_buffers"] = json!(crate::devices::adb_app::buffers_text(d));
+                    out["settings"]["logcat_app"] = json!(d.apps());
+                    // What the phone has installed, once the tab read it (not read until then).
+                    if let Some(Ok(apps)) = r.and_then(|r| r.adb.apps.as_ref()) {
+                        out["apps"] = json!(apps);
+                    }
+                }
+                if let Some(b) = r.and_then(|r| r.bug.as_ref()) {
+                    out["bug_report"] = json!({ "percent": b.pct, "downloading": b.pulling });
+                }
+                // The Shell's last lines, read only (typing into it is the user's); only for a Device agents may use.
+                if d.agents && r.is_some_and(|r| r.conn == crate::devices::Conn::On) {
+                    out["shell_tail"] = json!(crate::devices::shell_tail(&d.name, 40, 8 * 1024));
+                }
+                // Port Forward rules and what each is doing (read only: switching them is the user's).
+                if !d.forwards.is_empty() {
+                    out["forwards"] = Value::Array(d.forwards.iter().map(|f| forward_json(f, r)).collect());
+                }
                 out
             })
             .collect(),
     )
 }
 
-/// Every Bookmarks list: its cards with their rows and who made each.
+/// A Port Forward rule as an agent reads it: what it listens on and goes to, and whether it is on.
+fn forward_json(f: &log_core::remote::server::Forward, r: Option<&crate::devices::Rt>) -> Value {
+    use log_core::remote::RuleState;
+    let state = r.and_then(|r| r.rules.iter().find(|(id, _)| *id == f.id).map(|(_, s)| s));
+    let (words, why) = match state {
+        Some(RuleState::On) => ("on", None),
+        Some(RuleState::Reconnecting) => ("reconnecting", None),
+        Some(RuleState::WaitingForSignIn) => ("waiting for sign-in", None),
+        Some(RuleState::Failed(why)) => ("failed", Some(why.clone())),
+        None if r.is_some_and(|r| r.rules_pending.contains(&f.id)) => ("connecting", None),
+        None => ("off", r.and_then(|r| r.rules_error.get(&f.id).cloned())),
+    };
+    json!({ "id": f.id, "type": f.kind.label(), "label": f.label, "bind_addr": f.bind_addr, "bind_port": f.bind_port, "dest_host": f.dest_host, "dest_port": f.dest_port, "state": words, "why": why })
+}
+
+/// The Open picker's Recent list, newest first: what `workspace.open_recent` takes by `index`.
+fn recent(w: Ws) -> Value {
+    let now = crate::files::paths::now();
+    Value::Array(
+        w.recent
+            .get_untracked()
+            .iter()
+            .enumerate()
+            .map(|(index, r)| {
+                json!({
+                    "index": index,
+                    "name": r.name,
+                    "verb": r.verb.label().to_ascii_lowercase(),
+                    "device": r.device,
+                    "paths": r.paths.iter().map(|p| p.display().to_string()).collect::<Vec<_>>(),
+                    "glob": r.glob,
+                    "ago": crate::files::paths::ago(r.at, now),
+                })
+            })
+            .collect(),
+    )
+}
+
+/// Every Bookmarks list (open or not, empty or not): its name and its
+/// cards in their order, with where they are, their time and Δt, and
+/// whether one is the target of "+ Add lines" or the one used last.
 fn bookmarks(w: Ws) -> Value {
     let kept = w.marks.kept.get_untracked();
-    let mut lists: Vec<u32> = kept.bookmarks.iter().map(|b| b.list).collect();
+    let open = w.bottom.list.get_untracked();
+    let mut lists: Vec<u32> = w.bottom.lists.get_untracked();
+    lists.extend(kept.bookmarks.iter().map(|b| b.list));
     lists.sort_unstable();
     lists.dedup();
     Value::Array(
@@ -401,18 +530,53 @@ fn bookmarks(w: Ws) -> Value {
                                 None => json!({ "row": n }),
                             })
                             .collect();
-                        json!({ "id": b.id, "space": b.space, "space_name": space, "rows": rows, "gone": b.gone.len(), "note": b.note, "by": b.by.clone().unwrap_or_else(|| "user".into()) })
+                        let gone_lines: Vec<Value> = b.gone.iter().map(|g| json!({ "file": g.file, "seq": g.seq, "line": g.line, "name": g.name })).collect();
+                        let mut card = json!({
+                            "id": b.id, "space": b.space, "space_name": space, "rows": rows, "gone": b.gone.len(), "gone_lines": gone_lines,
+                            "note": b.note, "by": b.by.clone().unwrap_or_else(|| "user".into()),
+                            "target": kept.target == Some(b.id), "last": kept.last == Some(b.id),
+                        });
+                        if let Some(sp) = &sp {
+                            let (file, first, last) = crate::marks::range_in(sp, b);
+                            card["file"] = json!(file);
+                            card["first_line"] = json!(first);
+                            card["last_line"] = json!(last);
+                            card["time"] = json!(crate::marks::card_time_in(sp, b));
+                        }
+                        card
                     })
                     .collect();
-                json!({ "list": l, "bookmarks": cards })
+                json!({ "list": l, "name": crate::marks::bookmarks::list_name(w, l), "open": l == open, "bookmarks": cards })
             })
             .collect(),
     )
 }
 
+/// The Bookmarks kept with Log Spaces not read now (their tab is closed):
+/// by list, note, files and lines, as the entry keeps them. Reading the
+/// Log Space again brings them back as Bookmarks with ids.
+fn kept_bookmarks(w: Ws) -> Value {
+    w.spaces.with_untracked(|spaces| {
+        Value::Array(
+            spaces
+                .iter()
+                .filter(|e| e.loaded.is_none() && !e.bookmarks.is_empty())
+                .map(|e| {
+                    let cards: Vec<Value> = e
+                        .bookmarks
+                        .iter()
+                        .map(|s| json!({ "list": s.list, "note": s.note, "by": s.by.clone().unwrap_or_else(|| "user".into()), "files": s.paths.iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>(), "lines": s.lines.len() }))
+                        .collect();
+                    json!({ "space": e.id, "space_name": e.name, "bookmarks": cards })
+                })
+                .collect(),
+        )
+    })
+}
+
 /// The Highlight Rules of the View of `target` (an Agent Tab's own, or the
 /// user's Log Space's): the list in force, the Highlight Template it follows
-/// or was copied from (read only: no tool changes a Template), and whether
+/// or was copied from (`highlight_template.*` Commands change them), and whether
 /// it left the Template (`edited`, the title's ●).
 fn highlight_rules(w: Ws, view: ViewId, user: bool) -> Value {
     let target = if user { "user".to_string() } else { tab_id(view) };
@@ -429,7 +593,7 @@ fn highlight_rules(w: Ws, view: ViewId, user: bool) -> Value {
                     crate::filter::compute::RuleKind::Column(_) => "column",
                     crate::filter::compute::RuleKind::Expr(_) => "expression",
                 };
-                json!({ "id": r.id, "rule": r.text, "kind": kind, "color": crate::kit::css_hex(r.color), "on": r.on })
+                json!({ "id": r.id, "rule": r.text, "kind": kind, "color": crate::kit::css_hex(r.color), "on": r.on, "pinned": r.pinned })
             })
             .collect();
         json!({
@@ -440,7 +604,17 @@ fn highlight_rules(w: Ws, view: ViewId, user: bool) -> Value {
             "edited": head.edited,
             "template_changed": h.changed_notice(s).is_some(),
             "rules": rules,
+            "text_highlights": text_highlights(w),
         })
+    })
+}
+
+/// The Text Highlights (the selected text painted everywhere): text, color and whether each is on.
+/// They are the window's, not a View's.
+fn text_highlights(w: Ws) -> Vec<Value> {
+    let off = w.marks.hl_off.get_untracked();
+    w.marks.kept.with_untracked(|k| {
+        k.highlights.iter().map(|h| json!({ "text": h.text, "color": crate::kit::css_hex(crate::marks::paint_rgb(&h.color)), "on": !off.contains(&h.key()) })).collect()
     })
 }
 
@@ -472,7 +646,8 @@ fn settings(w: Ws) -> Value {
 
 /// Every Log Format with the names of its Highlight Templates and which is
 /// the ★, then Auto-detect (which keeps Templates too). Read only.
-fn log_formats() -> Value {
+fn log_formats(w: Ws) -> Value {
+    let spaces = w.loaded();
     templates::with(|s| {
         let of = |key: &FormatKey| {
             let default = s.default_id(key);
@@ -488,7 +663,13 @@ fn log_formats() -> Value {
         };
         let mut out: Vec<Value> = crate::formats::library()
             .iter()
-            .map(|f| json!({ "id": f.id, "name": f.name, "template": f.template, "globs": f.globs, "highlight_templates": of(&FormatKey::Format(f.id.clone())) }))
+            .map(|f| {
+                let mut o = json!({ "id": f.id, "name": f.name, "template": f.template, "globs": f.globs, "highlight_templates": of(&FormatKey::Format(f.id.clone())) });
+                if let (Value::Object(m), Value::Object(facts)) = (&mut o, crate::formats::editor::format_facts(f, &spaces)) {
+                    m.extend(facts);
+                }
+                o
+            })
             .collect();
         out.push(json!({ "id": AUTO_DETECT_KEY, "name": "Auto-detect", "auto_detect": true, "highlight_templates": of(&FormatKey::AutoDetect) }));
         Value::Array(out)
