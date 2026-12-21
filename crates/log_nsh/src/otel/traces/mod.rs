@@ -431,7 +431,7 @@ fn poll(w: Ws, tab: Tab, in_sight: fn(Ws) -> bool) {
                     let diags = m.snapshot().diagnostics.to_vec();
                     w.file.with_untracked(|f| {
                         if let Some(f) = f {
-                            crate::formats::plugins_page::note_read(w, &f.space, &diags);
+                            crate::otel::note_read(w, &f.space, &diags);
                         }
                     });
                 }
@@ -997,7 +997,7 @@ fn diagnostics_list(w: Ws, tab: Tab) -> View {
     let mut v = view().flex_1().min_h(px(0.0)).flex_col().p_2().gap_1().test_id("otel-diag-list");
     v = v.child(view().flex_row().items_center().child(section_cap("Lines the reader took but could not read")).child(spacer()).child(text_btn("Back to the traces", "otel-diag-back", move || tab.diag_open.set(false))));
     // The plugin of each file, named with its version (task 11.3).
-    let plugins: Vec<Option<String>> = w.file.with_untracked(|f| f.as_ref().map(|f| (0..f.space.files.len()).map(|i| crate::formats::plugins_page::file_plugin(&f.space, i).map(|n| crate::formats::plugins_page::plugin_label(&n))).collect()).unwrap_or_default());
+    let plugins: Vec<Option<String>> = w.file.with_untracked(|f| f.as_ref().map(|f| (0..f.space.files.len()).map(|i| crate::otel::file_plugin(&f.space, i).map(|n| crate::formats::plugins_page::plugin_label(&n))).collect()).unwrap_or_default());
     for (i, g) in groups.into_iter().enumerate() {
         let shown = diag_text(plugins.get(g.first.file as usize).and_then(Option::as_deref), &g);
         let at = g.first;
@@ -1021,7 +1021,7 @@ fn diagnostics_list(w: Ws, tab: Tab) -> View {
 fn missing_plugin(w: Ws) -> Option<String> {
     w.file.with_untracked(|f| {
         let sp = &f.as_ref()?.space;
-        (0..sp.files.len()).filter_map(|i| crate::formats::plugins_page::file_plugin(sp, i)).find(|n| !crate::formats::plugins_page::is_installed(n))
+        (0..sp.files.len()).filter_map(|i| crate::otel::file_plugin(sp, i)).find(|n| !crate::formats::plugins_page::is_installed(n))
     })
 }
 
