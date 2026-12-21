@@ -30,6 +30,7 @@ pub mod hl_rule;
 pub mod hl_template;
 pub mod hl_template_store;
 pub mod index;
+pub mod index_cache;
 pub mod keymap;
 pub mod live;
 pub mod local_path;
