@@ -118,62 +118,6 @@ pub(crate) fn device_of_row(id: u64, row: usize, part: Option<usize>) -> Option<
     .flatten()
 }
 
-/// What one file of a Live Log Space shows.
-#[derive(Clone, PartialEq, Debug)]
-pub struct FileInfo {
-    pub name: String,
-    pub device: String,
-    /// `prod-2:/var/log/api/app.log`, or `prod-2$ kubectl logs -f worker`.
-    pub label: String,
-    pub what: Follow,
-    pub live: bool,
-    pub status: String,
-    /// What its source says about the connection (`status` is its text).
-    pub state: log_core::live::SourceStatus,
-    pub top: Top,
-    /// Lost since, the next try, and the seconds until it.
-    pub lost: Option<(String, u32, u64)>,
-    /// Why the last try to connect failed, while it is lost.
-    pub why: Option<String>,
-    pub held: usize,
-    /// New lines with a LEVEL of ERROR or above since it was followed
-    /// (`held::LiveFile::errors`).
-    pub errors: u64,
-    /// The Clock Offset its rows have now, in milliseconds: its Device's, or
-    /// 0 while "Giờ như trong file" is on (`held::LiveSpace::offset_for_row`).
-    pub offset_ms: i64,
-    /// Its lines have no time of their own: each shows the time the app read
-    /// it (Arrival Time), in muted italics.
-    pub arrival: bool,
-    /// A Logcat of apps: its running processes, `(pid, full name)` by pid
-    /// (`held::LiveFile::processes`).
-    pub processes: Vec<(u32, String)>,
-    /// A Log Terminal: where its shell stands, for the panel and the button.
-    pub terminal: Option<log_core::terminal::TerminalState>,
-}
-
-/// What a Live Log Space shows, for the top bar, the Breaks and the status bar.
-#[derive(Clone, PartialEq, Debug, Default)]
-pub struct Info {
-    pub paused: Option<String>,
-    pub waiting: usize,
-    pub files: Vec<FileInfo>,
-    /// The Clock Offset of each Device (this computer's files under
-    /// [`LOCAL_DEVICE`]) the Log Space follows files on, as set (also while
-    /// `raw_time` is on), and "Giờ như trong file" (Sources).
-    pub offsets: Vec<(String, i64)>,
-    pub raw_time: bool,
-    /// How its rows are ordered ([`held::LiveSpace::order`]); None until it is known.
-    /// Clock Offsets and "Giờ như trong file" show and apply in Time only.
-    pub order: Option<RowOrder>,
-    /// Breaks drawn above rows of the merged view, by row.
-    pub breaks: Arc<BTreeMap<usize, String>>,
-    /// Breaks below the last row.
-    pub trailing: Vec<String>,
-    pub can_load_more: bool,
-    pub limits: Limits,
-}
-
 /// The Live part of the window's state (one field on `Ws`).
 #[derive(Clone, Copy)]
 pub struct Live {
@@ -243,6 +187,7 @@ impl Default for Live {
 
 impl Live {
     pub fn new() -> Self {
+        super::install::register_hooks();
         Live { info: signal(HashMap::new()), at_end: signal(true), unseen: signal(0), view_rows: signal(None), pk: picker::PkState::new(), android: android::AndroidState::new(), logcat_edit: logcat_edit::LogcatEdit::new(), edit: edit::EditState::new(), running: signal(false), signin: signal(None), seen: signal(HashMap::new()), new_lines: signal(HashSet::new()), sources: sources::SourcesState::new(), terminal: terminal_panel::TerminalUi::new() }
     }
 }
@@ -254,19 +199,6 @@ pub fn limits(w: Ws) -> Limits {
         step: p.number("loadMore").max(1) as usize,
         full: p.number("fullRead").max(1) as usize,
     })
-}
-
-/// The Live Log Space shown (its id and what it shows), if the tab shows one.
-pub fn shown(w: Ws) -> Option<(u64, Option<usize>, Info)> {
-    let (id, part) = w.view_key_tracked()?;
-    w.live.info.with(|m| m.get(&id).cloned()).map(|i| (id, part, i))
-}
-
-/// The Devices a Live Log Space follows files on (a Log Space follows several,
-/// `multi-device-live-space`), each once, in the order its files first name
-/// them; its files on this computer are [`LOCAL_DEVICE`].
-pub fn devices_of(w: Ws, id: u64) -> Vec<String> {
-    w.live.info.with(|m| m.get(&id).map(|i| log_core::live::sources::distinct(&i.files.iter().map(|f| f.device.clone()).collect::<Vec<_>>())).unwrap_or_default())
 }
 
 /// Whether the Live Log Space `id` follows something on the Device `device`.
@@ -351,10 +283,6 @@ pub enum SignInOwner {
     Space(u64),
     /// A Reload of copies on the Device: it ends the question itself (`devices::when_connected`).
     Reload,
-}
-
-pub fn is_live(w: Ws, id: u64) -> bool {
-    w.live.info.with(|m| m.contains_key(&id))
 }
 
 /// Whether a file of `info` waits to reconnect: it lost its connection, its

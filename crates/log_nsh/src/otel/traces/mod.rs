@@ -143,7 +143,7 @@ pub fn body(w: Ws) -> View {
     });
     let model = computed(move || {
         let _ = key.get();
-        untracked(|| w.file.with(|f| f.as_ref().map(|f| ByPtr(crate::otel::model_for(&f.space, crate::live::is_live(w, f.id))))))
+        untracked(|| w.file.with(|f| f.as_ref().map(|f| ByPtr(crate::otel::model_for(&f.space, crate::ws::live::is_live(w, f.id))))))
     });
     // A Live batch: the model reads its new lines.
     effect(move || {

@@ -124,13 +124,6 @@ pub struct Caused {
     pub what: String,
 }
 
-impl Caused {
-    /// The rows of those still held, sorted.
-    pub fn rows(&self) -> Vec<usize> {
-        crate::live::rows_held(self.id, self.part, &self.lines)
-    }
-}
-
 /// The Terminal's signals: one field of `Ws`.
 #[derive(Clone, Copy)]
 pub struct Term {

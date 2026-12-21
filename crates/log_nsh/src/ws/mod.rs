@@ -5,10 +5,11 @@
 //! The `Ws` handle is every signal of the window in one `Copy` handle. What
 //! acts on them lives with the feature that owns it: opening, showing and
 //! closing Log Spaces in `spaces/`, the Main View's columns and Views in
-//! `view/`, the Open picker in `files/picker/`. Here: [`ids`] (the pages and
+//! `view/`, the Open picker in `files/picker/`. Here: [`live`] (what a Live Log Space shows, read by lower folders), [`ids`] (the pages and
 //! panels shown), [`toast`] (the status bar's note) and [`undo`] (⌘Z).
 
 mod ids;
+pub mod live;
 mod toast;
 mod undo;
 
