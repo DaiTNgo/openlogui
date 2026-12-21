@@ -29,9 +29,9 @@ use nsh_core::prelude::*;
 mod actions;
 mod state;
 
-pub use actions::*;
+pub(crate) use actions::{close_using, closed, compute, has_new_lines, label, next_id, open, open_line, restore, shown, step, with_space};
 pub use actions::Undo;
-pub use state::*;
+pub(crate) use state::{Built, Compares, Outcome, Pane, Phase, Tab};
 
 /// The picker's effects: called once, by the root component.
 pub fn install(w: Ws) {
