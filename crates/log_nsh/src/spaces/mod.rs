@@ -5,6 +5,7 @@
 mod undo;
 pub use undo::Undo;
 pub(crate) mod entry;
+pub(crate) mod bookmark_mirror;
 mod store;
 mod tab_bar;
 pub(crate) use tab_bar::tab_bar;

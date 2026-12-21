@@ -2,20 +2,9 @@
 
 use super::*;
 
-/// The `format_key` of every Browser Console source.
-pub const BROWSER_KEY: &str = "browser-console";
 /// The key every Logcat's Log Format is kept by: the built-in "logcat"
 /// format's glob (`logcat*`) picks it on its own.
-pub use log_core::live::LOGCAT_KEY;
-
-/// The key a Log Terminal's Log Format is kept by (a command's output has no
-/// file name of its own).
-pub const TERMINAL_KEY: &str = "terminal";
-
-/// The `format_key` of a followed file at `path` on a Device: its name.
-pub fn key_of_path(path: &str) -> String {
-    path.rsplit(['/', '\\']).next().unwrap_or(path).to_string()
-}
+pub use log_core::live::{BROWSER_KEY, LOGCAT_KEY, TERMINAL_KEY, key_of_path};
 
 /// The local clock, as Breaks write it (`10:07:07`).
 pub fn now() -> String {

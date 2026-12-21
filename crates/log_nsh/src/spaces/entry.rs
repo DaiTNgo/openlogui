@@ -159,19 +159,19 @@ impl SourceSpec {
         matches!(self, SourceSpec::RemoteCommand { .. } | SourceSpec::Logcat { .. }) || self.is_browser()
     }
 
-    /// The names ([`crate::live::held::LiveFile::format_key`]) of the files of
+    /// The names (`live::held::LiveFile::format_key`) of the files of
     /// a Live Log Space it follows, which Source File's Log Formats are kept
     /// by. A Live Glob not kept yet ([`SourceSpec::LiveGlob`] `files`) has none known.
     pub fn format_keys(&self) -> Vec<String> {
         match self {
-            SourceSpec::RemoteFile { path, .. } => vec![crate::live::held::key_of_path(path)],
-            SourceSpec::RemoteCommand { command, .. } => vec![crate::live::command_name(command)],
-            SourceSpec::Logcat { .. } => vec![crate::live::held::LOGCAT_KEY.to_string()],
-            SourceSpec::Terminal { .. } => vec![crate::live::held::TERMINAL_KEY.to_string()],
-            SourceSpec::BrowserTab { .. } | SourceSpec::UrlPattern { .. } => vec![crate::live::held::BROWSER_KEY.to_string()],
-            SourceSpec::LiveGlob { files, .. } => files.iter().flatten().map(|p| crate::live::held::key_of_path(p)).collect(),
-            SourceSpec::Local(p) | SourceSpec::RemoteCopy { data_path: p, .. } => vec![crate::live::held::key_of_path(&p.to_string_lossy())],
-            SourceSpec::ArchiveEntry { inner, .. } => vec![crate::live::held::key_of_path(inner)],
+            SourceSpec::RemoteFile { path, .. } => vec![log_core::live::key_of_path(path)],
+            SourceSpec::RemoteCommand { command, .. } => vec![log_core::live::command_name(command)],
+            SourceSpec::Logcat { .. } => vec![log_core::live::LOGCAT_KEY.to_string()],
+            SourceSpec::Terminal { .. } => vec![log_core::live::TERMINAL_KEY.to_string()],
+            SourceSpec::BrowserTab { .. } | SourceSpec::UrlPattern { .. } => vec![log_core::live::BROWSER_KEY.to_string()],
+            SourceSpec::LiveGlob { files, .. } => files.iter().flatten().map(|p| log_core::live::key_of_path(p)).collect(),
+            SourceSpec::Local(p) | SourceSpec::RemoteCopy { data_path: p, .. } => vec![log_core::live::key_of_path(&p.to_string_lossy())],
+            SourceSpec::ArchiveEntry { inner, .. } => vec![log_core::live::key_of_path(inner)],
         }
     }
 
@@ -326,26 +326,6 @@ impl Default for ViewState {
 }
 
 impl ViewState {
-    /// The view of a new Log Space: no Search, Filter or Highlights, one
-    /// Focus Tab; its own columns: every column of its Log Format on, SOURCE as Settings'
-    /// Source Column says, no Detected Field.
-    pub fn fresh(w: Ws) -> Self {
-        ViewState { focus_tabs: vec![FTab::new(1)], cols: Self::starting_cols(w), ..ViewState::default() }
-    }
-
-    /// The view a new Log Space starts with: while no Log Space shows, the
-    /// window's view as it is with a new Log Space's columns, and no Search
-    /// and one empty Focus Tab; else [`ViewState::fresh`].
-    pub fn for_new(w: Ws) -> Self {
-        if w.file.with_untracked(|f| f.is_none()) {
-            let mut v = ViewState { cols: Self::starting_cols(w), det_cols: Vec::new(), ..ViewState::capture(w) };
-            v.forget_session();
-            v
-        } else {
-            ViewState::fresh(w)
-        }
-    }
-
     /// Lets go of what lives for the session only: Search, its Regex, the
     /// Focus Tabs and whether the Bottom View shows (shown again: no Search,
     /// one Focus Tab with no Find, the Bottom View hidden).
@@ -356,60 +336,6 @@ impl ViewState {
         self.focus_active = 0;
         self.bottom_shown = false;
         self.bottom_auto_done = false;
-    }
-
-    /// A new Log Space's columns.
-    fn starting_cols(w: Ws) -> Cols {
-        Cols::starting(w.set.prefs.with_untracked(|p| p.switch("sourceCol")))
-    }
-
-    /// The view shown now.
-    pub fn capture(w: Ws) -> Self {
-        let (focus_tabs, focus_active) = crate::focus::tabs::kept_tabs(w);
-        ViewState {
-            query: w.query.get_untracked(),
-            regex: w.regex.get_untracked(),
-            filter: w.fh.filter.get_untracked(),
-            time_from: w.time_from.get_untracked(),
-            time_to: w.time_to.get_untracked(),
-            filter_columns: w.fh.shown.get_untracked(),
-            rules: Vec::new(),
-            focus_tabs,
-            focus_active,
-            bottom_shown: w.focus_open.get_untracked(),
-            bottom_auto_done: w.bottom.auto_done.get_untracked(),
-            mode: ViewMode::Parsed,
-            cols: w.cols.get_untracked(),
-            det_cols: w.det_cols.get_untracked(),
-            log_name_column: false,
-        }
-    }
-
-    /// Shows this view: sets the window's signals from it.
-    pub fn apply(&self, w: Ws) {
-        // Its Search and Filter put back are not the user's first ones (the
-        // Bottom View does not show by itself for them).
-        crate::bottom::restore(w, self.bottom_shown, self.bottom_auto_done, || {
-            let fh = w.fh;
-            fh.filter.set(self.filter.clone());
-            fh.shown.set(self.filter_columns.clone());
-            fh.open.set(Vec::new());
-            fh.find.set(Vec::new());
-            fh.adding.set(false);
-            w.time_from.set(self.time_from.clone());
-            w.time_to.set(self.time_to.clone());
-            // SOURCE never switched in this view's Columns follows Settings' Source Column.
-            let mut cols = self.cols.clone();
-            if !cols.source_own {
-                cols.source = Self::starting_cols(w).source;
-            }
-            w.cols.set(cols);
-            w.det_cols.set(self.det_cols.clone());
-            crate::focus::tabs::put_tabs(w, self.focus_tabs.clone(), self.focus_active);
-            // The view bar's Search is the Log Space's.
-            w.query.set(self.query.clone());
-            w.regex.set(self.regex);
-        });
     }
 }
 
@@ -943,7 +869,7 @@ impl SpacesFile {
     pub fn now(w: Ws) -> Self {
         let mut spaces = w.spaces.get_untracked();
         // The Bookmarks of the Log Spaces read now, as kept now (not in the entries until here).
-        crate::marks::kept::fold(&mut spaces);
+        crate::spaces::bookmark_mirror::fold(&mut spaces);
         let user = w.shown.get_untracked().is_user();
         if user {
             if let Some((id, part)) = w.view_key() {
