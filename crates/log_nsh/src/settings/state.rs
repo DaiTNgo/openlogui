@@ -1,7 +1,6 @@
 //! The Settings tab's memory: its signals.
 
 use crate::formats;
-use crate::ws::Ws;
 use crate::kit::*;
 use log_core::prefs::{Prefs, SetPage};
 use log_core::keymap::{Command, Keymap};
@@ -55,15 +54,4 @@ impl SettingsState {
             font: crate::settings::font_picker::FontState::new(),
         }
     }
-}
-
-/// Shows Settings on `page`, its search cleared (the tab itself opens through `ws::show_page`).
-pub fn show_page_on(w: Ws, page: SetPage) {
-    w.set.page.set(page);
-    w.set.q.set(String::new());
-}
-
-/// Sets the Setting `key` to `value` (the same as the user's change; not kept until saved by the caller).
-pub fn set_pref(w: Ws, key: &str, value: String) {
-    w.set.prefs.update(|p| p.set(key, value));
 }

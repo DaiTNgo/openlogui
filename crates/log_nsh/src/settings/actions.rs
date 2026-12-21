@@ -152,3 +152,14 @@ pub(crate) fn set_shortcut(w: Ws, cmd: Command, sc: Shortcut) -> Result<String, 
         Err(log_core::keymap::AssignError::Fixed) => Err(format!("{} is a Fixed Key and cannot be given to a command.", glyphs(&sc))),
     }
 }
+
+/// Shows Settings on `page`, its search cleared (the tab itself opens through `ws::show_page`).
+pub fn show_page_on(w: Ws, page: SetPage) {
+    w.set.page.set(page);
+    w.set.q.set(String::new());
+}
+
+/// Sets the Setting `key` to `value` (the same as the user's change; not kept until saved by the caller).
+pub fn set_pref(w: Ws, key: &str, value: String) {
+    w.set.prefs.update(|p| p.set(key, value));
+}

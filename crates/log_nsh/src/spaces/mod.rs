@@ -20,6 +20,7 @@ pub(crate) mod rename;
 pub mod timeline;
 pub(crate) mod actions;
 mod state;
+mod list;
 pub(crate) mod open;
 pub(crate) mod show;
 pub(crate) mod keep_line;
@@ -30,4 +31,5 @@ pub(crate) mod test_support;
 mod paint_probe;
 
 pub use state::*;
+pub use list::{update_entries, set_entries, update_tabs, set_tabs, set_next_id, set_stats, set_shown_name, set_status, set_load_pct, set_collapsed, reveal_tab};
 pub use open::*;
