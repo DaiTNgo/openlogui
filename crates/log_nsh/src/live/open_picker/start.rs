@@ -14,7 +14,7 @@ use crate::live::open_picker::head;
 use crate::live::open_picker::is_archive_name;
 use crate::live::open_picker::keep_recent;
 use crate::live::open_picker::row;
-use crate::files::picker::*;
+use crate::files::picker::{RECENT_EDIT_W, RECENT_VERB_W, nav, seg};
 
 // ----- the start: Recent, Devices, this Mac --------------------------------------
 

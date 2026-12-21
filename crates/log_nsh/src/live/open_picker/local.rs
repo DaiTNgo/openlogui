@@ -19,7 +19,7 @@ use crate::live::open_picker::local_named;
 use crate::live::open_picker::local_targets;
 use crate::live::open_picker::names_panel;
 use crate::live::open_picker::up_row;
-use crate::files::picker::*;
+use crate::files::picker::{ENTRY_NOTE_INDENT, Opt, ROW_NAME_MAX_W, TRAIL_W, foot, go_button, nav, opt, opt_off, options_button, orow, seg, sentence, tok, word};
 
 // ----- this Mac ---------------------------------------------------------------
 

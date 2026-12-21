@@ -14,7 +14,7 @@ use crate::live::open_picker::IntoNow;
 use crate::live::open_picker::local_into;
 use crate::live::open_picker::local_named;
 use crate::live::open_picker::suggested_base;
-use crate::files::picker::*;
+use crate::files::picker::{FILE_NAME_W, LABEL_W, NAMES_H, NAME_NOTE_W, NameField, PkNames, SPACE_NAME_W};
 
 impl PkNames {
     /// The Log Space's field (None when the files go into an open space),

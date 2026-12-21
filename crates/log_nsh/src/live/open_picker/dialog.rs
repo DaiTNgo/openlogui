@@ -20,7 +20,7 @@ use crate::live::open_picker::quick_foot;
 use crate::live::open_picker::quick_go;
 use crate::live::open_picker::quick_list;
 use crate::live::open_picker::start_list;
-use crate::files::picker::*;
+use crate::files::picker::{DIALOG_H, DIALOG_W, TICKED_W, TIGHT_PAD, foot, go_back, sentence};
 
 use crate::files::picker::parts::FIELD_BAR_H;
 

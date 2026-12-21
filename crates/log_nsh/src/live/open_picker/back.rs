@@ -8,7 +8,7 @@ use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use crate::live::open_picker::is_quick;
 use crate::live::open_picker::row;
-use crate::files::picker::*;
+use crate::files::picker::nav;
 
 /// The folder above the one listed, for Up: of this Mac up to `~/` or `/`,
 /// of a Device up to `/`; with a pattern or a file typed, above the folder

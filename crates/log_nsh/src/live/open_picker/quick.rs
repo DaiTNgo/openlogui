@@ -10,7 +10,7 @@ use crate::kit::tokens::AppTheme;
 use std::rc::Rc;
 use crate::live::open_picker::head;
 use crate::live::open_picker::row;
-use crate::files::picker::*;
+use crate::files::picker::{foot, go_button, nav, opt, orow, seg, sentence, tok, word};
 
 /// `user@host[:port][:/path]` whose host is not a Device: Quick Connect.
 pub fn is_quick(w: Ws, q: &str) -> bool {
