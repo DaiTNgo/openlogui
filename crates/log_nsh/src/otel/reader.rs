@@ -32,7 +32,7 @@ pub(super) enum Way {
 
 /// How a file is read by the plugin `p` names: loaded, or why it cannot be.
 fn plugin_way(p: &PluginRef) -> Way {
-    match crate::formats::plugins::load(&p.name) {
+    match crate::ws::plugin_registry::load(&p.name) {
         Ok(l) => {
             let settings = l.manifest.settings_json(Some(&p.settings));
             Way::Plugin(l, Arc::from(settings))

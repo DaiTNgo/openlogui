@@ -123,7 +123,7 @@ impl Ws {
                     e.row_order = Some(log_core::row_order::RowOrder::File);
                 }
                 crate::highlight::panel::start_highlights(&mut e, &space);
-                e.scope = crate::filter::scope::starting(&crate::highlight::panel::key_of_space(&space));
+                e.scope = log_core::scope::starting(&crate::highlight::panel::key_of_space(&space));
                 if e.scope.is_applied() {
                     started = Some(crate::filter::scope::Started { live: kind == SpaceKind::Live, scope: e.scope.clone() });
                 }

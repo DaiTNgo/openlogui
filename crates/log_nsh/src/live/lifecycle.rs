@@ -41,7 +41,7 @@ pub fn keep_sources(w: Ws, id: u64, name: &str, sources: Vec<SourceSpec>) {
             Some(i) => i,
             None => {
                 // Read later: its Highlights start on the ★ of the format it reads with then.
-                crate::highlight::panel::mark_fresh(id);
+                crate::ws::fresh::mark_fresh(id);
                 v.push(SpaceEntry::new(id, name.to_string(), SpaceKind::Live, fresh));
                 v.len() - 1
             }

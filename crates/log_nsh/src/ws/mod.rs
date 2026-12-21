@@ -10,14 +10,21 @@
 
 pub mod agent;
 pub mod bottom;
+pub mod breadcrumbs;
 pub mod cmd;
+mod disk;
+pub mod fresh;
 mod ids;
 pub mod live;
+pub mod plugin_registry;
 pub mod prefs;
+pub(crate) mod scanner;
+pub(crate) mod tab_note;
 mod toast;
 mod undo;
 
 pub use bottom::FpTab;
+pub use disk::write_off_ui;
 pub use ids::*;
 pub use toast::*;
 pub use undo::*;

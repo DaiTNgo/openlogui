@@ -254,7 +254,7 @@ pub fn confirm(w: Ws) {
             let m = done.manifest;
             crate::formats::plugins::forget(&m.name);
             read_again(w, &m.name);
-            crate::diagnostics::activity::record("plugin-installed", format!("{} {}", m.name, m.version));
+            crate::ws::breadcrumbs::record("plugin-installed", format!("{} {}", m.name, m.version));
             w.say(if done.replaced { format!("Updated {} to {}", m.name, m.version) } else { format!("Installed {} {}", m.name, m.version) });
             let offer = suggested(&formats::library(), &m);
             if !offer.is_empty() {
@@ -323,7 +323,7 @@ pub fn remove(w: Ws, name: &str) {
         Ok(r) => {
             crate::formats::plugins::forget(name);
             read_again(w, name);
-            crate::diagnostics::activity::record("plugin-removed", name.to_string());
+            crate::ws::breadcrumbs::record("plugin-removed", name.to_string());
             w.did(format!("Removed the plugin {name}"), crate::formats::Undo::Plugin(r));
         }
         Err(e) => w.say(format!("Could not remove {name}: {e}")),

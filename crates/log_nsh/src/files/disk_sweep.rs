@@ -66,7 +66,7 @@ pub fn spaces_of<E>(read: &Result<Option<crate::spaces::entry::SpacesFile>, E>) 
 /// `spaces`, on a thread of its own: the caller does not wait for it.
 pub fn start(spaces: Vec<SpaceEntry>) {
     let cache_dir = crate::files::paths::cache_dir();
-    start_in(spaces, crate::devices::copies_root(), log_core::archive_cache::root_in(&cache_dir), crate::files::index_cache::root());
+    start_in(spaces, crate::files::paths::copies_root(), log_core::archive_cache::root_in(&cache_dir), crate::files::index_cache::root());
 }
 
 fn start_in(spaces: Vec<SpaceEntry>, copies: PathBuf, archive_cache: PathBuf, index_cache: PathBuf) -> Option<std::thread::JoinHandle<usize>> {

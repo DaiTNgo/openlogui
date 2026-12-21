@@ -21,17 +21,11 @@ pub(super) fn base(path: &str) -> String {
     path.trim_end_matches('/').rsplit('/').next().unwrap_or(path).to_string()
 }
 
-/// The name of the Device copies folder.
-pub const COPIES_FOLDER: &str = "device-copies";
+pub use crate::files::paths::{COPIES_FOLDER, copies_root}; // layout shim: ticket 20
 
 /// Where copies of a Device's files are kept to open as Log Spaces.
 pub fn copies_dir(name: &str) -> PathBuf {
     copies_root().join(name)
-}
-
-/// The Device copies folder, in the app's cache folder: one folder a Device.
-pub fn copies_root() -> PathBuf {
-    crate::files::paths::cache_dir().join(COPIES_FOLDER)
 }
 
 /// Runs one transfer in the background, its progress in Transfers: one

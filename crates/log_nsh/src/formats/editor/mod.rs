@@ -706,7 +706,7 @@ pub fn open_file_in_new_space(w: Ws, id: u64, i: usize, path: std::path::PathBuf
     e.sources = vec![crate::spaces::entry::SourceSpec::of_path(&path)];
     e.names = vec![name];
     e.file_formats.insert(0, choice);
-    crate::highlight::panel::mark_fresh(new);
+    crate::ws::fresh::mark_fresh(new);
     w.spaces.update(|v| v.push(e));
     crate::spaces::entry::schedule_save(w);
     w.open_entry(new, None);
