@@ -359,7 +359,7 @@ fn format_items(now: Option<String>, pick: impl Fn(log_core::log_format::FormatC
 /// The Log Format submenu of a Log Space of several files: the format it reads every file with.
 pub fn space_format_items(w: Ws, id: u64) -> Vec<nsh_core::element::desktop::MenuItem> {
     // A Live Log Space says what it reads with itself, tab or not.
-    let now = crate::ws::live::reading_format_id(id).unwrap_or_else(|| merged_space(w, id).and_then(|s| s.space.reading.format.as_ref().map(|f| f.id.clone())));
+    let now = crate::live::reading_format_id(id).unwrap_or_else(|| merged_space(w, id).and_then(|s| s.space.reading.format.as_ref().map(|f| f.id.clone())));
     format_items(now, move |c| set_space_format(w, id, c, Every::Ask))
 }
 
@@ -407,7 +407,7 @@ pub fn set_file_format(w: Ws, path: &std::path::Path, choice: log_core::log_form
         w.load_planned(id, false, std::rc::Rc::new(|e: &crate::spaces::entry::SpaceEntry| Some(e.clone())));
     }
     // The Live files of that name (a Live file's own is kept by its name).
-    crate::ws::live::file_format_changed(w, &path.to_string_lossy());
+    crate::live::file_format_changed(w, &path.to_string_lossy());
 }
 
 /// Whether choosing a Log Format for a Log Space of several files asks "Use
@@ -440,10 +440,10 @@ impl Before {
 /// Log Formats (by place in a Static one, by name in a Live one).
 fn snapshot(w: Ws, id: u64) -> Before {
     let (space, files) = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| (e.format.clone(), e.file_formats.clone())).unwrap_or_default());
-    match crate::ws::live::source_formats(id) {
+    match crate::live::source_formats(id) {
         // A Live Log Space says what it reads with itself: with none kept, the one applied.
         Some(live) => {
-            let space = space.or_else(|| crate::ws::live::reading_format_id(id).map(|f| f.map_or(FormatChoice::AutoDetect, FormatChoice::Format)));
+            let space = space.or_else(|| crate::live::reading_format_id(id).map(|f| f.map_or(FormatChoice::AutoDetect, FormatChoice::Format)));
             Before { space, files: BTreeMap::new(), live }
         }
         None => Before { space, files, live: BTreeMap::new() },
@@ -460,14 +460,14 @@ struct FileRef {
 }
 
 /// The key a Live file's Source File's Log Format is kept by (`LiveFile::format_key`).
-fn live_key(f: &crate::ws::live::FileInfo) -> String {
+fn live_key(f: &crate::live::FileInfo) -> String {
     use log_core::device::Follow;
     match &f.what {
-        Follow::File(p) => crate::ws::live::key_of_path(p),
-        Follow::Command(c) => crate::ws::live::command_name(c),
-        Follow::Tab(_) | Follow::UrlPattern(_) => crate::ws::live::BROWSER_KEY.to_string(),
+        Follow::File(p) => crate::live::key_of_path(p),
+        Follow::Command(c) => crate::live::command_name(c),
+        Follow::Tab(_) | Follow::UrlPattern(_) => crate::live::BROWSER_KEY.to_string(),
         Follow::Logcat(_) | Follow::LastBoot(_) => log_core::live::LOGCAT_KEY.to_string(),
-        Follow::Terminal => crate::ws::live::TERMINAL_KEY.to_string(),
+        Follow::Terminal => crate::live::TERMINAL_KEY.to_string(),
     }
 }
 
@@ -491,7 +491,7 @@ fn file_refs(w: Ws, id: u64) -> Vec<FileRef> {
 /// order (None: Auto-detect): its Source File's Log Format, else its own
 /// (`alone_format`, the same rule the Log Space is read by, [`Space::alone_reading`]).
 fn alone_reads(w: Ws, id: u64, lib: &[LogFormat], files: &[FileRef]) -> Vec<Option<LogFormat>> {
-    let live = crate::ws::live::source_formats(id);
+    let live = crate::live::source_formats(id);
     let places = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| e.file_formats.clone()).unwrap_or_default());
     files
         .iter()
@@ -602,11 +602,11 @@ pub fn set_space_format(w: Ws, id: u64, choice: FormatChoice, every: Every) {
         .collect();
     let before = snapshot(w, id);
     let all = every == Every::Yes;
-    if crate::ws::live::source_formats(id).is_some() {
-        crate::ws::live::set_format(w, id, choice.clone());
+    if crate::live::source_formats(id).is_some() {
+        crate::live::set_format(w, id, choice.clone());
         if all {
             let keys: BTreeMap<String, FormatChoice> = files.iter().map(|f| (f.key.clone(), choice.clone())).collect();
-            crate::ws::live::set_source_formats(w, id, keys);
+            crate::live::set_source_formats(w, id, keys);
         }
     } else {
         write_static(w, id, Edit { space: Some(Some(choice.clone())), files: all.then(|| Files::All(choice.clone())) });
@@ -636,9 +636,9 @@ pub fn apply_every(w: Ws, id: u64, choice: FormatChoice) {
         }
     });
     let undo = kept.unwrap_or_else(|| snapshot(w, id).undo(id).into());
-    if crate::ws::live::source_formats(id).is_some() {
+    if crate::live::source_formats(id).is_some() {
         let keys: BTreeMap<String, FormatChoice> = file_refs(w, id).into_iter().map(|f| (f.key, choice.clone())).collect();
-        crate::ws::live::set_source_formats(w, id, keys);
+        crate::live::set_source_formats(w, id, keys);
     } else {
         write_static(w, id, Edit { space: None, files: Some(Files::All(choice)) });
     }
@@ -656,8 +656,8 @@ pub fn set_source_format(w: Ws, id: u64, i: usize, choice: FormatChoice) {
     let Some(file) = files.get(i) else { return };
     let said = format!("{} reads alone with {}", file.name, what_of(&lib, &choice));
     let before = snapshot(w, id);
-    if crate::ws::live::source_formats(id).is_some() {
-        if !crate::ws::live::set_source_format(w, id, &file.key.clone(), choice) {
+    if crate::live::source_formats(id).is_some() {
+        if !crate::live::set_source_format(w, id, &file.key.clone(), choice) {
             return;
         }
     } else {
@@ -674,15 +674,15 @@ pub fn set_source_format(w: Ws, id: u64, i: usize, choice: FormatChoice) {
 /// File's Log Formats are put back together (a Live Log Space's by name), and
 /// the files are read again as needed.
 pub fn put_formats_back(w: Ws, id: u64, space: Option<FormatChoice>, files: BTreeMap<usize, FormatChoice>, live: BTreeMap<String, FormatChoice>) {
-    if crate::ws::live::source_formats(id).is_some() {
-        crate::ws::live::set_source_formats(w, id, live);
+    if crate::live::source_formats(id).is_some() {
+        crate::live::set_source_formats(w, id, live);
         if let Some(c) = space {
             let applied = match &c {
                 FormatChoice::Format(f) => Some(f.clone()),
                 FormatChoice::AutoDetect => None,
             };
-            if crate::ws::live::reading_format_id(id) != Some(applied) {
-                crate::ws::live::set_format(w, id, c);
+            if crate::live::reading_format_id(id) != Some(applied) {
+                crate::live::set_format(w, id, c);
             }
         }
         return;

@@ -8,13 +8,10 @@
 //! `view/`, the Open picker in `files/picker/`. Here: [`cmd`] (what every feature's `cmds.rs` builds), [`live`] (what a Live Log Space shows, read by lower folders), [`ids`] (the pages and
 //! panels shown), [`toast`] (the status bar's note) and [`undo`] (⌘Z).
 
-pub mod bottom;
 mod ids;
-pub mod live;
 mod toast;
 mod undo;
 
-pub use bottom::FpTab;
 pub use ids::*;
 pub use toast::*;
 pub use undo::*;

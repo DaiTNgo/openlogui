@@ -157,7 +157,7 @@ fn run_now(w: Ws, line: String) {
         return builtin(w, name, args);
     }
     // Each file's place before it runs: the lines after it are the ones it caused.
-    let at = w.file.get().and_then(|sp| crate::ws::live::mark(sp.id).map(|m| (sp.key(), sp.id, sp.part, m)));
+    let at = w.file.get().and_then(|sp| crate::live::mark(sp.id).map(|m| (sp.key(), sp.id, sp.part, m)));
     let t = w.term;
     t.busy.set(true);
     let dev = server(w);
@@ -181,7 +181,7 @@ fn run_now(w: Ws, line: String) {
                 let i = t.lines.with_untracked(Vec::len);
                 say(w, Kind::Caused, head.clone());
                 set_timeout(SETTLE, move || {
-                    let c = at.map(|(space, id, part, m)| Caused { space, id, part, lines: crate::ws::live::lines_since(id, part, &m), what: line });
+                    let c = at.map(|(space, id, part, m)| Caused { space, id, part, lines: crate::live::lines_since(id, part, &m), what: line });
                     caused(w, i, &head, c);
                 });
             }
@@ -398,13 +398,13 @@ pub(super) fn pick(w: Ws) -> log_core::live::sources::TermPick {
 pub(super) fn selected_device(w: Ws) -> Option<String> {
     let row = w.selected.get()?;
     let sp = w.file.get_untracked()?;
-    crate::ws::live::device_of_row(sp.id, row, sp.part)
+    crate::live::device_of_row(sp.id, row, sp.part)
 }
 
 /// The Devices the Terminal can run on in the Log Space shown, once each, in
 /// order: those its files are on that have a Shell, from the shown space,
 /// the Live info and the saved Devices. A space of files of this Mac only has none.
-pub(crate) fn shell_devices(file: Signal<Option<SharedSpace>>, info: ReadSignal<HashMap<u64, crate::ws::live::Info>>, devices: Signal<Vec<Device>>) -> Vec<String> {
+pub(crate) fn shell_devices(file: Signal<Option<SharedSpace>>, info: ReadSignal<HashMap<u64, crate::live::Info>>, devices: Signal<Vec<Device>>) -> Vec<String> {
     let Some(id) = file.with(|f| f.as_ref().map(|f| f.id)) else { return Vec::new() };
     let names: Vec<String> = info.with(|m| m.get(&id).map(|i| i.files.iter().map(|f| f.device.clone()).collect()).unwrap_or_default());
     devices.with(|l| log_core::live::sources::distinct(&names).into_iter().filter_map(|n| shell_device(&n, l)).collect())
@@ -419,7 +419,7 @@ pub fn has_terminal(w: Ws) -> bool {
 
 /// The connection to the Device is lost: its Live files are reconnecting, or its tab lost it.
 pub(super) fn offline(w: Ws, name: &str) -> bool {
-    w.dev.rt_of(name).conn == crate::devices::Conn::Lost || crate::ws::live::shown(w).is_some_and(|(_, _, i)| i.files.iter().any(|f| f.device == name && f.lost.is_some()))
+    w.dev.rt_of(name).conn == crate::devices::Conn::Lost || crate::live::shown(w).is_some_and(|(_, _, i)| i.files.iter().any(|f| f.device == name && f.lost.is_some()))
 }
 
 /// "prod-2 ›", and whether the connection is lost (the prompt is faint then,
@@ -532,6 +532,6 @@ fn refresh(w: Ws, force: bool) {
 impl Caused {
     /// The rows of those still held, sorted.
     pub fn rows(&self) -> Vec<usize> {
-        crate::ws::live::rows_held(self.id, self.part, &self.lines)
+        crate::live::rows_held(self.id, self.part, &self.lines)
     }
 }

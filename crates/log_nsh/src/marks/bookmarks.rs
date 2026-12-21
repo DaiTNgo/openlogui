@@ -9,7 +9,7 @@
 
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
-use crate::ws::FpTab;
+use crate::bottom::FpTab;
 use log_core::files::config_file::{esc, unesc};
 use crate::kit::*;
 use crate::marks::Bookmark;
@@ -586,7 +586,7 @@ fn load_tabs(w: Ws) {
 /// The Bookmarks list `n` opens (in its place).
 pub fn open_list(w: Ws, n: u32) {
     w.bottom.list.set(n);
-    crate::ws::bottom::open_on(w, FpTab::Bookmarks);
+    crate::bottom::open_on(w, FpTab::Bookmarks);
 }
 
 /// + in Bookmarks: a new, empty list at the end of the group.

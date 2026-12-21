@@ -143,7 +143,7 @@ pub fn body(w: Ws) -> View {
     });
     let model = computed(move || {
         let _ = key.get();
-        untracked(|| w.file.with(|f| f.as_ref().map(|f| ByPtr(crate::otel::model_for(&f.space, crate::ws::live::is_live(w, f.id))))))
+        untracked(|| w.file.with(|f| f.as_ref().map(|f| ByPtr(crate::otel::model_for(&f.space, crate::live::is_live(w, f.id))))))
     });
     // A Live batch: the model reads its new lines.
     effect(move || {
@@ -436,7 +436,7 @@ fn poll(w: Ws, tab: Tab) {
             }
         }
         set_timeout(POLL, move || {
-            if crate::ws::bottom::in_sight(w, crate::ws::FpTab::Otel) || tab.seen.get_untracked().1.phase != crate::otel::Phase::Ready {
+            if crate::bottom::in_sight(w, crate::bottom::FpTab::Otel) || tab.seen.get_untracked().1.phase != crate::otel::Phase::Ready {
                 tick(w, tab, epoch)
             } else {
                 // Out of sight and up to date: looked at again when it shows.
@@ -449,7 +449,7 @@ fn poll(w: Ws, tab: Tab) {
             if EPOCH.with(|g| g.get()) != epoch {
                 return;
             }
-            if crate::ws::bottom::in_sight(w, crate::ws::FpTab::Otel) { tick(w, tab, epoch) } else { retick_when_shown(w, tab, epoch) }
+            if crate::bottom::in_sight(w, crate::bottom::FpTab::Otel) { tick(w, tab, epoch) } else { retick_when_shown(w, tab, epoch) }
         });
     }
     tick(w, tab, epoch);

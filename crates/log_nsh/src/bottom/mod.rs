@@ -53,7 +53,7 @@ mod layout;
 mod view;
 
 pub use dnd::{dock_splitter, dock_w, grab_cursor, share_widths};
-pub use layout::{FpTab, Layout, Slot}; // FpTab: layout shim: ticket 16
+pub use layout::{FpTab, Layout, Slot};
 pub use view::{bottom_view, windows};
 
 use crate::command::Command;
@@ -75,14 +75,6 @@ pub use state::*;
 /// right; shows the Bottom View on the first Search or Filter; adds the
 /// commands. Whether it shows is the Log Space's (hidden at first).
 pub fn install(w: Ws) {
-    crate::ws::bottom::register(crate::ws::bottom::Hooks {
-        in_sight,
-        open_on,
-        toggle,
-        is_open,
-        in_column: |w, k| slot(w, k).col().is_some(),
-        place_items: |w, k, first| place_items(w, k, move || first()),
-    });
     effect(move || {
         let l = w.bottom.layout.get();
         // Kept once a splitter is let go, not at every move of it.

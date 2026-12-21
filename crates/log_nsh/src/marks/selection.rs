@@ -1,7 +1,8 @@
 //! Line Selection: runs of rows, copy, the lines menu, keys.
 
 use crate::files::paths::Platform;
-use crate::ws::{FpTab, Ws};
+use crate::bottom::FpTab;
+use crate::ws::Ws;
 use log_core::filter::ValueState;
 use nsh_core::element::desktop::{MenuItem, popup_menu_at};
 use nsh_core::prelude::*;
@@ -97,7 +98,7 @@ impl Ws {
                     self.say(format!("Focus no longer lists only {focus_column} “{short}”"));
                 } else {
                     self.fh.edit(|f| f.set_value(&focus_cell.key, &focus_cell.value, ValueState::Show));
-                    crate::ws::bottom::open_on(self, FpTab::Focus);
+                    crate::bottom::open_on(self, FpTab::Focus);
                     self.say(format!("Focus lists {focus_column} “{short}”"));
                 }
             }));

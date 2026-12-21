@@ -90,22 +90,3 @@ pub fn lines_since(id: u64, part: Option<usize>, marks: &[i64]) -> Vec<(usize, i
 pub fn rows_held(id: u64, part: Option<usize>, lines: &[(usize, i64)]) -> Vec<usize> {
     read_space(id, |s| s.rows_held(lines, part)).unwrap_or_default()
 }
-
-/// Puts the actions lower folders trigger on the registry where they find them (`ws::live`, ticket 17).
-pub(super) fn register_hooks() {
-    crate::ws::live::set_hooks(crate::ws::live::Hooks {
-        apply_scope,
-        drop_outside,
-        scope_counts,
-        mark,
-        lines_since,
-        rows_held,
-        device_of_row,
-        reading_format_id,
-        source_formats,
-        set_format,
-        set_source_format,
-        set_source_formats,
-        file_format_changed,
-    });
-}

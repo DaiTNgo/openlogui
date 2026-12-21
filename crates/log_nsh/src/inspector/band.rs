@@ -2,7 +2,7 @@
 
 use nsh_base::theme;
 use crate::kit::*;
-use crate::ws::FpTab;
+use crate::bottom::FpTab;
 use crate::ws::*;
 use crate::inspector::time_band::{LOOK_BACK, Looked, Origin, Since, band, look};
 use nsh_core::prelude::*;
@@ -28,7 +28,7 @@ pub(super) fn time_band(w: Ws) -> View {
     effect(move || {
         let build = w.build.get();
         let n = w.selected.get();
-        let seen = crate::ws::bottom::in_sight(w, FpTab::Inspector);
+        let seen = crate::bottom::in_sight(w, FpTab::Inspector);
         untracked(|| {
             let g = seq.get() + 1;
             seq.set(g);

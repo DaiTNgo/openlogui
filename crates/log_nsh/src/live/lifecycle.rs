@@ -326,7 +326,10 @@ pub fn held_bytes(id: u64) -> u64 {
     read_space(id, |ls| ls.held_bytes()).unwrap_or(0)
 }
 
-pub use crate::ws::live::command_name; // layout shim: ticket 17
+/// `kubectl logs -f worker` -> `worker`: a Remote Command's name in its space.
+pub fn command_name(c: &str) -> String {
+    c.split_whitespace().filter(|t| !t.starts_with('-')).last().unwrap_or(c).to_string()
+}
 
 /// The Log Format a followed `what` reads with by itself: the one its name
 /// (or `key`) picks, else None (Auto-detect). A Logcat with an Advanced line

@@ -17,7 +17,7 @@ use super::*;
 fn into_ok(w: Ws, id: u64, follow: bool) -> bool {
     let kind = w.spaces.with(|v| v.iter().find(|e| e.id == id).map(|e| e.kind));
     if follow {
-        kind == Some(SpaceKind::Live) && crate::ws::live::is_live(w, id)
+        kind == Some(SpaceKind::Live) && crate::live::is_live(w, id)
     } else {
         kind == Some(SpaceKind::Static)
     }

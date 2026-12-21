@@ -3,7 +3,8 @@
 use nsh_base::theme;
 use crate::kit::shortcut_label;
 use crate::files::paths::Platform;
-use crate::ws::{FpTab, Ws};
+use crate::bottom::FpTab;
+use crate::ws::Ws;
 use log_core::filter::FilterState;
 use log_core::highlight::MESSAGE_COLUMN;
 use log_core::palette::{HighlightColor, Hue, Shade};
@@ -406,7 +407,7 @@ impl Ws {
             return;
         }
         self.fh.show_message_card();
-        crate::ws::bottom::open_on(self, FpTab::Focus);
+        crate::bottom::open_on(self, FpTab::Focus);
         self.say(format!("Focus lists lines containing “{short}”"));
     }
 

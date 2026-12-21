@@ -37,7 +37,7 @@
 //! computer, the Terminal asks "Run on which Device?" and keeps the answer
 //! until a row of another Device is selected (the prompt shows "›" until
 //! then). A space of files of this computer only has no Terminal. How many lines a command caused is
-//! counted by the Live Log Space (`ws::live::mark`, `ws::live::lines_since`); a
+//! counted by the Live Log Space (`live::mark`, `live::lines_since`); a
 //! press on "12 new lines in api-prod" shows the first of them still held.
 //! Right-click a pinned command for Run, Edit… and Unpin; right-click the
 //! console for Copy, Copy all and Clear. The lines typed (↑ ↓) are kept for

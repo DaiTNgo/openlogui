@@ -380,7 +380,7 @@ pub fn body(w: Ws) -> View {
         let _ = space_key.get();
         // A paused Live Log Space does not change, and nor does the list.
         let paused = crate::live::is_paused(w);
-        let seen = crate::ws::bottom::in_sight(w, crate::ws::FpTab::Patterns);
+        let seen = crate::bottom::in_sight(w, crate::bottom::FpTab::Patterns);
         untracked(|| {
             if !paused && (seen || tab.model.get().is_some()) {
                 ensure(w, tab);
@@ -393,7 +393,7 @@ pub fn body(w: Ws) -> View {
         let pump = pump.clone();
         move || {
             let _ = (tab.rev.get(), tab.over.get(), space_key.get(), w.search.found.get(), w.fh.passing.get());
-            let seen = crate::ws::bottom::in_sight(w, crate::ws::FpTab::Patterns);
+            let seen = crate::bottom::in_sight(w, crate::bottom::FpTab::Patterns);
             if seen && !crate::live::is_paused(w) && untracked(|| tab.model.get().is_some()) {
                 kick(pump.clone(), move || recount_now(w, tab));
             }
@@ -800,8 +800,8 @@ fn focus_on(w: Ws, template: &Template, text: &str, on: bool) {
     });
     let short: String = text.chars().take(60).collect();
     w.did(if on { format!("Focus on pattern: {short}") } else { format!("Stopped focusing on: {short}") }, before);
-    if on && !crate::ws::bottom::in_sight(w, crate::ws::FpTab::Focus) {
-        crate::ws::bottom::open_on(w, crate::ws::FpTab::Focus);
+    if on && !crate::bottom::in_sight(w, crate::bottom::FpTab::Focus) {
+        crate::bottom::open_on(w, crate::bottom::FpTab::Focus);
     }
 }
 

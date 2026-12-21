@@ -58,6 +58,11 @@ pub fn open_in(w: Ws, c: usize) -> FpTab {
     w.bottom.opens.with(|o| o[c.min(MAX_COLS - 1)])
 }
 
+/// Group `k` sits in a column of the Bottom View (not in a window of its own).
+pub fn in_column(w: Ws, k: FpTab) -> bool {
+    slot(w, k).col().is_some()
+}
+
 /// Group `k` is the open one of its column.
 pub fn is_open(w: Ws, k: FpTab) -> bool {
     slot(w, k).col().is_some_and(|c| open_in(w, c) == k)
