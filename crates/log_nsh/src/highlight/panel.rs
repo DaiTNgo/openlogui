@@ -18,6 +18,9 @@ use nsh_core::element::desktop::{MenuItem, popup_menu};
 use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
+use crate::highlight::paint::{RULE_COLOR_NAMES, Rule, RuleKind, rule_colors};
+use nsh_core::keymap::When;
+use nsh_core::{DragEvent, DragValue};
 
 // ----- the format of a Log Space ---------------------------------------------------
 
@@ -525,4 +528,363 @@ pub fn rule_menu(w: Ws, id: u64, view_settings: Vec<MenuItem>) {
     items.push(MenuItem::separator());
     items.extend(view_settings);
     let _ = popup_menu(items);
+}
+
+/// What the panel gets from folders above this one, passed in by the dock.
+#[derive(Clone, Copy)]
+pub(crate) struct Up {
+    /// The "Copy as View Settings" items of the panel's menus (`view/`).
+    pub share_items: fn(Ws) -> Vec<MenuItem>,
+    /// Whether a rule on this column matches nothing here (shown dimmed, `view/`).
+    pub column_gone: fn(Ws, &str) -> bool,
+    /// The Text Highlights section (`marks/`).
+    pub text_highlights: fn(Ws) -> AnyElement,
+}
+
+// ----- the Highlights panel of the right dock ----------------------------------------
+// (`shell/right_dock.rs` keeps the dock and calls `highlights_panel`.)
+
+/// Payload carried when dragging a Highlight Rule row (`nsh 0.10.0`).
+#[derive(Clone, Copy)]
+struct RuleDrag(u64);
+
+/// The empty Highlights panel's hint inset (its own).
+const HINT_X: f32 = 18.0;
+/// A Highlight Palette swatch to pick (new rule, recolor).
+const SWATCH: f32 = 18.0;
+/// The swatches under a rule being recolored: past its grip, under its color.
+const RECOLOR_X: f32 = 30.0;
+/// Why a rule being edited was not taken: under its condition field.
+const EDIT_ERR_X: f32 = 42.0;
+
+/// The Highlights panel: New rule, then the rules with their switch and remove button.
+pub(crate) fn highlights_panel(w: Ws, up: Up) -> View {
+    let fh = w.fh;
+    let sum = move || {
+        let off = w.marks.hl_off.get();
+        let texts = w.marks.kept.with(|k| k.highlights.iter().filter(|h| !off.contains(&h.key())).count());
+        SharedString::from(format!("{} on", fh.rules.with(|r| r.iter().filter(|r| r.on).count()) + texts))
+    };
+    let new_btn = row_btn()
+        .h(px(size::BTN_SM))
+        .gap_1()
+        .px_1p5()
+        .rounded_md()
+        .label("New Highlight Rule")
+        .test_id("hl-new")
+        .on_press(move || {
+            fh.new_open.set(!fh.new_open.get_untracked());
+            fh.new_err.set(String::new());
+        })
+        .child(icon(Lucide::Plus, size::ICON_XS).text_color(theme().primary))
+        .child(ui("New rule").text_xs().text_color(theme().primary));
+    // The picker of the Highlight Template this Log Space follows sits in the title, before New rule.
+    let actions = view().flex_row().items_center().gap_1().child(crate::highlight::panel::picker_button(w)).child(new_btn);
+    view()
+        .on_context_menu(move |_: &ContextMenuEvent| section_menu(w, (up.share_items)(w)))
+        .child(panel_head(Panel::Highlights.label(), sum, Some(actions)))
+        .child(untracked(|| crate::highlight::panel::extras(w)))
+        .child(when(move || fh.new_open.get(), move || untracked(|| new_rule(w))))
+        .child(dynamic(move || {
+            let rules = fh.rules.get();
+            if rules.is_empty() {
+                return view().pt_2p5().px(px(HINT_X)).child(text("A Highlight Rule paints every row that matches it.").font_family(sans()).text_xs().text_color(theme().hint()));
+            }
+            // Built again when a rule starts or ends being edited or recolored,
+            // not while its field is typed in.
+            let (editing, recolor) = (fh.editing.get(), fh.recolor.get());
+            let mut list = view().pt_1().test_id("hl-rules");
+            for r in rules {
+                let id = r.id;
+                list = list.child(rule_row(w, r, editing == Some(id), up));
+                if recolor == Some(id) {
+                    list = list.child(recolor_row(w, id));
+                }
+            }
+            list
+        }))
+        // Esc closes the field of a rule being edited, or its swatches.
+        .child(when(move || fh.editing.get().is_some() || fh.recolor.get().is_some(), move || {
+            let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
+            on_key_with("escape", always, move |_| {
+                fh.cancel_edit();
+                fh.recolor.set(None);
+            });
+            view()
+        }))
+        // The Text Highlights (H): drawn by `marks/`, which writes them.
+        .child((up.text_highlights)(w))
+}
+
+fn new_rule(w: Ws) -> View {
+    let fh = w.fh;
+    let add = move || fh.add_rule(w);
+    let swatches = swatch_row(&rule_colors(), &RULE_COLOR_NAMES, SWATCH, move || Some(fh.new_color.get()), "hl-color", move |c| fh.new_color.set(c));
+    view()
+        .mx_2p5()
+        .my_2()
+        .p_2()
+        .gap_2()
+        .rounded_md()
+        .border_1()
+        .border_color(theme().border)
+        .bg(theme().background)
+        .child(
+            input()
+                .h(px(size::BTN))
+                .px_1p5()
+                .rounded_md()
+                .border_1()
+                .border_color(move || if fh.new_err.get().is_empty() { theme().border } else { theme().destructive })
+                .font_family(crate::kit::mono_family())
+                .text_xs()
+                .placeholder("LEVEL = ERROR, or timeout && payment")
+                .label("A column value (LEVEL = ERROR) or words to find in the line")
+                .value(fh.new_text)
+                .on_change(move |s: &str| {
+                    fh.new_text.set(s.to_string());
+                    fh.new_err.set(String::new());
+                })
+                .on_submit(move |_: &str| add())
+                .test_id("hl-new-input"),
+        )
+        .child(swatches.child(spacer()).child(accent_link("Add", "hl-add".to_string(), add)))
+        .child(why_line(fh.new_err, "hl-error"))
+}
+
+/// How tall a rule's row is, and the max width of its drag preview.
+const RULE_ROW: f32 = size::ROW_H;
+const RULE_PREVIEW_MAX_W: f32 = 220.0;
+
+fn rule_preview(color: u32, condition: String) -> View {
+    view()
+        .h(px(RULE_ROW))
+        .flex_row()
+        .items_center()
+        .gap_1p5()
+        .px_2()
+        .rounded_md()
+        .border_1()
+        .border_color(theme().primary)
+        .bg(theme().background)
+        .test_id("hl-drag-preview")
+        .child(view().w(px(size::ICON_SM)).h(px(size::ICON_SM)).rounded_sm().flex_none().bg(rgb(color)))
+        .child(mono(condition).max_w(px(RULE_PREVIEW_MAX_W)).truncate().text_color(theme().foreground))
+}
+
+/// A Highlight Rule in the list: its grip (while the pointer is on the row),
+/// its color (pressed: the swatches to pick another), its condition (a
+/// double click edits it in place), its switch and its ×. No count of the
+/// rows it paints. One on a column the Log Space shown has not is dimmed.
+fn rule_row(w: Ws, r: Rule, editing: bool, up: Up) -> View {
+    let fh = w.fh;
+    let id = r.id;
+    // Read in the row's own bindings (opacity, tooltip), not here: `column_gone`
+    // reads `w.file`, which every Live batch sets, and the list is built tracked.
+    // (column, its name as typed) of a rule on a column.
+    let on_column = match &r.kind {
+        RuleKind::Column(h) => Some((h.condition.column.clone(), r.text.split(" = ").next().unwrap_or(&h.condition.column).to_string())),
+        _ => None,
+    };
+    let gone_name = {
+        let on_column = on_column.clone();
+        move || on_column.as_ref().filter(|(c, _)| (up.column_gone)(w, c)).map(|(_, name)| name.clone())
+    };
+    let is_gone = move || on_column.as_ref().is_some_and(|(c, _)| (up.column_gone)(w, c));
+    let on = r.on;
+    let pinned = r.pinned;
+    let grip = view()
+        .w(px(size::ICON_XS))
+        .h(px(size::BTN_XS))
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .label("Drag to reorder: the rule on top wins")
+        .test_id(&format!("hl-grip-{id}"))
+        .drag_value(DragValue::new(RuleDrag(id)))
+        .drag_preview(rule_preview(r.color, r.text.clone()))
+        .child(icon(Lucide::GripVertical, size::ICON_XS).text_color(move || if fh.hover.get() == Some(id) { theme().faint() } else { theme().faint().opacity(0.0) }));
+    let swatch = view()
+        .w(px(size::ICON_SM))
+        .h(px(size::ICON_SM))
+        .rounded_sm()
+        .flex_none()
+        .cursor_pointer()
+        .bg(rgb(r.color))
+        .label("Change the color")
+        .test_id(&format!("hl-swatch-{id}"))
+        .on_press(move || {
+            fh.cancel_edit();
+            fh.recolor.set(if fh.recolor.get_untracked() == Some(id) { None } else { Some(id) });
+        });
+    let condition = if editing {
+        view()
+            .flex_1()
+            .min_w(px(0.0))
+            .child(
+                input()
+                    .h(px(size::BTN_SM))
+                    .px_1p5()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(move || if fh.edit_err.get().is_empty() { theme().ring } else { theme().destructive })
+                    .bg(theme().background)
+                    .font_family(crate::kit::mono_family())
+                    .text_xs()
+                    .label("The rule's condition: Enter keeps it, Esc leaves it as it was")
+                    .value(fh.edit_text)
+                    .auto_focus(true)
+                    .select_text_on_focus(true)
+                    .on_change(move |s: &str| {
+                        fh.edit_text.set(s.to_string());
+                        fh.edit_err.set(String::new());
+                    })
+                    // Enter keeps the focus: a condition it cannot take leaves the field open.
+                    .submit_behavior(nsh_core::SubmitBehavior::Submit)
+                    .on_submit(move |_: &str| fh.commit_edit(w))
+                    .on_key_press(move |k: &str| {
+                        if k == "Escape" {
+                            fh.cancel_edit();
+                        }
+                    })
+                    // A press elsewhere: as Esc.
+                    .on_blur(move || {
+                        if fh.editing.get_untracked() == Some(id) {
+                            fh.cancel_edit();
+                        }
+                    })
+                    .test_id("hl-edit-input"),
+            )
+    } else {
+        view()
+            .flex_1()
+            .min_w(px(0.0))
+            .h(px(size::BTN_XS))
+            .justify_center()
+            .label("Double-click to edit")
+            .test_id(&format!("hl-text-{id}"))
+            .drag_value(DragValue::new(RuleDrag(id)))
+            .drag_preview(rule_preview(r.color, r.text.clone()))
+            .on_press(move |e: &PressEvent| {
+                if e.clicks >= 2 {
+                    fh.start_edit(id);
+                }
+            })
+            .child(mono(r.text.clone()).truncate().text_color(theme().foreground))
+    };
+    let row = view()
+        .relative()
+        .h(px(RULE_ROW))
+        .flex_row()
+        .items_center()
+        .gap_1p5()
+        .pl_1()
+        .pr_1p5()
+        .mx_1p5()
+        .rounded_md()
+        .hover_bg()
+        // Off, or on a column the Log Space shown has not (it paints nothing there): dimmed.
+        .opacity(move || if is_gone() { alpha::DIM } else if !on { alpha::INACTIVE } else { 1.0_f32 })
+        .label(move || match gone_name() {
+            Some(c) => SharedString::from(format!("This Log Space has no column {c}")),
+            None => SharedString::from("Highlight Rule — tints the rows"),
+        })
+        .test_id(&format!("hl-row-{id}"))
+        .can_drop(move |val: &DragValue| val.downcast_ref::<RuleDrag>().is_some_and(|d| d.0 != id))
+        .on_drag_over(move |ev: &DragEvent| {
+            let Some(&RuleDrag(from_id)) = ev.value.downcast_ref::<RuleDrag>() else { return };
+            let below = fh.rules.with_untracked(|v| {
+                let from = v.iter().position(|x| x.id == from_id)?;
+                let to = v.iter().position(|x| x.id == id)?;
+                (from != to).then_some(from < to)
+            });
+            if let Some(below) = below
+                && fh.drop_over.get_untracked() != Some((id, below))
+            {
+                fh.drop_over.set(Some((id, below)));
+            }
+        })
+        .on_drag_leave(move |_: &DragEvent| {
+            if fh.drop_over.get_untracked().is_some_and(|(t, _)| t == id) {
+                fh.drop_over.set(None);
+            }
+        })
+        .on_drop(move |ev: &DragEvent| {
+            fh.drop_over.set(None);
+            let Some(&RuleDrag(from_id)) = ev.value.downcast_ref::<RuleDrag>() else { return };
+            if let Some(to) = fh.rules.with_untracked(|v| v.iter().position(|x| x.id == id)) {
+                fh.move_rule(w, from_id, to);
+            }
+        })
+        .on_context_menu(move |_: &ContextMenuEvent| rule_menu(w, id, (up.share_items)(w)))
+        .on_mouse_enter(move |_: &MouseEvent| fh.hover.set(Some(id)))
+        .on_mouse_leave(move |_: &MouseEvent| {
+            if fh.hover.get_untracked() == Some(id) {
+                fh.hover.set(None);
+            }
+        })
+        .child(grip)
+        .child(swatch)
+        .child(condition)
+        .child(switch_btn(r.on, "Highlight rule", &format!("hl-rule-{id}"), move || fh.flip_rule(w, id)))
+        .child(
+            inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
+                .label(if pinned { "Unpin from the ruler" } else { "Pin to the ruler: its rows show on the overview ruler" })
+                .test_id(&format!("hl-pin-{id}"))
+                .on_press(move || fh.pin_rule(w, id))
+                .child(icon(Lucide::Pin, size::ICON_XS).text_color(if pinned { theme().primary } else { theme().faint() })),
+        )
+        .child(
+            inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
+                .label("Remove the rule")
+                .test_id(&format!("hl-remove-{id}"))
+                .on_press(move || fh.remove_rule(w, id))
+                .child(icon(Lucide::X, size::ICON_XS).text_color(theme().muted_foreground)),
+        )
+        .child(when(
+            move || fh.drop_over.get().is_some_and(|(t, _)| t == id),
+            move || {
+                let below = fh.drop_over.get().is_some_and(|(_, b)| b);
+                let line = view()
+                    .absolute()
+                    .left_1()
+                    .right_1()
+                    .h_0p5()
+                    .bg(theme().primary)
+                    .test_id(&format!("hl-drop-{id}"));
+                if below { line.bottom(px(0.0)) } else { line.top(px(0.0)) }
+            },
+        ));
+    if !editing {
+        return row;
+    }
+    // Why Enter could not take what is typed, under the field.
+    view().child(row).child(why_line(fh.edit_err, "hl-edit-error").pl(px(EDIT_ERR_X)).pr_3().pb_1())
+}
+
+/// Why a Highlight Rule could not be taken, under its field. Its line is kept
+/// while the field is open (a no-break space while there is nothing to say), so the
+/// rules below do not move as the message comes and goes (ticket 18).
+fn why_line(err: Signal<String>, id: &'static str) -> View {
+    view().child(dynamic(move || {
+        let e = err.get();
+        if e.is_empty() {
+            // A no-break space: a line of text, but not a blank "text" to tests.
+            return ui("\u{a0}").text_xs();
+        }
+        ui(e).text_xs().text_color(theme().destructive).test_id(id)
+    }))
+}
+
+/// The swatches under a rule whose color was pressed: its color outlined;
+/// one pressed paints the rule with it.
+fn recolor_row(w: Ws, id: u64) -> View {
+    let fh = w.fh;
+    let now = fh.rules.with_untracked(|v| v.iter().find(|r| r.id == id).map(|r| r.color));
+    swatch_row(&rule_colors(), &RULE_COLOR_NAMES, SWATCH, move || now, &format!("hl-recolor-{id}"), move |c| fh.set_rule_color(w, id, c))
+        .pl(px(RECOLOR_X))
+        .pt_0p5()
+        .pb_1p5()
+        .test_id(&format!("hl-recolor-{id}"))
 }

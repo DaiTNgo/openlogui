@@ -92,7 +92,7 @@ fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
         .child(vsep())
         // The Filter chip before the state text: "Reconnecting … in 4 s" ticks
         // and must not push it (ticket 14, row 3).
-        .child(crate::shell::right_dock::filter_chip(w))
+        .child(crate::filter::panel::filter_chip(w))
         // A Live Log Space says how it reads (Live · prod-2, Paused, Reconnecting).
         .child(dynamic(move || if live.get() { crate::live::ui::status_chips(w) } else { view().flex_row().items_center().gap_1p5().ml_1p5().child(dot(theme().ghost(), size::DOT)).child(
             ui(move || {

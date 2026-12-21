@@ -338,3 +338,15 @@ pub(crate) fn text_btn_in(label: &'static str, id: impl AsRef<str>, color: impl 
             .child(ui(label).text_xs().text_color(color.into())),
     )
 }
+
+/// A small text button in the accent color.
+pub(crate) fn accent_link(label: impl IntoReactive<SharedString>, id: String, press: impl Fn() + 'static) -> View {
+    row_btn()
+        .h(px(size::BTN_SM))
+        .gap_1()
+        .px_1p5()
+        .rounded_md()
+        .test_id(&id)
+        .on_press(press)
+        .child(ui(label).text_xs().text_color(theme().primary))
+}
