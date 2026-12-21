@@ -179,7 +179,7 @@ pub fn App() -> impl IntoElement {
     // Before the saved Log Spaces are read: their files open through it.
     files::index_cache::install(w);
     compare::install(w);
-    spaces::entry::install(w, open_path().is_none());
+    shell::start_spaces::install(w, open_path().is_none());
     // Tabs left keep their lines within the Warm Tab Budget (rule 44).
     live::warm::install(w);
     spaces::cleanup::install(w);

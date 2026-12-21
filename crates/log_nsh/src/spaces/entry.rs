@@ -32,7 +32,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-pub use super::store::{install, save_now, schedule_save, spaces_file};
+pub use super::store::{save_now, schedule_save, spaces_file};
 
 /// How one file of a Log Space is read again.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]

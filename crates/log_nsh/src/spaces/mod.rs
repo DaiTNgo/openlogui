@@ -6,7 +6,7 @@ mod undo;
 pub use undo::{Removed, Undo};
 pub(crate) mod entry;
 pub(crate) mod bookmark_mirror;
-mod store;
+pub(crate) mod store;
 pub(crate) mod agent_groups;
 pub(crate) mod ask;
 pub(crate) mod cleanup;
