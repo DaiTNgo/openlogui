@@ -29,7 +29,7 @@ pub(crate) use widths::*;
 
 /// The Parsed View: every row of the space shown, read a block at a time.
 pub fn grid(w: Ws) -> impl IntoElement {
-    row_list(w, ListKind::Main, w.hscroll_w)
+    row_list(w, ListKind::Main, w.vw.hscroll_w)
 }
 
 #[cfg(test)]

@@ -14,18 +14,12 @@ pub(crate) fn keymap_file() -> std::path::PathBuf {
     crate::files::paths::config_dir().join("keymap.json")
 }
 
-/// What the saved settings set when the window opens: the SOURCE column
-/// (unless the view shown switched SOURCE itself in Columns).
+/// What the saved settings set when the window opens: the Data Font and the Appearance.
 pub fn apply_at_start(w: Ws) {
     let p = w.set.prefs().get_untracked();
     crate::kit::data_font::apply(&p.data_font(), p.data_font_size());
     // Once, before the first build: the saved Appearance (System follows the OS).
     crate::settings::appearance::set_appearance(&p.choice(prefs::APPEARANCE));
-    w.cols.update(|c| {
-        if !c.source_own {
-            c.source = p.switch("sourceCol");
-        }
-    });
 }
 
 /// Sets preference `key` to `value`, notes it, does what it does now and keeps it.
@@ -62,17 +56,6 @@ pub(crate) fn apply(w: Ws, key: &str, p: &Prefs) {
     if key == prefs::DATA_FONT || key == prefs::DATA_FONT_SIZE {
         crate::kit::data_font::apply(&p.data_font(), p.data_font_size());
         w.theme.font_generation.update(|g| *g += 1);
-    }
-    // Source Column is the default of SOURCE: a new Log Space's, and the
-    // one shown unless it switched SOURCE itself in Columns (the others
-    // take it when shown again: `ViewState::apply`).
-    if key == "sourceCol" {
-        let on = p.switch("sourceCol");
-        w.cols.update(|c| {
-            if !c.source_own {
-                c.source = on;
-            }
-        });
     }
 }
 

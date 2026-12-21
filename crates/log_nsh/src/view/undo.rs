@@ -30,9 +30,9 @@ impl Undo {
                 if crate::spaces::show::view_key(w) == at {
                     // Only what was switched: a width set since stays (⌘Z does not undo it).
                     let mut cols = cols;
-                    cols.widths = w.cols.with_untracked(|c| c.widths.clone());
-                    w.cols.set(cols);
-                    w.det_cols.set(det);
+                    cols.widths = w.vw.cols.with_untracked(|c| c.widths.clone());
+                    w.vw.cols.set(cols);
+                    w.vw.det_cols.set(det);
                 }
             }
             // In the user's view it was applied to, shown or kept.

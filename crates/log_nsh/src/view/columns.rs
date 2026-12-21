@@ -100,7 +100,17 @@ fn state() -> State {
 /// scroll is known to `settled` from the start.
 pub(crate) fn install(w: Ws) {
     STATE.with(|s| s.set(Some(State { resize: signal(None), guide_w: signal(0.0) })));
-    track_scroll(Pane::Main, w.hscroll, w.hscroll_w);
+    track_scroll(Pane::Main, w.hscroll, w.vw.hscroll_w);
+    // Source Column is the default of SOURCE: a new Log Space's, and the one shown unless it
+    // switched SOURCE itself in Columns (the others take it when shown again: `ViewState::apply`).
+    effect(move || {
+        let on = w.set.prefs().with(|p| p.switch("sourceCol"));
+        w.vw.cols.update(|c| {
+            if !c.source_own {
+                c.source = on;
+            }
+        });
+    });
 }
 
 /// The sideways scroll view of `pane` (and how wide it is), so that `settled`

@@ -69,19 +69,16 @@ pub struct Ws {
     pub undo_stack: Signal<Vec<Undo>>,
     /// The short note in the status bar, if one shows.
     pub toast: Signal<Option<Toast>>,
-    pub cols: Signal<Cols>,
     /// What `view/` keeps: the Agent Tabs' Views, the column widths (written by `view/` only).
     pub vw: crate::view::ViewsState,
     /// How wide each column is, for the Column Headers and the rows of both views.
     pub(crate) widths: ReadSignal<crate::view::grid::ColWidths>,
     /// Detected columns switched on in Columns (off by default), by key.
-    pub det_cols: Signal<Vec<String>>,
     /// The Parsed View's list (to scroll it).
     pub list: ElementRef,
     /// The Main View's horizontal scroll view (the header and the rows).
     pub hscroll: ElementRef,
     /// How wide the Main View's sideways scroll view is (its viewport).
-    pub hscroll_w: Signal<f32>,
     /// Counts each time the user shows a tab (a Log Space or its file, an
     /// Agent Tab): the tab strip brings the shown tab into sight then.
     pub tab_reveal: ReadSignal<u64>,
@@ -185,13 +182,10 @@ impl Ws {
             gt_field: element_ref(),
             undo_stack: signal(Vec::new()),
             toast: signal(None),
-            cols: signal(Cols::starting(true)),
-            det_cols: signal(Vec::new()),
             vw,
             widths: vw.widths(),
             list: element_ref(),
             hscroll: element_ref(),
-            hscroll_w: signal(0.0),
             tab_reveal: sp.tab_reveal(),
             pages: signal(Vec::new()),
             cmp: crate::compare::Compares::new(),

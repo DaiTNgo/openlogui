@@ -33,7 +33,8 @@ fn filter_up() -> crate::filter::panel::Up {
 }
 
 pub fn right_dock(w: Ws) -> impl IntoElement {
-    let Ws { side, panel, cols, filter: fh, .. } = w;
+    let Ws { side, panel, filter: fh, .. } = w;
+    let cols = w.vw.cols();
     // `w.merged()` and `w.fmt_fields()` read `w.file`, which every Live batch
     // sets. As memos they tell the panels only when the answer changes, so a
     // batch does not make a panel's rows again (signal-placement 03).
@@ -49,7 +50,7 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                 let c = cols.get();
                 let row = move |label: String, on: bool, key: String| {
                     let k = key.clone();
-                    let flip = press_of(move || cols.update(|c| c.flip(&k)));
+                    let flip = press_of(move || w.vw.flip_col(&k));
                     row_btn()
                         .h(px(size::ROW_H))
                         .gap_2()
@@ -180,17 +181,10 @@ fn detected_columns(w: Ws, fmt: Memo<Vec<String>>) -> impl IntoElement {
         v = v.child(ui("Detected").pl(px(crate::filter::panel::NAME_X - sp::SM)).pt_2().pb_0p5().text_xs().text_color(theme().faint()).test_id("cols-detected"));
         for key in keys {
             let k2 = key.clone();
-            let on = move || w.det_cols.with(|v| v.contains(&k2));
+            let on = move || w.vw.det_cols().with(|v| v.contains(&k2));
             let k3 = key.clone();
             let flip = press_of(move || {
-                let mut v = w.det_cols.get_untracked();
-                match v.iter().position(|x| *x == k3) {
-                    Some(i) => {
-                        v.remove(i);
-                    }
-                    None => v.push(k3.clone()),
-                }
-                w.det_cols.set(v);
+                w.vw.toggle_det_col(&k3);
             });
             let name = key.clone();
             v = v.child(

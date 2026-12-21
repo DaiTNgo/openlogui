@@ -75,8 +75,8 @@ pub fn install(w: Ws, show_active: bool) {
         w.hl.rules().with(|_| ());
         w.filter.time_from().with(|_| ());
         w.filter.time_to().with(|_| ());
-        w.cols.with(|_| ());
-        w.det_cols.with(|_| ());
+        w.vw.cols().with(|_| ());
+        w.vw.det_cols().with(|_| ());
         untracked(|| schedule_save(w));
     });
     nsh_core::element::desktop::on_app_quit(move || {

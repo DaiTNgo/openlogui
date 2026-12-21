@@ -51,8 +51,8 @@ impl ViewState {
             bottom_shown: w.focus_open.get_untracked(),
             bottom_auto_done: w.bottom.auto_done().get_untracked(),
             mode: ViewMode::Parsed,
-            cols: w.cols.get_untracked(),
-            det_cols: w.det_cols.get_untracked(),
+            cols: w.vw.cols.get_untracked(),
+            det_cols: w.vw.det_cols.get_untracked(),
             log_name_column: false,
         }
     }
@@ -69,8 +69,8 @@ impl ViewState {
             if !cols.source_own {
                 cols.source = Self::starting_cols(w).source;
             }
-            w.cols.set(cols);
-            w.det_cols.set(self.det_cols.clone());
+            w.vw.cols.set(cols);
+            w.vw.det_cols.set(self.det_cols.clone());
             crate::focus::tabs::put_tabs(w, self.focus_tabs.clone(), self.focus_active);
             // The view bar's Search is the Log Space's.
             w.search.set_text(self.query.clone(), self.regex);

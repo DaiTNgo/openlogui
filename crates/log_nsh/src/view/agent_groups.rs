@@ -120,8 +120,8 @@ pub(crate) fn put_user_looks(w: Ws, at: (u64, Option<usize>), looks: ViewLooks) 
             w.filter.set_filter(looks.filter);
             w.filter.set_shown(looks.filter_columns);
             w.filter.set_time(looks.time_from, looks.time_to);
-            w.cols.set(looks.cols);
-            w.det_cols.set(looks.det_cols);
+            w.vw.cols.set(looks.cols);
+            w.vw.det_cols.set(looks.det_cols);
         });
         return;
     }

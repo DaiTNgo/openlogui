@@ -154,8 +154,8 @@ pub fn user_view(w: Ws) -> TabView {
         time_from: w.filter.mirror().time_from,
         time_to: w.filter.mirror().time_to,
         filter_columns: w.filter.mirror().shown,
-        cols: w.cols,
-        det_cols: w.det_cols,
+        cols: w.vw.cols,
+        det_cols: w.vw.det_cols,
         selected: w.selected,
         focus_tabs: w.fp.mirror().tabs,
         focus_active: w.fp.mirror().active,
@@ -409,7 +409,7 @@ pub fn fmt_fields(w: Ws) -> Vec<String> {
 pub fn view_cols(w: Ws) -> Vec<ViewCol> {
     let fields = fmt_fields(w);
     let merged = merged(w);
-    w.det_cols.with(|det| w.cols.with(|c| c.layout(&fields, merged, det)))
+    w.vw.det_cols.with(|det| w.vw.cols.with(|c| c.layout(&fields, merged, det)))
 }
 
 /// Whether a Filter condition or Highlight Rule on column `key` matches
@@ -430,5 +430,5 @@ pub fn column_gone(w: Ws, key: &str) -> bool {
 pub fn cols_hidden(w: Ws) -> usize {
     let fields = fmt_fields(w);
     let merged = merged(w);
-    w.cols.with(|c| c.hidden(&fields, merged))
+    w.vw.cols.with(|c| c.hidden(&fields, merged))
 }

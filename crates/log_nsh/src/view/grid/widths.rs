@@ -136,7 +136,7 @@ pub(crate) fn col_widths(w: Ws) -> ColWidths {
 /// [`col_widths`] and what it depended on.
 fn measure(w: Ws) -> (ColWidths, Basis) {
     let cols = crate::view::actions::view_cols(w);
-    let manual = w.cols.with(|c| c.widths.clone());
+    let manual = w.vw.cols.with(|c| c.widths.clone());
     let font = font_now(w);
     let look = (font.to_bits(), w.set.prefs().with(|p| crate::view::grid::row_h(p)).to_bits());
     let found = w.file.with(|f| f.as_ref().map(|f| (f.key(), f.space.max_chars())));
@@ -239,7 +239,7 @@ pub(crate) fn column_width(w: Ws, key: &str) -> f32 {
 pub(crate) fn set_width(w: Ws, key: &str, px: f32) {
     let px = if px.is_finite() { px.max(FLOOR) } else { FLOOR };
     let font = font_now(w);
-    w.cols.update(|c| c.set_width(key, px, font));
+    w.vw.cols.update(|c| c.set_width(key, px, font));
     show_widths(w);
 }
 
@@ -259,7 +259,7 @@ pub(crate) fn auto_fit(w: Ws, key: Option<&str>) {
             }
         });
     }
-    w.cols.update(|c| match key {
+    w.vw.cols.update(|c| match key {
         Some(k) => c.auto_fit(k),
         None => c.auto_fit_all(),
     });

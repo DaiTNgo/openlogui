@@ -148,8 +148,8 @@ pub fn App() -> impl IntoElement {
     // column it no longer has forgets its switch; a new one shows (ADR-0022).
     effect(move || {
         let Some(fields) = w.file.with(|f| f.as_ref().map(|f| f.space.reading.fields.clone())) else { return };
-        if w.cols.with_untracked(|c| c.off.iter().any(|k| !fields.contains(k))) {
-            w.cols.update(|c| c.keep_only(&fields));
+        if w.vw.cols().with_untracked(|c| c.off.iter().any(|k| !fields.contains(k))) {
+            w.vw.keep_cols_only(&fields);
         }
     });
     // The commands' shortcuts (⌘K, ⌘O, ⌃G, ⌘I, ...) are bound by the
@@ -231,7 +231,7 @@ pub fn App() -> impl IntoElement {
                                 w,
                                 view::grid::FrameIds { hscroll: "hscroll", columns: "columns", hbar: "hbar", hbar_label: "Scroll sideways", rows: Some("gridbox"), pane: view::columns::Pane::Main },
                                 w.hscroll,
-                                w.hscroll_w,
+                                w.vw.hscroll_w_binding(),
                                 move || crate::view::actions::line_count(w) as f32 * w.set.prefs().with(|p| crate::view::grid::row_h(p)),
                                 dynamic(move || {
                                     // Density, Syntax Color and Value Colors draw the rows anew.
