@@ -12,7 +12,6 @@
 //! lists the Reader Plugins (`plugins_ui`); Terminal commands lists the
 //! built-in / commands.
 
-use log_core::prefs;
 pub(crate) mod appearance;
 mod copy;
 mod font_picker;

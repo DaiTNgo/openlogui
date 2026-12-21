@@ -6,7 +6,7 @@ use nsh_base::theme;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use super::*;
+use crate::settings::CTRL_H;
 
 // ----- Log Formats ----------------------------------------------------------
 

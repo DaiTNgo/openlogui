@@ -1,16 +1,18 @@
 //! The Settings page: the list of pages with Search settings, and the rows of the page shown.
 
 use nsh_icon_lucide::Lucide;
-use crate::formats;
 use crate::kit::*;
 use nsh_base::theme;
 use log_core::prefs::{Def, SetPage};
 use crate::ws::*;
-use log_core::keymap::Keymap;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use super::*;
+use crate::settings::copy;
+use crate::settings::formats_page;
+use crate::settings::keymap_page;
+use crate::settings::row;
+use log_core::prefs;
 
 /// The page's column: a reading width for rows of name, help and control.
 const PAGE_MAX_W: f32 = 780.0;

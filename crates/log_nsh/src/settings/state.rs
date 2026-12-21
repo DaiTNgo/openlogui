@@ -1,13 +1,10 @@
 //! The Settings tab's memory: its signals.
 
-use crate::formats;
-use crate::kit::*;
 use log_core::prefs::{Prefs, SetPage};
 use log_core::keymap::{Command, Keymap};
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 use nsh_core::element::ElementRef;
-use super::*;
+use crate::settings::keymap_file;
 
 /// The state of the Settings tab, one field of `Ws`.
 #[derive(Clone, Copy)]

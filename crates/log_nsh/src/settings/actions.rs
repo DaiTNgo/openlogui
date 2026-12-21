@@ -1,14 +1,13 @@
 //! What Settings does: apply a preference, reset it, open a page, record a Shortcut.
 
-use crate::kit::*;
-use nsh_base::theme;
 use log_core::prefs::{Prefs, SetPage};
 use crate::ws::*;
 use log_core::keymap::{Command, Shortcut};
 use nsh_core::keyboard::KeyEvent;
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
-use super::*;
+use crate::settings::copy;
+use crate::settings::glyphs;
+use log_core::prefs;
 
 pub(crate) fn keymap_file() -> std::path::PathBuf {
     crate::files::paths::config_dir().join("keymap.json")

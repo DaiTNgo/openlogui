@@ -4,12 +4,24 @@ use crate::kit::*;
 use nsh_base::theme;
 use log_core::prefs::{Def, Kind};
 use crate::ws::*;
-use log_core::keymap::Command;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use nsh_core::{AccessibilityRole, AccessibilityState, Checked};
-use super::*;
+use crate::settings::CHANGED_DOT;
+use crate::settings::DOT_GAP;
+use crate::settings::NUMBER_W;
+use crate::settings::ROW_PY;
+use crate::settings::SWITCH_H;
+use crate::settings::SWITCH_W;
+use crate::settings::UNDER_NAME;
+use crate::settings::UNIT_W;
+use crate::settings::WHEEL_STEP;
+use crate::settings::commit_number;
+use crate::settings::copy;
+use crate::settings::reset;
+use crate::settings::set_value;
+use log_core::prefs;
 
 pub(crate) fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
     let s = w.set;
