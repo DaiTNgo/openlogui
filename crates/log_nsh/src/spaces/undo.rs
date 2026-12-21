@@ -68,6 +68,6 @@ fn put_back(w: Ws, r: Removed) {
         }
     });
     if r.collapsed {
-        w.sb.collapsed.update(|c| c.push(id));
+        crate::spaces::set_collapsed(w, id, true);
     }
 }

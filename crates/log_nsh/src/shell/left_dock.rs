@@ -36,12 +36,11 @@ struct FileDrag {
     file: usize,
 }
 
-/// The sidebar's own state: the spaces whose files are hidden.
+/// The sidebar's own state: the row under the pointer and the drop targets (the collapsed spaces are `SpacesState`'s).
 #[derive(Clone, Copy)]
 pub struct Sidebar {
-    pub collapsed: Signal<Vec<u64>>,
     /// The row under the pointer (a space, or a file of it): it shows ⋯.
-    pub hover: Signal<Option<(u64, Option<usize>)>>,
+    pub(in crate::shell) hover: Signal<Option<(u64, Option<usize>)>>,
     /// Drop destination currently hovered during a space drag: `(target_id, below)`.
     drop_over: Signal<Option<(u64, bool)>>,
     /// Drop destination currently hovered during a file drag: `(space, file, below)`, the file
@@ -50,14 +49,8 @@ pub struct Sidebar {
 }
 
 impl Sidebar {
-    pub fn collapsed(self) -> ReadSignal<Vec<u64>> {
-        self.collapsed.read_only()
-    }
-}
-
-impl Sidebar {
     pub fn new() -> Self {
-        Sidebar { collapsed: signal(Vec::new()), hover: signal(None), drop_over: signal(None), file_over: signal(None) }
+        Sidebar { hover: signal(None), drop_over: signal(None), file_over: signal(None) }
     }
 }
 
@@ -213,7 +206,7 @@ fn tree_of(w: Ws) -> Tree {
         return Tree::Empty(msg);
     }
     let shown = crate::spaces::show::view_key_tracked(w);
-    let collapsed = sb.collapsed.get();
+    let collapsed = w.sp.collapsed().get();
     // The user's tabs only: a Log Space with Agent Tabs alone has no tab of the user's.
     let tabbed: Vec<u64> = w.tabs.with(|v| v.iter().filter(|t| t.is_user()).map(|t| t.space).collect());
     let rows = spaces.with(|all| {
@@ -305,14 +298,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                 .label(if open { "Collapse" } else { "Expand" })
                 .test_id(&format!("chevron-{id}"))
                 .on_press(move || {
-                    let mut c = sb.collapsed.get();
-                    match c.iter().position(|x| *x == id) {
-                        Some(i) => {
-                            c.remove(i);
-                        }
-                        None => c.push(id),
-                    }
-                    sb.collapsed.set(c);
+                    crate::spaces::set_collapsed(w, id, open);
                 })
                 .child(icon(if open { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(theme().muted_foreground))
         } else {

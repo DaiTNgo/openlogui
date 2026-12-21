@@ -29,7 +29,7 @@ pub fn remove_space(w: Ws, id: u64) {
         entry.loaded = None;
     }
     let tabs: Vec<(usize, TabRef)> = w.tabs.with_untracked(|v| v.iter().copied().enumerate().filter(|(_, t)| t.space == id).collect());
-    let collapsed = w.sb.collapsed().with_untracked(|c| c.contains(&id));
+    let collapsed = w.sp.collapsed().with_untracked(|c| c.contains(&id));
     let mut kept = w.marks.kept.get_untracked();
     let of_it = |key: u64| key >> 16 == id;
     let (bookmarks, others): (Vec<_>, Vec<_>) = std::mem::take(&mut kept.bookmarks).into_iter().partition(|b| of_it(b.space));
@@ -51,7 +51,7 @@ pub fn remove_space(w: Ws, id: u64) {
         crate::live::stop(w, id);
     }
     crate::spaces::update_entries(w, |v| v.retain(|e| e.id != id));
-    w.sb.collapsed.update(|c| c.retain(|x| *x != id));
+    crate::spaces::set_collapsed(w, id, false);
     if shown.is_some() {
         let left = w.tabs.with_untracked(|v| v.len());
         if left == 0 {

@@ -72,6 +72,8 @@ pub struct SpacesState {
     pub(in crate::spaces) status: Signal<String>,
     pub(in crate::spaces) load_pct: Signal<Option<u8>>,
     pub(in crate::spaces) tab_reveal: Signal<u64>,
+    /// The Log Spaces whose files are hidden in the sidebar.
+    pub(in crate::spaces) collapsed: Signal<Vec<u64>>,
 }
 
 impl SpacesState {
@@ -85,6 +87,7 @@ impl SpacesState {
             status: signal(String::from("No Log Space")),
             load_pct: signal(None),
             tab_reveal: signal(0),
+            collapsed: signal(Vec::new()),
         }
     }
     pub fn entries(self) -> ReadSignal<Vec<SpaceEntry>> {
@@ -107,6 +110,9 @@ impl SpacesState {
     }
     pub fn load_pct(self) -> ReadSignal<Option<u8>> {
         self.load_pct.read_only()
+    }
+    pub fn collapsed(self) -> ReadSignal<Vec<u64>> {
+        self.collapsed.read_only()
     }
     pub fn tab_reveal(self) -> ReadSignal<u64> {
         self.tab_reveal.read_only()
@@ -156,6 +162,16 @@ pub fn set_status(w: Ws, line: String) {
 /// The loading bar's percent (None: no bar).
 pub fn set_load_pct(w: Ws, pct: Option<u8>) {
     w.sp.load_pct.set(pct);
+}
+
+/// The sidebar shows the files of Log Space `id` (`open`) or hides them.
+pub fn set_collapsed(w: Ws, id: u64, collapsed: bool) {
+    w.sp.collapsed.update(|c| {
+        c.retain(|x| *x != id);
+        if collapsed {
+            c.push(id);
+        }
+    });
 }
 
 /// The tab strip brings the shown tab into sight.

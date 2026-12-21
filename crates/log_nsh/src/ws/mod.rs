@@ -99,7 +99,7 @@ pub struct Ws {
     /// so the status bar and right dock (one per Device) are not made again on
     /// every change of page, only when the Device changes.
     pub shown_dev: Memo<Option<String>>,
-    /// The Log Spaces sidebar: which spaces are collapsed.
+    /// The Log Spaces sidebar: hover and drop targets.
     pub sb: crate::shell::left_dock::Sidebar,
     /// Search: its Matches (for the view, the ruler and the Focus Pane) and its error.
     pub search: crate::search::Search,
