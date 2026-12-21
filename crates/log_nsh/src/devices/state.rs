@@ -1,6 +1,25 @@
 //! Devices: the signals ([`Devs`]), what each Device is doing ([`Rt`]) and the thread-local `Side`.
 
-use super::*;
+use nsh_core::prelude::*;
+use log_core::device::Device;
+use log_core::device::FileEntry;
+use log_core::device::ShellIn;
+use log_core::device::Store;
+use nsh_base::Terminal;
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::AtomicU32;
+use super::adb_app;
+use super::browser;
+use super::bugreport;
+use super::edit;
+use super::files_view;
+use super::xfer;
+use tokio::sync::mpsc;
+use tokio::sync::oneshot;
 
 /// Where a Device's connection is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]

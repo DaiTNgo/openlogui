@@ -1,6 +1,33 @@
 //! Devices: picking rows of Files and the list's keys.
 
-use super::*;
+use crate::devices::Conn;
+use crate::devices::DPanel;
+use crate::devices::Request;
+use crate::devices::Rt;
+use crate::devices::ask;
+use crate::devices::base;
+use crate::devices::edit_blur;
+use crate::devices::edit_cancel;
+use crate::devices::go_back;
+use crate::devices::go_forward;
+use crate::devices::go_up;
+use crate::devices::list_focus;
+use crate::devices::open_files;
+use crate::devices::picked;
+use crate::devices::refresh;
+use crate::devices::set_list_focus;
+use crate::devices::side;
+use crate::devices::start_rename;
+use nsh_core::prelude::*;
+use crate::ws::Ws;
+use log_core::device::Kind;
+use log_core::device;
+use std::time::Duration;
+use super::edit;
+use super::files_view;
+use super::nav::list;
+use super::state::View;
+
 use crate::files::paths::now_ms;
 
 // ----- picking rows and the list's keys ------------------------------------------

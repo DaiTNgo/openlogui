@@ -1,6 +1,18 @@
 //! Devices: Reload of a Remote Copy, the Device's half (the Log Space's is `spaces::remote_copies`).
 
-use super::*;
+use crate::devices::Conn;
+use crate::devices::base;
+use crate::devices::connect_quiet;
+use crate::devices::release_quiet;
+use crate::devices::transfer;
+use nsh_core::prelude::*;
+use crate::ws::Ws;
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::collections::HashMap;
+use std::path::Path;
+use std::path::PathBuf;
+use std::time::Duration;
 
 thread_local! {
     /// The Remote Copies an Open a copy is reading now.

@@ -1,6 +1,18 @@
 //! Device Settings: the ADB server section.
 
-use super::*;
+use crate::devices::settings::field;
+use crate::devices::settings::section;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use log_core::device::AdbHost;
+use log_core::device::Kind;
+use nsh_base::theme;
+use super::fields::segments;
+use super::form::draft;
+use super::form::edit;
+use super::form::port_of;
 
 /// What of an ADB Device's adb server remakes the form: which of the three, and which SSH Device.
 pub(super) fn adb_server_shape(on: &AdbHost) -> (u8, String) {

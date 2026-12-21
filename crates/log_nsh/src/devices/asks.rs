@@ -8,7 +8,10 @@
 //! is plain data, and the few that must answer (a Follow that clears a field only when it
 //! worked) carry the closure the asker made.
 
-use super::*;
+use nsh_core::prelude::*;
+use crate::ws::Ws;
+use log_core::device;
+
 use log_core::cdp::TabInfo;
 use log_core::files::archives::Opened;
 

@@ -15,7 +15,6 @@ use crate::files::picker::{DIALOG_TOP, DIALOG_W};
 use crate::ws::*;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 
 /// The card keeps this share of the window's height (a long form scrolls inside it).
 const DIALOG_H: f32 = 0.85; // token-ok: the dialog's own share of the window's height

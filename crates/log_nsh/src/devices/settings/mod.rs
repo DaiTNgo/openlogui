@@ -32,21 +32,8 @@ pub use adb::*;
 pub use pair::*;
 pub use logcat::*;
 
-use nsh_icon_lucide::Lucide;
-use super::FormError;
-use super::browser::{self, Note};
-use super::form_index::Nav;
-use log_core::device::{AgentChoice, AdbHost, Device, Invalid, RouteChoice, Kind, SignIn, Store, free_name_by, not_kept_text, parse_vars, vars_text};
-use crate::kit::*;
-use nsh_base::{SelectEntry, SelectEvent, SelectItem, SelectValue, select, theme};
-use crate::ws::*;
-use log_core::remote::server::{AgentSocket, Forward, ForwardKind, ProxyKind};
-use nsh_core::element::input;
-use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
-use nsh_core::{AccessibilityRole, AccessibilityState, Checked};
 
 // The helpers every sibling reaches through `use super::*`.
 pub use form::{ADDING, Mode, form, sections};
-pub(in crate::devices) use form::{check, draft, edit, error_line, form_shown, port_of};
+pub(in crate::devices) use form::{check, draft, edit, error_line, port_of};
 use form::*;

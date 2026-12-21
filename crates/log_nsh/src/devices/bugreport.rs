@@ -5,7 +5,19 @@
 //! with its `bugreport-*.txt` entry ticked. One at a time per Device; Cancel
 //! while it runs closes the shell on the phone and downloads nothing.
 
-use super::*;
+use crate::devices::Conn;
+use crate::devices::Request;
+use crate::devices::ask;
+use nsh_core::prelude::*;
+use crate::ws::Ws;
+use log_core::device::Kind;
+use log_core::device;
+use std::collections::HashMap;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+use tokio::sync::mpsc;
+
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 

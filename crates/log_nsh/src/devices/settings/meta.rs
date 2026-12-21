@@ -1,6 +1,32 @@
 //! Device Settings: Default Logs, Variables, Tags, Agents, Remove, Refresh and Save.
 
-use super::*;
+use crate::devices::settings::TAG_INPUT_W;
+use crate::devices::settings::TAG_X;
+use crate::devices::settings::VARS_MIN_H;
+use crate::devices::settings::field;
+use crate::devices::settings::section;
+use crate::devices::settings::section_help;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use log_core::device::Device;
+use log_core::device::Kind;
+use log_core::device::Store;
+use log_core::device::not_kept_text;
+use log_core::device::parse_vars;
+use log_core::device::vars_text;
+use nsh_base::theme;
+use nsh_core::AccessibilityRole;
+use nsh_core::AccessibilityState;
+use nsh_core::Checked;
+use nsh_core::element::input;
+use nsh_icon_lucide::Lucide;
+use super::form::Mode;
+use super::form::check;
+use super::form::draft;
+use super::form::edit;
+use super::super::FormError;
 
 /// Default Logs: paths or globs ticked when the Device is opened without a path.
 pub(super) fn default_logs(v: View, w: Ws, n: &str) -> View {

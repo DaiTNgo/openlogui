@@ -1,6 +1,31 @@
 //! Devices: a Device's connection, sign-in questions, release and retry.
 
-use super::*;
+use crate::devices::Ask;
+use crate::devices::Conn;
+use crate::devices::RELOADS;
+use crate::devices::focus_term;
+use crate::devices::say;
+use crate::devices::side;
+use crate::devices::start_shell;
+use crate::devices::term_api;
+use crate::devices::write_term;
+use nsh_core::prelude::*;
+use crate::files::reading::fmt_clock;
+use crate::ws::Page;
+use crate::ws::Ws;
+use log_core::device::ConnEvent;
+use log_core::device::Kind;
+use log_core::device::ShellIn;
+use log_core::device;
+use std::time::Duration;
+use super::adb_app;
+use super::browser;
+use super::edit;
+use super::forwards;
+use super::nav::list;
+use super::state::View;
+use tokio::sync::mpsc;
+
 use crate::files::paths::now_ms;
 
 /// The Device of the shown tab.

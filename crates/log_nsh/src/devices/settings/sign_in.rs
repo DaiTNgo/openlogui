@@ -1,6 +1,20 @@
 //! Device Settings: Sign in and Agents.
 
-use super::*;
+use crate::devices::settings::HINT_LINE_H;
+use crate::devices::settings::field;
+use crate::devices::settings::field_hint;
+use crate::devices::settings::section;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use log_core::device::AgentChoice;
+use log_core::device::Device;
+use log_core::device::SignIn;
+use log_core::remote::server::AgentSocket;
+use nsh_base::theme;
+use super::fields::segments;
+use super::form::edit;
 
 /// Sign in (SSH): the way, its note, and whether the device asks more.
 pub(super) fn sign_in(v: View, w: Ws, n: &str, d: &Device) -> View {

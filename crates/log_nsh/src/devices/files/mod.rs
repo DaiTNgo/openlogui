@@ -37,18 +37,10 @@ pub use rows::*;
 pub use transfers::*;
 
 use nsh_icon_lucide::Lucide;
-use super::files_view::{self, SortKey};
-use super::{Conn, DPanel, Devs, Rt, View as DView, adb_app, base, edit, picked, xfer};
-use log_core::device::{self, FileEntry, Kind};
-use log_core::units::format_bytes;
+use super::{Conn, DPanel, View as DView};
 use crate::kit::*;
 use nsh_base::theme;
-use nsh_base::{ContextMenuElement, ContextMenuEvents, MenuEvent, context_menu, menu};
-use crate::kit::overlay::{menu_check_row, menu_list, menu_popup_style, menu_row, menu_sep};
 use crate::ws::*;
-use nsh_core::element::{input, overlay};
-use nsh_core::keymap::When;
-use nsh_core::overlay::{Align, Placement};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 

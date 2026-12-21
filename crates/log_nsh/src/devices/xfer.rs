@@ -3,7 +3,25 @@
 //! a folder as one Transfer row, Cancel, names that clash asked about
 //! ([`Clash`]), and the walk of a recursive Delete.
 
-use super::*;
+use crate::devices::Transfer;
+use crate::devices::base;
+use crate::devices::set_list_focus;
+use nsh_core::prelude::*;
+use crate::ws::Ws;
+use log_core::device::FileEntry;
+use log_core::device::Kind;
+use log_core::device;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+use super::files;
+use super::nav::list;
+use tokio::sync::mpsc;
+
 use crate::files::paths::now_ms;
 use super::files_view::{free_local, keep_both_name, local_name};
 use std::cell::Cell;

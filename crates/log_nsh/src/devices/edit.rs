@@ -23,7 +23,23 @@
 //!   tab) or kept (a disconnect).
 
 use super::files_view::keep_both_name;
-use super::*;
+use crate::devices::Transfer;
+use crate::devices::base;
+use nsh_core::prelude::*;
+use crate::ws::Page;
+use crate::ws::Ws;
+use log_core::device::Kind;
+use log_core::device;
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+use super::nav::list;
+use super::xfer;
+
 use crate::files::paths::now_ms;
 use log_core::device::FileStat;
 use std::collections::HashSet;

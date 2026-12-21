@@ -1,6 +1,24 @@
 //! Device Files: the sorted header and the listing.
 
-use super::*;
+use crate::devices::files::cols_menu;
+use crate::devices::files::edit_row;
+use crate::devices::files::file_row;
+use crate::devices::files::is_adb;
+use crate::devices::files::logcat_row;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use log_core::device::FileEntry;
+use log_core::device;
+use nsh_base::theme;
+use super::META_COL_W;
+use super::NAME_INSET;
+use super::REVEAL_WAIT_MS;
+use super::super::Rt;
+use super::super::files_view::SortKey;
+use super::super::files_view;
+use super::super::picked;
 
 /// The name-taken dialog: the width of a line's label (There, New).
 pub(super) const PERM_WHO_W: f32 = 52.0;

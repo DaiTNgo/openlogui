@@ -1,6 +1,37 @@
 //! The form itself: its constants, draft helpers, sections and head.
 
-use super::*;
+use crate::devices::settings::adb_section;
+use crate::devices::settings::adb_server_part;
+use crate::devices::settings::adb_server_shape;
+use crate::devices::settings::address;
+use crate::devices::settings::agents;
+use crate::devices::settings::browser_section;
+use crate::devices::settings::connect_with;
+use crate::devices::settings::default_logs;
+use crate::devices::settings::field;
+use crate::devices::settings::keepalive;
+use crate::devices::settings::name_row;
+use crate::devices::settings::port_forwards;
+use crate::devices::settings::refresh;
+use crate::devices::settings::remove;
+use crate::devices::settings::save;
+use crate::devices::settings::tags;
+use crate::devices::settings::variables;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use log_core::device::AgentChoice;
+use log_core::device::Device;
+use log_core::device::Invalid;
+use log_core::device::Kind;
+use log_core::device::Store;
+use nsh_base::theme;
+use super::route;
+use super::sign_in;
+use super::super::FormError;
+use super::super::form_index::Nav;
+use super::test_row;
 
 /// The "add a tag" field: about 15 characters, no token for it.
 pub(super) const TAG_INPUT_W: f32 = 120.0;

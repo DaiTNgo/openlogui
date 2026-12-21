@@ -1,7 +1,15 @@
 //! Devices: Upload and Download, with their target names.
 
 use crate::files::paths::copies_root;
-use super::*;
+use crate::devices::Rt;
+use nsh_core::prelude::*;
+use crate::ws::Ws;
+use log_core::device;
+use std::path::Path;
+use std::path::PathBuf;
+use super::files;
+use super::files_view;
+use super::xfer;
 
 /// The files Download, Delete, Follow and Open a copy act on: those ticked, or what a glob matches.
 pub fn picked(rt: &Rt) -> Vec<String> {

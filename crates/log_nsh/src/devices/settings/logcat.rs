@@ -1,6 +1,21 @@
 //! Device Settings: the Logcat defaults and Default app.
 
-use super::*;
+use crate::devices::settings::REVEAL_WAIT_MS;
+use crate::devices::settings::chip_pill;
+use crate::devices::settings::chip_x;
+use crate::devices::settings::section_help;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use log_core::device::Device;
+use log_core::device::Kind;
+use nsh_base::theme;
+use nsh_core::element::input;
+use nsh_icon_lucide::Lucide;
+use super::form::draft;
+use super::form::edit;
+use super::form::form_shown;
 
 thread_local! {
     /// "Logcat settings…" of Files asked for the form to show its Logcat part when it is built.

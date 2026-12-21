@@ -6,7 +6,7 @@
 
 use nsh_base::theme;
 use super::browser::Note;
-use super::{Request, ask};
+use super::Request;
 use log_core::device::AdbHost;
 use log_core::device::adb_server::{RESTART_QUESTION, can_restart, restart_label};
 use crate::kit::*;

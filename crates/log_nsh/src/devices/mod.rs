@@ -33,19 +33,7 @@ mod ssh_fill;
 pub mod tab;
 mod xfer;
 
-use log_core::device::{self, ConnEvent, Device, FileEntry, Kind, ShellIn, Store};
-use crate::files::reading::fmt_clock;
-use crate::ws::{Page, Ws};
-use nsh_base::{Terminal, TerminalApi};
-use nsh_core::element::desktop::{MenuItem, popup_menu_at};
 use nsh_core::prelude::*;
-use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::Duration;
-use tokio::sync::{mpsc, oneshot};
 
 
 mod state;

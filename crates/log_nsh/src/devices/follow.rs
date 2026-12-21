@@ -1,6 +1,24 @@
 //! Devices: Follow and Open a copy of files, Logcat, Install.
 
-use super::*;
+use crate::devices::COPYING;
+use crate::devices::Request;
+use crate::devices::ask;
+use crate::devices::base;
+use crate::devices::copies_dir;
+use crate::devices::edit_blur;
+use crate::devices::open_settings;
+use crate::devices::set_list_focus;
+use crate::devices::side;
+use crate::devices::transfer;
+use nsh_core::prelude::*;
+use crate::ws::Ws;
+use log_core::device;
+use std::cell::RefCell;
+use std::path::PathBuf;
+use super::adb_app;
+use super::settings;
+use super::xfer;
+
 use crate::files::paths::now_ms;
 
 /// Follow: the files are followed live, in a new Live Log Space (`live`).

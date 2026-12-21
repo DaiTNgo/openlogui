@@ -1,6 +1,19 @@
 //! Device Files: the dialogs that ask (Delete, a name taken, Edit, big file).
 
-use super::*;
+use crate::devices::files::PERM_WHO_W;
+use crate::devices::files::short;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use log_core::units::format_bytes;
+use nsh_base::theme;
+use nsh_icon_lucide::Lucide;
+use super::DIALOG_W;
+use super::SCRIM_ALPHA;
+use super::super::base;
+use super::super::edit;
+use super::super::xfer;
 
 /// A dialog of Files (Delete?, a name taken): its card.
 pub(super) fn ask_box(id: &str, danger: bool) -> View {
