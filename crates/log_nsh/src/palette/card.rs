@@ -1,5 +1,10 @@
 //! The ⌘K card: the field, the list of rows (commands and settings), the foot.
 
+use crate::kit::DIALOG_MAX_H;
+use crate::kit::FIELD_BAR_H;
+use crate::kit::LIST_H;
+use crate::kit::OVERLAY_TOP;
+use crate::ws::SettingsJump;
 use crate::kit::tokens::AppTheme;
 use crate::command::Command;
 use crate::command::Here;

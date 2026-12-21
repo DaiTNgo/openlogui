@@ -1,5 +1,6 @@
 //! Text builders: mono, UI and caption text, Syntax Color, Shortcut labels.
 
+use super::text;
 use log_core::model::LogLevel;
 use log_core::syntax_color::{Scope, TokenKind, tokenize};
 use log_core::files::picker::Platform;

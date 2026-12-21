@@ -1,5 +1,6 @@
 //! What the palette does: open, close, run a command, jump to a setting.
 
+use crate::ws::SettingsJump;
 use crate::command::Command;
 use crate::command::ctx::Ctx;
 use super::card::Row;

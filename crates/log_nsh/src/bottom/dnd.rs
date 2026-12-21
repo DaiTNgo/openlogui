@@ -14,6 +14,10 @@
 //! and `drop_group` weighs the drop point again and applies that plan
 //! (ADR-0034).
 
+use super::layout::FpTab;
+use super::layout::KINDS;
+use super::layout::idx;
+use super::layout;
 use super::layout::*;
 use crate::bottom::cols;
 use crate::bottom::focus_part;

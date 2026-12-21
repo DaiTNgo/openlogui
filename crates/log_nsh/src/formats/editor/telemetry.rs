@@ -1,5 +1,7 @@
 //! The Telemetry section of the Log Format editor: what reads the format's lines as telemetry, and the Preview counts.
 
+use super::form::open;
+use super::page;
 use crate::kit::tokens::AppTheme;
 use crate::formats::editor::BLOCK_GAP;
 use crate::formats::editor::draft;
