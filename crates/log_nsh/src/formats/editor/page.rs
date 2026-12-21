@@ -1,6 +1,54 @@
 //! The Log Format editor page: the form, the template line, the fields and the preview, the Format Tokens aside.
 
-use super::*;
+use crate::kit::tokens::AppTheme;
+use crate::formats::editor::ASIDE_W;
+use crate::formats::editor::BLOCK_GAP;
+use crate::formats::editor::CTRL_H;
+use crate::formats::editor::FIELD_COL_W;
+use crate::formats::editor::LINE_NO_W;
+use crate::formats::editor::MAIN_MAX_W;
+use crate::formats::editor::MAIN_PB;
+use crate::formats::editor::MAIN_PX;
+use crate::formats::editor::NAME_W;
+use crate::formats::editor::READ_ON_W;
+use crate::formats::editor::SAVE_MIN_W;
+use crate::formats::editor::STATE_W;
+use crate::formats::editor::SWATCH;
+use crate::formats::editor::TOP_H;
+use crate::formats::editor::TelState;
+use crate::formats::editor::close_now;
+use crate::formats::editor::count_files;
+use crate::formats::editor::draft;
+use crate::formats::editor::edit;
+use crate::formats::editor::file_uses;
+use crate::formats::editor::origin_of;
+use crate::formats::editor::preview_tel;
+use crate::formats::editor::revert;
+use crate::formats::editor::tel_label;
+use crate::formats::editor::telemetry_section;
+use crate::formats;
+use crate::kit::tokens;
+use log_core::log_format::CompiledFormat;
+use log_core::log_format::FIXED_FIELDS;
+use log_core::log_format::TOKENS;
+use log_core::log_format::compile_template;
+use log_core::log_format::preview_format;
+use log_core::prefs::SetPage;
+use nsh_base::theme;
+use nsh_core::element::input;
+use std::io::BufRead;
+use std::path::Path;
+use super::form::Apply;
+use super::form::Draft;
+use super::form::Origin;
+use super::form::file_name;
+use super::form::is_merged;
+use super::form::save;
+use super::form::space_name;
+use super::form::users;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 // ----- the page ---------------------------------------------------------------
 

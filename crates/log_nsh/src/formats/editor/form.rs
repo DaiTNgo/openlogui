@@ -1,6 +1,14 @@
 //! The editor's state, layout constants and form.
 
-use super::*;
+use crate::formats;
+use log_core::log_format::LogFormat;
+use log_core::log_format::compile_template;
+use log_core::log_format::glob_matches;
+use log_core::telemetry::ReaderRef;
+use std::path::Path;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 /// The editor's top bar: as tall as a text field.
 pub(super) const TOP_H: f32 = size::FIELD_H;

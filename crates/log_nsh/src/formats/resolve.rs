@@ -8,7 +8,13 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use super::*;
+use crate::formats::BUILT_IN;
+use crate::formats::OTLP_FORMAT_ID;
+use crate::formats::built_in;
+use crate::formats::is_built_in;
+use crate::formats::merge;
+use crate::formats::file_choices;
+use crate::formats::library;
 
 /// The format the file at `path` uses, if any (else Auto-detect): the one
 /// chosen for it from a Log Space's menu, else the first whose glob matches its name.

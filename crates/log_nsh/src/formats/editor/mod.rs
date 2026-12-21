@@ -19,22 +19,7 @@ mod form;
 pub use page::*;
 pub use telemetry::*;
 
-use nsh_icon_lucide::Lucide;
-use crate::formats;
-use crate::kit::*;
-use crate::kit::tokens;
-use nsh_base::{collapsible, theme};
-use log_core::prefs::SetPage;
-use crate::ws::*;
-use log_core::log_format::{CompiledFormat, FIXED_FIELDS, FormatChoice, LogFormat, TOKENS, alone_format, compile_template, glob_matches, preview_format};
-use nsh_core::element::input;
-use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
-use std::io::BufRead;
-use serde_json::{Value, json};
-use std::path::Path;
-use log_core::telemetry::{PluginRef, ReaderRef};
 
-pub use form::{Draft, FormatState, Origin, open, new_format, ask_before_close, users, Apply, save};
-pub(crate) use form::{is_merged, space_name, file_name, open_from};
+pub use form::{FormatState, Origin, open, new_format, ask_before_close, users, Apply};
+pub(crate) use form::open_from;
 use form::*;
