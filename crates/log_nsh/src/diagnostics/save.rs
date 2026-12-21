@@ -73,7 +73,7 @@ pub fn gather(w: Ws) -> Facts {
     for d in &devices {
         redact.extend([d.host.clone(), d.user.clone(), d.name.clone(), d.adb_serial.clone(), d.serial_port.clone()]);
     }
-    redact.push(w.query.get_untracked());
+    redact.push(w.search.query().get_untracked());
     w.hl.rules().with_untracked(|v| redact.extend(v.iter().map(|r| r.text.clone())));
 
     Facts {

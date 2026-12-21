@@ -39,8 +39,8 @@ impl ViewState {
     pub fn capture(w: Ws) -> Self {
         let (focus_tabs, focus_active) = crate::focus::tabs::kept_tabs(w);
         ViewState {
-            query: w.query.get_untracked(),
-            regex: w.regex.get_untracked(),
+            query: w.search.query().get_untracked(),
+            regex: w.search.regex().get_untracked(),
             filter: w.filter.filter().get_untracked(),
             time_from: w.filter.time_from().get_untracked(),
             time_to: w.filter.time_to().get_untracked(),
@@ -73,8 +73,7 @@ impl ViewState {
             w.det_cols.set(self.det_cols.clone());
             crate::focus::tabs::put_tabs(w, self.focus_tabs.clone(), self.focus_active);
             // The view bar's Search is the Log Space's.
-            w.query.set(self.query.clone());
-            w.regex.set(self.regex);
+            w.search.set_text(self.query.clone(), self.regex);
         });
     }
 }

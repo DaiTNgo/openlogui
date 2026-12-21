@@ -344,12 +344,8 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
 /// the Matches. The clock before `.*` opens its Search History.
 pub fn search_field(w: Ws) -> View {
     use crate::search::history::{self, Which};
-    let Ws {
-        regex,
-        query,
-        search,
-        ..
-    } = w;
+    let search = w.search;
+    let (regex, query) = (search.regex_binding(), search.query_binding());
     let me = element_ref();
     let bad = move || search.error().with(|e| e.is_some());
     let step: Rc<dyn Fn(bool)> = Rc::new(move |forward: bool| {

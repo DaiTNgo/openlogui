@@ -719,7 +719,7 @@ pub fn find_here(w: Ws) {
     if w.fp.keys_here.get_untracked() && w.focus_open.get_untracked() && !w.search.focused().get_untracked() {
         return focus_find(w);
     }
-    let (f, q) = (w.search.field(), w.query);
+    let (f, q) = (w.search.field(), w.search.query());
     if w.search.focused().get_untracked() {
         return select_text(f, &q.get_untracked());
     }
@@ -866,7 +866,7 @@ pub fn window_title(search: &str, find: &str, find_filter: bool, space: &str) ->
 
 /// [`window_title`] of the open Focus Tab now (tracked: the title follows).
 pub fn open_window_title(w: Ws) -> String {
-    window_title(&w.query.get(), &w.fp.find.get(), w.fp.find_filter.get(), &crate::spaces::show::space_name(w))
+    window_title(&w.search.query().get(), &w.fp.find.get(), w.fp.find_filter.get(), &crate::spaces::show::space_name(w))
 }
 
 /// Close tab: the last Focus Tab stays. The tab after it (or before) opens.

@@ -34,6 +34,9 @@ impl PartialEq for SameSearch {
 /// Search's signals (one field of `Ws`).
 #[derive(Clone, Copy)]
 pub struct Search {
+    /// What the view bar's field holds (the user's View's Search), and the Regex switch.
+    pub(in crate::search) query: Signal<String>,
+    pub(in crate::search) regex: Signal<bool>,
     /// The Matches in use. The Focus Pane lists `found.rows`.
     pub(in crate::search) found: Signal<Matches>,
     /// Why the field's text is no valid Search (the Matches above stay).
@@ -54,6 +57,8 @@ pub struct Search {
 /// The signals the View mirror ([`crate::view::actions::TabView`]) writes: an Agent Tab's View is bound to them while it shows.
 #[derive(Clone, Copy)]
 pub struct Mirror {
+    pub query: Signal<String>,
+    pub regex: Signal<bool>,
     pub found: Signal<Matches>,
     pub error: Signal<Option<Bad>>,
     pub pending: Signal<bool>,
@@ -62,6 +67,27 @@ pub struct Mirror {
 }
 
 impl Search {
+    /// What the view bar's field holds.
+    pub fn query(self) -> ReadSignal<String> {
+        self.query.read_only()
+    }
+    /// The field's text, as the input binds it (typing writes it).
+    pub fn query_binding(self) -> Signal<String> {
+        self.query
+    }
+    /// The Regex switch, as the switch binds it.
+    pub fn regex_binding(self) -> Signal<bool> {
+        self.regex
+    }
+    /// The Regex switch.
+    pub fn regex(self) -> ReadSignal<bool> {
+        self.regex.read_only()
+    }
+    /// The field holds `text` and the Regex switch is `regex` (a View shows, or a Search History entry is used).
+    pub fn set_text(self, text: String, regex: bool) {
+        self.regex.set(regex);
+        self.query.set(text);
+    }
     /// The Matches in use.
     pub fn found(self) -> ReadSignal<Matches> {
         self.found.read_only()
@@ -99,11 +125,13 @@ impl Search {
     }
     /// The handles the View mirror binds a View to.
     pub fn mirror(self) -> Mirror {
-        Mirror { found: self.found, error: self.error, pending: self.pending, progress: self.progress, run: self.run }
+        Mirror { query: self.query, regex: self.regex, found: self.found, error: self.error, pending: self.pending, progress: self.progress, run: self.run }
     }
 
     pub fn new() -> Self {
         Search {
+            query: signal(String::new()),
+            regex: signal(false),
             found: signal(Matches::default()),
             error: signal(None),
             pending: signal(false),

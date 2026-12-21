@@ -250,8 +250,8 @@ pub(super) fn position_label(pending: bool, progress: Option<u8>, rows: &RowSet,
 /// Where the selection is among the Matches: "2 of 5", "5 matches" while the
 /// selected row is none of them, "No matches"; `None` with no Search.
 pub fn position(w: Ws) -> Option<String> {
-    let Ws { search, selected, query, .. } = w;
-    if query.with(|q| q.trim().is_empty()) {
+    let Ws { search, selected, .. } = w;
+    if search.query().with(|q| q.trim().is_empty()) {
         return None;
     }
     search.found().with(|m| {

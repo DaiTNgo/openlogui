@@ -8,7 +8,7 @@ use nsh_core::prelude::*;
 /// · user=42 · ERROR, WARN". An empty part is left out with its " · ".
 pub fn note(w: Ws) -> String {
     let mut parts = Vec::new();
-    let q = w.query.get_untracked();
+    let q = w.search.query().get_untracked();
     if !q.trim().is_empty() {
         parts.push(q.trim().to_string());
     }

@@ -69,7 +69,6 @@ pub struct Ws {
     pub undo_stack: Signal<Vec<Undo>>,
     /// The short note in the status bar, if one shows.
     pub toast: Signal<Option<Toast>>,
-    pub regex: Signal<bool>,
     pub cols: Signal<Cols>,
     /// What `view/` keeps: the Agent Tabs' Views, the column widths (written by `view/` only).
     pub vw: crate::view::ViewsState,
@@ -77,7 +76,6 @@ pub struct Ws {
     pub(crate) widths: ReadSignal<crate::view::grid::ColWidths>,
     /// Detected columns switched on in Columns (off by default), by key.
     pub det_cols: Signal<Vec<String>>,
-    pub query: Signal<String>,
     /// The Parsed View's list (to scroll it).
     pub list: ElementRef,
     /// The Main View's horizontal scroll view (the header and the rows).
@@ -187,12 +185,10 @@ impl Ws {
             gt_field: element_ref(),
             undo_stack: signal(Vec::new()),
             toast: signal(None),
-            regex: signal(false),
             cols: signal(Cols::starting(true)),
             det_cols: signal(Vec::new()),
             vw,
             widths: vw.widths(),
-            query: signal(String::new()),
             list: element_ref(),
             hscroll: element_ref(),
             hscroll_w: signal(0.0),

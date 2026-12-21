@@ -6,7 +6,7 @@ use crate::command::Command;
 use serde_json::{Value, json};
 
 pub fn commands() -> Vec<Command> {
-    vec![Command { key: "mod+alt+r".into(), log_only: true, on: Some(|w| w.regex.get()), ..Command::view("search.regex", "Search", "Regex", toggle_regex) }]
+    vec![Command { key: "mod+alt+r".into(), log_only: true, on: Some(|w| w.search.regex().get()), ..Command::view("search.regex", "Search", "Regex", toggle_regex) }]
 }
 
 /// Search's Regex switch of the View of `cx`: on or off.

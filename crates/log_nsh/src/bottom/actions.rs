@@ -174,7 +174,7 @@ pub fn toggle(w: Ws) {
 
 /// What Search and the Filter are now: whether Search is set, and how many Filter conditions there are.
 fn search_and_filter(w: Ws) -> (bool, usize) {
-    (w.query.with(|q| !q.trim().is_empty()), w.filter.filter().with(|f| f.active_count()))
+    (w.search.query().with(|q| !q.trim().is_empty()), w.filter.filter().with(|f| f.active_count()))
 }
 
 /// Puts back a Log Space's view (`put`, which sets its Search and Filter),

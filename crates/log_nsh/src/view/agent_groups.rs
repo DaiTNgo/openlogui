@@ -116,8 +116,7 @@ pub(crate) fn put_user_looks(w: Ws, at: (u64, Option<usize>), looks: ViewLooks) 
             // The Highlight state is the Log Space's (its entry); the window's list follows.
             put_entry_highlights(w, crate::spaces::highlights::put, at.0, looks.highlights.clone());
             sync_window_rules(w);
-            w.query.set(looks.query);
-            w.regex.set(looks.regex);
+            w.search.set_text(looks.query, looks.regex);
             w.filter.set_filter(looks.filter);
             w.filter.set_shown(looks.filter_columns);
             w.filter.set_time(looks.time_from, looks.time_to);
