@@ -1,6 +1,11 @@
 //! Reading the rows of a Space: place, time, level and text of a row.
 
-use super::*;
+use crate::files::reading::ParsedRow;
+use crate::files::reading::clock_ms;
+use log_core::filter_index::ViewIndexRead;
+use log_core::view_data::BoundRows;
+use super::space::Space;
+use super::space::SpaceFile;
 
 impl Space {
     pub fn len(&self) -> usize {

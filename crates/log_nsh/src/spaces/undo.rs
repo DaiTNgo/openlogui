@@ -2,9 +2,6 @@
 
 use crate::spaces::entry::{SpaceEntry, TabRef};
 use crate::ws::*;
-use nsh_core::prelude::*;
-use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 /// What Remove Log Space took away, for its Undo.
 #[derive(Clone, PartialEq, Debug)]

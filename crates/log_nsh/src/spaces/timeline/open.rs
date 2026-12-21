@@ -1,6 +1,30 @@
 //! Opening a Space: reading its files and building the merged view.
 
-use super::*;
+use crate::files::reading::Stats;
+use crate::spaces::timeline::LINEAGE;
+use crate::spaces::timeline::Skew;
+use crate::spaces::timeline::mark_mismatches;
+use log_core::files::names::file_names;
+use log_core::filter_index::ViewIndex;
+use log_core::index::view_rows::ViewRows;
+use log_core::log_format::FormatChoice;
+use log_core::log_format::LogFormat;
+use log_core::row_order::RotationNumbering;
+use log_core::row_order::RowOrder;
+use log_core::space_view::ParsedFile;
+use log_core::space_view::build_space_view_listed;
+use log_core::space_view::build_space_view_with_offsets;
+use log_core::space_view::space_index;
+use log_core::workspace::log_space::LogFile;
+use std::collections::BTreeMap;
+use std::io;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::OnceLock;
+use super::levels::Levels;
+use super::space::Reading;
+use super::space::Space;
+use super::space::SpaceFile;
 
 impl Space {
     /// Opens and indexes every file (blocking: run it off the UI thread), merges

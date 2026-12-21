@@ -1,7 +1,6 @@
 //! The note a Bookmark gets from the Search, Find, Filter and time range in force (Focus Tabs and Marks both ask).
 
 use crate::ws::Ws;
-use nsh_core::prelude::*;
 
 /// The Log Space's Search, the tab's Find (while its Find Filter is on) and
 /// the Filter in words, the note of a Bookmark made here: "timeout && payment

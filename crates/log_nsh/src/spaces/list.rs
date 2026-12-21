@@ -3,7 +3,6 @@
 use crate::files::reading::Stats;
 use crate::spaces::entry::{SpaceEntry, TabRef};
 use crate::ws::Ws;
-use nsh_core::prelude::*;
 
 /// Changes the Log Spaces list (the one writer of `Ws::spaces`).
 pub fn update_entries(w: Ws, f: impl FnOnce(&mut Vec<SpaceEntry>)) {

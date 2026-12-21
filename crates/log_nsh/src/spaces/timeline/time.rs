@@ -1,6 +1,9 @@
 //! Time of a row: card spans, skew and the rows around a time.
 
-use super::*;
+use crate::files::reading::GoTo;
+use crate::spaces::timeline::own_time_of;
+use log_core::row_order::RowOrder;
+use super::space::Space;
 
 impl Space {
     /// The Δt of a Bookmark's card: between the earliest and the latest

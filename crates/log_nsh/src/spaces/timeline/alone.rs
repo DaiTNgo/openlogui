@@ -1,6 +1,15 @@
 //! One file of a merged Space, read alone with its own Log Format.
 
-use super::*;
+use crate::spaces::timeline::STEP_EVERY;
+use log_core::log_format::LogFormat;
+use log_core::row_order::RotationNumbering;
+use log_core::space_view::ParsedFile;
+use std::io;
+use std::path::PathBuf;
+use std::sync::Arc;
+use super::space::Reading;
+use super::space::Space;
+use super::space::SpaceFile;
 
 impl Space {
     /// The row of line `line` of file `file`, if it is shown.

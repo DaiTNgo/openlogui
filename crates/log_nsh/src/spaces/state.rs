@@ -1,16 +1,9 @@
 //! What the log tab shows: the Log Space read (SharedSpace), and what its rows are built from.
 
-use nsh_icon_lucide::Lucide;
-use crate::files::reading::{GoTo, Stats, parse_go_to};
-use crate::files::paths::{self as picker, Entry, Recent};
-use crate::spaces::entry::{CompareSpec, SourceSpec, SpaceEntry, SpaceKind, TabRef, ViewState, schedule_save};
-use crate::spaces::timeline::{Space, numbered};
+use crate::files::reading::Stats;
+use crate::spaces::entry::{SpaceEntry, TabRef};
+use crate::spaces::timeline::Space;
 use nsh_core::prelude::*;
-use crate::kit::*;
-use std::cell::RefCell;
-use std::collections::BTreeMap;
-use std::path::PathBuf;
-use std::rc::Rc;
 use std::sync::Arc;
 
 /// Stretches of the file `Stats::buckets` counts, and clock labels of the Contents dock. (The overview

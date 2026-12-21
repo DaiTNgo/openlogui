@@ -1,6 +1,14 @@
 //! Appending the lines a file grew by.
 
-use super::*;
+use crate::files::reading::Stats;
+use crate::spaces::timeline::Skew;
+use crate::spaces::timeline::own_time_of;
+use log_core::row_order::RowOrder;
+use std::sync::Arc;
+use std::sync::OnceLock;
+use super::levels::Levels;
+use super::space::Space;
+use super::space::SpaceFile;
 
 impl Space {
     /// The space with the lines its files took since it was made: file `i`

@@ -1,18 +1,10 @@
 //! Which Log Space shows: activate, tabs, the loaded Log Spaces, pages.
 
 use crate::spaces::{SharedSpace};
-use nsh_icon_lucide::Lucide;
-use crate::files::reading::{GoTo, Stats, parse_go_to};
-use crate::files::paths::{self as picker, Entry, Recent};
-use crate::spaces::entry::{CompareSpec, SourceSpec, SpaceEntry, SpaceKind, TabRef, ViewState, schedule_save};
-use crate::spaces::timeline::{Space, numbered};
+use crate::spaces::entry::{SpaceEntry, SpaceKind, TabRef, ViewState, schedule_save};
+use crate::spaces::timeline::Space;
 use nsh_core::prelude::*;
 use crate::ws::*;
-use crate::kit::*;
-use std::cell::RefCell;
-use std::collections::BTreeMap;
-use std::path::PathBuf;
-use std::rc::Rc;
 use std::sync::Arc;
 
 /// Back from an Agent Tab to the user's view: the mirror stops, and the
