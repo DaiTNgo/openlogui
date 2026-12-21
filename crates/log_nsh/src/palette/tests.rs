@@ -38,7 +38,7 @@ fn a_view_in_the_background_runs_only_commands_on_a_view() {
     let on_window = Command { log_only: true, ..Command::window("panel.filter", "Panel", "Filter", |_| {}) };
     let shared = Command::shared("sidebar.toggle_right", "Dock", "Right Sidebar", |_| {});
     assert_eq!(hidden.allows(&on_view), Ok(()));
-    assert_eq!(hidden.allows(&on_window), Err(crate::palette::ctx::OFF_SCREEN));
+    assert_eq!(hidden.allows(&on_window), Err(crate::command::ctx::OFF_SCREEN));
     assert_eq!(hidden.allows(&shared), Ok(()));
     let shown = Here { shown: true, ..hidden };
     assert!([on_view, on_window, shared].iter().all(|c| shown.allows(c).is_ok()));

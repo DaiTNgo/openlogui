@@ -7,7 +7,7 @@
 //! password, token, key file or Server id is ever in it.
 
 use crate::view::{Cols, TabView};
-use crate::mcp::agent_groups::group_color;
+use crate::view::agent_groups::group_color;
 use crate::mcp::state_lists;
 use crate::highlight::SpaceHighlightsExt as _;
 use log_core::hl_template::{AUTO_DETECT_KEY, FormatKey};
@@ -480,7 +480,7 @@ fn kept_bookmarks(w: Ws) -> Value {
 
 /// The Highlight Rules of the View of `target` (an Agent Tab's own, or the
 /// user's Log Space's): the list in force, the Highlight Template it follows
-/// or was copied from (read only: no tool changes a Template), and whether
+/// or was copied from (`highlight_template.*` Commands change them), and whether
 /// it left the Template (`edited`, the title's ●).
 fn highlight_rules(w: Ws, view: ViewId, user: bool) -> Value {
     let target = if user { "user".to_string() } else { tab_id(view) };
@@ -497,7 +497,7 @@ fn highlight_rules(w: Ws, view: ViewId, user: bool) -> Value {
                     crate::filter::compute::RuleKind::Column(_) => "column",
                     crate::filter::compute::RuleKind::Expr(_) => "expression",
                 };
-                json!({ "id": r.id, "rule": r.text, "kind": kind, "color": crate::kit::css_hex(r.color), "on": r.on })
+                json!({ "id": r.id, "rule": r.text, "kind": kind, "color": crate::kit::css_hex(r.color), "on": r.on, "pinned": r.pinned })
             })
             .collect();
         json!({
@@ -508,7 +508,17 @@ fn highlight_rules(w: Ws, view: ViewId, user: bool) -> Value {
             "edited": head.edited,
             "template_changed": h.changed_notice(s).is_some(),
             "rules": rules,
+            "text_highlights": text_highlights(w),
         })
+    })
+}
+
+/// The Text Highlights (the selected text painted everywhere): text, color and whether each is on.
+/// They are the window's, not a View's.
+fn text_highlights(w: Ws) -> Vec<Value> {
+    let off = w.marks.hl_off.get_untracked();
+    w.marks.kept.with_untracked(|k| {
+        k.highlights.iter().map(|h| json!({ "text": h.text, "color": crate::kit::css_hex(crate::marks::paint_rgb(&h.color)), "on": !off.contains(&h.key()) })).collect()
     })
 }
 

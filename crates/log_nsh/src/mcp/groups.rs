@@ -15,7 +15,7 @@
 //! and the answer says why). `list_tabs` gives each tab's Watch.
 
 use crate::spaces::{quietly};
-use crate::mcp::agent_groups::TABS_MAX;
+use crate::view::agent_groups::TABS_MAX;
 use crate::ws::acting;
 use crate::mcp::bridge::{BridgeError, WsHandle};
 use crate::mcp::gate::{Level, gate};

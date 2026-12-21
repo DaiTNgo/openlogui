@@ -5,8 +5,8 @@
 //! writes a step: `commands.new` and `commands.import` are refused for it
 //! (`mcp::gate::command_steps_refusal`), and no Command here takes a step.
 
-use crate::palette::args::{Arg, ArgKind};
-use crate::palette::ctx::Ctx;
+use crate::command::args::{Arg, ArgKind};
+use crate::command::ctx::Ctx;
 use crate::palette::Command;
 use crate::ws::Ws;
 use super::model::{CmdSet, SetKind, Source, TermCmd};
