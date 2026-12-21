@@ -67,20 +67,6 @@ pub fn command_refusal(devices: &[Device], name: &str, connected: bool) -> Resul
     Ok(())
 }
 
-/// [`check`] on the window's settings and Devices now (on the UI thread), and the Proxy command
-/// rule. Called before every MCP call that changes something.
-pub fn gate(w: Ws, level: Level, device: Option<&str>) -> Result<(), String> {
-    let p = w.set.prefs.get_untracked();
-    w.dev.list.with_untracked(|l| check(&p, level, device, l))?;
-    if level == Level::Devices {
-        if let Some(name) = device {
-            let connected = w.dev.rt_of(name).conn == crate::devices::Conn::On;
-            w.dev.list.with_untracked(|l| command_refusal(l, name, connected))?;
-        }
-    }
-    Ok(())
-}
-
 /// A Device edit asked over MCP (`old` as saved, `new` as asked): refused
 /// when it would change the "Agents may use this Device" box, or make a new
 /// Device (`old` None) with it ticked.
