@@ -30,7 +30,7 @@ use crate::command::ctx::Ctx;
 use crate::ws::acting;
 use crate::live::held::Top;
 use crate::mcp::bridge::{BridgeError, WsHandle};
-use crate::mcp::gate::{self, Level, gate};
+use crate::mcp::gate::{Level, gate};
 use crate::mcp::target::{MAX_TIMEOUT_S, On, Who, enter, resolve, still_running, timeout_of};
 use crate::mcp::term;
 use crate::command::Command;
@@ -40,7 +40,7 @@ use serde_json::{Value, json};
 use std::cell::Cell;
 
 /// Why `run_command` runs nothing while Allow control is off.
-pub use crate::mcp::gate::CONTROL_OFF;
+pub use log_core::agent_gate::CONTROL_OFF;
 
 /// The arguments of `run_command`.
 #[derive(serde::Deserialize, rmcp::schemars::JsonSchema)]
@@ -244,7 +244,7 @@ fn user_only(id: &str, args: &Value) -> Result<(), String> {
         }
     }
     if id.starts_with("devices.") || id.starts_with("device.") {
-        if let Some(f) = gate::BLOCKED_DEVICE_FIELDS.iter().find(|f| args.get(**f).is_some_and(|v| !v.is_null())) {
+        if let Some(f) = log_core::agent_gate::BLOCKED_DEVICE_FIELDS.iter().find(|f| args.get(**f).is_some_and(|v| !v.is_null())) {
             return Err(format!("`{f}` (\"Agents may use this Device\"): {}", log_core::prefs::USER_ONLY));
         }
     }

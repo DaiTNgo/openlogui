@@ -5,10 +5,10 @@
 //!
 //! What an agent never does here: change a Device's "Agents may use this
 //! Device" box (no argument sets it, and every save goes through
-//! `mcp::gate::device_change_allowed`), or reach a Device it may not use.
+//! `log_core::agent_gate::device_change_allowed`), or reach a Device it may not use.
 //! Connect, Disconnect and Transfer need Allow devices (`needs`) and name
 //! their Device in `device` (`device_arg`), which the MCP layer gives to
-//! `mcp::gate`; run by an agent, they check it again themselves. Add and
+//! `mcp::gate` (it calls [`agent_gate`]); run by an agent, they check it again themselves. Add and
 //! Edit with `variables` (the Device Variables) need Allow devices when an
 //! agent sets them: their values fill a Terminal Command's steps.
 //!
@@ -105,11 +105,24 @@ fn device_of(cx: &Ctx) -> Result<Device, String> {
     cx.w.dev.get(name).ok_or_else(|| format!("there is no Device \"{name}\""))
 }
 
+/// The gate at `Level::Devices` on the window now: Allow control, Allow devices, the Device's
+/// "Agents may use this Device" box, and, for one that is not connected, that its Route runs no
+/// command on this computer (`mcp::gate::gate` calls it).
+pub(crate) fn agent_gate(w: Ws, device: Option<&str>) -> Result<(), String> {
+    let p = w.set.prefs.get_untracked();
+    w.dev.list.with_untracked(|l| log_core::agent_gate::check_devices(&p, device, l))?;
+    if let Some(name) = device {
+        let connected = w.dev.rt_of(name).conn == Conn::On;
+        w.dev.list.with_untracked(|l| log_core::agent_gate::command_refusal(l, name, connected))?;
+    }
+    Ok(())
+}
+
 /// Run by an agent: the same check as the MCP layer's (Allow devices, the
 /// Device's box), so no way round it reaches the Device.
 fn allowed(cx: &Ctx, d: &Device) -> Result<(), String> {
     if cx.actor.is_some() {
-        crate::mcp::gate::gate(cx.w, Level::Devices, Some(d.name.as_str()))?;
+        agent_gate(cx.w, Some(d.name.as_str()))?;
     }
     Ok(())
 }
@@ -178,7 +191,7 @@ fn apply_fields(cx: &Ctx, d: &mut Device) -> Result<(), String> {
     if let Some(t) = cx.text("variables") {
         // A value fills a Terminal Command's step on the Device: Allow devices, as for running one.
         if cx.actor.is_some() {
-            crate::mcp::gate::gate(cx.w, Level::Devices, None)?;
+            agent_gate(cx.w, None)?;
         }
         d.variables = vars_arg(t)?;
     }
@@ -209,7 +222,7 @@ pub(crate) fn save_device(w: Ws, old_name: &str, d: &Device, agent: bool) -> Res
 pub(crate) fn save_device_from(w: Ws, old_name: &str, d: &Device, agent: bool, from: Option<&str>) -> Result<(), String> {
     let old = w.dev.get(old_name);
     if agent {
-        crate::mcp::gate::device_change_allowed(old.as_ref(), d)?;
+        log_core::agent_gate::device_change_allowed(old.as_ref(), d)?;
     }
     let renamed = old.is_some() && d.name != old_name;
     if renamed {
@@ -228,8 +241,8 @@ pub(crate) fn save_device_from(w: Ws, old_name: &str, d: &Device, agent: bool, f
         });
         let page = Page::Device(old_name.to_string());
         if w.pages.with_untracked(|v| v.contains(&page)) {
-            crate::shell::page::close_page(w, &page);
-            crate::shell::page::show_page(w, Page::Device(d.name.clone()));
+            crate::ws::close_page(w, &page);
+            crate::ws::show_page(w, Page::Device(d.name.clone()));
         }
     }
     Ok(())

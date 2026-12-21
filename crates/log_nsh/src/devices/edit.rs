@@ -591,7 +591,7 @@ fn uploaded(w: Ws, key: Key, tid: u64, sig: Option<Sig>, step: Step) {
             });
             // The tab must show it to be answered.
             if CLOSING.with(|c| c.borrow().contains(&name)) {
-                crate::shell::page::show_page(w, Page::Device(name.clone()));
+                crate::ws::show_page(w, Page::Device(name.clone()));
             }
         }
         Step::Failed(e) => {
@@ -619,7 +619,7 @@ fn after_change(w: Ws, name: &str) {
     let waiting = SESSIONS.with(|m| m.borrow().iter().any(|(k, s)| k.0 == name && (s.unsaved() || s.busy)));
     if !waiting {
         CLOSING.with(|c| c.borrow_mut().remove(name));
-        crate::shell::page::close_page(w, &Page::Device(name.to_string()));
+        crate::ws::close_page(w, &Page::Device(name.to_string()));
     }
 }
 
@@ -672,7 +672,7 @@ pub fn ask_before_close(w: Ws, name: &str) -> bool {
             ask_unsaved(w, key);
         }
     }
-    crate::shell::page::show_page(w, Page::Device(name.to_string()));
+    crate::ws::show_page(w, Page::Device(name.to_string()));
     true
 }
 
