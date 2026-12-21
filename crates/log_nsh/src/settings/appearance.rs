@@ -186,7 +186,7 @@ pub fn set_appearance(id: &str) {
 
 /// Keeps Appearance `id` (the setting) and applies it.
 pub fn choose_appearance(w: Ws, id: &str) {
-    crate::settings::set_value(w, crate::settings::prefs::APPEARANCE, id.to_string());
+    crate::settings::set_value(w, log_core::prefs::APPEARANCE, id.to_string());
 }
 
 /// At start: the chosen theme, or "log_nsh Light" and a word when it is gone

@@ -1,14 +1,11 @@
 //! The app's settings: what each one is (its page, label, help and control)
 //! and the values the user changed, kept in `settings.tsv` under the config
 //! folder (one `key<TAB>value` line per changed setting, so new defaults
-//! still reach the settings nobody changed). The keys and the store are the window's state (R11):
-//! `settings/` draws the page and applies a change through [`on_set`]; the rest of the app
-//! writes a preference with `Ws::set_pref` and opens a page with `Ws::open_settings`.
+//! still reach the settings nobody changed). No window in here: `log_nsh`'s `settings/` draws
+//! the page and applies a change (`settings::set_pref`).
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::OnceLock;
-use crate::ws::Ws;
 use serde_json::{Value, json};
 
 /// A page of Settings, in the order of the left list.
@@ -40,21 +37,6 @@ impl SetPage {
             SetPage::Plugins => "Plugins",
             SetPage::Terminal => "Terminal commands",
         }
-    }
-
-    pub fn about(self) -> String {
-        let text = match self {
-            SetPage::Appearance => "The colors and the font of the whole app. Themes in Zed's format; add your own to the themes folder.",
-            SetPage::LogView => "How lines look in the view, the Focus Pane and the Inspector.",
-            SetPage::Live => "How much of each remote file the app keeps and reads. One value for the whole app.",
-            SetPage::Memory => "What the app keeps in memory for tabs you are not looking at, and on disk for large files.",
-            SetPage::Agents => "Let an AI agent (Claude Code or another MCP client) see and read what this app has open, on this computer only. Off unless you turn it on.",
-            SetPage::Keymap => return format!("Which shortcut runs which command. Same commands as the Command Palette ({}).", crate::kit::key_label("mod+k")),
-            SetPage::Formats => "Templates that turn a line into columns, and the Highlight Templates kept under each format. Shared by every Project.",
-            SetPage::Plugins => "Reader Plugins read a Log Format's lines as OpenTelemetry. You write or get them and install them here; a Log Format chooses which one reads it.",
-            SetPage::Terminal => "The / commands of the Terminal and their shortcuts.",
-        };
-        text.to_string()
     }
 
     pub fn id(self) -> &'static str {
@@ -170,7 +152,7 @@ pub const XFER_AT_ONCE: &str = "xferAtOnce";
 pub const EDITOR: &str = "editor";
 
 /// The adb program that starts an adb server (Settings › Live & remote ›
-/// ADB); empty: found on its own (`log_core::adb::program`).
+/// ADB); empty: found on its own (`crate::adb::program`).
 pub const ADB_PROGRAM: &str = "adbProgram";
 
 /// The port of This Computer's adb server (Settings › Live & remote › ADB); 5037 when not set.
@@ -190,6 +172,8 @@ pub const MCP_PORT: &str = "mcpPort";
 pub const APPEARANCE: &str = "appearance";
 pub const DATA_FONT: &str = "dataFont";
 pub const DATA_FONT_SIZE: &str = "dataFontSize";
+/// The size of the log rows' text by default, in pt (`kit::data_font::DEFAULT_SIZE` is the same).
+pub const DATA_FONT_SIZE_DEFAULT: f32 = 12.0;
 /// The sizes the Data Font Size takes, in pt.
 pub const DATA_FONT_SIZE_MIN: u64 = 8;
 pub const DATA_FONT_SIZE_MAX: u64 = 32;
@@ -207,11 +191,6 @@ pub fn range(key: &str) -> Option<std::ops::RangeInclusive<u64>> {
 /// How far one press of a number's − / + button, or one notch of the wheel over it, moves it; none: no such controls.
 pub fn step(key: &str) -> Option<u64> {
     (key == DATA_FONT_SIZE).then_some(1)
-}
-
-/// A number as Settings writes it: grouped (`100,000`), but a port as it is typed.
-pub fn shown(key: &str, n: u64) -> String {
-    if key == MCP_PORT { n.to_string() } else { crate::kit::grouped(n) }
 }
 
 pub fn def_of(key: &str) -> Option<&'static Def> {
@@ -243,7 +222,7 @@ pub struct Prefs {
 }
 
 pub fn prefs_file() -> PathBuf {
-    log_core::files::config_file::path("settings.tsv")
+    crate::files::config_file::path("settings.tsv")
 }
 
 impl Prefs {
@@ -267,7 +246,7 @@ impl Prefs {
 
     pub fn save(&self) {
         let text: String = self.changed.iter().map(|(k, v)| format!("{k}\t{v}\n")).collect();
-        log_core::files::config_file::write_to(&prefs_file(), &text);
+        crate::files::config_file::write_to(&prefs_file(), &text);
     }
 
     /// Every changed setting as `(key, value)`, by key.
@@ -298,7 +277,7 @@ impl Prefs {
             Kind::Switch(b) => b.to_string(),
             Kind::Number { def, .. } => def.to_string(),
             Kind::Choice { def, .. } => def.to_string(),
-            Kind::Theme => log_core::zed_theme::DEFAULT_THEME.to_string(),
+            Kind::Theme => crate::zed_theme::DEFAULT_THEME.to_string(),
             Kind::Text { default } => default.to_string(),
             Kind::Folder { .. } | Kind::Path { .. } | Kind::Command { .. } => String::new(),
         };
@@ -338,7 +317,7 @@ impl Prefs {
         match (self.changed.get(key), def_of(key).map(|d| d.kind)) {
             (Some(v), _) => v.clone(),
             (None, Some(Kind::Choice { def, .. })) => def.to_string(),
-            (None, Some(Kind::Theme)) => log_core::zed_theme::DEFAULT_THEME.to_string(),
+            (None, Some(Kind::Theme)) => crate::zed_theme::DEFAULT_THEME.to_string(),
             (None, Some(Kind::Text { default })) => default.to_string(),
             (None, Some(Kind::Folder { .. } | Kind::Path { .. } | Kind::Command { .. })) => String::new(),
             _ => String::new(),
@@ -352,6 +331,17 @@ impl Prefs {
         if range(MCP_PORT).is_some_and(|r| r.contains(&n)) { n as u16 } else { 47821 }
     }
 
+    /// Setting `key` now, as JSON (a switch: true/false, a number, a choice's
+    /// id or a theme's name); `Null` for no such setting.
+    pub fn value_json(&self, key: &str) -> Value {
+        let Some(d) = def_of(key) else { return Value::Null };
+        match d.kind {
+            Kind::Switch(_) => json!(self.switch(key)),
+            Kind::Number { .. } => json!(self.number(key)),
+            Kind::Choice { .. } | Kind::Theme | Kind::Text { .. } | Kind::Folder { .. } | Kind::Path { .. } | Kind::Command { .. } => json!(self.choice(key)),
+        }
+    }
+
     /// The family of the Data Font: the name typed, trimmed (the built-in one when none).
     pub fn data_font(&self) -> String {
         self.choice(DATA_FONT).trim().to_string()
@@ -361,70 +351,9 @@ impl Prefs {
     /// kept value is out of range (a hand-edited `settings.tsv`).
     pub fn data_font_size(&self) -> f32 {
         let n = self.number(DATA_FONT_SIZE);
-        if (DATA_FONT_SIZE_MIN..=DATA_FONT_SIZE_MAX).contains(&n) { n as f32 } else { crate::kit::data_font::DEFAULT_SIZE }
+        if (DATA_FONT_SIZE_MIN..=DATA_FONT_SIZE_MAX).contains(&n) { n as f32 } else { DATA_FONT_SIZE_DEFAULT }
     }
 
-    /// The row height of the Parsed View at this Density, grown with the
-    /// Data Font Size above its default so a larger font keeps its room.
-    pub fn row_h(&self) -> f32 {
-        let base = if self.choice("density") == "compact" { ROW_H_COMPACT } else { crate::view::grid::ROW_H };
-        (base * crate::kit::data_font::row_scale(self.data_font_size())).round()
-    }
-}
-
-/// A row of the Parsed View at Density Compact (Comfortable is `grid::ROW_H`).
-pub const ROW_H_COMPACT: f32 = 18.0;
-
-/// What a reset puts back, as the ↺ tooltip says it.
-pub fn default_text(d: &Def) -> String {
-    match d.kind {
-        Kind::Switch(b) => format!("Reset to {}", if b { "on" } else { "off" }),
-        Kind::Number { def, unit } => format!("Reset to {} {unit}", shown(d.key, def)).trim_end().to_string(),
-        Kind::Choice { def, opts } => format!("Reset to {}", opts.iter().find(|o| o.0 == def).map_or(def, |o| o.1)),
-        Kind::Theme => format!("Reset to {}", log_core::zed_theme::DEFAULT_THEME),
-        Kind::Text { default } | Kind::Folder { default } | Kind::Path { default } | Kind::Command { default } => format!("Reset to {default}"),
-    }
-}
-
-/// What `settings/` does when a preference changes (apply it: Appearance, Data Font, ...):
-/// given the window, the key, its new text and the Prefs now. Set once at the window's start.
-type OnSet = fn(Ws, &str, &str, &Prefs);
-static ON_SET: OnceLock<OnSet> = OnceLock::new();
-
-/// Registers what runs after `Ws::set_pref` kept a value (`settings::apply_at_start`).
-pub fn on_set(f: OnSet) {
-    let _ = ON_SET.set(f);
-}
-
-impl Ws {
-    /// Sets preference `key` to `value`, keeps it, and lets `settings/` apply it.
-    pub fn set_pref(self, key: &str, value: String) {
-        let mut p = self.set.prefs.get_untracked();
-        p.set(key, value.clone());
-        if let Some(f) = ON_SET.get() {
-            f(self, key, &value, &p);
-        }
-        p.save();
-        self.set.prefs.set(p);
-    }
-
-    /// Shows Settings on `page` (its tab opens if it is not open).
-    pub fn open_settings(self, page: SetPage) {
-        self.set.page.set(page);
-        self.set.q.set(String::new());
-        self.show_page(crate::ws::Page::Settings);
-    }
-}
-
-/// Setting `key` now, as JSON (a switch: true/false, a number, a choice's
-/// id or a theme's name); `Null` for no such setting.
-pub fn value_now(w: Ws, key: &str) -> Value {
-    let Some(d) = def_of(key) else { return Value::Null };
-    w.set.prefs.with_untracked(|p| match d.kind {
-        Kind::Switch(_) => json!(p.switch(key)),
-        Kind::Number { .. } => json!(p.number(key)),
-        Kind::Choice { .. } | Kind::Theme | Kind::Text { .. } | Kind::Folder { .. } | Kind::Path { .. } | Kind::Command { .. } => json!(p.choice(key)),
-    })
 }
 
 #[cfg(test)]
@@ -465,16 +394,12 @@ mod tests {
         assert_eq!(p.choice(DATA_FONT), "IBM Plex Mono");
         assert_eq!(p.data_font(), "IBM Plex Mono");
         assert_eq!(p.data_font_size(), 12.0);
-        assert_eq!(p.row_h(), crate::view::grid::ROW_H);
         p.set(DATA_FONT, "  JetBrains Mono ".into());
         assert!(p.is_changed(DATA_FONT) && p.page_changed(SetPage::Appearance));
         assert_eq!(p.data_font(), "JetBrains Mono");
         p.set(DATA_FONT_SIZE, "24".into());
         assert_eq!(p.data_font_size(), 24.0);
-        // A larger font keeps its room: the row grows with it, Density still counts.
-        assert_eq!(p.row_h(), crate::view::grid::ROW_H * 2.0);
         p.set("density", "compact".into());
-        assert_eq!(p.row_h(), ROW_H_COMPACT * 2.0);
         // Back at the defaults, nothing is kept.
         p.set(DATA_FONT, "IBM Plex Mono".into());
         p.set(DATA_FONT_SIZE, "12".into());
@@ -522,8 +447,6 @@ mod tests {
             assert_eq!(def_of(k).map(|d| d.page), Some(SetPage::Agents));
         }
         assert!(search("mcp").iter().any(|d| d.key == MCP_SERVER));
-        assert_eq!(shown(MCP_PORT, 47821), "47821");
-        assert_eq!(default_text(def_of(MCP_PORT).unwrap()), "Reset to 47821");
     }
 
     #[test]
@@ -557,6 +480,5 @@ mod tests {
     fn numbers_read_with_group_marks() {
         assert_eq!(parse_number("200,000"), Some(200_000));
         assert_eq!(parse_number("abc"), None);
-        assert_eq!(crate::kit::grouped(2_000_000), "2,000,000");
     }
 }

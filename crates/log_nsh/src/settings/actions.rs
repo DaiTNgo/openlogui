@@ -2,7 +2,7 @@
 
 use crate::kit::*;
 use nsh_base::theme;
-use crate::settings::prefs::{Prefs, SetPage};
+use log_core::prefs::{Prefs, SetPage};
 use crate::ws::*;
 use log_core::keymap::{Command, Shortcut};
 use nsh_core::keyboard::KeyEvent;
@@ -17,10 +17,6 @@ pub(crate) fn keymap_file() -> std::path::PathBuf {
 /// What the saved settings set when the window opens: the SOURCE column
 /// (unless the view shown switched SOURCE itself in Columns).
 pub fn apply_at_start(w: Ws) {
-    prefs::on_set(|w, key, value, p| {
-        crate::diagnostics::activity::record_setting(key, value);
-        apply(w, key, p);
-    });
     let p = w.set.prefs.get_untracked();
     crate::kit::data_font::apply(&p.data_font(), p.data_font_size());
     // Once, before the first build: the saved Appearance (System follows the OS).
@@ -32,9 +28,14 @@ pub fn apply_at_start(w: Ws) {
     });
 }
 
-/// Sets `key`, keeps it, and does what it does now (`Ws::set_pref`; `apply` runs through `prefs::on_set`).
-pub fn set_value(w: Ws, key: &str, value: String) { // layout shim: ticket 14
-    w.set_pref(key, value);
+/// Sets preference `key` to `value`, notes it, does what it does now and keeps it.
+pub fn set_value(w: Ws, key: &str, value: String) {
+    let mut p = w.set.prefs.get_untracked();
+    p.set(key, value.clone());
+    crate::diagnostics::activity::record_setting(key, &value);
+    apply(w, key, &p);
+    p.save();
+    w.set.prefs.set(p);
 }
 
 pub(crate) fn reset(w: Ws, key: &str) {
@@ -75,15 +76,10 @@ pub(crate) fn apply(w: Ws, key: &str, p: &Prefs) {
     }
 }
 
-/// Shows Settings on `page` (`Ws::open_settings`).
-pub fn open(w: Ws, page: SetPage) { // layout shim: ticket 14
-    w.open_settings(page);
-}
-
 pub(crate) fn commit_number(w: Ws, key: &'static str, typed: &str, field: Signal<String>) {
     let s = w.set;
     // The field still shows the value it has: nothing was typed (a blur after a wrong number).
-    if typed.trim() == prefs::shown(key, s.prefs.get_untracked().number(key)) {
+    if typed.trim() == copy::shown(key, s.prefs.get_untracked().number(key)) {
         return;
     }
     match prefs::parse_number(typed).filter(|n| prefs::range(key).is_none_or(|r| r.contains(n))) {
@@ -100,7 +96,7 @@ pub(crate) fn commit_number(w: Ws, key: &'static str, typed: &str, field: Signal
                 v.push((key.to_string(), t));
             });
             // The field shows the value that stays.
-            field.set(prefs::shown(key, s.prefs.get_untracked().number(key)));
+            field.set(copy::shown(key, s.prefs.get_untracked().number(key)));
         }
     }
 }

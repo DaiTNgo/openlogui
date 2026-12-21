@@ -13,7 +13,7 @@
 use nsh_base::theme;
 use crate::kit::*;
 use crate::kit::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP};
-use crate::settings::prefs::DATA_FONT;
+use log_core::prefs::DATA_FONT;
 use crate::ws::*;
 use nsh_core::element::ElementRef;
 use nsh_core::element::input;

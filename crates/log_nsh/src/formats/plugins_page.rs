@@ -356,7 +356,7 @@ fn menu(w: Ws, name: String) {
 
 /// Opens Settings › Plugins.
 pub fn open(w: Ws) {
-    w.open_settings(crate::ws::prefs::SetPage::Plugins);
+    w.open_settings(log_core::prefs::SetPage::Plugins);
 }
 
 /// "Telemetry Reader…" / "Choose a Reader Plugin…": the editor of the Log Format

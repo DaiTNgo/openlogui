@@ -4,7 +4,7 @@ use nsh_icon_lucide::Lucide;
 use crate::formats;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::settings::prefs::{Def, SetPage};
+use log_core::prefs::{Def, SetPage};
 use crate::ws::*;
 use log_core::keymap::Keymap;
 use nsh_core::element::input;
@@ -61,7 +61,7 @@ pub fn settings_page(w: Ws) -> View {
             // Typing a search shows every match; else the page picked on the left.
             let searching = searching_now.get();
             let page = s.page.get();
-            let (title, about) = if searching { ("Search".to_string(), "Settings of every page that match.".to_string()) } else { (page.label().to_string(), page.about()) };
+            let (title, about) = if searching { ("Search".to_string(), "Settings of every page that match.".to_string()) } else { (page.label().to_string(), copy::about(page)) };
             let body = if searching {
                 rows(w, None)
             } else {

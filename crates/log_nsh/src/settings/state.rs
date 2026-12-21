@@ -2,7 +2,7 @@
 
 use crate::formats;
 use crate::kit::*;
-use crate::settings::prefs::{Prefs, SetPage};
+use log_core::prefs::{Prefs, SetPage};
 use log_core::keymap::{Command, Keymap};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;

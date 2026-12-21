@@ -454,7 +454,7 @@ fn commands(w: Ws) {
         Command { asks: true, args: SEARCH_ARGS, ..v("search.find", "Search", "Find in Log", Some(K::ToggleSearch), set_search) },
         // A setting: whatever the View.
         Command { keymap: Some(K::ToggleSearchHighlight), log_only: true, on: Some(search_highlight), ..Command::shared("focus_pane.toggle_search_highlight", "Bottom View", "Search Highlight", |w| {
-            w.set_pref("searchHighlight", (!search_highlight(w)).to_string())
+            crate::settings::set_value(w, "searchHighlight", (!search_highlight(w)).to_string())
         }) },
         c("focus_pane.copy_lines", "Copy All Lines", "", Some(K::CopyFocusLines), None, copy_lines),
         // The lines the pane shows (worked out for the View shown only): on the window.
@@ -1026,7 +1026,7 @@ pub(crate) fn focus_tab(w: Ws) -> View {
                 FrameIds { hscroll: "fp-hscroll", columns: "fp-columns", hbar: "fp-hbar", hbar_label: "Scroll the pane sideways", rows: None, pane: crate::view::columns::Pane::Bottom },
                 hscroll,
                 hscroll_w,
-                move || w.fp.shown.with(|v| v.len()) as f32 * w.set.prefs.with(|p| p.row_h()),
+                move || w.fp.shown.with(|v| v.len()) as f32 * w.set.prefs.with(|p| crate::view::grid::row_h(p)),
                 list,
             )
             // The vertical bar of the Main View's look (no ruler beside the rows here).
@@ -1064,7 +1064,7 @@ fn find_bar(w: Ws) -> View {
         .child(find_field(w))
         .child(icon_btn(Lucide::Funnel, "Show only lines with a find (Find Filter)", "fp-find-filter", move || fp.find_filter.get(), move || fp.find_filter.set(!fp.find_filter.get())).flex_shrink_0())
         // Search Highlight (Settings › Log view): whether Search's Matches are painted in the Bottom View.
-        .child(icon_btn(Lucide::Highlighter, "Paint what Search finds in this tab (Search Highlight)", "fp-search-highlight", move || search_highlight(w), move || w.set_pref("searchHighlight", (!search_highlight(w)).to_string())).flex_shrink_0())
+        .child(icon_btn(Lucide::Highlighter, "Paint what Search finds in this tab (Search Highlight)", "fp-search-highlight", move || search_highlight(w), move || crate::settings::set_value(w, "searchHighlight", (!search_highlight(w)).to_string())).flex_shrink_0())
         .child(mono(move || SharedString::from(count_now(w))).ml_1p5().flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(theme().muted_foreground).test_id("fp-count"))
 }
 

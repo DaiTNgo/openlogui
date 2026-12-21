@@ -1007,7 +1007,7 @@ fn more_menu(w: Ws, c: &TermCmd) {
         MenuItem::new("Pinned above the prompt").checked(pinned(w, &c.name)).on_select(move || toggle_pin(w, &a.name)),
         MenuItem::new(format!("Shortcut…  {key}")).on_select(move || {
             w.palette.jump_to(crate::ws::SettingsJump::Search(format!("/{}", b.name)));
-            w.open_settings(crate::ws::prefs::SetPage::Keymap);
+            w.open_settings(log_core::prefs::SetPage::Keymap);
         }),
         MenuItem::separator(),
     ];

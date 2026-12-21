@@ -65,7 +65,7 @@ pub(crate) fn install(w: Ws) {
     // not try a port in use again (nor say so again).
     let last: std::cell::Cell<Option<(bool, u16)>> = std::cell::Cell::new(None);
     effect(move || {
-        let now = w.set.prefs.with(|p| (p.switch(crate::settings::prefs::MCP_SERVER), p.mcp_port()));
+        let now = w.set.prefs.with(|p| (p.switch(log_core::prefs::MCP_SERVER), p.mcp_port()));
         let before = last.replace(Some(now));
         if before == Some(now) {
             return;

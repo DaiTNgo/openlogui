@@ -11,7 +11,7 @@
 use crate::ws::cmd::args::{Arg, ArgKind};
 use crate::ws::cmd::ctx::Ctx;
 use crate::ws::cmd::Command;
-use crate::settings::prefs::{self, Kind};
+use log_core::prefs::{self, Kind};
 use log_core::keymap::{self, Shortcut};
 use serde_json::{Value, json};
 
@@ -91,10 +91,8 @@ fn set(cx: &Ctx) -> Result<Value, String> {
         }
         crate::settings::set_value(w, key, text);
     }
-    Ok(json!({ "key": key, "value": value_now(w, key) }))
+    Ok(json!({ "key": key, "value": w.set.prefs.with_untracked(|p| p.value_json(key)) }))
 }
-
-pub(crate) use crate::ws::prefs::value_now; // layout shim: ticket 14
 
 /// The Keymap's command `name` names: a Command of the Command Palette by
 /// its id (one with a Keymap command), or the Keymap's own id.

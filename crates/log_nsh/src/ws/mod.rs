@@ -13,7 +13,6 @@ pub mod bottom;
 pub mod cmd;
 mod ids;
 pub mod live;
-pub mod prefs;
 mod toast;
 mod undo;
 
@@ -234,5 +233,14 @@ impl Ws {
             mirror: stored(None),
             user_key: stored(None),
         }
+    }
+}
+
+impl Ws {
+    /// Shows Settings on `page` (its tab opens if it is not open).
+    pub fn open_settings(self, page: log_core::prefs::SetPage) {
+        self.set.page.set(page);
+        self.set.q.set(String::new());
+        self.show_page(Page::Settings);
     }
 }

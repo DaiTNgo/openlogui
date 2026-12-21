@@ -10,7 +10,7 @@ use crate::highlight::SpaceHighlightsExt as _;
 use log_core::hl_template::{AUTO_DETECT_KEY, FormatKey};
 use log_core::hl_template_store as templates;
 use crate::mcp::target::{Who, enter, resolve, tab_id};
-use crate::settings::prefs::{self, Kind as PrefKind, MCP_CONTROL, MCP_DEVICES, MCP_SERVER};
+use log_core::prefs::{self, Kind as PrefKind, MCP_CONTROL, MCP_DEVICES, MCP_SERVER};
 use crate::spaces::entry::SpaceKind;
 use crate::ws::{Cols, GroupId, LeftPanel, Page, Panel, TabView, ViewId, Ws};
 use log_core::filter::FilterPass;

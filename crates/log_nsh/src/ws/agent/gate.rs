@@ -14,7 +14,7 @@
 //! a Command that changes settings or edits a Device runs over MCP.
 
 use log_core::device::Device;
-use crate::ws::prefs::{self, Prefs, SetPage};
+use log_core::prefs::{self, Prefs, SetPage};
 use crate::ws::Ws;
 
 /// What a call over MCP needs turned on.

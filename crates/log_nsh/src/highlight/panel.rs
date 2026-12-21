@@ -204,7 +204,7 @@ fn pick_menu(w: Ws) {
 /// (it reads `Ws::fh.manage`, the key to show, and sets it back to None).
 pub fn manage_templates(w: Ws, key: FormatKey) {
     w.fh.manage.set(Some(key));
-    w.open_settings(crate::ws::prefs::SetPage::Formats);
+    w.open_settings(log_core::prefs::SetPage::Formats);
 }
 
 /// A pick in the menu: the tab follows Template `id`, its own list dropped. One Undo step.

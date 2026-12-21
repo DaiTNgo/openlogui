@@ -1,5 +1,5 @@
 //! Settings — the Settings tab and its preferences.
-//! Belongs here: the Settings page, applying a changed preference (`prefs::on_set`; the `Prefs` store and keys live in `ws/prefs.rs`), the appearance (Theme list) and font pickers, Settings commands.
+//! Belongs here: the Settings page, setting a preference and applying it (`set_value`; the `Prefs` store and keys are `log_core::prefs`), the appearance (Theme list) and font pickers, Settings commands.
 //! Not here: the Theme catalog and Tokens → `kit/`; Device settings → `devices/`.
 //!
 //! The Settings tab: a left list of pages with "Search settings" on top, and
@@ -12,8 +12,9 @@
 //! lists the Reader Plugins (`plugins_ui`); Terminal commands lists the
 //! built-in / commands.
 
-pub use crate::ws::prefs; // layout shim: ticket 14
+use log_core::prefs;
 pub(crate) mod appearance;
+mod copy;
 mod font_picker;
 pub(crate) use font_picker::font_overlay;
 pub(crate) mod cmds;

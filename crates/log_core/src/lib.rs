@@ -39,6 +39,7 @@ pub mod log_format;
 pub mod marker;
 pub mod model;
 pub mod palette;
+pub mod prefs;
 pub mod par;
 pub mod parser;
 pub mod pattern;

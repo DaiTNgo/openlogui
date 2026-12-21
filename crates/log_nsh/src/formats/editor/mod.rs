@@ -19,7 +19,7 @@ use crate::formats;
 use crate::kit::*;
 use crate::kit::tokens;
 use nsh_base::{collapsible, theme};
-use crate::ws::prefs::SetPage;
+use log_core::prefs::SetPage;
 use crate::ws::*;
 use crate::spaces::timeline::Space;
 use std::sync::Arc;

@@ -448,13 +448,13 @@ pub async fn spaces() -> Vec<SpaceSeen> {
 /// Setting `key` now (a switch: true/false; a number; a choice's id; a theme's name).
 pub async fn setting(key: &str) -> serde_json::Value {
     let key = key.to_string();
-    on_ui(move |w| crate::ws::prefs::value_now(w, &key)).await
+    on_ui(move |w| w.set.prefs.with_untracked(|p| p.value_json(&key))).await
 }
 
 /// Sets `key` to `value` as the user does in Settings (Allow control…).
 pub async fn set_setting(key: &str, value: &str) {
     let (key, value) = (key.to_string(), value.to_string());
-    on_ui(move |w| w.set_pref(&key, value)).await
+    on_ui(move |w| crate::settings::set_value(w, &key, value)).await
 }
 
 /// Every Shortcut of Command `id` now (a Keymap one), as nsh writes keystrokes (`mod+alt+e`).
