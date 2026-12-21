@@ -79,7 +79,7 @@ fn read_file() -> Result<Option<SpacesFile>, String> {
     match SpacesFile::from_json(&text) {
         Ok(mut f) => {
             // What moved to the cache folder is read from there.
-            crate::files::cache_move::follow_saved(&mut f);
+            crate::spaces::cache_move::follow_saved(&mut f);
             Ok(Some(f))
         }
         Err(e) => {
@@ -127,7 +127,7 @@ pub fn install(w: Ws, show_active: bool) {
         s.waiting = false;
         s.run
     });
-    crate::files::cache_move::move_old_folders();
+    crate::spaces::cache_move::move_old_folders();
     UPGRADED.with(|u| u.set(false));
     let read = read_file();
     let upgraded = UPGRADED.with(|u| u.replace(false));
@@ -139,8 +139,8 @@ pub fn install(w: Ws, show_active: bool) {
     crate::live::sweep_old_runs();
     // A command an earlier run left running (it crashed) is said, with its process id.
     crate::live::terminal::report_leftovers(w);
-    match crate::files::disk_sweep::spaces_of(&read) {
-        Some(spaces) => crate::files::disk_sweep::start(spaces),
+    match crate::spaces::disk_sweep::spaces_of(&read) {
+        Some(spaces) => crate::spaces::disk_sweep::start(spaces),
         None => crate::files::index_cache::first_limit_pass(Vec::new()),
     }
     let written = match read {
