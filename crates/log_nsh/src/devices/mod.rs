@@ -48,6 +48,7 @@ use tokio::sync::{mpsc, oneshot};
 
 mod state;
 mod conn;
+mod dir_listing;
 mod nav;
 mod transfers;
 mod follow;
@@ -60,6 +61,7 @@ mod actions;
 pub use state::View;
 pub use state::*;
 pub use conn::*;
+pub(crate) use dir_listing::{entries_json, list_dir};
 pub use nav::list;
 pub use nav::*;
 pub use transfers::*;

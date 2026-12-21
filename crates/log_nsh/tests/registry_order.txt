@@ -1,4 +1,5 @@
 workspace.open|Workspace|Open Files…||Some(NewLogSpace)|false|true|true|View|5
+workspace.open_recent|Workspace|Open a Recent entry||None|false|false|false|View|1
 workspace.open_settings|Workspace|Settings||Some(OpenSettings)|false|false|true|View|0
 workspace.open_keymap|Workspace|Keymap||Some(OpenKeymap)|false|false|true|View|0
 workspace.close_tab|Workspace|Close Tab||Some(CloseTab)|true|false|true|View|0
@@ -91,5 +92,8 @@ devices.transfer|Devices|Transfer||None|false|false|false|View|4
 devices.open_browser|Devices|Open a browser||None|false|false|false|View|1
 devices.follow_browser|Devices|Follow browser tabs||None|false|false|false|View|4
 devices.take_bug_report|Devices|Take bug report||None|false|false|true|View|0
-devices.follow_logcat|Devices|Follow Android logcat…||None|false|false|true|View|0
+devices.follow_logcat|Devices|Follow Android logcat…||None|false|true|true|View|4
+devices.list_dir|Devices|List a folder||None|false|false|false|View|2
+workspace.open_remote|Devices|Open files of a Device||None|false|false|false|View|8
+workspace.follow_browser|Devices|Follow a browser…||None|false|true|true|View|3
 workspace.toggle_performance_monitor|Workspace|Toggle Performance Monitor||None|false|false|true|View|0
