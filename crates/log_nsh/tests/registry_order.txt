@@ -99,3 +99,21 @@ devices.follow_browser|Devices|Follow browser tabs||None|false|false|false|View|
 devices.take_bug_report|Devices|Take bug report||None|false|false|true|View|0
 devices.follow_logcat|Devices|Follow Android logcat…||None|false|false|true|View|0
 workspace.toggle_performance_monitor|Workspace|Toggle Performance Monitor||None|false|false|true|View|0
+search.next_match|Search|Next Match||Some(NextMatch)|true|false|true|View|0
+search.prev_match|Search|Previous Match||Some(PrevMatch)|true|false|true|View|0
+focus_find.next|Focus Find|Next||None|true|false|false|Window|0
+focus_find.prev|Focus Find|Previous||None|true|false|false|Window|0
+search.history|Search|History||None|true|false|false|Window|0
+search.use_history|Search|Use History Entry||None|true|false|false|Window|1
+search.remove_history|Search|Remove History Entry||None|true|false|false|Window|1
+search.clear_history|Search|Clear History||None|true|false|false|Window|0
+focus_find.history|Focus Find|History||None|true|false|false|Window|0
+focus_find.use_history|Focus Find|Use History Entry||None|true|false|false|Window|1
+focus_find.remove_history|Focus Find|Remove History Entry||None|true|false|false|Window|1
+focus_find.clear_history|Focus Find|Clear History||None|true|false|false|Window|0
+navigate.next_marker|Navigate|Next Marker||Some(GoNextMarker)|true|false|true|View|0
+navigate.prev_marker|Navigate|Previous Marker||Some(GoPrevMarker)|true|false|true|View|0
+columns.set_width|Columns|Set Width||None|true|false|false|Window|2
+columns.auto_fit|Columns|Auto-fit||None|true|false|false|Window|1
+edit.undo|Edit|Undo||None|false|false|false|View|0
+status_bar.act|Status Bar|Note Button||None|false|false|false|View|0
