@@ -370,7 +370,7 @@ pub(crate) fn apply(w: Ws, snap: &Snap, plan: &Plan, agent: bool) -> Applied {
             }
             // The Bottom View lists what the Filter and Search found: it opens when they were applied.
             if narrowed && !w.focus_open.get_untracked() {
-                w.focus_open.set(true);
+                crate::bottom::set_open(w, true);
             }
         });
     }

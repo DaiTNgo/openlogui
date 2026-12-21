@@ -208,7 +208,7 @@ pub fn go_to_time(cx: &Ctx) -> Result<Value, String> {
             let Ok(w) = cx.window() else { return };
             // The field empties when it held this time (it is the user's).
             if w.gt_q.with_untracked(|q| q.trim() == typed) {
-                w.gt_q.set(String::new());
+                w.vw.gt_q.set(String::new());
             }
             // The clock part of what was typed (`2026-12-08 10:06` -> `10:06`); a relative `-15m` always says where it landed.
             let typed_clock = typed.rsplit([' ', 'T']).next().unwrap_or(&typed);

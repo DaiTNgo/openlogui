@@ -71,7 +71,7 @@ fn field_btn() -> View {
 
 /// Go to time, right of Search: jumps to the first line at or after a moment, never narrows.
 pub fn go_to_field(w: Ws) -> View {
-    let Ws { gt_q, gt_field, .. } = w;
+    let (gt_q, gt_field) = (w.vw.gt_q, w.gt_field);
     // Enter, or ↵: Go to Time's Command with what was typed (one way to go there).
     let go_to_time = move || {
         let cx = crate::command::ctx::Ctx::shown(w).with_args(serde_json::json!({ "time": gt_q.get_untracked() }));

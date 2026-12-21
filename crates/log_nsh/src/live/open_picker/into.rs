@@ -153,7 +153,5 @@ pub(crate) fn suggested_base(w: Ws, paths: &[PathBuf]) -> String {
 
 /// Puts `r` first in Recent.
 pub fn keep_recent(w: Ws, r: Recent) {
-    let mut v = w.recent.get_untracked();
-    picker::remember(&mut v, r);
-    w.recent.set(v);
+    crate::files::picker::actions::keep_recent(w, r);
 }

@@ -512,9 +512,7 @@ fn show_read(w: Ws, id: u64, sp: Space, part: Option<usize>, space_label: String
     // Copies of a Device's files: its own Recent entry opens them again.
     let copies = crate::files::paths::copies_root();
     if !all.iter().all(|p| p.starts_with(&copies)) {
-        let mut r = w.recent.get();
-        picker::remember(&mut r, Recent::local(space_label, all));
-        w.recent.set(r);
+        crate::files::picker::actions::keep_recent(w, Recent::local(space_label, all));
     }
 }
 

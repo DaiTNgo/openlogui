@@ -12,12 +12,22 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
+/// The Open menu shows or hides.
+pub fn set_open_menu(w: Ws, on: bool) {
+    w.pk.open_menu.set(on);
+}
+
+/// Puts `r` first in Recent.
+pub fn keep_recent(w: Ws, r: Recent) {
+    w.pk.recent.update(|v| picker::remember(v, r));
+}
+
 pub fn open_picker(w: Ws) {
     let pk = w.pk;
     pk.q.set(String::new());
     pk.ticked.set(Vec::new());
     pk.into.set(None);
-    w.open_menu.set(false);
+    w.pk.open_menu.set(false);
     pk.names.reset();
     pk.opt.reset();
     w.live.pk.reset();

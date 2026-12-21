@@ -639,7 +639,7 @@ fn show_find(w: Ws, t: &FTab) {
 pub fn open_tab(w: Ws, i: usize) {
     switch_tab(w, i);
     crate::bottom::open_on(w, FpTab::Focus);
-    w.focus_open.set(true);
+    crate::bottom::set_open(w, true);
 }
 
 /// Keeps the open tab, then makes tab `i` the open one: its Find goes into

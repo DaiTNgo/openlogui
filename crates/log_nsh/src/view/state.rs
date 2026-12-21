@@ -14,6 +14,8 @@ pub struct ViewsState {
     /// How wide each column is, for the Column Headers and the rows of both
     /// views: the longest value it holds (`grid::col_widths`).
     pub(in crate::view) widths: Signal<ColWidths>,
+    /// Go to time: the field's text.
+    pub(in crate::view) gt_q: Signal<String>,
     /// What the width of the columns remembers while the window is open (not
     /// kept): the widest each Auto column has been, per Log Space.
     pub(in crate::view) width_memo: Stored<WidthMemo>,
@@ -21,13 +23,16 @@ pub struct ViewsState {
 
 impl ViewsState {
     pub fn new() -> Self {
-        ViewsState { views: signal(Vec::new()), next_view: signal(1), widths: signal(ColWidths::default()), width_memo: stored(WidthMemo::default()) }
+        ViewsState { views: signal(Vec::new()), next_view: signal(1), widths: signal(ColWidths::default()), gt_q: signal(String::new()), width_memo: stored(WidthMemo::default()) }
     }
     pub fn views(self) -> ReadSignal<Vec<TabView>> {
         self.views.read_only()
     }
     pub fn next_view(self) -> ReadSignal<u32> {
         self.next_view.read_only()
+    }
+    pub fn gt_q(self) -> ReadSignal<String> {
+        self.gt_q.read_only()
     }
     pub fn widths(self) -> ReadSignal<ColWidths> {
         self.widths.read_only()

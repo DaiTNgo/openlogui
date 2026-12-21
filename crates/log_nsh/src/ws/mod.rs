@@ -54,16 +54,16 @@ pub struct Ws {
     pub load_pct: ReadSignal<Option<u8>>,
     /// The Open picker (⌘O), and its Recent list.
     pub pk: crate::files::picker::Picker,
-    pub recent: Signal<Vec<Recent>>,
-    pub open_menu: Signal<bool>,
+    pub recent: ReadSignal<Vec<Recent>>,
+    pub open_menu: ReadSignal<bool>,
     pub selected: Signal<Option<usize>>,
     /// Docks, panels and bars, toggled from the status bar and the view bar.
     pub left: Signal<Option<LeftPanel>>,
     pub side: Signal<bool>,
     pub panel: Signal<Panel>,
-    pub focus_open: Signal<bool>,
+    pub focus_open: ReadSignal<bool>,
     /// Go to time: the field.
-    pub gt_q: Signal<String>,
+    pub gt_q: ReadSignal<String>,
     pub gt_field: ElementRef,
     /// What ⌘Z takes back, newest last.
     pub undo_stack: Signal<Vec<Undo>>,
@@ -156,6 +156,8 @@ impl Ws {
         let dev = crate::devices::Devs::new();
         let sp = crate::spaces::SpacesState::new();
         let vw = crate::view::ViewsState::new();
+        let pk = crate::files::picker::Picker::new();
+        let bottom = crate::bottom::Bottom::new();
         Ws {
             root: Owner::current(),
             sp,
@@ -169,15 +171,15 @@ impl Ws {
             shown_name: sp.shown_name(),
             status: sp.status(),
             load_pct: sp.load_pct(),
-            pk: crate::files::picker::Picker::new(),
-            recent: signal(picker::load_recent()),
-            open_menu: signal(false),
+            pk,
+            recent: pk.recent(),
+            open_menu: pk.open_menu(),
             selected: signal(None),
             left: signal(Some(LeftPanel::Spaces)),
             side: signal(true),
             panel: signal(Panel::Filter),
-            focus_open: signal(false),
-            gt_q: signal(String::new()),
+            focus_open: bottom.open(),
+            gt_q: vw.gt_q(),
             gt_field: element_ref(),
             undo_stack: signal(Vec::new()),
             toast: signal(None),
@@ -215,7 +217,7 @@ impl Ws {
             ask: crate::spaces::ask::SpaceAsk::new(),
             share: crate::view::share::Share::new(),
             live,
-            bottom: crate::bottom::Bottom::new(),
+            bottom,
             hist: crate::search::history::Hist::new(),
             shown: signal(ViewId::USER),
             views: vw.views(),

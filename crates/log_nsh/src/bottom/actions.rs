@@ -137,6 +137,11 @@ pub(crate) fn show(w: Ws, k: FpTab) {
     }
 }
 
+/// The Bottom View shows or hides, as it is (its columns stay).
+pub fn set_open(w: Ws, on: bool) {
+    w.bottom.open.set(on);
+}
+
 /// Shows the Bottom View on group `k` (⌘⇧F, ⇧⌘B, ⌃`, ⌘I, a tab's press).
 pub fn open_on(w: Ws, k: FpTab) {
     if !present(w, k) {
@@ -148,7 +153,7 @@ pub fn open_on(w: Ws, k: FpTab) {
         }
         return;
     }
-    w.focus_open.set(true);
+    w.bottom.open.set(true);
     if slot(w, k).col().is_some() {
         show(w, k);
         focus_part(w, k);
@@ -164,7 +169,7 @@ pub fn open_on(w: Ws, k: FpTab) {
 /// that in this opening of the Log Space.
 pub fn toggle(w: Ws) {
     w.bottom.auto_done.set(true);
-    w.focus_open.set(!w.focus_open.get_untracked());
+    w.bottom.open.set(!w.focus_open.get_untracked());
 }
 
 /// What Search and the Filter are now: whether Search is set, and how many Filter conditions there are.
@@ -178,7 +183,7 @@ fn search_and_filter(w: Ws) -> (bool, usize) {
 pub fn restore(w: Ws, shown: bool, auto_done: bool, put: impl FnOnce()) {
     w.bottom.restoring.set(true);
     put();
-    w.focus_open.set(shown);
+    w.bottom.open.set(shown);
     w.bottom.auto_done.set(auto_done);
     w.bottom.seen.set(untracked(|| search_and_filter(w)));
     w.bottom.restoring.set(false);
@@ -235,7 +240,7 @@ pub fn move_to(w: Ws, k: FpTab, to: MoveTo) {
     }
     w.bottom.layout.set(after.opened(k));
     if to != MoveTo::Window {
-        w.focus_open.set(true);
+        w.bottom.open.set(true);
         focus_part(w, k);
         if after.n_cols() != before.n_cols() {
             share_widths(w);
@@ -307,7 +312,7 @@ pub fn hide(w: Ws, k: FpTab) {
             w.bottom.layout.update(|l| l.open[j] = open);
         }
     } else {
-        w.focus_open.set(false);
+        w.bottom.open.set(false);
     }
 }
 

@@ -9,6 +9,8 @@ use super::*;
 /// `focus_open`; these are the rest.
 #[derive(Clone, Copy)]
 pub struct Bottom {
+    /// Whether the Bottom View shows (written by `bottom/` only: others call `bottom::set_open`).
+    pub(in crate::bottom) open: Signal<bool>,
     pub layout: Signal<Layout>,
     /// The columns and order of the layout, without its sizes and open
     /// groups: what is built from them is not built again while a splitter
@@ -96,6 +98,10 @@ impl Bottom {
 }
 
 impl Bottom {
+    pub fn open(self) -> ReadSignal<bool> {
+        self.open.read_only()
+    }
+
     pub fn new() -> Self {
         let layout = signal(load());
         let arrangement = computed(move || layout.with(|l| (l.slot, l.order)));
@@ -104,6 +110,7 @@ impl Bottom {
             std::array::from_fn(|_| element_ref())
         }
         Bottom {
+            open: signal(false),
             layout,
             arrangement,
             opens,

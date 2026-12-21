@@ -52,9 +52,21 @@ pub struct Picker {
     pub names: PkNames,
     /// Open or Follow, from when, Options shown, ….
     pub opt: PkOpts,
+    /// Recently used: what the Open picker lists first (written by `files::picker::actions`).
+    pub(in crate::files) recent: Signal<Vec<crate::files::paths::Recent>>,
+    /// The Open menu of the Log Spaces head shows.
+    pub(in crate::files) open_menu: Signal<bool>,
 }
 
 impl Picker {
+    pub fn recent(self) -> ReadSignal<Vec<crate::files::paths::Recent>> {
+        self.recent.read_only()
+    }
+
+    pub fn open_menu(self) -> ReadSignal<bool> {
+        self.open_menu.read_only()
+    }
+
     pub fn into(self) -> ReadSignal<Option<u64>> {
         self.into.read_only()
     }
@@ -70,7 +82,7 @@ impl Picker {
 
 impl Picker {
     pub fn new() -> Self {
-        Picker { open: signal(false), q: signal(String::new()), ticked: signal(Vec::new()), into: signal(None), field: element_ref(), names: PkNames::new(), opt: PkOpts::new() }
+        Picker { open: signal(false), q: signal(String::new()), ticked: signal(Vec::new()), into: signal(None), field: element_ref(), names: PkNames::new(), opt: PkOpts::new(), recent: signal(crate::files::paths::load_recent()), open_menu: signal(false) }
     }
 }
 
