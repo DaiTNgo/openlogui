@@ -84,7 +84,8 @@ pub(crate) fn dialog_with(top: f32, scrim: Scrim, escape: impl Fn() + 'static, b
         back = back.test_id(id);
     }
     if !scrim.inert {
-        back = back.on_press(move || press());
+        // A press on the backdrop keeps the focus where it is: Esc still reaches the dialog after a slip.
+        back = back.focusable(false).on_press(move || press());
     }
     let mut layer = view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).items_center().pt(px(top));
     if let Some(id) = scrim.overlay_id {
@@ -93,6 +94,8 @@ pub(crate) fn dialog_with(top: f32, scrim: Scrim, escape: impl Fn() + 'static, b
     base_dialog()
         // The card appears at once, as it did before (the default slides up).
         .animation(ModalAnimation::None)
+        // Escape is the app's to answer (a menu or a panel in it takes it first), so the engine must not close the dialog itself.
+        .close_on_escape(false)
         .on_cancel(move || esc())
         .child(layer.child(back).child(card))
 }

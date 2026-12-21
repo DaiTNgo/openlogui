@@ -61,7 +61,7 @@ pub fn cancel(w: Ws) {
 }
 
 /// Esc: the Jump Server menu, then the New Jump Server panel, while open, take it first.
-fn escape(w: Ws) {
+pub(crate) fn escape(w: Ws) {
     if w.dev.route_menu.with_untracked(|m| m.is_some()) {
         w.dev.route_menu.set(None);
     } else if w.dev.jump_new.with_untracked(|j| j.is_some()) {

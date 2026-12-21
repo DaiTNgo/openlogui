@@ -27,7 +27,15 @@ pub fn tok(w: Ws, t: impl Into<String>, which: &'static str, id: &str, menu_id: 
         .border_color(theme().primary_border())
         .test_id(id)
         .child(ui(t.into()).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().primary));
-    let list = items.into_iter().fold(menu_list(menu_id), |m, o| m.child(opt_row(o)));
+    // Choosing an item closes the menu: it is open by `pop`, which the engine's own close does not clear.
+    let list = items.into_iter().fold(menu_list(menu_id), |m, mut o| {
+        let picked = o.pick.clone();
+        o.pick = Rc::new(move || {
+            picked();
+            pop.set(None);
+        });
+        m.child(opt_row(o))
+    });
     view().flex_none().child(
         menu()
             .open(move || Some(pop.get() == Some(which)))
