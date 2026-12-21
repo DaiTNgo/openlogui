@@ -1,6 +1,7 @@
 //! Commands of Live: register, and what they do.
 
 use super::*;
+use crate::command::args::{Arg, ArgKind};
 
 /// The Live commands of the Command Palette (Pause/Resume, Clear, Load more,
 /// Follow, Watch). Pause, Clear and Load more act on the Live Log Space of

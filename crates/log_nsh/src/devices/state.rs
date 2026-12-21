@@ -353,7 +353,7 @@ pub struct Devs {
     pub(in crate::devices) live_use: Signal<(Vec<String>, Vec<String>)>,
     /// The Live Log Spaces, by id and name (what Follow can add to), written by `live` too.
     pub(in crate::devices) live_spaces: Signal<Vec<(u64, String)>>,
-    pub(in crate::devices) asks: Signal<Vec<super::Ask>>,
+    pub(in crate::devices) asks: Signal<Vec<super::Request>>,
 }
 
 impl Devs {

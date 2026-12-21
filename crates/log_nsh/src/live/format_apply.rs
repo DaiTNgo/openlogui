@@ -430,7 +430,7 @@ pub fn apply_every(w: Ws, id: u64, choice: FormatChoice) {
     // The entry of the Log Format just chosen, if it is still the newest.
     let mut kept = None;
     w.undo_stack.update(|v| {
-        if matches!(v.last(), Some(crate::ws::Undo::Formats(crate::live::Undo::Format { id: i, .. })) if *i == id) {
+        if matches!(v.last(), Some(crate::ws::Undo::Live(crate::live::Undo::Format { id: i, .. })) if *i == id) {
             kept = v.pop();
         }
     });

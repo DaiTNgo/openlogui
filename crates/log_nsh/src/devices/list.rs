@@ -148,7 +148,7 @@ pub(super) fn look_for_logs(w: Ws, name: &str, dir: String, first: bool) {
                         return;
                     }
                     w.dev.update(&n, |rt| rt.waiting_logs.retain(|x| *x != dir));
-                    ask(w, Ask::FollowGlob { device: n.clone(), now, pat });
+                    ask(w, Request::FollowGlob { device: n.clone(), now, pat });
                 }
                 Err(e) => {
                     w.dev.update(&n, |rt| rt.waiting_logs.retain(|x| *x != dir));

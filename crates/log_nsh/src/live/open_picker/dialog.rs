@@ -10,6 +10,7 @@ use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use super::*;
+use crate::files::picker::parts::FIELD_BAR_H;
 
 // ----- the picker ------------------------------------------------------------------
 

@@ -7,7 +7,7 @@ use nsh_core::prelude::*;
 
 pub(crate) mod actions;
 mod back;
-mod parts;
+pub(crate) mod parts;
 mod state;
 
 pub use back::*;

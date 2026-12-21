@@ -369,24 +369,24 @@ mod tests {
     }
 
 
-    fn tab(url: &str, last_url: &str, id: Option<&str>) -> Start {
+    fn start_of(url: &str, last_url: &str, id: Option<&str>) -> Start {
         Start { spec: SourceSpec::BrowserTab { device: "chrome-dev".into(), url: url.into(), last_url: last_url.into() }, target_id: id.map(str::to_string) }
     }
 
     #[test]
     fn a_tab_is_followed_by_its_id_now_and_by_its_latest_url_after() {
-        let (follow, what, name, saved) = parts(&tab("http://localhost:3000/cart", "http://localhost:3000/cart/7", Some("A"))).unwrap();
+        let (follow, what, name, saved) = parts(&start_of("http://localhost:3000/cart", "http://localhost:3000/cart/7", Some("A"))).unwrap();
         assert_eq!(follow, BrowserFollow::Tab { target_id: Some("A".into()), url: "http://localhost:3000/cart/7".into() });
         // The Live file is named by the URL it was followed at, the source finds the tab by the latest.
         assert_eq!(what, Follow::Tab("http://localhost:3000/cart".into()));
         assert_eq!(name, "localhost:3000/cart");
         assert_eq!(saved.as_deref(), Some("http://localhost:3000/cart/7"));
         // Saved before the latest URL was kept: the one it was followed at.
-        let (follow, _, _, saved) = parts(&tab("http://localhost:3000/cart", "", None)).unwrap();
+        let (follow, _, _, saved) = parts(&start_of("http://localhost:3000/cart", "", None)).unwrap();
         assert_eq!(follow, BrowserFollow::Tab { target_id: None, url: "http://localhost:3000/cart".into() });
         assert_eq!(saved.as_deref(), Some("http://localhost:3000/cart"));
         // A tab with no URL yet still has a name.
-        assert_eq!(parts(&tab("", "", None)).unwrap().2, "tab");
+        assert_eq!(parts(&start_of("", "", None)).unwrap().2, "tab");
     }
 
     #[test]

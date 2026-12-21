@@ -10,7 +10,7 @@ use crate::files::paths::now_ms;
 /// exactly these files and says so; when only some are held, or no one Log
 /// Space has exactly these, the others are read and all open as a new one.
 /// Both end in a Log Space, which is the Log Spaces' to make: this asks
-/// ([`Ask`]); the copying is [`copy_missing`].
+/// ([`Request`]); the copying is [`copy_missing`].
 pub fn open_files(w: Ws, name: &str, files: Vec<String>, follow: bool) {
     if files.is_empty() {
         return;
@@ -18,10 +18,10 @@ pub fn open_files(w: Ws, name: &str, files: Vec<String>, follow: bool) {
     // Follow: the files are read live, in a new Live Log Space or the Device's open one (Settings).
     if follow {
         clear_ticks(w, name);
-        ask(w, Ask::Follow { device: name.to_string(), what: files.into_iter().map(device::Follow::File).collect() });
+        ask(w, Request::Follow { device: name.to_string(), what: files.into_iter().map(device::Follow::File).collect() });
         return;
     }
-    ask(w, Ask::OpenCopy { device: name.to_string(), files });
+    ask(w, Request::OpenCopy { device: name.to_string(), files });
 }
 
 /// The ticks of the Device's Files cleared: what they were ticked for is under way.
@@ -153,7 +153,7 @@ pub fn follow_sources(w: Ws, name: &str, files: Vec<String>, logcat: bool) {
         rt.ticks.clear();
         rt.logcat_tick = false;
     });
-    ask(w, Ask::Follow { device: name.to_string(), what });
+    ask(w, Request::Follow { device: name.to_string(), what });
 }
 
 /// Install APK…: the `.apk` files picked on this computer, each its own Transfer "Install <name>".
@@ -165,7 +165,7 @@ pub fn install(w: Ws, name: &str, paths: Vec<PathBuf>) {
 /// from the last boot (`logcat -L -d`), a source of its own.
 pub fn open_last_boot(w: Ws, name: &str) {
     if let Some(spec) = logcat_spec(w, name) {
-        ask(w, Ask::LastBoot { device: name.to_string(), spec });
+        ask(w, Request::LastBoot { device: name.to_string(), spec });
     }
 }
 

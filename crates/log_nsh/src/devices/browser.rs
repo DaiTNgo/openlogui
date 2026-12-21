@@ -10,7 +10,7 @@
 //! Nothing here sends a CDP command: the connection is `log_core`'s `cdp`
 //! module's, which only lists tabs and reads consoles.
 //!
-//! What the tab's Follow asks of a Live Log Space is an [`Ask::FollowBrowser`](super::Ask): the
+//! What the tab's Follow asks of a Live Log Space is an [`Request::FollowBrowser`](super::Request): the
 //! tabs ticked, the URL Pattern and the Live Log Space they go into. `live::browser` picks the
 //! sources to read (`SourceSpec::BrowserTab`, `SourceSpec::UrlPattern`) and
 //! makes a `BrowserConsoleSource` of each ([`console_source`]: the Device's
@@ -583,7 +583,7 @@ fn tab_row(w: Ws, name: &str, r: &Row) -> View {
 }
 
 /// Follow, pressed (or Enter in the URL Pattern field): what is picked goes to
-/// [`Ask::FollowBrowser`](super::Ask), and what was said or not done is told. A Follow that worked
+/// [`Request::FollowBrowser`](super::Request), and what was said or not done is told. A Follow that worked
 /// clears the ticks and the field.
 fn press_follow(w: Ws, name: &str, typed: Signal<String>) {
     let (tabs, ticks, pattern, into) = w.dev.rt_with(name, |rt| (rt.browser.state.as_ref().map(|s| s.tabs.clone()).unwrap_or_default(), rt.browser.ticks.clone(), rt.browser.pattern.clone(), rt.browser.into));
@@ -606,7 +606,7 @@ fn press_follow(w: Ws, name: &str, typed: Signal<String>) {
             w.say(e);
         }
     }));
-    super::ask(w, super::Ask::FollowBrowser { device: name.to_string(), tabs, ticks, pattern, into, told });
+    super::ask(w, super::Request::FollowBrowser { device: name.to_string(), tabs, ticks, pattern, into, told });
 }
 
 // ----- Settings: Open a browser, Test -----------------------------------------------

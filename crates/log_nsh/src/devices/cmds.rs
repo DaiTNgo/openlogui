@@ -60,7 +60,7 @@ pub fn commands(between: Vec<Command>) -> Vec<Command> {
     let d = |id: &'static str, title: &'static str, run: fn(&Ctx) -> Result<Value, String>| Command::view(id, "Devices", title, run);
     // On a Device an agent must be allowed to use: Allow devices, and the Device named in `device`.
     let on_device = |id: &'static str, title: &'static str, args: &'static [Arg], run: fn(&Ctx) -> Result<Value, String>| Command { args, palette: false, needs: Level::Devices, device_arg: Some("device"), ..d(id, title, run) };
-    vec![
+    let mut list = vec![
         Command { asks: true, args: QUICK_ARGS, key: "mod+shift+o".into(), ..Command::view("workspace.quick_connect", "Workspace", "Quick Connect…", quick_connect) },
         Command { asks: true, args: ADD_ARGS, ..d("devices.add", "Add Device…", add) },
         Command { args: EDIT_ARGS, palette: false, ..d("devices.edit", "Edit Device", edit) },
@@ -72,11 +72,12 @@ pub fn commands(between: Vec<Command>) -> Vec<Command> {
         on_device("devices.transfer", "Transfer", TRANSFER_ARGS, transfer),
         // A Device Browser: start its browser, and read the console of its tabs. Neither runs script in a page.
         on_device("devices.open_browser", "Open a browser", DEVICE_ARGS, open_browser),
-        // Follow browser tabs and Take bug report follow Live Log Spaces: `live` makes them, listed here (`between`).
-        between,
-        // The Open picker, whose "Android devices" lists what adb sees.
-        d("devices.follow_logcat", "Follow Android logcat…", follow_logcat),
-    ]
+    ];
+    // Follow browser tabs and Take bug report follow Live Log Spaces: `live` makes them, listed here (`between`).
+    list.extend(between);
+    // The Open picker, whose "Android devices" lists what adb sees.
+    list.push(d("devices.follow_logcat", "Follow Android logcat…", follow_logcat));
+    list
 }
 
 /// The saved Device `device` names.

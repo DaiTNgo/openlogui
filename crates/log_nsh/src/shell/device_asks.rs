@@ -1,11 +1,11 @@
-//! What a Device screen asked of the Log Spaces and of following (`devices::Ask`), done.
+//! What a Device screen asked of the Log Spaces and of following (`devices::Request`), done.
 //!
 //! The Device's Files, Browser tab, Settings and Reloads write what they want as plain data
 //! (`devices::ask`); this Effect reads it and calls what the Device screen may not: follow in a
 //! Live Log Space (`live`), open files or copies in a Static one (`spaces`), go to a Log Space
 //! that holds the copies already (`open_entry`).
 
-use crate::devices::{Ask, Told};
+use crate::devices::{Request, Told};
 use crate::spaces::entry::{SourceSpec, SpaceEntry, SpaceKind};
 use crate::ws::*;
 use nsh_core::prelude::*;
@@ -21,21 +21,21 @@ pub fn install(w: Ws) {
     });
 }
 
-fn done(w: Ws, a: Ask) {
+fn done(w: Ws, a: Request) {
     match a {
-        Ask::Follow { device, what } => {
+        Request::Follow { device, what } => {
             let into = crate::live::follow_into(w, &device);
             crate::live::follow(w, &device, what, into, None);
         }
-        Ask::FollowGlob { device, now, pat } => {
+        Request::FollowGlob { device, now, pat } => {
             let into = crate::live::follow_into(w, &device);
             crate::live::picker::follow_glob(w, &device, now, into, None, None, pat);
         }
-        Ask::LastBoot { device, spec } => {
+        Request::LastBoot { device, spec } => {
             let into = crate::live::follow_into(w, &device);
             crate::live::android::open_last_boot(w, &device, spec, into);
         }
-        Ask::OpenFiles { opened, name, check } => {
+        Request::OpenFiles { opened, name, check } => {
             log_core::files::archives::note_unpacked(opened.reports);
             if check {
                 crate::spaces::open::open_new_space(w, opened.paths, name, opened.names);
@@ -44,8 +44,8 @@ fn done(w: Ws, a: Ask) {
             }
             let _ = log_core::files::archives::take_noted();
         }
-        Ask::OpenCopy { device, files } => open_copy(w, device, files),
-        Ask::FollowBrowser { device, tabs, ticks, pattern, into, told } => follow_browser(w, device, tabs, ticks, pattern, into, told),
+        Request::OpenCopy { device, files } => open_copy(w, device, files),
+        Request::FollowBrowser { device, tabs, ticks, pattern, into, told } => follow_browser(w, device, tabs, ticks, pattern, into, told),
     }
 }
 

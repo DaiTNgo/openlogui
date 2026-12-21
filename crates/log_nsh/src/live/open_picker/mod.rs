@@ -34,7 +34,7 @@ pub use start::*;
 pub fn picker_overlay(w: Ws) -> impl IntoElement {
     let o = w.pk.opt;
     let pk_open = w.pk.open;
-    let close_picker = move || close_picker(w);
+    let close_picker = move || crate::files::picker::actions::close_picker(w);
     when(move || pk_open.get(), move || {
         // ⌘. shows or hides Options, in the field too.
         let always = KeyOptions { when: When::Always, ..KeyOptions::default() };

@@ -689,7 +689,7 @@ pub fn body(w: Ws) -> View {
     let mut v = view().py_1();
     // The folder listed, always, with the `..` row: typing a pattern moves no row (ticket 20).
     v = v.child(crate::live::open_picker::head(format!("{name}:{dir}")));
-    if let Some(up) = crate::files::picker::up_row(w) {
+    if let Some(up) = crate::live::open_picker::up_row(w) {
         v = v.child(up);
     }
     let entries = match r {

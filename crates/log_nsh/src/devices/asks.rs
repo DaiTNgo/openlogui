@@ -18,7 +18,7 @@ pub struct Told(pub std::rc::Rc<dyn Fn(Result<String, String>)>);
 
 /// One thing a Device screen asks for. Never equal to another: each is a new request.
 #[derive(Clone)]
-pub enum Ask {
+pub enum Request {
     /// Follow `what` on the Device in the Live Log Space the Device's setting says (the open one,
     /// or a new one).
     Follow { device: String, what: Vec<device::Follow> },
@@ -37,19 +37,19 @@ pub enum Ask {
     FollowBrowser { device: String, tabs: Vec<TabInfo>, ticks: Vec<String>, pattern: String, into: Option<u64>, told: Told },
 }
 
-impl PartialEq for Ask {
+impl PartialEq for Request {
     fn eq(&self, _: &Self) -> bool {
         false
     }
 }
 
 /// Asks for `a`.
-pub fn ask(w: Ws, a: Ask) {
+pub fn ask(w: Ws, a: Request) {
     w.dev.asks.update(|v| v.push(a));
 }
 
 /// The requests made since this was last called (read in an Effect: it runs again when one is made).
-pub fn take_asks(w: Ws) -> Vec<Ask> {
+pub fn take_asks(w: Ws) -> Vec<Request> {
     let v = w.dev.asks.get();
     if v.is_empty() {
         return v;
