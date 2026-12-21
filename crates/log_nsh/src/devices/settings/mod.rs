@@ -19,21 +19,29 @@ mod adb;
 mod pair;
 mod logcat;
 
-pub use adb_server::*;
+pub(crate) use adb_server::{adb_fix_words, devices_title};
+use adb_server::{adb_server_part, adb_server_shape};
 pub(in crate::devices) use fields::segments;
-pub use fields::*;
-pub use connect::*;
-pub use test_row::*;
-pub use sign_in::*;
-pub use forwards::*;
-pub use route::*;
-pub use meta::*;
-pub use adb::*;
-pub use pair::*;
-pub use logcat::*;
+pub(in crate::devices) use fields::field_hint;
+use fields::{field, section_help, segments_of};
+use connect::{address, beside, browser_section, connect_with, name_row};
+use test_row::test_row;
+pub(in crate::devices) use sign_in::number_of;
+use sign_in::sign_in;
+use forwards::{keepalive, port_forwards};
+use route::{jump_blocked, route, route_hops};
+pub(in crate::devices) use meta::chip_pill;
+use meta::{agents, chip_x, default_logs, refresh, remove, save, tags, variables};
+pub(crate) use adb::tcpip_note_shown;
+pub(in crate::devices) use adb::{connected_over_usb, run_switch};
+use adb::{By, adb_entered_by, adb_points_at, adb_section};
+pub(crate) use pair::SWITCH_ENCRYPTED;
+use pair::pair_section;
+pub(in crate::devices) use logcat::reveal_logcat_when_built;
+use logcat::logcat_defaults;
 
 
 // The helpers every sibling reaches through `use super::*`.
 pub use form::{ADDING, Mode, form, sections};
 pub(in crate::devices) use form::{check, draft, edit, error_line, port_of};
-use form::*;
+use form::{FORM_MAX_W, HINT_LINE_H, REVEAL_WAIT_MS, TAG_INPUT_W, TAG_X, VARS_MIN_H, check_reach, section};

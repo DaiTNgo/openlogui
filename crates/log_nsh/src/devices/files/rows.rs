@@ -24,7 +24,6 @@ use nsh_icon_lucide::Lucide;
 use std::path::PathBuf;
 use super::META_COL_W;
 use super::ROW_MENU_W;
-use super::list;
 use super::path_of_uri;
 use super::super::Rt;
 use super::super::files_view;
