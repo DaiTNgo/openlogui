@@ -8,6 +8,7 @@ use crate::commands::model::{TermCmd, builtins};
 use log_core::device::Device;
 use crate::kit::*;
 use crate::kit::key_label;
+use crate::command::ctx::Ctx;
 use crate::ws::{Ws};
 use std::collections::HashMap;
 use nsh_core::prelude::*;
@@ -342,28 +343,28 @@ pub(super) fn builtin(w: Ws, name: &str, args: &str) {
     }
 }
 
-/// `/bookmark`: the lines the last command caused become one Bookmark.
-pub(super) fn bookmark(w: Ws, note: &str) {
-    let Some(c) = w.term.caused.get().filter(|c| !c.lines.is_empty()) else {
-        return say(w, Kind::Note, "The last command caused no new lines: nothing to bookmark");
-    };
-    if w.file.with(|f| f.as_ref().map(|f| f.key())) != Some(c.space) {
-        return say(w, Kind::Note, "Those lines are in another Log Space: show it to bookmark them");
+/// `/bookmark`: the Command `bookmark.last_command` (owned by `marks/`, which
+/// is above this folder) run from the registry the Command Palette holds.
+fn bookmark(w: Ws, note: &str) {
+    let Some(c) = w.palette.commands().with_untracked(|v| v.iter().find(|c| &*c.id == BOOKMARK_COMMAND).cloned()) else { return };
+    if let Err(e) = c.call(&Ctx::shown(w).with_args(serde_json::json!({ "note": note }))) {
+        say(w, Kind::Note, e);
     }
-    let rows = c.rows();
-    if rows.is_empty() {
-        return say(w, Kind::Note, "Those lines are no longer held");
-    }
-    let n = rows.len();
-    let note = if note.is_empty() { c.what.clone() } else { note.to_string() };
-    let list = w.bottom.list.get_untracked();
-    crate::marks::actions::change_kept(w, "Bookmarked", |k| {
-        let id = k.next_id;
-        k.next_id += 1;
-        k.bookmarks.push(log_core::bookmarks::Bookmark { id, space: c.space, rows: rows.clone().into(), note, list, gone: Default::default(), by: None });
-        k.last = Some(id);
-    });
-    say(w, Kind::Note, format!("▸ Bookmarked {}", plural(n, "line")));
+}
+
+/// The id of the Command `/bookmark` runs.
+pub const BOOKMARK_COMMAND: &str = "bookmark.last_command";
+
+/// Says `text` in the console as a note (for a Command that acts for it).
+pub fn note(w: Ws, text: impl Into<String>) {
+    say(w, Kind::Note, text);
+}
+
+/// What the last Terminal command caused, for a Command that keeps it: the
+/// Log Space key, the rows still held, and the command's own words.
+pub fn caused_rows(w: Ws) -> Option<(u64, Vec<usize>, String)> {
+    let c = w.term.caused.get_untracked().filter(|c| !c.lines.is_empty())?;
+    Some((c.space, c.rows(), c.what.clone()))
 }
 
 /// The name of the Device `!` runs on, in the Log Space shown: a Live Log

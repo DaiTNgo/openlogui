@@ -4,17 +4,6 @@
 
 # check_layout.sh, R10: suffix names (`file: <path relative to crates/log_nsh/src>`)
 
-# feature_graph.py, R11: one tangle of features that use each other (found 2026-12-21 after ticket 03).
-# kit/, ws/ and command/ are out of it (they import no feature; ws/mod.rs and ws/undo.rs only compose, R6/R13).
-# What is left is feature -> feature `use`, each edge that the cycle review (tickets 12-21) moved
-# into ws/ and the hook tables to hide is back where it belongs, with the ticket that removes it:
-#   into live (17):   filter, formats, otel, terminal, palette -> live; live -> mcp (the gate), live -> commands
-#   into view (18):   palette -> view, spaces -> view (Cols, TabView, ...), settings/palette/mcp -> view
-#   into spaces (13): terminal -> spaces, formats/otel/highlight -> spaces (fresh, SharedSpace, ...)
-#   single edges (20): bottom <- focus, inspector, marks, otel, search (FpTab, in_sight, open_on);
-#                      diagnostics <-> settings (set_value, perf monitor); formats -> diagnostics (activity);
-#                      compare, devices, view -> palette (close, available)
-#   surface (22):     devices, settings -> mcp (gate, status); view -> settings (set_value); settings -> palette
-cycle: bottom,commands,live,marks,otel,spaces  # 13, 17, 18, 20, 22: broken edge by edge
+# feature_graph.py, R11: no tangle of features is left (ticket 22, 2026-12-21); a new `cycle:` line is not allowed.
 
 # feature_graph.py, R1: lower layers import upwards (none known: kit/, ws/ and command/ import no feature)

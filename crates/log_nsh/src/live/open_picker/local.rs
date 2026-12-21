@@ -101,7 +101,7 @@ pub(crate) fn local_options(w: Ws) -> View {
 
 /// Opens `paths` into the Static Log Space `into`, or as a new one (the
 /// Static Log Space of exactly these files, if there is one). Also what
-/// "Workspace: Open Files…" with `paths` does (`space_cmds::open_files`).
+/// "Workspace: Open Files…" with `paths` does (`space_group::open_files`).
 pub(crate) fn open_local(w: Ws, paths: Vec<PathBuf>, into: Option<u64>, name: Option<String>, names: Vec<String>) {
     match into {
         Some(_) => crate::spaces::open::open_space_as(w, paths, into, name, names),

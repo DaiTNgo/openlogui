@@ -36,3 +36,11 @@ Ticket 09 made the signals private for the features that had a clean owner and l
 - [ ] Tests of the touched features pass (related tests only)
 
 ## Comments
+
+### Agent, 2026-12-21 (last back edges cut; panels moved)
+
+`back_edges.py` prints `back edges: 0`; `feature_graph.py` finds no cycle without the `cycle:` allowlist line, so the line (and its comment block) is removed. Not compiled (no cargo).
+- `live -> marks`: `/bookmark` is the Command `bookmark.last_command` of `marks/cmds.rs` (palette: false, last of the Bookmark group; `tests/registry_order.txt` has the new row). The console runs it from the registry the palette holds (`live::console::BOOKMARK_COMMAND`) and gives it `caused_rows` / `note`.
+- `spaces -> live`: the Log Space Commands (Rename, Add Files, Log Format, ...) and `files_of`/`int_arg`/`names_arg` are `live/space_group.rs` (R10 refuses `_cmds`); `registry.rs` calls it at the same place, palette order and ids unchanged. Static Rename is `spaces/rename.rs`; `live::space_ops::rename` rebuilds a Live one, else calls it. The Rename and "every file" cards stay in `spaces/ask.rs`; `lib.rs` passes `ask::Runs { rename, every }` into `overlay` (move 4).
+- Panels: Filter panel + `filter_chip` -> `filter/panel.rs`; Highlights panel -> `highlight/panel.rs`; Text Highlights section -> `marks::markers::text_highlights_section`. `view/` pieces (Filter of the shown View, `column_gone`, share menu items) come in as fn parameters (`filter::panel::Up`, `highlight::panel::Up`) built in `shell/right_dock.rs`. `kit` gained `panel_head` and `accent_link` (generic widgets). Scope and Columns panels still in the dock (they use `filter::panel::{value_checkbox, pattern_card, NAME_X, ...}`).
+- Left in this ticket: the Scope panel (R12: `filter/`), everything under "What to build" except the Filter and Highlights panels.

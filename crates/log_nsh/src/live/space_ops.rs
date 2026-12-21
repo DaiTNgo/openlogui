@@ -211,7 +211,8 @@ fn files_reordered(w: Ws, id: u64) {
 }
 
 /// Renames a Log Space, or a file in it (its name in the sidebar and the
-/// SOURCE column; the file on disk keeps its name).
+/// SOURCE column; the file on disk keeps its name). A Live Log Space keeps its
+/// lines in memory and is built again from them; a Static one is `spaces::rename`.
 pub fn rename(w: Ws, t: Target, new: String) {
     let id = match t {
         Target::Space(id) | Target::File(id, _) => id,
@@ -220,48 +221,17 @@ pub fn rename(w: Ws, t: Target, new: String) {
     if matches!(t, Target::Space(_)) {
         super::terminal::named_by_hand(w, id);
     }
-    let Some(sp) = crate::spaces::show::loaded_space(w, id) else {
-        // Not read now: only its name changes.
-        if let (Target::Space(_), Some(old)) = (t, crate::spaces::show::name_of(w, id)) {
-            w.spaces.update(|v| {
-                if let Some(e) = v.iter_mut().find(|e| e.id == id) {
-                    e.name = new.clone();
-                }
-            });
-            w.say(format!("Renamed {old} to {new}"));
+    if let Some(sp) = crate::spaces::show::loaded_space(w, id) {
+        let old_name = match t {
+            Target::Space(_) => sp.space.name.clone(),
+            Target::File(_, i) => sp.space.files.get(i).map(|f| f.name.clone()).unwrap_or_default(),
+        };
+        if super::rename(w, t, new.clone()) {
+            w.say(format!("Renamed {old_name} to {new}"));
+            return;
         }
-        return;
-    };
-    let old_name = match t {
-        Target::Space(_) => sp.space.name.clone(),
-        Target::File(_, i) => sp.space.files.get(i).map(|f| f.name.clone()).unwrap_or_default(),
-    };
-    // A Live Log Space keeps its lines in memory: it is built again from them.
-    if super::rename(w, t, new.clone()) {
-        w.say(format!("Renamed {old_name} to {new}"));
-        return;
     }
-    let old = match t {
-        Target::Space(_) => sp.space.name.clone(),
-        Target::File(_, i) => match sp.space.files.get(i) {
-            Some(f) => f.name.clone(),
-            None => return,
-        },
-    };
-    // From the space as it is when the read starts (another open may have added files).
-    let to = new.clone();
-    crate::spaces::open::load_planned(w, id,
-        false,
-        std::rc::Rc::new(move |e: &crate::spaces::entry::SpaceEntry| {
-            let mut e = e.clone();
-            match t {
-                Target::Space(_) => e.name = to.clone(),
-                Target::File(_, i) => *e.names.get_mut(i)? = to.clone(),
-            }
-            Some(e)
-        }),
-    );
-    w.say(format!("Renamed {old} to {new}"));
+    crate::spaces::rename::rename_static(w, t, new);
 }
 
 #[cfg(test)]

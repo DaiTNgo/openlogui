@@ -1,5 +1,5 @@
 //! Live — Live Log Spaces (Live Log Space, held lines, Follow, Live Window).
-//! Belongs here: following Devices into a Live Log Space, its held lines, logcat, Edit, its Terminal embed, the Bottom View Terminal's console (`console/`: it counts the lines a command caused in the Live Log Space), the Follow browser, Copy as one file (reads a Live Log Space, writes nothing of it, R12), the order of a Log Space's rows and files and its name when changed (`space_ops.rs`: a Live one is built again from what it holds, a Static one read again), applying a Log Format to a Log Space or file (`format_apply.rs`: it writes the Log Space's format and reads it again), the Warm Tab Budget (which tabs left go Dormant: it counts what a Live Log Space holds), showing a Log Space again (`open_entry.rs`: a Live one follows, any other goes to `spaces::open::open_static_entry`).
+//! Belongs here: following Devices into a Live Log Space, its held lines, logcat, Edit, its Terminal embed, the Bottom View Terminal's console (`console/`: it counts the lines a command caused in the Live Log Space), the Follow browser, Copy as one file (reads a Live Log Space, writes nothing of it, R12), the Log Space Commands (`space_group.rs`: Rename…, Add Files…, Log Format, they also act on a Live one), the order of a Log Space's rows and files and its name when changed (`space_ops.rs`: a Live one is built again from what it holds, a Static one read again), applying a Log Format to a Log Space or file (`format_apply.rs`: it writes the Log Space's format and reads it again), the Warm Tab Budget (which tabs left go Dormant: it counts what a Live Log Space holds), showing a Log Space again (`open_entry.rs`: a Live one follows, any other goes to `spaces::open::open_static_entry`).
 //! Not here: the Device and its connection → `devices/`; the engine's live rules → `log_core::live`; the Terminal's own shell and input → `terminal/`; Static Log Spaces → `spaces/`.
 //!
 //! Live Log Spaces: files followed on a Device as they grow (and Remote
@@ -46,6 +46,7 @@ pub mod ui;
 mod watch;
 pub(crate) mod warm;
 pub(crate) mod space_ops;
+pub(crate) mod space_group;
 
 // What live-tab-watch groups 2, 4 and 5 build on (the tab's sign, Agent Tabs).
 pub use watch::{Reason, WATCH_FULL, WATCH_MAX, can_watch, has_command, is_watched, new_errors, reads_hidden, reads_now, set_watch, tab_name, toggle_watch, watch_full, watch_of};

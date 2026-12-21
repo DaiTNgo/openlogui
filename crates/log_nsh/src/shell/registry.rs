@@ -32,7 +32,7 @@ pub fn commands() -> Vec<Command> {
     out.extend(palette::cmds::commands());
     out.extend(settings::cmds::appearance());
     // Log Space: rename, add and remove files, Log Format, read again (task 5.8).
-    out.extend(spaces::cmds::commands());
+    out.extend(live::space_group::commands());
     // Settings: a setting by key, a Shortcut (task 5.9).
     out.extend(settings::cmds::commands());
     out.extend(search::cmds::commands());

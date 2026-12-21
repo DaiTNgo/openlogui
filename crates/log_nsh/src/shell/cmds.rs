@@ -4,7 +4,7 @@
 use crate::command::ctx::{Ctx, NO_LOG};
 use crate::command::args::{Arg, ArgKind};
 use crate::command::Command;
-use crate::spaces::cmds::{files_of, int_arg, names_arg};
+use crate::live::space_group::{files_of, int_arg, names_arg};
 use crate::spaces::entry::SpaceKind;
 use crate::ws::SettingsJump;
 use crate::ws::{LeftPanel, Page, Panel, Ws};
