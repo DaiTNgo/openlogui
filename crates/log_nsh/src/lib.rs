@@ -282,7 +282,7 @@ pub fn App() -> impl IntoElement {
                     )
                     .child(dynamic(move || match devices::shown(w) {
                         // A row, so the dock inside keeps the full height.
-                        Some(n) => untracked(|| view().flex_none().flex_row().child(devices::right_dock(w, n))),
+                        Some(n) => untracked(|| view().flex_none().flex_row().child(devices::right_dock(w, n, move |v| v.w(move || px(bottom::dock_w(w, false))).child(bottom::dock_splitter(w, false))))),
                         None => untracked(|| view().flex_none().flex_row().child(shell::right_dock::right_dock(w))),
                     })),
             )

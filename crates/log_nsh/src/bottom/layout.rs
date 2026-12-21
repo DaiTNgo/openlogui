@@ -3,19 +3,8 @@
 
 use std::path::PathBuf;
 
-/// A part of the Bottom View, and which tab it shows: the Terminal and the
-/// Inspector are tabs there too while the layout puts them in a tab.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum FpTab {
-    Focus,
-    Bookmarks,
-    /// The Patterns group: the kinds of message of a Log Space (`patterns_tab`).
-    Patterns,
-    Terminal,
-    Inspector,
-    /// The OpenTelemetry group (its Traces tab, `otel_tab`).
-    Otel,
-}
+// layout shim: ticket 16 (`FpTab` lives in `ws::bottom`)
+pub use crate::ws::FpTab;
 
 /// How many groups there are.
 pub const N_GROUPS: usize = 6;

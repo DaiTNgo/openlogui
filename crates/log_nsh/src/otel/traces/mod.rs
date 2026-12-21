@@ -436,7 +436,7 @@ fn poll(w: Ws, tab: Tab) {
             }
         }
         set_timeout(POLL, move || {
-            if crate::bottom::in_sight(w, crate::bottom::FpTab::Otel) || tab.seen.get_untracked().1.phase != crate::otel::Phase::Ready {
+            if crate::ws::bottom::in_sight(w, crate::ws::FpTab::Otel) || tab.seen.get_untracked().1.phase != crate::otel::Phase::Ready {
                 tick(w, tab, epoch)
             } else {
                 // Out of sight and up to date: looked at again when it shows.
@@ -449,7 +449,7 @@ fn poll(w: Ws, tab: Tab) {
             if EPOCH.with(|g| g.get()) != epoch {
                 return;
             }
-            if crate::bottom::in_sight(w, crate::bottom::FpTab::Otel) { tick(w, tab, epoch) } else { retick_when_shown(w, tab, epoch) }
+            if crate::ws::bottom::in_sight(w, crate::ws::FpTab::Otel) { tick(w, tab, epoch) } else { retick_when_shown(w, tab, epoch) }
         });
     }
     tick(w, tab, epoch);

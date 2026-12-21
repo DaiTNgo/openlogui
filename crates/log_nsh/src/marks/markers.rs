@@ -3,7 +3,7 @@
 use nsh_base::theme;
 use crate::kit::shortcut_label;
 use crate::files::paths::Platform;
-use crate::ws::Ws;
+use crate::ws::{FpTab, Ws};
 use log_core::filter::FilterState;
 use log_core::highlight::MESSAGE_COLUMN;
 use log_core::palette::{HighlightColor, Hue, Shade};
@@ -11,7 +11,7 @@ use log_core::text_highlight::add_text_highlight;
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use super::{Bookmark, FpTab, Kept, Marks, TextSel};
+use super::{Bookmark, Kept, Marks, TextSel};
 
 /// The colors of "Mark here" and "Everywhere", in the order M cycles them.
 pub const SWATCHES: [Hue; 6] = [Hue::Orange, Hue::Amber, Hue::Green, Hue::Cyan, Hue::Purple, Hue::Pink];
@@ -406,7 +406,7 @@ impl Ws {
             return;
         }
         self.fh.show_message_card();
-        crate::bottom::open_on(self, FpTab::Focus);
+        crate::ws::bottom::open_on(self, FpTab::Focus);
         self.say(format!("Focus lists lines containing “{short}”"));
     }
 
