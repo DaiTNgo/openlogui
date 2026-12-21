@@ -1,24 +1,22 @@
 //! Ws — the window's state: the `Ws` handle, shared ids, Undo, Toast.
-//! Belongs here: the `Ws` handle composing every feature's state; the preference keys and `Prefs` store (`prefs`: `Ws::set_pref`, `Ws::open_settings`); the permission gate and MCP status (`agent/`); ids and enums shared by several features (`ViewId`, `GroupId`, `TabView`, `Page`, `Panel`, `LeftPanel`, `SettingsJump`, `FpTab`); what a Live Log Space shows (`live`); the Command contract (`cmd.rs`: `Command`, `Here`, `args`, `ctx`); the event sinks and registries features write and read (`breadcrumbs`, `tab_note`, `fresh`, `disk`, `scanner`, `plugin_registry`); the Undo stack; the Toast; the calls features make into the Bottom View (`bottom`, registered by `bottom::install`). This is R13's closed list (ADR 0048).
+//! Belongs here: the `Ws` handle composing every feature's state; ids and enums shared by several features (`ViewId`, `GroupId`, `TabView`, `Page`, `Panel`, `LeftPanel`, `SettingsJump`); the Undo stack; the Toast. This is R13's closed list (ADR 0048).
 //! Not here: logic of a feature → its feature folder; drawing → `shell/` or the feature; building blocks → `kit/`.
 //!
 //! The `Ws` handle is every signal of the window in one `Copy` handle. What
 //! acts on them lives with the feature that owns it: opening, showing and
 //! closing Log Spaces in `spaces/`, the Main View's columns and Views in
-//! `view/`, the Open picker in `files/picker/`. Here: [`cmd`] (what every feature's `cmds.rs` builds), [`live`] (what a Live Log Space shows, read by lower folders), [`ids`] (the pages and
+//! `view/`, the Open picker in `files/picker/`. Here: [`ids`] (the pages and
 //! panels shown), [`toast`] (the status bar's note) and [`undo`] (⌘Z).
 
 mod ids;
 mod toast;
 mod undo;
 
+use crate::spaces::{Build, SharedSpace};
+use crate::view::{Cols, TabView};
 pub use ids::*;
 pub use toast::*;
 pub use undo::*;
-// What the features own, under the names every file already uses (`use crate::ws::*`).
-pub use crate::spaces::{Build, Plan, Removed, SharedSpace, Then, is_quiet, quietly, CONTENTS_LABELS, RULER_BUCKETS};
-pub(crate) use crate::spaces::{note_unpacked, take_noted, unpack_note};
-pub use crate::view::{Cols, ManualWidth, TabView, ViewCol, ViewRuns};
 
 use crate::files::paths::{self as picker, Recent};
 use crate::files::reading::Stats;

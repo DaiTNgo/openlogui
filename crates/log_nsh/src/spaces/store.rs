@@ -1,6 +1,7 @@
 //! Saving and reading back the Log Spaces list: `spaces.json` under the config folder is written
 //! (gathered, half a second after a change, and at quit) and read at start ([`install`]).
 
+use crate::spaces::{quietly};
 use super::entry::{SpacesFile, UPGRADED};
 use crate::ws::Ws;
 use nsh_core::prelude::*;
@@ -111,7 +112,7 @@ fn restore(w: Ws, f: SpacesFile, show: bool) {
     let watched: Vec<u64> = w.tabs.with_untracked(|v| v.iter().filter(|t| t.watch).map(|t| t.space).collect());
     for id in watched {
         if w.loaded_space_untracked(id).is_none() && !crate::live::is_live(w, id) {
-            crate::ws::quietly(|| crate::live::reopen(w, id));
+            crate::spaces::quietly(|| crate::live::reopen(w, id));
         }
     }
 }

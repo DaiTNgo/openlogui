@@ -1,5 +1,7 @@
 //! The View an Agent Tab owns (TabView): its signals, mirrored into the window while it shows.
 
+use crate::spaces::{SharedSpace};
+use crate::view::{Cols, ViewCol};
 use nsh_core::prelude::*;
 use crate::ws::*;
 use crate::kit::*;
@@ -268,4 +270,15 @@ pub(super) fn one_way<T: Clone + PartialEq + 'static>(from: Signal<T>, to: Signa
         let x = from.get();
         untracked(|| to.set(x));
     });
+}
+
+impl crate::command::ctx::Ctx {
+    /// Its View now. `Err` when it is the user's while an Agent Tab shows,
+    /// or an Agent Tab closed since.
+    pub fn tab_view(&self) -> Result<TabView, String> {
+        if self.view.is_user() && !self.on_screen() {
+            return Err(crate::command::ctx::USER_HIDDEN.into());
+        }
+        self.w.view(self.view).ok_or_else(|| format!("there is no Agent Tab with view {} now (it was closed)", self.view.0))
+    }
 }

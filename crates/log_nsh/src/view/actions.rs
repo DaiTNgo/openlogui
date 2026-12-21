@@ -1,5 +1,6 @@
 //! What the Main View does with the window: go to a line, columns, the user's View and the Agent Tabs'.
 
+use crate::view::{Cols, TabView, ViewCol, ViewRuns};
 use nsh_icon_lucide::Lucide;
 use crate::files::reading::{GoTo, Stats, parse_go_to};
 use crate::files::paths::{self as picker, Entry, Recent};

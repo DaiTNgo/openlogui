@@ -15,13 +15,14 @@
 //! ([`SpacesFile`]); [`schedule_save`] is called on every change to it and
 //! writes it, gathered, half a second later; [`install`] reads it at start.
 
+use crate::view::{Cols};
 use crate::filter::compute::Rule;
 use crate::focus::tabs::FTab;
 use log_core::hl_template::{FormatKey, HlRule, Source, SpaceHighlights, same_list};
 use log_core::hl_template_store::HighlightTemplateStore;
 use crate::marks::kept::Saved;
 use crate::spaces::timeline::Space;
-use crate::ws::{Cols, GroupId, ViewId, Ws};
+use crate::ws::{GroupId, ViewId, Ws};
 use log_core::filter::FilterState;
 use log_core::workspace::ViewMode;
 use nsh_core::prelude::*;

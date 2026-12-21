@@ -31,7 +31,7 @@ pub fn open(w: Ws, seed: Device, from: Option<String>) {
         return;
     }
     w.close_picker();
-    w.palette.close();
+    crate::palette::close(w);
     w.dev.form_error.set(None);
     w.dev.drafts.update(|m| {
         m.insert(ADDING.to_string(), seed.clone());

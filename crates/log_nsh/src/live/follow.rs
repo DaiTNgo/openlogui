@@ -1,5 +1,6 @@
 //! Following: opening the sources of a Live Log Space and putting it in a tab.
 
+use crate::spaces::{is_quiet};
 use super::*;
 
 /// Follows `what` on the Device `device` in the Live Log Space `into`, or
@@ -198,7 +199,7 @@ pub(super) fn follow_open(
     // The tab shows at once (its lines come with the next pump); not for
     // an agent's Agent Tab (`state::quietly`).
     tick_space(w, id, true);
-    if let Some(sp) = w.loaded_space_untracked(id).filter(|_| !crate::ws::is_quiet()) {
+    if let Some(sp) = w.loaded_space_untracked(id).filter(|_| !crate::spaces::is_quiet()) {
         w.activate(Some(sp));
         w.list.scroll_to_end(false);
         w.live.at_end.set(true);

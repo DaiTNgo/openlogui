@@ -9,7 +9,7 @@
 //! the palette does not open or close and the user's Recently used stays as
 //! it was. Before anything runs: the level the Command needs is on
 //! (`mcp::gate`, with the Device it names for Allow devices), the Command
-//! can run on the target (`cmd_ui::available`), and `args` fit
+//! can run on the target (`palette::available`), and `args` fit
 //! (`cmd_args::check`). A Terminal Command runs by name on a Device
 //! ([`term`]), never a shell line.
 //!
@@ -33,7 +33,7 @@ use crate::mcp::bridge::{BridgeError, WsHandle};
 use crate::mcp::gate::{self, Level, gate};
 use crate::mcp::target::{MAX_TIMEOUT_S, On, Who, enter, resolve, still_running, timeout_of};
 use crate::mcp::term;
-use crate::command::{self as cmd_ui, Command};
+use crate::command::Command;
 use crate::ws::{ViewId, Ws};
 use nsh_core::prelude::*;
 use serde_json::{Value, json};
@@ -199,7 +199,7 @@ fn wait_for(w: Ws, id: &str, view: ViewId, device: Option<&str>) -> Wait {
         w.root.run(|| set_timeout(LINE_WAIT, move || {
             over.try_set(true);
         }));
-        return Wait::Line { before, said: w.groups.said.with_untracked(|s| s.0), over };
+        return Wait::Line { before, said: w.groups.said().with_untracked(|s| s.0), over };
     }
     if id == "live.load_more" {
         let Some(space) = w.view(view).and_then(|v| v.file.with_untracked(|f| f.as_ref().map(|f| f.id))) else { return Wait::Now };
@@ -334,7 +334,7 @@ fn run_done(w: Ws, s: &Result<Started, String>) -> Option<Result<Value, String>>
             if v.selected.get() != *before || over.get() {
                 return Some(Ok(answer(w, s, None)));
             }
-            let (seq, view, text) = w.groups.said.get();
+            let (seq, view, text) = w.groups.said().get();
             (seq > *said && view == s.view).then(|| Ok(answer(w, s, Some(text))))
         }
         Wait::LoadMore { space, held, seen } => {
@@ -667,7 +667,7 @@ mod tests {
         assert_eq!(sent_before.map(|s| (s.phase, s.command)), sent_after.map(|s| (s.phase, s.command)), "nothing reached the shell");
         // The user's own run of the same Command works.
         read(&mut app, |w| w.live.terminal().open.set(false));
-        read(&mut app, |w| w.palette.commands().with_untracked(|v| v.iter().find(|c| &*c.id == "log_terminal.toggle").cloned()).map(|c| c.call(&Ctx::shown(w))));
+        read(&mut app, |w| w.palette.commands().with_untracked(|v| v.iter().find(|c| &*c.id == "log_terminal.toggle").cloned()).map(|c| crate::palette::run(w, &c)));
         settle(&mut app, 100);
         assert!(read(&mut app, |w| w.live.terminal().open.get_untracked()), "the user's Show / Hide opens the panel");
     }

@@ -1,6 +1,8 @@
 //! The Parsed View: its grid of rows, the column headers above it and the overview ruler beside it
 //! (four lanes: Highlight, Level, Match, Marker; the Ruler Lens in `ruler_lens` shows over it).
 
+use crate::spaces::{SharedSpace};
+use crate::view::{ManualWidth, ViewCol};
 use crate::kit::tokens::Palette;
 use crate::ws::*;
 use nsh_core::prelude::*;

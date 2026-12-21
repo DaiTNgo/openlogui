@@ -1,5 +1,6 @@
 //! The keys of the Search field and the Matches of the window's View.
 
+use crate::view::{TabView};
 use crate::kit::*;
 use crate::ws::*;
 use log_core::row_set::RowSet;

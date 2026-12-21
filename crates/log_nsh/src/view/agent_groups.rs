@@ -4,6 +4,7 @@
 //! tools run. They write the view's state, so they live here (ADR 0048 R12);
 //! `mcp/` keeps only the tools that call them.
 
+use crate::view::{Cols, TabView};
 use crate::command::ctx::Ctx;
 use crate::ws::acting;
 use crate::filter::compute::{ColInfo, Rule, RuleKind, parse_rule};
@@ -11,7 +12,7 @@ use crate::highlight::SpaceHighlightsExt as _;
 use log_core::hl_template::{SpaceHighlights, Template};
 use log_core::hl_template_store::{self as templates, HighlightTemplateStore};
 use crate::spaces::entry::{TabRef, ViewState, schedule_save};
-use crate::ws::{Cols, TabView, Undo, ViewId, Ws};
+use crate::ws::{Undo, ViewId, Ws};
 use log_core::filter::FilterState;
 use log_core::palette::HighlightColor;
 use nsh_core::prelude::*;
@@ -203,7 +204,7 @@ impl TabView {
         match self.highlights {
             None => w.fh.rules.get(),
             Some(h) => {
-                let _ = w.groups.templates.get();
+                let _ = w.groups.templates().get();
                 crate::kit::tokens::track();
                 h.with(|h| templates::with(|s| h.effective_now(s)))
             }
@@ -257,7 +258,7 @@ impl Ws {
                 }
             }
         }
-        self.groups.templates.update(|n| *n += 1);
+        self.groups.templates_changed();
         sync_window_rules(self);
     }
 }

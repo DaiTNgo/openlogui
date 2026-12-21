@@ -1,5 +1,6 @@
 //! The Inspector's body: the current line's block, in full, with Pretty on or off, and the Pretty switch.
 
+use crate::spaces::{Build};
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;

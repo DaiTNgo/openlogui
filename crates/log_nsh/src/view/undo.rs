@@ -1,5 +1,6 @@
 //! The Undo of Go to time and the columns: what ⌘Z (or the note's Undo) takes back, and how it is put back (R6, ADR 0048).
 
+use crate::view::{Cols};
 use crate::ws::*;
 use nsh_core::prelude::*;
 use std::collections::BTreeMap;

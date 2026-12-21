@@ -307,7 +307,7 @@ pub fn items(c: &Catalog, q: &str) -> Vec<Item> {
 /// Opens the list on the theme in use.
 pub fn open(w: Ws) {
     let t = w.theme;
-    w.palette.close();
+    crate::palette::close(w);
     let c = reload(w);
     let now = t.shown.get_untracked();
     t.before.set(now.clone());

@@ -1,6 +1,6 @@
-//! Command — Command, Command Palette's registry entry (the contract only).
-//! Belongs here: the Command contract every feature's `cmds.rs` builds: [`Command`], where it runs ([`Scope`], [`Here`]), what it runs on ([`ctx`]), what it takes ([`args`]) and what it needs over MCP ([`Level`]). It imports no feature (ADR 0048 R13 amendment): a low folder of shared vocabulary, above `ws/` and below the features.
-//! Not here: the ⌘K card, ranking and what a View offers now (`palette::here`) → `palette/`; the MCP gate that checks a [`Level`] → `mcp/`; a Command's logic → the feature's `cmds.rs`.
+//! Command — Command.
+//! Belongs here: the Command contract every feature's `cmds.rs` builds: [`Command`], where it runs ([`Here`]), what it runs on ([`ctx`]), what it takes ([`args`]) and what it needs over MCP ([`Level`]). A low folder of shared vocabulary above `ws/` and below the features: it imports no feature (ADR 0048 R13).
+//! Not here: the ⌘K card, its ranking and what a View offers now (`palette::here`) → `palette/`; the MCP gate that checks a [`Level`] → `mcp/`; a Command's logic → the feature's `cmds.rs`.
 //!
 //! [`Here`] says where a Command can run; `palette::here` makes it from the window and `Here::allows` checks one Command against it.
 

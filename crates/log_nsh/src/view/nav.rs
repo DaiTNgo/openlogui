@@ -14,6 +14,7 @@
 //! It is worked out while the row is drawn, from the Line Index: nothing is
 //! kept per line. It is not a row: no number, no Match, never copied.
 
+use crate::spaces::{SharedSpace};
 use nsh_base::theme;
 use crate::command::ctx::{Ctx, NO_LOG};
 use log_core::duration_fmt::format_duration;

@@ -8,6 +8,7 @@
 //! question, Undo instead) or Remove from Log Space (a file of a space of several). Also the other ways
 //! in: a file shown alone, files dropped on the window, Open Folder….
 
+use crate::spaces::{SharedSpace};
 use crate::ws::*;
 use nsh_core::element::FileDropEvent;
 use nsh_core::element::desktop::{MenuItem, popup_menu};

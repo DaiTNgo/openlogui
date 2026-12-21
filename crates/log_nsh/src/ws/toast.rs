@@ -40,12 +40,11 @@ pub enum ToastAction {
     /// "Show in Finder" (Explorer, Folder) after "Unpacked to …": shows the
     /// folder an Archive was unpacked into.
     Reveal { folder: PathBuf },
-    /// "Choose a Reader Plugin…" after "OpenTelemetry: Show Traces" found no
-    /// telemetry: the Log Format `format`'s editor at its Telemetry section.
-    ChooseReader { format: String },
-    /// "Save as Saved Scope…" after View Settings with a Scope were pasted:
-    /// the Scope panel, with its name field open.
-    SaveScope,
+    /// An action of the feature that says the note: `label` on the button,
+    /// `run` (with `arg`) when it is pressed. "Choose a Reader Plugin…" after
+    /// no telemetry was found, "Save as Saved Scope…" after View Settings with a
+    /// Scope were pasted: the owner passes its own function, the toast names no feature.
+    Call { label: &'static str, arg: String, run: fn(Ws, &str) },
 }
 
 impl ToastAction {
@@ -53,8 +52,7 @@ impl ToastAction {
         match self {
             ToastAction::NewSpace { .. } => "Make a new one",
             ToastAction::Reveal { .. } => crate::kit::os_words::show_in_label_here(),
-            ToastAction::ChooseReader { .. } => crate::otel::traces::CHOOSE_READER,
-            ToastAction::SaveScope => "Save as Saved Scope…",
+            ToastAction::Call { label, .. } => label,
         }
     }
 }
@@ -89,11 +87,7 @@ impl Ws {
                     }
                 }));
             }
-            ToastAction::ChooseReader { format } => crate::formats::plugins_page::edit_reader(self, &format),
-            ToastAction::SaveScope => {
-                self.show_panel(Panel::Scope);
-                crate::view::share::name_scope(self, Some(None));
-            }
+            ToastAction::Call { arg, run, .. } => run(self, &arg),
         }
     }
 

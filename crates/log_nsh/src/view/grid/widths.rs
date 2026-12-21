@@ -1,5 +1,6 @@
 //! The columns' widths: defaults, fitted to the longest value, set by hand, and the late-line mark.
 
+use crate::view::{ManualWidth, ViewCol};
 use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;

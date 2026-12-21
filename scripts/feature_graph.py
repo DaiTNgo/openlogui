@@ -2,17 +2,23 @@
 """Feature graph of crates/log_nsh/src (ADR 0048 R1, R11; ticket log-nsh-layout/08).
 
 Reads `crate::<folder>` per top-level folder, prints folder -> folders, exits 1 on a
-cycle between features or a layer break. `crate::<old>` shim names declared in lib.rs
+cycle between features or a layer break. Layers, low to high: kit, ws, command, the features,
+shell. `kit/`, `ws/` and `command/` import no feature (R1, R13): every such file import is a
+LAYER error, known only with a line in the allowlist. The one exception is the composition of
+the window, which names every feature by design: `ws/mod.rs` (the fields of `Ws`) and `ws/undo.rs`
+(one `Undo` variant per feature, R6). Those two are printed as COMPOSITION and left out of the
+cycle check. `crate::<old>` shim names declared in lib.rs
 (`pub use files::reading as file;`) are mapped to their folder.
 Known cycles/breaks go in scripts/layout_allowlist.txt (`cycle: a,b,c  # ticket` (any cycle inside that set is known),
-`layer: from->to  # ticket`, `to` may be `*`). `--dot` prints Graphviz instead.
+`layer: from->to  # ticket`, `to` may be `*`, `from` a folder or a file under it, `ws/toast.rs->*`). `--dot` prints Graphviz instead.
 """
 import re, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "crates/log_nsh/src"
-SHELL, WS, KIT = "shell", "ws", "kit"
+SHELL, WS, KIT, COMMAND = "shell", "ws", "kit", "command"
+COMPOSITION = {"ws/mod.rs", "ws/undo.rs"}
 
 
 def allowlist():
@@ -38,9 +44,10 @@ def build():
     for m in re.finditer(r"(?:pub(?:\([a-z]+\))?\s+)?use\s+(\w+)::[\w:]+\s+as\s+(\w+)\s*;", lib):
         if m.group(1) in folders:
             alias.setdefault(m.group(2), m.group(1))
-    edges, layer_files = {f: set() for f in folders}, []
+    edges, layer_files, file_edges, comp = {f: set() for f in folders}, [], [], {}
     for f in folders:
         for p in (SRC / f).rglob("*.rs"):
+            rel = p.relative_to(SRC).as_posix()
             t = strip_comments(p.read_text())
             used = set(re.findall(r"\bcrate::(\w+)", t))
             for blk in re.findall(r"\bcrate::\{([^}]*)\}", t):
@@ -48,10 +55,15 @@ def build():
             for u in used:
                 g = alias.get(u)
                 if g and g != f:
+                    if rel in COMPOSITION:
+                        if g != KIT:
+                            comp.setdefault(rel, set()).add(g)
+                        continue
                     edges[f].add(g)
+                    file_edges.append((f, rel, g))
                     if g == WS and (p.name == "state.rs" or f == KIT):
-                        layer_files.append((f, p.relative_to(SRC).as_posix()))
-    return folders, edges, layer_files
+                        layer_files.append((f, rel))
+    return folders, edges, layer_files, file_edges, comp
 
 
 def sccs(nodes, edges):
@@ -80,11 +92,11 @@ def sccs(nodes, edges):
 
 
 def layer(f):
-    return 0 if f == KIT else 1 if f == WS else 3 if f == SHELL else 2
+    return {KIT: 0, WS: 1, COMMAND: 2, SHELL: 4}.get(f, 3)
 
 
 def main():
-    folders, edges, layer_files = build()
+    folders, edges, layer_files, file_edges, comp = build()
     if "--dot" in sys.argv:
         print("digraph log_nsh {\n  rankdir=LR;")
         for f in folders:
@@ -101,12 +113,14 @@ def main():
             ok = any(k == "cycle" and set(c) <= set(v.split(",")) for k, v in allow)
             print(f"{'known ' if ok else ''}CYCLE: {', '.join(c)}")
             bad += not ok
-    for f in folders:
-        for g in sorted(edges[f]):
-            if layer(g) > layer(f):
-                ok = ("layer", f"{f}->{g}") in allow or ("layer", f"{f}->*") in allow
-                print(f"{'known ' if ok else ''}LAYER (R1): {f} imports {g}")
-                bad += not ok
+    for f, rel, g in sorted(set(file_edges)):
+        if layer(g) > layer(f):
+            keys = {f"{f}->{g}", f"{f}->*", f"{rel}->{g}", f"{rel}->*"}
+            ok = any(("layer", k) in allow for k in keys)
+            print(f"{'known ' if ok else ''}LAYER (R1): {rel} imports {g}")
+            bad += not ok
+    for rel, gs in sorted(comp.items()):
+        print(f"COMPOSITION (R6, R13): {rel} names {len(gs)} features ({', '.join(sorted(gs))})")
     for f, p in layer_files:
         key = ("layer", f"{p}->ws")
         ok = key in allow

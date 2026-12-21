@@ -31,6 +31,8 @@
 //! The group lives in the Log Space's view for the session only
 //! (`saved::ViewState`): nothing of it is kept over a restart or a closed tab.
 
+use crate::spaces::{SharedSpace};
+use crate::view::{TabView};
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
 use crate::command::args::{Arg, ArgKind};
@@ -1168,7 +1170,7 @@ mod tests {
     use std::sync::Mutex;
 
     /// Line `n`, at place `i` of `shown`, read as a Focus Tab's row reads it.
-    fn with_line<T>(cache: &Mutex<Cache>, sp: &crate::ws::SharedSpace, shown: &[usize], i: usize, n: usize, f: impl FnOnce(&crate::files::reading::ParsedRow, &str) -> T) -> T {
+    fn with_line<T>(cache: &Mutex<Cache>, sp: &crate::spaces::SharedSpace, shown: &[usize], i: usize, n: usize, f: impl FnOnce(&crate::files::reading::ParsedRow, &str) -> T) -> T {
         with_row_near(cache, sp, n, || block_of(shown, i), |r| {
             let r = r.expect("a line of the space");
             f(r, &r.raw)

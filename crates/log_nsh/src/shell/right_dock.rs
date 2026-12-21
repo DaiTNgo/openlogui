@@ -1,5 +1,6 @@
 //! The right dock: full height beside the center and the status bar, one panel at a time (Filter / Highlights / Columns).
 
+use crate::view::{Cols, ViewCol};
 use nsh_base::{accordion, accordion_header, accordion_item, accordion_panel, accordion_trigger, theme};
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;

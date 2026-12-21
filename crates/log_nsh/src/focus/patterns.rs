@@ -11,6 +11,7 @@
 //! so the Main View keeps every line), or with the Focus switch the lines the
 //! Filter and Search pass.
 
+use crate::spaces::{SharedSpace};
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use nsh_base::{collapsible, theme};

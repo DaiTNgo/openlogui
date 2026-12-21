@@ -5,6 +5,7 @@
 //! verb is Follow: the files open in a new Live Log Space, or in one already
 //! open ("Follow other files…" opens the picker on `prod-2:` into its space).
 
+use crate::spaces::{is_quiet, quietly};
 use nsh_icon_lucide::Lucide;
 use log_core::device::{self, Device, FileEntry, Follow};
 use crate::devices::Conn;
@@ -350,7 +351,7 @@ pub fn reopen_glob(w: Ws, id: u64, device: String, dir: String, pattern: String,
     let pat = format!("{dir}{pattern}");
     // Opened again without showing (an Agent Tab, a tab on Watch at start):
     // its files do not show it when they come either.
-    let quiet = crate::ws::is_quiet();
+    let quiet = crate::spaces::is_quiet();
     w.root.run(|| {
         spawn(async move {
             let (d2, dir2) = (d.clone(), dir.clone());
@@ -368,7 +369,7 @@ pub fn reopen_glob(w: Ws, id: u64, device: String, dir: String, pattern: String,
                         w.say(format!("No file of {pat} on {device} now"));
                     }
                     if quiet {
-                        crate::ws::quietly(|| super::follow_with(w, &device, new, Some(id), None, false));
+                        crate::spaces::quietly(|| super::follow_with(w, &device, new, Some(id), None, false));
                     } else {
                         super::follow_with(w, &device, new, Some(id), None, false);
                     }
@@ -512,7 +513,7 @@ fn scan_glob(w: Ws, id: u64, device: String, pat: String, again: Option<(u64, u6
                         if super::reads_now(w, id) == Some(super::Reason::Shown) {
                             super::follow_with(w, &d.name, what, Some(id), None, false);
                         } else {
-                            crate::ws::quietly(|| super::follow_with(w, &d.name, what, Some(id), None, false));
+                            crate::spaces::quietly(|| super::follow_with(w, &d.name, what, Some(id), None, false));
                         }
                         super::edit::keep_glob_files(w, id, &d.name, &pat);
                         w.say(format!("{} of {pat} joined", plural(n, "new file")));

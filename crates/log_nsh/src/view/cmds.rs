@@ -17,13 +17,15 @@
 //! in the palette's order; those that mean nothing without `args` are left out of the palette's
 //! list (`palette: false`).
 
+use crate::spaces::{SharedSpace};
+use crate::view::{Cols, TabView};
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::{Ctx, NO_LOG};
 use crate::filter::compute::{ColInfo, RULE_COLOR_NAMES, rule_colors};
 use crate::focus::tabs::FTab;
 use crate::marks::SWATCH_NAMES;
 use crate::command::Command;
-use crate::ws::{Cols, SharedSpace, TabView};
+
 use log_core::filter::ValueState;
 use serde_json::{Value, json};
 

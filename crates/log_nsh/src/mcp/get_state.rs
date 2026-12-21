@@ -5,6 +5,7 @@
 //! untracked on the UI thread; changes nothing. No Sign-in Prompt answer,
 //! password, token, key file or Server id is ever in it.
 
+use crate::view::{Cols, TabView};
 use crate::mcp::agent_groups::group_color;
 use crate::highlight::SpaceHighlightsExt as _;
 use log_core::hl_template::{AUTO_DETECT_KEY, FormatKey};
@@ -12,7 +13,7 @@ use log_core::hl_template_store as templates;
 use crate::mcp::target::{Who, enter, resolve, tab_id};
 use log_core::prefs::{self, Kind as PrefKind, MCP_CONTROL, MCP_DEVICES, MCP_SERVER};
 use crate::spaces::entry::SpaceKind;
-use crate::ws::{Cols, GroupId, LeftPanel, Page, Panel, TabView, ViewId, Ws};
+use crate::ws::{GroupId, LeftPanel, Page, Panel, ViewId, Ws};
 use log_core::filter::FilterPass;
 use log_core::scope::Scope;
 use serde_json::{Value, json};
@@ -162,7 +163,7 @@ fn state_of(w: Ws, a: GetState, include: &[String]) -> Result<Value, String> {
         .filter(|(_, t)| t.is_user())
         .map(|(i, t)| json!({ "space": t.space, "file": file_name(t.space, t.part), "pinned": t.pinned, "shown": shown_i == Some(i), "watch": t.watch }))
         .collect();
-    let groups: Vec<Value> = w.groups.list.with_untracked(|v| {
+    let groups: Vec<Value> = w.groups.list().with_untracked(|v| {
         v.iter()
             .map(|g| {
                 let gtabs: Vec<Value> = all_tabs

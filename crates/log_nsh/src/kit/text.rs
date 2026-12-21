@@ -125,5 +125,5 @@ pub(crate) fn stroke_of(s: &log_core::keymap::Shortcut) -> String {
 /// `mod+alt+b` -> `⌥⌘B` on macOS, `Ctrl+Alt+B` on Windows and Linux, as the
 /// running platform writes it (one label path: `kit::shortcut_label`).
 pub fn key_label(stroke: &str) -> String {
-    shortcut_label(stroke, crate::files::paths::Platform::current())
+    shortcut_label(stroke, log_core::files::picker::Platform::current())
 }

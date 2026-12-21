@@ -1,7 +1,7 @@
 //! Bookmarks as Markdown and PNG exports, off the UI thread.
 
+use crate::spaces::{SharedSpace};
 use crate::files::reading::clock;
-use crate::ws::SharedSpace;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use super::{Bookmark};

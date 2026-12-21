@@ -1,5 +1,6 @@
 //! The Time band above the Inspector's text: one row per line the current line is measured from.
 
+use crate::spaces::{Build};
 use nsh_base::theme;
 use crate::kit::*;
 use crate::bottom::FpTab;

@@ -1,5 +1,6 @@
 //! Which Log Space shows: activate, tabs, the loaded Log Spaces, pages.
 
+use crate::spaces::{SharedSpace};
 use nsh_icon_lucide::Lucide;
 use crate::files::reading::{GoTo, Stats, parse_go_to};
 use crate::files::paths::{self as picker, Entry, Recent};

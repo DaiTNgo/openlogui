@@ -1,5 +1,6 @@
 //! Life of a Live Log Space: keeping its sources, reopening, stopping, letting go, sleeping and waking.
 
+use crate::spaces::{is_quiet};
 use super::*;
 
 /// A Live Log Space no tab reads now: Follow into it follows again under its id.
@@ -234,7 +235,7 @@ pub(super) fn wake_space(w: Ws, id: u64) -> bool {
     log::info!("Live Log Space {id} woke: its lines shown from its Remote Caches, reading on");
     start(w);
     tick_space(w, id, true);
-    if let Some(sp) = w.loaded_space_untracked(id).filter(|_| !crate::ws::is_quiet()) {
+    if let Some(sp) = w.loaded_space_untracked(id).filter(|_| !crate::spaces::is_quiet()) {
         w.activate(Some(sp));
     }
     true

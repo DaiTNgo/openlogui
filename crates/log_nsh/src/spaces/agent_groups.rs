@@ -46,21 +46,21 @@ pub struct AgentGroup {
 /// The Agent Groups of the window, in the order they were opened.
 #[derive(Clone, Copy)]
 pub struct Groups {
-    pub(crate) list: Signal<Vec<AgentGroup>>,
+    pub(in crate::spaces) list: Signal<Vec<AgentGroup>>,
     /// The key the next group gets: never one used before in the session.
     next: Signal<u32>,
     /// What an agent's Command said last (`Ctx::note`): a count, its View
     /// and the text. An MCP call waiting for work that ends later (Next
     /// Error on a big log) answers with it when the work found nothing.
-    pub(crate) said: Signal<(u64, ViewId, String)>,
+    pub(in crate::spaces) said: Signal<(u64, ViewId, String)>,
     /// The Agent Tabs an MCP call runs on now, once per call (a tab two
     /// calls run on is here twice): their Log Spaces read until the calls
     /// end (`live::Reason::Call`, `live::call`). Not tracked.
-    pub(crate) called: Signal<Vec<ViewId>>,
+    pub(in crate::spaces) called: Signal<Vec<ViewId>>,
     /// Goes up when the Highlight Template library changed
     /// ([`Ws::agent_templates_changed`]): the Agent Tabs that follow a
     /// Template work their rules in force out again ([`TabView::rules_in_force`]).
-    pub(crate) templates: Signal<u64>,
+    pub(in crate::spaces) templates: Signal<u64>,
 }
 
 impl Groups {
@@ -91,6 +91,16 @@ impl Groups {
 
     pub fn templates(self) -> ReadSignal<u64> {
         self.templates.read_only()
+    }
+
+    /// The Highlight Template library changed: the Agent Tabs that follow a Template work their rules out again.
+    pub fn templates_changed(self) {
+        self.templates.update(|n| *n += 1);
+    }
+
+    /// What an agent's Command said last: a count, its View and the text.
+    pub fn said(self) -> ReadSignal<(u64, ViewId, String)> {
+        self.said.read_only()
     }
 }
 

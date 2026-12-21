@@ -12,6 +12,7 @@
 //! Save / Discard / Cancel in a bar over the editor. On the right: templates
 //! to start from and the Format Tokens.
 
+use crate::spaces::{CONTENTS_LABELS, RULER_BUCKETS, SharedSpace};
 use nsh_icon_lucide::Lucide;
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::Ctx;

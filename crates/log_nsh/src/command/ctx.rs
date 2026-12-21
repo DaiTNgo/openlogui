@@ -14,7 +14,7 @@
 //! ([`Ctx::show_line`]), never the window's list, and says nothing on the
 //! status bar ([`Ctx::note`] gives the text back instead).
 
-use crate::ws::{TabView, ViewId, Ws, acting};
+use crate::ws::{ViewId, Ws, acting};
 use serde_json::{Value, json};
 
 /// Why a Command acting on a log has none.
@@ -61,15 +61,6 @@ impl Ctx {
     /// fields are then this View's).
     pub fn on_screen(&self) -> bool {
         self.w.shown.get_untracked() == self.view
-    }
-
-    /// Its View now. `Err` when it is the user's while an Agent Tab shows,
-    /// or an Agent Tab closed since.
-    pub fn tab_view(&self) -> Result<TabView, String> {
-        if self.view.is_user() && !self.on_screen() {
-            return Err(USER_HIDDEN.into());
-        }
-        self.w.view(self.view).ok_or_else(|| format!("there is no Agent Tab with view {} now (it was closed)", self.view.0))
     }
 
     /// The window, for what only the View on screen has (the list's

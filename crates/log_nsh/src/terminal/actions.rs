@@ -1,11 +1,12 @@
 //! Running a line: asks, steps, the shell, what a command caused, built-ins.
 
+use crate::spaces::{SharedSpace};
 use crate::commands::engine::{Sink, Step, arg_names, needs_value, run_steps, spec_on, steps_on};
 use crate::commands::model::{TermCmd, builtins};
 use log_core::device::Device;
 use crate::kit::*;
 use crate::kit::key_label;
-use crate::ws::{SharedSpace, Ws};
+use crate::ws::{Ws};
 use crate::commands::model::{load, project_file, set_files, stamp, user_file, Loaded};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

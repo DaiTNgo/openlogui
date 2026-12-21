@@ -128,7 +128,7 @@ fn rows_now(w: Ws) -> Vec<Row> {
 /// Opens the list on the font in use.
 pub fn open(w: Ws) {
     let f = w.set.font;
-    w.palette.close();
+    crate::palette::close(w);
     f.q.set(String::new());
     f.sel.set(0);
     f.open.set(true);

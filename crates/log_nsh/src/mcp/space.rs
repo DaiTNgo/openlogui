@@ -1,6 +1,7 @@
 //! The Log Space a tool reads (design, decision 6; task 3.3).
 
-use crate::ws::{SharedSpace, Ws};
+use crate::spaces::{SharedSpace};
+use crate::ws::{Ws};
 
 /// The Log Space `space` (its id, from `get_state`) as read, or, with none,
 /// what the log tab shows (a Log Space, or one of its files alone). Run on

@@ -15,6 +15,7 @@
 //! View, "Paste View Settings…") does, and what it reads is data: the sheet
 //! always comes first.
 
+use crate::view::{Cols, ViewCol};
 use nsh_icon_lucide::Lucide;
 use crate::kit::colors;
 use nsh_base::theme;
@@ -389,8 +390,8 @@ pub(crate) fn apply(w: Ws, snap: &Snap, plan: &Plan, agent: bool) -> Applied {
     let looks_step = looks_changed.then(|| crate::view::Undo::Applied { at: snap.at, before: Box::new(before) }.into());
     match (scope_step, looks_step) {
         // Paste never saves a Saved Scope itself: the toast offers it.
-        (Some((b, _)), None) => w.did_and(text, crate::filter::Undo::Scope { id, before: b }, ToastAction::SaveScope),
-        (Some((b, _)), Some(l)) => w.did_and(text, Undo::Group(vec![crate::filter::Undo::Scope { id, before: b }.into(), l]), ToastAction::SaveScope),
+        (Some((b, _)), None) => w.did_and(text, crate::filter::Undo::Scope { id, before: b }, save_scope_action()),
+        (Some((b, _)), Some(l)) => w.did_and(text, Undo::Group(vec![crate::filter::Undo::Scope { id, before: b }.into(), l]), save_scope_action()),
         (None, Some(l)) => w.did(text, l),
         (None, None) => {}
     }
@@ -719,4 +720,17 @@ fn mode_bar(w: Ws, t: Tick) -> View {
         items.push(seg(Mode::Add, "Add"));
     }
     segments("Paste mode", SegSize::Small, items)
+}
+
+/// The toast's "Save as Saved Scope…" after View Settings with a Scope were
+/// pasted: the Scope panel, with its name field open.
+fn save_scope_action() -> ToastAction {
+    ToastAction::Call {
+        label: "Save as Saved Scope…",
+        arg: String::new(),
+        run: |w, _| {
+            w.show_panel(Panel::Scope);
+            name_scope(w, Some(None));
+        },
+    }
 }

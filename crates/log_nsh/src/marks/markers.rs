@@ -451,7 +451,7 @@ pub(crate) fn painted(line: &str, size: f32, paint: &[(std::ops::Range<usize>, u
 
 #[cfg(test)]
 mod tests {
-    use crate::ws::SharedSpace;
+    use crate::spaces::SharedSpace;
     use log_core::filter::ValueState;
     use log_core::marker::TextMarker;
     use std::sync::Arc;

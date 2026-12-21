@@ -64,12 +64,6 @@ pub struct Palette {
 }
 
 impl Palette {
-    /// Closing forgets what was typed.
-    pub fn close(self) {
-        self.open.set(false);
-        self.q.set(String::new());
-    }
-
     pub fn commands(self) -> ReadSignal<Vec<Command>> {
         self.commands.read_only()
     }

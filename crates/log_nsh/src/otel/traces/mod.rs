@@ -1059,7 +1059,7 @@ pub fn edit_reader(w: Ws) {
 /// "Choose a Reader Plugin…" when a Log Format reads it.
 pub fn say_no_telemetry(w: Ws) {
     match reading_format(w) {
-        Some(name) => w.say_with(no_telemetry_text(Some(&name)), ToastAction::ChooseReader { format: name }),
+        Some(name) => w.say_with(no_telemetry_text(Some(&name)), ToastAction::Call { label: CHOOSE_READER, arg: name, run: |w, format| crate::formats::plugins_page::edit_reader(w, format) }),
         None => w.say(no_telemetry_text(None)),
     }
 }
