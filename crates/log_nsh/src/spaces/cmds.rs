@@ -132,7 +132,7 @@ pub(crate) fn rename(cx: &Ctx) -> Result<Value, String> {
             return Err(format!("{} is not open: its files' names change while a tab reads it", e.name));
         }
     }
-    cx.w.rename(t, new.to_string());
+    crate::live::space_ops::rename(cx.w, t, new.to_string());
     Ok(json!({ "space": e.id, "name": new }))
 }
 

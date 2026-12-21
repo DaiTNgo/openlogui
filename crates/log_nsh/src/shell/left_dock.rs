@@ -433,7 +433,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                         sb.file_over.set(None);
                         let Some(&FileDrag { space, file }) = ev.value.downcast_ref::<FileDrag>() else { return };
                         if space == id {
-                            w.move_file(id, file, i);
+                            crate::live::space_ops::move_file(w, id, file, i);
                         }
                     })
                     .child(when(
