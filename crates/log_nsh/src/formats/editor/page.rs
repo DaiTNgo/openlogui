@@ -39,7 +39,7 @@ fn preview_files(w: Ws, d: &Draft) -> Vec<(String, std::path::PathBuf)> {
     let lib = formats::library();
     let globs = formats::globs_of(&d.globs);
     let shown = w.file.with(|f| f.as_ref().map(|f| f.id));
-    let mut spaces = w.loaded();
+    let mut spaces = crate::spaces::show::loaded(w);
     spaces.sort_by_key(|s| Some(s.id) != shown);
     let mut out = Vec::new();
     for s in &spaces {
@@ -295,12 +295,12 @@ fn origin_note(w: Ws, page: String) -> View {
         };
         let (text, action) = match origin_of(w, &page) {
             Some(Origin::Space(id)) if merged_space(w, id).is_some() => {
-                let name = w.name_of(id).unwrap_or_default();
+                let name = crate::spaces::show::name_of(w, id).unwrap_or_default();
                 (format!("{name} reads all its files with this Log Format."), link("Use another…".into(), "format-use-another", Box::new(move || choose_space_format(w, id))))
             }
             // While a file is Shown Alone: it is this file that reads with the format (ADR-0029).
             Some(Origin::File(id, i)) if merged_space(w, id).is_some() => {
-                let space = w.name_of(id).unwrap_or_default();
+                let space = crate::spaces::show::name_of(w, id).unwrap_or_default();
                 let file = file_refs(w, id).into_iter().nth(i).map(|f| f.name).unwrap_or_default();
                 (format!("{file} reads alone with this Log Format in {space}."), link("Use another…".into(), "format-use-another", Box::new(move || choose_source_format(w, id, i))))
             }
@@ -344,7 +344,7 @@ fn main(w: Ws, page: String, get: impl Fn() -> Draft + Clone + 'static) -> View 
     let users_now = computed(move || {
         let d = g6();
         w.fmt.lib.get();
-        let spaces = w.loaded();
+        let spaces = crate::spaces::show::loaded(w);
         if d.id.is_empty() { Vec::new() } else { users(&spaces, &d.id) }
     });
     view()

@@ -268,14 +268,14 @@ pub fn export_bookmarks(w: Ws) {
     if untracked(|| bookmarks(w)).is_empty() {
         return w.say("No bookmarks to export".into());
     }
-    let name = format!("{}-bookmarks", w.space_name());
+    let name = format!("{}-bookmarks", crate::spaces::show::space_name(w));
     w.root.run(|| {
         spawn(async move {
             let dialog = nsh_core::file_dialog::SaveDialog::new().file_name(name).title("Export the bookmarks");
             if let Ok(Some(path)) = pick_save_path(dialog).await {
                 let Some(sp) = w.file.get_untracked() else { return };
                 let list = untracked(|| bookmarks(w));
-                let title = w.space_name();
+                let title = crate::spaces::show::space_name(w);
                 let names = export_names(&path);
                 // The pictures: laid out here (the text measurer and the Markers are
                 // the UI thread's), drawn by the engine, written with the Markdown

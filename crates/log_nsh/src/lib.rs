@@ -197,7 +197,7 @@ pub fn App() -> impl IntoElement {
     // The file from the command line opens as a new Log Space, after the kept
     // ones; a Static Log Space of just that file opens instead, if there is one.
     if let Some(path) = open_path() {
-        w.open_new_space(vec![path], None, Vec::new());
+        crate::spaces::open::open_new_space(w, vec![path], None, Vec::new());
     }
 
     // Files the system opens the app with (Finder, Open With, a drop on the
@@ -311,7 +311,7 @@ pub fn App() -> impl IntoElement {
             .child(live::logcat_overlay(w))
             .child(live::ui::sign_in_overlay(w))
             // Files or folders dropped anywhere on the window open as a new Log Space.
-            .on_file_drop(move |e: &nsh_core::element::FileDropEvent| w.drop_files(e))
+            .on_file_drop(move |e: &nsh_core::element::FileDropEvent| crate::spaces::actions::drop_files(w, e))
     };
     // A new Theme builds the window again (nsh reads a color when it builds an
     // element); the Command Palette and the theme list stay, so their field
@@ -358,7 +358,7 @@ fn install_open_files(w: Ws) {
                 paths.retain(|p| *p != first);
             }
             if !paths.is_empty() {
-                w.open_paths(paths);
+                crate::spaces::actions::open_paths(w, paths);
             }
         }
     }));
@@ -376,7 +376,7 @@ fn install_open_files(w: Ws) {
                 })
                 .collect::<Vec<_>>();
             if !paths.is_empty() {
-                w.open_paths(paths);
+                crate::spaces::actions::open_paths(w, paths);
             }
         }
     }));

@@ -27,166 +27,163 @@ pub struct Item {
     pub run: Box<dyn Fn()>,
 }
 
-impl Ws {
-    /// The Log Space `id` as read now (None: no tab reads it).
-    fn space_of(self, id: u64) -> Option<SharedSpace> {
-        self.loaded_space(id)
-    }
+/// The Log Space `id` as read now (None: no tab reads it).
+fn space_of(w: Ws, id: u64) -> Option<SharedSpace> {
+    crate::spaces::show::loaded_space(w, id)
+}
 
-    /// Shows file `i` of the space `id` alone (ADR-0029). Read with the Log
-    /// Format the Log Space reads with, it is the space's own copy of it, at
-    /// once. Read with another (its Source File's Log Format, else its own),
-    /// it is read again off the UI thread, the status line saying so (rule
-    /// 42): the view stays as it is (readable, scrolling) until the first
-    /// rows are there, then it switches to the file and the rows come in as
-    /// they are read, scroll kept; the Log Space keeps them for next time.
-    pub fn show_file(self, id: u64, i: usize) {
-        self.note_tab_shown();
-        let Some(sp) = self.space_of(id) else { return };
-        if sp.space.files.len() < 2 {
-            self.activate(Some(sp));
-            return;
-        }
-        let space = sp.space.clone();
-        let reading = space.alone_needs_read(i).then(|| {
-            let format = space.alone_reading(i).map_or_else(|| "Auto-detect".to_string(), |f| f.name.clone());
-            format!("Reading {} as {format}…", space.files[i].name)
+/// Shows file `i` of the space `id` alone (ADR-0029). Read with the Log
+/// Format the Log Space reads with, it is the space's own copy of it, at
+/// once. Read with another (its Source File's Log Format, else its own),
+/// it is read again off the UI thread, the status line saying so (rule
+/// 42): the view stays as it is (readable, scrolling) until the first
+/// rows are there, then it switches to the file and the rows come in as
+/// they are read, scroll kept; the Log Space keeps them for next time.
+pub fn show_file(w: Ws, id: u64, i: usize) {
+    crate::spaces::show::note_tab_shown(w);
+    let Some(sp) = space_of(w, id) else { return };
+    if sp.space.files.len() < 2 {
+        crate::spaces::show::activate(w, Some(sp));
+        return;
+    }
+    let space = sp.space.clone();
+    let reading = space.alone_needs_read(i).then(|| {
+        let format = space.alone_reading(i).map_or_else(|| "Auto-detect".to_string(), |f| f.name.clone());
+        format!("Reading {} as {format}…", space.files[i].name)
+    });
+    if let Some(line) = &reading {
+        w.status.set(line.clone());
+    }
+    // The file's space as it is read, step by step, ending with the whole
+    // one; the channel closes when the reading ends.
+    let (tx, rx) = async_channel::unbounded::<std::sync::Arc<crate::spaces::timeline::Space>>();
+    w.root.run(|| {
+        spawn(async move {
+            let _ = blocking(move || {
+                let made = space.alone_stepwise(i, &mut |s| {
+                    let _ = tx.send_blocking(s);
+                });
+                if let Some(whole) = made {
+                    let _ = tx.send_blocking(whole);
+                }
+            })
+            .await;
         });
-        if let Some(line) = &reading {
-            self.status.set(line.clone());
-        }
-        // The file's space as it is read, step by step, ending with the whole
-        // one; the channel closes when the reading ends.
-        let (tx, rx) = async_channel::unbounded::<std::sync::Arc<crate::spaces::timeline::Space>>();
-        self.root.run(|| {
-            spawn(async move {
-                let _ = blocking(move || {
-                    let made = space.alone_stepwise(i, &mut |s| {
-                        let _ = tx.send_blocking(s);
-                    });
-                    if let Some(whole) = made {
-                        let _ = tx.send_blocking(whole);
-                    }
-                })
-                .await;
-            });
-            spawn(async move {
-                let mut up = false;
-                while let Ok(alone) = rx.recv().await {
-                    // Only if the space is still open as it was.
-                    if !self.space_of(id).is_some_and(|now| std::sync::Arc::ptr_eq(&now.space, &sp.space)) {
-                        continue;
-                    }
-                    let shown = SharedSpace { id, space: alone, part: Some(i) };
-                    if !up {
-                        self.activate(Some(shown));
-                        up = true;
-                    } else if self.file.get_untracked().is_some_and(|f| f.id == id && f.part == Some(i)) {
-                        // The file is up: its rows grow, the view stays where it is.
-                        self.stats.set(Some(shown.space.stats.clone()));
-                        self.file.set(Some(shown));
-                    }
+        spawn(async move {
+            let mut up = false;
+            while let Ok(alone) = rx.recv().await {
+                // Only if the space is still open as it was.
+                if !space_of(w, id).is_some_and(|now| std::sync::Arc::ptr_eq(&now.space, &sp.space)) {
+                    continue;
                 }
-                // The line is ours to take away only while it is still the one up.
-                if reading.is_some_and(|line| self.status.get_untracked() == line) {
-                    self.status.set(String::new());
-                }
-            });
-        });
-    }
-
-    /// Opens files and folders (every file in a folder, not its folders), as
-    /// one new Log Space (or the Static Log Space of exactly these files).
-    pub fn open_paths(self, paths: Vec<PathBuf>) {
-        let mut files = Vec::new();
-        for p in paths {
-            if p.is_dir() {
-                files.extend(folder_files(&p));
-            } else if p.is_file() {
-                files.push(p);
-            }
-        }
-        if files.is_empty() {
-            self.say("Nothing to open: no files there".to_string());
-            return;
-        }
-        self.open_new_space(files, None, Vec::new());
-    }
-
-    /// Files dropped anywhere on the window open as one new Log Space.
-    pub fn drop_files(self, e: &FileDropEvent) {
-        let paths = e.uris.iter().filter_map(|u| file_path(u)).collect::<Vec<_>>();
-        self.open_paths(paths);
-    }
-
-    /// Open Folder…: the system's dialog for a folder; every file in it opens.
-    pub fn open_folder(self) {
-        self.close_picker();
-        self.root.run(|| spawn(async move {
-            let dialog = nsh_core::file_dialog::OpenDialog::folders().title("Open a folder of logs").button_label("Open");
-            if let Ok(Some(paths)) = nsh_core::element::pick_paths(dialog).await {
-                self.open_paths(paths);
-            }
-        }));
-    }
-
-    /// Locate…: the system's open dialog for file `i` (called `name`) of the
-    /// Log Space `id`, which was not found; the file picked takes its place.
-    pub fn locate_file(self, id: u64, i: usize, name: String) {
-        self.root.run(|| spawn(async move {
-            let dialog = nsh_core::file_dialog::OpenDialog::files().title(format!("Locate {name}")).button_label("Locate");
-            if let Ok(Some(paths)) = nsh_core::element::pick_paths(dialog).await {
-                if let Some(path) = paths.into_iter().next() {
-                    self.locate(id, i, path);
+                let shown = SharedSpace { id, space: alone, part: Some(i) };
+                if !up {
+                    crate::spaces::show::activate(w, Some(shown));
+                    up = true;
+                } else if w.file.get_untracked().is_some_and(|f| f.id == id && f.part == Some(i)) {
+                    // The file is up: its rows grow, the view stays where it is.
+                    w.stats.set(Some(shown.space.stats.clone()));
+                    w.file.set(Some(shown));
                 }
             }
-        }));
-    }
-
-    /// File `i` of the Log Space `id` is read from `path` from now on: the
-    /// space is read again, the file keeping its place and name.
-    pub fn locate(self, id: u64, i: usize, path: PathBuf) {
-        let mut entry = None;
-        self.spaces.update(|v| {
-            if let Some(e) = v.iter_mut().find(|e| e.id == id) {
-                if e.locate(i, &path) {
-                    entry = Some(e.clone());
-                }
+            // The line is ours to take away only while it is still the one up.
+            if reading.is_some_and(|line| w.status.get_untracked() == line) {
+                w.status.set(String::new());
             }
         });
-        let Some(e) = entry else { return };
-        let name = e.names.get(i).cloned().unwrap_or_default();
-        let recent = e.sources.iter().filter_map(|s| s.local_path()).collect();
-        let format = e.format.clone();
-        let file_formats = e.file_formats.clone();
-        self.load_with_formats(Some(id), e.name.clone(), recent, None, None, format, file_formats, move || e.open_files());
-        self.say(format!("Located {name} at {}", path.display()));
-    }
+    });
+}
 
-    /// Takes file `i` out of the space `id` (the file stays where it is); the space reads the rest again.
-    pub fn remove_file(self, id: u64, i: usize) {
-        let Some(sp) = self.space_of(id) else { return };
-        let (mut paths, mut names): (Vec<PathBuf>, Vec<String>) = sp.space.files.iter().map(|f| (f.path.clone(), f.name.clone())).unzip();
-        if i >= paths.len() || paths.len() < 2 {
-            return;
+/// Opens files and folders (every file in a folder, not its folders), as
+/// one new Log Space (or the Static Log Space of exactly these files).
+pub fn open_paths(w: Ws, paths: Vec<PathBuf>) {
+    let mut files = Vec::new();
+    for p in paths {
+        if p.is_dir() {
+            files.extend(folder_files(&p));
+        } else if p.is_file() {
+            files.push(p);
         }
-        let path = paths.remove(i);
-        let gone = names.remove(i);
-        crate::shell::close::file_removed(self, id, i);
-        // From the space as it is when the read starts, by name (another open may have added files).
-        let gone_name = gone.clone();
-        self.load_planned(
-            id,
-            false,
-            std::rc::Rc::new(move |e: &crate::spaces::entry::SpaceEntry| {
-                let mut e = e.clone();
-                let j = e.names.iter().position(|n| *n == gone_name).or_else(|| e.sources.iter().position(|s| s.local_path().as_ref() == Some(&path)))?;
-                e.drop_file(j);
-                (!e.sources.is_empty()).then_some(e)
-            }),
-        );
-        self.say(format!("Removed {gone} from {} — the file is unchanged", sp.space.name));
     }
+    if files.is_empty() {
+        w.say("Nothing to open: no files there".to_string());
+        return;
+    }
+    crate::spaces::open::open_new_space(w, files, None, Vec::new());
+}
+
+/// Files dropped anywhere on the window open as one new Log Space.
+pub fn drop_files(w: Ws, e: &FileDropEvent) {
+    let paths = e.uris.iter().filter_map(|u| file_path(u)).collect::<Vec<_>>();
+    open_paths(w, paths);
+}
+
+/// Open Folder…: the system's dialog for a folder; every file in it opens.
+pub fn open_folder(w: Ws) {
+    w.close_picker();
+    w.root.run(|| spawn(async move {
+        let dialog = nsh_core::file_dialog::OpenDialog::folders().title("Open a folder of logs").button_label("Open");
+        if let Ok(Some(paths)) = nsh_core::element::pick_paths(dialog).await {
+            open_paths(w, paths);
+        }
+    }));
+}
+
+/// Locate…: the system's open dialog for file `i` (called `name`) of the
+/// Log Space `id`, which was not found; the file picked takes its place.
+pub fn locate_file(w: Ws, id: u64, i: usize, name: String) {
+    w.root.run(|| spawn(async move {
+        let dialog = nsh_core::file_dialog::OpenDialog::files().title(format!("Locate {name}")).button_label("Locate");
+        if let Ok(Some(paths)) = nsh_core::element::pick_paths(dialog).await {
+            if let Some(path) = paths.into_iter().next() {
+                locate(w, id, i, path);
+            }
+        }
+    }));
+}
+
+/// File `i` of the Log Space `id` is read from `path` from now on: the
+/// space is read again, the file keeping its place and name.
+pub fn locate(w: Ws, id: u64, i: usize, path: PathBuf) {
+    let mut entry = None;
+    w.spaces.update(|v| {
+        if let Some(e) = v.iter_mut().find(|e| e.id == id) {
+            if e.locate(i, &path) {
+                entry = Some(e.clone());
+            }
+        }
+    });
+    let Some(e) = entry else { return };
+    let name = e.names.get(i).cloned().unwrap_or_default();
+    let recent = e.sources.iter().filter_map(|s| s.local_path()).collect();
+    let format = e.format.clone();
+    let file_formats = e.file_formats.clone();
+    crate::spaces::open::load_with_formats(w, Some(id), e.name.clone(), recent, None, None, format, file_formats, move || e.open_files());
+    w.say(format!("Located {name} at {}", path.display()));
+}
+
+/// Takes file `i` out of the space `id` (the file stays where it is); the space reads the rest again.
+pub fn remove_file(w: Ws, id: u64, i: usize) {
+    let Some(sp) = space_of(w, id) else { return };
+    let (mut paths, mut names): (Vec<PathBuf>, Vec<String>) = sp.space.files.iter().map(|f| (f.path.clone(), f.name.clone())).unzip();
+    if i >= paths.len() || paths.len() < 2 {
+        return;
+    }
+    let path = paths.remove(i);
+    let gone = names.remove(i);
+    crate::shell::close::file_removed(w, id, i);
+    // From the space as it is when the read starts, by name (another open may have added files).
+    let gone_name = gone.clone();
+    crate::spaces::open::load_planned(w, id,
+        false,
+        std::rc::Rc::new(move |e: &crate::spaces::entry::SpaceEntry| {
+            let mut e = e.clone();
+            let j = e.names.iter().position(|n| *n == gone_name).or_else(|| e.sources.iter().position(|s| s.local_path().as_ref() == Some(&path)))?;
+            e.drop_file(j);
+            (!e.sources.is_empty()).then_some(e)
+        }),
+    );
+    w.say(format!("Removed {gone} from {} — the file is unchanged", sp.space.name));
 }
 
 /// The regular files of `dir` (not its folders, not hidden ones, not a

@@ -86,7 +86,7 @@ impl Ws {
         };
         v.cols.set(c);
         if v.on_screen(self) {
-            let at = self.view_key();
+            let at = crate::spaces::show::view_key(self);
             self.did(format!("Hid {name}"), crate::view::Undo::Cols { at, cols: before, det });
         }
         Some(name)
@@ -141,7 +141,7 @@ impl Ws {
         c.show_all(merged);
         v.cols.set(c);
         if v.on_screen(self) {
-            let at = self.view_key();
+            let at = crate::spaces::show::view_key(self);
             self.did(format!("Showed {}", crate::kit::plural(n, "column")), crate::view::Undo::Cols { at, cols: before, det });
         }
         n
@@ -194,7 +194,7 @@ impl Ws {
     pub fn tab_view(self, i: usize) -> Option<TabView> {
         let t = self.tabs.with_untracked(|v| v.get(i).copied())?;
         if t.is_user() {
-            return (self.shown_tab() == Some(i)).then(|| self.user_view());
+            return (crate::spaces::show::shown_tab(self) == Some(i)).then(|| self.user_view());
         }
         self.view(t.view)
     }
@@ -247,7 +247,7 @@ impl Ws {
         if id.is_user() {
             return;
         }
-        self.note_tab_shown();
+        crate::spaces::show::note_tab_shown(self);
         let Some(v) = self.view(id) else { return };
         let now = self.shown.get_untracked();
         if now == id {
@@ -255,7 +255,7 @@ impl Ws {
             return;
         }
         if now.is_user() {
-            let key = self.view_key();
+            let key = crate::spaces::show::view_key(self);
             if let Some((sid, part)) = key {
                 let kept = ViewState::capture(self);
                 self.spaces.update(|s| {

@@ -78,7 +78,7 @@ fn keep(w: Ws, id: u64, f: impl FnOnce(&mut SpaceEntry)) {
 /// only keeps it, and the next opening reads it so.
 fn reread_static(w: Ws, id: u64, shown: bool, plan: Plan) {
     if shown {
-        w.load_planned(id, false, plan);
+        crate::spaces::open::load_planned(w, id, false, plan);
         return;
     }
     keep(w, id, |e| {
@@ -142,7 +142,7 @@ impl Ws {
     /// The names of the files of the Log Space `id`, by place: as read now,
     /// else as kept.
     fn file_names_of(self, id: u64) -> Vec<String> {
-        match self.loaded_space_untracked(id) {
+        match crate::spaces::show::loaded_space_untracked(self, id) {
             Some(sp) => sp.space.files.iter().map(|f| f.name.clone()).collect(),
             None => self.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| e.names.clone())).unwrap_or_default(),
         }
@@ -201,14 +201,14 @@ impl Ws {
             super::rebuild_now(self, id);
             return;
         }
-        if self.loaded_space(id).is_none() {
+        if crate::spaces::show::loaded_space(self, id).is_none() {
             return;
         }
         let recent = e.sources.iter().filter_map(|s| s.local_path()).collect();
         let format = e.format.clone();
         let file_formats = e.file_formats.clone();
         let name = e.name.clone();
-        self.load_with_formats(Some(id), name, recent, None, None, format, file_formats, move || e.open_files());
+        crate::spaces::open::load_with_formats(self, Some(id), name, recent, None, None, format, file_formats, move || e.open_files());
     }
 
     /// Renames a Log Space, or a file in it (its name in the sidebar and the
@@ -221,9 +221,9 @@ impl Ws {
         if matches!(t, Target::Space(_)) {
             super::terminal::named_by_hand(self, id);
         }
-        let Some(sp) = self.loaded_space(id) else {
+        let Some(sp) = crate::spaces::show::loaded_space(self, id) else {
             // Not read now: only its name changes.
-            if let (Target::Space(_), Some(old)) = (t, self.name_of(id)) {
+            if let (Target::Space(_), Some(old)) = (t, crate::spaces::show::name_of(self, id)) {
                 self.spaces.update(|v| {
                     if let Some(e) = v.iter_mut().find(|e| e.id == id) {
                         e.name = new.clone();
@@ -251,8 +251,7 @@ impl Ws {
         };
         // From the space as it is when the read starts (another open may have added files).
         let to = new.clone();
-        self.load_planned(
-            id,
+        crate::spaces::open::load_planned(self, id,
             false,
             std::rc::Rc::new(move |e: &crate::spaces::entry::SpaceEntry| {
                 let mut e = e.clone();

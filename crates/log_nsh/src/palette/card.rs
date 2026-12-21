@@ -123,7 +123,7 @@ fn field_bar(w: Ws) -> View {
     let scope = move || {
         SharedString::from(match w.page.get() {
             Some(pg) => format!("in {}", pg.label()),
-            None => format!("in {}", w.space_name()),
+            None => format!("in {}", crate::spaces::show::space_name(w)),
         })
     };
     view()

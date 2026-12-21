@@ -105,16 +105,15 @@ const LIVE_POLL: std::time::Duration = std::time::Duration::from_millis(100);
 /// The Log Space `id` as read: at once when it is, else read quietly first
 /// (no tab shows it). `then` runs on the UI thread.
 pub fn with_space(w: Ws, id: u64, then: impl FnOnce(Ws, Result<Arc<Space>, String>) + 'static) {
-    if let Some(sp) = w.loaded_space_untracked(id) {
+    if let Some(sp) = crate::spaces::show::loaded_space_untracked(w, id) {
         return then(w, Ok(sp.space));
     }
     let Some(kind) = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| e.kind)) else {
         return then(w, Err("That Log Space is not there any more".to_string()));
     };
-    let read = move |w: Ws| w.loaded_space_untracked(id).map(|s| s.space).ok_or_else(|| "The Log Space could not be read".to_string());
+    let read = move |w: Ws| crate::spaces::show::loaded_space_untracked(w, id).map(|s| s.space).ok_or_else(|| "The Log Space could not be read".to_string());
     match kind {
-        SpaceKind::Static => w.read_quietly(
-            Some(id),
+        SpaceKind::Static => crate::spaces::open::read_quietly(w, Some(id),
             Vec::new(),
             None,
             Box::new(move |w: Ws, r: Result<u64, String>| match r {
@@ -127,7 +126,7 @@ pub fn with_space(w: Ws, id: u64, then: impl FnOnce(Ws, Result<Arc<Space>, Strin
             w.root.run(|| {
                 spawn(async move {
                     let mut waited = std::time::Duration::ZERO;
-                    while w.loaded_space_untracked(id).is_none() && waited < LIVE_WAIT {
+                    while crate::spaces::show::loaded_space_untracked(w, id).is_none() && waited < LIVE_WAIT {
                         timer(LIVE_POLL).await;
                         waited += LIVE_POLL;
                     }
@@ -156,7 +155,7 @@ struct Input {
 
 /// The Filter and Time Range of Log Space `id` as they are now.
 pub fn filter_of(w: Ws, id: u64) -> (FilterState, String, String) {
-    let shown = w.shown.get_untracked().is_user() && w.view_key() == Some((id, None));
+    let shown = w.shown.get_untracked().is_user() && crate::spaces::show::view_key(w) == Some((id, None));
     if shown {
         return (w.fh.filter.get_untracked(), w.time_from.get_untracked(), w.time_to.get_untracked());
     }
@@ -352,11 +351,11 @@ pub fn open_line(w: Ws, id: u64) {
     w.root.run(|| {
         spawn(async move {
             let mut waited = std::time::Duration::ZERO;
-            while w.view_key() != Some((space, None)) && waited < LIVE_WAIT {
+            while crate::spaces::show::view_key(w) != Some((space, None)) && waited < LIVE_WAIT {
                 timer(LIVE_POLL).await;
                 waited += LIVE_POLL;
             }
-            if w.view_key() == Some((space, None)) {
+            if crate::spaces::show::view_key(w) == Some((space, None)) {
                 w.show_line(space_row);
             }
         });

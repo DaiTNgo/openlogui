@@ -27,7 +27,7 @@ impl Undo {
             Undo::Line(None) => w.selected.set(None),
             // Only in the view it was hidden in (another tab shows: nothing).
             Undo::Cols { at, cols, det } => {
-                if w.view_key() == at {
+                if crate::spaces::show::view_key(w) == at {
                     // Only what was switched: a width set since stays (⌘Z does not undo it).
                     let mut cols = cols;
                     cols.widths = w.cols.with_untracked(|c| c.widths.clone());

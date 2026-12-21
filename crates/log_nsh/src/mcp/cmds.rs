@@ -254,7 +254,7 @@ fn user_only(id: &str, args: &Value) -> Result<(), String> {
 /// After a call changed an Agent Tab: it shows while its group follows.
 fn touched(w: Ws, on: &On) {
     if let (false, Some(g)) = (on.user, on.group) {
-        w.root.run(|| w.agent_touched(g, on.view));
+        w.root.run(|| crate::spaces::agent_groups::agent_touched(w, g, on.view));
     }
 }
 

@@ -11,8 +11,8 @@ pub fn open_entry(w: Ws, id: u64, part: Option<usize>) {
     let Some(e) = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).cloned()) else { return };
     if let Some(space) = e.loaded.clone() {
         match part {
-            Some(i) => w.show_file(id, i),
-            None => w.activate(Some(SharedSpace { id, space, part: None })),
+            Some(i) => crate::spaces::actions::show_file(w, id, i),
+            None => crate::spaces::show::activate(w, Some(SharedSpace { id, space, part: None })),
         }
         return;
     }
@@ -20,8 +20,8 @@ pub fn open_entry(w: Ws, id: u64, part: Option<usize>) {
         SpaceKind::Live => {
             crate::live::reopen(w, id);
             // A File View shows its file again once the space reads (a Live Glob's files come later).
-            if let Some(i) = part.filter(|_| w.loaded_space_untracked(id).is_some()) {
-                w.show_file(id, i);
+            if let Some(i) = part.filter(|_| crate::spaces::show::loaded_space_untracked(w, id).is_some()) {
+                crate::spaces::actions::show_file(w, id, i);
             }
         }
         SpaceKind::Static => {
@@ -34,7 +34,7 @@ pub fn open_entry(w: Ws, id: u64, part: Option<usize>) {
             let recent = e.sources.iter().filter_map(|s| s.local_path()).collect();
             let format = e.format.clone();
             let file_formats = e.file_formats.clone();
-            w.load_with_formats(Some(id), e.name.clone(), recent, part, None, format, file_formats, move || e.open_files());
+            crate::spaces::open::load_with_formats(w, Some(id), e.name.clone(), recent, part, None, format, file_formats, move || e.open_files());
         }
     }
 }

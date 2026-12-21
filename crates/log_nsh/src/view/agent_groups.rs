@@ -82,12 +82,12 @@ impl Ws {
         let before = user_looks(self, at);
         put_user_looks(self, at, looks);
         // Show the user's tab: its kept view (just written) is put back.
-        if !(self.shown.get_untracked().is_user() && self.view_key() == Some(at)) {
+        if !(self.shown.get_untracked().is_user() && crate::spaces::show::view_key(self) == Some(at)) {
             crate::shell::open_entry::open_entry(self, t.space, t.part);
         } else {
             self.page.set(None);
         }
-        let name = self.name_of(t.space).unwrap_or_default();
+        let name = crate::spaces::show::name_of(self, t.space).unwrap_or_default();
         self.did(format!("Applied the Agent Tab's Filter, Search, columns and Highlights to your tab {name}"), crate::view::Undo::Applied { at, before: Box::new(before) });
     }
 }
@@ -95,7 +95,7 @@ impl Ws {
 /// Whether the user's view of `at` lives in the window's signals now (its
 /// tab shows), not in its Log Space's kept view.
 fn user_view_shows(w: Ws, at: (u64, Option<usize>)) -> bool {
-    w.shown.get_untracked().is_user() && w.view_key() == Some(at)
+    w.shown.get_untracked().is_user() && crate::spaces::show::view_key(w) == Some(at)
 }
 
 /// What the user's view of `at` (a Log Space, or a File View of it) holds now.
@@ -172,7 +172,7 @@ pub(crate) fn install_window_rules(w: Ws) {
         crate::kit::tokens::track();
         let _ = w.groups.templates().get();
         let _ = w.shown.get();
-        let _ = w.view_key_tracked();
+        let _ = crate::spaces::show::view_key_tracked(w);
         w.spaces.with(|_| ());
         untracked(|| sync_window_rules(w));
     });
@@ -244,7 +244,7 @@ impl Ws {
 
     /// The Log Space the user's tab is on, also while an Agent Tab covers it.
     pub fn user_space(self) -> Option<u64> {
-        let key = if self.shown.get_untracked().is_user() { self.view_key() } else { self.user_key() };
+        let key = if self.shown.get_untracked().is_user() { crate::spaces::show::view_key(self) } else { self.user_key() };
         key.map(|k| k.0)
     }
 

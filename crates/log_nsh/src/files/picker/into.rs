@@ -43,7 +43,7 @@ pub(crate) fn follow_paths(w: Ws, paths: Vec<PathBuf>, into: Option<u64>) {
     if paths.is_empty() {
         return;
     }
-    let name = into.is_none().then(|| numbered(&space_name(&paths), &w.names_taken()));
+    let name = into.is_none().then(|| numbered(&space_name(&paths), &crate::spaces::show::names_taken(w)));
     let label = name.clone().unwrap_or_else(|| space_name(&paths));
     crate::live::follow_local(w, paths.clone(), into, name, Vec::new());
     keep_recent(w, Recent { name: label, paths, verb: Verb::Follow, at: picker::now(), ..Default::default() });
@@ -59,7 +59,7 @@ pub(crate) fn browsed(w: Ws, paths: Vec<PathBuf>, follow: bool, into: Option<u64
         return;
     }
     if !follow {
-        w.open_new_space(paths, None, Vec::new());
+        crate::spaces::open::open_new_space(w, paths, None, Vec::new());
         return;
     }
     let files: Vec<PathBuf> = paths.into_iter().filter(|p| !is_archive_name(&p.to_string_lossy())).collect();

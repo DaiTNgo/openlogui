@@ -15,184 +15,182 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
-impl Ws {
-    /// Shows `sp` (None: nothing) in the log tab, in the user's tab of it.
-    /// The view of what showed is kept in its Log Space (or File View), and
-    /// the view `sp` kept is put back. `sp` gets a tab of the user's if its
-    /// Log Space has none (an Agent Tab on it does not count): the user's tab
-    /// of its Log Space now shows it. From an Agent Tab, the user's view was
-    /// kept when that tab showed (`show_view`): it is only put back.
-    pub fn activate(self, sp: Option<SharedSpace>) {
-        self.note_tab_shown();
-        let Ws { file, stats, shown_name, selected, list, .. } = self;
-        let scroll_to_top = batch(|| {
-            let from_agent = !self.shown.get_untracked().is_user();
-            if from_agent {
-                self.leave_view();
+/// Shows `sp` (None: nothing) in the log tab, in the user's tab of it.
+/// The view of what showed is kept in its Log Space (or File View), and
+/// the view `sp` kept is put back. `sp` gets a tab of the user's if its
+/// Log Space has none (an Agent Tab on it does not count): the user's tab
+/// of its Log Space now shows it. From an Agent Tab, the user's view was
+/// kept when that tab showed (`show_view`): it is only put back.
+pub fn activate(w: Ws, sp: Option<SharedSpace>) {
+    note_tab_shown(w);
+    let Ws { file, stats, shown_name, selected, list, .. } = w;
+    let scroll_to_top = batch(|| {
+        let from_agent = !w.shown.get_untracked().is_user();
+        if from_agent {
+            w.leave_view();
+        }
+        let leaving = if from_agent { None } else { view_key(w) };
+        let arriving = sp.as_ref().map(|s| (s.id, s.part));
+        if from_agent || leaving != arriving {
+            if let Some((id, part)) = leaving {
+                let kept = ViewState::capture(w);
+                w.spaces.update(|v| {
+                    if let Some(e) = v.iter_mut().find(|e| e.id == id) {
+                        e.keep_view(part, kept);
+                    }
+                });
             }
-            let leaving = if from_agent { None } else { self.view_key() };
-            let arriving = sp.as_ref().map(|s| (s.id, s.part));
-            if from_agent || leaving != arriving {
-                if let Some((id, part)) = leaving {
-                    let kept = ViewState::capture(self);
-                    self.spaces.update(|v| {
-                        if let Some(e) = v.iter_mut().find(|e| e.id == id) {
-                            e.keep_view(part, kept);
-                        }
-                    });
-                }
-                let next = match arriving {
-                    Some((id, part)) => self.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| e.view_of(part))),
-                    None => None,
+            let next = match arriving {
+                Some((id, part)) => w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| e.view_of(part))),
+                None => None,
+            };
+            next.unwrap_or_else(|| ViewState::fresh(w)).apply(w);
+        }
+        // A Log Space and each of its File Views have tabs of their own; a
+        // new File View's tab goes after the tabs of its Log Space, a new
+        // Log Space's after the user's tabs (the Agent Groups' come last).
+        if let Some((id, part)) = arriving {
+            let mut tabs = w.tabs.get_untracked();
+            if !tabs.iter().any(|t| t.is_user() && t.space == id && t.part == part) {
+                let at = match tabs.iter().rposition(|t| t.is_user() && t.space == id) {
+                    Some(i) => i + 1,
+                    None => tabs.iter().position(|t| !t.is_user()).unwrap_or(tabs.len()),
                 };
-                next.unwrap_or_else(|| ViewState::fresh(self)).apply(self);
-            }
-            // A Log Space and each of its File Views have tabs of their own; a
-            // new File View's tab goes after the tabs of its Log Space, a new
-            // Log Space's after the user's tabs (the Agent Groups' come last).
-            if let Some((id, part)) = arriving {
-                let mut tabs = self.tabs.get_untracked();
-                if !tabs.iter().any(|t| t.is_user() && t.space == id && t.part == part) {
-                    let at = match tabs.iter().rposition(|t| t.is_user() && t.space == id) {
-                        Some(i) => i + 1,
-                        None => tabs.iter().position(|t| !t.is_user()).unwrap_or(tabs.len()),
-                    };
-                    tabs.insert(at, TabRef::user(id, part));
-                    self.tabs.set(tabs);
-                }
-            }
-            stats.set(sp.as_ref().map(|s| s.space.stats.clone()));
-            shown_name.set(sp.as_ref().map(|s| s.space.name.clone()).unwrap_or_default());
-            file.set(sp);
-            self.page.set(None);
-            selected.set(None);
-            self.marks.lines.set(Vec::new());
-            self.marks.text_sel.set(None);
-            true
-        });
-        if scroll_to_top {
-            list.scroll_to_index(0, percentage(0.0), px(0.0), false);
-            schedule_save(self);
-        }
-    }
-
-    /// The Log Spaces read now, merged, in sidebar order.
-    pub fn loaded(self) -> Vec<SharedSpace> {
-        self.spaces.with(|v| v.iter().filter_map(|e| Some(SharedSpace { id: e.id, space: e.loaded.clone()?, part: None })).collect())
-    }
-
-    /// The Log Space `id`, merged, if it is read now.
-    pub fn loaded_space(self, id: u64) -> Option<SharedSpace> {
-        self.spaces.with(|v| v.iter().find(|e| e.id == id).and_then(|e| Some(SharedSpace { id, space: e.loaded.clone()?, part: None })))
-    }
-
-    pub fn loaded_space_untracked(self, id: u64) -> Option<SharedSpace> {
-        untracked(|| self.loaded_space(id))
-    }
-
-    /// The name of the Log Space `id`.
-    pub fn name_of(self, id: u64) -> Option<String> {
-        self.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| e.name.clone()))
-    }
-
-    /// The names of every Log Space (a new one is numbered past them).
-    pub fn names_taken(self) -> Vec<String> {
-        self.spaces.with_untracked(|v| v.iter().map(|e| e.name.clone()).collect())
-    }
-
-    /// Puts `space` as the lines of the Log Space `id` (made, of `kind`, if
-    /// there is none): it was read, read again, or a Live one grew.
-    pub fn put_loaded(self, id: u64, kind: SpaceKind, space: Arc<Space>) {
-        let mut v = self.spaces.get_untracked();
-        // The Scope a Log Space starts on, when this reading gives it one (the ★ Saved Scope of its format).
-        let mut started: Option<crate::live::scope::Started> = None;
-        match v.iter_mut().find(|e| e.id == id) {
-            Some(e) => {
-                let before = e.scope.clone();
-                e.read_from(&space);
-                // Highlights: a Log Space read for the first time starts on the ★ of its format; one read again whose format changed follows the ★ of the new one.
-                crate::spaces::highlights::reading_changed(e, &space);
-                if e.scope != before {
-                    started = Some(crate::live::scope::Started { live: e.kind == SpaceKind::Live, scope: e.scope.clone() });
-                }
-            }
-            None => {
-                let mut e = SpaceEntry::new(id, space.name.clone(), kind, ViewState::for_new(self));
-                e.read_from(&space);
-                // A copy made by Copy as one file keeps the order it was copied in (row-order).
-                if kind == SpaceKind::Static && space.files.iter().any(|f| f.has_row_sources()) {
-                    e.row_order = Some(log_core::row_order::RowOrder::File);
-                }
-                crate::spaces::highlights::start_highlights(&mut e, &space);
-                e.scope = log_core::scope::starting(&crate::spaces::highlights::key_of_space(&space));
-                if e.scope.is_applied() {
-                    started = Some(crate::live::scope::Started { live: kind == SpaceKind::Live, scope: e.scope.clone() });
-                }
-                v.push(e);
+                tabs.insert(at, TabRef::user(id, part));
+                w.tabs.set(tabs);
             }
         }
-        self.spaces.set(v);
-        if let Some(s) = started {
-            crate::live::scope::started(self, id, s);
+        stats.set(sp.as_ref().map(|s| s.space.stats.clone()));
+        shown_name.set(sp.as_ref().map(|s| s.space.name.clone()).unwrap_or_default());
+        file.set(sp);
+        w.page.set(None);
+        selected.set(None);
+        w.marks.lines.set(Vec::new());
+        w.marks.text_sel.set(None);
+        true
+    });
+    if scroll_to_top {
+        list.scroll_to_index(0, percentage(0.0), px(0.0), false);
+        schedule_save(w);
+    }
+}
+
+/// The Log Spaces read now, merged, in sidebar order.
+pub fn loaded(w: Ws) -> Vec<SharedSpace> {
+    w.spaces.with(|v| v.iter().filter_map(|e| Some(SharedSpace { id: e.id, space: e.loaded.clone()?, part: None })).collect())
+}
+
+/// The Log Space `id`, merged, if it is read now.
+pub fn loaded_space(w: Ws, id: u64) -> Option<SharedSpace> {
+    w.spaces.with(|v| v.iter().find(|e| e.id == id).and_then(|e| Some(SharedSpace { id, space: e.loaded.clone()?, part: None })))
+}
+
+pub fn loaded_space_untracked(w: Ws, id: u64) -> Option<SharedSpace> {
+    untracked(|| loaded_space(w, id))
+}
+
+/// The name of the Log Space `id`.
+pub fn name_of(w: Ws, id: u64) -> Option<String> {
+    w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| e.name.clone()))
+}
+
+/// The names of every Log Space (a new one is numbered past them).
+pub fn names_taken(w: Ws) -> Vec<String> {
+    w.spaces.with_untracked(|v| v.iter().map(|e| e.name.clone()).collect())
+}
+
+/// Puts `space` as the lines of the Log Space `id` (made, of `kind`, if
+/// there is none): it was read, read again, or a Live one grew.
+pub fn put_loaded(w: Ws, id: u64, kind: SpaceKind, space: Arc<Space>) {
+    let mut v = w.spaces.get_untracked();
+    // The Scope a Log Space starts on, when this reading gives it one (the ★ Saved Scope of its format).
+    let mut started: Option<crate::live::scope::Started> = None;
+    match v.iter_mut().find(|e| e.id == id) {
+        Some(e) => {
+            let before = e.scope.clone();
+            e.read_from(&space);
+            // Highlights: a Log Space read for the first time starts on the ★ of its format; one read again whose format changed follows the ★ of the new one.
+            crate::spaces::highlights::reading_changed(e, &space);
+            if e.scope != before {
+                started = Some(crate::live::scope::Started { live: e.kind == SpaceKind::Live, scope: e.scope.clone() });
+            }
+        }
+        None => {
+            let mut e = SpaceEntry::new(id, space.name.clone(), kind, ViewState::for_new(w));
+            e.read_from(&space);
+            // A copy made by Copy as one file keeps the order it was copied in (row-order).
+            if kind == SpaceKind::Static && space.files.iter().any(|f| f.has_row_sources()) {
+                e.row_order = Some(log_core::row_order::RowOrder::File);
+            }
+            crate::spaces::highlights::start_highlights(&mut e, &space);
+            e.scope = log_core::scope::starting(&crate::spaces::highlights::key_of_space(&space));
+            if e.scope.is_applied() {
+                started = Some(crate::live::scope::Started { live: kind == SpaceKind::Live, scope: e.scope.clone() });
+            }
+            v.push(e);
         }
     }
-
-    /// The key of the view the log tab shows: its Log Space's id and the
-    /// file of a File View (None: nothing shows). Not tracked.
-    pub fn view_key(self) -> Option<(u64, Option<usize>)> {
-        self.file.with_untracked(|f| f.as_ref().map(|f| (f.id, f.part)))
+    w.spaces.set(v);
+    if let Some(s) = started {
+        crate::live::scope::started(w, id, s);
     }
+}
 
-    /// `view_key`, tracked: an effect or a view using it runs again when it changes
-    /// (not for a Live batch: the memo `Ws::shown_key` stays equal).
-    pub fn view_key_tracked(self) -> Option<(u64, Option<usize>)> {
-        self.shown_key.get()
-    }
+/// The key of the view the log tab shows: its Log Space's id and the
+/// file of a File View (None: nothing shows). Not tracked.
+pub fn view_key(w: Ws) -> Option<(u64, Option<usize>)> {
+    w.file.with_untracked(|f| f.as_ref().map(|f| (f.id, f.part)))
+}
 
-    /// The tab the log tab shows (whether or not a page covers it): the
-    /// user's tab of the view shown, or the Agent Tab whose View shows.
-    pub fn shown_tab(self) -> Option<usize> {
-        untracked(|| self.shown_tab_tracked())
-    }
+/// `view_key`, tracked: an effect or a view using it runs again when it changes
+/// (not for a Live batch: the memo `Ws::shown_key` stays equal).
+pub fn view_key_tracked(w: Ws) -> Option<(u64, Option<usize>)> {
+    w.shown_key.get()
+}
 
-    /// [`Ws::shown_tab`], tracked: a view using it is drawn again when it
-    /// changes. An Agent Tab shows by its View (its Log Space read or not yet).
-    pub fn shown_tab_tracked(self) -> Option<usize> {
-        let view = self.shown.get();
-        if !view.is_user() {
-            return self.tabs.with(|v| v.iter().position(|t| !t.is_user() && t.view == view));
-        }
-        let (id, part) = self.view_key_tracked()?;
-        self.tabs.with(|v| v.iter().position(|t| t.is_user() && t.space == id && t.part == part))
-    }
+/// The tab the log tab shows (whether or not a page covers it): the
+/// user's tab of the view shown, or the Agent Tab whose View shows.
+pub fn shown_tab(w: Ws) -> Option<usize> {
+    untracked(|| shown_tab_tracked(w))
+}
 
-    /// Shows tab `i`: its Log Space or File View, read first if it is not;
-    /// an Agent Tab, its View.
-    /// The user showed a tab: the tab strip brings the shown tab into sight.
-    pub fn note_tab_shown(self) {
-        self.tab_reveal.update(|n| *n += 1);
+/// [`Ws::shown_tab`], tracked: a view using it is drawn again when it
+/// changes. An Agent Tab shows by its View (its Log Space read or not yet).
+pub fn shown_tab_tracked(w: Ws) -> Option<usize> {
+    let view = w.shown.get();
+    if !view.is_user() {
+        return w.tabs.with(|v| v.iter().position(|t| !t.is_user() && t.view == view));
     }
+    let (id, part) = view_key_tracked(w)?;
+    w.tabs.with(|v| v.iter().position(|t| t.is_user() && t.space == id && t.part == part))
+}
 
-    pub fn activate_tab(self, i: usize) {
-        let Some(t) = self.tabs.with_untracked(|v| v.get(i).copied()) else { return };
-        crate::diagnostics::activity::record("switch-tab", format!("tab {} of {}", i + 1, self.tabs.with_untracked(|v| v.len())));
-        if !t.is_user() {
-            self.show_view(t.view);
-            return;
-        }
-        crate::shell::open_entry::open_entry(self, t.space, t.part);
-    }
+/// Shows tab `i`: its Log Space or File View, read first if it is not;
+/// an Agent Tab, its View.
+/// The user showed a tab: the tab strip brings the shown tab into sight.
+pub fn note_tab_shown(w: Ws) {
+    w.tab_reveal.update(|n| *n += 1);
+}
 
-    /// Shows the right dock at panel `p` (a Log Space's tab, where the panels are).
-    pub fn show_panel(self, p: Panel) {
-        self.page.set(None);
-        self.panel.set(p);
-        self.side.set(true);
+pub fn activate_tab(w: Ws, i: usize) {
+    let Some(t) = w.tabs.with_untracked(|v| v.get(i).copied()) else { return };
+    crate::diagnostics::activity::record("switch-tab", format!("tab {} of {}", i + 1, w.tabs.with_untracked(|v| v.len())));
+    if !t.is_user() {
+        w.show_view(t.view);
+        return;
     }
+    crate::shell::open_entry::open_entry(w, t.space, t.part);
+}
 
-    pub fn space_name(self) -> String {
-        let Ws { shown_name, .. } = self;
-        let n = shown_name.get();
-        if n.is_empty() { "No Log Space".to_string() } else { n }
-    }
+/// Shows the right dock at panel `p` (a Log Space's tab, where the panels are).
+pub fn show_panel(w: Ws, p: Panel) {
+    w.page.set(None);
+    w.panel.set(p);
+    w.side.set(true);
+}
+
+pub fn space_name(w: Ws) -> String {
+    let Ws { shown_name, .. } = w;
+    let n = shown_name.get();
+    if n.is_empty() { "No Log Space".to_string() } else { n }
 }

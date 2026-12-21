@@ -19,8 +19,8 @@ pub(crate) mod cmds;
 pub mod timeline;
 pub(crate) mod actions;
 mod state;
-mod open;
-mod show;
+pub(crate) mod open;
+pub(crate) mod show;
 pub(crate) mod highlights;
 #[cfg(test)]
 pub(crate) mod test_support;

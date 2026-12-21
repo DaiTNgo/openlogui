@@ -166,8 +166,8 @@ const ADOPT_POLL: Duration = Duration::from_millis(250);
 /// off the UI thread, with the progress on the status bar, and the copy
 /// opens as a new Static Log Space (in File order, with its Source Column).
 pub fn copy_as_one_file(w: Ws, id: u64) {
-    let name = w.name_of(id).unwrap_or_default();
-    let Some(shared) = w.loaded_space_untracked(id) else {
+    let name = crate::spaces::show::name_of(w, id).unwrap_or_default();
+    let Some(shared) = crate::spaces::show::loaded_space_untracked(w, id) else {
         w.say(format!("{name} is not read yet: show its tab first"));
         return;
     };
@@ -219,7 +219,7 @@ pub fn copy_as_one_file(w: Ws, id: u64) {
                     }
                     w.say(said);
                     let log = copied.log.clone();
-                    w.open_space(vec![copied.log], None);
+                    crate::spaces::open::open_space(w, vec![copied.log], None);
                     // The new Log Space opens with the same Scope as this one.
                     let mut waited = Duration::ZERO;
                     while waited < ADOPT_WAIT {
@@ -230,7 +230,7 @@ pub fn copy_as_one_file(w: Ws, id: u64) {
                         w.spaces.set(spaces);
                         crate::spaces::entry::schedule_save(w);
                         if reread {
-                            w.load_planned(new_id, false, std::rc::Rc::new(|e: &SpaceEntry| Some(e.clone())));
+                            crate::spaces::open::load_planned(w, new_id, false, std::rc::Rc::new(|e: &SpaceEntry| Some(e.clone())));
                         }
                         break;
                     }

@@ -138,7 +138,7 @@ fn no_view(w: Ws) -> Option<String> {
     if !w.shown.get_untracked().is_user() {
         return Some("View settings work on your own tab: an Agent Tab shows now".to_string());
     }
-    if w.page.get_untracked().is_some() || w.view_key().is_none() {
+    if w.page.get_untracked().is_some() || crate::spaces::show::view_key(w).is_none() {
         return Some(crate::command::ctx::NO_LOG.to_string());
     }
     None
@@ -149,7 +149,7 @@ pub(crate) fn snapshot(w: Ws) -> Result<Snap, String> {
     if let Some(why) = no_view(w) {
         return Err(why);
     }
-    let at = w.view_key().ok_or_else(|| crate::command::ctx::NO_LOG.to_string())?;
+    let at = crate::spaces::show::view_key(w).ok_or_else(|| crate::command::ctx::NO_LOG.to_string())?;
     let looks = user_looks(w, at);
     let key = crate::highlight::panel::key_of_view(w, ViewId::USER);
     let format = crate::highlight::panel::format_name(&key);
@@ -729,7 +729,7 @@ fn save_scope_action() -> ToastAction {
         label: "Save as Saved Scope…",
         arg: String::new(),
         run: |w, _| {
-            w.show_panel(Panel::Scope);
+            crate::spaces::show::show_panel(w, Panel::Scope);
             name_scope(w, Some(None));
         },
     }

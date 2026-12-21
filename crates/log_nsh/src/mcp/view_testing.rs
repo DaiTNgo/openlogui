@@ -160,46 +160,46 @@ pub struct GroupSeen {
 
 /// Opens an Agent Group named `name`: its key and code.
 pub async fn open_group(name: Option<String>) -> Result<(u32, String), String> {
-    on_ui(move |w| w.open_group(name).map(|(g, code)| (g.0, code))).await
+    on_ui(move |w| crate::spaces::agent_groups::open_group(w, name).map(|(g, code)| (g.0, code))).await
 }
 
 /// The key of the group whose code is `code`.
 pub async fn group_by_code(code: String) -> Result<u32, String> {
-    on_ui(move |w| w.group_by_code(&code).map(|g| g.0)).await
+    on_ui(move |w| crate::spaces::agent_groups::group_by_code(w, &code).map(|g| g.0)).await
 }
 
 /// Opens (or gives) group `group`'s Agent Tab on the Log Space `space`: its View.
 pub async fn open_group_tab(group: u32, space: u64) -> Result<u32, String> {
-    on_ui(move |w| w.open_group_tab(GroupId(group), space, None).map(|v| v.0)).await
+    on_ui(move |w| crate::spaces::agent_groups::open_group_tab(w, GroupId(group), space, None).map(|v| v.0)).await
 }
 
 /// Group `group` as it is now (None: closed).
 pub async fn group(group: u32) -> Option<GroupSeen> {
     on_ui(move |w| {
-        let g = w.group(GroupId(group))?;
-        Some(GroupSeen { name: g.name, follow: g.follow, busy: g.busy > 0, open: g.open, color: g.color, tabs: w.group_tabs(GroupId(group)).into_iter().map(|(_, t)| t.view.0).collect() })
+        let g = crate::spaces::agent_groups::group(w, GroupId(group))?;
+        Some(GroupSeen { name: g.name, follow: g.follow, busy: g.busy > 0, open: g.open, color: g.color, tabs: crate::spaces::agent_groups::group_tabs(w, GroupId(group)).into_iter().map(|(_, t)| t.view.0).collect() })
     })
     .await
 }
 
 /// Follow agent of group `group` on or off (as its chip's menu does).
 pub async fn set_follow(group: u32, on: bool) {
-    on_ui(move |w| w.set_follow(GroupId(group), on)).await
+    on_ui(move |w| crate::spaces::agent_groups::set_follow(w, GroupId(group), on)).await
 }
 
 /// What the MCP layer does after a call of group `group` changed View `view`.
 pub async fn agent_touched(group: u32, view: u32) {
-    on_ui(move |w| w.agent_touched(GroupId(group), ViewId(view))).await
+    on_ui(move |w| crate::spaces::agent_groups::agent_touched(w, GroupId(group), ViewId(view))).await
 }
 
 /// A call of group `group`'s agent starts (`true`) or ends.
 pub async fn group_busy(group: u32, on: bool) {
-    on_ui(move |w| w.group_busy(GroupId(group), on)).await
+    on_ui(move |w| crate::spaces::agent_groups::group_busy(w, GroupId(group), on)).await
 }
 
 /// Close group (as its chip's menu does).
 pub async fn close_group(group: u32) {
-    on_ui(move |w| w.close_group(GroupId(group))).await
+    on_ui(move |w| crate::spaces::agent_groups::close_group(w, GroupId(group))).await
 }
 
 /// The View the log tab shows (0: the user's).
@@ -261,7 +261,7 @@ pub async fn tabs_after_restart() -> Vec<(u64, Option<u32>)> {
 
 /// Opens the file `path` as a new Log Space (read in the background).
 pub async fn open_new_space(path: std::path::PathBuf) {
-    on_ui(move |w| w.open_new_space(vec![path], None, Vec::new())).await
+    on_ui(move |w| crate::spaces::open::open_new_space(w, vec![path], None, Vec::new())).await
 }
 
 /// Every Log Space's id, in sidebar order.

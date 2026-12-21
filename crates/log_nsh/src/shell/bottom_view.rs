@@ -547,7 +547,7 @@ fn terminal_note(w: Ws) -> View {
         .label("Lines a command causes show in this Log Space, in the view above")
         .test_id("term-note")
         .child(ui("Lines it causes in").text_xs().text_color(theme().faint()))
-        .child(ui(move || SharedString::from(w.space_name())).truncate().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().fg_2()))
+        .child(ui(move || SharedString::from(crate::spaces::show::space_name(w))).truncate().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().fg_2()))
         .child(ui("show in the view above").truncate().text_xs().text_color(theme().faint()))
 }
 

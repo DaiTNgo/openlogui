@@ -372,7 +372,7 @@ pub fn text_menu(w: Ws) -> Vec<MenuItem> {
                     }
                 }
                 TextAct::HideLines => {
-                    if let (Some(text), Some((id, _))) = (hide.as_ref(), w.view_key()) {
+                    if let (Some(text), Some((id, _))) = (hide.as_ref(), crate::spaces::show::view_key(w)) {
                         crate::live::scope::hide_text(w, id, text);
                     }
                 }

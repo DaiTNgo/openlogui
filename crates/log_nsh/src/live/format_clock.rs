@@ -16,7 +16,7 @@ pub fn rename(w: Ws, t: crate::spaces::actions::Target, new: String) -> bool {
     }
     tick_space(w, id, true);
     if w.file.with_untracked(|f| f.as_ref().is_some_and(|f| f.id == id)) {
-        if let Some(name) = w.name_of(id) {
+        if let Some(name) = crate::spaces::show::name_of(w, id) {
             w.shown_name.set(name);
         }
     }

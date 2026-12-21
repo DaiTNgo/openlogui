@@ -259,7 +259,7 @@ pub(super) fn caused(w: Ws, i: usize, head: &str, c: Option<Caused>) {
     let mut text = head.to_string();
     text.push_str(" · ");
     let from = text.len();
-    text.push_str(&format!("{} in {}", plural(n, "new line"), w.space_name()));
+    text.push_str(&format!("{} in {}", plural(n, "new line"), crate::spaces::show::space_name(w)));
     let link = c.clone().filter(|_| n > 0).map(|c| (from..text.len(), c));
     if n > 0 {
         text.push_str(" · /bookmark keeps them");

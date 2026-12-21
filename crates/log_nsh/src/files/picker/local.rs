@@ -104,8 +104,8 @@ pub(crate) fn local_options(w: Ws) -> View {
 /// "Workspace: Open Files…" with `paths` does (`space_cmds::open_files`).
 pub(crate) fn open_local(w: Ws, paths: Vec<PathBuf>, into: Option<u64>, name: Option<String>, names: Vec<String>) {
     match into {
-        Some(_) => w.open_space_as(paths, into, name, names),
-        None => w.open_new_space(paths, name, names),
+        Some(_) => crate::spaces::open::open_space_as(w, paths, into, name, names),
+        None => crate::spaces::open::open_new_space(w, paths, name, names),
     }
 }
 
@@ -135,7 +135,7 @@ pub fn go_local(w: Ws) {
     }
     // Entries of one Archive and nothing else: the Log Space is named after it.
     let only = paths.is_empty().then(|| entries.first().map(|(a, _)| a.clone()).filter(|a| entries.iter().all(|(x, _)| x == a))).flatten();
-    let name = name.or_else(|| only.map(|a| numbered(&log_core::files::archives::space_name(&a), &w.names_taken())));
+    let name = name.or_else(|| only.map(|a| numbered(&log_core::files::archives::space_name(&a), &crate::spaces::show::names_taken(w))));
     // Files inside Archives: only those are unpacked (beside their Archive,
     // into its folder), then they open with the rest.
     let label = name.clone().unwrap_or_else(|| "archive".to_string());
@@ -166,7 +166,7 @@ pub fn go_local(w: Ws) {
                 }
                 Ok::<_, String>(got)
             });
-            let r = w.unpacking(&progress, true, &label, job).await.unwrap_or_else(|e| Err(e.to_string()));
+            let r = crate::spaces::open::unpacking(w, &progress, true, &label, job).await.unwrap_or_else(|e| Err(e.to_string()));
             w.status.set(String::new());
             match r {
                 Ok(log_core::files::archives::Opened { paths: more, names: more_names, reports }) => {

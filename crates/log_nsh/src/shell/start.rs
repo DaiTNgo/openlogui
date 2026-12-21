@@ -83,7 +83,7 @@ pub fn start_page(w: Ws) -> View {
         "OPEN",
         vec![
             entry(Lucide::File, "Open Files…", None, Some(key_label("mod+o")), "start-open-files", move || w.open_picker()),
-            entry(Lucide::Folder, "Open Folder…", None, None, "start-open-folder", move || w.open_folder()),
+            entry(Lucide::Folder, "Open Folder…", None, None, "start-open-folder", move || crate::spaces::actions::open_folder(w)),
             view()
                 .px_3()
                 .pt_1p5()

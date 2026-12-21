@@ -115,7 +115,7 @@ pub fn follow_into(w: Ws, name: &str) -> Option<u64> {
     if w.set.prefs.with_untracked(|p| p.choice(log_core::prefs::FILES_FOLLOW)) != "open" {
         return None;
     }
-    crate::live::spaces(w).into_iter().map(|(id, _)| id).filter(|id| crate::live::follows_on(w, *id, name) && w.loaded_space_untracked(*id).is_some()).max()
+    crate::live::spaces(w).into_iter().map(|(id, _)| id).filter(|id| crate::live::follows_on(w, *id, name) && crate::spaces::show::loaded_space_untracked(w, *id).is_some()).max()
 }
 
 /// Follow logs in it: follows the glob `<dir>*.log` as a Live Glob, the

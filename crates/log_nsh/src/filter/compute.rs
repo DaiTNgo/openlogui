@@ -569,7 +569,7 @@ pub fn clear_time_range(w: Ws, v: ViewFilter) {
 /// What Undo puts back after "Clear all" or the Time Range's × in View `v`.
 pub(crate) fn undo_point(w: Ws, v: ViewFilter) -> crate::ws::Undo {
     crate::filter::Undo::Filter {
-        at: w.view_key(),
+        at: crate::spaces::show::view_key(w),
         filter: v.filter.get_untracked(),
         from: v.time_from.get_untracked(),
         to: v.time_to.get_untracked(),

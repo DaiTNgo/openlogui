@@ -58,7 +58,7 @@ pub fn open_files(w: Ws, name: &str, files: Vec<String>, follow: bool) {
             let paths: Vec<PathBuf> = got.borrow().iter().flatten().cloned().collect();
             w.dev.update(&n, |rt| rt.ticks.clear());
             if !paths.is_empty() {
-                w.open_space(paths, None);
+                crate::spaces::open::open_space(w, paths, None);
             }
         }
     });

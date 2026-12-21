@@ -31,7 +31,7 @@ pub fn project_name(first_file: Option<&std::path::Path>, cwd: Option<&std::path
 const CRUMB_MAX_W: f32 = 240.0;
 
 pub fn title(w: Ws) -> TitleBarElement {
-    let space_name = move || w.space_name();
+    let space_name = move || crate::spaces::show::space_name(w);
     let project = computed(move || {
         // The build, not the file: the first file is the same while a Live batch adds rows
         // (`project_name` asks the disk).

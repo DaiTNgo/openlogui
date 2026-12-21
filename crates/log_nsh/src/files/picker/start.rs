@@ -21,7 +21,7 @@ pub fn reopen(w: Ws, r: Recent) {
             crate::live::follow_local(w, r.paths.clone(), None, Some(r.name.clone()), Vec::new());
             keep_recent(w, Recent { at: picker::now(), ..r });
         }
-        (None, _) => w.open_new_space(r.paths, None, Vec::new()),
+        (None, _) => crate::spaces::open::open_new_space(w, r.paths, None, Vec::new()),
         (Some(_), _) => crate::live::picker::reopen(w, r),
     }
 }

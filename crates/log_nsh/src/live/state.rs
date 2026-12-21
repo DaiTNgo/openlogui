@@ -260,7 +260,7 @@ pub fn limits(w: Ws) -> Limits {
 
 /// The Live Log Space shown (its id and what it shows), if the tab shows one.
 pub fn shown(w: Ws) -> Option<(u64, Option<usize>, Info)> {
-    let (id, part) = w.view_key_tracked()?;
+    let (id, part) = crate::spaces::show::view_key_tracked(w)?;
     w.live.info.with(|m| m.get(&id).cloned()).map(|i| (id, part, i))
 }
 

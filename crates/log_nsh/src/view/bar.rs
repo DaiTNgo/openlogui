@@ -460,7 +460,7 @@ fn scope_chip(w: Ws) -> View {
         // Every Live batch sets `w.file`: the counts are read again with it.
         let _ = w.file.get();
         let _ = w.spaces.get();
-        let Some((id, _)) = w.view_key() else { return view() };
+        let Some((id, _)) = crate::spaces::show::view_key(w) else { return view() };
         let Some(chip) = crate::live::scope::chip(w, id) else { return view() };
         let off = chip.text == "Scope off";
         let main = pressable()

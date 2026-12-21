@@ -285,7 +285,7 @@ fn value_color(state: ValueState) -> AdaptiveColor {
 /// the Selection Menu, the Sources ticks, or the text box here.
 fn scope_panel(w: Ws) -> View {
     let typed = signal(String::new());
-    let id_of = move || w.view_key().map(|(id, _)| id);
+    let id_of = move || crate::spaces::show::view_key(w).map(|(id, _)| id);
     let off = move || id_of().is_some_and(|id| crate::live::scope::scope_tracked(w, id).off);
     let summary = move || SharedString::from(if off() { "off" } else { "" });
     let actions = dynamic(move || {

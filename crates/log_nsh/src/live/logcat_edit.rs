@@ -125,7 +125,7 @@ pub fn apply(w: Ws, ed: &Editing, new: LogcatSpec, cmd: log_core::live::SourceCo
     })
     .flatten();
     if done.is_none() {
-        return Err(format!("The Logcat of {} is no longer in {}", ed.device, w.name_of(ed.id).unwrap_or_default()));
+        return Err(format!("The Logcat of {} is no longer in {}", ed.device, crate::spaces::show::name_of(w, ed.id).unwrap_or_default()));
     }
     let spec = SourceSpec::Logcat { device: ed.device.clone(), buffers: new.buffers.clone(), packages: new.apps(), advanced: new.advanced.clone() };
     w.spaces.update(|v| {

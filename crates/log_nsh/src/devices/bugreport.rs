@@ -149,7 +149,7 @@ fn open(w: Ws, name: &str, zip: PathBuf) {
             match r {
                 Ok(opened) => {
                     log_core::files::archives::note_unpacked(opened.reports);
-                    w.open_space_as(opened.paths, None, Some(log_core::files::archives::space_name(&zip)), opened.names);
+                    crate::spaces::open::open_space_as(w, opened.paths, None, Some(log_core::files::archives::space_name(&zip)), opened.names);
                     let _ = log_core::files::archives::take_noted();
                     w.say(format!("Bug report of {n} saved as {}", crate::files::paths::tilde(&zip)));
                 }

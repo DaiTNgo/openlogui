@@ -210,7 +210,7 @@ pub(super) fn take_in(w: Ws, id: u64, ls: &Shared, changed: bool, prepared: Opti
     batch(|| {
         if let Some(space) = built {
             let shared = SharedSpace { id, space: space.clone(), part: None };
-            w.put_loaded(id, SpaceKind::Live, space.clone());
+            crate::spaces::show::put_loaded(w, id, SpaceKind::Live, space.clone());
             // The tab shown takes the new build without moving: the list keeps the
             // line in view where it is (its rows are keyed by line), and the
             // selection follows its lines (live-keep-place).
@@ -349,7 +349,7 @@ pub(super) fn rows_now(now: &crate::spaces::timeline::Space, mut keys: std::coll
 /// What the top bar and status bar show of the Live Log Space `id`, against
 /// the build shown now.
 pub(super) fn show_info(w: Ws, id: u64) {
-    let space = w.loaded_space_untracked(id).map(|s| s.space);
+    let space = crate::spaces::show::loaded_space_untracked(w, id).map(|s| s.space);
     let Some(info) = read_space(id, |ls| info_of(ls, space.as_deref())) else { return };
     if w.live.info.with_untracked(|m| m.get(&id) != Some(&info)) {
         // A Terminal Log Space is named after the command it runs.

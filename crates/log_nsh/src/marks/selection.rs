@@ -70,7 +70,7 @@ pub fn lines_menu(w: Ws, n: usize, at: Point<Points>) {
     ];
     // A cell with a value of a Filterable Column under the pointer: Hide it from the Scope.
     let cell = w.marks.cell.get_untracked().filter(|c| c.row == n && !c.value.trim().is_empty() && !c.value.starts_with('_'));
-    if let (Some(cell), Some((id, _)), 1) = (cell, w.view_key(), count) {
+    if let (Some(cell), Some((id, _)), 1) = (cell, crate::spaces::show::view_key(w), count) {
         let column = w.fh.columns.with_untracked(|v| v.iter().find(|i| i.key == cell.key).map(|i| i.name.to_lowercase())).unwrap_or_else(|| cell.key.clone());
         items.push(MenuItem::separator());
         let hidden = crate::live::scope::scope_of(w, id).value_state(&cell.key, &cell.value) == ValueState::Hide;

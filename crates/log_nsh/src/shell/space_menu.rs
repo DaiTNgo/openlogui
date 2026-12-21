@@ -34,11 +34,11 @@ fn menu_items_of(w: Ws, t: Target) -> Vec<Item> {
     if matches!(t, Target::Space(_)) && is_static {
         out.push(Item { sub: None, label: "Add files…", sep: false, run: Box::new(move || w.open_picker_into(id)) });
     }
-    let Some(sp) = w.loaded_space(id) else {
+    let Some(sp) = crate::spaces::show::loaded_space(w, id) else {
         // Not read now (no tab): only what needs no file. A Live Glob can
         // be stopped or resumed (Edit glob… needs its files read).
         out.extend(crate::live::ui::glob_items(w, id, crate::live::edit::globs(w, id)).into_iter().filter(|it| !it.label.starts_with("Edit")));
-        if w.name_of(id).is_some() {
+        if crate::spaces::show::name_of(w, id).is_some() {
             let sep = !out.is_empty();
             out.push(Item { sub: None, label: "Rename…", sep, run: Box::new(move || crate::spaces::ask::rename(w, Target::Space(id))) });
             out.push(Item { sub: None, label: "Remove Log Space", sep: false, run: Box::new(move || crate::shell::close::remove_space(w, id)) });
@@ -65,10 +65,10 @@ fn menu_items_of(w: Ws, t: Target) -> Vec<Item> {
             out.push(Item { sub: None, label: "Reload", sep, run: Box::new(move || crate::devices::reload_copies(w, id, vec![i])) });
             sep = false;
         }
-        out.push(Item { sub: None, label: "Locate…", sep, run: Box::new(move || w.locate_file(id, i, name.clone())) });
+        out.push(Item { sub: None, label: "Locate…", sep, run: Box::new(move || crate::spaces::actions::locate_file(w, id, i, name.clone())) });
         let sep = true;
         match t {
-            Target::File(id, i) if many => out.push(Item { sub: None, label: "Remove from Log Space", sep, run: Box::new(move || w.remove_file(id, i)) }),
+            Target::File(id, i) if many => out.push(Item { sub: None, label: "Remove from Log Space", sep, run: Box::new(move || crate::spaces::actions::remove_file(w, id, i)) }),
             _ => out.push(Item { sub: None, label: "Remove Log Space", sep, run: Box::new(move || crate::shell::close::remove_space(w, id)) }),
         }
         return out;
@@ -156,7 +156,7 @@ fn menu_items_of(w: Ws, t: Target) -> Vec<Item> {
     };
     out.push(Item { sub: None, label: "Rename…", sep, run: Box::new(move || crate::spaces::ask::rename(w, rename_t)) });
     match t {
-        Target::File(id, i) if many => out.push(Item { sub: None, label: "Remove from Log Space", sep: false, run: Box::new(move || w.remove_file(id, i)) }),
+        Target::File(id, i) if many => out.push(Item { sub: None, label: "Remove from Log Space", sep: false, run: Box::new(move || crate::spaces::actions::remove_file(w, id, i)) }),
         Target::Space(id) | Target::File(id, _) => out.push(Item { sub: None, label: "Remove Log Space", sep: false, run: Box::new(move || crate::shell::close::remove_space(w, id)) }),
     }
     out

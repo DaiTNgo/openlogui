@@ -156,7 +156,7 @@ fn state_of(w: Ws, a: GetState, include: &[String]) -> Result<Value, String> {
         })
     };
     let all_tabs = w.tabs.get_untracked();
-    let shown_i = if page.is_none() { w.shown_tab() } else { None };
+    let shown_i = if page.is_none() { crate::spaces::show::shown_tab(w) } else { None };
     // The user's tabs: their place among the user's tabs (`tab`).
     let tabs: Vec<Value> = all_tabs
         .iter()
@@ -391,8 +391,8 @@ fn bookmarks(w: Ws) -> Value {
                     .iter()
                     .filter(|b| b.list == l)
                     .map(|b| {
-                        let space = w.name_of(b.space);
-                        let sp = w.loaded_space_untracked(b.space);
+                        let space = crate::spaces::show::name_of(w, b.space);
+                        let sp = crate::spaces::show::loaded_space_untracked(w, b.space);
                         // Each row with where it comes from (its Source File and line), once read.
                         let rows: Vec<Value> = b
                             .rows

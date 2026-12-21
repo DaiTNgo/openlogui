@@ -18,13 +18,13 @@ fn restore(w: Ws, f: SpacesFile, show: bool) {
     // The Compare tabs come back as they were left, each read when shown.
     crate::compare::restore(w, f.compares);
     if let (true, Some(i)) = (show, f.active) {
-        w.activate_tab(i);
+        crate::spaces::show::activate_tab(w, i);
     }
     // A tab on Watch reads at once too, without showing (live-tab-watch);
     // every other tab stays Dormant until chosen.
     let watched: Vec<u64> = w.tabs.with_untracked(|v| v.iter().filter(|t| t.watch).map(|t| t.space).collect());
     for id in watched {
-        if w.loaded_space_untracked(id).is_none() && !crate::live::is_live(w, id) {
+        if crate::spaces::show::loaded_space_untracked(w, id).is_none() && !crate::live::is_live(w, id) {
             crate::spaces::quietly(|| crate::live::reopen(w, id));
         }
     }

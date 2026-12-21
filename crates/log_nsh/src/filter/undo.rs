@@ -18,7 +18,7 @@ impl Undo {
     pub fn put_back(self, w: Ws) {
         match self {
             Undo::Filter { at, filter, from, to } => {
-                if w.view_key() == at {
+                if crate::spaces::show::view_key(w) == at {
                     w.fh.filter.set(filter);
                     w.time_from.set(from);
                     w.time_to.set(to);

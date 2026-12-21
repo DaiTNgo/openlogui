@@ -35,7 +35,7 @@ pub(super) fn watch_cmd(cx: &Ctx) -> Result<Value, String> {
     let w = cx.w;
     // The user's View only while it shows (an error otherwise).
     cx.tab_view()?;
-    let i = if cx.view.is_user() { w.shown_tab() } else { w.tabs.with_untracked(|v| v.iter().position(|t| !t.is_user() && t.view == cx.view)) };
+    let i = if cx.view.is_user() { crate::spaces::show::shown_tab(w) } else { w.tabs.with_untracked(|v| v.iter().position(|t| !t.is_user() && t.view == cx.view)) };
     let Some(i) = i else { return Err(crate::command::ctx::NO_LOG.into()) };
     let Some(t) = w.tabs.with_untracked(|v| v.get(i).copied()) else { return Err(crate::command::ctx::NO_LOG.into()) };
     let on = cx.flag("on").unwrap_or(!t.watch);
@@ -116,7 +116,7 @@ pub(super) fn pause_cmd(cx: &Ctx) -> Result<Value, String> {
         toggle_pause(w);
         return Ok(json!({ "paused": !paused }));
     }
-    let name = w.name_of(id).unwrap_or_default();
+    let name = crate::spaces::show::name_of(w, id).unwrap_or_default();
     if paused {
         crate::diagnostics::activity::record("live-pause", "resumed".to_string());
         control(w, id, false, |ls| ls.resume());
@@ -139,7 +139,7 @@ pub(super) fn clear_cmd(cx: &Ctx) -> Result<Value, String> {
         return Ok(Value::Null);
     }
     let w = cx.w;
-    let name = w.name_of(id).unwrap_or_default();
+    let name = crate::spaces::show::name_of(w, id).unwrap_or_default();
     let mut freed = 0;
     if with_space(id, |ls| freed = ls.clear()).is_none() {
         return Err("not a Live Log Space".into());
@@ -158,7 +158,7 @@ pub(super) fn load_more_cmd(cx: &Ctx) -> Result<Value, String> {
         load_more(w, None);
         return Ok(Value::Null);
     }
-    let name = w.name_of(id).unwrap_or_default();
+    let name = crate::spaces::show::name_of(w, id).unwrap_or_default();
     let mut r = (0, 0);
     control(w, id, false, |ls| r = ls.load_more(None));
     Ok(cx.shared_note(match r {

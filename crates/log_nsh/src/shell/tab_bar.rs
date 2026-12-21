@@ -110,7 +110,7 @@ pub fn tab_bar(w: Ws) -> View {
 fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_core::element::ElementRef>>>) -> View {
     let Ws { tabs, status, .. } = w;
     // A tab is current only while no page shows over it.
-    let shown = if w.page.with(|p| p.is_some()) { None } else { w.shown_tab_tracked() };
+    let shown = if w.page.with(|p| p.is_some()) { None } else { crate::spaces::show::shown_tab_tracked(w) };
     let groups = w.groups.list().get();
     let colors = group_colors(&crate::kit::tokens::Palette::now());
     let all: Vec<(usize, TabRef)> = tabs.get().into_iter().enumerate().collect();
@@ -182,7 +182,7 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
                 .items_stretch()
                 .flex_none()
                 .on_press(move |_: &()| {
-                    w.follow_off();
+                    crate::spaces::agent_groups::follow_off(w);
                     crate::shell::page::show_page(w, show.clone())
                 })
                 .child(
@@ -311,12 +311,12 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<Ada
         .flex_none()
         .on_press(move |_: &()| {
             // Back from a page to the tab it covered: keep its line and scroll.
-            if w.shown_tab() == Some(i) {
+            if crate::spaces::show::shown_tab(w) == Some(i) {
                 w.page.set(None);
             } else {
                 // The user goes elsewhere: no group leads the window any more.
-                w.follow_off();
-                w.activate_tab(i);
+                crate::spaces::agent_groups::follow_off(w);
+                crate::spaces::show::activate_tab(w, i);
             }
         })
         .child(inner)
@@ -483,7 +483,7 @@ fn group_chip(w: Ws, g: &AgentGroup, count: usize, color: u32, lit: bool) -> Vie
         .label(says.clone())
         .tooltip(tip(says))
         .test_id(&format!("group-{n}"))
-        .on_press(move || w.flip_group_open(id))
+        .on_press(move || crate::spaces::agent_groups::flip_group_open(w, id))
         .on_context_menu(move |_: &ContextMenuEvent| group_menu(w, id))
         .child(band(AdaptiveColor::from(rgb(color))))
         .child(icon(if g.open { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(theme().muted_foreground))
@@ -509,8 +509,8 @@ fn busy_mark(n: u32, busy: bool, color: u32) -> View {
 
 /// The chip's menu: Follow agent (ticked while on), Close group.
 fn group_menu(w: Ws, id: crate::ws::GroupId) {
-    let Some(g) = w.group(id) else { return };
+    let Some(g) = crate::spaces::agent_groups::group(w, id) else { return };
     let follow = g.follow;
-    let items = vec![MenuItem::new("Follow agent").checked(follow).on_select(move || w.set_follow(id, !follow)), MenuItem::separator(), MenuItem::new("Close group").on_select(move || w.close_group(id))];
+    let items = vec![MenuItem::new("Follow agent").checked(follow).on_select(move || crate::spaces::agent_groups::set_follow(w, id, !follow)), MenuItem::separator(), MenuItem::new("Close group").on_select(move || crate::spaces::agent_groups::close_group(w, id))];
     let _ = popup_menu(items);
 }

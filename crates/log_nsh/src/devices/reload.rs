@@ -223,8 +223,8 @@ pub(super) fn read_copies(w: Ws, name: &str, files: Vec<(String, PathBuf)>, one:
 /// Space `id` reads its files again, if a tab reads it (else it reads the
 /// new copies when it opens), and the note says how it went.
 pub(super) fn reloaded(w: Ws, id: u64, what: &str, devices: &[String], note: &str, count: usize, failed: Vec<(String, String)>) {
-    if failed.len() < count && w.loaded_space_untracked(id).is_some() {
-        w.load_planned(id, false, std::rc::Rc::new(|e: &crate::spaces::entry::SpaceEntry| Some(e.clone())));
+    if failed.len() < count && crate::spaces::show::loaded_space_untracked(w, id).is_some() {
+        crate::spaces::open::load_planned(w, id, false, std::rc::Rc::new(|e: &crate::spaces::entry::SpaceEntry| Some(e.clone())));
     } else if w.status.with_untracked(|s| s == note) {
         w.status.set(String::new());
     }

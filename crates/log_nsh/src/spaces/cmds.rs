@@ -166,7 +166,7 @@ fn remove_file(cx: &Ctx) -> Result<Value, String> {
         return Err(format!("{} is not open: open a tab on it first", e.name));
     }
     let name = e.names.get(i).cloned().unwrap_or_default();
-    cx.w.remove_file(e.id, i);
+    crate::spaces::actions::remove_file(cx.w, e.id, i);
     Ok(json!({ "space": e.id, "removed": name }))
 }
 
@@ -216,6 +216,6 @@ fn reload(cx: &Ctx) -> Result<Value, String> {
     if e.loaded.is_none() {
         return Err(format!("{} is not open: opening a tab on it reads it", e.name));
     }
-    cx.w.load_planned(e.id, false, Rc::new(|e: &SpaceEntry| Some(e.clone())));
+    crate::spaces::open::load_planned(cx.w, e.id, false, Rc::new(|e: &SpaceEntry| Some(e.clone())));
     Ok(cx.note(format!("Reading {} again", e.name)))
 }

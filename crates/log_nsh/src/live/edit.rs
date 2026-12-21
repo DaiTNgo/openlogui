@@ -444,7 +444,7 @@ fn check(w: Ws) -> Check {
             if same_file {
                 return Check::File { note: format!("Reads it again from {}", since.label(&at)), other: false };
             }
-            let space = w.name_of(id).unwrap_or_default();
+            let space = crate::spaces::show::name_of(w, id).unwrap_or_default();
             // A Log Space follows files on several Devices: the file can move to another Device whatever else it follows.
             if super::followed_files_on(w, id, &device).contains(&path) {
                 return Check::Bad(format!("{path} is already in {space}"));
@@ -470,7 +470,7 @@ fn check(w: Ws) -> Check {
             if device == old.device && dir == old.dir && pattern == old.pattern {
                 return Check::Same;
             }
-            let space = w.name_of(id).unwrap_or_default();
+            let space = crate::spaces::show::name_of(w, id).unwrap_or_default();
             let new = GlobSpec { device: device.clone(), dir: dir.clone(), pattern: pattern.clone(), stopped: old.stopped };
             if globs(w, id).iter().any(|g| g.device == new.device && g.dir == new.dir && g.pattern == new.pattern) {
                 return Check::Bad(format!("{} is already a Live Glob of {space}", new.pat()));
@@ -532,7 +532,7 @@ fn base_of(path: &str) -> String {
 /// file takes its place, its lines gone. The Log Space keeps the new values.
 pub fn apply_file(w: Ws, id: u64, from_device: &str, from_path: &str, device: &str, path: &str, start: Option<String>) -> Result<(), String> {
     let Some(d) = w.dev.get(device) else { return Err(format!("No Device called {device}")) };
-    let space = w.name_of(id).unwrap_or_default();
+    let space = crate::spaces::show::name_of(w, id).unwrap_or_default();
     let old = Follow::File(from_path.to_string());
     let new = Follow::File(path.to_string());
     let found = super::read_space(id, |ls| {
@@ -575,7 +575,7 @@ pub fn apply_file(w: Ws, id: u64, from_device: &str, from_path: &str, device: &s
     super::tick_space(w, id, true);
     // The title names the file shown: its new name, as Rename… does.
     if w.file.with_untracked(|f| f.as_ref().is_some_and(|f| f.id == id)) {
-        if let Some(name) = w.name_of(id) {
+        if let Some(name) = crate::spaces::show::name_of(w, id) {
             w.shown_name.set(name);
         }
     }
@@ -598,7 +598,7 @@ pub fn apply_file(w: Ws, id: u64, from_device: &str, from_path: &str, device: &s
 /// (not Gone), new matches are followed. A Stopped Live Glob stays stopped.
 pub fn apply_glob(w: Ws, id: u64, old: &GlobSpec, new: &GlobSpec, plan: GlobPlan) -> Result<(), String> {
     let Some(d) = w.dev.get(&new.device) else { return Err(format!("No Device called {}", new.device)) };
-    let space = w.name_of(id).unwrap_or_default();
+    let space = crate::spaces::show::name_of(w, id).unwrap_or_default();
     let found = super::read_space(id, |ls| {
         let out: Vec<usize> = plan.remove.iter().filter_map(|p| ls.files.iter().position(|f| f.device == old.device && f.what == Follow::File(p.clone()))).collect();
         let left = ls.files.len() - out.len();
@@ -660,8 +660,8 @@ pub fn apply_glob(w: Ws, id: u64, old: &GlobSpec, new: &GlobSpec, plan: GlobPlan
     super::tick_space(w, id, true);
     // A file taken out was shown alone, or the files after it moved up: the whole space shows.
     if !gone.is_empty() && w.file.with_untracked(|f| f.as_ref().is_some_and(|f| f.id == id && f.part.is_some())) {
-        let sp = w.loaded_space_untracked(id);
-        w.activate(sp);
+        let sp = crate::spaces::show::loaded_space_untracked(w, id);
+        crate::spaces::show::activate(w, sp);
     }
     if old.device != new.device {
         crate::devices::release(w, &old.device);

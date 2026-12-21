@@ -225,7 +225,7 @@ pub fn users(spaces: &[SharedSpace], id: &str) -> Vec<(String, usize)> {
 
 /// The Log Space `id` as read, when it has several files (its own Log Format reads them).
 fn merged_space(w: Ws, id: u64) -> Option<SharedSpace> {
-    w.loaded_space_untracked(id).filter(|s| s.space.is_merged())
+    crate::spaces::show::loaded_space_untracked(w, id).filter(|s| s.space.is_merged())
 }
 
 /// The Log Format the shown Log Space reads with (ADR-0022): the file's own
@@ -405,7 +405,7 @@ pub fn set_file_format(w: Ws, path: &std::path::Path, choice: log_core::log_form
         v.iter().filter_map(|e| e.loaded.as_ref().filter(|s| !s.is_merged() && s.files.first().is_some_and(|f| f.path == path)).map(|_| e.id)).collect()
     });
     for id in alone {
-        w.load_planned(id, false, std::rc::Rc::new(|e: &crate::spaces::entry::SpaceEntry| Some(e.clone())));
+        crate::spaces::open::load_planned(w, id, false, std::rc::Rc::new(|e: &crate::spaces::entry::SpaceEntry| Some(e.clone())));
     }
     // The Live files of that name (a Live file's own is kept by its name).
     crate::live::file_format_changed(w, &path.to_string_lossy());
@@ -477,7 +477,7 @@ fn file_refs(w: Ws, id: u64) -> Vec<FileRef> {
     if let Some(files) = w.live.info().with_untracked(|m| m.get(&id).map(|i| i.files.iter().map(|f| FileRef { name: f.name.clone(), key: live_key(f), path: None }).collect::<Vec<_>>())) {
         return files;
     }
-    if let Some(s) = w.loaded_space_untracked(id) {
+    if let Some(s) = crate::spaces::show::loaded_space_untracked(w, id) {
         return s.space.files.iter().map(|f| FileRef { name: f.name.clone(), key: String::new(), path: Some(f.path.clone()) }).collect();
     }
     w.spaces.with_untracked(|v| {
@@ -555,7 +555,7 @@ impl Edit {
 /// The Source File's Log Formats go in the entry at once, so a read that
 /// ends later keeps them; the Log Format goes by the read, as it always did.
 fn write_static(w: Ws, id: u64, edit: Edit) {
-    let loaded = w.loaded_space_untracked(id).is_some();
+    let loaded = crate::spaces::show::loaded_space_untracked(w, id).is_some();
     w.spaces.update(|v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == id) {
             edit.put_files(e);
@@ -568,8 +568,7 @@ fn write_static(w: Ws, id: u64, edit: Edit) {
     if loaded {
         // A file of it Shown Alone stays so: it is read again with its format.
         let part = w.file.with_untracked(|f| f.as_ref().filter(|f| f.id == id).and_then(|f| f.part));
-        w.load_planned_at(
-            id,
+        crate::spaces::open::load_planned_at(w, id,
             false,
             part,
             Rc::new(move |e: &crate::spaces::entry::SpaceEntry| {
@@ -591,7 +590,7 @@ fn write_static(w: Ws, id: u64, edit: Edit) {
 pub fn set_space_format(w: Ws, id: u64, choice: FormatChoice, every: Every) {
     let lib = formats::library();
     let what = what_of(&lib, &choice);
-    let name = w.name_of(id).unwrap_or_default();
+    let name = crate::spaces::show::name_of(w, id).unwrap_or_default();
     let files = file_refs(w, id);
     // The files that read alone with a format other than `choice`: (file, format).
     let target = choice.format(&lib).map(|f| f.id.clone());
@@ -628,7 +627,7 @@ pub fn set_space_format(w: Ws, id: u64, choice: FormatChoice, every: Every) {
 pub fn apply_every(w: Ws, id: u64, choice: FormatChoice) {
     let lib = formats::library();
     let what = what_of(&lib, &choice);
-    let name = w.name_of(id).unwrap_or_default();
+    let name = crate::spaces::show::name_of(w, id).unwrap_or_default();
     // The entry of the Log Format just chosen, if it is still the newest.
     let mut kept = None;
     w.undo_stack.update(|v| {
@@ -697,10 +696,10 @@ pub fn put_formats_back(w: Ws, id: u64, space: Option<FormatChoice>, files: BTre
 pub fn open_file_in_new_space(w: Ws, id: u64, i: usize, path: std::path::PathBuf, name: String) {
     let kept = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).and_then(|e| e.file_formats.get(&i).cloned()));
     let Some(choice) = kept else {
-        return w.open_space_as(vec![path], None, None, vec![name]);
+        return crate::spaces::open::open_space_as(w, vec![path], None, None, vec![name]);
     };
     // The entry is made with the format at its place 0, then opened like a Log Space from before.
-    let label = crate::spaces::timeline::numbered(&crate::spaces::timeline::space_name(std::slice::from_ref(&path)), &w.names_taken());
+    let label = crate::spaces::timeline::numbered(&crate::spaces::timeline::space_name(std::slice::from_ref(&path)), &crate::spaces::show::names_taken(w));
     let new = w.next_id.get_untracked();
     w.next_id.set(new + 1);
     let mut e = crate::spaces::entry::SpaceEntry::new(new, label, crate::spaces::entry::SpaceKind::Static, crate::spaces::entry::ViewState::for_new(w));
@@ -717,7 +716,7 @@ pub fn open_file_in_new_space(w: Ws, id: u64, i: usize, path: std::path::PathBuf
 fn files_to_read(w: Ws, d: &Draft) -> Vec<u64> {
     let lib = formats::library();
     let globs = formats::globs_of(&d.globs);
-    w.loaded().iter().filter(|s| s.space.files.iter().any(|f| file_uses(&lib, &globs, d, &s.space, &f.path))).map(|s| s.id).collect()
+    crate::spaces::show::loaded(w).iter().filter(|s| s.space.files.iter().any(|f| file_uses(&lib, &globs, d, &s.space, &f.path))).map(|s| s.id).collect()
 }
 
 /// Whether the file at `path` of `space` reads with `d`: in a Log Space of
@@ -735,7 +734,7 @@ fn file_uses(lib: &[LogFormat], globs: &[String], d: &Draft, space: &Space, path
 fn count_files(w: Ws, d: &Draft) -> usize {
     let lib = formats::library();
     let globs = formats::globs_of(&d.globs);
-    w.loaded().iter().map(|s| s.space.files.iter().filter(|f| file_uses(&lib, &globs, d, &s.space, &f.path)).count()).sum()
+    crate::spaces::show::loaded(w).iter().map(|s| s.space.files.iter().filter(|f| file_uses(&lib, &globs, d, &s.space, &f.path)).count()).sum()
 }
 
 /// Save: keeps the format and reads again the Log Spaces that use it. `false` when it cannot be saved.
@@ -793,7 +792,7 @@ pub fn save(w: Ws, page: &str) -> bool {
     w.fmt.lib.update(|n| *n += 1);
     // Read the spaces again with the format; the editor stays in front.
     for id in &again {
-        if let Some(sp) = w.loaded_space(*id) {
+        if let Some(sp) = crate::spaces::show::loaded_space(w, *id) {
             reread(w, sp);
         }
     }
@@ -827,10 +826,10 @@ fn reread(w: Ws, sp: SharedSpace) {
             };
             let shared = SharedSpace { id, space: Arc::new(new), part: None };
             // Only if it is still read (a tab still shows it).
-            if w.loaded_space_untracked(id).is_none() {
+            if crate::spaces::show::loaded_space_untracked(w, id).is_none() {
                 return;
             }
-            w.put_loaded(id, crate::spaces::entry::SpaceKind::Static, shared.space.clone());
+            crate::spaces::show::put_loaded(w, id, crate::spaces::entry::SpaceKind::Static, shared.space.clone());
             if w.file.with(|f| f.as_ref().is_some_and(|f| f.id == id)) {
                 let shown = match (part, alone) {
                     (Some(i), Some(a)) => SharedSpace { id, space: a, part: Some(i) },

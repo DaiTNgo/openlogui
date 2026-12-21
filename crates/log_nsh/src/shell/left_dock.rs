@@ -212,7 +212,7 @@ fn tree_of(w: Ws) -> Tree {
         let msg = if msg.is_empty() || msg == "No Log Space" { "No Log Spaces yet. Open files or drop them on the window; each open shows up here.".to_string() } else { msg };
         return Tree::Empty(msg);
     }
-    let shown = w.view_key_tracked();
+    let shown = crate::spaces::show::view_key_tracked(w);
     let collapsed = sb.collapsed.get();
     // The user's tabs only: a Log Space with Agent Tabs alone has no tab of the user's.
     let tabbed: Vec<u64> = w.tabs.with(|v| v.iter().filter(|t| t.is_user()).map(|t| t.space).collect());
@@ -337,7 +337,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
             .drag_preview(space_preview(glyph, preview_name))
             .on_press(move || {
                 // The user's tab of it shows (opened if it has Agent Tabs only); no group leads the window now.
-                w.follow_off();
+                crate::spaces::agent_groups::follow_off(w);
                 crate::shell::open_entry::open_entry(w, id, None)
             })
             .on_context_menu(move |_: &ContextMenuEvent| crate::shell::space_menu::popup_actions(w, Target::Space(id)));
@@ -398,7 +398,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                         .drag_value(DragValue::new(FileDrag { space: id, file: i }))
                         .drag_preview(space_preview(Lucide::File, preview_name))
                         .on_press(move || {
-                            w.follow_off();
+                            crate::spaces::agent_groups::follow_off(w);
                             crate::shell::open_entry::open_entry(w, id, Some(i))
                         })
                         .on_context_menu(move |_: &ContextMenuEvent| crate::shell::space_menu::popup_actions(w, Target::File(id, i))),

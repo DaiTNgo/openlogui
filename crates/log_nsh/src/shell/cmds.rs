@@ -25,7 +25,7 @@ pub fn workspace() -> Vec<Command> {
         }),
         Command { keymap: Some(K::CloseTab), log_only: true, ..Command::view("workspace.close_tab", "Workspace", "Close Tab", close_tab) },
         win("workspace.close_other_tabs", "Close Other Tabs", Some(K::CloseOtherTabs), |w| {
-            if let Some(i) = w.shown_tab() {
+            if let Some(i) = crate::spaces::show::shown_tab(w) {
                 crate::shell::close::close_other_tabs(w, i)
             }
         }),
@@ -51,16 +51,16 @@ pub fn docks() -> Vec<Command> {
         all("dock.commands", "Dock", "Commands", None, Some(|w| w.left.get() == Some(LeftPanel::Commands)), |w| toggle_left(w, LeftPanel::Commands)),
         all("sidebar.toggle_right", "Dock", "Right Sidebar", Some(K::ToggleContextSidebar), Some(|w| w.side.get()), |w| w.side.set(!w.side.get())),
         // The window's right dock: only where it shows.
-        Command { key: "mod+alt+4".into(), log_only: true, ..Command::window("panel.scope", "Panel", "Scope", |w| w.show_panel(Panel::Scope)) },
+        Command { key: "mod+alt+4".into(), log_only: true, ..Command::window("panel.scope", "Panel", "Scope", |w| crate::spaces::show::show_panel(w, Panel::Scope)) },
     ]
 }
 
 /// Panel Filter, Columns, Highlights (the right dock's tabs; Scope is in [`docks`], where it always was listed).
 pub fn panels() -> Vec<Command> {
     vec![
-        Command { key: "mod+alt+1".into(), log_only: true, ..Command::window("panel.filter", "Panel", "Filter", |w| w.show_panel(Panel::Filter)) },
-        Command { key: "mod+alt+2".into(), log_only: true, ..Command::window("panel.columns", "Panel", "Columns", |w| w.show_panel(Panel::Columns)) },
-        Command { key: "mod+alt+3".into(), log_only: true, ..Command::window("panel.highlights", "Panel", "Highlights", |w| w.show_panel(Panel::Highlights)) },
+        Command { key: "mod+alt+1".into(), log_only: true, ..Command::window("panel.filter", "Panel", "Filter", |w| crate::spaces::show::show_panel(w, Panel::Filter)) },
+        Command { key: "mod+alt+2".into(), log_only: true, ..Command::window("panel.columns", "Panel", "Columns", |w| crate::spaces::show::show_panel(w, Panel::Columns)) },
+        Command { key: "mod+alt+3".into(), log_only: true, ..Command::window("panel.highlights", "Panel", "Highlights", |w| crate::spaces::show::show_panel(w, Panel::Highlights)) },
     ]
 }
 
@@ -68,12 +68,12 @@ pub fn panels() -> Vec<Command> {
 /// or the user's tab shown.
 fn close_tab(cx: &Ctx) -> Result<Value, String> {
     if !cx.view.is_user() {
-        cx.w.close_agent_tab(cx.view)?;
+        crate::spaces::agent_groups::close_agent_tab(cx.w, cx.view)?;
         return Ok(Value::Null);
     }
     // The user's tab: only while it shows (an Agent Tab may show instead).
     cx.tab_view()?;
-    if let Some(i) = cx.w.shown_tab() {
+    if let Some(i) = crate::spaces::show::shown_tab(cx.w) {
         crate::shell::close::close_tab(cx.w, i)
     }
     Ok(Value::Null)
@@ -84,7 +84,7 @@ fn close_tab(cx: &Ctx) -> Result<Value, String> {
 fn remove_log_space(cx: &Ctx) -> Result<Value, String> {
     let v = cx.tab_view()?;
     let id = v.file.with_untracked(|f| f.as_ref().map(|f| f.id)).ok_or(NO_LOG)?;
-    let name = cx.w.name_of(id).unwrap_or_default();
+    let name = crate::spaces::show::name_of(cx.w, id).unwrap_or_default();
     crate::shell::close::remove_space(cx.w, id);
     Ok(json!({ "removed": id, "name": name }))
 }

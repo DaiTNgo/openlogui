@@ -110,8 +110,8 @@ pub(super) fn follow_open(
         id
     });
     let space_name = match into {
-        Some(id) => w.name_of(id).unwrap_or_default(),
-        None => name.unwrap_or_else(|| crate::spaces::timeline::numbered(&shown_device_here(device), &w.names_taken())),
+        Some(id) => crate::spaces::show::name_of(w, id).unwrap_or_default(),
+        None => name.unwrap_or_else(|| crate::spaces::timeline::numbered(&shown_device_here(device), &crate::spaces::show::names_taken(w))),
     };
     let lib = crate::formats::library();
     let mut added = Vec::new();
@@ -199,8 +199,8 @@ pub(super) fn follow_open(
     // The tab shows at once (its lines come with the next pump); not for
     // an agent's Agent Tab (`state::quietly`).
     tick_space(w, id, true);
-    if let Some(sp) = w.loaded_space_untracked(id).filter(|_| !crate::spaces::is_quiet()) {
-        w.activate(Some(sp));
+    if let Some(sp) = crate::spaces::show::loaded_space_untracked(w, id).filter(|_| !crate::spaces::is_quiet()) {
+        crate::spaces::show::activate(w, Some(sp));
         w.list.scroll_to_end(false);
         w.live.at_end.set(true);
         w.live.unseen.set(0);

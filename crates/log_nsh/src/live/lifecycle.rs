@@ -235,8 +235,8 @@ pub(super) fn wake_space(w: Ws, id: u64) -> bool {
     log::info!("Live Log Space {id} woke: its lines shown from its Remote Caches, reading on");
     start(w);
     tick_space(w, id, true);
-    if let Some(sp) = w.loaded_space_untracked(id).filter(|_| !crate::spaces::is_quiet()) {
-        w.activate(Some(sp));
+    if let Some(sp) = crate::spaces::show::loaded_space_untracked(w, id).filter(|_| !crate::spaces::is_quiet()) {
+        crate::spaces::show::activate(w, Some(sp));
     }
     true
 }

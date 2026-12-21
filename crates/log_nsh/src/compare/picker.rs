@@ -101,7 +101,7 @@ fn remembered(w: Ws, id: u64) -> Option<StartKeyword> {
 
 /// Opens the card with `space` (None: the Log Space of the tab shown, else the first) on both sides.
 pub fn open(w: Ws, space: Option<u64>) {
-    let Some(id) = space.or_else(|| w.view_key().map(|k| k.0)).or_else(|| w.spaces.with_untracked(|v| v.first().map(|e| e.id))) else {
+    let Some(id) = space.or_else(|| crate::spaces::show::view_key(w).map(|k| k.0)).or_else(|| w.spaces.with_untracked(|v| v.first().map(|e| e.id))) else {
         w.say("Open a log first: Compare sets two Runs of a Log Space side by side".to_string());
         return;
     };

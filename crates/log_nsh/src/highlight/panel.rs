@@ -43,7 +43,7 @@ fn tracked_state(w: Ws) -> Option<(SpaceHighlights, FormatKey)> {
     let _ = w.groups.templates().get();
     let shown = w.shown.get();
     if shown.is_user() {
-        let id = w.view_key_tracked()?.0;
+        let id = crate::spaces::show::view_key_tracked(w)?.0;
         return w.spaces.with(|v| v.iter().find(|e| e.id == id).map(|e| (e.highlights.clone(), e.format_key())));
     }
     let v = w.view(shown)?;
@@ -355,7 +355,7 @@ pub fn put_template_back(w: Ws, view: ViewId, space: u64, before: SpaceHighlight
         }
         TemplateUndo::Created { id } => {
             if let Some(d) = templates::update(|s| s.delete(id)) {
-                w.forget_template(&d.template);
+                crate::spaces::highlights::forget_template(w, &d.template);
             }
         }
     }
@@ -457,7 +457,7 @@ fn save_card(w: Ws) -> View {
 /// Deletes Highlight Template `id` (Settings ▸ Log Formats): the Log Spaces and Agent Tabs that followed it keep its rules as their own lists, and the status bar says so with an Undo that gives the Template back and has them follow it again. Whether there was such a Template.
 pub fn delete_template(w: Ws, id: TemplateId) -> bool {
     let Some(d) = templates::update(|s| s.delete(id)) else { return false };
-    let followers = w.forget_template(&d.template);
+    let followers = crate::spaces::highlights::forget_template(w, &d.template);
     let name = d.template.name.clone();
     w.did(format!("Deleted the Highlight Template “{name}”"), crate::highlight::Undo::TemplateDeleted { deleted: Box::new(d), followers });
     true

@@ -26,7 +26,7 @@ pub fn started(w: Ws, id: u64, s: Started) {
         crate::live::apply_scope(w, id, &s.scope, false);
         redraw(w);
     } else if w.spaces.with_untracked(|v| v.iter().any(|e| e.id == id && e.loaded.is_some())) {
-        w.load_planned(id, false, std::rc::Rc::new(|e: &crate::spaces::entry::SpaceEntry| Some(e.clone())));
+        crate::spaces::open::load_planned(w, id, false, std::rc::Rc::new(|e: &crate::spaces::entry::SpaceEntry| Some(e.clone())));
     }
 }
 
@@ -80,7 +80,7 @@ pub fn put_library_back(u: LibUndo) {
 
 /// The format key Saved Scopes of Log Space `id` hang under (None: it is not read).
 pub fn format_key(w: Ws, id: u64) -> Option<FormatKey> {
-    let sp = w.loaded_space_untracked(id)?;
+    let sp = crate::spaces::show::loaded_space_untracked(w, id)?;
     Some(crate::spaces::highlights::key_of_space(&sp.space))
 }
 
@@ -244,7 +244,7 @@ fn set(w: Ws, id: u64, before: &Scope, next: Scope) -> u64 {
         SpaceKind::Static => {
             // Read again from its files, under the new Scope; a Log Space no tab shows reads so when it opens.
             if shown {
-                w.load_planned(id, false, std::rc::Rc::new(|e: &crate::spaces::entry::SpaceEntry| Some(e.clone())));
+                crate::spaces::open::load_planned(w, id, false, std::rc::Rc::new(|e: &crate::spaces::entry::SpaceEntry| Some(e.clone())));
             }
             0
         }
@@ -345,7 +345,7 @@ fn bisect(len: usize, num: &impl Fn(usize) -> Option<usize>, want: usize, ascend
 /// The selected line of the view shown, if it is Log Space `id` (file `part`)
 /// about to be read again: kept by its place in its file across the read.
 pub fn line_before(w: Ws, id: u64, part: Option<usize>) -> Option<Place> {
-    if w.view_key() != Some((id, part)) {
+    if crate::spaces::show::view_key(w) != Some((id, part)) {
         return None;
     }
     let n = w.selected.get_untracked()?;

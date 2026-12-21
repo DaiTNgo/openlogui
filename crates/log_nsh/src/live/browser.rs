@@ -122,8 +122,8 @@ fn open(w: Ws, d: &Device, starts: Vec<Start>, into: Option<u64>, name: Option<S
         id
     });
     let space_name = match into {
-        Some(id) => w.name_of(id).unwrap_or_default(),
-        None => crate::spaces::timeline::numbered(name.as_deref().filter(|n| !n.trim().is_empty()).unwrap_or(&shown_device_here(device)), &w.names_taken()),
+        Some(id) => crate::spaces::show::name_of(w, id).unwrap_or_default(),
+        None => crate::spaces::timeline::numbered(name.as_deref().filter(|n| !n.trim().is_empty()).unwrap_or(&shown_device_here(device)), &crate::spaces::show::names_taken(w)),
     };
     // The lines are read with the Browser Console Log Format (the library's, as the user may have edited it).
     let lib = crate::formats::library();
@@ -198,8 +198,8 @@ fn open(w: Ws, d: &Device, starts: Vec<Start>, into: Option<u64>, name: Option<S
     start(w);
     // The tab shows at once (its lines come with the next pump); not for an agent's Agent Tab (`state::quietly`).
     tick_space(w, id, true);
-    if let Some(sp) = w.loaded_space_untracked(id).filter(|_| !crate::spaces::is_quiet()) {
-        w.activate(Some(sp));
+    if let Some(sp) = crate::spaces::show::loaded_space_untracked(w, id).filter(|_| !crate::spaces::is_quiet()) {
+        crate::spaces::show::activate(w, Some(sp));
         w.list.scroll_to_end(false);
         w.live.at_end.set(true);
         w.live.unseen.set(0);

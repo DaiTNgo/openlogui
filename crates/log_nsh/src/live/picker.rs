@@ -332,7 +332,7 @@ pub(crate) fn follow_glob(w: Ws, device: &str, what: Vec<Follow>, into: Option<u
     let Some(id) = super::follow_with(w, device, what, into, name, false) else { return };
     let dir = device::dir_of(&pat);
     let pattern = pat.strip_prefix(&dir).unwrap_or(&pat).to_string();
-    let space_name = w.name_of(id).unwrap_or_default();
+    let space_name = crate::spaces::show::name_of(w, id).unwrap_or_default();
     super::keep_sources(w, id, &space_name, vec![crate::spaces::entry::SourceSpec::LiveGlob { device: device.to_string(), dir, pattern, stopped: false, files: None }]);
     super::edit::keep_glob_files(w, id, device, &pat);
     watch_glob(w, id, device.to_string(), pat);

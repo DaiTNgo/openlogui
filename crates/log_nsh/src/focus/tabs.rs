@@ -722,7 +722,7 @@ pub fn window_title(search: &str, find: &str, find_filter: bool, space: &str) ->
 
 /// [`window_title`] of the open Focus Tab now (tracked: the title follows).
 pub fn open_window_title(w: Ws) -> String {
-    window_title(&w.query.get(), &w.fp.find.get(), w.fp.find_filter.get(), &w.space_name())
+    window_title(&w.query.get(), &w.fp.find.get(), w.fp.find_filter.get(), &crate::spaces::show::space_name(w))
 }
 
 /// Close tab: the last Focus Tab stays. The tab after it (or before) opens.
@@ -863,7 +863,7 @@ pub fn copy_lines(w: Ws) {
 pub fn export_lines(cx: &Ctx) -> Result<Value, String> {
     let w = cx.window()?;
     let Some(path) = cx.text("path") else {
-        let name = format!("{}-focus.log", w.space_name());
+        let name = format!("{}-focus.log", crate::spaces::show::space_name(w));
         let cx = cx.clone();
         w.root.run(|| {
             spawn(async move {

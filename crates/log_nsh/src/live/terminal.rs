@@ -88,7 +88,7 @@ pub(super) fn source(folder: Option<&str>, start_now: bool) -> SourceHandle {
 /// "Terminal…": a new Terminal Log Space, its shell started in the home
 /// folder, the panel open with the focus in its field. Asks nothing.
 pub fn make(w: Ws) -> Option<u64> {
-    let name = crate::spaces::timeline::numbered(NAME, &w.names_taken());
+    let name = crate::spaces::timeline::numbered(NAME, &crate::spaces::show::names_taken(w));
     let id = super::follow_open(w, LOCAL_DEVICE, vec![(Follow::Terminal, None)], None, Some(name), Vec::new(), true, |_, _| Ok(source(None, true)))?;
     super::terminal_panel::show(w, true);
     Some(id)
@@ -221,7 +221,7 @@ pub(super) fn sync_name(w: Ws, id: u64, info: &super::Info) {
         return;
     }
     // A command named like another Log Space is numbered past it. The name it has now is not "another".
-    let taken: Vec<String> = w.names_taken().into_iter().filter(|n| *n != name).collect();
+    let taken: Vec<String> = crate::spaces::show::names_taken(w).into_iter().filter(|n| *n != name).collect();
     let wanted = crate::spaces::timeline::numbered(&wanted, &taken);
     if name == wanted {
         return;

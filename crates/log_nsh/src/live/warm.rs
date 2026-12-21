@@ -84,7 +84,7 @@ pub fn check_soon(w: Ws) {
 /// tabs (Watch among them) or the Warm Tab Budget change.
 pub fn install(w: Ws) {
     effect(move || {
-        let _ = w.shown_tab_tracked();
+        let _ = crate::spaces::show::shown_tab_tracked(w);
         w.tabs.with(|_| ());
         let _ = w.set.prefs.with(|p| p.number("warmBudget"));
         untracked(|| check_soon(w));

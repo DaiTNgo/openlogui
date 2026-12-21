@@ -26,7 +26,7 @@ use std::sync::Arc;
 pub fn close_tab(w: Ws, i: usize) {
     let Some(t) = w.tabs.with_untracked(|v| v.get(i).copied()) else { return };
     crate::diagnostics::activity::record("close-tab", format!("tab {} of {}", i + 1, w.tabs.with_untracked(|v| v.len())));
-    let was_shown = w.shown_tab() == Some(i);
+    let was_shown = crate::spaces::show::shown_tab(w) == Some(i);
     w.tabs.update(|v| {
         v.remove(i);
     });
@@ -38,9 +38,9 @@ pub fn close_tab(w: Ws, i: usize) {
     if was_shown {
         let left = w.tabs.with_untracked(|v| v.len());
         if left == 0 {
-            w.activate(None);
+            crate::spaces::show::activate(w, None);
         } else {
-            w.activate_tab(i.min(left - 1));
+            crate::spaces::show::activate_tab(w, i.min(left - 1));
         }
     }
     // Opened again, it starts with no Search and one Focus Tab (spec `focus-group`).
@@ -107,7 +107,7 @@ fn let_go_lines(w: Ws, id: u64) -> bool {
 /// stay with their view; a Live one keeps the connection to its Device
 /// (`live::let_go`). Chosen again, it is read again (`open_entry`).
 pub fn go_dormant(w: Ws, id: u64) {
-    if w.view_key().is_some_and(|(s, _)| s == id) {
+    if crate::spaces::show::view_key(w).is_some_and(|(s, _)| s == id) {
         return;
     }
     if let_go_lines(w, id) {
@@ -166,9 +166,9 @@ pub fn remove_space(w: Ws, id: u64) {
     if shown.is_some() {
         let left = w.tabs.with_untracked(|v| v.len());
         if left == 0 {
-            w.activate(None);
+            crate::spaces::show::activate(w, None);
         } else {
-            w.activate_tab(first.unwrap_or(0).min(left - 1));
+            crate::spaces::show::activate_tab(w, first.unwrap_or(0).min(left - 1));
         }
     }
     let name = entry.name.clone();

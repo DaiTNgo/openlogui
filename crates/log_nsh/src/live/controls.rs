@@ -40,7 +40,7 @@ pub(super) fn control_shown(w: Ws, drop_build: bool, f: impl FnOnce(&mut LiveSpa
 /// do not change (a build a worker is making now is not taken in).
 pub fn pause(w: Ws) {
     crate::diagnostics::activity::record("live-pause", "paused".to_string());
-    let name = w.space_name();
+    let name = crate::spaces::show::space_name(w);
     if control_shown(w, true, |ls| ls.pause()).is_some() {
         w.say(format!("Paused {name} — new lines wait, nothing is lost"));
     }
@@ -49,7 +49,7 @@ pub fn pause(w: Ws) {
 /// Resume: a worker takes what waited at once.
 pub fn resume(w: Ws) {
     crate::diagnostics::activity::record("live-pause", "resumed".to_string());
-    let name = w.space_name();
+    let name = crate::spaces::show::space_name(w);
     if let Some(id) = control_shown(w, false, |ls| ls.resume()) {
         tick_space(w, id, false);
         w.say(format!("Resumed {name}"));

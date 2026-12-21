@@ -39,7 +39,7 @@ pub fn file_format_changed(w: Ws, key: &str) {
 /// being followed, and the space is built again without it. `false` when
 /// the space is not live.
 pub fn remove_file(w: Ws, id: u64, i: usize) -> bool {
-    let name = w.name_of(id).unwrap_or_default();
+    let name = crate::spaces::show::name_of(w, id).unwrap_or_default();
     let what = w.live.info.with_untracked(|m| m.get(&id).and_then(|info| info.files.get(i).map(|f| (f.device.clone(), f.what.clone()))));
     let removed_on = what.as_ref().map(|(d, _)| d.clone());
     let Some((gone, formats)) = with_space(id, |ls| ls.remove(i).map(|g| (g, ls.source_formats.clone()))).flatten() else { return false };
@@ -66,8 +66,8 @@ pub fn remove_file(w: Ws, id: u64, i: usize) -> bool {
     tick_space(w, id, true);
     // The file was shown alone, or the files after it moved up: the whole space shows.
     if w.file.with_untracked(|f| f.as_ref().is_some_and(|f| f.id == id && f.part.is_some())) {
-        let sp = w.loaded_space_untracked(id);
-        w.activate(sp);
+        let sp = crate::spaces::show::loaded_space_untracked(w, id);
+        crate::spaces::show::activate(w, sp);
     }
     // The file's own Device (a space may follow several).
     let removed_on = removed_on.unwrap_or_default();
@@ -79,7 +79,7 @@ pub fn remove_file(w: Ws, id: u64, i: usize) -> bool {
 }
 
 pub fn clear(w: Ws) {
-    let name = w.space_name();
+    let name = crate::spaces::show::space_name(w);
     let mut freed = 0;
     // A Log Terminal's lines are not on any disk but its cache, which Clear empties: they are kept to put back.
     let mut kept = Vec::new();
@@ -111,7 +111,7 @@ pub fn put_cleared_back(w: Ws, id: u64, kept: Vec<held::ClearedText>) {
 /// Load more: `n` older lines (None: the Load More Step) of each Remote File.
 pub fn load_more(w: Ws, n: Option<usize>) {
     let mut r = (0, 0);
-    let name = w.space_name();
+    let name = crate::spaces::show::space_name(w);
     if control_shown(w, false, |ls| r = ls.load_more(n)).is_none() {
         return;
     }
@@ -165,7 +165,7 @@ pub fn download(w: Ws, device: String, path: String) {
             let r = blocking(move || device::remote().download(&d, &path, &l2, &|_, _| {})).await.unwrap_or_else(|e| Err(e.to_string()));
             crate::devices::download_ended(&local);
             match r {
-                Ok(()) => w.open_space(vec![local], None),
+                Ok(()) => crate::spaces::open::open_space(w, vec![local], None),
                 Err(e) => w.say(format!("Could not read {base}: {e}")),
             }
         })

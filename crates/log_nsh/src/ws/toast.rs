@@ -77,7 +77,7 @@ impl Ws {
         };
         self.toast.set(None);
         match action {
-            ToastAction::NewSpace { paths, name, names } => self.open_space_as(paths, None, name, names),
+            ToastAction::NewSpace { paths, name, names } => crate::spaces::open::open_space_as(self, paths, None, name, names),
             ToastAction::Reveal { folder } => {
                 let shown = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| folder.display().to_string());
                 self.root.run(|| spawn(async move {

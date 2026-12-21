@@ -16,7 +16,7 @@ pub(crate) fn find_space(w: Ws, space: Option<u64>) -> Result<SharedSpace, Strin
             if w.spaces.with_untracked(|v| !v.iter().any(|e| e.id == id)) {
                 return Err(format!("Log Space {id} not found: get_state lists the Log Spaces and their ids"));
             }
-            w.loaded_space_untracked(id)
+            crate::spaces::show::loaded_space_untracked(w, id)
                 .ok_or_else(|| format!("Log Space {id} is not opened by any tab yet: open it with open_tab (in your Agent Group), then read it"))
         }
         None => {

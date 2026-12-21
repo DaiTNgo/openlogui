@@ -413,7 +413,7 @@ pub fn status_chips(w: Ws) -> View {
 /// Remote Command reads anyway, and has none).
 fn watch_button(w: Ws) -> View {
     let can = computed(move || {
-        w.shown_tab_tracked()
+        crate::spaces::show::shown_tab_tracked(w)
             .and_then(|i| w.tabs.with(|v| v.get(i).copied()))
             .is_some_and(|t| super::can_watch(w, &t))
     });

@@ -878,14 +878,14 @@ impl SpacesFile {
         crate::spaces::bookmark_mirror::fold(&mut spaces);
         let user = w.shown.get_untracked().is_user();
         if user {
-            if let Some((id, part)) = w.view_key() {
+            if let Some((id, part)) = crate::spaces::show::view_key(w) {
                 if let Some(e) = spaces.iter_mut().find(|e| e.id == id) {
                     e.keep_view(part, ViewState::capture(w));
                 }
             }
         }
         let tabs: Vec<TabRef> = w.tabs.with_untracked(|v| v.iter().filter(|t| t.is_user()).copied().collect());
-        let key = if user { w.view_key() } else { w.user_key() };
+        let key = if user { crate::spaces::show::view_key(w) } else { w.user_key() };
         let active = key.and_then(|(id, part)| tabs.iter().position(|t| t.space == id && t.part == part));
         SpacesFile { version: SPACES_VERSION, spaces, tabs, active, compares: w.cmp.specs().get_untracked(), rules: Vec::new() }
     }
