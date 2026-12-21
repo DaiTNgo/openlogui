@@ -18,13 +18,7 @@ pub struct Bottom {
     pub(crate) arrangement: Memo<([Slot; N_GROUPS], [FpTab; N_GROUPS])>,
     /// Each column's open group.
     pub(crate) opens: Memo<[FpTab; MAX_COLS]>,
-    /// The Bookmarks lists (their numbers, the first is 1) and the open one.
-    pub lists: Signal<Vec<u32>>,
-    pub list: Signal<u32>,
-    /// The names given to lists (a list not here has its default name).
-    pub names: Signal<Vec<(u32, String)>>,
-    /// The list whose tab name is being edited in place, and the text typed.
-    pub renaming: Signal<Option<u32>>,
+    /// The text typed in the field that renames a Bookmarks list's tab (the list is `Marks::renaming`).
     pub rename_text: Signal<String>,
     /// The Bottom View in the window, measured when layout settles (None while hidden).
     pub(crate) shown_at: Signal<Option<Rect>>,
@@ -114,10 +108,6 @@ impl Bottom {
             layout,
             arrangement,
             opens,
-            lists: signal(vec![1]),
-            list: signal(1),
-            names: signal(Vec::new()),
-            renaming: signal(None),
             rename_text: signal(String::new()),
             shown_at: signal(None),
             view_ref: element_ref(),

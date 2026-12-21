@@ -59,6 +59,13 @@ pub struct Marks {
     pub hl_on: Memo<OnHighlights>,
     /// Each row's Markers by space and row: found at once, not looked for.
     pub row_marks: Memo<RowMarkIndex>,
+    /// The Bookmarks lists (their numbers, the first is 1) and the open one.
+    pub(in crate::marks) lists: Signal<Vec<u32>>,
+    pub(in crate::marks) list: Signal<u32>,
+    /// The names given to lists (a list not here has its default name).
+    pub(in crate::marks) names: Signal<Vec<(u32, String)>>,
+    /// The list whose tab name is being edited in place.
+    pub(in crate::marks) renaming: Signal<Option<u32>>,
 }
 
 /// The Text Highlights switched on and their matcher, compiled from them.
@@ -95,6 +102,22 @@ pub fn row_mark_index(markers: &[RowMarks]) -> RowMarkIndex {
 }
 
 impl Marks {
+    pub fn lists(self) -> ReadSignal<Vec<u32>> {
+        self.lists.read_only()
+    }
+
+    pub fn list(self) -> ReadSignal<u32> {
+        self.list.read_only()
+    }
+
+    pub fn names(self) -> ReadSignal<Vec<(u32, String)>> {
+        self.names.read_only()
+    }
+
+    pub fn renaming(self) -> ReadSignal<Option<u32>> {
+        self.renaming.read_only()
+    }
+
     pub fn new() -> Self {
         let kept = signal(if crate::diagnostics::probe::paint_seeded() { probe_kept() } else { Kept { next_id: 1, ..Kept::default() } });
         let text_sel: Signal<Option<TextSel>> = signal(None);
@@ -120,6 +143,10 @@ impl Marks {
             hl_off,
             hl_on: computed(move || OnHighlights::of(hl_list.get())),
             row_marks: computed(move || markers.with(|m| row_mark_index(m))),
+            lists: signal(vec![1]),
+            list: signal(1),
+            names: signal(Vec::new()),
+            renaming: signal(None),
         }
     }
 }

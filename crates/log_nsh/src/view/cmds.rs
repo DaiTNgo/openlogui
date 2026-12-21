@@ -548,7 +548,7 @@ pub const LIST_ARGS: &[Arg] = &[LIST];
 
 /// Argument `list` (or `name`) as a Bookmarks list there is.
 fn list_arg(cx: &Ctx, name: &str) -> Result<u32, String> {
-    let lists = cx.w.bottom.lists.get_untracked();
+    let lists = cx.w.marks.lists().get_untracked();
     let n = int(cx, name).ok_or_else(|| format!("missing `{name}`"))?;
     u32::try_from(n).ok().filter(|n| lists.contains(n)).ok_or_else(|| format!("there is no Bookmarks list {n}; there are {lists:?}"))
 }
@@ -559,7 +559,7 @@ pub fn create_bookmark(cx: &Ctx) -> Result<Value, String> {
     let v = cx.tab_view()?;
     let sp = space_of(v)?;
     let rows = rows_arg(cx, "rows", sp.space.len())?;
-    let list = if cx.arg("list").is_some() { list_arg(cx, "list")? } else { cx.w.bottom.list.get_untracked() };
+    let list = if cx.arg("list").is_some() { list_arg(cx, "list")? } else { cx.w.marks.list().get_untracked() };
     let note = cx.text("note").unwrap_or_default().to_string();
     let mut ids = Vec::new();
     crate::marks::actions::change_kept(cx.w, "Bookmarked", |k| ids = k.bookmark_runs(sp.key(), &rows, &note, list, cx.actor.as_deref()));
@@ -592,7 +592,7 @@ pub fn rename_list(cx: &Ctx) -> Result<Value, String> {
 pub fn close_list(cx: &Ctx) -> Result<Value, String> {
     let w = cx.w;
     let n = list_arg(cx, "list")?;
-    let lists = w.bottom.lists.get_untracked();
+    let lists = w.marks.lists().get_untracked();
     if lists.len() < 2 {
         return Err("the last Bookmarks list stays".into());
     }
@@ -609,7 +609,7 @@ pub fn switch_list(cx: &Ctx) -> Result<Value, String> {
     if cx.on_screen() {
         crate::marks::bookmarks::open_list(cx.w, n);
     } else {
-        cx.w.bottom.list.set(n);
+        crate::marks::bookmarks::select_list(cx.w, n);
     }
     Ok(json!({ "list": n, "name": crate::marks::bookmarks::list_name(cx.w, n) }))
 }

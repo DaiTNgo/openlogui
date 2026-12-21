@@ -349,7 +349,7 @@ pub async fn bookmarks() -> Vec<BookmarkSeen> {
 
 /// The Bookmarks lists, the open one, and the names given to lists.
 pub async fn bookmark_lists() -> (Vec<u32>, u32, Vec<(u32, String)>) {
-    on_ui(|w| (w.bottom.lists.get_untracked(), w.bottom.list.get_untracked(), w.bottom.names.get_untracked())).await
+    on_ui(|w| (w.marks.lists().get_untracked(), w.marks.list().get_untracked(), w.marks.names().get_untracked())).await
 }
 
 /// The Markers of row `row` of `space` (a `SharedSpace::key`): each one's bytes and who painted it.

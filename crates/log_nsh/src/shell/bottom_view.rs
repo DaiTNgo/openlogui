@@ -23,9 +23,9 @@ use std::rc::Rc;
 fn list_label(w: Ws, n: u32, open: bool, lit: impl Fn() -> bool + Copy + 'static) -> View {
     let id = if n == 1 { "fp-bookmarks".to_string() } else { format!("fp-bookmarks-{n}") };
     view().flex_row().items_center().min_w(px(0.0)).child(dynamic(move || {
-        w.bottom.names.with(|_| ());
+        w.marks.names().with(|_| ());
         let name = tab_text(ui(list_name(w, n)), open, lit).test_id(&format!("{id}-name"));
-        if w.bottom.renaming.get() != Some(n) {
+        if w.marks.renaming().get() != Some(n) {
             return view().min_w(px(0.0)).child(name);
         }
         let always = KeyOptions { when: nsh_core::keymap::When::Always, ..KeyOptions::default() };
@@ -85,9 +85,9 @@ fn hide_label(k: FpTab) -> &'static str {
 }
 
 fn list_menu(w: Ws, n: u32, at: Point<Points>) {
-    let one = w.bottom.lists.with_untracked(|v| v.len() < 2);
+    let one = w.marks.lists().with_untracked(|v| v.len() < 2);
     let mut items = vec![MenuItem::new("Rename…").on_select(move || start_rename(w, n)), MenuItem::separator()];
-    items.extend(place_items(w, FpTab::Bookmarks, move || w.bottom.list.set(n)));
+    items.extend(place_items(w, FpTab::Bookmarks, move || crate::marks::bookmarks::select_list(w, n)));
     items.push(MenuItem::separator());
     items.push(MenuItem::new("Close list").disabled(one).on_select(move || close_list(w, n)));
     let _ = popup_menu_at(items, at);
@@ -378,7 +378,7 @@ fn tab_row(w: Ws, c: usize, first: bool) -> View {
         // so a press on its buttons is never dropped half way.
         let here = l.column(c);
         let (tabs, active) = if here.contains(&FpTab::Focus) { (w.fp.tabs.get(), w.fp.active.get()) } else { (Vec::new(), 0) };
-        let (lists, list) = if here.contains(&FpTab::Bookmarks) { (w.bottom.lists.get(), w.bottom.list.get()) } else { (Vec::new(), 0) };
+        let (lists, list) = if here.contains(&FpTab::Bookmarks) { (w.marks.lists().get(), w.marks.list().get()) } else { (Vec::new(), 0) };
         let pres = presence(w);
         untracked(|| {
             let mut v = view().flex_1().min_w(px(0.0)).h_full().flex_row().items_end().gap_2();
@@ -496,8 +496,8 @@ fn group_tabs(w: Ws, k: FpTab) -> View {
                 }
             }
             FpTab::Bookmarks => {
-                let lists = w.bottom.lists.get();
-                let list = w.bottom.list.get();
+                let lists = w.marks.lists().get();
+                let list = w.marks.list().get();
                 let many = lists.len() > 1;
                 for &n in &lists {
                     let open = n == list;
@@ -505,7 +505,7 @@ fn group_tabs(w: Ws, k: FpTab) -> View {
                     let close: Close = Some(many.then(|| (format!("bm-list-{n}-close"), Box::new(move || close_list(w, n)) as Box<dyn Fn()>)));
                     tabs.push(tab_of(list_label(w, n, open, lit), id, open, lit, close).on_press(move |e: &PressEvent| {
                         focus_part(w, k);
-                        press_list(w, n, e, || w.bottom.list.set(n))
+                        press_list(w, n, e, || crate::marks::bookmarks::select_list(w, n))
                     }).on_context_menu(move |e: &ContextMenuEvent| list_menu(w, n, e.page_position)));
                 }
             }

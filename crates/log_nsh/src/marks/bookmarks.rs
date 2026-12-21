@@ -454,7 +454,7 @@ pub fn bookmarks_tab(w: Ws) -> View {
     let marks = w.marks;
     let shown = computed(move || {
         let Some(space) = crate::marks::actions::space_id(w) else { return Shown::default() };
-        let list = w.bottom.list.get();
+        let list = w.marks.list().get();
         marks.kept.with(|k| Shown {
             target: k.target,
             list: k.bookmarks.iter().filter(|b| b.space == space && b.list == list).map(without_note).collect(),
@@ -572,7 +572,7 @@ pub fn tabs_file() -> PathBuf {
 
 /// The Bookmarks lists as they are now.
 fn tabs_now(w: Ws) -> Tabs {
-    Tabs { lists: w.bottom.lists.get(), list: w.bottom.list.get(), names: w.bottom.names.get() }
+    Tabs { lists: w.marks.lists().get(), list: w.marks.list().get(), names: w.marks.names().get() }
 }
 
 /// The Palette's New Bookmarks (the same as + in the Bookmarks group).
@@ -583,21 +583,26 @@ pub fn add_command(w: Ws) {
 /// Puts back what `bottom_tabs.tsv` kept.
 fn load_tabs(w: Ws) {
     let Some(t) = log_core::fail::read_text(&tabs_file(), "bookmark tabs").and_then(|s| Tabs::from_text(&s)) else { return };
-    w.bottom.lists.set(t.lists);
-    w.bottom.list.set(t.list);
-    w.bottom.names.set(t.names);
+    w.marks.lists.set(t.lists);
+    w.marks.list.set(t.list);
+    w.marks.names.set(t.names);
+}
+
+/// The Bookmarks list `n` is the open one (the Bottom View stays as it is).
+pub fn select_list(w: Ws, n: u32) {
+    w.marks.list.set(n);
 }
 
 /// The Bookmarks list `n` opens (in its place).
 pub fn open_list(w: Ws, n: u32) {
-    w.bottom.list.set(n);
+    w.marks.list.set(n);
     crate::bottom::open_on(w, FpTab::Bookmarks);
 }
 
 /// + in Bookmarks: a new, empty list at the end of the group.
 pub fn new_list(w: Ws) {
-    let n = w.bottom.lists.with_untracked(|v| v.iter().max().copied().unwrap_or(0)) + 1;
-    w.bottom.lists.update(|v| v.push(n));
+    let n = w.marks.lists().with_untracked(|v| v.iter().max().copied().unwrap_or(0)) + 1;
+    w.marks.lists.update(|v| v.push(n));
     open_list(w, n);
 }
 
@@ -606,13 +611,13 @@ pub fn new_list(w: Ws) {
 /// removed and nothing is asked. ⌘Z opens the list again with its name and
 /// its Bookmarks.
 pub fn close_list(w: Ws, n: u32) {
-    let lists = w.bottom.lists.get_untracked();
+    let lists = w.marks.lists().get_untracked();
     if lists.len() < 2 || !lists.contains(&n) {
         return;
     }
     let rest: Vec<u32> = lists.iter().copied().filter(|&x| x != n).collect();
     let to = rest[0];
-    let undo = crate::marks::Undo::Lists { kept: w.marks.kept.get_untracked(), lists, list: w.bottom.list.get_untracked(), names: w.bottom.names.get_untracked() };
+    let undo = crate::marks::Undo::Lists { kept: w.marks.kept.get_untracked(), lists, list: w.marks.list().get_untracked(), names: w.marks.names().get_untracked() };
     let to_name = list_name(w, to);
     let mut moved = 0;
     w.marks.kept.update(|k| {
@@ -624,13 +629,13 @@ pub fn close_list(w: Ws, n: u32) {
         k.bookmarks = others;
         k.bookmarks.extend(theirs);
     });
-    if w.bottom.list.get_untracked() == n {
-        w.bottom.list.set(to);
+    if w.marks.list().get_untracked() == n {
+        w.marks.list.set(to);
     }
-    w.bottom.lists.set(rest);
-    w.bottom.names.update(|v| v.retain(|(m, _)| *m != n));
-    if w.bottom.renaming.get_untracked() == Some(n) {
-        w.bottom.renaming.set(None);
+    w.marks.lists.set(rest);
+    w.marks.names.update(|v| v.retain(|(m, _)| *m != n));
+    if w.marks.renaming().get_untracked() == Some(n) {
+        w.marks.renaming.set(None);
     }
     let text = match moved {
         0 => "Bookmarks list closed".to_string(),
@@ -643,15 +648,15 @@ pub fn close_list(w: Ws, n: u32) {
 /// Undo of Close list: the lists, their names and the Bookmarks as they were.
 pub fn put_lists_back(w: Ws, kept: crate::marks::Kept, lists: Vec<u32>, list: u32, names: Vec<(u32, String)>) {
     w.marks.kept.set(kept);
-    w.bottom.lists.set(lists);
-    w.bottom.names.set(names);
-    w.bottom.list.set(list);
+    w.marks.lists.set(lists);
+    w.marks.names.set(names);
+    w.marks.list.set(list);
 }
 
 /// The name of Bookmarks list `n`: the one given to it, else "Bookmarks"
 /// (the first) or "Bookmarks N".
 pub fn list_name(w: Ws, n: u32) -> String {
-    w.bottom.names.with_untracked(|v| v.iter().find(|(m, _)| *m == n).map(|(_, s)| s.clone())).unwrap_or_else(|| default_list_name(n))
+    w.marks.names().with_untracked(|v| v.iter().find(|(m, _)| *m == n).map(|(_, s)| s.clone())).unwrap_or_else(|| default_list_name(n))
 }
 
 pub fn default_list_name(n: u32) -> String {
@@ -669,13 +674,13 @@ pub fn clean_list_name(typed: &str) -> Option<String> {
 /// Double click on a list's tab name, or "Rename…": its name becomes a field.
 pub fn start_rename(w: Ws, n: u32) {
     w.bottom.rename_text.set(list_name(w, n));
-    w.bottom.renaming.set(Some(n));
+    w.marks.renaming.set(Some(n));
 }
 
 /// Enter: the name typed is kept (empty: the default name).
 pub fn commit_rename(w: Ws) {
-    let Some(n) = w.bottom.renaming.get_untracked() else { return };
-    w.bottom.renaming.set(None);
+    let Some(n) = w.marks.renaming().get_untracked() else { return };
+    w.marks.renaming.set(None);
     rename_list(w, n, &w.bottom.rename_text.get_untracked());
 }
 
@@ -683,7 +688,7 @@ pub fn commit_rename(w: Ws) {
 /// name again). Its name now.
 pub fn rename_list(w: Ws, n: u32, typed: &str) -> String {
     let name = clean_list_name(typed);
-    w.bottom.names.update(|v| {
+    w.marks.names.update(|v| {
         v.retain(|(m, _)| *m != n);
         if let Some(name) = name {
             v.push((n, name));
@@ -694,7 +699,7 @@ pub fn rename_list(w: Ws, n: u32, typed: &str) -> String {
 
 /// Esc: the name stays as it was.
 pub fn cancel_rename(w: Ws) {
-    w.bottom.renaming.set(None);
+    w.marks.renaming.set(None);
 }
 /// Puts back what `bottom_tabs.tsv` kept, then keeps the lists whenever they change.
 pub fn keep_lists(w: Ws) {

@@ -837,7 +837,7 @@ pub fn bookmark_all(w: Ws) {
         return w.say("This Focus Tab lists no line".into());
     }
     let note = crate::spaces::tab_note::note(w);
-    let list = w.bottom.list.get_untracked();
+    let list = w.marks.list().get_untracked();
     crate::marks::actions::change_kept(w, "Bookmarked all lines", |k| {
         let id = k.next_id;
         k.next_id += 1;

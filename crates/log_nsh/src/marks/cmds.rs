@@ -43,7 +43,7 @@ fn last_command(cx: &Ctx) -> Result<Value, String> {
     }
     let n = rows.len();
     let note = cx.text("note").filter(|t| !t.is_empty()).map_or(what, str::to_string);
-    let list = w.bottom.list.get_untracked();
+    let list = w.marks.list().get_untracked();
     crate::marks::actions::change_kept(w, "Bookmarked", |k| {
         let id = k.next_id;
         k.next_id += 1;

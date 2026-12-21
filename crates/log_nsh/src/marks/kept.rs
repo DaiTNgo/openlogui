@@ -242,7 +242,7 @@ fn sync(w: Ws) {
     }
     if kept != kept_before {
         // A list they were in that is not there now comes back too.
-        let mut have = w.bottom.lists.get_untracked();
+        let mut have = w.marks.lists().get_untracked();
         let n = have.len();
         for l in lists {
             if !have.contains(&l) {
@@ -251,7 +251,7 @@ fn sync(w: Ws) {
         }
         if have.len() != n {
             have.sort_unstable();
-            w.bottom.lists.set(have);
+            w.marks.lists.set(have);
         }
         w.marks.kept.set(kept);
     }

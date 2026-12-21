@@ -17,7 +17,7 @@ pub(crate) fn space_id(w: Ws) -> Option<u64> {
 /// The Bookmarks of the shown space, in their order.
 pub fn bookmarks(w: Ws) -> Vec<Bookmark> {
     let Some(id) = space_id(w) else { return Vec::new() };
-    let list = w.bottom.list.get();
+    let list = w.marks.list().get();
     w.marks.kept.with(|k| k.bookmarks.iter().filter(|b| b.space == id && b.list == list).cloned().collect())
 }
 
@@ -71,7 +71,7 @@ pub fn bookmark_lines(w: Ws, n: Option<usize>) {
         None => {
             // Lines selected in a Focus Tab get its Search and Filter as their note.
             let note = crate::spaces::tab_note::note_for(w, &rows);
-            let list = w.bottom.list.get_untracked();
+            let list = w.marks.list().get_untracked();
             change_kept(w, "Bookmarked", |k| {
                 k.bookmark_runs(space, &rows, &note, list, None);
             });
@@ -108,7 +108,7 @@ pub fn bookmark_rows_in(w: Ws, space: u64, rows: &[usize], to_last: bool, by: Op
             k.last = Some(id);
         }),
         None => {
-            let list = w.bottom.list.get_untracked();
+            let list = w.marks.list().get_untracked();
             change_kept(w, "Bookmarked", |k| {
                 k.bookmark_runs(space, rows, "", list, by);
             });
@@ -190,7 +190,7 @@ pub fn move_to_list(w: Ws, id: u64, to: u32) {
 /// name, while there are two or more), then "Remove bookmark".
 pub fn card_menu(w: Ws, id: u64, at: Point<Points>) {
     let mut items = Vec::new();
-    let moves: Vec<MenuItem> = move_to_items(&w.bottom.lists.get_untracked(), w.marks.kept.with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map(|b| b.list)).unwrap_or(1))
+    let moves: Vec<MenuItem> = move_to_items(&w.marks.lists().get_untracked(), w.marks.kept.with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map(|b| b.list)).unwrap_or(1))
         .into_iter()
         .map(|n| MenuItem::new(crate::marks::bookmarks::list_name(w, n)).on_select(move || move_to_list(w, id, n)))
         .collect();
