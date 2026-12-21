@@ -17,6 +17,10 @@ pub(crate) fn keymap_file() -> std::path::PathBuf {
 /// What the saved settings set when the window opens: the SOURCE column
 /// (unless the view shown switched SOURCE itself in Columns).
 pub fn apply_at_start(w: Ws) {
+    prefs::on_set(|w, key, value, p| {
+        crate::diagnostics::activity::record_setting(key, value);
+        apply(w, key, p);
+    });
     let p = w.set.prefs.get_untracked();
     crate::kit::data_font::apply(&p.data_font(), p.data_font_size());
     // Once, before the first build: the saved Appearance (System follows the OS).
@@ -28,14 +32,9 @@ pub fn apply_at_start(w: Ws) {
     });
 }
 
-/// Sets `key`, keeps it, and does what it does now.
-pub fn set_value(w: Ws, key: &str, value: String) {
-    crate::diagnostics::activity::record_setting(key, &value);
-    let mut p = w.set.prefs.get_untracked();
-    p.set(key, value);
-    apply(w, key, &p);
-    p.save();
-    w.set.prefs.set(p);
+/// Sets `key`, keeps it, and does what it does now (`Ws::set_pref`; `apply` runs through `prefs::on_set`).
+pub fn set_value(w: Ws, key: &str, value: String) { // layout shim: ticket 14
+    w.set_pref(key, value);
 }
 
 pub(crate) fn reset(w: Ws, key: &str) {
@@ -76,11 +75,9 @@ pub(crate) fn apply(w: Ws, key: &str, p: &Prefs) {
     }
 }
 
-/// Shows Settings on `page` (its tab opens if it is not open).
-pub fn open(w: Ws, page: SetPage) {
-    w.set.page.set(page);
-    w.set.q.set(String::new());
-    w.show_page(Page::Settings);
+/// Shows Settings on `page` (`Ws::open_settings`).
+pub fn open(w: Ws, page: SetPage) { // layout shim: ticket 14
+    w.open_settings(page);
 }
 
 pub(crate) fn commit_number(w: Ws, key: &'static str, typed: &str, field: Signal<String>) {

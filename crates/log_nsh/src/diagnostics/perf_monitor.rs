@@ -7,7 +7,7 @@
 //! applied at start.
 
 use crate::palette::Command;
-use crate::settings::prefs::Prefs;
+use crate::ws::prefs::Prefs;
 use crate::ws::*;
 use nsh_core::FpsMode;
 use std::sync::Mutex;
@@ -70,7 +70,7 @@ fn on(w: Ws) -> bool {
 
 fn toggle(w: Ws) {
     let next = toggled(&w.set.prefs.with_untracked(|p| p.choice(KEY)));
-    crate::settings::set_value(w, KEY, next.to_string());
+    w.set_pref(KEY, next.to_string());
 }
 
 /// The Palette command.

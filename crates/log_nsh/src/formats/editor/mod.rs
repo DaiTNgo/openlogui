@@ -19,7 +19,7 @@ use crate::formats;
 use crate::kit::*;
 use crate::kit::tokens;
 use nsh_base::{collapsible, theme};
-use crate::settings::prefs::SetPage;
+use crate::ws::prefs::SetPage;
 use crate::ws::*;
 use crate::spaces::timeline::Space;
 use std::sync::Arc;
@@ -250,7 +250,7 @@ pub fn open_space_format(w: Ws) {
     }
     match untracked(|| space_format(w)) {
         Some(name) => open_from(w, &name, None),
-        None => crate::settings::open(w, SetPage::Formats),
+        None => w.open_settings(SetPage::Formats),
     }
 }
 

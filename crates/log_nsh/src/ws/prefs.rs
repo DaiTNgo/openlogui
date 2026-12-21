@@ -1,10 +1,15 @@
 //! The app's settings: what each one is (its page, label, help and control)
 //! and the values the user changed, kept in `settings.tsv` under the config
 //! folder (one `key<TAB>value` line per changed setting, so new defaults
-//! still reach the settings nobody changed). No nsh in here.
+//! still reach the settings nobody changed). The keys and the store are the window's state (R11):
+//! `settings/` draws the page and applies a change through [`on_set`]; the rest of the app
+//! writes a preference with `Ws::set_pref` and opens a page with `Ws::open_settings`.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::OnceLock;
+use crate::ws::Ws;
+use serde_json::{Value, json};
 
 /// A page of Settings, in the order of the left list.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -379,6 +384,47 @@ pub fn default_text(d: &Def) -> String {
         Kind::Theme => format!("Reset to {}", log_core::zed_theme::DEFAULT_THEME),
         Kind::Text { default } | Kind::Folder { default } | Kind::Path { default } | Kind::Command { default } => format!("Reset to {default}"),
     }
+}
+
+/// What `settings/` does when a preference changes (apply it: Appearance, Data Font, ...):
+/// given the window, the key, its new text and the Prefs now. Set once at the window's start.
+type OnSet = fn(Ws, &str, &str, &Prefs);
+static ON_SET: OnceLock<OnSet> = OnceLock::new();
+
+/// Registers what runs after `Ws::set_pref` kept a value (`settings::apply_at_start`).
+pub fn on_set(f: OnSet) {
+    let _ = ON_SET.set(f);
+}
+
+impl Ws {
+    /// Sets preference `key` to `value`, keeps it, and lets `settings/` apply it.
+    pub fn set_pref(self, key: &str, value: String) {
+        let mut p = self.set.prefs.get_untracked();
+        p.set(key, value.clone());
+        if let Some(f) = ON_SET.get() {
+            f(self, key, &value, &p);
+        }
+        p.save();
+        self.set.prefs.set(p);
+    }
+
+    /// Shows Settings on `page` (its tab opens if it is not open).
+    pub fn open_settings(self, page: SetPage) {
+        self.set.page.set(page);
+        self.set.q.set(String::new());
+        self.show_page(crate::ws::Page::Settings);
+    }
+}
+
+/// Setting `key` now, as JSON (a switch: true/false, a number, a choice's
+/// id or a theme's name); `Null` for no such setting.
+pub fn value_now(w: Ws, key: &str) -> Value {
+    let Some(d) = def_of(key) else { return Value::Null };
+    w.set.prefs.with_untracked(|p| match d.kind {
+        Kind::Switch(_) => json!(p.switch(key)),
+        Kind::Number { .. } => json!(p.number(key)),
+        Kind::Choice { .. } | Kind::Theme | Kind::Text { .. } | Kind::Folder { .. } | Kind::Path { .. } | Kind::Command { .. } => json!(p.choice(key)),
+    })
 }
 
 #[cfg(test)]

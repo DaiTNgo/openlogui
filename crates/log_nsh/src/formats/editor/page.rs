@@ -134,7 +134,7 @@ pub fn format_page(w: Ws, page: String) -> View {
         move || draft(w, &p).unwrap_or_else(|| d0.clone())
     };
     let crumb = |t: &'static str, id: &'static str| {
-        view().cursor_pointer().test_id(id).on_press(move || crate::settings::open(w, SetPage::Formats)).child(ui(t).text_xs().text_color(theme().hint()))
+        view().cursor_pointer().test_id(id).on_press(move || w.open_settings(SetPage::Formats)).child(ui(t).text_xs().text_color(theme().hint()))
     };
     let g1 = get.clone();
     let g2 = get.clone();
