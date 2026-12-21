@@ -67,7 +67,7 @@ pub fn body(w: Ws, in_sight: fn(Ws) -> bool, show_line: fn(Ws, usize)) -> View {
     });
     let avail = signal(1200.0f32);
     let span = signal(None::<FoldKey>);
-    let fitted = computed(move || fit(avail.get(), w.bottom.otel_widths.get(), span.get().is_some()));
+    let fitted = computed(move || fit(avail.get(), w.bottom.otel_widths().get(), span.get().is_some()));
     let tab = Tab {
         show_line,
         model,

@@ -55,7 +55,7 @@ pub(crate) fn level_totals(w: Ws) -> Option<[usize; 2]> {
 fn marker_rows(w: Ws) -> impl Fn() -> Vec<usize> + Copy {
     let rows = computed(move || {
         let Some(space) = w.file.with(|f| f.as_ref().map(|f| f.key())) else { return Vec::new() };
-        let mut rows: Vec<usize> = w.marks.kept.with(|k| k.markers.iter().filter(|m| m.space == space).map(|m| m.row).collect());
+        let mut rows: Vec<usize> = w.marks.kept().with(|k| k.markers.iter().filter(|m| m.space == space).map(|m| m.row).collect());
         rows.sort_unstable();
         rows.dedup();
         rows
@@ -99,7 +99,7 @@ pub fn ruler(w: Ws) -> impl IntoElement {
     let matches = computed(move || {
         let n = stretches.get();
         let total = crate::view::actions::line_count(w);
-        search.found.with(|m| rl::steps_of(&rl::count_by_prefix(0..total, n, |r| m.rows.partition_point(r))))
+        search.found().with(|m| rl::steps_of(&rl::count_by_prefix(0..total, n, |r| m.rows.partition_point(r))))
     });
     let highlight = computed(move || {
         let n = stretches.get();

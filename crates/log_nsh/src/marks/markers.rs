@@ -244,7 +244,7 @@ pub fn text_selected(w: Ws, n: usize, cell: &str, shown: &str, at: CellAt, text:
 /// M: a Marker on the selected text in the color used last; on a
 /// Marker already there, the next color.
 pub fn mark_here(w: Ws, swatch_at: Option<usize>) {
-    let Some(sel) = w.marks.text_sel.get() else { return w.say("Select some text in a line first, then press M".into()) };
+    let Some(sel) = w.marks.text_sel().get() else { return w.say("Select some text in a line first, then press M".into()) };
     mark_range(w, sel.space, sel.row, sel.range, swatch_at, None);
 }
 
@@ -274,7 +274,7 @@ pub fn mark_range(w: Ws, space: u64, row: usize, range: std::ops::Range<usize>, 
 
 /// H: the selected text painted everywhere (a Text Highlight); H again changes its color.
 pub fn mark_everywhere(w: Ws, swatch_at: Option<usize>) {
-    let Some(sel) = w.marks.text_sel.get() else { return w.say("Select some text in a line first, then press H".into()) };
+    let Some(sel) = w.marks.text_sel().get() else { return w.say("Select some text in a line first, then press H".into()) };
     crate::marks::actions::change_kept(w, "Highlighted everywhere", |k| {
         let key = log_core::unicode_text::fold(&sel.text);
         let now = k.highlights.iter().find(|h| h.key() == key).map(|h| h.color.clone());
@@ -290,7 +290,7 @@ pub fn mark_everywhere(w: Ws, swatch_at: Option<usize>) {
 
 /// "Remove marker": the Markers under the selected text go.
 pub fn remove_marker(w: Ws) {
-    let Some(sel) = w.marks.text_sel.get_untracked() else { return };
+    let Some(sel) = w.marks.text_sel().get_untracked() else { return };
     remove_markers(w, sel.space, sel.row, sel.range);
 }
 
@@ -313,8 +313,8 @@ pub fn remove_markers(w: Ws, space: u64, row: usize, range: std::ops::Range<usiz
 /// its Markers over the Text Highlights.
 pub fn paint_of(w: Ws, n: usize, raw: &str) -> Vec<(std::ops::Range<usize>, u32)> {
     let Some(space) = crate::marks::actions::space_id(w) else { return Vec::new() };
-    let mut out: Vec<(std::ops::Range<usize>, u32)> = w.marks.hl_on.with(|h| h.matcher.ranges(raw).into_iter().map(|r| (r.range, paint_rgb(&r.color))).collect());
-    w.marks.row_marks.with(|m| {
+    let mut out: Vec<(std::ops::Range<usize>, u32)> = w.marks.hl_on().with(|h| h.matcher.ranges(raw).into_iter().map(|r| (r.range, paint_rgb(&r.color))).collect());
+    w.marks.row_marks().with(|m| {
         for t in m.get(&(space, n)).into_iter().flatten() {
             out.retain(|(r, _)| r.end <= t.range.start || r.start >= t.range.end);
             out.push((t.range.clone(), paint_rgb(&t.color)));
@@ -326,7 +326,7 @@ pub fn paint_of(w: Ws, n: usize, raw: &str) -> Vec<(std::ops::Range<usize>, u32)
 
 /// Switches the Text Highlight `key` on or off (the Highlights panel).
 pub fn flip_text_highlight(w: Ws, key: &str) {
-    let mut v = w.marks.hl_off.get_untracked();
+    let mut v = w.marks.hl_off().get_untracked();
     match v.iter().position(|k| k == key) {
         Some(i) => {
             v.remove(i);
@@ -344,7 +344,7 @@ pub fn remove_text_highlight(w: Ws, key: &str) {
 
 /// Whether any Text Highlight is on or any Marker kept: else rows paint nothing.
 pub fn has_paint(w: Ws) -> bool {
-    w.marks.hl_on.with(|h| !h.list.is_empty()) || w.marks.row_marks.with(|m| !m.is_empty())
+    w.marks.hl_on().with(|h| !h.list.is_empty()) || w.marks.row_marks().with(|m| !m.is_empty())
 }
 
 /// The Selection Menu: what a right click on selected text adds to the
@@ -352,7 +352,7 @@ pub fn has_paint(w: Ws) -> bool {
 /// it changes with it. A selection menu takes plain items only, so
 /// Color… shows the six colors in a menu of its own.
 pub fn text_menu(w: Ws) -> Vec<MenuItem> {
-    let m = w.marks.menu.get();
+    let m = w.marks.menu().get();
     let focused = m.hide.as_ref().is_some_and(|t| w.fh.filter.with_untracked(|f| shown_message_text(f, t).is_some()));
     text_menu_items(&m)
         .into_iter()
@@ -368,7 +368,7 @@ pub fn text_menu(w: Ws) -> Vec<MenuItem> {
                 TextAct::Color => color_menu(w),
                 TextAct::RemoveMarker => remove_marker(w),
                 TextAct::RemoveHighlight => {
-                    if let Some(key) = w.marks.menu.get_untracked().highlight {
+                    if let Some(key) = w.marks.menu().get_untracked().highlight {
                         remove_text_highlight(w, &key);
                     }
                 }
@@ -415,7 +415,7 @@ pub fn focus_on_text(w: Ws, text: &str, focused: bool) {
 /// the text everywhere. Each item runs Color… again with its color
 /// (`more_cmds::highlight_color`).
 pub fn color_menu(w: Ws) {
-    if w.marks.text_sel.get_untracked().is_none() {
+    if w.marks.text_sel().get_untracked().is_none() {
         return w.say("Select some text in a line first, then pick its color".into());
     }
     let pick = move |color: &'static str, everywhere: bool| {
@@ -746,13 +746,13 @@ mod tests {
 /// `shell/right_dock.rs` passes it to `highlight::panel::highlights_panel`.
 pub fn text_highlights_section(w: Ws) -> AnyElement {
     dynamic(move || {
-        let hs = w.marks.kept.with(|k| k.highlights.clone());
+        let hs = w.marks.kept().with(|k| k.highlights.clone());
         let mut list = view();
         if hs.is_empty() {
             return list;
         }
         list = list.child(ui("Text Highlights  H").pl_3p5().pt_2p5().pb_0p5().text_xs().text_color(theme().faint()).test_id("hl-texts"));
-        let off = w.marks.hl_off.get();
+        let off = w.marks.hl_off().get();
         for h in hs {
             let key = h.key();
             let on = !off.contains(&key);

@@ -209,7 +209,7 @@ impl Lens {
         let at = (center - window.start) as f32 / window.len().max(1) as f32;
         let space_key = w.file.with(|f| f.as_ref().map(|f| f.key()))?;
         // The rows that hold a Marker, with the color of the first.
-        let mut markers: Vec<(usize, u32)> = w.marks.kept.with(|k| {
+        let mut markers: Vec<(usize, u32)> = w.marks.kept().with(|k| {
             k.markers.iter().filter(|m| m.space == space_key).filter_map(|m| Some((m.row, crate::marks::paint_rgb(&m.marks.first()?.color)))).collect()
         });
         markers.sort_unstable_by_key(|m| m.0);
@@ -287,7 +287,7 @@ fn on_ruler(e: &MouseEvent) -> Option<f32> {
 
 /// Matches before row `r`, for the window `w` shows.
 fn search_before(w: Ws, r: usize) -> usize {
-    w.search.found.with(|m| m.rows.partition_point(r))
+    w.search.found().with(|m| m.rows.partition_point(r))
 }
 
 /// The band over the ruler for the rows the picture draws.

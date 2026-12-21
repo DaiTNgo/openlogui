@@ -511,8 +511,8 @@ pub fn select_rows(cx: &Ctx) -> Result<Value, String> {
         }));
     }
     let m = cx.w.marks;
-    m.lines.set((lo..=hi).collect());
-    m.anchor.set(Some(from));
+    m.select_lines((lo..=hi).collect());
+    m.set_anchor(Some(from));
     cx.show_line(from);
     Ok(json!({ "selected": from, "lines": hi - lo + 1 }))
 }
@@ -572,12 +572,12 @@ pub fn add_rows(cx: &Ctx) -> Result<Value, String> {
     let sp = space_of(v)?;
     let id = int(cx, "bookmark").and_then(|n| u64::try_from(n).ok()).ok_or("missing `bookmark`")?;
     let rows = rows_arg(cx, "rows", sp.space.len())?;
-    let space = cx.w.marks.kept.with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map(|b| b.space)).ok_or_else(|| format!("there is no Bookmark {id}"))?;
+    let space = cx.w.marks.kept().with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map(|b| b.space)).ok_or_else(|| format!("there is no Bookmark {id}"))?;
     if space != sp.key() {
         return Err(format!("Bookmark {id} is of another Log Space (or File View) than this tab shows"));
     }
     crate::marks::actions::add_rows_to_bookmark(cx.w, id, &rows);
-    let len = cx.w.marks.kept.with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map_or(0, |b| b.len()));
+    let len = cx.w.marks.kept().with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map_or(0, |b| b.len()));
     Ok(json!({ "bookmark": id, "lines": len }))
 }
 
@@ -597,7 +597,7 @@ pub fn close_list(cx: &Ctx) -> Result<Value, String> {
         return Err("the last Bookmarks list stays".into());
     }
     let to = lists.iter().copied().find(|&x| x != n).unwrap_or(1);
-    let moved = w.marks.kept.with_untracked(|k| k.bookmarks.iter().filter(|b| b.list == n).count());
+    let moved = w.marks.kept().with_untracked(|k| k.bookmarks.iter().filter(|b| b.list == n).count());
     crate::marks::bookmarks::close_list(w, n);
     Ok(json!({ "closed": n, "moved": moved, "to": to }))
 }

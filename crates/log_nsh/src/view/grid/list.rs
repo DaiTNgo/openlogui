@@ -60,7 +60,7 @@ impl ListMemos {
         let Ws { build, search, .. } = w;
         ListMemos {
             layout: computed(move || crate::view::actions::view_cols(w)),
-            hl: computed(move || crate::search::SameSearch(if search_on(w) { search.found.with(|f| f.compiled.clone()) } else { None })),
+            hl: computed(move || crate::search::SameSearch(if search_on(w) { search.found().with(|f| f.compiled.clone()) } else { None })),
             build,
         }
     }
@@ -90,7 +90,7 @@ impl RowMemos {
         let Ws { build, selected, marks, fh, .. } = w;
         RowMemos {
             current: computed(move || line().is_some_and(|n| selected.get() == Some(n))),
-            kept: computed(move || line().is_some_and(|n| marks.kept.with(|_| crate::marks::actions::in_bookmark(w, n)))),
+            kept: computed(move || line().is_some_and(|n| marks.kept().with(|_| crate::marks::actions::in_bookmark(w, n)))),
             paint: computed(move || line().and_then(|n| fh.paints.with(|p| p.as_ref().and_then(|p| build.with(|b| b.and_then(|b| p.color(b.key, n))))))),
             layout: list.layout,
             hl: list.hl,
@@ -182,7 +182,7 @@ impl ListKind {
     }
 
     pub(crate) fn menu(self, w: Ws, n: usize, e: &ContextMenuEvent) {
-        if self == ListKind::Bottom && !w.marks.lines.with_untracked(|v| v.contains(&n)) {
+        if self == ListKind::Bottom && !w.marks.lines().with_untracked(|v| v.contains(&n)) {
             w.fp.sel.set(vec![n]);
         }
         crate::marks::selection::lines_menu(w, n, e.page_position)

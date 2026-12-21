@@ -166,9 +166,9 @@ pub fn App() -> impl IntoElement {
             crate::files::picker::actions::close_picker(w);
         } else if crate::marks::actions::target(w).is_some() {
             crate::marks::actions::end_target(w);
-        } else if !w.palette.open().get() && w.marks.lines.with(|v| !v.is_empty()) {
+        } else if !w.palette.open().get() && w.marks.lines().with(|v| !v.is_empty()) {
             // Esc lets go of the Line Selection.
-            w.marks.lines.set(Vec::new());
+            w.marks.select_lines(Vec::new());
         }
     });
     marks::keys(w);

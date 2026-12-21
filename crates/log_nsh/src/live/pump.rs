@@ -202,7 +202,7 @@ pub(super) fn take_in(w: Ws, id: u64, ls: &Shared, changed: bool, prepared: Opti
     sign_in(w, id);
     // Set out of the Live Log Space's lock: what it wakes may read it.
     if let Some(kept) = kept {
-        w.marks.kept.set(kept);
+        w.marks.replace_kept(kept);
     }
     let fresh = built.is_some();
     // One round of notifications for the batch: a region that reads the Log Space and its
@@ -263,9 +263,9 @@ pub(super) fn keep_place(w: Ws, before: &crate::spaces::timeline::Space, now: &c
         return;
     }
     let selected = w.selected.get_untracked();
-    let lines = w.marks.lines.get_untracked();
-    let anchor = w.marks.anchor.get_untracked();
-    let text_row = w.marks.text_sel.with_untracked(|t| t.as_ref().map(|t| t.row));
+    let lines = w.marks.lines().get_untracked();
+    let anchor = w.marks.anchor().get_untracked();
+    let text_row = w.marks.text_sel().with_untracked(|t| t.as_ref().map(|t| t.row));
     let view = w.live.view_rows.get_untracked().filter(|_| !following);
     // The rows asked about, by their line.
     let asked: Vec<usize> = selected.into_iter().chain(lines.iter().copied()).chain(anchor).chain(text_row).chain(view.into_iter().flat_map(|(a, b)| a..=b)).collect();
@@ -289,24 +289,24 @@ pub(super) fn keep_place(w: Ws, before: &crate::spaces::timeline::Space, now: &c
         moved.sort_unstable();
         moved.dedup();
         if moved != lines {
-            w.marks.lines.set(moved);
+            w.marks.select_lines(moved);
         }
     }
     if let Some(r) = anchor {
         let n = to(r).or(oldest);
         if n != anchor {
-            w.marks.anchor.set(n);
+            w.marks.set_anchor(n);
         }
     }
     if let Some(r) = text_row {
         match to(r) {
-            Some(n) if n != r => w.marks.text_sel.update(|t| {
+            Some(n) if n != r => w.marks.edit_text_sel(|t| {
                 if let Some(t) = t {
                     t.row = n;
                 }
             }),
             Some(_) => {}
-            None => w.marks.text_sel.set(None),
+            None => w.marks.edit_text_sel(|t| *t = None),
         }
     }
     if let Some((top, last)) = view {

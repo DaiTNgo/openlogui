@@ -18,7 +18,7 @@ use super::{Compiled, Search};
 /// The keys of the field, and the Matches of the window's View
 /// ([`start`]). Installed once, by the root component.
 pub fn install(w: Ws, user: super::SearchView) {
-    let focused = w.search.focused;
+    let focused = w.search.focused();
     // ↑↓ and ⇧Enter while the field has the focus (a native input keeps its
     // keys from the views around it, so they are bindings that let the key
     // go on elsewhere); Enter is the field's submit. While the field's
@@ -254,8 +254,8 @@ pub fn position(w: Ws) -> Option<String> {
     if query.with(|q| q.trim().is_empty()) {
         return None;
     }
-    search.found.with(|m| {
+    search.found().with(|m| {
         m.compiled.as_ref()?;
-        Some(position_label(search.pending.get(), search.progress.get(), &m.rows, selected.get()))
+        Some(position_label(search.pending().get(), search.progress().get(), &m.rows, selected.get()))
     })
 }

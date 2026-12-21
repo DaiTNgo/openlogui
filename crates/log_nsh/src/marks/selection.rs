@@ -46,7 +46,7 @@ pub fn copy_lines(w: Ws) {
 /// ⌘C: the text selected in a cell or the Inspector; else the lines
 /// selected in the gutter, as "Copy lines".
 pub fn copy(w: Ws) {
-    match w.marks.sel_text.get_untracked() {
+    match w.marks.sel_text().get_untracked() {
         Some((_, text)) => {
             let _ = set_clipboard_text(text);
         }
@@ -58,18 +58,18 @@ pub fn copy(w: Ws) {
 /// text: on the selected lines when it is one of them, else on it alone
 /// (it becomes the selection).
 pub fn lines_menu(w: Ws, n: usize, at: Point<Points>) {
-    if !w.marks.lines.with(|v| v.contains(&n)) {
+    if !w.marks.lines().with(|v| v.contains(&n)) {
         w.marks.lines.set(vec![n]);
         w.marks.anchor.set(Some(n));
     }
-    let count = w.marks.lines.with(|v| v.len());
+    let count = w.marks.lines().with(|v| v.len());
     let mut items = vec![
         MenuItem::new(if count == 1 { "Copy line".to_string() } else { format!("Copy {count} lines") }).on_select(move || copy_lines(w)),
         MenuItem::separator(),
         MenuItem::new("Bookmark  B").on_select(move || crate::marks::actions::bookmark_lines(w, None)),
     ];
     // A cell with a value of a Filterable Column under the pointer: Hide it from the Scope.
-    let cell = w.marks.cell.get_untracked().filter(|c| c.row == n && !c.value.trim().is_empty() && !c.value.starts_with('_'));
+    let cell = w.marks.cell().get_untracked().filter(|c| c.row == n && !c.value.trim().is_empty() && !c.value.starts_with('_'));
     if let (Some(cell), Some((id, _)), 1) = (cell, crate::spaces::show::view_key(w), count) {
         let column = w.fh.columns.with_untracked(|v| v.iter().find(|i| i.key == cell.key).map(|i| i.name.to_lowercase())).unwrap_or_else(|| cell.key.clone());
         items.push(MenuItem::separator());
@@ -101,7 +101,7 @@ pub fn lines_menu(w: Ws, n: usize, at: Point<Points>) {
             }
         }));
     }
-    let last = w.marks.kept.with(|k| k.last);
+    let last = w.marks.kept().with(|k| k.last);
     let add: Vec<MenuItem> = add_to_items(&crate::marks::actions::bookmarks(w), last, Platform::current())
         .into_iter()
         .map(|(id, label)| MenuItem::new(label).on_select(move || crate::marks::actions::add_to_bookmark(w, id, crate::marks::actions::lines_for(w, None))))

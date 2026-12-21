@@ -344,7 +344,7 @@ pub struct BookmarkSeen {
 
 /// Every Bookmark, in order.
 pub async fn bookmarks() -> Vec<BookmarkSeen> {
-    on_ui(|w| w.marks.kept.with_untracked(|k| k.bookmarks.iter().map(|b| BookmarkSeen { id: b.id, space: b.space, rows: b.rows.to_vec(), note: b.note.clone(), list: b.list, by: b.by.clone() }).collect())).await
+    on_ui(|w| w.marks.kept().with_untracked(|k| k.bookmarks.iter().map(|b| BookmarkSeen { id: b.id, space: b.space, rows: b.rows.to_vec(), note: b.note.clone(), list: b.list, by: b.by.clone() }).collect())).await
 }
 
 /// The Bookmarks lists, the open one, and the names given to lists.
@@ -354,7 +354,7 @@ pub async fn bookmark_lists() -> (Vec<u32>, u32, Vec<(u32, String)>) {
 
 /// The Markers of row `row` of `space` (a `SharedSpace::key`): each one's bytes and who painted it.
 pub async fn markers(space: u64, row: usize) -> Vec<(std::ops::Range<usize>, Option<String>)> {
-    on_ui(move |w| w.marks.kept.with_untracked(|k| k.markers.iter().filter(|m| m.space == space && m.row == row).flat_map(|m| m.marks.iter().map(|t| (t.range.clone(), t.by.clone()))).collect())).await
+    on_ui(move |w| w.marks.kept().with_untracked(|k| k.markers.iter().filter(|m| m.space == space && m.row == row).flat_map(|m| m.marks.iter().map(|t| (t.range.clone(), t.by.clone()))).collect())).await
 }
 
 /// The Highlight Rules: each one's id, condition as listed, and switch.
@@ -384,7 +384,7 @@ pub async fn focus_tabs(view: Option<u32>) -> (Vec<(u32, String, bool)>, usize) 
 
 /// The window's Line Selection (rows selected in the gutter).
 pub async fn line_selection() -> Vec<usize> {
-    on_ui(|w| w.marks.lines.get_untracked()).await
+    on_ui(|w| w.marks.lines().get_untracked()).await
 }
 
 // ----- Workspace, Log Space, Settings and Devices Commands (tests/agent_commands.rs, tasks 4.5, 5.8–5.10)

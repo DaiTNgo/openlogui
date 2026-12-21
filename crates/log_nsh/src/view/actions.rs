@@ -159,16 +159,16 @@ pub fn user_view(w: Ws) -> TabView {
         selected: w.selected,
         focus_tabs: w.fp.tabs,
         focus_active: w.fp.active,
-        found: w.search.found,
-        search_error: w.search.error,
-        pending: w.search.pending,
-        search_progress: w.search.progress,
+        found: w.search.mirror().found,
+        search_error: w.search.mirror().error,
+        pending: w.search.mirror().pending,
+        search_progress: w.search.mirror().progress,
         passing: w.fh.passing,
         paints: w.fh.paints,
         columns: w.fh.columns,
         listed: w.fp.listed,
         highlights: None,
-        runs: ViewRuns { search: w.search.run, pass: w.fh.pass_run, paint: w.fh.paint_run, pass_seq: w.fh.pass_seq, list_seq: w.fp.seq },
+        runs: ViewRuns { search: w.search.mirror().run, pass: w.fh.pass_run, paint: w.fh.paint_run, pass_seq: w.fh.pass_seq, list_seq: w.fp.seq },
     }
 }
 
@@ -268,8 +268,7 @@ pub fn show_view(w: Ws, id: ViewId) {
     crate::highlight::of_view::sync_window_rules(w);
     start_mirror(w, v);
     w.page.set(None);
-    w.marks.lines.set(Vec::new());
-    w.marks.text_sel.set(None);
+    w.marks.clear_selection();
     match v.selected.get_untracked() {
         Some(n) => w.list.scroll_to_index(n as u32, percentage(0.3), px(0.0), false),
         None => w.list.scroll_to_index(0, percentage(0.0), px(0.0), false),
@@ -281,7 +280,7 @@ pub fn show_view(w: Ws, id: ViewId) {
 /// puts a kept view back: not the Bottom View, which is the window's.
 fn put_on_window(w: Ws, v: TabView) {
     let u = user_view(w);
-    let (open, auto_done) = (w.focus_open.get_untracked(), w.bottom.auto_done.get_untracked());
+    let (open, auto_done) = (w.focus_open.get_untracked(), w.bottom.auto_done().get_untracked());
     crate::bottom::restore(w, open, auto_done, || {
         batch(|| {
             let f = v.file.get_untracked();

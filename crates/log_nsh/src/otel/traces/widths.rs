@@ -17,10 +17,10 @@ pub fn load_widths() -> Widths {
 }
 
 pub(super) fn set_width(w: Ws, s: Split, v: f32) {
-    let was = w.bottom.otel_widths.get_untracked();
+    let was = w.bottom.otel_widths().get_untracked();
     let now = was.with(s, v);
     if now != was {
-        w.bottom.otel_widths.set(now);
+        w.bottom.set_otel_widths(now);
         log_core::files::config_file::write(WIDTHS_FILE, &now.to_text());
     }
 }

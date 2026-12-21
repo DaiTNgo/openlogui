@@ -264,7 +264,7 @@ pub(super) fn let_go_lines(w: Ws, id: u64) -> Vec<String> {
         // (a Dormant one's as they were anchored when it went Dormant).
         let anchored = SLEEPING_MARKS.with(|m| m.borrow_mut().remove(&id)).unwrap_or_else(|| anchor_bookmarks(w, id, &ls));
         if let Some(kept) = follow_bookmarks(w, id, &ls, anchored, false) {
-            w.marks.kept.set(kept);
+            w.marks.replace_kept(kept);
         }
         // Its Remote Caches close (a worker may still hold the space a moment)
         // and go with their folder.

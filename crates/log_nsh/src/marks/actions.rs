@@ -18,13 +18,13 @@ pub(crate) fn space_id(w: Ws) -> Option<u64> {
 pub fn bookmarks(w: Ws) -> Vec<Bookmark> {
     let Some(id) = space_id(w) else { return Vec::new() };
     let list = w.marks.list().get();
-    w.marks.kept.with(|k| k.bookmarks.iter().filter(|b| b.space == id && b.list == list).cloned().collect())
+    w.marks.kept().with(|k| k.bookmarks.iter().filter(|b| b.space == id && b.list == list).cloned().collect())
 }
 
 /// Whether row `n` of the shown space is in a Bookmark.
 pub fn in_bookmark(w: Ws, n: usize) -> bool {
     let Some(id) = space_id(w) else { return false };
-    w.marks.kept.with(|k| k.bookmarks.iter().any(|b| b.space == id && b.rows.binary_search(&n).is_ok()))
+    w.marks.kept().with(|k| k.bookmarks.iter().any(|b| b.space == id && b.rows.binary_search(&n).is_ok()))
 }
 
 /// The place (1-based) of Bookmark `id` among the shown space's.
@@ -34,7 +34,7 @@ pub fn bookmark_number(w: Ws, id: u64) -> Option<usize> {
 
 /// Keeps a copy of what Undo restores, changes it, and says so with Undo.
 pub fn change_kept(w: Ws, toast: impl Into<String>, f: impl FnOnce(&mut Kept)) {
-    let before = w.marks.kept.get();
+    let before = w.marks.kept().get();
     let mut after = before.clone();
     f(&mut after);
     if after == before {
@@ -47,7 +47,7 @@ pub fn change_kept(w: Ws, toast: impl Into<String>, f: impl FnOnce(&mut Kept)) {
 /// What B and the gutter's + act on: the selected lines when `n` is one
 /// of them (or none is given), else `n` alone.
 pub(super) fn lines_for(w: Ws, n: Option<usize>) -> Vec<usize> {
-    let sel = w.marks.lines.get();
+    let sel = w.marks.lines().get();
     match n {
         Some(n) if !sel.contains(&n) => vec![n],
         _ if !sel.is_empty() => sel,
@@ -65,7 +65,7 @@ pub fn bookmark_lines(w: Ws, n: Option<usize>) {
     if rows.is_empty() {
         return;
     }
-    let target = w.marks.kept.with(|k| k.target.filter(|t| k.bookmarks.iter().any(|b| b.id == *t && b.space == space)));
+    let target = w.marks.kept().with(|k| k.target.filter(|t| k.bookmarks.iter().any(|b| b.id == *t && b.space == space)));
     match target {
         Some(t) => add_to_bookmark(w, t, rows),
         None => {
@@ -83,7 +83,7 @@ pub fn bookmark_lines(w: Ws, n: Option<usize>) {
 /// ⇧B: adds the lines to the Bookmark made or changed last.
 pub fn add_to_last(w: Ws) {
     let Some(space) = space_id(w) else { return };
-    let last = w.marks.kept.with(|k| k.last.filter(|l| k.bookmarks.iter().any(|b| b.id == *l && b.space == space)));
+    let last = w.marks.kept().with(|k| k.last.filter(|l| k.bookmarks.iter().any(|b| b.id == *l && b.space == space)));
     match last {
         Some(id) => add_to_bookmark(w, id, lines_for(w, None)),
         None => bookmark_lines(w, None),
@@ -99,7 +99,7 @@ pub fn bookmark_rows_in(w: Ws, space: u64, rows: &[usize], to_last: bool, by: Op
     if rows.is_empty() {
         return;
     }
-    let last = if to_last { w.marks.kept.with_untracked(|k| k.last.filter(|l| k.bookmarks.iter().any(|b| b.id == *l && b.space == space))) } else { None };
+    let last = if to_last { w.marks.kept().with_untracked(|k| k.last.filter(|l| k.bookmarks.iter().any(|b| b.id == *l && b.space == space))) } else { None };
     match last {
         Some(id) => change_kept(w, "Added to a bookmark", |k| {
             if let Some(b) = k.bookmarks.iter_mut().find(|b| b.id == id) {
@@ -151,7 +151,7 @@ pub fn remove_bookmark(w: Ws, id: u64) {
 /// Sets the rows of Bookmark `id` (a line taken out, lines added around
 /// it); with no line left, held or not, it goes.
 pub fn set_bookmark_rows(w: Ws, id: u64, rows: Vec<usize>) {
-    if rows.is_empty() && w.marks.kept.with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).is_none_or(|b| b.gone.is_empty())) {
+    if rows.is_empty() && w.marks.kept().with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).is_none_or(|b| b.gone.is_empty())) {
         return remove_bookmark(w, id);
     }
     change_kept(w, "Bookmark changed", |k| {
@@ -163,7 +163,7 @@ pub fn set_bookmark_rows(w: Ws, id: u64, rows: Vec<usize>) {
 
 /// × on a line no longer held: it leaves Bookmark `id` (which goes with no line left).
 pub fn remove_gone_line(w: Ws, id: u64, file: usize, seq: i64) {
-    let last = w.marks.kept.with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).is_some_and(|b| b.len() == 1 && b.gone.iter().any(|g| g.file == file && g.seq == seq)));
+    let last = w.marks.kept().with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).is_some_and(|b| b.len() == 1 && b.gone.iter().any(|g| g.file == file && g.seq == seq)));
     if last {
         return remove_bookmark(w, id);
     }
@@ -190,7 +190,7 @@ pub fn move_to_list(w: Ws, id: u64, to: u32) {
 /// name, while there are two or more), then "Remove bookmark".
 pub fn card_menu(w: Ws, id: u64, at: Point<Points>) {
     let mut items = Vec::new();
-    let moves: Vec<MenuItem> = move_to_items(&w.marks.lists().get_untracked(), w.marks.kept.with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map(|b| b.list)).unwrap_or(1))
+    let moves: Vec<MenuItem> = move_to_items(&w.marks.lists().get_untracked(), w.marks.kept().with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map(|b| b.list)).unwrap_or(1))
         .into_iter()
         .map(|n| MenuItem::new(crate::marks::bookmarks::list_name(w, n)).on_select(move || move_to_list(w, id, n)))
         .collect();
@@ -230,14 +230,14 @@ pub fn toggle_target(w: Ws, id: u64) {
 }
 
 pub fn end_target(w: Ws) {
-    if w.marks.kept.with(|k| k.target.is_some()) {
+    if w.marks.kept().with(|k| k.target.is_some()) {
         w.marks.kept.update(|k| k.target = None);
     }
 }
 
 pub fn target(w: Ws) -> Option<u64> {
     let space = space_id(w)?;
-    w.marks.kept.with(|k| k.target.filter(|t| k.bookmarks.iter().any(|b| b.id == *t && b.space == space)))
+    w.marks.kept().with(|k| k.target.filter(|t| k.bookmarks.iter().any(|b| b.id == *t && b.space == space)))
 }
 
 

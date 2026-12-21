@@ -49,7 +49,7 @@ impl ViewState {
             focus_tabs,
             focus_active,
             bottom_shown: w.focus_open.get_untracked(),
-            bottom_auto_done: w.bottom.auto_done.get_untracked(),
+            bottom_auto_done: w.bottom.auto_done().get_untracked(),
             mode: ViewMode::Parsed,
             cols: w.cols.get_untracked(),
             det_cols: w.det_cols.get_untracked(),

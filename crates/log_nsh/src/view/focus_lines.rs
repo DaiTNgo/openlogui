@@ -136,7 +136,7 @@ fn find_field(w: Ws) -> View {
     let q = super::bar::QueryField {
         text: fp.find,
         regex: fp.find_regex,
-        error: fp.find_error,
+        error: fp.find_error.read_only(),
         compiled: std::rc::Rc::new(move || fp.hits.with(|h| h.compiled.clone())),
         tip: std::rc::Rc::new(tip),
         step,
@@ -146,7 +146,7 @@ fn find_field(w: Ws) -> View {
         next_id: "fp-find-next",
         regex_label: "Regex: the whole find is one regex",
         regex_id: "fp-find-regex",
-        loading: fp.find_progress,
+        loading: fp.find_progress.read_only(),
         loading_id: "fp-find-loading",
     };
     super::bar::query_field(q, field_input, None, history::button(w, Which::Find))

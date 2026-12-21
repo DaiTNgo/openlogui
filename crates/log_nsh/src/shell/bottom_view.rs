@@ -32,7 +32,7 @@ fn list_label(w: Ws, n: u32, open: bool, lit: impl Fn() -> bool + Copy + 'static
         on_key_with("escape", always, move |_| cancel_rename(w));
         let field = element_ref();
         set_timeout(std::time::Duration::from_millis(30), move || field.focus());
-        let t = w.bottom.rename_text;
+        let t = w.marks.rename_field();
         // The field lies over the name (kept in place, unseen), as wide as it:
         // renaming never widens the tab and moves nothing after it.
         view().min_w(px(0.0)).relative().child(name.opacity(0.0)).child(
@@ -368,8 +368,8 @@ fn tab_row(w: Ws, c: usize, first: bool) -> View {
     // changes it must not draw the row anew and drop the tab being pressed.
     let lit_part = computed(move || active(w));
     let row = dynamic(move || {
-        let _ = w.bottom.arrangement.get();
-        let l = w.bottom.layout.get_untracked();
+        let _ = w.bottom.arrangement().get();
+        let l = w.bottom.layout().get_untracked();
         let open = open_in(w, c);
         let shows = w.focus_open.get();
         // Only what the groups of this column show: a column without the
@@ -459,7 +459,7 @@ fn tab_row(w: Ws, c: usize, first: bool) -> View {
             v
         })
     });
-    strip().test_id(&format!("bv-tabs-{c}")).element_ref(&w.bottom.bar_refs[c]).child(row)
+    strip().test_id(&format!("bv-tabs-{c}")).element_ref(&w.bottom.bar_ref(c)).child(row)
 }
 
 /// The box of group `k` in its own window: its tabs, a press opens one
@@ -578,14 +578,14 @@ pub fn bottom_view(w: Ws) -> impl IntoElement {
         view()
             .flex_none()
             .relative()
-            .h(move || px(w.bottom.layout.with(|l| l.bottom_h)))
+            .h(move || px(w.bottom.layout().with(|l| l.bottom_h)))
             .bg(move || if split.get() { theme().well() } else { theme().background })
             .p(move || px(if split.get() { GAP } else { 0.0 }))
             .border_t(px(1.0))
             .border_color(theme().border)
             .flex_col()
             .test_id("focus")
-            .element_ref(&w.bottom.view_ref)
+            .element_ref(&w.bottom.view_ref())
             .can_drop(|value: &DragValue| value.downcast_ref::<FpTab>().is_some())
             .on_drag_over(move |event: &DragEvent| {
                 if let Some(&group) = event.value.downcast_ref::<FpTab>() {
@@ -625,9 +625,9 @@ pub fn bottom_view(w: Ws) -> impl IntoElement {
 /// as wide as its own width (narrower when the row runs out of room) with
 /// its splitter on its right edge. `split`: an island among others.
 fn column(w: Ws, c: usize, first: bool, last: bool, split: bool) -> View {
-    let least = move || px(w.bottom.layout.with(|l| l.min_col_width(c, untracked(|| presence(w)))));
-    let mut v = view().relative().element_ref(&w.bottom.col_refs[c]).test_id(&format!("bv-col-{c}"));
-    v = if last { v.flex_1().min_w(least) } else { v.flex_shrink(1.0).min_w(least).w(move || px(w.bottom.layout.with(|l| l.width(c)))) };
+    let least = move || px(w.bottom.layout().with(|l| l.min_col_width(c, untracked(|| presence(w)))));
+    let mut v = view().relative().element_ref(&w.bottom.col_ref(c)).test_id(&format!("bv-col-{c}"));
+    v = if last { v.flex_1().min_w(least) } else { v.flex_shrink(1.0).min_w(least).w(move || px(w.bottom.layout().with(|l| l.width(c)))) };
     let body_of = view().flex_1().min_h(px(0.0)).child(dynamic(move || {
         let k = open_in(w, c);
         let ok = present(w, k) && slot(w, k).col() == Some(c);
@@ -637,7 +637,7 @@ fn column(w: Ws, c: usize, first: bool, last: bool, split: bool) -> View {
     if last {
         return v;
     }
-    let splitter = splitter(w, "Drag to resize the column; double-click to give every column the same width", &format!("col-splitter-{c}"), move || Grab::Split(c, w.bottom.layout.with_untracked(|l| l.width(c))), move |g| matches!(g, Grab::Split(o, _) if o == c))
+    let splitter = splitter(w, "Drag to resize the column; double-click to give every column the same width", &format!("col-splitter-{c}"), move || Grab::Split(c, w.bottom.layout().with_untracked(|l| l.width(c))), move |g| matches!(g, Grab::Split(o, _) if o == c))
         .on_press(move |e: &PressEvent| {
             if e.clicks == 2 {
                 share_widths(w);
@@ -652,7 +652,7 @@ fn column(w: Ws, c: usize, first: bool, last: bool, split: bool) -> View {
 /// from the layout, so showing it builds nothing again (the place icon
 /// being dragged stays); it takes no touches.
 fn drop_zone(w: Ws) -> (impl IntoElement, impl IntoElement) {
-    let rel = move |r: Rect| w.bottom.shown_at.get().map(|s| Rect { x: r.x - s.x, y: r.y - s.y, ..r });
+    let rel = move |r: Rect| w.bottom.shown_at().get().map(|s| Rect { x: r.x - s.x, y: r.y - s.y, ..r });
     let zone = computed(move || w.bottom.plan().with(|p| p.and_then(|p| p.zone)).and_then(rel));
     let line = computed(move || w.bottom.plan().with(|p| p.and_then(|p| p.line)).and_then(rel));
     let label = computed(move || w.bottom.plan().with(|p| p.map_or("", |p| p.kind.label())));
@@ -709,10 +709,10 @@ fn drop_zone(w: Ws) -> (impl IntoElement, impl IntoElement) {
 fn lift_layers(w: Ws) -> (impl IntoElement, impl IntoElement, impl IntoElement) {
     let b = w.bottom;
     let held = computed(move || b.lifted().with(|l| l.is_some()) || b.dragged().with(|d| d.is_some()));
-    let rel = move |r: Rect| b.shown_at.get().map(|s| Rect { x: r.x - s.x, y: r.y - s.y, ..r });
+    let rel = move |r: Rect| b.shown_at().get().map(|s| Rect { x: r.x - s.x, y: r.y - s.y, ..r });
     let proxy = dynamic(move || {
         let Some((k, x, y)) = b.lifted().get() else { return view() };
-        let at = b.shown_at.get_untracked().map_or((x, y), |s| (x - s.x, y - s.y));
+        let at = b.shown_at().get_untracked().map_or((x, y), |s| (x - s.x, y - s.y));
         untracked(|| drag_preview(k).absolute().left(px(at.0)).top(px(at.1)).pointer_events(PointerEvents::None).test_id("bv-lift-proxy"))
     });
     // Over a tab row the drop joins it: no band says anything there.
@@ -724,7 +724,7 @@ fn lift_layers(w: Ws) -> (impl IntoElement, impl IntoElement, impl IntoElement) 
         let Some(k) = b.lifted().with(|l| l.map(|(g, _, _)| g)).or_else(|| b.dragged().get()) else { return view() };
         let skip = no_split_cols(w, k);
         let rects: Vec<(usize, Rect, Rect)> =
-            edge_bands_but(&b.col_at.get(), &b.bar_at.get(), &skip).into_iter().filter_map(|(c, l, r)| Some((c, rel(l)?, rel(r)?))).collect();
+            edge_bands_but(&b.col_at().get(), &b.bar_at().get(), &skip).into_iter().filter_map(|(c, l, r)| Some((c, rel(l)?, rel(r)?))).collect();
         untracked(|| {
             let mut v = view().absolute().left(px(0.0)).top(px(0.0)).w(px(0.0)).h(px(0.0)).pointer_events(PointerEvents::None);
             for (c, left, right) in rects {

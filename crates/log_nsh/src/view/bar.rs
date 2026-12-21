@@ -191,7 +191,7 @@ pub(crate) struct QueryField {
     /// The field's text, its Regex switch, and why the text is no valid search.
     pub text: Signal<String>,
     pub regex: Signal<bool>,
-    pub error: Signal<Option<Bad>>,
+    pub error: ReadSignal<Option<Bad>>,
     /// The search in use, read tracked: it colors the Phrases while it was
     /// compiled from the very text in the field.
     pub compiled: Rc<dyn Fn() -> Option<Arc<Compiled>>>,
@@ -206,7 +206,7 @@ pub(crate) struct QueryField {
     pub regex_label: &'static str,
     pub regex_id: &'static str,
     /// Optional determinate loading progress (`Some(0..=100)`) drawn as a bottom bar.
-    pub loading: Signal<Option<u8>>,
+    pub loading: ReadSignal<Option<u8>>,
     pub loading_id: &'static str,
 }
 
@@ -351,13 +351,13 @@ pub fn search_field(w: Ws) -> View {
         ..
     } = w;
     let me = element_ref();
-    let bad = move || search.error.with(|e| e.is_some());
+    let bad = move || search.error().with(|e| e.is_some());
     let step: Rc<dyn Fn(bool)> = Rc::new(move |forward: bool| {
         let _ = crate::search::step(&crate::command::ctx::Ctx::shown(w), forward);
     });
     let tip = move || {
         let shift_enter = shift_enter();
-        SharedString::from(match search.error.get() {
+        SharedString::from(match search.error().get() {
             Some(b) => b.message,
             None if regex.get() => format!("Search — one regex over the whole line. ↑↓ or Enter / {shift_enter} for the next / previous match"),
             None => format!("Search — && and || combine, ( ) group, \"quotes\" keep a phrase. ↑↓ or Enter / {shift_enter} for the next / previous match"),
@@ -384,12 +384,12 @@ pub fn search_field(w: Ws) -> View {
             on_enter(true);
             history::note(w, Which::Search);
         })
-        .on_focus(move || search.focused.set(true))
+        .on_focus(move || search.set_focused(true))
         .on_blur(move || {
-            search.focused.set(false);
+            search.set_focused(false);
             history::note(w, Which::Search);
         })
-        .element_ref(&search.field)
+        .element_ref(&search.field())
         .test_id("search");
     let count = mono(move || SharedString::from(crate::search::position(w).unwrap_or_default()))
         .text_xs()
@@ -404,8 +404,8 @@ pub fn search_field(w: Ws) -> View {
     let q = QueryField {
         text: query,
         regex,
-        error: search.error,
-        compiled: Rc::new(move || search.found.with(|m| m.compiled.clone())),
+        error: search.error(),
+        compiled: Rc::new(move || search.found().with(|m| m.compiled.clone())),
         tip: Rc::new(tip),
         step,
         prev_label: format!("Previous match  {}", shift_enter()),
@@ -414,7 +414,7 @@ pub fn search_field(w: Ws) -> View {
         next_id: "search-next",
         regex_label: "Regex",
         regex_id: "regex",
-        loading: search.progress,
+        loading: search.progress(),
         loading_id: "search-loading",
     };
     query_field(q, field_input, Some(count), history::button(w, Which::Search))

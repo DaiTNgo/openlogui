@@ -172,7 +172,7 @@ pub fn items<'a>(list: impl IntoIterator<Item = &'a Bookmark>, target: Option<u6
 
 /// The rows of Bookmark `id` now (read when a button is pressed).
 fn rows_of(w: Ws, id: u64) -> Vec<usize> {
-    w.marks.kept.with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map(|b| b.rows.to_vec())).unwrap_or_default()
+    w.marks.kept().with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map(|b| b.rows.to_vec())).unwrap_or_default()
 }
 
 /// One line of a card: its number in the file and its stored text (whole,
@@ -255,7 +255,7 @@ pub(crate) const CARD_ONE_ROW_W: f32 = 520.0;
 fn card_head(w: Ws, c: Card) -> View {
     let marks = w.marks;
     let Card { id, k, target: is_target } = c;
-    let Some((file, lo, hi, time, by)) = marks.kept.with_untracked(|kept| {
+    let Some((file, lo, hi, time, by)) = marks.kept().with_untracked(|kept| {
         let b = kept.bookmarks.iter().find(|b| b.id == id)?;
         let (file, lo, hi) = crate::marks::actions::range_of(w, b);
         Some((file, lo, hi, card_time(w, b), b.by.clone()))
@@ -263,7 +263,7 @@ fn card_head(w: Ws, c: Card) -> View {
         return view();
     };
     let range = if hi != lo { format!(": {}–{}", grouped(lo), grouped(hi)) } else { format!(": {}", grouped(lo)) };
-    let note = computed(move || marks.kept.with(|kept| kept.bookmarks.iter().find(|b| b.id == id).map(|b| b.note.clone()).unwrap_or_default()));
+    let note = computed(move || marks.kept().with(|kept| kept.bookmarks.iter().find(|b| b.id == id).map(|b| b.note.clone()).unwrap_or_default()));
 
     // One row while the card is wide enough; narrower, the note goes to a
     // row of its own and the file, range and time are cut with "…".
@@ -455,7 +455,7 @@ pub fn bookmarks_tab(w: Ws) -> View {
     let shown = computed(move || {
         let Some(space) = crate::marks::actions::space_id(w) else { return Shown::default() };
         let list = w.marks.list().get();
-        marks.kept.with(|k| Shown {
+        marks.kept().with(|k| Shown {
             target: k.target,
             list: k.bookmarks.iter().filter(|b| b.space == space && b.list == list).map(without_note).collect(),
         })
@@ -617,7 +617,7 @@ pub fn close_list(w: Ws, n: u32) {
     }
     let rest: Vec<u32> = lists.iter().copied().filter(|&x| x != n).collect();
     let to = rest[0];
-    let undo = crate::marks::Undo::Lists { kept: w.marks.kept.get_untracked(), lists, list: w.marks.list().get_untracked(), names: w.marks.names().get_untracked() };
+    let undo = crate::marks::Undo::Lists { kept: w.marks.kept().get_untracked(), lists, list: w.marks.list().get_untracked(), names: w.marks.names().get_untracked() };
     let to_name = list_name(w, to);
     let mut moved = 0;
     w.marks.kept.update(|k| {
@@ -673,7 +673,7 @@ pub fn clean_list_name(typed: &str) -> Option<String> {
 
 /// Double click on a list's tab name, or "Rename…": its name becomes a field.
 pub fn start_rename(w: Ws, n: u32) {
-    w.bottom.rename_text.set(list_name(w, n));
+    w.marks.rename_text.set(list_name(w, n));
     w.marks.renaming.set(Some(n));
 }
 
@@ -681,7 +681,7 @@ pub fn start_rename(w: Ws, n: u32) {
 pub fn commit_rename(w: Ws) {
     let Some(n) = w.marks.renaming().get_untracked() else { return };
     w.marks.renaming.set(None);
-    rename_list(w, n, &w.bottom.rename_text.get_untracked());
+    rename_list(w, n, &w.marks.rename_text.get_untracked());
 }
 
 /// Bookmarks list `n` takes the name `typed` (cleaned; empty: its default
@@ -771,7 +771,7 @@ mod tests {
         let counted = runs.clone();
         let (_owner, (marks, rows)) = nsh_core::element::reactive::create_root(move || {
             let marks = crate::marks::Marks::new();
-            let shown = computed(move || marks.kept.with(|k| Shown { target: k.target, list: k.bookmarks.iter().map(without_note).collect() }));
+            let shown = computed(move || marks.kept().with(|k| Shown { target: k.target, list: k.bookmarks.iter().map(without_note).collect() }));
             let rows = computed(move || {
                 counted.set(counted.get() + 1);
                 shown.with(|s| items(&s.list, s.target, &[], true, |_| Some(0)))
@@ -779,7 +779,7 @@ mod tests {
             (marks, rows)
         });
         marks.kept.update(|k| k.bookmarks.push(bm(1, (0..100_000).collect())));
-        let before = marks.kept.with(|k| k.bookmarks[0].rows.clone());
+        let before = marks.kept().with(|k| k.bookmarks[0].rows.clone());
         assert_eq!(rows.with(Vec::len), 100_000 + 4);
         let first = runs.get();
         for note in ["w", "wh", "why"] {
@@ -787,7 +787,7 @@ mod tests {
             assert_eq!(rows.with(Vec::len), 100_000 + 4);
         }
         assert_eq!(runs.get(), first, "a note works out no row");
-        assert!(marks.kept.with(|k| k.bookmarks[0].rows.same(&before)), "its lines are not copied");
+        assert!(marks.kept().with(|k| k.bookmarks[0].rows.same(&before)), "its lines are not copied");
         marks.kept.update(|k| {
             k.bookmarks[0].rows.pop();
         });

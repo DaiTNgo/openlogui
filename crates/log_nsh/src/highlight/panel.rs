@@ -561,8 +561,8 @@ const EDIT_ERR_X: f32 = 42.0;
 pub(crate) fn highlights_panel(w: Ws, up: Up) -> View {
     let fh = w.fh;
     let sum = move || {
-        let off = w.marks.hl_off.get();
-        let texts = w.marks.kept.with(|k| k.highlights.iter().filter(|h| !off.contains(&h.key())).count());
+        let off = w.marks.hl_off().get();
+        let texts = w.marks.kept().with(|k| k.highlights.iter().filter(|h| !off.contains(&h.key())).count());
         SharedString::from(format!("{} on", fh.rules.with(|r| r.iter().filter(|r| r.on).count()) + texts))
     };
     let new_btn = row_btn()

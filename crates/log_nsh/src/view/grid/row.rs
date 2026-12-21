@@ -148,7 +148,7 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
         let hide = (!matches!(&*name, "time" | "msg")).then(|| (name.to_string(), text.text().to_string()));
         let c = text_cell(cell(body, width).row_id(id), w, n, named(name), text, at);
         match hide {
-            Some((key, value)) => c.on_mouse_enter(move |_: &MouseEvent| w.marks.cell.set(Some(crate::marks::HoverCell { row: n, key: key.clone(), value: value.clone() }))),
+            Some((key, value)) => c.on_mouse_enter(move |_: &MouseEvent| w.marks.hover_cell(Some(crate::marks::HoverCell { row: n, key: key.clone(), value: value.clone() }))),
             None => c,
         }
     };
@@ -229,7 +229,7 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
         if msg.len() <= crate::search::PIECES_AFTER {
             let body = painted_message(&pal, msg, crate::kit::data_font::size(), &syn, hl, selected, hit_id, &marks(at, msg), finds);
             // The pointer is on the MESSAGE: no column's value to hide from here.
-            row = row.child(text_cell(message_cell(body).row_id(id), w, n, named("msg".into()), text, at).on_mouse_enter(move |_: &MouseEvent| w.marks.cell.set(None)));
+            row = row.child(text_cell(message_cell(body).row_id(id), w, n, named("msg".into()), text, at).on_mouse_enter(move |_: &MouseEvent| w.marks.hover_cell(None)));
         } else {
             // A long MESSAGE, whole, in pieces side by side: only the pieces in sight are drawn
             // (`search::painted_pieces`). Each is selectable on its own, at its place in the line.

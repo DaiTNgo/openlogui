@@ -30,7 +30,7 @@ pub fn remove_space(w: Ws, id: u64) {
     }
     let tabs: Vec<(usize, TabRef)> = w.tabs.with_untracked(|v| v.iter().copied().enumerate().filter(|(_, t)| t.space == id).collect());
     let collapsed = w.sp.collapsed().with_untracked(|c| c.contains(&id));
-    let mut kept = w.marks.kept.get_untracked();
+    let mut kept = w.marks.kept().get_untracked();
     let of_it = |key: u64| key >> 16 == id;
     let (bookmarks, others): (Vec<_>, Vec<_>) = std::mem::take(&mut kept.bookmarks).into_iter().partition(|b| of_it(b.space));
     kept.bookmarks = others;
@@ -39,7 +39,7 @@ pub fn remove_space(w: Ws, id: u64) {
     if !bookmarks.is_empty() || !markers.is_empty() {
         kept.target = kept.target.filter(|t| kept.bookmarks.iter().any(|b| b.id == *t));
         kept.last = kept.last.filter(|t| kept.bookmarks.iter().any(|b| b.id == *t));
-        w.marks.kept.set(kept);
+        w.marks.replace_kept(kept);
     }
     let first = tabs.first().map(|(i, _)| *i);
     // Watch goes with its tab (Undo puts the tabs back without it).

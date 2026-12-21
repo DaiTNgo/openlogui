@@ -89,7 +89,7 @@ pub fn clear(w: Ws) {
         freed = ls.clear();
     }) {
         w.selected.set(None);
-        w.marks.lines.set(Vec::new());
+        w.marks.select_lines(Vec::new());
         if let (Some(id), false) = (id, kept.is_empty()) {
             w.did(format!("Cleared {name} — {} lines freed; the shell and what runs in it go on", held::grouped(freed)), crate::live::Undo::Cleared { id, kept });
             return;

@@ -110,7 +110,7 @@ pub fn body(w: Ws) -> View {
         let pretty = pretty_on(w);
         let syntax = w.set.prefs().with(|p| p.switch("syntaxColor"));
         let pal = crate::kit::tokens::Palette::now();
-        let hl = w.search.found.with(|f| f.compiled.clone());
+        let hl = w.search.found().with(|f| f.compiled.clone());
         let lines: Vec<String> = rows.iter().map(|&r| sp.space.raw(r).map(|(l, _)| l).unwrap_or_default()).collect();
         let mut pieces: Vec<crate::inspector::pretty::Piece> = Vec::new();
         let mut refs = Vec::new();
@@ -199,9 +199,8 @@ fn piece(line: &str, at: Range<usize>, look: &Look, k: &mut usize) -> Text {
 fn text_selected(w: Ws, rows: &[usize], lines: &[String], pieces: &[crate::inspector::pretty::Piece], text: &str, start: Option<u32>) {
     let mine = |s: &Option<(String, String)>| s.as_ref().is_some_and(|(f, _)| f.ends_with(":inspector"));
     if text.is_empty() {
-        if w.marks.sel_text.with_untracked(mine) {
-            w.marks.sel_text.set(None);
-            w.marks.text_sel.set(None);
+        if w.marks.sel_text().with_untracked(mine) {
+            w.marks.clear_text_selection();
         }
         return;
     }

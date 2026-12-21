@@ -17,7 +17,7 @@ pub(super) struct Anchored {
 /// Before a build: the lines of the Bookmarks of Live Log Space `id`, by
 /// what stays the same while rows move (the last build's rows are theirs).
 pub(super) fn anchor_bookmarks(w: Ws, id: u64, ls: &LiveSpace) -> Vec<Anchored> {
-    w.marks.kept.with_untracked(|k| {
+    w.marks.kept().with_untracked(|k| {
         k.bookmarks
             .iter()
             .filter(|b| b.space >> 16 == id)
@@ -46,7 +46,7 @@ pub(super) fn follow_bookmarks(w: Ws, id: u64, ls: &LiveSpace, anchored: Vec<Anc
     if anchored.is_empty() {
         return None;
     }
-    let mut kept = w.marks.kept.get_untracked();
+    let mut kept = w.marks.kept().get_untracked();
     let before = kept.clone();
     for a in anchored {
         let Some(at) = kept.bookmarks.iter().position(|b| b.id == a.id) else { continue };

@@ -158,7 +158,7 @@ fn selection_delta(w: Ws) -> Signal<Option<(usize, Option<Span>)>> {
     let sel = signal(None);
     let seq = signal(0u64);
     effect(move || {
-        let rows = w.marks.lines.get();
+        let rows = w.marks.lines().get();
         // The build, not the file: the lines selected stay as they are while a Live batch adds rows at the end.
         w.build.get();
         untracked(|| {

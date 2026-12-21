@@ -189,7 +189,7 @@ pub fn finish_migration() {
 fn sync(w: Ws) {
     let mut spaces = w.spaces.get_untracked();
     let before = spaces.clone();
-    let mut kept = w.marks.kept.get_untracked();
+    let mut kept = w.marks.kept().get_untracked();
     let kept_before = kept.clone();
     // Read again (or first): its Bookmarks come back from its entry.
     let mut back: HashSet<u64> = ST.with(|st| {
@@ -300,7 +300,7 @@ pub fn install(w: Ws) {
     let inputs = computed(move || sync_inputs(w));
     effect(move || {
         inputs.with(|_| ());
-        w.marks.kept.with(|_| ());
+        w.marks.kept().with(|_| ());
         untracked(|| sync(w));
     });
 }

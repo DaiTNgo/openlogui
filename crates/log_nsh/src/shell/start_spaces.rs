@@ -66,7 +66,7 @@ pub fn install(w: Ws, show_active: bool) {
     effect(move || {
         w.spaces.with(|_| ());
         // Bookmarks and their Notes: not in `w.spaces` until saved (kept_bookmarks `fold`).
-        w.marks.kept.with(|_| ());
+        w.marks.kept().with(|_| ());
         w.tabs.with(|_| ());
         w.cmp.specs().with(|_| ());
         w.file.with(|_| ());

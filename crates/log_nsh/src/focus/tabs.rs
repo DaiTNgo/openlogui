@@ -572,11 +572,11 @@ pub fn focus_find(w: Ws) {
 /// ⌘F where the keyboard is: in the Bottom View, the Focus Tab's Find field;
 /// elsewhere the Search field (what it holds selected).
 pub fn find_here(w: Ws) {
-    if w.fp.keys_here.get_untracked() && w.focus_open.get_untracked() && !w.search.focused.get_untracked() {
+    if w.fp.keys_here.get_untracked() && w.focus_open.get_untracked() && !w.search.focused().get_untracked() {
         return focus_find(w);
     }
-    let (f, q) = (w.search.field, w.query);
-    if w.search.focused.get_untracked() {
+    let (f, q) = (w.search.field(), w.query);
+    if w.search.focused().get_untracked() {
         return select_text(f, &q.get_untracked());
     }
     set_timeout(std::time::Duration::from_millis(30), move || {

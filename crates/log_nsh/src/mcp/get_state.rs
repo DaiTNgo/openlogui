@@ -378,7 +378,7 @@ fn devices(w: Ws) -> Value {
 
 /// Every Bookmarks list: its cards with their rows and who made each.
 fn bookmarks(w: Ws) -> Value {
-    let kept = w.marks.kept.get_untracked();
+    let kept = w.marks.kept().get_untracked();
     let mut lists: Vec<u32> = kept.bookmarks.iter().map(|b| b.list).collect();
     lists.sort_unstable();
     lists.dedup();

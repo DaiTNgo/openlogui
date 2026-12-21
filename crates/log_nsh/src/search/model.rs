@@ -35,23 +35,73 @@ impl PartialEq for SameSearch {
 #[derive(Clone, Copy)]
 pub struct Search {
     /// The Matches in use. The Focus Pane lists `found.rows`.
-    pub found: Signal<Matches>,
+    pub(in crate::search) found: Signal<Matches>,
     /// Why the field's text is no valid Search (the Matches above stay).
-    pub error: Signal<Option<Bad>>,
+    pub(in crate::search) error: Signal<Option<Bad>>,
     /// A scan for the typed Search is running or waiting for the pause.
-    pub pending: Signal<bool>,
+    pub(in crate::search) pending: Signal<bool>,
     /// Current scan percentage (`Some(0..=100)`) for user-initiated scans.
-    pub progress: Signal<Option<u8>>,
+    pub(in crate::search) progress: Signal<Option<u8>>,
     /// The field has the keyboard focus: ↑↓ and ⇧Enter move between the Matches.
-    pub focused: Signal<bool>,
+    pub(in crate::search) focused: Signal<bool>,
     /// The field, for ⌘F.
-    pub field: ElementRef,
+    pub(in crate::search) field: ElementRef,
     /// The scan of the newest Search typed: a newer one stops it. The
     /// window's own (the user's View); each Agent Tab's View has its own.
+    pub(in crate::search) run: crate::filter::compute::Latest,
+}
+
+/// The signals the View mirror ([`crate::view::actions::TabView`]) writes: an Agent Tab's View is bound to them while it shows.
+#[derive(Clone, Copy)]
+pub struct Mirror {
+    pub found: Signal<Matches>,
+    pub error: Signal<Option<Bad>>,
+    pub pending: Signal<bool>,
+    pub progress: Signal<Option<u8>>,
     pub run: crate::filter::compute::Latest,
 }
 
 impl Search {
+    /// The Matches in use.
+    pub fn found(self) -> ReadSignal<Matches> {
+        self.found.read_only()
+    }
+    /// Why the field's text is no valid Search.
+    pub fn error(self) -> ReadSignal<Option<Bad>> {
+        self.error.read_only()
+    }
+    /// A scan is running or waiting for the pause.
+    pub fn pending(self) -> ReadSignal<bool> {
+        self.pending.read_only()
+    }
+    /// Scan percentage of a user-initiated scan.
+    pub fn progress(self) -> ReadSignal<Option<u8>> {
+        self.progress.read_only()
+    }
+    /// The field has the keyboard focus.
+    pub fn focused(self) -> ReadSignal<bool> {
+        self.focused.read_only()
+    }
+    /// The field, for focusing and anchoring.
+    pub fn field(self) -> ElementRef {
+        self.field
+    }
+    /// The field gained or lost the keyboard focus.
+    pub fn set_focused(self, on: bool) {
+        self.focused.set(on);
+    }
+    /// What the Agent Tab's View left behind goes (no Matches, no error, nothing pending).
+    pub fn clear(self) {
+        self.found.set(Matches::default());
+        self.error.set(None);
+        self.pending.set(false);
+        self.progress.set(None);
+    }
+    /// The handles the View mirror binds a View to.
+    pub fn mirror(self) -> Mirror {
+        Mirror { found: self.found, error: self.error, pending: self.pending, progress: self.progress, run: self.run }
+    }
+
     pub fn new() -> Self {
         Search {
             found: signal(Matches::default()),

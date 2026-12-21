@@ -71,7 +71,7 @@ pub fn highlight_color(cx: &Ctx) -> Result<Value, String> {
         return Ok(Value::Null);
     };
     let i = SWATCH_NAMES.iter().position(|n| *n == name).ok_or_else(|| format!("there is no color {name}"))?;
-    if w.marks.text_sel.get_untracked().is_none() {
+    if w.marks.text_sel().get_untracked().is_none() {
         return Err("no text is selected in a line".into());
     }
     if cx.flag("everywhere").unwrap_or(false) { crate::marks::markers::mark_everywhere(w, Some(i)) } else { crate::marks::markers::mark_here(w, Some(i)) }

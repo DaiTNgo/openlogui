@@ -52,7 +52,7 @@ fn put_back(w: Ws, r: Removed) {
     // The Bookmarks first: once the entry is back, `kept_bookmarks::sync` puts a Static
     // Log Space's own (from its entry) in place of any of its that are there.
     if !r.bookmarks.is_empty() || !r.markers.is_empty() {
-        w.marks.kept.update(|k| {
+        w.marks.edit_kept(|k| {
             k.bookmarks.extend(r.bookmarks);
             k.markers.extend(r.markers);
         });

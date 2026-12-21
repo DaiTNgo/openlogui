@@ -24,10 +24,7 @@ fn leave_view(w: Ws) {
     }
     w.shown.set(ViewId::USER);
     w.user_key.replace(None);
-    w.search.found.set(log_core::search::Matches::default());
-    w.search.error.set(None);
-    w.search.pending.set(false);
-    w.search.progress.set(None);
+    w.search.clear();
     w.fh.passing.set(None);
 }
 
@@ -81,8 +78,7 @@ pub fn activate(w: Ws, sp: Option<SharedSpace>) {
         file.set(sp);
         w.page.set(None);
         selected.set(None);
-        w.marks.lines.set(Vec::new());
-        w.marks.text_sel.set(None);
+        w.marks.clear_selection();
         true
     });
     if scroll_to_top {

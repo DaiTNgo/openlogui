@@ -300,7 +300,7 @@ pub fn use_entry(w: Ws, which: Which, i: usize) {
     });
     close(w);
     let f = match which {
-        Which::Search => w.search.field,
+        Which::Search => w.search.field(),
         Which::Find => w.fp.find_field,
     };
     f.focus();

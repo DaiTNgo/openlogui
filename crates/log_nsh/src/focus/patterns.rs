@@ -199,7 +199,7 @@ fn compute(space: &crate::spaces::timeline::Space, table: &RwLock<PatternTable>,
 /// The Focus's rows: Search ∩ Filter, as the Focus Tab lists them (no Find Filter).
 fn focus_rows(w: Ws, sp: &SharedSpace) -> Option<Arc<RowSet>> {
     let key = sp.key();
-    let m = w.search.found.get_untracked();
+    let m = w.search.found().get_untracked();
     let searching = m.compiled.is_some();
     let s_rows = if m.space == key { m.rows.clone() } else { Arc::new(RowSet::new()) };
     let f_rows = match w.fh.passing.get_untracked() {
@@ -396,7 +396,7 @@ pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View 
     effect({
         let pump = pump.clone();
         move || {
-            let _ = (tab.rev.get(), tab.over.get(), space_key.get(), w.search.found.get(), w.fh.passing.get());
+            let _ = (tab.rev.get(), tab.over.get(), space_key.get(), w.search.found().get(), w.fh.passing.get());
             let seen = crate::bottom::in_sight(w, crate::bottom::FpTab::Patterns);
             if seen && !crate::live::is_paused(w) && untracked(|| tab.model.get().is_some()) {
                 kick(pump.clone(), move || recount_now(w, tab));
