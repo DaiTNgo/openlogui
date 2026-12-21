@@ -52,3 +52,19 @@ Verified first: log_core and log_nsh `--lib` green; `views` only the 3 known fai
 - Not done: `FilterHl` (it holds the Highlights panel state and the rule methods, 57 writes in 12 files, mostly `highlight/panel.rs`: needs a split into a Filter state in `filter/` and a Highlights state in `highlight/`), `Picker` (about 250 uses in 23 files incl. `live/`), and the bare signals of `Ws` (30 left, step a). Step c (`use super::*`: 203, `pub use x::*`: 106) not started.
 - Step d: `check_layout.sh` now fails on `pub mod` in a feature `mod.rs` and on `std::fs` outside `store.rs`; the 14 + 43 files are allowlisted per file in `scripts/layout_allowlist.txt`.
 - Back edges: `devices -> spaces` cut (`reread_copies` takes a `say_status` closure). `highlight -> spaces` (`highlight/of_view.rs` calls `spaces::update_entries`, left by the SpacesState commit) is open, and with it the cycle devices/filter/highlight/spaces in `feature_graph.py`. The two LAYER notes are gone (the `w: Ws` fns left `settings/state.rs` for `settings/actions.rs` and `spaces/state.rs` for `spaces/list.rs`). Composition notes for `ws/mod.rs`/`ws/undo.rs`.
+
+### Agent, 2026-12-22 (merge of layout-22c/22d; step a: bare signals out of `Ws`)
+
+- Merged `layout-22c` (Filter + Highlights split, last back edge cut) and `layout-22d` (`Picker` fields private to `files/`). Two compile errors after the merge (`pk_into`, `PkNames::space`), fixed through the accessors. `back_edges.py`: 0; `feature_graph.py`, `check_charters.py`, `check_layout.sh`: ok.
+- Step a, moved out of `Ws` (private field in the owner's state, accessor, owner fn for outside writes):
+  - `time_from`, `time_to` -> `Filter` (`filter/state.rs`: `time_from()`, `time_to()`, `set_time`, mirror handles).
+  - `query`, `regex` -> `Search` (`search/model.rs`: `query()`, `regex()`, `set_text`; `query_binding()` / `regex_binding()` for the two input widgets, as `Fp::find_binding`).
+  - `cols`, `det_cols`, `hscroll_w` -> `ViewsState` (`view/state.rs`: `cols()`, `det_cols()`, `toggle_det_col`, `flip_col`, `keep_cols_only`, `hscroll_w_binding`). The Settings -> Columns write (Source Column default) is now an Effect in `view/columns.rs::install` reading the prefs (move 6), so `settings` no longer writes `view`'s state.
+  - `file` -> `SpacesState` (`spaces/state.rs`; `Ws.file` is a `ReadSignal`; writers call `spaces::set_file`; the View mirror binds `file_binding()`).
+- Left bare in `Ws`, and why:
+  - R13: `pages`, `page` (Pages), `toast` (Toast), `undo_stack` (Undo).
+  - `selected`: written by `command/ctx.rs`, which sits below every feature, so no feature can own it without a back edge; also by `view/`, `live/`, `spaces/`.
+  - `left`, `side`, `panel` (docks): written by `shell/`, `view/bar.rs`, `spaces/show.rs` and `commands/actions.rs`; the owner would be `shell` or `bottom`, both above `spaces`/`commands` in the order (back edge). They need move 6 (an Effect in `shell/` on a request signal) or a decision to list the dock state in R13.
+  - `shown`, `mirror`, `user_key` (which View shows): `spaces/show.rs::leave_view` writes them; moving them to `view/` needs `leave_view` to move up and `activate` to take it as a parameter.
+  - `gt_field`, `list`, `hscroll` (ElementRefs, no signal).
+- Left: step c (`use super::*`, `pub use x::*`), the four role-folder `mod.rs` files, the Scope panel to `filter/`, and the items above.
