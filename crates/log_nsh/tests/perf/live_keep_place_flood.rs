@@ -143,7 +143,7 @@ fn the_line_in_view_stays_under_a_flood() {
     // SAFETY: set before the engine starts, in this test binary's only test.
     unsafe {
         std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg"));
-        std::env::set_var(log_nsh::spaces::row_order::ENV_LIVE_ORDER, std::env::var("FLOOD_ORDER").unwrap_or_else(|_| "time".into()));
+        std::env::set_var(log_core::row_order::ENV_LIVE_ORDER, std::env::var("FLOOD_ORDER").unwrap_or_else(|_| "time".into()));
     }
     seed(&root);
     let fake = FakeRemote::new();

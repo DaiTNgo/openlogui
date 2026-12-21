@@ -28,7 +28,7 @@ mod exports {
         EXPORTS.lock().unwrap_or_else(|e| e.into_inner()).push(off_ui);
     }
 
-    pub fn take() -> Vec<bool> {
+    pub(super) fn take() -> Vec<bool> {
         std::mem::take(&mut *EXPORTS.lock().unwrap_or_else(|e| e.into_inner()))
     }
 }
