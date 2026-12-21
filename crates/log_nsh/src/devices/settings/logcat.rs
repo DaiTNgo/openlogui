@@ -59,7 +59,7 @@ pub(super) fn logcat_defaults(v: View, w: Ws, n: &str) -> View {
         set_timeout(std::time::Duration::from_millis(REVEAL_WAIT_MS), move || at.reveal(nsh_core::RevealOptions::default().vertical(nsh_core::ScrollAlignment::Nearest).animated(false)));
     }
     // Advanced… (folded unless the Device has options): what a new Logcat of it starts with.
-    use crate::live::logcat_advanced as adv_ui;
+    use crate::devices::logcat_advanced as adv_ui;
     let adv = adv_ui::AdvState::new();
     if let Some(d) = draft(w, n) {
         adv.load(&d.logcat_advanced);
@@ -85,7 +85,7 @@ pub(super) fn logcat_defaults(v: View, w: Ws, n: &str) -> View {
         }
     });
     let nr = n.to_string();
-    let window = crate::live::limits(w).window.min(u32::MAX as usize) as u32;
+    let window = w.set.prefs.with_untracked(|p| p.live_window()).min(u32::MAX as usize) as u32;
     let nc = n.to_string();
     let advanced = adv_ui::part(
         adv,

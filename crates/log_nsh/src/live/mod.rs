@@ -30,7 +30,6 @@ pub mod browser;
 pub mod call;
 pub mod edit;
 pub mod held;
-pub mod logcat_advanced;
 mod logcat_edit;
 pub(crate) use logcat_edit::overlay as logcat_overlay;
 mod new_lines;
@@ -76,8 +75,9 @@ mod files;
 mod install;
 mod cmds;
 
-pub use state::{FileInfo, Info, Live, limits, shown, devices_of, follows_on, device_states_of, lost_devices, followed_files_on, SignIn, SignInOwner, is_live, waits_to_reconnect, can_reconnect, SidebarInfo, sidebar, spaces};
+pub use state::{FileInfo, Info, Live, limits, shown, devices_of, follows_on, device_states_of, lost_devices, followed_files_on, is_live, waits_to_reconnect, can_reconnect, SidebarInfo, sidebar, spaces};
 pub(crate) use state::{stops, apply_scope, drop_outside, scope_counts, device_of_row};
+use crate::devices::sign_in_ask::{SignIn, SignInOwner};
 use state::{Shared, lock, SPACES, BUSY, STOPS, SLEEPING_MARKS, SYNC_TICKS, shared, with_space, sign_ins, read_space};
 pub use follow::{follow, follow_since, follow_local};
 pub(crate) use follow::{follow_with};

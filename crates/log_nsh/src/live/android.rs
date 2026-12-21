@@ -5,7 +5,7 @@
 //! and follows its Logcat into the picker's target.
 
 use nsh_icon_lucide::Lucide;
-use super::logcat_advanced::{self as adv_ui, AdvState, Reads};
+use crate::devices::logcat_advanced::{self as adv_ui, AdvState, Reads};
 use log_core::device::{AdbHost, Device, Follow, Kind, LogcatSpec, Store};
 use crate::devices::Conn;
 use crate::kit::*;

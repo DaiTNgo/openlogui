@@ -261,7 +261,7 @@ fn head(v: View, w: Ws, n: &str, d: &Device) -> View {
     // An ADB Device whose Logcat defaults are refused (Advanced…) is not saved.
     let blocked = computed({
         let name = name.clone();
-        move || draft(w, &name).is_some_and(|d| d.kind == Kind::Adb && crate::live::logcat_advanced::blocked_by(&d.logcat_advanced, "", &d.apps()).is_some())
+        move || draft(w, &name).is_some_and(|d| d.kind == Kind::Adb && crate::devices::logcat_advanced::blocked_by(&d.logcat_advanced, "", &d.apps()).is_some())
     });
     v.child(dynamic(move || {
         let changed = changed.get();

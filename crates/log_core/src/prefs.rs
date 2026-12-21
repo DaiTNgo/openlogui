@@ -305,6 +305,11 @@ impl Prefs {
         }
     }
 
+    /// The Live Window: how many lines of a followed file stay (Settings "liveWindow", at least 1).
+    pub fn live_window(&self) -> usize {
+        self.number("liveWindow").max(1) as usize
+    }
+
     pub fn number(&self, key: &str) -> u64 {
         match (self.changed.get(key).and_then(|v| v.parse().ok()), def_of(key).map(|d| d.kind)) {
             (Some(n), _) => n,

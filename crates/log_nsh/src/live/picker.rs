@@ -232,7 +232,7 @@ pub fn targets(w: Ws) -> Option<(String, Vec<Follow>, bool)> {
         _ if d.kind == device::Kind::Adb => {
             let spec = d.logcat();
             // Its defaults with apps and a layout that has no pid on its lines read nothing (the note says why).
-            let go = super::logcat_advanced::blocked_by(&spec.advanced, "", &spec.packages).is_none();
+            let go = crate::devices::logcat_advanced::blocked_by(&spec.advanced, "", &spec.packages).is_none();
             return Some((d.name.clone(), if go { vec![Follow::Logcat(spec)] } else { Vec::new() }, false));
         }
         _ => {}
@@ -667,7 +667,7 @@ pub fn body(w: Ws) -> View {
                     .child(mono(spec.name(&name)).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().foreground))
                     .child(mono(spec.buffers_arg()).flex_none().text_xs().text_color(theme().faint())),
             )
-            .child(match super::logcat_advanced::blocked_by(&spec.advanced, "", &spec.packages) {
+            .child(match crate::devices::logcat_advanced::blocked_by(&spec.advanced, "", &spec.packages) {
                 Some(why) => note(format!("Not followed: {why}. Change its Logcat defaults in its Settings."), theme().destructive),
                 None if spec.advanced.is_default() => note(format!("Follow reads its Logcat; the app and buffers are its defaults (its Settings), or chosen in its tab. {name}$ <command> follows a command."), theme().muted_foreground),
                 None => note(format!("Follow reads its Logcat with its defaults (its Settings), Advanced: {}. {name}$ <command> follows a command.", spec.advanced.summary().replace('\n', ", ")), theme().muted_foreground),

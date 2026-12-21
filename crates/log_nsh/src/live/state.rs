@@ -250,7 +250,7 @@ impl Live {
 /// The settings Live files read by.
 pub fn limits(w: Ws) -> Limits {
     w.set.prefs.with_untracked(|p| Limits {
-        window: p.number("liveWindow").max(1) as usize,
+        window: p.live_window(),
         step: p.number("loadMore").max(1) as usize,
         full: p.number("fullRead").max(1) as usize,
     })
@@ -335,22 +335,6 @@ pub fn followed_files_on(w: Ws, id: u64, device: &str) -> Vec<String> {
             .map(|i| i.files.iter().filter(|f| f.device == device).filter_map(|f| if let Follow::File(p) = &f.what { Some(p.clone()) } else { None }).collect())
             .unwrap_or_default()
     })
-}
-
-/// A Device the user is asked to sign in to (the dialog of [`ui::sign_in_overlay`]), and why.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SignIn {
-    pub device: String,
-    pub owner: SignInOwner,
-}
-
-/// Who needs the sign-in: the dialog lasts as long as its owner does.
-#[derive(Clone, Debug, PartialEq)]
-pub enum SignInOwner {
-    /// A Live Log Space (its id) that reads a file on the Device: it ends when the space stops reading.
-    Space(u64),
-    /// A Reload of copies on the Device: it ends the question itself (`devices::when_connected`).
-    Reload,
 }
 
 pub fn is_live(w: Ws, id: u64) -> bool {
