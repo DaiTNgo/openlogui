@@ -15,7 +15,7 @@ use log_core::hl_template::SpaceHighlights;
 use log_core::hl_template_store::{self as templates, HighlightTemplateStore};
 use crate::spaces::entry::{TabRef, ViewState, schedule_save};
 use crate::spaces::agent_groups::TABS_MAX;
-use crate::ws::{GroupId, Undo, ViewId, Ws};
+use crate::ws::{GroupId, ViewId, Ws};
 use log_core::filter::FilterState;
 use log_core::palette::HighlightColor;
 use nsh_core::prelude::*;

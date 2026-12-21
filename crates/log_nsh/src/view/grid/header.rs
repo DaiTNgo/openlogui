@@ -7,7 +7,7 @@ use nsh_core::element::desktop::{MenuItem, popup_menu_at};
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use super::*;
+use crate::view::grid::COL_GUTTER;
 
 /// The Column Header of the Main View (`id` "columns") or of the Bottom
 /// View ("fp-columns"): the same columns, in the same order. A right click

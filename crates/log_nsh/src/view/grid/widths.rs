@@ -4,7 +4,6 @@ use log_core::view_cols::{ManualWidth, ViewCol};
 use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 
 // ----- the Parsed View grid -------------------------------------------------
 

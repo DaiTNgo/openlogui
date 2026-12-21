@@ -2,9 +2,6 @@
 
 use log_core::view_cols::{Cols};
 use crate::ws::*;
-use nsh_core::prelude::*;
-use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 /// A change of this area that ⌘Z takes back. `ws::Undo::View` holds it.
 #[derive(Clone, PartialEq)]

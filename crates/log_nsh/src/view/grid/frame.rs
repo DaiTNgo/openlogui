@@ -2,11 +2,11 @@
 
 use log_core::view_cols::{ViewCol};
 use crate::kit::*;
-use crate::kit::tokens::{Palette, AppTheme};
 use nsh_base::theme;
 use crate::ws::*;
 use nsh_core::prelude::*;
-use super::*;
+use crate::view::grid::COL_GUTTER;
+use crate::view::grid::column_header;
 
 /// The parts of a frame that tell the Main View's from a Focus Tab's: the
 /// test ids and the bar's label.

@@ -2,26 +2,13 @@
 
 use crate::view::{TabView, ViewRuns};
 use log_core::view_cols::{Cols, ViewCol};
-use nsh_icon_lucide::Lucide;
-use crate::files::reading::{GoTo, Stats, parse_go_to};
-use crate::files::paths::{self as picker, Entry, Recent};
-use crate::spaces::entry::{CompareSpec, SourceSpec, SpaceEntry, SpaceKind, TabRef, ViewState, schedule_save};
-use crate::spaces::timeline::{Space, numbered};
+use crate::files::reading::{GoTo, parse_go_to};
+use crate::spaces::entry::{TabRef, ViewState, schedule_save};
 use nsh_core::prelude::*;
 use crate::ws::*;
-use crate::kit::*;
 use super::tab_view::{both_ways, copy, one_way};
-use crate::filter::compute::{ColInfo, Latest, Paints, Passing};
-use crate::focus::tabs::Listed;
 use log_core::focus_tab::FTab;
-use log_core::search::{Bad, Matches};
-use log_core::filter::FilterState;
 use nsh_core::element::reactive::create_root;
-use std::cell::RefCell;
-use std::collections::BTreeMap;
-use std::path::PathBuf;
-use std::rc::Rc;
-use std::sync::Arc;
 
 pub fn gt_read(w: Ws) -> (GoTo, Option<(u64, u64)>) {
     let Ws { stats, gt_q, .. } = w;

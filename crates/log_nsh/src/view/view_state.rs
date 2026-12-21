@@ -7,7 +7,6 @@ use crate::ws::Ws;
 use log_core::focus_tab::FTab;
 use log_core::view_cols::Cols;
 use log_core::workspace::ViewMode;
-use nsh_core::prelude::*;
 
 impl ViewState {
     /// The view of a new Log Space: no Search, Filter or Highlights, one

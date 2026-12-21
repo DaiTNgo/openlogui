@@ -8,7 +8,15 @@ use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::sync::{Arc, Mutex};
-use super::*;
+use crate::view::grid::Cache;
+use crate::view::grid::GutterState;
+use crate::view::grid::Look;
+use crate::view::grid::PaneRow;
+use crate::view::grid::block_lines;
+use crate::view::grid::block_of;
+use crate::view::grid::hbar_room;
+use crate::view::grid::parsed_row;
+use crate::view::grid::with_row_near;
 
 /// A row of the Main View at Density Comfortable: the 12 pt mono line with
 /// room above and below (one of a kind; [`row_h`] picks it or `ROW_H_COMPACT`).

@@ -6,7 +6,6 @@
 //! "Columns: Auto-fit All" and the header's "Auto-fit all columns" give the
 //! width back to Auto-fit (`grid::auto_fit`). Spec `column-resize`.
 
-use nsh_base::theme;
 use crate::view::grid::{self, COL_GUTTER, FLOOR};
 use crate::kit::*;
 use crate::ws::*;

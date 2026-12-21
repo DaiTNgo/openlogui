@@ -4,7 +4,6 @@
 
 use crate::spaces::entry::TabRef;
 use crate::ws::*;
-use nsh_core::prelude::*;
 
 /// Shows tab `i`: its Log Space or File View, read first if it is not;
 /// an Agent Tab, its View.

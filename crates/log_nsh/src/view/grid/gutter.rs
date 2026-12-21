@@ -8,7 +8,9 @@ use nsh_core::{TouchEvent, TouchPhase};
 use crate::ws::*;
 use nsh_core::prelude::*;
 use std::sync::Arc;
-use super::*;
+use crate::view::grid::COL_GUTTER;
+use crate::view::grid::list::RowId;
+use super::list::ROW_H;
 
 /// The + in the gutter's 16 pt Bookmark button: between the `size::ICON_*`
 /// steps, so it keeps a 2.5 pt edge inside the button.

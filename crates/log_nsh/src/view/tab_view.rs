@@ -4,7 +4,6 @@ use crate::spaces::{SharedSpace};
 use log_core::view_cols::{Cols, ViewCol};
 use nsh_core::prelude::*;
 use crate::ws::*;
-use crate::kit::*;
 use crate::filter::compute::{ColInfo, Latest, Paints, Passing};
 use crate::focus::tabs::Listed;
 use log_core::focus_tab::FTab;
@@ -16,8 +15,6 @@ use nsh_core::element::reactive::create_root;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 /// What one tab sees of a Log Space (design `agent-group-mcp`, decision 1):
 /// its Search, Filter, Time Range, columns, selected line and Focus Tabs,

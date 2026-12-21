@@ -12,7 +12,13 @@ use crate::marks::CellAt;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use std::sync::Arc;
-use super::*;
+use crate::view::grid::Gutter;
+use crate::view::grid::GutterState;
+use crate::view::grid::LATE_MARK;
+use crate::view::grid::gutter;
+use crate::view::grid::gutter_number;
+use crate::view::grid::late_tip;
+use crate::view::grid::list::RowId;
 
 /// A column's cell: the painted text itself is the cell (one view, not a view
 /// around a text), `w` wide, a value too long for it cut at its edge with "…".
