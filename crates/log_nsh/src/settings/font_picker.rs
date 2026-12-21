@@ -12,7 +12,7 @@
 
 use nsh_base::theme;
 use crate::kit::*;
-use crate::palette::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP};
+use crate::kit::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP};
 use crate::settings::prefs::DATA_FONT;
 use crate::ws::*;
 use nsh_core::element::ElementRef;
@@ -128,7 +128,7 @@ fn rows_now(w: Ws) -> Vec<Row> {
 /// Opens the list on the font in use.
 pub fn open(w: Ws) {
     let f = w.set.font;
-    crate::palette::close(w);
+    w.palette.close();
     f.q.set(String::new());
     f.sel.set(0);
     f.open.set(true);

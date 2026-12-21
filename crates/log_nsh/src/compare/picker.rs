@@ -107,7 +107,7 @@ pub fn open(w: Ws, space: Option<u64>) {
     };
     let p = w.cmp.picker;
     w.close_picker();
-    crate::palette::close(w);
+    w.palette.close();
     let k = remembered(w, id).unwrap_or_default();
     for s in [p.left, p.right] {
         s.space.set(id);

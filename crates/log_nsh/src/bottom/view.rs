@@ -177,9 +177,9 @@ fn actions(w: Ws, k: FpTab) -> View {
     match k {
         FpTab::Focus => {
             v = v
-                .child(btn(w, Lucide::Plus, format!("New Focus Tab  {}", crate::palette::key_label("mod+shift+f")), "new-focus-tab".into(), |w, _| crate::focus::tabs::new_tab(w)))
+                .child(btn(w, Lucide::Plus, format!("New Focus Tab  {}", crate::kit::key_label("mod+shift+f")), "new-focus-tab".into(), |w, _| crate::focus::tabs::new_tab(w)))
                 // Its other actions are in the tab's right-click menu.
-                .child(btn(w, Lucide::Copy, format!("Copy the lines of this Focus Tab  {}", crate::palette::key_label("shift+mod+c")), "fp-copy".into(), |w, _| crate::focus::tabs::copy_lines(w)));
+                .child(btn(w, Lucide::Copy, format!("Copy the lines of this Focus Tab  {}", crate::kit::key_label("shift+mod+c")), "fp-copy".into(), |w, _| crate::focus::tabs::copy_lines(w)));
         }
         FpTab::Bookmarks => {
             // Export is always there (dimmed and inert while the list is
@@ -414,10 +414,10 @@ fn tab_row(w: Ws, c: usize, first: bool) -> View {
                     }
                     FpTab::Terminal | FpTab::Inspector | FpTab::Otel | FpTab::Patterns => {
                         let tip = match k {
-                            FpTab::Terminal => format!("Terminal  {} — / commands and ! on the Device", crate::palette::key_label("ctrl+`")),
+                            FpTab::Terminal => format!("Terminal  {} — / commands and ! on the Device", crate::kit::key_label("ctrl+`")),
                             FpTab::Otel => "OpenTelemetry — the traces of this Log Space, and their spans' lines".to_string(),
                             FpTab::Patterns => "Patterns — the kinds of message in this Log Space, and how often each comes".to_string(),
-                            _ => format!("Inspector  {} — the current line exactly as stored", crate::palette::key_label("mod+i")),
+                            _ => format!("Inspector  {} — the current line exactly as stored", crate::kit::key_label("mod+i")),
                         };
                         group.push(grip(w, k,
                             tab(ui(name_of(k)), format!("bv-tab-{}", id_of(k)), in_group, lit, None)
@@ -465,7 +465,7 @@ fn tab_row(w: Ws, c: usize, first: bool) -> View {
 fn group_tabs(w: Ws, k: FpTab) -> View {
     let lit = move || true;
     let acts: Option<Rc<dyn Fn() -> View>> = match k {
-        FpTab::Focus => Some(Rc::new(move || view().flex_row().items_center().px_1().child(btn(w, Lucide::Plus, format!("New Focus Tab  {}", crate::palette::key_label("mod+shift+f")), "new-focus-tab".into(), |w, _| crate::focus::tabs::new_tab(w))))),
+        FpTab::Focus => Some(Rc::new(move || view().flex_row().items_center().px_1().child(btn(w, Lucide::Plus, format!("New Focus Tab  {}", crate::kit::key_label("mod+shift+f")), "new-focus-tab".into(), |w, _| crate::focus::tabs::new_tab(w))))),
         FpTab::Bookmarks => Some(Rc::new(move || view().flex_row().items_center().px_1().child(btn(w, Lucide::Plus, "New Bookmarks", "new-bookmarks".into(), |w, _| new_list(w))))),
         _ => None,
     };

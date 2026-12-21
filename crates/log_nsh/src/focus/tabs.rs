@@ -33,8 +33,8 @@
 
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
-use crate::palette::args::{Arg, ArgKind};
-use crate::palette::ctx::{Ctx, NO_LOG};
+use crate::ws::cmd::args::{Arg, ArgKind};
+use crate::ws::cmd::ctx::{Ctx, NO_LOG};
 use crate::view::grid::{FrameIds, Gutter, ListKind};
 use crate::kit::*;
 use crate::marks::{Bookmark, FpTab};
@@ -436,7 +436,7 @@ const EXPORT_ARGS: &[Arg] = &[Arg::required("path", ArgKind::Path, "The file the
 
 /// The pane's commands in the Command Palette's registry (which binds their keys).
 fn commands(w: Ws) {
-    use crate::palette::{Command, Scope};
+    use crate::ws::cmd::{Command, Scope};
     use log_core::keymap::Command as K;
     // The Bottom View is the window's: these run where it shows.
     let c = |id: &'static str, title: &'static str, key: &'static str, keymap: Option<K>, on: Option<fn(Ws) -> bool>, run: fn(Ws)| Command { key: key.into(), keymap, log_only: true, on, ..Command::window(id, "Bottom View", title, run) };

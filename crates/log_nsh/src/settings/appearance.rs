@@ -17,8 +17,8 @@
 //! window's content again (`tokens::apply` sets the nsh Tokens, the window root reads them); this list and the
 //! Command Palette stay out of that, so the field keeps the keys.
 
-use crate::palette::args::{Arg, ArgKind};
-use crate::palette::ctx::Ctx;
+use crate::ws::cmd::args::{Arg, ArgKind};
+use crate::ws::cmd::ctx::Ctx;
 use crate::kit::*;
 use nsh_base::theme;
 use crate::ws::*;
@@ -33,7 +33,7 @@ use crate::kit::tokens::AppTheme;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::palette::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP};
+use crate::kit::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP};
 
 /// The theme list's width.
 const THEME_W: f32 = 480.0; // token-ok: the theme list's own width
@@ -307,7 +307,7 @@ pub fn items(c: &Catalog, q: &str) -> Vec<Item> {
 /// Opens the list on the theme in use.
 pub fn open(w: Ws) {
     let t = w.theme;
-    crate::palette::close(w);
+    w.palette.close();
     let c = reload(w);
     let now = t.shown.get_untracked();
     t.before.set(now.clone());

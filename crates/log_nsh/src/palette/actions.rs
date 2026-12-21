@@ -12,8 +12,7 @@ pub fn open(w: Ws) {
 
 /// Closing forgets what was typed.
 pub fn close(w: Ws) {
-    w.palette.open.set(false);
-    w.palette.q.set(String::new());
+    w.palette.close();
 }
 
 pub(super) fn toggle(w: Ws) {

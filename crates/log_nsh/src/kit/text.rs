@@ -65,3 +65,26 @@ pub fn shortcut_label(stroke: &str, platform: crate::files::paths::Platform) -> 
         Err(_) => stroke.to_string(),
     }
 }
+
+/// A Keymap shortcut as nsh writes keystrokes (`cmd-alt-b` -> `mod+alt+b`).
+pub(crate) fn stroke_of(s: &log_core::keymap::Shortcut) -> String {
+    let mut out = String::new();
+    if s.cmd {
+        out.push_str("mod+");
+    }
+    if s.alt {
+        out.push_str("alt+");
+    }
+    if s.shift {
+        out.push_str("shift+");
+    }
+    // nsh writes the plus key as `plus`.
+    out.push_str(if s.key == "+" { "plus" } else { &s.key });
+    out
+}
+
+/// `mod+alt+b` -> `⌥⌘B` on macOS, `Ctrl+Alt+B` on Windows and Linux, as the
+/// running platform writes it (one label path: `kit::shortcut_label`).
+pub fn key_label(stroke: &str) -> String {
+    shortcut_label(stroke, crate::files::paths::Platform::current())
+}

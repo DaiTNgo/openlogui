@@ -7,7 +7,7 @@
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
-use crate::palette::key_label;
+use crate::kit::key_label;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;

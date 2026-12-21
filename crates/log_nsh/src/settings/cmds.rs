@@ -8,9 +8,9 @@
 //! nothing without `args`: not in the Command Palette (Settings and the
 //! Keymap page are where the user does this).
 
-use crate::palette::args::{Arg, ArgKind};
-use crate::palette::ctx::Ctx;
-use crate::palette::Command;
+use crate::ws::cmd::args::{Arg, ArgKind};
+use crate::ws::cmd::ctx::Ctx;
+use crate::ws::cmd::Command;
 use crate::settings::prefs::{self, Kind};
 use log_core::keymap::{self, Shortcut};
 use serde_json::{Value, json};

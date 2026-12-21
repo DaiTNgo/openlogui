@@ -122,7 +122,7 @@ pub(super) fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
                     },
                 )
             })
-            .child(tool(Lucide::RefreshCw, format!("Refresh  {}", crate::palette::key_label(if apple_keys() { "mod+r" } else { "f5" })), "dev-refresh", true, false, move || crate::devices::refresh(w, &d)))
+            .child(tool(Lucide::RefreshCw, format!("Refresh  {}", crate::kit::key_label(if apple_keys() { "mod+r" } else { "f5" })), "dev-refresh", true, false, move || crate::devices::refresh(w, &d)))
     })
 }
 

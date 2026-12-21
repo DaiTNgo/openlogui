@@ -1,7 +1,7 @@
 # 12: break feature edges into `palette`
 
 **Type:** task
-**Status:** needs-triage
+**Status:** resolved
 **Blocked by:** 09
 **Related:** 08, ADR 0048 R1, R11, R12; `scripts/feature_graph.py`, `feature-graph.dot`
 
@@ -119,3 +119,11 @@ Move down, no behaviour change:
 - [ ] Tests of the touched features pass (related tests only)
 
 ## Comments
+
+Resolved (not compiled; the merger builds):
+- Moved to `ws/cmd.rs` (+ `ws/cmd/args.rs`, `ws/cmd/ctx.rs`, git mv): `Command`, `Scope`, `Run`, `Arg`, `ArgKind`, `args::check`, `Ctx`, `NO_LOG`, `acting`, `by_agent`, `Level` (from `mcp/gate.rs`, so `ws` does not import `mcp`), and `Here`, `available`, `asking_without_args` (`mcp/` and `view/testing.rs` need them; they would otherwise import `palette`). `SettingsJump` moved to `ws/ids.rs`.
+- Moved to `kit`: `key_label`, `stroke_of` (`kit/text.rs`), overlay sizes (`kit/sizes.rs`).
+- `palette::close(w)` callers now call `w.palette.close()` (new `Palette::close`), kept the name `palette::close` as the action.
+- No `crate::palette` path is left in the 17 folders; `palette/mod.rs` and `mcp/gate.rs` keep `pub use` shims marked `layout shim: ticket 12`.
+- Left: `Here::of` calls `view`, `live`, `terminal`, so `ws/cmd.rs` adds ws -> live/terminal/view edges (ws already imports them, see the allowlist's R1 lines); the right fix is passing those facts in, a later ticket. `Ctx::shown` reuse in `view/bar.rs` and `focus/tabs.rs` was not split (a plain path change; the cycle edge is gone, the body split is cosmetic).
+- `mcp/cmds.rs` test ran `palette::run`; now calls `c.call(&Ctx::shown(w))` (no palette close / Recently used, which the test did not rely on).

@@ -8,7 +8,7 @@
 //! A group's Agent Tabs are the tabs in `Ws::tabs` that carry its key
 //! (`TabRef::group`), in tab order: the table does not keep a second list.
 
-use crate::palette::ctx::{Ctx, acting};
+use crate::ws::cmd::ctx::{Ctx, acting};
 use crate::filter::compute::{ColInfo, Rule, RuleKind, parse_rule};
 use crate::highlight::SpaceHighlightsExt as _;
 use log_core::hl_template::{SpaceHighlights, Template};

@@ -18,11 +18,11 @@
 //! ([`save_device`], `devices::quick_save`).
 
 use super::Conn;
-use crate::palette::args::{Arg, ArgKind};
-use crate::palette::ctx::Ctx;
+use crate::ws::cmd::args::{Arg, ArgKind};
+use crate::ws::cmd::ctx::Ctx;
 use log_core::device::{Device, Kind, SignIn, Store};
 use crate::mcp::Level;
-use crate::palette::Command;
+use crate::ws::cmd::Command;
 use crate::ws::{Page, Ws};
 use serde_json::{Value, json};
 

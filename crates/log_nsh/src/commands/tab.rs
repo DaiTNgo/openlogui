@@ -1002,11 +1002,11 @@ fn option(mark: &'static str, label: String, sub: String, id: &str, press: impl 
 /// ⋯: Pinned above the prompt, Shortcut…, then Make a copy (a built-in) or Delete.
 fn more_menu(w: Ws, c: &TermCmd) {
     let (a, b) = (c.clone(), c.clone());
-    let key = if c.key.is_empty() { "none".to_string() } else { crate::palette::key_label(&c.key) };
+    let key = if c.key.is_empty() { "none".to_string() } else { crate::kit::key_label(&c.key) };
     let mut items = vec![
         MenuItem::new("Pinned above the prompt").checked(pinned(w, &c.name)).on_select(move || toggle_pin(w, &a.name)),
         MenuItem::new(format!("Shortcut…  {key}")).on_select(move || {
-            w.palette.jump_to(crate::palette::SettingsJump::Search(format!("/{}", b.name)));
+            w.palette.jump_to(crate::ws::SettingsJump::Search(format!("/{}", b.name)));
             crate::settings::open(w, crate::settings::prefs::SetPage::Keymap);
         }),
         MenuItem::separator(),

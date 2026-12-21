@@ -31,7 +31,7 @@ pub fn install(w: Ws) {
         on_key_with(stroke, keys, move |_| {
             if focused.get() {
                 if !history::is_open(w, Which::Search) {
-                    let _ = step(&crate::palette::ctx::Ctx::shown(w), forward);
+                    let _ = step(&crate::ws::cmd::ctx::Ctx::shown(w), forward);
                 }
             } else if find_focused.get() && !history::is_open(w, Which::Find) {
                 crate::focus::tabs::find_step(w, forward);
@@ -193,7 +193,7 @@ pub fn start(v: TabView, w: Ws) {
 /// Selects the next (or previous) Match after the selected row of the View
 /// of `cx`, wrapping around; on screen, the list scrolls to it. The row, or
 /// `Null` with no Match.
-pub fn step(cx: &crate::palette::ctx::Ctx, forward: bool) -> Result<serde_json::Value, String> {
+pub fn step(cx: &crate::ws::cmd::ctx::Ctx, forward: bool) -> Result<serde_json::Value, String> {
     let v = cx.tab_view()?;
     let m = v.found.get_untracked();
     let Some(i) = wrap_step(m.rows.len(), |r| m.rows.partition_point(r), v.selected.get_untracked(), forward) else { return Ok(serde_json::Value::Null) };

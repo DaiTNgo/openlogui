@@ -418,7 +418,7 @@ impl Ws {
             return self.say("Select some text in a line first, then pick its color".into());
         }
         let pick = move |color: &'static str, everywhere: bool| {
-            let cx = crate::palette::ctx::Ctx::shown(self).with_args(serde_json::json!({ "color": color, "everywhere": everywhere }));
+            let cx = crate::ws::cmd::ctx::Ctx::shown(self).with_args(serde_json::json!({ "color": color, "everywhere": everywhere }));
             let _ = crate::marks::cmds::highlight_color(&cx);
         };
         let mut items = Vec::new();

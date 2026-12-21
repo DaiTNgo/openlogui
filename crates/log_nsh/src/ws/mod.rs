@@ -1,13 +1,14 @@
 //! Ws — the window's state: the `Ws` handle, shared ids, Undo, Toast.
-//! Belongs here: the `Ws` handle composing every feature's state; ids and enums shared by several features (`ViewId`, `GroupId`, `TabView`, `Page`, `Panel`, `LeftPanel`); the Undo stack; the Toast. This is R13's closed list (ADR 0048).
+//! Belongs here: the `Ws` handle composing every feature's state; ids and enums shared by several features (`ViewId`, `GroupId`, `TabView`, `Page`, `Panel`, `LeftPanel`, `SettingsJump`); the Command contract (`cmd.rs`: `Command`, `Level`, `Here`, `args`, `ctx`); the Undo stack; the Toast. This is R13's closed list (ADR 0048).
 //! Not here: logic of a feature → its feature folder; drawing → `shell/` or the feature; building blocks → `kit/`.
 //!
 //! The `Ws` handle is every signal of the window in one `Copy` handle. What
 //! acts on them lives with the feature that owns it: opening, showing and
 //! closing Log Spaces in `spaces/`, the Main View's columns and Views in
-//! `view/`, the Open picker in `files/picker/`. Here: [`ids`] (the pages and
+//! `view/`, the Open picker in `files/picker/`. Here: [`cmd`] (what every feature's `cmds.rs` builds), [`ids`] (the pages and
 //! panels shown), [`toast`] (the status bar's note) and [`undo`] (⌘Z).
 
+pub mod cmd;
 mod ids;
 mod toast;
 mod undo;

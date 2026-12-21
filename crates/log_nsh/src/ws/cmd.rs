@@ -1,13 +1,39 @@
-//! `Command`: what the palette, the Keymap and MCP run; and where one can run (`Here`).
+//! The Command contract: [`Command`], where it runs ([`Scope`]), what it runs on ([`ctx`]), what it takes ([`args`]) and what it needs over MCP ([`Level`]).
+//! [`Here`] and [`available`] say where one can run. Every feature's `cmds.rs` builds `Command`s from this (R5, R11); the palette and `mcp/` only adapt it.
 
-use crate::palette::args::Arg;
-use crate::palette::ctx::{self as cmd_ctx, Ctx};
-use crate::mcp::Level;
+pub mod args;
+pub mod ctx;
+
 use crate::ws::*;
+use self::args::Arg;
+use self::ctx::Ctx;
 use log_core::keymap;
 use nsh_core::prelude::*;
 use serde_json::Value;
 use std::rc::Rc;
+
+/// What a call over MCP needs turned on.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, PartialOrd, Ord, Hash)]
+pub enum Level {
+    /// MCP Server on: read only (`get_state`, `read_rows`…).
+    Read,
+    /// Allow control: open and close Agent Tabs, run Commands.
+    Control,
+    /// Allow devices: connect a Device, Transfer, Terminal Commands, a Live
+    /// Log Space on a Device; only on Devices marked for agents.
+    Devices,
+}
+
+impl Level {
+    /// As `list_commands` writes it in `needs`.
+    pub fn word(self) -> &'static str {
+        match self {
+            Level::Read => "read",
+            Level::Control => "control",
+            Level::Devices => "devices",
+        }
+    }
+}
 
 /// What a Command does when it runs: on a [`Ctx`] (the window, the View it
 /// acts on, its `args`), giving what it did (`Null`: nothing to say) or why
@@ -180,7 +206,7 @@ impl Here {
             return Err("opens the Command Palette itself");
         }
         if !self.shown && c.scope == Scope::Window {
-            return Err(cmd_ctx::OFF_SCREEN);
+            return Err(ctx::OFF_SCREEN);
         }
         if c.log_only && !self.in_log {
             return Err("only in a log tab");

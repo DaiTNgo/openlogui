@@ -1,6 +1,6 @@
 //! Commands of Formats: the Log Format of the file shown.
 
-use crate::palette::{Command, Scope};
+use crate::ws::cmd::{Command, Scope};
 
 pub fn commands() -> Vec<Command> {
     vec![

@@ -20,7 +20,7 @@
 //! line written meanwhile.
 
 use crate::mcp::agent_groups::DEFAULT_NAME;
-use crate::palette::ctx::acting;
+use crate::ws::cmd::ctx::acting;
 use crate::mcp::bridge::WsHandle;
 use crate::mcp::gate::{Level, gate};
 use crate::spaces::entry::SpaceKind;
