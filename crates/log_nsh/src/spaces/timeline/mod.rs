@@ -14,7 +14,7 @@ use log_core::view_data::{BoundRows, ViewData};
 use log_core::workspace::log_space::LogFile;
 use std::collections::{BTreeMap, HashMap};
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 mod levels;
@@ -227,27 +227,7 @@ impl SpaceFile {
     }
 }
 
-/// What a Log Space of `paths` is called: the file's name for one file, else
-/// the folder they share (`payments`), else the first file's stem.
-pub fn space_name(paths: &[PathBuf]) -> String {
-    let stem = |p: &Path| p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    let whole = |p: &Path| p.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    match paths {
-        [] => String::new(),
-        [one] => whole(one),
-        [first, rest @ ..] => {
-            let dir = first.parent();
-            if rest.iter().all(|p| p.parent() == dir) {
-                if let Some(name) = dir.and_then(|d| d.file_name()) {
-                    return name.to_string_lossy().into_owned();
-                }
-            }
-            stem(first)
-        }
-    }
-}
-
-pub use log_core::files::names::{file_names, numbered};
+pub use log_core::files::names::{file_names, numbered, space_name};
 
 /// In a Log Space of several files, marks each file most of whose lines the
 /// Log Format of `reading` does not match (`mismatch`).

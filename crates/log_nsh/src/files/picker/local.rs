@@ -5,7 +5,7 @@ use crate::kit::*;
 use nsh_base::{theme, menu};
 use crate::files::paths as picker;
 use crate::files::paths::{Recent, Verb};
-use crate::spaces::timeline::{numbered, space_name};
+use log_core::files::names::{numbered, space_name};
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
