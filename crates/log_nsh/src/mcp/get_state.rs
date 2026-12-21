@@ -1,12 +1,14 @@
 //! The tool `get_state` (openspec `agent-group-mcp`, task 7.6): what the
 //! window has open, and one View in full (`target`: an Agent Tab, or
 //! `user`, the tab the user is looking at). `include` adds the big parts:
-//! `bookmarks`, `highlight_rules`, `settings`, `log_formats`. Reads
+//! `bookmarks`, `highlight_rules`, `settings`, `log_formats`, and the lists
+//! to pick from (`themes`, `fonts`, `keymap`, `storage`, `performance`: `state_lists`). Reads
 //! untracked on the UI thread; changes nothing. No Sign-in Prompt answer,
 //! password, token, key file or Server id is ever in it.
 
 use crate::view::{Cols, TabView};
 use crate::mcp::agent_groups::group_color;
+use crate::mcp::state_lists;
 use crate::highlight::SpaceHighlightsExt as _;
 use log_core::hl_template::{AUTO_DETECT_KEY, FormatKey};
 use log_core::hl_template_store as templates;
@@ -18,10 +20,17 @@ use log_core::filter::FilterPass;
 use log_core::scope::Scope;
 use serde_json::{Value, json};
 
-pub const GET_STATE_DESC: &str = "What the log_nsh window has open: every Log Space (id, name, static or live, `row_order` (`received`, `time`, `file` or `auto`: whether the rows `read_rows` gives are in the order lines came, by time, file after file, or by time with rotated files in sequence), its files with paths, whether a tab has read it, `made_by` when an agent made it), the user's tabs in order and the one shown (or the page shown, such as Settings), the Agent Groups with their Agent Tabs (yours marked `mine` when you send `group`), each tab with `watch` (on Watch: it reads new lines while not shown; at most 3 tabs), the docks and panels, the status bar's note, the Devices (name, connection type, connected or not, `agents` whether agents may use it, and the open `tabs` of a connected Browser) and the three permission switches. A Log Space with a Scope also has `scope` there (same shape as in `view`). `view`: the View of `target` (one of your Agent Tab ids, or \"user\" for the tab the user is looking at, the default): rows (the kept rows: lines its Scope dropped are not rows), rows passing its Filter, `scope` of its Log Space (`applied`: it drops lines; `off`: Show all lines is on; `columns` with each column's `show`, `show_containing`, `hide`, `hide_containing`; `dropped`: lines its files dropped; `held_outside`: lines a live Log Space still holds that the Scope does not keep), Search with Regex and Matches, Filter (each column's Show and Hide values) and Time Range, columns shown and hidden, the selected row, Focus Tabs with Focus Find and Find Filter, Follow and Pause (live); none while the user looks at a page. `include` adds: \"bookmarks\" (Bookmarks lists with their rows and who made each), \"highlight_rules\" (the Highlight Rules of `target` in force, with the Highlight Template it follows and whether it was edited away from it), \"settings\" (every setting and its value), \"log_formats\" (each Log Format and Auto-detect with the names and ★ of its Highlight Templates, read only), \"terminal_commands\" (every Command Set with whether it is used here and the Devices it runs on, and each Terminal Command's steps, `ask`, Connection Types, pin and what its last run from the Commands tab printed; agents organize them with the commands.* Commands of list_commands but never write a step: `commands.new` and `commands.import` are refused). Changes nothing.";
+pub const GET_STATE_DESC: &str = "What the log_nsh window has open: every Log Space (id, name, static or live, `row_order` (`received`, `time`, `file` or `auto`: whether the rows `read_rows` gives are in the order lines came, by time, file after file, or by time with rotated files in sequence), its files with paths, whether a tab has read it, `made_by` when an agent made it), the user's tabs in order and the one shown (or the page shown, such as Settings), the Agent Groups with their Agent Tabs (yours marked `mine` when you send `group`), each tab with `watch` (on Watch: it reads new lines while not shown; at most 3 tabs), the docks and panels, the status bar's note, the Devices (name, connection type, connected or not, `agents` whether agents may use it, and the open `tabs` of a connected Browser) and the three permission switches. A Log Space with a Scope also has `scope` there (same shape as in `view`). `view`: the View of `target` (one of your Agent Tab ids, or \"user\" for the tab the user is looking at, the default): rows (the kept rows: lines its Scope dropped are not rows), rows passing its Filter, `scope` of its Log Space (`applied`: it drops lines; `off`: Show all lines is on; `columns` with each column's `show`, `show_containing`, `hide`, `hide_containing`; `dropped`: lines its files dropped; `held_outside`: lines a live Log Space still holds that the Scope does not keep), Search with Regex and Matches, Filter (each column's Show and Hide values) and Time Range, columns shown and hidden, the selected row, Focus Tabs with Focus Find and Find Filter, Follow and Pause (live); none while the user looks at a page. `include` adds: \"bookmarks\" (Bookmarks lists with their rows and who made each), \"highlight_rules\" (the Highlight Rules of `target` in force, with the Highlight Template it follows and whether it was edited away from it), \"settings\" (every setting and its value), \"log_formats\" (each Log Format and Auto-detect with the names and ★ of its Highlight Templates, read only), \"themes\" (the names `theme.select` takes, their appearances, the one in use), \"fonts\" (the font families of this computer, the Data Font in use), \"keymap\" (every Keymap command with its Shortcuts, its Command Palette Command if it has one, and Shortcuts two commands hold), \"storage\" (Index Cache, Archive Cache, Remote Copies: folder, bytes, files), \"performance\" (the Performance Monitor's mode and latest numbers), \"terminal_commands\" (every Command Set with whether it is used here and the Devices it runs on, and each Terminal Command's steps, `ask`, Connection Types, pin and what its last run from the Commands tab printed; agents organize them with the commands.* Commands of list_commands but never write a step: `commands.new` and `commands.import` are refused). `mcp`: the MCP Server's `state` (off, running or failed) and port, never the token. Changes nothing.";
 
 /// What `include` may name.
-pub const INCLUDES: &[&str] = &["bookmarks", "highlight_rules", "settings", "log_formats", "terminal_commands"];
+pub const INCLUDES: &[&str] = &["bookmarks", "highlight_rules", "settings", "log_formats", "themes", "fonts", "keymap", "storage", "performance", "terminal_commands"];
+
+/// What `get_state` reads off the UI thread first (a blocking read), for `state_of`.
+#[derive(Default)]
+struct Slow {
+    fonts: Option<std::sync::Arc<Vec<crate::settings::font_picker::Family>>>,
+    storage: Option<Value>,
+}
 
 /// Arguments of `get_state`.
 #[derive(Default, serde::Deserialize, rmcp::schemars::JsonSchema)]
@@ -44,7 +53,19 @@ pub async fn get_state(ui: &crate::mcp::bridge::WsHandle, a: GetState, who: &Who
         return Err(format!("`include` \"{bad}\": use any of {}", INCLUDES.join(", ")));
     }
     let _busy = enter(ui, a.group.clone(), a.target.clone(), who).await?;
-    ui.on_ui(move |w| nsh_core::prelude::untracked(|| state_of(w, a, &include))).await.map_err(|e| e.to_string())?
+    // The font list and the folder sizes are read off the UI thread.
+    let mut slow = Slow::default();
+    if include.iter().any(|i| i == "fonts") {
+        slow.fonts = match ui.on_ui(state_lists::known_fonts).await.map_err(|e| e.to_string())? {
+            Some(known) => Some(known),
+            None => Some(std::sync::Arc::new(tokio::task::spawn_blocking(crate::settings::font_picker::read_system).await.map_err(|e| e.to_string())?)),
+        };
+    }
+    if include.iter().any(|i| i == "storage") {
+        let s = ui.on_ui(state_lists::storage_settings).await.map_err(|e| e.to_string())?;
+        slow.storage = Some(tokio::task::spawn_blocking(move || state_lists::storage(&s)).await.map_err(|e| e.to_string())?);
+    }
+    ui.on_ui(move |w| nsh_core::prelude::untracked(|| state_of(w, a, &include, slow))).await.map_err(|e| e.to_string())?
 }
 
 fn kind(k: SpaceKind) -> &'static str {
@@ -119,7 +140,7 @@ fn scope_of_space(w: Ws, id: u64) -> Value {
 }
 
 /// `get_state`, on the UI thread (untracked): changes nothing.
-fn state_of(w: Ws, a: GetState, include: &[String]) -> Result<Value, String> {
+fn state_of(w: Ws, a: GetState, include: &[String], slow: Slow) -> Result<Value, String> {
     let page = w.page.get_untracked();
     // The View of `target` (default: the user's), and the caller's group.
     let target = a.target.as_deref().map(str::trim).filter(|t| !t.is_empty()).unwrap_or(crate::mcp::target::USER);
@@ -234,6 +255,7 @@ fn state_of(w: Ws, a: GetState, include: &[String]) -> Result<Value, String> {
             "note": w.toast.with_untracked(|t| t.as_ref().map(|t| t.text.clone())),
         },
         "devices": devices(w),
+        "mcp": state_lists::mcp(w),
         "permissions": w.set.prefs.with_untracked(|p| json!({
             "mcp_server": p.switch(MCP_SERVER),
             "allow_control": p.switch(MCP_CONTROL),
@@ -248,6 +270,11 @@ fn state_of(w: Ws, a: GetState, include: &[String]) -> Result<Value, String> {
             "settings" => out["settings"] = settings(w),
             "log_formats" => out["log_formats"] = log_formats(),
             "terminal_commands" => out["terminal_commands"] = crate::commands::agent::state(w),
+            "themes" => out["themes"] = state_lists::themes(w),
+            "fonts" => out["fonts"] = state_lists::fonts(w, slow.fonts.as_deref().map_or(&[][..], |v| v.as_slice())),
+            "keymap" => out["keymap"] = state_lists::keymap(w),
+            "storage" => out["storage"] = slow.storage.clone().unwrap_or(Value::Null),
+            "performance" => out["performance"] = state_lists::performance(w),
             _ => {}
         }
     }

@@ -253,7 +253,7 @@ impl Shortcut {
     }
 
     /// As `keymap.json` writes it: `cmd-shift-f`.
-    fn text(&self) -> String {
+    pub fn text(&self) -> String {
         let mut out = String::new();
         if self.cmd {
             out.push_str("cmd-");
