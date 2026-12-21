@@ -86,9 +86,6 @@ pub struct Ws {
     pub hscroll: ElementRef,
     /// How wide the Main View's sideways scroll view is (its viewport).
     pub hscroll_w: Signal<f32>,
-    /// Counts each Scope change and "Drop them now": the Main View's rows are
-    /// drawn again, a line held outside the Scope now muted (or not) at once.
-    pub scope_epoch: Signal<u64>,
     /// Counts each time the user shows a tab (a Log Space or its file, an
     /// Agent Tab): the tab strip brings the shown tab into sight then.
     pub tab_reveal: ReadSignal<u64>,
@@ -195,7 +192,6 @@ impl Ws {
             list: element_ref(),
             hscroll: element_ref(),
             hscroll_w: signal(0.0),
-            scope_epoch: signal(0),
             tab_reveal: sp.tab_reveal(),
             pages: signal(Vec::new()),
             cmp: crate::compare::Compares::new(),

@@ -211,6 +211,9 @@ pub struct Live {
     pub(in crate::live) terminal: terminal_panel::TerminalUi,
     /// The "Follow a browser…" card (`follow_browser`).
     pub(in crate::live) fb: follow_browser::Fb,
+    /// Counts each Scope change and "Drop them now": the Main View's rows are
+    /// drawn again, a line held outside the Scope now muted (or not) at once.
+    pub(in crate::live) scope_epoch: Signal<u64>,
 }
 
 impl Live {
@@ -222,6 +225,10 @@ impl Live {
     /// Asks a Device's questions in the sign-in dialog (None: closes it).
     pub fn sign_in(self, who: Option<SignIn>) {
         self.signin.set(who);
+    }
+
+    pub fn scope_epoch(self) -> ReadSignal<u64> {
+        self.scope_epoch.read_only()
     }
 
     pub fn at_end(self) -> ReadSignal<bool> {
@@ -245,7 +252,7 @@ impl Default for Live {
 
 impl Live {
     pub fn new() -> Self {
-        Live { info: signal(HashMap::new()), at_end: signal(true), unseen: signal(0), view_rows: signal(None), pk: picker::PkState::new(), android: android::AndroidState::new(), logcat_edit: logcat_edit::LogcatEdit::new(), edit: edit::EditState::new(), running: signal(false), signin: signal(None), seen: signal(HashMap::new()), new_lines: signal(HashSet::new()), sources: sources::SourcesState::new(), terminal: terminal_panel::TerminalUi::new(), fb: follow_browser::Fb::new() }
+        Live { info: signal(HashMap::new()), at_end: signal(true), unseen: signal(0), view_rows: signal(None), pk: picker::PkState::new(), android: android::AndroidState::new(), logcat_edit: logcat_edit::LogcatEdit::new(), edit: edit::EditState::new(), running: signal(false), signin: signal(None), seen: signal(HashMap::new()), new_lines: signal(HashSet::new()), sources: sources::SourcesState::new(), terminal: terminal_panel::TerminalUi::new(), fb: follow_browser::Fb::new(), scope_epoch: signal(0) }
     }
 }
 

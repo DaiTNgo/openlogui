@@ -307,7 +307,7 @@ pub fn drop_outside(w: Ws, id: u64) -> u64 {
 
 /// The Main View's rows are drawn again: the Scope changed, so which lines are held outside it did.
 fn redraw(w: Ws) {
-    w.scope_epoch.update(|n| *n += 1);
+    w.live.scope_epoch.update(|n| *n += 1);
 }
 
 /// What the chip on the Main View's view bar says, and whether it offers

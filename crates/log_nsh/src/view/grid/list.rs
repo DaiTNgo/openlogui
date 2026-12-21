@@ -269,7 +269,7 @@ pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl In
                     let place = at.index();
                     // A Scope change (or "Drop them now") draws the rows again: a line held outside it is muted at once.
                     if main {
-                        w.scope_epoch.get();
+                        w.live.scope_epoch().get();
                     }
                     let g = GutterState { current: memos.current.get(), kept: memos.kept.get() };
                     let layout = memos.layout.get();
