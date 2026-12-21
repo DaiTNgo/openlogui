@@ -211,8 +211,8 @@ pub fn open_agent_tab(w: Ws, group: GroupId, space: u64, part: Option<usize>) ->
     if let Some(id) = agent_tab(w, group, space, part) {
         return Some(id);
     }
-    let id = ViewId(w.next_view.get_untracked());
-    w.next_view.set(id.0 + 1);
+    let id = ViewId(w.vw.next_view.get_untracked());
+    w.vw.next_view.set(id.0 + 1);
     let tab = TabRef { view: id, group: Some(group), ..TabRef::user(space, part) };
     crate::spaces::update_tabs(w, |v| {
         let at = v.iter().rposition(|t| t.group == Some(group)).map_or(v.len(), |i| i + 1);
@@ -221,7 +221,7 @@ pub fn open_agent_tab(w: Ws, group: GroupId, space: u64, part: Option<usize>) ->
     let v = TabView::new(w, id, &ViewState::fresh(w));
     // Its Highlight Rules start as the user's Log Space has them.
     crate::highlight::of_view::start_agent_highlights(w, v.highlights, space);
-    w.views.update(|vs| vs.push(v));
+    w.vw.views.update(|vs| vs.push(v));
     Some(id)
 }
 
@@ -390,7 +390,7 @@ pub(crate) fn drop_view(w: Ws, id: ViewId) {
         stop_mirror(w);
     }
     v.runs.stop();
-    w.views.update(|vs| vs.retain(|x| x.id != id));
+    w.vw.views.update(|vs| vs.retain(|x| x.id != id));
     v.owner.dispose();
 }
 

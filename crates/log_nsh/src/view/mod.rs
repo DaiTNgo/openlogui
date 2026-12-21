@@ -19,6 +19,7 @@ pub(crate) mod delta;
 #[cfg(test)]
 mod cols;
 mod tab_view;
+mod state;
 mod view_state;
 pub(crate) mod filter_run;
 pub(crate) mod focus_lines;
@@ -26,3 +27,4 @@ pub(crate) mod actions;
 pub(crate) mod tabs;
 
 pub use tab_view::*;
+pub use state::ViewsState;

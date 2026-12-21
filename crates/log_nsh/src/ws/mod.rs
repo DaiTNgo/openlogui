@@ -71,12 +71,10 @@ pub struct Ws {
     pub toast: Signal<Option<Toast>>,
     pub regex: Signal<bool>,
     pub cols: Signal<Cols>,
-    /// How wide each column is, for the Column Headers and the rows of both
-    /// views: the longest value it holds (`grid::col_widths`).
-    pub(crate) widths: Signal<crate::view::grid::ColWidths>,
-    /// What the width of the columns remembers while the window is open (not
-    /// kept): the widest each Auto column has been, per Log Space.
-    pub(crate) width_memo: Stored<crate::view::grid::WidthMemo>,
+    /// What `view/` keeps: the Agent Tabs' Views, the column widths (written by `view/` only).
+    pub vw: crate::view::ViewsState,
+    /// How wide each column is, for the Column Headers and the rows of both views.
+    pub(crate) widths: ReadSignal<crate::view::grid::ColWidths>,
     /// Detected columns switched on in Columns (off by default), by key.
     pub det_cols: Signal<Vec<String>>,
     pub query: Signal<String>,
@@ -142,8 +140,7 @@ pub struct Ws {
     /// shows ([`crate::view::actions::show_view`]).
     pub shown: Signal<ViewId>,
     /// Every Agent Tab's View (the user's is not listed: it is the window's).
-    pub views: Signal<Vec<TabView>>,
-    pub(crate) next_view: Signal<u32>,
+    pub views: ReadSignal<Vec<TabView>>,
     /// The Agent Groups (ADR-0025): their codes, names, colours, Follow
     /// agent and busy marks. For the session only (`agent_group`).
     pub groups: crate::spaces::agent_groups::Groups,
@@ -161,6 +158,7 @@ impl Ws {
         let page: Signal<Option<Page>> = signal(None);
         let dev = crate::devices::Devs::new();
         let sp = crate::spaces::SpacesState::new();
+        let vw = crate::view::ViewsState::new();
         Ws {
             root: Owner::current(),
             sp,
@@ -189,8 +187,8 @@ impl Ws {
             regex: signal(false),
             cols: signal(Cols::starting(true)),
             det_cols: signal(Vec::new()),
-            widths: signal(crate::view::grid::ColWidths::default()),
-            width_memo: stored(crate::view::grid::WidthMemo::default()),
+            vw,
+            widths: vw.widths(),
             query: signal(String::new()),
             time_from: signal(String::new()),
             time_to: signal(String::new()),
@@ -224,8 +222,7 @@ impl Ws {
             bottom: crate::bottom::Bottom::new(),
             hist: crate::search::history::Hist::new(),
             shown: signal(ViewId::USER),
-            views: signal(Vec::new()),
-            next_view: signal(1),
+            views: vw.views(),
             groups: crate::spaces::agent_groups::Groups::new(),
             mirror: stored(None),
             user_key: stored(None),
