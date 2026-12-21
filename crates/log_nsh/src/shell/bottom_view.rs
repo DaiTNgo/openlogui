@@ -377,7 +377,7 @@ fn tab_row(w: Ws, c: usize, first: bool) -> View {
         // changes them often), nor one without Bookmarks when its lists do,
         // so a press on its buttons is never dropped half way.
         let here = l.column(c);
-        let (tabs, active) = if here.contains(&FpTab::Focus) { (w.fp.tabs.get(), w.fp.active.get()) } else { (Vec::new(), 0) };
+        let (tabs, active) = if here.contains(&FpTab::Focus) { (w.fp.tabs().get(), w.fp.active().get()) } else { (Vec::new(), 0) };
         let (lists, list) = if here.contains(&FpTab::Bookmarks) { (w.marks.lists().get(), w.marks.list().get()) } else { (Vec::new(), 0) };
         let pres = presence(w);
         untracked(|| {
@@ -485,8 +485,8 @@ fn group_tabs(w: Ws, k: FpTab) -> View {
                 }));
             }
             FpTab::Focus => {
-                let all = w.fp.tabs.get();
-                let active = w.fp.active.get();
+                let all = w.fp.tabs().get();
+                let active = w.fp.active().get();
                 for (i, t) in all.iter().enumerate() {
                     let open = i == active;
                     tabs.push(focus_tab(w, i, t.number, all.len(), open, lit).on_press(move || {

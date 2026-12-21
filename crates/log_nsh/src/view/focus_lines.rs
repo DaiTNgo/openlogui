@@ -15,7 +15,8 @@ use nsh_icon_lucide::Lucide;
 /// The pane's gutter: its list is `fp.shown`, with its own anchor, drag and hover.
 pub(crate) fn pane_gutter(w: Ws, row_h: f32) -> Gutter {
     let fp = w.fp;
-    Gutter { shown: Some(fp.shown), anchor: fp.anchor, drag: fp.drag, hover: fp.hover, row_h, pane: true }
+    let g = fp.gutter();
+    Gutter { shown: Some(g.shown), anchor: g.anchor, drag: g.drag, hover: g.hover, row_h, pane: true }
 }
 
 // ----- drawing -------------------------------------------------------------------
@@ -47,11 +48,11 @@ pub(crate) fn focus_tab(w: Ws) -> View {
                 FrameIds { hscroll: "fp-hscroll", columns: "fp-columns", hbar: "fp-hbar", hbar_label: "Scroll the pane sideways", rows: None, pane: super::columns::Pane::Bottom },
                 hscroll,
                 hscroll_w,
-                move || w.fp.shown.with(|v| v.len()) as f32 * w.set.prefs().with(|p| super::grid::row_h(p)),
+                move || w.fp.shown().with(|v| v.len()) as f32 * w.set.prefs().with(|p| super::grid::row_h(p)),
                 list,
             )
             // The vertical bar of the Main View's look (no ruler beside the rows here).
-            .child(super::grid::vbar_over(w.fp.list, "fp-vbar", "Scroll lines")),
+            .child(super::grid::vbar_over(w.fp.list(), "fp-vbar", "Scroll lines")),
         )
         .child(when(move || empty_text(w).is_some(), move || empty_notice(w)))
 }
@@ -83,7 +84,7 @@ fn find_bar(w: Ws) -> View {
         .border_b(px(1.0))
         .border_color(theme().line_soft())
         .child(find_field(w))
-        .child(icon_btn(Lucide::Funnel, "Show only lines with a find (Find Filter)", "fp-find-filter", move || fp.find_filter.get(), move || fp.find_filter.set(!fp.find_filter.get())).flex_shrink_0())
+        .child(icon_btn(Lucide::Funnel, "Show only lines with a find (Find Filter)", "fp-find-filter", move || fp.find_filter().get(), move || fp.set_find_filter(!fp.find_filter().get())).flex_shrink_0())
         // Search Highlight (Settings › Log view): whether Search's Matches are painted in the Bottom View.
         .child(icon_btn(Lucide::Highlighter, "Paint what Search finds in this tab (Search Highlight)", "fp-search-highlight", move || search_highlight(w), move || crate::settings::set_value(w, "searchHighlight", (!search_highlight(w)).to_string())).flex_shrink_0())
         .child(mono(move || SharedString::from(count_now(w))).ml_1p5().flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(theme().muted_foreground).test_id("fp-count"))
@@ -98,22 +99,19 @@ fn find_field(w: Ws) -> View {
     let step: std::rc::Rc<dyn Fn(bool)> = std::rc::Rc::new(move |forward: bool| find_step(w, forward));
     let on_enter = step.clone();
     let tip = move || {
-        SharedString::from(match fp.find_error.get() {
+        SharedString::from(match fp.find_error().get() {
             Some(b) => b.message,
-            None if fp.find_regex.get() => "Find — one regex over the lines of this tab. ↑↓ or Enter for the next / previous find".to_string(),
+            None if fp.find_regex().get() => "Find — one regex over the lines of this tab. ↑↓ or Enter for the next / previous find".to_string(),
             None => "Find — && and || combine, ( ) group, \"quotes\" keep a phrase. ↑↓ or Enter for the next / previous find".to_string(),
         })
     };
     let field_input = input()
         .font_family(crate::kit::mono_family())
         .text_sm()
-        .placeholder(move || if fp.find_regex.get() { "Find (regex) in these lines".to_string() } else { "Find in these lines — && || \" \"".to_string() })
+        .placeholder(move || if fp.find_regex().get() { "Find (regex) in these lines".to_string() } else { "Find in these lines — && || \" \"".to_string() })
         .label("Find in Focus Tab")
-        .value(fp.find)
-        .on_change(move |s: &str| {
-            fp.find.set(s.to_string());
-            fp.find_at.set(None);
-        })
+        .value(fp.find_binding())
+        .on_change(move |s: &str| fp.type_find(s.to_string()))
         .submit_behavior(nsh_core::SubmitBehavior::Submit)
         // Enter (and the focus leaving) writes the Focus Find History entry.
         .on_submit(move |_: &str| {
@@ -123,21 +121,21 @@ fn find_field(w: Ws) -> View {
         // ↑↓ and ⇧Enter in the field are bound as Search's are (`search::install`).
         .on_focus(move || {
             history::set_find_focused(w, true);
-            fp.find_focused.set(true);
-            fp.keys_here.set(true);
+            fp.set_find_focused(true);
+            fp.set_keys_here(true);
         })
         .on_blur(move || {
             history::set_find_focused(w, false);
-            fp.find_focused.set(false);
+            fp.set_find_focused(false);
             history::note(w, Which::Find);
         })
-        .element_ref(&fp.find_field)
+        .element_ref(&fp.find_field())
         .test_id("fp-find");
     let q = super::bar::QueryField {
-        text: fp.find,
-        regex: fp.find_regex,
-        error: fp.find_error.read_only(),
-        compiled: std::rc::Rc::new(move || fp.hits.with(|h| h.compiled.clone())),
+        text: fp.find_binding(),
+        regex: fp.regex_binding(),
+        error: fp.find_error(),
+        compiled: std::rc::Rc::new(move || fp.hits().with(|h| h.compiled.clone())),
         tip: std::rc::Rc::new(tip),
         step,
         prev_label: "Previous find  ↑".to_string(),
@@ -146,7 +144,7 @@ fn find_field(w: Ws) -> View {
         next_id: "fp-find-next",
         regex_label: "Regex: the whole find is one regex",
         regex_id: "fp-find-regex",
-        loading: fp.find_progress.read_only(),
+        loading: fp.find_progress(),
         loading_id: "fp-find-loading",
     };
     super::bar::query_field(q, field_input, None, history::button(w, Which::Find))
@@ -169,7 +167,7 @@ fn empty_notice(w: Ws) -> View {
         .gap_2()
         .child(text(move || SharedString::from(empty_text(w).unwrap_or_default())).font_family(sans()).text_xs().text_color(theme().faint()).test_id("fp-notice"))
         // Only the Find Filter emptied the tab: turning it off lists them again.
-        .child(when(move || fp.listed.with(|l| l.notice.is_none()), move || {
+        .child(when(move || fp.listed().with(|l| l.notice.is_none()), move || {
             pressable()
                 .px_2p5()
                 .py_1()
@@ -177,7 +175,7 @@ fn empty_notice(w: Ws) -> View {
                 .border(px(1.0))
                 .border_color(theme().border)
                 .test_id("fp-find-filter-off")
-                .on_press(move || fp.find_filter.set(false))
+                .on_press(move || fp.set_find_filter(false))
                 .child(ui("Turn off Find Filter").text_xs().text_color(theme().fg_2()))
         }))
 }

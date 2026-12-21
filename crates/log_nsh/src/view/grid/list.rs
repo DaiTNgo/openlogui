@@ -133,7 +133,7 @@ impl ListKind {
     pub(crate) fn count(self, w: Ws) -> usize {
         match self {
             ListKind::Main => crate::view::actions::line_count(w),
-            ListKind::Bottom => w.fp.shown.with(|v| v.len()),
+            ListKind::Bottom => w.fp.shown().with(|v| v.len()),
         }
     }
 
@@ -142,7 +142,7 @@ impl ListKind {
     pub(crate) fn line(self, w: Ws, at: usize) -> Option<usize> {
         match self {
             ListKind::Main => Some(at),
-            ListKind::Bottom => w.fp.shown.with(|v| v.get(at).copied()),
+            ListKind::Bottom => w.fp.shown().with(|v| v.get(at).copied()),
         }
     }
 
@@ -159,7 +159,7 @@ impl ListKind {
     pub(crate) fn near(self, w: Ws, at: usize, n: usize, len: usize) -> Vec<usize> {
         match self {
             ListKind::Main => block_lines(n, len, Some),
-            ListKind::Bottom => w.fp.shown.with_untracked(|v| block_of(v, at)),
+            ListKind::Bottom => w.fp.shown().with_untracked(|v| block_of(v, at)),
         }
     }
 
@@ -170,12 +170,11 @@ impl ListKind {
     pub(crate) fn press(self, w: Ws, n: usize) {
         match self {
             ListKind::Main => {
-                w.fp.keys_here.set(false);
+                w.fp.set_keys_here(false);
                 w.selected.set(Some(n));
             }
             ListKind::Bottom => {
-                w.fp.from_pane.set(true);
-                w.fp.keys_here.set(true);
+                w.fp.press_in_pane();
                 crate::spaces::show::show_line(w, n);
             }
         }
@@ -183,7 +182,7 @@ impl ListKind {
 
     pub(crate) fn menu(self, w: Ws, n: usize, e: &ContextMenuEvent) {
         if self == ListKind::Bottom && !w.marks.lines().with_untracked(|v| v.contains(&n)) {
-            w.fp.sel.set(vec![n]);
+            w.fp.select(vec![n]);
         }
         crate::marks::selection::lines_menu(w, n, e.page_position)
     }
@@ -198,7 +197,7 @@ impl ListKind {
     fn element(self, w: Ws) -> ElementRef {
         match self {
             ListKind::Main => w.list,
-            ListKind::Bottom => w.fp.list,
+            ListKind::Bottom => w.fp.list(),
         }
     }
 
@@ -225,7 +224,7 @@ pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl In
     let gap_s = computed(move || w.set.prefs().with(|p| p.number("timeGap")));
     // What the Find paints (a Focus Tab's), as a memo of what it was compiled from: a Live
     // batch that compiles it again draws only the rows it changes.
-    let find = computed(move || crate::search::SameSearch(if main { None } else { fp.hits.with(|h| h.compiled.clone()) }));
+    let find = computed(move || crate::search::SameSearch(if main { None } else { fp.hits().with(|h| h.compiled.clone()) }));
     let look = Look::now(w);
     let row_h = look.row_h;
     let list = nsh_core::element::list(move || kind.count(w), move |at| {
@@ -234,7 +233,7 @@ pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl In
         // also reads: whether it is the find ↑↓ stands on.
         let line = computed(move || kind.line(w, at.index()));
         let memos = RowMemos::new(w, move || line.get(), list_memos);
-        let find_here = computed(move || !main && line.get().is_some_and(|n| fp.find_at.get() == Some(n)));
+        let find_here = computed(move || !main && line.get().is_some_and(|n| fp.find_at().get() == Some(n)));
         // A Break above the row explains the quiet before it: no Time Gap then.
         let brk = main.then(|| computed(move || crate::live::ui::row_break_text(w, at.index())));
         // A row under a Break (a rotated file, a connection back) is as tall as both.

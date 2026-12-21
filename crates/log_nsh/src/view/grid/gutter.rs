@@ -71,7 +71,7 @@ impl Gutter {
         let lines = w.marks.lines();
         if !self.pane {
             // The keyboard is in the Main View: ⌘F goes to Search.
-            w.fp.keys_here.set(false);
+            w.fp.set_keys_here(false);
         }
         if shift {
             let from = self.anchor.get_untracked().unwrap_or(at);
@@ -91,9 +91,7 @@ impl Gutter {
             self.anchor.set(Some(at));
         }
         if self.pane {
-            w.fp.sel.set(lines.get_untracked());
-            w.fp.from_pane.set(true);
-            w.fp.keys_here.set(true);
+            w.fp.select_from_pane(lines.get_untracked());
         }
         w.selected.set(Some(n));
         if self.pane {
@@ -115,7 +113,7 @@ impl Gutter {
         }
         let rows = self.rows(from.min(to), from.max(to));
         if self.pane {
-            w.fp.sel.set(rows.clone());
+            w.fp.select(rows.clone());
         }
         w.marks.select_lines(rows);
         self.anchor.set(Some(from));
@@ -129,7 +127,7 @@ impl Gutter {
         let lines = w.marks.lines().get_untracked();
         let rows = if lines.contains(&n) { lines } else { vec![n] };
         w.marks.select_lines(rows.clone());
-        w.fp.sel.set(rows);
+        w.fp.select(rows);
         crate::marks::actions::bookmark_lines(w, None);
     }
 }

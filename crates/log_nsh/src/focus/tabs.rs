@@ -111,45 +111,189 @@ impl PartialEq for Hits {
 /// The Focus Pane's signals (one field of `Ws`).
 #[derive(Clone, Copy)]
 pub struct Fp {
-    pub tabs: Signal<Vec<FTab>>,
+    pub(in crate::focus) tabs: Signal<Vec<FTab>>,
     /// The place in `tabs` of the open Focus Tab.
-    pub active: Signal<usize>,
-    pub listed: Signal<Listed>,
+    pub(in crate::focus) active: Signal<usize>,
+    pub(in crate::focus) listed: Signal<Listed>,
     /// The lines shown: the listed ones, or only Find's hits while the Find Filter is on.
-    pub shown: Signal<Arc<Vec<usize>>>,
+    pub(in crate::focus) shown: Signal<Arc<Vec<usize>>>,
     /// The open tab's Find: the field, Regex, Find Filter.
-    pub find: Signal<String>,
-    pub find_regex: Signal<bool>,
-    pub find_filter: Signal<bool>,
+    pub(in crate::focus) find: Signal<String>,
+    pub(in crate::focus) find_regex: Signal<bool>,
+    pub(in crate::focus) find_filter: Signal<bool>,
     /// The keyboard is in the Bottom View (a row or the Find field was the
     /// last thing used): ⌘F goes to the Find field, not to Search.
-    pub keys_here: Signal<bool>,
+    pub(in crate::focus) keys_here: Signal<bool>,
     /// The Find field has the keyboard: ⌘F selects what it holds.
-    pub find_focused: Signal<bool>,
+    pub(in crate::focus) find_focused: Signal<bool>,
     /// Why the Find field holds no valid Find (the hits of the last valid one stay).
-    pub find_error: Signal<Option<Bad>>,
-    pub hits: Signal<Hits>,
+    pub(in crate::focus) find_error: Signal<Option<Bad>>,
+    pub(in crate::focus) hits: Signal<Hits>,
     /// The hit ↑↓ went to last (a row).
-    pub find_at: Signal<Option<usize>>,
+    pub(in crate::focus) find_at: Signal<Option<usize>>,
     /// Lines selected in this pane's gutter: B gives their Bookmark the tab's note.
-    pub sel: Signal<Vec<usize>>,
+    pub(in crate::focus) sel: Signal<Vec<usize>>,
     /// Where a Shift-click range starts, and a gutter drag (place in the list, y), in the pane.
-    pub(crate) anchor: Signal<Option<usize>>,
-    pub(crate) drag: Signal<Option<(usize, f32)>>,
-    pub hover: Signal<Option<usize>>,
+    pub(in crate::focus) anchor: Signal<Option<usize>>,
+    pub(in crate::focus) drag: Signal<Option<(usize, f32)>>,
+    pub(in crate::focus) hover: Signal<Option<usize>>,
     /// A click in the pane selected the line: the pane does not scroll to it.
-    pub(crate) from_pane: Signal<bool>,
+    pub(in crate::focus) from_pane: Signal<bool>,
     /// The work of the lines counted last (`filter_hl::next_work`; the
     /// window's View's, `view::actions::user_view`), and Find's: an older result never
     /// replaces a newer one.
-    pub(crate) seq: Signal<u64>,
+    pub(in crate::focus) seq: Signal<u64>,
     find_seq: Signal<u64>,
     /// Find's scan progress (`Some(0..=100)`) while a Focus Find scan runs.
-    pub find_progress: Signal<Option<u8>>,
+    pub(in crate::focus) find_progress: Signal<Option<u8>>,
     /// Find's scan under way: a newer Find stops it.
     find_run: crate::filter::compute::Latest,
-    pub list: ElementRef,
-    pub find_field: ElementRef,
+    pub(in crate::focus) list: ElementRef,
+    pub(in crate::focus) find_field: ElementRef,
+}
+
+/// What the View mirror ([`crate::view::actions::TabView`]) binds: the Focus Tabs and the lines they list.
+#[derive(Clone, Copy)]
+pub struct Mirror {
+    pub tabs: Signal<Vec<FTab>>,
+    pub active: Signal<usize>,
+    pub listed: Signal<Listed>,
+    pub seq: Signal<u64>,
+}
+
+/// What the Focus Pane's gutter keeps while the pointer works it.
+#[derive(Clone, Copy)]
+pub struct GutterSignals {
+    pub shown: Signal<Arc<Vec<usize>>>,
+    pub anchor: Signal<Option<usize>>,
+    pub drag: Signal<Option<(usize, f32)>>,
+    pub hover: Signal<Option<usize>>,
+}
+
+impl Fp {
+    /// The Focus Tabs, in order.
+    pub fn tabs(self) -> ReadSignal<Vec<FTab>> {
+        self.tabs.read_only()
+    }
+    /// The index of the Focus Tab shown.
+    pub fn active(self) -> ReadSignal<usize> {
+        self.active.read_only()
+    }
+    /// The lines the shown tab lists.
+    pub fn listed(self) -> ReadSignal<Listed> {
+        self.listed.read_only()
+    }
+    /// The rows shown in the pane (the tab's lines, narrowed by the Find Filter).
+    pub fn shown(self) -> ReadSignal<Arc<Vec<usize>>> {
+        self.shown.read_only()
+    }
+    /// The Find field's text.
+    pub fn find(self) -> ReadSignal<String> {
+        self.find.read_only()
+    }
+    /// The Find is one regex.
+    pub fn find_regex(self) -> ReadSignal<bool> {
+        self.find_regex.read_only()
+    }
+    /// Only the lines with a find show.
+    pub fn find_filter(self) -> ReadSignal<bool> {
+        self.find_filter.read_only()
+    }
+    /// The keyboard is in the Bottom View's lines, not the Main View.
+    pub fn keys_here(self) -> ReadSignal<bool> {
+        self.keys_here.read_only()
+    }
+    /// Why the Find's text is no valid find.
+    pub fn find_error(self) -> ReadSignal<Option<Bad>> {
+        self.find_error.read_only()
+    }
+    /// The find in use and where it hits.
+    pub fn hits(self) -> ReadSignal<Hits> {
+        self.hits.read_only()
+    }
+    /// The hit the pane stands on.
+    pub fn find_at(self) -> ReadSignal<Option<usize>> {
+        self.find_at.read_only()
+    }
+    /// The lines selected in the pane.
+    pub fn sel(self) -> ReadSignal<Vec<usize>> {
+        self.sel.read_only()
+    }
+    /// Percentage of the running Find.
+    pub fn find_progress(self) -> ReadSignal<Option<u8>> {
+        self.find_progress.read_only()
+    }
+    /// The pane's list, to scroll it.
+    pub fn list(self) -> ElementRef {
+        self.list
+    }
+    /// The Find field.
+    pub fn find_field(self) -> ElementRef {
+        self.find_field
+    }
+
+    /// The Find field has the keyboard focus.
+    pub fn find_focused(self) -> ReadSignal<bool> {
+        self.find_focused.read_only()
+    }
+    /// The Find field's text, as the input binds it (typing writes it through [`Fp::type_find`]).
+    pub fn find_binding(self) -> Signal<String> {
+        self.find
+    }
+    /// The Find's regex switch, as the switch binds it.
+    pub fn regex_binding(self) -> Signal<bool> {
+        self.find_regex
+    }
+    /// The Find Filter switch.
+    pub fn set_find_filter(self, on: bool) {
+        self.find_filter.set(on);
+    }
+    /// A click in the pane's line: the keyboard is there now.
+    pub fn press_in_pane(self) {
+        self.from_pane.set(true);
+        self.keys_here.set(true);
+    }
+    /// The keyboard moved to the Bottom View's lines (`true`) or back to the Main View.
+    pub fn set_keys_here(self, here: bool) {
+        self.keys_here.set(here);
+    }
+    /// The Find field gained or lost the keyboard focus.
+    pub fn set_find_focused(self, on: bool) {
+        self.find_focused.set(on);
+    }
+    /// The Find's text was typed: the hit the pane stood on is gone.
+    pub fn type_find(self, text: String) {
+        self.find.set(text);
+        self.find_at.set(None);
+    }
+    /// A Find from the Search History: its regex switch and text.
+    pub fn recall_find(self, text: String, regex: bool) {
+        self.find_regex.set(regex);
+        self.find.set(text);
+        self.find_at.set(None);
+    }
+    /// The Find's regex switch.
+    pub fn set_find_regex(self, on: bool) {
+        self.find_regex.set(on);
+    }
+    /// Selects these lines from a click in the pane, which is where the keyboard is now.
+    pub fn select_from_pane(self, rows: Vec<usize>) {
+        self.sel.set(rows);
+        self.from_pane.set(true);
+        self.keys_here.set(true);
+    }
+    /// Selects these lines (a click in the Main View's gutter that the pane follows).
+    pub fn select(self, rows: Vec<usize>) {
+        self.sel.set(rows);
+    }
+    /// The handles the View mirror binds a View to.
+    pub fn mirror(self) -> Mirror {
+        Mirror { tabs: self.tabs, active: self.active, listed: self.listed, seq: self.seq }
+    }
+    /// The handles the pane's gutter works.
+    pub fn gutter(self) -> GutterSignals {
+        GutterSignals { shown: self.shown, anchor: self.anchor, drag: self.drag, hover: self.hover }
+    }
 }
 
 impl Fp {

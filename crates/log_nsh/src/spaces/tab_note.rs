@@ -12,8 +12,8 @@ pub fn note(w: Ws) -> String {
     if !q.trim().is_empty() {
         parts.push(q.trim().to_string());
     }
-    let find = w.fp.find.get_untracked();
-    if w.fp.find_filter.get_untracked() && !find.trim().is_empty() {
+    let find = w.fp.find().get_untracked();
+    if w.fp.find_filter().get_untracked() && !find.trim().is_empty() {
         parts.push(find.trim().to_string());
     }
     let cols = w.fh.columns.get_untracked();
@@ -35,5 +35,5 @@ pub fn note(w: Ws) -> String {
 
 /// The note B gives the Bookmark of `rows`: the tab's, when they were selected in this pane.
 pub fn note_for(w: Ws, rows: &[usize]) -> String {
-    if !rows.is_empty() && w.fp.sel.with_untracked(|s| s.as_slice() == rows) { note(w) } else { String::new() }
+    if !rows.is_empty() && w.fp.sel().with_untracked(|s| s.as_slice() == rows) { note(w) } else { String::new() }
 }

@@ -25,7 +25,7 @@ pub fn install(w: Ws, user: super::SearchView) {
     // Search History is open, its list takes them (`history`).
     use crate::search::history::{self, Which};
     let keys = KeyOptions { when: nsh_core::keymap::When::Always, pass_through: true, ..KeyOptions::default() };
-    let find_focused = w.fp.find_focused;
+    let find_focused = w.fp.find_focused();
     // Focus Find's field takes the same keys the same way (its ↑↓ buttons
     // and Enter are the bar's own).
     for (stroke, forward) in [("down", true), ("up", false), ("shift+enter", false)] {

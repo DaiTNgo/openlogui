@@ -157,8 +157,8 @@ pub fn user_view(w: Ws) -> TabView {
         cols: w.cols,
         det_cols: w.det_cols,
         selected: w.selected,
-        focus_tabs: w.fp.tabs,
-        focus_active: w.fp.active,
+        focus_tabs: w.fp.mirror().tabs,
+        focus_active: w.fp.mirror().active,
         found: w.search.mirror().found,
         search_error: w.search.mirror().error,
         pending: w.search.mirror().pending,
@@ -166,9 +166,9 @@ pub fn user_view(w: Ws) -> TabView {
         passing: w.fh.passing,
         paints: w.fh.paints,
         columns: w.fh.columns,
-        listed: w.fp.listed,
+        listed: w.fp.mirror().listed,
         highlights: None,
-        runs: ViewRuns { search: w.search.mirror().run, pass: w.fh.pass_run, paint: w.fh.paint_run, pass_seq: w.fh.pass_seq, list_seq: w.fp.seq },
+        runs: ViewRuns { search: w.search.mirror().run, pass: w.fh.pass_run, paint: w.fh.paint_run, pass_seq: w.fh.pass_seq, list_seq: w.fp.mirror().seq },
     }
 }
 
@@ -348,9 +348,9 @@ fn start_mirror(w: Ws, v: TabView) {
             one_way(v.listed, u.listed);
             // The Focus Tabs: the pane's open tab holds its Find in signals of its own.
             effect(move || {
-                let at = fp.active.get();
-                let mut tabs = fp.tabs.get();
-                let (find, find_regex, find_filter) = (fp.find.get(), fp.find_regex.get(), fp.find_filter.get());
+                let at = fp.active().get();
+                let mut tabs = fp.tabs().get();
+                let (find, find_regex, find_filter) = (fp.find().get(), fp.find_regex().get(), fp.find_filter().get());
                 if let Some(t) = tabs.get_mut(at) {
                     *t = FTab { number: t.number, find, find_regex, find_filter };
                 }

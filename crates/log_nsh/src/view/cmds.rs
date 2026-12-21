@@ -770,7 +770,7 @@ pub const SWITCH_TAB: &[Arg] = &[Arg::required("tab", ArgKind::Int, "The tab to 
 fn focus_tabs(cx: &Ctx) -> Result<(Vec<FTab>, usize), String> {
     if cx.on_screen() {
         let fp = cx.w.fp;
-        return Ok((fp.tabs.get_untracked(), fp.active.get_untracked()));
+        return Ok((fp.tabs().get_untracked(), fp.active().get_untracked()));
     }
     let v = cx.tab_view()?;
     Ok((v.focus_tabs.get_untracked(), v.focus_active.get_untracked()))
@@ -796,7 +796,7 @@ pub fn open_focus_tab(cx: &Ctx) -> Result<Value, String> {
     let make = move |number| FTab { number, find, find_regex, find_filter };
     let number = if cx.on_screen() {
         let w = cx.w;
-        let number = w.fp.tabs.with_untracked(|v| crate::focus::tabs::next_number(&v.iter().map(|t| t.number).collect::<Vec<_>>()));
+        let number = w.fp.tabs().with_untracked(|v| crate::focus::tabs::next_number(&v.iter().map(|t| t.number).collect::<Vec<_>>()));
         crate::focus::tabs::add_tab(w, make);
         number
     } else {

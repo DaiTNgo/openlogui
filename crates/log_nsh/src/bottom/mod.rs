@@ -89,7 +89,7 @@ pub fn install(w: Ws) {
         // Terminal on another Log Space): measured again, a press is
         // never weighed against a column that is not there any more.
         let _ = cols(w);
-        let _ = w.fp.tabs.get();
+        let _ = w.fp.tabs().get();
         let _ = w.marks.lists().get();
         // The part the user works in shows its buttons after its box (the
         // others do not): the box is wider or narrower with no change of
