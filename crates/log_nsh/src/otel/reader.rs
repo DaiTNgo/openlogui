@@ -10,7 +10,6 @@ use log_core::telemetry::{FullOut, PluginRef, ReadOut, ReadOutBuilder, ReaderRef
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, mpsc};
-use std::time::Instant;
 use super::{FileRead, Shared, ToAsm};
 use crate::formats::plugins_page::{LastRead, note_last, reader_plugin};
 use crate::ws::Ws;

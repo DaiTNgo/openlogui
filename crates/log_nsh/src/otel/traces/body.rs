@@ -1,6 +1,35 @@
 //! The tab as drawn: its head, the parts, and what the model's snapshot gives them.
 
-use super::*;
+use crate::otel::ListFilter;
+use crate::otel::ListView;
+use crate::otel::SortBy;
+use crate::otel::traces::ByPtr;
+use crate::otel::traces::FoldKey;
+use crate::otel::traces::Folds;
+use crate::otel::traces::Split;
+use crate::otel::traces::Tab;
+use crate::otel::traces::Visible;
+use crate::otel::traces::detail;
+use crate::otel::traces::diagnostics_list;
+use crate::otel::traces::empty_state;
+use crate::otel::traces::fit;
+use crate::otel::traces::guide;
+use crate::otel::traces::head;
+use crate::otel::traces::keys;
+use crate::otel::traces::link_from_main_view;
+use crate::otel::traces::nudge;
+use crate::otel::traces::poll;
+use crate::otel::traces::progress_none;
+use crate::otel::traces::rows_in_sight;
+use crate::otel::traces::splitter;
+use crate::otel::traces::trace_list;
+use crate::otel::traces::unfold_to;
+use crate::otel::traces::waterfall;
+use log_core::telemetry::SpanId;
+use log_core::telemetry::TraceId;
+use nsh_base::theme;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 /// The Traces tab of the OpenTelemetry group.
 /// `in_sight` says whether the group is in sight now (the Bottom View's, which sits above this feature, passes it in).

@@ -1,6 +1,22 @@
 //! The head and the trace list.
 
-use super::*;
+use crate::kit::tokens::AppTheme;
+use crate::otel::ListFilter;
+use crate::otel::SortBy;
+use crate::otel::traces::LIST_FULL;
+use crate::otel::traces::Pane;
+use crate::otel::traces::Tab;
+use crate::otel::traces::Visible;
+use crate::otel::traces::duration_text;
+use crate::otel::traces::root_label;
+use crate::otel::traces::time_text;
+use log_core::telemetry::assemble::TraceSummary;
+use log_core::telemetry::diag::Level;
+use nsh_base::theme;
+use nsh_core::element::input;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 pub(super) fn head(tab: Tab) -> View {
     let field = input()

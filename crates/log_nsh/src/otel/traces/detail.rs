@@ -1,6 +1,33 @@
 //! The chosen span's details, the diagnostics, and the empty states.
 
-use super::*;
+use crate::kit::tokens::AppTheme;
+use crate::otel::traces::CHOOSE_READER;
+use crate::otel::traces::TELEMETRY_READER;
+use crate::otel::traces::Tab;
+use crate::otel::traces::diag_text;
+use crate::otel::traces::duration_text;
+use crate::otel::traces::empty_text;
+use crate::otel::traces::fold_key;
+use crate::otel::traces::go_to_line;
+use crate::otel::traces::no_telemetry_text;
+use crate::otel::traces::node_hint;
+use crate::otel::traces::share_of_trace;
+use crate::otel::traces::time_text;
+use log_core::telemetry::AttrValue;
+use log_core::telemetry::Attrs;
+use log_core::telemetry::SpanRec;
+use log_core::telemetry::Src;
+use log_core::telemetry::StatusCode;
+use log_core::telemetry::assemble::NodeKind;
+use log_core::telemetry::assemble::TraceTree;
+use log_core::telemetry::assemble::TreeRow;
+use log_core::telemetry::diag::DiagGroup;
+use log_core::telemetry::diag::Level;
+use nsh_base::theme;
+use nsh_icon_lucide::Lucide;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 /// One line of the details: a heading, a key and its value, a log record, or a button.
 #[derive(Clone, PartialEq)]

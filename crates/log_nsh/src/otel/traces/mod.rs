@@ -27,27 +27,11 @@ mod keys;
 
 pub use layout::*;
 
-use nsh_icon_lucide::Lucide;
-use crate::kit::colors;
-use crate::kit::*;
-use nsh_base::theme;
-use crate::ws::*;
-use log_core::telemetry::assemble::{NodeKind, TraceSummary, TraceTree, TreeRow};
-use log_core::telemetry::diag::{DiagGroup, Level};
-use log_core::telemetry::{AttrValue, Attrs, SpanId, SpanRec, Src, StatusCode, TraceId};
-use nsh_core::element::input;
-use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
-use nsh_core::keymap::When;
-use nsh_core::{TouchEvent, TouchPhase};
-use std::cell::RefCell;
-use std::sync::Arc;
 
 pub use body::body;
 pub use widths::load_widths;
 pub use detail::{edit_reader, say_no_telemetry};
 use state::*;
-use body::*;
 use widths::*;
 use link::*;
 use list::*;

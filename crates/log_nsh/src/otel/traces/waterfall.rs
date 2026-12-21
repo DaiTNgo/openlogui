@@ -1,6 +1,27 @@
 //! The waterfall of the chosen trace.
 
-use super::*;
+use crate::kit::tokens::AppTheme;
+use crate::otel::traces::ByPtr;
+use crate::otel::traces::INDENT;
+use crate::otel::traces::Pane;
+use crate::otel::traces::Tab;
+use crate::otel::traces::bar;
+use crate::otel::traces::duration_text;
+use crate::otel::traces::fold_key;
+use crate::otel::traces::go_to_line;
+use crate::otel::traces::log_dots;
+use crate::otel::traces::node_hint;
+use crate::otel::traces::scale_steps;
+use crate::otel::traces::service_color;
+use log_core::telemetry::StatusCode;
+use log_core::telemetry::assemble::NodeKind;
+use log_core::telemetry::assemble::TraceTree;
+use log_core::telemetry::assemble::TreeRow;
+use nsh_base::theme;
+use nsh_icon_lucide::Lucide;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 pub(super) fn waterfall(w: Ws, tab: Tab) -> View {
     let list = nsh_core::element::list(move || tab.rows.with(Vec::len), move |at| {

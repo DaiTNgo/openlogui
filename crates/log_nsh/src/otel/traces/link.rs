@@ -1,6 +1,19 @@
 //! The tab's poll of its model and the link with the Main View (design decision 8).
 
-use super::*;
+use crate::otel::traces::FoldKey;
+use crate::otel::traces::Folds;
+use crate::otel::traces::LinkGuard;
+use crate::otel::traces::POLL;
+use crate::otel::traces::Tab;
+use crate::otel::traces::parent_row;
+use log_core::telemetry::SpanId;
+use log_core::telemetry::Src;
+use log_core::telemetry::TraceId;
+use log_core::telemetry::assemble::NodeKind;
+use log_core::telemetry::assemble::TraceTree;
+use std::cell::RefCell;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 /// Looks at the model while the tab is in sight: its version and progress
 /// change only when it read more lines, and only then is the tab drawn again.

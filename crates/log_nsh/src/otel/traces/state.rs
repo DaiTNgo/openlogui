@@ -1,6 +1,18 @@
 //! The tab's state: what one Traces tab holds, as signals and memos.
 
-use super::*;
+use crate::otel::ListFilter;
+use crate::otel::SortBy;
+use crate::otel::traces::Drag;
+use crate::otel::traces::Fitted;
+use crate::otel::traces::FoldKey;
+use crate::otel::traces::Folds;
+use log_core::telemetry::SpanId;
+use log_core::telemetry::TraceId;
+use log_core::telemetry::assemble::TraceSummary;
+use log_core::telemetry::assemble::TraceTree;
+use std::sync::Arc;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 // ----- the tab as drawn --------------------------------------------------------------
 

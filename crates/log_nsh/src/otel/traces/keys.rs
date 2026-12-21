@@ -1,6 +1,54 @@
 //! The tab's keys, and its tests.
 
-use super::*;
+use crate::otel::ListFilter;
+use crate::otel::SortBy;
+use crate::otel::traces::Bar;
+use crate::otel::traces::CHOOSE_READER;
+use crate::otel::traces::FOLD_ABOVE;
+use crate::otel::traces::Folds;
+use crate::otel::traces::LANE_MIN;
+use crate::otel::traces::LIST_MIN;
+use crate::otel::traces::LinkGuard;
+use crate::otel::traces::MIN_BAR;
+use crate::otel::traces::NAME_MIN;
+use crate::otel::traces::NO_TELEMETRY;
+use crate::otel::traces::SERVICE_COLORS;
+use crate::otel::traces::Split;
+use crate::otel::traces::TELEMETRY_READER;
+use crate::otel::traces::WATERFALL_MIN;
+use crate::otel::traces::Widths;
+use crate::otel::traces::bar;
+use crate::otel::traces::diag_text;
+use crate::otel::traces::drag_range;
+use crate::otel::traces::dragged;
+use crate::otel::traces::duration_text;
+use crate::otel::traces::empty_text;
+use crate::otel::traces::fit;
+use crate::otel::traces::log_dots;
+use crate::otel::traces::no_telemetry_text;
+use crate::otel::traces::rows_in_sight;
+use crate::otel::traces::scale_steps;
+use crate::otel::traces::service_color;
+use crate::otel::traces::share_of_trace;
+use crate::otel::traces::time_text;
+use crate::otel::traces::visible_traces;
+use log_core::telemetry::SpanId;
+use log_core::telemetry::TraceId;
+use log_core::telemetry::assemble::NodeKind;
+use log_core::telemetry::assemble::TraceSummary;
+use log_core::telemetry::assemble::TreeRow;
+use log_core::telemetry::diag::DiagGroup;
+use log_core::telemetry::diag::Level;
+use crate::otel::traces::ByPtr;
+use crate::otel::traces::Pane;
+use crate::otel::traces::Tab;
+use crate::otel::traces::Visible;
+use crate::otel::traces::fold_key;
+use crate::otel::traces::parent_row;
+use log_core::telemetry::assemble::TraceTree;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 /// `j`/`k`/Enter while the list has the keyboard; ↑/↓/←/→ in the waterfall.
 pub(super) fn keys(w: Ws, tab: Tab) -> View {

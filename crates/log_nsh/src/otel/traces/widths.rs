@@ -1,6 +1,17 @@
 //! The splitters between the trace list, the waterfall and the details, and the widths kept.
 
-use super::*;
+use crate::otel::traces::Fitted;
+use crate::otel::traces::Split;
+use crate::otel::traces::Tab;
+use crate::otel::traces::Widths;
+use crate::otel::traces::drag_range;
+use crate::otel::traces::dragged;
+use nsh_core::TouchEvent;
+use nsh_core::TouchPhase;
+use nsh_core::keymap::When;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 // ----- the splitters --------------------------------------------------------------------
 
