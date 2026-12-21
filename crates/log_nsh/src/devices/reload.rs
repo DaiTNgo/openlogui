@@ -31,9 +31,9 @@ pub(super) const RELOAD_POLL: Duration = Duration::from_millis(60);
 /// copy it had), each a download in its Device's Transfers. A Device not connected is connected
 /// quietly (its questions in the sign-in dialog), and let go afterwards when nothing else uses
 /// it. Once all are read (or not) `then` is called with what was said (`what`, the Devices, the
-/// status `note`), how many there were and which failed with why: the Log Space reads them again
+/// status `note`, which `say_status` is given first: the Log Space shows it), how many there were and which failed with why: the Log Space reads them again
 /// (`spaces::remote_copies`).
-pub fn reread_copies(w: Ws, copies: Vec<(String, String, PathBuf)>, then: impl FnOnce(&str, &[String], &str, usize, Vec<(String, String)>) + 'static) {
+pub fn reread_copies(w: Ws, copies: Vec<(String, String, PathBuf)>, say_status: impl FnOnce(String), then: impl FnOnce(&str, &[String], &str, usize, Vec<(String, String)>) + 'static) {
     if copies.is_empty() {
         return;
     }
@@ -50,7 +50,7 @@ pub fn reread_copies(w: Ws, copies: Vec<(String, String, PathBuf)>, then: impl F
     devices.sort();
     devices.dedup();
     let note = format!("Reloading {what} from {}…", devices.join(", "));
-    crate::spaces::set_status(w, note.clone());
+    say_status(note.clone());
     for (_, _, local) in &copies {
         COPYING.with(|c| c.borrow_mut().push(local.clone()));
     }

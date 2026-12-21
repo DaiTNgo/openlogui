@@ -21,7 +21,7 @@ pub fn remote_copy_of(w: Ws, id: u64, i: usize) -> Option<(String, String, PathB
 /// Then the Log Space reads them again, every file keeping its place and name.
 pub fn reload_copies(w: Ws, id: u64, files: Vec<usize>) {
     let copies: Vec<(String, String, PathBuf)> = files.into_iter().filter_map(|i| remote_copy_of(w, id, i)).collect();
-    crate::devices::reread_copies(w, copies, move |what, devices, note, count, failed| reloaded(w, id, what, devices, note, count, failed));
+    crate::devices::reread_copies(w, copies, move |note| crate::spaces::set_status(w, note), move |what, devices, note, count, failed| reloaded(w, id, what, devices, note, count, failed));
 }
 
 /// Every file of a Reload was read again (but `failed`, with why): the Log

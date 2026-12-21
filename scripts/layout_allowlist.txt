@@ -7,3 +7,64 @@
 # feature_graph.py, R11: no tangle of features is left (ticket 22, 2026-12-21); a new `cycle:` line is not allowed.
 
 # feature_graph.py, R1: lower layers import upwards (none known: kit/, ws/ and command/ import no feature)
+
+# check_layout.sh, R3: `pub mod` in a feature mod.rs (ticket 22 step c not done: the sub-modules are reached by path from other features; each needs `mod` + `pub use` of what is used)
+file: command/mod.rs  # ticket 22 step c: callers outside use the sub-module path
+file: commands/mod.rs  # ticket 22 step c: callers outside use the sub-module path
+file: compare/mod.rs  # ticket 22 step c: callers outside use the sub-module path
+file: devices/mod.rs  # ticket 22 step c: callers outside use the sub-module path
+file: diagnostics/mod.rs  # ticket 22 step c: callers outside use the sub-module path
+file: files/mod.rs  # ticket 22 step c: callers outside use the sub-module path
+file: focus/mod.rs  # ticket 22 step c: callers outside use the sub-module path
+file: formats/mod.rs  # ticket 22 step c: callers outside use the sub-module path
+file: highlight/mod.rs  # ticket 22 step c: callers outside use the sub-module path
+file: kit/mod.rs  # ticket 22 step c: callers outside use the sub-module path
+file: live/mod.rs  # ticket 22 step c: callers outside use the sub-module path
+file: mcp/mod.rs  # ticket 22 step c: callers outside use the sub-module path
+file: otel/mod.rs  # ticket 22 step c: callers outside use the sub-module path
+file: spaces/mod.rs  # ticket 22 step c: callers outside use the sub-module path
+
+# check_layout.sh, R7: `std::fs` outside store.rs (ticket 22: disk access not yet moved into store.rs files)
+file: bottom/layout.rs  # ticket 22: disk access to move into the feature's store.rs
+file: commands/actions.rs  # ticket 22: disk access to move into the feature's store.rs
+file: commands/android.rs  # ticket 22: disk access to move into the feature's store.rs
+file: commands/model.rs  # ticket 22: disk access to move into the feature's store.rs
+file: devices/edit.rs  # ticket 22: disk access to move into the feature's store.rs
+file: devices/files/dialogs.rs  # ticket 22: disk access to move into the feature's store.rs
+file: devices/files/toolbar.rs  # ticket 22: disk access to move into the feature's store.rs
+file: devices/files_view.rs  # ticket 22: disk access to move into the feature's store.rs
+file: devices/transfers.rs  # ticket 22: disk access to move into the feature's store.rs
+file: devices/xfer.rs  # ticket 22: disk access to move into the feature's store.rs
+file: diagnostics/logfile.rs  # ticket 22: disk access to move into the feature's store.rs
+file: diagnostics/save.rs  # ticket 22: disk access to move into the feature's store.rs
+file: files/reading.rs  # ticket 22: disk access to move into the feature's store.rs
+file: focus/tabs.rs  # ticket 22: disk access to move into the feature's store.rs
+file: formats/editor/page.rs  # ticket 22: disk access to move into the feature's store.rs
+file: formats/resolve.rs  # ticket 22: disk access to move into the feature's store.rs
+file: kit/mod.rs  # ticket 22: disk access to move into the feature's store.rs
+file: kit/themes.rs  # ticket 22: disk access to move into the feature's store.rs
+file: kit/tokens.rs  # ticket 22: disk access to move into the feature's store.rs
+file: live/cache.rs  # ticket 22: disk access to move into the feature's store.rs
+file: live/copy_one_file.rs  # ticket 22: disk access to move into the feature's store.rs
+file: live/files.rs  # ticket 22: disk access to move into the feature's store.rs
+file: live/follow.rs  # ticket 22: disk access to move into the feature's store.rs
+file: live/held/file.rs  # ticket 22: disk access to move into the feature's store.rs
+file: live/held/tests.rs  # ticket 22: disk access to move into the feature's store.rs
+file: live/new_lines.rs  # ticket 22: disk access to move into the feature's store.rs
+file: live/terminal.rs  # ticket 22: disk access to move into the feature's store.rs
+file: marks/actions.rs  # ticket 22: disk access to move into the feature's store.rs
+file: marks/kept.rs  # ticket 22: disk access to move into the feature's store.rs
+file: mcp/cmds.rs  # ticket 22: disk access to move into the feature's store.rs
+file: mcp/groups.rs  # ticket 22: disk access to move into the feature's store.rs
+file: mcp/token.rs  # ticket 22: disk access to move into the feature's store.rs
+file: search/history.rs  # ticket 22: disk access to move into the feature's store.rs
+file: shell/title.rs  # ticket 22: disk access to move into the feature's store.rs
+file: spaces/actions.rs  # ticket 22: disk access to move into the feature's store.rs
+file: spaces/cache_move.rs  # ticket 22: disk access to move into the feature's store.rs
+file: spaces/cleanup.rs  # ticket 22: disk access to move into the feature's store.rs
+file: spaces/disk_sweep.rs  # ticket 22: disk access to move into the feature's store.rs
+file: spaces/open.rs  # ticket 22: disk access to move into the feature's store.rs
+file: spaces/paint_probe.rs  # ticket 22: disk access to move into the feature's store.rs
+file: spaces/test_support.rs  # ticket 22: disk access to move into the feature's store.rs
+file: spaces/timeline/tests.rs  # ticket 22: disk access to move into the feature's store.rs
+file: terminal/shell.rs  # ticket 22: disk access to move into the feature's store.rs
