@@ -29,7 +29,7 @@ pub fn close_all_tabs(w: Ws) {
 
 fn close_tabs_where(w: Ws, gone: impl Fn(&TabRef) -> bool) {
     while let Some(i) = w.tabs.with_untracked(|v| v.iter().rposition(&gone)) {
-        crate::view::close_tab::close_tab(w, i);
+        crate::view::closing::close_tab(w, i);
     }
 }
 
@@ -41,7 +41,7 @@ pub fn go_dormant(w: Ws, id: u64) {
     if crate::spaces::show::view_key(w).is_some_and(|(s, _)| s == id) {
         return;
     }
-    if crate::view::close_tab::let_go_lines(w, id) {
+    if crate::view::closing::let_go_lines(w, id) {
         crate::live::let_go(w, id);
     }
 }
@@ -53,7 +53,7 @@ pub fn go_dormant(w: Ws, id: u64) {
 pub fn remove_space(w: Ws, id: u64) {
     // Its Agent Tabs close first (Undo does not bring them back).
     while let Some(i) = w.tabs.with_untracked(|v| v.iter().position(|t| !t.is_user() && t.space == id)) {
-        crate::view::close_tab::close_tab(w, i);
+        crate::view::closing::close_tab(w, i);
     }
     let Some(index) = w.spaces.with_untracked(|v| v.iter().position(|e| e.id == id)) else { return };
     // Its view as it is now is what Undo shows again.
@@ -150,7 +150,7 @@ pub(crate) fn put_back(w: Ws, r: Removed) {
 pub fn file_removed(w: Ws, id: u64, i: usize) {
     // An Agent Tab of that file closes with its View.
     while let Some(k) = w.tabs.with_untracked(|v| v.iter().position(|t| !t.is_user() && t.space == id && t.part == Some(i))) {
-        crate::view::close_tab::close_tab(w, k);
+        crate::view::closing::close_tab(w, k);
     }
     w.tabs.update(|v| {
         v.retain(|t| !(t.space == id && t.part == Some(i)));

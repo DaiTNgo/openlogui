@@ -130,7 +130,7 @@ pub fn App() -> impl IntoElement {
     // Agent Tab's View starts its own (`ws::View::new`).
     search::install(w, view::actions::user_view(w).into());
     w.fh.start(w);
-    highlight::state::install_window_rules(w);
+    highlight::of_view::install_window_rules(w);
     spaces::highlights::save_when_changed(w);
     view::filter_run::start_view(crate::view::actions::user_view(w), w);
     live::install(w);

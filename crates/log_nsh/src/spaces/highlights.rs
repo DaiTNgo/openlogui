@@ -1,7 +1,7 @@
 //! What a Log Space keeps of its Highlights, and what follows from the Highlight Template library: the
 //! key it is kept under (its format), where it starts, and what a Template deleted (or given back) does to
 //! the Log Spaces that followed it. The state is the entry's (`SpaceEntry::highlights`), so
-//! `highlight/state.rs` writes it, and the effect below saves it (the Highlight folder sits below the Log Spaces).
+//! `highlight/of_view.rs` writes it, and the effect below saves it (the Highlight folder sits below the Log Spaces).
 
 use crate::spaces::entry::{SpaceEntry, schedule_save};
 use crate::spaces::timeline::Space;

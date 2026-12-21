@@ -8,5 +8,5 @@ mod undo;
 pub use undo::Undo;
 pub mod panel;
 pub(crate) mod paint;
-pub(crate) mod state;
+pub(crate) mod of_view;
 pub(crate) mod format_templates;

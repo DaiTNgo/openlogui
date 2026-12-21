@@ -131,7 +131,7 @@ pub async fn tabs() -> Vec<(u64, Option<u32>)> {
 pub async fn close_user_tab(space: u64) {
     on_ui(move |w| {
         if let Some(i) = w.tabs.with_untracked(|v| v.iter().position(|t| t.is_user() && t.space == space && t.part.is_none())) {
-            crate::view::close_tab::close_tab(w, i);
+            crate::view::closing::close_tab(w, i);
         }
     })
     .await
@@ -366,7 +366,7 @@ pub async fn rules() -> Vec<(u64, String, bool)> {
 /// [`rules`] lists the ones of the tab shown: an Agent Tab has its own list.
 pub async fn rules_of(view: Option<u32>) -> Vec<(u64, String, bool)> {
     on_ui(move |w| {
-        let Some(h) = crate::highlight::state::highlights_of(w, view.map_or(ViewId::USER, ViewId)) else { return Vec::new() };
+        let Some(h) = crate::highlight::of_view::highlights_of(w, view.map_or(ViewId::USER, ViewId)) else { return Vec::new() };
         log_core::hl_template_store::with(|s| h.effective_now(s)).into_iter().map(|r| (r.id, r.text, r.on)).collect()
     })
     .await

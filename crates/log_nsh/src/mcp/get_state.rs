@@ -417,7 +417,7 @@ fn bookmarks(w: Ws) -> Value {
 /// it left the Template (`edited`, the title's ●).
 fn highlight_rules(w: Ws, view: ViewId, user: bool) -> Value {
     let target = if user { "user".to_string() } else { tab_id(view) };
-    let Some(h) = crate::highlight::state::highlights_of(w, view) else {
+    let Some(h) = crate::highlight::of_view::highlights_of(w, view) else {
         return json!({ "target": target, "template": null, "following": false, "edited": false, "template_changed": false, "rules": [] });
     };
     templates::with(|s| {

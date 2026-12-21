@@ -1,5 +1,5 @@
 //! View — the Main View (rows, column headers, overview ruler, view bar, View Settings).
-//! Belongs here: the rows and column headers, Column Resize Handle and its guide line, the overview ruler and Ruler Lens, the view bar (Search field + Go to time), landmarks and the Time Gap mark, Copy/Paste View Settings, View commands, closing a tab (`close_tab.rs`: its View goes with it), the test bridge.
+//! Belongs here: the rows and column headers, Column Resize Handle and its guide line, the overview ruler and Ruler Lens, the view bar (Search field + Go to time), landmarks and the Time Gap mark, Copy/Paste View Settings, View commands, closing a tab (`closing.rs`: its View goes with it), the test bridge.
 //! Not here: the Search itself → `search/`; the Filter → `filter/`; Highlight Rules → `highlight/`; the Inspector → `inspector/`; Line Selection, Markers, Bookmarks → `marks/`.
 //!
 mod undo;
@@ -23,6 +23,6 @@ mod view_state;
 pub(crate) mod filter_run;
 pub(crate) mod focus_lines;
 pub(crate) mod actions;
-pub(crate) mod close_tab;
+pub(crate) mod closing;
 
 pub use tab_view::*;

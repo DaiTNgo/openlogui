@@ -165,7 +165,7 @@ fn close_on(w: Ws, a: CloseTab) -> Result<Value, String> {
     let Some(i) = crate::spaces::show::shown_tab(w) else { return Err("No tab is shown: there is nothing to close.".into()) };
     let name = w.tabs.with_untracked(|v| v.get(i).map(|t| t.space)).and_then(|id| crate::spaces::show::name_of(w, id)).unwrap_or_default();
     acting(Some(&on.actor), || {
-        crate::view::close_tab::close_tab(w, i);
+        crate::view::closing::close_tab(w, i);
         w.say(format!("Closed the tab {name}"));
     });
     Ok(json!({ "closed": "user", "name": name }))

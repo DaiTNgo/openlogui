@@ -27,8 +27,8 @@ impl Undo {
     pub fn put_back(self, w: Ws) {
         match self {
             Undo::TemplateHighlights { view, space, before, template } => crate::highlight::panel::put_template_back(w, view, space, *before, template),
-            Undo::ViewHighlights { view, space, before } => crate::highlight::state::put_highlights_back(w, view, space, *before),
-            Undo::TemplateDeleted { deleted, followers } => crate::highlight::state::put_deleted_template_back(w, *deleted, followers),
+            Undo::ViewHighlights { view, space, before } => crate::highlight::of_view::put_highlights_back(w, view, space, *before),
+            Undo::TemplateDeleted { deleted, followers } => crate::highlight::of_view::put_deleted_template_back(w, *deleted, followers),
         }
     }
 }

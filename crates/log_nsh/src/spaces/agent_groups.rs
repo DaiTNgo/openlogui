@@ -58,7 +58,7 @@ pub struct Groups {
     /// end (`live::Reason::Call`, `live::call`). Not tracked.
     pub(in crate::spaces) called: Signal<Vec<ViewId>>,
     /// Goes up when the Highlight Template library changed
-    /// ([`crate::highlight::state::agent_templates_changed`]): the Agent Tabs that follow a
+    /// ([`crate::highlight::of_view::agent_templates_changed`]): the Agent Tabs that follow a
     /// Template work their rules in force out again ([`TabView::rules_in_force`]).
     pub(in crate::spaces) templates: Signal<u64>,
 }
@@ -233,7 +233,7 @@ pub fn open_group_tab(w: Ws, id: GroupId, space: u64, part: Option<usize>) -> Re
 pub fn close_agent_tab(w: Ws, view: ViewId) -> Result<(), String> {
     match w.tabs.with_untracked(|v| v.iter().position(|t| !t.is_user() && t.view == view)) {
         Some(i) => {
-            crate::view::close_tab::close_tab(w, i);
+            crate::view::closing::close_tab(w, i);
             Ok(())
         }
         None => Err("There is no such Agent Tab: it was closed.".to_string()),
@@ -255,7 +255,7 @@ pub fn close_group(w: Ws, id: GroupId) {
         }
     }
     while let Some(i) = w.tabs.with_untracked(|v| v.iter().rposition(|t| t.group == Some(id))) {
-        crate::view::close_tab::close_tab(w, i);
+        crate::view::closing::close_tab(w, i);
     }
     w.groups.list.update(|v| v.retain(|g| g.id != id));
 }

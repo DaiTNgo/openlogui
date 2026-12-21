@@ -15,6 +15,7 @@
 //! status bar ([`Ctx::note`] gives the text back instead).
 
 use crate::ws::{ViewId, Ws, acting};
+use nsh_core::prelude::{percentage, px};
 use serde_json::{Value, json};
 
 /// Why a Command acting on a log has none.
@@ -90,11 +91,13 @@ impl Ctx {
     }
 
     /// Selects line `n` of its View: on screen, the window's list scrolls to
-    /// it as well (`crate::marks::selection::show_line`); else only the View's `selected` is set
+    /// it as well (what `marks::selection::show_line` does: `command/` sits below every feature); else only the View's `selected` is set
     /// (the list goes there when the tab shows, `crate::view::actions::show_view`).
     pub fn show_line(&self, n: usize) {
         if self.on_screen() {
-            crate::marks::selection::show_line(self.w, n);
+            let Ws { selected, list, .. } = self.w;
+            selected.set(Some(n));
+            list.scroll_to_index(n as u32, percentage(0.3), px(0.0), false);
         } else if let Ok(v) = self.tab_view() {
             v.selected.set(Some(n));
         }

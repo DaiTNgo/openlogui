@@ -10,7 +10,7 @@ use crate::command::ctx::Ctx;
 use crate::ws::acting;
 use crate::filter::compute::{ColInfo, Rule, RuleKind, parse_rule};
 use crate::highlight::SpaceHighlightsExt as _;
-use crate::highlight::state::{entry_highlights, highlights_of, no_user_log, put_entry_highlights, set_highlights_of, sync_window_rules, user_space};
+use crate::highlight::of_view::{entry_highlights, highlights_of, no_user_log, put_entry_highlights, set_highlights_of, sync_window_rules, user_space};
 use log_core::hl_template::SpaceHighlights;
 use log_core::hl_template_store::{self as templates, HighlightTemplateStore};
 use crate::spaces::entry::{TabRef, ViewState, schedule_save};
