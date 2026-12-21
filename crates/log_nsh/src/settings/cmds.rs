@@ -94,16 +94,7 @@ fn set(cx: &Ctx) -> Result<Value, String> {
     Ok(json!({ "key": key, "value": value_now(w, key) }))
 }
 
-/// Setting `key` now, as JSON (a switch: true/false, a number, a choice's
-/// id or a theme's name); `Null` for no such setting.
-pub(crate) fn value_now(w: crate::ws::Ws, key: &str) -> Value {
-    let Some(d) = prefs::def_of(key) else { return Value::Null };
-    w.set.prefs.with_untracked(|p| match d.kind {
-        Kind::Switch(_) => json!(p.switch(key)),
-        Kind::Number { .. } => json!(p.number(key)),
-        Kind::Choice { .. } | Kind::Theme | Kind::Text { .. } | Kind::Folder { .. } | Kind::Path { .. } | Kind::Command { .. } => json!(p.choice(key)),
-    })
-}
+pub(crate) use crate::ws::prefs::value_now; // layout shim: ticket 14
 
 /// The Keymap's command `name` names: a Command of the Command Palette by
 /// its id (one with a Keymap command), or the Keymap's own id.

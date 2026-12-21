@@ -181,7 +181,7 @@ pub fn sections(w: Ws, name: String, mode: Mode, nav: &Nav) -> impl IntoElement 
     // the draft.
     let shape = computed(move || {
         let others: Vec<String> = w.dev.list.with(|l| l.iter().filter(|o| o.kind == Kind::Ssh && o.name != n).map(|o| o.name.clone()).collect());
-        let allowed = w.set.prefs.with(|p| p.switch(crate::settings::prefs::MCP_DEVICES));
+        let allowed = w.set.prefs.with(|p| p.switch(crate::ws::prefs::MCP_DEVICES));
         // Which adb server it goes through, not its address: a keystroke in the address changes nothing here.
         draft(w, &n).map(|d| (d.kind, d.sign_in, d.asks, d.agents, d.jump.clone(), d.tags.clone(), d.imported.clone(), others, allowed, d.route_choice(), d.proxy.as_ref().map(|p| p.kind), (AgentChoice::of(&d.agent), d.forwards.iter().map(|f| f.kind).collect::<Vec<_>>(), adb_server_shape(&d.adb_server))))
     });

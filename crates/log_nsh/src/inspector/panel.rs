@@ -33,7 +33,7 @@ pub fn pretty_on(w: Ws) -> bool {
 
 pub fn toggle_pretty(w: Ws) {
     let on = w.set.prefs.with_untracked(|p| p.switch(PRETTY));
-    crate::settings::set_value(w, PRETTY, (!on).to_string());
+    w.set_pref(PRETTY, (!on).to_string());
 }
 
 

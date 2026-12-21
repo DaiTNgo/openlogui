@@ -1,5 +1,5 @@
 //! Ws — the window's state: the `Ws` handle, shared ids, Undo, Toast.
-//! Belongs here: the `Ws` handle composing every feature's state; ids and enums shared by several features (`ViewId`, `GroupId`, `TabView`, `Page`, `Panel`, `LeftPanel`); the Undo stack; the Toast. This is R13's closed list (ADR 0048).
+//! Belongs here: the `Ws` handle composing every feature's state; the preference keys and `Prefs` store (`prefs`: `Ws::set_pref`, `Ws::open_settings`); ids and enums shared by several features (`ViewId`, `GroupId`, `TabView`, `Page`, `Panel`, `LeftPanel`); the Undo stack; the Toast. This is R13's closed list (ADR 0048).
 //! Not here: logic of a feature → its feature folder; drawing → `shell/` or the feature; building blocks → `kit/`.
 //!
 //! The `Ws` handle is every signal of the window in one `Copy` handle. What
@@ -9,6 +9,7 @@
 //! panels shown), [`toast`] (the status bar's note) and [`undo`] (⌘Z).
 
 mod ids;
+pub mod prefs;
 mod toast;
 mod undo;
 
