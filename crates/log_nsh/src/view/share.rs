@@ -7,7 +7,7 @@
 //! The text, its limits and the plan of a paste are `log_core::view_settings`
 //! (pure, unit-tested). This module reads the shown View into that model
 //! ([`snapshot`]), applies a plan as one Undo step ([`apply`], the same
-//! `crate::mcp::Undo::Applied` as "Apply to my view"), and has the menus, the Commands and
+//! `crate::view::Undo::Applied` as "Apply to my view"), and has the menus, the Commands and
 //! the two sheets. MCP's `get_view_settings` / `apply_view_settings` go
 //! through [`snapshot`], [`plan_for`] and [`apply`] too (`mcp::view_settings`).
 //!
@@ -18,7 +18,7 @@
 use nsh_icon_lucide::Lucide;
 use crate::kit::colors;
 use nsh_base::theme;
-use crate::mcp::agent_groups::{ViewLooks, put_user_looks, user_looks};
+use crate::view::agent_groups::{ViewLooks, put_user_looks, user_looks};
 use crate::filter::compute::{ColInfo, parse_rule, time_check};
 use log_core::hl_template::{FormatKey, SpaceHighlights, Source, from_clipboard_text, parse_color, to_clipboard_text};
 use log_core::hl_template_store as templates;
@@ -386,7 +386,7 @@ pub(crate) fn apply(w: Ws, snap: &Snap, plan: &Plan, agent: bool) -> Applied {
             text.push_str(&format!(" · {} held stay", crate::kit::plural(*outside as usize, "line")));
         }
     }
-    let looks_step = looks_changed.then(|| crate::mcp::Undo::Applied { at: snap.at, before: Box::new(before) }.into());
+    let looks_step = looks_changed.then(|| crate::view::Undo::Applied { at: snap.at, before: Box::new(before) }.into());
     match (scope_step, looks_step) {
         // Paste never saves a Saved Scope itself: the toast offers it.
         (Some((b, _)), None) => w.did_and(text, crate::filter::Undo::Scope { id, before: b }, ToastAction::SaveScope),

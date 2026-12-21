@@ -4,6 +4,8 @@
 pub mod args;
 pub mod ctx;
 
+// `Level` is defined with the gate (`ws::agent::gate`); re-exported here for the Command contract.
+pub use crate::ws::agent::Level;
 use crate::ws::*;
 use self::args::Arg;
 use self::ctx::Ctx;
@@ -11,29 +13,6 @@ use log_core::keymap;
 use nsh_core::prelude::*;
 use serde_json::Value;
 use std::rc::Rc;
-
-/// What a call over MCP needs turned on.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, PartialOrd, Ord, Hash)]
-pub enum Level {
-    /// MCP Server on: read only (`get_state`, `read_rows`…).
-    Read,
-    /// Allow control: open and close Agent Tabs, run Commands.
-    Control,
-    /// Allow devices: connect a Device, Transfer, Terminal Commands, a Live
-    /// Log Space on a Device; only on Devices marked for agents.
-    Devices,
-}
-
-impl Level {
-    /// As `list_commands` writes it in `needs`.
-    pub fn word(self) -> &'static str {
-        match self {
-            Level::Read => "read",
-            Level::Control => "control",
-            Level::Devices => "devices",
-        }
-    }
-}
 
 /// What a Command does when it runs: on a [`Ctx`] (the window, the View it
 /// acts on, its `args`), giving what it did (`Null`: nothing to say) or why
@@ -82,7 +61,7 @@ pub struct Command {
     /// nothing without `args`).
     pub palette: bool,
     /// The argument that names the Device it acts on (`device`), when it
-    /// acts on one: the MCP layer gives its value to `mcp::gate` with
+    /// acts on one: the MCP layer gives its value to `ws::agent::gate` with
     /// `needs` (Allow devices, and that Device's "Agents may use this
     /// Device" box).
     pub device_arg: Option<&'static str>,

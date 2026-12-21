@@ -2,7 +2,7 @@
 //! toggle): Off, Frame rate (the collapsed pill) or Panel (the whole panel).
 //! It follows the `perfMonitor` setting at once, through nsh's runtime
 //! monitor API; while it is on, nsh logs one `nsh::fps` line a second, which
-//! the app's own log keeps (`mcp::logbuf`). `NSH_FPS` at launch wins for that
+//! the app's own log keeps (`diagnostics::logbuf`). `NSH_FPS` at launch wins for that
 //! run: the platform has turned the monitor on, so the saved value is not
 //! applied at start.
 

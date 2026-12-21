@@ -14,11 +14,31 @@
 //! a Command that changes settings or edits a Device runs over MCP.
 
 use log_core::device::Device;
-use crate::settings::prefs::{self, Prefs, SetPage};
+use crate::ws::prefs::{self, Prefs, SetPage};
 use crate::ws::Ws;
 
-// layout shim: ticket 12 (`Level` lives in `ws::cmd`, the Command contract).
-pub use crate::ws::cmd::Level;
+/// What a call over MCP needs turned on.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, PartialOrd, Ord, Hash)]
+pub enum Level {
+    /// MCP Server on: read only (`get_state`, `read_rows`…).
+    Read,
+    /// Allow control: open and close Agent Tabs, run Commands.
+    Control,
+    /// Allow devices: connect a Device, Transfer, Terminal Commands, a Live
+    /// Log Space on a Device; only on Devices marked for agents.
+    Devices,
+}
+
+impl Level {
+    /// As `list_commands` writes it in `needs`.
+    pub fn word(self) -> &'static str {
+        match self {
+            Level::Read => "read",
+            Level::Control => "control",
+            Level::Devices => "devices",
+        }
+    }
+}
 
 /// Why a call that changes something is refused while Allow control is off.
 pub const CONTROL_OFF: &str = "running commands is off: turn on \"Allow control\" in Settings > Agents > MCP Server";
