@@ -105,7 +105,7 @@ pub fn parsed_under_scope(
     let mut opts = options_of(format);
     opts.scope = scope.clone();
     opts.progress = progress;
-    let file = crate::files::index_cache::indexed(path, opts, along)?;
+    let file = log_core::index_cache::indexed(path, opts, along)?;
     Ok(ParsedFile::from_indexed(file))
 }
 

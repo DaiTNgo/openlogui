@@ -121,7 +121,7 @@ fn save_cmd(cx: &Ctx) -> Result<Value, String> {
         });
         return Ok(Value::Null);
     };
-    let path = crate::files::paths::expand(typed.trim());
+    let path = log_core::files::picker::expand(typed.trim());
     if path.is_dir() {
         return Err(format!("{} is a folder: give the file's path", path.display()));
     }

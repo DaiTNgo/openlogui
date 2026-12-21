@@ -1,6 +1,8 @@
 //! Text builders: mono, UI and caption text, Syntax Color, Shortcut labels.
 
-use crate::files::reading::spans_of;
+use log_core::model::LogLevel;
+use log_core::syntax_color::{Scope, TokenKind, tokenize};
+use log_core::files::picker::Platform;
 use crate::kit::tokens::{Palette, AppTheme};
 use nsh_base::theme;
 use nsh_core::prelude::*;
@@ -51,8 +53,7 @@ pub(crate) fn colored(line: &str, size: f32) -> Text {
 /// `Keystroke::label`: Apple HIG on macOS (`⌥⌘B`, order ⌃⌥⇧⌘, ↩, ⎋), else
 /// `Ctrl+Alt+B` (`mod` is Ctrl, never Win/Super: `pressed(true)`). A text nsh
 /// cannot parse is shown as written.
-pub fn shortcut_label(stroke: &str, platform: crate::files::paths::Platform) -> String {
-    use crate::files::paths::Platform;
+pub fn shortcut_label(stroke: &str, platform: Platform) -> String {
     use nsh_core::keymap::Keystroke;
     use nsh_core::platform::Os;
     let (os, apple) = match platform {
@@ -64,4 +65,42 @@ pub fn shortcut_label(stroke: &str, platform: crate::files::paths::Platform) -> 
         Ok(k) => k.pressed(!apple).label(os, apple),
         Err(_) => stroke.to_string(),
     }
+}
+
+/// A colored stretch of a row: byte offsets in the row's text, `0xRRGGBB`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Span {
+    pub start: usize,
+    pub end: usize,
+    pub color: u32,
+}
+
+/// The text color of a level: only Error / Fatal and Warn are colored, so
+/// that they stand out of the lines around them.
+pub fn level_color(p: &Palette, level: LogLevel) -> u32 {
+    match level {
+        LogLevel::Fatal | LogLevel::Error => p.lv_error(),
+        LogLevel::Warn => p.lv_warn(),
+        LogLevel::Info => p.lv_info(),
+        _ => p.lv_debug(),
+    }
+}
+
+fn token_color(p: &Palette, kind: TokenKind) -> u32 {
+    match kind {
+        TokenKind::Timestamp => p.syn_time(),
+        TokenKind::Level(l) => level_color(p, l),
+        TokenKind::StackTrace => p.syn_stack(),
+        TokenKind::CausedBy => p.syn_caused(),
+        TokenKind::Module => p.syn_module(),
+        TokenKind::Number => p.syn_number(),
+        TokenKind::String => p.syn_string(),
+        TokenKind::Identifier => p.syn_ident(),
+        TokenKind::Key => p.syn_key(),
+    }
+}
+
+/// Syntax Color of a whole stored line (Raw View).
+pub fn spans_of(line: &str, p: &Palette) -> Vec<Span> {
+    tokenize(line, Scope::Line).into_iter().map(|t| Span { start: t.range.start, end: t.range.end, color: token_color(p, t.kind) }).collect()
 }
