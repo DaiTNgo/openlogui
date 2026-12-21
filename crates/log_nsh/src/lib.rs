@@ -257,7 +257,7 @@ pub fn App() -> impl IntoElement {
             None if w.tabs.with(|v| v.is_empty()) => Center::Start,
             None => Center::Log,
         });
-        let center = view().flex_1().min_w(px(0.0)).child(spaces::tab_bar(w)).child(dynamic(move || match what.get() {
+        let center = view().flex_1().min_w(px(0.0)).child(shell::tab_bar(w)).child(dynamic(move || match what.get() {
             Center::Page(p) => untracked(|| shell::page_view(w, p)),
             Center::Start => untracked(|| shell::start_page(w)),
             Center::Log => untracked(|| log_view()),

@@ -1,7 +1,9 @@
 //! Shell — the window frame: title bar, docks, center, status bar.
-//! Belongs here: the title bar, the left dock, the right dock, the status bar, the center of a non-log tab (`Page` → feature entry fn), the start page with no Log Space. They host features' entry fns. This is R13's closed list (ADR 0048).
+//! Belongs here: the tab bar (the tabs of Log Spaces, File Views, Agent Groups and pages, composing spaces, live and compare), the title bar, the left dock, the right dock, the status bar, the center of a non-log tab (`Page` → feature entry fn), the start page with no Log Space. They host features' entry fns. This is R13's closed list (ADR 0048).
 //! Not here: what is inside a dock panel or page → its feature folder (the Filter panel → `filter/`, Settings → `settings/`); `registry.rs` is the one list of features' commands, in the palette's order (R4); `cmds.rs` holds the window's own Commands (Workspace, Dock, Panel). Pages, panels and boot are listed here later (ticket 22).
 //!
+mod tab_bar;
+pub(crate) use tab_bar::tab_bar;
 mod title;
 pub(crate) use title::title;
 pub(crate) mod left_dock;
