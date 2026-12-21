@@ -351,7 +351,7 @@ fn move_space(cx: &Ctx) -> Result<Value, String> {
         return Err(format!("there is no Log Space {id}"));
     }
     let to = place_of(cx, n)?;
-    crate::shell::left_dock::move_space(cx.w, id, to);
+    crate::spaces::actions::move_space(cx.w, id, to);
     Ok(json!({ "space": id, "index": to }))
 }
 
