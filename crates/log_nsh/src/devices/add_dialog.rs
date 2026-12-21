@@ -30,7 +30,7 @@ pub fn open(w: Ws, seed: Device, from: Option<String>) {
     if w.dev.adding.with_untracked(|a| a.is_some()) {
         return;
     }
-    w.close_picker();
+    crate::files::picker::actions::close_picker(w);
     w.dev.form_error.set(None);
     w.dev.drafts.update(|m| {
         m.insert(ADDING.to_string(), seed.clone());

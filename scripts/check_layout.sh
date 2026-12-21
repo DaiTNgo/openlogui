@@ -29,6 +29,11 @@ while IFS= read -r d; do bad "R13: folder ${d#"$SRC"/}"; done < <(find "$SRC" -t
 # R15: depth at most feature/role/
 while IFS= read -r d; do bad "R15: ${d#"$SRC"/} is deeper than feature/role/"; done < <(find "$SRC" -mindepth 3 -type d | sort)
 
+# R2 (amendment 2026-12-21): methods on `Ws` live only in ws/; a feature exposes free fns taking `w: Ws`
+while IFS= read -r f; do
+  bad "R2: ${f#"$SRC"/} has an impl Ws block outside ws/ (write free fns taking w: Ws)"
+done < <(grep -rlE '^[[:space:]]*impl(<[^>]*>)?[[:space:]]+(crate::ws::)?Ws[[:space:]]*(\{|where)' --include='*.rs' "$SRC" | grep -v "^$SRC/ws/" | sort)
+
 # report-only until ticket 05 makes sub-modules private and ticket 07/09 move disk access
 pubmod=$(grep -lE '^[[:space:]]*pub mod ' "$SRC"/*/mod.rs 2>/dev/null | wc -l | tr -d ' ')
 echo "report-only (R3, ticket 05): $pubmod feature mod.rs files declare 'pub mod'"

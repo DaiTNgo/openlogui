@@ -110,7 +110,7 @@ pub const OPEN_ARGS: &[Arg] = &[
 /// later (`get_state`).
 pub(crate) fn open_files(cx: &Ctx) -> Result<Value, String> {
     if !cx.has_args() {
-        cx.window()?.open_picker();
+        crate::files::picker::actions::open_picker(cx.window()?);
         return Ok(Value::Null);
     }
     let w = cx.w;

@@ -57,7 +57,7 @@ pub enum Row {
 
 /// The rows of the tab for `list`, each with its card's number, as the tab
 /// builds them (no gap opened, no Target Bookmark); `paint` gives a row's
-/// Markers and Text Highlights (`Ws::paint_of`). Blocking: it reads the lines.
+/// Markers and Text Highlights (`crate::marks::markers::paint_of`). Blocking: it reads the lines.
 pub fn rows(sp: &SharedSpace, list: &[Bookmark], paint: impl Fn(usize, &str) -> Vec<Span>) -> Vec<(usize, Row)> {
     let one_file = sp.space.files.len() == 1;
     let file_of = |r: usize| sp.space.place(r).map(|(g, _)| g);

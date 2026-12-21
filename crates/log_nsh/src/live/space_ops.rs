@@ -73,7 +73,7 @@ fn keep(w: Ws, id: u64, f: impl FnOnce(&mut SpaceEntry)) {
 }
 
 /// A Static Log Space takes the change `plan` makes to its entry: read again
-/// from its files when a tab shows it (`Ws::load_planned` keeps the change
+/// from its files when a tab shows it (`crate::spaces::open::load_planned` keeps the change
 /// with it, and with any other change made while it reads); else the entry
 /// only keeps it, and the next opening reads it so.
 fn reread_static(w: Ws, id: u64, shown: bool, plan: Plan) {

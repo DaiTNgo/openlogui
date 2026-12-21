@@ -122,7 +122,7 @@ pub fn go_local(w: Ws) {
     // The names in the Options' fields; Open is off while one is taken.
     let Some((name, mut names)) = w.pk.names.chosen(w, &untracked(|| local_named(w))) else { return };
     let entry_names = names.split_off(paths.len().min(names.len()));
-    w.close_picker();
+    crate::files::picker::actions::close_picker(w);
     if follow {
         let label = name.clone().unwrap_or_else(|| space_name(&paths));
         crate::live::follow_local(w, paths.clone(), into, name, names);
@@ -244,7 +244,7 @@ pub(crate) fn local_list(w: Ws) -> View {
     let pk_ticked = w.pk.ticked;
     let o = w.pk.opt;
     let mut v = view().py_1();
-    match w.pk_listing() {
+    match crate::files::picker::actions::pk_listing(w) {
         Err(e) => v.child(view().p_3p5().child(text(format!("Can't read this folder: {e}")).font_family(sans()).text_xs().text_color(theme().destructive))),
         Ok((dir, pat, entries)) => {
             let follow = o.follow_local.get();

@@ -28,9 +28,9 @@ use std::path::PathBuf;
 /// screen. The lines are the Log Space's, shared (`SpaceEntry::loaded`): a
 /// View reads no file again.
 ///
-/// [`Ws::user_view`] is the window's own signals seen as a View (the user's
+/// [`crate::view::actions::user_view`] is the window's own signals seen as a View (the user's
 /// tabs, id 0). An Agent Tab's View ([`TabView::new`]) is mirrored into them,
-/// both ways, while it shows ([`Ws::show_view`]): the UI draws it and what
+/// both ways, while it shows ([`crate::view::actions::show_view`]): the UI draws it and what
 /// the user does there is the View's; the window's effects wait meanwhile
 /// ([`TabView::mirrored`]). Nothing of the window's place on screen (its list's
 /// scroll, the docks, the Bottom View) is a View's.
@@ -213,7 +213,7 @@ impl TabView {
 
     /// Keeps `file` on its tab's Log Space (or File View) as read: a Live
     /// batch, a read again, a file taken out before its own (the tab's
-    /// `part` follows, `Ws::file_removed`). Nothing while no tab has it.
+    /// `part` follows, `crate::shell::close::file_removed`). Nothing while no tab has it.
     fn follow(self, w: Ws) {
         let v = self;
         // What `file` was made from: the tab's Log Space and part, as read.

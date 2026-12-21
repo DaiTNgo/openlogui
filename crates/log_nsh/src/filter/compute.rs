@@ -160,7 +160,7 @@ pub struct FilterHl {
     /// What the last paste skipped ("1 line skipped"), empty when nothing.
     pub paste_note: Signal<String>,
     /// The work of the passing rows counted last (`next_work`), so an older
-    /// result never replaces a newer one. The window's View's (`Ws::user_view`).
+    /// result never replaces a newer one. The window's View's (`crate::view::actions::user_view`).
     pub(crate) pass_seq: Signal<u64>,
     /// The runs under way of the passing rows and of the paints.
     pub(crate) pass_run: Latest,
@@ -584,7 +584,7 @@ thread_local! {
 
 /// Every change to the Highlight Template library (`hl_template_store`) makes
 /// the window work the list of rules of the tab shown out again, and the Agent
-/// Tabs that follow a Template theirs ([`Ws::agent_templates_changed`]); the
+/// Tabs that follow a Template theirs ([`crate::view::agent_groups::agent_templates_changed`]); the
 /// Log Spaces not shown do it when they are shown (their list is worked out
 /// from the library then). A Template just deleted is passed by whoever
 /// deleted it ([`crate::highlight::panel::delete_template`]), which also turns the Log

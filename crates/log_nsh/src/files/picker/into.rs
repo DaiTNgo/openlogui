@@ -121,7 +121,7 @@ pub(crate) fn into_now(w: Ws) -> IntoNow {
 /// What the picker opens on this Mac: the files ticked or typed (not
 /// Archives, when following: what is inside one cannot grow).
 pub fn local_targets(w: Ws) -> Vec<PathBuf> {
-    let mut t = w.pk_targets();
+    let mut t = crate::files::picker::actions::pk_targets(w);
     if w.pk.opt.follow_local.get() {
         t.retain(|p| !is_archive_name(&p.to_string_lossy()));
     }

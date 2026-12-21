@@ -560,7 +560,7 @@ fn common_dir<'a>(mut paths: impl Iterator<Item = &'a std::path::Path>) -> Strin
 
 pub fn left_dock(w: Ws) -> View {
     let Ws { open_menu, left, .. } = w;
-    let open_picker = move || w.open_picker();
+    let open_picker = move || crate::files::picker::actions::open_picker(w);
     let devices = move || left.get() == Some(LeftPanel::Devices);
     let head = move || {
         // The ▾: its menu floats under it, over the panel.

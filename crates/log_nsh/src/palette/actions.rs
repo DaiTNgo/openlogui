@@ -4,7 +4,7 @@ use super::*;
 
 pub fn open(w: Ws) {
     let p = w.palette;
-    w.close_picker();
+    crate::files::picker::actions::close_picker(w);
     p.q.set(String::new());
     p.sel.set(0);
     p.open.set(true);

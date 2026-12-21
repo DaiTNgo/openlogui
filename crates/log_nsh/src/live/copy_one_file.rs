@@ -15,7 +15,7 @@
 //!
 //! A static open of a `.log` that has a matching companion (one index for
 //! each of its lines) gives every row its Source File and opens in File
-//! order ([`load_for`], `Space::open_in_with_progress`, `Ws::put_loaded`).
+//! order ([`load_for`], `Space::open_in_with_progress`, `crate::spaces::show::put_loaded`).
 //! Without a companion, or with one that does not match, the file opens as
 //! one plain file.
 

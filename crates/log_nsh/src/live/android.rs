@@ -128,7 +128,7 @@ pub fn install(w: Ws) {
             Conn::On => {
                 a.waiting.set(None);
                 crate::live::follow(w, &device, vec![Follow::Logcat(spec)], into, None);
-                w.close_picker();
+                crate::files::picker::actions::close_picker(w);
             }
             Conn::Off if !w.dev.rt_with(&device, |rt| rt.error.is_empty()) => a.waiting.set(None),
             _ => {}
@@ -180,7 +180,7 @@ pub fn follow_logcat(w: Ws, f: &Found, on: &AdbHost) {
     let into = w.pk.into().get_untracked().filter(|id| crate::live::spaces(w).iter().any(|(i, _)| i == id));
     if w.dev.rt_of(&name).conn == Conn::On {
         crate::live::follow(w, &name, vec![Follow::Logcat(spec)], into, None);
-        w.close_picker();
+        crate::files::picker::actions::close_picker(w);
         return;
     }
     w.live.android.waiting.set(Some((name.clone(), spec, into)));

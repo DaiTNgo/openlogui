@@ -202,7 +202,7 @@ pub fn put_highlights_back(w: Ws, view: ViewId, space: u64, before: SpaceHighlig
 
 /// A new Agent Tab's View `v` on Log Space `space` starts with the user's
 /// Log Space's Highlight state: the same Template or own list, the same
-/// rules switched off. (Called by `Ws::open_agent_tab`.)
+/// rules switched off. (Called by `crate::view::actions::open_agent_tab`.)
 pub fn start_agent_highlights(w: Ws, v: TabView, space: u64) {
     if let (Some(sig), Some(h)) = (v.highlights, entry_highlights(w, space)) {
         sig.set(h);
@@ -244,7 +244,7 @@ pub fn highlights_of(w: Ws, view: ViewId) -> Option<SpaceHighlights> {
 
 /// View `view`'s Highlight state becomes `h` (no Undo step, no status
 /// note: the caller says them), and the window's list follows when `view`
-/// shows. Why not, when there is no such state ([`Ws::highlights_of`]).
+/// shows. Why not, when there is no such state ([`crate::view::agent_groups::highlights_of`]).
 pub fn set_highlights_of(w: Ws, view: ViewId, h: SpaceHighlights) -> Result<(), String> {
     if view.is_user() {
         let space = user_space(w).ok_or_else(no_user_log)?;

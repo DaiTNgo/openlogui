@@ -160,7 +160,7 @@ pub fn App() -> impl IntoElement {
             // With no field focused the dialog's own Esc is not asked: this handler hears it first.
             devices::add_dialog::escape(w);
         } else if w.pk.open().get() {
-            w.close_picker();
+            crate::files::picker::actions::close_picker(w);
         } else if crate::marks::actions::target(w).is_some() {
             crate::marks::actions::end_target(w);
         } else if !w.palette.open().get() && w.marks.lines.with(|v| !v.is_empty()) {

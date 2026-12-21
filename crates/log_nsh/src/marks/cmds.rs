@@ -48,7 +48,7 @@ pub fn highlight_color(cx: &Ctx) -> Result<Value, String> {
 }
 
 /// B (⇧B: `to_last`, the Bookmark used last): on screen, the lines
-/// selected in the gutter or the selected line (`Ws::bookmark_lines`); on a
+/// selected in the gutter or the selected line (`crate::marks::actions::bookmark_lines`); on a
 /// View in the background, its selected line, the Bookmark by `cx.actor`.
 fn bookmark(cx: &Ctx, to_last: bool) -> Result<Value, String> {
     if cx.on_screen() {

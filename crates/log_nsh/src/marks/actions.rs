@@ -254,7 +254,7 @@ pub fn range_of(w: Ws, b: &Bookmark) -> (String, usize, usize) {
 
 /// The card's Δt: from the earliest to the latest timestamp of its lines
 /// still held, with two of them or more.
-/// Reads `file` untracked, like [`Ws::range_of`].
+/// Reads `file` untracked, like [`crate::marks::actions::range_of`].
 pub fn bookmark_span(w: Ws, b: &Bookmark) -> Option<log_core::duration_fmt::Span> {
     w.file.with_untracked(|f| f.as_ref().and_then(|f| f.space.card_span(&b.rows)))
 }

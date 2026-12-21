@@ -118,7 +118,7 @@ impl Default for Fb {
 /// it had picked (if it is a live one) is where the console goes.
 pub fn open_dialog(w: Ws) {
     let into = if w.pk.open().get_untracked() { w.pk.into().get_untracked().filter(|id| crate::live::spaces(w).iter().any(|(i, _)| i == id)) } else { None };
-    w.close_picker();
+    crate::files::picker::actions::close_picker(w);
     let f = w.live.fb;
     f.url.set(String::new());
     f.pattern.set(String::new());

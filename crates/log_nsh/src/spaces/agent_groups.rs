@@ -58,7 +58,7 @@ pub struct Groups {
     /// end (`live::Reason::Call`, `live::call`). Not tracked.
     pub(in crate::spaces) called: Signal<Vec<ViewId>>,
     /// Goes up when the Highlight Template library changed
-    /// ([`Ws::agent_templates_changed`]): the Agent Tabs that follow a
+    /// ([`crate::view::agent_groups::agent_templates_changed`]): the Agent Tabs that follow a
     /// Template work their rules in force out again ([`TabView::rules_in_force`]).
     pub(in crate::spaces) templates: Signal<u64>,
 }
@@ -216,7 +216,7 @@ fn change_group(w: Ws, id: GroupId, f: impl FnOnce(&mut AgentGroup)) {
 
 /// Opens an Agent Tab of group `id` on the Log Space `space` (or its file
 /// `part` alone), or gives the one the group has there: its View. Nothing
-/// shows ([`Ws::open_agent_tab`]). Refused when the group is closed, has
+/// shows ([`crate::view::actions::open_agent_tab`]). Refused when the group is closed, has
 /// [`TABS_MAX`] tabs already, or there is no such Log Space.
 pub fn open_group_tab(w: Ws, id: GroupId, space: u64, part: Option<usize>) -> Result<ViewId, String> {
     let Some(g) = group(w, id) else { return Err("This Agent Group is closed.".to_string()) };

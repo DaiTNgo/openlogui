@@ -145,7 +145,7 @@ fn add_files(cx: &Ctx) -> Result<Value, String> {
         return Err(format!("{} is Live: it follows files (Live: Follow other files…)", e.name));
     }
     if cx.arg("paths").is_none() {
-        cx.window()?.open_picker_into(e.id);
+        crate::files::picker::actions::open_picker_into(cx.window()?, e.id);
         return Ok(Value::Null);
     }
     let files = files_of(cx, true)?;

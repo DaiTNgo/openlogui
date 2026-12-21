@@ -41,7 +41,7 @@ pub struct Ws {
     /// only adds rows at the end, so what reads it (a row on screen) is not
     /// drawn again for one; it reads `file` untracked.
     pub build: Memo<Option<Build>>,
-    /// The key of the view `file` shows ([`Ws::view_key`]): its Log Space's id and the
+    /// The key of the view `file` shows ([`crate::spaces::show::view_key`]): its Log Space's id and the
     /// file of a File View. The same for every Live batch, so what only needs to know
     /// which view shows reads this, not `file`.
     pub shown_key: Memo<Option<(u64, Option<usize>)>>,
@@ -137,8 +137,8 @@ pub struct Ws {
     /// Search History: Search's and Focus Find's, and the list open.
     pub hist: crate::search::history::Hist,
     /// The View the log tab shows: the user's (the window's own signals,
-    /// [`Ws::user_view`]) or an Agent Tab's, mirrored into them while it
-    /// shows ([`Ws::show_view`]).
+    /// [`crate::view::actions::user_view`]) or an Agent Tab's, mirrored into them while it
+    /// shows ([`crate::view::actions::show_view`]).
     pub shown: Signal<ViewId>,
     /// Every Agent Tab's View (the user's is not listed: it is the window's).
     pub views: Signal<Vec<TabView>>,

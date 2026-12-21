@@ -32,7 +32,7 @@ fn menu_items_of(w: Ws, t: Target) -> Vec<Item> {
     // The row of a Static Log Space (open or not): Add files… into it.
     let is_static = w.spaces.with(|v| v.iter().any(|e| e.id == id && e.kind == crate::spaces::entry::SpaceKind::Static));
     if matches!(t, Target::Space(_)) && is_static {
-        out.push(Item { sub: None, label: "Add files…", sep: false, run: Box::new(move || w.open_picker_into(id)) });
+        out.push(Item { sub: None, label: "Add files…", sep: false, run: Box::new(move || crate::files::picker::actions::open_picker_into(w, id)) });
     }
     let Some(sp) = crate::spaces::show::loaded_space(w, id) else {
         // Not read now (no tab): only what needs no file. A Live Glob can

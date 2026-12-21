@@ -120,7 +120,7 @@ pub fn drop_files(w: Ws, e: &FileDropEvent) {
 
 /// Open Folder…: the system's dialog for a folder; every file in it opens.
 pub fn open_folder(w: Ws) {
-    w.close_picker();
+    crate::files::picker::actions::close_picker(w);
     w.root.run(|| spawn(async move {
         let dialog = nsh_core::file_dialog::OpenDialog::folders().title("Open a folder of logs").button_label("Open");
         if let Ok(Some(paths)) = nsh_core::element::pick_paths(dialog).await {

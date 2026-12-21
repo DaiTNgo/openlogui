@@ -106,7 +106,7 @@ pub fn open(w: Ws, space: Option<u64>) {
         return;
     };
     let p = w.cmp.picker;
-    w.close_picker();
+    crate::files::picker::actions::close_picker(w);
     crate::palette::close(w);
     let k = remembered(w, id).unwrap_or_default();
     for s in [p.left, p.right] {

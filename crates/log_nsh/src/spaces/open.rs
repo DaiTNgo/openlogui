@@ -116,7 +116,7 @@ pub fn is_quiet() -> bool {
     QUIET.with(|q| q.get())
 }
 
-/// What an agent's quiet read ([`Ws::read_quietly`]) does once it is done,
+/// What an agent's quiet read ([`crate::spaces::open::read_quietly`]) does once it is done,
 /// on the UI thread: the Log Space's id, or why it could not be read.
 pub type Then = Box<dyn FnOnce(Ws, Result<u64, String>)>;
 
@@ -214,7 +214,7 @@ pub fn load_planned(w: Ws, id: u64, opened: bool, plan: Plan) {
     load_planned_at(w, id, opened, None, plan);
 }
 
-/// [`Ws::load_planned`] that shows file `part` alone when it is read (a
+/// [`crate::spaces::open::load_planned`] that shows file `part` alone when it is read (a
 /// file Shown Alone stays so while its format changes, ADR-0029); None
 /// shows the Log Space.
 pub fn load_planned_at(w: Ws, id: u64, opened: bool, part: Option<usize>, plan: Plan) {
@@ -274,7 +274,7 @@ pub fn load_with(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<
     load_with_formats(w, id, space_label, recent_paths, part, again, format, Default::default(), files);
 }
 
-/// [`Ws::load_with`] for a Log Space already kept: `file_formats` are its
+/// [`crate::spaces::open::load_with`] for a Log Space already kept: `file_formats` are its
 /// Source Files' Log Formats (`SpaceEntry::file_formats`, by the file's
 /// place in `files`), which a file Shown Alone, or the only file of the
 /// Log Space, reads with (ADR-0029).
@@ -283,7 +283,7 @@ pub fn load_with_formats(w: Ws, id: Option<u64>, space_label: String, recent_pat
     read(w, id, space_label, recent_paths, part, again, None, format, file_formats, None, files);
 }
 
-/// `quiet`: an agent's read ([`Ws::read_quietly`]): nothing shows, and
+/// `quiet`: an agent's read ([`crate::spaces::open::read_quietly`]): nothing shows, and
 /// it says how it went to `quiet` only.
 #[allow(clippy::too_many_arguments)]
 fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>, part: Option<usize>, again: Option<ToastAction>, guard: Option<Guard>, format: Option<log_core::log_format::FormatChoice>, file_formats: std::collections::BTreeMap<usize, log_core::log_format::FormatChoice>, quiet: Option<Then>, files: impl FnOnce() -> (Vec<PathBuf>, Vec<String>) + Send + 'static) {

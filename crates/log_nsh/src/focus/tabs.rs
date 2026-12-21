@@ -140,7 +140,7 @@ pub struct Fp {
     /// A click in the pane selected the line: the pane does not scroll to it.
     pub(crate) from_pane: Signal<bool>,
     /// The work of the lines counted last (`filter_hl::next_work`; the
-    /// window's View's, `Ws::user_view`), and Find's: an older result never
+    /// window's View's, `crate::view::actions::user_view`), and Find's: an older result never
     /// replaces a newer one.
     pub(crate) seq: Signal<u64>,
     find_seq: Signal<u64>,

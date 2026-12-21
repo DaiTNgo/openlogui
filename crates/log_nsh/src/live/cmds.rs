@@ -175,7 +175,7 @@ pub fn follow_other_in(w: Ws, id: u64) {
     if devices.is_empty() {
         return;
     }
-    w.open_picker();
+    crate::files::picker::actions::open_picker(w);
     // One Device: the picker is on it. Several (or this computer's files
     // with a Device): the picker starts empty, for any Device to be typed.
     w.pk.q.set(match devices.as_slice() {

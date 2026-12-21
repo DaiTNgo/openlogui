@@ -96,7 +96,7 @@ impl Panel {
 }
 
 /// Which View a tab shows ([`TabView`]). The user's tabs all show the user's
-/// View, 0: the window's own signals ([`Ws::user_view`]), each tab's view
+/// View, 0: the window's own signals ([`crate::view::actions::user_view`]), each tab's view
 /// kept in its Log Space while another shows (`ViewState`). An Agent Tab
 /// has a View of its own, numbered from 1 in the window, for the session.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]

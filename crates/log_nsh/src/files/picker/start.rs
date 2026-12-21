@@ -15,7 +15,7 @@ use super::*;
 
 /// One click in Recent: the files open again, the way they were opened.
 pub fn reopen(w: Ws, r: Recent) {
-    w.close_picker();
+    crate::files::picker::actions::close_picker(w);
     match (&r.device, r.verb) {
         (None, Verb::Follow) => {
             crate::live::follow_local(w, r.paths.clone(), None, Some(r.name.clone()), Vec::new());
@@ -71,11 +71,11 @@ pub(crate) fn start_list(w: Ws) -> View {
             .child(head(crate::kit::os_words::this_computer_here().into()))
             .child(view().px_3p5().py_1().child(switch))
             .child(row(Lucide::Terminal, theme().hint(), "Terminal…".into(), "a shell in a new Log Space: what its commands print is the log".into(), String::new()).test_id("pk-terminal").on_press(move || {
-                w.close_picker();
+                crate::files::picker::actions::close_picker(w);
                 crate::live::terminal::make(w);
             }))
             .child(row(Lucide::Globe, theme().hint(), "Follow a browser…".into(), "the console of a web app in Chrome or Edge".into(), String::new()).test_id("pk-follow-browser").on_press(move || crate::live::follow_browser::open_dialog(w)))
-            .child(row(Lucide::Monitor, theme().hint(), crate::kit::os_words::browse_label_here(), "the system's open dialog".into(), String::new()).test_id("pk-browse").on_press(move || w.browse_mac()))
+            .child(row(Lucide::Monitor, theme().hint(), crate::kit::os_words::browse_label_here(), "the system's open dialog".into(), String::new()).test_id("pk-browse").on_press(move || crate::files::picker::actions::browse_mac(w)))
     };
     let rec = recent.get();
     if !rec.is_empty() {

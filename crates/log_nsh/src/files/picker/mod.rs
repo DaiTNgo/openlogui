@@ -9,7 +9,7 @@ use crate::ws::*;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 
-mod actions;
+pub(crate) mod actions;
 mod back;
 mod dialog;
 mod into;
@@ -33,7 +33,7 @@ pub use state::*;
 pub fn picker_overlay(w: Ws) -> impl IntoElement {
     let o = w.pk.opt;
     let pk_open = w.pk.open;
-    let close_picker = move || w.close_picker();
+    let close_picker = move || crate::files::picker::actions::close_picker(w);
     when(move || pk_open.get(), move || {
         // ⌘. shows or hides Options, in the field too.
         let always = KeyOptions { when: When::Always, ..KeyOptions::default() };

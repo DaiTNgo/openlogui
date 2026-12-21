@@ -301,7 +301,7 @@ pub fn go(w: Ws) {
         if o.rot.get_untracked() {
             all.extend(rotated_of(w, &files));
         }
-        w.close_picker();
+        crate::files::picker::actions::close_picker(w);
         crate::devices::open_files(w, &device, all, false);
         w.say(format!("Copying {} of {device} into a new Static Log Space…", names_of(&what).join(", ")));
         crate::files::picker::keep_recent(w, Recent { name: device.clone(), paths: files.into_iter().map(Into::into).collect(), device: Some(device), verb: Verb::Copy, glob: typed, at: crate::files::paths::now() });
@@ -310,7 +310,7 @@ pub fn go(w: Ws) {
     let into = w.live.pk.into.get();
     let name = o.live_name.get_untracked().map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
     let start = o.since.get_untracked().start(&o.at.get_untracked());
-    w.close_picker();
+    crate::files::picker::actions::close_picker(w);
     if !files.is_empty() {
         crate::files::picker::keep_recent(w, Recent { name: name.clone().unwrap_or_else(|| device.clone()), paths: files.into_iter().map(Into::into).collect(), device: Some(device.clone()), verb: Verb::Follow, glob: typed.clone(), at: crate::files::paths::now() });
     }
@@ -598,7 +598,7 @@ fn connecting(w: Ws, name: &str) -> Option<View> {
                     .gap_2()
                     .child(crate::devices::tab::button("Try again", "pk-connect-again", true, move || crate::devices::connect_quiet(w, &again)))
                     .child(crate::devices::tab::button("Device Settings", "pk-connect-settings", false, move || {
-                        w.close_picker();
+                        crate::files::picker::actions::close_picker(w);
                         crate::devices::open_settings(w, &settings);
                     })),
             ),

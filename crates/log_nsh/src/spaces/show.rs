@@ -154,7 +154,7 @@ pub fn shown_tab(w: Ws) -> Option<usize> {
     untracked(|| shown_tab_tracked(w))
 }
 
-/// [`Ws::shown_tab`], tracked: a view using it is drawn again when it
+/// [`crate::spaces::show::shown_tab`], tracked: a view using it is drawn again when it
 /// changes. An Agent Tab shows by its View (its Log Space read or not yet).
 pub fn shown_tab_tracked(w: Ws) -> Option<usize> {
     let view = w.shown.get();

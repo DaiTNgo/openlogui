@@ -5,7 +5,7 @@
 //! paste of rules, and what a Log Space does when its format changes or a
 //! Template is deleted. The pure logic is `hl_template`; the library of
 //! Templates is `hl_template_store`; the list in force of the tab shown is
-//! `Ws::highlights_of` (see `agent_group`) and `FilterHl::change_hl`.
+//! `crate::view::agent_groups::highlights_of` (see `agent_group`) and `FilterHl::change_hl`.
 
 use nsh_icon_lucide::Lucide;
 use crate::kit::colors;

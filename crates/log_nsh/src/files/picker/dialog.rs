@@ -168,7 +168,7 @@ fn path_field(w: Ws) -> impl IntoElement {
             if is_quick(w, q) {
                 quick_go(w, q);
             } else if !o.quick.get_untracked() {
-                w.pk_go()
+                crate::files::picker::actions::pk_go(w)
             }
         })
         .auto_focus(true)
@@ -189,7 +189,7 @@ fn picker_list(w: Ws) -> impl IntoElement {
             return quick_list(w, &q);
         }
         // A Device: its folders over SFTP (`live::picker`).
-        if !w.pk_local() {
+        if !crate::files::picker::actions::pk_local(w) {
             return view().py_1().child(crate::live::picker::body(w));
         }
         local_list(w)
@@ -235,7 +235,7 @@ fn picker_foot(w: Ws) -> impl IntoElement {
             if o.quick.get() { quick_foot(w) } else { foot(sentence(Vec::new()), Vec::new()) }
         } else if o.quick.get() || is_quick(w, &q) {
             quick_foot(w)
-        } else if w.pk_local() {
+        } else if crate::files::picker::actions::pk_local(w) {
             local_foot(w, now, can)
         } else {
             crate::live::picker::footer(w)

@@ -15,6 +15,21 @@
 #                      diagnostics <-> settings (set_value, perf monitor); formats -> diagnostics (activity);
 #                      compare, devices, view -> palette (close, available)
 #   surface (22):     devices, settings -> mcp (gate, status); view -> settings (set_value); settings -> palette
-cycle: bottom,commands,compare,devices,diagnostics,files,filter,focus,formats,highlight,inspector,live,marks,mcp,otel,palette,search,settings,spaces,terminal,view  # 13, 17, 18, 20, 22: broken edge by edge
+cycle: bottom,command,commands,compare,devices,diagnostics,files,filter,focus,formats,highlight,inspector,live,marks,mcp,otel,palette,search,settings,shell,spaces,terminal,view,ws  # 13, 17, 18, 20, 22: broken edge by edge
 
 # feature_graph.py, R1: lower layers import upwards (none known: kit/, ws/ and command/ import no feature)
+
+# Calls that `impl Ws` methods hid, now `use`s of free fns (ticket 22): features call shell (open_entry, show_page, close_page, put_back, ...),
+# ws/toast.rs calls spaces, command/ctx.rs calls view.
+# made visible by impl Ws -> fns; tickets 13/17/18/20
+layer: commands->shell  # made visible by impl Ws -> fns; tickets 13/17/18/20
+layer: compare->shell  # made visible by impl Ws -> fns; tickets 13/17/18/20
+layer: devices->shell  # made visible by impl Ws -> fns; tickets 13/17/18/20
+layer: formats->shell  # made visible by impl Ws -> fns; tickets 13/17/18/20
+layer: live->shell  # made visible by impl Ws -> fns; tickets 13/17/18/20
+layer: mcp->shell  # made visible by impl Ws -> fns; tickets 13/17/18/20
+layer: palette->shell  # made visible by impl Ws -> fns; tickets 13/17/18/20
+layer: spaces->shell  # made visible by impl Ws -> fns; tickets 13/17/18/20
+layer: view->shell  # made visible by impl Ws -> fns; tickets 13/17/18/20
+layer: command/ctx.rs->view  # made visible by impl Ws -> fns; tickets 13/17/18/20
+layer: ws/toast.rs->spaces  # made visible by impl Ws -> fns; tickets 13/17/18/20

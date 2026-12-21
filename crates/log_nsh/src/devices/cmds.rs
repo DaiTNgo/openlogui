@@ -251,7 +251,7 @@ fn quick_connect(cx: &Ctx) -> Result<Value, String> {
 /// Follow Android logcat…: the Open picker, at its "Android devices".
 fn follow_logcat(cx: &Ctx) -> Result<Value, String> {
     let w = cx.window()?;
-    w.open_picker();
+    crate::files::picker::actions::open_picker(w);
     Ok(Value::Null)
 }
 
