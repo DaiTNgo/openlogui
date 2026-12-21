@@ -154,6 +154,10 @@ pub fn device_change_allowed(old: Option<&Device>, new: &Device) -> Result<(), S
     if new.command.as_ref() != old_command || new.proxy.as_ref() != old_proxy {
         return Err(format!("Route of \"{}\": {USER_ONLY}", new.name));
     }
+    // Port Forwards are the user's: a rule opens a port on this computer or on the Device.
+    if new.forwards != old.map_or(&[][..], |o| o.forwards.as_slice()) {
+        return Err(format!("Port Forwards of \"{}\": {USER_ONLY}", new.name));
+    }
     Ok(())
 }
 
@@ -256,5 +260,26 @@ mod tests {
         assert!(device_change_allowed(Some(&off), &routed).unwrap_err().contains("Route"));
         assert!(device_change_allowed(None, &routed).is_err());
         assert_eq!(device_change_allowed(Some(&routed), &routed), Ok(()));
+    }
+
+    #[test]
+    fn agents_never_add_delete_or_change_a_port_forward() {
+        use log_core::remote::server::{Forward, ForwardKind};
+        let plain = dev("prod-2", false);
+        let mut f = Forward::new(ForwardKind::Local);
+        f.id = "r1".into();
+        f.bind_port = 8080;
+        let mut with = plain.clone();
+        with.forwards.push(f);
+        // Add, delete, and change a rule are all refused; saving a Device that keeps its rules is not.
+        assert!(device_change_allowed(Some(&plain), &with).unwrap_err().contains("Port Forwards"));
+        assert!(device_change_allowed(Some(&with), &plain).unwrap_err().contains("only the user"));
+        assert!(device_change_allowed(None, &with).is_err());
+        let mut changed = with.clone();
+        changed.forwards[0].bind_port = 9090;
+        assert!(device_change_allowed(Some(&with), &changed).is_err());
+        let mut renamed = with.clone();
+        renamed.host = "10.0.0.2".into();
+        assert_eq!(device_change_allowed(Some(&with), &renamed), Ok(()));
     }
 }

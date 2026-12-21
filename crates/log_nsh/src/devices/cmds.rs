@@ -80,6 +80,11 @@ const FOLLOW_HERE_ARGS: &[Arg] = &[
     Arg::optional("pattern", ArgKind::Text, "The URL Pattern the tabs must match (left out: the address's host and port, every path: localhost:3000/*)."),
     Arg::optional("space", ArgKind::Int, "The id of a Live Log Space to add it to instead of a new one."),
 ];
+const CONFIRM: Arg = Arg::required("confirm", ArgKind::Bool, "Must be true: it changes the Device's files for good (the user confirms it in the app). The status bar says which agent did it.");
+const RENAME_ARGS: &[Arg] = &[DEVICE, Arg::required("path", ArgKind::Text, "The file or folder, its full path on the Device."), Arg::required("new_name", ArgKind::Text, "Its new name (a name, not a path)."), CONFIRM];
+const MAKE_ARGS: &[Arg] = &[DEVICE, Arg::required("path", ArgKind::Text, "The full path of the new one on the Device (its folder must exist, its name must be free)."), CONFIRM];
+const DELETE_FILES_ARGS: &[Arg] = &[DEVICE, Arg::required("paths", ArgKind::Paths, "Files and folders of the Device, full paths (a folder goes with all it holds)."), CONFIRM];
+const BUG_REPORT_ARGS: &[Arg] = &[Arg::optional("device", ArgKind::Text, "The ADB Device (left out: the Device of the tab shown, else of the Live Log Space shown).")];
 const QUICK_ARGS: &[Arg] = &[Arg::required("address", ArgKind::Text, "user@host[:port][:/path], or a Device's name: saved as a Device (not connected).")];
 
 /// The Devices' Commands (Quick Connect is the Workspace's).
@@ -100,12 +105,17 @@ pub fn commands() -> Vec<Command> {
         // A Device Browser: start its browser, and read the console of its tabs. Neither runs script in a page.
         on_device("devices.open_browser", "Open a browser", DEVICE_ARGS, open_browser),
         on_device("devices.follow_browser", "Follow browser tabs", FOLLOW_BROWSER_ARGS, follow_browser),
-        // The Device of the tab shown, or of the Live Log Space shown (ADB). Not an agent tool in this change.
-        d("devices.take_bug_report", "Take bug report", take_bug_report),
+        // The Device of the tab shown, or of the Live Log Space shown (ADB), or `device`. It only reads the Device and saves a file.
+        Command { args: BUG_REPORT_ARGS, needs: Level::Devices, device_arg: Some("device"), ..d("devices.take_bug_report", "Take bug report", take_bug_report) },
         // With `device`: follows its Logcat; without, the Open picker, whose "Android devices" lists what adb sees.
         Command { asks: true, args: LOGCAT_ARGS, needs: Level::Devices, device_arg: Some("device"), ..d("devices.follow_logcat", "Follow Android logcat…", follow_logcat) },
         // The read side of the picker's Device part, and what its Follow and Copy do.
         on_device("devices.list_dir", "List a folder", LIST_DIR_ARGS, list_dir_cmd),
+        // Device Files changes: an agent says `confirm: true` where the user confirms in the app.
+        on_device("devices.delete_files", "Delete files of a Device", DELETE_FILES_ARGS, super::agent_files::delete_files),
+        on_device("devices.rename", "Rename a file of a Device", RENAME_ARGS, super::agent_files::rename),
+        on_device("devices.mkdir", "New folder on a Device", MAKE_ARGS, super::agent_files::mkdir),
+        on_device("devices.new_file", "New file on a Device", MAKE_ARGS, super::agent_files::new_file),
         on_device("workspace.open_remote", "Open files of a Device", OPEN_REMOTE_ARGS, open_remote),
         // "Follow a browser…" of This Computer: its own Device Browser is used (the user adds it once).
         Command { asks: true, args: FOLLOW_HERE_ARGS, needs: Level::Devices, ..d("workspace.follow_browser", "Follow a browser…", follow_browser_here) },
@@ -121,27 +131,36 @@ fn take_bug_report(cx: &Ctx) -> Result<Value, String> {
         Some(_) => None,
         None => crate::live::shown(w).and_then(|(id, _, _)| crate::live::devices_of(w, id).into_iter().find(|n| super::bugreport::offered(w, n))),
     };
+    // `device` names it; an agent's call is gated on it (Allow devices, its box).
+    let name = cx.text("device").map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).or(name);
+    if let Some(n) = &name {
+        let d = cx.w.dev.get(n).ok_or_else(|| format!("there is no Device \"{n}\""))?;
+        allowed(cx, &d)?;
+    }
     let name = name.filter(|n| super::bugreport::offered(w, n)).ok_or("Take bug report needs a connected Android Device: open its tab, or a Log Space that follows it")?;
     super::bugreport::take(w, &name);
+    if cx.actor.is_some() {
+        cx.shared_note(format!("Taking a bug report of {name}"));
+    }
     Ok(json!({ "device": name }))
 }
 
 /// The saved Device `device` names.
-fn device_of(cx: &Ctx) -> Result<Device, String> {
+pub(super) fn device_of(cx: &Ctx) -> Result<Device, String> {
     let name = cx.text("device").map(str::trim).ok_or("missing `device`")?;
     cx.w.dev.get(name).ok_or_else(|| format!("there is no Device \"{name}\""))
 }
 
 /// Run by an agent: the same check as the MCP layer's (Allow devices, the
 /// Device's box), so no way round it reaches the Device.
-fn allowed(cx: &Ctx, d: &Device) -> Result<(), String> {
+pub(super) fn allowed(cx: &Ctx, d: &Device) -> Result<(), String> {
     if cx.actor.is_some() {
         crate::mcp::gate(cx.w, Level::Devices, Some(d.name.as_str()))?;
     }
     Ok(())
 }
 
-fn text_of(cx: &Ctx, name: &str) -> Option<String> {
+pub(super) fn text_of(cx: &Ctx, name: &str) -> Option<String> {
     cx.text(name).map(|t| t.trim().to_string())
 }
 
@@ -325,7 +344,7 @@ fn live_space_arg(cx: &Ctx, name: &str) -> Result<Option<u64>, String> {
 
 /// `Err` unless `d` is connected (a Device the app cannot connect has no
 /// connection to wait for).
-fn connected(cx: &Ctx, d: &Device) -> Result<(), String> {
+pub(super) fn connected(cx: &Ctx, d: &Device) -> Result<(), String> {
     if cx.w.dev.rt_of(&d.name).conn != Conn::On {
         return Err(format!("{} is not connected: run devices.connect first", d.name));
     }

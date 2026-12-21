@@ -369,10 +369,29 @@ fn devices(w: Ws) -> Value {
                         .unwrap_or_default();
                     out["tabs"] = Value::Array(tabs);
                 }
+                // Port Forward rules and what each is doing (read only: switching them is the user's).
+                if !d.forwards.is_empty() {
+                    out["forwards"] = Value::Array(d.forwards.iter().map(|f| forward_json(f, r)).collect());
+                }
                 out
             })
             .collect(),
     )
+}
+
+/// A Port Forward rule as an agent reads it: what it listens on and goes to, and whether it is on.
+fn forward_json(f: &log_core::remote::server::Forward, r: Option<&crate::devices::Rt>) -> Value {
+    use log_core::remote::RuleState;
+    let state = r.and_then(|r| r.rules.iter().find(|(id, _)| *id == f.id).map(|(_, s)| s));
+    let (words, why) = match state {
+        Some(RuleState::On) => ("on", None),
+        Some(RuleState::Reconnecting) => ("reconnecting", None),
+        Some(RuleState::WaitingForSignIn) => ("waiting for sign-in", None),
+        Some(RuleState::Failed(why)) => ("failed", Some(why.clone())),
+        None if r.is_some_and(|r| r.rules_pending.contains(&f.id)) => ("connecting", None),
+        None => ("off", r.and_then(|r| r.rules_error.get(&f.id).cloned())),
+    };
+    json!({ "id": f.id, "type": f.kind.label(), "label": f.label, "bind_addr": f.bind_addr, "bind_port": f.bind_port, "dest_host": f.dest_host, "dest_port": f.dest_port, "state": words, "why": why })
 }
 
 /// The Open picker's Recent list, newest first: what `workspace.open_recent` takes by `index`.

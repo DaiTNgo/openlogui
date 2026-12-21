@@ -48,6 +48,7 @@ use tokio::sync::{mpsc, oneshot};
 
 mod state;
 mod conn;
+mod agent_files;
 mod dir_listing;
 mod nav;
 mod transfers;

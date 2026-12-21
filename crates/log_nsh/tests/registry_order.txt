@@ -91,9 +91,13 @@ devices.disconnect|Devices|Disconnect||None|false|false|false|View|1
 devices.transfer|Devices|Transfer||None|false|false|false|View|4
 devices.open_browser|Devices|Open a browser||None|false|false|false|View|1
 devices.follow_browser|Devices|Follow browser tabs||None|false|false|false|View|4
-devices.take_bug_report|Devices|Take bug report||None|false|false|true|View|0
+devices.take_bug_report|Devices|Take bug report||None|false|false|true|View|1
 devices.follow_logcat|Devices|Follow Android logcat…||None|false|true|true|View|4
 devices.list_dir|Devices|List a folder||None|false|false|false|View|2
+devices.delete_files|Devices|Delete files of a Device||None|false|false|false|View|3
+devices.rename|Devices|Rename a file of a Device||None|false|false|false|View|4
+devices.mkdir|Devices|New folder on a Device||None|false|false|false|View|3
+devices.new_file|Devices|New file on a Device||None|false|false|false|View|3
 workspace.open_remote|Devices|Open files of a Device||None|false|false|false|View|8
 workspace.follow_browser|Devices|Follow a browser…||None|false|true|true|View|3
 workspace.toggle_performance_monitor|Workspace|Toggle Performance Monitor||None|false|false|true|View|0
