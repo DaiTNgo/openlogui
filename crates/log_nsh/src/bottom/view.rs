@@ -99,7 +99,7 @@ fn body(w: Ws, k: FpTab) -> View {
         FpTab::Patterns => crate::focus::patterns::body(w),
         FpTab::Terminal => crate::terminal::body(w),
         FpTab::Inspector => crate::inspector::body(w),
-        FpTab::Otel => crate::otel::traces::body(w),
+        FpTab::Otel => crate::otel::traces::body(w, |w| in_sight(w, FpTab::Otel)),
     }
 }
 

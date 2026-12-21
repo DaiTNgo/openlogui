@@ -133,7 +133,8 @@ fn progress_none() -> crate::otel::Progress {
 }
 
 /// The Traces tab of the OpenTelemetry group.
-pub fn body(w: Ws) -> View {
+/// `in_sight` says whether the group is in sight now (the Bottom View's, which sits above this feature, passes it in).
+pub fn body(w: Ws, in_sight: fn(Ws) -> bool) -> View {
     // A new model only for another Log Space or another lineage of it.
     // Install, Reload or Remove of a plugin (Settings › Plugins) lets the model of a
     // Log Space reading with it go: the tick makes the new one here.
@@ -234,7 +235,7 @@ pub fn body(w: Ws) -> View {
             nudge(tab);
         });
     });
-    poll(w, tab);
+    poll(w, tab, in_sight);
     link_from_main_view(w, tab);
     let keys = keys(w, tab);
     view()
@@ -408,7 +409,7 @@ fn guide(tab: Tab) -> impl IntoElement {
 
 /// Looks at the model while the tab is in sight: its version and progress
 /// change only when it read more lines, and only then is the tab drawn again.
-fn poll(w: Ws, tab: Tab) {
+fn poll(w: Ws, tab: Tab, in_sight: fn(Ws) -> bool) {
     thread_local! {
         static EPOCH: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     }
@@ -416,7 +417,7 @@ fn poll(w: Ws, tab: Tab) {
         g.set(g.get() + 1);
         g.get()
     });
-    fn tick(w: Ws, tab: Tab, epoch: u64) {
+    fn tick(w: Ws, tab: Tab, epoch: u64, in_sight: fn(Ws) -> bool) {
         if EPOCH.with(|g| g.get()) != epoch {
             return;
         }
@@ -436,23 +437,23 @@ fn poll(w: Ws, tab: Tab) {
             }
         }
         set_timeout(POLL, move || {
-            if crate::bottom::in_sight(w, crate::bottom::FpTab::Otel) || tab.seen.get_untracked().1.phase != crate::otel::Phase::Ready {
-                tick(w, tab, epoch)
+            if in_sight(w) || tab.seen.get_untracked().1.phase != crate::otel::Phase::Ready {
+                tick(w, tab, epoch, in_sight)
             } else {
                 // Out of sight and up to date: looked at again when it shows.
-                retick_when_shown(w, tab, epoch);
+                retick_when_shown(w, tab, epoch, in_sight);
             }
         });
     }
-    fn retick_when_shown(w: Ws, tab: Tab, epoch: u64) {
+    fn retick_when_shown(w: Ws, tab: Tab, epoch: u64, in_sight: fn(Ws) -> bool) {
         set_timeout(POLL * 4, move || {
             if EPOCH.with(|g| g.get()) != epoch {
                 return;
             }
-            if crate::bottom::in_sight(w, crate::bottom::FpTab::Otel) { tick(w, tab, epoch) } else { retick_when_shown(w, tab, epoch) }
+            if in_sight(w) { tick(w, tab, epoch, in_sight) } else { retick_when_shown(w, tab, epoch, in_sight) }
         });
     }
-    tick(w, tab, epoch);
+    tick(w, tab, epoch, in_sight);
 }
 
 /// How often, and how many times, the tab looks for the snapshot that
