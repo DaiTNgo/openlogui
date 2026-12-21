@@ -263,14 +263,26 @@ pub fn remove_rule(cx: &Ctx, id: u64) -> Result<(), String> {
 // ----- Agent Tabs opened and closed ------------------------------------------
 
 /// An Agent Tab leaves `Ws::tabs` (its tab closed, or the file it showed was taken out of its
-/// Log Space: `spaces::actions::file_removed`): its View is let go. Called once at the window's start.
+/// Log Space: `spaces::actions::file_removed`): its View is let go, and when it was the one that
+/// showed, the tab now at its place shows (or the one before; none: no Log Space). Called once at
+/// the window's start.
 pub fn watch_tabs(w: Ws) {
+    let before: std::rc::Rc<std::cell::RefCell<Vec<TabRef>>> = Default::default();
     effect(move || {
         let tabs = w.tabs.get();
         untracked(|| {
+            let was = before.replace(tabs.clone());
+            let shown = w.shown.get_untracked();
             let gone: Vec<ViewId> = w.views.with_untracked(|vs| vs.iter().map(|v| v.id).filter(|id| !tabs.iter().any(|t| !t.is_user() && t.view == *id)).collect());
+            let shown_gone = gone.contains(&shown);
             for id in gone {
                 crate::view::actions::drop_view(w, id);
+            }
+            if let Some(i) = was.iter().position(|t| !t.is_user() && t.view == shown).filter(|_| shown_gone) {
+                match tabs.len() {
+                    0 => crate::spaces::show::activate(w, None),
+                    n => crate::view::tabs::activate_tab(w, i.min(n - 1)),
+                }
             }
         });
     });
