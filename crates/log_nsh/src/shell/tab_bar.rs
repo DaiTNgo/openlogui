@@ -183,7 +183,7 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
                 .flex_none()
                 .on_press(move |_: &()| {
                     crate::spaces::agent_groups::follow_off(w);
-                    crate::shell::page::show_page(w, show.clone())
+                    crate::ws::show_page(w, show.clone())
                 })
                 .child(
                     tab.child(ui(name).max_w(px(TAB_NAME_MAX_W)).truncate().text_color(if on { theme().foreground } else { theme().muted_foreground }))

@@ -35,4 +35,18 @@ pub use state::*;
 /// The picker's effects: called once, by the root component.
 pub fn install(w: Ws) {
     picker::install(w);
+    // A Compare tab shows (also one put back from the last run): it reads its Log Spaces now.
+    effect(move || {
+        if let Some(Page::Compare(id)) = w.page.get() {
+            untracked(|| shown(w, id));
+        }
+    });
+    // A Compare tab closed (its x, or its Log Space removed): its spec and result go.
+    let open = std::cell::RefCell::new(w.pages.get_untracked());
+    effect(move || {
+        let now = w.pages.get();
+        let gone: Vec<u64> = open.borrow().iter().filter(|p| !now.contains(p)).filter_map(|p| if let Page::Compare(id) = p { Some(*id) } else { None }).collect();
+        *open.borrow_mut() = now;
+        untracked(|| gone.into_iter().for_each(|id| closed(w, id)));
+    });
 }

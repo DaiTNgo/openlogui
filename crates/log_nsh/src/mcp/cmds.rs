@@ -648,7 +648,7 @@ mod tests {
         assert!(err.contains("no command") && err.contains("nope.nothing"), "{err}");
 
         // On the Settings tab, a log-only command is not runnable, and refused.
-        read(&mut app, |w| crate::shell::page::show_page(w, Page::Settings));
+        read(&mut app, |w| crate::ws::show_page(w, Page::Settings));
         settle(&mut app, 200);
         let next = entry(&mut app, "navigate.next_error");
         assert_eq!(next["runnable"], false);

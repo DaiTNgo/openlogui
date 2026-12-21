@@ -31,7 +31,7 @@ pub fn label(w: Ws, id: u64) -> String {
 pub fn open(w: Ws, spec: CompareSpec) {
     let id = spec.id;
     w.cmp.specs.update(|v| v.push(spec));
-    crate::shell::page::show_page(w, Page::Compare(id));
+    crate::ws::show_page(w, Page::Compare(id));
 }
 
 /// The page of Compare tab `id` shows: a tab put back from the last run or

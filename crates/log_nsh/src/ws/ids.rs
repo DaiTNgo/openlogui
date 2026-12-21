@@ -3,6 +3,8 @@
 use nsh_icon_lucide::Lucide;
 use nsh_core::prelude::*;
 
+use super::Ws;
+
 /// Which panel the left dock shows (the three icons at the left of the status bar).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum LeftPanel {
@@ -43,6 +45,29 @@ impl Page {
             Page::Command(n) => format!("page-command-{n}"),
             Page::Compare(id) => format!("page-compare-{id}"),
         }
+    }
+}
+
+/// Opens `p` in its own tab (or shows its tab, if it is open). Only the open Pages and the
+/// shown Page change; what a Page does when it shows is its feature's Effect on `w.page`.
+pub fn show_page(w: Ws, p: Page) {
+    let mut v = w.pages.get();
+    if !v.contains(&p) {
+        v.push(p.clone());
+        w.pages.set(v);
+    }
+    w.page.set(Some(p));
+}
+
+/// Closes the tab of `p`; if it showed, the Log Space shows again. What a Page lets go of
+/// when it closes is its feature's Effect on `w.pages`. The user's close asks first
+/// (`shell::page::close_page`).
+pub fn close_page(w: Ws, p: &Page) {
+    let mut v = w.pages.get();
+    v.retain(|x| x != p);
+    w.pages.set(v);
+    if w.page.with(|s| s.as_ref() == Some(p)) {
+        w.page.set(None);
     }
 }
 

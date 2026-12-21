@@ -14,7 +14,7 @@ pub fn open_settings(w: Ws, name: &str) {
         return;
     }
     w.dev.update(name, |rt| rt.view = View::Settings);
-    crate::shell::page::show_page(w, Page::Device(name.to_string()));
+    crate::ws::show_page(w, Page::Device(name.to_string()));
 }
 
 /// A double click on a Device in the dock (and Quick Connect): its tab, on
@@ -22,7 +22,7 @@ pub fn open_settings(w: Ws, name: &str) {
 pub fn open(w: Ws, name: &str) {
     let Some(d) = w.dev.get(name) else { return };
     w.dev.update(name, |rt| rt.view = View::Shell);
-    crate::shell::page::show_page(w, Page::Device(name.to_string()));
+    crate::ws::show_page(w, Page::Device(name.to_string()));
     match w.dev.rt_of(name).conn {
         Conn::Off | Conn::Lost if d.supported() => connect(w, name),
         // Connected for a Terminal Command (no Shell then): its Files and Shell now.
@@ -323,6 +323,18 @@ pub(super) fn disconnect_connection(w: Ws, name: &str) {
         });
     }
     release(w, name);
+}
+
+/// A Device's tab closes (its x, a removal, a rename): that is its disconnect (`tab_closed`).
+/// Called once at the window's start.
+pub fn watch_tabs(w: Ws) {
+    let open = std::cell::RefCell::new(w.pages.get_untracked());
+    effect(move || {
+        let now = w.pages.get();
+        let gone: Vec<String> = open.borrow().iter().filter(|p| !now.contains(p)).filter_map(|p| if let Page::Device(n) = p { Some(n.clone()) } else { None }).collect();
+        *open.borrow_mut() = now;
+        untracked(|| gone.iter().for_each(|n| tab_closed(w, n)));
+    });
 }
 
 /// The Device's tab was closed: that is its disconnect. The Shell, Files,

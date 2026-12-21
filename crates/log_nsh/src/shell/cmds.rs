@@ -18,10 +18,10 @@ pub fn workspace() -> Vec<Command> {
     vec![
         // Opens files as a new Log Space (`paths`); without, the Open picker.
         Command { keymap: Some(K::NewLogSpace), asks: true, args: OPEN_ARGS, ..Command::view("workspace.open", "Workspace", "Open Files…", open_files) },
-        all("workspace.open_settings", "Workspace", "Settings", Some(K::OpenSettings), None, |w| crate::shell::page::show_page(w, Page::Settings)),
+        all("workspace.open_settings", "Workspace", "Settings", Some(K::OpenSettings), None, |w| crate::ws::show_page(w, Page::Settings)),
         all("workspace.open_keymap", "Workspace", "Keymap", Some(K::OpenKeymap), None, |w| {
             w.palette.jump_to(SettingsJump::Search("Keymap".into()));
-            crate::shell::page::show_page(w, Page::Settings)
+            crate::ws::show_page(w, Page::Settings)
         }),
         Command { keymap: Some(K::CloseTab), log_only: true, ..Command::view("workspace.close_tab", "Workspace", "Close Tab", close_tab) },
         win("workspace.close_other_tabs", "Close Other Tabs", Some(K::CloseOtherTabs), |w| {
