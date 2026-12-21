@@ -130,6 +130,8 @@ pub fn App() -> impl IntoElement {
     search::install(w);
     w.fh.start(w);
     live::install(w);
+    // Log Space dock and menu, the user's tab (mcp-parity 05): Commands for agents.
+    spaces::cmds::register(w);
     // Tests of the MCP tools reach the window through a bridge of their own.
     #[cfg(feature = "testing")]
     mcp::rows::testing::install(w);

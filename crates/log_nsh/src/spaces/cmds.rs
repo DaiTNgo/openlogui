@@ -53,7 +53,41 @@ const FORMAT_ARGS: &[Arg] = &[
     SPACE,
 ];
 
-const RELOAD_ARGS: &[Arg] = &[SPACE];
+const RELOAD_ARGS: &[Arg] = &[
+    Arg::optional("from_device", ArgKind::Bool, "Remote Copies are read again from their Device first (default true; needs Allow devices and the Device's box); false reads only what is on this computer."),
+    SPACE,
+];
+
+const MOVE_ARGS: &[Arg] = &[Arg::required("space", ArgKind::Int, "The Log Space's id."), Arg::required("index", ArgKind::Int, "Its new place in the Log Spaces dock, from 0.")];
+
+const MOVE_FILE_ARGS: &[Arg] = &[Arg::required("file", ArgKind::Int, "The file to move (its place in the Log Space, from 0)."), Arg::required("index", ArgKind::Int, "The place of the file it goes onto (from 0); a Rotation Chain moves whole."), SPACE];
+
+const ROW_ORDER_ARGS: &[Arg] = &[
+    Arg::required("order", ArgKind::OneOf(&["as_received", "by_time", "by_file", "auto"]), "as_received: Live only; auto: Static only."),
+    SPACE,
+];
+
+const NUMBERING_ARGS: &[Arg] = &[Arg::required("higher_is", ArgKind::OneOf(&["older", "newer"]), "Which way the numbers of a Rotation Chain count (app.log.2 older than app.log.1, or newer)."), SPACE];
+
+const SORT_ARGS: &[Arg] = &[Arg::required("by", ArgKind::OneOf(&["added", "name"]), "The order of the files in the Log Space's row."), SPACE];
+
+const LOCATE_ARGS: &[Arg] = &[
+    Arg::required("file", ArgKind::Int, "The missing file (its place in the Log Space, from 0)."),
+    Arg::required("path", ArgKind::Path, "Where the file is now (on this computer)."),
+    SPACE,
+];
+
+const ALONE_ARGS: &[Arg] = &[Arg::required("file", ArgKind::Int, "The file (its place in the Log Space, from 0)."), SPACE];
+
+const SHOW_ARGS: &[Arg] = &[
+    Arg::required("space", ArgKind::Int, "The Log Space's id (get_state lists them)."),
+    Arg::optional("file", ArgKind::Int, "Show this file of it alone (its place, from 0) instead of the whole Log Space."),
+];
+
+const SWITCH_ARGS: &[Arg] = &[
+    Arg::optional("index", ArgKind::Int, "The tab's place in the tab bar, from 0 (an Agent Tab is not the user's)."),
+    Arg::optional("space", ArgKind::Int, "Or: the Log Space's id; its tab that is open shows."),
+];
 
 /// The Log Space group's Commands (Open Files… is the Workspace's, in `palette_ui::builtin`).
 pub fn commands() -> Vec<Command> {
@@ -65,6 +99,24 @@ pub fn commands() -> Vec<Command> {
         Command { args: FORMAT_ARGS, palette: false, ..v("log_space.set_format", "Set Log Format", set_format) },
         Command { args: RELOAD_ARGS, ..v("log_space.reload", "Read Files Again", reload) },
     ]
+}
+
+/// Commands for the Log Spaces dock and menu, and the user's tabs. Added to
+/// the registry once, by `lib.rs`; all take `args` and are left out of the
+/// Command Palette (`palette: false`): they mean nothing without.
+pub fn register(w: crate::ws::Ws) {
+    let v = |id: &'static str, title: &'static str, run: fn(&Ctx) -> Result<Value, String>| Command { log_only: true, palette: false, ..Command::view(id, "Log Space", title, run) };
+    w.palette.add(Command { args: MOVE_ARGS, log_only: false, ..v("log_space.move", "Move Log Space", move_space) });
+    w.palette.add(Command { args: MOVE_FILE_ARGS, ..v("log_space.move_file", "Move File", move_file) });
+    w.palette.add(Command { args: ROW_ORDER_ARGS, ..v("log_space.set_row_order", "Row Order", set_row_order) });
+    w.palette.add(Command { args: NUMBERING_ARGS, ..v("log_space.rotated_numbering", "Rotated Files Numbering", rotated_numbering) });
+    w.palette.add(Command { args: SORT_ARGS, ..v("log_space.sort_files", "Sort Files By", sort_files) });
+    w.palette.add(Command { args: LOCATE_ARGS, ..v("log_space.locate", "Locate File", locate) });
+    w.palette.add(Command { args: ALONE_ARGS, ..v("log_space.open_file_alone", "Open in New Log Space", open_file_alone) });
+    // The user's tab: refused for an Agent Tab as `target` (`mcp::cmds::USER_TAB_ONLY`).
+    let win = |id: &'static str, title: &'static str, args: &'static [Arg], run: fn(&Ctx) -> Result<Value, String>| Command { args, palette: false, ..Command::view(id, "Workspace", title, run) };
+    w.palette.add(win("workspace.show", "Show Log Space", SHOW_ARGS, show));
+    w.palette.add(win("workspace.switch_tab", "Switch Tab", SWITCH_ARGS, switch_tab));
 }
 
 // ----- Open Files… ------------------------------------------------------------
@@ -152,6 +204,12 @@ fn space_of(cx: &Ctx) -> Result<SpaceEntry, String> {
         None => cx.tab_view()?.file.with_untracked(|f| f.as_ref().map(|f| f.id)).ok_or(NO_LOG)?,
     };
     cx.w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).cloned()).ok_or_else(|| format!("there is no Log Space {id}"))
+}
+
+/// The `index` argument as a place below `n`.
+fn place_of(cx: &Ctx, n: usize) -> Result<usize, String> {
+    let i = int_arg(cx, "index").ok_or("missing `index`")?;
+    usize::try_from(i).ok().filter(|&i| i < n).ok_or_else(|| format!("`index` is from 0 to {}", n.saturating_sub(1)))
 }
 
 /// File `file` of `e`, checked: its place.
@@ -255,7 +313,9 @@ fn set_format(cx: &Ctx) -> Result<Value, String> {
 }
 
 /// Read Files Again: a Static Log Space's files are read again as they are
-/// on disk now (a Live one follows them already).
+/// on disk now (a Live one follows them already). Its Remote Copies are read
+/// again from their Device first, as Reload does (`from_device`, default
+/// true): an agent needs Allow devices and each Device's box for that.
 fn reload(cx: &Ctx) -> Result<Value, String> {
     let e = space_of(cx)?;
     if e.kind == SpaceKind::Live {
@@ -264,6 +324,179 @@ fn reload(cx: &Ctx) -> Result<Value, String> {
     if e.loaded.is_none() {
         return Err(format!("{} is not open: opening a tab on it reads it", e.name));
     }
+    let copies: Vec<usize> = if cx.flag("from_device").unwrap_or(true) { (0..e.sources.len()).filter(|&i| crate::devices::remote_copy_of(cx.w, e.id, i).is_some()).collect() } else { Vec::new() };
+    if !copies.is_empty() {
+        if cx.actor.is_some() {
+            for i in &copies {
+                if let Some((device, ..)) = crate::devices::remote_copy_of(cx.w, e.id, *i) {
+                    crate::mcp::gate(cx.w, crate::mcp::Level::Devices, Some(device.as_str()))?;
+                }
+            }
+        }
+        // Its end reads the Log Space again.
+        crate::devices::reload_copies(cx.w, e.id, copies.clone());
+        return Ok(cx.note(format!("Reloading {} Remote Copies of {} from their Device", copies.len(), e.name)));
+    }
     cx.w.load_planned(e.id, false, Rc::new(|e: &SpaceEntry| Some(e.clone())));
     Ok(cx.note(format!("Reading {} again", e.name)))
+}
+
+// ----- the dock and the menu --------------------------------------------------
+
+/// Move Log Space: `space` goes to place `index` of the dock (kept in `spaces.json`).
+fn move_space(cx: &Ctx) -> Result<Value, String> {
+    let id = int_arg(cx, "space").ok_or("missing `space`")? as u64;
+    let n = cx.w.spaces.with_untracked(|v| v.len());
+    if cx.w.name_of(id).is_none() {
+        return Err(format!("there is no Log Space {id}"));
+    }
+    let to = place_of(cx, n)?;
+    crate::shell::left_dock::move_space(cx.w, id, to);
+    Ok(json!({ "space": id, "index": to }))
+}
+
+/// Move File: file `file` takes the place of file `index`, as dragging it
+/// onto that file does; the Log Space is built again with the new order.
+fn move_file(cx: &Ctx) -> Result<Value, String> {
+    let e = space_of(cx)?;
+    let n = e.sources.len();
+    if n < 2 {
+        return Err(format!("{} has one file", e.name));
+    }
+    let file = file_of(&e, int_arg(cx, "file").ok_or("missing `file`")?)?;
+    let over = place_of(cx, n)?;
+    cx.w.move_file(e.id, file, over);
+    Ok(json!({ "space": e.id, "file": file, "index": over }))
+}
+
+/// Row order ▸: the Log Space is built again in that Row Order (a Log Space of several files only, as its menu).
+fn set_row_order(cx: &Ctx) -> Result<Value, String> {
+    use log_core::row_order::RowOrder;
+    let e = space_of(cx)?;
+    if e.sources.len() < 2 {
+        return Err(format!("{} has one file: Row Order is for several", e.name));
+    }
+    let word = cx.text("order").ok_or("missing `order`")?;
+    let order = match word {
+        "as_received" => RowOrder::Received,
+        "by_time" => RowOrder::Time,
+        "by_file" => RowOrder::File,
+        "auto" => RowOrder::Auto,
+        _ => return Err(format!("`order` \"{word}\" is none of as_received, by_time, by_file, auto")),
+    };
+    if !order.allowed(e.kind == SpaceKind::Live) {
+        return Err(format!("{} is {}: it cannot be ordered {word}", e.name, if e.kind == SpaceKind::Live { "Live (not auto)" } else { "Static (not as_received)" }));
+    }
+    if !crate::spaces::row_order::set_row_order(cx.w, e.id, order) {
+        return Err("the rows could not be put in that order".into());
+    }
+    Ok(json!({ "space": e.id, "order": word }))
+}
+
+/// "Rotated files: Higher number is older / newer".
+fn rotated_numbering(cx: &Ctx) -> Result<Value, String> {
+    use log_core::row_order::RotationNumbering;
+    let e = space_of(cx)?;
+    if e.sources.len() < 2 {
+        return Err(format!("{} has one file: a Rotation Chain is several", e.name));
+    }
+    let word = cx.text("higher_is").ok_or("missing `higher_is`")?;
+    let n = match word {
+        "older" => RotationNumbering::HigherIsOlder,
+        "newer" => RotationNumbering::HigherIsNewer,
+        _ => return Err(format!("`higher_is` \"{word}\" is neither older nor newer")),
+    };
+    if !crate::spaces::row_order::set_rotation_numbering(cx.w, e.id, n) {
+        return Err("the rotated files could not be numbered that way".into());
+    }
+    Ok(json!({ "space": e.id, "higher_is": word }))
+}
+
+/// Sort files by ▸ Added or Name.
+fn sort_files(cx: &Ctx) -> Result<Value, String> {
+    use crate::spaces::entry::FileSort;
+    let e = space_of(cx)?;
+    if e.sources.len() < 2 {
+        return Err(format!("{} has one file", e.name));
+    }
+    let word = cx.text("by").ok_or("missing `by`")?;
+    let by = match word {
+        "added" => FileSort::Added,
+        "name" => FileSort::Name,
+        _ => return Err(format!("`by` \"{word}\" is neither added nor name")),
+    };
+    cx.w.sort_files(e.id, by);
+    Ok(json!({ "space": e.id, "by": word }))
+}
+
+/// Locate…: file `file`, not found when the Log Space was read, is read from
+/// `path` from now on (the Log Space is read again; the name stays).
+fn locate(cx: &Ctx) -> Result<Value, String> {
+    let e = space_of(cx)?;
+    let i = file_of(&e, int_arg(cx, "file").ok_or("missing `file`")?)?;
+    let sp = cx.w.loaded_space_untracked(e.id).ok_or_else(|| format!("{} is not open: open a tab on it first", e.name))?;
+    if !sp.space.files.get(i).is_some_and(|f| f.missing) {
+        return Err(format!("file {i} of {} is not missing", e.name));
+    }
+    let path = crate::files::paths::expand(cx.text("path").ok_or("missing `path`")?.trim());
+    if !path.is_file() {
+        return Err(format!("no file at {}", path.display()));
+    }
+    cx.w.locate(e.id, i, path.clone());
+    Ok(json!({ "space": e.id, "file": i, "path": path.display().to_string() }))
+}
+
+/// Open in new Log Space: file `file` of a Log Space of several opens as a
+/// Log Space of its own, keeping the Log Format it reads alone with.
+fn open_file_alone(cx: &Ctx) -> Result<Value, String> {
+    let e = space_of(cx)?;
+    let i = file_of(&e, int_arg(cx, "file").ok_or("missing `file`")?)?;
+    if e.sources.len() < 2 {
+        return Err(format!("{} has one file already", e.name));
+    }
+    let sp = cx.w.loaded_space_untracked(e.id).ok_or_else(|| format!("{} is not open: open a tab on it first", e.name))?;
+    let f = sp.space.files.get(i).filter(|f| !f.missing).ok_or_else(|| format!("file {i} of {} is missing: locate it first", e.name))?;
+    let name = f.name.clone();
+    crate::formats::editor::open_file_in_new_space(cx.w, e.id, i, f.path.clone(), name.clone());
+    Ok(json!({ "space": e.id, "file": i, "name": name }))
+}
+
+// ----- the user's tab ---------------------------------------------------------
+
+/// Show: the Log Space `space` (or its file `file` alone) shows in the
+/// user's tab, as a click on its row in the dock does: its tab, or a new one,
+/// read again first when no tab had it.
+fn show(cx: &Ctx) -> Result<Value, String> {
+    let id = int_arg(cx, "space").ok_or("missing `space`")? as u64;
+    let e = cx.w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).cloned()).ok_or_else(|| format!("there is no Log Space {id}"))?;
+    let part = match int_arg(cx, "file") {
+        Some(i) => Some(file_of(&e, i)?),
+        None => None,
+    };
+    cx.w.follow_off();
+    cx.w.open_entry(id, part);
+    Ok(json!({ "space": id, "name": e.name, "file": part }))
+}
+
+/// Switch tab: tab `index` of the tab bar, or the open tab of Log Space
+/// `space`, shows; only the user's tabs.
+fn switch_tab(cx: &Ctx) -> Result<Value, String> {
+    let w = cx.w;
+    let tabs: Vec<crate::spaces::entry::TabRef> = w.tabs.with_untracked(|v| v.clone());
+    let i = match (int_arg(cx, "index"), int_arg(cx, "space")) {
+        (Some(i), _) => usize::try_from(i).ok().filter(|&i| i < tabs.len()).ok_or_else(|| format!("there are {} tabs: `index` is from 0 to {}", tabs.len(), tabs.len().saturating_sub(1)))?,
+        (None, Some(id)) => tabs.iter().position(|t| t.is_user() && t.space == id as u64 && t.part.is_none()).ok_or_else(|| format!("Log Space {id} has no open tab (workspace.show opens it)"))?,
+        (None, None) => return Err("give `index` or `space`".into()),
+    };
+    if !tabs[i].is_user() {
+        return Err("that is an Agent Tab: only the user's tabs switch here".into());
+    }
+    // As a click on the tab: from a page back to the tab it covered.
+    if w.shown_tab() == Some(i) {
+        w.page.set(None);
+    } else {
+        w.follow_off();
+        w.activate_tab(i);
+    }
+    Ok(json!({ "index": i, "space": tabs[i].space, "file": tabs[i].part }))
 }

@@ -17,6 +17,34 @@ pub fn register(w: Ws) {
     w.palette.add(Command { keymap: Some(K::ToggleFollow), log_only: true, ..Command::window("live.follow", "Live", "Follow newest lines", follow_end) });
     w.palette.add(Command { log_only: true, asks: true, args: FOLLOW_OTHER_ARGS, ..Command::view("live.follow_other", "Live", "Follow other files…", follow_other_cmd) });
     w.palette.add(Command { log_only: true, on: Some(watch::shown_watched), args: WATCH_ARGS, ..Command::view("live.watch", "Live", "Watch", watch_cmd) });
+    w.palette.add(Command { log_only: true, args: RECONNECT_ARGS, ..Command::view("live.reconnect", "Live", "Reconnect", reconnect_cmd) });
+}
+
+/// What Reconnect takes.
+pub(super) const RECONNECT_ARGS: &[crate::palette::args::Arg] =
+    &[crate::palette::args::Arg::optional("space", crate::palette::args::ArgKind::Int, "The Live Log Space's id (left out: the one the target's tab shows).")];
+
+/// Reconnect (the tab's and the sidebar row's menu): every file of the Live
+/// Log Space waiting to reconnect tries at once, shown or not. An agent's
+/// run on a file of a Device needs Allow devices and that Device's box.
+pub(super) fn reconnect_cmd(cx: &Ctx) -> Result<Value, String> {
+    let id = match cx.arg("space").and_then(Value::as_i64) {
+        Some(id) => id as u64,
+        None => space_of(cx)?,
+    };
+    if !cx.w.live.info.with_untracked(|m| m.contains_key(&id)) {
+        return Err(format!("Log Space {id} is not a Live Log Space that is read now"));
+    }
+    if !can_reconnect(cx.w, id) {
+        return Err("no file of this Live Log Space waits to reconnect".into());
+    }
+    if cx.actor.is_some() {
+        for d in devices_of(cx.w, id).iter().filter(|d| d.as_str() != LOCAL_DEVICE) {
+            crate::mcp::gate(cx.w, crate::mcp::Level::Devices, Some(d.as_str()))?;
+        }
+    }
+    retry_space(cx.w, id);
+    Ok(cx.shared_note("Reconnecting".to_string()))
 }
 
 /// What Watch takes (an agent turning it on or off on one of its tabs).
