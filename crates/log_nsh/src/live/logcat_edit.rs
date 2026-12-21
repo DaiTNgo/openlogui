@@ -109,6 +109,37 @@ fn save(w: Ws) {
     });
 }
 
+/// Edit… and Save on the Logcat `ix` of the Live Log Space `id` with the
+/// values given (what is not given stays): the Logcat reads them from now
+/// on. Off the UI thread, as Save is; the status bar says how it ended.
+pub fn replace_with(w: Ws, id: u64, ix: usize, buffers: Option<Vec<String>>, app: Option<String>, advanced: Option<log_core::adb::advanced::LogcatAdvanced>) -> Result<(), String> {
+    let Some((device, what)) = w.live.info.with_untracked(|m| m.get(&id).and_then(|i| i.files.get(ix).map(|f| (f.device.clone(), f.what.clone())))) else { return Err("no such source".into()) };
+    let Follow::Logcat(was) = what else { return Err("that source is not a Logcat".into()) };
+    let buffers = buffers.unwrap_or_else(|| ticked(&was.buffers));
+    let app = app.unwrap_or_else(|| log_core::device::adb::packages_text(&was.packages));
+    let new = spec_of(&buffers, &app, advanced.unwrap_or_else(|| was.advanced.clone()));
+    if new == was {
+        return Ok(());
+    }
+    let pid = new.advanced.pid.map(|p| p.to_string()).unwrap_or_default();
+    if let Some(why) = super::logcat_advanced::blocked_by(&new.advanced, &pid, &new.packages) {
+        return Err(why);
+    }
+    let Some(d) = w.dev.get(&device) else { return Err(format!("No Device called {device}")) };
+    let window = super::limits(w).window;
+    let ed = Editing { id, ix, device, was };
+    w.root.run(|| {
+        spawn(async move {
+            let spec = new.clone();
+            let r = blocking(move || log_core::device::remote().logcat_replace(&d, &spec, window)).await.unwrap_or_else(|e| Err(e.to_string()));
+            if let Err(why) = r.and_then(|cmd| apply(w, &ed, new, cmd)) {
+                w.say(format!("Could not change the Logcat: {why}"));
+            }
+        })
+    });
+    Ok(())
+}
+
 /// The Logcat of `ed` is told `cmd` (a Replace: it reads `new` from now
 /// on; the lines read stay, a Break before the new ones); its name and
 /// saved source follow.

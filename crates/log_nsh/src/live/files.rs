@@ -128,14 +128,25 @@ pub fn cancel_load(w: Ws) {
 }
 
 pub fn back_to_window(w: Ws) {
+    if let Some((id, _, _)) = shown(w) {
+        back_to_window_space(w, id);
+    }
+}
+
+/// Back to Live Window on the Live Log Space `id`, shown or not. `false`
+/// when it is not a Live Log Space.
+pub fn back_to_window_space(w: Ws, id: u64) -> bool {
     let window = limits(w).window;
     let devs = w.dev;
     let follow = move |f: &LiveFile| devs.get(&f.device).and_then(|d| {
         device::remote().follow(&d, &f.what, window).inspect_err(|e| log::warn!("follow live file failed: {} (Device {}): {e}", f.name, f.device)).ok()
     });
-    if on_shown(w, |ls| ls.back_to_window(follow)) {
-        w.say(format!("Back to the Live Window: the newest {} lines are kept", held::grouped(window)));
+    if with_space(id, |ls| ls.back_to_window(follow)).is_none() {
+        return false;
     }
+    tick_space(w, id, true);
+    w.say(format!("Back to the Live Window: the newest {} lines are kept", held::grouped(window)));
+    true
 }
 
 /// Retry now on the Break: the Live Log Space shown reconnects at once.
@@ -176,9 +187,14 @@ pub fn download(w: Ws, device: String, path: String) {
 /// Log Space `id` printed, held now, to a file.
 /// Read and written off the UI thread (`marks::write_off_ui`).
 pub fn save_output(w: Ws, id: u64, file: usize) {
+    save_output_to(w, id, file, None);
+}
+
+/// [`save_output`] to `to` (None: the downloads folder, as the menu does).
+pub fn save_output_to(w: Ws, id: u64, file: usize, to: Option<std::path::PathBuf>) {
     let Some((name, write)) = read_space(id, |ls| ls.files.get(file).map(|f| (f.name.clone(), f.write_later()))).flatten() else { return };
-    let dir = crate::files::paths::downloads_dir();
-    let to = dir.join(format!("{name}.log"));
+    let to = to.unwrap_or_else(|| crate::files::paths::downloads_dir().join(format!("{name}.log")));
+    let dir = to.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
     w.root.run(|| {
         spawn(async move {
             let path = to.clone();

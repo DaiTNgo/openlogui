@@ -107,7 +107,7 @@ use format_clock::keep_source_formats;
 use format_clock::adopt_upgraded_formats;
 pub(crate) use order::{kept_row_order, kept_file_order, switch_row_order, rebuild_now};
 use order::{keep_clock};
-pub use files::{reading_format_id, file_format_changed, remove_file, clear, put_cleared_back, load_more, cancel_load, back_to_window, retry, retry_space, download, save_output};
+pub use files::{reading_format_id, file_format_changed, remove_file, clear, put_cleared_back, load_more, cancel_load, back_to_window, back_to_window_space, retry, retry_space, download, save_output, save_output_to};
 pub use install::{viewed, follow_end, install, install_sign_in_owner, mark, lines_since, rows_held};
 #[cfg(test)]
 use install::reading;
