@@ -1,0 +1,269 @@
+//! Reading the rows of a Space: place, time, level and text of a row.
+
+use super::*;
+
+impl Space {
+    pub fn len(&self) -> usize {
+        self.view.len()
+    }
+
+    /// The level of row `row`: 0 other, 1 warn, 2 error.
+    pub fn level_at(&self, row: usize) -> u8 {
+        self.levels.at(row)
+    }
+
+    /// (errors, warns) of the rows before row `n`.
+    pub fn level_prefix(&self, n: usize) -> [u32; 2] {
+        self.levels.prefix(n)
+    }
+
+    /// The rows in `stretches` equal stretches, with the errors and warns of each (the overview ruler's Level lane).
+    /// Counted from the levels kept, not by reading rows, so any number of stretches costs the same.
+    pub fn level_stretches(&self, stretches: usize) -> Vec<crate::files::reading::Bucket> {
+        self.levels.buckets(stretches.max(1))
+    }
+
+    /// The same for this build and every build `appended` made from it:
+    /// their rows are the same at the same places, a later one has more at
+    /// the end. Another build (from scratch, another space) has another.
+    pub fn lineage(&self) -> u64 {
+        self.lineage
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.view.is_empty()
+    }
+
+    /// Whether the rows come from more than one file (the SOURCE column shows).
+    pub fn is_merged(&self) -> bool {
+        self.files.len() > 1 || self.files.iter().any(SpaceFile::has_row_sources)
+    }
+
+    /// Row `n`'s file (by place) and line in it.
+    pub fn at(&self, n: usize) -> Option<(usize, usize)> {
+        self.view.get(n)
+    }
+
+    /// Reads the rows and their Filter columns (blocking: the files' locks are
+    /// held while `f` runs).
+    pub fn with_rows<T>(&self, f: impl FnOnce(&BoundRows<'_>, &ViewIndexRead<'_>) -> T) -> T {
+        let rows = self.view.bind(&self.parsed);
+        let index = self.index.read(&self.view.rows);
+        f(&rows, &index)
+    }
+
+    /// The name of row `n`'s file, from the view's rows: nothing is read.
+    pub fn file_name(&self, n: usize) -> Option<&str> {
+        let (f, line) = self.at(n)?;
+        self.files.get(f).map(|f| f.source_name(line))
+    }
+
+    /// Row `n`'s file (its place in `files`) and line in that file (0-based).
+    pub fn place(&self, n: usize) -> Option<(usize, usize)> {
+        self.at(n)
+    }
+
+    /// The Gutter shows the lines' own numbers in their files: the Scope
+    /// dropped lines of a file read as a whole, so a row is not its place in
+    /// the list. Live files number the lines they hold (they are not).
+    pub fn file_numbered(&self) -> bool {
+        self.files.iter().any(|f| f.parsed.indexed.as_ref().is_some_and(|i| i.has_skips()))
+    }
+
+    /// Row `n`'s number in its file (1-based, the dropped lines counted) and
+    /// how many lines the Scope dropped between it and the row above it of
+    /// that file (the notch in the Gutter). `None` when its file is not read
+    /// as a whole or the row is not there.
+    pub fn numbering(&self, n: usize) -> Option<(usize, u64)> {
+        let (f, pos) = self.at(n)?;
+        let (number, gap) = self.files.get(f)?.parsed.indexed.as_ref()?.numbering(pos)?;
+        // Between two rows of one file that follow each other there; above the
+        // first row of a file, or after a row of another file, there is no notch.
+        let follows = n > 0 && pos > 0 && self.at(n - 1) == Some((f, pos - 1));
+        Some((number, if follows { gap } else { 0 }))
+    }
+
+    /// What stays the same for row `n`'s line from one build of a Live Log
+    /// Space to the next, while rows are merged in above it or older lines
+    /// leave: its file's id and its place among every line that file held.
+    /// The Main View keys its rows by it, so the line in view keeps its
+    /// place on screen. A Static Log Space's is (the file's place, its line):
+    /// its rows do not change, but a switch of Row Order moves them.
+    pub fn row_key(&self, n: usize) -> Option<(u64, i64)> {
+        let (f, line) = self.at(n)?;
+        Some(match self.files.get(f)?.row_key {
+            Some((uid, first)) => (uid, first + line as i64),
+            None => (f as u64, line as i64),
+        })
+    }
+
+    /// Rows `from..from + count`, parsed (time, level, tag, message, source).
+    pub fn parsed(&self, from: usize, count: usize) -> Vec<ParsedRow> {
+        #[cfg(any(test, feature = "testing"))]
+        crate::diagnostics::probe::parsed();
+        let to = (from + count).min(self.len());
+        let places: Vec<Option<(usize, usize)>> = (from..to).map(|n| self.at(n)).collect();
+        let mut out = Vec::with_capacity(places.len());
+        let mut i = 0;
+        while i < places.len() {
+            let Some((f, line)) = places[i] else {
+                out.push(ParsedRow::default());
+                i += 1;
+                continue;
+            };
+            // The rows that follow on in the same file: read in one go
+            // (`entries_in`: only these lines, not the 256 around a line).
+            let run = places[i..].iter().enumerate().take_while(|(k, p)| **p == Some((f, line + k))).count();
+            let file = &self.files[f];
+            for (k, e) in file.parsed.entries_in(line..line + run).into_iter().enumerate() {
+                let source = file.source_of(line + k);
+                out.push(match e {
+                    Some(e) => ParsedRow::of(&e, source),
+                    None => ParsedRow { source, ..ParsedRow::default() },
+                });
+            }
+            i += run;
+        }
+        out
+    }
+
+    /// Row `n`'s own time (µs, `None` when it has none of its own) and
+    /// whether it is a Continuation Line, from the Line Index: nothing is read.
+    /// The time is the adjusted one: the time in the file plus its file's Clock Offset.
+    pub fn row_time(&self, n: usize) -> Option<(Option<i64>, bool)> {
+        use log_core::index::meta::flags::OWN_TS;
+        let (f, line) = self.at(n)?;
+        let m = self.files.get(f)?.parsed.indexed.as_ref()?.meta(line)?;
+        let own = (m.has_time() && m.flags & OWN_TS != 0).then_some(m.ts_us.saturating_add(self.offset_of(f)));
+        Some((own, m.parent_dist > 0))
+    }
+
+    /// Row `n`'s level as the Line Index has it: nothing is read.
+    pub fn row_level(&self, n: usize) -> Option<log_core::model::LogLevel> {
+        let (f, line) = self.at(n)?;
+        Some(self.files.get(f)?.parsed.indexed.as_ref()?.meta(line)?.level())
+    }
+
+    /// Row `n`'s text as stored, not copied (what Search matches).
+    pub fn line_text(&self, n: usize) -> Option<log_core::text::Text> {
+        let (f, line) = self.at(n)?;
+        self.files[f].parsed.line(line)
+    }
+
+    /// Row `n`'s text as stored, and the name of its file.
+    pub fn raw(&self, n: usize) -> Option<(String, String)> {
+        #[cfg(any(test, feature = "testing"))]
+        crate::diagnostics::probe::raw();
+        let (f, line) = self.at(n)?;
+        let file = &self.files[f];
+        Some((file.parsed.line(line).map(|t| t.to_string()).unwrap_or_default(), file.source_name(line).to_string()))
+    }
+
+    /// The first row whose clock is at or after `target` (ms since midnight),
+    /// and its time cell; rows without a time are passed over (blocking).
+    /// A clock has no date: in a file of several days it is the first row at
+    /// or after it from the top, so in the first day that reaches it.
+    ///
+    /// Found by halves over the Line Index's timestamps (rows are in time
+    /// order), day by day; the row found is then read and its clock checked
+    /// against its timestamp. When they differ (a time with a zone, no Line
+    /// Index), the rows are read from the top instead.
+    ///
+    /// When the rows are not in time order (`in_time_order`) there is no
+    /// halving: the rows are read from the top, and the first at or after
+    /// `target` is the answer, a Late Line among them.
+    pub fn first_at_or_after(&self, target: u64) -> Option<(usize, String)> {
+        if !self.in_time_order() {
+            return self.first_at_or_after_by_reading(target);
+        }
+        match self.first_at_or_after_by_index(target) {
+            Some(Some(found)) => Some(found),
+            Some(None) => None,
+            None => self.first_at_or_after_by_reading(target),
+        }
+    }
+
+    /// [`Self::first_at_or_after`] from the Line Index: `None` when it cannot
+    /// say (a row without a Line Index, a clock that is not its timestamp's).
+    pub(super) fn first_at_or_after_by_index(&self, target: u64) -> Option<Option<(usize, String)>> {
+        use log_core::index::meta::{NO_TIME, flags::OWN_TS};
+        const DAY_US: i64 = 86_400_000_000;
+        let len = self.len();
+        // Row `n`'s timestamp, own or taken (None: no Line Index).
+        // Adjusted by its file's Clock Offset (a row with no time stays so).
+        let ts = |n: usize| -> Option<i64> {
+            let (f, line) = self.at(n)?;
+            let t = self.files.get(f)?.parsed.indexed.as_ref()?.meta(line)?.ts_us;
+            Some(if t == NO_TIME { t } else { t.saturating_add(self.offset_of(f)) })
+        };
+        let own = |n: usize| -> Option<bool> {
+            let (f, line) = self.at(n)?;
+            let m = self.files.get(f)?.parsed.indexed.as_ref()?.meta(line)?;
+            Some(m.has_time() && m.flags & OWN_TS != 0)
+        };
+        // The first row at or after `at` (µs) that has a time of its own.
+        // A row with no time (NO_TIME) is of a file with no timestamp at all
+        // (a file's lines before its first time take that time): the merge
+        // puts those rows after every timed row, so they count as after
+        // any time and nothing past the first of them is looked at.
+        let first_from = |at: i64| -> Option<Option<usize>> {
+            let (mut lo, mut hi) = (0, len);
+            while lo < hi {
+                let mid = lo + (hi - lo) / 2;
+                let t = ts(mid)?;
+                if t != NO_TIME && t < at { lo = mid + 1 } else { hi = mid }
+            }
+            for n in lo..len {
+                if ts(n)? == NO_TIME {
+                    return Some(None);
+                }
+                if own(n)? {
+                    return Some(Some(n));
+                }
+            }
+            Some(None)
+        };
+        let target_us = target as i64 * 1000;
+        let mut at = i64::MIN + 1;
+        loop {
+            let Some(n) = first_from(at)? else { return Some(None) };
+            let t = ts(n)?;
+            let day = t.div_euclid(DAY_US);
+            let wanted = day * DAY_US + target_us;
+            if t < wanted {
+                // Not yet in this row's day: look later in it (or the next day).
+                at = wanted;
+                continue;
+            }
+            // Check the row found: its clock is its timestamp's (as in the
+            // file: the time the row shows is not adjusted by the Clock Offset).
+            let row = self.parsed(n, 1).pop()?;
+            let clock = clock_ms(row.time())?;
+            let in_file = t.saturating_sub(self.offset_us(self.at(n)?.0));
+            if clock as i64 != in_file.div_euclid(1000).rem_euclid(DAY_US / 1000) {
+                return None;
+            }
+            return Some(Some((n, row.time().to_string())));
+        }
+    }
+
+    /// [`Self::first_at_or_after`] by reading the rows from the top.
+    pub(super) fn first_at_or_after_by_reading(&self, target: u64) -> Option<(usize, String)> {
+        const CHUNK: usize = 4096;
+        let mut from = 0;
+        while from < self.len() {
+            let rows = self.parsed(from, CHUNK);
+            // The clock the row shows, moved by its file's Clock Offset.
+            let clock_at = |i: usize, r: &ParsedRow| {
+                let off_ms = self.offset_us(self.at(from + i)?.0).div_euclid(1000);
+                let c = clock_ms(r.time())?;
+                Some(if off_ms == 0 { c } else { (c as i64 + off_ms).rem_euclid(86_400_000) as u64 })
+            };
+            if let Some(i) = rows.iter().enumerate().position(|(i, r)| clock_at(i, r).is_some_and(|t| t >= target)) {
+                return Some((from + i, rows[i].time().to_string()));
+            }
+            from += rows.len().max(1);
+        }
+        None
+    }
+}
