@@ -1,7 +1,7 @@
 # 20: break the single-item edges (11 pairs)
 
 **Type:** task
-**Status:** resolved
+**Status:** needs-triage
 **Blocked by:** 09
 **Related:** 08, ADR 0048 R1, R11, R12; `scripts/feature_graph.py`, `feature-graph.dot`
 

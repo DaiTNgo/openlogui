@@ -1,7 +1,7 @@
 # 17: break feature edges into `live`
 
 **Type:** task
-**Status:** resolved
+**Status:** needs-triage
 **Blocked by:** 09
 **Related:** 08, ADR 0048 R1, R11, R12; `scripts/feature_graph.py`, `feature-graph.dot`
 
