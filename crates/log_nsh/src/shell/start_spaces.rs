@@ -73,8 +73,8 @@ pub fn install(w: Ws, show_active: bool) {
         // (Not Search or the Focus Tabs: `spaces.json` does not keep them.)
         w.filter.filter().with(|_| ());
         w.hl.rules().with(|_| ());
-        w.time_from.with(|_| ());
-        w.time_to.with(|_| ());
+        w.filter.time_from().with(|_| ());
+        w.filter.time_to().with(|_| ());
         w.cols.with(|_| ());
         w.det_cols.with(|_| ());
         untracked(|| schedule_save(w));

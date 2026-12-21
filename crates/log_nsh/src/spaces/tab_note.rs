@@ -23,7 +23,7 @@ pub fn note(w: Ws) -> String {
             parts.push(c.summary(|v| info.map_or_else(|| v.to_string(), |i| i.display(v))));
         }
     });
-    let (from, to) = (w.time_from.get_untracked(), w.time_to.get_untracked());
+    let (from, to) = (w.filter.time_from().get_untracked(), w.filter.time_to().get_untracked());
     match (from.trim(), to.trim()) {
         ("", "") => {}
         (a, "") => parts.push(format!("from {a}")),

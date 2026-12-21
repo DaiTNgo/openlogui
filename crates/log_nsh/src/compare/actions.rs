@@ -179,7 +179,7 @@ struct Input {
 pub fn filter_of(w: Ws, id: u64) -> (FilterState, String, String) {
     let shown = w.shown.get_untracked().is_user() && crate::spaces::show::view_key(w) == Some((id, None));
     if shown {
-        return (w.filter.filter().get_untracked(), w.time_from.get_untracked(), w.time_to.get_untracked());
+        return (w.filter.filter().get_untracked(), w.filter.time_from().get_untracked(), w.filter.time_to().get_untracked());
     }
     let v = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| e.view_of(None))).unwrap_or_default();
     (v.filter, v.time_from, v.time_to)

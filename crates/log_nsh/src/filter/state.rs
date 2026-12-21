@@ -11,9 +11,11 @@ use nsh_core::prelude::*;
 /// Every signal of the Filter panel; one field of [`Ws`].
 #[derive(Clone, Copy)]
 pub struct Filter {
-    /// The Filter's conditions on columns (the Time Range is typed in
-    /// `Ws::time_from` / `Ws::time_to`).
+    /// The Filter's conditions on columns (the Time Range is `time_from` / `time_to`).
     pub(in crate::filter) filter: Signal<FilterState>,
+    /// The Time Range typed in the panel: from and to.
+    pub(in crate::filter) time_from: Signal<String>,
+    pub(in crate::filter) time_to: Signal<String>,
     /// The columns with a row in the Filter panel, the ones expanded, and
     /// what is typed in each one's Find or add value field.
     pub(in crate::filter) shown: Signal<Vec<String>>,
@@ -37,6 +39,8 @@ pub struct Filter {
 #[derive(Clone, Copy)]
 pub struct Mirror {
     pub filter: Signal<FilterState>,
+    pub time_from: Signal<String>,
+    pub time_to: Signal<String>,
     pub shown: Signal<Vec<String>>,
     pub passing: Signal<Option<Passing>>,
     pub paints: Signal<Option<Paints>>,
@@ -49,6 +53,8 @@ impl Filter {
     pub fn new() -> Self {
         Filter {
             filter: signal(FilterState::default()),
+            time_from: signal(String::new()),
+            time_to: signal(String::new()),
             shown: signal(Vec::new()),
             open: signal(Vec::new()),
             find: signal(Vec::new()),
@@ -63,12 +69,28 @@ impl Filter {
 
     /// The signals the View mirror binds.
     pub fn mirror(self) -> Mirror {
-        Mirror { filter: self.filter, shown: self.shown, passing: self.passing, paints: self.paints, pass_seq: self.pass_seq, pass_run: self.pass_run, paint_run: self.paint_run }
+        Mirror { filter: self.filter, time_from: self.time_from, time_to: self.time_to, shown: self.shown, passing: self.passing, paints: self.paints, pass_seq: self.pass_seq, pass_run: self.pass_run, paint_run: self.paint_run }
     }
 
     /// The Filter's conditions on columns.
     pub fn filter(self) -> ReadSignal<FilterState> {
         self.filter.read_only()
+    }
+
+    /// The Time Range's start, as typed.
+    pub fn time_from(self) -> ReadSignal<String> {
+        self.time_from.read_only()
+    }
+
+    /// The Time Range's end, as typed.
+    pub fn time_to(self) -> ReadSignal<String> {
+        self.time_to.read_only()
+    }
+
+    /// The Time Range is `from` .. `to` (no Undo step: the caller says it).
+    pub fn set_time(self, from: String, to: String) {
+        self.time_from.set(from);
+        self.time_to.set(to);
     }
 
     /// The columns with a row in the Filter panel.

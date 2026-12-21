@@ -59,7 +59,8 @@ pub(crate) fn value_color(state: ValueState) -> AdaptiveColor {
 /// The Filter panel: the Time Range, a row per column, "+ Filter by column".
 /// No counts: how many lines pass is read in the Focus Tab's Find bar.
 pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
-    let Ws { filter: fh, time_from, time_to, .. } = w;
+    let fh = w.filter;
+    let (time_from, time_to) = (fh.time_from, fh.time_to);
     // SOURCE means something only while several files show merged.
     let keys = computed(move || fh.shown.get().into_iter().filter(|k| k != "source" || merged.get()).collect::<Vec<String>>());
     let time_field = |placeholder: &'static str, sig: Signal<String>, id: &'static str| {

@@ -78,8 +78,6 @@ pub struct Ws {
     /// Detected columns switched on in Columns (off by default), by key.
     pub det_cols: Signal<Vec<String>>,
     pub query: Signal<String>,
-    pub time_from: Signal<String>,
-    pub time_to: Signal<String>,
     /// The Parsed View's list (to scroll it).
     pub list: ElementRef,
     /// The Main View's horizontal scroll view (the header and the rows).
@@ -195,8 +193,6 @@ impl Ws {
             vw,
             widths: vw.widths(),
             query: signal(String::new()),
-            time_from: signal(String::new()),
-            time_to: signal(String::new()),
             list: element_ref(),
             hscroll: element_ref(),
             hscroll_w: signal(0.0),

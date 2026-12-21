@@ -23,7 +23,7 @@ impl Filter {
 
     /// How many conditions are on: columns with one, and the Time Range.
     pub fn active(self, w: Ws) -> usize {
-        let time = !w.time_from.get().trim().is_empty() || !w.time_to.get().trim().is_empty();
+        let time = !w.filter.time_from().get().trim().is_empty() || !w.filter.time_to().get().trim().is_empty();
         self.filter.with(|f| f.columns.iter().filter(|c| c.is_active()).count() + f.patterns.len()) + time as usize
     }
 
@@ -52,7 +52,7 @@ impl Filter {
         });
         // The patterns focused on: "pattern retry ∅/∅ after ∅", one per condition.
         parts.extend(self.filter.with(|f| f.patterns.iter().map(|p| format!("pattern {}", p.text())).collect::<Vec<_>>()));
-        let (from, to) = (w.time_from.get(), w.time_to.get());
+        let (from, to) = (w.filter.time_from().get(), w.filter.time_to().get());
         let (from, to) = (from.trim(), to.trim());
         if !from.is_empty() || !to.is_empty() {
             let mut t = String::new();
