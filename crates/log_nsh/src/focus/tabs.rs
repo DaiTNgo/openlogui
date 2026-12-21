@@ -40,11 +40,11 @@ use crate::view::grid::{FrameIds, Gutter, ListKind};
 use crate::kit::*;
 use crate::marks::Bookmark;
 use crate::bottom::FpTab;
-use crate::search::{ScanStep, Scanner, position_text, wrap_step};
+use super::scan::{ScanStep, Scanner, position_text, wrap_step};
 use log_core::search::{Bad, Compiled};
-// Find's steps are Search's (`search::next_scan_step`).
+// Find's steps are Search's (`scan::next_scan_step`).
 #[cfg(test)]
-use crate::search::{ScanStep as FindStep, next_scan_step as next_find_step};
+use super::scan::{ScanStep as FindStep, next_scan_step as next_find_step};
 use crate::ws::*;
 use log_core::filter::FilterPass;
 use log_core::rows::Rows;
@@ -286,7 +286,7 @@ pub struct FocusView {
     pub id: ViewId,
     pub owner: Owner,
     pub file: Signal<Option<SharedSpace>>,
-    pub found: Signal<crate::search::Matches>,
+    pub found: Signal<log_core::search::Matches>,
     pub passing: Signal<Option<crate::filter::compute::Passing>>,
     pub pending: Signal<bool>,
     pub listed: Signal<Listed>,
@@ -920,7 +920,7 @@ pub fn export_lines(cx: &Ctx) -> Result<Value, String> {
 /// What the Find bar says, always a number: with no Find the lines listed
 /// ("1 204 lines", "1 line"); with a Find and the Find Filter off, the find
 /// ↑↓ is on among all of them ("3 of 41", or "41 finds" before ↑↓, as
-/// Search's count says it: `search::position_text`); with the Find Filter
+/// Search's count says it: `scan::position_text`); with the Find Filter
 /// on, the lines it kept among those listed ("41 of 1 204 lines").
 pub fn count_text(finding: bool, find_filter: bool, at: Option<usize>, hits: usize, shown: usize, listed: usize) -> String {
     let lines = |n: usize| if n == 1 { "1 line".to_string() } else { format!("{} lines", grouped(n)) };
@@ -952,8 +952,8 @@ fn count_now_text(
 ) -> String {
     if pending {
         return match progress {
-            Some(pct) if pct > 0 && pct < 100 => format!("{} {pct}%", crate::search::SEARCHING),
-            _ => crate::search::SEARCHING.to_string(),
+            Some(pct) if pct > 0 && pct < 100 => format!("{} {pct}%", super::scan::SEARCHING),
+            _ => super::scan::SEARCHING.to_string(),
         };
     }
     count_text(finding, find_filter, at, hits, shown, listed)

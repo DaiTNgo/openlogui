@@ -11,7 +11,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
-use super::{Compiled, Matches, PAUSE, SEARCHING, ScanStep, Scanner, Search, position_text, wrap_step};
+use log_core::search::Matches;
+use crate::focus::scan::{PAUSE, SEARCHING, ScanStep, Scanner, position_text, wrap_step};
+use super::{Compiled, Search};
 
 /// The keys of the field, and the Matches of the window's View
 /// ([`start`]). Installed once, by the root component.

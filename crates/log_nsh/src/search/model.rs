@@ -1,4 +1,4 @@
-//! The Matches of a Search and the signals a Search keeps (the compiled Search itself is `log_core::search`).
+//! The signals a Search keeps (the Matches and the compiled Search themselves are `log_core::search`).
 
 use crate::kit::*;
 use crate::ws::*;
@@ -10,11 +10,11 @@ use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::sync::Arc;
 
-pub(super) use super::scan::{PAUSE, PROGRESS_TICK};
 /// Rows scanned between two looks at whether the scan is still wanted.
 pub(super) const SCAN_BLOCK: usize = 65_536;
 
 pub use log_core::search::{Bad, Compiled}; // layout shim: ticket 20
+use log_core::search::Matches;
 
 /// A Search that paints, compared by what it was compiled from: Search
 /// compiles it again for every Live batch, the rows it paints stay the same.
@@ -28,26 +28,6 @@ impl PartialEq for SameSearch {
             (None, None) => true,
             _ => false,
         }
-    }
-}
-
-/// The Matches in use: the Search that found them (it also paints), the
-/// matching rows ascending (the ruler counts them by stretch with `RowSet::partition_point`).
-#[derive(Clone, Default)]
-pub struct Matches {
-    pub space: u64,
-    pub compiled: Option<Arc<Compiled>>,
-    pub rows: Arc<RowSet>,
-}
-
-impl PartialEq for Matches {
-    fn eq(&self, o: &Self) -> bool {
-        let same_c = match (&self.compiled, &o.compiled) {
-            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-            (None, None) => true,
-            _ => false,
-        };
-        self.space == o.space && same_c && Arc::ptr_eq(&self.rows, &o.rows)
     }
 }
 

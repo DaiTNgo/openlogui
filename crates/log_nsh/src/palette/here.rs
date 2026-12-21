@@ -10,7 +10,7 @@ pub fn here(w: Ws, view: ViewId) -> Here {
     let shown = w.shown.get() == view;
     if shown {
         let in_log = w.page.with(|p| p.is_none());
-        let live = in_log && crate::view::nav::shows_live(w);
+        let live = in_log && crate::live::shown(w).is_some_and(|(_, part, _)| part.is_none());
         // The Terminal's commands only where there is a Terminal.
         let term = in_log && crate::terminal::has_terminal(w);
         let log_terminal = in_log && crate::live::terminal_panel::is_here(w);

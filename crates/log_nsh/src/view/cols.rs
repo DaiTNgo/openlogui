@@ -5,7 +5,7 @@ use crate::ws::*;
 use crate::kit::*;
 use crate::filter::compute::{ColInfo, Latest, Paints, Passing};
 use crate::focus::tabs::{FTab, Listed};
-use crate::search::{Bad, Matches};
+use log_core::search::{Bad, Matches};
 use crate::spaces::entry::ViewState;
 use crate::spaces::timeline::Space;
 use log_core::filter::FilterState;

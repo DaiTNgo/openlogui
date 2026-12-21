@@ -3,4 +3,5 @@
 //! Not here: Bookmarks and Markers → `marks/`; the Bottom View's layout → `bottom/`; the Filter → `filter/`.
 //!
 pub(crate) mod tabs;
+pub(crate) mod scan;
 pub mod patterns;
