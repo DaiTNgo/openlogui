@@ -1,16 +1,8 @@
 //! The Open picker's actions on the window (⌘O).
 
-use nsh_icon_lucide::Lucide;
-use crate::files::reading::{GoTo, Stats, parse_go_to};
 use crate::files::paths::{self as picker, Entry, Recent};
-use nsh_core::prelude::*;
 use crate::ws::*;
-use crate::kit::*;
-use std::cell::RefCell;
-use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::rc::Rc;
-use std::sync::Arc;
 
 /// The Open menu shows or hides.
 pub fn set_open_menu(w: Ws, on: bool) {

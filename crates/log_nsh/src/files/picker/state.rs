@@ -1,11 +1,8 @@
 //! The picker's memory: Since, the Picker's own signals and the Options.
 
 use log_core::device::SignIn;
-use crate::kit::*;
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 use std::path::PathBuf;
-use super::*;
 
 /// Where Follow starts reading a Remote File.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

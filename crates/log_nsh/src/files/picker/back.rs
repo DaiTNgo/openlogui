@@ -1,9 +1,6 @@
 //! Back and Up: where the picker was before.
 
-use crate::kit::*;
 use crate::ws::*;
-use nsh_core::prelude::*;
-use super::*;
 
 // ----- Back: where the picker was before ------------------------------------------
 

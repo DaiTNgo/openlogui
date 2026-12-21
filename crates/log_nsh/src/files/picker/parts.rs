@@ -9,7 +9,6 @@ use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::rc::Rc;
-use super::*;
 
 // ----- the parts the sentence and Options are made of --------------------------
 
