@@ -27,7 +27,7 @@ pub fn starting(key: &log_core::hl_template::FormatKey) -> Scope {
 pub fn started(w: Ws, id: u64, s: Started) {
     crate::spaces::entry::schedule_save(w);
     if s.live {
-        crate::live::apply_scope(w, id, &s.scope, false);
+        crate::ws::live::apply_scope(w, id, &s.scope, false);
         redraw(w);
     } else if w.spaces.with_untracked(|v| v.iter().any(|e| e.id == id && e.loaded.is_some())) {
         w.load_planned(id, false, std::rc::Rc::new(|e: &crate::spaces::entry::SpaceEntry| Some(e.clone())));
@@ -241,7 +241,7 @@ fn set(w: Ws, id: u64, before: &Scope, next: Scope) -> u64 {
     crate::spaces::entry::schedule_save(w);
     match kind {
         SpaceKind::Live => {
-            let n = crate::live::apply_scope(w, id, &next, widen);
+            let n = crate::ws::live::apply_scope(w, id, &next, widen);
             redraw(w);
             n
         }
@@ -413,7 +413,7 @@ pub fn clear_all(w: Ws, id: u64) -> bool {
 /// "Drop them now": the lines held outside the Scope go at once. Returns how many.
 pub fn drop_outside(w: Ws, id: u64) -> u64 {
     let n = match w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| e.kind)) {
-        Some(SpaceKind::Live) => crate::live::drop_outside(id),
+        Some(SpaceKind::Live) => crate::ws::live::drop_outside(id),
         _ => 0,
     };
     if n > 0 {
@@ -442,7 +442,7 @@ pub fn chip(w: Ws, id: u64) -> Option<Chip> {
     if scope.is_empty() {
         return None;
     }
-    let (outside, dropped) = crate::live::scope_counts(id).map(|(o, d, _)| (o, d)).unwrap_or((0, 0));
+    let (outside, dropped) = crate::ws::live::scope_counts(id).map(|(o, d, _)| (o, d)).unwrap_or((0, 0));
     Some(chip_text(&scope, dropped, outside))
 }
 
@@ -463,7 +463,7 @@ pub fn chip_text(scope: &Scope, dropped: u64, outside: u64) -> Chip {
 
 /// The kinds of source Log Space `id` has: what the Scope's hint names.
 pub fn kinds(w: Ws, id: u64) -> Vec<SourceKind> {
-    if let Some((_, _, kinds)) = crate::live::scope_counts(id) {
+    if let Some((_, _, kinds)) = crate::ws::live::scope_counts(id) {
         return kinds;
     }
     let local = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| e.sources.iter().any(|s| s.local_path().is_some())));
