@@ -104,8 +104,16 @@ fn workspace_log_space_settings_and_devices_commands_take_args() {
     let reg = off_ui(&mut app, vt::registry());
     let bad: Vec<&str> = reg.iter().filter(|c| c.asks && c.args.is_empty()).map(|c| c.id.as_str()).collect();
     assert!(bad.is_empty(), "Commands that ask but take no args: {}", bad.join(", "));
-    let hidden: Vec<&str> = reg.iter().filter(|c| !c.palette && c.args.is_empty()).map(|c| c.id.as_str()).collect();
-    assert!(hidden.is_empty(), "Commands out of the palette that take no args: {}", hidden.join(", "));
+    // Only for agents and taking no args: each is a read, or does on the
+    // target's View what the user does by hand (a key in a field, a menu, a
+    // button of the status bar's note). A new one is added here on purpose.
+    const AGENT_ONLY_NO_ARGS: &[&str] = &[
+        "highlight_template.only_here", "highlight_template.save_to", "highlight_template.back_to", "highlight_template.take", "highlight_template.dismiss",
+        "focus_find.next", "focus_find.prev", "search.history", "search.clear_history", "focus_find.history", "focus_find.clear_history",
+        "edit.undo", "status_bar.act", "live.retry", "live.cancel_load", "live.back_to_window", "live.sources", "otel.diagnostics", "otel.clear",
+    ];
+    let hidden: Vec<&str> = reg.iter().filter(|c| !c.palette && c.args.is_empty() && !AGENT_ONLY_NO_ARGS.contains(&c.id.as_str())).map(|c| c.id.as_str()).collect();
+    assert!(hidden.is_empty(), "Commands out of the palette that take no args (add to AGENT_ONLY_NO_ARGS only if it reads or does what the user does by hand): {}", hidden.join(", "));
     for c in reg.iter().filter(|c| c.device_arg.is_some()) {
         let a = c.device_arg.unwrap();
         assert!(c.args.contains(&(a, true)), "{}: `{a}` is not a required argument", c.id);

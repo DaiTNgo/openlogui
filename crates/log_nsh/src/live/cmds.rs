@@ -29,7 +29,7 @@ pub fn register(w: Ws) {
     w.palette.add(agent(Command { args: EDIT_GLOB_ARGS, ..Command::view("live.edit_glob", "Live", "Edit a Live Glob", edit_glob_cmd) }));
     w.palette.add(agent(Command { args: WATCH_GLOB_ARGS, ..Command::view("live.watch_glob", "Live", "Stop / Resume watching a Live Glob", watch_glob_cmd) }));
     w.palette.add(agent(Command { args: EDIT_LOGCAT_ARGS, ..Command::view("live.edit_logcat", "Live", "Edit a Logcat", edit_logcat_cmd) }));
-    w.palette.add(agent(Command { args: OPEN_LAST_BOOT_ARGS, device_arg: Some("device"), ..Command::view("live.open_last_boot", "Live", "Open last boot's log", open_last_boot_cmd) }));
+    w.palette.add(agent(Command { args: OPEN_LAST_BOOT_ARGS, needs: crate::command::Level::Devices, device_arg: Some("device"), ..Command::view("live.open_last_boot", "Live", "Open last boot's log", open_last_boot_cmd) }));
     w.palette.add(agent(Command::view("live.sources", "Live", "Sources", sources_cmd)));
     w.palette.add(agent(Command { args: SET_SOURCE_ARGS, ..Command::view("live.set_source", "Live", "Keep or not keep a source", set_source_cmd) }));
     w.palette.add(Command { log_only: true, args: RECONNECT_ARGS, ..Command::view("live.reconnect", "Live", "Reconnect", reconnect_cmd) });

@@ -90,7 +90,7 @@ pub(super) fn install(cx: &Ctx) -> Result<Value, String> {
 /// of another version than the running server) is the user's: it is said, nothing is done.
 pub(super) fn pair(cx: &Ctx) -> Result<Value, String> {
     let d = adb_device(cx, "Pair with code")?;
-    let code = cx.text("code").map(str::trim).filter(|c| !c.is_empty()).ok_or("missing `code`")?.to_string();
+    let code = cx.text("pairing_code").map(str::trim).filter(|c| !c.is_empty()).ok_or("missing `pairing_code`")?.to_string();
     let host = cx.text("host").map(str::trim).filter(|h| !h.is_empty()).map(str::to_string).unwrap_or_else(|| d.host.trim().to_string());
     let port = cx.arg("port").and_then(Value::as_u64).and_then(|p| u16::try_from(p).ok()).filter(|p| *p > 0).ok_or("missing `port` (the one the pairing dialog shows, not the connect port)")?;
     if host.is_empty() {

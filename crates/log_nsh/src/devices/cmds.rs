@@ -96,7 +96,7 @@ const WIFI_ARGS: &[Arg] = &[DEVICE];
 const INSTALL_ARGS: &[Arg] = &[DEVICE, Arg::required("apks", ArgKind::Paths, "`.apk` files of this computer, each installed as its own Transfer.")];
 const PAIR_ARGS: &[Arg] = &[
     DEVICE,
-    Arg::required("code", ArgKind::Text, "Wireless debugging's six-digit \"Pair device with pairing code\"."),
+    Arg::required("pairing_code", ArgKind::Text, "Wireless debugging's six-digit \"Pair device with pairing code\"."),
     Arg::optional("host", ArgKind::Text, "The address the pairing dialog shows (left out: the Device's host)."),
     Arg::required("port", ArgKind::Int, "The port the pairing dialog shows (not the connect port)."),
 ];
@@ -122,7 +122,7 @@ pub fn commands() -> Vec<Command> {
         on_device("devices.open_browser", "Open a browser", DEVICE_ARGS, open_browser),
         on_device("devices.follow_browser", "Follow browser tabs", FOLLOW_BROWSER_ARGS, follow_browser),
         // The Device of the tab shown, or of the Live Log Space shown (ADB), or `device`. It only reads the Device and saves a file.
-        Command { args: BUG_REPORT_ARGS, needs: Level::Devices, device_arg: Some("device"), ..d("devices.take_bug_report", "Take bug report", take_bug_report) },
+        Command { args: BUG_REPORT_ARGS, needs: Level::Devices, ..d("devices.take_bug_report", "Take bug report", take_bug_report) },
         // With `device`: follows its Logcat; without, the Open picker, whose "Android devices" lists what adb sees.
         Command { asks: true, args: LOGCAT_ARGS, needs: Level::Devices, device_arg: Some("device"), ..d("devices.follow_logcat", "Follow Android logcat…", follow_logcat) },
         // The read side of the picker's Device part, and what its Follow and Copy do.
