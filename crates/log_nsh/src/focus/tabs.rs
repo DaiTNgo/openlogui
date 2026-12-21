@@ -140,7 +140,7 @@ pub struct Fp {
     /// A click in the pane selected the line: the pane does not scroll to it.
     pub(crate) from_pane: Signal<bool>,
     /// The work of the lines counted last (`filter_hl::next_work`; the
-    /// window's View's, `crate::view::actions::user_view`), and Find's: an older result never
+    /// window's View's, `view::actions::user_view`), and Find's: an older result never
     /// replaces a newer one.
     pub(crate) seq: Signal<u64>,
     find_seq: Signal<u64>,
@@ -224,9 +224,9 @@ pub fn with_traces<R: Rows + ?Sized>(rows: &R, base: &[usize]) -> (Vec<usize>, V
 /// Works out the listed lines whenever Search's Matches, the rows that pass
 /// the Filter or the view change; Find's hits whenever those lines or the
 /// Find change; and registers the pane's commands. Called once.
-pub fn install(w: Ws) {
+pub fn install(w: Ws, user: FocusView) {
     let fp = w.fp;
-    list_lines(crate::view::actions::user_view(w).into(), w);
+    list_lines(user, w);
     find_hits(w);
 
     // The lines shown: only the hits while the Find Filter is on.

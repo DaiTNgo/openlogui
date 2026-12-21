@@ -128,7 +128,7 @@ pub fn App() -> impl IntoElement {
 
     // Search, the Filter and the Highlight Rules of the window's View; an
     // Agent Tab's View starts its own (`ws::View::new`).
-    search::install(w);
+    search::install(w, view::actions::user_view(w).into());
     w.fh.start(w);
     view::agent_groups::install_window_rules(w);
     view::filter_run::start_view(crate::view::actions::user_view(w), w);
@@ -169,7 +169,7 @@ pub fn App() -> impl IntoElement {
         }
     });
     marks::keys(w);
-    focus::tabs::install(w);
+    focus::tabs::install(w, view::actions::user_view(w).into());
     search::history::install(w);
     // The Terminal Commands are read before the console binds their shortcuts.
     commands::watch(w);

@@ -582,7 +582,7 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
         if fh.active(w) == 0 {
             return view();
         }
-        link("Clear all", "filter-clear-all".to_string(), move || fh.clear_all(w))
+        link("Clear all", "filter-clear-all".to_string(), move || fh.clear_all(w, crate::view::actions::shown_view(w).into()))
     });
     // Pause / Resume, while the Filter has a condition: every line goes to the Bottom View, the conditions are kept.
     let pause = dynamic(move || {
@@ -626,7 +626,7 @@ fn filter(w: Ws, merged: Memo<bool>) -> View {
                         .flex_none()
                         .label("Clear the Time Range")
                         .test_id("time-clear")
-                        .on_press(move || fh.clear_time(w))
+                        .on_press(move || fh.clear_time(w, crate::view::actions::shown_view(w).into()))
                         .child(icon(Lucide::X, size::ICON_XS).text_color(theme().muted_foreground))
                 })),
         )

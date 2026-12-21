@@ -17,7 +17,7 @@ use super::{Compiled, Search};
 
 /// The keys of the field, and the Matches of the window's View
 /// ([`start`]). Installed once, by the root component.
-pub fn install(w: Ws) {
+pub fn install(w: Ws, user: super::SearchView) {
     let focused = w.search.focused;
     // ↑↓ and ⇧Enter while the field has the focus (a native input keeps its
     // keys from the views around it, so they are bindings that let the key
@@ -49,7 +49,7 @@ pub fn install(w: Ws) {
             }
         });
     }
-    start(crate::view::actions::user_view(w).into(), w);
+    start(user, w);
 }
 
 /// What [`start`] reads and writes of one View (made from a `TabView` by `view::tab_view`: Search sits

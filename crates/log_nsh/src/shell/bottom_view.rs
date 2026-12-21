@@ -100,7 +100,7 @@ fn body(w: Ws, k: FpTab) -> View {
     match k {
         FpTab::Focus => crate::view::focus_lines::focus_tab(w),
         FpTab::Bookmarks => crate::marks::bookmarks::bookmarks_tab(w),
-        FpTab::Patterns => crate::focus::patterns::body(w),
+        FpTab::Patterns => crate::focus::patterns::body(w, |w| crate::view::actions::shown_view(w).into()),
         FpTab::Terminal => crate::live::console::body(w),
         FpTab::Inspector => crate::inspector::body(w),
         FpTab::Otel => crate::otel::traces::body(w, |w| in_sight(w, FpTab::Otel), crate::marks::selection::show_line),
