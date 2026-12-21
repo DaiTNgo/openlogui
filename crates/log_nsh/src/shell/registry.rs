@@ -19,16 +19,16 @@ pub fn commands() -> Vec<Command> {
     out.extend(compare::cmds::commands());
     out.extend(shell::cmds::remove_space());
     out.extend(shell::cmds::docks());
-    out.extend(filter::cmds::scope());
+    out.extend(view::cmds::scope_commands());
     out.extend(shell::cmds::panels());
-    out.extend(search::cmds::agent_commands());
-    out.extend(filter::cmds::filter());
+    out.extend(view::cmds::search_commands());
+    out.extend(view::cmds::filter_commands());
     out.extend(view::cmds::columns());
     out.extend(view::cmds::navigate());
     out.extend(inspector::cmds::show_hide());
-    out.extend(marks::cmds::agent_commands());
-    out.extend(highlight::cmds::commands());
-    out.extend(focus::cmds::commands());
+    out.extend(view::cmds::bookmark_marker_commands());
+    out.extend(view::cmds::highlight_commands());
+    out.extend(view::cmds::focus_tab_commands());
     out.extend(palette::cmds::commands());
     out.extend(settings::cmds::appearance());
     // Log Space: rename, add and remove files, Log Format, read again (task 5.8).

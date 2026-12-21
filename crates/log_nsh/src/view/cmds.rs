@@ -12,8 +12,8 @@
 //! changes it. Each gives back what it did, as JSON (MCP's `run_command`
 //! answers with it).
 //!
-//! Each owner lists its own in its `cmds.rs` (Scope and Filter → `filter/cmds.rs`, Columns and
-//! Navigate below, Bookmarks and Markers → `marks/cmds.rs`, ...) and `shell/registry.rs` puts them
+//! The lists of these (Scope, Filter, Search, Bookmarks, Markers, Highlight Rules, Focus Tabs) are here too: a
+//! feature may not `use` the View above it (ticket 18). `shell/registry.rs` puts them
 //! in the palette's order; those that mean nothing without `args` are left out of the palette's
 //! list (`palette: false`).
 
@@ -872,6 +872,100 @@ pub fn navigate() -> Vec<Command> {
         nav("navigate.next_warning", "Next Warning", Some(K::GoNextWarning), |cx| vc::jump_warning(cx, true)),
         nav("navigate.prev_warning", "Previous Warning", Some(K::GoPrevWarning), |cx| vc::jump_warning(cx, false)),
     ]
+}
+
+/// Scope: Set Values, Set Text, Show All Lines, Clear All, Drop Held Lines Now (an agent changes it as the user does; Saved Scopes have no Command at all).
+pub fn scope_commands() -> Vec<Command> {
+    use crate::view::cmds as vc;
+    vec![
+        // The Scope with `args` (main-view-scope 5.5): an agent changes it as the user does; Saved Scopes have no Command at all.
+        vc::agent("scope.set", "Scope", "Set Values", vc::SCOPE_SET, vc::set_scope),
+        vc::agent("scope.set_text", "Scope", "Set Text", vc::SCOPE_TEXT, vc::set_scope_text),
+        vc::both("scope.show_all", "Scope", "Show All Lines", &[], vc::scope_show_all),
+        vc::both("scope.clear_all", "Scope", "Clear All", &[], vc::scope_clear),
+        vc::both("scope.drop_held", "Scope", "Drop Held Lines Now", &[], vc::scope_drop),
+    ]
+}
+
+
+/// Filter: Set Values, Set Custom Value, Clear Column, Set Time Range, Clear Time Range, Pause / Resume, Clear All.
+pub fn filter_commands() -> Vec<Command> {
+    use crate::view::cmds as vc;
+    vec![
+        vc::agent("filter.set", "Filter", "Set Values", vc::FILTER_SET, vc::set_filter),
+        vc::agent("filter.set_custom", "Filter", "Set Custom Value", vc::FILTER_CUSTOM, vc::set_custom),
+        vc::agent("filter.clear_column", "Filter", "Clear Column", vc::FILTER_COLUMN, vc::clear_column),
+        vc::agent("filter.set_time_range", "Filter", "Set Time Range", vc::TIME_RANGE, vc::set_time_range),
+        vc::both("filter.clear_time_range", "Filter", "Clear Time Range", &[], vc::clear_time_range),
+        Command { on: Some(vc::filter_paused), ..vc::both("filter.pause", "Filter", "Pause / Resume", vc::PAUSE, vc::pause_filter) },
+        vc::both("filter.clear_all", "Filter", "Clear All", &[], vc::clear_filter),
+    ]
+}
+
+
+/// Clear and Set Regex, on the View of the run (agent-group-mcp 5.1).
+pub fn search_commands() -> Vec<Command> {
+    use crate::view::cmds as vc;
+    vec![
+        vc::both("search.clear", "Search", "Clear", &[], vc::clear_search),
+        vc::agent("search.set_regex", "Search", "Set Regex", vc::SET_REGEX, vc::set_regex),
+    ]
+}
+
+
+/// Bookmark and Marker, with `args` (agent-group-mcp 5.5, 5.6).
+pub fn bookmark_marker_commands() -> Vec<Command> {
+    use crate::view::cmds as vc;
+    vec![
+        vc::agent("bookmark.create", "Bookmark", "Create", vc::CREATE, vc::create_bookmark),
+        vc::agent("bookmark.add_rows", "Bookmark", "Add Rows", vc::ADD_ROWS, vc::add_rows),
+        vc::agent("bookmark.rename_list", "Bookmark", "Rename List", vc::RENAME_LIST, vc::rename_list),
+        vc::agent("bookmark.close_list", "Bookmark", "Close List", vc::LIST_ARGS, vc::close_list),
+        vc::agent("bookmark.switch_list", "Bookmark", "Switch List", vc::LIST_ARGS, vc::switch_list),
+        vc::agent("marker.paint", "Marker", "Paint", vc::PAINT, vc::paint_marker),
+        vc::agent("marker.remove", "Marker", "Remove", vc::UNPAINT, vc::remove_marker),
+    ]
+}
+
+
+/// Add Rule, Edit Rule, Remove Rule (agent-group-mcp 5.7).
+pub fn highlight_commands() -> Vec<Command> {
+    use crate::view::cmds as vc;
+    vec![
+        // The Project's rules: from any tab.
+        Command { log_only: false, ..vc::agent("highlight.add_rule", "Highlight", "Add Rule", vc::ADD_RULE, vc::add_rule) },
+        Command { log_only: false, ..vc::agent("highlight.edit_rule", "Highlight", "Edit Rule", vc::EDIT_RULE, vc::edit_rule) },
+        Command { log_only: false, ..vc::agent("highlight.remove_rule", "Highlight", "Remove Rule", vc::REMOVE_RULE, vc::remove_rule) },
+    ]
+}
+
+
+/// Open, Close, Switch (agent-group-mcp 5.7).
+pub fn focus_tab_commands() -> Vec<Command> {
+    use crate::view::cmds as vc;
+    vec![
+        vc::agent("focus_tab.open", "Focus Tab", "Open", vc::OPEN_TAB, vc::open_focus_tab),
+        vc::agent("focus_tab.close", "Focus Tab", "Close", vc::CLOSE_TAB, vc::close_focus_tab),
+        vc::agent("focus_tab.switch", "Focus Tab", "Switch", vc::SWITCH_TAB, vc::switch_focus_tab),
+    ]
+}
+
+
+#[cfg(test)]
+mod scope_commands_tests {
+    /// An agent changes the Scope as the user does (on a View, with `args`),
+    /// and has no Command at all for Saved Scopes (main-view-scope 5.5).
+    #[test]
+    fn agents_can_change_the_scope_but_have_no_command_for_saved_scopes() {
+        let all = super::scope_commands();
+        let scope: Vec<&str> = all.iter().map(|c| &*c.id).collect();
+        assert_eq!(scope, ["scope.set", "scope.set_text", "scope.show_all", "scope.clear_all", "scope.drop_held"]);
+        for id in ["scope.set", "scope.set_text"] {
+            let c = all.iter().find(|c| c.id == id).unwrap();
+            assert!(!c.args.is_empty() && !c.palette, "{id} takes `args` and is for agents");
+        }
+        assert!(all.iter().all(|c| !c.id.contains("saved")), "no Command for Saved Scopes");
+    }
 }
 
 #[cfg(test)]
