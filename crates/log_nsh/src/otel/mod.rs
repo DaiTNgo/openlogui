@@ -41,11 +41,18 @@ mod model;
 mod snapshot;
 mod assembler;
 
-pub(crate) use reader::{file_plugin, has_telemetry, mapping_format, note_read};
+pub use reader::has_telemetry;
+pub(crate) use reader::{file_plugin, mapping_format, note_read};
 use reader::{Way, read_line, run, src};
-pub(crate) use model::{Model, Phase, Progress};
+pub use model::Model;
+pub use model::Phase;
+pub(crate) use model::Progress;
 use model::{FileRead, Shared};
-pub(crate) use snapshot::{ListFilter, ListView, Snapshot, SortBy, trace_cmp, trace_order};
+pub use snapshot::ListFilter;
+pub use snapshot::ListView;
+pub use snapshot::Snapshot;
+pub use snapshot::SortBy;
+pub(crate) use snapshot::{trace_cmp, trace_order};
 use assembler::{QUEUE, ToAsm, assemble};
 
 use crate::spaces::timeline::Space;
@@ -107,3 +114,5 @@ pub fn forget(lineage: u64) {
         m.borrow_mut().remove(&lineage);
     });
 }
+
+pub use assembler::PUBLISH_EVERY;

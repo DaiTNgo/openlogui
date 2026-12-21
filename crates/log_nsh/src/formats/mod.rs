@@ -20,6 +20,7 @@ pub(crate) mod plugins_page;
 mod resolve;
 
 pub(crate) use built_ins::{BUILT_IN, OTLP_FORMAT_ID, built_in, globs_of, is_built_in};
-pub(crate) use resolve::{fields_of, format_for, mismatches, options_of, parsed_along, parsed_as, parsed_under_scope};
+pub use resolve::fields_of;
+pub(crate) use resolve::{format_for, mismatches, options_of, parsed_along, parsed_as, parsed_under_scope};
 pub(crate) use store::{choose_for, chosen_for, library, save};
 use store::{file_choices, merge};
