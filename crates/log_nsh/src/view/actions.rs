@@ -38,9 +38,7 @@ pub fn gt_target(w: Ws) -> Option<u64> {
 }
 
 pub fn show_line(w: Ws, n: usize) {
-    let Ws { selected, list, .. } = w;
-    selected.set(Some(n));
-    list.scroll_to_index(n as u32, percentage(0.3), px(0.0), false);
+    crate::spaces::show::show_line(w, n);
 }
 
 /// "Hide column" of a Column Header: switches column `key` off in both
@@ -386,20 +384,6 @@ fn stop_mirror(w: Ws) {
     if let Some(o) = w.mirror.replace(None) {
         o.dispose();
     }
-}
-
-/// Back from an Agent Tab to the user's view: the mirror stops, and the
-/// window's effects work for the user's view again once it is put back
-/// (`activate`); what the Agent Tab had found goes meanwhile.
-pub(crate) fn leave_view(w: Ws) {
-    stop_mirror(w);
-    w.shown.set(ViewId::USER);
-    w.user_key.replace(None);
-    w.search.found.set(Matches::default());
-    w.search.error.set(None);
-    w.search.pending.set(false);
-    w.search.progress.set(None);
-    w.fh.passing.set(None);
 }
 
 /// Lets go of the View of an Agent Tab whose tab is gone: its runs stop,

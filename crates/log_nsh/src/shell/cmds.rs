@@ -18,18 +18,18 @@ pub fn workspace() -> Vec<Command> {
     vec![
         // Opens files as a new Log Space (`paths`); without, the Open picker.
         Command { keymap: Some(K::NewLogSpace), asks: true, args: OPEN_ARGS, ..Command::view("workspace.open", "Workspace", "Open Files…", open_files) },
-        all("workspace.open_settings", "Workspace", "Settings", Some(K::OpenSettings), None, |w| crate::shell::page::show_page(w, Page::Settings)),
+        all("workspace.open_settings", "Workspace", "Settings", Some(K::OpenSettings), None, |w| crate::ws::show_page(w, Page::Settings)),
         all("workspace.open_keymap", "Workspace", "Keymap", Some(K::OpenKeymap), None, |w| {
             w.palette.jump_to(SettingsJump::Search("Keymap".into()));
-            crate::shell::page::show_page(w, Page::Settings)
+            crate::ws::show_page(w, Page::Settings)
         }),
         Command { keymap: Some(K::CloseTab), log_only: true, ..Command::view("workspace.close_tab", "Workspace", "Close Tab", close_tab) },
         win("workspace.close_other_tabs", "Close Other Tabs", Some(K::CloseOtherTabs), |w| {
             if let Some(i) = crate::spaces::show::shown_tab(w) {
-                crate::shell::close::close_other_tabs(w, i)
+                crate::view::tabs::close_other_tabs(w, i)
             }
         }),
-        win("workspace.close_all_tabs", "Close All Tabs", None, |w| crate::shell::close::close_all_tabs(w)),
+        win("workspace.close_all_tabs", "Close All Tabs", None, |w| crate::view::tabs::close_all_tabs(w)),
     ]
 }
 
@@ -68,13 +68,13 @@ pub fn panels() -> Vec<Command> {
 /// or the user's tab shown.
 fn close_tab(cx: &Ctx) -> Result<Value, String> {
     if !cx.view.is_user() {
-        crate::spaces::agent_groups::close_agent_tab(cx.w, cx.view)?;
+        crate::view::agent_groups::close_agent_tab(cx.w, cx.view)?;
         return Ok(Value::Null);
     }
     // The user's tab: only while it shows (an Agent Tab may show instead).
     cx.tab_view()?;
     if let Some(i) = crate::spaces::show::shown_tab(cx.w) {
-        crate::shell::close::close_tab(cx.w, i)
+        crate::view::tabs::close_tab(cx.w, i)
     }
     Ok(Value::Null)
 }

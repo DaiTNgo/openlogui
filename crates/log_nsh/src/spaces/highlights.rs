@@ -80,7 +80,7 @@ pub fn forget_template(w: Ws, t: &Template) -> Vec<u64> {
         });
         schedule_save(w);
     }
-    crate::view::agent_groups::agent_templates_changed(w, Some(t));
+    w.groups.templates_changed(Some(t.clone()));
     followers
 }
 
@@ -100,5 +100,5 @@ pub fn put_deleted_template_back(w: Ws, d: DeletedTemplate, followers: Vec<u64>)
         });
         schedule_save(w);
     }
-    crate::view::agent_groups::agent_templates_changed(w, None);
+    w.groups.templates_changed(None);
 }

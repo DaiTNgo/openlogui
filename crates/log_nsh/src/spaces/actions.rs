@@ -162,6 +162,20 @@ pub fn locate(w: Ws, id: u64, i: usize, path: PathBuf) {
     w.say(format!("Located {name} at {}", path.display()));
 }
 
+/// File `i` of the Log Space `id` was taken out: the tabs of its File View close (an Agent
+/// Tab's View is let go by `view::agent_groups::watch_tabs`), and the tabs of the files after it
+/// follow them up.
+pub fn file_removed(w: Ws, id: u64, i: usize) {
+    w.tabs.update(|v| {
+        v.retain(|t| !(t.space == id && t.part == Some(i)));
+        for t in v.iter_mut().filter(|t| t.space == id) {
+            if let Some(p) = t.part.as_mut().filter(|p| **p > i) {
+                *p -= 1;
+            }
+        }
+    });
+}
+
 /// Takes file `i` out of the space `id` (the file stays where it is); the space reads the rest again.
 pub fn remove_file(w: Ws, id: u64, i: usize) {
     let Some(sp) = space_of(w, id) else { return };
@@ -171,7 +185,7 @@ pub fn remove_file(w: Ws, id: u64, i: usize) {
     }
     let path = paths.remove(i);
     let gone = names.remove(i);
-    crate::shell::close::file_removed(w, id, i);
+    file_removed(w, id, i);
     // From the space as it is when the read starts, by name (another open may have added files).
     let gone_name = gone.clone();
     crate::spaces::open::load_planned(w, id,

@@ -1,9 +1,8 @@
 //! Shell — the window frame: title bar, docks, center, status bar.
-//! Belongs here: the tab bar (the tabs of Log Spaces, File Views and pages, composing spaces, live and compare), the Log Space menu (`space_menu.rs`), showing a Log Space again (`open_entry.rs`: a Live one follows, a Static one reads), closing tabs and Remove Log Space (`close.rs`: they stop Live reading and close Compare tabs), the title bar, the left dock, the right dock, the status bar, the Bottom View's tab rows and windows (`bottom_view.rs`: they hold the tabs of the features that have a group there), the center of a non-log tab (`Page` → feature entry fn), the start page with no Log Space, the start of the Log Spaces and tabs saved by the last run (`start_spaces.rs`). They host features' entry fns. This is R13's closed list (ADR 0048).
+//! Belongs here: the tab bar (the tabs of Log Spaces, File Views and pages, composing spaces, live and compare), the Log Space menu (`space_menu.rs`), Remove Log Space (`close.rs`: it stops Live reading and closes Compare tabs; it also asks the user's close of a page, `page.rs`), the title bar, the left dock, the right dock, the status bar, the Bottom View's tab rows and windows (`bottom_view.rs`: they hold the tabs of the features that have a group there), the center of a non-log tab (`Page` → feature entry fn), the start page with no Log Space, the start of the Log Spaces and tabs saved by the last run (`start_spaces.rs`). They host features' entry fns. This is R13's closed list (ADR 0048).
 //! Not here: what is inside a dock panel or page → its feature folder (the Filter panel → `filter/`, Settings → `settings/`); `registry.rs` is the one list of features' commands, in the palette's order (R4); `cmds.rs` holds the window's own Commands (Workspace, Dock, Panel). Pages, panels and boot are listed here later (ticket 22).
 //!
 pub(crate) mod close;
-pub(crate) mod open_entry;
 pub(crate) mod space_menu;
 pub(crate) mod start_spaces;
 mod tab_bar;

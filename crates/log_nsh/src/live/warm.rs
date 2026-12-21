@@ -4,7 +4,7 @@
 //! `warmBudget`, in MB); past it, the tab left longest ago becomes a Dormant
 //! Tab, its lines let go, until the rest fits. 0 makes a tab Dormant as
 //! soon as it is left. A Dormant Tab is read again when chosen, as when the
-//! app opened (`crate::shell::open_entry::open_entry`). The same for Static and Live Log Spaces.
+//! app opened (`live::open_entry::open_entry`). The same for Static and Live Log Spaces.
 //!
 //! What a Log Space keeps is estimated, not measured: [`LINE_BYTES`] per
 //! line of its Line Index (the merged rows), plus the text a Live one holds
@@ -70,7 +70,20 @@ pub fn check(w: Ws) {
         total -= n;
         LEFT.with(|l| l.borrow_mut().retain(|x| *x != id));
         log::info!("Log Space {id} went Dormant: Warm Tabs keep ~{} MB, past the Warm Tab Budget of {} MB", (total + n) / (1024 * 1024), budget / (1024 * 1024));
-        crate::shell::close::go_dormant(w, id);
+        go_dormant(w, id);
+    }
+}
+
+/// The Log Space `id`, left and past the Warm Tab Budget, becomes a Dormant
+/// Tab: its lines go and it reads nothing, its tabs stay with their view; a
+/// Live one keeps the connection to its Device (`live::let_go`). Chosen again,
+/// it is read again (`open_entry`).
+fn go_dormant(w: Ws, id: u64) {
+    if crate::spaces::show::view_key(w).is_some_and(|(s, _)| s == id) {
+        return;
+    }
+    if crate::spaces::show::let_go_lines(w, id) {
+        crate::live::let_go(w, id);
     }
 }
 

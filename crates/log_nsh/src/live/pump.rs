@@ -210,7 +210,9 @@ pub(super) fn take_in(w: Ws, id: u64, ls: &Shared, changed: bool, prepared: Opti
     batch(|| {
         if let Some(space) = built {
             let shared = SharedSpace { id, space: space.clone(), part: None };
-            crate::spaces::show::put_loaded(w, id, SpaceKind::Live, space.clone());
+            if let Some(started) = crate::spaces::show::put_loaded(w, id, SpaceKind::Live, space.clone()) {
+                crate::live::scope::started(w, id, started);
+            }
             // The tab shown takes the new build without moving: the list keeps the
             // line in view where it is (its rows are keyed by line), and the
             // selection follows its lines (live-keep-place).

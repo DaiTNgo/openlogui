@@ -13,7 +13,8 @@ use crate::highlight::SpaceHighlightsExt as _;
 use log_core::hl_template::{SpaceHighlights, Template};
 use log_core::hl_template_store::{self as templates, HighlightTemplateStore};
 use crate::spaces::entry::{TabRef, ViewState, schedule_save};
-use crate::ws::{Undo, ViewId, Ws};
+use crate::spaces::agent_groups::TABS_MAX;
+use crate::ws::{GroupId, Undo, ViewId, Ws};
 use log_core::filter::FilterState;
 use log_core::palette::HighlightColor;
 use nsh_core::prelude::*;
@@ -82,7 +83,7 @@ pub fn apply_to_my_view(w: Ws, view: ViewId) {
     put_user_looks(w, at, looks);
     // Show the user's tab: its kept view (just written) is put back.
     if !(w.shown.get_untracked().is_user() && crate::spaces::show::view_key(w) == Some(at)) {
-        crate::shell::open_entry::open_entry(w, t.space, t.part);
+        crate::live::open_entry::open_entry(w, t.space, t.part);
     } else {
         w.page.set(None);
     }
@@ -163,7 +164,7 @@ fn put_entry_highlights(w: Ws, space: u64, h: SpaceHighlights) {
 
 /// Keeps the window's list of rules the one in force for the tab shown (its
 /// Log Space's, or an Agent Tab's own): worked out again when the tab, the
-/// Log Spaces, the Highlight Templates or the Theme change. Called once, by
+/// Log Spaces, the Highlight Templates or the Theme change (a deleted Template first lets the Agent Tabs that followed it keep its rules). Called once, by
 /// the root component.
 pub(crate) fn install_window_rules(w: Ws) {
     effect(move || {
@@ -172,7 +173,19 @@ pub(crate) fn install_window_rules(w: Ws) {
         let _ = w.shown.get();
         let _ = crate::spaces::show::view_key_tracked(w);
         w.spaces.with(|_| ());
-        untracked(|| sync_window_rules(w));
+        untracked(|| {
+            // A Template was deleted: an Agent Tab that followed it keeps its rules as its own list.
+            if let Some(t) = w.groups.take_deleted() {
+                for v in w.views.with_untracked(|v| v.clone()) {
+                    if let Some(h) = v.highlights {
+                        h.update(|h| {
+                            h.on_template_deleted(&t);
+                        });
+                    }
+                }
+            }
+            sync_window_rules(w);
+        });
     });
 }
 
@@ -262,16 +275,7 @@ pub fn set_highlights_of(w: Ws, view: ViewId, h: SpaceHighlights) -> Result<(), 
 /// is the Template just deleted (`ChangeKind::Deleted`): an Agent Tab
 /// that followed it keeps its rules as its own list.
 pub fn agent_templates_changed(w: Ws, deleted: Option<&Template>) {
-    if let Some(t) = deleted {
-        for v in w.views.with_untracked(|v| v.clone()) {
-            if let Some(h) = v.highlights {
-                h.update(|h| {
-                    h.on_template_deleted(t);
-                });
-            }
-        }
-    }
-    w.groups.templates_changed();
+    w.groups.templates_changed(deleted.cloned());
     sync_window_rules(w);
 }
 
@@ -375,4 +379,82 @@ pub fn remove_rule(cx: &Ctx, id: u64) -> Result<(), String> {
         h.edit_hl(s, |v| v.retain(|r| r.id != id));
         Ok(())
     })
+}
+
+// ----- Agent Tabs opened and closed ------------------------------------------
+
+/// An Agent Tab leaves `Ws::tabs` (its tab closed, or the file it showed was taken out of its
+/// Log Space: `spaces::actions::file_removed`): its View is let go. Called once at the window's start.
+pub fn watch_tabs(w: Ws) {
+    effect(move || {
+        let tabs = w.tabs.get();
+        untracked(|| {
+            let gone: Vec<ViewId> = w.views.with_untracked(|vs| vs.iter().map(|v| v.id).filter(|id| !tabs.iter().any(|t| !t.is_user() && t.view == *id)).collect());
+            for id in gone {
+                crate::view::actions::drop_view(w, id);
+            }
+        });
+    });
+}
+
+/// Opens an Agent Tab of group `id` on the Log Space `space` (or its file
+/// `part` alone), or gives the one the group has there: its View. Nothing
+/// shows ([`crate::view::actions::open_agent_tab`]). Refused when the group is closed, has
+/// [`TABS_MAX`](crate::spaces::agent_groups::TABS_MAX) tabs already, or there is no such Log Space.
+pub fn open_group_tab(w: Ws, id: GroupId, space: u64, part: Option<usize>) -> Result<ViewId, String> {
+    let Some(g) = crate::spaces::agent_groups::group(w, id) else { return Err("This Agent Group is closed.".to_string()) };
+    if let Some(v) = crate::view::actions::agent_tab(w, id, space, part) {
+        return Ok(v);
+    }
+    if crate::spaces::agent_groups::group_tabs(w, id).len() >= TABS_MAX {
+        return Err(format!("The Agent Group \"{}\" already has {} Agent Tabs, the most a group can have: close one (close_tab) before opening another.", g.name, TABS_MAX));
+    }
+    crate::view::actions::open_agent_tab(w, id, space, part).ok_or_else(|| format!("There is no Log Space {space}."))
+}
+
+/// Closes the Agent Tab of View `view` (its group stays, even with no tab).
+pub fn close_agent_tab(w: Ws, view: ViewId) -> Result<(), String> {
+    match w.tabs.with_untracked(|v| v.iter().position(|t| !t.is_user() && t.view == view)) {
+        Some(i) => {
+            crate::view::tabs::close_tab(w, i);
+            Ok(())
+        }
+        None => Err("There is no such Agent Tab: it was closed.".to_string()),
+    }
+}
+
+/// Close group: every Agent Tab of group `id` closes, and the group goes
+/// (its code names nothing from now on). Log Spaces its agent made stay.
+/// If one of its tabs showed, the user's tab that showed before shows again.
+pub fn close_group(w: Ws, id: GroupId) {
+    let shown_in_group = crate::spaces::show::shown_tab(w).and_then(|i| w.tabs.with_untracked(|v| v.get(i).map(|t| t.group == Some(id)))).unwrap_or(false);
+    if shown_in_group {
+        // Back to the user's tab it covered (else the user's last tab), not to a sibling.
+        let back = crate::view::actions::user_key(w);
+        let to = w.tabs.with_untracked(|v| v.iter().position(|t| t.is_user() && back == Some((t.space, t.part))).or_else(|| v.iter().rposition(|t| t.is_user())));
+        match to {
+            Some(i) => crate::view::tabs::activate_tab(w, i),
+            None => crate::spaces::show::activate(w, None),
+        }
+    }
+    while let Some(i) = w.tabs.with_untracked(|v| v.iter().rposition(|t| t.group == Some(id))) {
+        crate::view::tabs::close_tab(w, i);
+    }
+    w.groups.remove(id);
+}
+
+/// For the MCP layer, after a call of group `id`'s agent changed its
+/// Agent Tab of View `view`: while the group follows, that tab shows
+/// (its group unfolded). Nothing else changes what the user sees.
+pub fn agent_touched(w: Ws, id: GroupId, view: ViewId) {
+    let Some(g) = crate::spaces::agent_groups::group(w, id) else { return };
+    if !g.follow || view.is_user() || !w.tabs.with_untracked(|v| v.iter().any(|t| t.group == Some(id) && t.view == view)) {
+        return;
+    }
+    if !g.open {
+        crate::spaces::agent_groups::change_group(w, id, |g| g.open = true);
+    }
+    if w.shown.get_untracked() != view || w.page.with_untracked(|p| p.is_some()) {
+        crate::view::actions::show_view(w, view);
+    }
 }

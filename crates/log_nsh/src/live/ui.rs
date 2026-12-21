@@ -544,7 +544,10 @@ pub fn state_text(info: &Info) -> (String, AdaptiveColor) {
 /// Load more are not here: they are in the top bar, the view and the Command
 /// Palette, and act on the space shown. Every item acts on the row's space,
 /// shown or not. Items that do not apply are left out.
-pub fn menu_items(w: Ws, t: Target) -> Option<Vec<Item>> {
+///
+/// `remove_space` is what Remove Log Space does (the window's, `shell::close::remove_space`: it
+/// closes Compare tabs too), given by the caller.
+pub fn menu_items(w: Ws, t: Target, remove_space: fn(Ws, u64)) -> Option<Vec<Item>> {
     let id = match t {
         Target::Space(id) | Target::File(id, _) => id,
     };
@@ -825,7 +828,7 @@ pub fn menu_items(w: Ws, t: Target) -> Option<Vec<Item>> {
             sub: None,
             label: "Remove Log Space",
             sep: false,
-            run: Box::new(move || crate::shell::close::remove_space(w, id)),
+            run: Box::new(move || remove_space(w, id)),
         }),
     }
     Some(out)

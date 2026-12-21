@@ -254,7 +254,7 @@ fn user_only(id: &str, args: &Value) -> Result<(), String> {
 /// After a call changed an Agent Tab: it shows while its group follows.
 fn touched(w: Ws, on: &On) {
     if let (false, Some(g)) = (on.user, on.group) {
-        w.root.run(|| crate::spaces::agent_groups::agent_touched(w, g, on.view));
+        w.root.run(|| crate::view::agent_groups::agent_touched(w, g, on.view));
     }
 }
 
@@ -648,7 +648,7 @@ mod tests {
         assert!(err.contains("no command") && err.contains("nope.nothing"), "{err}");
 
         // On the Settings tab, a log-only command is not runnable, and refused.
-        read(&mut app, |w| crate::shell::page::show_page(w, Page::Settings));
+        read(&mut app, |w| crate::ws::show_page(w, Page::Settings));
         settle(&mut app, 200);
         let next = entry(&mut app, "navigate.next_error");
         assert_eq!(next["runnable"], false);

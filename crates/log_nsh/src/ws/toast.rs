@@ -34,23 +34,19 @@ pub enum ToastHold {
 /// What the toast's button does when it is not Undo.
 #[derive(Clone, PartialEq, Debug)]
 pub enum ToastAction {
-    /// "Make a new one": opens `paths` as a new Static Log Space, even though
-    /// one of the same files is there.
-    NewSpace { paths: Vec<PathBuf>, name: Option<String>, names: Vec<String> },
     /// "Show in Finder" (Explorer, Folder) after "Unpacked to …": shows the
     /// folder an Archive was unpacked into.
     Reveal { folder: PathBuf },
     /// An action of the feature that says the note: `label` on the button,
     /// `run` (with `arg`) when it is pressed. "Choose a Reader Plugin…" after
     /// no telemetry was found, "Save as Saved Scope…" after View Settings with a
-    /// Scope were pasted: the owner passes its own function, the toast names no feature.
+    /// Scope were pasted, "Make a new one" after a file was opened into the Log Space that had it: the owner passes its own function, the toast names no feature.
     Call { label: &'static str, arg: String, run: fn(Ws, &str) },
 }
 
 impl ToastAction {
     pub fn label(&self) -> &'static str {
         match self {
-            ToastAction::NewSpace { .. } => "Make a new one",
             ToastAction::Reveal { .. } => crate::kit::os_words::show_in_label_here(),
             ToastAction::Call { label, .. } => label,
         }
@@ -77,7 +73,6 @@ impl Ws {
         };
         self.toast.set(None);
         match action {
-            ToastAction::NewSpace { paths, name, names } => crate::spaces::open::open_space_as(self, paths, None, name, names),
             ToastAction::Reveal { folder } => {
                 let shown = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| folder.display().to_string());
                 self.root.run(|| spawn(async move {
