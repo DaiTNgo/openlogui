@@ -61,3 +61,23 @@ Left, with reason:
 ### 2026-12-21 re-scope
 
 The "intended direction" and "Fix" above are replaced by `../order.md` (fixed order, allowed and forbidden moves, scope by source folder). No new code in `ws/`, no hooks.
+
+### 2026-12-21 layout-d18 (order.md rules; nothing compiled)
+
+Source folders `search highlight focus filter marks palette view settings`: back edges 18 files -> 0 (`back_edges.py` prints 0).
+
+Moved:
+- The agent Command lists of Scope, Filter, Search, Bookmarks/Markers, Highlight Rules, Focus Tabs into `view/cmds.rs` (their bodies were there; `filter|focus|highlight/cmds.rs` deleted).
+- `start_view` (Filter columns, passing rows, paints; reads the Log Space) to `view/filter_run.rs`; `lib.rs` starts it and the window-rules effect (`view::agent_groups::install_window_rules`).
+- Search, Focus Tabs and the Filter's small fns no longer take `TabView`: `search::SearchView`, `focus::tabs::FocusView`, `filter::compute::ViewFilter`, each built by `From<TabView>` in `view/tab_view.rs`.
+- `Undo::ViewHighlights` to `highlight::Undo`.
+- `filter/scope.rs` to `live/scope.rs` with its Undo variants (`live::Undo::{Scope, SavedScopes}`).
+- Format key / start / Template deleted for Log Spaces: `highlight/panel.rs` -> `spaces/highlights.rs` (`SpaceEntry::format_key`, `Ws::forget_template`, `Ws::put_deleted_template_back`).
+- Paint probe test to `spaces/paint_probe.rs`.
+- `agent_pref_change_allowed` and friends to `log_core::prefs`; MCP note under Settings > Agents to `mcp/settings_block.rs` (shell passes it to `settings_page`); `view/testing.rs` to `mcp/view_testing.rs` (tests' paths updated).
+- `Matches` to `log_core::search`; Scanner, `wrap_step`, `position_text`, ... to `focus/scan.rs` (Search reuses it).
+- Focus Tab body + `pane_gutter` to `view/focus_lines.rs` (answers the open question: the body composes Focus with the grid, so it is the View's).
+
+Left / to know:
+- `Ws::put_highlights_back`, `forget_template`, `put_deleted_template_back` are `Ws` methods defined in `spaces/` and `view/` and called from `highlight/`: the same idiom as `w.highlights_of`; no `use` edge, but still a call upward by type. A real cut needs the Highlight state of a Log Space to live below `spaces` (ADR-level).
+- New edges for other tickets: `bottom/view.rs` now calls `view::focus_lines::focus_tab` (was `focus::tabs`): bottom -> view (ticket 20 should receive the body from `shell/`). `spaces/show.rs` -> `live::scope` (ticket 13). `spaces/show.rs` -> `spaces::highlights` is internal.
