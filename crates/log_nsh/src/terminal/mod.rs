@@ -61,6 +61,7 @@
 //! [`crate::commands::model`], their steps run by [`crate::commands::engine`].
 
 pub(crate) mod shell;
+pub(crate) mod exec;
 pub(crate) mod input;
 mod state;
 mod cmds;

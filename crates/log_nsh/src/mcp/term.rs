@@ -29,7 +29,8 @@
 //! were cut before.
 
 use crate::command::args::{Arg, ArgKind};
-use crate::commands::engine::{Sink, Step, agent_steps_on, run_steps};
+use crate::commands::engine::{Step, agent_steps_on, run_steps};
+use crate::terminal::exec::Sink;
 use log_core::device::Device;
 use crate::devices::Conn;
 use crate::mcp::gate::{Level, gate};

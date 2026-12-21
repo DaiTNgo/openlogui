@@ -31,14 +31,14 @@
 //! - A login shell that is not POSIX (fish, csh), one that does not start
 //!   within 10 s, a Device that refuses another session, or a line too long
 //!   for a terminal's line: the line runs on its own, as a Terminal
-//!   Command's step does (`engine::shell`), and the console says why.
+//!   Command's step does (`exec::shell`), and the console says why.
 //!
 //! Terminal Commands never run here: a script written once for every Device
 //! (rule 52) must not depend on what a user typed before.
 //!
 //! [`Remote::pipe`]: log_core::device::Remote::pipe
 
-use crate::commands::engine::{self, Sink};
+use crate::terminal::exec::{self, Sink};
 use log_core::device::{self, Device, ExecOut, ShellIn};
 use crate::terminal::Kind;
 use nsh_core::prelude::timer;
@@ -489,20 +489,20 @@ async fn wait_free(key: &Key) {
 
 /// Runs the `!` line `cmd` in the Terminal's shell of Log Space `space` on
 /// `d`, what it prints said into `sink`. `true` when it ended well. Where
-/// the shell cannot be had, it runs on its own (`engine::shell`).
+/// the shell cannot be had, it runs on its own (`exec::shell`).
 pub(crate) async fn run(sink: Rc<dyn Sink>, space: u64, d: Device, cmd: String) -> bool {
     if UNSUPPORTED.with(|u| u.borrow().contains_key(&d.name)) {
-        return engine::shell(sink, d, cmd).await;
+        return exec::shell(sink, d, cmd).await;
     }
     let n = nonce();
     let line = run_line(n, &cmd);
     if line.len() > LONGEST {
         sink.say(Kind::Note, format!("This command is too long for a line of the shell on {}; it ran on its own", d.name));
-        return engine::shell(sink, d, cmd).await;
+        return exec::shell(sink, d, cmd).await;
     }
     let key: Key = (space, d.name.clone());
     if with_slot(&key, |s| s.failed.is_some_and(|t| t.elapsed() < RETRY)) {
-        return engine::shell(sink, d, cmd).await;
+        return exec::shell(sink, d, cmd).await;
     }
     wait_free(&key).await;
     if !sink.live() {
@@ -518,7 +518,7 @@ pub(crate) async fn run(sink: Rc<dyn Sink>, space: u64, d: Device, cmd: String) 
             s.busy = false;
             s.failed = Some(Instant::now());
         });
-        return engine::shell(sink, d, cmd).await;
+        return exec::shell(sink, d, cmd).await;
     };
     with_slot(&key, |s| s.failed = None);
     let mut rd = Reader::new(n, Some(&line));

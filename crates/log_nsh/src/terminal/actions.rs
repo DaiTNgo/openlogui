@@ -1,7 +1,8 @@
 //! Running a line: asks, steps, the shell, what a command caused, built-ins.
 
 use crate::spaces::{SharedSpace};
-use crate::commands::engine::{Sink, Step, arg_names, needs_value, run_steps, spec_on, steps_on};
+use crate::commands::engine::{Step, arg_names, needs_value, run_steps, spec_on, steps_on};
+use crate::terminal::exec::Sink;
 use crate::commands::model::{TermCmd, builtins};
 use log_core::device::Device;
 use crate::kit::*;

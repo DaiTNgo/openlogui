@@ -16,7 +16,8 @@
 use super::*;
 use log_core::device::Device;
 use crate::devices::{self, Conn};
-use crate::commands::engine::{Sink, run_steps};
+use crate::commands::engine::run_steps;
+use crate::terminal::exec::Sink;
 use crate::terminal::Kind;
 use std::cell::Cell;
 use std::rc::Rc;
