@@ -206,7 +206,7 @@ pub fn ruler_marker_hits(w: Ws) -> View {
                         .h(px(2.0 * rl::MARKER_SNAP_PX + rl::MARKER_H))
                         .cursor_pointer()
                         .test_id("ruler-marker-hit")
-                        .on_press(move || crate::view::actions::show_line(w, row)),
+                        .on_press(move || crate::spaces::show::show_line(w, row)),
                 )
             })
             .collect::<Vec<View>>()

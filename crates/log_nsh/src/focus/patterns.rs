@@ -295,6 +295,8 @@ fn level_text(level: Option<log_core::model::LogLevel>) -> &'static str {
 
 #[derive(Clone, Copy)]
 struct Tab {
+    /// The Filter of the View the window shows (`view::actions::shown_view`, passed in by the shell: the View sits above this feature).
+    shown: fn(Ws) -> crate::filter::compute::ViewFilter,
     model: Signal<Option<ByPtr<Model>>>,
     /// How far the Scan is, and a counter that moves when the table changed.
     progress: Signal<Progress>,
@@ -333,7 +335,7 @@ struct ValuesView {
 }
 
 /// The Patterns group's body.
-pub fn body(w: Ws) -> View {
+pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View {
     let since = signal(String::new());
     // What the field reads as; nothing when empty or unreadable (the field is red then). Not kept over a restart.
     let rev = signal(0u64);
@@ -346,6 +348,7 @@ pub fn body(w: Ws) -> View {
         w.file.with(|f| f.as_ref().and_then(|f| read_since(&typed, &f.space)))
     });
     let tab = Tab {
+        shown,
         since,
         since_at,
         only_new: signal(false),
@@ -638,7 +641,7 @@ fn move_choice(tab: Tab, shown: Memo<Rc<Vec<usize>>>, by: isize) {
 fn choose(w: Ws, tab: Tab, id: PatternId) {
     tab.chosen.set(Some(id));
     if let Some(row) = item_of(tab, id).and_then(|i| i.counted.first) {
-        crate::view::actions::show_line(w, row);
+        crate::spaces::show::show_line(w, row);
     }
     tab.list_ref.focus();
 }
@@ -661,14 +664,14 @@ fn step(w: Ws, tab: Tab, forward: bool) {
     if s.wrapped {
         w.say(if forward { "Back at the first line of this pattern".to_string() } else { "Back at the last line of this pattern".to_string() });
     }
-    crate::view::actions::show_line(w, s.row);
+    crate::spaces::show::show_line(w, s.row);
 }
 
 fn go_to_end(w: Ws, tab: Tab, id: PatternId, last: bool) {
     let Some(walk) = walk_of(tab, id) else { return };
     if let Some(s) = if last { walk.last() } else { walk.first() } {
         tab.chosen.set(Some(id));
-        crate::view::actions::show_line(w, s.row);
+        crate::spaces::show::show_line(w, s.row);
     }
 }
 
@@ -697,10 +700,10 @@ fn row_menu(w: Ws, tab: Tab, item: &Item, at: Point<Points>) {
     if !id.is_other() {
         let template = tab.model.get_untracked().and_then(|m| m.table.read().template(id).cloned());
         if let Some(t) = template {
-            let on = crate::view::actions::shown_view(w).filter.with_untracked(|f| f.focuses_on(&t));
+            let on = (tab.shown)(w).filter.with_untracked(|f| f.focuses_on(&t));
             let label = if on { "Stop focusing" } else { "Focus on pattern" };
             let text = item.text.clone();
-            items.insert(2, MenuItem::new(label).on_select(move || focus_on(w, &t, &text, !on)));
+            items.insert(2, MenuItem::new(label).on_select(move || focus_on(w, tab, &t, &text, !on)));
         }
     }
     // Hide pattern: a condition of the Scope, so the lines are dropped when read. A line before the first one
@@ -785,9 +788,9 @@ fn hidden_section(w: Ws) -> View {
 /// Focus on pattern / Stop focusing: a pattern condition of the Filter (its
 /// Focus lists only the lines that meet the template), with one Undo step.
 /// Opens the Focus Tab when none is in sight, as a first condition does.
-fn focus_on(w: Ws, template: &Template, text: &str, on: bool) {
-    let v = crate::view::actions::shown_view(w);
-    let before = crate::filter::compute::undo_point(w, v.into());
+fn focus_on(w: Ws, tab: Tab, template: &Template, text: &str, on: bool) {
+    let v = (tab.shown)(w);
+    let before = crate::filter::compute::undo_point(w, v);
     let changed = v.filter.with_untracked(|f| f.focuses_on(template) != on);
     if !changed {
         return;
@@ -909,9 +912,9 @@ fn values_panel(w: Ws, tab: Tab) -> View {
                                     let (fixed, copy, label) = (fixed.clone(), menu_text.clone(), shown_as.clone());
                                     let mut items = Vec::new();
                                     if let Some(t) = fixed {
-                                        let on = crate::view::actions::shown_view(w).filter.with_untracked(|f| f.focuses_on(&t));
+                                        let on = (tab.shown)(w).filter.with_untracked(|f| f.focuses_on(&t));
                                         let name = if on { "Stop focusing on this value" } else { "Focus on this value" };
-                                        items.push(MenuItem::new(name).on_select(move || focus_on(w, &t, &label, !on)));
+                                        items.push(MenuItem::new(name).on_select(move || focus_on(w, tab, &t, &label, !on)));
                                     }
                                     items.push(MenuItem::new("Copy value").on_select(move || {
                                         let _ = set_clipboard_text(copy.clone());

@@ -81,3 +81,14 @@ Moved:
 Left / to know:
 - `Ws::put_highlights_back`, `forget_template`, `put_deleted_template_back` are `Ws` methods defined in `spaces/` and `view/` and called from `highlight/`: the same idiom as `w.highlights_of`; no `use` edge, but still a call upward by type. A real cut needs the Highlight state of a Log Space to live below `spaces` (ADR-level).
 - New edges for other tickets: `bottom/view.rs` now calls `view::focus_lines::focus_tab` (was `focus::tabs`): bottom -> view (ticket 20 should receive the body from `shell/`). `spaces/show.rs` -> `live::scope` (ticket 13). `spaces/show.rs` -> `spaces::highlights` is internal.
+
+### 2026-12-21 layout-w2c (wave 2C, nothing compiled)
+
+Sources `compare inspector mcp view search focus settings marks bottom otel palette commands terminal filter highlight formats diagnostics`: back edges 26 files in 17 pairs -> 0.
+- `show_page`/`close_page` calls are written `crate::ws::show_page(w, p)` / `crate::ws::close_page(w, &p)` (wave 2B adds them; not on this base).
+- `shell::close::close_tab` to `view/closing.rs` (it drops the View; `let_go_lines` goes with it), `shell::open_entry` to `live/open_entry.rs` (it follows or reads): mcp, compare, view call them. `spaces`, `devices` still call `live::open_entry` (wave 2A/2B).
+- `show_line` (select a row, scroll) to `marks/selection.rs` (Line Selection); `otel/traces` gets it as a fn parameter from `shell/bottom_view.rs`; `command/ctx.rs` has the two lines inline (no new layer edge).
+- Passed in: `search::install(w, user)`, `focus::tabs::install(w, user)` (lib.rs), `ViewFilter` for Clear all / Time Range x (`shell/right_dock.rs`), `focus::patterns::body(w, shown)` (`shell/bottom_view.rs`).
+- Highlight state of a View (`highlights_of`, `set_highlights_of`, `put_highlights_back`, `user_space`, `sync_window_rules`, `agent_templates_changed`, `forget_template`, `put_deleted_template_back`) to `highlight/of_view.rs`; it reads `w.spaces` and `w.views`. The save of `spaces.json` is an Effect in `spaces/highlights.rs::save_when_changed` (move 6), started by lib.rs.
+- `palette/here.rs` reads `w.views` for an Agent Tab's file.
+Left: `highlight/panel.rs` still calls `SpaceEntry::format_key()` (an inherent method defined in `spaces/`, no `use`): a real cut needs `format_key` below spaces. `allowlist`: `commands|compare|formats|mcp|palette|view -> shell` lines removed.

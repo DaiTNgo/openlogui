@@ -614,7 +614,7 @@ mod tests {
         assert_eq!(out["on"], was, "{out}");
 
         // Next Error moves the selected row: 0 -> 3 -> 6; the call answers once it moved.
-        read(&mut app, |w| crate::view::actions::show_line(w, 0));
+        read(&mut app, |w| crate::spaces::show::show_line(w, 0));
         let out = run(&mut app, "navigate.next_error").unwrap();
         assert!(out.get("on").is_none(), "{out}");
         assert_eq!(out["view"]["selected_row"], 3, "{out}");
@@ -661,7 +661,7 @@ mod tests {
         assert_eq!(seen(&mut app).recent, before.recent);
 
         // ---- A Log Terminal is the user's (terminal-log-space, task 5.3): no Command reaches it over MCP.
-        read(&mut app, |w| crate::shell::page::close_page(w, &Page::Settings));
+        read(&mut app, |w| crate::ws::close_page(w, &Page::Settings));
         assert!(read(&mut app, |w| crate::live::terminal::make(w).is_some()), "a Terminal Log Space opened");
         settle(&mut app, 600);
         assert!(read(&mut app, crate::live::terminal_panel::is_here), "the Terminal Log Space shows");

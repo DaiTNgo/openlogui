@@ -58,12 +58,9 @@ pub struct Groups {
     /// end (`live::Reason::Call`, `live::call`). Not tracked.
     pub(in crate::spaces) called: Signal<Vec<ViewId>>,
     /// Goes up when the Highlight Template library changed
-    /// ([`crate::view::agent_groups::agent_templates_changed`]): the Agent Tabs that follow a
+    /// ([`crate::highlight::of_view::agent_templates_changed`]): the Agent Tabs that follow a
     /// Template work their rules in force out again ([`TabView::rules_in_force`]).
     pub(in crate::spaces) templates: Signal<u64>,
-    /// The Template just deleted, for the Agent Tabs that followed it to keep its rules as their
-    /// own: set with the change of `templates`, taken by `view::agent_groups::install_window_rules`.
-    deleted: Signal<Option<log_core::hl_template::Template>>,
 }
 
 impl Groups {
@@ -97,18 +94,8 @@ impl Groups {
     }
 
     /// The Highlight Template library changed: the Agent Tabs that follow a Template work their rules out again.
-    /// `deleted` is the Template just deleted (`ChangeKind::Deleted`): an Agent Tab that followed
-    /// it keeps its rules as its own list.
-    pub fn templates_changed(self, deleted: Option<log_core::hl_template::Template>) {
-        self.deleted.set(deleted);
+    pub fn templates_changed(self) {
         self.templates.update(|n| *n += 1);
-    }
-
-    /// The Template deleted with the last change, once.
-    pub fn take_deleted(self) -> Option<log_core::hl_template::Template> {
-        let mut t = None;
-        self.deleted.update(|d| t = d.take());
-        t
     }
 
     /// The group `id` goes (its Agent Tabs are closed already).
@@ -124,7 +111,7 @@ impl Groups {
 
 impl Groups {
     pub fn new() -> Self {
-        Groups { list: signal(Vec::new()), next: signal(1), said: signal((0, ViewId::USER, String::new())), called: signal(Vec::new()), templates: signal(0), deleted: signal(None) }
+        Groups { list: signal(Vec::new()), next: signal(1), said: signal((0, ViewId::USER, String::new())), called: signal(Vec::new()), templates: signal(0) }
     }
 }
 

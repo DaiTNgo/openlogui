@@ -366,7 +366,7 @@ pub async fn rules() -> Vec<(u64, String, bool)> {
 /// [`rules`] lists the ones of the tab shown: an Agent Tab has its own list.
 pub async fn rules_of(view: Option<u32>) -> Vec<(u64, String, bool)> {
     on_ui(move |w| {
-        let Some(h) = crate::view::agent_groups::highlights_of(w, view.map_or(ViewId::USER, ViewId)) else { return Vec::new() };
+        let Some(h) = crate::highlight::of_view::highlights_of(w, view.map_or(ViewId::USER, ViewId)) else { return Vec::new() };
         log_core::hl_template_store::with(|s| h.effective_now(s)).into_iter().map(|r| (r.id, r.text, r.on)).collect()
     })
     .await

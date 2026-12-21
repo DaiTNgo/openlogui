@@ -38,7 +38,7 @@ pub fn commands() -> Vec<Command> {
     out.extend(search::cmds::commands());
     out.extend(marks::cmds::commands());
     out.push(diagnostics::command());
-    out.extend(formats::cmds::commands());
+    out.extend(live::format_apply::commands());
     out.extend(inspector::cmds::commands());
     // Quick Connect and the Devices': add, edit, delete, import, connect, disconnect, Transfer.
     out.extend(devices::cmds::commands());

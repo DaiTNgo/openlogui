@@ -23,7 +23,7 @@ impl Undo {
     /// Puts the change back.
     pub fn put_back(self, w: Ws) {
         match self {
-            Undo::Line(Some(n)) => crate::view::actions::show_line(w, n),
+            Undo::Line(Some(n)) => crate::spaces::show::show_line(w, n),
             Undo::Line(None) => w.selected.set(None),
             // Only in the view it was hidden in (another tab shows: nothing).
             Undo::Cols { at, cols, det } => {

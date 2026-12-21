@@ -91,7 +91,7 @@ impl Ctx {
     }
 
     /// Selects line `n` of its View: on screen, the window's list scrolls to
-    /// it as well (`crate::view::actions::show_line`); else only the View's `selected` is set
+    /// it as well (what `spaces::show::show_line` does: `command/` sits below every feature); else only the View's `selected` is set
     /// (the list goes there when the tab shows, `crate::view::actions::show_view`).
     pub fn show_line(&self, n: usize) {
         if self.on_screen() {

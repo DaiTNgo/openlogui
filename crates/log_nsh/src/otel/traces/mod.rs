@@ -99,6 +99,8 @@ enum Pane {
 /// The tab's state, made each time it is drawn (a filter typed is lost when the group moves).
 #[derive(Clone, Copy)]
 struct Tab {
+    /// Selects a line in the Main View and scrolls to it (`spaces::show::show_line`, passed in by the shell: `marks` sits above this feature).
+    show_line: fn(Ws, usize),
     model: Memo<Option<ByPtr<crate::otel::Model>>>,
     /// The model's version and progress, as last looked at.
     seen: Signal<(u64, crate::otel::Progress)>,
@@ -134,7 +136,7 @@ fn progress_none() -> crate::otel::Progress {
 
 /// The Traces tab of the OpenTelemetry group.
 /// `in_sight` says whether the group is in sight now (the Bottom View's, which sits above this feature, passes it in).
-pub fn body(w: Ws, in_sight: fn(Ws) -> bool) -> View {
+pub fn body(w: Ws, in_sight: fn(Ws) -> bool, show_line: fn(Ws, usize)) -> View {
     // A new model only for another Log Space or another lineage of it.
     // Install, Reload or Remove of a plugin (Settings › Plugins) lets the model of a
     // Log Space reading with it go: the tick makes the new one here.
@@ -199,6 +201,7 @@ pub fn body(w: Ws, in_sight: fn(Ws) -> bool) -> View {
     let span = signal(None::<FoldKey>);
     let fitted = computed(move || fit(avail.get(), w.bottom.otel_widths.get(), span.get().is_some()));
     let tab = Tab {
+        show_line,
         model,
         seen,
         filter,
@@ -530,12 +533,12 @@ fn unfold_to(folds: Signal<Folds>, t: &TraceTree, span: SpanId) -> bool {
 }
 
 /// The Main View goes to the line a record was read from.
-fn go_to_line(w: Ws, at: Src) {
+fn go_to_line(w: Ws, tab: Tab, at: Src) {
     let row = w.file.with(|f| f.as_ref().and_then(|f| crate::otel::row_of(&f.space, at)));
     match row {
         Some(row) => {
             GUARD.with(|g| g.borrow_mut().send(row));
-            crate::view::actions::show_line(w, row);
+            (tab.show_line)(w, row);
         }
         None => w.say("That line is not in the view (a Filter or another file shows)".to_string()),
     }
@@ -813,7 +816,7 @@ fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View {
                 .cursor_pointer()
                 .label(move || SharedString::from(model.get().and_then(|m| m.full_log(src)).map_or_else(|| "A log record".to_string(), |l| l.body)))
                 .test_id(&format!("otel-log-{n}-{j}"))
-                .on_press(move || go_to_line(w, src)),
+                .on_press(move || go_to_line(w, tab, src)),
         );
     }
     let trace_id = t.trace_id;
@@ -827,7 +830,7 @@ fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View {
             tab.span.set(Some(key));
             tab.fall_ref.focus();
             if span_id.is_some() {
-                go_to_line(w, src);
+                go_to_line(w, tab, src);
             }
             let _ = trace_id;
         })
@@ -925,7 +928,7 @@ fn detail(w: Ws, tab: Tab) -> View {
         let i = at.index();
         let line = computed(move || lines.with(|l| l.as_ref().and_then(|l| l.0.get(i).cloned())));
         view().child(dynamic(move || match line.get() {
-            Some(l) => untracked(|| detail_line(w, i, l)),
+            Some(l) => untracked(|| detail_line(w, tab, i, l)),
             None => view(),
         }))
     })
@@ -934,7 +937,7 @@ fn detail(w: Ws, tab: Tab) -> View {
     .flex_1()
     .min_h(px(0.0));
     let open_line = dynamic(move || match lines.get() {
-        Some((_, src, true)) => text_btn("Open its line", "otel-open-line", move || go_to_line(w, src)),
+        Some((_, src, true)) => text_btn("Open its line", "otel-open-line", move || go_to_line(w, tab, src)),
         _ => view(),
     });
     view()
@@ -960,7 +963,7 @@ fn detail(w: Ws, tab: Tab) -> View {
         .child(list)
 }
 
-fn detail_line(w: Ws, i: usize, l: Line) -> View {
+fn detail_line(w: Ws, tab: Tab, i: usize, l: Line) -> View {
     match l {
         Line::Head(t) => view().pt_2().px_2().child(section_cap(t)),
         Line::Note(t) => view().px_2().child(ui(t).whitespace_normal().text_xs().text_color(theme().faint())),
@@ -985,7 +988,7 @@ fn detail_line(w: Ws, i: usize, l: Line) -> View {
             .min_h(px(size::ROW_H))
             .label("Open its line in the view above")
             .test_id(&format!("otel-detail-log-{i}"))
-            .on_press(move || go_to_line(w, src))
+            .on_press(move || go_to_line(w, tab, src))
             .child(mono(t).flex_1().min_w(px(0.0)).truncate().text_xs()),
     }
 }
@@ -1008,7 +1011,7 @@ fn diagnostics_list(w: Ws, tab: Tab) -> View {
                 .gap_1p5()
                 .label("Open the first line it happened on")
                 .test_id(&format!("otel-diag-{i}"))
-                .on_press(move || go_to_line(w, at))
+                .on_press(move || go_to_line(w, tab, at))
                 .child(dot(color, size::DOT))
                 .child(mono(shown).flex_1().min_w(px(0.0)).truncate().text_xs())
                 .child(mono(plural(g.count as usize, "line")).text_xs().text_color(theme().muted_foreground)),

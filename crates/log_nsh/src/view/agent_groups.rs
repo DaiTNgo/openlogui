@@ -10,7 +10,8 @@ use crate::command::ctx::Ctx;
 use crate::ws::acting;
 use crate::filter::compute::{ColInfo, Rule, RuleKind, parse_rule};
 use crate::highlight::SpaceHighlightsExt as _;
-use log_core::hl_template::{SpaceHighlights, Template};
+use crate::highlight::of_view::{entry_highlights, highlights_of, no_user_log, put_entry_highlights, set_highlights_of, sync_window_rules, user_space};
+use log_core::hl_template::SpaceHighlights;
 use log_core::hl_template_store::{self as templates, HighlightTemplateStore};
 use crate::spaces::entry::{TabRef, ViewState, schedule_save};
 use crate::spaces::agent_groups::TABS_MAX;
@@ -144,84 +145,6 @@ pub(crate) fn put_user_looks(w: Ws, at: (u64, Option<usize>), looks: ViewLooks) 
 // keeps its own in `TabView::highlights`, copied from the user's when it
 // opened. The `highlight.*` tools change one or the other, never a Template.
 
-/// What Log Space `space` keeps as its Highlight state (None: no such Log Space).
-fn entry_highlights(w: Ws, space: u64) -> Option<SpaceHighlights> {
-    w.spaces.with_untracked(|v| v.iter().find(|e| e.id == space).map(|e| e.highlights.clone()))
-}
-
-/// Log Space `space` keeps `h` (saved with it). Nothing when it holds `h` already.
-fn put_entry_highlights(w: Ws, space: u64, h: SpaceHighlights) {
-    if w.spaces.with_untracked(|v| v.iter().find(|e| e.id == space).is_none_or(|e| e.highlights == h)) {
-        return;
-    }
-    w.spaces.update(|v| {
-        if let Some(e) = v.iter_mut().find(|e| e.id == space) {
-            e.highlights = h;
-        }
-    });
-    schedule_save(w);
-}
-
-/// Keeps the window's list of rules the one in force for the tab shown (its
-/// Log Space's, or an Agent Tab's own): worked out again when the tab, the
-/// Log Spaces, the Highlight Templates or the Theme change (a deleted Template first lets the Agent Tabs that followed it keep its rules). Called once, by
-/// the root component.
-pub(crate) fn install_window_rules(w: Ws) {
-    effect(move || {
-        crate::kit::tokens::track();
-        let _ = w.groups.templates().get();
-        let _ = w.shown.get();
-        let _ = crate::spaces::show::view_key_tracked(w);
-        w.spaces.with(|_| ());
-        untracked(|| {
-            // A Template was deleted: an Agent Tab that followed it keeps its rules as its own list.
-            if let Some(t) = w.groups.take_deleted() {
-                for v in w.views.with_untracked(|v| v.clone()) {
-                    if let Some(h) = v.highlights {
-                        h.update(|h| {
-                            h.on_template_deleted(&t);
-                        });
-                    }
-                }
-            }
-            sync_window_rules(w);
-        });
-    });
-}
-
-/// The window's list of rules (`w.fh.rules`, what the Highlights panel lists
-/// and the window's View paints with) is the one in force for the View that
-/// shows: the user's Log Space's, or the Agent Tab's own. Called when an
-/// Agent Tab shows and after a change to the state of the View that shows.
-pub fn sync_window_rules(w: Ws) {
-    let Some(h) = highlights_of(w, w.shown.get_untracked()) else { return };
-    let rules = templates::with(|s| h.effective_now(s));
-    if w.fh.rules.with_untracked(|r| *r != rules) {
-        w.fh.rules.set(rules);
-    }
-}
-
-/// Undo of a `highlight.*` call (`crate::highlight::Undo::ViewHighlights`).
-pub fn put_highlights_back(w: Ws, view: ViewId, space: u64, before: SpaceHighlights) {
-    w.fh.cancel_edit();
-    w.fh.recolor.set(None);
-    if view.is_user() {
-        put_entry_highlights(w, space, before);
-    } else if let Some(sig) = crate::view::actions::view(w, view).and_then(|v| v.highlights) {
-        sig.set(before);
-    }
-    sync_window_rules(w);
-}
-
-/// A new Agent Tab's View `v` on Log Space `space` starts with the user's
-/// Log Space's Highlight state: the same Template or own list, the same
-/// rules switched off. (Called by `crate::view::actions::open_agent_tab`.)
-pub fn start_agent_highlights(w: Ws, v: TabView, space: u64) {
-    if let (Some(sig), Some(h)) = (v.highlights, entry_highlights(w, space)) {
-        sig.set(h);
-    }
-}
-
 impl TabView {
     /// The Highlight Rules this View paints with, as the panel lists them:
     /// the user's View the window's (`w.fh.rules`, the user's Log Space's in
@@ -237,50 +160,6 @@ impl TabView {
             }
         }
     }
-}
-
-/// The Log Space the user's tab is on, also while an Agent Tab covers it.
-pub fn user_space(w: Ws) -> Option<u64> {
-    let key = if w.shown.get_untracked().is_user() { crate::spaces::show::view_key(w) } else { crate::view::actions::user_key(w) };
-    key.map(|k| k.0)
-}
-
-/// The Highlight state of View `view` now: the user's (its Log Space's)
-/// or an Agent Tab's. None: no Log Space shows in the user's tab, or the
-/// Agent Tab is closed. Not tracked.
-pub fn highlights_of(w: Ws, view: ViewId) -> Option<SpaceHighlights> {
-    if view.is_user() {
-        return entry_highlights(w, user_space(w)?);
-    }
-    crate::view::actions::view(w, view)?.highlights.map(|h| h.get_untracked())
-}
-
-/// View `view`'s Highlight state becomes `h` (no Undo step, no status
-/// note: the caller says them), and the window's list follows when `view`
-/// shows. Why not, when there is no such state ([`crate::view::agent_groups::highlights_of`]).
-pub fn set_highlights_of(w: Ws, view: ViewId, h: SpaceHighlights) -> Result<(), String> {
-    if view.is_user() {
-        let space = user_space(w).ok_or_else(no_user_log)?;
-        put_entry_highlights(w, space, h);
-    } else {
-        let sig = crate::view::actions::view(w, view).and_then(|v| v.highlights).ok_or_else(|| format!("there is no Agent Tab with view {} now (it was closed)", view.0))?;
-        sig.set(h);
-    }
-    sync_window_rules(w);
-    Ok(())
-}
-
-/// The Template library changed (an event of `hl_template_store`):
-/// Agent Tabs following a Template work their rules out again. `deleted`
-/// is the Template just deleted (`ChangeKind::Deleted`): an Agent Tab
-/// that followed it keeps its rules as its own list.
-pub fn agent_templates_changed(w: Ws, deleted: Option<&Template>) {
-    w.groups.templates_changed(deleted.cloned());
-    sync_window_rules(w);
-}
-
-fn no_user_log() -> String {
-    "no Log Space shows in the user's tab, so it has no Highlight Rules".to_string()
 }
 
 /// What an agent's `highlight.*` call changes: the Highlight state of its

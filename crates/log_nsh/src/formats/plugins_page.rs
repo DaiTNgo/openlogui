@@ -166,9 +166,9 @@ pub fn note_last(w: Ws, by: Vec<(String, LastRead)>) {
 /// makes the Traces tab let the models go and make new ones: `otel::plugins_changed`).
 fn read_again(w: Ws, name: &str) -> usize {
     let mut n = 0;
-    for s in crate::spaces::show::loaded(w) {
+    let spaces: Vec<_> = w.spaces.with(|v| v.iter().filter_map(|e| e.loaded.clone()).collect());
+    for sp in spaces {
         // A file reads with the plugin `name` (its own Log Format's, else the Log Space's, as `otel::file_plugin` says).
-        let sp = &s.space;
         if (0..sp.files.len()).any(|i| sp.alone_reading(i).or(sp.reading.format.as_ref()).and_then(reader_plugin) == Some(name)) {
             n += 1;
         }

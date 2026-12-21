@@ -177,7 +177,7 @@ fn remove_file(cx: &Ctx) -> Result<Value, String> {
 /// Space of several files: that file's Source File's Log Format (read when it
 /// shows alone); a Log Space of one file: that file's own (ADR-0022).
 fn set_format(cx: &Ctx) -> Result<Value, String> {
-    use crate::formats::editor::Every;
+    use crate::live::format_apply::Every;
     let e = space_of(cx)?;
     let typed = cx.text("format").map(str::trim).ok_or("missing `format`")?;
     let lib = crate::formats::library();
@@ -196,12 +196,12 @@ fn set_format(cx: &Ctx) -> Result<Value, String> {
     };
     match file {
         // Several files: the Source File's Log Format of that file (ADR-0029).
-        Some(i) if e.sources.len() > 1 => crate::formats::editor::set_source_format(cx.w, e.id, i, choice),
+        Some(i) if e.sources.len() > 1 => crate::live::format_apply::set_source_format(cx.w, e.id, i, choice),
         Some(i) => {
             let path = e.sources.get(i).and_then(|s| s.local_path()).ok_or_else(|| format!("file {i} of {} is not on this computer", e.name))?;
-            crate::formats::editor::set_file_format(cx.w, &path, choice);
+            crate::live::format_apply::set_file_format(cx.w, &path, choice);
         }
-        None => crate::formats::editor::set_space_format(cx.w, e.id, choice, if every { Every::Yes } else { Every::No }),
+        None => crate::live::format_apply::set_space_format(cx.w, e.id, choice, if every { Every::Yes } else { Every::No }),
     }
     Ok(json!({ "space": e.id, "format": what, "file": file, "every": file.is_none() && every }))
 }

@@ -157,7 +157,7 @@ fn close_on(w: Ws, a: CloseTab) -> Result<Value, String> {
     if let Some(p) = w.page.get_untracked() {
         let title = p.label();
         acting(Some(&on.actor), || {
-            crate::shell::page::close_page(w, &p);
+            crate::ws::close_page(w, &p);
             w.say(format!("Closed {title}"));
         });
         return Ok(json!({ "closed": "user", "page": title }));

@@ -136,8 +136,8 @@ fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
                 .rounded_md()
                 .label("The Log Format this Log Space reads with")
                 .test_id("log-format")
-                .on_press(move || crate::formats::editor::choose_shown_format(w))
-                .child(ui(move || SharedString::from(crate::formats::editor::space_format(w).unwrap_or_else(|| "Auto-detect".to_string()))).text_xs().text_color(theme().fg_2())),
+                .on_press(move || crate::live::format_apply::choose_shown_format(w))
+                .child(ui(move || SharedString::from(crate::live::format_apply::space_format(w).unwrap_or_else(|| "Auto-detect".to_string()))).text_xs().text_color(theme().fg_2())),
         )
         // Follow on a Live Log Space, after the Log Format, in a slot of its
         // own that is there on every tab (empty on a Static one or while

@@ -22,6 +22,12 @@ pub enum Undo {
     /// The removal of the Log Space `id` is undone: the tab that showed (its Log Space, or
     /// the File View `part`) shows again.
     OpenSpace { id: u64, part: Option<usize> },
+    /// A Log Format chosen for a Log Space or one of its files (ADR-0029): the
+    /// Log Space's Log Format (`space`; None: none was kept) and its Source
+    /// File's Log Formats as they were, together, so one ⌘Z puts back both
+    /// whether or not "Use ‹format› for every file" wrote them. A Static Log
+    /// Space keeps them by the file's place (`files`), a Live one by its name (`live`).
+    Format { id: u64, space: Option<log_core::log_format::FormatChoice>, files: BTreeMap<usize, log_core::log_format::FormatChoice>, live: BTreeMap<String, log_core::log_format::FormatChoice> },
 }
 
 impl Undo {
@@ -33,6 +39,7 @@ impl Undo {
             Undo::Scope { id, before } => crate::live::scope::put_scope_back(w, id, before),
             Undo::SavedScopes(u) => crate::live::scope::put_library_back(u),
             Undo::OpenSpace { id, part } => crate::live::open_entry::open_entry(w, id, part),
+            Undo::Format { id, space, files, live } => crate::live::format_apply::put_formats_back(w, id, space, files, live),
         }
     }
 }

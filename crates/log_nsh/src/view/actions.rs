@@ -37,10 +37,6 @@ pub fn gt_target(w: Ws) -> Option<u64> {
     }
 }
 
-pub fn show_line(w: Ws, n: usize) {
-    crate::spaces::show::show_line(w, n);
-}
-
 /// "Hide column" of a Column Header: switches column `key` off in both
 /// views (`source`, `level`, `module`, or a Detected Field's key, which
 /// is then no longer read), with an Undo. TIMESTAMP and MESSAGE always show.
@@ -224,7 +220,7 @@ pub fn open_agent_tab(w: Ws, group: GroupId, space: u64, part: Option<usize>) ->
     });
     let v = TabView::new(w, id, &ViewState::fresh(w));
     // Its Highlight Rules start as the user's Log Space has them.
-    crate::view::agent_groups::start_agent_highlights(w, v, space);
+    crate::highlight::of_view::start_agent_highlights(w, v.highlights, space);
     w.views.update(|vs| vs.push(v));
     Some(id)
 }
@@ -269,7 +265,7 @@ pub fn show_view(w: Ws, id: ViewId) {
     w.shown.set(id);
     put_on_window(w, v);
     // The Highlights panel lists the Agent Tab's own rules from now on.
-    crate::view::agent_groups::sync_window_rules(w);
+    crate::highlight::of_view::sync_window_rules(w);
     start_mirror(w, v);
     w.page.set(None);
     w.marks.lines.set(Vec::new());
