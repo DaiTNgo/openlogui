@@ -114,7 +114,7 @@ pub(crate) fn put_user_looks(w: Ws, at: (u64, Option<usize>), looks: ViewLooks) 
     if user_view_shows(w, at) {
         batch(|| {
             // The Highlight state is the Log Space's (its entry); the window's list follows.
-            put_entry_highlights(w, at.0, looks.highlights.clone());
+            put_entry_highlights(w, crate::spaces::highlights::put, at.0, looks.highlights.clone());
             sync_window_rules(w);
             w.query.set(looks.query);
             w.regex.set(looks.regex);
@@ -174,7 +174,7 @@ fn change_highlights<R>(cx: &Ctx, toast: &str, f: impl FnOnce(&HighlightTemplate
     let out = templates::with(|s| f(s, &mut h))?;
     if h != before {
         let space = user_space(w);
-        set_highlights_of(w, cx.view, h)?;
+        set_highlights_of(w, crate::spaces::highlights::put, cx.view, h)?;
         if cx.view.is_user() {
             if let Some(space) = space {
                 acting(cx.actor.as_deref(), || w.did(toast.to_string(), crate::highlight::Undo::ViewHighlights { view: cx.view, space, before: Box::new(before) }));

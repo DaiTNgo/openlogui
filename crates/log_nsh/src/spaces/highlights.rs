@@ -10,6 +10,16 @@ use log_core::hl_template::{FormatKey, SpaceHighlights};
 use log_core::hl_template_store as templates;
 use nsh_core::prelude::*;
 
+/// The write of the Highlight state the Log Spaces keep, for `highlight/`'s fns (they sit below the Log Spaces
+/// and take it as a parameter, [`crate::highlight::of_view::Put`]).
+pub fn put(w: Ws, f: &mut dyn FnMut(u64, &mut SpaceHighlights)) {
+    crate::spaces::update_entries(w, |v| {
+        for e in v.iter_mut() {
+            f(e.id, &mut e.highlights);
+        }
+    });
+}
+
 /// The key Templates of a Log Space are kept under: the format it reads with
 /// (the Log Space's Log Format in one of several files, the File's Own Log
 /// Format in one of a single file); Auto-detect when it has none. A file

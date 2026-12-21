@@ -224,9 +224,9 @@ impl FilterHl {
     }
 
     /// Adds the rule typed in New rule; says why when it cannot.
-    pub fn add_rule(self, w: Ws) {
+    pub fn add_rule(self, w: Ws, put: crate::highlight::of_view::Put) {
         let cols = self.columns.get_untracked();
-        match self.push_rule(w, &self.new_text.get_untracked(), None, &cols) {
+        match self.push_rule(w, put, &self.new_text.get_untracked(), None, &cols) {
             Ok(_) => {
                 self.new_text.set(String::new());
                 self.new_err.set(String::new());
@@ -241,7 +241,7 @@ impl FilterHl {
     /// the tab shown, in `color` (None: New rule's color, and the next rule
     /// gets the next one), with an Undo. Its id (unique app-wide), or why it
     /// cannot be read.
-    pub fn push_rule(self, w: Ws, typed: &str, color: Option<u32>, cols: &[ColInfo]) -> Result<u64, String> {
+    pub fn push_rule(self, w: Ws, put: crate::highlight::of_view::Put, typed: &str, color: Option<u32>, cols: &[ColInfo]) -> Result<u64, String> {
         if crate::highlight::of_view::highlights_of(w, w.shown.get_untracked()).is_none() {
             return Err("No Log Space shows, so there is no list to add the rule to".to_string());
         }
@@ -251,7 +251,7 @@ impl FilterHl {
         parse_rule(1, typed, chosen, cols)?;
         let id = templates::next_rule_id();
         let r = parse_rule(id, typed, chosen, cols)?;
-        self.change_rules(w, "Added the Highlight Rule", |v| v.push(r));
+        self.change_rules(w, put, "Added the Highlight Rule", |v| v.push(r));
         if color.is_none() {
             // The next rule gets the next color.
             let colors = rule_colors();
@@ -264,14 +264,14 @@ impl FilterHl {
     /// Pins rule `id` to the overview ruler in the tab shown, or lets it go. The
     /// pin is the Log Space's, like the switch: the list never leaves its Template
     /// for it and it has no Undo. A fourth pin is refused with a note.
-    pub fn pin_rule(self, w: Ws, id: u64) {
+    pub fn pin_rule(self, w: Ws, put: crate::highlight::of_view::Put, id: u64) {
         let view = w.shown.get_untracked();
         let Some(mut h) = crate::highlight::of_view::highlights_of(w, view) else { return };
         let pin = !h.is_pinned(id);
         match h.set_pinned(id, pin) {
             Ok(false) => {}
             Ok(true) => {
-                let _ = crate::highlight::of_view::set_highlights_of(w, view, h);
+                let _ = crate::highlight::of_view::set_highlights_of(w, put, view, h);
             }
             Err(full) => w.say(full.message()),
         }
@@ -279,24 +279,24 @@ impl FilterHl {
 
     /// Switches rule `id` on or off in the tab shown. The switch is the Log
     /// Space's: the list never leaves its Template for it, and it has no Undo.
-    pub fn flip_rule(self, w: Ws, id: u64) {
+    pub fn flip_rule(self, w: Ws, put: crate::highlight::of_view::Put, id: u64) {
         let view = w.shown.get_untracked();
         let Some(mut h) = crate::highlight::of_view::highlights_of(w, view) else { return };
         h.flip(id);
-        let _ = crate::highlight::of_view::set_highlights_of(w, view, h);
+        let _ = crate::highlight::of_view::set_highlights_of(w, put, view, h);
     }
 
     /// Changes the rules of the tab shown with `f` (as the panel sees them),
     /// through [`SpaceHighlights::edit`]: a list that follows a Template is
     /// copied first and leaves it (●). One Undo step of that tab.
-    pub fn change_rules(self, w: Ws, toast: &str, f: impl FnOnce(&mut Vec<Rule>)) {
-        self.change_hl(w, toast, |s, h| h.edit(s, tone(), f));
+    pub fn change_rules(self, w: Ws, put: crate::highlight::of_view::Put, toast: &str, f: impl FnOnce(&mut Vec<Rule>)) {
+        self.change_hl(w, put, toast, |s, h| h.edit(s, tone(), f));
     }
 
     /// Changes the Highlight state of the tab shown with `f` (which says
     /// whether it changed anything), with an Undo step that puts it back as
     /// it was. Whether it changed.
-    pub fn change_hl(self, w: Ws, toast: &str, f: impl FnOnce(&HighlightTemplateStore, &mut SpaceHighlights) -> bool) -> bool {
+    pub fn change_hl(self, w: Ws, put: crate::highlight::of_view::Put, toast: &str, f: impl FnOnce(&HighlightTemplateStore, &mut SpaceHighlights) -> bool) -> bool {
         let view = w.shown.get_untracked();
         let Some(before) = crate::highlight::of_view::highlights_of(w, view) else { return false };
         let mut h = before.clone();
@@ -304,7 +304,7 @@ impl FilterHl {
             return false;
         }
         let space = crate::highlight::of_view::user_space(w).unwrap_or(0);
-        if crate::highlight::of_view::set_highlights_of(w, view, h).is_err() {
+        if crate::highlight::of_view::set_highlights_of(w, put, view, h).is_err() {
             return false;
         }
         self.paste_note.set(String::new());
@@ -313,19 +313,19 @@ impl FilterHl {
     }
 
     /// Removes a rule (the ×), with an Undo.
-    pub fn remove_rule(self, w: Ws, id: u64) {
+    pub fn remove_rule(self, w: Ws, put: crate::highlight::of_view::Put, id: u64) {
         if self.editing.get_untracked() == Some(id) {
             self.editing.set(None);
         }
         if self.recolor.get_untracked() == Some(id) {
             self.recolor.set(None);
         }
-        self.change_rules(w, "Removed the Highlight Rule", |v| v.retain(|r| r.id != id));
+        self.change_rules(w, put, "Removed the Highlight Rule", |v| v.retain(|r| r.id != id));
     }
 
     /// Puts rule `id` at place `to` of the list (the rule on top wins), with an Undo.
-    pub fn move_rule(self, w: Ws, id: u64, to: usize) {
-        self.change_rules(w, "Moved the Highlight Rule", |v| {
+    pub fn move_rule(self, w: Ws, put: crate::highlight::of_view::Put, id: u64, to: usize) {
+        self.change_rules(w, put, "Moved the Highlight Rule", |v| {
             if let Some(from) = v.iter().position(|r| r.id == id) {
                 let r = v.remove(from);
                 v.insert(to.min(v.len()), r);
@@ -334,9 +334,9 @@ impl FilterHl {
     }
 
     /// Paints rule `id` with `color` from now on, with an Undo.
-    pub fn set_rule_color(self, w: Ws, id: u64, color: u32) {
+    pub fn set_rule_color(self, w: Ws, put: crate::highlight::of_view::Put, id: u64, color: u32) {
         self.recolor.set(None);
-        self.change_rules(w, "Changed the Highlight Rule's color", |v| {
+        self.change_rules(w, put, "Changed the Highlight Rule's color", |v| {
             if let Some(r) = v.iter_mut().find(|r| r.id == id) {
                 r.color = color;
                 if let RuleKind::Column(h) = &mut r.kind {
@@ -364,13 +364,13 @@ impl FilterHl {
     /// Enter in the field: the condition typed replaces the rule's, which
     /// keeps its place, color and switch (with an Undo). One that cannot be
     /// read leaves the field open and says why; an empty one removes nothing.
-    pub fn commit_edit(self, w: Ws) {
+    pub fn commit_edit(self, w: Ws, put: crate::highlight::of_view::Put) {
         let Some(id) = self.editing.get_untracked() else { return };
         if !self.rules.with_untracked(|v| v.iter().any(|r| r.id == id)) {
             return self.cancel_edit();
         }
         let cols = self.columns.get_untracked();
-        match self.edit_rule(w, id, &self.edit_text.get_untracked(), &cols) {
+        match self.edit_rule(w, put, id, &self.edit_text.get_untracked(), &cols) {
             Ok(()) => self.cancel_edit(),
             Err(e) => self.edit_err.set(e),
         }
@@ -379,11 +379,11 @@ impl FilterHl {
     /// Rule `id` takes the condition `typed` (read against the Filter
     /// columns `cols`), keeping its place, color and switch, with an Undo.
     /// Why not, when it cannot be read or there is no such rule.
-    pub fn edit_rule(self, w: Ws, id: u64, typed: &str, cols: &[ColInfo]) -> Result<(), String> {
+    pub fn edit_rule(self, w: Ws, put: crate::highlight::of_view::Put, id: u64, typed: &str, cols: &[ColInfo]) -> Result<(), String> {
         let old = self.rules.with_untracked(|v| v.iter().find(|r| r.id == id).cloned()).ok_or_else(|| format!("there is no Highlight Rule {id}"))?;
         let mut r = parse_rule(id, typed, old.color, cols)?;
         r.on = old.on;
-        self.change_rules(w, "Edited the Highlight Rule", |v| {
+        self.change_rules(w, put, "Edited the Highlight Rule", |v| {
             if let Some(x) = v.iter_mut().find(|x| x.id == id) {
                 *x = r;
             }

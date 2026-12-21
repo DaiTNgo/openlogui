@@ -23,6 +23,7 @@ fn hl_up() -> crate::highlight::panel::Up {
         share_items: |w| crate::view::share::items(w, log_core::view_settings::Part::Highlights),
         column_gone: crate::view::actions::column_gone,
         text_highlights: crate::marks::markers::text_highlights_section,
+        put: crate::spaces::highlights::put,
     }
 }
 
