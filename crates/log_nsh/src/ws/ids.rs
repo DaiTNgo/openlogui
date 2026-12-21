@@ -83,7 +83,7 @@ impl Panel {
             Panel::Columns => ("Columns", "mod+alt+2"),
             Panel::Highlights => ("Highlights", "mod+alt+3"),
         };
-        format!("{name}  {}", crate::palette::key_label(stroke))
+        format!("{name}  {}", crate::kit::key_label(stroke))
     }
     pub fn button_id(self) -> &'static str {
         match self {
@@ -119,3 +119,15 @@ impl ViewId {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 #[serde(transparent)]
 pub struct GroupId(pub u32);
+
+/// Where the Settings tab should go when the palette opens it. The Settings
+/// page reads `Palette::jump`, goes there, and sets it back to `None`.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum SettingsJump {
+    /// Show this setting (a [`Setting::key`]).
+    Setting(&'static str),
+    /// Fill "Search settings" with this text.
+    Search(String),
+    /// The Keymap page, with this command's row waiting for a new shortcut.
+    Rebind(SharedString),
+}

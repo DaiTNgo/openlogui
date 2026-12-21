@@ -2,7 +2,7 @@
 
 use crate::kit::*;
 use nsh_base::theme;
-use crate::settings::prefs::{Def, Kind};
+use log_core::prefs::{Def, Kind};
 use crate::ws::*;
 use log_core::keymap::Command;
 use nsh_core::element::input;
@@ -94,9 +94,9 @@ pub(crate) fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
         // A number with a step (the Data Font size) is a `NumberInput`.
         Kind::Number { unit, .. } if prefs::step(key).is_some() => stepper_number(w, key, d.label, unit),
         Kind::Number { unit, .. } => {
-            let typed = signal(prefs::shown(key, s.prefs.get_untracked().number(key)));
+            let typed = signal(copy::shown(key, s.prefs.get_untracked().number(key)));
             // The field follows the value (a reset, another window's change).
-            effect(move || typed.set(prefs::shown(key, s.prefs.with(|p| p.number(key)))));
+            effect(move || typed.set(copy::shown(key, s.prefs.with(|p| p.number(key)))));
             let line = view().flex_row().items_center().gap_1p5();
             line.child(
                     input()
@@ -260,7 +260,7 @@ pub(crate) fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .collect(),
         ),
     };
-    let tip = prefs::default_text(d);
+    let tip = copy::default_text(d);
     view()
         .flex_row()
         .items_center()

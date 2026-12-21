@@ -71,7 +71,7 @@ pub fn remove(w: Ws, name: &str) {
 
 pub fn import_ssh_config(w: Ws) {
     // The same run as "Devices: Import from ~/.ssh/config".
-    if let Err(e) = cmds::import_ssh(&crate::palette::ctx::Ctx::shown(w)) {
+    if let Err(e) = cmds::import_ssh(&crate::command::ctx::Ctx::shown(w)) {
         w.say(e);
     }
 }

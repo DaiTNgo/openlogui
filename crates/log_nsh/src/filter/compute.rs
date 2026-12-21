@@ -6,9 +6,10 @@
 //! in [`FilterHl::passing`] for the Focus Pane. A Highlight Rule paints the
 //! background of every row it matches.
 
+use crate::view::{TabView};
 use log_core::hl_template::{FormatKey, SpaceHighlights};
 use log_core::hl_template_store::{self as templates, HighlightTemplateStore};
-use crate::ws::{TabView, Undo, Ws};
+use crate::ws::{Undo, Ws};
 
 use log_core::filter::{FilterPass, FilterState, parse_time_bound};
 use log_core::highlight::MESSAGE_COLUMN;
@@ -224,7 +225,7 @@ impl FilterHl {
             let _ = w.shown.get();
             let _ = w.view_key_tracked();
             w.spaces.with(|_| ());
-            untracked(|| crate::mcp::agent_groups::sync_window_rules(w));
+            untracked(|| crate::view::agent_groups::sync_window_rules(w));
         });
         listen_to_templates(w);
         start_view(w.user_view(), w);
@@ -315,7 +316,7 @@ impl FilterHl {
             return false;
         }
         self.paste_note.set(String::new());
-        w.did(toast.to_string(), crate::mcp::Undo::ViewHighlights { view, space, before: Box::new(before) });
+        w.did(toast.to_string(), crate::view::Undo::ViewHighlights { view, space, before: Box::new(before) });
         true
     }
 
@@ -865,17 +866,17 @@ mod tests {
             println!("{name}: paint of {} rows {took:.2?} ({painted} rows painted)", bytes.len());
             // What the ruler then does with the bytes: pinned places 1..=3, 400 stretches (a 800 px ruler).
             let t = Instant::now();
-            let steps = crate::view::ruler::count_pinned(&bytes, &[1, 2, 3], 0..bytes.len(), 400);
+            let steps = log_core::ruler::count_pinned(&bytes, &[1, 2, 3], 0..bytes.len(), 400);
             println!("  Highlight lane (3 pinned, 400 stretches): {:.2?} (fullest {})", t.elapsed(), steps.iter().max().unwrap());
             // The Lens' Wide picture over 6 % of the rows, and a Narrow one.
             let window = (bytes.len() / 2)..(bytes.len() / 2 + bytes.len() / 16);
             let t = Instant::now();
-            let _ = crate::view::ruler::count_pinned(&bytes, &[1, 2, 3], window.clone(), crate::view::ruler::LENS_STRETCHES);
+            let _ = log_core::ruler::count_pinned(&bytes, &[1, 2, 3], window.clone(), log_core::ruler::LENS_STRETCHES);
             println!("  Lens wide window of {} rows: {:.2?}", window.len(), t.elapsed());
         }
         // The Level lane and the status bar counts of a Filter letting every row through (the worst case).
         let t = Instant::now();
-        let (by, all) = crate::view::ruler::count_levels(0..space.len(), space.len(), 400, |r| space.level_at(r));
+        let (by, all) = log_core::ruler::count_levels(0..space.len(), space.len(), 400, |r| space.level_at(r));
         println!("count_levels over every row, 400 stretches: {:.2?} ({} errors, {} warns, {} stretches)", t.elapsed(), all[0], all[1], by.len());
         let t = Instant::now();
         let b = space.level_stretches(400);

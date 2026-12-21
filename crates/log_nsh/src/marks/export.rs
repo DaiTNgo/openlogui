@@ -17,12 +17,12 @@
 //! without a screen; [`painter`] turns it into a `Painter`, which the engine
 //! renders to a PNG ([`render`]) where the platform can.
 
+use crate::spaces::{SharedSpace};
 use crate::kit::tokens::Palette;
 use crate::marks::bookmarks::{CARD_ONE_ROW_W, GAP_ROW_H, LINE_NO_W, NOTE_INSET, Part, items};
 use crate::kit::{MONO, SANS, alpha, font, size, sp, grouped};
 use crate::kit::text_layers::{Span, layer};
 use crate::marks::{Bookmark, card_time_in, range_in};
-use crate::ws::SharedSpace;
 use nsh_core::prelude::*;
 
 /// The width of a picture, in points: wide enough for a head of one row and

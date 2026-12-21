@@ -1,5 +1,6 @@
 //! One row of the grid: its cells, painted text and colors.
 
+use crate::view::{ViewCol};
 use crate::kit::colors;
 use crate::files::reading::{Cell, ParsedRow};
 use std::borrow::Cow;
@@ -263,7 +264,7 @@ pub(crate) struct Look {
 impl Look {
     /// The Settings now (not tracked: a list reads them when it is built; `look_key` says when to build it again).
     pub(crate) fn now(w: Ws) -> Look {
-        w.set.prefs.with_untracked(|p| Look { row_h: p.row_h(), syntax: p.switch("syntaxColor"), value_colors: p.switch("valueColors") })
+        w.set.prefs.with_untracked(|p| Look { row_h: crate::view::grid::row_h(p), syntax: p.switch("syntaxColor"), value_colors: p.switch("valueColors") })
     }
 }
 
@@ -271,7 +272,7 @@ impl Look {
 /// `dynamic` that reads it is built again when one of them changes, in both
 /// views (the Main View's rows and a Focus Tab's).
 pub(crate) fn look_key(w: Ws) -> Memo<(u32, bool, bool)> {
-    computed(move || w.set.prefs.with(|p| (p.row_h().to_bits(), p.switch("syntaxColor"), p.switch("valueColors"))))
+    computed(move || w.set.prefs.with(|p| (crate::view::grid::row_h(p).to_bits(), p.switch("syntaxColor"), p.switch("valueColors"))))
 }
 
 /// Value Colors: the steady color of a value (`log_core::value_color`; the same text, the same color, every run).

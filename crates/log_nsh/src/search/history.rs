@@ -203,7 +203,7 @@ pub fn install(w: Ws) {
         }
         log_core::files::config_file::write_to(&file(), &text);
     });
-    use crate::palette::Command;
+    use crate::command::Command;
     use log_core::keymap::Command as K;
     // A menu over the window's fields: only on the View shown.
     w.palette.add(Command { keymap: Some(K::ShowSearchHistory), log_only: true, ..Command::window("search.show_history", "Search", "Show History", |w| show(w, Which::Search)) });
@@ -212,8 +212,8 @@ pub fn install(w: Ws) {
 
 /// "Focus Find: Show History": the Bottom View shows the Focus Tab first.
 fn show_find(w: Ws) {
-    if !crate::bottom::in_sight(w, crate::marks::FpTab::Focus) {
-        crate::bottom::open_on(w, crate::marks::FpTab::Focus);
+    if !crate::bottom::in_sight(w, crate::bottom::FpTab::Focus) {
+        crate::bottom::open_on(w, crate::bottom::FpTab::Focus);
         set_timeout(std::time::Duration::from_millis(50), move || show(w, Which::Find));
     } else {
         show(w, Which::Find);

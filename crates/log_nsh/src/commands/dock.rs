@@ -175,7 +175,7 @@ fn list(w: Ws) -> View {
         .min_h(px(0.0))
         .on_file_drop(move |e: &FileDropEvent| {
             for u in &e.uris {
-                if let Some(p) = crate::spaces::actions::file_path(u).filter(|p| p.extension().is_some_and(|x| x == "toml")) {
+                if let Some(p) = log_core::space_text::file_path(u).filter(|p| p.extension().is_some_and(|x| x == "toml")) {
                     import(w, &p);
                 }
             }
@@ -392,7 +392,7 @@ fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[log_core::device::Device]
         .child(mono(format!("/{}", c.name)).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(if hidden.is_some() { theme().ghost() } else { theme().primary }))
         .child(mono(args).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().ghost()));
     if usable && !c.key.is_empty() {
-        r = r.child(mono(crate::palette::key_label(&c.key)).text_xs().text_color(theme().muted_foreground));
+        r = r.child(mono(crate::kit::key_label(&c.key)).text_xs().text_color(theme().muted_foreground));
     }
     // The pin's room is kept while unpinned, so the shortcut label does not
     // move on Pin / Unpin and lines up between rows (ticket 16, row 5).

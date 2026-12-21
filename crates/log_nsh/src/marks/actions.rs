@@ -4,7 +4,8 @@ use crate::ws::{Undo, Ws};
 use nsh_core::element::desktop::{MenuItem, popup_menu_at};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use super::{Bookmark, Kept, Marks, bookmarks_markdown_in, export_names, merge_rows, move_to_items, range_in, write_off_ui};
+use super::{Bookmark, Kept, Marks, bookmarks_markdown_in, export_names, merge_rows, move_to_items, range_in};
+use log_core::files::disk::write_off_ui;
 
 impl Ws {
     /// The view the rows count in: a space merged, or one of its files alone
@@ -70,7 +71,7 @@ impl Ws {
             Some(t) => self.add_to_bookmark(t, rows),
             None => {
                 // Lines selected in a Focus Tab get its Search and Filter as their note.
-                let note = crate::focus::tabs::note_for(self, &rows);
+                let note = crate::spaces::tab_note::note_for(self, &rows);
                 let list = self.bottom.list.get_untracked();
                 self.change_kept("Bookmarked", |k| {
                     k.bookmark_runs(space, &rows, &note, list, None);
@@ -258,7 +259,7 @@ impl Ws {
     /// still held, with two of them or more.
     /// Reads `file` untracked, like [`Ws::range_of`].
     pub fn bookmark_span(self, b: &Bookmark) -> Option<log_core::duration_fmt::Span> {
-        self.file.with_untracked(|f| f.as_ref().and_then(|f| crate::view::delta::card_span(&f.space, &b.rows)))
+        self.file.with_untracked(|f| f.as_ref().and_then(|f| f.space.card_span(&b.rows)))
     }
 
     /// Export…: the Bookmarks saved as `<name>.md`, the Markdown with every

@@ -1,9 +1,9 @@
 //! Compare's Commands: "Compare: New…" (the picker, or a Compare tab at
 //! once from arguments), "Compare: Next Difference" and "Previous Difference".
 
-use crate::palette::args::{Arg, ArgKind};
-use crate::palette::ctx::Ctx;
-use crate::palette::Command;
+use crate::command::args::{Arg, ArgKind};
+use crate::command::ctx::Ctx;
+use crate::command::Command;
 use crate::spaces::entry::{CompareSide, CompareSpec, StartKeyword};
 use crate::ws::*;
 use serde_json::{Value, json};

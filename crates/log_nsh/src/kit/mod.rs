@@ -1,5 +1,5 @@
 //! Kit — building blocks every screen uses (Tokens, Themes, icons, sizes).
-//! Belongs here: builders, icons, sizes, Tokens, the theme catalog, computed grounds, built-in fonts, popovers, coloured text spans, ANSI program output in palette colors, Finder / Explorer / This Mac words. This is R13's closed list (ADR 0048): nothing else goes in.
+//! Belongs here: builders, icons, sizes, Tokens, the theme catalog, computed grounds, built-in fonts, popovers, coloured text spans, ANSI program output in palette colors, Finder / Explorer / This Mac words, the resize handle strip and drag guide line. This is R13's closed list (ADR 0048): nothing else goes in.
 //! Not here: anything that knows a Log Space or a Device → its feature folder; the `Ws` handle → `ws/`; window frame parts → `shell/`.
 //!
 //! The design's icons, sizes and the small builders every part of the workspace uses.
@@ -31,6 +31,7 @@ mod controls;
 mod dialogs;
 mod families;
 mod numbers;
+mod resize;
 mod scroll_bars;
 mod shapes;
 mod sizes;
@@ -41,10 +42,13 @@ pub use controls::*;
 pub use dialogs::*;
 pub use families::*;
 pub use numbers::*;
+pub(crate) use resize::*;
 pub use scroll_bars::*;
 pub use shapes::*;
 pub use sizes::*;
 pub use text::*;
+// Explicit: nsh_core's prelude has a `key_label` of its own.
+pub use text::key_label;
 
 #[cfg(test)]
 mod tests {

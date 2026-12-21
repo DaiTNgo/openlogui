@@ -1,5 +1,6 @@
 //! Life of a Live Log Space: keeping its sources, reopening, stopping, letting go, sleeping and waking.
 
+use crate::spaces::{is_quiet};
 use super::*;
 
 /// A Live Log Space no tab reads now: Follow into it follows again under its id.
@@ -41,7 +42,7 @@ pub fn keep_sources(w: Ws, id: u64, name: &str, sources: Vec<SourceSpec>) {
             Some(i) => i,
             None => {
                 // Read later: its Highlights start on the ★ of the format it reads with then.
-                crate::highlight::panel::mark_fresh(id);
+                crate::spaces::fresh::mark_fresh(id);
                 v.push(SpaceEntry::new(id, name.to_string(), SpaceKind::Live, fresh));
                 v.len() - 1
             }
@@ -234,7 +235,7 @@ pub(super) fn wake_space(w: Ws, id: u64) -> bool {
     log::info!("Live Log Space {id} woke: its lines shown from its Remote Caches, reading on");
     start(w);
     tick_space(w, id, true);
-    if let Some(sp) = w.loaded_space_untracked(id).filter(|_| !crate::ws::is_quiet()) {
+    if let Some(sp) = w.loaded_space_untracked(id).filter(|_| !crate::spaces::is_quiet()) {
         w.activate(Some(sp));
     }
     true

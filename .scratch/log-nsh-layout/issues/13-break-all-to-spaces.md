@@ -105,3 +105,9 @@ Move down:
 - [ ] Tests of the touched features pass (related tests only)
 
 ## Comments
+
+### Agent, 2026-12-21 (partial)
+
+Moved down: `waiting::waiting_text` and `actions::file_path` to `log_core::space_text`; `row_order::{ENV_LIVE_ORDER, live_default}` and `entry::listed_order` to `log_core::row_order`. Call sites in `live/order.rs`, `live/held/{space,file}.rs`, `commands/dock.rs` updated; `pub use` shims left at the old paths (`// layout shim: ticket 13`).
+
+Left, because each moves a type that still holds UI-layer types and nothing compiles here: `entry::{SpaceEntry, SpaceKind, SourceSpec, SpacesFile, ViewState, CompareSpec, CompareSide, StartKeyword, TabRef}` (hold `filter::compute::Rule`, `focus::tabs::FTab`, `marks::kept::Saved`, `ws::{Cols, ViewId, GroupId}`; `SourceSpec` calls `devices::copies_root` and `live::held` keys) and `timeline::{Space, SpaceFile, Reading}` (use `files::reading`, `live::copy_one_file`, `formats::fields_of`). Those need their field types split into serde-only core types first (a ticket of its own). Also left: `schedule_save` / `warm::check_soon` callbacks on `Ws`, `cleanup::clear` / `undoable` (take `SpaceEntry`), `actions::{Target, Item, order_items}`, `ask::*`. The cycle edges `* -> spaces` therefore remain; follow-up tickets needed.

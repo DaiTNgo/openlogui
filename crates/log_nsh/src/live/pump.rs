@@ -1,5 +1,6 @@
 //! The pump: the tick, taking in a build, keeping the place, the sign-in.
 
+use crate::spaces::{CONTENTS_LABELS, RULER_BUCKETS, SharedSpace};
 use super::*;
 
 /// Starts the pump (once per window).

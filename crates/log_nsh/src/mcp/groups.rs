@@ -14,8 +14,9 @@
 //! Watch (at most 3 tabs, the user's counted; refused, the tab still opens
 //! and the answer says why). `list_tabs` gives each tab's Watch.
 
+use crate::spaces::{quietly};
 use crate::mcp::agent_groups::TABS_MAX;
-use crate::palette::ctx::acting;
+use crate::ws::acting;
 use crate::mcp::bridge::{BridgeError, WsHandle};
 use crate::mcp::gate::{Level, gate};
 use crate::mcp::target::{self, Calls, Who, enter, parse_tab, resolve, still_running, tab_id, timeout_of};
@@ -272,7 +273,7 @@ fn open_on_space(w: Ws, g: GroupId, actor: &str, id: u64, part: Option<usize>, o
     match kind {
         // Followed again from its sources; its lines come with the next pump.
         SpaceKind::Live => {
-            acting(Some(actor), || crate::ws::quietly(|| crate::live::reopen(w, id)));
+            acting(Some(actor), || crate::spaces::quietly(|| crate::live::reopen(w, id)));
             opened.set(Some(Ok(view)));
         }
         SpaceKind::Static => w.read_quietly(
@@ -328,7 +329,7 @@ fn start_open(w: Ws, a: OpenTab, paths: Option<Vec<PathBuf>>, live: bool, calls:
         let before = w.next_id.get_untracked();
         let name = a.name.clone();
         let toast = w.toast.with_untracked(|t| t.as_ref().map(|t| t.seq));
-        acting(Some(&actor), || crate::ws::quietly(|| crate::live::follow_local(w, paths, None, name, Vec::new())));
+        acting(Some(&actor), || crate::spaces::quietly(|| crate::live::follow_local(w, paths, None, name, Vec::new())));
         if !untracked(|| crate::live::is_live(w, before)) {
             let why = w.toast.with_untracked(|t| t.as_ref().filter(|t| Some(t.seq) != toast).map(|t| t.text.clone()));
             return Err(why.unwrap_or_else(|| "Could not follow those files".into()));

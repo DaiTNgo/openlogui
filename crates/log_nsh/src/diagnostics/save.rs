@@ -1,10 +1,10 @@
 //! Save Diagnostics…: reading the window into Facts, the command, the Settings block.
 
 use nsh_base::theme;
-use crate::palette::args::{Arg, ArgKind};
-use crate::palette::ctx::Ctx;
+use crate::command::args::{Arg, ArgKind};
+use crate::command::ctx::Ctx;
 use crate::kit::*;
-use crate::mcp::logbuf;
+use super::logbuf;
 use crate::spaces::entry::SpaceKind;
 use crate::ws::Ws;
 use nsh_core::prelude::*;
@@ -121,7 +121,7 @@ fn save_cmd(cx: &Ctx) -> Result<Value, String> {
         });
         return Ok(Value::Null);
     };
-    let path = crate::files::paths::expand(typed.trim());
+    let path = log_core::files::picker::expand(typed.trim());
     if path.is_dir() {
         return Err(format!("{} is a folder: give the file's path", path.display()));
     }
@@ -132,7 +132,7 @@ fn save_cmd(cx: &Ctx) -> Result<Value, String> {
     w.root.run(|| {
         spawn(async move {
             let to = path.clone();
-            match crate::marks::write_off_ui(move || std::fs::write(&to, text)).await {
+            match log_core::files::disk::write_off_ui(move || std::fs::write(&to, text)).await {
                 Ok(()) if !reveal => w.say(format!("Saved diagnostics to {}", path.display())),
                 Ok(()) => match nsh_core::element::reveal_path(path.clone()).await {
                     Ok(()) => w.say(format!("Saved diagnostics to {}", path.display())),
@@ -146,8 +146,8 @@ fn save_cmd(cx: &Ctx) -> Result<Value, String> {
 }
 
 /// The Palette's command.
-pub fn command() -> crate::palette::Command {
-    crate::palette::Command { asks: true, args: SAVE_ARGS, ..crate::palette::Command::view("diagnostics.save", "Diagnostics", "Save Diagnostics…", save_cmd) }
+pub fn command() -> crate::command::Command {
+    crate::command::Command { asks: true, args: SAVE_ARGS, ..crate::command::Command::view("diagnostics.save", "Diagnostics", "Save Diagnostics…", save_cmd) }
 }
 
 /// Under the rows of Appearance: the button, its tick, and what the file holds.

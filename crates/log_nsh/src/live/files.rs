@@ -174,7 +174,7 @@ pub fn download(w: Ws, device: String, path: String) {
 
 /// Save output as .log…: what file `file` (a Remote Command) of the Live
 /// Log Space `id` printed, held now, to a file.
-/// Read and written off the UI thread (`marks::write_off_ui`).
+/// Read and written off the UI thread (`log_core::files::disk::write_off_ui`).
 pub fn save_output(w: Ws, id: u64, file: usize) {
     let Some((name, write)) = read_space(id, |ls| ls.files.get(file).map(|f| (f.name.clone(), f.write_later()))).flatten() else { return };
     let dir = crate::files::paths::downloads_dir();
@@ -183,7 +183,7 @@ pub fn save_output(w: Ws, id: u64, file: usize) {
         spawn(async move {
             let path = to.clone();
             // Copied from its Remote Cache on disk, never read whole into memory.
-            let r = crate::marks::write_off_ui(move || std::fs::create_dir_all(&dir).and_then(|_| write(&path))).await;
+            let r = log_core::files::disk::write_off_ui(move || std::fs::create_dir_all(&dir).and_then(|_| write(&path))).await;
             match r {
                 Ok(()) => w.say(format!("Saved the output of {name} to {}", crate::files::paths::tilde(&to))),
                 Err(e) => {

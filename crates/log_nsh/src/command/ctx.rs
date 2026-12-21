@@ -14,7 +14,7 @@
 //! ([`Ctx::show_line`]), never the window's list, and says nothing on the
 //! status bar ([`Ctx::note`] gives the text back instead).
 
-use crate::ws::{TabView, ViewId, Ws};
+use crate::ws::{ViewId, Ws, acting};
 use serde_json::{Value, json};
 
 /// Why a Command acting on a log has none.
@@ -61,15 +61,6 @@ impl Ctx {
     /// fields are then this View's).
     pub fn on_screen(&self) -> bool {
         self.w.shown.get_untracked() == self.view
-    }
-
-    /// Its View now. `Err` when it is the user's while an Agent Tab shows,
-    /// or an Agent Tab closed since.
-    pub fn tab_view(&self) -> Result<TabView, String> {
-        if self.view.is_user() && !self.on_screen() {
-            return Err(USER_HIDDEN.into());
-        }
-        self.w.view(self.view).ok_or_else(|| format!("there is no Agent Tab with view {} now (it was closed)", self.view.0))
     }
 
     /// The window, for what only the View on screen has (the list's
@@ -143,36 +134,4 @@ impl Ctx {
             self.w.groups.said_on(view, text);
         }
     }
-}
-
-thread_local! {
-    /// The agent whose MCP call runs now on the UI thread (None: the user).
-    static ACTOR: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
-}
-
-/// Runs `f` as agent `actor` did it (None: as the user): what it says on the
-/// status bar (`Ws::say`, `Ws::did`) starts with the agent's name
-/// ([`by_agent`]), so the user knows who changed their tab or a shared
-/// thing (design decision 9, task 8.1). Work `f` leaves to run later (a
-/// task) says it as the user unless it goes through its `Ctx`.
-pub fn acting<R>(actor: Option<&str>, f: impl FnOnce() -> R) -> R {
-    /// Puts the actor before back, also when `f` panics (the bridge goes on).
-    struct Back(Option<String>);
-    impl Drop for Back {
-        fn drop(&mut self) {
-            let before = self.0.take();
-            ACTOR.with(|a| *a.borrow_mut() = before);
-        }
-    }
-    let _back = Back(ACTOR.with(|a| a.replace(actor.map(str::to_string))));
-    f()
-}
-
-/// `text` as the status bar says it: "Claude Code: Cleared gw-01" while an
-/// agent's call runs ([`acting`]), else `text`.
-pub fn by_agent(text: String) -> String {
-    ACTOR.with(|a| match a.borrow().as_deref() {
-        Some(name) if !text.starts_with(&format!("{name}: ")) => format!("{name}: {text}"),
-        _ => text,
-    })
 }

@@ -32,7 +32,7 @@ thread_local! {
 }
 
 /// Makes the window's status (Off), under its owner. Called by `install`.
-pub(super) fn init(w: Ws) {
+pub(crate) fn init(w: Ws) {
     let status = w.root.run(|| signal(Status::Off));
     WINDOWS.with(|m| {
         let mut m = m.borrow_mut();
@@ -42,11 +42,11 @@ pub(super) fn init(w: Ws) {
 }
 
 /// The window went: forget it.
-pub(super) fn forget(w: Ws) {
+pub(crate) fn forget(w: Ws) {
     WINDOWS.with(|m| m.borrow_mut().remove(&w.root));
 }
 
-pub(super) fn set(w: Ws, s: Status, token: Option<String>) {
+pub(crate) fn set(w: Ws, s: Status, token: Option<String>) {
     let status = WINDOWS.with(|m| {
         let mut m = m.borrow_mut();
         let e = m.get_mut(&w.root)?;

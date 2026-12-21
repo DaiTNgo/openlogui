@@ -13,7 +13,7 @@
 | Pattern | What it decides here |
 |---|---|
 | Vertical slices / package by feature (Screaming Architecture) | One folder per `CONTEXT.md` area, holding that area end to end: state, actions, screens, commands, store |
-| Layered architecture (strict) | Five layers, `use` only downward: `shell/` → features → `ws/` → `kit/` → `log_core` |
+| Layered architecture (strict) | Five layers, `use` only downward: `shell/` → features → `command/` → `ws/` → `kit/` → `log_core` |
 | Functional core, imperative shell | Pure logic (`model.rs`, `log_core`) has no nsh and no `Ws`; actions and screens wrap it |
 | Unidirectional data flow | State → `actions.rs` (the one writer) → screens read and call actions |
 | Ports and adapters (light) | `palette/` and `mcp/` turn outside input into a feature's commands; `store.rs` is the only way to disk |
@@ -26,7 +26,8 @@
 |---|---|---|---|
 | L4 | `shell/` | window frame (title, docks, status bar), page routing, start page, `registry.rs`, boot | logic of a feature |
 | L3 | feature folders | one `CONTEXT.md` area each | draw another feature's screen; write another feature's signals |
-| L2 | `ws/` | the `Ws` handle composed of features' `state.rs`; shared ids (`ViewId`, `TabView`, `Page`, `Panel`); `Undo` wrapper; `Toast` | call feature code |
+| L2.5 | `command/` | the Command contract every feature's `cmds.rs` builds; imports `ws/`, `kit/`, `log_core`, no feature | name a feature |
+| L2 | `ws/` | the `Ws` handle composed of features' `state.rs`; shared ids (`ViewId`, `TabView`, `Page`, `Panel`); `Undo` wrapper; `Toast` | call feature code (only `ws/mod.rs` and `ws/undo.rs` name feature types: the fields of `Ws`, the variants of `Undo`) |
 | L1 | `kit/` | builders, icons, Tokens, themes, fonts, popovers, text layers, OS words | know a feature or `Ws` |
 | L0 | `log_core` | everything that works without a window | depend on a UI crate (`scripts/check_core_deps.sh`) |
 
@@ -72,6 +73,7 @@ A folder means one thing, so two people placing the same file pick the same fold
 - **R13 Shared folders take a closed list only.**
   - `kit/`: builders, icons, sizes, Tokens, themes, fonts, popovers, text spans, OS words.
   - `ws/`: `Ws`, ids (`ViewId`, `GroupId`, `TabView`), `Page` / `Panel` / `LeftPanel`, `Undo`, `Toast`. A type written by one feature lives in that feature even when others read it.
+  - `command/`: the Command contract (`Command`, `Here`, `Ctx`, `Arg`, `Level`) and nothing that names a feature; a low folder of shared vocabulary above `ws/` and below the features (amendment 2026-12-21).
   - `shell/`: window frame, `registry.rs`, boot.
   - Adding a kind of thing to these lists is an amendment to this ADR. No `utils/`, `helpers/`, `common/`, `shared/`, `misc/` at any depth.
 - **R14 Every folder has a charter** in its `mod.rs` `//!` doc: its `CONTEXT.md` term(s), **Belongs here**, **Not here → goes to X**. No term is claimed by two charters (checked by the guard). Example, `search/`: belongs: Search, Matches, Search History; not here: Filter → `filter/`, Focus Find → `focus/`, the view bar's field → `view/bar.rs` calls `search::field(w)`.

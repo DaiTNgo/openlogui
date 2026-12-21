@@ -17,7 +17,6 @@ pub enum Undo {
     View(crate::view::Undo),
     Filter(crate::filter::Undo),
     Highlight(crate::highlight::Undo),
-    Mcp(crate::mcp::Undo),
     Formats(crate::formats::Undo),
     Live(crate::live::Undo),
     /// Several changes made together that one ⌘Z takes back together (View
@@ -50,7 +49,6 @@ impl Ws {
             Undo::View(u) => u.put_back(self),
             Undo::Filter(u) => u.put_back(self),
             Undo::Highlight(u) => u.put_back(self),
-            Undo::Mcp(u) => u.put_back(self),
             Undo::Formats(u) => u.put_back(self),
             Undo::Live(u) => u.put_back(self),
         }

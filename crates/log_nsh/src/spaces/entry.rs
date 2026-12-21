@@ -15,13 +15,15 @@
 //! ([`SpacesFile`]); [`schedule_save`] is called on every change to it and
 //! writes it, gathered, half a second later; [`install`] reads it at start.
 
+use log_core::row_order::listed_order;
+use crate::view::{Cols};
 use crate::filter::compute::Rule;
 use crate::focus::tabs::FTab;
 use log_core::hl_template::{FormatKey, HlRule, Source, SpaceHighlights, same_list};
 use log_core::hl_template_store::HighlightTemplateStore;
 use crate::marks::kept::Saved;
 use crate::spaces::timeline::Space;
-use crate::ws::{Cols, GroupId, ViewId, Ws};
+use crate::ws::{GroupId, ViewId, Ws};
 use log_core::filter::FilterState;
 use log_core::workspace::ViewMode;
 use nsh_core::prelude::*;
@@ -121,7 +123,7 @@ impl SourceSpec {
     /// (under the Device copies folder), or a local file (an Unpacked File
     /// is one).
     pub fn of_path(path: &Path) -> Self {
-        let copies = crate::devices::copies_root();
+        let copies = crate::files::paths::copies_root();
         if let Ok(rest) = path.strip_prefix(&copies) {
             let mut parts = rest.components();
             if let Some(device) = parts.next() {
@@ -424,20 +426,6 @@ pub enum FileSort {
     Name,
     /// An order the user made by dragging.
     Custom,
-}
-
-/// `order` when it holds each place `0..n` once, else the places as added.
-pub fn listed_order(order: &[usize], n: usize) -> Vec<usize> {
-    let mut seen = vec![false; n];
-    let valid = order.len() == n
-        && order.iter().all(|&i| {
-            let fresh = i < n && !seen[i];
-            if fresh {
-                seen[i] = true;
-            }
-            fresh
-        });
-    if valid { order.to_vec() } else { (0..n).collect() }
 }
 
 /// The places of `names` sorted by name, case ignored, ties as added.

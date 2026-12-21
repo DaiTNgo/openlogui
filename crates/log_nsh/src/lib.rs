@@ -47,6 +47,7 @@ pub mod diagnostics;
 pub mod mcp;
 // L2
 mod ws;
+mod command;
 // L1
 pub mod kit;
 
@@ -72,12 +73,12 @@ fn open_path() -> Option<PathBuf> {
 }
 
 fn settings_adb_port() -> Option<u16> {
-    let prefs = settings::prefs::Prefs::load();
-    prefs.is_changed(settings::prefs::ADB_PORT).then(|| prefs.number(settings::prefs::ADB_PORT)).and_then(|n| u16::try_from(n).ok()).filter(|p| *p != 0)
+    let prefs = log_core::prefs::Prefs::load();
+    prefs.is_changed(log_core::prefs::ADB_PORT).then(|| prefs.number(log_core::prefs::ADB_PORT)).and_then(|n| u16::try_from(n).ok()).filter(|p| *p != 0)
 }
 
 fn settings_adb_program() -> Option<PathBuf> {
-    let p = settings::prefs::Prefs::load().choice(settings::prefs::ADB_PROGRAM);
+    let p = log_core::prefs::Prefs::load().choice(log_core::prefs::ADB_PROGRAM);
     (!p.trim().is_empty()).then(|| PathBuf::from(p.trim()))
 }
 
@@ -221,7 +222,7 @@ pub fn App() -> impl IntoElement {
                                 view::grid::FrameIds { hscroll: "hscroll", columns: "columns", hbar: "hbar", hbar_label: "Scroll sideways", rows: Some("gridbox"), pane: view::columns::Pane::Main },
                                 w.hscroll,
                                 w.hscroll_w,
-                                move || w.line_count() as f32 * w.set.prefs.with(|p| p.row_h()),
+                                move || w.line_count() as f32 * w.set.prefs.with(|p| crate::view::grid::row_h(p)),
                                 dynamic(move || {
                                     // Density, Syntax Color and Value Colors draw the rows anew.
                                     look.get();
@@ -285,7 +286,7 @@ pub fn App() -> impl IntoElement {
                     )
                     .child(dynamic(move || match devices::shown(w) {
                         // A row, so the dock inside keeps the full height.
-                        Some(n) => untracked(|| view().flex_none().flex_row().child(devices::right_dock(w, n))),
+                        Some(n) => untracked(|| view().flex_none().flex_row().child(devices::right_dock(w, n, move |v| v.w(move || px(bottom::dock_w(w, false))).child(bottom::dock_splitter(w, false))))),
                         None => untracked(|| view().flex_none().flex_row().child(shell::right_dock::right_dock(w))),
                     })),
             )

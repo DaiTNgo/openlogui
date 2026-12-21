@@ -1,11 +1,12 @@
 //! Running a line: asks, steps, the shell, what a command caused, built-ins.
 
+use crate::spaces::{SharedSpace};
 use crate::commands::engine::{Sink, Step, arg_names, needs_value, run_steps, spec_on, steps_on};
 use crate::commands::model::{TermCmd, builtins};
 use log_core::device::Device;
 use crate::kit::*;
-use crate::palette::key_label;
-use crate::ws::{SharedSpace, Ws};
+use crate::kit::key_label;
+use crate::ws::{Ws};
 use crate::commands::model::{load, project_file, set_files, stamp, user_file, Loaded};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -358,7 +359,7 @@ pub(super) fn bookmark(w: Ws, note: &str) {
     w.change_kept("Bookmarked", |k| {
         let id = k.next_id;
         k.next_id += 1;
-        k.bookmarks.push(crate::marks::Bookmark { id, space: c.space, rows: rows.clone().into(), note, list, gone: Default::default(), by: None });
+        k.bookmarks.push(log_core::bookmarks::Bookmark { id, space: c.space, rows: rows.clone().into(), note, list, gone: Default::default(), by: None });
         k.last = Some(id);
     });
     say(w, Kind::Note, format!("▸ Bookmarked {}", plural(n, "line")));
@@ -526,5 +527,12 @@ fn refresh(w: Ws, force: bool) {
     w.term.loaded.set(now);
     if !same_keys {
         register(w);
+    }
+}
+
+impl Caused {
+    /// The rows of those still held, sorted.
+    pub fn rows(&self) -> Vec<usize> {
+        crate::live::rows_held(self.id, self.part, &self.lines)
     }
 }

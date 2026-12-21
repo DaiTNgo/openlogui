@@ -3,6 +3,7 @@
 use nsh_base::theme;
 use crate::kit::shortcut_label;
 use crate::files::paths::Platform;
+use crate::bottom::FpTab;
 use crate::ws::Ws;
 use log_core::filter::FilterState;
 use log_core::highlight::MESSAGE_COLUMN;
@@ -11,7 +12,7 @@ use log_core::text_highlight::add_text_highlight;
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use super::{Bookmark, FpTab, Kept, Marks, TextSel};
+use super::{Bookmark, Kept, Marks, TextSel};
 
 /// The colors of "Mark here" and "Everywhere", in the order M cycles them.
 pub const SWATCHES: [Hue; 6] = [Hue::Orange, Hue::Amber, Hue::Green, Hue::Cyan, Hue::Purple, Hue::Pink];
@@ -418,7 +419,7 @@ impl Ws {
             return self.say("Select some text in a line first, then pick its color".into());
         }
         let pick = move |color: &'static str, everywhere: bool| {
-            let cx = crate::palette::ctx::Ctx::shown(self).with_args(serde_json::json!({ "color": color, "everywhere": everywhere }));
+            let cx = crate::command::ctx::Ctx::shown(self).with_args(serde_json::json!({ "color": color, "everywhere": everywhere }));
             let _ = crate::marks::cmds::highlight_color(&cx);
         };
         let mut items = Vec::new();
@@ -450,11 +451,12 @@ pub(crate) fn painted(line: &str, size: f32, paint: &[(std::ops::Range<usize>, u
 
 #[cfg(test)]
 mod tests {
-    use crate::ws::SharedSpace;
+    use crate::spaces::SharedSpace;
     use log_core::filter::ValueState;
     use log_core::marker::TextMarker;
     use std::sync::Arc;
-    use super::super::{Gone, RowMarks, bookmarks_markdown_in, export_names, fence_for, row_mark_index, runs};
+    use super::super::{Gone, RowMarks, bookmarks_markdown_in, export_names, fence_for, row_mark_index};
+    use log_core::bookmarks::runs;
     use super::*;
     use crate::spaces::timeline::SpaceFile;
     use log_core::space_view::ParsedFile;

@@ -112,7 +112,7 @@ pub fn answer_big(w: Ws, name: &str, edit_it: bool) {
 /// Space), or with "Follow from Files" set to the open Live Log Space, the
 /// newest one with a tab open that follows something on this Device.
 pub fn follow_into(w: Ws, name: &str) -> Option<u64> {
-    if w.set.prefs.with_untracked(|p| p.choice(crate::settings::prefs::FILES_FOLLOW)) != "open" {
+    if w.set.prefs.with_untracked(|p| p.choice(log_core::prefs::FILES_FOLLOW)) != "open" {
         return None;
     }
     crate::live::spaces(w).into_iter().map(|(id, _)| id).filter(|id| crate::live::follows_on(w, *id, name) && w.loaded_space_untracked(*id).is_some()).max()

@@ -18,11 +18,11 @@
 //! ([`save_device`], `devices::quick_save`).
 
 use super::Conn;
-use crate::palette::args::{Arg, ArgKind};
-use crate::palette::ctx::Ctx;
+use crate::command::args::{Arg, ArgKind};
+use crate::command::ctx::Ctx;
 use log_core::device::{Device, Kind, SignIn, Store};
-use crate::mcp::Level;
-use crate::palette::Command;
+use crate::command::Level;
+use crate::command::Command;
 use crate::ws::{Page, Ws};
 use serde_json::{Value, json};
 
@@ -109,7 +109,7 @@ fn device_of(cx: &Ctx) -> Result<Device, String> {
 /// Device's box), so no way round it reaches the Device.
 fn allowed(cx: &Ctx, d: &Device) -> Result<(), String> {
     if cx.actor.is_some() {
-        crate::mcp::gate(cx.w, Level::Devices, Some(d.name.as_str()))?;
+        crate::mcp::gate::gate(cx.w, Level::Devices, Some(d.name.as_str()))?;
     }
     Ok(())
 }
@@ -178,7 +178,7 @@ fn apply_fields(cx: &Ctx, d: &mut Device) -> Result<(), String> {
     if let Some(t) = cx.text("variables") {
         // A value fills a Terminal Command's step on the Device: Allow devices, as for running one.
         if cx.actor.is_some() {
-            crate::mcp::gate(cx.w, Level::Devices, None)?;
+            crate::mcp::gate::gate(cx.w, Level::Devices, None)?;
         }
         d.variables = vars_arg(t)?;
     }

@@ -9,7 +9,7 @@
 //! the palette does not open or close and the user's Recently used stays as
 //! it was. Before anything runs: the level the Command needs is on
 //! (`mcp::gate`, with the Device it names for Allow devices), the Command
-//! can run on the target (`palette_ui::available`), and `args` fit
+//! can run on the target (`palette::available`), and `args` fit
 //! (`cmd_args::check`). A Terminal Command runs by name on a Device
 //! ([`term`]), never a shell line.
 //!
@@ -23,16 +23,17 @@
 //! no shell step it starts runs on past its call ([`term`]).
 //!
 //! What an agent says on the status bar starts with its name
-//! (`cmd_ctx::acting`); a change inside an Agent Tab says nothing there.
+//! (`acting`); a change inside an Agent Tab says nothing there.
 
-use crate::palette::args as cmd_args;
-use crate::palette::ctx::{Ctx, acting};
+use crate::command::args as cmd_args;
+use crate::command::ctx::Ctx;
+use crate::ws::acting;
 use crate::live::held::Top;
 use crate::mcp::bridge::{BridgeError, WsHandle};
 use crate::mcp::gate::{self, Level, gate};
 use crate::mcp::target::{MAX_TIMEOUT_S, On, Who, enter, resolve, still_running, timeout_of};
 use crate::mcp::term;
-use crate::palette::{self as palette_ui, Command};
+use crate::command::Command;
 use crate::ws::{ViewId, Ws};
 use nsh_core::prelude::*;
 use serde_json::{Value, json};
@@ -114,7 +115,7 @@ fn runnable(w: Ws, view: ViewId, c: &Command) -> Result<(), String> {
         return term::runnable(w, view, term::name_of(&c.id).unwrap_or_default());
     }
     gate(w, needs_of(c), None)?;
-    palette_ui::available(w, view, c).map_err(str::to_string)
+    crate::palette::available(w, view, c).map_err(str::to_string)
 }
 
 /// One Command as `list_commands` gives it, for View `view`.
@@ -198,7 +199,7 @@ fn wait_for(w: Ws, id: &str, view: ViewId, device: Option<&str>) -> Wait {
         w.root.run(|| set_timeout(LINE_WAIT, move || {
             over.try_set(true);
         }));
-        return Wait::Line { before, said: w.groups.said.with_untracked(|s| s.0), over };
+        return Wait::Line { before, said: w.groups.said().with_untracked(|s| s.0), over };
     }
     if id == "live.load_more" {
         let Some(space) = w.view(view).and_then(|v| v.file.with_untracked(|f| f.as_ref().map(|f| f.id))) else { return Wait::Now };
@@ -271,7 +272,7 @@ fn start_run(w: Ws, a: RunCommand) -> Result<Started, String> {
     let needs = needs_of(&c);
     let device = (needs == Level::Devices).then(|| device_arg(&c, &args).or_else(|| term::device_for(w, on.view, &Value::Null))).flatten();
     gate(w, needs, device.as_deref())?;
-    palette_ui::available(w, on.view, &c).map_err(|why| format!("\"{id}\" cannot run on this target: {why}"))?;
+    crate::palette::available(w, on.view, &c).map_err(|why| format!("\"{id}\" cannot run on this target: {why}"))?;
     cmd_args::check(Some(&args), c.args).map_err(|why| format!("\"{id}\": {why}"))?;
     let wait = wait_for(w, &id, on.view, device.as_deref());
     let seq = toast_seq(w);
@@ -333,7 +334,7 @@ fn run_done(w: Ws, s: &Result<Started, String>) -> Option<Result<Value, String>>
             if v.selected.get() != *before || over.get() {
                 return Some(Ok(answer(w, s, None)));
             }
-            let (seq, view, text) = w.groups.said.get();
+            let (seq, view, text) = w.groups.said().get();
             (seq > *said && view == s.view).then(|| Ok(answer(w, s, Some(text))))
         }
         Wait::LoadMore { space, held, seen } => {
@@ -515,7 +516,7 @@ mod tests {
     }
 
     fn set_control(app: &mut Headless, on: bool) {
-        read(app, move |w| w.set.prefs.update(|p| p.set(crate::settings::prefs::MCP_CONTROL, on.to_string())));
+        read(app, move |w| w.set.prefs.update(|p| p.set(log_core::prefs::MCP_CONTROL, on.to_string())));
     }
 
     #[test]
@@ -666,7 +667,7 @@ mod tests {
         assert_eq!(sent_before.map(|s| (s.phase, s.command)), sent_after.map(|s| (s.phase, s.command)), "nothing reached the shell");
         // The user's own run of the same Command works.
         read(&mut app, |w| w.live.terminal().open.set(false));
-        read(&mut app, |w| w.palette.commands().with_untracked(|v| v.iter().find(|c| &*c.id == "log_terminal.toggle").cloned()).map(|c| palette_ui::run(w, &c)));
+        read(&mut app, |w| w.palette.commands().with_untracked(|v| v.iter().find(|c| &*c.id == "log_terminal.toggle").cloned()).map(|c| crate::palette::run(w, &c)));
         settle(&mut app, 100);
         assert!(read(&mut app, |w| w.live.terminal().open.get_untracked()), "the user's Show / Hide opens the panel");
     }

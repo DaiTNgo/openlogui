@@ -1,5 +1,6 @@
 //! Files of this computer: the list, a row, and Open or Follow.
 
+use crate::spaces::{note_unpacked, take_noted};
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use nsh_base::{theme, menu};
@@ -174,9 +175,9 @@ pub fn go_local(w: Ws) {
                     all.extend(more);
                     all_names.extend(more_names);
                     // The read that follows says where they were unpacked.
-                    crate::ws::note_unpacked(reports);
+                    crate::spaces::note_unpacked(reports);
                     open_local(w, all, into, name, all_names);
-                    let _ = crate::ws::take_noted();
+                    let _ = crate::spaces::take_noted();
                 }
                 Err(e) => {
                     w.load_pct.set(None);

@@ -1,5 +1,6 @@
 //! The Main View's row cache: the parsed lines of one space last read, a block at a time.
 
+use crate::spaces::{Build, SharedSpace};
 use crate::files::reading::ParsedRow;
 use crate::kit::*;
 use crate::ws::*;

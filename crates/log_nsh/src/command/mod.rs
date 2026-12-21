@@ -1,9 +1,15 @@
-//! `Command`: what the palette, the Keymap and MCP run; and where one can run (`Here`).
+//! Command — Command.
+//! Belongs here: the Command contract every feature's `cmds.rs` builds: [`Command`], where it runs ([`Here`]), what it runs on ([`ctx`]), what it takes ([`args`]) and what it needs over MCP ([`Level`]). A low folder of shared vocabulary above `ws/` and below the features: it imports no feature (ADR 0048 R13).
+//! Not here: the ⌘K card, its ranking and what a View offers now (`palette::here`) → `palette/`; the MCP gate that checks a [`Level`] → `mcp/`; a Command's logic → the feature's `cmds.rs`.
+//!
+//! [`Here`] says where a Command can run; `palette::here` makes it from the window and `Here::allows` checks one Command against it.
 
-use crate::palette::args::Arg;
-use crate::palette::ctx::{self as cmd_ctx, Ctx};
-use crate::mcp::Level;
+pub mod args;
+pub mod ctx;
+
 use crate::ws::*;
+use self::args::Arg;
+use self::ctx::Ctx;
 use log_core::keymap;
 use nsh_core::prelude::*;
 use serde_json::Value;
@@ -134,6 +140,42 @@ pub fn asking_without_args(cmds: &[Command]) -> Vec<String> {
     cmds.iter().filter(|c| c.asks && c.args.is_empty()).map(|c| c.id.to_string()).collect()
 }
 
+/// What a call over MCP needs turned on (Settings › Agents); the gate that checks it is `mcp::gate`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, PartialOrd, Ord, Hash)]
+pub enum Level {
+    /// MCP Server on: read only (`get_state`, `read_rows`…).
+    Read,
+    /// Allow control: open and close Agent Tabs, run Commands.
+    Control,
+    /// Allow devices: connect a Device, Transfer, Terminal Commands, a Live
+    /// Log Space on a Device; only on Devices marked for agents.
+    Devices,
+}
+
+impl Level {
+    /// As `list_commands` writes it in `needs`.
+    pub fn word(self) -> &'static str {
+        match self {
+            Level::Read => "read",
+            Level::Control => "control",
+            Level::Devices => "devices",
+        }
+    }
+}
+
+/// The id prefix of a Log Terminal's own Commands (a Terminal Log Space's).
+pub const LOG_TERMINAL_PREFIX: &str = "log_terminal.";
+
+/// Whether Command `id` is one of a Terminal Log Space's own Commands.
+pub fn is_log_terminal_command(id: &str) -> bool {
+    id.starts_with(LOG_TERMINAL_PREFIX)
+}
+
+/// Whether Command `id` is one of the Terminal's own (needs a Live Log Space that follows a Device).
+pub fn needs_terminal(id: &str) -> bool {
+    id.starts_with("terminal.") || id.starts_with("bottom_view.terminal_")
+}
+
 /// Commands the palette lists only on a Live Log Space's tab (a Static one has no Breaks).
 const LIVE_ONLY: &[&str] = &["navigate.next_break", "navigate.prev_break"];
 
@@ -153,34 +195,13 @@ pub struct Here {
 }
 
 impl Here {
-    /// What View `view` offers: the View shown is a log tab while no page
-    /// covers it; an Agent Tab in the background always is (tracked: the
-    /// palette's list follows it).
-    pub fn of(w: Ws, view: ViewId) -> Self {
-        let shown = w.shown.get() == view;
-        if shown {
-            let in_log = w.page.with(|p| p.is_none());
-            let live = in_log && crate::view::nav::shows_live(w);
-            // The Terminal's commands only where there is a Terminal.
-            let term = in_log && crate::terminal::has_terminal(w);
-            let log_terminal = in_log && crate::live::terminal_panel::is_here(w);
-            return Here { shown, in_log, live, term, log_terminal };
-        }
-        // The user's View while an Agent Tab shows: kept in its Log Space, nothing runs on it.
-        let Some(v) = w.view(view).filter(|_| !view.is_user()) else { return Here::default() };
-        let Some((id, part)) = v.file.with(|f| f.as_ref().map(|f| (f.id, f.part))) else { return Here { in_log: true, ..Here::default() } };
-        let live = part.is_none() && crate::live::is_live(w, id);
-        let term = crate::live::devices_of(w, id).iter().any(|d| w.dev.list.with(|l| crate::terminal::shell_device(d, l)).is_some());
-        Here { shown, in_log: true, live, term, log_terminal: false }
-    }
-
     /// Whether `c` can run here; `Err` says why not, in a few English words.
     pub fn allows(self, c: &Command) -> Result<(), &'static str> {
         if c.id == "command_palette.toggle" {
             return Err("opens the Command Palette itself");
         }
         if !self.shown && c.scope == Scope::Window {
-            return Err(cmd_ctx::OFF_SCREEN);
+            return Err(ctx::OFF_SCREEN);
         }
         if c.log_only && !self.in_log {
             return Err("only in a log tab");
@@ -188,19 +209,12 @@ impl Here {
         if !self.live && LIVE_ONLY.contains(&c.id.as_str()) {
             return Err("only in a Live Log Space");
         }
-        if !self.log_terminal && crate::live::terminal::is_log_terminal_command(&c.id) {
+        if !self.log_terminal && is_log_terminal_command(&c.id) {
             return Err("only in a Terminal Log Space");
         }
-        if !self.term && crate::terminal::needs_terminal(&c.id) {
+        if !self.term && needs_terminal(&c.id) {
             return Err("needs a Terminal (a Live Log Space that follows a Device)");
         }
         Ok(())
     }
-}
-
-/// Whether Command `c` can run on View `view` (the one shown, or an Agent
-/// Tab's): the Command Palette lists only these on the View shown, and
-/// MCP's `run_command` refuses the others with the reason.
-pub fn available(w: Ws, view: ViewId, c: &Command) -> Result<(), &'static str> {
-    Here::of(w, view).allows(c)
 }

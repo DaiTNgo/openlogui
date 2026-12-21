@@ -18,6 +18,7 @@
 //! lines whose LEVEL is ERROR or above (`held::LiveFile::errors`); a tab's
 //! [`new_errors`] are those since it last showed.
 
+use crate::spaces::{quietly};
 use crate::spaces::entry::{SourceSpec, SpaceKind, TabRef};
 use crate::ws::*;
 use nsh_core::prelude::*;
@@ -194,7 +195,7 @@ pub fn set_watch(w: Ws, i: usize, on: bool) -> Result<(), String> {
     crate::diagnostics::activity::record("live-watch", if on { "on" } else { "off" }.to_string());
     log::info!("Watch {} on tab of Log Space {}", if on { "on" } else { "off" }, t.space);
     if on && w.loaded_space_untracked(t.space).is_none() && !super::is_live(w, t.space) {
-        crate::ws::quietly(|| super::reopen(w, t.space));
+        crate::spaces::quietly(|| super::reopen(w, t.space));
     }
     // It reads now, or no longer: at once, not at the next tick.
     super::settle_reads(w);

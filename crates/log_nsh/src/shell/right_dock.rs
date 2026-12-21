@@ -1,5 +1,6 @@
 //! The right dock: full height beside the center and the status bar, one panel at a time (Filter / Highlights / Columns).
 
+use crate::view::{Cols, ViewCol};
 use nsh_base::{accordion, accordion_header, accordion_item, accordion_panel, accordion_trigger, theme};
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
@@ -153,7 +154,7 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
         }
         let footer = footer.child(spacer()).child(
             box_btn(FOOT_BTN_W, size::BTN_SM).rounded_md()
-                .label(format!("Hide the right dock  {}", crate::palette::key_label("mod+alt+b")))
+                .label(format!("Hide the right dock  {}", crate::kit::key_label("mod+alt+b")))
                 .test_id("hide-right-dock")
                 .on_press(move || side.set(false))
                 .child(icon(Lucide::PanelRight, size::ICON).text_color(theme().primary)),
@@ -991,7 +992,7 @@ fn highlights(w: Ws) -> View {
     // The picker of the Highlight Template this Log Space follows sits in the title, before New rule.
     let actions = view().flex_row().items_center().gap_1().child(crate::highlight::panel::picker_button(w)).child(new_btn);
     view()
-        .on_context_menu(move |_: &ContextMenuEvent| crate::highlight::panel::section_menu(w))
+        .on_context_menu(move |_: &ContextMenuEvent| crate::highlight::panel::section_menu(w, crate::view::share::items(w, log_core::view_settings::Part::Highlights)))
         .child(head(Panel::Highlights.label(), sum, Some(actions)))
         .child(untracked(|| crate::highlight::panel::extras(w)))
         .child(when(move || fh.new_open.get(), move || untracked(|| new_rule(w))))
@@ -1265,7 +1266,7 @@ fn rule_row(w: Ws, r: Rule, editing: bool) -> View {
                 fh.move_rule(w, from_id, to);
             }
         })
-        .on_context_menu(move |_: &ContextMenuEvent| crate::highlight::panel::rule_menu(w, id))
+        .on_context_menu(move |_: &ContextMenuEvent| crate::highlight::panel::rule_menu(w, id, crate::view::share::items(w, log_core::view_settings::Part::Highlights)))
         .on_mouse_enter(move |_: &MouseEvent| fh.hover.set(Some(id)))
         .on_mouse_leave(move |_: &MouseEvent| {
             if fh.hover.get_untracked() == Some(id) {
@@ -1355,7 +1356,7 @@ pub fn filter_chip(w: Ws) -> AnyElement {
             .px_2()
             .py_0p5()
             .rounded_md()
-            .label(if paused { format!("Filter is paused — open the Filter panel  {}", crate::palette::key_label("mod+alt+1")) } else { format!("Filter: {desc} — open the Filter panel  {}", crate::palette::key_label("mod+alt+1")) })
+            .label(if paused { format!("Filter is paused — open the Filter panel  {}", crate::kit::key_label("mod+alt+1")) } else { format!("Filter: {desc} — open the Filter panel  {}", crate::kit::key_label("mod+alt+1")) })
             .test_id("filter-chip")
             .on_press(move || {
                 side.set(true);

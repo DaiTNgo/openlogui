@@ -1,24 +1,14 @@
 //! Line Selection: runs of rows, copy, the lines menu, keys.
 
 use crate::files::paths::Platform;
+use crate::bottom::FpTab;
 use crate::ws::Ws;
 use log_core::filter::ValueState;
 use nsh_core::element::desktop::{MenuItem, popup_menu_at};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use super::{Bookmark, FpTab, add_to_items, focus_value_label, lines_text_in};
+use super::{Bookmark, add_to_items, focus_value_label, lines_text_in};
 
-/// Splits sorted rows into runs of rows next to each other.
-pub fn runs(rows: &[usize]) -> Vec<Vec<usize>> {
-    let mut out: Vec<Vec<usize>> = Vec::new();
-    for &r in rows {
-        match out.last_mut() {
-            Some(run) if *run.last().unwrap() + 1 == r => run.push(r),
-            _ => out.push(vec![r]),
-        }
-    }
-    out
-}
 
 pub(super) fn merge_rows(into: &mut Vec<usize>, more: &[usize]) {
     into.extend_from_slice(more);

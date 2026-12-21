@@ -17,8 +17,8 @@
 //! window's content again (`tokens::apply` sets the nsh Tokens, the window root reads them); this list and the
 //! Command Palette stay out of that, so the field keeps the keys.
 
-use crate::palette::args::{Arg, ArgKind};
-use crate::palette::ctx::Ctx;
+use crate::command::args::{Arg, ArgKind};
+use crate::command::ctx::Ctx;
 use crate::kit::*;
 use nsh_base::theme;
 use crate::ws::*;
@@ -33,7 +33,7 @@ use crate::kit::tokens::AppTheme;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::palette::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP};
+use crate::kit::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP};
 
 /// The theme list's width.
 const THEME_W: f32 = 480.0; // token-ok: the theme list's own width
@@ -186,7 +186,7 @@ pub fn set_appearance(id: &str) {
 
 /// Keeps Appearance `id` (the setting) and applies it.
 pub fn choose_appearance(w: Ws, id: &str) {
-    crate::settings::set_value(w, crate::settings::prefs::APPEARANCE, id.to_string());
+    crate::settings::set_value(w, log_core::prefs::APPEARANCE, id.to_string());
 }
 
 /// At start: the chosen theme, or "log_nsh Light" and a word when it is gone

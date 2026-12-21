@@ -3,6 +3,7 @@
 //! Not here: the Search itself → `search/`; the Filter → `filter/`; Highlight Rules → `highlight/`; the Inspector → `inspector/`; Line Selection, Markers, Bookmarks → `marks/`.
 //!
 mod undo;
+pub(crate) mod agent_groups;
 pub use undo::Undo;
 pub(crate) mod grid;
 pub use grid::ROW_H;

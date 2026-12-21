@@ -1,17 +1,16 @@
 //! Scanning rows for Matches off the UI thread, and stepping between them; shared with Focus Find.
 
-use crate::kit::*;
 use crate::spaces::timeline::Space;
-use crate::ws::*;
+use crate::filter::compute::Latest;
+use crate::kit::grouped;
 use log_core::row_set::RowSet;
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::Duration;
-use super::{Compiled, PAUSE, PROGRESS_TICK, SCAN_BLOCK, start};
+use super::{Compiled, SCAN_BLOCK};
 
 /// Every row of `space` the Search matches, or `None` once `cancel` says
 /// to stop (asked between blocks of rows). The user's Search cancels when a
@@ -34,6 +33,11 @@ pub fn scan(space: &Space, c: &Compiled, cancel: &dyn Fn() -> bool) -> Option<Ro
     out.optimize();
     Some(out)
 }
+
+/// How long typing must pause before the Matches are looked for.
+pub const PAUSE: Duration = Duration::from_millis(100);
+/// How often a running scan publishes progress to its UI signal.
+pub const PROGRESS_TICK: Duration = Duration::from_millis(120);
 
 /// What a field does when its text or the lines it looks among change.
 #[derive(Debug, PartialEq)]
@@ -70,13 +74,13 @@ pub(crate) fn next_scan_step<C: Clone>(typed: Result<Option<C>, ()>, same_lines:
 /// ([`Scanner::scan`]). `L` is what the scan looks among: it tells new
 /// lines from the same ones.
 pub(crate) struct Scanner<L> {
-    pub(super) run: crate::filter::compute::Latest,
+    pub run: Latest,
     /// The lines last scanned among, and the last valid Search.
     seen: Rc<RefCell<(Option<L>, Option<Option<Arc<Compiled>>>)>>,
 }
 
 impl<L: PartialEq + Clone> Scanner<L> {
-    pub fn new(run: crate::filter::compute::Latest) -> Self {
+    pub fn new(run: Latest) -> Self {
         Scanner { run, seen: Rc::default() }
     }
 
@@ -233,7 +237,7 @@ mod tests {
 
     #[test]
     fn scan_finds_rows_and_stops_when_cancelled() {
-        let sp = crate::view::grid::tests::space_of("search_scan", 30);
+        let sp = crate::spaces::test_support::space_of("search_scan", 30);
         let c = Compiled::compile(r"line 1\d*$", true, Tone::Light).unwrap().unwrap();
         let rows = scan(&sp.space, &c, &|| false).expect("not cancelled");
         // "line 1", "line 10".."line 19".
@@ -269,7 +273,7 @@ mod tests {
     fn the_ruler_counts_the_matches_of_each_stretch_from_the_rows() {
         let mut rows = RowSet::new();
         rows.extend([0usize, 1, 2, 95]);
-        let counts = crate::view::ruler::count_by_prefix(0..100, 10, |r| rows.partition_point(r));
+        let counts = log_core::ruler::count_by_prefix(0..100, 10, |r| rows.partition_point(r));
         assert_eq!(counts, vec![3, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
     }
 

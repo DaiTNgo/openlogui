@@ -16,7 +16,7 @@ use super::*;
 /// `cmd-shift-f` as the platform writes it (`Keystroke::label`): ⇧⌘F on
 /// macOS (Apple HIG order ⌃⌥⇧⌘), Ctrl+Shift+F on Windows and Linux.
 pub fn glyphs(sc: &Shortcut) -> String {
-    crate::kit::shortcut_label(&crate::palette::stroke_of(sc), crate::files::paths::Platform::current())
+    crate::kit::shortcut_label(&crate::kit::stroke_of(sc), crate::files::paths::Platform::current())
 }
 
 pub(crate) fn keymap_page(w: Ws) -> View {
@@ -39,7 +39,7 @@ pub(crate) fn keymap_page(w: Ws) -> View {
                         .border_color(theme().border)
                         .font_family(sans())
                         .text_xs()
-                        .placeholder(format!("Search commands, or a shortcut like {}", crate::palette::key_label("mod+o")))
+                        .placeholder(format!("Search commands, or a shortcut like {}", crate::kit::key_label("mod+o")))
                         .label("Search commands")
                         .value(s.keys_q)
                         .on_change(move |t: &str| s.keys_q.set(t.to_string()))
@@ -164,7 +164,7 @@ pub(crate) fn keymap_page(w: Ws) -> View {
             list
         }))
         .child(
-            ui(format!("Click a row, then press the new shortcut. Giving a shortcut another command has moves it, and that command shows the change. Only changed commands are kept, in keymap.json. This build still runs its own fixed keys ({}, {}, {}).", crate::palette::key_label("mod+o"), crate::palette::key_label("ctrl+g"), crate::palette::key_label("mod+,")))
+            ui(format!("Click a row, then press the new shortcut. Giving a shortcut another command has moves it, and that command shows the change. Only changed commands are kept, in keymap.json. This build still runs its own fixed keys ({}, {}, {}).", crate::kit::key_label("mod+o"), crate::kit::key_label("ctrl+g"), crate::kit::key_label("mod+,")))
                 .whitespace_normal()
                 .mt_2p5()
                 .text_xs()

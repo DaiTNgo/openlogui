@@ -84,7 +84,8 @@ use std::path::PathBuf;
 /// The dock, whenever it is on and the Shell side of the tab shows: it does
 /// not come and go with the connection, so the Shell keeps its width
 /// (ticket 23, row 4). Until the Device is connected, Files says so.
-pub fn right_dock(w: Ws, name: String) -> impl IntoElement {
+pub fn right_dock(w: Ws, name: String, frame: impl Fn(View) -> View + 'static) -> impl IntoElement {
+    let frame = std::rc::Rc::new(frame);
     let devs = w.dev;
     let n = name.clone();
     let shows = computed(move || devs.rt_with(&n, |rt| rt.dock && rt.view == DView::Shell) && devs.get(&n).is_some_and(|d| d.supported() && d.kind.has_files()));
@@ -99,8 +100,7 @@ pub fn right_dock(w: Ws, name: String) -> impl IntoElement {
             (DPanel::Files, false) => not_connected(&n),
             (DPanel::Transfers, _) => untracked(|| transfers_panel(w, n.clone())),
         });
-        view()
-            .w(move || px(crate::bottom::dock_w(w, false)))
+        frame(view()
             .relative()
             .flex_none()
             .bg(theme().sidebar)
@@ -108,8 +108,7 @@ pub fn right_dock(w: Ws, name: String) -> impl IntoElement {
             .border_color(theme().border)
             .test_id("device-dock")
             .child(view().flex_1().min_h(px(0.0)).child(body))
-            .child(footer(w, name.clone()))
-            .child(crate::bottom::dock_splitter(w, false))
+            .child(footer(w, name.clone())))
     })
 }
 
@@ -147,10 +146,10 @@ fn footer(w: Ws, name: String) -> View {
         .border_t(px(1.0))
         .border_color(theme().border)
         .test_id("device-dock-footer")
-        .child(btn(DPanel::Files, Lucide::Folder, format!("Files  {}", crate::palette::key_label("mod+alt+1")), "dev-panel-files"))
-        .child(btn(DPanel::Transfers, Lucide::ArrowDownUp, format!("Transfers  {}", crate::palette::key_label("mod+alt+2")), "dev-panel-transfers"))
+        .child(btn(DPanel::Files, Lucide::Folder, format!("Files  {}", crate::kit::key_label("mod+alt+1")), "dev-panel-files"))
+        .child(btn(DPanel::Transfers, Lucide::ArrowDownUp, format!("Transfers  {}", crate::kit::key_label("mod+alt+2")), "dev-panel-transfers"))
         .child(spacer())
-        .child(bar_btn(Lucide::PanelRight, format!("Hide the right dock  {}", crate::palette::key_label("mod+alt+b")), "dev-hide-dock", || true, move || devs.update(&n, |rt| rt.dock = false)))
+        .child(bar_btn(Lucide::PanelRight, format!("Hide the right dock  {}", crate::kit::key_label("mod+alt+b")), "dev-hide-dock", || true, move || devs.update(&n, |rt| rt.dock = false)))
 }
 
 /// A `file:` URL of a drop, as a path of this computer.

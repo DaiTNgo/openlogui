@@ -1,8 +1,9 @@
 //! The Time band above the Inspector's text: one row per line the current line is measured from.
 
+use crate::spaces::{Build};
 use nsh_base::theme;
 use crate::kit::*;
-use crate::marks::FpTab;
+use crate::bottom::FpTab;
 use crate::ws::*;
 use crate::inspector::time_band::{LOOK_BACK, Looked, Origin, Since, band, look};
 use nsh_core::prelude::*;

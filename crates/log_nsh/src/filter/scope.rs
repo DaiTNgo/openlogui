@@ -17,10 +17,6 @@ pub struct Started {
     pub scope: Scope,
 }
 
-/// The Scope a new Log Space reading with `key` starts on: the ★ Saved Scope of the format, else none.
-pub fn starting(key: &log_core::hl_template::FormatKey) -> Scope {
-    log_core::saved_scope_store::with(|s| s.default_scope(key).map(|d| d.scope.clone())).unwrap_or_default()
-}
 
 /// A Log Space was just read with a starting Scope: Live ones keep only lines under it from now on;
 /// Static ones are read again under it.

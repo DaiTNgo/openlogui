@@ -1,5 +1,7 @@
 //! The list of rows: which list it is (Main View or a Focus Tab), its memos and the virtual list.
 
+use crate::spaces::{Build};
+use crate::view::{ViewCol};
 use crate::kit::colors;
 use crate::kit::*;
 use crate::ws::*;
@@ -9,8 +11,18 @@ use std::sync::{Arc, Mutex};
 use super::*;
 
 /// A row of the Main View at Density Comfortable: the 12 pt mono line with
-/// room above and below (one of a kind; `prefs` picks it or `ROW_H_COMPACT`).
+/// room above and below (one of a kind; [`row_h`] picks it or `ROW_H_COMPACT`).
 pub const ROW_H: f32 = 22.0;
+
+/// A row of the Parsed View at Density Compact (Comfortable is [`ROW_H`]).
+pub const ROW_H_COMPACT: f32 = 18.0;
+
+/// The row height of the Parsed View at this Density, grown with the
+/// Data Font Size above its default so a larger font keeps its room.
+pub fn row_h(p: &log_core::prefs::Prefs) -> f32 {
+    let base = if p.choice("density") == "compact" { ROW_H_COMPACT } else { ROW_H };
+    (base * crate::kit::data_font::row_scale(p.data_font_size())).round()
+}
 
 /// The test ids of a row's parts (`row-N`, `gutter-N`, `cell-time-N`,
 /// `msg-N`, and the Focus Pane's `fp-row-N`, `fp-msg-N`, ...): only in
@@ -316,4 +328,21 @@ pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl In
         .header(crate::live::ui::top_break(w))
         .footer(view().flex_none().child(crate::live::ui::bottom_break(w)).child(hbar_room(w, hscroll_w)))
         .on_viewable_items_change(move |e: &nsh_core::element::ViewableItems| crate::live::viewed(w, e.viewable))
+}
+
+#[cfg(test)]
+mod row_h_tests {
+    use super::*;
+    use log_core::prefs::{DATA_FONT_SIZE, Prefs};
+
+    #[test]
+    fn a_larger_font_keeps_its_room_and_density_still_counts() {
+        let mut p = Prefs::default();
+        assert_eq!(row_h(&p), ROW_H);
+        p.set(DATA_FONT_SIZE, "24".into());
+        assert_eq!(row_h(&p), ROW_H * 2.0);
+        p.set("density", "compact".into());
+        assert_eq!(row_h(&p), ROW_H_COMPACT * 2.0);
+        assert_eq!(crate::kit::data_font::DEFAULT_SIZE, log_core::prefs::DATA_FONT_SIZE_DEFAULT);
+    }
 }

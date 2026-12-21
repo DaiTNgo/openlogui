@@ -17,13 +17,15 @@
 //! in the palette's order; those that mean nothing without `args` are left out of the palette's
 //! list (`palette: false`).
 
-use crate::palette::args::{Arg, ArgKind};
-use crate::palette::ctx::{Ctx, NO_LOG};
+use crate::spaces::{SharedSpace};
+use crate::view::{Cols, TabView};
+use crate::command::args::{Arg, ArgKind};
+use crate::command::ctx::{Ctx, NO_LOG};
 use crate::filter::compute::{ColInfo, RULE_COLOR_NAMES, rule_colors};
 use crate::focus::tabs::FTab;
 use crate::marks::SWATCH_NAMES;
-use crate::palette::Command;
-use crate::ws::{Cols, SharedSpace, TabView};
+use crate::command::Command;
+
 use log_core::filter::ValueState;
 use serde_json::{Value, json};
 
@@ -700,7 +702,7 @@ fn rule_columns(cx: &Ctx) -> Vec<ColInfo> {
 /// (an Agent Tab's own, or the user's Log Space's: `agent_group::rule_of`).
 fn rule_id(cx: &Ctx) -> Result<u64, String> {
     let id = int(cx, "id").and_then(|n| u64::try_from(n).ok()).ok_or("missing `id`")?;
-    if !crate::mcp::agent_groups::has_rule(cx, id) {
+    if !crate::view::agent_groups::has_rule(cx, id) {
         return Err(format!("there is no Highlight Rule {id}"));
     }
     Ok(id)
@@ -709,7 +711,7 @@ fn rule_id(cx: &Ctx) -> Result<u64, String> {
 /// Highlight Rule `id` as an agent reads it.
 fn rule_json(cx: &Ctx, id: u64) -> Value {
     let colors = rule_colors();
-    crate::mcp::agent_groups::rule_of(cx, id).map_or(Value::Null, |r| {
+    crate::view::agent_groups::rule_of(cx, id).map_or(Value::Null, |r| {
         json!({
             "id": r.id,
             "rule": r.text,
@@ -724,7 +726,7 @@ fn rule_json(cx: &Ctx, id: u64) -> Value {
 /// never a Highlight Template).
 pub fn add_rule(cx: &Ctx) -> Result<Value, String> {
     let color = rule_color(cx)?;
-    let id = crate::mcp::agent_groups::add_rule(cx, cx.text("rule").unwrap_or_default(), color, &rule_columns(cx))?;
+    let id = crate::view::agent_groups::add_rule(cx, cx.text("rule").unwrap_or_default(), color, &rule_columns(cx))?;
     Ok(rule_json(cx, id))
 }
 
@@ -737,14 +739,14 @@ pub fn edit_rule(cx: &Ctx) -> Result<Value, String> {
     if typed.is_none() && color.is_none() && on.is_none() {
         return Err("give `rule`, `color` or `on`".into());
     }
-    crate::mcp::agent_groups::edit_rule(cx, id, typed, color, on, &rule_columns(cx))?;
+    crate::view::agent_groups::edit_rule(cx, id, typed, color, on, &rule_columns(cx))?;
     Ok(rule_json(cx, id))
 }
 
 /// Highlight: Remove Rule: its ×, with an Undo on the user's tab.
 pub fn remove_rule(cx: &Ctx) -> Result<Value, String> {
     let id = rule_id(cx)?;
-    crate::mcp::agent_groups::remove_rule(cx, id)?;
+    crate::view::agent_groups::remove_rule(cx, id)?;
     Ok(json!({ "removed": id }))
 }
 
@@ -878,7 +880,7 @@ mod navigate_tests {
     #[test]
     fn every_navigate_command_is_on_a_view() {
         for c in super::navigate() {
-            assert_eq!(c.scope, crate::palette::Scope::View, "{}", c.id);
+            assert_eq!(c.scope, crate::command::Scope::View, "{}", c.id);
         }
     }
 }

@@ -29,9 +29,6 @@ pub struct HoverCell {
     pub value: String,
 }
 
-/// The Bottom View's parts live with the Bottom View (`bottom`).
-pub use crate::bottom::FpTab;
-
 #[derive(Clone, Copy)]
 pub struct Marks {
     pub kept: Signal<Kept>,

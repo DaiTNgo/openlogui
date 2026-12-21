@@ -14,15 +14,16 @@
 //! It is worked out while the row is drawn, from the Line Index: nothing is
 //! kept per line. It is not a row: no number, no Match, never copied.
 
+use crate::spaces::{SharedSpace};
 use nsh_base::theme;
-use crate::palette::ctx::{Ctx, NO_LOG};
+use crate::command::ctx::{Ctx, NO_LOG};
 use log_core::duration_fmt::format_duration;
 use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use crate::files::reading::{ERROR_MARK, GoTo, clock, fmt_clock, parse_go_to};
-use crate::palette::args::{Arg, ArgKind};
+use crate::command::args::{Arg, ArgKind};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 

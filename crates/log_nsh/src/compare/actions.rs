@@ -1,5 +1,6 @@
 //! What Compare does: open, close, read the Log Spaces, work the two sides out, step between differences.
 
+use crate::spaces::{quietly};
 use crate::spaces::entry::{CompareSide, CompareSpec, SpaceKind, StartKeyword};
 use crate::spaces::timeline::Space;
 use crate::ws::*;
@@ -122,7 +123,7 @@ pub fn with_space(w: Ws, id: u64, then: impl FnOnce(Ws, Result<Arc<Space>, Strin
             }),
         ),
         SpaceKind::Live => {
-            crate::ws::quietly(|| crate::live::reopen(w, id));
+            crate::spaces::quietly(|| crate::live::reopen(w, id));
             w.root.run(|| {
                 spawn(async move {
                     let mut waited = std::time::Duration::ZERO;

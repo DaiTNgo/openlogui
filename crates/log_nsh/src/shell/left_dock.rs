@@ -590,7 +590,7 @@ pub fn left_dock(w: Ws) -> View {
                     .child(ui("+").text_sm().text_color(theme().primary))
                     .child(ui(move || SharedString::from(if devices() { "Add Device" } else { "Open Files…" })).text_color(theme().primary).font_weight(FontWeight::MEDIUM))
                     .child(spacer())
-                    .child(mono(move || SharedString::from(if devices() { String::new() } else { crate::palette::key_label("mod+o") })).text_xs().text_color(theme().faint())),
+                    .child(mono(move || SharedString::from(if devices() { String::new() } else { crate::kit::key_label("mod+o") })).text_xs().text_color(theme().faint())),
             )
             // ▾ only on the Devices dock (Add Device, Import, Quick Connect): Open
             // Files has every way to open in its own dialog. It is the trigger of the

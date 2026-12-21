@@ -905,3 +905,8 @@ mod tests {
         assert!(!SourceKind::Logcat.is_rereadable() && SourceKind::RemoteFile.is_rereadable());
     }
 }
+
+/// The Scope a new Log Space reading with `key` starts on: the ★ Saved Scope of the format, else none.
+pub fn starting(key: &crate::hl_template::FormatKey) -> Scope {
+    crate::saved_scope_store::with(|s| s.default_scope(key).map(|d| d.scope.clone())).unwrap_or_default()
+}

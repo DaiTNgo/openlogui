@@ -46,3 +46,14 @@ Ticket 08's cycle list. Intended direction (high to low): `palette, mcp, setting
 - [ ] Tests of the touched features pass (related tests only)
 
 ## Comments
+
+2026-12-21 (layout-c18, nothing compiled): moved
+- `view/ruler.rs` to `log_core/src/ruler.rs` (pure counting; shim `pub use` left at the old path). `filter/compute.rs`, `search/scan.rs` now use `log_core::ruler`.
+- `delta::card_span` to `Space::card_span` (`spaces/timeline/mod.rs`; `Space` cannot go to `log_core`); `marks/actions.rs`, `marks/markdown.rs` call it. `delta::card_span` is a shim.
+- `grid::tests::space_of` to `spaces/test_support.rs` (cfg test); `focus/tabs.rs`, `search/scan.rs` tests use it; shim in `grid::tests`.
+- `columns::{strip, guide_line, HANDLE_W}` to `kit/resize.rs` (pure builders); `otel/traces/mod.rs` uses them; shim in `columns`.
+- `share::items`: `highlight::panel::{section_menu, rule_menu}` take the View Settings items as a parameter; `shell/right_dock.rs` (the caller) passes `view::share::items(..)`.
+
+Left, with reason:
+- `focus/tabs.rs` uses `grid::{row_list, frame, vbar_over, Cache, ...}`, `columns::{track_scroll, Pane}`, `bar::{QueryField, query_field}`: these read `Ws` signals, so they cannot go to `kit` (R1) nor `log_core`. Needs a decision: either `focus/` Focus Tab body becomes a `view/` screen embedded by shell, or `grid` row list/frame moves to `ws/` as a closed-list item.
+- `filter|focus|highlight|marks|search/cmds.rs` use `view::cmds as vc` (`agent`, `both` helpers and the shared command bodies): not in this ticket's site list; the helpers belong to `palette::Command` builders.

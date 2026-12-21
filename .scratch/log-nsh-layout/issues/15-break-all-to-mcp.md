@@ -1,7 +1,7 @@
 # 15: break feature edges into `mcp`
 
 **Type:** task
-**Status:** needs-triage
+**Status:** resolved
 **Blocked by:** 09
 **Related:** 08, ADR 0048 R1, R11, R12; `scripts/feature_graph.py`, `feature-graph.dot`
 
@@ -54,3 +54,11 @@ Ticket 08's cycle list. Intended direction (high to low): `palette, mcp, setting
 - [ ] Tests of the touched features pass (related tests only)
 
 ## Comments
+
+2026-12-21 (layout-c15, not compiled, no cargo run): moved
+- `mcp/gate.rs`, `mcp/status.rs` -> `ws/agent/{gate,status}.rs` (`ws::agent::{Level, gate}`); devices, live, settings, palette call it there.
+- `mcp/logbuf.rs`, `mcp/logfile.rs` -> `diagnostics/`.
+- `mcp/agent_groups.rs` split: groups, colours, Agent Tab opening/closing -> `spaces/agent_groups.rs` (`Groups` stays the `Ws::groups` type); "Apply to my view", user looks, Highlight Rules -> `view/agent_groups.rs`. filter, highlight, spaces, view, ws call them there.
+- `mcp::Undo` variants `Applied`, `ViewHighlights` -> `view::Undo`; the `ws::Undo::Mcp` variant is gone.
+- Shims marked `// layout shim: ticket 15` in `mcp/mod.rs` (gate, status, logbuf, Level/gate, Undo, agent_groups) for callers inside `mcp/` and sibling branches.
+Left: `view/testing.rs` still uses `mcp::bridge` (feature `testing` only; the bridge is protocol, the hook should move to `mcp/` or `tests/`, own ticket). The permission rule is not yet a `w.agent.gate(..)` method: `ws::agent::gate(w, ..)` is a free fn (no new `Ws` field). Shims and the cycle line in the allowlist stay for the merger.

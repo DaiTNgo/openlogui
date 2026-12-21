@@ -1,6 +1,6 @@
-//! Diagnostics — Save diagnostics, activity, performance monitor, probes.
-//! Belongs here: the diagnostics report, the activity log, the performance monitor, the test probes.
-//! Not here: MCP logs → `mcp/`; Program logs of a Device → `devices/`.
+//! Diagnostics — Save diagnostics, performance monitor, probes.
+//! Belongs here: the diagnostics report, the activity log (breadcrumbs, `activity.rs`) and the report's read of it, the app's own log buffer (`logbuf.rs`, `logfile.rs`: the ring the `app_logs` tool reads and the rolling file), the performance monitor, the test probes.
+//! Not here: the MCP tools that read the log → `mcp/`; Program logs of a Device → `devices/`.
 //!
 //! Save Diagnostics… (openspec-less ticket `perf-diagnostics/03`): a plain
 //! text file a user reads, then attaches to a bug report. Nothing leaves the
@@ -23,6 +23,8 @@
 //! full paths, every path becomes its file name.
 
 pub mod activity;
+pub mod logbuf;
+mod logfile;
 pub(crate) mod perf_monitor;
 pub mod probe;
 mod report;

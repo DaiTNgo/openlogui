@@ -7,7 +7,7 @@
 //! The text, its limits and the plan of a paste are `log_core::view_settings`
 //! (pure, unit-tested). This module reads the shown View into that model
 //! ([`snapshot`]), applies a plan as one Undo step ([`apply`], the same
-//! `crate::mcp::Undo::Applied` as "Apply to my view"), and has the menus, the Commands and
+//! `crate::view::Undo::Applied` as "Apply to my view"), and has the menus, the Commands and
 //! the two sheets. MCP's `get_view_settings` / `apply_view_settings` go
 //! through [`snapshot`], [`plan_for`] and [`apply`] too (`mcp::view_settings`).
 //!
@@ -15,15 +15,16 @@
 //! View, "Paste View Settings…") does, and what it reads is data: the sheet
 //! always comes first.
 
+use crate::view::{Cols, ViewCol};
 use nsh_icon_lucide::Lucide;
 use crate::kit::colors;
 use nsh_base::theme;
-use crate::mcp::agent_groups::{ViewLooks, put_user_looks, user_looks};
+use crate::view::agent_groups::{ViewLooks, put_user_looks, user_looks};
 use crate::filter::compute::{ColInfo, parse_rule, time_check};
 use log_core::hl_template::{FormatKey, SpaceHighlights, Source, from_clipboard_text, parse_color, to_clipboard_text};
 use log_core::hl_template_store as templates;
 use crate::kit::*;
-use crate::palette::Command;
+use crate::command::Command;
 use crate::ws::*;
 use log_core::filter::{ColumnFilter, FilterState, TimeRange};
 use log_core::view_settings::{self as vs, Choice, ColumnInfo, Current, Env, FilterPart, HighlightsPart, Mode, Part, PartResult, Plan, SearchPart, TemplateInfo, TemplateLink, ViewSettings};
@@ -138,7 +139,7 @@ fn no_view(w: Ws) -> Option<String> {
         return Some("View settings work on your own tab: an Agent Tab shows now".to_string());
     }
     if w.page.get_untracked().is_some() || w.view_key().is_none() {
-        return Some(crate::palette::ctx::NO_LOG.to_string());
+        return Some(crate::command::ctx::NO_LOG.to_string());
     }
     None
 }
@@ -148,7 +149,7 @@ pub(crate) fn snapshot(w: Ws) -> Result<Snap, String> {
     if let Some(why) = no_view(w) {
         return Err(why);
     }
-    let at = w.view_key().ok_or_else(|| crate::palette::ctx::NO_LOG.to_string())?;
+    let at = w.view_key().ok_or_else(|| crate::command::ctx::NO_LOG.to_string())?;
     let looks = user_looks(w, at);
     let key = crate::highlight::panel::key_of_view(w, ViewId::USER);
     let format = crate::highlight::panel::format_name(&key);
@@ -376,7 +377,7 @@ pub(crate) fn apply(w: Ws, snap: &Snap, plan: &Plan, agent: bool) -> Applied {
     if searched {
         crate::search::history::note(w, crate::search::history::Which::Search);
     }
-    let by = crate::palette::ctx::by_agent(String::new());
+    let by = crate::ws::by_agent(String::new());
     let mut text = if agent && by.is_empty() { "An agent applied view settings".to_string() } else if agent { "applied view settings".to_string() } else { "Applied view settings".to_string() };
     if skipped > 0 {
         text.push_str(&format!(" · {skipped} skipped"));
@@ -386,11 +387,11 @@ pub(crate) fn apply(w: Ws, snap: &Snap, plan: &Plan, agent: bool) -> Applied {
             text.push_str(&format!(" · {} held stay", crate::kit::plural(*outside as usize, "line")));
         }
     }
-    let looks_step = looks_changed.then(|| crate::mcp::Undo::Applied { at: snap.at, before: Box::new(before) }.into());
+    let looks_step = looks_changed.then(|| crate::view::Undo::Applied { at: snap.at, before: Box::new(before) }.into());
     match (scope_step, looks_step) {
         // Paste never saves a Saved Scope itself: the toast offers it.
-        (Some((b, _)), None) => w.did_and(text, crate::filter::Undo::Scope { id, before: b }, ToastAction::SaveScope),
-        (Some((b, _)), Some(l)) => w.did_and(text, Undo::Group(vec![crate::filter::Undo::Scope { id, before: b }.into(), l]), ToastAction::SaveScope),
+        (Some((b, _)), None) => w.did_and(text, crate::filter::Undo::Scope { id, before: b }, save_scope_action()),
+        (Some((b, _)), Some(l)) => w.did_and(text, Undo::Group(vec![crate::filter::Undo::Scope { id, before: b }.into(), l]), save_scope_action()),
         (None, Some(l)) => w.did(text, l),
         (None, None) => {}
     }
@@ -719,4 +720,17 @@ fn mode_bar(w: Ws, t: Tick) -> View {
         items.push(seg(Mode::Add, "Add"));
     }
     segments("Paste mode", SegSize::Small, items)
+}
+
+/// The toast's "Save as Saved Scope…" after View Settings with a Scope were
+/// pasted: the Scope panel, with its name field open.
+fn save_scope_action() -> ToastAction {
+    ToastAction::Call {
+        label: "Save as Saved Scope…",
+        arg: String::new(),
+        run: |w, _| {
+            w.show_panel(Panel::Scope);
+            name_scope(w, Some(None));
+        },
+    }
 }

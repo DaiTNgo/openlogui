@@ -1,5 +1,6 @@
 //! Opening and reading Log Spaces: the files read, the plan, the quiet read for an agent, unpacking notes.
 
+use crate::spaces::{CONTENTS_LABELS, RULER_BUCKETS, SharedSpace};
 use nsh_icon_lucide::Lucide;
 use crate::files::reading::{GoTo, Stats, parse_go_to};
 use crate::files::paths::{self as picker, Entry, Recent};
@@ -526,7 +527,7 @@ impl Ws {
             self.say(format!("Opened {what} in {space_label}"));
         }
         // Copies of a Device's files: its own Recent entry opens them again.
-        let copies = crate::devices::copies_root();
+        let copies = crate::files::paths::copies_root();
         if !all.iter().all(|p| p.starts_with(&copies)) {
             let mut r = self.recent.get();
             picker::remember(&mut r, Recent::local(space_label, all));

@@ -1,5 +1,6 @@
 //! The Undo of Go to time and the columns: what ⌘Z (or the note's Undo) takes back, and how it is put back (R6, ADR 0048).
 
+use crate::view::{Cols};
 use crate::ws::*;
 use nsh_core::prelude::*;
 use std::collections::BTreeMap;
@@ -13,6 +14,13 @@ pub enum Undo {
     /// The columns as they were before one was hidden from its Column
     /// Header, in the view it was hidden in (a Log Space or a File View).
     Cols { at: Option<(u64, Option<usize>)>, cols: Cols, det: Vec<String> },
+    /// "Apply to my view": what the user's view of a Log Space (or File
+    /// View) held before an Agent Tab's was copied in.
+    Applied { at: (u64, Option<usize>), before: Box<super::agent_groups::ViewLooks> },
+    /// The Highlight state (`SpaceHighlights`) of View `view` as it was before
+    /// a `highlight.*` call of an agent changed it. The user's View: the one
+    /// of its Log Space `space` (it may show another tab by now).
+    ViewHighlights { view: ViewId, space: u64, before: Box<log_core::hl_template::SpaceHighlights> },
 }
 
 impl Undo {
@@ -31,6 +39,10 @@ impl Undo {
                     w.det_cols.set(det);
                 }
             }
+            // In the user's view it was applied to, shown or kept.
+            Undo::Applied { at, before } => super::agent_groups::put_user_looks(w, at, *before),
+            // A change to the Highlight state of the user's tab or an Agent Tab (`highlight.*` over MCP).
+            Undo::ViewHighlights { view, space, before } => super::agent_groups::put_highlights_back(w, view, space, *before),
         }
     }
 }

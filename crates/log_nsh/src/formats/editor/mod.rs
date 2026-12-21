@@ -12,14 +12,15 @@
 //! Save / Discard / Cancel in a bar over the editor. On the right: templates
 //! to start from and the Format Tokens.
 
+use crate::spaces::{CONTENTS_LABELS, RULER_BUCKETS, SharedSpace};
 use nsh_icon_lucide::Lucide;
-use crate::palette::args::{Arg, ArgKind};
-use crate::palette::ctx::Ctx;
+use crate::command::args::{Arg, ArgKind};
+use crate::command::ctx::Ctx;
 use crate::formats;
 use crate::kit::*;
 use crate::kit::tokens;
 use nsh_base::{collapsible, theme};
-use crate::settings::prefs::SetPage;
+use log_core::prefs::SetPage;
 use crate::ws::*;
 use crate::spaces::timeline::Space;
 use std::sync::Arc;
@@ -250,7 +251,7 @@ pub fn open_space_format(w: Ws) {
     }
     match untracked(|| space_format(w)) {
         Some(name) => open_from(w, &name, None),
-        None => crate::settings::open(w, SetPage::Formats),
+        None => w.open_settings(SetPage::Formats),
     }
 }
 
@@ -463,11 +464,11 @@ struct FileRef {
 fn live_key(f: &crate::live::FileInfo) -> String {
     use log_core::device::Follow;
     match &f.what {
-        Follow::File(p) => crate::live::held::key_of_path(p),
+        Follow::File(p) => crate::live::key_of_path(p),
         Follow::Command(c) => crate::live::command_name(c),
-        Follow::Tab(_) | Follow::UrlPattern(_) => crate::live::held::BROWSER_KEY.to_string(),
-        Follow::Logcat(_) | Follow::LastBoot(_) => crate::live::held::LOGCAT_KEY.to_string(),
-        Follow::Terminal => crate::live::held::TERMINAL_KEY.to_string(),
+        Follow::Tab(_) | Follow::UrlPattern(_) => crate::live::BROWSER_KEY.to_string(),
+        Follow::Logcat(_) | Follow::LastBoot(_) => log_core::live::LOGCAT_KEY.to_string(),
+        Follow::Terminal => crate::live::TERMINAL_KEY.to_string(),
     }
 }
 
@@ -706,7 +707,7 @@ pub fn open_file_in_new_space(w: Ws, id: u64, i: usize, path: std::path::PathBuf
     e.sources = vec![crate::spaces::entry::SourceSpec::of_path(&path)];
     e.names = vec![name];
     e.file_formats.insert(0, choice);
-    crate::highlight::panel::mark_fresh(new);
+    crate::spaces::fresh::mark_fresh(new);
     w.spaces.update(|v| v.push(e));
     crate::spaces::entry::schedule_save(w);
     w.open_entry(new, None);

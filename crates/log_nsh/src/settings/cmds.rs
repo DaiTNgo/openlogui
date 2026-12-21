@@ -8,10 +8,10 @@
 //! nothing without `args`: not in the Command Palette (Settings and the
 //! Keymap page are where the user does this).
 
-use crate::palette::args::{Arg, ArgKind};
-use crate::palette::ctx::Ctx;
-use crate::palette::Command;
-use crate::settings::prefs::{self, Kind};
+use crate::command::args::{Arg, ArgKind};
+use crate::command::ctx::Ctx;
+use crate::command::Command;
+use log_core::prefs::{self, Kind};
 use log_core::keymap::{self, Shortcut};
 use serde_json::{Value, json};
 
@@ -91,18 +91,7 @@ fn set(cx: &Ctx) -> Result<Value, String> {
         }
         crate::settings::set_value(w, key, text);
     }
-    Ok(json!({ "key": key, "value": value_now(w, key) }))
-}
-
-/// Setting `key` now, as JSON (a switch: true/false, a number, a choice's
-/// id or a theme's name); `Null` for no such setting.
-pub(crate) fn value_now(w: crate::ws::Ws, key: &str) -> Value {
-    let Some(d) = prefs::def_of(key) else { return Value::Null };
-    w.set.prefs.with_untracked(|p| match d.kind {
-        Kind::Switch(_) => json!(p.switch(key)),
-        Kind::Number { .. } => json!(p.number(key)),
-        Kind::Choice { .. } | Kind::Theme | Kind::Text { .. } | Kind::Folder { .. } | Kind::Path { .. } | Kind::Command { .. } => json!(p.choice(key)),
-    })
+    Ok(json!({ "key": key, "value": w.set.prefs.with_untracked(|p| p.value_json(key)) }))
 }
 
 /// The Keymap's command `name` names: a Command of the Command Palette by

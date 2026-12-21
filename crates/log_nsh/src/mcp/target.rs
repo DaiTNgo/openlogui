@@ -19,8 +19,9 @@
 //! it has (a Dormant one is read again), so the call then runs on every
 //! line written meanwhile.
 
+use crate::spaces::{quietly};
 use crate::mcp::agent_groups::DEFAULT_NAME;
-use crate::palette::ctx::acting;
+use crate::ws::acting;
 use crate::mcp::bridge::WsHandle;
 use crate::mcp::gate::{Level, gate};
 use crate::spaces::entry::SpaceKind;
@@ -172,7 +173,7 @@ impl Calls {
         if dormant {
             let actor = actor_of(w, t.group);
             match kind {
-                SpaceKind::Live => acting(Some(&actor), || crate::ws::quietly(|| crate::live::reopen(w, t.space))),
+                SpaceKind::Live => acting(Some(&actor), || crate::spaces::quietly(|| crate::live::reopen(w, t.space))),
                 SpaceKind::Static => w.read_quietly(
                     Some(t.space),
                     Vec::new(),

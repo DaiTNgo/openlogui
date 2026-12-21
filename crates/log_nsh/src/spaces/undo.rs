@@ -1,5 +1,6 @@
 //! The Undo of Remove Log Space: what ⌘Z (or the note's Undo) takes back, and how it is put back (R6, ADR 0048).
 
+use crate::spaces::{Removed};
 use crate::ws::*;
 use nsh_core::prelude::*;
 use std::collections::BTreeMap;

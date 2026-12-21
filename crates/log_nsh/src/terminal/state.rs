@@ -36,7 +36,7 @@ pub fn shell_device(name: &str, devices: &[Device]) -> Option<String> {
 /// The Command Palette's commands that need the Terminal: its own
 /// (`terminal.…`, each Terminal Command) and "Move Terminal to…".
 pub fn needs_terminal(id: &str) -> bool {
-    id.starts_with("terminal.") || id.starts_with("bottom_view.terminal_")
+    crate::command::needs_terminal(id)
 }
 
 /// A Terminal Command: one of the `commands.toml` entries `register` puts in
@@ -122,13 +122,6 @@ pub struct Caused {
     pub part: Option<usize>,
     pub lines: Vec<(usize, i64)>,
     pub what: String,
-}
-
-impl Caused {
-    /// The rows of those still held, sorted.
-    pub fn rows(&self) -> Vec<usize> {
-        crate::live::rows_held(self.id, self.part, &self.lines)
-    }
 }
 
 /// The Terminal's signals: one field of `Ws`.

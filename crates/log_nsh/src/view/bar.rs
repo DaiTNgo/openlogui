@@ -74,7 +74,7 @@ pub fn go_to_field(w: Ws) -> View {
     let Ws { gt_q, gt_field, .. } = w;
     // Enter, or ↵: Go to Time's Command with what was typed (one way to go there).
     let go_to_time = move || {
-        let cx = crate::palette::ctx::Ctx::shown(w).with_args(serde_json::json!({ "time": gt_q.get_untracked() }));
+        let cx = crate::command::ctx::Ctx::shown(w).with_args(serde_json::json!({ "time": gt_q.get_untracked() }));
         let _ = super::nav::go_to_time(&cx);
     };
     let gt_read = move || w.gt_read();
@@ -95,7 +95,7 @@ pub fn go_to_field(w: Ws) -> View {
             .map(|(a, b)| format!("{} – {}", fmt_clock(a), fmt_clock(b)))
             .unwrap_or_else(|| "no times".to_string());
         SharedString::from(match g {
-            GoTo::Empty => format!("Go to time  {} — the first line at or after it. 10:42, 10:42:07, 2026-12-08 10:42, -15m", crate::palette::key_label("ctrl+g")),
+            GoTo::Empty => format!("Go to time  {} — the first line at or after it. 10:42, 10:42:07, 2026-12-08 10:42, -15m", crate::kit::key_label("ctrl+g")),
             GoTo::Bad => "Not a time: try 10:42, 10:42:07, 2026-12-08 10:42 or -15m".to_string(),
             GoTo::At(t) if gt_target().is_some() => format!("Enter goes to the first line at or after {}", fmt_clock(t)),
             GoTo::At(_) => format!("Outside this view: it spans {spans}"),
@@ -175,7 +175,7 @@ pub fn go_to_field(w: Ws) -> View {
                             .border_1()
                             .border_color(theme().border)
                             .child(
-                                mono(crate::palette::key_label("ctrl+g"))
+                                mono(crate::kit::key_label("ctrl+g"))
                                     .text_xs()
                                     .text_color(theme().faint()),
                             ),
@@ -353,7 +353,7 @@ pub fn search_field(w: Ws) -> View {
     let me = element_ref();
     let bad = move || search.error.with(|e| e.is_some());
     let step: Rc<dyn Fn(bool)> = Rc::new(move |forward: bool| {
-        let _ = crate::search::step(&crate::palette::ctx::Ctx::shown(w), forward);
+        let _ = crate::search::step(&crate::command::ctx::Ctx::shown(w), forward);
     });
     let tip = move || {
         let shift_enter = shift_enter();

@@ -354,7 +354,7 @@ async fn open_with(editor: &str, file: &Path) -> Result<(), String> {
 /// Opens the copy `file` with the Editor setting, or the app of this
 /// computer; says so when it could not.
 fn open_local(w: Ws, file: PathBuf) {
-    let editor = w.set.prefs.with_untracked(|p| p.choice(crate::settings::prefs::EDITOR));
+    let editor = w.set.prefs.with_untracked(|p| p.choice(log_core::prefs::EDITOR));
     w.root.run(|| {
         spawn(async move {
             if let Err(e) = open_with(editor.trim(), &file).await {

@@ -1,5 +1,5 @@
 //! Ws — the window's state: the `Ws` handle, shared ids, Undo, Toast.
-//! Belongs here: the `Ws` handle composing every feature's state; ids and enums shared by several features (`ViewId`, `GroupId`, `TabView`, `Page`, `Panel`, `LeftPanel`); the Undo stack; the Toast. This is R13's closed list (ADR 0048).
+//! Belongs here: the `Ws` handle composing every feature's state; ids and enums shared by several features (`ViewId`, `GroupId`, `TabView`, `Page`, `Panel`, `LeftPanel`, `SettingsJump`); the Undo stack; the Toast. This is R13's closed list (ADR 0048).
 //! Not here: logic of a feature → its feature folder; drawing → `shell/` or the feature; building blocks → `kit/`.
 //!
 //! The `Ws` handle is every signal of the window in one `Copy` handle. What
@@ -12,13 +12,11 @@ mod ids;
 mod toast;
 mod undo;
 
+use crate::spaces::{Build, SharedSpace};
+use crate::view::{Cols, TabView};
 pub use ids::*;
 pub use toast::*;
 pub use undo::*;
-// What the features own, under the names every file already uses (`use crate::ws::*`).
-pub use crate::spaces::{Build, Plan, Removed, SharedSpace, Then, is_quiet, quietly, CONTENTS_LABELS, RULER_BUCKETS};
-pub(crate) use crate::spaces::{note_unpacked, take_noted, unpack_note};
-pub use crate::view::{Cols, ManualWidth, TabView, ViewCol, ViewRuns};
 
 use crate::files::paths::{self as picker, Recent};
 use crate::files::reading::Stats;
@@ -146,7 +144,7 @@ pub struct Ws {
     pub(crate) next_view: Signal<u32>,
     /// The Agent Groups (ADR-0025): their codes, names, colours, Follow
     /// agent and busy marks. For the session only (`agent_group`).
-    pub groups: crate::mcp::agent_groups::Groups,
+    pub groups: crate::spaces::agent_groups::Groups,
     /// While an Agent Tab shows: the owner of what mirrors it into the
     /// window, and the user's tab that showed before it (its Log Space and part).
     pub(crate) mirror: Stored<Option<Owner>>,
@@ -224,9 +222,18 @@ impl Ws {
             shown: signal(ViewId::USER),
             views: signal(Vec::new()),
             next_view: signal(1),
-            groups: crate::mcp::agent_groups::Groups::new(),
+            groups: crate::spaces::agent_groups::Groups::new(),
             mirror: stored(None),
             user_key: stored(None),
         }
+    }
+}
+
+impl Ws {
+    /// Shows Settings on `page` (its tab opens if it is not open).
+    pub fn open_settings(self, page: log_core::prefs::SetPage) {
+        self.set.page.set(page);
+        self.set.q.set(String::new());
+        self.show_page(Page::Settings);
     }
 }

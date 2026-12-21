@@ -8,11 +8,14 @@ pub(crate) mod entry;
 mod store;
 mod tab_bar;
 pub(crate) use tab_bar::tab_bar;
+pub(crate) mod agent_groups;
 pub(crate) mod ask;
 pub(crate) mod cleanup;
 pub mod row_order;
 pub(crate) mod warm;
 pub mod waiting;
+pub(crate) mod fresh;
+pub(crate) mod tab_note;
 pub(crate) mod cmds;
 pub mod timeline;
 pub(crate) mod actions;
@@ -20,6 +23,8 @@ mod state;
 mod open;
 mod close;
 mod show;
+#[cfg(test)]
+pub(crate) mod test_support;
 
 pub use state::*;
 pub use open::*;
