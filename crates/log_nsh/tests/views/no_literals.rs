@@ -607,6 +607,7 @@ const KIT_OWN: &[&str] = &[
     "kit/shapes.rs",
     "kit/sizes.rs",
     "kit/text.rs",
+    "kit/tokens.rs",
 ];
 
 fn collect_rs_files(root: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) {

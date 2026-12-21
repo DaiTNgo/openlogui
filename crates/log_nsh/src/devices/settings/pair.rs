@@ -240,12 +240,12 @@ pub(super) fn qr_view(text: &str) -> View {
     let width = code.width();
     let colors = code.to_colors();
     let module = px(QR_MODULE);
-    let mut card = view().flex_col().p(px(QR_MODULE * 3.0)).bg(rgb(0xFFFFFF)).rounded_md().self_start().label("QR code to scan with the phone");
+    let mut card = view().flex_col().p(px(QR_MODULE * 3.0)).bg(rgb(0xFFFFFF)).rounded_md().self_start().label("QR code to scan with the phone");  // token-ok: the QR code is black on white in every theme, so a phone can scan it
     for y in 0..width {
         let mut row = view().flex_row();
         for x in 0..width {
             let dark = colors[y * width + x] == qrcode::Color::Dark;
-            row = row.child(view().w(module).h(module).flex_none().bg(rgb(if dark { 0x000000 } else { 0xFFFFFF })));
+            row = row.child(view().w(module).h(module).flex_none().bg(rgb(if dark { 0x000000 } else { 0xFFFFFF })));  // token-ok: the QR code is black on white in every theme, so a phone can scan it
         }
         card = card.child(row);
     }

@@ -133,6 +133,8 @@ fn set_format_every_and_file_write_source_file_log_formats_without_a_card() {
     let out = set_format(&mut app, json!({ "space": 1, "format": "worker" })).unwrap();
     assert_eq!(out["format"], "worker", "{out}");
     assert_eq!(out["every"], false, "{out}");
+    // The Log Space reads again with the new format ("Opening 2 files…"); a press on its row comes after.
+    wait_until(&mut app, "the Log Space is read again", |a| !has(a, "Opening 2 files…"));
     app.press("id:space-1").unwrap();
     wait_until(&mut app, "the Log Space reads with worker", |a| shows(a, "columns-head-thread") && !shows(a, "columns-head-pid"));
     no_card(&mut app);

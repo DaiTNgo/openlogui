@@ -83,8 +83,11 @@ fn header_and_rows_scroll_sideways_with_bars_to_drag() {
     let width = |id: &str| x_w(&app, id).1;
     let fit = |chars: f32| (16.0 + (chars + 1.0) * 7.3_f32).ceil();
     assert!((width("columns-head-time") - fit(23.0)).abs() < 1.0, "TIMESTAMP {}", width("columns-head-time"));
-    assert!((width("columns-head-level") - fit(4.0)).abs() < 1.0, "LEVEL {}", width("columns-head-level"));
-    assert!((width("columns-head-module") - (16.0 + 6.0 * 7.2_f32).ceil()).abs() < 1.0, "MODULE {}", width("columns-head-module"));
+    // The header's own letters are text_xs() caps (12 pt, 7.2 / 11 of the size a cell): LEVEL's
+    // five are wider than its values, MODULE's six set its width.
+    let cap = 12.0 * 7.2 / 11.0_f32;
+    assert!((width("columns-head-level") - fit(4.0).max((16.0 + 5.0 * cap).ceil())).abs() < 1.0, "LEVEL {}", width("columns-head-level"));
+    assert!((width("columns-head-module") - (16.0 + 6.0 * cap).ceil()).abs() < 1.0, "MODULE {}", width("columns-head-module"));
     assert!((width("cell-time-1") - width("columns-head-time")).abs() < 1.0 && (width("cell-level-1") - width("columns-head-level")).abs() < 1.0);
     // MESSAGE as wide as the widest one ("api line 5 " and 3000 x's, 3011
     // characters), not as the whole line with its time and level.

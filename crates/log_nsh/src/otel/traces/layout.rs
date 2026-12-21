@@ -223,10 +223,10 @@ pub fn share_of_trace(tree: &TraceTree, r: &TreeRow) -> u32 {
 /// the same color, in this trace and every other one.
 pub fn service_color(service: &str) -> usize {
     // FNV-1a: stable across runs, unlike the std hasher.
-    let mut h: u32 = 0x811c_9dc5;
+    let mut h: u32 = 0x811c_9dc5;  // token-ok: FNV-1a offset basis, a hash constant and not a color
     for b in service.bytes() {
         h ^= b as u32;
-        h = h.wrapping_mul(0x0100_0193);
+        h = h.wrapping_mul(0x0100_0193);  // token-ok: FNV-1a prime, a hash constant and not a color
     }
     (h as usize) % SERVICE_COLORS
 }

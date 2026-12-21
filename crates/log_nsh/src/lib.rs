@@ -154,7 +154,10 @@ pub fn App() -> impl IntoElement {
         if view::columns::cancel() {
             return;
         }
-        if w.pk.open().get() {
+        if w.dev.adding.with_untracked(|a| a.is_some()) {
+            // With no field focused the dialog's own Esc is not asked: this handler hears it first.
+            devices::add_dialog::escape(w);
+        } else if w.pk.open().get() {
             w.close_picker();
         } else if w.target().is_some() {
             w.end_target();

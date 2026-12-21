@@ -128,10 +128,10 @@ fn moves_by_landmarks_and_marks_time_gaps() {
     app.clear("id:search").unwrap();
     settle(&mut app, 300);
 
-    // ---- Starting a text selection in a cell makes its line current too.
+    // ---- Selecting text in a cell does not make its line current (it would rebuild the row under the drag; a click does).
     app.drag("id:msg-10", Point { x: Points(-1000.0), y: Points(0.0) }, DragOptions::default()).unwrap();
     settle(&mut app, 200);
-    assert!(has(&app, "10 of 30"), "selecting text in line 10: {:?}", texts(&app));
+    assert!(has(&app, "3 of 30") && !has(&app, "10 of 30"), "selecting text in line 10: {:?}", texts(&app));
 
     // ---- Bookmarks of lines 10–12 and 20; Next stops at 10, then 20 (the whole run in one go), then says so.
     app.press("id:gutter-10").unwrap();

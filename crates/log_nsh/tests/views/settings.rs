@@ -191,11 +191,16 @@ fn the_data_font_and_its_size_are_kept_and_a_size_out_of_range_is_refused() {
         app.press("id:set-dataFontSize-minus").unwrap();
         app.press("id:set-dataFontSize-plus").unwrap();
         settle(&mut app, 300);
-        // Out of range: said in place, the field shows the size that stays.
+        // Out of range: the field takes no digit that would leave the range. The 9 of "99" is a size on its
+        // own (a number reports on the way), so it stays and the second digit is not taken; 99 is never kept.
         retype(&mut app, "id:set-dataFontSize-input", "99");
-        app.submit("id:set-dataFontSize-input").unwrap();
+        app.press_key("enter").unwrap();
         settle(&mut app, 200);
-        assert!(texts(&app).iter().any(|x| x.starts_with("“99” is not a whole number from 8 to 32")), "{:?}", texts(&app));
+        assert_eq!(app.screen().input_text("id:set-dataFontSize-input").unwrap(), Some("9"));
+        // Back to 14 for what the file keeps.
+        retype(&mut app, "id:set-dataFontSize-input", "14");
+        app.press_key("enter").unwrap();
+        settle(&mut app, 200);
         assert_eq!(app.screen().input_text("id:set-dataFontSize-input").unwrap(), Some("14"));
     }
     let kept = std::fs::read_to_string(dir().join("config/settings.tsv")).unwrap();
