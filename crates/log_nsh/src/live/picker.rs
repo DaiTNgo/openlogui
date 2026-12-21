@@ -290,15 +290,15 @@ pub fn go(w: Ws) {
     if what.is_empty() {
         return;
     }
-    let o = w.pk.opt;
+    let o = w.pk.opt();
     let typed = match parse(&w.pk.q().get()) {
         Some(Typed::Path(_, p)) if glob => Some(p),
         _ => None,
     };
     let files: Vec<String> = what.iter().filter_map(|f| if let Follow::File(p) = f { Some(p.clone()) } else { None }).collect();
-    if o.copy.get_untracked() && files.len() == what.len() {
+    if o.copy().get_untracked() && files.len() == what.len() {
         let mut all = files.clone();
-        if o.rot.get_untracked() {
+        if o.rot().get_untracked() {
             all.extend(rotated_of(w, &files));
         }
         crate::files::picker::actions::close_picker(w);
@@ -308,8 +308,8 @@ pub fn go(w: Ws) {
         return;
     }
     let into = w.live.pk.into.get();
-    let name = o.live_name.get_untracked().map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
-    let start = o.since.get_untracked().start(&o.at.get_untracked());
+    let name = o.live_name().get_untracked().map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
+    let start = o.since().get_untracked().start(&o.at().get_untracked());
     crate::files::picker::actions::close_picker(w);
     if !files.is_empty() {
         crate::live::open_picker::keep_recent(w, Recent { name: name.clone().unwrap_or_else(|| device.clone()), paths: files.into_iter().map(Into::into).collect(), device: Some(device.clone()), verb: Verb::Follow, glob: typed.clone(), at: crate::files::paths::now() });
@@ -703,7 +703,7 @@ pub fn body(w: Ws) -> View {
     };
     let picks = if glob { device::glob_picks(&typed_path, &entries) } else { Vec::new() };
     let ticks = pk.ticks.get();
-    let copy = w.pk.opt.copy.get();
+    let copy = w.pk.opt().copy().get();
     for e in entries {
         let full = format!("{dir}{}", e.name);
         if e.is_dir {
@@ -779,7 +779,7 @@ fn into_text(w: Ws, device: &str) -> String {
         Some(n) => n,
         None => {
             let taken = w.spaces.with(|v| v.iter().map(|e| e.name.clone()).collect::<Vec<_>>());
-            let base = w.pk.opt.live_name.get().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| device.to_string());
+            let base = w.pk.opt().live_name().get().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| device.to_string());
             format!("a new Live Log Space “{}”", crate::spaces::timeline::numbered(&base, &taken))
         }
     }
@@ -802,12 +802,12 @@ fn into_opts(w: Ws, _device: &str, seg_ids: bool) -> Vec<crate::files::picker::O
 /// The picker's foot on a Device: what Enter reads, on which Device, from
 /// when and into where, each a choice; then Options and Follow (or Copy).
 pub fn footer(w: Ws) -> View {
-    let o = w.pk.opt;
+    let o = w.pk.opt();
     let found = targets(w);
     let (device, what, glob) = found.clone().unwrap_or_default();
     let n = what.len();
     let cmd = matches!(what.first(), Some(Follow::Command(_)));
-    let copy = o.copy.get() && !cmd;
+    let copy = o.copy().get() && !cmd;
     let q = w.pk.q().get();
     if device.is_empty() {
         return foot(sentence(vec![view().child(ui("Type a Device's name, then a path: prod-2:/var/log/api/").text_xs().text_color(theme().faint()))]), vec![]);
@@ -824,12 +824,12 @@ pub fn footer(w: Ws) -> View {
     } else {
         names.join(", ")
     };
-    let since = o.since.get();
-    let at = o.at.get();
+    let since = o.since().get();
+    let at = o.at().get();
     let how = if cmd {
         vec![opt("Follow", "live, keeps new lines", true, "pk-how-follow", || {}), opt_off("Copy whole", "a command's output cannot be copied whole", "pk-how-copy")]
     } else {
-        vec![opt("Follow", "live, keeps new lines", !copy, "pk-how-follow", move || o.copy.set(false)), opt("Copy whole", "once, as Static", copy, "pk-how-copy", move || o.copy.set(true))]
+        vec![opt("Follow", "live, keeps new lines", !copy, "pk-how-follow", move || o.set_copy(false)), opt("Copy whole", "once, as Static", copy, "pk-how-copy", move || o.set_copy(true))]
     };
     let mut on = Vec::new();
     for d in followable(w) {
@@ -838,12 +838,12 @@ pub fn footer(w: Ws) -> View {
         on.push(opt(d.name.clone(), if here { "this folder".to_string() } else { d.full() }, here, format!("pk-on-{}", d.name), move || crate::files::picker::nav(w, nq.clone())));
     }
     let from = vec![
-        opt("the newest lines", "", since == Since::Newest, "pk-from-newest", move || o.since.set(Since::Newest)),
-        opt("the last hour", "", since == Since::Hour, "pk-from-1h", move || o.since.set(Since::Hour)),
-        opt("the last 24 h", "", since == Since::Day, "pk-from-24h", move || o.since.set(Since::Day)),
+        opt("the newest lines", "", since == Since::Newest, "pk-from-newest", move || o.set_since(Since::Newest)),
+        opt("the last hour", "", since == Since::Hour, "pk-from-1h", move || o.set_since(Since::Hour)),
+        opt("the last 24 h", "", since == Since::Day, "pk-from-24h", move || o.set_since(Since::Day)),
         opt("a time…", "on the file's clock, in Options", since == Since::Time, "pk-from-time", move || {
-            o.since.set(Since::Time);
-            o.adv.set(true);
+            o.set_since(Since::Time);
+            o.set_adv(true);
         }),
     ];
     let can = n > 0;
@@ -873,12 +873,12 @@ pub fn footer(w: Ws) -> View {
 /// new space's name, and a command instead. Built once per Device and mode:
 /// its fields keep their caret while the typed path changes.
 pub fn options(w: Ws) -> View {
-    let o = w.pk.opt;
+    let o = w.pk.opt();
     let read = dynamic(move || {
-        let copy = o.copy.get();
+        let copy = o.copy().get();
         seg(vec![
-            ("Follow live".into(), !copy, "pk-opt-follow".into(), Rc::new(move || o.copy.set(false)) as Rc<dyn Fn()>),
-            ("Copy whole once".into(), copy, "pk-opt-copy".into(), Rc::new(move || o.copy.set(true))),
+            ("Follow live".into(), !copy, "pk-opt-follow".into(), Rc::new(move || o.set_copy(false)) as Rc<dyn Fn()>),
+            ("Copy whole once".into(), copy, "pk-opt-copy".into(), Rc::new(move || o.set_copy(true))),
         ])
     });
     view()
@@ -947,7 +947,6 @@ fn opt_field(w_px: f32, label: &'static str, id: &'static str) -> nsh_core::elem
 
 /// The folder and the file name (or glob) apart: each edits the typed path.
 fn folder_files(w: Ws) -> View {
-    let pk_q = w.pk.q;
     view()
         .flex_row()
         .items_center()
@@ -956,30 +955,30 @@ fn folder_files(w: Ws) -> View {
             let s = s.to_string();
             let (d, _, f) = typed_parts(w);
             let dir = if s.ends_with('/') || s.is_empty() { s } else { format!("{s}/") };
-            pk_q.set(format!("{d}:{dir}{f}"));
+            w.pk.set_q(format!("{d}:{dir}{f}"));
         }))
         .child(opt_field(OPT_FIELD_SM_W, "File name or glob", "pk-opt-files").value(move || typed_parts(w).2).on_change(move |s: &str| {
             let (d, dir, _) = typed_parts(w);
-            pk_q.set(format!("{d}:{dir}{s}"));
+            w.pk.set_q(format!("{d}:{dir}{s}"));
         }))
 }
 
 /// Start from (Follow), or Rotated (Copy).
 fn start_row(w: Ws) -> impl IntoElement {
-    let o = w.pk.opt;
+    let o = w.pk.opt();
     // An ADB Device's files have no Starting Time and no Rotated Files (openspec adb-files): the row is not there.
     let adb = computed(move || w.dev.get(&typed_parts(w).0).is_some_and(|d| d.kind == device::Kind::Adb));
     dynamic(move || {
         if adb.get() {
             return view();
         }
-        if o.copy.get() {
-            let rot = o.rot.get();
+        if o.copy().get() {
+            let rot = o.rot().get();
             let (_, _, _) = typed_parts(w);
             let found: Vec<String> = targets(w).map(|(_, what, _)| what.iter().filter_map(|f| if let Follow::File(p) = f { Some(p.clone()) } else { None }).collect()).unwrap_or_default();
             let extra: Vec<String> = rotated_of(w, &found).iter().map(|p| p.rsplit('/').next().unwrap_or(p).to_string()).collect();
             let hint = if extra.is_empty() { "none here".to_string() } else { extra.join(", ") };
-            let flip = press_of(move || o.rot.set(!o.rot.get_untracked()));
+            let flip = press_of(move || o.set_rot(!o.rot().get_untracked()));
             return orow(
                 "Rotated",
                 view()
@@ -994,11 +993,11 @@ fn start_row(w: Ws) -> impl IntoElement {
                     .child(mono(hint).truncate().text_xs().text_color(theme().faint())),
             );
         }
-        let since = o.since.get();
-        let s = |label: &str, v: Since, id: &str| (label.to_string(), since == v, id.to_string(), Rc::new(move || o.since.set(v)) as Rc<dyn Fn()>);
+        let since = o.since().get();
+        let s = |label: &str, v: Since, id: &str| (label.to_string(), since == v, id.to_string(), Rc::new(move || o.set_since(v)) as Rc<dyn Fn()>);
         let mut row = view().flex_row().items_center().gap_2().child(seg(vec![s("Newest lines", Since::Newest, "pk-opt-newest"), s("Last 1h", Since::Hour, "pk-opt-1h"), s("Last 24h", Since::Day, "pk-opt-24h"), s("A time…", Since::Time, "pk-opt-time")]));
         if since == Since::Time {
-            row = row.child(opt_field(OPT_FIELD_SM_W, "Start from", "pk-opt-at").placeholder("10:00 or 2026-12-12 09:30").value(o.at).on_change(move |t: &str| o.at.set(t.to_string())));
+            row = row.child(opt_field(OPT_FIELD_SM_W, "Start from", "pk-opt-at").placeholder("10:00 or 2026-12-12 09:30").value(move || o.at().get()).on_change(move |t: &str| o.set_at(t.to_string())));
         }
         orow("Start from", row)
     })
@@ -1006,11 +1005,11 @@ fn start_row(w: Ws) -> impl IntoElement {
 
 /// Into: a new Live Log Space or one following this Device (Copy: a new Static one).
 fn into_row(w: Ws) -> impl IntoElement {
-    let o = w.pk.opt;
+    let o = w.pk.opt();
     // A memo of the typed Device's name, so the folder and file name typed after it leave the row alone.
     let typed = computed(move || typed_parts(w).0);
     dynamic(move || {
-        if o.copy.get() {
+        if o.copy().get() {
             return orow("Into", view().child(ui("a new Static Log Space").text_xs().text_color(theme().fg_2())));
         }
         let d = typed.get();
@@ -1021,10 +1020,10 @@ fn into_row(w: Ws) -> impl IntoElement {
 
 /// The new Live Log Space's name (Follow into a new one only).
 fn name_row(w: Ws) -> impl IntoElement {
-    let o = w.pk.opt;
+    let o = w.pk.opt();
     dynamic(move || {
         let (d, _, _) = untracked(move || typed_parts(w));
-        if o.copy.get() || w.live.pk.into.get().is_some() {
+        if o.copy().get() || w.live.pk.into.get().is_some() {
             // No new Log Space: the row stays, off, so the rows above keep their places (ticket 20).
             let off = view()
                 .w(px(OPT_FIELD_W))
@@ -1040,13 +1039,13 @@ fn name_row(w: Ws) -> impl IntoElement {
                 .child(mono(d).truncate().text_color(theme().faint()));
             return orow("Name", off);
         }
-        orow("Name", opt_field(OPT_FIELD_W, "Log Space name", "pk-opt-name").placeholder(d).value(move || o.live_name.get().unwrap_or_default()).on_change(move |t: &str| o.live_name.set(Some(t.to_string()))))
+        orow("Name", opt_field(OPT_FIELD_W, "Log Space name", "pk-opt-name").placeholder(d).value(move || o.live_name().get().unwrap_or_default()).on_change(move |t: &str| o.set_live_name(Some(t.to_string()))))
     })
 }
 
 /// "Run a command instead…": the field turns to `device$ `.
 fn command_row(w: Ws) -> View {
-    let o = w.pk.opt;
+    let o = w.pk.opt();
     view()
         .flex_row()
         .items_center()
@@ -1056,9 +1055,9 @@ fn command_row(w: Ws) -> View {
         .test_id("pk-opt-command")
         .on_press(move || {
             let (d, _, _) = untracked(move || typed_parts(w));
-            o.copy.set(false);
+            o.set_copy(false);
             crate::files::picker::nav(w, format!("{d}$ "));
-            w.pk.field.focus();
+            w.pk.field().focus();
         })
         .child(ui("Run a command instead…").text_xs().text_color(theme().primary))
         .child(mono("e.g. journalctl -f").text_xs().text_color(theme().faint()))

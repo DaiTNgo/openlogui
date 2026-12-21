@@ -38,7 +38,7 @@ pub(super) fn picker_dialog(w: Ws) -> View {
 
 /// Back, the field, and how many are ticked.
 fn field_bar(w: Ws) -> View {
-    let (pk_q, pk_ticked, o) = (w.pk.q, w.pk.ticked, w.pk.opt);
+    let (pk_q, pk_ticked, o) = (w.pk.q(), w.pk.ticked(), w.pk.opt());
     view()
         .h(px(FIELD_BAR_H))
         .flex_none()
@@ -51,7 +51,7 @@ fn field_bar(w: Ws) -> View {
         // Back: up a folder, else to where the picker was before; it names where.
         // Always there, off on the start list, so the field never moves (ticket 20).
         .child(dynamic(move || {
-            let can = !pk_q.get().trim().is_empty() || o.quick.get();
+            let can = !pk_q.get().trim().is_empty() || o.quick().get();
             let b = view()
                 .h(px(size::SMALL_BAR_H))
                 .flex_none()
@@ -91,7 +91,7 @@ fn field_bar(w: Ws) -> View {
         )
         .child(view().w(px(TICKED_W)).h(px(size::BTN_SM)).flex_none().items_end().justify_center().test_id("pk-ticked").child(ui(move || {
             let q = pk_q.get();
-            let n = if picker::is_local(q.trim()) { pk_ticked.with(|t| t.len()) + o.entries.with(|e| e.len()) } else { w.live.pk.ticks.with(|t| t.len()) };
+            let n = if picker::is_local(q.trim()) { pk_ticked.with(|t| t.len()) + o.entries().with(|e| e.len()) } else { w.live.pk.ticks.with(|t| t.len()) };
             SharedString::from(if is_quick(w, &q) {
                 "new server".to_string()
             } else if n > 0 {
@@ -106,41 +106,41 @@ fn field_bar(w: Ws) -> View {
 
 /// The field: a path, a glob, a Device's path, or user@host.
 fn path_field(w: Ws) -> impl IntoElement {
-    let (pk_q, o) = (w.pk.q, w.pk.opt);
+    let (pk_q, o) = (w.pk.q(), w.pk.opt());
     input()
         .flex_1()
         .font_family(crate::kit::mono_family())
         .text_sm()
         // Quick Connect: what to type, in place of a line saying it.
-        .placeholder(move || if o.quick.get() { "user@host[:port][:/path]".to_string() } else { "Open a file, folder, *.log or user@host:/path".to_string() })
+        .placeholder(move || if o.quick().get() { "user@host[:port][:/path]".to_string() } else { "Open a file, folder, *.log or user@host:/path".to_string() })
         .label("Path or user@host:/path")
-        .value(pk_q)
+        .value(move || pk_q.get())
         .on_change(move |s: &str| {
-            pk_q.set(s.to_string());
-            o.pop.set(None);
+            w.pk.set_q(s.to_string());
+            o.set_pop(None);
         })
         .on_submit(move |q: &str| {
             if is_quick(w, q) {
                 quick_go(w, q);
-            } else if !o.quick.get_untracked() {
+            } else if !o.quick().get_untracked() {
                 pk_go(w)
             }
         })
         .auto_focus(true)
-        .element_ref(&w.pk.field)
+        .element_ref(&w.pk.field())
         .test_id("pk-input")
 }
 
 /// The list for what is typed: the start, Quick Connect, a Device's or this Mac's files.
 fn picker_list(w: Ws) -> impl IntoElement {
-    let (pk_q, o) = (w.pk.q, w.pk.opt);
+    let (pk_q, o) = (w.pk.q(), w.pk.opt());
     dynamic(move || {
         let q = pk_q.get();
-        if q.trim().is_empty() && !o.quick.get() {
+        if q.trim().is_empty() && !o.quick().get() {
             return start_list(w);
         }
         // While Quick Connect is on, its list stays as the server is typed (ticket 20).
-        if o.quick.get() || is_quick(w, &q) {
+        if o.quick().get() || is_quick(w, &q) {
             return quick_list(w, &q);
         }
         // A Device: its folders over SFTP (`live::picker`).
@@ -154,10 +154,10 @@ fn picker_list(w: Ws) -> impl IntoElement {
 /// Options: the sentence's choices laid out, and the rarer ones. Built
 /// again only when what is typed changes kind, so its fields keep the caret.
 fn options_panel(w: Ws) -> impl IntoElement {
-    let (pk_q, o) = (w.pk.q, w.pk.opt);
+    let (pk_q, o) = (w.pk.q(), w.pk.opt());
     let mode = computed(move || {
         let q = pk_q.get();
-        if q.trim().is_empty() || o.quick.get() || is_quick(w, &q) {
+        if q.trim().is_empty() || o.quick().get() || is_quick(w, &q) {
             0u8
         } else if picker::is_local(q.trim()) {
             1
@@ -165,10 +165,10 @@ fn options_panel(w: Ws) -> impl IntoElement {
             2
         }
     });
-    let has_files = computed(move || !local_targets(w).is_empty() || (!o.follow_local.get() && !o.entries.with(|e| e.is_empty())));
+    let has_files = computed(move || !local_targets(w).is_empty() || (!o.follow_local().get() && !o.entries().with(|e| e.is_empty())));
     dynamic(move || {
         let m = mode.get();
-        if !o.adv.get() || m == 0 || (m == 1 && !has_files.get()) {
+        if !o.adv().get() || m == 0 || (m == 1 && !has_files.get()) {
             return view();
         }
         let inner = untracked(|| if m == 1 { local_options(w) } else { crate::live::picker::options(w) });
@@ -178,7 +178,7 @@ fn options_panel(w: Ws) -> impl IntoElement {
 
 /// The sentence of what Enter does, for what is typed.
 fn picker_foot(w: Ws) -> impl IntoElement {
-    let (pk_q, o) = (w.pk.q, w.pk.opt);
+    let (pk_q, o) = (w.pk.q(), w.pk.opt());
     // What the foot reads of the open Log Spaces, as memos: a Live batch writes
     // `w.spaces`, and the sentence only changes when these results do.
     let now = into_now(w);
@@ -187,8 +187,8 @@ fn picker_foot(w: Ws) -> impl IntoElement {
         let q = pk_q.get();
         if q.trim().is_empty() {
             // The start list keeps the foot too: typing never takes 48 pt from the list (ticket 20).
-            if o.quick.get() { quick_foot(w) } else { foot(sentence(Vec::new()), Vec::new()) }
-        } else if o.quick.get() || is_quick(w, &q) {
+            if o.quick().get() { quick_foot(w) } else { foot(sentence(Vec::new()), Vec::new()) }
+        } else if o.quick().get() || is_quick(w, &q) {
             quick_foot(w)
         } else if crate::files::picker::actions::pk_local(w) {
             local_foot(w, now, can)

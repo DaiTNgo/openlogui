@@ -18,12 +18,12 @@ impl PkNames {
     pub fn fields(self, w: Ws, paths: &[PathBuf]) -> (Option<NameField>, Vec<NameField>) {
         let target = local_into(w).and_then(|id| w.spaces.with(|v| v.iter().find(|e| e.id == id).cloned()));
         let in_target: Vec<String> = target.as_ref().map(|t| t.names.clone()).unwrap_or_default();
-        let suggested = match local_into(w).filter(|_| w.pk.opt.follow_local.get()) {
+        let suggested = match local_into(w).filter(|_| w.pk.opt().follow_local().get()) {
             // Into a Live Log Space: a name another Device's file has is suggested as `name@This Mac`.
             Some(id) => live_file_names(w, id, paths),
             None => file_names(paths, &in_target),
         };
-        let edits = self.files.get();
+        let edits = self.files().get();
         let edit_of = |p: &PathBuf| edits.iter().find(|(q, _)| q == p).map(|(_, v)| v.clone());
         let values: Vec<String> = paths.iter().zip(&suggested).map(|(p, s)| edit_of(p).unwrap_or_else(|| s.clone())).collect();
         let files = paths
@@ -47,7 +47,7 @@ impl PkNames {
             let taken = w.spaces.with(|v| v.iter().map(|e| e.name.clone()).collect::<Vec<_>>());
             let base = suggested_base(w, paths);
             let suggested = numbered(&base, &taken);
-            let typed = self.space.get();
+            let typed = self.space().get();
             let value = typed.clone().unwrap_or_else(|| suggested.clone());
             let t = value.trim().to_string();
             let bad = t.is_empty() || taken.contains(&t);
@@ -93,7 +93,7 @@ fn live_file_names(w: Ws, id: u64, paths: &[PathBuf]) -> Vec<String> {
 
 /// The Name fields under the list: the new Log Space's, then one per file.
 pub(crate) fn names_panel(w: Ws, now: IntoNow) -> View {
-    let names = w.pk.names;
+    let names = w.pk.names();
     // Rebuilt only when the files change, so typing keeps the caret in its field.
     let body = dynamic(move || {
         let paths = Rc::new(local_named(w));
@@ -167,12 +167,7 @@ pub(crate) fn names_panel(w: Ws, now: IntoNow) -> View {
             let value: Rc<dyn Fn() -> NameField> = Rc::new(move || names.fields(w, &p).1.remove(i));
             let at = path.clone();
             let on = Rc::new(move |s: String| {
-                let mut e = names.files.get();
-                match e.iter_mut().find(|(q, _)| *q == at) {
-                    Some(x) => x.1 = s,
-                    None => e.push((at.clone(), s)),
-                }
-                names.files.set(e);
+                names.set_file_name(&at, s);
             });
             let row = view()
                 .flex_row()

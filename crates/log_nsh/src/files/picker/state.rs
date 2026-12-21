@@ -43,15 +43,15 @@ impl Since {
 /// (None: a new Static Log Space), its field, the Name fields and its choices.
 #[derive(Clone, Copy)]
 pub struct Picker {
-    pub open: Signal<bool>,
-    pub q: Signal<String>,
-    pub ticked: Signal<Vec<PathBuf>>,
-    pub into: Signal<Option<u64>>,
-    pub field: ElementRef,
+    pub(in crate::files) open: Signal<bool>,
+    pub(in crate::files) q: Signal<String>,
+    pub(in crate::files) ticked: Signal<Vec<PathBuf>>,
+    pub(in crate::files) into: Signal<Option<u64>>,
+    pub(in crate::files) field: ElementRef,
     /// The Name fields (a new Log Space's, each file's).
-    pub names: PkNames,
+    pub(in crate::files) names: PkNames,
     /// Open or Follow, from when, Options shown, ….
-    pub opt: PkOpts,
+    pub(in crate::files) opt: PkOpts,
     /// Recently used: what the Open picker lists first (written by `files::picker::actions`).
     pub(in crate::files) recent: Signal<Vec<crate::files::paths::Recent>>,
     /// The Open menu of the Log Spaces head shows.
@@ -78,6 +78,38 @@ impl Picker {
     pub fn q(self) -> ReadSignal<String> {
         self.q.read_only()
     }
+
+    pub fn ticked(self) -> ReadSignal<Vec<PathBuf>> {
+        self.ticked.read_only()
+    }
+
+    /// The text field (to focus it, or to bind an input to it).
+    pub fn field(self) -> ElementRef {
+        self.field
+    }
+
+    pub fn names(self) -> PkNames {
+        self.names
+    }
+
+    pub fn opt(self) -> PkOpts {
+        self.opt
+    }
+
+    /// What is typed in the field changes.
+    pub fn set_q(self, q: String) {
+        self.q.set(q);
+    }
+
+    /// The files ticked change.
+    pub fn set_ticked(self, t: Vec<PathBuf>) {
+        self.ticked.set(t);
+    }
+
+    /// Where the files go: the Log Space `id`, None for a new one.
+    pub fn set_into(self, id: Option<u64>) {
+        self.into.set(id);
+    }
 }
 
 impl Picker {
@@ -90,34 +122,34 @@ impl Picker {
 #[derive(Clone, Copy)]
 pub struct PkOpts {
     /// Options (⌘.) shows.
-    pub adv: Signal<bool>,
+    pub(in crate::files) adv: Signal<bool>,
     /// Files of this Mac are followed as they grow (Live), not opened as they are.
-    pub follow_local: Signal<bool>,
+    pub(in crate::files) follow_local: Signal<bool>,
     /// Files of a Device are copied whole once (Static), not followed.
-    pub copy: Signal<bool>,
-    pub since: Signal<Since>,
-    pub at: Signal<String>,
+    pub(in crate::files) copy: Signal<bool>,
+    pub(in crate::files) since: Signal<Since>,
+    pub(in crate::files) at: Signal<String>,
     /// Copy whole also copies the Rotated Files.
-    pub rot: Signal<bool>,
+    pub(in crate::files) rot: Signal<bool>,
     /// The choice of the sentence whose menu is open.
-    pub pop: Signal<Option<&'static str>>,
+    pub(in crate::files) pop: Signal<Option<&'static str>>,
     /// Quick Connect: how to sign in, and through which Jump Server.
-    pub sign_in: Signal<SignIn>,
-    pub jump: Signal<Option<String>>,
+    pub(in crate::files) sign_in: Signal<SignIn>,
+    pub(in crate::files) jump: Signal<Option<String>>,
     /// Quick Connect… was picked: the list shows how to type a server and
     /// how to sign in to it, before anything is typed.
-    pub quick: Signal<bool>,
+    pub(in crate::files) quick: Signal<bool>,
     /// Archives opened in the list, with their files (None while reading off UI thread).
-    pub zips: Signal<Vec<(PathBuf, Option<Result<Vec<(String, u64)>, String>>)>>,
+    pub(in crate::files) zips: Signal<Vec<(PathBuf, Option<Result<Vec<(String, u64)>, String>>)>>,
     /// Files inside Archives ticked one by one: the Archive and the entry.
-    pub entries: Signal<Vec<(PathBuf, String)>>,
+    pub(in crate::files) entries: Signal<Vec<(PathBuf, String)>>,
     /// Every Device shows in the start list, not the first few.
-    pub more_devs: Signal<bool>,
+    pub(in crate::files) more_devs: Signal<bool>,
     /// The name typed for a new Live Log Space of a Device.
-    pub live_name: Signal<Option<String>>,
+    pub(in crate::files) live_name: Signal<Option<String>>,
     /// What was typed before each step into a folder, a Device or Quick
     /// Connect, newest last: Back goes to it (the start list when empty).
-    pub back: Signal<Vec<String>>,
+    pub(in crate::files) back: Signal<Vec<String>>,
 }
 
 impl PkOpts {
@@ -160,6 +192,134 @@ impl PkOpts {
     }
 }
 
+/// Reads of the choices, and one setter per choice the dialog changes.
+impl PkOpts {
+    pub fn adv(self) -> ReadSignal<bool> {
+        self.adv.read_only()
+    }
+
+    pub fn set_adv(self, v: bool) {
+        self.adv.set(v);
+    }
+
+    pub fn follow_local(self) -> ReadSignal<bool> {
+        self.follow_local.read_only()
+    }
+
+    pub fn set_follow_local(self, v: bool) {
+        self.follow_local.set(v);
+    }
+
+    pub fn copy(self) -> ReadSignal<bool> {
+        self.copy.read_only()
+    }
+
+    pub fn set_copy(self, v: bool) {
+        self.copy.set(v);
+    }
+
+    pub fn since(self) -> ReadSignal<Since> {
+        self.since.read_only()
+    }
+
+    pub fn set_since(self, v: Since) {
+        self.since.set(v);
+    }
+
+    pub fn at(self) -> ReadSignal<String> {
+        self.at.read_only()
+    }
+
+    pub fn set_at(self, v: String) {
+        self.at.set(v);
+    }
+
+    pub fn rot(self) -> ReadSignal<bool> {
+        self.rot.read_only()
+    }
+
+    pub fn set_rot(self, v: bool) {
+        self.rot.set(v);
+    }
+
+    pub fn pop(self) -> ReadSignal<Option<&'static str>> {
+        self.pop.read_only()
+    }
+
+    pub fn set_pop(self, v: Option<&'static str>) {
+        self.pop.set(v);
+    }
+
+    pub fn sign_in(self) -> ReadSignal<SignIn> {
+        self.sign_in.read_only()
+    }
+
+    pub fn set_sign_in(self, v: SignIn) {
+        self.sign_in.set(v);
+    }
+
+    pub fn jump(self) -> ReadSignal<Option<String>> {
+        self.jump.read_only()
+    }
+
+    pub fn set_jump(self, v: Option<String>) {
+        self.jump.set(v);
+    }
+
+    pub fn quick(self) -> ReadSignal<bool> {
+        self.quick.read_only()
+    }
+
+    pub fn set_quick(self, v: bool) {
+        self.quick.set(v);
+    }
+
+    pub fn zips(self) -> ReadSignal<Vec<(PathBuf, Option<Result<Vec<(String, u64)>, String>>)>> {
+        self.zips.read_only()
+    }
+
+    pub fn set_zips(self, v: Vec<(PathBuf, Option<Result<Vec<(String, u64)>, String>>)>) {
+        self.zips.set(v);
+    }
+
+    pub fn entries(self) -> ReadSignal<Vec<(PathBuf, String)>> {
+        self.entries.read_only()
+    }
+
+    pub fn set_entries(self, v: Vec<(PathBuf, String)>) {
+        self.entries.set(v);
+    }
+
+    pub fn more_devs(self) -> ReadSignal<bool> {
+        self.more_devs.read_only()
+    }
+
+    pub fn set_more_devs(self, v: bool) {
+        self.more_devs.set(v);
+    }
+
+    pub fn live_name(self) -> ReadSignal<Option<String>> {
+        self.live_name.read_only()
+    }
+
+    pub fn set_live_name(self, v: Option<String>) {
+        self.live_name.set(v);
+    }
+
+    pub fn back(self) -> ReadSignal<Vec<String>> {
+        self.back.read_only()
+    }
+
+    /// The entries of the Archive `path` were read (`None` slot: still reading).
+    pub fn set_zip_entries(self, path: &PathBuf, res: Result<Vec<(String, u64)>, String>) {
+        self.zips.update(|z| {
+            if let Some(slot) = z.iter_mut().find(|(p, r)| p == path && r.is_none()) {
+                slot.1 = Some(res);
+            }
+        });
+    }
+}
+
 impl Default for PkOpts {
     fn default() -> Self {
         Self::new()
@@ -171,8 +331,8 @@ impl Default for PkOpts {
 /// suggestion, numbered when the name is taken.
 #[derive(Clone, Copy)]
 pub struct PkNames {
-    pub space: Signal<Option<String>>,
-    pub files: Signal<Vec<(PathBuf, String)>>,
+    pub(in crate::files) space: Signal<Option<String>>,
+    pub(in crate::files) files: Signal<Vec<(PathBuf, String)>>,
 }
 
 /// A Name field as it shows: its text, the small note beside it, and whether
@@ -186,6 +346,26 @@ pub struct NameField {
 impl PkNames {
     pub fn new() -> Self {
         PkNames { space: signal(None), files: signal(Vec::new()) }
+    }
+
+    pub fn space(self) -> ReadSignal<Option<String>> {
+        self.space.read_only()
+    }
+
+    pub fn files(self) -> ReadSignal<Vec<(PathBuf, String)>> {
+        self.files.read_only()
+    }
+
+    pub fn set_space(self, v: Option<String>) {
+        self.space.set(v);
+    }
+
+    /// The name typed over the suggestion for the file `path`.
+    pub fn set_file_name(self, path: &PathBuf, name: String) {
+        self.files.update(|e| match e.iter_mut().find(|(q, _)| q == path) {
+            Some(x) => x.1 = name,
+            None => e.push((path.clone(), name)),
+        });
     }
 
     pub fn reset(self) {

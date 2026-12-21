@@ -18,7 +18,7 @@ use super::*;
 /// The name of what Open or Follow reads now, for the sentence.
 fn local_what(w: Ws, targets: &[PathBuf], entries: &[(PathBuf, String)]) -> String {
     let n = targets.len() + entries.len();
-    let ticked = !w.pk.ticked.get().is_empty() || !entries.is_empty();
+    let ticked = !w.pk.ticked().get().is_empty() || !entries.is_empty();
     match n {
         0 => String::new(),
         1 => match (targets.first(), entries.first()) {
@@ -32,7 +32,7 @@ fn local_what(w: Ws, targets: &[PathBuf], entries: &[(PathBuf, String)]) -> Stri
 }
 
 fn local_into_text(w: Ws, now: IntoNow) -> String {
-    let follow = w.pk.opt.follow_local.get();
+    let follow = w.pk.opt().follow_local().get();
     match now.id.get().and_then(|id| now.rows.with(|r| r.iter().find(|x| x.id == id).map(|x| x.name.clone()))) {
         Some(n) => n,
         None if follow => "a new Live Log Space".into(),
@@ -42,14 +42,13 @@ fn local_into_text(w: Ws, now: IntoNow) -> String {
 
 /// The open Log Spaces the files of this Mac could go into, the others dimmed with why.
 fn local_into_opts(w: Ws, now: IntoNow, seg_ids: bool) -> Vec<Opt> {
-    let follow = w.pk.opt.follow_local.get();
+    let follow = w.pk.opt().follow_local().get();
     let into = now.id.get();
-    let pk_into = w.pk.into;
-    let mut v = vec![opt(if follow { "a new Live Log Space" } else { "a new Static Log Space" }, "", into.is_none(), if seg_ids { "pk-into-seg-new" } else { "pk-into-new" }, move || pk_into.set(None))];
+        let mut v = vec![opt(if follow { "a new Live Log Space" } else { "a new Static Log Space" }, "", into.is_none(), if seg_ids { "pk-into-seg-new" } else { "pk-into-new" }, move || pk_into.set(None))];
     for r in now.rows.get() {
         let id = r.id;
         if r.ok {
-            v.push(opt(r.name, r.hint, into == Some(id), if seg_ids { format!("pk-into-seg-{id}") } else { format!("pk-into-{id}") }, move || pk_into.set(Some(id))));
+            v.push(opt(r.name, r.hint, into == Some(id), if seg_ids { format!("pk-into-seg-{id}") } else { format!("pk-into-{id}") }, move || w.pk.set_into(Some(id))));
         } else {
             v.push(opt_off(r.name, r.hint, format!("pk-into-off-{id}")));
         }
@@ -60,23 +59,23 @@ fn local_into_opts(w: Ws, now: IntoNow, seg_ids: bool) -> Vec<Opt> {
 /// Whether Open / Follow can go: something to open, and no name taken. A
 /// memo's body (see `picker_foot`): the names read `w.spaces`.
 pub(crate) fn local_can(w: Ws) -> bool {
-    let o = w.pk.opt;
+    let o = w.pk.opt();
     let targets = local_targets(w);
-    let has_entries = !o.follow_local.get() && o.entries.with(|e| !e.is_empty());
-    (!targets.is_empty() || has_entries) && w.pk.names.chosen(w, &local_named(w)).is_some()
+    let has_entries = !o.follow_local().get() && o.entries().with(|e| !e.is_empty());
+    (!targets.is_empty() || has_entries) && w.pk.names().chosen(w, &local_named(w)).is_some()
 }
 
 pub(crate) fn local_foot(w: Ws, now: IntoNow, can: Memo<bool>) -> View {
-    let o = w.pk.opt;
-    let follow = o.follow_local.get();
+    let o = w.pk.opt();
+    let follow = o.follow_local().get();
     let targets = local_targets(w);
-    let entries = if follow { Vec::new() } else { o.entries.get() };
+    let entries = if follow { Vec::new() } else { o.entries().get() };
     let what = local_what(w, &targets, &entries);
     let can = can.get();
     // Nothing to open yet: no sentence and no Options, only the list.
     let lhow = vec![
-        opt("Open", "as they are · Static", !follow, "pk-lhow-open", move || o.follow_local.set(false)),
-        opt("Follow", "as they grow · Live", follow, "pk-lhow-follow", move || o.follow_local.set(true)),
+        opt("Open", "as they are · Static", !follow, "pk-lhow-open", move || o.set_follow_local(false)),
+        opt("Follow", "as they grow · Live", follow, "pk-lhow-follow", move || o.set_follow_local(true)),
     ];
     let parts = if what.is_empty() { Vec::new() } else { vec![tok(w, if follow { "Follow" } else { "Open" }, "lhow", "pk-lhow", "pk-lhow-menu", lhow), word(what.clone()), word("in"), tok(w, local_into_text(w, now), "into", "pk-into", "pk-into-menu", local_into_opts(w, now, false))] };
     foot(
@@ -86,13 +85,13 @@ pub(crate) fn local_foot(w: Ws, now: IntoNow, can: Memo<bool>) -> View {
 }
 
 pub(crate) fn local_options(w: Ws) -> View {
-    let o = w.pk.opt;
+    let o = w.pk.opt();
     let now = into_now(w);
     let read = dynamic(move || {
-        let follow = o.follow_local.get();
+        let follow = o.follow_local().get();
         seg(vec![
-            ("As they are (Static)".into(), !follow, "pk-read-static".into(), Rc::new(move || o.follow_local.set(false)) as Rc<dyn Fn()>),
-            ("Follow as they grow (Live)".into(), follow, "pk-read-live".into(), Rc::new(move || o.follow_local.set(true))),
+            ("As they are (Static)".into(), !follow, "pk-read-static".into(), Rc::new(move || o.set_follow_local(false)) as Rc<dyn Fn()>),
+            ("Follow as they grow (Live)".into(), follow, "pk-read-live".into(), Rc::new(move || o.set_follow_local(true))),
         ])
     });
     let into = dynamic(move || seg(local_into_opts(w, now, true).into_iter().filter(|x| x.ok).take(4).map(|x| (if x.id.ends_with("-new") { "New Log Space".to_string() } else { x.label }, x.on, x.id, x.pick)).collect()));
@@ -111,16 +110,16 @@ pub(crate) fn open_local(w: Ws, paths: Vec<PathBuf>, into: Option<u64>, name: Op
 
 /// Open or Follow, for files of this Mac.
 pub fn go_local(w: Ws) {
-    let o = w.pk.opt;
-    let follow = o.follow_local.get_untracked();
+    let o = w.pk.opt();
+    let follow = o.follow_local().get_untracked();
     let paths = local_targets(w);
-    let entries = if follow { Vec::new() } else { o.entries.get_untracked() };
+    let entries = if follow { Vec::new() } else { o.entries().get_untracked() };
     if paths.is_empty() && entries.is_empty() {
         return;
     }
     let into = local_into(w);
     // The names in the Options' fields; Open is off while one is taken.
-    let Some((name, mut names)) = w.pk.names.chosen(w, &untracked(|| local_named(w))) else { return };
+    let Some((name, mut names)) = w.pk.names().chosen(w, &untracked(|| local_named(w))) else { return };
     let entry_names = names.split_off(paths.len().min(names.len()));
     crate::files::picker::actions::close_picker(w);
     if follow {
@@ -241,13 +240,13 @@ fn trail() -> View {
 }
 
 pub(crate) fn local_list(w: Ws) -> View {
-    let pk_ticked = w.pk.ticked;
-    let o = w.pk.opt;
+    let pk_ticked = w.pk.ticked();
+    let o = w.pk.opt();
     let mut v = view().py_1();
     match crate::files::picker::actions::pk_listing(w) {
         Err(e) => v.child(view().p_3p5().child(text(format!("Can't read this folder: {e}")).font_family(sans()).text_xs().text_color(theme().destructive))),
         Ok((dir, pat, entries)) => {
-            let follow = o.follow_local.get();
+            let follow = o.follow_local().get();
             // The folder listed, and the pattern that filters it: always, with
             // the `..` row, so typing a pattern moves no row (ticket 20).
             v = v.child(head(if pat.is_empty() { picker::tilde(&dir) } else { format!("{} · {pat}", picker::tilde(&dir)) }));
@@ -258,8 +257,8 @@ pub(crate) fn local_list(w: Ws) -> View {
                 v = v.child(view().px_3p5().py_2().child(ui("Nothing here matches.").text_xs().text_color(theme().faint())));
             }
             let ticked = pk_ticked.get();
-            let zips = o.zips.get();
-            let picked = o.entries.get();
+            let zips = o.zips().get();
+            let picked = o.entries().get();
             for e in entries {
                 if e.is_dir {
                     let into = format!("{}/", picker::tilde(&e.path).trim_end_matches('/'));
@@ -277,7 +276,7 @@ pub(crate) fn local_list(w: Ws) -> View {
                         }
                         None => t.push(path.clone()),
                     }
-                    pk_ticked.set(t);
+                    w.pk.set_ticked(t);
                 };
                 let sub = match (archive, follow) {
                     (true, true) => "An archive: it opens in a Static Log Space only".to_string(),
@@ -304,14 +303,14 @@ pub(crate) fn local_list(w: Ws) -> View {
                             .label(if is_open { "Close the archive" } else { "Pick files inside" })
                             .test_id(&format!("pk-zip-{}", e.name))
                             .on_press(move || {
-                                let mut z = o.zips.get_untracked();
+                                let mut z = o.zips().get_untracked();
                                 if let Some(i) = z.iter().position(|(p, _)| *p == zp) {
                                     let _ = z.remove(i);
-                                    o.zips.set(z);
+                                    o.set_zips(z);
                                     return;
                                 }
                                 z.push((zp.clone(), None));
-                                o.zips.set(z);
+                                o.set_zips(z);
                                 let match_path = zp.clone();
                                 w.root.run(|| {
                                     spawn(async move {
@@ -319,11 +318,7 @@ pub(crate) fn local_list(w: Ws) -> View {
                                         let res = blocking(move || log_core::files::archives::entries(&p))
                                             .await
                                             .unwrap_or_else(|e| Err(e.to_string()));
-                                        o.zips.update(|z| {
-                                            if let Some(slot) = z.iter_mut().find(|(p, r)| *p == match_path && r.is_none()) {
-                                                slot.1 = Some(res);
-                                            }
-                                        });
+                                        o.set_zip_entries(&match_path, res);
                                     });
                                 });
                             })
@@ -339,14 +334,14 @@ pub(crate) fn local_list(w: Ws) -> View {
                             let on = picked.iter().any(|(a, x)| *a == e.path && *x == entry);
                             let (a, x) = (e.path.clone(), entry.clone());
                             let tick = move || {
-                                let mut t = o.entries.get_untracked();
+                                let mut t = o.entries().get_untracked();
                                 match t.iter().position(|(p, n)| *p == a && *n == x) {
                                     Some(i) => {
                                         t.remove(i);
                                     }
                                     None => t.push((a.clone(), x.clone())),
                                 }
-                                o.entries.set(t);
+                                o.set_entries(t);
                             };
                             v = v.child(view().flex_row().items_center().pl_5().child(file_row(w, Lucide::File, entry.clone(), String::new(), size, on, true, format!("pk-entry-{entry}"), tick).flex_1()).child(trail()));
                         }
