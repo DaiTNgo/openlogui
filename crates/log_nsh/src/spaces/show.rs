@@ -75,7 +75,7 @@ pub fn activate(w: Ws, sp: Option<SharedSpace>) {
         }
         crate::spaces::set_stats(w, sp.as_ref().map(|s| s.space.stats.clone()));
         crate::spaces::set_shown_name(w, sp.as_ref().map(|s| s.space.name.clone()).unwrap_or_default());
-        file.set(sp);
+        crate::spaces::set_file(w, sp);
         w.page.set(None);
         selected.set(None);
         w.marks.clear_selection();

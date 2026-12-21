@@ -147,7 +147,7 @@ pub fn user_view(w: Ws) -> TabView {
     TabView {
         id: ViewId::USER,
         owner: w.root,
-        file: w.file,
+        file: w.sp.file_binding(),
         query: w.search.mirror().query,
         regex: w.search.mirror().regex,
         filter: w.filter.mirror().filter,

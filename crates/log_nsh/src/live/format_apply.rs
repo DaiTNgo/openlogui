@@ -544,7 +544,7 @@ fn reread(w: Ws, id: u64) {
                     _ => shared,
                 };
                 crate::spaces::set_stats(w, Some(shown.space.stats.clone()));
-                w.file.set(Some(shown));
+                crate::spaces::set_file(w, Some(shown));
             }
         })
     });

@@ -223,13 +223,13 @@ pub(super) fn take_in(w: Ws, id: u64, ls: &Shared, changed: bool, prepared: Opti
                 Some(None) => {
                     crate::spaces::set_stats(w, Some(space.stats.clone()));
                     shown_now = Some(space.clone());
-                    w.file.set(Some(shared));
+                    crate::spaces::set_file(w, Some(shared));
                 }
                 Some(Some(i)) => {
                     if let Some(alone) = space.alone(i) {
                         crate::spaces::set_stats(w, Some(alone.stats.clone()));
                         shown_now = Some(alone.clone());
-                        w.file.set(Some(SharedSpace { id, space: alone, part: Some(i) }));
+                        crate::spaces::set_file(w, Some(SharedSpace { id, space: alone, part: Some(i) }));
                     }
                 }
                 None => {}

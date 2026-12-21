@@ -37,7 +37,7 @@ pub struct Ws {
     pub sp: crate::spaces::SpacesState,
     pub spaces: ReadSignal<Vec<SpaceEntry>>,
     pub tabs: ReadSignal<Vec<TabRef>>,
-    pub file: Signal<Option<SharedSpace>>,
+    pub file: ReadSignal<Option<SharedSpace>>,
     /// What `file` shows, as rows ([`Build`]). The same while a Live batch
     /// only adds rows at the end, so what reads it (a row on screen) is not
     /// drawn again for one; it reads `file` untracked.
@@ -149,7 +149,6 @@ pub struct Ws {
 impl Ws {
     /// Made once, in the root component (its signals live as long as the window).
     pub fn new() -> Self {
-        let file: Signal<Option<SharedSpace>> = signal(None);
         let live = crate::live::Live::new();
         let page: Signal<Option<Page>> = signal(None);
         let dev = crate::devices::Devs::new();
@@ -162,9 +161,9 @@ impl Ws {
             sp,
             spaces: sp.entries(),
             tabs: sp.tabs(),
-            file,
-            build: computed(move || file.with(|f| f.as_ref().map(SharedSpace::build))),
-            shown_key: computed(move || file.with(|f| f.as_ref().map(|f| (f.id, f.part)))),
+            file: sp.file(),
+            build: computed(move || sp.file().with(|f| f.as_ref().map(SharedSpace::build))),
+            shown_key: computed(move || sp.file().with(|f| f.as_ref().map(|f| (f.id, f.part)))),
             next_id: sp.next_id(),
             stats: sp.stats(),
             shown_name: sp.shown_name(),
@@ -207,7 +206,7 @@ impl Ws {
             fmt: crate::formats::editor::FormatState::new(),
             dev,
             fp: crate::focus::tabs::Fp::new(),
-            term: crate::live::console::Term::new(computed(move || crate::live::console::shell_devices(file, live.info(), dev.list()))),
+            term: crate::live::console::Term::new(computed(move || crate::live::console::shell_devices(sp.file(), live.info(), dev.list()))),
             cmds: crate::commands::Cmds::new(),
             ask: crate::spaces::ask::SpaceAsk::new(),
             share: crate::view::share::Share::new(),

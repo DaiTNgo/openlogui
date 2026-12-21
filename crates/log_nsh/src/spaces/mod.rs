@@ -31,5 +31,5 @@ pub(crate) mod test_support;
 mod paint_probe;
 
 pub use state::*;
-pub use list::{update_entries, set_entries, update_tabs, set_tabs, set_next_id, set_stats, set_shown_name, set_status, set_load_pct, set_collapsed, reveal_tab};
+pub use list::{update_entries, set_entries, update_tabs, set_tabs, set_next_id, set_stats, set_file, set_shown_name, set_status, set_load_pct, set_collapsed, reveal_tab};
 pub use open::*;

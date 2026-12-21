@@ -83,7 +83,7 @@ pub fn show_file(w: Ws, id: u64, i: usize) {
                 } else if w.file.get_untracked().is_some_and(|f| f.id == id && f.part == Some(i)) {
                     // The file is up: its rows grow, the view stays where it is.
                     crate::spaces::set_stats(w, Some(shown.space.stats.clone()));
-                    w.file.set(Some(shown));
+                    crate::spaces::set_file(w, Some(shown));
                 }
             }
             // The line is ours to take away only while it is still the one up.

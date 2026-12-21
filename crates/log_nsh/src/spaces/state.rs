@@ -63,6 +63,8 @@ pub struct Build {
 /// the owner's actions.
 #[derive(Clone, Copy)]
 pub struct SpacesState {
+    /// What the log tab shows (a tab's Log Space or File View): the user's View's Log Space.
+    pub(in crate::spaces) file: Signal<Option<SharedSpace>>,
     pub(in crate::spaces) entries: Signal<Vec<SpaceEntry>>,
     pub(in crate::spaces) tabs: Signal<Vec<TabRef>>,
     pub(in crate::spaces) next_id: Signal<u64>,
@@ -78,6 +80,7 @@ pub struct SpacesState {
 impl SpacesState {
     pub fn new() -> Self {
         SpacesState {
+            file: signal(None),
             entries: signal(Vec::new()),
             tabs: signal(Vec::new()),
             next_id: signal(1),
@@ -88,6 +91,14 @@ impl SpacesState {
             tab_reveal: signal(0),
             collapsed: signal(Vec::new()),
         }
+    }
+    /// What the log tab shows.
+    pub fn file(self) -> ReadSignal<Option<SharedSpace>> {
+        self.file.read_only()
+    }
+    /// What the log tab shows, as the View mirror binds the user's View to it.
+    pub fn file_binding(self) -> Signal<Option<SharedSpace>> {
+        self.file
     }
     pub fn entries(self) -> ReadSignal<Vec<SpaceEntry>> {
         self.entries.read_only()

@@ -30,6 +30,11 @@ pub fn set_next_id(w: Ws, n: u64) {
     w.sp.next_id.set(n);
 }
 
+/// What the log tab shows.
+pub fn set_file(w: Ws, f: Option<crate::spaces::SharedSpace>) {
+    w.sp.file.set(f);
+}
+
 /// The counts of what the log tab shows.
 pub fn set_stats(w: Ws, s: Option<Stats>) {
     w.sp.stats.set(s);
