@@ -738,47 +738,91 @@ fn count_files(w: Ws, d: &Draft) -> usize {
     w.loaded().iter().map(|s| s.space.files.iter().filter(|f| file_uses(&lib, &globs, d, &s.space, &f.path)).count()).sum()
 }
 
-/// Save: keeps the format and reads again the Log Spaces that use it. `false` when it cannot be saved.
-pub fn save(w: Ws, page: &str) -> bool {
-    let Some(d) = draft(w, page) else { return false };
-    if compile_template(&d.template).is_err() {
-        return false;
+/// Why a Log Format cannot be saved, in the words the editor shows (or an agent is given).
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) enum Refused {
+    /// The template does not compile: the editor already shows it in red.
+    Template(String),
+    /// The name is empty or taken: the editor's note.
+    Name(String),
+    /// The library could not be written.
+    Disk(String),
+}
+
+impl Refused {
+    pub(crate) fn why(&self) -> &str {
+        match self {
+            Refused::Template(s) | Refused::Name(s) | Refused::Disk(s) => s,
+        }
+    }
+}
+
+/// A Log Format written to the library: what is left to do (read again, say so).
+pub(crate) struct Written {
+    pub id: String,
+    pub name: String,
+    /// Files of the open Log Spaces that use it.
+    files: usize,
+    /// The open Log Spaces to read again.
+    again: Vec<u64>,
+}
+
+/// The checks of Save and the write itself: the same for the editor's Save and for an agent's
+/// `log_format.new` / `log_format.edit` / `log_format.set_reader`.
+pub(crate) fn write(w: Ws, d: &Draft) -> Result<Written, Refused> {
+    if let Err(e) = compile_template(&d.template) {
+        return Err(Refused::Template(e.message));
     }
     let name = d.name.trim().to_string();
     if name.is_empty() {
-        w.fmt.note.set("Give the format a name".into());
-        return false;
+        return Err(Refused::Name("Give the format a name".into()));
     }
     if formats::library().iter().any(|f| f.id != d.id && f.name.eq_ignore_ascii_case(&name)) {
-        w.fmt.note.set(format!("“{name}” is already a Log Format — pick another name"));
-        return false;
+        return Err(Refused::Name(format!("“{name}” is already a Log Format — pick another name")));
     }
-    w.fmt.note.set(String::new());
-    let before = files_to_read(w, &d);
-    let files = count_files(w, &d);
-    let id = match formats::save(LogFormat { id: d.id.clone(), name: name.clone(), template: d.template.clone(), globs: formats::globs_of(&d.globs), reader: saved_reader(&d), mapping_gone: false }) {
+    let before = files_to_read(w, d);
+    let files = count_files(w, d);
+    let id = match formats::save(LogFormat { id: d.id.clone(), name: name.clone(), template: d.template.clone(), globs: formats::globs_of(&d.globs), reader: saved_reader(d), mapping_gone: false }) {
         Ok(id) => id,
-        Err(e) => {
-            w.say(format!("Could not save {name}: {e}"));
-            return false;
-        }
+        Err(e) => return Err(Refused::Disk(format!("Could not save {name}: {e}"))),
     };
-    let saved = Draft { id, name: name.clone(), saved: (name.clone(), d.globs.clone(), d.template.clone()), saved_reader: d.reader.clone(), mapping_gone: false, ..d.clone() };
+    let saved = Draft { id: id.clone(), name: name.clone(), ..d.clone() };
     let mut again = before;
     for s in files_to_read(w, &saved) {
         if !again.contains(&s) {
             again.push(s);
         }
     }
-    // A new name renames the tab.
-    let renamed = Draft { page: name.clone(), ..saved };
+    Ok(Written { id, name, files, again })
+}
+
+/// After [`write`]: the library shows it, the Log Spaces that use it are read again, the status bar says so.
+pub(crate) fn finish_write(w: Ws, done: &Written) {
+    w.fmt.lib.update(|n| *n += 1);
+    // Read the spaces again with the format; the editor stays in front.
+    for id in &done.again {
+        if let Some(sp) = w.loaded_space(*id) {
+            reread(w, sp);
+        }
+    }
+    let name = &done.name;
+    w.say(match done.files {
+        0 => format!("Saved {name}"),
+        1 => format!("Saved {name} · reading 1 file again"),
+        n => format!("Saved {name} · reading {n} files again"),
+    });
+}
+
+/// The tab `page` now holds `renamed` (a new name renames the tab).
+fn retab(w: Ws, page: &str, renamed: Draft) {
+    let name = renamed.page.clone();
     w.fmt.drafts.update(|v| {
         if let Some(x) = v.iter_mut().find(|x| x.page == page) {
-            *x = renamed.clone();
+            *x = renamed;
         }
     });
     if page != name {
-        let (old, new) = (Page::LogFormat(page.to_string()), Page::LogFormat(name.clone()));
+        let (old, new) = (Page::LogFormat(page.to_string()), Page::LogFormat(name));
         w.pages.update(|v| {
             for p in v.iter_mut() {
                 if *p == old {
@@ -790,18 +834,28 @@ pub fn save(w: Ws, page: &str) -> bool {
             w.page.set(Some(new));
         }
     }
-    w.fmt.lib.update(|n| *n += 1);
-    // Read the spaces again with the format; the editor stays in front.
-    for id in &again {
-        if let Some(sp) = w.loaded_space(*id) {
-            reread(w, sp);
+}
+
+/// Save: keeps the format and reads again the Log Spaces that use it. `false` when it cannot be saved.
+pub fn save(w: Ws, page: &str) -> bool {
+    let Some(d) = draft(w, page) else { return false };
+    let done = match write(w, &d) {
+        Ok(done) => done,
+        Err(Refused::Template(_)) => return false,
+        Err(Refused::Name(why)) => {
+            w.fmt.note.set(why);
+            return false;
         }
-    }
-    w.say(match files {
-        0 => format!("Saved {name}"),
-        1 => format!("Saved {name} · reading 1 file again"),
-        n => format!("Saved {name} · reading {n} files again"),
-    });
+        Err(Refused::Disk(why)) => {
+            w.say(why);
+            return false;
+        }
+    };
+    w.fmt.note.set(String::new());
+    let saved = Draft { id: done.id.clone(), name: done.name.clone(), saved: (done.name.clone(), d.globs.clone(), d.template.clone()), saved_reader: d.reader.clone(), mapping_gone: false, ..d.clone() };
+    // A new name renames the tab.
+    retab(w, page, Draft { page: done.name.clone(), ..saved });
+    finish_write(w, &done);
     true
 }
 
@@ -866,8 +920,11 @@ fn close_now(w: Ws, page: &str) {
     w.close_page(&Page::LogFormat(page.to_string()));
 }
 
+mod agent;
 mod page;
 mod telemetry;
+
+pub(crate) use agent::{EDIT_FORMAT_ARGS, NEW_ARGS, PREVIEW_ARGS, SET_READER_ARGS, edit_format, file_formats_json, format_facts, new_format_cmd, plugins_json, preview_cmd, set_reader_cmd};
 
 pub use page::*;
 pub use telemetry::*;

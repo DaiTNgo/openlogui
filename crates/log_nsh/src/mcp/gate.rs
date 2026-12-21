@@ -99,6 +99,16 @@ pub fn gate(w: Ws, level: Level, device: Option<&str>) -> Result<(), String> {
     Ok(())
 }
 
+/// Commands agents never run: a Reader Plugin is code the app loads, so Install, Attach, Reload
+/// and Remove are the user's, in Settings › Plugins (ADR-0037, ADR-0025). Agents read the list
+/// (`get_state` `include: ["plugins"]`) and pick an installed one (`log_format.set_reader`).
+pub const USER_ONLY_COMMANDS: &[&str] = &["plugin.install", "plugin.attach", "plugin.reload", "plugin.remove"];
+
+/// A Command asked over MCP: refused when it is one of [`USER_ONLY_COMMANDS`].
+pub fn command_allowed(id: &str) -> Result<(), String> {
+    if USER_ONLY_COMMANDS.contains(&id) { Err(format!("\"{id}\": {USER_ONLY}")) } else { Ok(()) }
+}
+
 /// The settings agents never change: every key of Settings › Agents (MCP
 /// Server, Allow control, Allow devices, Port).
 pub fn blocked_pref(key: &str) -> bool {
@@ -232,6 +242,16 @@ mod tests {
         for id in ["commands.pin", "commands.move", "commands.copy", "commands.delete", "commands.use_here", "commands.add_set"] {
             assert_eq!(command_steps_refusal(id), Ok(()), "{id}");
         }
+    }
+
+    #[test]
+    fn an_agent_never_installs_attaches_reloads_or_removes_a_plugin() {
+        for id in ["plugin.install", "plugin.attach", "plugin.reload", "plugin.remove"] {
+            let err = command_allowed(id).unwrap_err();
+            assert!(err.contains(id) && err.contains("only the user"), "{err}");
+        }
+        // Choosing an installed plugin for a Log Format is the agent's.
+        assert_eq!(command_allowed("log_format.set_reader"), Ok(()));
     }
 
     #[test]

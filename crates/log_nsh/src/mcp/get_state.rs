@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 pub const GET_STATE_DESC: &str = "What the log_nsh window has open: every Log Space (id, name, static or live, `row_order` (`received`, `time`, `file` or `auto`: whether the rows `read_rows` gives are in the order lines came, by time, file after file, or by time with rotated files in sequence), its files with paths, whether a tab has read it, `made_by` when an agent made it), the user's tabs in order and the one shown (or the page shown, such as Settings), the Agent Groups with their Agent Tabs (yours marked `mine` when you send `group`), each tab with `watch` (on Watch: it reads new lines while not shown; at most 3 tabs), the docks and panels, the status bar's note, the Devices (name, connection type, connected or not, `agents` whether agents may use it, and the open `tabs` of a connected Browser) and the three permission switches. A Log Space with a Scope also has `scope` there (same shape as in `view`). `view`: the View of `target` (one of your Agent Tab ids, or \"user\" for the tab the user is looking at, the default): rows (the kept rows: lines its Scope dropped are not rows), rows passing its Filter, `scope` of its Log Space (`applied`: it drops lines; `off`: Show all lines is on; `columns` with each column's `show`, `show_containing`, `hide`, `hide_containing`; `dropped`: lines its files dropped; `held_outside`: lines a live Log Space still holds that the Scope does not keep), Search with Regex and Matches, Filter (each column's Show and Hide values) and Time Range, columns shown and hidden, the selected row, Focus Tabs with Focus Find and Find Filter, Follow and Pause (live); none while the user looks at a page. `include` adds: \"bookmarks\" (Bookmarks lists with their rows and who made each), \"highlight_rules\" (the Highlight Rules of `target` in force, with the Highlight Template it follows and whether it was edited away from it), \"settings\" (every setting and its value), \"log_formats\" (each Log Format and Auto-detect with the names and ★ of its Highlight Templates, read only), \"themes\" (the names `theme.select` takes, their appearances, the one in use), \"fonts\" (the font families of this computer, the Data Font in use), \"keymap\" (every Keymap command with its Shortcuts, its Command Palette Command if it has one, and Shortcuts two commands hold), \"storage\" (Index Cache, Archive Cache, Remote Copies: folder, bytes, files), \"performance\" (the Performance Monitor's mode and latest numbers), \"terminal_commands\" (every Command Set with whether it is used here and the Devices it runs on, and each Terminal Command's steps, `ask`, Connection Types, pin and what its last run from the Commands tab printed; agents organize them with the commands.* Commands of list_commands but never write a step: `commands.new` and `commands.import` are refused). `mcp`: the MCP Server's `state` (off, running or failed) and port, never the token. Changes nothing.";
 
 /// What `include` may name.
-pub const INCLUDES: &[&str] = &["bookmarks", "kept_bookmarks", "highlight_rules", "settings", "log_formats", "themes", "fonts", "keymap", "storage", "performance", "terminal_commands", "inspector", "history", "search_hits"];
+pub const INCLUDES: &[&str] = &["bookmarks", "kept_bookmarks", "highlight_rules", "settings", "log_formats", "themes", "fonts", "keymap", "storage", "performance", "terminal_commands", "inspector", "history", "search_hits", "file_formats", "plugins"];
 
 /// What `get_state` reads off the UI thread first (a blocking read), for `state_of`.
 #[derive(Default)]
@@ -296,13 +296,15 @@ fn state_of(w: Ws, a: GetState, include: &[String], slow: Slow) -> Result<Value,
             "kept_bookmarks" => out["kept_bookmarks"] = kept_bookmarks(w),
             "highlight_rules" => out["highlight_rules"] = highlight_rules(w, on.view, on.user),
             "settings" => out["settings"] = settings(w),
-            "log_formats" => out["log_formats"] = log_formats(),
             "terminal_commands" => out["terminal_commands"] = crate::commands::agent::state(w),
             "themes" => out["themes"] = state_lists::themes(w),
             "fonts" => out["fonts"] = state_lists::fonts(w, slow.fonts.as_deref().map_or(&[][..], |v| v.as_slice())),
             "keymap" => out["keymap"] = state_lists::keymap(w),
             "storage" => out["storage"] = slow.storage.clone().unwrap_or(Value::Null),
             "performance" => out["performance"] = state_lists::performance(w),
+            "log_formats" => out["log_formats"] = log_formats(w),
+            "file_formats" => out["file_formats"] = crate::formats::editor::file_formats_json(w),
+            "plugins" => out["plugins"] = crate::formats::editor::plugins_json(w),
             _ => {}
         }
     }
@@ -574,7 +576,8 @@ fn settings(w: Ws) -> Value {
 
 /// Every Log Format with the names of its Highlight Templates and which is
 /// the ★, then Auto-detect (which keeps Templates too). Read only.
-fn log_formats() -> Value {
+fn log_formats(w: Ws) -> Value {
+    let spaces = w.loaded();
     templates::with(|s| {
         let of = |key: &FormatKey| {
             let default = s.default_id(key);
@@ -590,7 +593,13 @@ fn log_formats() -> Value {
         };
         let mut out: Vec<Value> = crate::formats::library()
             .iter()
-            .map(|f| json!({ "id": f.id, "name": f.name, "template": f.template, "globs": f.globs, "highlight_templates": of(&FormatKey::Format(f.id.clone())) }))
+            .map(|f| {
+                let mut o = json!({ "id": f.id, "name": f.name, "template": f.template, "globs": f.globs, "highlight_templates": of(&FormatKey::Format(f.id.clone())) });
+                if let (Value::Object(m), Value::Object(facts)) = (&mut o, crate::formats::editor::format_facts(f, &spaces)) {
+                    m.extend(facts);
+                }
+                o
+            })
             .collect();
         out.push(json!({ "id": AUTO_DETECT_KEY, "name": "Auto-detect", "auto_detect": true, "highlight_templates": of(&FormatKey::AutoDetect) }));
         Value::Array(out)

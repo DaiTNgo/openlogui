@@ -79,7 +79,7 @@ fn reader_label(r: Option<&ReaderRef>, version: Option<&str>) -> String {
 }
 
 /// Whether `v` is a value of a setting of kind `k`.
-fn of_kind(k: SettingKind, v: &Value) -> bool {
+pub(super) fn of_kind(k: SettingKind, v: &Value) -> bool {
     match k {
         SettingKind::Text => v.is_string(),
         SettingKind::Number => v.is_number(),

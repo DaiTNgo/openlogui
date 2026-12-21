@@ -224,6 +224,7 @@ fn wait_for(w: Ws, id: &str, view: ViewId, device: Option<&str>) -> Wait {
 /// before it runs, whatever it checks itself.
 fn user_only(id: &str, args: &Value) -> Result<(), String> {
     gate::command_steps_refusal(id)?;
+    gate::command_allowed(id)?;
     if id.starts_with("settings.") || id.starts_with("setting.") {
         for k in ["key", "setting"] {
             if let Some(key) = args.get(k).and_then(Value::as_str) {
