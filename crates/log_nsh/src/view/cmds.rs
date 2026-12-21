@@ -18,11 +18,12 @@
 //! list (`palette: false`).
 
 use crate::spaces::{SharedSpace};
-use crate::view::{Cols, TabView};
+use crate::view::{TabView};
+use log_core::view_cols::{Cols};
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::{Ctx, NO_LOG};
 use crate::filter::compute::{ColInfo, RULE_COLOR_NAMES, rule_colors};
-use crate::focus::tabs::FTab;
+use log_core::focus_tab::FTab;
 use crate::marks::SWATCH_NAMES;
 use crate::command::Command;
 

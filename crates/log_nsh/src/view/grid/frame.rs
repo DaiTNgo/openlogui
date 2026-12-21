@@ -1,6 +1,6 @@
 //! The frame around the rows: scroll bars, column rules and the width of the content.
 
-use crate::view::{ViewCol};
+use log_core::view_cols::{ViewCol};
 use crate::kit::*;
 use crate::kit::tokens::{Palette, AppTheme};
 use nsh_base::theme;

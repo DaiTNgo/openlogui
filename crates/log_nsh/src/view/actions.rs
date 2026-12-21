@@ -1,6 +1,7 @@
 //! What the Main View does with the window: go to a line, columns, the user's View and the Agent Tabs'.
 
-use crate::view::{Cols, TabView, ViewCol, ViewRuns};
+use crate::view::{TabView, ViewRuns};
+use log_core::view_cols::{Cols, ViewCol};
 use nsh_icon_lucide::Lucide;
 use crate::files::reading::{GoTo, Stats, parse_go_to};
 use crate::files::paths::{self as picker, Entry, Recent};
@@ -11,7 +12,8 @@ use crate::ws::*;
 use crate::kit::*;
 use super::tab_view::{both_ways, copy, one_way};
 use crate::filter::compute::{ColInfo, Latest, Paints, Passing};
-use crate::focus::tabs::{FTab, Listed};
+use crate::focus::tabs::Listed;
+use log_core::focus_tab::FTab;
 use crate::search::{Bad, Matches};
 use log_core::filter::FilterState;
 use nsh_core::element::reactive::create_root;
@@ -110,7 +112,7 @@ impl Ws {
             });
             return Some(col.name());
         }
-        let detected = super::is_detected(key) && v.columns.with_untracked(|c| c.iter().any(|c| c.key == key));
+        let detected = log_core::view_cols::is_detected(key) && v.columns.with_untracked(|c| c.iter().any(|c| c.key == key));
         if !detected {
             return None;
         }

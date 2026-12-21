@@ -2,7 +2,7 @@
 //! (four lanes: Highlight, Level, Match, Marker; the Ruler Lens in `ruler_lens` shows over it).
 
 use crate::spaces::{SharedSpace};
-use crate::view::{ManualWidth, ViewCol};
+use log_core::view_cols::{ManualWidth, ViewCol};
 use crate::kit::tokens::Palette;
 use crate::ws::*;
 use nsh_core::prelude::*;

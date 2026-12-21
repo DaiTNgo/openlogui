@@ -2,7 +2,10 @@
 //! They act on the frame (R12: the window is `shell/`), thin: each calls the window.
 
 use crate::command::ctx::{Ctx, NO_LOG};
+use crate::command::args::{Arg, ArgKind};
 use crate::command::Command;
+use crate::spaces::cmds::{files_of, int_arg, names_arg};
+use crate::spaces::entry::SpaceKind;
 use crate::ws::SettingsJump;
 use crate::ws::{LeftPanel, Page, Panel, Ws};
 use serde_json::{Value, json};
@@ -14,7 +17,7 @@ pub fn workspace() -> Vec<Command> {
     let all = |id: &'static str, group: &'static str, title: &'static str, keymap: Option<K>, on: Option<fn(Ws) -> bool>, run: fn(Ws)| Command { keymap, on, ..Command::shared(id, group, title, run) };
     vec![
         // Opens files as a new Log Space (`paths`); without, the Open picker.
-        Command { keymap: Some(K::NewLogSpace), asks: true, args: crate::spaces::cmds::OPEN_ARGS, ..Command::view("workspace.open", "Workspace", "Open Files…", crate::spaces::cmds::open_files) },
+        Command { keymap: Some(K::NewLogSpace), asks: true, args: OPEN_ARGS, ..Command::view("workspace.open", "Workspace", "Open Files…", open_files) },
         all("workspace.open_settings", "Workspace", "Settings", Some(K::OpenSettings), None, |w| w.show_page(Page::Settings)),
         all("workspace.open_keymap", "Workspace", "Keymap", Some(K::OpenKeymap), None, |w| {
             w.palette.jump_to(SettingsJump::Search("Keymap".into()));
@@ -90,4 +93,50 @@ fn toggle_left(w: Ws, p: LeftPanel) {
     w.left.set(if w.left.get() == Some(p) { None } else { Some(p) });
 }
 
+/// What Open Files… takes instead of the Open picker.
+pub const OPEN_ARGS: &[Arg] = &[
+    Arg::required("paths", ArgKind::Paths, "Files or folders on this computer (absolute, or ~/); a folder opens every file in it."),
+    Arg::optional("kind", ArgKind::OneOf(&["static", "live"]), "static (default): the files as they are; live: followed as they grow (files only)."),
+    Arg::optional("name", ArgKind::Text, "The new Log Space's name (left out: named after the files)."),
+    Arg::optional("names", ArgKind::Texts, "Each file's name in the Log Space, in the order of `paths`."),
+    Arg::optional("into", ArgKind::Int, "The id of a Log Space to add them to (a Static one for static, a Live one for live) instead of a new one."),
+];
 
+/// Open Files…: `paths` open as a new Log Space (Static, or Live with
+/// `kind` live), or into the Log Space `into`, as the Open picker opens
+/// them. Without `paths` (a Shortcut, the Command Palette) the Open picker
+/// shows; its Open ends in the same reading (`picker_ui::open_local`,
+/// `live::follow_local`). The lines are read in the background: `rows` come
+/// later (`get_state`).
+pub(crate) fn open_files(cx: &Ctx) -> Result<Value, String> {
+    if !cx.has_args() {
+        cx.window()?.open_picker();
+        return Ok(Value::Null);
+    }
+    let w = cx.w;
+    let live = cx.text("kind") == Some("live");
+    let files = files_of(cx, !live)?;
+    let name = cx.text("name").map(str::trim).filter(|n| !n.is_empty()).map(str::to_string);
+    let names = names_arg(cx);
+    let into = match int_arg(cx, "into") {
+        None => None,
+        Some(id) => {
+            let id = id as u64;
+            let kind = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| e.kind)).ok_or_else(|| format!("there is no Log Space {id}"))?;
+            match (kind, live) {
+                (SpaceKind::Static, false) => {}
+                (SpaceKind::Live, true) => {}
+                (SpaceKind::Live, false) => return Err(format!("Log Space {id} is Live: it follows files, open them with kind live")),
+                _ => return Err(format!("Log Space {id} cannot follow files of this computer")),
+            }
+            Some(id)
+        }
+    };
+    let shown: Vec<String> = files.iter().map(|p| p.display().to_string()).collect();
+    if live {
+        crate::live::follow_local(w, files, into, name, names);
+    } else {
+        crate::files::picker::open_local(w, files, into, name, names);
+    }
+    Ok(json!({ "opening": shown, "kind": if live { "live" } else { "static" }, "into": into }))
+}

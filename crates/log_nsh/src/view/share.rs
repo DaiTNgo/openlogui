@@ -15,7 +15,7 @@
 //! View, "Paste View Settings…") does, and what it reads is data: the sheet
 //! always comes first.
 
-use crate::view::{Cols, ViewCol};
+use log_core::view_cols::{Cols, ViewCol};
 use nsh_icon_lucide::Lucide;
 use crate::kit::colors;
 use nsh_base::theme;

@@ -63,28 +63,7 @@ use std::sync::Arc;
 /// The most lines of a stack trace that follow their parent line.
 const MAX_TRACE: usize = 500;
 
-/// A Focus Tab: its number and its Find (Search is the Log Space's,
-/// `Ws::query`). The open tab's Find is the signals of [`Fp`]; what is kept
-/// here is written when another tab opens.
-#[derive(Clone, PartialEq, Debug)]
-pub struct FTab {
-    pub number: u32,
-    pub find: String,
-    pub find_regex: bool,
-    pub find_filter: bool,
-}
-
-impl FTab {
-    pub fn new(number: u32) -> Self {
-        FTab { number, find: String::new(), find_regex: false, find_filter: false }
-    }
-
-    /// The tab's Find Filter narrows it: on, with something to find. Its
-    /// name then has a funnel.
-    pub fn narrows(&self) -> bool {
-        self.find_filter && !self.find.trim().is_empty()
-    }
-}
+use log_core::focus_tab::FTab;
 
 /// The lines every Focus Tab lists before Find (Filter ∩ the Log Space's
 /// Search; not the tab's): rows of the shown view,

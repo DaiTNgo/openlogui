@@ -179,9 +179,9 @@ pub fn App() -> impl IntoElement {
     // Before the saved Log Spaces are read: their files open through it.
     files::index_cache::install(w);
     compare::install(w);
-    spaces::entry::install(w, open_path().is_none());
+    shell::start_spaces::install(w, open_path().is_none());
     // Tabs left keep their lines within the Warm Tab Budget (rule 44).
-    spaces::warm::install(w);
+    live::warm::install(w);
     spaces::cleanup::install(w);
     // Files edited and not uploaded last time are kept; the rest of the edit folder goes.
     devices::edit::sweep(w);
@@ -257,7 +257,7 @@ pub fn App() -> impl IntoElement {
             None if w.tabs.with(|v| v.is_empty()) => Center::Start,
             None => Center::Log,
         });
-        let center = view().flex_1().min_w(px(0.0)).child(spaces::tab_bar(w)).child(dynamic(move || match what.get() {
+        let center = view().flex_1().min_w(px(0.0)).child(shell::tab_bar(w)).child(dynamic(move || match what.get() {
             Center::Page(p) => untracked(|| shell::page_view(w, p)),
             Center::Start => untracked(|| shell::start_page(w)),
             Center::Log => untracked(|| log_view()),

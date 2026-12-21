@@ -141,7 +141,7 @@ pub fn stop(w: Ws, id: u64) {
 }
 
 /// The Live Log Space `id` becomes a Dormant Tab (past the Warm Tab Budget,
-/// `crate::spaces::warm`): its sources close, the lines it held go (its Bookmarks
+/// `crate::live::warm`): its sources close, the lines it held go (its Bookmarks
 /// keep them as no longer held) and its Live Globs stop watching, but the
 /// connection to its Device stays while a tab of the user's of it is open.
 /// Its Agent Tabs alone do not keep it (live-tab-watch decision 6): their
@@ -327,10 +327,7 @@ pub fn held_bytes(id: u64) -> u64 {
     read_space(id, |ls| ls.held_bytes()).unwrap_or(0)
 }
 
-/// `kubectl logs -f worker` -> `worker`: a Remote Command's name in its space.
-pub fn command_name(c: &str) -> String {
-    c.split_whitespace().filter(|t| !t.starts_with('-')).last().unwrap_or(c).to_string()
-}
+pub use log_core::live::command_name;
 
 /// The Log Format a followed `what` reads with by itself: the one its name
 /// (or `key`) picks, else None (Auto-detect). A Logcat with an Advanced line

@@ -4,7 +4,8 @@
 //! tools run. They write the view's state, so they live here (ADR 0048 R12);
 //! `mcp/` keeps only the tools that call them.
 
-use crate::view::{Cols, TabView};
+use crate::view::{TabView};
+use log_core::view_cols::{Cols};
 use crate::command::ctx::Ctx;
 use crate::ws::acting;
 use crate::filter::compute::{ColInfo, Rule, RuleKind, parse_rule};

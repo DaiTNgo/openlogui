@@ -4,7 +4,7 @@
 //! [`reads_now`] is the one place that decides whether a Log Space reads,
 //! and why ([`Reason`]): the Live pump (`live::tick`) pumps and builds only
 //! those, Pauses the sources of the others and Resumes them when they read
-//! again; the Warm Tab Budget (`crate::spaces::warm`) never lets go of one. A new
+//! again; the Warm Tab Budget (`crate::live::warm`) never lets go of one. A new
 //! reason is one more [`Reason`] and one more test in [`reads_now`].
 //!
 //! Watch is a switch per tab of a Live Log Space (`TabRef::watch`), on from

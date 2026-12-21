@@ -1,0 +1,88 @@
+//! Putting back the Log Spaces and tabs of the last run at start, and keeping `spaces.json` saved from then on.
+//! The window's start orchestrates the Log Space model (`spaces`) with Compare's tabs and Live's tabs on Watch.
+
+use crate::spaces::entry::{SpacesFile, save_now, schedule_save};
+use crate::spaces::store;
+use crate::ws::Ws;
+use nsh_core::prelude::*;
+
+/// Puts back the Log Spaces and tabs of `f`, none read (Dormant). The tab
+/// shown at quit is shown and read, unless `show` is false (a file from
+/// the command line shows instead).
+fn restore(w: Ws, f: SpacesFile, show: bool) {
+    let next = f.spaces.iter().map(|e| e.id + 1).max().unwrap_or(1);
+    w.next_id.set(next.max(w.next_id.get_untracked()));
+    // (The Highlight Rules are each Log Space's, in its entry: `w.fh.rules` is worked out when a tab shows.)
+    w.spaces.set(f.spaces);
+    w.tabs.set(f.tabs);
+    // The Compare tabs come back as they were left, each read when shown.
+    crate::compare::restore(w, f.compares);
+    if let (true, Some(i)) = (show, f.active) {
+        w.activate_tab(i);
+    }
+    // A tab on Watch reads at once too, without showing (live-tab-watch);
+    // every other tab stays Dormant until chosen.
+    let watched: Vec<u64> = w.tabs.with_untracked(|v| v.iter().filter(|t| t.watch).map(|t| t.space).collect());
+    for id in watched {
+        if w.loaded_space_untracked(id).is_none() && !crate::live::is_live(w, id) {
+            crate::spaces::quietly(|| crate::live::reopen(w, id));
+        }
+    }
+}
+
+/// Puts back what `spaces.json` kept (`show_active`: read and show the tab
+/// shown at quit), then writes it again whenever the Log Spaces, the tabs
+/// or the view shown change, and at quit. Called once, by the root component.
+pub fn install(w: Ws, show_active: bool) {
+    let run = store::begin_run();
+    crate::files::cache_move::move_old_folders();
+    let (read, upgraded) = store::read_saved();
+    // What no saved Log Space reads goes from the app's folders, on a thread
+    // of its own; with no list that read, nothing goes.
+    // The sweep then brings the Index Cache within its limit; with nothing
+    // swept, that is done on its own.
+    // Remote Caches of earlier runs go before a tab is read (live-remote-cache 4.3).
+    crate::live::sweep_old_runs();
+    // A command an earlier run left running (it crashed) is said, with its process id.
+    crate::live::terminal::report_leftovers(w);
+    match crate::files::disk_sweep::spaces_of(&read) {
+        Some(spaces) => crate::files::disk_sweep::start(spaces),
+        None => crate::files::index_cache::first_limit_pass(Vec::new()),
+    }
+    let written = match read {
+        Ok(Some(f)) => {
+            let text = f.to_json();
+            restore(w, f, show_active);
+            // Upgraded when read: what the file holds is not this text, so the first save writes it.
+            if upgraded { String::new() } else { text }
+        }
+        Ok(None) => SpacesFile::empty().to_json(),
+        Err(e) => {
+            w.say(format!("Could not read the saved Log Spaces ({e}): kept as spaces.json.bad"));
+            SpacesFile::empty().to_json()
+        }
+    };
+    store::set_written(run, written);
+    effect(move || {
+        w.spaces.with(|_| ());
+        // Bookmarks and their Notes: not in `w.spaces` until saved (kept_bookmarks `fold`).
+        w.marks.kept.with(|_| ());
+        w.tabs.with(|_| ());
+        w.cmp.specs().with(|_| ());
+        w.file.with(|_| ());
+        // (Not Search or the Focus Tabs: `spaces.json` does not keep them.)
+        w.fh.filter.with(|_| ());
+        w.fh.rules.with(|_| ());
+        w.time_from.with(|_| ());
+        w.time_to.with(|_| ());
+        w.cols.with(|_| ());
+        w.det_cols.with(|_| ());
+        untracked(|| schedule_save(w));
+    });
+    nsh_core::element::desktop::on_app_quit(move || {
+        save_now(w);
+        // This run's Remote Caches go with it.
+        crate::live::quit_caches();
+        async {}
+    });
+}

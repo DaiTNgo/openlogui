@@ -1,5 +1,5 @@
 //! Commands on Log Spaces (openspec agent-group-mcp, tasks 4.5 and 5.8):
-//! Open Files… with the paths to open, and the Log Space group: Rename,
+//! the Log Space group: Rename,
 //! Add Files, Remove File, Log Format, Read Files Again. Each one runs on
 //! the Log Space of the View of its [`Ctx`] (an Agent Tab's in the
 //! background too: a Log Space is one for every tab on it), or on the one
@@ -19,15 +19,6 @@ use log_core::log_format::FormatChoice;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::rc::Rc;
-
-/// What Open Files… takes instead of the Open picker.
-pub const OPEN_ARGS: &[Arg] = &[
-    Arg::required("paths", ArgKind::Paths, "Files or folders on this computer (absolute, or ~/); a folder opens every file in it."),
-    Arg::optional("kind", ArgKind::OneOf(&["static", "live"]), "static (default): the files as they are; live: followed as they grow (files only)."),
-    Arg::optional("name", ArgKind::Text, "The new Log Space's name (left out: named after the files)."),
-    Arg::optional("names", ArgKind::Texts, "Each file's name in the Log Space, in the order of `paths`."),
-    Arg::optional("into", ArgKind::Int, "The id of a Log Space to add them to (a Static one for static, a Live one for live) instead of a new one."),
-];
 
 /// The `space` argument of the Log Space Commands.
 const SPACE: Arg = Arg::optional("space", ArgKind::Int, "The Log Space's id (left out: the one the target's tab shows).");
@@ -67,11 +58,11 @@ pub fn commands() -> Vec<Command> {
     ]
 }
 
-// ----- Open Files… ------------------------------------------------------------
+// ----- helpers of the arguments (Open Files… is the Workspace's, in `shell/cmds.rs`) ----------
 
 /// `paths` as files on this computer: `~/` expanded, each one there (else
 /// `Err` names those that are not), a folder giving its files (`folders`).
-fn files_of(cx: &Ctx, folders: bool) -> Result<Vec<PathBuf>, String> {
+pub(crate) fn files_of(cx: &Ctx, folders: bool) -> Result<Vec<PathBuf>, String> {
     let given: Vec<String> = cx.arg("paths").and_then(Value::as_array).map(|a| a.iter().filter_map(|p| p.as_str().map(str::to_string)).collect()).unwrap_or_default();
     let mut files = Vec::new();
     let mut missing = Vec::new();
@@ -96,51 +87,12 @@ fn files_of(cx: &Ctx, folders: bool) -> Result<Vec<PathBuf>, String> {
     Ok(files)
 }
 
-fn names_arg(cx: &Ctx) -> Vec<String> {
+pub(crate) fn names_arg(cx: &Ctx) -> Vec<String> {
     cx.arg("names").and_then(Value::as_array).map(|a| a.iter().filter_map(|n| n.as_str().map(str::to_string)).collect()).unwrap_or_default()
 }
 
-fn int_arg(cx: &Ctx, name: &str) -> Option<i64> {
+pub(crate) fn int_arg(cx: &Ctx, name: &str) -> Option<i64> {
     cx.arg(name).and_then(Value::as_i64)
-}
-
-/// Open Files…: `paths` open as a new Log Space (Static, or Live with
-/// `kind` live), or into the Log Space `into`, as the Open picker opens
-/// them. Without `paths` (a Shortcut, the Command Palette) the Open picker
-/// shows; its Open ends in the same reading (`picker_ui::open_local`,
-/// `live::follow_local`). The lines are read in the background: `rows` come
-/// later (`get_state`).
-pub fn open_files(cx: &Ctx) -> Result<Value, String> {
-    if !cx.has_args() {
-        cx.window()?.open_picker();
-        return Ok(Value::Null);
-    }
-    let w = cx.w;
-    let live = cx.text("kind") == Some("live");
-    let files = files_of(cx, !live)?;
-    let name = cx.text("name").map(str::trim).filter(|n| !n.is_empty()).map(str::to_string);
-    let names = names_arg(cx);
-    let into = match int_arg(cx, "into") {
-        None => None,
-        Some(id) => {
-            let id = id as u64;
-            let kind = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| e.kind)).ok_or_else(|| format!("there is no Log Space {id}"))?;
-            match (kind, live) {
-                (SpaceKind::Static, false) => {}
-                (SpaceKind::Live, true) => {}
-                (SpaceKind::Live, false) => return Err(format!("Log Space {id} is Live: it follows files, open them with kind live")),
-                _ => return Err(format!("Log Space {id} cannot follow files of this computer")),
-            }
-            Some(id)
-        }
-    };
-    let shown: Vec<String> = files.iter().map(|p| p.display().to_string()).collect();
-    if live {
-        crate::live::follow_local(w, files, into, name, names);
-    } else {
-        crate::files::picker::open_local(w, files, into, name, names);
-    }
-    Ok(json!({ "opening": shown, "kind": if live { "live" } else { "static" }, "into": into }))
 }
 
 // ----- the Log Space group ----------------------------------------------------

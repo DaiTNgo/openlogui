@@ -1,6 +1,6 @@
 //! One row of the grid: its cells, painted text and colors.
 
-use crate::view::{ViewCol};
+use log_core::view_cols::{ViewCol};
 use crate::kit::colors;
 use crate::files::reading::{Cell, ParsedRow};
 use std::borrow::Cow;

@@ -1,10 +1,25 @@
 //! The Undo of Remove Log Space: what ⌘Z (or the note's Undo) takes back, and how it is put back (R6, ADR 0048).
 
-use crate::spaces::{Removed};
+use crate::spaces::entry::{CompareSpec, SpaceEntry, TabRef};
 use crate::ws::*;
 use nsh_core::prelude::*;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+
+/// What Remove Log Space took away, for its Undo.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Removed {
+    pub entry: SpaceEntry,
+    pub index: usize,
+    pub tabs: Vec<(usize, TabRef)>,
+    /// The tab of it that showed (its Log Space, or a File View), if one did.
+    pub shown: Option<Option<usize>>,
+    pub collapsed: bool,
+    pub bookmarks: Vec<log_core::bookmarks::Bookmark>,
+    pub markers: Vec<log_core::bookmarks::RowMarks>,
+    /// The Compare tabs that used it (closed with it, back with Undo).
+    pub compares: Vec<CompareSpec>,
+}
 
 /// A change of this area that ⌘Z takes back. `ws::Undo::Spaces` holds it.
 #[derive(Clone, PartialEq)]

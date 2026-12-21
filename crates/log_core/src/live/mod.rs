@@ -27,3 +27,20 @@ pub use source::{
     BreakKind, LineSource, LOCAL_POLL_INTERVAL, RestartKind, SourceCommand, SourceEvent, SourceHandle,
     SourceStatus, StatusTone, StreamMask, clock_text,
 };
+
+/// The `format_key` of every Browser Console source.
+pub const BROWSER_KEY: &str = "browser-console";
+
+/// The key a Log Terminal's Log Format is kept by (a command's output has no
+/// file name of its own).
+pub const TERMINAL_KEY: &str = "terminal";
+
+/// The `format_key` of a followed file at `path` on a Device: its name.
+pub fn key_of_path(path: &str) -> String {
+    path.rsplit(['/', '\\']).next().unwrap_or(path).to_string()
+}
+
+/// `kubectl logs -f worker` -> `worker`: a Remote Command's name in its space.
+pub fn command_name(c: &str) -> String {
+    c.split_whitespace().filter(|t| !t.starts_with('-')).last().unwrap_or(c).to_string()
+}

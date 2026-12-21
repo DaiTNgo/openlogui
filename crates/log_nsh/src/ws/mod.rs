@@ -13,7 +13,8 @@ mod toast;
 mod undo;
 
 use crate::spaces::{Build, SharedSpace};
-use crate::view::{Cols, TabView};
+use crate::view::{TabView};
+use log_core::view_cols::{Cols};
 pub use ids::*;
 pub use toast::*;
 pub use undo::*;

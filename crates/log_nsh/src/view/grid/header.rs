@@ -1,6 +1,6 @@
 //! The column headers above the rows.
 
-use crate::view::{ViewCol};
+use log_core::view_cols::{ViewCol};
 use crate::kit::*;
 use nsh_base::theme;
 use nsh_core::element::desktop::{MenuItem, popup_menu_at};

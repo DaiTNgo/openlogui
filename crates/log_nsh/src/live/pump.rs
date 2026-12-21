@@ -73,7 +73,7 @@ pub(super) fn hide(w: Ws, id: u64) {
     log::info!("Live Log Space {id} stopped reading: no tab reads it (rule 44)");
     // What its files are now: from here, one that changes gives its tab the New Lines Sign.
     new_lines::left(w, id);
-    crate::spaces::warm::check_soon(w);
+    crate::live::warm::check_soon(w);
 }
 
 /// A tab reads the Live Log Space `id` again: its sources read on from

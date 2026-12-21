@@ -16,11 +16,12 @@ pub(crate) mod nav;
 pub(crate) mod share;
 pub(crate) mod cmds;
 pub(crate) mod delta;
+#[cfg(test)]
 mod cols;
 mod tab_view;
+mod view_state;
 mod actions;
 
-pub use cols::*;
 pub use tab_view::*;
 #[cfg(feature = "testing")]
 pub mod testing;
