@@ -189,6 +189,84 @@ pub(super) fn delete_files(cx: &Ctx) -> Result<Value, String> {
     Ok(Value::Null)
 }
 
+/// Download to…: `paths` (a folder ends in `/`) of the Device go into the folder `to` of this
+/// computer, which is made when it is not there. A file whose name is already there is refused
+/// (the app would ask the user); a folder there is merged, as the app does.
+pub(super) fn download(cx: &Ctx) -> Result<Value, String> {
+    let d = files_device(cx)?;
+    let paths = paths_arg(cx, "paths")?;
+    let to = crate::files::paths::expand(cx.text("to").map(str::trim).filter(|t| !t.is_empty()).ok_or("missing `to`")?);
+    if to.exists() && !to.is_dir() {
+        return Err(format!("{} is not a folder", to.display()));
+    }
+    let taken: Vec<String> = paths.iter().filter(|p| !p.ends_with('/')).filter(|p| to.join(base(p)).exists()).map(|p| base(p)).collect();
+    if !taken.is_empty() {
+        return Err(format!("already in {}: {} (use another `to`, or remove them first)", to.display(), taken.join(", ")));
+    }
+    std::fs::create_dir_all(&to).map_err(|e| format!("cannot make {}: {e}", to.display()))?;
+    xfer::download(cx.w, &d.name, paths.clone(), Some(to.clone()));
+    Ok(json!({ "device": d.name, "downloading": paths, "to": crate::files::paths::tilde(&to) }))
+}
+
+/// Upload a folder: the folder `from` of this computer is copied whole into the folder `to` of
+/// the Device (left out: the folder Files shows), as one Transfer; a folder already there is merged.
+pub(super) fn upload_folder(cx: &Ctx) -> Result<Value, String> {
+    let d = files_device(cx)?;
+    let from = crate::files::paths::expand(cx.text("from").map(str::trim).filter(|t| !t.is_empty()).ok_or("missing `from`")?);
+    if !from.is_dir() {
+        return Err(format!("{} is not a folder on this computer", from.display()));
+    }
+    let to = dir_or_shown(cx, &d, "to");
+    upload_to(cx.w, &d.name, vec![from.clone()], to.clone());
+    Ok(json!({ "device": d.name, "uploading": crate::files::paths::tilde(&from), "to": to }))
+}
+
+/// Refresh: the folder `path` (left out: the one Files shows) is listed again in the Device tab.
+pub(super) fn refresh_files(cx: &Ctx) -> Result<Value, String> {
+    let d = files_device(cx)?;
+    match text_arg(cx, "path") {
+        Some(p) => list(cx.w, &d.name, &p),
+        None => refresh(cx.w, &d.name),
+    }
+    Ok(json!({ "device": d.name, "path": cx.w.dev.rt_of(&d.name).path }))
+}
+
+/// Follow logs in this folder: `<folder>/*.log` is followed as a Live Glob, as Files' "Follow logs in
+/// it" does (a folder with no .log yet is waited on). The folder: `path`, else the one Files shows.
+pub(super) fn follow_logs(cx: &Ctx) -> Result<Value, String> {
+    let d = files_device(cx)?;
+    let dir = dir_or_shown(cx, &d, "path");
+    follow_logs_in(cx.w, &d.name, &dir);
+    Ok(json!({ "device": d.name, "following": format!("{dir}*.log") }))
+}
+
+fn text_arg(cx: &Ctx, name: &str) -> Option<String> {
+    cx.text(name).map(|t| t.trim().to_string()).filter(|t| !t.is_empty())
+}
+
+/// `name` as a folder of the Device ending in `/`: given, else the one Files shows, else its home.
+fn dir_or_shown(cx: &Ctx, d: &Device, name: &str) -> String {
+    let shown = cx.w.dev.rt_of(&d.name).dir;
+    let dir = text_arg(cx, name).unwrap_or(shown);
+    device::dir_of(if dir.is_empty() { &d.home() } else { &dir })
+}
+
+fn paths_arg(cx: &Ctx, name: &str) -> Result<Vec<String>, String> {
+    let v: Vec<String> = cx.arg(name).and_then(Value::as_array).map(|a| a.iter().filter_map(|f| f.as_str().map(|s| s.trim().to_string())).filter(|f| !f.is_empty()).collect()).unwrap_or_default();
+    if v.is_empty() { Err(format!("missing `{name}`")) } else { Ok(v) }
+}
+
+/// The connected Device with files `cx` names (no `confirm`: these do not change its files).
+fn files_device(cx: &Ctx) -> Result<Device, String> {
+    let d = device_of(cx)?;
+    allowed(cx, &d)?;
+    if !d.kind.has_files() {
+        return Err(format!("{} connects with {}: it has no files", d.name, d.kind.label()));
+    }
+    connected(cx, &d)?;
+    Ok(d)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

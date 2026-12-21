@@ -45,6 +45,8 @@ const DEVICE: Arg = Arg::required("device", ArgKind::Text, "The Device's name, a
 
 const ADD_ARGS: &[Arg] = &[Arg::required("name", ArgKind::Text, "The new Device's name."), KIND, HOST, USER, PORT, SIGN_IN, KEY_PATH, ASKS, JUMP, TAGS, DEFAULT_LOGS, ADB_SERIAL, SERIAL_PORT, BAUD, LOG_COMMAND, VARIABLES];
 const EDIT_ARGS: &[Arg] = &[DEVICE, Arg::optional("new_name", ArgKind::Text, "Its new name."), KIND, HOST, USER, PORT, SIGN_IN, KEY_PATH, ASKS, JUMP, TAGS, DEFAULT_LOGS, ADB_SERIAL, SERIAL_PORT, BAUD, LOG_COMMAND, VARIABLES];
+const LOGCAT_BUFFERS: Arg = Arg::optional("logcat_buffers", ArgKind::Texts, "ADB: the Logcat's default buffers (main, system, crash, events, radio, kernel; all of them: they replace those it has; none: main, system, crash).");
+const LOGCAT_APP: Arg = Arg::optional("logcat_app", ArgKind::Text, "ADB: the default app (package) whose lines its Logcat reads, several separated by commas; \"\" for every app. Needs Allow devices: it is the Device Variable `package`.");
 const DEVICE_ARGS: &[Arg] = &[DEVICE];
 const TRANSFER_ARGS: &[Arg] = &[
     DEVICE,
@@ -85,6 +87,19 @@ const RENAME_ARGS: &[Arg] = &[DEVICE, Arg::required("path", ArgKind::Text, "The 
 const MAKE_ARGS: &[Arg] = &[DEVICE, Arg::required("path", ArgKind::Text, "The full path of the new one on the Device (its folder must exist, its name must be free)."), CONFIRM];
 const DELETE_FILES_ARGS: &[Arg] = &[DEVICE, Arg::required("paths", ArgKind::Paths, "Files and folders of the Device, full paths (a folder goes with all it holds)."), CONFIRM];
 const BUG_REPORT_ARGS: &[Arg] = &[Arg::optional("device", ArgKind::Text, "The ADB Device (left out: the Device of the tab shown, else of the Live Log Space shown).")];
+const DOWNLOAD_ARGS: &[Arg] = &[DEVICE, Arg::required("paths", ArgKind::Paths, "Files and folders of the Device, full paths; a folder ends in `/` (devices.list_dir tells which are folders)."), Arg::required("to", ArgKind::Text, "The folder of this computer they go in (made when missing). A file already there is refused.")];
+const UPLOAD_FOLDER_ARGS: &[Arg] = &[DEVICE, Arg::required("from", ArgKind::Text, "The folder of this computer."), Arg::optional("to", ArgKind::Text, "The Device's folder it goes in (left out: the folder its Files shows).")];
+const PATH_ARGS: &[Arg] = &[DEVICE, Arg::optional("path", ArgKind::Text, "A folder of the Device (left out: the folder its Files shows).")];
+const DUPLICATE_ARGS: &[Arg] = &[DEVICE, Arg::required("name", ArgKind::Text, "The copy's name.")];
+const WIFI_ARGS: &[Arg] = &[DEVICE];
+const INSTALL_ARGS: &[Arg] = &[DEVICE, Arg::required("apks", ArgKind::Paths, "`.apk` files of this computer, each installed as its own Transfer.")];
+const PAIR_ARGS: &[Arg] = &[
+    DEVICE,
+    Arg::required("code", ArgKind::Text, "Wireless debugging's six-digit \"Pair device with pairing code\"."),
+    Arg::optional("host", ArgKind::Text, "The address the pairing dialog shows (left out: the Device's host)."),
+    Arg::required("port", ArgKind::Int, "The port the pairing dialog shows (not the connect port)."),
+];
+const RESTART_ARGS: &[Arg] = &[DEVICE, Arg::optional("verbose", ArgKind::Bool, "Restart with the server's verbose log on."), Arg::required("confirm", ArgKind::Bool, "Must be true: every tool using the adb server loses its connection for a moment (the user confirms it in the app). The status bar says which agent did it.")];
 const QUICK_ARGS: &[Arg] = &[Arg::required("address", ArgKind::Text, "user@host[:port][:/path], or a Device's name: saved as a Device (not connected).")];
 
 /// The Devices' Commands (Quick Connect is the Workspace's).
@@ -116,6 +131,17 @@ pub fn commands() -> Vec<Command> {
         on_device("devices.rename", "Rename a file of a Device", RENAME_ARGS, super::agent_files::rename),
         on_device("devices.mkdir", "New folder on a Device", MAKE_ARGS, super::agent_files::mkdir),
         on_device("devices.new_file", "New file on a Device", MAKE_ARGS, super::agent_files::new_file),
+        on_device("devices.download", "Download to…", DOWNLOAD_ARGS, super::agent_files::download),
+        on_device("devices.upload_folder", "Upload a folder", UPLOAD_FOLDER_ARGS, super::agent_files::upload_folder),
+        on_device("devices.refresh", "Refresh Files", PATH_ARGS, super::agent_files::refresh_files),
+        on_device("devices.follow_logs", "Follow logs in a folder", PATH_ARGS, super::agent_files::follow_logs),
+        on_device("devices.test", "Test a Device", DEVICE_ARGS, test_device),
+        on_device("devices.duplicate", "Duplicate a Device", DUPLICATE_ARGS, duplicate),
+        on_device("adb.wifi", "Switch to Wi-Fi", WIFI_ARGS, super::agent_adb::wifi),
+        on_device("adb.install", "Install APK", INSTALL_ARGS, super::agent_adb::install),
+        on_device("adb.pair", "Pair with code", PAIR_ARGS, super::agent_adb::pair),
+        on_device("adb.restart_server", "Restart adb server", RESTART_ARGS, super::agent_adb::restart_server),
+        on_device("devices.cancel_bug_report", "Cancel bug report", DEVICE_ARGS, super::agent_adb::cancel_bug_report),
         on_device("workspace.open_remote", "Open files of a Device", OPEN_REMOTE_ARGS, open_remote),
         // "Follow a browser…" of This Computer: its own Device Browser is used (the user adds it once).
         Command { asks: true, args: FOLLOW_HERE_ARGS, needs: Level::Devices, ..d("workspace.follow_browser", "Follow a browser…", follow_browser_here) },
@@ -220,6 +246,27 @@ fn apply_fields(cx: &Ctx, d: &mut Device) -> Result<(), String> {
     }
     if let Some(t) = text_of(cx, "log_command") {
         d.log_command = t;
+    }
+    if cx.arg("logcat_buffers").is_some() || cx.arg("logcat_app").is_some() {
+        if d.kind != Kind::Adb {
+            return Err("`logcat_buffers` and `logcat_app` are for ADB Devices".into());
+        }
+    }
+    if let Some(b) = cx.arg("logcat_buffers").and_then(Value::as_array) {
+        let asked: Vec<String> = b.iter().filter_map(|t| t.as_str()).map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty()).collect();
+        if let Some(bad) = asked.iter().find(|t| !super::adb_app::BUFFERS.contains(&t.as_str())) {
+            return Err(format!("there is no logcat buffer \"{bad}\" (main, system, crash, events, radio, kernel)"));
+        }
+        // In the buffers' own order, and the defaults saved as none, as Device Settings saves them.
+        let ordered: Vec<String> = super::adb_app::BUFFERS.iter().filter(|x| asked.iter().any(|y| y == *x)).map(|s| s.to_string()).collect();
+        let defaults: Vec<String> = log_core::device::adb::DEFAULT_BUFFERS.iter().map(|s| s.to_string()).collect();
+        d.logcat_buffers = if ordered == defaults { Vec::new() } else { ordered };
+    }
+    if let Some(t) = cx.text("logcat_app") {
+        if cx.actor.is_some() {
+            crate::mcp::gate(cx.w, Level::Devices, None)?;
+        }
+        d.set_app(t);
     }
     if let Some(t) = cx.text("variables") {
         // A value fills a Terminal Command's step on the Device: Allow devices, as for running one.
@@ -369,6 +416,85 @@ fn list_dir_cmd(cx: &Ctx) -> Result<Value, String> {
         slot.try_set(Some(r.map(|v| json!({ "device": name, "path": shown, "entries": super::entries_json(&v) }))));
     });
     Ok(Value::Null)
+}
+
+/// Test: reaches the Device as Device Settings' Test does and says what it found. A host key never
+/// seen, a password or a one-time code are the user's to answer: an agent's Test refuses them, and
+/// the answer says so. Saves nothing.
+fn test_device(cx: &Ctx) -> Result<Value, String> {
+    use log_core::device::ConnEvent;
+    let d = device_of(cx)?;
+    allowed(cx, &d)?;
+    Store::validate_reach(&d).map_err(|e| e.message)?;
+    cx.shared_note(format!("Testing {}", d.name));
+    let slot = crate::mcp::cmds::later();
+    let (w, name) = (cx.w, d.name.clone());
+    if d.kind == Kind::Browser {
+        let ep = super::browser::endpoint_of(&d);
+        w.root.run(|| {
+            spawn(async move {
+                let r = super::browser::test_off_ui(ep).await;
+                slot.try_set(Some(r.map(|said| json!({ "device": name, "ok": true, "said": said }))));
+            })
+        });
+        return Ok(Value::Null);
+    }
+    if !matches!(d.kind, Kind::Ssh | Kind::Adb) {
+        return Err(format!("{} connects with {}: it has no Test", d.name, d.kind.label()));
+    }
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<ConnEvent>();
+    let asked = std::rc::Rc::new(std::cell::Cell::new(false));
+    let seen = asked.clone();
+    w.root.run(|| {
+        spawn(async move {
+            while let Some(ev) = rx.recv().await {
+                match ev {
+                    ConnEvent::Ask { reply, .. } => {
+                        seen.set(true);
+                        let _ = reply.send(None);
+                    }
+                    ConnEvent::HostKey { reply, .. } => {
+                        seen.set(true);
+                        let _ = reply.send(false);
+                    }
+                    _ => {}
+                }
+            }
+        })
+    });
+    let dd = d.clone();
+    w.root.run(|| {
+        spawn(async move {
+            let r = blocking(move || log_core::device::remote().probe(&dd, tx)).await.unwrap_or_else(|e| Err(e.to_string()));
+            slot.try_set(Some(match r {
+                Ok(said) => Ok(json!({ "device": name, "ok": true, "said": said })),
+                Err(e) if asked.get() => Err(format!("{e} (it asked a question only the user answers, in the app: a host key, a password or a code)")),
+                Err(e) => Err(e),
+            }));
+        })
+    });
+    Ok(Value::Null)
+}
+
+/// Duplicate: a copy of the Device under `name`, saved (not connected): not marked for agents, with
+/// no Server of its own yet. An agent's copy has no Port Forwards (the user's) and no Route of a
+/// command (also the user's: the copy is refused then).
+fn duplicate(cx: &Ctx) -> Result<Value, String> {
+    let from = device_of(cx)?;
+    allowed(cx, &from)?;
+    let name = text_of(cx, "name").filter(|n| !n.is_empty()).ok_or("missing `name`")?;
+    if cx.w.dev.get(&name).is_some() || Store::load().devices().iter().any(|d| d.name == name) {
+        return Err(format!("a Device is already called {name}"));
+    }
+    let mut copy = Store::load().copy_of(&from.name)?;
+    copy.name = name.clone();
+    let dropped = copy.forwards.len();
+    if cx.actor.is_some() {
+        copy.forwards.clear();
+    }
+    save_device_from(cx.w, &name, &copy, cx.actor.is_some(), Some(&from.name))?;
+    cx.note(format!("Duplicated {} as {name}", from.name));
+    Ok(json!({ "device": name, "copy_of": from.name, "agents": false, "port_forwards_not_copied": if cx.actor.is_some() { dropped } else { 0 } }))
 }
 
 /// The Log Format `typed` names, as Set Log Format finds it.

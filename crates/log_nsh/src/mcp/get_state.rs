@@ -17,7 +17,7 @@ use log_core::filter::FilterPass;
 use log_core::scope::Scope;
 use serde_json::{Value, json};
 
-pub const GET_STATE_DESC: &str = "What the log_nsh window has open: every Log Space (id, name, static or live, `row_order` (`received`, `time`, `file` or `auto`: whether the rows `read_rows` gives are in the order lines came, by time, file after file, or by time with rotated files in sequence), its files with paths, whether a tab has read it, `made_by` when an agent made it), the user's tabs in order and the one shown (or the page shown, such as Settings), the Agent Groups with their Agent Tabs (yours marked `mine` when you send `group`), each tab with `watch` (on Watch: it reads new lines while not shown; at most 3 tabs), the docks and panels, the status bar's note, the Devices (name, connection type, connected or not, `agents` whether agents may use it, and the open `tabs` of a connected Browser) and the three permission switches. A Log Space with a Scope also has `scope` there (same shape as in `view`). `view`: the View of `target` (one of your Agent Tab ids, or \"user\" for the tab the user is looking at, the default): rows (the kept rows: lines its Scope dropped are not rows), rows passing its Filter, `scope` of its Log Space (`applied`: it drops lines; `off`: Show all lines is on; `columns` with each column's `show`, `show_containing`, `hide`, `hide_containing`; `dropped`: lines its files dropped; `held_outside`: lines a live Log Space still holds that the Scope does not keep), Search with Regex and Matches, Filter (each column's Show and Hide values) and Time Range, columns shown and hidden, the selected row, Focus Tabs with Focus Find and Find Filter, Follow and Pause (live); none while the user looks at a page. `include` adds: \"bookmarks\" (Bookmarks lists with their rows and who made each), \"highlight_rules\" (the Highlight Rules of `target` in force, with the Highlight Template it follows and whether it was edited away from it), \"settings\" (every setting and its value), \"log_formats\" (each Log Format and Auto-detect with the names and ★ of its Highlight Templates, read only), \"recent\" (the Open picker's Recent list, newest first: `index` (for workspace.open_recent), name, verb open/follow/copy, device, paths, glob, ago). Changes nothing.";
+pub const GET_STATE_DESC: &str = "What the log_nsh window has open: every Log Space (id, name, static or live, `row_order` (`received`, `time`, `file` or `auto`: whether the rows `read_rows` gives are in the order lines came, by time, file after file, or by time with rotated files in sequence), its files with paths, whether a tab has read it, `made_by` when an agent made it), the user's tabs in order and the one shown (or the page shown, such as Settings), the Agent Groups with their Agent Tabs (yours marked `mine` when you send `group`), each tab with `watch` (on Watch: it reads new lines while not shown; at most 3 tabs), the docks and panels, the status bar's note, the Devices (name, connection type, connected or not, `agents` whether agents may use it, the open `tabs` of a connected Browser, its `settings` (port, user, jump, default logs, ADB logcat buffers and app, Variable names only: never a secret), `forwards` with their state, an ADB Device's `apps` once read and `bug_report` progress, and `shell_tail`, the last lines of a connected, agent-allowed Device's Shell, read only) and the three permission switches. A Log Space with a Scope also has `scope` there (same shape as in `view`). `view`: the View of `target` (one of your Agent Tab ids, or \"user\" for the tab the user is looking at, the default): rows (the kept rows: lines its Scope dropped are not rows), rows passing its Filter, `scope` of its Log Space (`applied`: it drops lines; `off`: Show all lines is on; `columns` with each column's `show`, `show_containing`, `hide`, `hide_containing`; `dropped`: lines its files dropped; `held_outside`: lines a live Log Space still holds that the Scope does not keep), Search with Regex and Matches, Filter (each column's Show and Hide values) and Time Range, columns shown and hidden, the selected row, Focus Tabs with Focus Find and Find Filter, Follow and Pause (live); none while the user looks at a page. `include` adds: \"bookmarks\" (Bookmarks lists with their rows and who made each), \"highlight_rules\" (the Highlight Rules of `target` in force, with the Highlight Template it follows and whether it was edited away from it), \"settings\" (every setting and its value), \"log_formats\" (each Log Format and Auto-detect with the names and ★ of its Highlight Templates, read only), \"recent\" (the Open picker's Recent list, newest first: `index` (for workspace.open_recent), name, verb open/follow/copy, device, paths, glob, ago). Changes nothing.";
 
 /// What `include` may name.
 pub const INCLUDES: &[&str] = &["bookmarks", "highlight_rules", "settings", "log_formats", "recent"];
@@ -368,6 +368,33 @@ fn devices(w: Ws) -> Value {
                         .map(|s| s.tabs.iter().map(|t| json!({ "title": t.title, "url": t.url, "worker": t.kind.is_worker() })).collect())
                         .unwrap_or_default();
                     out["tabs"] = Value::Array(tabs);
+                }
+                // Device Settings' fields, but for secrets (no password, key or Server id; the Device
+                // Variables by name only: their values can hold one).
+                out["settings"] = json!({
+                    "port": d.port,
+                    "user": d.user,
+                    "sign_in": d.sign_in.label(),
+                    "asks": d.asks,
+                    "jump": d.jump,
+                    "default_logs": d.default_logs,
+                    "variables": d.variables.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>(),
+                });
+                if d.kind == log_core::device::Kind::Adb {
+                    out["settings"]["adb_serial"] = json!(d.adb_serial);
+                    out["settings"]["logcat_buffers"] = json!(crate::devices::adb_app::buffers_text(d));
+                    out["settings"]["logcat_app"] = json!(d.apps());
+                    // What the phone has installed, once the tab read it (not read until then).
+                    if let Some(Ok(apps)) = r.and_then(|r| r.adb.apps.as_ref()) {
+                        out["apps"] = json!(apps);
+                    }
+                }
+                if let Some(b) = r.and_then(|r| r.bug.as_ref()) {
+                    out["bug_report"] = json!({ "percent": b.pct, "downloading": b.pulling });
+                }
+                // The Shell's last lines, read only (typing into it is the user's); only for a Device agents may use.
+                if d.agents && r.is_some_and(|r| r.conn == crate::devices::Conn::On) {
+                    out["shell_tail"] = json!(crate::devices::shell_tail(&d.name, 40, 8 * 1024));
                 }
                 // Port Forward rules and what each is doing (read only: switching them is the user's).
                 if !d.forwards.is_empty() {
