@@ -20,8 +20,8 @@ pub(crate) mod delta;
 mod cols;
 mod tab_view;
 mod view_state;
+pub(crate) mod filter_run;
+pub(crate) mod focus_lines;
 mod actions;
 
 pub use tab_view::*;
-#[cfg(feature = "testing")]
-pub mod testing;

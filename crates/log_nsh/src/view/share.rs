@@ -166,7 +166,7 @@ pub(crate) fn snapshot(w: Ws) -> Result<Snap, String> {
         .collect();
     let mut scope_columns = columns.clone();
     scope_columns.push(ColumnInfo { key: "message".into(), header: "MESSAGE".into(), filterable: false, known: Default::default(), can_hide: false });
-    let (kept_scope_source, scope): (Vec<ColumnFilter>, Vec<ColumnFilter>) = crate::filter::scope::scope_of(w, at.0).columns.into_iter().partition(|c| c.condition.column == log_core::scope::SOURCE_COLUMN);
+    let (kept_scope_source, scope): (Vec<ColumnFilter>, Vec<ColumnFilter>) = crate::live::scope::scope_of(w, at.0).columns.into_iter().partition(|c| c.condition.column == log_core::scope::SOURCE_COLUMN);
     let listed = Cols::listed(&fields, merged);
     let view_columns = listed.iter().map(|c| ColumnInfo { key: c.key().to_string(), header: c.name(), filterable: false, known: Default::default(), can_hide: *c != ViewCol::Time }).collect();
     let hidden = listed
@@ -351,7 +351,7 @@ pub(crate) fn apply(w: Ws, snap: &Snap, plan: &Plan, agent: bool) -> Applied {
     let id = snap.at.0;
     let kept = &snap.kept_scope_source;
     let scope_step = scope_new.and_then(|cols| {
-        crate::filter::scope::change_quiet(w, id, |s| {
+        crate::live::scope::change_quiet(w, id, |s| {
             s.columns = cols.into_iter().chain(kept.iter().cloned()).collect();
             s.off = false;
         })
@@ -390,8 +390,8 @@ pub(crate) fn apply(w: Ws, snap: &Snap, plan: &Plan, agent: bool) -> Applied {
     let looks_step = looks_changed.then(|| crate::view::Undo::Applied { at: snap.at, before: Box::new(before) }.into());
     match (scope_step, looks_step) {
         // Paste never saves a Saved Scope itself: the toast offers it.
-        (Some((b, _)), None) => w.did_and(text, crate::filter::Undo::Scope { id, before: b }, save_scope_action()),
-        (Some((b, _)), Some(l)) => w.did_and(text, Undo::Group(vec![crate::filter::Undo::Scope { id, before: b }.into(), l]), save_scope_action()),
+        (Some((b, _)), None) => w.did_and(text, crate::live::Undo::Scope { id, before: b }, save_scope_action()),
+        (Some((b, _)), Some(l)) => w.did_and(text, Undo::Group(vec![crate::live::Undo::Scope { id, before: b }.into(), l]), save_scope_action()),
         (None, Some(l)) => w.did(text, l),
         (None, None) => {}
     }

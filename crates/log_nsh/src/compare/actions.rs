@@ -167,7 +167,7 @@ pub fn filter_of(w: Ws, id: u64) -> (FilterState, String, String) {
 fn input(w: Ws, side: &CompareSide, space: Arc<Space>) -> Input {
     let (filter, from, to) = filter_of(w, side.space);
     let (kind, name) = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == side.space).map(|e| (e.kind, e.name.clone()))).unwrap_or((SpaceKind::Static, String::new()));
-    let scope = crate::filter::scope::scope_of(w, side.space);
+    let scope = crate::live::scope::scope_of(w, side.space);
     Input { space, kind, name, filter, from, to, scope, keyword: side.keyword.clone(), run: side.run, id: side.space }
 }
 

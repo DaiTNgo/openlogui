@@ -130,12 +130,14 @@ pub fn App() -> impl IntoElement {
     // Agent Tab's View starts its own (`ws::View::new`).
     search::install(w);
     w.fh.start(w);
+    view::agent_groups::install_window_rules(w);
+    view::filter_run::start_view(w.user_view(), w);
     live::install(w);
     // Tests of the MCP tools reach the window through a bridge of their own.
     #[cfg(feature = "testing")]
     mcp::rows::testing::install(w);
     #[cfg(feature = "testing")]
-    view::testing::install(w);
+    mcp::view_testing::install(w);
     // Each column as wide as the user set it, else as its longest value, in
     // both views. What the lines give is shown once a frame at most.
     effect(move || view::grid::refresh_widths(w));

@@ -19,8 +19,11 @@ pub(crate) mod actions;
 mod state;
 mod open;
 mod show;
+pub(crate) mod highlights;
 #[cfg(test)]
 pub(crate) mod test_support;
+#[cfg(test)]
+mod paint_probe;
 
 pub use state::*;
 pub use open::*;

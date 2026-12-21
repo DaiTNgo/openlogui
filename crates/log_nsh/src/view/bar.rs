@@ -461,7 +461,7 @@ fn scope_chip(w: Ws) -> View {
         let _ = w.file.get();
         let _ = w.spaces.get();
         let Some((id, _)) = w.view_key() else { return view() };
-        let Some(chip) = crate::filter::scope::chip(w, id) else { return view() };
+        let Some(chip) = crate::live::scope::chip(w, id) else { return view() };
         let off = chip.text == "Scope off";
         let main = pressable()
             .h(px(size::BTN_SM))
@@ -490,7 +490,7 @@ fn scope_chip(w: Ws) -> View {
                     .label(format!("Drop the {} lines held outside the Scope", crate::kit::grouped(n)))
                     .test_id("scope-chip-drop")
                     .on_press(move || {
-                        crate::filter::scope::drop_outside(w, id);
+                        crate::live::scope::drop_outside(w, id);
                     })
                     .child(ui("Drop them now").text_xs().text_color(theme().primary)),
             );

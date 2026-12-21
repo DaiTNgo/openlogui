@@ -240,7 +240,7 @@ fn shown_panel(w: Ws) -> Option<Panel> {
 /// are not kept (the SOURCE condition of its Scope, openspec `main-view-scope`).
 pub fn is_hidden(w: Ws, name: &str) -> bool {
     let Some((id, _)) = w.view_key_tracked() else { return false };
-    crate::filter::scope::scope_tracked(w, id).value_state(log_core::scope::SOURCE_COLUMN, name) == ValueState::Hide
+    crate::live::scope::scope_tracked(w, id).value_state(log_core::scope::SOURCE_COLUMN, name) == ValueState::Hide
 }
 
 /// Ticks (`shown`) or unticks the source `name` in the Log Space shown: its
@@ -250,7 +250,7 @@ pub fn set_shown(w: Ws, name: &str, shown: bool) {
     let Some((id, _)) = w.view_key() else { return };
     let n = name.to_string();
     let said = if shown { format!("Keeping {name} again") } else { format!("Not kept from now: source “{name}”") };
-    crate::filter::scope::change(w, id, move |s| s.set_value(log_core::scope::SOURCE_COLUMN, &n, if shown { ValueState::Off } else { ValueState::Hide }), move |_| said);
+    crate::live::scope::change(w, id, move |s| s.set_value(log_core::scope::SOURCE_COLUMN, &n, if shown { ValueState::Off } else { ValueState::Hide }), move |_| said);
 }
 
 /// The Sources button's count: "2 of 3" while a source is unticked, else None.

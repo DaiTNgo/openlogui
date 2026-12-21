@@ -19,10 +19,10 @@
 //! stops between blocks of rows (ADR-0014).
 //!
 //! Focus Find (`focus_pane`) does the same work over the lines a Focus Tab
-//! lists, and shares it from here: the [`Scanner`] (pause, scan off the UI
-//! thread, a newer one stops the older, [`next_scan_step`]'s rules for wrong
-//! text), [`wrap_step`] for ↑↓, [`position_text`] for the count, and the
-//! keys of both fields ([`install`]).
+//! lists, and shares it (it lives in `focus/scan.rs`, the lower of the two): the `Scanner` (pause, scan off the UI
+//! thread, a newer one stops the older, `next_scan_step`'s rules for wrong
+//! text), `wrap_step` for ↑↓, `position_text` for the count; the
+//! keys of both fields are [`install`]'s.
 
 pub(crate) mod cmds;
 pub(crate) mod history;

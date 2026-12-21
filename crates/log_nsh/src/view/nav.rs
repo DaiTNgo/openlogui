@@ -84,11 +84,6 @@ pub fn break_stop<T>(breaks: &BTreeMap<usize, T>, from: Option<usize>, forward: 
     }
 }
 
-/// Whether the tab shows a Live Log Space (merged: its Breaks are drawn).
-pub fn shows_live(w: Ws) -> bool {
-    crate::live::shown(w).is_some_and(|(_, part, _)| part.is_none())
-}
-
 /// Next (or Previous) Break of the Live Log Space of the View of `cx`
 /// (shown or not). The line under it is selected; its row holds the Break,
 /// so the Break shows above it.

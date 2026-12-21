@@ -95,7 +95,7 @@ pub(super) fn focus_value_label(column: &str, value: &str, focused: bool) -> Str
 
 /// The label of the Selection Menu's focus item for message text `text`.
 fn focus_text_label(text: &str, focused: bool) -> String {
-    format!("{} lines containing “{}”", if focused { "Stop focusing on" } else { "Focus on" }, crate::filter::scope::short(text))
+    format!("{} lines containing “{}”", if focused { "Stop focusing on" } else { "Focus on" }, crate::live::scope::short(text))
 }
 
 /// The text of the Filter's Message card that `text` is (any case) and the
@@ -359,7 +359,7 @@ impl Ws {
             .map(|a| match a {
                 None => MenuItem::separator(),
                 Some(a) => MenuItem::new(match (a, &m.hide) {
-                    (TextAct::HideLines, Some(text)) => format!("Hide lines containing “{}”", crate::filter::scope::short(text)),
+                    (TextAct::HideLines, Some(text)) => format!("Hide lines containing “{}”", crate::live::scope::short(text)),
                     (TextAct::FocusLines, Some(text)) => focus_text_label(text, focused),
                     _ => a.label(Platform::current()),
                 }).on_select({ let hide = m.hide.clone(); move || match a {
@@ -374,7 +374,7 @@ impl Ws {
                     }
                     TextAct::HideLines => {
                         if let (Some(text), Some((id, _))) = (hide.as_ref(), self.view_key()) {
-                            crate::filter::scope::hide_text(self, id, text);
+                            crate::live::scope::hide_text(self, id, text);
                         }
                     }
                     TextAct::FocusLines => {
@@ -392,7 +392,7 @@ impl Ws {
     /// opens on the Focus Tab; `focused`, the text is there already and
     /// comes out instead ("Stop focusing on …").
     pub fn focus_on_text(self, text: &str, focused: bool) {
-        let short = crate::filter::scope::short(text);
+        let short = crate::live::scope::short(text);
         if focused {
             let mut gone = false;
             self.fh.edit(|f| gone = stop_focusing_message_text(f, text));

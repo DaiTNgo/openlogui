@@ -81,3 +81,23 @@ impl Compiled {
         self.colors.get(i).or(self.colors.first()).copied().unwrap_or(crate::zed_theme::LOG_NSH_LIGHT.FIND)
     }
 }
+
+/// The Matches in use: the Search that found them (it also paints), the
+/// matching rows ascending (the ruler counts them by stretch with `RowSet::partition_point`).
+#[derive(Clone, Default)]
+pub struct Matches {
+    pub space: u64,
+    pub compiled: Option<std::sync::Arc<Compiled>>,
+    pub rows: std::sync::Arc<crate::row_set::RowSet>,
+}
+
+impl PartialEq for Matches {
+    fn eq(&self, o: &Self) -> bool {
+        let same_c = match (&self.compiled, &o.compiled) {
+            (Some(a), Some(b)) => std::sync::Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        self.space == o.space && same_c && std::sync::Arc::ptr_eq(&self.rows, &o.rows)
+    }
+}

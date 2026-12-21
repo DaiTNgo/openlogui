@@ -81,7 +81,7 @@ pub fn put_library_back(u: LibUndo) {
 /// The format key Saved Scopes of Log Space `id` hang under (None: it is not read).
 pub fn format_key(w: Ws, id: u64) -> Option<FormatKey> {
     let sp = w.loaded_space_untracked(id)?;
-    Some(crate::highlight::panel::key_of_space(&sp.space))
+    Some(crate::spaces::highlights::key_of_space(&sp.space))
 }
 
 /// The Saved Scopes of the Log Space `id`'s format: (id, name, ★, matches the Scope now).
@@ -96,7 +96,7 @@ pub fn saved_list(w: Ws, id: u64) -> Vec<(ScopeId, String, bool, bool)> {
 }
 
 fn done(w: Ws, text: String, u: LibUndo) {
-    w.did(text, crate::filter::Undo::SavedScopes(u));
+    w.did(text, crate::live::Undo::SavedScopes(u));
 }
 
 /// "Save current Scope…": the conditions of Log Space `id` (sources aside) saved as `name`.
@@ -203,7 +203,7 @@ pub fn short(text: &str) -> String {
 /// `false`: nothing changed (or there is no such Log Space).
 pub fn change(w: Ws, id: u64, f: impl FnOnce(&mut Scope), said: impl FnOnce(u64) -> String) -> bool {
     let Some((before, outside)) = change_quiet(w, id, f) else { return false };
-    w.did(said(outside), crate::filter::Undo::Scope { id, before });
+    w.did(said(outside), crate::live::Undo::Scope { id, before });
     true
 }
 

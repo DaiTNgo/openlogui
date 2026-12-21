@@ -15,6 +15,10 @@ pub enum Undo {
     /// Clear on a Terminal Log Space `id`: its lines and Breaks, to put back
     /// (what a command that still runs wrote since stays below them).
     Cleared { id: u64, kept: Vec<crate::live::held::ClearedText> },
+    /// A change to the Scope of Log Space `id`: its conditions as they were.
+    Scope { id: u64, before: log_core::scope::Scope },
+    /// A change to the library of Saved Scopes (save, overwrite, rename, delete, ★).
+    SavedScopes(crate::live::scope::LibUndo),
 }
 
 impl Undo {
@@ -23,6 +27,8 @@ impl Undo {
         match self {
             Undo::Clock { id, offsets, raw } => crate::live::sources::put_clock_back(w, id, offsets, raw),
             Undo::Cleared { id, kept } => crate::live::put_cleared_back(w, id, kept),
+            Undo::Scope { id, before } => crate::live::scope::put_scope_back(w, id, before),
+            Undo::SavedScopes(u) => crate::live::scope::put_library_back(u),
         }
     }
 }

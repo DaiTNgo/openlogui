@@ -14,7 +14,7 @@ use super::tab_view::{both_ways, copy, one_way};
 use crate::filter::compute::{ColInfo, Latest, Paints, Passing};
 use crate::focus::tabs::Listed;
 use log_core::focus_tab::FTab;
-use crate::search::{Bad, Matches};
+use log_core::search::{Bad, Matches};
 use log_core::filter::FilterState;
 use nsh_core::element::reactive::create_root;
 use std::cell::RefCell;

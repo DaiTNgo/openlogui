@@ -6,7 +6,7 @@
 //! file's Source File's Log Format only; none of them asks with a card
 //! (`space-ask`). Its own test binary: `LOG_NSH_CONFIG_DIR` is the process's.
 
-use log_nsh::view::testing as vt;
+use log_nsh::mcp::view_testing as vt;
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};

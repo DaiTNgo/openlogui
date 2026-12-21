@@ -16,6 +16,10 @@ pub enum Undo {
     /// A Highlight Template deleted in Settings ▸ Log Formats, and the Log
     /// Spaces that followed it (they kept its rules as their own lists).
     TemplateDeleted { deleted: Box<log_core::hl_template_store::DeletedTemplate>, followers: Vec<u64> },
+    /// The Highlight state (`SpaceHighlights`) of View `view` as it was before a change to it (the
+    /// panel's, or a `highlight.*` call of an agent). The user's View: the one of its Log Space
+    /// `space` (it may show another tab by now).
+    ViewHighlights { view: ViewId, space: u64, before: Box<log_core::hl_template::SpaceHighlights> },
 }
 
 impl Undo {
@@ -23,7 +27,8 @@ impl Undo {
     pub fn put_back(self, w: Ws) {
         match self {
             Undo::TemplateHighlights { view, space, before, template } => crate::highlight::panel::put_template_back(w, view, space, *before, template),
-            Undo::TemplateDeleted { deleted, followers } => crate::highlight::panel::put_deleted_template_back(w, *deleted, followers),
+            Undo::ViewHighlights { view, space, before } => w.put_highlights_back(view, space, *before),
+            Undo::TemplateDeleted { deleted, followers } => w.put_deleted_template_back(*deleted, followers),
         }
     }
 }

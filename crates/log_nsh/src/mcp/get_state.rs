@@ -116,7 +116,7 @@ fn scope_json(scope: &Scope, dropped: u64, held_outside: u64) -> Value {
 /// [`scope_json`] of Log Space `id`, with the counts its files keep (0 while it is not live).
 fn scope_of_space(w: Ws, id: u64) -> Value {
     let (held_outside, dropped) = crate::live::scope_counts(id).map(|(o, d, _)| (o, d)).unwrap_or((0, 0));
-    scope_json(&crate::filter::scope::scope_of(w, id), dropped, held_outside)
+    scope_json(&crate::live::scope::scope_of(w, id), dropped, held_outside)
 }
 
 /// `get_state`, on the UI thread (untracked): changes nothing.
@@ -458,7 +458,7 @@ fn settings(w: Ws) -> Value {
                         PrefKind::Choice { .. } | PrefKind::Theme | PrefKind::Text { .. } | PrefKind::Folder { .. } | PrefKind::Path { .. } | PrefKind::Command { .. } => json!(p.choice(d.key)),
                     };
                     let mut o = json!({ "key": d.key, "label": d.label, "page": format!("{:?}", d.page).to_ascii_lowercase(), "value": value });
-                    if crate::mcp::gate::blocked_pref(d.key) {
+                    if log_core::prefs::agent_blocked_pref(d.key) {
                         o["user_only"] = Value::Bool(true);
                     }
                     if let PrefKind::Choice { opts, .. } = d.kind {

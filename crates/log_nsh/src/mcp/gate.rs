@@ -9,12 +9,12 @@
 //! `list_commands`).
 //!
 //! Agents never grant themselves more: the keys of the Agents page
-//! ([`blocked_pref`]) and the Device's `agents` box
+//! ([`prefs::agent_blocked_pref`]) and the Device's `agents` box
 //! ([`BLOCKED_DEVICE_FIELDS`], [`device_change_allowed`]) are refused when
 //! a Command that changes settings or edits a Device runs over MCP.
 
 use log_core::device::Device;
-use log_core::prefs::{self, Prefs, SetPage};
+use log_core::prefs::{self, Prefs, USER_ONLY};
 use crate::ws::Ws;
 
 pub use crate::command::Level;
@@ -24,9 +24,6 @@ pub const CONTROL_OFF: &str = "running commands is off: turn on \"Allow control\
 
 /// Why a call on a Device is refused while Allow devices is off.
 pub const DEVICES_OFF: &str = "using Devices is off: turn on \"Allow devices\" in Settings > Agents (it needs \"Allow control\")";
-
-/// Why an agent cannot change a switch of the Agents page or a Device's box.
-pub const USER_ONLY: &str = "only the user can change this, in the app";
 
 /// The fields of a Device agents never change (the "Agents may use this Device" box).
 pub const BLOCKED_DEVICE_FIELDS: &[&str] = &["agents"];
@@ -97,27 +94,6 @@ pub fn gate(w: Ws, level: Level, device: Option<&str>) -> Result<(), String> {
         }
     }
     Ok(())
-}
-
-/// The settings agents never change: every key of Settings › Agents (MCP
-/// Server, Allow control, Allow devices, Port).
-pub fn blocked_pref(key: &str) -> bool {
-    prefs::def_of(key).is_some_and(blocked)
-}
-
-/// The Agents page, and a program the app runs (the ADB program, the Editor).
-fn blocked(d: &prefs::Def) -> bool {
-    d.page == SetPage::Agents || matches!(d.kind, prefs::Kind::Path { .. } | prefs::Kind::Command { .. })
-}
-
-/// The keys [`blocked_pref`] refuses, in the page's order.
-pub fn blocked_prefs() -> Vec<&'static str> {
-    prefs::DEFS.iter().filter(|d| blocked(d)).map(|d| d.key).collect()
-}
-
-/// A setting change asked over MCP: refused for the Agents page's keys.
-pub fn pref_change_allowed(key: &str) -> Result<(), String> {
-    if blocked_pref(key) { Err(format!("\"{key}\": {USER_ONLY}")) } else { Ok(()) }
 }
 
 /// A Device edit asked over MCP (`old` as saved, `new` as asked): refused
@@ -215,12 +191,6 @@ mod tests {
     #[test]
     fn agents_never_change_their_own_switches_or_a_devices_box() {
         // The ADB program and the Editor are programs the app runs: the user's too.
-        assert_eq!(blocked_prefs(), [prefs::EDITOR, prefs::ADB_PROGRAM, prefs::MCP_SERVER, prefs::MCP_CONTROL, prefs::MCP_DEVICES, prefs::MCP_PORT]);
-        for k in blocked_prefs() {
-            let err = pref_change_allowed(k).unwrap_err();
-            assert!(err.contains("only the user"), "{err}");
-        }
-        assert_eq!(pref_change_allowed("syntaxColor"), Ok(()));
         assert!(BLOCKED_DEVICE_FIELDS.contains(&"agents"));
         let (off, on) = (dev("prod-2", false), dev("prod-2", true));
         assert!(device_change_allowed(Some(&off), &on).is_err());

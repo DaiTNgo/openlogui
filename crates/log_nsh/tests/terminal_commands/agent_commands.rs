@@ -9,7 +9,7 @@
 //! are per process).
 
 use log_core::device::{self, FakeRemote};
-use log_nsh::view::testing::{self as vt, Seen, SpaceSeen};
+use log_nsh::mcp::view_testing::{self as vt, Seen, SpaceSeen};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};
