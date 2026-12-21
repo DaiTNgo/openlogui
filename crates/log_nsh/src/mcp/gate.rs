@@ -10,106 +10,40 @@
 //!
 //! Agents never grant themselves more: the keys of the Agents page
 //! ([`prefs::agent_blocked_pref`]) and the Device's `agents` box
-//! ([`BLOCKED_DEVICE_FIELDS`], [`device_change_allowed`]) are refused when
-//! a Command that changes settings or edits a Device runs over MCP.
+//! ([`log_core::agent_gate::BLOCKED_DEVICE_FIELDS`], [`log_core::agent_gate::device_change_allowed`]) are refused when
+//! a Command that changes settings or edits a Device runs over MCP. The pure checks are
+//! `log_core::agent_gate`; the Level::Devices gate on the window is `devices::cmds::agent_gate`.
 
 use log_core::device::Device;
-use log_core::prefs::{self, Prefs, USER_ONLY};
+use log_core::prefs::{self, Prefs};
 use crate::ws::Ws;
 
 pub use crate::command::Level;
 
-/// Why a call that changes something is refused while Allow control is off.
-pub const CONTROL_OFF: &str = "running commands is off: turn on \"Allow control\" in Settings > Agents > MCP Server";
-
-/// Why a call on a Device is refused while Allow devices is off.
-pub const DEVICES_OFF: &str = "using Devices is off: turn on \"Allow devices\" in Settings > Agents (it needs \"Allow control\")";
-
-/// The fields of a Device agents never change (the "Agents may use this Device" box).
-pub const BLOCKED_DEVICE_FIELDS: &[&str] = &["agents"];
-
-/// Why a call on the Device `name` is refused: its box is not ticked.
-pub fn not_marked(name: &str) -> String {
-    format!("Device \"{name}\" is not allowed for agents: the user can tick \"Agents may use this Device\" in its Settings")
-}
+use log_core::agent_gate::{check_control, check_devices};
+#[cfg(test)]
+use log_core::agent_gate::{BLOCKED_DEVICE_FIELDS, command_refusal, device_change_allowed, runs_command};
 
 /// Whether a call at `level` may run, `device` being the Device it acts on
 /// (its name) and `devices` the saved ones. `Err` says which switch or box
 /// is off. Pure: the same check [`gate`] makes, for tests and callers that
 /// hold the settings already.
 pub fn check(p: &Prefs, level: Level, device: Option<&str>, devices: &[Device]) -> Result<(), String> {
-    if level == Level::Read {
-        return Ok(());
+    match level {
+        Level::Read => Ok(()),
+        Level::Control => check_control(p),
+        Level::Devices => check_devices(p, device, devices),
     }
-    if !p.switch(prefs::MCP_CONTROL) {
-        return Err(CONTROL_OFF.to_string());
-    }
-    if level == Level::Control {
-        return Ok(());
-    }
-    if !p.switch(prefs::MCP_DEVICES) {
-        return Err(DEVICES_OFF.to_string());
-    }
-    let Some(name) = device else { return Ok(()) };
-    match devices.iter().find(|d| d.name == name) {
-        None => Err(format!("there is no Device \"{name}\"")),
-        Some(d) if !d.agents => Err(not_marked(name)),
-        Some(_) => Ok(()),
-    }
-}
-
-/// Whether connecting `name` runs a Proxy command on this computer: its own Route is one, or
-/// the Route of a Jump Server in its chain (ADR-0045).
-pub fn runs_command(devices: &[Device], name: &str) -> bool {
-    let mut cur = Some(name);
-    for _ in 0..=devices.len() {
-        let Some(d) = cur.and_then(|n| devices.iter().find(|d| d.name == n)) else { return false };
-        if d.command.is_some() {
-            return true;
-        }
-        cur = d.jump.as_deref().filter(|j| !j.is_empty());
-    }
-    false
-}
-
-/// Why an agent may not connect, reconnect or Test `name`: its route chain runs a command the
-/// user wrote on this computer, and only the user starts that. `Ok` for a Device that is
-/// `connected` (reading what the user connected, running nothing new) or that runs none.
-pub fn command_refusal(devices: &[Device], name: &str, connected: bool) -> Result<(), String> {
-    if !connected && runs_command(devices, name) {
-        return Err(format!("Device \"{name}\" runs a command on this computer to connect (its Route is a Proxy command, or goes through one): only the user connects it, in the app"));
-    }
-    Ok(())
 }
 
 /// [`check`] on the window's settings and Devices now (on the UI thread), and the Proxy command
 /// rule. Called before every MCP call that changes something.
 pub fn gate(w: Ws, level: Level, device: Option<&str>) -> Result<(), String> {
-    let p = w.set.prefs.get_untracked();
-    w.dev.list.with_untracked(|l| check(&p, level, device, l))?;
     if level == Level::Devices {
-        if let Some(name) = device {
-            let connected = w.dev.rt_of(name).conn == crate::devices::Conn::On;
-            w.dev.list.with_untracked(|l| command_refusal(l, name, connected))?;
-        }
+        return crate::devices::cmds::agent_gate(w, device);
     }
-    Ok(())
-}
-
-/// A Device edit asked over MCP (`old` as saved, `new` as asked): refused
-/// when it would change the "Agents may use this Device" box, or make a new
-/// Device (`old` None) with it ticked.
-pub fn device_change_allowed(old: Option<&Device>, new: &Device) -> Result<(), String> {
-    if new.agents != old.is_some_and(|o| o.agents) {
-        return Err(format!("\"Agents may use this Device\" of \"{}\": {USER_ONLY}", new.name));
-    }
-    // A Proxy command is a command run on this computer: only the user sets or changes the Route
-    // that holds one or a proxy (ADR-0045).
-    let (old_command, old_proxy) = old.map_or((None, None), |o| (o.command.as_ref(), o.proxy.as_ref()));
-    if new.command.as_ref() != old_command || new.proxy.as_ref() != old_proxy {
-        return Err(format!("Route of \"{}\": {USER_ONLY}", new.name));
-    }
-    Ok(())
+    let p = w.set.prefs.get_untracked();
+    w.dev.list.with_untracked(|l| check(&p, level, device, l))
 }
 
 #[cfg(test)]

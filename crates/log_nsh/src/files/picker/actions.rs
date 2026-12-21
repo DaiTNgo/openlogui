@@ -72,29 +72,3 @@ pub fn pk_targets(w: Ws) -> Vec<PathBuf> {
     }
     picker::list(&dir, &pat).map(|v| v.into_iter().filter(|e| !e.is_dir).map(|e| e.path).collect()).unwrap_or_default()
 }
-
-pub fn pk_go(w: Ws) {
-    // A Device typed: Follow (or Copy whole).
-    if !w.pk.q.get().trim().is_empty() && !pk_local(w) {
-        crate::live::picker::go(w);
-        return;
-    }
-    crate::files::picker::go_local(w);
-}
-
-/// "Browse this Mac…": the system's open dialog. The files picked follow the
-/// picker's Open / Follow switch as it was when pressed: Follow follows them
-/// (into the Live Log Space picked, or a new one), Open opens them as they are.
-pub fn browse_mac(w: Ws) {
-    let Ws { root, .. } = w;
-    let follow = w.pk.opt.follow_local.get_untracked();
-    let into = crate::files::picker::follow_dest(w).filter(|_| follow);
-    let close_picker = move || close_picker(w);
-    close_picker();
-    root.run(|| spawn(async move {
-        let dialog = nsh_core::file_dialog::OpenDialog::files().multiple(true).title(if follow { "Follow log files" } else { "Open log files" }).button_label(if follow { "Follow" } else { "Open" });
-        if let Ok(Some(paths)) = nsh_core::element::pick_paths(dialog).await {
-            crate::files::picker::browsed(w, paths, follow, into);
-        }
-    }));
-}

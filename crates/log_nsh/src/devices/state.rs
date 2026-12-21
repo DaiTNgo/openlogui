@@ -343,6 +343,17 @@ pub struct Devs {
     pub just_added: Signal<Option<String>>,
     /// The Device whose Files list was the last thing pressed: its keys act.
     pub list_on: Signal<Option<String>>,
+    /// The Devices a Commands tab connected to run a command and still holds (`commands` writes it
+    /// through [`hold_for_commands`](super::hold_for_commands)): a Reload that ends does not let them go.
+    pub(in crate::devices) commands_hold: Signal<Vec<String>>,
+    /// What a Device screen asked of the Log Spaces and of following, not yet read (see `asks`).
+    /// The Devices a Live Log Space uses now, and those of them whose Browser Console it reads
+    /// (`live` writes it through [`set_live_use`](super::set_live_use)): a connection nothing
+    /// else holds is not ended while one of these.
+    pub(in crate::devices) live_use: Signal<(Vec<String>, Vec<String>)>,
+    /// The Live Log Spaces, by id and name (what Follow can add to), written by `live` too.
+    pub(in crate::devices) live_spaces: Signal<Vec<(u64, String)>>,
+    pub(in crate::devices) asks: Signal<Vec<super::Ask>>,
 }
 
 impl Devs {
@@ -362,6 +373,10 @@ impl Devs {
             form_error: signal(None),
             just_added: signal(None),
             list_on: signal(None),
+            commands_hold: signal(Vec::new()),
+            live_use: signal((Vec::new(), Vec::new())),
+            live_spaces: signal(Vec::new()),
+            asks: signal(Vec::new()),
         }
     }
 

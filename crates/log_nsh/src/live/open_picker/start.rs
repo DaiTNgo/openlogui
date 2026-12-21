@@ -75,7 +75,7 @@ pub(crate) fn start_list(w: Ws) -> View {
                 crate::live::terminal::make(w);
             }))
             .child(row(Lucide::Globe, theme().hint(), "Follow a browser…".into(), "the console of a web app in Chrome or Edge".into(), String::new()).test_id("pk-follow-browser").on_press(move || crate::live::follow_browser::open_dialog(w)))
-            .child(row(Lucide::Monitor, theme().hint(), crate::kit::os_words::browse_label_here(), "the system's open dialog".into(), String::new()).test_id("pk-browse").on_press(move || crate::files::picker::actions::browse_mac(w)))
+            .child(row(Lucide::Monitor, theme().hint(), crate::kit::os_words::browse_label_here(), "the system's open dialog".into(), String::new()).test_id("pk-browse").on_press(move || browse_mac(w)))
     };
     let rec = recent.get();
     if !rec.is_empty() {

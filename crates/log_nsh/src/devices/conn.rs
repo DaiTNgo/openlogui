@@ -362,7 +362,20 @@ pub fn tab_closed(w: Ws, name: &str) {
 /// Whether a Live Log Space uses the Device: one reading it, or an open
 /// tab of one that reads nothing now (a Warm or Dormant Tab, rule 44).
 pub(super) fn followed(w: Ws, name: &str) -> bool {
-    crate::live::uses_device(w, name)
+    w.dev.live_use.with_untracked(|(devices, _)| devices.iter().any(|d| d == name))
+}
+
+/// What the Live Log Spaces use now, told by `live` whenever it changes: the Devices they read
+/// or keep a tab of (`devices`), those of them read through a Browser Console (`browsers`), and
+/// the Live Log Spaces themselves (`spaces`, by id and name).
+pub fn set_live_use(w: Ws, devices: Vec<String>, browsers: Vec<String>, spaces: Vec<(u64, String)>) {
+    w.dev.live_use.set((devices, browsers));
+    w.dev.live_spaces.set(spaces);
+}
+
+/// The Live Log Spaces, by id and name, as `live` last told ([`set_live_use`]).
+pub fn live_spaces(w: Ws) -> Vec<(u64, String)> {
+    w.dev.live_spaces.get()
 }
 
 /// Ends the connection to the Device unless something still uses it: its
@@ -382,6 +395,17 @@ pub fn release(w: Ws, name: &str) {
         return;
     }
     let _ = blocking(move || device::remote().disconnect(&d));
+}
+
+/// A Commands tab holds (`on`) or lets go of the connection to `name` it made to run a command
+/// (`commands` says; a Reload that ends does not let a Device go while one holds it).
+pub fn hold_for_commands(w: Ws, name: &str, on: bool) {
+    w.dev.commands_hold.update(|v| {
+        v.retain(|d| d != name);
+        if on {
+            v.push(name.to_string());
+        }
+    });
 }
 
 /// A Commands tab that connected `name` to run a command closed: the

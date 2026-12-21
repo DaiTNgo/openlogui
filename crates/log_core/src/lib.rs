@@ -3,6 +3,7 @@
 #![warn(unreachable_pub)]
 
 pub mod adb;
+pub mod agent_gate;
 pub mod archive;
 pub mod archive_cache;
 pub mod browser_console;

@@ -136,7 +136,7 @@ pub fn stop(w: Ws, id: u64) {
     left.sort();
     left.dedup();
     for d in left {
-        crate::devices::release(w, &d);
+        crate::live::release_device(w, &d);
     }
 }
 
@@ -161,7 +161,7 @@ pub fn let_go(w: Ws, id: u64) {
     left.sort();
     left.dedup();
     for d in left {
-        crate::devices::release(w, &d);
+        crate::live::release_device(w, &d);
     }
 }
 
@@ -314,6 +314,46 @@ pub fn uses_device(w: Ws, name: &str) -> bool {
     }
     let tabbed: Vec<u64> = w.tabs.with_untracked(|v| v.iter().filter(|t| t.is_user()).map(|t| t.space).collect());
     tabbed.into_iter().any(|id| sources_devices(w, id).iter().any(|d| d == name))
+}
+
+/// Tells `devices` what the Live Log Spaces use now: the Devices read or kept by a tab of the
+/// user's ([`uses_device`]), those read through a Browser Console ([`uses_browser`]), and the Live
+/// Log Spaces. Read in an Effect (see [`install_use`]), and told again before `live` ends a
+/// connection.
+fn tell_devices(w: Ws) {
+    let mut devices: Vec<String> = w.live.info.with(|m| m.values().flat_map(|i| i.files.iter().map(|f| f.device.clone())).collect());
+    let mut browsers: Vec<String> = w.live.info.with(|m| m.values().flat_map(|i| i.files.iter().filter(|f| f.what.is_browser()).map(|f| f.device.clone())).collect());
+    let tabbed: Vec<u64> = w.tabs.with(|v| v.iter().filter(|t| t.is_user()).map(|t| t.space).collect());
+    for id in tabbed {
+        devices.extend(sources_devices(w, id));
+    }
+    devices.sort();
+    devices.dedup();
+    browsers.sort();
+    browsers.dedup();
+    crate::devices::set_live_use(w, devices, browsers, super::spaces(w));
+}
+
+/// Keeps what `devices` knows of the Live Log Spaces' use current ([`tell_devices`]).
+pub(super) fn install_use(w: Ws) {
+    effect(move || {
+        // The sources of a Log Space are read untracked: a change of them runs this again.
+        w.spaces.with(|_| ());
+        tell_devices(w);
+    });
+}
+
+/// [`crate::devices::release`] after telling it what the Live Log Spaces use now (the Effect may
+/// not have run since they changed).
+pub fn release_device(w: Ws, name: &str) {
+    tell_devices(w);
+    crate::devices::release(w, name);
+}
+
+/// [`crate::devices::release_quiet`], told likewise.
+pub fn release_device_quiet(w: Ws, name: &str) {
+    tell_devices(w);
+    crate::devices::release_quiet(w, name);
 }
 
 /// Whether a Live Log Space reads a Browser Console of the Device `name` now:

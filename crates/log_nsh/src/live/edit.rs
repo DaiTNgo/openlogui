@@ -326,7 +326,7 @@ fn cancel(w: Ws) {
     if !tried.is_empty() {
         let rt = w.dev.rt_of(&tried);
         if rt.conn == Conn::Connecting && (rt.ask.is_some() || rt.host_key.is_some()) {
-            crate::devices::release_quiet(w, &tried);
+            crate::live::release_device_quiet(w, &tried);
         }
         e.tried.set(String::new());
     }
@@ -571,7 +571,7 @@ pub fn apply_file(w: Ws, id: u64, from_device: &str, from_path: &str, device: &s
             }
         }
     });
-    crate::files::picker::keep_recent(w, Recent { name: device.to_string(), paths: vec![path.into()], device: Some(device.to_string()), verb: Verb::Follow, glob: None, at: crate::files::paths::now() });
+    crate::live::open_picker::keep_recent(w, Recent { name: device.to_string(), paths: vec![path.into()], device: Some(device.to_string()), verb: Verb::Follow, glob: None, at: crate::files::paths::now() });
     super::tick_space(w, id, true);
     // The title names the file shown: its new name, as Rename… does.
     if w.file.with_untracked(|f| f.as_ref().is_some_and(|f| f.id == id)) {
@@ -581,7 +581,7 @@ pub fn apply_file(w: Ws, id: u64, from_device: &str, from_path: &str, device: &s
     }
     if device != from_device {
         // The connection to a Device nothing reads any more ends.
-        crate::devices::release(w, from_device);
+        crate::live::release_device(w, from_device);
     }
     let since = since_of(start.as_deref());
     match was {
@@ -656,7 +656,7 @@ pub fn apply_glob(w: Ws, id: u64, old: &GlobSpec, new: &GlobSpec, plan: GlobPlan
         super::picker::watch_glob(w, id, new.device.clone(), new.pat());
     }
     let paths: Vec<std::path::PathBuf> = brought.into_iter().map(Into::into).collect();
-    crate::files::picker::keep_recent(w, Recent { name: new.device.clone(), paths, device: Some(new.device.clone()), verb: Verb::Follow, glob: Some(new.pat()), at: crate::files::paths::now() });
+    crate::live::open_picker::keep_recent(w, Recent { name: new.device.clone(), paths, device: Some(new.device.clone()), verb: Verb::Follow, glob: Some(new.pat()), at: crate::files::paths::now() });
     super::tick_space(w, id, true);
     // A file taken out was shown alone, or the files after it moved up: the whole space shows.
     if !gone.is_empty() && w.file.with_untracked(|f| f.as_ref().is_some_and(|f| f.id == id && f.part.is_some())) {
@@ -664,7 +664,7 @@ pub fn apply_glob(w: Ws, id: u64, old: &GlobSpec, new: &GlobSpec, plan: GlobPlan
         crate::spaces::show::activate(w, sp);
     }
     if old.device != new.device {
-        crate::devices::release(w, &old.device);
+        crate::live::release_device(w, &old.device);
     }
     if !failed.is_empty() {
         log::warn!("live edit: follow glob files failed: {} (Device {}): {}", failed.len(), new.device, failed.join(", "));

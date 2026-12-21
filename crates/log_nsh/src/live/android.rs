@@ -264,11 +264,11 @@ fn part_of(w: Ws, on: &AdbHost) -> View {
     if !matches!(found, Some(Ok(_))) && saved.is_empty() {
         // No server and nothing saved: the part says why only once adb was looked for.
         return match found {
-            Some(Err(e)) => view().child(crate::files::picker::head(title)).child(line(e, theme().hint(), "pk-android-none")),
+            Some(Err(e)) => view().child(crate::live::open_picker::head(title)).child(line(e, theme().hint(), "pk-android-none")),
             _ => view(),
         };
     }
-    let mut v = view().test_id(&tid).child(crate::files::picker::head(title));
+    let mut v = view().test_id(&tid).child(crate::live::open_picker::head(title));
     if let Some(Err(e)) = &found {
         v = v.child(line(e.clone(), theme().hint(), "pk-android-none"));
     } else if list.is_empty() {

@@ -201,7 +201,7 @@ pub fn install_leave(w: Ws) {
         untracked(|| {
             let rt = w.dev.rt_of(&tried);
             if rt.conn == Conn::Connecting && (rt.ask.is_some() || rt.host_key.is_some()) {
-                crate::devices::release_quiet(w, &tried);
+                crate::live::release_device_quiet(w, &tried);
             }
             pk.tried.set(String::new());
         });
@@ -304,7 +304,7 @@ pub fn go(w: Ws) {
         crate::files::picker::actions::close_picker(w);
         crate::devices::open_files(w, &device, all, false);
         w.say(format!("Copying {} of {device} into a new Static Log Space…", names_of(&what).join(", ")));
-        crate::files::picker::keep_recent(w, Recent { name: device.clone(), paths: files.into_iter().map(Into::into).collect(), device: Some(device), verb: Verb::Copy, glob: typed, at: crate::files::paths::now() });
+        crate::live::open_picker::keep_recent(w, Recent { name: device.clone(), paths: files.into_iter().map(Into::into).collect(), device: Some(device), verb: Verb::Copy, glob: typed, at: crate::files::paths::now() });
         return;
     }
     let into = w.live.pk.into.get();
@@ -312,7 +312,7 @@ pub fn go(w: Ws) {
     let start = o.since.get_untracked().start(&o.at.get_untracked());
     crate::files::picker::actions::close_picker(w);
     if !files.is_empty() {
-        crate::files::picker::keep_recent(w, Recent { name: name.clone().unwrap_or_else(|| device.clone()), paths: files.into_iter().map(Into::into).collect(), device: Some(device.clone()), verb: Verb::Follow, glob: typed.clone(), at: crate::files::paths::now() });
+        crate::live::open_picker::keep_recent(w, Recent { name: name.clone().unwrap_or_else(|| device.clone()), paths: files.into_iter().map(Into::into).collect(), device: Some(device.clone()), verb: Verb::Follow, glob: typed.clone(), at: crate::files::paths::now() });
     }
     match typed {
         Some(pat) => follow_glob(w, &device, what, into, name, start, pat),
@@ -396,7 +396,7 @@ pub fn reopen(w: Ws, r: Recent) {
         return;
     }
     let files: Vec<String> = r.paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
-    crate::files::picker::keep_recent(w, Recent { at: crate::files::paths::now(), ..r.clone() });
+    crate::live::open_picker::keep_recent(w, Recent { at: crate::files::paths::now(), ..r.clone() });
     if r.verb == Verb::Copy {
         crate::devices::open_files(w, &device, files, false);
         return;
@@ -611,7 +611,7 @@ fn connecting(w: Ws, name: &str) -> Option<View> {
         } else if w.dev.rt_of(&n).ask.is_some() {
             crate::devices::answer(w, &n, None);
         } else {
-            crate::devices::release_quiet(w, &n);
+            crate::live::release_device_quiet(w, &n);
             crate::files::picker::go_back(w);
         }
     });
@@ -631,7 +631,7 @@ pub fn body(w: Ws) -> View {
         if like.is_empty() || name.contains('@') {
             return note(format!("No Device called {name}. Add it in the Devices dock (Add Device… or Quick Connect), then type its name here."), theme().muted_foreground);
         }
-        let mut v = view().py_1().child(crate::files::picker::head("Devices".into()));
+        let mut v = view().py_1().child(crate::live::open_picker::head("Devices".into()));
         for d in like {
             let n = d.name.clone();
             v = v.child(
@@ -653,7 +653,7 @@ pub fn body(w: Ws) -> View {
         let spec = d.logcat();
         return view()
             .py_1()
-            .child(crate::files::picker::head(format!("{name} · ADB")))
+            .child(crate::live::open_picker::head(format!("{name} · ADB")))
             .child(
                 view()
                     .h(px(size::FIELD_H))
@@ -688,7 +688,7 @@ pub fn body(w: Ws) -> View {
     let _ = n;
     let mut v = view().py_1();
     // The folder listed, always, with the `..` row: typing a pattern moves no row (ticket 20).
-    v = v.child(crate::files::picker::head(format!("{name}:{dir}")));
+    v = v.child(crate::live::open_picker::head(format!("{name}:{dir}")));
     if let Some(up) = crate::files::picker::up_row(w) {
         v = v.child(up);
     }

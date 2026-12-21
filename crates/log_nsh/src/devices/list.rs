@@ -108,16 +108,6 @@ pub fn answer_big(w: Ws, name: &str, edit_it: bool) {
     }
 }
 
-/// Where Follow from Files goes on the Device `name`: None (a new Live Log
-/// Space), or with "Follow from Files" set to the open Live Log Space, the
-/// newest one with a tab open that follows something on this Device.
-pub fn follow_into(w: Ws, name: &str) -> Option<u64> {
-    if w.set.prefs.with_untracked(|p| p.choice(log_core::prefs::FILES_FOLLOW)) != "open" {
-        return None;
-    }
-    crate::live::spaces(w).into_iter().map(|(id, _)| id).filter(|id| crate::live::follows_on(w, *id, name) && crate::spaces::show::loaded_space_untracked(w, *id).is_some()).max()
-}
-
 /// Follow logs in it: follows the glob `<dir>*.log` as a Live Glob, the
 /// files that match now and those that start to match. A folder with no
 /// `.log` file yet is waited on ([`wait_logs`]): Files says so, with Cancel.
@@ -158,7 +148,7 @@ pub(super) fn look_for_logs(w: Ws, name: &str, dir: String, first: bool) {
                         return;
                     }
                     w.dev.update(&n, |rt| rt.waiting_logs.retain(|x| *x != dir));
-                    crate::live::picker::follow_glob(w, &n, now, follow_into(w, &n), None, None, pat);
+                    ask(w, Ask::FollowGlob { device: n.clone(), now, pat });
                 }
                 Err(e) => {
                     w.dev.update(&n, |rt| rt.waiting_logs.retain(|x| *x != dir));

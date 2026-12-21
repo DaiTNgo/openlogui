@@ -74,7 +74,7 @@ pub fn remove_file(w: Ws, id: u64, i: usize) -> bool {
     let device = shown_device_here(&removed_on);
     w.say(format!("Removed {gone} from {name} — it is no longer followed; the file on {device} is unchanged"));
     // The last file of a Device left: its connection ends unless something else uses it.
-    crate::devices::release(w, &removed_on);
+    crate::live::release_device(w, &removed_on);
     true
 }
 

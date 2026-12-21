@@ -30,7 +30,8 @@ use super::held::{LiveFile, LiveSpace};
 use super::{SPACES, closed_live, is_live, keep_sources, limits, lock, read_space, sign_ins, start, tick_space};
 use log_core::device::browser_url::{host_path, pattern_text};
 use log_core::device::{Device, Follow, Kind};
-use crate::devices::browser::{self as hubs, FollowRequest};
+use crate::devices::browser::{self as hubs};
+use log_core::cdp::TabInfo;
 use crate::kit::os_words::shown_device_here;
 use crate::spaces::entry::SourceSpec;
 use crate::ws::*;
@@ -48,6 +49,52 @@ struct Start {
 /// What a source was started for: the Log Space and what the app says of it.
 struct Opened {
     said: String,
+}
+
+/// What a Follow in a Device Browser's tab asks of a Live Log Space.
+#[derive(Clone, PartialEq, Debug)]
+pub struct FollowRequest {
+    /// The Device Browser.
+    pub device: String,
+    /// What to read, in the order picked: each ticked tab, then the URL Pattern.
+    pub picks: Vec<Pick>,
+    /// The Live Log Space of this Device it goes into (None: a new one named after the Device).
+    pub into: Option<u64>,
+    /// What a new Live Log Space is called (None: the Device's name).
+    pub name: Option<String>,
+}
+
+/// One source of a [`FollowRequest`].
+#[derive(Clone, PartialEq, Debug)]
+pub struct Pick {
+    /// `SourceSpec::BrowserTab` (URL and latest URL are the tab's URL now) or
+    /// `SourceSpec::UrlPattern` (without scheme).
+    pub spec: SourceSpec,
+    /// The `targetId` of the tab ticked, to start on exactly it (None: a URL
+    /// Pattern; the source finds each tab by its URL).
+    pub target_id: Option<String>,
+}
+
+/// What Follow reads: each tab ticked that is still in `tabs`, then the URL
+/// Pattern when one is typed. Err (what to tell the user): the pattern is
+/// not good, or nothing is picked.
+pub fn follow_picks(device: &str, tabs: &[TabInfo], ticks: &[String], pattern: &str) -> Result<Vec<Pick>, String> {
+    let pattern = hubs::pattern_state(pattern);
+    if let hubs::PatternState::Invalid(why) = &pattern {
+        return Err(format!("{why}. Fix it, or clear it, to follow"));
+    }
+    let mut picks: Vec<Pick> = tabs
+        .iter()
+        .filter(|t| ticks.contains(&t.target_id))
+        .map(|t| Pick { spec: SourceSpec::BrowserTab { device: device.to_string(), url: t.url.clone(), last_url: t.url.clone() }, target_id: Some(t.target_id.clone()) })
+        .collect();
+    if let hubs::PatternState::Valid(_, text) = pattern {
+        picks.push(Pick { spec: SourceSpec::UrlPattern { device: device.to_string(), pattern: text }, target_id: None });
+    }
+    if picks.is_empty() {
+        return Err("Tick a tab, or type a URL Pattern, to follow".to_string());
+    }
+    Ok(picks)
 }
 
 /// The Follow of a Device Browser's tab: the picks are read in the Live Log
@@ -275,6 +322,52 @@ pub(super) fn sync_space(w: Ws, id: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use log_core::cdp::TabKind;
+
+    fn tab(id: &str, kind: TabKind, url: &str, title: &str) -> TabInfo {
+        TabInfo { target_id: id.into(), kind, url: url.into(), title: title.into() }
+    }
+
+    fn some_tabs() -> Vec<TabInfo> {
+        vec![
+            tab("a", TabKind::Page, "http://localhost:3000/cart", "Cart"),
+            tab("w", TabKind::ServiceWorker, "http://localhost:3000/sw.js", ""),
+            tab("b", TabKind::Page, "https://example.com/docs?x=1#top", ""),
+            tab("c", TabKind::Page, "http://localhost:3000/checkout", "Checkout"),
+            tab("s", TabKind::SharedWorker, "http://localhost:3000/shared.js", "shared"),
+        ]
+    }
+
+    #[test]
+    fn follow_reads_the_ticked_tabs_then_the_pattern() {
+        let ticks = vec!["c".to_string(), "gone".to_string(), "a".to_string()];
+        let picks = follow_picks("chrome-dev", &some_tabs(), &ticks, "http://localhost:3000/*").unwrap();
+        assert_eq!(
+            picks,
+            vec![
+                Pick { spec: SourceSpec::BrowserTab { device: "chrome-dev".into(), url: "http://localhost:3000/cart".into(), last_url: "http://localhost:3000/cart".into() }, target_id: Some("a".into()) },
+                Pick { spec: SourceSpec::BrowserTab { device: "chrome-dev".into(), url: "http://localhost:3000/checkout".into(), last_url: "http://localhost:3000/checkout".into() }, target_id: Some("c".into()) },
+                Pick { spec: SourceSpec::UrlPattern { device: "chrome-dev".into(), pattern: "localhost:3000/*".into() }, target_id: None },
+            ]
+        );
+        // The source of a tab is named `<device> › <host/path>`.
+        assert_eq!(picks[0].spec.label(), "chrome-dev › localhost:3000/cart");
+        assert_eq!(picks[2].spec.label(), "chrome-dev › localhost:3000/*");
+    }
+
+    #[test]
+    fn follow_needs_something_picked_and_a_good_pattern() {
+        let e = follow_picks("chrome-dev", &some_tabs(), &[], "").unwrap_err();
+        assert!(e.contains("Tick a tab"), "{e}");
+        // A tick of a tab that is no longer there is nothing.
+        assert!(follow_picks("chrome-dev", &some_tabs(), &["gone".to_string()], "").is_err());
+        let e = follow_picks("chrome-dev", &some_tabs(), &["a".to_string()], "localhost:[3000/*").unwrap_err();
+        assert!(e.contains("is not valid") && e.contains("Fix it"), "{e}");
+        // A tick alone, a pattern alone.
+        assert_eq!(follow_picks("d", &some_tabs(), &["a".to_string()], "").unwrap().len(), 1);
+        assert_eq!(follow_picks("d", &[], &[], "localhost:3000/*").unwrap().len(), 1);
+    }
+
 
     fn tab(url: &str, last_url: &str, id: Option<&str>) -> Start {
         Start { spec: SourceSpec::BrowserTab { device: "chrome-dev".into(), url: url.into(), last_url: last_url.into() }, target_id: id.map(str::to_string) }

@@ -370,6 +370,7 @@ fn launch(w: Ws, page: &str, args: String) {
                     x.opened.push(dn.clone());
                 }
             });
+            devices::hold_for_commands(w, &dn, true);
         }
     }
     wait(w, page.to_string(), id, d, args, rt.retries);
@@ -475,14 +476,10 @@ fn let_go(w: Ws, page: &str, dev: &str) {
             _ => false,
         })
     });
+    devices::hold_for_commands(w, dev, others);
     if !others {
         devices::release_quiet(w, dev);
     }
-}
-
-/// Whether a Commands tab still open connected `dev`: it lets it go when it closes.
-pub fn holds(w: Ws, dev: &str) -> bool {
-    w.pages.with_untracked(|v| v.iter().any(|p| matches!(p, Page::Command(n) if draft(w, n).is_some_and(|d| d.opened.iter().any(|x| x == dev)))))
 }
 
 /// The Commands tab `page` closed: its run stops, the Devices it connected are let go.

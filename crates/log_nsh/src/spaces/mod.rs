@@ -10,6 +10,7 @@ pub(crate) mod store;
 pub(crate) mod agent_groups;
 pub(crate) mod ask;
 pub(crate) mod cleanup;
+pub(crate) mod remote_copies;
 pub(crate) mod cache_move;
 pub(crate) mod disk_sweep;
 pub mod waiting;

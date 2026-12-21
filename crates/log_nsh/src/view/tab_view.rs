@@ -213,7 +213,7 @@ impl TabView {
 
     /// Keeps `file` on its tab's Log Space (or File View) as read: a Live
     /// batch, a read again, a file taken out before its own (the tab's
-    /// `part` follows, `crate::shell::close::file_removed`). Nothing while no tab has it.
+    /// `part` follows, `crate::spaces::actions::file_removed`). Nothing while no tab has it.
     fn follow(self, w: Ws) {
         let v = self;
         // What `file` was made from: the tab's Log Space and part, as read.

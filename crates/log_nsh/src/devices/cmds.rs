@@ -5,10 +5,10 @@
 //!
 //! What an agent never does here: change a Device's "Agents may use this
 //! Device" box (no argument sets it, and every save goes through
-//! `mcp::gate::device_change_allowed`), or reach a Device it may not use.
+//! `log_core::agent_gate::device_change_allowed`), or reach a Device it may not use.
 //! Connect, Disconnect and Transfer need Allow devices (`needs`) and name
 //! their Device in `device` (`device_arg`), which the MCP layer gives to
-//! `mcp::gate`; run by an agent, they check it again themselves. Add and
+//! `mcp::gate` (it calls [`agent_gate`]); run by an agent, they check it again themselves. Add and
 //! Edit with `variables` (the Device Variables) need Allow devices when an
 //! agent sets them: their values fill a Terminal Command's steps.
 //!
@@ -41,7 +41,7 @@ const SERIAL_PORT: Arg = Arg::optional("serial_port", ArgKind::Text, "Serial: th
 const BAUD: Arg = Arg::optional("baud", ArgKind::Int, "Serial: the speed (115200 by default).");
 const LOG_COMMAND: Arg = Arg::optional("log_command", ArgKind::Text, "Telnet: the command whose output is the log.");
 const VARIABLES: Arg = Arg::optional("variables", ArgKind::Text, "Its Device Variables, one `name = value` a line, as its Settings' Variables field holds them (all of them: they replace those it has; \"\" for none). A name is letters, digits, - and _, and not args, device, user or only digits. Needs Allow devices.");
-const DEVICE: Arg = Arg::required("device", ArgKind::Text, "The Device's name, as the Devices dock lists it.");
+pub(crate) const DEVICE: Arg = Arg::required("device", ArgKind::Text, "The Device's name, as the Devices dock lists it.");
 
 const ADD_ARGS: &[Arg] = &[Arg::required("name", ArgKind::Text, "The new Device's name."), KIND, HOST, USER, PORT, SIGN_IN, KEY_PATH, ASKS, JUMP, TAGS, DEFAULT_LOGS, ADB_SERIAL, SERIAL_PORT, BAUD, LOG_COMMAND, VARIABLES];
 const EDIT_ARGS: &[Arg] = &[DEVICE, Arg::optional("new_name", ArgKind::Text, "Its new name."), KIND, HOST, USER, PORT, SIGN_IN, KEY_PATH, ASKS, JUMP, TAGS, DEFAULT_LOGS, ADB_SERIAL, SERIAL_PORT, BAUD, LOG_COMMAND, VARIABLES];
@@ -52,16 +52,11 @@ const TRANSFER_ARGS: &[Arg] = &[
     Arg::required("files", ArgKind::Paths, "download: paths on the Device; upload: paths on this computer."),
     Arg::optional("to", ArgKind::Text, "upload: the Device's folder they go in (left out: the folder its Files shows)."),
 ];
-const FOLLOW_BROWSER_ARGS: &[Arg] = &[
-    DEVICE,
-    Arg::optional("urls", ArgKind::Texts, "Open tabs to read, by URL as get_state lists them under the Device's `tabs` (the scheme, query and #fragment are not compared). A service worker is read by its URL too."),
-    Arg::optional("pattern", ArgKind::Text, "A URL Pattern on host/path, such as localhost:3000/*: every tab that matches, those opened later too."),
-    Arg::optional("space", ArgKind::Int, "The id of one of the Device's Live Log Spaces to read into (left out: a new one named after the Device)."),
-];
 const QUICK_ARGS: &[Arg] = &[Arg::required("address", ArgKind::Text, "user@host[:port][:/path], or a Device's name: saved as a Device (not connected).")];
 
-/// The Devices' Commands (Quick Connect is the Workspace's).
-pub fn commands() -> Vec<Command> {
+/// The Devices' Commands (Quick Connect is the Workspace's). `between`: the Commands of `live` that
+/// are listed after Open a browser (`live::cmds::device_commands`), passed in by `shell::registry`.
+pub fn commands(between: Vec<Command>) -> Vec<Command> {
     let d = |id: &'static str, title: &'static str, run: fn(&Ctx) -> Result<Value, String>| Command::view(id, "Devices", title, run);
     // On a Device an agent must be allowed to use: Allow devices, and the Device named in `device`.
     let on_device = |id: &'static str, title: &'static str, args: &'static [Arg], run: fn(&Ctx) -> Result<Value, String>| Command { args, palette: false, needs: Level::Devices, device_arg: Some("device"), ..d(id, title, run) };
@@ -77,44 +72,42 @@ pub fn commands() -> Vec<Command> {
         on_device("devices.transfer", "Transfer", TRANSFER_ARGS, transfer),
         // A Device Browser: start its browser, and read the console of its tabs. Neither runs script in a page.
         on_device("devices.open_browser", "Open a browser", DEVICE_ARGS, open_browser),
-        on_device("devices.follow_browser", "Follow browser tabs", FOLLOW_BROWSER_ARGS, follow_browser),
-        // The Device of the tab shown, or of the Live Log Space shown (ADB). Not an agent tool in this change.
-        d("devices.take_bug_report", "Take bug report", take_bug_report),
+        // Follow browser tabs and Take bug report follow Live Log Spaces: `live` makes them, listed here (`between`).
+        between,
         // The Open picker, whose "Android devices" lists what adb sees.
         d("devices.follow_logcat", "Follow Android logcat…", follow_logcat),
     ]
 }
 
-/// Take bug report: on the ADB Device of the Device tab shown, else of the Live Log Space shown.
-fn take_bug_report(cx: &Ctx) -> Result<Value, String> {
-    let w = cx.w;
-    let page = w.page.get_untracked();
-    let name = match page {
-        Some(Page::Device(n)) => Some(n),
-        Some(_) => None,
-        None => crate::live::shown(w).and_then(|(id, _, _)| crate::live::devices_of(w, id).into_iter().find(|n| super::bugreport::offered(w, n))),
-    };
-    let name = name.filter(|n| super::bugreport::offered(w, n)).ok_or("Take bug report needs a connected Android Device: open its tab, or a Log Space that follows it")?;
-    super::bugreport::take(w, &name);
-    Ok(json!({ "device": name }))
-}
-
 /// The saved Device `device` names.
-fn device_of(cx: &Ctx) -> Result<Device, String> {
+pub(crate) fn device_of(cx: &Ctx) -> Result<Device, String> {
     let name = cx.text("device").map(str::trim).ok_or("missing `device`")?;
     cx.w.dev.get(name).ok_or_else(|| format!("there is no Device \"{name}\""))
 }
 
-/// Run by an agent: the same check as the MCP layer's (Allow devices, the
-/// Device's box), so no way round it reaches the Device.
-fn allowed(cx: &Ctx, d: &Device) -> Result<(), String> {
-    if cx.actor.is_some() {
-        crate::mcp::gate::gate(cx.w, Level::Devices, Some(d.name.as_str()))?;
+/// The gate at `Level::Devices` on the window now: Allow control, Allow devices, the Device's
+/// "Agents may use this Device" box, and, for one that is not connected, that its Route runs no
+/// command on this computer (`mcp::gate::gate` calls it).
+pub(crate) fn agent_gate(w: Ws, device: Option<&str>) -> Result<(), String> {
+    let p = w.set.prefs.get_untracked();
+    w.dev.list.with_untracked(|l| log_core::agent_gate::check_devices(&p, device, l))?;
+    if let Some(name) = device {
+        let connected = w.dev.rt_of(name).conn == Conn::On;
+        w.dev.list.with_untracked(|l| log_core::agent_gate::command_refusal(l, name, connected))?;
     }
     Ok(())
 }
 
-fn text_of(cx: &Ctx, name: &str) -> Option<String> {
+/// Run by an agent: the same check as the MCP layer's (Allow devices, the
+/// Device's box), so no way round it reaches the Device.
+pub(crate) fn allowed(cx: &Ctx, d: &Device) -> Result<(), String> {
+    if cx.actor.is_some() {
+        agent_gate(cx.w, Some(d.name.as_str()))?;
+    }
+    Ok(())
+}
+
+pub(crate) fn text_of(cx: &Ctx, name: &str) -> Option<String> {
     cx.text(name).map(|t| t.trim().to_string())
 }
 
@@ -178,7 +171,7 @@ fn apply_fields(cx: &Ctx, d: &mut Device) -> Result<(), String> {
     if let Some(t) = cx.text("variables") {
         // A value fills a Terminal Command's step on the Device: Allow devices, as for running one.
         if cx.actor.is_some() {
-            crate::mcp::gate::gate(cx.w, Level::Devices, None)?;
+            agent_gate(cx.w, None)?;
         }
         d.variables = vars_arg(t)?;
     }
@@ -209,7 +202,7 @@ pub(crate) fn save_device(w: Ws, old_name: &str, d: &Device, agent: bool) -> Res
 pub(crate) fn save_device_from(w: Ws, old_name: &str, d: &Device, agent: bool, from: Option<&str>) -> Result<(), String> {
     let old = w.dev.get(old_name);
     if agent {
-        crate::mcp::gate::device_change_allowed(old.as_ref(), d)?;
+        log_core::agent_gate::device_change_allowed(old.as_ref(), d)?;
     }
     let renamed = old.is_some() && d.name != old_name;
     if renamed {
@@ -217,7 +210,6 @@ pub(crate) fn save_device_from(w: Ws, old_name: &str, d: &Device, agent: bool, f
     }
     let mut store = Store::load();
     store.put_from(old_name, d, from)?;
-    crate::commands::android::device_saved(d.kind);
     w.dev.reload();
     if renamed {
         // The tab and what it was doing follow.
@@ -378,42 +370,6 @@ fn open_browser(cx: &Ctx) -> Result<Value, String> {
     }
     super::browser::open_a_browser(cx.w, &d.name, d.browser_path.clone(), d.port, nsh_core::prelude::signal(super::browser::Note::None));
     Ok(json!({ "device": d.name, "opening": true, "port": d.port, "next": "run devices.connect once the browser is up (it answers on 127.0.0.1:<port>)" }))
-}
-
-/// Follow browser tabs: the console of the open tabs at `urls`, and of the
-/// tabs a URL Pattern matches, is read in a Live Log Space, as Follow in the
-/// Device's tab does. The Device must be connected. Reading lines afterwards
-/// needs only the read level.
-fn follow_browser(cx: &Ctx) -> Result<Value, String> {
-    use super::browser::{FollowRequest, follow, follow_picks};
-    use log_core::device::browser_url::host_path;
-    let w = cx.w;
-    let d = device_of(cx)?;
-    allowed(cx, &d)?;
-    if d.kind != Kind::Browser {
-        return Err(format!("{} connects with {}: only a Device Browser has tabs", d.name, d.kind.label()));
-    }
-    let rt = w.dev.rt_of(&d.name);
-    let tabs = match rt.browser.state {
-        Some(s) if rt.conn == Conn::On => s.tabs,
-        _ => return Err(format!("{} is not connected: run devices.connect first", d.name)),
-    };
-    let mut ticks: Vec<String> = Vec::new();
-    for u in cx.arg("urls").and_then(Value::as_array).map(|a| a.iter().filter_map(|u| u.as_str().map(str::trim)).filter(|u| !u.is_empty()).collect::<Vec<_>>()).unwrap_or_default() {
-        let wanted = host_path(u);
-        // The first tab at that URL that is not picked yet: two tabs at one URL are asked for twice.
-        let tab = tabs.iter().find(|t| host_path(&t.url) == wanted && !ticks.contains(&t.target_id)).ok_or_else(|| format!("{} has no open tab at {u}", d.name))?;
-        ticks.push(tab.target_id.clone());
-    }
-    let pattern = text_of(cx, "pattern").unwrap_or_default();
-    let picks = follow_picks(&d.name, &tabs, &ticks, &pattern)?;
-    let into = match cx.arg("space").and_then(Value::as_u64) {
-        None => None,
-        Some(id) if crate::live::spaces(w).iter().any(|(i, _)| *i == id) => Some(id),
-        Some(id) => return Err(format!("Log Space {id} is not a Live Log Space")),
-    };
-    let said = follow(w, FollowRequest { device: d.name.clone(), picks, into, name: None })?;
-    Ok(cx.note(said))
 }
 
 /// Transfer: files downloaded from the Device to this computer's

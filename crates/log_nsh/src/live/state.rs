@@ -276,6 +276,16 @@ pub fn follows_on(w: Ws, id: u64, device: &str) -> bool {
     w.live.info.with(|m| m.get(&id).is_some_and(|i| i.files.iter().any(|f| f.device == device)))
 }
 
+/// Where Follow from a Device's Files goes on the Device `name`: None (a new Live Log
+/// Space), or with "Follow from Files" set to the open Live Log Space, the newest one with a
+/// tab open that follows something on this Device.
+pub fn follow_into(w: Ws, name: &str) -> Option<u64> {
+    if w.set.prefs.with_untracked(|p| p.choice(log_core::prefs::FILES_FOLLOW)) != "open" {
+        return None;
+    }
+    spaces(w).into_iter().map(|(id, _)| id).filter(|id| follows_on(w, *id, name) && crate::spaces::show::loaded_space_untracked(w, *id).is_some()).max()
+}
+
 /// Each Device a Live Log Space follows files on, in the order its files
 /// first name them, with how its connection stands: the worst of its files'
 /// states (a sign-in or an error it waits on, Disconnected, Reconnecting,

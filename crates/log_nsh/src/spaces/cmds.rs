@@ -150,7 +150,7 @@ fn add_files(cx: &Ctx) -> Result<Value, String> {
     }
     let files = files_of(cx, true)?;
     let shown: Vec<String> = files.iter().map(|p| p.display().to_string()).collect();
-    crate::files::picker::open_local(cx.w, files, Some(e.id), None, names_arg(cx));
+    crate::live::open_picker::open_local(cx.w, files, Some(e.id), None, names_arg(cx));
     Ok(json!({ "space": e.id, "adding": shown }))
 }
 

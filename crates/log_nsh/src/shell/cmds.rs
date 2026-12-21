@@ -136,7 +136,7 @@ pub(crate) fn open_files(cx: &Ctx) -> Result<Value, String> {
     if live {
         crate::live::follow_local(w, files, into, name, names);
     } else {
-        crate::files::picker::open_local(w, files, into, name, names);
+        crate::live::open_picker::open_local(w, files, into, name, names);
     }
     Ok(json!({ "opening": shown, "kind": if live { "live" } else { "static" }, "into": into }))
 }

@@ -22,7 +22,8 @@
 use nsh_base::theme;
 use log_core::device::browser_launch;
 use log_core::device::{Device, Kind, Store};
-use crate::devices::browser::{FollowRequest, Note, PatternState, Pick, follow, pattern_state};
+use crate::devices::browser::{Note, PatternState, pattern_state};
+use super::browser::{FollowRequest, Pick, follow};
 use crate::kit::*;
 use crate::files::paths::Platform;
 use crate::spaces::entry::SourceSpec;

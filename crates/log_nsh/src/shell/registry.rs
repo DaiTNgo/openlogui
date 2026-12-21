@@ -41,7 +41,7 @@ pub fn commands() -> Vec<Command> {
     out.extend(live::format_apply::commands());
     out.extend(inspector::cmds::commands());
     // Quick Connect and the Devices': add, edit, delete, import, connect, disconnect, Transfer.
-    out.extend(devices::cmds::commands());
+    out.extend(devices::cmds::commands(live::cmds::device_commands()));
     out.extend(settings::cmds::performance_monitor());
     out
 }

@@ -153,3 +153,31 @@ impl Default for PkOpts {
         Self::new()
     }
 }
+
+/// The picker's Name fields: what the user typed over the suggested names
+/// (a new Log Space's; each file's, by path). Untouched fields show the
+/// suggestion, numbered when the name is taken.
+#[derive(Clone, Copy)]
+pub struct PkNames {
+    pub space: Signal<Option<String>>,
+    pub files: Signal<Vec<(PathBuf, String)>>,
+}
+
+/// A Name field as it shows: its text, the small note beside it, and whether
+/// the name is taken (the field turns red and Open is off).
+pub struct NameField {
+    pub value: String,
+    pub note: String,
+    pub bad: bool,
+}
+
+impl PkNames {
+    pub fn new() -> Self {
+        PkNames { space: signal(None), files: signal(Vec::new()) }
+    }
+
+    pub fn reset(self) {
+        self.space.set(None);
+        self.files.set(Vec::new());
+    }
+}
