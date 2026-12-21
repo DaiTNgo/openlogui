@@ -35,7 +35,7 @@ fn restore(w: Ws, f: SpacesFile, show: bool) {
 /// or the view shown change, and at quit. Called once, by the root component.
 pub fn install(w: Ws, show_active: bool) {
     let run = store::begin_run();
-    crate::files::cache_move::move_old_folders();
+    crate::spaces::cache_move::move_old_folders();
     let (read, upgraded) = store::read_saved();
     // What no saved Log Space reads goes from the app's folders, on a thread
     // of its own; with no list that read, nothing goes.
@@ -45,8 +45,8 @@ pub fn install(w: Ws, show_active: bool) {
     crate::live::sweep_old_runs();
     // A command an earlier run left running (it crashed) is said, with its process id.
     crate::live::terminal::report_leftovers(w);
-    match crate::files::disk_sweep::spaces_of(&read) {
-        Some(spaces) => crate::files::disk_sweep::start(spaces),
+    match crate::spaces::disk_sweep::spaces_of(&read) {
+        Some(spaces) => crate::spaces::disk_sweep::start(spaces),
         None => crate::files::index_cache::first_limit_pass(Vec::new()),
     }
     let written = match read {

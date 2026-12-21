@@ -152,7 +152,7 @@ pub(super) fn reload_began(w: Ws, name: &str) {
     if quiet {
         // A question while signing in is asked in the sign-in dialog, over whatever shows.
         if w.live.signin().with_untracked(Option::is_none) {
-            w.live.sign_in(Some(crate::live::SignIn { device: name.to_string(), owner: crate::live::SignInOwner::Reload }));
+            w.live.sign_in(Some(super::sign_in_ask::SignIn { device: name.to_string(), owner: super::sign_in_ask::SignInOwner::Reload }));
         }
         connect_quiet(w, name);
     }

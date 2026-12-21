@@ -25,13 +25,12 @@ const CARD_W: f32 = DIALOG_W + INDEX_W;
 const FLASH_MS: u64 = 1500; // token-ok: the new row's accent lasts a moment
 
 /// Opens the dialog with `seed` as the form: the empty SSH Device for Add Device, a copy of `from`
-/// for Duplicate. Closes the Open picker and the Command Palette; opened while it is open, it stays as it is.
+/// for Duplicate. Closes the Open picker (the Command Palette closes itself before it runs a Command); opened while it is open, it stays as it is.
 pub fn open(w: Ws, seed: Device, from: Option<String>) {
     if w.dev.adding.with_untracked(|a| a.is_some()) {
         return;
     }
     w.close_picker();
-    crate::palette::close(w);
     w.dev.form_error.set(None);
     w.dev.drafts.update(|m| {
         m.insert(ADDING.to_string(), seed.clone());

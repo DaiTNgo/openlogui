@@ -15,7 +15,7 @@
 //! saved Log Space is compared with what is there, never deleted itself. What
 //! is written after the sweep was asked for stays.
 
-use crate::spaces::entry::{SourceSpec, SpaceEntry};
+use super::entry::{SourceSpec, SpaceEntry};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -58,7 +58,7 @@ pub fn sweep(spaces: &[SpaceEntry], copies: &Path, archive_cache: &Path, before:
 /// What `read` (how reading `spaces.json` went) lets the sweep work from:
 /// the saved Log Spaces, or None when the file is not there or did not
 /// read, and nothing may be swept.
-pub fn spaces_of<E>(read: &Result<Option<crate::spaces::entry::SpacesFile>, E>) -> Option<Vec<SpaceEntry>> {
+pub fn spaces_of<E>(read: &Result<Option<super::entry::SpacesFile>, E>) -> Option<Vec<SpaceEntry>> {
     read.as_ref().ok()?.as_ref().map(|f| f.spaces.clone())
 }
 
@@ -95,7 +95,7 @@ pub fn sweep_index_cache(spaces: &[SpaceEntry], index_cache: &Path, before: Syst
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::spaces::entry::{SpaceKind, SpacesFile, ViewState};
+    use super::entry::{SpaceKind, SpacesFile, ViewState};
 
     fn entry(id: u64, sources: Vec<SourceSpec>) -> SpaceEntry {
         let mut e = SpaceEntry::new(id, format!("s{id}"), SpaceKind::Static, ViewState::default());

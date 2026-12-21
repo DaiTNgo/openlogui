@@ -9,7 +9,6 @@ use crate::spaces::timeline::{Space, numbered};
 use nsh_core::prelude::*;
 use crate::ws::*;
 use crate::kit::*;
-use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -57,22 +56,6 @@ fn unpacking_line(name: &str, percent: u8) -> String {
 
 /// How often the status line and loading bar follow background unpacking / indexing.
 const UNPACK_TICK: std::time::Duration = std::time::Duration::from_millis(120);
-
-thread_local! {
-    /// Archives unpacked before the read that opens their files starts (the
-    /// Open picker's ticked entries): the read says where they went.
-    static NOTED: RefCell<Vec<log_core::files::archives::Report>> = const { RefCell::new(Vec::new()) };
-}
-
-/// Remembers `reports` of an unpacking for the read that follows at once.
-pub(crate) fn note_unpacked(reports: Vec<log_core::files::archives::Report>) {
-    NOTED.with(|n| n.borrow_mut().extend(reports));
-}
-
-/// What [`note_unpacked`] kept, given back (and forgotten).
-pub(crate) fn take_noted() -> Vec<log_core::files::archives::Report> {
-    NOTED.with(|n| std::mem::take(&mut *n.borrow_mut()))
-}
 
 /// What reading files for a Log Space came to: its lines, or a Static Log
 /// Space of the same files that is already there (its id and name).
@@ -323,7 +306,7 @@ impl Ws {
         if shows_progress {
             load_pct.set(Some(0));
         }
-        let noted = take_noted();
+        let noted = log_core::files::archives::take_noted();
         let had_noted = !noted.is_empty();
         // The Row Order and the Rotation Chain numbering the Log Space was kept with (a new one: Auto).
         // and the order its files are listed in (dragged), which File order and Auto follow.

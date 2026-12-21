@@ -4,7 +4,7 @@
 //! Logcat read again with the new values.
 
 use nsh_icon_lucide::Lucide;
-use super::logcat_advanced::{self as adv_ui, AdvState, Reads};
+use crate::devices::logcat_advanced::{self as adv_ui, AdvState, Reads};
 use log_core::device::{Follow, LogcatSpec};
 use crate::kit::*;
 use nsh_base::theme;

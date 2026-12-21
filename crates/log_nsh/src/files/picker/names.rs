@@ -3,7 +3,7 @@
 use crate::kit::*;
 use nsh_base::theme;
 use crate::files::paths as picker;
-use crate::spaces::timeline::{file_names, numbered};
+use log_core::files::names::{file_names, numbered};
 use crate::ws::*;
 use nsh_core::element::input;
 use nsh_core::prelude::*;

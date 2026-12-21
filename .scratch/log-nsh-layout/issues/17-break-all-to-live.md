@@ -68,3 +68,21 @@ Left (needs the Slot/orchestrator design, UI + actions, not queries): `devices` 
 ### 2026-12-21 re-scope
 
 The "intended direction" and "Fix" above are replaced by `../order.md` (fixed order, allowed and forbidden moves, scope by source folder). No new code in `ws/`, no hooks.
+
+### 2026-12-21 (layout-d17, back edges with source devices/ and files/; `back_edges.py devices files`: 31 files -> 18 files, 8 pairs -> 7)
+
+Moved (no cargo run, by instruction):
+- `live/logcat_advanced.rs` -> `devices/logcat_advanced.rs` (move 2: the Logcat defaults of a Device are the Device's; live/android, logcat_edit, picker now use devices). Clears `devices/{adb_app,settings/logcat,settings/meta,settings/mod}.rs`.
+- `SignIn`/`SignInOwner` (the sign-in dialog's owner) -> `devices/sign_in_ask.rs`; `live::limits(w).window` in Device Settings -> `Prefs::live_window()` in log_core.
+- `Fb` ("Follow a browser" card state) moved from `Devs` to `Live` (`w.live.fb`).
+- `files/disk_sweep.rs`, `files/cache_move.rs` -> `spaces/` (only `spaces/store.rs` called them).
+- `note_unpacked`/`take_noted` -> `log_core::files::archives`; `space_name` -> `log_core::files::names` (`spaces::timeline` still re-exports it, like `numbered`).
+- `devices/add_dialog.rs` no longer calls `palette::close` (the palette closes itself before it runs a Command).
+Outside devices/files: `spaces/{mod,store,open}.rs`, `spaces/timeline/mod.rs`, `live/{mod,state,follow_browser,android,logcat_edit,picker}.rs`, `log_core` prefs/archives/names.
+
+Left, and why no allowed move cuts it:
+- `devices -> live` (browser, cmds, conn, follow, list): Follow actions are called from deep Device Files UI (menu rows, selection, Logcat menu, browser tab), and `release`/`release_quiet` ask "does a Live Log Space still use this Device" from ~10 places inside devices. Pass-in (move 4) would thread a closure through `tab::center` -> files view -> rows/menus and every `release` caller, plus tests; needs a design decision (e.g. devices owns a hold count that live updates, as `forwards::holds` does).
+- `files -> live` (picker actions, back, dialog, into, local, start): the Open picker dialog composes the Device part (`live::picker::{body,options,footer,up_of,go,reopen}`, `follow_local`, `terminal::make`, `follow_browser::open_dialog`, `android::part`). Moving the dialog up breaks live/spaces/devices users of `files::picker` (`open_local`, `nav`, `head`, consts). Needs the picker split into model/widgets (files) and a composing layer (R11 orchestrator or shell) decided first.
+- `files -> spaces` (`into.rs`: `SpaceKind`), `devices -> spaces` (`browser.rs`: `SourceSpec`; `reload.rs`: Remote Copy reload over `SpaceEntry`): the Log Space data model (`spaces::entry`) is read by lower features; moving it to log_core touches 30 files across other tickets' folders.
+- `devices -> commands` (`device_saved` writes the Android command set; `commands::run::holds` for `release_quiet`), `devices -> mcp` (`mcp::gate::{gate,device_change_allowed}` for agent-run Device commands; `Level` policy is mcp's, R12): no pure part to move.
+- `files -> devices` (`picker/quick.rs` -> `devices::quick_save`): same picker split.

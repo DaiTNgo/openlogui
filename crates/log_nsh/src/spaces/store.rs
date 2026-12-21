@@ -78,7 +78,7 @@ fn read_file() -> Result<Option<SpacesFile>, String> {
     match SpacesFile::from_json(&text) {
         Ok(mut f) => {
             // What moved to the cache folder is read from there.
-            crate::files::cache_move::follow_saved(&mut f);
+            crate::spaces::cache_move::follow_saved(&mut f);
             Ok(Some(f))
         }
         Err(e) => {

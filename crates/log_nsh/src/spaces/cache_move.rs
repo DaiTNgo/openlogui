@@ -6,7 +6,7 @@
 //! not be moved (the two folders on different disks, a file held open) stays
 //! where it is and is read from there.
 
-use crate::spaces::entry::{SourceSpec, SpacesFile};
+use super::entry::{SourceSpec, SpacesFile};
 use std::path::{Path, PathBuf};
 
 /// The folders that moved from the config folder to the cache folder.
@@ -227,7 +227,7 @@ mod tests {
         });
         let mut f = SpacesFile::from_json(&json.to_string()).unwrap();
         follow_in(&mut f, &config, &cache);
-        let deleted = crate::spaces::cleanup::clear(&f.spaces[0], &[], &cache.join("device-copies"));
+        let deleted = super::cleanup::clear(&f.spaces[0], &[], &cache.join("device-copies"));
         assert_eq!(deleted, 1);
         assert!(!new.exists() && cache.join("device-copies").exists(), "the copy in the cache folder goes, the folder stays");
         assert!(stuck.exists() && config.join("spaces.json").exists(), "nothing in the config folder is deleted");
