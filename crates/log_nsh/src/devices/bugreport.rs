@@ -5,7 +5,6 @@
 //! with its `bugreport-*.txt` entry ticked. One at a time per Device; Cancel
 //! while it runs closes the shell on the phone and downloads nothing.
 
-use crate::spaces::{note_unpacked, take_noted};
 use super::*;
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -149,9 +148,9 @@ fn open(w: Ws, name: &str, zip: PathBuf) {
             let r = blocking(move || unpack_main(&z)).await.unwrap_or_else(|e| Err(e.to_string()));
             match r {
                 Ok(opened) => {
-                    crate::spaces::note_unpacked(opened.reports);
+                    log_core::files::archives::note_unpacked(opened.reports);
                     w.open_space_as(opened.paths, None, Some(log_core::files::archives::space_name(&zip)), opened.names);
-                    let _ = crate::spaces::take_noted();
+                    let _ = log_core::files::archives::take_noted();
                     w.say(format!("Bug report of {n} saved as {}", crate::files::paths::tilde(&zip)));
                 }
                 Err(e) => w.say(format!("Saved {} but could not open it: {e}", crate::files::paths::tilde(&zip))),
