@@ -115,3 +115,12 @@ Left, because each moves a type that still holds UI-layer types and nothing comp
 ### 2026-12-21 re-scope
 
 The "intended direction" and "Fix" above are replaced by `../order.md` (fixed order, allowed and forbidden moves, scope by source folder). No new code in `ws/`, no hooks.
+
+### Agent, 2026-12-21 (back edges whose source is `spaces/`: 21 files -> 0)
+
+`python3 .scratch/log-nsh-layout/back_edges.py spaces` printed 21 files in 7 pairs before, `back edges: 0` now. By `order.md`:
+- Move 1 (to `log_core`): `Cols`/`ViewCol`/`ManualWidth` (`view_cols`), `FTab` (`focus_tab`), `Saved` (`bookmarks`), the copy's `SourceMap` + companion read/write (`source_map`), `key_of_path`/`command_name`/Browser and Terminal keys (`live`). Users import from `log_core` (no shims left).
+- Move 2/3 (owner or split): `ViewState::{fresh, for_new, capture, apply}` is an impl block in `view/view_state.rs`; the Bookmark mirror (`fold`, `fold_entry`) is the model's, `spaces/bookmark_mirror.rs`, `marks::kept` writes it; `warm.rs` -> `live/warm.rs`; `row_order.rs` + the Live branches of `actions.rs` (Order menu items, `move_file`, `sort_files`, `rename`) -> `live/space_ops.rs`.
+- Move 3 (window furniture -> `shell/`): `tab_bar.rs`, `close.rs` (close tab, Remove Log Space, put back; `Removed` stays in `spaces/undo.rs`), `open_entry.rs`, `start_spaces.rs` (restore + install of `spaces.json`; `store.rs` keeps the saver), `space_menu.rs` (`menu_items`, `popup_actions`), `show_page`/`close_page` -> `shell/page.rs`, `open_files` command -> `shell/cmds.rs`.
+
+Left / to know: many moved functions are `impl Ws` methods, so callers in `spaces/` (e.g. `undo.rs` -> `w.put_back`, `open.rs`) still call them as methods: the graph sees no edge, but the call goes up at run time. Cutting that needs the callers (`ws::Undo` dispatch) to call the shell, not `spaces`; not done. Not compiled (no cargo, per the job); the tests that name moved paths (`copy_one_file` test) were updated to `log_core::source_map`.
