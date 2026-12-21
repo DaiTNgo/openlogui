@@ -180,7 +180,7 @@ pub fn open(w: Ws, name: &str) {
         let Some(f) = formats::library().into_iter().find(|f| f.name == name) else { return };
         w.fmt.drafts.update(|v| v.push(draft_of(&f)));
     }
-    w.show_page(Page::LogFormat(name.to_string()));
+    crate::shell::page::show_page(w, Page::LogFormat(name.to_string()));
 }
 
 /// "+ New Log Format": an editor of a format that is not saved yet.
@@ -193,7 +193,7 @@ pub fn new_format(w: Ws) {
     w.fmt.drafts.update(|v| {
         v.push(Draft { page: name.clone(), id: String::new(), name: name.clone(), globs: String::new(), template: template.clone(), good: template, saved: Default::default(), reader: None, saved_reader: None, mapping_gone: false })
     });
-    w.show_page(Page::LogFormat(name));
+    crate::shell::page::show_page(w, Page::LogFormat(name));
 }
 
 /// Called before the tab of `p` closes: `true` keeps it open and asks first (changes not saved).
@@ -201,7 +201,7 @@ pub fn ask_before_close(w: Ws, p: &Page) -> bool {
     let Page::LogFormat(n) = p else { return false };
     if draft(w, n).is_some_and(|d| d.dirty()) {
         w.fmt.ask.set(Some(n.clone()));
-        w.show_page(p.clone());
+        crate::shell::page::show_page(w, p.clone());
         return true;
     }
     w.fmt.drafts.update(|v| v.retain(|d| &d.page != n));
@@ -710,7 +710,7 @@ pub fn open_file_in_new_space(w: Ws, id: u64, i: usize, path: std::path::PathBuf
     crate::spaces::fresh::mark_fresh(new);
     w.spaces.update(|v| v.push(e));
     crate::spaces::entry::schedule_save(w);
-    w.open_entry(new, None);
+    crate::shell::open_entry::open_entry(w, new, None);
 }
 
 /// Files of the open spaces that a save of `d` reads again: those that use it now, or would by its globs.
@@ -863,7 +863,7 @@ fn saved_reader(d: &Draft) -> Option<ReaderRef> {
 fn close_now(w: Ws, page: &str) {
     w.fmt.ask.set(None);
     w.fmt.drafts.update(|v| v.retain(|d| d.page != page));
-    w.close_page(&Page::LogFormat(page.to_string()));
+    crate::shell::page::close_page(w, &Page::LogFormat(page.to_string()));
 }
 
 mod page;

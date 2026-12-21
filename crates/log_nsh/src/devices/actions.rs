@@ -55,7 +55,7 @@ pub fn remove(w: Ws, name: &str) {
         Ok(()) => {
             // A browser's hub goes with its Device (a source reading a tab keeps its own clone).
             browser::drop_hub(name);
-            w.close_page(&Page::Device(name.to_string()));
+            crate::shell::page::close_page(w, &Page::Device(name.to_string()));
             w.dev.rt.update(|m| {
                 m.remove(name);
             });

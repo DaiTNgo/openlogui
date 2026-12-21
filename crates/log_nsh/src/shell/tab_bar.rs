@@ -183,11 +183,11 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
                 .flex_none()
                 .on_press(move |_: &()| {
                     w.follow_off();
-                    w.show_page(show.clone())
+                    crate::shell::page::show_page(w, show.clone())
                 })
                 .child(
                     tab.child(ui(name).max_w(px(TAB_NAME_MAX_W)).truncate().text_color(if on { theme().foreground } else { theme().muted_foreground }))
-                        .child(close_box("Close", format!("close-tab-{}", p.test_id()), move || w.close_page(&close))),
+                        .child(close_box("Close", format!("close-tab-{}", p.test_id()), move || crate::shell::page::close_page(w, &close))),
                 ),
         );
     }
@@ -288,7 +288,7 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<Ada
     }
     let close_id = format!("close-tab-{key}");
     let inner = match group {
-        None => tab.child(close_box("Close Tab", close_id, move || w.close_tab(i))),
+        None => tab.child(close_box("Close Tab", close_id, move || crate::shell::close::close_tab(w, i))),
         Some(c) => {
             tab = tab.on_mouse_enter(move |_: &MouseEvent| hover.set(true)).on_mouse_leave(move |_: &MouseEvent| hover.set(false)).child(band(c));
             // × while the pointer is on it; its room is kept, so nothing moves.
@@ -296,7 +296,7 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<Ada
                 move || hover.get(),
                 move || {
                     let close_id = close_id.clone();
-                    close_box("Close Agent Tab", close_id, move || w.close_tab(i))
+                    close_box("Close Agent Tab", close_id, move || crate::shell::close::close_tab(w, i))
                 },
             )))
         }
@@ -447,10 +447,10 @@ fn tab_menu(w: Ws, i: usize) {
         items.push(MenuItem::new("Reconnect").on_select(move || crate::live::retry_space(w, id)));
         items.push(MenuItem::separator());
     }
-    items.push(MenuItem::new("Close Tab").on_select(move || w.close_tab(i)));
+    items.push(MenuItem::new("Close Tab").on_select(move || crate::shell::close::close_tab(w, i)));
     if t.is_user() {
         items.push(MenuItem::new("Compare…").on_select(move || crate::compare::picker::open(w, Some(t.space))));
-        items.push(MenuItem::new("Close Other Tabs").on_select(move || w.close_other_tabs(i)));
+        items.push(MenuItem::new("Close Other Tabs").on_select(move || crate::shell::close::close_other_tabs(w, i)));
     }
     let _ = popup_menu(items);
 }

@@ -157,7 +157,7 @@ fn close_on(w: Ws, a: CloseTab) -> Result<Value, String> {
     if let Some(p) = w.page.get_untracked() {
         let title = p.label();
         acting(Some(&on.actor), || {
-            w.close_page(&p);
+            crate::shell::page::close_page(w, &p);
             w.say(format!("Closed {title}"));
         });
         return Ok(json!({ "closed": "user", "page": title }));
@@ -165,7 +165,7 @@ fn close_on(w: Ws, a: CloseTab) -> Result<Value, String> {
     let Some(i) = w.shown_tab() else { return Err("No tab is shown: there is nothing to close.".into()) };
     let name = w.tabs.with_untracked(|v| v.get(i).map(|t| t.space)).and_then(|id| w.name_of(id)).unwrap_or_default();
     acting(Some(&on.actor), || {
-        w.close_tab(i);
+        crate::shell::close::close_tab(w, i);
         w.say(format!("Closed the tab {name}"));
     });
     Ok(json!({ "closed": "user", "name": name }))

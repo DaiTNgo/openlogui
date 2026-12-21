@@ -235,6 +235,6 @@ impl Ws {
     pub fn open_settings(self, page: log_core::prefs::SetPage) {
         self.set.page.set(page);
         self.set.q.set(String::new());
-        self.show_page(Page::Settings);
+        crate::shell::page::show_page(self, Page::Settings);
     }
 }

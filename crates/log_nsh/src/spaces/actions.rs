@@ -172,7 +172,7 @@ impl Ws {
         }
         let path = paths.remove(i);
         let gone = names.remove(i);
-        self.file_removed(id, i);
+        crate::shell::close::file_removed(self, id, i);
         // From the space as it is when the read starts, by name (another open may have added files).
         let gone_name = gone.clone();
         self.load_planned(

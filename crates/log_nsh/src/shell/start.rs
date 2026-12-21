@@ -106,7 +106,7 @@ pub fn start_page(w: Ws) -> View {
         "MORE",
         vec![
             entry(Lucide::TextSearch, "Command Palette", None, Some(key_label("mod+k")), "start-palette", move || crate::palette::open(w)),
-            entry(Lucide::Settings, "Settings", None, Some(key_label("mod+,")), "start-settings", move || w.show_page(Page::Settings)),
+            entry(Lucide::Settings, "Settings", None, Some(key_label("mod+,")), "start-settings", move || crate::shell::page::show_page(w, Page::Settings)),
         ],
     );
     view()

@@ -180,7 +180,7 @@ impl Ws {
             self.show_view(t.view);
             return;
         }
-        self.open_entry(t.space, t.part);
+        crate::shell::open_entry::open_entry(self, t.space, t.part);
     }
 
     /// Shows the right dock at panel `p` (a Log Space's tab, where the panels are).

@@ -44,7 +44,7 @@ pub fn remove_file(w: Ws, id: u64, i: usize) -> bool {
     let removed_on = what.as_ref().map(|(d, _)| d.clone());
     let Some((gone, formats)) = with_space(id, |ls| ls.remove(i).map(|g| (g, ls.source_formats.clone()))).flatten() else { return false };
     keep_source_formats(w, id, formats);
-    w.file_removed(id, i);
+    crate::shell::close::file_removed(w, id, i);
     // It is not followed again when the Log Space opens again.
     if let Some((device, what)) = what {
         w.spaces.update(|v| {

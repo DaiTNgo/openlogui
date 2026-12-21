@@ -14,7 +14,7 @@ pub fn open_settings(w: Ws, name: &str) {
         return;
     }
     w.dev.update(name, |rt| rt.view = View::Settings);
-    w.show_page(Page::Device(name.to_string()));
+    crate::shell::page::show_page(w, Page::Device(name.to_string()));
 }
 
 /// A double click on a Device in the dock (and Quick Connect): its tab, on
@@ -22,7 +22,7 @@ pub fn open_settings(w: Ws, name: &str) {
 pub fn open(w: Ws, name: &str) {
     let Some(d) = w.dev.get(name) else { return };
     w.dev.update(name, |rt| rt.view = View::Shell);
-    w.show_page(Page::Device(name.to_string()));
+    crate::shell::page::show_page(w, Page::Device(name.to_string()));
     match w.dev.rt_of(name).conn {
         Conn::Off | Conn::Lost if d.supported() => connect(w, name),
         // Connected for a Terminal Command (no Shell then): its Files and Shell now.

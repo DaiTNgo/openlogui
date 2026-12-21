@@ -117,7 +117,7 @@ fn banner(w: Ws) -> View {
                         c.drafts.update(|m| {
                             m.remove(n);
                         });
-                        w.close_page(&Page::Command(n.clone()));
+                        crate::shell::page::close_page(w, &Page::Command(n.clone()));
                     }
                     w.say(undo.undo_note.clone());
                 }))

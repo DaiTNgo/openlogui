@@ -825,7 +825,7 @@ pub fn menu_items(w: Ws, t: Target) -> Option<Vec<Item>> {
             sub: None,
             label: "Remove Log Space",
             sep: false,
-            run: Box::new(move || w.remove_space(id)),
+            run: Box::new(move || crate::shell::close::remove_space(w, id)),
         }),
     }
     Some(out)

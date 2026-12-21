@@ -234,7 +234,7 @@ impl Ws {
     pub fn close_agent_tab(self, view: ViewId) -> Result<(), String> {
         match self.tabs.with_untracked(|v| v.iter().position(|t| !t.is_user() && t.view == view)) {
             Some(i) => {
-                self.close_tab(i);
+                crate::shell::close::close_tab(self, i);
                 Ok(())
             }
             None => Err("There is no such Agent Tab: it was closed.".to_string()),
@@ -256,7 +256,7 @@ impl Ws {
             }
         }
         while let Some(i) = self.tabs.with_untracked(|v| v.iter().rposition(|t| t.group == Some(id))) {
-            self.close_tab(i);
+            crate::shell::close::close_tab(self, i);
         }
         self.groups.list.update(|v| v.retain(|g| g.id != id));
     }

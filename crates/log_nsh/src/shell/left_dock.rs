@@ -124,7 +124,7 @@ fn more(w: Ws, key: (u64, Option<usize>), t: Target, dot_id: Option<String>) -> 
         slot()
             .label("Log Space actions")
             .test_id(&format!("row-more-{}-{}", key.0, key.1.map_or("space".to_string(), |i| i.to_string())))
-            .on_press(move || w.popup_actions(t))
+            .on_press(move || crate::shell::space_menu::popup_actions(w, t))
             .child(more_dots(size::ICON).text_color(theme().fg_2()))
     })
 }
@@ -338,9 +338,9 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
             .on_press(move || {
                 // The user's tab of it shows (opened if it has Agent Tabs only); no group leads the window now.
                 w.follow_off();
-                w.open_entry(id, None)
+                crate::shell::open_entry::open_entry(w, id, None)
             })
-            .on_context_menu(move |_: &ContextMenuEvent| w.popup_actions(Target::Space(id)));
+            .on_context_menu(move |_: &ContextMenuEvent| crate::shell::space_menu::popup_actions(w, Target::Space(id)));
         let mut outer = view().h(px(ROW)).relative().flex_row().items_center().pl_0p5();
         outer = row_ground(outer, on).child(chevron).child(row);
         // Made by an agent: its mark, always there (hover moves nothing).
@@ -399,9 +399,9 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                         .drag_preview(space_preview(Lucide::File, preview_name))
                         .on_press(move || {
                             w.follow_off();
-                            w.open_entry(id, Some(i))
+                            crate::shell::open_entry::open_entry(w, id, Some(i))
                         })
-                        .on_context_menu(move |_: &ContextMenuEvent| w.popup_actions(Target::File(id, i))),
+                        .on_context_menu(move |_: &ContextMenuEvent| crate::shell::space_menu::popup_actions(w, Target::File(id, i))),
                 );
                 // Dropped on another file of the same space: its block goes there. The line shows
                 // above or below the block the dragged file would go next to (the edge file of it).

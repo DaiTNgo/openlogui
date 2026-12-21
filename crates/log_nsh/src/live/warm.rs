@@ -70,7 +70,7 @@ pub fn check(w: Ws) {
         total -= n;
         LEFT.with(|l| l.borrow_mut().retain(|x| *x != id));
         log::info!("Log Space {id} went Dormant: Warm Tabs keep ~{} MB, past the Warm Tab Budget of {} MB", (total + n) / (1024 * 1024), budget / (1024 * 1024));
-        w.go_dormant(id);
+        crate::shell::close::go_dormant(w, id);
     }
 }
 

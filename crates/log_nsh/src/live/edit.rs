@@ -637,7 +637,7 @@ pub fn apply_glob(w: Ws, id: u64, old: &GlobSpec, new: &GlobSpec, plan: GlobPlan
     let gone = super::with_space(id, |ls| ls.regroup(files, out.clone())).unwrap_or_default();
     // The File Views of the files taken out close; those after them move up.
     for &i in out.iter().rev() {
-        w.file_removed(id, i);
+        crate::shell::close::file_removed(w, id, i);
     }
     // The glob keeps the files it brought: those kept and those that joined.
     let brought: Vec<String> = plan.keep.iter().chain(joined.iter()).cloned().collect();

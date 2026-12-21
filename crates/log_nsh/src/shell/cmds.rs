@@ -18,18 +18,18 @@ pub fn workspace() -> Vec<Command> {
     vec![
         // Opens files as a new Log Space (`paths`); without, the Open picker.
         Command { keymap: Some(K::NewLogSpace), asks: true, args: OPEN_ARGS, ..Command::view("workspace.open", "Workspace", "Open Files…", open_files) },
-        all("workspace.open_settings", "Workspace", "Settings", Some(K::OpenSettings), None, |w| w.show_page(Page::Settings)),
+        all("workspace.open_settings", "Workspace", "Settings", Some(K::OpenSettings), None, |w| crate::shell::page::show_page(w, Page::Settings)),
         all("workspace.open_keymap", "Workspace", "Keymap", Some(K::OpenKeymap), None, |w| {
             w.palette.jump_to(SettingsJump::Search("Keymap".into()));
-            w.show_page(Page::Settings)
+            crate::shell::page::show_page(w, Page::Settings)
         }),
         Command { keymap: Some(K::CloseTab), log_only: true, ..Command::view("workspace.close_tab", "Workspace", "Close Tab", close_tab) },
         win("workspace.close_other_tabs", "Close Other Tabs", Some(K::CloseOtherTabs), |w| {
             if let Some(i) = w.shown_tab() {
-                w.close_other_tabs(i)
+                crate::shell::close::close_other_tabs(w, i)
             }
         }),
-        win("workspace.close_all_tabs", "Close All Tabs", None, |w| w.close_all_tabs()),
+        win("workspace.close_all_tabs", "Close All Tabs", None, |w| crate::shell::close::close_all_tabs(w)),
     ]
 }
 
@@ -74,7 +74,7 @@ fn close_tab(cx: &Ctx) -> Result<Value, String> {
     // The user's tab: only while it shows (an Agent Tab may show instead).
     cx.tab_view()?;
     if let Some(i) = cx.w.shown_tab() {
-        cx.w.close_tab(i)
+        crate::shell::close::close_tab(cx.w, i)
     }
     Ok(Value::Null)
 }
@@ -85,7 +85,7 @@ fn remove_log_space(cx: &Ctx) -> Result<Value, String> {
     let v = cx.tab_view()?;
     let id = v.file.with_untracked(|f| f.as_ref().map(|f| f.id)).ok_or(NO_LOG)?;
     let name = cx.w.name_of(id).unwrap_or_default();
-    cx.w.remove_space(id);
+    crate::shell::close::remove_space(cx.w, id);
     Ok(json!({ "removed": id, "name": name }))
 }
 

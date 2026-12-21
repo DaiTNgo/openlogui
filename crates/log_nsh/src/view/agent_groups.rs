@@ -83,7 +83,7 @@ impl Ws {
         put_user_looks(self, at, looks);
         // Show the user's tab: its kept view (just written) is put back.
         if !(self.shown.get_untracked().is_user() && self.view_key() == Some(at)) {
-            self.open_entry(t.space, t.part);
+            crate::shell::open_entry::open_entry(self, t.space, t.part);
         } else {
             self.page.set(None);
         }

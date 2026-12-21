@@ -648,7 +648,7 @@ mod tests {
         assert!(err.contains("no command") && err.contains("nope.nothing"), "{err}");
 
         // On the Settings tab, a log-only command is not runnable, and refused.
-        read(&mut app, |w| w.show_page(Page::Settings));
+        read(&mut app, |w| crate::shell::page::show_page(w, Page::Settings));
         settle(&mut app, 200);
         let next = entry(&mut app, "navigate.next_error");
         assert_eq!(next["runnable"], false);
@@ -661,7 +661,7 @@ mod tests {
         assert_eq!(seen(&mut app).recent, before.recent);
 
         // ---- A Log Terminal is the user's (terminal-log-space, task 5.3): no Command reaches it over MCP.
-        read(&mut app, |w| w.close_page(&Page::Settings));
+        read(&mut app, |w| crate::shell::page::close_page(w, &Page::Settings));
         assert!(read(&mut app, |w| crate::live::terminal::make(w).is_some()), "a Terminal Log Space opened");
         settle(&mut app, 600);
         assert!(read(&mut app, crate::live::terminal_panel::is_here), "the Terminal Log Space shows");

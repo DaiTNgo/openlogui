@@ -283,7 +283,7 @@ pub fn show_caused(w: Ws, c: &Caused) {
         return w.say("Those lines are no longer held".to_string());
     };
     if w.file.with_untracked(|f| f.as_ref().map(|f| f.key())) != Some(c.space) {
-        w.open_entry(c.id, c.part);
+        crate::shell::open_entry::open_entry(w, c.id, c.part);
     }
     w.show_line(first);
 }

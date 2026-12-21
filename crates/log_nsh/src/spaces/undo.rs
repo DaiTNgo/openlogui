@@ -34,7 +34,7 @@ impl Undo {
     /// Puts the change back.
     pub fn put_back(self, w: Ws) {
         match self {
-            Undo::RemoveSpace(r) => w.put_back(*r),
+            Undo::RemoveSpace(r) => crate::shell::close::put_back(w, *r),
         }
     }
 }

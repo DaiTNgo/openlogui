@@ -349,7 +349,7 @@ impl Ws {
                     if let Some(then) = quiet {
                         return then(self, Ok(found));
                     }
-                    self.open_entry(found, None);
+                    crate::shell::open_entry::open_entry(self, found, None);
                     if let Some(again) = again {
                         self.say_with(format!("Opened the existing Log Space {name}"), again);
                     }
