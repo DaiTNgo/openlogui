@@ -93,7 +93,7 @@ fn terminal_only(name: &str) -> bool {
 /// "Runs on"; connected ones first.
 /// `Err` says why there is none.
 pub fn devices_for(w: Ws, c: &TermCmd) -> Result<Vec<Device>, String> {
-    let set = w.term.loaded().with_untracked(|l| l.set_of(&c.from).cloned());
+    let set = w.cmds.loaded().with_untracked(|l| l.set_of(&c.from).cloned());
     let all = w.dev.list.get_untracked();
     if all.is_empty() {
         return Err("No Device to run on: add one in the Devices dock".to_string());
@@ -141,7 +141,7 @@ fn command(w: Ws, page: &str) -> Option<TermCmd> {
 
 /// Why `c` does not run from here, or `None`.
 fn why_not_run(w: Ws, c: &TermCmd) -> Option<String> {
-    let set = w.term.loaded().with_untracked(|l| l.set_of(&c.from).cloned());
+    let set = w.cmds.loaded().with_untracked(|l| l.set_of(&c.from).cloned());
     why_not(w, set.as_ref(), c).or_else(|| (c.from == Source::Built && terminal_only(&c.name)).then(|| format!("/{} works only in a Log Space's Terminal", c.name)))
 }
 
@@ -248,7 +248,7 @@ pub fn submit_args(w: Ws, page: &str, typed: &str) {
 /// Runs with `args`, or first asks "Run /name on prod-2?" when the command
 /// (or one its steps run) asks before running.
 fn go(w: Ws, page: &str, args: String) {
-    let asks = command(w, page).is_some_and(|c| c.ask || w.term.loaded().with_untracked(|l| l.asks(&c.name)));
+    let asks = command(w, page).is_some_and(|c| c.ask || w.cmds.loaded().with_untracked(|l| l.asks(&c.name)));
     if asks {
         return set_draft(w, page, |d| d.confirm = Some(args));
     }
@@ -263,7 +263,7 @@ fn go(w: Ws, page: &str, args: String) {
 pub(crate) fn why_asked(w: Ws, line: &str, dev: Option<&Device>) -> String {
     let name = line.trim_start().strip_prefix('/').and_then(|r| r.split_whitespace().next()).unwrap_or("");
     let mut s = format!("/{name} asks before running");
-    if let Some(a) = w.term.loaded().with_untracked(|l| l.asker(name)).filter(|a| a != name) {
+    if let Some(a) = w.cmds.loaded().with_untracked(|l| l.asker(name)).filter(|a| a != name) {
         s.push_str(&format!(" (via /{a})"));
     }
     let shells: Vec<String> = untracked(|| engine::steps_on(w, line, dev, 0))

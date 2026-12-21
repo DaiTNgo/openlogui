@@ -97,7 +97,7 @@ fn body(w: Ws, k: FpTab) -> View {
         FpTab::Focus => crate::focus::tabs::focus_tab(w),
         FpTab::Bookmarks => crate::marks::bookmarks::bookmarks_tab(w),
         FpTab::Patterns => crate::focus::patterns::body(w),
-        FpTab::Terminal => crate::terminal::body(w),
+        FpTab::Terminal => crate::live::console::body(w),
         FpTab::Inspector => crate::inspector::body(w),
         FpTab::Otel => crate::otel::traces::body(w, |w| in_sight(w, FpTab::Otel)),
     }
@@ -476,7 +476,7 @@ fn group_tabs(w: Ws, k: FpTab) -> View {
                 tabs.push(tab(ui(name_of(k)), format!("{}-name", id_of(k)), true, lit, None).on_press(move || {
                     focus_part(w, k);
                     if k == FpTab::Terminal {
-                        crate::terminal::focus(w);
+                        crate::live::console::focus(w);
                     }
                 }));
             }

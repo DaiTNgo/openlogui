@@ -6,7 +6,7 @@
 //! log) that was the Focus Pane. Its groups are Focus Tabs | Bookmarks |
 //! Patterns | Terminal | Inspector | OpenTelemetry. A tab shows its name only. The
 //! Terminal group is there only on a Live Log Space that follows a Device
-//! (`terminal::has_terminal`), the OpenTelemetry group only on a Log Space
+//! (`live::console::has_terminal`), the OpenTelemetry group only on a Log Space
 //! with telemetry (`otel::has_telemetry`): elsewhere it is not drawn and its
 //! own window says why, its place kept for when such a Log Space shows again.
 //!

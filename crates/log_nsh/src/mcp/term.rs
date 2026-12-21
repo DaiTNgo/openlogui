@@ -88,7 +88,7 @@ pub fn device_for(w: Ws, view: ViewId, args: &Value) -> Option<String> {
 /// command its steps run), and only the user answers that (commands-review
 /// 03, 15). `None`: it does not ask.
 pub fn asks_user(w: Ws, name: &str) -> Option<String> {
-    let asker = untracked(|| w.term.loaded().with(|l| l.asker(name)))?;
+    let asker = untracked(|| w.cmds.loaded().with(|l| l.asker(name)))?;
     let via = if asker == name { String::new() } else { format!(" (via /{asker})") };
     Some(format!("/{name} asks before running{via}: only the user runs it"))
 }
@@ -162,7 +162,7 @@ pub fn start(w: Ws, view: ViewId, id: &str, args: &Value, out: Outcome) -> Resul
     let Some(name) = name_of(id) else { return Err(format!("\"{id}\" is not a Terminal Command")) };
     // The switch first: an agent learns nothing of Devices it may not use.
     gate(w, Level::Devices, None)?;
-    let Some(cmd) = untracked(|| crate::terminal::all(w)).into_iter().find(|c| c.name == name) else {
+    let Some(cmd) = untracked(|| crate::commands::all(w)).into_iter().find(|c| c.name == name) else {
         return Err(format!("there is no Terminal Command /{name} now (list_commands gives them)"));
     };
     // "Ask before running" is the user's question: an agent cannot answer it (commands-review 03).

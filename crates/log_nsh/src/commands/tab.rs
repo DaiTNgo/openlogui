@@ -144,7 +144,7 @@ fn save(w: Ws, page: &str, rename: bool) {
             m.insert(page.to_string(), d);
         });
     }
-    terminal::reload_now(w);
+    crate::commands::reload_now(w);
 }
 
 fn set_field(w: Ws, page: &str, f: impl FnOnce(&mut Draft)) {
@@ -205,7 +205,7 @@ pub fn page(w: Ws, name: String) -> View {
         .border_color(theme().line_soft())
         .child(name_field)
         .child(dynamic(move || {
-            w.term.loaded().with(|_| ());
+            w.cmds.loaded().with(|_| ());
             w.cmds.drafts.with(|_| ());
             let Some(d) = untracked(|| draft(w, &p1)) else { return view() };
             let Some(c) = current(w, &d) else { return view() };
@@ -235,7 +235,7 @@ fn edit_body(w: Ws, page: String) -> View {
     };
     let (pn, pa, ps, pq, pr) = (page.clone(), page.clone(), page.clone(), page.clone(), page.clone());
     let mut body = view().w_full().max_w(px(FORM_MAX_W)).px(px(PAGE_PAD)).pt_5().pb(px(PAGE_PAD)).child(dynamic(move || {
-        w.term.loaded().with(|_| ());
+        w.cmds.loaded().with(|_| ());
         w.cmds.drafts.with(|_| ());
         if gone() {
             return view().mb_3p5().child(ui("This command is gone from its file.").text_color(theme().faint()));
@@ -811,7 +811,7 @@ fn var_text(name: &str, x: &str, vars: &[String], devs: &[log_core::device::Devi
 /// between the form and the result, ⋯ (they follow the files).
 fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
     let ro = d.file.is_none();
-    let loaded = w.term.loaded().get_untracked();
+    let loaded = w.cmds.loaded().get_untracked();
     let set = loaded.set_of(&c.from).cloned();
     let why = why_not(w, set.as_ref(), c);
     let can = why.is_none();
@@ -824,7 +824,7 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
         None => String::new(),
         Some(s) => match s.kind {
             SetKind::Mine => "in every Project · saved as you type".to_string(),
-            SetKind::Project => format!("in {} · saved as you type", terminal::project_name(w)),
+            SetKind::Project => format!("in {} · saved as you type", crate::commands::project_name(w)),
             SetKind::Named => format!("in {} · saved as you type", s.projects.iter().map(|x| x.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()).collect::<Vec<_>>().join(", ")),
         },
     };
@@ -935,7 +935,7 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
 /// The Set menu of the tab: each Set used here, then + New Set…, hanging under `button`. `page` is the draft that
 /// keeps `set_open`.
 fn set_menu(w: Ws, c: &TermCmd, now: Option<&CmdSet>, button: View, open: bool, page: String) -> impl IntoElement {
-    let project = terminal::project_name(w);
+    let project = crate::commands::project_name(w);
     let mut list = view().test_id("cmd-set-menu");
     for s in sets(w).into_iter().filter(|s| s.here || now.is_some_and(|n| n.file == s.file)) {
         let on = now.is_some_and(|n| n.file == s.file);
@@ -1022,9 +1022,9 @@ fn more_menu(w: Ws, c: &TermCmd) {
 
 /// Why it does not run here, or that it cannot change.
 fn note(w: Ws, d: &Draft, c: &TermCmd) -> View {
-    let loaded = w.term.loaded().get_untracked();
+    let loaded = w.cmds.loaded().get_untracked();
     let set = loaded.set_of(&c.from).cloned();
-    let project = terminal::project_name(w);
+    let project = crate::commands::project_name(w);
     let note = if d.file.is_none() {
         Some(("Built into the app. Make a copy (⋯) to change it.".to_string(), false))
     } else if let Some(by) = loaded.hidden_by(c) {

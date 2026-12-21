@@ -358,7 +358,7 @@ fn expand(w: Ws, line: &str, dev: Option<&Device>, depth: usize, agent: bool) ->
         if args.is_empty() {
             return Err("Which screen? /launch <screen>".into());
         }
-        let Some(tpl) = w.term.loaded().with(|l| l.launch.clone()) else {
+        let Some(tpl) = w.cmds.loaded().with(|l| l.launch.clone()) else {
             return Err("No launch command: add launch = \"…{screen}…\" to .logviewer/commands.toml".into());
         };
         if agent && value_at_head(&tpl, "<screen>") {
@@ -369,7 +369,7 @@ fn expand(w: Ws, line: &str, dev: Option<&Device>, depth: usize, agent: bool) ->
     if BUILT.iter().any(|b| b.0 == name) {
         return Ok(vec![Step::Built(name.to_string(), args.to_string())]);
     }
-    let Some(c) = w.term.loaded().with(|l| l.cmds.iter().find(|c| c.name == name).cloned()) else {
+    let Some(c) = w.cmds.loaded().with(|l| l.cmds.iter().find(|c| c.name == name).cloned()) else {
         return Err(format!("No command /{name} · /help lists them"));
     };
     if depth >= DEPTH {
@@ -377,7 +377,7 @@ fn expand(w: Ws, line: &str, dev: Option<&Device>, depth: usize, agent: bool) ->
     }
     // A Set chosen for some Devices runs only there; a command only on the
     // Connection Types it names.
-    let set = w.term.loaded().with(|l| l.set_of(&c.from).cloned());
+    let set = w.cmds.loaded().with(|l| l.set_of(&c.from).cloned());
     if let Some(why) = not_on(set.as_ref(), &c, dev) {
         return Err(why);
     }

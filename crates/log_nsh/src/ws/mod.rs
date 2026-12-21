@@ -122,7 +122,7 @@ pub struct Ws {
     /// The Focus Pane's Focus Tabs: their lines, Find, and the pane's gutter.
     pub fp: crate::focus::tabs::Fp,
     /// The Terminal of the log tab (`/` commands, `!` on a Device).
-    pub term: crate::terminal::Term,
+    pub term: crate::live::console::Term,
     /// The Commands dock, the Commands tabs and the Terminal's pins.
     pub cmds: crate::commands::Cmds,
     /// What the Log Spaces menu asks first: Rename….
@@ -212,7 +212,7 @@ impl Ws {
             fmt: crate::formats::editor::FormatState::new(),
             dev,
             fp: crate::focus::tabs::Fp::new(),
-            term: crate::terminal::Term::new(computed(move || crate::terminal::shell_devices(file, live.info(), dev.list))),
+            term: crate::live::console::Term::new(computed(move || crate::live::console::shell_devices(file, live.info(), dev.list))),
             cmds: crate::commands::Cmds::new(),
             ask: crate::spaces::ask::SpaceAsk::new(),
             share: crate::view::share::Share::new(),
