@@ -43,7 +43,7 @@ pub fn gate(w: Ws, level: Level, device: Option<&str>) -> Result<(), String> {
         return crate::devices::cmds::agent_gate(w, device);
     }
     let p = w.set.prefs().get_untracked();
-    w.dev.list.with_untracked(|l| check(&p, level, device, l))
+    w.dev.list().with_untracked(|l| check(&p, level, device, l))
 }
 
 #[cfg(test)]

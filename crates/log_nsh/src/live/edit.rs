@@ -344,7 +344,7 @@ pub fn install(w: Ws) {
             Editing::Glob { .. } => folder(&typed),
         };
         let Some(d) = w.dev.get(&name).filter(|d| d.kind.has_files()) else { return };
-        let conn = w.dev.rt.with(|m| m.get(&d.name).map(|r| r.conn)).unwrap_or_default();
+        let conn = w.dev.rt().with(|m| m.get(&d.name).map(|r| r.conn)).unwrap_or_default();
         if d.supported() && conn != Conn::On {
             untracked(|| {
                 if conn == Conn::Off && e.tried.get() != d.name {

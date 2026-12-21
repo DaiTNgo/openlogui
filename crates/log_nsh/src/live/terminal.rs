@@ -240,7 +240,7 @@ pub(super) fn sync_name(w: Ws, id: u64, info: &super::Info) {
 /// host, user and port of the line (once per host and Log Space).
 pub fn offer_ssh(w: Ws, id: u64, line: &str) {
     let Some(target) = keys::ssh_target(line) else { return };
-    let known = w.dev.list.with_untracked(|d| d.iter().any(|d| d.host == target.host || d.name == target.host));
+    let known = w.dev.list().with_untracked(|d| d.iter().any(|d| d.host == target.host || d.name == target.host));
     if known {
         return;
     }

@@ -115,7 +115,7 @@ pub(crate) fn start_list(w: Ws) -> View {
         }
     }
     // Devices: a press types `name:` to browse it; Quick Connect for a host that is not one.
-    let devs = w.dev.list.get();
+    let devs = w.dev.list().get();
     v = v.child(head("Devices — pick one to browse it".into()));
     let all = o.more_devs.get();
     let n = devs.len();

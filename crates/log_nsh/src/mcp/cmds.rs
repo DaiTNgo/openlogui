@@ -227,7 +227,7 @@ fn wait_for(w: Ws, id: &str, view: ViewId, device: Option<&str>) -> Wait {
         if id.contains("connect") {
             return Wait::Connect { device: device.to_string(), seen: Cell::new(false) };
         }
-        return Wait::Transfer { device: device.to_string(), from: w.dev.next_transfer.get_untracked() };
+        return Wait::Transfer { device: device.to_string(), from: w.dev.next_transfer().get_untracked() };
     }
     Wait::Now
 }
@@ -366,7 +366,7 @@ fn run_done(w: Ws, s: &Result<Started, String>) -> Option<Result<Value, String>>
             (seen.get() || now != *held).then(|| Ok(answer(w, s, None)))
         }
         Wait::Connect { device, seen } => {
-            let rt = w.dev.rt.with(|m| m.get(device).cloned()).unwrap_or_default();
+            let rt = w.dev.rt().with(|m| m.get(device).cloned()).unwrap_or_default();
             match rt.conn {
                 crate::devices::Conn::On => {
                     let mut out = answer(w, s, None);
@@ -385,7 +385,7 @@ fn run_done(w: Ws, s: &Result<Started, String>) -> Option<Result<Value, String>>
             }
         }
         Wait::Transfer { device, from } => {
-            let ts: Vec<crate::devices::Transfer> = w.dev.rt.with(|m| m.get(device).map(|r| r.transfers.iter().filter(|t| t.id >= *from && !t.editing).cloned().collect())).unwrap_or_default();
+            let ts: Vec<crate::devices::Transfer> = w.dev.rt().with(|m| m.get(device).map(|r| r.transfers.iter().filter(|t| t.id >= *from && !t.editing).cloned().collect())).unwrap_or_default();
             if ts.is_empty() || ts.iter().any(|t| !t.finished) {
                 return None;
             }

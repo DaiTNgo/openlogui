@@ -94,7 +94,7 @@ fn terminal_only(name: &str) -> bool {
 /// `Err` says why there is none.
 pub fn devices_for(w: Ws, c: &TermCmd) -> Result<Vec<Device>, String> {
     let set = w.cmds.loaded().with_untracked(|l| l.set_of(&c.from).cloned());
-    let all = w.dev.list.get_untracked();
+    let all = w.dev.list().get_untracked();
     if all.is_empty() {
         return Err("No Device to run on: add one in the Devices dock".to_string());
     }
@@ -113,7 +113,7 @@ pub fn devices_for(w: Ws, c: &TermCmd) -> Result<Vec<Device>, String> {
             None => "No Device to run on: none of them can run commands".to_string(),
         });
     }
-    let on = |d: &Device| w.dev.rt.with_untracked(|m| m.get(&d.name).is_some_and(|r| r.conn == Conn::On));
+    let on = |d: &Device| w.dev.rt().with_untracked(|m| m.get(&d.name).is_some_and(|r| r.conn == Conn::On));
     v.sort_by_key(|d| !on(d));
     Ok(v)
 }
@@ -354,7 +354,7 @@ fn launch(w: Ws, page: &str, args: String) {
     let Some(d) = w.dev.get(&dn) else { return };
     let id = next_id();
     let rt = w.dev.rt_of(&dn);
-    let on = w.dev.rt.with_untracked(|m| m.get(&dn).is_some_and(|r| r.conn == Conn::On));
+    let on = w.dev.rt().with_untracked(|m| m.get(&dn).is_some_and(|r| r.conn == Conn::On));
     w.cmds.runs.update(|m| {
         m.insert(page.to_string(), Run { dev: dn.clone(), status: if on { Status::Running } else { Status::Connecting }, lines: Vec::new(), id });
     });

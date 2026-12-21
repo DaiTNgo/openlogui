@@ -296,7 +296,7 @@ pub(crate) fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
 /// that box is when none is.
 fn devices_for_agents(w: Ws) -> View {
     view().mt_0p5().pl(px(UNDER_NAME)).child(dynamic(move || {
-        let n = w.dev.list.with(|l| l.iter().filter(|d| d.agents).count());
+        let n = w.dev.list().with(|l| l.iter().filter(|d| d.agents).count());
         let t = match n {
             0 => "0 Devices marked for agents. Tick \"Agents may use this Device\" in each Device's Settings.".to_string(),
             1 => "1 Device marked for agents.".to_string(),

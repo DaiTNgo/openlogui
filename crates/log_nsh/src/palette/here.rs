@@ -21,7 +21,7 @@ pub fn here(w: Ws, view: ViewId) -> Here {
     let Some(file) = w.views.with_untracked(|v| v.iter().find(|v| v.id == view).map(|v| v.file)).filter(|_| !view.is_user()) else { return Here::default() };
     let Some((id, part)) = file.with(|f| f.as_ref().map(|f| (f.id, f.part))) else { return Here { in_log: true, ..Here::default() } };
     let live = part.is_none() && crate::live::is_live(w, id);
-    let term = crate::live::devices_of(w, id).iter().any(|d| w.dev.list.with(|l| crate::terminal::shell_device(d, l)).is_some());
+    let term = crate::live::devices_of(w, id).iter().any(|d| w.dev.list().with(|l| crate::terminal::shell_device(d, l)).is_some());
     Here { shown, in_log: true, live, term, log_terminal: false }
 }
 

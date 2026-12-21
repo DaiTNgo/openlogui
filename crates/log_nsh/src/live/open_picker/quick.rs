@@ -51,7 +51,7 @@ pub(crate) fn quick_list(w: Ws, q: &str) -> View {
                 .on_press(move || quick_go(w, &typed)),
         );
         // A saved Device on the same host: maybe that one was meant.
-        for d in w.dev.list.get().into_iter().filter(|d| d.host == host) {
+        for d in w.dev.list().get().into_iter().filter(|d| d.host == host) {
             let n = d.name.clone();
             v = v.child(row(Lucide::Server, theme().hint(), d.full(), format!("saved as {}", d.name), String::new()).test_id(&format!("pk-mean-{n}")).on_press(move || {
                 o.quick.set(false);
@@ -64,7 +64,7 @@ pub(crate) fn quick_list(w: Ws, q: &str) -> View {
     let sign_seg = seg(ways.iter().map(|&(s, l, id)| (l.to_string(), sign == s, id.to_string(), Rc::new(move || o.sign_in.set(s)) as Rc<dyn Fn()>)).collect());
     let jump = o.jump.get();
     let mut jumps = vec![("Directly".to_string(), jump.is_none(), "pk-through-none".to_string(), Rc::new(move || o.jump.set(None)) as Rc<dyn Fn()>)];
-    for d in w.dev.list.get().into_iter().filter(|d| d.kind == log_core::device::Kind::Ssh).take(4) {
+    for d in w.dev.list().get().into_iter().filter(|d| d.kind == log_core::device::Kind::Ssh).take(4) {
         let n = d.name.clone();
         jumps.push((format!("via {}", d.name), jump.as_deref() == Some(d.name.as_str()), format!("pk-through-{}", d.name), Rc::new(move || o.jump.set(Some(n.clone())))));
     }
@@ -116,7 +116,7 @@ pub(crate) fn quick_foot(w: Ws) -> View {
         opt("a password", "asked when it connects", sign == SignIn::Password, "pk-auth-password", move || o.sign_in.set(SignIn::Password)),
     ];
     let mut jumps = vec![opt("directly", "no Jump Server", jump.is_none(), "pk-jump-none", move || o.jump.set(None))];
-    for d in w.dev.list.get().into_iter().filter(|d| d.kind == log_core::device::Kind::Ssh) {
+    for d in w.dev.list().get().into_iter().filter(|d| d.kind == log_core::device::Kind::Ssh) {
         let n = d.name.clone();
         jumps.push(opt(format!("through {}", d.name), "Jump Server", jump.as_deref() == Some(d.name.as_str()), format!("pk-jump-{}", d.name), move || o.jump.set(Some(n.clone()))));
     }

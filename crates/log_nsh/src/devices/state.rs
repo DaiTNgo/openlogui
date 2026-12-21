@@ -316,33 +316,33 @@ pub struct Adding {
 #[derive(Clone, Copy)]
 pub struct Devs {
     /// Saved Devices, sorted by name.
-    pub list: Signal<Vec<Device>>,
+    pub(in crate::devices) list: Signal<Vec<Device>>,
     /// The dock's filter.
-    pub q: Signal<String>,
-    pub rt: Signal<BTreeMap<String, Rt>>,
+    pub(in crate::devices) q: Signal<String>,
+    pub(in crate::devices) rt: Signal<BTreeMap<String, Rt>>,
     /// Quick Connect's field in the dock: `None` while closed.
-    pub quick: Signal<Option<String>>,
+    pub(in crate::devices) quick: Signal<Option<String>>,
     /// Device Settings forms being edited, by the Device's saved name.
-    pub drafts: Signal<BTreeMap<String, Device>>,
-    pub next_transfer: Signal<u64>,
+    pub(in crate::devices) drafts: Signal<BTreeMap<String, Device>>,
+    pub(in crate::devices) next_transfer: Signal<u64>,
     /// How Files sorts a listing and which columns it shows, for every Device.
-    pub fview: Signal<files_view::FilesView>,
+    pub(in crate::devices) fview: Signal<files_view::FilesView>,
     /// The Device whose row in the dock asks "Delete …?" (its menu's Delete Device…).
-    pub deleting: Signal<Option<String>>,
+    pub(in crate::devices) deleting: Signal<Option<String>>,
     /// The form whose Jump Server menu is open (a saved Device's name, or `settings::ADDING`).
-    pub route_menu: Signal<Option<String>>,
+    pub(in crate::devices) route_menu: Signal<Option<String>>,
     /// The form whose "New Jump Server" panel is open (see `jump_new`).
-    pub jump_new: Signal<Option<String>>,
+    pub(in crate::devices) jump_new: Signal<Option<String>>,
     /// The Add Device dialog: `Some` while it shows. Its draft is `drafts[settings::ADDING]`;
     /// nothing of it is in `list` or in the files until Add.
-    pub adding: Signal<Option<Adding>>,
+    pub(in crate::devices) adding: Signal<Option<Adding>>,
     /// Why the last Save (Device Settings), Add (the dialog) or Test failed; an edit of that
     /// draft clears it.
-    pub form_error: Signal<Option<FormError>>,
+    pub(in crate::devices) form_error: Signal<Option<FormError>>,
     /// The Device just added: its row in the dock shows an accent for a moment.
-    pub just_added: Signal<Option<String>>,
+    pub(in crate::devices) just_added: Signal<Option<String>>,
     /// The Device whose Files list was the last thing pressed: its keys act.
-    pub list_on: Signal<Option<String>>,
+    pub(in crate::devices) list_on: Signal<Option<String>>,
     /// The Devices a Commands tab connected to run a command and still holds (`commands` writes it
     /// through [`hold_for_commands`](super::hold_for_commands)): a Reload that ends does not let them go.
     pub(in crate::devices) commands_hold: Signal<Vec<String>>,
@@ -357,6 +357,26 @@ pub struct Devs {
 }
 
 impl Devs {
+    /// The saved Devices.
+    pub fn list(self) -> ReadSignal<Vec<Device>> {
+        self.list.read_only()
+    }
+
+    /// What each Device is doing now, by name (connection, transfers).
+    pub fn rt(self) -> ReadSignal<BTreeMap<String, Rt>> {
+        self.rt.read_only()
+    }
+
+    /// The Device form being filled in, if one is.
+    pub fn adding(self) -> ReadSignal<Option<Adding>> {
+        self.adding.read_only()
+    }
+
+    /// The id the next Transfer gets.
+    pub fn next_transfer(self) -> ReadSignal<u64> {
+        self.next_transfer.read_only()
+    }
+
     pub fn new() -> Self {
         Devs {
             list: signal(Store::load().devices()),

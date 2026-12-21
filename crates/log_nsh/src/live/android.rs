@@ -123,7 +123,7 @@ pub fn install(w: Ws) {
     // The Device of a waiting Logcat connected: follow it; it failed: stop waiting.
     effect(move || {
         let Some((device, spec, into)) = a.waiting.get() else { return };
-        let conn = w.dev.rt.with(|m| m.get(&device).map(|r| r.conn)).unwrap_or_default();
+        let conn = w.dev.rt().with(|m| m.get(&device).map(|r| r.conn)).unwrap_or_default();
         match conn {
             Conn::On => {
                 a.waiting.set(None);
@@ -140,10 +140,10 @@ pub fn install(w: Ws) {
 /// that the picker may ask: an SSH Device's while it is connected, an address's always.
 fn other_servers(w: Ws) -> Vec<AdbHost> {
     let mut out: Vec<AdbHost> = Vec::new();
-    for d in w.dev.list.get().into_iter().filter(|d| d.kind == Kind::Adb) {
+    for d in w.dev.list().get().into_iter().filter(|d| d.kind == Kind::Adb) {
         let ok = match &d.adb_server {
             AdbHost::Local => false,
-            AdbHost::Ssh { device } => w.dev.rt.with(|m| m.get(device).map(|r| r.conn)) == Some(Conn::On),
+            AdbHost::Ssh { device } => w.dev.rt().with(|m| m.get(device).map(|r| r.conn)) == Some(Conn::On),
             AdbHost::Address { .. } => true,
         };
         if ok && !out.contains(&d.adb_server) {
@@ -156,7 +156,7 @@ fn other_servers(w: Ws) -> Vec<AdbHost> {
 /// "Follow logcat" on the row of `f` of the server `on`: the saved Device of that server (or a
 /// new one going through it), connected, then its Logcat with the row's App.
 pub fn follow_logcat(w: Ws, f: &Found, on: &AdbHost) {
-    let devices = w.dev.list.get_untracked();
+    let devices = w.dev.list().get_untracked();
     let name = match saved_on(&devices, &f.serial, on) {
         Some(d) => d.name.clone(),
         None => match save_new(f, on) {
@@ -251,7 +251,7 @@ fn part_of(w: Ws, on: &AdbHost) -> View {
         None => a.found.get(),
         Some(key) => a.others.with(|m| m.get(&key).cloned()),
     };
-    let saved: Vec<Device> = w.dev.list.get().into_iter().filter(|d| d.kind == Kind::Adb && d.adb_server == *on).collect();
+    let saved: Vec<Device> = w.dev.list().get().into_iter().filter(|d| d.kind == Kind::Adb && d.adb_server == *on).collect();
     let list = match &found {
         Some(Ok(l)) => l.clone(),
         _ => Vec::new(),

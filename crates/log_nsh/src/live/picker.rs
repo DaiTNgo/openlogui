@@ -125,7 +125,7 @@ pub fn install(w: Ws) {
             return;
         }
         // Not connected yet: it connects first, and asks here (`connecting`).
-        let conn = w.dev.rt.with(|m| m.get(&d.name).map(|r| r.conn)).unwrap_or_default();
+        let conn = w.dev.rt().with(|m| m.get(&d.name).map(|r| r.conn)).unwrap_or_default();
         if d.supported() && conn != Conn::On {
             let name = d.name.clone();
             untracked(|| {
@@ -572,7 +572,7 @@ fn connecting(w: Ws, name: &str) -> Option<View> {
     // cwd tick, another Device) does not make the whole card again under the sign-in field.
     let state = computed({
         let (devs, n) = (w.dev, n.clone());
-        move || devs.rt.with(|m| m.get(&n).map(|r| (r.conn, r.error.clone(), r.lost_at.clone()))).unwrap_or_default()
+        move || devs.rt().with(|m| m.get(&n).map(|r| (r.conn, r.error.clone(), r.lost_at.clone()))).unwrap_or_default()
     });
     let (conn, error, lost_at) = state.get();
     if !d.supported() || !d.kind.has_files() || conn == Conn::On {
@@ -626,7 +626,7 @@ pub fn body(w: Ws) -> View {
     let name = device_of(&t).to_string();
     let Some(_) = w.dev.get(&name) else {
         // Not a saved Device: the ones whose names start so.
-        let all = w.dev.list.get();
+        let all = w.dev.list().get();
         let like: Vec<Device> = all.into_iter().filter(|d| d.name.starts_with(&name)).collect();
         if like.is_empty() || name.contains('@') {
             return note(format!("No Device called {name}. Add it in the Devices dock (Add Device… or Quick Connect), then type its name here."), theme().muted_foreground);
@@ -770,7 +770,7 @@ fn on_device(q: &str, name: &str) -> String {
 
 /// Devices whose files can be followed (SSH, for now).
 pub(crate) fn followable(w: Ws) -> Vec<Device> {
-    w.dev.list.get().into_iter().filter(|d| d.kind == device::Kind::Ssh).collect()
+    w.dev.list().get().into_iter().filter(|d| d.kind == device::Kind::Ssh).collect()
 }
 
 fn into_text(w: Ws, device: &str) -> String {

@@ -286,7 +286,7 @@ fn edit_body(w: Ws, page: String) -> View {
             )
             .child(ui("Sent to the Device each time it runs; nothing is installed there. One line per step; a line starting with / runs another command. Write {name} for a value that changes: typed when it runs, unless the Device has a Device Variable of that name.").whitespace_normal().mt_1p5().text_xs().text_color(theme().faint()))
             .child(dynamic(move || shell_warnings(&script.get())))
-            .child(dynamic(move || vars_view(&untracked(|| draft(w, &pq)).map(|d| d.name).unwrap_or_default(), &script.get(), &w.dev.list.get())))
+            .child(dynamic(move || vars_view(&untracked(|| draft(w, &pq)).map(|d| d.name).unwrap_or_default(), &script.get(), &w.dev.list().get())))
             .child(run_rules(w, pr));
     }
     let pp = page.clone();
@@ -623,7 +623,7 @@ fn ask_values(w: Ws, page: &str) -> View {
     let spec = engine::spec_on(&c.args, d.dev.as_deref().and_then(|n| untracked(|| w.dev.get(n))).as_ref());
     let names = engine::arg_names(&spec).join(" ");
     // A value asked here that other Devices fill themselves: say which (commands-review 11).
-    let elsewhere = engine::filled_by(&spec, &untracked(|| w.dev.list.get())).into_iter().map(|(v, by)| format!("{v} filled on {}", by.join(", "))).collect::<Vec<_>>().join(" · ");
+    let elsewhere = engine::filled_by(&spec, &untracked(|| w.dev.list().get())).into_iter().map(|(v, by)| format!("{v} filled on {}", by.join(", "))).collect::<Vec<_>>().join(" · ");
     let (p1, p2, p3) = (page.to_string(), page.to_string(), page.to_string());
     let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
     on_key_with("escape", always, move |_| run::cancel(w, &p3));

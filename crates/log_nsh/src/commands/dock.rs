@@ -138,7 +138,7 @@ fn list(w: Ws) -> View {
         let l = snap.get();
         let q = c.q.get().to_lowercase();
         // The saved Devices: a row says which of them fill a value (Device Variables).
-        let devs = w.dev.list.get();
+        let devs = w.dev.list().get();
         let mut v = view().pt_0p5().pb_2();
         // The built-ins first: they are in every Project.
         let built: Vec<TermCmd> = model::builtins().into_iter().filter(|b| matches(b, &q)).collect();
@@ -254,7 +254,7 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
         .test_id("cmds-set-menu")
         .child(ui(note).whitespace_normal().px_2().py_1().text_xs().text_color(theme().faint()));
     // Runs on: one chip per Device; none ticked is every Device.
-    let devs = w.dev.list.get();
+    let devs = w.dev.list().get();
     let ticked = s.devices.len();
     let prev = if ticked == 0 { "none ticked: every Device".to_string() } else { format!("{ticked} of {} Devices", devs.len()) };
     let mut chips = view().flex_row().flex_wrap().gap_1();
@@ -537,7 +537,7 @@ fn add_set(w: Ws) -> View {
     }));
     let picked = c.add_devs.get();
     let mut chips = view().flex_row().flex_wrap().gap_1p5();
-    for d in w.dev.list.get() {
+    for d in w.dev.list().get() {
         let n = d.name.clone();
         chips = chips.child(chip(d.name.clone(), picked.contains(&d.name), format!("{:?}", d.kind).to_uppercase(), &format!("cmds-add-dev-{}", d.name), move || {
             c.add_devs.update(|v| match v.iter().position(|x| *x == n) {

@@ -487,7 +487,7 @@ pub struct DeviceSeen {
 /// Every saved Device, by name.
 pub async fn devices() -> Vec<DeviceSeen> {
     on_ui(|w| {
-        w.dev.list.get_untracked().into_iter().map(|d| DeviceSeen { connected: w.dev.rt_of(&d.name).conn == crate::devices::Conn::On, name: d.name, host: d.host, user: d.user, port: d.port, tags: d.tags, variables: d.variables, agents: d.agents }).collect()
+        w.dev.list().get_untracked().into_iter().map(|d| DeviceSeen { connected: w.dev.rt_of(&d.name).conn == crate::devices::Conn::On, name: d.name, host: d.host, user: d.user, port: d.port, tags: d.tags, variables: d.variables, agents: d.agents }).collect()
     })
     .await
 }

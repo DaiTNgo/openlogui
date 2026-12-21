@@ -77,7 +77,7 @@ pub fn device_for(w: Ws, view: ViewId, args: &Value) -> Option<String> {
         return Some(d.to_string());
     }
     let id = crate::view::actions::view(w, view)?.file.with_untracked(|f| f.as_ref().map(|f| f.id))?;
-    let shells: Vec<String> = untracked(|| crate::live::devices_of(w, id)).into_iter().filter_map(|d| w.dev.list.with_untracked(|l| crate::terminal::shell_device(&d, l))).collect();
+    let shells: Vec<String> = untracked(|| crate::live::devices_of(w, id)).into_iter().filter_map(|d| w.dev.list().with_untracked(|l| crate::terminal::shell_device(&d, l))).collect();
     match shells.as_slice() {
         [one] => Some(one.clone()),
         _ => None,

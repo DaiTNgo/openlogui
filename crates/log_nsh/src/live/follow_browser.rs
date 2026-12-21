@@ -136,7 +136,7 @@ fn close(w: Ws) {
 
 /// The Device Browser for this computer: the one found, else a new one saved.
 fn device_for(w: Ws) -> Result<Device, String> {
-    if let Some(d) = find_device(&w.dev.list.get_untracked()) {
+    if let Some(d) = find_device(&w.dev.list().get_untracked()) {
         return Ok(d.clone());
     }
     let mut store = Store::load();

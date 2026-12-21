@@ -336,8 +336,8 @@ fn view_of(w: Ws, v: &TabView) -> Option<Value> {
 
 /// The Devices: never a password, an answer, a key file or a Server id.
 fn devices(w: Ws) -> Value {
-    let list = w.dev.list.get_untracked();
-    let rt = w.dev.rt.get_untracked();
+    let list = w.dev.list().get_untracked();
+    let rt = w.dev.rt().get_untracked();
     Value::Array(
         list.iter()
             .map(|d| {
