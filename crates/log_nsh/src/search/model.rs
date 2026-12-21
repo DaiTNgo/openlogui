@@ -1,13 +1,7 @@
 //! The signals a Search keeps (the Matches and the compiled Search themselves are `log_core::search`).
 
-use crate::kit::*;
-use crate::ws::*;
-use log_core::row_set::RowSet;
-use log_core::search_color::{phrase_hues, phrase_rgb};
-use log_core::search_expr::{self, Matcher};
 use nsh_core::element::ElementRef;
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 use std::sync::Arc;
 
 /// Rows scanned between two looks at whether the scan is still wanted.

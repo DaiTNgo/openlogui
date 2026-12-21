@@ -1,11 +1,9 @@
 //! The keys of the Search field and the Matches of the window's View.
 
 use crate::spaces::SharedSpace;
-use crate::kit::*;
 use crate::ws::*;
 use log_core::row_set::RowSet;
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -13,7 +11,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use log_core::search::Matches;
 use crate::focus::scan::{PAUSE, SEARCHING, ScanStep, Scanner, position_text, wrap_step};
-use super::{Compiled, Search};
+use super::Compiled;
 
 /// The keys of the field, and the Matches of the window's View
 /// ([`start`]). Installed once, by the root component.
