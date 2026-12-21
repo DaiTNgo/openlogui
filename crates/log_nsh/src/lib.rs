@@ -308,7 +308,7 @@ pub fn App() -> impl IntoElement {
             .child(compare::picker::overlay(w))
             .child(devices::add_dialog::overlay(w))
             .child(live::follow_browser::overlay(w))
-            .child(spaces::ask::overlay(w))
+            .child(spaces::ask::overlay(w, spaces::ask::Runs { rename: live::space_group::rename, every: live::format_apply::apply_every }))
             .child(view::share::copy_overlay(w))
             .child(view::share::paste_overlay(w))
             .child(live::edit::overlay(w))
