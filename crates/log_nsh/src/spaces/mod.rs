@@ -20,6 +20,8 @@ mod state;
 mod open;
 mod close;
 mod show;
+#[cfg(test)]
+pub(crate) mod test_support;
 
 pub use state::*;
 pub use open::*;

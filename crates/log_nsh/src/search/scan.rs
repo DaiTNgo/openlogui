@@ -233,7 +233,7 @@ mod tests {
 
     #[test]
     fn scan_finds_rows_and_stops_when_cancelled() {
-        let sp = crate::view::grid::tests::space_of("search_scan", 30);
+        let sp = crate::spaces::test_support::space_of("search_scan", 30);
         let c = Compiled::compile(r"line 1\d*$", true, Tone::Light).unwrap().unwrap();
         let rows = scan(&sp.space, &c, &|| false).expect("not cancelled");
         // "line 1", "line 10".."line 19".
@@ -269,7 +269,7 @@ mod tests {
     fn the_ruler_counts_the_matches_of_each_stretch_from_the_rows() {
         let mut rows = RowSet::new();
         rows.extend([0usize, 1, 2, 95]);
-        let counts = crate::view::ruler::count_by_prefix(0..100, 10, |r| rows.partition_point(r));
+        let counts = log_core::ruler::count_by_prefix(0..100, 10, |r| rows.partition_point(r));
         assert_eq!(counts, vec![3, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
     }
 

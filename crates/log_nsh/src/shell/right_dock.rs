@@ -991,7 +991,7 @@ fn highlights(w: Ws) -> View {
     // The picker of the Highlight Template this Log Space follows sits in the title, before New rule.
     let actions = view().flex_row().items_center().gap_1().child(crate::highlight::panel::picker_button(w)).child(new_btn);
     view()
-        .on_context_menu(move |_: &ContextMenuEvent| crate::highlight::panel::section_menu(w))
+        .on_context_menu(move |_: &ContextMenuEvent| crate::highlight::panel::section_menu(w, crate::view::share::items(w, log_core::view_settings::Part::Highlights)))
         .child(head(Panel::Highlights.label(), sum, Some(actions)))
         .child(untracked(|| crate::highlight::panel::extras(w)))
         .child(when(move || fh.new_open.get(), move || untracked(|| new_rule(w))))
@@ -1265,7 +1265,7 @@ fn rule_row(w: Ws, r: Rule, editing: bool) -> View {
                 fh.move_rule(w, from_id, to);
             }
         })
-        .on_context_menu(move |_: &ContextMenuEvent| crate::highlight::panel::rule_menu(w, id))
+        .on_context_menu(move |_: &ContextMenuEvent| crate::highlight::panel::rule_menu(w, id, crate::view::share::items(w, log_core::view_settings::Part::Highlights)))
         .on_mouse_enter(move |_: &MouseEvent| fh.hover.set(Some(id)))
         .on_mouse_leave(move |_: &MouseEvent| {
             if fh.hover.get_untracked() == Some(id) {

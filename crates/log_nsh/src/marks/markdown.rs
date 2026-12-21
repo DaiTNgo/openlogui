@@ -60,7 +60,7 @@ pub fn range_in(sp: &SharedSpace, b: &Bookmark) -> (String, usize, usize) {
 /// it reads the lines).
 pub fn card_time_in(sp: &SharedSpace, b: &Bookmark) -> String {
     let time = b.rows.first().and_then(|&r| sp.space.parsed(r, 1).first().map(|r| clock(r.time()))).unwrap_or_default();
-    match crate::view::delta::card_span(&sp.space, &b.rows) {
+    match sp.space.card_span(&b.rows) {
         Some(span) if time.is_empty() => span.text(),
         Some(span) => format!("{time} · {}", span.text()),
         None => time,

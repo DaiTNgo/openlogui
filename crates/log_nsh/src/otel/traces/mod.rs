@@ -290,7 +290,7 @@ fn parts(w: Ws, tab: Tab) -> View {
 /// The config file the widths are kept in, for the whole app.
 const WIDTHS_FILE: &str = "otel_tab.tsv";
 /// A splitter's strip: the Column Header handle's (`col_resize::strip`).
-const SPLIT_W: f32 = crate::view::columns::HANDLE_W;
+const SPLIT_W: f32 = crate::kit::HANDLE_W;
 /// A width less than this away from the one shown is not a change (a click).
 const MOVED: f32 = 0.5;
 
@@ -371,7 +371,7 @@ fn split_touch(w: Ws, tab: Tab, s: Split, e: &TouchEvent) {
 
 fn splitter(w: Ws, tab: Tab, s: Split, id: &'static str, label: &'static str) -> View {
     let held = move || tab.drag.with(|d| d.is_some_and(|d| d.split == s));
-    crate::view::columns::strip(held)
+    crate::kit::strip(held)
         .left(move || Length::from(px(split_x(tab, s, tab.fitted.get().width(s)) - SPLIT_W / 2.0)))
         .label(label)
         .test_id(id)
@@ -394,7 +394,7 @@ fn guide(tab: Tab) -> impl IntoElement {
         on_key_with("escape", always, move |_| {
             tab.drag.set(None);
         });
-        let line = crate::view::columns::guide_line("otel-split-guide", move || split_x(tab, s, tab.guide.get()), size::ROW_H + sp::SM, move || tab.guide.get());
+        let line = crate::kit::guide_line("otel-split-guide", move || split_x(tab, s, tab.guide.get()), size::ROW_H + sp::SM, move || tab.guide.get());
         view()
             .absolute()
             .left(px(0.0))

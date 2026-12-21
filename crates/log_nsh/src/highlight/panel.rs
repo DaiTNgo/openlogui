@@ -612,19 +612,19 @@ fn section_items(w: Ws) -> Vec<MenuItem> {
     ]
 }
 
-/// The menu of the Highlights section (right click on its empty places): Copy all, Paste, Paste and replace all, then the View Settings items of every Side Panel.
-pub fn section_menu(w: Ws) {
+/// The menu of the Highlights section (right click on its empty places): Copy all, Paste, Paste and replace all, then the View Settings items of every Side Panel (`view_settings`, handed in by the shell: `view/` is above `highlight/`).
+pub fn section_menu(w: Ws, view_settings: Vec<MenuItem>) {
     let mut items = section_items(w);
     items.push(MenuItem::separator());
-    items.extend(crate::view::share::items(w, log_core::view_settings::Part::Highlights));
+    items.extend(view_settings);
     let _ = popup_menu(items);
 }
 
 /// The menu of rule `id` (right click on it): Copy, then the section's.
-pub fn rule_menu(w: Ws, id: u64) {
+pub fn rule_menu(w: Ws, id: u64, view_settings: Vec<MenuItem>) {
     let mut items = vec![MenuItem::new("Copy").on_select(move || copy_rules(w, Some(id))), MenuItem::separator()];
     items.extend(section_items(w));
     items.push(MenuItem::separator());
-    items.extend(crate::view::share::items(w, log_core::view_settings::Part::Highlights));
+    items.extend(view_settings);
     let _ = popup_menu(items);
 }

@@ -1222,7 +1222,7 @@ mod tests {
 
     #[test]
     fn a_redraw_of_the_pane_reads_nothing() {
-        let sp = crate::view::grid::tests::space_of("fp", 3000);
+        let sp = crate::spaces::test_support::space_of("fp", 3000);
         let cache = Mutex::new(Cache::default());
         // A Search keeps every third line, and a run of lines side by side.
         let mut shown: Vec<usize> = (0..600).map(|k| k * 3).collect();
@@ -1250,7 +1250,7 @@ mod tests {
 
     #[test]
     fn syntax_color_is_worked_out_once_per_line_kept() {
-        let sp = crate::view::grid::tests::space_of("fp_syn", 3000);
+        let sp = crate::spaces::test_support::space_of("fp_syn", 3000);
         let cache = Mutex::new(Cache::default());
         let shown: Vec<usize> = (0..600).map(|k| k * 3).collect();
         let colored = |shown: &[usize], places: std::ops::Range<usize>| {

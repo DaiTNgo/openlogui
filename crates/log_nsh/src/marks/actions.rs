@@ -258,7 +258,7 @@ impl Ws {
     /// still held, with two of them or more.
     /// Reads `file` untracked, like [`Ws::range_of`].
     pub fn bookmark_span(self, b: &Bookmark) -> Option<log_core::duration_fmt::Span> {
-        self.file.with_untracked(|f| f.as_ref().and_then(|f| crate::view::delta::card_span(&f.space, &b.rows)))
+        self.file.with_untracked(|f| f.as_ref().and_then(|f| f.space.card_span(&b.rows)))
     }
 
     /// Export…: the Bookmarks saved as `<name>.md`, the Markdown with every
