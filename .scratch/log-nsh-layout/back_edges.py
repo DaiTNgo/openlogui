@@ -7,9 +7,10 @@ An edge a -> b is fine when a comes before b in ORDER. Every other edge keeps th
 import contextlib, io, sys
 from collections import Counter
 
-ORDER = ["compare", "inspector", "mcp", "view", "search", "focus", "settings", "marks", "bottom",
+ORDER = ["shell", "compare", "inspector", "mcp", "view", "search", "focus", "settings", "marks", "bottom",
          "otel", "palette", "live", "commands", "terminal", "spaces", "filter", "highlight",
-         "devices", "files", "formats", "diagnostics"]
+         "devices", "files", "formats", "diagnostics",
+         "command", "ws", "kit"]  # shell on top; command, ws, kit below every feature
 
 src = open("scripts/feature_graph.py").read().replace("if __name__", "if False and __name__")
 fg = type(sys)("fg")

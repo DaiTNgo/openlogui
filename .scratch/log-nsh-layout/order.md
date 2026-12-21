@@ -32,6 +32,15 @@ and `spaces`; the Log Space model (`spaces`) sits under everything that shows or
 5. **A third feature that orchestrates both** (R11): only with a charter (`scripts/check_charters.py`)
    and a term in `CONTEXT.md`; say why in the ticket.
 
+6. **React to shared state**: when a lower feature changes state that `ws/` holds by R13
+   (the open Pages, the shown Page, a Toast) and a higher feature must react, the higher feature
+   installs an `Effect` on that `ws` signal in its own `install`/`start` fn. It reads downward; no
+   registry. Example: `show_page`/`close_page` only change `w.pages`/`w.page` and live in `ws/`
+   (Page is on R13's list); Compare's "a Compare tab shows: read its Log Spaces" and the Device and
+   Command "tab closed: let go" become Effects in `compare/`, `devices/`, `commands/`. The user's
+   close (the tab's x, the close Command) goes through `shell/`, which first asks the Format editor
+   and Device "changes not saved" checks, then calls `ws::close_page`.
+
 ## Forbidden
 
 - New files or new items in `ws/`, `command/` or `kit/` (kit takes only a generic widget or
@@ -42,7 +51,17 @@ and `spaces`; the Log Space model (`spaces`) sits under everything that shows or
 - Re-exports that make a moved item look like it still lives in the old folder, except a
   `// layout shim: ticket NN` for tests, and remove it if nothing uses it.
 
-## Who does what (by source folder, so the agents touch different files)
+## Wave 2 (2026-12-21, after `impl Ws` became fns): 78 files in 33 pairs
+
+`back_edges.py` now also counts `shell` (top) and `command`, `ws`, `kit` (bottom).
+
+| Wave 2 | Source folders |
+|---|---|
+| A | `devices/`, `files/` |
+| B | `live/`, `spaces/`, `ws/`, `command/` (also owns moving `show_page`/`close_page` to `ws/`, move 6) |
+| C | every other feature folder |
+
+## Wave 1: who does what (by source folder, so the agents touch different files)
 
 | Ticket | Source folders | Back edges on main |
 |---|---|---|
