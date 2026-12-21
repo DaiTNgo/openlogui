@@ -1,0 +1,32 @@
+//! Diagnostics — Save diagnostics, activity, performance monitor, probes.
+//! Belongs here: the diagnostics report, the activity log, the performance monitor, the test probes.
+//! Not here: MCP logs → `mcp/`; Program logs of a Device → `devices/`.
+//!
+//! Save Diagnostics… (openspec-less ticket `perf-diagnostics/03`): a plain
+//! text file a user reads, then attaches to a bug report. Nothing leaves the
+//! machine on its own.
+//!
+//! It holds: the app, the OS, the renderer, the display's refresh rate, the
+//! window; each open tab (kind, size, rows, Log Format, Live); the settings
+//! that differ from their defaults; the latest `nsh::fps` lines of the
+//! performance monitor (a line saying it was off, and how to turn it on,
+//! when there are none); and the warnings and errors of the app's own log.
+//!
+//! It never holds a line of any log the user opened, Search text, Highlight
+//! Rule patterns, passwords, tokens or the host names of Devices (they are
+//! counted). Paths show as file names unless "Include full paths" is ticked
+//! (Settings, Appearance; off at every start). The report is built by the
+//! pure [`report`] from a [`Facts`] that [`gather`] reads off the window, so
+//! what goes in is testable without one. Free text (the app log's lines) is
+//! also scrubbed: the words in [`Facts::redact`] (Device hosts and users,
+//! the Search, Highlight Rule patterns) become `<redacted>`, and, without
+//! full paths, every path becomes its file name.
+
+pub mod activity;
+pub(crate) mod perf_monitor;
+pub mod probe;
+mod report;
+mod save;
+
+pub use report::*;
+pub use save::*;

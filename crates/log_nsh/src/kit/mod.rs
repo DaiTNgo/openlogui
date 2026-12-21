@@ -1,0 +1,138 @@
+//! Kit — building blocks every screen uses (Tokens, Themes, icons, sizes).
+//! Belongs here: builders, icons, sizes, Tokens, the theme catalog, computed grounds, built-in fonts, popovers, coloured text spans, ANSI program output in palette colors, Finder / Explorer / This Mac words. This is R13's closed list (ADR 0048): nothing else goes in.
+//! Not here: anything that knows a Log Space or a Device → its feature folder; the `Ws` handle → `ws/`; window frame parts → `shell/`.
+//!
+//! The design's icons, sizes and the small builders every part of the workspace uses.
+//!
+//! Colors are not here: every color of the UI is an nsh token of the Theme in use, read in nsh's own
+//! syntax: `nsh_base::theme().muted_foreground` for a shadcn name, `theme().primary_soft()` for the
+//! app's own. Each is an `AdaptiveColor` that goes straight into `.bg(..)`, `.text_color(..)` and
+//! `.border_color(..)` and flips light/dark natively (engine thread only; code that runs off it
+//! takes a `tokens::Palette` as a value, and a CSS string like the scroll bars' thumb is made from one). Colors carry meaning: red is for errors only, amber for
+//! warnings only, the accent blue for what can be pressed or is chosen; everything else is neutral
+//! or a hue that means none of those. Computed grounds (tints, hovers) are `colors`. Builders that
+//! take a color (`dot`, `checkbox`, `chip`, `row_hover_ground`) take `impl Into<AdaptiveColor>`.
+
+pub(crate) mod overlay;
+pub(crate) mod text_layers;
+pub(crate) mod ansi;
+pub mod tokens;
+pub mod themes;
+pub(crate) mod colors;
+mod fonts;
+pub(crate) use fonts::register as register_fonts;
+pub(crate) mod os_words;
+
+use crate::kit::tokens::{Palette, AppTheme};
+use nsh_core::prelude::*;
+
+mod buttons;
+mod controls;
+mod dialogs;
+mod families;
+mod numbers;
+mod scroll_bars;
+mod shapes;
+mod sizes;
+mod text;
+
+pub use buttons::*;
+pub use controls::*;
+pub use dialogs::*;
+pub use families::*;
+pub use numbers::*;
+pub use scroll_bars::*;
+pub use shapes::*;
+pub use sizes::*;
+pub use text::*;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every `Lucide::Name` a screen draws is listed, with its meaning, in the Icons
+    /// section of CONTEXT.md (ADR-0046): the vocabulary is that document.
+    #[test]
+    fn every_lucide_icon_in_use_is_listed_in_context_md() {
+        fn rust_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for e in std::fs::read_dir(dir).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    rust_files(&p, out);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    out.push(p);
+                }
+            }
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let doc = std::fs::read_to_string(root.join("../../CONTEXT.md")).unwrap();
+        let from = doc.find("\n### Icons\n").expect("CONTEXT.md has no Icons section");
+        let icons = &doc[from + 1..];
+        let icons = &icons[..icons[4..].find("\n## ").map_or(icons.len(), |n| n + 4)];
+        let mut files = Vec::new();
+        rust_files(&root.join("src"), &mut files);
+        let mut used = std::collections::BTreeSet::new();
+        for f in files {
+            let text = std::fs::read_to_string(&f).unwrap();
+            for line in text.lines().filter(|l| !l.trim_start().starts_with("//")) {
+                let mut rest = line;
+                while let Some(at) = rest.find("Lucide::") {
+                    let after = &rest[at + "Lucide::".len()..];
+                    let end = after.find(|c: char| !c.is_ascii_alphanumeric()).unwrap_or(after.len());
+                    if end > 0 {
+                        used.insert(after[..end].to_string());
+                    }
+                    rest = &after[end..];
+                }
+            }
+        }
+        assert!(used.len() > 50, "the icons in use were not read");
+        let missing: Vec<&String> = used.iter().filter(|n| !icons.contains(&format!("`Lucide::{n}`"))).collect();
+        assert!(missing.is_empty(), "icons in use but not listed in CONTEXT.md (Icons): {missing:?}");
+    }
+
+    #[test]
+    fn spacing_size_and_font_scales_are_strictly_ordered() {
+        assert!(sp::XXS < sp::XS && sp::XS < sp::SM && sp::SM < sp::MD && sp::MD < sp::LG && sp::LG < sp::XL);
+        assert!(sp::XL < sp::XL2 && sp::XL2 < sp::XXL);
+
+        assert!(size::BTN_XS < size::BTN_SM && size::BTN_SM < size::BTN && size::BTN < size::ROW_H);
+        assert_eq!(size::ROW_H, size::COL_HEADER_H);
+        assert!(size::ROW_H < size::SMALL_BAR_H && size::SMALL_BAR_H < size::FIELD_H);
+        assert!(size::FIELD_H < size::TAB_BAR_H && size::TAB_BAR_H < size::TITLE_BAR_H);
+        assert!(size::TITLE_BAR_H < size::BOTTOM_ROW_H && size::BOTTOM_ROW_H < size::BAR_H);
+        assert!(size::BOTTOM_TAB_H < size::BOTTOM_ROW_H);
+    }
+
+    #[test]
+    fn derived_text_metrics_match_design_values() {
+        assert!((font::MONO_CHAR_W - 7.3).abs() < 1e-5);
+        assert!((font::CAP_CHAR_W - 7.2 * 12.0 / 11.0).abs() < 1e-4);
+        assert!((font::TREE_INDENT - 14.6).abs() < 1e-5);
+        assert_eq!(size::FIELD_INSET, 3.0);
+    }
+
+    #[test]
+    fn ground_and_scrollbar_class_helpers_reflect_tokens() {
+        let p = Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT);
+        assert_eq!(no_ground(), AdaptiveColor::TRANSPARENT);
+        assert_eq!(soft_ground(false), no_ground());
+
+        let thumb = bars::thumb_class(&p);
+        assert!(thumb.contains("/30") && thumb.contains("hover:") && thumb.contains("/50") && thumb.contains("/65"));
+
+        let ruler = bars::ruler_thumb_class(&p);
+        assert!(ruler.contains("rounded-sm") && ruler.contains("/20") && ruler.contains("/25") && ruler.contains("/35") && ruler.contains("/50"));
+
+        assert_eq!(
+            bars::track_class(true),
+            "absolute inset-y-0 right-0 w-[12px] p-1 hover:px-0.5 transition-all duration-150"
+        );
+        assert_eq!(
+            bars::track_class(false),
+            "absolute inset-x-0 bottom-0 h-[12px] p-1 hover:py-0.5 transition-all duration-150"
+        );
+    }
+
+    // The repeated-control builders read `theme()`, which needs the engine thread: tests/views build them in the app.
+}

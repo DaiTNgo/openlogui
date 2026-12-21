@@ -95,7 +95,9 @@ one folder per `CONTEXT.md` area, layers `shell/` → features → `ws/` → `ki
 A new file: no window needed → `log_core`; a building block → `kit/`; shared ids or `Ws` → `ws/`; otherwise the
 feature folder of its `CONTEXT.md` term, named by role (`mod`, `state`, `actions`, `model`, `store`, `cmds`, or the
 screen's name). Only `lib.rs` and `main.rs` sit at the top of `src/`; the move of today's flat files is
-`.scratch/log-nsh-layout/`.
+`.scratch/log-nsh-layout/`. A whole new feature, step by step: [docs/agents/add-a-feature.md](../../docs/agents/add-a-feature.md) (`scripts/new_feature.sh <name>` scaffolds the folder).
+`scripts/check_layout.sh` guards it (top of `src/`, suffix names, folder depth, the feature graph
+`scripts/feature_graph.py`, the charters `scripts/check_charters.py`); known violations sit in `scripts/layout_allowlist.txt`.
 
 ## Icons
 
@@ -122,4 +124,69 @@ process-wide state (`LOG_NSH_CONFIG_DIR`); a new test file is a `mod` line in it
 `tests/views/smoke.rs` writes a log4j TTCC fixture into a scratch folder and opens it through the same `set_open_path` the command
 line uses, and checks the left dock, the tab, the row numbers and texts, then the docks and panels.
 The TTCC fixture has no timestamp the Auto-detect understands, so the Parsed cells of that file are
-empty; the cell split is covered by `src/file.rs` unit tests.
+empty; the cell split is covered by the unit tests of `log_core::log_format` (`crates/log_core/src/log_format.rs`).
+
+### Which test binary proves which feature folder
+
+Run one file of a binary with `cargo test -p log_nsh --test <binary> <module>` (the filter is the file name
+without `.rs`; a prefix such as `scope_` runs every file that starts so). Never `cargo build`/`check` to prove
+a change ([AGENTS.md](../../AGENTS.md)). Binaries: `views` 62 files, `devices_files` 36, `live` 22,
+`terminal_commands` 13, `mcp_otel` 10, `perf` 8; no loose file sits in `tests/` (`registry_order.txt` is the golden
+list of `shell/registry.rs`).
+
+| Folder (`src/`) | Binary | Files (`tests/<binary>/…`) | Command (after `cargo test -p log_nsh --test`) |
+|---|---|---|---|
+| `spaces/` | `views` | `log_space_tabs`, `log_space_persistence`, `no_duplicate_spaces`, `remove_space`, `spaces_sidebar`, `tab_signs`, `tab_strip_reveal`; live batch in `live` | `views log_space`, `views spaces_sidebar`, `live spaces_sidebar_live_batch` |
+| `view/` | `views` | `columns`, `columns_line_up`, `column_resize`, `main_view_scroll`, `row_views`, `ruler_lens`, `ruler_lens_narrow`, `view_navigation`, `view_settings`, `go_to_time`, `time_deltas`, `cell_selection`, `loading_bars`, `level_counts`; costs in `perf` | `views columns`, `views view_`, `perf ruler` |
+| `inspector/` | `views` | `inspector` | `views inspector` |
+| `search/` | `views`, `live` | `search`, `search_history`; append cost in `perf` | `views search`, `perf search_append_cost` |
+| `filter/` | `views` | `filter_highlights`, `filter_values`, `scope_default`, `scope_menu`, `scope_muted_rows`, `patterns_scope` | `views filter_`, `views scope_` |
+| `highlight/` | `views` | `filter_highlights`, `syntax_kept` | `views filter_highlights` |
+| `marks/` | `views`, `live` | `bookmarks`, `bookmark_lists`, `kept_bookmarks`, `kept_bookmarks_notes`, `line_and_text_menus`; `live_bookmarks` | `views bookmark`, `views kept_bookmarks`, `live live_bookmarks` |
+| `focus/` | `views` | `focus_pane`, `patterns_tab`, `patterns_hover`; `patterns_live` in `live` | `views focus_pane`, `views patterns_` |
+| `bottom/` | `views` | `bottom_view`, `bottom_view_shown`, `bottom_no_shift`, `right_dock_format_chip` | `views bottom_` |
+| `compare/` | `views` | `compare_runs_ui` | `views compare_runs_ui` |
+| `formats/` | `views`, `live` | `log_format`, `log_format_reader_ui`; `live_log_format` | `views log_format`, `live live_log_format` |
+| `otel/` | `mcp_otel` | `otel_model`, `otel_plugin`, `otel_tab` | `mcp_otel otel_` |
+| `files/` | `devices_files` | `open_files`, `open_files_into`, `open_picker`, `open_a_copy_again`, `missing_files`, `cache_folder`, `archive_unpack`, `unpacked_file_menu`, `utf16_file`, `source_file_*`, `exports`, `remote_copy_reload` | `devices_files open_`, `devices_files source_file` |
+| `devices/` | `devices_files` | `devices`, `devices_adb`, `devices_adb_server`, `devices_adb_wifi`, `add_device_dialog`, `device_*`, `this_computer` | `devices_files device`, `devices_files add_device_dialog` |
+| `live/` | `live` | `live`, `live_*`, `logcat`, `logcat_kernel`, `follow_browser`, `time_deltas_live`; flood in `perf` | `live live_`, `live logcat`, `perf live_` |
+| `terminal/` | `terminal_commands` | `terminal`, `terminal_shell`, `terminal_ask_stop`, `terminal_log_space`, `terminal_log_space_lifecycle`, `terminal_live_batch` | `terminal_commands terminal` |
+| `commands/` | `terminal_commands` | `commands`, `command_args`, `agent_commands`, `agent_groups`, `agent_tab_views`, `view_commands`, `browser_console_gui` | `terminal_commands command`, `terminal_commands agent_` |
+| `mcp/` | `mcp_otel` | `mcp_server`, `mcp_bridge`, `mcp_bridge_until`, `mcp_rows`, `mcp_agent_group`, `mcp_agent_watch`, `mcp_set_format_every` | `mcp_otel mcp_` |
+| `palette/` | `views` | `palette` (the Command Palette; `kit_palette_colors` is the Theme's colors) | `views palette` |
+| `settings/` | `views` | `settings`, `themes`, `perf_monitor_log` | `views settings`, `views themes` |
+| `diagnostics/` | `views` | `diagnostics`, `error_log`, `program_log`, `perf_monitor_log` | `views diagnostics` |
+| `shell/` | `views` | `smoke`, `no_literals`, `shipped_row_ids`, `shell_two_phase_start` (window start) | `views smoke`, `views shell_` |
+| `kit/` | `views` | `kit_buttons`, `kit_palette_colors`, `kit_tokens_store`, `kit_themes_gen` and `kit_token_derive` (both `#[ignore]`, by hand), `no_literals` | `views kit_` |
+| `ws/` | none yet | covered through the feature files above (undo, toast, ids are reached by their tests) | none yet |
+
+`perf` holds cost and redraw-count guards (`row_redraws`, `ruler_*`, `column_resize_*`, `search_append_cost`,
+`live_row_redraws`, `live_keep_place_flood`): they belong to the feature in their name, run with
+`perf <file>`. Files are matched to folders by name and by what they `use`; where a file serves two folders
+it is listed in both. Unit tests (`#[cfg(test)]` in `src/`) are the only coverage of pure helpers such as the
+cell split in `log_core::log_format`.
+
+**A new feature's test file:** create `tests/<binary>/<feature>_<topic>.rs` in the binary of the table above
+(the one whose files the feature talks to: a screen of the Main View goes in `views`, a Device or file flow in
+`devices_files`, a Live Log Space in `live`, a Terminal or Command in `terminal_commands`, an MCP tool or
+OpenTelemetry in `mcp_otel`, a cost guard in `perf`), add `mod <feature>_<topic>;` to that binary's `main.rs`
+in alphabetical place, take `crate::serial()` first in every test, then add a row or a file to the table here.
+A new binary is for a new family only (it links the crate again).
+
+### Where each folder's terms are defined
+
+Each folder's words live in a section of [`CONTEXT.md`](../../CONTEXT.md) (the `mod.rs` charters do not repeat
+them; the top of `CONTEXT.md` lists terms people mix up).
+
+| Folder | Terms (section) |
+|---|---|
+| `spaces/` | Log Space, File View, Project, Row Order, Rotation Chain: [Spaces](../../CONTEXT.md#spaces) |
+| `live/`, `terminal/` | Live Log Space, Live Window, Follow, Terminal: [Live](../../CONTEXT.md#live) |
+| `devices/`, `files/`, `mcp/` | Device, Connection Type, Route, Remote Cache, MCP Server: [Spaces](../../CONTEXT.md#spaces), [Live](../../CONTEXT.md#live) |
+| `view/`, `inspector/` | Main View, Parsed View, Column, Ruler Lens: [Views](../../CONTEXT.md#views) |
+| `marks/` | Line Selection, Marker, Bookmark: [Marking](../../CONTEXT.md#marking) |
+| `formats/`, `otel/` | Log Format, Reader Plugin, Line, Continuation Line: [Lines](../../CONTEXT.md#lines) |
+| `search/`, `filter/`, `highlight/`, `focus/`, `bottom/`, `compare/` | Search, Filter, Scope, Highlight Rule, Focus Tab, Bottom View, Patterns, Compare: [Canvas, Search and Filter](../../CONTEXT.md#canvas-search-and-filter) |
+| `kit/`, `shell/` (icons) | Lucide icon vocabulary: [Icons](../../CONTEXT.md#icons) |
+| `commands/`, `palette/`, `settings/`, `diagnostics/`, `ws/` | no section of their own yet; Command words sit in Canvas, Search and Filter and Live |

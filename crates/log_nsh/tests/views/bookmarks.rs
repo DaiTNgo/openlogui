@@ -126,7 +126,7 @@ fn selects_lines_bookmarks_them_and_undoes() {
     }
 
     // A drag down the gutter selects the lines it passes: 7 to 9.
-    app.drag("id:gutter-7", nsh_core::geometry::point(Points(0.0), Points(2.0 * log_nsh::ROW_H)), Default::default()).unwrap();
+    app.drag("id:gutter-7", nsh_core::geometry::point(Points(0.0), Points(2.0 * log_nsh::view::ROW_H)), Default::default()).unwrap();
     app.press_key("b").unwrap();
     settle(&mut app, 200);
     assert!(has(&app, ": 7–9"), "drag: {:?}", texts(&app));

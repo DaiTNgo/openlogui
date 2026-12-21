@@ -14,13 +14,13 @@
 //! Watch (at most 3 tabs, the user's counted; refused, the tab still opens
 //! and the answer says why). `list_tabs` gives each tab's Watch.
 
-use crate::agent_group::TABS_MAX;
-use crate::cmd_ctx::acting;
+use crate::mcp::agent_groups::TABS_MAX;
+use crate::palette::ctx::acting;
 use crate::mcp::bridge::{BridgeError, WsHandle};
 use crate::mcp::gate::{Level, gate};
 use crate::mcp::target::{self, Calls, Who, enter, parse_tab, resolve, still_running, tab_id, timeout_of};
-use crate::saved::{SourceSpec, SpaceKind};
-use crate::state::{GroupId, ViewId, Ws};
+use crate::spaces::entry::{SourceSpec, SpaceKind};
+use crate::ws::{GroupId, ViewId, Ws};
 use nsh_core::prelude::*;
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -240,7 +240,7 @@ pub(crate) fn live_device(w: Ws, id: u64) -> Option<String> {
             })
         })
     })
-    .filter(|d| d != crate::os_words::LOCAL_DEVICE)
+    .filter(|d| d != crate::kit::os_words::LOCAL_DEVICE)
 }
 
 /// Group `g`'s Agent Tab on the Log Space `id` (file `part`), opened (or
@@ -272,7 +272,7 @@ fn open_on_space(w: Ws, g: GroupId, actor: &str, id: u64, part: Option<usize>, o
     match kind {
         // Followed again from its sources; its lines come with the next pump.
         SpaceKind::Live => {
-            acting(Some(actor), || crate::state::quietly(|| crate::live::reopen(w, id)));
+            acting(Some(actor), || crate::ws::quietly(|| crate::live::reopen(w, id)));
             opened.set(Some(Ok(view)));
         }
         SpaceKind::Static => w.read_quietly(
@@ -328,12 +328,12 @@ fn start_open(w: Ws, a: OpenTab, paths: Option<Vec<PathBuf>>, live: bool, calls:
         let before = w.next_id.get_untracked();
         let name = a.name.clone();
         let toast = w.toast.with_untracked(|t| t.as_ref().map(|t| t.seq));
-        acting(Some(&actor), || crate::state::quietly(|| crate::live::follow_local(w, paths, None, name, Vec::new())));
+        acting(Some(&actor), || crate::ws::quietly(|| crate::live::follow_local(w, paths, None, name, Vec::new())));
         if !untracked(|| crate::live::is_live(w, before)) {
             let why = w.toast.with_untracked(|t| t.as_ref().filter(|t| Some(t.seq) != toast).map(|t| t.text.clone()));
             return Err(why.unwrap_or_else(|| "Could not follow those files".into()));
         }
-        crate::left_dock::set_made_by(w, before, Some(actor.clone()));
+        crate::spaces::actions::set_made_by(w, before, Some(actor.clone()));
         let view = w.open_group_tab(g, before, None)?;
         w.agent_touched(g, view);
         calls.add(w, view, false)?;
@@ -351,7 +351,7 @@ fn start_open(w: Ws, a: OpenTab, paths: Option<Vec<PathBuf>>, live: bool, calls:
         a.name.clone(),
         Box::new(move |w: Ws, r: Result<u64, String>| {
             let r = r.and_then(|id| {
-                crate::left_dock::set_made_by(w, id, Some(then_actor.clone()));
+                crate::spaces::actions::set_made_by(w, id, Some(then_actor.clone()));
                 let name = w.name_of(id).unwrap_or_default();
                 // A new Log Space in the sidebar: the user is told who made it.
                 acting(Some(&then_actor), || w.say(format!("Opened {name}")));

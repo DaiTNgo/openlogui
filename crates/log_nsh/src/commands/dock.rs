@@ -9,11 +9,11 @@
 
 use nsh_icon_lucide::Lucide;
 use super::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use nsh_base::theme;
 use nsh_core::prelude::AdaptiveColor;
-use crate::overlay_kit::tip;
+use crate::kit::overlay::tip;
 use nsh_core::element::{FileDropEvent, input};
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 
@@ -42,7 +42,7 @@ fn head(w: Ws) -> View {
     let empty = computed(move || c.q.with(|q| q.is_empty()));
     // How many commands: a keystroke in a Script reads the files again and
     // does not change it, so the head is not made again (nor its filter field).
-    let count = computed(move || terminal::all(w).len() + w.term.loaded.with(|l| l.sets.iter().filter(|s| s.here).map(|s| s.cmds.len()).sum::<usize>().saturating_sub(l.cmds.len())));
+    let count = computed(move || terminal::all(w).len() + w.term.loaded().with(|l| l.sets.iter().filter(|s| s.here).map(|s| s.cmds.len()).sum::<usize>().saturating_sub(l.cmds.len())));
     view()
         .flex_none()
         .flex_row()
@@ -133,7 +133,7 @@ fn list(w: Ws) -> View {
     // the Add Set panel) are not made again. What a press needs of a command
     // beyond this, its steps, is asked for then ([`whole`]). The helpers below
     // read `loaded` untracked: this memo is what makes the list run again.
-    let snap = computed(move || w.term.loaded.with(|l| l.without_steps()));
+    let snap = computed(move || w.term.loaded().with(|l| l.without_steps()));
     let body = dynamic(move || {
         let l = snap.get();
         let q = c.q.get().to_lowercase();
@@ -175,7 +175,7 @@ fn list(w: Ws) -> View {
         .min_h(px(0.0))
         .on_file_drop(move |e: &FileDropEvent| {
             for u in &e.uris {
-                if let Some(p) = crate::actions::file_path(u).filter(|p| p.extension().is_some_and(|x| x == "toml")) {
+                if let Some(p) = crate::spaces::actions::file_path(u).filter(|p| p.extension().is_some_and(|x| x == "toml")) {
                     import(w, &p);
                 }
             }
@@ -269,7 +269,7 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
     m = m.child(view().px_2().pt_1().pb_1p5().gap_1p5().child(ui(format!("Runs on · {prev}")).text_xs().text_color(theme().muted_foreground)).child(chips));
     // Used in: the Projects it lists, and this one.
     if s.kind == SetKind::Named {
-        let root = w.term.loaded.with_untracked(|l| l.root.clone());
+        let root = w.term.loaded().with_untracked(|l| l.root.clone());
         let mut all = s.projects.clone();
         if let Some(r) = &root {
             if !all.contains(r) {
@@ -357,9 +357,9 @@ pub(crate) fn check(on: bool) -> View {
 /// click says why). No Device is chosen here: its values show as written,
 /// and the tooltip says which saved Devices fill one themselves (`devs`,
 /// commands-review 11).
-fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[crate::device::Device]) -> View {
+fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[log_core::device::Device]) -> View {
     let why = untracked(|| why_not(w, set.as_ref(), &c));
-    let hidden = w.term.loaded.with_untracked(|l| l.hidden_by(&c));
+    let hidden = w.term.loaded().with_untracked(|l| l.hidden_by(&c));
     let usable = why.is_none();
     let what = if c.about.is_empty() { format!("/{}", c.name) } else { c.about.clone() };
     let filled: String = engine::filled_by(&c.args, devs).into_iter().map(|(v, by)| format!("\n{v} filled by {}{}", by.join(", "), if by.len() < devs.len() { "; asked elsewhere" } else { "" })).collect();
@@ -392,7 +392,7 @@ fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[crate::device::Device]) -
         .child(mono(format!("/{}", c.name)).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(if hidden.is_some() { theme().ghost() } else { theme().primary }))
         .child(mono(args).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().ghost()));
     if usable && !c.key.is_empty() {
-        r = r.child(mono(crate::palette_ui::key_label(&c.key)).text_xs().text_color(theme().muted_foreground));
+        r = r.child(mono(crate::palette::key_label(&c.key)).text_xs().text_color(theme().muted_foreground));
     }
     // The pin's room is kept while unpinned, so the shortcut label does not
     // move on Pin / Unpin and lines up between rows (ticket 16, row 5).
@@ -406,7 +406,7 @@ fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[crate::device::Device]) -
 
 /// `c` as the files hold it now, with its steps (the rows are made without them).
 fn whole(w: Ws, c: &TermCmd) -> TermCmd {
-    w.term.loaded.with_untracked(|l| l.sets.iter().flat_map(|s| &s.cmds).find(|x| x.name == c.name && x.from == c.from).cloned()).unwrap_or_else(|| c.clone())
+    w.term.loaded().with_untracked(|l| l.sets.iter().flat_map(|s| &s.cmds).find(|x| x.name == c.name && x.from == c.from).cloned()).unwrap_or_else(|| c.clone())
 }
 
 pub(crate) fn small_btn(path: nsh_icon::Icon, label: &'static str, id: &str, color: AdaptiveColor, press: impl Fn() + 'static) -> View {

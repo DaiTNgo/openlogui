@@ -1,0 +1,121 @@
+//! Ids and enums shared by several features: the Page, Panel and LeftPanel shown, ViewId, GroupId.
+
+use nsh_icon_lucide::Lucide;
+use nsh_core::prelude::*;
+
+/// Which panel the left dock shows (the three icons at the left of the status bar).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum LeftPanel {
+    Spaces,
+    Devices,
+    Commands,
+}
+
+/// What a tab shows when it is not a Log Space: Settings, a Log Format's
+/// editor, or a Device (by name). Each has its own tab after the Log Spaces'.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Page {
+    Settings,
+    LogFormat(String),
+    Device(String),
+    /// A Terminal Command's editor, by its name.
+    Command(String),
+    /// A Compare tab of two Runs, by its id (`compare`).
+    Compare(u64),
+}
+
+impl Page {
+    pub fn label(&self) -> String {
+        match self {
+            Page::Settings => "Settings".to_string(),
+            Page::LogFormat(n) => format!("{n} · Log Format"),
+            Page::Device(n) => n.clone(),
+            Page::Command(n) => format!("/{n} · Command"),
+            // The name needs the window's signals: the tab bar asks `compare::label`.
+            Page::Compare(_) => "Compare".to_string(),
+        }
+    }
+    pub fn test_id(&self) -> String {
+        match self {
+            Page::Settings => "page-settings".to_string(),
+            Page::LogFormat(n) => format!("page-format-{n}"),
+            Page::Device(n) => format!("page-device-{n}"),
+            Page::Command(n) => format!("page-command-{n}"),
+            Page::Compare(id) => format!("page-compare-{id}"),
+        }
+    }
+}
+
+/// A panel of the right dock: one shows at a time, picked by the buttons of the dock's footer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Panel {
+    /// Which lines are kept (openspec `main-view-scope`); before the Filter.
+    Scope,
+    Filter,
+    Highlights,
+    Columns,
+}
+
+impl Panel {
+    /// The order of the footer's buttons.
+    pub const FOOTER: [Panel; 4] = [Panel::Scope, Panel::Filter, Panel::Columns, Panel::Highlights];
+    pub fn label(self) -> &'static str {
+        match self {
+            Panel::Scope => "Scope",
+            Panel::Filter => "Filter",
+            Panel::Highlights => "Highlights",
+            Panel::Columns => "Columns",
+        }
+    }
+    pub fn icon(self) -> nsh_icon::Icon {
+        match self {
+            Panel::Scope => Lucide::Scan,
+            Panel::Filter => Lucide::Funnel,
+            Panel::Highlights => Lucide::Highlighter,
+            Panel::Columns => Lucide::Columns3,
+        }
+    }
+    /// The footer button's tooltip (the Command Palette's registry binds the shortcuts).
+    pub fn tip(self) -> String {
+        let (name, stroke) = match self {
+            Panel::Scope => ("Scope", "mod+alt+4"),
+            Panel::Filter => ("Filter", "mod+alt+1"),
+            Panel::Columns => ("Columns", "mod+alt+2"),
+            Panel::Highlights => ("Highlights", "mod+alt+3"),
+        };
+        format!("{name}  {}", crate::palette::key_label(stroke))
+    }
+    pub fn button_id(self) -> &'static str {
+        match self {
+            Panel::Scope => "panel-scope",
+            Panel::Filter => "panel-filter",
+            Panel::Highlights => "panel-highlights",
+            Panel::Columns => "panel-columns",
+        }
+    }
+}
+
+/// Which View a tab shows ([`TabView`]). The user's tabs all show the user's
+/// View, 0: the window's own signals ([`Ws::user_view`]), each tab's view
+/// kept in its Log Space while another shows (`ViewState`). An Agent Tab
+/// has a View of its own, numbered from 1 in the window, for the session.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+pub struct ViewId(pub u32);
+
+impl ViewId {
+    /// The user's View: the window's own signals.
+    pub const USER: ViewId = ViewId(0);
+
+    pub fn is_user(&self) -> bool {
+        *self == ViewId::USER
+    }
+}
+
+/// An Agent Group (ADR-0025), by its number in the window: the key its
+/// Agent Tabs carry (`TabRef::group`). What else a group is (its name,
+/// color, the code an MCP client sends) is kept in its own table, by this
+/// key. Never written to `spaces.json`.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+pub struct GroupId(pub u32);

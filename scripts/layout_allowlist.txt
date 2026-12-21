@@ -1,0 +1,12 @@
+# Known violations of the log_nsh layout guards (ADR 0048), each with the ticket that removes it.
+# Format: `<kind>: <value>  # ticket`. Remove a line when its ticket lands; the guards fail on anything not listed.
+# Ticket numbers refer to .scratch/log-nsh-layout/issues/.
+
+# check_layout.sh, R10: suffix names (`file: <path relative to crates/log_nsh/src>`)
+
+# feature_graph.py, R11: one tangle of features that use each other (found 2026-12-21 after ticket 03)
+cycle: bottom,commands,compare,devices,diagnostics,files,filter,focus,formats,highlight,inspector,kit,live,marks,mcp,otel,palette,search,settings,shell,spaces,terminal,view,ws  # 08: broken edge by edge in tickets 12-21
+
+# feature_graph.py, R1: lower layers import upwards
+layer: kit->*   # 08: kit imports files (move the shared part down)
+layer: ws->*    # 05: ws/state.rs still holds every feature's signals

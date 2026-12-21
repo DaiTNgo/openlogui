@@ -1,0 +1,406 @@
+//! Devices: the signals ([`Devs`]), what each Device is doing ([`Rt`]) and the thread-local `Side`.
+
+use super::*;
+
+/// Where a Device's connection is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Conn {
+    #[default]
+    Off,
+    Connecting,
+    On,
+    /// Lost: retrying by itself (unless the Device asks questions when signing in).
+    Lost,
+}
+
+/// What the middle of a Device tab shows.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum View {
+    #[default]
+    Shell,
+    Settings,
+}
+
+/// A panel of the Device tab's right dock.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum DPanel {
+    #[default]
+    Files,
+    Transfers,
+}
+
+/// A line the form of a Device says about a refusal ("Enter an address").
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FormError {
+    /// The form it is said for: a saved Device's name, or `settings::ADDING`.
+    pub key: String,
+    pub text: String,
+    /// The id of the field it is about, which is outlined in the error color.
+    pub field: Option<&'static str>,
+}
+
+/// An upload or a download: one file, or a folder's files together.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct Transfer {
+    pub id: u64,
+    pub up: bool,
+    /// `build.tar.gz → prod-2:/var/log/api/`
+    pub what: String,
+    pub done: u64,
+    pub total: u64,
+    pub finished: bool,
+    pub error: Option<String>,
+    /// Where a download was saved.
+    pub saved: Option<PathBuf>,
+    /// When it started (ms since the epoch): its speed.
+    pub started_ms: u64,
+    /// A folder: its files ended so far, and how many it has.
+    pub files: Option<(usize, usize)>,
+    /// A folder: its files that failed.
+    pub failed: usize,
+    /// Its turn has not come yet ("Files copied at once" run at once).
+    pub waiting: bool,
+    pub cancelled: bool,
+    /// An Edit… in progress (`edit`): a row that stays while the file is edited,
+    /// with Stop instead of Cancel; `what` is "Editing config.yaml · saved 14:02".
+    pub editing: bool,
+    /// An Install APK… (ADB): `what` is "Install shop.apk"; it ends "Installed" or the device's reason.
+    pub install: bool,
+    /// An Editing row's state line (empty: its saves are uploaded as they come).
+    pub note: String,
+}
+
+
+impl Transfer {
+    /// Copying now or waiting its turn: an Editing row only waits for saves.
+    pub fn running(&self) -> bool {
+        !self.finished && !self.editing
+    }
+    /// Bytes a second so far, once it has run a moment.
+    pub fn speed(&self, now_ms: u64) -> Option<u64> {
+        let ms = now_ms.saturating_sub(self.started_ms);
+        (ms >= 500 && self.done > 0).then(|| self.done * 1000 / ms)
+    }
+
+    pub fn pct(&self) -> u64 {
+        if self.finished && self.error.is_none() && !self.cancelled {
+            100
+        } else if self.total == 0 {
+            // A folder of empty files: by its files.
+            self.files.map_or(0, |(d, n)| if n == 0 { 0 } else { (d * 100 / n) as u64 })
+        } else {
+            (self.done * 100 / self.total).min(100)
+        }
+    }
+}
+
+/// A question the Device asks while signing in.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Ask {
+    pub title: String,
+    pub prompts: Vec<(String, bool)>,
+}
+
+/// What a name typed on a row of Files makes.
+#[derive(Clone, PartialEq, Debug)]
+pub enum EditKind {
+    /// Rename the file or folder at this full path (a folder's without `/`).
+    Rename(String),
+    NewFolder,
+    NewFile,
+}
+
+/// A name being typed on a row of Files: why the last try was refused, and
+/// whether one is being made now.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Edit {
+    pub kind: EditKind,
+    pub error: Option<String>,
+    pub busy: bool,
+}
+
+/// What one Device is doing.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct Rt {
+    pub conn: Conn,
+    pub steps: Vec<String>,
+    pub ask: Option<Ask>,
+    pub answer: String,
+    /// A host key never seen, waiting for Trust.
+    pub host_key: Option<String>,
+    /// The tab shows its Shell from the start of a connection: the steps,
+    /// the questions and why it failed are printed there, as `ssh` does,
+    /// and answers are typed there.
+    pub log: bool,
+    /// Why the last connection failed.
+    pub error: String,
+    pub latency: Option<u64>,
+    pub lost_at: String,
+    pub retries: u32,
+    pub view: View,
+    /// The right dock shows (else the Shell takes the whole tab).
+    pub dock: bool,
+    pub panel: DPanel,
+    /// The Files path: a folder (ending in `/`), a file or a glob.
+    pub path: String,
+    /// The folder listed, and what it holds (or why not).
+    pub dir: String,
+    pub entries: Option<Result<Vec<FileEntry>, String>>,
+    /// Full paths ticked.
+    pub ticks: Vec<String>,
+    /// The Logcat row of an ADB Device's Files is ticked (it has no path: it is not in `ticks`).
+    pub logcat_tick: bool,
+    /// The file whose menu is open (its full path, a folder's without `/`).
+    pub menu: Option<String>,
+    /// Where that menu opens: at the pointer (a right click), else under the row's ⋯.
+    pub menu_at: Option<Point<Points>>,
+    /// The menu of the folder shown (a right click on the list's empty space), at the pointer.
+    pub dir_menu: Option<Point<Points>>,
+    /// The quick Filter: Some while its field shows.
+    pub filter: Option<String>,
+    /// The row the keys move (a full path), and where a Shift-click range starts.
+    pub cursor: Option<String>,
+    pub anchor: Option<String>,
+    /// Files whose name is taken where they go, asked about one by one.
+    pub clashes: Vec<xfer::ClashItem>,
+    /// A recursive Delete running: (done, of).
+    pub deleting: Option<(usize, usize)>,
+    /// Delete… asks about these (`(full path, is folder)`).
+    pub asking: Option<Vec<(String, bool)>>,
+    /// A name typed on a row of the list: a new name, or a new folder's or file's.
+    pub edit: Option<Edit>,
+    /// The folders shown before, and those Back left (this run of the app only).
+    pub back: Vec<String>,
+    pub fwd: Vec<String>,
+    /// The folder just left: selected once the folder listed holds it.
+    pub left: Option<String>,
+    /// Folders "Follow logs in it" waits on: no `.log` file in them yet.
+    pub waiting_logs: Vec<String>,
+    /// Files are dragged over the list.
+    pub dropping: bool,
+    /// Files follows the Shell's folder.
+    pub follow_cwd: bool,
+    pub transfers: Vec<Transfer>,
+    /// What Edit… asks, oldest first: a file changed on the Device, changes not uploaded.
+    pub edit_asks: Vec<edit::EditAsk>,
+    /// A file too big to Edit, asked about: (its full path, its size).
+    pub big: Option<(String, u64)>,
+    /// The Shell's right-click menu.
+    pub shell_menu: bool,
+    /// The Shell ended (exit): New Shell starts another.
+    pub shell_ended: bool,
+    /// The Shell's folder when last asked: Files moves when it changes.
+    pub shell_cwd: Option<String>,
+    /// A Device Browser: the tabs its hub lists, what is ticked and typed.
+    pub browser: browser::BrowserRt,
+    /// An ADB Device: its Logcat and command as chosen in its tab.
+    pub adb: adb_app::AdbRt,
+    /// Take bug report: Some while one is being taken or downloaded.
+    pub bug: Option<bugreport::Bug>,
+    /// Port Forward rules that are on, and what each is doing (read from the manager).
+    pub rules: Vec<(String, log_core::remote::RuleState)>,
+    /// Rules switched on that wait for the connection.
+    pub rules_pending: Vec<String>,
+    /// Why a rule is off (a port in use, a connection that failed), until it is switched on again.
+    pub rules_error: BTreeMap<String, String>,
+}
+
+impl Rt {
+    pub(super) fn new(d: &Device) -> Self {
+        let home = d.home();
+        Rt { dock: true, path: home.clone(), dir: home, follow_cwd: true, ..Rt::default() }
+    }
+    pub fn running(&self) -> usize {
+        self.transfers.iter().filter(|t| t.running()).count()
+    }
+}
+
+/// What a Device holds that cannot sit in a signal.
+#[derive(Default)]
+pub(super) struct Side {
+    pub(super) ask_reply: Option<oneshot::Sender<Option<Vec<String>>>>,
+    pub(super) key_reply: Option<oneshot::Sender<bool>>,
+    pub(super) shell: Option<mpsc::UnboundedSender<ShellIn>>,
+    pub(super) pid: Option<Arc<AtomicU32>>,
+    /// Which Shell is current: output of an older one is dropped.
+    pub(super) shell_gen: u64,
+    /// The Shell's output so far, written again into a new Terminal (the tab was closed and opened).
+    pub(super) transcript: Vec<u8>,
+    pub(super) term: Option<ComponentRef<Terminal>>,
+    /// The tab was closed (or Cancel pressed): a Shell that ends is not a lost connection.
+    pub(super) leaving: bool,
+    /// Which connect is current: events of an older one are not shown.
+    pub(super) conn_gen: u64,
+    /// The Files path field has the focus. Kept here, not in the panel: the
+    /// panel is built again while the field keeps its focus.
+    pub(super) path_focus: bool,
+    /// Letters typed in the list to go to a name, and when the last came.
+    pub(super) typed: (String, u64),
+    /// What is typed in the name field of a row (Rename, New), and the name
+    /// last refused: the field is made again with it, and losing the focus
+    /// does not try it again.
+    pub(super) edit_text: String,
+    pub(super) edit_failed: Option<String>,
+    /// The open dialog's main button and its Cancel: Enter and Esc.
+    pub(super) dialog: Option<(std::rc::Rc<dyn Fn()>, std::rc::Rc<dyn Fn()>)>,
+    /// When a row was last pressed: the list's empty space does not take that press too.
+    pub(super) row_press_ms: u64,
+    /// The height of the Files list's viewport, as last laid out: a page of PageUp and PageDown.
+    pub(super) list_h: f32,
+}
+
+/// The Files list of `name` was laid out `h` high.
+pub(crate) fn set_list_height(name: &str, h: f32) {
+    side(name, |s| s.list_h = h);
+}
+
+/// The open dialog of `name` (Delete?, a name taken): what
+/// Enter and Esc do while it shows.
+pub(crate) fn set_dialog(name: &str, ok: impl Fn() + 'static, cancel: impl Fn() + 'static) {
+    side(name, |s| s.dialog = Some((std::rc::Rc::new(ok), std::rc::Rc::new(cancel))));
+}
+
+/// The typed name of the row being edited.
+pub(crate) fn edit_text(name: &str) -> String {
+    side(name, |s| s.edit_text.clone())
+}
+
+pub(crate) fn set_edit_text(name: &str, t: &str) {
+    side(name, |s| s.edit_text = t.to_string());
+}
+
+thread_local! {
+    pub(super) static SIDE: RefCell<HashMap<String, Side>> = RefCell::new(HashMap::new());
+}
+
+/// The Files list of `name` was the last thing pressed (`on`), or a press
+/// in its Shell or a field ended that: the list's keys act only then.
+pub(crate) fn set_list_focus(devs: Devs, name: &str, on: bool) {
+    let now = devs.list_on.with_untracked(|o| o.as_deref() == Some(name));
+    if on && !now {
+        devs.list_on.set(Some(name.to_string()));
+    } else if !on && now {
+        devs.list_on.set(None);
+    }
+}
+
+pub(crate) fn list_focus(devs: Devs, name: &str) -> bool {
+    devs.list_on.with_untracked(|o| o.as_deref() == Some(name))
+}
+
+pub(crate) fn set_path_focus(name: &str, on: bool) {
+    side(name, |s| s.path_focus = on);
+}
+
+pub(crate) fn path_focus(name: &str) -> bool {
+    side(name, |s| s.path_focus)
+}
+
+pub(super) fn side<R>(name: &str, f: impl FnOnce(&mut Side) -> R) -> R {
+    SIDE.with(|s| f(s.borrow_mut().entry(name.to_string()).or_default()))
+}
+
+/// The most of a Shell's output kept for a Terminal made again.
+pub(super) const TRANSCRIPT_MAX: usize = 256 * 1024;
+
+/// The Add Device dialog while it shows: the Device its form started as (the empty SSH one, or
+/// the copy Duplicate offers), so "changed" is a draft that differs from it.
+#[derive(Clone, PartialEq)]
+pub struct Adding {
+    pub seed: Device,
+    /// The Device being duplicated: the copy keeps its Server settings the form does not show.
+    pub from: Option<String>,
+}
+
+/// Every signal of the Devices: one field of `Ws`.
+#[derive(Clone, Copy)]
+pub struct Devs {
+    /// Saved Devices, sorted by name.
+    pub list: Signal<Vec<Device>>,
+    /// The dock's filter.
+    pub q: Signal<String>,
+    pub rt: Signal<BTreeMap<String, Rt>>,
+    /// Quick Connect's field in the dock: `None` while closed.
+    pub quick: Signal<Option<String>>,
+    /// Device Settings forms being edited, by the Device's saved name.
+    pub drafts: Signal<BTreeMap<String, Device>>,
+    pub next_transfer: Signal<u64>,
+    /// How Files sorts a listing and which columns it shows, for every Device.
+    pub fview: Signal<files_view::FilesView>,
+    /// The Device whose row in the dock asks "Delete …?" (its menu's Delete Device…).
+    pub deleting: Signal<Option<String>>,
+    /// The form whose Jump Server menu is open (a saved Device's name, or `settings::ADDING`).
+    pub route_menu: Signal<Option<String>>,
+    /// The form whose "New Jump Server" panel is open (see `jump_new`).
+    pub jump_new: Signal<Option<String>>,
+    /// The Add Device dialog: `Some` while it shows. Its draft is `drafts[settings::ADDING]`;
+    /// nothing of it is in `list` or in the files until Add.
+    pub adding: Signal<Option<Adding>>,
+    /// Why the last Save (Device Settings), Add (the dialog) or Test failed; an edit of that
+    /// draft clears it.
+    pub form_error: Signal<Option<FormError>>,
+    /// The Device just added: its row in the dock shows an accent for a moment.
+    pub just_added: Signal<Option<String>>,
+    /// The "Follow a browser…" card (`follow_browser`).
+    pub fb: crate::live::follow_browser::Fb,
+    /// The Device whose Files list was the last thing pressed: its keys act.
+    pub list_on: Signal<Option<String>>,
+}
+
+impl Devs {
+    pub fn new() -> Self {
+        Devs {
+            list: signal(Store::load().devices()),
+            q: signal(String::new()),
+            rt: signal(BTreeMap::new()),
+            quick: signal(None),
+            drafts: signal(BTreeMap::new()),
+            next_transfer: signal(1),
+            fview: signal(files_view::FilesView::load()),
+            deleting: signal(None),
+            route_menu: signal(None),
+            jump_new: signal(None),
+            adding: signal(None),
+            form_error: signal(None),
+            just_added: signal(None),
+            fb: crate::live::follow_browser::Fb::new(),
+            list_on: signal(None),
+        }
+    }
+
+    pub fn reload(self) {
+        self.list.set(Store::load().devices());
+    }
+
+    pub fn get(self, name: &str) -> Option<Device> {
+        self.list.with(|l| l.iter().find(|d| d.name == name).cloned())
+    }
+
+    /// What `name` is doing (a fresh one for a Device never opened).
+    pub fn rt_of(self, name: &str) -> Rt {
+        self.rt.with(|m| m.get(name).cloned()).or_else(|| self.get(name).map(|d| Rt::new(&d))).unwrap_or_default()
+    }
+
+    /// `f` of what `name` is doing, read in place: the Device's `Rt` is not cloned (its listing
+    /// and transfers are not), so a condition or a memo that needs a field or two takes only those.
+    /// Subscribes to the whole map all the same: put it in a `computed` to wake only on a change.
+    pub fn rt_with<R>(self, name: &str, f: impl FnOnce(&Rt) -> R) -> R {
+        let mut f = Some(f);
+        let found = self.rt.with(|m| m.get(name).map(|r| (f.take().expect("taken once"))(r)));
+        found.unwrap_or_else(|| (f.take().expect("not taken when absent"))(&self.get(name).map(|d| Rt::new(&d)).unwrap_or_default()))
+    }
+
+    pub fn update(self, name: &str, f: impl FnOnce(&mut Rt)) {
+        let d = self.get(name);
+        self.rt.update(|m| {
+            let rt = m.entry(name.to_string()).or_insert_with(|| d.as_ref().map(Rt::new).unwrap_or_default());
+            f(rt);
+        });
+    }
+}
+
+impl Default for Devs {
+    fn default() -> Self {
+        Self::new()
+    }
+}

@@ -435,7 +435,7 @@ fn map_raw(t: &ZedTheme, base: &Tokens) -> Tokens {
 ///
 /// This importer is all that is left of Zed themes at run time: the app's own themes are nsh theme
 /// files (`log_nsh/assets/themes`), and a Zed file the user drops in the themes folder is converted
-/// in memory with [`import`]. The generator of the built-in nsh files (`log_nsh/tests/gen_themes.rs`)
+/// in memory with [`import`]. The generator of the built-in nsh files (`log_nsh/tests/views/kit_themes_gen.rs`)
 /// starts from [`bundled`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Imported {

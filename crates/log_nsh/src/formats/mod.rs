@@ -1,0 +1,25 @@
+//! Formats — Log Formats and Reader Plugins.
+//! Belongs here: the Log Format library and detection, the Log Format editor page, Reader Plugins and their page.
+//! Not here: applying a format's columns to rows → `view/`; format Highlight Templates → `highlight/`; OTel → `otel/`.
+//!
+//! The Log Format library of the app: the built-in formats, and the user's
+//! (new ones, and built-ins they edited) kept in `log_formats.json` under the
+//! config folder (`log_core`'s `LogFormatStore`). A file uses the first
+//! format whose glob matches its name (`log_core::log_format::resolve`), and
+//! is indexed with it: lines it does not match are read by Auto-detect. No
+//! nsh in here.
+
+mod undo;
+pub use undo::Undo;
+pub(crate) mod cmds;
+pub(crate) mod editor;
+mod built_ins;
+mod store;
+pub mod plugins;
+pub(crate) mod plugins_page;
+
+mod resolve;
+
+pub use built_ins::*;
+pub use resolve::*;
+pub use store::*;

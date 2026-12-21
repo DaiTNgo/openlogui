@@ -1,0 +1,448 @@
+//! Devices: a Device's connection, sign-in questions, release and retry.
+
+use super::*;
+use crate::files::paths::now_ms;
+
+/// The Device of the shown tab.
+pub fn shown(w: Ws) -> Option<String> {
+    w.shown_dev.get()
+}
+
+/// A click on a Device in the dock: its tab, on Device Settings. Nothing connects.
+pub fn open_settings(w: Ws, name: &str) {
+    if w.dev.get(name).is_none() {
+        return;
+    }
+    w.dev.update(name, |rt| rt.view = View::Settings);
+    w.show_page(Page::Device(name.to_string()));
+}
+
+/// A double click on a Device in the dock (and Quick Connect): its tab, on
+/// the Shell, connecting it when it is not connected (or lost: now, not later).
+pub fn open(w: Ws, name: &str) {
+    let Some(d) = w.dev.get(name) else { return };
+    w.dev.update(name, |rt| rt.view = View::Shell);
+    w.show_page(Page::Device(name.to_string()));
+    match w.dev.rt_of(name).conn {
+        Conn::Off | Conn::Lost if d.supported() => connect(w, name),
+        // Connected for a Terminal Command (no Shell then): its Files and Shell now.
+        Conn::On if d.kind.has_shell() && !side(name, |s| s.shell.is_some()) => {
+            let path = w.dev.rt_of(name).path;
+            list(w, name, &path);
+            start_shell(w, name);
+        }
+        _ => {}
+    }
+}
+
+/// Connects, then lists Files and starts a Shell.
+pub fn connect(w: Ws, name: &str) {
+    connect_with(w, name, true);
+}
+
+/// Connects without a Shell or Files: to run a Terminal Command from its
+/// Commands tab. The Device's tab does not open; its questions are asked
+/// where the command runs (they are in the Device's [`Rt`]).
+pub fn connect_quiet(w: Ws, name: &str) {
+    connect_with(w, name, false);
+}
+
+pub(super) fn connect_with(w: Ws, name: &str, shell: bool) {
+    let Some(d) = w.dev.get(name) else { return };
+    if !d.supported() {
+        return;
+    }
+    let was_lost = w.dev.rt_of(name).conn == Conn::Lost;
+    crate::diagnostics::activity::record("live-connect", format!("a device (shell: {shell}, after a lost connection: {was_lost})"));
+    let generation = begin_connecting(w, name, shell, was_lost);
+    // A browser has no sign-in, Shell or Files: its hub is the connection.
+    if d.kind == Kind::Browser {
+        browser::connect(w, &d, generation, was_lost);
+        return;
+    }
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    device::remote().connect(&d, tx);
+    let name = name.to_string();
+    w.root.run(|| {
+        spawn(async move {
+            while let Some(ev) = rx.recv().await {
+                // The tab was closed or Cancel pressed meanwhile: questions
+                // are answered Cancel, and a connection made all the same ends.
+                let done = if side(&name, |s| s.leaving || s.conn_gen != generation) { stale_event(w, &name, ev) } else { conn_event(w, &name, ev, shell, was_lost) };
+                if done {
+                    return;
+                }
+            }
+        })
+    });
+}
+
+/// The Device's state as a connection starts (a Lost one keeps showing
+/// Lost while it reconnects); the connection's generation.
+pub(super) fn begin_connecting(w: Ws, name: &str, shell: bool, was_lost: bool) -> u64 {
+    w.dev.update(name, |rt| {
+        if !was_lost {
+            rt.conn = Conn::Connecting;
+            if shell {
+                rt.log = true;
+            }
+        }
+        rt.steps.clear();
+        rt.ask = None;
+        rt.host_key = None;
+        rt.error.clear();
+    });
+    let generation = side(name, |s| {
+        s.leaving = false;
+        s.conn_gen += 1;
+        s.conn_gen
+    });
+    if !was_lost {
+        // A new connection: its Shell starts over with what connecting prints.
+        side(name, |s| s.transcript.clear());
+        if let Some(api) = term_api(name) {
+            api.reset();
+        }
+        say(name, &format!("Connecting to {name}…"));
+    }
+    generation
+}
+
+/// An event of a connection no longer wanted: questions are answered
+/// Cancel, and one made all the same ends. True: nothing more comes.
+pub(super) fn stale_event(w: Ws, name: &str, ev: ConnEvent) -> bool {
+    match ev {
+        ConnEvent::Ask { reply, .. } => {
+            let _ = reply.send(None);
+        }
+        ConnEvent::HostKey { reply, .. } => {
+            let _ = reply.send(false);
+        }
+        ConnEvent::Ready(_) => {
+            release(w, name);
+            return true;
+        }
+        ConnEvent::Failed(_) => return true,
+        ConnEvent::Step(_) => {}
+    }
+    false
+}
+
+/// An event of the connection: a step, a question, a host key to trust,
+/// connected or failed. True: the connection is made or failed.
+pub(super) fn conn_event(w: Ws, name: &str, ev: ConnEvent, shell: bool, was_lost: bool) -> bool {
+    let devs = w.dev;
+    match ev {
+        ConnEvent::Step(t) => {
+            if !was_lost {
+                say(name, &format!("\x1b[90m{t}\x1b[0m"));
+            }
+            devs.update(name, |rt| rt.steps.push(t));
+            false
+        }
+        ConnEvent::Ask { title, prompts, reply } => {
+            side(name, |s| s.ask_reply = Some(reply));
+            let p0 = prompts.first().map(|p| p.0.clone()).unwrap_or_else(|| "Answer".into());
+            if !title.is_empty() {
+                say(name, &title);
+            }
+            write_term(name, format!("\x1b[1m{p0}:\x1b[0m ").as_bytes());
+            focus_term(name);
+            devs.update(name, |rt| {
+                rt.conn = Conn::Connecting;
+                rt.ask = Some(Ask { title, prompts });
+                rt.answer.clear();
+            });
+            false
+        }
+        ConnEvent::HostKey { fingerprint, reply } => {
+            side(name, |s| s.key_reply = Some(reply));
+            say(name, &format!("The key of {name} has not been seen before:"));
+            say(name, &format!("  {fingerprint}"));
+            write_term(name, b"\x1b[1mTrust it and connect? (yes/no):\x1b[0m ");
+            focus_term(name);
+            devs.update(name, |rt| {
+                rt.conn = Conn::Connecting;
+                rt.host_key = Some(fingerprint);
+            });
+            false
+        }
+        ConnEvent::Ready(ms) => {
+            connected(w, name, ms, shell, was_lost);
+            true
+        }
+        ConnEvent::Failed(e) => {
+            log::warn!("connect failed: Device {name}: {e}");
+            forwards::connect_failed(w, name, &e);
+            if devs.rt_of(name).conn == Conn::Lost {
+                devs.update(name, |rt| {
+                    rt.retries += 1;
+                    rt.error = e;
+                });
+                retry_later(w, name);
+            } else {
+                say(name, &format!("\x1b[31mCould not connect: {e}\x1b[0m"));
+                say(name, "Press Enter to try again.");
+                devs.update(name, |rt| {
+                    rt.conn = Conn::Off;
+                    rt.ask = None;
+                    rt.host_key = None;
+                    rt.error = e;
+                });
+            }
+            true
+        }
+    }
+}
+
+/// Connected: Files and the Shell, unless quiet (and the Device's tab not open).
+pub(super) fn connected(w: Ws, name: &str, ms: Option<u64>, shell: bool, was_lost: bool) {
+    let devs = w.dev;
+    let latency = ms.map_or(String::new(), |ms| format!(" ({ms} ms)"));
+    log::info!("device {name}: {}{latency}", if was_lost { "reconnected" } else { "connected" });
+    if !was_lost {
+        say(name, "\x1b[32mConnected.\x1b[0m");
+    }
+    devs.update(name, |rt| {
+        rt.conn = Conn::On;
+        rt.latency = ms;
+        rt.ask = None;
+        rt.host_key = None;
+        rt.retries = 0;
+        rt.lost_at.clear();
+    });
+    // Port forwards switched on while it connected open now.
+    forwards::open_pending(w, name);
+    // A Device whose connection is lost on its own (ADB: the device left
+    // adb's list) says so; an SSH one is lost when its Shell ends.
+    if let Some(d) = devs.get(name) {
+        if let Some(gone) = device::remote().lost_signal(&d) {
+            let n = name.to_string();
+            w.root.run(|| {
+                spawn(async move {
+                    gone.await;
+                    lost(w, &n);
+                })
+            });
+        }
+        // No Shell and no Files (Serial, Telnet): nothing more to start.
+        if !d.kind.has_shell() {
+            return;
+        }
+        // ADB: the apps of the device, for the App field of the Logcat row in its Files.
+        if d.kind == Kind::Adb {
+            adb_app::seed(w, &d);
+        }
+    }
+    // Quiet, unless the Device's tab opened meanwhile.
+    if !shell && !w.pages.with_untracked(|v| v.contains(&Page::Device(name.to_string()))) {
+        return;
+    }
+    let path = devs.rt_of(name).path;
+    list(w, name, &path);
+    let has_shell = side(name, |s| s.shell.is_some());
+    if !has_shell || was_lost {
+        start_shell(w, name);
+    }
+}
+
+/// Answers the Device's question (`None`: Cancel).
+pub fn answer(w: Ws, name: &str, values: Option<Vec<String>>) {
+    let cancel = values.is_none();
+    if let Some(r) = side(name, |s| s.ask_reply.take()) {
+        let _ = r.send(values);
+    }
+    w.dev.update(name, |rt| {
+        rt.ask = None;
+        rt.answer.clear();
+        if !cancel {
+            rt.steps.push("Answered".to_string());
+        }
+    });
+}
+
+pub fn trust(w: Ws, name: &str, ok: bool) {
+    if let Some(r) = side(name, |s| s.key_reply.take()) {
+        let _ = r.send(ok);
+    }
+    w.dev.update(name, |rt| {
+        rt.host_key = None;
+        if ok {
+            rt.steps.push("Trusted the host key".to_string());
+        }
+    });
+}
+
+/// Cancels connecting (or ends the connection): the Shell ends, Files
+/// empties, a question asked is answered Cancel. What else reads the Device
+/// keeps the connection (see [`release`]).
+pub fn disconnect(w: Ws, name: &str) {
+    if w.dev.rt.with_untracked(|m| m.get(name).is_some_and(|r| r.conn != Conn::Off)) {
+        log::info!("device {name}: disconnected");
+    }
+    // Disconnect turns every Port Forward rule of the Device off.
+    forwards::all_off(w, name);
+    disconnect_connection(w, name);
+}
+
+/// [`disconnect`] without the Port Forward rules: the tab was closed, and a rule that is on keeps
+/// the Device connected ([`release`] sees it).
+pub(super) fn disconnect_connection(w: Ws, name: &str) {
+    // Files being edited stop being watched; what was not uploaded is kept.
+    edit::end_device(w, name);
+    let (shell, ask, key) = side(name, |s| {
+        s.leaving = true;
+        s.pid = None;
+        s.shell_gen += 1;
+        s.conn_gen += 1;
+        (s.shell.take(), s.ask_reply.take(), s.key_reply.take())
+    });
+    if let Some(sh) = shell {
+        let _ = sh.send(ShellIn::Close);
+    }
+    if let Some(a) = ask {
+        let _ = a.send(None);
+    }
+    if let Some(k) = key {
+        let _ = k.send(false);
+    }
+    if w.dev.get(name).is_some() {
+        w.dev.update(name, |rt| {
+            rt.conn = Conn::Off;
+            rt.ask = None;
+            rt.host_key = None;
+            rt.log = false;
+            rt.steps.clear();
+            rt.retries = 0;
+            rt.entries = None;
+            rt.menu = None;
+            rt.shell_ended = false;
+            rt.shell_menu = false;
+            rt.browser.state = None;
+            rt.browser.ticks.clear();
+        });
+    }
+    release(w, name);
+}
+
+/// The Device's tab was closed: that is its disconnect. The Shell, Files,
+/// questions waiting and the Shell's output all go; opened again, the tab
+/// starts afresh (on its Settings, or connecting on a double click).
+pub fn tab_closed(w: Ws, name: &str) {
+    if w.dev.rt_with(name, |rt| rt.conn != Conn::Off) {
+        log::info!("device {name}: tab closed");
+    }
+    disconnect_connection(w, name);
+    // `leaving` and the generations stay: a connect or Shell still under way is dropped.
+    side(name, |s| {
+        s.transcript.clear();
+        s.term = None;
+        s.path_focus = false;
+    });
+    w.dev.rt.update(|m| {
+        m.remove(name);
+    });
+    w.dev.drafts.update(|m| {
+        m.remove(name);
+    });
+}
+
+/// Whether a Live Log Space uses the Device: one reading it, or an open
+/// tab of one that reads nothing now (a Warm or Dormant Tab, rule 44).
+pub(super) fn followed(w: Ws, name: &str) -> bool {
+    crate::live::uses_device(w, name)
+}
+
+/// Ends the connection to the Device unless something still uses it: its
+/// tab while connected, or a Live Log Space reading it (which then keeps the
+/// connection until it is closed; it shares it with the tab). Called when
+/// the tab disconnects or closes, and when a Live Log Space closes.
+pub fn release(w: Ws, name: &str) {
+    let tab_on = w.pages.with_untracked(|v| v.contains(&Page::Device(name.to_string()))) && w.dev.rt.with_untracked(|m| m.get(name).is_some_and(|r| r.conn != Conn::Off));
+    if tab_on || followed(w, name) || forwards::holds(w, name) {
+        return;
+    }
+    crate::diagnostics::activity::record("live-disconnect", "a device".to_string());
+    let Some(d) = w.dev.get(name) else { return };
+    // A browser's connection is its hub: it ends with the Device's.
+    if d.kind == Kind::Browser {
+        browser::drop_hub(name);
+        return;
+    }
+    let _ = blocking(move || device::remote().disconnect(&d));
+}
+
+/// A Commands tab that connected `name` to run a command closed: the
+/// connection ends unless the Device's tab or a Live Log Space uses it.
+/// While a Reload reads from it, the last Reload lets it go instead.
+pub fn release_quiet(w: Ws, name: &str) {
+    if w.pages.with_untracked(|v| v.contains(&Page::Device(name.to_string()))) || followed(w, name) {
+        return;
+    }
+    let reloading = RELOADS.with(|r| match r.borrow_mut().get_mut(name) {
+        Some(h) if h.reloads > 0 => {
+            h.let_go = true;
+            true
+        }
+        _ => false,
+    });
+    if reloading {
+        return;
+    }
+    let (ask, key) = side(name, |s| {
+        s.conn_gen += 1;
+        (s.ask_reply.take(), s.key_reply.take())
+    });
+    if let Some(a) = ask {
+        let _ = a.send(None);
+    }
+    if let Some(k) = key {
+        let _ = k.send(false);
+    }
+    w.dev.rt.update(|m| {
+        m.remove(name);
+    });
+    release(w, name);
+}
+
+/// The connection dropped: say when, keep what Files listed, and retry by
+/// itself (a Device that asks questions waits for Retry now).
+pub(super) fn lost(w: Ws, name: &str) {
+    if side(name, |s| s.leaving) || w.dev.rt_of(name).conn != Conn::On {
+        return;
+    }
+    crate::diagnostics::activity::record("live-lost", "a device lost its connection".to_string());
+    log::warn!("device connection lost: the Device does not answer (Device {name}): retrying");
+    side(name, |s| {
+        s.shell = None;
+        s.pid = None;
+    });
+    w.dev.update(name, |rt| {
+        rt.conn = Conn::Lost;
+        rt.lost_at = format!("{} UTC", fmt_clock(now_ms() % 86_400_000));
+        rt.retries = 0;
+    });
+    retry_later(w, name);
+}
+
+pub(super) fn retry_later(w: Ws, name: &str) {
+    let Some(d) = w.dev.get(name) else { return };
+    let retries = w.dev.rt_of(name).retries;
+    // An ADB device over USB waits as long as it is in use (plugged back
+    // any time); over Wi-Fi, the SSH backoff for about five minutes.
+    // Through an SSH Device it is that Device's reconnect that is waited for, as over Wi-Fi.
+    let usb = d.kind == Kind::Adb && d.host.trim().is_empty() && d.adb_server.is_local();
+    let limit = if d.kind == Kind::Adb && !usb { 12 } else { 5 };
+    if d.asks || (!usb && retries >= limit) {
+        return;
+    }
+    let name = name.to_string();
+    let delay = if usb { Duration::from_secs(2) } else { Duration::from_secs(4 << retries.min(3)) };
+    w.root.run(|| {
+        set_timeout(delay, move || {
+            if w.dev.rt_of(&name).conn == Conn::Lost {
+                connect(w, &name);
+            }
+        })
+    });
+}

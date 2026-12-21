@@ -1,7 +1,7 @@
 # 08: R11 — no cycles between features
 
 **Type:** task
-**Status:** needs-triage
+**Status:** resolved
 **Blocked by:** 03
 **Related:** ADR 0048 R11 (already added; this ticket builds the check)
 
@@ -17,4 +17,10 @@ ADR 0048 lets a feature call another's `pub` actions (R2, R3) but does not forbi
 - Record today's cycles after 03 as the first list to break (one sub-ticket each).
 
 - [x] ADR 0048 amended with R11 (2026-12-21)
-- [ ] Graph script fails on a cycle and passes on main (or lists the known ones, each with a ticket)
+- [x] Graph script fails on a cycle and passes on main (or lists the known ones, each with a ticket)
+
+## Comments
+
+`scripts/feature_graph.py` built (`--dot` for Graphviz; maps `use … as` shim names from `lib.rs`). First run after ticket 03: ONE cycle, 22 folders big (bottom, commands, compare, devices, diagnostics, files, filter, focus, formats, highlight, inspector, kit, live, marks, mcp, otel, palette, search, settings, spaces, terminal, view), recorded as a known cycle in `scripts/layout_allowlist.txt`. R1 breaks: `kit` imports `files`; `ws` imports 19 features (ticket 05: `ws/state.rs` still holds their signals). Still to do: one sub-ticket per edge to break; the graph is dense (e.g. `palette` imports 15 folders, `view` 14), so start from the largest feature-to-feature pairs that go both ways. Re-run after ticket 04 rewrites `use` paths: the graph then reads real folder names.
+
+2026-12-21, cycle list: the cycle is cut by 81 feature-to-feature edges against an intended order (`palette, mcp, settings, view, spaces, bottom, inspector, compare, search, focus, marks, live, terminal, commands, devices, files, diagnostics, filter, highlight, formats, otel, kit`; `ws` is ticket 05, `shell` ticket 21). Picture: `feature-graph.dot`. Grouped by target feature into 10 sub-tickets: 12 palette (17 folders; the command vocabulary moves down), 13 spaces (14), 14 settings (9), 15 mcp (8), 16 bottom (6), 17 live (6), 18 view (6), 19 files (3, incl. `kit`), 20 eleven single-item pairs, 21 `mcp`/`palette` import `shell`. Each lists the sites and the R11 fix. This ticket's deliverable (script + list) is done; the breaks are those tickets.

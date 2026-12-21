@@ -1,0 +1,35 @@
+//! Marks — Line Selection, Markers, Bookmarks (CONTEXT: Marking).
+//! Belongs here: the gutter selection of lines, Markers (M), highlights from selected text (H), Bookmarks (B), their export as an image, the kept Bookmarks.
+//! Not here: Focus Tabs that show Bookmark cards → `focus/`; Highlight Rules → `highlight/`; Search Matches → `search/`.
+//!
+//! Lines selected in the gutter, Bookmarks and Markers: what the user keeps
+//! and paints by hand. The gutter selects whole lines (click, drag,
+//! Shift-click for a range, ⌘-click to add one); B bookmarks them, ⇧B adds
+//! them to the most recent Bookmark. Text selected in a cell is for color:
+//! M paints a Marker there (M again changes its color), H paints the same
+//! text everywhere (a Text Highlight). Every change can be undone with ⌘Z;
+//! nothing asks for a confirmation.
+//!
+//! The state is one [`Marks`] handle on [`Ws`]; what it keeps that Undo
+//! restores is one value, [`Kept`], so a change is "keep a copy, change,
+//! say so with Undo".
+
+mod undo;
+pub use undo::Undo;
+pub(crate) mod cmds;
+pub(crate) mod bookmarks;
+mod export;
+pub(crate) mod kept;
+mod model;
+mod state;
+mod actions;
+mod selection;
+mod markers;
+mod markdown;
+
+pub use model::*;
+pub use state::*;
+pub use actions::*;
+pub use selection::*;
+pub use markers::*;
+pub use markdown::*;

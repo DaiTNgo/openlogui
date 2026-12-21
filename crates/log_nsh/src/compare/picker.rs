@@ -7,17 +7,17 @@
 //! used is kept with the Log Space and filled in next time.
 
 use super::build::{self, RunRow};
-use crate::filter_hl::Latest;
+use crate::filter::compute::Latest;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::picker_ui::{DIALOG_TOP, DIALOG_W};
-use crate::saved::{CompareSide, CompareSpec, StartKeyword};
-use crate::state::*;
+use crate::files::picker::{DIALOG_TOP, DIALOG_W};
+use crate::spaces::entry::{CompareSide, CompareSpec, StartKeyword};
+use crate::ws::*;
 use log_core::compare::{RunInfo, default_left, default_right};
 use nsh_core::element::{input, list};
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -107,7 +107,7 @@ pub fn open(w: Ws, space: Option<u64>) {
     };
     let p = w.cmp.picker;
     w.close_picker();
-    crate::palette_ui::close(w);
+    crate::palette::close(w);
     let k = remembered(w, id).unwrap_or_default();
     for s in [p.left, p.right] {
         s.space.set(id);
@@ -435,7 +435,7 @@ fn note(r: &Runs, tag: &str) -> View {
 
 /// One Run of a list: its place, start time, length, lines and ERROR mark.
 fn run_row(side: SideState, i: usize, r: &RunRow, tag: &str) -> View {
-    let duration = r.info.duration.map(|s| crate::duration_fmt::format_duration((s * 1000.0).round() as i64, true));
+    let duration = r.info.duration.map(|s| log_core::duration_fmt::format_duration((s * 1000.0).round() as i64, true));
     let mut row = list_row_on(move || side.chosen.get() == Some(i))
         .test_id(&format!("compare-{tag}-run-{}", i + 1))
         .on_press(move || {

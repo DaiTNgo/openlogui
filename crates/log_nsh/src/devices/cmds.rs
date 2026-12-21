@@ -18,12 +18,12 @@
 //! ([`save_device`], `devices::quick_save`).
 
 use super::Conn;
-use crate::cmd_args::{Arg, ArgKind};
-use crate::cmd_ctx::Ctx;
-use crate::device::{Device, Kind, SignIn, Store};
+use crate::palette::args::{Arg, ArgKind};
+use crate::palette::ctx::Ctx;
+use log_core::device::{Device, Kind, SignIn, Store};
 use crate::mcp::Level;
-use crate::palette_ui::Command;
-use crate::state::{Page, Ws};
+use crate::palette::Command;
+use crate::ws::{Page, Ws};
 use serde_json::{Value, json};
 
 const KIND: Arg = Arg::optional("kind", ArgKind::OneOf(&["ssh", "adb", "serial", "telnet", "browser"]), "Connect with (ssh by default for a new Device).");
@@ -145,7 +145,7 @@ fn apply_fields(cx: &Ctx, d: &mut Device) -> Result<(), String> {
         };
     }
     if let Some(t) = text_of(cx, "key_path") {
-        d.key_path = crate::picker::expand(&t).display().to_string();
+        d.key_path = crate::files::paths::expand(&t).display().to_string();
     }
     if let Some(b) = cx.flag("asks") {
         d.asks = b;
@@ -189,7 +189,7 @@ fn apply_fields(cx: &Ctx, d: &mut Device) -> Result<(), String> {
 /// reads them (`parse_vars`); `Err` names each line it would not keep, and
 /// why (a bad name, a reserved one, a name written twice).
 fn vars_arg(text: &str) -> Result<Vec<(String, String)>, String> {
-    let (vars, bad) = crate::device::parse_vars(text);
+    let (vars, bad) = log_core::device::parse_vars(text);
     if bad.is_empty() {
         return Ok(vars);
     }
@@ -241,7 +241,7 @@ pub(crate) fn save_device_from(w: Ws, old_name: &str, d: &Device, agent: bool, f
 /// Without, the Open picker with its Quick Connect field.
 fn quick_connect(cx: &Ctx) -> Result<Value, String> {
     let Some(typed) = text_of(cx, "address") else {
-        crate::more_cmds::quick_connect(cx.window()?);
+        crate::files::cmds::quick_connect(cx.window()?);
         return Ok(Value::Null);
     };
     let (name, path) = super::quick_save(cx.w, &typed, SignIn::Agent, None)?;
@@ -386,7 +386,7 @@ fn open_browser(cx: &Ctx) -> Result<Value, String> {
 /// needs only the read level.
 fn follow_browser(cx: &Ctx) -> Result<Value, String> {
     use super::browser::{FollowRequest, follow, follow_picks};
-    use crate::device::browser_url::host_path;
+    use log_core::device::browser_url::host_path;
     let w = cx.w;
     let d = device_of(cx)?;
     allowed(cx, &d)?;
@@ -431,7 +431,7 @@ fn transfer(cx: &Ctx) -> Result<Value, String> {
         return Err("missing `files`".into());
     }
     if cx.text("direction") == Some("upload") {
-        let paths: Vec<std::path::PathBuf> = files.iter().map(|f| crate::picker::expand(f)).collect();
+        let paths: Vec<std::path::PathBuf> = files.iter().map(|f| crate::files::paths::expand(f)).collect();
         let missing: Vec<&String> = files.iter().zip(&paths).filter(|(_, p)| !p.is_file()).map(|(f, _)| f).collect();
         if !missing.is_empty() {
             return Err(format!("no file at {}", missing.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")));
@@ -450,7 +450,7 @@ fn transfer(cx: &Ctx) -> Result<Value, String> {
         return Err("`to` is for upload: a download goes to the Downloads folder".into());
     }
     super::download(w, &d.name, files.clone());
-    Ok(json!({ "device": d.name, "downloading": files, "to": crate::picker::tilde(&crate::picker::downloads_dir()) }))
+    Ok(json!({ "device": d.name, "downloading": files, "to": crate::files::paths::tilde(&crate::files::paths::downloads_dir()) }))
 }
 
 #[cfg(test)]

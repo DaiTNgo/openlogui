@@ -3300,6 +3300,7 @@ dependencies = [
  "crc32fast",
  "flate2",
  "futures-util",
+ "getrandom 0.4.4",
  "globset",
  "keyring",
  "libc",

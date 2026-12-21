@@ -29,18 +29,18 @@
 
 use nsh_icon_lucide::Lucide;
 use super::{Conn, View as DView};
-use crate::device::browser_launch::{self, Opened};
-use crate::device::browser_url::{UrlMatcher, host_path, pattern_text};
-use crate::device::{Device, Kind};
+use log_core::device::browser_launch::{self, Opened};
+use log_core::device::browser_url::{UrlMatcher, host_path, pattern_text};
+use log_core::device::{Device, Kind};
 use crate::kit::*;
 use nsh_base::theme;
-use crate::saved::SourceSpec;
-use crate::state::*;
+use crate::spaces::entry::SourceSpec;
+use crate::ws::*;
 use log_core::cdp::{self, BrowserHub, Endpoint, HubConfig, HubState, HubStatus, TabInfo, TabKind};
 use log_core::live::{BrowserConsoleSource, BrowserFollow, LatestUrl, LineSource, SourceHandle, TabClaims};
 use nsh_core::element::input;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -229,7 +229,7 @@ fn apply(w: Ws, name: &str, now: HubState, reached: &mut bool) -> bool {
                 if rt.conn != Conn::Lost {
                     log::warn!("device connection lost: browser of Device {name} does not answer: {error}");
                     rt.conn = Conn::Lost;
-                    rt.lost_at = format!("{} UTC", crate::file::fmt_clock(super::now_ms() % 86_400_000));
+                    rt.lost_at = format!("{} UTC", crate::files::reading::fmt_clock(crate::files::paths::now_ms() % 86_400_000));
                     rt.retries = 0;
                 }
                 rt.error = error;
@@ -721,7 +721,7 @@ pub fn open_a_browser(w: Ws, device: &str, over: String, port: u16, note: Signal
     let over = if over.trim().is_empty() { None } else { Some(over) };
     w.root.run(|| {
         spawn(async move {
-            let r = blocking(move || browser_launch::open_browser(over.as_deref(), port, &crate::picker::config_dir(), &device, None, browser_launch::WAIT)).await.unwrap_or_else(|e| Err(e.to_string()));
+            let r = blocking(move || browser_launch::open_browser(over.as_deref(), port, &crate::files::paths::config_dir(), &device, None, browser_launch::WAIT)).await.unwrap_or_else(|e| Err(e.to_string()));
             note.set(match r {
                 Ok(opened) => Note::Done(opened_text(&opened, port)),
                 Err(e) => Note::Failed(e),

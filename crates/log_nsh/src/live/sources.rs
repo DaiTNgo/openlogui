@@ -19,15 +19,15 @@ use nsh_icon_lucide::Lucide;
 use super::{FileInfo, Info, device_states_of, follow_other_in, read_space, tick_space, with_space};
 use crate::kit::*;
 use nsh_base::theme;
-use crate::os_words::shown_device_here;
-use crate::state::*;
+use crate::kit::os_words::shown_device_here;
+use crate::ws::*;
 use log_core::filter::ValueState;
 use log_core::live::SourceStatus;
 use nsh_core::element::ElementRef;
 use nsh_core::keymap::When;
 use nsh_core::overlay::{Align, Placement};
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
@@ -69,7 +69,7 @@ impl Default for SourcesState {
 /// The Devices a [`super::held::LiveSpace`] follows files on, once each, in
 /// the order its files first name them.
 pub fn devices_in(ls: &super::held::LiveSpace) -> Vec<String> {
-    crate::live_sources::distinct(&ls.files.iter().map(|f| f.device.clone()).collect::<Vec<_>>())
+    log_core::live::sources::distinct(&ls.files.iter().map(|f| f.device.clone()).collect::<Vec<_>>())
 }
 
 /// A Device's group in the panel.
@@ -102,7 +102,7 @@ struct Group {
 /// What Sources says about an Android device's clock: how far it is from
 /// this computer's when over 1 s (the Clock Offset is not set for it), and
 /// that its Logcat times have no year (Android 6 and older).
-pub fn adb_notes(info: Option<&crate::device::AdbInfo>) -> Vec<String> {
+pub fn adb_notes(info: Option<&log_core::device::AdbInfo>) -> Vec<String> {
     let Some(i) = info else { return Vec::new() };
     let mut out = Vec::new();
     if let Some(ms) = i.clock_ahead_ms.filter(|ms| ms.abs() > 1000) {
@@ -127,7 +127,7 @@ fn android_6_or_older(release: &str) -> bool {
 /// What Sources says under a device of Android 6 or older that has a Logcat
 /// of apps: its source cannot tell the uid of a line, so it keeps the lines
 /// of the processes it finds in the process list, asked every 2 s.
-pub fn old_android_app_note(info: Option<&crate::device::AdbInfo>, logcat_of_apps: bool) -> Option<String> {
+pub fn old_android_app_note(info: Option<&log_core::device::AdbInfo>, logcat_of_apps: bool) -> Option<String> {
     let i = info?;
     (logcat_of_apps && android_6_or_older(&i.android)).then(|| "On this Android version the first lines of a new process of the app may be missed".to_string())
 }
@@ -187,25 +187,25 @@ fn panel_of(id: u64, info: &Info, notes_of: impl Fn(&str, bool) -> Vec<String>, 
         if !groups.iter().any(|g| g.device == f.device) {
             let st = states.iter().find(|(d, _)| *d == f.device).map(|(_, s)| s.clone()).unwrap_or(SourceStatus::Connecting);
             let offset = info.offsets.iter().find(|(d, _)| *d == f.device).map_or(0, |(_, o)| *o);
-            let with_apps = info.files.iter().any(|o| o.device == f.device && matches!(&o.what, crate::device::Follow::Logcat(s) if !s.apps().is_empty()));
+            let with_apps = info.files.iter().any(|o| o.device == f.device && matches!(&o.what, log_core::device::Follow::Logcat(s) if !s.apps().is_empty()));
             groups.push(Group { device: f.device.clone(), shown: shown_device_here(&f.device), state: st.label(), tone: tone_of(&st), offset, files: Vec::new(), processes: Vec::new(), tips: Vec::new(), file_notes: Vec::new(), notes: notes_of(&f.device, with_apps) });
         }
         if let Some(g) = groups.iter_mut().find(|g| g.device == f.device) {
             g.files.push((f.name.clone(), f.label.clone()));
             // The last boot's log: read once; when it ends, what it brought.
-            if let crate::device::Follow::LastBoot(spec) = &f.what {
+            if let log_core::device::Follow::LastBoot(spec) = &f.what {
                 g.tips.push((f.name.clone(), spec.tooltip(&f.device).replace(": every app", ": every app · last boot")));
                 if matches!(f.state, SourceStatus::Exited(_)) {
-                    g.file_notes.push((f.name.clone(), vec![crate::device::adb::last_boot_end(&f.device, f.held)]));
+                    g.file_notes.push((f.name.clone(), vec![log_core::device::adb::last_boot_end(&f.device, f.held)]));
                 }
             }
-            if let crate::device::Follow::Logcat(spec) = &f.what {
+            if let log_core::device::Follow::Logcat(spec) = &f.what {
                 g.tips.push((f.name.clone(), spec.tooltip(&f.device)));
                 let notes = spec.notes();
                 let mut notes = notes;
                 // It reads the kernel buffer of a device that has none: left out, and said (decision 16).
                 if spec.reads_kernel() && has_kernel(&f.device) == Some(false) {
-                    notes.push(crate::device::adb::no_kernel_note(&f.device));
+                    notes.push(log_core::device::adb::no_kernel_note(&f.device));
                 }
                 if !notes.is_empty() {
                     g.file_notes.push((f.name.clone(), notes));
@@ -222,15 +222,15 @@ fn panel_of(id: u64, info: &Info, notes_of: impl Fn(&str, bool) -> Vec<String>, 
 /// The Log Space shown, as the panel draws it (None: no Live Log Space shows).
 fn shown_panel(w: Ws) -> Option<Panel> {
     let notes = move |device: &str, with_apps: bool| match w.dev.get(device) {
-        Some(d) if d.kind == crate::device::Kind::Adb => {
-            let info = crate::device::remote().adb_info(&d);
+        Some(d) if d.kind == log_core::device::Kind::Adb => {
+            let info = log_core::device::remote().adb_info(&d);
             let mut notes = adb_notes(info.as_ref());
             notes.extend(old_android_app_note(info.as_ref(), with_apps));
             notes
         }
         _ => Vec::new(),
     };
-    let kernel = move |device: &str| w.dev.get(device).filter(|d| d.kind == crate::device::Kind::Adb).and_then(|d| crate::device::remote().adb_info(&d)).and_then(|i| i.kernel_buffer);
+    let kernel = move |device: &str| w.dev.get(device).filter(|d| d.kind == log_core::device::Kind::Adb).and_then(|d| log_core::device::remote().adb_info(&d)).and_then(|i| i.kernel_buffer);
     super::shown(w).map(|(id, _, info)| panel_of(id, &info, notes, kernel))
 }
 
@@ -240,7 +240,7 @@ fn shown_panel(w: Ws) -> Option<Panel> {
 /// are not kept (the SOURCE condition of its Scope, openspec `main-view-scope`).
 pub fn is_hidden(w: Ws, name: &str) -> bool {
     let Some((id, _)) = w.view_key_tracked() else { return false };
-    crate::scope_ui::scope_tracked(w, id).value_state(log_core::scope::SOURCE_COLUMN, name) == ValueState::Hide
+    crate::filter::scope::scope_tracked(w, id).value_state(log_core::scope::SOURCE_COLUMN, name) == ValueState::Hide
 }
 
 /// Ticks (`shown`) or unticks the source `name` in the Log Space shown: its
@@ -250,14 +250,14 @@ pub fn set_shown(w: Ws, name: &str, shown: bool) {
     let Some((id, _)) = w.view_key() else { return };
     let n = name.to_string();
     let said = if shown { format!("Keeping {name} again") } else { format!("Not kept from now: source “{name}”") };
-    crate::scope_ui::change(w, id, move |s| s.set_value(log_core::scope::SOURCE_COLUMN, &n, if shown { ValueState::Off } else { ValueState::Hide }), move |_| said);
+    crate::filter::scope::change(w, id, move |s| s.set_value(log_core::scope::SOURCE_COLUMN, &n, if shown { ValueState::Off } else { ValueState::Hide }), move |_| said);
 }
 
 /// The Sources button's count: "2 of 3" while a source is unticked, else None.
 fn count_text(w: Ws, files: &[FileInfo]) -> Option<String> {
     let total = files.len();
     let hidden = files.iter().filter(|f| is_hidden(w, &f.name)).count();
-    crate::live_sources::sources_count_text(total - hidden, total)
+    log_core::live::sources::sources_count_text(total - hidden, total)
 }
 
 // ----- the Clock Offset ----------------------------------------------------------
@@ -284,7 +284,7 @@ fn keep_clock(w: Ws, id: u64) {
 pub fn nudge(w: Ws, id: u64, device: &str, up: bool) -> bool {
     let Some(before) = clock_of(id) else { return false };
     let now = before.0.get(device).copied().unwrap_or(0);
-    let to = crate::live_sources::step_offset(now, up);
+    let to = log_core::live::sources::step_offset(now, up);
     set_offset(w, id, device, to, before)
 }
 
@@ -297,13 +297,13 @@ pub fn set_offset(w: Ws, id: u64, device: &str, ms: i64, before: (BTreeMap<Strin
     // The rows are ordered again now, as a Log Format change does (rule 42).
     tick_space(w, id, true);
     let now = clock_of(id).map_or(0, |(o, _)| o.get(device).copied().unwrap_or(0));
-    let text = format!("Clock Offset of {} in {}: {}", shown_device_here(device), w.name_of(id).unwrap_or_default(), crate::live_sources::offset_text(now));
+    let text = format!("Clock Offset of {} in {}: {}", shown_device_here(device), w.name_of(id).unwrap_or_default(), log_core::live::sources::offset_text(now));
     let again = LAST.with(|l| l.get()).is_some_and(|(i, at)| i == id && at.elapsed() < GROUP);
     LAST.with(|l| l.set(Some((id, Instant::now()))));
-    let undo = Undo::Clock { id, offsets: before.0, raw: before.1 };
+    let undo = crate::live::Undo::Clock { id, offsets: before.0, raw: before.1 };
     if again {
         // The press joins the step before: ⌘Z takes back all of them.
-        w.did_joined(text, undo, |u| matches!(u, Undo::Clock { id: i, .. } if *i == id));
+        w.did_joined(text, undo, |u| matches!(u, Undo::Live(crate::live::Undo::Clock { id: i, .. }) if *i == id));
     } else {
         w.did(text, undo);
     }
@@ -321,7 +321,7 @@ pub fn set_raw_time(w: Ws, id: u64, raw: bool) -> bool {
     LAST.with(|l| l.set(None));
     w.did(
         if raw { format!("{} shows the time in the files, as written", w.name_of(id).unwrap_or_default()) } else { format!("{} shows the time with each Device's Clock Offset", w.name_of(id).unwrap_or_default()) },
-        Undo::Clock { id, offsets: before.0, raw: before.1 },
+        crate::live::Undo::Clock { id, offsets: before.0, raw: before.1 },
     );
     true
 }
@@ -355,11 +355,11 @@ pub fn put_clock_back(w: Ws, id: u64, offsets: BTreeMap<String, i64>, raw: bool)
 pub fn button(w: Ws) -> View {
     let st = w.live.sources;
     // A Terminal Log Space has its own button; Sources shows beside it once it follows files too.
-    let live = computed(move || super::shown(w).is_some() && (!super::terminal_ui::is_here(w) || super::terminal::has_files(w)));
+    let live = computed(move || super::shown(w).is_some() && (!super::terminal_panel::is_here(w) || super::terminal::has_files(w)));
     let count = computed(move || super::shown(w).and_then(|(_, _, info)| count_text(w, &info.files)));
     let room = computed(move || {
-        let terminal = super::terminal_ui::is_here(w);
-        super::terminal_ui::button_rooms(terminal, terminal && super::terminal::has_files(w)).1
+        let terminal = super::terminal_panel::is_here(w);
+        super::terminal_panel::button_rooms(terminal, terminal && super::terminal::has_files(w)).1
     });
     view().flex_none().relative().w(move || Length::from(px(room.get()))).h(px(size::BTN)).child(dynamic(move || {
         if !live.get() {
@@ -403,7 +403,7 @@ fn panel_holder(w: Ws) -> View {
         let keys = KeyOptions { when: When::Always, ..KeyOptions::default() };
         on_key_with("escape", keys, move |_| st.open.set(false));
         let data = computed(move || shown_panel(w));
-        crate::overlay_kit::popover_at(&st.anchor, Placement::Bottom, Align::End, 4.0, move || st.open.set(false),
+        crate::kit::overlay::popover_at(&st.anchor, Placement::Bottom, Align::End, 4.0, move || st.open.set(false),
                 view()
                     .w(px(PANEL_W))
                     .py_1()
@@ -488,9 +488,9 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
             })
             .child(ui(label).text_xs().text_color(theme().fg_2()))
     };
-    let at_min = g.offset <= -crate::live_sources::MAX_MS;
-    let at_max = g.offset >= crate::live_sources::MAX_MS;
-    let value = crate::live_sources::offset_text(g.offset);
+    let at_min = g.offset <= -log_core::live::sources::MAX_MS;
+    let at_max = g.offset >= log_core::live::sources::MAX_MS;
+    let value = log_core::live::sources::offset_text(g.offset);
     let mut head = view()
         .h(px(size::ROW_H))
         .px_2p5()
@@ -550,7 +550,7 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
                 .child(mono(name.clone()).flex_none().text_xs().text_color(theme().foreground))
                 .child(mono(label).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().faint()));
         if let Some(t) = tip_text {
-            row = row.tooltip(crate::overlay_kit::tip(t));
+            row = row.tooltip(crate::kit::overlay::tip(t));
         }
         v = v.child(row);
         // The processes of a Logcat of apps, under it: they start and die while it is read.
@@ -569,7 +569,7 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
 #[cfg(test)]
 mod adb_note_tests {
     use super::adb_notes;
-    use crate::device::AdbInfo;
+    use log_core::device::AdbInfo;
 
     #[test]
     fn a_clock_over_a_second_away_and_an_old_android_are_said() {
@@ -584,7 +584,7 @@ mod adb_note_tests {
 #[cfg(test)]
 mod process_text_tests {
     use super::{old_android_app_note, processes_text, short_process_name};
-    use crate::device::AdbInfo;
+    use log_core::device::AdbInfo;
 
     fn pkgs(p: &[&str]) -> Vec<String> {
         p.iter().map(|s| s.to_string()).collect()
@@ -632,7 +632,7 @@ mod process_text_tests {
 #[cfg(test)]
 mod logcat_note_tests {
     use super::panel_of;
-    use crate::device::{Follow, LogcatSpec};
+    use log_core::device::{Follow, LogcatSpec};
     use crate::live::held::Top;
     use crate::live::{FileInfo, Info};
     use log_core::adb::advanced::{LogcatAdvanced, LogcatLayout};

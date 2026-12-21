@@ -4,7 +4,7 @@
 //! [`reads_now`] is the one place that decides whether a Log Space reads,
 //! and why ([`Reason`]): the Live pump (`live::tick`) pumps and builds only
 //! those, Pauses the sources of the others and Resumes them when they read
-//! again; the Warm Tab Budget (`crate::warm`) never lets go of one. A new
+//! again; the Warm Tab Budget (`crate::spaces::warm`) never lets go of one. A new
 //! reason is one more [`Reason`] and one more test in [`reads_now`].
 //!
 //! Watch is a switch per tab of a Live Log Space (`TabRef::watch`), on from
@@ -18,8 +18,8 @@
 //! lines whose LEVEL is ERROR or above (`held::LiveFile::errors`); a tab's
 //! [`new_errors`] are those since it last showed.
 
-use crate::saved::{SourceSpec, SpaceKind, TabRef};
-use crate::state::*;
+use crate::spaces::entry::{SourceSpec, SpaceKind, TabRef};
+use crate::ws::*;
 use nsh_core::prelude::*;
 use std::collections::HashMap;
 
@@ -58,7 +58,7 @@ pub fn reads_now(w: Ws, id: u64) -> Option<Reason> {
     }
     let (watched, called, tabbed) = w.tabs.with_untracked(|v| {
         let of: Vec<&TabRef> = v.iter().filter(|t| t.space == id).collect();
-        let called = w.groups.called.with_untracked(|c| of.iter().any(|t| !t.is_user() && c.contains(&t.view)));
+        let called = w.groups.called().with_untracked(|c| of.iter().any(|t| !t.is_user() && c.contains(&t.view)));
         (of.iter().any(|t| t.watch), called, !of.is_empty())
     });
     if !tabbed {
@@ -124,7 +124,7 @@ pub fn has_command(w: Ws, id: u64) -> bool {
 /// is a Log Terminal with a command running (an idle shell follows rule 44).
 fn reads_while_open(f: &super::FileInfo) -> bool {
     match f.what {
-        crate::device::Follow::Terminal => f.terminal.as_ref().is_some_and(|t| t.phase == log_core::terminal::Phase::Running),
+        log_core::device::Follow::Terminal => f.terminal.as_ref().is_some_and(|t| t.phase == log_core::terminal::Phase::Running),
         ref other => other.is_stream(),
     }
 }
@@ -191,10 +191,10 @@ pub fn set_watch(w: Ws, i: usize, on: bool) -> Result<(), String> {
             t.watch = on;
         }
     });
-    crate::activity::record("live-watch", if on { "on" } else { "off" }.to_string());
+    crate::diagnostics::activity::record("live-watch", if on { "on" } else { "off" }.to_string());
     log::info!("Watch {} on tab of Log Space {}", if on { "on" } else { "off" }, t.space);
     if on && w.loaded_space_untracked(t.space).is_none() && !super::is_live(w, t.space) {
-        crate::state::quietly(|| super::reopen(w, t.space));
+        crate::ws::quietly(|| super::reopen(w, t.space));
     }
     // It reads now, or no longer: at once, not at the next tick.
     super::settle_reads(w);

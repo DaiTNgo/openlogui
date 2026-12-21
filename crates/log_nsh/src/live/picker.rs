@@ -6,16 +6,16 @@
 //! open ("Follow other files…" opens the picker on `prod-2:` into its space).
 
 use nsh_icon_lucide::Lucide;
-use crate::device::{self, Device, FileEntry, Follow};
+use log_core::device::{self, Device, FileEntry, Follow};
 use crate::devices::Conn;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::picker::{Recent, Verb};
-use crate::picker_ui::{Since, foot, go_button, opt, opt_off, options_button, orow, seg, sentence, tok};
-use crate::state::*;
+use crate::files::paths::{Recent, Verb};
+use crate::files::picker::{Since, foot, go_button, opt, opt_off, options_button, orow, seg, sentence, tok};
+use crate::ws::*;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 use std::rc::Rc;
 
 /// The picker's Device part (on `Live`).
@@ -110,11 +110,11 @@ fn rotated_or_archive(name: &str) -> bool {
 pub fn install(w: Ws) {
     let pk = w.live.pk;
     effect(move || {
-        if !w.pk.open.get() {
+        if !w.pk.open().get() {
             return;
         }
-        let q = w.pk.q.get();
-        if crate::picker::is_local(q.trim()) {
+        let q = w.pk.q().get();
+        if crate::files::paths::is_local(q.trim()) {
             return;
         }
         let Some(t) = parse(&q) else { return };
@@ -156,7 +156,7 @@ pub fn install(w: Ws) {
                     // Still only the Device typed: typing on (`prod-2:/var/log/c/c.log`)
                     // passes through `prod-2`, and its Default Logs must not win over
                     // the path typed meanwhile.
-                    let still = w.pk.q.with_untracked(|q| matches!(parse(q), Some(Typed::Device(n)) if n == d.name));
+                    let still = w.pk.q().with_untracked(|q| matches!(parse(q), Some(Typed::Device(n)) if n == d.name));
                     if seed && still {
                         // The Default Logs: files as named, and the logs in a folder named.
                         let mut t = Vec::new();
@@ -187,13 +187,13 @@ pub fn install(w: Ws) {
 pub fn install_leave(w: Ws) {
     let pk = w.live.pk;
     effect(move || {
-        let open = w.pk.open.get();
-        let q = w.pk.q.get();
+        let open = w.pk.open().get();
+        let q = w.pk.q().get();
         let tried = pk.tried.get();
         if tried.is_empty() {
             return;
         }
-        let here = open && !crate::picker::is_local(q.trim()) && parse(&q).is_some_and(|t| device_of(&t) == tried);
+        let here = open && !crate::files::paths::is_local(q.trim()) && parse(&q).is_some_and(|t| device_of(&t) == tried);
         if here {
             return;
         }
@@ -222,7 +222,7 @@ pub fn up_of(w: Ws, q: &str) -> Option<String> {
 
 /// What Follow reads now: the files ticked, or the file or glob typed, or the command.
 pub fn targets(w: Ws) -> Option<(String, Vec<Follow>, bool)> {
-    let t = parse(&w.pk.q.get())?;
+    let t = parse(&w.pk.q().get())?;
     let d = w.dev.get(device_of(&t))?;
     match &t {
         Typed::Command(_, c) if !c.is_empty() => return Some((d.name, vec![Follow::Command(c.clone())], false)),
@@ -231,7 +231,7 @@ pub fn targets(w: Ws) -> Option<(String, Vec<Follow>, bool)> {
         _ if d.kind == device::Kind::Adb => {
             let spec = d.logcat();
             // Its defaults with apps and a layout that has no pid on its lines read nothing (the note says why).
-            let go = super::logcat_advanced_ui::blocked_by(&spec.advanced, "", &spec.packages).is_none();
+            let go = super::logcat_advanced::blocked_by(&spec.advanced, "", &spec.packages).is_none();
             return Some((d.name.clone(), if go { vec![Follow::Logcat(spec)] } else { Vec::new() }, false));
         }
         _ => {}
@@ -290,7 +290,7 @@ pub fn go(w: Ws) {
         return;
     }
     let o = w.pk.opt;
-    let typed = match parse(&w.pk.q.get()) {
+    let typed = match parse(&w.pk.q().get()) {
         Some(Typed::Path(_, p)) if glob => Some(p),
         _ => None,
     };
@@ -303,7 +303,7 @@ pub fn go(w: Ws) {
         w.close_picker();
         crate::devices::open_files(w, &device, all, false);
         w.say(format!("Copying {} of {device} into a new Static Log Space…", names_of(&what).join(", ")));
-        crate::picker_ui::keep_recent(w, Recent { name: device.clone(), paths: files.into_iter().map(Into::into).collect(), device: Some(device), verb: Verb::Copy, glob: typed, at: crate::picker::now() });
+        crate::files::picker::keep_recent(w, Recent { name: device.clone(), paths: files.into_iter().map(Into::into).collect(), device: Some(device), verb: Verb::Copy, glob: typed, at: crate::files::paths::now() });
         return;
     }
     let into = w.live.pk.into.get();
@@ -311,7 +311,7 @@ pub fn go(w: Ws) {
     let start = o.since.get_untracked().start(&o.at.get_untracked());
     w.close_picker();
     if !files.is_empty() {
-        crate::picker_ui::keep_recent(w, Recent { name: name.clone().unwrap_or_else(|| device.clone()), paths: files.into_iter().map(Into::into).collect(), device: Some(device.clone()), verb: Verb::Follow, glob: typed.clone(), at: crate::picker::now() });
+        crate::files::picker::keep_recent(w, Recent { name: name.clone().unwrap_or_else(|| device.clone()), paths: files.into_iter().map(Into::into).collect(), device: Some(device.clone()), verb: Verb::Follow, glob: typed.clone(), at: crate::files::paths::now() });
     }
     match typed {
         Some(pat) => follow_glob(w, &device, what, into, name, start, pat),
@@ -332,7 +332,7 @@ pub(crate) fn follow_glob(w: Ws, device: &str, what: Vec<Follow>, into: Option<u
     let dir = device::dir_of(&pat);
     let pattern = pat.strip_prefix(&dir).unwrap_or(&pat).to_string();
     let space_name = w.name_of(id).unwrap_or_default();
-    super::keep_sources(w, id, &space_name, vec![crate::saved::SourceSpec::LiveGlob { device: device.to_string(), dir, pattern, stopped: false, files: None }]);
+    super::keep_sources(w, id, &space_name, vec![crate::spaces::entry::SourceSpec::LiveGlob { device: device.to_string(), dir, pattern, stopped: false, files: None }]);
     super::edit::keep_glob_files(w, id, device, &pat);
     watch_glob(w, id, device.to_string(), pat);
 }
@@ -350,7 +350,7 @@ pub fn reopen_glob(w: Ws, id: u64, device: String, dir: String, pattern: String,
     let pat = format!("{dir}{pattern}");
     // Opened again without showing (an Agent Tab, a tab on Watch at start):
     // its files do not show it when they come either.
-    let quiet = crate::state::is_quiet();
+    let quiet = crate::ws::is_quiet();
     w.root.run(|| {
         spawn(async move {
             let (d2, dir2) = (d.clone(), dir.clone());
@@ -368,7 +368,7 @@ pub fn reopen_glob(w: Ws, id: u64, device: String, dir: String, pattern: String,
                         w.say(format!("No file of {pat} on {device} now"));
                     }
                     if quiet {
-                        crate::state::quietly(|| super::follow_with(w, &device, new, Some(id), None, false));
+                        crate::ws::quietly(|| super::follow_with(w, &device, new, Some(id), None, false));
                     } else {
                         super::follow_with(w, &device, new, Some(id), None, false);
                     }
@@ -395,7 +395,7 @@ pub fn reopen(w: Ws, r: Recent) {
         return;
     }
     let files: Vec<String> = r.paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
-    crate::picker_ui::keep_recent(w, Recent { at: crate::picker::now(), ..r.clone() });
+    crate::files::picker::keep_recent(w, Recent { at: crate::files::paths::now(), ..r.clone() });
     if r.verb == Verb::Copy {
         crate::devices::open_files(w, &device, files, false);
         return;
@@ -413,8 +413,8 @@ fn names_of(what: &[Follow]) -> Vec<String> {
         .map(|f| match f {
             Follow::File(p) => p.rsplit('/').next().unwrap_or(p).to_string(),
             Follow::Command(c) => c.clone(),
-            Follow::Tab(url) => crate::device::browser_url::host_path(url),
-            Follow::UrlPattern(p) => crate::device::browser_url::pattern_text(p),
+            Follow::Tab(url) => log_core::device::browser_url::host_path(url),
+            Follow::UrlPattern(p) => log_core::device::browser_url::pattern_text(p),
             Follow::Logcat(spec) => spec.name("").trim_start_matches(':').to_string(),
             Follow::LastBoot(spec) => spec.last_boot_name("").trim_start_matches(':').to_string(),
             Follow::Terminal => "Terminal".to_string(),
@@ -512,7 +512,7 @@ fn scan_glob(w: Ws, id: u64, device: String, pat: String, again: Option<(u64, u6
                         if super::reads_now(w, id) == Some(super::Reason::Shown) {
                             super::follow_with(w, &d.name, what, Some(id), None, false);
                         } else {
-                            crate::state::quietly(|| super::follow_with(w, &d.name, what, Some(id), None, false));
+                            crate::ws::quietly(|| super::follow_with(w, &d.name, what, Some(id), None, false));
                         }
                         super::edit::keep_glob_files(w, id, &d.name, &pat);
                         w.say(format!("{} of {pat} joined", plural(n, "new file")));
@@ -542,7 +542,7 @@ pub(crate) fn rescan(w: Ws, id: u64) {
                 e.sources
                     .iter()
                     .filter_map(|s| match s {
-                        crate::saved::SourceSpec::LiveGlob { device, dir, pattern, stopped: false, .. } => Some((device.clone(), format!("{dir}{pattern}"))),
+                        crate::spaces::entry::SourceSpec::LiveGlob { device, dir, pattern, stopped: false, .. } => Some((device.clone(), format!("{dir}{pattern}"))),
                         _ => None,
                     })
                     .collect()
@@ -611,7 +611,7 @@ fn connecting(w: Ws, name: &str) -> Option<View> {
             crate::devices::answer(w, &n, None);
         } else {
             crate::devices::release_quiet(w, &n);
-            crate::picker_ui::go_back(w);
+            crate::files::picker::go_back(w);
         }
     });
     Some(view().py_1().child(card.child(view().flex_row().child(spacer()).child(cancel))))
@@ -620,7 +620,7 @@ fn connecting(w: Ws, name: &str) -> Option<View> {
 /// The list of the picker when a Device is typed.
 pub fn body(w: Ws) -> View {
     let pk = w.live.pk;
-    let q = w.pk.q.get();
+    let q = w.pk.q().get();
     let Some(t) = parse(&q) else { return view() };
     let name = device_of(&t).to_string();
     let Some(_) = w.dev.get(&name) else {
@@ -630,7 +630,7 @@ pub fn body(w: Ws) -> View {
         if like.is_empty() || name.contains('@') {
             return note(format!("No Device called {name}. Add it in the Devices dock (Add Device… or Quick Connect), then type its name here."), theme().muted_foreground);
         }
-        let mut v = view().py_1().child(crate::picker_ui::head("Devices".into()));
+        let mut v = view().py_1().child(crate::files::picker::head("Devices".into()));
         for d in like {
             let n = d.name.clone();
             v = v.child(
@@ -639,7 +639,7 @@ pub fn body(w: Ws) -> View {
                     .gap_2()
                     .px_3p5()
                     .test_id(&format!("pk-device-{n}"))
-                    .on_press(move || crate::picker_ui::nav(w, n.clone()))
+                    .on_press(move || crate::files::picker::nav(w, n.clone()))
                     .child(icon(Lucide::Server, size::ICON).text_color(theme().hint()))
                     .child(mono(d.name.clone()).text_xs().text_color(theme().foreground))
                     .child(mono(d.full()).flex_1().truncate().text_xs().text_color(theme().faint())),
@@ -652,7 +652,7 @@ pub fn body(w: Ws) -> View {
         let spec = d.logcat();
         return view()
             .py_1()
-            .child(crate::picker_ui::head(format!("{name} · ADB")))
+            .child(crate::files::picker::head(format!("{name} · ADB")))
             .child(
                 view()
                     .h(px(size::FIELD_H))
@@ -666,7 +666,7 @@ pub fn body(w: Ws) -> View {
                     .child(mono(spec.name(&name)).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().foreground))
                     .child(mono(spec.buffers_arg()).flex_none().text_xs().text_color(theme().faint())),
             )
-            .child(match super::logcat_advanced_ui::blocked_by(&spec.advanced, "", &spec.packages) {
+            .child(match super::logcat_advanced::blocked_by(&spec.advanced, "", &spec.packages) {
                 Some(why) => note(format!("Not followed: {why}. Change its Logcat defaults in its Settings."), theme().destructive),
                 None if spec.advanced.is_default() => note(format!("Follow reads its Logcat; the app and buffers are its defaults (its Settings), or chosen in its tab. {name}$ <command> follows a command."), theme().muted_foreground),
                 None => note(format!("Follow reads its Logcat with its defaults (its Settings), Advanced: {}. {name}$ <command> follows a command.", spec.advanced.summary().replace('\n', ", ")), theme().muted_foreground),
@@ -687,8 +687,8 @@ pub fn body(w: Ws) -> View {
     let _ = n;
     let mut v = view().py_1();
     // The folder listed, always, with the `..` row: typing a pattern moves no row (ticket 20).
-    v = v.child(crate::picker_ui::head(format!("{name}:{dir}")));
-    if let Some(up) = crate::picker_ui::up_row(w) {
+    v = v.child(crate::files::picker::head(format!("{name}:{dir}")));
+    if let Some(up) = crate::files::picker::up_row(w) {
         v = v.child(up);
     }
     let entries = match r {
@@ -713,7 +713,7 @@ pub fn body(w: Ws) -> View {
                     .gap_2()
                     .px_3p5()
                     .test_id(&format!("pk-dir-{}", e.name))
-                    .on_press(move || crate::picker_ui::nav(w, format!("{n2}:{into}")))
+                    .on_press(move || crate::files::picker::nav(w, format!("{n2}:{into}")))
                     .child(icon(Lucide::Folder, size::ICON).text_color(theme().hint()))
                     .child(mono(format!("{}/", e.name)).text_xs().text_color(theme().foreground)),
             );
@@ -749,7 +749,7 @@ pub fn body(w: Ws) -> View {
             .child(mono(e.name.clone()).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().foreground))
             .child(mono(log_core::units::format_bytes(e.size)).flex_none().text_xs().text_color(theme().faint()));
         // No tag on the row: a dimmed archive says why when the pointer is on it.
-        let row = if archive { row.tooltip(crate::overlay_kit::tip("An archive: Copy whole reads it, Follow cannot")) } else { row };
+        let row = if archive { row.tooltip(crate::kit::overlay::tip("An archive: Copy whole reads it, Follow cannot")) } else { row };
         v = v.child(if archive || glob {
             row
         } else {
@@ -779,7 +779,7 @@ fn into_text(w: Ws, device: &str) -> String {
         None => {
             let taken = w.spaces.with(|v| v.iter().map(|e| e.name.clone()).collect::<Vec<_>>());
             let base = w.pk.opt.live_name.get().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| device.to_string());
-            format!("a new Live Log Space “{}”", crate::space::numbered(&base, &taken))
+            format!("a new Live Log Space “{}”", crate::spaces::timeline::numbered(&base, &taken))
         }
     }
 }
@@ -787,12 +787,12 @@ fn into_text(w: Ws, device: &str) -> String {
 /// Where Follow can put files of a Device: a new Live Log Space, or any Live
 /// Log Space (it follows files on several Devices, this computer's included:
 /// `multi-device-live-space`); each says the Devices it follows now.
-fn into_opts(w: Ws, _device: &str, seg_ids: bool) -> Vec<crate::picker_ui::Opt> {
+fn into_opts(w: Ws, _device: &str, seg_ids: bool) -> Vec<crate::files::picker::Opt> {
     let pk = w.live.pk;
     let into = pk.into.get();
     let mut v = vec![opt("a new Live Log Space", "", into.is_none(), if seg_ids { "pk-live-into-seg-new" } else { "pk-live-into-new" }, move || pk.into.set(None))];
     for (id, name) in super::spaces(w) {
-        let on = crate::live_sources::devices_text(&super::devices_of(w, id).iter().map(|d| crate::os_words::shown_device_here(d)).collect::<Vec<_>>());
+        let on = log_core::live::sources::devices_text(&super::devices_of(w, id).iter().map(|d| crate::kit::os_words::shown_device_here(d)).collect::<Vec<_>>());
         v.push(opt(format!("{name} (Live)"), on, into == Some(id), if seg_ids { format!("pk-live-into-seg-{id}") } else { format!("pk-live-into-{id}") }, move || pk.into.set(Some(id))));
     }
     v
@@ -807,7 +807,7 @@ pub fn footer(w: Ws) -> View {
     let n = what.len();
     let cmd = matches!(what.first(), Some(Follow::Command(_)));
     let copy = o.copy.get() && !cmd;
-    let q = w.pk.q.get();
+    let q = w.pk.q().get();
     if device.is_empty() {
         return foot(sentence(vec![view().child(ui("Type a Device's name, then a path: prod-2:/var/log/api/").text_xs().text_color(theme().faint()))]), vec![]);
     }
@@ -834,7 +834,7 @@ pub fn footer(w: Ws) -> View {
     for d in followable(w) {
         let nq = on_device(&q, &d.name);
         let here = d.name == device;
-        on.push(opt(d.name.clone(), if here { "this folder".to_string() } else { d.full() }, here, format!("pk-on-{}", d.name), move || crate::picker_ui::nav(w, nq.clone())));
+        on.push(opt(d.name.clone(), if here { "this folder".to_string() } else { d.full() }, here, format!("pk-on-{}", d.name), move || crate::files::picker::nav(w, nq.clone())));
     }
     let from = vec![
         opt("the newest lines", "", since == Since::Newest, "pk-from-newest", move || o.since.set(Since::Newest)),
@@ -893,7 +893,7 @@ pub fn options(w: Ws) -> View {
 
 /// The Device, the folder and the file name (or glob) typed in the picker's field.
 fn typed_parts(w: Ws) -> (String, String, String) {
-    let q = w.pk.q.get();
+    let q = w.pk.q().get();
     match parse(&q) {
         Some(Typed::Path(d, p)) => (d, device::dir_of(if p.is_empty() { "/" } else { &p }), if p.ends_with('/') || p.is_empty() { String::new() } else { p.rsplit('/').next().unwrap_or("").to_string() }),
         Some(Typed::Device(d)) => (d, String::new(), String::new()),
@@ -927,7 +927,7 @@ fn device_chips(w: Ws) -> impl IntoElement {
                     .bg(if here { theme().selected() } else { theme().background })
                     .cursor_pointer()
                     .test_id(&format!("pk-chip-{}", d.name))
-                    .on_press(move || crate::picker_ui::nav(w, on_device(&w.pk.q.get_untracked(), &name)))
+                    .on_press(move || crate::files::picker::nav(w, on_device(&w.pk.q().get_untracked(), &name)))
                     .child(ui(d.name.clone()).text_xs().text_color(if here { theme().primary } else { theme().muted_foreground })),
             );
         }
@@ -1056,7 +1056,7 @@ fn command_row(w: Ws) -> View {
         .on_press(move || {
             let (d, _, _) = untracked(move || typed_parts(w));
             o.copy.set(false);
-            crate::picker_ui::nav(w, format!("{d}$ "));
+            crate::files::picker::nav(w, format!("{d}$ "));
             w.pk.field.focus();
         })
         .child(ui("Run a command instead…").text_xs().text_color(theme().primary))

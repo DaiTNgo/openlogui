@@ -4,7 +4,7 @@
 //! Kept per window (by the window's owner, `Ws::root`) on the UI thread: a
 //! signal made by [`super::install`], so the page follows it.
 
-use crate::state::Ws;
+use crate::ws::Ws;
 use nsh_core::prelude::*;
 use std::cell::RefCell;
 use std::collections::HashMap;

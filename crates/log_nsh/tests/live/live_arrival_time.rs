@@ -12,8 +12,8 @@ use log_core::index::file::IndexedFile;
 use log_core::index::indexing::IndexOptions;
 use log_core::index::{BytesSource, ByteSource};
 use log_core::space_view::ParsedFile;
-use log_nsh::file::clock_ms;
-use log_nsh::space::{Reading, Space, SpaceFile};
+use log_nsh::files::reading::clock_ms;
+use log_nsh::spaces::timeline::{Reading, Space, SpaceFile};
 use std::sync::Arc;
 
 /// `2026-12-08 hh:mm:ss` as the files' clock counts it: ms, local wall time read as UTC.

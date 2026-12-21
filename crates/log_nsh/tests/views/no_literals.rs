@@ -594,6 +594,21 @@ fn scan_source(src: &str) -> FileScan {
     scan
 }
 
+/// The files of `kit/` that own the design tokens and the builders made from them (`kit/mod.rs` is
+/// the surface; the rest were `kit.rs`): they are not counted and must not appear in `CEILINGS`.
+const KIT_OWN: &[&str] = &[
+    "kit/mod.rs",
+    "kit/buttons.rs",
+    "kit/controls.rs",
+    "kit/dialogs.rs",
+    "kit/families.rs",
+    "kit/numbers.rs",
+    "kit/scroll_bars.rs",
+    "kit/shapes.rs",
+    "kit/sizes.rs",
+    "kit/text.rs",
+];
+
 fn collect_rs_files(root: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) {
     let mut entries: Vec<_> = std::fs::read_dir(dir)
         .unwrap_or_else(|e| panic!("failed to read {}: {e}", dir.display()))
@@ -610,7 +625,7 @@ fn collect_rs_files(root: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) {
                 .unwrap()
                 .to_string_lossy()
                 .replace('\\', "/");
-            if rel != "kit.rs" {
+            if !KIT_OWN.contains(&rel.as_str()) {
                 out.push((rel, path));
             }
         }
@@ -628,8 +643,8 @@ fn ui_literals_stay_within_per_file_ratchet() {
     let mut ceiling_map = BTreeMap::new();
     for &(rel, max) in CEILINGS {
         assert!(
-            rel != "kit.rs",
-            "kit.rs owns the design tokens and must not appear in CEILINGS"
+            !KIT_OWN.contains(&rel),
+            "{rel} owns the design tokens and must not appear in CEILINGS"
         );
         assert!(
             ceiling_map.insert(rel, max).is_none(),
@@ -677,7 +692,7 @@ fn ui_literals_stay_within_per_file_ratchet() {
 
     assert!(
         failures.is_empty(),
-        "UI literal ratchet failed (use tokens from `kit.rs`, or `// token-ok: <reason>` for bespoke values):\n\n{}",
+        "UI literal ratchet failed (use tokens from `kit/`, or `// token-ok: <reason>` for bespoke values):\n\n{}",
         failures.join("\n\n")
     );
 }

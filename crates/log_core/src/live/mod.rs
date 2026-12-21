@@ -1,6 +1,9 @@
 //! Live reading: a `LineSource` per file sends the lines of a file that is
 //! still being written to the app, in the same way for local and remote files.
 
+/// The name a Logcat's lines go by: a fake Device's file, and the key of its Log Format.
+pub const LOGCAT_KEY: &str = "logcat";
+
 pub mod backward;
 pub mod browser_console;
 pub mod buffer;
@@ -11,6 +14,7 @@ pub mod local;
 pub mod remote;
 pub mod resume;
 pub mod source;
+pub mod sources;
 pub mod splitter;
 pub(crate) mod supervisor;
 

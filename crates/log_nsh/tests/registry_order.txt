@@ -1,0 +1,95 @@
+workspace.open|Workspace|Open Files…||Some(NewLogSpace)|false|true|true|View|5
+workspace.open_settings|Workspace|Settings||Some(OpenSettings)|false|false|true|View|0
+workspace.open_keymap|Workspace|Keymap||Some(OpenKeymap)|false|false|true|View|0
+workspace.close_tab|Workspace|Close Tab||Some(CloseTab)|true|false|true|View|0
+workspace.close_other_tabs|Workspace|Close Other Tabs||Some(CloseOtherTabs)|true|false|true|Window|0
+workspace.close_all_tabs|Workspace|Close All Tabs||None|true|false|true|Window|0
+compare.new|Compare|New…||None|false|true|true|View|6
+compare.next|Compare|Next Difference||None|false|false|true|View|0
+compare.previous|Compare|Previous Difference||None|false|false|true|View|0
+workspace.remove_log_space|Workspace|Remove Log Space||None|true|false|true|View|0
+dock.log_spaces|Dock|Log Spaces||None|false|false|true|View|0
+dock.devices|Dock|Devices||None|false|false|true|View|0
+dock.commands|Dock|Commands||None|false|false|true|View|0
+sidebar.toggle_right|Dock|Right Sidebar||Some(ToggleContextSidebar)|false|false|true|View|0
+panel.scope|Panel|Scope|mod+alt+4|None|true|false|true|Window|0
+scope.set|Scope|Set Values||None|true|false|false|View|4
+scope.set_text|Scope|Set Text||None|true|false|false|View|2
+scope.show_all|Scope|Show All Lines||None|true|false|true|View|0
+scope.clear_all|Scope|Clear All||None|true|false|true|View|0
+scope.drop_held|Scope|Drop Held Lines Now||None|true|false|true|View|0
+panel.filter|Panel|Filter|mod+alt+1|None|true|false|true|Window|0
+panel.columns|Panel|Columns|mod+alt+2|None|true|false|true|Window|0
+panel.highlights|Panel|Highlights|mod+alt+3|None|true|false|true|Window|0
+search.clear|Search|Clear||None|true|false|true|View|0
+search.set_regex|Search|Set Regex||None|true|false|false|View|1
+filter.set|Filter|Set Values||None|true|false|false|View|5
+filter.set_custom|Filter|Set Custom Value||None|true|false|false|View|3
+filter.clear_column|Filter|Clear Column||None|true|false|false|View|1
+filter.set_time_range|Filter|Set Time Range||None|true|false|false|View|2
+filter.clear_time_range|Filter|Clear Time Range||None|true|false|true|View|0
+filter.pause|Filter|Pause / Resume||None|true|false|true|View|1
+filter.clear_all|Filter|Clear All||None|true|false|true|View|0
+columns.hide|Columns|Hide||None|true|false|false|View|1
+columns.show|Columns|Show||None|true|false|false|View|1
+columns.show_all|Columns|Show All||None|true|false|true|View|0
+columns.auto_fit_all|Columns|Auto-fit All||None|true|false|true|Window|0
+navigate.go_to_time|Navigate|Go to Time…|ctrl+g|None|true|true|true|View|1
+navigate.next_error|Navigate|Next Error||Some(GoNextError)|true|false|true|View|0
+navigate.prev_error|Navigate|Previous Error||Some(GoPrevError)|true|false|true|View|0
+navigate.next_bookmark|Navigate|Next Bookmark||Some(GoNextBookmark)|true|false|true|View|0
+navigate.prev_bookmark|Navigate|Previous Bookmark||Some(GoPrevBookmark)|true|false|true|View|0
+navigate.next_break|Navigate|Next Break||Some(GoNextBreak)|true|false|true|View|0
+navigate.prev_break|Navigate|Previous Break||Some(GoPrevBreak)|true|false|true|View|0
+navigate.go_to_row|Navigate|Go to Row||None|true|false|false|View|1
+navigate.select_rows|Navigate|Select Rows||None|true|false|false|View|2
+navigate.next_warning|Navigate|Next Warning||Some(GoNextWarning)|true|false|true|View|0
+navigate.prev_warning|Navigate|Previous Warning||Some(GoPrevWarning)|true|false|true|View|0
+inspector.toggle|Inspector|Show / Hide||Some(ToggleInspector)|true|false|true|Window|0
+bookmark.create|Bookmark|Create||None|true|false|false|View|3
+bookmark.add_rows|Bookmark|Add Rows||None|true|false|false|View|2
+bookmark.rename_list|Bookmark|Rename List||None|true|false|false|View|2
+bookmark.close_list|Bookmark|Close List||None|true|false|false|View|1
+bookmark.switch_list|Bookmark|Switch List||None|true|false|false|View|1
+marker.paint|Marker|Paint||None|true|false|false|View|3
+marker.remove|Marker|Remove||None|true|false|false|View|2
+highlight.add_rule|Highlight|Add Rule||None|false|false|false|View|2
+highlight.edit_rule|Highlight|Edit Rule||None|false|false|false|View|4
+highlight.remove_rule|Highlight|Remove Rule||None|false|false|false|View|1
+focus_tab.open|Focus Tab|Open||None|true|false|false|View|3
+focus_tab.close|Focus Tab|Close||None|true|false|false|View|1
+focus_tab.switch|Focus Tab|Switch||None|true|false|false|View|1
+command_palette.toggle|Workspace|Command Palette||Some(CommandPalette)|false|false|true|Window|0
+appearance.system|Appearance|Follow System||None|false|false|true|View|0
+appearance.light|Appearance|Light||None|false|false|true|View|0
+appearance.dark|Appearance|Dark||None|false|false|true|View|0
+theme.select|Theme|Select…||None|false|true|true|View|1
+log_space.rename|Log Space|Rename…||None|true|true|true|View|3
+log_space.add_files|Log Space|Add Files…||None|true|true|true|View|3
+log_space.remove_file|Log Space|Remove File||None|true|false|false|View|2
+log_space.set_format|Log Space|Set Log Format||None|true|false|false|View|4
+log_space.reload|Log Space|Read Files Again||None|true|false|true|View|1
+settings.set|Settings|Set a Setting||None|false|false|false|View|3
+settings.set_shortcut|Settings|Set a Shortcut||None|false|false|false|View|2
+search.regex|Search|Regex|mod+alt+r|None|true|false|true|View|0
+marker.add|Marker|Add|m|None|true|false|true|Window|0
+highlight.add_everywhere|Highlight|Add Everywhere|h|None|true|false|true|Window|0
+highlight.color|Highlight|Color…|mod+shift+h|None|true|true|true|Window|2
+bookmark.add_lines|Bookmark|Add Lines|b|None|true|false|true|View|0
+bookmark.add_to_last|Bookmark|Add to Last Used|shift+b|None|true|false|true|View|0
+diagnostics.save|Diagnostics|Save Diagnostics…||None|false|true|true|View|1
+log_format.edit_this|Log Format|Edit for This File…||None|true|true|true|Window|1
+inspector.toggle_pretty|Inspector|Toggle Pretty||Some(ToggleInspectorPretty)|false|false|true|View|0
+workspace.quick_connect|Workspace|Quick Connect…|mod+shift+o|None|false|true|true|View|1
+devices.add|Devices|Add Device…||None|false|true|true|View|16
+devices.edit|Devices|Edit Device||None|false|false|false|View|17
+devices.delete|Devices|Delete Device||None|false|false|false|View|1
+devices.import_ssh|Devices|Import from ~/.ssh/config||None|false|false|true|View|0
+devices.connect|Devices|Connect||None|false|false|false|View|1
+devices.disconnect|Devices|Disconnect||None|false|false|false|View|1
+devices.transfer|Devices|Transfer||None|false|false|false|View|4
+devices.open_browser|Devices|Open a browser||None|false|false|false|View|1
+devices.follow_browser|Devices|Follow browser tabs||None|false|false|false|View|4
+devices.take_bug_report|Devices|Take bug report||None|false|false|true|View|0
+devices.follow_logcat|Devices|Follow Android logcat…||None|false|false|true|View|0
+workspace.toggle_performance_monitor|Workspace|Toggle Performance Monitor||None|false|false|true|View|0

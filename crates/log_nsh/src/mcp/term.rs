@@ -28,12 +28,12 @@
 //! (each line at most `LINE_BYTES`), the answer saying how many lines
 //! were cut before.
 
-use crate::cmd_args::{Arg, ArgKind};
+use crate::palette::args::{Arg, ArgKind};
 use crate::commands::engine::{Sink, Step, agent_steps_on, run_steps};
-use crate::device::Device;
+use log_core::device::Device;
 use crate::devices::Conn;
 use crate::mcp::gate::{Level, gate};
-use crate::state::{ViewId, Ws};
+use crate::ws::{ViewId, Ws};
 use crate::terminal::Kind;
 use nsh_core::prelude::*;
 use serde_json::{Value, json};
@@ -87,7 +87,7 @@ pub fn device_for(w: Ws, view: ViewId, args: &Value) -> Option<String> {
 /// command its steps run), and only the user answers that (commands-review
 /// 03, 15). `None`: it does not ask.
 pub fn asks_user(w: Ws, name: &str) -> Option<String> {
-    let asker = untracked(|| w.term.loaded.with(|l| l.asker(name)))?;
+    let asker = untracked(|| w.term.loaded().with(|l| l.asker(name)))?;
     let via = if asker == name { String::new() } else { format!(" (via /{asker})") };
     Some(format!("/{name} asks before running{via}: only the user runs it"))
 }
@@ -329,7 +329,7 @@ fn outcome(ok: bool, lines: &[(Kind, String)]) -> (String, Option<u32>) {
             None => None,
         }
     };
-    let text = kept.iter().map(|(_, t)| crate::ansi::strip(t)).collect::<Vec<_>>().join("\n");
+    let text = kept.iter().map(|(_, t)| crate::kit::ansi::strip(t)).collect::<Vec<_>>().join("\n");
     (text, exit)
 }
 

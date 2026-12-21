@@ -399,7 +399,7 @@ impl Layout {
 }
 
 pub fn layout_file() -> PathBuf {
-    crate::config_file::path("bottom_view.tsv")
+    log_core::files::config_file::path("bottom_view.tsv")
 }
 
 pub(super) fn load() -> Layout {

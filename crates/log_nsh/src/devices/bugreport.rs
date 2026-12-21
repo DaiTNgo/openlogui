@@ -112,7 +112,7 @@ fn ended(w: Ws, name: &str, r: Result<PathBuf, String>) {
 
 /// The zip the phone made comes down as a Transfer "Bug report <device>".
 fn pull(w: Ws, name: &str, zip: String) {
-    let Some(local) = super::targets_numbered(&crate::picker::downloads_dir(), std::slice::from_ref(&zip)).pop() else {
+    let Some(local) = super::targets_numbered(&crate::files::paths::downloads_dir(), std::slice::from_ref(&zip)).pop() else {
         ended(w, name, Err("No place to save the bug report".into()));
         return;
     };
@@ -148,21 +148,21 @@ fn open(w: Ws, name: &str, zip: PathBuf) {
             let r = blocking(move || unpack_main(&z)).await.unwrap_or_else(|e| Err(e.to_string()));
             match r {
                 Ok(opened) => {
-                    crate::state::note_unpacked(opened.reports);
-                    w.open_space_as(opened.paths, None, Some(crate::archives::space_name(&zip)), opened.names);
-                    let _ = crate::state::take_noted();
-                    w.say(format!("Bug report of {n} saved as {}", crate::picker::tilde(&zip)));
+                    crate::ws::note_unpacked(opened.reports);
+                    w.open_space_as(opened.paths, None, Some(log_core::files::archives::space_name(&zip)), opened.names);
+                    let _ = crate::ws::take_noted();
+                    w.say(format!("Bug report of {n} saved as {}", crate::files::paths::tilde(&zip)));
                 }
-                Err(e) => w.say(format!("Saved {} but could not open it: {e}", crate::picker::tilde(&zip))),
+                Err(e) => w.say(format!("Saved {} but could not open it: {e}", crate::files::paths::tilde(&zip))),
             }
         })
     });
 }
 
-fn unpack_main(zip: &Path) -> Result<crate::archives::Opened, String> {
-    let entries = crate::archives::entries(zip)?;
+fn unpack_main(zip: &Path) -> Result<log_core::files::archives::Opened, String> {
+    let entries = log_core::files::archives::entries(zip)?;
     let main = main_entry(&entries).ok_or("the zip holds no files")?;
-    crate::archives::unpack_entries(zip, &[main], &[], &crate::archives::Progress::new())
+    log_core::files::archives::unpack_entries(zip, &[main], &[], &log_core::files::archives::Progress::new())
 }
 
 #[cfg(test)]

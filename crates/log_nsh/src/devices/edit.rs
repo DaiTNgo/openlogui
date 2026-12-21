@@ -24,7 +24,8 @@
 
 use super::files_view::keep_both_name;
 use super::*;
-use crate::device::FileStat;
+use crate::files::paths::now_ms;
+use log_core::device::FileStat;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::time::SystemTime;
@@ -161,7 +162,7 @@ fn key_of(name: &str, tid: u64) -> Option<Key> {
 
 /// The folder of the copies being edited.
 pub fn edit_root() -> PathBuf {
-    crate::picker::cache_dir().join(EDIT_FOLDER)
+    crate::files::paths::cache_dir().join(EDIT_FOLDER)
 }
 
 /// A name as a file name on every system: what Windows does not allow is `_`.
@@ -208,7 +209,7 @@ fn pending_file() -> PathBuf {
 }
 
 fn pending_load() -> Vec<Pending> {
-    use crate::config_file::unesc;
+    use log_core::files::config_file::unesc;
     let Ok(text) = std::fs::read_to_string(pending_file()) else { return Vec::new() };
     text.lines()
         .filter_map(|l| {
@@ -222,7 +223,7 @@ fn pending_load() -> Vec<Pending> {
 }
 
 fn pending_save(v: &[Pending]) {
-    use crate::config_file::esc;
+    use log_core::files::config_file::esc;
     let text: String = v
         .iter()
         .map(|p| {
@@ -236,7 +237,7 @@ fn pending_save(v: &[Pending]) {
     if v.is_empty() {
         let _ = std::fs::remove_file(pending_file());
     } else {
-        crate::config_file::write_to(&pending_file(), &text);
+        log_core::files::config_file::write_to(&pending_file(), &text);
     }
 }
 
@@ -269,7 +270,7 @@ pub fn sweep(w: Ws) {
     });
     if !kept.is_empty() {
         let what = kept.iter().map(|p| base(&p.remote)).collect::<Vec<_>>().join(", ");
-        w.say(format!("Changes to {what} were not uploaded: kept in {}. Edit… the file again to upload them.", crate::picker::tilde(&edit_root())));
+        w.say(format!("Changes to {what} were not uploaded: kept in {}. Edit… the file again to upload them.", crate::files::paths::tilde(&edit_root())));
     }
 }
 
@@ -353,7 +354,7 @@ async fn open_with(editor: &str, file: &Path) -> Result<(), String> {
 /// Opens the copy `file` with the Editor setting, or the app of this
 /// computer; says so when it could not.
 fn open_local(w: Ws, file: PathBuf) {
-    let editor = w.set.prefs.with_untracked(|p| p.choice(crate::prefs::EDITOR));
+    let editor = w.set.prefs.with_untracked(|p| p.choice(crate::settings::prefs::EDITOR));
     w.root.run(|| {
         spawn(async move {
             if let Err(e) = open_with(editor.trim(), &file).await {
@@ -688,7 +689,7 @@ pub fn end_device(w: Ws, name: &str) {
         let Some(s) = SESSIONS.with(|m| m.borrow_mut().remove(&key)) else { continue };
         if s.unsaved() {
             pending_put(&key, &s.local, s.server);
-            w.say(format!("Changes to {} were not uploaded: kept in {}. Edit… it again to upload them.", base(&key.1), crate::picker::tilde(&s.local)));
+            w.say(format!("Changes to {} were not uploaded: kept in {}. Edit… it again to upload them.", base(&key.1), crate::files::paths::tilde(&s.local)));
         } else {
             let _ = std::fs::remove_file(&s.local);
             prune_dirs(&s.local);

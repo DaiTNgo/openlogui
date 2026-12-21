@@ -1,0 +1,196 @@
+//! Files of a Live Log Space: format change, remove, Clear, Load more, retry, download, save output.
+
+use super::*;
+
+/// The id of the Log Format the Live Log Space `id` reads with now (the
+/// outer None: it is not live; the inner: Auto-detect).
+pub fn reading_format_id(id: u64) -> Option<Option<String>> {
+    read_space(id, |ls| ls.reading_format_id())
+}
+
+/// The Log Format of the files whose name (or command's) is `key` was
+/// chosen: those followed in any Live Log Space take it as their own, and a
+/// space that reads by it (one file) reads again. A file's own is kept by
+/// that name, as the files of Live Log Spaces are looked up by it.
+pub fn file_format_changed(w: Ws, key: &str) {
+    let ids: Vec<u64> = SPACES.with(|s| s.borrow().keys().copied().collect());
+    let lib = crate::formats::library();
+    for id in ids {
+        let hit = with_space(id, |ls| {
+            let mut hit = false;
+            for f in ls.files.iter_mut().filter(|f| f.format_key() == key) {
+                // A Logcat with an Advanced layout has that layout's, unless one was chosen.
+                let own = own_format(&lib, &f.what, key);
+                f.set_own(own);
+                hit = true;
+            }
+            if hit {
+                ls.apply_format();
+            }
+            hit
+        });
+        if hit == Some(true) {
+            tick_space(w, id, true);
+        }
+    }
+}
+
+/// Remove from Log Space on a file of a Live Log Space of several: it stops
+/// being followed, and the space is built again without it. `false` when
+/// the space is not live.
+pub fn remove_file(w: Ws, id: u64, i: usize) -> bool {
+    let name = w.name_of(id).unwrap_or_default();
+    let what = w.live.info.with_untracked(|m| m.get(&id).and_then(|info| info.files.get(i).map(|f| (f.device.clone(), f.what.clone()))));
+    let removed_on = what.as_ref().map(|(d, _)| d.clone());
+    let Some((gone, formats)) = with_space(id, |ls| ls.remove(i).map(|g| (g, ls.source_formats.clone()))).flatten() else { return false };
+    keep_source_formats(w, id, formats);
+    w.file_removed(id, i);
+    // It is not followed again when the Log Space opens again.
+    if let Some((device, what)) = what {
+        w.spaces.update(|v| {
+            if let Some(e) = v.iter_mut().find(|e| e.id == id) {
+                e.sources.retain(|s| !is_source_of(s, &device, &what));
+                // Nor by a Live Glob that brought it.
+                if let Follow::File(p) = &what {
+                    for s in e.sources.iter_mut() {
+                        if let SourceSpec::LiveGlob { device: d, files: Some(files), .. } = s
+                            && *d == device
+                        {
+                            files.retain(|f| f != p);
+                        }
+                    }
+                }
+            }
+        });
+    }
+    tick_space(w, id, true);
+    // The file was shown alone, or the files after it moved up: the whole space shows.
+    if w.file.with_untracked(|f| f.as_ref().is_some_and(|f| f.id == id && f.part.is_some())) {
+        let sp = w.loaded_space_untracked(id);
+        w.activate(sp);
+    }
+    // The file's own Device (a space may follow several).
+    let removed_on = removed_on.unwrap_or_default();
+    let device = shown_device_here(&removed_on);
+    w.say(format!("Removed {gone} from {name} — it is no longer followed; the file on {device} is unchanged"));
+    // The last file of a Device left: its connection ends unless something else uses it.
+    crate::devices::release(w, &removed_on);
+    true
+}
+
+pub fn clear(w: Ws) {
+    let name = w.space_name();
+    let mut freed = 0;
+    // A Log Terminal's lines are not on any disk but its cache, which Clear empties: they are kept to put back.
+    let mut kept = Vec::new();
+    let id = shown(w).map(|(id, _, _)| id);
+    if on_shown(w, |ls| {
+        kept = ls.text_to_keep();
+        freed = ls.clear();
+    }) {
+        w.selected.set(None);
+        w.marks.lines.set(Vec::new());
+        if let (Some(id), false) = (id, kept.is_empty()) {
+            w.did(format!("Cleared {name} — {} lines freed; the shell and what runs in it go on", held::grouped(freed)), crate::live::Undo::Cleared { id, kept });
+            return;
+        }
+        // Every Device the space follows files on (it may follow several).
+        let device = shown(w).map(|(_, _, i)| device_states_of(&i).into_iter().map(|(d, _)| shown_device_here(&d)).collect::<Vec<_>>().join(", ")).unwrap_or_default();
+        w.say(format!("Cleared {name} — {} lines freed; the file{} on {device} unchanged", held::grouped(freed), if shown(w).is_some_and(|(_, _, i)| i.files.len() > 1) { "s are" } else { " is" }));
+    }
+}
+
+/// ⌘Z after Clear on a Terminal Log Space: its lines and Breaks come back.
+pub fn put_cleared_back(w: Ws, id: u64, kept: Vec<held::ClearedText>) {
+    let mut put = 0;
+    if with_space(id, |ls| put = ls.put_back(&kept)).is_some() && put > 0 {
+        tick_space(w, id, true);
+    }
+}
+
+/// Load more: `n` older lines (None: the Load More Step) of each Remote File.
+pub fn load_more(w: Ws, n: Option<usize>) {
+    let mut r = (0, 0);
+    let name = w.space_name();
+    if control_shown(w, false, |ls| r = ls.load_more(n)).is_none() {
+        return;
+    }
+    let step = n.unwrap_or(limits(w).step);
+    match r {
+        (0, 0) => w.say(format!("{name}: nothing older to read")),
+        (0, _) => w.say(format!("{name} holds the Full Read Limit — Open in full reads the whole file")),
+        _ => w.say(format!("Loading {} older lines of {name}", held::grouped(step))),
+    }
+}
+
+pub fn cancel_load(w: Ws) {
+    control_shown(w, false, |ls| ls.cancel_load());
+}
+
+pub fn back_to_window(w: Ws) {
+    let window = limits(w).window;
+    let devs = w.dev;
+    let follow = move |f: &LiveFile| devs.get(&f.device).and_then(|d| {
+        device::remote().follow(&d, &f.what, window).inspect_err(|e| log::warn!("follow live file failed: {} (Device {}): {e}", f.name, f.device)).ok()
+    });
+    if on_shown(w, |ls| ls.back_to_window(follow)) {
+        w.say(format!("Back to the Live Window: the newest {} lines are kept", held::grouped(window)));
+    }
+}
+
+/// Retry now on the Break: the Live Log Space shown reconnects at once.
+pub fn retry(w: Ws) {
+    if let Some((id, _, _)) = shown(w) {
+        retry_space(w, id);
+    }
+}
+
+/// Reconnect (the menu of a Live Log Space's row): every file of the Live
+/// Log Space `id` waiting to reconnect tries at once, shown or not.
+pub fn retry_space(w: Ws, id: u64) {
+    control(w, id, false, |ls| ls.retry());
+}
+
+/// Download (a Remote File's Open in full): the whole file is read into a
+/// copy on this computer, which opens as a new Static Log Space.
+pub fn download(w: Ws, device: String, path: String) {
+    let Some(d) = w.dev.get(&device) else { return };
+    let base = path.rsplit('/').next().unwrap_or(&path).to_string();
+    // Under a name no file of the downloads folder has: the file opened is the one just saved.
+    let Some(local) = crate::devices::download_targets(&device, std::slice::from_ref(&path)).pop() else { return };
+    w.say(format!("Reading all of {device}:{path} into a copy…"));
+    w.root.run(|| {
+        spawn(async move {
+            let l2 = local.clone();
+            let r = blocking(move || device::remote().download(&d, &path, &l2, &|_, _| {})).await.unwrap_or_else(|e| Err(e.to_string()));
+            crate::devices::download_ended(&local);
+            match r {
+                Ok(()) => w.open_space(vec![local], None),
+                Err(e) => w.say(format!("Could not read {base}: {e}")),
+            }
+        })
+    });
+}
+
+/// Save output as .log…: what file `file` (a Remote Command) of the Live
+/// Log Space `id` printed, held now, to a file.
+/// Read and written off the UI thread (`marks::write_off_ui`).
+pub fn save_output(w: Ws, id: u64, file: usize) {
+    let Some((name, write)) = read_space(id, |ls| ls.files.get(file).map(|f| (f.name.clone(), f.write_later()))).flatten() else { return };
+    let dir = crate::files::paths::downloads_dir();
+    let to = dir.join(format!("{name}.log"));
+    w.root.run(|| {
+        spawn(async move {
+            let path = to.clone();
+            // Copied from its Remote Cache on disk, never read whole into memory.
+            let r = crate::marks::write_off_ui(move || std::fs::create_dir_all(&dir).and_then(|_| write(&path))).await;
+            match r {
+                Ok(()) => w.say(format!("Saved the output of {name} to {}", crate::files::paths::tilde(&to))),
+                Err(e) => {
+                    log::warn!("save live output failed: {name} ({}): {}", to.display(), log_core::fail::describe(&e));
+                    w.say(format!("Could not save {name}: {e}"));
+                }
+            }
+        })
+    });
+}

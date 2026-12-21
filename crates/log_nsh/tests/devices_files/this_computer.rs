@@ -4,7 +4,7 @@
 //! own test binary: the config folder and the fake are per process.
 
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
-use log_nsh::device::{self, FakeRemote};
+use log_core::device::{self, FakeRemote};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};
@@ -99,7 +99,7 @@ fn follow_local_files_from_the_picker() {
     app.type_text("id:pk-input", &late.display().to_string()).unwrap();
     settle(&mut app, 250);
     press(&mut app, "pk-open");
-    let waiting = format!("Waiting for {}", log_nsh::picker::tilde(&late));
+    let waiting = format!("Waiting for {}", log_nsh::files::paths::tilde(&late));
     until(&mut app, "waiting for the file", |a| has(a, &waiting));
     assert!(!shows(&app, "id:picker"));
     std::fs::write(&late, "2026-12-08 10:00:02.000 INFO mac late\n").unwrap();

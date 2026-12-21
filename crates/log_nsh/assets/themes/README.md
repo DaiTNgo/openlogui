@@ -39,7 +39,7 @@ The built-in files write some tokens as an expression of others, so a copy with 
 `sidebar-*` follow the shadcn name they mirror, `chart-1..5` the ANSI colors, `lv-info`, `lv-debug`, `syn-time`...) and
 `color-mix(in oklab, var(--x) N%, var(--y))` (`cell-line`, `line-faint`, `sunk`). Only plain blends that land
 within 2/255 of the Zed-made hex in every half of every built-in family are written so; the rest (anything a contrast fix
-moved, syntax, ANSI, `*-text`) is a hex. `tests/gen_themes.rs` (`derived`) is the list; `tests/derive_search.rs` finds candidates.
+moved, syntax, ANSI, `*-text`) is a hex. `tests/views/kit_themes_gen.rs` (`derived`) is the list; `tests/views/kit_token_derive.rs` finds candidates.
 
 `cssVars.theme` holds `radius` (`0.625rem`), `font-sans` and `font-mono`, for both appearances: the app reads them
 with `theme().radius`, `kit::sans()` and `kit::mono_stack()`.
@@ -66,7 +66,7 @@ when choosing a value; the tests in `log_core/src/zed_theme.rs` (`text_reads_on_
 The app reads its own tokens as methods of `tokens::AppTheme` (`theme().syn_key()`, the name with `-` as `_`).
 To add one: add `method => "token-name"` to the `app_tokens!` list in `src/tokens.rs` (the one list; it generates the
 trait, its impl and `APP_TOKENS`) and its field to `log_core`'s `for_each_color_token`, then give it a value in every
-theme file with the generator (`tests/gen_themes.rs`). `tokens_store` and `app_tokens_are_the_names_the_themes_set`
+theme file with the generator (`tests/views/kit_themes_gen.rs`). `kit_tokens_store` and `app_tokens_are_the_names_the_themes_set`
 fail until the list, `all_names()` and the files agree.
 
 ## Adding a family
@@ -74,12 +74,12 @@ fail until the list, `all_names()` and the files agree.
 1. Copy `log_nsh.json` to `<family>.json` here and change `name`, `names` and the values (both halves; for a
    family with one appearance only set `"appearances"` and fill both halves with it).
 2. Add it to `BUILT_IN` in `src/themes.rs` (the order is the order of the list; "log_nsh" stays first).
-3. Run `cargo test --features testing --test tokens_store`: it checks the file sets every name in both halves and
+3. Run `cargo test --features testing --test views kit_tokens_store`: it checks the file sets every name in both halves and
    that nsh ignored nothing.
 
 ## Where these files came from
 
-They were generated once by `tests/gen_themes.rs` (an `#[ignore]` test) from the Zed themes of One, Ayu and Gruvbox
+They were generated once by `tests/views/kit_themes_gen.rs` (an `#[ignore]` test) from the Zed themes of One, Ayu and Gruvbox
 (`crates/log_core/assets/themes`, MIT, see `LICENSES` there) mapped by `log_core::zed_theme`, and "log_nsh Light"
 (`LOG_NSH_LIGHT`): same values as before, checked bit for bit. The files are the source of truth now: edit them
 directly. Re-running the generator overwrites them.

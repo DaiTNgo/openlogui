@@ -1,10 +1,11 @@
 //! Compare's Commands: "Compare: New…" (the picker, or a Compare tab at
 //! once from arguments), "Compare: Next Difference" and "Previous Difference".
 
-use crate::cmd_args::{Arg, ArgKind};
-use crate::cmd_ctx::Ctx;
-use crate::saved::{CompareSide, CompareSpec, StartKeyword};
-use crate::state::*;
+use crate::palette::args::{Arg, ArgKind};
+use crate::palette::ctx::Ctx;
+use crate::palette::Command;
+use crate::spaces::entry::{CompareSide, CompareSpec, StartKeyword};
+use crate::ws::*;
 use serde_json::{Value, json};
 
 /// What Compare: New… takes instead of the picker.
@@ -75,4 +76,14 @@ pub fn previous(cx: &Ctx) -> Result<Value, String> {
     let id = shown_tab(cx)?;
     super::step(cx.w, id, false);
     Ok(Value::Null)
+}
+
+/// New…, Next Difference, Previous Difference.
+pub fn commands() -> Vec<Command> {
+    vec![
+        // Compare: two Runs of a Log Space side by side. New… asks (the picker) unless it is given arguments.
+        Command { asks: true, args: crate::compare::cmds::NEW_ARGS, ..Command::view("compare.new", "Compare", "New…", crate::compare::cmds::new) },
+        Command::view("compare.next", "Compare", "Next Difference", crate::compare::cmds::next),
+        Command::view("compare.previous", "Compare", "Previous Difference", crate::compare::cmds::previous),
+    ]
 }

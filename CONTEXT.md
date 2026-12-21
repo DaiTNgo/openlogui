@@ -2,6 +2,13 @@
 
 Log viewer canvas, virtualized log streaming, and spatial grid layout.
 
+## Terms people mix up
+
+- **Scope vs Filter**: Scope decides which lines are kept when each is read (dropped lines are stored nowhere); Filter only narrows what the Bottom View lists and never the Main View.
+- **Focus Tab vs Bottom View**: the Bottom View is the whole pane under the Main View; a Focus Tab is one tab in it, listing the kept lines that pass Filter and Search.
+- **Log Space vs File View**: a Log Space is everything one open made (all its files interleaved by time); a File View is one file of it on its own.
+- **Device vs Server**: Server is the old name of Device (saved details to reach one machine); the words that remain are MCP Server and Jump Server, which are other things.
+
 ## Language
 
 ### Spaces

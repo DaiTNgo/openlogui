@@ -11,13 +11,13 @@
 //!
 //! This module is the logic: making one, opening it again, naming it, what
 //! typing does, the lifecycle. The floating panel and the Terminal button are
-//! in [`super::terminal_ui`].
+//! in [`super::terminal_panel`].
 
 use super::held::LiveFile;
-use crate::device::Follow;
-use crate::os_words::LOCAL_DEVICE;
-use crate::saved::SourceSpec;
-use crate::state::*;
+use log_core::device::Follow;
+use crate::kit::os_words::LOCAL_DEVICE;
+use crate::spaces::entry::SourceSpec;
+use crate::ws::*;
 use log_core::live::SourceHandle;
 use log_core::terminal::keys;
 use log_core::terminal::{Control, Phase, Pins, TerminalConfig, TerminalLink, TerminalSource, TerminalState};
@@ -66,7 +66,7 @@ pub(super) fn take_link() -> Option<TerminalLink> {
 
 /// Where the shell integration files are written.
 fn support_dir() -> PathBuf {
-    crate::picker::cache_dir().join("terminal-shell")
+    crate::files::paths::cache_dir().join("terminal-shell")
 }
 
 /// The pty's size until the screen says its own (`Control::Resize`).
@@ -78,7 +78,7 @@ const ROWS: u16 = 3;
 /// left for [`take_link`].
 pub(super) fn source(folder: Option<&str>, start_now: bool) -> SourceHandle {
     use log_core::live::LineSource;
-    let folder = folder.map(PathBuf::from).filter(|p| p.is_dir()).unwrap_or_else(crate::picker::home);
+    let folder = folder.map(PathBuf::from).filter(|p| p.is_dir()).unwrap_or_else(crate::files::paths::home);
     let config = TerminalConfig { shell: String::new(), folder, support_dir: support_dir(), cols: COLS, rows: ROWS, start_now };
     let (source, link) = TerminalSource::new(config);
     NEXT_LINK.with(|l| *l.borrow_mut() = Some(link));
@@ -88,9 +88,9 @@ pub(super) fn source(folder: Option<&str>, start_now: bool) -> SourceHandle {
 /// "Terminal…": a new Terminal Log Space, its shell started in the home
 /// folder, the panel open with the focus in its field. Asks nothing.
 pub fn make(w: Ws) -> Option<u64> {
-    let name = crate::space::numbered(NAME, &w.names_taken());
+    let name = crate::spaces::timeline::numbered(NAME, &w.names_taken());
     let id = super::follow_open(w, LOCAL_DEVICE, vec![(Follow::Terminal, None)], None, Some(name), Vec::new(), true, |_, _| Ok(source(None, true)))?;
-    super::terminal_ui::show(w, true);
+    super::terminal_panel::show(w, true);
     Some(id)
 }
 
@@ -222,7 +222,7 @@ pub(super) fn sync_name(w: Ws, id: u64, info: &super::Info) {
     }
     // A command named like another Log Space is numbered past it. The name it has now is not "another".
     let taken: Vec<String> = w.names_taken().into_iter().filter(|n| *n != name).collect();
-    let wanted = crate::space::numbered(&wanted, &taken);
+    let wanted = crate::spaces::timeline::numbered(&wanted, &taken);
     if name == wanted {
         return;
     }
@@ -231,7 +231,7 @@ pub(super) fn sync_name(w: Ws, id: u64, info: &super::Info) {
             e.name = wanted.clone();
         }
     });
-    super::rename(w, crate::actions::Target::Space(id), wanted);
+    super::rename(w, crate::spaces::actions::Target::Space(id), wanted);
 }
 
 // ----- the "Save as SSH Device" hint ----------------------------------------------
@@ -255,7 +255,7 @@ pub fn offer_ssh(w: Ws, id: u64, line: &str) {
 pub fn save_ssh(w: Ws) {
     let Some(t) = w.live.terminal.ssh_hint.get_untracked() else { return };
     w.live.terminal.ssh_hint.set(None);
-    let mut seed = crate::device::Device::new(&t.host, crate::device::Kind::Ssh);
+    let mut seed = log_core::device::Device::new(&t.host, log_core::device::Kind::Ssh);
     seed.host = t.host.clone();
     if let Some(user) = t.user {
         seed.user = user;
@@ -334,7 +334,7 @@ pub fn quit() {
 /// dies without quitting (macOS has no kill-on-parent-death), the next start
 /// reads what was left.
 fn running_dir() -> PathBuf {
-    crate::picker::cache_dir().join("terminal-running")
+    crate::files::paths::cache_dir().join("terminal-running")
 }
 
 fn record_path(id: u64) -> PathBuf {

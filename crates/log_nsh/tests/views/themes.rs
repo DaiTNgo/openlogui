@@ -56,7 +56,7 @@ fn page_bg(app: &Headless) -> u32 {
 }
 
 /// What the Zed theme of that name maps to: the built-in nsh files were generated from it
-/// (`tests/gen_themes.rs`), so what the window shows must be the same.
+/// (`tests/views/kit_themes_gen.rs`), so what the window shows must be the same.
 fn zed_of(name: &str) -> log_core::zed_theme::Tokens {
     bundled().into_iter().find(|t| t.name == name).unwrap().tokens
 }

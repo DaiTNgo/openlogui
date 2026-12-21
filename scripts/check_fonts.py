@@ -10,7 +10,7 @@ lists what goes around them:
   size     `.text_size(...)` / `.line_height(...)` with a number in it
   weight   `FontWeight(<number>)` or `FontWeight::<CONST>`
 
-`kit.rs` and `fonts.rs` are where the tokens live, so they are skipped, and so
+`kit/` (its builder files, `families.rs`, `sizes.rs`, `fonts.rs`) is where the tokens live, so they are skipped, and so
 is a `#[cfg(test)]` module at the end of a file.
 
 Usage:  scripts/check_fonts.py [PATH ...]      (default: crates/log_nsh/src)
@@ -25,7 +25,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEFAULT = [ROOT / "crates/log_nsh/src"]
-SKIP = {"kit.rs", "fonts.rs"}
+SKIP = {f"crates/log_nsh/src/kit/{n}.rs" for n in ("mod", "fonts", "buttons", "controls", "dialogs", "families", "numbers", "scroll_bars", "shapes", "sizes", "text")}
 
 FONT_NAMES = (
     r"IBM Plex|Menlo|Monaco|Consolas|Courier|SF Mono|SF Pro|San Francisco|"
@@ -113,7 +113,7 @@ def main() -> int:
 
     counts = {k: 0 for k in CHECKS}
     for f in files:
-        if f.name in SKIP:
+        if f.resolve().relative_to(ROOT).as_posix() in SKIP:
             continue
         for no, kind, hit in scan(f, only):
             counts[kind] += 1

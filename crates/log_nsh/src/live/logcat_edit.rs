@@ -4,16 +4,16 @@
 //! Logcat read again with the new values.
 
 use nsh_icon_lucide::Lucide;
-use super::logcat_advanced_ui::{self as adv_ui, AdvState, Reads};
-use crate::device::{Follow, LogcatSpec};
+use super::logcat_advanced::{self as adv_ui, AdvState, Reads};
+use log_core::device::{Follow, LogcatSpec};
 use crate::kit::*;
 use nsh_base::theme;
-use crate::picker_ui::go_button;
-use crate::saved::SourceSpec;
-use crate::state::*;
+use crate::files::picker::go_button;
+use crate::spaces::entry::SourceSpec;
+use crate::ws::*;
 use log_core::adb::advanced::LogcatAdvanced;
 use nsh_core::prelude::*;
-use crate::tokens::AppTheme;
+use crate::kit::tokens::AppTheme;
 
 const CARD_W: f32 = 520.0; // token-ok: the same width as Edit Remote File's card
 const CARD_PAD: f32 = 18.0; // token-ok: the card's own padding, as Edit Remote File's
@@ -52,16 +52,16 @@ impl Default for LogcatEdit {
 
 /// The buffers shown ticked for `spec` (none chosen: the defaults).
 fn ticked(buffers: &[String]) -> Vec<String> {
-    if buffers.is_empty() { crate::device::adb::DEFAULT_BUFFERS.iter().map(|s| s.to_string()).collect() } else { buffers.to_vec() }
+    if buffers.is_empty() { log_core::device::adb::DEFAULT_BUFFERS.iter().map(|s| s.to_string()).collect() } else { buffers.to_vec() }
 }
 
 /// What is typed, as a Logcat: buffers in their usual order (the defaults kept as none),
 /// the apps (`com.a, com.b`, separated by commas or spaces) as a list, and the Advanced options.
 pub fn spec_of(buffers: &[String], app: &str, advanced: LogcatAdvanced) -> LogcatSpec {
-    use crate::devices::adb_tab::BUFFERS;
+    use crate::devices::adb_app::BUFFERS;
     let ordered: Vec<String> = BUFFERS.iter().filter(|b| buffers.iter().any(|x| x == *b)).map(|s| s.to_string()).collect();
     let defaults = ticked(&[]);
-    LogcatSpec { buffers: if ordered == defaults { Vec::new() } else { ordered }, packages: crate::device::adb::parse_packages(app), advanced }
+    LogcatSpec { buffers: if ordered == defaults { Vec::new() } else { ordered }, packages: log_core::device::adb::parse_packages(app), advanced }
 }
 
 /// Edit… on the Logcat `ix` of the Live Log Space `id`.
@@ -70,7 +70,7 @@ pub fn edit(w: Ws, id: u64, ix: usize) {
     let Follow::Logcat(was) = what else { return };
     let e = w.live.logcat_edit;
     e.buffers.set(ticked(&was.buffers));
-    e.app.set(crate::device::adb::packages_text(&was.packages));
+    e.app.set(log_core::device::adb::packages_text(&was.packages));
     // The Advanced… part shows what the Logcat reads with; unfolded when that is not the defaults.
     e.adv.load(&was.advanced);
     e.adv.open.set(!was.advanced.is_default());
@@ -100,7 +100,7 @@ fn save(w: Ws) {
     w.root.run(|| {
         spawn(async move {
             let spec = new.clone();
-            let r = blocking(move || crate::device::remote().logcat_replace(&d, &spec, window)).await.unwrap_or_else(|e| Err(e.to_string()));
+            let r = blocking(move || log_core::device::remote().logcat_replace(&d, &spec, window)).await.unwrap_or_else(|e| Err(e.to_string()));
             match r.and_then(|cmd| apply(w, &ed, new, cmd)) {
                 Ok(()) => e.editing.set(None),
                 Err(why) => e.error.set(Some(why)),
@@ -148,7 +148,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
         let ticks = dynamic(move || {
             let now = e.buffers.get();
             let mut row = view().flex_row().flex_wrap().gap_1p5().test_id("logcat-edit-buffers");
-            for b in crate::devices::adb_tab::BUFFERS {
+            for b in crate::devices::adb_app::BUFFERS {
                 let on = now.iter().any(|x| x == b);
                 let flip = press_of(move || {
                             e.error.set(None);
@@ -181,7 +181,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             _ => Vec::new(),
         });
         // The App field is greyed, never hidden, while the layout has no pid on its lines.
-        let app = adv_ui::app_greyed(e.adv, "logcat-edit-app", move || crate::devices::adb_tab::app_field(e.app, signal(listed.clone()), "logcat-edit-app", move |_s: String| e.error.set(None)));
+        let app = adv_ui::app_greyed(e.adv, "logcat-edit-app", move || crate::devices::adb_app::app_field(e.app, signal(listed.clone()), "logcat-edit-app", move |_s: String| e.error.set(None)));
         // The Advanced… part: folded unless the Logcat has options; "Runs:" is the command of the first Run.
         let window = super::limits(w).window.min(u32::MAX as usize) as u32;
         let advanced = adv_ui::part(
@@ -217,8 +217,8 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .on_press(|| {})
             .child(ui("Edit Logcat").text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
             .child(mono(ed.was.name(&ed.device)).truncate().text_xs().text_color(theme().faint()).test_id("logcat-edit-was"))
-            .child(crate::picker_ui::orow("Buffers", ticks))
-            .child(crate::picker_ui::orow("App", app))
+            .child(crate::files::picker::orow("Buffers", ticks))
+            .child(crate::files::picker::orow("App", app))
             .child(advanced)
             .child(foot)
             .child(

@@ -6,10 +6,10 @@
 //! body), so the index follows what the body really made; [`entries`] says which of them the index
 //! lists for a kind, and the sections between two entries belong to the first.
 
-use crate::device::Kind;
+use log_core::device::Kind;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::state::*;
+use crate::ws::*;
 use nsh_core::element::ElementRef;
 use nsh_core::prelude::*;
 use nsh_core::{AccessibilityRole, AccessibilityState};

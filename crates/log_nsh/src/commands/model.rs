@@ -49,8 +49,8 @@
 //! it ask before it runs, wherever it is run from; an agent (MCP) cannot
 //! answer that question, so it never runs one that asks.
 
-use crate::device::{Device, Kind};
-use crate::picker::config_dir;
+use log_core::device::{Device, Kind};
+use crate::files::paths::config_dir;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;

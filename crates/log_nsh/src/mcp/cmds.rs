@@ -25,15 +25,15 @@
 //! What an agent says on the status bar starts with its name
 //! (`cmd_ctx::acting`); a change inside an Agent Tab says nothing there.
 
-use crate::cmd_args;
-use crate::cmd_ctx::{Ctx, acting};
+use crate::palette::args as cmd_args;
+use crate::palette::ctx::{Ctx, acting};
 use crate::live::held::Top;
 use crate::mcp::bridge::{BridgeError, WsHandle};
 use crate::mcp::gate::{self, Level, gate};
 use crate::mcp::target::{MAX_TIMEOUT_S, On, Who, enter, resolve, still_running, timeout_of};
 use crate::mcp::term;
-use crate::palette_ui::{self, Command};
-use crate::state::{ViewId, Ws};
+use crate::palette::{self as palette_ui, Command};
+use crate::ws::{ViewId, Ws};
 use nsh_core::prelude::*;
 use serde_json::{Value, json};
 use std::cell::Cell;
@@ -99,7 +99,7 @@ fn device_arg(c: &Command, args: &Value) -> Option<String> {
 /// runs over MCP, and ⌃` (`terminal.toggle`) does not when it would reach one
 /// (openspec `terminal-log-space`, task 5.3).
 fn log_terminal_refusal(w: Ws, id: &str) -> Result<(), String> {
-    if crate::live::terminal::is_log_terminal_command(id) || (id == "terminal.toggle" && crate::live::terminal_ui::is_here(w)) {
+    if crate::live::terminal::is_log_terminal_command(id) || (id == "terminal.toggle" && crate::live::terminal_panel::is_here(w)) {
         return Err(crate::live::terminal::NOT_FOR_AGENTS.to_string());
     }
     Ok(())
@@ -153,7 +153,7 @@ fn list_on_ui(w: Ws, a: ListCommands) -> Result<Value, String> {
         None => w.shown.get_untracked(),
         Some(t) => resolve(w, Some(t), a.group.as_deref(), false)?.view,
     };
-    let cmds: Vec<Command> = w.palette.commands.get_untracked();
+    let cmds: Vec<Command> = w.palette.commands().get_untracked();
     // The Log Terminal's own Commands are not listed: an agent never sees them.
     let list: Vec<Value> = cmds.iter().filter(|c| !crate::live::terminal::is_log_terminal_command(&c.id)).map(|c| describe(w, view, c)).collect();
     Ok(json!({ "commands": list }))
@@ -202,7 +202,7 @@ fn wait_for(w: Ws, id: &str, view: ViewId, device: Option<&str>) -> Wait {
     }
     if id == "live.load_more" {
         let Some(space) = w.view(view).and_then(|v| v.file.with_untracked(|f| f.as_ref().map(|f| f.id))) else { return Wait::Now };
-        let info = w.live.info.with_untracked(|m| m.get(&space).map(|i| (i.can_load_more, i.files.iter().map(|f| f.held).sum::<usize>())));
+        let info = w.live.info().with_untracked(|m| m.get(&space).map(|i| (i.can_load_more, i.files.iter().map(|f| f.held).sum::<usize>())));
         return match info {
             Some((true, held)) => Wait::LoadMore { space, held, seen: Cell::new(false) },
             _ => Wait::Now,
@@ -251,7 +251,7 @@ fn start_run(w: Ws, a: RunCommand) -> Result<Started, String> {
     gate(w, Level::Control, None)?;
     user_only(&id, &args)?;
     let on = resolve(w, a.target.as_deref(), a.group.as_deref(), true)?;
-    let Some(c) = w.palette.commands.with_untracked(|v| v.iter().find(|c| *c.id == *id).cloned()) else {
+    let Some(c) = w.palette.commands().with_untracked(|v| v.iter().find(|c| *c.id == *id).cloned()) else {
         return Err(format!("there is no command with id \"{id}\" (list_commands gives the ids)"));
     };
     log_terminal_refusal(w, &id)?;
@@ -312,7 +312,7 @@ fn answer(w: Ws, s: &Started, message: Option<String>) -> Value {
             out["view"] = json!({
                 "selected_row": v.selected.get_untracked(),
                 "rows": rows,
-                "passing": crate::mcp::state::passing_count(&v),
+                "passing": crate::mcp::get_state::passing_count(&v),
             });
         }
         out
@@ -337,7 +337,7 @@ fn run_done(w: Ws, s: &Result<Started, String>) -> Option<Result<Value, String>>
             (seq > *said && view == s.view).then(|| Ok(answer(w, s, Some(text))))
         }
         Wait::LoadMore { space, held, seen } => {
-            let (loading, now) = w.live.info.with(|m| m.get(space).map(|i| (i.files.iter().any(|f| matches!(f.top, Top::Loading { .. })), i.files.iter().map(|f| f.held).sum::<usize>()))).unwrap_or((false, *held));
+            let (loading, now) = w.live.info().with(|m| m.get(space).map(|i| (i.files.iter().any(|f| matches!(f.top, Top::Loading { .. })), i.files.iter().map(|f| f.held).sum::<usize>()))).unwrap_or((false, *held));
             if loading {
                 seen.set(true);
                 return None;
@@ -419,7 +419,7 @@ const TERMINAL_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
 #[cfg(test)]
 pub(crate) mod testing {
     use crate::mcp::bridge::{self, WsHandle};
-    use crate::state::Ws;
+    use crate::ws::Ws;
     use std::sync::Mutex;
 
     pub static HANDLE: Mutex<Option<WsHandle>> = Mutex::new(None);
@@ -435,7 +435,7 @@ pub(crate) mod testing {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::Page;
+    use crate::ws::Page;
     use nsh_core::element::Root;
     use nsh_core::geometry::{Points, Size};
     use nsh_core::platform::{Environment, Idiom, Os};
@@ -508,14 +508,14 @@ mod tests {
         read(app, |w| Seen {
             side: w.side.get_untracked(),
             selected: w.selected.get_untracked(),
-            recent: w.palette.recent.get_untracked(),
-            palette_open: w.palette.open.get_untracked(),
+            recent: w.palette.recent().get_untracked(),
+            palette_open: w.palette.open().get_untracked(),
             page: w.page.with_untracked(|p| p.is_some()),
         })
     }
 
     fn set_control(app: &mut Headless, on: bool) {
-        read(app, move |w| w.set.prefs.update(|p| p.set(crate::prefs::MCP_CONTROL, on.to_string())));
+        read(app, move |w| w.set.prefs.update(|p| p.set(crate::settings::prefs::MCP_CONTROL, on.to_string())));
     }
 
     #[test]
@@ -540,7 +540,7 @@ mod tests {
         assert_eq!(read(&mut app, |w| w.stats.get_untracked().is_some()), true, "the log opened");
 
         // Recently used starts with one command in it (from the palette).
-        read(&mut app, |w| w.palette.recent.set(vec!["workspace.open".into()]));
+        read(&mut app, |w| w.palette.set_recent(vec!["workspace.open".into()]));
 
         // Allow control off: nothing is runnable, and nothing runs.
         set_control(&mut app, false);
@@ -643,8 +643,8 @@ mod tests {
         read(&mut app, |w| w.close_page(&Page::Settings));
         assert!(read(&mut app, |w| crate::live::terminal::make(w).is_some()), "a Terminal Log Space opened");
         settle(&mut app, 600);
-        assert!(read(&mut app, crate::live::terminal_ui::is_here), "the Terminal Log Space shows");
-        let registered: Vec<String> = read(&mut app, |w| w.palette.commands.with_untracked(|v| v.iter().map(|c| c.id.to_string()).filter(|id| crate::live::terminal::is_log_terminal_command(id)).collect()));
+        assert!(read(&mut app, crate::live::terminal_panel::is_here), "the Terminal Log Space shows");
+        let registered: Vec<String> = read(&mut app, |w| w.palette.commands().with_untracked(|v| v.iter().map(|c| c.id.to_string()).filter(|id| crate::live::terminal::is_log_terminal_command(id)).collect()));
         let mut want: Vec<String> = crate::live::terminal::COMMANDS.iter().map(|s| s.to_string()).collect();
         let mut got = registered;
         want.sort();
@@ -654,20 +654,20 @@ mod tests {
         let listed: Vec<String> = list(&mut app).iter().map(|c| c["id"].as_str().unwrap().to_string()).collect();
         assert!(listed.iter().all(|id| !crate::live::terminal::is_log_terminal_command(id)), "{listed:?}");
         // Never run, ⌃`'s command included while it would open the Log Terminal: refused, and the panel does not move.
-        let open_before = read(&mut app, |w| w.live.terminal.open.get_untracked());
+        let open_before = read(&mut app, |w| w.live.terminal().open.get_untracked());
         let sent_before = read(&mut app, |w| crate::live::terminal::link_of(crate::live::shown(w).unwrap().0).map(|l| l.state()));
         for id in crate::live::terminal::COMMANDS.iter().copied().chain(["terminal.toggle"]) {
             let err = run(&mut app, id).unwrap_err();
             assert!(err.contains("Log Terminal is the user's"), "{id}: {err}");
         }
         settle(&mut app, 200);
-        assert_eq!(read(&mut app, |w| w.live.terminal.open.get_untracked()), open_before);
+        assert_eq!(read(&mut app, |w| w.live.terminal().open.get_untracked()), open_before);
         let sent_after = read(&mut app, |w| crate::live::terminal::link_of(crate::live::shown(w).unwrap().0).map(|l| l.state()));
         assert_eq!(sent_before.map(|s| (s.phase, s.command)), sent_after.map(|s| (s.phase, s.command)), "nothing reached the shell");
         // The user's own run of the same Command works.
-        read(&mut app, |w| w.live.terminal.open.set(false));
-        read(&mut app, |w| w.palette.commands.with_untracked(|v| v.iter().find(|c| &*c.id == "log_terminal.toggle").cloned()).map(|c| palette_ui::run(w, &c)));
+        read(&mut app, |w| w.live.terminal().open.set(false));
+        read(&mut app, |w| w.palette.commands().with_untracked(|v| v.iter().find(|c| &*c.id == "log_terminal.toggle").cloned()).map(|c| palette_ui::run(w, &c)));
         settle(&mut app, 100);
-        assert!(read(&mut app, |w| w.live.terminal.open.get_untracked()), "the user's Show / Hide opens the panel");
+        assert!(read(&mut app, |w| w.live.terminal().open.get_untracked()), "the user's Show / Hide opens the panel");
     }
 }

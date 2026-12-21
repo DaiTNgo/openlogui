@@ -3,7 +3,7 @@
 //! uses (a mode as `rwx`, a free name for Keep both, a path quoted for the
 //! Shell). The sort and the columns are kept in `files_view.tsv`.
 
-use crate::device::FileEntry;
+use log_core::device::FileEntry;
 use std::path::{Path, PathBuf};
 
 /// The column Files is sorted by.
@@ -43,7 +43,7 @@ pub struct FilesView {
 
 impl FilesView {
     pub fn file() -> PathBuf {
-        crate::config_file::path("files_view.tsv")
+        log_core::files::config_file::path("files_view.tsv")
     }
 
     pub fn load() -> Self {
@@ -70,7 +70,7 @@ impl FilesView {
     }
 
     pub fn save(self) {
-        crate::config_file::write_to(&Self::file(), &self.to_text());
+        log_core::files::config_file::write_to(&Self::file(), &self.to_text());
     }
 
     /// A press on the header `key`: that column ascending, or the other way when it is already the one.
@@ -158,12 +158,9 @@ pub fn keep_both_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
         .expect("a free name")
 }
 
-/// `path` quoted for a POSIX shell: `'…'`, a `'` inside written `'\''`.
-pub use log_core::remote::shell_quote as sh_quote;
-
 /// The command Open in Shell types: `cd` to `dir`, then Enter.
 pub fn cd_line(dir: &str) -> String {
-    format!("cd {}\r", sh_quote(dir))
+    format!("cd {}\r", log_core::remote::shell_quote(dir))
 }
 
 /// A folder on this computer free to be made in `to`: `name`, else `name (1)`, …
@@ -339,6 +336,6 @@ mod tests {
     #[test]
     fn paths_are_quoted_for_the_shell() {
         assert_eq!(cd_line("/srv/my app/"), "cd '/srv/my app/'\r");
-        assert_eq!(sh_quote("/tmp/it's"), r"'/tmp/it'\''s'");
+        assert_eq!(log_core::remote::shell_quote("/tmp/it's"), r"'/tmp/it'\''s'");
     }
 }

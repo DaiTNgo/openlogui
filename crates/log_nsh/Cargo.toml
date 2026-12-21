@@ -28,7 +28,7 @@ harness = false
 [features]
 # `device::FakeRemote`, a Device in memory: for tests only, out of the app.
 # The integration tests get it through the self dev-dependency below.
-testing = []
+testing = ["log_core/testing"]
 
 [dependencies]
 log_core = { path = "../log_core" }
@@ -67,7 +67,7 @@ chrono = "0.4.46"
 # ANSI escapes in what a command prints (the version nsh-base's Terminal uses).
 vte = { version = "0.15.0", default-features = false }
 # MCP Server (openspec add-mcp-server): the protocol over Streamable HTTP,
-# served by axum on 127.0.0.1. See src/mcp/NOTES.md.
+# served by axum on 127.0.0.1. See ../../openspec/specs/mcp-server/NOTES.md.
 rmcp = { version = "3.16.0", default-features = false, features = ["server", "macros", "transport-streamable-http-server"] }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 # The MCP token (32 random bytes); the version already in the lock file.
@@ -99,7 +99,7 @@ nsh-platform-windows = { version = "0.10.1", default-features = false, features 
 log_nsh = { path = ".", features = ["testing"] }
 # Temp folders of the tests (`tempfile::tempdir()`), instead of `std::env::temp_dir()` plus the pid.
 tempfile = "3.27.0"
-# The Zed files the built-in nsh themes were generated from (`tests/gen_themes.rs`), and every theme as Zed tokens for the tests.
+# The Zed files the built-in nsh themes were generated from (`tests/views/kit_themes_gen.rs`), and every theme as Zed tokens for the tests.
 log_core = { path = "../log_core", features = ["bundled-zed"] }
 nsh-testing = "0.10.1"
 nsh-engine = { version = "0.10.1", default-features = false }
