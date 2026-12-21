@@ -171,7 +171,7 @@ pub(super) fn reload_ended(w: Ws, name: &str) {
         }
         m.remove(name).is_some_and(|h| h.let_go)
     });
-    if let_go && !crate::commands::run::holds(w, name) {
+    if let_go && !w.dev.commands_hold.with_untracked(|v| v.iter().any(|d| d == name)) {
         release_quiet(w, name);
     }
 }

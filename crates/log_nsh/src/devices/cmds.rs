@@ -230,7 +230,6 @@ pub(crate) fn save_device_from(w: Ws, old_name: &str, d: &Device, agent: bool, f
     }
     let mut store = Store::load();
     store.put_from(old_name, d, from)?;
-    crate::commands::android::device_saved(d.kind);
     w.dev.reload();
     if renamed {
         // The tab and what it was doing follow.

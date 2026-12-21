@@ -372,6 +372,17 @@ pub fn release(w: Ws, name: &str) {
     let _ = blocking(move || device::remote().disconnect(&d));
 }
 
+/// A Commands tab holds (`on`) or lets go of the connection to `name` it made to run a command
+/// (`commands` says; a Reload that ends does not let a Device go while one holds it).
+pub fn hold_for_commands(w: Ws, name: &str, on: bool) {
+    w.dev.commands_hold.update(|v| {
+        v.retain(|d| d != name);
+        if on {
+            v.push(name.to_string());
+        }
+    });
+}
+
 /// A Commands tab that connected `name` to run a command closed: the
 /// connection ends unless the Device's tab or a Live Log Space uses it.
 /// While a Reload reads from it, the last Reload lets it go instead.

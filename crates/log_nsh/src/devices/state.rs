@@ -343,6 +343,9 @@ pub struct Devs {
     pub just_added: Signal<Option<String>>,
     /// The Device whose Files list was the last thing pressed: its keys act.
     pub list_on: Signal<Option<String>>,
+    /// The Devices a Commands tab connected to run a command and still holds (`commands` writes it
+    /// through [`hold_for_commands`](super::hold_for_commands)): a Reload that ends does not let them go.
+    pub(in crate::devices) commands_hold: Signal<Vec<String>>,
 }
 
 impl Devs {
@@ -362,6 +365,7 @@ impl Devs {
             form_error: signal(None),
             just_added: signal(None),
             list_on: signal(None),
+            commands_hold: signal(Vec::new()),
         }
     }
 
