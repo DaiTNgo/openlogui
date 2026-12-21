@@ -5,7 +5,12 @@ use nsh_core::element::{ComponentBuilder, ImageSrc, svg};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::rc::Rc;
-use super::*;
+use crate::kit::colors;
+use crate::kit::mono;
+use crate::kit::pressable;
+use crate::kit::soft_ground;
+use crate::kit::ui;
+use crate::size;
 
 /// A stroked Lucide icon (24×24 box, stroke 2), in the element's text color.
 /// `src` is an `ic` constant, or a closure or signal giving one.

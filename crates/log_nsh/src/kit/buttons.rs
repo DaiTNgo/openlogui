@@ -7,7 +7,12 @@ use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use nsh_icon::Icon;
 use std::rc::Rc;
-use super::*;
+use crate::kit::alpha;
+use crate::kit::colors;
+use crate::kit::icon;
+use crate::kit::soft_ground;
+use crate::kit::ui;
+use crate::size;
 
 /// The design's 24×24 icon button (`.ib`): pressed paints it accent on soft accent ground.
 pub(crate) fn icon_btn(path: Icon, label: &'static str, id: &'static str, on: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {

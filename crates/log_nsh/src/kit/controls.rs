@@ -8,7 +8,14 @@ use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use nsh_icon::Icon;
 use std::rc::Rc;
-use super::*;
+use crate::kit::alpha;
+use crate::kit::colors;
+use crate::kit::icon;
+use crate::kit::no_ground;
+use crate::kit::soft_ground;
+use crate::kit::sp;
+use crate::kit::ui;
+use crate::size;
 
 /// A `size`-point square checkbox: ticked, it is filled with `color` and
 /// shows `mark` (an icon) in the ground color; unticked, an empty box.

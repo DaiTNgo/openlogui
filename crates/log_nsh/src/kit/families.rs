@@ -3,7 +3,6 @@
 use nsh_base::theme;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use super::*;
 
 /// The data font: IBM Plex Mono, built in (`fonts`). The rest only shows if
 /// registering it failed; `font::MONO_ADVANCE` is Plex Mono's advance.

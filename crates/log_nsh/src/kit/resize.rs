@@ -2,7 +2,8 @@
 
 use nsh_base::theme;
 use nsh_core::prelude::*;
-use super::*;
+use crate::kit::ui;
+use crate::size;
 
 /// A handle's strip, wide enough to take, and the line in its middle that
 /// shows under the pointer and while held (like a splitter's, `bottom::dnd`).
