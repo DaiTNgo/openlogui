@@ -575,6 +575,11 @@ fn tabs_now(w: Ws) -> Tabs {
     Tabs { lists: w.bottom.lists.get(), list: w.bottom.list.get(), names: w.bottom.names.get() }
 }
 
+/// The Palette's New Bookmarks (the same as + in the Bookmarks group).
+pub fn add_command(w: Ws) {
+    w.palette.add(crate::command::Command { log_only: true, ..crate::command::Command::window("bottom_view.new_bookmarks", "Bottom View", "New Bookmarks", new_list) });
+}
+
 /// Puts back what `bottom_tabs.tsv` kept.
 fn load_tabs(w: Ws) {
     let Some(t) = log_core::fail::read_text(&tabs_file(), "bookmark tabs").and_then(|s| Tabs::from_text(&s)) else { return };

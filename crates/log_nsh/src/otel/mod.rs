@@ -84,6 +84,20 @@ pub fn model_for(space: &Arc<Space>, live: bool) -> Arc<Model> {
     })
 }
 
+thread_local! {
+    /// The `tick` of Settings › Plugins the models were last made under.
+    static PLUGINS_TICK: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Settings › Plugins installed, reloaded or removed a plugin (its `tick`
+/// moved on): the models are let go, so a Log Space reading with it is read
+/// again by the next [`model_for`]. Called by the Traces tab with the tick it sees.
+pub fn plugins_changed(tick: u64) {
+    if PLUGINS_TICK.with(|t| t.replace(tick)) != tick {
+        MODELS.with(|m| m.borrow_mut().clear());
+    }
+}
+
 /// Lets the model of a Log Space's build go (the Log Space closed or read
 /// again): its thread stops once nothing else holds it.
 pub fn forget(lineage: u64) {

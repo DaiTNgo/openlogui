@@ -193,13 +193,12 @@ pub fn note_read(w: Ws, space: &Space, diags: &[log_core::telemetry::diag::DiagG
 
 // ----- the actions -------------------------------------------------------------------
 
-/// Every open Log Space that reads with `name` reads its telemetry again (its model
-/// is let go; the Traces tab makes a new one at the next tick).
+/// Every open Log Space that reads with `name` reads its telemetry again (the tick
+/// makes the Traces tab let the models go and make new ones: `otel::plugins_changed`).
 fn read_again(w: Ws, name: &str) -> usize {
     let mut n = 0;
     for s in w.loaded() {
         if space_uses(&s.space, name) {
-            crate::otel::forget(s.space.lineage());
             n += 1;
         }
     }

@@ -83,7 +83,6 @@ pub fn install(w: Ws) {
         }
         log_core::files::config_file::write_to(&layout_file(), &l.to_text());
     });
-    crate::marks::bookmarks::keep_lists(w);
     effect(move || fix_open(w));
     effect(move || {
         let _ = w.focus_open.get();
@@ -123,5 +122,4 @@ pub fn install(w: Ws) {
     // No key of its own (change `line-patterns`, task 4.6).
     w.palette.add(Command { log_only: true, on: Some(|w| in_sight(w, FpTab::Patterns)), ..Command::window("patterns.show", "Patterns", "Show", |w| open_on(w, FpTab::Patterns)) });
     w.palette.add(Command { log_only: true, ..Command::window("bottom_view.reset", "Bottom View", "Reset Panel Layout", reset) });
-    w.palette.add(Command { log_only: true, ..Command::window("bottom_view.new_bookmarks", "Bottom View", "New Bookmarks", crate::marks::bookmarks::new_list) });
 }

@@ -144,6 +144,8 @@ pub fn body(w: Ws, in_sight: fn(Ws) -> bool) -> View {
     });
     let model = computed(move || {
         let _ = key.get();
+        // A plugin installed, reloaded or removed: the models of the Log Spaces reading with it are made again.
+        crate::otel::plugins_changed(w.set.plugins.tick.get_untracked());
         untracked(|| w.file.with(|f| f.as_ref().map(|f| ByPtr(crate::otel::model_for(&f.space, crate::live::is_live(w, f.id))))))
     });
     // A Live batch: the model reads its new lines.

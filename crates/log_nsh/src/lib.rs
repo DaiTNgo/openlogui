@@ -171,7 +171,9 @@ pub fn App() -> impl IntoElement {
     search::history::install(w);
     terminal::install(w);
     commands::install(w);
+    marks::bookmarks::keep_lists(w);
     bottom::install(w);
+    marks::bookmarks::add_command(w);
     view::share::install(w);
     marks::kept::install(w);
     // The Log Spaces and tabs kept at quit come back; the tab shown then is
