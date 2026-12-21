@@ -4,7 +4,7 @@
 use crate::palette::args::{Arg, ArgKind};
 use crate::palette::ctx::Ctx;
 use crate::palette::Command;
-use crate::palette::command::Scope;
+use crate::palette::Scope;
 use crate::spaces::entry::{CompareSide, CompareSpec, StartKeyword};
 use crate::ws::*;
 use super::{Pane, Phase, Tab};
