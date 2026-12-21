@@ -414,7 +414,7 @@ pub fn put_template_back(w: Ws, view: ViewId, space: u64, before: SpaceHighlight
             }
         }
     }
-    crate::view::agent_groups::put_highlights_back(w, view, space, before);
+    w.put_highlights_back(view, space, before);
 }
 
 /// The name box of "Save as new template…", with a name to start from: the Template's with a number ("Crash 2").

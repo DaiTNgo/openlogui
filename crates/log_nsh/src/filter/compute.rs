@@ -6,10 +6,9 @@
 //! in [`FilterHl::passing`] for the Focus Pane. A Highlight Rule paints the
 //! background of every row it matches.
 
-use crate::view::{TabView};
 use log_core::hl_template::{FormatKey, SpaceHighlights};
 use log_core::hl_template_store::{self as templates, HighlightTemplateStore};
-use crate::ws::{Undo, Ws};
+use crate::ws::{Undo, ViewId, Ws};
 
 use log_core::filter::{FilterPass, FilterState, parse_time_bound};
 use log_core::highlight::MESSAGE_COLUMN;
@@ -40,6 +39,11 @@ impl Passing {
     /// once that run is done.
     pub fn seq(&self) -> u64 {
         self.seq
+    }
+
+    /// The rows that pass in `space`, worked out by run `seq`.
+    pub fn new(space: u64, seq: u64, rows: FilterPass) -> Self {
+        Passing { space, seq, rows }
     }
 }
 
@@ -94,12 +98,12 @@ pub(crate) fn run_commits(cancel: &AtomicBool, current: u64, seq: u64) -> bool {
 }
 
 /// The passing rows of run `seq` replace the ones shown: not stopped, and the last started.
-fn pass_commits(cancel: &AtomicBool, pass_seq: u64, seq: u64) -> bool {
+pub(crate) fn pass_commits(cancel: &AtomicBool, pass_seq: u64, seq: u64) -> bool {
     run_commits(cancel, pass_seq, seq)
 }
 
 /// The paints of run `seq` replace `now`: not stopped, and newer than those shown.
-fn paint_commits(cancel: &AtomicBool, now: Option<&Paints>, seq: u64) -> bool {
+pub(crate) fn paint_commits(cancel: &AtomicBool, now: Option<&Paints>, seq: u64) -> bool {
     !cancel.load(Ordering::Relaxed) && now.is_none_or(|p| p.seq < seq)
 }
 
@@ -199,7 +203,7 @@ impl FilterHl {
 
     /// Keeps New rule's color among the Theme's swatches, and works the
     /// window's View's Filter columns, passing rows and paints out
-    /// ([`start_view`]). Called once, by the root component.
+    /// (`view::filter_run::start_view`, started by the root component). Called once, by the root component.
     pub fn start(self, w: Ws) {
         let fh = self;
         effect(move || {
@@ -216,19 +220,7 @@ impl FilterHl {
                 fh.new_color.set(now[at]);
             }
         });
-        // The window's list of rules is the one in force for the tab shown
-        // (its Log Space's, or an Agent Tab's own): worked out again when the
-        // tab, the Log Spaces, the Highlight Templates or the Theme change.
-        effect(move || {
-            crate::kit::tokens::track();
-            let _ = w.groups.templates().get();
-            let _ = w.shown.get();
-            let _ = w.view_key_tracked();
-            w.spaces.with(|_| ());
-            untracked(|| crate::view::agent_groups::sync_window_rules(w));
-        });
         listen_to_templates(w);
-        start_view(w.user_view(), w);
     }
 
     /// Adds the rule typed in New rule; says why when it cannot.
@@ -316,7 +308,7 @@ impl FilterHl {
             return false;
         }
         self.paste_note.set(String::new());
-        w.did(toast.to_string(), crate::view::Undo::ViewHighlights { view, space, before: Box::new(before) });
+        w.did(toast.to_string(), crate::highlight::Undo::ViewHighlights { view, space, before: Box::new(before) });
         true
     }
 
@@ -517,9 +509,26 @@ impl Default for FilterHl {
     }
 }
 
+/// What the Filter's Clear all, Time Range × and Undo read and write of one View (made from a
+/// `TabView` by `view::tab_view`: the Filter folder sits below the View).
+#[derive(Clone, Copy)]
+pub struct ViewFilter {
+    pub id: ViewId,
+    pub filter: Signal<FilterState>,
+    pub time_from: Signal<String>,
+    pub time_to: Signal<String>,
+}
+
+impl ViewFilter {
+    /// Whether the window shows the View now.
+    fn on_screen(&self, w: Ws) -> bool {
+        w.shown.get_untracked() == self.id
+    }
+}
+
 /// The × of a pattern condition in the Filter's Patterns card: Focus on it
 /// stops, with an Undo.
-pub fn stop_focusing(w: Ws, v: TabView, pattern: &log_core::pattern::template::Template) {
+pub fn stop_focusing(w: Ws, v: ViewFilter, pattern: &log_core::pattern::template::Template) {
     let before = undo_point(w, v);
     if !v.filter.with_untracked(|f| f.focuses_on(pattern)) {
         return;
@@ -535,7 +544,7 @@ pub fn stop_focusing(w: Ws, v: TabView, pattern: &log_core::pattern::template::T
 
 /// "Clear all" of View `v` (shown or not; see [`FilterHl::clear_all`]).
 /// On screen the panel's columns fold, with the status bar's note and Undo.
-pub fn clear_filter(w: Ws, v: TabView) {
+pub fn clear_filter(w: Ws, v: ViewFilter) {
     let before = undo_point(w, v);
     v.filter.set(FilterState::default());
     v.time_from.set(String::new());
@@ -548,7 +557,7 @@ pub fn clear_filter(w: Ws, v: TabView) {
 
 /// The Time Range's × in View `v` (shown or not): From and To emptied. On
 /// screen with an Undo.
-pub fn clear_time_range(w: Ws, v: TabView) {
+pub fn clear_time_range(w: Ws, v: ViewFilter) {
     let before = undo_point(w, v);
     v.time_from.set(String::new());
     v.time_to.set(String::new());
@@ -558,7 +567,7 @@ pub fn clear_time_range(w: Ws, v: TabView) {
 }
 
 /// What Undo puts back after "Clear all" or the Time Range's × in View `v`.
-pub(crate) fn undo_point(w: Ws, v: TabView) -> crate::ws::Undo {
+pub(crate) fn undo_point(w: Ws, v: ViewFilter) -> crate::ws::Undo {
     crate::filter::Undo::Filter {
         at: w.view_key(),
         filter: v.filter.get_untracked(),
@@ -566,112 +575,6 @@ pub(crate) fn undo_point(w: Ws, v: TabView) -> crate::ws::Undo {
         to: v.time_to.get_untracked(),
     }
     .into()
-}
-
-/// Works the Filter columns, the passing rows and the paints of View `v`
-/// out again whenever its Log Space, its Filter or the Project's Highlight
-/// Rules change: the window's View (`FilterHl::start`) and each Agent Tab's
-/// (`TabView::new`), under the View's owner. A run stops only the run of the
-/// same View before it.
-pub fn start_view(v: TabView, w: Ws) {
-    let TabView { file, filter, time_from, time_to, filter_columns, columns, passing, paints, runs, .. } = v;
-    // The columns of the space shown; its first rows in the panel.
-    effect(move || {
-        // An Agent Tab shows: its own are worked out, and mirrored in.
-        if v.mirrored(w) {
-            return;
-        }
-        let Some(sp) = file.get() else {
-            columns.set(Vec::new());
-            return;
-        };
-        let id = sp.key();
-        spawn(async move {
-            let space = sp.space.clone();
-            let Ok(cols) = blocking(move || space.with_rows(|_, idx| idx.columns_in_use().filter(|c| c.key != "stream").map(ColInfo::of).collect::<Vec<_>>())).await else { return };
-            if v.mirrored_now(w) || file.with_untracked(|f| f.as_ref().map(|f| f.key())) != Some(id) {
-                return;
-            }
-            if filter_columns.get_untracked().is_empty() {
-                let first: Vec<String> = ["source", "level", "module"].iter().filter(|k| cols.iter().any(|c| &c.key == *k)).filter(|k| **k != "source" || sp.space.is_merged()).map(|k| k.to_string()).collect();
-                filter_columns.set(first);
-            }
-            columns.set(cols);
-        });
-    });
-    // The rows that pass.
-    effect(move || {
-        // A Filter changed again stops the run of the one before.
-        let cancel = runs.pass.start();
-        if v.mirrored(w) {
-            return;
-        }
-        let Some(sp) = file.get() else {
-            passing.set(None);
-            return;
-        };
-        let mut f = filter.get();
-        // `set_time_range` un-pauses (an edit of the user's); here it only reads.
-        let paused = f.paused;
-        f.set_time_range(&time_from.get(), &time_to.get());
-        f.paused = paused;
-        let seq = next_work();
-        runs.pass_seq.set(seq);
-        let (id, space) = (sp.key(), sp.space);
-        spawn(async move {
-            let stop = cancel.clone();
-            let Ok(Some(rows)) = blocking(move || {
-                let n = space.len();
-                if !f.is_applied() {
-                    return Some(FilterPass::All { rows: n });
-                }
-                space.with_rows(|rows, idx| {
-                    let newest = idx.time_span().map(|(_, last)| last);
-                    let range = (resolve(&f.time_range.from, newest), resolve(&f.time_range.to, newest));
-                    f.set_time_range(&range.0, &range.1);
-                    f.evaluate_cancellable(idx, rows, &stop).map(FilterPass::from)
-                })
-            })
-            .await
-            else {
-                return;
-            };
-            // A run stopped since (a newer Filter, another Log Space) never writes.
-            if pass_commits(&cancel, runs.pass_seq.get_untracked(), seq) {
-                passing.set(Some(Passing { space: id, seq, rows }));
-            }
-        });
-    });
-    // The paint of each row.
-    effect(move || {
-        // Rules changed again stop the run of the ones before.
-        let cancel = runs.paint.start();
-        if v.mirrored(w) {
-            return;
-        }
-        let Some(sp) = file.get() else {
-            paints.set(None);
-            return;
-        };
-        // The user's View paints with the window's list (the Log Space's rules in force); an Agent Tab with its own (`TabView::rules_in_force`).
-        let rules: Vec<Rule> = v.rules_in_force(w).into_iter().filter(|r| r.on).collect();
-        let seq = next_work();
-        let (id, space) = (sp.key(), sp.space);
-        if rules.is_empty() {
-            paints.set(Some(Paints { space: id, seq, rows: Arc::new(Vec::new()), colors: Vec::new(), ids: Vec::new() }));
-            return;
-        }
-        spawn(async move {
-            let colors: Vec<u32> = rules.iter().map(|r| r.color).collect();
-            let ids: Vec<u64> = rules.iter().map(|r| r.id).collect();
-            let stop = cancel.clone();
-            let Ok(Some(rows)) = blocking(move || space.with_rows(|rows, idx| paint(&rules, rows, idx, &stop))).await else { return };
-            // A run stopped since (rules changed, another Log Space) never writes.
-            if paints.with_untracked(|p| paint_commits(&cancel, p.as_ref(), seq)) {
-                paints.set(Some(Paints { space: id, seq, rows: Arc::new(rows), colors, ids }));
-            }
-        });
-    });
 }
 
 thread_local! {

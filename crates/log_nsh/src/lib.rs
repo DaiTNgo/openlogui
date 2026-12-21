@@ -130,6 +130,8 @@ pub fn App() -> impl IntoElement {
     // Agent Tab's View starts its own (`ws::View::new`).
     search::install(w);
     w.fh.start(w);
+    view::agent_groups::install_window_rules(w);
+    view::filter_run::start_view(w.user_view(), w);
     live::install(w);
     // Tests of the MCP tools reach the window through a bridge of their own.
     #[cfg(feature = "testing")]

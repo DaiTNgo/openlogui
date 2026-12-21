@@ -22,7 +22,7 @@ use std::path::PathBuf;
 /// its Search, Filter, Time Range, columns, selected line and Focus Tabs,
 /// and what they give (Matches, passing rows, paints, the Focus Tabs'
 /// lines), each a signal of its own. Effects under the View's own owner
-/// work out what they give (`search::start`, `filter_hl::start_view`,
+/// work out what they give (`search::start`, `filter_run::start_view`,
 /// `focus_pane::list_lines`), so an Agent Tab works while it is not on
 /// screen. The lines are the Log Space's, shared (`SpaceEntry::loaded`): a
 /// View reads no file again.
@@ -152,9 +152,9 @@ impl TabView {
         });
         v.owner.run(|| {
             v.follow(w);
-            crate::search::start(v, w);
-            crate::filter::compute::start_view(v, w);
-            crate::focus::tabs::list_lines(v, w);
+            crate::search::start(v.into(), w);
+            crate::view::filter_run::start_view(v, w);
+            crate::focus::tabs::list_lines(v.into(), w);
         });
         v
     }
@@ -280,5 +280,23 @@ impl crate::command::ctx::Ctx {
             return Err(crate::command::ctx::USER_HIDDEN.into());
         }
         self.w.view(self.view).ok_or_else(|| format!("there is no Agent Tab with view {} now (it was closed)", self.view.0))
+    }
+}
+
+impl From<TabView> for crate::search::SearchView {
+    fn from(v: TabView) -> Self {
+        Self { id: v.id, owner: v.owner, query: v.query, regex: v.regex, file: v.file, found: v.found, error: v.search_error, pending: v.pending, progress: v.search_progress, run: v.runs.search }
+    }
+}
+
+impl From<TabView> for crate::filter::compute::ViewFilter {
+    fn from(v: TabView) -> Self {
+        Self { id: v.id, filter: v.filter, time_from: v.time_from, time_to: v.time_to }
+    }
+}
+
+impl From<TabView> for crate::focus::tabs::FocusView {
+    fn from(v: TabView) -> Self {
+        Self { id: v.id, owner: v.owner, file: v.file, found: v.found, passing: v.passing, pending: v.pending, listed: v.listed, list_seq: v.runs.list_seq, focus_tabs: v.focus_tabs, focus_active: v.focus_active }
     }
 }

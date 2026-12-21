@@ -718,7 +718,7 @@ fn patterns_card(w: Ws) -> View {
     let fh = w.fh;
     view().child(dynamic(move || {
         let patterns = fh.filter.with(|f| f.patterns.clone());
-        pattern_card("filter", "Stop focusing on this pattern", patterns, move |p| crate::filter::compute::stop_focusing(w, w.shown_view(), p))
+        pattern_card("filter", "Stop focusing on this pattern", patterns, move |p| crate::filter::compute::stop_focusing(w, w.shown_view().into(), p))
     }))
 }
 

@@ -174,7 +174,7 @@ pub fn sync_window_rules(w: Ws) {
     }
 }
 
-/// Undo of a `highlight.*` call (`crate::view::Undo::ViewHighlights`).
+/// Undo of a `highlight.*` call (`crate::highlight::Undo::ViewHighlights`).
 pub fn put_highlights_back(w: Ws, view: ViewId, space: u64, before: SpaceHighlights) {
     w.fh.cancel_edit();
     w.fh.recolor.set(None);
@@ -213,6 +213,19 @@ impl TabView {
 }
 
 impl Ws {
+    /// Undo of a change to the Highlight state of View `view` (`highlight::Undo::ViewHighlights`):
+    /// the state is put back. A `Ws` method because the state is kept in the Log Space's entry.
+    pub fn put_highlights_back(self, view: ViewId, space: u64, before: SpaceHighlights) {
+        self.fh.cancel_edit();
+        self.fh.recolor.set(None);
+        if view.is_user() {
+            put_entry_highlights(self, space, before);
+        } else if let Some(sig) = self.view(view).and_then(|v| v.highlights) {
+            sig.set(before);
+        }
+        sync_window_rules(self);
+    }
+
     /// The Log Space the user's tab is on, also while an Agent Tab covers it.
     pub fn user_space(self) -> Option<u64> {
         let key = if self.shown.get_untracked().is_user() { self.view_key() } else { self.user_key() };
@@ -282,7 +295,7 @@ fn change_highlights<R>(cx: &Ctx, toast: &str, f: impl FnOnce(&HighlightTemplate
         w.set_highlights_of(cx.view, h)?;
         if cx.view.is_user() {
             if let Some(space) = space {
-                acting(cx.actor.as_deref(), || w.did(toast.to_string(), crate::view::Undo::ViewHighlights { view: cx.view, space, before: Box::new(before) }));
+                acting(cx.actor.as_deref(), || w.did(toast.to_string(), crate::highlight::Undo::ViewHighlights { view: cx.view, space, before: Box::new(before) }));
             }
         }
     }

@@ -1,6 +1,6 @@
 //! The keys of the Search field and the Matches of the window's View.
 
-use crate::view::{TabView};
+use crate::spaces::SharedSpace;
 use crate::kit::*;
 use crate::ws::*;
 use log_core::row_set::RowSet;
@@ -47,15 +47,38 @@ pub fn install(w: Ws) {
             }
         });
     }
-    start(w.user_view(), w);
+    start(w.user_view().into(), w);
+}
+
+/// What [`start`] reads and writes of one View (made from a `TabView` by `view::tab_view`: Search sits
+/// below the View, which owns it).
+#[derive(Clone, Copy)]
+pub struct SearchView {
+    pub id: ViewId,
+    pub owner: Owner,
+    pub query: Signal<String>,
+    pub regex: Signal<bool>,
+    pub file: Signal<Option<SharedSpace>>,
+    pub found: Signal<Matches>,
+    pub error: Signal<Option<super::Bad>>,
+    pub pending: Signal<bool>,
+    pub progress: Signal<Option<u8>>,
+    pub run: crate::filter::compute::Latest,
+}
+
+impl SearchView {
+    /// The window's View (the user's) while an Agent Tab shows: its effects wait. Tracked.
+    fn mirrored(&self, w: Ws) -> bool {
+        self.id.is_user() && !w.shown.get().is_user()
+    }
 }
 
 /// Looks for the Matches of View `v` again whenever its field, its Regex
 /// switch or its Log Space changes: the window's View (`install`) and each
 /// Agent Tab's (`TabView::new`), under the View's owner. A newer Search of the
 /// same View stops the scan of the one before; another View's never does.
-pub fn start(v: TabView, w: Ws) {
-    let TabView { query, regex, file, owner, found, search_error: error, pending, search_progress, runs, .. } = v;
+pub fn start(v: SearchView, w: Ws) {
+    let SearchView { query, regex, file, owner, found, error, pending, progress: search_progress, run, .. } = v;
     let last_done: Rc<RefCell<Option<(u64, u64, usize, (String, bool), Arc<RowSet>)>>> = Default::default();
     // The scan under way: (Log Space key, lineage, Search source). A Live batch that
     // comes while it runs does not restart it: it is followed by an append scan
@@ -64,7 +87,7 @@ pub fn start(v: TabView, w: Ws) {
     // Bumped when a scan ends and its Log Space grew meanwhile: runs the effect again.
     let again = signal(0u64);
     // The lines it looks among are the Log Space's (its key).
-    let scanner: Scanner<u64> = Scanner::new(runs.search);
+    let scanner: Scanner<u64> = Scanner::new(run);
     effect(move || {
         // An Agent Tab shows: its own Search runs, and is mirrored in.
         again.get();

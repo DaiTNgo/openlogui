@@ -32,7 +32,6 @@
 //! (`saved::ViewState`): nothing of it is kept over a restart or a closed tab.
 
 use crate::spaces::{SharedSpace};
-use crate::view::{TabView};
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
 use crate::command::args::{Arg, ArgKind};
@@ -249,7 +248,7 @@ pub fn with_traces<R: Rows + ?Sized>(rows: &R, base: &[usize]) -> (Vec<usize>, V
 /// Find change; and registers the pane's commands. Called once.
 pub fn install(w: Ws) {
     let fp = w.fp;
-    list_lines(w.user_view(), w);
+    list_lines(w.user_view().into(), w);
     find_hits(w);
 
     // The lines shown: only the hits while the Find Filter is on.
@@ -280,17 +279,40 @@ pub fn install(w: Ws) {
     commands(w);
 }
 
+/// What the Focus Tabs read and write of one View (made from a `TabView` by `view::tab_view`: the Focus
+/// Tabs sit below the View, which owns them).
+#[derive(Clone, Copy)]
+pub struct FocusView {
+    pub id: ViewId,
+    pub owner: Owner,
+    pub file: Signal<Option<SharedSpace>>,
+    pub found: Signal<crate::search::Matches>,
+    pub passing: Signal<Option<crate::filter::compute::Passing>>,
+    pub pending: Signal<bool>,
+    pub listed: Signal<Listed>,
+    pub list_seq: Signal<u64>,
+    pub focus_tabs: Signal<Vec<FTab>>,
+    pub focus_active: Signal<usize>,
+}
+
+impl FocusView {
+    /// The window's View (the user's) while an Agent Tab shows: its effects wait. Tracked.
+    fn mirrored(&self, w: Ws) -> bool {
+        self.id.is_user() && !w.shown.get().is_user()
+    }
+}
+
 /// The lines of View `v`'s Focus Tabs: Search ∩ Filter, with the stack
 /// traces after their lines; the window's View (`install`) and each Agent
 /// Tab's (`TabView::new`), under the View's owner.
-pub(crate) fn list_lines(v: TabView, w: Ws) {
-    let TabView { file, found, passing, pending, listed, runs, owner, .. } = v;
+pub(crate) fn list_lines(v: FocusView, w: Ws) {
+    let FocusView { file, found, passing, pending, listed, list_seq, owner, .. } = v;
     // What this View last published: a Live batch that lists the same lines
     // of the same rows does not publish again, so Find does not scan again.
     let last: std::rc::Rc<std::cell::RefCell<Option<Listed>>> = Default::default();
     effect(move || {
         let seq = crate::filter::compute::next_work();
-        runs.list_seq.set(seq);
+        list_seq.set(seq);
         // An Agent Tab shows: its own are worked out, and mirrored in.
         if v.mirrored(w) {
             return;
@@ -333,7 +355,7 @@ pub(crate) fn list_lines(v: TabView, w: Ws) {
                 else {
                     return;
                 };
-                if runs.list_seq.get_untracked() != seq {
+                if list_seq.get_untracked() != seq {
                     return;
                 }
                 let notice = (rows.is_empty() && !pending.get_untracked()).then(|| NONE_PASSES.to_string());
@@ -483,7 +505,7 @@ fn set_search(cx: &Ctx) -> Result<Value, String> {
 }
 
 /// The open Focus Tab of a View in the background: `f` changes it.
-pub(crate) fn change_open_tab(v: TabView, f: impl FnOnce(&mut FTab)) {
+pub(crate) fn change_open_tab(v: FocusView, f: impl FnOnce(&mut FTab)) {
     let at = v.focus_active.get_untracked();
     v.focus_tabs.update(|tabs| {
         if let Some(t) = tabs.get_mut(at) {
@@ -510,7 +532,7 @@ fn set_find(cx: &Ctx) -> Result<Value, String> {
         fp.find.set(text.to_string());
         return Ok(Value::Null);
     }
-    change_open_tab(cx.tab_view()?, |t| {
+    change_open_tab(cx.tab_view()?.into(), |t| {
         t.find = text.to_string();
         if let Some(r) = regex {
             t.find_regex = r;
@@ -532,7 +554,7 @@ fn toggle_find_filter(cx: &Ctx) -> Result<Value, String> {
         return Ok(json!({ "on": fp.find_filter.get_untracked() }));
     }
     let mut on = false;
-    change_open_tab(cx.tab_view()?, |t| {
+    change_open_tab(cx.tab_view()?.into(), |t| {
         t.find_filter = to.unwrap_or(!t.find_filter);
         on = t.find_filter;
     });
@@ -759,7 +781,7 @@ pub fn close_among(tabs: &mut Vec<FTab>, at: usize, i: usize) -> Option<usize> {
 
 /// A Focus Tab made by `make` (with its number) added to View `v` not on
 /// screen, and opened there (on screen: [`add_tab`]). Its number.
-pub fn add_view_tab(v: TabView, make: impl FnOnce(u32) -> FTab) -> u32 {
+pub fn add_view_tab(v: FocusView, make: impl FnOnce(u32) -> FTab) -> u32 {
     let number = v.focus_tabs.with_untracked(|t| next_number(&t.iter().map(|t| t.number).collect::<Vec<_>>()));
     v.focus_tabs.update(|t| t.push(make(number)));
     v.focus_active.set(v.focus_tabs.with_untracked(|t| t.len() - 1));
@@ -768,7 +790,7 @@ pub fn add_view_tab(v: TabView, make: impl FnOnce(u32) -> FTab) -> u32 {
 
 /// Focus Tab `i` of View `v` not on screen closed (on screen:
 /// [`close_tab`]). False: the last tab stays, or there is no tab `i`.
-pub fn close_view_tab(v: TabView, i: usize) -> bool {
+pub fn close_view_tab(v: FocusView, i: usize) -> bool {
     let mut tabs = v.focus_tabs.get_untracked();
     let Some(next) = close_among(&mut tabs, v.focus_active.get_untracked(), i) else { return false };
     v.focus_tabs.set(tabs);

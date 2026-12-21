@@ -787,7 +787,7 @@ fn hidden_section(w: Ws) -> View {
 /// Opens the Focus Tab when none is in sight, as a first condition does.
 fn focus_on(w: Ws, template: &Template, text: &str, on: bool) {
     let v = w.shown_view();
-    let before = crate::filter::compute::undo_point(w, v);
+    let before = crate::filter::compute::undo_point(w, v.into());
     let changed = v.filter.with_untracked(|f| f.focuses_on(template) != on);
     if !changed {
         return;

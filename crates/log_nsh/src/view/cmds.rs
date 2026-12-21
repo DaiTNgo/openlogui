@@ -280,7 +280,7 @@ pub fn set_time_range(cx: &Ctx) -> Result<Value, String> {
 /// Filter: Clear Time Range: the Time Range's ×.
 pub fn clear_time_range(cx: &Ctx) -> Result<Value, String> {
     let v = cx.tab_view()?;
-    crate::filter::compute::clear_time_range(cx.w, v);
+    crate::filter::compute::clear_time_range(cx.w, v.into());
     Ok(json!({ "conditions": conditions(v) }))
 }
 
@@ -301,7 +301,7 @@ pub fn filter_paused(w: crate::ws::Ws) -> bool {
 /// Filter: Clear All: every condition and the Time Range go.
 pub fn clear_filter(cx: &Ctx) -> Result<Value, String> {
     let v = cx.tab_view()?;
-    crate::filter::compute::clear_filter(cx.w, v);
+    crate::filter::compute::clear_filter(cx.w, v.into());
     Ok(json!({ "conditions": 0 }))
 }
 
@@ -799,7 +799,7 @@ pub fn open_focus_tab(cx: &Ctx) -> Result<Value, String> {
         crate::focus::tabs::add_tab(w, make);
         number
     } else {
-        crate::focus::tabs::add_view_tab(cx.tab_view()?, make)
+        crate::focus::tabs::add_view_tab(cx.tab_view()?.into(), make)
     };
     let mut out = tabs_json(cx);
     out["tab"] = json!(number);
@@ -820,7 +820,7 @@ pub fn close_focus_tab(cx: &Ctx) -> Result<Value, String> {
     if cx.on_screen() {
         crate::focus::tabs::close_tab(cx.w, i);
     } else {
-        crate::focus::tabs::close_view_tab(cx.tab_view()?, i);
+        crate::focus::tabs::close_view_tab(cx.tab_view()?.into(), i);
     }
     let mut out = tabs_json(cx);
     out["closed"] = json!(number);
