@@ -138,7 +138,7 @@ pub(crate) fn names_panel(w: Ws, now: IntoNow) -> View {
         if into_new {
             let p = paths.clone();
             let value: Rc<dyn Fn() -> NameField> = Rc::new(move || names.fields(w, &p).0.unwrap_or(NameField { value: String::new(), note: String::new(), bad: false }));
-            v = v.child(view().flex_row().items_center().child(label("Name")).child(field(value, SPACE_NAME_W, None, "pk-space-name".into(), "Log Space name", Rc::new(move |s| names.space.set(Some(s))))));
+            v = v.child(view().flex_row().items_center().child(label("Name")).child(field(value, SPACE_NAME_W, None, "pk-space-name".into(), "Log Space name", Rc::new(move |s| names.set_space(Some(s))))));
         } else {
             // Into an open Log Space: its name, off, in the field's place, so
             // the rows keep their places (ticket 20).

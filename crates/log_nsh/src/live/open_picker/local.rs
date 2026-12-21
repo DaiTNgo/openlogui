@@ -44,7 +44,7 @@ fn local_into_text(w: Ws, now: IntoNow) -> String {
 fn local_into_opts(w: Ws, now: IntoNow, seg_ids: bool) -> Vec<Opt> {
     let follow = w.pk.opt().follow_local().get();
     let into = now.id.get();
-        let mut v = vec![opt(if follow { "a new Live Log Space" } else { "a new Static Log Space" }, "", into.is_none(), if seg_ids { "pk-into-seg-new" } else { "pk-into-new" }, move || pk_into.set(None))];
+        let mut v = vec![opt(if follow { "a new Live Log Space" } else { "a new Static Log Space" }, "", into.is_none(), if seg_ids { "pk-into-seg-new" } else { "pk-into-new" }, move || w.pk.set_into(None))];
     for r in now.rows.get() {
         let id = r.id;
         if r.ok {
