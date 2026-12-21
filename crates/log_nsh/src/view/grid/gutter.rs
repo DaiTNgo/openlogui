@@ -124,13 +124,13 @@ impl Gutter {
     /// The +: bookmarks the line, or the lines selected when it is one of them.
     fn bookmark(self, w: Ws, n: usize) {
         if !self.pane {
-            return w.bookmark_lines(Some(n));
+            return crate::marks::actions::bookmark_lines(w, Some(n));
         }
         let lines = w.marks.lines.get_untracked();
         let rows = if lines.contains(&n) { lines } else { vec![n] };
         w.marks.lines.set(rows.clone());
         w.fp.sel.set(rows);
-        w.bookmark_lines(None);
+        crate::marks::actions::bookmark_lines(w, None);
     }
 }
 
@@ -226,8 +226,8 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
         None => g_view,
     };
     g_view
-        .child(when(move || hover.get() == Some(n) && (!s.kept || w.target().is_some()), move || {
-            let tip = if g.pane { "Bookmark this line  B".to_string() } else { match w.target().and_then(|t| w.bookmark_number(t)) {
+        .child(when(move || hover.get() == Some(n) && (!s.kept || crate::marks::actions::target(w).is_some()), move || {
+            let tip = if g.pane { "Bookmark this line  B".to_string() } else { match crate::marks::actions::target(w).and_then(|t| crate::marks::actions::bookmark_number(w, t)) {
                 Some(k) => format!("Add to bookmark {k}  B"),
                 None if picked() && lines.with(|v| v.len() > 1) => "Bookmark the selected lines  B".to_string(),
                 None => "Bookmark this line  B".to_string(),

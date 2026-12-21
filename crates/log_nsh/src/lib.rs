@@ -161,8 +161,8 @@ pub fn App() -> impl IntoElement {
             devices::add_dialog::escape(w);
         } else if w.pk.open().get() {
             w.close_picker();
-        } else if w.target().is_some() {
-            w.end_target();
+        } else if crate::marks::actions::target(w).is_some() {
+            crate::marks::actions::end_target(w);
         } else if !w.palette.open().get() && w.marks.lines.with(|v| !v.is_empty()) {
             // Esc lets go of the Line Selection.
             w.marks.lines.set(Vec::new());

@@ -1051,12 +1051,12 @@ fn highlights(w: Ws) -> View {
                         .label("Text Highlight — paints the text everywhere")
                         .child(view().w(px(size::ICON_SM)).h(px(size::ICON_SM)).rounded_sm().flex_none().bg(rgb(crate::marks::paint_rgb(&h.color))))
                         .child(mono(h.text.clone()).flex_1().truncate().text_color(theme().foreground))
-                        .child(switch_btn(on, "Text Highlight", &format!("hl-text-{key}"), move || w.flip_text_highlight(&k1)))
+                        .child(switch_btn(on, "Text Highlight", &format!("hl-text-{key}"), move || crate::marks::markers::flip_text_highlight(w, &k1)))
                         .child(
                             inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
                                 .label("Remove the highlight everywhere")
                                 .test_id(&format!("hl-text-remove-{key}"))
-                                .on_press(move || w.remove_text_highlight(&k2))
+                                .on_press(move || crate::marks::markers::remove_text_highlight(w, &k2))
                                 .child(icon(Lucide::X, size::ICON_XS).text_color(theme().muted_foreground)),
                         ),
                 );

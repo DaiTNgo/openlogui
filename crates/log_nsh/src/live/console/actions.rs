@@ -357,7 +357,7 @@ pub(super) fn bookmark(w: Ws, note: &str) {
     let n = rows.len();
     let note = if note.is_empty() { c.what.clone() } else { note.to_string() };
     let list = w.bottom.list.get_untracked();
-    w.change_kept("Bookmarked", |k| {
+    crate::marks::actions::change_kept(w, "Bookmarked", |k| {
         let id = k.next_id;
         k.next_id += 1;
         k.bookmarks.push(log_core::bookmarks::Bookmark { id, space: c.space, rows: rows.clone().into(), note, list, gone: Default::default(), by: None });

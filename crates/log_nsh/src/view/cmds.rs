@@ -562,7 +562,7 @@ pub fn create_bookmark(cx: &Ctx) -> Result<Value, String> {
     let list = if cx.arg("list").is_some() { list_arg(cx, "list")? } else { cx.w.bottom.list.get_untracked() };
     let note = cx.text("note").unwrap_or_default().to_string();
     let mut ids = Vec::new();
-    cx.w.change_kept("Bookmarked", |k| ids = k.bookmark_runs(sp.key(), &rows, &note, list, cx.actor.as_deref()));
+    crate::marks::actions::change_kept(cx.w, "Bookmarked", |k| ids = k.bookmark_runs(sp.key(), &rows, &note, list, cx.actor.as_deref()));
     Ok(json!({ "bookmarks": ids, "list": list, "rows": rows.len() }))
 }
 
@@ -576,7 +576,7 @@ pub fn add_rows(cx: &Ctx) -> Result<Value, String> {
     if space != sp.key() {
         return Err(format!("Bookmark {id} is of another Log Space (or File View) than this tab shows"));
     }
-    cx.w.add_rows_to_bookmark(id, &rows);
+    crate::marks::actions::add_rows_to_bookmark(cx.w, id, &rows);
     let len = cx.w.marks.kept.with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map_or(0, |b| b.len()));
     Ok(json!({ "bookmark": id, "lines": len }))
 }
@@ -650,7 +650,7 @@ pub fn paint_marker(cx: &Ctx) -> Result<Value, String> {
         Some(c) => Some(SWATCH_NAMES.iter().position(|n| *n == c).ok_or_else(|| format!("there is no color {c}"))?),
         None => None,
     };
-    let painted = cx.w.mark_range(sp.key(), row, range.clone(), swatch, cx.actor.as_deref());
+    let painted = crate::marks::markers::mark_range(cx.w, sp.key(), row, range.clone(), swatch, cx.actor.as_deref());
     Ok(json!({ "row": row, "from": range.start, "to": range.end, "color": SWATCH_NAMES[painted] }))
 }
 
@@ -663,7 +663,7 @@ pub fn remove_marker(cx: &Ctx) -> Result<Value, String> {
         Some(t) => text_range(&sp, row, t)?,
         None => 0..usize::MAX,
     };
-    let removed = cx.w.remove_markers(sp.key(), row, range);
+    let removed = crate::marks::markers::remove_markers(cx.w, sp.key(), row, range);
     Ok(json!({ "row": row, "removed": removed }))
 }
 

@@ -838,7 +838,7 @@ pub fn bookmark_all(w: Ws) {
     }
     let note = crate::spaces::tab_note::note(w);
     let list = w.bottom.list.get_untracked();
-    w.change_kept("Bookmarked all lines", |k| {
+    crate::marks::actions::change_kept(w, "Bookmarked all lines", |k| {
         let id = k.next_id;
         k.next_id += 1;
         k.bookmarks.push(Bookmark { id, space, rows: rows.into(), note, list, gone: Default::default(), by: None });
@@ -849,7 +849,7 @@ pub fn bookmark_all(w: Ws) {
 /// The text of the lines the tab shows, one per line.
 fn lines_text(w: Ws) -> String {
     let rows = w.fp.shown.get_untracked();
-    w.lines_text(&rows)
+    crate::marks::selection::lines_text(w, &rows)
 }
 
 pub fn copy_lines(w: Ws) {

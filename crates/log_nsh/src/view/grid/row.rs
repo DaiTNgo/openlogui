@@ -43,7 +43,7 @@ pub(crate) fn cell_paint(paint: &[(std::ops::Range<usize>, u32)], at: Option<usi
 /// selection comes, not each time the row is bound. `body` (a `cell`) is the
 /// selectable area itself, so a selection stays in it.
 pub(crate) fn text_cell(body: Text, w: Ws, n: usize, name: Cow<'static, str>, shown: CellText, at: CellAt) -> Text {
-    body.selectable(true).selection_menu(move || w.text_menu()).on_text_selection_change(move |e: &TextSelectionEvent| w.text_selected(n, &name, shown.text(), at, &e.text, e.start))
+    body.selectable(true).selection_menu(move || crate::marks::markers::text_menu(w)).on_text_selection_change(move |e: &TextSelectionEvent| crate::marks::markers::text_selected(w, n, &name, shown.text(), at, &e.text, e.start))
 }
 
 /// What a selectable cell shows, as its selection handler finds it again:
@@ -114,8 +114,8 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
     };
     // Markers and Text Highlights, in bytes of the stored line (read with
     // the row: nothing is read again to paint it).
-    let raw = w.has_paint().then_some(r.raw.as_str());
-    let paint = raw.map(|raw| w.paint_of(n, raw)).unwrap_or_default();
+    let raw = crate::marks::markers::has_paint(w).then_some(r.raw.as_str());
+    let paint = raw.map(|raw| crate::marks::markers::paint_of(w, n, raw)).unwrap_or_default();
     let marks = |at: CellAt, shown: &str| cell_paint(&paint, raw.and_then(|raw| at.resolve(raw, shown)), shown.len());
     // What a cell is called in a selection: the pane's with `fp-`.
     let named = |name: Cow<'static, str>| -> Cow<'static, str> {

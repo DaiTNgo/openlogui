@@ -188,14 +188,14 @@ fn actions(w: Ws, k: FpTab) -> View {
         FpTab::Bookmarks => {
             // Export is always there (dimmed and inert while the list is
             // empty), so the list filling or emptying never moves the row.
-            let some = move || !w.bookmarks().is_empty();
+            let some = move || !crate::marks::actions::bookmarks(w).is_empty();
             v = v.child(btn(w, Lucide::Plus, "New Bookmarks", "new-bookmarks".into(), |w, _| new_list(w))).child(
                 view()
                     .flex_row()
                     .flex_shrink_0()
                     .opacity(move || if some() { 1.0 } else { alpha::DISABLED })
                     .test_id("bm-actions")
-                    .child(btn(w, Lucide::FileOutput, "Export…", "bm-export".into(), move |w, _| if some() { w.export_bookmarks() })),
+                    .child(btn(w, Lucide::FileOutput, "Export…", "bm-export".into(), move |w, _| if some() { crate::marks::actions::export_bookmarks(w) })),
             );
         }
         FpTab::Terminal | FpTab::Otel | FpTab::Patterns => {}

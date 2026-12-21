@@ -90,7 +90,7 @@ impl RowMemos {
         let Ws { build, selected, marks, fh, .. } = w;
         RowMemos {
             current: computed(move || line().is_some_and(|n| selected.get() == Some(n))),
-            kept: computed(move || line().is_some_and(|n| marks.kept.with(|_| w.in_bookmark(n)))),
+            kept: computed(move || line().is_some_and(|n| marks.kept.with(|_| crate::marks::actions::in_bookmark(w, n)))),
             paint: computed(move || line().and_then(|n| fh.paints.with(|p| p.as_ref().and_then(|p| build.with(|b| b.and_then(|b| p.color(b.key, n))))))),
             layout: list.layout,
             hl: list.hl,
@@ -185,7 +185,7 @@ impl ListKind {
         if self == ListKind::Bottom && !w.marks.lines.with_untracked(|v| v.contains(&n)) {
             w.fp.sel.set(vec![n]);
         }
-        w.lines_menu(n, e.page_position)
+        crate::marks::selection::lines_menu(w, n, e.page_position)
     }
 
     pub(crate) fn row_id(self, n: usize) -> String {

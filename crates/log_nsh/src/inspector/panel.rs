@@ -121,7 +121,7 @@ pub fn body(w: Ws) -> View {
             let shown = if pretty { crate::inspector::pretty::rows(line) } else { vec![crate::inspector::pretty::PrettyRow { range: 0..line.len(), depth: 0 }] };
             let look = Look {
                 syn: if syntax { crate::files::reading::spans_of(line, &pal).into_iter().map(|s| (s.start..s.end, s.color)).collect() } else { Vec::new() },
-                paint: w.paint_of(row, line),
+                paint: crate::marks::markers::paint_of(w, row, line),
                 hits: hl.as_ref().map(|c| c.ranges(line).into_iter().map(|(a, b, k)| (a..b, crate::search::hit_bg(&pal, c.color(k), false))).collect()).unwrap_or_default(),
             };
             let current = move || multi && w.selected.get() == Some(row);
@@ -164,7 +164,7 @@ pub fn body(w: Ws) -> View {
                 // Its text can be selected, to paint it: M, H, or a right click.
                 .selectable(true)
                 // Over two lines it offers Copy only: a Marker stays in one line.
-                .selection_menu(move || w.text_menu())
+                .selection_menu(move || crate::marks::markers::text_menu(w))
                 .on_text_selection_change(move |e: &TextSelectionEvent| text_selected(w, &rows, &lines, &pieces, &e.text, e.start))
                 .test_id("inspector-text"),
         )
@@ -210,10 +210,10 @@ fn text_selected(w: Ws, rows: &[usize], lines: &[String], pieces: &[crate::inspe
         Some(p) if p.from.0 == p.to.0 => {
             let (l, at) = p.from;
             let start16 = lines[l][..at].encode_utf16().count() as u32;
-            w.text_selected(rows[l], "inspector", &lines[l], CellAt::At(0), &p.text, Some(start16));
+            crate::marks::markers::text_selected(w, rows[l], "inspector", &lines[l], CellAt::At(0), &p.text, Some(start16));
         }
-        Some(p) => w.text_selected(rows[p.from.0], "inspector", "", CellAt::Outside, &p.text, None),
-        None => w.text_selected(rows[0], "inspector", "", CellAt::Outside, text, None),
+        Some(p) => crate::marks::markers::text_selected(w, rows[p.from.0], "inspector", "", CellAt::Outside, &p.text, None),
+        None => crate::marks::markers::text_selected(w, rows[0], "inspector", "", CellAt::Outside, text, None),
     }
 }
 

@@ -15,8 +15,8 @@ pub fn commands() -> Vec<Command> {
     // On the text selected in a line of the window.
     let win = |id: &'static str, group: &'static str, title: &'static str, key: &'static str, run: fn(Ws)| Command { key: key.into(), log_only: true, ..Command::window(id, group, title, run) };
     vec![
-        win("marker.add", "Marker", "Add", "m", |w| w.mark_here(None)),
-        win("highlight.add_everywhere", "Highlight", "Add Everywhere", "h", |w| w.mark_everywhere(None)),
+        win("marker.add", "Marker", "Add", "m", |w| crate::marks::markers::mark_here(w, None)),
+        win("highlight.add_everywhere", "Highlight", "Add Everywhere", "h", |w| crate::marks::markers::mark_everywhere(w, None)),
         Command { asks: true, args: COLOR_ARGS, scope: Scope::Window, ..v("highlight.color", "Highlight", "Color…", "mod+shift+h", highlight_color) },
         v("bookmark.add_lines", "Bookmark", "Add Lines", "b", |cx| bookmark(cx, false)),
         v("bookmark.add_to_last", "Bookmark", "Add to Last Used", "shift+b", |cx| bookmark(cx, true)),
@@ -36,14 +36,14 @@ const COLOR_ARGS: &[Arg] = &[
 pub fn highlight_color(cx: &Ctx) -> Result<Value, String> {
     let w = cx.window()?;
     let Some(name) = cx.text("color") else {
-        w.color_menu();
+        crate::marks::markers::color_menu(w);
         return Ok(Value::Null);
     };
     let i = SWATCH_NAMES.iter().position(|n| *n == name).ok_or_else(|| format!("there is no color {name}"))?;
     if w.marks.text_sel.get_untracked().is_none() {
         return Err("no text is selected in a line".into());
     }
-    if cx.flag("everywhere").unwrap_or(false) { w.mark_everywhere(Some(i)) } else { w.mark_here(Some(i)) }
+    if cx.flag("everywhere").unwrap_or(false) { crate::marks::markers::mark_everywhere(w, Some(i)) } else { crate::marks::markers::mark_here(w, Some(i)) }
     Ok(Value::Null)
 }
 
@@ -52,13 +52,13 @@ pub fn highlight_color(cx: &Ctx) -> Result<Value, String> {
 /// View in the background, its selected line, the Bookmark by `cx.actor`.
 fn bookmark(cx: &Ctx, to_last: bool) -> Result<Value, String> {
     if cx.on_screen() {
-        if to_last { cx.w.add_to_last() } else { cx.w.bookmark_lines(None) }
+        if to_last { crate::marks::actions::add_to_last(cx.w) } else { crate::marks::actions::bookmark_lines(cx.w, None) }
         return Ok(Value::Null);
     }
     let v = cx.tab_view()?;
     let space = v.file.with_untracked(|f| f.as_ref().map(|f| f.key())).ok_or(NO_LOG)?;
     let row = v.selected.get_untracked().ok_or("no line is selected in this tab")?;
-    cx.w.bookmark_rows_in(space, &[row], to_last, cx.actor.as_deref());
+    crate::marks::actions::bookmark_rows_in(cx.w, space, &[row], to_last, cx.actor.as_deref());
     Ok(json!({ "row": row }))
 }
 

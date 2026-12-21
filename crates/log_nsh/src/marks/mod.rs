@@ -22,9 +22,9 @@ mod export;
 pub(crate) mod kept;
 mod model;
 mod state;
-mod actions;
-mod selection;
-mod markers;
+pub(crate) mod actions;
+pub(crate) mod selection;
+pub(crate) mod markers;
 mod markdown;
 
 pub use model::*;
