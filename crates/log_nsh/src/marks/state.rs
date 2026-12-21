@@ -3,7 +3,6 @@
 use log_core::marker::TextMarker;
 use log_core::text_highlight::{HighlightMatcher, TextHighlight, add_text_highlight};
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 use std::collections::HashMap;
 use std::sync::Arc;
 use super::{Kept, RowMarks, TextMenu, swatch, text_menu_of};

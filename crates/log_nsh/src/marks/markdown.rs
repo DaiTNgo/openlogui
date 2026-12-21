@@ -2,8 +2,6 @@
 
 use crate::spaces::{SharedSpace};
 use crate::files::reading::clock;
-use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 use super::{Bookmark};
 
 // ----- exports, off the UI thread ----------------------------------------------

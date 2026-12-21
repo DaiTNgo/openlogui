@@ -1,10 +1,9 @@
 //! The one writer of Bookmarks: keep, add, move, remove, note, export.
 
-use crate::ws::{Undo, Ws};
+use crate::ws::Ws;
 use nsh_core::element::desktop::{MenuItem, popup_menu_at};
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
-use super::{Bookmark, Kept, Marks, bookmarks_markdown_in, export_names, merge_rows, move_to_items, range_in};
+use super::{Bookmark, Kept, bookmarks_markdown_in, export_names, merge_rows, move_to_items, range_in};
 use log_core::files::disk::write_off_ui;
 
 /// The view the rows count in: a space merged, or one of its files alone

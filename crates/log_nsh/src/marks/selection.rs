@@ -6,8 +6,7 @@ use crate::ws::Ws;
 use log_core::filter::ValueState;
 use nsh_core::element::desktop::{MenuItem, popup_menu_at};
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
-use super::{Bookmark, add_to_items, focus_value_label, lines_text_in};
+use super::{add_to_items, focus_value_label, lines_text_in};
 
 
 pub(super) fn merge_rows(into: &mut Vec<usize>, more: &[usize]) {
