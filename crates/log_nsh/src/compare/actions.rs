@@ -1,6 +1,5 @@
 //! What Compare does: open, close, read the Log Spaces, work the two sides out, step between differences.
 
-use crate::spaces::{quietly};
 use crate::spaces::entry::{CompareSide, CompareSpec, SpaceKind, StartKeyword};
 use crate::spaces::timeline::Space;
 use crate::ws::*;
@@ -8,7 +7,12 @@ use log_core::filter::FilterState;
 use nsh_core::prelude::*;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-use super::*;
+use crate::compare::Built;
+use crate::compare::Outcome;
+use crate::compare::Pane;
+use crate::compare::Phase;
+use crate::compare::build;
+use crate::compare::view;
 
 // ----- the tab's name ------------------------------------------------------------------
 
