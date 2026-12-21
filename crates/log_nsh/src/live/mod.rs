@@ -78,9 +78,9 @@ mod format_clock;
 mod order;
 mod files;
 mod install;
-mod cmds;
+pub(crate) mod cmds;
 
-pub use state::{FileInfo, Info, Live, limits, shown, devices_of, follows_on, device_states_of, lost_devices, followed_files_on, is_live, waits_to_reconnect, can_reconnect, SidebarInfo, sidebar, spaces};
+pub use state::{FileInfo, Info, Live, limits, shown, devices_of, follows_on, follow_into, device_states_of, lost_devices, followed_files_on, is_live, waits_to_reconnect, can_reconnect, SidebarInfo, sidebar, spaces};
 pub(crate) use state::{stops, apply_scope, drop_outside, scope_counts, device_of_row};
 use crate::devices::sign_in_ask::{SignIn, SignInOwner};
 use state::{Shared, lock, SPACES, BUSY, STOPS, SLEEPING_MARKS, SYNC_TICKS, shared, with_space, sign_ins, read_space};
@@ -94,7 +94,7 @@ pub(crate) use cache::{all_terminal_links, cached};
 use cache::remove_space_caches;
 #[cfg(test)]
 use cache::remove_caches_in;
-pub use lifecycle::{keep_sources, reopen, stop, let_go, is_asleep, uses_device, uses_browser, held_bytes, command_name};
+pub use lifecycle::{keep_sources, reopen, stop, let_go, is_asleep, uses_device, uses_browser, release_device, release_device_quiet, held_bytes, command_name};
 pub(crate) use lifecycle::{own_format};
 use lifecycle::{closed_live, source_of, is_source_of, options_for};
 #[cfg(test)]

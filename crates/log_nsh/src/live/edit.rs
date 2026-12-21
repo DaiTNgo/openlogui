@@ -326,7 +326,7 @@ fn cancel(w: Ws) {
     if !tried.is_empty() {
         let rt = w.dev.rt_of(&tried);
         if rt.conn == Conn::Connecting && (rt.ask.is_some() || rt.host_key.is_some()) {
-            crate::devices::release_quiet(w, &tried);
+            crate::live::release_device_quiet(w, &tried);
         }
         e.tried.set(String::new());
     }
@@ -581,7 +581,7 @@ pub fn apply_file(w: Ws, id: u64, from_device: &str, from_path: &str, device: &s
     }
     if device != from_device {
         // The connection to a Device nothing reads any more ends.
-        crate::devices::release(w, from_device);
+        crate::live::release_device(w, from_device);
     }
     let since = since_of(start.as_deref());
     match was {
@@ -664,7 +664,7 @@ pub fn apply_glob(w: Ws, id: u64, old: &GlobSpec, new: &GlobSpec, plan: GlobPlan
         crate::spaces::show::activate(w, sp);
     }
     if old.device != new.device {
-        crate::devices::release(w, &old.device);
+        crate::live::release_device(w, &old.device);
     }
     if !failed.is_empty() {
         log::warn!("live edit: follow glob files failed: {} (Device {}): {}", failed.len(), new.device, failed.join(", "));

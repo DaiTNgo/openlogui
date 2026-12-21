@@ -148,9 +148,7 @@ fn open(w: Ws, name: &str, zip: PathBuf) {
             let r = blocking(move || unpack_main(&z)).await.unwrap_or_else(|e| Err(e.to_string()));
             match r {
                 Ok(opened) => {
-                    log_core::files::archives::note_unpacked(opened.reports);
-                    crate::spaces::open::open_space_as(w, opened.paths, None, Some(log_core::files::archives::space_name(&zip)), opened.names);
-                    let _ = log_core::files::archives::take_noted();
+                    ask(w, Ask::OpenFiles { opened, name: Some(log_core::files::archives::space_name(&zip)), check: false });
                     w.say(format!("Bug report of {n} saved as {}", crate::files::paths::tilde(&zip)));
                 }
                 Err(e) => w.say(format!("Saved {} but could not open it: {e}", crate::files::paths::tilde(&zip))),

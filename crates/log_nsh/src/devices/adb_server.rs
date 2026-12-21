@@ -6,6 +6,7 @@
 
 use nsh_base::theme;
 use super::browser::Note;
+use super::{Ask, ask};
 use log_core::device::AdbHost;
 use log_core::device::adb_server::{RESTART_QUESTION, can_restart, restart_label};
 use crate::kit::*;
@@ -41,7 +42,7 @@ pub fn controls(w: Ws, on: Rc<dyn Fn() -> AdbHost>, ids: &'static str, after: Rc
                 match blocking(move || log_core::device::remote().adb_log_copy(&on)).await {
                     Ok(Ok(path)) => {
                         note.set(Note::None);
-                        crate::live::open_picker::open_local(w, vec![path], None, Some("adb log".to_string()), Vec::new());
+                        ask(w, Ask::OpenFiles { opened: log_core::files::archives::Opened { names: Vec::new(), paths: vec![path], reports: Vec::new() }, name: Some("adb log".to_string()), check: true });
                     }
                     Ok(Err(e)) => note.set(Note::Failed(e)),
                     Err(e) => note.set(Note::Failed(e.to_string())),

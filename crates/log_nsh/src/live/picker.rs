@@ -201,7 +201,7 @@ pub fn install_leave(w: Ws) {
         untracked(|| {
             let rt = w.dev.rt_of(&tried);
             if rt.conn == Conn::Connecting && (rt.ask.is_some() || rt.host_key.is_some()) {
-                crate::devices::release_quiet(w, &tried);
+                crate::live::release_device_quiet(w, &tried);
             }
             pk.tried.set(String::new());
         });
@@ -611,7 +611,7 @@ fn connecting(w: Ws, name: &str) -> Option<View> {
         } else if w.dev.rt_of(&n).ask.is_some() {
             crate::devices::answer(w, &n, None);
         } else {
-            crate::devices::release_quiet(w, &n);
+            crate::live::release_device_quiet(w, &n);
             crate::files::picker::go_back(w);
         }
     });

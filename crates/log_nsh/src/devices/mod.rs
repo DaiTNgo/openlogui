@@ -1,5 +1,5 @@
 //! Devices — Devices in the UI (Devices panel, Device tab, Device Files).
-//! Belongs here: the Devices dock panel, the Device tab, its Shell, Device Files browse/edit/transfer, add/edit dialogs, ADB and SSH settings screens.
+//! Belongs here: the Devices dock panel, the Device tab, its Shell, Device Files browse/edit/transfer, add/edit dialogs, ADB and SSH settings screens, and what they ask of following and of the Log Spaces (`asks.rs`: plain requests that `shell/device_asks.rs` does).
 //! Not here: the transports and Device types → `log_core::device`; following a Device into a log → `live/`; the Terminal's own input → `terminal/`.
 //!
 //! Devices in the UI: the Devices panel of the left dock ([`dock`]), and the
@@ -16,7 +16,7 @@ pub mod adb_app;
 pub mod adb_server;
 pub mod add_dialog;
 pub mod browser;
-mod bugreport;
+pub(crate) mod bugreport;
 pub mod cmds;
 pub mod dock;
 pub mod edit;
@@ -53,6 +53,7 @@ mod conn;
 mod nav;
 mod transfers;
 mod follow;
+mod asks;
 mod reload;
 mod fileops;
 mod list;
@@ -66,6 +67,7 @@ pub use nav::list;
 pub use nav::*;
 pub use transfers::*;
 pub use follow::*;
+pub use asks::*;
 pub use reload::*;
 pub use fileops::*;
 pub use list::*;

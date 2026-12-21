@@ -61,8 +61,8 @@ fn menu_items_of(w: Ws, t: Target) -> Vec<Item> {
         let name = f.name.clone();
         let mut sep = !out.is_empty();
         // A Remote Copy no longer there: Reload reads it again from its Device.
-        if crate::devices::remote_copy_of(w, id, i).is_some() {
-            out.push(Item { sub: None, label: "Reload", sep, run: Box::new(move || crate::devices::reload_copies(w, id, vec![i])) });
+        if crate::spaces::remote_copies::remote_copy_of(w, id, i).is_some() {
+            out.push(Item { sub: None, label: "Reload", sep, run: Box::new(move || crate::spaces::remote_copies::reload_copies(w, id, vec![i])) });
             sep = false;
         }
         out.push(Item { sub: None, label: "Locate…", sep, run: Box::new(move || crate::spaces::actions::locate_file(w, id, i, name.clone())) });
@@ -82,10 +82,10 @@ fn menu_items_of(w: Ws, t: Target) -> Vec<Item> {
         Target::Space(_) => (0..sp.space.files.len()).collect(),
     }
     .into_iter()
-    .filter(|&i| crate::devices::remote_copy_of(w, id, i).is_some())
+    .filter(|&i| crate::spaces::remote_copies::remote_copy_of(w, id, i).is_some())
     .collect();
     if !copies.is_empty() {
-        out.push(Item { sub: None, label: "Reload", sep: false, run: Box::new(move || crate::devices::reload_copies(w, id, copies.clone())) });
+        out.push(Item { sub: None, label: "Reload", sep: false, run: Box::new(move || crate::spaces::remote_copies::reload_copies(w, id, copies.clone())) });
     }
     if let (Target::File(_, i), Some((path, name))) = (t, file.clone()) {
         out.push(Item {

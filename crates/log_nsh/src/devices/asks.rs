@@ -1,0 +1,59 @@
+//! What a Device screen asks of the Log Spaces and of following.
+//!
+//! A Device's Files, its Browser tab, its Settings and its Reloads end in something that is not
+//! the Device's to do: follow files in a Live Log Space, open a copy or a file in a Static one.
+//! The Device screen writes what it wants here (state the Devices own, [`Devs::asks`]); the
+//! feature above it reads it, as every Effect reads a signal below it (`shell::device_asks`
+//! installs the one Effect, and calls `live` and `spaces`). Nothing here is called back: a request
+//! is plain data, and the few that must answer (a Follow that clears a field only when it
+//! worked) carry the closure the asker made.
+
+use super::*;
+use log_core::cdp::TabInfo;
+use log_core::files::archives::Opened;
+
+/// A closure a request carries to tell how it went.
+#[derive(Clone)]
+pub struct Told(pub std::rc::Rc<dyn Fn(Result<String, String>)>);
+
+/// One thing a Device screen asks for. Never equal to another: each is a new request.
+#[derive(Clone)]
+pub enum Ask {
+    /// Follow `what` on the Device in the Live Log Space the Device's setting says (the open one,
+    /// or a new one).
+    Follow { device: String, what: Vec<device::Follow> },
+    /// Follow the Live Glob `pat`, whose files now are `now`.
+    FollowGlob { device: String, now: Vec<device::Follow>, pat: String },
+    /// Read the last boot's Logcat once.
+    LastBoot { device: String, spec: device::LogcatSpec },
+    /// Open copies of `files` of the Device as a Static Log Space ([`copy_missing`]).
+    OpenCopy { device: String, files: Vec<String> },
+    /// Open files of this computer (the report of the Device) in a new Static Log Space named
+    /// `name`; `opened.reports` are the Archives unpacked. `check`: the Static Log Space of exactly
+    /// these files opens instead when there is one.
+    OpenFiles { opened: Opened, name: Option<String>, check: bool },
+    /// Follow tabs of a Device Browser: `ticks` of `tabs` and the URL Pattern, into the Live Log
+    /// Space `into` (None: a new one). `told` says what was done, or why not.
+    FollowBrowser { device: String, tabs: Vec<TabInfo>, ticks: Vec<String>, pattern: String, into: Option<u64>, told: Told },
+}
+
+impl PartialEq for Ask {
+    fn eq(&self, _: &Self) -> bool {
+        false
+    }
+}
+
+/// Asks for `a`.
+pub fn ask(w: Ws, a: Ask) {
+    w.dev.asks.update(|v| v.push(a));
+}
+
+/// The requests made since this was last called (read in an Effect: it runs again when one is made).
+pub fn take_asks(w: Ws) -> Vec<Ask> {
+    let v = w.dev.asks.get();
+    if v.is_empty() {
+        return v;
+    }
+    untracked(|| w.dev.asks.set(Vec::new()));
+    v
+}

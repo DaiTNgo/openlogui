@@ -1,5 +1,5 @@
 //! Spaces — Log Spaces as the user manages them (Log Space, tab, Static Log Space, Row Order).
-//! Belongs here: open, show, rename a Log Space; what Remove Log Space took away (`Removed`, for its Undo); its tab; the Log Spaces list kept between runs; the merged timeline of a Static Log Space; what a Log Space's Row Order is kept as; the words of a tab whose file is not there yet; Log Space commands; the cache folders (Remote Copies, archives, indexes) swept and moved by what the saved Log Spaces keep (`disk_sweep`, `cache_move`).
+//! Belongs here: open, show, rename a Log Space; what Remove Log Space took away (`Removed`, for its Undo); its tab; the Log Spaces list kept between runs; the merged timeline of a Static Log Space; what a Log Space's Row Order is kept as; the words of a tab whose file is not there yet; Log Space commands; the cache folders (Remote Copies, archives, indexes) swept and moved by what the saved Log Spaces keep (`disk_sweep`, `cache_move`); Reload of a Static Log Space's Remote Copies (`remote_copies.rs`: the Device reads them, `devices::reread_copies`).
 //! Not here: changing the Row Order, the order of files or the name of a Log Space that is Live (`live/space_ops.rs`), the Log Space menu (`shell/space_menu.rs`); closing tabs and Remove Log Space itself (they stop Live reading and close Compare tabs) → `shell/close.rs`; reading a file or the Open picker → `files/`; the rows drawn → `view/`; a Live Log Space's held lines → `live/`; Devices → `devices/`.
 //!
 mod undo;
@@ -10,6 +10,7 @@ pub(crate) mod store;
 pub(crate) mod agent_groups;
 pub(crate) mod ask;
 pub(crate) mod cleanup;
+pub(crate) mod remote_copies;
 pub(crate) mod cache_move;
 pub(crate) mod disk_sweep;
 pub mod waiting;

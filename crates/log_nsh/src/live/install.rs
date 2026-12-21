@@ -28,6 +28,7 @@ pub fn follow_end(w: Ws) {
 /// Called once by the root component: the Live commands and the picker's Device listing.
 pub fn install(w: Ws) {
     register(w);
+    lifecycle::install_use(w);
     picker::install(w);
     android::install(w);
     picker::install_leave(w);

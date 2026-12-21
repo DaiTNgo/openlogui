@@ -19,6 +19,79 @@ pub fn register(w: Ws) {
     w.palette.add(Command { log_only: true, on: Some(watch::shown_watched), args: WATCH_ARGS, ..Command::view("live.watch", "Live", "Watch", watch_cmd) });
 }
 
+
+/// The Devices' Commands that act on following, which `devices::cmds::commands` lists after Open a
+/// browser (`shell::registry` passes them in): Follow browser tabs, and Take bug report (the Device
+/// of the Live Log Space shown).
+pub fn device_commands() -> Vec<crate::command::Command> {
+    use crate::command::{Command, Level};
+    vec![
+        Command { args: FOLLOW_BROWSER_ARGS, palette: false, needs: Level::Devices, device_arg: Some("device"), ..Command::view("devices.follow_browser", "Devices", "Follow browser tabs", follow_browser) },
+        // The Device of the tab shown, or of the Live Log Space shown (ADB). Not an agent tool in this change.
+        Command::view("devices.take_bug_report", "Devices", "Take bug report", take_bug_report),
+    ]
+}
+
+pub(super) const FOLLOW_BROWSER_ARGS: &[Arg] = &[
+    crate::devices::cmds::DEVICE,
+    Arg::optional("urls", ArgKind::Texts, "Open tabs to read, by URL as get_state lists them under the Device's `tabs` (the scheme, query and #fragment are not compared). A service worker is read by its URL too."),
+    Arg::optional("pattern", ArgKind::Text, "A URL Pattern on host/path, such as localhost:3000/*: every tab that matches, those opened later too."),
+    Arg::optional("space", ArgKind::Int, "The id of one of the Device's Live Log Spaces to read into (left out: a new one named after the Device)."),
+];
+
+/// Follow browser tabs: the console of the open tabs at `urls`, and of the
+/// tabs a URL Pattern matches, is read in a Live Log Space, as Follow in the
+/// Device's tab does. The Device must be connected. Reading lines afterwards
+/// needs only the read level.
+pub(super) fn follow_browser(cx: &Ctx) -> Result<Value, String> {
+    use super::browser::{FollowRequest, follow, follow_picks};
+    use crate::devices::cmds::{allowed, device_of, text_of};
+    use crate::devices::Conn;
+    use log_core::device::Kind;
+    use log_core::device::browser_url::host_path;
+    let w = cx.w;
+    let d = device_of(cx)?;
+    allowed(cx, &d)?;
+    if d.kind != Kind::Browser {
+        return Err(format!("{} connects with {}: only a Device Browser has tabs", d.name, d.kind.label()));
+    }
+    let rt = w.dev.rt_of(&d.name);
+    let tabs = match rt.browser.state {
+        Some(s) if rt.conn == Conn::On => s.tabs,
+        _ => return Err(format!("{} is not connected: run devices.connect first", d.name)),
+    };
+    let mut ticks: Vec<String> = Vec::new();
+    for u in cx.arg("urls").and_then(Value::as_array).map(|a| a.iter().filter_map(|u| u.as_str().map(str::trim)).filter(|u| !u.is_empty()).collect::<Vec<_>>()).unwrap_or_default() {
+        let wanted = host_path(u);
+        // The first tab at that URL that is not picked yet: two tabs at one URL are asked for twice.
+        let tab = tabs.iter().find(|t| host_path(&t.url) == wanted && !ticks.contains(&t.target_id)).ok_or_else(|| format!("{} has no open tab at {u}", d.name))?;
+        ticks.push(tab.target_id.clone());
+    }
+    let pattern = text_of(cx, "pattern").unwrap_or_default();
+    let picks = follow_picks(&d.name, &tabs, &ticks, &pattern)?;
+    let into = match cx.arg("space").and_then(Value::as_u64) {
+        None => None,
+        Some(id) if super::spaces(w).iter().any(|(i, _)| *i == id) => Some(id),
+        Some(id) => return Err(format!("Log Space {id} is not a Live Log Space")),
+    };
+    let said = follow(w, FollowRequest { device: d.name.clone(), picks, into, name: None })?;
+    Ok(cx.note(said))
+}
+
+/// Take bug report: on the ADB Device of the Device tab shown, else of the Live Log Space shown.
+pub(super) fn take_bug_report(cx: &Ctx) -> Result<Value, String> {
+    let w = cx.w;
+    let page = w.page.get_untracked();
+    let name = match page {
+        Some(Page::Device(n)) => Some(n),
+        Some(_) => None,
+        None => super::shown(w).and_then(|(id, _, _)| super::devices_of(w, id).into_iter().find(|n| crate::devices::bugreport::offered(w, n))),
+    };
+    let name = name.filter(|n| crate::devices::bugreport::offered(w, n)).ok_or("Take bug report needs a connected Android Device: open its tab, or a Log Space that follows it")?;
+    crate::devices::bugreport::take(w, &name);
+    Ok(json!({ "device": name }))
+}
+
 /// What Watch takes (an agent turning it on or off on one of its tabs).
 pub(super) const WATCH_ARGS: &[crate::command::args::Arg] = &[crate::command::args::Arg::optional(
     "on",
