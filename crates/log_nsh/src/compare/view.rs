@@ -22,7 +22,7 @@ const LEVEL_W: f32 = 52.0; // token-ok: "VERBOSE" at the small size
 /// The gap between the two sides.
 const SIDE_GAP: f32 = 2.0; // token-ok: the thin line between the two sides
 
-fn level_name(l: LogLevel) -> &'static str {
+pub(super) fn level_name(l: LogLevel) -> &'static str {
     match l {
         LogLevel::Verbose => "VERBOSE",
         LogLevel::Debug => "DEBUG",
