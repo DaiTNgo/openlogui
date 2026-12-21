@@ -300,7 +300,7 @@ pub fn App() -> impl IntoElement {
             .child(bottom::grab_cursor(w))
             .child(view::columns::cursor_overlay())
             .child(shell::bottom_view::windows(w))
-            .child(files::picker::picker_overlay(w))
+            .child(live::open_picker::picker_overlay(w))
             .child(compare::picker::overlay(w))
             .child(devices::add_dialog::overlay(w))
             .child(live::follow_browser::overlay(w))

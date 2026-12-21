@@ -1,5 +1,5 @@
 //! Live — Live Log Spaces (Live Log Space, held lines, Follow, Live Window).
-//! Belongs here: following Devices into a Live Log Space, its held lines, logcat, Edit, its Terminal embed, the Bottom View Terminal's console (`console/`: it counts the lines a command caused in the Live Log Space), the Follow browser, Copy as one file (reads a Live Log Space, writes nothing of it, R12), the order of a Log Space's rows and files and its name when changed (`space_ops.rs`: a Live one is built again from what it holds, a Static one read again), the Warm Tab Budget (which tabs left go Dormant: it counts what a Live Log Space holds).
+//! Belongs here: following Devices into a Live Log Space, its held lines, logcat, Edit, its Terminal embed, the Bottom View Terminal's console (`console/`: it counts the lines a command caused in the Live Log Space), the Follow browser, Copy as one file (reads a Live Log Space, writes nothing of it, R12), the order of a Log Space's rows and files and its name when changed (`space_ops.rs`: a Live one is built again from what it holds, a Static one read again), the Warm Tab Budget (which tabs left go Dormant: it counts what a Live Log Space holds), the Open picker's dialog (`open_picker/`: it composes the picker's state and words from `files/` with the Device part, Quick Connect and the Log Spaces opened or followed).
 //! Not here: the Device and its connection → `devices/`; the engine's live rules → `log_core::live`; the Terminal's own shell and input → `terminal/`; Static Log Spaces → `spaces/`.
 //!
 //! Live Log Spaces: files followed on a Device as they grow (and Remote
@@ -34,6 +34,7 @@ mod logcat_edit;
 pub(crate) use logcat_edit::overlay as logcat_overlay;
 mod new_lines;
 pub mod picker;
+pub mod open_picker;
 mod sources;
 pub mod console;
 pub mod terminal;
