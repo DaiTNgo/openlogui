@@ -23,16 +23,17 @@
 //! no shell step it starts runs on past its call ([`term`]).
 //!
 //! What an agent says on the status bar starts with its name
-//! (`cmd_ctx::acting`); a change inside an Agent Tab says nothing there.
+//! (`acting`); a change inside an Agent Tab says nothing there.
 
-use crate::ws::cmd::args as cmd_args;
-use crate::ws::cmd::ctx::{Ctx, acting};
+use crate::command::args as cmd_args;
+use crate::command::ctx::Ctx;
+use crate::ws::acting;
 use crate::live::held::Top;
 use crate::mcp::bridge::{BridgeError, WsHandle};
 use crate::mcp::gate::{self, Level, gate};
 use crate::mcp::target::{MAX_TIMEOUT_S, On, Who, enter, resolve, still_running, timeout_of};
 use crate::mcp::term;
-use crate::ws::cmd::{self as cmd_ui, Command};
+use crate::command::{self as cmd_ui, Command};
 use crate::ws::{ViewId, Ws};
 use nsh_core::prelude::*;
 use serde_json::{Value, json};
@@ -114,7 +115,7 @@ fn runnable(w: Ws, view: ViewId, c: &Command) -> Result<(), String> {
         return term::runnable(w, view, term::name_of(&c.id).unwrap_or_default());
     }
     gate(w, needs_of(c), None)?;
-    cmd_ui::available(w, view, c).map_err(str::to_string)
+    crate::palette::available(w, view, c).map_err(str::to_string)
 }
 
 /// One Command as `list_commands` gives it, for View `view`.
@@ -271,7 +272,7 @@ fn start_run(w: Ws, a: RunCommand) -> Result<Started, String> {
     let needs = needs_of(&c);
     let device = (needs == Level::Devices).then(|| device_arg(&c, &args).or_else(|| term::device_for(w, on.view, &Value::Null))).flatten();
     gate(w, needs, device.as_deref())?;
-    cmd_ui::available(w, on.view, &c).map_err(|why| format!("\"{id}\" cannot run on this target: {why}"))?;
+    crate::palette::available(w, on.view, &c).map_err(|why| format!("\"{id}\" cannot run on this target: {why}"))?;
     cmd_args::check(Some(&args), c.args).map_err(|why| format!("\"{id}\": {why}"))?;
     let wait = wait_for(w, &id, on.view, device.as_deref());
     let seq = toast_seq(w);

@@ -11,9 +11,9 @@
 //! `args` are left out of the Command Palette (`palette: false`).
 
 use crate::spaces::actions::{Target, folder_files};
-use crate::ws::cmd::args::{Arg, ArgKind};
-use crate::ws::cmd::ctx::{Ctx, NO_LOG};
-use crate::ws::cmd::Command;
+use crate::command::args::{Arg, ArgKind};
+use crate::command::ctx::{Ctx, NO_LOG};
+use crate::command::Command;
 use crate::spaces::entry::{SpaceEntry, SpaceKind};
 use log_core::log_format::FormatChoice;
 use serde_json::{Value, json};

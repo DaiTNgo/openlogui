@@ -1,8 +1,8 @@
 //! Commands of Search: the Regex switch.
 //! Those on a View run on an Agent Tab in the background too.
 
-use crate::ws::cmd::ctx::Ctx;
-use crate::ws::cmd::Command;
+use crate::command::ctx::Ctx;
+use crate::command::Command;
 use serde_json::{Value, json};
 
 pub fn commands() -> Vec<Command> {

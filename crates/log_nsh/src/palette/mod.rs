@@ -30,6 +30,8 @@
 mod actions;
 mod card;
 pub(crate) mod cmds;
+mod here;
+pub(crate) use here::{available, here};
 mod keys;
 mod rank;
 mod state;
@@ -42,9 +44,8 @@ use actions::{run_selected, toggle};
 use card::{Row, pickable, rows};
 use state::save_recent;
 pub use keys::palette_keys;
-// layout shim: ticket 12 (the contract moved to `ws::cmd`, the key words and overlay sizes to `kit`).
-pub(crate) use crate::ws::cmd::{args, ctx};
-pub use crate::ws::cmd::{Command, Here, Scope, asking_without_args, available};
+use crate::command::ctx;
+pub use crate::command::{Command, Here};
 pub use crate::ws::SettingsJump;
 pub use crate::kit::key_label;
 pub(crate) use crate::kit::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP, stroke_of};
@@ -53,7 +54,7 @@ pub use state::{MAX_RECENT, Palette, SETTINGS, Setting};
 
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
-use crate::ws::cmd::ctx::Ctx;
+use crate::command::ctx::Ctx;
 use crate::kit::*;
 use crate::files::paths::Platform;
 use crate::ws::*;

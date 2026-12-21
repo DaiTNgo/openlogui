@@ -47,6 +47,7 @@ pub mod diagnostics;
 pub mod mcp;
 // L2
 mod ws;
+mod command;
 // L1
 pub mod kit;
 

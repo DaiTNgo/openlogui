@@ -17,8 +17,8 @@
 //! window's content again (`tokens::apply` sets the nsh Tokens, the window root reads them); this list and the
 //! Command Palette stay out of that, so the field keeps the keys.
 
-use crate::ws::cmd::args::{Arg, ArgKind};
-use crate::ws::cmd::ctx::Ctx;
+use crate::command::args::{Arg, ArgKind};
+use crate::command::ctx::Ctx;
 use crate::kit::*;
 use nsh_base::theme;
 use crate::ws::*;

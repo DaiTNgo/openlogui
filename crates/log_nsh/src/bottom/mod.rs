@@ -56,7 +56,7 @@ pub use dnd::{dock_splitter, dock_w, grab_cursor, share_widths};
 pub use layout::{FpTab, Layout, Slot}; // FpTab: layout shim: ticket 16
 pub use view::{bottom_view, windows};
 
-use crate::ws::cmd::Command;
+use crate::command::Command;
 use crate::ws::*;
 use dnd::{DropPlan, Grab, Rect};
 use layout::{KINDS, MAX_COLS, N_GROUPS, idx, layout_file, load, name_of};

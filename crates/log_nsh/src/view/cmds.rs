@@ -17,12 +17,12 @@
 //! in the palette's order; those that mean nothing without `args` are left out of the palette's
 //! list (`palette: false`).
 
-use crate::ws::cmd::args::{Arg, ArgKind};
-use crate::ws::cmd::ctx::{Ctx, NO_LOG};
+use crate::command::args::{Arg, ArgKind};
+use crate::command::ctx::{Ctx, NO_LOG};
 use crate::filter::compute::{ColInfo, RULE_COLOR_NAMES, rule_colors};
 use crate::focus::tabs::FTab;
 use crate::marks::SWATCH_NAMES;
-use crate::ws::cmd::Command;
+use crate::command::Command;
 use crate::ws::{Cols, SharedSpace, TabView};
 use log_core::filter::ValueState;
 use serde_json::{Value, json};
@@ -878,7 +878,7 @@ mod navigate_tests {
     #[test]
     fn every_navigate_command_is_on_a_view() {
         for c in super::navigate() {
-            assert_eq!(c.scope, crate::ws::cmd::Scope::View, "{}", c.id);
+            assert_eq!(c.scope, crate::command::Scope::View, "{}", c.id);
         }
     }
 }

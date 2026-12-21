@@ -1,8 +1,8 @@
 //! Save Diagnostics…: reading the window into Facts, the command, the Settings block.
 
 use nsh_base::theme;
-use crate::ws::cmd::args::{Arg, ArgKind};
-use crate::ws::cmd::ctx::Ctx;
+use crate::command::args::{Arg, ArgKind};
+use crate::command::ctx::Ctx;
 use crate::kit::*;
 use super::logbuf;
 use crate::spaces::entry::SpaceKind;
@@ -146,8 +146,8 @@ fn save_cmd(cx: &Ctx) -> Result<Value, String> {
 }
 
 /// The Palette's command.
-pub fn command() -> crate::ws::cmd::Command {
-    crate::ws::cmd::Command { asks: true, args: SAVE_ARGS, ..crate::ws::cmd::Command::view("diagnostics.save", "Diagnostics", "Save Diagnostics…", save_cmd) }
+pub fn command() -> crate::command::Command {
+    crate::command::Command { asks: true, args: SAVE_ARGS, ..crate::command::Command::view("diagnostics.save", "Diagnostics", "Save Diagnostics…", save_cmd) }
 }
 
 /// Under the rows of Appearance: the button, its tick, and what the file holds.

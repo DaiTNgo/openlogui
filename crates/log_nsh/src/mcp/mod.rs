@@ -27,8 +27,7 @@ pub mod bridge;
 mod cmds;
 #[cfg(test)]
 pub(crate) use cmds::testing as cmds_testing;
-// layout shim: ticket 15
-pub use crate::ws::agent::gate;
+pub mod gate;
 mod groups;
 // layout shim: ticket 15
 pub use crate::diagnostics::logbuf;
@@ -36,15 +35,14 @@ pub mod rows;
 mod server;
 mod space;
 mod get_state;
-// layout shim: ticket 15
-pub use crate::ws::agent::status;
+pub mod status;
 mod target;
 mod token;
 mod term;
 pub mod tools;
 mod view_settings;
 
-pub use crate::ws::agent::Level;
+pub use crate::command::Level;
 
 pub(crate) use server::install;
 pub use token::{TOKEN_FILE, ct_eq, token_in, token_path};

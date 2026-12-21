@@ -74,7 +74,7 @@ pub fn go_to_field(w: Ws) -> View {
     let Ws { gt_q, gt_field, .. } = w;
     // Enter, or ↵: Go to Time's Command with what was typed (one way to go there).
     let go_to_time = move || {
-        let cx = crate::ws::cmd::ctx::Ctx::shown(w).with_args(serde_json::json!({ "time": gt_q.get_untracked() }));
+        let cx = crate::command::ctx::Ctx::shown(w).with_args(serde_json::json!({ "time": gt_q.get_untracked() }));
         let _ = super::nav::go_to_time(&cx);
     };
     let gt_read = move || w.gt_read();
@@ -353,7 +353,7 @@ pub fn search_field(w: Ws) -> View {
     let me = element_ref();
     let bad = move || search.error.with(|e| e.is_some());
     let step: Rc<dyn Fn(bool)> = Rc::new(move |forward: bool| {
-        let _ = crate::search::step(&crate::ws::cmd::ctx::Ctx::shown(w), forward);
+        let _ = crate::search::step(&crate::command::ctx::Ctx::shown(w), forward);
     });
     let tip = move || {
         let shift_enter = shift_enter();

@@ -9,7 +9,7 @@ use super::*;
 /// moves the window's list, Follow other files… opens the picker: only
 /// where they show.
 pub fn register(w: Ws) {
-    use crate::ws::cmd::Command;
+    use crate::command::Command;
     use log_core::keymap::Command as K;
     w.palette.add(Command { keymap: Some(K::TogglePause), log_only: true, on: Some(is_paused), ..Command::view("live.pause", "Live", "Pause / Resume", pause_cmd) });
     w.palette.add(Command { log_only: true, ..Command::view("live.clear", "Live", "Clear", clear_cmd) });
@@ -20,9 +20,9 @@ pub fn register(w: Ws) {
 }
 
 /// What Watch takes (an agent turning it on or off on one of its tabs).
-pub(super) const WATCH_ARGS: &[crate::ws::cmd::args::Arg] = &[crate::ws::cmd::args::Arg::optional(
+pub(super) const WATCH_ARGS: &[crate::command::args::Arg] = &[crate::command::args::Arg::optional(
     "on",
-    crate::ws::cmd::args::ArgKind::Bool,
+    crate::command::args::ArgKind::Bool,
     "true puts the tab on Watch (it reads on while not shown; at most 3 tabs at once, the user's counted), false takes it off; without, it switches.",
 )];
 
@@ -36,8 +36,8 @@ pub(super) fn watch_cmd(cx: &Ctx) -> Result<Value, String> {
     // The user's View only while it shows (an error otherwise).
     cx.tab_view()?;
     let i = if cx.view.is_user() { w.shown_tab() } else { w.tabs.with_untracked(|v| v.iter().position(|t| !t.is_user() && t.view == cx.view)) };
-    let Some(i) = i else { return Err(crate::ws::cmd::ctx::NO_LOG.into()) };
-    let Some(t) = w.tabs.with_untracked(|v| v.get(i).copied()) else { return Err(crate::ws::cmd::ctx::NO_LOG.into()) };
+    let Some(i) = i else { return Err(crate::command::ctx::NO_LOG.into()) };
+    let Some(t) = w.tabs.with_untracked(|v| v.get(i).copied()) else { return Err(crate::command::ctx::NO_LOG.into()) };
     let on = cx.flag("on").unwrap_or(!t.watch);
     match set_watch(w, i, on) {
         Ok(()) => {}
@@ -50,16 +50,16 @@ pub(super) fn watch_cmd(cx: &Ctx) -> Result<Value, String> {
 }
 
 /// What Follow other files… takes instead of the Open picker.
-pub(super) const FOLLOW_OTHER_ARGS: &[crate::ws::cmd::args::Arg] = &[
-    crate::ws::cmd::args::Arg::required("paths", crate::ws::cmd::args::ArgKind::Paths, "Files to follow too, on the Device the Live Log Space follows (on this computer for one of this computer's files)."),
-    crate::ws::cmd::args::Arg::optional("device", crate::ws::cmd::args::ArgKind::Text, "The Device the files are on: needed when the Live Log Space follows files on several Devices; a saved Device's name, or this computer's."),
+pub(super) const FOLLOW_OTHER_ARGS: &[crate::command::args::Arg] = &[
+    crate::command::args::Arg::required("paths", crate::command::args::ArgKind::Paths, "Files to follow too, on the Device the Live Log Space follows (on this computer for one of this computer's files)."),
+    crate::command::args::Arg::optional("device", crate::command::args::ArgKind::Text, "The Device the files are on: needed when the Live Log Space follows files on several Devices; a saved Device's name, or this computer's."),
 ];
 
 /// Follow other files…: `paths` join the Live Log Space of the View of
 /// `cx` (shown or not), followed on its Device as the Open picker's Follow
 /// does. Without, the Open picker on that Device (only on the View shown);
 /// its Follow ends in the same [`follow`]. Run by an agent on a Device: Allow
-/// devices and that Device's box (`ws::agent::gate`).
+/// devices and that Device's box (`mcp::gate`).
 pub(super) fn follow_other_cmd(cx: &Ctx) -> Result<Value, String> {
     let id = space_of(cx)?;
     let paths: Vec<String> = match cx.arg("paths").and_then(Value::as_array) {
@@ -80,7 +80,7 @@ pub(super) fn follow_other_cmd(cx: &Ctx) -> Result<Value, String> {
     };
     let local = device == LOCAL_DEVICE;
     if cx.actor.is_some() && !local {
-        crate::ws::agent::gate(cx.w, crate::ws::agent::Level::Devices, Some(device.as_str()))?;
+        crate::mcp::gate::gate(cx.w, crate::command::Level::Devices, Some(device.as_str()))?;
     }
     let mut what = Vec::new();
     for p in &paths {
@@ -101,7 +101,7 @@ pub(super) fn follow_other_cmd(cx: &Ctx) -> Result<Value, String> {
 /// The Live Log Space of the View of `cx` (merged, or a file of it alone).
 pub(super) fn space_of(cx: &Ctx) -> Result<u64, String> {
     let v = cx.tab_view()?;
-    let id = v.file.with_untracked(|f| f.as_ref().map(|f| f.id)).ok_or(crate::ws::cmd::ctx::NO_LOG)?;
+    let id = v.file.with_untracked(|f| f.as_ref().map(|f| f.id)).ok_or(crate::command::ctx::NO_LOG)?;
     if !cx.w.live.info.with_untracked(|m| m.contains_key(&id)) {
         return Err("not a Live Log Space".into());
     }

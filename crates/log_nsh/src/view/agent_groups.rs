@@ -4,7 +4,8 @@
 //! tools run. They write the view's state, so they live here (ADR 0048 R12);
 //! `mcp/` keeps only the tools that call them.
 
-use crate::ws::cmd::ctx::{Ctx, acting};
+use crate::command::ctx::Ctx;
+use crate::ws::acting;
 use crate::filter::compute::{ColInfo, Rule, RuleKind, parse_rule};
 use crate::highlight::SpaceHighlightsExt as _;
 use log_core::hl_template::{SpaceHighlights, Template};

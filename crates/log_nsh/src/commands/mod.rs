@@ -26,9 +26,9 @@ pub mod tab;
 
 pub use run::{Run, run_in_tab};
 
-use crate::ws::cmd::args::{Arg, ArgKind};
-use crate::ws::cmd::ctx::Ctx;
-use crate::ws::cmd::Command;
+use crate::command::args::{Arg, ArgKind};
+use crate::command::ctx::Ctx;
+use crate::command::Command;
 use crate::ws::{Page, Ws};
 use crate::terminal;
 use model::{CmdSet, SetKind, Source, TermCmd};

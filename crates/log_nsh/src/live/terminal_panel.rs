@@ -202,7 +202,7 @@ pub fn amber(alert: bool, blink_on: bool, reduce_motion: bool) -> bool {
 /// program waits for input the button blinks, or stays amber with Reduce
 /// Motion. Looked at often only while a command runs.
 pub fn install(w: Ws) {
-    use crate::ws::cmd::Command;
+    use crate::command::Command;
     let t = w.live.terminal;
     // The user's own: MCP neither lists nor runs them (`mcp::cmds`, task 5.3). ⌃` itself is `terminal.toggle`.
     w.palette.add(Command { log_only: true, ..Command::window("log_terminal.toggle", "Terminal", "Show / Hide the Log Terminal", toggle) });

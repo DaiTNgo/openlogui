@@ -23,7 +23,7 @@ use crate::filter::compute::{ColInfo, parse_rule, time_check};
 use log_core::hl_template::{FormatKey, SpaceHighlights, Source, from_clipboard_text, parse_color, to_clipboard_text};
 use log_core::hl_template_store as templates;
 use crate::kit::*;
-use crate::ws::cmd::Command;
+use crate::command::Command;
 use crate::ws::*;
 use log_core::filter::{ColumnFilter, FilterState, TimeRange};
 use log_core::view_settings::{self as vs, Choice, ColumnInfo, Current, Env, FilterPart, HighlightsPart, Mode, Part, PartResult, Plan, SearchPart, TemplateInfo, TemplateLink, ViewSettings};
@@ -138,7 +138,7 @@ fn no_view(w: Ws) -> Option<String> {
         return Some("View settings work on your own tab: an Agent Tab shows now".to_string());
     }
     if w.page.get_untracked().is_some() || w.view_key().is_none() {
-        return Some(crate::ws::cmd::ctx::NO_LOG.to_string());
+        return Some(crate::command::ctx::NO_LOG.to_string());
     }
     None
 }
@@ -148,7 +148,7 @@ pub(crate) fn snapshot(w: Ws) -> Result<Snap, String> {
     if let Some(why) = no_view(w) {
         return Err(why);
     }
-    let at = w.view_key().ok_or_else(|| crate::ws::cmd::ctx::NO_LOG.to_string())?;
+    let at = w.view_key().ok_or_else(|| crate::command::ctx::NO_LOG.to_string())?;
     let looks = user_looks(w, at);
     let key = crate::highlight::panel::key_of_view(w, ViewId::USER);
     let format = crate::highlight::panel::format_name(&key);
@@ -376,7 +376,7 @@ pub(crate) fn apply(w: Ws, snap: &Snap, plan: &Plan, agent: bool) -> Applied {
     if searched {
         crate::search::history::note(w, crate::search::history::Which::Search);
     }
-    let by = crate::ws::cmd::ctx::by_agent(String::new());
+    let by = crate::ws::by_agent(String::new());
     let mut text = if agent && by.is_empty() { "An agent applied view settings".to_string() } else if agent { "applied view settings".to_string() } else { "Applied view settings".to_string() };
     if skipped > 0 {
         text.push_str(&format!(" · {skipped} skipped"));

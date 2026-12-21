@@ -8,9 +8,7 @@
 //! `view/`, the Open picker in `files/picker/`. Here: [`cmd`] (what every feature's `cmds.rs` builds), [`live`] (what a Live Log Space shows, read by lower folders), [`ids`] (the pages and
 //! panels shown), [`toast`] (the status bar's note) and [`undo`] (⌘Z).
 
-pub mod agent;
 pub mod bottom;
-pub mod cmd;
 mod ids;
 pub mod live;
 mod toast;

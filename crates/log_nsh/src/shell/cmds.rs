@@ -1,8 +1,8 @@
 //! The window's own Commands: Workspace (Open Files, Settings, tabs), Dock and Panel.
 //! They act on the frame (R12: the window is `shell/`), thin: each calls the window.
 
-use crate::ws::cmd::ctx::{Ctx, NO_LOG};
-use crate::ws::cmd::Command;
+use crate::command::ctx::{Ctx, NO_LOG};
+use crate::command::Command;
 use crate::ws::SettingsJump;
 use crate::ws::{LeftPanel, Page, Panel, Ws};
 use serde_json::{Value, json};

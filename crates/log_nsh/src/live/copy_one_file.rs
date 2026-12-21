@@ -19,8 +19,8 @@
 //! Without a companion, or with one that does not match, the file opens as
 //! one plain file.
 
-use crate::ws::cmd::ctx::{Ctx, NO_LOG};
-use crate::ws::cmd::Command;
+use crate::command::ctx::{Ctx, NO_LOG};
+use crate::command::Command;
 use crate::spaces::entry::{SpaceEntry, SpaceKind};
 use crate::spaces::timeline::Space;
 use crate::ws::*;

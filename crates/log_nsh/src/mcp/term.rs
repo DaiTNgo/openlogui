@@ -28,7 +28,7 @@
 //! (each line at most `LINE_BYTES`), the answer saying how many lines
 //! were cut before.
 
-use crate::ws::cmd::args::{Arg, ArgKind};
+use crate::command::args::{Arg, ArgKind};
 use crate::commands::engine::{Sink, Step, agent_steps_on, run_steps};
 use log_core::device::Device;
 use crate::devices::Conn;

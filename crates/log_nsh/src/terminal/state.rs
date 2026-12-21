@@ -36,7 +36,7 @@ pub fn shell_device(name: &str, devices: &[Device]) -> Option<String> {
 /// The Command Palette's commands that need the Terminal: its own
 /// (`terminal.…`, each Terminal Command) and "Move Terminal to…".
 pub fn needs_terminal(id: &str) -> bool {
-    id.starts_with("terminal.") || id.starts_with("bottom_view.terminal_")
+    crate::command::needs_terminal(id)
 }
 
 /// A Terminal Command: one of the `commands.toml` entries `register` puts in

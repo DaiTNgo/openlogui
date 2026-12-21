@@ -17,7 +17,7 @@
 
 use super::bridge::WsHandle;
 use super::target::{Who, enter};
-use crate::ws::cmd::ctx::acting;
+use crate::ws::acting;
 use crate::ws::Ws;
 use crate::view::share::{apply, current_settings, plan_for, snapshot};
 use log_core::view_settings::{self as vs, Choice, Mode, Part};

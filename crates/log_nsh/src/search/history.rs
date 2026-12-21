@@ -203,7 +203,7 @@ pub fn install(w: Ws) {
         }
         log_core::files::config_file::write_to(&file(), &text);
     });
-    use crate::ws::cmd::Command;
+    use crate::command::Command;
     use log_core::keymap::Command as K;
     // A menu over the window's fields: only on the View shown.
     w.palette.add(Command { keymap: Some(K::ShowSearchHistory), log_only: true, ..Command::window("search.show_history", "Search", "Show History", |w| show(w, Which::Search)) });

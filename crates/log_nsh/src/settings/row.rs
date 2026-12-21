@@ -311,7 +311,7 @@ fn devices_for_agents(w: Ws) -> View {
 /// clipboard only, never on the page); why it could not start; or, when it
 /// is off, a hint.
 pub(crate) fn mcp_server(w: Ws) -> View {
-    use crate::ws::agent::status::{self, Status};
+    use crate::mcp::status::{self, Status};
     let note = |t: String, color: AdaptiveColor, id: &str| ui(t).whitespace_normal().text_xs().text_color(color).test_id(id);
     let v = view().pt_2().border_t(px(1.0)).border_color(theme().line_soft()).test_id("mcp-server");
     match status::status(w) {

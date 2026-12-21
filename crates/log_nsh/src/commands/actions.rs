@@ -1,7 +1,7 @@
 //! What can be done with Terminal Commands and Sets: pins, undo, edit, Sets, import, Save as command.
 
-use crate::ws::cmd::ctx::Ctx;
-use crate::ws::cmd::Command;
+use crate::command::ctx::Ctx;
+use crate::command::Command;
 use crate::ws::{Page, Undo, Ws};
 use crate::terminal;
 use super::model::{CmdSet, SetKind, Source, TermCmd};

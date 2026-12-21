@@ -7,7 +7,7 @@ use log_core::device::Device;
 use crate::kit::*;
 use crate::kit::tokens::Palette;
 use nsh_base::theme;
-use crate::ws::cmd::Command;
+use crate::command::Command;
 use crate::kit::key_label;
 use crate::ws::Ws;
 use nsh_core::element::desktop::{MenuItem, popup_menu_at};

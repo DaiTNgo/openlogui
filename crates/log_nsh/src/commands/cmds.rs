@@ -1,8 +1,8 @@
 //! The Command Palette's commands for the Commands dock.
 
-use crate::ws::cmd::args::{Arg, ArgKind};
-use crate::ws::cmd::ctx::Ctx;
-use crate::ws::cmd::Command;
+use crate::command::args::{Arg, ArgKind};
+use crate::command::ctx::Ctx;
+use crate::command::Command;
 use crate::ws::Ws;
 use crate::terminal;
 use nsh_core::prelude::*;

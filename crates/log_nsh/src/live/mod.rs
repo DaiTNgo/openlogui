@@ -45,7 +45,7 @@ mod watch;
 pub use watch::{Reason, WATCH_FULL, WATCH_MAX, can_watch, has_command, is_watched, new_errors, reads_hidden, reads_now, set_watch, tab_name, toggle_watch, watch_full, watch_of};
 pub use new_lines::has_new_lines;
 
-use crate::ws::cmd::ctx::Ctx;
+use crate::command::ctx::Ctx;
 use log_core::device::{self, Follow};
 use crate::kit::os_words::{LOCAL_DEVICE, shown_device_here, shown_source_here};
 use crate::spaces::entry::{SourceSpec, SpaceEntry, SpaceKind, ViewState};

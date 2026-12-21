@@ -1,6 +1,6 @@
 //! The Focus Tabs' Commands for agents. Thin.
 
-use crate::ws::cmd::Command;
+use crate::command::Command;
 
 /// Open, Close, Switch (agent-group-mcp 5.7).
 pub fn commands() -> Vec<Command> {

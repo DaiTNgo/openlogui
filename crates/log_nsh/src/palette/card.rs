@@ -13,7 +13,7 @@ pub(super) enum Row {
 
 /// What the list shows for what is typed, in the tab shown; and how many commands.
 pub(super) fn rows(w: Ws) -> (Vec<Row>, usize, usize) {
-    rows_in(w, Here::of(w, w.shown.get()))
+    rows_in(w, super::here::here(w, w.shown.get()))
 }
 
 /// [`rows`] for the tab `here` says. The list and the count read `here` from
@@ -159,7 +159,7 @@ fn field_bar(w: Ws) -> View {
 
 /// The keys to use, and how many commands and settings are listed.
 fn foot(w: Ws) -> View {
-    let here = computed(move || Here::of(w, w.shown.get()));
+    let here = computed(move || super::here::here(w, w.shown.get()));
     let count = move || {
         let (_, nc, ns) = rows_in(w, here.get());
         let mut t = format!("{}", plural(nc, "command"));
@@ -191,7 +191,7 @@ fn foot(w: Ws) -> View {
 /// The list: headings, commands and settings for what is typed.
 fn list(w: Ws) -> impl IntoElement {
     let p = w.palette;
-    let here = computed(move || Here::of(w, w.shown.get()));
+    let here = computed(move || super::here::here(w, w.shown.get()));
     dynamic(move || {
         let (rows, nc, _) = rows_in(w, here.get());
         let sel = p.sel.get();

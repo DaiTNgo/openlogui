@@ -8,7 +8,7 @@
 
 use nsh_base::theme;
 use crate::spaces::actions::Target;
-use crate::ws::cmd::ctx::Ctx;
+use crate::command::ctx::Ctx;
 use crate::kit::*;
 use crate::ws::*;
 use log_core::log_format::FormatChoice;
