@@ -3,6 +3,7 @@
 use crate::marker::{TextMarker, add_marker_by};
 use crate::palette::HighlightColor;
 use crate::text_highlight::TextHighlight;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 /// Splits sorted rows into runs of rows next to each other.
@@ -183,4 +184,17 @@ impl Kept {
         };
         add_marker_by(&mut self.markers[at].marks, range, color, by)
     }
+}
+
+/// One Bookmark as kept: the files of the view it was made on, and its lines
+/// as (place in `paths`, line in that file).
+#[derive(Clone, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
+pub struct Saved {
+    pub list: u32,
+    pub note: String,
+    pub paths: Vec<PathBuf>,
+    pub lines: Vec<(usize, usize)>,
+    /// The agent that made it; None: the user (and files written before).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
 }

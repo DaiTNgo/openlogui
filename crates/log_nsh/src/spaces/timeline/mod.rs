@@ -48,7 +48,7 @@ pub struct SpaceFile {
     row_key: Option<(u64, i64)>,
     /// A copy made by Copy as one file (`copy_one_file`): the Source File of
     /// each of its lines, shown in the SOURCE column in place of `name`.
-    row_sources: Option<Arc<crate::live::copy_one_file::SourceMap>>,
+    row_sources: Option<Arc<log_core::source_map::SourceMap>>,
 }
 
 /// The Log Format a Log Space reads its lines with (ADR-0022), and the
@@ -429,7 +429,7 @@ impl Space {
         let mut files: Vec<SpaceFile> = parsed.into_iter().zip(given).map(|((path, parsed, missing), name)| SpaceFile { source: Arc::from(name.as_str()), name, path, parsed, missing, mismatch: false, held: false, offset_us: 0, row_key: None, row_sources: None }).collect();
         // A copy of Copy as one file read alone: its `.sources` gives each line's Source File.
         if let [one] = files.as_mut_slice() {
-            one.row_sources = crate::live::copy_one_file::load_for(&one.path, one.line_count());
+            one.row_sources = log_core::source_map::load_for(&one.path, one.line_count());
         }
         // Received is a Live Log Space's: a Static one reads it as Time.
         let order = if order.allowed(false) { order } else { RowOrder::Time };

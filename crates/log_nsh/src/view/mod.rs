@@ -16,11 +16,12 @@ pub(crate) mod nav;
 pub(crate) mod share;
 pub(crate) mod cmds;
 pub(crate) mod delta;
+#[cfg(test)]
 mod cols;
 mod tab_view;
 mod actions;
 
-pub use cols::*;
+pub use log_core::view_cols::*; // layout shim: ticket 13 (Cols moved to log_core)
 pub use tab_view::*;
 #[cfg(feature = "testing")]
 pub mod testing;

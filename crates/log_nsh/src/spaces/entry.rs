@@ -16,12 +16,12 @@
 //! writes it, gathered, half a second later; [`install`] reads it at start.
 
 use log_core::row_order::listed_order;
-use crate::view::{Cols};
+use log_core::view_cols::Cols;
 use crate::filter::compute::Rule;
-use crate::focus::tabs::FTab;
+use log_core::focus_tab::FTab;
 use log_core::hl_template::{FormatKey, HlRule, Source, SpaceHighlights, same_list};
 use log_core::hl_template_store::HighlightTemplateStore;
-use crate::marks::kept::Saved;
+use log_core::bookmarks::Saved;
 use crate::spaces::timeline::Space;
 use crate::ws::{GroupId, ViewId, Ws};
 use log_core::filter::FilterState;

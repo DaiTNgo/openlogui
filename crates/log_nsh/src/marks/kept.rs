@@ -18,6 +18,7 @@ use log_core::files::config_file::unesc;
 #[cfg(test)]
 use log_core::files::config_file::esc;
 use crate::marks::Bookmark;
+pub use log_core::bookmarks::Saved; // layout shim: ticket 13 (Saved moved to log_core)
 use crate::spaces::entry::{SourceSpec, SpaceEntry, SpaceKind};
 use crate::spaces::timeline::Space;
 use crate::ws::Ws;
@@ -26,19 +27,6 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Weak};
-
-/// One Bookmark as kept: the files of the view it was made on, and its lines
-/// as (place in `paths`, line in that file).
-#[derive(Clone, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
-pub struct Saved {
-    pub list: u32,
-    pub note: String,
-    pub paths: Vec<PathBuf>,
-    pub lines: Vec<(usize, usize)>,
-    /// The agent that made it; None: the user (and files written before).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub by: Option<String>,
-}
 
 #[derive(Default)]
 struct State {
