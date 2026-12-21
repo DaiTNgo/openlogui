@@ -1,10 +1,6 @@
 //! Undo: what the Undo stack holds and how ⌘Z puts it back.
 
-use nsh_core::prelude::*;
 use crate::ws::*;
-use crate::kit::*;
-use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 /// A change ⌘Z (or the toast's Undo) takes back: what to put back. One variant
 /// per feature, each holding that feature's own `Undo` (R6, ADR 0048); a

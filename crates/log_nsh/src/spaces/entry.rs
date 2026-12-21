@@ -26,13 +26,12 @@ use crate::spaces::timeline::Space;
 use crate::ws::{GroupId, ViewId, Ws};
 use log_core::filter::FilterState;
 use log_core::workspace::ViewMode;
-use nsh_core::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-pub use super::store::{save_now, schedule_save, spaces_file};
+pub use super::store::{save_now, schedule_save};
 
 /// How one file of a Log Space is read again.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]

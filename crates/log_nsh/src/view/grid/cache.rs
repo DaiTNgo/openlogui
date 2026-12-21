@@ -2,10 +2,6 @@
 
 use crate::spaces::{Build, SharedSpace};
 use crate::files::reading::ParsedRow;
-use crate::kit::*;
-use crate::ws::*;
-use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 use std::sync::Mutex;
 
 /// The lines read together by their place in a list: a screen of rows is a

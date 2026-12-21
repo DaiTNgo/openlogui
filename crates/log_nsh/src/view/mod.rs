@@ -26,5 +26,6 @@ pub(crate) mod focus_lines;
 pub(crate) mod actions;
 pub(crate) mod tabs;
 
-pub use tab_view::*;
+pub(crate) use tab_view::{TabView, ViewRuns};
+use tab_view::{both_ways, copy, one_way};
 pub use state::ViewsState;

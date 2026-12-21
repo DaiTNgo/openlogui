@@ -30,6 +30,6 @@ pub(crate) mod test_support;
 #[cfg(test)]
 mod paint_probe;
 
-pub use state::*;
+pub(crate) use state::{Build, CONTENTS_LABELS, RULER_BUCKETS, SharedSpace, SpacesState};
 pub use list::{update_entries, set_entries, update_tabs, set_tabs, set_next_id, set_stats, set_file, set_shown_name, set_status, set_load_pct, set_collapsed, reveal_tab};
-pub use open::*;
+pub(crate) use open::{Plan, Then, is_quiet, load_planned, load_planned_at, load_with, load_with_formats, open_new_space, open_space, open_space_as, open_static_entry, quietly, read_quietly, unpack_note, unpacking};

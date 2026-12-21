@@ -1,15 +1,11 @@
 //! Opening and reading Log Spaces: the files read, the plan, the quiet read for an agent, unpacking notes.
 
 use crate::spaces::{CONTENTS_LABELS, RULER_BUCKETS, SharedSpace};
-use nsh_icon_lucide::Lucide;
-use crate::files::reading::{GoTo, Stats, parse_go_to};
-use crate::files::paths::{self as picker, Entry, Recent};
-use crate::spaces::entry::{CompareSpec, SourceSpec, SpaceEntry, SpaceKind, TabRef, ViewState, schedule_save};
+use crate::files::paths::{self as picker, Recent};
+use crate::spaces::entry::{SourceSpec, SpaceEntry, SpaceKind, schedule_save};
 use crate::spaces::timeline::{Space, numbered};
 use nsh_core::prelude::*;
 use crate::ws::*;
-use crate::kit::*;
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;

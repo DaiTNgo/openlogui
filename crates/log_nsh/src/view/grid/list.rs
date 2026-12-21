@@ -1,9 +1,5 @@
 //! The list of rows: which list it is (Main View or a Focus Tab), its memos and the virtual list.
 
-use super::cache;
-use super::gutter;
-use super::list;
-use super::row;
 use crate::spaces::{Build};
 use log_core::view_cols::{ViewCol};
 use crate::kit::colors;

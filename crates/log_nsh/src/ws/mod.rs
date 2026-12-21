@@ -14,12 +14,11 @@ mod undo;
 
 use crate::spaces::{Build, SharedSpace};
 use crate::view::{TabView};
-use log_core::view_cols::{Cols};
-pub use ids::*;
-pub use toast::*;
-pub use undo::*;
+pub(crate) use ids::{GroupId, LeftPanel, Page, Panel, SettingsJump, ViewId, close_page, show_page};
+pub(crate) use toast::{Toast, ToastAction, ToastButton, ToastHold, acting, by_agent};
+pub(crate) use undo::Undo;
 
-use crate::files::paths::{self as picker, Recent};
+use crate::files::paths::Recent;
 use crate::files::reading::Stats;
 use crate::spaces::entry::{SpaceEntry, TabRef};
 use nsh_core::element::ElementRef;
