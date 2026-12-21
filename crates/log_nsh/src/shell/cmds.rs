@@ -6,6 +6,40 @@ use crate::palette::{Command, SettingsJump};
 use crate::ws::{LeftPanel, Page, Panel, Ws};
 use serde_json::{Value, json};
 
+/// Edit: Undo (⌘Z) and the status bar note's other button, for an agent (no key of their own: ⌘Z is the root's).
+pub fn edit() -> Vec<Command> {
+    vec![
+        Command { palette: false, ..Command::view("edit.undo", "Edit", "Undo", undo) },
+        Command { palette: false, ..Command::view("status_bar.act", "Status Bar", "Note Button", note_button) },
+    ]
+}
+
+/// Edit: Undo: takes back the newest change of the window (⌘Z, or the note's Undo); says which, as the note that told it.
+fn undo(cx: &Ctx) -> Result<Value, String> {
+    let w = cx.w;
+    if w.undo_stack.with_untracked(|v| v.is_empty()) {
+        return Ok(json!({ "undone": null, "message": "Nothing to undo" }));
+    }
+    let said = w.toast.with_untracked(|t| t.as_ref().filter(|t| matches!(t.button, Some(crate::ws::ToastButton::Undo | crate::ws::ToastButton::UndoAnd(_)))).map(|t| t.text.clone()));
+    w.undo();
+    let left = w.undo_stack.with_untracked(|v| v.len());
+    Ok(json!({ "undone": said.unwrap_or_else(|| "the newest change".into()), "steps_left": left }))
+}
+
+/// Status Bar: Note Button: presses the button of the note on the status bar that is not Undo ("Make a new one", "Save as Saved Scope…", ...).
+fn note_button(cx: &Ctx) -> Result<Value, String> {
+    let w = cx.window()?;
+    let (text, label) = w.toast.with_untracked(|t| {
+        t.as_ref().map(|t| (t.text.clone(), match &t.button {
+            Some(crate::ws::ToastButton::Act(a) | crate::ws::ToastButton::UndoAnd(a)) => Some(a.label()),
+            _ => None,
+        })).unwrap_or_default()
+    });
+    let Some(label) = label else { return Err("the status bar note has no button other than Undo (or there is no note now)".into()) };
+    w.toast_act();
+    Ok(json!({ "pressed": label, "note": text }))
+}
+
 /// Open Files, Settings, Keymap, Close Tab, Close Other Tabs, Close All Tabs.
 pub fn workspace() -> Vec<Command> {
     use log_core::keymap::Command as K;

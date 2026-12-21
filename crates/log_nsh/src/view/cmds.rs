@@ -872,6 +872,52 @@ pub fn navigate() -> Vec<Command> {
     ]
 }
 
+/// Navigate: Next / Previous Marker, and Columns: Set Width, Auto-fit (one column), added after the rest.
+pub fn more() -> Vec<Command> {
+    use log_core::keymap::Command as K;
+    let nav = |id: &'static str, title: &'static str, keymap: K, run: fn(&Ctx) -> Result<Value, String>| Command { keymap: Some(keymap), log_only: true, ..Command::view(id, "Navigate", title, run) };
+    vec![
+        nav("navigate.next_marker", "Next Marker", K::GoNextMarker, |cx| super::nav::jump_marker(cx, true)),
+        nav("navigate.prev_marker", "Previous Marker", K::GoPrevMarker, |cx| super::nav::jump_marker(cx, false)),
+        Command { palette: false, log_only: true, args: COLUMN_WIDTH_ARGS, scope: crate::palette::Scope::Window, ..Command::view("columns.set_width", "Columns", "Set Width", set_column_width) },
+        Command { palette: false, log_only: true, args: COLUMN_ARGS_FIT, scope: crate::palette::Scope::Window, ..Command::view("columns.auto_fit", "Columns", "Auto-fit", auto_fit_column) },
+    ]
+}
+
+/// What Columns: Set Width takes.
+pub const COLUMN_WIDTH_ARGS: &[Arg] = &[COLUMN_KEY, Arg::required("px", ArgKind::Number, "The width in points, as a drag of the column's handle sets it (not below the floor the handle keeps).")];
+
+/// What Columns: Auto-fit takes.
+pub const COLUMN_ARGS_FIT: &[Arg] = &[COLUMN_KEY];
+
+/// Columns: Set Width: one column `px` wide, as a drag of its handle.
+fn set_column_width(cx: &Ctx) -> Result<Value, String> {
+    let w = cx.window()?;
+    let v = cx.tab_view()?;
+    let given = cx.text("column").unwrap_or_default();
+    let key = col_key(v, given);
+    if !drawn(v).contains(&key) {
+        return Err(format!("no column \"{given}\" shows here; it shows {}", drawn(v).join(", ")));
+    }
+    let px = cx.arg("px").and_then(Value::as_f64).ok_or("missing `px`")?;
+    super::grid::set_width(w, &key, px as f32);
+    super::columns::settled(w);
+    Ok(json!({ "column": key, "px": super::grid::column_width(w, &key) }))
+}
+
+/// Columns: Auto-fit: one column back to the width of its longest value, as a double click on its handle.
+fn auto_fit_column(cx: &Ctx) -> Result<Value, String> {
+    let w = cx.window()?;
+    let v = cx.tab_view()?;
+    let given = cx.text("column").unwrap_or_default();
+    let key = col_key(v, given);
+    if !drawn(v).contains(&key) {
+        return Err(format!("no column \"{given}\" shows here; it shows {}", drawn(v).join(", ")));
+    }
+    super::columns::auto_fit_one(w, &key);
+    Ok(json!({ "column": key }))
+}
+
 #[cfg(test)]
 mod navigate_tests {
     /// Navigate commands run on the View of the run, shown or not.

@@ -160,7 +160,7 @@ pub(crate) fn auto_fit_all(w: Ws) {
 }
 
 /// One column back to Auto-fit (a double click on its handle).
-fn auto_fit_one(w: Ws, key: &str) {
+pub(crate) fn auto_fit_one(w: Ws, key: &str) {
     cancel();
     grid::auto_fit(w, Some(key));
     settled(w);
