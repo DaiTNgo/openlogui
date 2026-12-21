@@ -9,7 +9,7 @@ thread_local! {
 }
 
 /// Log Space `id` was just made without being read: its Highlights start on
-/// the ★ of its format when it is first read (`highlight::panel::reading_changed`).
+/// the ★ of its format when it is first read (`spaces::highlights::reading_changed`).
 pub fn mark_fresh(id: u64) {
     FRESH.with(|f| f.borrow_mut().insert(id));
 }

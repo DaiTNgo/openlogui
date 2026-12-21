@@ -81,7 +81,7 @@ pub fn put_library_back(u: LibUndo) {
 /// The format key Saved Scopes of Log Space `id` hang under (None: it is not read).
 pub fn format_key(w: Ws, id: u64) -> Option<FormatKey> {
     let sp = w.loaded_space_untracked(id)?;
-    Some(crate::highlight::panel::key_of_space(&sp.space))
+    Some(crate::spaces::highlights::key_of_space(&sp.space))
 }
 
 /// The Saved Scopes of the Log Space `id`'s format: (id, name, ★, matches the Scope now).

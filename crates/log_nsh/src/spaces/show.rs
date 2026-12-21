@@ -111,7 +111,7 @@ impl Ws {
                 let before = e.scope.clone();
                 e.read_from(&space);
                 // Highlights: a Log Space read for the first time starts on the ★ of its format; one read again whose format changed follows the ★ of the new one.
-                crate::highlight::panel::reading_changed(e, &space);
+                crate::spaces::highlights::reading_changed(e, &space);
                 if e.scope != before {
                     started = Some(crate::live::scope::Started { live: e.kind == SpaceKind::Live, scope: e.scope.clone() });
                 }
@@ -123,8 +123,8 @@ impl Ws {
                 if kind == SpaceKind::Static && space.files.iter().any(|f| f.has_row_sources()) {
                     e.row_order = Some(log_core::row_order::RowOrder::File);
                 }
-                crate::highlight::panel::start_highlights(&mut e, &space);
-                e.scope = log_core::scope::starting(&crate::highlight::panel::key_of_space(&space));
+                crate::spaces::highlights::start_highlights(&mut e, &space);
+                e.scope = log_core::scope::starting(&crate::spaces::highlights::key_of_space(&space));
                 if e.scope.is_applied() {
                     started = Some(crate::live::scope::Started { live: kind == SpaceKind::Live, scope: e.scope.clone() });
                 }

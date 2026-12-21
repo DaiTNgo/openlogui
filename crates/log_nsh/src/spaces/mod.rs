@@ -23,6 +23,7 @@ mod state;
 mod open;
 mod close;
 mod show;
+pub(crate) mod highlights;
 #[cfg(test)]
 pub(crate) mod test_support;
 #[cfg(test)]

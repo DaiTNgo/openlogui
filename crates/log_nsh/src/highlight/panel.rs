@@ -9,12 +9,10 @@
 
 use nsh_icon_lucide::Lucide;
 use crate::kit::colors;
-use log_core::hl_template::{FormatKey, HlRule, Source, SpaceHighlights, Template, TemplateChanged, TemplateId, from_clipboard_text, same_list, to_clipboard_text};
-use log_core::hl_template_store::{self as templates, DeletedTemplate};
+use log_core::hl_template::{FormatKey, HlRule, Source, SpaceHighlights, Template, TemplateChanged, TemplateId, from_clipboard_text, to_clipboard_text};
+use log_core::hl_template_store::{self as templates};
 use crate::kit::*;
 use nsh_base::theme;
-use crate::spaces::entry::SpaceEntry;
-use crate::spaces::timeline::Space;
 use crate::ws::*;
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 use nsh_core::element::input;
@@ -23,63 +21,10 @@ use crate::kit::tokens::AppTheme;
 
 // ----- the format of a Log Space ---------------------------------------------------
 
-/// The key Templates of a Log Space are kept under: the format it reads with
-/// (the Log Space's Log Format in one of several files, the File's Own Log
-/// Format in one of a single file); Auto-detect when it has none. A file
-/// Shown Alone has no key of its own: it uses its Log Space's.
-pub fn key_of_space(space: &Space) -> FormatKey {
-    FormatKey::of_format(space.reading.format.as_ref().map(|f| f.id.as_str()))
-}
-
-fn key_of_entry(e: &SpaceEntry) -> FormatKey {
-    match &e.loaded {
-        Some(sp) => key_of_space(sp),
-        // Not read now: the format of the Template it is tied to, if any.
-        None => e.highlights.linked_template().and_then(|t| templates::with(|s| s.key_of(t))).unwrap_or(FormatKey::AutoDetect),
-    }
-}
-
-
-/// A new Log Space `e` read as `space`: its Highlights follow the ★ of the format it reads with (an empty own list when there is none).
-pub fn start_highlights(e: &mut SpaceEntry, space: &Space) {
-    let key = key_of_space(space);
-    e.highlights = templates::with(|s| SpaceHighlights::starting(s, &key));
-}
-
-/// The Log Space `e` was read (again) as `space`. The first reading of a
-/// Log Space made unread starts on the ★ ([`crate::spaces::fresh::mark_fresh`]); else a state that
-/// points at a Template the library does not have is repaired, and one tied
-/// to a Template of another format than the one it reads with now moves:
-/// following goes to the ★ of the new format (an empty own list when it has
-/// none), an own list stays and forgets its Template (spec
-/// `highlight-template`, "Đổi format của Log Space").
-pub fn reading_changed(e: &mut SpaceEntry, space: &Space) {
-    let key = key_of_space(space);
-    let fresh = crate::spaces::fresh::take(e.id);
-    templates::with(|s| {
-        if fresh {
-            e.highlights = SpaceHighlights::starting(s, &key);
-            // The Scope starts on the ★ Saved Scope of the format too (a Log Space that has its own keeps it).
-            if e.scope.is_empty() {
-                e.scope = log_core::scope::starting(&key);
-            }
-            return;
-        }
-        let mut h = e.highlights.clone();
-        h.normalize(s);
-        if h.linked_template().and_then(|t| s.key_of(t)).is_some_and(|k| k != key) {
-            h.switch_format(s, &key);
-        }
-        if h != e.highlights {
-            e.highlights = h;
-        }
-    });
-}
-
 /// The format key of the tab `view` shows (its Log Space's reading).
 pub(crate) fn key_of_view(w: Ws, view: ViewId) -> FormatKey {
     let id = if view.is_user() { w.user_space() } else { w.view(view).and_then(|v| v.file.with_untracked(|f| f.as_ref().map(|f| f.id))) };
-    id.and_then(|id| w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(key_of_entry))).unwrap_or(FormatKey::AutoDetect)
+    id.and_then(|id| w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| e.format_key()))).unwrap_or(FormatKey::AutoDetect)
 }
 
 /// The name of the format `key` for a menu.
@@ -104,7 +49,7 @@ fn tracked_state(w: Ws) -> Option<(SpaceHighlights, FormatKey)> {
     let v = w.view(shown)?;
     let h = v.highlights?.get();
     let id = v.file.with(|f| f.as_ref().map(|f| f.id))?;
-    let key = w.spaces.with(|s| s.iter().find(|e| e.id == id).map(key_of_entry)).unwrap_or(FormatKey::AutoDetect);
+    let key = w.spaces.with(|s| s.iter().find(|e| e.id == id).map(|e| e.format_key())).unwrap_or(FormatKey::AutoDetect);
     Some((h, key))
 }
 
@@ -410,7 +355,7 @@ pub fn put_template_back(w: Ws, view: ViewId, space: u64, before: SpaceHighlight
         }
         TemplateUndo::Created { id } => {
             if let Some(d) = templates::update(|s| s.delete(id)) {
-                forget_template(w, &d.template);
+                w.forget_template(&d.template);
             }
         }
     }
@@ -509,48 +454,13 @@ fn save_card(w: Ws) -> View {
 
 // ----- a Template deleted --------------------------------------------------------------------
 
-/// Template `t` is gone from the library: every Log Space that followed it keeps its rules as its own list (its title says the Template was deleted), and so do the Agent Tabs. The ids of the Log Spaces that followed it.
-pub fn forget_template(w: Ws, t: &Template) -> Vec<u64> {
-    let mut followers = Vec::new();
-    if w.spaces.with_untracked(|v| v.iter().any(|e| e.highlights.following_id() == Some(t.id))) {
-        w.spaces.update(|v| {
-            for e in v.iter_mut() {
-                if e.highlights.on_template_deleted(t) {
-                    followers.push(e.id);
-                }
-            }
-        });
-        crate::spaces::entry::schedule_save(w);
-    }
-    w.agent_templates_changed(Some(t));
-    followers
-}
-
 /// Deletes Highlight Template `id` (Settings ▸ Log Formats): the Log Spaces and Agent Tabs that followed it keep its rules as their own lists, and the status bar says so with an Undo that gives the Template back and has them follow it again. Whether there was such a Template.
 pub fn delete_template(w: Ws, id: TemplateId) -> bool {
     let Some(d) = templates::update(|s| s.delete(id)) else { return false };
-    let followers = forget_template(w, &d.template);
+    let followers = w.forget_template(&d.template);
     let name = d.template.name.clone();
     w.did(format!("Deleted the Highlight Template “{name}”"), crate::highlight::Undo::TemplateDeleted { deleted: Box::new(d), followers });
     true
-}
-
-/// The Undo of [`delete_template`].
-pub fn put_deleted_template_back(w: Ws, d: DeletedTemplate, followers: Vec<u64>) {
-    let t = d.template.clone();
-    templates::update(|s| s.restore(d));
-    if !followers.is_empty() {
-        w.spaces.update(|v| {
-            for e in v.iter_mut().filter(|e| followers.contains(&e.id)) {
-                let back = matches!(&e.highlights.source, Source::Own { rules, from: Some((tid, _)) } if *tid == t.id && same_list(rules, &t.rules));
-                if back {
-                    e.highlights.source = Source::Following { template: t.id };
-                }
-            }
-        });
-        crate::spaces::entry::schedule_save(w);
-    }
-    w.agent_templates_changed(None);
 }
 
 // ----- Copy and Paste ----------------------------------------------------------------------------
