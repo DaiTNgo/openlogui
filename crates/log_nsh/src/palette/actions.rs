@@ -1,6 +1,13 @@
 //! What the palette does: open, close, run a command, jump to a setting.
 
-use super::*;
+use crate::command::Command;
+use crate::command::ctx::Ctx;
+use super::card::Row;
+use super::card::pickable;
+use super::card::rows;
+use super::state::MAX_RECENT;
+use super::state::save_recent;
+use crate::ws::*;
 
 pub fn open(w: Ws) {
     let p = w.palette;
