@@ -44,7 +44,9 @@ pub(crate) const UNIT_W: f32 = 38.0;
 pub(crate) const KEYS_W: f32 = 150.0;
 pub(crate) const SOURCE_W: f32 = 70.0;
 
-pub fn settings_page(w: Ws) -> View {
+/// The Settings page. `agents_note` is drawn under the rows of Settings › Agents (the MCP Server's
+/// note, which the shell takes from `mcp`: Settings sits below it).
+pub fn settings_page(w: Ws, agents_note: fn(Ws) -> View) -> View {
     let s = w.set;
     // A memo, so a keystroke while already searching does not run the body
     // again (the scroll, the title and `rows` keep their place; `rows` reads
@@ -71,7 +73,7 @@ pub fn settings_page(w: Ws) -> View {
                     SetPage::Plugins => crate::formats::plugins_page::page(w),
                     SetPage::Terminal => crate::terminal::settings_page(w),
                     SetPage::Appearance => view().child(rows(w, Some(SetPage::Appearance))).child(dynamic(move || crate::settings::appearance::notes(w))).child(crate::diagnostics::settings_block(w)),
-                    SetPage::Agents => view().child(rows(w, Some(SetPage::Agents))).child(dynamic(move || mcp_server(w))),
+                    SetPage::Agents => view().child(rows(w, Some(SetPage::Agents))).child(dynamic(move || agents_note(w))),
                     p => rows(w, Some(p)),
                 }
             };

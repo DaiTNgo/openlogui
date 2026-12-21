@@ -23,5 +23,3 @@ mod actions;
 
 pub use cols::*;
 pub use tab_view::*;
-#[cfg(feature = "testing")]
-pub mod testing;

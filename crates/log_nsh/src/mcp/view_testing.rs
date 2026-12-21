@@ -6,7 +6,7 @@
 
 use crate::view::{TabView};
 use crate::highlight::SpaceHighlightsExt as _;
-use crate::mcp::bridge::{WsBridge, WsHandle};
+use super::bridge::{WsBridge, WsHandle};
 use crate::ws::{GroupId, ViewId, Ws};
 use log_core::filter::{FilterPass, ValueState};
 use std::cell::RefCell;
@@ -27,7 +27,7 @@ pub fn enable() {
 /// Called by the root component: starts the bridge if a test wants it.
 pub(crate) fn install(w: Ws) {
     if WANTED.load(Ordering::Relaxed) {
-        let b = crate::mcp::bridge::start(w);
+        let b = super::bridge::start(w);
         *HANDLE.lock().unwrap() = Some(b.handle());
         BRIDGE.with(|s| *s.borrow_mut() = Some(b));
     }

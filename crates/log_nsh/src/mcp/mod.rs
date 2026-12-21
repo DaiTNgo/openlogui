@@ -30,6 +30,7 @@ mod groups;
 // layout shim: ticket 15
 pub use crate::diagnostics::logbuf;
 pub mod rows;
+pub(crate) mod settings_block;
 mod server;
 mod space;
 mod get_state;
@@ -39,6 +40,8 @@ mod token;
 mod term;
 pub mod tools;
 mod view_settings;
+#[cfg(feature = "testing")]
+pub mod view_testing;
 
 pub use crate::command::Level;
 

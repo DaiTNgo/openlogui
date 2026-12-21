@@ -137,7 +137,7 @@ pub fn App() -> impl IntoElement {
     #[cfg(feature = "testing")]
     mcp::rows::testing::install(w);
     #[cfg(feature = "testing")]
-    view::testing::install(w);
+    mcp::view_testing::install(w);
     // Each column as wide as the user set it, else as its longest value, in
     // both views. What the lines give is shown once a frame at most.
     effect(move || view::grid::refresh_widths(w));
