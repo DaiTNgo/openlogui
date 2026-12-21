@@ -39,7 +39,7 @@ fn leave_view(w: Ws) {
 /// kept when that tab showed (`show_view`): it is only put back.
 pub fn activate(w: Ws, sp: Option<SharedSpace>) {
     note_tab_shown(w);
-    let Ws { file, stats, shown_name, selected, list, .. } = w;
+    let Ws { file, selected, list, .. } = w;
     let scroll_to_top = batch(|| {
         let from_agent = !w.shown.get_untracked().is_user();
         if from_agent {
@@ -50,7 +50,7 @@ pub fn activate(w: Ws, sp: Option<SharedSpace>) {
         if from_agent || leaving != arriving {
             if let Some((id, part)) = leaving {
                 let kept = ViewState::capture(w);
-                w.spaces.update(|v| {
+                crate::spaces::update_entries(w, |v| {
                     if let Some(e) = v.iter_mut().find(|e| e.id == id) {
                         e.keep_view(part, kept);
                     }
@@ -73,11 +73,11 @@ pub fn activate(w: Ws, sp: Option<SharedSpace>) {
                     None => tabs.iter().position(|t| !t.is_user()).unwrap_or(tabs.len()),
                 };
                 tabs.insert(at, TabRef::user(id, part));
-                w.tabs.set(tabs);
+                crate::spaces::set_tabs(w, tabs);
             }
         }
-        stats.set(sp.as_ref().map(|s| s.space.stats.clone()));
-        shown_name.set(sp.as_ref().map(|s| s.space.name.clone()).unwrap_or_default());
+        crate::spaces::set_stats(w, sp.as_ref().map(|s| s.space.stats.clone()));
+        crate::spaces::set_shown_name(w, sp.as_ref().map(|s| s.space.name.clone()).unwrap_or_default());
         file.set(sp);
         w.page.set(None);
         selected.set(None);
@@ -132,7 +132,7 @@ pub fn show_line(w: Ws, n: usize) {
 /// entry once nothing reads it). Whether it is a Live one.
 pub(crate) fn let_go_lines(w: Ws, id: u64) -> bool {
     let mut live = false;
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == id) {
             crate::spaces::bookmark_mirror::fold_entry(e, true);
             e.loaded = None;
@@ -174,7 +174,7 @@ pub fn put_loaded(w: Ws, id: u64, kind: SpaceKind, space: Arc<Space>) -> Option<
             v.push(e);
         }
     }
-    w.spaces.set(v);
+    crate::spaces::set_entries(w, v);
     let s = started?;
     if s.live {
         return Some(s);
@@ -218,7 +218,7 @@ pub fn shown_tab_tracked(w: Ws) -> Option<usize> {
 
 /// The user showed a tab: the tab strip brings the shown tab into sight.
 pub fn note_tab_shown(w: Ws) {
-    w.tab_reveal.update(|n| *n += 1);
+    crate::spaces::reveal_tab(w);
 }
 
 /// Shows the right dock at panel `p` (a Log Space's tab, where the panels are).

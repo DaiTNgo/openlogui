@@ -31,7 +31,7 @@ fn reloaded(w: Ws, id: u64, what: &str, devices: &[String], note: &str, count: u
     if failed.len() < count && super::show::loaded_space_untracked(w, id).is_some() {
         super::open::load_planned(w, id, false, std::rc::Rc::new(|e: &super::entry::SpaceEntry| Some(e.clone())));
     } else if w.status.with_untracked(|s| s == note) {
-        w.status.set(String::new());
+        crate::spaces::set_status(w, String::new());
     }
     if failed.is_empty() {
         w.say(format!("Reloaded {what} from {}", devices.join(", ")));

@@ -11,10 +11,10 @@ use nsh_core::prelude::*;
 /// the command line shows instead).
 fn restore(w: Ws, f: SpacesFile, show: bool) {
     let next = f.spaces.iter().map(|e| e.id + 1).max().unwrap_or(1);
-    w.next_id.set(next.max(w.next_id.get_untracked()));
+    crate::spaces::set_next_id(w, next.max(w.next_id.get_untracked()));
     // (The Highlight Rules are each Log Space's, in its entry: `w.fh.rules` is worked out when a tab shows.)
-    w.spaces.set(f.spaces);
-    w.tabs.set(f.tabs);
+    crate::spaces::set_entries(w, f.spaces);
+    crate::spaces::set_tabs(w, f.tabs);
     // The Compare tabs come back as they were left, each read when shown.
     crate::compare::restore(w, f.compares);
     if let (true, Some(i)) = (show, f.active) {

@@ -221,13 +221,13 @@ pub(super) fn take_in(w: Ws, id: u64, ls: &Shared, changed: bool, prepared: Opti
             let mut shown_now = None;
             match showing {
                 Some(None) => {
-                    w.stats.set(Some(space.stats.clone()));
+                    crate::spaces::set_stats(w, Some(space.stats.clone()));
                     shown_now = Some(space.clone());
                     w.file.set(Some(shared));
                 }
                 Some(Some(i)) => {
                     if let Some(alone) = space.alone(i) {
-                        w.stats.set(Some(alone.stats.clone()));
+                        crate::spaces::set_stats(w, Some(alone.stats.clone()));
                         shown_now = Some(alone.clone());
                         w.file.set(Some(SharedSpace { id, space: alone, part: Some(i) }));
                     }

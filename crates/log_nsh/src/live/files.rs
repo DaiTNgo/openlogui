@@ -47,7 +47,7 @@ pub fn remove_file(w: Ws, id: u64, i: usize) -> bool {
     crate::spaces::actions::file_removed(w, id, i);
     // It is not followed again when the Log Space opens again.
     if let Some((device, what)) = what {
-        w.spaces.update(|v| {
+        crate::spaces::update_entries(w, |v| {
             if let Some(e) = v.iter_mut().find(|e| e.id == id) {
                 e.sources.retain(|s| !is_source_of(s, &device, &what));
                 // Nor by a Live Glob that brought it.

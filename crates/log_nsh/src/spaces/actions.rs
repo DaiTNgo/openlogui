@@ -52,7 +52,7 @@ pub fn show_file(w: Ws, id: u64, i: usize) {
         format!("Reading {} as {format}…", space.files[i].name)
     });
     if let Some(line) = &reading {
-        w.status.set(line.clone());
+        crate::spaces::set_status(w, line.clone());
     }
     // The file's space as it is read, step by step, ending with the whole
     // one; the channel closes when the reading ends.
@@ -82,13 +82,13 @@ pub fn show_file(w: Ws, id: u64, i: usize) {
                     up = true;
                 } else if w.file.get_untracked().is_some_and(|f| f.id == id && f.part == Some(i)) {
                     // The file is up: its rows grow, the view stays where it is.
-                    w.stats.set(Some(shown.space.stats.clone()));
+                    crate::spaces::set_stats(w, Some(shown.space.stats.clone()));
                     w.file.set(Some(shown));
                 }
             }
             // The line is ours to take away only while it is still the one up.
             if reading.is_some_and(|line| w.status.get_untracked() == line) {
-                w.status.set(String::new());
+                crate::spaces::set_status(w, String::new());
             }
         });
     });
@@ -146,7 +146,7 @@ pub fn locate_file(w: Ws, id: u64, i: usize, name: String) {
 /// space is read again, the file keeping its place and name.
 pub fn locate(w: Ws, id: u64, i: usize, path: PathBuf) {
     let mut entry = None;
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == id) {
             if e.locate(i, &path) {
                 entry = Some(e.clone());
@@ -166,7 +166,7 @@ pub fn locate(w: Ws, id: u64, i: usize, path: PathBuf) {
 /// Tab's View is let go by `view::agent_groups::watch_tabs`), and the tabs of the files after it
 /// follow them up.
 pub fn file_removed(w: Ws, id: u64, i: usize) {
-    w.tabs.update(|v| {
+    crate::spaces::update_tabs(w, |v| {
         v.retain(|t| !(t.space == id && t.part == Some(i)));
         for t in v.iter_mut().filter(|t| t.space == id) {
             if let Some(p) = t.part.as_mut().filter(|p| **p > i) {
@@ -218,7 +218,7 @@ pub fn folder_files(dir: &std::path::Path) -> Vec<PathBuf> {
 /// Marks the Log Space `id` made by the agent `agent` (None: the user; kept
 /// in `spaces.json`). For the MCP Server's `open_tab` (agent-group-mcp).
 pub(crate) fn set_made_by(w: Ws, id: u64, agent: Option<String>) {
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == id) {
             e.made_by = agent;
         }

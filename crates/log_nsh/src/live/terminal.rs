@@ -97,7 +97,7 @@ pub fn make(w: Ws) -> Option<u64> {
 /// A hand rename of Log Space `id`: a Terminal Log Space keeps the name (task 4.4).
 pub fn named_by_hand(w: Ws, id: u64) {
     if is_terminal_space(w, id) {
-        w.spaces.update(|v| {
+        crate::spaces::update_entries(w, |v| {
             if let Some(e) = v.iter_mut().find(|e| e.id == id) {
                 e.name_by_hand = true;
             }
@@ -197,7 +197,7 @@ fn edit_spec(w: Ws, id: u64, f: impl FnOnce(&mut Pins, &mut Option<String>)) {
     if before == (pins.clone(), folder.clone()) {
         return;
     }
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(SourceSpec::Terminal { pins: p, folder: fo }) = v.iter_mut().find(|e| e.id == id).and_then(|e| e.sources.iter_mut().find(|s| matches!(s, SourceSpec::Terminal { .. }))) {
             *p = pins;
             *fo = folder;
@@ -226,7 +226,7 @@ pub(super) fn sync_name(w: Ws, id: u64, info: &super::Info) {
     if name == wanted {
         return;
     }
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == id) {
             e.name = wanted.clone();
         }

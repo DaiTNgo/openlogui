@@ -50,7 +50,7 @@ pub fn reread_copies(w: Ws, copies: Vec<(String, String, PathBuf)>, then: impl F
     devices.sort();
     devices.dedup();
     let note = format!("Reloading {what} from {}…", devices.join(", "));
-    w.status.set(note.clone());
+    crate::spaces::set_status(w, note.clone());
     for (_, _, local) in &copies {
         COPYING.with(|c| c.borrow_mut().push(local.clone()));
     }

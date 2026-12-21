@@ -270,7 +270,7 @@ fn clock_of(id: u64) -> Option<(BTreeMap<String, i64>, bool)> {
 /// The Log Space keeps its offsets and the switch, to have them when it opens again.
 fn keep_clock(w: Ws, id: u64) {
     let Some((offsets, raw)) = clock_of(id) else { return };
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == id) {
             e.clock_offsets = offsets;
             e.raw_time = raw;

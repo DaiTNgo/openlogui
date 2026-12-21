@@ -218,7 +218,7 @@ pub fn change_quiet(w: Ws, id: u64, f: impl FnOnce(&mut Scope)) -> Option<(Scope
 fn set(w: Ws, id: u64, before: &Scope, next: Scope) -> u64 {
     let widen = next.may_keep_more_than(before);
     let (kind, shown) = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| (e.kind, e.loaded.is_some()))).unwrap_or((SpaceKind::Static, false));
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == id) {
             e.scope = next.clone();
         }

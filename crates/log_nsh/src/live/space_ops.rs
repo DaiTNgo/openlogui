@@ -65,7 +65,7 @@ fn change(e: &SpaceEntry, f: impl FnOnce(&mut SpaceEntry)) -> Option<SpaceEntry>
 
 /// `f` changes the entry of Log Space `id` (which is saved).
 fn keep(w: Ws, id: u64, f: impl FnOnce(&mut SpaceEntry)) {
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == id) {
             f(e);
         }
@@ -155,7 +155,7 @@ pub fn move_file(w: Ws, id: u64, file: usize, over: usize) {
     let names = file_names_of(w, id);
     let refs: Vec<&str> = names.iter().map(String::as_str).collect();
     let mut moved = false;
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         let Some(e) = v.iter_mut().find(|e| e.id == id) else { return };
         let mut blocks = e.file_blocks(&refs);
         if crate::spaces::entry::move_block(&mut blocks, file, over) {
@@ -173,7 +173,7 @@ pub fn move_file(w: Ws, id: u64, file: usize, over: usize) {
 pub fn sort_files(w: Ws, id: u64, by: crate::spaces::entry::FileSort) {
     let names = file_names_of(w, id);
     let mut changed = false;
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         let Some(e) = v.iter_mut().find(|e| e.id == id) else { return };
         let order = match by {
             crate::spaces::entry::FileSort::Added => Vec::new(),

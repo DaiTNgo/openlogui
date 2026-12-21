@@ -217,7 +217,7 @@ pub(crate) fn keep_glob_files(w: Ws, id: u64, device: &str, pat: &str) {
     if !stale {
         return;
     }
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == id) {
             for s in e.sources.iter_mut() {
                 if s.is_glob(device, &dir, pattern)
@@ -563,7 +563,7 @@ pub fn apply_file(w: Ws, id: u64, from_device: &str, from_path: &str, device: &s
     };
     // The Log Space follows the new values when it opens again, in the same place among its sources.
     let spec = SourceSpec::RemoteFile { device: device.to_string(), path: path.to_string(), starting_time: start.clone() };
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == id) {
             match e.sources.iter().position(|s| super::is_source_of(s, from_device, &old)) {
                 Some(k) => e.sources[k] = spec.clone(),
@@ -576,7 +576,7 @@ pub fn apply_file(w: Ws, id: u64, from_device: &str, from_path: &str, device: &s
     // The title names the file shown: its new name, as Rename… does.
     if w.file.with_untracked(|f| f.as_ref().is_some_and(|f| f.id == id)) {
         if let Some(name) = crate::spaces::show::name_of(w, id) {
-            w.shown_name.set(name);
+            crate::spaces::set_shown_name(w, name);
         }
     }
     if device != from_device {
@@ -642,7 +642,7 @@ pub fn apply_glob(w: Ws, id: u64, old: &GlobSpec, new: &GlobSpec, plan: GlobPlan
     // The glob keeps the files it brought: those kept and those that joined.
     let brought: Vec<String> = plan.keep.iter().chain(joined.iter()).cloned().collect();
     let now = SourceSpec::LiveGlob { device: new.device.clone(), dir: new.dir.clone(), pattern: new.pattern.clone(), stopped: new.stopped, files: Some(brought.clone()) };
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == id) {
             match e.sources.iter().position(|s| is_spec(s, old)) {
                 Some(k) => e.sources[k] = now.clone(),
@@ -684,7 +684,7 @@ pub fn apply_glob(w: Ws, id: u64, old: &GlobSpec, new: &GlobSpec, plan: GlobPlan
 /// Project opens again.
 pub fn set_glob_stopped(w: Ws, id: u64, g: &GlobSpec, stopped: bool) {
     let mut found = false;
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == id) {
             // The files it brought stay kept with it.
             if let Some(SourceSpec::LiveGlob { stopped: s, .. }) = e.sources.iter_mut().find(|s| is_spec(s, g)) {

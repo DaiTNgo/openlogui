@@ -46,14 +46,14 @@ pub fn shown(w: Ws, id: u64) {
 /// A new id for a Compare tab (they share the counter of the Log Spaces).
 pub fn next_id(w: Ws) -> u64 {
     let id = w.next_id.get_untracked();
-    w.next_id.set(id + 1);
+    crate::spaces::set_next_id(w, id + 1);
     id
 }
 
 /// The tabs kept at quit come back, each read when shown.
 pub fn restore(w: Ws, specs: Vec<CompareSpec>) {
     let next = specs.iter().map(|s| s.id + 1).max().unwrap_or(0);
-    w.next_id.set(next.max(w.next_id.get_untracked()));
+    crate::spaces::set_next_id(w, next.max(w.next_id.get_untracked()));
     let known: Vec<u64> = w.spaces.with_untracked(|v| v.iter().map(|e| e.id).collect());
     // A Log Space that is no longer kept leaves nothing to compare.
     let specs: Vec<CompareSpec> = specs.into_iter().filter(|s| known.contains(&s.left.space) && known.contains(&s.right.space)).collect();

@@ -30,7 +30,7 @@ pub fn close_tab(w: Ws, i: usize) {
     let Some(t) = w.tabs.with_untracked(|v| v.get(i).copied()) else { return };
     crate::diagnostics::activity::record("close-tab", format!("tab {} of {}", i + 1, w.tabs.with_untracked(|v| v.len())));
     let was_shown = crate::spaces::show::shown_tab(w) == Some(i);
-    w.tabs.update(|v| {
+    crate::spaces::update_tabs(w, |v| {
         v.remove(i);
     });
     if !t.is_user() {
@@ -48,7 +48,7 @@ pub fn close_tab(w: Ws, i: usize) {
     }
     // Opened again, it starts with no Search and one Focus Tab (spec `focus-group`).
     if t.is_user() {
-        w.spaces.update(|v| {
+        crate::spaces::update_entries(w, |v| {
             if let Some(e) = v.iter_mut().find(|e| e.id == t.space) {
                 e.forget_session(t.part);
             }

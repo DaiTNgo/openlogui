@@ -187,7 +187,7 @@ pub fn copy_as_one_file(w: Ws, id: u64) {
     let total = Arc::new(AtomicU64::new(held as u64));
     let counting = total.clone();
     let for_copy = scope.clone();
-    w.status.set(format!("Copying {name} — 0%"));
+    crate::spaces::set_status(w, format!("Copying {name} — 0%"));
     w.root.run(|| {
         spawn(async move {
             let mut job = blocking(move || {
@@ -200,11 +200,11 @@ pub fn copy_as_one_file(w: Ws, id: u64) {
                     r = &mut job => break r,
                     _ = timer(PROGRESS_TICK) => {
                         let pct = done.load(Ordering::Relaxed) * 100 / total.load(Ordering::Relaxed).max(1);
-                        w.status.set(format!("Copying {name} — {pct}%"));
+                        crate::spaces::set_status(w, format!("Copying {name} — {pct}%"));
                     }
                 }
             };
-            w.status.set(String::new());
+            crate::spaces::set_status(w, String::new());
             match res {
                 Ok(Ok(copied)) if copied.rows == 0 => {
                     let _ = std::fs::remove_file(&copied.log);
@@ -227,7 +227,7 @@ pub fn copy_as_one_file(w: Ws, id: u64) {
                         waited += ADOPT_POLL;
                         let mut spaces = w.spaces.get_untracked();
                         let Some((new_id, reread)) = adopt_scope(&mut spaces, &log, &scope) else { continue };
-                        w.spaces.set(spaces);
+                        crate::spaces::set_entries(w, spaces);
                         crate::spaces::entry::schedule_save(w);
                         if reread {
                             crate::spaces::open::load_planned(w, new_id, false, std::rc::Rc::new(|e: &SpaceEntry| Some(e.clone())));

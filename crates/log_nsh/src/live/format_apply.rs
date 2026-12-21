@@ -355,7 +355,7 @@ impl Edit {
 /// ends later keeps them; the Log Format goes by the read, as it always did.
 fn write_static(w: Ws, id: u64, edit: Edit) {
     let loaded = crate::spaces::show::loaded_space_untracked(w, id).is_some();
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == id) {
             edit.put_files(e);
             if !loaded {
@@ -500,13 +500,13 @@ pub fn open_file_in_new_space(w: Ws, id: u64, i: usize, path: std::path::PathBuf
     // The entry is made with the format at its place 0, then opened like a Log Space from before.
     let label = crate::spaces::timeline::numbered(&crate::spaces::timeline::space_name(std::slice::from_ref(&path)), &crate::spaces::show::names_taken(w));
     let new = w.next_id.get_untracked();
-    w.next_id.set(new + 1);
+    crate::spaces::set_next_id(w, new + 1);
     let mut e = crate::spaces::entry::SpaceEntry::new(new, label, crate::spaces::entry::SpaceKind::Static, crate::spaces::entry::ViewState::for_new(w));
     e.sources = vec![crate::spaces::entry::SourceSpec::of_path(&path)];
     e.names = vec![name];
     e.file_formats.insert(0, choice);
     crate::spaces::fresh::mark_fresh(new);
-    w.spaces.update(|v| v.push(e));
+    crate::spaces::update_entries(w, |v| v.push(e));
     crate::spaces::entry::schedule_save(w);
     crate::spaces::open::open_static_entry(w, new, None);
 }
@@ -543,7 +543,7 @@ fn reread(w: Ws, id: u64) {
                     (Some(i), Some(a)) => SharedSpace { id, space: a, part: Some(i) },
                     _ => shared,
                 };
-                w.stats.set(Some(shown.space.stats.clone()));
+                crate::spaces::set_stats(w, Some(shown.space.stats.clone()));
                 w.file.set(Some(shown));
             }
         })

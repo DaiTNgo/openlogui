@@ -18,7 +18,7 @@ pub fn remove_space(w: Ws, id: u64) {
     let shown = if w.shown.get_untracked().is_user() { w.file.with_untracked(|f| f.as_ref().filter(|f| f.id == id).map(|f| f.part)) } else { None };
     if let Some(part) = shown {
         let kept = ViewState::capture(w);
-        w.spaces.update(|v| v[index].keep_view(part, kept));
+        crate::spaces::update_entries(w, |v| v[index].keep_view(part, kept));
     }
     let mut entry = w.spaces.with_untracked(|v| v[index].clone());
     // Undo puts it back with the Bookmarks it had.
@@ -44,13 +44,13 @@ pub fn remove_space(w: Ws, id: u64) {
     let first = tabs.first().map(|(i, _)| *i);
     // Watch goes with its tab (Undo puts the tabs back without it).
     let tabs: Vec<(usize, TabRef)> = tabs.into_iter().map(|(i, t)| (i, TabRef { watch: false, ..t })).collect();
-    w.tabs.update(|v| v.retain(|t| t.space != id));
+    crate::spaces::update_tabs(w, |v| v.retain(|t| t.space != id));
     // A Live one stops reading now, and lets go of its Device unless
     // something else uses it (one gone Dormant read nothing to stop).
     if entry.kind == SpaceKind::Live {
         crate::live::stop(w, id);
     }
-    w.spaces.update(|v| v.retain(|e| e.id != id));
+    crate::spaces::update_entries(w, |v| v.retain(|e| e.id != id));
     w.sb.collapsed.update(|c| c.retain(|x| *x != id));
     if shown.is_some() {
         let left = w.tabs.with_untracked(|v| v.len());

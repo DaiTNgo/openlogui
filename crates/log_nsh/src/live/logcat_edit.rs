@@ -128,7 +128,7 @@ pub fn apply(w: Ws, ed: &Editing, new: LogcatSpec, cmd: log_core::live::SourceCo
         return Err(format!("The Logcat of {} is no longer in {}", ed.device, crate::spaces::show::name_of(w, ed.id).unwrap_or_default()));
     }
     let spec = SourceSpec::Logcat { device: ed.device.clone(), buffers: new.buffers.clone(), packages: new.apps(), advanced: new.advanced.clone() };
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == ed.id) {
             match e.sources.iter().position(|s| super::is_source_of(s, &ed.device, &old)) {
                 Some(k) => e.sources[k] = spec.clone(),

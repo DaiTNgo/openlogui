@@ -256,7 +256,7 @@ fn sync(w: Ws) {
         w.marks.kept.set(kept);
     }
     if spaces != before {
-        w.spaces.set(spaces);
+        crate::spaces::set_entries(w, spaces);
     }
     if ST.with(|st| st.borrow().waiting.is_empty()) {
         finish_migration();

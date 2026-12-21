@@ -82,7 +82,7 @@ pub(crate) fn space_drop_below(order: &[u64], from_id: u64, target_id: u64) -> O
 
 /// Puts the Log Space `id` at place `to` of the sidebar (kept in `spaces.json`).
 pub(crate) fn move_space(w: Ws, id: u64, to: usize) {
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(from) = v.iter().position(|e| e.id == id) {
             let e = v.remove(from);
             v.insert(to.min(v.len()), e);

@@ -57,11 +57,11 @@ fn put_back(w: Ws, r: Removed) {
             k.markers.extend(r.markers);
         });
     }
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         let at = r.index.min(v.len());
         v.insert(at, r.entry);
     });
-    w.tabs.update(|v| {
+    crate::spaces::update_tabs(w, |v| {
         for (i, t) in r.tabs {
             let at = i.min(v.len());
             v.insert(at, t);

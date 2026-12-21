@@ -187,7 +187,7 @@ pub fn set_watch(w: Ws, i: usize, on: bool) -> Result<(), String> {
             return Err(WATCH_FULL.into());
         }
     }
-    w.tabs.update(|v| {
+    crate::spaces::update_tabs(w, |v| {
         if let Some(t) = v.get_mut(i) {
             t.watch = on;
         }

@@ -165,7 +165,7 @@ fn open(w: Ws, d: &Device, starts: Vec<Start>, into: Option<u64>, name: Option<S
     // A Live Log Space follows any Device's files and tabs (multi-device-live-space): nothing keeps these tabs out of it.
     let id = into.unwrap_or_else(|| {
         let id = w.next_id.get_untracked();
-        w.next_id.set(id + 1);
+        crate::spaces::set_next_id(w, id + 1);
         id
     });
     let space_name = match into {
@@ -298,7 +298,7 @@ pub(super) fn sync_space(w: Ws, id: u64) {
     if moved.is_empty() {
         return;
     }
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         let Some(e) = v.iter_mut().find(|e| e.id == id) else { return };
         for m in &moved {
             let at = e.sources.iter().position(|s| matches!(s, SourceSpec::BrowserTab { device, url, .. } if *device == m.device && *url == m.url && s.latest_url() == Some(m.from.as_str())));

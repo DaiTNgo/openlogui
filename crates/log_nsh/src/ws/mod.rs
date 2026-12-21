@@ -34,8 +34,9 @@ pub struct Ws {
     /// Every Log Space, read or not, in sidebar order (`saved`); the tabs, in
     /// tab order; and what the log tab shows (a tab's Log Space or File View),
     /// with its counts and name.
-    pub spaces: Signal<Vec<SpaceEntry>>,
-    pub tabs: Signal<Vec<TabRef>>,
+    pub sp: crate::spaces::SpacesState,
+    pub spaces: ReadSignal<Vec<SpaceEntry>>,
+    pub tabs: ReadSignal<Vec<TabRef>>,
     pub file: Signal<Option<SharedSpace>>,
     /// What `file` shows, as rows ([`Build`]). The same while a Live batch
     /// only adds rows at the end, so what reads it (a row on screen) is not
@@ -45,12 +46,12 @@ pub struct Ws {
     /// file of a File View. The same for every Live batch, so what only needs to know
     /// which view shows reads this, not `file`.
     pub shown_key: Memo<Option<(u64, Option<usize>)>>,
-    pub next_id: Signal<u64>,
-    pub stats: Signal<Option<Stats>>,
-    pub shown_name: Signal<String>,
-    pub status: Signal<String>,
+    pub next_id: ReadSignal<u64>,
+    pub stats: ReadSignal<Option<Stats>>,
+    pub shown_name: ReadSignal<String>,
+    pub status: ReadSignal<String>,
     /// Unified determinate loading progress (`Some(0..=100)`) while unpacking / indexing.
-    pub load_pct: Signal<Option<u8>>,
+    pub load_pct: ReadSignal<Option<u8>>,
     /// The Open picker (⌘O), and its Recent list.
     pub pk: crate::files::picker::Picker,
     pub recent: Signal<Vec<Recent>>,
@@ -92,7 +93,7 @@ pub struct Ws {
     pub scope_epoch: Signal<u64>,
     /// Counts each time the user shows a tab (a Log Space or its file, an
     /// Agent Tab): the tab strip brings the shown tab into sight then.
-    pub tab_reveal: Signal<u64>,
+    pub tab_reveal: ReadSignal<u64>,
     /// The open pages (tabs that are not Log Spaces), and the one shown: while
     /// one shows, the center is that page instead of the Log Space in `file`.
     pub pages: Signal<Vec<Page>>,
@@ -159,18 +160,20 @@ impl Ws {
         let live = crate::live::Live::new();
         let page: Signal<Option<Page>> = signal(None);
         let dev = crate::devices::Devs::new();
+        let sp = crate::spaces::SpacesState::new();
         Ws {
             root: Owner::current(),
-            spaces: signal(Vec::new()),
-            tabs: signal(Vec::new()),
+            sp,
+            spaces: sp.entries(),
+            tabs: sp.tabs(),
             file,
             build: computed(move || file.with(|f| f.as_ref().map(SharedSpace::build))),
             shown_key: computed(move || file.with(|f| f.as_ref().map(|f| (f.id, f.part)))),
-            next_id: signal(1),
-            stats: signal(None),
-            shown_name: signal(String::new()),
-            status: signal(String::from("No Log Space")),
-            load_pct: signal(None),
+            next_id: sp.next_id(),
+            stats: sp.stats(),
+            shown_name: sp.shown_name(),
+            status: sp.status(),
+            load_pct: sp.load_pct(),
             pk: crate::files::picker::Picker::new(),
             recent: signal(picker::load_recent()),
             open_menu: signal(false),
@@ -195,7 +198,7 @@ impl Ws {
             hscroll: element_ref(),
             hscroll_w: signal(0.0),
             scope_epoch: signal(0),
-            tab_reveal: signal(0),
+            tab_reveal: sp.tab_reveal(),
             pages: signal(Vec::new()),
             cmp: crate::compare::Compares::new(),
             page,

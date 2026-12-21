@@ -127,7 +127,7 @@ pub(crate) fn put_user_looks(w: Ws, at: (u64, Option<usize>), looks: ViewLooks) 
         });
         return;
     }
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == at.0) {
             let mut kept = e.view_of(at.1);
             e.highlights = looks.into_kept(&mut kept);

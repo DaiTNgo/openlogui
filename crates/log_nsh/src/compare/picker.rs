@@ -271,7 +271,7 @@ fn commit(w: Ws) {
     };
     let spec = CompareSpec { id: super::next_id(w), left: side(p.left, l), right: side(p.right, r) };
     for s in [&spec.left, &spec.right] {
-        w.spaces.update(|v| {
+        crate::spaces::update_entries(w, |v| {
             if let Some(e) = v.iter_mut().find(|e| e.id == s.space) {
                 e.compare_start = Some(s.keyword.clone());
             }

@@ -325,7 +325,7 @@ pub fn load_with_formats(w: Ws, id: Option<u64>, space_label: String, recent_pat
 /// it says how it went to `quiet` only.
 #[allow(clippy::too_many_arguments)]
 fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>, part: Option<usize>, again: Option<ToastAction>, guard: Option<Guard>, format: Option<log_core::log_format::FormatChoice>, file_formats: std::collections::BTreeMap<usize, log_core::log_format::FormatChoice>, quiet: Option<Then>, files: impl FnOnce() -> (Vec<PathBuf>, Vec<String>) + Send + 'static) {
-    let Ws { root, status, load_pct, .. } = w;
+    let Ws { root, .. } = w;
     // The Static Log Spaces to look for the same files in, in sidebar order.
     let existing: Vec<(u64, String, Vec<SourceSpec>)> = match (&again, id) {
         (Some(_), None) => w.spaces.with_untracked(|v| v.iter().filter(|e| e.kind == SpaceKind::Static && !e.sources.is_empty()).map(|e| (e.id, e.name.clone(), e.sources.clone())).collect()),
@@ -335,12 +335,12 @@ fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>,
     let say_opened = id.is_none() || guard.as_ref().is_some_and(|g| g.opened);
     let all = recent_paths;
     let count = all.len();
-    status.set(format!("Opening {}…", crate::kit::plural(count, "file")));
+    crate::spaces::set_status(w, format!("Opening {}…", crate::kit::plural(count, "file")));
     crate::diagnostics::activity::record("open-file", format!("{count} file(s) into {}", if id.is_some() { "a Log Space" } else { "a new Log Space" }));
     // An agent's read shows nothing; the user's says where Archives were unpacked.
     let shows_progress = quiet.is_none();
     if shows_progress {
-        load_pct.set(Some(0));
+        crate::spaces::set_load_pct(w, Some(0));
     }
     let noted = log_core::files::archives::take_noted();
     let had_noted = !noted.is_empty();
@@ -378,9 +378,9 @@ fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>,
         // The status line and loading bar follow unpacking & indexing while the read runs off the UI thread.
         match unpacking(w, &progress, shows_progress, &space_label, blocking(open)).await {
             Ok(Ok((Opened::Existing(found, name), _))) => {
-                status.set(String::new());
+                crate::spaces::set_status(w, String::new());
                 if shows_progress {
-                    load_pct.set(None);
+                    crate::spaces::set_load_pct(w, None);
                 }
                 if let Some(then) = quiet {
                     return then(w, Ok(found));
@@ -394,7 +394,7 @@ fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>,
                 reports.extend(noted);
                 let Some((id, sp)) = read_into(w, id, guard, sp) else {
                     if shows_progress {
-                        load_pct.set(None);
+                        crate::spaces::set_load_pct(w, None);
                     }
                     if let Some(then) = quiet {
                         then(w, Err(format!("{label_for_log} was removed or changed while it was read")));
@@ -405,7 +405,7 @@ fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>,
                     Some(then) => {
                         log::info!("opened Log Space {id} \"{space_label}\" for an agent: {} files, {} rows", sp.files.len(), sp.len());
                         crate::spaces::show::put_loaded(w, id, SpaceKind::Static, Arc::new(sp));
-                        status.set(String::new());
+                        crate::spaces::set_status(w, String::new());
                         schedule_save(w);
                         then(w, Ok(id));
                     }
@@ -420,9 +420,9 @@ fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>,
             }
             Ok(Err(e)) => {
                 log::warn!("open Log Space failed: {} files ({label_for_log}): {}", count, log_core::fail::describe(&e));
-                status.set(String::new());
+                crate::spaces::set_status(w, String::new());
                 if shows_progress {
-                    load_pct.set(None);
+                    crate::spaces::set_load_pct(w, None);
                 }
                 match quiet {
                     Some(then) => then(w, Err(format!("Could not open: {e}"))),
@@ -431,9 +431,9 @@ fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>,
             }
             Err(e) => {
                 log::warn!("open Log Space failed: the background task ended, {} files ({label_for_log}): {e}", count);
-                status.set(String::new());
+                crate::spaces::set_status(w, String::new());
                 if shows_progress {
-                    load_pct.set(None);
+                    crate::spaces::set_load_pct(w, None);
                 }
                 match quiet {
                     Some(then) => then(w, Err(format!("Could not open: {e}"))),
@@ -448,24 +448,22 @@ fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>,
 /// was), or a new one. None: it goes nowhere now (removed meanwhile, read
 /// again, or kept without a tab).
 fn read_into(w: Ws, id: Option<u64>, guard: Option<Guard>, sp: Space) -> Option<(u64, Space)> {
-    let status = w.status;
-    let load_pct = w.load_pct;
     let Some(id) = id else {
         let id = w.next_id.get_untracked();
-        w.next_id.set(id + 1);
+        crate::spaces::set_next_id(w, id + 1);
         return Some((id, sp));
     };
     let Some(now) = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).cloned()) else {
         // Removed while it was read: it stays removed.
-        status.set(String::new());
-        load_pct.set(None);
+        crate::spaces::set_status(w, String::new());
+        crate::spaces::set_load_pct(w, None);
         return None;
     };
     let Some(g) = guard else { return Some((id, sp)) };
     if (&now.name, &now.sources, &now.names, &now.format, &now.scope) != (&g.base.name, &g.base.sources, &g.base.names, &g.base.format, &g.base.scope) {
         // It changed meanwhile: read it again from what it is now.
-        status.set(String::new());
-        load_pct.set(None);
+        crate::spaces::set_status(w, String::new());
+        crate::spaces::set_load_pct(w, None);
         load_planned(w, id, g.opened, g.plan);
         return None;
     }
@@ -473,15 +471,15 @@ fn read_into(w: Ws, id: Option<u64>, guard: Option<Guard>, sp: Space) -> Option<
         // Its tab was closed while it was read: it keeps the
         // change, and stays closed (its lines are let go).
         let space = Arc::new(sp);
-        w.spaces.update(|v| {
+        crate::spaces::update_entries(w, |v| {
             if let Some(e) = v.iter_mut().find(|e| e.id == id) {
                 e.read_from(&space);
                 e.loaded = None;
             }
         });
         schedule_save(w);
-        status.set(String::new());
-        load_pct.set(None);
+        crate::spaces::set_status(w, String::new());
+        crate::spaces::set_load_pct(w, None);
         return None;
     }
     Some((id, sp))
@@ -506,8 +504,8 @@ fn show_read(w: Ws, id: u64, sp: Space, part: Option<usize>, space_label: String
         None => crate::spaces::show::activate(w, Some(SharedSpace { id, space, part: None })),
     }
     crate::spaces::keep_line::line_after(w, keep);
-    w.status.set(String::new());
-    w.load_pct.set(None);
+    crate::spaces::set_status(w, String::new());
+    crate::spaces::set_load_pct(w, None);
     if say_opened {
         w.say(format!("Opened {what} in {space_label}"));
     }
@@ -537,11 +535,11 @@ pub(crate) async fn unpacking<T>(
                 if !show {
                     continue;
                 }
-                w.load_pct.set(Some(progress.bar_percent()));
+                crate::spaces::set_load_pct(w, Some(progress.bar_percent()));
                 if let Some((name, percent)) = progress.snapshot() {
-                    w.status.set(unpacking_line(&name, percent));
+                    crate::spaces::set_status(w, unpacking_line(&name, percent));
                 } else if progress.had_archive() {
-                    w.status.set(format!("Reading {space_label}…"));
+                    crate::spaces::set_status(w, format!("Reading {space_label}…"));
                 }
             }
         }

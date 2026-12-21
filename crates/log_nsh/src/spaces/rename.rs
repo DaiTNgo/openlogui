@@ -13,7 +13,7 @@ pub fn rename_static(w: Ws, t: Target, new: String) {
     let Some(sp) = crate::spaces::show::loaded_space(w, id) else {
         // Not read now: only its name changes.
         if let (Target::Space(_), Some(old)) = (t, crate::spaces::show::name_of(w, id)) {
-            w.spaces.update(|v| {
+            crate::spaces::update_entries(w, |v| {
                 if let Some(e) = v.iter_mut().find(|e| e.id == id) {
                     e.name = new.clone();
                 }

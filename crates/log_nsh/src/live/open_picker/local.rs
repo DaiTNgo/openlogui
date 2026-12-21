@@ -139,7 +139,7 @@ pub fn go_local(w: Ws) {
     // Files inside Archives: only those are unpacked (beside their Archive,
     // into its folder), then they open with the rest.
     let label = name.clone().unwrap_or_else(|| "archive".to_string());
-    w.load_pct.set(Some(0));
+    crate::spaces::set_load_pct(w, Some(0));
     w.root.run(|| {
         spawn(async move {
             let progress = log_core::files::archives::Progress::new();
@@ -167,7 +167,7 @@ pub fn go_local(w: Ws) {
                 Ok::<_, String>(got)
             });
             let r = crate::spaces::open::unpacking(w, &progress, true, &label, job).await.unwrap_or_else(|e| Err(e.to_string()));
-            w.status.set(String::new());
+            crate::spaces::set_status(w, String::new());
             match r {
                 Ok(log_core::files::archives::Opened { paths: more, names: more_names, reports }) => {
                     let (mut all, mut all_names) = (paths, names);
@@ -179,7 +179,7 @@ pub fn go_local(w: Ws) {
                     let _ = log_core::files::archives::take_noted();
                 }
                 Err(e) => {
-                    w.load_pct.set(None);
+                    crate::spaces::set_load_pct(w, None);
                     w.say(format!("Could not open: {e}"));
                 }
             }

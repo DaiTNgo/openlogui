@@ -106,7 +106,7 @@ pub(super) fn follow_open(
     // (multi-device-live-space): nothing says another Device's files cannot join it.
     let id = into.unwrap_or_else(|| {
         let id = w.next_id.get_untracked();
-        w.next_id.set(id + 1);
+        crate::spaces::set_next_id(w, id + 1);
         id
     });
     let space_name = match into {

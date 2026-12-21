@@ -19,7 +19,7 @@ pub(crate) fn put_entry_highlights(w: Ws, space: u64, h: SpaceHighlights) {
     if w.spaces.with_untracked(|v| v.iter().find(|e| e.id == space).is_none_or(|e| e.highlights == h)) {
         return;
     }
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == space) {
             e.highlights = h;
         }
@@ -137,7 +137,7 @@ fn agent_highlights(w: Ws, view: ViewId) -> Option<Signal<SpaceHighlights>> {
 pub fn forget_template(w: Ws, t: &Template) -> Vec<u64> {
     let mut followers = Vec::new();
     if w.spaces.with_untracked(|v| v.iter().any(|e| e.highlights.following_id() == Some(t.id))) {
-        w.spaces.update(|v| {
+        crate::spaces::update_entries(w, |v| {
             for e in v.iter_mut() {
                 if e.highlights.on_template_deleted(t) {
                     followers.push(e.id);
@@ -154,7 +154,7 @@ pub fn put_deleted_template_back(w: Ws, d: DeletedTemplate, followers: Vec<u64>)
     let t = d.template.clone();
     templates::update(|s| s.restore(d));
     if !followers.is_empty() {
-        w.spaces.update(|v| {
+        crate::spaces::update_entries(w, |v| {
             for e in v.iter_mut().filter(|e| followers.contains(&e.id)) {
                 let back = matches!(&e.highlights.source, Source::Own { rules, from: Some((tid, _)) } if *tid == t.id && same_list(rules, &t.rules));
                 if back {

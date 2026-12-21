@@ -214,7 +214,7 @@ pub fn open_agent_tab(w: Ws, group: GroupId, space: u64, part: Option<usize>) ->
     let id = ViewId(w.next_view.get_untracked());
     w.next_view.set(id.0 + 1);
     let tab = TabRef { view: id, group: Some(group), ..TabRef::user(space, part) };
-    w.tabs.update(|v| {
+    crate::spaces::update_tabs(w, |v| {
         let at = v.iter().rposition(|t| t.group == Some(group)).map_or(v.len(), |i| i + 1);
         v.insert(at, tab);
     });
@@ -251,7 +251,7 @@ pub fn show_view(w: Ws, id: ViewId) {
         let key = crate::spaces::show::view_key(w);
         if let Some((sid, part)) = key {
             let kept = ViewState::capture(w);
-            w.spaces.update(|s| {
+            crate::spaces::update_entries(w, |s| {
                 if let Some(e) = s.iter_mut().find(|e| e.id == sid) {
                     e.keep_view(part, kept);
                 }
@@ -285,8 +285,8 @@ fn put_on_window(w: Ws, v: TabView) {
     crate::bottom::restore(w, open, auto_done, || {
         batch(|| {
             let f = v.file.get_untracked();
-            w.stats.set(f.as_ref().map(|s| s.space.stats.clone()));
-            w.shown_name.set(f.as_ref().map(|s| s.space.name.clone()).unwrap_or_default());
+            crate::spaces::set_stats(w, f.as_ref().map(|s| s.space.stats.clone()));
+            crate::spaces::set_shown_name(w, f.as_ref().map(|s| s.space.name.clone()).unwrap_or_default());
             u.file.set(f);
             for (from, to) in [(v.query, u.query), (v.time_from, u.time_from), (v.time_to, u.time_to)] {
                 copy(from, to);
@@ -334,8 +334,8 @@ fn start_mirror(w: Ws, v: TabView) {
             effect(move || {
                 let f = v.file.get();
                 untracked(|| {
-                    w.stats.set(f.as_ref().map(|s| s.space.stats.clone()));
-                    w.shown_name.set(f.as_ref().map(|s| s.space.name.clone()).unwrap_or_default());
+                    crate::spaces::set_stats(w, f.as_ref().map(|s| s.space.stats.clone()));
+                    crate::spaces::set_shown_name(w, f.as_ref().map(|s| s.space.name.clone()).unwrap_or_default());
                     u.file.set(f);
                 });
             });

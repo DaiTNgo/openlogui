@@ -37,7 +37,7 @@ pub(super) fn is_source_of(s: &SourceSpec, device: &str, f: &Follow) -> bool {
 /// Adds `sources` to the Live Log Space `id` (made, called `name`, if there is none).
 pub fn keep_sources(w: Ws, id: u64, name: &str, sources: Vec<SourceSpec>) {
     let fresh = ViewState::for_new(w);
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         let at = match v.iter().position(|e| e.id == id) {
             Some(i) => i,
             None => {
