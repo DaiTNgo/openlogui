@@ -25,6 +25,8 @@ mod close;
 mod show;
 #[cfg(test)]
 pub(crate) mod test_support;
+#[cfg(test)]
+mod paint_probe;
 
 pub use state::*;
 pub use open::*;
