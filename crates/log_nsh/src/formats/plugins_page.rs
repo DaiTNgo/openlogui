@@ -14,7 +14,6 @@
 use crate::formats;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::spaces::timeline::Space;
 use crate::ws::*;
 use log_core::log_format::LogFormat;
 use log_core::plugin::{Listed, Manifest, Removed};
@@ -98,22 +97,6 @@ pub fn with_reader(mut f: LogFormat, name: &str) -> LogFormat {
     f
 }
 
-/// The Log Format file `i` of `space` is read with for its telemetry: its own (the one
-/// it reads with alone), else the Log Space's (as `otel` reads it).
-pub fn file_format(space: &Space, i: usize) -> Option<&LogFormat> {
-    space.alone_reading(i).or(space.reading.format.as_ref())
-}
-
-/// The Reader Plugin file `i` of `space` is read with.
-pub fn file_plugin(space: &Space, i: usize) -> Option<String> {
-    file_format(space, i).and_then(reader_plugin).map(str::to_string)
-}
-
-/// Whether a file of `space` reads with the plugin `name`.
-pub fn space_uses(space: &Space, name: &str) -> bool {
-    (0..space.files.len()).any(|i| file_plugin(space, i).as_deref() == Some(name))
-}
-
 /// The names of the Log Formats of the library that read with `name`.
 pub fn formats_using(lib: &[LogFormat], name: &str) -> Vec<String> {
     lib.iter().filter(|f| reader_plugin(f) == Some(name)).map(|f| f.name.clone()).collect()
@@ -157,23 +140,9 @@ pub fn is_installed(name: &str) -> bool {
 
 // ----- what the Traces tab tells the page -----------------------------------------
 
-/// The Traces tab read `space` to the end: keeps, for each plugin its files read
-/// with, how many lines that was and how many errors.
-pub fn note_read(w: Ws, space: &Space, diags: &[log_core::telemetry::diag::DiagGroup]) {
-    use log_core::telemetry::diag::Level;
-    let mut by: Vec<(String, LastRead)> = Vec::new();
-    for i in 0..space.files.len() {
-        let Some(name) = file_plugin(space, i) else { continue };
-        let lines = space.file_parsed(i).map_or(0, |p| p.len() as u64);
-        let errors: u64 = diags.iter().filter(|g| g.level == Level::Error && g.first.file as usize == i).map(|g| g.count).sum();
-        match by.iter_mut().find(|(n, _)| *n == name) {
-            Some((_, l)) => {
-                l.lines += lines;
-                l.errors += errors;
-            }
-            None => by.push((name, LastRead { lines, errors })),
-        }
-    }
+/// The Traces tab read a Log Space to the end (`otel::note_read`): keeps, for each plugin its
+/// files read with, how many lines that was and how many errors.
+pub fn note_last(w: Ws, by: Vec<(String, LastRead)>) {
     if by.is_empty() {
         return;
     }
@@ -193,13 +162,14 @@ pub fn note_read(w: Ws, space: &Space, diags: &[log_core::telemetry::diag::DiagG
 
 // ----- the actions -------------------------------------------------------------------
 
-/// Every open Log Space that reads with `name` reads its telemetry again (its model
-/// is let go; the Traces tab makes a new one at the next tick).
+/// Every open Log Space that reads with `name` reads its telemetry again (the tick
+/// makes the Traces tab let the models go and make new ones: `otel::plugins_changed`).
 fn read_again(w: Ws, name: &str) -> usize {
     let mut n = 0;
     for s in w.loaded() {
-        if space_uses(&s.space, name) {
-            crate::otel::forget(s.space.lineage());
+        // A file reads with the plugin `name` (its own Log Format's, else the Log Space's, as `otel::file_plugin` says).
+        let sp = &s.space;
+        if (0..sp.files.len()).any(|i| sp.alone_reading(i).or(sp.reading.format.as_ref()).and_then(reader_plugin) == Some(name)) {
             n += 1;
         }
     }

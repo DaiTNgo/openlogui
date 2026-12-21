@@ -11,6 +11,7 @@
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::Ctx;
 use crate::command::Command;
+use crate::ws::Ws;
 use log_core::prefs::{self, Kind};
 use log_core::keymap::{self, Shortcut};
 use serde_json::{Value, json};
@@ -31,6 +32,21 @@ pub fn commands() -> Vec<Command> {
         Command { args: SET_ARGS, palette: false, ..Command::view("settings.set", "Settings", "Set a Setting", set) },
         Command { args: SHORTCUT_ARGS, palette: false, ..Command::view("settings.set_shortcut", "Settings", "Set a Shortcut", set_shortcut) },
     ]
+}
+
+/// The Palette's toggle of the Performance Monitor (a setting: whatever the View).
+pub fn performance_monitor() -> Vec<Command> {
+    vec![Command { on: Some(perf_on), ..Command::shared("workspace.toggle_performance_monitor", "Workspace", "Toggle Performance Monitor", toggle_perf) }]
+}
+
+fn perf_on(w: Ws) -> bool {
+    w.set.prefs.with(|p| crate::diagnostics::perf_monitor::is_on(&p.choice(crate::diagnostics::perf_monitor::KEY)))
+}
+
+fn toggle_perf(w: Ws) {
+    use crate::diagnostics::perf_monitor::{KEY, toggled};
+    let next = toggled(&w.set.prefs.with_untracked(|p| p.choice(KEY)));
+    crate::settings::set_value(w, KEY, next.to_string());
 }
 
 /// The text a setting of kind `d` keeps for `v`, checked.

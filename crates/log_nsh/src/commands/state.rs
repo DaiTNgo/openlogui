@@ -4,6 +4,7 @@ use nsh_core::prelude::*;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use super::*;
+use super::model::Loaded;
 
 /// The banner over the dock's list: what was just added, with Undo and OK.
 #[derive(Clone, PartialEq, Debug)]
@@ -79,6 +80,8 @@ pub struct Cmds {
     pub(in crate::commands) saving: Signal<Option<(usize, String)>>,
     /// What each Commands tab printed when it last ran, by the name in its page.
     pub(in crate::commands) runs: Signal<BTreeMap<String, Run>>,
+    /// The Terminal Commands read from the files now (`loaded::refresh` writes it, the Terminal and the dock read it).
+    pub(in crate::commands) loaded: Signal<Loaded>,
 }
 
 impl Cmds {
@@ -89,6 +92,10 @@ impl Cmds {
 
     pub fn saving(self) -> ReadSignal<Option<(usize, String)>> {
         self.saving.read_only()
+    }
+
+    pub fn loaded(self) -> ReadSignal<Loaded> {
+        self.loaded.read_only()
     }
 }
 
@@ -106,6 +113,7 @@ impl Cmds {
             drafts: signal(BTreeMap::new()),
             saving: signal(None),
             runs: signal(BTreeMap::new()),
+            loaded: signal(Loaded::default()),
         }
     }
 }

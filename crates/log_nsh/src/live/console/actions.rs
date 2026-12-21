@@ -1,20 +1,21 @@
 //! Running a line: asks, steps, the shell, what a command caused, built-ins.
 
 use crate::spaces::{SharedSpace};
-use crate::commands::engine::{Sink, Step, arg_names, needs_value, run_steps, spec_on, steps_on};
+use crate::commands::engine::{Step, arg_names, needs_value, run_steps, spec_on, steps_on};
+use crate::commands::all;
+use crate::terminal::exec::Sink;
 use crate::commands::model::{TermCmd, builtins};
 use log_core::device::Device;
 use crate::kit::*;
 use crate::kit::key_label;
 use crate::ws::{Ws};
-use crate::commands::model::{load, project_file, set_files, stamp, user_file, Loaded};
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::rc::Rc;
 use std::time::Duration;
-use super::{Caused, Kind, Line, SETTLE, focus, not_here, register, shell_device, prompt_dir, prompt_name, show};
+use super::{Caused, Line, SETTLE, focus, not_here, show};
+use crate::terminal::{Kind, prompt_dir, prompt_name, shell_device};
 
 // ----- running -------------------------------------------------------------------
 
@@ -43,7 +44,7 @@ pub fn run_line(w: Ws, line: String) {
     }
     if let Some(name) = line.strip_prefix('/').and_then(|r| r.split_whitespace().next()) {
         // One that cannot run here (another Connection Type…) says why at once instead.
-        if w.term.loaded.with_untracked(|l| l.asks(name)) && untracked(|| steps_of(w, &line, 0)).is_ok() {
+        if w.cmds.loaded().with_untracked(|l| l.asks(name)) && untracked(|| steps_of(w, &line, 0)).is_ok() {
             return ask(w, line);
         }
     }
@@ -455,79 +456,6 @@ fn shell_dir(w: Ws, device: &str) -> Option<(String, String)> {
 pub(super) fn prompt_tip(w: Ws) -> Option<String> {
     let n = device_name(w)?;
     shell_dir(w, &n).map(|(dir, _)| dir)
-}
-
-/// Every command: the built-ins, then the project's and the user's.
-pub fn all(w: Ws) -> Vec<TermCmd> {
-    let mut v = builtins();
-    v.extend(w.term.loaded.with(|l| l.cmds.clone()));
-    v
-}
-
-/// The project's `commands.toml` for the shown Log Space: the one of its first
-/// file's folder. A Live Log Space's files are on its Device, so it takes the
-/// project of the first Log Space open from this Mac, else of the folder the
-/// app was started in. With it, this Project's folder: where `.logviewer/`
-/// is, else the folder looked from.
-fn project_of(w: Ws) -> (Option<PathBuf>, Option<PathBuf>) {
-    fn local_dir(s: &SharedSpace) -> Option<PathBuf> {
-        let d = s.space.files.first()?.path.parent()?.to_path_buf();
-        (d.is_absolute() && d.is_dir()).then_some(d)
-    }
-    let shown = w.file.with(|f| f.as_ref().map(|f| (f.id, local_dir(f))));
-    let dir = match &shown {
-        Some((_, Some(d))) => Some(d.clone()),
-        _ => w.loaded().iter().filter(|s| shown.as_ref().map(|x| x.0) != Some(s.id)).find_map(local_dir).or_else(|| std::env::current_dir().ok()),
-    };
-    let Some(dir) = dir else { return (None, None) };
-    let file = project_file(&dir);
-    let root = file.as_ref().and_then(|f| f.parent()?.parent().map(Path::to_path_buf)).unwrap_or(dir);
-    (Some(root), file)
-}
-
-/// This Project's name: its folder's.
-pub fn project_name(w: Ws) -> String {
-    w.term.loaded.with(|l| l.root.as_ref().and_then(|r| r.file_name()).map(|n| n.to_string_lossy().to_string())).unwrap_or_else(|| "this Project".to_string())
-}
-
-/// Reads the files again when they changed (or the shown space's project did);
-/// the shortcuts are bound again.
-pub fn reload(w: Ws) {
-    refresh(w, false);
-}
-
-/// Reads the files again now (after the app wrote one).
-pub fn reload_now(w: Ws) {
-    refresh(w, true);
-}
-
-/// Reads the files (`force`: even when none changed) and writes `loaded` only
-/// when what was read differs, so a read that finds the same does not wake
-/// every reader. The shortcuts are bound again only when a name or a key moved:
-/// a keystroke in a Script changes neither.
-fn refresh(w: Ws, force: bool) {
-    let (root, project) = project_of(w);
-    if !force {
-        let user = user_file();
-        let mut stamps = vec![project.as_deref().and_then(stamp), stamp(&user)];
-        stamps.extend(set_files().iter().map(|f| stamp(f)));
-        let fresh = w.term.loaded.with(|l| l.project == project && l.root == root && l.user == user && l.stamp == stamps);
-        if fresh && w.term.loaded.with(|l| !l.stamp.is_empty()) {
-            return;
-        }
-    }
-    let now = load(root, project);
-    fn keys(l: &Loaded) -> Vec<(&str, &str)> {
-        l.cmds.iter().map(|c| (c.name.as_str(), c.key.as_str())).collect()
-    }
-    let (same, same_keys) = w.term.loaded.with_untracked(|old| (*old == now, !old.stamp.is_empty() && keys(old) == keys(&now)));
-    if same {
-        return;
-    }
-    w.term.loaded.set(now);
-    if !same_keys {
-        register(w);
-    }
 }
 
 impl Caused {

@@ -5,7 +5,8 @@ use crate::commands::engine::{needs_value, spec_on};
 use crate::commands::model::{Source, TermCmd, set_name};
 use log_core::device::Device;
 use crate::kit::*;
-use crate::kit::tokens::Palette;
+use crate::commands::all;
+use crate::terminal::{Kind, ansi_text, prompt_name};
 use nsh_base::theme;
 use crate::command::Command;
 use crate::kit::key_label;
@@ -18,7 +19,7 @@ use crate::kit::tokens::AppTheme;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
-use super::{Caused, Kind, Line, all, arrow, asks, builtin, cancelled, cancelled_which, caused, chose_device, comp_list, complete, confirmed, device_name, focus, listed, needs, not_here, offline, prompt_name, prompt_text, prompt_tip, run_line, server, shell_listed, show_caused, stop, submit};
+use super::{Caused, Line, arrow, asks, builtin, cancelled, cancelled_which, caused, chose_device, comp_list, complete, confirmed, device_name, focus, listed, needs, not_here, offline, prompt_text, prompt_tip, run_line, server, shell_listed, show_caused, stop, submit};
 
 /// The prompt row under the console: one of a kind (the field and its inset).
 const PROMPT_H: f32 = crate::terminal::input::PROMPT_H;
@@ -147,44 +148,6 @@ fn line_view(w: Ws, i: usize, l: &Line) -> View {
 /// The console's text as it shows: what was typed after "› ", every line in order.
 pub fn console_text(w: Ws) -> String {
     w.term.lines.with_untracked(|v| v.iter().map(|l| if l.kind == Kind::You { format!("› {}", l.text) } else { crate::kit::ansi::strip(&l.text) }).collect::<Vec<_>>().join("\n"))
-}
-
-/// A line as a command printed it: its ANSI colors in the palette's
-/// (`crate::kit::ansi`), the rest in `color`, no escape shown.
-/// Parsed once per line and color (`ansi::parse_cached`): a row scrolled
-/// back into sight does not parse it again.
-pub(crate) fn ansi_text(p: &Palette, raw: &str, color: u32) -> Text {
-    let parsed = crate::kit::ansi::parse_cached(p, raw, color);
-    let (plain, spans) = (&parsed.0, &parsed.1);
-    if spans.is_empty() {
-        return mono(plain.clone()).text_color(rgb(color));
-    }
-    let mut out = mono("").text_color(rgb(color));
-    let mut at = 0;
-    for &(ref r, look) in spans {
-        if r.start > at {
-            out = out.child(SharedString::from(plain[at..r.start].to_string()));
-        }
-        let mut t = text(SharedString::from(plain[r.clone()].to_string())).text_color(rgb(look.fg));
-        if let Some(bg) = look.bg {
-            t = t.bg(rgb(bg));
-        }
-        if look.bold {
-            t = t.font_weight(FontWeight::BOLD);
-        }
-        if look.italic {
-            t = t.italic();
-        }
-        if look.underline {
-            t = t.underline();
-        }
-        out = out.child(t);
-        at = r.end;
-    }
-    if at < plain.len() {
-        out = out.child(SharedString::from(plain[at..].to_string()));
-    }
-    out
 }
 
 /// A right click in the console: Copy (while text is selected), Copy all, Clear.
@@ -664,7 +627,7 @@ pub fn body(w: Ws) -> View {
 /// them there; ✎ edits one in a tab); their shortcuts are in Keymap. Files
 /// that could not be read are said here too.
 pub fn settings_page(w: Ws) -> View {
-    let l = w.term.loaded.get();
+    let l = w.cmds.loaded().get();
     let mut out = view().child(
         view()
             .flex_row()

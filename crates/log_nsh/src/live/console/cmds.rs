@@ -11,13 +11,12 @@ use crate::ws::Ws;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use std::path::PathBuf;
 use std::time::Duration;
-use super::{RELOAD, SLASH_LIST_BOTTOM, SLASH_LIST_MAX_H, SLASH_LIST_W, all, as_input, device_name, has_terminal, needs, offline, reload, run_line, run_pinned, selected_device, server};
+use super::{SLASH_LIST_BOTTOM, SLASH_LIST_MAX_H, SLASH_LIST_W, device_name, has_terminal, needs, offline, run_line, run_pinned, selected_device, server};
+use crate::commands::all;
+use crate::terminal::{PREFIX, as_input};
 
 // ----- shortcuts, through the Command Palette's registry -------------------------
-
-pub(super) const PREFIX: &str = "terminal./";
 
 /// Puts every Terminal Command into the palette's registry (with its shortcut),
 /// and takes out those no longer in a file.
@@ -46,30 +45,16 @@ fn run_bound(w: Ws, name: &str) {
     run_pinned(w, &c);
 }
 
-/// Binds ⌃` and the commands' shortcuts, and reads the `commands.toml` files
-/// now, whenever the shown space changes, and every few seconds.
+/// Binds the commands' shortcuts (again whenever a name or a key of a Terminal
+/// Command moved) and keeps the Device chosen when the Terminal asked.
 pub fn install(w: Ws) {
     // ⌃` (terminal.toggle) is registered by `bottom::install`, which also hides it.
-    reload(w);
-    // Only when another space (or another first file) shows: a Live Log
-    // Space's new build, every tick, is the same space, so its files are not
-    // looked at again on the UI thread then.
-    let shown = std::cell::RefCell::new(None::<Option<(u64, Option<PathBuf>)>>);
+    // A keystroke in a Script changes neither a name nor a key: `keys` stays equal and nothing is bound again.
+    let keys = computed(move || w.cmds.loaded().with(|l| l.cmds.iter().map(|c| (c.name.clone(), c.key.clone())).collect::<Vec<_>>()));
     effect(move || {
-        let now = w.file.with(|f| f.as_ref().map(|f| (f.id, f.space.files.first().map(|x| x.path.clone()))));
-        if shown.borrow().as_ref() == Some(&now) {
-            return;
-        }
-        *shown.borrow_mut() = Some(now);
-        untracked(|| reload(w));
+        let _ = keys.get();
+        untracked(|| register(w));
     });
-    fn tick(w: Ws) {
-        set_timeout(RELOAD, move || {
-            reload(w);
-            tick(w);
-        });
-    }
-    tick(w);
     // The Device chosen when the Terminal asked: kept for the Log Space it
     // was chosen in, until a row of another Device is selected.
     let was = std::cell::Cell::new(None::<u64>);
@@ -136,7 +121,7 @@ pub fn listed(w: Ws) -> Option<Vec<TermCmd>> {
 /// `/help` show such a command greyed with this reason, not hidden, so no
 /// command goes missing without a word (commands-review 14).
 pub(super) fn not_here(w: Ws, c: &TermCmd, dev: Option<&Device>) -> Option<String> {
-    w.term.loaded.with_untracked(|l| not_on(l.set_of(&c.from), c, dev))
+    w.cmds.loaded().with_untracked(|l| not_on(l.set_of(&c.from), c, dev))
 }
 
 pub(super) fn in_order(word: &str, name: &str) -> bool {

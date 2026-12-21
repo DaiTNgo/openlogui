@@ -71,7 +71,7 @@ pub fn settings_page(w: Ws, agents_note: fn(Ws) -> View) -> View {
                     SetPage::Keymap => keymap_page(w),
                     SetPage::Formats => formats_page(w),
                     SetPage::Plugins => crate::formats::plugins_page::page(w),
-                    SetPage::Terminal => crate::terminal::settings_page(w),
+                    SetPage::Terminal => crate::live::console::settings_page(w),
                     SetPage::Appearance => view().child(rows(w, Some(SetPage::Appearance))).child(dynamic(move || crate::settings::appearance::notes(w))).child(crate::diagnostics::settings_block(w)),
                     SetPage::Agents => view().child(rows(w, Some(SetPage::Agents))).child(dynamic(move || agents_note(w))),
                     p => rows(w, Some(p)),

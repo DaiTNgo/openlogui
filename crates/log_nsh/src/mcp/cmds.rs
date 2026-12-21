@@ -96,6 +96,20 @@ fn device_arg(c: &Command, args: &Value) -> Option<String> {
     keys.iter().find_map(|k| args.get(*k).and_then(Value::as_str)).map(str::trim).filter(|d| !d.is_empty()).map(str::to_string)
 }
 
+/// The Device the files of `live.follow_other` are on: `device`, else the one
+/// the Live Log Space of `view` follows files on (`None`: it is not a Live Log
+/// Space, or follows on several Devices and none is said: the Command refuses).
+fn follow_other_device(w: Ws, view: ViewId, args: &Value) -> Option<String> {
+    if let Some(d) = args.get("device").and_then(Value::as_str).map(str::trim).filter(|d| !d.is_empty()) {
+        return Some(d.to_string());
+    }
+    let id = w.view(view)?.file.with_untracked(|f| f.as_ref().map(|f| f.id))?;
+    match untracked(|| crate::live::devices_of(w, id)).as_slice() {
+        [one] => Some(one.clone()),
+        _ => None,
+    }
+}
+
 /// A Log Terminal is the user's: no Command that opens, focuses or sizes it
 /// runs over MCP, and ⌃` (`terminal.toggle`) does not when it would reach one
 /// (openspec `terminal-log-space`, task 5.3).
@@ -268,6 +282,12 @@ fn start_run(w: Ws, a: RunCommand) -> Result<Started, String> {
         });
         touched(w, &on);
         return Ok(Started { out: json!({ "id": id, "ran": true }), view: on.view, wait: Wait::Terminal(out) });
+    }
+    // Following files on another Device: Allow devices and that Device's box.
+    if id == "live.follow_other" && args.get("paths").is_some_and(Value::is_array) {
+        if let Some(d) = follow_other_device(w, on.view, &args).filter(|d| d != crate::kit::os_words::LOCAL_DEVICE) {
+            gate(w, Level::Devices, Some(d.as_str()))?;
+        }
     }
     let needs = needs_of(&c);
     let device = (needs == Level::Devices).then(|| device_arg(&c, &args).or_else(|| term::device_for(w, on.view, &Value::Null))).flatten();

@@ -58,8 +58,8 @@ pub(super) const FOLLOW_OTHER_ARGS: &[crate::command::args::Arg] = &[
 /// Follow other files…: `paths` join the Live Log Space of the View of
 /// `cx` (shown or not), followed on its Device as the Open picker's Follow
 /// does. Without, the Open picker on that Device (only on the View shown);
-/// its Follow ends in the same [`follow`]. Run by an agent on a Device: Allow
-/// devices and that Device's box (`mcp::gate`).
+/// its Follow ends in the same [`follow`]. Run by an agent on a Device: the
+/// MCP layer checks Allow devices and that Device's box first (`mcp::cmds`).
 pub(super) fn follow_other_cmd(cx: &Ctx) -> Result<Value, String> {
     let id = space_of(cx)?;
     let paths: Vec<String> = match cx.arg("paths").and_then(Value::as_array) {
@@ -79,9 +79,6 @@ pub(super) fn follow_other_cmd(cx: &Ctx) -> Result<Value, String> {
         },
     };
     let local = device == LOCAL_DEVICE;
-    if cx.actor.is_some() && !local {
-        crate::mcp::gate::gate(cx.w, crate::command::Level::Devices, Some(device.as_str()))?;
-    }
     let mut what = Vec::new();
     for p in &paths {
         if local {

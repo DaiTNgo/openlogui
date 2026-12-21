@@ -14,7 +14,7 @@ use super::*;
 /// does not run again what reads it (`cols`, `active`, the open tab's body).
 pub fn present(w: Ws, k: FpTab) -> bool {
     match k {
-        FpTab::Terminal => crate::terminal::has_terminal(w),
+        FpTab::Terminal => crate::live::console::has_terminal(w),
         FpTab::Otel => w.bottom.otel_here.get(),
         _ => true,
     }
@@ -154,8 +154,8 @@ pub fn open_on(w: Ws, k: FpTab) {
         focus_part(w, k);
     }
     if k == FpTab::Terminal {
-        crate::terminal::show(w);
-        crate::terminal::focus(w);
+        crate::live::console::show(w);
+        crate::live::console::focus(w);
     }
 }
 
@@ -242,7 +242,7 @@ pub fn move_to(w: Ws, k: FpTab, to: MoveTo) {
         }
     }
     if k == FpTab::Terminal {
-        crate::terminal::show(w);
+        crate::live::console::show(w);
     }
 }
 

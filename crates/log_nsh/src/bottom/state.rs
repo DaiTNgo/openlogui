@@ -1,7 +1,7 @@
 //! The Bottom View's memory: its signals.
 
 use super::dnd::{DropPlan, Grab, Rect};
-use super::layout::{MAX_COLS, N_GROUPS, Slot, load};
+use super::layout::{MAX_COLS, N_GROUPS, Slot, idx, load};
 use nsh_core::prelude::*;
 use super::*;
 
@@ -66,6 +66,33 @@ pub struct Bottom {
     pub otel_here: Signal<bool>,
     /// The widths of the Traces tab's parts, as dragged (`otel_tab.tsv`, for the whole app).
     pub otel_widths: Signal<crate::otel::traces::Widths>,
+}
+
+impl Bottom {
+    /// How far group `k`'s box is slid along the tab row while a drag there shows a new order.
+    pub fn rail_dx_of(self, k: FpTab) -> f32 {
+        self.rail_dx.with(|a| a[idx(k)])
+    }
+
+    /// The frame handle of group `k`'s box in a tab row.
+    pub fn group_ref(self, k: FpTab) -> ElementRef {
+        self.group_refs[idx(k)]
+    }
+
+    /// The group held up by a long press (and where), or none.
+    pub fn lifted(self) -> ReadSignal<Option<(FpTab, f32, f32)>> {
+        self.lifted.read_only()
+    }
+
+    /// The group being dragged, or none.
+    pub fn dragged(self) -> ReadSignal<Option<FpTab>> {
+        self.dragged.read_only()
+    }
+
+    /// What dropping the group now would do (drawn as the preview), or none.
+    pub fn plan(self) -> ReadSignal<Option<DropPlan>> {
+        self.plan.read_only()
+    }
 }
 
 impl Bottom {

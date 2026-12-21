@@ -21,16 +21,17 @@ pub mod dock;
 pub mod engine;
 pub mod model;
 pub mod run;
+mod loaded;
 mod store;
 pub mod tab;
 
+pub use loaded::{all, project_name, reload, reload_now, watch};
 pub use run::{Run, run_in_tab};
 
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::Ctx;
 use crate::command::Command;
 use crate::ws::{Page, Ws};
-use crate::terminal;
 use model::{CmdSet, SetKind, Source, TermCmd};
 use nsh_core::prelude::*;
 use std::collections::BTreeMap;

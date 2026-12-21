@@ -133,7 +133,8 @@ fn progress_none() -> crate::otel::Progress {
 }
 
 /// The Traces tab of the OpenTelemetry group.
-pub fn body(w: Ws) -> View {
+/// `in_sight` says whether the group is in sight now (the Bottom View's, which sits above this feature, passes it in).
+pub fn body(w: Ws, in_sight: fn(Ws) -> bool) -> View {
     // A new model only for another Log Space or another lineage of it.
     // Install, Reload or Remove of a plugin (Settings › Plugins) lets the model of a
     // Log Space reading with it go: the tick makes the new one here.
@@ -143,6 +144,8 @@ pub fn body(w: Ws) -> View {
     });
     let model = computed(move || {
         let _ = key.get();
+        // A plugin installed, reloaded or removed: the models of the Log Spaces reading with it are made again.
+        crate::otel::plugins_changed(w.set.plugins.tick.get_untracked());
         untracked(|| w.file.with(|f| f.as_ref().map(|f| ByPtr(crate::otel::model_for(&f.space, crate::live::is_live(w, f.id))))))
     });
     // A Live batch: the model reads its new lines.
@@ -234,7 +237,7 @@ pub fn body(w: Ws) -> View {
             nudge(tab);
         });
     });
-    poll(w, tab);
+    poll(w, tab, in_sight);
     link_from_main_view(w, tab);
     let keys = keys(w, tab);
     view()
@@ -408,7 +411,7 @@ fn guide(tab: Tab) -> impl IntoElement {
 
 /// Looks at the model while the tab is in sight: its version and progress
 /// change only when it read more lines, and only then is the tab drawn again.
-fn poll(w: Ws, tab: Tab) {
+fn poll(w: Ws, tab: Tab, in_sight: fn(Ws) -> bool) {
     thread_local! {
         static EPOCH: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     }
@@ -416,7 +419,7 @@ fn poll(w: Ws, tab: Tab) {
         g.set(g.get() + 1);
         g.get()
     });
-    fn tick(w: Ws, tab: Tab, epoch: u64) {
+    fn tick(w: Ws, tab: Tab, epoch: u64, in_sight: fn(Ws) -> bool) {
         if EPOCH.with(|g| g.get()) != epoch {
             return;
         }
@@ -428,7 +431,7 @@ fn poll(w: Ws, tab: Tab) {
                     let diags = m.snapshot().diagnostics.to_vec();
                     w.file.with_untracked(|f| {
                         if let Some(f) = f {
-                            crate::formats::plugins_page::note_read(w, &f.space, &diags);
+                            crate::otel::note_read(w, &f.space, &diags);
                         }
                     });
                 }
@@ -436,23 +439,23 @@ fn poll(w: Ws, tab: Tab) {
             }
         }
         set_timeout(POLL, move || {
-            if crate::bottom::in_sight(w, crate::bottom::FpTab::Otel) || tab.seen.get_untracked().1.phase != crate::otel::Phase::Ready {
-                tick(w, tab, epoch)
+            if in_sight(w) || tab.seen.get_untracked().1.phase != crate::otel::Phase::Ready {
+                tick(w, tab, epoch, in_sight)
             } else {
                 // Out of sight and up to date: looked at again when it shows.
-                retick_when_shown(w, tab, epoch);
+                retick_when_shown(w, tab, epoch, in_sight);
             }
         });
     }
-    fn retick_when_shown(w: Ws, tab: Tab, epoch: u64) {
+    fn retick_when_shown(w: Ws, tab: Tab, epoch: u64, in_sight: fn(Ws) -> bool) {
         set_timeout(POLL * 4, move || {
             if EPOCH.with(|g| g.get()) != epoch {
                 return;
             }
-            if crate::bottom::in_sight(w, crate::bottom::FpTab::Otel) { tick(w, tab, epoch) } else { retick_when_shown(w, tab, epoch) }
+            if in_sight(w) { tick(w, tab, epoch, in_sight) } else { retick_when_shown(w, tab, epoch, in_sight) }
         });
     }
-    tick(w, tab, epoch);
+    tick(w, tab, epoch, in_sight);
 }
 
 /// How often, and how many times, the tab looks for the snapshot that
@@ -994,7 +997,7 @@ fn diagnostics_list(w: Ws, tab: Tab) -> View {
     let mut v = view().flex_1().min_h(px(0.0)).flex_col().p_2().gap_1().test_id("otel-diag-list");
     v = v.child(view().flex_row().items_center().child(section_cap("Lines the reader took but could not read")).child(spacer()).child(text_btn("Back to the traces", "otel-diag-back", move || tab.diag_open.set(false))));
     // The plugin of each file, named with its version (task 11.3).
-    let plugins: Vec<Option<String>> = w.file.with_untracked(|f| f.as_ref().map(|f| (0..f.space.files.len()).map(|i| crate::formats::plugins_page::file_plugin(&f.space, i).map(|n| crate::formats::plugins_page::plugin_label(&n))).collect()).unwrap_or_default());
+    let plugins: Vec<Option<String>> = w.file.with_untracked(|f| f.as_ref().map(|f| (0..f.space.files.len()).map(|i| crate::otel::file_plugin(&f.space, i).map(|n| crate::formats::plugins_page::plugin_label(&n))).collect()).unwrap_or_default());
     for (i, g) in groups.into_iter().enumerate() {
         let shown = diag_text(plugins.get(g.first.file as usize).and_then(Option::as_deref), &g);
         let at = g.first;
@@ -1018,7 +1021,7 @@ fn diagnostics_list(w: Ws, tab: Tab) -> View {
 fn missing_plugin(w: Ws) -> Option<String> {
     w.file.with_untracked(|f| {
         let sp = &f.as_ref()?.space;
-        (0..sp.files.len()).filter_map(|i| crate::formats::plugins_page::file_plugin(sp, i)).find(|n| !crate::formats::plugins_page::is_installed(n))
+        (0..sp.files.len()).filter_map(|i| crate::otel::file_plugin(sp, i)).find(|n| !crate::formats::plugins_page::is_installed(n))
     })
 }
 

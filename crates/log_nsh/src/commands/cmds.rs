@@ -4,7 +4,6 @@ use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::Ctx;
 use crate::command::Command;
 use crate::ws::Ws;
-use crate::terminal;
 use nsh_core::prelude::*;
 use serde_json::{Value, json};
 use super::*;
@@ -35,12 +34,12 @@ pub(crate) fn add_set(cx: &Ctx) -> Result<Value, String> {
     if let Some(d) = devs.iter().find(|d| w.dev.get(d).is_none()) {
         return Err(format!("there is no Device \"{d}\""));
     }
-    let Some(root) = w.term.loaded().with(|l| l.root.clone()) else {
+    let Some(root) = w.cmds.loaded().with(|l| l.root.clone()) else {
         return Err(format!("No Project here yet: open a log file from {} first", crate::kit::os_words::this_computer_lower_here()));
     };
     let f = model::sets_dir().join(format!("{name}.toml"));
     let f2 = f.clone();
-    try_change(w, &[&f], format!("Made the Set {name} in {}", terminal::project_name(w)), || store::create(&f2, &[root], &devs))?;
+    try_change(w, &[&f], format!("Made the Set {name} in {}", crate::commands::project_name(w)), || store::create(&f2, &[root], &devs))?;
     Ok(json!({ "set": name, "devices": devs }))
 }
 

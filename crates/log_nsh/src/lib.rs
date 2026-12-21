@@ -171,9 +171,13 @@ pub fn App() -> impl IntoElement {
     marks::keys(w);
     focus::tabs::install(w);
     search::history::install(w);
-    terminal::install(w);
+    // The Terminal Commands are read before the console binds their shortcuts.
+    commands::watch(w);
+    live::console::install(w);
     commands::install(w);
+    marks::bookmarks::keep_lists(w);
     bottom::install(w);
+    marks::bookmarks::add_command(w);
     view::share::install(w);
     marks::kept::install(w);
     // The Log Spaces and tabs kept at quit come back; the tab shown then is
@@ -242,7 +246,7 @@ pub fn App() -> impl IntoElement {
                                     .child(view::Lens::new().attach(w, view().flex_1().min_h(px(0.0)).relative().child(view::grid::ruler(w)).child(view::grid::bar(w.list, nsh_core::geometry::Axis::Vertical, "vbar", "Scroll lines")).child(view::grid::ruler_marker_hits(w)))),
                             ),
                     )
-                    .child(bottom::bottom_view(w))
+                    .child(shell::bottom_view::bottom_view(w))
         };
         // What the center shows, as a memo: closing or moving a background tab
         // (it writes `tabs`) does not make the whole log view again, and what
@@ -295,7 +299,7 @@ pub fn App() -> impl IntoElement {
             // The Bottom View's drop places while a ⋮⋮ is held, and the parts in windows of their own.
             .child(bottom::grab_cursor(w))
             .child(view::columns::cursor_overlay())
-            .child(bottom::windows(w))
+            .child(shell::bottom_view::windows(w))
             .child(files::picker::picker_overlay(w))
             .child(compare::picker::overlay(w))
             .child(devices::add_dialog::overlay(w))

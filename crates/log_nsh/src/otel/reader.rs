@@ -12,6 +12,8 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Instant;
 use super::{FileRead, Shared, ToAsm};
+use crate::formats::plugins_page::{LastRead, note_last, reader_plugin};
+use crate::ws::Ws;
 
 /// Lines looked at for a file's first non-blank line.
 const FIRST_LINES: usize = 64;
@@ -50,6 +52,31 @@ fn file_format(space: &Space, i: usize) -> Option<&LogFormat> {
 /// The name of the Log Format whose reader reads the Log Space (the first
 /// file whose Log Format names one), else that of its first file: the one
 /// whose Telemetry part the OpenTelemetry group opens.
+/// The Reader Plugin file `i` of `space` is read with.
+pub fn file_plugin(space: &Space, i: usize) -> Option<String> {
+    file_format(space, i).and_then(reader_plugin).map(str::to_string)
+}
+
+/// The Traces tab read `space` to the end: for each plugin its files read with, how many
+/// lines that was and how many errors, kept for Settings › Plugins.
+pub fn note_read(w: Ws, space: &Space, diags: &[log_core::telemetry::diag::DiagGroup]) {
+    use log_core::telemetry::diag::Level;
+    let mut by: Vec<(String, LastRead)> = Vec::new();
+    for i in 0..space.files.len() {
+        let Some(name) = file_plugin(space, i) else { continue };
+        let lines = space.file_parsed(i).map_or(0, |p| p.len() as u64);
+        let errors: u64 = diags.iter().filter(|g| g.level == Level::Error && g.first.file as usize == i).map(|g| g.count).sum();
+        match by.iter_mut().find(|(n, _)| *n == name) {
+            Some((_, l)) => {
+                l.lines += lines;
+                l.errors += errors;
+            }
+            None => by.push((name, LastRead { lines, errors })),
+        }
+    }
+    note_last(w, by);
+}
+
 pub fn reader_format(space: &Space) -> Option<String> {
     let n = space.files.len();
     (0..n)
