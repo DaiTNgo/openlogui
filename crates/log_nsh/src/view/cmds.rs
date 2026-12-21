@@ -41,7 +41,7 @@ pub fn agent(id: &'static str, group: &'static str, title: &'static str, args: &
 // ----- reading `args` ----------------------------------------------------------
 
 /// The Log Space (or File View) View `v` shows, as read.
-fn space_of(v: TabView) -> Result<SharedSpace, String> {
+pub(crate) fn space_of(v: TabView) -> Result<SharedSpace, String> {
     v.file.get_untracked().ok_or_else(|| NO_LOG.to_string())
 }
 
@@ -51,7 +51,7 @@ fn int(cx: &Ctx, name: &str) -> Option<i64> {
 }
 
 /// Argument `name` as a row of a view of `len` rows.
-fn row_arg(cx: &Ctx, name: &str, len: usize) -> Result<usize, String> {
+pub(crate) fn row_arg(cx: &Ctx, name: &str, len: usize) -> Result<usize, String> {
     let n = int(cx, name).ok_or_else(|| format!("missing `{name}`"))?;
     row_in(n, len)
 }
@@ -627,7 +627,7 @@ pub const UNPAINT: &[Arg] = &[
 ];
 
 /// The bytes of the first place of `text` in row `row` of `sp`, as stored.
-fn text_range(sp: &SharedSpace, row: usize, text: &str) -> Result<std::ops::Range<usize>, String> {
+pub(crate) fn text_range(sp: &SharedSpace, row: usize, text: &str) -> Result<std::ops::Range<usize>, String> {
     let (raw, _) = sp.space.raw(row).ok_or_else(|| format!("row {row} cannot be read"))?;
     let at = raw.find(text).ok_or_else(|| format!("row {row} has no \"{text}\" (a Marker sits on the line's text as stored)"))?;
     Ok(at..at + text.len())
@@ -678,6 +678,13 @@ pub const EDIT_RULE: &[Arg] = &[
     Arg::optional("rule", ArgKind::Text, "Its new condition, as New rule takes it."),
     RULE_COLOR,
     Arg::optional("on", ArgKind::Bool, "Switched on (true) or off without being removed (false)."),
+    Arg::optional("pinned", ArgKind::Bool, "Pinned to the overview ruler (true) or let go (false); at most three are pinned."),
+];
+
+/// What Highlight: Move Rule takes.
+pub const MOVE_RULE: &[Arg] = &[
+    Arg::required("id", ArgKind::Int, "The rule's id."),
+    Arg::required("index", ArgKind::Int, "Its new place in the list, from 0 (the rule on top wins)."),
 ];
 
 /// What Highlight: Remove Rule takes.
@@ -715,6 +722,7 @@ fn rule_json(cx: &Ctx, id: u64) -> Value {
             "rule": r.text,
             "color": colors.iter().position(|c| *c == r.color).map(|i| RULE_COLOR_NAMES[i]),
             "on": r.on,
+            "pinned": r.pinned,
         })
     })
 }
@@ -734,10 +742,22 @@ pub fn edit_rule(cx: &Ctx) -> Result<Value, String> {
     let color = rule_color(cx)?;
     let on = cx.flag("on");
     let typed = cx.text("rule");
-    if typed.is_none() && color.is_none() && on.is_none() {
-        return Err("give `rule`, `color` or `on`".into());
+    let pinned = cx.flag("pinned");
+    if typed.is_none() && color.is_none() && on.is_none() && pinned.is_none() {
+        return Err("give `rule`, `color`, `on` or `pinned`".into());
     }
     crate::mcp::agent_groups::edit_rule(cx, id, typed, color, on, &rule_columns(cx))?;
+    if let Some(pin) = pinned {
+        crate::mcp::agent_groups::pin_rule(cx, id, pin)?;
+    }
+    Ok(rule_json(cx, id))
+}
+
+/// Highlight: Move Rule: the rule dragged to place `index` of the list.
+pub fn move_rule(cx: &Ctx) -> Result<Value, String> {
+    let id = rule_id(cx)?;
+    let to = int(cx, "index").and_then(|n| usize::try_from(n).ok()).ok_or("`index` is a place from 0")?;
+    crate::mcp::agent_groups::move_rule(cx, id, to)?;
     Ok(rule_json(cx, id))
 }
 

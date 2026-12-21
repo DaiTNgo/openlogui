@@ -17,7 +17,7 @@ use log_core::filter::FilterPass;
 use log_core::scope::Scope;
 use serde_json::{Value, json};
 
-pub const GET_STATE_DESC: &str = "What the log_nsh window has open: every Log Space (id, name, static or live, `row_order` (`received`, `time`, `file` or `auto`: whether the rows `read_rows` gives are in the order lines came, by time, file after file, or by time with rotated files in sequence), its files with paths, whether a tab has read it, `made_by` when an agent made it), the user's tabs in order and the one shown (or the page shown, such as Settings), the Agent Groups with their Agent Tabs (yours marked `mine` when you send `group`), each tab with `watch` (on Watch: it reads new lines while not shown; at most 3 tabs), the docks and panels, the status bar's note, the Devices (name, connection type, connected or not, `agents` whether agents may use it, and the open `tabs` of a connected Browser) and the three permission switches. A Log Space with a Scope also has `scope` there (same shape as in `view`). `view`: the View of `target` (one of your Agent Tab ids, or \"user\" for the tab the user is looking at, the default): rows (the kept rows: lines its Scope dropped are not rows), rows passing its Filter, `scope` of its Log Space (`applied`: it drops lines; `off`: Show all lines is on; `columns` with each column's `show`, `show_containing`, `hide`, `hide_containing`; `dropped`: lines its files dropped; `held_outside`: lines a live Log Space still holds that the Scope does not keep), Search with Regex and Matches, Filter (each column's Show and Hide values) and Time Range, columns shown and hidden, the selected row, Focus Tabs with Focus Find and Find Filter, Follow and Pause (live); none while the user looks at a page. `include` adds: \"bookmarks\" (Bookmarks lists with their rows and who made each), \"highlight_rules\" (the Highlight Rules of `target` in force, with the Highlight Template it follows and whether it was edited away from it), \"settings\" (every setting and its value), \"log_formats\" (each Log Format and Auto-detect with the names and ★ of its Highlight Templates, read only). Changes nothing.";
+pub const GET_STATE_DESC: &str = "What the log_nsh window has open: every Log Space (id, name, static or live, `row_order` (`received`, `time`, `file` or `auto`: whether the rows `read_rows` gives are in the order lines came, by time, file after file, or by time with rotated files in sequence), its files with paths, whether a tab has read it, `made_by` when an agent made it), the user's tabs in order and the one shown (or the page shown, such as Settings), the Agent Groups with their Agent Tabs (yours marked `mine` when you send `group`), each tab with `watch` (on Watch: it reads new lines while not shown; at most 3 tabs), the docks and panels, the status bar's note, the Devices (name, connection type, connected or not, `agents` whether agents may use it, and the open `tabs` of a connected Browser) and the three permission switches. A Log Space with a Scope also has `scope` there (same shape as in `view`). `view`: the View of `target` (one of your Agent Tab ids, or \"user\" for the tab the user is looking at, the default): rows (the kept rows: lines its Scope dropped are not rows), rows passing its Filter, `scope` of its Log Space (`applied`: it drops lines; `off`: Show all lines is on; `columns` with each column's `show`, `show_containing`, `hide`, `hide_containing`; `dropped`: lines its files dropped; `held_outside`: lines a live Log Space still holds that the Scope does not keep), Search with Regex and Matches, Filter (each column's Show and Hide values) and Time Range, columns shown and hidden, the selected row, Focus Tabs with Focus Find and Find Filter, Follow and Pause (live); none while the user looks at a page. `include` adds: \"bookmarks\" (Bookmarks lists with their rows and who made each), \"highlight_rules\" (the Highlight Rules of `target` in force, with `pinned` and the window's `text_highlights`, and the Highlight Template it follows and whether it was edited away from it), \"settings\" (every setting and its value), \"log_formats\" (each Log Format and Auto-detect with the names and ★ of its Highlight Templates). Changes nothing.";
 
 /// What `include` may name.
 pub const INCLUDES: &[&str] = &["bookmarks", "highlight_rules", "settings", "log_formats"];
@@ -411,7 +411,7 @@ fn bookmarks(w: Ws) -> Value {
 
 /// The Highlight Rules of the View of `target` (an Agent Tab's own, or the
 /// user's Log Space's): the list in force, the Highlight Template it follows
-/// or was copied from (read only: no tool changes a Template), and whether
+/// or was copied from (`highlight_template.*` Commands change them), and whether
 /// it left the Template (`edited`, the title's ●).
 fn highlight_rules(w: Ws, view: ViewId, user: bool) -> Value {
     let target = if user { "user".to_string() } else { tab_id(view) };
@@ -428,7 +428,7 @@ fn highlight_rules(w: Ws, view: ViewId, user: bool) -> Value {
                     crate::filter::compute::RuleKind::Column(_) => "column",
                     crate::filter::compute::RuleKind::Expr(_) => "expression",
                 };
-                json!({ "id": r.id, "rule": r.text, "kind": kind, "color": crate::kit::css_hex(r.color), "on": r.on })
+                json!({ "id": r.id, "rule": r.text, "kind": kind, "color": crate::kit::css_hex(r.color), "on": r.on, "pinned": r.pinned })
             })
             .collect();
         json!({
@@ -439,7 +439,17 @@ fn highlight_rules(w: Ws, view: ViewId, user: bool) -> Value {
             "edited": head.edited,
             "template_changed": h.changed_notice(s).is_some(),
             "rules": rules,
+            "text_highlights": text_highlights(w),
         })
+    })
+}
+
+/// The Text Highlights (the selected text painted everywhere): text, color and whether each is on.
+/// They are the window's, not a View's.
+fn text_highlights(w: Ws) -> Vec<Value> {
+    let off = w.marks.hl_off.get_untracked();
+    w.marks.kept.with_untracked(|k| {
+        k.highlights.iter().map(|h| json!({ "text": h.text, "color": crate::kit::css_hex(crate::marks::paint_rgb(&h.color)), "on": !off.contains(&h.key()) })).collect()
     })
 }
 

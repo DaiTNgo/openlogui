@@ -549,7 +549,7 @@ fn no_user_log() -> String {
 /// Template. `f` changes a copy; when that differs the View takes it, in the
 /// user's tab with a status note and one Undo, in an Agent Tab with neither
 /// (spec `agent-group`: a change inside an Agent Tab says nothing).
-fn change_highlights<R>(cx: &Ctx, toast: &str, f: impl FnOnce(&HighlightTemplateStore, &mut SpaceHighlights) -> Result<R, String>) -> Result<R, String> {
+pub(crate) fn change_highlights<R>(cx: &Ctx, toast: &str, f: impl FnOnce(&HighlightTemplateStore, &mut SpaceHighlights) -> Result<R, String>) -> Result<R, String> {
     let w = cx.w;
     let mut h = w.highlights_of(cx.view).ok_or_else(no_user_log)?;
     let before = h.clone();
@@ -627,6 +627,35 @@ pub fn edit_rule(cx: &Ctx, id: u64, typed: Option<&str>, color: Option<u32>, on:
         if let Some(on) = on {
             h.set_on(id, on);
         }
+        Ok(())
+    })
+}
+
+/// `highlight.edit_rule` with `pinned`: rule `id` pinned to the overview ruler
+/// of the View of `cx`, or let go. The pin is the Log Space's, like the
+/// switch: the list never leaves its Template for it and it has no Undo. A
+/// fourth pin is refused.
+pub fn pin_rule(cx: &Ctx, id: u64, pin: bool) -> Result<(), String> {
+    let mut h = cx.w.highlights_of(cx.view).ok_or_else(no_user_log)?;
+    match h.set_pinned(id, pin) {
+        Ok(false) => Ok(()),
+        Ok(true) => cx.w.set_highlights_of(cx.view, h),
+        Err(full) => Err(full.message()),
+    }
+}
+
+/// `highlight.move_rule`: rule `id` at place `to` of the list of the View of `cx` (the rule on top wins; one Undo step).
+pub fn move_rule(cx: &Ctx, id: u64, to: usize) -> Result<(), String> {
+    change_highlights(cx, "Moved the Highlight Rule", |s, h| {
+        if !h.rules(s).iter().any(|r| r.id == id) {
+            return Err(format!("there is no Highlight Rule {id}"));
+        }
+        h.edit(s, crate::kit::colors::tone(), |v| {
+            if let Some(from) = v.iter().position(|r| r.id == id) {
+                let r = v.remove(from);
+                v.insert(to.min(v.len()), r);
+            }
+        });
         Ok(())
     })
 }
