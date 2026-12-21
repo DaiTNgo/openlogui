@@ -36,6 +36,7 @@ mod target;
 mod token;
 mod term;
 pub mod tools;
+mod view_read;
 mod view_settings;
 
 pub use gate::{Level, gate};

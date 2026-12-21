@@ -226,6 +226,16 @@ impl Live {
         self.at_end.read_only()
     }
 
+    /// Rows added while the view was scrolled up (the Follow chip's "new").
+    pub fn unseen(self) -> ReadSignal<usize> {
+        self.unseen.read_only()
+    }
+
+    /// Rows added while the view was scrolled up (the Follow chip's "new").
+    pub fn unseen(self) -> ReadSignal<usize> {
+        self.unseen.read_only()
+    }
+
     pub fn info(self) -> ReadSignal<HashMap<u64, Info>> {
         self.info.read_only()
     }

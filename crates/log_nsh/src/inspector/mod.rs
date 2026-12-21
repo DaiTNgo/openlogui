@@ -17,7 +17,7 @@
 mod band;
 pub(crate) mod cmds;
 mod panel;
-mod pretty;
-mod time_band;
+pub(crate) mod pretty;
+pub(crate) mod time_band;
 
 pub use panel::{body, pretty_on, pretty_switch, toggle_pretty};
