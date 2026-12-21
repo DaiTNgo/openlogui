@@ -933,7 +933,7 @@ fn values_panel(w: Ws, tab: Tab) -> View {
                 }
             }
         }
-        view().flex_none().h(px(200.0)).flex_col().border_t(px(1.0)).border_color(theme().line_soft()).test_id("patterns-values").child(head).child(scroll().flex_1().min_h(px(0.0)).child(body))
+        view().flex_none().h(px(200.0)).flex_col().border_t(px(1.0)).border_color(theme().line_soft()).test_id("patterns-values").child(head).child(scroll().flex_1().min_h(px(0.0)).child(body))  // token-ok: the height of the values list
     }))
 }
 
@@ -1071,7 +1071,7 @@ fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Memo<Rc<Vec<u
     let titles = titles_row()
         .child(sort_title(tab.sort, "Count", Some(Sort::Count), Some(COUNT_W), "patterns-sort-count"))
         .child(sort_title(tab.sort, "Level", Some(Sort::Level), Some(LEVEL_W), "patterns-sort-level"))
-        .child(view().flex_1().min_w(px(160.0)).child(ui("Pattern").text_xs().text_color(theme().muted_foreground)))
+        .child(view().flex_1().min_w(px(160.0)).child(ui("Pattern").text_xs().text_color(theme().muted_foreground)))  // token-ok: the least width of the Pattern column
         .child(sort_title(tab.sort, "First", Some(Sort::First), Some(TIME_W), "patterns-sort-first"))
         .child(sort_title(tab.sort, "Last", Some(Sort::Last), Some(TIME_W), "patterns-sort-last"))
         .child(sort_title(tab.sort, "When", None, Some(WHEN_W), "patterns-col-when"));
@@ -1178,7 +1178,7 @@ fn spark(bars: [f32; SPARK]) -> View {
     let full = size::ROW_H - 10.0;
     for b in bars {
         let h = if b <= 0.0 { 0.0 } else { (b * full).max(2.0) };
-        v = v.child(view().w(px(2.0)).h(px(h)).bg(theme().primary));
+        v = v.child(view().w(px(2.0)).h(px(h)).bg(theme().primary));  // token-ok: the width of one bar of the strip
     }
     v
 }
@@ -1194,7 +1194,7 @@ fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool) -> View {
     let first_row = it.counted.first;
     let first_line: Signal<Option<String>> = signal(None);
     let fallback = it.text.clone();
-    let tooltip = crate::kit::overlay::tip_bubble().max_w(px(720.0)).child(view().test_id("patterns-first-line").child(dynamic(move || {
+    let tooltip = crate::kit::overlay::tip_bubble().max_w(px(720.0)).child(view().test_id("patterns-first-line").child(dynamic(move || {  // token-ok: the widest the tooltip grows
         let text = first_line.get().unwrap_or_else(|| fallback.clone());
         mono(text).text_xs().text_color(theme().background)
     })));
@@ -1229,7 +1229,7 @@ fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool) -> View {
         .child(
             view()
                 .flex_1()
-                .min_w(px(160.0))
+                .min_w(px(160.0))  // token-ok: the least width of the column
                 .flex_row()
                 .items_center()
                 .gap_1p5()

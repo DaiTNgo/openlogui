@@ -660,7 +660,7 @@ fn drop_zone(w: Ws) -> (impl IntoElement, impl IntoElement) {
                 .top(at(zone, |r| r.y))
                 .w(at(zone, |r| r.w))
                 .h(at(zone, |r| r.h))
-                .border(px(2.0))
+                .border_2()
                 .border_color(theme().primary)
                 .rounded_lg()
                 .bg(theme().primary.opacity(0x22 as f32 / 255.0))

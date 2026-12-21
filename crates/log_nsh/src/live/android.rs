@@ -358,7 +358,7 @@ fn row(w: Ws, f: Found, saved: &[Device], on: &AdbHost) -> View {
         let s2 = s2.clone();
         view().child(
             input()
-            .w(px(220.0))
+            .w(px(220.0))  // token-ok: the width of the field
             .h(px(size::BTN_SM))
             .px_1p5()
             .rounded_md()

@@ -595,7 +595,7 @@ fn head(tab: Tab) -> View {
     small_bar(false)
         .gap_1p5()
         .child(ui("Traces").font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
-        .child(field_box_on(move || false).h(px(size::BTN)).flex_1().max_w(px(360.0)).child(field))
+        .child(field_box_on(move || false).h(px(size::BTN)).flex_1().max_w(px(360.0)).child(field))  // token-ok: the widest the search field grows
         .child(errors_only)
         .child(clear)
         .child(count)
@@ -672,9 +672,9 @@ fn trace_row(w: Ws, tab: Tab, i: usize, t: TraceSummary) -> View {
                 )
                 .child(mono(format!("{} · {} · {}", t.root_service, time_text(t.start_ns), &id.to_string()[..8])).truncate().text_xs().text_color(theme().faint())),
         )
-        .child(mono(duration_text(t.duration_ns())).w(px(64.0)).flex_none().text_xs())
-        .child(when(move || full_list(tab), move || mono(span_count.to_string()).w(px(40.0)).flex_none().text_xs().text_color(theme().muted_foreground)))
-        .child(when(move || full_list(tab), move || mono(errors.to_string()).w(px(40.0)).flex_none().text_xs().text_color(if errors > 0 { theme().destructive } else { theme().faint() })))
+        .child(mono(duration_text(t.duration_ns())).w(px(64.0)).flex_none().text_xs())  // token-ok: the width of the Duration column
+        .child(when(move || full_list(tab), move || mono(span_count.to_string()).w(px(40.0)).flex_none().text_xs().text_color(theme().muted_foreground)))  // token-ok: the width of the Spans column
+        .child(when(move || full_list(tab), move || mono(errors.to_string()).w(px(40.0)).flex_none().text_xs().text_color(if errors > 0 { theme().destructive } else { theme().faint() })))  // token-ok: the width of the Errors column
 }
 
 /// Whether the trace list is wide enough for its Spans and Errors columns.
@@ -782,8 +782,8 @@ fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View {
     }
     let mut bar_v = view()
         .absolute()
-        .top(px(6.0))
-        .bottom(px(6.0))
+        .top(px(6.0))  // token-ok: the inset of the span bar
+        .bottom(px(6.0))  // token-ok: the inset of the span bar
         .left(relative(b.left))
         .w(relative(b.width))
         .rounded_xs()
@@ -802,9 +802,9 @@ fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View {
         lane = lane.child(
             view()
                 .absolute()
-                .top(px(4.0))
+                .top(px(4.0))  // token-ok: the offset of the marker
                 .left(relative(x))
-                .w(px(3.0))
+                .w(px(3.0))  // token-ok: the width of the marker
                 .h(px(size::ROW_H - 8.0))
                 .bg(if sev.0 >= log_core::telemetry::Severity::ERROR.0 { theme().destructive } else { theme().fg_2() })
                 .cursor_pointer()
@@ -973,7 +973,7 @@ fn detail_line(w: Ws, i: usize, l: Line) -> View {
                     let _ = set_clipboard_text(copy.clone());
                     w.say("Copied".to_string());
                 })
-                .child(mono(k).w(px(110.0)).flex_none().truncate().text_xs().text_color(theme().muted_foreground))
+                .child(mono(k).w(px(110.0)).flex_none().truncate().text_xs().text_color(theme().muted_foreground))  // token-ok: the width of the attribute key column
                 .child(mono(v).flex_1().min_w(px(0.0)).whitespace_normal().text_xs())
         }
         Line::Log(t, src) => row_btn()

@@ -174,7 +174,7 @@ pub fn picker_button(w: Ws) -> View {
         .px_1p5()
         .rounded_md()
         .min_w(px(0.0))
-        .max_w(px(150.0))
+        .max_w(px(150.0))  // token-ok: the widest the name takes
         .label("Highlight Template: the list this Log Space follows")
         .test_id("hl-template")
         .on_press(move || pick_menu(w))

@@ -157,6 +157,7 @@ pub fn gap_mark(label: String, n: usize) -> View {
         .bg(theme().track_off())
         .label(format!("{label} since the line before"))
         .test_id(&format!("gap-{}", n + 1))
+        .pointer_events(PointerEvents::None)
         .child(
             view()
                 .absolute()
@@ -164,6 +165,7 @@ pub fn gap_mark(label: String, n: usize) -> View {
                 .top(px(0.0))
                 .px_1()
                 .bg(theme().background)
+                .pointer_events(PointerEvents::None)
                 .child(text(label).font_family(sans()).text_xs().line_height(px(font::TEXT_XS)).text_color(theme().faint())),
         )
 }

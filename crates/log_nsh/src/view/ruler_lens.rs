@@ -305,7 +305,7 @@ fn view_band(w: Ws, shot: Memo<Option<Shot>>) -> View {
                 .right(px(0.0))
                 .top(relative(top))
                 .h(relative(len))
-                .min_h(px(3.0))
+                .min_h(px(3.0))  // token-ok: the least height of a stripe
                 .bg(rgba((accent << 8) | 0x38))
                 .border_1()
                 .border_color(rgba((accent << 8) | 0x90))
@@ -339,7 +339,7 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
             }
             v = lane(&wd.matches, pal.ruler_match(), 44.0, 10.0, v);
             for (i, _) in wd.marker.iter().enumerate().filter(|(_, m)| **m) {
-                v = v.child(stripe(56.0, 10.0, i, n, pal.fg()).min_h(px(2.0)));
+                v = v.child(stripe(56.0, 10.0, i, n, pal.fg()).min_h(px(2.0)));  // token-ok: the least height of a stripe
             }
             v.test_id("ruler-lens-wide")
         }
@@ -356,7 +356,7 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
                     _ => {}
                 }
                 if let Some(c) = r.marker {
-                    v = v.child(stripe(BOX_W - 8.0, 6.0, i, n, c).min_h(px(2.0)));
+                    v = v.child(stripe(BOX_W - 8.0, 6.0, i, n, c).min_h(px(2.0)));  // token-ok: the least height of a stripe
                 }
                 if r.found {
                     v = v.child(stripe(BOX_W - 14.0, 4.0, i, n, pal.ruler_match()).min_h(px(1.0)));
@@ -397,7 +397,7 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
                         .flex_row()
                         .items_center()
                         .gap_1()
-                        .child(view().w(px(6.0)).h(px(6.0)).rounded(px(3.0)).bg(theme().destructive).test_id("ruler-lens-error-dot"))
+                        .child(view().w(px(6.0)).h(px(6.0)).rounded(px(3.0)).bg(theme().destructive).test_id("ruler-lens-error-dot"))  // token-ok: the error dot: 6 pt wide and round
                         .child(crate::kit::ui(t.clone()).text_xs().text_color(theme().foreground))
                         .test_id("ruler-lens-error"),
                     None => view(),
