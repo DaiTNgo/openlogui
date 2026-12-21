@@ -131,6 +131,7 @@ pub fn App() -> impl IntoElement {
     search::install(w);
     w.fh.start(w);
     view::agent_groups::install_window_rules(w);
+    view::agent_groups::watch_tabs(w);
     view::filter_run::start_view(crate::view::actions::user_view(w), w);
     live::install(w);
     // Tests of the MCP tools reach the window through a bridge of their own.

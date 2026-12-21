@@ -15,6 +15,22 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
+/// Back from an Agent Tab to the user's view: the mirror stops, and the
+/// window's effects work for the user's view again once it is put back
+/// (`activate`); what the Agent Tab had found goes meanwhile.
+fn leave_view(w: Ws) {
+    if let Some(o) = w.mirror.replace(None) {
+        o.dispose();
+    }
+    w.shown.set(ViewId::USER);
+    w.user_key.replace(None);
+    w.search.found.set(log_core::search::Matches::default());
+    w.search.error.set(None);
+    w.search.pending.set(false);
+    w.search.progress.set(None);
+    w.fh.passing.set(None);
+}
+
 /// Shows `sp` (None: nothing) in the log tab, in the user's tab of it.
 /// The view of what showed is kept in its Log Space (or File View), and
 /// the view `sp` kept is put back. `sp` gets a tab of the user's if its
@@ -27,7 +43,7 @@ pub fn activate(w: Ws, sp: Option<SharedSpace>) {
     let scroll_to_top = batch(|| {
         let from_agent = !w.shown.get_untracked().is_user();
         if from_agent {
-            crate::view::actions::leave_view(w);
+            leave_view(w);
         }
         let leaving = if from_agent { None } else { view_key(w) };
         let arriving = sp.as_ref().map(|s| (s.id, s.part));
@@ -99,12 +115,40 @@ pub fn names_taken(w: Ws) -> Vec<String> {
     w.spaces.with_untracked(|v| v.iter().map(|e| e.name.clone()).collect())
 }
 
+/// A Scope a Log Space was given when it was first read.
+pub struct Started {
+    pub live: bool,
+    pub scope: log_core::scope::Scope,
+}
+
+/// Selects line `n` of the Main View and scrolls its list to it.
+pub fn show_line(w: Ws, n: usize) {
+    let Ws { selected, list, .. } = w;
+    selected.set(Some(n));
+    list.scroll_to_index(n as u32, percentage(0.3), px(0.0), false);
+}
+
+/// Lets the lines of the Log Space `id` go (its Bookmarks stay in its
+/// entry once nothing reads it). Whether it is a Live one.
+pub(crate) fn let_go_lines(w: Ws, id: u64) -> bool {
+    let mut live = false;
+    w.spaces.update(|v| {
+        if let Some(e) = v.iter_mut().find(|e| e.id == id) {
+            crate::spaces::bookmark_mirror::fold_entry(e, true);
+            e.loaded = None;
+            live = e.kind == SpaceKind::Live;
+        }
+    });
+    live
+}
+
 /// Puts `space` as the lines of the Log Space `id` (made, of `kind`, if
-/// there is none): it was read, read again, or a Live one grew.
-pub fn put_loaded(w: Ws, id: u64, kind: SpaceKind, space: Arc<Space>) {
+/// there is none): it was read, read again, or a Live one grew. A Live one
+/// that starts on a Scope gives it back, for `live::scope::started` to apply (a Static one is read again here).
+pub fn put_loaded(w: Ws, id: u64, kind: SpaceKind, space: Arc<Space>) -> Option<Started> {
     let mut v = w.spaces.get_untracked();
     // The Scope a Log Space starts on, when this reading gives it one (the ★ Saved Scope of its format).
-    let mut started: Option<crate::live::scope::Started> = None;
+    let mut started: Option<Started> = None;
     match v.iter_mut().find(|e| e.id == id) {
         Some(e) => {
             let before = e.scope.clone();
@@ -112,7 +156,7 @@ pub fn put_loaded(w: Ws, id: u64, kind: SpaceKind, space: Arc<Space>) {
             // Highlights: a Log Space read for the first time starts on the ★ of its format; one read again whose format changed follows the ★ of the new one.
             crate::spaces::highlights::reading_changed(e, &space);
             if e.scope != before {
-                started = Some(crate::live::scope::Started { live: e.kind == SpaceKind::Live, scope: e.scope.clone() });
+                started = Some(Started { live: e.kind == SpaceKind::Live, scope: e.scope.clone() });
             }
         }
         None => {
@@ -125,15 +169,22 @@ pub fn put_loaded(w: Ws, id: u64, kind: SpaceKind, space: Arc<Space>) {
             crate::spaces::highlights::start_highlights(&mut e, &space);
             e.scope = log_core::scope::starting(&crate::spaces::highlights::key_of_space(&space));
             if e.scope.is_applied() {
-                started = Some(crate::live::scope::Started { live: kind == SpaceKind::Live, scope: e.scope.clone() });
+                started = Some(Started { live: kind == SpaceKind::Live, scope: e.scope.clone() });
             }
             v.push(e);
         }
     }
     w.spaces.set(v);
-    if let Some(s) = started {
-        crate::live::scope::started(w, id, s);
+    let s = started?;
+    if s.live {
+        return Some(s);
     }
+    // A Static one is read again under it.
+    schedule_save(w);
+    if w.spaces.with_untracked(|v| v.iter().any(|e| e.id == id && e.loaded.is_some())) {
+        crate::spaces::open::load_planned(w, id, false, std::rc::Rc::new(|e: &SpaceEntry| Some(e.clone())));
+    }
+    None
 }
 
 /// The key of the view the log tab shows: its Log Space's id and the
@@ -165,21 +216,9 @@ pub fn shown_tab_tracked(w: Ws) -> Option<usize> {
     w.tabs.with(|v| v.iter().position(|t| t.is_user() && t.space == id && t.part == part))
 }
 
-/// Shows tab `i`: its Log Space or File View, read first if it is not;
-/// an Agent Tab, its View.
 /// The user showed a tab: the tab strip brings the shown tab into sight.
 pub fn note_tab_shown(w: Ws) {
     w.tab_reveal.update(|n| *n += 1);
-}
-
-pub fn activate_tab(w: Ws, i: usize) {
-    let Some(t) = w.tabs.with_untracked(|v| v.get(i).copied()) else { return };
-    crate::diagnostics::activity::record("switch-tab", format!("tab {} of {}", i + 1, w.tabs.with_untracked(|v| v.len())));
-    if !t.is_user() {
-        crate::view::actions::show_view(w, t.view);
-        return;
-    }
-    crate::shell::open_entry::open_entry(w, t.space, t.part);
 }
 
 /// Shows the right dock at panel `p` (a Log Space's tab, where the panels are).

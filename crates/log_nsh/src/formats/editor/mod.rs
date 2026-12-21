@@ -709,7 +709,7 @@ pub fn open_file_in_new_space(w: Ws, id: u64, i: usize, path: std::path::PathBuf
     crate::spaces::fresh::mark_fresh(new);
     w.spaces.update(|v| v.push(e));
     crate::spaces::entry::schedule_save(w);
-    crate::shell::open_entry::open_entry(w, new, None);
+    crate::spaces::open::open_static_entry(w, new, None);
 }
 
 /// Files of the open spaces that a save of `d` reads again: those that use it now, or would by its globs.

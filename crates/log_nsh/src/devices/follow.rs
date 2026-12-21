@@ -43,7 +43,7 @@ pub fn open_files(w: Ws, name: &str, files: Vec<String>, follow: bool) {
             let note = format!("{copies} of {what} of {name} {was} already open in the Log Space {}: not read again.", e.name);
             let id = e.id;
             w.dev.update(name, |rt| rt.ticks.clear());
-            crate::shell::open_entry::open_entry(w, id, None);
+            crate::live::open_entry::open_entry(w, id, None);
             w.say(note);
             return;
         }

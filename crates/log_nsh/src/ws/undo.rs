@@ -12,6 +12,7 @@ use std::path::PathBuf;
 #[derive(Clone, PartialEq)]
 pub enum Undo {
     Marks(crate::marks::Undo),
+    Compare(crate::compare::Undo),
     Commands(crate::commands::Undo),
     Spaces(crate::spaces::Undo),
     View(crate::view::Undo),
@@ -44,6 +45,7 @@ impl Ws {
                 }
             }
             Undo::Marks(u) => u.put_back(self),
+            Undo::Compare(u) => u.put_back(self),
             Undo::Commands(u) => u.put_back(self),
             Undo::Spaces(u) => u.put_back(self),
             Undo::View(u) => u.put_back(self),

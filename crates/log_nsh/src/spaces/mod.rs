@@ -1,6 +1,6 @@
 //! Spaces — Log Spaces as the user manages them (Log Space, tab, Static Log Space, Row Order).
 //! Belongs here: open, show, rename a Log Space; what Remove Log Space took away (`Removed`, for its Undo); its tab; the Log Spaces list kept between runs; the merged timeline of a Static Log Space; what a Log Space's Row Order is kept as; the words of a tab whose file is not there yet; Log Space commands; the cache folders (Remote Copies, archives, indexes) swept and moved by what the saved Log Spaces keep (`disk_sweep`, `cache_move`).
-//! Not here: changing the Row Order, the order of files or the name of a Log Space that is Live (`live/space_ops.rs`), the Log Space menu (`shell/space_menu.rs`); closing tabs and Remove Log Space itself (they stop Live reading and close Compare tabs) → `shell/close.rs`; reading a file or the Open picker → `files/`; the rows drawn → `view/`; a Live Log Space's held lines → `live/`; Devices → `devices/`.
+//! Not here: changing the Row Order, the order of files or the name of a Log Space that is Live (`live/space_ops.rs`), the Log Space menu (`shell/space_menu.rs`); closing tabs → `view/tabs.rs`; Remove Log Space itself (it stops Live reading and closes Compare tabs) → `shell/close.rs`; showing a Log Space again (a Live one follows) → `live/open_entry.rs`; reading a file or the Open picker → `files/`; the rows drawn → `view/`; a Live Log Space's held lines → `live/`; Devices → `devices/`.
 //!
 mod undo;
 pub use undo::{Removed, Undo};
@@ -21,6 +21,7 @@ pub(crate) mod actions;
 mod state;
 pub(crate) mod open;
 pub(crate) mod show;
+pub(crate) mod keep_line;
 pub(crate) mod highlights;
 #[cfg(test)]
 pub(crate) mod test_support;

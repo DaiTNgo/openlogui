@@ -84,9 +84,31 @@ pub fn close_using(w: Ws, space: u64) -> Vec<CompareSpec> {
     gone
 }
 
+/// A change of this area that ⌘Z takes back. `ws::Undo::Compare` holds it.
+#[derive(Clone, PartialEq)]
+pub enum Undo {
+    /// The removal of a Log Space is undone: the Compare tabs it closed are back.
+    Reopen(Vec<CompareSpec>),
+}
+
+impl Undo {
+    /// Puts the change back.
+    pub fn put_back(self, w: Ws) {
+        match self {
+            Undo::Reopen(specs) => reopen(w, specs),
+        }
+    }
+}
+
+impl From<Undo> for crate::ws::Undo {
+    fn from(u: Undo) -> Self {
+        crate::ws::Undo::Compare(u)
+    }
+}
+
 /// The removal of a Log Space is undone: the Compare tabs it closed are
 /// back (not shown; each reads when it is).
-pub fn reopen(w: Ws, specs: Vec<CompareSpec>) {
+fn reopen(w: Ws, specs: Vec<CompareSpec>) {
     for s in specs {
         if w.cmp.spec(s.id).is_some() {
             continue;
@@ -346,7 +368,7 @@ pub fn open_line(w: Ws, id: u64) {
     let b = o.built(pane);
     let Some(&space_row) = b.rows.get(line) else { return };
     let space = b.space;
-    crate::shell::open_entry::open_entry(w, space, None);
+    crate::live::open_entry::open_entry(w, space, None);
     // The Log Space's tab shows once it is read: the line is chosen then.
     w.root.run(|| {
         spawn(async move {

@@ -338,7 +338,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
             .on_press(move || {
                 // The user's tab of it shows (opened if it has Agent Tabs only); no group leads the window now.
                 crate::spaces::agent_groups::follow_off(w);
-                crate::shell::open_entry::open_entry(w, id, None)
+                crate::live::open_entry::open_entry(w, id, None)
             })
             .on_context_menu(move |_: &ContextMenuEvent| crate::shell::space_menu::popup_actions(w, Target::Space(id)));
         let mut outer = view().h(px(ROW)).relative().flex_row().items_center().pl_0p5();
@@ -399,7 +399,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                         .drag_preview(space_preview(Lucide::File, preview_name))
                         .on_press(move || {
                             crate::spaces::agent_groups::follow_off(w);
-                            crate::shell::open_entry::open_entry(w, id, Some(i))
+                            crate::live::open_entry::open_entry(w, id, Some(i))
                         })
                         .on_context_menu(move |_: &ContextMenuEvent| crate::shell::space_menu::popup_actions(w, Target::File(id, i))),
                 );

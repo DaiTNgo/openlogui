@@ -150,7 +150,7 @@ fn close_on(w: Ws, a: CloseTab) -> Result<Value, String> {
     gate(w, Level::Control, None)?;
     let on = resolve(w, a.target.as_deref(), a.group.as_deref(), true)?;
     if !on.user {
-        crate::spaces::agent_groups::close_agent_tab(w, on.view)?;
+        crate::view::agent_groups::close_agent_tab(w, on.view)?;
         return Ok(json!({ "closed": tab_id(on.view) }));
     }
     // The tab the user is looking at: a page (Settings, a Device…), or a log tab.
@@ -165,7 +165,7 @@ fn close_on(w: Ws, a: CloseTab) -> Result<Value, String> {
     let Some(i) = crate::spaces::show::shown_tab(w) else { return Err("No tab is shown: there is nothing to close.".into()) };
     let name = w.tabs.with_untracked(|v| v.get(i).map(|t| t.space)).and_then(|id| crate::spaces::show::name_of(w, id)).unwrap_or_default();
     acting(Some(&on.actor), || {
-        crate::shell::close::close_tab(w, i);
+        crate::view::tabs::close_tab(w, i);
         w.say(format!("Closed the tab {name}"));
     });
     Ok(json!({ "closed": "user", "name": name }))
@@ -260,8 +260,8 @@ fn open_on_space(w: Ws, g: GroupId, actor: &str, id: u64, part: Option<usize>, o
         }
     }
     let had = crate::view::actions::agent_tab(w, g, id, part);
-    let view = crate::spaces::agent_groups::open_group_tab(w, g, id, part)?;
-    crate::spaces::agent_groups::agent_touched(w, g, view);
+    let view = crate::view::agent_groups::open_group_tab(w, g, id, part)?;
+    crate::view::agent_groups::agent_touched(w, g, view);
     if loaded || had.is_some() {
         // A tab it had on a Dormant Log Space: read again by the call.
         calls.add(w, view, true)?;
@@ -285,7 +285,7 @@ fn open_on_space(w: Ws, g: GroupId, actor: &str, id: u64, part: Option<usize>, o
                 }
                 Err(e) => {
                     // Nothing stays of a tab that could not read.
-                    let _ = crate::spaces::agent_groups::close_agent_tab(w, view);
+                    let _ = crate::view::agent_groups::close_agent_tab(w, view);
                     opened.try_set(Some(Err(e)));
                 }
             }),
@@ -334,8 +334,8 @@ fn start_open(w: Ws, a: OpenTab, paths: Option<Vec<PathBuf>>, live: bool, calls:
             return Err(why.unwrap_or_else(|| "Could not follow those files".into()));
         }
         crate::spaces::actions::set_made_by(w, before, Some(actor.clone()));
-        let view = crate::spaces::agent_groups::open_group_tab(w, g, before, None)?;
-        crate::spaces::agent_groups::agent_touched(w, g, view);
+        let view = crate::view::agent_groups::open_group_tab(w, g, before, None)?;
+        crate::view::agent_groups::agent_touched(w, g, view);
         calls.add(w, view, false)?;
         opened.set(Some(Ok(view)));
         return Ok(opened);
@@ -354,8 +354,8 @@ fn start_open(w: Ws, a: OpenTab, paths: Option<Vec<PathBuf>>, live: bool, calls:
                 let name = crate::spaces::show::name_of(w, id).unwrap_or_default();
                 // A new Log Space in the sidebar: the user is told who made it.
                 acting(Some(&then_actor), || w.say(format!("Opened {name}")));
-                let view = crate::spaces::agent_groups::open_group_tab(w, g, id, None)?;
-                crate::spaces::agent_groups::agent_touched(w, g, view);
+                let view = crate::view::agent_groups::open_group_tab(w, g, id, None)?;
+                crate::view::agent_groups::agent_touched(w, g, view);
                 calls.add(w, view, false)?;
                 Ok(view)
             });

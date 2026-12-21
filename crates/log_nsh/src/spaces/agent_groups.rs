@@ -61,6 +61,9 @@ pub struct Groups {
     /// ([`crate::view::agent_groups::agent_templates_changed`]): the Agent Tabs that follow a
     /// Template work their rules in force out again ([`TabView::rules_in_force`]).
     pub(in crate::spaces) templates: Signal<u64>,
+    /// The Template just deleted, for the Agent Tabs that followed it to keep its rules as their
+    /// own: set with the change of `templates`, taken by `view::agent_groups::install_window_rules`.
+    deleted: Signal<Option<log_core::hl_template::Template>>,
 }
 
 impl Groups {
@@ -94,8 +97,23 @@ impl Groups {
     }
 
     /// The Highlight Template library changed: the Agent Tabs that follow a Template work their rules out again.
-    pub fn templates_changed(self) {
+    /// `deleted` is the Template just deleted (`ChangeKind::Deleted`): an Agent Tab that followed
+    /// it keeps its rules as its own list.
+    pub fn templates_changed(self, deleted: Option<log_core::hl_template::Template>) {
+        self.deleted.set(deleted);
         self.templates.update(|n| *n += 1);
+    }
+
+    /// The Template deleted with the last change, once.
+    pub fn take_deleted(self) -> Option<log_core::hl_template::Template> {
+        let mut t = None;
+        self.deleted.update(|d| t = d.take());
+        t
+    }
+
+    /// The group `id` goes (its Agent Tabs are closed already).
+    pub fn remove(self, id: GroupId) {
+        self.list.update(|v| v.retain(|g| g.id != id));
     }
 
     /// What an agent's Command said last: a count, its View and the text.
@@ -106,7 +124,7 @@ impl Groups {
 
 impl Groups {
     pub fn new() -> Self {
-        Groups { list: signal(Vec::new()), next: signal(1), said: signal((0, ViewId::USER, String::new())), called: signal(Vec::new()), templates: signal(0) }
+        Groups { list: signal(Vec::new()), next: signal(1), said: signal((0, ViewId::USER, String::new())), called: signal(Vec::new()), templates: signal(0), deleted: signal(None) }
     }
 }
 
@@ -204,7 +222,7 @@ pub fn group_tabs(w: Ws, id: GroupId) -> Vec<(usize, TabRef)> {
 }
 
 /// Changes group `id` (nothing if it is closed).
-fn change_group(w: Ws, id: GroupId, f: impl FnOnce(&mut AgentGroup)) {
+pub(crate) fn change_group(w: Ws, id: GroupId, f: impl FnOnce(&mut AgentGroup)) {
     if w.groups.list.with_untracked(|v| v.iter().any(|g| g.id == id)) {
         w.groups.list.update(|v| {
             if let Some(g) = v.iter_mut().find(|g| g.id == id) {
@@ -212,52 +230,6 @@ fn change_group(w: Ws, id: GroupId, f: impl FnOnce(&mut AgentGroup)) {
             }
         });
     }
-}
-
-/// Opens an Agent Tab of group `id` on the Log Space `space` (or its file
-/// `part` alone), or gives the one the group has there: its View. Nothing
-/// shows ([`crate::view::actions::open_agent_tab`]). Refused when the group is closed, has
-/// [`TABS_MAX`] tabs already, or there is no such Log Space.
-pub fn open_group_tab(w: Ws, id: GroupId, space: u64, part: Option<usize>) -> Result<ViewId, String> {
-    let Some(g) = group(w, id) else { return Err("This Agent Group is closed.".to_string()) };
-    if let Some(v) = crate::view::actions::agent_tab(w, id, space, part) {
-        return Ok(v);
-    }
-    if group_tabs(w, id).len() >= TABS_MAX {
-        return Err(format!("The Agent Group \"{}\" already has {TABS_MAX} Agent Tabs, the most a group can have: close one (close_tab) before opening another.", g.name));
-    }
-    crate::view::actions::open_agent_tab(w, id, space, part).ok_or_else(|| format!("There is no Log Space {space}."))
-}
-
-/// Closes the Agent Tab of View `view` (its group stays, even with no tab).
-pub fn close_agent_tab(w: Ws, view: ViewId) -> Result<(), String> {
-    match w.tabs.with_untracked(|v| v.iter().position(|t| !t.is_user() && t.view == view)) {
-        Some(i) => {
-            crate::shell::close::close_tab(w, i);
-            Ok(())
-        }
-        None => Err("There is no such Agent Tab: it was closed.".to_string()),
-    }
-}
-
-/// Close group: every Agent Tab of group `id` closes, and the group goes
-/// (its code names nothing from now on). Log Spaces its agent made stay.
-/// If one of its tabs showed, the user's tab that showed before shows again.
-pub fn close_group(w: Ws, id: GroupId) {
-    let shown_in_group = crate::spaces::show::shown_tab(w).and_then(|i| w.tabs.with_untracked(|v| v.get(i).map(|t| t.group == Some(id)))).unwrap_or(false);
-    if shown_in_group {
-        // Back to the user's tab it covered (else the user's last tab), not to a sibling.
-        let back = crate::view::actions::user_key(w);
-        let to = w.tabs.with_untracked(|v| v.iter().position(|t| t.is_user() && back == Some((t.space, t.part))).or_else(|| v.iter().rposition(|t| t.is_user())));
-        match to {
-            Some(i) => crate::spaces::show::activate_tab(w, i),
-            None => crate::spaces::show::activate(w, None),
-        }
-    }
-    while let Some(i) = w.tabs.with_untracked(|v| v.iter().rposition(|t| t.group == Some(id))) {
-        crate::shell::close::close_tab(w, i);
-    }
-    w.groups.list.update(|v| v.retain(|g| g.id != id));
 }
 
 /// Follow agent on group `id` on or off (the chip's menu).
@@ -274,22 +246,6 @@ pub fn flip_group_open(w: Ws, id: GroupId) {
 pub fn follow_off(w: Ws) {
     if w.groups.list.with_untracked(|v| v.iter().any(|g| g.follow)) {
         w.groups.list.update(|v| v.iter_mut().for_each(|g| g.follow = false));
-    }
-}
-
-/// For the MCP layer, after a call of group `id`'s agent changed its
-/// Agent Tab of View `view`: while the group follows, that tab shows
-/// (its group unfolded). Nothing else changes what the user sees.
-pub fn agent_touched(w: Ws, id: GroupId, view: ViewId) {
-    let Some(g) = group(w, id) else { return };
-    if !g.follow || view.is_user() || !w.tabs.with_untracked(|v| v.iter().any(|t| t.group == Some(id) && t.view == view)) {
-        return;
-    }
-    if !g.open {
-        change_group(w, id, |g| g.open = true);
-    }
-    if w.shown.get_untracked() != view || w.page.with_untracked(|p| p.is_some()) {
-        crate::view::actions::show_view(w, view);
     }
 }
 

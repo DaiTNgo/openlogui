@@ -19,6 +19,9 @@ pub enum Undo {
     Scope { id: u64, before: log_core::scope::Scope },
     /// A change to the library of Saved Scopes (save, overwrite, rename, delete, ★).
     SavedScopes(crate::live::scope::LibUndo),
+    /// The removal of the Log Space `id` is undone: the tab that showed (its Log Space, or
+    /// the File View `part`) shows again.
+    OpenSpace { id: u64, part: Option<usize> },
 }
 
 impl Undo {
@@ -29,6 +32,7 @@ impl Undo {
             Undo::Cleared { id, kept } => crate::live::put_cleared_back(w, id, kept),
             Undo::Scope { id, before } => crate::live::scope::put_scope_back(w, id, before),
             Undo::SavedScopes(u) => crate::live::scope::put_library_back(u),
+            Undo::OpenSpace { id, part } => crate::live::open_entry::open_entry(w, id, part),
         }
     }
 }

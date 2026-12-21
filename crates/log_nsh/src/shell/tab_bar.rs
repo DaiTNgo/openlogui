@@ -288,7 +288,7 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<Ada
     }
     let close_id = format!("close-tab-{key}");
     let inner = match group {
-        None => tab.child(close_box("Close Tab", close_id, move || crate::shell::close::close_tab(w, i))),
+        None => tab.child(close_box("Close Tab", close_id, move || crate::view::tabs::close_tab(w, i))),
         Some(c) => {
             tab = tab.on_mouse_enter(move |_: &MouseEvent| hover.set(true)).on_mouse_leave(move |_: &MouseEvent| hover.set(false)).child(band(c));
             // × while the pointer is on it; its room is kept, so nothing moves.
@@ -296,7 +296,7 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<Ada
                 move || hover.get(),
                 move || {
                     let close_id = close_id.clone();
-                    close_box("Close Agent Tab", close_id, move || crate::shell::close::close_tab(w, i))
+                    close_box("Close Agent Tab", close_id, move || crate::view::tabs::close_tab(w, i))
                 },
             )))
         }
@@ -316,7 +316,7 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<Ada
             } else {
                 // The user goes elsewhere: no group leads the window any more.
                 crate::spaces::agent_groups::follow_off(w);
-                crate::spaces::show::activate_tab(w, i);
+                crate::view::tabs::activate_tab(w, i);
             }
         })
         .child(inner)
@@ -447,10 +447,10 @@ fn tab_menu(w: Ws, i: usize) {
         items.push(MenuItem::new("Reconnect").on_select(move || crate::live::retry_space(w, id)));
         items.push(MenuItem::separator());
     }
-    items.push(MenuItem::new("Close Tab").on_select(move || crate::shell::close::close_tab(w, i)));
+    items.push(MenuItem::new("Close Tab").on_select(move || crate::view::tabs::close_tab(w, i)));
     if t.is_user() {
         items.push(MenuItem::new("Compare…").on_select(move || crate::compare::picker::open(w, Some(t.space))));
-        items.push(MenuItem::new("Close Other Tabs").on_select(move || crate::shell::close::close_other_tabs(w, i)));
+        items.push(MenuItem::new("Close Other Tabs").on_select(move || crate::view::tabs::close_other_tabs(w, i)));
     }
     let _ = popup_menu(items);
 }
@@ -511,6 +511,6 @@ fn busy_mark(n: u32, busy: bool, color: u32) -> View {
 fn group_menu(w: Ws, id: crate::ws::GroupId) {
     let Some(g) = crate::spaces::agent_groups::group(w, id) else { return };
     let follow = g.follow;
-    let items = vec![MenuItem::new("Follow agent").checked(follow).on_select(move || crate::spaces::agent_groups::set_follow(w, id, !follow)), MenuItem::separator(), MenuItem::new("Close group").on_select(move || crate::spaces::agent_groups::close_group(w, id))];
+    let items = vec![MenuItem::new("Follow agent").checked(follow).on_select(move || crate::spaces::agent_groups::set_follow(w, id, !follow)), MenuItem::separator(), MenuItem::new("Close group").on_select(move || crate::view::agent_groups::close_group(w, id))];
     let _ = popup_menu(items);
 }

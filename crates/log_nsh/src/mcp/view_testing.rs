@@ -131,7 +131,7 @@ pub async fn tabs() -> Vec<(u64, Option<u32>)> {
 pub async fn close_user_tab(space: u64) {
     on_ui(move |w| {
         if let Some(i) = w.tabs.with_untracked(|v| v.iter().position(|t| t.is_user() && t.space == space && t.part.is_none())) {
-            crate::shell::close::close_tab(w, i);
+            crate::view::tabs::close_tab(w, i);
         }
     })
     .await
@@ -170,7 +170,7 @@ pub async fn group_by_code(code: String) -> Result<u32, String> {
 
 /// Opens (or gives) group `group`'s Agent Tab on the Log Space `space`: its View.
 pub async fn open_group_tab(group: u32, space: u64) -> Result<u32, String> {
-    on_ui(move |w| crate::spaces::agent_groups::open_group_tab(w, GroupId(group), space, None).map(|v| v.0)).await
+    on_ui(move |w| crate::view::agent_groups::open_group_tab(w, GroupId(group), space, None).map(|v| v.0)).await
 }
 
 /// Group `group` as it is now (None: closed).
@@ -189,7 +189,7 @@ pub async fn set_follow(group: u32, on: bool) {
 
 /// What the MCP layer does after a call of group `group` changed View `view`.
 pub async fn agent_touched(group: u32, view: u32) {
-    on_ui(move |w| crate::spaces::agent_groups::agent_touched(w, GroupId(group), ViewId(view))).await
+    on_ui(move |w| crate::view::agent_groups::agent_touched(w, GroupId(group), ViewId(view))).await
 }
 
 /// A call of group `group`'s agent starts (`true`) or ends.
@@ -199,7 +199,7 @@ pub async fn group_busy(group: u32, on: bool) {
 
 /// Close group (as its chip's menu does).
 pub async fn close_group(group: u32) {
-    on_ui(move |w| crate::spaces::agent_groups::close_group(w, GroupId(group))).await
+    on_ui(move |w| crate::view::agent_groups::close_group(w, GroupId(group))).await
 }
 
 /// The View the log tab shows (0: the user's).

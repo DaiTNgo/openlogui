@@ -22,7 +22,7 @@ pub fn menu_items(w: Ws, t: Target) -> Vec<Item> {
 
 fn menu_items_of(w: Ws, t: Target) -> Vec<Item> {
     // A Live Log Space has its own: Follow other files…, Reconnect, Open Device, Download…
-    if let Some(items) = crate::live::ui::menu_items(w, t) {
+    if let Some(items) = crate::live::ui::menu_items(w, t, crate::shell::close::remove_space) {
         return items;
     }
     let mut out: Vec<Item> = Vec::new();

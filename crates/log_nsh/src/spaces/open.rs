@@ -164,6 +164,40 @@ pub fn open_new_space(w: Ws, paths: Vec<PathBuf>, name: Option<String>, names: V
     open_as(w, paths, None, name, names, true);
 }
 
+/// Shows the Static Log Space `id` (or its file `part` alone, a File View) in its tab, or a
+/// new one: read again from its files first when no tab had it. `live::open_entry::open_entry`
+/// calls it for every Log Space but a Live one not read.
+pub fn open_static_entry(w: Ws, id: u64, part: Option<usize>) {
+    let Some(e) = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).cloned()) else { return };
+    if let Some(space) = e.loaded.clone() {
+        match part {
+            Some(i) => crate::spaces::actions::show_file(w, id, i),
+            None => crate::spaces::show::activate(w, Some(SharedSpace { id, space, part: None })),
+        }
+        return;
+    }
+    if e.sources.is_empty() {
+        w.say(format!("Could not open {}: none of its files is here", e.name));
+        return;
+    }
+    // A file not there opens as missing; an old Archive Entry is
+    // turned into an Unpacked File first (`saved.rs`).
+    let recent = e.sources.iter().filter_map(|s| s.local_path()).collect();
+    let format = e.format.clone();
+    let file_formats = e.file_formats.clone();
+    load_with_formats(w, Some(id), e.name.clone(), recent, part, None, format, file_formats, move || e.open_files());
+}
+
+/// The toast's "Make a new one": opens the files (`arg`, as `open_as` made it) as a new Static
+/// Log Space, even though one of the same files is there.
+fn make_new(w: Ws, arg: &str) {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(arg) else { return };
+    let paths: Vec<PathBuf> = serde_json::from_value(v["paths"].clone()).unwrap_or_default();
+    let name: Option<String> = serde_json::from_value(v["name"].clone()).unwrap_or_default();
+    let names: Vec<String> = serde_json::from_value(v["names"].clone()).unwrap_or_default();
+    open_space_as(w, paths, None, name, names);
+}
+
 fn open_as(w: Ws, paths: Vec<PathBuf>, into: Option<u64>, name: Option<String>, names: Vec<String>, check: bool) {
     if paths.is_empty() {
         return;
@@ -173,7 +207,11 @@ fn open_as(w: Ws, paths: Vec<PathBuf>, into: Option<u64>, name: Option<String>, 
     let Some(id) = target else {
         let name_given = name.clone();
         let label = name.unwrap_or_else(|| numbered(&name_of(&paths), &crate::spaces::show::names_taken(w)));
-        let again = check.then(|| ToastAction::NewSpace { paths: paths.clone(), name: name_given.clone(), names: names.clone() });
+        let again = check.then(|| ToastAction::Call {
+            label: "Make a new one",
+            arg: serde_json::json!({ "paths": paths, "name": name_given, "names": names }).to_string(),
+            run: make_new,
+        });
         let (all, all_names) = with_new(Vec::new(), Vec::new(), paths, names);
         let recent = all.clone();
         load_with(w, None, label, recent, None, again, None, move || (all, all_names));
@@ -347,7 +385,7 @@ fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>,
                 if let Some(then) = quiet {
                     return then(w, Ok(found));
                 }
-                crate::shell::open_entry::open_entry(w, found, None);
+                open_static_entry(w, found, None);
                 if let Some(again) = again {
                     w.say_with(format!("Opened the existing Log Space {name}"), again);
                 }
@@ -460,14 +498,14 @@ fn show_read(w: Ws, id: u64, sp: Space, part: Option<usize>, space_label: String
     log::info!("opened Log Space {id} \"{space_label}\": {} files, {} rows", sp.files.len(), sp.len());
     // The line selected now (when this view is read again, e.g. under a new Scope): kept if the new rows still have it, else the nearest kept line after it.
     // (A file Shown Alone is made step by step off this thread: it keeps no line.)
-    let keep = if part.is_none() { crate::live::scope::line_before(w, id, None) } else { None };
+    let keep = if part.is_none() { crate::spaces::keep_line::line_before(w, id, None) } else { None };
     let space = Arc::new(sp);
     crate::spaces::show::put_loaded(w, id, SpaceKind::Static, space.clone());
     match part {
         Some(i) => crate::spaces::actions::show_file(w, id, i),
         None => crate::spaces::show::activate(w, Some(SharedSpace { id, space, part: None })),
     }
-    crate::live::scope::line_after(w, keep);
+    crate::spaces::keep_line::line_after(w, keep);
     w.status.set(String::new());
     w.load_pct.set(None);
     if say_opened {

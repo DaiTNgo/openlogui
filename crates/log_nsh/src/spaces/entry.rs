@@ -885,7 +885,7 @@ impl SpacesFile {
             }
         }
         let tabs: Vec<TabRef> = w.tabs.with_untracked(|v| v.iter().filter(|t| t.is_user()).copied().collect());
-        let key = if user { crate::spaces::show::view_key(w) } else { crate::view::actions::user_key(w) };
+        let key = if user { crate::spaces::show::view_key(w) } else { w.user_key.get() };
         let active = key.and_then(|(id, part)| tabs.iter().position(|t| t.space == id && t.part == part));
         SpacesFile { version: SPACES_VERSION, spaces, tabs, active, compares: w.cmp.specs().get_untracked(), rules: Vec::new() }
     }

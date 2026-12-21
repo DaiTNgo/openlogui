@@ -30,6 +30,7 @@ mod actions;
 mod state;
 
 pub use actions::*;
+pub use actions::Undo;
 pub use state::*;
 
 /// The picker's effects: called once, by the root component.

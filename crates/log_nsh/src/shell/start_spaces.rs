@@ -18,7 +18,7 @@ fn restore(w: Ws, f: SpacesFile, show: bool) {
     // The Compare tabs come back as they were left, each read when shown.
     crate::compare::restore(w, f.compares);
     if let (true, Some(i)) = (show, f.active) {
-        crate::spaces::show::activate_tab(w, i);
+        crate::view::tabs::activate_tab(w, i);
     }
     // A tab on Watch reads at once too, without showing (live-tab-watch);
     // every other tab stays Dormant until chosen.
