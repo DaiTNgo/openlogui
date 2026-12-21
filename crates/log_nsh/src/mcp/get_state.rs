@@ -17,10 +17,10 @@ use log_core::filter::FilterPass;
 use log_core::scope::Scope;
 use serde_json::{Value, json};
 
-pub const GET_STATE_DESC: &str = "What the log_nsh window has open: every Log Space (id, name, static or live, `row_order` (`received`, `time`, `file` or `auto`: whether the rows `read_rows` gives are in the order lines came, by time, file after file, or by time with rotated files in sequence), its files with paths, whether a tab has read it, `made_by` when an agent made it), the user's tabs in order and the one shown (or the page shown, such as Settings), the Agent Groups with their Agent Tabs (yours marked `mine` when you send `group`), each tab with `watch` (on Watch: it reads new lines while not shown; at most 3 tabs), the docks and panels, the status bar's note, the Devices (name, connection type, connected or not, `agents` whether agents may use it, and the open `tabs` of a connected Browser) and the three permission switches. A Log Space with a Scope also has `scope` there (same shape as in `view`). `view`: the View of `target` (one of your Agent Tab ids, or \"user\" for the tab the user is looking at, the default): rows (the kept rows: lines its Scope dropped are not rows), rows passing its Filter, `scope` of its Log Space (`applied`: it drops lines; `off`: Show all lines is on; `columns` with each column's `show`, `show_containing`, `hide`, `hide_containing`; `dropped`: lines its files dropped; `held_outside`: lines a live Log Space still holds that the Scope does not keep), Search with Regex and Matches, Filter (each column's Show and Hide values) and Time Range, columns shown and hidden, the selected row, Focus Tabs with Focus Find and Find Filter, Follow and Pause (live); none while the user looks at a page. `include` adds: \"bookmarks\" (Bookmarks lists with their rows and who made each), \"highlight_rules\" (the Highlight Rules of `target` in force, with the Highlight Template it follows and whether it was edited away from it), \"settings\" (every setting and its value), \"log_formats\" (each Log Format and Auto-detect with the names and ★ of its Highlight Templates, read only). Changes nothing.";
+pub const GET_STATE_DESC: &str = "What the log_nsh window has open: every Log Space (id, name, static or live, `row_order` (`received`, `time`, `file` or `auto`: whether the rows `read_rows` gives are in the order lines came, by time, file after file, or by time with rotated files in sequence), its files with paths, whether a tab has read it, `made_by` when an agent made it), the user's tabs in order and the one shown (or the page shown, such as Settings), the Agent Groups with their Agent Tabs (yours marked `mine` when you send `group`), each tab with `watch` (on Watch: it reads new lines while not shown; at most 3 tabs), the docks and panels, the status bar's note, the Devices (name, connection type, connected or not, `agents` whether agents may use it, and the open `tabs` of a connected Browser) and the three permission switches. A Log Space with a Scope also has `scope` there (same shape as in `view`). `view`: the View of `target` (one of your Agent Tab ids, or \"user\" for the tab the user is looking at, the default): rows (the kept rows: lines its Scope dropped are not rows), rows passing its Filter, `scope` of its Log Space (`applied`: it drops lines; `off`: Show all lines is on; `columns` with each column's `show`, `show_containing`, `hide`, `hide_containing`; `dropped`: lines its files dropped; `held_outside`: lines a live Log Space still holds that the Scope does not keep), Search with Regex and Matches, Filter (each column's Show and Hide values) and Time Range, columns shown and hidden, the selected row, Focus Tabs with Focus Find and Find Filter, Follow and Pause (live); none while the user looks at a page. `include` adds: \"bookmarks\" (every Bookmarks list with its `name`, whether it is `open`, and its cards in their order: `id`, rows, `file` and `first_line`..`last_line`, `time` (the clock of its first line, then the Δt), `note`, who made it (`by`), `gone` lines no longer held (`gone_lines`: `file`, `seq`, `line`, `name`), whether it is the `target` of \"+ Add lines\" or the `last` one made or changed, which ⇧B adds to), \"kept_bookmarks\" (the Bookmarks kept with Log Spaces not read now: their list, note, files and number of lines), \"highlight_rules\" (the Highlight Rules of `target` in force, with the Highlight Template it follows and whether it was edited away from it), \"settings\" (every setting and its value), \"log_formats\" (each Log Format and Auto-detect with the names and ★ of its Highlight Templates, read only). Changes nothing.";
 
 /// What `include` may name.
-pub const INCLUDES: &[&str] = &["bookmarks", "highlight_rules", "settings", "log_formats"];
+pub const INCLUDES: &[&str] = &["bookmarks", "kept_bookmarks", "highlight_rules", "settings", "log_formats"];
 
 /// Arguments of `get_state`.
 #[derive(Default, serde::Deserialize, rmcp::schemars::JsonSchema)]
@@ -32,7 +32,7 @@ pub struct GetState {
     /// Your group's code (from open_group): your group is marked `mine`.
     #[serde(default)]
     pub group: Option<String>,
-    /// Big parts to add: "bookmarks", "highlight_rules", "settings", "log_formats".
+    /// Big parts to add: "bookmarks", "kept_bookmarks", "highlight_rules", "settings", "log_formats".
     #[serde(default)]
     pub include: Option<Vec<String>>,
 }
@@ -243,6 +243,7 @@ fn state_of(w: Ws, a: GetState, include: &[String]) -> Result<Value, String> {
     for i in include {
         match i.as_str() {
             "bookmarks" => out["bookmarks"] = bookmarks(w),
+            "kept_bookmarks" => out["kept_bookmarks"] = kept_bookmarks(w),
             "highlight_rules" => out["highlight_rules"] = highlight_rules(w, on.view, on.user),
             "settings" => out["settings"] = settings(w),
             "log_formats" => out["log_formats"] = log_formats(),
@@ -374,10 +375,14 @@ fn devices(w: Ws) -> Value {
     )
 }
 
-/// Every Bookmarks list: its cards with their rows and who made each.
+/// Every Bookmarks list (open or not, empty or not): its name and its
+/// cards in their order, with where they are, their time and Δt, and
+/// whether one is the target of "+ Add lines" or the one used last.
 fn bookmarks(w: Ws) -> Value {
     let kept = w.marks.kept.get_untracked();
-    let mut lists: Vec<u32> = kept.bookmarks.iter().map(|b| b.list).collect();
+    let open = w.bottom.list.get_untracked();
+    let mut lists: Vec<u32> = w.bottom.lists.get_untracked();
+    lists.extend(kept.bookmarks.iter().map(|b| b.list));
     lists.sort_unstable();
     lists.dedup();
     Value::Array(
@@ -400,13 +405,48 @@ fn bookmarks(w: Ws) -> Value {
                                 None => json!({ "row": n }),
                             })
                             .collect();
-                        json!({ "id": b.id, "space": b.space, "space_name": space, "rows": rows, "gone": b.gone.len(), "note": b.note, "by": b.by.clone().unwrap_or_else(|| "user".into()) })
+                        let gone_lines: Vec<Value> = b.gone.iter().map(|g| json!({ "file": g.file, "seq": g.seq, "line": g.line, "name": g.name })).collect();
+                        let mut card = json!({
+                            "id": b.id, "space": b.space, "space_name": space, "rows": rows, "gone": b.gone.len(), "gone_lines": gone_lines,
+                            "note": b.note, "by": b.by.clone().unwrap_or_else(|| "user".into()),
+                            "target": kept.target == Some(b.id), "last": kept.last == Some(b.id),
+                        });
+                        if let Some(sp) = &sp {
+                            let (file, first, last) = crate::marks::range_in(sp, b);
+                            card["file"] = json!(file);
+                            card["first_line"] = json!(first);
+                            card["last_line"] = json!(last);
+                            card["time"] = json!(crate::marks::card_time_in(sp, b));
+                        }
+                        card
                     })
                     .collect();
-                json!({ "list": l, "bookmarks": cards })
+                json!({ "list": l, "name": crate::marks::bookmarks::list_name(w, l), "open": l == open, "bookmarks": cards })
             })
             .collect(),
     )
+}
+
+/// The Bookmarks kept with Log Spaces not read now (their tab is closed):
+/// by list, note, files and lines, as the entry keeps them. Reading the
+/// Log Space again brings them back as Bookmarks with ids.
+fn kept_bookmarks(w: Ws) -> Value {
+    w.spaces.with_untracked(|spaces| {
+        Value::Array(
+            spaces
+                .iter()
+                .filter(|e| e.loaded.is_none() && !e.bookmarks.is_empty())
+                .map(|e| {
+                    let cards: Vec<Value> = e
+                        .bookmarks
+                        .iter()
+                        .map(|s| json!({ "list": s.list, "note": s.note, "by": s.by.clone().unwrap_or_else(|| "user".into()), "files": s.paths.iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>(), "lines": s.lines.len() }))
+                        .collect();
+                    json!({ "space": e.id, "space_name": e.name, "bookmarks": cards })
+                })
+                .collect(),
+        )
+    })
 }
 
 /// The Highlight Rules of the View of `target` (an Agent Tab's own, or the

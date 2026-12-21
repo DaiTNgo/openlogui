@@ -71,6 +71,12 @@ pub fn agent_commands() -> Vec<Command> {
         vc::agent("bookmark.rename_list", "Bookmark", "Rename List", vc::RENAME_LIST, vc::rename_list),
         vc::agent("bookmark.close_list", "Bookmark", "Close List", vc::LIST_ARGS, vc::close_list),
         vc::agent("bookmark.switch_list", "Bookmark", "Switch List", vc::LIST_ARGS, vc::switch_list),
+        vc::agent("bookmark.remove", "Bookmark", "Remove", vc::BOOKMARK_ARG, vc::remove_bookmark),
+        vc::agent("bookmark.remove_line", "Bookmark", "Remove Line", vc::REMOVE_LINE, vc::remove_line),
+        vc::agent("bookmark.set_note", "Bookmark", "Set Note", vc::SET_NOTE, vc::set_note),
+        vc::agent("bookmark.move", "Bookmark", "Move", vc::MOVE, vc::move_bookmark),
+        vc::agent("bookmark.set_target", "Bookmark", "Set Target", vc::TARGET_ARGS, vc::set_target),
+        vc::agent("bookmark.export", "Bookmark", "Export", vc::EXPORT, vc::export_list),
         vc::agent("marker.paint", "Marker", "Paint", vc::PAINT, vc::paint_marker),
         vc::agent("marker.remove", "Marker", "Remove", vc::UNPAINT, vc::remove_marker),
     ]

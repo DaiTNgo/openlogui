@@ -312,6 +312,11 @@ impl Ws {
     /// its Markers over the Text Highlights.
     pub fn paint_of(self, n: usize, raw: &str) -> Vec<(std::ops::Range<usize>, u32)> {
         let Some(space) = self.space_id() else { return Vec::new() };
+        self.paint_in(space, n, raw)
+    }
+
+    /// [`Ws::paint_of`] for row `n` of `space`, shown or not.
+    pub fn paint_in(self, space: u64, n: usize, raw: &str) -> Vec<(std::ops::Range<usize>, u32)> {
         let mut out: Vec<(std::ops::Range<usize>, u32)> = self.marks.hl_on.with(|h| h.matcher.ranges(raw).into_iter().map(|r| (r.range, paint_rgb(&r.color))).collect());
         self.marks.row_marks.with(|m| {
             for t in m.get(&(space, n)).into_iter().flatten() {
