@@ -109,7 +109,7 @@ pub fn App() -> impl IntoElement {
         provide_context(nsh_base::TerminalEmulatorFactory::new(move |size, scrollback| Box::new(kit::ansi::Lit::new(size, scrollback, term_palette.clone()))));
     }
     settings::apply_at_start(w);
-    diagnostics::perf_monitor::apply_at_start(&w.set.prefs.get_untracked());
+    diagnostics::perf_monitor::apply_at_start(&w.set.prefs().get_untracked());
     settings::appearance::apply_at_start(w);
     // After the first Theme: these read colors, which have no default.
     {
@@ -232,7 +232,7 @@ pub fn App() -> impl IntoElement {
                                 view::grid::FrameIds { hscroll: "hscroll", columns: "columns", hbar: "hbar", hbar_label: "Scroll sideways", rows: Some("gridbox"), pane: view::columns::Pane::Main },
                                 w.hscroll,
                                 w.hscroll_w,
-                                move || crate::view::actions::line_count(w) as f32 * w.set.prefs.with(|p| crate::view::grid::row_h(p)),
+                                move || crate::view::actions::line_count(w) as f32 * w.set.prefs().with(|p| crate::view::grid::row_h(p)),
                                 dynamic(move || {
                                     // Density, Syntax Color and Value Colors draw the rows anew.
                                     look.get();

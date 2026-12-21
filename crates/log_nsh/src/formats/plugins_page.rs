@@ -146,7 +146,7 @@ pub fn note_last(w: Ws, by: Vec<(String, LastRead)>) {
     if by.is_empty() {
         return;
     }
-    let last = w.set.plugins.last;
+    let last = w.plugins.last;
     let mut now = last.get_untracked();
     let before = now.clone();
     for (name, l) in by {
@@ -173,14 +173,14 @@ fn read_again(w: Ws, name: &str) -> usize {
             n += 1;
         }
     }
-    w.set.plugins.tick.update(|t| *t += 1);
+    w.plugins.tick.update(|t| *t += 1);
     n
 }
 
 /// Install Plugin…: the system's dialog for a folder or a `.zip`; what it picked is read
 /// and waits for the user's Install.
 pub fn install(w: Ws) {
-    let p = w.set.plugins;
+    let p = w.plugins;
     p.note.set(String::new());
     p.offer.set(None);
     w.root.run(|| {
@@ -198,7 +198,7 @@ pub fn install(w: Ws) {
 
 /// Reads the plugin at `from` and asks the user to install it.
 pub fn pick(w: Ws, from: PathBuf) {
-    let p = w.set.plugins;
+    let p = w.plugins;
     let store = crate::formats::plugins::store();
     match store.peek(&from) {
         Ok(manifest) => {
@@ -216,7 +216,7 @@ fn shown_name(p: &std::path::Path) -> String {
 /// Install: the plugin waiting is installed (an update of one of its name); the Log
 /// Spaces reading with it read again, and its suggested Log Formats are offered.
 pub fn confirm(w: Ws) {
-    let p = w.set.plugins;
+    let p = w.plugins;
     let Some(pending) = p.pending.get_untracked() else { return };
     p.pending.set(None);
     match crate::formats::plugins::store().install(&pending.from) {
@@ -236,12 +236,12 @@ pub fn confirm(w: Ws) {
 }
 
 pub fn cancel(w: Ws) {
-    w.set.plugins.pending.set(None);
+    w.plugins.pending.set(None);
 }
 
 /// "Read them with ‹plugin›": the Log Formats offered read with the plugin.
 pub fn attach(w: Ws) {
-    let p = w.set.plugins;
+    let p = w.plugins;
     let Some(offer) = p.offer.get_untracked() else { return };
     p.offer.set(None);
     let lib = formats::library();
@@ -380,7 +380,7 @@ fn offer_card(w: Ws, o: Offer) -> View {
         .test_id("plugin-offer")
         .child(ui(format!("Read {} with {}?", names.join(" and "), o.plugin)).whitespace_normal().text_sm().font_weight(FontWeight::MEDIUM))
         .child(hint(format!("{} suggests {}. You can change it later in each Log Format's Telemetry section.", o.plugin, if names.len() == 1 { "this Log Format" } else { "these Log Formats" })))
-        .child(view().flex_row().gap_1p5().child(button("Use it", "plugin-offer-ok", true, move || attach(w))).child(button("Not now", "plugin-offer-no", false, move || w.set.plugins.offer.set(None))))
+        .child(view().flex_row().gap_1p5().child(button("Use it", "plugin-offer-ok", true, move || attach(w))).child(button("Not now", "plugin-offer-no", false, move || w.plugins.offer.set(None))))
 }
 
 /// Why a plugin of the list cannot be used: its manifest, or its last load.
@@ -435,7 +435,7 @@ fn row(w: Ws, l: Listed, lib: &[LogFormat], last: Option<LastRead>) -> View {
 
 /// The Plugins page of Settings.
 pub fn page(w: Ws) -> View {
-    let p = w.set.plugins;
+    let p = w.plugins;
     view()
         .child(view().flex_row().items_center().mb_2().child(spacer()).child(button("Install Plugin…", "plugin-install", true, move || install(w))))
         .child(dynamic(move || {

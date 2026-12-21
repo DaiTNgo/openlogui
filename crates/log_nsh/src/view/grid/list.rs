@@ -222,7 +222,7 @@ pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl In
     let cache = Arc::new(Mutex::new(Cache::default()));
     // The memos every row reads (`ListMemos`, `RowMemos`), and the Time Gap's setting.
     let list_memos = ListMemos::new(w, kind.search_on());
-    let gap_s = computed(move || w.set.prefs.with(|p| p.number("timeGap")));
+    let gap_s = computed(move || w.set.prefs().with(|p| p.number("timeGap")));
     // What the Find paints (a Focus Tab's), as a memo of what it was compiled from: a Live
     // batch that compiles it again draws only the rows it changes.
     let find = computed(move || crate::search::SameSearch(if main { None } else { fp.hits.with(|h| h.compiled.clone()) }));

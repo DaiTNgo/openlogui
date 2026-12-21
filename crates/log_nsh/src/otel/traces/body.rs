@@ -9,13 +9,13 @@ pub fn body(w: Ws, in_sight: fn(Ws) -> bool, show_line: fn(Ws, usize)) -> View {
     // Install, Reload or Remove of a plugin (Settings › Plugins) lets the model of a
     // Log Space reading with it go: the tick makes the new one here.
     let key = computed(move || {
-        let reloads = w.set.plugins.tick.get();
+        let reloads = w.plugins.tick.get();
         w.file.with(|f| f.as_ref().map(|f| (f.id, f.space.lineage(), reloads)))
     });
     let model = computed(move || {
         let _ = key.get();
         // A plugin installed, reloaded or removed: the models of the Log Spaces reading with it are made again.
-        crate::otel::plugins_changed(w.set.plugins.tick.get_untracked());
+        crate::otel::plugins_changed(w.plugins.tick.get_untracked());
         untracked(|| w.file.with(|f| f.as_ref().map(|f| ByPtr(crate::otel::model_for(&f.space, crate::live::is_live(w, f.id))))))
     });
     // A Live batch: the model reads its new lines.

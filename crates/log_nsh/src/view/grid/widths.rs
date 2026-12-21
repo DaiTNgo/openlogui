@@ -138,7 +138,7 @@ fn measure(w: Ws) -> (ColWidths, Basis) {
     let cols = crate::view::actions::view_cols(w);
     let manual = w.cols.with(|c| c.widths.clone());
     let font = font_now(w);
-    let look = (font.to_bits(), w.set.prefs.with(|p| crate::view::grid::row_h(p)).to_bits());
+    let look = (font.to_bits(), w.set.prefs().with(|p| crate::view::grid::row_h(p)).to_bits());
     let found = w.file.with(|f| f.as_ref().map(|f| (f.key(), f.space.max_chars())));
     let basis = Basis { key: found.as_ref().map_or(0, |(k, _)| *k), look, cols: cols.clone(), manual: manual.clone() };
     let Some((key, max)) = found else { return (ColWidths::default(), basis) };

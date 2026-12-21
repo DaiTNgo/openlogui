@@ -258,7 +258,7 @@ impl Live {
 
 /// The settings Live files read by.
 pub fn limits(w: Ws) -> Limits {
-    w.set.prefs.with_untracked(|p| Limits {
+    w.set.prefs().with_untracked(|p| Limits {
         window: p.live_window(),
         step: p.number("loadMore").max(1) as usize,
         full: p.number("fullRead").max(1) as usize,
@@ -287,7 +287,7 @@ pub fn follows_on(w: Ws, id: u64, device: &str) -> bool {
 /// Space), or with "Follow from Files" set to the open Live Log Space, the newest one with a
 /// tab open that follows something on this Device.
 pub fn follow_into(w: Ws, name: &str) -> Option<u64> {
-    if w.set.prefs.with_untracked(|p| p.choice(log_core::prefs::FILES_FOLLOW)) != "open" {
+    if w.set.prefs().with_untracked(|p| p.choice(log_core::prefs::FILES_FOLLOW)) != "open" {
         return None;
     }
     spaces(w).into_iter().map(|(id, _)| id).filter(|id| follows_on(w, *id, name) && crate::spaces::show::loaded_space_untracked(w, *id).is_some()).max()

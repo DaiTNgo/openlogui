@@ -90,7 +90,7 @@ pub(crate) fn device_of(cx: &Ctx) -> Result<Device, String> {
 /// "Agents may use this Device" box, and, for one that is not connected, that its Route runs no
 /// command on this computer (`mcp::gate::gate` calls it).
 pub(crate) fn agent_gate(w: Ws, device: Option<&str>) -> Result<(), String> {
-    let p = w.set.prefs.get_untracked();
+    let p = w.set.prefs().get_untracked();
     w.dev.list.with_untracked(|l| log_core::agent_gate::check_devices(&p, device, l))?;
     if let Some(name) = device {
         let connected = w.dev.rt_of(name).conn == Conn::On;

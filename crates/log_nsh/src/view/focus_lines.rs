@@ -47,7 +47,7 @@ pub(crate) fn focus_tab(w: Ws) -> View {
                 FrameIds { hscroll: "fp-hscroll", columns: "fp-columns", hbar: "fp-hbar", hbar_label: "Scroll the pane sideways", rows: None, pane: super::columns::Pane::Bottom },
                 hscroll,
                 hscroll_w,
-                move || w.fp.shown.with(|v| v.len()) as f32 * w.set.prefs.with(|p| super::grid::row_h(p)),
+                move || w.fp.shown.with(|v| v.len()) as f32 * w.set.prefs().with(|p| super::grid::row_h(p)),
                 list,
             )
             // The vertical bar of the Main View's look (no ruler beside the rows here).

@@ -85,7 +85,7 @@ pub(super) fn logcat_defaults(v: View, w: Ws, n: &str) -> View {
         }
     });
     let nr = n.to_string();
-    let window = w.set.prefs.with_untracked(|p| p.live_window()).min(u32::MAX as usize) as u32;
+    let window = w.set.prefs().with_untracked(|p| p.live_window()).min(u32::MAX as usize) as u32;
     let nc = n.to_string();
     let advanced = adv_ui::part(
         adv,

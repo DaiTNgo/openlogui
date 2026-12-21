@@ -35,7 +35,7 @@ thread_local! {
 
 /// The Warm Tab Budget, in bytes.
 fn budget(w: Ws) -> u64 {
-    w.set.prefs.with_untracked(|p| p.number("warmBudget")).saturating_mul(1024 * 1024)
+    w.set.prefs().with_untracked(|p| p.number("warmBudget")).saturating_mul(1024 * 1024)
 }
 
 /// What the Log Space `id` is taken to keep in memory now (0: not read).
@@ -99,7 +99,7 @@ pub fn install(w: Ws) {
     effect(move || {
         let _ = crate::spaces::show::shown_tab_tracked(w);
         w.tabs.with(|_| ());
-        let _ = w.set.prefs.with(|p| p.number("warmBudget"));
+        let _ = w.set.prefs().with(|p| p.number("warmBudget"));
         untracked(|| check_soon(w));
     });
 }

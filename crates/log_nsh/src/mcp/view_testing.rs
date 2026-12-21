@@ -449,7 +449,7 @@ pub async fn spaces() -> Vec<SpaceSeen> {
 /// Setting `key` now (a switch: true/false; a number; a choice's id; a theme's name).
 pub async fn setting(key: &str) -> serde_json::Value {
     let key = key.to_string();
-    on_ui(move |w| w.set.prefs.with_untracked(|p| p.value_json(&key))).await
+    on_ui(move |w| w.set.prefs().with_untracked(|p| p.value_json(&key))).await
 }
 
 /// Sets `key` to `value` as the user does in Settings (Allow control…).

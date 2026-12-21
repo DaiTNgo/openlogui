@@ -97,7 +97,7 @@ pub fn follower_counts(w: Ws) -> BTreeMap<TemplateId, usize> {
 // ─── Changing a Template from the page ───────────────────────────────────────
 
 fn begin_rename(w: Ws, t: &Template) {
-    let s = w.set.tpl;
+    let s = w.tpl;
     s.name.set(t.name.clone());
     s.err.set(String::new());
     s.renaming.set(Some(t.id));
@@ -106,14 +106,14 @@ fn begin_rename(w: Ws, t: &Template) {
 }
 
 fn cancel_rename(w: Ws) {
-    let s = w.set.tpl;
+    let s = w.tpl;
     s.renaming.set(None);
     s.err.set(String::new());
 }
 
 /// Enter or Save: the typed name is kept; a blank one or one another Template of the format has is refused, with why, and the field stays.
 fn commit_rename(w: Ws) {
-    let s = w.set.tpl;
+    let s = w.tpl;
     let Some(id) = s.renaming.get_untracked() else { return };
     let typed = s.name.get_untracked();
     let same = store::with(|st| st.get(id).is_some_and(|t| t.name == typed.trim()));
@@ -138,7 +138,7 @@ fn set_default(w: Ws, key: &FormatKey, t: &Template, on: bool, format_name: &str
         store::update(|st| st.clear_default(key));
         w.say(format!("{format_name} has no default Highlight Template now: a Log Space opened next starts with an empty list"));
     }
-    w.set.tpl.refresh();
+    w.tpl.refresh();
 }
 
 // ─── The page ────────────────────────────────────────────────────────────────
@@ -151,7 +151,7 @@ fn small_btn(label: &'static str, id: String, color: AdaptiveColor, press: impl 
 pub(crate) fn entry(w: Ws, key: FormatKey, name: String, head: View) -> View {
     let focused = {
         let key = key.clone();
-        move || w.set.tpl.focus.with(|f| f.as_ref() == Some(&key))
+        move || w.tpl.focus.with(|f| f.as_ref() == Some(&key))
     };
     view()
         .py_3()
@@ -169,7 +169,7 @@ pub(crate) fn entry(w: Ws, key: FormatKey, name: String, head: View) -> View {
 /// The "Highlight Templates" section of the entry `key` (called `format_name` in sentences).
 fn section(w: Ws, key: FormatKey, format_name: String) -> View {
     let counts = computed(move || follower_counts(w));
-    let s = w.set.tpl;
+    let s = w.tpl;
     view().mt_3().test_id(&format!("templates-{}", key.as_str())).child(dynamic(move || {
         s.tick.get();
         // Every change to the library (here, from a Log Space's Highlights, an Undo) goes up this one.
@@ -209,7 +209,7 @@ fn section(w: Ws, key: FormatKey, format_name: String) -> View {
 }
 
 fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_default: bool, followers: usize) -> View {
-    let s = w.set.tpl;
+    let s = w.tpl;
     let id = t.id;
     let is_open = move || s.open.with(|v| v.contains(&id));
     let toggle = move || {
@@ -276,7 +276,7 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
                     .child(small_btn("Delete", format!("tpl-delete-{id}"), theme().destructive, move || {
                         // The Log Spaces that follow it keep its rules as their own; the status bar offers Undo.
                         crate::highlight::panel::delete_template(w, id);
-                        w.set.tpl.refresh();
+                        w.tpl.refresh();
                     }));
             }
             row
@@ -350,7 +350,7 @@ pub(crate) fn orphan_keys() -> Vec<FormatKey> {
 pub(crate) fn escape_cancels(w: Ws) {
     let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
     on_key_with("escape", always, move |_| {
-        if w.set.tpl.renaming.get_untracked().is_some() {
+        if w.tpl.renaming.get_untracked().is_some() {
             cancel_rename(w);
         }
     });

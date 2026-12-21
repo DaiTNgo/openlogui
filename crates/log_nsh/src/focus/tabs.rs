@@ -541,7 +541,7 @@ fn toggle_find_filter(cx: &Ctx) -> Result<Value, String> {
 
 /// The Setting Search Highlight: Search's Matches are painted in the Bottom View.
 pub fn search_highlight(w: Ws) -> bool {
-    w.set.prefs.with(|p| p.switch("searchHighlight"))
+    w.set.prefs().with(|p| p.switch("searchHighlight"))
 }
 
 /// Selects the whole text `text` of input `f` (an input's own selection:

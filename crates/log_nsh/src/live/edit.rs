@@ -483,7 +483,7 @@ fn check(w: Ws) -> Check {
                 Ok(v) => v,
                 Err(c) => return c,
             };
-            let cap = w.set.prefs.with_untracked(|p| p.number("globFiles")).max(1) as usize;
+            let cap = w.set.prefs().with_untracked(|p| p.number("globFiles")).max(1) as usize;
             let plan = plan_glob_edit(same_device, &new.pat(), &own, &others, &entries, cap, old.stopped);
             let total = w.live.info.with(|m| m.get(&id).map_or(0, |i| i.files.len()));
             if total + plan.add.len() <= plan.remove.len() {

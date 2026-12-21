@@ -40,12 +40,12 @@ pub fn performance_monitor() -> Vec<Command> {
 }
 
 fn perf_on(w: Ws) -> bool {
-    w.set.prefs.with(|p| crate::diagnostics::perf_monitor::is_on(&p.choice(crate::diagnostics::perf_monitor::KEY)))
+    w.set.prefs().with(|p| crate::diagnostics::perf_monitor::is_on(&p.choice(crate::diagnostics::perf_monitor::KEY)))
 }
 
 fn toggle_perf(w: Ws) {
     use crate::diagnostics::perf_monitor::{KEY, toggled};
-    let next = toggled(&w.set.prefs.with_untracked(|p| p.choice(KEY)));
+    let next = toggled(&w.set.prefs().with_untracked(|p| p.choice(KEY)));
     crate::settings::set_value(w, KEY, next.to_string());
 }
 
@@ -102,12 +102,12 @@ fn set(cx: &Ctx) -> Result<Value, String> {
             // The theme's own run: it knows the themes there are.
             return crate::settings::appearance::select(&cx.with_args(json!({ "name": text })));
         }
-        if key == prefs::MCP_DEVICES && text == "true" && !w.set.prefs.with_untracked(|p| p.switch(prefs::MCP_CONTROL)) {
+        if key == prefs::MCP_DEVICES && text == "true" && !w.set.prefs().with_untracked(|p| p.switch(prefs::MCP_CONTROL)) {
             return Err("\"Allow devices\" turns on only while \"Allow control\" is on".into());
         }
         crate::settings::set_value(w, key, text);
     }
-    Ok(json!({ "key": key, "value": w.set.prefs.with_untracked(|p| p.value_json(key)) }))
+    Ok(json!({ "key": key, "value": w.set.prefs().with_untracked(|p| p.value_json(key)) }))
 }
 
 /// The Keymap's command `name` names: a Command of the Command Palette by

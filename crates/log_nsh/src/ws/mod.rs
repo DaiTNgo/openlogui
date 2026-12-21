@@ -111,6 +111,10 @@ pub struct Ws {
     pub palette: crate::palette::Palette,
     /// Settings and the Log Format editors.
     pub set: crate::settings::SettingsState,
+    /// The Log Formats page's Highlight Templates sections (written by `highlight/`).
+    pub tpl: crate::highlight::format_templates::TemplatesState,
+    /// The Plugins page: the plugin waiting to be installed, the Log Formats offered, the last reads (written by `formats/`).
+    pub plugins: crate::formats::plugins_page::PluginsState,
     /// The Theme in use and its picker.
     pub theme: crate::settings::appearance::ThemeState,
     pub fmt: crate::formats::editor::FormatState,
@@ -208,6 +212,8 @@ impl Ws {
             marks: crate::marks::Marks::new(),
             palette: crate::palette::Palette::new(crate::shell::registry::all()),
             set: crate::settings::SettingsState::new(),
+            tpl: crate::highlight::format_templates::TemplatesState::new(),
+            plugins: crate::formats::plugins_page::PluginsState::new(),
             theme: crate::settings::appearance::ThemeState::new(),
             fmt: crate::formats::editor::FormatState::new(),
             dev,
@@ -231,8 +237,7 @@ impl Ws {
 impl Ws {
     /// Shows Settings on `page` (its tab opens if it is not open).
     pub fn open_settings(self, page: log_core::prefs::SetPage) {
-        self.set.page.set(page);
-        self.set.q.set(String::new());
+        crate::settings::show_page_on(self, page);
         crate::ws::show_page(self, Page::Settings);
     }
 }

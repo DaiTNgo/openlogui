@@ -120,7 +120,7 @@ pub(super) fn tags(v: View, w: Ws, n: &str, d: &Device) -> View {
 /// leaving it would drop the draft.
 pub(super) fn agents(v: View, w: Ws, n: &str, d: &Device, mode: Mode) -> View {
     let n2 = n.to_string();
-    let allowed = w.set.prefs.with(|p| p.switch(log_core::prefs::MCP_DEVICES));
+    let allowed = w.set.prefs().with(|p| p.switch(log_core::prefs::MCP_DEVICES));
     let lead = if allowed { "Allow devices is on in" } else { "Agents will see it once Allow devices is on in" };
     let note = |t: String| text(t).font_family(sans()).text_xs().text_color(theme().hint());
     let line = if mode == Mode::Edit {

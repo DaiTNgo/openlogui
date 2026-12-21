@@ -9,7 +9,7 @@ pub use log_core::index_cache::*; // layout shim: ticket 19
 pub fn install(w: crate::ws::Ws) {
     use nsh_core::prelude::*;
     effect(move || {
-        let (on, mb) = w.set.prefs.with(|p| (p.switch(SWITCH_KEY), p.number(LIMIT_KEY)));
+        let (on, mb) = w.set.prefs().with(|p| (p.switch(SWITCH_KEY), p.number(LIMIT_KEY)));
         untracked(|| log_core::index_cache::set(on, mb));
     });
     effect(move || {

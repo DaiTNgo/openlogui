@@ -141,7 +141,7 @@ fn nav(w: Ws) -> View {
                     s.page.set(p);
                     s.q.set(String::new());
                     // Going to a page by hand drops the format a Log Space asked to see first.
-                    s.tpl.focus.set(None);
+                    w.tpl.focus.set(None);
                 })
                 .child(dynamic(move || {
                     let on = s.q.with(|q| q.trim().is_empty()) && s.page.get() == p;

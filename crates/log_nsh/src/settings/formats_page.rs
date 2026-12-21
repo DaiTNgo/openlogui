@@ -16,7 +16,7 @@ pub(crate) fn formats_page(w: Ws) -> View {
     effect(move || {
         if let Some(key) = w.fh.manage.get() {
             untracked(|| {
-                w.set.tpl.focus.set(Some(key));
+                w.tpl.focus.set(Some(key));
                 w.fh.manage.set(None);
             });
         }
@@ -47,7 +47,7 @@ pub(crate) fn formats_page(w: Ws) -> View {
             use log_core::hl_template::FormatKey;
             w.fmt.lib().get();
             // A Template deleted from its last Log Format entry leaves or keeps an orphan entry.
-            w.set.tpl.tick.get();
+            w.tpl.tick.get();
             let _ = w.groups.templates().get();
             // Esc leaves a Highlight Template's rename.
             tpl::escape_cancels(w);
@@ -132,7 +132,7 @@ pub(crate) fn formats_page(w: Ws) -> View {
                 );
                 entries.push((key.clone(), tpl::entry(w, key.clone(), key.as_str().to_string(), head)));
             }
-            if let Some(at) = w.set.tpl.focus.get().and_then(|k| entries.iter().position(|(e, _)| *e == k)) {
+            if let Some(at) = w.tpl.focus.get().and_then(|k| entries.iter().position(|(e, _)| *e == k)) {
                 let first = entries.remove(at);
                 entries.insert(0, first);
             }

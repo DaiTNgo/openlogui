@@ -32,7 +32,7 @@ impl ViewState {
 
     /// A new Log Space's columns.
     pub(crate) fn starting_cols(w: Ws) -> Cols {
-        Cols::starting(w.set.prefs.with_untracked(|p| p.switch("sourceCol")))
+        Cols::starting(w.set.prefs().with_untracked(|p| p.switch("sourceCol")))
     }
 
     /// The view shown now.

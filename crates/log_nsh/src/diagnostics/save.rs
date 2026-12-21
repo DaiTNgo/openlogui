@@ -85,7 +85,7 @@ pub fn gather(w: Ws) -> Facts {
         window,
         tabs,
         devices: devices.len(),
-        changed: w.set.prefs.with_untracked(|p| p.changed()),
+        changed: w.set.prefs().with_untracked(|p| p.changed()),
         fps,
         activity: crate::diagnostics::activity::snapshot(),
         log,

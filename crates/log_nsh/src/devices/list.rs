@@ -162,7 +162,7 @@ pub(super) fn look_for_logs(w: Ws, name: &str, dir: String, first: bool) {
 /// Looks again after "Look for new files every", as a Live Glob does,
 /// while the folder is waited on and the Device connected.
 pub(super) fn wait_logs(w: Ws, name: &str, dir: String) {
-    let secs = w.set.prefs.with_untracked(|p| p.number("globScan")).max(1);
+    let secs = w.set.prefs().with_untracked(|p| p.number("globScan")).max(1);
     let n = name.to_string();
     w.root.run(|| {
         set_timeout(Duration::from_secs(secs), move || {

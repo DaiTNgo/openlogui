@@ -235,7 +235,7 @@ fn state_of(w: Ws, a: GetState, include: &[String]) -> Result<Value, String> {
             "note": w.toast.with_untracked(|t| t.as_ref().map(|t| t.text.clone())),
         },
         "devices": devices(w),
-        "permissions": w.set.prefs.with_untracked(|p| json!({
+        "permissions": w.set.prefs().with_untracked(|p| json!({
             "mcp_server": p.switch(MCP_SERVER),
             "allow_control": p.switch(MCP_CONTROL),
             "allow_devices": p.switch(MCP_DEVICES) && p.switch(MCP_CONTROL),
@@ -447,7 +447,7 @@ fn highlight_rules(w: Ws, view: ViewId, user: bool) -> Value {
 
 /// Every setting with its value now (the Agents page's too: read only).
 fn settings(w: Ws) -> Value {
-    w.set.prefs.with_untracked(|p| {
+    w.set.prefs().with_untracked(|p| {
         Value::Array(
             prefs::DEFS
                 .iter()

@@ -17,7 +17,7 @@ pub(crate) fn keymap_file() -> std::path::PathBuf {
 /// What the saved settings set when the window opens: the SOURCE column
 /// (unless the view shown switched SOURCE itself in Columns).
 pub fn apply_at_start(w: Ws) {
-    let p = w.set.prefs.get_untracked();
+    let p = w.set.prefs().get_untracked();
     crate::kit::data_font::apply(&p.data_font(), p.data_font_size());
     // Once, before the first build: the saved Appearance (System follows the OS).
     crate::settings::appearance::set_appearance(&p.choice(prefs::APPEARANCE));
@@ -30,7 +30,7 @@ pub fn apply_at_start(w: Ws) {
 
 /// Sets preference `key` to `value`, notes it, does what it does now and keeps it.
 pub fn set_value(w: Ws, key: &str, value: String) {
-    let mut p = w.set.prefs.get_untracked();
+    let mut p = w.set.prefs().get_untracked();
     p.set(key, value.clone());
     crate::diagnostics::activity::record_setting(key, &value);
     apply(w, key, &p);
@@ -40,7 +40,7 @@ pub fn set_value(w: Ws, key: &str, value: String) {
 
 pub(crate) fn reset(w: Ws, key: &str) {
     crate::diagnostics::activity::record("setting-changed", format!("{key} reset to default"));
-    let mut p = w.set.prefs.get_untracked();
+    let mut p = w.set.prefs().get_untracked();
     p.reset(key);
     apply(w, key, &p);
     p.save();

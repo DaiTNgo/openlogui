@@ -536,7 +536,7 @@ mod tests {
     }
 
     fn set_control(app: &mut Headless, on: bool) {
-        read(app, move |w| w.set.prefs.update(|p| p.set(log_core::prefs::MCP_CONTROL, on.to_string())));
+        read(app, move |w| crate::settings::set_pref(w, log_core::prefs::MCP_CONTROL, on.to_string()));
     }
 
     #[test]

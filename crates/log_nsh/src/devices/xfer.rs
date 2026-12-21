@@ -16,7 +16,7 @@ pub const MAX_AT_ONCE: u64 = 8;
 /// The most files one Device copies at once (Settings › Live & remote ›
 /// Devices, 1 to 8, 4 by default); the others wait their turn.
 fn at_once(w: Ws) -> usize {
-    w.set.prefs.with_untracked(|p| p.number(log_core::prefs::XFER_AT_ONCE)).clamp(1, MAX_AT_ONCE) as usize
+    w.set.prefs().with_untracked(|p| p.number(log_core::prefs::XFER_AT_ONCE)).clamp(1, MAX_AT_ONCE) as usize
 }
 
 /// One file to copy, as part of the Transfer row `tid`.

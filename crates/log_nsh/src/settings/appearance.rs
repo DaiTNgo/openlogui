@@ -96,7 +96,7 @@ fn reload(w: Ws) -> Arc<Catalog> {
 
 /// The theme the `theme` setting names.
 pub fn chosen(w: Ws) -> String {
-    w.set.prefs.with_untracked(|p| p.choice("theme"))
+    w.set.prefs().with_untracked(|p| p.choice("theme"))
 }
 
 /// What a theme name shows: the family and the light and the dark variant.
@@ -196,7 +196,7 @@ pub fn apply_at_start(w: Ws) {
     let mut name = chosen(w);
     // An old single theme name ("One Dark") becomes its family ("One"): kept, Appearance stays System.
     if let Some(family) = canonical(&c, &name).filter(|n| *n != name && c.family(&name).is_none()) {
-        let mut p = w.set.prefs.get_untracked();
+        let mut p = w.set.prefs().get_untracked();
         p.set("theme", family.clone());
         p.save();
         w.set.prefs.set(p);

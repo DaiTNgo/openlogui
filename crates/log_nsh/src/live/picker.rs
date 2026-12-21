@@ -251,7 +251,7 @@ pub fn targets(w: Ws) -> Option<(String, Vec<Follow>, bool)> {
     });
     if device::is_glob(p) {
         // Files per Live Glob: the newest-changed files win.
-        let cap = w.set.prefs.with_untracked(|p| p.number("globFiles")).max(1) as usize;
+        let cap = w.set.prefs().with_untracked(|p| p.number("globFiles")).max(1) as usize;
         let picks = entries.map(|v| device::glob_newest(p, &v, cap).0).unwrap_or_default();
         let dir = device::dir_of(p);
         return Some((d.name, picks.into_iter().map(|n| Follow::File(format!("{dir}{n}"))).collect(), true));
@@ -357,7 +357,7 @@ pub fn reopen_glob(w: Ws, id: u64, device: String, dir: String, pattern: String,
             let (d2, dir2) = (d.clone(), dir.clone());
             match blocking(move || device::remote().list(&d2, &dir2)).await {
                 Ok(Ok(v)) => {
-                    let cap = w.set.prefs.with_untracked(|p| p.number("globFiles")).max(1) as usize;
+                    let cap = w.set.prefs().with_untracked(|p| p.number("globFiles")).max(1) as usize;
                     let (picks, waiting) = super::edit::reopen_picks(&pat, &v, cap, stopped, had.as_deref());
                     // Files per Live Glob counts the files of this Device: another Device's files are not this glob's.
                     let followed = super::followed_files_on(w, id, &device);
@@ -452,7 +452,7 @@ pub(crate) fn end_watch(id: u64, device: &str, pat: &str) -> u64 {
 /// reads it (rule 44) it looks for nothing; read again, it looks at once
 /// ([`rescan`]). A watch of the same glob started before ends.
 pub fn watch_glob(w: Ws, id: u64, device: String, pat: String) {
-    let secs = w.set.prefs.with_untracked(|p| p.number("globScan")).max(1);
+    let secs = w.set.prefs().with_untracked(|p| p.number("globScan")).max(1);
     let turn = end_watch(id, &device, &pat);
     look_after(w, id, device, pat, turn, std::time::Duration::from_secs(secs));
 }
@@ -468,7 +468,7 @@ pub fn watch_glob_now(w: Ws, id: u64, device: String, pat: String) {
 /// while this watch (`turn`) is the glob's and the Live Log Space reads
 /// (a stop since, its tab closed, ends it even if it reads again).
 fn look_after(w: Ws, id: u64, device: String, pat: String, turn: u64, delay: std::time::Duration) {
-    let secs = w.set.prefs.with_untracked(|p| p.number("globScan")).max(1);
+    let secs = w.set.prefs().with_untracked(|p| p.number("globScan")).max(1);
     let stops = super::stops(id);
     let still = move |device: &str, pat: &str| super::stops(id) == stops && watch_turn(id, device, pat) == turn;
     w.root.run(|| {
@@ -497,7 +497,7 @@ fn scan_glob(w: Ws, id: u64, device: String, pat: String, again: Option<(u64, u6
         spawn(async move {
             let (d2, dir2) = (d.clone(), dir.clone());
             if let Ok(Ok(v)) = blocking(move || device::remote().list(&d2, &dir2)).await {
-                let cap = w.set.prefs.with_untracked(|p| p.number("globFiles")).max(1) as usize;
+                let cap = w.set.prefs().with_untracked(|p| p.number("globFiles")).max(1) as usize;
                 let (picks, waiting) = device::glob_newest(&pat, &v, cap);
                 // Files per Live Glob counts the files of this Device: another Device's files are not this glob's.
                 let followed = super::followed_files_on(w, id, &device);
@@ -526,7 +526,7 @@ fn scan_glob(w: Ws, id: u64, device: String, pat: String, again: Option<(u64, u6
                 && super::stops(id) == s
                 && watch_turn(id, &device, &pat) == t
             {
-                let secs = w.set.prefs.with_untracked(|p| p.number("globScan")).max(1);
+                let secs = w.set.prefs().with_untracked(|p| p.number("globScan")).max(1);
                 look_after(w, id, device, pat, t, std::time::Duration::from_secs(secs));
             }
         })

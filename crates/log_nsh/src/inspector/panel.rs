@@ -29,11 +29,11 @@ const INDENT: f32 = font::TREE_INDENT;
 const GUTTER_W: f32 = 64.0;
 
 pub fn pretty_on(w: Ws) -> bool {
-    w.set.prefs.with(|p| p.switch(PRETTY))
+    w.set.prefs().with(|p| p.switch(PRETTY))
 }
 
 pub fn toggle_pretty(w: Ws) {
-    let on = w.set.prefs.with_untracked(|p| p.switch(PRETTY));
+    let on = w.set.prefs().with_untracked(|p| p.switch(PRETTY));
     crate::settings::set_value(w, PRETTY, (!on).to_string());
 }
 
@@ -108,7 +108,7 @@ pub fn body(w: Ws) -> View {
         // The lines of the rows, which are the same in every space of one build.
         let Some(sp) = w.file.get_untracked() else { return body };
         let pretty = pretty_on(w);
-        let syntax = w.set.prefs.with(|p| p.switch("syntaxColor"));
+        let syntax = w.set.prefs().with(|p| p.switch("syntaxColor"));
         let pal = crate::kit::tokens::Palette::now();
         let hl = w.search.found.with(|f| f.compiled.clone());
         let lines: Vec<String> = rows.iter().map(|&r| sp.space.raw(r).map(|(l, _)| l).unwrap_or_default()).collect();
