@@ -120,6 +120,10 @@ pub fn install(w: Ws) {
     }) });
     // No key of its own (task 6.3).
     w.palette.add(Command { log_only: true, on: Some(|w| in_sight(w, FpTab::Otel)), ..Command::window("otel.show_traces", "OpenTelemetry", "Show Traces", |w| open_on(w, FpTab::Otel)) });
+    // What an agent reads and does in the OpenTelemetry group (`otel::cmds`).
+    for c in crate::otel::cmds::commands() {
+        w.palette.add(c);
+    }
     // No key of its own (change `line-patterns`, task 4.6).
     w.palette.add(Command { log_only: true, on: Some(|w| in_sight(w, FpTab::Patterns)), ..Command::window("patterns.show", "Patterns", "Show", |w| open_on(w, FpTab::Patterns)) });
     w.palette.add(Command { log_only: true, ..Command::window("bottom_view.reset", "Bottom View", "Reset Panel Layout", reset) });

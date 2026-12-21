@@ -36,6 +36,7 @@
 //! (its Source File's), else the Log Space's.
 
 pub mod traces;
+pub mod cmds;
 mod reader;
 mod model;
 mod snapshot;
