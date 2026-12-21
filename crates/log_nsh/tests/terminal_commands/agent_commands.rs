@@ -123,6 +123,41 @@ fn workspace_log_space_settings_and_devices_commands_take_args() {
         let c = reg.iter().find(|c| c.id == id).unwrap_or_else(|| panic!("no {id}"));
         assert_eq!(c.device_arg, Some("device"), "{id}");
     }
+    // MCP parity (ticket 16): every Keymap command is a Command an agent can run,
+    // or is listed here with why not. A new Keymap entry needs one or the other.
+    const KEYMAP_NO_COMMAND: &[(&str, &str)] = &[
+        // Reached by another Command.
+        ("filter.open", "panel.filter"),
+        ("highlights.open", "panel.highlights"),
+        ("focus_pane.to_window", "bottom_view.move (to: window)"),
+        ("marker.color_selection", "highlight.color (row and text, or start and end)"),
+        ("navigate.go_to_line", "navigate.go_to_row"),
+        ("live.clear_file", "live.clear"),
+        ("live.open_in_full", "live.open_in_full (agent-only, with its file)"),
+        ("view.sidebar", "dock.log_spaces, dock.devices, dock.commands"),
+        ("servers.manage", "dock.devices and the devices.* Commands"),
+        // A setting: settings.set with its key.
+        ("view.toggle_syntax_color", "settings.set syntaxColor"),
+        ("view.toggle_value_colors", "settings.set valueColors"),
+        ("view.toggle_histogram", "settings.set timeHistogram"),
+        ("view.zoom_in", "settings.set dataFontSize"),
+        ("view.zoom_out", "settings.set dataFontSize"),
+        ("view.zoom_reset", "settings.set dataFontSize"),
+        ("density.compact", "settings.set density"),
+        ("density.comfortable", "settings.set density"),
+        // No such feature in the app yet: nothing for the user either.
+        ("density.ultra_compact", "no Ultra Compact density"),
+        ("view.toggle_minimap", "no minimap"),
+        ("project.switch", "no Project switcher"),
+        ("data.load_demo", "no demo data"),
+        ("columns.unpin_all", "no column pinning"),
+    ];
+    let missing: Vec<&str> = log_core::keymap::Command::ALL
+        .iter()
+        .map(|k| k.id())
+        .filter(|id| !reg.iter().any(|c| c.keymap == Some(*id)) && !KEYMAP_NO_COMMAND.iter().any(|(k, _)| k == id))
+        .collect();
+    assert!(missing.is_empty(), "Keymap commands with no Command (register one, or add to KEYMAP_NO_COMMAND with why): {}", missing.join(", "));
     // Nothing a browser is sent to runs script in a page: no Command takes JavaScript.
     assert!(reg.iter().all(|c| c.args.iter().all(|(n, _)| !matches!(*n, "javascript" | "js" | "expression" | "script" | "code"))), "a Command that takes script");
     for id in ["settings.set", "settings.set_shortcut", "log_space.remove_file", "log_space.set_format", "devices.edit", "devices.delete", "devices.connect"] {
