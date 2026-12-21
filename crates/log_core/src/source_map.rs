@@ -120,18 +120,18 @@ pub fn load_for(log: &Path, lines: usize) -> Option<Arc<SourceMap>> {
         Ok(f) => f,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return None,
         Err(e) => {
-            log::warn!("read sources failed: {} ({}): {}", log_core::fail::file_name(&side), side.display(), log_core::fail::describe(&e));
+            log::warn!("read sources failed: {} ({}): {}", crate::fail::file_name(&side), side.display(), crate::fail::describe(&e));
             return None;
         }
     };
     match read_sources(&mut io::BufReader::new(&mut f)) {
         Ok(m) if m.rows() == lines => Some(Arc::new(m)),
         Ok(m) => {
-            log::warn!("sources ignored: {} has {} lines, {} lists {}", log_core::fail::file_name(log), lines, log_core::fail::file_name(&side), m.rows());
+            log::warn!("sources ignored: {} has {} lines, {} lists {}", crate::fail::file_name(log), lines, crate::fail::file_name(&side), m.rows());
             None
         }
         Err(e) => {
-            log::warn!("sources ignored: {} ({}): {}", log_core::fail::file_name(&side), side.display(), log_core::fail::describe(&e));
+            log::warn!("sources ignored: {} ({}): {}", crate::fail::file_name(&side), side.display(), crate::fail::describe(&e));
             None
         }
     }
