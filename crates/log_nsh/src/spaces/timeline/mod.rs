@@ -1194,6 +1194,22 @@ impl Space {
         None
     }
 
+    /// The Δt of a Bookmark's card: between the earliest and the latest
+    /// timestamp of `rows`, when two lines of them or more have one (a
+    /// Continuation Line goes by its Parent Line's, so a Parent Line and its
+    /// Continuation Lines count once). None otherwise.
+    pub fn card_span(&self, rows: &[usize]) -> Option<log_core::duration_fmt::Span> {
+        let mut timed: Vec<(usize, i64)> = rows.iter().filter_map(|&r| self.timed_row(r).and_then(|t| Some((t, self.own_time(t)?)))).collect();
+        timed.sort_unstable();
+        timed.dedup_by_key(|(t, _)| *t);
+        if timed.len() < 2 {
+            return None;
+        }
+        let lo = timed.iter().map(|(_, t)| *t).min()?;
+        let hi = timed.iter().map(|(_, t)| *t).max()?;
+        Some(log_core::duration_fmt::Span::between(lo, hi))
+    }
+
     /// Row `n`'s own timestamp (µs) from the Line Index, when the line has
     /// one (a Continuation Line has none of its own). The adjusted time: the
     /// time in the file plus its file's Clock Offset, which Time Delta and
