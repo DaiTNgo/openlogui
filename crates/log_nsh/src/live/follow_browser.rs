@@ -119,7 +119,7 @@ impl Default for Fb {
 pub fn open_dialog(w: Ws) {
     let into = if w.pk.open().get_untracked() { w.pk.into().get_untracked().filter(|id| crate::live::spaces(w).iter().any(|(i, _)| i == id)) } else { None };
     w.close_picker();
-    let f = w.dev.fb;
+    let f = w.live.fb;
     f.url.set(String::new());
     f.pattern.set(String::new());
     f.edited.set(false);
@@ -130,7 +130,7 @@ pub fn open_dialog(w: Ws) {
 }
 
 fn close(w: Ws) {
-    w.dev.fb.open.set(false);
+    w.live.fb.open.set(false);
 }
 
 /// The Device Browser for this computer: the one found, else a new one saved.
@@ -151,7 +151,7 @@ fn device_for(w: Ws) -> Result<Device, String> {
 /// Follow: the browser is made ready (off the UI thread), then the URL Pattern
 /// is followed. Says on the card what went wrong, and stays open.
 fn go(w: Ws) {
-    let f = w.dev.fb;
+    let f = w.live.fb;
     if f.busy.get_untracked() {
         return;
     }
@@ -197,7 +197,7 @@ fn go(w: Ws) {
 
 /// The Live Log Spaces the console can go into: a new one, then each live one.
 fn destinations(w: Ws, label: &str) -> View {
-    let f = w.dev.fb;
+    let f = w.live.fb;
     let choice = move |text: String, id: String, to: Option<u64>| {
         let on = f.into.get() == to;
         view()
@@ -222,7 +222,7 @@ fn destinations(w: Ws, label: &str) -> View {
 }
 
 pub fn overlay(w: Ws) -> impl IntoElement {
-    let f = w.dev.fb;
+    let f = w.live.fb;
     when(move || f.open.get(), move || {
         let label = |t: &'static str| ui(t).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().muted_foreground);
         let field = |name: &'static str, id: &'static str, placeholder: &'static str, value: Signal<String>, change: Box<dyn Fn(&str)>, auto: bool| {
