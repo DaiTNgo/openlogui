@@ -44,22 +44,20 @@
 //!
 //! Split in three: `layout` (the columns, their groups and sizes, and
 //! `bottom_view.tsv`), `dnd` (dropping a group, its preview, and the
-//! splitters) and `view` (what is drawn). The Bookmarks lists themselves
+//! splitters); what is drawn is `shell/bottom_view.rs` (it holds the tabs of the groups' features). The Bookmarks lists themselves
 //! (open, new, close, rename, `bottom_tabs.tsv`) are the Bookmarks
 //! feature's (`bookmarks`).
 
 mod dnd;
 mod layout;
-mod view;
 
-pub use dnd::{dock_splitter, dock_w, grab_cursor, share_widths};
-pub use layout::{FpTab, Layout, Slot};
-pub use view::{bottom_view, windows};
+pub use dnd::{DropKind, Grab, Rect, bottom_splitter, bottom_touch, dock_splitter, dock_w, drag_left, drag_over, drop_group, drop_lift, edge_bands_but, grab_cursor, lift, no_split_cols, share_widths, splitter};
+pub use layout::{FpTab, KINDS, Layout, Slot, id_of, idx, key_of, name_of};
 
 use crate::command::Command;
 use crate::ws::*;
-use dnd::{DropPlan, Grab, Rect};
-use layout::{KINDS, MAX_COLS, N_GROUPS, idx, layout_file, load, name_of};
+use dnd::DropPlan;
+use layout::{MAX_COLS, N_GROUPS, layout_file, load};
 use nsh_core::element::desktop::MenuItem;
 use nsh_core::prelude::*;
 
