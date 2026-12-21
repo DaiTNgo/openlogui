@@ -141,7 +141,7 @@ pub fn stop(w: Ws, id: u64) {
 }
 
 /// The Live Log Space `id` becomes a Dormant Tab (past the Warm Tab Budget,
-/// `crate::spaces::warm`): its sources close, the lines it held go (its Bookmarks
+/// `crate::live::warm`): its sources close, the lines it held go (its Bookmarks
 /// keep them as no longer held) and its Live Globs stop watching, but the
 /// connection to its Device stays while a tab of the user's of it is open.
 /// Its Agent Tabs alone do not keep it (live-tab-watch decision 6): their

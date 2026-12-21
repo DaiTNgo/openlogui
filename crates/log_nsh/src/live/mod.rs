@@ -1,5 +1,5 @@
 //! Live — Live Log Spaces (Live Log Space, held lines, Follow, Live Window).
-//! Belongs here: following Devices into a Live Log Space, its held lines, logcat, Edit, its Terminal embed, the Follow browser, Copy as one file (reads a Live Log Space, writes nothing of it, R12).
+//! Belongs here: following Devices into a Live Log Space, its held lines, logcat, Edit, its Terminal embed, the Follow browser, Copy as one file (reads a Live Log Space, writes nothing of it, R12), the Warm Tab Budget (which tabs left go Dormant: it counts what a Live Log Space holds).
 //! Not here: the Device and its connection → `devices/`; the engine's live rules → `log_core::live`; the Terminal's own input → `terminal/`; Static Log Spaces → `spaces/`.
 //!
 //! Live Log Spaces: files followed on a Device as they grow (and Remote
@@ -40,6 +40,7 @@ pub mod terminal;
 pub mod terminal_panel;
 pub mod ui;
 mod watch;
+pub(crate) mod warm;
 
 // What live-tab-watch groups 2, 4 and 5 build on (the tab's sign, Agent Tabs).
 pub use watch::{Reason, WATCH_FULL, WATCH_MAX, can_watch, has_command, is_watched, new_errors, reads_hidden, reads_now, set_watch, tab_name, toggle_watch, watch_full, watch_of};

@@ -181,7 +181,7 @@ pub fn App() -> impl IntoElement {
     compare::install(w);
     spaces::entry::install(w, open_path().is_none());
     // Tabs left keep their lines within the Warm Tab Budget (rule 44).
-    spaces::warm::install(w);
+    live::warm::install(w);
     spaces::cleanup::install(w);
     // Files edited and not uploaded last time are kept; the rest of the edit folder goes.
     devices::edit::sweep(w);

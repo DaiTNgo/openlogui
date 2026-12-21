@@ -80,7 +80,7 @@ pub fn end(w: Ws, view: ViewId) {
     w.groups.call_ended(i);
     settle_reads(w);
     // A Static one, or a Live one Paused already: it counts in the budget now.
-    crate::spaces::warm::check_soon(w);
+    crate::live::warm::check_soon(w);
 }
 
 /// Whether Agent Tab `view`, called since `since` ([`begin`]), caught up:
