@@ -55,7 +55,7 @@ pub(super) fn reconnect_cmd(cx: &Ctx) -> Result<Value, String> {
     }
     if cx.actor.is_some() {
         for d in devices_of(cx.w, id).iter().filter(|d| d.as_str() != LOCAL_DEVICE) {
-            crate::mcp::gate(cx.w, crate::mcp::Level::Devices, Some(d.as_str()))?;
+            crate::mcp::gate::gate(cx.w, crate::mcp::Level::Devices, Some(d.as_str()))?;
         }
     }
     retry_space(cx.w, id);
@@ -260,7 +260,7 @@ fn file_of(cx: &Ctx, id: u64) -> Result<(usize, FileInfo), String> {
 fn gate_space(cx: &Ctx, id: u64) -> Result<(), String> {
     if cx.actor.is_some() {
         for d in devices_of(cx.w, id).iter().filter(|d| d.as_str() != LOCAL_DEVICE) {
-            crate::mcp::gate(cx.w, crate::mcp::Level::Devices, Some(d.as_str()))?;
+            crate::mcp::gate::gate(cx.w, crate::mcp::Level::Devices, Some(d.as_str()))?;
         }
     }
     Ok(())
@@ -269,7 +269,7 @@ fn gate_space(cx: &Ctx, id: u64) -> Result<(), String> {
 /// [`gate_space`] for one Device.
 fn gate_device(cx: &Ctx, device: &str) -> Result<(), String> {
     if cx.actor.is_some() && device != LOCAL_DEVICE {
-        crate::mcp::gate(cx.w, crate::mcp::Level::Devices, Some(device))?;
+        crate::mcp::gate::gate(cx.w, crate::mcp::Level::Devices, Some(device))?;
     }
     Ok(())
 }

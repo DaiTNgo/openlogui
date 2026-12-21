@@ -20,7 +20,7 @@
 //! line written meanwhile.
 
 use crate::spaces::{quietly};
-use crate::view::agent_groups::DEFAULT_NAME;
+use crate::spaces::agent_groups::DEFAULT_NAME;
 use crate::ws::acting;
 use crate::mcp::bridge::WsHandle;
 use crate::mcp::gate::{Level, gate};

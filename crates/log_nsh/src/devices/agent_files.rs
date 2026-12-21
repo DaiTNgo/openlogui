@@ -81,7 +81,9 @@ fn run(w: Ws, d: &Device, parent: String, op: Op, done: impl FnOnce(Result<(), S
 }
 
 fn answer(slot: crate::mcp::cmds::Later, body: Value) -> impl FnOnce(Result<(), String>) + 'static {
-    move |r| slot.try_set(Some(r.map(|()| body)))
+    move |r| {
+        slot.try_set(Some(r.map(|()| body)));
+    }
 }
 
 pub(super) fn rename(cx: &Ctx) -> Result<Value, String> {
@@ -248,7 +250,8 @@ fn text_arg(cx: &Ctx, name: &str) -> Option<String> {
 fn dir_or_shown(cx: &Ctx, d: &Device, name: &str) -> String {
     let shown = cx.w.dev.rt_of(&d.name).dir;
     let dir = text_arg(cx, name).unwrap_or(shown);
-    device::dir_of(if dir.is_empty() { &d.home() } else { &dir })
+    let home = d.home();
+    device::dir_of(if dir.is_empty() { &home } else { &dir })
 }
 
 fn paths_arg(cx: &Ctx, name: &str) -> Result<Vec<String>, String> {

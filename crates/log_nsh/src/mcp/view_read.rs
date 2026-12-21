@@ -6,7 +6,8 @@
 
 use crate::search::history::Which;
 use crate::spaces::timeline::Space;
-use crate::ws::{Cols, TabView, ViewId, Ws};
+use crate::view::{Cols, TabView};
+use crate::ws::{ViewId, Ws};
 use log_core::filter::FilterPass;
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -247,7 +248,6 @@ pub fn undo(w: Ws) -> Value {
             U::View(_) => "view".into(),
             U::Filter(_) => "filter".into(),
             U::Highlight(_) => "highlights".into(),
-            U::Mcp(_) => "agent".into(),
             U::Formats(_) => "log_formats".into(),
             U::Live(_) => "live".into(),
             U::Group(steps) => format!("several changes ({})", steps.len()),

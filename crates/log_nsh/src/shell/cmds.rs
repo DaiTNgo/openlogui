@@ -80,7 +80,7 @@ fn open_recent(cx: &Ctx) -> Result<Value, String> {
     match &r.device {
         Some(device) => {
             if cx.actor.is_some() {
-                crate::mcp::gate(w, crate::mcp::Level::Devices, Some(device))?;
+                crate::mcp::gate::gate(w, crate::mcp::Level::Devices, Some(device))?;
             }
             if w.dev.rt_of(device).conn != crate::devices::Conn::On {
                 return Err(format!("{device} is not connected: run devices.connect first"));

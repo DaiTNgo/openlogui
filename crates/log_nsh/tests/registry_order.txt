@@ -8,6 +8,11 @@ workspace.close_all_tabs|Workspace|Close All Tabs||None|true|false|true|Window|0
 compare.new|Compare|New…||None|false|true|true|View|6
 compare.next|Compare|Next Difference||None|false|false|true|View|0
 compare.previous|Compare|Previous Difference||None|false|false|true|View|0
+compare.runs|Compare|List Runs||None|false|false|false|View|5
+compare.diff|Compare|Read Differences||None|false|false|false|View|3
+compare.update|Compare|New lines · Update||None|false|false|true|View|0
+compare.open_line|Compare|Open Line||None|false|false|false|Window|3
+compare.fold|Compare|Folds and Only Differences||None|false|false|false|View|4
 workspace.remove_log_space|Workspace|Remove Log Space||None|true|false|true|View|0
 dock.log_spaces|Dock|Log Spaces||None|false|false|true|View|0
 dock.devices|Dock|Devices||None|false|false|true|View|0
@@ -60,9 +65,23 @@ bookmark.set_target|Bookmark|Set Target||None|true|false|false|View|1
 bookmark.export|Bookmark|Export||None|true|false|false|View|3
 marker.paint|Marker|Paint||None|true|false|false|View|3
 marker.remove|Marker|Remove||None|true|false|false|View|2
+highlight.text_on|Highlight|Text Highlight On||None|true|false|false|View|2
+highlight.text_remove|Highlight|Text Highlight Remove||None|true|false|false|View|1
 highlight.add_rule|Highlight|Add Rule||None|false|false|false|View|2
-highlight.edit_rule|Highlight|Edit Rule||None|false|false|false|View|4
+highlight.edit_rule|Highlight|Edit Rule||None|false|false|false|View|5
+highlight.move_rule|Highlight|Move Rule||None|false|false|false|View|2
 highlight.remove_rule|Highlight|Remove Rule||None|false|false|false|View|1
+highlight_template.pick|Highlight Template|Pick||None|false|false|false|View|1
+highlight_template.only_here|Highlight Template|Only This Log Space||None|false|false|false|View|0
+highlight_template.save_as|Highlight Template|Save as New||None|false|false|false|View|1
+highlight_template.save_to|Highlight Template|Save to Template||None|false|false|false|View|0
+highlight_template.back_to|Highlight Template|Back to Template||None|false|false|false|View|0
+highlight_template.take|Highlight Template|Take Template||None|false|false|false|View|0
+highlight_template.dismiss|Highlight Template|Dismiss||None|false|false|false|View|0
+highlight_template.take_rule|Highlight Template|Take Rule||None|false|false|false|View|1
+highlight_template.rename|Highlight Template|Rename||None|false|false|false|View|2
+highlight_template.set_default|Highlight Template|Set Default||None|false|false|false|View|2
+highlight_template.delete|Highlight Template|Delete||None|false|false|false|View|1
 focus_tab.open|Focus Tab|Open||None|true|false|false|View|3
 focus_tab.close|Focus Tab|Close||None|true|false|false|View|1
 focus_tab.duplicate|Focus Tab|Duplicate||None|true|false|false|View|1
@@ -83,16 +102,16 @@ log_space.rename|Log Space|Rename…||None|true|true|true|View|3
 log_space.add_files|Log Space|Add Files…||None|true|true|true|View|3
 log_space.remove_file|Log Space|Remove File||None|true|false|false|View|2
 log_space.set_format|Log Space|Set Log Format||None|true|false|false|View|4
-log_space.reload|Log Space|Read Files Again||None|true|false|true|View|1
+log_space.reload|Log Space|Read Files Again||None|true|false|true|View|2
 settings.set|Settings|Set a Setting||None|false|false|false|View|3
 settings.set_shortcut|Settings|Set a Shortcut||None|false|false|false|View|2
 search.regex|Search|Regex|mod+alt+r|None|true|false|true|View|0
-marker.add|Marker|Add|m|None|true|false|true|Window|0
-highlight.add_everywhere|Highlight|Add Everywhere|h|None|true|false|true|Window|0
-highlight.color|Highlight|Color…|mod+shift+h|None|true|true|true|Window|2
+marker.add|Marker|Add|m|None|true|false|true|View|5
+highlight.add_everywhere|Highlight|Add Everywhere|h|None|true|false|true|View|5
+highlight.color|Highlight|Color…|mod+shift+h|None|true|true|true|View|6
 bookmark.add_lines|Bookmark|Add Lines|b|None|true|false|true|View|0
 bookmark.add_to_last|Bookmark|Add to Last Used|shift+b|None|true|false|true|View|0
-diagnostics.save|Diagnostics|Save Diagnostics…||None|false|true|true|View|1
+diagnostics.save|Diagnostics|Save Diagnostics…||None|false|true|true|View|2
 log_format.edit_this|Log Format|Edit for This File…||None|true|true|true|Window|1
 log_format.new|Log Format|New Log Format||None|false|false|false|View|3
 log_format.edit|Log Format|Edit Log Format||None|false|false|false|View|4
@@ -101,7 +120,7 @@ log_format.set_reader|Log Format|Set Telemetry Reader||None|false|false|false|Vi
 inspector.toggle_pretty|Inspector|Toggle Pretty||Some(ToggleInspectorPretty)|false|false|true|View|0
 workspace.quick_connect|Workspace|Quick Connect…|mod+shift+o|None|false|true|true|View|1
 devices.add|Devices|Add Device…||None|false|true|true|View|16
-devices.edit|Devices|Edit Device||None|false|false|false|View|19
+devices.edit|Devices|Edit Device||None|false|false|false|View|17
 devices.delete|Devices|Delete Device||None|false|false|false|View|1
 devices.import_ssh|Devices|Import from ~/.ssh/config||None|false|false|true|View|0
 devices.connect|Devices|Connect||None|false|false|false|View|1

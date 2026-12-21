@@ -15,8 +15,8 @@
 use super::{ListFilter, Model, Phase, Snapshot, SortBy, model_for, trace_cmp};
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::{Ctx, NO_LOG};
-use crate::palette::{Command, Scope};
-use crate::marks::FpTab;
+use crate::command::{Command, Scope};
+use crate::bottom::FpTab;
 use log_core::telemetry::assemble::{NodeKind, TraceSummary, TraceTree};
 use log_core::telemetry::diag::Level;
 use log_core::telemetry::{AttrValue, Attrs, SpanId, StatusCode, TraceId};
@@ -80,7 +80,7 @@ pub fn commands() -> Vec<Command> {
 // ----- the model of the tab ----------------------------------------------------------
 
 /// The Telemetry Model of the Log Space the tab of `cx` shows, with that Log Space.
-fn model_of(cx: &Ctx) -> Result<(Arc<Model>, crate::ws::SharedSpace), String> {
+fn model_of(cx: &Ctx) -> Result<(Arc<Model>, crate::spaces::SharedSpace), String> {
     let ss = cx.tab_view()?.file.get_untracked().ok_or_else(|| NO_LOG.to_string())?;
     if !super::has_telemetry(&ss.space) {
         return Err(super::traces::no_telemetry_text(None));

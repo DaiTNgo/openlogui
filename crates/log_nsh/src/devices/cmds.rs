@@ -23,6 +23,7 @@ use crate::command::ctx::Ctx;
 use log_core::device::{self, Device, Kind, SignIn, Store};
 use crate::command::Level;
 use crate::command::Command;
+use nsh_core::prelude::{blocking, spawn};
 use crate::ws::{Page, Ws};
 use serde_json::{Value, json};
 
@@ -264,7 +265,7 @@ fn apply_fields(cx: &Ctx, d: &mut Device) -> Result<(), String> {
     }
     if let Some(t) = cx.text("logcat_app") {
         if cx.actor.is_some() {
-            crate::mcp::gate(cx.w, Level::Devices, None)?;
+            crate::mcp::gate::gate(cx.w, Level::Devices, None)?;
         }
         d.set_app(t);
     }
@@ -575,7 +576,7 @@ fn open_remote(cx: &Ctx) -> Result<Value, String> {
         Ok(extra) => {
             let mut all = files.clone();
             all.extend(extra.iter().cloned());
-            crate::command::ctx::acting(said.as_deref(), || {
+            crate::ws::acting(said.as_deref(), || {
                 super::open_files(w, &name, all.clone(), false);
                 w.say(format!("Copying {} of {name} into a new Static Log Space…", crate::kit::plural(all.len(), "file")));
             });
@@ -629,7 +630,7 @@ fn follow_browser_here(cx: &Ctx) -> Result<Value, String> {
     let (said, name) = (cx.actor.clone(), device.name.clone());
     fb::start(w, device, &typed, &pattern, into, move |r| {
         slot.try_set(Some(r.map(|text| {
-            crate::command::ctx::acting(said.as_deref(), || w.say(text.clone()));
+            crate::ws::acting(said.as_deref(), || w.say(text.clone()));
             json!({ "device": name, "message": text })
         })));
     })?;

@@ -20,7 +20,7 @@ use crate::filter::compute::{stop_focusing, undo_point};
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::Ctx;
 use crate::palette::Command;
-use crate::ws::TabView;
+use crate::view::TabView;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 

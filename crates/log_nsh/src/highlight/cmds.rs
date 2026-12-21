@@ -120,7 +120,7 @@ fn put(cx: &Ctx, h: log_core::hl_template::SpaceHighlights, before: log_core::hl
     w.fh.diff_open.set(false);
     if cx.view.is_user() {
         if let Some(space) = space {
-            crate::command::ctx::acting(cx.actor.as_deref(), || w.did(toast.to_string(), crate::highlight::Undo::TemplateHighlights { view: cx.view, space, before: Box::new(before), template }));
+            crate::ws::acting(cx.actor.as_deref(), || w.did(toast.to_string(), crate::highlight::Undo::TemplateHighlights { view: cx.view, space, before: Box::new(before), template }));
         }
     }
     Ok(())

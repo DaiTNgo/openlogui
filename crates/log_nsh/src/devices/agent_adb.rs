@@ -97,7 +97,7 @@ pub(super) fn pair(cx: &Ctx) -> Result<Value, String> {
         return Err("missing `host`: the address the pairing dialog shows".into());
     }
     if let Some(ssh) = d.adb_server.ssh_device() {
-        crate::mcp::gate(cx.w, Level::Devices, Some(ssh))?;
+        crate::mcp::gate::gate(cx.w, Level::Devices, Some(ssh))?;
     }
     cx.shared_note(format!("Pairing {} with {host}:{port}", d.name));
     let slot = crate::mcp::cmds::later();
@@ -134,7 +134,7 @@ pub(super) fn restart_server(cx: &Ctx) -> Result<Value, String> {
         return Err("a server at an address is never restarted from here".into());
     }
     if let Some(ssh) = d.adb_server.ssh_device() {
-        crate::mcp::gate(cx.w, Level::Devices, Some(ssh))?;
+        crate::mcp::gate::gate(cx.w, Level::Devices, Some(ssh))?;
     }
     let verbose = cx.flag("verbose").unwrap_or(false);
     cx.shared_note(log_core::device::adb_server::restart_label(&d.adb_server).trim_end_matches('…').to_string());

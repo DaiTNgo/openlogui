@@ -3,7 +3,7 @@
 
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::Ctx;
-use crate::palette::{Command, Scope};
+use crate::command::{Command, Scope};
 use crate::ws::*;
 use nsh_core::prelude::*;
 use serde_json::{Value, json};

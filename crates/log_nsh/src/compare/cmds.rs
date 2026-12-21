@@ -346,7 +346,7 @@ pub fn commands() -> Vec<Command> {
         Command { args: RUNS_ARGS, palette: false, ..Command::view("compare.runs", "Compare", "List Runs", runs) },
         Command { args: DIFF_ARGS, palette: false, ..Command::view("compare.diff", "Compare", "Read Differences", diff) },
         Command::view("compare.update", "Compare", "New lines · Update", update),
-        Command { args: OPEN_LINE_ARGS, scope: Scope::Window, ..Command::view("compare.open_line", "Compare", "Open Line", open_line) },
+        Command { args: OPEN_LINE_ARGS, palette: false, scope: Scope::Window, ..Command::view("compare.open_line", "Compare", "Open Line", open_line) },
         Command { args: FOLD_ARGS, palette: false, ..Command::view("compare.fold", "Compare", "Folds and Only Differences", fold) },
     ]
 }

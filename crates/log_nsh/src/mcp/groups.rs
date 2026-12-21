@@ -15,7 +15,7 @@
 //! and the answer says why). `list_tabs` gives each tab's Watch.
 
 use crate::spaces::{quietly};
-use crate::view::agent_groups::TABS_MAX;
+use crate::spaces::agent_groups::TABS_MAX;
 use crate::ws::acting;
 use crate::mcp::bridge::{BridgeError, WsHandle};
 use crate::mcp::gate::{Level, gate};
@@ -417,7 +417,7 @@ fn start_open_remote(w: Ws, g: GroupId, actor: &str, a: OpenTab, device: String,
         let name = a.name.clone();
         let toast = w.toast.with_untracked(|t| t.as_ref().map(|t| t.seq));
         // Followed there as they grow; nothing shows.
-        let id = acting(Some(actor), || crate::ws::quietly(|| crate::live::follow_with(w, &device, what, None, name, true)));
+        let id = acting(Some(actor), || crate::spaces::quietly(|| crate::live::follow_with(w, &device, what, None, name, true)));
         let Some(id) = id.filter(|id| untracked(|| crate::live::is_live(w, *id))) else {
             let why = w.toast.with_untracked(|t| t.as_ref().filter(|t| Some(t.seq) != toast).map(|t| t.text.clone()));
             return Err(why.unwrap_or_else(|| format!("Could not follow those files on {device}")));

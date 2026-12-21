@@ -1,6 +1,7 @@
 //! The one writer of Bookmarks: keep, add, move, remove, note, export.
 
-use crate::ws::{SharedSpace, Undo, Ws};
+use crate::spaces::SharedSpace;
+use crate::ws::{Undo, Ws};
 use std::path::PathBuf;
 use nsh_core::element::desktop::{MenuItem, popup_menu_at};
 use nsh_core::prelude::*;

@@ -329,7 +329,7 @@ fn reload(cx: &Ctx) -> Result<Value, String> {
         if cx.actor.is_some() {
             for i in &copies {
                 if let Some((device, ..)) = crate::devices::remote_copy_of(cx.w, e.id, *i) {
-                    crate::mcp::gate(cx.w, crate::mcp::Level::Devices, Some(device.as_str()))?;
+                    crate::mcp::gate::gate(cx.w, crate::mcp::Level::Devices, Some(device.as_str()))?;
                 }
             }
         }

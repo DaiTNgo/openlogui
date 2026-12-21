@@ -5,7 +5,7 @@
 //! names listed here.
 
 use crate::settings::font_picker::{self, Family, Group};
-use crate::settings::prefs::{DATA_FONT, MCP_PORT};
+use log_core::prefs::{DATA_FONT, MCP_PORT};
 use crate::ws::Ws;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -38,7 +38,7 @@ pub fn themes(w: Ws) -> Value {
             json!({ "name": i.name, "value": i.value, "variant": i.variant, "appearances": appearances, "from": i.from, "current": i.value == now })
         })
         .collect();
-    json!({ "current": now, "appearance": w.set.prefs.with_untracked(|p| p.choice(crate::settings::prefs::APPEARANCE)), "themes": list })
+    json!({ "current": now, "appearance": w.set.prefs.with_untracked(|p| p.choice(log_core::prefs::APPEARANCE)), "themes": list })
 }
 
 /// The font families of this computer, as the Data Font picker lists them.
@@ -113,7 +113,7 @@ pub fn storage(s: &StorageSettings) -> Value {
     json!({
         "index_cache": { "on": s.index_cache_on, "limit_mb": s.index_cache_limit_mb, "folder": part("Index Cache", crate::files::index_cache::root()) },
         "archive_cache": part("Archive Cache", log_core::archive_cache::root_in(&cache)),
-        "remote_copies": part("Remote Copies", crate::devices::copies_root()),
+        "remote_copies": part("Remote Copies", crate::files::paths::copies_root()),
         "remote_live_cache": part("Remote live-log cache", log_core::remote::cache::root_in(&cache)),
     })
 }
