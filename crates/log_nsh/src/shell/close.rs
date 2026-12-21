@@ -3,6 +3,7 @@
 use nsh_icon_lucide::Lucide;
 use crate::files::reading::{GoTo, Stats, parse_go_to};
 use crate::files::paths::{self as picker, Entry, Recent};
+use crate::spaces::Removed;
 use crate::spaces::entry::{CompareSpec, SourceSpec, SpaceEntry, SpaceKind, TabRef, ViewState, schedule_save};
 use crate::spaces::timeline::{Space, numbered};
 use nsh_core::prelude::*;
@@ -13,21 +14,6 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
-
-/// What Remove Log Space took away, for its Undo.
-#[derive(Clone, PartialEq, Debug)]
-pub struct Removed {
-    pub entry: SpaceEntry,
-    pub index: usize,
-    pub tabs: Vec<(usize, TabRef)>,
-    /// The tab of it that showed (its Log Space, or a File View), if one did.
-    pub shown: Option<Option<usize>>,
-    pub collapsed: bool,
-    pub bookmarks: Vec<crate::marks::Bookmark>,
-    pub markers: Vec<crate::marks::RowMarks>,
-    /// The Compare tabs that used it (closed with it, back with Undo).
-    pub compares: Vec<CompareSpec>,
-}
 
 impl Ws {
     /// Closes tab `i`: its Log Space stays in the sidebar. When it was the

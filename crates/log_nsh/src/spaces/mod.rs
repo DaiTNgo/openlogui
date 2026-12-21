@@ -1,9 +1,9 @@
 //! Spaces — Log Spaces as the user manages them (Log Space, tab, Static Log Space, Row Order).
-//! Belongs here: open, show, close, remove, rename a Log Space; its tab; the Log Spaces list kept between runs; the merged timeline of a Static Log Space; Row Order and Rotation Chain direction; the words of a tab whose file is not there yet; Log Space commands.
-//! Not here: reading a file or the Open picker → `files/`; the rows drawn → `view/`; a Live Log Space's held lines → `live/`; Devices → `devices/`.
+//! Belongs here: open, show, rename a Log Space; what Remove Log Space took away (`Removed`, for its Undo); its tab; the Log Spaces list kept between runs; the merged timeline of a Static Log Space; Row Order and Rotation Chain direction; the words of a tab whose file is not there yet; Log Space commands.
+//! Not here: closing tabs and Remove Log Space itself (they stop Live reading and close Compare tabs) → `shell/close.rs`; reading a file or the Open picker → `files/`; the rows drawn → `view/`; a Live Log Space's held lines → `live/`; Devices → `devices/`.
 //!
 mod undo;
-pub use undo::Undo;
+pub use undo::{Removed, Undo};
 pub(crate) mod entry;
 pub(crate) mod bookmark_mirror;
 mod store;
@@ -19,11 +19,9 @@ pub mod timeline;
 pub(crate) mod actions;
 mod state;
 mod open;
-mod close;
 mod show;
 #[cfg(test)]
 pub(crate) mod test_support;
 
 pub use state::*;
 pub use open::*;
-pub use close::*;
