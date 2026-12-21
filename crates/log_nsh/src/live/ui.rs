@@ -740,9 +740,9 @@ pub fn menu_items(w: Ws, t: Target) -> Option<Vec<Item>> {
     }
     // Log Format ▸, as on a Static Log Space's rows: the Log Space's of several files, else the file's own.
     let formats = match (t, info.files.len() > 1) {
-        (Target::Space(id), true) => Some(crate::formats::editor::space_format_items(w, id)),
+        (Target::Space(id), true) => Some(crate::live::format_apply::space_format_items(w, id)),
         // A file of several: the format it reads alone with in this Log Space (ADR-0029).
-        (Target::File(id, i), true) => Some(crate::formats::editor::source_format_items(w, id, i)),
+        (Target::File(id, i), true) => Some(crate::live::format_apply::source_format_items(w, id, i)),
         _ => one.as_ref().map(|f| {
             let key = match &f.what {
                 Follow::File(p) => p.rsplit(['/', '\\']).next().unwrap_or(p).to_string(),
@@ -751,7 +751,7 @@ pub fn menu_items(w: Ws, t: Target) -> Option<Vec<Item>> {
                 Follow::Logcat(_) | Follow::LastBoot(_) => super::held::LOGCAT_KEY.to_string(),
                 Follow::Terminal => super::held::TERMINAL_KEY.to_string(),
             };
-            crate::formats::editor::file_format_items(w, std::path::Path::new(&key))
+            crate::live::format_apply::file_format_items(w, std::path::Path::new(&key))
         }),
     };
     // Log Format comes after Copy path; with no Copy path (a space of several files) it opens the group.

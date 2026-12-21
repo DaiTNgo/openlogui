@@ -105,7 +105,7 @@ fn cancel(w: Ws) {
 fn use_every(w: Ws) {
     let Some(Ask::EveryFile { id, choice, .. }) = w.ask.ask.get_untracked() else { return };
     w.ask.ask.set(None);
-    crate::formats::editor::apply_every(w, id, choice);
+    crate::live::format_apply::apply_every(w, id, choice);
 }
 
 /// Does what is asked. (An EveryFile card has nothing to confirm: Enter keeps

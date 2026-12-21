@@ -93,7 +93,7 @@ fn menu_items_of(w: Ws, t: Target) -> Vec<Item> {
             label: "Open in new Log Space",
             sep: false,
             // The file keeps the Log Format it reads alone with here (ADR-0029).
-            run: Box::new(move || crate::formats::editor::open_file_in_new_space(w, id, i, path.clone(), name.clone())),
+            run: Box::new(move || crate::live::format_apply::open_file_in_new_space(w, id, i, path.clone(), name.clone())),
         });
     }
     // An Unpacked File is a plain local file: Finder shows it, not its Archive.
@@ -131,11 +131,11 @@ fn menu_items_of(w: Ws, t: Target) -> Vec<Item> {
     }
     // Log Format ▸: a file's own (a Log Space of one file), a Log Space's of several files (ADR-0022) or what a file of one reads alone with (ADR-0029), picked from the list.
     let formats = match t {
-        Target::Space(id) if many => Some(crate::formats::editor::space_format_items(w, id)),
+        Target::Space(id) if many => Some(crate::live::format_apply::space_format_items(w, id)),
         // A file of a Log Space of several files: the format it reads alone with here (ADR-0029).
-        Target::File(id, i) if many => sp.space.files.get(i).map(|_| crate::formats::editor::source_format_items(w, id, i)),
-        Target::File(_, i) => sp.space.files.get(i).map(|f| crate::formats::editor::file_format_items(w, &f.path)),
-        Target::Space(_) => sp.space.files.first().map(|f| crate::formats::editor::file_format_items(w, &f.path)),
+        Target::File(id, i) if many => sp.space.files.get(i).map(|_| crate::live::format_apply::source_format_items(w, id, i)),
+        Target::File(_, i) => sp.space.files.get(i).map(|f| crate::live::format_apply::file_format_items(w, &f.path)),
+        Target::Space(_) => sp.space.files.first().map(|f| crate::live::format_apply::file_format_items(w, &f.path)),
     };
     if let Some(sub) = formats {
         out.push(Item { sub: Some(sub), label: "Log Format", sep: false, run: Box::new(|| {}) });

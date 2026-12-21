@@ -25,8 +25,7 @@ pub(crate) fn formats_page(w: Ws) -> View {
     // batch, but this only changes when a Log Space starts or stops using one.
     let users_of = computed(move || {
         w.fmt.lib().get();
-        let spaces = crate::spaces::show::loaded(w);
-        formats::library().into_iter().map(|f| (crate::formats::editor::users(&spaces, &f.id), f.id)).collect::<Vec<(Vec<(String, usize)>, String)>>()
+        formats::library().into_iter().map(|f| (crate::formats::editor::users(w, &f.id), f.id)).collect::<Vec<(Vec<(String, usize)>, String)>>()
     });
     view()
         .child(
