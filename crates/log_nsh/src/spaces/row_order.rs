@@ -17,26 +17,8 @@ use crate::ws::{Plan, Ws};
 use log_core::row_order::{RotationNumbering, RowOrder};
 use std::rc::Rc;
 
-/// The name of the environment variable that gives a new Live Log Space
-/// another Row Order than Received when none is kept with it: `time` or
-/// `file`. For tests that read a merged timeline, and for trying the old
-/// behavior; the Log Space menu is the way a user changes it.
-pub const ENV_LIVE_ORDER: &str = "LOG_NSH_LIVE_ROW_ORDER";
-
-/// What [`ENV_LIVE_ORDER`] says: `value` is its content (None: not set).
-fn parse_live_default(value: Option<&str>) -> RowOrder {
-    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
-        Some("time") => RowOrder::Time,
-        Some("file") => RowOrder::File,
-        _ => RowOrder::default_for(true),
-    }
-}
-
-/// The Row Order a Live Log Space has when none is kept with it: Received,
-/// unless [`ENV_LIVE_ORDER`] says another.
-pub fn live_default() -> RowOrder {
-    parse_live_default(std::env::var(ENV_LIVE_ORDER).ok().as_deref())
-}
+// layout shim: ticket 13 (moved to `log_core::row_order`)
+pub use log_core::row_order::{ENV_LIVE_ORDER, live_default};
 
 /// The Log Space `id` is ordered by `order` from now on. Returns `false` when
 /// there is no such Log Space, or its kind cannot have `order` (Received is
@@ -108,15 +90,4 @@ fn reread_static(w: Ws, id: u64, shown: bool, plan: Plan) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_environment_names_a_live_default_and_anything_else_is_received() {
-        assert_eq!(parse_live_default(None), RowOrder::Received);
-        assert_eq!(parse_live_default(Some("time")), RowOrder::Time);
-        assert_eq!(parse_live_default(Some(" Time ")), RowOrder::Time);
-        assert_eq!(parse_live_default(Some("file")), RowOrder::File);
-        // Auto is not for a Live Log Space.
-        assert_eq!(parse_live_default(Some("auto")), RowOrder::Received);
-        assert_eq!(parse_live_default(Some("")), RowOrder::Received);
-    }
 }

@@ -560,26 +560,8 @@ pub fn folder_files(dir: &std::path::Path) -> Vec<PathBuf> {
     v
 }
 
-/// The path of a `file:` URL (percent-decoded), or the text itself when it is a plain path.
-pub(crate) fn file_path(uri: &str) -> Option<PathBuf> {
-    let Some(rest) = uri.strip_prefix("file://") else { return uri.starts_with('/').then(|| PathBuf::from(uri)) };
-    let rest = rest.strip_prefix("localhost").unwrap_or(rest);
-    let bytes = rest.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let Some(b) = std::str::from_utf8(&bytes[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok()) {
-                out.push(b);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    Some(PathBuf::from(String::from_utf8_lossy(&out).into_owned()))
-}
+// layout shim: ticket 13 (moved to `log_core::space_text`)
+pub(crate) use log_core::space_text::file_path;
 
 /// Marks the Log Space `id` made by the agent `agent` (None: the user; kept
 /// in `spaces.json`). For the MCP Server's `open_tab` (agent-group-mcp).
@@ -594,14 +576,6 @@ pub(crate) fn set_made_by(w: Ws, id: u64, agent: Option<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn reads_file_urls() {
-        assert_eq!(file_path("file:///tmp/a%20b/app.log"), Some(PathBuf::from("/tmp/a b/app.log")));
-        assert_eq!(file_path("file://localhost/tmp/x.log"), Some(PathBuf::from("/tmp/x.log")));
-        assert_eq!(file_path("/tmp/y.log"), Some(PathBuf::from("/tmp/y.log")));
-        assert_eq!(file_path("https://x"), None);
-    }
 
     #[test]
     fn a_folder_opens_without_the_part_files_a_killed_app_left() {

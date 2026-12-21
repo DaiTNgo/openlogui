@@ -396,7 +396,7 @@ impl LiveFile {
     pub fn status_label(&self) -> String {
         match (&self.status, &self.what) {
             (SourceStatus::WaitingForFile, what) if what.is_browser() => "Waiting for a tab".to_string(),
-            (SourceStatus::WaitingForFile, Follow::File(path)) if self.device == crate::kit::os_words::LOCAL_DEVICE => crate::spaces::waiting::waiting_text(&crate::files::paths::tilde(std::path::Path::new(path))),
+            (SourceStatus::WaitingForFile, Follow::File(path)) if self.device == crate::kit::os_words::LOCAL_DEVICE => log_core::space_text::waiting_text(&crate::files::paths::tilde(std::path::Path::new(path))),
             (SourceStatus::Utf16, _) => log_core::index::encoding::utf16_message(),
             (s, _) => s.label(),
         }
