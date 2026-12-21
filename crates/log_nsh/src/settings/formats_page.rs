@@ -12,12 +12,12 @@ use super::*;
 
 pub(crate) fn formats_page(w: Ws) -> View {
     // "Manage templates of ‹format›…" in a Log Space's Highlights (`hl_ui::manage_templates`)
-    // leaves the format to show in `fh.manage`: its entry goes first, and the key is taken.
+    // leaves the format to show in `Highlights::manage`: its entry goes first, and the key is taken.
     effect(move || {
-        if let Some(key) = w.fh.manage.get() {
+        if let Some(key) = w.hl.manage().get() {
             untracked(|| {
                 w.tpl.focus.set(Some(key));
-                w.fh.manage.set(None);
+                w.hl.clear_manage();
             });
         }
     });

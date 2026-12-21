@@ -41,10 +41,10 @@ impl ViewState {
         ViewState {
             query: w.query.get_untracked(),
             regex: w.regex.get_untracked(),
-            filter: w.fh.filter.get_untracked(),
+            filter: w.filter.filter().get_untracked(),
             time_from: w.time_from.get_untracked(),
             time_to: w.time_to.get_untracked(),
-            filter_columns: w.fh.shown.get_untracked(),
+            filter_columns: w.filter.shown().get_untracked(),
             rules: Vec::new(),
             focus_tabs,
             focus_active,
@@ -62,12 +62,7 @@ impl ViewState {
         // Its Search and Filter put back are not the user's first ones (the
         // Bottom View does not show by itself for them).
         crate::bottom::restore(w, self.bottom_shown, self.bottom_auto_done, || {
-            let fh = w.fh;
-            fh.filter.set(self.filter.clone());
-            fh.shown.set(self.filter_columns.clone());
-            fh.open.set(Vec::new());
-            fh.find.set(Vec::new());
-            fh.adding.set(false);
+            w.filter.restore(self.filter.clone(), self.filter_columns.clone());
             w.time_from.set(self.time_from.clone());
             w.time_to.set(self.time_to.clone());
             // SOURCE never switched in this view's Columns follows Settings' Source Column.

@@ -1,6 +1,6 @@
 //! The Highlight state of a View: the user's is its Log Space's (`SpaceEntry::highlights`), an Agent Tab's
 //! is its own (`TabView::highlights`, held in `Ws::views`). Reading and writing it, keeping the window's list of
-//! rules (`w.fh.rules`) the one in force for the tab shown, and the Template library's changes reaching it
+//! rules (`w.hl.rules`) the one in force for the tab shown, and the Template library's changes reaching it
 //! (ADR 0048 R12: it is Highlight state, so it is `highlight/`'s; `view/agent_groups.rs` and `filter/` call it).
 
 use crate::highlight::SpaceHighlightsExt as _;
@@ -49,22 +49,22 @@ pub(crate) fn install_window_rules(w: Ws) {
     });
 }
 
-/// The window's list of rules (`w.fh.rules`, what the Highlights panel lists
+/// The window's list of rules (`w.hl.rules`, what the Highlights panel lists
 /// and the window's View paints with) is the one in force for the View that
 /// shows: the user's Log Space's, or the Agent Tab's own. Called when an
 /// Agent Tab shows and after a change to the state of the View that shows.
 pub fn sync_window_rules(w: Ws) {
     let Some(h) = highlights_of(w, w.shown.get_untracked()) else { return };
     let rules = templates::with(|s| h.effective_now(s));
-    if w.fh.rules.with_untracked(|r| *r != rules) {
-        w.fh.rules.set(rules);
+    if w.hl.rules.with_untracked(|r| *r != rules) {
+        w.hl.rules.set(rules);
     }
 }
 
 /// Undo of a `highlight.*` call (`Undo::ViewHighlights`).
 pub fn put_highlights_back(w: Ws, put: Put, view: ViewId, space: u64, before: SpaceHighlights) {
-    w.fh.cancel_edit();
-    w.fh.recolor.set(None);
+    w.hl.cancel_edit();
+    w.hl.recolor.set(None);
     if view.is_user() {
         put_entry_highlights(w, put, space, before);
     } else if let Some(sig) = agent_highlights(w, view) {

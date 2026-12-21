@@ -16,8 +16,8 @@ pub fn note(w: Ws) -> String {
     if w.fp.find_filter().get_untracked() && !find.trim().is_empty() {
         parts.push(find.trim().to_string());
     }
-    let cols = w.fh.columns.get_untracked();
-    w.fh.filter.with_untracked(|f| {
+    let cols = w.hl.columns().get_untracked();
+    w.filter.filter().with_untracked(|f| {
         for c in f.columns.iter().filter(|c| c.is_active()) {
             let info = cols.iter().find(|i| i.key == c.condition.column);
             parts.push(c.summary(|v| info.map_or_else(|| v.to_string(), |i| i.display(v))));

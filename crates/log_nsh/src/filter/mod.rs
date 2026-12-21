@@ -4,5 +4,8 @@
 //!
 mod undo;
 pub use undo::Undo;
+mod state;
+mod summary;
+pub use state::Filter;
 pub(crate) mod compute;
 pub(crate) mod panel;

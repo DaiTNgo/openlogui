@@ -1,6 +1,6 @@
 //! The paint of a Log Space's rows: what each Highlight Rule gives a row.
 //! Types and helpers only; the pass that runs them (with the Filter's, one
-//! `FilterHl`, off the UI thread) stays in `filter/compute.rs` (R12: one pass for speed).
+//! `Filter`, off the UI thread) stays in `filter/compute.rs` (R12: one pass for speed).
 
 use log_core::filter_index::ViewIndexRead;
 use log_core::highlight::{HighlightRule, paint_rows_cancellable};

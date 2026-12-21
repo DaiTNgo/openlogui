@@ -118,8 +118,8 @@ pub(crate) fn put_user_looks(w: Ws, at: (u64, Option<usize>), looks: ViewLooks) 
             sync_window_rules(w);
             w.query.set(looks.query);
             w.regex.set(looks.regex);
-            w.fh.filter.set(looks.filter);
-            w.fh.shown.set(looks.filter_columns);
+            w.filter.set_filter(looks.filter);
+            w.filter.set_shown(looks.filter_columns);
             w.time_from.set(looks.time_from);
             w.time_to.set(looks.time_to);
             w.cols.set(looks.cols);
@@ -147,12 +147,12 @@ pub(crate) fn put_user_looks(w: Ws, at: (u64, Option<usize>), looks: ViewLooks) 
 
 impl TabView {
     /// The Highlight Rules this View paints with, as the panel lists them:
-    /// the user's View the window's (`w.fh.rules`, the user's Log Space's in
+    /// the user's View the window's (`w.hl.rules()`, the user's Log Space's in
     /// force), an Agent Tab its own state's. Tracked: it also follows a
     /// Template library change and the Theme.
     pub fn rules_in_force(&self, w: Ws) -> Vec<Rule> {
         match self.highlights {
-            None => w.fh.rules.get(),
+            None => w.hl.rules().get(),
             Some(h) => {
                 let _ = w.groups.templates().get();
                 crate::kit::tokens::track();
@@ -201,7 +201,7 @@ pub fn rule_of(cx: &Ctx, id: u64) -> Option<Rule> {
 /// then its own list, ●). The rule's id (unique app-wide).
 pub fn add_rule(cx: &Ctx, typed: &str, color: Option<u32>, cols: &[ColInfo]) -> Result<u64, String> {
     let w = cx.w;
-    let chosen = color.unwrap_or_else(|| w.fh.new_color.get_untracked());
+    let chosen = color.unwrap_or_else(|| w.hl.new_color().get_untracked());
     // Outside the library's lock (`with` below): the counter is the library's.
     // Read first, so a condition that does not read uses up no id.
     parse_rule(1, typed, chosen, cols)?;
@@ -215,7 +215,7 @@ pub fn add_rule(cx: &Ctx, typed: &str, color: Option<u32>, cols: &[ColInfo]) -> 
         // The next rule gets the next color.
         let colors = crate::filter::compute::rule_colors();
         let at = colors.iter().position(|c| *c == chosen).unwrap_or(0);
-        w.fh.new_color.set(colors[(at + 1) % colors.len()]);
+        w.hl.set_new_color(colors[(at + 1) % colors.len()]);
     }
     Ok(id)
 }

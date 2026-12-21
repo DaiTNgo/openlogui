@@ -213,13 +213,13 @@ impl Lens {
             k.markers.iter().filter(|m| m.space == space_key).filter_map(|m| Some((m.row, crate::marks::paint_rgb(&m.marks.first()?.color)))).collect()
         });
         markers.sort_unstable_by_key(|m| m.0);
-        let picture = w.fh.paints.with(|p| {
+        let picture = w.filter.paints().with(|p| {
             let paint: &[u8] = p.as_ref().map_or(&[], |p| p.bytes());
             let matches_before = |r: usize| search_before(w, r);
             let keep = passing.as_ref().map(|rows| move |r: usize| rows.binary_search(&r).is_ok());
             match rl::mode(window.len()) {
                 rl::LensMode::Wide => {
-                    let pinned: Vec<u64> = w.fh.rules.with(|v| v.iter().filter(|r| r.on && r.pinned).map(|r| r.id).collect());
+                    let pinned: Vec<u64> = w.hl.rules().with(|v| v.iter().filter(|r| r.on && r.pinned).map(|r| r.id).collect());
                     let places = p.as_ref().map(|p| p.places_of(&pinned)).unwrap_or_default();
                     let rows_with: Vec<usize> = markers.iter().map(|m| m.0).collect();
                     Picture::Wide(wide(&window, &Sources { level_before: &level_before, match_before: &matches_before, paint, pinned: &places, markers: &rows_with, keep: keep.as_ref().map(|k| k as &dyn Fn(usize) -> bool) }))

@@ -59,7 +59,7 @@ pub(crate) fn value_color(state: ValueState) -> AdaptiveColor {
 /// The Filter panel: the Time Range, a row per column, "+ Filter by column".
 /// No counts: how many lines pass is read in the Focus Tab's Find bar.
 pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
-    let Ws { fh, time_from, time_to, .. } = w;
+    let Ws { filter: fh, time_from, time_to, .. } = w;
     // SOURCE means something only while several files show merged.
     let keys = computed(move || fh.shown.get().into_iter().filter(|k| k != "source" || merged.get()).collect::<Vec<String>>());
     let time_field = |placeholder: &'static str, sig: Signal<String>, id: &'static str| {
@@ -165,7 +165,7 @@ pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
             dynamic(move || {
                 let shown = fh.shown.get();
                 let mut menu = view().mx_2p5().mb_2().py_1().rounded_md().border_1().border_color(theme().border).bg(theme().background).test_id("filter-pick");
-                let cols: Vec<_> = fh.columns.get().into_iter().filter(|c| !shown.contains(&c.key)).collect();
+                let cols: Vec<_> = w.hl.columns().get().into_iter().filter(|c| !shown.contains(&c.key)).collect();
                 let message_left = !shown.iter().any(|k| k == MESSAGE_COLUMN);
                 if cols.is_empty() && !message_left {
                     return view();
@@ -228,7 +228,7 @@ pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
 /// tooltip has the whole text), each with a × that stops focusing on it.
 /// Not there while there is none: patterns are not typed by hand.
 fn patterns_card(w: Ws, up: Up) -> View {
-    let fh = w.fh;
+    let fh = w.filter;
     view().child(dynamic(move || {
         let patterns = fh.filter.with(|f| f.patterns.clone());
         pattern_card("filter", "Stop focusing on this pattern", patterns, move |p| crate::filter::compute::stop_focusing(w, (up.shown)(w), p))
@@ -285,14 +285,14 @@ pub(crate) fn pattern_card(prefix: &str, remove_label: &'static str, patterns: V
 /// scrollable value list (`COLUMN_VALUES_MAX_H`) with "+ Add" and Custom Values
 /// at the top, followed by every detected value most frequent first (no counts).
 fn column_row(w: Ws, key: String, up: Up) -> View {
-    let fh = w.fh;
+    let fh = w.filter;
     let k1 = key.clone();
     let k2 = key.clone();
     let k_name = key.clone();
     let island_id = format!("fisland-{key}");
-    // Only the column's display name: `fh.columns` updates row counts on every
+    // Only the column's display name: `columns` updates row counts on every
     // Live batch, which must not remake the island header.
-    let name = computed(move || fh.columns.with(|c| c.iter().find(|c| c.key == k_name).map_or_else(|| k_name.to_uppercase(), |i| i.name.clone())));
+    let name = computed(move || w.hl.columns().with(|c| c.iter().find(|c| c.key == k_name).map_or_else(|| k_name.to_uppercase(), |i| i.name.clone())));
     let is_open = move || fh.open.with(|o| o.contains(&k1));
     let header = dynamic(move || {
         let key = k2.clone();
@@ -367,17 +367,17 @@ fn column_row(w: Ws, key: String, up: Up) -> View {
 }
 
 fn expanded(w: Ws, key: String) -> View {
-    let fh = w.fh;
+    let fh = w.filter;
     let q = signal(fh.find_of(&key));
     let k_find = key.clone();
     let k_add = key.clone();
     let k_list = key.clone();
     let k_vals = key.clone();
-    // Only (display, folded), in frequency order: `fh.columns` updates its counts
+    // Only (display, folded), in frequency order: `columns` updates its counts
     // on every Live batch, which must not remake every value row while the values
     // and their order stay the same.
     let values = computed(move || {
-        fh.columns.with(|c| {
+        w.hl.columns().with(|c| {
             c.iter()
                 .find(|c| c.key == k_vals)
                 .map(|i| i.values.iter().map(|(d, f, _)| (d.clone(), f.clone())).collect::<Vec<_>>())
@@ -485,7 +485,7 @@ fn expanded(w: Ws, key: String) -> View {
 /// show (the dock hidden, or another panel up): "Filter" or "Filter paused",
 /// no number (its tooltip says the conditions); pressing it shows the Filter panel.
 pub fn filter_chip(w: Ws) -> AnyElement {
-    let Ws { fh, side, panel, .. } = w;
+    let Ws { filter: fh, side, panel, .. } = w;
     dynamic(move || {
         if fh.active(w) == 0 || (side.get() && panel.get() == Panel::Filter) {
             return view();

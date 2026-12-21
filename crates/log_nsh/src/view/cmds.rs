@@ -251,8 +251,7 @@ pub fn clear_column(cx: &Ctx) -> Result<Value, String> {
     v.filter.update(|f| f.clear_column(&key));
     v.filter_columns.update(|c| c.retain(|x| *x != key));
     if cx.on_screen() {
-        let fh = cx.w.fh;
-        fh.open.update(|o| o.retain(|x| *x != key));
+        cx.w.filter.fold(&key);
     }
     Ok(column_state(v, &key))
 }
@@ -296,7 +295,7 @@ pub fn pause_filter(cx: &Ctx) -> Result<Value, String> {
 
 /// Whether the Filter of the View shown is paused (the palette's On/Off).
 pub fn filter_paused(w: crate::ws::Ws) -> bool {
-    w.fh.paused()
+    w.filter.paused()
 }
 
 /// Filter: Clear All: every condition and the Time Range go.
@@ -696,7 +695,7 @@ fn rule_color(cx: &Ctx) -> Result<Option<u32>, String> {
 /// The Filter columns a rule is read against: the View's (the window's when
 /// the View is the user's while an Agent Tab shows).
 fn rule_columns(cx: &Ctx) -> Vec<ColInfo> {
-    cx.tab_view().map(|v| v.columns.get_untracked()).unwrap_or_else(|_| cx.w.fh.columns.get_untracked())
+    cx.tab_view().map(|v| v.columns.get_untracked()).unwrap_or_else(|_| cx.w.hl.columns().get_untracked())
 }
 
 /// Argument `id` as a Highlight Rule there is, in the list of the View of `cx`

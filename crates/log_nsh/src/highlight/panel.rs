@@ -5,7 +5,7 @@
 //! paste of rules, and what a Log Space does when its format changes or a
 //! Template is deleted. The pure logic is `hl_template`; the library of
 //! Templates is `hl_template_store`; the list in force of the tab shown is
-//! `crate::highlight::of_view::highlights_of` (see `agent_group`) and `FilterHl::change_hl`.
+//! `crate::highlight::of_view::highlights_of` (see `agent_group`) and `Highlights::change_hl`.
 
 use nsh_icon_lucide::Lucide;
 use crate::kit::colors;
@@ -151,19 +151,19 @@ fn pick_menu(w: Ws, put: crate::highlight::of_view::Put) {
 /// "Manage templates of ‹format›…": Settings ▸ Log Formats, at that format
 /// (it reads `Ws::fh.manage`, the key to show, and sets it back to None).
 pub fn manage_templates(w: Ws, key: FormatKey) {
-    w.fh.manage.set(Some(key));
+    w.hl.manage.set(Some(key));
     w.open_settings(log_core::prefs::SetPage::Formats);
 }
 
 /// A pick in the menu: the tab follows Template `id`, its own list dropped. One Undo step.
 fn choose_template(w: Ws, put: crate::highlight::of_view::Put, id: TemplateId) {
     let name = templates::with(|s| s.get(id).map(|t| t.name.clone())).unwrap_or_default();
-    w.fh.change_hl(w, put, &format!("Follows the Highlight Template “{name}”"), |s, h| h.choose_template(s, id));
+    w.hl.change_hl(w, put, &format!("Follows the Highlight Template “{name}”"), |s, h| h.choose_template(s, id));
 }
 
 /// "Only this Log Space": an empty list of its own. One Undo step.
 fn choose_none(w: Ws, put: crate::highlight::of_view::Put) {
-    w.fh.change_hl(w, put, "Highlight Rules of this Log Space only", |_, h| {
+    w.hl.change_hl(w, put, "Highlight Rules of this Log Space only", |_, h| {
         h.choose_none();
         true
     });
@@ -174,7 +174,7 @@ fn choose_none(w: Ws, put: crate::highlight::of_view::Put) {
 /// Under the Highlights title: what a ● offers, the "template changed" line,
 /// the differences, the name box of "Save as new template", and what the last paste skipped.
 pub fn extras(w: Ws, put: crate::highlight::of_view::Put) -> View {
-    let fh = w.fh;
+    let fh = w.hl;
     let info = computed(move || info(w));
     view()
         .child(dynamic(move || actions_row(w, put, info.get())))
@@ -217,13 +217,13 @@ fn actions_row(w: Ws, put: crate::highlight::of_view::Put, i: Info) -> View {
 
 /// "Back to template" and "Take template": the own list is dropped and the Template followed again. One Undo step.
 fn revert(w: Ws, put: crate::highlight::of_view::Put, toast: &str) {
-    w.fh.diff_open.set(false);
-    w.fh.change_hl(w, put, toast, |s, h| h.revert(s));
+    w.hl.diff_open.set(false);
+    w.hl.change_hl(w, put, toast, |s, h| h.revert(s));
 }
 
 /// "Template changed": See differences, Take template, Dismiss.
 fn notice_row(w: Ws, put: crate::highlight::of_view::Put, n: TemplateChanged) -> View {
-    let fh = w.fh;
+    let fh = w.hl;
     view()
         .flex_row()
         .flex_wrap()
@@ -247,7 +247,7 @@ fn dismiss(w: Ws, put: crate::highlight::of_view::Put) {
     let view = w.shown.get_untracked();
     let Some(mut h) = crate::highlight::of_view::highlights_of(w, view) else { return };
     if templates::with(|s| h.dismiss(s)) {
-        w.fh.diff_open.set(false);
+        w.hl.diff_open.set(false);
         let _ = crate::highlight::of_view::set_highlights_of(w, put, view, h);
     }
 }
@@ -309,7 +309,7 @@ fn diff_row(w: Ws, put: crate::highlight::of_view::Put, r: &HlRule, button: Opti
 /// "Add" / "Take": the Template's rule `id` goes into the own list (replacing the rule with its id, else at the end). One Undo step.
 fn take_rule(w: Ws, put: crate::highlight::of_view::Put, id: u64, label: &str) {
     let toast = if label == "Add" { "Added a rule from the template" } else { "Took a rule from the template" };
-    w.fh.change_hl(w, put, toast, |s, h| h.take_rule(s, id));
+    w.hl.change_hl(w, put, toast, |s, h| h.take_rule(s, id));
 }
 
 // ----- Save to template, Save as new template ---------------------------------------------
@@ -338,7 +338,7 @@ fn save_into(w: Ws, put: crate::highlight::of_view::Put) {
     if crate::highlight::of_view::set_highlights_of(w, put, view, h).is_err() {
         return;
     }
-    w.fh.diff_open.set(false);
+    w.hl.diff_open.set(false);
     w.did(format!("Saved the list into the template “{name}”"), crate::highlight::Undo::TemplateHighlights { view, space, before: Box::new(before), template: TemplateUndo::Rules { id, rules: old } });
 }
 
@@ -367,7 +367,7 @@ pub fn put_template_back(w: Ws, put: crate::highlight::of_view::Put, view: ViewI
 
 /// The name box of "Save as new template…", with a name to start from: the Template's with a number ("Crash 2").
 fn open_save_box(w: Ws) {
-    let fh = w.fh;
+    let fh = w.hl;
     let view = w.shown.get_untracked();
     let Some(h) = crate::highlight::of_view::highlights_of(w, view) else { return };
     let key = key_of_view(w, view);
@@ -382,13 +382,13 @@ fn open_save_box(w: Ws) {
 }
 
 fn close_save_box(w: Ws) {
-    w.fh.save_open.set(false);
-    w.fh.save_err.set(String::new());
+    w.hl.save_open.set(false);
+    w.hl.save_err.set(String::new());
 }
 
 /// Enter in the name box: a new Template with the list in force (the switches are not written) under the format of the Log Space, followed from now on. A name taken or empty is said and the box stays.
 fn commit_save(w: Ws, put: crate::highlight::of_view::Put) {
-    let fh = w.fh;
+    let fh = w.hl;
     let view = w.shown.get_untracked();
     let Some(before) = crate::highlight::of_view::highlights_of(w, view) else { return close_save_box(w) };
     let key = key_of_view(w, view);
@@ -407,7 +407,7 @@ fn commit_save(w: Ws, put: crate::highlight::of_view::Put) {
 }
 
 fn save_card(w: Ws, put: crate::highlight::of_view::Put) -> View {
-    let fh = w.fh;
+    let fh = w.hl;
     view()
         .mx_2p5()
         .my_2()
@@ -484,7 +484,7 @@ pub fn copy_rules(w: Ws, only: Option<u64>) {
 
 /// "Paste" (the rules join the end of the list; a condition already there takes the pasted color) or "Paste and replace all". Lines that cannot be read are skipped and counted under the title. One Undo step, and an edit away from the Template.
 pub fn paste(w: Ws, put: crate::highlight::of_view::Put, replace: bool) {
-    let fh = w.fh;
+    let fh = w.hl;
     let text = clipboard_text();
     spawn(async move {
         let text = text.await;
@@ -561,7 +561,7 @@ const EDIT_ERR_X: f32 = 42.0;
 
 /// The Highlights panel: New rule, then the rules with their switch and remove button.
 pub(crate) fn highlights_panel(w: Ws, up: Up) -> View {
-    let fh = w.fh;
+    let fh = w.hl;
     let sum = move || {
         let off = w.marks.hl_off().get();
         let texts = w.marks.kept().with(|k| k.highlights.iter().filter(|h| !off.contains(&h.key())).count());
@@ -619,7 +619,7 @@ pub(crate) fn highlights_panel(w: Ws, up: Up) -> View {
 }
 
 fn new_rule(w: Ws, put: crate::highlight::of_view::Put) -> View {
-    let fh = w.fh;
+    let fh = w.hl;
     let add = move || fh.add_rule(w, put);
     let swatches = swatch_row(&rule_colors(), &RULE_COLOR_NAMES, SWATCH, move || Some(fh.new_color.get()), "hl-color", move |c| fh.new_color.set(c));
     view()
@@ -679,7 +679,7 @@ fn rule_preview(color: u32, condition: String) -> View {
 /// double click edits it in place), its switch and its ×. No count of the
 /// rows it paints. One on a column the Log Space shown has not is dimmed.
 fn rule_row(w: Ws, r: Rule, editing: bool, up: Up) -> View {
-    let fh = w.fh;
+    let fh = w.hl;
     let id = r.id;
     // Read in the row's own bindings (opacity, tooltip), not here: `column_gone`
     // reads `w.file`, which every Live batch sets, and the list is built tracked.
@@ -882,7 +882,7 @@ fn why_line(err: Signal<String>, id: &'static str) -> View {
 /// The swatches under a rule whose color was pressed: its color outlined;
 /// one pressed paints the rule with it.
 fn recolor_row(w: Ws, put: crate::highlight::of_view::Put, id: u64) -> View {
-    let fh = w.fh;
+    let fh = w.hl;
     let now = fh.rules.with_untracked(|v| v.iter().find(|r| r.id == id).map(|r| r.color));
     swatch_row(&rule_colors(), &RULE_COLOR_NAMES, SWATCH, move || now, &format!("hl-recolor-{id}"), move |c| fh.set_rule_color(w, put, id, c))
         .pl(px(RECOLOR_X))

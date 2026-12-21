@@ -19,7 +19,7 @@ impl Undo {
         match self {
             Undo::Filter { at, filter, from, to } => {
                 if crate::highlight::of_view::view_key(w) == at {
-                    w.fh.filter.set(filter);
+                    w.filter.filter.set(filter);
                     w.time_from.set(from);
                     w.time_to.set(to);
                 }

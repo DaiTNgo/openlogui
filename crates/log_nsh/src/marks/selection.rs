@@ -71,7 +71,7 @@ pub fn lines_menu(w: Ws, n: usize, at: Point<Points>) {
     // A cell with a value of a Filterable Column under the pointer: Hide it from the Scope.
     let cell = w.marks.cell().get_untracked().filter(|c| c.row == n && !c.value.trim().is_empty() && !c.value.starts_with('_'));
     if let (Some(cell), Some((id, _)), 1) = (cell, crate::spaces::show::view_key(w), count) {
-        let column = w.fh.columns.with_untracked(|v| v.iter().find(|i| i.key == cell.key).map(|i| i.name.to_lowercase())).unwrap_or_else(|| cell.key.clone());
+        let column = w.hl.columns().with_untracked(|v| v.iter().find(|i| i.key == cell.key).map(|i| i.name.to_lowercase())).unwrap_or_else(|| cell.key.clone());
         items.push(MenuItem::separator());
         let hidden = crate::live::scope::scope_of(w, id).value_state(&cell.key, &cell.value) == ValueState::Hide;
         let label = crate::live::scope::short(&cell.value);
@@ -88,14 +88,14 @@ pub fn lines_menu(w: Ws, n: usize, at: Point<Points>) {
         }
         // The Filter shows only this value in the Focus, and the Bottom View opens on it;
         // when it already does, the item takes the value off the Filter again.
-        let focused = w.fh.filter.with_untracked(|f| f.value_state(&focus_cell.key, &focus_cell.value)) == ValueState::Show;
+        let focused = w.filter.filter().with_untracked(|f| f.value_state(&focus_cell.key, &focus_cell.value)) == ValueState::Show;
         items.push(MenuItem::new(focus_value_label(&focus_column, &label, focused)).on_select(move || {
             let short = crate::live::scope::short(&focus_cell.value);
             if focused {
-                w.fh.edit(|f| f.set_value(&focus_cell.key, &focus_cell.value, ValueState::Off));
+                w.filter.edit(|f| f.set_value(&focus_cell.key, &focus_cell.value, ValueState::Off));
                 w.say(format!("Focus no longer lists only {focus_column} “{short}”"));
             } else {
-                w.fh.edit(|f| f.set_value(&focus_cell.key, &focus_cell.value, ValueState::Show));
+                w.filter.edit(|f| f.set_value(&focus_cell.key, &focus_cell.value, ValueState::Show));
                 crate::bottom::open_on(w, FpTab::Focus);
                 w.say(format!("Focus lists {focus_column} “{short}”"));
             }

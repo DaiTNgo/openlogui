@@ -103,8 +103,10 @@ pub struct Ws {
     pub sb: crate::shell::left_dock::Sidebar,
     /// Search: its Matches (for the view, the ruler and the Focus Pane) and its error.
     pub search: crate::search::Search,
-    /// Filter and Highlight Rules (the right dock's panels).
-    pub fh: crate::filter::compute::FilterHl,
+    /// The Filter (the right dock's panel) and what it worked out.
+    pub filter: crate::filter::Filter,
+    /// The Highlight Rules (the right dock's panel).
+    pub hl: crate::highlight::Highlights,
     /// Lines selected in the gutter, Bookmarks, Markers (`marks`).
     pub marks: crate::marks::Marks,
     /// The Command Palette (⌘K) and its registry of commands.
@@ -208,7 +210,8 @@ impl Ws {
             }),
             sb: crate::shell::left_dock::Sidebar::new(),
             search: crate::search::Search::new(),
-            fh: crate::filter::compute::FilterHl::new(),
+            filter: crate::filter::Filter::new(),
+            hl: crate::highlight::Highlights::new(),
             marks: crate::marks::Marks::new(),
             palette: crate::palette::Palette::new(crate::shell::registry::all()),
             set: crate::settings::SettingsState::new(),

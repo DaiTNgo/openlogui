@@ -353,7 +353,7 @@ pub fn has_paint(w: Ws) -> bool {
 /// Color… shows the six colors in a menu of its own.
 pub fn text_menu(w: Ws) -> Vec<MenuItem> {
     let m = w.marks.menu().get();
-    let focused = m.hide.as_ref().is_some_and(|t| w.fh.filter.with_untracked(|f| shown_message_text(f, t).is_some()));
+    let focused = m.hide.as_ref().is_some_and(|t| w.filter.filter().with_untracked(|f| shown_message_text(f, t).is_some()));
     text_menu_items(&m)
         .into_iter()
         .map(|a| match a {
@@ -395,18 +395,18 @@ pub fn focus_on_text(w: Ws, text: &str, focused: bool) {
     let short = crate::live::scope::short(text);
     if focused {
         let mut gone = false;
-        w.fh.edit(|f| gone = stop_focusing_message_text(f, text));
+        w.filter.edit(|f| gone = stop_focusing_message_text(f, text));
         if gone {
             w.say(format!("Focus no longer lists only lines containing “{short}”"));
         }
         return;
     }
     let mut added = false;
-    w.fh.edit(|f| added = focus_on_message_text(f, text));
+    w.filter.edit(|f| added = focus_on_message_text(f, text));
     if !added {
         return;
     }
-    w.fh.show_message_card();
+    w.filter.show_message_card();
     crate::bottom::open_on(w, FpTab::Focus);
     w.say(format!("Focus lists lines containing “{short}”"));
 }

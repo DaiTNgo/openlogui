@@ -87,11 +87,11 @@ pub(crate) struct RowMemos {
 impl RowMemos {
     /// `line`: the row's line (tracked through what it reads).
     pub(crate) fn new(w: Ws, line: impl Fn() -> Option<usize> + Copy + 'static, list: ListMemos) -> Self {
-        let Ws { build, selected, marks, fh, .. } = w;
+        let Ws { build, selected, marks, filter, .. } = w;
         RowMemos {
             current: computed(move || line().is_some_and(|n| selected.get() == Some(n))),
             kept: computed(move || line().is_some_and(|n| marks.kept().with(|_| crate::marks::actions::in_bookmark(w, n)))),
-            paint: computed(move || line().and_then(|n| fh.paints.with(|p| p.as_ref().and_then(|p| build.with(|b| b.and_then(|b| p.color(b.key, n))))))),
+            paint: computed(move || line().and_then(|n| filter.paints().with(|p| p.as_ref().and_then(|p| build.with(|b| b.and_then(|b| p.color(b.key, n))))))),
             layout: list.layout,
             hl: list.hl,
             build: list.build,

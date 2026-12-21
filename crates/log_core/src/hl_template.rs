@@ -447,7 +447,7 @@ impl SpaceHighlights {
         }
     }
 
-    /// The effective list for the view (`w.fh.rules`): [`SpaceHighlights::rules`] with colors for `tone` and `on = !off.contains(id)`.
+    /// The effective list for the view (`w.hl.rules`): [`SpaceHighlights::rules`] with colors for `tone` and `on = !off.contains(id)`.
     pub fn effective(&self, store: &HighlightTemplateStore, tone: Tone) -> Vec<Rule> {
         self.rules(store).iter().map(|r| r.to_rule(tone, !self.off.contains(&r.id), self.pinned.contains(&r.id))).collect()
     }

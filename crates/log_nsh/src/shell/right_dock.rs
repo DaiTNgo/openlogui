@@ -33,7 +33,7 @@ fn filter_up() -> crate::filter::panel::Up {
 }
 
 pub fn right_dock(w: Ws) -> impl IntoElement {
-    let Ws { side, panel, cols, fh, .. } = w;
+    let Ws { side, panel, cols, filter: fh, .. } = w;
     // `w.merged()` and `w.fmt_fields()` read `w.file`, which every Live batch
     // sets. As memos they tell the panels only when the answer changes, so a
     // batch does not make a panel's rows again (signal-placement 03).
@@ -161,13 +161,13 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
 /// Columns' "Detected" section: the fields of the lines, each a switch, off
 /// at first; the field most lines hold on top, no count shown.
 fn detected_columns(w: Ws, fmt: Memo<Vec<String>>) -> impl IntoElement {
-    let fh = w.fh;
-    // Only the names, in order: `fh.columns` is set on every Live batch and its
+    let hl = w.hl;
+    // Only the names, in order: `columns` is set on every Live batch and its
     // counts move, but the list changes only when a field comes or the order does.
     let names = computed(move || {
         // Not a column of the Log Format: those are listed above. Ordered by how many lines have it.
         let fields = fmt.get();
-        let mut keys: Vec<(String, usize)> = fh.columns.with(|v| v.iter().filter(|c| log_core::view_cols::is_detected(&c.key) && !fields.contains(&c.key)).map(|c| (c.key.clone(), c.lines)).collect());
+        let mut keys: Vec<(String, usize)> = hl.columns().with(|v| v.iter().filter(|c| log_core::view_cols::is_detected(&c.key) && !fields.contains(&c.key)).map(|c| (c.key.clone(), c.lines)).collect());
         keys.sort_by(|a, b| b.1.cmp(&a.1));
         keys.into_iter().map(|(k, _)| k).collect::<Vec<String>>()
     });
@@ -247,7 +247,7 @@ fn scope_panel(w: Ws) -> View {
     let rows = dynamic(move || {
         let Some(id) = id_of() else { return view() };
         let scope = crate::live::scope::scope_tracked(w, id);
-        let cols = w.fh.columns.get();
+        let cols = w.hl.columns().get();
         let name_of = |key: &str| if key == "source" { "SOURCE".to_string() } else { cols.iter().find(|c| c.key == key).map_or_else(|| key.to_uppercase(), |c| c.name.clone()) };
         let mut list = view();
         for c in &scope.columns {
@@ -379,7 +379,7 @@ fn scope_panel(w: Ws) -> View {
     let open_cols = signal(Vec::<String>::new());
     let columns = dynamic(move || {
         let Some(id) = id_of() else { return view() };
-        let cols = w.fh.columns.get();
+        let cols = w.hl.columns().get();
         let scope = crate::live::scope::scope_tracked(w, id);
         // The nsh-base `Accordion` (several open at once) holds which columns are open; `open_cols` stays the app's state.
         let mut list = accordion().mt_1p5().multiple(true).value(accordion_value(open_cols)).on_change(move |next: &Vec<SharedString>| open_cols.set(accordion_keys(next)));

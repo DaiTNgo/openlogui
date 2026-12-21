@@ -129,7 +129,7 @@ pub fn App() -> impl IntoElement {
     // Search, the Filter and the Highlight Rules of the window's View; an
     // Agent Tab's View starts its own (`ws::View::new`).
     search::install(w, view::actions::user_view(w).into());
-    w.fh.start(w);
+    w.hl.start(w);
     highlight::of_view::install_window_rules(w);
     spaces::highlights::save_when_changed(w);
     view::agent_groups::watch_tabs(w);
