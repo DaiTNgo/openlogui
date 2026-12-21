@@ -39,6 +39,7 @@ use serde_json::{Value, json};
 use store::CmdText;
 
 mod actions;
+pub mod agent;
 mod cmds;
 mod state;
 

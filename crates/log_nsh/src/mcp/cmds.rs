@@ -111,6 +111,7 @@ fn log_terminal_refusal(w: Ws, id: &str) -> Result<(), String> {
 /// asks before running, which only the user answers.
 fn runnable(w: Ws, view: ViewId, c: &Command) -> Result<(), String> {
     log_terminal_refusal(w, &c.id)?;
+    user_only(&c.id, &Value::Null)?;
     if crate::terminal::is_terminal_command(&c.id) {
         return term::runnable(w, view, term::name_of(&c.id).unwrap_or_default());
     }
@@ -222,6 +223,7 @@ fn wait_for(w: Ws, id: &str, view: ViewId, device: Option<&str>) -> Wait {
 /// Command that changes a setting or edits a Device is refused for them
 /// before it runs, whatever it checks itself.
 fn user_only(id: &str, args: &Value) -> Result<(), String> {
+    gate::command_steps_refusal(id)?;
     if id.starts_with("settings.") || id.starts_with("setting.") {
         for k in ["key", "setting"] {
             if let Some(key) = args.get(k).and_then(Value::as_str) {

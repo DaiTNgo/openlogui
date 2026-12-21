@@ -18,10 +18,10 @@ use log_core::filter::FilterPass;
 use log_core::scope::Scope;
 use serde_json::{Value, json};
 
-pub const GET_STATE_DESC: &str = "What the log_nsh window has open: every Log Space (id, name, static or live, `row_order` (`received`, `time`, `file` or `auto`: whether the rows `read_rows` gives are in the order lines came, by time, file after file, or by time with rotated files in sequence), its files with paths, whether a tab has read it, `made_by` when an agent made it), the user's tabs in order and the one shown (or the page shown, such as Settings), the Agent Groups with their Agent Tabs (yours marked `mine` when you send `group`), each tab with `watch` (on Watch: it reads new lines while not shown; at most 3 tabs), the docks and panels, the status bar's note, the Devices (name, connection type, connected or not, `agents` whether agents may use it, and the open `tabs` of a connected Browser) and the three permission switches. A Log Space with a Scope also has `scope` there (same shape as in `view`). `view`: the View of `target` (one of your Agent Tab ids, or \"user\" for the tab the user is looking at, the default): rows (the kept rows: lines its Scope dropped are not rows), rows passing its Filter, `scope` of its Log Space (`applied`: it drops lines; `off`: Show all lines is on; `columns` with each column's `show`, `show_containing`, `hide`, `hide_containing`; `dropped`: lines its files dropped; `held_outside`: lines a live Log Space still holds that the Scope does not keep), Search with Regex and Matches, Filter (each column's Show and Hide values) and Time Range, columns shown and hidden, the selected row, Focus Tabs with Focus Find and Find Filter, Follow and Pause (live); none while the user looks at a page. `include` adds: \"bookmarks\" (Bookmarks lists with their rows and who made each), \"highlight_rules\" (the Highlight Rules of `target` in force, with the Highlight Template it follows and whether it was edited away from it), \"settings\" (every setting and its value), \"log_formats\" (each Log Format and Auto-detect with the names and ★ of its Highlight Templates, read only). Changes nothing.";
+pub const GET_STATE_DESC: &str = "What the log_nsh window has open: every Log Space (id, name, static or live, `row_order` (`received`, `time`, `file` or `auto`: whether the rows `read_rows` gives are in the order lines came, by time, file after file, or by time with rotated files in sequence), its files with paths, whether a tab has read it, `made_by` when an agent made it), the user's tabs in order and the one shown (or the page shown, such as Settings), the Agent Groups with their Agent Tabs (yours marked `mine` when you send `group`), each tab with `watch` (on Watch: it reads new lines while not shown; at most 3 tabs), the docks and panels, the status bar's note, the Devices (name, connection type, connected or not, `agents` whether agents may use it, and the open `tabs` of a connected Browser) and the three permission switches. A Log Space with a Scope also has `scope` there (same shape as in `view`). `view`: the View of `target` (one of your Agent Tab ids, or \"user\" for the tab the user is looking at, the default): rows (the kept rows: lines its Scope dropped are not rows), rows passing its Filter, `scope` of its Log Space (`applied`: it drops lines; `off`: Show all lines is on; `columns` with each column's `show`, `show_containing`, `hide`, `hide_containing`; `dropped`: lines its files dropped; `held_outside`: lines a live Log Space still holds that the Scope does not keep), Search with Regex and Matches, Filter (each column's Show and Hide values) and Time Range, columns shown and hidden, the selected row, Focus Tabs with Focus Find and Find Filter, Follow and Pause (live); none while the user looks at a page. `include` adds: \"bookmarks\" (Bookmarks lists with their rows and who made each), \"highlight_rules\" (the Highlight Rules of `target` in force, with the Highlight Template it follows and whether it was edited away from it), \"settings\" (every setting and its value), \"log_formats\" (each Log Format and Auto-detect with the names and ★ of its Highlight Templates, read only), \"terminal_commands\" (every Command Set with whether it is used here and the Devices it runs on, and each Terminal Command's steps, `ask`, Connection Types, pin and what its last run from the Commands tab printed; agents organize them with the commands.* Commands of list_commands but never write a step: `commands.new` and `commands.import` are refused). Changes nothing.";
 
 /// What `include` may name.
-pub const INCLUDES: &[&str] = &["bookmarks", "highlight_rules", "settings", "log_formats"];
+pub const INCLUDES: &[&str] = &["bookmarks", "highlight_rules", "settings", "log_formats", "terminal_commands"];
 
 /// Arguments of `get_state`.
 #[derive(Default, serde::Deserialize, rmcp::schemars::JsonSchema)]
@@ -33,7 +33,7 @@ pub struct GetState {
     /// Your group's code (from open_group): your group is marked `mine`.
     #[serde(default)]
     pub group: Option<String>,
-    /// Big parts to add: "bookmarks", "highlight_rules", "settings", "log_formats".
+    /// Big parts to add: "bookmarks", "highlight_rules", "settings", "log_formats", "terminal_commands".
     #[serde(default)]
     pub include: Option<Vec<String>>,
 }
@@ -247,6 +247,7 @@ fn state_of(w: Ws, a: GetState, include: &[String]) -> Result<Value, String> {
             "highlight_rules" => out["highlight_rules"] = highlight_rules(w, on.view, on.user),
             "settings" => out["settings"] = settings(w),
             "log_formats" => out["log_formats"] = log_formats(),
+            "terminal_commands" => out["terminal_commands"] = crate::commands::agent::state(w),
             _ => {}
         }
     }

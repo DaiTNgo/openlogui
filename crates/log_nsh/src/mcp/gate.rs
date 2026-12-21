@@ -120,6 +120,16 @@ pub fn pref_change_allowed(key: &str) -> Result<(), String> {
     if blocked_pref(key) { Err(format!("\"{key}\": {USER_ONLY}")) } else { Ok(()) }
 }
 
+/// The Commands that write a Terminal Command's steps (ADR-0025, "No shell text of the
+/// agent's own"): a new Command, and an import of a `.toml` (it holds steps). Agents
+/// read and organize Terminal Commands, they never create or edit one.
+pub const STEP_COMMANDS: &[&str] = &["commands.new", "commands.import"];
+
+/// A Command asked over MCP: refused when it would write a Terminal Command's steps.
+pub fn command_steps_refusal(id: &str) -> Result<(), String> {
+    if STEP_COMMANDS.contains(&id) { Err(format!("\"{id}\" writes a Terminal Command's steps: {USER_ONLY}")) } else { Ok(()) }
+}
+
 /// A Device edit asked over MCP (`old` as saved, `new` as asked): refused
 /// when it would change the "Agents may use this Device" box, or make a new
 /// Device (`old` None) with it ticked.
@@ -210,6 +220,18 @@ mod tests {
         assert!(err.contains("\"prod-2\"") && err.contains("not allowed for agents"), "{err}");
         let err = check(&prefs(true, true), Level::Devices, Some("nope"), &list).unwrap_err();
         assert!(err.contains("no Device") && err.contains("nope"), "{err}");
+    }
+
+    #[test]
+    fn agents_never_write_the_steps_of_a_terminal_command() {
+        for id in ["commands.new", "commands.import"] {
+            let err = command_steps_refusal(id).unwrap_err();
+            assert!(err.contains(id) && err.contains("only the user"), "{err}");
+        }
+        // Organizing them is open: pin, move, copy, delete, Use here, a new Set.
+        for id in ["commands.pin", "commands.move", "commands.copy", "commands.delete", "commands.use_here", "commands.add_set"] {
+            assert_eq!(command_steps_refusal(id), Ok(()), "{id}");
+        }
     }
 
     #[test]
