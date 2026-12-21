@@ -239,6 +239,9 @@ fn user_only(id: &str, args: &Value) -> Result<(), String> {
     Ok(())
 }
 
+/// Commands that show something in the user's tab: only with `target` "user".
+const USER_TAB_ONLY: &[&str] = &["workspace.show", "workspace.switch_tab"];
+
 /// After a call changed an Agent Tab: it shows while its group follows.
 fn touched(w: Ws, on: &On) {
     if let (false, Some(g)) = (on.user, on.group) {
@@ -254,6 +257,9 @@ fn start_run(w: Ws, a: RunCommand) -> Result<Started, String> {
     gate(w, Level::Control, None)?;
     user_only(&id, &args)?;
     let on = resolve(w, a.target.as_deref(), a.group.as_deref(), true)?;
+    if USER_TAB_ONLY.contains(&id.as_str()) && !on.user {
+        return Err(format!("\"{id}\" acts on the user's tab: target \"user\""));
+    }
     let Some(c) = w.palette.commands().with_untracked(|v| v.iter().find(|c| *c.id == *id).cloned()) else {
         return Err(format!("there is no command with id \"{id}\" (list_commands gives the ids)"));
     };
