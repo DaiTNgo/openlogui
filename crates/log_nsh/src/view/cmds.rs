@@ -910,6 +910,9 @@ pub const OPEN_TAB: &[Arg] = &[
 /// What Focus Tab: Close takes.
 pub const CLOSE_TAB: &[Arg] = &[Arg::optional("tab", ArgKind::Int, "The tab by its number (Focus Tab N); left out: the open one.")];
 
+/// What Focus Tab: Duplicate takes.
+pub const DUPLICATE_TAB: &[Arg] = &[Arg::optional("tab", ArgKind::Int, "The tab to copy, by its number (Focus Tab N); left out: the open one. The copy has its Focus Find, Regex and Find Filter.")];
+
 /// What Focus Tab: Switch takes.
 pub const SWITCH_TAB: &[Arg] = &[Arg::required("tab", ArgKind::Int, "The tab to open, by its number (Focus Tab N).")];
 
@@ -972,6 +975,35 @@ pub fn close_focus_tab(cx: &Ctx) -> Result<Value, String> {
     }
     let mut out = tabs_json(cx);
     out["closed"] = json!(number);
+    Ok(out)
+}
+
+/// Focus Tab: Duplicate: a new Focus Tab with the Find, Regex and Find
+/// Filter of tab `tab` (the open one when left out); the copy opens.
+pub fn duplicate_focus_tab(cx: &Ctx) -> Result<Value, String> {
+    let (tabs, at) = focus_tabs(cx)?;
+    let i = match int(cx, "tab") {
+        Some(n) => tab_place(cx, n)?,
+        None => at,
+    };
+    let mut src = tabs.get(i).cloned().ok_or("there is no Focus Tab to copy")?;
+    // On the View shown the open tab's Find is the pane's: the copy takes it as typed.
+    if cx.on_screen() {
+        if let Some(t) = crate::focus::tabs::kept_tabs(cx.w).0.get(i) {
+            src = t.clone();
+        }
+    }
+    let make = move |number| FTab { number, ..src };
+    let number = if cx.on_screen() {
+        let w = cx.w;
+        let number = w.fp.tabs.with_untracked(|v| crate::focus::tabs::next_number(&v.iter().map(|t| t.number).collect::<Vec<_>>()));
+        crate::focus::tabs::add_tab(w, make);
+        number
+    } else {
+        crate::focus::tabs::add_view_tab(cx.tab_view()?, make)
+    };
+    let mut out = tabs_json(cx);
+    out["tab"] = json!(number);
     Ok(out)
 }
 

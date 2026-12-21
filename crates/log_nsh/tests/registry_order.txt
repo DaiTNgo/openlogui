@@ -64,6 +64,7 @@ highlight.edit_rule|Highlight|Edit Rule||None|false|false|false|View|4
 highlight.remove_rule|Highlight|Remove Rule||None|false|false|false|View|1
 focus_tab.open|Focus Tab|Open||None|true|false|false|View|3
 focus_tab.close|Focus Tab|Close||None|true|false|false|View|1
+focus_tab.duplicate|Focus Tab|Duplicate||None|true|false|false|View|1
 focus_tab.switch|Focus Tab|Switch||None|true|false|false|View|1
 command_palette.toggle|Workspace|Command Palette||Some(CommandPalette)|false|false|true|Window|0
 appearance.system|Appearance|Follow System||None|false|false|true|View|0

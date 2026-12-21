@@ -250,7 +250,14 @@ fn state_of(w: Ws, a: GetState, include: &[String], slow: Slow) -> Result<Value,
         "docks": {
             "left": left,
             "right": { "open": w.side.get_untracked(), "panel": panel },
-            "bottom": { "open": w.focus_open.get_untracked(), "tab": bottom_tab },
+            "bottom": {
+                "open": w.focus_open.get_untracked(),
+                "tab": bottom_tab,
+                // The columns, their groups, windows of their own and absent groups.
+                "layout": crate::bottom::layout_json(w),
+                // Search's Matches painted in the Bottom View (the setting Search Highlight).
+                "search_highlight": crate::focus::tabs::search_highlight(w),
+            },
             "palette_open": w.palette.open().get_untracked(),
             "picker_open": w.pk.open().get_untracked(),
         },

@@ -64,10 +64,12 @@ use nsh_core::element::desktop::MenuItem;
 use nsh_core::prelude::*;
 
 mod actions;
+mod agent;
 mod cmds;
 mod state;
 
 pub use actions::*;
+pub use agent::layout_json;
 pub use cmds::*;
 pub use state::*;
 
@@ -107,6 +109,9 @@ pub fn install(w: Ws) {
     // The Bottom View is the window's: its Commands run where it shows.
     for (id, title, k, to) in COMMANDS {
         w.palette.add(Command { log_only: true, ..Command::window(id, "Bottom View", title, move |w| move_command(w, k, to)) });
+    }
+    for c in agent::commands() {
+        w.palette.add(c);
     }
     // ⌘I and ⌃` hide what they show (the same ids as the commands they replace).
     w.palette.add(Command { keymap: Some(log_core::keymap::Command::ToggleInspector), log_only: true, on: Some(|w| in_sight(w, FpTab::Inspector)), ..Command::window("inspector.toggle", "Inspector", "Show / Hide", |w| toggle_part(w, FpTab::Inspector)) });
