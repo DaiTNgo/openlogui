@@ -1,12 +1,13 @@
 //! The View an Agent Tab owns (TabView): its signals, mirrored into the window while it shows.
 
 use crate::spaces::{SharedSpace};
-use crate::view::{Cols, ViewCol};
+use log_core::view_cols::{Cols, ViewCol};
 use nsh_core::prelude::*;
 use crate::ws::*;
 use crate::kit::*;
 use crate::filter::compute::{ColInfo, Latest, Paints, Passing};
-use crate::focus::tabs::{FTab, Listed};
+use crate::focus::tabs::Listed;
+use log_core::focus_tab::FTab;
 use crate::search::{Bad, Matches};
 use crate::spaces::entry::ViewState;
 use crate::spaces::timeline::Space;

@@ -63,7 +63,7 @@ use std::sync::Arc;
 /// The most lines of a stack trace that follow their parent line.
 const MAX_TRACE: usize = 500;
 
-pub use log_core::focus_tab::FTab; // layout shim: ticket 13 (FTab moved to log_core)
+use log_core::focus_tab::FTab;
 
 /// The lines every Focus Tab lists before Find (Filter ∩ the Log Space's
 /// Search; not the tab's): rows of the shown view,

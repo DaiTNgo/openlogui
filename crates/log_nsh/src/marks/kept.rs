@@ -18,7 +18,7 @@ use log_core::files::config_file::unesc;
 #[cfg(test)]
 use log_core::files::config_file::esc;
 use crate::marks::Bookmark;
-pub use log_core::bookmarks::Saved; // layout shim: ticket 13 (Saved moved to log_core)
+use log_core::bookmarks::Saved;
 use crate::spaces::entry::{SourceSpec, SpaceEntry, SpaceKind};
 use crate::spaces::timeline::Space;
 use crate::ws::Ws;

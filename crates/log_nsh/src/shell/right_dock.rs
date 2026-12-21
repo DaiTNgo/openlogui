@@ -1,6 +1,6 @@
 //! The right dock: full height beside the center and the status bar, one panel at a time (Filter / Highlights / Columns).
 
-use crate::view::{Cols, ViewCol};
+use log_core::view_cols::{Cols, ViewCol};
 use nsh_base::{accordion, accordion_header, accordion_item, accordion_panel, accordion_trigger, theme};
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
@@ -183,7 +183,7 @@ fn detected_columns(w: Ws, fmt: Memo<Vec<String>>) -> impl IntoElement {
     let names = computed(move || {
         // Not a column of the Log Format: those are listed above. Ordered by how many lines have it.
         let fields = fmt.get();
-        let mut keys: Vec<(String, usize)> = fh.columns.with(|v| v.iter().filter(|c| crate::view::is_detected(&c.key) && !fields.contains(&c.key)).map(|c| (c.key.clone(), c.lines)).collect());
+        let mut keys: Vec<(String, usize)> = fh.columns.with(|v| v.iter().filter(|c| log_core::view_cols::is_detected(&c.key) && !fields.contains(&c.key)).map(|c| (c.key.clone(), c.lines)).collect());
         keys.sort_by(|a, b| b.1.cmp(&a.1));
         keys.into_iter().map(|(k, _)| k).collect::<Vec<String>>()
     });

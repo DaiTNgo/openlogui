@@ -22,7 +22,6 @@ mod tab_view;
 mod view_state;
 mod actions;
 
-pub use log_core::view_cols::*; // layout shim: ticket 13 (Cols moved to log_core)
 pub use tab_view::*;
 #[cfg(feature = "testing")]
 pub mod testing;

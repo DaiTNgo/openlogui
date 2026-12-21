@@ -5,7 +5,8 @@
 //! untracked on the UI thread; changes nothing. No Sign-in Prompt answer,
 //! password, token, key file or Server id is ever in it.
 
-use crate::view::{Cols, TabView};
+use crate::view::{TabView};
+use log_core::view_cols::{Cols};
 use crate::mcp::agent_groups::group_color;
 use crate::highlight::SpaceHighlightsExt as _;
 use log_core::hl_template::{AUTO_DETECT_KEY, FormatKey};

@@ -1,7 +1,7 @@
 //! The list of rows: which list it is (Main View or a Focus Tab), its memos and the virtual list.
 
 use crate::spaces::{Build};
-use crate::view::{ViewCol};
+use log_core::view_cols::{ViewCol};
 use crate::kit::colors;
 use crate::kit::*;
 use crate::ws::*;
