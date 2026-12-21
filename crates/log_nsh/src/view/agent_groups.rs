@@ -163,6 +163,21 @@ fn put_entry_highlights(w: Ws, space: u64, h: SpaceHighlights) {
     schedule_save(w);
 }
 
+/// Keeps the window's list of rules the one in force for the tab shown (its
+/// Log Space's, or an Agent Tab's own): worked out again when the tab, the
+/// Log Spaces, the Highlight Templates or the Theme change. Called once, by
+/// the root component.
+pub(crate) fn install_window_rules(w: Ws) {
+    effect(move || {
+        crate::kit::tokens::track();
+        let _ = w.groups.templates().get();
+        let _ = w.shown.get();
+        let _ = w.view_key_tracked();
+        w.spaces.with(|_| ());
+        untracked(|| sync_window_rules(w));
+    });
+}
+
 /// The window's list of rules (`w.fh.rules`, what the Highlights panel lists
 /// and the window's View paints with) is the one in force for the View that
 /// shows: the user's Log Space's, or the Agent Tab's own. Called when an

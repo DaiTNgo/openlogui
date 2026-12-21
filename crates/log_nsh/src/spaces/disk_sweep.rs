@@ -95,7 +95,7 @@ pub fn sweep_index_cache(spaces: &[SpaceEntry], index_cache: &Path, before: Syst
 #[cfg(test)]
 mod tests {
     use super::*;
-    use super::entry::{SpaceKind, SpacesFile, ViewState};
+    use crate::spaces::entry::{SpaceKind, SpacesFile, ViewState};
 
     fn entry(id: u64, sources: Vec<SourceSpec>) -> SpaceEntry {
         let mut e = SpaceEntry::new(id, format!("s{id}"), SpaceKind::Static, ViewState::default());

@@ -44,7 +44,7 @@ fn tracked_state(w: Ws) -> Option<(SpaceHighlights, FormatKey)> {
     let shown = w.shown.get();
     if shown.is_user() {
         let id = w.view_key_tracked()?.0;
-        return w.spaces.with(|v| v.iter().find(|e| e.id == id).map(|e| (e.highlights.clone(), key_of_entry(e))));
+        return w.spaces.with(|v| v.iter().find(|e| e.id == id).map(|e| (e.highlights.clone(), e.format_key())));
     }
     let v = w.view(shown)?;
     let h = v.highlights?.get();

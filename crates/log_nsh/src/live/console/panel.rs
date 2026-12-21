@@ -5,6 +5,7 @@ use crate::commands::engine::{needs_value, spec_on};
 use crate::commands::model::{Source, TermCmd, set_name};
 use log_core::device::Device;
 use crate::kit::*;
+use crate::kit::tokens::Palette;
 use crate::commands::all;
 use crate::terminal::{Kind, ansi_text, prompt_name};
 use nsh_base::theme;

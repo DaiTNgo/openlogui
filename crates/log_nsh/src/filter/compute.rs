@@ -444,13 +444,13 @@ impl FilterHl {
     /// Show only, no Time Range, not paused. The columns stay in the panel,
     /// folded. ⌘Z puts the Filter back as it was.
     pub fn clear_all(self, w: Ws) {
-        clear_filter(w, w.shown_view());
+        clear_filter(w, w.shown_view().into());
     }
 
     /// The × of the Time Range: empties From and To (typed, or set from the
     /// histogram), with an Undo.
     pub fn clear_time(self, w: Ws) {
-        clear_time_range(w, w.shown_view());
+        clear_time_range(w, w.shown_view().into());
     }
 
     /// How many conditions are on: columns with one, and the Time Range.
