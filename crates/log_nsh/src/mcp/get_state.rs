@@ -15,7 +15,7 @@ use log_core::hl_template_store as templates;
 use crate::mcp::target::{Who, enter, resolve, tab_id};
 use log_core::prefs::{self, Kind as PrefKind, MCP_CONTROL, MCP_DEVICES, MCP_SERVER};
 use crate::spaces::entry::SpaceKind;
-use crate::ws::{GroupId, LeftPanel, Page, Panel, ViewId, Ws};
+use crate::ws::{GroupId, LeftPanel, Page, Panel, TabView, ViewId, Ws};
 use log_core::filter::FilterPass;
 use log_core::scope::Scope;
 use serde_json::{Value, json};
@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 pub const GET_STATE_DESC: &str = "What the log_nsh window has open: every Log Space (id, name, static or live, `row_order` (`received`, `time`, `file` or `auto`: whether the rows `read_rows` gives are in the order lines came, by time, file after file, or by time with rotated files in sequence), its files with paths, whether a tab has read it, `made_by` when an agent made it), the user's tabs in order and the one shown (or the page shown, such as Settings), the Agent Groups with their Agent Tabs (yours marked `mine` when you send `group`), each tab with `watch` (on Watch: it reads new lines while not shown; at most 3 tabs), the docks and panels, the status bar's note, the Devices (name, connection type, connected or not, `agents` whether agents may use it, and the open `tabs` of a connected Browser) and the three permission switches. A Log Space with a Scope also has `scope` there (same shape as in `view`). `view`: the View of `target` (one of your Agent Tab ids, or \"user\" for the tab the user is looking at, the default): rows (the kept rows: lines its Scope dropped are not rows), rows passing its Filter, `scope` of its Log Space (`applied`: it drops lines; `off`: Show all lines is on; `columns` with each column's `show`, `show_containing`, `hide`, `hide_containing`; `dropped`: lines its files dropped; `held_outside`: lines a live Log Space still holds that the Scope does not keep), Search with Regex and Matches, Filter (each column's Show and Hide values) and Time Range, columns shown and hidden, the selected row, Focus Tabs with Focus Find and Find Filter, Follow and Pause (live); none while the user looks at a page. `include` adds: \"bookmarks\" (Bookmarks lists with their rows and who made each), \"highlight_rules\" (the Highlight Rules of `target` in force, with the Highlight Template it follows and whether it was edited away from it), \"settings\" (every setting and its value), \"log_formats\" (each Log Format and Auto-detect with the names and ★ of its Highlight Templates, read only), \"themes\" (the names `theme.select` takes, their appearances, the one in use), \"fonts\" (the font families of this computer, the Data Font in use), \"keymap\" (every Keymap command with its Shortcuts, its Command Palette Command if it has one, and Shortcuts two commands hold), \"storage\" (Index Cache, Archive Cache, Remote Copies: folder, bytes, files), \"performance\" (the Performance Monitor's mode and latest numbers), \"terminal_commands\" (every Command Set with whether it is used here and the Devices it runs on, and each Terminal Command's steps, `ask`, Connection Types, pin and what its last run from the Commands tab printed; agents organize them with the commands.* Commands of list_commands but never write a step: `commands.new` and `commands.import` are refused). `mcp`: the MCP Server's `state` (off, running or failed) and port, never the token. Changes nothing.";
 
 /// What `include` may name.
-pub const INCLUDES: &[&str] = &["bookmarks", "kept_bookmarks", "highlight_rules", "settings", "log_formats", "themes", "fonts", "keymap", "storage", "performance", "terminal_commands"];
+pub const INCLUDES: &[&str] = &["bookmarks", "kept_bookmarks", "highlight_rules", "settings", "log_formats", "themes", "fonts", "keymap", "storage", "performance", "terminal_commands", "inspector", "history", "search_hits"];
 
 /// What `get_state` reads off the UI thread first (a blocking read), for `state_of`.
 #[derive(Default)]
@@ -45,6 +45,12 @@ pub struct GetState {
     /// Big parts to add: "bookmarks", "highlight_rules", "settings", "log_formats", "terminal_commands".
     #[serde(default)]
     pub include: Option<Vec<String>>,
+    /// With `include: ["inspector"]`: the row whose block to give (default: the View's selected row).
+    #[serde(default)]
+    pub row: Option<usize>,
+    /// With `include: ["search_hits"]`: the first Match to give (0-based, default 0); up to 200 rows of it.
+    #[serde(default)]
+    pub from_hit: Option<usize>,
 }
 
 pub async fn get_state(ui: &crate::mcp::bridge::WsHandle, a: GetState, who: &Who) -> Result<Value, String> {
@@ -263,8 +269,22 @@ fn state_of(w: Ws, a: GetState, include: &[String], slow: Slow) -> Result<Value,
         })),
     });
     out["view"] = out["space"].clone();
+    out["undo"] = crate::mcp::view_read::undo(w);
     for i in include {
         match i.as_str() {
+            "inspector" => {
+                out["inspector"] = match (on.user && page.is_some(), w.view(on.view)) {
+                    (false, Some(v)) => crate::mcp::view_read::inspector(w, &v, a.row)?,
+                    _ => Value::Null,
+                }
+            }
+            "history" => out["history"] = crate::mcp::view_read::history(w),
+            "search_hits" => {
+                out["search_hits"] = match (on.user && page.is_some(), w.view(on.view)) {
+                    (false, Some(v)) => crate::mcp::view_read::search_hits(&v, a.from_hit.unwrap_or(0)),
+                    _ => Value::Null,
+                }
+            }
             "bookmarks" => out["bookmarks"] = bookmarks(w),
             "kept_bookmarks" => out["kept_bookmarks"] = kept_bookmarks(w),
             "highlight_rules" => out["highlight_rules"] = highlight_rules(w, on.view, on.user),
@@ -294,6 +314,7 @@ fn view_of(w: Ws, v: &TabView) -> Option<Value> {
             "regex": v.regex.get_untracked(),
             "matches": compiled.then_some(matches),
             "searching": v.pending.get_untracked(),
+            "position": crate::mcp::view_read::search_position(v),
             "error": v.search_error.with_untracked(|e| e.as_ref().map(|e| e.message.clone())),
         })
     });
@@ -316,14 +337,7 @@ fn view_of(w: Ws, v: &TabView) -> Option<Value> {
     let time_range = (!from.trim().is_empty() || !to.trim().is_empty()).then(|| json!({ "from": from, "to": to }));
     let fields = sp.space.reading.fields.clone();
     let merged = sp.space.is_merged();
-    let cols: Cols = v.cols.get_untracked();
-    let det = v.det_cols.get_untracked();
-    let shown_cols: Vec<String> = cols.layout(&fields, merged, &det).iter().map(|c| c.name()).collect();
-    let hidden_cols: Vec<String> = Cols::listed(&fields, merged)
-        .into_iter()
-        .filter(|c| !cols.layout(&fields, merged, &det).contains(c))
-        .map(|c| c.name())
-        .collect();
+    let columns_json = crate::mcp::view_read::columns(v, &fields, merged);
     let active = v.focus_active.get_untracked();
     let focus: Vec<Value> = v
         .focus_tabs
@@ -347,7 +361,9 @@ fn view_of(w: Ws, v: &TabView) -> Option<Value> {
             "columns": columns,
             "time_range": time_range,
         },
-        "columns": { "shown": shown_cols, "hidden": hidden_cols },
+        "columns": columns_json,
+        "levels": crate::mcp::view_read::levels(v),
+        "selection": if v.id == ViewId::USER { crate::mcp::view_read::selection(w, v) } else { None },
         "selected_row": v.selected.get_untracked(),
         "focus_tabs": focus,
     });
@@ -358,6 +374,7 @@ fn view_of(w: Ws, v: &TabView) -> Option<Value> {
             out["follow"] = json!(w.live.at_end().get_untracked());
         }
         out["paused"] = json!(paused.unwrap_or(false));
+        out["live"] = crate::mcp::view_read::live(w, sp.id, v.id == ViewId::USER).unwrap_or(Value::Null);
     }
     Some(out)
 }
@@ -377,7 +394,7 @@ fn devices(w: Ws) -> Value {
                     crate::devices::Conn::Lost => "lost",
                 };
                 let transfers: Vec<Value> = r
-                    .map(|r| r.transfers.iter().filter(|t| !t.editing && (!t.finished || t.error.is_some())).map(|t| json!({ "what": t.what, "up": t.up, "done": t.done, "total": t.total, "finished": t.finished, "error": t.error })).collect())
+                    .map(|r| r.transfers.iter().filter(|t| !t.editing).map(crate::mcp::view_read::transfer).collect())
                     .unwrap_or_default();
                 let mut out = json!({
                     "name": d.name,
