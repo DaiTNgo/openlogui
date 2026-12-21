@@ -212,8 +212,8 @@ pub fn install(w: Ws) {
 
 /// "Focus Find: Show History": the Bottom View shows the Focus Tab first.
 fn show_find(w: Ws) {
-    if !crate::bottom::in_sight(w, crate::marks::FpTab::Focus) {
-        crate::bottom::open_on(w, crate::marks::FpTab::Focus);
+    if !crate::ws::bottom::in_sight(w, crate::ws::FpTab::Focus) {
+        crate::ws::bottom::open_on(w, crate::ws::FpTab::Focus);
         set_timeout(std::time::Duration::from_millis(50), move || show(w, Which::Find));
     } else {
         show(w, Which::Find);

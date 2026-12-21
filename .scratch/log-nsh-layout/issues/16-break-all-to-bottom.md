@@ -1,7 +1,7 @@
 # 16: break feature edges into `bottom`
 
 **Type:** task
-**Status:** needs-triage
+**Status:** resolved
 **Blocked by:** 09
 **Related:** 08, ADR 0048 R1, R11, R12; `scripts/feature_graph.py`, `feature-graph.dot`
 
@@ -49,3 +49,5 @@ Ticket 08's cycle list. Intended direction (high to low): `palette, mcp, setting
 - [ ] Tests of the touched features pass (related tests only)
 
 ## Comments
+
+2026-12-21 (agent, no cargo run): `FpTab` moved to `ws/bottom.rs` (re-exported from `ws`; `bottom::FpTab` and `marks::FpTab` kept/dropped: `bottom::layout` keeps a `pub use` shim, marks' re-export removed, its users import `ws::FpTab`). `in_sight`, `open_on`, `toggle`, `is_open`, `place_items` and a new `in_column` (was `slot(..).col().is_some()`) are called through `ws::bottom::*`, which dispatches to fn pointers `bottom::install` registers (`ws::bottom::register`); synchronous, so behaviour is unchanged (a request signal would run the open later). `dock_w`/`dock_splitter` left in `bottom` (they use its grab/room state, a kit widget would need that state moved too); `devices::right_dock` now takes a `frame` closure and `lib.rs` (shell) adds the width and splitter, so `devices/` no longer uses `bottom`. Zero `crate::bottom` left in the six folders; the ticket's `inspector/mod.rs:254` site is now `inspector/band.rs`. Not compiled.

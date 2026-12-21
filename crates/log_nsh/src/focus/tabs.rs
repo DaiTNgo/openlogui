@@ -37,7 +37,8 @@ use crate::ws::cmd::args::{Arg, ArgKind};
 use crate::ws::cmd::ctx::{Ctx, NO_LOG};
 use crate::view::grid::{FrameIds, Gutter, ListKind};
 use crate::kit::*;
-use crate::marks::{Bookmark, FpTab};
+use crate::marks::Bookmark;
+use crate::ws::FpTab;
 use crate::search::{Bad, Compiled, ScanStep, Scanner, position_text, wrap_step};
 // Find's steps are Search's (`search::next_scan_step`).
 #[cfg(test)]
@@ -264,7 +265,7 @@ pub fn install(w: Ws) {
             return;
         }
         let Some(n) = sel else { return };
-        if !untracked(|| crate::bottom::in_sight(w, FpTab::Focus)) {
+        if !untracked(|| crate::ws::bottom::in_sight(w, FpTab::Focus)) {
             return;
         }
         let at = untracked(|| fp.shown.with(|v| v.partition_point(|&r| r <= n).checked_sub(1)));
@@ -444,8 +445,8 @@ fn commands(w: Ws) {
     let v = |id: &'static str, group: &'static str, title: &'static str, keymap: Option<K>, run: fn(&Ctx) -> Result<Value, String>| Command { keymap, log_only: true, ..Command::view(id, group, title, run) };
     for cmd in [
         c("focus_pane.new_tab", "New Focus Tab", "mod+shift+f", None, None, new_tab),
-        c("focus_pane.toggle", "Show / Hide", "", Some(K::ToggleFocusPane), Some(|w| w.focus_open.get()), crate::bottom::toggle),
-        c("focus_pane.bookmarks", "Bookmarks", "mod+shift+b", None, None, |w| crate::bottom::open_on(w, FpTab::Bookmarks)),
+        c("focus_pane.toggle", "Show / Hide", "", Some(K::ToggleFocusPane), Some(|w| w.focus_open.get()), crate::ws::bottom::toggle),
+        c("focus_pane.bookmarks", "Bookmarks", "mod+shift+b", None, None, |w| crate::ws::bottom::open_on(w, FpTab::Bookmarks)),
         Command { on: Some(|w| w.fp.find_filter.get()), args: FIND_FILTER_ARGS, ..v("focus_pane.toggle_find_filter", "Bottom View", "Find Filter", Some(K::ToggleFindFilter), toggle_find_filter) },
         Command { asks: true, args: FIND_ARGS, ..v("focus_pane.find", "Focus Find", "Focus the Find Field", Some(K::FocusFind), set_find) },
         // ⌘F: the Find field while the keyboard is in the Bottom View, else Search.
@@ -553,11 +554,11 @@ pub fn focus_find(w: Ws) {
     let fp = w.fp;
     fp.keys_here.set(true);
     let f = fp.find_field;
-    if fp.find_focused.get_untracked() && crate::bottom::in_sight(w, FpTab::Focus) {
+    if fp.find_focused.get_untracked() && crate::ws::bottom::in_sight(w, FpTab::Focus) {
         return select_text(f, &fp.find.get_untracked());
     }
-    if !crate::bottom::in_sight(w, FpTab::Focus) {
-        crate::bottom::open_on(w, FpTab::Focus);
+    if !crate::ws::bottom::in_sight(w, FpTab::Focus) {
+        crate::ws::bottom::open_on(w, FpTab::Focus);
     }
     set_timeout(std::time::Duration::from_millis(30), move || {
         f.focus();
@@ -634,7 +635,7 @@ fn show_find(w: Ws, t: &FTab) {
 /// Keeps the open tab, then opens tab `i` and shows the Bottom View on it.
 pub fn open_tab(w: Ws, i: usize) {
     switch_tab(w, i);
-    crate::bottom::open_on(w, FpTab::Focus);
+    crate::ws::bottom::open_on(w, FpTab::Focus);
     w.focus_open.set(true);
 }
 
@@ -682,7 +683,7 @@ pub(crate) fn add_tab(w: Ws, make: impl FnOnce(u32) -> FTab) {
     let number = fp.tabs.with_untracked(|v| next_number(&v.iter().map(|t| t.number).collect::<Vec<_>>()));
     fp.tabs.update(|v| v.push(make(number)));
     let i = fp.tabs.with_untracked(|v| v.len() - 1);
-    if crate::bottom::slot(w, FpTab::Focus).col().is_some() {
+    if crate::ws::bottom::in_column(w, FpTab::Focus) {
         open_tab(w, i);
     } else {
         // In a window of its own, it shows there.
@@ -784,7 +785,7 @@ pub fn renumber_lone(tabs: &mut [FTab]) {
 pub(crate) fn tab_menu(w: Ws, i: usize, at: Point<Points>) {
     let one = w.fp.tabs.with_untracked(|v| v.len() <= 1);
     let open = move || {
-        if w.fp.active.get_untracked() != i || !w.focus_open.get_untracked() || !untracked(|| crate::bottom::is_open(w, FpTab::Focus)) {
+        if w.fp.active.get_untracked() != i || !w.focus_open.get_untracked() || !untracked(|| crate::ws::bottom::is_open(w, FpTab::Focus)) {
             open_tab(w, i);
         }
     };
@@ -806,7 +807,7 @@ pub(crate) fn tab_menu(w: Ws, i: usize, at: Point<Points>) {
     ];
     // Split, Move to, Open in new window: the Focus group goes there, this tab open.
     let mut items = items;
-    items.extend(crate::bottom::place_items(w, FpTab::Focus, move || {
+    items.extend(crate::ws::bottom::place_items(w, FpTab::Focus, move || {
         if w.fp.active.get_untracked() != i {
             open_tab(w, i);
         }

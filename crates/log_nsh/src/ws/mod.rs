@@ -1,5 +1,5 @@
 //! Ws — the window's state: the `Ws` handle, shared ids, Undo, Toast.
-//! Belongs here: the `Ws` handle composing every feature's state; the preference keys and `Prefs` store (`prefs`: `Ws::set_pref`, `Ws::open_settings`); the permission gate and MCP status (`agent/`); ids and enums shared by several features (`ViewId`, `GroupId`, `TabView`, `Page`, `Panel`, `LeftPanel`, `SettingsJump`); the Command contract (`cmd.rs`: `Command`, `Here`, `args`, `ctx`); the Undo stack; the Toast. This is R13's closed list (ADR 0048).
+//! Belongs here: the `Ws` handle composing every feature's state; the preference keys and `Prefs` store (`prefs`: `Ws::set_pref`, `Ws::open_settings`); the permission gate and MCP status (`agent/`); ids and enums shared by several features (`ViewId`, `GroupId`, `TabView`, `Page`, `Panel`, `LeftPanel`, `SettingsJump`, `FpTab`); the Command contract (`cmd.rs`: `Command`, `Here`, `args`, `ctx`); the Undo stack; the Toast; the calls features make into the Bottom View (`bottom`, registered by `bottom::install`). This is R13's closed list (ADR 0048).
 //! Not here: logic of a feature → its feature folder; drawing → `shell/` or the feature; building blocks → `kit/`.
 //!
 //! The `Ws` handle is every signal of the window in one `Copy` handle. What
@@ -9,12 +9,14 @@
 //! panels shown), [`toast`] (the status bar's note) and [`undo`] (⌘Z).
 
 pub mod agent;
+pub mod bottom;
 pub mod cmd;
 mod ids;
 pub mod prefs;
 mod toast;
 mod undo;
 
+pub use bottom::FpTab;
 pub use ids::*;
 pub use toast::*;
 pub use undo::*;
