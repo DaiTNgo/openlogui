@@ -176,7 +176,7 @@ impl ListKind {
             ListKind::Bottom => {
                 w.fp.from_pane.set(true);
                 w.fp.keys_here.set(true);
-                crate::view::actions::show_line(w, n);
+                crate::marks::selection::show_line(w, n);
             }
         }
     }

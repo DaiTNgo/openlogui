@@ -356,7 +356,7 @@ pub fn open_line(w: Ws, id: u64) {
                 waited += LIVE_POLL;
             }
             if crate::spaces::show::view_key(w) == Some((space, None)) {
-                crate::view::actions::show_line(w, space_row);
+                crate::marks::selection::show_line(w, space_row);
             }
         });
     });

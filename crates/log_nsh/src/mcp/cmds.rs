@@ -614,7 +614,7 @@ mod tests {
         assert_eq!(out["on"], was, "{out}");
 
         // Next Error moves the selected row: 0 -> 3 -> 6; the call answers once it moved.
-        read(&mut app, |w| crate::view::actions::show_line(w, 0));
+        read(&mut app, |w| crate::marks::selection::show_line(w, 0));
         let out = run(&mut app, "navigate.next_error").unwrap();
         assert!(out.get("on").is_none(), "{out}");
         assert_eq!(out["view"]["selected_row"], 3, "{out}");

@@ -194,7 +194,7 @@ fn card_line(w: Ws, c: Card, row: usize, dim: bool, can_x: bool) -> View {
         .cursor_pointer()
         .hover_soft()
         .test_id(&format!("bm-{k}-line-{num}"))
-        .on_press(move || crate::view::actions::show_line(w, row))
+        .on_press(move || crate::marks::selection::show_line(w, row))
         .child(mono(grouped(num)).w(px(LINE_NO_W)).pr_2p5().text_right().text_xs().text_color(theme().ghost()))
         .child(view().flex_1().min_w(px(0.0)).overflow_hidden().child(crate::marks::painted(&line, crate::kit::data_font::size(), &paint).truncate()))
         .child(when(move || can_x, move || {

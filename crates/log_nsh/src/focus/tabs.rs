@@ -990,7 +990,7 @@ fn go(w: Ws, n: usize) {
         fp.list.scroll_to_index(at as u32, percentage(0.3), px(0.0), false);
     }
     fp.from_pane.set(true);
-    crate::view::actions::show_line(w, n);
+    crate::marks::selection::show_line(w, n);
 }
 
 #[cfg(test)]

@@ -90,11 +90,11 @@ impl Ctx {
     }
 
     /// Selects line `n` of its View: on screen, the window's list scrolls to
-    /// it as well (`crate::view::actions::show_line`); else only the View's `selected` is set
+    /// it as well (`crate::marks::selection::show_line`); else only the View's `selected` is set
     /// (the list goes there when the tab shows, `crate::view::actions::show_view`).
     pub fn show_line(&self, n: usize) {
         if self.on_screen() {
-            crate::view::actions::show_line(self.w, n);
+            crate::marks::selection::show_line(self.w, n);
         } else if let Ok(v) = self.tab_view() {
             v.selected.set(Some(n));
         }

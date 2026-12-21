@@ -17,6 +17,13 @@ pub(super) fn merge_rows(into: &mut Vec<usize>, more: &[usize]) {
 }
 
 
+/// Selects row `n` and scrolls the Main View's list to it (Go to line, a Bookmark card, a Compare line).
+pub fn show_line(w: Ws, n: usize) {
+    let Ws { selected, list, .. } = w;
+    selected.set(Some(n));
+    list.scroll_to_index(n as u32, percentage(0.3), px(0.0), false);
+}
+
 pub fn neighbour(w: Ws, row: usize, after: bool) -> Option<usize> {
     let sp = w.file.get()?;
     let (f, _) = sp.space.place(row)?;

@@ -37,12 +37,6 @@ pub fn gt_target(w: Ws) -> Option<u64> {
     }
 }
 
-pub fn show_line(w: Ws, n: usize) {
-    let Ws { selected, list, .. } = w;
-    selected.set(Some(n));
-    list.scroll_to_index(n as u32, percentage(0.3), px(0.0), false);
-}
-
 /// "Hide column" of a Column Header: switches column `key` off in both
 /// views (`source`, `level`, `module`, or a Detected Field's key, which
 /// is then no longer read), with an Undo. TIMESTAMP and MESSAGE always show.

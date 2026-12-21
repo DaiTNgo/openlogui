@@ -638,7 +638,7 @@ fn move_choice(tab: Tab, shown: Memo<Rc<Vec<usize>>>, by: isize) {
 fn choose(w: Ws, tab: Tab, id: PatternId) {
     tab.chosen.set(Some(id));
     if let Some(row) = item_of(tab, id).and_then(|i| i.counted.first) {
-        crate::view::actions::show_line(w, row);
+        crate::marks::selection::show_line(w, row);
     }
     tab.list_ref.focus();
 }
@@ -661,14 +661,14 @@ fn step(w: Ws, tab: Tab, forward: bool) {
     if s.wrapped {
         w.say(if forward { "Back at the first line of this pattern".to_string() } else { "Back at the last line of this pattern".to_string() });
     }
-    crate::view::actions::show_line(w, s.row);
+    crate::marks::selection::show_line(w, s.row);
 }
 
 fn go_to_end(w: Ws, tab: Tab, id: PatternId, last: bool) {
     let Some(walk) = walk_of(tab, id) else { return };
     if let Some(s) = if last { walk.last() } else { walk.first() } {
         tab.chosen.set(Some(id));
-        crate::view::actions::show_line(w, s.row);
+        crate::marks::selection::show_line(w, s.row);
     }
 }
 
