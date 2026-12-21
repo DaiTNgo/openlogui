@@ -16,10 +16,11 @@ mod page;
 mod telemetry;
 mod form;
 
-pub use page::*;
-pub use telemetry::*;
+pub(crate) use page::format_page;
+pub(crate) use telemetry::{LineKind, TelPreview, TelState, plugin_lines, preview_otlp, setting_value, telemetry_title, typed_value};
+use telemetry::{preview_tel, tel_label, telemetry_section};
 
 
 pub use form::{FormatState, Origin, open, new_format, ask_before_close, users, Apply};
 pub(crate) use form::open_from;
-use form::*;
+use form::{ASIDE_W, BLOCK_GAP, CTRL_H, FIELD_COL_W, LINE_NO_W, MAIN_MAX_W, MAIN_PB, MAIN_PX, NAME_W, READ_ON_W, SAVE_MIN_W, STATE_W, SWATCH, TOP_H, close_now, count_files, draft, edit, file_uses, origin_of, revert};
