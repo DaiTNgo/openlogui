@@ -1,0 +1,79 @@
+//! Small text: notes and hints, the line under a field, the text of an empty place.
+
+use nsh_base::theme;
+use nsh_core::prelude::*;
+use nsh_icon_lucide::Lucide;
+use crate::kit::tokens::AppTheme;
+use crate::kit::icon;
+use crate::kit::sans;
+use crate::kit::size;
+use crate::kit::ui;
+
+/// What a note says by its color.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NoteTone {
+    /// The one hint color (`hint`).
+    Hint,
+    Muted,
+    Warn,
+    Error,
+    Ok,
+}
+
+impl NoteTone {
+    pub(crate) fn color(self) -> AdaptiveColor {
+        match self {
+            NoteTone::Hint => theme().hint(),
+            NoteTone::Muted => theme().muted_foreground,
+            NoteTone::Warn => theme().warn_text(),
+            NoteTone::Error => theme().destructive,
+            NoteTone::Ok => theme().ok_text(),
+        }
+    }
+}
+
+/// A line of small text that wraps.
+pub(crate) fn note(t: impl IntoReactive<SharedString>, tone: NoteTone) -> Text {
+    text(t).font_family(sans()).text_xs().text_color(tone.color())
+}
+
+/// [`note`] on one line, cut with an ellipsis.
+pub(crate) fn note_line(t: impl IntoReactive<SharedString>, tone: NoteTone) -> Text {
+    ui(t).truncate().text_color(tone.color())
+}
+
+/// What a slot says while nothing is wrong: the words, their color and a test id.
+pub(crate) type Hint = Option<(String, AdaptiveColor, Option<&'static str>)>;
+
+/// The line under a field or a row: what is wrong (`error`), else `hint`. It keeps its height, so
+/// neither moves what follows; the error line's test id is `<id>-error`.
+pub(crate) fn message_slot(id: &str, error: impl Fn() -> Option<String> + 'static, hint: impl Fn() -> Hint + 'static) -> View {
+    let id = format!("{id}-error");
+    view().min_h(px(size::NOTE_LINE_H)).min_w(px(0.0)).child(dynamic(move || match error() {
+        Some(t) => view()
+            .flex_row()
+            .items_center()
+            .gap_1()
+            .min_w(px(0.0))
+            .test_id(&id)
+            .child(icon(Lucide::CircleAlert, size::ICON_SM).text_color(theme().destructive))
+            .child(view().flex_1().min_w(px(0.0)).child(text(t).font_family(sans()).text_xs().truncate().text_color(theme().destructive))),
+        None => match hint() {
+            Some((t, color, test_id)) => {
+                let line = text(t).font_family(sans()).text_xs().text_color(color);
+                view().child(match test_id {
+                    Some(id) => line.test_id(id),
+                    None => line,
+                })
+            }
+            None => view(),
+        },
+    }))
+}
+
+/// The text of a place with nothing in it, and what can be done, centered in what is left.
+/// `id` is the text's test id.
+pub(crate) fn empty_state(t: impl IntoReactive<SharedString>, tone: NoteTone, id: &str, buttons: Vec<View>) -> View {
+    let v = view().flex_1().items_center().justify_center().p_3().gap_2().child(note(t, tone).test_id(id));
+    if buttons.is_empty() { v } else { v.child(view().flex_row().gap_1p5().children(buttons)) }
+}

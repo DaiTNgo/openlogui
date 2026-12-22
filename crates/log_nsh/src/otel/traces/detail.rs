@@ -150,7 +150,7 @@ pub(super) fn detail(w: Ws, tab: Tab) -> View {
 
 pub(super) fn detail_line(w: Ws, _tab: Tab, i: usize, l: Line) -> View {
     match l {
-        Line::Head(t) => view().pt_2().px_2().child(section_cap(t)),
+        Line::Head(t) => view().pt_2().px_2().child(cap(t)),
         Line::Note(t) => view().px_2().child(ui(t).whitespace_normal().text_xs().text_color(theme().faint())),
         Line::Kv(k, v) => {
             let copy = v.clone();
@@ -183,7 +183,7 @@ pub(super) fn detail_line(w: Ws, _tab: Tab, i: usize, l: Line) -> View {
 pub(super) fn diagnostics_list(w: Ws, tab: Tab) -> View {
     let groups: Vec<DiagGroup> = tab.model.get_untracked().map(|m| m.snapshot().diagnostics.to_vec()).unwrap_or_default();
     let mut v = view().flex_1().min_h(px(0.0)).flex_col().p_2().gap_1().test_id("otel-diag-list");
-    v = v.child(view().flex_row().items_center().child(section_cap("Lines the reader took but could not read")).child(spacer()).child(text_btn("Back to the traces", "otel-diag-back", move || tab.diag_open.set(false))));
+    v = v.child(view().flex_row().items_center().child(cap("Lines the reader took but could not read")).child(spacer()).child(text_btn("Back to the traces", "otel-diag-back", move || tab.diag_open.set(false))));
     // The plugin of each file, named with its version (task 11.3).
     let plugins: Vec<Option<String>> = w.file.with_untracked(|f| f.as_ref().map(|f| (0..f.space.files.len()).map(|i| crate::otel::file_plugin(&f.space, i).map(|n| crate::formats::plugins_page::plugin_label(&n))).collect()).unwrap_or_default());
     for (i, g) in groups.into_iter().enumerate() {

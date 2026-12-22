@@ -94,6 +94,16 @@ pub(crate) mod size {
     pub const BOTTOM_TAB_H: f32 = 29.0;
     /// A bar's height (the view bar).
     pub const BAR_H: f32 = 44.0;
+    /// A line of `text_xs()` with its leading: the room a note keeps.
+    pub const NOTE_LINE_H: f32 = 17.0;
+    /// Dialog card widths: small, medium, large.
+    pub const DIALOG_SM: f32 = 380.0;
+    pub const DIALOG_MD: f32 = 420.0;
+    pub const DIALOG_LG: f32 = 520.0;
+    /// The padding of a dialog card.
+    pub const DIALOG_PAD: f32 = 18.0;
+    /// From the window's top to a dialog.
+    pub const DIALOG_TOP: f32 = 120.0;
 }
 
 /// Font facts the text builders (`text_xs()`, `text_sm()`) cannot say: widths

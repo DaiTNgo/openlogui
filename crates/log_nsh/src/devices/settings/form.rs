@@ -162,7 +162,7 @@ pub(in crate::devices) fn port_of(s: &str) -> u16 {
     s.parse().unwrap_or(0)
 }
 
-/// Kept: `text_sm` foreground with a form-index anchor, unlike `start::section` (faint caps + rule) or `kit::section_cap`.
+/// Kept: `text_sm` foreground with a form-index anchor, unlike `start::section` (faint caps + rule) or `kit::cap`.
 /// A section's heading. It has no grey line under it: a line is added only where it tells the user
 /// something they would otherwise get wrong ([`section_help`]).
 pub(super) fn section(title: &str) -> View {
