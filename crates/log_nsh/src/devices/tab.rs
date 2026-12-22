@@ -450,5 +450,5 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
         v
     });
     let panels = [LeftPanel::Spaces, LeftPanel::Devices, LeftPanel::Commands];
-    view().flex_none().child(status_frame("statusbar-device", left, panels, Some(view().child(state)), toast, Some(view().child(right))))
+    view().flex_none().child(status_frame("statusbar-device", left, panels, BarWidth::new(), Some(view().child(state)), toast, Some(view().child(right))))
 }

@@ -16,26 +16,28 @@ use crate::kit::tokens::AppTheme;
 pub fn status_bar(w: Ws) -> View {
     let only_docks = computed(move || w.page.with(|p| matches!(p, Some(Page::Settings | Page::LogFormat(_) | Page::Command(_) | Page::Compare(_)))));
     let start = computed(move || w.page.with(|p| p.is_none()) && w.tabs.with(|v| v.is_empty()));
+    // One for all the forms of this bar, so a change of tab starts at the width already measured.
+    let width = BarWidth::new();
     view().flex_none().child(dynamic(move || {
         if only_docks.get() {
             // What the app says shows here too (Copy connection config on Settings › Agents).
-            bar(w, None, None).into_element()
+            bar(w, width, None, None).into_element()
         } else if start.get() {
             // What the app says shows here too (a Log Space removed, with Undo; a file that could not open).
             let none = view().child(view().flex_row().items_center().gap_1p5().ml_1p5().child(dot(theme().ghost(), size::DOT)).child(ui("No Log Space").text_xs().text_color(theme().muted_foreground)));
-            bar(w, Some(none), None).into_element()
+            bar(w, width, Some(none), None).into_element()
         } else {
-            log_status_bar(w).into_element()
+            log_status_bar(w, width).into_element()
         }
     }))
 }
 
 /// The shared frame (`kit::status_frame`) with the app's left dock and what the app says.
-fn bar(w: Ws, left: Option<View>, right: Option<View>) -> nsh_base::ToolbarElement {
-    status_frame("statusbar", w.left, [LeftPanel::Spaces, LeftPanel::Devices, LeftPanel::Commands], left, toast_view(w), right)
+fn bar(w: Ws, width: BarWidth, left: Option<View>, right: Option<View>) -> nsh_base::ToolbarElement {
+    status_frame("statusbar", w.left, [LeftPanel::Spaces, LeftPanel::Devices, LeftPanel::Commands], width, left, toast_view(w), right)
 }
 
-fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
+fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {
         let Ws { file, selected, side, focus_open, .. } = w;
     let line_count = move || crate::view::actions::line_count(w);
     let sel = selection_delta(w);
@@ -130,7 +132,7 @@ fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
             dock_btn(Lucide::PanelRight, format!("Show the right dock: Filter, Highlights, Columns  {}", key_label("mod+alt+b")), "dock-right", false)
                 .on_press(move || side.set(true))
         }));
-    bar(w, Some(left), Some(right))
+    bar(w, width, Some(left), Some(right))
 }
 
 /// The Line Selection while it has two lines or more: how many, and the

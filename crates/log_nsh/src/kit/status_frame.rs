@@ -12,10 +12,14 @@ use nsh_icon_lucide::Lucide;
 /// `left` and `right` are plain views holding the region's items; the frame gives them their row and says
 /// which one shrinks: `left` is cut when the bar is narrow, `right` never is, and `note` shrinks by its own
 /// rule. A separator stands before `left` only.
+///
+/// `width` gets the bar's own measured width (ADR-0050), and the items of `left` and `right` read its tier.
+/// The bar's width comes from its parent, never from its items, so a tier cannot change the width it came from.
 pub(crate) fn status_frame<P: Copy + PartialEq + 'static>(
     id: &'static str,
     open: Signal<Option<P>>,
     panels: [P; 3],
+    width: BarWidth,
     left: Option<View>,
     note: impl IntoElement,
     right: Option<View>,
@@ -27,9 +31,15 @@ pub(crate) fn status_frame<P: Copy + PartialEq + 'static>(
     let mut bar = small_toolbar(true).gap_1().bg(theme().muted) // style-ok: the status bar alone stands on the muted ground, its buttons spaced
         .accessibility_label("Status Bar")
         .test_id(id)
+        .on_layout(move |b: &Bounds<Points>| width.set(b.size.width.0))
         .child(dock(spaces, Lucide::Layers, "Log Spaces", "dock-spaces"))
         .child(dock(devices, Lucide::Server, "Devices", "dock-devices"))
         .child(dock(commands, Lucide::ListVideo, "Commands", "dock-commands"));
+    // For a harness, which resizes the window and reads the tier here; not said in a release build.
+    #[cfg(debug_assertions)]
+    {
+        bar = bar.accessibility_value(move || Some(nsh_core::AccessibilityValue { text: Some(format!("{:?}", width.tier()).into()), ..Default::default() }));
+    }
     if let Some(left) = left {
         // Full height, so that only the sides are cut, not a focus ring above or below.
         bar = bar.child(vsep()).child(left.h_full().flex_row().items_center().gap_1().min_w(px(0.0)).flex_shrink(1.0).overflow_hidden());
