@@ -248,13 +248,13 @@ pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
         v = logcat_defaults(adb_server_part(adb_section(v, w, &n), w, &n), w, &n);
     }
 
-    // Device: Tags, Agents.
-    v = agents(tags(v, w, &n, &d), w, &n, &d, mode);
-
-    // Where it came from, and Remove: a Device not saved yet has neither.
+    // A Device not saved yet: the name dialog asks its Tags and Agents, and it has no Source or Remove.
     if mode == Mode::Create {
         return v;
     }
+    // Device: Tags, Agents.
+    v = agents(tags(v, w, &n, &d), w, &n, &d, mode);
+    // Where it came from, and Remove.
     if let Some(alias) = &d.imported {
         let nr = n.clone();
         v = v.child(section("Source")).child(
