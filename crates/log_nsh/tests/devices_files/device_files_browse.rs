@@ -284,10 +284,6 @@ fn device_files_browse() {
     until(&mut app, "Back: old/", |a| shows(a, "id:dev-file-x.log"));
     app.press_key("mod+]").unwrap();
     until(&mut app, "Forward: the folder above, old/ selected", |a| shows(a, "id:dev-file-old") && has(a, "1 selected · 0 files to read"));
-    app.press("id:dev-back").unwrap();
-    until(&mut app, "the Back button", |a| shows(a, "id:dev-file-x.log"));
-    app.press("id:dev-forward").unwrap();
-    until(&mut app, "the Forward button", |a| shows(a, "id:dev-file-old"));
     // Not taken with the press on x.log (same place) as a double click.
     settle(&mut app, 800);
     app.press("id:dev-file-old").unwrap();

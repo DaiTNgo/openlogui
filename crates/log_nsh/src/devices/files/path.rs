@@ -293,7 +293,6 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                 ),
             )
         }));
-    let (nb, nf) = (n.clone(), n.clone());
     view()
         .flex_none()
         .px_2()
@@ -305,21 +304,11 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                 .flex_row()
                 .items_center()
                 .gap_1()
-                .child(dynamic(move || {
-                    let (_, back, fwd) = nav.get();
-                    let (nb, nf) = (nb.clone(), nf.clone());
-                    let (kb, kf) = if apple_keys() { ("mod+[", "mod+]") } else { ("alt+left", "alt+right") };
-                    view()
-                        .flex_row()
-                        .gap_0p5()
-                        .child(tool(Lucide::ArrowLeft, format!("Back  {}", crate::kit::key_label(kb)), "dev-back", back, false, move || crate::devices::go_back(w, &nb)))
-                        .child(tool(Lucide::ArrowRight, format!("Forward  {}", crate::kit::key_label(kf)), "dev-forward", fwd, false, move || crate::devices::go_forward(w, &nf)))
-                }))
                 // Kept at `/`, disabled: the path field does not move (ticket 23, row 8).
                 .child(dynamic(move || {
                     let n = n3.clone();
                     let up = nav.get().0 != "/";
-                    tool(Lucide::ArrowUp, if up { "Up one folder".to_string() } else { "At the top folder".to_string() }, "dev-up", up, false, move || crate::devices::go_up(w, &n))
+                    tool(Lucide::CornerLeftUp, if up { "Up one folder".to_string() } else { "At the top folder".to_string() }, "dev-up", up, false, move || crate::devices::go_up(w, &n))
                 }))
                 .child(tool(Lucide::House, "Home folder".to_string(), "dev-home", true, false, move || crate::devices::go_home(w, &nh)))
                 .child(path_box)
