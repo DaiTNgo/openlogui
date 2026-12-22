@@ -97,12 +97,16 @@ pub(crate) fn run_commits(cancel: &AtomicBool, current: u64, seq: u64) -> bool {
 
 /// The passing rows of run `seq` replace the ones shown: not stopped, and the last started.
 pub(crate) fn pass_commits(cancel: &AtomicBool, pass_seq: u64, seq: u64) -> bool {
-    run_commits(cancel, pass_seq, seq)
+    let ok = run_commits(cancel, pass_seq, seq);
+    crate::diagnostics::probe::pass_commit(ok);
+    ok
 }
 
 /// The paints of run `seq` replace `now`: not stopped, and newer than those shown.
 pub(crate) fn paint_commits(cancel: &AtomicBool, now: Option<&Paints>, seq: u64) -> bool {
-    !cancel.load(Ordering::Relaxed) && now.is_none_or(|p| p.seq < seq)
+    let ok = !cancel.load(Ordering::Relaxed) && now.is_none_or(|p| p.seq < seq);
+    crate::diagnostics::probe::paint_commit(ok);
+    ok
 }
 
 impl Default for Latest {
