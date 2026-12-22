@@ -3,7 +3,6 @@
 
 use crate::kit::*;
 use crate::kit::overlay::tip_wrapped;
-use crate::settings::UNDER_NAME;
 use crate::ws::*;
 use nsh_core::prelude::*;
 
@@ -15,7 +14,7 @@ const SERVER_H: f32 = 36.0; // token-ok: a button and its room
 /// copies the config an agent needs (the token goes to the clipboard only,
 /// never on the page); why it could not start; or, when it is off, a hint.
 pub(crate) fn server_note(w: Ws) -> View {
-    view().h(px(SERVER_H)).justify_center().pl(px(UNDER_NAME)).test_id("mcp-server").child(dynamic(move || server_state(w)))
+    view().h(px(SERVER_H)).justify_center().test_id("mcp-server").child(dynamic(move || server_state(w)))
 }
 
 fn server_state(w: Ws) -> View {

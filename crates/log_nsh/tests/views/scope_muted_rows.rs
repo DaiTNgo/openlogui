@@ -103,6 +103,10 @@ fn a_scope_change_draws_the_rows_shown_again() {
     let dock = app.screen().layout("id:right-dock").unwrap().unwrap().bounds.origin.x.0;
     assert!(right("id:scope-chip-drop") <= dock, "Drop them now ends at {} under the dock at {dock}", right("id:scope-chip-drop"));
     assert!(right("id:live-sources") <= dock, "Sources ends at {} under the dock at {dock}", right("id:live-sources"));
+    // Its words are cut to it: they do not run over Go to time or "Drop them now".
+    let left = |id: &str| app.screen().layout(id).unwrap().unwrap().bounds.origin.x.0;
+    assert!(left("id:scope-chip-label") >= left("id:scope-chip") && right("id:scope-chip-label") <= left("id:scope-chip-drop"), "the chip's words run over what is beside it");
+    assert!(right("id:scope-chip-drop") <= left("id:live-pause"), "Drop them now runs over Pause");
     let c = log_nsh::diagnostics::probe::take();
     // Three of four lines are INFO: the rows shown are all drawn again, muted or not.
     assert!(c.main_rows.len() >= 15, "the rows shown are drawn again: built {:?}", c.main_rows);

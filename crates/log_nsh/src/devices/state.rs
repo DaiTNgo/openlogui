@@ -99,6 +99,13 @@ pub struct Transfer {
     pub install: bool,
     /// An Editing row's state line (empty: its saves are uploaded as they come).
     pub note: String,
+    /// The path on the Device it writes (up) or reads (down), a folder's ending in `/`: the row of
+    /// Files it shows on. Empty for an install and an Edit….
+    pub remote: String,
+    /// The upload (one drop or one dialog) it came with, 0 for none: many show as one Transfer Row.
+    pub batch: u64,
+    /// Ended well a moment ago: its Transfer Row still shows the check.
+    pub fresh: bool,
 }
 
 
@@ -290,6 +297,8 @@ pub(super) struct Side {
     /// The Shell's output so far, written again into a new Terminal (the tab was closed and opened).
     pub(super) transcript: Vec<u8>,
     pub(super) term: Option<ComponentRef<Terminal>>,
+    /// The Terminal's columns and rows as last said (it may say so before there is a Shell).
+    pub(super) term_size: Option<(u32, u32)>,
     /// The tab was closed (or Cancel pressed): a Shell that ends is not a lost connection.
     pub(super) leaving: bool,
     /// Which connect is current: events of an older one are not shown.

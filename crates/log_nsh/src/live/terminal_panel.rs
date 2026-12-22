@@ -170,35 +170,23 @@ pub fn note_text(state: &TerminalState) -> Option<String> {
 pub fn button(w: Ws) -> View {
     let t = w.live.terminal;
     let here = computed(move || is_here(w));
-    view().flex_none().relative().w(move || Length::from(px(if here.get() { BUTTON_W } else { 0.0 }))).h(px(size::BTN)).child(dynamic(move || {
+    view().flex_none().relative().element_ref(&t.anchor).w(move || Length::from(px(if here.get() { BUTTON_W } else { 0.0 }))).h(px(size::BTN)).child(dynamic(move || {
         if !here.get() {
             return view();
         }
         let alert = t.alert;
-        view()
-            .w(px(BUTTON_W))
-            .h(px(size::BTN))
-            .px_2()
-            .flex_row()
-            .items_center()
-            .gap_1p5()
-            .rounded_md()
-            .cursor_pointer()
-            .bg(move || {
-                if alert.get() {
-                    // Waiting for input: amber and still with Reduce Motion, else blinking.
-                    if amber(true, t.blink.get(), reduce_motion()) { theme().warn_soft() } else { no_ground() }
-                } else {
-                    soft_ground(t.open.get())
-                }
-            })
-            .hover_bg()
-            .label("Terminal — type commands here; their output is this Log Space")
-            .test_id("live-terminal")
-            .element_ref(&t.anchor)
-            .on_press(move || press_button(w))
-            .child(icon(Lucide::Terminal, size::ICON).text_color(theme().muted_foreground))
-            .child(ui("Terminal").text_xs().text_color(theme().fg_2()))
+        view().flex_row().child(
+            btn("Terminal", "live-terminal")
+                .appearance(crate::kit::Appearance::Subtle)
+                .size(BtnSize::Medium)
+                .icon(Lucide::Terminal)
+                .icon_color(theme().muted_foreground)
+                .name("Terminal — type commands here; their output is this Log Space")
+                .popup(move || t.open.get())
+                // Waiting for input: amber and still with Reduce Motion, else blinking.
+                .attention(move || amber(alert.get(), t.blink.get(), reduce_motion()))
+                .on_press(move || press_button(w)),
+        )
     }))
     .child(shell_dot(w))
     .child(panel_holder(w))

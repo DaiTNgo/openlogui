@@ -142,6 +142,13 @@ fn labelled_control(id: &str, control: View, label: AnyElement, position: LabelP
     }
 }
 
+fn indented(row: View, indent: Option<f32>) -> View {
+    match indent {
+        Some(indent) => row.pl(px(indent)),
+        None => row,
+    }
+}
+
 /// The press of a control: asks for the other value of `checked`.
 fn flip(checked: Reactive<bool>, on_change: impl Fn(bool) + 'static) -> Press {
     Rc::new(move || on_change(!untracked(|| checked.get())))
@@ -156,11 +163,12 @@ pub(crate) struct Switch {
     label: Option<AnyElement>,
     position: LabelPosition,
     row: Option<RowSize>,
+    indent: Option<f32>,
 }
 
 /// A switch, off until told otherwise; `name` is what screen readers say.
 pub(crate) fn switch(name: impl IntoReactive<SharedString>, id: impl AsRef<str>) -> Switch {
-    Switch { name: name.into_reactive(), id: id.as_ref().to_string(), checked: false.into_reactive(), disabled: None, label: None, position: LabelPosition::After, row: None }
+    Switch { name: name.into_reactive(), id: id.as_ref().to_string(), checked: false.into_reactive(), disabled: None, label: None, position: LabelPosition::After, row: None, indent: None }
 }
 
 impl Switch {
@@ -186,6 +194,12 @@ impl Switch {
         self
     }
 
+    /// With `row`: its content starts this far in, under the names of the rows above.
+    pub(crate) fn indent(mut self, indent: f32) -> Self {
+        self.indent = Some(indent);
+        self
+    }
+
     /// With a label: a whole row of that height, with a list row's padding, corner and hover.
     pub(crate) fn row(mut self, size: RowSize) -> Self {
         self.row = Some(size);
@@ -198,7 +212,7 @@ impl Switch {
         match self.label {
             Some(label) => {
                 let control = switch_component(self.checked, self.disabled.clone(), self.name, None, true, run_of(&press));
-                labelled_control(&self.id, control, label, self.position, self.disabled, self.row.map(|size| (size, None)), &press)
+                indented(labelled_control(&self.id, control, label, self.position, self.disabled, self.row.map(|size| (size, None)), &press), self.indent)
             }
             None => switch_component(self.checked, self.disabled, self.name, Some(&self.id), false, run_of(&press)),
         }
@@ -301,6 +315,7 @@ pub(crate) struct Checkbox {
     indicator: Rc<dyn Fn() -> (Icon, AdaptiveColor)>,
     held: Option<Held>,
     row: Option<RowSize>,
+    indent: Option<f32>,
     tinted: bool,
     grows: bool,
 }
@@ -317,6 +332,7 @@ pub(crate) fn checkbox(name: impl IntoReactive<SharedString>, id: impl AsRef<str
         indicator: Rc::new(|| (Lucide::Check, theme().primary)),
         held: None,
         row: None,
+        indent: None,
         tinted: false,
         grows: false,
     }
@@ -357,6 +373,12 @@ impl Checkbox {
         self
     }
 
+    /// With `row`: its content starts this far in, under the names of the rows above.
+    pub(crate) fn indent(mut self, indent: f32) -> Self {
+        self.indent = Some(indent);
+        self
+    }
+
     /// With a label: a whole row of that height, with a list row's padding, corner and hover.
     pub(crate) fn row(mut self, size: RowSize) -> Self {
         self.row = Some(size);
@@ -389,7 +411,7 @@ impl Checkbox {
         match self.label {
             Some(label) => {
                 let control = checkbox_component(look, size::ICON, self.disabled.clone(), self.name, None, true, self.held, run_of(&press));
-                let v = labelled_control(&self.id, control, label, self.position, self.disabled, row, &press);
+                let v = indented(labelled_control(&self.id, control, label, self.position, self.disabled, row, &press), self.indent);
                 if grows { v.h(auto()).min_h(px(min)).py_1p5() } else { v }
             }
             None => checkbox_component(look, size::ICON, self.disabled, self.name, Some(&self.id), false, self.held, run_of(&press)),

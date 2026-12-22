@@ -9,11 +9,8 @@ use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use nsh_core::{AccessibilityState, EllipsizeMode};
-use crate::settings::CHANGED_DOT;
-use crate::settings::DOT_GAP;
 use crate::settings::NUMBER_W;
 use crate::settings::ROW_PY;
-use crate::settings::UNDER_NAME;
 use crate::settings::UNIT_W;
 use crate::settings::commit_number;
 use crate::settings::copy;
@@ -46,6 +43,10 @@ pub(crate) fn row(w: Ws, d: &'static Def, place: &'static str, server_note: fn(W
     }
 }
 
+/// The only rows with ↺: a default that is hard to get back to by hand (a limit
+/// that costs memory, a port that breaks the connection, a path picked in a dialog).
+const RESETTABLE: [&str; 8] = ["liveWindow", "fullRead", "warmBudget", "indexCacheLimit", prefs::MCP_PORT, prefs::ADB_PORT, prefs::DOWNLOAD_DIR, prefs::ADB_PROGRAM];
+
 fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
     let s = w.set;
     let key = d.key;
@@ -60,7 +61,6 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
         .relative()
         .mt_1()
         .h(px(HELP_H))
-        .pl(px(UNDER_NAME))
         .child(
             view().h(px(HELP_H)).overflow_hidden().tooltip(tip_wrapped(d.help)).opacity(move || if bad().is_some() { 0.0_f32 } else { 1.0 }).child(
                 note(d.help, NoteTone::Hint)
@@ -73,7 +73,7 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
             Some(t) => view()
                 .absolute()
                 .top(px(0.0))
-                .left(px(UNDER_NAME))
+                .left(px(0.0))
                 .right(px(0.0))
                 .child(note_line(match prefs::range(key) {
                     Some(r) => format!("“{t}” is not a whole number from {} to {} — kept the value before.", r.start(), r.end()),
@@ -89,8 +89,7 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .h(px(NAME_H))
                 .flex_row()
                 .items_center()
-                .gap(px(DOT_GAP))
-                .child(dot(theme().primary, CHANGED_DOT).opacity(move || if changed() { 1.0_f32 } else { 0.0 }))
+                .gap(px(sp::SM))
                 .child(ui(d.label).text_sm().font_weight(FontWeight::MEDIUM).opacity(dim).test_id(&format!("set-{key}-name")))
                 .child(mono(place).text_xs().text_color(theme().ghost())),
         )
@@ -251,15 +250,16 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
             .size(SegSize::Small)
             .on_change(move |id| set_value(w, key, id)),
     };
-    // ↺ only where the value is typed or picked from the disk, so its default is hard to know; a switch or a list of choices shows what to pick. The slot keeps its place while the value is the default.
-    let typed = !matches!(d.kind, Kind::Switch(_) | Kind::Choice { .. } | Kind::Theme);
     let mut side = view().flex_none().flex_row().items_center().gap_1p5();
-    if typed {
+    if RESETTABLE.contains(&key) {
         let tip = copy::default_text(d);
-        // Its room is kept while nothing is changed; it is off then, so Tab does not stop on what is not seen.
-        side = side.child(view().opacity(move || if changed() { 1.0_f32 } else { 0.0 }).tooltip(crate::kit::overlay::tip(tip)).child(
-            ibtn(Lucide::RotateCcw, "Reset to default", format!("reset-{key}")).no_tip().disabled(move || !changed()).on_press(move || reset(w, key)),
-        ));
+        // The slot keeps its room; the button is there only while the value is not the default.
+        side = side.child(view().w(px(size::BTN)).h(px(size::BTN)).child(dynamic(move || {
+            if !changed() {
+                return view();
+            }
+            view().tooltip(crate::kit::overlay::tip(tip.clone())).child(ibtn(Lucide::RotateCcw, "Reset to default", format!("reset-{key}")).no_tip().on_press(move || reset(w, key)))
+        })));
     }
     view()
         .flex_row()
@@ -277,7 +277,7 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
 /// Under Allow devices: how many Devices are marked for agents, and where
 /// that box is when none is. One line.
 fn devices_for_agents(w: Ws) -> View {
-    view().h(px(LINE_H)).mb_2().pl(px(INDENT + UNDER_NAME)).child(dynamic(move || {
+    view().h(px(LINE_H)).mb_2().pl(px(INDENT)).child(dynamic(move || {
         let n = w.dev.list().with(|l| l.iter().filter(|d| d.agents).count());
         let t = match n {
             0 => "0 Devices marked for agents. Tick \"Agents may use this Device\" in each Device's Settings.".to_string(),
@@ -303,7 +303,6 @@ fn adb_block(w: Ws) -> View {
     refresh();
     view()
         .pb_2()
-        .pl(px(UNDER_NAME))
         .gap_1()
         .child(
             view().h(px(LINE_H)).tooltip(tip_wrapped(move || SharedString::from(found.get()))).child(

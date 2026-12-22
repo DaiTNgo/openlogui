@@ -44,15 +44,16 @@ pub(crate) fn small_toolbar(top_border: bool) -> nsh_base::ToolbarElement {
 }
 
 /// A 28 pt small bar (status bar, dock header or footer, target or break strip),
-/// with a 1 pt top (`top_border == true`) or bottom (`false`) line in `LINE`.
+/// with a 1 pt top (`top_border == true`) or bottom (`false`) line in `LINE`. A foot, with its line on top, is on
+/// the muted ground; a head is on the dock's.
 pub(crate) fn small_bar(top_border: bool) -> View {
     small_bar_style(view(), top_border)
 }
 
 /// The look of [`small_bar`], for any element that is one.
 fn small_bar_style<E: Styled>(v: E, top_border: bool) -> E {
-    let v = v.h(px(size::SMALL_BAR_H)).flex_none().flex_row().items_center().px_2().bg(theme().sidebar);
-    let v = if top_border { v.border_t(px(1.0)) } else { v.border_b(px(1.0)) };
+    let v = v.h(px(size::SMALL_BAR_H)).flex_none().flex_row().items_center().px_2();
+    let v = if top_border { v.gap_1().bg(theme().muted).border_t(px(1.0)) } else { v.gap_1p5().bg(theme().sidebar).border_b(px(1.0)) };
     v.border_color(theme().border)
 }
 
@@ -90,20 +91,25 @@ pub(crate) fn key_hint(keys: impl IntoReactive<SharedString>) -> View {
 /// `inset` is the search field's look (a little off both sides, rounded track), otherwise the tab bar's (edge to edge).
 /// `id` is the track's test id. nsh's `Progress` has no test id for the indicator, so the old `loading-bar-fill` id is gone.
 pub(crate) fn loading_bar(id: &str, pct: u8, min: u8, inset: bool, label: impl Into<SharedString>) -> View {
+    live_loading_bar(id, move || pct, min, inset, label.into())
+}
+
+/// [`loading_bar`] whose value and label change in place: the bar is not made again as the work goes on.
+pub(crate) fn live_loading_bar(id: &str, pct: impl Fn() -> u8 + 'static, min: u8, inset: bool, label: impl IntoReactive<SharedString>) -> View {
     use nsh_core::element::StyleRefinement;
     let track = StyleRefinement::default().size_full().bg(theme().line_soft());
     let track = if inset { track.rounded_xs() } else { track };
     let indicator = StyleRefinement::default().h_full().rounded_xs().bg(theme().primary);
     let bar = ComponentBuilder::accessibility_label(
         base_progress()
-            .value(f32::from(pct.clamp(min, 100)))
+            .value(move || f32::from(pct().clamp(min, 100)))
             .absolute()
             .bottom(px(0.0))
             .h_0p5()
             .pointer_events(PointerEvents::None)
             .track_style(move |_| track)
             .indicator_style(move |_| indicator),
-        label.into(),
+        label,
     )
     .test_id(id);
     let bar = if inset { bar.left_1().right_1() } else { bar.left(px(0.0)).right(px(0.0)) };

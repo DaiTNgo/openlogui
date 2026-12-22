@@ -282,30 +282,23 @@ fn pins_row(w: Ws) -> View {
             None => format!("Run /{} on {dn}{key} · right-click for more", c.name),
         };
         let (run_c, menu_c) = (c.clone(), c.clone());
-        let mut chip = row_btn()
-            .opacity(if why.is_some() { alpha::DISABLED } else { 1.0 })
-            .h(px(size::BTN_SM))
-            .gap_1p5()
-            .px_2()
-            .rounded_full()
-            .border_1()
-            .border_color(theme().border)
-            .bg(theme().sidebar)
-            .tooltip(crate::kit::overlay::tip(tip_text))
-            .test_id(&format!("term-pinned-{}", c.name))
-            .on_press(move || run_pinned(w, &run_c))
-            .on_context_menu(move |e: &ContextMenuEvent| pin_menu(w, menu_c.clone(), e.page_position))
-            .child(mono(format!("/{}", c.name)).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().primary_text()));
+        let mut chip = btn(format!("/{}", c.name), format!("term-pinned-{}", c.name))
+            .mono()
+            .tone(BtnTone::Accent)
+            .shape(Shape::Circular)
+            .size(BtnSize::Small)
+            .dimmed(why.is_some())
+            .tip(tip_text);
         if let Some(y) = &why {
-            chip = chip.label(y.clone());
+            chip = chip.name(y.clone());
         }
         if !spec.is_empty() {
-            chip = chip.child(mono(spec).text_xs().text_color(theme().faint()));
+            chip = chip.secondary(spec);
         }
         if !c.key.is_empty() {
-            chip = chip.child(mono(key_label(&c.key)).text_xs().text_color(theme().muted_foreground));
+            chip = chip.key(key_label(&c.key));
         }
-        row = row.child(chip);
+        row = row.child(chip.on_press(move || run_pinned(w, &run_c)).on_context_menu(move |e: &ContextMenuEvent| pin_menu(w, menu_c.clone(), e.page_position)));
     }
     row.child(spacer()).child(
         ibtn(Lucide::ListVideo, "Commands dock", "term-cmds-dock").icon_size(size::ICON_SM).on_press(move || crate::commands::show_dock(w)),

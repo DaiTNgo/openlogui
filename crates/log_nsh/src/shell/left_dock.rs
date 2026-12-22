@@ -15,7 +15,6 @@
 //! Chain are one block, and move together).
 
 use nsh_icon_lucide::Lucide;
-use crate::kit::colors;
 use nsh_base::theme;
 use crate::spaces::actions::Target;
 use crate::kit::*;
@@ -516,52 +515,28 @@ pub fn left_dock(w: Ws) -> View {
         // The ▾: its menu floats under it, over the panel.
         let more = element_ref();
         view().flex_none().px_2().pt_2().pb_1p5().border_b(px(1.0)).border_color(theme().line_soft()).child(
-        view()
-            .h(px(size::SMALL_BAR_H))
-            .flex_row()
-            .rounded_md()
-            .border_1()
-            .border_color(theme().primary_border())
-            .bg(theme().background)
-            .overflow_hidden()
-            .child(
-                row_btn()
-                    .flex_1()
-                    .gap_1p5()
-                    .px_2p5()
-                    .test_id("open-files")
-                    .on_press(move || {
-                        if devices() {
-                            crate::devices::add_device(w);
-                        } else {
-                            open_picker();
-                        }
-                    })
-                    .child(icon(Lucide::Plus, size::ICON_SM).text_color(theme().primary))
-                    .child(ui(move || SharedString::from(if devices() { "Add Device" } else { "Open Files…" })).text_color(theme().primary).font_weight(FontWeight::MEDIUM))
-                    .child(spacer())
-                    .child(key_hint(move || SharedString::from(if devices() { String::new() } else { crate::kit::key_label("mod+o") }))),
-            )
-            // ▾ only on the Devices dock (Add Device, Import, Quick Connect): Open
-            // Files has every way to open in its own dialog. It is the trigger of the
-            // dock's `Menu` ([`crate::devices::dock::add_menu`]), which opens it.
-            .child(when(devices, move || {
-                let caret = view()
-                    .w(px(size::ROW_H))
-                    .h_full()
-                    .items_center()
-                    .justify_center()
-                    .border_l(px(1.0))
-                    .border_color(theme().border)
-                    .cursor_pointer()
-                    .bg(move || if open_menu.get() { theme().primary_soft() } else { no_ground().into() })
-                    .hover(move |s| s.bg(move || if open_menu.get() { colors::hovered(theme().primary_soft()) } else { theme().accent }))
-                    .label("More ways to open logs")
-                    .element_ref(&more)
-                    .test_id("open-more")
-                    .child(icon(Lucide::ChevronDown, size::ICON_XS).text_color(theme().primary));
-                crate::devices::dock::add_menu(w, more, caret)
-            })),
+            dynamic(move || {
+                if !devices() {
+                    // ▾: the quick ways to open, each straight to its step. The button itself
+                    // opens the picker with everything.
+                    let more = more.clone();
+                    let main = btn("Open Files…", "open-files").tone(BtnTone::Accent).size(BtnSize::Bar).icon(Lucide::Plus).key(crate::kit::key_label("mod+o"));
+                    return split_btn(main, "More ways to open logs", "open-files-more").on_press(open_picker, move |arrow| {
+                        let trigger = arrow.popup(move || open_menu.get()).face().element_ref(&more);
+                        crate::live::open_picker::open_menu(w, trigger)
+                    });
+                }
+                // ▾: Add Device, Import, Quick Connect. It is the trigger of the dock's `Menu`
+                // ([`crate::devices::dock::add_menu`]), which opens it.
+                let more = more.clone();
+                split_btn(btn("Add Device", "open-files").tone(BtnTone::Accent).size(BtnSize::Bar).icon(Lucide::Plus), "More ways to open logs", "open-more").on_press(
+                    move || crate::devices::add_device(w),
+                    move |arrow| {
+                        let trigger = arrow.popup(move || open_menu.get()).face().element_ref(&more);
+                        crate::devices::dock::add_menu(w, more, trigger)
+                    },
+                )
+            }),
         )
     };
     // The tree runs again only when what it shows changes, not on every Live batch.

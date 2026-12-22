@@ -178,6 +178,10 @@ _Avoid_: Follow Device (its old one-click action, gone), open, attach.
 What a connected SSH or ADB Device holds, shown in its tab: the folders and files at a path (with Logcat listed first for ADB). Only those two Connection Types have Device Files. The user ticks files or types a path, a glob or a command, chooses a Log Space (a new Live Log Space named after the Device, or one already open), and Follows them there, or opens a Remote Copy. Over SSH and ADB it also moves files both ways (see Transfer), makes folders, renames and deletes.
 _Avoid_: Remote browser, SFTP panel, file manager.
 
+**Path History**:
+The paths opened from Device Files' path bar (typed or picked there), kept per Device across restarts, at most 20, newest first, offered under the bar; Duplicate does not copy it and agents never write it.
+_Avoid_: Recent Paths (those are what the file picker added), favorites.
+
 **Device Shell**:
 A plain shell on a connected SSH or ADB Device in its tab: `ssh` for SSH, `adb shell` for ADB. Only those two Connection Types have one. What it prints is not a log and goes into no Log Space. Over SSH, Device Files can follow the Device Shell's folder.
 _Avoid_: Terminal (that belongs to a Live Log Space and makes log lines on purpose; its `!` lines have a shell of their own on the Device, apart from the Device Shell, shown as lines), console, session.
@@ -185,6 +189,10 @@ _Avoid_: Terminal (that belongs to a Live Log Space and makes log lines on purpo
 **Transfer**:
 Copying a file between this computer and a Device: an upload into the folder shown in Device Files (by button or by dropping files on it), or a download to `~/Downloads` or a chosen folder. Over ADB these are `adb push` and `adb pull`, and an APK can be installed. Transfers of a Device are listed with their progress, until cleared, in the Transfers panel of the Device tab's right dock. A downloaded file is an ordinary local file; it is not a Remote Copy.
 _Avoid_: Sync, SFTP job.
+
+**Transfer Row**:
+A row of the Device Files list while a Transfer copies its file or folder, showing the same Transfer as the Transfers panel: a bar along its bottom, `done / total` in Size, × to cancel, then a short check, or a warning and Retry. A download marks the row of what it reads; an upload not listed yet has a row of its own at the top of the folder shown, one "N files" row when one upload brings more than 20.
+_Avoid_: Ghost row, placeholder, temporary file.
 
 **Live Window**:
 The newest lines a Remote File, Remote Command, Browser Console tab or Local Live File holds, up to a set number of lines, so a tab followed for days uses no more memory than when it started; only lines inside the Scope are held and counted. Lines older than the window are no longer shown; only a Remote File's can be read again, by Open in full.
@@ -328,7 +336,7 @@ The most memory every Warm Tab may keep, one value for the whole app (512 MB by 
 _Avoid_: Tab cache size, memory limit.
 
 **Parsed View**:
-The one view of a log, the Unified Canvas: its lines split into the columns of the Log Format the Log Space reads with (Auto-detect's TIMESTAMP, LEVEL, MODULE, MESSAGE when there is none), with Search, Markers and Highlight Rules. It always shows every kept line (every line inside the Scope; ADR-0040), and the columns switched on in the Columns section, the same ones in the same order as the Bottom View below it: the format's columns in its order, Source right after TIMESTAMP, Detected Fields switched on, MESSAGE last (TIMESTAMP and MESSAGE always; Source only for a Log Space of two or more files, Stream only for a Log Space with a Remote Command; a column the format does not have never; ADR-0022), scrolling sideways when they do not fit; Filter narrows only the Bottom View below it (ADR-0021, ADR-0040). There is no other view of the lines (ADR-0018).
+The one view of a log, the Unified Canvas: its lines split into the columns of the Log Format the Log Space reads with (Auto-detect's TIMESTAMP, LEVEL, MODULE, MESSAGE when there is none), with Search, Markers and Highlight Rules. It always shows every kept line (every line inside the Scope; ADR-0040), and the columns switched on in the Columns section, the same ones in the same order as the Bottom View below it: the format's columns in its order, Source right after TIMESTAMP, Detected Fields switched on, MESSAGE last (TIMESTAMP and MESSAGE always, but `raw` has no TIMESTAMP; Source only for a Log Space of two or more files, Stream only for a Log Space with a Remote Command; a column the format does not have never; ADR-0022), scrolling sideways when they do not fit; Filter narrows only the Bottom View below it (ADR-0021, ADR-0040). There is no other view of the lines (ADR-0018).
 _Avoid_: Raw View, table view, grid view.
 
 ### Marking
@@ -642,7 +650,7 @@ A named pattern in a Log Format, such as `TIMESTAMP` or `IP`, written `%{TOKEN:f
 _Avoid_: Placeholder, macro.
 
 **Auto-detect**:
-How a line is read when no Log Format applies to it: JSON and the built-in layouts.
+How a line is read when no Log Format applies to it: JSON and the built-in layouts. The built-in Log Format `raw` (chosen by hand) reads nothing: each line shows as received, in MESSAGE alone, with no TIMESTAMP column.
 _Avoid_: Default parser.
 
 **Detected Field**:
@@ -654,7 +662,7 @@ One of the panels in the right dock of a tab, which runs the full height of the 
 _Avoid_: Context sidebar, section, tab, inspector panel.
 
 **Columns** (a Side Panel):
-The one place to show or hide columns, with one switch per column for the Main View and the Bottom View both (Source, Stream and the Log Name Column included; Detected Fields are off by default), kept by the Log Space across restarts. TIMESTAMP and MESSAGE are listed with no switch: they always show. Each column is a switch and nothing else: columns are not reordered (both views keep the order by source) and not renamed, and the Log Format is chosen and edited from the sidebar's "Log Format…". Hiding a column only stops drawing it: Filter, Highlight Rules, Search and Value Colors give the same results (ADR-0021).
+The one place to show or hide columns, with one switch per column for the Main View and the Bottom View both (Source, Stream and the Log Name Column included; Detected Fields are off by default), kept by the Log Space across restarts. TIMESTAMP and MESSAGE are listed with no switch: they always show (a format with no field, `raw`, has no TIMESTAMP). Each column is a switch and nothing else: columns are not reordered (both views keep the order by source) and not renamed, and the Log Format is chosen and edited from the sidebar's "Log Format…". Hiding a column only stops drawing it: Filter, Highlight Rules, Search and Value Colors give the same results (ADR-0021).
 _Avoid_: Column manager, view panel.
 
 ### Icons
@@ -669,7 +677,7 @@ What each Icon means (meaning → `Lucide::Name`; the names are the `nsh-icon-lu
 - **Connection kinds**: an SSH Device → `Lucide::KeyRound`; an ADB Device → `Lucide::Smartphone`; a Serial Device → `Lucide::Cable`; a Telnet Device → `Lucide::SquareTerminal`; a Browser Device → `Lucide::Globe`.
 - **Docks, panels, views**: the Commands dock → `Lucide::ListVideo`; Options → `Lucide::SlidersHorizontal`; the Command Palette → `Lucide::TextSearch`; the Scope panel → `Lucide::Scan`; the Filter panel and a Find Filter → `Lucide::Funnel`; the Highlights panel and Search Highlight → `Lucide::Highlighter`; the Columns panel → `Lucide::Columns3`; a right dock, in a Log Space (Filter, Highlights, Columns) and in a Device tab (Files, Transfers): the same icon, it is one right sidebar → `Lucide::PanelRight`; the Bottom View → `Lucide::PanelBottom`; Compare → `Lucide::GitCompare`; a Terminal or prompt → `Lucide::Terminal`; Open in Shell → `Lucide::FolderInput`; Files follows the Shell's folder → `Lucide::FolderSync`; the pretty-printed view → `Lucide::Braces`; back to the Bottom View → `Lucide::SquareSplitHorizontal`; a group in its own window → `Lucide::AppWindow`; the place icon, Move and Split menu → `Lucide::Move`; keyboard shortcuts → `Lucide::Keyboard`.
 - **Actions**: add or new → `Lucide::Plus`; one step less or more of a number → `Lucide::Minus` and `Lucide::Plus`; back to the default → `Lucide::RotateCcw`; close, remove or clear → `Lucide::X`; maximize a floating panel → `Lucide::Maximize2`; give it its own size back → `Lucide::Minimize2`; delete → `Lucide::Trash`; Copy → `Lucide::Copy`; pin → `Lucide::Pin`; edit → `Lucide::Pencil`; Settings → `Lucide::Settings`; Search → `Lucide::Search`; Refresh → `Lucide::RefreshCw`; new folder → `Lucide::FolderPlus`; new file → `Lucide::FilePlus`; to a Device → `Lucide::Upload`; from a Device → `Lucide::Download`; Transfers → `Lucide::ArrowDownUp`; Export to a file → `Lucide::FileOutput`; a symlink → `Lucide::Link`; Switch to Wi-Fi → `Lucide::Wifi`; Watch → `Lucide::Eye`; hide a part → `Lucide::EyeOff`; Show hidden files → `Lucide::FileMinus`; More → `Lucide::Ellipsis`; drag handle → `Lucide::GripVertical`; ticked or selected → `Lucide::Check`; a field that needs attention → `Lucide::CircleAlert`.
-- **Navigation and state**: the parent folder → `Lucide::ArrowUp`; Up one folder in the Files path bar → `Lucide::CornerLeftUp`; history in Files and the picker → `Lucide::ArrowLeft` and `Lucide::ArrowRight`; the home folder → `Lucide::House`; open and closed sections and drop-downs → `Lucide::ChevronDown` and `Lucide::ChevronRight`; Go to time → `Lucide::Clock`; Search History → `Lucide::RotateCcwClock`.
+- **Navigation and state**: the parent folder → `Lucide::ArrowUp`; Up one folder in the Files path bar → `Lucide::CornerLeftUp`; history in Files and the picker → `Lucide::ArrowLeft` and `Lucide::ArrowRight`; the home folder → `Lucide::House`; open and closed sections and drop-downs → `Lucide::ChevronDown` and `Lucide::ChevronRight`; Go to time → `Lucide::Clock`; Search History and Path History → `Lucide::RotateCcwClock`.
 - **Live strips**: run or resume → `Lucide::Play`; Pause → `Lucide::Pause`; clear lines → `Lucide::Eraser`; the top of the held lines → `Lucide::ArrowUpToLine`; Load more → `Lucide::ChevronsUp`; a Break between rows → `Lucide::SeparatorHorizontal`; the Result of a command → `Lucide::ScrollText`; the connection is lost → `Lucide::Unlink`.
 
 ## Rules & Constraints

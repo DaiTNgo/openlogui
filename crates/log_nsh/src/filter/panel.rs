@@ -132,9 +132,10 @@ pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
         .child(patterns_card(w, up))
         .child(
             list_row("filter-by-column")
+                // The + lines up with the chevrons above it.
+                .indent(ADD_X)
                 .on_press(move || fh.adding.set(!fh.adding.get_untracked()))
                 .mt_1()
-                .pl(px(ADD_X)) // style-ok: the + lines up with the chevrons above it
                 .child(icon(Lucide::Plus, size::ICON_XS).text_color(theme().primary))
                 .child(ui("Filter by column").text_color(theme().primary)),
         )
@@ -214,8 +215,9 @@ pub(crate) fn pattern_card(prefix: &str, remove_label: &'static str, patterns: V
         card = card.child(
             list_row(format!("{prefix}-pattern-{i}"))
                 .inert()
+                // The pattern lines up with the column names above.
+                .indent(NAME_X)
                 .face()
-                .pl(px(NAME_X)) // style-ok: the pattern lines up with the column names above
                 .label(text.clone())
                 .child(
                     scroll()

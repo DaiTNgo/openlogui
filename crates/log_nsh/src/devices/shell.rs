@@ -46,9 +46,10 @@ pub fn start_shell(w: Ws, name: &str) {
         rt.shell_cwd = None;
     });
     let n = name.to_string();
+    let (cols, rows) = side(name, |s| s.term_size).unwrap_or((120, 32));
     w.root.run(|| {
         spawn(async move {
-            let r = blocking(move || device::remote().shell(&d, 120, 32)).await.unwrap_or_else(|e| Err(e.to_string()));
+            let r = blocking(move || device::remote().shell(&d, cols, rows)).await.unwrap_or_else(|e| Err(e.to_string()));
             let mut sh = match r {
                 Ok(sh) => sh,
                 Err(e) => {
@@ -60,10 +61,15 @@ pub fn start_shell(w: Ws, name: &str) {
                 let _ = sh.input.send(ShellIn::Close);
                 return;
             }
-            side(&n, |s| {
+            let size = side(&n, |s| {
                 s.shell = Some(sh.input.clone());
                 s.pid = Some(sh.pid.clone());
+                s.term_size
             });
+            // The Terminal may have changed size while the Shell was opening.
+            if let Some((c, r)) = size.filter(|size| *size != (cols, rows)) {
+                let _ = sh.input.send(ShellIn::Resize(c, r));
+            }
             while let Some(bytes) = sh.output.recv().await {
                 if side(&n, |s| s.shell_gen) != generation {
                     return;
@@ -207,6 +213,9 @@ pub fn term_input(w: Ws, name: &str, data: &str) {
 
 /// What the Terminal sends: keys typed, and its size.
 pub fn shell_input(name: &str, m: ShellIn) {
+    if let ShellIn::Resize(c, r) = &m {
+        side(name, |s| s.term_size = Some((*c, *r)));
+    }
     if let Some(sh) = side(name, |s| s.shell.clone()) {
         let _ = sh.send(m);
     }
