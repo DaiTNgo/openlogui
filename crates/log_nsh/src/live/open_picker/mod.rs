@@ -9,6 +9,7 @@
 //! state, words and lengths (`files::picker`); the Device part (`live::picker`).
 
 use crate::kit::*;
+use crate::files::picker::{Choice};
 use crate::ws::*;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
@@ -39,8 +40,8 @@ pub fn picker_overlay(w: Ws) -> impl IntoElement {
         // ⌘. shows or hides Options, in the field too.
         let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
         on_key_with("mod+.", always, move |_| {
-            o.set_adv(!o.adv().get_untracked());
-            o.set_pop(None);
+            o.apply(Choice::Adv(!o.adv().get_untracked()));
+            o.apply(Choice::Pop(None));
         });
         // ⌘↑: up a folder, as the `..` row.
         on_key_with("mod+up", always, move |_| go_up(w));

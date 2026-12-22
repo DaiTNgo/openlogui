@@ -22,6 +22,7 @@ use super::watch::WATCH_FULL;
 use super::watch::set_watch;
 use super::watch::tab_name;
 use super::watch::watch_full;
+use crate::files::picker::{Pick};
 use crate::ws::*;
 
 use crate::command::args::{Arg, ArgKind};
@@ -275,9 +276,9 @@ pub fn follow_other_in(w: Ws, id: u64) {
     crate::files::picker::actions::open_picker(w);
     // One Device: the picker is on it. Several (or this computer's files
     // with a Device): the picker starts empty, for any Device to be typed.
-    w.pk.set_q(match devices.as_slice() {
+    w.pk.apply(Pick::Q(match devices.as_slice() {
         [one] => format!("{one}:"),
         _ => String::new(),
-    });
+    }));
     w.live.pk.into.set(Some(id));
 }

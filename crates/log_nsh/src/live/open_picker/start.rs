@@ -5,6 +5,7 @@ use crate::kit::*;
 use nsh_base::theme;
 use crate::files::paths as picker;
 use crate::files::paths::{Recent, Verb};
+use crate::files::picker::{Choice, Pick};
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
@@ -34,16 +35,16 @@ pub fn reopen(w: Ws, r: Recent) {
 /// ⋯ on a Recent row: the picker shows it, to change before opening.
 pub fn change_first(w: Ws, r: Recent) {
     let o = w.pk.opt();
-    o.set_adv(true);
+    o.apply(Choice::Adv(true));
     match &r.device {
         None => {
             let dir = r.paths.first().and_then(|p| p.parent()).map(picker::tilde).unwrap_or_else(|| "~/".into());
             nav(w, format!("{}/", dir.trim_end_matches('/')));
-            w.pk.set_ticked(r.paths.clone());
-            o.set_follow_local(r.verb == Verb::Follow);
+            w.pk.apply(Pick::Ticked(r.paths.clone()));
+            o.apply(Choice::FollowLocal(r.verb == Verb::Follow));
         }
         Some(d) => {
-            o.set_copy(r.verb == Verb::Copy);
+            o.apply(Choice::Copy(r.verb == Verb::Copy));
             match &r.glob {
                 Some(g) => {
                     nav(w, format!("{d}:{g}"));
@@ -69,8 +70,8 @@ pub(crate) fn start_list(w: Ws) -> View {
     let this_part = move || -> View {
         let follow = o.follow_local().get();
         let switch = seg(vec![
-            ("Open as they are".into(), !follow, "pk-start-open".into(), Rc::new(move || o.set_follow_local(false)) as Rc<dyn Fn()>),
-            ("Follow as they grow".into(), follow, "pk-start-follow".into(), Rc::new(move || o.set_follow_local(true))),
+            ("Open as they are".into(), !follow, "pk-start-open".into(), o.pick(Choice::FollowLocal(false))),
+            ("Follow as they grow".into(), follow, "pk-start-follow".into(), o.pick(Choice::FollowLocal(true))),
         ]);
         view()
             .child(head(crate::kit::os_words::this_computer_here().into()))
@@ -129,10 +130,10 @@ pub(crate) fn start_list(w: Ws) -> View {
         v = v.child(row(Lucide::Server, theme().hint(), d.name.clone(), d.full(), String::new()).test_id(&format!("pk-dev-{}", d.name)).on_press(move || nav(w, typed.clone())));
     }
     if !all && n > 4 {
-        v = v.child(row(Lucide::Server, theme().ghost(), format!("+{} more", n - 4), String::new(), String::new()).test_id("pk-dev-more").on_press(move || o.set_more_devs(true)));
+        v = v.child(row(Lucide::Server, theme().ghost(), format!("+{} more", n - 4), String::new(), String::new()).test_id("pk-dev-more").on_press(move || o.apply(Choice::MoreDevs(true))));
     }
     v = v.child(row(Lucide::Plus, theme().hint(), "Quick Connect…".into(), "a server that is no Device yet".into(), crate::kit::key_label("mod+shift+o")).test_id("pk-quick").on_press(move || {
-        o.set_quick(true);
+        o.apply(Choice::Quick(true));
         pk_field.focus();
     }));
     v.child(this_part()).child(crate::live::android::part(w))

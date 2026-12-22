@@ -4,6 +4,7 @@ use nsh_icon_lucide::Lucide;
 use log_core::device::SignIn;
 use crate::kit::*;
 use nsh_base::theme;
+use crate::files::picker::{Choice, Pick};
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
@@ -56,19 +57,19 @@ pub(crate) fn quick_list(w: Ws, q: &str) -> View {
         for d in w.dev.list().get().into_iter().filter(|d| d.host == host) {
             let n = d.name.clone();
             v = v.child(row(Lucide::Server, theme().hint(), d.full(), format!("saved as {}", d.name), String::new()).test_id(&format!("pk-mean-{n}")).on_press(move || {
-                o.set_quick(false);
+                o.apply(Choice::Quick(false));
                 nav(w, format!("{n}:"));
             }));
         }
     }
     let sign = o.sign_in().get();
     let ways = [(SignIn::Agent, "ssh-agent", "pk-sign-agent"), (SignIn::Key, "Key file", "pk-sign-key"), (SignIn::Password, "Password", "pk-sign-password")];
-    let sign_seg = seg(ways.iter().map(|&(s, l, id)| (l.to_string(), sign == s, id.to_string(), Rc::new(move || o.set_sign_in(s)) as Rc<dyn Fn()>)).collect());
+    let sign_seg = seg(ways.iter().map(|&(s, l, id)| (l.to_string(), sign == s, id.to_string(), o.pick(Choice::SignIn(s)))).collect());
     let jump = o.jump().get();
-    let mut jumps = vec![("Directly".to_string(), jump.is_none(), "pk-through-none".to_string(), Rc::new(move || o.set_jump(None)) as Rc<dyn Fn()>)];
+    let mut jumps = vec![("Directly".to_string(), jump.is_none(), "pk-through-none".to_string(), o.pick(Choice::Jump(None)))];
     for d in w.dev.list().get().into_iter().filter(|d| d.kind == log_core::device::Kind::Ssh).take(4) {
         let n = d.name.clone();
-        jumps.push((format!("via {}", d.name), jump.as_deref() == Some(d.name.as_str()), format!("pk-through-{}", d.name), Rc::new(move || o.set_jump(Some(n.clone())))));
+        jumps.push((format!("via {}", d.name), jump.as_deref() == Some(d.name.as_str()), format!("pk-through-{}", d.name), o.pick(Choice::Jump(Some(n.clone())))));
     }
     v.child(
         view()
@@ -88,9 +89,9 @@ pub(crate) fn quick_go(w: Ws, typed: &str) {
     match crate::devices::quick_save(w, typed, s, j) {
         Ok((name, path)) => {
             // In place of what was typed (it names a Device now): Back goes to before it.
-            w.pk.opt().set_pop(None);
-            w.pk.opt().set_quick(false);
-            w.pk.set_q(format!("{name}:{}", path.unwrap_or_default()));
+            w.pk.opt().apply(Choice::Pop(None));
+            w.pk.opt().apply(Choice::Quick(false));
+            w.pk.apply(Pick::Q(format!("{name}:{}", path.unwrap_or_default())));
             w.pk.field().focus();
         }
         Err(e) => w.say(e),
@@ -113,14 +114,14 @@ pub(crate) fn quick_foot(w: Ws) -> View {
     };
     let jump_text = jump.as_ref().map(|j| format!("through {j}")).unwrap_or_else(|| "directly".into());
     let auth = vec![
-        opt("ssh-agent", "the keys the agent holds", sign == SignIn::Agent, "pk-auth-agent", move || o.set_sign_in(SignIn::Agent)),
-        opt("a key file", "~/.ssh/id_ed25519, or set it in Settings", sign == SignIn::Key, "pk-auth-key", move || o.set_sign_in(SignIn::Key)),
-        opt("a password", "asked when it connects", sign == SignIn::Password, "pk-auth-password", move || o.set_sign_in(SignIn::Password)),
+        opt("ssh-agent", "the keys the agent holds", sign == SignIn::Agent, "pk-auth-agent", move || o.apply(Choice::SignIn(SignIn::Agent))),
+        opt("a key file", "~/.ssh/id_ed25519, or set it in Settings", sign == SignIn::Key, "pk-auth-key", move || o.apply(Choice::SignIn(SignIn::Key))),
+        opt("a password", "asked when it connects", sign == SignIn::Password, "pk-auth-password", move || o.apply(Choice::SignIn(SignIn::Password))),
     ];
-    let mut jumps = vec![opt("directly", "no Jump Server", jump.is_none(), "pk-jump-none", move || o.set_jump(None))];
+    let mut jumps = vec![opt("directly", "no Jump Server", jump.is_none(), "pk-jump-none", move || o.apply(Choice::Jump(None)))];
     for d in w.dev.list().get().into_iter().filter(|d| d.kind == log_core::device::Kind::Ssh) {
         let n = d.name.clone();
-        jumps.push(opt(format!("through {}", d.name), "Jump Server", jump.as_deref() == Some(d.name.as_str()), format!("pk-jump-{}", d.name), move || o.set_jump(Some(n.clone()))));
+        jumps.push(opt(format!("through {}", d.name), "Jump Server", jump.as_deref() == Some(d.name.as_str()), format!("pk-jump-{}", d.name), move || o.apply(Choice::Jump(Some(n.clone())))));
     }
     let parts = vec![word("Sign in to"), view().child(mono(who).text_xs().text_color(theme().foreground)), word("with"), tok(w, auth_text, "auth", "pk-auth", "pk-auth-menu", auth), word(","), tok(w, jump_text, "jump", "pk-jump", "pk-jump-menu", jumps), word(", then list"), view().child(mono(path).text_xs().text_color(theme().foreground))];
     foot(sentence(parts), vec![go_button("Connect", "pk-connect", true, move || quick_go(w, &q))])

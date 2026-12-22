@@ -93,20 +93,25 @@ impl Picker {
         self.opt
     }
 
-    /// What is typed in the field changes.
-    pub fn set_q(self, q: String) {
-        self.q.set(q);
+    /// What the dialog changes of the picker: one intent per field ([`Pick`]).
+    pub fn apply(self, p: Pick) {
+        match p {
+            Pick::Q(q) => self.q.set(q),
+            Pick::Ticked(t) => self.ticked.set(t),
+            Pick::Into(id) => self.into.set(id),
+        }
     }
+}
 
-    /// The files ticked change.
-    pub fn set_ticked(self, t: Vec<PathBuf>) {
-        self.ticked.set(t);
-    }
-
+/// What the dialog changes in the [`Picker`] itself.
+#[derive(Clone)]
+pub enum Pick {
+    /// What is typed in the field.
+    Q(String),
+    /// The files ticked.
+    Ticked(Vec<PathBuf>),
     /// Where the files go: the Log Space `id`, None for a new one.
-    pub fn set_into(self, id: Option<u64>) {
-        self.into.set(id);
-    }
+    Into(Option<u64>),
 }
 
 impl Picker {
@@ -189,118 +194,115 @@ impl PkOpts {
     }
 }
 
-/// Reads of the choices, and one setter per choice the dialog changes.
+/// A choice the dialog makes: what [`PkOpts::apply`] writes.
+#[derive(Clone)]
+pub enum Choice {
+    /// Options (⌘.) shows or hides.
+    Adv(bool),
+    /// Files of this Mac are followed as they grow (Live), not opened as they are.
+    FollowLocal(bool),
+    /// Files of a Device are copied whole once (Static), not followed.
+    Copy(bool),
+    Since(Since),
+    At(String),
+    /// Copy whole also copies the Rotated Files.
+    Rot(bool),
+    /// The sentence whose menu is open.
+    Pop(Option<&'static str>),
+    SignIn(SignIn),
+    Jump(Option<String>),
+    /// Quick Connect… shows its list.
+    Quick(bool),
+    Zips(Vec<(PathBuf, Option<Result<Vec<(String, u64)>, String>>)>),
+    Entries(Vec<(PathBuf, String)>),
+    /// Every Device shows in the start list.
+    MoreDevs(bool),
+    LiveName(Option<String>),
+}
+
+impl PkOpts {
+    /// The dialog makes one choice.
+    pub fn apply(self, c: Choice) {
+        match c {
+            Choice::Adv(v) => self.adv.set(v),
+            Choice::FollowLocal(v) => self.follow_local.set(v),
+            Choice::Copy(v) => self.copy.set(v),
+            Choice::Since(v) => self.since.set(v),
+            Choice::At(v) => self.at.set(v),
+            Choice::Rot(v) => self.rot.set(v),
+            Choice::Pop(v) => self.pop.set(v),
+            Choice::SignIn(v) => self.sign_in.set(v),
+            Choice::Jump(v) => self.jump.set(v),
+            Choice::Quick(v) => self.quick.set(v),
+            Choice::Zips(v) => self.zips.set(v),
+            Choice::Entries(v) => self.entries.set(v),
+            Choice::MoreDevs(v) => self.more_devs.set(v),
+            Choice::LiveName(v) => self.live_name.set(v),
+        }
+    }
+
+    /// The press of a segment or a row that makes `c`.
+    pub fn pick(self, c: Choice) -> std::rc::Rc<dyn Fn()> {
+        std::rc::Rc::new(move || self.apply(c.clone()))
+    }
+}
+
+/// Reads of the choices.
 impl PkOpts {
     pub fn adv(self) -> ReadSignal<bool> {
         self.adv.read_only()
-    }
-
-    pub fn set_adv(self, v: bool) {
-        self.adv.set(v);
     }
 
     pub fn follow_local(self) -> ReadSignal<bool> {
         self.follow_local.read_only()
     }
 
-    pub fn set_follow_local(self, v: bool) {
-        self.follow_local.set(v);
-    }
-
     pub fn copy(self) -> ReadSignal<bool> {
         self.copy.read_only()
-    }
-
-    pub fn set_copy(self, v: bool) {
-        self.copy.set(v);
     }
 
     pub fn since(self) -> ReadSignal<Since> {
         self.since.read_only()
     }
 
-    pub fn set_since(self, v: Since) {
-        self.since.set(v);
-    }
-
     pub fn at(self) -> ReadSignal<String> {
         self.at.read_only()
-    }
-
-    pub fn set_at(self, v: String) {
-        self.at.set(v);
     }
 
     pub fn rot(self) -> ReadSignal<bool> {
         self.rot.read_only()
     }
 
-    pub fn set_rot(self, v: bool) {
-        self.rot.set(v);
-    }
-
     pub fn pop(self) -> ReadSignal<Option<&'static str>> {
         self.pop.read_only()
-    }
-
-    pub fn set_pop(self, v: Option<&'static str>) {
-        self.pop.set(v);
     }
 
     pub fn sign_in(self) -> ReadSignal<SignIn> {
         self.sign_in.read_only()
     }
 
-    pub fn set_sign_in(self, v: SignIn) {
-        self.sign_in.set(v);
-    }
-
     pub fn jump(self) -> ReadSignal<Option<String>> {
         self.jump.read_only()
-    }
-
-    pub fn set_jump(self, v: Option<String>) {
-        self.jump.set(v);
     }
 
     pub fn quick(self) -> ReadSignal<bool> {
         self.quick.read_only()
     }
 
-    pub fn set_quick(self, v: bool) {
-        self.quick.set(v);
-    }
-
     pub fn zips(self) -> ReadSignal<Vec<(PathBuf, Option<Result<Vec<(String, u64)>, String>>)>> {
         self.zips.read_only()
-    }
-
-    pub fn set_zips(self, v: Vec<(PathBuf, Option<Result<Vec<(String, u64)>, String>>)>) {
-        self.zips.set(v);
     }
 
     pub fn entries(self) -> ReadSignal<Vec<(PathBuf, String)>> {
         self.entries.read_only()
     }
 
-    pub fn set_entries(self, v: Vec<(PathBuf, String)>) {
-        self.entries.set(v);
-    }
-
     pub fn more_devs(self) -> ReadSignal<bool> {
         self.more_devs.read_only()
     }
 
-    pub fn set_more_devs(self, v: bool) {
-        self.more_devs.set(v);
-    }
-
     pub fn live_name(self) -> ReadSignal<Option<String>> {
         self.live_name.read_only()
-    }
-
-    pub fn set_live_name(self, v: Option<String>) {
-        self.live_name.set(v);
     }
 
     pub fn back(self) -> ReadSignal<Vec<String>> {

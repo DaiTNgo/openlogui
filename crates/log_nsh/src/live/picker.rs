@@ -12,6 +12,7 @@ use crate::kit::*;
 use nsh_base::theme;
 use crate::files::paths::{Recent, Verb};
 use crate::files::picker::{Since, foot, go_button, opt, opt_off, options_button, orow, seg, sentence, tok};
+use crate::files::picker::{Choice, Pick};
 use crate::ws::*;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
@@ -828,7 +829,7 @@ pub fn footer(w: Ws) -> View {
     let how = if cmd {
         vec![opt("Follow", "live, keeps new lines", true, "pk-how-follow", || {}), opt_off("Copy whole", "a command's output cannot be copied whole", "pk-how-copy")]
     } else {
-        vec![opt("Follow", "live, keeps new lines", !copy, "pk-how-follow", move || o.set_copy(false)), opt("Copy whole", "once, as Static", copy, "pk-how-copy", move || o.set_copy(true))]
+        vec![opt("Follow", "live, keeps new lines", !copy, "pk-how-follow", move || o.apply(Choice::Copy(false))), opt("Copy whole", "once, as Static", copy, "pk-how-copy", move || o.apply(Choice::Copy(true)))]
     };
     let mut on = Vec::new();
     for d in followable(w) {
@@ -837,12 +838,12 @@ pub fn footer(w: Ws) -> View {
         on.push(opt(d.name.clone(), if here { "this folder".to_string() } else { d.full() }, here, format!("pk-on-{}", d.name), move || crate::files::picker::nav(w, nq.clone())));
     }
     let from = vec![
-        opt("the newest lines", "", since == Since::Newest, "pk-from-newest", move || o.set_since(Since::Newest)),
-        opt("the last hour", "", since == Since::Hour, "pk-from-1h", move || o.set_since(Since::Hour)),
-        opt("the last 24 h", "", since == Since::Day, "pk-from-24h", move || o.set_since(Since::Day)),
+        opt("the newest lines", "", since == Since::Newest, "pk-from-newest", move || o.apply(Choice::Since(Since::Newest))),
+        opt("the last hour", "", since == Since::Hour, "pk-from-1h", move || o.apply(Choice::Since(Since::Hour))),
+        opt("the last 24 h", "", since == Since::Day, "pk-from-24h", move || o.apply(Choice::Since(Since::Day))),
         opt("a time…", "on the file's clock, in Options", since == Since::Time, "pk-from-time", move || {
-            o.set_since(Since::Time);
-            o.set_adv(true);
+            o.apply(Choice::Since(Since::Time));
+            o.apply(Choice::Adv(true));
         }),
     ];
     let can = n > 0;
@@ -876,8 +877,8 @@ pub fn options(w: Ws) -> View {
     let read = dynamic(move || {
         let copy = o.copy().get();
         seg(vec![
-            ("Follow live".into(), !copy, "pk-opt-follow".into(), Rc::new(move || o.set_copy(false)) as Rc<dyn Fn()>),
-            ("Copy whole once".into(), copy, "pk-opt-copy".into(), Rc::new(move || o.set_copy(true))),
+            ("Follow live".into(), !copy, "pk-opt-follow".into(), o.pick(Choice::Copy(false))),
+            ("Copy whole once".into(), copy, "pk-opt-copy".into(), o.pick(Choice::Copy(true))),
         ])
     });
     view()
@@ -954,11 +955,11 @@ fn folder_files(w: Ws) -> View {
             let s = s.to_string();
             let (d, _, f) = typed_parts(w);
             let dir = if s.ends_with('/') || s.is_empty() { s } else { format!("{s}/") };
-            w.pk.set_q(format!("{d}:{dir}{f}"));
+            w.pk.apply(Pick::Q(format!("{d}:{dir}{f}")));
         }))
         .child(opt_field(OPT_FIELD_SM_W, "File name or glob", "pk-opt-files").value(move || typed_parts(w).2).on_change(move |s: &str| {
             let (d, dir, _) = typed_parts(w);
-            w.pk.set_q(format!("{d}:{dir}{s}"));
+            w.pk.apply(Pick::Q(format!("{d}:{dir}{s}")));
         }))
 }
 
@@ -977,7 +978,7 @@ fn start_row(w: Ws) -> impl IntoElement {
             let found: Vec<String> = targets(w).map(|(_, what, _)| what.iter().filter_map(|f| if let Follow::File(p) = f { Some(p.clone()) } else { None }).collect()).unwrap_or_default();
             let extra: Vec<String> = rotated_of(w, &found).iter().map(|p| p.rsplit('/').next().unwrap_or(p).to_string()).collect();
             let hint = if extra.is_empty() { "none here".to_string() } else { extra.join(", ") };
-            let flip = press_of(move || o.set_rot(!o.rot().get_untracked()));
+            let flip = press_of(move || o.apply(Choice::Rot(!o.rot().get_untracked())));
             return orow(
                 "Rotated",
                 view()
@@ -993,10 +994,10 @@ fn start_row(w: Ws) -> impl IntoElement {
             );
         }
         let since = o.since().get();
-        let s = |label: &str, v: Since, id: &str| (label.to_string(), since == v, id.to_string(), Rc::new(move || o.set_since(v)) as Rc<dyn Fn()>);
+        let s = |label: &str, v: Since, id: &str| (label.to_string(), since == v, id.to_string(), o.pick(Choice::Since(v)));
         let mut row = view().flex_row().items_center().gap_2().child(seg(vec![s("Newest lines", Since::Newest, "pk-opt-newest"), s("Last 1h", Since::Hour, "pk-opt-1h"), s("Last 24h", Since::Day, "pk-opt-24h"), s("A time…", Since::Time, "pk-opt-time")]));
         if since == Since::Time {
-            row = row.child(opt_field(OPT_FIELD_SM_W, "Start from", "pk-opt-at").placeholder("10:00 or 2026-12-12 09:30").value(move || o.at().get()).on_change(move |t: &str| o.set_at(t.to_string())));
+            row = row.child(opt_field(OPT_FIELD_SM_W, "Start from", "pk-opt-at").placeholder("10:00 or 2026-12-12 09:30").value(move || o.at().get()).on_change(move |t: &str| o.apply(Choice::At(t.to_string()))));
         }
         orow("Start from", row)
     })
@@ -1038,7 +1039,7 @@ fn name_row(w: Ws) -> impl IntoElement {
                 .child(mono(d).truncate().text_color(theme().faint()));
             return orow("Name", off);
         }
-        orow("Name", opt_field(OPT_FIELD_W, "Log Space name", "pk-opt-name").placeholder(d).value(move || o.live_name().get().unwrap_or_default()).on_change(move |t: &str| o.set_live_name(Some(t.to_string()))))
+        orow("Name", opt_field(OPT_FIELD_W, "Log Space name", "pk-opt-name").placeholder(d).value(move || o.live_name().get().unwrap_or_default()).on_change(move |t: &str| o.apply(Choice::LiveName(Some(t.to_string())))))
     })
 }
 
@@ -1054,7 +1055,7 @@ fn command_row(w: Ws) -> View {
         .test_id("pk-opt-command")
         .on_press(move || {
             let (d, _, _) = untracked(move || typed_parts(w));
-            o.set_copy(false);
+            o.apply(Choice::Copy(false));
             crate::files::picker::nav(w, format!("{d}$ "));
             w.pk.field().focus();
         })

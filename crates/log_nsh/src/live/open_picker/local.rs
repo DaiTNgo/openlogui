@@ -6,6 +6,7 @@ use nsh_base::theme;
 use crate::files::paths as picker;
 use crate::files::paths::{Recent, Verb};
 use log_core::files::names::{numbered, space_name};
+use crate::files::picker::{Choice, Pick};
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
@@ -52,11 +53,11 @@ fn local_into_text(w: Ws, now: IntoNow) -> String {
 fn local_into_opts(w: Ws, now: IntoNow, seg_ids: bool) -> Vec<Opt> {
     let follow = w.pk.opt().follow_local().get();
     let into = now.id.get();
-        let mut v = vec![opt(if follow { "a new Live Log Space" } else { "a new Static Log Space" }, "", into.is_none(), if seg_ids { "pk-into-seg-new" } else { "pk-into-new" }, move || w.pk.set_into(None))];
+        let mut v = vec![opt(if follow { "a new Live Log Space" } else { "a new Static Log Space" }, "", into.is_none(), if seg_ids { "pk-into-seg-new" } else { "pk-into-new" }, move || w.pk.apply(Pick::Into(None)))];
     for r in now.rows.get() {
         let id = r.id;
         if r.ok {
-            v.push(opt(r.name, r.hint, into == Some(id), if seg_ids { format!("pk-into-seg-{id}") } else { format!("pk-into-{id}") }, move || w.pk.set_into(Some(id))));
+            v.push(opt(r.name, r.hint, into == Some(id), if seg_ids { format!("pk-into-seg-{id}") } else { format!("pk-into-{id}") }, move || w.pk.apply(Pick::Into(Some(id)))));
         } else {
             v.push(opt_off(r.name, r.hint, format!("pk-into-off-{id}")));
         }
@@ -82,8 +83,8 @@ pub(crate) fn local_foot(w: Ws, now: IntoNow, can: Memo<bool>) -> View {
     let can = can.get();
     // Nothing to open yet: no sentence and no Options, only the list.
     let lhow = vec![
-        opt("Open", "as they are · Static", !follow, "pk-lhow-open", move || o.set_follow_local(false)),
-        opt("Follow", "as they grow · Live", follow, "pk-lhow-follow", move || o.set_follow_local(true)),
+        opt("Open", "as they are · Static", !follow, "pk-lhow-open", move || o.apply(Choice::FollowLocal(false))),
+        opt("Follow", "as they grow · Live", follow, "pk-lhow-follow", move || o.apply(Choice::FollowLocal(true))),
     ];
     let parts = if what.is_empty() { Vec::new() } else { vec![tok(w, if follow { "Follow" } else { "Open" }, "lhow", "pk-lhow", "pk-lhow-menu", lhow), word(what.clone()), word("in"), tok(w, local_into_text(w, now), "into", "pk-into", "pk-into-menu", local_into_opts(w, now, false))] };
     foot(
@@ -98,8 +99,8 @@ pub(crate) fn local_options(w: Ws) -> View {
     let read = dynamic(move || {
         let follow = o.follow_local().get();
         seg(vec![
-            ("As they are (Static)".into(), !follow, "pk-read-static".into(), Rc::new(move || o.set_follow_local(false)) as Rc<dyn Fn()>),
-            ("Follow as they grow (Live)".into(), follow, "pk-read-live".into(), Rc::new(move || o.set_follow_local(true))),
+            ("As they are (Static)".into(), !follow, "pk-read-static".into(), o.pick(Choice::FollowLocal(false))),
+            ("Follow as they grow (Live)".into(), follow, "pk-read-live".into(), o.pick(Choice::FollowLocal(true))),
         ])
     });
     let into = dynamic(move || seg(local_into_opts(w, now, true).into_iter().filter(|x| x.ok).take(4).map(|x| (if x.id.ends_with("-new") { "New Log Space".to_string() } else { x.label }, x.on, x.id, x.pick)).collect()));
@@ -284,7 +285,7 @@ pub(crate) fn local_list(w: Ws) -> View {
                         }
                         None => t.push(path.clone()),
                     }
-                    w.pk.set_ticked(t);
+                    w.pk.apply(Pick::Ticked(t));
                 };
                 let sub = match (archive, follow) {
                     (true, true) => "An archive: it opens in a Static Log Space only".to_string(),
@@ -314,11 +315,11 @@ pub(crate) fn local_list(w: Ws) -> View {
                                 let mut z = o.zips().get_untracked();
                                 if let Some(i) = z.iter().position(|(p, _)| *p == zp) {
                                     let _ = z.remove(i);
-                                    o.set_zips(z);
+                                    o.apply(Choice::Zips(z));
                                     return;
                                 }
                                 z.push((zp.clone(), None));
-                                o.set_zips(z);
+                                o.apply(Choice::Zips(z));
                                 let match_path = zp.clone();
                                 w.root.run(|| {
                                     spawn(async move {
@@ -349,7 +350,7 @@ pub(crate) fn local_list(w: Ws) -> View {
                                     }
                                     None => t.push((a.clone(), x.clone())),
                                 }
-                                o.set_entries(t);
+                                o.apply(Choice::Entries(t));
                             };
                             v = v.child(view().flex_row().items_center().pl_5().child(file_row(w, Lucide::File, entry.clone(), String::new(), size, on, true, format!("pk-entry-{entry}"), tick).flex_1()).child(trail()));
                         }

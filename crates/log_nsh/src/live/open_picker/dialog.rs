@@ -4,6 +4,7 @@ use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use nsh_base::theme;
 use crate::files::paths as picker;
+use crate::files::picker::{Choice, Pick};
 use crate::ws::*;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
@@ -128,8 +129,8 @@ fn path_field(w: Ws) -> impl IntoElement {
         .label("Path or user@host:/path")
         .value(move || pk_q.get())
         .on_change(move |s: &str| {
-            w.pk.set_q(s.to_string());
-            o.set_pop(None);
+            w.pk.apply(Pick::Q(s.to_string()));
+            o.apply(Choice::Pop(None));
         })
         .on_submit(move |q: &str| {
             if is_quick(w, q) {
