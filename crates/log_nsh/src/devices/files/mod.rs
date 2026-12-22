@@ -53,8 +53,10 @@ const ROW_MENU_W: f32 = 290.0;
 /// The most folders the path field suggests, and how long it waits before listing another folder.
 const SUGGEST_MAX: usize = 8;
 const SUGGEST_WAIT_MS: u64 = 300;
-/// The suggestions' width: a folder name of about 26 letters.
+/// The suggestions' least width, a folder name of about 26 letters: as wide as the path field when that is more.
 const SUGGEST_W: f32 = size::NAME_W;
+/// The rows of suggestions that show at once; a longer list scrolls.
+const SUGGEST_ROWS: usize = 10;
 /// How long the path field waits after losing focus before it counts as left:
 /// a press on a suggestion takes the focus first and is only a press a moment later.
 const PATH_BLUR_WAIT_MS: u64 = 150;
