@@ -335,7 +335,8 @@ pub fn time_extra_chars(w: Ws) -> usize {
 }
 
 /// The Live state in the status bar: the connection (Follow is [`follow_chip`]).
-pub fn status_chips(w: Ws) -> View {
+/// While `compact`, its dot alone.
+pub(crate) fn status_chips(w: Ws, compact: Memo<bool>) -> View {
     // The text and color it draws, as a memo: the rest of the Info does not make it again.
     let state = computed(move || super::shown(w).map(|(_, _, info)| state_text(&info)));
     view()
@@ -343,21 +344,14 @@ pub fn status_chips(w: Ws) -> View {
         .items_center()
         .gap_2()
         .ml_1p5()
+        .min_w(px(0.0))
+        .flex_shrink(1.0)
         .child(dynamic(move || {
             let Some((text_, color)) = state.get() else {
                 return view();
             };
-            view()
-                .flex_row()
-                .items_center()
-                .gap_2()
-                .child(dot(color, size::DOT))
-                .child(
-                    ui(text_)
-                        .text_xs()
-                        .text_color(theme().fg_2())
-                        .test_id("live-state"),
-                )
+            let text_ = SharedString::from(text_);
+            bar_state(compact, move || text_.clone(), color, "live-state")
         }))
         .child(watch_button(w))
 }
@@ -393,8 +387,9 @@ fn watch_button(w: Ws) -> View {
 
 /// Follow, at the right of the status bar after the Log Format (design 01b):
 /// "Following" at the newest line, else "Follow ↓ 12 new" to go back there;
-/// nothing while paused or on a Static Log Space.
-pub fn follow_chip(w: Ws) -> View {
+/// nothing while paused or on a Static Log Space. While `compact`, each is an arrow
+/// icon; the lines waiting below are then in the button's name.
+pub(crate) fn follow_chip(w: Ws, compact: Memo<bool>) -> View {
     let paused = paused_of(w);
     view().flex_row().items_center().child(dynamic(move || {
         if paused.get() != Some(false) {
@@ -402,10 +397,19 @@ pub fn follow_chip(w: Ws) -> View {
         }
         let unseen = w.live.unseen.get();
         let mark = if w.live.at_end.get() {
-            chip("Following", theme().ok_text(), theme().ok_soft()).test_id("live-following")
+            if compact.get() {
+                bar_mark(Lucide::ArrowDownToLine, "Following", theme().ok_text(), theme().ok_soft(), "live-following")
+            } else {
+                chip("Following", theme().ok_text(), theme().ok_soft()).test_id("live-following")
+            }
         } else {
             let label = if unseen > 0 { format!("Follow ↓ {} new", grouped(unseen)) } else { "Follow ↓".to_string() };
-            link_btn(label, "live-follow").name("Follow: back to the newest line").on_press(move || super::follow_end(w))
+            let back = if compact.get() {
+                ibtn(Lucide::ArrowDown, format!("{label} — back to the newest line"), "live-follow").tone(BtnTone::Accent)
+            } else {
+                link_btn(label, "live-follow").name("Follow: back to the newest line")
+            };
+            back.on_press(move || super::follow_end(w))
         };
         view().flex_row().items_center().child(vsep()).child(mark)
     }))

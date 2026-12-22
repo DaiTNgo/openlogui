@@ -357,6 +357,7 @@ pub fn App() -> impl IntoElement {
     bar.height = Some(px(size::TITLE_BAR_H));
     let mut attrs = WindowAttributes::default();
     attrs.title_bar = Some(bar);
+    attrs.min_size = Some(Some(size(px(size::WINDOW_MIN_W), px(size::WINDOW_MIN_H))));
     app_window().id("main").attributes(attrs).content(content)
 }
 

@@ -333,7 +333,8 @@ fn adb_devices_in_the_dock() {
     until(&mut app, "the report text unpacked", |_| root.join("downloads/bugreport-pixel/bugreport-pixel.txt").exists());
     assert!(!root.join("downloads/bugreport-pixel/version.txt").exists(), "only the ticked entry is unpacked");
     assert_eq!(fake.bug_reports(), vec!["pixel".to_string()], "one at a time");
-    until(&mut app, "the Static Log Space is open", |a| has_part(a, "Static \u{b7} 1 file"));
+    // The note "Unpacked to …" has a button, so the state is its dot: read its name (ADR-0050).
+    until(&mut app, "the Static Log Space is open", |a| a.screen().accessibility(Some("id:static-state")).ok().flatten().is_some_and(|n| n.name == "Static \u{b7} 1 file"));
     // Free again: back to the Device's tab (the new Log Space took the screen).
     app.press("id:tab-page-device-pixel").unwrap();
     until(&mut app, "free again", |a| shows(a, "id:dev-bugreport") && !shows(a, "id:dev-bugreport-status"));

@@ -24,3 +24,5 @@ Found by reading the code on 46c9d5d; nothing was run, so sizes are worked out f
 ## Comments
 
 2026-12-13, agent: Rows 1, 3, 4 fixed (ee19fa3), plus 1d19428: the note shrinks so reserved slots never push the right buttons under the dock footer. Open: 2, 6 (need the app); 5 (Log Format name min width) owner to decide.
+
+2026-12-23, agent: Rows 2, 5, 6 closed by `status-bar-responsive` (ADR-0050), tests in `crates/log_nsh/tests/views/status_bar_tiers.rs` (issue 08). 2: counts are monospace and as wide as the digits shown; a tick that keeps the number of digits moves nothing, a new digit moves what follows (accepted). 5: a change of tab is a change of context, where a move is accepted. 6: the note is cut with "…" and shrinks before the left region. Not looked at in the running app.

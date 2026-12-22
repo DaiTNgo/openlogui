@@ -271,7 +271,8 @@ fn values(w: Ws, key: String) -> View {
 /// In the status bar while the Filter has conditions on and its panel does not
 /// show (the dock hidden, or another panel up): "Filter" or "Filter paused",
 /// no number (its tooltip says the conditions); pressing it shows the Filter panel.
-pub fn filter_chip(w: Ws) -> AnyElement {
+/// While `compact`, the funnel alone, in the same color and with the same name.
+pub(crate) fn filter_chip(w: Ws, compact: Memo<bool>) -> AnyElement {
     let Ws { filter: fh, side, panel, .. } = w;
     dynamic(move || {
         if fh.active(w) == 0 || (side.get() && panel.get() == Panel::Filter) {
@@ -280,12 +281,15 @@ pub fn filter_chip(w: Ws) -> AnyElement {
         let desc = fh.describe(w);
         let paused = fh.paused();
         let key = crate::kit::key_label("mod+alt+1");
-        btn(if paused { "Filter paused" } else { "Filter" }, "filter-chip")
-            .appearance(Appearance::Subtle)
+        let name = if paused { format!("Filter is paused — open the Filter panel  {key}") } else { format!("Filter: {desc} — open the Filter panel  {key}") };
+        let chip = if compact.get() {
+            ibtn(Lucide::Funnel, name, "filter-chip")
+        } else {
+            btn(if paused { "Filter paused" } else { "Filter" }, "filter-chip").icon(Lucide::Funnel).name(name)
+        };
+        chip.appearance(Appearance::Subtle)
             .size(BtnSize::Xs)
             .tone(if paused { BtnTone::Neutral } else { BtnTone::Accent })
-            .icon(Lucide::Funnel)
-            .name(if paused { format!("Filter is paused — open the Filter panel  {key}") } else { format!("Filter: {desc} — open the Filter panel  {key}") })
             .on_press(move || {
                 side.set(true);
                 panel.set(Panel::Filter);

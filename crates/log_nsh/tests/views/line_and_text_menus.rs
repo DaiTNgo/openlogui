@@ -59,7 +59,7 @@ fn line_menu_selection_menu_and_copy() {
     log_nsh::set_open_path(Some(path.clone()));
     let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
     config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
-    config.viewport = Size { width: Points(1300.0), height: Points(900.0) };
+    config.viewport = Size { width: Points(1600.0), height: Points(900.0) };
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     settle(&mut app, 1500);
@@ -120,7 +120,7 @@ fn line_menu_selection_menu_and_copy() {
     app.press("id:cell-level-9").unwrap();
     settle(&mut app, 100);
     // The Line Selection stays, so the status bar shows its Δt (line-time-deltas).
-    assert!(texts(&app).iter().any(|t| t.starts_with("2 lines · Δt")), "{:?}", texts(&app));
+    assert!(texts(&app).iter().any(|t| t.starts_with("Δt ")), "{:?}", texts(&app));
     app.press_key("mod+c").unwrap();
     settle(&mut app, 50);
     assert_eq!(clipboard(&app), [line(4), line(6)].join("\n"), "no text was selected: ⌘C still copies the lines");

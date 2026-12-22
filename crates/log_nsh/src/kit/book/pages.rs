@@ -417,6 +417,18 @@ fn bars_and_rows() -> Group {
                 let toggle = ibtn(Lucide::PanelBottom, "Bottom View", "r1").size(BtnSize::Medium).appearance(Appearance::Transparent);
                 wide().child(small_toolbar(true).child(live(toggle, false)))
             }),
+            item(&["status_frame"], "The frame of every status bar: the docks, what shrinks, the note, what is kept.", "", || {
+                let left = view().child(ui("Shrinks"));
+                let width = BarWidth::new(computed(|| false));
+                let right = view().child(ui(move || SharedString::from(format!("{:?}", width.tier()))));
+                wide().child(status_frame("r4", signal(None::<u8>), [0, 1, 2], width, Some(left), ui("Note"), Some(right)))
+            }),
+            item(&["bar_state", "bar_mark"], "The compact forms of a status bar's items: a state as dot and text or the dot alone, a status as its icon.", "", || {
+                let full = computed(|| false);
+                let compact = computed(|| true);
+                let state = |form| bar_state(form, || SharedString::from("Live · prod-2"), theme().ok_text(), "r5");
+                wide().child(view().flex_row().items_center().gap_3().child(state(full)).child(state(compact)).child(bar_mark(Lucide::ArrowDownToLine, "Following", theme().ok_text(), theme().ok_soft(), "r6")))
+            }),
             item(&["titles_row", "sort_title"], "Column titles over a list; one sorts by it.", "", || {
                 let by = signal(0);
                 wide().child(titles_row().child(sort_title(by, "NAME", Some(0), None, "r2")).child(sort_title(by, "COUNT", Some(1), Some(size::NAME_SM_W / 2.0), "r3")))

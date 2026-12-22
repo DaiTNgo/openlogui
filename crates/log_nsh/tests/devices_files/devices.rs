@@ -132,6 +132,7 @@ fn devices_dock_and_device_tab() {
     assert!(shows(&app, "id:dev-settings") && has(&app, "Not connected"), "{:?}", texts(&app));
     assert!(shows(&app, "id:statusbar-device") && !shows(&app, "id:statusbar"), "per-tab status bar");
     assert!(has(&app, "deploy@10.20.4.12"), "address: {:?}", texts(&app));
+    assert!(shows(&app, "id:dev-apply-note"), "the Settings page says when changes apply: {:?}", texts(&app));
     // The same section index as the Add Device dialog's, left of the form: the SSH sections, the top one marked, a click marks.
     let marked = |app: &Headless, name: &str| app.screen().accessibility_state(&format!("id:set-index-{name}")).unwrap().selected;
     for name in ["address", "sign-in", "route", "keepalive", "port-forwards", "tags", "agents"] {
@@ -144,8 +145,12 @@ fn devices_dock_and_device_tab() {
     settle(&mut app, 800);
     app.press("id:set-index-address").unwrap();
     settle(&mut app, 800);
-    // What follows in the status bar holds still through the connection's states (ticket 23, rows 2 and 3).
-    let addr = bounds(&app, "dev-addr");
+    // The state text reserves no width: the address stands right after it (status-bar-responsive 06).
+    let after_state = |a: &Headless| {
+        let (state, addr) = (bounds(a, "dev-state"), bounds(a, "dev-addr"));
+        addr.0 - (state.0 + state.2)
+    };
+    assert!(after_state(&app) <= 8.5, "no empty slot: {}", after_state(&app));
     // Sign in is one pane as tall as its tallest way: Route stays where it is whichever is chosen
     // (ssh-add-ux-review 12); "asks more" says on the switch's second line that it never reconnects (add-device-ux 04).
     app.press("id:set-signin-password").unwrap();
@@ -172,7 +177,7 @@ fn devices_dock_and_device_tab() {
     app.press("id:dev-prod-2").unwrap();
     until(&mut app, "connected", |a| has(a, "Connected · 38 ms"));
     assert!(!shows(&app, "id:dev-settings"), "the Shell, not Settings");
-    assert_eq!(bounds(&app, "dev-addr").0, addr.0, "the address does not move when connected");
+    assert!(after_state(&app) <= 8.5, "no empty slot when connected: {}", after_state(&app));
     assert!(!has(&app, "Disconnect") && !shows(&app, "id:dev-conn-btn"), "{:?}", texts(&app));
 
     // Files lists the Default Logs' folder.
@@ -288,7 +293,7 @@ fn devices_dock_and_device_tab() {
     until(&mut app, "lost", |a| has(a, "Connection lost · retrying"));
     assert!(shows(&app, "id:dev-lost"));
     assert_eq!(bounds(&app, "dev-shell"), shell, "the banner lies over the Shell (ticket 23, row 1)");
-    assert_eq!(bounds(&app, "dev-addr").0, addr.0, "the address does not move when lost");
+    assert!(after_state(&app) <= 8.5, "no empty slot when lost: {}", after_state(&app));
     fake.set_down(false);
     app.press("id:dev-retry").unwrap();
     until(&mut app, "back", |a| has(a, "Connected · 38 ms") && !shows(a, "id:dev-lost"));

@@ -226,7 +226,7 @@ pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
     let n = name.to_string();
     let v = view().gap_1();
     // On a Device's tab the head (name, Rename…) scrolls with the form; the dialog's is its own.
-    let v = if mode == Mode::Edit { head(v, w, &n, &d) } else { v };
+    let v = if mode == Mode::Edit { head(v, w, &n, &d).child(note("Changes apply on the next connect", NoteTone::Hint).test_id("dev-apply-note")) } else { v };
     let v = connect_with(v, w, &n, &d);
     let mut v = address(v, w, &n, &d);
     if d.kind == Kind::Ssh {

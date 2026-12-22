@@ -8,7 +8,6 @@ use crate::kit::key_label;
 use crate::ws::*;
 use crate::view::delta::{SCAN_NOW, selection_span, selection_span_quick};
 use log_core::duration_fmt::Span;
-use nsh_core::element::ComponentBuilder;
 use nsh_core::{LiveRegion, prelude::*};
 use crate::kit::tokens::AppTheme;
 
@@ -17,55 +16,61 @@ use crate::kit::tokens::AppTheme;
 pub fn status_bar(w: Ws) -> View {
     let only_docks = computed(move || w.page.with(|p| matches!(p, Some(Page::Settings | Page::LogFormat(_) | Page::Command(_) | Page::Compare(_)))));
     let start = computed(move || w.page.with(|p| p.is_none()) && w.tabs.with(|v| v.is_empty()));
+    // One for all the forms of this bar, so a change of tab starts at the width already measured.
+    let width = BarWidth::new(w.toast_has_button());
     view().flex_none().child(dynamic(move || {
         if only_docks.get() {
             // What the app says shows here too (Copy connection config on Settings › Agents).
-            docks_bar(w).child(spacer()).child(toast_view(w)).into_element()
+            bar(w, width, None, None).into_element()
         } else if start.get() {
-            docks_bar(w)
-                .child(vsep())
-                .child(view().flex_row().items_center().gap_1p5().ml_1p5().child(dot(theme().ghost(), size::DOT)).child(ui("No Log Space").text_xs().text_color(theme().muted_foreground)))
-                // What the app says shows here too (a Log Space removed, with Undo; a file that could not open).
-                .child(spacer())
-                .child(toast_view(w))
-                .into_element()
+            // What the app says shows here too (a Log Space removed, with Undo; a file that could not open).
+            let none = view().child(view().flex_row().items_center().gap_1p5().ml_1p5().child(dot(theme().ghost(), size::DOT)).child(ui("No Log Space").text_xs().text_color(theme().muted_foreground)));
+            bar(w, width, Some(none), None).into_element()
         } else {
-            log_status_bar(w).into_element()
+            log_status_bar(w, width).into_element()
         }
     }))
 }
 
-/// The status bar's own box: a foot of the kit's.
-fn bar() -> nsh_base::ToolbarElement {
-    small_toolbar(true)
-        .accessibility_label("Status Bar").test_id("statusbar")
+/// The shared frame (`kit::status_frame`) with the app's left dock and what the app says.
+fn bar(w: Ws, width: BarWidth, left: Option<View>, right: Option<View>) -> nsh_base::ToolbarElement {
+    status_frame("statusbar", w.left, [LeftPanel::Spaces, LeftPanel::Devices, LeftPanel::Commands], width, left, toast_view(w), right)
 }
 
-fn docks_bar(w: Ws) -> nsh_base::ToolbarElement {
-    bar()
-        .child(dock(w, LeftPanel::Spaces, Lucide::Layers, "Log Spaces", "dock-spaces"))
-        .child(dock(w, LeftPanel::Devices, Lucide::Server, "Devices", "dock-devices"))
-        .child(dock(w, LeftPanel::Commands, Lucide::ListVideo, "Commands", "dock-commands"))
-}
-
-/// The status bar's button of a left dock's panel: a press shows it, or closes the one that shows.
-fn dock(w: Ws, p: LeftPanel, path: nsh_icon::Icon, label: &'static str, id: &'static str) -> View {
-    let left = w.left;
-    dock_btn(path, label, id, move || left.get() == Some(p)).on_press(move || left.set(if left.get() == Some(p) { None } else { Some(p) }))
-}
-
-fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
+fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {
         let Ws { file, selected, side, focus_open, .. } = w;
     let line_count = move || crate::view::actions::line_count(w);
     let sel = selection_delta(w);
     // Whether the tab is live, as a memo: the state text below is made again when that
     // changes, not on every change of what `shown` carries (a Live batch's Info).
     let live = computed(move || crate::live::shown(w).is_some());
+    // What gives way, first to last (ADR-0050): below Full the Δt chip goes and Follow is an icon; below Medium
+    // the Log Format goes and the state is a dot; below Narrow the Filter chip is an icon and "lines" goes.
+    // While the note has a button, the state is a dot and the Filter chip an icon at every tier.
+    let short_follow = width.below(BarTier::Full);
+    let no_delta = width.below(BarTier::Full);
+    let no_format = width.below(BarTier::Medium);
+    let dot_state = width.yields(BarTier::Medium);
+    let short_filter = width.yields(BarTier::Narrow);
+    let short_info = width.below(BarTier::Narrow);
+    // The info in full ("12,345 lines", "3 of 40"), or without "lines".
+    let info = move |short: bool| {
+        let lines = |n: usize| if short { grouped(n) } else { format!("{} lines", grouped(n)) };
+        SharedString::from(match (sel.get(), selected.get()) {
+            // A Line Selection of two lines or more: how many.
+            (Some((count, _)), _) => lines(count),
+            (None, Some(n)) => format!("{} of {}", grouped(n + 1), grouped(line_count())),
+            (None, None) => lines(line_count()),
+        })
+    };
+    let delta = move || sel.get().and_then(|(_, span)| span);
     let counts = move |error: bool| {
+        // Monospace, so its digits are tabular and it is as wide as the digits shown.
         let id = if error { "errors" } else { "warnings" };
         btn(move || SharedString::from(crate::view::grid::level_totals(w).map_or("–".to_string(), |c| fmt_count(if error { c[0] } else { c[1] }))), id)
             .appearance(Appearance::Subtle)
             .size(BtnSize::Xs)
+            .mono()
             .name(if error { "Errors — go to the next one" } else { "Warnings — go to the next one" })
             .media(move || {
                 // An error is a square-cornered mark, a warning a round dot.
@@ -76,66 +81,54 @@ fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
                 let _ = crate::view::nav::jump_marked(&crate::command::ctx::Ctx::shown(w), if error { crate::files::reading::ERROR_MARK } else { crate::files::reading::WARN_MARK }, true);
             })
     };
-    bar()
-        .child(dock(w, LeftPanel::Spaces, Lucide::Layers, "Log Spaces", "dock-spaces"))
-        .child(dock(w, LeftPanel::Devices, Lucide::Server, "Devices", "dock-devices"))
-        .child(dock(w, LeftPanel::Commands, Lucide::ListVideo, "Commands", "dock-commands"))
-        .child(vsep())
+    let left = view()
         .child(counts(true))
         .child(counts(false))
         .child(vsep())
         // The Filter chip before the state text: "Reconnecting … in 4 s" ticks
         // and must not push it (ticket 14, row 3).
-        .child(crate::filter::panel::filter_chip(w))
+        .child(crate::filter::panel::filter_chip(w, short_filter))
         // A Live Log Space says how it reads (Live · prod-2, Paused, Reconnecting).
-        .child(dynamic(move || if live.get() { crate::live::ui::status_chips(w) } else { view().flex_row().items_center().gap_1p5().ml_1p5().child(dot(theme().ghost(), size::DOT)).child(
-            ui(move || {
+        .child(view().flex_row().items_center().min_w(px(0.0)).flex_shrink(1.0).child(dynamic(move || {
+            if live.get() {
+                return crate::live::ui::status_chips(w, dot_state);
+            }
+            let text_ = move || {
                 SharedString::from(file.with(|f| match f {
                     Some(f) => format!("Static · {}", plural(f.space.files.len(), "file")),
                     None => "No Log Space".to_string(),
                 }))
-            })
-            .text_xs()
-            .text_color(theme().fg_2()),
-        ) }))
-        .child(spacer())
-        .child(toast_view(w))
+            };
+            view().flex_row().items_center().ml_1p5().min_w(px(0.0)).flex_shrink(1.0).child(bar_state(dot_state, text_, theme().ghost(), "static-state"))
+        })));
+    let right = view()
         // Where the selection is among the Matches of Search.
         .child(when(move || crate::search::position(w).is_some(), move || {
             mono(move || SharedString::from(crate::search::position(w).unwrap_or_default())).mr_3().text_xs().text_color(theme().primary).test_id("match-pos")
         }))
-        // The line info is right-aligned in a box of at least `INFO_MIN_W`, so
-        // what is left of it (the match position, the toast) stays put as the
-        // numbers grow or the mode changes (ticket 14, row 4).
-        .child(view().min_w(px(INFO_MIN_W)).flex_none().flex_row().justify_end().test_id("info-slot").child(
-            mono(move || {
-                // A Line Selection of two lines or more: how many, and the Δt between them.
-                SharedString::from(match (sel.get(), selected.get()) {
-                    (Some((count, Some(span))), _) => format!("{} lines · Δt {}", grouped(count), span.text()),
-                    (Some((count, None)), _) => format!("{} lines", grouped(count)),
-                    (None, Some(n)) => format!("{} of {}", grouped(n + 1), grouped(line_count())),
-                    (None, None) => format!("{} lines", grouped(line_count())),
-                })
-            })
-            .text_xs()
-            .text_color(theme().muted_foreground)
-            .test_id("info"),
-        ))
+        // The line info, as wide as what it says now. It grows leftwards: the
+        // right region is at the far end, so nothing after it moves.
+        .child(view().flex_none().label(move || info(false)).child(mono(move || info(short_info.get())).text_xs().text_color(theme().muted_foreground).test_id("info")))
+        // The Δt between the lines of a Line Selection: its own item, the first to go.
+        .child(when(move || !no_delta.get() && delta().is_some(), move || {
+            mono(move || SharedString::from(delta().map(|d| format!("Δt {}", d.text())).unwrap_or_default())).ml_1p5().text_xs().text_color(theme().muted_foreground).test_id("delta")
+        }))
         // The Log Format of the shown space, like a language picker: opens a menu of formats, with Log Format settings… at its end.
-        .child(
+        .child(when(move || !no_format.get(), move || {
             btn(move || SharedString::from(crate::live::format_apply::space_format(w).unwrap_or_else(|| "Auto-detect".to_string())), "log-format")
                 .appearance(Appearance::Subtle)
                 .size(BtnSize::Xs)
                 .name("The Log Format this Log Space reads with")
                 .on_press(move || crate::live::format_apply::choose_shown_format(w))
                 .says_popup()
-                .ml_3(),
-        )
-        // Follow on a Live Log Space, after the Log Format, in a slot of its
-        // own that is there on every tab (empty on a Static one or while
-        // paused): "Following", "Follow ↓ 1,204 new" or nothing move nothing
-        // else (ticket 14, row 1).
-        .child(view().min_w(px(FOLLOW_SLOT_W)).h(px(size::BTN_SM)).flex_none().flex_row().items_center().test_id("follow-slot").child(crate::live::ui::follow_chip(w)))
+                .ml_3()
+        }))
+        // Follow on a Live Log Space, after the Log Format, in a slot of its own
+        // (empty while paused): "Following", "Follow ↓ 1,204 new" or nothing
+        // move nothing else (ticket 14, row 1). A Static one has no slot.
+        .child(when(move || live.get(), move || {
+            view().min_w(move || px(if short_follow.get() { BAR_ICON_SLOT_W } else { FOLLOW_SLOT_W })).h(px(size::BTN_SM)).flex_none().flex_row().items_center().test_id("follow-slot").child(crate::live::ui::follow_chip(w, short_follow))
+        }))
         .child(vsep())
         // The Bottom View (⌘J), highlighted while it shows.
         .child(
@@ -146,7 +139,8 @@ fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
         .child(when(move || !side.get(), move || {
             dock_btn(Lucide::PanelRight, format!("Show the right dock: Filter, Highlights, Columns  {}", key_label("mod+alt+b")), "dock-right", false)
                 .on_press(move || side.set(true))
-        }))
+        }));
+    bar(w, width, Some(left), Some(right))
 }
 
 /// The Line Selection while it has two lines or more: how many, and the
@@ -185,20 +179,12 @@ fn selection_delta(w: Ws) -> Signal<Option<(usize, Option<Span>)>> {
     sel
 }
 
-/// The advance of one cell of the line info's text (`text_xs()` monospace),
-/// `font::MONO_CHAR_W`.
-const INFO_CHAR_W: f32 = font::MONO_CHAR_W;
-/// The line info's least width: 24 cells, room for "999 999 of 9 999 999"
-/// and "12 345 lines · Δt 12.3 s". One of a kind.
-const INFO_MIN_W: f32 = 24.0 * INFO_CHAR_W;
 /// The Follow slot's least width: its separator and a chip that says
 /// "Follow ↓ 99,999 new". One of a kind.
 const FOLLOW_SLOT_W: f32 = 140.0;
 
-
-
 /// The least width the note's text keeps when the bar is tight (cut with "…"). The buttons never shrink: one that
-/// is cut off cannot be seen or pressed, and the line info beside it keeps its box, so the text gives way. The whole
+/// is cut off cannot be seen or pressed, and the line info beside it is never cut, so the text gives way. The whole
 /// text stays in the note's announcement for screen readers.
 const TOAST_TEXT_MIN_W: f32 = 32.0; // token-ok: the note's own minimum
 
@@ -216,6 +202,8 @@ pub(crate) fn toast_view(w: Ws) -> impl IntoElement {
     let undo = move || w.undo();
     let button = move || toast.with(|t| t.as_ref().and_then(|t| t.button.clone()));
     let focus = move |on: bool| w.toast_hold(ToastHold::Focus, on);
+    // As wide as the buttons drawn: the note keeps that much, so none is cut.
+    let buttons_w = signal(0.0f32);
     when(move || toast.with(|t| t.is_some()), move || {
     cleanup(move || w.toast_unheld());
     view()
@@ -223,11 +211,14 @@ pub(crate) fn toast_view(w: Ws) -> impl IntoElement {
         .items_center()
         .gap_2()
         .mr_3()
-        // The note gives way first when the bar is tight, so the reserved
-        // slots after it (line info, Follow) never push the buttons at the
+        // The note gives way first when the bar is tight, so what follows it
+        // (line info, Follow) never pushes the buttons at the
         // right end under the right dock's footer.
-        .min_w(px(0.0))
-        .flex_shrink(1.0)
+        // With a button it stops at the text's minimum and the buttons; text alone goes on to nothing.
+        .min_w(move || px(if button().is_some() { TOAST_TEXT_MIN_W + TOAST_GAP + buttons_w.get() } else { 0.0 }))
+        // Before the left region gives anything (the state's "…", the Filter chip): flex shrinks each
+        // by its weight, so the note's is far the larger.
+        .flex_shrink(TOAST_SHRINK)
         .overflow_hidden()
         .role(AccessibilityRole::Status)
         .accessibility_live_region(|| LiveRegion::Polite)
@@ -235,25 +226,33 @@ pub(crate) fn toast_view(w: Ws) -> impl IntoElement {
         .on_mouse_leave(move |_: &MouseEvent| w.toast_hold(ToastHold::Pointer, false))
         .test_id("toast")
         .child(ui(move || SharedString::from(toast.with(|t| t.as_ref().map(|t| t.text.clone()).unwrap_or_default()))).truncate().min_w(px(TOAST_TEXT_MIN_W)).flex_shrink(1.0).text_xs().text_color(theme().fg_2()))
-        .child(when(move || matches!(button(), Some(ToastButton::Undo | ToastButton::UndoAnd(_))), move || {
-            note_btn(
-                "undo",
-                focus,
-                undo,
-                view()
-                    .flex_row()
-                    .gap_1p5()
-                    .child(ui("Undo").text_xs().text_color(theme().primary).font_weight(FontWeight::SEMIBOLD))
-                    .child(ui(key_label("mod+z")).text_xs().text_color(theme().faint())),
-            )
-        }))
-        .child(when(move || matches!(button(), Some(ToastButton::Act(_) | ToastButton::UndoAnd(_))), move || {
-            note_btn(
-                "toast-action",
-                focus,
-                move || w.toast_act(),
-                ui(move || SharedString::from(match button() { Some(ToastButton::Act(a) | ToastButton::UndoAnd(a)) => a.label(), _ => "" })).text_xs().text_color(theme().primary).font_weight(FontWeight::SEMIBOLD),
-            )
+        .child(when(move || button().is_some(), move || {
+            view()
+                .flex_none()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .on_layout(move |b: &Bounds<Points>| buttons_w.set(b.size.width.0))
+                .child(when(move || matches!(button(), Some(ToastButton::Undo | ToastButton::UndoAnd(_))), move || {
+                    note_btn(
+                        "undo",
+                        focus,
+                        undo,
+                        view()
+                            .flex_row()
+                            .gap_1p5()
+                            .child(ui("Undo").text_xs().text_color(theme().primary).font_weight(FontWeight::SEMIBOLD))
+                            .child(ui(key_label("mod+z")).text_xs().text_color(theme().faint())),
+                    )
+                }))
+                .child(when(move || matches!(button(), Some(ToastButton::Act(_) | ToastButton::UndoAnd(_))), move || {
+                    note_btn(
+                        "toast-action",
+                        focus,
+                        move || w.toast_act(),
+                        ui(move || SharedString::from(match button() { Some(ToastButton::Act(a) | ToastButton::UndoAnd(a)) => a.label(), _ => "" })).text_xs().text_color(theme().primary).font_weight(FontWeight::SEMIBOLD),
+                    )
+                }))
         }))
 })
 }

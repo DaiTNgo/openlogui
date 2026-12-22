@@ -1,5 +1,5 @@
 //! Time deltas on a Static Log Space (headless, `nsh-testing`): the status
-//! bar's "N lines · Δt …" for a Line Selection (a run, lines apart, one line,
+//! bar's "N lines" and "Δt …" for a Line Selection (a run, lines apart, one line,
 //! Esc), and the Inspector's Time band (its rows, a row pressed goes to its
 //! line, the first line has the same rows with "—", the band is not selectable text). Its own
 //! test binary (the open path is one per process).
@@ -61,7 +61,7 @@ fn selection_delta_and_the_time_band() {
     log_nsh::set_open_path(Some(path.clone()));
     let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
     config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
-    config.viewport = Size { width: Points(1300.0), height: Points(900.0) };
+    config.viewport = Size { width: Points(1600.0), height: Points(900.0) };
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     settle(&mut app, 1500);
@@ -73,20 +73,20 @@ fn selection_delta_and_the_time_band() {
     app.press("id:gutter-2").unwrap();
     app.hold_keys("shift", false).unwrap();
     settle(&mut app, 150);
-    assert!(has(&app, "2 lines · Δt 2.4 s"), "{:?}", texts(&app));
+    assert!(has(&app, "2 lines") && has(&app, "Δt 2.4 s"), "{:?}", texts(&app));
     // A run of lines.
     app.hold_keys("shift", true).unwrap();
     app.press("id:gutter-4").unwrap();
     app.hold_keys("shift", false).unwrap();
     settle(&mut app, 150);
-    assert!(has(&app, "4 lines · Δt 3 m 20 s"), "{:?}", texts(&app));
+    assert!(has(&app, "4 lines") && has(&app, "Δt 3 m 20 s"), "{:?}", texts(&app));
     // Lines apart, the later one picked first: never negative.
     app.press("id:gutter-4").unwrap();
     app.hold_keys("mod", true).unwrap();
     app.press("id:gutter-1").unwrap();
     app.hold_keys("mod", false).unwrap();
     settle(&mut app, 150);
-    assert!(has(&app, "2 lines · Δt 3 m 20 s"), "{:?}", texts(&app));
+    assert!(has(&app, "2 lines") && has(&app, "Δt 3 m 20 s"), "{:?}", texts(&app));
     // Esc lets go of the selection: the count of the view again.
     app.press_key("escape").unwrap();
     settle(&mut app, 150);
