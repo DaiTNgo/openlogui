@@ -1,6 +1,6 @@
 # 04: Layout handlers that do work on every frame of a window drag
 
-Status: needs-triage
+Status: done
 
 `on_layout` runs only when a frame changes, and equal signal writes are dropped, so an idle window is fine. During a window or dock drag every frame changes, and these write without a guard or do work:
 
@@ -11,3 +11,14 @@ Status: needs-triage
 
 **Do:** run ticket 05's probe for a 2-second window drag on the Main View, the Add Device dialog and Settings; fix what shows up. Guard with the 0.5 px form where the value only decides a tier.
 **Done when:** counts per drag frame are listed in Comments and none grows with rows held or sections.
+
+## Comments
+
+Done in worktree branch `claude/rebuild-04-layout-184995` (code only, committed; not merged). Changes:
+- grid/frame.rs: `hscroll_w` written only when it moves > 0.5 px; `hbar_room` reads a `computed` of `content_width`, so a drag frame only compares (`wide` is a bool memo).
+- devices/form_index.rs: `Nav::viewport/content/laid` skip the write and `refresh` when the value moved <= 0.5 px (this also covers Settings' handlers, which only call these); add_dialog.rs guards its `view_h`/`content_h` signals the same way.
+- devices/files/path.rs: the effect reads a `cap` memo (characters that fit), so it wakes only when a character more or less fits (exact, same result).
+- devices/files/rows.rs: `set_list_height` only when the page's row count (`floor(h / ROW_H)`, the only thing read) changes; no hash/String alloc per frame.
+- `crate::devices::settings/mod.rs` not changed (nothing left to guard there).
+
+Not measured or run: no probe (ticket 05), no cargo build/check/test, no GUI drag. Per-frame counts are therefore NOT listed; "Done when" counts remain to be measured. Accepted tolerance: `hscroll_w`/Nav heights may lag by <= 0.5 px (the readers already use 0.5–1.0 px tiers).

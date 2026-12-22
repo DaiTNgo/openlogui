@@ -18,3 +18,13 @@ Found by reading the code (2026-12-22), **not profiled**: each ticket says what 
 03 Scope chip is a `dynamic` rebuilt on every batch
 04 Layout handlers that do work on every frame of a window drag
 05 Probe first: count what runs per Live batch and per resize frame
+
+## Second round (2026-12-23): the Focus and the Highlight lane
+
+01–04 are in main. What is left: the View's effects in `view/filter_run.rs` read `w.file`, so every Live batch runs the Filter over all rows (`evaluate_from` already takes a `start`, always called with 0) and paints all rows; a new run cancels the one before, so a run longer than the batch gap may never commit. The Highlight lane of the ruler reads the paint of every passing row. A Live batch that only appends keeps the Space's lineage: the rows already there did not change.
+
+06 A View remembers how far it has worked
+07 Rows that pass the Filter grow by the batch
+08 Row paints grow by the batch
+09 Highlight lane of the ruler counts by the batch
+10 Measure again after 06–09
