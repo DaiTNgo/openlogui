@@ -30,7 +30,6 @@ impl Space {
     /// - File: a file's new lines follow its block, so only the last file with
     ///   lines can grow; `None` otherwise.
     pub fn appended_in(&self, had: &[usize], order: RowOrder) -> Option<Self> {
-        use crate::filter_index::ViewIndex;
         use crate::index::meta::{NO_TIME, flags::HAS_TIME};
         let many = self.files.len() > 1;
         if many && order != self.order {
@@ -111,7 +110,7 @@ impl Space {
     /// scratch over the same rows makes. `None` when a file shrank, `new` is
     /// empty or the Filter index cannot take them.
     pub fn extended(&self, had: &[usize], new: Vec<(usize, usize)>) -> Option<Self> {
-        use log_core::filter_index::ViewIndex;
+        use crate::filter_index::ViewIndex;
         let before = self.len();
         for (i, f) in self.files.iter().enumerate() {
             if f.parsed.len() < *had.get(i)? {

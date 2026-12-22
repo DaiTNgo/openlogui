@@ -1,7 +1,7 @@
 //! The Index Cache of the app lives in `log_core::index_cache` (no UI); this keeps
 //! it in step with the window's Settings and Log Spaces.
 
-pub(crate) use log_core::index_cache::{LIMIT_KEY, absolute, cached, first_limit_pass, first_limit_pass_in, fresh, keep, remove_in, root, sweep_in};
+pub(crate) use log_core::index_cache::{LIMIT_KEY, absolute, first_limit_pass, first_limit_pass_in, remove_in, root, sweep_in};
 
 /// Keeps what the reading threads know in step with the window: the
 /// setting and its limit, and the files the open tabs read. Called once, by
