@@ -1,7 +1,7 @@
 //! The groups of the Widget Book. A builder goes in the group of its purpose, beside those it could be taken for.
 
 use super::{Group, item};
-use crate::kit::overlay::{menu_check_row, menu_choice_row, menu_list, menu_popup_style, menu_row, menu_sep, popover_at, tip, tip_bubble, tip_live, tip_wrapped};
+use crate::kit::overlay::{menu_check_row, menu_choice_row, menu_list, menu_popup_style, menu_row, menu_row_with, menu_sep, popover_at, tip, tip_bubble, tip_live, tip_wrapped};
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use nsh_base::{menu, theme};
@@ -58,7 +58,7 @@ fn button() -> Group {
                     .child(tones("Subtle", Appearance::Subtle, "bu"))
                     .child(tones("Transparent", Appearance::Transparent, "bt"))
             }),
-            item(&["btn.size"], "Xs 20, Small 22, Medium 24, Row 26, Bar 28.", "", || {
+            item(&["btn.size"], "Xs 20, Small 22, Medium 24 (toolbars), Row 26 (btn's own), Bar 28.", "", || {
                 line()
                     .child(btn("Xs", "s1").size(BtnSize::Xs).on_press(|| {}))
                     .child(btn("Small", "s2").size(BtnSize::Small).on_press(|| {}))
@@ -92,6 +92,20 @@ fn button() -> Group {
                     .child(link_btn("Delete", "l3").tone(BtnTone::Danger).on_press(|| {}))
             }),
             item(&["more_btn"], "More of what can be done (⋯).", "", || line().child(more_btn("More", "i10").on_press(|| {}))),
+            item(&["remove_btn"], "The × of a row: takes it out of its list.", "", || line().child(remove_btn("Remove the rule", "i12").on_press(|| {}))),
+            item(&["dock_btn"], "A toggle of the status bar or a dock's head.", "", || {
+                let (on, flip) = flag(true);
+                line().child(dock_btn(Lucide::PanelBottom, "Bottom View", "i13", on).on_press(flip))
+            }),
+            item(&["btn.icon_position", "btn.flush"], "The icon after the label; no side padding, for a link in a line of text.", "", || {
+                line()
+                    .child(btn("Open", "c4").icon(Lucide::ChevronDown).icon_position(IconPosition::After).on_press(|| {}))
+                    .child(link_btn("in the line", "c5").flush().on_press(|| {}))
+            }),
+            item(&["btn.popup"], "Opens a menu: keeps the ground of the hover while it is open.", "", || {
+                let (open, flip) = flag(true);
+                line().child(btn("Menu", "c6").popup(move || open.get()).on_press(flip))
+            }),
             item(&["chevron_btn"], "Folds a row's part; says expanded or collapsed.", "", || {
                 let (open, flip) = flag(false);
                 line().child(chevron_btn(move || open.get(), "Fold", "i11").on_press(flip))
@@ -126,7 +140,7 @@ fn segmented() -> Group {
     Group {
         id: "segments",
         title: "Segments",
-        about: "One of a few that are always there; exactly one is on. Arrow keys move the choice.",
+        about: "Exactly one of a list is on: segments that stand side by side or wrap, or a dropdown for many.",
         items: vec![
             item(&["segments", "segment"], "Small and Medium.", "", || {
                 let at = signal(0);
@@ -142,6 +156,17 @@ fn segmented() -> Group {
                         .value(at)
                         .on_change(move |v| at.set(v)),
                 )
+            }),
+            item(&["segments.shape"], "Circular: separate pills that wrap, for a list that grows.", "", || {
+                let at = signal(0);
+                let names = ["prod-1", "prod-2", "staging", "a Device with a long name that does not fit in the room there is for it", "db", "cache", "build"];
+                let pills = names.into_iter().enumerate().map(|(i, n)| segment(i, n, format!("g-p{i}"))).collect();
+                wide().child(segments("Device", pills).shape(Shape::Circular).value(at).on_change(move |v| at.set(v)))
+            }),
+            item(&["dropdown"], "Exactly one of many: the chosen label, and a menu; a row off says why.", "", || {
+                let at = signal(0);
+                let rows = vec![segment(0, "threadtime", "g-d0"), segment(1, "brief", "g-d1"), segment(2, "long", "g-d2").disabled_because("needs Android 7")];
+                line().child(dropdown("Line layout", "g-d", rows).value(at).width(size::NAME_W).on_change(move |v| at.set(v)))
             }),
         ],
     }
@@ -176,6 +201,13 @@ fn switches() -> Group {
                     .child(checkbox("Label before", "k7").checked(on).label(ui("Label before")).label_position(LabelPosition::Before).on_change(move |v| on.set(v)))
                     .child(checkbox("Disabled", "k8").checked(on).disabled(true).label(ui("Disabled")).on_change(|_| {}))
             }),
+            item(&["Checkbox::row", "Checkbox::tinted", "Switch::row"], "The whole row, at a list row's height; tinted takes the chosen ground while ticked.", "", || {
+                let (on, _) = flag(true);
+                wide()
+                    .child(checkbox("Small row", "k10").checked(on).label(ui("Small row")).row(RowSize::Small).on_change(move |v| on.set(v)))
+                    .child(switch("Medium row", "k11").checked(on).label(ui("Medium row").flex_1()).label_position(LabelPosition::Before).row(RowSize::Medium).on_change(move |v| on.set(v)))
+                    .child(checkbox("Picker row", "k12").checked(on).label(ui("Picker row")).row(RowSize::Large).tinted().on_change(move |v| on.set(v)))
+            }),
             item(&["Checkbox::indicator"], "A third state with its own mark, as the Filter has: show these, hide these, neither.", "", || {
                 let at = signal(2_u8);
                 view().child(
@@ -208,8 +240,20 @@ fn fields() -> Group {
         title: "Fields",
         about: "Text to type, and the trigger of a dropdown.",
         items: vec![
-            item(&["field", "field_sm"], "In a form (28) and in a Settings row (26).", "", || {
-                wide().gap_2().child(field().placeholder("/var/log/app.log").label("Path")).child(field_sm().placeholder("22").label("Port")).child(field().words().placeholder("A name, in sans").label("Name"))
+            item(&["field"], "Medium, a form's row (26).", "", || {
+                wide().gap_2().child(field().placeholder("/var/log/app.log").label("Path")).child(field().placeholder("22").label("Port")).child(field().words().placeholder("A name, in sans").label("Name"))
+            }),
+            item(&["FieldLook::sized", "FieldLook::title"], "Small 22 (panel heads, filters), Medium 26, Large 30 (pickers, search). title: a page's name.", "", || {
+                wide()
+                    .gap_2()
+                    .child(field().sized(FieldSize::Small).placeholder("Small").label("Small"))
+                    .child(field().sized(FieldSize::Large).placeholder("Large").label("Large"))
+                    .child(field().sized(FieldSize::Large).title().words().placeholder("A page's name").label("Page name"))
+            }),
+            item(&["text_area"], "Several lines, this many high at first; it grows with its text.", "", || wide().child(text_area(3).w_full().placeholder("journalctl -u {service}").label("Script"))),
+            item(&["spin_button"], "A whole number: − field +, arrow and page keys, the wheel.", "", || {
+                let at = signal(16_u64);
+                line().child(spin_button("Lines", "f7", move || at.get()).step(4).range(8..=64).on_change(move |v| at.set(v)))
             }),
             item(&["FieldLook::error_when", "message_slot"], "The error edge, and the line under it that keeps its room.", "", || {
                 let (bad, flip) = flag(true);
@@ -219,8 +263,13 @@ fn fields() -> Group {
                     .child(message_slot("f1", move || bad.get().then(|| "The port is a number up to 65535".to_string()), || Some(("22 when empty".to_string(), theme().hint(), None))))
                     .child(link_btn("Flip the error", "f2").on_press(flip))
             }),
-            item(&["field_box_on", "bare_field"], "A box around several things, and the field without an edge inside it.", "", || wide().child(field_box_on(|| true).child(icon(Lucide::Search, size::ICON_SM)).child(bare_field().label("Search").placeholder("Search")))),
-            item(&["select_trigger"], "The box of a dropdown; the press comes from Select or Menu.", "", || line().child(select_trigger(ui("Default template"), "f3", Some(size::NAME_W), || false)).child(select_trigger(ui("Gone"), "f4", None, || true))),
+            item(&["field_box", "bare_field"], "A box around several things, and the field without an edge inside it; ringed while the focus is inside.", "", || {
+                wide()
+                    .gap_2()
+                    .child(field_box(FieldSize::Medium).child(icon(Lucide::Search, size::ICON_SM)).child(bare_field().label("Search").placeholder("Search")))
+                    .child(field_box(FieldSize::Large).child(bare_field().label("Find").placeholder("Find")))
+            }),
+            item(&["select_trigger"], "The box of a dropdown; the press comes from Select or Menu.", "", || line().child(select_trigger(FieldSize::Medium, ui("Default template"), "f3", Some(size::NAME_W), || false)).child(select_trigger(FieldSize::Small, ui("Gone"), "f4", None, || true))),
             item(&["error_outline"], "A red line around a group of controls; takes no room.", "", || {
                 let at = signal(0);
                 let way = segments("Way", vec![segment(0, "Password", "f5"), segment(1, "Key", "f6")]).value(at).size(SegSize::Small).on_change(move |v| at.set(v));
@@ -243,7 +292,8 @@ fn texts() -> Group {
             item(&["note_line"], "A note on one line, cut with …", "", || wide().child(note_line("A line that is too long for the room it has is cut at the end of that room", NoteTone::Hint))),
             item(&["empty_state"], "Nothing here, and what can be done.", "", || wide().h(px(DEMO_H + DEMO_H)).child(empty_state("No Bookmarks yet", NoteTone::Hint, "x1", vec![btn("Add", "x2").on_press(|| {})]))),
             item(&["colored"], "A line with Syntax Color.", "", || view().child(colored("10:07:10 ERROR [main] code=42 \"card declined\"", font::TEXT_XS))),
-            item(&["key_cap"], "A key in a box.", "The start page writes its keys plain (kbd).", || line().child(key_cap("⌘K")).child(key_cap("N"))),
+            item(&["key_cap"], "A key in a box, named in a sentence or a legend.", "", || line().child(key_cap("⌘K")).child(key_cap("N"))),
+            item(&["key_hint"], "A row's key beside its label, plain and faint.", "", || line().child(ui("Open Files…")).child(key_hint("⌘O"))),
         ],
     }
 }
@@ -275,6 +325,12 @@ fn surfaces() -> Group {
             item(&["dialog_card", "dialog_foot"], "A dialog's card and its buttons.", "", || {
                 view().child(dialog_card(size::DIALOG_SM).child(dialog_title("Delete prod-1?")).child(note("Its files stay on the server.", NoteTone::Hint)).child(dialog_foot(vec![btn("Cancel", "d1").on_press(|| {}), btn("Delete", "d2").appearance(Appearance::Primary).tone(BtnTone::Danger).on_press(|| {})])))
             }),
+            item(&["dialog_foot_bar"], "The foot of a form that scrolls over it: a line above.", "", || wide().child(dialog_foot_bar(vec![btn("Cancel", "d6").on_press(|| {}), btn("Add", "d7").primary(true).on_press(|| {})]))),
+            item(&["compact_card"], "A card with no padding, around rows that reach its edges.", "", || wide().child(compact_card().child(list_row("d8").on_press(|| {}).child(ui("A row"))))),
+            item(&["accordion_card"], "A card of a dock that folds under its head, with an action beside it.", "", || {
+                let open = signal(vec!["level".to_string()]);
+                wide().child(accordion_card("level", || "LEVEL".to_string(), open).ids("d9", "d10").action(ibtn(Lucide::X, "Remove", "d11").size(BtnSize::Xs).on_press(|| {})).body(|| view().px_2().child(note("What it holds.", NoteTone::Hint))))
+            }),
             item(&["dialog_surface"], "dialog_card without padding: the pickers.", "", || view().child(dialog_surface(DEMO_W).h(px(DEMO_H)))),
             item(&["dialog", "dialog_with"], "The window layer and scrim around a card. with: the scrim's press differs from Esc.", "", || {
                 let open = signal(false);
@@ -282,6 +338,24 @@ fn surfaces() -> Group {
                     move || open.get(),
                     move || dialog(size::DIALOG_TOP, Scrim::new(), move || open.set(false), dialog_card(size::DIALOG_SM).child(dialog_title("A dialog")).child(dialog_foot(vec![btn("Close", "d4").on_press(move || open.set(false))]))),
                 ))
+            }),
+            item(&["message_bar"], "A notice that stays: what it says by its ground, and what can be done.", "", || {
+                wide()
+                    .gap_2()
+                    .child(message_bar(MessageIntent::Info, "Deleted the Set.", "d12", vec![link_btn("Undo", "d13").on_press(|| {})]))
+                    .child(message_bar(MessageIntent::Warning, "Connection lost. The list shows what was there then.", "d14", vec![btn("Retry now", "d15").on_press(|| {})]))
+                    .child(message_bar(MessageIntent::Error, "This file could not be read.", "d16", vec![]))
+            }),
+            item(&["overlay_card", "overlay_field", "overlay_head", "overlay_row", "overlay_tag", "overlay_strip", "overlay_foot"], "The search overlay: field, headed rows, a strip and the keys.", "", || {
+                let at = signal(0);
+                let row = move |i: i32, t: &'static str| overlay_row(format!("d-ov-{i}"), ui(t), i == 1, move || at.get() == i, move || at.set(i)).child(overlay_tag("built in"));
+                wide().child(
+                    overlay_card(DEMO_W)
+                        .child(overlay_field(Some(Lucide::TextSearch), bare_field().placeholder("Run a command…").label("Run a command"), Some(ui("in app.log"))))
+                        .child(view().p_1().child(overlay_head("THEMES")).child(row(0, "Gruvbox")).child(row(1, "Gruvbox Dark Hard")))
+                        .child(overlay_strip(ui("A sample of what is under the cursor")))
+                        .child(overlay_foot(&[("↑↓", "choose"), ("↵", "run")], Some(ui("2 themes")))),
+                )
             }),
             item(&["popover_card", "popover_at"], "A card that hangs under a control.", "", || {
                 let (anchor, open) = (element_ref(), signal(false));
@@ -309,10 +383,22 @@ fn bars_and_rows() -> Group {
                 let by = signal(0);
                 wide().child(titles_row().child(sort_title(by, "NAME", Some(0), None, "r2")).child(sort_title(by, "COUNT", Some(1), Some(size::NAME_SM_W / 2.0), "r3")))
             }),
-            item(&["list_row_on"], "A row that can be the chosen one.", "", || {
+            item(&["list_row", "ListRow::size"], "A row of a list: Small 22, Medium 26, Large 30 (a picker). The chosen one is tinted.", "", || {
                 let at = signal(0);
-                let row = move |i: i32, t: &'static str| list_row_on(move || at.get() == i).test_id(&format!("r-row-{i}")).label(t).on_press(move || at.set(i)).child(ui(t));
-                wide().child(row(0, "app.log")).child(row(1, "db.log"))
+                let row = move |i: i32, size: RowSize, t: &'static str| list_row(format!("r-row-{i}")).size(size).selected(move || at.get() == i).rounded().on_press(move || at.set(i)).child(ui(t));
+                wide().child(row(0, RowSize::Small, "Small")).child(row(1, RowSize::Medium, "Medium")).child(row(2, RowSize::Large, "Large"))
+            }),
+            item(&["ListRow::appearance", "ListRow::current"], "Sidebar: the dock's ground and a bar at the left of the chosen one; current moves the bar to the keyboard cursor.", "", || {
+                let row = |id: &'static str| list_row(id).appearance(RowAppearance::Sidebar);
+                wide().bg(theme().sidebar).child(row("r-side-1").selected(true).face().child(ui("Chosen"))).child(row("r-side-2").selected(true).current(false).face().child(ui("Ticked"))).child(row("r-side-3").current(true).face().child(ui("Cursor")))
+            }),
+            item(&["ListRow::disabled", "ListRow::dimmed", "ListRow::inert", "ListRow::grows", "ListRow::popup"], "Off; faint but pressed; shown and not pressed; two lines; opens a menu.", "", || {
+                wide()
+                    .child(list_row("r-off").disabled(true).on_press(|| {}).child(ui("Disabled")))
+                    .child(list_row("r-dim").dimmed(true).on_press(|| {}).child(ui("Dimmed")))
+                    .child(list_row("r-inert").inert().face().child(ui("Always shown")))
+                    .child(list_row("r-two").grows().on_press(|| {}).child(view().child(ui("Two lines")).child(note("The row grows.", NoteTone::Hint))))
+                    .child(list_row("r-pop").popup(false).on_press(|| {}).child(ui("Saved Scopes")))
             }),
             item(&["row_btn", "pressable"], "A row to press with its own content; the ground alone.", "", || wide().child(row_btn().h(px(size::ROW_H)).px_2().label("Open").on_press(|| {}).child(ui("Open Files…"))).child(pressable().p_2().label("Any").on_press(|| {}).child(ui("Anything that is pressed")))),
             item(&["disclosure_trigger"], "The head that folds a section; says expanded or collapsed.", "", || {
@@ -332,6 +418,9 @@ fn menus() -> Group {
         items: vec![
             item(&["menu_row", "menu_sep", "menu_list", "menu_popup_style"], "An action: label, key, danger, bold for the default.", "", || {
                 line().child(menu_of("Actions", || menu_list("m1").child(menu_row("Open", "⏎", false, true, "m2", || {})).child(menu_row("Rename", "F2", false, false, "m3", || {})).child(menu_sep()).child(menu_row("Delete", "⌫", true, false, "m4", || {}))))
+            }),
+            item(&["menu_row_with"], "An action with a second line that says what it does; a row off is dimmed.", "", || {
+                line().child(menu_of("Add", || menu_list("m14").child(menu_row_with("Add Device…", "SSH, ADB or Browser", "", false, false, "m15", || {})).child(menu_row_with("Import", "Nothing to import", "", false, false, "m16", || {}).disabled(true))))
             }),
             item(&["menu_check_row"], "On or off; the menu stays open.", "", || {
                 let (on, flip) = flag(true);
@@ -363,6 +452,9 @@ fn marks() -> Group {
         items: vec![
             item(&["icon", "more_dots"], "A Lucide icon in the text's color; the filled ⋯.", "", || line().child(icon(Lucide::Play, size::ICON)).child(icon(Lucide::Pin, size::ICON_LG)).child(more_dots(size::ICON))),
             item(&["dot"], "A status dot.", "", || line().child(dot(theme().primary, size::DOT)).child(dot(theme().destructive, size::DOT)).child(dot(theme().warn_dot(), size::DOT_SM))),
+            item(&["color_mark"], "The color a rule paints with; a state is a dot.", "dot is a state.", || line().child(color_mark(theme().primary)).child(color_mark(theme().warn_dot()))),
+            item(&["drop_line"], "Where a dragged row would land: over or under it.", "", || wide().gap_2().child(view().relative().child(ui("Above")).child(drop_line(false))).child(view().relative().child(ui("Below")).child(drop_line(true)))),
+            item(&["drag_card"], "What follows the pointer while dragging.", "", || line().child(drag_card(icon(Lucide::Pin, size::ICON)).child(ui("app.log")))),
             item(&["vsep", "spacer"], "A line between buttons; what pushes the rest to the end.", "", || wide().flex_row().items_center().child(ui("Left")).child(vsep()).child(ui("Next")).child(spacer()).child(ui("End"))),
             item(&["swatch_row"], "Colors to pick.", "", || {
                 let at = signal(Some(0x3B82F6_u32)); // token-ok: a sample color

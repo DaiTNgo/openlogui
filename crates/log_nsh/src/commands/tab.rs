@@ -50,33 +50,21 @@ use nsh_base::{MenuEvent, menu};
 use nsh_core::overlay::{Align, Placement};
 use nsh_core::element::desktop::{MenuItem, popup_menu, popup_menu_at};
 use nsh_core::keymap::When;
-use nsh_core::element::input;
 
 /// The Name field in the head: room for about 20 characters of `/name` at the title size.
-const NAME_W: f32 = 190.0;
+const TITLE_W: f32 = 190.0;
 /// The form's measure: a line of script reads in one go.
 const FORM_MAX_W: f32 = 760.0;
 /// The form's side and bottom padding, wider than `sp::SECTION` so it sits in from the tab's edge.
 const PAGE_PAD: f32 = 28.0;
-/// A built-in's example box: 11 pt across, between
-/// `sp::LG` and `sp::XL`, kept as it was.
-const BOX_PAD_X: f32 = 11.0;
-/// The example box's padding down, between `sp::MD` and `sp::LG`, kept as it was.
-const BOX_PAD_Y: f32 = 9.0;
-/// The Script field shows about four lines before it grows.
-const SCRIPT_MIN_H: f32 = 84.0;
 /// "Run on": wide enough for a Device's name and its short address.
 const PICK_W: f32 = 320.0;
-/// The values field of "Run": room for a few `<value>`s.
-const ARGS_W: f32 = 220.0;
 /// The `{value}` column of the values list: room for a dozen characters.
 const VAR_W: f32 = 96.0;
 /// About the height of a line of the result (12.5 pt monospace), before it is measured.
 const LINE_H: f32 = size::LINE_MONO;
 /// The Set menu: room for "this Project and …" under a Set's name.
 const SET_MENU_W: f32 = 310.0;
-/// The Set button's chevron, a notch under `size::ICON_XS`.
-const CHEV: f32 = 9.0;
 
 /// The values a script takes, in order: `{service}`, not `{args}` / `{1}` / `{device}`.
 pub fn vars_of(script: &str) -> Vec<String> {
@@ -191,15 +179,13 @@ pub fn page(w: Ws, name: String) -> View {
     let page = name.clone();
     let p1 = page.clone();
     let name_field: View = if ro {
-        view().w(px(NAME_W)).child(mono(format!("/{name}")).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().primary_text()))
+        view().w(px(TITLE_W)).child(mono(format!("/{name}")).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().primary_text()))
     } else {
         let (p2, p3, p4) = (page.clone(), page.clone(), page.clone());
-        // Not `field()`: the name is the head's title, in the title's size.
-        view().child(input()
-            .w(px(NAME_W))
-            .h(px(size::SMALL_BAR_H))
-            .font_family(crate::kit::mono_family())
-            .text_sm()
+        view().w(px(TITLE_W)).child(field()
+            .sized(FieldSize::Large)
+            .title()
+            .w_full()
             .label("Name")
             .value(name_q)
             .on_change(move |s: &str| {
@@ -271,7 +257,7 @@ fn edit_body(w: Ws, page: String) -> View {
         let c = model::builtins().into_iter().find(|c| c.name == name).unwrap_or_else(|| model::builtins().remove(0));
         body = body
             .child(ui(c.about.clone()).whitespace_normal().text_color(theme().fg_2()))
-            .child(mono(if c.run.first().is_some_and(|r| !r.is_empty()) { format!("e.g. {}", c.run[0]) } else { "built into the app".to_string() }).mt_2p5().px(px(BOX_PAD_X)).py(px(BOX_PAD_Y)).rounded_md().border_1().border_color(theme().border).bg(theme().sidebar).text_color(theme().faint()));
+            .child(mono(if c.run.first().is_some_and(|r| !r.is_empty()) { format!("e.g. {}", c.run[0]) } else { "built into the app".to_string() }).mt_2p5().px(px(sp::LG)).py(px(sp::MD)).rounded_md().border_1().border_color(theme().border).bg(theme().sidebar).text_color(theme().faint()));
     } else {
         body = body
             .child(
@@ -289,14 +275,10 @@ fn edit_body(w: Ws, page: String) -> View {
                     .test_id("cmd-about"),
             )
             .child(
-                // Not `field()`: a text area that grows with the script.
-                input()
-                    .multiline(true)
+                // Four lines before it grows.
+                text_area(4)
                     .w_full()
-                    .min_h(px(SCRIPT_MIN_H))
                     .mt_2p5()
-                    .font_family(crate::kit::mono_family())
-                    .text_xs()
                     .placeholder("Type the shell lines it runs, e.g. journalctl -u {service} -n 50")
                     .label("Script")
                     .value(script)
@@ -319,7 +301,7 @@ fn edit_body(w: Ws, page: String) -> View {
         let label = "Pinned above the Terminal's prompt";
         checkbox(label, "cmd-pin").checked(on).label(ui(label).text_color(theme().fg_2())).on_change(move |_| toggle_pin(w, &n)).mt_4()
     }));
-    body = body.child(view().flex_row().items_center().mt_2().child(ibtn(Lucide::ListVideo, "Commands dock", "cmd-dock").size(BtnSize::Xs).on_press(move || show_dock(w))).child(link_btn("Open the Commands dock", "cmd-dock-link").on_press(move || show_dock(w))));
+    body = body.child(view().flex_row().mt_2().child(link_btn("Open the Commands dock", "cmd-dock-link").icon(Lucide::ListVideo).on_press(move || show_dock(w))));
     view().flex_1().min_h(px(0.0)).child(scroll().flex_1().min_h(px(0.0)).child(body))
 }
 
@@ -371,7 +353,6 @@ fn run_rules(w: Ws, page: String) -> View {
                         .checked(types.contains(&k))
                         .label(ui(k.label()).text_color(theme().fg_2()))
                         .on_change(move |_| flip())
-                        .gap_1p5()
                         .tooltip(tip(k.help().to_string())),
                 );
             }
@@ -442,7 +423,7 @@ fn result_body(w: Ws, page: String) -> View {
                 .test_id("cmd-res-connecting")
                 .child(heading(format!("Connecting to {dev}…")))
                 .child(crate::devices::tab::sign_in(w, dev.clone()))
-                .child(view().flex_row().child(btn("Cancel", "cmd-res-cancel-connect").size(BtnSize::Row).on_press(move || run::stop(w, &p))))
+                .child(view().flex_row().child(btn("Cancel", "cmd-res-cancel-connect").on_press(move || run::stop(w, &p))))
         }
         None => view(),
     });
@@ -517,7 +498,7 @@ fn result_head(w: Ws, page: &str, d: &Draft, run: Option<&Run>) -> View {
         return v
             .child(ui("Not run yet").text_color(theme().faint()).test_id("cmd-res-status"))
             .child(spacer())
-            .child(btn("Run", "cmd-res-run").primary(true).size(BtnSize::Row).on_press(move || run::run_here(w, &p, false)));
+            .child(btn("Run", "cmd-res-run").primary(true).on_press(move || run::run_here(w, &p, false)));
     };
     let dev = if run.dev.is_empty() { d.dev.clone().unwrap_or_default() } else { run.dev.clone() };
     if !dev.is_empty() {
@@ -532,12 +513,12 @@ fn result_head(w: Ws, page: &str, d: &Draft, run: Option<&Run>) -> View {
     v = v.child(ui(run.status_text()).text_color(color).test_id("cmd-res-status")).child(spacer());
     let p = page.to_string();
     if run.running() {
-        v = v.child(btn("Stop", "cmd-res-stop").size(BtnSize::Row).on_press(move || run::stop(w, &p)));
+        v = v.child(btn("Stop", "cmd-res-stop").on_press(move || run::stop(w, &p)));
     } else if run.status == Status::Cancelled {
         // Not run: Run asks again (the Device kept), as before it was cancelled.
-        v = v.child(btn("Run", "cmd-res-run").primary(true).size(BtnSize::Row).on_press(move || run::run_here(w, &p, false)));
+        v = v.child(btn("Run", "cmd-res-run").primary(true).on_press(move || run::run_here(w, &p, false)));
     } else {
-        v = v.child(btn("Run again", "cmd-res-again").primary(true).size(BtnSize::Row).on_press(move || run::run_here(w, &p, true)));
+        v = v.child(btn("Run again", "cmd-res-again").primary(true).on_press(move || run::run_here(w, &p, true)));
     }
     v
 }
@@ -549,22 +530,13 @@ fn run_on(w: Ws, page: &str, runs: bool) -> View {
     let p = page.to_string();
     let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
     on_key_with("escape", always, move |_| run::cancel(w, &p));
-    let mut m = popover_card(PICK_W)
-        .mx_4()
-        .mt_2p5()
-        .px_1()
-        .test_id("cmd-pick")
-        .child(ui(if runs { format!("Run /{} on", c.name) } else { "Run on".to_string() }).px_2().py_1().text_xs().text_color(theme().muted_foreground));
+    let mut m = view().px_1().child(ui(if runs { format!("Run /{} on", c.name) } else { "Run on".to_string() }).px_2p5().py_1().text_xs().text_color(theme().muted_foreground));
     for d in devs {
         let on = w.dev.rt_of(&d.name).conn == Conn::On;
         let (p, n) = (page.to_string(), d.name.clone());
         m = m.child(
-            row_btn()
-                .gap_2()
-                .px_2()
-                .py_1p5()
-                .rounded_md()
-                .test_id(&format!("cmd-pick-{}", d.name))
+            list_row(format!("cmd-pick-{}", d.name))
+                .rounded()
                 .on_press(move || run::picked(w, &p, &n, false))
                 .child(dot(if on { theme().ok_text() } else { theme().ghost() }, size::DOT))
                 .child(ui(d.name.clone()).flex_1().font_weight(FontWeight::MEDIUM))
@@ -572,16 +544,14 @@ fn run_on(w: Ws, page: &str, runs: bool) -> View {
         );
     }
     let p = page.to_string();
-    m.child(view().h(px(1.0)).mx_0p5().my_1().bg(theme().line_soft())).child(
-        row_btn()
-            .px_2()
-            .py_1p5()
-            .rounded_md()
-            .test_id("cmd-pick-cancel")
+    let m = m.child(view().h(px(1.0)).mx_0p5().my_1().bg(theme().line_soft())).child(
+        list_row("cmd-pick-cancel")
+            .rounded()
             .on_press(move || run::cancel(w, &p))
             .child(ui("Cancel").flex_1().text_color(theme().fg_2()))
             .child(ui("Esc").text_xs().text_color(theme().faint())),
-    )
+    );
+    popover_card(PICK_W).mx_4().mt_2p5().test_id("cmd-pick").child(m)
 }
 
 /// The values the command takes, asked before it runs: Enter runs, Esc cancels.
@@ -597,8 +567,8 @@ fn ask_values(w: Ws, page: &str) -> View {
     let (p1, p2, p3) = (page.to_string(), page.to_string(), page.to_string());
     let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
     on_key_with("escape", always, move |_| run::cancel(w, &p3));
-    let field = element_ref();
-    let f2 = field.clone();
+    let input_ref = element_ref();
+    let f2 = input_ref.clone();
     set_timeout(std::time::Duration::from_millis(30), move || f2.focus());
     view()
         .mx_4()
@@ -616,18 +586,20 @@ fn ask_values(w: Ws, page: &str) -> View {
         .test_id("cmd-res-ask")
         .child(mono(format!("/{} {spec}", c.name)).text_color(theme().placeholder()))
         .child(
-            field_sm()
-                .w(px(ARGS_W))
-                .placeholder(names.clone())
-                .label(names)
-                .value(typed)
-                .on_change(move |s: &str| typed.set(s.to_string()))
-                .submit_behavior(nsh_core::SubmitBehavior::Submit)
-                .on_submit(move |_: &str| run::submit_args(w, &p1, &typed.get_untracked()))
-                .element_ref(&field)
-                .test_id("cmd-res-args"),
+            view().w(px(size::NAME_W)).child(
+                field()
+                    .w_full()
+                    .placeholder(names.clone())
+                    .label(names)
+                    .value(typed)
+                    .on_change(move |s: &str| typed.set(s.to_string()))
+                    .submit_behavior(nsh_core::SubmitBehavior::Submit)
+                    .on_submit(move |_: &str| run::submit_args(w, &p1, &typed.get_untracked()))
+                    .element_ref(&input_ref)
+                    .test_id("cmd-res-args"),
+            ),
         )
-        .child(btn("Run", "cmd-res-args-run").primary(true).size(BtnSize::Row).on_press(move || run::submit_args(w, &p2, &typed.get_untracked())))
+        .child(btn("Run", "cmd-res-args-run").primary(true).on_press(move || run::submit_args(w, &p2, &typed.get_untracked())))
         .child(note_line("Esc cancels", NoteTone::Hint))
         .child(if elsewhere.is_empty() { view() } else { view().pr_2().test_id("cmd-res-ask-elsewhere").child(note_line(elsewhere, NoteTone::Hint)) })
 }
@@ -697,7 +669,6 @@ fn confirm_run(w: Ws, page: &str) -> View {
             // `face()`: the question needs the focus and its ref on the button itself.
             btn("Run", "cmd-res-confirm-run")
             .primary(true)
-            .size(BtnSize::Row)
             .face()
             .on_press(move || {
                 run_ref.blur();
@@ -708,7 +679,7 @@ fn confirm_run(w: Ws, page: &str) -> View {
             .on_focus(move || focused.set(true))
             .on_blur(move || focused.set(false)),
         )
-        .child(btn("Cancel", "cmd-res-confirm-cancel").size(BtnSize::Row).no_focus().on_press(move || run::cancel(w, &p2)))
+        .child(btn("Cancel", "cmd-res-confirm-cancel").no_focus().on_press(move || run::cancel(w, &p2)))
         // Says whether the keys answer it now; the buttons stay where they are.
         .child(note_line(move || SharedString::from(if focused.get() { "Enter runs · Esc cancels" } else { "Waiting for an answer" }), NoteTone::Hint).flex_none().test_id("cmd-res-confirm-hint"));
     view().self_start().child(card).child(keys)
@@ -801,21 +772,8 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
         },
     };
     let green = set.as_ref().is_some_and(|s| s.kind == SetKind::Project);
-    let set_btn = view()
-        .h(px(size::ROW_H))
-        .px_2p5()
-        .rounded_full()
-        .border_1()
-        .border_color(if green { theme().ok_edge() } else { theme().border })
-        .bg(if d.set_open { theme().primary_soft() } else { theme().background })
-        .flex_row()
-        .items_center()
-        .gap_1p5()
-        .cursor_pointer()
-        .tooltip(tip("The Set decides which Projects this command is in".to_string()))
-        .test_id("cmd-set")
-        .child(ui(set_label).text_xs().text_color(if green { theme().ok_text() } else { theme().fg_2() }))
-        .child(icon(Lucide::ChevronDown, CHEV).text_color(theme().muted_foreground));
+    let set_name = ui(set_label).text_color(if green { theme().ok_text() } else { theme().fg_2() });
+    let set_btn = select_trigger(FieldSize::Medium, set_name, "cmd-set", None, || false).tooltip(tip("The Set decides which Projects this command is in".to_string()));
     // The Set button opens the Set menu (`Menu`: arrow keys, Return, Escape, a press outside closes it); the
     // draft keeps whether it is open, as before. A command that cannot change has the button alone.
     let set_box = if ro {
@@ -961,7 +919,7 @@ fn why_note(w: Ws, d: &Draft, c: &TermCmd) -> View {
         None
     };
     match note {
-        Some((text, warn)) => view().mb_3p5().px_3().py_2().rounded_md().bg(if warn { theme().warn_soft() } else { theme().primary_wash() }).test_id("cmd-note").child(ui(text).whitespace_normal().text_color(if warn { theme().warn_ink() } else { theme().fg_2() })),
+        Some((text, warn)) => message_bar(if warn { MessageIntent::Warning } else { MessageIntent::Info }, text, "cmd-note", Vec::new()).mb_3p5(),
         None => view(),
     }
 }

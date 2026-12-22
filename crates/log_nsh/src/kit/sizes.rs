@@ -143,7 +143,7 @@ pub(crate) mod alpha {
     pub const ROW_HOVER_BLEND: f32 = 0.045;
     /// `FG` laid over the ground under the pointer about what the solid HOVER was on BG.
     pub const HOVER_OVERLAY: f32 = 0.11;
-    /// The same for a dense list's rows (`colors::soft_hover_overlay`).
+    /// The same for a dense list's rows (`HoverSoft`).
     pub const SOFT_HOVER_OVERLAY: f32 = 0.055;
     /// Stronger hover blend over colored tabs or chips.
     pub const HOVER_STRONG: f32 = 0.12;

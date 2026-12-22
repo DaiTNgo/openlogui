@@ -141,16 +141,16 @@ fn toolbar(w: Ws, id: u64, o: Arc<Outcome>) -> View {
         .border_color(theme().border)
         .child(view().flex_1().min_w(px(0.0)).child(ui(says).truncate().text_sm().text_color(theme().foreground).test_id("compare-summary")))
         .child(mono(move || counter.get()).text_xs().text_color(theme().muted_foreground).test_id("compare-counter"))
-        .child(btn("Previous Difference", "compare-prev").disabled(n == 0).on_press(move || super::step(w, id, false)))
-        .child(btn("Next Difference", "compare-next").disabled(n == 0).on_press(move || super::step(w, id, true)))
+        .child(btn("Previous Difference", "compare-prev").size(BtnSize::Medium).disabled(n == 0).on_press(move || super::step(w, id, false)))
+        .child(btn("Next Difference", "compare-next").size(BtnSize::Medium).disabled(n == 0).on_press(move || super::step(w, id, true)))
         .child(
             btn("Only differences", "compare-only")
                 .appearance(Appearance::Subtle)
-                .size(BtnSize::Small)
+                .size(BtnSize::Medium)
                 .checked(only)
                 .on_press(move || w.cmp.update(id, |t: &mut Tab| t.only_differences = !t.only_differences)),
         )
-        .child(btn("Swap sides", "compare-swap").on_press(move || swap(w, id)))
+        .child(btn("Swap sides", "compare-swap").size(BtnSize::Medium).on_press(move || swap(w, id)))
 }
 
 /// Swap sides: the two sides change places and the comparison is made again.

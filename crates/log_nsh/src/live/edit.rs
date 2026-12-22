@@ -339,8 +339,9 @@ pub fn install(w: Ws) {
         if d.supported() && conn != Conn::On {
             untracked(|| {
                 if conn == Conn::Off && e.tried.get() != d.name {
-                    e.tried.set(d.name.clone());
-                    crate::devices::connect_quiet(w, &d.name);
+                    let n = d.name.clone();
+                    let still = move || e.editing.with_untracked(|x| x.is_some()) && e.device.with_untracked(|x| *x == n);
+                    super::picker::connect_settled(w, d.name.clone(), e.tried, still);
                 }
             });
             return;
@@ -753,25 +754,7 @@ pub fn set_glob_stopped(w: Ws, id: u64, g: &GlobSpec, stopped: bool) {
 
 /// A field of the dialog, `w_px` wide.
 fn dialog_field(w_px: f32, label: &'static str, id: &'static str) -> nsh_core::element::Input {
-    field().w(px(w_px)).label(label).test_id(id)
-}
-
-/// A chip per Device whose files can be followed; the one typed is chosen.
-fn device_chips(w: Ws) -> impl IntoElement {
-    let e = w.live.edit;
-    dynamic(move || {
-        let cur = e.device.get();
-        let mut v = view().flex_row().flex_wrap().items_center().gap_1();
-        for d in super::picker::followable(w) {
-            let here = d.name == cur;
-            let n = d.name.clone();
-            v = v.child(btn(d.name.clone(), format!("live-edit-device-{}", d.name)).shape(Shape::Circular).size(BtnSize::Small).checked(here).on_press(move || {
-                e.error.set(None);
-                e.device.set(n.clone());
-            }));
-        }
-        v
-    })
+    field().width(w_px).label(label).test_id(id)
 }
 
 /// Start from: the newest lines, the last hour or day, or a time typed.
@@ -850,7 +833,13 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .on_press(|| {})
             .child(dialog_title(title))
             .child(mono(was).truncate().text_xs().text_color(theme().faint()).test_id("live-edit-was"))
-            .child(orow("Device", device_chips(w)));
+            .child(orow(
+                "Device",
+                super::picker::device_chips(w, "live-edit-device", move || e.device.get(), move |name| {
+                    e.error.set(None);
+                    e.device.set(name);
+                }),
+            ));
         if glob {
             card = card
                 .child(orow(
@@ -880,13 +869,12 @@ pub fn overlay(w: Ws) -> impl IntoElement {
         }
         card = card.child(dynamic(move || status(w))).child(
             dialog_foot(vec![
-                btn("Cancel", "live-edit-cancel").size(BtnSize::Row).on_press(move || cancel(w)),
+                btn("Cancel", "live-edit-cancel").on_press(move || cancel(w)),
                 view().child(dynamic(move || {
                     let can = matches!(check(w), Check::File { .. } | Check::Glob(_)) && e.error.with(Option::is_none);
                     go_button("Save", "live-edit-save", can, move || save(w))
                 })),
-            ])
-            .pt_1(),
+            ]),
         );
         dialog(size::DIALOG_TOP, Scrim::new().backdrop_id("live-edit-backdrop"), move || cancel(w), card).into_element()
     })

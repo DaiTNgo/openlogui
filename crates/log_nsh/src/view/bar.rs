@@ -59,16 +59,10 @@ fn shift_enter() -> String {
     crate::kit::shortcut_label("shift+enter", crate::files::paths::Platform::current())
 }
 
-/// A button inside a field whose mark is a key name (`↑ ↓ ↵`): text, so not the kit's icon button.
-fn field_btn() -> View {
-    view()
-        .w(px(size::BTN_SM))
-        .h(px(size::BTN_SM))
-        .flex_none()
-        .rounded_md()
-        .items_center()
-        .justify_center()
-        .cursor_pointer()
+/// A button inside a field whose mark is a key name (`↑ ↓ ↵`): text, not an Icon.
+/// `face()`: a Tab stop of its own, not one of the View Bar's toolbar items.
+fn field_btn(glyph: &'static str, id: &'static str, name: String, tone: BtnTone, press: impl Fn() + 'static) -> View {
+    btn(glyph, id).appearance(Appearance::Subtle).tone(tone).box_size(size::BTN_SM).name(name).face().on_press(press)
 }
 
 /// Go to time, right of Search: jumps to the first line at or after a moment, never narrows.
@@ -147,17 +141,8 @@ pub fn go_to_field(w: Ws) -> View {
         .child(dynamic(move || {
             if typed.get() {
                 let ok = ok.get();
-                field_btn()
-                    .hover_bg()
-                    .opacity(if ok { 1.0 } else { 0.6 })
-                    .label("Go to time")
-                    .test_id("go-to-time-go")
-                    .on_press(move || go_to_time())
-                    .child(ui("↵").text_xs().text_color(if ok {
-                        theme().primary
-                    } else {
-                        theme().destructive
-                    }))
+                let tone = if ok { BtnTone::Accent } else { BtnTone::Danger };
+                field_btn("↵", "go-to-time-go", "Go to time".to_string(), tone, move || go_to_time()).opacity(if ok { 1.0 } else { alpha::INACTIVE })
             } else {
                 // A `BTN_SM`-high slot, the key cap in its middle: its edge as far
                 // from the border as the clock's stroke at the other end.
@@ -167,18 +152,7 @@ pub fn go_to_field(w: Ws) -> View {
                     .flex_row()
                     .items_center()
                     .px(px((size::BTN_SM - size::ICON) / 2.0))
-                    .child(
-                        view()
-                            .px_1()
-                            .rounded_sm()
-                            .border_1()
-                            .border_color(theme().border)
-                            .child(
-                                mono(crate::kit::key_label("ctrl+g"))
-                                    .text_xs()
-                                    .text_color(theme().faint()),
-                            ),
-                    )
+                    .child(key_cap(crate::kit::key_label("ctrl+g")))
             }
         }))
 }
@@ -211,12 +185,7 @@ pub(crate) struct QueryField {
 
 /// A button of a field that steps to the previous or the next one.
 fn arrow_btn(glyph: &'static str, label: String, id: &'static str, step: Rc<dyn Fn(bool)>, forward: bool) -> View {
-    field_btn()
-        .hover_bg()
-        .label(label)
-        .test_id(id)
-        .on_press(move || step(forward))
-        .child(ui(glyph).text_color(theme().muted_foreground))
+    field_btn(glyph, id, label, BtnTone::Neutral, move || step(forward))
 }
 
 /// The look of Search, for Search and for Focus Find alike: the field's box
@@ -464,11 +433,11 @@ fn scope_chip(w: Ws) -> View {
             row = row.child(
                 link_btn("Drop them now", "scope-chip-drop")
                     .name(format!("Drop the {} lines held outside the Scope", crate::kit::grouped(n)))
+                    .flush()
                     .on_press(move || {
                         crate::live::scope::drop_outside(w, id);
                     })
-                    .flex_shrink_0()
-                    .px_0p5(),
+                    .flex_shrink_0(),
             );
         }
         row

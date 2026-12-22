@@ -82,8 +82,9 @@ fn head(w: Ws) -> View {
             if n <= FILTER_AT && empty.get() {
                 view().flex_1().child(note_line(format!("{n} commands · double-click runs one"), NoteTone::Muted).flex_1().test_id("cmds-count"))
             } else {
-                view().flex_1().min_w(px(0.0)).child(field_sm()
+                view().flex_1().min_w(px(0.0)).child(field()
                     .words()
+                    .sized(FieldSize::Small)
                     .flex_1()
                     .min_w(px(0.0))
                     .placeholder("Filter commands")
@@ -95,7 +96,7 @@ fn head(w: Ws) -> View {
             }
         }))
         .child(
-            ibtn(Lucide::Plus, "New command", "cmds-new").size(BtnSize::Row).icon_size(size::ICON_SM).icon_color(theme().primary).appearance(Appearance::Secondary).on_press(move || new_command(w)),
+            ibtn(Lucide::Plus, "New command", "cmds-new").appearance(Appearance::Secondary).tone(BtnTone::Accent).on_press(move || new_command(w)),
         )
 }
 
@@ -107,25 +108,13 @@ fn banner(w: Ws) -> View {
     view().absolute().left_2().right_2().bottom_2().child(dynamic(move || {
         let Some(b) = c.banner.get() else { return view() };
         let undo = b.clone();
-        let mut v = view()
-            .flex_none()
-            .px_2p5()
-            .py_2()
-            .rounded_md()
-            .border_1()
-            .border_color(theme().primary_wash_edge())
-            .bg(theme().primary_wash())
-            .test_id("cmds-banner")
-            .child(ui(b.text.clone()).whitespace_normal().line_height(px(size::NOTE_LINE_H)));
-        if !b.warn.is_empty() {
-            v = v.child(note(b.warn.clone(), NoteTone::Warn));
-        }
-        v.child(
-            view()
-                .flex_row()
-                .gap_3()
-                .mt_1()
-                .child(link_btn("Undo", "cmds-banner-undo").on_press(move || {
+        let (intent, said) = if b.warn.is_empty() { (MessageIntent::Info, b.text.clone()) } else { (MessageIntent::Warning, format!("{}\n{}", b.text, b.warn)) };
+        message_bar(
+            intent,
+            said,
+            "cmds-banner",
+            vec![
+                link_btn("Undo", "cmds-banner-undo").on_press(move || {
                     c.banner.set(None);
                     restore(w, undo.undo.clone());
                     if let Some(n) = &undo.close {
@@ -135,8 +124,9 @@ fn banner(w: Ws) -> View {
                         crate::ws::close_page(w, &Page::Command(n.clone()));
                     }
                     w.say(undo.undo_note.clone());
-                }))
-                .child(link_btn("OK", "cmds-banner-ok").tone(BtnTone::Neutral).on_press(move || c.banner.set(None))),
+                }),
+                link_btn("OK", "cmds-banner-ok").tone(BtnTone::Neutral).on_press(move || c.banner.set(None)),
+            ],
         )
     }))
 }
@@ -182,14 +172,14 @@ fn list(w: Ws) -> View {
                 v = v.child(set_menu(w, s));
             }
             if s.cmds.is_empty() {
-                v = v.child(note("Empty. Open a command and choose this Set.", NoteTone::Hint).px_3().pt_0p5().pb_1p5());
+                v = v.child(note("Empty. Open a command and choose this Set.", NoteTone::Hint).mx_3().mt_0p5().mb_1p5());
             }
             for x in shown {
                 v = v.child(row(w, Some(s.clone()), x, &devs, &rf));
             }
         }
         for e in &l.errors {
-            v = v.child(note(e.clone(), NoteTone::Error).px_3().pt_1p5());
+            v = v.child(note(e.clone(), NoteTone::Error).mx_3().mt_1p5());
             // The file it is about, to open and mend (a message starts with its path).
             if let Some(s) = l.sets.iter().find(|s| e.starts_with(&format!("{}: ", s.file.display()))) {
                 v = v.child(open_link(w, s));
@@ -271,7 +261,7 @@ fn group_head(w: Ws, s: Option<CmdSet>, name: String, sub: String) -> View {
         .pl_3()
         .pr_2()
         .test_id(&id)
-        .child(cap(name.to_uppercase()).text_color(if s.as_ref().is_some_and(|s| s.kind == SetKind::Project) { theme().ok_text() } else { theme().muted_foreground }))
+        .child(cap(name.to_uppercase()).text_color(if s.as_ref().is_some_and(|s| s.kind == SetKind::Project) { theme().ok_text() } else { theme().muted_foreground })) // style-ok: only the Project's own Set is told by the ok color
         .child(ui(sub).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().ghost()));
     if let Some(s) = s {
         let file = s.file.clone();
@@ -293,16 +283,7 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
         SetKind::Project => format!("In {project} only: kept in its .logviewer/commands.toml, shared with whoever has the folder."),
         SetKind::Named => "In the Projects ticked below. To use it in another Project, open that Project and choose + Add Set.".to_string(),
     };
-    let mut m = view()
-        .mx_2()
-        .mb_1()
-        .p_1()
-        .rounded_lg()
-        .border_1()
-        .border_color(theme().border)
-        .bg(theme().background)
-        .test_id("cmds-set-menu")
-        .child(note(said, NoteTone::Hint).px_2().py_1());
+    let mut m = view().p_1().child(note(said, NoteTone::Hint).mx_2().my_1());
     // Runs on: one chip per Device; none ticked is every Device.
     let devs = w.dev.list().get();
     let ticked = s.devices.len();
@@ -344,22 +325,16 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
                 checkbox(shown, format!("cmds-set-project-{}", p.display()))
                     .checked(on)
                     .label(content)
+                    .row(RowSize::Medium)
                     .on_change(move |_| flip_project(w, &set, &p2))
-                    .px_2()
-                    .py_1p5()
-                    .rounded_md()
-                    .hover_bg()
                     .tooltip(tip(p.display().to_string())),
             );
         }
     }
     m = m.child(view().h(px(1.0)).mx_0p5().my_1().bg(theme().line_soft()));
     let act = |label: String, hint: &'static str, color: AdaptiveColor, id: &'static str, f: Box<dyn Fn()>| {
-        row_btn()
-            .px_2()
-            .py_1p5()
-            .rounded_md()
-            .test_id(id)
+        list_row(id)
+            .rounded()
             .on_press(move || f())
             .child(ui(label).flex_1().text_color(color))
             .child(ui(hint).text_xs().text_color(theme().faint()))
@@ -378,7 +353,7 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
         m = m.child(act("Remove from this Project".into(), "", theme().foreground, "cmds-set-remove", Box::new(move || remove_here(w, &a))));
         m = m.child(act("Delete Set".into(), "", theme().destructive, "cmds-set-delete", Box::new(move || delete_set(w, &b))));
     }
-    m
+    compact_card().mx_2().mb_1().test_id("cmds-set-menu").child(m)
 }
 
 /// One command: ▸ name args key ⋯. A click opens it to edit; a double
@@ -408,18 +383,11 @@ fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[log_core::device::Device]
     // The row holds the command without its steps: a press asks for them then.
     let (run_c, menu_c, edit_c, pin_c) = (c.clone(), c.clone(), c.clone(), c.clone());
     let pin_on = pinned(w, &c.name);
-    let mut r = view()
-        .h(px(size::ROW_H))
-        .flex_row()
-        .items_center()
-        .gap_1p5()
-        .pl_3()
-        .pr_1()
-        .cursor_pointer()
-        .opacity(if usable { 1.0 } else { alpha::DISABLED })
-        .hover_bg()
+    let mut r = list_row(format!("cmds-row-{}", c.name))
+        .appearance(RowAppearance::Sidebar)
+        .dimmed(!usable)
+        .face()
         .tooltip(tip(tip_text))
-        .test_id(&format!("cmds-row-{}", c.name))
         .element_ref(&rf.item(&row_key(&c)))
         .on_focus(rf.on_focus(&row_key(&c)))
         .on_blur(rf.on_blur(&row_key(&c)))
@@ -434,21 +402,16 @@ fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[log_core::device::Device]
     // The pin's room is kept while unpinned, so the shortcut label does not
     // move on Pin / Unpin and lines up between rows (ticket 16, row 5).
     r = if pin_on {
-        r.child(small_btn(Lucide::Pin, "Unpin from the Terminal", &format!("cmds-pin-{}", c.name), theme().primary, move || toggle_pin(w, &pin_c.name)))
+        r.child(ibtn(Lucide::Pin, "Unpin from the Terminal", format!("cmds-pin-{}", c.name)).size(BtnSize::Xs).icon_color(theme().primary).in_row().on_press(move || toggle_pin(w, &pin_c.name)))
     } else {
         r.child(view().w(px(size::BTN_XS)).h(px(size::BTN_XS)).flex_none())
     };
-    r.child(small_btn(Lucide::Ellipsis, "More", &format!("cmds-more-{}", c.name), theme().faint(), move || row_menu(w, &whole(w, &c))))
+    r.child(more_btn("More", format!("cmds-more-{}", c.name)).size(BtnSize::Xs).icon_color(theme().faint()).in_row().on_press(move || row_menu(w, &whole(w, &c))))
 }
 
 /// `c` as the files hold it now, with its steps (the rows are made without them).
 fn whole(w: Ws, c: &TermCmd) -> TermCmd {
     w.cmds.loaded().with_untracked(|l| l.sets.iter().flat_map(|s| &s.cmds).find(|x| x.name == c.name && x.from == c.from).cloned()).unwrap_or_else(|| c.clone())
-}
-
-/// A small button of a row or panel head. Mostly inside a row that shows HOVER: its own hover is the stronger one.
-fn small_btn(path: nsh_icon::Icon, label: &'static str, id: &str, color: AdaptiveColor, press: impl Fn() + 'static) -> View {
-    ibtn(path, label, id).size(BtnSize::Xs).icon_color(color).in_row().on_press(press)
 }
 
 /// A command's menu: Pin / Unpin, Move to another Set…, Delete (a click edits it).
@@ -483,7 +446,6 @@ fn add_set(w: Ws) -> View {
         return view().mx_2().mt_2p5().child(
             btn("Add Set", "cmds-add-set")
                 .tone(BtnTone::Accent)
-                .size(BtnSize::Bar)
                 .icon(Lucide::Plus)
                 .tip("Put a Set of commands in this Project")
                 .on_press(move || c.add_open.set(true)),
@@ -511,7 +473,7 @@ fn add_set(w: Ws) -> View {
                 .items_center()
                 .gap_1p5()
                 .child(heading("Add Set").flex_1())
-                .child(small_btn(Lucide::X, "Close", "cmds-add-close", theme().hint(), move || {
+                .child(ibtn(Lucide::X, "Close", "cmds-add-close").size(BtnSize::Xs).icon_color(theme().hint()).in_row().on_press(move || {
                     c.add_open.set(false);
                     c.add_for.set(None);
                 })),
@@ -544,7 +506,7 @@ fn add_set(w: Ws) -> View {
             None => "New Set".to_string(),
         }).text_xs().text_color(theme().muted_foreground))
         .child(
-            field_sm()
+            field()
                 .words()
                 .w_full()
                 .placeholder("Name, e.g. prod-ops")
@@ -591,7 +553,7 @@ fn add_set(w: Ws) -> View {
                     import_dialog(w);
                 }).tooltip(tip(".toml a teammate sent".to_string())))
                 .child(spacer())
-                .child(btn("Create Set", "cmds-add-create").primary(true).size(BtnSize::Row).disabled(move || !ok()).on_press(move || create_set(w))),
+                .child(btn("Create Set", "cmds-add-create").primary(true).disabled(move || !ok()).on_press(move || create_set(w))),
         )
 }
 

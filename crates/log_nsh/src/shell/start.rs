@@ -23,11 +23,6 @@ const PAGE_GAP: f32 = 26.0;
 /// A row's room above and below its one line of text.
 const ROW_PY: f32 = 7.0;
 
-/// A key hint (`⌘O`): plain faint text, no box.
-fn kbd(k: String) -> View {
-    view().child(mono(k).text_xs().text_color(theme().faint()))
-}
-
 /// Kept: faint caps with a rule to the edge; the other section titles differ in size, color and anchor.
 /// A section: its heading in capitals, a thin line to the edge, then its rows.
 fn section(title: &'static str, rows: Vec<View>) -> View {
@@ -60,7 +55,7 @@ fn entry(glyph: nsh_icon::Icon, name: &'static str, hint: Option<&'static str>, 
         None => row.child(view().flex_1()),
     };
     if let Some(k) = key {
-        row = row.child(kbd(k));
+        row = row.child(key_hint(k));
     }
     row
 }

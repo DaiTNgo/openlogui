@@ -112,6 +112,9 @@ A page is built from `kit/` (ADR-0047). Do not draw a button, field, note, chip,
 | an icon button; an inline link | `ibtn(icon, name, id)`; `link_btn(label, id)`: both are a `Btn`, with the same props |
 | something on or off: a filter, a pill of a list | the same button with `.checked(..)`; `.shape(Shape::Circular)` for the pill |
 | one of a few | `segments(name, vec![segment(value, label, id)])` + `.value` `.on_change` |
+| exactly one of a list that grows | the same with `.shape(Shape::Circular)`: pills that wrap; arrow keys choose each one they pass |
+| exactly one of many | `dropdown(name, id, vec![segment(..)])` + `.value` `.on_change` |
+| a key | `key_hint` beside a row's label, `key_cap` in a sentence |
 | a switch or a tick, with its text | `switch(name, id)`, `checkbox(name, id)` + `.checked` `.label` `.on_change` (one Tab stop) |
 | a text field | `field`, `field_sm`, `bare_field` + `.error_when` `.words` |
 | a dropdown, a menu's choice | `select_trigger`, `menu_choice_row` |
@@ -122,6 +125,8 @@ A page is built from `kit/` (ADR-0047). Do not draw a button, field, note, chip,
 | a card, a popover's, a dialog's | `card`, `popover_card`, `dialog_card` + `dialog_foot` |
 
 Another look is a prop, another behavior is another component; prop names follow Fluent UI v9.
+
+On a kit component write only props and placement (margins, `flex_1`, `w_full`, `self_*`…), never a size, padding, color or font: `tests/views/props_only.rs` counts them.
 
 Something that cannot be done is `.disabled(..)`, not only painted dim. A list row with its own content is `row_btn()`; one that is chosen, folds or opens a menu says so (`says_selected`, `disclosure_trigger`, `says_popup`). `tests/views/no_own_looks.rs` counts what a feature draws by hand; a new file may have none.
 

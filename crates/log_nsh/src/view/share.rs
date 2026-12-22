@@ -543,10 +543,9 @@ pub fn install(w: Ws) {
 
 fn buttons(cancel: impl Fn() + 'static, cancel_id: &str, go_label: &str, go_id: &str, can_go: bool, go: impl Fn() + 'static) -> View {
     dialog_foot(vec![
-        btn("Cancel", cancel_id).size(BtnSize::Row).on_press(cancel),
-        btn(go_label.to_string(), go_id).primary(true).size(BtnSize::Row).disabled(!can_go).on_press(go),
+        btn("Cancel", cancel_id).on_press(cancel),
+        btn(go_label.to_string(), go_id).primary(true).disabled(!can_go).on_press(go),
     ])
-    .pt_1()
 }
 
 /// A part of a sheet with its tick box.
@@ -555,9 +554,8 @@ fn part_row(part: Part, on: bool, id: String, press: impl Fn() + 'static) -> Vie
     checkbox(label.clone(), id)
         .checked(on)
         .label(ui(label).text_xs().text_color(theme().foreground))
+        .row(RowSize::Medium)
         .on_change(move |_| press())
-        .h(px(size::ROW_H))
-        .flex_none()
 }
 
 /// The Copy sheet: a tick per part, the text that will be copied, its size.

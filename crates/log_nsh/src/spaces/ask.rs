@@ -172,31 +172,19 @@ pub fn overlay(w: Ws, runs: Runs) -> impl IntoElement {
             // their formats" is the default; only the other button writes.
             on_key_with("enter", always, move |_| cancel(w));
             card = card.child(
-                view()
-                    .flex_row()
-                    .flex_wrap()
-                    .justify_end()
-                    .gap_2()
-                    .pt_1()
-                    .child(btn("Keep their formats", "space-ask-keep").primary(true).size(BtnSize::Row).on_press(move || cancel(w)))
-                    .child(btn(format!("Use {} for every file", choice_name(choice)), "space-ask-every").size(BtnSize::Row).on_press(move || use_every(w, runs))),
+                dialog_foot(vec![
+                    btn("Keep their formats", "space-ask-keep").primary(true).on_press(move || cancel(w)),
+                    btn(format!("Use {} for every file", choice_name(choice)), "space-ask-every").on_press(move || use_every(w, runs)),
+                ])
+                .flex_wrap(),
             );
             return dialog(size::DIALOG_TOP, Scrim::new().backdrop_id("space-ask-backdrop"), move || cancel(w), card);
         }
         let go_btn = btn(go, "space-ask-go")
             .primary(true)
             .tone(if danger { BtnTone::Danger } else { BtnTone::Accent })
-            .size(BtnSize::Row)
             .on_press(move || confirm(w, runs));
-        card = card.child(
-            view()
-                .flex_row()
-                .gap_2()
-                .pt_1()
-                .child(spacer())
-                .child(btn("Cancel", "space-ask-cancel").size(BtnSize::Row).on_press(move || cancel(w)))
-                .child(go_btn),
-        );
+        card = card.child(dialog_foot(vec![btn("Cancel", "space-ask-cancel").on_press(move || cancel(w)), go_btn]));
         if !renaming {
             on_key_with("enter", always, move |_| confirm(w, runs));
         }

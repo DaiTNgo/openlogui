@@ -188,9 +188,8 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                 checkbox(format!("Read the {b} buffer"), format!("logcat-edit-buffer-{b}"))
                     .checked(move || e.buffers.with(|v| v.iter().any(|x| x == b)))
                     .label(mono(b).text_xs().text_color(theme().fg_2()))
-                    .on_change(move |_| flip())
-                    .px_1p5()
-                    .py_1(),
+                    .row(RowSize::Small)
+                    .on_change(move |_| flip()),
             );
         }
         // The apps of the Device, as its tab listed them when it connected.
@@ -235,15 +234,14 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .child(foot)
             .child(
                 dialog_foot(vec![
-                    btn("Cancel", "logcat-edit-cancel").size(BtnSize::Row).on_press(move || cancel(w)),
+                    btn("Cancel", "logcat-edit-cancel").on_press(move || cancel(w)),
                     view().child(dynamic(move || {
                         let new = spec_of(&e.buffers.get(), &e.app.get(), e.adv.get());
                         // Off while an option is refused, a pid is no number, or apps have no pid to go by.
                         let can = new != was2 && e.error.with(Option::is_none) && e.adv.blocked(&new.packages).is_none();
                         go_button("Save", "logcat-edit-save", can, move || save(w))
                     })),
-                ])
-                .pt_1(),
+                ]),
             );
         dialog(size::DIALOG_TOP, Scrim::new().backdrop_id("logcat-edit-backdrop"), move || cancel(w), card).into_element()
     })

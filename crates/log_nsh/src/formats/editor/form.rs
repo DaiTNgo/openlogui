@@ -12,9 +12,6 @@ use nsh_core::prelude::*;
 
 /// The editor's top bar: as tall as a text field.
 pub(super) const TOP_H: f32 = size::FIELD_H;
-/// The fields and buttons of the editor's form: as tall as a small bar, a
-/// size up from `size::BTN`.
-pub(super) const CTRL_H: f32 = size::SMALL_BAR_H;
 /// The editor's column: a reading width for the form, Fields and Preview,
 /// and its margins (a page, not a panel: wider than any `sp` step).
 pub(super) const MAIN_MAX_W: f32 = 900.0;
@@ -22,8 +19,6 @@ pub(super) const MAIN_PX: f32 = 32.0;
 pub(super) const MAIN_PB: f32 = 40.0;
 /// The room above each block of the editor (Template, Fields, Preview).
 pub(super) const BLOCK_GAP: f32 = 22.0;
-/// The Name field.
-pub(super) const NAME_W: f32 = 220.0;
 /// The Fields table's Field and Token columns, and its "Read on" column.
 pub(super) const FIELD_COL_W: f32 = 150.0;
 pub(super) const READ_ON_W: f32 = 110.0;

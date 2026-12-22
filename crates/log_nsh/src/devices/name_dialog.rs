@@ -135,7 +135,7 @@ fn card(w: Ws) -> View {
         )
         .child(error)
         .child(dialog_foot(vec![
-            btn(if renaming { "Cancel" } else { "Back" }, "name-dialog-back").size(BtnSize::Row).on_press(move || back(w)),
-            btn("Save", "name-dialog-save").primary(true).size(BtnSize::Row).on_press(move || confirm(w)),
+            btn(if renaming { "Cancel" } else { "Back" }, "name-dialog-back").on_press(move || back(w)),
+            btn("Save", "name-dialog-save").primary(true).on_press(move || confirm(w)),
         ]))
 }

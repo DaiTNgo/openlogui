@@ -78,6 +78,8 @@ fn what(t: ReadSignal<Transfer>) -> Text {
 /// A file being edited: what it is, how its saves go, Stop.
 fn editing_row(w: Ws, name: String, id: u64, t: ReadSignal<Transfer>) -> View {
     let state = move || t.with(|t| SharedString::from(if t.note.is_empty() { "Each save is uploaded".to_string() } else { t.note.clone() }));
+    let kind = computed(move || tone(t));
+    let state_id = format!("dev-x-state-{id}");
     frame(id)
         .child(view().flex_row().items_center().gap_1p5().child(icon(Lucide::Pencil, size::ICON_SM).text_color(theme().primary)).child(what(t)))
         .child(
@@ -85,7 +87,7 @@ fn editing_row(w: Ws, name: String, id: u64, t: ReadSignal<Transfer>) -> View {
                 .flex_row()
                 .items_center()
                 .gap_2()
-                .child(note_line(state, NoteTone::Hint).text_color(move || tone(t).color()).flex_1().min_w(px(0.0)).test_id(&format!("dev-x-state-{id}")))
+                .child(view().flex_1().min_w(px(0.0)).child(dynamic(move || note_line(state, kind.get()).test_id(&state_id))))
                 .child(link_btn("Stop", format!("dev-x-stop-{id}")).on_press(move || edit::stop(w, &name, id))),
         )
 }
@@ -118,6 +120,7 @@ fn row(w: Ws, name: String, id: u64, t: ReadSignal<Transfer>) -> View {
     };
     // An install's refusal is read whole: its hint is the part that helps.
     let whole = computed(move || t.with(|t| t.install && t.error.is_some()));
+    let kind = computed(move || tone(t));
     let (n_close, n_cancel, n_retry) = (name.clone(), name.clone(), name);
     frame(id)
         .child(
@@ -129,9 +132,8 @@ fn row(w: Ws, name: String, id: u64, t: ReadSignal<Transfer>) -> View {
                 .child(what(t))
                 // ×: the row goes (a running one is cancelled first).
                 .child(
-                    ibtn(Lucide::X, "Remove from the list", format!("dev-x-close-{id}"))
+                    remove_btn("Remove from the list", format!("dev-x-close-{id}"))
                         .name(move || SharedString::from(if t.with(|t| t.finished) { "Remove from the list" } else { "Cancel and remove from the list" }))
-                        .no_tip()
                         .on_press(move || xfer::close(w, &n_close, id)),
                 ),
         )
@@ -146,8 +148,8 @@ fn row(w: Ws, name: String, id: u64, t: ReadSignal<Transfer>) -> View {
                 .gap_2()
                 .child(view().flex_1().min_w(px(0.0)).child(dynamic(move || {
                     let words = move || SharedString::from(state.get());
-                    let line = if whole.get() { note(words, NoteTone::Hint) } else { note_line(words, NoteTone::Hint) };
-                    line.text_color(move || tone(t).color()).test_id(&format!("dev-x-state-{id}"))
+                    let line = if whole.get() { note(words, kind.get()) } else { note_line(words, kind.get()) };
+                    line.test_id(&format!("dev-x-state-{id}"))
                 })))
                 // Failed: Retry copies again only the files that failed.
                 .child(when(move || t.with(|t| t.finished && t.error.is_some()) && xfer::can_retry(id), move || {

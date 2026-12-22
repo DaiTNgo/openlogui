@@ -445,21 +445,14 @@ fn body(w: Ws, p: Panel) -> View {
             switch("Giờ như trong file", "live-sources-raw")
                 .checked(raw)
                 .label(ui("Giờ như trong file").text_xs().text_color(theme().foreground))
+                .row(RowSize::Medium)
                 .on_change(move |_| flip())
-                .h(px(size::ROW_H))
-                .px_2p5()
-                .hover_soft()
                 .label("Giờ như trong file — show and order the rows by the time in the files; the Clock Offsets are kept"),
         );
     }
     panel
         .child(
-            row_btn()
-                .h(px(size::ROW_H))
-                .px_2p5()
-                .gap_2()
-                .hover_soft()
-                .test_id("live-sources-add")
+            list_row("live-sources-add")
                 .on_press(move || {
                     w.live.sources.open.set(false);
                     follow_other_in(w, id);
@@ -536,13 +529,11 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
         let mut row = checkbox(format!("Keep the lines of {name}"), format!("live-source-{name}"))
             .checked(move || !is_hidden(w, &n_box))
             .label(content)
+            .row(RowSize::Medium)
             .on_change(move |_| {
                 let ticked = !is_hidden(w, &n_press);
                 set_shown(w, &n_press, !ticked);
             })
-            .h(px(size::ROW_H))
-            .px_2p5()
-            .hover_soft()
             .label({
                 let n = name.clone();
                 let base = format!("{name} — {label}");

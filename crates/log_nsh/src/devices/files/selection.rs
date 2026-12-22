@@ -70,8 +70,7 @@ pub(super) fn selection(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement 
         // Clear: a stray click would lose a selection of many rows otherwise unseen.
         if picks_shown && !glob {
             head = head.child(
-                btn("Clear", "dev-clear-selection")
-                    .tone(BtnTone::Accent)
+                link_btn("Clear", "dev-clear-selection")
                     .size(BtnSize::Xs)
                     .name("Clear the selection")
                     .on_press(move || crate::devices::clear_selection(w, &c)),
@@ -94,12 +93,11 @@ pub(super) fn selection(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement 
                     .child(spacer())
                     .child(
                         btn("Open a copy", "dev-copy")
-                            .size(BtnSize::Row)
                             .disabled(!copy_live)
                             .on_press(move || crate::devices::open_files(w, &a, p1.clone(), None)),
                     )
                     .child(if live {
-                        let trigger = btn(follow, "dev-follow").primary(true).size(BtnSize::Row).face();
+                        let trigger = btn(follow, "dev-follow").primary(true).face();
                         let list = follow_rows(menu_list("dev-follow-menu"), "", "dev-follow", false, move |choice| {
                             if logcat {
                                 crate::devices::follow_sources(w, &b, p2.clone(), true, choice)
@@ -123,7 +121,7 @@ pub(super) fn selection(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement 
                                 .child(list),
                         )
                     } else {
-                        btn(follow, "dev-follow").primary(true).size(BtnSize::Row).disabled(true).on_press(|| {})
+                        btn(follow, "dev-follow").primary(true).disabled(true).on_press(|| {})
                     }),
             )
     })

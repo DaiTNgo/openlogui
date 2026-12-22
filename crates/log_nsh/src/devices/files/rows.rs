@@ -1,6 +1,5 @@
 //! Device Files: the list box, file rows and their menu.
 
-use crate::devices::files::CURSOR_EDGE;
 use crate::devices::files::LINK_NUDGE;
 use crate::devices::files::OWNER_COL_W;
 use crate::devices::files::PERM_COL_W;
@@ -107,8 +106,7 @@ pub(super) fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[Strin
     let k1 = key.clone();
     let f2 = full.clone();
     let more = format!("More for {}", e.name);
-    let dots = ibtn(Lucide::Ellipsis, more, format!("dev-more-{}", e.name))
-        .icon_size(size::ICON)
+    let dots = more_btn(more, format!("dev-more-{}", e.name))
         .in_row()
         .popup(move || menu_open)
         .on_press({
@@ -121,7 +119,6 @@ pub(super) fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[Strin
                 }
             }
         });
-    let dots = if menu_open { dots.bg(theme().primary_soft()) } else { dots };
     let label = match (&e.link, e.broken) {
         (Some(t), true) => format!("Broken link → {t}"),
         (Some(t), false) => format!("→ {t}"),
@@ -129,20 +126,14 @@ pub(super) fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[Strin
         _ if archive || !is_ssh(devs, name) => format!("{full} · double-click opens a copy"),
         _ => format!("{full} · double-click edits it"),
     };
-    let mut row = row_btn()
-        .h(px(size::ROW_H))
-        .gap_1p5()
-        .pl_2p5()
-        .pr_1p5()
+    let mut row = list_row(format!("dev-file-{}", e.name))
+        .appearance(RowAppearance::Sidebar)
+        .selected(on)
+        .current(cursor)
+        .dimmed(dimmed)
+        .face()
         .focusable(false)
-        .bg(if on { theme().primary_row() } else { theme().sidebar })
-        .hover_row(on, theme().primary_row())
-        .says_selected(move || on)
-        .border_l(px(CURSOR_EDGE))
-        .border_color(if cursor { theme().primary } else if on { theme().primary_row() } else { theme().sidebar })
-        .opacity(if dimmed { alpha::DIM } else { 1.0 })
         .label(label)
-        .test_id(&format!("dev-file-{}", e.name))
         .on_press(move |p: &PressEvent| crate::devices::row_pressed(w, &n1, &k1, p))
         .child(
             view()
@@ -294,15 +285,14 @@ pub(super) fn row_menu(w: Ws, name: &str, full: &str, is_dir: bool, archive: boo
                 }
             };
             let edit_item = item("Edit…", if archive { "archive" } else { "⏎" }, false, true, "dev-m-edit", Box::new(go));
-            let edit_item = edit_item.disabled(!on);
-            m = m.child(if on { edit_item } else { edit_item.opacity(alpha::MUTED) });
+            m = m.child(edit_item.disabled(!on));
         }
         m = m
             .child(item(&copy, "", false, !ssh, "dev-m-copy", Box::new(move || crate::devices::open_files(w, &b, copy_files.clone(), None))));
         m = if can_follow {
             follow_rows(m.child(menu_sep()), follow, "dev-m-follow", false, move |choice| crate::devices::open_files(w, &a, live.clone(), Some(choice)))
         } else {
-            m.child(item(&follow, if archive { "archive" } else { "" }, false, false, "dev-m-follow", Box::new(|| {})).disabled(true).opacity(alpha::MUTED))
+            m.child(item(&follow, if archive { "archive" } else { "" }, false, false, "dev-m-follow", Box::new(|| {})).disabled(true))
         };
         m = m
             .child(menu_sep())

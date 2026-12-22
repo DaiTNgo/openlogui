@@ -15,7 +15,6 @@ use crate::settings::NUMBER_W;
 use crate::settings::ROW_PY;
 use crate::settings::UNDER_NAME;
 use crate::settings::UNIT_W;
-use crate::settings::WHEEL_STEP;
 use crate::settings::commit_number;
 use crate::settings::copy;
 use crate::settings::reset;
@@ -65,7 +64,6 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
         .child(
             view().h(px(HELP_H)).overflow_hidden().tooltip(tip_wrapped(d.help)).opacity(move || if bad().is_some() { 0.0_f32 } else { 1.0 }).child(
                 note(d.help, NoteTone::Hint)
-                    .line_height(px(LINE_H))
                     .number_of_lines(2u32)
                     .text_overflow(EllipsizeMode::Tail)
                     .test_id(&format!("set-{key}-help")),
@@ -128,18 +126,20 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
             effect(move || typed.set(copy::shown(key, s.prefs.with(|p| p.number(key)))));
             let line = view().flex_row().items_center().gap_1p5().opacity(dim);
             line.child(
-                    field_sm()
+                view().w(px(NUMBER_W)).child(
+                    field()
                         .error_when(move || s.bad.with(|v| v.iter().any(|(k, _)| k == key)))
                         .disabled(blocked)
-                        .w(px(NUMBER_W))
+                        .w_full()
                         .label(d.label)
                         .value(typed)
                         .on_change(move |t: &str| typed.set(t.to_string()))
                         .on_submit(move |t: &str| commit_number(w, key, t, typed))
                         .on_blur(move || commit_number(w, key, &typed.get_untracked(), typed))
                         .test_id(&format!("set-{key}-input")),
-                )
-                .child(note_line(unit, NoteTone::Hint).w(px(UNIT_W)))
+                ),
+            )
+            .child(view().w(px(UNIT_W)).child(note_line(unit, NoteTone::Hint)))
         }
         Kind::Theme => crate::settings::appearance::control(w),
         // The Data Font is picked from the fonts of this computer.
@@ -155,15 +155,17 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                 }
             };
             view().flex_row().items_center().gap_1p5().child(
-                field_sm()
-                    .w(px(NUMBER_W * 2.0))
-                    .label(d.label)
-                    .placeholder(default)
-                    .value(typed)
-                    .on_change(move |t: &str| typed.set(t.to_string()))
-                    .on_submit(move |t: &str| commit(t))
-                    .on_blur(move || commit(&typed.get_untracked()))
-                    .test_id(&format!("set-{key}-input")),
+                view().w(px(size::NAME_W)).child(
+                    field()
+                        .w_full()
+                        .label(d.label)
+                        .placeholder(default)
+                        .value(typed)
+                        .on_change(move |t: &str| typed.set(t.to_string()))
+                        .on_submit(move |t: &str| commit(t))
+                        .on_blur(move || commit(&typed.get_untracked()))
+                        .test_id(&format!("set-{key}-input")),
+                ),
             )
         }
         Kind::Folder { default } => view()
@@ -175,13 +177,13 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                     let v = s.prefs.with(|p| p.choice(key));
                     SharedString::from(if v.is_empty() { default.to_string() } else { v })
                 })
-                .w(px(NUMBER_W * 2.0))
+                .w(px(size::NAME_W))
                 .truncate()
                 .text_xs()
                 .text_color(theme().fg_2())
                 .test_id(&format!("set-{key}-path")),
             )
-            .child(btn("Choose…", format!("set-{key}-choose")).size(BtnSize::Row).on_press(move || {
+            .child(btn("Choose…", format!("set-{key}-choose")).on_press(move || {
                 w.root.run(|| {
                     spawn(async move {
                         let dialog = nsh_core::file_dialog::OpenDialog::folders().title("Download folder").button_label("Choose");
@@ -204,15 +206,17 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                 }
             };
             view().flex_row().items_center().gap_1p5().child(
-                field_sm()
-                    .w(px(NUMBER_W * 2.0))
-                    .label(d.label)
-                    .placeholder(default)
-                    .value(typed)
-                    .on_change(move |t: &str| typed.set(t.to_string()))
-                    .on_submit(move |t: &str| commit(t))
-                    .on_blur(move || commit(&typed.get_untracked()))
-                    .test_id(&format!("set-{key}-input")),
+                view().w(px(size::NAME_W)).child(
+                    field()
+                        .w_full()
+                        .label(d.label)
+                        .placeholder(default)
+                        .value(typed)
+                        .on_change(move |t: &str| typed.set(t.to_string()))
+                        .on_submit(move |t: &str| commit(t))
+                        .on_blur(move || commit(&typed.get_untracked()))
+                        .test_id(&format!("set-{key}-input")),
+                ),
             )
         }
         Kind::Path { default } => view()
@@ -224,13 +228,13 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                     let v = s.prefs.with(|p| p.choice(key));
                     SharedString::from(if v.is_empty() { default.to_string() } else { v })
                 })
-                .w(px(NUMBER_W * 2.0))
+                .w(px(size::NAME_W))
                 .truncate()
                 .text_xs()
                 .text_color(theme().fg_2())
                 .test_id(&format!("set-{key}-path")),
             )
-            .child(btn("Choose…", format!("set-{key}-choose")).size(BtnSize::Row).on_press(move || {
+            .child(btn("Choose…", format!("set-{key}-choose")).on_press(move || {
                 w.root.run(|| {
                     spawn(async move {
                         let dialog = nsh_core::file_dialog::OpenDialog::files().title("ADB program").button_label("Choose");
@@ -284,7 +288,7 @@ fn devices_for_agents(w: Ws) -> View {
             1 => "1 Device marked for agents.".to_string(),
             n => format!("{n} Devices marked for agents."),
         };
-        view().tooltip(tip_wrapped(t.clone())).child(note_line(t, NoteTone::Hint).line_height(px(LINE_H)).test_id("set-mcpDevices-count"))
+        view().tooltip(tip_wrapped(t.clone())).child(note_line(t, NoteTone::Hint).test_id("set-mcpDevices-count"))
     }))
 }
 
@@ -318,83 +322,16 @@ fn adb_block(w: Ws) -> View {
         .child(crate::devices::adb_server::controls(w, std::rc::Rc::new(|| log_core::device::AdbHost::Local), "set-adb", true, refresh))
 }
 
-/// A number field was left or Enter pressed: a whole number applies; anything else is kept out and said.
-/// A number with a step on nsh-base's `NumberInput`: − field +, Up/Down/PageUp/PageDown, a value held to the range on Enter or blur. The look is the app's (the − / + are the slots, the field is `input_style`).
-/// Gaps in `NumberInput` 0.10.1: it has no wheel stepping, so the row keeps the app's `on_wheel`; it holds a typed number to the range instead of marking it wrong, so a stepper number never shows the error edge.
+/// A number with a step, on the kit's `spin_button`, its unit after it.
 fn stepper_number(w: Ws, key: &'static str, label: &'static str, unit: &'static str) -> View {
     let s = w.set;
-    let by = prefs::step(key).unwrap_or(1);
-    let range = prefs::range(key);
-    let bump_range = range.clone();
-    let bump = move |up: bool| {
-        let now = s.prefs.get_untracked().number(key);
-        let next = if up { now.saturating_add(by) } else { now.saturating_sub(by) };
-        let next = bump_range.as_ref().map_or(next, |r| next.clamp(*r.start(), *r.end()));
-        if next != now {
-            s.bad.update(|v| v.retain(|(k, _)| k != key));
-            set_value(w, key, next.to_string());
-        }
-    };
-    let at_limit = move |up: bool| {
-        let now = s.prefs.with(|p| p.number(key));
-        prefs::range(key).is_some_and(|r| if up { now >= *r.end() } else { now <= *r.start() })
-    };
-    // The button itself is NumberInput's (it steps and is disabled at a limit); this is what is drawn in it.
-    let face = move |up: bool| {
-        btn_face(size::BTN_SM, size::BTN_SM)
-            .rounded_md()
-            .opacity(move || if at_limit(up) { alpha::DISABLED } else { 1.0 })
-            .hover_bg()
-            .test_id(&format!("set-{key}-{}", if up { "plus" } else { "minus" }))
-            .child(icon(if up { Lucide::Plus } else { Lucide::Minus }, size::ICON_SM).text_color(theme().fg_2()))
-    };
-    let mut field = nsh_base::number_input()
-        .value(move || Some(s.prefs.with(|p| p.number(key)) as f64))
-        .step(by as f64)
-        .accessibility_label(label)
-        .decrement_button(face(false))
-        .increment_button(face(true))
-        .input_style(|st| {
-            st.w(px(NUMBER_W))
-                .h(px(size::ROW_H))
-                .px_2()
-                .rounded_md()
-                .border_1()
-                .border_color(theme().border)
-                .font_family(crate::kit::mono_family())
-                .text_xs()
-        })
-        // Typing reports numbers on the way (`1` on the way to `16`); only one in range is a value (Enter or blur holds the rest to it).
-        .on_change(move |v: &Option<f64>| {
-            let Some(n) = v.filter(|n| *n >= 0.0 && n.fract() == 0.0).map(|n| n as u64) else { return };
-            if range.as_ref().is_none_or(|r| r.contains(&n)) && n != s.prefs.get_untracked().number(key) {
-                s.bad.update(|v| v.retain(|(k, _)| k != key));
-                set_value(w, key, n.to_string());
-            }
-        });
+    let mut spin = spin_button(label, format!("set-{key}"), move || s.prefs.with(|p| p.number(key))).step(prefs::step(key).unwrap_or(1)).width(NUMBER_W);
     if let Some(r) = prefs::range(key) {
-        field = field.min(*r.start() as f64).max(*r.end() as f64);
+        spin = spin.range(r);
     }
-    // A notch of a mouse wheel is a step; a touchpad adds up to one every WHEEL_STEP points.
-    let rest = signal(0.0_f32);
-    view()
-        .flex_row()
-        .items_center()
-        .gap_1p5()
-        .on_wheel(move |e: &nsh_core::WheelEvent| {
-            let y = e.delta.points(Points(WHEEL_STEP)).y.0;
-            let mut acc = rest.get_untracked() + y;
-            // Up (negative) is more, as a spin box's.
-            while acc <= -WHEEL_STEP {
-                bump(true);
-                acc += WHEEL_STEP;
-            }
-            while acc >= WHEEL_STEP {
-                bump(false);
-                acc -= WHEEL_STEP;
-            }
-            rest.set(acc);
-        })
-        .child(field.test_id(&format!("set-{key}-input")))
-        .child(note_line(unit, NoteTone::Hint).w(px(UNIT_W)))
+    let spin = spin.on_change(move |n| {
+        s.bad.update(|v| v.retain(|(k, _)| k != key));
+        set_value(w, key, n.to_string());
+    });
+    view().flex_row().items_center().gap_1p5().child(spin).child(view().w(px(UNIT_W)).child(note_line(unit, NoteTone::Hint)))
 }

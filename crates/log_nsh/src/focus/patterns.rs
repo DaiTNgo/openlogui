@@ -979,7 +979,8 @@ fn since_popup(w: Ws, tab: Tab, at: Point<Points>) {
 }
 
 fn head(w: Ws, tab: Tab) -> View {
-    let find = field_sm()
+    let find = field()
+        .sized(FieldSize::Small)
         .placeholder("Find in patterns")
         .label("Find in patterns: narrows this list only")
         .value(move || tab.find.get())
@@ -1020,7 +1021,8 @@ fn head(w: Ws, tab: Tab) -> View {
             None => view(),
         }
     });
-    let since = field_sm()
+    let since = field()
+        .sized(FieldSize::Small)
         .error_when(move || !crate::filter::compute::time_ok(&tab.since.get()))
         .placeholder("New since — 10:05, -15m or a date")
         .label("New since: patterns first seen at or after this time are New")
@@ -1029,12 +1031,10 @@ fn head(w: Ws, tab: Tab) -> View {
         .test_id("patterns-since")
         .flex_1()
         .min_w(px(0.0));
-    let since_menu = pressable()
-        .label("Choose a time to count New from")
-        .says_popup()
-        .test_id("patterns-since-menu")
-        .on_press(move |e: &PressEvent| since_popup(w, tab, e.page_position))
-        .child(ui("Since…").text_xs().text_color(theme().primary));
+    let since_menu = link_btn("Since…", "patterns-since-menu")
+        .name("Choose a time to count New from")
+        .on_press_at(move |at| since_popup(w, tab, at))
+        .says_popup();
     let only_new = btn("Only new", "patterns-only-new")
         .appearance(Appearance::Subtle)
         .size(BtnSize::Small)
@@ -1043,11 +1043,11 @@ fn head(w: Ws, tab: Tab) -> View {
     view()
         .flex_none()
         .flex_col()
-        .child(view().flex_none().h(px(size::ROW_H + 2.0)).flex_row().items_center().gap_1p5().px_2().child(since).child(since_menu).child(only_new))
+        .child(view().flex_none().h(px(size::SMALL_BAR_H)).flex_row().items_center().gap_1p5().px_2().child(since).child(since_menu).child(only_new))
         .child(
             view()
                 .flex_none()
-                .h(px(size::ROW_H + 6.0))
+                .h(px(size::TAB_BAR_H))
                 .flex_row()
                 .items_center()
                 .gap_1p5()
@@ -1226,10 +1226,12 @@ fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool) -> View {
         Some(t) => view().flex_none().child(mono(t).text_xs().text_color(theme().primary)),
         None => view(),
     });
-    list_row_on(chosen)
+    list_row(format!("patterns-row-{i}"))
+        .selected(chosen)
+        .face()
+        .px_2().gap_1p5() // style-ok: the columns stand under `titles_row`, which has these insets
         .w_full()
         .label(tip)
-        .test_id(&format!("patterns-row-{i}"))
         .on_press(move || choose(w, tab, id))
         .on_context_menu(move |e: &ContextMenuEvent| row_menu(w, tab, &menu_item, e.page_position))
         .on_mouse_enter(move |_: &MouseEvent| {

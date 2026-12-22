@@ -115,7 +115,7 @@ pub(crate) fn names_panel(w: Ws, now: IntoNow) -> View {
                 .min_w(px(0.0))
                 .child(
                     field()
-                        .w(px(w_px))
+                        .width(w_px)
                         .flex_none()
                         .error_when(move || v1().bad)
                         .label(label_text)
@@ -125,10 +125,15 @@ pub(crate) fn names_panel(w: Ws, now: IntoNow) -> View {
                 )
                 .child({
                     // Its color follows the check as it is typed.
-                    let said = note_line(move || SharedString::from(v3().note), NoteTone::Hint).text_color(move || if v4().bad { theme().destructive } else { theme().hint() }).test_id(&format!("{id}-note"));
+                    let bad = computed(move || v4().bad);
+                    let at = format!("{id}-note");
+                    let said = dynamic(move || {
+                        let v3 = v3.clone();
+                        note_line(move || SharedString::from(v3().note), if bad.get() { NoteTone::Error } else { NoteTone::Hint }).test_id(&at)
+                    });
                     match note_w {
-                        Some(nw) => said.w(px(nw)).flex_none(),
-                        None => said,
+                        Some(nw) => view().w(px(nw)).flex_none().child(said),
+                        None => view().child(said),
                     }
                 })
         };
@@ -147,17 +152,17 @@ pub(crate) fn names_panel(w: Ws, now: IntoNow) -> View {
                     LABEL_W,
                     view()
                         .w(px(SPACE_NAME_W))
-                        .h(px(size::SMALL_BAR_H))
+                        .h(px(size::ROW_H))
                         .flex_none()
                         .flex_row()
                         .items_center()
-                        .px_1p5()
+                        .px_2()
                         .rounded_md()
                         .border_1()
                         .border_color(theme().border)
                         .opacity(alpha::DISABLED)
                         .test_id("pk-space-name-off")
-                        .child(mono(into).truncate().text_color(theme().faint())),
+                        .child(mono(into).truncate().text_xs().text_color(theme().faint())),
                 ),
             );
         }

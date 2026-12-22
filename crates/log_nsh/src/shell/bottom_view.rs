@@ -121,17 +121,7 @@ fn place_btn(w: Ws, k: FpTab) -> View {
 /// overlay.  A quick click never shows it: NSH cancels the press only when a
 /// drag has crossed its activation threshold.
 fn drag_preview(k: FpTab) -> View {
-    view()
-        .flex_row()
-        .items_center()
-        .px_2()
-        .py_1()
-        .bg(theme().background)
-        .border_1()
-        .border_color(theme().primary)
-        .rounded_sm()
-        .opacity(0.95)
-        .child(ui(name_of(k)).text_color(theme().foreground).font_weight(FontWeight::SEMIBOLD))
+    drag_card(ui(name_of(k)).text_color(theme().foreground).font_weight(FontWeight::SEMIBOLD))
 }
 
 const PLACE_TIP: &str = "Move: split, move to another column or a window (or drag a tab)";
@@ -194,9 +184,6 @@ const ROW_H: f32 = size::BOTTOM_ROW_H;
 const TAB_H: f32 = size::BOTTOM_TAB_H;
 /// The widest a tab of the row grows before its name is cut short: one of a kind.
 const TAB_MAX_W: f32 = 200.0;
-/// The × glyph inside a tab's 16 pt close slot: one of a kind, a point
-/// under `size::ICON_XS` so it sits inside the slot's hover square.
-const CLOSE_GLYPH: f32 = 9.0;
 
 /// The strip a group's box sits on: its boxes stand on its bottom line.
 fn strip() -> View {
@@ -298,7 +285,7 @@ fn tab_of(label: impl IntoElement + 'static, id: String, open: bool, lit: impl F
     let close = match close {
         Some(c) => {
             // Its room is kept while alone or hidden: never a shift.
-            t = t.child(view().w(px(size::ICON_LG)).h(px(size::ICON_LG)).flex_none().test_id(&format!("{id}-slot")));
+            t = t.child(view().w(px(size::BADGE_H)).h(px(size::BADGE_H)).flex_none().test_id(&format!("{id}-slot")));
             c
         }
         None => None,
@@ -309,22 +296,9 @@ fn tab_of(label: impl IntoElement + 'static, id: String, open: bool, lit: impl F
     if let Some((cid, f)) = close {
         // Its room is kept while hidden: the pointer coming on never shifts the row.
         let f = Rc::new(f);
-        t = t.child(view().absolute().right_1p5().top(px(0.0)).bottom(px(0.0)).w(px(size::ICON_LG)).justify_center().child(when(move || hover.get(), move || {
+        t = t.child(view().absolute().right_1p5().top(px(0.0)).bottom(px(0.0)).w(px(size::BADGE_H)).justify_center().child(when(move || hover.get(), move || {
             let f = f.clone();
-            // A shade darker than the tab under it (the open tab's ground, or another's under the pointer).
-            let ground = if open { theme().background } else { colors::hovered(theme().sidebar) };
-            view()
-                .w(px(size::ICON_LG))
-                .h(px(size::ICON_LG))
-                .rounded_sm()
-                .items_center()
-                .justify_center()
-                .hover(move |s| s.bg(colors::blend(ground, theme().foreground, alpha::HOVER_STRONG)))
-                .label("Close tab")
-                .test_id(&cid)
-                .drag_value(DragValue::new(NoDrag))
-                .on_press(move || f())
-                .child(icon(Lucide::X, CLOSE_GLYPH).text_color(theme().muted_foreground))
+            crate::shell::tab_bar::close_box("Close tab", cid.clone(), move || f()).drag_value(DragValue::new(NoDrag))
         })));
     }
     t
@@ -756,7 +730,7 @@ pub fn windows(w: Ws) -> impl IntoElement {
                                 return v.child(head(w, k)).child(body(w, k));
                             }
                             v.child(when(move || present(w, k), move || view().flex_1().min_h(px(0.0)).child(head(w, k)).child(body(w, k))))
-                                .child(when(move || !present(w, k), move || ui(absent_text(k)).p_4().text_color(theme().faint()).test_id(&format!("window-{}-none", id_of(k)))))
+                                .child(when(move || !present(w, k), move || empty_state(absent_text(k), NoteTone::Hint, &format!("window-{}-none", id_of(k)), vec![])))
                         })
                     }))
                 }),

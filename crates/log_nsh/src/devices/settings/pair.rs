@@ -3,12 +3,10 @@
 use crate::devices::settings::By;
 use crate::devices::settings::beside;
 use crate::devices::settings::section_help;
-use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use log_core::device::AdbHost;
-use nsh_base::theme;
 use super::form::draft;
 use super::form::edit;
 use super::super::browser::Note;
@@ -51,13 +49,12 @@ pub(super) fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal
                 .child(
                     view().flex_row().child(
                         btn("Pair with code…", "set-adb-pair-open")
-                            .size(BtnSize::Row)
                             .name(format!("Pair with code…, {}", log_core::device::adb::PAIR_AT_ADDRESS))
                             .disabled(true)
                             .on_press(|| {}),
                     ),
                 )
-                .child(note(log_core::device::adb::PAIR_AT_ADDRESS, NoteTone::Hint).pt_1().test_id("set-adb-pair-address-note")),
+                .child(note(log_core::device::adb::PAIR_AT_ADDRESS, NoteTone::Hint).mt_1().test_id("set-adb-pair-address-note")),
         );
     }
     let open = signal(false);
@@ -158,7 +155,7 @@ pub(super) fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal
                 Some(code) => {
                     p = p
                         .child(qr_view(&code.qr_text()).test_id("set-adb-qr-code"))
-                        .child(note(log_core::adb::pair::HOW_TO_SCAN, NoteTone::Hint).text_color(theme().fg_2()).test_id("set-adb-qr-how"));
+                        .child(note(log_core::adb::pair::HOW_TO_SCAN, NoteTone::Muted).test_id("set-adb-qr-how"));
                     if matches!(draft(w, &nq).map(|d| d.adb_server), Some(AdbHost::Ssh { .. })) {
                         p = p.child(note(log_core::adb::pair::THROUGH_SSH, NoteTone::Hint));
                     }
@@ -166,7 +163,7 @@ pub(super) fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal
                 None if !failed && qr_ask.get().is_none() && note_now == Note::None => return view(),
                 None => {}
             }
-            let buttons = view().flex_row().gap_2().child(if failed { btn("Try again", "set-adb-qr-again").primary(true).size(BtnSize::Row).on_press(move || again(false)) } else { view() }).child(btn("Close", "set-adb-qr-close").size(BtnSize::Row).on_press(
+            let buttons = view().flex_row().gap_2().child(if failed { btn("Try again", "set-adb-qr-again").primary(true).on_press(move || again(false)) } else { view() }).child(btn("Close", "set-adb-qr-close").on_press(
                 move || {
                     cancel_close.borrow().store(true, std::sync::atomic::Ordering::SeqCst);
                     qr.set(None);
@@ -181,7 +178,7 @@ pub(super) fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal
                         .gap_1p5()
                         .test_id("set-adb-qr-ask")
                         .child(note(q, NoteTone::Warn))
-                        .child(view().flex_row().gap_2().child(btn("Pair anyway", "set-adb-qr-anyway").size(BtnSize::Row).on_press(move || anyway(true))).child(btn("Cancel", "set-adb-qr-cancel").size(BtnSize::Row).on_press(move || qr_ask.set(None)))),
+                        .child(view().flex_row().gap_2().child(btn("Pair anyway", "set-adb-qr-anyway").on_press(move || anyway(true))).child(btn("Cancel", "set-adb-qr-cancel").on_press(move || qr_ask.set(None)))),
                 );
             }
             p
@@ -192,7 +189,7 @@ pub(super) fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal
         let start_qr = open_qr.clone();
         if !open.get() {
             return view().pt_2().child(beside(
-                view().flex_row().gap_2().child(btn("Pair with code…", "set-adb-pair-open").size(BtnSize::Row).on_press(move || open.set(true))).child(btn("Pair with QR code…", "set-adb-pair-qr-open").size(BtnSize::Row).on_press(move || start_qr(false))),
+                view().flex_row().gap_2().child(btn("Pair with code…", "set-adb-pair-open").on_press(move || open.set(true))).child(btn("Pair with QR code…", "set-adb-pair-qr-open").on_press(move || start_qr(false))),
                 pair_note,
                 "set-adb-pair-note",
             ));
@@ -213,7 +210,7 @@ pub(super) fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal
             .test_id("set-adb-pair")
             .child(view().flex_row().gap_2p5().child(input_of(addr, "Address and port", "192.168.1.23:37000", "set-adb-pair-addr")).child(input_of(code, "Pairing code", "123456", "set-adb-pair-code")))
             .child(beside(
-                view().flex_row().gap_2().child(btn("Pair", "set-adb-pair-go").primary(true).size(BtnSize::Row).on_press(move || pair(false))).child(btn("Close", "set-adb-pair-close").size(BtnSize::Row).on_press(move || open.set(false))),
+                view().flex_row().gap_2().child(btn("Pair", "set-adb-pair-go").primary(true).on_press(move || pair(false))).child(btn("Close", "set-adb-pair-close").on_press(move || open.set(false))),
                 pair_note,
                 "set-adb-pair-note",
             ));
@@ -223,7 +220,7 @@ pub(super) fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal
                     .gap_1p5()
                     .test_id("set-adb-pair-ask")
                     .child(note(q, NoteTone::Warn))
-                    .child(view().flex_row().gap_2().child(btn("Pair anyway", "set-adb-pair-anyway").size(BtnSize::Row).on_press(move || anyway(true))).child(btn("Cancel", "set-adb-pair-cancel").size(BtnSize::Row).on_press(move || ask.set(None)))),
+                    .child(view().flex_row().gap_2().child(btn("Pair anyway", "set-adb-pair-anyway").on_press(move || anyway(true))).child(btn("Cancel", "set-adb-pair-cancel").on_press(move || ask.set(None)))),
             );
         }
         p

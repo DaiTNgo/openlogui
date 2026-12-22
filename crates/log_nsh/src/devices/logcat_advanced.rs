@@ -15,7 +15,6 @@ use nsh_icon_lucide::Lucide;
 #[cfg(test)]
 use log_core::device::{Follow, LogcatSpec};
 use crate::kit::*;
-use crate::kit::Appearance;
 use nsh_base::{collapsible, theme};
 use crate::ws::*;
 use log_core::adb::advanced::{LogcatAdvanced, LogcatLayout, LogcatShape, LogcatTime, unsupported_message, unsupported_words};
@@ -231,14 +230,9 @@ fn text_field(value: Signal<String>, label: &'static str, hint: &'static str, id
         .test_id(id)
 }
 
-/// A labeled row of the part.
+/// A labeled row of the part: the label stays at the first line of a control that has several.
 fn arow(label: &'static str, control: impl IntoElement) -> View {
-    view()
-        .flex_row()
-        .items_start()
-        .min_h(px(size::SMALL_BAR_H))
-        .child(ui(label).w(px(LABEL_W)).flex_none().h(px(size::SMALL_BAR_H)).text_xs().text_color(theme().muted_foreground))
-        .child(view().flex_1().min_w(px(0.0)).child(control))
+    labelled_row(label, LABEL_W, control).items_start() // style-ok: the only labelled row whose control has several lines
 }
 
 /// The lines `items` in `tone`, under their field (nothing when there are none).
@@ -255,7 +249,8 @@ fn messages(items: Vec<String>, tone: NoteTone, id: &str) -> View {
 
 /// The part: the fold, and under it the fields. `id` is the test id of the
 /// part (`{id}-toggle` folds it; `{id}-filter`, `-pid`, `-regex`,
-/// `-time-ms|us|ns|boot`, `-layout-<word>`, `-extra` are its fields, `-runs`
+/// `-time-ms|us|ns|boot`, `-layout-menu` with its rows `-layout-<word>`,
+/// `-extra` are its fields, `-runs`
 /// the Runs line, `-filter-refused` and `-extra-refused` what is refused under
 /// them, `-pid-error` a pid that is no number, `-unsupported` the words the
 /// device lacks that are chosen; a greyed control has `{its id}-greyed`).
@@ -330,16 +325,23 @@ fn body(adv: AdvState, id: Rc<str>, reads: Reads, runs: Rc<dyn Fn(&LogcatAdvance
     });
     let time_row = view().flex_row().test_id(&format!("{id}-time")).child(chosen);
 
-    // Line layout: threadtime, time, brief, process, tag, thread, raw, long.
-    let mut layout_row = view().flex_row().flex_wrap().gap_1().test_id(&format!("{id}-layout"));
-    for l in LogcatLayout::ALL {
-        let cid = format!("{id}-layout-{}", l.word());
-        let ch = changed.clone();
-        layout_row = layout_row.child(view().child(btn(l.word(), &cid).appearance(Appearance::Subtle).size(BtnSize::Small).checked(move || adv.layout.get() == l).on_press(move || {
-            adv.layout.set(l);
-            ch();
-        })));
-    }
+    // Line layout: threadtime, time, brief, process, tag, thread, raw, long. Too many to stand side by side.
+    let layouts = LogcatLayout::ALL
+        .into_iter()
+        .map(|l| {
+            let choice = segment(l, l.word(), format!("{id}-layout-{}", l.word()));
+            match unsupported(&reads, LogcatAdvanced { layout: l, ..Default::default() }) {
+                Some(why) => choice.disabled_because(why),
+                None => choice,
+            }
+        })
+        .collect();
+    let ch = changed.clone();
+    let picked = dropdown("Line layout", &format!("{id}-layout-menu"), layouts).width(size::NAME_SM_W).value(adv.layout).on_change(move |l| {
+        adv.layout.set(l);
+        ch();
+    });
+    let layout_row = view().flex_row().test_id(&format!("{id}-layout")).child(picked);
 
     // Extra arguments.
     let re = id.clone();

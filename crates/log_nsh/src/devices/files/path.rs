@@ -1,6 +1,5 @@
 //! Device Files: the path field and its suggestions.
 
-use crate::devices::files::HINT_H;
 use crate::devices::files::filter_field;
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
@@ -191,11 +190,9 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
         let (na, nb, nc, nd, ne) = (n.clone(), n.clone(), n.clone(), n.clone(), n.clone());
         let typed2 = typed.clone();
         let (anchor2, anchor3) = (anchor.clone(), anchor.clone());
-        field_sm()
+        field()
             .element_ref(&anchor)
             .w_full()
-            // The tail shown is worked out from this padding.
-            .px(px(PATH_PAD))
             .placeholder("/var/log/…")
             .label("Type a folder and press Enter to go there, a file to select it, or a glob such as /var/log/api/*.log. Tab completes a folder, Esc goes back.")
             .value(display)
@@ -272,24 +269,15 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
             let np = np.clone();
             view().child(
                 overlay().anchor(&anchor).placement(Placement::Bottom).align(Align::Start).offset(Points(sp::XXS)).child(
-                    view()
-                        .min_w(px(SUGGEST_W))
-                        .py_1()
-                        .rounded_lg()
-                        .border_1()
-                        .border_color(theme().border)
-                        .bg(theme().background)
+                    popover_card(SUGGEST_W)
                         .test_id("dev-path-suggest")
                         .children(v.into_iter().enumerate().map(move |(i, f)| {
                             let complete = complete.clone();
                             let f2 = f.clone();
                             let np = np.clone();
-                            row_btn()
-                                .h(px(size::ROW_H))
-                                .gap_1p5()
-                                .px_2p5()
+                            list_row(format!("dev-suggest-{f}"))
+                                .face()
                                 .focusable(false)
-                                .test_id(&format!("dev-suggest-{f}"))
                                 .on_press_down(move || {
                                     picking.set(true);
                                     // A press let go elsewhere picks nothing: the field is then left.
@@ -303,7 +291,7 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                                 })
                                 .on_press(move || complete(&f2))
                                 .child(icon(Lucide::Folder, size::ICON_SM).text_color(theme().muted_foreground))
-                                .child(mono(format!("{f}/")).flex_1().text_xs().text_color(theme().foreground))
+                                .child(mono(format!("{f}/")).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().foreground))
                                 .child(mono(if i == 0 { "Tab" } else { "" }).text_xs().text_color(theme().faint()))
                         })),
                 ),
@@ -353,7 +341,7 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
             let nd = n.clone();
             let status = computed(move || devs.rt_with(&nd, |rt| (rt.deleting, rt.waiting_logs.clone())));
             let nn = n.clone();
-            view().flex_none().h(px(HINT_H)).flex_row().items_center().child(dynamic(move || {
+            view().flex_none().h(px(size::NOTE_LINE_H)).flex_row().items_center().child(dynamic(move || {
                 let (deleting, waiting) = status.get();
                 if let Some((done, of)) = deleting {
                     let n = nn.clone();

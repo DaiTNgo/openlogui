@@ -78,11 +78,11 @@ pub fn controls(w: Ws, on: Rc<dyn Fn() -> AdbHost>, ids: &'static str, fixed: bo
         if can_restart(&current) {
             let (a, b) = (label(), "Restart with verbose log…");
             row = row
-                .child(btn(a, format!("{ids}-restart")).size(BtnSize::Row).on_press(move || ask.set(Some(Ask::Restart))))
-                .child(btn(b, format!("{ids}-verbose")).size(BtnSize::Row).on_press(move || ask.set(Some(Ask::Verbose))));
+                .child(btn(a, format!("{ids}-restart")).on_press(move || ask.set(Some(Ask::Restart))))
+                .child(btn(b, format!("{ids}-verbose")).on_press(move || ask.set(Some(Ask::Verbose))));
         }
         let log = log.clone();
-        row.child(btn("Open adb log", format!("{ids}-log")).size(BtnSize::Row).on_press(move || log()))
+        row.child(btn("Open adb log", format!("{ids}-log")).on_press(move || log()))
     });
     let question = {
         let run = run.clone();
@@ -93,8 +93,8 @@ pub fn controls(w: Ws, on: Rc<dyn Fn() -> AdbHost>, ids: &'static str, fixed: bo
             let answers = view()
                 .flex_row()
                 .gap_2()
-                .child(btn("Restart", format!("{ids}-ask-yes")).size(BtnSize::Row).on_press(move || run(which == Ask::Verbose)))
-                .child(btn("Cancel", format!("{ids}-ask-cancel")).size(BtnSize::Row).on_press(move || ask.set(None)));
+                .child(btn("Restart", format!("{ids}-ask-yes")).on_press(move || run(which == Ask::Verbose)))
+                .child(btn("Cancel", format!("{ids}-ask-cancel")).on_press(move || ask.set(None)));
             if fixed {
                 // Beside the buttons, so the slot stays two lines high.
                 let asked = asked.line_height(px(size::NOTE_LINE_H)).number_of_lines(2u32).text_overflow(EllipsizeMode::Tail);

@@ -166,18 +166,16 @@ fn find_field(w: Ws) -> View {
 /// Why the tab is empty; when only the Find Filter emptied it, the button that turns it off.
 fn empty_notice(w: Ws) -> View {
     let fp = w.fp;
+    // Only the Find Filter emptied the tab: turning it off lists them again.
+    let off = view().child(when(move || fp.listed().with(|l| l.notice.is_none()), move || {
+        btn("Turn off Find Filter", "fp-find-filter-off").on_press(move || fp.set_find_filter(false))
+    }));
     view()
         .absolute()
         .top(px(NOTICE_TOP))
         .left(px(0.0))
         .right(px(0.0))
-        .items_center()
-        .gap_2()
-        .child(note(move || SharedString::from(empty_text(w).unwrap_or_default()), NoteTone::Hint).test_id("fp-notice"))
-        // Only the Find Filter emptied the tab: turning it off lists them again.
-        .child(when(move || fp.listed().with(|l| l.notice.is_none()), move || {
-            btn("Turn off Find Filter", "fp-find-filter-off").on_press(move || fp.set_find_filter(false))
-        }))
+        .child(empty_state(move || SharedString::from(empty_text(w).unwrap_or_default()), NoteTone::Hint, "fp-notice", vec![off]))
 }
 
 #[cfg(test)]

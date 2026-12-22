@@ -1,8 +1,7 @@
 //! Markers and Text Highlights: the text menu, painting, marking text.
 
 use nsh_base::theme;
-use crate::kit::{BtnSize, HoverBg, alpha, ibtn, mono, shortcut_label, size, switch, ui};
-use nsh_icon_lucide::Lucide;
+use crate::kit::{HoverBg, alpha, cap, color_mark, mono, remove_btn, shortcut_label, size, switch};
 use crate::files::paths::Platform;
 use crate::bottom::FpTab;
 use crate::ws::Ws;
@@ -786,7 +785,7 @@ pub fn text_highlights_section(w: Ws) -> AnyElement {
         if hs.is_empty() {
             return list;
         }
-        list = list.child(ui("Text Highlights  H").pl_3p5().pt_2p5().pb_0p5().text_xs().text_color(theme().faint()).test_id("hl-texts"));
+        list = list.child(cap("Text Highlights  H").ml_3p5().mt_2p5().mb_0p5().test_id("hl-texts"));
         let off = w.marks.hl_off().get();
         for h in hs {
             let key = h.key();
@@ -805,15 +804,12 @@ pub fn text_highlights_section(w: Ws) -> AnyElement {
                     .hover_bg()
                     .opacity(if on { 1.0 } else { alpha::INACTIVE })
                     .label("Text Highlight — paints the text everywhere")
-                    .child(view().w(px(size::ICON_SM)).h(px(size::ICON_SM)).rounded_sm().flex_none().bg(rgb(paint_rgb(&h.color))))
+                    .child(color_mark(rgb(paint_rgb(&h.color))))
                     .child(mono(h.text.clone()).flex_1().truncate().text_color(theme().foreground))
                     .child(switch("Text Highlight", format!("hl-text-{key}")).checked(on).on_change(move |_| flip_text_highlight(w, &k1)))
                     .child(
-                        ibtn(Lucide::X, "Remove the highlight everywhere", format!("hl-text-remove-{key}"))
-                            .size(BtnSize::Xs)
-                            .icon_size(size::ICON_XS)
+                        remove_btn("Remove the highlight everywhere", format!("hl-text-remove-{key}"))
                             .in_row()
-                            .no_tip()
                             .on_press(move || remove_text_highlight(w, &k2)),
                     ),
             );

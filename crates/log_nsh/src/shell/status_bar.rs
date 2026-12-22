@@ -37,40 +37,30 @@ pub fn status_bar(w: Ws) -> View {
 
 /// The status bar's own box: a `kit::small_bar` with a top line, on CHROME.
 fn bar() -> nsh_base::ToolbarElement {
-    small_toolbar(true).gap_1().bg(theme().muted).accessibility_label("Status Bar").test_id("statusbar")
+    small_toolbar(true).gap_1().bg(theme().muted) // style-ok: the status bar alone stands on the muted ground, its buttons spaced
+        .accessibility_label("Status Bar").test_id("statusbar")
 }
 
 fn docks_bar(w: Ws) -> nsh_base::ToolbarElement {
-    let Ws { left, .. } = w;
-    let dock = |p: LeftPanel, path: nsh_icon::Icon, label: &'static str, id: &'static str| {
-        ibtn(path, label, id)
-            .size(BtnSize::Medium)
-            .appearance(Appearance::Transparent)
-            .checked(move || left.get() == Some(p))
-            .no_tip()
-            .on_press(move || left.set(if left.get() == Some(p) { None } else { Some(p) }))
-    };
     bar()
-        .child(dock(LeftPanel::Spaces, Lucide::Layers, "Log Spaces", "dock-spaces"))
-        .child(dock(LeftPanel::Devices, Lucide::Server, "Devices", "dock-devices"))
-        .child(dock(LeftPanel::Commands, Lucide::ListVideo, "Commands", "dock-commands"))
+        .child(dock(w, LeftPanel::Spaces, Lucide::Layers, "Log Spaces", "dock-spaces"))
+        .child(dock(w, LeftPanel::Devices, Lucide::Server, "Devices", "dock-devices"))
+        .child(dock(w, LeftPanel::Commands, Lucide::ListVideo, "Commands", "dock-commands"))
+}
+
+/// The status bar's button of a left dock's panel: a press shows it, or closes the one that shows.
+fn dock(w: Ws, p: LeftPanel, path: nsh_icon::Icon, label: &'static str, id: &'static str) -> View {
+    let left = w.left;
+    dock_btn(path, label, id, move || left.get() == Some(p)).on_press(move || left.set(if left.get() == Some(p) { None } else { Some(p) }))
 }
 
 fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
-        let Ws { file, selected, left, side, focus_open, .. } = w;
+        let Ws { file, selected, side, focus_open, .. } = w;
     let line_count = move || crate::view::actions::line_count(w);
     let sel = selection_delta(w);
     // Whether the tab is live, as a memo: the state text below is made again when that
     // changes, not on every change of what `shown` carries (a Live batch's Info).
     let live = computed(move || crate::live::shown(w).is_some());
-    let dock = |p: LeftPanel, path: nsh_icon::Icon, label: &'static str, id: &'static str| {
-        ibtn(path, label, id)
-            .size(BtnSize::Medium)
-            .appearance(Appearance::Transparent)
-            .checked(move || left.get() == Some(p))
-            .no_tip()
-            .on_press(move || left.set(if left.get() == Some(p) { None } else { Some(p) }))
-    };
     let counts = move |error: bool| {
         row_btn()
             .gap_1p5()
@@ -94,9 +84,9 @@ fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
             )
     };
     bar()
-        .child(dock(LeftPanel::Spaces, Lucide::Layers, "Log Spaces", "dock-spaces"))
-        .child(dock(LeftPanel::Devices, Lucide::Server, "Devices", "dock-devices"))
-        .child(dock(LeftPanel::Commands, Lucide::ListVideo, "Commands", "dock-commands"))
+        .child(dock(w, LeftPanel::Spaces, Lucide::Layers, "Log Spaces", "dock-spaces"))
+        .child(dock(w, LeftPanel::Devices, Lucide::Server, "Devices", "dock-devices"))
+        .child(dock(w, LeftPanel::Commands, Lucide::ListVideo, "Commands", "dock-commands"))
         .child(vsep())
         .child(counts(true))
         .child(counts(false))
@@ -140,16 +130,13 @@ fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
         ))
         // The Log Format of the shown space, like a language picker: opens a menu of formats, with Log Format settings… at its end.
         .child(
-            pressable()
-                .ml_3()
-                .px_2()
-                .py_0p5()
-                .rounded_md()
-                .label("The Log Format this Log Space reads with")
-                .says_popup()
-                .test_id("log-format")
+            btn(move || SharedString::from(crate::live::format_apply::space_format(w).unwrap_or_else(|| "Auto-detect".to_string())), "log-format")
+                .appearance(Appearance::Subtle)
+                .size(BtnSize::Xs)
+                .name("The Log Format this Log Space reads with")
                 .on_press(move || crate::live::format_apply::choose_shown_format(w))
-                .child(ui(move || SharedString::from(crate::live::format_apply::space_format(w).unwrap_or_else(|| "Auto-detect".to_string()))).text_xs().text_color(theme().fg_2())),
+                .says_popup()
+                .ml_3(),
         )
         // Follow on a Live Log Space, after the Log Format, in a slot of its
         // own that is there on every tab (empty on a Static one or while
@@ -159,20 +146,12 @@ fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
         .child(vsep())
         // The Bottom View (⌘J), highlighted while it shows.
         .child(
-            ibtn(Lucide::PanelBottom, format!("Bottom View  {} — Focus, Bookmarks, Terminal, Inspector", key_label("mod+j")), "bottom-view")
-                .size(BtnSize::Medium)
-                .appearance(Appearance::Transparent)
-                .checked(move || focus_open.get())
-                .no_tip()
+            dock_btn(Lucide::PanelBottom, format!("Bottom View  {} — Focus, Bookmarks, Terminal, Inspector", key_label("mod+j")), "bottom-view", move || focus_open.get())
                 .on_press(move || crate::bottom::toggle(w)),
         )
         // Only while the right dock is hidden: when it shows, its footer's hide button sits in this corner.
         .child(when(move || !side.get(), move || {
-            ibtn(Lucide::PanelRight, format!("Show the right dock: Filter, Highlights, Columns  {}", key_label("mod+alt+b")), "dock-right")
-                .size(BtnSize::Medium)
-                .appearance(Appearance::Transparent)
-                .checked(false)
-                .no_tip()
+            dock_btn(Lucide::PanelRight, format!("Show the right dock: Filter, Highlights, Columns  {}", key_label("mod+alt+b")), "dock-right", false)
                 .on_press(move || side.set(true))
         }))
 }
@@ -239,7 +218,7 @@ const TOAST_TEXT_MIN_W: f32 = 32.0; // token-ok: the note's own minimum
 /// and polite announcement, and the manager's pause-while-hovered timeout. Not `ToastManager` itself: it
 /// needs an interval and keeps a list; the note is one signal. Ask nsh for a stack-less `Toast` host if a
 /// second note at a time is ever wanted.
-fn toast_view(w: Ws) -> impl IntoElement {
+pub(crate) fn toast_view(w: Ws) -> impl IntoElement {
     let Ws { toast, .. } = w;
     let undo = move || w.undo();
     let button = move || toast.with(|t| t.as_ref().and_then(|t| t.button.clone()));

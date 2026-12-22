@@ -1,6 +1,7 @@
 //! Switches, checkboxes and color swatches.
 
 use crate::kit::row_focus::Held;
+use crate::kit::rows::{RowSize, control_row};
 use nsh_base::{checkbox as base_checkbox, color_swatch, switch as base_switch, theme};
 use nsh_core::element::ComponentBuilder;
 use nsh_core::{AccessibilityState, Checked};
@@ -120,7 +121,7 @@ pub(crate) enum LabelPosition {
 
 /// The pressable row of a control with a label. It is not a Tab stop and has no role of its own: the
 /// component inside is both.
-fn labelled_control(id: &str, control: View, label: AnyElement, position: LabelPosition, disabled: Option<Reactive<bool>>, press: &Press) -> View {
+fn labelled_control(id: &str, control: View, label: AnyElement, position: LabelPosition, disabled: Option<Reactive<bool>>, size: Option<(RowSize, Option<Reactive<bool>>)>, press: &Press) -> View {
     let mut row = view()
         .flex_row()
         .items_center()
@@ -129,6 +130,9 @@ fn labelled_control(id: &str, control: View, label: AnyElement, position: LabelP
         .focusable(false)
         .test_id(id)
         .on_press(run_of(press));
+    if let Some((size, chosen)) = size {
+        row = control_row(row, size, chosen);
+    }
     if let Some(disabled) = disabled {
         row = row.disabled(disabled.clone()).cursor(cursor_of(disabled)).disabled_style(|s| s.opacity(alpha::DISABLED));
     }
@@ -151,11 +155,12 @@ pub(crate) struct Switch {
     disabled: Option<Reactive<bool>>,
     label: Option<AnyElement>,
     position: LabelPosition,
+    row: Option<RowSize>,
 }
 
 /// A switch, off until told otherwise; `name` is what screen readers say.
 pub(crate) fn switch(name: impl IntoReactive<SharedString>, id: impl AsRef<str>) -> Switch {
-    Switch { name: name.into_reactive(), id: id.as_ref().to_string(), checked: false.into_reactive(), disabled: None, label: None, position: LabelPosition::After }
+    Switch { name: name.into_reactive(), id: id.as_ref().to_string(), checked: false.into_reactive(), disabled: None, label: None, position: LabelPosition::After, row: None }
 }
 
 impl Switch {
@@ -181,13 +186,19 @@ impl Switch {
         self
     }
 
+    /// With a label: a whole row of that height, with a list row's padding, corner and hover.
+    pub(crate) fn row(mut self, size: RowSize) -> Self {
+        self.row = Some(size);
+        self
+    }
+
     /// `on_change` gets the value asked for.
     pub(crate) fn on_change(self, on_change: impl Fn(bool) + 'static) -> View {
         let press = flip(self.checked.clone(), on_change);
         match self.label {
             Some(label) => {
                 let control = switch_component(self.checked, self.disabled.clone(), self.name, None, true, run_of(&press));
-                labelled_control(&self.id, control, label, self.position, self.disabled, &press)
+                labelled_control(&self.id, control, label, self.position, self.disabled, self.row.map(|size| (size, None)), &press)
             }
             None => switch_component(self.checked, self.disabled, self.name, Some(&self.id), false, run_of(&press)),
         }
@@ -289,6 +300,9 @@ pub(crate) struct Checkbox {
     position: LabelPosition,
     indicator: Rc<dyn Fn() -> (Icon, AdaptiveColor)>,
     held: Option<Held>,
+    row: Option<RowSize>,
+    tinted: bool,
+    grows: bool,
 }
 
 /// A checkbox, unticked until told otherwise, with an accent check; `name` is what screen readers say.
@@ -302,6 +316,9 @@ pub(crate) fn checkbox(name: impl IntoReactive<SharedString>, id: impl AsRef<str
         position: LabelPosition::After,
         indicator: Rc::new(|| (Lucide::Check, theme().primary)),
         held: None,
+        row: None,
+        tinted: false,
+        grows: false,
     }
 }
 
@@ -340,9 +357,30 @@ impl Checkbox {
         self
     }
 
+    /// With a label: a whole row of that height, with a list row's padding, corner and hover.
+    pub(crate) fn row(mut self, size: RowSize) -> Self {
+        self.row = Some(size);
+        self
+    }
+
+    /// Its row takes the chosen ground while ticked: a list of what will be taken.
+    pub(crate) fn tinted(mut self) -> Self {
+        self.tinted = true;
+        self
+    }
+
+    /// With `row`: at least that high, for a label of two lines.
+    pub(crate) fn grows(mut self) -> Self {
+        self.grows = true;
+        self
+    }
+
     /// `on_change` gets the value asked for.
     pub(crate) fn on_change(self, on_change: impl Fn(bool) + 'static) -> View {
         let press = flip(self.checked.clone(), on_change);
+        let (grows, min) = (self.grows, self.row.map_or(0.0, RowSize::height));
+        let tint = self.tinted.then(|| self.checked.clone());
+        let row = self.row.map(|size| (size, tint));
         let (checked, indicator) = (self.checked, self.indicator);
         let look: Rc<dyn Fn() -> Tick> = Rc::new(move || {
             let (mark, color) = indicator();
@@ -351,7 +389,8 @@ impl Checkbox {
         match self.label {
             Some(label) => {
                 let control = checkbox_component(look, size::ICON, self.disabled.clone(), self.name, None, true, self.held, run_of(&press));
-                labelled_control(&self.id, control, label, self.position, self.disabled, &press)
+                let v = labelled_control(&self.id, control, label, self.position, self.disabled, row, &press);
+                if grows { v.h(auto()).min_h(px(min)).py_1p5() } else { v }
             }
             None => checkbox_component(look, size::ICON, self.disabled, self.name, Some(&self.id), false, self.held, run_of(&press)),
         }

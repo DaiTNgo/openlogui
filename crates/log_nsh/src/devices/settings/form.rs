@@ -236,7 +236,7 @@ pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
         v = v
             .child(section("Log command"))
             .child(draft_field(w, &n, "Command", "set-log-command", true, |d| d.log_command.clone(), |d, s| d.log_command = s.to_string()))
-            .child(note("Telnet sends the password and every line unencrypted. Use it only on a network you trust.", NoteTone::Warn).pt_1p5());
+            .child(note("Telnet sends the password and every line unencrypted. Use it only on a network you trust.", NoteTone::Warn).mt_1p5());
     }
 
     // A Browser: its program, Open a browser and Test.
@@ -263,7 +263,7 @@ pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
                 .items_center()
                 .gap_2p5()
                 .child(ui(format!("Imported from ~/.ssh/config · Host {alias}")).text_color(theme().fg_2()))
-                .child(btn("Refresh from config", "set-refresh-config").size(BtnSize::Row).on_press(move || refresh(w, &nr))),
+                .child(btn("Refresh from config", "set-refresh-config").on_press(move || refresh(w, &nr))),
         );
     }
     remove(v, w, &n)
@@ -279,7 +279,7 @@ pub(super) fn head(v: View, w: Ws, n: &str, d: &Device) -> View {
             .gap_2()
             .child(icon(crate::devices::dock::kind_icon(kind), size::ICON_LG).text_color(theme().muted_foreground))
             .child(heading(format!("{} · Settings", name)).flex_1())
-            .child(btn("Rename…", "set-rename").size(BtnSize::Row).on_press(move || crate::devices::name_dialog::rename(w, &name))),
+            .child(btn("Rename…", "set-rename").on_press(move || crate::devices::name_dialog::rename(w, &name))),
     )
 }
 
@@ -316,8 +316,8 @@ fn foot_bar(w: Ws, n: &str) -> View {
                 .flex_row()
                 .items_center()
                 .gap_2()
-                .child(if changed { btn("Revert", "set-revert").size(BtnSize::Row).on_press(move || w.dev.drafts.update(|m| { m.remove(&a); })) } else { view() })
-                .child(btn("Save", "set-save").primary(true).size(BtnSize::Row).disabled(!changed || blocked).on_press(move || save(w, &b)))
+                .child(if changed { btn("Revert", "set-revert").on_press(move || w.dev.drafts.update(|m| { m.remove(&a); })) } else { view() })
+                .child(btn("Save", "set-save").primary(true).disabled(!changed || blocked).on_press(move || save(w, &b)))
         }))
 }
 

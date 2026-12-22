@@ -106,7 +106,27 @@ pub(crate) fn menu_row(label: impl Into<SharedString>, key: impl Into<SharedStri
     }
     menu_item_base(label, id, go)
         .destructive(danger)
+        .disabled_style(|s| s.opacity(alpha::DISABLED))
         .child(l)
+        .child(mono(key.into()).text_xs().text_color(theme().faint()))
+}
+
+/// [`menu_row`] with a second line that says what it does; screen readers hear it too.
+/// Until ticket 11's callers are moved, only the Widget Book calls it.
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
+pub(crate) fn menu_row_with(label: impl Into<SharedString>, description: impl Into<SharedString>, key: impl Into<SharedString>, danger: bool, bold: bool, id: &str, go: impl Fn() + 'static) -> MenuItemElement {
+    let label: SharedString = label.into();
+    let description: SharedString = description.into();
+    let mut l = ui(label.clone()).text_color(if danger { theme().destructive } else { theme().foreground });
+    if bold {
+        l = l.font_weight(FontWeight::SEMIBOLD);
+    }
+    menu_item_base(label, id, go)
+        .h(px(size::LINE_SM + size::LINE_XS + sp::XS))
+        .destructive(danger)
+        .disabled_style(|s| s.opacity(alpha::DISABLED))
+        .accessibility_description(description.clone())
+        .child(view().flex_1().min_w(px(0.0)).child(l).child(ui(description).truncate().text_xs().text_color(theme().faint())))
         .child(mono(key.into()).text_xs().text_color(theme().faint()))
 }
 

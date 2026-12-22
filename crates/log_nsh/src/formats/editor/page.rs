@@ -3,13 +3,11 @@
 use crate::kit::tokens::AppTheme;
 use crate::formats::editor::ASIDE_W;
 use crate::formats::editor::BLOCK_GAP;
-use crate::formats::editor::CTRL_H;
 use crate::formats::editor::FIELD_COL_W;
 use crate::formats::editor::LINE_NO_W;
 use crate::formats::editor::MAIN_MAX_W;
 use crate::formats::editor::MAIN_PB;
 use crate::formats::editor::MAIN_PX;
-use crate::formats::editor::NAME_W;
 use crate::formats::editor::READ_ON_W;
 use crate::formats::editor::SAVE_MIN_W;
 use crate::formats::editor::STATE_W;
@@ -35,7 +33,6 @@ use log_core::log_format::compile_template;
 use log_core::log_format::preview_format;
 use log_core::prefs::SetPage;
 use nsh_base::theme;
-use nsh_core::element::input;
 use std::io::BufRead;
 use std::path::Path;
 use super::form::Apply;
@@ -234,8 +231,8 @@ pub fn format_page(w: Ws, page: String, apply: Apply) -> View {
             };
             let (pr, ps) = (pr.clone(), ps.clone());
             v.child(view().w(px(STATE_W)).flex_row().justify_end().test_id("format-state-slot").child(note_line(t, tone).test_id("format-state")))
-                .child(btn("Revert", "format-revert").disabled(!dirty).on_press(move || revert(w, &pr)))
-                .child(btn(label, "format-save").primary(true).min_w(SAVE_MIN_W).disabled(!ok).on_press(move || {
+                .child(btn("Revert", "format-revert").size(BtnSize::Bar).disabled(!dirty).on_press(move || revert(w, &pr)))
+                .child(btn(label, "format-save").size(BtnSize::Bar).primary(true).min_w(SAVE_MIN_W).disabled(!ok).on_press(move || {
                     save(w, &ps, apply.reread);
                 }))
         }));
@@ -255,31 +252,21 @@ pub fn format_page(w: Ws, page: String, apply: Apply) -> View {
             n => format!(" Saving re-reads {n} open files."),
         };
         let (pc, pd, ps) = (pa.clone(), pa.clone(), pa.clone());
-        view()
-            .flex_none()
-            .flex_row()
-            .items_center()
-            .gap_2p5()
-            .px_3p5()
-            .py_2()
-            .bg(theme().warn_soft())
-            .border_b(px(1.0))
-            .border_color(theme().warn_edge())
+        let cancel = btn("Cancel", "ask-cancel").on_press(move || {
+            let _ = &pc;
+            w.fmt.ask.set(None)
+        });
+        let discard = btn("Discard", "ask-discard").appearance(Appearance::Primary).tone(BtnTone::Danger).on_press(move || close_now(w, &pd));
+        let save_btn = btn("Save", "ask-save").primary(true).disabled(!can).on_press(move || {
+            if save(w, &ps, apply.reread) {
+                let name = draft(w, &ps).map(|d| d.page).unwrap_or(ps.clone());
+                close_now(w, &name);
+            }
+        });
+        message_bar(MessageIntent::Warning, format!("{name} has changes that are not saved.{reads}"), "format-ask", vec![cancel, discard, save_btn])
+            .mx_3p5()
+            .my_2()
             .label("Unsaved changes")
-            .test_id("format-ask")
-            .child(ui(format!("{name} has changes that are not saved.{reads}")).text_color(theme().warn_ink()))
-            .child(spacer())
-            .child(btn("Cancel", "ask-cancel").on_press(move || {
-                let _ = &pc;
-                w.fmt.ask.set(None)
-            }))
-            .child(btn("Discard", "ask-discard").appearance(Appearance::Primary).tone(BtnTone::Danger).on_press(move || close_now(w, &pd)))
-            .child(btn("Save", "ask-save").primary(true).disabled(!can).on_press(move || {
-                if save(w, &ps, apply.reread) {
-                    let name = draft(w, &ps).map(|d| d.page).unwrap_or(ps.clone());
-                    close_now(w, &name);
-                }
-            }))
     });
 
     // The unsaved-changes bar lies over the editor's top, out of the flow:
@@ -320,19 +307,7 @@ fn origin_note(w: Ws, page: String, apply: Apply) -> View {
             }
             _ => return view(),
         };
-        view()
-            .flex_none()
-            .flex_row()
-            .items_center()
-            .gap_2p5()
-            .px_3p5()
-            .py_1p5()
-            .bg(theme().primary_soft())
-            .border_b(px(1.0))
-            .border_color(theme().line_soft())
-            .test_id("format-origin")
-            .child(ui(text).text_xs().text_color(theme().fg_2()).test_id("format-origin-text"))
-            .child(action)
+        message_bar(MessageIntent::Info, text, "format-origin", vec![action]).mx_3p5().mt_2()
     }))
 }
 
@@ -363,14 +338,14 @@ fn main(w: Ws, page: String, get: impl Fn() -> Draft + Clone + 'static) -> View 
                 .flex_row()
                 .gap_3p5()
                 .items_end()
-                .child(labelled("Name", field().words().w(px(NAME_W)).label("Name").value(move || g1().name).on_change(move |t: &str| edit(w, &pn, |d| d.name = t.to_string())).test_id("format-name")).flex_none().w(px(NAME_W)))
+                .child(view().flex_none().flex_row().w(px(size::NAME_W)).child(labelled("Name", field().words().label("Name").value(move || g1().name).on_change(move |t: &str| edit(w, &pn, |d| d.name = t.to_string())).test_id("format-name"))))
                 .child(labelled(
                     "Applies on its own to files named",
                     field().label("File names").placeholder("app*.log, access*.log").value(move || g2().globs).on_change(move |t: &str| edit(w, &pg, |d| d.globs = t.to_string())).test_id("format-globs"),
                 ))
                 .child(labelled("Used by", dynamic(move || {
                     let u = users_now.get();
-                    let mut v = view().h(px(CTRL_H)).flex_row().items_center().gap_1p5();
+                    let mut v = view().h(px(size::ROW_H)).flex_row().items_center().gap_1p5();
                     if u.is_empty() {
                         return v.child(note_line("no open file", NoteTone::Hint));
                     }
@@ -383,15 +358,10 @@ fn main(w: Ws, page: String, get: impl Fn() -> Draft + Clone + 'static) -> View 
         )
         .child(cap("Template").mt(px(BLOCK_GAP)).mb_1p5())
         .child(
-            // Not `field()`: the template is the page's main field, in a larger size with an accent edge.
-            input()
-                .h(px(CTRL_H))
-                .px_2p5()
-                .rounded_md()
-                .border_1()
-                .border_color(move || if compile_template(&g3().template).is_err() { theme().error_edge() } else { theme().primary_border() })
-                .font_family(crate::kit::mono_family())
-                .text_sm()
+            // The page's main field: the larger size.
+            field()
+                .sized(FieldSize::Large)
+                .error_when(move || compile_template(&g3().template).is_err())
                 .label("Template")
                 .value(move || g4().template)
                 .on_change(move |t: &str| edit(w, &pt, |d| d.template = t.to_string()))
@@ -605,7 +575,7 @@ fn preview_pick(w: Ws, d: &Draft, source: String, files: Vec<(String, std::path:
     if files.len() <= 1 {
         return view().px_1().test_id("format-preview-pick").child(value);
     }
-    select_trigger(value, "format-preview-pick", None, || false).label("Pick another open file this Log Format reads").on_press(move || {
+    select_trigger(FieldSize::Medium, value, "format-preview-pick", None, || false).label("Pick another open file this Log Format reads").on_press(move || {
         let items: Vec<nsh_core::element::desktop::MenuItem> = files
             .iter()
             .map(|(label, path)| {
@@ -637,7 +607,7 @@ fn custom_token(w: Ws, page: String) -> View {
     let form = move || {
         let page = page.clone();
         let part = |placeholder: &'static str, id: &'static str, get: fn(&(String, String)) -> String, set: fn(&mut (String, String), String)| {
-            field_sm()
+            field()
                 .placeholder(placeholder)
                 .value(move || c.with(|v| v.as_ref().map(get).unwrap_or_default()))
                 .on_change(move |t: &str| c.update(|v| if let Some(v) = v { set(v, t.to_string()) }))
@@ -686,7 +656,7 @@ fn aside(w: Ws, page: String) -> View {
         starts = starts.child(
             pressable()
                 .px_2()
-                .py_1()
+                .py_1p5()
                 .rounded_md()
                 .test_id(&format!("format-start-{i}"))
                 .on_press(move || edit(w, &p, |d| d.template = t.to_string()))
@@ -700,7 +670,7 @@ fn aside(w: Ws, page: String) -> View {
     let mut toks = view().px_1p5().pb_2();
     let found = tokens_matching(&w.fmt.tok_q.get());
     if found.is_empty() {
-        toks = toks.child(note("No token has that", NoteTone::Hint).px_2().py_1p5());
+        toks = toks.child(note("No token has that", NoteTone::Hint).mx_2().my_1p5());
     }
     for tok in found {
         let p = page.clone();
@@ -727,8 +697,9 @@ fn aside(w: Ws, page: String) -> View {
     }
     toks
     });
-    let find = field_sm()
+    let find = field()
         .words()
+        .sized(FieldSize::Small)
         .mt_1p5()
         .placeholder("Find a token")
         .value(w.fmt.tok_q)

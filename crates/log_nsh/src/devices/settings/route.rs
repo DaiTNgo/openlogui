@@ -164,14 +164,14 @@ pub(super) fn proxy_route(v: View, w: Ws, n: &str, d: &Device) -> View {
                 p.user = s.to_string();
             }
         }))
-        .child(note("With a user, the proxy's password is asked when connecting; kept in the Keychain only if you say so there.", NoteTone::Hint).pt_1p5())
+        .child(note("With a user, the proxy's password is asked when connecting; kept in the Keychain only if you say so there.", NoteTone::Hint).mt_1p5())
 }
 
 /// Route › Proxy command: the command, as OpenSSH's `ProxyCommand`, and what it means.
 pub(super) fn command_route(v: View, w: Ws, n: &str) -> View {
     v.child(view().pt_2().child(field_hint(w, n, "Command", "set-proxy-command", true, "ssh -W %h:%p gw.corp", |d| d.command.clone().unwrap_or_default(), |d, s| d.command = Some(s.to_string()))))
         .child(slot(w, n, &["set-proxy-command"], || None))
-        .child(note("Runs on this computer each time this Device connects; its input and output carry the SSH connection. %h host, %p port, %r user, %n the host as typed, %% a %.", NoteTone::Warn).pt_1p5().test_id("set-proxy-command-note"))
+        .child(note("Runs on this computer each time this Device connects; its input and output carry the SSH connection. %h host, %p port, %r user, %n the host as typed, %% a %.", NoteTone::Warn).mt_1p5().test_id("set-proxy-command-note"))
 }
 
 /// The route line's height: two lines and the space above them, whatever the chain.
@@ -256,7 +256,7 @@ pub(super) fn jump_route(v: View, w: Ws, n: &str, d: &Device) -> View {
         .gap_1p5()
         .child(ui(current.0.clone()).flex_shrink(1.0).min_w(px(0.0)).number_of_lines(1u32).text_color(theme().foreground))
         .child(view().flex_1().min_w(px(0.0)).child(mono(current.1).text_xs().number_of_lines(1u32).text_color(theme().faint())));
-    let trigger = select_trigger(value, "set-route-menu", Some(ROUTE_MENU_W), move || problems_of(w, &ke, &["set-route-menu"]).is_some());
+    let trigger = select_trigger(FieldSize::Medium, value, "set-route-menu", Some(ROUTE_MENU_W), move || problems_of(w, &ke, &["set-route-menu"]).is_some());
 
     // The open state stays `route_menu` (the Add Device dialog's Esc reads it).
     let km = key.clone();

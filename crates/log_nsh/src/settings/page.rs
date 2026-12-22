@@ -23,12 +23,9 @@ const PAGE_PT: f32 = 26.0;
 const PAGE_PB: f32 = 48.0;
 /// The left list of pages.
 const NAV_W: f32 = 216.0;
-/// The fields and buttons of these pages: as tall as a small bar, a size up
-/// from `size::BTN`.
-pub(crate) const CTRL_H: f32 = size::SMALL_BAR_H;
 /// The blue dot of a changed value (a page in the list, a row), and its gap
 /// to the row's name. The lines under the name start where the name does.
-pub(crate) const CHANGED_DOT: f32 = 6.0;
+pub(crate) const CHANGED_DOT: f32 = size::DOT_SM;
 pub(crate) const DOT_GAP: f32 = sp::SM;
 pub(crate) const UNDER_NAME: f32 = CHANGED_DOT + DOT_GAP;
 /// A row's room above and below; the room above a group's caption.
@@ -41,8 +38,6 @@ const ABOUT_LINE_H: f32 = 18.0; // token-ok: a line of the about text
 const HEAD_H: f32 = TITLE_H + sp::SM + 2.0 * ABOUT_LINE_H;
 /// A number field, and the unit after it (wide enough for "lines").
 pub(crate) const NUMBER_W: f32 = 110.0;
-/// Points of a touchpad that count as one step of a number (a notch of a mouse wheel is one).
-pub(crate) const WHEEL_STEP: f32 = 20.0; // token-ok: touchpad distance of one step
 pub(crate) const UNIT_W: f32 = 38.0;
 /// The Keymap table's Shortcut and Source columns.
 pub(crate) const KEYS_W: f32 = 150.0;
@@ -98,7 +93,7 @@ pub fn settings_page(w: Ws, server_note: fn(Ws) -> View) -> View {
                             .mb_3p5()
                             .test_id("settings-head")
                             .child(text(title).font_family(sans()).text_lg().line_height(px(TITLE_H)).font_weight(FontWeight::SEMIBOLD).truncate().test_id("settings-title"))
-                            .child(note(about, NoteTone::Hint).mt_1().line_height(px(ABOUT_LINE_H)).number_of_lines(2u32).text_overflow(nsh_core::EllipsizeMode::Tail)),
+                            .child(note(about, NoteTone::Hint).mt_1().line_height(px(ABOUT_LINE_H)).number_of_lines(2u32).text_overflow(nsh_core::EllipsizeMode::Tail)), // style-ok: two lines of this height fill the head's kept one
                     )
                     .child(body),
             )
@@ -118,17 +113,8 @@ fn nav(w: Ws) -> View {
         .py_3()
         .gap_0p5()
         .child(
-            view()
-                .h(px(CTRL_H))
-                .flex_row()
-                .items_center()
-                .gap_1p5()
-                .px_2()
+            field_box(FieldSize::Medium)
                 .mb_2()
-                .rounded_md()
-                .border_1()
-                .border_color(theme().border)
-                .bg(theme().background)
                 .child(icon(Lucide::Search, size::ICON_SM).text_color(theme().faint()))
                 .child(
                     bare_field()
@@ -144,16 +130,12 @@ fn nav(w: Ws) -> View {
         if section != Some(p.section()) {
             section = Some(p.section());
             let name = p.section().label();
-            list = list.child(cap(name).px_2p5().pt_2().pb_1().test_id(&format!("set-nav-{}", name.to_lowercase())));
+            list = list.child(cap(name).mx_2p5().mt_2().mb_1().test_id(&format!("set-nav-{}", name.to_lowercase())));
         }
         list = list.child(
-            row_btn()
-                .h(px(CTRL_H))
-                .px_2p5()
-                .rounded_md()
-                .bg(move || if s.q.with(|q| q.trim().is_empty()) && s.page.get() == p { theme().primary_row() } else { no_ground() })
-                .says_selected(move || s.q.with(|q| q.trim().is_empty()) && s.page.get() == p)
-                .test_id(&format!("set-page-{}", p.id()))
+            list_row(format!("set-page-{}", p.id()))
+                .selected(move || s.q.with(|q| q.trim().is_empty()) && s.page.get() == p)
+                .rounded()
                 .on_press(move || {
                     s.page.set(p);
                     s.q.set(String::new());
@@ -171,8 +153,8 @@ fn nav(w: Ws) -> View {
     }
     list.child(spacer()).child(
         note("Changes apply at once and are kept across restarts. A blue dot marks a preference you changed; ↺ puts the default back.", NoteTone::Hint)
-            .px_2p5()
-            .py_2(),
+            .mx_2p5()
+            .my_2(),
     )
 }
 
@@ -192,7 +174,7 @@ fn rows(w: Ws, page: Option<SetPage>, server_note: fn(Ws) -> View) -> View {
         }
         for d in defs {
             if page.is_some() && !d.group.is_empty() {
-                out = out.child(cap(d.group).pt(px(GROUP_PT)).pb_1p5());
+                out = out.child(cap(d.group).mt(px(GROUP_PT)).mb_1p5());
             }
             // A search names each setting's page where the page shows its place.
             let place = if page.is_none() { d.page.label() } else { d.place };

@@ -29,7 +29,7 @@ pub(crate) const LINE_NO_W: f32 = 56.0;
 /// (after ⋮⋮ and the number): one of a kind.
 pub(crate) const NOTE_INSET: f32 = 42.0;
 /// The "⋯" row between lines of a card: one of a kind, lower than a line.
-pub(crate) const GAP_ROW_H: f32 = 16.0;
+pub(crate) const GAP_ROW_H: f32 = size::LINE_XS;
 /// The empty list's hint lines up with a card's text: one of a kind.
 /// "+ Add lines" / "Adding here" (and "+ Add" / "Adding" on a narrow card)
 /// keep one width, so toggling the target moves nothing beside them.
@@ -67,7 +67,7 @@ pub fn target_strip(w: Ws, id: &'static str) -> impl IntoElement {
             .child(note_line("— + in the gutter and B add here", NoteTone::Hint))
             .child(spacer())
             .child(btn("Done", format!("{id}-done")).size(BtnSize::Xs).primary(true).on_press(move || crate::marks::actions::end_target(w)))
-            .child(mono("Esc").text_xs().text_color(theme().faint()))
+            .child(key_hint("Esc"))
     })
 }
 
@@ -188,12 +188,9 @@ fn card_line(w: Ws, c: Card, row: usize, dim: bool, can_x: bool) -> View {
         .child(mono(grouped(num)).w(px(LINE_NO_W)).pr_2p5().text_right().text_xs().text_color(theme().ghost()))
         .child(view().flex_1().min_w(px(0.0)).overflow_hidden().child(crate::marks::painted(&line, crate::kit::data_font::size(), &paint).truncate()))
         .child(when(move || can_x, move || {
-            ibtn(Lucide::X, "Remove this line from the bookmark", format!("bm-{k}-x-{num}"))
-                .size(BtnSize::Xs)
-                .icon_size(size::ICON_XS)
+            remove_btn("Remove this line from the bookmark", format!("bm-{k}-x-{num}"))
                 .icon_color(theme().faint())
                 .in_row()
-                .no_tip()
                 .on_press(move || crate::marks::actions::set_bookmark_rows(w, id, rows_of(w, id).into_iter().filter(|&r| r != row).collect()))
         }))
 }
@@ -211,12 +208,9 @@ fn gone_line(w: Ws, c: Card, file: usize, seq: i64, num: usize, can_x: bool) -> 
         .child(mono(grouped(num)).w(px(LINE_NO_W)).pr_2p5().text_right().text_xs().text_color(theme().ghost()))
         .child(ui("no longer held").flex_1().text_xs().italic().text_color(theme().faint()))
         .child(when(move || can_x, move || {
-            ibtn(Lucide::X, "Remove this line from the bookmark", format!("bm-{k}-gone-x-{num}"))
-                .size(BtnSize::Xs)
-                .icon_size(size::ICON_XS)
+            remove_btn("Remove this line from the bookmark", format!("bm-{k}-gone-x-{num}"))
                 .icon_color(theme().faint())
                 .in_row()
-                .no_tip()
                 .on_press(move || crate::marks::actions::remove_gone_line(w, id, file, seq))
         }))
 }

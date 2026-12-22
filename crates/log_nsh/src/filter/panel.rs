@@ -3,16 +3,16 @@
 //! `shell/right_dock.rs` keeps the dock and calls [`filter_panel`]. The widgets the Scope and Columns panels share are `pub(crate)` here.
 
 use crate::kit::row_focus::Held;
-use nsh_base::{accordion, accordion_header, accordion_item, accordion_panel, accordion_trigger, theme};
+use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
+use crate::kit::Appearance;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use crate::filter::compute::{ViewFilter, time_ok};
 use log_core::filter::ValueState;
 use log_core::highlight::MESSAGE_COLUMN;
-use nsh_core::element::input;
 
 /// What the panel needs from `view/`, which is above this folder: the dock passes it in.
 #[derive(Clone, Copy)]
@@ -30,8 +30,6 @@ pub(crate) const NAME_X: f32 = 29.0;
 /// The + of "Filter by column": 2 pt right of the chevrons above it, so the
 /// thinner glyph reads in line with them (its own).
 const ADD_X: f32 = 15.0;
-/// The Time Range row: its 22 pt fields with 3 pt above and below.
-const TIME_ROW_H: f32 = 28.0;
 /// Room for "Time" (12 pt) before the From field.
 const TIME_LABEL_W: f32 = 42.0;
 /// Tallest value list inside one Filter column island (~8.5 rows, so the
@@ -61,25 +59,16 @@ pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
     let keys = computed(move || fh.shown.get().into_iter().filter(|k| k != "source" || merged.get()).collect::<Vec<String>>());
     // The × of a column island: focus goes to the next island's × when it removes the focused one.
     let rf = crate::kit::row_focus::RowFocus::new(move || keys.get());
-    // Not a `field`: its edge also shows that a time is set.
     let time_field = |placeholder: &'static str, sig: Signal<String>, id: &'static str| {
-        input()
+        field()
+            .sized(FieldSize::Small)
+            .error_when(move || !time_ok(&sig.get()))
+            .border_color(move || { let t = sig.get(); if !time_ok(&t) { theme().error_edge() } else if t.trim().is_empty() { theme().border } else { theme().ring } }) // style-ok: the lit edge says a time is set
             .flex_1()
-            .h(px(size::BTN_SM))
-            .px_1p5()
-            .rounded_md()
-            .border_1()
-            .border_color(move || {
-                let t = sig.get();
-                if !time_ok(&t) { theme().destructive } else if t.trim().is_empty() { theme().border } else { theme().ring }
-            })
-            .bg(theme().background)
-            .font_family(crate::kit::mono_family())
-            .text_xs()
             .placeholder(placeholder)
             .value(sig)
             .on_change(move |s: &str| sig.set(s.to_string()))
-            .test_id(&id)
+            .test_id(id)
     };
     // "paused" while the Filter is paused and has a condition, nothing otherwise:
     // the panel shows actions, not hints.
@@ -116,7 +105,7 @@ pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
         .child(
             view()
                 .mt_1()
-                .h(px(TIME_ROW_H))
+                .h(px(size::SMALL_BAR_H))
                 .label("Any time form a log line has, such as 10:30, 2026-12-08 10:30:00 or -15m")
                 .flex_row()
                 .items_center()
@@ -133,10 +122,7 @@ pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
                     if time_from.get().trim().is_empty() && time_to.get().trim().is_empty() {
                         return view().w(px(size::BTN_XS)).h(px(size::BTN_XS)).flex_none();
                     }
-                    ibtn(Lucide::X, "Clear the Time Range", "time-clear")
-                        .size(BtnSize::Xs)
-                        .icon_size(size::ICON_XS)
-                        .no_tip()
+                    remove_btn("Clear the Time Range", "time-clear")
                         .on_press(move || fh.clear_time(w, (up.shown)(w)))
                 })),
         )
@@ -145,23 +131,17 @@ pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
         .child(view().child(each(keys, |k: &String| k.clone(), move |k, _| untracked(|| column_row(w, k.get_untracked(), up, &rf)))))
         .child(patterns_card(w, up))
         .child(
-            view()
-                .mt_1()
-                .h(px(size::ROW_H))
-                .flex_row()
-                .items_center()
-                .gap_1p5()
-                .pl(px(ADD_X))
-                .cursor_pointer()
-                .test_id("filter-by-column")
+            list_row("filter-by-column")
                 .on_press(move || fh.adding.set(!fh.adding.get_untracked()))
+                .mt_1()
+                .pl(px(ADD_X)) // style-ok: the + lines up with the chevrons above it
                 .child(icon(Lucide::Plus, size::ICON_XS).text_color(theme().primary))
-                .child(ui("Filter by column").text_xs().text_color(theme().primary)),
+                .child(ui("Filter by column").text_color(theme().primary)),
         )
         .child(when(move || fh.adding.get(), move || {
             dynamic(move || {
                 let shown = fh.shown.get();
-                let mut menu = view().mx_2p5().mb_2().py_1().rounded_md().border_1().border_color(theme().border).bg(theme().background).test_id("filter-pick");
+                let mut menu = compact_card().mx_2p5().mb_2().test_id("filter-pick");
                 let cols: Vec<_> = w.hl.columns().get().into_iter().filter(|c| !shown.contains(&c.key)).collect();
                 let message_left = !shown.iter().any(|k| k == MESSAGE_COLUMN);
                 if cols.is_empty() && !message_left {
@@ -170,20 +150,14 @@ pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
                 for c in cols {
                     let key = c.key.clone();
                     // The column's name only; dimmed on one that cannot be filtered (why: in its tooltip).
-                    let mut item = view()
-                        .h(px(size::BTN))
-                        .flex_row()
-                        .items_center()
-                        .gap_2()
-                        .px_2p5()
-                        .test_id(&format!("fpick-{key}"))
-                        .child(mono(c.name.clone()).flex_1().text_color(if c.overflow { theme().ghost() } else { theme().foreground }));
-                    if c.overflow {
+                    let item = list_row(format!("fpick-{key}"));
+                    let text = mono(c.name.clone()).flex_1().text_color(if c.overflow { theme().ghost() } else { theme().foreground });
+                    let item = if c.overflow {
                         const WHY: &str = "Too many values to filter (at most 1000). Search for it instead.";
                         // Not added: says why, in the tooltip and when picked.
-                        item = item.label(WHY).on_press(move || w.say(WHY.to_string()));
+                        item.inert().face().label(WHY).on_press(move || w.say(WHY.to_string()))
                     } else {
-                        item = item.cursor_pointer().hover_bg().on_press(move || {
+                        item.on_press(move || {
                             let mut v = fh.shown.get_untracked();
                             v.push(key.clone());
                             fh.shown.set(v);
@@ -191,27 +165,20 @@ pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
                             o.push(key.clone());
                             fh.open.set(o);
                             fh.adding.set(false);
-                        });
+                        })
                     }
+                    .child(text);
                     menu = menu.child(item);
                 }
                 // Message, last: a card with no values to list, only texts typed by hand (contains, any case).
                 if message_left {
                     menu = menu.child(
-                        view()
-                            .h(px(size::BTN))
-                            .flex_row()
-                            .items_center()
-                            .gap_2()
-                            .px_2p5()
-                            .cursor_pointer()
-                            .hover_bg()
-                            .label("Lines whose message contains a text you type")
-                            .test_id(&format!("fpick-{MESSAGE_COLUMN}"))
+                        list_row(format!("fpick-{MESSAGE_COLUMN}"))
                             .on_press(move || {
                                 fh.show_message_card();
                                 fh.adding.set(false);
                             })
+                            .label("Lines whose message contains a text you type")
                             .child(mono("Message").flex_1().text_color(theme().foreground)),
                     );
                 }
@@ -240,22 +207,16 @@ pub(crate) fn pattern_card(prefix: &str, remove_label: &'static str, patterns: V
     if patterns.is_empty() {
         return view();
     }
-    let mut card = view().mt_1().flex_col().test_id(&format!("{prefix}-patterns")).child(
-        ui("Patterns").pl(px(NAME_X)).pt_1().text_xs().text_color(theme().foreground),
-    );
+    let mut card = view().mt_1().flex_col().test_id(&format!("{prefix}-patterns")).child(cap("Patterns").ml(px(NAME_X)).mt_1());
     for (i, p) in patterns.into_iter().enumerate() {
         let text = p.text();
         let remove = remove.clone();
         card = card.child(
-            view()
-                .h(px(size::BTN))
-                .flex_row()
-                .items_center()
-                .gap_1p5()
-                .pl(px(NAME_X))
-                .pr_2()
+            list_row(format!("{prefix}-pattern-{i}"))
+                .inert()
+                .face()
+                .pl(px(NAME_X)) // style-ok: the pattern lines up with the column names above
                 .label(text.clone())
-                .test_id(&format!("{prefix}-pattern-{i}"))
                 .child(
                     scroll()
                         .horizontal()
@@ -264,13 +225,7 @@ pub(crate) fn pattern_card(prefix: &str, remove_label: &'static str, patterns: V
                         .min_w(px(0.0))
                         .child(mono(text).text_xs().text_color(theme().muted_foreground).flex_none()),
                 )
-                .child(
-                    ibtn(Lucide::X, remove_label, format!("{prefix}-pattern-remove-{i}"))
-                        .size(BtnSize::Xs)
-                        .icon_size(size::ICON_XS)
-                        .no_tip()
-                        .on_press(move || remove(&p)),
-                ),
+                .child(remove_btn(remove_label, format!("{prefix}-pattern-remove-{i}")).on_press(move || remove(&p))),
         );
     }
     card
@@ -282,86 +237,30 @@ pub(crate) fn pattern_card(prefix: &str, remove_label: &'static str, patterns: V
 /// at the top, followed by every detected value most frequent first (no counts).
 fn column_row(w: Ws, key: String, up: Up, rf: &crate::kit::row_focus::RowFocus<String>) -> View {
     let fh = w.filter;
-    let k1 = key.clone();
-    let k2 = key.clone();
     let k_name = key.clone();
-    let island_id = format!("fisland-{key}");
     // Only the column's display name: `columns` updates row counts on every
     // Live batch, which must not remake the island header.
     let name = computed(move || w.hl.columns().with(|c| c.iter().find(|c| c.key == k_name).map_or_else(|| k_name.to_uppercase(), |i| i.name.clone())));
-    let is_open = move || fh.open.with(|o| o.contains(&k1));
-    let rf = rf.clone();
-    let header = dynamic(move || {
-        let key = k2.clone();
-        let open = fh.open.with(|o| o.contains(&key));
-        let k_rm = key.clone();
-        // The press is the nsh-base `AccordionTrigger`'s: it reports the next open list to the Accordion below.
-        let toggle = accordion_trigger()
-            .flex_1()
-            .min_w(px(0.0))
-            .h(px(size::ROW_H))
-            .flex_row()
-            .items_center()
-            .gap_1p5()
-            .pl_2()
-            .cursor_pointer()
-            .accessibility_label(name.get())
-            .test_id(&format!("fcol-{key}"))
-            .child(icon(if open { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(theme().muted_foreground))
-            .child(mono(name.get()).flex_1().min_w(px(0.0)).truncate().text_color(theme().foreground));
-        let mut row = view()
-            .h(px(size::ROW_H))
-            .flex_row()
-            .items_center()
-            .gap_1()
-            .pr_1()
-            .hover_bg()
-            // Its column is not in the Log Format any more: kept, matching nothing.
-            .opacity({
-                let key = key.clone();
-                move || if (up.column_gone)(w, &key) { alpha::DIM } else { 1.0_f32 }
-            })
-            .child(toggle);
-        if open {
-            row = row.border_b(px(1.0)).border_color(theme().cell_line());
-        }
-        row.child(
-            ibtn(Lucide::X, "Remove the column from the Filter", format!("fremove-{key}"))
-                .size(BtnSize::Xs)
-                .icon_size(size::ICON_XS)
-                .in_row()
-                .no_tip()
-                .row_focus(&rf, &key)
-                .on_press(move || {
-                    let k = k_rm.clone();
-                    fh.edit(|f| f.clear_column(&k));
-                    fh.shown.set(fh.shown.get_untracked().into_iter().filter(|x| *x != k).collect());
-                    fh.open.set(fh.open.get_untracked().into_iter().filter(|x| *x != k).collect());
-                }),
-        )
-    });
-    let k3 = key.clone();
-    // The nsh-base `Accordion` (this island is one item; `fh.open` stays the app's list of open columns).
-    let island = accordion()
-        .multiple(true)
-        .value(accordion_value(fh.open))
-        .on_change(move |next: &Vec<SharedString>| fh.open.set(accordion_keys(next)))
-        .child(
-            accordion_item()
-                .value(key.clone())
-                .child(accordion_header().child(header))
-                .child(accordion_panel().child(when(is_open, move || untracked(|| expanded(w, k3.clone()))))),
-        );
-    view()
+    let k_rm = key.clone();
+    let remove = remove_btn("Remove the column from the Filter", format!("fremove-{key}"))
+        .in_row()
+        .row_focus(rf, &key)
+        .on_press(move || {
+            let k = k_rm.clone();
+            fh.edit(|f| f.clear_column(&k));
+            fh.shown.set(fh.shown.get_untracked().into_iter().filter(|x| *x != k).collect());
+            fh.open.set(fh.open.get_untracked().into_iter().filter(|x| *x != k).collect());
+        });
+    let (k_gone, k_body) = (key.clone(), key.clone());
+    // `fh.open` stays the app's list of open columns.
+    accordion_card(key.clone(), move || name.get(), fh.open)
+        .ids(format!("fisland-{key}"), format!("fcol-{key}"))
+        .action(remove)
+        // Its column is not in the Log Format any more: kept, matching nothing.
+        .dim_when(move || (up.column_gone)(w, &k_gone))
+        .body(move || expanded(w, k_body.clone()))
         .mx_2p5()
         .mt_1p5()
-        .rounded_md()
-        .border_1()
-        .border_color(theme().border)
-        .bg(theme().background)
-        .overflow_hidden()
-        .test_id(&island_id)
-        .child(island)
 }
 
 fn expanded(w: Ws, key: String) -> View {
@@ -434,7 +333,8 @@ fn expanded(w: Ws, key: String) -> View {
                 .pt_1p5()
                 .pb_1()
                 .child(
-                    field_sm()
+                    field()
+                        .sized(FieldSize::Small)
                         .placeholder(if is_message { "Lines containing… (Enter)" } else { "Find or add value…" })
                         .label(if is_message { "Add a text the message contains" } else { "Find or add a value" })
                         .value(q)
@@ -465,12 +365,8 @@ pub(crate) fn value_row(state: Memo<ValueState>, shown: String, id: &str, held: 
         })
         .held(held)
         .label(text)
+        .row(RowSize::Small)
         .on_change(move |_| press())
-        .h(px(size::BTN_SM))
-        .gap_1p5()
-        .px_1()
-        .rounded_md()
-        .hover_bg()
 }
 
 /// In the status bar while the Filter has conditions on and its panel does not
@@ -484,20 +380,17 @@ pub fn filter_chip(w: Ws) -> AnyElement {
         }
         let desc = fh.describe(w);
         let paused = fh.paused();
-        let c = if paused { theme().faint() } else { theme().primary };
-        row_btn()
-            .gap_1p5()
-            .ml_2p5()
-            .px_2()
-            .py_0p5()
-            .rounded_md()
-            .label(if paused { format!("Filter is paused — open the Filter panel  {}", crate::kit::key_label("mod+alt+1")) } else { format!("Filter: {desc} — open the Filter panel  {}", crate::kit::key_label("mod+alt+1")) })
-            .test_id("filter-chip")
+        let key = crate::kit::key_label("mod+alt+1");
+        btn(if paused { "Filter paused" } else { "Filter" }, "filter-chip")
+            .appearance(Appearance::Subtle)
+            .size(BtnSize::Xs)
+            .tone(if paused { BtnTone::Neutral } else { BtnTone::Accent })
+            .icon(Lucide::Funnel)
+            .name(if paused { format!("Filter is paused — open the Filter panel  {key}") } else { format!("Filter: {desc} — open the Filter panel  {key}") })
             .on_press(move || {
                 side.set(true);
                 panel.set(Panel::Filter);
             })
-            .child(icon(Lucide::Funnel, size::ICON_SM).text_color(c))
-            .child(ui(if paused { "Filter paused" } else { "Filter" }).text_xs().text_color(c))
+            .ml_2p5()
     })
 }

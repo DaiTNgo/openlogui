@@ -35,7 +35,7 @@ pub(super) fn connect_with(v: View, w: Ws, n: &str, d: &Device) -> View {
     let types = segments("Connect with", kinds).value(d.kind).on_change(move |k| edit(w, &name, |d| d.set_kind(k)));
     // One slim row, not a section: it has no heading and no index entry.
     let row = view().flex_row().flex_wrap().items_center().gap_2p5().pt_2().child(ui("Connect with").text_xs().text_color(theme().muted_foreground)).child(view().child(types.self_start()));
-    v.child(row).child(note(d.kind.help(), NoteTone::Hint).pt_1())
+    v.child(row).child(note(d.kind.help(), NoteTone::Hint).mt_1())
 }
 
 /// Address (or the serial port, or the Browser's port); an ADB Device's is in `adb_section`, under the devices adb sees.
@@ -102,7 +102,7 @@ pub(super) fn open_port_warning(w: Ws, n: &str) -> View {
 pub(super) fn beside(buttons: View, result: Signal<Note>, id: &str) -> View {
     let slot = view().flex_1().min_w(px(0.0)).test_id(id).child(dynamic(move || {
         let n = result.get();
-        view().child(note(n.text().to_string(), NoteTone::Hint).text_color(n.color()))
+        view().child(note(n.text().to_string(), n.tone()))
     }));
     view().flex_row().items_center().gap_2p5().child(view().flex_none().child(buttons)).child(slot)
 }
@@ -114,14 +114,14 @@ pub(super) fn browser_section(v: View, w: Ws, n: &str) -> View {
     let opened = signal(Note::None);
     let tested = signal(Note::None);
     let (a, b) = (n.to_string(), n.to_string());
-    let open = btn("Open a browser", "set-browser-open").size(BtnSize::Row).on_press(move || {
+    let open = btn("Open a browser", "set-browser-open").on_press(move || {
         let Some(d) = draft(w, &a) else { return };
         if d.port == 0 {
             return opened.set(Note::Failed("Set the port first".to_string()));
         }
         browser::open_a_browser(w, &a, d.browser_path, d.port, opened);
     });
-    let test = btn("Test", "set-browser-test").size(BtnSize::Row).on_press(move || {
+    let test = btn("Test", "set-browser-test").on_press(move || {
         let Some(d) = draft(w, &b) else { return };
         if d.port == 0 {
             return tested.set(Note::Failed("Set the port first".to_string()));
@@ -150,7 +150,7 @@ pub(super) fn profile_about() -> impl IntoElement {
         if shown {
             v = v.child(
                 note("The browser has a profile of this app’s own, kept between runs: sign in to a site once and it stays signed in. It listens on 127.0.0.1 only and runs apart from this app, so quitting the app leaves it open; one already answering on the port is used as it is. Chrome 136 and later ignore the debugging port on your default profile, so a browser you start yourself needs its own --user-data-dir.", NoteTone::Hint)
-                    .pt_1p5()
+                    .mt_1p5()
                     .test_id("set-browser-profile-note"),
             );
         }

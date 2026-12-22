@@ -282,14 +282,11 @@ fn part_of(w: Ws, on: &AdbHost) -> View {
     };
     for d in saved.iter().filter(|d| !seen.iter().any(|s| saved_of_any(std::slice::from_ref(*d), s).is_some())) {
         v = v.child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap_2()
-                .px_3p5()
-                .h(px(size::FIELD_H))
-                .opacity(alpha::DIM)
-                .test_id(&format!("pk-android-saved-{}", d.name))
+            list_row(format!("pk-android-saved-{}", d.name))
+                .size(RowSize::Large)
+                .inert()
+                .dimmed(true)
+                .face()
                 .child(icon(crate::devices::dock::kind_icon(Kind::Adb), size::ICON).text_color(theme().hint()))
                 .child(mono(d.name.clone()).text_xs().text_color(theme().foreground))
                 .child(note_line("not plugged in", NoteTone::Hint)),
@@ -319,6 +316,7 @@ fn kernel_tick(w: Ws, serial: &str) -> View {
     checkbox("Read the kernel buffer", id)
         .checked(move || a.kernel.with(|k| k.contains(&s)))
         .label(mono("kernel").text_xs().text_color(theme().fg_2()))
+        .row(RowSize::Small)
         .on_change({
             let s = serial.to_string();
             move |_| {
@@ -329,10 +327,6 @@ fn kernel_tick(w: Ws, serial: &str) -> View {
                 })
             }
         })
-        .gap_1()
-        .px_1p5()
-        .py_1()
-        .hover_bg()
         .tooltip(crate::kit::overlay::tip("Read the kernel buffer too: many phones keep none"))
 }
 
@@ -355,7 +349,7 @@ fn row(w: Ws, f: Found, saved: &[Device], on: &AdbHost) -> View {
         let s2 = s2.clone();
         view().child(
             field()
-            .w(px(size::NAME_W))
+            .width(size::NAME_W)
             .placeholder("Every app")
             .label("App")
             .value(app)
@@ -381,11 +375,11 @@ fn row(w: Ws, f: Found, saved: &[Device], on: &AdbHost) -> View {
     let follow = dynamic(move || {
         let why = adv.blocked(&log_core::device::adb::parse_packages(&app.get()));
         let (f4, press_why, id, on) = (f3.clone(), why.clone(), format!("pk-android-follow-{s3}"), on.clone());
-        let mut v = view().opacity(if why.is_none() && can_press { 1.0 } else { alpha::DIM });
+        let mut v = view().opacity(if why.is_none() && can_press { 1.0 } else { alpha::DISABLED });
         if let Some(why) = why {
             v = v.label(why.clone()).tooltip(crate::kit::overlay::tip(why)).test_id(&format!("{id}-greyed"));
         }
-        v.child(btn("Follow logcat", &id).size(BtnSize::Row).primary(true).on_press(move || match &press_why {
+        v.child(btn("Follow logcat", &id).primary(true).on_press(move || match &press_why {
             Some(why) => w.say(format!("Not followed: {why}")),
             None => follow_logcat(w, &f4, &on),
         }))
@@ -425,13 +419,10 @@ fn row(w: Ws, f: Found, saved: &[Device], on: &AdbHost) -> View {
     });
     view()
         .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap_2()
-                .px_3p5()
-                .h(px(size::FIELD_H))
-                .test_id(&format!("pk-android-{serial}"))
+            list_row(format!("pk-android-{serial}"))
+                .size(RowSize::Large)
+                .inert()
+                .face()
                 .child(icon(crate::devices::dock::kind_icon(Kind::Adb), size::ICON).text_color(theme().hint()))
                 .child(ui(f.display_model()).text_xs().text_color(theme().foreground))
                 .child(mono(state).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().faint()))

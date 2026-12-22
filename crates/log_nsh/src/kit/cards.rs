@@ -1,8 +1,11 @@
-//! Cards: a card in a page, a popover's card, a dialog's card and its foot.
+//! Cards: a card in a page, the compact and accordion cards of a dock, a popover's card, a dialog's card and its feet.
 
-use nsh_base::theme;
+use nsh_base::{accordion, accordion_header, accordion_item, accordion_panel, accordion_trigger, theme};
 use nsh_core::prelude::*;
-use crate::kit::dialog_surface;
+use nsh_icon_lucide::Lucide;
+use std::rc::Rc;
+use crate::kit::tokens::AppTheme;
+use crate::kit::{HoverBg, accordion_keys, accordion_value, alpha, dialog_surface, icon, mono};
 use crate::size;
 
 /// What every card stands on: round corners, a 1 pt edge in `edge`, the page's ground.
@@ -15,6 +18,11 @@ pub(crate) fn card() -> View {
     surface(theme().border).p_3().gap_2()
 }
 
+/// A card with no padding, around rows that reach its edges (a dock's list, a pick list).
+pub(crate) fn compact_card() -> View {
+    surface(theme().border).overflow_hidden()
+}
+
 /// The card of a popover, `width` pt wide.
 pub(crate) fn popover_card(width: f32) -> View {
     surface(theme().border).w(px(width)).py_1()
@@ -25,11 +33,112 @@ pub(crate) fn dialog_card(width: f32) -> View {
     dialog_surface(width).p(px(size::DIALOG_PAD)).gap_2p5().max_w(relative(0.9))
 }
 
-/// A dialog's buttons, at the end.
+/// A dialog's buttons, at the end, with their room above.
 pub(crate) fn dialog_foot(buttons: Vec<View>) -> View {
-    let mut foot = view().flex_row().justify_end().gap_2();
-    for b in buttons {
-        foot = foot.child(b);
+    view().flex_row().justify_end().gap_2().pt_1().children(buttons)
+}
+
+/// [`dialog_foot`] of a form that scrolls over it: a bar with a line above, across the card or page.
+pub(crate) fn dialog_foot_bar(buttons: Vec<View>) -> View {
+    view()
+        .flex_none()
+        .flex_row()
+        .items_center()
+        .justify_end()
+        .gap_2()
+        .px_6()
+        .py_2p5()
+        .border_t(px(1.0))
+        .border_color(theme().border)
+        .children(buttons)
+}
+
+/// A card of a dock that folds under its head line: its settings, until [`AccordionCard::body`] builds it.
+pub(crate) struct AccordionCard {
+    key: String,
+    open: Signal<Vec<String>>,
+    name: Rc<dyn Fn() -> String>,
+    card_id: String,
+    head_id: String,
+    action: Option<View>,
+    dim: Rc<dyn Fn() -> bool>,
+}
+
+/// The card of `key`, open while `open` holds it (several cards may share `open`). `name` is its head.
+pub(crate) fn accordion_card(key: impl Into<String>, name: impl Fn() -> String + 'static, open: Signal<Vec<String>>) -> AccordionCard {
+    AccordionCard { key: key.into(), open, name: Rc::new(name), card_id: String::new(), head_id: String::new(), action: None, dim: Rc::new(|| false) }
+}
+
+impl AccordionCard {
+    /// The test ids of the card and of its head.
+    pub(crate) fn ids(mut self, card: impl Into<String>, head: impl Into<String>) -> Self {
+        self.card_id = card.into();
+        self.head_id = head.into();
+        self
     }
-    foot
+
+    /// A button at the end of the head, beside the part that folds.
+    pub(crate) fn action(mut self, action: View) -> Self {
+        self.action = Some(action);
+        self
+    }
+
+    /// The head is dimmed while `on`: what the card is about is gone.
+    pub(crate) fn dim_when(mut self, on: impl Fn() -> bool + 'static) -> Self {
+        self.dim = Rc::new(on);
+        self
+    }
+
+    /// The card. `body` is built each time it opens.
+    pub(crate) fn body(self, body: impl Fn() -> View + 'static) -> View {
+        let AccordionCard { key, open, name, card_id, head_id, action, dim } = self;
+        let is_open = {
+            let key = key.clone();
+            move || open.with(|o| o.contains(&key))
+        };
+        let (chevron_open, line_open) = (is_open.clone(), is_open.clone());
+        // `dynamic`: nsh-base's trigger looks up its item where it is built, and a `view()` builds its children at once,
+        // before the item is there. It reads nothing itself, so the action keeps the keyboard focus.
+        let action = std::cell::RefCell::new(action);
+        let head = dynamic(move || {
+            let (name, head_id, chevron_open, line_open, dim) = (name.clone(), head_id.clone(), chevron_open.clone(), line_open.clone(), dim.clone());
+            // Not in a `dynamic` of its own: there the trigger finds no item, and its press does nothing.
+            let label = name.clone();
+            let trigger = accordion_trigger()
+                .h(px(size::ROW_H))
+                .flex_row()
+                .items_center()
+                .gap_1p5()
+                .pl_2()
+                .cursor_pointer()
+                .accessibility_label(move || Some(SharedString::from(label())))
+                .test_id(&head_id)
+                .child(dynamic(move || icon(if chevron_open() { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(theme().muted_foreground)))
+                .child(mono(move || SharedString::from(name())).flex_1().min_w(px(0.0)).truncate().text_color(theme().foreground));
+            let mut head = view()
+                .h(px(size::ROW_H))
+                .flex_row()
+                .items_center()
+                .gap_1()
+                .hover_bg()
+                .opacity(move || if dim() { alpha::DIM } else { 1.0_f32 })
+                .child(view().flex_1().min_w(px(0.0)).child(trigger));
+            if let Some(action) = action.borrow_mut().take() {
+                head = head.pr_1().child(action);
+            }
+            // Over the head's own foot, so opening moves nothing.
+            head.child(when(move || line_open(), || view().absolute().left(px(0.0)).right(px(0.0)).bottom(px(0.0)).h(px(1.0)).bg(theme().cell_line())))
+        });
+        let body = Rc::new(body);
+        let panel = accordion_panel().child(when(is_open, move || {
+            let body = body.clone();
+            untracked(move || body())
+        }));
+        let item = accordion()
+            .multiple(true)
+            .value(accordion_value(open))
+            .on_change(move |next: &Vec<SharedString>| open.set(accordion_keys(next)))
+            .child(accordion_item().value(key).child(accordion_header().child(head)).child(panel));
+        compact_card().test_id(&card_id).child(item)
+    }
 }

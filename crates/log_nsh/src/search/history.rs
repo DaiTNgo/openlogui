@@ -15,7 +15,6 @@
 //! While it is closed, the field's keys keep their meaning.
 
 use nsh_icon_lucide::Lucide;
-use crate::kit::colors;
 use nsh_base::theme;
 use log_core::files::config_file::{esc, unesc};
 use crate::kit::*;
@@ -29,10 +28,6 @@ use nsh_core::overlay::{Align, Placement};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::path::PathBuf;
-
-/// A Search History entry: 2 pt taller than a list row (`size::ROW_H`), so the
-/// 20 pt × and the 12.5 pt mono text sit with 4 pt to spare above and below.
-const ITEM_H: f32 = 28.0;
 
 /// The most entries a history keeps.
 pub const MAX: usize = 20;
@@ -380,7 +375,7 @@ pub fn button(w: Ws, which: Which) -> View {
         .icon_size(size::ICON)
         .checked(open)
         .on_press(move || toggle(w, which))
-        .opacity(move || if empty() && !open() { alpha::DIM } else { 1.0 })
+        .opacity(move || if empty() && !open() { alpha::DIM } else { 1.0 }) // style-ok: only this button is faint while it still opens
 }
 
 /// The list of `which`, below `anchor` (the field), while it is open.
@@ -413,24 +408,16 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
             let mut col = view();
             if items.is_empty() {
                 return col.child(
-                    view().h(px(size::FIELD_H)).px_2p5().justify_center().child(note_line("No history yet", NoteTone::Hint).test_id(&format!("{id}-empty"))),
+                    view().h(px(size::ROW_H)).px_2p5().justify_center().child(note_line("No history yet", NoteTone::Hint).test_id(&format!("{id}-empty"))),
                 );
             }
             for (i, e) in items.into_iter().enumerate() {
                 let picked = move || at.get() == i;
-                let mut row = view()
-                    .h(px(ITEM_H))
-                    .flex_row()
-                    .items_center()
-                    .gap_1p5()
-                    .pl_2p5()
-                    .pr_1()
-                    .cursor_pointer()
-                    .bg(move || if picked() { theme().primary_row() } else { theme().background })
-                    .hover(move |s| s.bg(move || if picked() { colors::hovered(theme().primary_row()) } else { colors::soft_hover_overlay(theme().background) }))
+                let mut row = list_row(format!("{id}-item-{}", i + 1))
+                    .selected(picked)
+                    .face()
                     .focusable(false)
                     .label(e.text.clone())
-                    .test_id(&format!("{id}-item-{}", i + 1))
                     .on_mouse_enter(move |_: &MouseEvent| hover.set(Some(i)))
                     .on_mouse_leave(move |_: &MouseEvent| {
                         if hover.get_untracked() == Some(i) {
@@ -446,17 +433,10 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                     if hover.get() != Some(i) {
                         return view().w(px(size::BTN_XS)).h(px(size::BTN_XS));
                     }
-                    view()
-                        .w(px(size::BTN_XS))
-                        .h(px(size::BTN_XS))
-                        .rounded_md()
-                        .items_center()
-                        .justify_center()
-                        .cursor_pointer()
-                        .hover_in_hover_bg()
-                        .focusable(false)
-                        .label("Remove from history")
-                        .test_id(&format!("{id}-remove-{}", i + 1))
+                    remove_btn("Remove from history", format!("{id}-remove-{}", i + 1))
+                        .icon_color(theme().muted_foreground)
+                        .in_row()
+                        .no_focus()
                         .on_press(move || {
                             h.update(|h| h.remove(i));
                             hover.set(None);
@@ -465,23 +445,16 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                                 at.set(n.saturating_sub(1));
                             }
                         })
-                        .child(icon(Lucide::X, 10.0).text_color(theme().muted_foreground))
                 }));
                 col = col.child(row);
             }
             col.child(view().h(px(1.0)).my_1().bg(theme().line_soft())).child(
-                view()
-                    .h(px(size::ROW_H))
-                    .px_2p5()
-                    .justify_center()
-                    .cursor_pointer()
-                    .hover_soft()
-                    .focusable(false)
-                    .test_id(&format!("{id}-clear"))
+                list_row(format!("{id}-clear"))
                     .on_press(move || {
                         h.update(History::clear);
                         at.set(0);
                     })
+                    .focusable(false)
                     .child(ui("Clear history").text_xs().text_color(theme().muted_foreground)),
             )
         });

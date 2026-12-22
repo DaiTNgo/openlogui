@@ -66,7 +66,7 @@ fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
         .child(note_line("Save as", NoteTone::Muted))
         .child(
             field()
-                .w(px(SAVE_NAME_W))
+                .width(SAVE_NAME_W)
                 .label("Command name")
                 .value(typed)
                 .on_change(move |s: &str| typed.set(s.to_string()))
@@ -195,7 +195,7 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
         if items.is_empty() {
             continue;
         }
-        list = list.child(cap(title).pt_1p5().pb_1().px_2());
+        list = list.child(cap(title).mt_1p5().mb_1().mx_2());
         for c in items {
             let i = v.iter().position(|x| x == c).unwrap_or(0);
             let on = i == sel;
@@ -204,21 +204,12 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
             let pin_on = crate::commands::pinned(w, &c.name);
             // One that does not run on this Device: greyed, with why (a press runs it, which says why).
             let why = not_here(w, c, dev.as_ref());
-            let mut item = row_btn()
-                .gap_2()
-                .px_2()
-                .py_1p5()
-                .rounded_md()
-                .bg(if on { theme().primary_row() } else { theme().background })
-                .hover_row(on, theme().primary_row())
-                .says_selected(move || on)
-                .opacity(if why.is_some() { alpha::DISABLED } else { 1.0 });
+            let mut item = list_row(format!("term-cmd-{}", c.name)).selected(on).dimmed(why.is_some()).rounded().face();
             if let Some(why) = why {
                 item = item.label(why.clone()).tooltip(crate::kit::overlay::tip(why));
             }
             list = list.child(
                 item
-                    .test_id(&format!("term-cmd-{}", c.name))
                     .on_press(move || {
                         w.term.q.set(format!("/{name}"));
                         w.term.sel.set(0);
@@ -241,7 +232,7 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
         }
     }
     if v.is_empty() {
-        list = list.child(note("No command matches · /help lists them", NoteTone::Hint).p_2());
+        list = list.child(note("No command matches · /help lists them", NoteTone::Hint).m_2());
     }
     // A popup over the console, from just above the field.
     popover_card(SLASH_LIST_W)

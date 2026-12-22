@@ -1,6 +1,7 @@
 //! Up: the folder above the one listed, for this Mac and for a Device.
 
 use nsh_icon_lucide::Lucide;
+use crate::kit::list_row;
 use nsh_base::theme;
 use crate::files::paths as picker;
 use crate::ws::*;
@@ -45,7 +46,7 @@ fn up_name(up: &str) -> String {
 /// named on the right. None at `~/` or `/`, or when no folder is listed.
 pub fn up_row(w: Ws) -> Option<View> {
     let up = untracked(|| up_of(w, &w.pk.q().get_untracked()))?;
-    Some(row(Lucide::ArrowUp, theme().faint(), "..".into(), String::new(), up_name(&up)).label("Up to the folder holding this one").test_id("pk-up").on_press(move || go_up(w)))
+    Some(row(list_row("pk-up"), Lucide::ArrowUp, theme().faint(), "..".into(), String::new(), up_name(&up)).label("Up to the folder holding this one").on_press(move || go_up(w)))
 }
 
 /// Up (⌘↑, the `..` row): to the folder holding the one listed. Back comes here again.

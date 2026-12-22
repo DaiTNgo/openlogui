@@ -47,7 +47,7 @@ pub(super) fn sign_in(v: View, w: Ws, n: &str, d: &Device) -> View {
         .min_w(px(0.0))
         .child(ui(label).text_color(theme().foreground))
         .child(view().test_id("set-asks-line").child(note(line, tone)));
-    part = part.child(switch(label, "set-asks").checked(d.asks).label(content).on_change(move |_| edit(w, &n2, |d| d.asks = !d.asks)).pt_2p5());
+    part = part.child(switch(label, "set-asks").checked(d.asks).label(content).on_change(move |_| edit(w, &n2, |d| d.asks = !d.asks)).mt_2p5());
     v.child(section("Sign in")).child(outlined(w, n, "sign-in", part))
 }
 

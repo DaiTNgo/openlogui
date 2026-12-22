@@ -26,10 +26,6 @@ pub(super) const PERM_WHO_W: f32 = 52.0;
 pub(super) const COLS_MENU_W: f32 = 180.0;
 /// The Filter field in the path row.
 pub(super) const FILTER_W: f32 = 160.0;
-/// The line under the path: as high whatever it says (a hint, Deleting…, a folder waited on).
-pub(super) const HINT_H: f32 = 18.0;
-/// The left edge that marks the row cursor.
-pub(super) const CURSOR_EDGE: f32 = 2.0;
 /// How far the link mark sits out of a symlink's icon.
 pub(super) const LINK_NUDGE: f32 = 3.0;
 
@@ -58,7 +54,7 @@ pub(super) fn sort_head(w: Ws, label: &'static str, key: SortKey, width: Option<
             nv.save();
         })
         .child({
-            let t = cap(format!("{label}{arrow}")).flex_1().text_color(if on { theme().fg_2() } else { theme().faint() });
+            let t = cap(format!("{label}{arrow}")).flex_1().text_color(if on { theme().fg_2() } else { theme().faint() }); // style-ok: the column that sorts is darker
             if width.is_some() { t.text_right() } else { t }
         });
     h = match width {
@@ -124,10 +120,10 @@ pub(super) fn listing(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             .pr_1p5()
             .child(sort_head(w, "Name", SortKey::Name, None, "dev-sort-name"));
         if fv.perm {
-            head = head.child(cap("Permissions").w(px(PERM_COL_W)).flex_none());
+            head = head.child(view().w(px(PERM_COL_W)).flex_none().child(cap("Permissions")));
         }
         if fv.owner {
-            head = head.child(cap("Owner").w(px(OWNER_COL_W)).flex_none());
+            head = head.child(view().w(px(OWNER_COL_W)).flex_none().child(cap("Owner")));
         }
         // The Columns button stands where a row's ⋯ does: the columns line up.
         head = head
@@ -141,8 +137,8 @@ pub(super) fn listing(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
         }
         match &rt.entries {
             None if rt.edit.is_some() => {}
-            None => v = v.child(note("Listing…", NoteTone::Hint).px_3().py_1p5()),
-            Some(Err(e)) => v = v.child(note(format!("Could not list {}: {e}", rt.dir), NoteTone::Error).px_3().py_1p5().test_id("dev-list-error")),
+            None => v = v.child(note("Listing…", NoteTone::Hint).mx_3().my_1p5()),
+            Some(Err(e)) => v = v.child(note(format!("Could not list {}: {e}", rt.dir), NoteTone::Error).mx_3().my_1p5().test_id("dev-list-error")),
             Some(Ok(entries)) => {
                 let filter = rt.filter.clone().unwrap_or_default();
                 let rows: Vec<&FileEntry> = files_view::sorted(entries, fv).into_iter().filter(|e| files_view::kept(&e.name, &filter)).collect();

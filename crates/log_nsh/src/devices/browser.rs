@@ -45,8 +45,6 @@ use std::time::Duration;
 
 /// How long Test waits for the browser's tab list.
 const TEST_WAIT: Duration = Duration::from_secs(5);
-/// A row of a tab: its title over its URL.
-const ROW_PY: f32 = 6.0;
 /// The side padding of the list, the head and the foot.
 const LIST_PAD_X: f32 = 14.0;
 
@@ -366,8 +364,8 @@ fn off(w: Ws, name: String) -> View {
             view()
                 .flex_row()
                 .gap_2()
-                .child(btn("Connect", "dev-connect").primary(true).size(BtnSize::Row).on_press(move || super::connect(w, &a)))
-                .child(btn("Settings", "dev-open-settings").size(BtnSize::Row).on_press(move || w.dev.update(&b, |rt| rt.view = DView::Settings))),
+                .child(btn("Connect", "dev-connect").primary(true).on_press(move || super::connect(w, &a)))
+                .child(btn("Settings", "dev-open-settings").on_press(move || w.dev.update(&b, |rt| rt.view = DView::Settings))),
         ),
     )
 }
@@ -379,7 +377,7 @@ fn connecting(w: Ws, name: String) -> View {
             .test_id("dev-browser-connecting")
             .child(dialog_title(format!("Connecting to {name}…")))
             .child(super::tab::sign_in(w, name))
-            .child(view().flex_row().child(btn("Cancel", "dev-cancel").size(BtnSize::Row).on_press(move || super::disconnect(w, &n)))),
+            .child(view().flex_row().child(btn("Cancel", "dev-cancel").on_press(move || super::disconnect(w, &n)))),
     )
 }
 
@@ -419,18 +417,7 @@ fn connected(w: Ws, name: String) -> View {
         if conn != Conn::Lost {
             return view();
         }
-        view()
-            .flex_none()
-            .mx(px(LIST_PAD_X))
-            .mb_1p5()
-            .px_3()
-            .py_2()
-            .rounded_md()
-            .bg(theme().warn_soft())
-            .border_1()
-            .border_color(theme().warn_edge())
-            .test_id("dev-browser-lost")
-            .child(note_line(format!("Connection lost at {at} — retrying. The list shows what was open then."), NoteTone::Warn))
+        message_bar(MessageIntent::Warning, format!("Connection lost at {at} — retrying. The list shows what was open then."), "dev-browser-lost", Vec::new()).mx(px(LIST_PAD_X)).mb_1p5()
     });
 
     // The tabs, then the workers.
@@ -444,7 +431,7 @@ fn connected(w: Ws, name: String) -> View {
         };
         let (pages, workers) = rows(&tabs, &b.ticks, matcher.as_ref());
         let mut v = view().pb_1p5().opacity(if conn == Conn::Lost { alpha::DIM } else { 1.0 }).test_id("dev-browser-tabs");
-        v = v.child(cap("TABS").px(px(LIST_PAD_X)).py_1p5());
+        v = v.child(cap("TABS").mx(px(LIST_PAD_X)).my_1p5());
         if pages.is_empty() {
             v = v.child(empty_state("No tab is open in the browser.", NoteTone::Hint, "dev-browser-no-tabs", Vec::new()));
         }
@@ -452,7 +439,7 @@ fn connected(w: Ws, name: String) -> View {
             v = v.child(tab_row(w, &n, r));
         }
         if !workers.is_empty() {
-            v = v.child(cap("SERVICE WORKERS AND SHARED WORKERS").px(px(LIST_PAD_X)).pt_3().pb_1p5());
+            v = v.child(cap("SERVICE WORKERS AND SHARED WORKERS").mx(px(LIST_PAD_X)).mt_3().mb_1p5());
             for r in &workers {
                 v = v.child(tab_row(w, &n, r));
             }
@@ -502,27 +489,22 @@ fn connected(w: Ws, name: String) -> View {
     // Which Log Space: a new one named after the Device, or one of this Device's that is open.
     let n = name.clone();
     let spaces = dynamic(move || {
-        let (_, _, b) = model.get();
-        let mut chips = view().flex_row().flex_wrap().items_center().gap_1p5().child(ui("Into").text_xs().text_color(theme().muted_foreground));
-        let mut options: Vec<(Option<u64>, String, String)> = vec![(None, format!("New Log Space “{n}”"), "dev-into-new".to_string())];
-        for (id, sname) in spaces_of(w, &n) {
-            options.push((Some(id), sname, format!("dev-into-{id}")));
-        }
+        let open = spaces_of(w, &n);
+        let ids: Vec<u64> = open.iter().map(|(id, _)| *id).collect();
+        let mut pills = vec![segment(None, format!("New Log Space “{n}”"), "dev-into-new")];
+        pills.extend(open.into_iter().map(|(id, sname)| segment(Some(id), sname, format!("dev-into-{id}"))));
         // A Log Space that was closed meanwhile is not chosen any more.
-        let chosen = if options.iter().any(|(id, _, _)| *id == b.into) { b.into } else { None };
-        for (id, label, test) in options {
-            let on = chosen == id;
-            let n = n.clone();
-            chips = chips.child(btn(label, &test).shape(Shape::Circular).size(BtnSize::Small).checked(on).on_press(move || devs.update(&n, |rt| rt.browser.into = id)));
-        }
-        chips
+        let chosen = move || model.get().2.into.filter(|id| ids.contains(id));
+        let n = n.clone();
+        let pick = segments("Into", pills).shape(Shape::Circular).value(chosen).on_change(move |id| devs.update(&n, |rt| rt.browser.into = id));
+        view().flex_row().items_center().gap_1p5().child(ui("Into").text_xs().text_color(theme().muted_foreground)).child(view().flex_1().min_w(px(0.0)).child(pick))
     });
     let n = name.clone();
     let ready = move || {
         let (_, _, b) = model.get();
         !matches!(pattern_state(&b.pattern), PatternState::Invalid(_)) && (!b.ticks.is_empty() || !b.pattern.trim().is_empty())
     };
-    let follow_btn = btn("Follow", "dev-browser-follow").primary(true).size(BtnSize::Row).disabled(move || !ready()).on_press(move || press_follow(w, &n, typed));
+    let follow_btn = btn("Follow", "dev-browser-follow").primary(true).disabled(move || !ready()).on_press(move || press_follow(w, &n, typed));
     let foot = view()
         .flex_none()
         .gap_1p5()
@@ -563,11 +545,10 @@ fn tab_row(w: Ws, name: &str, r: &Row) -> View {
     checkbox(format!("Tick {} to read it", r.title), format!("dev-tab-{}", r.target_id))
         .checked(r.ticked)
         .label(content)
+        .row(RowSize::Large)
+        .grows()
+        .tinted()
         .on_change(move |_| flip())
-        .px(px(LIST_PAD_X))
-        .py(px(ROW_PY))
-        .bg(if r.ticked { theme().primary_wash() } else { theme().background })
-        .hover_bg()
 }
 
 /// Follow, pressed (or Enter in the URL Pattern field): what is picked goes to
@@ -613,14 +594,6 @@ pub enum Note {
     Failed(String),
 }
 
-/// How a [`Note`] is drawn: hint, success or error.
-#[derive(Debug, PartialEq, Eq)]
-enum Tone {
-    Hint,
-    Ok,
-    Error,
-}
-
 impl Note {
     pub fn text(&self) -> &str {
         match self {
@@ -629,20 +602,12 @@ impl Note {
         }
     }
 
-    /// The color the note is drawn in (`destructive` is shadcn's, the others the app's).
-    pub fn color(&self) -> AdaptiveColor {
-        match self.tone() {
-            Tone::Hint => theme().hint(),
-            Tone::Ok => theme().ok_text(),
-            Tone::Error => theme().destructive,
-        }
-    }
-
-    fn tone(&self) -> Tone {
+    /// How it is drawn: hint, success or error.
+    pub(in crate::devices) fn tone(&self) -> NoteTone {
         match self {
-            Note::None | Note::Working(_) => Tone::Hint,
-            Note::Done(_) => Tone::Ok,
-            Note::Failed(_) => Tone::Error,
+            Note::None | Note::Working(_) => NoteTone::Hint,
+            Note::Done(_) => NoteTone::Ok,
+            Note::Failed(_) => NoteTone::Error,
         }
     }
 }

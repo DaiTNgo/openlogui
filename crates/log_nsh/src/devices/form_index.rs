@@ -13,7 +13,7 @@ use crate::kit::tokens::AppTheme;
 use crate::ws::*;
 use nsh_core::element::ElementRef;
 use nsh_core::prelude::*;
-use nsh_core::{AccessibilityRole, AccessibilityState};
+use nsh_core::AccessibilityRole;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
@@ -227,14 +227,14 @@ fn item(w: Ws, form: &str, nav: &Nav, listed: &Rc<Vec<Entry>>, pos: usize, prefi
         let (nav, listed) = (nav.clone(), listed.clone());
         Rc::new(move || nav.marked(&listed) == Some(pos))
     };
-    let (on_row, on_state, on_text) = (on.clone(), on.clone(), on);
+    let (on_row, on_text) = (on.clone(), on);
     let go = nav.clone();
-    list_row_on(move || on_row())
-        .rounded_md()
+    list_row(format!("{prefix}-{}", label.to_lowercase().replace(' ', "-")))
+        .selected(move || on_row())
+        .rounded()
+        .face()
         .role(AccessibilityRole::Tab)
         .label(label)
-        .accessibility_state(move || AccessibilityState { selected: on_state(), ..AccessibilityState::default() })
-        .test_id(&format!("{prefix}-{}", label.to_lowercase().replace(' ', "-")))
         .on_press(move || go.go(title))
         .child(ui(label).text_xs().text_color(move || if on_text() { theme().primary } else { theme().muted_foreground }))
         .child(view().flex_1())

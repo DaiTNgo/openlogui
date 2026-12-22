@@ -19,7 +19,6 @@
 //! opens the tab; the console is read as before). The words and rules that
 //! need no window are the pure functions of this file.
 
-use nsh_base::theme;
 use log_core::device::browser_launch;
 use log_core::device::{Device, Kind, Store};
 use crate::devices::browser::{Note, PatternState, pattern_state};
@@ -29,7 +28,6 @@ use crate::files::paths::Platform;
 use crate::spaces::entry::SourceSpec;
 use crate::ws::*;
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 
 /// The port the Device Browser of this computer uses.
 pub const PORT: u16 = 9222;
@@ -213,27 +211,10 @@ pub(crate) fn start(w: Ws, device: Device, typed: &str, pattern: &str, into: Opt
 /// The Live Log Spaces the console can go into: a new one, then each live one.
 fn destinations(w: Ws, label: &str) -> View {
     let f = w.live.fb;
-    let choice = move |text: String, id: String, to: Option<u64>| {
-        let on = f.into.get() == to;
-        view()
-            .h(px(size::ROW_H))
-            .flex_row()
-            .items_center()
-            .gap_1p5()
-            .px_2()
-            .rounded_md()
-            .cursor_pointer()
-            .hover_bg()
-            .test_id(&id)
-            .on_press(move || f.into.set(to))
-            .child(ui(if on { "●" } else { "○" }).text_color(if on { theme().primary } else { theme().faint() }))
-            .child(ui(text).flex_1().min_w(px(0.0)).truncate().text_color(theme().foreground))
-    };
-    let mut v = view().child(choice(if label.is_empty() { "A new Live Log Space".to_string() } else { format!("A new Live Log Space “{label}”") }, "fb-into-new".to_string(), None));
-    for (id, name) in crate::live::spaces(w) {
-        v = v.child(choice(name, format!("fb-into-{id}"), Some(id)));
-    }
-    v
+    let new = if label.is_empty() { "A new Live Log Space".to_string() } else { format!("A new Live Log Space “{label}”") };
+    let mut items = vec![segment(None, new, "fb-into-new")];
+    items.extend(crate::live::spaces(w).into_iter().map(|(id, name)| segment(Some(id), name, format!("fb-into-{id}"))));
+    view().child(segments("Into", items).shape(Shape::Circular).size(SegSize::Small).value(move || f.into.get()).on_change(move |to| f.into.set(to)))
 }
 
 pub fn overlay(w: Ws) -> impl IntoElement {
@@ -278,17 +259,19 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .child(cap("Into"))
             .child(dynamic(move || destinations(w, &host_port(&f.url.get()))))
             // Its color says how it went, and follows the signal.
-            .child(note(move || SharedString::from(said.get().text().to_string()), NoteTone::Hint).text_color(move || said.get().color()).test_id("fb-note"))
-            .child(
-                dialog_foot(vec![
-                    btn("Cancel", "fb-cancel").size(BtnSize::Row).on_press(move || close(w)),
-                    view().child(dynamic(move || {
-                        let off = blocked.get();
-                        view().opacity(if off { alpha::DIM } else { 1.0 }).child(btn("Follow", "fb-follow").size(BtnSize::Row).primary(!off).on_press(move || go(w)))
-                    })),
-                ])
-                .pt_1(),
-            );
+            .child(dynamic(move || {
+                let said = said.get();
+                let tone = match &said {
+                    Note::Done(_) => NoteTone::Ok,
+                    Note::Failed(_) => NoteTone::Error,
+                    _ => NoteTone::Hint,
+                };
+                note(said.text().to_string(), tone).test_id("fb-note")
+            }))
+            .child(dialog_foot(vec![
+                btn("Cancel", "fb-cancel").on_press(move || close(w)),
+                btn("Follow", "fb-follow").primary(true).disabled(move || blocked.get()).on_press(move || go(w)),
+            ]));
         dialog(size::DIALOG_TOP, Scrim::new().backdrop_id("fb-backdrop"), move || close(w), card)
     })
 }

@@ -246,14 +246,9 @@ pub(super) fn comp_list(w: Ws, v: Vec<String>) -> View {
     for (i, n) in v.iter().enumerate() {
         let name = n.clone();
         list = list.child(
-            row_btn()
-                .px_2()
-                .py_1()
-                .rounded_md()
-                .bg(if i == sel { theme().primary_row() } else { theme().background })
-                .hover_row(i == sel, theme().primary_row())
-                .says_selected(move || i == sel)
-                .test_id(&format!("term-comp-{i}"))
+            list_row(format!("term-comp-{i}"))
+                .selected(i == sel)
+                .rounded()
                 .on_press(move || {
                     take_name(w, &name);
                     focus(w);
