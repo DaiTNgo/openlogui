@@ -4,8 +4,10 @@
 //! saying how each opened, and Quick Connect's sign-in sentence. Its own test
 //! binary: the config folder and the fake are per process.
 
+use log_core::adb::DeviceState;
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
 use log_core::device::{self, FakeRemote, Store};
+use log_nsh::files::paths::{remember, Recent};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};
@@ -286,4 +288,138 @@ fn the_pickers_choices() {
     until(&mut app, "says why", |a| shows(a, "id:pk-connect-error") && shows(a, "id:pk-connect-again"));
     press(&mut app, "pk-connect-again");
     until(&mut app, "asks again", |a| shows(a, "id:dev-answer"));
+}
+
+/// An app over the config folder set now, with its start page drawn.
+fn start_app() -> Headless {
+    log_nsh::set_open_path(None);
+    let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
+    config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
+    config.viewport = Size { width: Points(1400.0), height: Points(900.0) };
+    config.environment.window = config.viewport;
+    let mut app = Headless::start(config).unwrap();
+    settle(&mut app, 600);
+    app
+}
+
+/// Makes `cfg` the config folder, with `n` files of this Mac in Recent.
+fn seed_recent(cfg: &std::path::Path, n: usize) {
+    std::fs::create_dir_all(cfg).unwrap();
+    // SAFETY: set before the engine starts, while `serial()` is held.
+    unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", cfg) };
+    let mut recents = Vec::new();
+    for i in 0..n {
+        let name = format!("r{i}.log");
+        remember(&mut recents, Recent::local(name.clone(), vec![cfg.join(name)]));
+    }
+}
+
+fn open_picker(app: &mut Headless) {
+    app.press_key("mod+o").unwrap();
+    until(app, "the start list", |a| shows(a, "id:picker") && shows(a, "id:pk-section"));
+}
+
+fn close_picker(app: &mut Headless) {
+    app.press_key("escape").unwrap();
+    settle(app, 150);
+    assert!(!shows(app, "id:picker"), "{:?}", texts(app));
+}
+
+/// Picks `section` in the start list's dropdown.
+fn section(app: &mut Headless, section: &str) {
+    press(app, "pk-section");
+    press(app, &format!("pk-section-{section}"));
+}
+
+/// What each section holds, by the dropdown's row id.
+const SECTIONS: [(&str, &[&str]); 5] = [
+    ("recent", &["recent-0"]),
+    ("files", &["pk-start-open", "pk-start-follow", "pk-browse"]),
+    ("shell", &["pk-terminal", "pk-follow-browser"]),
+    ("servers", &["pk-dev-prod-2", "pk-quick"]),
+    ("android", &["pk-android"]),
+];
+
+/// The start list shows `only` that section's rows ("all": every section's).
+fn assert_section(app: &Headless, only: &str) {
+    for (name, ids) in SECTIONS {
+        let wanted = only == "all" || only == name;
+        for id in ids {
+            assert_eq!(shows(app, &format!("id:{id}")), wanted, "{only}: {id}: {:?}", texts(app));
+        }
+    }
+}
+
+fn recent_rows(app: &Headless) -> Vec<usize> {
+    (0..8).filter(|i| shows(app, &format!("id:recent-{i}"))).collect()
+}
+
+#[test]
+fn the_start_list_filtered_by_section() {
+    let _serial = crate::serial();
+    let root = std::env::temp_dir().join(format!("log_nsh_pick_section_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let cfg = root.join("cfg");
+    seed_recent(&cfg, 8);
+    // SAFETY: set before the engine starts, while `serial()` is held.
+    unsafe { std::env::set_var("LOG_NSH_DOWNLOAD_DIR", root.join("downloads")) };
+    let mut servers = ServerStore::default();
+    servers.save(Server::new("prod-2", "10.20.4.12", "deploy", AuthMethod::Agent { socket: Default::default(), preferred_key: None })).unwrap();
+    servers.save_to(&cfg.join("servers.json")).unwrap();
+    let fake = FakeRemote::new();
+    fake.adb_found(Ok(vec![FakeRemote::adb_device("emulator-5554", "sdk_gphone64_arm64", DeviceState::Device)]));
+    device::set_remote(fake.clone() as Arc<dyn device::Remote>);
+    let mut app = start_app();
+
+    // ---- All: every section, the first 5 of Recent and "Show all recent".
+    open_picker(&mut app);
+    until(&mut app, "the Android part", |a| shows(a, "id:pk-android"));
+    assert_section(&app, "all");
+    assert_eq!(recent_rows(&app), [0, 1, 2, 3, 4], "{:?}", texts(&app));
+    assert!(shows(&app, "id:pk-recent-all") && has(&app, "Show all recent"), "{:?}", texts(&app));
+    press(&mut app, "pk-recent-all");
+    assert_eq!(recent_rows(&app), [0, 1, 2, 3, 4, 5, 6, 7], "{:?}", texts(&app));
+    assert!(!shows(&app, "id:pk-recent-all"), "{:?}", texts(&app));
+
+    // ---- The menu names the sections; each shows only its own rows.
+    press(&mut app, "pk-section");
+    for label in ["All", "Recent", "Files", "Terminal & Browser", "Servers", "Android"] {
+        assert!(has(&app, label), "the menu has {label}: {:?}", texts(&app));
+    }
+    press(&mut app, "pk-section-recent");
+    assert_section(&app, "recent");
+    assert_eq!(recent_rows(&app), [0, 1, 2, 3, 4, 5, 6, 7], "Recent is not cut: {:?}", texts(&app));
+    assert!(!shows(&app, "id:pk-recent-all"), "{:?}", texts(&app));
+    for only in ["files", "shell", "servers", "android", "all"] {
+        section(&mut app, only);
+        assert_section(&app, only);
+    }
+
+    // ---- Typing in the field goes back to All; the dropdown is of the start list only.
+    section(&mut app, "servers");
+    app.type_text("id:pk-input", "x").unwrap();
+    settle(&mut app, 250);
+    assert!(!shows(&app, "id:pk-section"), "{:?}", texts(&app));
+    app.clear("id:pk-input").unwrap();
+    settle(&mut app, 250);
+    assert_section(&app, "all");
+
+    // ---- The choice is kept as the picker closes and opens again.
+    section(&mut app, "files");
+    close_picker(&mut app);
+    open_picker(&mut app);
+    assert_section(&app, "files");
+    section(&mut app, "all");
+    close_picker(&mut app);
+    open_picker(&mut app);
+    until(&mut app, "the Android part", |a| shows(a, "id:pk-android"));
+    assert_section(&app, "all");
+    drop(app);
+
+    // ---- 5 in Recent are all of them: no "Show all recent".
+    seed_recent(&root.join("cfg5"), 5);
+    let mut app = start_app();
+    open_picker(&mut app);
+    assert_eq!(recent_rows(&app), [0, 1, 2, 3, 4], "{:?}", texts(&app));
+    assert!(!shows(&app, "id:pk-recent-all"), "{:?}", texts(&app));
 }
