@@ -9,5 +9,5 @@
 - [ ] Add Device shows no Tags or Agents section, and its index no Device group, for SSH, ADB, Telnet and Browser
 - [ ] The name dialog saves the tags and the agents choice with the new Device
 - [ ] Back keeps what was typed in the name dialog with the draft
-- [ ] Duplicate opens the dialog with the copied tags and agents choice
+- [ ] Duplicate opens the dialog with the copied tags; the agents box stays off (a copy is never granted to agents)
 - [ ] Settings keeps both sections; Rename… has only Name

@@ -285,15 +285,16 @@ fn add_device_dialog() {
     assert_eq!(saved("bench-usb").map(|d| d.adb_serial), Some("bench-usb".to_string()));
 
     // ---- The name dialog asks Tags and Agents (off by default; with Allow devices off, the line
-    // says when agents will see the Device). Telnet's form has no Device group either. Back keeps
-    // what was chosen, a tag still in the field included; Save writes it, and Duplicate copies it.
+    // says when agents will see the Device). The SSH form has no Device group either. Back keeps
+    // what was chosen, a tag still in the field included; Save writes it, and Duplicate copies the tags (never the agents grant).
     let in_dialog = |id: &str| format!("id:name-dialog >> id:{id}");
-    let agents_on = |app: &Headless| app.screen().accessibility_state("id:name-dialog >> id:set-agents").unwrap().checked == Some(nsh_core::Checked::True);
+    let agents_on = |app: &Headless| app.screen().accessibility_state("label:Agents may use this Device").unwrap().checked == Some(nsh_core::Checked::True);
     open_dialog(&mut app);
-    app.press("id:set-kind-telnet").unwrap();
-    until(&mut app, "the Telnet form", |a| shows(a, "id:set-log-command"));
+    app.press("id:set-kind-ssh").unwrap();
+    until(&mut app, "the SSH form", |a| shows(a, "id:set-user"));
     assert!(no_device_group(&app), "{:?}", texts(&app));
     app.type_text("id:set-host", "tagged-host").unwrap();
+    app.type_text("id:set-user", "root").unwrap();
     app.press("id:add-dialog-add").unwrap();
     until(&mut app, "the name dialog", |a| shows(a, "id:name-dialog-save"));
     assert!(has_part(&app, "Agents will see it once Allow devices is on in Settings › Agents."), "{:?}", texts(&app));
@@ -322,7 +323,7 @@ fn add_device_dialog() {
     until(&mut app, "the dialog", |a| shows(a, "id:add-dialog-add"));
     app.press("id:add-dialog-add").unwrap();
     until(&mut app, "the name dialog", |a| shows(a, "id:name-dialog-save"));
-    assert!(shows(&app, "id:set-tag-x-lab") && shows(&app, "id:set-tag-x-pending") && agents_on(&app), "the copy's: {:?}", texts(&app));
+    assert!(shows(&app, "id:set-tag-x-lab") && shows(&app, "id:set-tag-x-pending") && !agents_on(&app), "the copy's tags, and agents are never carried over: {:?}", texts(&app));
     assert_eq!(text_of(&app, "id:name-dialog >> id:set-tag-new"), "");
     app.press_key("escape").unwrap();
     app.press_key("escape").unwrap();
