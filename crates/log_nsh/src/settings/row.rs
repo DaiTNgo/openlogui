@@ -46,6 +46,10 @@ pub(crate) fn row(w: Ws, d: &'static Def, place: &'static str, server_note: fn(W
     }
 }
 
+/// The only rows with ↺: a default that is hard to get back to by hand (a limit
+/// that costs memory, a port that breaks the connection, a path picked in a dialog).
+const RESETTABLE: [&str; 8] = ["liveWindow", "fullRead", "warmBudget", "indexCacheLimit", prefs::MCP_PORT, prefs::ADB_PORT, prefs::DOWNLOAD_DIR, prefs::ADB_PROGRAM];
+
 fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
     let s = w.set;
     let key = d.key;
@@ -251,15 +255,16 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
             .size(SegSize::Small)
             .on_change(move |id| set_value(w, key, id)),
     };
-    // ↺ only where the value is typed or picked from the disk, so its default is hard to know; a switch or a list of choices shows what to pick. The slot keeps its place while the value is the default.
-    let typed = !matches!(d.kind, Kind::Switch(_) | Kind::Choice { .. } | Kind::Theme);
     let mut side = view().flex_none().flex_row().items_center().gap_1p5();
-    if typed {
+    if RESETTABLE.contains(&key) {
         let tip = copy::default_text(d);
-        // Its room is kept while nothing is changed; it is off then, so Tab does not stop on what is not seen.
-        side = side.child(view().opacity(move || if changed() { 1.0_f32 } else { 0.0 }).tooltip(crate::kit::overlay::tip(tip)).child(
-            ibtn(Lucide::RotateCcw, "Reset to default", format!("reset-{key}")).no_tip().disabled(move || !changed()).on_press(move || reset(w, key)),
-        ));
+        // The slot keeps its room; the button is there only while the value is not the default.
+        side = side.child(view().w(px(size::BTN)).h(px(size::BTN)).child(dynamic(move || {
+            if !changed() {
+                return view();
+            }
+            view().tooltip(crate::kit::overlay::tip(tip.clone())).child(ibtn(Lucide::RotateCcw, "Reset to default", format!("reset-{key}")).no_tip().on_press(move || reset(w, key)))
+        })));
     }
     view()
         .flex_row()

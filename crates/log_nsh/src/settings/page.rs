@@ -152,7 +152,7 @@ fn nav(w: Ws) -> View {
         );
     }
     list.child(spacer()).child(
-        note("Changes apply at once and are kept across restarts. A blue dot marks a preference you changed; ↺ beside a typed value puts its default back.", NoteTone::Hint)
+        note("Changes apply at once and are kept across restarts. A blue dot marks a preference you changed; ↺, where a row has it, puts the default back.", NoteTone::Hint)
             .mx_2p5()
             .my_2(),
     )
