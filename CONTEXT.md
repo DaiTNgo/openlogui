@@ -46,7 +46,7 @@ The tab where every app-wide setting is changed, opened by the gear in the title
 _Avoid_: Preferences, options, config window.
 
 **Data Font**:
-The font of the log rows and of all monospace text, and the size of the log rows, both set on the Appearance page of Settings (Data Font: a family name as installed on this computer, empty or not found: the IBM Plex Mono the app brings; Data Font Size: 8 to 32 pt). Rows grow in height with the size, columns in width. The UI text (IBM Plex Sans) and the Terminal keep their own font.
+The font of the log rows and of all monospace text, and the size of the log rows, both set on the Appearance page of Settings (Data Font: a family name as installed on this computer, or a list of names such as "Fira Code, Menlo"; empty or not found: the IBM Plex Mono the app brings; Data Font Size: 8 to 32 pt). Rows grow in height with the size, columns in width. The UI text (IBM Plex Sans) and the Terminal keep their own font.
 _Avoid_: Text size, editor font.
 
 

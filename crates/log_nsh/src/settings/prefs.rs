@@ -118,13 +118,13 @@ pub const DENSITY_OPTS: &[(&str, &str)] = &[("compact", "Compact"), ("comfortabl
 /// Every setting, page by page.
 pub const DEFS: [Def; 22] = [
     def(SetPage::Appearance, "theme", "Theme", "all windows", "The colors of every window, light or dark. Moving through the list shows each one; Esc goes back.", Kind::Theme),
-    def(SetPage::Appearance, APPEARANCE, "Appearance", "all windows", "Light or dark. System follows the computer: the Theme switches between its light and its dark variant when the system does. Light or Dark ignores the system. A Theme with one appearance only shows that one in both.", Kind::Choice { def: "system", opts: APPEARANCE_OPTS }),
-    def(SetPage::Appearance, DATA_FONT, "Data Font", "log rows and code", "The font of the log lines and of all monospace text, by its family name as installed on this computer (JetBrains Mono, Consolas, Menlo). Empty, or a name this computer does not have: IBM Plex Mono, built into the app. A list of names works too (Fira Code, Menlo).", Kind::Text { default: "IBM Plex Mono" }),
+    def(SetPage::Appearance, APPEARANCE, "Light or dark", "all windows", "System follows the computer; Light and Dark stay as picked, whatever the computer does.", Kind::Choice { def: "system", opts: APPEARANCE_OPTS }),
+    def(SetPage::Appearance, DATA_FONT, "Data Font", "log rows and code", "The font of the log lines and of all monospace text, by its family name as installed on this computer.", Kind::Text { default: "IBM Plex Mono" }),
     def(SetPage::Appearance, DATA_FONT_SIZE, "Data Font Size", "log rows", "The size of the text of the log lines, from 8 to 32 pt. Rows and columns grow with it.", Kind::Number { def: 12, unit: "pt" }),
-    def(SetPage::LogView, "searchHighlight", "Search Highlight", "Focus Pane", "Paint what the Search above finds in the Focus Pane. Off, the pane only lists the lines.", Kind::Switch(true)),
-    def(SetPage::LogView, "syntaxColor", "Syntax Color", "", "Color timestamps, levels, numbers, strings, IDs and stack traces by kind. Text color only, never a background.", Kind::Switch(true)),
+    Def { group: "Colors", ..def(SetPage::LogView, "syntaxColor", "Syntax Color", "", "Color timestamps, levels, numbers, strings, IDs and stack traces by kind. Text color only, never a background.", Kind::Switch(true)) },
     def(SetPage::LogView, "valueColors", "Value Colors", "", "Give each value of a column its own steady color, such as each module.", Kind::Switch(true)),
-    def(SetPage::LogView, "density", "Density", "view and Focus Pane", "Row height of the view and the Focus Pane.", Kind::Choice { def: "comfortable", opts: DENSITY_OPTS }),
+    def(SetPage::LogView, "searchHighlight", "Search Highlight", "Bottom View", "Paint what the Search above finds in the Focus Pane. Off, the pane only lists the lines.", Kind::Switch(true)),
+    Def { group: "Rows", ..def(SetPage::LogView, "density", "Density", "view and Focus Pane", "Row height of the view and the Focus Pane.", Kind::Choice { def: "comfortable", opts: DENSITY_OPTS }) },
     def(SetPage::LogView, "timeGap", "Time Gap", "", "Mark a line that comes this long after the line before it. 0 turns it off.", Kind::Number { def: 5, unit: "s" }),
     Def { group: "Remote files", ..def(SetPage::Files, "liveWindow", "Live Window", "per Remote File", "The newest lines each Remote File keeps. Older lines leave the view; Open in full still reads them.", Kind::Number { def: 100_000, unit: "lines" }) },
     def(SetPage::Files, "fullRead", "Full Read Limit", "", "The most lines one Open in full reads, every file and generation together. Above it, the app asks first.", Kind::Number { def: 2_000_000, unit: "lines" }),
@@ -135,7 +135,7 @@ pub const DEFS: [Def; 22] = [
     def(SetPage::Devices, EDITOR, "Editor", "Device Files", "What Edit… opens a file of a Device with: a command such as code, subl or notepad++, given the file's path as its last argument. Empty: the default app of this computer for that kind of file. Each save is uploaded to the Device as you save.", Kind::Command { default: "the default app of this computer" }),
     Def { group: "ADB", ..def(SetPage::Devices, ADB_PROGRAM, "ADB program", "ADB Devices", "The adb program that starts the adb server when none runs. Empty: the one of the Android SDK (ANDROID_HOME, the usual SDK folder) or on the PATH. A server already running is used as it is.", Kind::Path { default: "found on its own" }) },
     def(SetPage::Devices, ADB_PORT, "adb server port", "ADB Devices on This Computer", "The port of the adb server of this computer, when it is not adb's own 5037. ADB_SERVER_SOCKET decides first, then this setting, then ANDROID_ADB_SERVER_PORT. A server the app starts is started on it.", Kind::Number { def: 5037, unit: "" }),
-    def(SetPage::Agents, MCP_SERVER, "MCP Server", "this computer only", "Let an agent connect to this app over MCP: see the Log Spaces and tabs, read and search their lines, list the commands and read the app's own log. It listens on 127.0.0.1 only and every request needs this app's token.", Kind::Switch(false)),
+    def(SetPage::Agents, MCP_SERVER, "MCP Server", "this computer only", "Let an agent on this computer connect to this app over MCP and read what it has open, with this app's token.", Kind::Switch(false)),
     def(SetPage::Agents, MCP_CONTROL, "Allow control", "MCP Server", "Also let the agent run commands of the Command Palette, as if you picked them. What reaches a Device also needs Allow devices.", Kind::Switch(false)),
     def(SetPage::Agents, MCP_DEVICES, "Allow devices", "MCP Server", "Also let the agent connect Devices, run Transfer and Terminal Commands on them: only on the Devices whose \"Agents may use this Device\" box is ticked. Needs Allow control; turns off with it.", Kind::Switch(false)),
     def(SetPage::Agents, MCP_PORT, "Port", "MCP Server", "The port on 127.0.0.1 the MCP Server listens on, from 1024 to 65535. Change it when another program uses it; the agent's config must use the same one.", Kind::Number { def: 47821, unit: "" }),
@@ -171,7 +171,7 @@ pub const MCP_DEVICES: &str = "mcpDevices";
 /// The port the MCP Server listens on (Settings › Agents).
 pub const MCP_PORT: &str = "mcpPort";
 /// The family of monospace text and the size of the log rows (Appearance).
-/// Settings › Appearance › Appearance: `system`, `light` or `dark`.
+/// Settings › Appearance › Light or dark: `system`, `light` or `dark`.
 pub const APPEARANCE: &str = "appearance";
 pub const DATA_FONT: &str = "dataFont";
 pub const DATA_FONT_SIZE: &str = "dataFontSize";
@@ -396,6 +396,12 @@ mod tests {
     fn appearance_holds_looks_only() {
         let keys: Vec<&str> = DEFS.iter().filter(|d| d.page == SetPage::Appearance).map(|d| d.key).collect();
         assert_eq!(keys, ["theme", APPEARANCE, DATA_FONT, DATA_FONT_SIZE]);
+    }
+
+    #[test]
+    fn log_view_reads_as_colors_and_rows() {
+        let rows: Vec<(&str, &str)> = DEFS.iter().filter(|d| d.page == SetPage::LogView).map(|d| (d.group, d.key)).collect();
+        assert_eq!(rows, [("Colors", "syntaxColor"), ("", "valueColors"), ("", "searchHighlight"), ("Rows", "density"), ("", "timeGap")]);
     }
 
     #[test]
