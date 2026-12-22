@@ -235,16 +235,43 @@ mod runs {
         pub paint_stopped: usize,
         pub paint_asked: usize,
         pub paint_committed: usize,
+        /// Rows the Filter pass runs were asked to test, and ns inside those runs.
+        pub pass_rows: usize,
+        pub pass_ns: usize,
+        /// Rows the paint runs were asked to paint (`rows - from`; none with no rule in force
+        /// still counts the call), and ns inside those runs.
+        pub paint_rows: usize,
+        pub paint_ns: usize,
+        /// Rows the ruler's Level and Highlight lanes read (`PassLevels` / `PassHits`).
+        pub lane_level_rows: usize,
+        pub lane_hit_rows: usize,
+        /// `Plan::build` calls that added to the last build, those that built from scratch, and
+        /// the ns inside each kind (on a worker thread).
+        pub builds_added: usize,
+        pub builds_added_ns: usize,
+        pub builds_scratch: usize,
+        pub builds_scratch_ns: usize,
     }
 
-    static PAINT: [AtomicUsize; 5] = [const { AtomicUsize::new(0) }; 5];
+    static BUILDS: [AtomicUsize; 4] = [const { AtomicUsize::new(0) }; 4];
+
+    pub(crate) fn build_done(added: bool, since: std::time::Instant) {
+        let at = if added { 0 } else { 2 };
+        BUILDS[at].fetch_add(1, Relaxed);
+        BUILDS[at + 1].fetch_add(since.elapsed().as_nanos() as usize, Relaxed);
+    }
+
+    static PAINT: [AtomicUsize; 7] = [const { AtomicUsize::new(0) }; 7];
     static PASS_COMMIT: [AtomicUsize; 2] = [const { AtomicUsize::new(0) }; 2];
 
-    pub(crate) fn paint_started() {
+    pub(crate) fn paint_started() -> std::time::Instant {
         PAINT[0].fetch_add(1, Relaxed);
+        std::time::Instant::now()
     }
-    pub(crate) fn paint_ended(finished: bool) {
+    pub(crate) fn paint_ended(since: std::time::Instant, finished: bool, rows: usize) {
         PAINT[if finished { 1 } else { 2 }].fetch_add(1, Relaxed);
+        PAINT[5].fetch_add(rows, Relaxed);
+        PAINT[6].fetch_add(since.elapsed().as_nanos() as usize, Relaxed);
     }
     pub(crate) fn paint_commit(ok: bool) {
         PAINT[3].fetch_add(1, Relaxed);
@@ -262,7 +289,19 @@ mod runs {
     /// What was counted since the last call; they start again.
     pub fn take_runs() -> Runs {
         let (pass_started, pass_finished, pass_stopped) = log_core::filter::run_probe::take();
+        let (pass_rows, pass_ns) = log_core::filter::run_probe::take_work();
+        let (lane_level_rows, lane_hit_rows) = log_core::ruler::lane_probe::take();
         Runs {
+            builds_added: BUILDS[0].swap(0, Relaxed),
+            builds_added_ns: BUILDS[1].swap(0, Relaxed),
+            builds_scratch: BUILDS[2].swap(0, Relaxed),
+            builds_scratch_ns: BUILDS[3].swap(0, Relaxed),
+            pass_rows,
+            pass_ns,
+            lane_level_rows,
+            lane_hit_rows,
+            paint_rows: PAINT[5].swap(0, Relaxed),
+            paint_ns: PAINT[6].swap(0, Relaxed),
             pass_started,
             pass_finished,
             pass_stopped,
@@ -282,12 +321,24 @@ mod runs {
 pub(crate) fn paint_started() {}
 #[cfg(not(feature = "testing"))]
 #[inline(always)]
-pub(crate) fn paint_ended(_: bool) {}
+pub(crate) fn paint_ended(_: (), _: bool, _: usize) {}
 #[cfg(not(feature = "testing"))]
 #[inline(always)]
 pub(crate) fn paint_commit(_: bool) {}
 #[cfg(not(feature = "testing"))]
 #[inline(always)]
 pub(crate) fn pass_commit(_: bool) {}
+#[cfg(not(feature = "testing"))]
+#[inline(always)]
+pub(crate) fn build_done(_: bool, _: ()) {}
+#[cfg(not(feature = "testing"))]
+#[inline(always)]
+pub(crate) fn build_started() {}
+#[cfg(feature = "testing")]
+pub(crate) fn build_started() -> std::time::Instant {
+    std::time::Instant::now()
+}
+#[cfg(feature = "testing")]
+pub(crate) use runs::build_done;
 #[cfg(feature = "testing")]
 pub(crate) use runs::{paint_commit, paint_ended, paint_started, pass_commit};
