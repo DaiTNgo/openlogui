@@ -244,13 +244,7 @@ fn card(w: Ws) -> View {
         .overflow_hidden()
         .test_id("add-dialog")
         .child(
-            view()
-                .flex_none()
-                .px_6()
-                .py_2p5()
-                .border_b(px(1.0))
-                .border_color(theme().border)
-                .child(dialog_title("Add Device")),
+            dialog_head("Add Device", None),
         )
         .child(
             view()

@@ -32,7 +32,7 @@ fn live(b: crate::kit::buttons::Btn, on: bool) -> View {
 }
 
 pub(super) fn groups() -> Vec<Group> {
-    vec![button(), segmented(), switches(), chips(), fields(), texts(), headings(), surfaces(), bars_and_rows(), menus(), marks()]
+    vec![button(), button_parts(), segmented(), switches(), chips(), fields(), texts(), headings(), surfaces(), bars_and_rows(), menus(), marks()]
 }
 
 /// One appearance in each tone.
@@ -131,6 +131,40 @@ fn button() -> Group {
             item(&["note_btn"], "Undo in the status bar's note: tells the note while it holds the keyboard focus.", "", || line().child(note_btn("l6", |_| {}, || {}, ui("Undo").font_weight(FontWeight::SEMIBOLD)))),
             item(&["btn_face"], "The face inside a button nsh-base makes itself (a Menu's trigger).", "", || {
                 line().child(btn_face(size::BTN_SM, size::BTN_XS).rounded_md().child(icon(Lucide::Columns3, size::ICON_SM).text_color(theme().muted_foreground)))
+            }),
+        ],
+    }
+}
+
+fn button_parts() -> Group {
+    Group {
+        id: "button-parts",
+        title: "Button parts",
+        about: "What a button shows beside its label, and an action with more ways to do it.",
+        items: vec![
+            item(&["btn.folds"], "expanded, with a chevron that turns in the icon's place.", "", || {
+                let (open, flip) = flag(false);
+                line().child(link_btn("Hidden (3)", "c7").folds(open).on_press(flip))
+            }),
+            item(&["btn.badge", "btn.secondary", "btn.media"], "Accent text after the label, faint text after it, any mark in the icon's place.", "", || {
+                line()
+                    .child(btn("Sources", "n1").appearance(Appearance::Subtle).icon(Lucide::File).badge("2 of 3").on_press(|| {}))
+                    .child(btn("/tail", "n2").mono().tone(BtnTone::Accent).shape(Shape::Circular).size(BtnSize::Small).secondary("<file>").on_press(|| {}))
+                    .child(btn("12", "n3").appearance(Appearance::Subtle).size(BtnSize::Xs).media(|| dot(theme().warn_dot(), size::DOT)).on_press(|| {}))
+            }),
+            item(&["btn.badge_dot"], "A dot in the corner.", "", || line().child(dock_btn(Lucide::Funnel, "Filter", "n4", false).badge_dot("n4-dot", || Some(theme().primary)).on_press(|| {}))),
+            item(&["btn.attention", "btn.dimmed", "btn.cut"], "Waits for the user; looks disabled but says why when pressed; gives way with an ellipsis.", "", || {
+                let (waits, flip) = flag(true);
+                line()
+                    .child(btn("Terminal", "n5").appearance(Appearance::Subtle).icon(Lucide::Terminal).attention(waits).on_press(flip))
+                    .child(btn("Not here", "n6").dimmed(true).on_press(|| {}))
+                    .child(view().w(px(size::NAME_SM_W)).flex_row().child(btn("A label longer than its room", "n7").cut().on_press(|| {})))
+            }),
+            item(&["split_btn"], "An action and the ▾ of its other ways, in one box; two Tab stops.", "", || {
+                line()
+                    .child(split_btn(btn("Add Device", "n8").tone(BtnTone::Accent).icon(Lucide::Plus).size(BtnSize::Bar), "More ways", "n9").on_press(|| {}, |more| more.on_press(|| {})))
+                    .child(split_btn(btn("Load more", "n10").primary(true).size(BtnSize::Small), "How many", "n11").on_press(|| {}, |more| more.on_press(|| {})))
+                    .child(split_btn(btn("Load more", "n12").primary(true).size(BtnSize::Small).disabled(true), "How many", "n13").on_press(|| {}, |more| more.on_press(|| {})))
             }),
         ],
     }
@@ -270,6 +304,7 @@ fn fields() -> Group {
                     .child(field_box(FieldSize::Medium).child(icon(Lucide::Search, size::ICON_SM)).child(bare_field().label("Search").placeholder("Search")))
                     .child(field_box(FieldSize::Large).child(bare_field().label("Find").placeholder("Find")))
             }),
+            item(&["FieldLook::off"], "Off: keeps its place, is not typed in.", "", || wide().child(field().label("Name").value("app.log").off())),
             item(&["select_trigger"], "The box of a dropdown; the press comes from Select or Menu.", "", || line().child(select_trigger(FieldSize::Medium, ui("Default template"), "f3", Some(size::NAME_W), || false)).child(select_trigger(FieldSize::Small, ui("Gone"), "f4", None, || true))),
             item(&["error_outline"], "A red line around a group of controls; takes no room.", "", || {
                 let at = signal(0);
@@ -326,6 +361,7 @@ fn surfaces() -> Group {
             item(&["dialog_card", "dialog_foot"], "A dialog's card and its buttons.", "", || {
                 view().child(dialog_card(size::DIALOG_SM).child(dialog_title("Delete prod-1?")).child(note("Its files stay on the server.", NoteTone::Hint)).child(dialog_foot(vec![btn("Cancel", "d1").on_press(|| {}), btn("Delete", "d2").appearance(Appearance::Primary).tone(BtnTone::Danger).on_press(|| {})])))
             }),
+            item(&["dialog_head"], "The head of a dialog whose content scrolls or splits: a line below.", "", || wide().child(dialog_head("Compare Runs", Some("What it is for.")))),
             item(&["dialog_foot_bar"], "The foot of a form that scrolls over it: a line above.", "", || wide().child(dialog_foot_bar(vec![btn("Cancel", "d6").on_press(|| {}), btn("Add", "d7").primary(true).on_press(|| {})]))),
             item(&["compact_card"], "A card with no padding, around rows that reach its edges.", "", || wide().child(compact_card().child(list_row("d8").on_press(|| {}).child(ui("A row"))))),
             item(&["accordion_card"], "A card of a dock that folds under its head, with an action beside it.", "", || {
@@ -375,7 +411,7 @@ fn bars_and_rows() -> Group {
         title: "Bars and rows",
         about: "Strips across a panel, and rows of a list.",
         items: vec![
-            item(&["small_bar"], "28 pt, a line on top or below.", "", || wide().child(small_bar(false).child(ui("Spans")))),
+            item(&["small_bar"], "28 pt. A head has its line below, on the dock's ground; a foot has it on top, on the muted ground.", "", || wide().child(small_bar(false).child(ui("Spans")))),
             item(&["small_toolbar"], "small_bar as a toolbar: its buttons are one Tab stop.", "", || {
                 let toggle = ibtn(Lucide::PanelBottom, "Bottom View", "r1").size(BtnSize::Medium).appearance(Appearance::Transparent);
                 wide().child(small_toolbar(true).child(live(toggle, false)))
@@ -388,6 +424,12 @@ fn bars_and_rows() -> Group {
                 let at = signal(0);
                 let row = move |i: i32, size: RowSize, t: &'static str| list_row(format!("r-row-{i}")).size(size).selected(move || at.get() == i).rounded().on_press(move || at.set(i)).child(ui(t));
                 wide().child(row(0, RowSize::Small, "Small")).child(row(1, RowSize::Medium, "Medium")).child(row(2, RowSize::Large, "Large"))
+            }),
+            item(&["ListRow::passive", "ListRow::indent"], "Lights up but is not pressed, its controls are; content that starts under the names above.", "", || {
+                let (on, flip) = flag(true);
+                wide()
+                    .child(list_row("r-pass").passive().rounded().dimmed(move || !on.get()).face().child(ui("A rule").flex_1()).child(switch("Rule", "r-pass-on").checked(on).on_change(move |_| flip())))
+                    .child(list_row("r-in").inert().indent(sp::XXL).face().child(ui("Under a name")))
             }),
             item(&["ListRow::appearance", "ListRow::current"], "Sidebar: the dock's ground and a bar at the left of the chosen one; current moves the bar to the keyboard cursor.", "", || {
                 let row = |id: &'static str| list_row(id).appearance(RowAppearance::Sidebar);

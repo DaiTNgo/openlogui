@@ -19,6 +19,7 @@ fn every_group_of_the_book_opens() {
     app.wait(Duration::from_millis(300)).unwrap();
     for (id, title, first) in [
         ("buttons", "Button", "btn"),
+        ("button-parts", "Button parts", "split_btn"),
         ("segments", "Segments", "segments"),
         ("switches", "Switch and Checkbox", "switch"),
         ("chips", "Chips", "chip"),

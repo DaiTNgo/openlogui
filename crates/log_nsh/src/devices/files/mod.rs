@@ -110,7 +110,7 @@ fn not_connected(name: &str) -> View {
     empty_state(format!("Files show once {name} is connected."), NoteTone::Hint, "dev-files-wait", Vec::new())
 }
 
-fn footer(w: Ws, name: String) -> View {
+fn footer(w: Ws, name: String) -> nsh_base::ToolbarElement {
     let devs = w.dev;
     let btn = |p: DPanel, path: nsh_icon::Icon, tip: String, id: &'static str| {
         let (n, n2, n3) = (name.clone(), name.clone(), name.clone());
@@ -129,16 +129,8 @@ fn footer(w: Ws, name: String) -> View {
             .child(count_badge(move || running.get(), "dev-xbadge"))
     };
     let n = name.clone();
-    view()
-        .h(px(size::SMALL_BAR_H))
-        .flex_none()
-        .flex_row()
-        .items_center()
-        .gap_0p5()
-        .px_1p5()
-        .bg(theme().muted)
-        .border_t(px(1.0))
-        .border_color(theme().border)
+    small_toolbar(true)
+        .accessibility_label("Panels")
         .test_id("device-dock-footer")
         .child(btn(DPanel::Files, Lucide::Folder, format!("Files  {}", crate::kit::key_label("mod+alt+1")), "dev-panel-files"))
         .child(btn(DPanel::Transfers, Lucide::ArrowDownUp, format!("Transfers  {}", crate::kit::key_label("mod+alt+2")), "dev-panel-transfers"))

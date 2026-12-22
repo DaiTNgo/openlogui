@@ -55,3 +55,19 @@ Four reviews of all screens, source read only, not seen on screen: `reviews/devi
 **All ten done 2026-12-22**; what each left is at its end.
 
 Order: 08 and 17 first, then 09 to 12 (09 waits for 08), then 13 to 15, 16 last.
+
+## What was left (2026-12-22): tickets 18-22, done
+
+The places tickets 09-16 left were read again beside Fluent UI v9. Most are a component with one thing more, so they become props, not new
+components; only the split button and the dialog head are new.
+
+| Ticket | What | Fluent | Places |
+|---|---|---|---|
+| 18 | Button: badge, dot, second text, mark, attention, cut | `CounterBadge`, `CompoundButton` | 8, and 2 with today's props |
+| 19 | Split button | `SplitButton` | 2 |
+| 20 | Bars: ground and gap; dialog head | `Toolbar`, `DialogTitle` | 5 and 2 |
+| 21 | Field: off | `Input` `disabled` | 2 |
+| 22 | Rows: indent, passive | `Tree`, `ListItem` | 8, and 4 kinds with today's props |
+
+Stay by hand, one of a kind: the ∅ in a pattern and its values (`focus/patterns.rs`), the ⋯ gap of a Bookmark card, the start page's large rows, the
+lit edge of From/To, the empty Devices dock with its two wide buttons, fixed heights of single dialogs.

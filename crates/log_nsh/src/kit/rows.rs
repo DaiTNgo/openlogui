@@ -71,8 +71,10 @@ pub(crate) struct ListRow {
     disabled: Option<Reactive<bool>>,
     dimmed: Reactive<bool>,
     inert: bool,
+    passive: bool,
     grows: bool,
     rounded: bool,
+    indent: Option<f32>,
 }
 
 /// A row of a list, `Medium` and `Default`. End with `on_press`, or with `face` where the row needs more than
@@ -94,8 +96,10 @@ impl ListRow {
             disabled: None,
             dimmed: false.into_reactive(),
             inert: false,
+            passive: false,
             grows: false,
             rounded: false,
+            indent: None,
         }
     }
 
@@ -145,6 +149,18 @@ impl ListRow {
         self
     }
 
+    /// Lights up under the pointer, and is not pressed itself: its controls are. Dimmed, it is one switched off.
+    pub(crate) fn passive(mut self) -> Self {
+        self.passive = true;
+        self
+    }
+
+    /// Its content starts this far in, in place of the row's own padding: under the names of the rows above.
+    pub(crate) fn indent(mut self, indent: f32) -> Self {
+        self.indent = Some(indent);
+        self
+    }
+
     /// At least its height: a row of two lines.
     pub(crate) fn grows(mut self) -> Self {
         self.grows = true;
@@ -189,15 +205,20 @@ impl ListRow {
                 .border_l(px(EDGE_W))
                 .border_color(move || if is(&bar) { theme().primary } else { under_bar() });
         }
+        if let Some(indent) = self.indent {
+            row = row.pl(px(indent));
+        }
         if self.rounded {
             row = row.rounded_md();
         }
-        if !self.inert {
+        if self.passive {
+            row = row.hover(|s| s.bg(hover_ground(false)));
+        } else if !self.inert {
             let (selected, disabled) = (self.selected.clone(), self.disabled.clone());
             row = row.cursor_pointer().hover(move |s| s.bg(move || if is(&disabled) { ground() } else { hover_ground(is(&selected)) }));
         }
-        let dimmed = self.dimmed;
-        row = row.opacity(move || if dimmed.get() { alpha::DIM } else { 1.0_f32 });
+        let (dimmed, faint) = (self.dimmed, if self.passive { alpha::INACTIVE } else { alpha::DIM });
+        row = row.opacity(move || if dimmed.get() { faint } else { 1.0_f32 });
         if let Some(disabled) = self.disabled {
             let cursor = disabled.clone();
             row = row

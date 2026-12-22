@@ -14,7 +14,6 @@
 use crate::spaces::{SharedSpace};
 pub(crate) mod cmds;
 
-use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use crate::kit::Appearance;
 use nsh_base::{collapsible, theme};
@@ -758,31 +757,17 @@ fn hidden_section(w: Ws) -> View {
         if patterns.is_empty() {
             return view();
         }
-        let head = pressable()
-            .flex_row()
-            .items_center()
-            .gap_1()
-            .px_1p5()
-            .py(px(1.0))
-            .rounded_md()
-            .test_id("patterns-hidden")
-            .on_press(move || open.update(|o| *o = !*o))
-            .child(dynamic(move || icon(if open.get() { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(theme().primary)))
-            .child(ui(format!("Hidden by the Scope ({})", patterns.len())).text_xs().text_color(theme().primary));
-        let head = disclosure_trigger(head, move || open.get());
+        let head = link_btn(format!("Hidden by the Scope ({})", patterns.len()), "patterns-hidden").folds(open).on_press(move || open.update(|o| *o = !*o));
         let mut list = view();
         {
             for (i, p) in patterns.into_iter().enumerate() {
                 let (text, again) = (p.text(), p.clone());
                 let said = crate::live::scope::short(&text);
                 list = list.child(
-                    view()
-                        .h(px(size::ROW_H))
-                        .flex_row()
-                        .items_center()
-                        .gap_1p5()
+                    list_row(format!("patterns-hidden-{i}"))
+                        .inert()
+                        .face()
                         .label(text.clone())
-                        .test_id(&format!("patterns-hidden-{i}"))
                         .child(scroll().horizontal().scrollbar(false).flex_1().min_w(px(0.0)).child(mono(text).text_xs().text_color(theme().muted_foreground).flex_none()))
                         .child(link_btn("Show again", format!("patterns-hidden-show-{i}")).on_press(move || {
                             let (a, said) = (again.clone(), said.clone());
