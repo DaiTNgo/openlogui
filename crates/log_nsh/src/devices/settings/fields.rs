@@ -7,7 +7,6 @@ use crate::ws::*;
 use nsh_core::prelude::*;
 use log_core::device::Device;
 use log_core::device::Kind;
-use log_core::device::free_name_by;
 use nsh_base::theme;
 use nsh_core::element::input;
 use super::form::ADDING;
@@ -25,8 +24,7 @@ pub(super) fn field(w: Ws, name: &str, label: &str, id: &str, mono_font: bool, g
 }
 
 /// A labeled text field of the draft with `placeholder` (what an empty field stands for, or an
-/// example of what goes in it; empty: none). A Name in the Add Device dialog and an SSH User have
-/// placeholders of their own.
+/// example of what goes in it; empty: none). An SSH User has a placeholder of its own.
 #[allow(clippy::too_many_arguments)]
 pub(in crate::devices) fn field_hint(w: Ws, name: &str, label: &str, id: &str, mono_font: bool, placeholder: &str, get: fn(&Device) -> String, set: fn(&mut Device, &str)) -> View {
     let n = name.to_string();
@@ -101,7 +99,7 @@ pub(in crate::devices) fn field_hint(w: Ws, name: &str, label: &str, id: &str, m
         }
     }
     if creating {
-        // Enter in a one-line field is Add; the cursor starts on Name.
+        // Enter in a one-line field is Add; the cursor starts on Host.
         let ns = name.to_string();
         input = input.on_submit(move |typed: &str| {
             if ssh_host {
@@ -111,22 +109,11 @@ pub(in crate::devices) fn field_hint(w: Ws, name: &str, label: &str, id: &str, m
             }
             crate::devices::add_dialog::add(w)
         });
-        if id == "set-name" {
-            input = input.placeholder(move || name_hint(w)).auto_focus(true);
+        if id == "set-host" {
+            input = input.auto_focus(true);
         }
     }
     view().flex_1().gap_1().child(ui(label.to_string()).text_xs().text_color(theme().muted_foreground)).child(input)
-}
-
-/// The Add Device dialog's Name placeholder: the name Add will give the draft while Name is empty
-/// (its host, `browser-9222`, an ADB serial), made free against the Devices there are; what asks
-/// for a name while there is nothing to take one from yet.
-pub(super) fn name_hint(w: Ws) -> String {
-    let base = draft(w, ADDING).map(|d| d.default_name()).unwrap_or_default();
-    if base.is_empty() {
-        return "A name for this Device".to_string();
-    }
-    w.dev.list.with(|l| free_name_by(&base, |n| l.iter().any(|o| o.name == n)))
 }
 
 /// A segmented choice (`Sign in`, `Route`).

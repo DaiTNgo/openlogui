@@ -113,6 +113,8 @@ fn add_new_jump_server_from_route() {
     app.type_text("id:set-user", "pi").unwrap();
     app.type_text("id:set-host", "10.0.0.5").unwrap();
     app.press("id:add-dialog-add").unwrap();
+    until(&mut app, "the name dialog", |a| shows(a, "id:name-dialog-save"));
+    app.press("id:name-dialog-save").unwrap();
     until(&mut app, "added", |a| !shows(a, "id:add-dialog-add") && shows(a, "id:dev-10.0.0.5"));
     let inner = Store::load().devices().into_iter().find(|d| d.name == "10.0.0.5").expect("saved");
     assert_eq!(inner.jump.as_deref(), Some("gate.lab"));

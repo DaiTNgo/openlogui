@@ -118,6 +118,8 @@ fn device_row_menu() {
     until(&mut app, "the dialog", |a| shows(a, "id:add-dialog-add"));
     assert!(!shows(&app, "id:dev-prod-2 copy") && !Store::load().devices().iter().any(|d| d.name == "prod-2 copy"), "nothing is saved before Add");
     app.press("id:add-dialog-add").unwrap();
+    until(&mut app, "the name dialog", |a| shows(a, "id:name-dialog-save"));
+    app.press("id:name-dialog-save").unwrap();
     until(&mut app, "the copy", |a| !shows(a, "id:add-dialog-add") && shows(a, "id:dev-prod-2 copy"));
     assert!(!shows(&app, "id:tab-page-device-prod-2 copy"), "{:?}", texts(&app));
     let all = Store::load();
@@ -138,6 +140,8 @@ fn device_row_menu() {
     app.choose_menu_item("Duplicate").unwrap();
     until(&mut app, "the dialog", |a| shows(a, "id:add-dialog-add"));
     app.press("id:add-dialog-add").unwrap();
+    until(&mut app, "the name dialog", |a| shows(a, "id:name-dialog-save"));
+    app.press("id:name-dialog-save").unwrap();
     until(&mut app, "the second copy", |a| !shows(a, "id:add-dialog-add") && shows(a, "id:dev-prod-2 copy 2"));
     assert!(!shows(&app, "id:tab-page-device-prod-2 copy 2"));
 
@@ -152,6 +156,8 @@ fn device_row_menu() {
     app.choose_menu_item("Duplicate").unwrap();
     until(&mut app, "the dialog", |a| shows(a, "id:add-dialog-add"));
     app.press("id:add-dialog-add").unwrap();
+    until(&mut app, "the name dialog", |a| shows(a, "id:name-dialog-save"));
+    app.press("id:name-dialog-save").unwrap();
     until(&mut app, "board copy", |a| !shows(a, "id:add-dialog-add") && shows(a, "id:dev-board-01 copy"));
     let b = Store::load().devices().into_iter().find(|d| d.name == "board-01 copy").unwrap();
     assert_eq!((b.kind, b.serial_port.as_str(), b.tags.clone()), (Kind::Serial, "/dev/tty.usbserial-1410", vec!["lab".to_string()]));

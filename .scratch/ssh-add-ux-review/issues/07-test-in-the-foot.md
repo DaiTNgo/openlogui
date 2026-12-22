@@ -1,6 +1,6 @@
 # 07: Test in the foot; its questions in a dialog
 
-**Status:** ready-for-agent
+**Status:** ready-for-human (implemented 2026-12-22; not compiled or tested)
 
 ## What happens
 

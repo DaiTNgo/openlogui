@@ -180,7 +180,7 @@ pub(super) fn conn_event(w: Ws, name: &str, ev: ConnEvent, shell: bool, was_lost
             });
             false
         }
-        ConnEvent::HostKey { fingerprint, reply } => {
+        ConnEvent::HostKey { fingerprint, reply, .. } => {
             side(name, |s| s.key_reply = Some(reply));
             say(name, &format!("The key of {name} has not been seen before:"));
             say(name, &format!("  {fingerprint}"));
