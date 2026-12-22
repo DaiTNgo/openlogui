@@ -73,6 +73,11 @@ pub fn panel(w: Ws) -> View {
     // Built again only when the Devices or the filter change: a row stays
     // the same view while its tab opens or connects, so a double click on it
     // counts as one.
+    // Focus goes to a neighbor row when the focused Device is deleted (the list as filtered).
+    let rf = crate::kit::row_focus::RowFocus::new(move || {
+        let q = q.get();
+        dev.list.get().into_iter().filter(|d| d.matches(&q)).map(|d| d.name).collect()
+    });
     let list = dynamic(move || {
         let all = dev.list.get();
         let q = q.get();
@@ -100,7 +105,7 @@ pub fn panel(w: Ws) -> View {
             return v.child(text(format!("No Device matches “{}”", q.trim())).font_family(sans()).text_xs().text_color(theme().muted_foreground).p_3().test_id("dev-none"));
         }
         for d in found {
-            v = v.child(row(w, d));
+            v = v.child(row(w, d, &rf));
         }
         v
     });
@@ -200,7 +205,7 @@ pub fn add_menu(w: Ws, anchor: ElementRef, trigger: View) -> View {
 /// One Device: its kind's icon with the connection's dot, its name (one
 /// weight whether its tab shows or not: ticket 25), its short address. Click: its Settings. Double click: connect. Right click:
 /// its menu ([`super::row_menu`]); while it asks "Delete …?", the question.
-fn row(w: Ws, d: Device) -> View {
+fn row(w: Ws, d: Device, rf: &crate::kit::row_focus::RowFocus<String>) -> View {
     let name = d.name.clone();
     let n = d.name.clone();
     // What the row shows of the Device's runtime state: the connection, and why it failed while it
@@ -255,6 +260,9 @@ fn row(w: Ws, d: Device) -> View {
     view()
         .cursor_pointer()
         .test_id(&format!("dev-{name}"))
+        .element_ref(&rf.item(&name))
+        .on_focus(rf.on_focus(&name))
+        .on_blur(rf.on_blur(&name))
         .on_press(move |e: &PressEvent| {
             if w.dev.deleting.with_untracked(|x| x.as_deref() == Some(asking.as_str())) {
                 return;

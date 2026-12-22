@@ -63,6 +63,8 @@ pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
     let (time_from, time_to) = (fh.time_from, fh.time_to);
     // SOURCE means something only while several files show merged.
     let keys = computed(move || fh.shown.get().into_iter().filter(|k| k != "source" || merged.get()).collect::<Vec<String>>());
+    // The × of a column island: focus goes to the next island's × when it removes the focused one.
+    let rf = crate::kit::row_focus::RowFocus::new(move || keys.get());
     let time_field = |placeholder: &'static str, sig: Signal<String>, id: &'static str| {
         input()
             .flex_1()
@@ -146,7 +148,7 @@ pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
         )
         // An island per column, kept by its key: a Live batch changes neither
         // `shown` nor `merged`, so the islands stay, with their "Find or add value" field.
-        .child(view().child(each(keys, |k: &String| k.clone(), move |k, _| untracked(|| column_row(w, k.get_untracked(), up)))))
+        .child(view().child(each(keys, |k: &String| k.clone(), move |k, _| untracked(|| column_row(w, k.get_untracked(), up, &rf)))))
         .child(patterns_card(w, up))
         .child(
             view()
@@ -285,7 +287,7 @@ pub(crate) fn pattern_card(prefix: &str, remove_label: &'static str, patterns: V
 /// to remove it); expanded, a pinned "Find or add value" field over a
 /// scrollable value list (`COLUMN_VALUES_MAX_H`) with "+ Add" and Custom Values
 /// at the top, followed by every detected value most frequent first (no counts).
-fn column_row(w: Ws, key: String, up: Up) -> View {
+fn column_row(w: Ws, key: String, up: Up, rf: &crate::kit::row_focus::RowFocus<String>) -> View {
     let fh = w.filter;
     let k1 = key.clone();
     let k2 = key.clone();
@@ -295,6 +297,7 @@ fn column_row(w: Ws, key: String, up: Up) -> View {
     // Live batch, which must not remake the island header.
     let name = computed(move || w.hl.columns().with(|c| c.iter().find(|c| c.key == k_name).map_or_else(|| k_name.to_uppercase(), |i| i.name.clone())));
     let is_open = move || fh.open.with(|o| o.contains(&k1));
+    let rf = rf.clone();
     let header = dynamic(move || {
         let key = k2.clone();
         let open = fh.open.with(|o| o.contains(&key));
@@ -334,6 +337,9 @@ fn column_row(w: Ws, key: String, up: Up) -> View {
                 .flex_none()
                 .label("Remove the column from the Filter")
                 .test_id(&format!("fremove-{key}"))
+                .element_ref(&rf.item(&key))
+                .on_focus(rf.on_focus(&key))
+                .on_blur(rf.on_blur(&key))
                 .on_press(move || {
                     let k = k_rm.clone();
                     fh.edit(|f| f.clear_column(&k));

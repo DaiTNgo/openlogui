@@ -253,9 +253,10 @@ pub(crate) const CARD_ONE_ROW_W: f32 = 520.0;
 
 /// A card's head. Its note is bound to the Bookmark's (a memo): typing in
 /// it, or ⌘Z, changes the field's text and draws nothing again.
-fn card_head(w: Ws, c: Card) -> View {
+fn card_head(w: Ws, c: Card, rf: &crate::kit::row_focus::RowFocus<u64>) -> View {
     let marks = w.marks;
     let Card { id, k, target: is_target } = c;
+    let rf = rf.clone();
     let Some((file, lo, hi, time, by)) = marks.kept().with_untracked(|kept| {
         let b = kept.bookmarks.iter().find(|b| b.id == id)?;
         let (file, lo, hi) = crate::marks::actions::range_of(w, b);
@@ -360,6 +361,9 @@ fn card_head(w: Ws, c: Card) -> View {
                     .flex_shrink_0()
                     .label("Remove bookmark")
                     .test_id(&format!("bm-{k}-remove"))
+                    .element_ref(&rf.item(&id))
+                    .on_focus(rf.on_focus(&id))
+                    .on_blur(rf.on_blur(&id))
                     .on_press(move || crate::marks::actions::remove_bookmark(w, id))
                     .child(icon(Lucide::X, size::ICON_SM).text_color(theme().muted_foreground));
                 let row = || view().h(px(size::FIELD_H)).flex_row().items_center().gap_2().px_2();
@@ -377,12 +381,12 @@ fn card_head(w: Ws, c: Card) -> View {
 /// One row of the list: its part of the card, between the card's sides
 /// (the head with its top edge, `End` with its bottom one). Every row of a
 /// card is `bm-card-{k}`, takes the card's right click and its drag.
-fn item_view(w: Ws, item: Item) -> View {
+fn item_view(w: Ws, item: Item, rf: &crate::kit::row_focus::RowFocus<u64>) -> View {
     let marks = w.marks;
     let Item { card, part } = item;
     let Card { id, k, target } = card;
     let inner = match &part {
-        Part::Head { .. } => card_head(w, card),
+        Part::Head { .. } => card_head(w, card, rf),
         &Part::Gone { file, seq, line, can_x } => gone_line(w, card, file, seq, line, can_x),
         Part::Above => view().flex_row().pl(px(LINE_NO_W)).child(text_btn("↑ More above", format!("bm-{k}-above"), move || {
             let rows = rows_of(w, id);
@@ -470,6 +474,8 @@ pub fn bookmarks_tab(w: Ws) -> View {
             list: k.bookmarks.iter().filter(|b| b.space == space && b.list == list).map(without_note).collect(),
         })
     });
+    // Focus goes to a neighbor card's × when the focused card is removed (the card's own order).
+    let rf = crate::kit::row_focus::RowFocus::new(move || shown.with(|s| s.list.iter().map(|b| b.id).collect()));
     let rows = computed(move || {
         let open = marks.open_gaps.get();
         // `build`, not `file`: a Live batch only adds rows at the end, and the rows
@@ -488,7 +494,7 @@ pub fn bookmarks_tab(w: Ws) -> View {
                 // what makes them again, and only when the Log Space is replaced, not
                 // for a Live batch, which would take the Note field's caret.
                 let _ = w.build.get();
-                item_view(w, item)
+                item_view(w, item, &rf)
             }
             None => view(),
         }))
