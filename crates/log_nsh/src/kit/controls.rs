@@ -1,5 +1,6 @@
 //! Switches, checkboxes, soft toggles and segmented choices.
 
+use crate::kit::row_focus::Held;
 use nsh_base::{checkbox as base_checkbox, color_swatch, radio, radio_group, switch as base_switch, theme, toggle};
 use nsh_core::element::ComponentBuilder;
 use nsh_core::geometry::Axis;
@@ -141,25 +142,38 @@ pub(crate) fn swatch_row(colors: &[u32], names: &[&str], side: f32, selected: im
     row
 }
 
-/// The look of [`checkbox`] on an nsh-base `Checkbox`.
-fn checkbox_component(ticked: bool, size: f32, color: AdaptiveColor, mark: Icon, label: impl Into<SharedString>, id: Option<&str>, inert: bool, press: impl Fn() + 'static) -> View {
+/// Whether a box is ticked, its color while it is, and its mark.
+pub(crate) type Tick = (bool, AdaptiveColor, Icon);
+
+/// The look of [`checkbox`] on an nsh-base `Checkbox`. `look` is a binding: a tick paints the same box again, so
+/// it keeps the keyboard focus.
+fn checkbox_component(look: Rc<dyn Fn() -> Tick>, size: f32, label: impl Into<SharedString>, id: Option<&str>, inert: bool, held: Option<Held>, press: impl Fn() + 'static) -> View {
+    let (l_on, l_edge, l_bg, l_mark, l_show) = (look.clone(), look.clone(), look.clone(), look.clone(), look);
     let mut cb = ComponentBuilder::accessibility_label(
         base_checkbox()
-            .checked(ticked)
+            .checked(move || l_on().0)
             .cursor_pointer()
             .focus_visible(|s| s.bg(theme().accent))
-            .indicator_style(move |s| {
-                s.w(px(size))
+            .indicator_style(move |s| s.w(px(size)).h(px(size)).flex_none())
+            .indicator(
+                view()
+                    .w(px(size))
                     .h(px(size))
                     .flex_none()
                     .rounded_sm()
                     .border_1()
-                    .border_color(if ticked { color } else { theme().input })
-                    .bg(if ticked { color } else { theme().background })
+                    .border_color(move || match l_edge() {
+                        (true, color, _) => color,
+                        _ => theme().input,
+                    })
+                    .bg(move || match l_bg() {
+                        (true, color, _) => color,
+                        _ => theme().background,
+                    })
                     .items_center()
                     .justify_center()
-            })
-            .indicator(icon(mark, (size - sp::XS).max(0.0)).text_color(theme().background).opacity(if ticked { 1.0 } else { 0.0 }))
+                    .child(icon(move || l_mark().2, (size - sp::XS).max(0.0)).text_color(theme().background).opacity(move || if l_show().0 { 1.0_f32 } else { 0.0 })),
+            )
             .on_change(move |_: &bool| press()),
         label.into(),
     );
@@ -169,18 +183,31 @@ fn checkbox_component(ticked: bool, size: f32, color: AdaptiveColor, mark: Icon,
     if inert {
         cb = cb.pointer_events(PointerEvents::None);
     }
-    view().w(px(size)).h(px(size)).flex_none().child(cb)
+    let mut out = view().w(px(size)).h(px(size)).flex_none();
+    if let Some(held) = held {
+        // `Checkbox` has no focus events: the box hears them.
+        cb = cb.element_ref(&held.target);
+        out = out.on_focus(held.on_focus).on_blur(held.on_blur);
+    }
+    out.child(cb)
 }
 
 /// A checkbox that owns its press and `id`, in the look of [`checkbox`].
 #[allow(dead_code)] // kept as kit API; tests read its source
 pub(crate) fn checkbox_btn(ticked: bool, size: f32, color: impl Into<AdaptiveColor>, mark: Icon, label: impl Into<SharedString>, id: &str, press: impl Fn() + 'static) -> View {
-    checkbox_component(ticked, size, color.into(), mark, label, Some(id), false, press)
+    let color = color.into();
+    checkbox_component(Rc::new(move || (ticked, color, mark)), size, label, Some(id), false, None, press)
 }
 
 /// A checkbox inside a row that keeps the pointer press: only the keyboard reaches the component (see above).
 pub(crate) fn checkbox_in_row(ticked: bool, size: f32, color: impl Into<AdaptiveColor>, mark: Icon, label: impl Into<SharedString>, press: &Press) -> View {
-    checkbox_component(ticked, size, color.into(), mark, label, None, true, run_of(press))
+    let color = color.into();
+    checkbox_component(Rc::new(move || (ticked, color, mark)), size, label, None, true, None, run_of(press))
+}
+
+/// [`checkbox_in_row`] whose look follows a signal, held by its list's focus recovery.
+pub(crate) fn tick_in_row(look: Rc<dyn Fn() -> Tick>, label: impl Into<SharedString>, held: Option<Held>, press: &Press) -> View {
+    checkbox_component(look, crate::size::ICON, label, None, true, held, run_of(press))
 }
 
 // ----- repeated controls (tickets 03, 04, 25) --------------------------------

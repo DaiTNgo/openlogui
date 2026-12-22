@@ -42,6 +42,13 @@ struct Inner<K> {
 /// Focus recovery of one list; clone it into the row builders.
 pub(crate) struct RowFocus<K: 'static>(Rc<Inner<K>>);
 
+/// A list's hold on the focus of one row's target ([`RowFocus::hold`]), for a kit builder that makes the target itself.
+pub(crate) struct Held {
+    pub target: ElementRef,
+    pub on_focus: Box<dyn Fn()>,
+    pub on_blur: Box<dyn Fn()>,
+}
+
 impl<K: 'static> Clone for RowFocus<K> {
     fn clone(&self) -> Self {
         RowFocus(self.0.clone())
@@ -87,6 +94,11 @@ impl<K: Clone + Eq + Hash + 'static> RowFocus<K> {
                 *f = None;
             }
         }
+    }
+
+    /// [`Self::item`], [`Self::on_focus`] and [`Self::on_blur`] of `key` together.
+    pub(crate) fn hold(&self, key: &K) -> Held {
+        Held { target: self.item(key), on_focus: Box::new(self.on_focus(key)), on_blur: Box::new(self.on_blur(key)) }
     }
 
     fn changed(&self, now: Vec<K>) {

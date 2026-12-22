@@ -45,13 +45,13 @@ mod text;
 
 pub(crate) use buttons::{BtnSize, BtnTone, btn, chevron_btn, ibtn, mark_btn, more_btn};
 pub(crate) use cards::{card, dialog_card, dialog_foot, popover_card};
-pub(crate) use check_rows::{switch_row, tick_row, tick_row_in};
+pub(crate) use check_rows::{switch_row, tick_row, tick_row_live};
 pub(crate) use chips::{action_pill, chip, choice_chip, removable_chip};
 pub(crate) use fields::{FieldLook, bare_field, field, field_box_on, field_sm, select_trigger};
 pub(crate) use headings::{dialog_title, heading, labelled, labelled_row, section_head};
 pub(crate) use notes::{Hint, NoteTone, empty_state, message_slot, note, note_line};
 pub(crate) use buttons::{HoverBg, HoverInHoverBg, HoverRow, HoverSoft, accent_link, accordion_keys, accordion_value, action_btn, action_btn_state, bar_btn, box_btn, disclosure_trigger, icon_btn, note_btn, pressable, row_btn, small_icon_btn, text_btn, text_btn_in};
-pub(crate) use controls::{Press, Seg, SegSize, checkbox, checkbox_in_row, press_of, run_of, segments, soft_toggle, swatch_row, switch_btn, switch_in_row};
+pub(crate) use controls::{Press, Seg, SegSize, Tick, checkbox, checkbox_in_row, press_of, run_of, segments, soft_toggle, swatch_row, switch_btn, switch_in_row, tick_in_row};
 pub(crate) use dialogs::{Scrim, dialog, dialog_surface, dialog_with};
 pub(crate) use families::{MONO, SANS, data_font, mono_family, mono_stack, sans};
 pub(crate) use numbers::{css_hex, fmt_count, grouped, plural};
