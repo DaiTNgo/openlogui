@@ -174,7 +174,7 @@ pub fn close(w: Ws) {
     // The shell's own state: the one shown may be a tick behind.
     let state = link_of(id).map(|l| l.state()).unwrap_or(seen);
     if state.phase == Phase::Running {
-        crate::spaces::ask::close_terminal(w, id, state.command.replace('\n', " "));
+        w.live.terminal.asking.set(Some((id, state.command.replace('\n', " "))));
     } else {
         close_now(w, id);
     }

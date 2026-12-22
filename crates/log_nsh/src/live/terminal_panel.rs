@@ -25,6 +25,7 @@ use log_core::terminal::{DisplayCursor, Phase, TerminalState};
 use nsh_base::{Terminal, TerminalApi, TerminalEvent, TerminalProps};
 use nsh_core::prelude::*;
 use nsh_core::{TouchEvent, TouchPhase};
+use nsh_core::keymap::When;
 use crate::kit::tokens::AppTheme;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -51,6 +52,8 @@ pub struct TerminalUi {
     pub anchor: ElementRef,
     /// Where the panel is and how big (kept for the next run).
     pub place: Signal<Place>,
+    /// Close asks "End the shell and `command`?": the Log Space and the command.
+    pub asking: Signal<Option<(u64, String)>>,
     /// Where the top bar ends, as the button was last measured.
     pub top: Signal<f32>,
     /// An `ssh` line named a host no Device has: the chip offers to save it.
@@ -66,6 +69,7 @@ impl TerminalUi {
         TerminalUi {
             open: signal(false),
             anchor: element_ref(),
+            asking: signal(None),
             place: signal(Place::load()),
             top: signal(size::TITLE_BAR_H + size::BAR_H),
             ssh_hint: signal(None),
@@ -198,6 +202,32 @@ pub fn button(w: Ws) -> View {
     }))
     .child(shell_dot(w))
     .child(panel_holder(w))
+    .child(close_ask(w))
+}
+
+/// "End the shell and `command`?", asked by Close while a command runs. A
+/// dialog of its own layer, so it is above the panel; Enter closes, Esc and a
+/// press outside keep the shell.
+fn close_ask(w: Ws) -> View {
+    let asking = w.live.terminal.asking;
+    view().absolute().child(when(move || asking.with(|a| a.is_some()), move || {
+        let Some((id, command)) = asking.get_untracked() else { return view().into_element() };
+        let keep = move || asking.set(None);
+        let end = move || {
+            asking.set(None);
+            logic::close_now(w, id);
+        };
+        on_key_with("enter", KeyOptions { when: When::Always, ..KeyOptions::default() }, move |_| end());
+        let card = dialog_card(size::DIALOG_MD)
+            .test_id("log-terminal-ask")
+            .on_press(|| {})
+            .child(dialog_title(format!("End the shell and `{command}`?")))
+            .child(dialog_foot(vec![
+                btn("Cancel", "log-terminal-ask-cancel").on_press(keep),
+                btn("Close", "log-terminal-ask-go").primary(true).tone(BtnTone::Danger).on_press(end),
+            ]));
+        dialog(size::DIALOG_TOP, Scrim::new().backdrop_id("log-terminal-ask-backdrop"), keep, card).into_element()
+    }))
 }
 
 /// The dot beside the button of a hidden panel: lit while the shell lives, dimmed once it is stopped (Close).

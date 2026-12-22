@@ -118,14 +118,14 @@ fn hide_keeps_the_shell_and_close_ends_it_and_keeps_the_lines() {
 
     // ---- Close while a command runs asks; Cancel ends nothing.
     close(&mut app);
-    assert!(shows(&app, "id:space-ask") && mentions(&app, "End the shell and `"), "{:?}", texts(&app));
-    press(&mut app, "space-ask-cancel");
-    assert!(!shows(&app, "id:space-ask"));
+    assert!(shows(&app, "id:log-terminal-ask") && mentions(&app, "End the shell and `"), "{:?}", texts(&app));
+    press(&mut app, "log-terminal-ask-cancel");
+    assert!(!shows(&app, "id:log-terminal-ask"));
     assert!(alive(pid), "Cancel keeps the command");
 
     // ---- Close: the command ends, the panel hides, the lines stay with their Break.
     close(&mut app);
-    press(&mut app, "space-ask-go");
+    press(&mut app, "log-terminal-ask-go");
     until(&mut app, "the command ended", |_| !alive(pid));
     assert!(!shows(&app, "id:log-terminal"), "the panel is hidden");
     until(&mut app, "the Break of the run", |a| mentions(a, "stopped · exit 130"));
@@ -146,7 +146,7 @@ fn hide_keeps_the_shell_and_close_ends_it_and_keeps_the_lines() {
     until(&mut app, "the shell's pid", |a| !mentions(a, " · running · ") && std::fs::read_to_string(&shell_file).is_ok_and(|t| t.trim().parse::<u32>().is_ok()));
     let shell: u32 = std::fs::read_to_string(&shell_file).unwrap().trim().parse().unwrap();
     close(&mut app);
-    assert!(!shows(&app, "id:space-ask"), "nothing to ask");
+    assert!(!shows(&app, "id:log-terminal-ask"), "nothing to ask");
     until(&mut app, "the idle shell ended", |_| !alive(shell));
     assert!(!shows(&app, "id:log-terminal"));
 }
