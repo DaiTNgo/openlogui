@@ -186,6 +186,10 @@ _Avoid_: Terminal (that belongs to a Live Log Space and makes log lines on purpo
 Copying a file between this computer and a Device: an upload into the folder shown in Device Files (by button or by dropping files on it), or a download to `~/Downloads` or a chosen folder. Over ADB these are `adb push` and `adb pull`, and an APK can be installed. Transfers of a Device are listed with their progress, until cleared, in the Transfers panel of the Device tab's right dock. A downloaded file is an ordinary local file; it is not a Remote Copy.
 _Avoid_: Sync, SFTP job.
 
+**Transfer Row**:
+A row of the Device Files list while a Transfer copies its file or folder, showing the same Transfer as the Transfers panel: a bar along its bottom, `done / total` in Size, × to cancel, then a short check, or a warning and Retry. A download marks the row of what it reads; an upload not listed yet has a row of its own at the top of the folder shown, one "N files" row when one upload brings more than 20.
+_Avoid_: Ghost row, placeholder, temporary file.
+
 **Live Window**:
 The newest lines a Remote File, Remote Command, Browser Console tab or Local Live File holds, up to a set number of lines, so a tab followed for days uses no more memory than when it started; only lines inside the Scope are held and counted. Lines older than the window are no longer shown; only a Remote File's can be read again, by Open in full.
 _Avoid_: Buffer, cache, history limit.
