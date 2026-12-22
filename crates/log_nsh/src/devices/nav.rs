@@ -1,6 +1,8 @@
 //! Devices: Files navigation, folder history and Back/Forward/Up.
 
-use super::*;
+use nsh_core::prelude::*;
+use crate::ws::Ws;
+use log_core::device;
 
 /// The most folders Back remembers.
 pub(super) const HISTORY_MAX: usize = 50;

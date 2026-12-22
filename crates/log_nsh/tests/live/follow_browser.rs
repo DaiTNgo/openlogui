@@ -9,7 +9,7 @@
 //! port 9222 the Follow part is skipped, so a browser of the user is never
 //! driven by a test.
 
-use log_nsh::files::paths::Platform;
+use log_nsh::files::Platform;
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};
@@ -113,9 +113,8 @@ fn follow_a_browser_from_the_picker() {
     assert!(shows(&app, "id:fb-dialog") && !shows(&app, "id:picker"), "{:?}", texts(&app));
     assert!(shows(&app, "id:fb-url") && shows(&app, "id:fb-pattern") && shows(&app, "id:fb-into-new"));
 
-    // ---- Follow with no URL does nothing.
-    press(&mut app, "fb-follow");
-    assert!(shows(&app, "id:fb-dialog"), "{:?}", texts(&app));
+    // ---- Follow is off with no URL.
+    assert!(app.screen().accessibility_state("id:fb-follow").unwrap().disabled, "{:?}", texts(&app));
 
     // ---- The pattern follows the URL; once typed in, it stays.
     app.type_text("id:fb-url", "127.0.0.1:8080/app").unwrap();

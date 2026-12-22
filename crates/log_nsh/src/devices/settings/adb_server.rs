@@ -1,6 +1,15 @@
 //! Device Settings: the ADB server section.
 
-use super::*;
+use crate::devices::settings::draft_field;
+use crate::devices::settings::section;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use log_core::device::AdbHost;
+use log_core::device::Kind;
+use super::form::draft;
+use super::form::edit;
+use super::form::port_of;
 
 /// What of an ADB Device's adb server remakes the form: which of the three, and which SSH Device.
 pub(super) fn adb_server_shape(on: &AdbHost) -> (u8, String) {
@@ -22,7 +31,7 @@ pub fn devices_title(on: &AdbHost) -> String {
 /// How to fix an adb server that cannot be reached or has no adb, for that server.
 pub fn adb_fix_words(on: &AdbHost) -> String {
     match on {
-        AdbHost::Local => "To fix it, install Android SDK Platform-Tools, or set Settings › Live & remote › ADB program. Then Try again.".to_string(),
+        AdbHost::Local => "To fix it, install Android SDK Platform-Tools, or set Settings › Devices › ADB program. Then Try again.".to_string(),
         AdbHost::Ssh { device } => format!("To fix it, install Android SDK Platform-Tools on {device}, or set the Variable adb of {device} to its path. Then Try again."),
         AdbHost::Address { .. } => "To fix it, start the server there with `adb -a nodaemon server start`. Then Try again.".to_string(),
     }
@@ -38,13 +47,13 @@ pub(super) fn adb_server_part(v: View, w: Ws, n: &str) -> View {
     let ssh_names: Vec<String> = w.dev.list.with_untracked(|l| l.iter().filter(|o| o.kind == Kind::Ssh).map(|o| o.name.clone()).collect());
     let (a, b, c) = (n.to_string(), n.to_string(), n.to_string());
     let first = ssh_names.first().cloned();
-    let choose = segments(vec![
-        ("This Computer".to_string(), now == AdbHost::Local, "set-adb-server-local".to_string(), Box::new(move || edit(w, &a, |d| d.adb_server = AdbHost::Local)) as Box<dyn Fn()>),
-        (
-            "Through an SSH Device".to_string(),
-            matches!(now, AdbHost::Ssh { .. }),
-            "set-adb-server-ssh".to_string(),
-            Box::new(move || {
+    // The values are `adb_server_shape`'s numbers.
+    let places = vec![segment(0u8, "This Computer", "set-adb-server-local"), segment(1u8, "Through an SSH Device", "set-adb-server-ssh"), segment(2u8, "At an address", "set-adb-server-address")];
+    let choose = segments("adb server", places)
+        .value(adb_server_shape(&now).0)
+        .on_change(move |place: u8| match place {
+            0 => edit(w, &a, |d| d.adb_server = AdbHost::Local),
+            1 => {
                 if let Some(first) = first.clone() {
                     edit(w, &b, |d| {
                         if d.adb_server.ssh_device().is_none() {
@@ -52,39 +61,28 @@ pub(super) fn adb_server_part(v: View, w: Ws, n: &str) -> View {
                         }
                     })
                 }
-            }) as Box<dyn Fn()>,
-        ),
-        (
-            "At an address".to_string(),
-            matches!(now, AdbHost::Address { .. }),
-            "set-adb-server-address".to_string(),
-            Box::new(move || {
-                edit(w, &c, |d| {
-                    if !matches!(d.adb_server, AdbHost::Address { .. }) {
-                        d.adb_server = AdbHost::Address { host: String::new(), port: 5037 }
-                    }
-                })
-            }) as Box<dyn Fn()>,
-        ),
-    ]);
-    let hint = |t: String| text(t).font_family(sans()).text_xs().text_color(theme().hint());
+            }
+            _ => edit(w, &c, |d| {
+                if !matches!(d.adb_server, AdbHost::Address { .. }) {
+                    d.adb_server = AdbHost::Address { host: String::new(), port: 5037 }
+                }
+            }),
+        })
+        .self_start();
     let mut v = v.child(section("adb server")).child(choose);
     match &now {
         AdbHost::Local => {}
         AdbHost::Ssh { device } => {
-            let mut which = Vec::new();
-            for name in ssh_names.iter() {
-                let (pick, nm) = (name.clone(), n.to_string());
-                which.push((name.clone(), name == device, format!("set-adb-server-via-{name}"), Box::new(move || edit(w, &nm, |d| d.adb_server = AdbHost::Ssh { device: pick.clone() })) as Box<dyn Fn()>));
-            }
+            let which: Vec<_> = ssh_names.iter().map(|name| segment(name.clone(), name.clone(), format!("set-adb-server-via-{name}"))).collect();
             if which.is_empty() {
-                v = v.child(hint("Add an SSH Device first: it is the machine the phone is plugged into.".to_string()).pt_1p5());
+                v = v.child(note("Add an SSH Device first: it is the machine the phone is plugged into.", NoteTone::Hint).mt_1p5());
             } else {
-                v = v.child(view().pt_1p5().child(segments(which)));
-                v = v.child(hint(format!("The adb server of {device}, reached over its connection. Connecting this Device connects {device} first, and starts adb there when no server runs.")).pt_1p5());
+                let nm = n.to_string();
+                v = v.child(view().pt_1p5().child(segments("SSH Device of the adb server", which).value(device.clone()).on_change(move |pick: String| edit(w, &nm, |d| d.adb_server = AdbHost::Ssh { device: pick.clone() })).self_start()));
+                v = v.child(note(format!("The adb server of {device}, reached over its connection. Connecting this Device connects {device} first, and starts adb there when no server runs."), NoteTone::Hint).mt_1p5());
                 let nm = n.to_string();
                 let on: std::rc::Rc<dyn Fn() -> AdbHost> = std::rc::Rc::new(move || draft(w, &nm).map(|d| d.adb_server).unwrap_or_default());
-                v = v.child(view().pt_1p5().child(crate::devices::adb_server::controls(w, on, "set-adb-server", std::rc::Rc::new(|| {}))));
+                v = v.child(view().pt_1p5().child(crate::devices::adb_server::controls(w, on, "set-adb-server", false, std::rc::Rc::new(|| {}))));
             }
         }
         AdbHost::Address { .. } => {
@@ -94,7 +92,7 @@ pub(super) fn adb_server_part(v: View, w: Ws, n: &str) -> View {
                         .flex_row()
                         .gap_2p5()
                         .pt_1p5()
-                        .child(field(
+                        .child(draft_field(
                             w,
                             n,
                             "Host *",
@@ -110,7 +108,7 @@ pub(super) fn adb_server_part(v: View, w: Ws, n: &str) -> View {
                                 }
                             },
                         ))
-                        .child(field(
+                        .child(draft_field(
                             w,
                             n,
                             "Port *",
@@ -127,7 +125,7 @@ pub(super) fn adb_server_part(v: View, w: Ws, n: &str) -> View {
                             },
                         )),
                 )
-                .child(text(ADDRESS_NOTE.to_string()).font_family(sans()).text_xs().text_color(theme().warn_text()).pt_1p5().test_id("set-adb-server-note"));
+                .child(note(ADDRESS_NOTE, NoteTone::Warn).mt_1p5().test_id("set-adb-server-note"));
         }
     }
     v

@@ -1,7 +1,7 @@
 //! The palette's state (one field of `Ws`), the settings it can find by name, Recently used.
 
-use super::Command;
-use super::keys::stroke_of;
+use super::{Command, SettingsJump};
+use super::stroke_of;
 use crate::files::paths::config_dir;
 use log_core::keymap::Keymap;
 use nsh_core::prelude::*;
@@ -22,41 +22,22 @@ pub struct Setting {
 /// The settings of the design's Settings tab, by page.
 pub const SETTINGS: &[Setting] = &[
     Setting { key: "theme", label: "Theme", page: "Appearance" },
-    Setting { key: "appearance", label: "Appearance", page: "Appearance" },
-    Setting { key: "perfMonitor", label: "Performance Monitor", page: "Appearance" },
+    Setting { key: "appearance", label: "Light or dark", page: "Appearance" },
     Setting { key: "searchHighlight", label: "Search Highlight", page: "Log view" },
     Setting { key: "syntaxColor", label: "Syntax Color", page: "Log view" },
     Setting { key: "valueColors", label: "Value Colors", page: "Log view" },
-    Setting { key: "sourceCol", label: "Source Column", page: "Log view" },
     Setting { key: "density", label: "Density", page: "Log view" },
     Setting { key: "timeGap", label: "Time Gap", page: "Log view" },
-    Setting { key: "liveWindow", label: "Live Window", page: "Live & remote" },
-    Setting { key: "loadMore", label: "Load More Step", page: "Live & remote" },
-    Setting { key: "fullRead", label: "Full Read Limit", page: "Live & remote" },
-    Setting { key: "globFiles", label: "Files per Live Glob", page: "Live & remote" },
-    Setting { key: "globScan", label: "Look for new files every", page: "Live & remote" },
-    Setting { key: "filesFollow", label: "Follow from Files", page: "Live & remote" },
-    Setting { key: "xferAtOnce", label: "Files copied at once", page: "Live & remote" },
-    Setting { key: "warmBudget", label: "Warm Tab Budget", page: "Memory" },
-    Setting { key: "indexCache", label: "Index Cache", page: "Memory" },
-    Setting { key: "indexCacheLimit", label: "Index Cache Limit", page: "Memory" },
+    Setting { key: "liveWindow", label: "Live Window", page: "Files and memory" },
+    Setting { key: "fullRead", label: "Full Read Limit", page: "Files and memory" },
+    Setting { key: "globFiles", label: "Files per Live Glob", page: "Files and memory" },
+    Setting { key: "warmBudget", label: "Warm Tab Budget", page: "Files and memory" },
+    Setting { key: "indexCacheLimit", label: "Index Cache Limit", page: "Files and memory" },
     Setting { key: "mcpServer", label: "MCP Server", page: "Agents" },
     Setting { key: "mcpControl", label: "Allow control", page: "Agents" },
     Setting { key: "mcpDevices", label: "Allow devices", page: "Agents" },
     Setting { key: "mcpPort", label: "Port", page: "Agents" },
 ];
-
-/// Where the Settings tab should go when the palette opens it. The Settings
-/// page reads [`Palette::jump`], goes there, and sets it back to `None`.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum SettingsJump {
-    /// Show this setting (a [`Setting::key`]).
-    Setting(&'static str),
-    /// Fill "Search settings" with this text.
-    Search(String),
-    /// The Keymap page, with this command's row waiting for a new shortcut.
-    Rebind(SharedString),
-}
 
 /// The palette's state: one field of [`Ws`].
 #[derive(Clone, Copy)]
@@ -118,9 +99,14 @@ impl Palette {
         self.commands.update(|v| v.retain(|c| keep(c)));
     }
 
-    /// Where the Settings page opens next ([`SettingsJump`]).
-    pub fn jump_to(self, to: SettingsJump) {
-        self.jump.set(Some(to));
+    /// Where the Settings page was asked to go, once: the page calls it in an effect, so a jump asked for
+    /// while it shows is followed too.
+    pub fn take_jump(self) -> Option<SettingsJump> {
+        let to = self.jump.get();
+        if to.is_some() {
+            self.jump.set(None);
+        }
+        to
     }
 
     /// The Shortcuts the palette shows and binds, as the Settings page saved them.

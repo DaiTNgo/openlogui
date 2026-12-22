@@ -1,6 +1,18 @@
 //! Held: the tests of the Live Log Space.
 
 use super::*;
+use super::limits::backoff;
+use super::space::{CLOCK_OFFSET_MAX_MS, Plan};
+use crate::spaces::timeline::Space;
+use log_core::device::Follow;
+use log_core::index::indexing::IndexOptions;
+use log_core::live::source::EarlierFile;
+use log_core::live::{BreakKind, SourceCommand, SourceEvent, SourceHandle, SourceStatus};
+use log_core::row_order::RowOrder;
+use log_core::scope::SourceKind;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Duration;
 use log_core::live::source::EarlierStart;
 
 fn fake(window: usize) -> (LiveFile, async_channel::Sender<SourceEvent>, async_channel::Receiver<SourceCommand>) {

@@ -14,8 +14,17 @@
 //! and `drop_group` weighs the drop point again and applies that plan
 //! (ADR-0034).
 
-use super::layout::*;
-use super::*;
+use super::layout::FpTab;
+use super::layout::KINDS;
+use super::layout::idx;
+use super::layout::{Layout, MAX_BOTTOM_H, MAX_COLS, MAX_LEFT_DOCK_W, MAX_RIGHT_DOCK_W, MAX_SPLIT_W, MIN_BOTTOM_H, MIN_LEFT_DOCK_W, MIN_RIGHT_DOCK_W, N_GROUPS};
+use crate::bottom::cols;
+use crate::bottom::focus_part;
+use crate::bottom::open_in;
+use crate::bottom::presence;
+use crate::ws::*;
+use nsh_core::prelude::*;
+
 use crate::kit::*;
 use nsh_base::{HandleEdge, ResizeHandleState, theme};
 use nsh_core::geometry::Axis;
@@ -40,12 +49,12 @@ const SPLITTER_LINE: f32 = 2.0;
 /// over it), the log view between the docks.
 const ABOVE_KEEP_H: f32 = 220.0;
 const BETWEEN_DOCKS_W: f32 = 360.0;
-/// The gap between two columns (`view::GAP`).
+/// The gap between two columns (`shell::bottom_view::GAP`).
 const COL_GAP: f32 = sp::SM;
 
 /// What a held splitter moves, and its size when it was taken.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub(super) enum Grab {
+pub(crate) enum Grab {
     Bottom(f32),
     /// Column `c` (its right edge) and its width.
     Split(usize, f32),
@@ -223,7 +232,7 @@ pub fn edge_bands_but(cols: &[Option<Rect>; MAX_COLS], bars: &[Option<Rect>; MAX
 /// The columns where splitting group `k` off changes nothing: the one where
 /// it is alone (it would only be moved into a column of its own, as shown),
 /// so its edge bands are not drawn.
-pub(super) fn no_split_cols(w: Ws, k: FpTab) -> [bool; MAX_COLS] {
+pub(crate) fn no_split_cols(w: Ws, k: FpTab) -> [bool; MAX_COLS] {
     let l = w.bottom.layout.get();
     let present = untracked(|| presence(w));
     let mut skip = [false; MAX_COLS];
@@ -394,11 +403,11 @@ fn clear_preview(w: Ws) {
 
 /// A long press on a tab of group `k` at (`x`, `y`) in the window: the
 /// group is held up there (the preview at the pointer, the edge bands faint).
-pub(super) fn lift(w: Ws, k: FpTab, x: f32, y: f32) {
+pub(crate) fn lift(w: Ws, k: FpTab, x: f32, y: f32) {
     w.bottom.lifted.set(Some((k, x, y)));}
 
 /// The held group let go, or its drag begun: the app's own preview goes.
-pub(super) fn drop_lift(w: Ws) {
+pub(crate) fn drop_lift(w: Ws) {
     if w.bottom.lifted.get_untracked().is_some() {
         w.bottom.lifted.set(None);
     }
@@ -408,7 +417,7 @@ pub(super) fn drop_lift(w: Ws) {
 /// it: shows where a drop there would put it (the overlay, or the tab row's
 /// boxes slid), and changes nothing else. Signals are set only when what
 /// they hold changes, as this runs at every move and every frame's tick.
-pub(super) fn drag_over(w: Ws, k: FpTab, x: f32, y: f32) {
+pub(crate) fn drag_over(w: Ws, k: FpTab, x: f32, y: f32) {
     let b = w.bottom;
     // Native Shell's preview follows the pointer now: the app's goes.
     drop_lift(w);
@@ -432,13 +441,13 @@ pub(super) fn drag_over(w: Ws, k: FpTab, x: f32, y: f32) {
 
 /// The drag left the Bottom View, or ended without a drop (Escape, the
 /// system cancelling it): the preview goes, the layout stays.
-pub(super) fn drag_left(w: Ws) {
+pub(crate) fn drag_left(w: Ws) {
     clear_preview(w);
 }
 
 /// Commits the drop of group `k` at (`x`, `y`), relative to the Bottom View:
 /// weighed again where it is let go (never a stale preview), then the preview goes.
-pub(super) fn drop_group(w: Ws, k: FpTab, x: f32, y: f32) {
+pub(crate) fn drop_group(w: Ws, k: FpTab, x: f32, y: f32) {
     let plan = geom(w).and_then(|g| decide(k, g.shown.x + x, g.shown.y + y, &g));
     clear_preview(w);
     if let Some(p) = plan {
@@ -451,7 +460,7 @@ fn inside(r: Rect, x: f32, y: f32) -> bool {
 }
 
 /// Touch handler on the Bottom View: the column pressed in is the one the user works in.
-pub(super) fn bottom_touch(w: Ws, e: &TouchEvent) {
+pub(crate) fn bottom_touch(w: Ws, e: &TouchEvent) {
     let Some(p) = e.points.first() else { return };
     let (x, y) = (p.page.x.0, p.page.y.0);
     if e.phase != TouchPhase::Start {
@@ -573,7 +582,7 @@ fn held(w: Ws, is: impl Fn(Grab) -> bool) -> bool {
 /// A column splitter: a strip wide enough to take, with a thin line in its middle
 /// that shows under the pointer and while held; `start` is what it moves,
 /// taken when it is pressed.
-pub(super) fn splitter(w: Ws, label: &'static str, id: &str, start: impl Fn() -> Grab + 'static, is: impl Fn(Grab) -> bool + 'static) -> View {
+pub(crate) fn splitter(w: Ws, label: &'static str, id: &str, start: impl Fn() -> Grab + 'static, is: impl Fn(Grab) -> bool + 'static) -> View {
     let hover = signal(false);
     let v = view().absolute().cursor(Cursor::ColResize).top(px(0.0)).bottom(px(0.0)).w(px(SPLITTER_W));
     let inset = (SPLITTER_W - SPLITTER_LINE) / 2.0;
@@ -623,7 +632,7 @@ fn handle_splitter(w: Ws, rows: bool, edge: HandleEdge, label: &'static str, id:
 }
 
 /// The splitter on the Bottom View's top edge.
-pub(super) fn bottom_splitter(w: Ws) -> impl IntoElement {
+pub(crate) fn bottom_splitter(w: Ws) -> impl IntoElement {
     handle_splitter(w, true, HandleEdge::Leading, "Drag to resize the Bottom View", "bv-splitter", move || Grab::Bottom(w.bottom.layout.with_untracked(|l| l.bottom_h)), |g| matches!(g, Grab::Bottom(_)))
 }
 

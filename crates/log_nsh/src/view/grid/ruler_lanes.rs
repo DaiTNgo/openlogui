@@ -28,7 +28,7 @@ fn lane_stripe(lane: (f32, f32), i: usize, n: usize, color: u32) -> View {
 /// every row counts.
 pub(crate) fn passing_rows(w: Ws) -> Option<Arc<log_core::row_set::RowSet>> {
     let key = w.file.with(|f| f.as_ref().map(|f| f.key()))?;
-    w.fh.passing.with(|p| match p {
+    w.filter.passing().with(|p| match p {
         Some(p) if p.space == key => match &p.rows {
             log_core::filter::FilterPass::Rows(r) => Some(r.clone()),
             log_core::filter::FilterPass::All { .. } => None,
@@ -70,10 +70,10 @@ fn with_pass_levels<R>(w: Ws, rows: &Arc<log_core::row_set::RowSet>, f: impl FnO
     let (build, space) = w.file.with(|f| f.as_ref().map(|f| (f.build(), f.space.clone())))?;
     let total = space.len();
     let level = |r: usize| space.level_at(r);
-    if w.time_from.with_untracked(|s| !s.is_empty()) || w.time_to.with_untracked(|s| !s.is_empty()) {
+    if w.filter.time_from().with_untracked(|s| !s.is_empty()) || w.filter.time_to().with_untracked(|s| !s.is_empty()) {
         return Some(f(&PassLevels::from_rows(rows, total, level), total));
     }
-    let filter = w.fh.filter.with_untracked(|f| f.clone());
+    let filter = w.filter.filter().with_untracked(|f| f.clone());
     Some(LEVELS.with(|c| {
         let mut c = c.borrow_mut();
         let at = c.iter().position(|e| e.build.key == build.key);
@@ -119,7 +119,7 @@ fn marker_rows(w: Ws) -> impl Fn() -> Vec<usize> + Copy {
     let key = computed(move || w.file.with(|f| f.as_ref().map(|f| f.key())));
     let rows = computed(move || {
         let Some(space) = key.get() else { return Vec::new() };
-        let mut rows: Vec<usize> = w.marks.kept.with(|k| k.markers.iter().filter(|m| m.space == space).map(|m| m.row).collect());
+        let mut rows: Vec<usize> = w.marks.kept().with(|k| k.markers.iter().filter(|m| m.space == space).map(|m| m.row).collect());
         rows.sort_unstable();
         rows.dedup();
         rows
@@ -161,19 +161,19 @@ pub fn ruler(w: Ws) -> impl IntoElement {
     });
     let matches = computed(move || {
         let n = stretches.get();
-        let total = w.line_count();
-        search.found.with(|m| rl::steps_of(&rl::count_by_prefix(0..total, n, |r| m.rows.partition_point(r))))
+        let total = crate::view::actions::line_count(w);
+        search.found().with(|m| rl::steps_of(&rl::count_by_prefix(0..total, n, |r| m.rows.partition_point(r))))
     });
     let highlight = computed(move || {
         let n = stretches.get();
-        let pinned: Vec<u64> = w.fh.rules.with(|v| v.iter().filter(|r| r.on && r.pinned).map(|r| r.id).collect());
+        let pinned: Vec<u64> = w.hl.rules().with(|v| v.iter().filter(|r| r.on && r.pinned).map(|r| r.id).collect());
         if pinned.is_empty() {
             return Vec::new();
         }
         // Over the rows the Filter lets through when there is a Filter, as the other lanes.
         let rows = passing_rows(w);
-        let total = w.line_count();
-        w.fh.paints.with(|p| {
+        let total = crate::view::actions::line_count(w);
+        w.filter.paints().with(|p| {
             p.as_ref()
                 .map(|p| {
                     let places = p.places_of(&pinned);
@@ -235,7 +235,7 @@ pub fn ruler(w: Ws) -> impl IntoElement {
         // The Markers: a stripe each, whole, on top.
         .child(dynamic(move || {
             let rows = markers();
-            let total = w.line_count();
+            let total = crate::view::actions::line_count(w);
             let n = rl::MAX_STRETCHES;
             let mut at: Vec<usize> = rows.iter().map(|r| rl::stretch_of(*r, total, n)).collect();
             at.dedup();
@@ -253,7 +253,7 @@ pub fn ruler_marker_hits(w: Ws) -> View {
     let markers = marker_rows(w);
     view().absolute().top(px(0.0)).bottom(px(0.0)).left(px(0.0)).right(px(0.0)).pointer_events(PointerEvents::BoxNone).child(dynamic(move || {
         let rows = markers();
-        let total = w.line_count();
+        let total = crate::view::actions::line_count(w);
         let n = rl::MAX_STRETCHES;
         let mut seen = std::collections::BTreeSet::new();
         rows.into_iter()
@@ -269,7 +269,7 @@ pub fn ruler_marker_hits(w: Ws) -> View {
                         .h(px(2.0 * rl::MARKER_SNAP_PX + rl::MARKER_H))
                         .cursor_pointer()
                         .test_id("ruler-marker-hit")
-                        .on_press(move || w.show_line(row)),
+                        .on_press(move || crate::spaces::show::show_line(w, row)),
                 )
             })
             .collect::<Vec<View>>()

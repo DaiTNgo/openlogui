@@ -141,6 +141,8 @@ fn adb_over_wifi() {
     app.press("id:add-dialog >> id:set-adb-by-any-emulator").unwrap();
     until(&mut app, "Any emulator in the dialog", |a| has_part(a, "This Device connects to: Any emulator"));
     app.press("id:add-dialog-add").unwrap();
+    until(&mut app, "the name dialog", |a| shows(a, "id:name-dialog-save"));
+    app.press("id:name-dialog-save").unwrap();
     until(&mut app, "the dialog closed", |a| !shows(a, "id:add-dialog-add"));
     let saved = Store::load().devices().into_iter().find(|d| d.name == "any-emulator").expect("named any-emulator");
     assert_eq!((saved.adb_any, saved.adb_serial.as_str(), saved.host.as_str()), (Some(log_core::adb::Any::Emulator), "", ""));

@@ -1,7 +1,8 @@
 //! The Add Device dialog: a card over the window in the style of the Open
 //! picker, holding the Device Settings form (`settings::sections`) with
-//! its own head ("Add Device") and foot (the reason a save failed, Cancel,
-//! Add and Connect, Add). Nothing is written until Add: the draft is
+//! its own head ("Add Device") and foot (Test and its status or why a save
+//! failed, Cancel, Add). Add asks the name (`name_dialog`); nothing is
+//! written until that is saved: the draft is
 //! `drafts[settings::ADDING]`, which is neither in the Devices list nor in
 //! the files. Duplicate opens it filled from a Device.
 
@@ -15,7 +16,6 @@ use crate::files::picker::{DIALOG_TOP, DIALOG_W};
 use crate::ws::*;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 
 /// The card keeps this share of the window's height (a long form scrolls inside it).
 const DIALOG_H: f32 = 0.85; // token-ok: the dialog's own share of the window's height
@@ -25,14 +25,15 @@ const CARD_W: f32 = DIALOG_W + INDEX_W;
 const FLASH_MS: u64 = 1500; // token-ok: the new row's accent lasts a moment
 
 /// Opens the dialog with `seed` as the form: the empty SSH Device for Add Device, a copy of `from`
-/// for Duplicate. Closes the Open picker and the Command Palette; opened while it is open, it stays as it is.
+/// for Duplicate. Closes the Open picker (the Command Palette closes itself before it runs a Command); opened while it is open, it stays as it is.
 pub fn open(w: Ws, seed: Device, from: Option<String>) {
     if w.dev.adding.with_untracked(|a| a.is_some()) {
         return;
     }
-    w.close_picker();
-    crate::palette::close(w);
+    crate::files::picker::actions::close_picker(w);
     w.dev.form_error.set(None);
+    settings::reset_test(w);
+    settings::focus_host_once();
     w.dev.drafts.update(|m| {
         m.insert(ADDING.to_string(), seed.clone());
     });
@@ -47,7 +48,10 @@ pub fn open_empty(w: Ws) {
 /// Closes the dialog and drops the draft.
 fn close(w: Ws) {
     w.dev.route_menu.set(None);
+    w.dev.host_menu.set(false);
     super::jump_new::close(w);
+    settings::reset_test(w);
+    w.dev.naming.set(None);
     w.dev.adding.set(None);
     w.dev.form_error.set(None);
     w.dev.drafts.update(|m| {
@@ -60,9 +64,30 @@ pub fn cancel(w: Ws) {
     close(w);
 }
 
-/// Esc: the Jump Server menu, then the New Jump Server panel, while open, take it first.
-fn escape(w: Ws) {
-    if w.dev.route_menu.with_untracked(|m| m.is_some()) {
+/// Esc for what lies over a form (the name dialog, a Test's question, its Details), in the Add
+/// Device dialog or on Device Settings. True: it took the key.
+pub(crate) fn escape_over(w: Ws) -> bool {
+    if w.dev.naming.with_untracked(|n| n.is_some()) {
+        super::name_dialog::back(w);
+    } else if w.dev.test_ask.with_untracked(|a| a.is_some()) {
+        settings::answer_question(w, None);
+    } else if w.dev.test_details.get_untracked() {
+        w.dev.test_details.set(false);
+    } else {
+        return false;
+    }
+    true
+}
+
+/// Esc: what lies over the form, the suggestions under Host, the Jump Server menu, then the New
+/// Jump Server panel, while open, take it first.
+pub(crate) fn escape(w: Ws) {
+    if escape_over(w) {
+        return;
+    }
+    if w.dev.host_menu.get_untracked() {
+        w.dev.host_menu.set(false);
+    } else if w.dev.route_menu.with_untracked(|m| m.is_some()) {
         w.dev.route_menu.set(None);
     } else if w.dev.jump_new.with_untracked(|j| j.is_some()) {
         super::jump_new::close(w);
@@ -77,30 +102,34 @@ fn changed(w: Ws) -> bool {
     seed != settings::draft(w, ADDING)
 }
 
-/// Add (Enter in a one-line field, ⌘/Ctrl+Enter): saves the Device. When it cannot be saved the
-/// dialog stays and says why on its foot.
+/// Add (Enter in a one-line field, ⌘/Ctrl+Enter): when the Device can be reached as typed, asks
+/// its name; when not, the dialog stays and says why on its foot. While the name is asked, it saves.
 pub fn add(w: Ws) {
-    save(w);
+    if w.dev.test_ask.with_untracked(|a| a.is_some()) {
+        return;
+    }
+    if w.dev.naming.with_untracked(|n| n.is_some()) {
+        return super::name_dialog::confirm(w);
+    }
+    // ⌘/Ctrl+Enter can come while Host still holds `user@host:port`.
+    settings::split_host(w, ADDING);
+    let Some(d) = settings::draft(w, ADDING) else { return };
+    if !settings::check_reach(w, ADDING, &d) {
+        return;
+    }
+    // A name the form came with (Duplicate, a Host of the SSH config) is the default.
+    let initial = if d.name.trim().is_empty() { Store::load().default_name(&d) } else { d.name.clone() };
+    super::name_dialog::open(w, None, initial);
 }
 
-/// Add and Connect (⌘/Ctrl+Shift+Enter): saves as Add does, then connects as a double click on the row
-/// does. A save that fails connects nothing; a connect that fails leaves the Device saved and says so in its tab.
-pub fn add_and_connect(w: Ws) {
-    if let Some(name) = save(w) {
-        super::open(w, &name);
-    }
-}
-
-/// The save both buttons share: the saved Device's final name (the default when none was typed), or
-/// `None` with the reason on the dialog's foot.
-fn save(w: Ws) -> Option<String> {
-    let mut d = settings::draft(w, ADDING)?;
-    // An empty Name takes the Device's default; one typed is never replaced.
-    if d.name.trim().is_empty() {
-        d.name = Store::load().default_name(&d);
-    }
+/// The name dialog's Save: writes the draft as `name`. `Err`: it could not be written, and why.
+pub(super) fn save(w: Ws, name: &str) -> Result<(), String> {
+    let Some(mut d) = settings::draft(w, ADDING) else { return Ok(()) };
+    d.name = name.to_string();
     if !settings::check(w, ADDING, &d) {
-        return None;
+        // The reason is about the form: it shows on its foot.
+        w.dev.naming.set(None);
+        return Ok(());
     }
     let from = w.dev.adding.with_untracked(|a| a.as_ref().and_then(|a| a.from.clone()));
     match super::cmds::save_device_from(w, ADDING, &d, false, from.as_deref()) {
@@ -123,12 +152,9 @@ fn save(w: Ws) -> Option<String> {
                 })
             });
             w.say(format!("Added {name}"));
-            Some(name)
+            Ok(())
         }
-        Err(e) => {
-            w.dev.form_error.set(Some(super::FormError { key: ADDING.to_string(), text: e, field: None }));
-            None
-        }
+        Err(e) => Err(e),
     }
 }
 
@@ -137,7 +163,6 @@ pub fn overlay(w: Ws) -> impl IntoElement {
     when(move || w.dev.adding.with(|a| a.is_some()), move || {
         let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
         on_key_with("mod+enter", always, move |_| add(w));
-        on_key_with("mod+shift+enter", always, move |_| add_and_connect(w));
         dialog_with(
             DIALOG_TOP,
             Scrim::new().strong().overlay_id("add-dialog-overlay").backdrop_id("add-dialog-backdrop"),
@@ -210,17 +235,12 @@ fn fade(top: bool, shown: impl Fn() -> bool + 'static) -> View {
 /// The card: head, the section index at the left of the form (it scrolls), foot.
 fn card(w: Ws) -> View {
     let nav = Nav::new(0.0);
-    view()
-        .w(px(CARD_W))
+    dialog_surface(CARD_W)
         // A window narrower than the card (the index makes it wider than the picker) shrinks it.
         .max_w(percentage(0.9))
         // A height, not a max height: the form scrolls inside a card of known height, and its foot (Add)
         // stays in view. With only a max, the scroll's basis of 0 collapsed the form to nothing.
-        .h(percentage(DIALOG_H))
-        .rounded(theme().radius)
-        .border_1()
-        .border_color(theme().border)
-        .bg(theme().background)
+        .h(percentage(DIALOG_H)) // style-ok: the card keeps its share of the window, a height no other dialog has
         .overflow_hidden()
         .test_id("add-dialog")
         .child(
@@ -230,7 +250,7 @@ fn card(w: Ws) -> View {
                 .py_2p5()
                 .border_b(px(1.0))
                 .border_color(theme().border)
-                .child(ui("Add Device").text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground)),
+                .child(dialog_title("Add Device")),
         )
         .child(
             view()
@@ -241,18 +261,10 @@ fn card(w: Ws) -> View {
                 .child(faded_scroll(&nav, view().px_6().pb_6().child(settings::sections(w, ADDING.to_string(), Mode::Create, &nav)))),
         )
         .child(
-            view()
-                .flex_none()
-                .flex_row()
-                .items_center()
-                .gap_2()
-                .px_6()
-                .py_2p5()
-                .border_t(px(1.0))
-                .border_color(theme().border)
-                .child(view().flex_1().min_w(px(0.0)).child(settings::error_line(w, ADDING, "add-dialog-error")))
-                .child(super::tab::button("Cancel", "add-dialog-cancel", false, move || cancel(w)))
-                .child(super::tab::button("Add and Connect", "add-dialog-add-connect", false, move || add_and_connect(w)))
-                .child(super::tab::button("Add", "add-dialog-add", true, move || add(w))),
+            dialog_foot_bar(vec![
+                settings::test_and_status(w, ADDING, "add-dialog-error"),
+                btn("Cancel", "add-dialog-cancel").on_press(move || cancel(w)),
+                btn("Add", "add-dialog-add").primary(true).on_press(move || add(w)),
+            ]),
         )
 }

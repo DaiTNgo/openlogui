@@ -35,16 +35,26 @@
 //! reader; else none. The Log Format is the one the file reads with alone
 //! (its Source File's), else the Log Space's.
 
-pub mod traces;
+pub(crate) mod traces;
+pub(crate) mod cmds;
 mod reader;
 mod model;
 mod snapshot;
 mod assembler;
 
-pub use reader::*;
-pub use model::*;
-pub use snapshot::*;
-pub use assembler::*;
+pub use reader::has_telemetry;
+pub(crate) use reader::{file_plugin, mapping_format, note_read};
+use reader::{Way, read_line, run, src};
+pub use model::Model;
+pub use model::Phase;
+pub(crate) use model::Progress;
+use model::{FileRead, Shared};
+pub use snapshot::ListFilter;
+pub use snapshot::ListView;
+pub use snapshot::Snapshot;
+pub use snapshot::SortBy;
+pub(crate) use snapshot::{trace_cmp, trace_order};
+use assembler::{QUEUE, ToAsm, assemble};
 
 use crate::spaces::timeline::Space;
 use log_core::telemetry::Src;
@@ -84,6 +94,20 @@ pub fn model_for(space: &Arc<Space>, live: bool) -> Arc<Model> {
     })
 }
 
+thread_local! {
+    /// The `tick` of Settings › Plugins the models were last made under.
+    static PLUGINS_TICK: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Settings › Plugins installed, reloaded or removed a plugin (its `tick`
+/// moved on): the models are let go, so a Log Space reading with it is read
+/// again by the next [`model_for`]. Called by the Traces tab with the tick it sees.
+pub fn plugins_changed(tick: u64) {
+    if PLUGINS_TICK.with(|t| t.replace(tick)) != tick {
+        MODELS.with(|m| m.borrow_mut().clear());
+    }
+}
+
 /// Lets the model of a Log Space's build go (the Log Space closed or read
 /// again): its thread stops once nothing else holds it.
 pub fn forget(lineage: u64) {
@@ -91,3 +115,5 @@ pub fn forget(lineage: u64) {
         m.borrow_mut().remove(&lineage);
     });
 }
+
+pub use assembler::PUBLISH_EVERY;

@@ -163,9 +163,9 @@ fn adb_devices_in_the_dock() {
     until(&mut app, "the Add Device dialog", |a| shows(a, "id:add-dialog-add"));
     app.press("id:add-dialog >> id:set-kind-adb").unwrap();
     until(&mut app, "the ADB form in the dialog", |a| shows(a, "id:add-dialog-add") && shows(a, "id:add-dialog >> id:set-adb-by-hand") && shows(a, "id:add-dialog >> id:set-adb-found"));
-    // ---- The list comes first (under Name, above Enter by hand), nothing is picked, no Port is shown for USB.
+    // ---- The list comes first (under Connect with, above Enter by hand), nothing is picked, no Port is shown for USB.
     until(&mut app, "the devices adb sees", |a| shows(a, "id:add-dialog >> id:set-adb-found-emulator-5554"));
-    assert!(top_of(&app, "set-name") < top_of(&app, "set-adb-found") && top_of(&app, "set-adb-found") < top_of(&app, "set-adb-summary") && top_of(&app, "set-adb-summary") < top_of(&app, "set-adb-by-hand"), "{:?}", texts(&app));
+    assert!(top_of(&app, "set-kind-adb") < top_of(&app, "set-adb-found") && top_of(&app, "set-adb-found") < top_of(&app, "set-adb-summary") && top_of(&app, "set-adb-summary") < top_of(&app, "set-adb-by-hand"), "{:?}", texts(&app));
     assert!(has_part(&app, "Nothing picked yet"), "{:?}", texts(&app));
     assert!(!shows(&app, "id:add-dialog >> id:set-adb-serial") && !shows(&app, "id:add-dialog >> id:set-host") && !shows(&app, "id:add-dialog >> id:set-port"), "Enter by hand starts closed: {:?}", texts(&app));
     // ---- Default app, in the same form: the device picked offers its apps as typed (nothing is connected or saved), a press makes a chip, a comma makes one of free text, the cross takes one away.
@@ -186,13 +186,9 @@ fn adb_devices_in_the_dock() {
     until(&mut app, "free text is a chip", |a| shows(a, "id:set-adb-app-chip-com.free"));
     app.press("id:add-dialog >> id:set-adb-app-x-com.example.mail").unwrap();
     until(&mut app, "the chip is gone", |a| !shows(a, "id:set-adb-app-chip-com.example.mail") && shows(a, "id:set-adb-app-chip-com.free"));
-    // ---- The chips write the Device Variable `package`: the Variables text shows it, and what is typed there goes back to the chips.
-    until(&mut app, "the chips in Variables", |a| a.screen().input_text("id:add-dialog >> id:set-vars") == Ok(Some("package = com.free")));
-    app.clear("id:add-dialog >> id:set-vars").unwrap();
-    app.type_text("id:add-dialog >> id:set-vars", "package = com.typed").unwrap();
-    until(&mut app, "the typed app is the chip", |a| shows(a, "id:set-adb-app-chip-com.typed") && !shows(a, "id:set-adb-app-chip-com.free"));
+    // ---- A comma after more free text adds a chip beside the one there.
     app.type_text("id:add-dialog >> id:set-adb-app", "com.more,").unwrap();
-    until(&mut app, "the next chip is in Variables", |a| a.screen().input_text("id:add-dialog >> id:set-vars") == Ok(Some("package = com.typed, com.more")));
+    until(&mut app, "the next chip", |a| shows(a, "id:set-adb-app-chip-com.more") && shows(a, "id:set-adb-app-chip-com.free"));
     app.press("id:add-dialog-cancel").unwrap();
     until(&mut app, "the dialog closed", |a| !shows(a, "id:add-dialog-add"));
 
@@ -235,7 +231,7 @@ fn adb_devices_in_the_dock() {
     until(&mut app, "the Add Device dialog", |a| shows(a, "id:add-dialog-add"));
     app.press("id:add-dialog >> id:set-kind-adb").unwrap();
     until(&mut app, "the error and its fix", |a| shows(a, "id:set-adb-found-error") && shows(a, "id:set-adb-found-fix") && shows(a, "id:set-adb-retry"));
-    assert!(has_part(&app, "Settings › Live & remote › ADB program"), "{:?}", texts(&app));
+    assert!(has_part(&app, "Settings › Devices › ADB program"), "{:?}", texts(&app));
     app.press("id:add-dialog >> id:set-adb-retry").unwrap();
     until(&mut app, "the error again", |a| shows(a, "id:set-adb-found-error"));
     fake.adb_found(Ok(vec![FakeRemote::adb_device("R58Nunauth", "Pixel_7", DeviceState::Unauthorized), FakeRemote::adb_device("emulator-5554", "sdk_gphone64_arm64", DeviceState::Device)]));
@@ -283,10 +279,10 @@ fn adb_devices_in_the_dock() {
     app.clear("id:dev-logcat-app").unwrap();
     // Its menu: Follow in a Log Space and Logcat settings…, no Open a copy.
     app.press("id:dev-more-logcat").unwrap();
-    until(&mut app, "its menu", |a| shows(a, "id:dev-m-logcat-follow") && shows(a, "id:dev-m-logcat-settings"));
+    until(&mut app, "its menu", |a| shows(a, "id:dev-m-logcat-follow-new") && shows(a, "id:dev-m-logcat-follow-open") && shows(a, "id:dev-m-logcat-settings"));
     assert!(!shows(&app, "id:dev-m-copy"), "{:?}", texts(&app));
     app.press_key("escape").unwrap();
-    until(&mut app, "its menu closed", |a| !shows(a, "id:dev-m-logcat-follow"));
+    until(&mut app, "its menu closed", |a| !shows(a, "id:dev-m-logcat-follow-new"));
 
     // ---- A name with a quote and a semicolon is deleted alone.
     app.clear("id:dev-path").unwrap();
@@ -334,8 +330,8 @@ fn adb_devices_in_the_dock() {
     fake.set_upload_ms(3000);
     app.press("id:dev-bugreport").unwrap();
     until(&mut app, "the percentage and Cancel", |a| has_part(a, "Taking bug report\u{2026} ") && shows(a, "id:dev-bugreport-cancel"));
-    // One at a time: a second press does nothing while one runs.
-    app.press("id:dev-bugreport").unwrap();
+    // One at a time: the button is off while one runs.
+    assert!(app.screen().accessibility_state("id:dev-bugreport").unwrap().disabled, "one bug report at a time");
     // The Transfer "Bug report pixel" is short: the new Log Space takes the screen once it ends.
     until(&mut app, "the zip is in the Download folder", |_| root.join("downloads/bugreport-pixel.zip").exists());
     // Opened as an Archive: only the text entry is unpacked, beside the zip.
@@ -406,5 +402,7 @@ fn adb_devices_in_the_dock() {
     app.press("id:dev-logcat").unwrap();
     until(&mut app, "Follow logcat", |a| has_part(a, "Follow logcat"));
     app.press("id:dev-follow").unwrap();
+    until(&mut app, "the Follow menu", |a| shows(a, "id:dev-follow-new"));
+    app.press("id:dev-follow-new").unwrap();
     until(&mut app, "the Logcat followed", |_| fake.logcats().len() == 1);
 }

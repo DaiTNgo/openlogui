@@ -458,13 +458,13 @@ fn terminal_commands_shell_and_shortcuts() {
         assert!(!text.contains("hello there"), "{} holds a typed line", f.display());
     }
 
-    // Settings › Terminal commands points to the Commands dock, which lists the same commands and follows the files.
+    // Settings has no page for them: the Commands dock lists the same commands and follows the files.
     app.press_key("mod+,").unwrap();
     settle(&mut app, 300);
-    app.press("id:set-page-cmds").unwrap();
-    settle(&mut app, 200);
-    assert!(shows(&app, "id:set-term-card"), "{:?}", texts(&app));
-    app.press("id:set-term-open-dock").unwrap();
+    assert!(app.press("id:set-page-cmds").is_err(), "no Terminal commands page");
+    if !shows(&app, "id:commands-dock") {
+        app.press("id:dock-commands").unwrap();
+    }
     settle(&mut app, 200);
     assert!(shows(&app, "id:commands-dock"), "{:?}", texts(&app));
     for c in ["launch", "clear", "checkout", "smoke", "login"] {

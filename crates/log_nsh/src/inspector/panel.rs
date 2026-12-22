@@ -1,5 +1,6 @@
 //! The Inspector's body: the current line's block, in full, with Pretty on or off, and the Pretty switch.
 
+use crate::spaces::{Build};
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
@@ -14,7 +15,7 @@ use std::time::Duration;
 use super::band::{process_band, time_band};
 
 /// The Pretty switch's setting (app-wide, off by default).
-pub const PRETTY: &str = "inspectorPretty";
+pub const PRETTY: &str = log_core::prefs::INSPECTOR_PRETTY;
 /// The most lines of a block the Inspector shows.
 const MAX_BLOCK: usize = 2000;
 /// After a line number: no selection takes it for a list marker of the
@@ -28,11 +29,11 @@ const INDENT: f32 = font::TREE_INDENT;
 const GUTTER_W: f32 = 64.0;
 
 pub fn pretty_on(w: Ws) -> bool {
-    w.set.prefs.with(|p| p.switch(PRETTY))
+    w.set.prefs().with(|p| p.switch(PRETTY))
 }
 
 pub fn toggle_pretty(w: Ws) {
-    let on = w.set.prefs.with_untracked(|p| p.switch(PRETTY));
+    let on = w.set.prefs().with_untracked(|p| p.switch(PRETTY));
     crate::settings::set_value(w, PRETTY, (!on).to_string());
 }
 
@@ -41,18 +42,9 @@ pub fn toggle_pretty(w: Ws) {
 /// always there, so the header does not move; on a line with no JSON it
 /// changes nothing.
 pub fn pretty_switch(w: Ws) -> View {
-    pressable()
-        .flex_none()
-        .w(px(size::BTN_SM))
-        .h(px(size::BTN_SM))
-        .items_center()
-        .justify_center()
-        .rounded_md()
-        .bg(move || if pretty_on(w) { theme().primary_soft() } else { rgba(0).into() })
-        .label("Pretty: show the JSON of a line indented")
-        .test_id("inspector-pretty")
+    ibtn(Lucide::Braces, "Pretty: show the JSON of a line indented", "inspector-pretty")
+        .checked(move || pretty_on(w))
         .on_press(move || toggle_pretty(w))
-        .child(icon(Lucide::Braces, size::ICON_SM).text_color(move || if pretty_on(w) { theme().primary } else { theme().muted_foreground }))
 }
 
 /// The block of the current line: its Parent Line and every Continuation
@@ -102,14 +94,14 @@ pub fn body(w: Ws) -> View {
         let body = view().pt_2p5().pb_2p5().pr_3p5();
         let Some((_, rows)) = block.get() else {
             rows_shown.borrow_mut().clear();
-            return body.pl(px(GUTTER_W)).child(text("Click a line to see all of its text here.").font_family(sans()).text_xs().text_color(theme().faint()));
+            return body.pl(px(GUTTER_W)).child(note("Click a line to see all of its text here.", NoteTone::Hint));
         };
         // The lines of the rows, which are the same in every space of one build.
         let Some(sp) = w.file.get_untracked() else { return body };
         let pretty = pretty_on(w);
-        let syntax = w.set.prefs.with(|p| p.switch("syntaxColor"));
+        let syntax = w.set.prefs().with(|p| p.switch("syntaxColor"));
         let pal = crate::kit::tokens::Palette::now();
-        let hl = w.search.found.with(|f| f.compiled.clone());
+        let hl = w.search.found().with(|f| f.compiled.clone());
         let lines: Vec<String> = rows.iter().map(|&r| sp.space.raw(r).map(|(l, _)| l).unwrap_or_default()).collect();
         let mut pieces: Vec<crate::inspector::pretty::Piece> = Vec::new();
         let mut refs = Vec::new();
@@ -120,7 +112,7 @@ pub fn body(w: Ws) -> View {
             let shown = if pretty { crate::inspector::pretty::rows(line) } else { vec![crate::inspector::pretty::PrettyRow { range: 0..line.len(), depth: 0 }] };
             let look = Look {
                 syn: if syntax { crate::files::reading::spans_of(line, &pal).into_iter().map(|s| (s.start..s.end, s.color)).collect() } else { Vec::new() },
-                paint: w.paint_of(row, line),
+                paint: crate::marks::markers::paint_of(w, row, line),
                 hits: hl.as_ref().map(|c| c.ranges(line).into_iter().map(|(a, b, k)| (a..b, crate::search::hit_bg(&pal, c.color(k), false))).collect()).unwrap_or_default(),
             };
             let current = move || multi && w.selected.get() == Some(row);
@@ -163,7 +155,7 @@ pub fn body(w: Ws) -> View {
                 // Its text can be selected, to paint it: M, H, or a right click.
                 .selectable(true)
                 // Over two lines it offers Copy only: a Marker stays in one line.
-                .selection_menu(move || w.text_menu())
+                .selection_menu(move || crate::marks::markers::text_menu(w))
                 .on_text_selection_change(move |e: &TextSelectionEvent| text_selected(w, &rows, &lines, &pieces, &e.text, e.start))
                 .test_id("inspector-text"),
         )
@@ -198,9 +190,8 @@ fn piece(line: &str, at: Range<usize>, look: &Look, k: &mut usize) -> Text {
 fn text_selected(w: Ws, rows: &[usize], lines: &[String], pieces: &[crate::inspector::pretty::Piece], text: &str, start: Option<u32>) {
     let mine = |s: &Option<(String, String)>| s.as_ref().is_some_and(|(f, _)| f.ends_with(":inspector"));
     if text.is_empty() {
-        if w.marks.sel_text.with_untracked(mine) {
-            w.marks.sel_text.set(None);
-            w.marks.text_sel.set(None);
+        if w.marks.sel_text().with_untracked(mine) {
+            w.marks.clear_text_selection();
         }
         return;
     }
@@ -209,10 +200,10 @@ fn text_selected(w: Ws, rows: &[usize], lines: &[String], pieces: &[crate::inspe
         Some(p) if p.from.0 == p.to.0 => {
             let (l, at) = p.from;
             let start16 = lines[l][..at].encode_utf16().count() as u32;
-            w.text_selected(rows[l], "inspector", &lines[l], CellAt::At(0), &p.text, Some(start16));
+            crate::marks::markers::text_selected(w, rows[l], "inspector", &lines[l], CellAt::At(0), &p.text, Some(start16));
         }
-        Some(p) => w.text_selected(rows[p.from.0], "inspector", "", CellAt::Outside, &p.text, None),
-        None => w.text_selected(rows[0], "inspector", "", CellAt::Outside, text, None),
+        Some(p) => crate::marks::markers::text_selected(w, rows[p.from.0], "inspector", "", CellAt::Outside, &p.text, None),
+        None => crate::marks::markers::text_selected(w, rows[0], "inspector", "", CellAt::Outside, text, None),
     }
 }
 

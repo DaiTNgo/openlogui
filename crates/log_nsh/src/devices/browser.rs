@@ -10,9 +10,9 @@
 //! Nothing here sends a CDP command: the connection is `log_core`'s `cdp`
 //! module's, which only lists tabs and reads consoles.
 //!
-//! What the tab's Follow asks of a Live Log Space is a [`FollowRequest`]: the
-//! sources to read (`SourceSpec::BrowserTab`, `SourceSpec::UrlPattern`) and the
-//! Live Log Space they go into. [`follow`] hands it to `live::browser`, which
+//! What the tab's Follow asks of a Live Log Space is an [`Request::FollowBrowser`](super::Request): the
+//! tabs ticked, the URL Pattern and the Live Log Space they go into. `live::browser` picks the
+//! sources to read (`SourceSpec::BrowserTab`, `SourceSpec::UrlPattern`) and
 //! makes a `BrowserConsoleSource` of each ([`console_source`]: the Device's
 //! hub from [`ensure_hub`], and the [`TabClaims`] shared by every source of
 //! that hub). A Live Log Space opened again starts its sources on its own,
@@ -27,18 +27,16 @@
 //! and of Settings ([`browser_name`], [`test_text`], [`opened_text`],
 //! [`is_loopback_host`]) is pure functions, tested below.
 
-use nsh_icon_lucide::Lucide;
 use super::{Conn, View as DView};
 use log_core::device::browser_launch::{self, Opened};
 use log_core::device::browser_url::{UrlMatcher, host_path, pattern_text};
 use log_core::device::{Device, Kind};
 use crate::kit::*;
+use crate::kit::Shape;
 use nsh_base::theme;
-use crate::spaces::entry::SourceSpec;
 use crate::ws::*;
 use log_core::cdp::{self, BrowserHub, Endpoint, HubConfig, HubState, HubStatus, TabInfo, TabKind};
 use log_core::live::{BrowserConsoleSource, BrowserFollow, LatestUrl, LineSource, SourceHandle, TabClaims};
-use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::collections::HashMap;
@@ -47,8 +45,6 @@ use std::time::Duration;
 
 /// How long Test waits for the browser's tab list.
 const TEST_WAIT: Duration = Duration::from_secs(5);
-/// A row of a tab: its title over its URL.
-const ROW_PY: f32 = 6.0;
 /// The side padding of the list, the head and the foot.
 const LIST_PAD_X: f32 = 14.0;
 
@@ -164,6 +160,8 @@ pub struct BrowserRt {
     pub pattern: String,
     /// The Live Log Space chosen for Follow (None: a new one).
     pub into: Option<u64>,
+    /// Counts the Follows that did not work: the tab gives the URL Pattern back to its field.
+    pub refused: u64,
 }
 
 /// Connecting `d`: a hub starts, and what it says is mirrored into the Device's
@@ -251,7 +249,7 @@ fn apply(w: Ws, name: &str, now: HubState, reached: &mut bool) -> bool {
                 rt.browser.ticks.clear();
             });
             // Sources of a Live Log Space that read through the hub keep trying, and the registry keeps it.
-            if !crate::live::uses_browser(w, name) {
+            if !w.dev.live_use.with_untracked(|(_, browsers)| browsers.iter().any(|d| d == name)) {
                 drop_hub(name);
             }
             true
@@ -260,38 +258,6 @@ fn apply(w: Ws, name: &str, now: HubState, reached: &mut bool) -> bool {
 }
 
 // ----- the tab --------------------------------------------------------------------
-
-/// What a Follow in a Device Browser's tab asks of a Live Log Space.
-#[derive(Clone, PartialEq, Debug)]
-pub struct FollowRequest {
-    /// The Device Browser.
-    pub device: String,
-    /// What to read, in the order picked: each ticked tab, then the URL Pattern.
-    pub picks: Vec<Pick>,
-    /// The Live Log Space of this Device it goes into (None: a new one named after the Device).
-    pub into: Option<u64>,
-    /// What a new Live Log Space is called (None: the Device's name).
-    pub name: Option<String>,
-}
-
-/// One source of a [`FollowRequest`].
-#[derive(Clone, PartialEq, Debug)]
-pub struct Pick {
-    /// `SourceSpec::BrowserTab` (URL and latest URL are the tab's URL now) or
-    /// `SourceSpec::UrlPattern` (without scheme).
-    pub spec: SourceSpec,
-    /// The `targetId` of the tab ticked, to start on exactly it (None: a URL
-    /// Pattern; the source finds each tab by its URL).
-    pub target_id: Option<String>,
-}
-
-/// Follow: reads what `req` says in the Live Log Space `req.into`, or a new
-/// one: a Browser Console source for each pick, saved in the Log Space to read
-/// again when it opens again (`live::browser::follow`). The text of what was
-/// done, or why nothing was.
-pub fn follow(w: Ws, req: FollowRequest) -> Result<String, String> {
-    crate::live::browser::follow(w, req)
-}
 
 /// A tab (or a worker) of the list, as a row shows it.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -358,28 +324,6 @@ pub fn pattern_state(typed: &str) -> PatternState {
     }
 }
 
-/// What Follow reads: each tab ticked that is still in `tabs`, then the URL
-/// Pattern when one is typed. Err (what to tell the user): the pattern is
-/// not good, or nothing is picked.
-pub fn follow_picks(device: &str, tabs: &[TabInfo], ticks: &[String], pattern: &str) -> Result<Vec<Pick>, String> {
-    let pattern = pattern_state(pattern);
-    if let PatternState::Invalid(why) = &pattern {
-        return Err(format!("{why}. Fix it, or clear it, to follow"));
-    }
-    let mut picks: Vec<Pick> = tabs
-        .iter()
-        .filter(|t| ticks.contains(&t.target_id))
-        .map(|t| Pick { spec: SourceSpec::BrowserTab { device: device.to_string(), url: t.url.clone(), last_url: t.url.clone() }, target_id: Some(t.target_id.clone()) })
-        .collect();
-    if let PatternState::Valid(_, text) = pattern {
-        picks.push(Pick { spec: SourceSpec::UrlPattern { device: device.to_string(), pattern: text }, target_id: None });
-    }
-    if picks.is_empty() {
-        return Err("Tick a tab, or type a URL Pattern, to follow".to_string());
-    }
-    Ok(picks)
-}
-
 /// The line over Follow: what will be read, and whether it is a problem.
 pub fn foot_text(ticked: usize, pattern: &PatternState, matching: usize) -> (String, bool) {
     match (ticked, pattern) {
@@ -408,22 +352,20 @@ pub(super) fn tab(w: Ws, name: String) -> View {
 fn off(w: Ws, name: String) -> View {
     let error = w.dev.rt_with(&name, |rt| rt.error.clone());
     let (a, b) = (name.clone(), name.clone());
-    let mut c = super::tab::card().test_id("dev-browser-off").child(ui(format!("{name} · Browser")).font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground)).child(
-        text("Not connected. The tabs of the browser show once it is. Start Chrome or Edge with a remote debugging port, or press Open a browser in Settings.")
-            .font_family(sans())
-            .text_xs()
-            .text_color(theme().fg_2()),
-    );
+    let mut c = dialog_card(size::DIALOG_MD).test_id("dev-browser-off").child(dialog_title(format!("{name} · Browser"))).child(note(
+        "Not connected. The tabs of the browser show once it is. Start Chrome or Edge with a remote debugging port, or press Open a browser in Settings.",
+        NoteTone::Muted,
+    ));
     if !error.is_empty() {
-        c = c.child(text(format!("Last try: {error}")).font_family(sans()).text_xs().text_color(theme().destructive).test_id("dev-error"));
+        c = c.child(note(format!("Last try: {error}"), NoteTone::Error).test_id("dev-error"));
     }
     super::tab::centered(
         c.child(
             view()
                 .flex_row()
                 .gap_2()
-                .child(super::tab::button("Connect", "dev-connect", true, move || super::connect(w, &a)))
-                .child(super::tab::button("Settings", "dev-open-settings", false, move || w.dev.update(&b, |rt| rt.view = DView::Settings))),
+                .child(btn("Connect", "dev-connect").primary(true).on_press(move || super::connect(w, &a)))
+                .child(btn("Settings", "dev-open-settings").on_press(move || w.dev.update(&b, |rt| rt.view = DView::Settings))),
         ),
     )
 }
@@ -431,18 +373,18 @@ fn off(w: Ws, name: String) -> View {
 fn connecting(w: Ws, name: String) -> View {
     let n = name.clone();
     super::tab::centered(
-        super::tab::card()
+        dialog_card(size::DIALOG_MD)
             .test_id("dev-browser-connecting")
-            .child(ui(format!("Connecting to {name}…")).font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
+            .child(dialog_title(format!("Connecting to {name}…")))
             .child(super::tab::sign_in(w, name))
-            .child(view().flex_row().child(super::tab::button("Cancel", "dev-cancel", false, move || super::disconnect(w, &n)))),
+            .child(view().flex_row().child(btn("Cancel", "dev-cancel").on_press(move || super::disconnect(w, &n)))),
     )
 }
 
 /// The Live Log Spaces to read this Device's files into, by id and name: any
 /// of them (a Live Log Space follows files on several Devices).
 fn spaces_of(w: Ws, _device: &str) -> Vec<(u64, String)> {
-    crate::live::spaces(w)
+    super::live_spaces(w)
 }
 
 fn connected(w: Ws, name: String) -> View {
@@ -464,7 +406,7 @@ fn connected(w: Ws, name: String) -> View {
             .px(px(LIST_PAD_X))
             .py_2()
             .child(icon(super::dock::kind_icon(Kind::Browser), size::ICON_LG).text_color(theme().muted_foreground))
-            .child(ui(format!("{n} · {}", if b.version.is_empty() { "Browser".to_string() } else { browser_name(&b.version) })).font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground).test_id("dev-browser-name"))
+            .child(heading(format!("{n} · {}", if b.version.is_empty() { "Browser".to_string() } else { browser_name(&b.version) })).test_id("dev-browser-name"))
             .child(spacer())
             .child(mono(format!("{address} · {}, {}", plural(counts.0, "tab"), plural(counts.1, "worker"))).text_xs().text_color(theme().faint()).test_id("dev-browser-counts"))
     });
@@ -475,18 +417,7 @@ fn connected(w: Ws, name: String) -> View {
         if conn != Conn::Lost {
             return view();
         }
-        view()
-            .flex_none()
-            .mx(px(LIST_PAD_X))
-            .mb_1p5()
-            .px_3()
-            .py_2()
-            .rounded_md()
-            .bg(theme().warn_soft())
-            .border_1()
-            .border_color(theme().warn_edge())
-            .test_id("dev-browser-lost")
-            .child(ui(format!("Connection lost at {at} — retrying. The list shows what was open then.")).truncate().text_xs().text_color(theme().warn_text()))
+        message_bar(MessageIntent::Warning, format!("Connection lost at {at} — retrying. The list shows what was open then."), "dev-browser-lost", Vec::new()).mx(px(LIST_PAD_X)).mb_1p5()
     });
 
     // The tabs, then the workers.
@@ -500,15 +431,15 @@ fn connected(w: Ws, name: String) -> View {
         };
         let (pages, workers) = rows(&tabs, &b.ticks, matcher.as_ref());
         let mut v = view().pb_1p5().opacity(if conn == Conn::Lost { alpha::DIM } else { 1.0 }).test_id("dev-browser-tabs");
-        v = v.child(cap("TABS").px(px(LIST_PAD_X)).py_1p5());
+        v = v.child(cap("TABS").mx(px(LIST_PAD_X)).my_1p5());
         if pages.is_empty() {
-            v = v.child(text("No tab is open in the browser.").font_family(sans()).text_xs().text_color(theme().faint()).px(px(LIST_PAD_X)).py_1p5().test_id("dev-browser-no-tabs"));
+            v = v.child(empty_state("No tab is open in the browser.", NoteTone::Hint, "dev-browser-no-tabs", Vec::new()));
         }
         for r in &pages {
             v = v.child(tab_row(w, &n, r));
         }
         if !workers.is_empty() {
-            v = v.child(cap("SERVICE WORKERS AND SHARED WORKERS").px(px(LIST_PAD_X)).pt_3().pb_1p5());
+            v = v.child(cap("SERVICE WORKERS AND SHARED WORKERS").mx(px(LIST_PAD_X)).mt_3().mb_1p5());
             for r in &workers {
                 v = v.child(tab_row(w, &n, r));
             }
@@ -518,17 +449,18 @@ fn connected(w: Ws, name: String) -> View {
 
     // The foot: the URL Pattern, what will be read, the Log Space, Follow.
     let typed = signal(devs.rt_with(&name, |rt| rt.browser.pattern.clone()));
+    // A Follow that did not work: its pattern (still in the Device's state) comes back to the field.
+    let refused_before = std::cell::Cell::new(devs.rt_with(&name, |rt| rt.browser.refused));
     let n = name.clone();
-    let pattern_field = input()
+    effect(move || {
+        let now = devs.rt_with(&n, |rt| rt.browser.refused);
+        if refused_before.replace(now) != now {
+            untracked(|| typed.set(devs.rt_with(&n, |rt| rt.browser.pattern.clone())));
+        }
+    });
+    let n = name.clone();
+    let pattern_field = field()
         .flex_1()
-        .h(px(size::SMALL_BAR_H))
-        .px_2()
-        .rounded_md()
-        .border_1()
-        .border_color(theme().border)
-        .bg(theme().background)
-        .font_family(crate::kit::mono_family())
-        .text_xs()
         .placeholder("localhost:3000/*")
         .label("URL Pattern")
         .value(typed)
@@ -552,43 +484,27 @@ fn connected(w: Ws, name: String) -> View {
         };
         let ticked = tabs.iter().filter(|t| b.ticks.contains(&t.target_id)).count();
         let (said, bad) = foot_text(ticked, &pattern, matching);
-        view().min_w(px(0.0)).test_id("dev-browser-selection").child(ui(said).truncate().text_xs().text_color(if bad { theme().destructive } else { theme().hint() }))
+        view().min_w(px(0.0)).test_id("dev-browser-selection").child(note_line(said, if bad { NoteTone::Error } else { NoteTone::Hint }))
     });
     // Which Log Space: a new one named after the Device, or one of this Device's that is open.
     let n = name.clone();
     let spaces = dynamic(move || {
-        let (_, _, b) = model.get();
-        let mut chips = view().flex_row().flex_wrap().items_center().gap_1p5().child(ui("Into").text_xs().text_color(theme().muted_foreground));
-        let mut options: Vec<(Option<u64>, String, String)> = vec![(None, format!("New Log Space “{n}”"), "dev-into-new".to_string())];
-        for (id, sname) in spaces_of(w, &n) {
-            options.push((Some(id), sname, format!("dev-into-{id}")));
-        }
+        let open = spaces_of(w, &n);
+        let ids: Vec<u64> = open.iter().map(|(id, _)| *id).collect();
+        let mut pills = vec![segment(None, format!("New Log Space “{n}”"), "dev-into-new")];
+        pills.extend(open.into_iter().map(|(id, sname)| segment(Some(id), sname, format!("dev-into-{id}"))));
         // A Log Space that was closed meanwhile is not chosen any more.
-        let chosen = if options.iter().any(|(id, _, _)| *id == b.into) { b.into } else { None };
-        for (id, label, test) in options {
-            let on = chosen == id;
-            let n = n.clone();
-            chips = chips.child(
-                row_btn()
-                    .h(px(size::BTN_SM))
-                    .px_2()
-                    .rounded_md()
-                    .bg(soft_ground(on))
-                    .label(label.clone())
-                    .test_id(&test)
-                    .on_press(move || devs.update(&n, |rt| rt.browser.into = id))
-                    .child(ui(label).text_xs().text_color(if on { theme().primary } else { theme().fg_2() })),
-            );
-        }
-        chips
+        let chosen = move || model.get().2.into.filter(|id| ids.contains(id));
+        let n = n.clone();
+        let pick = segments("Into", pills).shape(Shape::Circular).value(chosen).on_change(move |id| devs.update(&n, |rt| rt.browser.into = id));
+        view().flex_row().items_center().gap_1p5().child(ui("Into").text_xs().text_color(theme().muted_foreground)).child(view().flex_1().min_w(px(0.0)).child(pick))
     });
     let n = name.clone();
-    let follow_btn = dynamic(move || {
+    let ready = move || {
         let (_, _, b) = model.get();
-        let ready = !matches!(pattern_state(&b.pattern), PatternState::Invalid(_)) && (!b.ticks.is_empty() || !b.pattern.trim().is_empty());
-        let n = n.clone();
-        view().opacity(if ready { 1.0 } else { alpha::DIM }).child(super::tab::button("Follow", "dev-browser-follow", true, move || press_follow(w, &n, typed)))
-    });
+        !matches!(pattern_state(&b.pattern), PatternState::Invalid(_)) && (!b.ticks.is_empty() || !b.pattern.trim().is_empty())
+    };
+    let follow_btn = btn("Follow", "dev-browser-follow").primary(true).disabled(move || !ready()).on_press(move || press_follow(w, &n, typed));
     let foot = view()
         .flex_none()
         .gap_1p5()
@@ -616,7 +532,7 @@ fn tab_row(w: Ws, name: &str, r: &Row) -> View {
     if r.matches {
         sub = sub.child(ui("matches").flex_none().text_xs().text_color(theme().primary));
     }
-    let flip = press_of(move || {
+    let flip = move || {
         devs.update(&n, |rt| {
             if let Some(i) = rt.browser.ticks.iter().position(|t| t == &id) {
                 rt.browser.ticks.remove(i);
@@ -624,34 +540,34 @@ fn tab_row(w: Ws, name: &str, r: &Row) -> View {
                 rt.browser.ticks.push(id.clone());
             }
         })
-    });
-    row_btn()
-        .gap_2()
-        .px(px(LIST_PAD_X))
-        .py(px(ROW_PY))
-        .bg(if r.ticked { theme().primary_wash() } else { theme().background })
-        .label(format!("Tick {} to read it", r.title))
-        .test_id(&format!("dev-tab-{}", r.target_id))
-        .on_press(run_of(&flip))
-        .child(checkbox_in_row(r.ticked, size::ICON, theme().primary, Lucide::Check, format!("Tick {} to read it", r.title), &flip))
-        .child(view().flex_1().min_w(px(0.0)).gap_0p5().child(ui(r.title.clone()).truncate().text_color(theme().foreground)).child(sub))
+    };
+    let content = view().flex_1().min_w(px(0.0)).gap_0p5().child(ui(r.title.clone()).truncate().text_color(theme().foreground)).child(sub);
+    checkbox(format!("Tick {} to read it", r.title), format!("dev-tab-{}", r.target_id))
+        .checked(r.ticked)
+        .label(content)
+        .row(RowSize::Large)
+        .grows()
+        .tinted()
+        .on_change(move |_| flip())
 }
 
 /// Follow, pressed (or Enter in the URL Pattern field): what is picked goes to
-/// [`follow`], and what was said or not done is told. A Follow that worked
+/// [`Request::FollowBrowser`](super::Request), and what was said or not done is told. A Follow that worked
 /// clears the ticks and the field.
 fn press_follow(w: Ws, name: &str, typed: Signal<String>) {
     let (tabs, ticks, pattern, into) = w.dev.rt_with(name, |rt| (rt.browser.state.as_ref().map(|s| s.tabs.clone()).unwrap_or_default(), rt.browser.ticks.clone(), rt.browser.pattern.clone(), rt.browser.into));
-    let picks = match follow_picks(name, &tabs, &ticks, &pattern) {
-        Ok(p) => p,
-        Err(e) => return w.say(e),
-    };
     // A Follow that worked opens its Log Space, and this tab, which owns the
     // field's signal, goes: the field is cleared before, and given back when
     // it did not work (then this tab is still here).
-    let held = typed.get();
     typed.set(String::new());
-    match follow(w, FollowRequest { device: name.to_string(), picks, into, name: None }) {
+    super::ask(w, super::Request::FollowBrowser { device: name.to_string(), tabs, ticks, pattern, into });
+}
+
+/// What a [`Request::FollowBrowser`](super::Request) came to (told by the Effect that did it): a
+/// Follow that worked clears the ticks and the pattern; one that did not says why and has the tab
+/// give the pattern back to its field.
+pub fn followed(w: Ws, name: &str, said: Result<String, String>) {
+    match said {
         Ok(said) => {
             w.dev.update(name, |rt| {
                 rt.browser.ticks.clear();
@@ -660,7 +576,7 @@ fn press_follow(w: Ws, name: &str, typed: Signal<String>) {
             w.say(said);
         }
         Err(e) => {
-            typed.set(held);
+            w.dev.update(name, |rt| rt.browser.refused += 1);
             w.say(e);
         }
     }
@@ -678,14 +594,6 @@ pub enum Note {
     Failed(String),
 }
 
-/// How a [`Note`] is drawn: hint, success or error.
-#[derive(Debug, PartialEq, Eq)]
-enum Tone {
-    Hint,
-    Ok,
-    Error,
-}
-
 impl Note {
     pub fn text(&self) -> &str {
         match self {
@@ -694,20 +602,12 @@ impl Note {
         }
     }
 
-    /// The color the note is drawn in (`destructive` is shadcn's, the others the app's).
-    pub fn color(&self) -> AdaptiveColor {
-        match self.tone() {
-            Tone::Hint => theme().hint(),
-            Tone::Ok => theme().ok_text(),
-            Tone::Error => theme().destructive,
-        }
-    }
-
-    fn tone(&self) -> Tone {
+    /// How it is drawn: hint, success or error.
+    pub(in crate::devices) fn tone(&self) -> NoteTone {
         match self {
-            Note::None | Note::Working(_) => Tone::Hint,
-            Note::Done(_) => Tone::Ok,
-            Note::Failed(_) => Tone::Error,
+            Note::None | Note::Working(_) => NoteTone::Hint,
+            Note::Done(_) => NoteTone::Ok,
+            Note::Failed(_) => NoteTone::Error,
         }
     }
 }
@@ -728,6 +628,11 @@ pub fn open_a_browser(w: Ws, device: &str, over: String, port: u16, note: Signal
             });
         })
     });
+}
+
+/// [`test`] run off the UI thread (for a caller that waits for the sentence).
+pub(crate) async fn test_off_ui(endpoint: Endpoint) -> Result<String, String> {
+    blocking(move || runtime().block_on(test(endpoint))).await.unwrap_or_else(|e| Err(e.to_string()))
 }
 
 /// Test: connects to the browser at `endpoint` off the UI thread, and says on
@@ -871,36 +776,6 @@ mod tests {
             PatternState::Invalid(why) => assert!(why.starts_with("The URL Pattern “localhost:[3000/*” is not valid"), "{why}"),
             other => panic!("{other:?}"),
         }
-    }
-
-    #[test]
-    fn follow_reads_the_ticked_tabs_then_the_pattern() {
-        let ticks = vec!["c".to_string(), "gone".to_string(), "a".to_string()];
-        let picks = follow_picks("chrome-dev", &some_tabs(), &ticks, "http://localhost:3000/*").unwrap();
-        assert_eq!(
-            picks,
-            vec![
-                Pick { spec: SourceSpec::BrowserTab { device: "chrome-dev".into(), url: "http://localhost:3000/cart".into(), last_url: "http://localhost:3000/cart".into() }, target_id: Some("a".into()) },
-                Pick { spec: SourceSpec::BrowserTab { device: "chrome-dev".into(), url: "http://localhost:3000/checkout".into(), last_url: "http://localhost:3000/checkout".into() }, target_id: Some("c".into()) },
-                Pick { spec: SourceSpec::UrlPattern { device: "chrome-dev".into(), pattern: "localhost:3000/*".into() }, target_id: None },
-            ]
-        );
-        // The source of a tab is named `<device> › <host/path>`.
-        assert_eq!(picks[0].spec.label(), "chrome-dev › localhost:3000/cart");
-        assert_eq!(picks[2].spec.label(), "chrome-dev › localhost:3000/*");
-    }
-
-    #[test]
-    fn follow_needs_something_picked_and_a_good_pattern() {
-        let e = follow_picks("chrome-dev", &some_tabs(), &[], "").unwrap_err();
-        assert!(e.contains("Tick a tab"), "{e}");
-        // A tick of a tab that is no longer there is nothing.
-        assert!(follow_picks("chrome-dev", &some_tabs(), &["gone".to_string()], "").is_err());
-        let e = follow_picks("chrome-dev", &some_tabs(), &["a".to_string()], "localhost:[3000/*").unwrap_err();
-        assert!(e.contains("is not valid") && e.contains("Fix it"), "{e}");
-        // A tick alone, a pattern alone.
-        assert_eq!(follow_picks("d", &some_tabs(), &["a".to_string()], "").unwrap().len(), 1);
-        assert_eq!(follow_picks("d", &[], &[], "localhost:3000/*").unwrap().len(), 1);
     }
 
     #[test]

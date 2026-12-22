@@ -1,6 +1,40 @@
 //! Held: one file followed on a Device (`LiveFile`) and what it keeps.
 
-use super::*;
+use crate::spaces::timeline::Space;
+use log_core::device::Follow;
+use log_core::index::BytesSource;
+use log_core::index::file::Extended;
+use log_core::index::file::IndexedFile;
+use log_core::index::indexing::IndexOptions;
+use log_core::index::source::ByteSource as Bytes;
+use log_core::live::BreakKind;
+use log_core::live::SourceCommand;
+use log_core::live::SourceEvent;
+use log_core::live::SourceHandle;
+use log_core::live::SourceStatus;
+use log_core::live::source::EarlierFile;
+use log_core::remote::cache::Checkpoint;
+use log_core::remote::cache::RemoteCache;
+use log_core::scope::LineKeeper;
+use log_core::scope::ScopeTest;
+use log_core::scope::SourceKind;
+use log_core::space_view::ParsedFile;
+use std::collections::BTreeMap;
+use std::collections::VecDeque;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Instant;
+use super::limits::BROWSER_KEY;
+use super::limits::LOGCAT_KEY;
+use super::limits::Limits;
+use super::limits::Lost;
+use super::limits::TERMINAL_KEY;
+use super::limits::Top;
+use super::limits::backoff;
+use super::limits::key_of_path;
+use super::limits::now;
+use super::text::Change;
+use super::text::Text;
 
 /// One file (or Remote Command) followed on a Device.
 pub struct LiveFile {
@@ -396,7 +430,7 @@ impl LiveFile {
     pub fn status_label(&self) -> String {
         match (&self.status, &self.what) {
             (SourceStatus::WaitingForFile, what) if what.is_browser() => "Waiting for a tab".to_string(),
-            (SourceStatus::WaitingForFile, Follow::File(path)) if self.device == crate::kit::os_words::LOCAL_DEVICE => crate::spaces::waiting::waiting_text(&crate::files::paths::tilde(std::path::Path::new(path))),
+            (SourceStatus::WaitingForFile, Follow::File(path)) if self.device == crate::kit::os_words::LOCAL_DEVICE => log_core::space_text::waiting_text(&crate::files::paths::tilde(std::path::Path::new(path))),
             (SourceStatus::Utf16, _) => log_core::index::encoding::utf16_message(),
             (s, _) => s.label(),
         }

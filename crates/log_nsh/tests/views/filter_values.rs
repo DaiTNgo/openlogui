@@ -4,6 +4,7 @@
 //! is listed dimmed and cannot be added. Its own test
 //! binary (the open path is one per process).
 
+use nsh_core::Checked;
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};
@@ -120,6 +121,26 @@ fn values_have_no_count_keep_their_order_and_a_big_column_cannot_be_added() {
     app.press("id:fcustom-module-a").unwrap();
     app.press("id:fcustom-module-a").unwrap();
     wait_until(&mut app, "custom value removed", |a| !shows(a, "fcustom-module-a"));
+
+    // From the keyboard each value is one stop (ui-behaviors/03): one Tab from the field is api, two are db.
+    let ticked = |a: &Headless| ["api", "db", "auth"].map(|l| a.screen().accessibility_state(&format!("label:{l}")).unwrap().checked == Some(Checked::True));
+    app.clear("id:ffind-module").unwrap();
+    // Typing takes the focus there; a blank finds everything.
+    app.type_text("id:ffind-module", " ").unwrap();
+    // A tick keeps the focus (ui-behaviors/06): the next Tab goes on from it.
+    for (key, want) in [("tab", [false, false, false]), ("space", [true, false, false]), ("tab", [true, false, false]), ("space", [true, true, false])] {
+        app.press_key(key).unwrap();
+        settle(&mut app, 300);
+        assert_eq!(ticked(&app), want, "after {key}");
+    }
+    app.clear("id:ffind-module").unwrap();
+    settle(&mut app, 200);
+    // Show, then Hide, then off again.
+    for id in ["api", "api", "db", "db"] {
+        app.press(&format!("id:fval-module-{id}")).unwrap();
+        settle(&mut app, 100);
+    }
+    assert_eq!(ticked(&app), [false; 3]);
 
     // LEVEL = ERROR (only auth lines): MODULE still lists the same values in the same order.
     app.press("id:fcol-level").unwrap();

@@ -15,22 +15,19 @@
 //! While it is closed, the field's keys keep their meaning.
 
 use nsh_icon_lucide::Lucide;
-use crate::kit::colors;
 use nsh_base::theme;
 use log_core::files::config_file::{esc, unesc};
 use crate::kit::*;
 use crate::search::Compiled;
 use crate::ws::*;
+use crate::command::ctx::Ctx;
+use serde_json::{Value, json};
 use nsh_core::element::ElementRef;
 use nsh_core::keymap::When;
 use nsh_core::overlay::{Align, Placement};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::path::PathBuf;
-
-/// A Search History entry: 2 pt taller than a list row (`size::ROW_H`), so the
-/// 20 pt × and the 12.5 pt mono text sit with 4 pt to spare above and below.
-const ITEM_H: f32 = 28.0;
 
 /// The most entries a history keeps.
 pub const MAX: usize = 20;
@@ -203,17 +200,79 @@ pub fn install(w: Ws) {
         }
         log_core::files::config_file::write_to(&file(), &text);
     });
-    use crate::palette::Command;
+    use crate::command::Command;
     use log_core::keymap::Command as K;
     // A menu over the window's fields: only on the View shown.
     w.palette.add(Command { keymap: Some(K::ShowSearchHistory), log_only: true, ..Command::window("search.show_history", "Search", "Show History", |w| show(w, Which::Search)) });
     w.palette.add(Command { keymap: Some(K::ShowFindHistory), log_only: true, ..Command::window("focus_find.show_history", "Focus Find", "Show History", show_find) });
 }
 
+/// What Use and Remove take.
+const INDEX_ARGS: &[crate::command::args::Arg] = &[crate::command::args::Arg::required("index", crate::command::args::ArgKind::Int, "The entry, from 0 (the newest), as the history Command lists them.")];
+
+/// An agent's reach of both histories: list, use, remove one, clear (no key, no palette row).
+pub fn commands() -> Vec<crate::palette::Command> {
+    use crate::palette::Command;
+    let mut out = Vec::new();
+    for (which, ns, group) in [(Which::Search, "search", "Search"), (Which::Find, "focus_find", "Focus Find")] {
+        let id = |tail: &str| format!("{ns}.{tail}");
+        let mk = |tail: &str, title: &'static str, args: &'static [crate::command::args::Arg], run: fn(&Ctx, Which) -> Result<Value, String>| Command {
+            palette: false,
+            log_only: true,
+            args,
+            scope: crate::command::Scope::Window,
+            ..Command::view(id(tail), group, title, move |cx: &Ctx| run(cx, which))
+        };
+        out.push(mk("history", "History", &[], list_cmd));
+        out.push(mk("use_history", "Use History Entry", INDEX_ARGS, use_cmd));
+        out.push(mk("remove_history", "Remove History Entry", INDEX_ARGS, remove_cmd));
+        out.push(mk("clear_history", "Clear History", &[], clear_cmd));
+    }
+    out
+}
+
+/// The entries of `which`, newest first.
+fn entries(w: Ws, which: Which) -> Value {
+    w.hist.of(which).with_untracked(|h| Value::Array(h.items.iter().enumerate().map(|(i, e)| json!({ "index": i, "text": e.text, "regex": e.regex })).collect()))
+}
+
+fn index_of(cx: &Ctx, w: Ws, which: Which) -> Result<usize, String> {
+    let n = cx.arg("index").and_then(Value::as_i64).ok_or("missing `index`")?;
+    let len = w.hist.of(which).with_untracked(|h| h.items.len());
+    match usize::try_from(n) {
+        Ok(i) if i < len => Ok(i),
+        _ if len == 0 => Err("the history is empty".into()),
+        _ => Err(format!("no entry {n}: the history has entries 0 to {}", len - 1)),
+    }
+}
+
+fn list_cmd(cx: &Ctx, which: Which) -> Result<Value, String> {
+    Ok(json!({ "history": entries(cx.window()?, which) }))
+}
+
+fn use_cmd(cx: &Ctx, which: Which) -> Result<Value, String> {
+    let w = cx.window()?;
+    use_entry(w, which, index_of(cx, w, which)?);
+    Ok(json!({ "used": w.hist.of(which).with_untracked(|h| h.items.first().map(|e| json!({ "text": e.text, "regex": e.regex }))), "history": entries(w, which) }))
+}
+
+fn remove_cmd(cx: &Ctx, which: Which) -> Result<Value, String> {
+    let w = cx.window()?;
+    let i = index_of(cx, w, which)?;
+    w.hist.of(which).update(|h| h.remove(i));
+    Ok(json!({ "history": entries(w, which) }))
+}
+
+fn clear_cmd(cx: &Ctx, which: Which) -> Result<Value, String> {
+    let w = cx.window()?;
+    w.hist.of(which).update(|h| h.clear());
+    Ok(json!({ "history": [] }))
+}
+
 /// "Focus Find: Show History": the Bottom View shows the Focus Tab first.
 fn show_find(w: Ws) {
-    if !crate::bottom::in_sight(w, crate::marks::FpTab::Focus) {
-        crate::bottom::open_on(w, crate::marks::FpTab::Focus);
+    if !crate::bottom::in_sight(w, crate::bottom::FpTab::Focus) {
+        crate::bottom::open_on(w, crate::bottom::FpTab::Focus);
         set_timeout(std::time::Duration::from_millis(50), move || show(w, Which::Find));
     } else {
         show(w, Which::Find);
@@ -223,8 +282,8 @@ fn show_find(w: Ws) {
 /// The field's text and Regex now.
 fn field_now(w: Ws, which: Which) -> (String, bool) {
     match which {
-        Which::Search => (w.query.get_untracked(), w.regex.get_untracked()),
-        Which::Find => (w.fp.find.get_untracked(), w.fp.find_regex.get_untracked()),
+        Which::Search => (w.search.query().get_untracked(), w.search.regex().get_untracked()),
+        Which::Find => (w.fp.find().get_untracked(), w.fp.find_regex().get_untracked()),
     }
 }
 
@@ -286,13 +345,10 @@ pub fn use_entry(w: Ws, which: Which, i: usize) {
     let Some(e) = h.with_untracked(|h| h.items.get(i).cloned()) else { return };
     match which {
         Which::Search => {
-            w.regex.set(e.regex);
-            w.query.set(e.text.clone());
+            w.search.set_text(e.text.clone(), e.regex);
         }
         Which::Find => {
-            w.fp.find_regex.set(e.regex);
-            w.fp.find.set(e.text.clone());
-            w.fp.find_at.set(None);
+            w.fp.recall_find(e.text.clone(), e.regex);
         }
     }
     h.update(|h| {
@@ -300,8 +356,8 @@ pub fn use_entry(w: Ws, which: Which, i: usize) {
     });
     close(w);
     let f = match which {
-        Which::Search => w.search.field,
-        Which::Find => w.fp.find_field,
+        Which::Search => w.search.field(),
+        Which::Find => w.fp.find_field(),
     };
     f.focus();
 }
@@ -311,17 +367,15 @@ pub fn button(w: Ws, which: Which) -> View {
     let h = w.hist.of(which);
     let empty = move || h.with(|h| h.items.is_empty());
     let open = move || w.hist.open.get() == Some(which);
-    box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
-        .flex_none()
-        .bg(move || if open() { theme().primary_soft() } else { rgba(0).into() })
-        .opacity(move || if empty() && !open() { 0.45_f32 } else { 1.0 })
+    ibtn(Lucide::RotateCcwClock, "History", format!("{}-button", which.id()))
         // Pressed, it leaves the keyboard in the field: no blur, so what is
         // being typed is not written (the field was not left).
-        .focusable(false)
-        .label("History")
-        .test_id(&format!("{}-button", which.id()))
+        .no_focus()
+        .no_tip()
+        .icon_size(size::ICON)
+        .checked(open)
         .on_press(move || toggle(w, which))
-        .child(icon(Lucide::RotateCcwClock, 13.0).text_color(move || if open() { theme().primary } else { theme().muted_foreground }))
+        .opacity(move || if empty() && !open() { alpha::DIM } else { 1.0 }) // style-ok: only this button is faint while it still opens
 }
 
 /// The list of `which`, below `anchor` (the field), while it is open.
@@ -354,24 +408,16 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
             let mut col = view();
             if items.is_empty() {
                 return col.child(
-                    view().h(px(size::FIELD_H)).px_2p5().justify_center().child(ui("No history yet").text_xs().text_color(theme().faint()).test_id(&format!("{id}-empty"))),
+                    view().h(px(size::ROW_H)).px_2p5().justify_center().child(note_line("No history yet", NoteTone::Hint).test_id(&format!("{id}-empty"))),
                 );
             }
             for (i, e) in items.into_iter().enumerate() {
                 let picked = move || at.get() == i;
-                let mut row = view()
-                    .h(px(ITEM_H))
-                    .flex_row()
-                    .items_center()
-                    .gap_1p5()
-                    .pl_2p5()
-                    .pr_1()
-                    .cursor_pointer()
-                    .bg(move || if picked() { theme().primary_row() } else { theme().background })
-                    .hover(move |s| s.bg(move || if picked() { colors::hovered(theme().primary_row()) } else { colors::soft_hover_overlay(theme().background) }))
+                let mut row = list_row(format!("{id}-item-{}", i + 1))
+                    .selected(picked)
+                    .face()
                     .focusable(false)
                     .label(e.text.clone())
-                    .test_id(&format!("{id}-item-{}", i + 1))
                     .on_mouse_enter(move |_: &MouseEvent| hover.set(Some(i)))
                     .on_mouse_leave(move |_: &MouseEvent| {
                         if hover.get_untracked() == Some(i) {
@@ -387,17 +433,10 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                     if hover.get() != Some(i) {
                         return view().w(px(size::BTN_XS)).h(px(size::BTN_XS));
                     }
-                    view()
-                        .w(px(size::BTN_XS))
-                        .h(px(size::BTN_XS))
-                        .rounded_md()
-                        .items_center()
-                        .justify_center()
-                        .cursor_pointer()
-                        .hover_in_hover_bg()
-                        .focusable(false)
-                        .label("Remove from history")
-                        .test_id(&format!("{id}-remove-{}", i + 1))
+                    remove_btn("Remove from history", format!("{id}-remove-{}", i + 1))
+                        .icon_color(theme().muted_foreground)
+                        .in_row()
+                        .no_focus()
                         .on_press(move || {
                             h.update(|h| h.remove(i));
                             hover.set(None);
@@ -406,27 +445,20 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                                 at.set(n.saturating_sub(1));
                             }
                         })
-                        .child(icon(Lucide::X, 10.0).text_color(theme().muted_foreground))
                 }));
                 col = col.child(row);
             }
             col.child(view().h(px(1.0)).my_1().bg(theme().line_soft())).child(
-                view()
-                    .h(px(size::ROW_H))
-                    .px_2p5()
-                    .justify_center()
-                    .cursor_pointer()
-                    .hover_soft()
-                    .focusable(false)
-                    .test_id(&format!("{id}-clear"))
+                list_row(format!("{id}-clear"))
                     .on_press(move || {
                         h.update(History::clear);
                         at.set(0);
                     })
+                    .focusable(false)
                     .child(ui("Clear history").text_xs().text_color(theme().muted_foreground)),
             )
         });
-        crate::kit::overlay::popover_at(&anchor, Placement::Bottom, Align::Start, 4.0, move || close(w), view().w(px(width)).py_1().rounded_lg().border_1().border_color(theme().border).bg(theme().background).test_id(id).child(rows))
+        crate::kit::overlay::popover_at(&anchor, Placement::Bottom, Align::Start, 4.0, move || close(w), popover_card(width).test_id(id).child(rows))
     }))
 }
 

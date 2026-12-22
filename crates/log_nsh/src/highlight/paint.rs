@@ -1,6 +1,6 @@
 //! The paint of a Log Space's rows: what each Highlight Rule gives a row.
 //! Types and helpers only; the pass that runs them (with the Filter's, one
-//! `FilterHl`, off the UI thread) stays in `filter/compute.rs` (R12: one pass for speed).
+//! `Filter`, off the UI thread) stays in `filter/compute.rs` (R12: one pass for speed).
 
 use log_core::filter_index::ViewIndexRead;
 use log_core::highlight::{HighlightRule, paint_rows_cancellable};
@@ -10,7 +10,7 @@ use log_core::search_expr::{Matcher, parse};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-pub use log_core::hl_rule::{ColInfo, RULE_COLOR_NAMES, RULE_HUES, Rule, RuleKind, parse_rule, rule_colors_for};
+pub use log_core::hl_rule::{ColInfo, RULE_COLOR_NAMES, Rule, RuleKind, parse_rule, rule_colors_for};
 
 /// The six swatches of a new Highlight Rule in the Theme in use.
 pub fn rule_colors() -> [u32; 6] {

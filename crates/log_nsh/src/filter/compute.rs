@@ -3,22 +3,20 @@
 //! worked out off the UI thread on `log_core::filter` and `log_core::highlight`.
 //!
 //! The Filter never hides a row of the Parsed View: the rows that pass are kept
-//! in [`FilterHl::passing`] for the Focus Pane. A Highlight Rule paints the
+//! in [`crate::filter::Filter::passing`] for the Focus Pane. A Highlight Rule paints the
 //! background of every row it matches.
 
-use log_core::hl_template::{FormatKey, SpaceHighlights};
-use log_core::hl_template_store::{self as templates, HighlightTemplateStore};
-use crate::ws::{TabView, Undo, Ws};
+use crate::ws::{ViewId, Ws};
 
 use log_core::filter::{FilterPass, FilterState, parse_time_bound};
-use log_core::highlight::MESSAGE_COLUMN;
-use log_core::palette::{HighlightColor, Tone};
 use nsh_core::prelude::*;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-pub use crate::highlight::paint::{ColInfo, Paints, RULE_COLOR_NAMES, RULE_HUES, ROW_ALPHA, ROW_ALPHA_DARK, Rule, RuleKind, parse_rule, row_ground, row_ground_on, rule_colors, rule_colors_for};
-pub(crate) use crate::highlight::paint::{paint, tone};
+pub use crate::highlight::paint::{ColInfo, Paints, RULE_COLOR_NAMES, Rule, RuleKind, parse_rule, row_ground, rule_colors};
+pub(crate) use crate::highlight::paint::paint;
+#[cfg(test)]
+pub(crate) use crate::highlight::paint::{row_ground_on, rule_colors_for};
 
 /// The rows that pass the Filter in one Log Space, for the Focus Pane.
 #[derive(Clone, Debug)]
@@ -39,6 +37,11 @@ impl Passing {
     /// once that run is done.
     pub fn seq(&self) -> u64 {
         self.seq
+    }
+
+    /// The rows that pass in `space`, worked out by run `seq`.
+    pub fn new(space: u64, seq: u64, rows: FilterPass) -> Self {
+        Passing { space, seq, rows }
     }
 }
 
@@ -93,12 +96,12 @@ pub(crate) fn run_commits(cancel: &AtomicBool, current: u64, seq: u64) -> bool {
 }
 
 /// The passing rows of run `seq` replace the ones shown: not stopped, and the last started.
-fn pass_commits(cancel: &AtomicBool, pass_seq: u64, seq: u64) -> bool {
+pub(crate) fn pass_commits(cancel: &AtomicBool, pass_seq: u64, seq: u64) -> bool {
     run_commits(cancel, pass_seq, seq)
 }
 
 /// The paints of run `seq` replace `now`: not stopped, and newer than those shown.
-fn paint_commits(cancel: &AtomicBool, now: Option<&Paints>, seq: u64) -> bool {
+pub(crate) fn paint_commits(cancel: &AtomicBool, now: Option<&Paints>, seq: u64) -> bool {
     !cancel.load(Ordering::Relaxed) && now.is_none_or(|p| p.seq < seq)
 }
 
@@ -108,417 +111,27 @@ impl Default for Latest {
     }
 }
 
-/// Every signal of the Filter and Highlights panels; one field of [`Ws`].
+
+/// What the Filter's Clear all, Time Range × and Undo read and write of one View (made from a
+/// `TabView` by `view::tab_view`: the Filter folder sits below the View).
 #[derive(Clone, Copy)]
-pub struct FilterHl {
-    /// The Filter's conditions on columns (the Time Range is typed in
-    /// `Ws::time_from` / `Ws::time_to`).
+pub struct ViewFilter {
+    pub id: ViewId,
     pub filter: Signal<FilterState>,
-    /// The columns with a row in the Filter panel, the ones expanded, and
-    /// what is typed in each one's Find or add value field.
-    pub shown: Signal<Vec<String>>,
-    pub open: Signal<Vec<String>>,
-    pub find: Signal<Vec<(String, String)>>,
-    /// The "+ Filter by column" menu shows.
-    pub adding: Signal<bool>,
-    /// The Filter columns of the shown Log Space.
-    pub columns: Signal<Vec<ColInfo>>,
-    /// The rows that pass the Filter (None until worked out): what the Focus Pane lists.
-    pub passing: Signal<Option<Passing>>,
-    pub rules: Signal<Vec<Rule>>,
-    pub paints: Signal<Option<Paints>>,
-    /// New rule: its form shows, what is typed, the color picked, why it cannot be added.
-    pub new_open: Signal<bool>,
-    pub new_text: Signal<String>,
-    pub new_color: Signal<u32>,
-    pub new_err: Signal<String>,
-    /// The rule whose condition is being edited in place, what its field
-    /// holds, and why Enter could not take it.
-    pub editing: Signal<Option<u64>>,
-    pub edit_text: Signal<String>,
-    pub edit_err: Signal<String>,
-    /// The rule whose swatches show under it, to pick another color.
-    pub recolor: Signal<Option<u64>>,
-    /// Drop destination currently hovered during a rule drag: `(target_id, below)`.
-    pub drop_over: Signal<Option<(u64, bool)>>,
-    /// The rule row under the pointer: it shows its grip.
-    pub hover: Signal<Option<u64>>,
-    /// "Manage templates of ‹format›…": the format whose Highlight Templates
-    /// Settings ▸ Log Formats is asked to show (Settings reads it, then sets it None).
-    pub manage: Signal<Option<FormatKey>>,
-    /// The name box of "Save as new template…": it shows, what is typed, and why it was not taken.
-    pub save_open: Signal<bool>,
-    pub save_name: Signal<String>,
-    pub save_err: Signal<String>,
-    /// "See differences" shows its panel.
-    pub diff_open: Signal<bool>,
-    /// What the last paste skipped ("1 line skipped"), empty when nothing.
-    pub paste_note: Signal<String>,
-    /// The work of the passing rows counted last (`next_work`), so an older
-    /// result never replaces a newer one. The window's View's (`Ws::user_view`).
-    pub(crate) pass_seq: Signal<u64>,
-    /// The runs under way of the passing rows and of the paints.
-    pub(crate) pass_run: Latest,
-    pub(crate) paint_run: Latest,
+    pub time_from: Signal<String>,
+    pub time_to: Signal<String>,
 }
 
-impl FilterHl {
-    pub fn new() -> Self {
-        FilterHl {
-            filter: signal(FilterState::default()),
-            shown: signal(Vec::new()),
-            open: signal(Vec::new()),
-            find: signal(Vec::new()),
-            adding: signal(false),
-            columns: signal(Vec::new()),
-            passing: signal(None),
-            rules: signal(Vec::new()),
-            paints: signal(None),
-            new_open: signal(false),
-            new_text: signal(String::new()),
-            new_color: signal(rule_colors()[0]),
-            new_err: signal(String::new()),
-            editing: signal(None),
-            edit_text: signal(String::new()),
-            edit_err: signal(String::new()),
-            recolor: signal(None),
-            drop_over: signal(None),
-            hover: signal(None),
-            manage: signal(None),
-            save_open: signal(false),
-            save_name: signal(String::new()),
-            save_err: signal(String::new()),
-            diff_open: signal(false),
-            paste_note: signal(String::new()),
-            pass_seq: signal(0),
-            pass_run: Latest::new(),
-            paint_run: Latest::new(),
-        }
-    }
-
-    /// Keeps New rule's color among the Theme's swatches, and works the
-    /// window's View's Filter columns, passing rows and paints out
-    /// ([`start_view`]). Called once, by the root component.
-    pub fn start(self, w: Ws) {
-        let fh = self;
-        effect(move || {
-            // A Theme (`set_tokens`) or a light/dark flip runs it again.
-            crate::kit::tokens::track();
-            let now = rule_colors();
-            let cur = fh.new_color.get_untracked();
-            if !now.contains(&cur) {
-                let other = rule_colors_for(match tone() {
-                    Tone::Light => Tone::Dark,
-                    Tone::Dark => Tone::Light,
-                });
-                let at = other.iter().position(|&c| c == cur).unwrap_or(0);
-                fh.new_color.set(now[at]);
-            }
-        });
-        // The window's list of rules is the one in force for the tab shown
-        // (its Log Space's, or an Agent Tab's own): worked out again when the
-        // tab, the Log Spaces, the Highlight Templates or the Theme change.
-        effect(move || {
-            crate::kit::tokens::track();
-            let _ = w.groups.templates().get();
-            let _ = w.shown.get();
-            let _ = w.view_key_tracked();
-            w.spaces.with(|_| ());
-            untracked(|| crate::mcp::agent_groups::sync_window_rules(w));
-        });
-        listen_to_templates(w);
-        start_view(w.user_view(), w);
-    }
-
-    /// Adds the rule typed in New rule; says why when it cannot.
-    pub fn add_rule(self, w: Ws) {
-        let cols = self.columns.get_untracked();
-        match self.push_rule(w, &self.new_text.get_untracked(), None, &cols) {
-            Ok(_) => {
-                self.new_text.set(String::new());
-                self.new_err.set(String::new());
-                self.new_open.set(false);
-            }
-            Err(e) => self.new_err.set(e),
-        }
-    }
-
-    /// Adds the rule `typed` (as New rule reads it, against the Filter
-    /// columns `cols` of the View it is made in) at the end of the list of
-    /// the tab shown, in `color` (None: New rule's color, and the next rule
-    /// gets the next one), with an Undo. Its id (unique app-wide), or why it
-    /// cannot be read.
-    pub fn push_rule(self, w: Ws, typed: &str, color: Option<u32>, cols: &[ColInfo]) -> Result<u64, String> {
-        if w.highlights_of(w.shown.get_untracked()).is_none() {
-            return Err("No Log Space shows, so there is no list to add the rule to".to_string());
-        }
-        let chosen = color.unwrap_or_else(|| self.new_color.get_untracked());
-        // Outside the library's lock (`change_hl` holds it): the counter is the library's.
-        // Read first, so a condition that does not read uses up no id.
-        parse_rule(1, typed, chosen, cols)?;
-        let id = templates::next_rule_id();
-        let r = parse_rule(id, typed, chosen, cols)?;
-        self.change_rules(w, "Added the Highlight Rule", |v| v.push(r));
-        if color.is_none() {
-            // The next rule gets the next color.
-            let colors = rule_colors();
-            let at = colors.iter().position(|c| *c == chosen).unwrap_or(0);
-            self.new_color.set(colors[(at + 1) % colors.len()]);
-        }
-        Ok(id)
-    }
-
-    /// Pins rule `id` to the overview ruler in the tab shown, or lets it go. The
-    /// pin is the Log Space's, like the switch: the list never leaves its Template
-    /// for it and it has no Undo. A fourth pin is refused with a note.
-    pub fn pin_rule(self, w: Ws, id: u64) {
-        let view = w.shown.get_untracked();
-        let Some(mut h) = w.highlights_of(view) else { return };
-        let pin = !h.is_pinned(id);
-        match h.set_pinned(id, pin) {
-            Ok(false) => {}
-            Ok(true) => {
-                let _ = w.set_highlights_of(view, h);
-            }
-            Err(full) => w.say(full.message()),
-        }
-    }
-
-    /// Switches rule `id` on or off in the tab shown. The switch is the Log
-    /// Space's: the list never leaves its Template for it, and it has no Undo.
-    pub fn flip_rule(self, w: Ws, id: u64) {
-        let view = w.shown.get_untracked();
-        let Some(mut h) = w.highlights_of(view) else { return };
-        h.flip(id);
-        let _ = w.set_highlights_of(view, h);
-    }
-
-    /// Changes the rules of the tab shown with `f` (as the panel sees them),
-    /// through [`SpaceHighlights::edit`]: a list that follows a Template is
-    /// copied first and leaves it (●). One Undo step of that tab.
-    pub fn change_rules(self, w: Ws, toast: &str, f: impl FnOnce(&mut Vec<Rule>)) {
-        self.change_hl(w, toast, |s, h| h.edit(s, tone(), f));
-    }
-
-    /// Changes the Highlight state of the tab shown with `f` (which says
-    /// whether it changed anything), with an Undo step that puts it back as
-    /// it was. Whether it changed.
-    pub fn change_hl(self, w: Ws, toast: &str, f: impl FnOnce(&HighlightTemplateStore, &mut SpaceHighlights) -> bool) -> bool {
-        let view = w.shown.get_untracked();
-        let Some(before) = w.highlights_of(view) else { return false };
-        let mut h = before.clone();
-        if !templates::with(|s| f(s, &mut h)) || h == before {
-            return false;
-        }
-        let space = w.user_space().unwrap_or(0);
-        if w.set_highlights_of(view, h).is_err() {
-            return false;
-        }
-        self.paste_note.set(String::new());
-        w.did(toast.to_string(), crate::mcp::Undo::ViewHighlights { view, space, before: Box::new(before) });
-        true
-    }
-
-    /// Removes a rule (the ×), with an Undo.
-    pub fn remove_rule(self, w: Ws, id: u64) {
-        if self.editing.get_untracked() == Some(id) {
-            self.editing.set(None);
-        }
-        if self.recolor.get_untracked() == Some(id) {
-            self.recolor.set(None);
-        }
-        self.change_rules(w, "Removed the Highlight Rule", |v| v.retain(|r| r.id != id));
-    }
-
-    /// Puts rule `id` at place `to` of the list (the rule on top wins), with an Undo.
-    pub fn move_rule(self, w: Ws, id: u64, to: usize) {
-        self.change_rules(w, "Moved the Highlight Rule", |v| {
-            if let Some(from) = v.iter().position(|r| r.id == id) {
-                let r = v.remove(from);
-                v.insert(to.min(v.len()), r);
-            }
-        });
-    }
-
-    /// Paints rule `id` with `color` from now on, with an Undo.
-    pub fn set_rule_color(self, w: Ws, id: u64, color: u32) {
-        self.recolor.set(None);
-        self.change_rules(w, "Changed the Highlight Rule's color", |v| {
-            if let Some(r) = v.iter_mut().find(|r| r.id == id) {
-                r.color = color;
-                if let RuleKind::Column(h) = &mut r.kind {
-                    h.color = HighlightColor::Custom(log_core::palette::format_hex(color));
-                }
-            }
-        });
-    }
-
-    /// A double click on a rule's condition: its field, holding it.
-    pub fn start_edit(self, id: u64) {
-        let Some(text) = self.rules.with_untracked(|v| v.iter().find(|r| r.id == id).map(|r| r.text.clone())) else { return };
-        self.recolor.set(None);
-        self.edit_text.set(text);
-        self.edit_err.set(String::new());
-        self.editing.set(Some(id));
-    }
-
-    /// Esc, or a press elsewhere: the rule stays as it was.
-    pub fn cancel_edit(self) {
-        self.editing.set(None);
-        self.edit_err.set(String::new());
-    }
-
-    /// Enter in the field: the condition typed replaces the rule's, which
-    /// keeps its place, color and switch (with an Undo). One that cannot be
-    /// read leaves the field open and says why; an empty one removes nothing.
-    pub fn commit_edit(self, w: Ws) {
-        let Some(id) = self.editing.get_untracked() else { return };
-        if !self.rules.with_untracked(|v| v.iter().any(|r| r.id == id)) {
-            return self.cancel_edit();
-        }
-        let cols = self.columns.get_untracked();
-        match self.edit_rule(w, id, &self.edit_text.get_untracked(), &cols) {
-            Ok(()) => self.cancel_edit(),
-            Err(e) => self.edit_err.set(e),
-        }
-    }
-
-    /// Rule `id` takes the condition `typed` (read against the Filter
-    /// columns `cols`), keeping its place, color and switch, with an Undo.
-    /// Why not, when it cannot be read or there is no such rule.
-    pub fn edit_rule(self, w: Ws, id: u64, typed: &str, cols: &[ColInfo]) -> Result<(), String> {
-        let old = self.rules.with_untracked(|v| v.iter().find(|r| r.id == id).cloned()).ok_or_else(|| format!("there is no Highlight Rule {id}"))?;
-        let mut r = parse_rule(id, typed, old.color, cols)?;
-        r.on = old.on;
-        self.change_rules(w, "Edited the Highlight Rule", |v| {
-            if let Some(x) = v.iter_mut().find(|x| x.id == id) {
-                *x = r;
-            }
-        });
-        Ok(())
-    }
-
-    /// Changes the Filter's conditions.
-    pub fn edit(self, f: impl FnOnce(&mut FilterState)) {
-        let mut s = self.filter.get_untracked();
-        f(&mut s);
-        self.filter.set(s);
-    }
-
-    /// Whether the Filter has a Message card (a row in the Filter panel).
-    pub fn has_message_card(self) -> bool {
-        self.shown.with_untracked(|v| v.iter().any(|k| k == MESSAGE_COLUMN))
-    }
-
-    /// Adds the Message card to the Filter panel, open, when it is not there.
-    pub fn show_message_card(self) {
-        if self.has_message_card() {
-            return;
-        }
-        let mut v = self.shown.get_untracked();
-        v.push(MESSAGE_COLUMN.to_string());
-        self.shown.set(v);
-        let mut o = self.open.get_untracked();
-        if !o.iter().any(|k| k == MESSAGE_COLUMN) {
-            o.push(MESSAGE_COLUMN.to_string());
-            self.open.set(o);
-        }
-    }
-
-    pub fn find_of(self, key: &str) -> String {
-        self.find.with(|v| v.iter().find(|(k, _)| k == key).map(|(_, q)| q.clone()).unwrap_or_default())
-    }
-
-    pub fn set_find(self, key: &str, q: String) {
-        let mut v = self.find.get_untracked();
-        v.retain(|(k, _)| k != key);
-        v.push((key.to_string(), q));
-        self.find.set(v);
-    }
-
-    /// The Filter is paused: its conditions are kept, every line goes to the Focus Pane.
-    pub fn paused(self) -> bool {
-        self.filter.with(|f| f.paused)
-    }
-
-    pub fn set_paused(self, on: bool) {
-        let mut s = self.filter.get_untracked();
-        s.paused = on;
-        self.filter.set(s);
-    }
-
-    /// "Clear all": no value ticked, no Custom Value, every column back to
-    /// Show only, no Time Range, not paused. The columns stay in the panel,
-    /// folded. ⌘Z puts the Filter back as it was.
-    pub fn clear_all(self, w: Ws) {
-        clear_filter(w, w.shown_view());
-    }
-
-    /// The × of the Time Range: empties From and To (typed, or set from the
-    /// histogram), with an Undo.
-    pub fn clear_time(self, w: Ws) {
-        clear_time_range(w, w.shown_view());
-    }
-
-    /// How many conditions are on: columns with one, and the Time Range.
-    pub fn active(self, w: Ws) -> usize {
-        let time = !w.time_from.get().trim().is_empty() || !w.time_to.get().trim().is_empty();
-        self.filter.with(|f| f.columns.iter().filter(|c| c.is_active()).count() + f.patterns.len()) + time as usize
-    }
-
-    /// The Filter in words: `LEVEL is error or warn · from 10:00`.
-    pub fn describe(self, w: Ws) -> String {
-        let cols = self.columns.get();
-        let mut parts: Vec<String> = self.filter.with(|f| {
-            f.columns
-                .iter()
-                .filter(|c| c.is_active())
-                .map(|c| {
-                    let info = cols.iter().find(|i| i.key == c.condition.column);
-                    let name = info.map_or_else(|| c.condition.column.to_uppercase(), |i| i.name.clone());
-                    let (shown, hidden) = c.items(|v| info.map_or_else(|| v.to_string(), |i| i.display(v)));
-                    let mut said = Vec::new();
-                    if !shown.is_empty() {
-                        let verb = if c.condition.column == MESSAGE_COLUMN { "contains" } else { "is" };
-                        said.push(format!("{verb} {}", shown.join(" or ")));
-                    }
-                    if !hidden.is_empty() {
-                        said.push(format!("not {}", hidden.join(", ")));
-                    }
-                    format!("{name} {}", said.join(", "))
-                })
-                .collect()
-        });
-        // The patterns focused on: "pattern retry ∅/∅ after ∅", one per condition.
-        parts.extend(self.filter.with(|f| f.patterns.iter().map(|p| format!("pattern {}", p.text())).collect::<Vec<_>>()));
-        let (from, to) = (w.time_from.get(), w.time_to.get());
-        let (from, to) = (from.trim(), to.trim());
-        if !from.is_empty() || !to.is_empty() {
-            let mut t = String::new();
-            if !from.is_empty() {
-                t.push_str(&format!("from {from}"));
-            }
-            if !to.is_empty() {
-                if !t.is_empty() {
-                    t.push(' ');
-                }
-                t.push_str(&format!("to {to}"));
-            }
-            parts.push(t);
-        }
-        parts.join(" · ")
-    }
-}
-
-impl Default for FilterHl {
-    fn default() -> Self {
-        Self::new()
+impl ViewFilter {
+    /// Whether the window shows the View now.
+    fn on_screen(&self, w: Ws) -> bool {
+        w.shown.get_untracked() == self.id
     }
 }
 
 /// The × of a pattern condition in the Filter's Patterns card: Focus on it
 /// stops, with an Undo.
-pub fn stop_focusing(w: Ws, v: TabView, pattern: &log_core::pattern::template::Template) {
+pub fn stop_focusing(w: Ws, v: ViewFilter, pattern: &log_core::pattern::template::Template) {
     let before = undo_point(w, v);
     if !v.filter.with_untracked(|f| f.focuses_on(pattern)) {
         return;
@@ -532,22 +145,22 @@ pub fn stop_focusing(w: Ws, v: TabView, pattern: &log_core::pattern::template::T
     }
 }
 
-/// "Clear all" of View `v` (shown or not; see [`FilterHl::clear_all`]).
+/// "Clear all" of View `v` (shown or not; see [`crate::filter::Filter::clear_all`]).
 /// On screen the panel's columns fold, with the status bar's note and Undo.
-pub fn clear_filter(w: Ws, v: TabView) {
+pub fn clear_filter(w: Ws, v: ViewFilter) {
     let before = undo_point(w, v);
     v.filter.set(FilterState::default());
     v.time_from.set(String::new());
     v.time_to.set(String::new());
     if v.on_screen(w) {
-        w.fh.open.set(Vec::new());
+        w.filter.open.set(Vec::new());
         w.did("Cleared the Filter".to_string(), before);
     }
 }
 
 /// The Time Range's × in View `v` (shown or not): From and To emptied. On
 /// screen with an Undo.
-pub fn clear_time_range(w: Ws, v: TabView) {
+pub fn clear_time_range(w: Ws, v: ViewFilter) {
     let before = undo_point(w, v);
     v.time_from.set(String::new());
     v.time_to.set(String::new());
@@ -557,144 +170,14 @@ pub fn clear_time_range(w: Ws, v: TabView) {
 }
 
 /// What Undo puts back after "Clear all" or the Time Range's × in View `v`.
-pub(crate) fn undo_point(w: Ws, v: TabView) -> crate::ws::Undo {
+pub(crate) fn undo_point(w: Ws, v: ViewFilter) -> crate::ws::Undo {
     crate::filter::Undo::Filter {
-        at: w.view_key(),
+        at: crate::highlight::of_view::view_key(w),
         filter: v.filter.get_untracked(),
         from: v.time_from.get_untracked(),
         to: v.time_to.get_untracked(),
     }
     .into()
-}
-
-/// Works the Filter columns, the passing rows and the paints of View `v`
-/// out again whenever its Log Space, its Filter or the Project's Highlight
-/// Rules change: the window's View (`FilterHl::start`) and each Agent Tab's
-/// (`TabView::new`), under the View's owner. A run stops only the run of the
-/// same View before it.
-pub fn start_view(v: TabView, w: Ws) {
-    let TabView { file, filter, time_from, time_to, filter_columns, columns, passing, paints, runs, .. } = v;
-    // The columns of the space shown; its first rows in the panel.
-    effect(move || {
-        // An Agent Tab shows: its own are worked out, and mirrored in.
-        if v.mirrored(w) {
-            return;
-        }
-        let Some(sp) = file.get() else {
-            columns.set(Vec::new());
-            return;
-        };
-        let id = sp.key();
-        spawn(async move {
-            let space = sp.space.clone();
-            let Ok(cols) = blocking(move || space.with_rows(|_, idx| idx.columns_in_use().filter(|c| c.key != "stream").map(ColInfo::of).collect::<Vec<_>>())).await else { return };
-            if v.mirrored_now(w) || file.with_untracked(|f| f.as_ref().map(|f| f.key())) != Some(id) {
-                return;
-            }
-            if filter_columns.get_untracked().is_empty() {
-                let first: Vec<String> = ["source", "level", "module"].iter().filter(|k| cols.iter().any(|c| &c.key == *k)).filter(|k| **k != "source" || sp.space.is_merged()).map(|k| k.to_string()).collect();
-                filter_columns.set(first);
-            }
-            columns.set(cols);
-        });
-    });
-    // The rows that pass.
-    effect(move || {
-        // A Filter changed again stops the run of the one before.
-        let cancel = runs.pass.start();
-        if v.mirrored(w) {
-            return;
-        }
-        let Some(sp) = file.get() else {
-            passing.set(None);
-            return;
-        };
-        let mut f = filter.get();
-        // `set_time_range` un-pauses (an edit of the user's); here it only reads.
-        let paused = f.paused;
-        f.set_time_range(&time_from.get(), &time_to.get());
-        f.paused = paused;
-        let seq = next_work();
-        runs.pass_seq.set(seq);
-        let (id, space) = (sp.key(), sp.space);
-        spawn(async move {
-            let stop = cancel.clone();
-            let Ok(Some(rows)) = blocking(move || {
-                let n = space.len();
-                if !f.is_applied() {
-                    return Some(FilterPass::All { rows: n });
-                }
-                space.with_rows(|rows, idx| {
-                    let newest = idx.time_span().map(|(_, last)| last);
-                    let range = (resolve(&f.time_range.from, newest), resolve(&f.time_range.to, newest));
-                    f.set_time_range(&range.0, &range.1);
-                    f.evaluate_cancellable(idx, rows, &stop).map(FilterPass::from)
-                })
-            })
-            .await
-            else {
-                return;
-            };
-            // A run stopped since (a newer Filter, another Log Space) never writes.
-            if pass_commits(&cancel, runs.pass_seq.get_untracked(), seq) {
-                passing.set(Some(Passing { space: id, seq, rows }));
-            }
-        });
-    });
-    // The paint of each row.
-    effect(move || {
-        // Rules changed again stop the run of the ones before.
-        let cancel = runs.paint.start();
-        if v.mirrored(w) {
-            return;
-        }
-        let Some(sp) = file.get() else {
-            paints.set(None);
-            return;
-        };
-        // The user's View paints with the window's list (the Log Space's rules in force); an Agent Tab with its own (`TabView::rules_in_force`).
-        let rules: Vec<Rule> = v.rules_in_force(w).into_iter().filter(|r| r.on).collect();
-        let seq = next_work();
-        let (id, space) = (sp.key(), sp.space);
-        if rules.is_empty() {
-            paints.set(Some(Paints { space: id, seq, rows: Arc::new(Vec::new()), colors: Vec::new(), ids: Vec::new() }));
-            return;
-        }
-        spawn(async move {
-            let colors: Vec<u32> = rules.iter().map(|r| r.color).collect();
-            let ids: Vec<u64> = rules.iter().map(|r| r.id).collect();
-            let stop = cancel.clone();
-            let Ok(Some(rows)) = blocking(move || space.with_rows(|rows, idx| paint(&rules, rows, idx, &stop))).await else { return };
-            // A run stopped since (rules changed, another Log Space) never writes.
-            if paints.with_untracked(|p| paint_commits(&cancel, p.as_ref(), seq)) {
-                paints.set(Some(Paints { space: id, seq, rows: Arc::new(rows), colors, ids }));
-            }
-        });
-    });
-}
-
-thread_local! {
-    /// The window the Highlight Template library tells about its changes (the UI thread's).
-    static TEMPLATE_WINDOW: std::cell::Cell<Option<Ws>> = const { std::cell::Cell::new(None) };
-}
-
-/// Every change to the Highlight Template library (`hl_template_store`) makes
-/// the window work the list of rules of the tab shown out again, and the Agent
-/// Tabs that follow a Template theirs ([`Ws::agent_templates_changed`]); the
-/// Log Spaces not shown do it when they are shown (their list is worked out
-/// from the library then). A Template just deleted is passed by whoever
-/// deleted it ([`crate::highlight::panel::delete_template`]), which also turns the Log
-/// Spaces that followed it into own lists.
-fn listen_to_templates(w: Ws) {
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    TEMPLATE_WINDOW.with(|c| c.set(Some(w)));
-    ONCE.call_once(|| {
-        templates::subscribe(|_change| {
-            if let Some(w) = TEMPLATE_WINDOW.with(|c| c.get()) {
-                w.agent_templates_changed(None);
-            }
-        });
-    });
 }
 
 /// `-15m` / `-30s` / `-2h` back from `newest` (seconds), as a number of
@@ -742,6 +225,7 @@ pub fn time_ok(typed: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use log_core::palette::Tone;
 
     fn cols() -> Vec<ColInfo> {
         vec![ColInfo { key: "level".into(), name: "LEVEL".into(), values: vec![("ERROR".into(), "error".into(), 1)], overflow: false, lines: 1 }]
@@ -769,120 +253,6 @@ mod tests {
         run.store(true, Ordering::Relaxed);
         assert!(!paint_commits(&run, Some(&now(2, 1)), 2));
         assert!(!paint_commits(&run, None, 2));
-    }
-
-    /// How long the paint of every row takes (the rule that won each row: what the
-    /// ruler's Highlight lane and the Ruler Lens count), and what counting it costs,
-    /// on a large file; 20 rules on a column (a rule for each module) and 5 on the
-    /// whole line (Search Expressions). Probe for the openspec change
-    /// `ruler-density-and-lens`, task 1.1:
-    /// `LOG_PROBE_LINES=5000000 cargo test --release --lib filter_hl::tests::probe_paint -- --ignored --nocapture`
-    ///
-    /// The file is made for the run, in the system's temp folder, and removed after.
-    /// With `LOG_PROBE_KEEP=logs/big-5m.log` it is made there instead (a relative path
-    /// is from the repository root), kept, and read again by the next run, so the same
-    /// file can be opened in the app (`/logs/big-*` is in `.gitignore`).
-    #[test]
-    #[ignore]
-    fn probe_paint_of_a_large_file() {
-        use std::io::Write;
-        use std::time::Instant;
-        let lines: usize = std::env::var("LOG_PROBE_LINES").ok().and_then(|v| v.parse().ok()).unwrap_or(1_000_000);
-        let keep = std::env::var("LOG_PROBE_KEEP").ok().filter(|v| !v.is_empty()).map(|v| {
-            let v = std::path::PathBuf::from(v);
-            if v.is_absolute() { v } else { std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(v) }
-        });
-        let dir = std::env::temp_dir().join(format!("log_nsh_paint_probe_{}", std::process::id()));
-        let p = match &keep {
-            Some(k) => {
-                std::fs::create_dir_all(k.parent().unwrap()).unwrap();
-                k.clone()
-            }
-            None => {
-                let _ = std::fs::remove_dir_all(&dir);
-                std::fs::create_dir_all(&dir).unwrap();
-                dir.join("big.log")
-            }
-        };
-        if keep.is_some() && p.exists() {
-            println!("{} is kept from an earlier run: read again, not made", p.display());
-        } else {
-            // Made beside the name, then renamed: a run stopped half way leaves no file that looks whole.
-            let part = p.with_extension("log.part");
-            let mut w = std::io::BufWriter::new(std::fs::File::create(&part).unwrap());
-            for i in 0..lines {
-                let (s, ms) = (i / 1000, i % 1000);
-                let level = match i % 97 {
-                    0 => "ERROR",
-                    1..=3 => "WARN",
-                    _ => "INFO",
-                };
-                writeln!(
-                    w,
-                    r#"{{"time":"2026-12-08T{:02}:{:02}:{:02}.{ms:03}Z","level":"{level}","module":"m{:02}","msg":"request id={i} took {}ms user=u{} path=/api/v1/orders/{} payment timeout={}"}}"#,
-                    s / 3600 % 24,
-                    s / 60 % 60,
-                    s % 60,
-                    i % 20,
-                    i % 250,
-                    i % 50,
-                    i % 1000,
-                    i % 3
-                )
-                .unwrap();
-            }
-            w.flush().unwrap();
-            drop(w);
-            std::fs::rename(&part, &p).unwrap();
-            println!("{} made: {lines} lines, {} MB", p.display(), std::fs::metadata(&p).unwrap().len() >> 20);
-        }
-        let t = Instant::now();
-        let space = crate::spaces::timeline::Space::open("paint".into(), std::slice::from_ref(&p), 600, 6).unwrap();
-        println!("{} rows opened in {:.2?}", space.len(), t.elapsed());
-        assert_eq!(space.len(), lines, "{} holds another number of lines than LOG_PROBE_LINES: delete it to make it again", p.display());
-        let cols = space.with_rows(|_, idx| idx.columns_in_use().filter(|c| c.key != "stream").map(ColInfo::of).collect::<Vec<_>>());
-        println!("columns: {:?}", cols.iter().map(|c| format!("{}({} values)", c.key, c.values.len())).collect::<Vec<_>>());
-        let colors = rule_colors_for(Tone::Light);
-        let by_column: Vec<Rule> = (0..20).filter_map(|i| parse_rule(i as u64 + 1, &format!("MODULE = m{i:02}"), colors[i % 6], &cols).ok()).collect();
-        let by_line: Vec<Rule> = ["timeout=1 && payment", "id=99", "ERROR || WARN", "orders/7 && took", "user=u3"]
-            .iter()
-            .enumerate()
-            .map(|(i, t)| parse_rule(i as u64 + 100, t, colors[i % 6], &cols).unwrap())
-            .collect();
-        let real = by_column.iter().filter(|r| matches!(r.kind, RuleKind::Column(_))).count();
-        println!("rules: {} made on a column, {real} of them read as a rule on a column; {} on the line", by_column.len(), by_line.len());
-        assert_eq!(real, 20, "the probe needs 20 rules on a column; the file has the columns {:?}", cols.iter().map(|c| c.key.clone()).collect::<Vec<_>>());
-        for (name, rules) in [("20 column rules", by_column), ("5 line rules", by_line)] {
-            if rules.is_empty() {
-                println!("{name}: no rules could be made");
-                continue;
-            }
-            let stop = AtomicBool::new(false);
-            let t = Instant::now();
-            let bytes = space.with_rows(|rows, idx| paint(&rules, rows, idx, &stop)).unwrap();
-            let took = t.elapsed();
-            let painted = bytes.iter().filter(|b| **b != 0).count();
-            println!("{name}: paint of {} rows {took:.2?} ({painted} rows painted)", bytes.len());
-            // What the ruler then does with the bytes: pinned places 1..=3, 400 stretches (a 800 px ruler).
-            let t = Instant::now();
-            let steps = crate::view::ruler::count_pinned(&bytes, &[1, 2, 3], 0..bytes.len(), 400);
-            println!("  Highlight lane (3 pinned, 400 stretches): {:.2?} (fullest {})", t.elapsed(), steps.iter().max().unwrap());
-            // The Lens' Wide picture over 6 % of the rows, and a Narrow one.
-            let window = (bytes.len() / 2)..(bytes.len() / 2 + bytes.len() / 16);
-            let t = Instant::now();
-            let _ = crate::view::ruler::count_pinned(&bytes, &[1, 2, 3], window.clone(), crate::view::ruler::LENS_STRETCHES);
-            println!("  Lens wide window of {} rows: {:.2?}", window.len(), t.elapsed());
-        }
-        // The Level lane and the status bar counts of a Filter letting every row through (the worst case).
-        let t = Instant::now();
-        let (by, all) = crate::view::ruler::count_levels(0..space.len(), space.len(), 400, |r| space.level_at(r));
-        println!("count_levels over every row, 400 stretches: {:.2?} ({} errors, {} warns, {} stretches)", t.elapsed(), all[0], all[1], by.len());
-        let t = Instant::now();
-        let b = space.level_stretches(400);
-        println!("level_stretches (no Filter), 400 stretches: {:.2?} ({} stretches)", t.elapsed(), b.len());
-        if keep.is_none() {
-            let _ = std::fs::remove_dir_all(&dir);
-        }
     }
 
     #[test]

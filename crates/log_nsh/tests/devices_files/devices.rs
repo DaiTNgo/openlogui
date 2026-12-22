@@ -134,36 +134,28 @@ fn devices_dock_and_device_tab() {
     assert!(has(&app, "deploy@10.20.4.12"), "address: {:?}", texts(&app));
     // The same section index as the Add Device dialog's, left of the form: the SSH sections, the top one marked, a click marks.
     let marked = |app: &Headless, name: &str| app.screen().accessibility_state(&format!("id:set-index-{name}")).unwrap().selected;
-    for name in ["connection", "sign-in", "route", "default-logs", "variables", "tags", "agents"] {
+    for name in ["address", "sign-in", "route", "keepalive", "port-forwards", "tags", "agents"] {
         assert!(shows(&app, &format!("id:set-index-{name}")), "Settings lists {name}: {:?}", texts(&app));
     }
     assert!(bounds(&app, "set-index").0 + bounds(&app, "set-index").2 <= bounds(&app, "dev-settings-body").0 + 0.5, "the index is left of the form");
-    assert!(marked(&app, "connection") && !marked(&app, "agents"));
+    assert!(marked(&app, "address") && !marked(&app, "agents"));
     app.press("id:set-index-agents").unwrap();
-    assert!(marked(&app, "agents") && !marked(&app, "connection"), "a click marks its section");
+    assert!(marked(&app, "agents") && !marked(&app, "address"), "a click marks its section");
     settle(&mut app, 800);
-    app.press("id:set-index-connection").unwrap();
+    app.press("id:set-index-address").unwrap();
     settle(&mut app, 800);
     // What follows in the status bar holds still through the connection's states (ticket 23, rows 2 and 3).
     let addr = bounds(&app, "dev-addr");
-    // Sign in: the notes of ssh-agent and Password are one line each, so Route stays where it is between them; Key file
-    // adds its field and pushes it; "asks more" says on the switch's second line that it never reconnects (add-device-ux 04).
+    // Sign in is one pane as tall as its tallest way: Route stays where it is whichever is chosen
+    // (ssh-add-ux-review 12); "asks more" says on the switch's second line that it never reconnects (add-device-ux 04).
     app.press("id:set-signin-password").unwrap();
-    settle(&mut app, 150);
-    let password_y = bounds(&app, "set-route").1;
-    app.press("id:set-signin-ssh-agent").unwrap();
     settle(&mut app, 150);
     let route = bounds(&app, "set-route");
-    assert!(route.1 > password_y, "ssh-agent has its Agent choice and key field: they push Route");
-    app.press("id:set-signin-password").unwrap();
-    settle(&mut app, 150);
-    assert_eq!(bounds(&app, "set-route").1, password_y, "back to Password: the note is one line");
-    app.press("id:set-signin-key-file").unwrap();
-    settle(&mut app, 150);
-    assert!(bounds(&app, "set-route").1 > password_y, "the Key file field pushes Route: {:?}", bounds(&app, "set-signin-note"));
-    app.press("id:set-signin-ssh-agent").unwrap();
-    settle(&mut app, 150);
-    assert_eq!(bounds(&app, "set-route").1, route.1);
+    for way in ["ssh-agent", "key-file", "password", "ssh-agent"] {
+        app.press(&format!("id:set-signin-{way}")).unwrap();
+        settle(&mut app, 150);
+        assert_eq!(bounds(&app, "set-route").1, route.1, "{way} moves nothing: {:?}", bounds(&app, "set-signin-note"));
+    }
     let said = has_start(&app, "Answers are never stored, so");
     app.press("id:set-asks").unwrap();
     settle(&mut app, 150);
@@ -277,6 +269,8 @@ fn devices_dock_and_device_tab() {
     assert!(has(&app, "2 selected: app.log, worker.log"), "{:?}", texts(&app));
     assert_eq!(bounds(&app, "dev-drop-target"), list, "the list does not shrink once something is ticked");
     app.press("id:dev-follow").unwrap();
+    until(&mut app, "the Follow menu", |a| shows(a, "id:dev-follow-new"));
+    app.press("id:dev-follow-new").unwrap();
     until(&mut app, "log space", |a| has(a, "3 lines"));
     assert!(shows(&app, "id:statusbar") && !shows(&app, "id:statusbar-device"), "the log tab has the Log Space's status bar");
 
@@ -347,7 +341,7 @@ fn devices_dock_and_device_tab() {
     app.press("id:dev-pixel-7").unwrap();
     settle(&mut app, 200);
     assert!(has(&app, "Not connected") && !has(&app, "ADB · not built yet"), "{:?}", texts(&app));
-    assert!(shows(&app, "id:dev-settings") && has(&app, "Connect with") && has(&app, "Tags") && has(&app, "Default Logs"), "{:?}", texts(&app));
+    assert!(shows(&app, "id:dev-settings") && has(&app, "Connect with") && has(&app, "Tags") && !has(&app, "Default Logs"), "{:?}", texts(&app));
     assert!(!has(&app, "Device Group"));
     app.type_text("id:set-tag-new", "usb").unwrap();
     app.submit("id:set-tag-new").unwrap();
