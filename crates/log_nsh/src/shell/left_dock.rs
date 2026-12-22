@@ -517,13 +517,14 @@ pub fn left_dock(w: Ws) -> View {
         view().flex_none().px_2().pt_2().pb_1p5().border_b(px(1.0)).border_color(theme().line_soft()).child(
             dynamic(move || {
                 if !devices() {
-                    // Open Files has every way to open in its own dialog: no ▾.
-                    return btn("Open Files…", "open-files")
-                        .tone(BtnTone::Accent)
-                        .size(BtnSize::Bar)
-                        .icon(Lucide::Plus)
-                        .key(crate::kit::key_label("mod+o"))
-                        .on_press(open_picker);
+                    // ▾: the quick ways to open, each straight to its step. The button itself
+                    // opens the picker with everything.
+                    let more = more.clone();
+                    let main = btn("Open Files…", "open-files").tone(BtnTone::Accent).size(BtnSize::Bar).icon(Lucide::Plus).key(crate::kit::key_label("mod+o"));
+                    return split_btn(main, "More ways to open logs", "open-files-more").on_press(open_picker, move |arrow| {
+                        let trigger = arrow.popup(move || open_menu.get()).face().element_ref(&more);
+                        crate::live::open_picker::open_menu(w, trigger)
+                    });
                 }
                 // ▾: Add Device, Import, Quick Connect. It is the trigger of the dock's `Menu`
                 // ([`crate::devices::dock::add_menu`]), which opens it.

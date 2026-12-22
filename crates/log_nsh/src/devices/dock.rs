@@ -14,7 +14,7 @@ use super::{Conn, open, open_settings};
 use log_core::device::{Device, Kind};
 use crate::kit::*;
 use crate::kit::Appearance;
-use crate::kit::overlay::{menu_list, menu_popup_style, menu_row_with};
+use crate::kit::overlay::{MENU_CARD_W, menu_list, menu_popup_style, menu_row_with};
 use nsh_base::{MenuEvent, menu};
 use nsh_base::theme;
 use crate::ws::*;
@@ -42,10 +42,6 @@ pub fn dot_color(c: Conn) -> AdaptiveColor {
         Conn::Off => theme().input,
     }
 }
-
-/// The width of the ▾ menu and of Quick Connect's card: room for the
-/// longest item ("Import from ~/.ssh/config…") and its hint. One of a kind.
-const MENU_CARD_W: f32 = 234.0;
 
 /// The panel under the dock's head (its ▾ menu and Quick Connect float: [`add_menu`]).
 pub fn panel(w: Ws) -> View {

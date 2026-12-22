@@ -1,6 +1,7 @@
 //! The Open picker's actions on the window (⌘O).
 
 use crate::files::paths::{self as picker, Entry, Recent};
+use crate::files::picker::Section;
 use crate::ws::*;
 use std::path::PathBuf;
 
@@ -22,8 +23,15 @@ pub fn open_picker(w: Ws) {
     w.pk.open_menu.set(false);
     pk.names.reset();
     pk.opt.reset();
+    pk.section.set(Section::All);
     w.live.pk.reset();
     pk.open.set(true);
+}
+
+/// The Open picker showing only `section` of its start list (the Open menu).
+pub fn open_picker_at(w: Ws, section: Section) {
+    open_picker(w);
+    w.pk.section.set(section);
 }
 
 /// Add files… (the menu of a Static Log Space's row): Open Files with the

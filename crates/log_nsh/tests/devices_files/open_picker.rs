@@ -256,8 +256,8 @@ fn the_pickers_choices() {
     app.press_key("escape").unwrap();
     settle(&mut app, 150);
 
-    // ---- Open Files has no ▾ menu on the Log Spaces dock; ⌘⇧O is the picker.
-    assert!(shows(&app, "id:open-files") && !shows(&app, "id:open-more"), "no dropdown");
+    // ---- Open Files has its ▾ on the Log Spaces dock; ⌘⇧O is the picker.
+    assert!(shows(&app, "id:open-files") && shows(&app, "id:open-files-more"), "the ▾");
     app.press_key("mod+shift+o").unwrap();
     settle(&mut app, 200);
     assert!(shows(&app, "id:picker") && shows(&app, "id:pk-quick-how") && shows(&app, "id:pk-back"), "Quick Connect is the picker: {:?}", texts(&app));
@@ -316,7 +316,7 @@ fn seed_recent(cfg: &std::path::Path, n: usize) {
 
 fn open_picker(app: &mut Headless) {
     app.press_key("mod+o").unwrap();
-    until(app, "the start list", |a| shows(a, "id:picker") && shows(a, "id:pk-section"));
+    until(app, "the start list", |a| shows(a, "id:picker"));
 }
 
 fn close_picker(app: &mut Headless) {
@@ -325,17 +325,16 @@ fn close_picker(app: &mut Headless) {
     assert!(!shows(app, "id:picker"), "{:?}", texts(app));
 }
 
-/// Picks `section` in the start list's dropdown.
-fn section(app: &mut Headless, section: &str) {
-    press(app, "pk-section");
-    press(app, &format!("pk-section-{section}"));
+/// Picks `row` in the ▾ of Open Files.
+fn from_menu(app: &mut Headless, row: &str) {
+    press(app, "open-files-more");
+    press(app, &format!("open-menu-{row}"));
 }
 
-/// What each section holds, by the dropdown's row id.
-const SECTIONS: [(&str, &[&str]); 5] = [
+/// What each section holds.
+const SECTIONS: [(&str, &[&str]); 4] = [
     ("recent", &["recent-0"]),
-    ("files", &["pk-start-open", "pk-start-follow", "pk-browse"]),
-    ("shell", &["pk-terminal", "pk-follow-browser"]),
+    ("this", &["pk-start-open", "pk-start-follow", "pk-browse", "pk-terminal", "pk-follow-browser"]),
     ("servers", &["pk-dev-prod-2", "pk-quick"]),
     ("android", &["pk-android"]),
 ];
@@ -355,7 +354,7 @@ fn recent_rows(app: &Headless) -> Vec<usize> {
 }
 
 #[test]
-fn the_start_list_filtered_by_section() {
+fn the_open_menu_shows_one_section_of_the_start_list() {
     let _serial = crate::serial();
     let root = std::env::temp_dir().join(format!("log_nsh_pick_section_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -381,35 +380,41 @@ fn the_start_list_filtered_by_section() {
     assert_eq!(recent_rows(&app), [0, 1, 2, 3, 4, 5, 6, 7], "{:?}", texts(&app));
     assert!(!shows(&app, "id:pk-recent-all"), "{:?}", texts(&app));
 
-    // ---- The menu names the sections; each shows only its own rows.
-    press(&mut app, "pk-section");
-    for label in ["All", "Recent", "Files", "Terminal & Browser", "Servers", "Android"] {
-        assert!(has(&app, label), "the menu has {label}: {:?}", texts(&app));
+    close_picker(&mut app);
+
+    // ---- The ▾ names the quick ways; a section row opens the picker on it alone.
+    press(&mut app, "open-files-more");
+    for row in ["browse", "servers", "android", "terminal", "browser"] {
+        assert!(shows(&app, &format!("id:open-menu-{row}")), "the menu has {row}: {:?}", texts(&app));
     }
-    press(&mut app, "pk-section-recent");
-    assert_section(&app, "recent");
-    assert_eq!(recent_rows(&app), [0, 1, 2, 3, 4, 5, 6, 7], "Recent is not cut: {:?}", texts(&app));
-    assert!(!shows(&app, "id:pk-recent-all"), "{:?}", texts(&app));
-    for only in ["files", "shell", "servers", "android", "all"] {
-        section(&mut app, only);
+    // macOS: one row picks files and folders, and nothing repeats the picker.
+    for row in ["folder", "recent", "quick"] {
+        assert!(!shows(&app, &format!("id:open-menu-{row}")), "no {row}: {:?}", texts(&app));
+    }
+    app.press_key("escape").unwrap();
+    settle(&mut app, 150);
+    for only in ["servers", "android"] {
+        from_menu(&mut app, only);
+        until(&mut app, "the section", |a| shows(a, "id:pk-show-all"));
         assert_section(&app, only);
+        close_picker(&mut app);
     }
 
-    // ---- Typing in the field goes back to All; the dropdown is of the start list only.
-    section(&mut app, "servers");
+    // ---- "Show all" and typing go back to the whole list.
+    from_menu(&mut app, "servers");
+    press(&mut app, "pk-show-all");
+    assert_section(&app, "all");
+    close_picker(&mut app);
+    from_menu(&mut app, "servers");
     app.type_text("id:pk-input", "x").unwrap();
     settle(&mut app, 250);
-    assert!(!shows(&app, "id:pk-section"), "{:?}", texts(&app));
     app.clear("id:pk-input").unwrap();
     settle(&mut app, 250);
     assert_section(&app, "all");
-
-    // ---- The choice is kept as the picker closes and opens again.
-    section(&mut app, "files");
     close_picker(&mut app);
-    open_picker(&mut app);
-    assert_section(&app, "files");
-    section(&mut app, "all");
+
+    // ---- ⌘O is the whole list, whatever the menu showed last.
+    from_menu(&mut app, "servers");
     close_picker(&mut app);
     open_picker(&mut app);
     until(&mut app, "the Android part", |a| shows(a, "id:pk-android"));

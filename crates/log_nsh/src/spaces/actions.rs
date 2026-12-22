@@ -129,6 +129,16 @@ pub fn open_folder(w: Ws) {
     }));
 }
 
+/// The ▾ of Open Files, on macOS: the system's dialog for files and folders alike.
+pub fn open_files_or_folders(w: Ws) {
+    w.root.run(|| spawn(async move {
+        let dialog = nsh_core::file_dialog::OpenDialog::files_and_folders().multiple(true).title("Open logs").button_label("Open");
+        if let Ok(Some(paths)) = nsh_core::element::pick_paths(dialog).await {
+            open_paths(w, paths);
+        }
+    }));
+}
+
 /// Locate…: the system's open dialog for file `i` (called `name`) of the
 /// Log Space `id`, which was not found; the file picked takes its place.
 pub fn locate_file(w: Ws, id: u64, i: usize, name: String) {
