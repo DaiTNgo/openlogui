@@ -194,8 +194,6 @@ const FOLLOW_SLOT_W: f32 = 140.0;
 /// is cut off cannot be seen or pressed, and the line info beside it is never cut, so the text gives way. The whole
 /// text stays in the note's announcement for screen readers.
 const TOAST_TEXT_MIN_W: f32 = 32.0; // token-ok: the note's own minimum
-/// The note's `gap_2`, between its text and its buttons.
-const TOAST_GAP: f32 = 8.0; // token-ok: what gap_2 is
 
 /// The note the app says (with Undo, or another button), at the right of the status bar.
 ///
@@ -225,7 +223,9 @@ pub(crate) fn toast_view(w: Ws) -> impl IntoElement {
         // right end under the right dock's footer.
         // With a button it stops at the text's minimum and the buttons; text alone goes on to nothing.
         .min_w(move || px(if button().is_some() { TOAST_TEXT_MIN_W + TOAST_GAP + buttons_w.get() } else { 0.0 }))
-        .flex_shrink(1.0)
+        // Before the left region gives anything (the state's "…", the Filter chip): flex shrinks each
+        // by its weight, so the note's is far the larger.
+        .flex_shrink(TOAST_SHRINK)
         .overflow_hidden()
         .role(AccessibilityRole::Status)
         .accessibility_live_region(|| LiveRegion::Polite)

@@ -10,6 +10,11 @@ use crate::kit::tokens::AppTheme;
 /// The width a slot keeps for an icon after its separator (a `vsep`, 1 pt and `mx_1p5`).
 pub(crate) const BAR_ICON_SLOT_W: f32 = 13.0 + size::BTN_SM; // token-ok: the separator's own width
 
+/// How much sooner than a status bar's left region its note shrinks.
+pub(crate) const TOAST_SHRINK: f32 = 10_000.0; // token-ok: a flex weight
+/// The note's `gap_2`, between its text and its buttons.
+pub(crate) const TOAST_GAP: f32 = 8.0; // token-ok: what gap_2 is
+
 /// A state as "dot + short text", cut with "…" when the bar has no room for all of it; while `compact`, the dot
 /// alone, with the text as its label and tooltip. Make it again to change `color`.
 pub(crate) fn bar_state(compact: Memo<bool>, text_: impl Fn() -> SharedString + Clone + 'static, color: AdaptiveColor, id: &'static str) -> View {

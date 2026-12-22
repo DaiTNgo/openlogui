@@ -401,7 +401,7 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
             (_, Conn::Lost) => Some("Connection lost"),
             _ => None,
         };
-        let mut v = view().flex_row().items_center().gap_2().min_w(px(0.0));
+        let mut v = view().flex_row().items_center().gap_2().min_w(px(0.0)).flex_shrink(1.0);
         if noted.get() {
             v = v.child(
                 view()
