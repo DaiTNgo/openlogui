@@ -1,6 +1,6 @@
 //! The section index of the Device form: a column at the left of the Add Device card and of a
-//! Device's Settings, listing the sections its kind shows. A click scrolls the form to one; the
-//! one in view is marked. Nothing is hidden or collapsed: the index only points.
+//! Device's Settings, listing the sections its kind shows under the group each is in (Connection,
+//! Network, Device). A click scrolls the form to one; the one in view is marked. Nothing is hidden or collapsed: the index only points.
 //!
 //! `settings::section` registers each section it builds (by title, while `Nav::collect` runs the
 //! body), so the index follows what the body really made; [`entries`] says which of them the index
@@ -9,6 +9,7 @@
 use log_core::device::Kind;
 use crate::kit::*;
 use nsh_base::theme;
+use crate::kit::tokens::AppTheme;
 use crate::ws::*;
 use nsh_core::element::ElementRef;
 use nsh_core::prelude::*;
@@ -25,18 +26,23 @@ const SLACK: f32 = 24.0; // token-ok: a section's top margin, with room over
 const PIN_MS: u64 = 600; // token-ok: longer than the scroll a click makes
 
 /// What the index lists: its label, the title of the section it scrolls to, where that one is among
-/// the sections the body made.
-type Entry = (&'static str, &'static str, usize);
+/// the sections the body made, and the group's heading when this entry starts a group that shows one.
+type Entry = (&'static str, &'static str, usize, Option<&'static str>);
 
-/// The index's entries for a Device of `kind`: label and section title. The one place that says
-/// which sections the index lists per kind; an entry whose section the body did not make is left out.
-pub fn entries(kind: Kind) -> &'static [(&'static str, &'static str)] {
+/// A heading of the index and its entries (label, section title).
+type Group = (&'static str, &'static [(&'static str, &'static str)]);
+
+const DEVICE_GROUP: Group = ("Device", &[("Tags", "Tags"), ("Agents", "Agents")]);
+
+/// The index's groups for a Device of `kind`. The one place that says which sections the index lists
+/// per kind; an entry whose section the body did not make is left out.
+pub fn entries(kind: Kind) -> &'static [Group] {
     match kind {
-        Kind::Ssh => &[("Connection", "Connect with"), ("Sign in", "Sign in"), ("Route", "Route"), ("Keepalive", "Keepalive"), ("Port forwards", "Port forwards"), ("Default Logs", "Default Logs"), ("Variables", "Variables"), ("Tags", "Tags"), ("Agents", "Agents")],
-        Kind::Telnet => &[("Connection", "Connect with"), ("Log command", "Log command"), ("Default Logs", "Default Logs"), ("Variables", "Variables"), ("Tags", "Tags"), ("Agents", "Agents")],
-        Kind::Serial => &[("Connection", "Connect with"), ("Default Logs", "Default Logs"), ("Variables", "Variables"), ("Tags", "Tags"), ("Agents", "Agents")],
-        Kind::Browser => &[("Connection", "Connect with"), ("Browser", "Browser program"), ("Tags", "Tags"), ("Agents", "Agents")],
-        Kind::Adb => &[("Connection", "Connect with"), ("Logcat", "Logcat"), ("Default Logs", "Default Logs"), ("Variables", "Variables"), ("Tags", "Tags"), ("Agents", "Agents")],
+        Kind::Ssh => &[("Connection", &[("Address", "Address"), ("Sign in", "Sign in")]), ("Network", &[("Route", "Route"), ("Keepalive", "Keepalive"), ("Port forwards", "Port forwards")]), DEVICE_GROUP],
+        Kind::Telnet => &[("Connection", &[("Address", "Address"), ("Log command", "Log command")]), DEVICE_GROUP],
+        Kind::Serial => &[("Connection", &[("Port", "Port")]), DEVICE_GROUP],
+        Kind::Browser => &[("Connection", &[("Debugging port", "Remote debugging port"), ("Browser", "Browser program")]), DEVICE_GROUP],
+        Kind::Adb => &[("Connection", &[("adb server", "adb server"), ("Logcat", "Logcat")]), DEVICE_GROUP],
     }
 }
 
@@ -161,7 +167,17 @@ impl Nav {
 
     fn listed(&self, kind: Kind) -> Vec<Entry> {
         let anchors = self.0.anchors.borrow();
-        entries(kind).iter().filter_map(|&(label, title)| anchors.iter().position(|a| a.title == title).map(|i| (label, title, i))).collect()
+        let mut listed = Vec::new();
+        for &(heading, group) in entries(kind) {
+            let found: Vec<Entry> = group.iter().filter_map(|&(label, title)| anchors.iter().position(|a| a.title == title).map(|i| (label, title, i, None))).collect();
+            let start = listed.len();
+            let headed = found.len() > 1;
+            listed.extend(found);
+            if headed {
+                listed[start].3 = Some(heading);
+            }
+        }
+        listed
     }
 
     /// The entry of `listed` that holds the section in view: the last one at or before it.
@@ -170,7 +186,7 @@ impl Nav {
         listed.iter().rposition(|e| e.2 <= at).or((!listed.is_empty()).then_some(0))
     }
 
-    /// The column: an entry per section the kind of `name`'s draft shows, made again with the body.
+    /// The column: a heading per group of more than one entry (not a target), an entry per section the kind of `name`'s draft shows, made again with the body.
     /// Its entries' test ids are `add-dialog-index-<label>` in the dialog and `set-index-<label>` on a
     /// Device's Settings (lower case, dashes for spaces); the marked one says `selected`.
     pub fn index(&self, w: Ws, name: &str) -> View {
@@ -191,6 +207,9 @@ impl Nav {
                 let listed = Rc::new(nav.listed(kind));
                 let mut col = view().gap_0p5().role(AccessibilityRole::Tablist).label("Sections");
                 for pos in 0..listed.len() {
+                    if let Some(heading) = listed[pos].3 {
+                        col = col.child(view().px_2().pt_2().test_id(&format!("{prefix}-group-{}", heading.to_lowercase())).child(ui(heading).text_xs().text_color(theme().faint())));
+                    }
                     col = col.child(item(&nav, &listed, pos, prefix));
                 }
                 col
@@ -200,7 +219,7 @@ impl Nav {
 
 /// The entry `pos` of `listed`: its label, marked while it holds the section in view.
 fn item(nav: &Nav, listed: &Rc<Vec<Entry>>, pos: usize, prefix: &str) -> View {
-    let (label, title, _) = listed[pos];
+    let (label, title, ..) = listed[pos];
     let on: Rc<dyn Fn() -> bool> = {
         let (nav, listed) = (nav.clone(), listed.clone());
         Rc::new(move || nav.marked(&listed) == Some(pos))

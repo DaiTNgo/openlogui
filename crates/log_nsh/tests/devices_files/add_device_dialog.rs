@@ -129,12 +129,15 @@ fn add_device_dialog() {
     let (ix, _, iw, _) = bounds(&app, "add-dialog-index");
     let (bx, _, _, _) = bounds(&app, "add-dialog-body");
     assert!(ix >= cx && ix + iw <= bx + 0.5 && (iw - 140.0).abs() < 1.0, "the index is a 140 pt column left of the body: index {:?} body x {bx}", (ix, iw));
-    for name in ["connection", "sign-in", "route", "default-logs", "variables", "tags", "agents"] {
+    for name in ["address", "sign-in", "route", "keepalive", "port-forwards", "tags", "agents"] {
         assert!(shows(&app, &entry(name)), "SSH lists {name}: {:?}", texts(&app));
     }
-    assert!(marked(&app, "connection") && !marked(&app, "agents"), "the top of the form is in view: Connection is marked");
+    for name in ["connection", "network", "device"] {
+        assert!(shows(&app, &entry(&format!("group-{name}"))), "SSH heads the group {name}: {:?}", texts(&app));
+    }
+    assert!(marked(&app, "address") && !marked(&app, "agents"), "the top of the form is in view: Address is marked");
     app.press(&entry("sign-in")).unwrap();
-    assert!(marked(&app, "sign-in") && !marked(&app, "connection"), "a click marks its section");
+    assert!(marked(&app, "sign-in") && !marked(&app, "address"), "a click marks its section");
     settle(&mut app, 800);
     app.scroll("id:add-dialog-body", Points(-5.0)).unwrap();
     settle(&mut app, 100);
@@ -142,22 +145,22 @@ fn add_device_dialog() {
     app.scroll("id:add-dialog-body", Points(5000.0)).unwrap();
     settle(&mut app, 100);
     assert!(marked(&app, "agents") && !marked(&app, "sign-in"), "the end of the form: Agents is marked");
-    app.press(&entry("connection")).unwrap();
+    app.press(&entry("address")).unwrap();
     settle(&mut app, 800);
     app.scroll("id:add-dialog-body", Points(-5000.0)).ok();
     settle(&mut app, 100);
-    assert!(marked(&app, "connection") && !marked(&app, "agents"), "back at the top: Connection is marked");
-    // Another kind, another set: a Browser has no Sign in, Route, Default Logs or Variables.
+    assert!(marked(&app, "address") && !marked(&app, "agents"), "back at the top: Address is marked");
+    // Another kind, another set: a Browser has no Sign in or Route.
     app.press("id:set-kind-browser").unwrap();
     until(&mut app, "the Browser's index", |a| !shows(a, &entry("sign-in")) && shows(a, &entry("browser")));
-    for name in ["connection", "browser", "tags", "agents"] {
+    for name in ["debugging-port", "browser", "tags", "agents"] {
         assert!(shows(&app, &entry(name)), "a Browser lists {name}");
     }
-    assert!(!shows(&app, &entry("route")) && !shows(&app, &entry("default-logs")) && !shows(&app, &entry("variables")), "a Browser lists no Route, Default Logs or Variables");
-    // An ADB Device: its devices list, Pair and Test sections sit under Connection; Logcat is its own entry.
+    assert!(!shows(&app, &entry("route")) && !shows(&app, &entry("group-network")), "a Browser lists no Route or Network group");
+    // An ADB Device: its devices list, Pair and Test sections sit under adb server; Logcat is its own entry.
     app.press("id:set-kind-adb").unwrap();
     until(&mut app, "the ADB's index", |a| shows(a, &entry("logcat")) && !shows(a, &entry("browser")));
-    for name in ["connection", "logcat", "default-logs", "variables", "tags", "agents"] {
+    for name in ["adb-server", "logcat", "tags", "agents"] {
         assert!(shows(&app, &entry(name)), "an ADB Device lists {name}");
     }
     assert!(!shows(&app, &entry("sign-in")) && !shows(&app, &entry("route")), "an ADB Device lists no Sign in or Route");
@@ -405,15 +408,14 @@ fn add_device_dialog() {
     until(&mut app, "the row shows", |a| shows(a, "id:dev-lab-2"));
     assert_eq!(text_of(&app, "id:dev-filter"), "", "the filter is cleared");
 
-    // ---- ⌘Enter adds from anywhere in the form, Variables included (Enter there is a newline).
+    // ---- ⌘Enter adds from anywhere in the form.
     open_dialog(&mut app);
     app.type_text("id:set-name", "lab-3").unwrap();
     app.type_text("id:set-host", "10.0.0.8").unwrap();
     app.type_text("id:set-user", "pi").unwrap();
-    app.type_text("id:set-vars", "unit = api.service").unwrap();
     app.press_key("mod+enter").unwrap();
     until(&mut app, "added by ⌘Enter", |a| !shows(a, "id:add-dialog-add") && shows(a, "id:dev-lab-3"));
-    assert_eq!(saved("lab-3").map(|d| d.variables), Some(vec![("unit".to_string(), "api.service".to_string())]));
+    assert!(saved("lab-3").is_some());
 
     // ---- Add and Connect: a save that fails keeps the dialog and connects nothing.
     open_dialog(&mut app);

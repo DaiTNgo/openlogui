@@ -7,7 +7,6 @@ use crate::devices::settings::address;
 use crate::devices::settings::agents;
 use crate::devices::settings::browser_section;
 use crate::devices::settings::connect_with;
-use crate::devices::settings::default_logs;
 use crate::devices::settings::field;
 use crate::devices::settings::keepalive;
 use crate::devices::settings::name_row;
@@ -16,7 +15,6 @@ use crate::devices::settings::refresh;
 use crate::devices::settings::remove;
 use crate::devices::settings::save;
 use crate::devices::settings::tags;
-use crate::devices::settings::variables;
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use crate::ws::*;
@@ -47,8 +45,6 @@ pub(super) const TAG_X: f32 = 9.0;
 /// One line of hint text (`text_xs()`) with its leading. The sign-in note holds at least one
 /// line under its top gap, so a note that wraps can push what follows, never the other way.
 pub(super) const HINT_LINE_H: f32 = 17.0;
-/// The Variables field shows about three `name = value` lines before it grows.
-pub(super) const VARS_MIN_H: f32 = 64.0;
 /// The form scrolls to a part once it is laid out.
 pub(super) const REVEAL_WAIT_MS: u64 = 30;
 
@@ -194,8 +190,9 @@ pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
     let v = if d.kind == Kind::Adb { adb_server_part(v, w, &n) } else { v };
     let mut v = address(v, w, &n, &d);
     if d.kind == Kind::Ssh {
-        v = port_forwards(keepalive(route(sign_in(v, w, &n, &d), w, &n, &d), w, &n), w, &n, &d);
-        v = test_row(v, w, &n);
+        v = test_row(sign_in(v, w, &n, &d), w, &n);
+        // Network: how to get there, then what is kept up and tunnelled.
+        v = port_forwards(keepalive(route(v, w, &n, &d), w, &n), w, &n, &d);
     }
     if d.kind == Kind::Telnet {
         v = v
@@ -204,7 +201,7 @@ pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
             .child(text("Telnet sends the password and every line unencrypted. Use it only on a network you trust.").font_family(sans()).text_xs().text_color(theme().warn_text()).pt_1p5());
     }
 
-    // A Browser: its program, Open a browser and Test. It has no logs to default to, nor Terminal Commands to fill.
+    // A Browser: its program, Open a browser and Test.
     if d.kind == Kind::Browser {
         v = browser_section(v, w, &n);
     }
@@ -213,16 +210,12 @@ pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
         v = adb_section(v, w, &n);
     }
 
-    // Default Logs and Variables: a Browser has no logs to default to, nor Terminal Commands to fill.
-    if d.kind != Kind::Browser {
-        v = default_logs(v, w, &n);
-        v = variables(v, w, &n);
-    }
-    v = tags(v, w, &n, &d);
+    // Device: Tags, Agents.
+    v = agents(tags(v, w, &n, &d), w, &n, &d, mode);
 
     // Where it came from, and Remove: a Device not saved yet has neither.
     if mode == Mode::Create {
-        return agents(v, w, &n, &d, mode);
+        return v;
     }
     if let Some(alias) = &d.imported {
         let nr = n.clone();
@@ -235,7 +228,7 @@ pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
                 .child(crate::devices::tab::button("Refresh from config", "set-refresh-config", false, move || refresh(w, &nr))),
         );
     }
-    remove(agents(v, w, &n, &d, mode), w, &n)
+    remove(v, w, &n)
 }
 
 /// Head: name and Save / Revert. Its own `dynamic`, so a keystroke runs only

@@ -17,6 +17,9 @@ use super::form::port_of;
 use super::super::browser::Note;
 use super::super::browser;
 
+/// The SSH and Telnet Port field: room for a port's five digits.
+const PORT_W: f32 = 80.0; // token-ok: a port number's own width
+
 /// Connect with: SSH, ADB, Serial, Telnet, Browser. A type not built is greyed, not
 /// pickable (Add Device makes an SSH one), unless it is the saved Device's
 /// own: that one keeps it (devices-review 04).
@@ -30,7 +33,9 @@ pub(super) fn connect_with(v: View, w: Ws, n: &str, d: &Device) -> View {
             (k.label().to_string(), d.kind == k, format!("set-kind-{}", k.word()), go)
         })
         .collect();
-    v.child(section("Connect with")).child(segments_of(kinds)).child(text(d.kind.help()).font_family(sans()).text_xs().text_color(theme().hint()).pt_1())
+    // One slim row, not a section: it has no heading and no index entry.
+    let row = view().flex_row().flex_wrap().items_center().gap_2p5().pt_2().child(ui("Connect with").text_xs().text_color(theme().muted_foreground)).child(view().child(segments_of(kinds)));
+    v.child(row).child(text(d.kind.help()).font_family(sans()).text_xs().text_color(theme().hint()).pt_1())
 }
 
 /// Name: the Device's label, on its own row under Connect with. Empty, Add names it after its address.
@@ -58,7 +63,8 @@ pub(super) fn address(v: View, w: Ws, n: &str, d: &Device) -> View {
                     .gap_2p5()
                     .pt_2()
                     .child(field(w, n, if d.kind == Kind::Ssh { "User *" } else { "User" }, "set-user", true, |d| d.user.clone(), |d, s| d.user = s.to_string()))
-                    .child(field(w, n, "Port *", "set-port", true, |d| d.port.to_string(), |d, s| d.port = port_of(s))),
+                    // Narrow, and not marked: it always has a value (the form still refuses 0).
+                    .child(view().flex_row().flex_none().w(px(PORT_W)).child(field(w, n, "Port", "set-port", true, |d| d.port.to_string(), |d, s| d.port = port_of(s)))),
             )
         }
         Kind::Adb => v,

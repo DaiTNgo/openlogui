@@ -2,7 +2,6 @@
 
 use crate::devices::settings::field;
 use crate::devices::settings::number_of;
-use crate::devices::settings::section;
 use crate::devices::settings::section_help;
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
@@ -22,7 +21,7 @@ use super::form::port_of;
 /// Keepalive (SSH): "Keepalive every N s" and "Lost after N missed", and what they make together.
 pub(super) fn keepalive(v: View, w: Ws, n: &str) -> View {
     let nl = n.to_string();
-    v.child(section("Keepalive"))
+    v.child(section_help("Keepalive", "ServerAliveInterval and ServerAliveCountMax in ~/.ssh/config."))
         .child(
             view()
                 .flex_row()

@@ -1,10 +1,10 @@
 //! Device Settings, opened and closed by the gear of the Device tab's
-//! status bar: Connect with (SSH, ADB, Serial, Telnet, Browser), Address, Sign in,
-//! Route (a Jump Server), Default Logs, Variables (its Device Variables),
-//! Tags (no Device Group), where it came from, Agents (may an agent use it over MCP), and Remove. The form
-//! edits a draft; Save writes it. A Browser has, instead of Sign in, Route,
-//! Default Logs and Variables, its port, the browser program, "Open a
-//! browser" and Test (`browser`).
+//! status bar: Connect with (SSH, ADB, Serial, Telnet, Browser), then three groups: Connection
+//! (Address, Sign in), Network (Route through a Jump Server or proxy, Keepalive, Port forwards) and
+//! Device (Tags (no Device Group), Agents (may an agent use it over MCP)); then where it came from and
+//! Remove. The form edits a draft; Save writes it. A Browser has, instead of Sign in and Network, its
+//! port, the browser program, "Open a browser" and Test (`browser`). Default Logs and Device
+//! Variables are kept on the Device but are not on the form.
 
 mod adb_server;
 mod fields;
@@ -31,7 +31,7 @@ use sign_in::sign_in;
 use forwards::{keepalive, port_forwards};
 use route::{jump_blocked, route, route_hops};
 pub(in crate::devices) use meta::chip_pill;
-use meta::{agents, chip_x, default_logs, refresh, remove, save, tags, variables};
+use meta::{agents, chip_x, refresh, remove, save, tags};
 pub(crate) use adb::tcpip_note_shown;
 pub(in crate::devices) use adb::{connected_over_usb, run_switch};
 use adb::{By, adb_entered_by, adb_points_at, adb_section};
@@ -44,4 +44,4 @@ use logcat::logcat_defaults;
 // The helpers every sibling reaches through `use super::*`.
 pub use form::{ADDING, Mode, form, sections};
 pub(in crate::devices) use form::{check, draft, edit, error_line, port_of};
-use form::{FORM_MAX_W, HINT_LINE_H, REVEAL_WAIT_MS, TAG_INPUT_W, TAG_X, VARS_MIN_H, check_reach, section};
+use form::{FORM_MAX_W, HINT_LINE_H, REVEAL_WAIT_MS, TAG_INPUT_W, TAG_X, check_reach, section};
