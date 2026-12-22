@@ -94,17 +94,10 @@ pub(super) fn section_help(title: &str, help: &str) -> View {
     section(title).child(text(help.to_string()).font_family(sans()).text_xs().text_color(theme().hint()))
 }
 
-/// `part`, outlined while the last Test failed at it (`at`: "sign-in", "route"). The line is
-/// always there, clear when not, and the margin takes back its room.
+/// `part`, outlined while the last Test failed at it (`at`: "sign-in", "route").
 pub(super) fn outlined(w: Ws, key: &str, at: &'static str, part: View) -> View {
     let key = key.to_string();
-    view()
-        .mx(px(-3.0))
-        .px(px(2.0))
-        .border_1()
-        .rounded_md()
-        .border_color(move || if pointed(w, &key, at) { theme().error_edge() } else { no_ground() })
-        .child(part)
+    error_outline(part, move || pointed(w, &key, at))
 }
 
 /// A labeled text field of the draft.

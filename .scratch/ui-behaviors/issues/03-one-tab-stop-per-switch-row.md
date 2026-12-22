@@ -13,6 +13,6 @@ About 20 call sites: `settings/row.rs`, `shell/right_dock.rs` (columns), `filter
 `formats/editor/telemetry.rs`. A Filter column with 20 values would take 40 Tabs.
 
 - [ ] First a headless test: Tab through one such row and count the stops
-- [ ] One kit builder makes the row (press, `focusable(false)`, inert component), so call sites cannot get it wrong
+- [ ] (Part of the kit work, see `nsh-base-components/README.md`.) One kit builder makes the row (press, `focusable(false)`, inert component), so call sites cannot get it wrong
 - [ ] The component keeps the label, checked and disabled state; the row's own role and state go away
 - [ ] A row outside the kit that pairs `run_of` with `*_in_row` by hand fails a source test

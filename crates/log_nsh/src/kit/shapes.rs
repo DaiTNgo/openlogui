@@ -7,8 +7,10 @@ use crate::kit::tokens::AppTheme;
 use std::rc::Rc;
 use crate::kit::colors;
 use crate::kit::mono;
+use crate::kit::no_ground;
 use crate::kit::pressable;
 use crate::kit::soft_ground;
+use crate::kit::sp;
 use crate::kit::ui;
 use crate::size;
 
@@ -101,6 +103,12 @@ pub(crate) fn field_box_on(focused: impl Fn() -> bool + 'static) -> View {
         .border_1()
         .border_color(move || if focused() { theme().ring } else { theme().border })
         .bg(theme().background)
+}
+
+/// `part` (a group of controls) with a line in the error color around it while `on`. The line lies
+/// outside the part and takes no room, so nothing moves when it shows.
+pub(crate) fn error_outline(part: View, on: impl Fn() -> bool + 'static) -> View {
+    part.rounded_md().outline(px(1.0)).outline_offset(px(sp::XXS)).outline_color(move || if on() { theme().error_edge() } else { no_ground() })
 }
 
 /// A compact status or tag chip (`rounded_md`, `px_1p5()`, `text_xs()`) in `fg` on `bg`.
