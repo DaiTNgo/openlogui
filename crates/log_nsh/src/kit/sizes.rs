@@ -89,6 +89,10 @@ pub(crate) mod size {
     pub const TAB_BAR_H: f32 = 32.0;
     /// The window title bar (and Device files top alignment).
     pub const TITLE_BAR_H: f32 = 34.0;
+    /// The main window's least width (ADR 0050): the status bar's tiers end above it.
+    pub const WINDOW_MIN_W: f32 = 720.0;
+    /// The main window's least height.
+    pub const WINDOW_MIN_H: f32 = 480.0;
     /// The Bottom View's tab row and each tab inside a group.
     pub const BOTTOM_ROW_H: f32 = 36.0;
     pub const BOTTOM_TAB_H: f32 = 29.0;
