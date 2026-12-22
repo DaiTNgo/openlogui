@@ -15,6 +15,7 @@ use nsh_icon_lucide::Lucide;
 #[cfg(test)]
 use log_core::device::{Follow, LogcatSpec};
 use crate::kit::*;
+use crate::kit::Appearance;
 use nsh_base::{collapsible, theme};
 use crate::ws::*;
 use log_core::adb::advanced::{LogcatAdvanced, LogcatLayout, LogcatShape, LogcatTime, unsupported_message, unsupported_words};
@@ -312,36 +313,32 @@ fn body(adv: AdvState, id: Rc<str>, reads: Reads, runs: Rc<dyn Fn(&LogcatAdvance
 
     // Time: ms, µs, ns, since boot. A word the Device's Android lacks is greyed.
     let times: [(LogcatTime, &'static str, &'static str); 4] = [(LogcatTime::Ms, "ms", "ms"), (LogcatTime::Us, "µs", "us"), (LogcatTime::Ns, "ns", "ns"), (LogcatTime::SinceBoot, "since boot", "boot")];
-    let mut time_row = view().flex_row().flex_wrap().gap_1().test_id(&format!("{id}-time"));
-    for (t, label, key) in times {
-        let why = unsupported(&reads, LogcatAdvanced { time: t, ..Default::default() });
-        let cid = format!("{id}-time-{key}");
-        let ch = changed.clone();
-        let press: Box<dyn Fn()> = if why.is_some() {
-            Box::new(|| {})
-        } else {
-            Box::new(move || {
-                adv.time.set(t);
-                ch();
-            })
-        };
-        time_row = time_row.child(grey(view().child(soft_toggle(label, &cid, move || adv.time.get() == t, move || press())), why, &cid));
-    }
+    let words = times
+        .into_iter()
+        .map(|(t, label, key)| {
+            let choice = segment(t, label, format!("{id}-time-{key}"));
+            match unsupported(&reads, LogcatAdvanced { time: t, ..Default::default() }) {
+                Some(why) => choice.disabled_because(why),
+                None => choice,
+            }
+        })
+        .collect();
+    let ch = changed.clone();
+    let chosen = segments("Time", words).value(adv.time).size(SegSize::Small).on_change(move |t| {
+        adv.time.set(t);
+        ch();
+    });
+    let time_row = view().flex_row().test_id(&format!("{id}-time")).child(chosen);
 
     // Line layout: threadtime, time, brief, process, tag, thread, raw, long.
     let mut layout_row = view().flex_row().flex_wrap().gap_1().test_id(&format!("{id}-layout"));
     for l in LogcatLayout::ALL {
         let cid = format!("{id}-layout-{}", l.word());
         let ch = changed.clone();
-        layout_row = layout_row.child(view().child(soft_toggle(
-            l.word(),
-            &cid,
-            move || adv.layout.get() == l,
-            move || {
-                adv.layout.set(l);
-                ch();
-            },
-        )));
+        layout_row = layout_row.child(view().child(btn(l.word(), &cid).appearance(Appearance::Subtle).size(BtnSize::Small).checked(move || adv.layout.get() == l).on_press(move || {
+            adv.layout.set(l);
+            ch();
+        })));
     }
 
     // Extra arguments.

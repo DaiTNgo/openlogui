@@ -21,7 +21,6 @@ use nsh_base::SelectItem;
 use nsh_base::SelectValue;
 use nsh_base::select;
 use nsh_base::theme;
-use super::fields::segments;
 use super::form::draft;
 use super::form::edit;
 use super::form::port_of;
@@ -111,17 +110,17 @@ pub(super) fn route(v: View, w: Ws, n: &str, d: &Device) -> View {
     let ways = RouteChoice::ALL
         .iter()
         .map(|&c| {
-            let k = n.to_string();
             let id = format!("set-route-{}", match c {
                 RouteChoice::Direct => "direct",
                 RouteChoice::Jump => "jump",
                 RouteChoice::Proxy => "proxy",
                 RouteChoice::Command => "command",
             });
-            (c.label().to_string(), choice == c, id, Box::new(move || edit(w, &k, |d| d.set_route(c))) as Box<dyn Fn()>)
+            segment(c, c.label(), id)
         })
         .collect();
-    let part = view().gap_1().child(segments(ways));
+    let k = n.to_string();
+    let part = view().gap_1().child(segments("Route", ways).value(choice).on_change(move |c| edit(w, &k, |d| d.set_route(c))).self_start());
     let part = match choice {
         RouteChoice::Direct => part.child(route_line(w, n)),
         RouteChoice::Jump => jump_route(part, w, n, d),
@@ -134,29 +133,20 @@ pub(super) fn route(v: View, w: Ws, n: &str, d: &Device) -> View {
 /// Route › Proxy: its type (SOCKS5, SOCKS4, HTTP), host, port, user; the password is asked.
 pub(super) fn proxy_route(v: View, w: Ws, n: &str, d: &Device) -> View {
     let kind = d.proxy.as_ref().map(|p| p.kind).unwrap_or_default();
-    let kinds = [ProxyKind::Socks5, ProxyKind::Socks4, ProxyKind::Http]
-        .iter()
-        .map(|&k| {
-            let name = n.to_string();
-            (
-                k.label().to_string(),
-                kind == k,
-                format!("set-proxy-{}", k.label().to_lowercase()),
-                Box::new(move || {
-                    edit(w, &name, |d| {
-                        if let Some(p) = d.proxy.as_mut() {
-                            // The port follows the type while it still holds the old type's usual one.
-                            if p.port == p.kind.default_port() {
-                                p.port = k.default_port();
-                            }
-                            p.kind = k;
-                        }
-                    })
-                }) as Box<dyn Fn()>,
-            )
+    let kinds = [ProxyKind::Socks5, ProxyKind::Socks4, ProxyKind::Http].iter().map(|&k| segment(k, k.label(), format!("set-proxy-{}", k.label().to_lowercase()))).collect();
+    let name = n.to_string();
+    let types = segments("Proxy type", kinds).value(kind).on_change(move |k: ProxyKind| {
+        edit(w, &name, |d| {
+            if let Some(p) = d.proxy.as_mut() {
+                // The port follows the type while it still holds the old type's usual one.
+                if p.port == p.kind.default_port() {
+                    p.port = k.default_port();
+                }
+                p.kind = k;
+            }
         })
-        .collect();
-    v.child(view().pt_2().child(segments(kinds)))
+    });
+    v.child(view().pt_2().child(types.self_start()))
         .child(view().flex_row().gap_2p5().pt_1p5().items_end()
             .child(field_hint(w, n, "Proxy host", "set-proxy-host", true, "proxy.corp", |d| d.proxy.as_ref().map(|p| p.host.clone()).unwrap_or_default(), |d, s| {
                 if let Some(p) = d.proxy.as_mut() {

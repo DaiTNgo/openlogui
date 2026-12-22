@@ -99,7 +99,7 @@ fn card(w: Ws) -> View {
     let value = w.dev.name_text;
     let free = dynamic(move || match w.dev.name_error.get().and_then(|(_, free)| free) {
         None => view(),
-        Some(free) => text_btn(format!("Use {free}"), "name-dialog-use-free", move || {
+        Some(free) => link_btn(format!("Use {free}"), "name-dialog-use-free").on_press(move || {
             value.set(free.clone());
             w.dev.name_error.set(None);
         }),

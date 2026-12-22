@@ -32,6 +32,7 @@ use log_core::device::browser_launch::{self, Opened};
 use log_core::device::browser_url::{UrlMatcher, host_path, pattern_text};
 use log_core::device::{Device, Kind};
 use crate::kit::*;
+use crate::kit::Shape;
 use nsh_base::theme;
 use crate::ws::*;
 use log_core::cdp::{self, BrowserHub, Endpoint, HubConfig, HubState, HubStatus, TabInfo, TabKind};
@@ -512,7 +513,7 @@ fn connected(w: Ws, name: String) -> View {
         for (id, label, test) in options {
             let on = chosen == id;
             let n = n.clone();
-            chips = chips.child(choice_chip(label, &test, move || on, move || devs.update(&n, |rt| rt.browser.into = id)));
+            chips = chips.child(btn(label, &test).shape(Shape::Circular).size(BtnSize::Small).checked(on).on_press(move || devs.update(&n, |rt| rt.browser.into = id)));
         }
         chips
     });
@@ -521,7 +522,7 @@ fn connected(w: Ws, name: String) -> View {
         let (_, _, b) = model.get();
         !matches!(pattern_state(&b.pattern), PatternState::Invalid(_)) && (!b.ticks.is_empty() || !b.pattern.trim().is_empty())
     };
-    let follow_btn = btn("Follow", "dev-browser-follow").primary(true).size(BtnSize::Row).enabled(ready).on_press(move || press_follow(w, &n, typed));
+    let follow_btn = btn("Follow", "dev-browser-follow").primary(true).size(BtnSize::Row).disabled(move || !ready()).on_press(move || press_follow(w, &n, typed));
     let foot = view()
         .flex_none()
         .gap_1p5()
@@ -559,7 +560,10 @@ fn tab_row(w: Ws, name: &str, r: &Row) -> View {
         })
     };
     let content = view().flex_1().min_w(px(0.0)).gap_0p5().child(ui(r.title.clone()).truncate().text_color(theme().foreground)).child(sub);
-    tick_row(r.ticked, format!("Tick {} to read it", r.title), &format!("dev-tab-{}", r.target_id), flip, content)
+    checkbox(format!("Tick {} to read it", r.title), format!("dev-tab-{}", r.target_id))
+        .checked(r.ticked)
+        .label(content)
+        .on_change(move |_| flip())
         .px(px(LIST_PAD_X))
         .py(px(ROW_PY))
         .bg(if r.ticked { theme().primary_wash() } else { theme().background })

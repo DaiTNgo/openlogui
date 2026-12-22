@@ -249,14 +249,14 @@ fn template_row(w: Ws, put: crate::highlight::of_view::Put, key: &FormatKey, for
             let mut row = view().flex_row().items_center().gap_1();
             if s.renaming.get() == Some(id) {
                 row = row
-                    .child(text_btn_in("Save", format!("tpl-rename-save-{id}"), theme().primary, move || commit_rename(w)))
-                    .child(text_btn_in("Cancel", format!("tpl-rename-cancel-{id}"), theme().muted_foreground, move || cancel_rename(w)));
+                    .child(link_btn("Save", format!("tpl-rename-save-{id}")).on_press(move || commit_rename(w)))
+                    .child(link_btn("Cancel", format!("tpl-rename-cancel-{id}")).tone(BtnTone::Neutral).on_press(move || cancel_rename(w)));
             } else {
                 let (t1, t2, k, f) = (t.clone(), t.clone(), key.clone(), format_name.clone());
                 row = row
-                    .child(text_btn_in("Rename", format!("tpl-rename-{id}"), theme().primary, move || begin_rename(w, &t1)))
-                    .child(text_btn_in(if is_default { "Remove ★" } else { "Make ★ default" }, format!("tpl-star-{id}"), theme().primary, move || set_default(w, &k, &t2, !is_default, &f)))
-                    .child(text_btn_in("Delete", format!("tpl-delete-{id}"), theme().destructive, move || {
+                    .child(link_btn("Rename", format!("tpl-rename-{id}")).on_press(move || begin_rename(w, &t1)))
+                    .child(link_btn(if is_default { "Remove ★" } else { "Make ★ default" }, format!("tpl-star-{id}")).on_press(move || set_default(w, &k, &t2, !is_default, &f)))
+                    .child(link_btn("Delete", format!("tpl-delete-{id}")).tone(BtnTone::Danger).on_press(move || {
                         // The Log Spaces that follow it keep its rules as their own; the status bar offers Undo.
                         crate::highlight::panel::delete_template(w, put, id);
                         w.tpl.refresh();

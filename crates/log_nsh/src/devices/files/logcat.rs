@@ -28,7 +28,7 @@ pub(super) fn logcat_row(w: Ws, name: &str, rt: &Rt, app: Signal<String>, apps: 
     let buffers = devs.get(name).map(|d| adb_app::buffers_text(&d)).unwrap_or_default();
     let (n1, n2, n4) = (name.to_string(), name.to_string(), name.to_string());
     let dots = ibtn(Lucide::Ellipsis, "More for logcat", "dev-more-logcat")
-        .glyph(size::ICON)
+        .icon_size(size::ICON)
         .in_row()
         .popup(move || menu_open)
         .on_press(move || {

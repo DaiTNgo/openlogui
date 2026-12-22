@@ -317,7 +317,7 @@ fn foot_bar(w: Ws, n: &str) -> View {
                 .items_center()
                 .gap_2()
                 .child(if changed { btn("Revert", "set-revert").size(BtnSize::Row).on_press(move || w.dev.drafts.update(|m| { m.remove(&a); })) } else { view() })
-                .child(btn("Save", "set-save").primary(true).size(BtnSize::Row).enabled(move || changed && !blocked).on_press(move || save(w, &b)))
+                .child(btn("Save", "set-save").primary(true).size(BtnSize::Row).disabled(!changed || blocked).on_press(move || save(w, &b)))
         }))
 }
 

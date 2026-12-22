@@ -84,7 +84,14 @@ fn find_bar(w: Ws) -> View {
         .border_b(px(1.0))
         .border_color(theme().line_soft())
         .child(find_field(w))
-        .child(icon_btn(Lucide::Funnel, "Show only lines with a find (Find Filter)", "fp-find-filter", move || fp.find_filter().get(), move || fp.set_find_filter(!fp.find_filter().get())).flex_shrink_0())
+        .child(
+            ibtn(Lucide::Funnel, "Show only lines with a find (Find Filter)", "fp-find-filter")
+                .size(BtnSize::Medium)
+                .checked(move || fp.find_filter().get())
+                .no_tip()
+                .on_press(move || fp.set_find_filter(!fp.find_filter().get()))
+                .flex_shrink_0(),
+        )
         // Search Highlight (Settings › Log view): whether Search's Matches are painted in the Bottom View.
         .child(crate::settings::setting_control(w, search_highlight_def(), Lucide::Highlighter, "fp-search-highlight"))
         .child(mono(move || SharedString::from(count_now(w))).ml_1p5().flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(theme().muted_foreground).test_id("fp-count"))

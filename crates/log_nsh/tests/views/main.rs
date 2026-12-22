@@ -76,3 +76,5 @@ mod themes;
 mod time_deltas;
 mod view_navigation;
 mod view_settings;
+#[cfg(debug_assertions)]
+mod widget_book;

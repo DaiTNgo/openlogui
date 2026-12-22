@@ -364,7 +364,7 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                         .gap_1p5()
                         .test_id("dev-deleting")
                         .child(note_line(format!("Deleting… {done}/{of}"), NoteTone::Error).flex_1().min_w(px(0.0)))
-                        .child(text_btn("Stop", "dev-delete-stop", move || xfer::stop_delete(&n)));
+                        .child(link_btn("Stop", "dev-delete-stop").on_press(move || xfer::stop_delete(&n)));
                 }
                 if let Some(dir) = waiting.first().cloned() {
                     let n = nn.clone();
@@ -377,7 +377,7 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                         .test_id("dev-waiting-logs")
                         .label(format!("Follows them once a .log file is in {dir}"))
                         .child(note_line(format!("Waiting for *.log in {dir}…{more}"), NoteTone::Muted).flex_1().min_w(px(0.0)))
-                        .child(text_btn("Cancel", "dev-waiting-cancel", move || crate::devices::stop_waiting_logs(w, &n, &dir)));
+                        .child(link_btn("Cancel", "dev-waiting-cancel").on_press(move || crate::devices::stop_waiting_logs(w, &n, &dir)));
                 }
                 let (said, id) = if device::is_glob(&path_sig.get()) {
                     ("A glob: every file of the folder it matches is picked.", "dev-glob-hint")

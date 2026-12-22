@@ -3,7 +3,7 @@
 //! A look is written once, in `src/kit/`. This counts, per file outside `kit/`, what a feature draws by hand.
 //! `CEILINGS` holds today's counts: they can only go down. A file that is not listed may have none.
 //!
-//! - `press`: `.on_press(` / `.on_mouse_down(` on a box made here (`view()`, `row_btn()`, …). Use `btn`, `ibtn`, `choice_chip`…
+//! - `press`: `.on_press(` / `.on_mouse_down(` on a box made here (`view()`, `row_btn()`, …). Use `btn`, `ibtn`, `link_btn`…
 //! - `surface`: a `view()` with rounded corners and an edge or a ground. Use `card`, `pill`, `chip`…
 //! - `input`: a bare `input()`. Use `field`, `field_sm`, `bare_field`.
 //! - `sans`: `text(..).font_family(sans())`. Use `note`, `note_line`, `ui`.
@@ -52,7 +52,6 @@ const CEILINGS: &[(&str, [usize; 5])] = &[
     ("formats/editor/telemetry.rs", [1, 0, 0, 0, 0]),
     ("highlight/format_templates.rs", [0, 1, 0, 0, 0]),
     ("highlight/panel.rs", [2, 6, 0, 0, 1]),
-    ("live/android.rs", [1, 0, 0, 0, 0]),
     ("live/console/cmds.rs", [1, 0, 0, 0, 0]),
     ("live/console/panel.rs", [2, 1, 0, 0, 0]),
     ("live/edit.rs", [0, 0, 0, 0, 1]),
@@ -61,7 +60,7 @@ const CEILINGS: &[(&str, [usize; 5])] = &[
     ("live/open_picker/names.rs", [0, 1, 0, 0, 0]),
     ("live/open_picker/start.rs", [1, 0, 0, 0, 0]),
     ("live/picker.rs", [3, 1, 0, 0, 1]),
-    ("live/sources.rs", [3, 1, 0, 0, 4]),
+    ("live/sources.rs", [2, 1, 0, 0, 4]),
     ("live/terminal_panel.rs", [1, 3, 0, 0, 2]),
     ("marks/bookmarks.rs", [2, 0, 0, 0, 0]),
     ("marks/markers.rs", [0, 1, 0, 0, 0]),
@@ -77,11 +76,11 @@ const CEILINGS: &[(&str, [usize; 5])] = &[
     ("settings/inline.rs", [0, 0, 0, 0, 1]),
     ("settings/keymap_page.rs", [1, 0, 0, 0, 0]),
     ("settings/page.rs", [1, 1, 0, 1, 2]),
-    ("settings/row.rs", [1, 0, 0, 0, 1]),
+    ("settings/row.rs", [0, 0, 0, 0, 1]),
     ("settings/search_links.rs", [1, 0, 0, 0, 0]),
     ("shell/bottom_view.rs", [1, 5, 1, 0, 1]),
     ("shell/left_dock.rs", [1, 2, 0, 0, 0]),
-    ("shell/right_dock.rs", [3, 1, 0, 0, 0]),
+    ("shell/right_dock.rs", [1, 1, 0, 0, 0]),
     ("shell/start.rs", [1, 0, 0, 1, 0]),
     ("shell/status_bar.rs", [2, 0, 0, 0, 1]),
     ("shell/tab_bar.rs", [1, 3, 0, 0, 0]),
@@ -243,8 +242,19 @@ fn it_counts_hand_made_controls_and_not_kit_ones() {
     assert_eq!(count(kit), [0; 5]);
 }
 
-/// A switch or a tick inside a pressable row is the row's one Tab stop: the row itself is not focusable
-/// (`ui-behaviors/03`). `switch_row` and `tick_row` do that; a row put together by hand says it.
+/// Whether a box made here takes a press and has a `switch(` or a `checkbox(` among its parts.
+fn presses_around_a_control(code: &str) -> bool {
+    BOXES.iter().any(|b| {
+        calls(code, b).any(|i| {
+            let methods = chain(code, after_group(code.as_bytes(), i + b.find('(').expect("a call")));
+            methods.iter().any(|(m, _)| *m == "on_press" || *m == "on_mouse_down")
+                && methods.iter().any(|(_, a)| calls(a, "switch(").next().is_some() || calls(a, "checkbox(").next().is_some())
+        })
+    })
+}
+
+/// A row with a switch or a tick is one Tab stop and toggles once (`ui-behaviors/03`): give the control its row as
+/// `.label(..)`. A press on a box made by hand around it would be a second one.
 #[test]
 fn a_row_with_a_switch_or_a_tick_is_one_tab_stop() {
     fn look(dir: &Path, wrong: &mut Vec<String>) {
@@ -257,13 +267,15 @@ fn a_row_with_a_switch_or_a_tick_is_one_tab_stop() {
                 continue;
             }
             let src = std::fs::read_to_string(&p).unwrap_or_default();
-            let controls = src.matches("switch_in_row(").count() + src.matches("checkbox_in_row(").count();
-            if controls > src.matches(".focusable(false)").count() {
+            let code: String = src.lines().filter(|l| !l.trim_start().starts_with("//")).collect::<Vec<_>>().join("\n");
+            if presses_around_a_control(&code) {
                 wrong.push(p.display().to_string());
             }
         }
     }
+    assert!(presses_around_a_control(r#"row_btn().on_press(flip).child(dynamic(move || switch(name, id).checked(on).on_change(f)))"#));
+    assert!(!presses_around_a_control(r#"view().child(switch(name, id).label(row).on_change(f)); row_btn().on_press(go).child(p.switch(key))"#));
     let mut wrong = Vec::new();
     look(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut wrong);
-    assert!(wrong.is_empty(), "use switch_row or tick_row, or make the row .focusable(false): {wrong:?}");
+    assert!(wrong.is_empty(), "give the switch or checkbox its row as .label(..): {wrong:?}");
 }

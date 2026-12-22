@@ -16,6 +16,7 @@ pub(crate) mod cmds;
 
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
+use crate::kit::Appearance;
 use nsh_base::{collapsible, theme};
 use crate::ws::*;
 use log_core::filter::FilterPass;
@@ -783,7 +784,7 @@ fn hidden_section(w: Ws) -> View {
                         .label(text.clone())
                         .test_id(&format!("patterns-hidden-{i}"))
                         .child(scroll().horizontal().scrollbar(false).flex_1().min_w(px(0.0)).child(mono(text).text_xs().text_color(theme().muted_foreground).flex_none()))
-                        .child(text_btn("Show again", format!("patterns-hidden-show-{i}"), move || {
+                        .child(link_btn("Show again", format!("patterns-hidden-show-{i}")).on_press(move || {
                             let (a, said) = (again.clone(), said.clone());
                             crate::live::scope::change(w, id, move |s| { s.show_pattern_again(&a); }, move |_| format!("Showing again: {said}"));
                         })),
@@ -879,7 +880,7 @@ fn tally_values(space: &crate::spaces::timeline::Space, template: Template, walk
 fn values_panel(w: Ws, tab: Tab) -> View {
     view().flex_none().child(dynamic(move || {
         let Some(v) = tab.values.get() else { return view() };
-        let close = text_btn("Close", "patterns-values-close", move || tab.values.set(None));
+        let close = link_btn("Close", "patterns-values-close").on_press(move || tab.values.set(None));
         let head = view()
             .flex_row()
             .items_center()
@@ -1005,8 +1006,11 @@ fn head(w: Ws, tab: Tab) -> View {
     .text_xs()
     .text_color(theme().muted_foreground)
     .test_id("patterns-summary");
-    let main = soft_toggle("Main View", "patterns-over-main", move || tab.over.get() == Over::Main, move || set_over(w, tab, Over::Main));
-    let focus = soft_toggle("Focus", "patterns-over-focus", move || tab.over.get() == Over::Focus, move || set_over(w, tab, Over::Focus));
+    let over = segments("Count over", vec![segment(Over::Main, "Main View", "patterns-over-main"), segment(Over::Focus, "Focus", "patterns-over-focus")])
+        .value(move || tab.over.get())
+        .size(SegSize::Small)
+        .on_change(move |o| set_over(w, tab, o))
+        .flex_none();
     let notice = dynamic(move || {
         let s = tab.snap.get();
         let Some(s) = s else { return view() };
@@ -1031,7 +1035,11 @@ fn head(w: Ws, tab: Tab) -> View {
         .test_id("patterns-since-menu")
         .on_press(move |e: &PressEvent| since_popup(w, tab, e.page_position))
         .child(ui("Since…").text_xs().text_color(theme().primary));
-    let only_new = soft_toggle("Only new", "patterns-only-new", move || tab.only_new.get(), move || tab.only_new.update(|o| *o = !*o));
+    let only_new = btn("Only new", "patterns-only-new")
+        .appearance(Appearance::Subtle)
+        .size(BtnSize::Small)
+        .checked(move || tab.only_new.get())
+        .on_press(move || tab.only_new.update(|o| *o = !*o));
     view()
         .flex_none()
         .flex_col()
@@ -1045,8 +1053,7 @@ fn head(w: Ws, tab: Tab) -> View {
                 .gap_1p5()
                 .px_2()
                 .child(find)
-                .child(main)
-                .child(focus),
+                .child(over),
         )
         .child(view().flex_none().flex_row().items_center().px_2().pb_1().child(summary))
         .child(notice)

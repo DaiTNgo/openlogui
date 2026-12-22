@@ -193,7 +193,7 @@ fn details(w: Ws, note: Note) -> View {
     let anchor = element_ref();
     let open = w.dev.test_details;
     view()
-        .child(view().element_ref(&anchor).child(text_btn("Details", "set-test-details", move || open.set(!open.get_untracked()))))
+        .child(view().element_ref(&anchor).child(link_btn("Details", "set-test-details").on_press(move || open.set(!open.get_untracked()))))
         .child(when(move || open.get(), move || crate::kit::overlay::popover_at(&anchor, Placement::Top, Align::Start, sp::XS, move || open.set(false), details_card(w, &note))))
 }
 

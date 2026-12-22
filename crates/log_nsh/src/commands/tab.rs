@@ -42,6 +42,7 @@ use log_core::device::Kind as DevKind;
 use crate::devices::Conn;
 use crate::terminal::Kind;
 use crate::kit::*;
+use crate::kit::Appearance;
 use nsh_base::theme;
 use crate::kit::tokens::Palette;
 use crate::kit::overlay::{menu_choice_row, menu_popup_style, menu_sep, tip};
@@ -316,9 +317,9 @@ fn edit_body(w: Ws, page: String) -> View {
         let n = untracked(|| draft(w, &pp)).map(|d| d.name).unwrap_or_default();
         let on = w.cmds.pins.with(|p| p.contains(&n));
         let label = "Pinned above the Terminal's prompt";
-        tick_row(on, label, "cmd-pin", move || toggle_pin(w, &n), ui(label).text_color(theme().fg_2())).mt_4()
+        checkbox(label, "cmd-pin").checked(on).label(ui(label).text_color(theme().fg_2())).on_change(move |_| toggle_pin(w, &n)).mt_4()
     }));
-    body = body.child(view().flex_row().items_center().mt_2().child(ibtn(Lucide::ListVideo, "Commands dock", "cmd-dock").size(BtnSize::Xs).on_press(move || show_dock(w))).child(text_btn("Open the Commands dock", "cmd-dock-link", move || show_dock(w))));
+    body = body.child(view().flex_row().items_center().mt_2().child(ibtn(Lucide::ListVideo, "Commands dock", "cmd-dock").size(BtnSize::Xs).on_press(move || show_dock(w))).child(link_btn("Open the Commands dock", "cmd-dock-link").on_press(move || show_dock(w))));
     view().flex_1().min_h(px(0.0)).child(scroll().flex_1().min_h(px(0.0)).child(body))
 }
 
@@ -347,7 +348,7 @@ fn run_rules(w: Ws, page: String) -> View {
                     .gap_2()
                     .test_id("cmd-nowhere")
                     .child(note(said, NoteTone::Warn))
-                    .child(text_btn("Clear", "cmd-nowhere-clear", move || set_field(w, &p, |d| d.types.clear()))),
+                    .child(link_btn("Clear", "cmd-nowhere-clear").on_press(move || set_field(w, &p, |d| d.types.clear()))),
             );
             above = true;
         } else if offered.len() > 1 {
@@ -366,7 +367,10 @@ fn run_rules(w: Ws, page: String) -> View {
                     })
                 };
                 row = row.child(
-                    tick_row(types.contains(&k), k.label(), &format!("cmd-type-{}", k.word()), flip, ui(k.label()).text_color(theme().fg_2()))
+                    checkbox(k.label(), format!("cmd-type-{}", k.word()))
+                        .checked(types.contains(&k))
+                        .label(ui(k.label()).text_color(theme().fg_2()))
+                        .on_change(move |_| flip())
                         .gap_1p5()
                         .tooltip(tip(k.help().to_string())),
                 );
@@ -382,7 +386,7 @@ fn run_rules(w: Ws, page: String) -> View {
             .gap_2()
             .child(ui("Ask before running").text_color(theme().fg_2()))
             .child(note("Run asks first, here and in the Terminal; an agent cannot run it", NoteTone::Hint));
-        let ask_row = tick_row(ask, "Ask before running", "cmd-ask", move || set_field(w, &p, |d| d.ask = !d.ask), content);
+        let ask_row = checkbox("Ask before running", "cmd-ask").checked(ask).label(content).on_change(move |_| set_field(w, &p, |d| d.ask = !d.ask));
         out.child(ask_row.when(above, |v| v.mt_2p5()))
     }))
 }
@@ -518,7 +522,7 @@ fn result_head(w: Ws, page: &str, d: &Draft, run: Option<&Run>) -> View {
     let dev = if run.dev.is_empty() { d.dev.clone().unwrap_or_default() } else { run.dev.clone() };
     if !dev.is_empty() {
         let p = page.to_string();
-        v = v.child(text_btn(format!("on {dev}"), "cmd-res-dev", move || run::change_device(w, &p)).tooltip(tip("Run it on another Device".to_string())));
+        v = v.child(link_btn(format!("on {dev}"), "cmd-res-dev").on_press(move || run::change_device(w, &p)).tooltip(tip("Run it on another Device".to_string())));
     }
     let color = match run.status {
         Status::Done => theme().ok_text(),
@@ -849,7 +853,7 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
             .size(BtnSize::Bar)
             .icon(Lucide::Play)
             .tip(try_tip)
-            .enabled(move || can)
+            .disabled(!can)
             .on_press(move || run::run_here(w, &pr, false))
     };
     view()
@@ -871,7 +875,7 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
         .child(run_btn)
         .child(switch)
         .child(
-            more_btn("More", "cmd-more").size(BtnSize::Bar).edge().on_press(move || more_menu(w, &mc)),
+            more_btn("More", "cmd-more").size(BtnSize::Bar).appearance(Appearance::Secondary).on_press(move || more_menu(w, &mc)),
         )
 }
 

@@ -442,7 +442,10 @@ fn body(w: Ws, p: Panel) -> View {
             set_raw_time(w, id, !raw);
         };
         panel = panel.child(
-            switch_row(raw, "Giờ như trong file", "live-sources-raw", flip, ui("Giờ như trong file").text_xs().text_color(theme().foreground))
+            switch("Giờ như trong file", "live-sources-raw")
+                .checked(raw)
+                .label(ui("Giờ như trong file").text_xs().text_color(theme().foreground))
+                .on_change(move |_| flip())
                 .h(px(size::ROW_H))
                 .px_2p5()
                 .hover_soft()
@@ -477,7 +480,7 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
     };
     let (down_key, up_key) = (key.clone(), key.clone());
     let step = |id_: String, tip: &'static str, up: bool, k: String, off: bool| {
-        ibtn(if up { Lucide::Plus } else { Lucide::Minus }, tip, id_).color(theme().fg_2()).no_tip().enabled(move || !off).on_press(move || {
+        ibtn(if up { Lucide::Plus } else { Lucide::Minus }, tip, id_).icon_color(theme().fg_2()).no_tip().disabled(off).on_press(move || {
             nudge(w, id, &k, up);
         })
     };
@@ -519,31 +522,32 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
     }
     for (name, label) in g.files {
         let (n_box, n_press) = (name.clone(), name.clone());
-        let flip = press_of(move || {
-            let ticked = !is_hidden(w, &n_press);
-            set_shown(w, &n_press, !ticked);
-        });
-        let flip_box = flip.clone();
         let running = g.processes.iter().find(|(f, _)| *f == name).map(|(_, t)| t.clone());
         let tip_text = g.tips.iter().find(|(f, _)| *f == name).map(|(_, t)| t.clone());
         let file_notes = g.file_notes.iter().find(|(f, _)| *f == name).map(|(_, n)| n.clone()).unwrap_or_default();
-        let mut row = row_btn()
-                .h(px(size::ROW_H))
-                .px_2p5()
-                .gap_2()
-                .hover_soft()
-                // One Tab stop: the box inside.
-                .focusable(false)
-                .label({
-                    let n = name.clone();
-                    let base = format!("{name} — {label}");
-                    move || if is_hidden(w, &n) { format!("{base}\nUnticked: its lines are not kept") } else { base.clone() }
-                })
-                .test_id(&format!("live-source-{name}"))
-                .on_press(run_of(&flip))
-                .child(dynamic(move || checkbox_in_row(!is_hidden(w, &n_box), size::ICON, theme().primary, Lucide::Check, format!("Keep the lines of {n_box}"), &flip_box)))
-                .child(mono(name.clone()).flex_none().text_xs().text_color(theme().foreground))
-                .child(mono(label).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().faint()));
+        let content = view()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .flex_1()
+            .min_w(px(0.0))
+            .child(mono(name.clone()).flex_none().text_xs().text_color(theme().foreground))
+            .child(mono(label.clone()).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().faint()));
+        let mut row = checkbox(format!("Keep the lines of {name}"), format!("live-source-{name}"))
+            .checked(move || !is_hidden(w, &n_box))
+            .label(content)
+            .on_change(move |_| {
+                let ticked = !is_hidden(w, &n_press);
+                set_shown(w, &n_press, !ticked);
+            })
+            .h(px(size::ROW_H))
+            .px_2p5()
+            .hover_soft()
+            .label({
+                let n = name.clone();
+                let base = format!("{name} — {label}");
+                move || if is_hidden(w, &n) { format!("{base}\nUnticked: its lines are not kept") } else { base.clone() }
+            });
         if let Some(t) = tip_text {
             row = row.tooltip(crate::kit::overlay::tip(t));
         }

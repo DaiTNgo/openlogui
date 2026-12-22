@@ -527,7 +527,7 @@ fn tel_body(w: Ws, page: &str, s: TelShape) -> View {
                 .mt_1p5()
                 .test_id("format-tel-not-installed")
                 .child(note(format!("{name} is not installed: this format's lines are not read as telemetry until it is."), NoteTone::Hint).flex_1())
-                .child(text_btn("Open Plugins", "format-tel-open-plugins", move || open_plugins_page(w))),
+                .child(link_btn("Open Plugins", "format-tel-open-plugins").on_press(move || open_plugins_page(w))),
         ),
         Some((_, Some(config))) if config.is_empty() => out.child(note("This plugin has no settings.", NoteTone::Hint).mt_1p5()),
         Some((_, Some(config))) => {
@@ -579,11 +579,7 @@ fn setting_row(w: Ws, page: &str, st: &Setting) -> View {
                 _ => false,
             };
             let (p2, st3) = (p.clone(), st.clone());
-            let on2 = on.clone();
-            let flip = press_of(move || set_setting(w, &p2, &st3, Value::Bool(!on2(&p2))));
-            let label = st.label.clone();
-            let id = id.clone();
-            view().child(dynamic(move || switch_btn(on(&p), label.clone(), &id, run_of(&flip))))
+            view().child(switch(st.label.clone(), &id).checked(move || on(&p)).on_change(move |v| set_setting(w, &p2, &st3, Value::Bool(v))))
         }
         kind => {
             let (pv, pc, sv, sc) = (page.to_string(), page.to_string(), st.clone(), st.clone());

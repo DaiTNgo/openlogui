@@ -23,12 +23,11 @@ use crate::devices::Conn;
 use crate::kit::*;
 use nsh_base::theme;
 use crate::files::paths::{Recent, Verb};
-use crate::files::picker::{Since, go_button, orow, seg};
+use crate::files::picker::{Since, go_button, orow};
 use crate::spaces::entry::SourceSpec;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use std::rc::Rc;
 
 const FIELD_W: f32 = 340.0; // token-ok: a path on a Device
 const FIELD_SM_W: f32 = size::NAME_SM_W;
@@ -766,7 +765,7 @@ fn device_chips(w: Ws) -> impl IntoElement {
         for d in super::picker::followable(w) {
             let here = d.name == cur;
             let n = d.name.clone();
-            v = v.child(choice_chip(d.name.clone(), format!("live-edit-device-{}", d.name), move || here, move || {
+            v = v.child(btn(d.name.clone(), format!("live-edit-device-{}", d.name)).shape(Shape::Circular).size(BtnSize::Small).checked(here).on_press(move || {
                 e.error.set(None);
                 e.device.set(n.clone());
             }));
@@ -784,18 +783,12 @@ fn start_row(w: Ws) -> impl IntoElement {
             return view();
         }
         let since = e.since.get();
-        let s = |label: &str, v: Since, id: &str| {
-            (
-                label.to_string(),
-                since == v,
-                id.to_string(),
-                Rc::new(move || {
-                    e.error.set(None);
-                    e.since.set(v);
-                }) as Rc<dyn Fn()>,
-            )
-        };
-        let mut row = view().flex_row().items_center().gap_2().child(seg(vec![s("Newest lines", Since::Newest, "live-edit-newest"), s("Last 1h", Since::Hour, "live-edit-1h"), s("Last 24h", Since::Day, "live-edit-24h"), s("A time…", Since::Time, "live-edit-time")]));
+        let ways = vec![segment(Since::Newest, "Newest lines", "live-edit-newest"), segment(Since::Hour, "Last 1h", "live-edit-1h"), segment(Since::Day, "Last 24h", "live-edit-24h"), segment(Since::Time, "A time…", "live-edit-time")];
+        let picked = segments("Start from", ways).size(SegSize::Small).value(since).on_change(move |v| {
+            e.error.set(None);
+            e.since.set(v);
+        });
+        let mut row = view().flex_row().items_center().gap_2().child(picked);
         if since == Since::Time {
             row = row.child(dialog_field(FIELD_SM_W, "Start from", "live-edit-at").placeholder("10:00 or 2026-12-12 09:30").value(e.at).on_change(move |t: &str| {
                 e.error.set(None);

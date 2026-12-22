@@ -73,7 +73,7 @@ pub(crate) mod size {
     pub const BTN_XS: f32 = 20.0;
     /// A button inside a field, and the slot of a field's leading icon.
     pub const BTN_SM: f32 = 22.0;
-    /// A button standing alone (`icon_btn`, `bar_btn`, `action_btn`).
+    /// A button standing alone (`BtnSize::Medium`).
     pub const BTN: f32 = 24.0;
     /// A list row across docks, menus and rule lists.
     pub const ROW_H: f32 = 26.0;

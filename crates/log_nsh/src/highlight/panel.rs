@@ -194,10 +194,10 @@ fn actions_row(w: Ws, put: crate::highlight::of_view::Put, i: Info) -> View {
     }
     let mut row = view().flex_row().flex_wrap().items_center().gap_1().px_2().pt_1().test_id("hl-template-actions");
     if i.edited {
-        row = row.child(text_btn("Back to template", "hl-back", move || revert(w, put, "Went back to the template")));
-        row = row.child(text_btn("Save to template", "hl-save-into", move || save_into(w, put)));
+        row = row.child(link_btn("Back to template", "hl-back").on_press(move || revert(w, put, "Went back to the template")));
+        row = row.child(link_btn("Save to template", "hl-save-into").on_press(move || save_into(w, put)));
     }
-    row = row.child(text_btn("Save as new template", "hl-save-new", move || open_save_box(w)));
+    row = row.child(link_btn("Save as new template", "hl-save-new").on_press(move || open_save_box(w)));
     let mut col = view().child(row);
     if i.edited && i.followers > 0 {
         col = col.child(note_line(format!("Save to template changes {} other {}", i.followers, if i.followers == 1 { "Log Space" } else { "Log Spaces" }), NoteTone::Hint).pl_3p5().pt_0p5().test_id("hl-followers"));
@@ -227,9 +227,9 @@ fn notice_row(w: Ws, put: crate::highlight::of_view::Put, n: TemplateChanged) ->
         .bg(colors::tint(theme().primary, 0.12))
         .test_id("hl-template-changed")
         .child(ui(format!("“{}” changed", n.name)).text_xs().text_color(theme().foreground).mr_1p5())
-        .child(text_btn(move || SharedString::from(if fh.diff_open.get() { "Hide differences" } else { "See differences" }), "hl-diff", move || fh.diff_open.set(!fh.diff_open.get_untracked())))
-        .child(text_btn("Take template", "hl-take-template", move || revert(w, put, "Took the template")))
-        .child(text_btn("Dismiss", "hl-dismiss", move || dismiss(w, put)))
+        .child(link_btn(move || SharedString::from(if fh.diff_open.get() { "Hide differences" } else { "See differences" }), "hl-diff").on_press(move || fh.diff_open.set(!fh.diff_open.get_untracked())))
+        .child(link_btn("Take template", "hl-take-template").on_press(move || revert(w, put, "Took the template")))
+        .child(link_btn("Dismiss", "hl-dismiss").on_press(move || dismiss(w, put)))
 }
 
 /// "Dismiss": the line is hidden until the Template changes again (kept across starts). Not an Undo step.
@@ -291,7 +291,7 @@ fn diff_row(w: Ws, put: crate::highlight::of_view::Put, r: &HlRule, button: Opti
         row = row.label(format!("Here: {h}"));
     }
     if let Some(label) = button {
-        row = row.child(text_btn(label, format!("hl-take-{id}"), move || take_rule(w, put, id, label)));
+        row = row.child(link_btn(label, format!("hl-take-{id}")).on_press(move || take_rule(w, put, id, label)));
     }
     row
 }
@@ -436,7 +436,7 @@ fn save_card(w: Ws, put: crate::highlight::of_view::Put) -> View {
             }
             view().child(note(e, NoteTone::Error).test_id("hl-save-error"))
         }))
-        .child(view().flex_row().items_center().child(spacer()).child(text_btn("Cancel", "hl-save-cancel", move || close_save_box(w))).child(text_btn("Save", "hl-save-ok", move || commit_save(w, put))))
+        .child(view().flex_row().items_center().child(spacer()).child(link_btn("Cancel", "hl-save-cancel").on_press(move || close_save_box(w))).child(link_btn("Save", "hl-save-ok").on_press(move || commit_save(w, put))))
 }
 
 // ----- a Template deleted --------------------------------------------------------------------
@@ -620,7 +620,7 @@ fn new_rule(w: Ws, put: crate::highlight::of_view::Put) -> View {
                 .on_submit(move |_: &str| add())
                 .test_id("hl-new-input"),
         )
-        .child(swatches.child(spacer()).child(accent_link("Add", "hl-add".to_string(), add)))
+        .child(swatches.child(spacer()).child(link_btn("Add", "hl-add").on_press(add)))
         .child(message_slot("hl", move || Some(fh.new_err.get()).filter(|e| !e.is_empty()), || None))
 }
 
@@ -807,12 +807,12 @@ fn rule_row(w: Ws, r: Rule, editing: bool, up: Up, rf: &crate::kit::row_focus::R
         .child(grip)
         .child(swatch)
         .child(condition)
-        .child(switch_btn(r.on, "Highlight rule", &format!("hl-rule-{id}"), move || fh.flip_rule(w, up.put, id)))
+        .child(switch("Highlight rule", format!("hl-rule-{id}")).checked(r.on).on_change(move |_| fh.flip_rule(w, up.put, id)))
         .child(
             ibtn(Lucide::Pin, if pinned { "Unpin from the ruler" } else { "Pin to the ruler: its rows show on the overview ruler" }, format!("hl-pin-{id}"))
                 .size(BtnSize::Xs)
-                .glyph(size::ICON_XS)
-                .color(if pinned { theme().primary } else { theme().faint() })
+                .icon_size(size::ICON_XS)
+                .icon_color(if pinned { theme().primary } else { theme().faint() })
                 .in_row()
                 .no_tip()
                 .on_press(move || fh.pin_rule(w, up.put, id)),
@@ -820,7 +820,7 @@ fn rule_row(w: Ws, r: Rule, editing: bool, up: Up, rf: &crate::kit::row_focus::R
         .child(
             ibtn(Lucide::X, "Remove the rule", format!("hl-remove-{id}"))
                 .size(BtnSize::Xs)
-                .glyph(size::ICON_XS)
+                .icon_size(size::ICON_XS)
                 .in_row()
                 .no_tip()
                 .row_focus(&rf, &id)

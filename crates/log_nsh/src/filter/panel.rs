@@ -39,7 +39,7 @@ const TIME_LABEL_W: f32 = 42.0;
 pub(crate) const COLUMN_VALUES_MAX_H: f32 = size::BTN_SM * 8.5;
 
 /// Whether a value's box is marked, and its color and mark: empty (off), ticked in accent (shows its rows), or
-/// crossed in grey (hides them). A press steps through the three. For `tick_row_live`.
+/// crossed in grey (hides them). A press steps through the three. For a row's checkbox.
 pub(crate) fn value_mark(state: ValueState) -> Tick {
     match state {
         ValueState::Off => (false, theme().primary, Lucide::Check),
@@ -95,7 +95,7 @@ pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
         if fh.active(w) == 0 {
             return view();
         }
-        accent_link("Clear all", "filter-clear-all".to_string(), move || fh.clear_all(w, (up.shown)(w)))
+        link_btn("Clear all", "filter-clear-all").on_press(move || fh.clear_all(w, (up.shown)(w)))
     });
     // Pause / Resume, while the Filter has a condition: every line goes to the Bottom View, the conditions are kept.
     let pause = dynamic(move || {
@@ -104,7 +104,7 @@ pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
         }
         let paused = fh.paused();
         ibtn(if paused { Lucide::Play } else { Lucide::Pause }, if paused { "Resume Filter" } else { "Pause Filter — every line goes to the Bottom View, conditions are kept" }, "filter-pause")
-            .on(move || paused)
+            .checked(paused)
             .no_tip()
             .on_press(move || fh.set_paused(!fh.paused()))
             .ml_1()
@@ -135,7 +135,7 @@ pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
                     }
                     ibtn(Lucide::X, "Clear the Time Range", "time-clear")
                         .size(BtnSize::Xs)
-                        .glyph(size::ICON_XS)
+                        .icon_size(size::ICON_XS)
                         .no_tip()
                         .on_press(move || fh.clear_time(w, (up.shown)(w)))
                 })),
@@ -267,7 +267,7 @@ pub(crate) fn pattern_card(prefix: &str, remove_label: &'static str, patterns: V
                 .child(
                     ibtn(Lucide::X, remove_label, format!("{prefix}-pattern-remove-{i}"))
                         .size(BtnSize::Xs)
-                        .glyph(size::ICON_XS)
+                        .icon_size(size::ICON_XS)
                         .no_tip()
                         .on_press(move || remove(&p)),
                 ),
@@ -328,7 +328,7 @@ fn column_row(w: Ws, key: String, up: Up, rf: &crate::kit::row_focus::RowFocus<S
         row.child(
             ibtn(Lucide::X, "Remove the column from the Filter", format!("fremove-{key}"))
                 .size(BtnSize::Xs)
-                .glyph(size::ICON_XS)
+                .icon_size(size::ICON_XS)
                 .in_row()
                 .no_tip()
                 .row_focus(&rf, &key)
@@ -406,7 +406,7 @@ fn expanded(w: Ws, key: String) -> View {
             return view();
         }
         let add = add2.clone();
-        view().child(accent_link(format!("+ Add “{}”", q.get().trim()), format!("fadd-{k_list}"), move || add()))
+        view().child(link_btn(format!("+ Add “{}”", q.get().trim()), format!("fadd-{k_list}")).on_press(move || add()))
     });
     // A custom value goes at its third press: focus then goes to the next one.
     let rf = crate::kit::row_focus::RowFocus::new(move || shown_custom.get());
@@ -457,7 +457,20 @@ fn expanded(w: Ws, key: String) -> View {
 /// The looks all value rows share.
 pub(crate) fn value_row(state: Memo<ValueState>, shown: String, id: &str, held: Option<Held>, press: impl Fn() + 'static) -> View {
     let text = mono(shown.clone()).flex_1().truncate().text_color(move || value_color(state.get()));
-    tick_row_live(move || value_mark(state.get()), shown, id, held, press, text).h(px(size::BTN_SM)).gap_1p5().px_1().rounded_md().hover_bg()
+    checkbox(shown, id)
+        .checked(move || value_mark(state.get()).0)
+        .indicator(move || {
+            let (_, color, mark) = value_mark(state.get());
+            (mark, color)
+        })
+        .held(held)
+        .label(text)
+        .on_change(move |_| press())
+        .h(px(size::BTN_SM))
+        .gap_1p5()
+        .px_1()
+        .rounded_md()
+        .hover_bg()
 }
 
 /// In the status bar while the Filter has conditions on and its panel does not

@@ -39,6 +39,7 @@ use transfers::transfers_panel;
 use nsh_icon_lucide::Lucide;
 use super::{Conn, DPanel, View as DView};
 use crate::kit::*;
+use crate::kit::Appearance;
 use nsh_base::theme;
 use crate::ws::*;
 use nsh_core::prelude::*;
@@ -112,7 +113,12 @@ fn footer(w: Ws, name: String) -> View {
     let devs = w.dev;
     let btn = |p: DPanel, path: nsh_icon::Icon, tip: String, id: &'static str| {
         let (n, n2, n3) = (name.clone(), name.clone(), name.clone());
-        bar_btn(path, tip, id, move || devs.rt_with(&n, |rt| rt.panel) == p, move || devs.update(&n2, |rt| rt.panel = p))
+        ibtn(path, tip, id)
+            .no_tip()
+            .size(BtnSize::Medium)
+            .appearance(Appearance::Transparent)
+            .checked(move || devs.rt_with(&n, |rt| rt.panel) == p)
+            .on_press(move || devs.update(&n2, |rt| rt.panel = p))
             .relative()
             .child(when(move || p == DPanel::Transfers && devs.rt_with(&n3, |rt| rt.running()) > 0, || view().absolute().top_0p5().right_0p5().w(px(XFER_DOT)).h(px(XFER_DOT)).rounded_full().bg(theme().primary).test_id("dev-xdot")))
     };
@@ -131,7 +137,7 @@ fn footer(w: Ws, name: String) -> View {
         .child(btn(DPanel::Files, Lucide::Folder, format!("Files  {}", crate::kit::key_label("mod+alt+1")), "dev-panel-files"))
         .child(btn(DPanel::Transfers, Lucide::ArrowDownUp, format!("Transfers  {}", crate::kit::key_label("mod+alt+2")), "dev-panel-transfers"))
         .child(spacer())
-        .child(bar_btn(Lucide::PanelRight, format!("Hide the right dock  {}", crate::kit::key_label("mod+alt+b")), "dev-hide-dock", || true, move || devs.update(&n, |rt| rt.dock = false)))
+        .child(ibtn(Lucide::PanelRight, format!("Hide the right dock  {}", crate::kit::key_label("mod+alt+b")), "dev-hide-dock").no_tip().size(BtnSize::Medium).appearance(Appearance::Transparent).checked(true).on_press(move || devs.update(&n, |rt| rt.dock = false)))
 }
 
 /// A `file:` URL of a drop, as a path of this computer.
@@ -140,8 +146,8 @@ fn path_of_uri(uri: &str) -> PathBuf {
 }
 
 fn tool(path: nsh_icon::Icon, tip: String, id: &'static str, enabled: bool, on: bool, go: impl Fn() + 'static) -> View {
-    let b = ibtn(path, tip, id).size(BtnSize::Regular).enabled(move || enabled);
-    let b = if on { b.on(|| true) } else { b };
+    let b = ibtn(path, tip, id).size(BtnSize::Medium).disabled(!enabled);
+    let b = if on { b.checked(true) } else { b };
     b.on_press(go)
 }
 
@@ -153,5 +159,5 @@ fn tool_text(path: nsh_icon::Icon, text: &'static str, tip: String, id: &'static
 
 /// [`tool_text`] with words that change (Take bug report's percentage).
 fn tool_label(path: nsh_icon::Icon, text: String, tip: String, id: &'static str, enabled: bool, go: impl Fn() + 'static) -> View {
-    ibtn(path, tip, id).size(BtnSize::Regular).word(text).enabled(move || enabled).on_press(go)
+    btn(text, id).icon(path).name(tip.clone()).tip(tip).appearance(Appearance::Subtle).disabled(!enabled).on_press(go)
 }

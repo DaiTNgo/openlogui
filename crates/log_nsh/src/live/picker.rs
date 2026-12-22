@@ -11,7 +11,7 @@ use crate::devices::Conn;
 use crate::kit::*;
 use nsh_base::theme;
 use crate::files::paths::{Recent, Verb};
-use crate::files::picker::{Since, foot, go_button, opt, opt_off, options_button, orow, seg, sentence, tok};
+use crate::files::picker::{Since, foot, go_button, opt, opt_off, options_button, orow, sentence, tok};
 use crate::files::picker::{Choice, Pick};
 use crate::ws::*;
 use nsh_core::prelude::*;
@@ -669,7 +669,7 @@ pub fn body(w: Ws) -> View {
                     .px_3p5()
                     .bg(theme().selected())
                     .test_id("pk-logcat")
-                    .child(checkbox(true, size::ICON, theme().primary, Lucide::Check))
+                    .child(tick_box(true, size::ICON, theme().primary, Lucide::Check))
                     .child(mono(spec.name(&name)).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().foreground))
                     .child(mono(spec.buffers_arg()).flex_none().text_xs().text_color(theme().faint())),
             )
@@ -752,9 +752,9 @@ pub fn body(w: Ws) -> View {
         let test_id = format!("pk-rfile-{}", e.name);
         // An archive (or a glob) is not ticked by a press: its box is the plain look, nothing to focus.
         let row = if archive || glob {
-            view().flex_row().items_center().gap_2().test_id(&test_id).child(checkbox(on, size::ICON, theme().primary, Lucide::Check)).child(content)
+            view().flex_row().items_center().gap_2().test_id(&test_id).child(tick_box(on, size::ICON, theme().primary, Lucide::Check)).child(content)
         } else {
-            tick_row(on, format!("Follow {}", e.name), &test_id, flip, content).hover_row(on, theme().selected())
+            checkbox(format!("Follow {}", e.name), &test_id).checked(on).label(content).on_change(move |_| flip()).hover_row(on, theme().selected())
         };
         let row = row
             .h(px(size::FIELD_H))
@@ -795,13 +795,13 @@ fn into_text(w: Ws, device: &str) -> String {
 /// Where Follow can put files of a Device: a new Live Log Space, or any Live
 /// Log Space (it follows files on several Devices, this computer's included:
 /// `multi-device-live-space`); each says the Devices it follows now.
-fn into_opts(w: Ws, _device: &str, seg_ids: bool) -> Vec<crate::files::picker::Opt> {
+fn into_opts(w: Ws) -> Vec<crate::files::picker::Opt> {
     let pk = w.live.pk;
     let into = pk.into.get();
-    let mut v = vec![opt("a new Live Log Space", "", into.is_none(), if seg_ids { "pk-live-into-seg-new" } else { "pk-live-into-new" }, move || pk.into.set(None))];
+    let mut v = vec![opt("a new Live Log Space", "", into.is_none(), "pk-live-into-new", move || pk.into.set(None))];
     for (id, name) in super::spaces(w) {
         let on = log_core::live::sources::devices_text(&super::devices_of(w, id).iter().map(|d| crate::kit::os_words::shown_device_here(d)).collect::<Vec<_>>());
-        v.push(opt(format!("{name} (Live)"), on, into == Some(id), if seg_ids { format!("pk-live-into-seg-{id}") } else { format!("pk-live-into-{id}") }, move || pk.into.set(Some(id))));
+        v.push(opt(format!("{name} (Live)"), on, into == Some(id), format!("pk-live-into-{id}"), move || pk.into.set(Some(id))));
     }
     v
 }
@@ -854,7 +854,7 @@ pub fn footer(w: Ws) -> View {
         }),
     ];
     let can = n > 0;
-    let into = into_opts(w, &device, false);
+    let into = into_opts(w);
     let parts = if n == 0 {
         Vec::new()
     } else if copy {
@@ -883,10 +883,10 @@ pub fn options(w: Ws) -> View {
     let o = w.pk.opt();
     let read = dynamic(move || {
         let copy = o.copy().get();
-        seg(vec![
-            ("Follow live".into(), !copy, "pk-opt-follow".into(), o.pick(Choice::Copy(false))),
-            ("Copy whole once".into(), copy, "pk-opt-copy".into(), o.pick(Choice::Copy(true))),
-        ])
+        segments("Read", vec![segment(false, "Follow live", "pk-opt-follow"), segment(true, "Copy whole once", "pk-opt-copy")])
+            .size(SegSize::Small)
+            .value(copy)
+            .on_change(move |v| o.apply(Choice::Copy(v)))
     });
     view()
         .gap_1p5()
@@ -922,7 +922,7 @@ fn device_chips(w: Ws) -> impl IntoElement {
             let here = d.name == cur;
             // Worked out at the press: the chips no longer follow each keystroke.
             let name = d.name.clone();
-            v = v.child(choice_chip(d.name.clone(), format!("pk-chip-{}", d.name), move || here, move || crate::files::picker::nav(w, on_device(&w.pk.q().get_untracked(), &name))));
+            v = v.child(btn(d.name.clone(), format!("pk-chip-{}", d.name)).shape(Shape::Circular).size(BtnSize::Small).checked(here).on_press(move || crate::files::picker::nav(w, on_device(&w.pk.q().get_untracked(), &name))));
         }
         v
     })
@@ -965,7 +965,6 @@ fn start_row(w: Ws) -> impl IntoElement {
             return view();
         }
         if o.copy().get() {
-            let rot = o.rot().get();
             let (_, _, _) = typed_parts(w);
             let found: Vec<String> = targets(w).map(|(_, what, _)| what.iter().filter_map(|f| if let Follow::File(p) = f { Some(p.clone()) } else { None }).collect()).unwrap_or_default();
             let extra: Vec<String> = rotated_of(w, &found).iter().map(|p| p.rsplit('/').next().unwrap_or(p).to_string()).collect();
@@ -978,11 +977,12 @@ fn start_row(w: Ws) -> impl IntoElement {
                 .min_w(px(0.0))
                 .child(ui("Also copy rotated files").text_xs().text_color(theme().foreground))
                 .child(mono(hint).truncate().text_xs().text_color(theme().faint()));
-            return orow("Rotated", tick_row(rot, "Also copy rotated files", "pk-opt-rot", flip, content));
+            return orow("Rotated", checkbox("Also copy rotated files", "pk-opt-rot").checked(move || o.rot().get()).label(content).on_change(move |_| flip()));
         }
         let since = o.since().get();
-        let s = |label: &str, v: Since, id: &str| (label.to_string(), since == v, id.to_string(), o.pick(Choice::Since(v)));
-        let mut row = view().flex_row().items_center().gap_2().child(seg(vec![s("Newest lines", Since::Newest, "pk-opt-newest"), s("Last 1h", Since::Hour, "pk-opt-1h"), s("Last 24h", Since::Day, "pk-opt-24h"), s("A time…", Since::Time, "pk-opt-time")]));
+        let ways = vec![segment(Since::Newest, "Newest lines", "pk-opt-newest"), segment(Since::Hour, "Last 1h", "pk-opt-1h"), segment(Since::Day, "Last 24h", "pk-opt-24h"), segment(Since::Time, "A time…", "pk-opt-time")];
+        let picked = segments("Start from", ways).size(SegSize::Small).value(since).on_change(move |v| o.apply(Choice::Since(v)));
+        let mut row = view().flex_row().items_center().gap_2().child(picked);
         if since == Since::Time {
             row = row.child(opt_field(OPT_FIELD_SM_W, "Start from", "pk-opt-at").placeholder("10:00 or 2026-12-12 09:30").value(move || o.at().get()).on_change(move |t: &str| o.apply(Choice::At(t.to_string()))));
         }
@@ -993,15 +993,14 @@ fn start_row(w: Ws) -> impl IntoElement {
 /// Into: a new Live Log Space or one following this Device (Copy: a new Static one).
 fn into_row(w: Ws) -> impl IntoElement {
     let o = w.pk.opt();
-    // A memo of the typed Device's name, so the folder and file name typed after it leave the row alone.
-    let typed = computed(move || typed_parts(w).0);
+    let pk = w.live.pk;
     dynamic(move || {
         if o.copy().get() {
             return orow("Into", view().child(ui("a new Static Log Space").text_xs().text_color(theme().fg_2())));
         }
-        let d = typed.get();
-        let items = into_opts(w, &d, true).into_iter().filter(|x| x.ok).take(4).map(|x| (if x.id.ends_with("-new") { "New Log Space".to_string() } else { x.label.trim_end_matches(" (Live)").to_string() }, x.on, x.id, x.pick)).collect();
-        orow("Into", seg(items))
+        let mut items = vec![segment(None, "New Log Space", "pk-live-into-seg-new")];
+        items.extend(super::spaces(w).into_iter().take(3).map(|(id, name)| segment(Some(id), name, format!("pk-live-into-seg-{id}"))));
+        orow("Into", segments("Into", items).size(SegSize::Small).value(move || pk.into.get()).on_change(move |id| pk.into.set(id)))
     })
 }
 

@@ -92,14 +92,13 @@ fn body(w: Ws, target: &str) -> View {
     let way = computed(move || draft(w, KEY).map(|d| d.sign_in));
     let login = log_core::fs_util::user_name().filter(|u| !u.is_empty()).unwrap_or_default();
     let ways = move || {
-        let ways = [SignIn::Agent, SignIn::Key, SignIn::Password]
-            .iter()
-            .map(|&s| {
-                let on = way.get() == Some(s);
-                (s.label().to_string(), on, format!("set-newjump-signin-{}", s.label().to_lowercase().replace(' ', "-")), Box::new(move || edit(w, KEY, |d| d.sign_in = s)) as Box<dyn Fn()>)
-            })
-            .collect();
-        let mut v = view().gap_1p5().child(labelled("Sign in", settings::segments(ways)));
+        let ways = [SignIn::Agent, SignIn::Key, SignIn::Password].iter().map(|&s| segment(Some(s), s.label(), format!("set-newjump-signin-{}", s.label().to_lowercase().replace(' ', "-")))).collect();
+        let chosen = segments("Sign in", ways).value(way.get()).on_change(move |s: Option<SignIn>| {
+            if let Some(s) = s {
+                edit(w, KEY, |d| d.sign_in = s)
+            }
+        });
+        let mut v = view().gap_1p5().child(labelled("Sign in", chosen.self_start()));
         if way.get() == Some(SignIn::Key) {
             let key = settings::field_hint(w, KEY, "Key file", "set-newjump-key", true, "~/.ssh/id_ed25519", |d| d.key_path.clone(), |d, s| d.key_path = s.to_string());
             v = v.child(super::ssh_fill::key_row_in(w, KEY, "set-newjump", key));

@@ -3,6 +3,7 @@
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
+use crate::kit::Appearance;
 use crate::kit::key_label;
 use crate::ws::*;
 use crate::view::delta::{SCAN_NOW, selection_span, selection_span_quick};
@@ -42,7 +43,12 @@ fn bar() -> nsh_base::ToolbarElement {
 fn docks_bar(w: Ws) -> nsh_base::ToolbarElement {
     let Ws { left, .. } = w;
     let dock = |p: LeftPanel, path: nsh_icon::Icon, label: &'static str, id: &'static str| {
-        bar_btn(path, label, id, move || left.get() == Some(p), move || left.set(if left.get() == Some(p) { None } else { Some(p) }))
+        ibtn(path, label, id)
+            .size(BtnSize::Medium)
+            .appearance(Appearance::Transparent)
+            .checked(move || left.get() == Some(p))
+            .no_tip()
+            .on_press(move || left.set(if left.get() == Some(p) { None } else { Some(p) }))
     };
     bar()
         .child(dock(LeftPanel::Spaces, Lucide::Layers, "Log Spaces", "dock-spaces"))
@@ -58,7 +64,12 @@ fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
     // changes, not on every change of what `shown` carries (a Live batch's Info).
     let live = computed(move || crate::live::shown(w).is_some());
     let dock = |p: LeftPanel, path: nsh_icon::Icon, label: &'static str, id: &'static str| {
-        bar_btn(path, label, id, move || left.get() == Some(p), move || left.set(if left.get() == Some(p) { None } else { Some(p) }))
+        ibtn(path, label, id)
+            .size(BtnSize::Medium)
+            .appearance(Appearance::Transparent)
+            .checked(move || left.get() == Some(p))
+            .no_tip()
+            .on_press(move || left.set(if left.get() == Some(p) { None } else { Some(p) }))
     };
     let counts = move |error: bool| {
         row_btn()
@@ -147,9 +158,23 @@ fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
         .child(view().min_w(px(FOLLOW_SLOT_W)).h(px(size::BTN_SM)).flex_none().flex_row().items_center().test_id("follow-slot").child(crate::live::ui::follow_chip(w)))
         .child(vsep())
         // The Bottom View (⌘J), highlighted while it shows.
-        .child(bar_btn(Lucide::PanelBottom, format!("Bottom View  {} — Focus, Bookmarks, Terminal, Inspector", key_label("mod+j")), "bottom-view", move || focus_open.get(), move || crate::bottom::toggle(w)))
+        .child(
+            ibtn(Lucide::PanelBottom, format!("Bottom View  {} — Focus, Bookmarks, Terminal, Inspector", key_label("mod+j")), "bottom-view")
+                .size(BtnSize::Medium)
+                .appearance(Appearance::Transparent)
+                .checked(move || focus_open.get())
+                .no_tip()
+                .on_press(move || crate::bottom::toggle(w)),
+        )
         // Only while the right dock is hidden: when it shows, its footer's hide button sits in this corner.
-        .child(when(move || !side.get(), move || bar_btn(Lucide::PanelRight, format!("Show the right dock: Filter, Highlights, Columns  {}", key_label("mod+alt+b")), "dock-right", || false, move || side.set(true))))
+        .child(when(move || !side.get(), move || {
+            ibtn(Lucide::PanelRight, format!("Show the right dock: Filter, Highlights, Columns  {}", key_label("mod+alt+b")), "dock-right")
+                .size(BtnSize::Medium)
+                .appearance(Appearance::Transparent)
+                .checked(false)
+                .no_tip()
+                .on_press(move || side.set(true))
+        }))
 }
 
 /// The Line Selection while it has two lines or more: how many, and the

@@ -17,6 +17,7 @@ use log_core::telemetry::assemble::TraceSummary;
 use log_core::telemetry::diag::Level;
 use nsh_base::theme;
 use crate::kit::*;
+use crate::kit::Appearance;
 use crate::ws::*;
 use nsh_core::prelude::*;
 
@@ -35,8 +36,12 @@ pub(super) fn head(tab: Tab) -> View {
     .text_xs()
     .text_color(theme().muted_foreground)
     .test_id("otel-count");
-    let errors_only = soft_toggle("Errors only", "otel-errors-only", move || tab.filter.get().errors_only, move || tab.filter.update(|f| f.errors_only = !f.errors_only));
-    let clear = when(move || !tab.filter.with(ListFilter::is_empty), move || text_btn("Clear", "otel-filter-clear", move || tab.filter.set(ListFilter::default())));
+    let errors_only = btn("Errors only", "otel-errors-only")
+        .appearance(Appearance::Subtle)
+        .size(BtnSize::Small)
+        .checked(move || tab.filter.get().errors_only)
+        .on_press(move || tab.filter.update(|f| f.errors_only = !f.errors_only));
+    let clear = when(move || !tab.filter.with(ListFilter::is_empty), move || link_btn("Clear", "otel-filter-clear").on_press(move || tab.filter.set(ListFilter::default())));
     let diag = dynamic(move || {
         let _ = tab.seen.get();
         let Some(m) = tab.model.get() else { return view() };
@@ -99,7 +104,7 @@ pub(super) fn trace_list(w: Ws, tab: Tab) -> View {
     })
     .estimated_item_size(px(size::ROW_H * 2.0))
     .empty(
-        empty_state("No trace matches the filter.", NoteTone::Hint, "otel-no-match", vec![text_btn("Clear the filter", "otel-no-match-clear", move || tab.filter.set(ListFilter::default()))]),
+        empty_state("No trace matches the filter.", NoteTone::Hint, "otel-no-match", vec![link_btn("Clear the filter", "otel-no-match-clear").on_press(move || tab.filter.set(ListFilter::default()))]),
     )
     .flex_1()
     .min_h(px(0.0));

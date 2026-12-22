@@ -15,7 +15,6 @@ use log_core::device::Device;
 use log_core::remote::server::Forward;
 use log_core::remote::server::ForwardKind;
 use nsh_base::theme;
-use super::fields::segments;
 use super::form::ADDING;
 use super::form::draft;
 use super::form::edit;
@@ -56,13 +55,9 @@ pub(super) fn port_forwards(v: View, w: Ws, n: &str, d: &Device) -> View {
 }
 
 pub(super) fn forward_row(w: Ws, n: &str, i: usize, kind: ForwardKind, id: &str) -> View {
-    let kinds = ForwardKind::ALL
-        .iter()
-        .map(|&k| {
-            let name = n.to_string();
-            (k.label().to_string(), kind == k, format!("set-fwd-{i}-{}", k.label().to_lowercase()), Box::new(move || edit(w, &name, |d| change_kind(d, i, k))) as Box<dyn Fn()>)
-        })
-        .collect();
+    let kinds = ForwardKind::ALL.iter().map(|&k| segment(k, k.label(), format!("set-fwd-{i}-{}", k.label().to_lowercase()))).collect();
+    let name = n.to_string();
+    let types = segments("Forward type", kinds).value(kind).on_change(move |k| edit(w, &name, |d| change_kind(d, i, k)));
     let del = n.to_string();
     let nw = n.to_string();
     let mut fields = view().flex_row().gap_2p5().child(rule_field(w, n, i, if kind == ForwardKind::Remote { "Listen on (server)" } else { "Listen on" }, "bind-addr", if kind == ForwardKind::Remote { "server default" } else { "127.0.0.1" }, |f| f.bind_addr.clone(), |f, s| f.bind_addr = s.trim().to_string()));
@@ -77,7 +72,7 @@ pub(super) fn forward_row(w: Ws, n: &str, i: usize, kind: ForwardKind, id: &str)
     }
     second = second.child(rule_field(w, n, i, "Label", "label", "optional", |f| f.label.clone(), |f, s| f.label = s.to_string()));
     // A rule saved has a switch here too (it uses the saved rule: Save first to switch an edited one).
-    let mut head = view().flex_row().items_center().gap_2p5().child(segments(kinds));
+    let mut head = view().flex_row().items_center().gap_2p5().child(types.self_start());
     if !id.is_empty() && n != ADDING {
         head = head.child(crate::devices::forwards::switch_cell(w, n, id));
     }

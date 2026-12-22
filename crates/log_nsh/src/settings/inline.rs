@@ -34,7 +34,7 @@ pub(crate) fn setting_control(w: Ws, d: &'static Def, icon: Icon, id: &'static s
         .gap_1p5()
         .min_w(px(size::BTN))
         .flex_shrink(WORDS_SHRINK)
-        .child(icon_btn(icon, d.label, id, move || is_on(w, d), move || flip(w, d)).flex_shrink_0().tooltip(tip_wrapped(d.help)))
+        .child(ibtn(icon, d.label, id).size(BtnSize::Medium).checked(move || is_on(w, d)).no_tip().on_press(move || flip(w, d)).flex_shrink_0().tooltip(tip_wrapped(d.help)))
         .child(
             view()
                 .flex_row()
@@ -44,6 +44,6 @@ pub(crate) fn setting_control(w: Ws, d: &'static Def, icon: Icon, id: &'static s
                 .flex_shrink(1.0)
                 .overflow_hidden()
                 .child(note_line("All Log Spaces", NoteTone::Hint).test_id(&format!("{id}-global")))
-                .child(text_btn("Change in Settings", format!("{id}-settings"), move || w.open_settings(d.page))),
+                .child(link_btn("Change in Settings", format!("{id}-settings")).on_press(move || w.open_settings(d.page))),
         )
 }

@@ -13,6 +13,7 @@ use super::dock::dot_color;
 use super::{Conn, DPanel, View as DView};
 use log_core::device::{Kind, ShellIn};
 use crate::kit::*;
+use crate::kit::Appearance;
 use nsh_base::theme;
 use crate::ws::*;
 use nsh_base::{Terminal, TerminalEvent, TerminalProps};
@@ -393,7 +394,12 @@ pub fn address_with_phone(d: &log_core::device::Device, conn: Conn) -> String {
 pub fn status_bar(w: Ws, name: String) -> View {
     let Ws { left, toast, dev: devs, .. } = w;
     let dock = |p: LeftPanel, path: nsh_icon::Icon, label: &'static str, id: &'static str| {
-        bar_btn(path, label, id, move || left.get() == Some(p), move || left.set(if left.get() == Some(p) { None } else { Some(p) }))
+        ibtn(path, label, id)
+            .no_tip()
+            .size(BtnSize::Medium)
+            .appearance(Appearance::Transparent)
+            .checked(move || left.get() == Some(p))
+            .on_press(move || left.set(if left.get() == Some(p) { None } else { Some(p) }))
     };
     // The bar reads the Device's runtime state through memos of what it shows: a transfer chunk,
     // a cwd tick or another Device's write runs neither of its two regions.
@@ -449,25 +455,27 @@ pub fn status_bar(w: Ws, name: String) -> View {
             );
         }
         let n3 = n.clone();
-        v = v.child(bar_btn(
-            Lucide::Settings,
-            if !settings {
-                "Settings of this Device"
-            } else if d.kind.has_shell() {
-                "Back to the Shell and Files"
-            } else {
-                "Back to what is read"
-            },
-            "dev-gear",
-            move || settings,
-            move || devs.update(&n3, |rt| rt.view = if rt.view == DView::Settings { DView::Shell } else { DView::Settings }),
-        ));
+        let gear = if !settings {
+            "Settings of this Device"
+        } else if d.kind.has_shell() {
+            "Back to the Shell and Files"
+        } else {
+            "Back to what is read"
+        };
+        v = v.child(
+            ibtn(Lucide::Settings, gear, "dev-gear")
+                .no_tip()
+                .size(BtnSize::Medium)
+                .appearance(Appearance::Transparent)
+                .checked(settings)
+                .on_press(move || devs.update(&n3, |rt| rt.view = if rt.view == DView::Settings { DView::Shell } else { DView::Settings })),
+        );
         // In the corner where the dock's own hide button sits while it shows.
         // The slot is always kept, empty when there is nothing to show, so the
         // gear never moves under the pointer (ticket 23, row 2).
         if !dock_on && !settings && d.supported() && d.kind.has_files() {
             let n4 = n.clone();
-            v = v.child(bar_btn(Lucide::PanelRight, format!("Show the right dock: Files, Transfers  {}", crate::kit::key_label("mod+alt+b")), "dev-show-dock", || false, move || devs.update(&n4, |rt| rt.dock = true)));
+            v = v.child(ibtn(Lucide::PanelRight, format!("Show the right dock: Files, Transfers  {}", crate::kit::key_label("mod+alt+b")), "dev-show-dock").no_tip().size(BtnSize::Medium).appearance(Appearance::Transparent).checked(false).on_press(move || devs.update(&n4, |rt| rt.dock = true)));
         } else {
             v = v.child(view().w(px(size::BTN)).h(px(size::BTN)).flex_none().test_id("dev-show-dock-slot"));
         }

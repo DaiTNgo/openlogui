@@ -50,7 +50,10 @@ pub(super) fn logcat_defaults(v: View, w: Ws, n: &str) -> View {
                         edit(w, &n, move |d| d.logcat_buffers = if ordered == defaults { Vec::new() } else { ordered });
             };
             row = row.child(
-                tick_row(on, format!("Read the {b} buffer"), &format!("set-adb-buffer-{b}"), flip, mono(b).text_xs().text_color(theme().fg_2()))
+                checkbox(format!("Read the {b} buffer"), format!("set-adb-buffer-{b}"))
+                    .checked(on)
+                    .label(mono(b).text_xs().text_color(theme().fg_2()))
+                    .on_change(move |_| flip())
                     .gap_1()
                     .px_1p5()
                     .py_1()

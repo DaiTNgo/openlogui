@@ -43,7 +43,7 @@ pub fn toggle_pretty(w: Ws) {
 /// changes nothing.
 pub fn pretty_switch(w: Ws) -> View {
     ibtn(Lucide::Braces, "Pretty: show the JSON of a line indented", "inspector-pretty")
-        .on(move || pretty_on(w))
+        .checked(move || pretty_on(w))
         .on_press(move || toggle_pretty(w))
 }
 

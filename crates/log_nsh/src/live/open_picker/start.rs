@@ -14,7 +14,7 @@ use crate::live::open_picker::head;
 use crate::live::open_picker::is_archive_name;
 use crate::live::open_picker::keep_recent;
 use crate::live::open_picker::row;
-use crate::files::picker::{RECENT_EDIT_W, RECENT_VERB_W, nav, seg};
+use crate::files::picker::{RECENT_EDIT_W, RECENT_VERB_W, nav};
 
 // ----- the start: Recent, Devices, this Mac --------------------------------------
 
@@ -68,10 +68,10 @@ pub(crate) fn start_list(w: Ws) -> View {
     // too), the Terminal, "Follow a browser…" and the system's open dialog.
     let this_part = move || -> View {
         let follow = o.follow_local().get();
-        let switch = seg(vec![
-            ("Open as they are".into(), !follow, "pk-start-open".into(), o.pick(Choice::FollowLocal(false))),
-            ("Follow as they grow".into(), follow, "pk-start-follow".into(), o.pick(Choice::FollowLocal(true))),
-        ]);
+        let switch = segments("Open or Follow", vec![segment(false, "Open as they are", "pk-start-open"), segment(true, "Follow as they grow", "pk-start-follow")])
+            .size(SegSize::Small)
+            .value(follow)
+            .on_change(move |v| o.apply(Choice::FollowLocal(v)));
         view()
             .child(head(crate::kit::os_words::this_computer_here().into()))
             .child(view().px_3p5().py_1().child(switch))

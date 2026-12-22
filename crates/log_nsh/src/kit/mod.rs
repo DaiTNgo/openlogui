@@ -1,5 +1,5 @@
 //! Kit — building blocks every screen uses (Tokens, Themes, icons, sizes).
-//! Belongs here: builders, icons, sizes, Tokens, the theme catalog, computed grounds, built-in fonts, popovers, coloured text spans, ANSI program output in palette colors, Finder / Explorer / This Mac words, the resize handle strip and drag guide line. This is R13's closed list (ADR 0048): nothing else goes in.
+//! Belongs here: builders, icons, sizes, Tokens, the theme catalog, computed grounds, built-in fonts, popovers, coloured text spans, ANSI program output in palette colors, Finder / Explorer / This Mac words, the resize handle strip and drag guide line, and the Widget Book that shows them all (debug builds). This is R13's closed list (ADR 0048): nothing else goes in.
 //! Not here: anything that knows a Log Space or a Device → its feature folder; the `Ws` handle → `ws/`; window frame parts → `shell/`.
 //!
 //! The design's icons, sizes and the small builders every part of the workspace uses.
@@ -11,7 +11,7 @@
 //! takes a `tokens::Palette` as a value, and a CSS string like the scroll bars' thumb is made from one). Colors carry meaning: red is for errors only, amber for
 //! warnings only, the accent blue for what can be pressed or is chosen; everything else is neutral
 //! or a hue that means none of those. Computed grounds (tints, hovers) are `colors`. Builders that
-//! take a color (`dot`, `checkbox`, `chip`, `row_hover_ground`) take `impl Into<AdaptiveColor>`.
+//! take a color (`dot`, `tick_box`, `chip`, `row_hover_ground`) take `impl Into<AdaptiveColor>`.
 
 pub(crate) mod overlay;
 pub(crate) mod row_focus;
@@ -26,9 +26,12 @@ pub(crate) mod os_words;
 
 use nsh_core::prelude::*;
 
+#[cfg(debug_assertions)]
+mod book;
+#[cfg(debug_assertions)]
+pub use book::WidgetBook;
 mod buttons;
 mod cards;
-mod check_rows;
 mod chips;
 mod controls;
 mod dialogs;
@@ -39,19 +42,23 @@ mod notes;
 mod numbers;
 mod resize;
 mod scroll_bars;
+mod segments;
 mod shapes;
 mod sizes;
 mod text;
 
-pub(crate) use buttons::{BtnSize, BtnTone, btn, chevron_btn, ibtn, mark_btn, more_btn};
+pub(crate) use buttons::{BtnSize, BtnTone, btn, chevron_btn, ibtn, more_btn};
+pub(crate) use buttons::{Appearance, Shape, link_btn};
 pub(crate) use cards::{card, dialog_card, dialog_foot, popover_card};
-pub(crate) use check_rows::{switch_row, tick_row, tick_row_live};
-pub(crate) use chips::{action_pill, chip, choice_chip, removable_chip};
+pub(crate) use chips::{chip, removable_chip};
 pub(crate) use fields::{FieldLook, bare_field, field, field_box_on, field_sm, select_trigger};
 pub(crate) use headings::{dialog_title, heading, labelled, labelled_row, section_head};
 pub(crate) use notes::{Hint, NoteTone, empty_state, message_slot, note, note_line};
-pub(crate) use buttons::{HoverBg, HoverInHoverBg, HoverRow, HoverSoft, Says, accent_link, accordion_keys, accordion_value, action_btn, action_btn_state, bar_btn, btn_face, disclosure_trigger, icon_btn, note_btn, pressable, row_btn, small_icon_btn, text_btn, text_btn_in};
-pub(crate) use controls::{Press, Seg, SegSize, Tick, checkbox, checkbox_in_row, press_of, run_of, segments, soft_toggle, swatch_row, switch_btn, switch_in_row, tick_in_row};
+pub(crate) use buttons::{HoverBg, HoverInHoverBg, HoverRow, HoverSoft, Says, accordion_keys, accordion_value, btn_face, disclosure_trigger, note_btn, pressable, row_btn};
+pub(crate) use controls::{Tick, checkbox, swatch_row, switch, tick_box};
+pub(crate) use controls::LabelPosition;
+pub(crate) use segments::SegSize;
+pub(crate) use segments::{segment, segments};
 pub(crate) use dialogs::{Scrim, dialog, dialog_surface, dialog_with};
 pub(crate) use families::{MONO, SANS, data_font, mono_family, mono_stack, sans};
 pub(crate) use numbers::{css_hex, fmt_count, grouped, plural};

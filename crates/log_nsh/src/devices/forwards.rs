@@ -200,17 +200,14 @@ pub fn switch_cell(w: Ws, name: &str, rule_id: &str) -> View {
     let (n, id) = (name.to_string(), rule_id.to_string());
     let on = computed(move || w.dev.rt_with(&n, |rt| rt.rules.iter().any(|(r, _)| r == &id) || rt.rules_pending.iter().any(|r| r == &id)));
     let (name, rule_id) = (name.to_string(), rule_id.to_string());
-    view().child(dynamic(move || {
-        let (n2, id2) = (name.clone(), rule_id.clone());
-        let line = dynamic(move || {
-            let (state, err, connecting) = w.dev.rt_with(&n2, |rt| (rt.rules.iter().find(|(r, _)| r == &id2).map(|(_, s)| s.clone()), rt.rules_error.get(&id2).cloned(), rt.rules_pending.contains(&id2)));
-            let (words, tone) = state_words(state.as_ref(), err.as_deref(), connecting);
-            note(words, tone)
-        });
-        let (nt, idt) = (name.clone(), rule_id.clone());
-        let said = view().test_id(&format!("fwd-{rule_id}-state")).child(line);
-        switch_row(on.get(), "Forward rule", &format!("fwd-{rule_id}-switch"), move || toggle(w, &nt, &idt), said)
-    }))
+    let (n2, id2) = (name.clone(), rule_id.clone());
+    let line = dynamic(move || {
+        let (state, err, connecting) = w.dev.rt_with(&n2, |rt| (rt.rules.iter().find(|(r, _)| r == &id2).map(|(_, s)| s.clone()), rt.rules_error.get(&id2).cloned(), rt.rules_pending.contains(&id2)));
+        let (words, tone) = state_words(state.as_ref(), err.as_deref(), connecting);
+        note(words, tone)
+    });
+    let said = view().test_id(&format!("fwd-{rule_id}-state")).child(line);
+    view().child(switch("Forward rule", format!("fwd-{rule_id}-switch")).checked(move || on.get()).label(said).on_change(move |_| toggle(w, &name, &rule_id)))
 }
 
 /// One rule: its switch and state, and its summary.

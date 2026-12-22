@@ -95,7 +95,7 @@ pub(super) fn selection(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement 
                     .child(
                         btn("Open a copy", "dev-copy")
                             .size(BtnSize::Row)
-                            .enabled(move || copy_live)
+                            .disabled(!copy_live)
                             .on_press(move || crate::devices::open_files(w, &a, p1.clone(), None)),
                     )
                     .child(if live {
@@ -123,7 +123,7 @@ pub(super) fn selection(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement 
                                 .child(list),
                         )
                     } else {
-                        btn(follow, "dev-follow").primary(true).size(BtnSize::Row).enabled(|| false).on_press(|| {})
+                        btn(follow, "dev-follow").primary(true).size(BtnSize::Row).disabled(true).on_press(|| {})
                     }),
             )
     })

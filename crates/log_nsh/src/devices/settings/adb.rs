@@ -17,7 +17,6 @@ use log_core::device::Device;
 use log_core::device::Kind;
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
-use super::fields::segments;
 use super::form::draft;
 use super::form::edit;
 use super::form::form_shown;
@@ -202,63 +201,43 @@ pub(super) fn adb_section(v: View, w: Ws, n: &str) -> View {
             let (shown, now) = (open.get(), by.get());
             // The fields read the draft: only a switch or a reveal makes this again, not a keystroke.
             untracked(|| {
-                let toggle = view().flex_row().pt_1p5().child(text_btn(if shown { "Hide" } else { "Enter by hand" }, "set-adb-by-hand", move || open.set(!open.get_untracked())));
+                let toggle = view().flex_row().pt_1p5().child(link_btn(if shown { "Hide" } else { "Enter by hand" }, "set-adb-by-hand").on_press(move || open.set(!open.get_untracked())));
                 if !shown {
                     return view().child(toggle);
                 }
                 let (usb, wifi) = (name.clone(), name.clone());
                 let port = Device::new("", Kind::Adb).port;
                 let (any_usb, any_emu) = (name.clone(), name.clone());
-                let choose = segments(vec![
-                    (
-                        "USB serial".to_string(),
-                        now == By::Usb,
-                        "set-adb-by-usb".to_string(),
-                        Box::new(move || {
-                            edit(w, &usb, |d| {
+                let ways = vec![
+                    segment(By::Usb, "USB serial", "set-adb-by-usb"),
+                    segment(By::Wifi, "Wi-Fi address", "set-adb-by-wifi"),
+                    segment(By::AnyUsb, "Any USB device", "set-adb-by-any-usb"),
+                    segment(By::AnyEmulator, "Any emulator", "set-adb-by-any-emulator"),
+                ];
+                let choose = segments("Device by", ways)
+                    .value(now)
+                    .on_change(move |next| {
+                        match next {
+                            By::Usb => edit(w, &usb, |d| {
                                 d.host.clear();
                                 d.adb_any = None;
                                 if d.port == 0 {
                                     d.port = port;
                                 }
-                            });
-                            by.set(By::Usb);
-                        }) as Box<dyn Fn()>,
-                    ),
-                    (
-                        "Wi-Fi address".to_string(),
-                        now == By::Wifi,
-                        "set-adb-by-wifi".to_string(),
-                        Box::new(move || {
-                            edit(w, &wifi, |d| {
+                            }),
+                            By::Wifi => edit(w, &wifi, |d| {
                                 d.adb_serial.clear();
                                 d.adb_any = None;
                                 if d.port == 0 {
                                     d.port = port;
                                 }
-                            });
-                            by.set(By::Wifi);
-                        }) as Box<dyn Fn()>,
-                    ),
-                    (
-                        "Any USB device".to_string(),
-                        now == By::AnyUsb,
-                        "set-adb-by-any-usb".to_string(),
-                        Box::new(move || {
-                            edit(w, &any_usb, |d| set_any(d, log_core::adb::Any::Usb));
-                            by.set(By::AnyUsb);
-                        }) as Box<dyn Fn()>,
-                    ),
-                    (
-                        "Any emulator".to_string(),
-                        now == By::AnyEmulator,
-                        "set-adb-by-any-emulator".to_string(),
-                        Box::new(move || {
-                            edit(w, &any_emu, |d| set_any(d, log_core::adb::Any::Emulator));
-                            by.set(By::AnyEmulator);
-                        }) as Box<dyn Fn()>,
-                    ),
-                ]);
+                            }),
+                            By::AnyUsb => edit(w, &any_usb, |d| set_any(d, log_core::adb::Any::Usb)),
+                            By::AnyEmulator => edit(w, &any_emu, |d| set_any(d, log_core::adb::Any::Emulator)),
+                        }
+                        by.set(next);
+                    })
+                    .self_start();
                 let fields = match now {
                     By::Usb => view().child(view().flex_row().child(draft_field(w, &name, "Serial *", "set-adb-serial", true, |d| d.adb_serial.clone(), |d, s| d.adb_serial = s.to_string()))),
                     By::Wifi => view()

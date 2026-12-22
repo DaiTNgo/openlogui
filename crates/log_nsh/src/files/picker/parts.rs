@@ -87,11 +87,6 @@ pub fn orow(label: &str, control: impl IntoElement) -> View {
     labelled_row(label.to_string(), LABEL_W, control)
 }
 
-/// A segmented control: one of its parts is on ([`kit::segments`]).
-pub fn seg(parts: Vec<(String, bool, String, Rc<dyn Fn()>)>) -> View {
-    segments("Choice", SegSize::Small, parts.into_iter().map(|(label, on, id, pick)| Seg::new(label, id, on, move || pick())).collect())
-}
-
 /// The accent button at the end of the sentence (Open, Follow, Copy, Connect).
 pub fn go_button(label: &str, id: &str, can: bool, go: impl Fn() + 'static) -> View {
     btn(label.to_string(), id)
@@ -100,7 +95,7 @@ pub fn go_button(label: &str, id: &str, can: bool, go: impl Fn() + 'static) -> V
         .key("⏎")
         .min_w(GO_MIN_W)
         .name(label.to_string())
-        .enabled(move || can)
+        .disabled(!can)
         .on_press(go)
 }
 
@@ -108,7 +103,7 @@ pub fn go_button(label: &str, id: &str, can: bool, go: impl Fn() + 'static) -> V
 pub fn options_button(w: Ws) -> View {
     let adv = w.pk.opt.adv;
     btn("Options", "pk-options")
-        .tone(if adv.get() { BtnTone::Accent } else { BtnTone::Secondary })
+        .tone(if adv.get() { BtnTone::Accent } else { BtnTone::Neutral })
         .size(BtnSize::Bar)
         .icon(Lucide::SlidersHorizontal)
         .name(format!("Options ({})", crate::kit::key_label("mod+.")))
