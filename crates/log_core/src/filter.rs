@@ -520,7 +520,12 @@ impl FilterState {
         rows: &R,
         cancel: &AtomicBool,
     ) -> Option<RowSet> {
-        self.evaluate_from(index, rows, 0, cancel)
+        #[cfg(feature = "testing")]
+        run_probe::STARTED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let out = self.evaluate_from(index, rows, 0, cancel);
+        #[cfg(feature = "testing")]
+        (if out.is_some() { &run_probe::FINISHED } else { &run_probe::STOPPED }).fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        out
     }
 
     /// The indices of the rows from `start` on that pass the Filter. Values
@@ -992,5 +997,21 @@ mod continuation_tests {
         let go = AtomicBool::new(false);
         assert_eq!(f.evaluate_cancellable(&index.read(), &entries, &go).map(|s| s.len()), Some(expected(&entries).len()));
         assert!(paint_rows_cancellable(&[rule], &entries, None, 0, &go).is_some());
+    }
+}
+
+/// Counts of `evaluate_cancellable` runs (the View's Filter pass), for the
+/// `perf` probe of `log_nsh` (`.scratch/rebuild-on-change` ticket 05):
+/// started, finished whole, stopped by `cancel`. `testing` builds only.
+#[cfg(feature = "testing")]
+pub mod run_probe {
+    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+    pub static STARTED: AtomicUsize = AtomicUsize::new(0);
+    pub static FINISHED: AtomicUsize = AtomicUsize::new(0);
+    pub static STOPPED: AtomicUsize = AtomicUsize::new(0);
+
+    /// (started, finished, stopped) since the last call; they start again.
+    pub fn take() -> (usize, usize, usize) {
+        (STARTED.swap(0, Relaxed), FINISHED.swap(0, Relaxed), STOPPED.swap(0, Relaxed))
     }
 }
