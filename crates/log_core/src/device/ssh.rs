@@ -463,6 +463,13 @@ impl Remote for SshRemote {
         }
     }
 
+    fn live_settings(&self, d: &Device) -> Option<Device> {
+        let server = self.hub.live_server(d.server_id.as_deref()?)?;
+        let mut used = d.clone();
+        super::store::reach_from(&mut used, &server, &Store::load().servers);
+        Some(used)
+    }
+
     fn list(&self, d: &Device, dir: &str) -> Result<Vec<FileEntry>, String> {
         let v = self.with_sftp(d, |sftp| {
             let dir = dir.to_string();

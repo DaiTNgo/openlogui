@@ -1,6 +1,7 @@
 //! Running a line: asks, steps, the shell, what a command caused, built-ins.
 
 use crate::spaces::{SharedSpace};
+use crate::commands::android::package_of;
 use crate::commands::engine::{Step, arg_names, needs_value, run_steps, spec_of, steps_on};
 use crate::commands::all;
 use crate::terminal::exec::Sink;
@@ -412,13 +413,13 @@ pub(crate) fn logcat_apps(info: ReadSignal<HashMap<u64, crate::live::Info>>) -> 
     info.with(|m| apps_of(m.values().flat_map(|i| i.files.iter().map(|f| (f.device.as_str(), &f.what)))))
 }
 
-/// [`logcat_apps`] of `(Device, what is followed on it)`. A name that is not
-/// a package's (or process's) is left out: it goes into a shell command.
+/// [`logcat_apps`] of `(Device, what is followed on it)`: the packages of the
+/// names, without what is not one ([`package_of`]).
 fn apps_of<'a>(files: impl Iterator<Item = (&'a str, &'a Follow)>) -> BTreeMap<String, Vec<String>> {
     let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for (device, what) in files {
         let Follow::Logcat(spec) = what else { continue };
-        let named = spec.apps().into_iter().filter(|a| a.chars().all(|c| c.is_ascii_alphanumeric() || "._:".contains(c)));
+        let named = spec.apps().into_iter().filter_map(|a| package_of(&a).map(str::to_string));
         out.entry(device.to_string()).or_default().extend(named);
     }
     out.into_iter().filter(|(_, v)| !v.is_empty()).map(|(d, v)| (d, v.into_iter().collect())).collect()
@@ -485,7 +486,7 @@ mod tests {
     #[test]
     fn the_apps_of_the_open_logcats_by_device() {
         let logcat = |apps: &[&str]| Follow::Logcat(LogcatSpec { buffers: Vec::new(), packages: apps.iter().map(|a| a.to_string()).collect(), advanced: Default::default() });
-        let files = [("pixel", logcat(&["com.b", "com.a"])), ("pixel", logcat(&["com.a", "x;reboot"])), ("tv", logcat(&[])), ("tab", Follow::Terminal)];
+        let files = [("pixel", logcat(&["com.b", "com.a"])), ("pixel", logcat(&["com.a:push", "com.a", "x;reboot", "-r"])), ("tv", logcat(&[])), ("tab", Follow::Terminal)];
         let got = apps_of(files.iter().map(|(d, f)| (*d, f)));
         assert_eq!(got, BTreeMap::from([("pixel".to_string(), vec!["com.a".to_string(), "com.b".to_string()])]));
     }

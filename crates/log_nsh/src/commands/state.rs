@@ -58,6 +58,8 @@ pub struct Draft {
     pub confirm: Option<String>,
     /// The values typed last: Run again uses them.
     pub last_args: String,
+    /// What it took when `last_args` were typed (a `<package>` may since be asked, or not).
+    pub last_spec: String,
     /// The Devices this tab connected to run it: let go when it closes.
     pub opened: Vec<String>,
 }
@@ -85,7 +87,7 @@ pub struct Cmds {
     /// The Terminal Commands read from the files now (`loaded::refresh` writes it, the Terminal and the dock read it).
     pub(in crate::commands) loaded: Signal<Loaded>,
     /// The apps of the open Logcats, by Device name (made in `ws/`).
-    pub(in crate::commands) apps: ReadSignal<BTreeMap<String, Vec<String>>>,
+    pub(in crate::commands) apps: Memo<BTreeMap<String, Vec<String>>>,
 }
 
 impl Cmds {
@@ -104,7 +106,7 @@ impl Cmds {
 }
 
 impl Cmds {
-    pub fn new(apps: ReadSignal<BTreeMap<String, Vec<String>>>) -> Self {
+    pub fn new(apps: Memo<BTreeMap<String, Vec<String>>>) -> Self {
         Cmds {
             apps,
             q: signal(String::new()),

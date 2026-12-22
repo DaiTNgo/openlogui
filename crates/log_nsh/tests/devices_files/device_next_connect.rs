@@ -3,7 +3,7 @@
 //! unsaved ones or ones saved since it connected.
 
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
-use log_core::device::{self, FakeRemote};
+use log_core::device::{self, Device, FakeRemote, Kind};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};
@@ -70,7 +70,8 @@ fn the_line_shows_only_while_a_change_waits_for_a_connect() {
     servers.save(Server::new("prod-2", "10.20.4.12", "deploy", agent)).unwrap();
     std::fs::create_dir_all(root.join("cfg")).unwrap();
     servers.save_to(&root.join("cfg/servers.json")).unwrap();
-    device::set_remote(FakeRemote::new() as Arc<dyn device::Remote>);
+    let fake = FakeRemote::new();
+    device::set_remote(fake.clone() as Arc<dyn device::Remote>);
 
     log_nsh::set_open_path(None);
     let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
@@ -125,6 +126,23 @@ fn the_line_shows_only_while_a_change_waits_for_a_connect() {
     settle(&mut app, 600);
     connect_then_settings(&mut app);
     assert!(!has(&app, LINE), "{:?}", texts(&app));
+
+    // ---- A connection kept (a Live Log Space, a forward) is used again: the line stays.
+    app.press("id:close-tab-page-device-prod-2").unwrap();
+    settle(&mut app, 600);
+    let mut old = Device::new("prod-2", Kind::Ssh);
+    old.host = "10.20.4.12".into();
+    old.user = "deploy".into();
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    device::Remote::connect(&*fake, &old, tx);
+    for _ in 0..60 {
+        if device::Remote::live_settings(&*fake, &old).is_some() {
+            break;
+        }
+        settle(&mut app, 50);
+    }
+    connect_then_settings(&mut app);
+    until(&mut app, "the line for the kept connection", |a| has(a, LINE));
 
     let _ = std::fs::remove_dir_all(&root);
 }

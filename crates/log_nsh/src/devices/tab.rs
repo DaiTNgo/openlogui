@@ -368,16 +368,6 @@ pub fn address_with_phone(d: &Device, conn: Conn) -> String {
     }
 }
 
-/// Whether `a` and `b` differ in something a connection takes when it starts: Tags, Agents and
-/// the count of Devices going through this one count as soon as they are saved.
-fn needs_reconnect(a: &Device, b: &Device) -> bool {
-    let mut b = b.clone();
-    b.tags = a.tags.clone();
-    b.agents = a.agents;
-    b.jump_for = a.jump_for;
-    *a != b
-}
-
 /// Whether `name` is connected with changes not yet in effect: unsaved ones, or ones saved since
 /// its connect started.
 fn changes_wait(devs: Devs, name: &str) -> bool {
@@ -385,7 +375,7 @@ fn changes_wait(devs: Devs, name: &str) -> bool {
     let draft = devs.drafts.with(|m| m.get(name).cloned());
     devs.rt_with(name, |rt| {
         let used = rt.connected_with.as_deref().unwrap_or(&saved);
-        rt.conn == Conn::On && [Some(&saved), draft.as_ref()].into_iter().flatten().any(|d| needs_reconnect(used, d))
+        rt.conn == Conn::On && [Some(&saved), draft.as_ref()].into_iter().flatten().any(|d| used.connection_settings() != d.connection_settings())
     })
 }
 

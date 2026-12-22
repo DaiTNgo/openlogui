@@ -164,7 +164,7 @@ fn add_device_dialog() {
     // Another kind, another set: a Browser has no Sign in or Route.
     app.press("id:set-kind-browser").unwrap();
     until(&mut app, "the Browser's index", |a| !shows(a, &entry("sign-in")) && shows(a, &entry("browser")));
-    for name in ["debugging-port", "browser"] {
+    for name in ["address", "browser"] {
         assert!(shows(&app, &entry(name)), "a Browser lists {name}");
     }
     assert!(no_device_group(&app), "{:?}", texts(&app));
