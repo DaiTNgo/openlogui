@@ -165,7 +165,7 @@ fn nav(w: Ws) -> View {
     )
 }
 
-/// The rows of `page`, or (None) every setting the search finds.
+/// The rows of `page`, or (None) every setting the search finds, then its link rows.
 fn rows(w: Ws, page: Option<SetPage>) -> View {
     let s = w.set;
     view().child(dynamic(move || {
@@ -175,9 +175,10 @@ fn rows(w: Ws, page: Option<SetPage>) -> View {
             None => prefs::search(&q),
         };
         let mut out = view().test_id("settings-rows");
-        if defs.is_empty() {
+        let links = if page.is_none() { search_links::links(w, &q) } else { None };
+        if defs.is_empty() && links.is_none() {
             return out.child(
-                ui(format!("No setting matches “{}”. Try a Keymap command name in the Keymap page.", q.trim()))
+                ui(format!("No setting matches “{}”.", q.trim()))
                     .whitespace_normal()
                     .py_6()
                     .text_color(theme().hint())
@@ -191,6 +192,9 @@ fn rows(w: Ws, page: Option<SetPage>) -> View {
             // A search names each setting's page where the page shows its place.
             let place = if page.is_none() { d.page.label() } else { d.place };
             out = out.child(row(w, d, place));
+        }
+        if let Some(links) = links {
+            out = out.child(links);
         }
         out
     }))

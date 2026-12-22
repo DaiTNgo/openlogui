@@ -22,6 +22,7 @@ mod formats_page;
 mod keymap_page;
 mod page;
 mod row;
+mod search_links;
 mod state;
 
 pub use actions::*;

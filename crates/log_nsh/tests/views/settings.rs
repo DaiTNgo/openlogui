@@ -145,6 +145,31 @@ fn the_page_list_has_two_sections_and_every_page_once() {
 }
 
 #[test]
+fn search_links_commands_and_log_formats_to_their_pages() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let mut app = app();
+    app.press("id:settings").unwrap();
+    settle(&mut app, 300);
+
+    // A Command's name: a link row, and no "No setting matches".
+    retype(&mut app, "id:settings-search", "open settings");
+    assert!(has(&app, "App: Open Settings") && has(&app, "Keymap"), "{:?}", texts(&app));
+    assert!(!texts(&app).iter().any(|x| x.starts_with("No setting matches")), "{:?}", texts(&app));
+    app.press("id:set-link-cmd-app.settings").unwrap();
+    settle(&mut app, 300);
+    assert_eq!(app.screen().input_text("id:keys-search").unwrap(), Some("App: Open Settings"), "filtered");
+    assert_eq!(app.screen().count("id:key-app.settings").unwrap(), 1);
+    assert_eq!(app.screen().input_text("id:settings-search").unwrap(), Some(""), "the search is over");
+
+    // A Log Format's name opens its page.
+    retype(&mut app, "id:settings-search", "spring boot");
+    app.press("id:set-link-format-builtin-spring-boot").unwrap();
+    settle(&mut app, 300);
+    assert_eq!(app.screen().count("id:format-edit-builtin-spring-boot").unwrap(), 1, "{:?}", texts(&app));
+}
+
+#[test]
 fn a_switch_and_a_number_are_kept_for_the_next_start() {
     let _serial = crate::serial();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
