@@ -47,6 +47,7 @@ pub fn open_empty(w: Ws) {
 /// Closes the dialog and drops the draft.
 fn close(w: Ws) {
     w.dev.route_menu.set(None);
+    w.dev.host_menu.set(false);
     super::jump_new::close(w);
     settings::reset_test(w);
     w.dev.naming.set(None);
@@ -77,12 +78,15 @@ pub(crate) fn escape_over(w: Ws) -> bool {
     true
 }
 
-/// Esc: what lies over the form, the Jump Server menu, then the New Jump Server panel, while open, take it first.
+/// Esc: what lies over the form, the suggestions under Host, the Jump Server menu, then the New
+/// Jump Server panel, while open, take it first.
 pub(crate) fn escape(w: Ws) {
     if escape_over(w) {
         return;
     }
-    if w.dev.route_menu.with_untracked(|m| m.is_some()) {
+    if w.dev.host_menu.get_untracked() {
+        w.dev.host_menu.set(false);
+    } else if w.dev.route_menu.with_untracked(|m| m.is_some()) {
         w.dev.route_menu.set(None);
     } else if w.dev.jump_new.with_untracked(|j| j.is_some()) {
         super::jump_new::close(w);

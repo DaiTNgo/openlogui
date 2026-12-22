@@ -468,6 +468,14 @@ fn add_device_dialog() {
     // ---- SSH: the Hosts of ~/.ssh/config are offered under Host and fill the form, Source included.
     app.clear("id:set-host").unwrap();
     until(&mut app, "every Host of the config", |a| shows(a, "id:set-host-pick-bastion") && shows(a, "id:set-host-pick-prod-db"));
+    // The popup is over the form: it moves no field, and Esc shuts it before the dialog.
+    let user_at = bounds(&app, "set-user");
+    app.press_key("escape").unwrap();
+    until(&mut app, "the popup shut, the dialog not", |a| !shows(a, "id:set-host-suggestions") && shows(a, "id:add-dialog-add"));
+    assert_eq!(bounds(&app, "set-user"), user_at);
+    app.press_key("down").unwrap();
+    until(&mut app, "Down opens it again", |a| shows(a, "id:set-host-suggestions"));
+    assert_eq!(bounds(&app, "set-user"), user_at);
     app.type_text("id:set-host", "prod").unwrap();
     until(&mut app, "the list narrows", |a| shows(a, "id:set-host-pick-prod-db") && !shows(a, "id:set-host-pick-bastion"));
     app.clear("id:set-host").unwrap();
@@ -481,6 +489,8 @@ fn add_device_dialog() {
     let b = saved("bastion").expect("saved");
     assert_eq!((b.host.as_str(), b.user.as_str(), b.port, b.imported.as_deref()), ("10.9.0.1", "tester", 22, Some("bastion")), "Source is the Host, as Import sets it");
     open_dialog(&mut app);
+    app.type_text("id:set-host", "prod").unwrap();
+    until(&mut app, "the popup", |a| shows(a, "id:set-host-pick-prod-db"));
     app.press("id:set-host-pick-prod-db").unwrap();
     until(&mut app, "prod-db filled", |a| text_of(a, "id:set-port") == "2222" && shows(a, "id:set-key"));
     assert_eq!((text_of(&app, "id:set-host").as_str(), text_of(&app, "id:set-user").as_str()), ("10.9.0.7", "dba"));

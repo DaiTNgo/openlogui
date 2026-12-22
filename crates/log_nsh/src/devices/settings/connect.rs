@@ -42,15 +42,11 @@ pub(super) fn connect_with(v: View, w: Ws, n: &str, d: &Device) -> View {
 pub(super) fn address(v: View, w: Ws, n: &str, d: &Device) -> View {
     match d.kind {
         Kind::Ssh | Kind::Telnet => {
-            let v = v
-                .child(section("Address"))
-                .child(view().flex_row().child(field_hint(w, n, if d.kind == Kind::Ssh { "Host *" } else { "Host" }, "set-host", true, "10.0.0.5 or host.example.com", |d| d.host.clone(), |d, s| d.host = s.to_string())));
+            let v = v.child(section("Address"));
+            let host = view().flex_row().child(field_hint(w, n, if d.kind == Kind::Ssh { "Host *" } else { "Host" }, "set-host", true, "10.0.0.5 or host.example.com", |d| d.host.clone(), |d, s| d.host = s.to_string()));
             let v = match d.kind {
-                Kind::Ssh => match crate::devices::ssh_fill::host_suggestions(w, n) {
-                    Some(suggestions) => v.child(suggestions),
-                    None => v,
-                },
-                _ => v,
+                Kind::Ssh => crate::devices::ssh_fill::host_with_suggestions(v, w, n, host),
+                _ => v.child(host),
             };
             v.child(
                 view()
