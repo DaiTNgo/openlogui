@@ -115,6 +115,71 @@ pub fn count_levels(rows: impl Iterator<Item = usize>, total: usize, stretches: 
     (out, all)
 }
 
+/// The errors and warns among the rows a Filter lets through, kept as the
+/// (sorted) rows themselves, so a count over any stretch is two binary
+/// searches and a Live batch that adds passing rows adds only those. Equals
+/// `count_levels` over the same rows, in any number of stretches.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PassLevels {
+    /// Passing rows read so far (a prefix of the Filter's rows), and the last of them.
+    done: usize,
+    last: Option<usize>,
+    /// Passing error rows, passing warn rows; ascending.
+    levels: [Vec<usize>; 2],
+}
+
+impl PassLevels {
+    /// Counted from nothing: every row of `rows` below `total`.
+    pub fn from_rows(rows: &log_core::row_set::RowSet, total: usize, level: impl Fn(usize) -> u8) -> Self {
+        let mut out = Self::default();
+        out.extend(rows, total, level);
+        out
+    }
+
+    /// Reads the rows of `rows` after those already counted, when `rows` is
+    /// the same set grown at the end (it holds at least as many, and the last
+    /// counted row is still at its place); false, and nothing changed, when it
+    /// is not: count again with `from_rows`. Rows from `total` on wait for a
+    /// later call.
+    pub fn extend(&mut self, rows: &log_core::row_set::RowSet, total: usize, level: impl Fn(usize) -> u8) -> bool {
+        if rows.len() < self.done || (self.done > 0 && rows.get(self.done - 1) != self.last) {
+            return false;
+        }
+        for i in self.done..rows.len() {
+            let Some(r) = rows.get(i) else { break };
+            if r >= total {
+                break;
+            }
+            match level(r) {
+                2 => self.levels[0].push(r),
+                1 => self.levels[1].push(r),
+                _ => {}
+            }
+            self.done = i + 1;
+            self.last = Some(r);
+        }
+        true
+    }
+
+    /// How many passing rows are counted.
+    pub fn done(&self) -> usize {
+        self.done
+    }
+
+    /// (errors, warns) among the passing rows before row `r`.
+    pub fn before(&self, r: usize) -> [usize; 2] {
+        [self.levels[0].partition_point(|x| *x < r), self.levels[1].partition_point(|x| *x < r)]
+    }
+
+    /// The errors and warns in each of `stretches` stretches of `total` rows, and in all.
+    pub fn stretches(&self, total: usize, stretches: usize) -> (Vec<[u32; 2]>, [u32; 2]) {
+        let e = count_by_prefix(0..total, stretches, |r| self.before(r)[0]);
+        let w = count_by_prefix(0..total, stretches, |r| self.before(r)[1]);
+        let all = self.before(total);
+        (e.into_iter().zip(w).map(|(e, w)| [e, w]).collect(), [all[0] as u32, all[1] as u32])
+    }
+}
+
 pub fn count_rows(rows: impl Iterator<Item = usize>, total: usize, stretches: usize) -> Vec<u32> {
     let mut out = vec![0u32; stretches];
     if stretches == 0 {
@@ -259,6 +324,50 @@ pub fn lens_target(f: f32, window: &Range<usize>) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pass_levels_grown_batch_by_batch_equal_a_full_count() {
+        use log_core::row_set::RowSet;
+        let level = |r: usize| match r % 7 {
+            0 => 2,
+            3 => 1,
+            _ => 0,
+        };
+        let passing: Vec<usize> = (0..5000).filter(|r| r % 3 != 1).collect();
+        let mut grown = PassLevels::default();
+        for (cut, total) in [(0usize, 0usize), (100, 150), (101, 160), (2500, 4000), (passing.len(), 5000)] {
+            let rows = RowSet::from(passing[..cut].to_vec());
+            assert!(grown.extend(&rows, total, level), "a set grown at its end extends");
+            let full = PassLevels::from_rows(&rows, total, level);
+            for n in [1usize, 8, 37, 180, 1024] {
+                let want = count_levels((0..rows.len()).filter_map(|i| rows.get(i)), total, n, level);
+                assert_eq!(grown.stretches(total, n), want, "{cut} rows, {n} stretches");
+                assert_eq!(full.stretches(total, n), want);
+            }
+        }
+    }
+
+    #[test]
+    fn pass_levels_refuse_a_set_that_is_not_the_one_counted_grown() {
+        use log_core::row_set::RowSet;
+        let level = |r: usize| if r % 2 == 0 { 2 } else { 0 };
+        let mut p = PassLevels::from_rows(&RowSet::from(vec![0, 2, 4, 6]), 10, level);
+        assert!(!p.extend(&RowSet::from(vec![0, 2]), 10, level), "fewer rows");
+        assert!(!p.extend(&RowSet::from(vec![1, 2, 3, 5, 6]), 10, level), "the last counted row moved");
+        assert_eq!(p.done(), 4);
+    }
+
+    #[test]
+    fn pass_levels_wait_for_rows_past_the_total() {
+        use log_core::row_set::RowSet;
+        let level = |_| 2;
+        let rows = RowSet::from(vec![1, 5, 9]);
+        let mut p = PassLevels::from_rows(&rows, 6, level);
+        assert_eq!(p.done(), 2);
+        assert!(p.extend(&rows, 10, level));
+        assert_eq!(p.done(), 3);
+        assert_eq!(p.stretches(10, 1).1, [3, 0]);
+    }
 
     #[test]
     fn stretches_follow_the_height_within_bounds() {
