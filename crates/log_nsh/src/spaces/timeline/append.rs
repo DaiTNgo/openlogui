@@ -99,6 +99,25 @@ impl Space {
                 new.into_iter().map(|(_, f, line)| (f, line)).collect()
             }
         };
+        self.extended(had, new)
+    }
+
+    /// The space with `new` (each as (file, line in it)) added after the rows
+    /// there are, as the rows of the files that took lines since file `i` had
+    /// `had[i]` lines. Only those are placed and counted, so it costs what
+    /// the batch does, not what the space holds. The caller says where the
+    /// rows go (a Live Log Space in File order or in Received over several
+    /// ticks: `LiveSpace::plan`); the result is the space a build from
+    /// scratch over the same rows makes. `None` when a file shrank, `new` is
+    /// empty or the Filter index cannot take them.
+    pub fn extended(&self, had: &[usize], new: Vec<(usize, usize)>) -> Option<Self> {
+        use log_core::filter_index::ViewIndex;
+        let before = self.len();
+        for (i, f) in self.files.iter().enumerate() {
+            if f.parsed.len() < *had.get(i)? {
+                return None;
+            }
+        }
         if new.is_empty() {
             return None;
         }

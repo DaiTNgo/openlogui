@@ -1,6 +1,6 @@
 # 03: Running count on the Transfers button
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 See `../PRD.md`. Code: `crates/log_nsh/src/devices/dock.rs` (the foot row of the right dock).
 

@@ -13,12 +13,20 @@ pub(super) const HISTORY_MAX: usize = 50;
 pub(super) enum Hist {
     Push,
     Moved,
+    /// From the path bar: as `Push`, and kept in the Path History once it opened.
+    Typed,
 }
 
 /// Lists a folder (or the folder of a file or glob) in Files; the folder
 /// left is kept for Back. The same folder again (Refresh) keeps the selection.
 pub fn list(w: Ws, name: &str, path: &str) {
     go(w, name, path, Hist::Push);
+}
+
+/// [`list`] of a path the user gave the path bar: recorded in the Device's Path
+/// History when it opens. Only the path bar calls this (never an agent).
+pub(super) fn open_typed(w: Ws, name: &str, path: &str) {
+    go(w, name, path, Hist::Typed);
 }
 
 /// Back: the folder shown before (the one left is kept for Forward).
@@ -64,7 +72,7 @@ pub(super) fn go(w: Ws, name: &str, path: &str, hist: Hist) {
     w.dev.update(name, |rt| {
         if rt.dir != dir {
             let old = rt.dir.clone();
-            if hist == Hist::Push && !old.is_empty() {
+            if hist != Hist::Moved && !old.is_empty() {
                 rt.back.push(old.clone());
                 if rt.back.len() > HISTORY_MAX {
                     rt.back.remove(0);
@@ -93,6 +101,12 @@ pub(super) fn go(w: Ws, name: &str, path: &str, hist: Hist) {
             // Another folder was typed meanwhile.
             if w.dev.rt_of(&name).dir != dir {
                 return;
+            }
+            // A file typed in full opened only if it is there.
+            let opened = r.as_ref().is_ok_and(|v| path.ends_with('/') || device::is_glob(&path) || v.iter().any(|e| format!("{dir}{}", e.name) == path));
+            if hist == Hist::Typed && opened {
+                // A failure is in the log; the folder shows all the same.
+                let _ = device::Store::load().record_path(&name, &path);
             }
             w.dev.update(&name, |rt| {
                 // A file typed in full is ticked.

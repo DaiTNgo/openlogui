@@ -111,14 +111,18 @@ impl Nav {
 
     /// The scroll view's height changed.
     pub fn viewport(&self, height: f32) {
-        self.0.view_h.set(height);
-        self.refresh();
+        if (self.0.view_h.get() - height).abs() > 0.5 {
+            self.0.view_h.set(height);
+            self.refresh();
+        }
     }
 
     /// The scroll view's content's height changed.
     pub fn content(&self, height: f32) {
-        self.0.content_h.set(height);
-        self.refresh();
+        if (self.0.content_h.get() - height).abs() > 0.5 {
+            self.0.content_h.set(height);
+            self.refresh();
+        }
     }
 
     /// Runs `build` (a body) with its sections registered here.
@@ -132,10 +136,16 @@ impl Nav {
     }
 
     fn laid(&self, i: usize, top: f32) {
-        if let Some(a) = self.0.anchors.borrow_mut().get_mut(i) {
-            a.top = top;
+        let moved = match self.0.anchors.borrow_mut().get_mut(i) {
+            Some(a) if (a.top - top).abs() > 0.5 => {
+                a.top = top;
+                true
+            }
+            _ => false,
+        };
+        if moved {
+            self.refresh();
         }
-        self.refresh();
     }
 
     /// The section in view: the last whose top is at or above the top of the view; at the end of the

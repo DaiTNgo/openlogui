@@ -27,6 +27,9 @@ pub const PORT_MESSAGE: &str = "Port is a number from 1 to 65535";
 /// Said for an SSH Device with no host.
 pub const HOST_MESSAGE: &str = "Enter a host";
 
+/// The most paths a Device's Path History keeps.
+pub const PATH_HISTORY_MAX: usize = 20;
+
 /// Every saved Device: the Servers of `servers.json` and the rest of `devices.json`.
 pub struct Store {
     pub servers: ServerStore,
@@ -68,6 +71,14 @@ impl Store {
             log::warn!("save devices failed: servers.json ({}): {}", servers_file().display(), crate::fail::describe(&e));
             e.to_string()
         })?;
+        self.save_extras()
+    }
+
+    /// `devices.json` alone.
+    fn save_extras(&self) -> Result<(), String> {
+        if let Err(e) = std::fs::create_dir_all(config_dir()) {
+            log::warn!("save devices failed: config folder could not be made ({}): {}", config_dir().display(), crate::fail::describe(&e));
+        }
         let text = serde_json::to_string_pretty(&self.extras).map_err(|e| e.to_string())?;
         crate::fs_util::write_atomic(&extras_file(), text.as_bytes()).map_err(|e| {
             log::warn!("save devices failed: devices.json ({}): {}", extras_file().display(), crate::fail::describe(&e));
@@ -282,6 +293,8 @@ impl Store {
         self.validate(old_name, d).map_err(|e| e.message)?;
         // A Device whose kind changed moves between the two files.
         let old_server = self.servers.by_name(old_name).cloned();
+        // Saving or renaming keeps the Path History; a new Device has none.
+        let path_history = self.extras.iter().find(|e| e.name == old_name).map(|e| e.path_history.clone()).unwrap_or_default();
         self.extras.retain(|e| e.name != old_name);
         if d.kind == Kind::Ssh {
             let copied = from.and_then(|f| self.servers.by_name(f)).cloned().map(|mut c| {
@@ -305,7 +318,7 @@ impl Store {
                 s.route = crate::remote::server::Route::Jump(id.clone());
             }
             self.servers.save(s).map_err(|e| e.message())?;
-            self.extras.push(Extra { name: d.name.clone(), kind: Kind::Ssh, default_logs: d.default_logs.clone(), agents: d.agents, variables: d.variables.clone(), ..Extra::default() });
+            self.extras.push(Extra { name: d.name.clone(), kind: Kind::Ssh, default_logs: d.default_logs.clone(), agents: d.agents, variables: d.variables.clone(), path_history, ..Extra::default() });
         } else {
             if let Some(s) = old_server {
                 self.servers.delete(&s.id, Vec::new()).map_err(|e| e.message())?;
@@ -329,6 +342,7 @@ impl Store {
                 logcat_advanced: d.logcat_advanced.clone(),
                 adb_server: if d.kind == Kind::Adb { d.adb_server.clone() } else { AdbHost::Local },
                 adb_any: if d.kind == Kind::Adb { d.adb_any } else { None },
+                path_history,
             });
         }
         if old_name != d.name && !old_name.is_empty() {
@@ -365,6 +379,7 @@ impl Store {
             let mut e = self.extras.iter().find(|e| e.name == name && e.kind != Kind::Ssh).cloned().ok_or_else(|| format!("No Device called {name}"))?;
             e.name = new.clone();
             e.agents = false;
+            e.path_history.clear();
             self.extras.push(e);
         }
         self.save()?;
@@ -383,6 +398,40 @@ impl Store {
         d.jump_for = 0;
         d.agents = false;
         Ok(d)
+    }
+
+    /// The Path History of the Device `name`, newest first.
+    pub fn path_history(&self, name: &str) -> Vec<String> {
+        self.extras.iter().find(|e| e.name == name).map(|e| e.path_history.clone()).unwrap_or_default()
+    }
+
+    /// Puts `path` on top of the Path History of the Device `name`: once, and past
+    /// [`PATH_HISTORY_MAX`] the oldest goes. A blank path or no such Device writes nothing.
+    pub fn record_path(&mut self, name: &str, path: &str) -> Result<(), String> {
+        if path.trim().is_empty() {
+            return Ok(());
+        }
+        let i = match self.extras.iter().position(|e| e.name == name) {
+            Some(i) => i,
+            // An SSH Device may have no `devices.json` entry yet (imported, Quick Connect).
+            None if self.servers.by_name(name).is_some() => {
+                self.extras.push(Extra { name: name.to_string(), kind: Kind::Ssh, ..Extra::default() });
+                self.extras.len() - 1
+            }
+            None => return Ok(()),
+        };
+        let history = &mut self.extras[i].path_history;
+        history.retain(|p| p != path);
+        history.insert(0, path.to_string());
+        history.truncate(PATH_HISTORY_MAX);
+        self.save_extras()
+    }
+
+    /// Takes `path` out of the Path History of the Device `name`.
+    pub fn forget_path(&mut self, name: &str, path: &str) -> Result<(), String> {
+        let Some(e) = self.extras.iter_mut().find(|e| e.name == name) else { return Ok(()) };
+        e.path_history.retain(|p| p != path);
+        self.save_extras()
     }
 
     /// The ADB Devices that reach their adb server through the SSH Device `name`.

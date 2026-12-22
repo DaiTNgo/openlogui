@@ -68,6 +68,12 @@ pub fn set_open_path(path: Option<PathBuf>) {
     *OPEN_PATH.lock().unwrap() = path;
 }
 
+/// How many times the Scope chip's View was built (for tests).
+#[doc(hidden)]
+pub fn scope_chip_builds() -> usize {
+    view::bar::scope_chip_builds()
+}
+
 fn open_path() -> Option<PathBuf> {
     OPEN_PATH.lock().unwrap().clone()
 }
