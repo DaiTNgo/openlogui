@@ -36,21 +36,10 @@ const TIME_LABEL_W: f32 = 42.0;
 /// Tallest value list inside one Filter column island (~8.5 rows, so the
 /// ninth peeks when more wait below; shorter lists shrink to fit).
 pub(crate) const COLUMN_VALUES_MAX_H: f32 = size::BTN_SM * 8.5;
-/// A Filter Value's checkbox, beside its 12 pt mono value.
-const CHECK_BOX: f32 = 13.0;
 
-/// The checkbox of a Filter Value or Custom Value: empty (off), ticked in
-/// accent (shows its rows), or crossed in grey (hides them). A press steps
-/// through the three.
-///
-/// The row keeps the pointer press; the box is the keyboard's (`checkbox_in_row`).
-pub(crate) fn value_checkbox(state: ValueState, label: impl Into<SharedString>, press: &Press) -> View {
-    let (on, color, mark) = value_mark(state);
-    checkbox_in_row(on, CHECK_BOX, color, mark, label, press)
-}
-
-/// Whether a value's box is marked, and its color and mark.
-fn value_mark(state: ValueState) -> (bool, AdaptiveColor, nsh_icon::Icon) {
+/// Whether a value's box is marked, and its color and mark: empty (off), ticked in accent (shows its rows), or
+/// crossed in grey (hides them). A press steps through the three. For `tick_row_in`.
+pub(crate) fn value_mark(state: ValueState) -> (bool, AdaptiveColor, nsh_icon::Icon) {
     match state {
         ValueState::Off => (false, theme().primary, Lucide::Check),
         ValueState::Show => (true, theme().primary, Lucide::Check),
@@ -336,20 +325,18 @@ fn column_row(w: Ws, key: String, up: Up, rf: &crate::kit::row_focus::RowFocus<S
             row = row.border_b(px(1.0)).border_color(theme().cell_line());
         }
         row.child(
-            inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
-                .flex_none()
-                .label("Remove the column from the Filter")
-                .test_id(&format!("fremove-{key}"))
-                .element_ref(&rf.item(&key))
-                .on_focus(rf.on_focus(&key))
-                .on_blur(rf.on_blur(&key))
+            ibtn(Lucide::X, "Remove the column from the Filter", format!("fremove-{key}"))
+                .size(BtnSize::Xs)
+                .glyph(size::ICON_XS)
+                .in_row()
+                .no_tip()
+                .row_focus(&rf, &key)
                 .on_press(move || {
                     let k = k_rm.clone();
                     fh.edit(|f| f.clear_column(&k));
                     fh.shown.set(fh.shown.get_untracked().into_iter().filter(|x| *x != k).collect());
                     fh.open.set(fh.open.get_untracked().into_iter().filter(|x| *x != k).collect());
-                })
-                .child(icon(Lucide::X, size::ICON_XS).text_color(theme().muted_foreground)),
+                }),
         )
     });
     let k3 = key.clone();

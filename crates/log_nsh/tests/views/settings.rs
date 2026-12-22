@@ -573,7 +573,11 @@ fn agents(app: &mut Headless) {
 fn mcp_defaults(app: &mut Headless) {
     set_fake(None);
     for k in ["mcpServer", "mcpPort"] {
-        app.press(&format!("id:reset-{k}")).unwrap();
+        let reset = format!("id:reset-{k}");
+        // Off while the row is at its default.
+        if !app.screen().accessibility_state(&reset).unwrap().disabled {
+            app.press(&reset).unwrap();
+        }
         settle(app, 200);
     }
 }

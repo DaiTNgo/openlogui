@@ -818,14 +818,13 @@ fn rule_row(w: Ws, r: Rule, editing: bool, up: Up, rf: &crate::kit::row_focus::R
                 .on_press(move || fh.pin_rule(w, up.put, id)),
         )
         .child(
-            inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
-                .label("Remove the rule")
-                .test_id(&format!("hl-remove-{id}"))
-                .element_ref(&rf.item(&id))
-                .on_focus(rf.on_focus(&id))
-                .on_blur(rf.on_blur(&id))
-                .on_press(move || fh.remove_rule(w, up.put, id))
-                .child(icon(Lucide::X, size::ICON_XS).text_color(theme().muted_foreground)),
+            ibtn(Lucide::X, "Remove the rule", format!("hl-remove-{id}"))
+                .size(BtnSize::Xs)
+                .glyph(size::ICON_XS)
+                .in_row()
+                .no_tip()
+                .row_focus(&rf, &id)
+                .on_press(move || fh.remove_rule(w, up.put, id)),
         )
         .child(when(
             move || fh.drop_over.get().is_some_and(|(t, _)| t == id),

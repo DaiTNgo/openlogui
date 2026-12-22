@@ -330,15 +330,12 @@ fn card_head(w: Ws, c: Card, rf: &crate::kit::row_focus::RowFocus<u64>) -> View 
                     .name("Make this the bookmark that + and B add to")
                     .on_press(move || crate::marks::actions::toggle_target(w, id))
                     .flex_shrink_0();
-                let remove = box_btn(size::BTN, size::BTN).rounded_md()
-                    .flex_shrink_0()
-                    .label("Remove bookmark")
-                    .test_id(&format!("bm-{k}-remove"))
-                    .element_ref(&rf.item(&id))
-                    .on_focus(rf.on_focus(&id))
-                    .on_blur(rf.on_blur(&id))
-                    .on_press(move || crate::marks::actions::remove_bookmark(w, id))
-                    .child(icon(Lucide::X, size::ICON_SM).text_color(theme().muted_foreground));
+                let remove = ibtn(Lucide::X, "Remove bookmark", format!("bm-{k}-remove"))
+                    .size(BtnSize::Regular)
+                    .glyph(size::ICON_SM)
+                    .no_tip()
+                    .row_focus(&rf, &id)
+                    .on_press(move || crate::marks::actions::remove_bookmark(w, id));
                 let row = || view().h(px(size::FIELD_H)).flex_row().items_center().gap_2().px_2();
                 if wide {
                     row().child(grip).child(number).child(note).child(place).child(target).child(remove)

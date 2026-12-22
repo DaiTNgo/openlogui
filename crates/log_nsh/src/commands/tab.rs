@@ -871,14 +871,7 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
         .child(run_btn)
         .child(switch)
         .child(
-            box_btn(size::SMALL_BAR_H, size::SMALL_BAR_H).rounded_md()
-                .border_1()
-                .border_color(theme().border)
-                .label("More")
-                .tooltip(tip("More".to_string()))
-                .test_id("cmd-more")
-                .on_press(move || more_menu(w, &mc))
-                .child(more_dots(size::ICON).text_color(theme().muted_foreground)),
+            more_btn("More", "cmd-more").size(BtnSize::Bar).edge().on_press(move || more_menu(w, &mc)),
         )
 }
 

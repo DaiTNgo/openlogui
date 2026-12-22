@@ -1,7 +1,7 @@
 //! Markers and Text Highlights: the text menu, painting, marking text.
 
 use nsh_base::theme;
-use crate::kit::{BtnSize, HoverBg, alpha, ibtn, icon, mono, shortcut_label, size, switch_btn, ui};
+use crate::kit::{BtnSize, HoverBg, alpha, ibtn, mono, shortcut_label, size, switch_btn, ui};
 use nsh_icon_lucide::Lucide;
 use crate::files::paths::Platform;
 use crate::bottom::FpTab;

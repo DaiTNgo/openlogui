@@ -94,7 +94,6 @@ fn space_preview(glyph: nsh_icon::Icon, name: String) -> View {
 fn more(w: Ws, key: (u64, Option<usize>), t: Target, dot_id: Option<String>) -> impl IntoElement {
     let hover = w.sb.hover;
     dynamic(move || {
-        let slot = || inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md().flex_none().mr_1();
         if hover.get() != Some(key) {
             let mut v = view().w(px(size::BTN_XS)).h(px(size::BTN_XS)).flex_none().mr_1().items_center().justify_center();
             if let Some(id) = &dot_id {
@@ -102,11 +101,11 @@ fn more(w: Ws, key: (u64, Option<usize>), t: Target, dot_id: Option<String>) -> 
             }
             return v;
         }
-        slot()
-            .label("Log Space actions")
-            .test_id(&format!("row-more-{}-{}", key.0, key.1.map_or("space".to_string(), |i| i.to_string())))
+        more_btn("Log Space actions", format!("row-more-{}-{}", key.0, key.1.map_or("space".to_string(), |i| i.to_string())))
+            .size(BtnSize::Xs)
+            .in_row()
             .on_press(move || crate::shell::space_menu::popup_actions(w, t))
-            .child(more_dots(size::ICON).text_color(theme().fg_2()))
+            .mr_1()
     })
 }
 
@@ -281,14 +280,9 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
         let preview_name = e.name.clone();
         // The chevron is its own target: only it collapses or expands.
         let chevron = if many {
-            box_btn(size::ICON_LG, size::ICON_LG).rounded_sm()
-                .flex_none()
-                .label(if open { "Collapse" } else { "Expand" })
-                .test_id(&format!("chevron-{id}"))
-                .on_press(move || {
-                    crate::spaces::set_collapsed(w, id, open);
-                })
-                .child(icon(if open { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(theme().muted_foreground))
+            chevron_btn(move || open, if open { "Collapse" } else { "Expand" }, format!("chevron-{id}")).on_press(move || {
+                crate::spaces::set_collapsed(w, id, open);
+            })
         } else {
             view().w(px(size::ICON_LG)).flex_none()
         };

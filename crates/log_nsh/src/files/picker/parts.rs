@@ -187,5 +187,3 @@ pub(crate) const TRAIL_W: f32 = 28.0; // token-ok: an archive chevron's button
 pub(crate) const TICKED_W: f32 = 72.0; // token-ok: room for "new server" and "999 ticked"
 /// The go button keeps one width for Open, Follow and Copy (ticket 20).
 pub(crate) const GO_MIN_W: f32 = 92.0; // token-ok: "Follow ⏎" with its padding
-/// The inner padding of the Back button and of the segments.
-pub(crate) const TIGHT_PAD: f32 = 9.0; // token-ok: the picker's compact buttons

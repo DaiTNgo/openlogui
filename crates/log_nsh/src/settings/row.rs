@@ -1,5 +1,6 @@
 //! One setting's row: name, where it applies, help, reset, and its control.
 
+use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use crate::kit::overlay::tip_wrapped;
 use nsh_base::theme;
@@ -283,17 +284,10 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .items_center()
                 .gap_1p5()
                 .child(
-                    box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
-                        .opacity(move || if changed() { 1.0_f32 } else { 0.0 })
-                        .label("Reset to default")
-                        .tooltip(crate::kit::overlay::tip(tip))
-                        .test_id(&format!("reset-{key}"))
-                        .on_press(move || {
-                            if changed() {
-                                reset(w, key)
-                            }
-                        })
-                        .child(ui("↺").text_sm().text_color(theme().muted_foreground)),
+                    // Its room is kept while nothing is changed; it is off then, so Tab does not stop on what is not seen.
+                    view().opacity(move || if changed() { 1.0_f32 } else { 0.0 }).tooltip(crate::kit::overlay::tip(tip)).child(
+                        ibtn(Lucide::RotateCcw, "Reset to default", format!("reset-{key}")).no_tip().enabled(changed).on_press(move || reset(w, key)),
+                    ),
                 )
                 .child(control),
         )
@@ -371,7 +365,7 @@ fn stepper_number(w: Ws, key: &'static str, label: &'static str, unit: &'static 
             .opacity(move || if at_limit(up) { alpha::DISABLED } else { 1.0 })
             .hover_bg()
             .test_id(&format!("set-{key}-{}", if up { "plus" } else { "minus" }))
-            .child(ui(if up { "+" } else { "−" }).text_xs().text_color(theme().fg_2()))
+            .child(icon(if up { Lucide::Plus } else { Lucide::Minus }, size::ICON_SM).text_color(theme().fg_2()))
     };
     let mut field = nsh_base::number_input()
         .value(move || Some(s.prefs.with(|p| p.number(key)) as f64))

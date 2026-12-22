@@ -72,7 +72,7 @@ A folder means one thing, so two people placing the same file pick the same fold
   - A file that writes no state (a screen) belongs to the feature whose `CONTEXT.md` term names **the thing on screen**: the Δt in the Inspector is `inspector/band.rs`; the Δt arithmetic belongs to no screen and goes to `log_core`, or, while it needs a `Space`, to `spaces/timeline/time_band.rs` (an agent reads it through `mcp`, which is below `inspector`; amended 2026-12-22 when merging mcp-parity). The Pretty layout of JSON is pure and is `log_core::pretty_json`.
   - A file that fits two features is doing two jobs: split it (`filter_hl.rs` → `filter/compute.rs` + `highlight/paint.rs`). If one pass must compute both for speed, the file belongs to the feature that produces the result, and the other only reads it.
 - **R13 Shared folders take a closed list only.**
-  - `kit/`: builders, icons, sizes, Tokens, themes, fonts, popovers, text spans, OS words.
+  - `kit/`: builders, icons, sizes, Tokens, themes, fonts, popovers, text spans, OS words, row focus. Builders are buttons, switches and ticks with their rows, fields and dropdown triggers, chips, cards and dialogs, headings, notes and message slots (amendment 2026-12-22, ADR-0047).
   - `ws/`: `Ws`, ids (`ViewId`, `GroupId`, `TabView`), `Page` / `Panel` / `LeftPanel`, `Undo`, `Toast`. A type written by one feature lives in that feature even when others read it.
   - `command/`: the Command contract (`Command`, `Here`, `Ctx`, `Arg`, `Level`) and nothing that names a feature; a low folder of shared vocabulary above `ws/` and below the features (amendment 2026-12-21).
   - `shell/`: window frame, `registry.rs`, boot.

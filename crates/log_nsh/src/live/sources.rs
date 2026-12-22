@@ -476,16 +476,10 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
         _ => theme().ghost(),
     };
     let (down_key, up_key) = (key.clone(), key.clone());
-    let step = |label: &'static str, id_: String, tip: &'static str, up: bool, k: String, off: bool| {
-        box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
-            .opacity(if off { alpha::DISABLED } else { 1.0 })
-            .hover_bg()
-            .label(tip)
-            .test_id(&id_)
-            .on_press(move || {
-                nudge(w, id, &k, up);
-            })
-            .child(ui(label).text_xs().text_color(theme().fg_2()))
+    let step = |id_: String, tip: &'static str, up: bool, k: String, off: bool| {
+        ibtn(if up { Lucide::Plus } else { Lucide::Minus }, tip, id_).color(theme().fg_2()).no_tip().enabled(move || !off).on_press(move || {
+            nudge(w, id, &k, up);
+        })
     };
     let at_min = g.offset <= -log_core::live::sources::MAX_MS;
     let at_max = g.offset >= log_core::live::sources::MAX_MS;
@@ -505,7 +499,7 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
     if time {
         head = head
             .child(ui("Clock").text_xs().text_color(theme().faint()))
-            .child(step("−", format!("live-sources-minus-{}", g.device), "Clock Offset − 100 ms: this Device's times show 100 ms earlier", false, down_key, at_min))
+            .child(step(format!("live-sources-minus-{}", g.device), "Clock Offset − 100 ms: this Device's times show 100 ms earlier", false, down_key, at_min))
             .child(
                 view()
                     .w(px(56.0)) // token-ok: room for "+3600.00s"
@@ -517,7 +511,7 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
                     .test_id(&format!("live-sources-offset-{}", g.device))
                     .child(mono(value).text_color(if g.offset != 0 { theme().primary_text() } else { theme().muted_foreground })),
             )
-            .child(step("+", format!("live-sources-plus-{}", g.device), "Clock Offset + 100 ms: this Device's times show 100 ms later", true, up_key, at_max));
+            .child(step(format!("live-sources-plus-{}", g.device), "Clock Offset + 100 ms: this Device's times show 100 ms later", true, up_key, at_max));
     }
     let mut v = view().pb_1().test_id(&format!("live-sources-device-{}", g.device)).child(head);
     for (k, said) in g.notes.iter().enumerate() {

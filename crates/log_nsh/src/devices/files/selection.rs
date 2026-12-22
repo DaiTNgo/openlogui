@@ -63,6 +63,8 @@ pub(super) fn selection(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement 
         let mut head = view()
             .flex_row()
             .items_center()
+            // As high with Clear as without: the list above keeps its height.
+            .h(px(size::BTN_XS))
             .gap_1p5()
             .child(ui(what).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(if picks_shown { theme().foreground } else { theme().hint() }).test_id("dev-selection-text"));
         // Clear: a stray click would lose a selection of many rows otherwise unseen.

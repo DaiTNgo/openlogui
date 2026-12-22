@@ -110,8 +110,7 @@ fn follow_local_files_from_the_picker() {
     press(&mut app, "pk-start-follow");
     app.type_text("id:pk-input", &format!("{}/nope/x.log", dir.display())).unwrap();
     settle(&mut app, 250);
-    press(&mut app, "pk-open");
-    settle(&mut app, 200);
+    assert!(app.screen().accessibility_state("id:pk-open").unwrap().disabled, "Follow is off");
     assert!(shows(&app, "id:picker") && !has(&app, "Waiting for"), "nothing followed: {:?}", texts(&app));
 
     let _ = std::fs::remove_dir_all(&root);

@@ -93,15 +93,7 @@ fn head(w: Ws) -> View {
             }
         }))
         .child(
-            box_btn(size::ROW_H, size::ROW_H).rounded_md()
-                .border_1()
-                .border_color(theme().border)
-                .bg(theme().background)
-                .label("New command")
-                .tooltip(tip("New command".to_string()))
-                .test_id("cmds-new")
-                .on_press(move || new_command(w))
-                .child(icon(Lucide::Plus, size::ICON_SM).text_color(theme().primary)),
+            ibtn(Lucide::Plus, "New command", "cmds-new").size(BtnSize::Row).glyph(size::ICON_SM).color(theme().primary).edge().on_press(move || new_command(w)),
         )
 }
 

@@ -2,7 +2,6 @@
 
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::Ctx;
-use crate::kit::*;
 use super::logbuf;
 use crate::ws::Ws;
 use nsh_core::prelude::*;

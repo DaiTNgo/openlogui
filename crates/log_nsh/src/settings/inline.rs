@@ -4,10 +4,8 @@
 
 use crate::kit::*;
 use crate::kit::overlay::tip_wrapped;
-use crate::kit::tokens::AppTheme;
 use log_core::prefs::{Def, Kind};
 use crate::ws::*;
-use nsh_base::theme;
 use nsh_core::prelude::*;
 use nsh_icon::Icon;
 use crate::settings::set_value;

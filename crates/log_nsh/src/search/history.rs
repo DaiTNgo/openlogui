@@ -372,17 +372,15 @@ pub fn button(w: Ws, which: Which) -> View {
     let h = w.hist.of(which);
     let empty = move || h.with(|h| h.items.is_empty());
     let open = move || w.hist.open.get() == Some(which);
-    box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
-        .flex_none()
-        .bg(move || if open() { theme().primary_soft() } else { rgba(0).into() })
-        .opacity(move || if empty() && !open() { 0.45_f32 } else { 1.0 })
+    ibtn(Lucide::RotateCcwClock, "History", format!("{}-button", which.id()))
         // Pressed, it leaves the keyboard in the field: no blur, so what is
         // being typed is not written (the field was not left).
-        .focusable(false)
-        .label("History")
-        .test_id(&format!("{}-button", which.id()))
+        .no_focus()
+        .no_tip()
+        .glyph(size::ICON)
+        .on(open)
         .on_press(move || toggle(w, which))
-        .child(icon(Lucide::RotateCcwClock, 13.0).text_color(move || if open() { theme().primary } else { theme().muted_foreground }))
+        .opacity(move || if empty() && !open() { alpha::DIM } else { 1.0 })
 }
 
 /// The list of `which`, below `anchor` (the field), while it is open.

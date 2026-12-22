@@ -104,20 +104,6 @@ pub fn center(w: Ws, name: String) -> View {
     })))
 }
 
-pub(crate) fn button(label: impl Into<SharedString>, id: &str, primary: bool, go: impl Fn() + 'static) -> View {
-    button_live(label.into(), id, primary, go)
-}
-
-/// [`button`] whose label follows a signal.
-pub(crate) fn button_live(label: impl IntoReactive<SharedString>, id: &str, primary: bool, go: impl Fn() + 'static) -> View {
-    btn(label, id).primary(primary).size(BtnSize::Row).on_press(go)
-}
-
-/// [`button`] with no press of its own: the trigger of a menu.
-pub(crate) fn button_face(label: impl IntoReactive<SharedString>, id: &str, primary: bool) -> View {
-    btn(label, id).primary(primary).size(BtnSize::Row).face()
-}
-
 pub(super) fn centered(c: View) -> View {
     view().flex_1().items_center().justify_center().bg(theme().sidebar).child(c)
 }

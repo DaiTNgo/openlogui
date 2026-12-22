@@ -3,7 +3,6 @@
 //! changed in place. The lines read so far stay; a Break marks where the
 //! Logcat read again with the new values.
 
-use nsh_icon_lucide::Lucide;
 use crate::devices::logcat_advanced::{self as adv_ui, AdvState, Reads};
 use log_core::device::{Follow, LogcatSpec};
 use crate::kit::*;

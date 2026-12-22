@@ -17,7 +17,6 @@
 //!
 //! Entry point for others: [`follower_counts`].
 
-use nsh_icon_lucide::Lucide;
 use crate::kit::colors;
 use crate::formats;
 use log_core::hl_template::{FormatKey, Template, TemplateId};
@@ -304,14 +303,7 @@ fn template_row(w: Ws, put: crate::highlight::of_view::Put, key: &FormatKey, for
         .gap_2()
         .min_h(px(size::ROW_H))
         .child(
-            disclosure_trigger(
-                box_btn(size::ICON, size::ROW_H).rounded_sm()
-                    .label("Show the rules")
-                    .test_id(&format!("tpl-open-{id}"))
-                    .on_press(toggle)
-                    .child(dynamic(move || icon(if is_open() { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_SM).text_color(theme().muted_foreground))),
-                is_open,
-            ),
+            chevron_btn(is_open, "Show the rules", format!("tpl-open-{id}")).on_press(toggle),
         )
         .child(view().flex_row().items_center().flex_1().min_w(px(0.0)).child(name_part))
         .child(note_line(summary, NoteTone::Hint).test_id(&format!("tpl-summary-{id}")))

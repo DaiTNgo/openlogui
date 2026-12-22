@@ -102,6 +102,25 @@ entry in `Panel::FOOTER`, and its draw in `shell/right_dock.rs`. The screen itse
 A screen reads signals and calls actions; it writes no signal. Effects that run once at start are an `install(w)` in
 `mod.rs` (`compare/mod.rs:36`) called from `lib.rs:197`.
 
+## Widgets: from `kit/`, never your own
+
+A page is built from `kit/` (ADR-0047). Do not draw a button, field, note, chip, card or heading, and do not give one its own size; a look the kit lacks is added to the kit.
+
+| To show | Use |
+|---|---|
+| a text button, a menu's trigger | `btn(label, id)` + `.primary` `.tone` `.size` `.enabled` `.on_press` / `.face` |
+| an icon button | `ibtn(icon, label, id)`; a text mark that toggles: `mark_btn`; an inline link: `text_btn` |
+| a switch or a tick with its text | `switch_row`, `tick_row` (one Tab stop) |
+| a text field | `field`, `field_sm`, `bare_field` + `.error_when` `.words` |
+| a dropdown, a menu's choice | `select_trigger`, `menu_choice_row` |
+| a pill that is on or off, an action, a tag | `choice_chip`, `action_pill`, `removable_chip`, `chip` |
+| small text; an error that must not move what follows | `note`, `note_line`; `message_slot` |
+| nothing here | `empty_state` |
+| a heading, a labelled control | `heading`, `dialog_title`, `section_head`, `labelled_row`, `labelled` |
+| a card, a popover's, a dialog's | `card`, `popover_card`, `dialog_card` + `dialog_foot` |
+
+Something that cannot be done is `.enabled(..)`, not only painted dim. A list row with its own content is `row_btn()`. `tests/views/no_own_looks.rs` counts what a feature draws by hand; a new file may have none.
+
 ## 7. `cmds.rs` and one line in `shell/registry.rs` (R4, R5)
 
 `cmds.rs` is thin: `commands() -> Vec<Command>` that call actions (`marks/cmds.rs:12`):

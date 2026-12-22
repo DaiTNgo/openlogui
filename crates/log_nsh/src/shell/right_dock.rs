@@ -10,8 +10,6 @@ use crate::kit::tokens::AppTheme;
 use log_core::filter::ValueState;
 
 
-/// A dock footer's button: wider than tall, as in the left dock's footer.
-const FOOT_BTN_W: f32 = 26.0;
 /// The dot on the Filter's footer button while it has conditions on: smaller
 /// than `size::DOT`, it sits in the button's corner.
 const ON_DOT: f32 = 5.0;
@@ -116,14 +114,9 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
             .border_color(theme().border)
             .test_id("right-dock-footer");
         for p in Panel::FOOTER {
-            let on = move || panel.get() == p;
             footer = footer.child(
-                box_btn(FOOT_BTN_W, size::BTN_SM).rounded_md()
-                    .label(p.tip())
-                    .test_id(p.button_id())
-                    .on_press(move || panel.set(p))
+                bar_btn(p.icon(), p.tip(), p.button_id(), move || panel.get() == p, move || panel.set(p))
                     .relative()
-                    .child(icon(p.icon(), size::ICON).text_color(move || if on() { theme().primary } else { theme().muted_foreground }))
                     // A dot while the Filter has conditions on.
                     .child(when(move || p == Panel::Filter && fh.active(w) > 0, move || view().absolute().top_0p5().right_1().child(dynamic(move || dot(if fh.paused() { theme().ghost() } else { theme().primary }, ON_DOT)))))
                     // A dot while a Highlight Template this Log Space left has changed and the Highlights panel does not show (no mark on the sidebar).
@@ -131,11 +124,7 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
             );
         }
         let footer = footer.child(spacer()).child(
-            box_btn(FOOT_BTN_W, size::BTN_SM).rounded_md()
-                .label(format!("Hide the right dock  {}", crate::kit::key_label("mod+alt+b")))
-                .test_id("hide-right-dock")
-                .on_press(move || side.set(false))
-                .child(icon(Lucide::PanelRight, size::ICON).text_color(theme().primary)),
+            bar_btn(Lucide::PanelRight, format!("Hide the right dock  {}", crate::kit::key_label("mod+alt+b")), "hide-right-dock", || true, move || side.set(false)),
         );
         view()
             .w(move || px(crate::bottom::dock_w(w, false)))
@@ -249,23 +238,20 @@ fn scope_panel(w: Ws) -> View {
                 let k = key.clone();
                 let v = value.clone();
                 let label = if custom { format!("{name} contains {value}") } else { format!("{name}  {value}") };
-                let flip = press_of(move || {
+                let flip = move || {
                     let (k, v) = (k.clone(), v.clone());
                     crate::live::scope::change(w, id, move |s| if custom { s.cycle_custom(&k, &v) } else { s.cycle_value(&k, &v) }, |_| "Changed the Scope".to_string());
-                });
+                };
+                let (on, color, mark) = crate::filter::panel::value_mark(state);
+                let words = mono(label.clone()).flex_1().truncate().text_color(crate::filter::panel::value_color(state));
                 list = list.child(
-                    row_btn()
+                    tick_row_in(on, color, mark, label, &format!("scope-{key}-{value}"), flip, words)
+                        .hover_bg()
                         .h(px(size::ROW_H))
-                        .gap_2()
                         .pl(px(crate::filter::panel::NAME_X - sp::SM))
                         .pr_2()
                         .mx_1p5()
-                        .rounded_md()
-                        .test_id(&format!("scope-{key}-{value}"))
-                        .focusable(false)
-                        .on_press(run_of(&flip))
-                        .child(crate::filter::panel::value_checkbox(state, label.clone(), &flip))
-                        .child(mono(label).flex_1().truncate().text_color(crate::filter::panel::value_color(state))),
+                        .rounded_md(),
                 );
             }
         }
@@ -386,21 +372,19 @@ fn scope_panel(w: Ws) -> View {
                 for (display, folded, _) in c.values.iter().take(200) {
                     let state = scope.column(&key).map_or(ValueState::Off, |cf| cf.value_state(folded));
                     let (k, d) = (key.clone(), display.clone());
-                    let flip = press_of(move || {
+                    let flip = move || {
                         let (k, d) = (k.clone(), d.clone());
                         crate::live::scope::change(w, id, move |s| s.cycle_value(&k, &d), |_| "Changed the Scope".to_string());
-                    });
+                    };
+                    let (on, color, mark) = crate::filter::panel::value_mark(state);
+                    let words = mono(display.clone()).flex_1().truncate().text_color(crate::filter::panel::value_color(state));
                     inner = inner.child(
-                        row_btn()
+                        tick_row_in(on, color, mark, display.clone(), &format!("sval-{key}-{folded}"), flip, words)
+                            .hover_bg()
                             .h(px(size::BTN_SM))
                             .gap_1p5()
                             .px_1()
-                            .rounded_md()
-                            .test_id(&format!("sval-{key}-{folded}"))
-                            .focusable(false)
-                            .on_press(run_of(&flip))
-                            .child(crate::filter::panel::value_checkbox(state, display.clone(), &flip))
-                            .child(mono(display.clone()).flex_1().truncate().text_color(crate::filter::panel::value_color(state))),
+                            .rounded_md(),
                     );
                 }
                 values = values.child(inner);

@@ -49,7 +49,8 @@ pub(crate) type Hint = Option<(String, AdaptiveColor, Option<&'static str>)>;
 /// neither moves what follows; the error line's test id is `<id>-error`.
 pub(crate) fn message_slot(id: &str, error: impl Fn() -> Option<String> + 'static, hint: impl Fn() -> Hint + 'static) -> View {
     let id = format!("{id}-error");
-    view().min_h(px(size::NOTE_LINE_H)).min_w(px(0.0)).child(dynamic(move || match error() {
+    // Its own box, so that padding a caller adds does not eat into the kept height.
+    let slot = view().min_h(px(size::NOTE_LINE_H)).min_w(px(0.0)).child(dynamic(move || match error() {
         Some(t) => view()
             .flex_row()
             .items_center()
@@ -68,7 +69,8 @@ pub(crate) fn message_slot(id: &str, error: impl Fn() -> Option<String> + 'stati
             }
             None => view(),
         },
-    }))
+    }));
+    view().min_w(px(0.0)).child(slot)
 }
 
 /// The text of a place with nothing in it, and what can be done, centered in what is left.

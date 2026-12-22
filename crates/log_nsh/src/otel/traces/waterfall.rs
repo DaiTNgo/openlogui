@@ -18,7 +18,6 @@ use log_core::telemetry::assemble::NodeKind;
 use log_core::telemetry::assemble::TraceTree;
 use log_core::telemetry::assemble::TreeRow;
 use nsh_base::theme;
-use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
@@ -97,12 +96,7 @@ pub(super) fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View 
         tab.folds.update(|f| f.toggle(r));
     };
     let chevron = if has_children {
-        box_btn(size::ICON_LG, size::ICON_LG).rounded_sm()
-            .flex_none()
-            .label(if folded { "Open" } else { "Fold" })
-            .test_id(&format!("otel-fold-{n}"))
-            .on_press(toggle)
-            .child(icon(if folded { Lucide::ChevronRight } else { Lucide::ChevronDown }, size::ICON_XS).text_color(theme().muted_foreground))
+        chevron_btn(move || !folded, if folded { "Open" } else { "Fold" }, format!("otel-fold-{n}")).on_press(toggle)
     } else {
         view().w(px(size::ICON_LG)).flex_none()
     };

@@ -143,7 +143,7 @@ fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
         // own that is there on every tab (empty on a Static one or while
         // paused): "Following", "Follow ↓ 1,204 new" or nothing move nothing
         // else (ticket 14, row 1).
-        .child(view().min_w(px(FOLLOW_SLOT_W)).flex_none().flex_row().items_center().test_id("follow-slot").child(crate::live::ui::follow_chip(w)))
+        .child(view().min_w(px(FOLLOW_SLOT_W)).h(px(size::BTN_SM)).flex_none().flex_row().items_center().test_id("follow-slot").child(crate::live::ui::follow_chip(w)))
         .child(vsep())
         // The Bottom View (⌘J), highlighted while it shows.
         .child(bar_btn(Lucide::PanelBottom, format!("Bottom View  {} — Focus, Bookmarks, Terminal, Inspector", key_label("mod+j")), "bottom-view", move || focus_open.get(), move || crate::bottom::toggle(w)))

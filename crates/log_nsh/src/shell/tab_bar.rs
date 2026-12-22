@@ -491,12 +491,7 @@ fn group_chip(w: Ws, g: &AgentGroup, count: usize, color: u32, lit: bool) -> Vie
         .child(ui(g.name.clone()).max_w(px(CHIP_NAME_MAX_W)).truncate().text_color(theme().fg_2()))
         .child(busy_mark(n, busy, color))
         .child(
-            inner_box_btn(size::BADGE_H, size::BADGE_H).rounded_md()
-                .flex_none()
-                .label("Agent Group menu")
-                .test_id(&format!("group-menu-{n}"))
-                .on_press(move || group_menu(w, id))
-                .child(more_dots(size::ICON).text_color(theme().fg_2())),
+            more_btn("Agent Group menu", format!("group-menu-{n}")).square(size::BADGE_H).in_row().on_press(move || group_menu(w, id)),
         )
 }
 
