@@ -51,19 +51,10 @@ pub fn page(w: Ws, id: u64) -> View {
         let (phase, outcome) = shell.get();
         match (phase, outcome) {
             (_, Some(o)) => body(w, id, o).into_element(),
-            (Phase::Failed(why), None) => centered(why, true, "compare-failed").into_element(),
-            (_, None) => centered("Reading the two Log Spaces…".to_string(), false, "compare-reading").into_element(),
+            (Phase::Failed(why), None) => empty_state(why, NoteTone::Error, "compare-failed", Vec::new()).into_element(),
+            (_, None) => empty_state("Reading the two Log Spaces…", NoteTone::Hint, "compare-reading", Vec::new()).into_element(),
         }
     }))
-}
-
-fn centered(text: String, bad: bool, test_id: &str) -> View {
-    view()
-        .flex_1()
-        .items_center()
-        .justify_center()
-        .p_3()
-        .child(ui(text).text_xs().whitespace_normal().text_color(if bad { theme().destructive } else { theme().faint() }).test_id(test_id))
 }
 
 /// The tab once the two sides are worked out.
@@ -193,7 +184,7 @@ fn header(w: Ws, id: u64, o: Arc<Outcome>, pane: Pane) -> View {
         .test_id(&format!("compare-head-{tag}"))
         .child(ui(parts.join(" · ")).truncate().text_xs().font_weight(FontWeight::MEDIUM).text_color(theme().fg_2()));
     if b.side.truncated {
-        head = head.child(ui("Cut at 10,000 lines — narrow the Filter").text_xs().text_color(theme().warn_text()).test_id(&format!("compare-cut-{tag}")));
+        head = head.child(note_line("Cut at 10,000 lines — narrow the Filter", NoteTone::Warn).test_id(&format!("compare-cut-{tag}")));
     }
     let o2 = o.clone();
     head.child(dynamic(move || {
