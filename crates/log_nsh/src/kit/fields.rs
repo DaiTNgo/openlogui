@@ -75,6 +75,8 @@ pub(crate) trait FieldLook {
     fn error_when(self, bad: impl Fn() -> bool + 'static) -> Self;
     /// For words, not code: the sans font.
     fn words(self) -> Self;
+    /// Dimmed, not typed in and not a Tab stop, and screen readers hear it: the field keeps its place in the form.
+    fn off(self) -> Self;
 }
 
 impl FieldLook for Input {
@@ -100,6 +102,10 @@ impl FieldLook for Input {
 
     fn words(self) -> Self {
         self.font_family(sans())
+    }
+
+    fn off(self) -> Self {
+        self.readonly(true).focusable(false).disabled(true).cursor(Cursor::Default).opacity(alpha::DISABLED)
     }
 }
 

@@ -15,6 +15,16 @@ pub(crate) fn dialog_title(t: impl IntoReactive<SharedString>) -> Text {
     heading(t)
 }
 
+/// The head of a dialog whose content scrolls or splits under it: the title, `what` it is for, and a line below.
+/// The pair of `dialog_foot_bar`.
+pub(crate) fn dialog_head(title: impl IntoReactive<SharedString>, what: Option<&'static str>) -> View {
+    let v = view().flex_none().px_6().py_2p5().border_b(px(1.0)).border_color(theme().border).child(dialog_title(title));
+    match what {
+        Some(what) => v.child(crate::kit::note(what, crate::kit::NoteTone::Muted)),
+        None => v,
+    }
+}
+
 /// A [`heading`]'s line, with `action` at its end.
 pub(crate) fn section_head(title: impl IntoReactive<SharedString>, action: Option<View>) -> View {
     let v = view().flex_row().items_center().justify_between().gap_2().child(heading(title));

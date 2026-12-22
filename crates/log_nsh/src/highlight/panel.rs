@@ -533,9 +533,9 @@ struct RuleDrag(u64);
 /// A Highlight Palette swatch to pick (new rule, recolor).
 const SWATCH: f32 = 18.0;
 /// The swatches under a rule being recolored: past its grip, under its color.
-const RECOLOR_X: f32 = 30.0;
+const RECOLOR_X: f32 = 32.0;
 /// Why a rule being edited was not taken: under its condition field.
-const EDIT_ERR_X: f32 = 42.0;
+const EDIT_ERR_X: f32 = 46.0;
 
 /// The Highlights panel: New rule, then the rules with their switch and remove button.
 pub(crate) fn highlights_panel(w: Ws, up: Up) -> View {
@@ -618,8 +618,7 @@ fn new_rule(w: Ws, put: crate::highlight::of_view::Put) -> View {
         .child(message_slot("hl", move || Some(fh.new_err.get()).filter(|e| !e.is_empty()), || None))
 }
 
-/// How tall a rule's row is, and the max width of its drag preview.
-const RULE_ROW: f32 = size::ROW_H;
+/// The max width of a rule's drag preview.
 const RULE_PREVIEW_MAX_W: f32 = 220.0;
 
 fn rule_preview(color: u32, condition: String) -> View {
@@ -732,24 +731,19 @@ fn rule_row(w: Ws, r: Rule, editing: bool, up: Up, rf: &crate::kit::row_focus::R
             })
             .child(mono(r.text.clone()).truncate().text_color(theme().foreground))
     };
-    let row = view()
+    let row = list_row(format!("hl-row-{id}"))
+        .passive()
+        .rounded()
+        .indent(sp::XS)
+        // Off, or on a column the Log Space shown has not (it paints nothing there).
+        .dimmed(move || !on || is_gone())
+        .face()
         .relative()
-        .h(px(RULE_ROW))
-        .flex_row()
-        .items_center()
-        .gap_1p5()
-        .pl_1()
-        .pr_1p5()
         .mx_1p5()
-        .rounded_md()
-        .hover_bg()
-        // Off, or on a column the Log Space shown has not (it paints nothing there): dimmed.
-        .opacity(move || if is_gone() { alpha::DIM } else if !on { alpha::INACTIVE } else { 1.0_f32 })
         .label(move || match gone_name() {
             Some(c) => SharedString::from(format!("This Log Space has no column {c}")),
             None => SharedString::from("Highlight Rule — tints the rows"),
         })
-        .test_id(&format!("hl-row-{id}"))
         .can_drop(move |val: &DragValue| val.downcast_ref::<RuleDrag>().is_some_and(|d| d.0 != id))
         .on_drag_over(move |ev: &DragEvent| {
             let Some(&RuleDrag(from_id)) = ev.value.downcast_ref::<RuleDrag>() else { return };

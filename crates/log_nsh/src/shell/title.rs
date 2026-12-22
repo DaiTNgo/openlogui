@@ -79,14 +79,11 @@ pub fn title(w: Ws) -> TitleBarElement {
             )))
             .child(spacer())
             .child(
-                pressable()
-                    .px_2()
-                    .py_1()
-                    .rounded_md()
-                    .label("Command Palette")
-                    .test_id("palette-button")
-                    .on_press(move || crate::palette::open(w))
-                    .child(mono(crate::kit::key_label("mod+k")).text_color(theme().muted_foreground)),
+                btn(crate::kit::key_label("mod+k"), "palette-button")
+                    .appearance(crate::kit::Appearance::Subtle)
+                    .size(BtnSize::Medium)
+                    .name("Command Palette")
+                    .on_press(move || crate::palette::open(w)),
             )
             .child(
                 ibtn(Lucide::Settings, "Settings", "settings")
