@@ -19,8 +19,8 @@ use super::*;
 use crate::filter::compute::{stop_focusing, undo_point};
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::Ctx;
-use crate::palette::Command;
-use crate::view::TabView;
+use crate::command::Command;
+use crate::ws::TabView;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -85,15 +85,15 @@ pub const SHOW_AGAIN: &[Arg] = &[
 
 /// Patterns: List, Values, Go to, Focus, Stop Focusing, Hide, Show Again (parity 09). The window's own Show is in `bottom/`.
 pub fn commands() -> Vec<Command> {
-    use crate::view::cmds as vc;
+    let agent = |id: &'static str, group: &'static str, title: &'static str, args: &'static [Arg], run: fn(&Ctx) -> Result<Value, String>| Command { palette: false, log_only: true, args, ..Command::view(id, group, title, run) };
     vec![
-        vc::agent("patterns.list", "Patterns", "List", LIST, list),
-        vc::agent("patterns.values", "Patterns", "Values", VALUES, values),
-        vc::agent("patterns.go", "Patterns", "Go to", GO, go),
-        vc::agent("patterns.focus", "Patterns", "Focus on Pattern", FOCUS_ON, focus),
-        vc::agent("patterns.unfocus", "Patterns", "Stop Focusing", FOCUS, unfocus),
-        vc::agent("patterns.hide", "Patterns", "Hide Pattern", HIDE, hide),
-        vc::agent("patterns.show_again", "Patterns", "Show Pattern Again", SHOW_AGAIN, show_again),
+        agent("patterns.list", "Patterns", "List", LIST, list),
+        agent("patterns.values", "Patterns", "Values", VALUES, values),
+        agent("patterns.go", "Patterns", "Go to", GO, go),
+        agent("patterns.focus", "Patterns", "Focus on Pattern", FOCUS_ON, focus),
+        agent("patterns.unfocus", "Patterns", "Stop Focusing", FOCUS, unfocus),
+        agent("patterns.hide", "Patterns", "Hide Pattern", HIDE, hide),
+        agent("patterns.show_again", "Patterns", "Show Pattern Again", SHOW_AGAIN, show_again),
     ]
 }
 

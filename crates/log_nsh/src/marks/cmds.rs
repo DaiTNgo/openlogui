@@ -46,6 +46,13 @@ pub(crate) fn last_command(w: Ws, note: &str) -> Result<Value, String> {
     Ok(json!({ "lines": n }))
 }
 
+/// The bytes of the first place of `text` in row `row` of `sp`, as stored.
+pub(crate) fn text_range(sp: &crate::spaces::SharedSpace, row: usize, text: &str) -> Result<std::ops::Range<usize>, String> {
+    let (raw, _) = sp.space.raw(row).ok_or_else(|| format!("row {row} cannot be read"))?;
+    let at = raw.find(text).ok_or_else(|| format!("row {row} has no \"{text}\" (a Marker sits on the line's text as stored)"))?;
+    Ok(at..at + text.len())
+}
+
 /// The text an agent names instead of selecting it.
 const PICK: [Arg; 4] = [
     Arg::optional("row", ArgKind::Int, "The row (from 0) holding the text: with `text` or `start` and `end`, it stands for the selection a user makes (left out: the text selected in the window, only on the tab shown)."),
@@ -90,10 +97,11 @@ fn picked(cx: &Ctx) -> Result<Option<Picked>, String> {
         }
         return Ok(None);
     }
-    let sp = crate::view::cmds::space_of(cx.tab_view()?)?;
-    let row = crate::view::cmds::row_arg(cx, "row", sp.space.len())?;
+    let sp = cx.tab_view()?.file.get_untracked().ok_or(NO_LOG)?;
+    let row = cx.arg("row").and_then(Value::as_i64).ok_or("missing `row`")?;
+    let row = usize::try_from(row).ok().filter(|r| *r < sp.space.len()).ok_or_else(|| format!("row {row} is not in this view: it has {} rows", sp.space.len()))?;
     let range = match (text, start, end) {
-        (Some(t), None, None) => crate::view::cmds::text_range(&sp, row, t)?,
+        (Some(t), None, None) => text_range(&sp, row, t)?,
         (None, Some(s), Some(e)) => {
             let (raw, _) = sp.space.raw(row).ok_or_else(|| format!("row {row} cannot be read"))?;
             let (s, e) = (s as usize, e as usize);

@@ -449,7 +449,9 @@ fn switch_tab(cx: &Ctx) -> Result<Value, String> {
         w.page.set(None);
     } else {
         crate::spaces::agent_groups::follow_off(w);
-        crate::view::tabs::activate_tab(w, i);
+        // A user's tab: what `view::tabs::activate_tab` does for one.
+        crate::diagnostics::activity::record("switch-tab", format!("tab {} of {}", i + 1, tabs.len()));
+        crate::live::open_entry::open_entry(w, tabs[i].space, tabs[i].part);
     }
     Ok(json!({ "index": i, "space": tabs[i].space, "file": tabs[i].part }))
 }

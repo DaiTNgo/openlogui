@@ -25,6 +25,7 @@ file: devices/files/dialogs.rs  # ticket 22: disk access to move into the featur
 file: devices/files/toolbar.rs  # ticket 22: disk access to move into the feature's store.rs
 file: devices/files_view.rs  # ticket 22: disk access to move into the feature's store.rs
 file: devices/transfers.rs  # ticket 22: disk access to move into the feature's store.rs
+file: devices/agent_files.rs  # ticket 22: disk access to move into the feature's store.rs (mcp-parity)
 file: devices/xfer.rs  # ticket 22: disk access to move into the feature's store.rs
 file: diagnostics/logfile.rs  # ticket 22: disk access to move into the feature's store.rs
 file: diagnostics/save.rs  # ticket 22: disk access to move into the feature's store.rs
@@ -47,6 +48,7 @@ file: marks/actions.rs  # ticket 22: disk access to move into the feature's stor
 file: marks/kept.rs  # ticket 22: disk access to move into the feature's store.rs
 file: mcp/cmds.rs  # ticket 22: disk access to move into the feature's store.rs
 file: mcp/groups.rs  # ticket 22: disk access to move into the feature's store.rs
+file: mcp/state_lists.rs  # ticket 22: disk access to move into the feature's store.rs (mcp-parity)
 file: mcp/token.rs  # ticket 22: disk access to move into the feature's store.rs
 file: search/history.rs  # ticket 22: disk access to move into the feature's store.rs
 file: shell/title.rs  # ticket 22: disk access to move into the feature's store.rs

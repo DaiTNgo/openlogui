@@ -16,7 +16,6 @@ use super::{ListFilter, Model, Phase, Snapshot, SortBy, model_for, trace_cmp};
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::{Ctx, NO_LOG};
 use crate::command::{Command, Scope};
-use crate::bottom::FpTab;
 use log_core::telemetry::assemble::{NodeKind, TraceSummary, TraceTree};
 use log_core::telemetry::diag::Level;
 use log_core::telemetry::{AttrValue, Attrs, SpanId, StatusCode, TraceId};
@@ -356,10 +355,10 @@ fn go_to_line(cx: &Ctx) -> Result<Value, String> {
 /// Shows the group, or says why it cannot.
 fn show_tab(cx: &Ctx) -> Result<crate::ws::Ws, String> {
     let w = cx.window()?;
-    if !crate::bottom::present(w, FpTab::Otel) {
+    if !w.bottom.otel_here().get_untracked() {
         return Err(super::traces::no_telemetry_text(None));
     }
-    crate::bottom::open_on(w, FpTab::Otel);
+    w.bottom.ask_open_otel();
     Ok(w)
 }
 

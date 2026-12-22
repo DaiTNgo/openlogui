@@ -5,6 +5,7 @@
 pub mod adb;
 pub mod agent_gate;
 pub mod archive;
+pub mod pretty_json;
 pub mod archive_cache;
 pub mod browser_console;
 pub mod cdp;

@@ -228,7 +228,7 @@ fn apply_fields(cx: &Ctx, d: &mut Device) -> Result<(), String> {
     }
     if let Some(t) = cx.text("logcat_app") {
         if cx.actor.is_some() {
-            crate::mcp::gate::gate(cx.w, Level::Devices, None)?;
+            agent_gate(cx.w, None)?;
         }
         d.set_app(t);
     }

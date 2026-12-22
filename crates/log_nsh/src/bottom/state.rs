@@ -60,6 +60,8 @@ pub struct Bottom {
     /// OpenTelemetry group is there. Set when another Log Space shows or
     /// its lineage changes, not at every Live batch.
     pub(in crate::bottom) otel_here: Signal<bool>,
+    /// The Traces tab was asked for by a Command (`otel::cmds`): how many times.
+    pub(in crate::bottom) open_asked: Signal<u64>,
     /// The widths of the Traces tab's parts, as dragged (`otel_tab.tsv`, for the whole app).
     pub(in crate::bottom) otel_widths: Signal<crate::otel::traces::Widths>,
     /// The Traces tab's filter box and sort: the window's, so the tab drawn again keeps them
@@ -142,6 +144,15 @@ impl Bottom {
     pub fn otel_list(self) -> (Signal<crate::otel::ListFilter>, Signal<crate::otel::SortBy>) {
         (self.otel_filter, self.otel_sort)
     }
+    /// The OpenTelemetry group is there (the Log Space shown has telemetry).
+    pub fn otel_here(self) -> ReadSignal<bool> {
+        self.otel_here.read_only()
+    }
+    /// A Command of `otel` asks for the Traces tab to open (as a press on its tab does): the
+    /// Bottom View reacts to it (`install`).
+    pub fn ask_open_otel(self) {
+        self.open_asked.update(|n| *n += 1);
+    }
     /// The Traces tab's splitter moved: these widths hold (and are kept by the caller).
     pub fn set_otel_widths(self, now: crate::otel::traces::Widths) {
         self.otel_widths.set(now);
@@ -184,6 +195,7 @@ impl Bottom {
             seen: signal((false, 0)),
             restoring: signal(false),
             otel_here: signal(false),
+            open_asked: signal(0),
             otel_widths: signal(crate::otel::traces::load_widths()),
             otel_filter: signal(crate::otel::ListFilter::default()),
             otel_sort: signal(crate::otel::SortBy::default()),

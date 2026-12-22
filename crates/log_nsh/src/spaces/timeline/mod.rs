@@ -11,6 +11,7 @@ mod append;
 mod alone;
 mod rows;
 mod time;
+pub(crate) mod time_band;
 mod stats;
 #[cfg(test)] mod tests;
 

@@ -151,13 +151,13 @@ pub fn inspector(w: Ws, v: &TabView, n: Option<usize>) -> Result<Value, String> 
     let pretty: Vec<Value> = rows
         .iter()
         .zip(&lines)
-        .filter(|(_, l)| crate::inspector::pretty::find_json(l).is_some())
+        .filter(|(_, l)| log_core::pretty_json::find_json(l).is_some())
         .map(|(&row, line)| {
-            let text = crate::inspector::pretty::rows(line).iter().map(|p| format!("{}{}", "  ".repeat(p.depth), &line[p.range.clone()])).collect::<Vec<_>>().join("\n");
+            let text = log_core::pretty_json::rows(line).iter().map(|p| format!("{}{}", "  ".repeat(p.depth), &line[p.range.clone()])).collect::<Vec<_>>().join("\n");
             json!({ "row": row, "text": text })
         })
         .collect();
-    use crate::inspector::time_band::{Kind, Mark, Origin, band, look};
+    use crate::spaces::timeline::time_band::{Kind, Mark, Origin, band, look};
     let origin = match w.live.info().with_untracked(|m| m.get(&sp.id).cloned()) {
         Some(info) if sp.part.is_none() => Origin::Break(info.breaks.range(..=n).next_back().map(|(r, _)| *r)),
         Some(_) => Origin::Break(None),

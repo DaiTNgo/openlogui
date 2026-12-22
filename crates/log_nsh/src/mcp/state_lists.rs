@@ -153,3 +153,34 @@ mod tests {
         assert_eq!(walk(&dir), (0, 0));
     }
 }
+
+/// `get_state` `include: ["file_formats"]`: for each open Log Space the Log Format it reads with
+/// (null: Auto-detect) and, per file, the format it reads with alone and the one its name picks.
+pub(crate) fn file_formats(w: Ws) -> Value {
+    let lib = crate::formats::library();
+    let name_of = |f: &log_core::log_format::LogFormat| json!({ "id": f.id, "name": f.name });
+    Value::Array(
+        crate::spaces::show::loaded(w)
+            .iter()
+            .map(|s| {
+                let files: Vec<Value> = s
+                    .space
+                    .files
+                    .iter()
+                    .enumerate()
+                    .map(|(i, f)| {
+                        json!({
+                            "file": i,
+                            "name": f.name,
+                            "path": f.path.display().to_string(),
+                            "reads_alone_with": s.space.alone_reading(i).map(name_of),
+                            "by_name": crate::formats::format_for(&lib, &f.path).as_ref().map(name_of),
+                        })
+                    })
+                    .collect();
+                json!({ "space": s.id, "name": s.space.name, "several_files": s.space.is_merged(), "reads_with": s.space.reading.format.as_ref().map(name_of), "files": files })
+            })
+            .collect(),
+    )
+}
+

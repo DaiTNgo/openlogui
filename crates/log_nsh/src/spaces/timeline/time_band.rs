@@ -5,7 +5,7 @@
 //! No nsh in here.
 
 use log_core::duration_fmt::Span;
-use crate::spaces::timeline::Space;
+use super::Space;
 
 /// How far back the Time band looks for a line of the same MODULE or file.
 pub const LOOK_BACK: usize = 200_000;

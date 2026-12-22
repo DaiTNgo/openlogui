@@ -69,7 +69,7 @@ A folder means one thing, so two people placing the same file pick the same fold
 
 - **R12 Owner by state, not by feeling.**
   - A file that **writes** a feature's signals belongs to that feature (R3 makes the answer unique).
-  - A file that writes no state (a screen) belongs to the feature whose `CONTEXT.md` term names **the thing on screen**: the Δt in the Inspector is `inspector/time_band.rs`; the Δt arithmetic belongs to no screen and goes to `log_core`.
+  - A file that writes no state (a screen) belongs to the feature whose `CONTEXT.md` term names **the thing on screen**: the Δt in the Inspector is `inspector/band.rs`; the Δt arithmetic belongs to no screen and goes to `log_core`, or, while it needs a `Space`, to `spaces/timeline/time_band.rs` (an agent reads it through `mcp`, which is below `inspector`; amended 2026-12-22 when merging mcp-parity). The Pretty layout of JSON is pure and is `log_core::pretty_json`.
   - A file that fits two features is doing two jobs: split it (`filter_hl.rs` → `filter/compute.rs` + `highlight/paint.rs`). If one pass must compute both for speed, the file belongs to the feature that produces the result, and the other only reads it.
 - **R13 Shared folders take a closed list only.**
   - `kit/`: builders, icons, sizes, Tokens, themes, fonts, popovers, text spans, OS words.

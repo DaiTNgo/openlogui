@@ -304,7 +304,7 @@ fn state_of(w: Ws, a: GetState, include: &[String], slow: Slow) -> Result<Value,
             "storage" => out["storage"] = slow.storage.clone().unwrap_or(Value::Null),
             "performance" => out["performance"] = state_lists::performance(w),
             "log_formats" => out["log_formats"] = log_formats(w),
-            "file_formats" => out["file_formats"] = crate::formats::editor::file_formats_json(w),
+            "file_formats" => out["file_formats"] = state_lists::file_formats(w),
             "plugins" => out["plugins"] = crate::formats::editor::plugins_json(w),
             "recent" => out["recent"] = recent(w),
             _ => {}

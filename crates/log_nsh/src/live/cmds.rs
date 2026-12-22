@@ -387,7 +387,7 @@ fn gate_space(cx: &Ctx, id: u64) -> Result<(), String> {
 /// [`gate_space`] for one Device.
 fn gate_device(cx: &Ctx, device: &str) -> Result<(), String> {
     if cx.actor.is_some() && device != LOCAL_DEVICE {
-        crate::mcp::gate::gate(cx.w, crate::mcp::Level::Devices, Some(device))?;
+        crate::devices::cmds::agent_gate(cx.w, Some(device))?;
     }
     Ok(())
 }

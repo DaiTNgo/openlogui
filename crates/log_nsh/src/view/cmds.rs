@@ -756,12 +756,7 @@ pub const UNPAINT: &[Arg] = &[
     Arg::optional("text", ArgKind::Text, "The Markers on this text (its first place in the line) go; left out: every Marker of the row."),
 ];
 
-/// The bytes of the first place of `text` in row `row` of `sp`, as stored.
-pub(crate) fn text_range(sp: &SharedSpace, row: usize, text: &str) -> Result<std::ops::Range<usize>, String> {
-    let (raw, _) = sp.space.raw(row).ok_or_else(|| format!("row {row} cannot be read"))?;
-    let at = raw.find(text).ok_or_else(|| format!("row {row} has no \"{text}\" (a Marker sits on the line's text as stored)"))?;
-    Ok(at..at + text.len())
-}
+pub(crate) use crate::marks::cmds::text_range;
 
 /// Marker: Paint: a Marker on text of a row (M), made by the agent that asked.
 pub fn paint_marker(cx: &Ctx) -> Result<Value, String> {
@@ -1127,7 +1122,7 @@ pub fn highlight_commands() -> Vec<Command> {
         any(vc::agent("highlight.move_rule", "Highlight", "Move Rule", vc::MOVE_RULE, vc::move_rule)),
         any(vc::agent("highlight.remove_rule", "Highlight", "Remove Rule", vc::REMOVE_RULE, vc::remove_rule)),
     ];
-    out.extend(crate::view::hl_template_cmds::commands());
+    out.extend(crate::view::hl_templates::commands());
     out
 }
 

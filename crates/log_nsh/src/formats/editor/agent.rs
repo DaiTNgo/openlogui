@@ -9,7 +9,6 @@ use super::form::{Draft, draft_of, finish_write, retab, write};
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::Ctx;
 use crate::formats;
-use crate::spaces::SharedSpace;
 use crate::ws::*;
 use log_core::log_format::{LogFormat, compile_template};
 use log_core::telemetry::ReaderRef;
@@ -103,7 +102,7 @@ pub(crate) fn preview_cmd(cx: &Ctx) -> Result<Value, String> {
         (None, None) => return Err("give `format` or `template`".into()),
     };
     let typed = cx.text("file").map(str::trim).ok_or("missing `file`")?;
-    let path = crate::files::paths::expand(typed);
+    let path = log_core::files::picker::expand(typed);
     if !path.is_file() {
         return Err(format!("no file at {typed}"));
     }
@@ -219,36 +218,6 @@ pub(crate) fn format_facts(f: &LogFormat, users: &[(String, usize)]) -> Value {
     };
     let used_by: Vec<Value> = users.iter().map(|(space, files)| json!({ "space": space, "files": files })).collect();
     json!({ "builtin": formats::is_built_in(&f.id), "fields": fields, "template_error": error, "reader": reader_json(f.reader.as_ref()), "used_by": used_by })
-}
-
-/// `get_state` `include: ["file_formats"]`: for each open Log Space the Log Format it reads with
-/// (null: Auto-detect) and, per file, the format it reads with alone and the one its name picks.
-pub(crate) fn file_formats_json(w: Ws) -> Value {
-    let lib = formats::library();
-    let name_of = |f: &LogFormat| json!({ "id": f.id, "name": f.name });
-    Value::Array(
-        crate::spaces::show::loaded(w)
-            .iter()
-            .map(|s| {
-                let files: Vec<Value> = s
-                    .space
-                    .files
-                    .iter()
-                    .enumerate()
-                    .map(|(i, f)| {
-                        json!({
-                            "file": i,
-                            "name": f.name,
-                            "path": f.path.display().to_string(),
-                            "reads_alone_with": s.space.alone_reading(i).map(name_of),
-                            "by_name": formats::format_for(&lib, &f.path).as_ref().map(name_of),
-                        })
-                    })
-                    .collect();
-                json!({ "space": s.id, "name": s.space.name, "several_files": s.space.is_merged(), "reads_with": s.space.reading.format.as_ref().map(name_of), "files": files })
-            })
-            .collect(),
-    )
 }
 
 /// `get_state` `include: ["plugins"]`: the installed Reader Plugins, as Settings › Plugins lists

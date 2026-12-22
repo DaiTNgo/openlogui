@@ -102,6 +102,12 @@ pub fn install(w: Ws) {
     });
     auto_show(w);
     watch_telemetry(w);
+    // A Command asked for a group to open (`ask_open`).
+    effect(move || {
+        if w.bottom.open_asked.get() > 0 {
+            untracked(|| open_on(w, FpTab::Otel));
+        }
+    });
     // The Bottom View is the window's: its Commands run where it shows.
     for (id, title, k, to) in COMMANDS {
         w.palette.add(Command { log_only: true, ..Command::window(id, "Bottom View", title, move |w| move_command(w, k, to)) });
