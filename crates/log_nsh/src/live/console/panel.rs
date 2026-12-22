@@ -210,6 +210,7 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
                 .rounded_md()
                 .bg(if on { theme().primary_row() } else { theme().background })
                 .hover_row(on, theme().primary_row())
+                .says_selected(move || on)
                 .opacity(if why.is_some() { alpha::DISABLED } else { 1.0 });
             if let Some(why) = why {
                 item = item.label(why.clone()).tooltip(crate::kit::overlay::tip(why));
@@ -469,7 +470,7 @@ pub(super) fn which_row(w: Ws, line: String) -> View {
 }
 
 /// About the height of a line of the console (12.5 pt monospace), before it is measured.
-const LINE_H: f32 = 18.0;
+const LINE_H: f32 = size::LINE_MONO;
 
 /// The Terminal's lines and its field. It sits where `panels` puts it (a tab
 /// of the Bottom View by default); as a tab it has no head of its own.

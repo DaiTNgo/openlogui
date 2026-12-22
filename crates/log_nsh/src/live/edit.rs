@@ -31,7 +31,7 @@ use crate::kit::tokens::AppTheme;
 use std::rc::Rc;
 
 const FIELD_W: f32 = 340.0; // token-ok: a path on a Device
-const FIELD_SM_W: f32 = 170.0; // token-ok: a glob or a time
+const FIELD_SM_W: f32 = size::NAME_SM_W;
 
 /// A Live Glob as its Log Space keeps it.
 #[derive(Clone, PartialEq, Eq, Debug)]

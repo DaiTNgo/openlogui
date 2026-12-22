@@ -37,7 +37,7 @@ use crate::kit::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP};
 /// The theme list's width.
 const THEME_W: f32 = 480.0; // token-ok: the theme list's own width
 /// Settings › Appearance: the Theme control's width, whatever the name, and the notes' room above.
-const CONTROL_W: f32 = 220.0; // token-ok: the Theme control's width, whatever the name
+const CONTROL_W: f32 = size::NAME_W;
 /// A variant row's left padding.
 const INDENT: f32 = 28.0; // token-ok: a variant row sits under its family
 const NOTES_TOP: f32 = 18.0; // token-ok: room between the rows and the notes
@@ -377,7 +377,7 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
                         .items_center()
                         .gap_2()
                         .px_2p5()
-                        .pl(px(if it.variant { INDENT } else { 10.0 })) // token-ok: a variant row sits under its family
+                        .pl(px(if it.variant { INDENT } else { sp::LG }))
                         .rounded_md()
                         .cursor_pointer()
                         .bg(move || if on_row() { theme().primary_row() } else { theme().background })

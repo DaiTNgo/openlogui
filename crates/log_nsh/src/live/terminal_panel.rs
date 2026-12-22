@@ -36,7 +36,7 @@ pub const BUTTON_W: f32 = super::sources::BUTTON_W;
 /// The panel's width, the rows of its screen and the height of a row of the screen and of the status row.
 const NORMAL_W: f32 = 640.0; // token-ok: the Log Terminal panel's own width
 const SCREEN_ROWS: f32 = 3.0; // token-ok: the prompt and two lines (a short completion list); the panel does not resize
-const LINE_H: f32 = 18.0; // token-ok: the Terminal's own row height
+const LINE_H: f32 = size::LINE_MONO;
 /// The blink.
 const BLINK: Duration = Duration::from_millis(500);
 

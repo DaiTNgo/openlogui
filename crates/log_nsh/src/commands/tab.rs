@@ -71,7 +71,7 @@ const ARGS_W: f32 = 220.0;
 /// The `{value}` column of the values list: room for a dozen characters.
 const VAR_W: f32 = 96.0;
 /// About the height of a line of the result (12.5 pt monospace), before it is measured.
-const LINE_H: f32 = 18.0;
+const LINE_H: f32 = size::LINE_MONO;
 /// The Set menu: room for "this Project and …" under a Set's name.
 const SET_MENU_W: f32 = 310.0;
 /// The Set button's chevron, a notch under `size::ICON_XS`.

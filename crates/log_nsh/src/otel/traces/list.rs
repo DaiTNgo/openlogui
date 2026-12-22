@@ -1,5 +1,8 @@
 //! The head and the trace list.
 
+/// The Spans and Errors columns: a count.
+const COUNT_W: f32 = 40.0; // token-ok: four digits
+
 use crate::kit::tokens::AppTheme;
 use crate::otel::ListFilter;
 use crate::otel::SortBy;
@@ -48,7 +51,7 @@ pub(super) fn head(tab: Tab) -> View {
             (e, wn) => format!("{} · {}", plural(e as usize, "error"), plural(wn as usize, "warning")),
         };
         let (fg, bg) = if e > 0 { (theme().destructive, theme().error_soft()) } else { (theme().warn_text(), theme().warn_soft()) };
-        pressable()
+        disclosure_trigger(pressable(), move || tab.diag_open.get())
             .rounded_md()
             .label("Lines a rule took but could not read — click to list them")
             .test_id("otel-diag")
@@ -147,8 +150,8 @@ pub(super) fn trace_row(w: Ws, tab: Tab, i: usize, t: TraceSummary) -> View {
                 .child(mono(format!("{} · {} · {}", t.root_service, time_text(t.start_ns), &id.to_string()[..8])).truncate().text_xs().text_color(theme().faint())),
         )
         .child(mono(duration_text(t.duration_ns())).w(px(64.0)).flex_none().text_xs())  // token-ok: the width of the Duration column
-        .child(when(move || full_list(tab), move || mono(span_count.to_string()).w(px(40.0)).flex_none().text_xs().text_color(theme().muted_foreground)))  // token-ok: the width of the Spans column
-        .child(when(move || full_list(tab), move || mono(errors.to_string()).w(px(40.0)).flex_none().text_xs().text_color(if errors > 0 { theme().destructive } else { theme().faint() })))  // token-ok: the width of the Errors column
+        .child(when(move || full_list(tab), move || mono(span_count.to_string()).w(px(COUNT_W)).flex_none().text_xs().text_color(theme().muted_foreground)))
+        .child(when(move || full_list(tab), move || mono(errors.to_string()).w(px(COUNT_W)).flex_none().text_xs().text_color(if errors > 0 { theme().destructive } else { theme().faint() })))
 }
 
 /// Whether the trace list is wide enough for its Spans and Errors columns.

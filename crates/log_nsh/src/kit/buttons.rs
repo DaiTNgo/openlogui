@@ -133,6 +133,23 @@ pub(crate) fn pressable() -> View {
     view().cursor_pointer().hover_bg()
 }
 
+/// What a row made of [`row_btn`] / [`pressable`] says to screen readers beside its label.
+pub(crate) trait Says: Sized {
+    /// It is the one chosen in its list while `on`.
+    fn says_selected(self, on: impl Fn() -> bool + 'static) -> Self;
+    /// A press opens a menu. The OS does not tell when it closes, so not whether it is open.
+    fn says_popup(self) -> Self;
+}
+
+impl Says for View {
+    fn says_selected(self, on: impl Fn() -> bool + 'static) -> Self {
+        self.accessibility_state(move || AccessibilityState { selected: on(), ..AccessibilityState::default() })
+    }
+    fn says_popup(self) -> Self {
+        self.accessibility_state(AccessibilityState { has_popup: true, ..AccessibilityState::default() })
+    }
+}
+
 /// The trigger of a disclosure (the head row that folds and unfolds a section kept in an nsh-base `Collapsible`):
 /// a button that says to screen readers whether its section is expanded or collapsed.
 pub(crate) fn disclosure_trigger(head: View, open: impl Fn() -> bool + 'static) -> View {
@@ -149,8 +166,9 @@ pub(crate) fn accordion_keys(next: &[SharedString]) -> Vec<String> {
     next.iter().map(|k| k.to_string()).collect()
 }
 
-/// A `w`×`h` button with its icon or glyph in the middle; the caller sets the corners (`.rounded_md()`).
-pub(crate) fn box_btn(w: f32, h: f32) -> View {
+/// What is drawn inside a button nsh-base makes itself (a `NumberInput` step, a `Menu` trigger): `w`×`h`, its icon in
+/// the middle; the caller sets the corners. Not a button of its own: those are `ibtn` and `btn`.
+pub(crate) fn btn_face(w: f32, h: f32) -> View {
     pressable().w(px(w)).h(px(h)).items_center().justify_center()
 }
 

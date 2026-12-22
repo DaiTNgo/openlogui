@@ -119,7 +119,7 @@ A page is built from `kit/` (ADR-0047). Do not draw a button, field, note, chip,
 | a heading, a labelled control | `heading`, `dialog_title`, `section_head`, `labelled_row`, `labelled` |
 | a card, a popover's, a dialog's | `card`, `popover_card`, `dialog_card` + `dialog_foot` |
 
-Something that cannot be done is `.enabled(..)`, not only painted dim. A list row with its own content is `row_btn()`. `tests/views/no_own_looks.rs` counts what a feature draws by hand; a new file may have none.
+Something that cannot be done is `.enabled(..)`, not only painted dim. A list row with its own content is `row_btn()`; one that is chosen, folds or opens a menu says so (`says_selected`, `disclosure_trigger`, `says_popup`). `tests/views/no_own_looks.rs` counts what a feature draws by hand; a new file may have none.
 
 ## 7. `cmds.rs` and one line in `shell/registry.rs` (R4, R5)
 

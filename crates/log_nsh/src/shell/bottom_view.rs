@@ -38,9 +38,9 @@ fn list_label(w: Ws, n: u32, open: bool, lit: impl Fn() -> bool + Copy + 'static
         view().min_w(px(0.0)).relative().child(name.opacity(0.0)).child(
             nsh_core::element::input()
                 .absolute()
-                .left(px(-4.0)) // token-ok: negative offset
-                .right(px(-4.0)) // token-ok: negative offset
-                .top(px(-2.0)) // token-ok: negative offset
+                .left(px(-sp::XS))
+                .right(px(-sp::XS))
+                .top(px(-sp::XXS))
                 .h(px(size::BTN_XS))
                 .px_1()
                 .rounded_sm()
@@ -425,7 +425,7 @@ fn tab_row(w: Ws, c: usize, first: bool) -> View {
                                 .name("In a window of its own — click to bring it back")
                                 .on_press(move || move_to(w, k, MoveTo::First))
                                 .self_center()
-                                .mt(px(-4.0)), // token-ok: negative offset
+                                .mt(px(-sp::XS)),
                         );
                     }
                 }
@@ -494,9 +494,9 @@ fn group_tabs(w: Ws, k: FpTab) -> View {
 fn head(w: Ws, k: FpTab) -> View {
     let mut h = strip().gap_1p5().child(group_tabs(w, k));
     if k == FpTab::Terminal {
-        h = h.child(terminal_note(w).self_center().mb(px(-6.0))); // token-ok: negative offset
+        h = h.child(terminal_note(w).self_center().mb(px(-sp::SM)));
     }
-    let buttons = view().flex_row().items_center().gap_0p5().self_center().mb(px(-6.0)); // token-ok: negative offset
+    let buttons = view().flex_row().items_center().gap_0p5().self_center().mb(px(-sp::SM));
     let buttons = if matches!(k, FpTab::Inspector | FpTab::Terminal | FpTab::Otel) {
         // The places menu, and × that hides the part.
         let id = id_of(k);

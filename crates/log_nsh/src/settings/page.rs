@@ -36,7 +36,7 @@ pub(crate) const ROW_PY: f32 = 13.0;
 const GROUP_PT: f32 = 18.0;
 /// The title and what the page is for (two lines at most): one height, so the
 /// rows start at the same place on every page (ticket 11).
-const TITLE_H: f32 = 28.0; // token-ok: the line of `text_lg`
+const TITLE_H: f32 = size::LINE_LG;
 const ABOUT_LINE_H: f32 = 18.0; // token-ok: a line of the about text
 const HEAD_H: f32 = TITLE_H + sp::SM + 2.0 * ABOUT_LINE_H;
 /// The Settings switch is a size up from `kit::switch`'s track.
@@ -150,6 +150,7 @@ fn nav(w: Ws) -> View {
                 .px_2p5()
                 .rounded_md()
                 .bg(move || if s.q.with(|q| q.trim().is_empty()) && s.page.get() == p { theme().primary_row() } else { no_ground() })
+                .says_selected(move || s.q.with(|q| q.trim().is_empty()) && s.page.get() == p)
                 .test_id(&format!("set-page-{}", p.id()))
                 .on_press(move || {
                     s.page.set(p);

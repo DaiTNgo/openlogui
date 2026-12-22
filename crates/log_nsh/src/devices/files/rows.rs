@@ -137,6 +137,7 @@ pub(super) fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[Strin
         .focusable(false)
         .bg(if on { theme().primary_row() } else { theme().sidebar })
         .hover_row(on, theme().primary_row())
+        .says_selected(move || on)
         .border_l(px(CURSOR_EDGE))
         .border_color(if cursor { theme().primary } else if on { theme().primary_row() } else { theme().sidebar })
         .opacity(if dimmed { alpha::DIM } else { 1.0 })

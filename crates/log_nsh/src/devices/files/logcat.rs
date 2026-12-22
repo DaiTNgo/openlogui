@@ -47,6 +47,7 @@ pub(super) fn logcat_row(w: Ws, name: &str, rt: &Rt, app: Signal<String>, apps: 
         .focusable(false)
         .bg(if on { theme().primary_row() } else { theme().sidebar })
         .hover_row(on, theme().primary_row())
+        .says_selected(move || on)
         .border_l(px(CURSOR_EDGE))
         .border_color(if on { theme().primary_row() } else { theme().sidebar })
         .label(format!("logcat · reads {buffers} · click selects it, then Follow reads it live"))

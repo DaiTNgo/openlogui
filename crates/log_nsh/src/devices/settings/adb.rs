@@ -16,7 +16,6 @@ use nsh_core::prelude::*;
 use log_core::device::Device;
 use log_core::device::Kind;
 use nsh_base::theme;
-use nsh_core::AccessibilityState;
 use nsh_icon_lucide::Lucide;
 use super::fields::segments;
 use super::form::draft;
@@ -149,7 +148,7 @@ pub(super) fn adb_section(v: View, w: Ws, n: &str) -> View {
                             .rounded_md()
                             .bg(soft_ground(on))
                             .label(format!("Use {model} ({serial})"))
-                            .accessibility_state(AccessibilityState { selected: on, ..AccessibilityState::default() })
+                            .says_selected(move || on)
                             .test_id(&format!("set-adb-found-{serial}"))
                             .on_press(move || {
                                 let (serial, model) = (serial.clone(), model.clone());

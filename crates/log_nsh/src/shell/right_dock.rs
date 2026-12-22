@@ -310,6 +310,7 @@ fn scope_panel(w: Ws) -> View {
             .px_3()
             .gap_1p5()
             .label("Save the conditions under a name, and apply them in another Log Space of this format")
+            .says_popup()
             .test_id("scope-saved")
             .on_press(move || saved_scopes_menu(w, id))
             .child(ui(if n == 0 { "Saved Scopes".to_string() } else { format!("Saved Scopes · {n}") }).text_xs().text_color(theme().primary))

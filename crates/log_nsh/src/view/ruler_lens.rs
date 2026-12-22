@@ -10,6 +10,7 @@
 //! wires it to the ruler's column.
 
 use nsh_base::theme;
+use crate::kit::{dot, size as sizes, sp};
 use crate::kit::tokens::Palette;
 use crate::view::ruler::{self as rl, LENS_STRETCHES};
 use crate::ws::Ws;
@@ -339,7 +340,7 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
             }
             v = lane(&wd.matches, pal.ruler_match(), 44.0, 10.0, v);
             for (i, _) in wd.marker.iter().enumerate().filter(|(_, m)| **m) {
-                v = v.child(stripe(56.0, 10.0, i, n, pal.fg()).min_h(px(2.0)));  // token-ok: the least height of a stripe
+                v = v.child(stripe(56.0, 10.0, i, n, pal.fg()).min_h(px(sp::XXS)));  // token-ok: the least height of a stripe
             }
             v.test_id("ruler-lens-wide")
         }
@@ -356,7 +357,7 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
                     _ => {}
                 }
                 if let Some(c) = r.marker {
-                    v = v.child(stripe(BOX_W - 8.0, 6.0, i, n, c).min_h(px(2.0)));  // token-ok: the least height of a stripe
+                    v = v.child(stripe(BOX_W - 8.0, 6.0, i, n, c).min_h(px(sp::XXS)));  // token-ok: the least height of a stripe
                 }
                 if r.found {
                     v = v.child(stripe(BOX_W - 14.0, 4.0, i, n, pal.ruler_match()).min_h(px(1.0)));
@@ -368,7 +369,7 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
     let top = box_top(y, height);
     view()
         .absolute()
-        .right(px(crate::kit::size::RULER_W + GAP))
+        .right(px(sizes::RULER_W + GAP))
         .top(px(top))
         .w(px(BOX_W))
         .h(px(BOX_H))
@@ -397,7 +398,7 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
                         .flex_row()
                         .items_center()
                         .gap_1()
-                        .child(view().w(px(6.0)).h(px(6.0)).rounded(px(3.0)).bg(theme().destructive).test_id("ruler-lens-error-dot"))  // token-ok: the error dot: 6 pt wide and round
+                        .child(dot(theme().destructive, sizes::DOT_SM).test_id("ruler-lens-error-dot"))
                         .child(crate::kit::ui(t.clone()).text_xs().text_color(theme().foreground))
                         .test_id("ruler-lens-error"),
                     None => view(),

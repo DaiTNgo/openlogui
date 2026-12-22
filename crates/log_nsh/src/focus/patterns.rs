@@ -1027,6 +1027,7 @@ fn head(w: Ws, tab: Tab) -> View {
         .min_w(px(0.0));
     let since_menu = pressable()
         .label("Choose a time to count New from")
+        .says_popup()
         .test_id("patterns-since-menu")
         .on_press(move |e: &PressEvent| since_popup(w, tab, e.page_position))
         .child(ui("Since…").text_xs().text_color(theme().primary));
@@ -1053,6 +1054,8 @@ fn head(w: Ws, tab: Tab) -> View {
 
 // ----- the list --------------------------------------------------------------------------
 
+/// The least width of the Pattern column.
+const PATTERN_MIN_W: f32 = 160.0;
 const COUNT_W: f32 = 104.0;
 const LEVEL_W: f32 = 64.0;
 const TIME_W: f32 = 72.0;
@@ -1076,12 +1079,12 @@ fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Memo<Rc<Vec<u
     // As wide as the widest pattern: the text is never cut, the list scrolls sideways.
     let content_w = computed(move || {
         let widest = tab.snap.with(|s| s.as_ref().map_or(0.0, |s| s.items.iter().map(|i| text_w(&i.text)).fold(0.0, f32::max)));
-        COUNT_W + LEVEL_W + widest.max(160.0) + 2.0 * TIME_W + WHEN_W + 5.0 * sp::SM + 2.0 * sp::MD
+        COUNT_W + LEVEL_W + widest.max(PATTERN_MIN_W) + 2.0 * TIME_W + WHEN_W + 5.0 * sp::SM + 2.0 * sp::MD
     });
     let titles = titles_row()
         .child(sort_title(tab.sort, "Count", Some(Sort::Count), Some(COUNT_W), "patterns-sort-count"))
         .child(sort_title(tab.sort, "Level", Some(Sort::Level), Some(LEVEL_W), "patterns-sort-level"))
-        .child(view().flex_1().min_w(px(160.0)).child(ui("Pattern").text_xs().text_color(theme().muted_foreground)))  // token-ok: the least width of the Pattern column
+        .child(view().flex_1().min_w(px(PATTERN_MIN_W)).child(ui("Pattern").text_xs().text_color(theme().muted_foreground)))
         .child(sort_title(tab.sort, "First", Some(Sort::First), Some(TIME_W), "patterns-sort-first"))
         .child(sort_title(tab.sort, "Last", Some(Sort::Last), Some(TIME_W), "patterns-sort-last"))
         .child(sort_title(tab.sort, "When", None, Some(WHEN_W), "patterns-col-when"));
@@ -1184,7 +1187,7 @@ fn spark(bars: [f32; SPARK]) -> View {
     let full = size::ROW_H - 10.0;
     for b in bars {
         let h = if b <= 0.0 { 0.0 } else { (b * full).max(2.0) };
-        v = v.child(view().w(px(2.0)).h(px(h)).bg(theme().primary));  // token-ok: the width of one bar of the strip
+        v = v.child(view().w(px(sp::XXS)).h(px(h)).bg(theme().primary));
     }
     v
 }
@@ -1235,7 +1238,7 @@ fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool) -> View {
         .child(
             view()
                 .flex_1()
-                .min_w(px(160.0))  // token-ok: the least width of the column
+                .min_w(px(PATTERN_MIN_W))
                 .flex_row()
                 .items_center()
                 .gap_1p5()

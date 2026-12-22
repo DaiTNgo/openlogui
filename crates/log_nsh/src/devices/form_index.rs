@@ -25,7 +25,7 @@ const SLACK: f32 = 24.0; // token-ok: a section's top margin, with room over
 /// How long a click's choice holds against the scroll events its own scrolling raises.
 const PIN_MS: u64 = 600; // token-ok: longer than the scroll a click makes
 /// The red mark of an entry with a wrong field.
-const DOT: f32 = 6.0; // token-ok: the mark's own diameter
+const DOT: f32 = size::DOT_SM;
 
 /// What the index lists: its label, the title of the section it scrolls to, where that one is among
 /// the sections the body made, and the group's heading when this entry starts a group that shows one.

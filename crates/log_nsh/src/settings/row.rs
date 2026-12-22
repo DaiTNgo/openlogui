@@ -26,9 +26,9 @@ use log_core::prefs;
 
 // Heights kept whatever a row says, so nothing moves (ticket 11).
 /// A line of small text: help, a count, a status.
-const LINE_H: f32 = 16.0; // token-ok: the line of `text_xs`
+const LINE_H: f32 = size::LINE_XS;
 /// A row's name line, and its help: two lines, never more.
-const NAME_H: f32 = 20.0; // token-ok: the line of `text_sm`
+const NAME_H: f32 = size::LINE_SM;
 const HELP_H: f32 = 2.0 * LINE_H;
 /// The step a row under another switch is set in by.
 const INDENT: f32 = 20.0; // token-ok: one step of the permission chain
@@ -360,7 +360,7 @@ fn stepper_number(w: Ws, key: &'static str, label: &'static str, unit: &'static 
     };
     // The button itself is NumberInput's (it steps and is disabled at a limit); this is what is drawn in it.
     let face = move |up: bool| {
-        box_btn(size::BTN_SM, size::BTN_SM)
+        btn_face(size::BTN_SM, size::BTN_SM)
             .rounded_md()
             .opacity(move || if at_limit(up) { alpha::DISABLED } else { 1.0 })
             .hover_bg()

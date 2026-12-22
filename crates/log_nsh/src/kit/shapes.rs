@@ -1,5 +1,6 @@
 //! Small shapes: icons, separators, dots, bars, list rows, key caps, the loading bar, title rows.
 
+use crate::kit::Says;
 use nsh_base::{progress as base_progress, theme};
 use nsh_core::element::{ComponentBuilder, ImageSrc, svg};
 use nsh_core::prelude::*;
@@ -72,7 +73,7 @@ pub(crate) fn small_bar(top_border: bool) -> View {
 /// ground when selected, and a hover ground that preserves the selection tint.
 pub(crate) fn list_row_on(selected: impl Fn() -> bool + 'static) -> View {
     let selected = Rc::new(selected);
-    let (sel_bg, sel_hover) = (selected.clone(), selected);
+    let (sel_bg, sel_hover, sel_says) = (selected.clone(), selected.clone(), selected);
     view()
         .h(px(size::ROW_H))
         .flex_none()
@@ -81,6 +82,7 @@ pub(crate) fn list_row_on(selected: impl Fn() -> bool + 'static) -> View {
         .px_2()
         .gap_1p5()
         .cursor_pointer()
+        .says_selected(move || sel_says())
         .bg(move || soft_ground(sel_bg()))
         .hover(move |s| {
             s.bg(if sel_hover() {

@@ -929,7 +929,7 @@ fn device_chips(w: Ws) -> impl IntoElement {
 }
 
 /// The fields of Options: a folder or a name, and a file name or a time.
-const OPT_FIELD_W: f32 = 220.0; // token-ok: a folder or Log Space name field
+const OPT_FIELD_W: f32 = size::NAME_W;
 const OPT_FIELD_SM_W: f32 = 150.0; // token-ok: a file name, glob or time field
 
 /// A field of Options, `w_px` wide.
