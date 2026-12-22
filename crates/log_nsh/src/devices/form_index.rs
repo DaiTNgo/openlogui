@@ -34,6 +34,9 @@ type Entry = (&'static str, &'static str, usize, Option<&'static str>);
 /// A heading of the index and its entries (label, section title).
 type Group = (&'static str, &'static [(&'static str, &'static str)]);
 
+/// What the ADB device section is registered as: its title names the adb server, so it changes.
+pub const ADB_DEVICE: &str = "adb device";
+
 const DEVICE_GROUP: Group = ("Device", &[("Tags", "Tags"), ("Agents", "Agents")]);
 
 /// The index's groups for a Device of `kind`. The one place that says which sections the index lists
@@ -44,7 +47,7 @@ pub fn entries(kind: Kind) -> &'static [Group] {
         Kind::Telnet => &[("Connection", &[("Address", "Address"), ("Log command", "Log command")]), DEVICE_GROUP],
         Kind::Serial => &[("Connection", &[("Port", "Port")]), DEVICE_GROUP],
         Kind::Browser => &[("Connection", &[("Debugging port", "Remote debugging port"), ("Browser", "Browser program")]), DEVICE_GROUP],
-        Kind::Adb => &[("Connection", &[("adb server", "adb server"), ("Logcat", "Logcat")]), DEVICE_GROUP],
+        Kind::Adb => &[("Connection", &[("adb device", ADB_DEVICE), ("adb server", "adb server"), ("Logcat", "Logcat")]), DEVICE_GROUP],
     }
 }
 

@@ -1,6 +1,6 @@
-//! ADB over Wi-Fi (openspec adb-wifi; headless, over a `FakeRemote`): Enter by hand has four
-//! choices (USB serial, Wi-Fi address, Any USB device, Any emulator) and a new "any" Device is
-//! named `any-usb`; port 5555 says it is not encrypted, other ports do not; Pair with QR code…
+//! ADB over Wi-Fi (openspec adb-wifi; headless, over a `FakeRemote`): Enter by hand has two
+//! choices (USB serial, Wi-Fi address), "Any USB device" and "Any emulator" are rows of the list,
+//! and a new "any" Device is named `any-usb`; port 5555 says it is not encrypted, other ports do not; Pair with QR code…
 //! shows a code, pairs when a phone scans it and fills Address and Port, says when nobody
 //! scanned, and says that adb's mDNS is off when the connect address is not found; Switch to
 //! Wi-Fi (in the tab and in Settings) moves a Device connected over USB to its Wi-Fi address,
@@ -84,18 +84,22 @@ fn adb_over_wifi() {
     app.press("id:dock-devices").unwrap();
     settle(&mut app, 200);
 
-    // ---- Enter by hand: four choices; the two "any" ones need no field and say so under the list.
+    // ---- Enter by hand: two choices; the two "any" ones are the last rows of the list and need no field.
     app.press("id:dev-spare").unwrap();
     // A Device with a serial has Enter by hand open already.
     until(&mut app, "spare's Settings", |a| shows(a, "id:dev-settings") && shows(a, "id:set-adb-by-hand"));
-    until(&mut app, "the four choices", |a| shows(a, "id:set-adb-by-usb") && shows(a, "id:set-adb-by-wifi") && shows(a, "id:set-adb-by-any-usb") && shows(a, "id:set-adb-by-any-emulator"));
-    app.press("id:set-adb-by-any-usb").unwrap();
-    until(&mut app, "Any USB device", |a| has_part(a, "This Device connects to: Any USB device") && !shows(a, "id:set-adb-serial") && !shows(a, "id:set-host") && !shows(a, "id:set-port"));
-    app.press("id:set-adb-by-any-emulator").unwrap();
-    until(&mut app, "Any emulator", |a| has_part(a, "This Device connects to: Any emulator") && !shows(a, "id:set-adb-serial"));
+    until(&mut app, "the two choices and the two rows", |a| shows(a, "id:set-adb-by-usb") && shows(a, "id:set-adb-by-wifi") && shows(a, "id:set-adb-any-usb") && shows(a, "id:set-adb-any-emulator"));
+    assert!(!shows(&app, "id:set-adb-by-any-usb") && !shows(&app, "id:set-adb-by-any-emulator"), "{:?}", texts(&app));
+    app.press("id:set-adb-any-usb").unwrap();
+    until(&mut app, "Any USB device", |a| has_part(a, "This Device connects to: Any USB device") && a.screen().input_text("id:set-adb-serial") == Ok(Some("")));
+    assert!(app.screen().accessibility_state("id:set-adb-any-usb").unwrap().selected, "the row is marked");
+    app.press("id:set-adb-any-emulator").unwrap();
+    until(&mut app, "Any emulator", |a| has_part(a, "This Device connects to: Any emulator"));
+    assert!(!app.screen().accessibility_state("id:set-adb-any-usb").unwrap().selected);
     // ---- Port 5555 is the one `adb tcpip` opens: said; a paired port is not.
     app.press("id:set-adb-by-wifi").unwrap();
     until(&mut app, "the address fields", |a| shows(a, "id:set-host") && shows(a, "id:set-port"));
+    assert!(has_part(&app, "This Device connects to: Any emulator"), "the switch changes nothing: {:?}", texts(&app));
     app.type_text("id:set-host", "192.168.1.30").unwrap();
     until(&mut app, "the unencrypted note on 5555", |a| shows(a, "id:set-adb-tcpip-note") && has_part(a, "Port 5555 is the one `adb tcpip` opens. That channel is not encrypted; Android 11 and newer can pair instead."));
     app.clear("id:set-port").unwrap();
@@ -136,9 +140,8 @@ fn adb_over_wifi() {
     app.press("id:open-files").unwrap();
     until(&mut app, "the Add Device dialog", |a| shows(a, "id:add-dialog-add"));
     app.press("id:add-dialog >> id:set-kind-adb").unwrap();
-    until(&mut app, "the ADB form", |a| shows(a, "id:add-dialog >> id:set-adb-by-hand"));
-    app.press("id:add-dialog >> id:set-adb-by-hand").unwrap();
-    app.press("id:add-dialog >> id:set-adb-by-any-emulator").unwrap();
+    until(&mut app, "the ADB form", |a| shows(a, "id:add-dialog >> id:set-adb-any-emulator"));
+    app.press("id:add-dialog >> id:set-adb-any-emulator").unwrap();
     until(&mut app, "Any emulator in the dialog", |a| has_part(a, "This Device connects to: Any emulator"));
     app.press("id:add-dialog-add").unwrap();
     until(&mut app, "the name dialog", |a| shows(a, "id:name-dialog-save"));

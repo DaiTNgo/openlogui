@@ -5,10 +5,7 @@ use crate::devices::settings::adb_fix_words;
 use crate::devices::settings::beside;
 use crate::devices::settings::devices_title;
 use crate::devices::settings::draft_field;
-use crate::devices::settings::logcat_defaults;
 use crate::devices::settings::pair_section;
-use crate::devices::settings::section;
-use crate::devices::settings::section_help;
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use crate::ws::*;
@@ -21,9 +18,11 @@ use super::form::draft;
 use super::form::edit;
 use super::form::form_shown;
 use super::form::port_of;
+use super::form::SECTION_TOP;
+use super::super::form_index::ADB_DEVICE;
 use super::super::browser::Note;
 
-// ----- ADB: the devices adb sees, Enter by hand, pairing, the Logcat's defaults ----------
+// ----- ADB: the devices adb sees, Enter by hand, pairing, Switch to Wi-Fi ----------
 
 /// How an ADB Device is entered by hand: its serial (USB) or its address and port (Wi-Fi), never both.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -84,10 +83,10 @@ pub fn tcpip_note_shown(d: &Device) -> bool {
     d.adb_any.is_none() && !d.host.trim().is_empty() && d.port == log_core::adb::tcpip::TCPIP_PORT
 }
 
-/// The ADB form: the devices adb sees (the row the form points at is marked), what the form
-/// points at, Enter by hand (a serial or an address and port), Pair with code…, Test, and the
-/// Logcat: the buffers read when none are chosen (at least one) and the default apps (the
-/// Device Variable `package`: one app, or several separated by commas).
+/// The device block of the ADB form, everything that says which device: the devices adb sees with
+/// "Any USB device" and "Any emulator" as the last rows (what the form points at is marked), Pair
+/// with code…, Switch to Wi-Fi, Enter by hand (a serial or an address and port) and the line that
+/// says what the form points at.
 pub(super) fn adb_section(v: View, w: Ws, n: &str) -> View {
     use log_core::adb::Found;
     let found: Signal<Option<Result<Vec<Found>, String>>> = signal(None);
@@ -116,11 +115,22 @@ pub(super) fn adb_section(v: View, w: Ws, n: &str) -> View {
         })
     };
     watch();
+    let draft_now = draft(w, n);
+    // Which fields Enter by hand shows, and whether it is open: only what is on screen.
+    let shown_by = |d: &Device| if adb_entered_by(d) == Some(By::Wifi) { By::Wifi } else { By::Usb };
+    let by = signal(draft_now.as_ref().map(shown_by).unwrap_or(By::Usb));
+    let open = signal(draft_now.as_ref().is_some_and(|d| matches!(adb_entered_by(d), Some(By::Usb | By::Wifi))));
+    let name = n.to_string();
+    let picked_any = computed(move || draft(w, &name).and_then(|d| d.adb_any));
     let name = n.to_string();
     let picked = computed(move || draft(w, &name).map(|d| d.adb_serial.trim().to_string()).unwrap_or_default());
     let name = n.to_string();
     let list = dynamic(move || {
-        let picked = picked.get();
+        let (picked, picked_any) = (picked.get(), picked_any.get());
+        let mark = |on: bool| {
+            let mark = view().w(px(size::ICON)).h(px(size::ICON)).flex_none();
+            if on { mark.child(icon(Lucide::Check, size::ICON).text_color(theme().primary)) } else { mark }
+        };
         let mut col = view().gap_0p5().test_id("set-adb-found");
         match found.get() {
             None => col = col.child(note("Looking for devices…", NoteTone::Hint)),
@@ -137,8 +147,6 @@ pub(super) fn adb_section(v: View, w: Ws, n: &str) -> View {
                     let n = name.clone();
                     let (serial, model) = (f.serial.clone(), f.display_model());
                     let on = !picked.is_empty() && picked == serial;
-                    let mark = view().w(px(size::ICON)).h(px(size::ICON)).flex_none();
-                    let mark = if on { mark.child(icon(Lucide::Check, size::ICON).text_color(theme().primary)) } else { mark };
                     col = col.child(
                         list_row(format!("set-adb-found-{serial}"))
                             .selected(on)
@@ -155,28 +163,48 @@ pub(super) fn adb_section(v: View, w: Ws, n: &str) -> View {
                                     if d.name.trim().is_empty() {
                                         d.name = log_core::adb::devices::device_name_from_model(&model);
                                     }
-                                })
+                                });
+                                by.set(By::Usb);
                             })
-                            .child(mark)
+                            .child(mark(on))
                             .child(ui(f.display_model()).text_color(if on { theme().primary } else { theme().foreground }))
                             .child(mono(format!("{} · {} · {}", f.serial, f.reach.label(), f.state.words())).text_xs().text_color(theme().faint())),
                     );
                 }
             }
         }
+        // Whatever adb sees, these can be picked.
+        for (any, id) in [(log_core::adb::Any::Usb, "set-adb-any-usb"), (log_core::adb::Any::Emulator, "set-adb-any-emulator")] {
+            let n = name.clone();
+            let on = picked_any == Some(any);
+            col = col.child(
+                list_row(id)
+                    .selected(on)
+                    .rounded()
+                    .face()
+                    .label(format!("Use {}", any.label()))
+                    .on_press(move || edit(w, &n, move |d| set_any(d, any)))
+                    .child(mark(on))
+                    .child(ui(any.label().to_string()).text_color(if on { theme().primary } else { theme().foreground })),
+            );
+        }
         col
     });
 
-    let draft_now = draft(w, n);
-    let by = signal(draft_now.as_ref().and_then(adb_entered_by).unwrap_or(By::Usb));
-    let open = signal(draft_now.as_ref().is_some_and(|d| adb_entered_by(d).is_some()));
     {
         // Another way to the same fields (a press on a row, Revert, Pair with code…) moves the switch with them.
+        // Only when the serial, address or "any" changed: the switch pressed by hand holds otherwise.
         let name = n.to_string();
+        let points = |d: &Device| (d.adb_serial.clone(), d.host.clone(), d.adb_any);
+        let last = std::cell::RefCell::new(draft_now.as_ref().map(points));
         effect(move || {
-            let Some(now) = draft(w, &name).as_ref().and_then(adb_entered_by) else { return };
-            if by.get_untracked() != now {
-                by.set(now);
+            let Some(d) = draft(w, &name) else { return };
+            let now = Some(points(&d));
+            if last.replace(now.clone()) == now || adb_entered_by(&d).is_none() {
+                return;
+            }
+            if by.get_untracked() != shown_by(&d) {
+                by.set(shown_by(&d));
             }
         });
     }
@@ -201,47 +229,31 @@ pub(super) fn adb_section(v: View, w: Ws, n: &str) -> View {
                 if !shown {
                     return view().child(toggle);
                 }
-                let (usb, wifi) = (name.clone(), name.clone());
-                let port = Device::new("", Kind::Adb).port;
-                let (any_usb, any_emu) = (name.clone(), name.clone());
-                let ways = vec![
-                    segment(By::Usb, "USB serial", "set-adb-by-usb"),
-                    segment(By::Wifi, "Wi-Fi address", "set-adb-by-wifi"),
-                    segment(By::AnyUsb, "Any USB device", "set-adb-by-any-usb"),
-                    segment(By::AnyEmulator, "Any emulator", "set-adb-by-any-emulator"),
-                ];
-                let choose = segments("Device by", ways)
-                    .value(now)
-                    .on_change(move |next| {
-                        match next {
-                            By::Usb => edit(w, &usb, |d| {
-                                d.host.clear();
-                                d.adb_any = None;
-                                if d.port == 0 {
-                                    d.port = port;
-                                }
-                            }),
-                            By::Wifi => edit(w, &wifi, |d| {
-                                d.adb_serial.clear();
-                                d.adb_any = None;
-                                if d.port == 0 {
-                                    d.port = port;
-                                }
-                            }),
-                            By::AnyUsb => edit(w, &any_usb, |d| set_any(d, log_core::adb::Any::Usb)),
-                            By::AnyEmulator => edit(w, &any_emu, |d| set_any(d, log_core::adb::Any::Emulator)),
-                        }
-                        by.set(next);
-                    })
-                    .self_start();
+                // The switch only says which fields are shown; typing in one is what changes the Device.
+                let ways = vec![segment(By::Usb, "USB serial", "set-adb-by-usb"), segment(By::Wifi, "Wi-Fi address", "set-adb-by-wifi")];
+                let choose = segments("Device by", ways).value(now).on_change(move |next| by.set(next)).self_start();
                 let fields = match now {
-                    By::Usb => view().child(view().flex_row().child(draft_field(w, &name, "Serial *", "set-adb-serial", true, |d| d.adb_serial.clone(), |d, s| d.adb_serial = s.to_string()))),
+                    By::Usb => view().child(view().flex_row().child(draft_field(w, &name, "Serial *", "set-adb-serial", true, |d| d.adb_serial.clone(), |d, s| {
+                        d.adb_serial = s.to_string();
+                        // A serial typed replaces the other ways.
+                        if !s.trim().is_empty() {
+                            d.host.clear();
+                            d.adb_any = None;
+                        }
+                    }))),
                     By::Wifi => view()
                         .child(
                             view()
                                 .flex_row()
                                 .gap_2p5()
-                                .child(draft_field(w, &name, "Address *", "set-host", true, |d| d.host.clone(), |d, s| d.host = s.to_string()))
+                                .child(draft_field(w, &name, "Address *", "set-host", true, |d| d.host.clone(), |d, s| {
+                                    d.host = s.to_string();
+                                    // An address typed replaces the other ways.
+                                    if !s.trim().is_empty() {
+                                        d.adb_serial.clear();
+                                        d.adb_any = None;
+                                    }
+                                }))
                                 .child(draft_field(w, &name, "Port *", "set-port", true, |d| d.port.to_string(), |d, s| d.port = port_of(s))),
                         )
                         .child(note("The port is the one Wireless debugging shows under its address, not the pairing port.", NoteTone::Hint).mt_1p5())
@@ -252,24 +264,22 @@ pub(super) fn adb_section(v: View, w: Ws, n: &str) -> View {
                                 _ => view(),
                             }
                         })),
-                    // Nothing to type: the line under the list says which.
+                    // Not a way the switch shows: they are rows of the list.
                     By::AnyUsb | By::AnyEmulator => view(),
                 };
                 view().gap_1p5().child(toggle).child(choose).child(fields)
             })
         })
     };
-    let v = v
-        .child(dynamic({
-            let name = n.to_string();
-            move || section(&devices_title(&draft(w, &name).map(|d| d.adb_server).unwrap_or_default()))
-        }))
-        .child(list)
-        .child(summary)
-        .child(by_hand);
+    // Its title names the adb server, so the index knows it by a name of its own.
+    let title = {
+        let name = n.to_string();
+        dynamic(move || section_head(devices_title(&draft(w, &name).map(|d| d.adb_server).unwrap_or_default()), None))
+    };
+    let v = v.child(crate::devices::form_index::anchor(ADB_DEVICE, view().gap_0p5().pt(px(SECTION_TOP)).pb_2().child(title))).child(list);
     let v = pair_section(v, w, n, by, open);
     let v = wifi_switch_section(v, w, n, by, open);
-    logcat_defaults(v, w, n)
+    v.child(by_hand).child(summary)
 }
 
 /// Switch to Wi-Fi of the saved, connected ADB Device `name`: each step is said in `note`, then the
@@ -337,10 +347,7 @@ pub(super) fn wifi_switch_section(v: View, w: Ws, n: &str, by: Signal<By>, hand:
         let newer = log_core::device::remote()
             .adb_info(&w.dev.get(&name).unwrap_or_else(|| Device::new(&name, Kind::Adb)))
             .is_some_and(|i| i.android.split('.').next().and_then(|m| m.trim().parse::<u32>().ok()).is_some_and(|m| m >= 11));
-        let mut col = view().gap_1p5().test_id("set-adb-wifi").child(section_help(
-            "Switch to Wi-Fi",
-            "Puts the phone on TCP port 5555 and moves this Device to its Wi-Fi address, so you can unplug the cable. Works on any Android version.",
-        ));
+        let mut col = view().gap_1p5().pt_2p5().test_id("set-adb-wifi").child(note("Switch to Wi-Fi puts the phone on TCP port 5555 and moves this Device to its Wi-Fi address, so you can unplug the cable. Works on any Android version.", NoteTone::Hint));
         if newer {
             col = col.child(note(SWITCH_ENCRYPTED, NoteTone::Hint).test_id("set-adb-wifi-encrypted"));
         }

@@ -153,8 +153,8 @@ fn adb_devices_in_the_dock() {
     assert!(has_part(&app, "This Device connects to: Address 192.168.50.20:5556"), "{:?}", texts(&app));
     app.press("id:set-adb-by-usb").unwrap();
     until(&mut app, "the serial side", |a| shows(a, "id:set-adb-serial") && !shows(a, "id:set-host") && !shows(a, "id:set-port"));
-    assert!(has_part(&app, "Nothing picked yet"), "the address went with the switch: {:?}", texts(&app));
-    app.press("id:set-revert").unwrap();
+    assert!(has_part(&app, "This Device connects to: Address 192.168.50.20:5556") && !shows(&app, "id:set-revert"), "the switch changes nothing: {:?}", texts(&app));
+    app.press("id:set-adb-by-wifi").unwrap();
     until(&mut app, "the Wi-Fi side back", |a| a.screen().input_text("id:set-host") == Ok(Some("192.168.50.20")) && !shows(a, "id:set-adb-serial"));
 
     // ---- Add Device offers ADB: the dialog opens over the Settings still shown, ADB is picked inside it, the form asks for a serial.
@@ -163,9 +163,10 @@ fn adb_devices_in_the_dock() {
     until(&mut app, "the Add Device dialog", |a| shows(a, "id:add-dialog-add"));
     app.press("id:add-dialog >> id:set-kind-adb").unwrap();
     until(&mut app, "the ADB form in the dialog", |a| shows(a, "id:add-dialog-add") && shows(a, "id:add-dialog >> id:set-adb-by-hand") && shows(a, "id:add-dialog >> id:set-adb-found"));
-    // ---- The list comes first (under Connect with, above Enter by hand), nothing is picked, no Port is shown for USB.
+    // ---- The device block comes first (list, pairing, Enter by hand, what it connects to), then adb server and Logcat; nothing is picked, no Port is shown for USB.
     until(&mut app, "the devices adb sees", |a| shows(a, "id:add-dialog >> id:set-adb-found-emulator-5554"));
-    assert!(top_of(&app, "set-kind-adb") < top_of(&app, "set-adb-found") && top_of(&app, "set-adb-found") < top_of(&app, "set-adb-summary") && top_of(&app, "set-adb-summary") < top_of(&app, "set-adb-by-hand"), "{:?}", texts(&app));
+    let order = ["set-kind-adb", "set-adb-found", "set-adb-any-usb", "set-adb-any-emulator", "set-adb-pair-open", "set-adb-by-hand", "set-adb-summary", "set-adb-server-local", "set-adb-buffers"];
+    assert!(order.windows(2).all(|w| top_of(&app, w[0]) < top_of(&app, w[1])), "{:?}", texts(&app));
     assert!(has_part(&app, "Nothing picked yet"), "{:?}", texts(&app));
     assert!(!shows(&app, "id:add-dialog >> id:set-adb-serial") && !shows(&app, "id:add-dialog >> id:set-host") && !shows(&app, "id:add-dialog >> id:set-port"), "Enter by hand starts closed: {:?}", texts(&app));
     // ---- Default app, in the same form: the device picked offers its apps as typed (nothing is connected or saved), a press makes a chip, a comma makes one of free text, the cross takes one away.
@@ -174,6 +175,12 @@ fn adb_devices_in_the_dock() {
     until(&mut app, "the form points at the row", |a| has_part(a, "This Device connects to: Serial emulator-5554"));
     app.press("id:add-dialog >> id:set-adb-by-hand").unwrap();
     until(&mut app, "the serial by hand", |a| a.screen().input_text("id:add-dialog >> id:set-adb-serial") == Ok(Some("emulator-5554")));
+    // Looking at the Wi-Fi fields and coming back keeps the pick.
+    app.press("id:add-dialog >> id:set-adb-by-wifi").unwrap();
+    until(&mut app, "the Wi-Fi fields", |a| a.screen().input_text("id:add-dialog >> id:set-host") == Ok(Some("")));
+    assert!(has_part(&app, "This Device connects to: Serial emulator-5554"), "{:?}", texts(&app));
+    app.press("id:add-dialog >> id:set-adb-by-usb").unwrap();
+    until(&mut app, "the pick still there", |a| a.screen().input_text("id:add-dialog >> id:set-adb-serial") == Ok(Some("emulator-5554")));
     app.press("id:add-dialog >> id:set-adb-by-hand").unwrap();
     until(&mut app, "Enter by hand closed", |a| !shows(a, "id:add-dialog >> id:set-adb-serial"));
     app.type_text("id:add-dialog >> id:set-adb-app", "mai").unwrap();

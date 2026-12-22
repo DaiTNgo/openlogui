@@ -137,7 +137,7 @@ fn test_in_the_foot_for_ssh_and_adb() {
 
     // ---- ADB: its state in words; Test is in the foot too.
     app.press("id:set-kind-adb").unwrap();
-    // The SSH host typed is an address to ADB, so Enter by hand is open on Wi-Fi: USB drops it.
+    // The SSH host typed is an address to ADB, so Enter by hand is open on Wi-Fi: a serial typed replaces it.
     until(&mut app, "the ADB form", |a| shows(a, "id:set-adb-by-usb") && shows(a, "id:set-test"));
     app.press("id:set-adb-by-usb").unwrap();
     until(&mut app, "the serial by hand", |a| shows(a, "id:set-adb-serial"));

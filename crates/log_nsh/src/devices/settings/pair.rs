@@ -2,7 +2,6 @@
 
 use crate::devices::settings::By;
 use crate::devices::settings::beside;
-use crate::devices::settings::section_help;
 use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
@@ -43,9 +42,9 @@ pub(super) fn paired_note(w: Ws, name: &str, by: Signal<By>, hand: Signal<bool>,
 pub(super) fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<bool>) -> View {
     // A server at an address: pairing is done on the machine that runs it.
     if matches!(draft(w, n).map(|d| d.adb_server), Some(AdbHost::Address { .. })) {
-        return v.child(section_help("Pair with code", "Wireless debugging's pairing code.")).child(
+        return v.child(
             view()
-                .pt_2()
+                .pt_2p5()
                 .child(
                     view().flex_row().child(
                         btn("Pair with code…", "set-adb-pair-open")
@@ -225,7 +224,8 @@ pub(super) fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal
         }
         p
     });
-    v.child(section_help("Pair with code", "For Wireless debugging (Android 11 and newer): on the phone, Wireless debugging › Pair device with pairing code, or scan a QR code with Pair device with QR code. Once paired, its Address and Port are filled in.")).child(body).child(qr_body)
+    let help = "For Wireless debugging (Android 11 and newer): on the phone, Wireless debugging › Pair device with pairing code, or scan a QR code with Pair device with QR code. Once paired, its Address and Port are filled in.";
+    v.child(view().pt_2p5().child(note(help, NoteTone::Hint))).child(body).child(qr_body)
 }
 
 /// A QR code drawn as squares: black on a white card with a quiet zone, so any scanner reads it
