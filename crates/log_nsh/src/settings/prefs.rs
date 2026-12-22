@@ -123,7 +123,7 @@ pub const DEFS: [Def; 22] = [
     def(SetPage::Appearance, DATA_FONT_SIZE, "Data Font Size", "log rows", "The size of the text of the log lines, from 8 to 32 pt. Rows and columns grow with it.", Kind::Number { def: 12, unit: "pt" }),
     Def { group: "Colors", ..def(SetPage::LogView, "syntaxColor", "Syntax Color", "", "Color timestamps, levels, numbers, strings, IDs and stack traces by kind. Text color only, never a background.", Kind::Switch(true)) },
     def(SetPage::LogView, "valueColors", "Value Colors", "", "Give each value of a column its own steady color, such as each module.", Kind::Switch(true)),
-    def(SetPage::LogView, "searchHighlight", "Search Highlight", "Bottom View", "Paint what the Search above finds in the Focus Pane. Off, the pane only lists the lines.", Kind::Switch(true)),
+    def(SetPage::LogView, "searchHighlight", "Search Highlight", "Bottom View", "Paint what the Search above finds in the Bottom View. Off, it only lists the lines.", Kind::Switch(true)),
     Def { group: "Rows", ..def(SetPage::LogView, "density", "Density", "view and Focus Pane", "Row height of the view and the Focus Pane.", Kind::Choice { def: "comfortable", opts: DENSITY_OPTS }) },
     def(SetPage::LogView, "timeGap", "Time Gap", "", "Mark a line that comes this long after the line before it. 0 turns it off.", Kind::Number { def: 5, unit: "s" }),
     Def { group: "Remote files", ..def(SetPage::Files, "liveWindow", "Live Window", "per Remote File", "The newest lines each Remote File keeps. Older lines leave the view; Open in full still reads them.", Kind::Number { def: 100_000, unit: "lines" }) },
