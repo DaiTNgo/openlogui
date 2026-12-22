@@ -191,6 +191,9 @@ pub struct Edit {
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct Rt {
     pub conn: Conn,
+    /// The Device as saved when the last connect started: what the connection
+    /// uses (Device Settings says when a change waits for the next one).
+    pub connected_with: Option<Arc<Device>>,
     pub steps: Vec<String>,
     pub ask: Option<Ask>,
     pub answer: String,

@@ -10,8 +10,8 @@
 
 use nsh_icon_lucide::Lucide;
 use super::dock::dot_color;
-use super::{Conn, DPanel, View as DView};
-use log_core::device::{Kind, ShellIn};
+use super::{Conn, DPanel, Devs, View as DView};
+use log_core::device::{Device, Kind, ShellIn};
 use crate::kit::*;
 use nsh_base::theme;
 use crate::ws::*;
@@ -354,7 +354,7 @@ fn shell(w: Ws, name: String) -> View {
 
 /// The address the status bar shows. An ADB Device that is any USB device (or any emulator) names
 /// the phone it reached once connected: `adb · Any USB · Pixel 7 (R58N123ABC)`.
-pub fn address_with_phone(d: &log_core::device::Device, conn: Conn) -> String {
+pub fn address_with_phone(d: &Device, conn: Conn) -> String {
     let phone = match (d.adb_any, conn) {
         (Some(any), Conn::On) => log_core::device::remote().adb_info(d).and_then(|i| i.phone).map(|p| (any, p)),
         _ => None,
@@ -366,6 +366,27 @@ pub fn address_with_phone(d: &log_core::device::Device, conn: Conn) -> String {
         }
         None => d.address(),
     }
+}
+
+/// Whether `a` and `b` differ in something a connection takes when it starts: Tags, Agents and
+/// the count of Devices going through this one count as soon as they are saved.
+fn needs_reconnect(a: &Device, b: &Device) -> bool {
+    let mut b = b.clone();
+    b.tags = a.tags.clone();
+    b.agents = a.agents;
+    b.jump_for = a.jump_for;
+    *a != b
+}
+
+/// Whether `name` is connected with changes not yet in effect: unsaved ones, or ones saved since
+/// its connect started.
+fn changes_wait(devs: Devs, name: &str) -> bool {
+    let Some(saved) = devs.get(name) else { return false };
+    let draft = devs.drafts.with(|m| m.get(name).cloned());
+    devs.rt_with(name, |rt| {
+        let used = rt.connected_with.as_deref().unwrap_or(&saved);
+        rt.conn == Conn::On && [Some(&saved), draft.as_ref()].into_iter().flatten().any(|d| needs_reconnect(used, d))
+    })
 }
 
 /// The Device tab's status bar: the dock icons, then ● state and address,
@@ -404,12 +425,14 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
     let n = name.clone();
     let shape = computed(move || devs.rt_with(&n, |rt| (rt.view, rt.running(), rt.dock, rt.panel)));
     let n = name.clone();
+    let waits = computed(move || changes_wait(devs, &n));
+    let n = name.clone();
     let right = dynamic(move || {
         let Some(d) = devs.get(&n) else { return view() };
         let (vw, running, dock_on, panel) = shape.get();
         let settings = vw == DView::Settings;
         let mut v = view().flex_row().items_center().gap_1p5();
-        if settings {
+        if settings && waits.get() {
             v = v.child(ui("Changes apply on the next connect").text_xs().text_color(theme().faint()).mr_1p5());
         }
         // Uploads do not take over the dock: this chip says they run, and opens Transfers.

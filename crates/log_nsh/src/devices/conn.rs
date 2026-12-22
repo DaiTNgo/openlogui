@@ -105,7 +105,9 @@ pub(super) fn connect_with(w: Ws, name: &str, shell: bool) {
 /// The Device's state as a connection starts (a Lost one keeps showing
 /// Lost while it reconnects); the connection's generation.
 pub(super) fn begin_connecting(w: Ws, name: &str, shell: bool, was_lost: bool) -> u64 {
+    let with = w.dev.get(name).map(std::sync::Arc::new);
     w.dev.update(name, |rt| {
+        rt.connected_with = with;
         if !was_lost {
             rt.conn = Conn::Connecting;
             if shell {
