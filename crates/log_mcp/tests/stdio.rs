@@ -278,3 +278,24 @@ fn only_so_many_logs_are_open() {
     s.ok("close", json!({ "log": 1 }));
     s.open(json!({ "paths": [path] }));
 }
+
+/// An answer with no rows must not look like a clean log when the filter
+/// itself cannot match.
+#[test]
+fn a_filter_nothing_can_match_says_why() {
+    let mut s = Server::start();
+    let path = s.file("svc.log", "2026-12-08 10:00:00.000 ERROR [net::http] refused\n2026-12-08 10:00:01.000 INFO [net::http] ok\n");
+    s.ok("open", json!({ "paths": [path] }));
+    let by_module = json!({ "module": { "show": ["net::http"] } });
+    for tool in ["read", "count"] {
+        let no = s.err(tool, json!({ "log": 1, "where": by_module }));
+        assert!(no.contains("no row of this log has a module") && no.contains("template"), "{no}");
+    }
+    // A template names the column: the same filter works.
+    s.ok("open", json!({ "paths": [path], "template": "%{TIMESTAMP:timestamp} %{LEVEL:level} [%{DATA:module}] %{GREEDY:message}" }));
+    let read = s.ok("read", json!({ "log": 2, "where": by_module }));
+    assert!(read.starts_with("2 rows") && read.contains("refused"), "{read}");
+    // The column is there, the value is not: no rows, and said.
+    let none = s.ok("read", json!({ "log": 2, "where": { "module": { "show": ["db"] } } }));
+    assert!(none.starts_with("0 of 2 rows") && none.contains("no row has module \"db\""), "{none}");
+}

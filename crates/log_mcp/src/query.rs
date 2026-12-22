@@ -53,9 +53,11 @@ pub struct Page {
     pub with_block: bool,
 }
 
-/// The rows passing `pick`, ascending (blocking).
-fn selected(log: &Log, pick: &Pick, stop: &AtomicBool) -> Result<RowSet, String> {
+/// The rows passing `pick`, ascending (blocking), and what to say of a value
+/// in `where` that no row has: an empty answer must not look like a clean log.
+fn selected(log: &Log, pick: &Pick, stop: &AtomicBool) -> Result<(RowSet, Vec<String>), String> {
     let space = &log.space;
+    let mut notes = Vec::new();
     let search = match &pick.query {
         Some(q) => match Compiled::compile(q, pick.regex, Tone::Light) {
             Ok(Some(c)) => Some(c),
@@ -77,7 +79,14 @@ fn selected(log: &Log, pick: &Pick, stop: &AtomicBool) -> Result<RowSet, String>
                     return Err(format!("where: unknown column \"{column}\"; there are {}", known.join(", ")));
                 }
                 let values: Values = serde_json::from_value(values.clone()).map_err(|e| format!("where.{column}: {e} (give show and/or hide, lists of values)"))?;
+                let held = index.column(column);
+                if !held.is_some_and(|c| c.overflow || c.values.iter().any(|v| v.count > 0)) {
+                    return Err(format!("where: no row of this log has a {column}. If the lines hold one, open the log again with log_format or a template that names it; or use search"));
+                }
                 for v in &values.show {
+                    if held.is_some_and(|c| !c.overflow && !c.values.iter().any(|h| h.count > 0 && h.folded == log_core::unicode_text::fold(v))) {
+                        notes.push(format!("note: no row has {column} {v:?}"));
+                    }
                     filter.set_value(column, v, ValueState::Show);
                 }
                 for v in &values.hide {
@@ -99,7 +108,7 @@ fn selected(log: &Log, pick: &Pick, stop: &AtomicBool) -> Result<RowSet, String>
         let found = log_core::search_scan::scan(space, &search, &|| stop.load(Ordering::Relaxed)).ok_or(CANCELLED)?;
         set = set.intersect(&found);
     }
-    Ok(set)
+    Ok((set, notes))
 }
 
 fn is_continuation(log: &Log, row: usize) -> bool {
@@ -136,7 +145,8 @@ pub fn rows(log: &Log, pick: &Pick, page: &Page, searched: bool, stop: &AtomicBo
     };
     let columns = row_text::check_columns(&asked, &log.fields)?;
     let mut notes = log.changed()?;
-    let mut set = selected(log, pick, stop)?;
+    let (mut set, said) = selected(log, pick, stop)?;
+    notes.extend(said);
     if page.with_block {
         set = as_parents(log, &set);
     }
@@ -207,7 +217,9 @@ pub fn count(log: &Log, pick: &Pick, by: &[String], limit: Option<usize>, stop: 
     let mut counter = Counter::new(by)?;
     let columns = counter.columns();
     let mut notes = log.changed()?;
-    let set = as_parents(log, &selected(log, pick, stop)?);
+    let (set, said) = selected(log, pick, stop)?;
+    notes.extend(said);
+    let set = as_parents(log, &set);
 
     let mut rows = set.into_iter().peekable();
     while let Some(from) = rows.next() {
