@@ -1,6 +1,6 @@
 //! The Device tab's right dock, like the log tab's: full height, one panel
 //! at a time (Files, Transfers), picked in its footer (Files ⌘⌥1, Transfers
-//! ⌘⌥2 with a dot while one runs, hide ⌘⌥B).
+//! ⌘⌥2 with the number running over it, hide ⌘⌥B).
 //!
 //! Files: a toolbar (Upload and Download with their word; icons for New
 //! folder, New file, Delete, Open in Shell, Follow the Shell's folder, Refresh), Up and Home
@@ -111,10 +111,19 @@ fn footer(w: Ws, name: String) -> View {
     let devs = w.dev;
     let btn = |p: DPanel, path: nsh_icon::Icon, tip: String, id: &'static str| {
         let (n, n2, n3) = (name.clone(), name.clone(), name.clone());
+        // Only Transfers counts: this Device's, the user's and agents' alike.
+        let running = computed(move || if p == DPanel::Transfers { devs.rt_with(&n3, |rt| rt.running()) } else { 0 });
+        let said = tip.clone();
         dock_btn(path, tip, id, move || devs.rt_with(&n, |rt| rt.panel) == p)
+            .name(move || {
+                SharedString::from(match running.get() {
+                    0 => said.clone(),
+                    k => format!("Transfers, {k} running"),
+                })
+            })
             .on_press(move || devs.update(&n2, |rt| rt.panel = p))
             .relative()
-            .child(when(move || p == DPanel::Transfers && devs.rt_with(&n3, |rt| rt.running()) > 0, || dot(theme().primary, size::DOT_SM).absolute().top_0p5().right_0p5().test_id("dev-xdot")))
+            .child(count_badge(move || running.get(), "dev-xbadge"))
     };
     let n = name.clone();
     view()

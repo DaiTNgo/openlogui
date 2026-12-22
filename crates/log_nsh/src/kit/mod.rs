@@ -57,7 +57,7 @@ pub(crate) use cards::{accordion_card, compact_card, dialog_foot_bar};
 pub(crate) use notes::{MessageIntent, message_bar};
 pub(crate) use shapes::{color_mark, drag_card, drop_line};
 pub(crate) use search_overlay::{OVERLAY_HEAD_H, overlay_card, overlay_field, overlay_foot, overlay_head, overlay_row, overlay_strip, overlay_tag};
-pub(crate) use chips::{chip, removable_chip};
+pub(crate) use chips::{chip, count_badge, removable_chip};
 pub(crate) use fields::{FieldLook, FieldSize, bare_field, field, select_trigger};
 pub(crate) use fields::{field_box, spin_button, text_area};
 pub(crate) use buttons::{IconPosition, dock_btn, remove_btn};

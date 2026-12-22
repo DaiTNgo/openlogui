@@ -229,6 +229,7 @@ fn chips() -> Group {
         about: "A short word on a ground: a state, a tag. A pill that is on or off is a Circular btn.",
         items: vec![
             item(&["chip"], "A state or a tag; takes no press.", "", || line().child(chip("Live", theme().ok_text(), theme().muted)).child(chip("3 errors", theme().destructive, theme().muted))),
+            item(&["count_badge"], "How many run, over a button's corner; nothing at 0.", "", || line().child(ibtn(Lucide::ArrowDownUp, "Transfers, 2 running", "c2").on_press(|| {}).relative().child(count_badge(|| 2, "c2-n")))),
             item(&["removable_chip"], "A tag with a × after it.", "", || line().child(removable_chip(ui("staging"), "Remove staging", "c1", || {}))),
         ],
     }
