@@ -51,4 +51,4 @@ use logcat::logcat_defaults;
 // The helpers every sibling reaches through `use super::*`.
 pub use form::{ADDING, Mode, form, sections};
 pub(in crate::devices) use form::{check, check_reach, draft, edit, port_of, split_host};
-use form::{FORM_MAX_W, REVEAL_WAIT_MS, TAG_INPUT_W, TAG_X, error_line, section, section_with};
+use form::{REVEAL_WAIT_MS, TAG_INPUT_W, TAG_X, error_line, section, section_with};

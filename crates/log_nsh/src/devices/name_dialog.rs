@@ -5,7 +5,6 @@
 use super::settings::{self, ADDING};
 use super::{Naming, add_dialog};
 use crate::files::picker::DIALOG_TOP;
-use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use crate::ws::*;
 use log_core::device::Store;
