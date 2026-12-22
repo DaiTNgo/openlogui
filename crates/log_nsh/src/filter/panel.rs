@@ -2,16 +2,16 @@
 //! Filter has conditions on and its panel is not showing. Drawn here because this folder writes the state (R12);
 //! `shell/right_dock.rs` keeps the dock and calls [`filter_panel`]. The widgets the Scope and Columns panels share are `pub(crate)` here.
 
-use crate::kit::row_focus::Held;
+use crate::filter::values::{ListState, Press, value_list};
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use crate::kit::Appearance;
 use crate::ws::*;
 use nsh_core::prelude::*;
+use std::rc::Rc;
 use crate::kit::tokens::AppTheme;
 use crate::filter::compute::{ViewFilter, time_ok};
-use log_core::filter::ValueState;
 use log_core::highlight::MESSAGE_COLUMN;
 
 /// What the panel needs from `view/`, which is above this folder: the dock passes it in.
@@ -32,24 +32,6 @@ pub(crate) const NAME_X: f32 = 29.0;
 const ADD_X: f32 = 15.0;
 /// Room for "Time" (12 pt) before the From field.
 const TIME_LABEL_W: f32 = 42.0;
-/// Tallest value list inside one Filter column island (~8.5 rows, so the
-/// ninth peeks when more wait below; shorter lists shrink to fit).
-pub(crate) const COLUMN_VALUES_MAX_H: f32 = size::BTN_SM * 8.5;
-
-/// Whether a value's box is marked, and its color and mark: empty (off), ticked in accent (shows its rows), or
-/// crossed in grey (hides them). A press steps through the three. For a row's checkbox.
-pub(crate) fn value_mark(state: ValueState) -> Tick {
-    match state {
-        ValueState::Off => (false, theme().primary, Lucide::Check),
-        ValueState::Show => (true, theme().primary, Lucide::Check),
-        ValueState::Hide => (true, theme().muted_foreground, Lucide::X),
-    }
-}
-
-/// A value's text: muted while it hides its rows.
-pub(crate) fn value_color(state: ValueState) -> AdaptiveColor {
-    if state == ValueState::Hide { theme().muted_foreground } else { theme().foreground }
-}
 /// The Filter panel: the Time Range, a row per column, "+ Filter by column".
 /// No counts: how many lines pass is read in the Focus Tab's Find bar.
 pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
@@ -232,9 +214,7 @@ pub(crate) fn pattern_card(prefix: &str, remove_label: &'static str, patterns: V
 }
 
 /// One column of the Filter as a bounded-height island: its header (name and ×
-/// to remove it); expanded, a pinned "Find or add value" field over a
-/// scrollable value list (`COLUMN_VALUES_MAX_H`) with "+ Add" and Custom Values
-/// at the top, followed by every detected value most frequent first (no counts).
+/// to remove it); expanded, its value list (`values.rs`; no counts).
 fn column_row(w: Ws, key: String, up: Up, rf: &crate::kit::row_focus::RowFocus<String>) -> View {
     let fh = w.filter;
     let k_name = key.clone();
@@ -258,115 +238,32 @@ fn column_row(w: Ws, key: String, up: Up, rf: &crate::kit::row_focus::RowFocus<S
         .action(remove)
         // Its column is not in the Log Format any more: kept, matching nothing.
         .dim_when(move || (up.column_gone)(w, &k_gone))
-        .body(move || expanded(w, k_body.clone()))
+        .body(move || values(w, k_body.clone()))
         .mx_2p5()
         .mt_1p5()
 }
 
-fn expanded(w: Ws, key: String) -> View {
+/// The value list of column `key`, over the Filter's conditions.
+fn values(w: Ws, key: String) -> View {
     let fh = w.filter;
-    let q = signal(fh.find_of(&key));
-    let k_find = key.clone();
-    let k_add = key.clone();
-    let k_list = key.clone();
-    let k_vals = key.clone();
-    // Only (display, folded), in frequency order: `columns` updates its counts
-    // on every Live batch, which must not remake every value row while the values
-    // and their order stay the same.
-    let values = computed(move || {
-        w.hl.columns().with(|c| {
-            c.iter()
-                .find(|c| c.key == k_vals)
-                .map(|i| i.values.iter().map(|(d, f, _)| (d.clone(), f.clone())).collect::<Vec<_>>())
-                .unwrap_or_default()
-        })
-    });
-    let add = move || {
-        let t = q.get_untracked();
-        if !t.trim().is_empty() {
-            fh.edit(|f| {
-                f.add_custom(&k_add, &t);
-            });
-            q.set(String::new());
-            fh.set_find(&k_add, String::new());
-        }
+    let (k_read, k_find, k_press) = (key.clone(), key.clone(), key.clone());
+    let state = ListState {
+        prefix: "f",
+        keep_gone: false,
+        column: Rc::new(move || fh.filter.with(|f| f.column(&k_read).cloned())),
+        find: fh.find_of(&key),
+        on_find: Rc::new(move |s: &str| fh.set_find(&k_find, s.to_string())),
+        press: Rc::new(move |p: Press| {
+            fh.edit(|f| match p {
+                Press::Value(v) => f.cycle_value(&k_press, &v),
+                Press::Custom(t) => f.cycle_custom(&k_press, &t),
+                Press::Add(t) => {
+                    f.add_custom(&k_press, &t);
+                }
+            })
+        }),
     };
-    let add2 = add.clone();
-    // The rows stay while their ticks change (kept by value; each reads its own state): the box that was pressed
-    // keeps the keyboard focus, so the next Tab goes on from it (ui-behaviors/06).
-    let find = computed(move || q.get().trim().to_lowercase());
-    let k_custom = key.clone();
-    let custom = computed(move || fh.filter.with(|f| f.column(&k_custom).map_or(vec![], |c| c.customs().into_iter().map(|(t, _)| t).collect::<Vec<String>>())));
-    let shown_custom = computed(move || find.with(|ql| custom.get().into_iter().filter(|t| ql.is_empty() || t.to_lowercase().contains(ql)).collect::<Vec<_>>()));
-    let shown_values = computed(move || find.with(|ql| values.get().into_iter().filter(|v| ql.is_empty() || v.0.to_lowercase().contains(ql)).collect::<Vec<_>>()));
-    let can_add = computed(move || find.with(|ql| !ql.is_empty() && !values.with(|v| v.iter().any(|v| v.0.to_lowercase() == *ql)) && !custom.with(|c| c.iter().any(|t| t.to_lowercase() == *ql))));
-    let add_row = dynamic(move || {
-        if !can_add.get() {
-            return view();
-        }
-        let add = add2.clone();
-        view().child(link_btn(format!("+ Add “{}”", q.get().trim()), format!("fadd-{k_list}")).on_press(move || add()))
-    });
-    // A custom value goes at its third press: focus then goes to the next one.
-    let rf = crate::kit::row_focus::RowFocus::new(move || shown_custom.get());
-    let k_row = key.clone();
-    let custom_rows = each(move || shown_custom.get(), |t: &String| t.clone(), move |t: ReadSignal<String>, _| {
-        let (t, k, k2) = (t.get_untracked(), k_row.clone(), k_row.clone());
-        let t2 = t.clone();
-        let t3 = t.clone();
-        let state = computed(move || fh.filter.with(|f| f.column(&k2).and_then(|c| c.customs().into_iter().find(|(t, _)| *t == t3).map(|(_, s)| s)).unwrap_or(ValueState::Off)));
-        value_row(state, format!("“{t}”"), &format!("fcustom-{k}-{t}"), Some(rf.hold(&t)), move || fh.edit(|f| f.cycle_custom(&k, &t2)))
-    });
-    let k_row = key.clone();
-    let value_rows = each(move || shown_values.get(), |v: &(String, String)| v.1.clone(), move |v: ReadSignal<(String, String)>, _| {
-        let ((display, folded), k, k2) = (v.get_untracked(), k_row.clone(), k_row.clone());
-        let (d, id) = (display.clone(), format!("fval-{k}-{folded}"));
-        let state = computed(move || fh.filter.with(|f| f.column(&k2).map_or(ValueState::Off, |c| c.value_state(&folded))));
-        value_row(state, display, &id, None, move || fh.edit(|f| f.cycle_value(&k, &d)))
-    });
-    // The Message card lists no values: its field only takes the texts to contain.
-    let is_message = key == MESSAGE_COLUMN;
-    view()
-        .child(
-            view()
-                .px_1p5()
-                .pt_1p5()
-                .pb_1()
-                .child(
-                    field()
-                        .sized(FieldSize::Small)
-                        .placeholder(if is_message { "Lines containing… (Enter)" } else { "Find or add value…" })
-                        .label(if is_message { "Add a text the message contains" } else { "Find or add a value" })
-                        .value(q)
-                        .on_change(move |s: &str| {
-                            q.set(s.to_string());
-                            fh.set_find(&k_find, s.to_string());
-                        })
-                        .on_submit(move |_: &str| add())
-                        .test_id(&format!("ffind-{key}")),
-                ),
-        )
-        .child(
-            scroll()
-                .max_h(px(COLUMN_VALUES_MAX_H))
-                .test_id(&format!("flist-{key}"))
-                .child(view().px_1p5().pb_1().child(add_row).child(custom_rows).child(value_rows)),
-        )
-}
-
-/// The looks all value rows share.
-pub(crate) fn value_row(state: Memo<ValueState>, shown: String, id: &str, held: Option<Held>, press: impl Fn() + 'static) -> View {
-    let text = mono(shown.clone()).flex_1().truncate().text_color(move || value_color(state.get()));
-    checkbox(shown, id)
-        .checked(move || value_mark(state.get()).0)
-        .indicator(move || {
-            let (_, color, mark) = value_mark(state.get());
-            (mark, color)
-        })
-        .held(held)
-        .label(text)
-        .row(RowSize::Small)
-        .on_change(move |_| press())
+    value_list(w, key, state)
 }
 
 /// In the status bar while the Filter has conditions on and its panel does not

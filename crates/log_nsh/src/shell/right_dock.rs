@@ -7,7 +7,8 @@ use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use log_core::filter::ValueState;
+use crate::filter::values::{ListState, Press, value_list};
+use std::rc::Rc;
 
 
 /// What the Highlights panel gets from folders above it.
@@ -174,11 +175,11 @@ fn detected_columns(w: Ws, fmt: Memo<Vec<String>>) -> impl IntoElement {
 
 
 
-/// The Scope panel: which lines are kept. The conditions it has (a value or
-/// a text, shown or hidden), the hint of what a change does to this Log
+/// The Scope panel: which lines are kept. The hint of what a change does to this Log
 /// Space's sources, "Show all lines", "Clear all" and, while lines held lie
-/// outside it, "Drop them now". Conditions are set from a cell's Line Menu,
-/// the Selection Menu, the Sources ticks, or the text box here.
+/// outside it, "Drop them now", the patterns it hides and a list of values per
+/// column. Conditions are also set from a cell's Line Menu, the Selection Menu,
+/// the Sources ticks, or the text box here.
 fn scope_panel(w: Ws) -> View {
     let typed = signal(String::new());
     let id_of = move || crate::spaces::show::view_key(w).map(|(id, _)| id);
@@ -204,51 +205,6 @@ fn scope_panel(w: Ws) -> View {
         let text = id_of().map(|id| crate::live::scope::hint(w, id)).unwrap_or_default();
         note_line(text, NoteTone::Hint).mx_3().my_1p5().test_id("scope-hint")
     });
-    // The conditions, one row each: its checkbox steps Show → Hide → Off, the text says which column and value.
-    // Kept by column and value, each reading its own state: the pressed box keeps the focus (ui-behaviors/06).
-    type Cond = (String, String, bool);
-    let conds = computed(move || {
-        let Some(id) = id_of() else { return Vec::<Cond>::new() };
-        let mut out = Vec::new();
-        for c in &crate::live::scope::scope_tracked(w, id).columns {
-            let key = &c.condition.column;
-            out.extend(c.condition.values.iter().chain(c.hidden.iter()).map(|v| (key.clone(), v.clone(), false)));
-            out.extend(c.condition.custom.iter().chain(c.hidden_custom.iter()).map(|v| (key.clone(), v.clone(), true)));
-        }
-        out
-    });
-    let rf = crate::kit::row_focus::RowFocus::new(move || conds.get());
-    let cond_rows = each(move || conds.get(), |c: &Cond| c.clone(), move |c: ReadSignal<Cond>, _| {
-        let cond = c.get_untracked();
-        let held = rf.hold(&cond);
-        let (key, value, custom) = cond;
-        let name = w.hl.columns().with_untracked(|cols| if key == "source" { "SOURCE".to_string() } else { cols.iter().find(|c| c.key == key).map_or_else(|| key.to_uppercase(), |c| c.name.clone()) });
-        let label = if custom { format!("{name} contains {value}") } else { format!("{name}  {value}") };
-        let (k, v) = (key.clone(), value.clone());
-        let state = computed(move || {
-            let hidden = id_of().is_some_and(|id| crate::live::scope::scope_tracked(w, id).columns.iter().any(|c| c.condition.column == k && if custom { &c.hidden_custom } else { &c.hidden }.contains(&v)));
-            if hidden { ValueState::Hide } else { ValueState::Show }
-        });
-        let id = format!("scope-{key}-{value}");
-        let flip = move || {
-            let Some(id) = id_of() else { return };
-            let (k, v) = (key.clone(), value.clone());
-            crate::live::scope::change(w, id, move |s| if custom { s.cycle_custom(&k, &v) } else { s.cycle_value(&k, &v) }, |_| "Changed the Scope".to_string());
-        };
-        let words = mono(label.clone()).flex_1().truncate().text_color(move || crate::filter::panel::value_color(state.get()));
-        checkbox(label, id)
-            .checked(move || crate::filter::panel::value_mark(state.get()).0)
-            .indicator(move || {
-                let (_, color, mark) = crate::filter::panel::value_mark(state.get());
-                (mark, color)
-            })
-            .held(held)
-            .label(words)
-            .row(RowSize::Medium)
-            .on_change(move |_| flip())
-            .pl(px(crate::filter::panel::NAME_X - sp::SM)) // style-ok: the names line up with the Filter's column names
-            .mx_1p5()
-    });
     let patterns = dynamic(move || {
         let Some(id) = id_of() else { return view() };
         let scope = crate::live::scope::scope_tracked(w, id);
@@ -259,7 +215,6 @@ fn scope_panel(w: Ws) -> View {
         };
         view().child(crate::filter::panel::pattern_card("scope", "Show this pattern again", scope.patterns.clone(), again))
     });
-    let rows = view().child(cond_rows).child(patterns);
     // "Drop them now" while lines held lie outside the Scope.
     let drop = dynamic(move || {
         let _ = w.file.get();
@@ -332,40 +287,55 @@ fn scope_panel(w: Ws) -> View {
             .test_id("scope-name")
             )
     });
-    // Each column of the Log Format with the values the lines kept have (most frequent first): a press steps one through Show → Hide → Off.
+    // A card for each column of the Log Format with values among the lines kept, and for each column the Scope has
+    // a condition on (its values may all be hidden, so none is detected): the same list as the Filter's
+    // (`filter/values.rs`). SOURCE is ticked in Sources.
     let open_cols = signal(Vec::<String>::new());
-    // Columns and rows are kept by key, without the counts, which every Live batch changes.
-    let cols = computed(move || w.hl.columns().with(|cols| cols.iter().filter(|c| !c.overflow && !c.values.is_empty() && c.key != "source").map(|c| (c.key.clone(), c.name.clone())).collect::<Vec<_>>()));
-    // One card per column; `open_cols` is the app's list of the open ones.
-    let columns = when(move || id_of().is_some(), move || view().child(
-        each(move || cols.get(), |c: &(String, String)| c.0.clone(), move |c: ReadSignal<(String, String)>, _| {
-            let (key, name) = c.get_untracked();
-            let (card_id, head_id) = (format!("sisland-{key}"), format!("scol-{key}"));
-            let k_body = key.clone();
-            accordion_card(key, move || name.clone(), open_cols)
-                .ids(card_id, head_id)
-                .body(move || {
-                    let (k_vals, key) = (k_body.clone(), k_body.clone());
-                    let values = computed(move || w.hl.columns().with(|cols| cols.iter().find(|c| c.key == k_vals).map(|c| c.values.iter().take(200).map(|(d, f, _)| (d.clone(), f.clone())).collect::<Vec<_>>()).unwrap_or_default()));
-                    let k_list = key.clone();
-                    // A value hidden leaves the list of a Static Log Space: focus then goes to the next one.
-                    let rf = crate::kit::row_focus::RowFocus::new(move || values.with(|v| v.iter().map(|v| v.1.clone()).collect()));
-                    let rows = each(move || values.get(), |v: &(String, String)| v.1.clone(), move |v: ReadSignal<(String, String)>, _| {
-                        let ((display, folded), k, k2) = (v.get_untracked(), key.clone(), key.clone());
-                        let (d, test_id, held) = (display.clone(), format!("sval-{k}-{folded}"), rf.hold(&folded));
-                        let state = computed(move || id_of().and_then(|id| crate::live::scope::scope_tracked(w, id).column(&k2).map(|c| c.value_state(&folded))).unwrap_or(ValueState::Off));
-                        crate::filter::panel::value_row(state, display, &test_id, Some(held), move || {
-                            let Some(id) = id_of() else { return };
-                            let (k, d) = (k.clone(), d.clone());
-                            crate::live::scope::change(w, id, move |s| s.cycle_value(&k, &d), |_| "Changed the Scope".to_string());
-                        })
-                    });
-                    view().child(scroll().max_h(px(crate::filter::panel::COLUMN_VALUES_MAX_H)).test_id(&format!("slist-{k_list}")).child(view().px_1p5().pb_1().child(rows)))
-                })
-                .mx_2p5()
-                .mt_1p5()
-        }),
-    ));
+    let finds = signal(Vec::<(String, String)>::new());
+    // Another Log Space shows: the cards fold and what was typed goes, as in the Filter panel.
+    effect(move || {
+        w.shown_key.get();
+        open_cols.set(Vec::new());
+        finds.set(Vec::new());
+    });
+    // Columns are kept by key and name, without the counts, which every Live batch changes.
+    let cols = computed(move || {
+        use log_core::highlight::MESSAGE_COLUMN;
+        use log_core::scope::SOURCE_COLUMN;
+        let Some((id, _)) = w.shown_key.get() else { return Vec::<(String, String)>::new() };
+        let scope = crate::live::scope::scope_tracked(w, id);
+        let set = |key: &str| scope.column(key).is_some_and(|c| c.is_active());
+        w.hl.columns().with(|cols| {
+            let mut out: Vec<(String, String)> = cols
+                .iter()
+                .filter(|c| c.key != SOURCE_COLUMN && c.key != MESSAGE_COLUMN && (!c.overflow && !c.values.is_empty() || set(&c.key)))
+                .map(|c| (c.key.clone(), c.name.clone()))
+                .collect();
+            // A condition on a column the Log Format does not have (any more).
+            for c in scope.columns.iter().filter(|c| c.is_active()) {
+                let key = &c.condition.column;
+                if key != SOURCE_COLUMN && key != MESSAGE_COLUMN && !cols.iter().any(|x| x.key == *key) {
+                    out.push((key.clone(), key.to_uppercase()));
+                }
+            }
+            // Message lists no values: its card is there while the Scope has a text for it.
+            if set(MESSAGE_COLUMN) {
+                out.push((MESSAGE_COLUMN.to_string(), "Message".to_string()));
+            }
+            out
+        })
+    });
+    // One card per column; `open_cols` is the list of the open ones.
+    let columns = view().child(each(move || cols.get(), |c: &(String, String)| c.clone(), move |c: ReadSignal<(String, String)>, _| {
+        let (key, name) = c.get_untracked();
+        let (card_id, head_id) = (format!("sisland-{key}"), format!("scol-{key}"));
+        let k_body = key.clone();
+        accordion_card(key, move || name.clone(), open_cols)
+            .ids(card_id, head_id)
+            .body(move || scope_values(w, k_body.clone(), finds))
+            .mx_2p5()
+            .mt_1p5()
+    }));
     view()
         .child(panel_head("Scope", summary, Some(view().flex_row().items_center().child(actions))))
         .child(note_line("which lines are kept", NoteTone::Muted).mx_3().mt_1())
@@ -374,8 +344,42 @@ fn scope_panel(w: Ws) -> View {
         .child(drop)
         .child(saved_button)
         .child(name_field)
-        .child(rows)
+        .child(patterns)
         .child(columns)
+}
+
+/// The value list of column `key`, over the Scope of the Log Space shown; `finds` keeps what is typed in each.
+fn scope_values(w: Ws, key: String, finds: Signal<Vec<(String, String)>>) -> View {
+    let (k_read, k_find, k_press) = (key.clone(), key.clone(), key.clone());
+    let state = ListState {
+        prefix: "s",
+        keep_gone: true,
+        column: Rc::new(move || w.shown_key.get().and_then(|(id, _)| crate::live::scope::scope_tracked(w, id).column(&k_read).cloned())),
+        find: finds.with_untracked(|v| v.iter().find(|(k, _)| *k == key).map(|(_, q)| q.clone()).unwrap_or_default()),
+        on_find: Rc::new(move |s: &str| {
+            finds.update(|v| {
+                v.retain(|(k, _)| *k != k_find);
+                v.push((k_find.clone(), s.to_string()));
+            })
+        }),
+        press: Rc::new(move |p: Press| {
+            let Some((id, _)) = crate::spaces::show::view_key(w) else { return };
+            let k = k_press.clone();
+            crate::live::scope::change(
+                w,
+                id,
+                move |s| match p {
+                    Press::Value(v) => s.cycle_value(&k, &v),
+                    Press::Custom(t) => s.cycle_custom(&k, &t),
+                    Press::Add(t) => {
+                        s.add_custom(&k, &t);
+                    }
+                },
+                |_| "Changed the Scope".to_string(),
+            );
+        }),
+    };
+    value_list(w, key, state)
 }
 
 /// The Saved Scopes menu of Log Space `id`: save the current Scope, then each one of the format with its own submenu.
