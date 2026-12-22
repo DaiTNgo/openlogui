@@ -72,7 +72,19 @@ pub(super) fn list_box(w: Ws, name: &str, files: Memo<Rt>) -> View {
         .test_id("dev-drop-target")
         .child({
             let nh = n.clone();
-            scroll().flex_1().min_h(px(0.0)).on_layout(move |b: &Bounds<Points>| crate::devices::set_list_height(&nh, b.size.height.0)).child(list)
+            // Only a page's worth of rows is read from the height (`page_rows`): a window drag's frames
+            // that keep it write nothing.
+            let page = std::cell::Cell::new(-1.0_f32);
+            scroll()
+                .flex_1()
+                .min_h(px(0.0))
+                .on_layout(move |b: &Bounds<Points>| {
+                    let rows = (b.size.height.0 / crate::kit::size::ROW_H).floor();
+                    if page.replace(rows) != rows {
+                        crate::devices::set_list_height(&nh, b.size.height.0);
+                    }
+                })
+                .child(list)
         })
         .child(drop_note);
     // A right click on the list's empty space: the menu of the folder shown, at the pointer (a row's own right

@@ -199,7 +199,10 @@ fn faded_scroll(nav: &Nav, content: View) -> View {
                 .test_id("add-dialog-body")
                 .element_ref(&nav.scroller())
                 .on_layout(move |b: &Bounds<Points>| {
-                    view_h.set(b.size.height.0);
+                    // Every frame of a window drag: only a change over half a pixel counts.
+                    if (view_h.get_untracked() - b.size.height.0).abs() > 0.5 {
+                        view_h.set(b.size.height.0);
+                    }
                     sized.viewport(b.size.height.0);
                 })
                 .on_scroll(move |e: &ScrollEvent| {
@@ -209,7 +212,9 @@ fn faded_scroll(nav: &Nav, content: View) -> View {
                     content_h.set(e.content_size.height.0);
                 })
                 .child(content.on_layout(move |b: &Bounds<Points>| {
-                    content_h.set(b.size.height.0);
+                    if (content_h.get_untracked() - b.size.height.0).abs() > 0.5 {
+                        content_h.set(b.size.height.0);
+                    }
                     filled.content(b.size.height.0);
                 })),
         )
