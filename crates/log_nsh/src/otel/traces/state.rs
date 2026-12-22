@@ -11,7 +11,6 @@ use log_core::telemetry::TraceId;
 use log_core::telemetry::assemble::TraceSummary;
 use log_core::telemetry::assemble::TraceTree;
 use std::sync::Arc;
-use crate::ws::*;
 use nsh_core::prelude::*;
 
 // ----- the tab as drawn --------------------------------------------------------------
@@ -78,8 +77,6 @@ pub(super) enum Pane {
 /// The tab's state, made each time it is drawn (a filter typed is lost when the group moves).
 #[derive(Clone, Copy)]
 pub(super) struct Tab {
-    /// Selects a line in the Main View and scrolls to it (`spaces::show::show_line`, passed in by the shell: `marks` sits above this feature).
-    pub(super) show_line: fn(Ws, usize),
     pub(super) model: Memo<Option<ByPtr<crate::otel::Model>>>,
     /// The model's version and progress, as last looked at.
     pub(super) seen: Signal<(u64, crate::otel::Progress)>,

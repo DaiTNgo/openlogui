@@ -60,7 +60,7 @@ use nav::go;
 pub(crate) use transfers::{copies_dir, download, download_ended, download_targets, download_to, picked, picked_files, targets_numbered, upload, upload_to};
 use transfers::{base, targets_in, transfer};
 pub(crate) use follow::{LOGCAT_KEY, clear_ticks, copy_missing, copy_targets, follow_sources, install, logcat_context, logcat_pressed, open_files, open_last_boot, open_logcat_settings, still_copying};
-pub(crate) use asks::{Request, Told, ask, take_asks};
+pub(crate) use asks::{Request, ask, take_asks};
 pub(crate) use reload::reread_copies;
 use reload::{COPYING, Done, RELOADS};
 pub(crate) use fileops::{cd_shell, delete, edit_blur, edit_cancel, edit_commit, go_home, start_new, start_rename};

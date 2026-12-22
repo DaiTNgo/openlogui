@@ -5,8 +5,8 @@
 //! The Device screen writes what it wants here (state the Devices own, [`Devs::asks`]); the
 //! feature above it reads it, as every Effect reads a signal below it (`shell::device_asks`
 //! installs the one Effect, and calls `live` and `spaces`). Nothing here is called back: a request
-//! is plain data, and the few that must answer (a Follow that clears a field only when it
-//! worked) carry the closure the asker made.
+//! is plain data, and the one that must answer (a Browser Follow) is answered by
+//! [`browser_followed`](super::browser::followed) writing the Device's own state, which its tab reads.
 
 use nsh_core::prelude::*;
 use crate::ws::Ws;
@@ -14,10 +14,6 @@ use log_core::device;
 
 use log_core::cdp::TabInfo;
 use log_core::files::archives::Opened;
-
-/// A closure a request carries to tell how it went.
-#[derive(Clone)]
-pub struct Told(pub std::rc::Rc<dyn Fn(Result<String, String>)>);
 
 /// One thing a Device screen asks for. Never equal to another: each is a new request.
 #[derive(Clone)]
@@ -36,8 +32,9 @@ pub enum Request {
     /// these files opens instead when there is one.
     OpenFiles { opened: Opened, name: Option<String>, check: bool },
     /// Follow tabs of a Device Browser: `ticks` of `tabs` and the URL Pattern, into the Live Log
-    /// Space `into` (None: a new one). `told` says what was done, or why not.
-    FollowBrowser { device: String, tabs: Vec<TabInfo>, ticks: Vec<String>, pattern: String, into: Option<u64>, told: Told },
+    /// Space `into` (None: a new one). How it went is told with
+    /// [`followed`](super::browser::followed).
+    FollowBrowser { device: String, tabs: Vec<TabInfo>, ticks: Vec<String>, pattern: String, into: Option<u64> },
 }
 
 impl PartialEq for Request {

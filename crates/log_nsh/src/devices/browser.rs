@@ -163,6 +163,8 @@ pub struct BrowserRt {
     pub pattern: String,
     /// The Live Log Space chosen for Follow (None: a new one).
     pub into: Option<u64>,
+    /// Counts the Follows that did not work: the tab gives the URL Pattern back to its field.
+    pub refused: u64,
 }
 
 /// Connecting `d`: a hub starts, and what it says is mirrored into the Device's
@@ -463,6 +465,15 @@ fn connected(w: Ws, name: String) -> View {
 
     // The foot: the URL Pattern, what will be read, the Log Space, Follow.
     let typed = signal(devs.rt_with(&name, |rt| rt.browser.pattern.clone()));
+    // A Follow that did not work: its pattern (still in the Device's state) comes back to the field.
+    let refused_before = std::cell::Cell::new(devs.rt_with(&name, |rt| rt.browser.refused));
+    let n = name.clone();
+    effect(move || {
+        let now = devs.rt_with(&n, |rt| rt.browser.refused);
+        if refused_before.replace(now) != now {
+            untracked(|| typed.set(devs.rt_with(&n, |rt| rt.browser.pattern.clone())));
+        }
+    });
     let n = name.clone();
     let pattern_field = input()
         .flex_1()
@@ -590,23 +601,27 @@ fn press_follow(w: Ws, name: &str, typed: Signal<String>) {
     // A Follow that worked opens its Log Space, and this tab, which owns the
     // field's signal, goes: the field is cleared before, and given back when
     // it did not work (then this tab is still here).
-    let held = typed.get();
     typed.set(String::new());
-    let n = name.to_string();
-    let told = super::Told(std::rc::Rc::new(move |r: Result<String, String>| match r {
+    super::ask(w, super::Request::FollowBrowser { device: name.to_string(), tabs, ticks, pattern, into });
+}
+
+/// What a [`Request::FollowBrowser`](super::Request) came to (told by the Effect that did it): a
+/// Follow that worked clears the ticks and the pattern; one that did not says why and has the tab
+/// give the pattern back to its field.
+pub fn followed(w: Ws, name: &str, said: Result<String, String>) {
+    match said {
         Ok(said) => {
-            w.dev.update(&n, |rt| {
+            w.dev.update(name, |rt| {
                 rt.browser.ticks.clear();
                 rt.browser.pattern.clear();
             });
             w.say(said);
         }
         Err(e) => {
-            typed.set(held.clone());
+            w.dev.update(name, |rt| rt.browser.refused += 1);
             w.say(e);
         }
-    }));
-    super::ask(w, super::Request::FollowBrowser { device: name.to_string(), tabs, ticks, pattern, into, told });
+    }
 }
 
 // ----- Settings: Open a browser, Test -----------------------------------------------

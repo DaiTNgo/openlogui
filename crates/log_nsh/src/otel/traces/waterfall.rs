@@ -149,7 +149,7 @@ pub(super) fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View 
                 .cursor_pointer()
                 .label(move || SharedString::from(model.get().and_then(|m| m.full_log(src)).map_or_else(|| "A log record".to_string(), |l| l.body)))
                 .test_id(&format!("otel-log-{n}-{j}"))
-                .on_press(move || go_to_line(w, tab, src)),
+                .on_press(move || go_to_line(w, src)),
         );
     }
     let trace_id = t.trace_id;
@@ -163,7 +163,7 @@ pub(super) fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View 
             tab.span.set(Some(key));
             tab.fall_ref.focus();
             if span_id.is_some() {
-                go_to_line(w, tab, src);
+                go_to_line(w, src);
             }
             let _ = trace_id;
         })

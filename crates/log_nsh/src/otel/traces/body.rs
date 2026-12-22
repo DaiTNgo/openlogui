@@ -33,7 +33,7 @@ use nsh_core::prelude::*;
 
 /// The Traces tab of the OpenTelemetry group.
 /// `in_sight` says whether the group is in sight now (the Bottom View's, which sits above this feature, passes it in).
-pub fn body(w: Ws, in_sight: fn(Ws) -> bool, show_line: fn(Ws, usize)) -> View {
+pub fn body(w: Ws, in_sight: fn(Ws) -> bool) -> View {
     // A new model only for another Log Space or another lineage of it.
     // Install, Reload or Remove of a plugin (Settings › Plugins) lets the model of a
     // Log Space reading with it go: the tick makes the new one here.
@@ -98,7 +98,6 @@ pub fn body(w: Ws, in_sight: fn(Ws) -> bool, show_line: fn(Ws, usize)) -> View {
     let span = signal(None::<FoldKey>);
     let fitted = computed(move || fit(avail.get(), w.bottom.otel_widths().get(), span.get().is_some()));
     let tab = Tab {
-        show_line,
         model,
         seen,
         filter,

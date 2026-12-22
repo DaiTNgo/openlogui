@@ -122,7 +122,7 @@ pub(super) fn detail(w: Ws, tab: Tab) -> View {
     .flex_1()
     .min_h(px(0.0));
     let open_line = dynamic(move || match lines.get() {
-        Some((_, src, true)) => text_btn("Open its line", "otel-open-line", move || go_to_line(w, tab, src)),
+        Some((_, src, true)) => text_btn("Open its line", "otel-open-line", move || go_to_line(w, src)),
         _ => view(),
     });
     view()
@@ -173,7 +173,7 @@ pub(super) fn detail_line(w: Ws, tab: Tab, i: usize, l: Line) -> View {
             .min_h(px(size::ROW_H))
             .label("Open its line in the view above")
             .test_id(&format!("otel-detail-log-{i}"))
-            .on_press(move || go_to_line(w, tab, src))
+            .on_press(move || go_to_line(w, src))
             .child(mono(t).flex_1().min_w(px(0.0)).truncate().text_xs()),
     }
 }
@@ -196,7 +196,7 @@ pub(super) fn diagnostics_list(w: Ws, tab: Tab) -> View {
                 .gap_1p5()
                 .label("Open the first line it happened on")
                 .test_id(&format!("otel-diag-{i}"))
-                .on_press(move || go_to_line(w, tab, at))
+                .on_press(move || go_to_line(w, at))
                 .child(dot(color, size::DOT))
                 .child(mono(shown).flex_1().min_w(px(0.0)).truncate().text_xs())
                 .child(mono(plural(g.count as usize, "line")).text_xs().text_color(theme().muted_foreground)),

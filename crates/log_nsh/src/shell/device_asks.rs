@@ -5,7 +5,7 @@
 //! Live Log Space (`live`), open files or copies in a Static one (`spaces`), go to a Log Space
 //! that holds the copies already (`open_entry`).
 
-use crate::devices::{Request, Told};
+use crate::devices::Request;
 use crate::spaces::entry::{SourceSpec, SpaceEntry, SpaceKind};
 use crate::ws::*;
 use nsh_core::prelude::*;
@@ -45,15 +45,15 @@ fn done(w: Ws, a: Request) {
             let _ = log_core::files::archives::take_noted();
         }
         Request::OpenCopy { device, files } => open_copy(w, device, files),
-        Request::FollowBrowser { device, tabs, ticks, pattern, into, told } => follow_browser(w, device, tabs, ticks, pattern, into, told),
+        Request::FollowBrowser { device, tabs, ticks, pattern, into } => follow_browser(w, device, tabs, ticks, pattern, into),
     }
 }
 
 /// The tabs ticked and the URL Pattern, read in the Live Log Space `into` or a new one.
-fn follow_browser(w: Ws, device: String, tabs: Vec<log_core::cdp::TabInfo>, ticks: Vec<String>, pattern: String, into: Option<u64>, told: Told) {
+fn follow_browser(w: Ws, device: String, tabs: Vec<log_core::cdp::TabInfo>, ticks: Vec<String>, pattern: String, into: Option<u64>) {
     use crate::live::browser::{FollowRequest, follow, follow_picks};
-    let said = follow_picks(&device, &tabs, &ticks, &pattern).and_then(|picks| follow(w, FollowRequest { device, picks, into, name: None }));
-    (told.0)(said);
+    let said = follow_picks(&device, &tabs, &ticks, &pattern).and_then(|picks| follow(w, FollowRequest { device: device.clone(), picks, into, name: None }));
+    crate::devices::browser::followed(w, &device, said);
 }
 
 /// The file a Static Log Space reads the source `s` from, when the app may

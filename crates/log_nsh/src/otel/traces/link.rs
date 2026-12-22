@@ -136,12 +136,12 @@ pub(super) fn unfold_to(folds: Signal<Folds>, t: &TraceTree, span: SpanId) -> bo
 }
 
 /// The Main View goes to the line a record was read from.
-pub(super) fn go_to_line(w: Ws, tab: Tab, at: Src) {
+pub(super) fn go_to_line(w: Ws, at: Src) {
     let row = w.file.with(|f| f.as_ref().and_then(|f| crate::otel::row_of(&f.space, at)));
     match row {
         Some(row) => {
             GUARD.with(|g| g.borrow_mut().send(row));
-            (tab.show_line)(w, row);
+            crate::spaces::show::show_line(w, row);
         }
         None => w.say("That line is not in the view (a Filter or another file shows)".to_string()),
     }
