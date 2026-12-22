@@ -395,6 +395,12 @@ mod tests {
     }
 
     #[test]
+    fn appearance_holds_looks_only() {
+        let keys: Vec<&str> = DEFS.iter().filter(|d| d.page == SetPage::Appearance).map(|d| d.key).collect();
+        assert_eq!(keys, ["theme", APPEARANCE, DATA_FONT, DATA_FONT_SIZE]);
+    }
+
+    #[test]
     fn a_value_back_at_its_default_is_not_kept() {
         let mut p = Prefs::default();
         p.set("syntaxColor", "false".into());
