@@ -188,6 +188,9 @@ mod tests {
             "any text at all, in no layout",
         ];
         assert_eq!(samples.len(), BUILT_IN.len());
+        // raw keeps the whole line, its leading and trailing spaces too.
+        let raw = compile_template(built_in("builtin-raw").unwrap().template.as_str()).unwrap();
+        assert!(raw.fields.is_empty() && raw.read("  2026-12-07 ERROR x  ").is_some());
         for (b, s) in BUILT_IN.iter().zip(samples) {
             let c = compile_template(b.2).unwrap_or_else(|e| panic!("{}: {}", b.1, e.message));
             assert!(c.read(s).is_some(), "{} reads {s}", b.1);

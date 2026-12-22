@@ -177,7 +177,8 @@ impl Cols {
                 }
             }
         }
-        if !out.contains(&ViewCol::Time) {
+        // A format that names no field (raw) shows each line as received: no TIMESTAMP column either.
+        if !out.contains(&ViewCol::Time) && !fields.is_empty() {
             out.insert(0, ViewCol::Time);
         }
         if merged {
