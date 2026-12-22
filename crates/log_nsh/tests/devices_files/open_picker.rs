@@ -7,7 +7,7 @@
 use log_core::adb::DeviceState;
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
 use log_core::device::{self, FakeRemote, Store};
-use log_nsh::files::paths::{remember, Recent};
+use log_nsh::files::{remember, Recent};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};
