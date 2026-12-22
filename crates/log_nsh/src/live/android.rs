@@ -221,15 +221,27 @@ fn save_new(f: &Found, on: &AdbHost) -> Result<String, String> {
 /// The picker's "Android devices" parts: This Computer's, shown when its adb answers or an ADB
 /// Device going through it is saved, then one for each other adb server that an ADB Device goes
 /// through and that answers ("Android devices on lab-box", "Android devices at 10.0.0.9:5037").
-pub fn part(w: Ws) -> View {
-    let mut v = view().child(part_of(w, &AdbHost::Local));
+/// With `alone` (only Android is chosen) and no part to show, a line says there is none.
+pub fn part(w: Ws, alone: bool) -> View {
+    let local = part_of(w, &AdbHost::Local);
+    let mut any = local.is_some();
+    let mut v = view();
+    if let Some(local) = local {
+        v = v.child(local);
+    }
     let others = w.live.android.others.get();
     for on in other_servers(w) {
         let Some(key) = on.name() else { continue };
         // Listed only while it answers.
         if matches!(others.get(&key), Some(Ok(_))) {
-            v = v.child(part_of(w, &on));
+            if let Some(part) = part_of(w, &on) {
+                v = v.child(part);
+                any = true;
+            }
         }
+    }
+    if alone && !any {
+        v = v.child(list_hint("No Android devices.".into(), "pk-section-empty"));
     }
     v
 }
@@ -243,7 +255,7 @@ pub fn part_title(on: &AdbHost) -> String {
 }
 
 /// One server's part.
-fn part_of(w: Ws, on: &AdbHost) -> View {
+fn part_of(w: Ws, on: &AdbHost) -> Option<View> {
     let a = w.live.android;
     let found: Option<Result<Vec<Found>, String>> = match on.name() {
         None => a.found.get(),
@@ -262,8 +274,8 @@ fn part_of(w: Ws, on: &AdbHost) -> View {
     if !matches!(found, Some(Ok(_))) && saved.is_empty() {
         // No server and nothing saved: the part says why only once adb was looked for.
         return match found {
-            Some(Err(e)) => view().child(crate::live::open_picker::head(title)).child(list_hint(e, "pk-android-none")),
-            _ => view(),
+            Some(Err(e)) => Some(view().child(crate::live::open_picker::head(title)).child(list_hint(e, "pk-android-none"))),
+            _ => None,
         };
     }
     let mut v = view().test_id(&tid).child(crate::live::open_picker::head(title));
@@ -292,7 +304,7 @@ fn part_of(w: Ws, on: &AdbHost) -> View {
                 .child(note_line("not plugged in", NoteTone::Hint)),
         );
     }
-    v
+    Some(v)
 }
 
 /// [`saved_of`] for devices already chosen for one server (whatever their server field says).
