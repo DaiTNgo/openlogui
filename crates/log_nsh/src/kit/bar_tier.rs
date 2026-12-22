@@ -55,7 +55,6 @@ impl BarWidth {
 
     /// Whether the bar is narrower than `tier`, as a memo of its own: the `dynamic` of an item that reads it
     /// is made again only when this item's form changes.
-    #[allow(dead_code)] // The bars' items: status-bar-responsive 03 and 04.
     pub(crate) fn below(self, tier: BarTier) -> Memo<bool> {
         computed(move || self.tier() < tier)
     }

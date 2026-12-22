@@ -44,8 +44,28 @@ fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {
     // Whether the tab is live, as a memo: the state text below is made again when that
     // changes, not on every change of what `shown` carries (a Live batch's Info).
     let live = computed(move || crate::live::shown(w).is_some());
+    // What gives way, first to last (ADR-0050): below Full the Δt chip goes and Follow is an icon; below Medium
+    // the Log Format goes and the state is a dot; below Narrow the Filter chip is an icon and "lines" goes.
+    let short_follow = width.below(BarTier::Full);
+    let no_delta = width.below(BarTier::Full);
+    let no_format = width.below(BarTier::Medium);
+    let dot_state = width.below(BarTier::Medium);
+    let short_filter = width.below(BarTier::Narrow);
+    let short_info = width.below(BarTier::Narrow);
+    // The info in full ("12,345 lines", "3 of 40"), or without "lines".
+    let info = move |short: bool| {
+        let lines = |n: usize| if short { grouped(n) } else { format!("{} lines", grouped(n)) };
+        SharedString::from(match (sel.get(), selected.get()) {
+            // A Line Selection of two lines or more: how many.
+            (Some((count, _)), _) => lines(count),
+            (None, Some(n)) => format!("{} of {}", grouped(n + 1), grouped(line_count())),
+            (None, None) => lines(line_count()),
+        })
+    };
+    let delta = move || sel.get().and_then(|(_, span)| span);
     let counts = move |error: bool| {
         row_btn()
+            .flex_none()
             .gap_1p5()
             .px_1p5()
             .py_0p5()
@@ -61,7 +81,8 @@ fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {
                 if error { dot.rounded_xs() } else { dot.rounded_full() }
             })
             .child(
-                ui(move || SharedString::from(crate::view::grid::level_totals(w).map_or("–".to_string(), |c| fmt_count(if error { c[0] } else { c[1] }))))
+                // Monospace, so its digits are tabular and it is as wide as the digits shown.
+                mono(move || SharedString::from(crate::view::grid::level_totals(w).map_or("–".to_string(), |c| fmt_count(if error { c[0] } else { c[1] }))))
                     .text_xs()
                     .text_color(theme().fg_2()),
             )
@@ -72,18 +93,20 @@ fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {
         .child(vsep())
         // The Filter chip before the state text: "Reconnecting … in 4 s" ticks
         // and must not push it (ticket 14, row 3).
-        .child(crate::filter::panel::filter_chip(w))
+        .child(crate::filter::panel::filter_chip(w, short_filter))
         // A Live Log Space says how it reads (Live · prod-2, Paused, Reconnecting).
-        .child(dynamic(move || if live.get() { crate::live::ui::status_chips(w) } else { view().flex_row().items_center().gap_1p5().ml_1p5().child(dot(theme().ghost(), size::DOT)).child(
-            ui(move || {
+        .child(view().flex_row().items_center().min_w(px(0.0)).flex_shrink(1.0).child(dynamic(move || {
+            if live.get() {
+                return crate::live::ui::status_chips(w, dot_state);
+            }
+            let text_ = move || {
                 SharedString::from(file.with(|f| match f {
                     Some(f) => format!("Static · {}", plural(f.space.files.len(), "file")),
                     None => "No Log Space".to_string(),
                 }))
-            })
-            .text_xs()
-            .text_color(theme().fg_2()),
-        ) }));
+            };
+            view().flex_row().items_center().ml_1p5().min_w(px(0.0)).flex_shrink(1.0).child(bar_state(dot_state, text_, theme().ghost(), "static-state"))
+        })));
     let right = view()
         // Where the selection is among the Matches of Search.
         .child(when(move || crate::search::position(w).is_some(), move || {
@@ -91,34 +114,27 @@ fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {
         }))
         // The line info, as wide as what it says now. It grows leftwards: the
         // right region is at the far end, so nothing after it moves.
-        .child(
-            mono(move || {
-                // A Line Selection of two lines or more: how many, and the Δt between them.
-                SharedString::from(match (sel.get(), selected.get()) {
-                    (Some((count, Some(span))), _) => format!("{} lines · Δt {}", grouped(count), span.text()),
-                    (Some((count, None)), _) => format!("{} lines", grouped(count)),
-                    (None, Some(n)) => format!("{} of {}", grouped(n + 1), grouped(line_count())),
-                    (None, None) => format!("{} lines", grouped(line_count())),
-                })
-            })
-            .text_xs()
-            .text_color(theme().muted_foreground)
-            .test_id("info"),
-        )
+        .child(view().flex_none().label(move || info(false)).child(mono(move || info(short_info.get())).text_xs().text_color(theme().muted_foreground).test_id("info")))
+        // The Δt between the lines of a Line Selection: its own item, the first to go.
+        .child(when(move || !no_delta.get() && delta().is_some(), move || {
+            mono(move || SharedString::from(delta().map(|d| format!("Δt {}", d.text())).unwrap_or_default())).ml_1p5().text_xs().text_color(theme().muted_foreground).test_id("delta")
+        }))
         // The Log Format of the shown space, like a language picker: opens a menu of formats, with Log Format settings… at its end.
-        .child(
+        .child(when(move || !no_format.get(), move || {
             btn(move || SharedString::from(crate::live::format_apply::space_format(w).unwrap_or_else(|| "Auto-detect".to_string())), "log-format")
                 .appearance(Appearance::Subtle)
                 .size(BtnSize::Xs)
                 .name("The Log Format this Log Space reads with")
                 .on_press(move || crate::live::format_apply::choose_shown_format(w))
                 .says_popup()
-                .ml_3(),
-        )
+                .ml_3()
+        }))
         // Follow on a Live Log Space, after the Log Format, in a slot of its own
         // (empty while paused): "Following", "Follow ↓ 1,204 new" or nothing
         // move nothing else (ticket 14, row 1). A Static one has no slot.
-        .child(when(move || live.get(), move || view().min_w(px(FOLLOW_SLOT_W)).h(px(size::BTN_SM)).flex_none().flex_row().items_center().test_id("follow-slot").child(crate::live::ui::follow_chip(w))))
+        .child(when(move || live.get(), move || {
+            view().min_w(move || px(if short_follow.get() { BAR_ICON_SLOT_W } else { FOLLOW_SLOT_W })).h(px(size::BTN_SM)).flex_none().flex_row().items_center().test_id("follow-slot").child(crate::live::ui::follow_chip(w, short_follow))
+        }))
         .child(vsep())
         // The Bottom View (⌘J), highlighted while it shows.
         .child(

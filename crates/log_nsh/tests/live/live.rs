@@ -468,7 +468,7 @@ fn live_log_spaces() {
 
     // ---- A Focus Tab keeps up with new lines while its last row shows, whatever
     // the Main View's Follow; scrolled up, it stays where it is.
-    app.set_viewport(Size { width: Points(1400.0), height: Points(600.0) }).unwrap();
+    app.set_viewport(Size { width: Points(1600.0), height: Points(600.0) }).unwrap();
     settle(&mut app, 200);
     let add = |from: usize, to: usize| {
         use std::io::Write;

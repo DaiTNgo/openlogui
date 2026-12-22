@@ -131,7 +131,7 @@ fn the_line_in_view_stays_while_rows_move_under_it() {
     log_nsh::set_open_path(None);
     let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
     config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
-    config.viewport = Size { width: Points(1400.0), height: Points(600.0) };
+    config.viewport = Size { width: Points(1600.0), height: Points(600.0) };
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     settle(&mut app, 600);
