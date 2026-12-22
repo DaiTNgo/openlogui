@@ -9,7 +9,7 @@ use crate::otel::traces::Tab;
 use crate::otel::traces::Visible;
 use crate::otel::traces::detail;
 use crate::otel::traces::diagnostics_list;
-use crate::otel::traces::empty_state;
+use crate::otel::traces::empty_view;
 use crate::otel::traces::fit;
 use crate::otel::traces::guide;
 use crate::otel::traces::head;
@@ -151,7 +151,7 @@ pub fn body(w: Ws, in_sight: fn(Ws) -> bool) -> View {
             }
             let empty = tab.seen.get().1.phase == crate::otel::Phase::Ready && untracked(|| tab.model.get().is_none_or(|m| m.snapshot().span_count == 0));
             if empty {
-                return untracked(|| empty_state(w, tab));
+                return untracked(|| empty_view(w, tab));
             }
             untracked(|| parts(w, tab))
         }))

@@ -39,5 +39,5 @@ use link::{go_to_line, link_from_main_view, nudge, poll, unfold_to};
 pub(crate) use link::jump_to;
 use list::{head, trace_list};
 use waterfall::waterfall;
-use detail::{detail, diagnostics_list, empty_state};
+use detail::{detail, diagnostics_list, empty_view};
 use keys::keys;

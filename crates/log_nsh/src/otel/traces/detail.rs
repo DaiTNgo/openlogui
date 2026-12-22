@@ -143,7 +143,7 @@ pub(super) fn detail(w: Ws, tab: Tab) -> View {
                 .child(ui("Span").font_weight(FontWeight::SEMIBOLD))
                 .child(spacer())
                 .child(open_line)
-                .child(box_btn(size::BTN_SM, size::BTN_SM).rounded_md().label("Close").test_id("otel-detail-close").on_press(move || tab.span.set(None)).child(icon(Lucide::X, size::ICON_SM).text_color(theme().muted_foreground))),
+                .child(ibtn(Lucide::X, "Close", "otel-detail-close").on_press(move || tab.span.set(None))),
         )
         .child(list)
 }
@@ -151,7 +151,7 @@ pub(super) fn detail(w: Ws, tab: Tab) -> View {
 pub(super) fn detail_line(w: Ws, _tab: Tab, i: usize, l: Line) -> View {
     match l {
         Line::Head(t) => view().pt_2().px_2().child(cap(t)),
-        Line::Note(t) => view().px_2().child(ui(t).whitespace_normal().text_xs().text_color(theme().faint())),
+        Line::Note(t) => view().px_2().child(note(t, NoteTone::Hint)),
         Line::Kv(k, v) => {
             let copy = v.clone();
             row_btn()
@@ -213,7 +213,7 @@ pub(super) fn missing_plugin(w: Ws) -> Option<String> {
     })
 }
 
-pub(super) fn empty_state(w: Ws, tab: Tab) -> View {
+pub(super) fn empty_view(w: Ws, tab: Tab) -> View {
     let snap = tab.model.get_untracked().map(|m| m.snapshot());
     let errors = snap.as_ref().map_or(0, |s| s.diagnostic_count(Level::Error));
     // The most common error (spec `otel-viewer`, "Trạng thái trống").
@@ -222,14 +222,16 @@ pub(super) fn empty_state(w: Ws, tab: Tab) -> View {
     let text = empty_text(missing.as_deref(), errors, top.as_deref());
     let buttons = match missing {
         // Not installed: Settings › Plugins in place of the Telemetry Reader.
-        Some(_) => view().flex_row().gap_1p5().child(action_btn("Open Settings › Plugins", "otel-open-plugins", true, move || crate::formats::plugins_page::open(w))),
-        None => view()
-            .flex_row()
-            .gap_1p5()
-            .child(action_btn(TELEMETRY_READER, "otel-telemetry-reader", true, move || edit_reader(w)))
-            .child(when(move || errors > 0, move || action_btn("See the errors", "otel-empty-diag", false, move || tab.diag_open.set(true)))),
+        Some(_) => vec![action_btn("Open Settings › Plugins", "otel-open-plugins", true, move || crate::formats::plugins_page::open(w))],
+        None => {
+            let mut buttons = vec![action_btn(TELEMETRY_READER, "otel-telemetry-reader", true, move || edit_reader(w))];
+            if errors > 0 {
+                buttons.push(action_btn("See the errors", "otel-empty-diag", false, move || tab.diag_open.set(true)));
+            }
+            buttons
+        }
     };
-    view().flex_1().p_3().gap_2().test_id("otel-empty").child(ui(text).whitespace_normal().text_color(theme().muted_foreground).test_id("otel-empty-text")).child(buttons)
+    empty_state(text, NoteTone::Muted, "otel-empty-text", buttons).test_id("otel-empty")
 }
 
 /// The Log Format reading the shown Log Space, as "Telemetry Reader…" opens it.

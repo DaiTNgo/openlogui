@@ -8,7 +8,6 @@ use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use log_core::filter::ValueState;
-use nsh_core::element::input;
 
 
 /// A dock footer's button: wider than tall, as in the left dock's footer.
@@ -60,6 +59,7 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                         .rounded_md()
                         .test_id(&format!("col-{key}"))
                         // Switched here, SOURCE no longer follows Settings' Source Column.
+                        .focusable(false)
                         .on_press(run_of(&flip))
                         .child(mono(label.clone()).flex_1().text_color(theme().foreground))
                         .child(switch_in_row(on, label, &flip))
@@ -83,16 +83,9 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                 };
                 // "Show all" while a column of the format, or SOURCE, is off.
                 let show_all = (c.hidden(&fields, m) > 0).then(|| {
-                    pressable()
-                        .h(px(size::BTN_SM))
+                    accent_link("Show all", "cols-show-all".to_string(), move || crate::view::actions::show_all_columns(w))
                         .px_2()
-                        .rounded_md()
-                        .items_center()
-                        .justify_center()
                         .label("Show every column of the Log Format")
-                        .test_id("cols-show-all")
-                        .on_press(move || crate::view::actions::show_all_columns(w))
-                        .child(ui("Show all").text_xs().text_color(theme().primary))
                 });
                 let mut list = view().child(panel_head(Panel::Columns.label(), "", show_all));
                 for (i, x) in listed.into_iter().enumerate() {
@@ -196,6 +189,7 @@ fn detected_columns(w: Ws, fmt: Memo<Vec<String>>) -> impl IntoElement {
                     .mx_1p5()
                     .rounded_md()
                     .test_id(&format!("col-det-{key}"))
+                    .focusable(false)
                     .on_press(run_of(&flip))
                     .child(mono(key.clone()).flex_1().text_color(theme().foreground))
                     .child(dynamic(move || switch_in_row(on(), name.clone(), &flip))),
@@ -235,7 +229,7 @@ fn scope_panel(w: Ws) -> View {
     });
     let hint = dynamic(move || {
         let text = id_of().map(|id| crate::live::scope::hint(w, id)).unwrap_or_default();
-        ui(text).mx_3().my_1p5().text_xs().text_color(theme().faint()).test_id("scope-hint")
+        note_line(text, NoteTone::Hint).mx_3().my_1p5().test_id("scope-hint")
     });
     // The conditions, one row each: its checkbox steps Show → Hide → Off, the text says which column and value.
     let rows = dynamic(move || {
@@ -268,6 +262,7 @@ fn scope_panel(w: Ws) -> View {
                         .mx_1p5()
                         .rounded_md()
                         .test_id(&format!("scope-{key}-{value}"))
+                        .focusable(false)
                         .on_press(run_of(&flip))
                         .child(crate::filter::panel::value_checkbox(state, label.clone(), &flip))
                         .child(mono(label).flex_1().truncate().text_color(crate::filter::panel::value_color(state))),
@@ -302,16 +297,8 @@ fn scope_panel(w: Ws) -> View {
                 }
             }
         };
-        input()
-            .h(px(size::BTN_SM))
+        field_sm()
             .mx_3()
-            .px_1p5()
-            .rounded_md()
-            .border_1()
-            .border_color(theme().border)
-            .bg(theme().background)
-            .font_family(crate::kit::mono_family())
-            .text_xs()
             .placeholder("Hide lines containing… (Enter)")
             .value(typed)
             .on_change(move |s: &str| typed.set(s.to_string()))
@@ -351,17 +338,10 @@ fn scope_panel(w: Ws) -> View {
                 Err(e) => w.say(e.to_string()),
             }
         };
-        view().child(input()
-            .h(px(size::BTN_SM))
+        view().child(field_sm()
             .mx_3()
             .mb_1p5()
-            .px_1p5()
-            .rounded_md()
-            .border_1()
             .border_color(theme().ring)
-            .bg(theme().background)
-            .font_family(crate::kit::mono_family())
-            .text_xs()
             .placeholder(if target.is_some() { "New name (Enter)" } else { "Name of the Saved Scope (Enter)" })
             .value(name)
             .on_change(move |s: &str| name.set(s.to_string()))
@@ -417,6 +397,7 @@ fn scope_panel(w: Ws) -> View {
                             .px_1()
                             .rounded_md()
                             .test_id(&format!("sval-{key}-{folded}"))
+                            .focusable(false)
                             .on_press(run_of(&flip))
                             .child(crate::filter::panel::value_checkbox(state, display.clone(), &flip))
                             .child(mono(display.clone()).flex_1().truncate().text_color(crate::filter::panel::value_color(state))),
@@ -432,7 +413,7 @@ fn scope_panel(w: Ws) -> View {
     });
     view()
         .child(panel_head("Scope", summary, Some(view().flex_row().items_center().child(actions))))
-        .child(ui("which lines are kept").mx_3().mt_1().text_xs().text_color(theme().muted_foreground))
+        .child(note_line("which lines are kept", NoteTone::Muted).mx_3().mt_1())
         .child(hint)
         .child(add)
         .child(drop)

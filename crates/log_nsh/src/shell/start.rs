@@ -87,8 +87,8 @@ pub fn start_page(w: Ws) -> View {
             view()
                 .px_3()
                 .pt_1p5()
-                .child(ui("Drop log files or a folder anywhere in this window").text_xs().text_color(theme().muted_foreground))
-                .child(ui(".log, .txt, .gz and .zip · files are read where they are, never changed").text_xs().text_color(theme().faint())),
+                .child(note("Drop log files or a folder anywhere in this window", NoteTone::Muted))
+                .child(note(".log, .txt, .gz and .zip · files are read where they are, never changed", NoteTone::Hint)),
         ],
     );
     let servers = section(

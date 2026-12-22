@@ -503,8 +503,10 @@ fn group_chip(w: Ws, g: &AgentGroup, count: usize, color: u32, lit: bool) -> Vie
 /// The chip's busy mark, always the same box: a dot of the group's colour
 /// while a call of its agent runs, an empty ring while it is idle.
 fn busy_mark(n: u32, busy: bool, color: u32) -> View {
-    let mark = view().w(px(size::DOT)).h(px(size::DOT)).flex_none().rounded_full();
-    if busy { mark.bg(rgb(color)).label("Working").test_id(&format!("group-{n}-busy")) } else { mark.border(px(1.0)).border_color(theme().ghost()).label("Idle").test_id(&format!("group-{n}-idle")) }
+    if busy {
+        return dot(rgb(color), size::DOT).label("Working").test_id(&format!("group-{n}-busy"));
+    }
+    view().w(px(size::DOT)).h(px(size::DOT)).flex_none().rounded_full().border(px(1.0)).border_color(theme().ghost()).label("Idle").test_id(&format!("group-{n}-idle"))
 }
 
 /// The chip's menu: Follow agent (ticked while on), Close group.

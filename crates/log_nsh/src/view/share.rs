@@ -16,7 +16,6 @@
 //! always comes first.
 
 use log_core::view_cols::{Cols, ViewCol};
-use nsh_icon_lucide::Lucide;
 use crate::kit::colors;
 use nsh_base::theme;
 use crate::view::agent_groups::{ViewLooks, put_user_looks, user_looks};
@@ -37,8 +36,6 @@ use crate::kit::tokens::AppTheme;
 const SHEET_W: f32 = 560.0; // token-ok: one-of-a-kind sheet width
 /// Gap between the window top and the sheet.
 const SHEET_TOP: f32 = 80.0; // token-ok: sheet sits in the upper part
-/// The sheet's padding.
-const SHEET_PAD: f32 = 18.0; // token-ok: the sheet's own padding
 /// Tallest the list of a sheet grows before it scrolls.
 const LIST_MAX_H: f32 = 360.0; // token-ok: the sheet's own height
 
@@ -544,46 +541,28 @@ pub fn install(w: Ws) {
 
 // ----- the sheets ---------------------------------------------------------------------------
 
-fn tick_row(label: String, on: bool, id: String, press: impl Fn() + 'static) -> View {
-    let press = press_of(press);
-    let cb = checkbox_in_row(on, size::ICON, theme().primary, Lucide::Check, label.clone(), &press);
-    view()
-        .h(px(size::ROW_H))
-        .flex_none()
-        .flex_row()
-        .items_center()
-        .gap_2()
-        .cursor_pointer()
-        .test_id(&id)
-        .on_press(run_of(&press))
-        .child(cb)
-        .child(ui(label).text_xs().text_color(theme().foreground))
+fn buttons(cancel: impl Fn() + 'static, cancel_id: &str, go_label: &str, go_id: &str, can_go: bool, go: impl Fn() + 'static) -> View {
+    dialog_foot(vec![
+        btn("Cancel", cancel_id).size(BtnSize::Row).on_press(cancel),
+        btn(go_label.to_string(), go_id).primary(true).size(BtnSize::Row).enabled(move || can_go).on_press(go),
+    ])
+    .pt_1()
 }
 
-fn sheet_title(t: &str) -> Text {
-    ui(t.to_string()).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground)
-}
-
-fn buttons(cancel: impl Fn() + 'static, cancel_id: &str, go_label: &str, go_id: &str, go: impl Fn() + 'static) -> View {
-    view()
-        .flex_row()
-        .gap_2()
-        .pt_1()
-        .child(spacer())
-        .child(crate::devices::tab::button("Cancel", cancel_id, false, cancel))
-        .child(crate::devices::tab::button(go_label.to_string(), go_id, true, go))
+/// A part of a sheet with its tick box.
+fn part_row(part: Part, on: bool, id: String, press: impl Fn() + 'static) -> View {
+    let label = part.label().to_string();
+    tick_row(on, label.clone(), &id, press, ui(label).text_xs().text_color(theme().foreground)).h(px(size::ROW_H)).flex_none()
 }
 
 /// The Copy sheet: a tick per part, the text that will be copied, its size.
 pub fn copy_overlay(w: Ws) -> impl IntoElement {
     let s = w.share;
     when(move || s.copy.with(|c| c.is_some()), move || {
-        let card = dialog_surface(SHEET_W)
-            .p(px(SHEET_PAD))
-            .gap_2p5()
+        let card = dialog_card(SHEET_W)
             .test_id("vs-copy-sheet")
             .on_press(|| {})
-            .child(sheet_title("Copy View Settings"))
+            .child(dialog_title("Copy View Settings"))
             .child(dynamic(move || copy_body(w)))
             .child(dynamic(move || {
                 let n = s.copy.with(|c| c.as_ref().map_or(0, |c| copy_text(c).chars().count()));
@@ -591,8 +570,8 @@ pub fn copy_overlay(w: Ws) -> impl IntoElement {
                 let warn = n > vs::CHAT_WARN;
                 view()
                     .gap_2()
-                    .child(ui(format!("{n} characters{}", if warn { " — long for chat; untick a part" } else { "" })).text_xs().text_color(if warn { theme().warn() } else { theme().faint() }).test_id("vs-copy-size"))
-                    .child(buttons(move || s.copy.set(None), "vs-copy-cancel", "Copy", "vs-copy-go", move || if !none { confirm_copy(w) }))
+                    .child(note(format!("{n} characters{}", if warn { " — long for chat; untick a part" } else { "" }), if warn { NoteTone::Warn } else { NoteTone::Hint }).test_id("vs-copy-size"))
+                    .child(buttons(move || s.copy.set(None), "vs-copy-cancel", "Copy", "vs-copy-go", !none, move || confirm_copy(w)))
             }));
         dialog(SHEET_TOP, Scrim::new().backdrop_id("vs-copy-backdrop"), move || s.copy.set(None), card)
     })
@@ -604,7 +583,7 @@ fn copy_body(w: Ws) -> View {
     let mut body = view().gap_1();
     for part in sheet.settings.present() {
         let on = sheet.ticked.contains(&part);
-        body = body.child(tick_row(part.label().to_string(), on, format!("vs-copy-tick-{}", part.name()), move || {
+        let toggle = move || {
             s.copy.update(|c| {
                 if let Some(c) = c {
                     match c.ticked.iter().position(|p| *p == part) {
@@ -615,7 +594,8 @@ fn copy_body(w: Ws) -> View {
                     }
                 }
             })
-        }));
+        };
+        body = body.child(part_row(part, on, format!("vs-copy-tick-{}", part.name()), toggle));
     }
     let text = copy_text(&sheet);
     let mut lines = view().p_2().rounded_md().bg(theme().muted).test_id("vs-copy-preview");
@@ -631,14 +611,12 @@ pub fn paste_overlay(w: Ws) -> impl IntoElement {
     when(move || s.paste.with(|p| p.is_some()), move || {
         let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
         on_key_with("enter", always, move |_| confirm_paste(w));
-        let card = dialog_surface(SHEET_W)
-            .p(px(SHEET_PAD))
-            .gap_2p5()
+        let card = dialog_card(SHEET_W)
             .test_id("vs-paste-sheet")
             .on_press(|| {})
-            .child(sheet_title("Paste View Settings"))
+            .child(dialog_title("Paste View Settings"))
             .child(dynamic(move || paste_body(w)))
-            .child(buttons(move || s.paste.set(None), "vs-paste-cancel", "Apply", "vs-paste-go", move || confirm_paste(w)));
+            .child(buttons(move || s.paste.set(None), "vs-paste-cancel", "Apply", "vs-paste-go", true, move || confirm_paste(w)));
         dialog(SHEET_TOP, Scrim::new().backdrop_id("vs-paste-backdrop"), move || s.paste.set(None), card)
     })
 }
@@ -648,15 +626,14 @@ fn paste_body(w: Ws) -> View {
     let Some(sheet) = s.paste.get() else { return view() };
     let snap = match snapshot(w) {
         Ok(snap) => snap,
-        Err(e) => return view().child(ui(e).text_color(theme().destructive)),
+        Err(e) => return view().child(note(e, NoteTone::Error)),
     };
     // Every part is planned (ticked or not) so each row shows what it would do.
     let choices: Vec<Choice> = sheet.ticks.iter().map(|t| Choice { part: t.part, mode: t.mode }).collect();
     let plan = plan_for(&snap, &sheet.pasted, &choices);
-    let dim = |t: String, id: String| ui(t).text_xs().text_color(theme().faint()).test_id(&id);
     let mut list = view().gap_2();
     if let Some(n) = &plan.format_note {
-        list = list.child(ui(n.clone()).text_xs().text_color(theme().warn()).test_id("vs-paste-format"));
+        list = list.child(note(n.clone(), NoteTone::Warn).test_id("vs-paste-format"));
     }
     for t in &sheet.ticks {
         let part = t.part;
@@ -666,7 +643,7 @@ fn paste_body(w: Ws) -> View {
             .flex_row()
             .items_center()
             .gap_2()
-            .child(tick_row(part.label().to_string(), t.on, format!("vs-paste-tick-{}", part.name()), move || {
+            .child(part_row(part, t.on, format!("vs-paste-tick-{}", part.name()), move || {
                 s.paste.update(|p| {
                     if let Some(x) = p.as_mut().and_then(|p| p.ticks.iter_mut().find(|t| t.part == part)) {
                         x.on = !x.on;
@@ -682,22 +659,22 @@ fn paste_body(w: Ws) -> View {
                     row = row.child(mono(l.clone()).text_xs().text_color(theme().fg_2()).test_id(&format!("vs-paste-change-{}-{i}", part.name())));
                 }
                 for (i, l) in pp.notes.iter().enumerate() {
-                    row = row.child(dim(l.clone(), format!("vs-paste-note-{}-{i}", part.name())));
+                    row = row.child(note(l.clone(), NoteTone::Hint).test_id(&format!("vs-paste-note-{}-{i}", part.name())));
                 }
                 for (i, l) in pp.skipped.iter().enumerate() {
-                    row = row.child(ui(format!("Skipped: {l}")).text_xs().text_color(theme().warn()).test_id(&format!("vs-paste-skip-{}-{i}", part.name())));
+                    row = row.child(note(format!("Skipped: {l}"), NoteTone::Warn).test_id(&format!("vs-paste-skip-{}-{i}", part.name())));
                 }
                 if pp.changes.is_empty() && pp.skipped.is_empty() {
-                    row = row.child(dim("Changes nothing here".to_string(), format!("vs-paste-same-{}", part.name())));
+                    row = row.child(note("Changes nothing here", NoteTone::Hint).test_id(&format!("vs-paste-same-{}", part.name())));
                 }
             }
-            None => row = row.child(dim("Nothing to apply".to_string(), format!("vs-paste-same-{}", part.name()))),
+            None => row = row.child(note("Nothing to apply", NoteTone::Hint).test_id(&format!("vs-paste-same-{}", part.name()))),
         }
         list = list.child(row);
     }
     if !plan.not_understood.is_empty() {
         let items: Vec<String> = plan.not_understood.iter().map(|k| format!("`{}`", vs::escape_display(k))).collect();
-        list = list.child(dim(format!("Not understood: {}", items.join(", ")), "vs-paste-unknown".to_string()));
+        list = list.child(note(format!("Not understood: {}", items.join(", ")), NoteTone::Hint).test_id("vs-paste-unknown"));
     }
     view().child(scroll().max_h(px(LIST_MAX_H)).child(list))
 }

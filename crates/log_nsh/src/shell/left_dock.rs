@@ -62,8 +62,6 @@ const NAME_MAX_W: f32 = 150.0;
 /// How far a file's row is in: past the space row's lead and chevron, and a
 /// step more, so its icon sits under the space's name.
 const FILE_INDENT: f32 = sp::SM + size::ICON_LG + sp::SM;
-/// The line height of the note shown while there is no Log Space (it wraps). One of a kind.
-const NOTE_LINE_H: f32 = 18.0;
 
 /// Whether dragging `from_id` onto `target_id` places it below `target_id`
 /// (`true` when `from_id` comes from above `target_id` in sidebar order).
@@ -266,7 +264,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
     let v = view().py_1().test_id("sidebar");
     let (rows, shown) = match tree {
         Tree::Empty(msg) => {
-            return v.child(text(msg).font_family(sans()).text_xs().line_height(px(NOTE_LINE_H)).text_color(theme().faint()).px_3p5().pt_2p5().test_id("spaces-empty"));
+            return v.child(note(msg, NoteTone::Hint).px_3p5().pt_2p5().test_id("spaces-empty"));
         }
         Tree::Rows(rows, shown) => (rows, shown),
     };
@@ -563,7 +561,7 @@ pub fn left_dock(w: Ws) -> View {
                             open_picker();
                         }
                     })
-                    .child(ui("+").text_sm().text_color(theme().primary))
+                    .child(icon(Lucide::Plus, size::ICON_SM).text_color(theme().primary))
                     .child(ui(move || SharedString::from(if devices() { "Add Device" } else { "Open Files…" })).text_color(theme().primary).font_weight(FontWeight::MEDIUM))
                     .child(spacer())
                     .child(mono(move || SharedString::from(if devices() { String::new() } else { crate::kit::key_label("mod+o") })).text_xs().text_color(theme().faint())),
