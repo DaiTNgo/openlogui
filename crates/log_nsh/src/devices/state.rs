@@ -290,6 +290,8 @@ pub(super) struct Side {
     /// The Shell's output so far, written again into a new Terminal (the tab was closed and opened).
     pub(super) transcript: Vec<u8>,
     pub(super) term: Option<ComponentRef<Terminal>>,
+    /// The Terminal's columns and rows as last said (it may say so before there is a Shell).
+    pub(super) term_size: Option<(u32, u32)>,
     /// The tab was closed (or Cancel pressed): a Shell that ends is not a lost connection.
     pub(super) leaving: bool,
     /// Which connect is current: events of an older one are not shown.
