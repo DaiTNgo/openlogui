@@ -23,11 +23,6 @@ const PAGE_PT: f32 = 26.0;
 const PAGE_PB: f32 = 48.0;
 /// The left list of pages.
 const NAV_W: f32 = 216.0;
-/// The blue dot of a changed value (a page in the list, a row), and its gap
-/// to the row's name. The lines under the name start where the name does.
-pub(crate) const CHANGED_DOT: f32 = size::DOT_SM;
-pub(crate) const DOT_GAP: f32 = sp::SM;
-pub(crate) const UNDER_NAME: f32 = CHANGED_DOT + DOT_GAP;
 /// A row's room above and below; the room above a group's caption.
 pub(crate) const ROW_PY: f32 = 13.0;
 const GROUP_PT: f32 = 18.0;
@@ -100,7 +95,7 @@ pub fn settings_page(w: Ws, server_note: fn(Ws) -> View) -> View {
         }))
 }
 
-/// The left list: Search settings, then one button per page under its section (a blue dot when a preference page has changed values).
+/// The left list: Search settings, then one button per page under its section.
 fn nav(w: Ws) -> View {
     let s = w.set;
     let mut list = view()
@@ -147,12 +142,10 @@ fn nav(w: Ws) -> View {
                     // One weight chosen or not (ticket 25): the color and the ground say which.
                     ui(p.label()).text_color(if on { theme().primary_text() } else { theme().fg_2() })
                 }))
-                .child(spacer())
-                .child(dot(theme().primary, CHANGED_DOT).opacity(move || if s.prefs.with(|v| v.page_changed(p)) { 1.0_f32 } else { 0.0 })),
         );
     }
     list.child(spacer()).child(
-        note("Changes apply at once and are kept across restarts. A blue dot marks a preference you changed; ↺, where a row has it, puts the default back.", NoteTone::Hint)
+        note("Changes apply at once and are kept across restarts.", NoteTone::Hint)
             .mx_2p5()
             .my_2(),
     )
