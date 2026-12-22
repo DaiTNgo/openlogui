@@ -13,6 +13,9 @@ use crate::size;
 /// The height of an [`overlay_head`], for a list that works out where to scroll.
 pub(crate) const OVERLAY_HEAD_H: f32 = size::LINE_LG;
 
+/// The widest the note beside the field gets, so the field keeps its room.
+const NOTE_MAX_W: f32 = 220.0; // token-ok: the search overlay's own width
+
 /// The overlay's card, `width` pt wide: put it in a `dialog`.
 pub(crate) fn overlay_card(width: f32) -> View {
     view()
@@ -27,7 +30,8 @@ pub(crate) fn overlay_card(width: f32) -> View {
         .on_press(|| {})
 }
 
-/// The bar of the field to type in: `glyph`, the `field` (a `bare_field`), and a `note` at the end.
+/// The bar of the field to type in: `glyph`, the `field` (a `bare_field`), and a `note` at the end,
+/// cut short when it is long.
 pub(crate) fn overlay_field(glyph: Option<Icon>, field: Input, note: Option<Text>) -> View {
     let mut bar = view()
         .h(px(FIELD_BAR_H))
@@ -45,7 +49,7 @@ pub(crate) fn overlay_field(glyph: Option<Icon>, field: Input, note: Option<Text
     // Larger text than a form's.
     bar = bar.child(field.text_sm());
     match note {
-        Some(note) => bar.child(note.text_xs().text_color(move || theme().faint())),
+        Some(note) => bar.child(note.max_w(px(NOTE_MAX_W)).truncate().text_xs().text_color(move || theme().faint())),
         None => bar,
     }
 }

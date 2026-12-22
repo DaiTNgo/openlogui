@@ -499,6 +499,7 @@ fn marks() -> Group {
             item(&["drop_line"], "Where a dragged row would land: over or under it.", "", || wide().gap_2().child(view().relative().child(ui("Above")).child(drop_line(false))).child(view().relative().child(ui("Below")).child(drop_line(true)))),
             item(&["drag_card"], "What follows the pointer while dragging.", "", || line().child(drag_card(icon(Lucide::Pin, size::ICON)).child(ui("app.log")))),
             item(&["vsep", "spacer"], "A line between buttons; what pushes the rest to the end.", "", || wide().flex_row().items_center().child(ui("Left")).child(vsep()).child(ui("Next")).child(spacer()).child(ui("End"))),
+            item(&["hsep"], "A thin line under a group of rows.", "", || wide().child(ui("Above")).child(hsep()).child(ui("Below"))),
             item(&["swatch_row"], "Colors to pick.", "", || {
                 let at = signal(Some(0x3B82F6_u32)); // token-ok: a sample color
                 view().child(swatch_row(&[0x3B82F6, 0xF59E0B, 0x10B981], &["Blue", "Amber", "Green"], size::ICON_LG, move || at.get(), "swatch", move |c| at.set(Some(c)))) // token-ok: sample colors
