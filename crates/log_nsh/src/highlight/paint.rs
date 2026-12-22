@@ -45,6 +45,9 @@ pub fn row_ground_on(bg: u32, color: u32, dark: bool) -> u32 {
 pub struct Paints {
     pub(crate) space: u64,
     pub(crate) seq: u64,
+    /// `seq` of the paint of all rows this one grew from (its own when it painted all rows): equal
+    /// `base` of one Log Space says the bytes of the rows both cover are the same (`ruler_lanes`).
+    pub(crate) base: u64,
     pub(crate) rows: Arc<Vec<u8>>,
     pub(crate) colors: Vec<u32>,
     /// The id of the rule at each place of `colors` (the rules on, in list order).

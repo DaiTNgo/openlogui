@@ -180,6 +180,63 @@ impl PassLevels {
     }
 }
 
+/// The rows among those a Filter lets through that satisfy `hit` (a pinned
+/// Highlight Rule painted them), kept as the (sorted) rows themselves, as
+/// `PassLevels` keeps levels: a count over any stretch is two binary searches
+/// and a Live batch that adds passing rows adds only those. Equals
+/// `count_rows` over the same rows filtered by `hit`, in any number of stretches.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PassHits {
+    /// Passing rows read so far (a prefix of the Filter's rows), and the last of them.
+    done: usize,
+    last: Option<usize>,
+    hits: Vec<usize>,
+}
+
+impl PassHits {
+    /// Counted from nothing.
+    pub fn from_rows(rows: &crate::row_set::RowSet, total: usize, hit: impl Fn(usize) -> Option<bool>) -> Self {
+        let mut out = Self::default();
+        out.extend(rows, total, hit);
+        out
+    }
+
+    /// Reads the rows of `rows` after those already counted, when `rows` is
+    /// the same set grown at the end (as `PassLevels::extend`); false, and
+    /// nothing changed, when it is not. `hit(r)` is None while row `r` has no
+    /// answer yet (its paint is not worked out): that row and those after wait
+    /// for a later call. Rows from `total` on wait as well.
+    pub fn extend(&mut self, rows: &crate::row_set::RowSet, total: usize, hit: impl Fn(usize) -> Option<bool>) -> bool {
+        if rows.len() < self.done || (self.done > 0 && rows.get(self.done - 1) != self.last) {
+            return false;
+        }
+        for i in self.done..rows.len() {
+            let Some(r) = rows.get(i) else { break };
+            if r >= total {
+                break;
+            }
+            match hit(r) {
+                Some(true) => self.hits.push(r),
+                Some(false) => {}
+                None => break,
+            }
+            self.done = i + 1;
+            self.last = Some(r);
+        }
+        true
+    }
+
+    /// How many passing rows are counted.
+    pub fn done(&self) -> usize {
+        self.done
+    }
+
+    /// The hits in each of `stretches` stretches of `total` rows.
+    pub fn stretches(&self, total: usize, stretches: usize) -> Vec<u32> {
+        count_by_prefix(0..total, stretches, |r| self.hits.partition_point(|x| *x < r))
+    }
+}
+
 pub fn count_rows(rows: impl Iterator<Item = usize>, total: usize, stretches: usize) -> Vec<u32> {
     let mut out = vec![0u32; stretches];
     if stretches == 0 {
@@ -345,6 +402,49 @@ mod tests {
                 assert_eq!(full.stretches(total, n), want);
             }
         }
+    }
+
+    #[test]
+    fn pass_hits_grown_batch_by_batch_equal_a_full_count() {
+        use crate::row_set::RowSet;
+        let hit = |r: usize| Some(r % 5 == 0 || r % 11 == 0);
+        let passing: Vec<usize> = (0..5000).filter(|r| r % 3 != 1).collect();
+        let mut grown = PassHits::default();
+        for (cut, total) in [(0usize, 0usize), (100, 150), (101, 160), (2500, 4000), (passing.len(), 5000)] {
+            let rows = RowSet::from(passing[..cut].to_vec());
+            assert!(grown.extend(&rows, total, hit), "a set grown at its end extends");
+            let full = PassHits::from_rows(&rows, total, hit);
+            for n in [1usize, 8, 37, 180, 1024] {
+                let want = count_rows((0..rows.len()).filter_map(|i| rows.get(i)).filter(|r| hit(*r) == Some(true)), total, n);
+                assert_eq!(grown.stretches(total, n), want, "{cut} rows, {n} stretches");
+                assert_eq!(full.stretches(total, n), want);
+            }
+        }
+        assert!(grown.stretches(5000, 8).iter().sum::<u32>() > 0, "not vacuous");
+    }
+
+    #[test]
+    fn pass_hits_refuse_a_set_that_is_not_the_one_counted_grown() {
+        use crate::row_set::RowSet;
+        let hit = |r: usize| Some(r % 2 == 0);
+        let mut p = PassHits::from_rows(&RowSet::from(vec![0, 2, 4, 6]), 10, hit);
+        assert!(!p.extend(&RowSet::from(vec![0, 2]), 10, hit), "fewer rows");
+        assert!(!p.extend(&RowSet::from(vec![1, 2, 3, 5, 6]), 10, hit), "the last counted row moved");
+        assert_eq!(p.done(), 4);
+    }
+
+    #[test]
+    fn pass_hits_wait_for_rows_without_a_paint_yet_and_past_the_total() {
+        use crate::row_set::RowSet;
+        let rows = RowSet::from(vec![1, 5, 9]);
+        // Paints cover rows 0..6 only.
+        let mut p = PassHits::from_rows(&rows, 10, |r| (r < 6).then_some(true));
+        assert_eq!(p.done(), 2);
+        assert!(p.extend(&rows, 10, |_| Some(true)));
+        assert_eq!(p.done(), 3);
+        assert_eq!(p.stretches(10, 1), vec![3]);
+        let q = PassHits::from_rows(&rows, 6, |_| Some(true));
+        assert_eq!(q.done(), 2, "row 9 is past the total");
     }
 
     #[test]

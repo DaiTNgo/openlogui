@@ -115,7 +115,7 @@ mod tests {
                 Some(k) => paint_grown(&rules(), &rows, None, k, &AtomicBool::new(false)).unwrap(),
                 None => Arc::new(all(&rows)),
             };
-            now = Some(Paints { space: 1, seq: end as u64, rows: bytes, colors: colors.clone(), ids: ids.clone() });
+            now = Some(Paints { space: 1, seq: end as u64, base: 0, rows: bytes, colors: colors.clone(), ids: ids.clone() });
         }
         now.unwrap().rows.as_ref().clone()
     }
@@ -148,7 +148,7 @@ mod tests {
 
     #[test]
     fn paints_of_last_time_stand_only_for_the_same_rows_and_rules() {
-        let prev = Paints { space: 1, seq: 1, rows: Arc::new(vec![0, 1, 0]), colors: vec![7, 8], ids: vec![1, 2] };
+        let prev = Paints { space: 1, seq: 1, base: 1, rows: Arc::new(vec![0, 1, 0]), colors: vec![7, 8], ids: vec![1, 2] };
         assert_eq!(kept(Some(&prev), 1, 3, &[7, 8], &[1, 2]), Some(vec![0, 1, 0]));
         assert_eq!(kept(None, 1, 3, &[7, 8], &[1, 2]), None);
         assert_eq!(kept(Some(&prev), 2, 3, &[7, 8], &[1, 2]), None, "another Log Space");
