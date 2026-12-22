@@ -146,7 +146,7 @@ pub fn find(p: &Places) -> Option<Program> {
 
 /// The sentence when the program is needed and none was found.
 pub const NOT_FOUND: &str =
-    "adb was not found. Install Android SDK Platform-Tools, or set Settings › Live & remote › ADB program.";
+    "adb was not found. Install Android SDK Platform-Tools, or set Settings › Devices › ADB program.";
 
 fn command(path: &Path, args: &[&str]) -> Command {
     let mut c = Command::new(path);

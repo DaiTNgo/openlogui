@@ -358,7 +358,7 @@ fn open_local(w: Ws, file: PathBuf) {
     w.root.run(|| {
         spawn(async move {
             if let Err(e) = open_with(editor.trim(), &file).await {
-                w.say(format!("Could not open {}: {e}. Set an Editor in Settings › Live & remote › Devices.", base(&file.display().to_string())));
+                w.say(format!("Could not open {}: {e}. Set an Editor in Settings › Devices.", base(&file.display().to_string())));
             }
         })
     });

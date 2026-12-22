@@ -48,7 +48,7 @@ pub fn glob_scan() -> u64 {
     tuned("LOG_NSH_GLOB_SCAN", GLOB_SCAN)
 }
 
-/// The settings a Live file reads by (Settings › Live & remote).
+/// The settings a Live file reads by (Settings › Files and memory).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
     /// Live Window: the newest lines each Remote File keeps.

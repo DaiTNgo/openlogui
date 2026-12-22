@@ -74,7 +74,7 @@ fn the_gear_opens_settings_and_search_finds_across_pages() {
     settle(&mut app, 300);
     let all = texts(&app);
     println!("SETTINGS {all:?}");
-    for t in ["Log view", "Live & remote", "Memory", "Agents", "Keymap", "Log Formats", "Terminal commands", "Syntax Color", "Density"] {
+    for t in ["Log view", "Files and memory", "Devices", "Agents", "Keymap", "Log Formats", "Terminal commands", "Syntax Color", "Density"] {
         assert!(all.iter().any(|x| x == t), "{t}: {all:?}");
     }
     // Settings has only the dock icons in the status bar.
@@ -90,7 +90,7 @@ fn the_gear_opens_settings_and_search_finds_across_pages() {
     let all = texts(&app);
     println!("WINDOW {all:?}");
     assert!(all.iter().any(|x| x == "Live Window"), "{all:?}");
-    assert!(all.iter().any(|x| x == "Live & remote"), "{all:?}");
+    assert!(all.iter().any(|x| x == "Files and memory"), "{all:?}");
     assert!(!all.iter().any(|x| x == "Syntax Color"), "only matches: {all:?}");
     assert!(app.screen().input_text("id:set-liveWindow-input").unwrap() == Some("100,000"), "editable right there");
     retype(&mut app, "id:settings-search", "nothing like this");
@@ -128,7 +128,7 @@ fn a_switch_and_a_number_are_kept_for_the_next_start() {
         app.press("id:set-syntaxColor").unwrap();
         settle(&mut app, 200);
         assert_eq!(checked(&app, "id:set-syntaxColor"), Some(Checked::False));
-        app.press("id:set-page-live").unwrap();
+        app.press("id:set-page-files").unwrap();
         settle(&mut app, 300);
         // Not a number: kept out, said in place, the field shows the old value.
         retype(&mut app, "id:set-fullRead-input", "abc");
@@ -148,7 +148,7 @@ fn a_switch_and_a_number_are_kept_for_the_next_start() {
     app.press("id:settings").unwrap();
     settle(&mut app, 300);
     assert_eq!(checked(&app, "id:set-syntaxColor"), Some(Checked::False), "kept across a new app");
-    app.press("id:set-page-live").unwrap();
+    app.press("id:set-page-files").unwrap();
     settle(&mut app, 300);
     assert_eq!(app.screen().input_text("id:set-liveWindow-input").unwrap(), Some("200,000"));
     // ↺ puts the default back, and it is no longer kept.
@@ -296,10 +296,10 @@ fn an_old_archive_cache_setting_in_the_file_is_ignored_and_not_listed() {
 
     app.press("id:settings").unwrap();
     settle(&mut app, 300);
-    app.press("id:set-page-mem").unwrap();
+    app.press("id:set-page-files").unwrap();
     settle(&mut app, 500);
     let all = texts(&app);
-    assert!(all.iter().any(|x| x == "Warm Tab Budget") && all.iter().any(|x| x == "Index Cache Limit"), "Memory still shows: {all:?}");
+    assert!(all.iter().any(|x| x == "Warm Tab Budget") && all.iter().any(|x| x == "Index Cache Limit"), "the memory rows still show: {all:?}");
     assert_eq!(app.screen().input_text("id:set-indexCacheLimit-input").unwrap(), Some("2,048"), "the other key is read");
     assert!(!all.iter().any(|x| x == "Archive Cache Limit" || x.contains("archive cache")), "no Archive Cache Limit, no size line: {all:?}");
     let _ = std::fs::remove_file(&file);
@@ -319,7 +319,7 @@ fn the_index_cache_has_a_limit_and_at_zero_it_is_deleted() {
 
     app.press("id:settings").unwrap();
     settle(&mut app, 300);
-    app.press("id:set-page-mem").unwrap();
+    app.press("id:set-page-files").unwrap();
     settle(&mut app, 500);
     assert!(app.press("id:set-indexCache").is_err(), "no switch");
     assert_eq!(app.screen().input_text("id:set-indexCacheLimit-input").unwrap(), Some("1,024"), "the default, in MB");
@@ -416,7 +416,7 @@ fn settings_and_the_log_format_editor_keep_their_layout_as_state_changes() {
     settle(&mut app, 300);
 
     // A number that is not one is said in place of the help: its row and the next do not move.
-    app.press("id:set-page-live").unwrap();
+    app.press("id:set-page-files").unwrap();
     settle(&mut app, 300);
     let (field, next) = (bounds(&app, "set-liveWindow-input"), top(&app, "row-fullRead"));
     retype(&mut app, "id:set-liveWindow-input", "abc");

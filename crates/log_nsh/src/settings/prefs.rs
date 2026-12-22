@@ -11,8 +11,8 @@ use std::path::PathBuf;
 pub enum SetPage {
     Appearance,
     LogView,
-    Live,
-    Memory,
+    Files,
+    Devices,
     Agents,
     Keymap,
     Formats,
@@ -21,14 +21,14 @@ pub enum SetPage {
 }
 
 impl SetPage {
-    pub const ALL: [SetPage; 9] = [SetPage::Appearance, SetPage::LogView, SetPage::Live, SetPage::Memory, SetPage::Agents, SetPage::Keymap, SetPage::Formats, SetPage::Plugins, SetPage::Terminal];
+    pub const ALL: [SetPage; 9] = [SetPage::Appearance, SetPage::LogView, SetPage::Files, SetPage::Devices, SetPage::Agents, SetPage::Keymap, SetPage::Formats, SetPage::Plugins, SetPage::Terminal];
 
     pub fn label(self) -> &'static str {
         match self {
             SetPage::Appearance => "Appearance",
             SetPage::LogView => "Log view",
-            SetPage::Live => "Live & remote",
-            SetPage::Memory => "Memory",
+            SetPage::Files => "Files and memory",
+            SetPage::Devices => "Devices",
             SetPage::Agents => "Agents",
             SetPage::Keymap => "Keymap",
             SetPage::Formats => "Log Formats",
@@ -41,8 +41,8 @@ impl SetPage {
         let text = match self {
             SetPage::Appearance => "The colors and the font of the whole app. Themes in Zed's format; add your own to the themes folder.",
             SetPage::LogView => "How lines look in the view, the Focus Pane and the Inspector.",
-            SetPage::Live => "How much of each remote file the app keeps and reads. One value for the whole app.",
-            SetPage::Memory => "What the app keeps in memory for tabs you are not looking at, and on disk for large files.",
+            SetPage::Files => "How much of your files the app keeps and reads, in memory and on disk.",
+            SetPage::Devices => "How the app reaches and uses a Device, and the adb server.",
             SetPage::Agents => "Let an AI agent (Claude Code or another MCP client) see and read what this app has open, on this computer only. Off unless you turn it on.",
             SetPage::Keymap => return format!("Which shortcut runs which command. Same commands as the Command Palette ({}).", crate::palette::key_label("mod+k")),
             SetPage::Formats => "Templates that turn a line into columns, and the Highlight Templates kept under each format. Shared by every Project.",
@@ -56,14 +56,20 @@ impl SetPage {
         match self {
             SetPage::Appearance => "look",
             SetPage::LogView => "log",
-            SetPage::Live => "live",
-            SetPage::Memory => "mem",
+            SetPage::Files => "files",
+            SetPage::Devices => "devices",
             SetPage::Agents => "agents",
             SetPage::Keymap => "keys",
             SetPage::Formats => "formats",
             SetPage::Plugins => "plugins",
             SetPage::Terminal => "cmds",
         }
+    }
+
+    /// The page of an id; the ids of Live & remote and Memory open Files and memory.
+    pub fn from_id(id: &str) -> Option<SetPage> {
+        let id = if id == "live" || id == "mem" { "files" } else { id };
+        SetPage::ALL.into_iter().find(|p| p.id() == id)
     }
 }
 
@@ -122,15 +128,15 @@ pub const DEFS: [Def; 22] = [
     def(SetPage::LogView, "valueColors", "Value Colors", "", "Give each value of a column its own steady color, such as each module.", Kind::Switch(true), true),
     def(SetPage::LogView, "density", "Density", "view and Focus Pane", "Row height of the view and the Focus Pane.", Kind::Choice { def: "comfortable", opts: DENSITY_OPTS }, true),
     def(SetPage::LogView, "timeGap", "Time Gap", "", "Mark a line that comes this long after the line before it. 0 turns it off.", Kind::Number { def: 5, unit: "s" }, true),
-    Def { group: "Live files", ..def(SetPage::Live, "liveWindow", "Live Window", "per Remote File", "The newest lines each Remote File keeps. Older lines leave the view; Open in full still reads them.", Kind::Number { def: 100_000, unit: "lines" }, true) },
-    def(SetPage::Live, "fullRead", "Full Read Limit", "", "The most lines one Open in full reads, every file and generation together. Above it, the app asks first.", Kind::Number { def: 2_000_000, unit: "lines" }, true),
-    Def { group: "Live Globs", ..def(SetPage::Live, "globFiles", "Files per Live Glob", "", "The most files one Live Glob reads at once. Past it, the newest-changed files win and the status bar says how many wait.", Kind::Number { def: 50, unit: "files" }, true) },
-    Def { group: "Devices", ..def(SetPage::Live, DOWNLOAD_DIR, "Download folder", "Device Files", "Where Download saves the files and folders of a Device. Download to… still asks each time.", Kind::Folder { default: "~/Downloads" }, true) },
-    def(SetPage::Live, EDITOR, "Editor", "Device Files", "What Edit… opens a file of a Device with: a command such as code, subl or notepad++, given the file's path as its last argument. Empty: the default app of this computer for that kind of file. Each save is uploaded to the Device as you save.", Kind::Command { default: "the default app of this computer" }, true),
-    Def { group: "ADB", ..def(SetPage::Live, ADB_PROGRAM, "ADB program", "ADB Devices", "The adb program that starts the adb server when none runs. Empty: the one of the Android SDK (ANDROID_HOME, the usual SDK folder) or on the PATH. A server already running is used as it is.", Kind::Path { default: "found on its own" }, true) },
-    def(SetPage::Live, ADB_PORT, "adb server port", "ADB Devices on This Computer", "The port of the adb server of this computer, when it is not adb's own 5037. ADB_SERVER_SOCKET decides first, then this setting, then ANDROID_ADB_SERVER_PORT. A server the app starts is started on it.", Kind::Number { def: 5037, unit: "" }, true),
-    def(SetPage::Memory, "warmBudget", "Warm Tab Budget", "all tabs", "Memory tabs you left may keep so they come back at once. 0 turns it off: a tab stops holding lines as soon as you leave it.", Kind::Number { def: 512, unit: "MB" }, false),
-    Def { group: "Disk", ..def(SetPage::Memory, "indexCacheLimit", "Index Cache Limit", "", "The most disk space for what reading a large file built, kept so it opens again at once. Past it, the indexes opened longest ago go, never those of the open tabs. 0 turns the cache off and deletes every kept index.", Kind::Number { def: 1024, unit: "MB" }, true) },
+    Def { group: "Remote files", ..def(SetPage::Files, "liveWindow", "Live Window", "per Remote File", "The newest lines each Remote File keeps. Older lines leave the view; Open in full still reads them.", Kind::Number { def: 100_000, unit: "lines" }, true) },
+    def(SetPage::Files, "fullRead", "Full Read Limit", "", "The most lines one Open in full reads, every file and generation together. Above it, the app asks first.", Kind::Number { def: 2_000_000, unit: "lines" }, true),
+    Def { group: "Live Globs", ..def(SetPage::Files, "globFiles", "Files per Live Glob", "", "The most files one Live Glob reads at once. Past it, the newest-changed files win and the status bar says how many wait.", Kind::Number { def: 50, unit: "files" }, true) },
+    Def { group: "Memory and disk", ..def(SetPage::Files, "warmBudget", "Warm Tab Budget", "all tabs", "Memory tabs you left may keep so they come back at once. 0 turns it off: a tab stops holding lines as soon as you leave it.", Kind::Number { def: 512, unit: "MB" }, false) },
+    def(SetPage::Files, "indexCacheLimit", "Index Cache Limit", "", "The most disk space for what reading a large file built, kept so it opens again at once. Past it, the indexes opened longest ago go, never those of the open tabs. 0 turns the cache off and deletes every kept index.", Kind::Number { def: 1024, unit: "MB" }, true),
+    Def { group: "Device Files", ..def(SetPage::Devices, DOWNLOAD_DIR, "Download folder", "Device Files", "Where Download saves the files and folders of a Device. Download to… still asks each time.", Kind::Folder { default: "~/Downloads" }, true) },
+    def(SetPage::Devices, EDITOR, "Editor", "Device Files", "What Edit… opens a file of a Device with: a command such as code, subl or notepad++, given the file's path as its last argument. Empty: the default app of this computer for that kind of file. Each save is uploaded to the Device as you save.", Kind::Command { default: "the default app of this computer" }, true),
+    Def { group: "ADB", ..def(SetPage::Devices, ADB_PROGRAM, "ADB program", "ADB Devices", "The adb program that starts the adb server when none runs. Empty: the one of the Android SDK (ANDROID_HOME, the usual SDK folder) or on the PATH. A server already running is used as it is.", Kind::Path { default: "found on its own" }, true) },
+    def(SetPage::Devices, ADB_PORT, "adb server port", "ADB Devices on This Computer", "The port of the adb server of this computer, when it is not adb's own 5037. ADB_SERVER_SOCKET decides first, then this setting, then ANDROID_ADB_SERVER_PORT. A server the app starts is started on it.", Kind::Number { def: 5037, unit: "" }, true),
     def(SetPage::Agents, MCP_SERVER, "MCP Server", "this computer only", "Let an agent connect to this app over MCP: see the Log Spaces and tabs, read and search their lines, list the commands and read the app's own log. It listens on 127.0.0.1 only and every request needs this app's token.", Kind::Switch(false), true),
     def(SetPage::Agents, MCP_CONTROL, "Allow control", "MCP Server", "Also let the agent run commands of the Command Palette, as if you picked them. What reaches a Device also needs Allow devices.", Kind::Switch(false), true),
     def(SetPage::Agents, MCP_DEVICES, "Allow devices", "MCP Server", "Also let the agent connect Devices, run Transfer and Terminal Commands on them: only on the Devices whose \"Agents may use this Device\" box is ticked. Needs Allow control; turns off with it.", Kind::Switch(false), true),
@@ -143,18 +149,18 @@ pub const INSPECTOR_PRETTY: &str = "inspectorPretty";
 /// The on/off values kept that are no settings (off unless kept).
 const REMEMBERED: &[&str] = &[INSPECTOR_PRETTY];
 
-/// Where Device Files downloads to (Settings › Live & remote); empty: `~/Downloads`.
+/// Where Device Files downloads to (Settings › Devices); empty: `~/Downloads`.
 pub const DOWNLOAD_DIR: &str = "downloadDir";
 
-/// The command Edit… opens a Device's file with (Settings › Live & remote ›
+/// The command Edit… opens a Device's file with (Settings ›
 /// Devices); empty: the default app of this computer.
 pub const EDITOR: &str = "editor";
 
-/// The adb program that starts an adb server (Settings › Live & remote ›
+/// The adb program that starts an adb server (Settings › Devices ›
 /// ADB); empty: found on its own (`log_core::adb::program`).
 pub const ADB_PROGRAM: &str = "adbProgram";
 
-/// The port of This Computer's adb server (Settings › Live & remote › ADB); 5037 when not set.
+/// The port of This Computer's adb server (Settings › Devices › ADB); 5037 when not set.
 pub const ADB_PORT: &str = "adbPort";
 
 /// The MCP Server is on (Settings › Agents).
@@ -380,6 +386,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_old_page_ids_open_files_and_memory() {
+        for id in ["files", "live", "mem"] {
+            assert_eq!(SetPage::from_id(id), Some(SetPage::Files), "{id}");
+        }
+        assert_eq!(SetPage::from_id("devices"), Some(SetPage::Devices));
+        assert_eq!(SetPage::from_id("nope"), None);
+    }
+
+    #[test]
     fn a_value_back_at_its_default_is_not_kept() {
         let mut p = Prefs::default();
         p.set("syntaxColor", "false".into());
@@ -472,9 +487,9 @@ mod tests {
     }
 
     #[test]
-    fn agents_follows_memory_and_starts_off() {
+    fn agents_follows_devices_and_starts_off() {
         let at = |p| SetPage::ALL.iter().position(|x| *x == p).unwrap();
-        assert_eq!(at(SetPage::Agents), at(SetPage::Memory) + 1);
+        assert_eq!(at(SetPage::Agents), at(SetPage::Devices) + 1);
         let p = Prefs::default();
         assert!(!p.switch(MCP_SERVER) && !p.switch(MCP_CONTROL) && !p.switch(MCP_DEVICES));
         assert_eq!((p.number(MCP_PORT), p.mcp_port()), (47821, 47821));

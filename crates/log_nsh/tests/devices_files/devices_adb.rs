@@ -235,7 +235,7 @@ fn adb_devices_in_the_dock() {
     until(&mut app, "the Add Device dialog", |a| shows(a, "id:add-dialog-add"));
     app.press("id:add-dialog >> id:set-kind-adb").unwrap();
     until(&mut app, "the error and its fix", |a| shows(a, "id:set-adb-found-error") && shows(a, "id:set-adb-found-fix") && shows(a, "id:set-adb-retry"));
-    assert!(has_part(&app, "Settings › Live & remote › ADB program"), "{:?}", texts(&app));
+    assert!(has_part(&app, "Settings › Devices › ADB program"), "{:?}", texts(&app));
     app.press("id:add-dialog >> id:set-adb-retry").unwrap();
     until(&mut app, "the error again", |a| shows(a, "id:set-adb-found-error"));
     fake.adb_found(Ok(vec![FakeRemote::adb_device("R58Nunauth", "Pixel_7", DeviceState::Unauthorized), FakeRemote::adb_device("emulator-5554", "sdk_gphone64_arm64", DeviceState::Device)]));

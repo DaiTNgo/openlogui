@@ -22,7 +22,7 @@ pub fn devices_title(on: &AdbHost) -> String {
 /// How to fix an adb server that cannot be reached or has no adb, for that server.
 pub fn adb_fix_words(on: &AdbHost) -> String {
     match on {
-        AdbHost::Local => "To fix it, install Android SDK Platform-Tools, or set Settings › Live & remote › ADB program. Then Try again.".to_string(),
+        AdbHost::Local => "To fix it, install Android SDK Platform-Tools, or set Settings › Devices › ADB program. Then Try again.".to_string(),
         AdbHost::Ssh { device } => format!("To fix it, install Android SDK Platform-Tools on {device}, or set the Variable adb of {device} to its path. Then Try again."),
         AdbHost::Address { .. } => "To fix it, start the server there with `adb -a nodaemon server start`. Then Try again.".to_string(),
     }

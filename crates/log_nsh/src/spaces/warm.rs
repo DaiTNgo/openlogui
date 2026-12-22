@@ -1,6 +1,6 @@
 //! The Warm Tab Budget (spec `memory-budget`, rule 44): a tab left keeps
 //! its Log Space's Line Indexes (`SpaceEntry::loaded`) as a Warm Tab while
-//! every Warm Tab together fits in the budget (Settings › Memory,
+//! every Warm Tab together fits in the budget (Settings › Files and memory,
 //! `warmBudget`, in MB); past it, the tab left longest ago becomes a Dormant
 //! Tab, its lines let go, until the rest fits. 0 makes a tab Dormant as
 //! soon as it is left. A Dormant Tab is read again when chosen, as when the

@@ -1,7 +1,7 @@
 //! The controls of an adb server: Restart adb server…, Restart with verbose
 //! log…, Open adb log, and the question put before anything is restarted
 //! (adb-server design decision 8). Used by Device Settings (the adb server
-//! part) and Settings › Live & remote › ADB. Nothing runs until the user
+//! part) and Settings › Devices › ADB. Nothing runs until the user
 //! agrees; Cancel runs nothing.
 
 use nsh_base::theme;

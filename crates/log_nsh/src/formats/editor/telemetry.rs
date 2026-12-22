@@ -49,7 +49,7 @@ fn manifest_of(name: &str) -> Option<Manifest> {
 
 /// Opens Settings › Plugins (Log Formats while the app has no such page).
 fn open_plugins_page(w: Ws) {
-    let page = SetPage::ALL.into_iter().find(|p| p.id() == "plugins").unwrap_or(SetPage::Formats);
+    let page = SetPage::from_id("plugins").unwrap_or(SetPage::Formats);
     crate::settings::open(w, page);
 }
 
