@@ -146,6 +146,7 @@ pub fn mismatches(file: &ParsedFile, format: &LogFormat) -> (usize, usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::formats::{BUILT_IN, OTLP_FORMAT_ID, built_in, is_built_in, merge};
     use log_core::log_format::LogFormatStore;
     use log_core::telemetry::ReaderRef;
 

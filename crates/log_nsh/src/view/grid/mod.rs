@@ -16,6 +16,8 @@ mod widths;
 pub(crate) use cache::{Cache, block_lines, block_of, with_row_near};
 #[cfg(test)]
 pub(crate) use cache::with_row;
+#[cfg(test)]
+pub(crate) use cache::KEPT;
 pub(crate) use frame::{FrameIds, bar, content_width, frame, hbar_room, vbar_over};
 pub(crate) use gutter::{Gutter, GutterState, gutter, gutter_number};
 pub(crate) use header::column_header;
@@ -33,6 +35,11 @@ pub fn grid(w: Ws) -> impl IntoElement {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use super::widths::{COL_DETECTED, shown_width};
+    use crate::kit::tokens::Palette;
+    use crate::spaces::SharedSpace;
+    use log_core::view_cols::{ManualWidth, ViewCol};
+    use std::sync::{Arc, Mutex};
 
     pub(crate) use crate::spaces::test_support::space_of; // layout shim: ticket 18
 

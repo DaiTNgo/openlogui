@@ -53,7 +53,8 @@ pub struct Marks {
     pub(in crate::marks) card_drag: Signal<Option<u64>>,
     /// The Bookmark just moved by keyboard, and the ref its grip takes to get focus back.
     pub(in crate::marks) moved: Signal<Option<u64>>,
-    pub(in crate::marks) moved_ref: nsh_core::element::ElementRef,
+    // Made where the grip is built: `new` must not need the app's executor (the tests).
+    pub(in crate::marks) moved_ref: Signal<Option<nsh_core::element::ElementRef>>,
     /// Text Highlights switched off in the Highlights panel (by key): kept, not painted.
     pub(in crate::marks) hl_off: Signal<Vec<String>>,
     /// The Text Highlights switched on, compiled once: again only when they
@@ -241,7 +242,7 @@ impl Marks {
             open_gaps: signal(Vec::new()),
             card_drag: signal(None),
             moved: signal(None),
-            moved_ref: nsh_core::element::element_ref(),
+            moved_ref: signal(None),
             hl_off,
             hl_on: computed(move || OnHighlights::of(hl_list.get())),
             row_marks: computed(move || markers.with(|m| row_mark_index(m))),

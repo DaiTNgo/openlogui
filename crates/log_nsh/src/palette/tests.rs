@@ -1,4 +1,9 @@
 use super::*;
+use super::rank::{hits, words_of};
+use crate::command::Here;
+use crate::files::paths::Platform;
+use crate::kit::shortcut_label;
+use log_core::keymap;
 use serde_json::Value;
 
 #[test]

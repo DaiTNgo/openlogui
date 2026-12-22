@@ -26,6 +26,8 @@ mod row;
 mod state;
 
 pub(crate) use actions::{apply_at_start, commit_number, keymap_file, record, reset, set_shortcut, set_value, show_page_on};
+#[cfg(test)]
+pub(crate) use actions::set_pref;
 pub(crate) use formats_page::formats_page;
 pub(crate) use keymap_page::{glyphs, keymap_page};
 pub(crate) use page::{CHANGED_DOT, CTRL_H, DOT_GAP, KEYS_W, NUMBER_W, ROW_PY, SOURCE_W, SWITCH_H, SWITCH_W, UNDER_NAME, UNIT_W, WHEEL_STEP, settings_page};

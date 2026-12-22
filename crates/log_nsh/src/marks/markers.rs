@@ -489,7 +489,7 @@ mod tests {
     use log_core::filter::ValueState;
     use log_core::marker::TextMarker;
     use std::sync::Arc;
-    use super::super::{Gone, RowMarks, bookmarks_markdown_in, export_names, fence_for, row_mark_index};
+    use super::super::{Gone, RowMarks, bookmarks_markdown_in, export_names, markdown::fence_for, state::row_mark_index};
     use log_core::bookmarks::runs;
     use super::*;
     use crate::spaces::timeline::SpaceFile;

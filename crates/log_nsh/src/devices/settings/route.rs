@@ -367,6 +367,7 @@ pub(super) fn jump_route(v: View, w: Ws, n: &str, d: &Device) -> View {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::devices::settings::{By, adb_entered_by, adb_points_at, tcpip_note_shown};
 
     fn ssh(name: &str, user: &str, host: &str, jump: Option<&str>) -> Device {
         let mut d = Device::new(name, Kind::Ssh);

@@ -45,7 +45,11 @@ pub fn move_bookmark_by(w: Ws, id: u64, step: isize) {
     w.marks.moved.set(Some(id));
     crate::marks::actions::move_bookmark(w, id, ids[to]);
     let r = w.marks.moved_ref;
-    set_timeout(Duration::from_millis(30), move || r.focus());
+    set_timeout(Duration::from_millis(30), move || {
+        if let Some(r) = r.get_untracked() {
+            r.focus();
+        }
+    });
     nsh_core::element::announce_for_accessibility(place_text(to, ids.len()));
 }
 

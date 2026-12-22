@@ -140,7 +140,7 @@ impl Term {
 
 #[cfg(test)]
 mod tests {
-    use super::super::in_order;
+    use super::super::cmds::in_order;
 
     #[test]
     fn matches_letters_in_order() {

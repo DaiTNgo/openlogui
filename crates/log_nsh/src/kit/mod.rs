@@ -54,6 +54,7 @@ pub use text::key_label;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::kit::tokens::Palette;
 
     /// Every `Lucide::Name` a screen draws is listed, with its meaning, in the Icons
     /// section of CONTEXT.md (ADR-0046): the vocabulary is that document.

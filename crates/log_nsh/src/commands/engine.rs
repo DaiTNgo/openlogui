@@ -455,6 +455,7 @@ pub(crate) async fn run_steps(steps: Vec<Step>, dev: Option<Device>, sink: Rc<dy
 #[cfg(test)]
 mod tests {
     use super::*;
+    use log_core::device;
 
     #[test]
     fn fills_args() {
