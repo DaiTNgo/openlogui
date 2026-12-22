@@ -84,6 +84,8 @@ pub struct Cmds {
     pub(in crate::commands) runs: Signal<BTreeMap<String, Run>>,
     /// The Terminal Commands read from the files now (`loaded::refresh` writes it, the Terminal and the dock read it).
     pub(in crate::commands) loaded: Signal<Loaded>,
+    /// The apps of the open Logcats, by Device name (made in `ws/`).
+    pub(in crate::commands) apps: ReadSignal<BTreeMap<String, Vec<String>>>,
 }
 
 impl Cmds {
@@ -102,8 +104,9 @@ impl Cmds {
 }
 
 impl Cmds {
-    pub fn new() -> Self {
+    pub fn new(apps: ReadSignal<BTreeMap<String, Vec<String>>>) -> Self {
         Cmds {
+            apps,
             q: signal(String::new()),
             banner: signal(None),
             set_menu: signal(None),
@@ -117,11 +120,5 @@ impl Cmds {
             runs: signal(BTreeMap::new()),
             loaded: signal(Loaded::default()),
         }
-    }
-}
-
-impl Default for Cmds {
-    fn default() -> Self {
-        Self::new()
     }
 }

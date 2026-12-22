@@ -1,7 +1,7 @@
 //! The Terminal's panel: console lines, `/` list, prompt row.
 
 use nsh_icon_lucide::Lucide;
-use crate::commands::engine::{needs_value, spec_on};
+use crate::commands::engine::{needs_value, spec_of};
 use crate::commands::model::{Source, TermCmd, set_name};
 use crate::kit::*;
 use crate::kit::tokens::Palette;
@@ -218,7 +218,7 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
                     })
                     .child(mono(format!("/{}", c.name)).text_color(theme().primary_text()).font_weight(FontWeight::SEMIBOLD))
                     // The values left to type on this Device: not those it fills.
-                    .child(mono(spec_on(&c.args, dev.as_ref())).text_xs().text_color(theme().faint()))
+                    .child(mono(spec_of(w, c, dev.as_ref())).text_xs().text_color(theme().faint()))
                     .child(ui(c.about.clone()).flex_1().min_w(px(0.0)).truncate().text_color(theme().muted_foreground))
                     .child(
                         ibtn(Lucide::Pin, if pin_on { "Unpin from above the prompt" } else { "Pin above the prompt" }, format!("term-pin-{}", c.name))
@@ -273,7 +273,7 @@ fn pins_row(w: Ws) -> View {
     let mut row = view().flex_row().flex_wrap().items_center().gap_1p5().pt_1p5().pl_3p5().pr_2p5().label("Pinned commands").test_id("term-pins");
     for c in &pins {
         let key = if c.key.is_empty() { String::new() } else { format!("  {}", key_label(&c.key)) };
-        let spec = spec_on(&c.args, dev.as_ref());
+        let spec = spec_of(w, c, dev.as_ref());
         let why = not_here(w, c, dev.as_ref());
         let tip_text = match &why {
             // Greyed: a press runs it, which says why and runs nothing.

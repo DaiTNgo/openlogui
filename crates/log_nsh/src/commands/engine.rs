@@ -14,7 +14,7 @@ use crate::terminal::Kind;
 use std::rc::Rc;
 
 /// The most nested `/command` steps followed.
-const DEPTH: usize = 4;
+pub(super) const DEPTH: usize = 4;
 
 /// A step of a command: a built-in, or a shell command on the Device.
 #[derive(Clone, Debug, PartialEq)]
@@ -327,6 +327,20 @@ pub fn spec_on(spec: &str, dev: Option<&Device>) -> String {
     spec.split_whitespace().filter(|w| arg_names(w).first().is_none_or(|n| !d.fills(n))).collect::<Vec<_>>().join(" ")
 }
 
+/// [`super::android::with_app`] over the commands loaded and the open
+/// Logcats: what `c` takes on `dev`, and the Device that fills it.
+pub(crate) fn app_on(w: Ws, c: &TermCmd, dev: Option<&Device>) -> (String, Option<Device>) {
+    let open = dev.and_then(|d| w.cmds.apps.with(|m| m.get(&d.name).cloned())).unwrap_or_default();
+    w.cmds.loaded().with(|l| super::android::with_app(&l.cmds, c, dev, &open))
+}
+
+/// What `c` takes after its name when it runs on `dev` ([`spec_on`]), with
+/// the `<package>` asked of an ADB Device that has no app to use.
+pub(crate) fn spec_of(w: Ws, c: &TermCmd, dev: Option<&Device>) -> String {
+    let (full, own) = app_on(w, c, dev);
+    spec_on(&full, own.as_ref())
+}
+
 /// What `/name args` (or `!cmd`) runs on `dev`, step by step; `Err` says why not.
 pub(crate) fn steps_on(w: Ws, line: &str, dev: Option<&Device>, depth: usize) -> Result<Vec<Step>, String> {
     expand(w, line, dev, depth, false)
@@ -364,7 +378,14 @@ fn expand(w: Ws, line: &str, dev: Option<&Device>, depth: usize, agent: bool) ->
         if agent && value_at_head(&tpl, "<screen>") {
             return Err(at_head("launch", &tpl));
         }
-        return Ok(vec![Step::Shell(fill_device(&tpl.replace("{screen}", args), dev)), Step::Note(format!("▸ Opened {args} on the test device"))]);
+        // A Device with no stored app takes the one app of its open Logcats.
+        let mut own = dev.cloned();
+        if let Some(d) = own.as_mut().filter(|d| d.kind == log_core::device::Kind::Adb && d.first_app().is_none())
+            && let Some([app]) = w.cmds.apps.with(|m| m.get(&d.name).cloned()).as_deref()
+        {
+            d.set_app(app);
+        }
+        return Ok(vec![Step::Shell(fill_device(&tpl.replace("{screen}", args), own.as_ref())), Step::Note(format!("▸ Opened {args} on the test device"))]);
     }
     if BUILT.iter().any(|b| b.0 == name) {
         return Ok(vec![Step::Built(name.to_string(), args.to_string())]);
@@ -383,9 +404,18 @@ fn expand(w: Ws, line: &str, dev: Option<&Device>, depth: usize, agent: bool) ->
     }
     // What the Device fills itself (its Device Variables) is not asked, and
     // a word typed does not take its place (commands-review 11).
-    let spec = spec_on(&c.args, dev);
-    if let Some(why) = missing_value(name, &spec, args).or_else(|| extra_words(name, &c.args, dev, args, &c.run)) {
+    let (full, mut own) = app_on(w, &c, dev);
+    let spec = spec_on(&full, own.as_ref());
+    if let Some(why) = missing_value(name, &spec, args).or_else(|| extra_words(name, &full, own.as_ref(), args, &c.run)) {
         return Err(why);
+    }
+    // The app typed for the `<package>` added for a Device with none: the
+    // commands this one runs with no words use it too.
+    if full != c.args {
+        let typed = arg_names(&spec).iter().position(|n| n == log_core::device::APP_VAR).and_then(|i| args.split_whitespace().nth(i));
+        if let (Some(app), Some(d)) = (typed, own.as_mut()) {
+            d.set_app(app);
+        }
     }
     let mut out = Vec::new();
     for step in &c.run {
@@ -396,13 +426,15 @@ fn expand(w: Ws, line: &str, dev: Option<&Device>, depth: usize, agent: bool) ->
             return Err(at_head(name, step));
         }
         // The Device's own values go in first; what is typed fills what is left.
-        let s = fill(&fill_device(raw, dev), &spec, args);
-        // The Android commands take the app from the Device (its Logcat's app).
+        let s = fill(&fill_device(raw, own.as_ref()), &spec, args);
+        // The Android commands take the app from the Device (stored, of its open Logcat, or typed).
         if let Some(d) = dev.filter(|_| s.contains("{package}")) {
             return Err(super::android::no_package(&d.name));
         }
         if raw.starts_with('/') {
-            out.extend(expand(w, &s, dev, depth + 1, agent)?);
+            // With words of its own it is asked about the Device as saved.
+            let on = if raw.split_whitespace().count() == 1 { own.as_ref() } else { dev };
+            out.extend(expand(w, &s, on, depth + 1, agent)?);
         } else {
             let cmd = (if raw.starts_with('!') { s.strip_prefix('!').unwrap_or(&s) } else { s.as_str() }).trim().to_string();
             out.push(Step::Note(format!("runs {cmd}")));
