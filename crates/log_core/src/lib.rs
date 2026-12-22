@@ -25,6 +25,7 @@ pub mod fail;
 pub mod focus_tab;
 pub mod filter;
 pub mod files;
+pub mod formats;
 pub mod filter_index;
 pub mod fs_util;
 pub mod glob;

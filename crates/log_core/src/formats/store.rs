@@ -1,9 +1,9 @@
 //! The Log Format library and the per-file choices on disk: `log_formats.json` and `log_format_choices.json` under the config folder.
 
 use super::built_ins::{BUILT_IN, OTLP_FORMAT_ID, built_in, built_in_reader, is_built_in};
-use log_core::files::picker::config_dir;
-use log_core::files::config_file::{self, Cached};
-use log_core::log_format::{FormatChoice, FormatChoices, LogFormat, LogFormatStore};
+use crate::files::picker::config_dir;
+use crate::files::config_file::{self, Cached};
+use crate::log_format::{FormatChoice, FormatChoices, LogFormat, LogFormatStore};
 use std::path::{Path, PathBuf};
 
 pub fn store_path() -> PathBuf {
@@ -55,7 +55,7 @@ pub fn save(f: LogFormat) -> std::io::Result<String> {
         kept.mapping_gone = f.mapping_gone;
     }
     store.save_to(&path).inspect_err(|e| {
-        log::warn!("save log formats failed: {} ({}): {}", log_core::fail::file_name(&path), path.display(), log_core::fail::describe(e));
+        log::warn!("save log formats failed: {} ({}): {}", crate::fail::file_name(&path), path.display(), crate::fail::describe(e));
     })?;
     LIB.put(path, merge(&store));
     Ok(id)
@@ -69,7 +69,7 @@ pub fn choices_path() -> PathBuf {
 static CHOICES: Cached<FormatChoices> = Cached::new();
 
 pub(super) fn file_choices() -> FormatChoices {
-    CHOICES.with(choices_path(), |p| log_core::fail::read_json(p, "log format choices"), |_, v| v.clone())
+    CHOICES.with(choices_path(), |p| crate::fail::read_json(p, "log format choices"), |_, v| v.clone())
 }
 
 /// What was chosen for the file at `path` (None: nothing, its name decides).
@@ -84,7 +84,7 @@ pub fn choose_for(path: &Path, choice: FormatChoice) -> std::io::Result<()> {
     let mut v = file_choices();
     v.files.insert(path.to_string_lossy().into_owned(), choice);
     config_file::save_json(&at, &v).inspect_err(|e| {
-        log::warn!("save log format choices failed: {} ({}): {}", log_core::fail::file_name(&at), at.display(), log_core::fail::describe(e));
+        log::warn!("save log format choices failed: {} ({}): {}", crate::fail::file_name(&at), at.display(), crate::fail::describe(e));
     })?;
     CHOICES.put(at, v);
     Ok(())

@@ -32,7 +32,6 @@ file: diagnostics/save.rs  # ticket 22: disk access to move into the feature's s
 file: files/reading.rs  # ticket 22: disk access to move into the feature's store.rs
 file: focus/tabs.rs  # ticket 22: disk access to move into the feature's store.rs
 file: formats/editor/page.rs  # ticket 22: disk access to move into the feature's store.rs
-file: formats/resolve.rs  # ticket 22: disk access to move into the feature's store.rs
 file: kit/mod.rs  # ticket 22: disk access to move into the feature's store.rs
 file: kit/themes.rs  # ticket 22: disk access to move into the feature's store.rs
 file: kit/tokens.rs  # ticket 22: disk access to move into the feature's store.rs

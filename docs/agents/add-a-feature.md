@@ -154,7 +154,7 @@ branches adding a feature add different lines and merge cleanly.
 
 ## 8. `store.rs` (R7), if it keeps a file
 
-Disk only in `store.rs` (or `log_core`): `commands/store.rs`, `formats/store.rs`, `spaces/store.rs` are the models.
+Disk only in `store.rs` (or `log_core`): `commands/store.rs`, `log_core/src/formats/store.rs`, `spaces/store.rs` are the models.
 The state loads through it at start and actions call it to save.
 
 ## 9. Tests (R9)
