@@ -11,10 +11,30 @@ use crate::kit::tokens::AppTheme;
 use nsh_core::{AccessibilityRole, AccessibilityState, Checked};
 use super::*;
 
+/// The step a row under another switch is set in by.
+const INDENT: f32 = 20.0; // token-ok: one step of the permission chain
+
+/// The setting whose switch has to be on for `key`'s control to work: the
+/// switch above it in the chain, and the MCP Server for its Port.
+fn needs(key: &str) -> Option<&'static str> {
+    if key == prefs::MCP_PORT { Some(prefs::MCP_SERVER) } else { prefs::switch_parent(key) }
+}
+
+/// A setting's row, and what hangs under it.
 pub(crate) fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
+    match d.key {
+        prefs::MCP_SERVER => view().child(line(w, d, place)).child(dynamic(move || server_block(w))),
+        _ => line(w, d, place),
+    }
+}
+
+fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
     let s = w.set;
     let key = d.key;
     let changed = move || s.prefs.with(|p| p.is_changed(key));
+    // Its parent switch is off: dimmed, and it takes no press.
+    let blocked = move || needs(key).is_some_and(|parent| !s.prefs.with(|p| p.switch(parent)));
+    let dim = move || if blocked() { alpha::DISABLED } else { 1.0_f32 };
     let bad = move || s.bad.with(|v| v.iter().find(|(k, _)| k == key).map(|(_, t)| t.clone()));
     // A number that was not one is said in place of the help, on one line
     // laid over it: the help keeps its room, so nothing moves (ticket 22).
@@ -44,7 +64,7 @@ pub(crate) fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .items_center()
                 .gap(px(DOT_GAP))
                 .child(dot(theme().primary, CHANGED_DOT).opacity(move || if changed() { 1.0_f32 } else { 0.0 }))
-                .child(ui(d.label).text_sm().font_weight(FontWeight::MEDIUM))
+                .child(ui(d.label).text_sm().font_weight(FontWeight::MEDIUM).opacity(dim).test_id(&format!("set-{key}-name")))
                 .child(mono(place).text_xs().text_color(theme().ghost())),
         )
         .child(help);
@@ -54,8 +74,6 @@ pub(crate) fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
     let control: View = match d.kind {
         Kind::Switch(_) => {
             let on = move || s.prefs.with(|p| p.switch(key));
-            // Allow devices can only be turned on while Allow control is on.
-            let blocked = move || key == prefs::MCP_DEVICES && !on() && !s.prefs.with(|p| p.switch(prefs::MCP_CONTROL));
             let lbl = d.label;
             let flip = press_of(move || {
                 if !blocked() {
@@ -64,7 +82,7 @@ pub(crate) fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
             });
             view()
                 .cursor(move || if blocked() { Cursor::Default } else { Cursor::Pointer })
-                .opacity(move || if blocked() { alpha::DISABLED } else { 1.0_f32 })
+                .opacity(dim)
                 .label(d.label)
                 .role(AccessibilityRole::Switch)
                 .accessibility_state(move || AccessibilityState { checked: Some(if on() { Checked::True } else { Checked::False }), ..AccessibilityState::default() })
@@ -94,9 +112,10 @@ pub(crate) fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
             let typed = signal(prefs::shown(key, s.prefs.get_untracked().number(key)));
             // The field follows the value (a reset, another window's change).
             effect(move || typed.set(prefs::shown(key, s.prefs.with(|p| p.number(key)))));
-            let line = view().flex_row().items_center().gap_1p5();
+            let line = view().flex_row().items_center().gap_1p5().opacity(dim);
             line.child(
                     input()
+                        .disabled(blocked)
                         .w(px(NUMBER_W))
                         .h(px(size::ROW_H))
                         .px_2()
@@ -263,6 +282,7 @@ pub(crate) fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
         .items_center()
         .gap_5()
         .py(px(ROW_PY))
+        .pl(px(if prefs::switch_parent(key).is_some() { INDENT } else { 0.0 }))
         .border_t(px(1.0))
         .border_color(theme().line_soft())
         .test_id(&format!("row-{key}"))
@@ -303,14 +323,19 @@ fn devices_for_agents(w: Ws) -> View {
     }))
 }
 
-/// Under the Agents settings: the MCP Server's address while it runs, with
-/// a button that copies the config an agent needs (the token goes to the
-/// clipboard only, never on the page); why it could not start; or, when it
-/// is off, a hint.
-pub(crate) fn mcp_server(w: Ws) -> View {
+/// The page puts nothing under the Agents rows: the MCP Server's block is
+/// under its own row ([`row`]). Kept while `page.rs` still calls it.
+pub(crate) fn mcp_server(_w: Ws) -> View {
+    view()
+}
+
+/// Under the MCP Server row: its address while it runs, with a button that
+/// copies the config an agent needs (the token goes to the clipboard only,
+/// never on the page); why it could not start; or, when it is off, a hint.
+fn server_block(w: Ws) -> View {
     use crate::mcp::status::{self, Status};
     let note = |t: String, color: AdaptiveColor, id: &str| ui(t).whitespace_normal().text_xs().text_color(color).test_id(id);
-    let v = view().pt_2().border_t(px(1.0)).border_color(theme().line_soft()).test_id("mcp-server");
+    let v = view().pb_2().pl(px(UNDER_NAME)).test_id("mcp-server");
     match status::status(w) {
         Status::Off => v.child(note("The MCP Server is off. Turn it on to see its address and copy the config for your agent.".to_string(), theme().hint(), "mcp-server-off")),
         Status::Failed(why) => v.child(note(format!("The MCP Server is not running: {why}"), theme().warn_text(), "mcp-server-failed")),

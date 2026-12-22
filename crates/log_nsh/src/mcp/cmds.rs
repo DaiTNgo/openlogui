@@ -515,6 +515,9 @@ mod tests {
     }
 
     fn set_control(app: &mut Headless, on: bool) {
+        // Allow control is under the MCP Server: a pretend one (no port bound).
+        crate::mcp::status::testing::set_fake(Some(crate::mcp::status::testing::Fake::Run));
+        read(app, |w| crate::settings::set_value(w, crate::settings::prefs::MCP_SERVER, "true".into()));
         read(app, move |w| w.set.prefs.update(|p| p.set(crate::settings::prefs::MCP_CONTROL, on.to_string())));
     }
 
