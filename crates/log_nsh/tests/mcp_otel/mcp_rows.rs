@@ -2,7 +2,8 @@
 //! add-mcp-server, task 3.8), headless (`nsh-testing`): a slice with source
 //! and line, every row while a Filter is on, past the end, a Log Space no tab
 //! reads, a Search Expression, a bad regex, paging with `from_row`, and the
-//! user's Search left as it was. Its own test binary (the open path is one
+//! user's Search left as it was; chosen columns, `format` text, `fold`,
+//! `max_chars` and what is refused. Its own test binary (the open path is one
 //! per process).
 
 use log_nsh::mcp::rows::{ReadRows, SearchRows, testing};
@@ -38,6 +39,29 @@ fn wait_for_text(app: &mut Headless, t: &str) {
         app.wait(Duration::from_millis(50)).unwrap();
     }
     panic!("{t:?} never showed: {:?}", texts(app));
+}
+
+fn cols(names: &[&str]) -> Option<Vec<String>> {
+    Some(names.iter().map(|n| n.to_string()).collect())
+}
+
+/// `read_rows` of the log tab's Log Space with the arguments of `a`.
+fn read_as(app: &mut Headless, a: ReadRows) -> Result<Value, String> {
+    off_ui(app, testing::read_rows(a))
+}
+
+/// The keys of each row of a JSON answer, sorted.
+fn keys_of(v: &Value) -> Vec<Vec<String>> {
+    v["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            let mut k: Vec<String> = r.as_object().unwrap().keys().cloned().collect();
+            k.sort();
+            k
+        })
+        .collect()
 }
 
 /// Runs `f` on a tokio runtime in its own thread while the test thread keeps
@@ -99,6 +123,50 @@ fn read_rows_and_search_rows() {
     // `count` over 500 is cut, not an error.
     assert_eq!(rows_of(&read(&mut app, None, 0, 100_000).unwrap()), [0, 1, 2, 3, 4, 5]);
 
+    // `format` "json" and `fold` "off" ask for nothing else: the same answer.
+    let plain = read(&mut app, None, 1, 3).unwrap();
+    let a = ReadRows { from_row: 1, count: 3, format: Some("json".into()), fold: Some("off".into()), ..Default::default() };
+    assert_eq!(read_as(&mut app, a).unwrap(), plain);
+
+    // Chosen columns: the rows hold only those, the envelope stays.
+    let v = read_as(&mut app, ReadRows { from_row: 1, count: 3, columns: cols(&["row", "message"]), ..Default::default() }).unwrap();
+    assert_eq!(v["len"], 6);
+    assert_eq!(keys_of(&v), vec![vec!["message", "row"]; 3], "{v}");
+
+    // Text: the envelope's line, then the table, as plain text.
+    let text = || Some("text".to_string());
+    let v = read_as(&mut app, ReadRows { from_row: 1, count: 3, columns: cols(&["row", "message"]), format: text(), ..Default::default() }).unwrap();
+    let t = v.as_str().expect("a text answer is a string").to_string();
+    assert_eq!(t.lines().next(), Some("len=6 last_row=3"), "{t}");
+    assert!(t.lines().any(|l| l == "row\tmessage"), "{t}");
+    assert!(t.contains("payment timeout on gateway"), "{t}");
+
+    // A run of rows equal in the chosen columns comes as one, unless `fold` is "off".
+    let a = ReadRows { count: 6, columns: cols(&["row", "source"]), format: text(), ..Default::default() };
+    let v = read_as(&mut app, a.clone()).unwrap();
+    assert!(v.as_str().unwrap().contains("×6"), "{v}");
+    let v = read_as(&mut app, ReadRows { fold: Some("off".into()), ..a }).unwrap();
+    assert!(!v.as_str().unwrap().contains('×'), "{v}");
+
+    // `max_chars`: the first row is given whole, and the answer says where to read on.
+    let v = read_as(&mut app, ReadRows { max_chars: Some(1), ..Default::default() }).unwrap();
+    assert_eq!(v["rows"].as_array().unwrap().len(), 1, "{v}");
+    assert_eq!((v["left"].as_u64(), v["next_row"].as_u64()), (Some(5), Some(1)), "{v}");
+    let v = read_as(&mut app, ReadRows { max_chars: Some(1), format: text(), ..Default::default() }).unwrap();
+    assert_eq!(v.as_str().unwrap().lines().next(), Some("len=6 left=5 next_row=1"), "{v}");
+
+    // What is refused, saying what there is.
+    let e = read_as(&mut app, ReadRows { format: text(), decor: true, ..Default::default() }).unwrap_err();
+    assert!(e.contains("decor") && e.contains("json"), "{e}");
+    let e = read_as(&mut app, ReadRows { fold: Some("same".into()), ..Default::default() }).unwrap_err();
+    assert!(e.contains("fold") && e.contains("text"), "{e}");
+    let e = read_as(&mut app, ReadRows { columns: cols(&["nope"]), ..Default::default() }).unwrap_err();
+    assert!(e.contains("nope") && e.contains("message"), "{e}");
+    let e = read_as(&mut app, ReadRows { format: Some("csv".into()), ..Default::default() }).unwrap_err();
+    assert!(e.contains("csv") && e.contains("text"), "{e}");
+    let e = read_as(&mut app, ReadRows { format: text(), fold: Some("all".into()), ..Default::default() }).unwrap_err();
+    assert!(e.contains("similar"), "{e}");
+
     // Past the end: no rows, and `len`.
     let v = read(&mut app, None, 6, 10).unwrap();
     assert_eq!((v["len"].as_u64(), rows_of(&v).len()), (Some(6), 0));
@@ -110,6 +178,11 @@ fn read_rows_and_search_rows() {
     app.type_text("id:search", "timeout").unwrap();
     app.wait(Duration::from_millis(500)).unwrap();
     assert!(has(&app, "2 matches"), "{:?}", texts(&app));
+
+    // `searched` as text.
+    let a = ReadRows { target: Some("user".into()), searched: true, format: Some("text".into()), ..Default::default() };
+    let v = read_as(&mut app, a).unwrap();
+    assert!(v.as_str().unwrap().lines().next().unwrap().contains("matches=2"), "{v}");
 
     // search_rows: a Search Expression, as the app's Search finds it.
     let v = find(&mut app, "payment", false, 0, 50).unwrap();
@@ -128,6 +201,16 @@ fn read_rows_and_search_rows() {
     assert_eq!((v["total"].as_u64(), rows_of(&v)), (Some(4), vec![3, 4]));
     let v = find(&mut app, "payment || timeout", false, 5, 2).unwrap();
     assert_eq!((v["total"].as_u64(), rows_of(&v).len()), (Some(4), 0));
+    // search_rows as text, and with chosen columns in JSON.
+    let a = SearchRows { query: "payment".into(), columns: cols(&["row", "message"]), format: Some("text".into()), ..Default::default() };
+    let v = off_ui(&mut app, testing::search_rows(a)).unwrap();
+    let head = v.as_str().unwrap().lines().next().unwrap().to_string();
+    assert!(head.contains("total=3") && head.contains("len=6") && head.contains("last_row=3"), "{v}");
+    let a = SearchRows { query: "payment".into(), columns: cols(&["message"]), ..Default::default() };
+    let v = off_ui(&mut app, testing::search_rows(a)).unwrap();
+    assert_eq!(v["total"], 3);
+    assert_eq!(keys_of(&v), vec![vec!["message"]; 3], "{v}");
+
     // A bad regex: the reason, as the Search field gives it.
     let e = find(&mut app, "(abc", true, 0, 10).unwrap_err();
     assert!(e.starts_with("Not a valid regex"), "{e}");
@@ -155,6 +238,11 @@ fn read_rows_and_search_rows() {
     assert_eq!(rows_of(&v), [0, 1, 2, 3, 4, 5]);
     assert_eq!(v["rows"][0]["level"], "INFO", "the INFO row at the top: {v}");
     assert_eq!(find(&mut app, "api", false, 0, 50).unwrap()["total"], 4, "search_rows too");
+
+    // `filtered` as text.
+    let a = ReadRows { target: Some("user".into()), filtered: true, format: Some("text".into()), ..Default::default() };
+    let v = read_as(&mut app, a).unwrap();
+    assert!(v.as_str().unwrap().lines().next().unwrap().contains("passing=2"), "{v}");
 
     // No such Log Space.
     let e = read(&mut app, Some(id + 1000), 0, 10).unwrap_err();
