@@ -32,6 +32,11 @@ pub(crate) const UNDER_NAME: f32 = CHANGED_DOT + DOT_GAP;
 /// A row's room above and below; the room above a group's caption.
 pub(crate) const ROW_PY: f32 = 13.0;
 const GROUP_PT: f32 = 18.0;
+/// The title and what the page is for (two lines at most): one height, so the
+/// rows start at the same place on every page (ticket 11).
+const TITLE_H: f32 = 28.0; // token-ok: the line of `text_lg`
+const ABOUT_LINE_H: f32 = 18.0; // token-ok: a line of the about text
+const HEAD_H: f32 = TITLE_H + sp::SM + 2.0 * ABOUT_LINE_H;
 /// The Settings switch is a size up from `kit::switch`'s track.
 pub(crate) const SWITCH_W: f32 = 28.0;
 pub(crate) const SWITCH_H: f32 = 16.0;
@@ -82,8 +87,15 @@ pub fn settings_page(w: Ws) -> View {
                     .px(px(PAGE_PX))
                     .pt(px(PAGE_PT))
                     .pb(px(PAGE_PB))
-                    .child(text(title).font_family(sans()).text_lg().font_weight(FontWeight::SEMIBOLD).test_id("settings-title"))
-                    .child(ui(about).mt_1().mb_3p5().text_color(theme().hint()).whitespace_normal())
+                    .child(
+                        view()
+                            .h(px(HEAD_H))
+                            .flex_none()
+                            .mb_3p5()
+                            .test_id("settings-head")
+                            .child(text(title).font_family(sans()).text_lg().line_height(px(TITLE_H)).font_weight(FontWeight::SEMIBOLD).truncate().test_id("settings-title"))
+                            .child(ui(about).mt_1().line_height(px(ABOUT_LINE_H)).number_of_lines(2u32).text_overflow(nsh_core::EllipsizeMode::Tail).text_color(theme().hint()).whitespace_normal()),
+                    )
                     .child(body),
             )
         }))

@@ -448,6 +448,56 @@ fn settings_and_the_log_format_editor_keep_their_layout_as_state_changes() {
     settle(&mut app, 200);
 }
 
+#[test]
+fn nothing_moves_in_settings_when_a_value_or_the_server_changes() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    set_fake(Some(Fake::Run));
+    let mut app = app();
+    agents(&mut app);
+    let rows = ["row-mcpServer", "row-mcpPort", "row-mcpControl", "row-mcpDevices"];
+    let boxes = |app: &Headless| rows.map(|r| bounds(app, r));
+    let (off, block, field) = (boxes(&app), bounds(&app, "mcp-server"), bounds(&app, "set-mcpPort-input"));
+    // Every row is one height, whatever its help says.
+    assert!(off.iter().all(|b| b.size.height == off[0].size.height), "{off:?}");
+    // MCP Server off to on, and the dependent switches, move nothing.
+    app.press("id:set-mcpServer").unwrap();
+    settle(&mut app, 300);
+    assert!(there(&app, "id:mcp-server-url"), "{:?}", texts(&app));
+    assert_eq!(boxes(&app), off);
+    assert_eq!(bounds(&app, "mcp-server"), block);
+    app.press("id:set-mcpControl").unwrap();
+    settle(&mut app, 200);
+    app.press("id:set-mcpDevices").unwrap();
+    settle(&mut app, 200);
+    assert_eq!(boxes(&app), off, "changed values");
+    retype(&mut app, "id:set-mcpPort-input", "50100");
+    app.submit("id:set-mcpPort-input").unwrap();
+    settle(&mut app, 300);
+    assert_eq!((boxes(&app), bounds(&app, "set-mcpPort-input")), (off, field), "a changed number");
+    mcp_defaults(&mut app);
+
+    // A server that cannot start keeps the same block.
+    set_fake(Some(Fake::Fail("port 47821 is in use by another program. ".repeat(6))));
+    app.press("id:set-mcpServer").unwrap();
+    settle(&mut app, 300);
+    assert!(there(&app, "id:mcp-server-failed"));
+    assert_eq!((boxes(&app), bounds(&app, "mcp-server")), (off, block), "failed");
+    mcp_defaults(&mut app);
+
+    // The title and the first row stay from page to page, and in a search.
+    let title = bounds(&app, "settings-title").origin;
+    let head = bounds(&app, "settings-head").size.height;
+    for page in ["look", "log", "files", "devices", "keys"] {
+        app.press(&format!("id:set-page-{page}")).unwrap();
+        settle(&mut app, 300);
+        assert_eq!((bounds(&app, "settings-title").origin, bounds(&app, "settings-head").size.height), (title, head), "{page}");
+    }
+    retype(&mut app, "id:settings-search", "window");
+    assert_eq!(bounds(&app, "settings-title").origin, title, "search");
+    app.clear("id:settings-search").unwrap();
+}
+
 // ----- Settings › Agents: the MCP Server line (task 6.2) -----------------------
 // The running and failing cases use the pretend server of
 // `log_nsh::mcp::status::testing` (set_fake), which follows the MCP Server
@@ -545,6 +595,7 @@ fn allow_devices_needs_allow_control_and_says_how_many_devices() {
     assert_eq!(checked(&app, "id:set-mcpDevices"), Some(Checked::False), "off with Allow control");
     // The server off takes both off.
     app.press("id:set-mcpControl").unwrap();
+    settle(&mut app, 200);
     app.press("id:set-mcpDevices").unwrap();
     settle(&mut app, 200);
     app.press("id:set-mcpServer").unwrap();

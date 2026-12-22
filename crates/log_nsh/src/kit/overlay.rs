@@ -45,6 +45,12 @@ pub(crate) fn tip_live(t: impl IntoReactive<SharedString>) -> nsh_base::TooltipE
     tip_bubble().child(ui(t).text_xs().text_color(theme().background))
 }
 
+/// A dark tooltip with the whole of a text that the page cuts: it wraps.
+pub(crate) fn tip_wrapped(t: impl IntoReactive<SharedString>) -> nsh_base::TooltipElement {
+    tip_bubble().max_w(px(TIP_WRAP_W)).child(ui(t).whitespace_normal().text_xs().text_color(theme().background))
+}
+const TIP_WRAP_W: f32 = 420.0; // token-ok: a reading width for a tooltip
+
 // ----- menus on nsh_base::Menu / ContextMenu (ADR-0047, review ticket reuse-review/02) -----------------------------
 //
 // nsh-base's `Menu` (a trigger opens it) and `ContextMenu` (a right click on its trigger) give the arrow keys,

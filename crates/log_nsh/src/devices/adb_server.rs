@@ -9,10 +9,15 @@ use super::browser::Note;
 use log_core::device::AdbHost;
 use log_core::device::adb_server::{RESTART_QUESTION, can_restart, restart_label};
 use crate::kit::*;
+use crate::kit::overlay::tip_wrapped;
 use crate::ws::*;
+use nsh_core::EllipsizeMode;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::rc::Rc;
+
+/// A line of the fixed slot.
+const LINE_H: f32 = 16.0; // token-ok: the line of `text_xs`
 
 /// What is being asked: restart, or restart with the verbose log.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -24,7 +29,9 @@ enum Ask {
 /// The buttons for the adb server `on` names (read when pressed, so a form's draft can change
 /// it), the question when one was pressed, and what happened. `ids` prefixes the test ids; `after`
 /// runs once a restart ended (Settings reads the status line again).
-pub fn controls(w: Ws, on: Rc<dyn Fn() -> AdbHost>, ids: &'static str, after: Rc<dyn Fn()>) -> View {
+/// `fixed` (Settings): the question and what happened share a slot of two
+/// lines under the buttons, so nothing below moves.
+pub fn controls(w: Ws, on: Rc<dyn Fn() -> AdbHost>, ids: &'static str, fixed: bool, after: Rc<dyn Fn()>) -> View {
     let ask: Signal<Option<Ask>> = signal(None);
     let note = signal(Note::None);
     let (restart_on, verbose_on, log_on) = (on.clone(), on.clone(), on.clone());
@@ -86,26 +93,35 @@ pub fn controls(w: Ws, on: Rc<dyn Fn() -> AdbHost>, ids: &'static str, after: Rc
         dynamic(move || {
             let Some(which) = ask.get() else { return view() };
             let run = run.clone();
-            view()
-                .gap_1p5()
-                .pt_1p5()
-                .test_id(&format!("{ids}-ask"))
-                .child(text(RESTART_QUESTION.to_string()).font_family(sans()).text_xs().text_color(theme().warn_text()))
-                .child(
-                    view()
-                        .flex_row()
-                        .gap_2()
-                        .child(super::tab::button("Restart", &format!("{ids}-ask-yes"), false, move || run(which == Ask::Verbose)))
-                        .child(super::tab::button("Cancel", &format!("{ids}-ask-cancel"), false, move || ask.set(None))),
-                )
+            let asked = text(RESTART_QUESTION.to_string()).font_family(sans()).text_xs().text_color(theme().warn_text());
+            let answers = view()
+                .flex_row()
+                .gap_2()
+                .child(super::tab::button("Restart", &format!("{ids}-ask-yes"), false, move || run(which == Ask::Verbose)))
+                .child(super::tab::button("Cancel", &format!("{ids}-ask-cancel"), false, move || ask.set(None)));
+            if fixed {
+                // Beside the buttons, so the slot stays two lines high.
+                let asked = asked.line_height(px(LINE_H)).number_of_lines(2u32).text_overflow(EllipsizeMode::Tail);
+                return view().flex_row().items_center().gap_2().test_id(&format!("{ids}-ask")).child(answers).child(view().flex_1().min_w(px(0.0)).tooltip(tip_wrapped(RESTART_QUESTION)).child(asked));
+            }
+            view().gap_1p5().pt_1p5().test_id(&format!("{ids}-ask")).child(asked).child(answers)
         })
     };
     let said = dynamic(move || {
         let n = note.get();
-        if n == Note::None {
+        // In the fixed slot the question takes the note's place.
+        if n == Note::None || (fixed && ask.get().is_some()) {
             return view();
         }
-        view().pt_1().child(text(n.text().to_string()).font_family(sans()).text_xs().text_color(n.color()).test_id(&format!("{ids}-note")))
+        let line = text(n.text().to_string()).font_family(sans()).text_xs().text_color(n.color()).test_id(&format!("{ids}-note"));
+        if fixed {
+            return view().tooltip(tip_wrapped(n.text().to_string())).child(line.line_height(px(LINE_H)).number_of_lines(2u32).text_overflow(EllipsizeMode::Tail));
+        }
+        view().pt_1().child(line)
     });
-    view().gap_1().child(buttons).child(question).child(said)
+    let v = view().gap_1().child(buttons);
+    if fixed {
+        return v.child(view().h(px(2.0 * LINE_H)).justify_center().overflow_hidden().child(question).child(said));
+    }
+    v.child(question).child(said)
 }

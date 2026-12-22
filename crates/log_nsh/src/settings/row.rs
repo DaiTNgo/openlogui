@@ -1,6 +1,7 @@
 //! One setting's row: name, where it applies, help, reset, and its control.
 
 use crate::kit::*;
+use crate::kit::overlay::tip_wrapped;
 use nsh_base::theme;
 use crate::settings::prefs::{Def, Kind};
 use crate::ws::*;
@@ -8,9 +9,17 @@ use log_core::keymap::Command;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use nsh_core::{AccessibilityRole, AccessibilityState, Checked};
+use nsh_core::{AccessibilityRole, AccessibilityState, Checked, EllipsizeMode};
 use super::*;
 
+// Heights kept whatever a row says, so nothing moves (ticket 11).
+/// A line of small text: help, a count, a status.
+const LINE_H: f32 = 16.0; // token-ok: the line of `text_xs`
+/// A row's name line, and its help: two lines, never more.
+const NAME_H: f32 = 20.0; // token-ok: the line of `text_sm`
+const HELP_H: f32 = 2.0 * LINE_H;
+/// The MCP Server's block, the same Off, Running and Failed.
+const SERVER_H: f32 = 36.0; // token-ok: an `action_btn` and its room
 /// The step a row under another switch is set in by.
 const INDENT: f32 = 20.0; // token-ok: one step of the permission chain
 
@@ -23,7 +32,9 @@ fn needs(key: &str) -> Option<&'static str> {
 /// A setting's row, and what hangs under it.
 pub(crate) fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
     match d.key {
-        prefs::MCP_SERVER => view().child(line(w, d, place)).child(dynamic(move || server_block(w))),
+        prefs::MCP_SERVER => view().child(line(w, d, place)).child(server_block(w)),
+        prefs::MCP_DEVICES => view().child(line(w, d, place)).child(devices_for_agents(w)),
+        prefs::ADB_PROGRAM => view().child(line(w, d, place)).child(adb_block(w)),
         _ => line(w, d, place),
     }
 }
@@ -41,8 +52,20 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
     let help = view()
         .relative()
         .mt_1()
+        .h(px(HELP_H))
         .pl(px(UNDER_NAME))
-        .child(view().opacity(move || if bad().is_some() { 0.0_f32 } else { 1.0 }).child(ui(d.help).whitespace_normal().text_xs().text_color(theme().hint())))
+        .child(
+            view().h(px(HELP_H)).overflow_hidden().tooltip(tip_wrapped(d.help)).opacity(move || if bad().is_some() { 0.0_f32 } else { 1.0 }).child(
+                ui(d.help)
+                    .whitespace_normal()
+                    .text_xs()
+                    .line_height(px(LINE_H))
+                    .number_of_lines(2u32)
+                    .text_overflow(EllipsizeMode::Tail)
+                    .text_color(theme().hint())
+                    .test_id(&format!("set-{key}-help")),
+            ),
+        )
         .child(dynamic(move || match bad() {
             Some(t) => view()
                 .absolute()
@@ -55,11 +78,12 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                 }).truncate().text_xs().text_color(theme().destructive).test_id(&format!("set-{key}-error"))),
             None => view(),
         }));
-    let mut info = view()
+    let info = view()
         .flex_1()
         .min_w(px(0.0))
         .child(
             view()
+                .h(px(NAME_H))
                 .flex_row()
                 .items_center()
                 .gap(px(DOT_GAP))
@@ -68,9 +92,6 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .child(mono(place).text_xs().text_color(theme().ghost())),
         )
         .child(help);
-    if key == prefs::MCP_DEVICES {
-        info = info.child(devices_for_agents(w));
-    }
     let control: View = match d.kind {
         Kind::Switch(_) => {
             let on = move || s.prefs.with(|p| p.switch(key));
@@ -174,7 +195,7 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                     let v = s.prefs.with(|p| p.choice(key));
                     SharedString::from(if v.is_empty() { default.to_string() } else { v })
                 })
-                .max_w(px(NUMBER_W * 2.0))
+                .w(px(NUMBER_W * 2.0))
                 .truncate()
                 .text_xs()
                 .text_color(theme().fg_2())
@@ -221,53 +242,33 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                     .test_id(&format!("set-{key}-input")),
             )
         }
-        Kind::Path { default } => {
-            let found = signal(String::new());
-            // What is found now: the program, and the server running (read from it, nothing run).
-            let refresh: std::rc::Rc<dyn Fn()> = std::rc::Rc::new(move || {
+        Kind::Path { default } => view()
+            .flex_row()
+            .items_center()
+            .gap_1p5()
+            .child(
+                mono(move || {
+                    let v = s.prefs.with(|p| p.choice(key));
+                    SharedString::from(if v.is_empty() { default.to_string() } else { v })
+                })
+                .w(px(NUMBER_W * 2.0))
+                .truncate()
+                .text_xs()
+                .text_color(theme().fg_2())
+                .test_id(&format!("set-{key}-path")),
+            )
+            .child(crate::devices::tab::button("Choose…", &format!("set-{key}-choose"), false, move || {
                 w.root.run(|| {
                     spawn(async move {
-                        let line = blocking(|| log_core::device::remote().adb_status_line(&log_core::device::AdbHost::Local)).await.unwrap_or_default();
-                        found.set(line);
+                        let dialog = nsh_core::file_dialog::OpenDialog::files().title("ADB program").button_label("Choose");
+                        if let Ok(Some(mut paths)) = nsh_core::element::pick_paths(dialog).await {
+                            if let Some(p) = paths.pop() {
+                                set_value(w, key, p.display().to_string());
+                            }
+                        }
                     })
                 });
-            });
-            refresh();
-            view()
-                .flex_col()
-                .gap_0p5()
-                .child(
-                    view()
-                        .flex_row()
-                        .items_center()
-                        .gap_1p5()
-                        .child(
-                            mono(move || {
-                                let v = s.prefs.with(|p| p.choice(key));
-                                SharedString::from(if v.is_empty() { default.to_string() } else { v })
-                            })
-                            .max_w(px(NUMBER_W * 2.0))
-                            .truncate()
-                            .text_xs()
-                            .text_color(theme().fg_2())
-                            .test_id(&format!("set-{key}-path")),
-                        )
-                        .child(crate::devices::tab::button("Choose…", &format!("set-{key}-choose"), false, move || {
-                            w.root.run(|| {
-                                spawn(async move {
-                                    let dialog = nsh_core::file_dialog::OpenDialog::files().title("ADB program").button_label("Choose");
-                                    if let Ok(Some(mut paths)) = nsh_core::element::pick_paths(dialog).await {
-                                        if let Some(p) = paths.pop() {
-                                            set_value(w, key, p.display().to_string());
-                                        }
-                                    }
-                                })
-                            });
-                        })),
-                )
-                .child(mono(move || SharedString::from(found.get())).text_xs().text_color(theme().hint()).test_id(&format!("set-{key}-found")))
-                .child(crate::devices::adb_server::controls(w, std::rc::Rc::new(|| log_core::device::AdbHost::Local), "set-adb", refresh))
-        }
+            })),
         Kind::Choice { opts, .. } => segments(
             "Choice",
             SegSize::Small,
@@ -289,6 +290,7 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
         .child(info)
         .child(
             view()
+                .flex_none()
                 .flex_row()
                 .items_center()
                 .gap_1p5()
@@ -310,17 +312,47 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
 }
 
 /// Under Allow devices: how many Devices are marked for agents, and where
-/// that box is when none is.
+/// that box is when none is. One line.
 fn devices_for_agents(w: Ws) -> View {
-    view().mt_0p5().pl(px(UNDER_NAME)).child(dynamic(move || {
+    view().h(px(LINE_H)).mb_2().pl(px(INDENT + UNDER_NAME)).child(dynamic(move || {
         let n = w.dev.list.with(|l| l.iter().filter(|d| d.agents).count());
         let t = match n {
             0 => "0 Devices marked for agents. Tick \"Agents may use this Device\" in each Device's Settings.".to_string(),
             1 => "1 Device marked for agents.".to_string(),
             n => format!("{n} Devices marked for agents."),
         };
-        ui(t).whitespace_normal().text_xs().text_color(theme().hint()).test_id("set-mcpDevices-count")
+        view().tooltip(tip_wrapped(t.clone())).child(ui(t).truncate().text_xs().line_height(px(LINE_H)).text_color(theme().hint()).test_id("set-mcpDevices-count"))
     }))
+}
+
+/// Under the ADB program: what is found now (the program, and the server
+/// running: read from it, nothing run), on one line, and the server's buttons.
+fn adb_block(w: Ws) -> View {
+    let found = signal(String::new());
+    let refresh: std::rc::Rc<dyn Fn()> = std::rc::Rc::new(move || {
+        w.root.run(|| {
+            spawn(async move {
+                let line = blocking(|| log_core::device::remote().adb_status_line(&log_core::device::AdbHost::Local)).await.unwrap_or_default();
+                found.set(line);
+            })
+        });
+    });
+    refresh();
+    view()
+        .pb_2()
+        .pl(px(UNDER_NAME))
+        .gap_1()
+        .child(
+            view().h(px(LINE_H)).tooltip(tip_wrapped(move || SharedString::from(found.get()))).child(
+                mono(move || SharedString::from(found.get()))
+                    .truncate()
+                    .text_xs()
+                    .line_height(px(LINE_H))
+                    .text_color(theme().hint())
+                    .test_id("set-adbProgram-found"),
+            ),
+        )
+        .child(crate::devices::adb_server::controls(w, std::rc::Rc::new(|| log_core::device::AdbHost::Local), "set-adb", true, refresh))
 }
 
 /// The page puts nothing under the Agents rows: the MCP Server's block is
@@ -333,34 +365,35 @@ pub(crate) fn mcp_server(_w: Ws) -> View {
 /// copies the config an agent needs (the token goes to the clipboard only,
 /// never on the page); why it could not start; or, when it is off, a hint.
 fn server_block(w: Ws) -> View {
+    view().h(px(SERVER_H)).justify_center().pl(px(UNDER_NAME)).test_id("mcp-server").child(dynamic(move || server_state(w)))
+}
+
+fn server_state(w: Ws) -> View {
     use crate::mcp::status::{self, Status};
-    let note = |t: String, color: AdaptiveColor, id: &str| ui(t).whitespace_normal().text_xs().text_color(color).test_id(id);
-    let v = view().pb_2().pl(px(UNDER_NAME)).test_id("mcp-server");
+    let note = |t: String, color: AdaptiveColor, id: &str| view().tooltip(tip_wrapped(t.clone())).child(ui(t).truncate().text_xs().line_height(px(LINE_H)).text_color(color).test_id(id));
     match status::status(w) {
-        Status::Off => v.child(note("The MCP Server is off. Turn it on to see its address and copy the config for your agent.".to_string(), theme().hint(), "mcp-server-off")),
-        Status::Failed(why) => v.child(note(format!("The MCP Server is not running: {why}"), theme().warn_text(), "mcp-server-failed")),
-        Status::Running { port } => v.child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap_5()
-                .child(
-                    view()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .flex_row()
-                        .items_center()
-                        .gap_1p5()
-                        .child(ui("Server:").text_sm().font_weight(FontWeight::MEDIUM))
-                        .child(mono(format!("http://127.0.0.1:{port}/mcp")).selectable(true).text_xs().test_id("mcp-server-url")),
-                )
-                .child(action_btn("Copy connection config", "mcp-copy-config", false, move || {
-                    if let Some(config) = status::connect_config(w) {
-                        let _ = set_clipboard_text(config);
-                        w.say("Copied the MCP connection config (with its token)".to_string());
-                    }
-                })),
-        ),
+        Status::Off => note("The MCP Server is off. Turn it on to see its address and copy the config for your agent.".to_string(), theme().hint(), "mcp-server-off"),
+        Status::Failed(why) => note(format!("The MCP Server is not running: {why}"), theme().warn_text(), "mcp-server-failed"),
+        Status::Running { port } => view()
+            .flex_row()
+            .items_center()
+            .gap_5()
+            .child(
+                view()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .flex_row()
+                    .items_center()
+                    .gap_1p5()
+                    .child(ui("Server:").text_sm().font_weight(FontWeight::MEDIUM))
+                    .child(mono(format!("http://127.0.0.1:{port}/mcp")).truncate().selectable(true).text_xs().test_id("mcp-server-url")),
+            )
+            .child(action_btn("Copy connection config", "mcp-copy-config", false, move || {
+                if let Some(config) = status::connect_config(w) {
+                    let _ = set_clipboard_text(config);
+                    w.say("Copied the MCP connection config (with its token)".to_string());
+                }
+            })),
     }
 }
 

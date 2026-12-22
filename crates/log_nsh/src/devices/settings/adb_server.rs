@@ -84,7 +84,7 @@ pub(super) fn adb_server_part(v: View, w: Ws, n: &str) -> View {
                 v = v.child(hint(format!("The adb server of {device}, reached over its connection. Connecting this Device connects {device} first, and starts adb there when no server runs.")).pt_1p5());
                 let nm = n.to_string();
                 let on: std::rc::Rc<dyn Fn() -> AdbHost> = std::rc::Rc::new(move || draft(w, &nm).map(|d| d.adb_server).unwrap_or_default());
-                v = v.child(view().pt_1p5().child(crate::devices::adb_server::controls(w, on, "set-adb-server", std::rc::Rc::new(|| {}))));
+                v = v.child(view().pt_1p5().child(crate::devices::adb_server::controls(w, on, "set-adb-server", false, std::rc::Rc::new(|| {}))));
             }
         }
         AdbHost::Address { .. } => {

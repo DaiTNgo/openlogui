@@ -24,8 +24,8 @@ use std::sync::Arc;
 
 /// The picker's width.
 const FONT_W: f32 = 440.0; // token-ok: the font list's own width
-/// Settings › Appearance: the control's least width.
-const CONTROL_MIN_W: f32 = 180.0; // token-ok: the Data Font control's least width
+/// Settings › Appearance: the control's width, whatever the name.
+const CONTROL_W: f32 = 220.0; // token-ok: the Data Font control's width, whatever the name
 /// A group's heading is about this tall (the list scrolls the row under the cursor to the middle).
 const HEADING_H: f32 = 28.0; // token-ok: estimate of a group heading's height
 /// The line the foot shows in the font under the cursor.
@@ -330,7 +330,7 @@ pub fn control(w: Ws) -> View {
     let s = w.set;
     row_btn()
         .h(px(size::ROW_H))
-        .min_w(px(CONTROL_MIN_W))
+        .w(px(CONTROL_W))
         .gap_2()
         .px_2p5()
         .rounded_md()
@@ -340,7 +340,7 @@ pub fn control(w: Ws) -> View {
         .label("Data Font")
         .test_id("set-dataFont")
         .on_press(move || open(w))
-        .child(ui(move || SharedString::from(s.prefs.with(|p| p.choice(DATA_FONT)))).flex_1().text_xs().test_id("set-dataFont-name"))
+        .child(ui(move || SharedString::from(s.prefs.with(|p| p.choice(DATA_FONT)))).flex_1().min_w(px(0.0)).truncate().text_xs().test_id("set-dataFont-name"))
         .child(ui("▾").text_xs().text_color(theme().hint()))
 }
 
