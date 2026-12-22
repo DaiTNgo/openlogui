@@ -41,6 +41,7 @@ mod sources;
 pub(crate) mod console;
 pub(crate) mod terminal;
 pub(crate) mod terminal_panel;
+mod terminal_place;
 pub(crate) mod scope;
 pub(crate) mod ui;
 mod watch;
