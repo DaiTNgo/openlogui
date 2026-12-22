@@ -185,7 +185,7 @@ pub(super) fn host_with_suggestions(v: View, w: Ws, name: &str, host_row: View) 
         let rows = dynamic(move || {
             let host = typed.get();
             let found = matching(&f, &host);
-            let mut col = view().child(view().px_2p5().py_1().child(ui("From ~/.ssh/config").text_xs().text_color(theme().muted_foreground)));
+            let mut col = view().child(view().px_2p5().py_1().child(note_line("From ~/.ssh/config", NoteTone::Muted)));
             for (i, fill) in found.iter().take(SUGGESTED).enumerate() {
                 let (n2, f2) = (n.clone(), (*fill).clone());
                 col = col.child(
@@ -207,11 +207,11 @@ pub(super) fn host_with_suggestions(v: View, w: Ws, name: &str, host_row: View) 
                 );
             }
             if found.len() > SUGGESTED {
-                col = col.child(view().px_2p5().py_1().child(ui(format!("{} more: type to narrow", found.len() - SUGGESTED)).text_xs().text_color(theme().hint())));
+                col = col.child(view().px_2p5().py_1().child(note_line(format!("{} more: type to narrow", found.len() - SUGGESTED), NoteTone::Hint)));
             }
             col
         });
-        let card = view().w(px(width.get_untracked())).py_1().rounded_lg().border_1().border_color(theme().border).bg(theme().background).test_id("set-host-suggestions").child(rows);
+        let card = popover_card(width.get_untracked()).test_id("set-host-suggestions").child(rows);
         crate::kit::overlay::popover_at(&anchor, Placement::Bottom, Align::Start, sp::XS, move || open.set(false), card)
     });
 
@@ -242,11 +242,11 @@ pub(super) fn key_row(w: Ws, name: &str, key_field: View) -> View {
 /// [`key_row`] with `prefix` for the ids of its buttons (`set-key-browse`), for a second key field on the page.
 pub(super) fn key_row_in(w: Ws, name: &str, prefix: &str, key_field: View) -> View {
     let a = name.to_string();
-    let mut row = view().flex_row().items_end().gap_2().child(key_field).child(super::tab::button("Browse…", &format!("{prefix}-key-browse"), false, move || browse_key(w, &a)));
+    let mut row = view().flex_row().items_end().gap_2().child(key_field).child(btn("Browse…", format!("{prefix}-key-browse")).size(BtnSize::Row).on_press(move || browse_key(w, &a)));
     let keys = ssh_config::config_identity_files();
     if !keys.is_empty() {
         let b = name.to_string();
-        row = row.child(super::tab::button("~/.ssh keys", &format!("{prefix}-key-menu"), false, move || key_menu(w, &b, keys.clone())));
+        row = row.child(btn("~/.ssh keys", format!("{prefix}-key-menu")).size(BtnSize::Row).on_press(move || key_menu(w, &b, keys.clone())));
     }
     row
 }
@@ -254,7 +254,7 @@ pub(super) fn key_row_in(w: Ws, name: &str, prefix: &str, key_field: View) -> Vi
 /// "Use only this key": its field with Browse… (a `.pub` file, the dialog starting at `~/.ssh`).
 pub(super) fn preferred_key_row(w: Ws, name: &str, key_field: View) -> View {
     let a = name.to_string();
-    view().flex_row().items_end().gap_2().child(key_field).child(super::tab::button("Browse…", "set-preferred-key-browse", false, move || browse_into(w, &a, "Public key", |d, p| d.preferred_key = p)))
+    view().flex_row().items_end().gap_2().child(key_field).child(btn("Browse…", "set-preferred-key-browse").size(BtnSize::Row).on_press(move || browse_into(w, &a, "Public key", |d, p| d.preferred_key = p)))
 }
 
 fn browse_key(w: Ws, name: &str) {

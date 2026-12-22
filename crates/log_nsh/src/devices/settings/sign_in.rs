@@ -2,7 +2,7 @@
 
 use crate::devices::settings::outlined;
 use crate::devices::settings::slot;
-use crate::devices::settings::field;
+use crate::devices::settings::draft_field;
 use crate::devices::settings::field_hint;
 use crate::devices::settings::section;
 use crate::kit::tokens::AppTheme;
@@ -36,30 +36,24 @@ pub(super) fn sign_in(v: View, w: Ws, n: &str, d: &Device) -> View {
         SignIn::Key => view()
             .pt_2()
             .gap_1()
-            .child(crate::devices::ssh_fill::key_row(w, n, field(w, n, "Key file", "set-key", true, |d| d.key_path.clone(), |d, s| d.key_path = s.to_string())))
+            .child(crate::devices::ssh_fill::key_row(w, n, draft_field(w, n, "Key file", "set-key", true, |d| d.key_path.clone(), |d, s| d.key_path = s.to_string())))
             .child(slot(w, n, &["set-key"], || Some(("If the key has a passphrase, the app asks for it when connecting.".to_string(), theme().hint(), None)))),
-        SignIn::Password => view().pt_1p5().child(text("Asked when connecting; kept in the Keychain only if you say so there.").font_family(sans()).text_xs().text_color(theme().hint())),
+        SignIn::Password => view().pt_1p5().child(note("Asked when connecting; kept in the Keychain only if you say so there.", NoteTone::Hint)),
     }));
     let n2 = n.to_string();
     // Reconnecting by itself is the normal case and needs no words: only the switch on says that it stops.
-    let (line, color) = if d.asks {
-        ("Answers are never stored, so this device never reconnects by itself: after a lost connection it waits for you to press Retry.", theme().warn_text())
+    let (line, tone) = if d.asks {
+        ("Answers are never stored, so this device never reconnects by itself: after a lost connection it waits for you to press Retry.", NoteTone::Warn)
     } else {
-        ("Such as a one-time code. Answers are never stored.", theme().hint())
+        ("Such as a one-time code. Answers are never stored.", NoteTone::Hint)
     };
-    let flip = press_of(move || edit(w, &n2, |d| d.asks = !d.asks));
-    part = part.child(
-        view()
-            .flex_row()
-            .items_center()
-            .gap_2p5()
-            .pt_2p5()
-            .cursor_pointer()
-            .test_id("set-asks")
-            .on_press(run_of(&flip))
-            .child(switch_in_row(d.asks, "Device asks more questions after sign-in", &flip))
-            .child(view().flex_1().min_w(px(0.0)).child(ui("Device asks more questions after sign-in").text_color(theme().foreground)).child(view().test_id("set-asks-line").child(text(line).font_family(sans()).text_xs().text_color(color)))),
-    );
+    let label = "Device asks more questions after sign-in";
+    let content = view()
+        .flex_1()
+        .min_w(px(0.0))
+        .child(ui(label).text_color(theme().foreground))
+        .child(view().test_id("set-asks-line").child(note(line, tone)));
+    part = part.child(switch_row(d.asks, label, "set-asks", move || edit(w, &n2, |d| d.asks = !d.asks), content).pt_2p5());
     v.child(section("Sign in")).child(outlined(w, n, "sign-in", part))
 }
 
@@ -80,7 +74,7 @@ pub(super) fn agent_part(w: Ws, n: &str, d: &Device) -> View {
             (c.label().to_string(), now == c, id, Box::new(move || edit(w, &n, |d| d.agent = c.socket(&d.agent))) as Box<dyn Fn()>)
         })
         .collect();
-    let mut v = view().pt_2().gap_1().child(ui("Agent").text_color(theme().fg_2())).child(segments(items));
+    let mut v = view().pt_2().gap_1().child(labelled("Agent", segments(items)));
     if now == AgentChoice::Other {
         v = v.child(field_hint(
             w,
@@ -102,7 +96,7 @@ pub(super) fn agent_part(w: Ws, n: &str, d: &Device) -> View {
         n,
         field_hint(w, n, "Use only this key", "set-preferred-key", true, "~/.ssh/work.pub or SHA256:…", |d| d.preferred_key.clone(), |d, s| d.preferred_key = s.to_string()),
     ))
-    .child(text("Empty: the app tries every key the agent holds. The private key stays in the agent; the app only asks it to sign.").font_family(sans()).text_xs().text_color(theme().hint()))
+    .child(note("Empty: the app tries every key the agent holds. The private key stays in the agent; the app only asks it to sign.", NoteTone::Hint))
 }
 
 /// A number field's text as a number: digits only, anything else is 0, which the form refuses
