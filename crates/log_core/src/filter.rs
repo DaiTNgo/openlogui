@@ -554,7 +554,11 @@ impl FilterState {
     ) -> Option<RowSet> {
         #[cfg(feature = "testing")]
         run_probe::STARTED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        #[cfg(feature = "testing")]
+        let probe_t = std::time::Instant::now();
         let out = self.evaluate_from(index, rows, start, cancel);
+        #[cfg(feature = "testing")]
+        run_probe::worked(rows.len().saturating_sub(start), probe_t.elapsed());
         #[cfg(feature = "testing")]
         (if out.is_some() { &run_probe::FINISHED } else { &run_probe::STOPPED }).fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         out
@@ -1035,6 +1039,20 @@ pub mod run_probe {
     pub static STARTED: AtomicUsize = AtomicUsize::new(0);
     pub static FINISHED: AtomicUsize = AtomicUsize::new(0);
     pub static STOPPED: AtomicUsize = AtomicUsize::new(0);
+    /// Rows the runs were asked to test (`len - start`, whether or not the run was stopped), and
+    /// the nanoseconds spent inside the runs (rows of all runs add up; so does time).
+    pub static ROWS: AtomicUsize = AtomicUsize::new(0);
+    pub static NANOS: AtomicUsize = AtomicUsize::new(0);
+
+    pub fn worked(rows: usize, took: std::time::Duration) {
+        ROWS.fetch_add(rows, Relaxed);
+        NANOS.fetch_add(took.as_nanos() as usize, Relaxed);
+    }
+
+    /// (rows tested, ns inside the runs) since the last call; they start again.
+    pub fn take_work() -> (usize, usize) {
+        (ROWS.swap(0, Relaxed), NANOS.swap(0, Relaxed))
+    }
 
     /// (started, finished, stopped) since the last call; they start again.
     pub fn take() -> (usize, usize, usize) {

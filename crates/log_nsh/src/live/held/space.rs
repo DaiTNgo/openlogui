@@ -166,6 +166,7 @@ impl Plan {
     /// space built again from its files, in the order of `order`.
     pub fn build(self, buckets: usize, labels: usize) -> Prepared {
         let Plan { base, name, files, reading, alone, had, first, version, order, listed, arrived, uids, ticks, extra } = self;
+        let probe_t = crate::diagnostics::probe::build_started();
         let grown = base.as_ref().and_then(|(b, h)| match (order, &extra) {
             // The rows the plan placed (File, Auto, several ticks of Received): only those are added.
             (RowOrder::Received | RowOrder::File | RowOrder::Auto, Some(rows)) => b.extended(h, rows.clone()),
@@ -175,6 +176,7 @@ impl Plan {
             // Lines of a file go in the middle of the rows: built again.
             (RowOrder::File | RowOrder::Auto, None) => None,
         });
+        let added = grown.is_some();
         let space = match (grown, order) {
             (Some(s), _) => s,
             (None, RowOrder::Time) => Space::of_read_with(name, files, reading, alone, buckets, labels),
@@ -194,6 +196,7 @@ impl Plan {
                 Space::of_arrival_with(name, files, ViewRows::Merged(rows.into()), reading, alone, buckets, labels)
             }
         };
+        crate::diagnostics::probe::build_done(added, probe_t);
         Prepared { space: Arc::new(space), had, first, version, ticks }
     }
 }

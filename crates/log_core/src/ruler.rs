@@ -97,6 +97,25 @@ pub fn count_by_prefix(range: Range<usize>, stretches: usize, before: impl Fn(us
 /// rows), in `stretches` equal stretches of it and in all; `level(r)` is 0
 /// other, 1 warn, 2 error. For the rows a Filter lets through: reads the level
 /// of those rows only (a byte each), once.
+/// Rows the ruler's pass-lane counters read (`PassLevels` / `PassHits`, from scratch or by
+/// `extend`), for the `perf` probe of `log_nsh`. `testing` builds only.
+#[cfg(feature = "testing")]
+pub mod lane_probe {
+    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+    static LEVEL_ROWS: AtomicUsize = AtomicUsize::new(0);
+    static HIT_ROWS: AtomicUsize = AtomicUsize::new(0);
+    pub fn levels(n: usize) {
+        LEVEL_ROWS.fetch_add(n, Relaxed);
+    }
+    pub fn hits(n: usize) {
+        HIT_ROWS.fetch_add(n, Relaxed);
+    }
+    /// (rows the Level lane read, rows the Highlight lane read) since the last call.
+    pub fn take() -> (usize, usize) {
+        (LEVEL_ROWS.swap(0, Relaxed), HIT_ROWS.swap(0, Relaxed))
+    }
+}
+
 pub fn count_levels(rows: impl Iterator<Item = usize>, total: usize, stretches: usize, level: impl Fn(usize) -> u8) -> (Vec<[u32; 2]>, [u32; 2]) {
     let mut out = vec![[0u32; 2]; stretches];
     let mut all = [0u32; 2];
@@ -145,6 +164,15 @@ impl PassLevels {
         if rows.len() < self.done || (self.done > 0 && rows.get(self.done - 1) != self.last) {
             return false;
         }
+        #[cfg(feature = "testing")]
+        let before = self.done;
+        let out = self.extend_rows(rows, total, level);
+        #[cfg(feature = "testing")]
+        lane_probe::levels(self.done - before);
+        out
+    }
+
+    fn extend_rows(&mut self, rows: &crate::row_set::RowSet, total: usize, level: impl Fn(usize) -> u8) -> bool {
         for i in self.done..rows.len() {
             let Some(r) = rows.get(i) else { break };
             if r >= total {
@@ -210,6 +238,15 @@ impl PassHits {
         if rows.len() < self.done || (self.done > 0 && rows.get(self.done - 1) != self.last) {
             return false;
         }
+        #[cfg(feature = "testing")]
+        let before = self.done;
+        let out = self.extend_rows(rows, total, hit);
+        #[cfg(feature = "testing")]
+        lane_probe::hits(self.done - before);
+        out
+    }
+
+    fn extend_rows(&mut self, rows: &crate::row_set::RowSet, total: usize, hit: impl Fn(usize) -> Option<bool>) -> bool {
         for i in self.done..rows.len() {
             let Some(r) = rows.get(i) else { break };
             if r >= total {
