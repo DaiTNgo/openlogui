@@ -49,6 +49,7 @@ mod no_duplicate_spaces;
 mod no_literals;
 mod no_own_looks;
 mod palette;
+mod palette_scope;
 mod patterns_hover;
 mod patterns_scope;
 mod patterns_tab;
