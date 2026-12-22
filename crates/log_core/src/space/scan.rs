@@ -12,11 +12,11 @@ impl Space {
         cancel: &std::sync::atomic::AtomicBool,
         on_progress: &(dyn Fn(usize, usize) + Sync),
         match_line: &(dyn Fn(&str) -> bool + Sync),
-    ) -> Option<log_core::row_set::RowSet> {
+    ) -> Option<crate::row_set::RowSet> {
         use std::sync::atomic::{AtomicUsize, Ordering};
         let end = range.end.min(self.len());
         if range.start >= end {
-            return Some(log_core::row_set::RowSet::new());
+            return Some(crate::row_set::RowSet::new());
         }
         let span = end - range.start;
         // Single unmerged file: rows map 1:1 with file lines.
@@ -34,7 +34,7 @@ impl Space {
                 },
                 match_line,
             )?;
-            let mut out: log_core::row_set::RowSet = lines.into_iter().collect();
+            let mut out: crate::row_set::RowSet = lines.into_iter().collect();
             out.optimize();
             return Some(out);
         }
@@ -43,7 +43,7 @@ impl Space {
         if span < 4_096 {
             let rows: Vec<usize> = (range.start..end).collect();
             let hits = self.scan_listed(&rows, cancel, on_progress, match_line)?;
-            let mut out: log_core::row_set::RowSet = hits.into_iter().collect();
+            let mut out: crate::row_set::RowSet = hits.into_iter().collect();
             out.optimize();
             return Some(out);
         }
@@ -106,7 +106,7 @@ impl Space {
             }
             file_bits.push(bits);
         }
-        let matched = log_core::par::filter_parts(range.start..end, cancel, |part, out| {
+        let matched = crate::par::filter_parts(range.start..end, cancel, |part, out| {
             let count = part.len();
             for row in part {
                 if let Some((f, line)) = self.at(row) {
@@ -119,7 +119,7 @@ impl Space {
             let d = done.fetch_add(count, Ordering::Relaxed) + count;
             on_progress(d, total_work);
         })?;
-        let mut out: log_core::row_set::RowSet = matched.into_iter().collect();
+        let mut out: crate::row_set::RowSet = matched.into_iter().collect();
         out.optimize();
         Some(out)
     }

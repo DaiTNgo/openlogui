@@ -9,19 +9,19 @@ const LEVEL_MARK: usize = 64;
 /// counted from those, not over every row.
 #[derive(Clone, Default)]
 pub(crate) struct Levels {
-    pub(super) levels: log_core::chunked::Chunked<u8>,
+    pub(super) levels: crate::chunked::Chunked<u8>,
     /// (errors, warns) before row `k * LEVEL_MARK`.
-    pub(super) marks: log_core::chunked::Chunked<[u32; 2]>,
+    pub(super) marks: crate::chunked::Chunked<[u32; 2]>,
     /// (errors, warns) of every row.
     pub(super) total: [u32; 2],
 }
 
 impl Levels {
-    pub fn len(&self) -> usize {
+    pub(super) fn len(&self) -> usize {
         self.levels.len()
     }
 
-    pub fn push(&mut self, level: u8) {
+    pub(super) fn push(&mut self, level: u8) {
         if self.levels.len() % LEVEL_MARK == 0 {
             self.marks.push(self.total);
         }
@@ -51,7 +51,7 @@ impl Levels {
     }
 
     /// Keeps the first `n` rows.
-    pub fn truncate(&mut self, n: usize) {
+    pub(super) fn truncate(&mut self, n: usize) {
         if n >= self.len() {
             return;
         }
@@ -61,18 +61,18 @@ impl Levels {
     }
 
     /// The level of row `row` (0 other, 1 warn, 2 error).
-    pub fn at(&self, row: usize) -> u8 {
+    pub(super) fn at(&self, row: usize) -> u8 {
         self.levels.get(row).copied().unwrap_or(0)
     }
 
     /// (errors, warns) of the rows before row `n`.
-    pub fn prefix(&self, n: usize) -> [u32; 2] {
+    pub(super) fn prefix(&self, n: usize) -> [u32; 2] {
         self.before(n)
     }
 
     /// The rows in `buckets` equal stretches: row `r` of `n` is in stretch
     /// `r * buckets / n`.
-    pub(super) fn buckets(&self, buckets: usize) -> Vec<crate::files::reading::Bucket> {
+    pub(super) fn buckets(&self, buckets: usize) -> Vec<crate::space::reading::Bucket> {
         let n = self.len();
         // The first row of stretch `b`: the least `r` with `r * buckets >= b * n`.
         let start = |b: usize| (b * n).div_ceil(buckets);
@@ -81,7 +81,7 @@ impl Levels {
                 let (lo, hi) = (start(b), start(b + 1).min(n));
                 let (a, z) = (self.before(lo), self.before(hi));
                 let (errors, warns) = ((z[0] - a[0]) as usize, (z[1] - a[1]) as usize);
-                crate::files::reading::Bucket { errors, warns, others: hi.saturating_sub(lo) - errors - warns }
+                crate::space::reading::Bucket { errors, warns, others: hi.saturating_sub(lo) - errors - warns }
             })
             .collect()
     }

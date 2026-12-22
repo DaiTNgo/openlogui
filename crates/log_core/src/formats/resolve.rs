@@ -1,8 +1,8 @@
 //! Which Log Format a file is read with, and reading it: the glob match, the sniffed built-in, the parsed file.
 
-use log_core::index::indexing::IndexOptions;
-use log_core::log_format::{FormatChoice, FormatChoices, LogFormat, compile_template, resolve};
-use log_core::space_view::ParsedFile;
+use crate::index::indexing::IndexOptions;
+use crate::log_format::{FormatChoice, FormatChoices, LogFormat, compile_template, resolve};
+use crate::space_view::ParsedFile;
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -39,7 +39,7 @@ type Sniffed = ((u64, Option<std::time::SystemTime>), Option<&'static str>);
 static SNIFFED: std::sync::LazyLock<Mutex<HashMap<PathBuf, Sniffed>>> = std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// The id of the built-in logcat format the file at `path` is in, from its first 64 KiB
-/// (`log_core::parser::text::detect_logcat_format_in`); `None` when it is none of them, is not
+/// (`crate::parser::text::detect_logcat_format_in`); `None` when it is none of them, is not
 /// a file or cannot be read. Kept until the file changes.
 fn sniffed_id(path: &Path) -> Option<&'static str> {
     const HEAD: u64 = 64 << 10;
@@ -52,7 +52,7 @@ fn sniffed_id(path: &Path) -> Option<&'static str> {
     }
     let mut head = Vec::new();
     std::fs::File::open(path).ok()?.take(HEAD).read_to_end(&mut head).ok()?;
-    let id = log_core::parser::text::detect_logcat_format_in(&head, meta.len() > HEAD);
+    let id = crate::parser::text::detect_logcat_format_in(&head, meta.len() > HEAD);
     let mut seen = SNIFFED.lock().unwrap();
     if seen.len() > 512 {
         seen.clear();
@@ -95,14 +95,14 @@ pub fn parsed_along_with_progress(
 pub fn parsed_under_scope(
     path: &Path,
     format: Option<&LogFormat>,
-    scope: &Arc<log_core::scope::ScopeTest>,
+    scope: &Arc<crate::scope::ScopeTest>,
     along: &[PathBuf],
     progress: Option<Arc<std::sync::atomic::AtomicU64>>,
 ) -> std::io::Result<ParsedFile> {
     let mut opts = options_of(format);
     opts.scope = scope.clone();
     opts.progress = progress;
-    let file = log_core::index_cache::indexed(path, opts, along)?;
+    let file = crate::index_cache::indexed(path, opts, along)?;
     Ok(ParsedFile::from_indexed(file))
 }
 
@@ -147,8 +147,8 @@ pub fn mismatches(file: &ParsedFile, format: &LogFormat) -> (usize, usize) {
 mod tests {
     use super::*;
     use crate::formats::{BUILT_IN, OTLP_FORMAT_ID, built_in, is_built_in, merge};
-    use log_core::log_format::LogFormatStore;
-    use log_core::telemetry::ReaderRef;
+    use crate::log_format::LogFormatStore;
+    use crate::telemetry::ReaderRef;
 
     /// Widening the Scope of a file reads it again: the lines it dropped are rows again.
     #[test]
@@ -158,8 +158,8 @@ mod tests {
         let path = dir.join("app.log");
         let text: String = (0..6).map(|i| format!("2026-12-08 10:00:0{i}.000 [INFO] [{}] m{i}\n", if i % 2 == 0 { "net" } else { "chatty" })).collect();
         std::fs::write(&path, text).unwrap();
-        let mut scope = log_core::scope::Scope::default();
-        scope.set_value("module", "chatty", log_core::filter::ValueState::Hide);
+        let mut scope = crate::scope::Scope::default();
+        scope.set_value("module", "chatty", crate::filter::ValueState::Hide);
         let narrow = parsed_under_scope(&path, None, &Arc::new(scope.compile()), &[], None).unwrap();
         assert_eq!(narrow.len(), 3);
         scope.show_all();
@@ -198,7 +198,7 @@ mod tests {
     }
 
     /// The columns of each logcat layout as the spec's table gives them, and the sample file of each (written
-    /// from the documented output, `log_core/src/adb/testdata/README.md`) read into them.
+    /// from the documented output, `adb/testdata/README.md`) read into them.
     #[test]
     fn each_logcat_layout_opens_its_sample_with_the_columns_of_the_spec() {
         const START: &str = "Start proc 5019:com.example.app/u0a145 for service {com.example.app/com.example.app.SyncService}";
@@ -207,30 +207,30 @@ mod tests {
         let tid = ["timestamp", "pid", "tid", "level", "module", "message"];
         // (id, sample, columns, pid, tid, the message of its first line)
         let layouts: [(&str, &str, &[&str], Option<&str>, Option<&str>, String); 8] = [
-            ("builtin-logcat", include_str!("../../../log_core/src/adb/testdata/logcat_threadtime.txt"), &tid, Some("626"), Some("658"), START.into()),
+            ("builtin-logcat", include_str!("../adb/testdata/logcat_threadtime.txt"), &tid, Some("626"), Some("658"), START.into()),
             (
                 "builtin-logcat-time",
-                include_str!("../../../log_core/src/adb/testdata/logcat_time.txt"),
+                include_str!("../adb/testdata/logcat_time.txt"),
                 &["timestamp", "level", "module", "pid", "message"],
                 Some("626"),
                 None,
                 START.into(),
             ),
-            ("builtin-logcat-brief", include_str!("../../../log_core/src/adb/testdata/logcat_brief.txt"), &["level", "module", "pid", "message"], Some("626"), None, START.into()),
+            ("builtin-logcat-brief", include_str!("../adb/testdata/logcat_brief.txt"), &["level", "module", "pid", "message"], Some("626"), None, START.into()),
             (
                 "builtin-logcat-process",
-                include_str!("../../../log_core/src/adb/testdata/logcat_process.txt"),
+                include_str!("../adb/testdata/logcat_process.txt"),
                 &["level", "pid", "message"],
                 Some("626"),
                 None,
                 format!("{START}  (ActivityManager)"),
             ),
-            ("builtin-logcat-tag", include_str!("../../../log_core/src/adb/testdata/logcat_tag.txt"), &["level", "module", "message"], None, None, START.into()),
-            ("builtin-logcat-thread", include_str!("../../../log_core/src/adb/testdata/logcat_thread.txt"), &["level", "pid", "tid", "message"], Some("626"), Some("658"), START.into()),
+            ("builtin-logcat-tag", include_str!("../adb/testdata/logcat_tag.txt"), &["level", "module", "message"], None, None, START.into()),
+            ("builtin-logcat-thread", include_str!("../adb/testdata/logcat_thread.txt"), &["level", "pid", "tid", "message"], Some("626"), Some("658"), START.into()),
             // The header line of the first record, whose message lines are the rows under it.
             (
                 "builtin-logcat-long",
-                include_str!("../../../log_core/src/adb/testdata/logcat_long.txt"),
+                include_str!("../adb/testdata/logcat_long.txt"),
                 &tid,
                 Some("626"),
                 Some("658"),
@@ -238,7 +238,7 @@ mod tests {
             ),
             (
                 "builtin-logcat-studio",
-                include_str!("../../../log_core/src/adb/testdata/logcat_studio.txt"),
+                include_str!("../adb/testdata/logcat_studio.txt"),
                 &["timestamp", "pid", "tid", "module", "package", "level", "message"],
                 Some("626"),
                 Some("658"),
@@ -282,16 +282,16 @@ mod tests {
         let none = FormatChoices::default();
         let id_of = |choices: &FormatChoices, path: &Path| format_with(&lib, choices, path).map(|f| f.id);
         let samples = [
-            ("a.txt", include_str!("../../../log_core/src/adb/testdata/logcat_threadtime.txt"), Some("builtin-logcat")),
-            ("b.txt", include_str!("../../../log_core/src/adb/testdata/logcat_time.txt"), Some("builtin-logcat-time")),
-            ("c.txt", include_str!("../../../log_core/src/adb/testdata/logcat_brief.txt"), Some("builtin-logcat-brief")),
-            ("d.txt", include_str!("../../../log_core/src/adb/testdata/logcat_process.txt"), Some("builtin-logcat-process")),
-            ("e.txt", include_str!("../../../log_core/src/adb/testdata/logcat_tag.txt"), Some("builtin-logcat-tag")),
-            ("f.txt", include_str!("../../../log_core/src/adb/testdata/logcat_thread.txt"), Some("builtin-logcat-thread")),
-            ("g.txt", include_str!("../../../log_core/src/adb/testdata/logcat_long.txt"), Some("builtin-logcat-long")),
-            ("h.txt", include_str!("../../../log_core/src/adb/testdata/logcat_studio.txt"), Some("builtin-logcat-studio")),
+            ("a.txt", include_str!("../adb/testdata/logcat_threadtime.txt"), Some("builtin-logcat")),
+            ("b.txt", include_str!("../adb/testdata/logcat_time.txt"), Some("builtin-logcat-time")),
+            ("c.txt", include_str!("../adb/testdata/logcat_brief.txt"), Some("builtin-logcat-brief")),
+            ("d.txt", include_str!("../adb/testdata/logcat_process.txt"), Some("builtin-logcat-process")),
+            ("e.txt", include_str!("../adb/testdata/logcat_tag.txt"), Some("builtin-logcat-tag")),
+            ("f.txt", include_str!("../adb/testdata/logcat_thread.txt"), Some("builtin-logcat-thread")),
+            ("g.txt", include_str!("../adb/testdata/logcat_long.txt"), Some("builtin-logcat-long")),
+            ("h.txt", include_str!("../adb/testdata/logcat_studio.txt"), Some("builtin-logcat-studio")),
             // Messages only: no layout.
-            ("i.txt", include_str!("../../../log_core/src/adb/testdata/logcat_raw.txt"), None),
+            ("i.txt", include_str!("../adb/testdata/logcat_raw.txt"), None),
             // Not logcat at all.
             ("j.txt", "Sep  5 12:34:56 host sshd[812]: Accepted publickey\nSep  5 12:34:57 host sshd[812]: closed\n", None),
         ];
@@ -302,7 +302,7 @@ mod tests {
         }
         // `logcat*` is threadtime's glob: a file named so in another layout is read by its lines, and a threadtime one as before.
         let named = d.join("logcat-brief.txt");
-        std::fs::write(&named, include_str!("../../../log_core/src/adb/testdata/logcat_brief.txt")).unwrap();
+        std::fs::write(&named, include_str!("../adb/testdata/logcat_brief.txt")).unwrap();
         assert_eq!(id_of(&none, &named).as_deref(), Some("builtin-logcat-brief"));
         let unread = d.join("logcat-none.txt");
         std::fs::write(&unread, "nothing to see\n").unwrap();

@@ -1,0 +1,23 @@
+[package]
+name = "log_mcp"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# The Standalone MCP Server (ADR-0051): log files over stdio, on `log_core`
+# only. CI checks that no gpui or nsh crate comes in
+# (scripts/check_core_deps.sh log_mcp).
+
+[dependencies]
+log_core = { path = "../log_core" }
+# The version log_nsh uses.
+rmcp = { version = "3.16.0", default-features = false, features = ["server", "macros", "transport-io"] }
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "sync", "time", "io-std"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+log = "0.4.35"
+# To stderr: stdout holds only the protocol.
+env_logger = "0.11.13"
+
+[dev-dependencies]
+tempfile = "3.27.0"

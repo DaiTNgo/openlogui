@@ -36,6 +36,7 @@ pub fn grid(w: Ws) -> impl IntoElement {
 pub(crate) mod tests {
     use super::*;
     use super::widths::{COL_DETECTED, shown_width};
+    use crate::files::reading::ParsedRowColors;
     use crate::kit::tokens::Palette;
     use crate::spaces::SharedSpace;
     use log_core::view_cols::{ManualWidth, ViewCol};

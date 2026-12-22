@@ -2,7 +2,8 @@
 
 use log_core::view_cols::{ViewCol};
 use crate::kit::colors;
-use crate::files::reading::{Cell, ParsedRow};
+use crate::files::reading::{Cell, ParsedRow, ParsedRowColors};
+use crate::live::OutsideScope;
 use std::borrow::Cow;
 use crate::kit::*;
 use crate::kit::tokens::{Palette, AppTheme};

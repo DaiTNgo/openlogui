@@ -1,21 +1,21 @@
 //! Opening a Space: reading its files and building the merged view.
 
-use crate::files::reading::Stats;
-use crate::spaces::timeline::LINEAGE;
-use crate::spaces::timeline::Skew;
-use crate::spaces::timeline::mark_mismatches;
-use log_core::files::names::file_names;
-use log_core::filter_index::ViewIndex;
-use log_core::index::view_rows::ViewRows;
-use log_core::log_format::FormatChoice;
-use log_core::log_format::LogFormat;
-use log_core::row_order::RotationNumbering;
-use log_core::row_order::RowOrder;
-use log_core::space_view::ParsedFile;
-use log_core::space_view::build_space_view_listed;
-use log_core::space_view::build_space_view_with_offsets;
-use log_core::space_view::space_index;
-use log_core::workspace::log_space::LogFile;
+use crate::space::reading::Stats;
+use crate::space::LINEAGE;
+use crate::space::Skew;
+use crate::space::mark_mismatches;
+use crate::files::names::file_names;
+use crate::filter_index::ViewIndex;
+use crate::index::view_rows::ViewRows;
+use crate::log_format::FormatChoice;
+use crate::log_format::LogFormat;
+use crate::row_order::RotationNumbering;
+use crate::row_order::RowOrder;
+use crate::space_view::ParsedFile;
+use crate::space_view::build_space_view_listed;
+use crate::space_view::build_space_view_with_offsets;
+use crate::space_view::space_index;
+use crate::workspace::log_space::LogFile;
 use std::collections::BTreeMap;
 use std::io;
 use std::path::PathBuf;
@@ -115,16 +115,16 @@ impl Space {
         order: RowOrder,
         numbering: RotationNumbering,
         listed: &[usize],
-        scope: &Arc<log_core::scope::ScopeTest>,
+        scope: &Arc<crate::scope::ScopeTest>,
     ) -> io::Result<Self> {
         let own: Vec<Option<LogFormat>> = paths.iter().map(|p| crate::formats::format_for(lib, p)).collect();
         // What each file reads with shown alone: its Source File's Log Format, else its own.
-        let alone_formats: Vec<Option<LogFormat>> = own.iter().enumerate().map(|(i, o)| log_core::log_format::alone_format(lib, file_formats.get(&i), o.as_ref()).cloned()).collect();
+        let alone_formats: Vec<Option<LogFormat>> = own.iter().enumerate().map(|(i, o)| crate::log_format::alone_format(lib, file_formats.get(&i), o.as_ref()).cloned()).collect();
         // A Log Space of one file reads it as it is shown alone. Of several it reads with its
         // own (`kept`), the first file's as it reads alone when it has none yet: the columns
         // a file had when it was the only one stay.
         let own_refs: Vec<Option<&LogFormat>> = alone_formats.iter().map(Option::as_ref).collect();
-        let (applied, kept) = log_core::log_format::space_format(lib, kept.as_ref(), &own_refs);
+        let (applied, kept) = crate::log_format::space_format(lib, kept.as_ref(), &own_refs);
         let reading = Reading::of(applied.cloned(), kept);
         let mut parsed = Vec::new();
         for path in paths {
@@ -139,7 +139,7 @@ impl Space {
                     parsed.push((path.clone(), ParsedFile::failed(format!("{}: not found", path.display())), true));
                 }
                 Err(e) => {
-                    log::warn!("read file failed: {} ({}): {}", log_core::fail::file_name(path), path.display(), log_core::fail::describe(&e));
+                    log::warn!("read file failed: {} ({}): {}", crate::fail::file_name(path), path.display(), crate::fail::describe(&e));
                     return Err(io::Error::new(e.kind(), format!("{}: {e}", path.display())));
                 }
             }
@@ -150,7 +150,7 @@ impl Space {
         let mut files: Vec<SpaceFile> = parsed.into_iter().zip(given).map(|((path, parsed, missing), name)| SpaceFile { source: Arc::from(name.as_str()), name, path, parsed, missing, mismatch: false, held: false, offset_us: 0, row_key: None, row_sources: None }).collect();
         // A copy of Copy as one file read alone: its `.sources` gives each line's Source File.
         if let [one] = files.as_mut_slice() {
-            one.row_sources = log_core::source_map::load_for(&one.path, one.line_count());
+            one.row_sources = crate::source_map::load_for(&one.path, one.line_count());
         }
         // Received is a Live Log Space's: a Static one reads it as Time.
         let order = if order.allowed(false) { order } else { RowOrder::Time };
@@ -218,7 +218,7 @@ impl Space {
     /// (none is left out: the places in `rows` are theirs). The Filter index
     /// is built over those rows. Clock Offset is not applied.
     pub fn of_arrival_with(name: String, files: Vec<SpaceFile>, rows: ViewRows, reading: Reading, alone_formats: Vec<Option<LogFormat>>, buckets: usize, labels: usize) -> Self {
-        use log_core::index::meta::NO_TIME;
+        use crate::index::meta::NO_TIME;
         let mut files = files;
         let mut alone_formats = alone_formats;
         alone_formats.resize(files.len(), reading.format.clone());
@@ -244,7 +244,7 @@ impl Space {
         logs: Vec<LogFile>,
         files: Vec<SpaceFile>,
         alone_formats: Vec<Option<LogFormat>>,
-        view: log_core::view_data::ViewData,
+        view: crate::view_data::ViewData,
         index: ViewIndex,
         reading: Reading,
         order: RowOrder,

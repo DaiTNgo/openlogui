@@ -4,9 +4,6 @@ use nsh_core::element::ElementRef;
 use nsh_core::prelude::*;
 use std::sync::Arc;
 
-/// Rows scanned between two looks at whether the scan is still wanted.
-pub(super) const SCAN_BLOCK: usize = 65_536;
-
 pub use log_core::search::{Bad, Compiled}; // layout shim: ticket 20
 use log_core::search::Matches;
 
