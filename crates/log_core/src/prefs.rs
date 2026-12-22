@@ -233,13 +233,19 @@ pub fn def_of(key: &str) -> Option<&'static Def> {
     DEFS.iter().find(|d| d.key == key)
 }
 
-/// The settings whose label, help or place has `q` (any case); empty `q`: none.
+/// The settings whose label, help or place has `q` (any case), or that are under
+/// a switch whose label has it (`switch_parent`); empty `q`: none.
 pub fn search(q: &str) -> Vec<&'static Def> {
     let q = q.trim().to_lowercase();
     if q.is_empty() {
         return Vec::new();
     }
-    DEFS.iter().filter(|d| format!("{} {} {}", d.label, d.help, d.place).to_lowercase().contains(&q)).collect()
+    let under = |d: &Def| {
+        std::iter::successors(switch_parent(d.key), |k| switch_parent(k))
+            .filter_map(def_of)
+            .any(|p| p.label.to_lowercase().contains(&q))
+    };
+    DEFS.iter().filter(|d| format!("{} {} {}", d.label, d.help, d.place).to_lowercase().contains(&q) || under(d)).collect()
 }
 
 /// A typed number: digits, maybe with `,`, `.`, `_` or spaces between groups.
