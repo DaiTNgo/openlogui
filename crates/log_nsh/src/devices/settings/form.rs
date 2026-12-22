@@ -295,7 +295,7 @@ fn foot_bar(w: Ws, n: &str) -> View {
     // An ADB Device whose Logcat defaults are refused (Advanced…) is not saved.
     let blocked = computed({
         let name = name.clone();
-        move || draft(w, &name).is_some_and(|d| d.kind == Kind::Adb && crate::devices::logcat_advanced::blocked_by(&d.logcat_advanced, "", &d.apps()).is_some())
+        move || draft(w, &name).is_some_and(|d| d.kind == Kind::Adb && crate::devices::logcat_advanced::blocked_by(&d.logcat_advanced, "", &[]).is_some())
     });
     view()
         .flex_none()

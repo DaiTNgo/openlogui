@@ -686,7 +686,7 @@ pub fn body(w: Ws) -> View {
             )
             .child(match crate::devices::logcat_advanced::blocked_by(&spec.advanced, "", &spec.packages) {
                 Some(why) => list_note(format!("Not followed: {why}. Change its Logcat defaults in its Settings."), NoteTone::Error),
-                None if spec.advanced.is_default() => list_note(format!("Follow reads its Logcat; the app and buffers are its defaults (its Settings), or chosen in its tab. {name}$ <command> follows a command."), NoteTone::Muted),
+                None if spec.advanced.is_default() => list_note(format!("Follow reads its Logcat with its defaults. The app is chosen in its tab, or with Edit… on the Logcat. {name}$ <command> follows a command."), NoteTone::Muted),
                 None => list_note(format!("Follow reads its Logcat with its defaults (its Settings), Advanced: {}. {name}$ <command> follows a command.", spec.advanced.summary().replace('\n', ", ")), NoteTone::Muted),
             });
     }

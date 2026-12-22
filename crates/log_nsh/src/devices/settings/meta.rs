@@ -126,9 +126,9 @@ pub(super) fn save(w: Ws, name: &str) {
     if !check(w, name, &d) {
         return;
     }
-    // Logcat defaults with an option refused, or apps with a layout that has no pid: not saved, and why.
+    // Logcat defaults with an option refused: not saved, and why. Its apps are not on the form, so they never block a Save (following says why).
     if d.kind == Kind::Adb {
-        if let Some(why) = crate::devices::logcat_advanced::blocked_by(&d.logcat_advanced, "", &d.apps()) {
+        if let Some(why) = crate::devices::logcat_advanced::blocked_by(&d.logcat_advanced, "", &[]) {
             return w.dev.form_error.set(Some(FormError::line(name, why)));
         }
     }
