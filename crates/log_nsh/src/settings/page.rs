@@ -172,7 +172,7 @@ fn nav(w: Ws) -> View {
         );
     }
     list.child(spacer()).child(
-        ui("Changes apply at once and are kept across restarts. A blue dot marks a preference you changed; ↺ puts the default back.")
+        ui("Changes apply at once and are kept across restarts. A blue dot marks a preference you changed; ↺ beside a typed value puts its default back.")
             .whitespace_normal()
             .text_xs()
             .text_color(theme().faint())

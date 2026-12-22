@@ -287,7 +287,24 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .collect(),
         ),
     };
-    let tip = copy::default_text(d);
+    // ↺ only where the value is typed or picked from the disk, so its default is hard to know; a switch or a list of choices shows what to pick. The slot keeps its place while the value is the default.
+    let typed = !matches!(d.kind, Kind::Switch(_) | Kind::Choice { .. } | Kind::Theme);
+    let mut side = view().flex_none().flex_row().items_center().gap_1p5();
+    if typed {
+        let tip = copy::default_text(d);
+        side = side.child(view().w(px(size::BTN_SM)).h(px(size::BTN_SM)).child(dynamic(move || {
+            if !changed() {
+                return view();
+            }
+            box_btn(size::BTN_SM, size::BTN_SM)
+                .rounded_md()
+                .label("Reset to default")
+                .tooltip(crate::kit::overlay::tip(tip.clone()))
+                .test_id(&format!("reset-{key}"))
+                .on_press(move || reset(w, key))
+                .child(ui("↺").text_sm().text_color(theme().muted_foreground))
+        })));
+    }
     view()
         .flex_row()
         .items_center()
@@ -298,27 +315,7 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
         .border_color(theme().line_soft())
         .test_id(&format!("row-{key}"))
         .child(info)
-        .child(
-            view()
-                .flex_none()
-                .flex_row()
-                .items_center()
-                .gap_1p5()
-                .child(
-                    box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
-                        .opacity(move || if changed() { 1.0_f32 } else { 0.0 })
-                        .label("Reset to default")
-                        .tooltip(crate::kit::overlay::tip(tip))
-                        .test_id(&format!("reset-{key}"))
-                        .on_press(move || {
-                            if changed() {
-                                reset(w, key)
-                            }
-                        })
-                        .child(ui("↺").text_sm().text_color(theme().muted_foreground)),
-                )
-                .child(control),
-        )
+        .child(side.child(control))
 }
 
 /// Under Allow devices: how many Devices are marked for agents, and where

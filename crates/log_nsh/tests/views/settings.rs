@@ -208,7 +208,8 @@ fn a_switch_and_a_number_are_kept_for_the_next_start() {
     app.press("id:reset-liveWindow").unwrap();
     app.press("id:set-page-log").unwrap();
     settle(&mut app, 300);
-    app.press("id:reset-syntaxColor").unwrap();
+    assert!(app.press("id:reset-syntaxColor").is_err(), "a switch has no reset");
+    app.press("id:set-syntaxColor").unwrap();
     settle(&mut app, 200);
     assert_eq!(checked(&app, "id:set-syntaxColor"), Some(Checked::True));
     let kept = std::fs::read_to_string(dir().join("config/settings.tsv")).unwrap();
@@ -572,10 +573,13 @@ fn agents(app: &mut Headless) {
 /// Back to the defaults, for the next test (they share the config folder).
 fn mcp_defaults(app: &mut Headless) {
     set_fake(None);
-    for k in ["mcpServer", "mcpPort"] {
-        app.press(&format!("id:reset-{k}")).unwrap();
+    if checked(app, "id:set-mcpServer") == Some(Checked::True) {
+        app.press("id:set-mcpServer").unwrap();
         settle(app, 200);
     }
+    // Gone while the port is the default.
+    let _ = app.press("id:reset-mcpPort");
+    settle(app, 200);
 }
 
 #[test]
