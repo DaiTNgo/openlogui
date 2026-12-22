@@ -421,7 +421,7 @@ fn row(w: Ws, l: Listed, lib: &[LogFormat], last: Option<LastRead>) -> View {
         .child(
             ibtn(Lucide::Ellipsis, format!("{name} menu"), format!("plugin-menu-{name}"))
                 .size(BtnSize::Row)
-                .color(theme().fg_2())
+                .icon_color(theme().fg_2())
                 .in_row()
                 .no_tip()
                 .on_press(move || menu(w, n.clone())),

@@ -750,7 +750,7 @@ fn search_highlight_is_one_value_in_the_find_bar_and_in_settings() {
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let mut app = app();
     let kept = || std::fs::read_to_string(dir().join("config/settings.tsv")).unwrap_or_default();
-    let painted = |app: &Headless| app.screen().accessibility_state("id:fp-search-highlight").unwrap().selected;
+    let painted = |app: &Headless| app.screen().accessibility_state("id:fp-search-highlight").unwrap().pressed == Some(Checked::True);
     if app.screen().count("id:fp-search-highlight").unwrap_or(0) == 0 {
         app.press_key("mod+j").unwrap();
         settle(&mut app, 300);

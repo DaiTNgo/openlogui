@@ -171,30 +171,28 @@ pub fn overlay(w: Ws) -> impl IntoElement {
     let e = w.live.logcat_edit;
     when(move || e.editing.with(|x| x.is_some()), move || {
         let Some(ed) = e.editing.get_untracked() else { return view().into_element() };
-        let ticks = dynamic(move || {
-            let now = e.buffers.get();
-            let mut row = view().flex_row().flex_wrap().gap_1p5().test_id("logcat-edit-buffers");
-            for b in crate::devices::adb_app::BUFFERS {
-                let on = now.iter().any(|x| x == b);
-                let flip = move || {
-                            e.error.set(None);
-                            e.buffers.update(|v| match v.iter().position(|x| x == b) {
-                                // At least one buffer stays ticked.
-                                Some(i) if v.len() > 1 => {
-                                    v.remove(i);
-                                }
-                                Some(_) => {}
-                                None => v.push(b.to_string()),
-                            });
-                };
-                row = row.child(
-                    tick_row(on, format!("Read the {b} buffer"), &format!("logcat-edit-buffer-{b}"), flip, mono(b).text_xs().text_color(theme().fg_2()))
-                        .px_1p5()
-                        .py_1(),
-                );
-            }
-            row
-        });
+        let mut ticks = view().flex_row().flex_wrap().gap_1p5().test_id("logcat-edit-buffers");
+        for b in crate::devices::adb_app::BUFFERS {
+            let flip = move || {
+                e.error.set(None);
+                e.buffers.update(|v| match v.iter().position(|x| x == b) {
+                    // At least one buffer stays ticked.
+                    Some(i) if v.len() > 1 => {
+                        v.remove(i);
+                    }
+                    Some(_) => {}
+                    None => v.push(b.to_string()),
+                });
+            };
+            ticks = ticks.child(
+                checkbox(format!("Read the {b} buffer"), format!("logcat-edit-buffer-{b}"))
+                    .checked(move || e.buffers.with(|v| v.iter().any(|x| x == b)))
+                    .label(mono(b).text_xs().text_color(theme().fg_2()))
+                    .on_change(move |_| flip())
+                    .px_1p5()
+                    .py_1(),
+            );
+        }
         // The apps of the Device, as its tab listed them when it connected.
         let listed = w.dev.rt_with(&ed.device, |rt| match &rt.adb.apps {
             Some(Ok(v)) => v.clone(),

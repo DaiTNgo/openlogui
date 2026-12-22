@@ -1,9 +1,9 @@
-//! Button builders on the nsh-base `Button`: text ([`btn`]) and icon ([`ibtn`]) buttons, the bar, note and
-//! mark buttons, and the hover grounds.
+//! The one button, [`Btn`], on nsh-base `Button` / `Toggle`: its presets ([`btn`], [`ibtn`], [`link_btn`],
+//! [`more_btn`], [`chevron_btn`]), the note button and the hover grounds.
 
-use nsh_base::{ButtonElement, button, theme};
+use nsh_base::{button, theme, toggle};
 use nsh_core::element::ComponentBuilder;
-use nsh_core::AccessibilityState;
+use nsh_core::{AccessibilityState, Checked};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use nsh_icon::Icon;
@@ -14,72 +14,10 @@ use crate::kit::colors;
 use crate::kit::icon;
 use crate::kit::mono;
 use crate::kit::more_dots;
+use crate::kit::row_focus::{Held, RowFocus};
 use crate::kit::soft_ground;
 use crate::kit::ui;
 use crate::size;
-
-/// The design's 24×24 icon button (`.ib`): pressed paints it accent on soft accent ground.
-pub(crate) fn icon_btn(path: Icon, label: &'static str, id: &'static str, on: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
-    icon_btn_with(path, label, id, on, None, press)
-}
-
-/// [`icon_btn`] of a button that opens a popup (a menu, a popover the app shows): screen readers hear
-/// "has popup" and, by `open`, expanded or collapsed.
-#[allow(dead_code)] // kit API
-pub(crate) fn icon_btn_popup(path: Icon, label: &'static str, id: &'static str, on: impl Fn() -> bool + 'static, open: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
-    icon_btn_with(path, label, id, on, Some(Rc::new(open)), press)
-}
-
-fn icon_btn_with(path: Icon, label: &'static str, id: &'static str, on: impl Fn() -> bool + 'static, open: Option<Rc<dyn Fn() -> bool>>, press: impl Fn() + 'static) -> View {
-    let b = button();
-    let b = match open {
-        Some(open) => b.has_popup(true).expanded(move || Some(open())),
-        None => b,
-    };
-    ibtn(path, label, id).size(BtnSize::Regular).on(on).no_tip().build(b, Rc::new(press))
-}
-
-/// A toggle of the status bar and the dock footers: no ground while on, only
-/// the icon turns accent (off it is muted); a ground shows on hover only.
-pub(crate) fn bar_btn(path: Icon, label: impl IntoReactive<SharedString>, id: &'static str, on: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
-    bar_btn_with(path, label, id, on, None, press)
-}
-
-/// [`bar_btn`] of a button that opens a popup: see [`icon_btn_popup`].
-#[allow(dead_code)] // kit API
-pub(crate) fn bar_btn_popup(path: Icon, label: impl IntoReactive<SharedString>, id: &'static str, on: impl Fn() -> bool + 'static, open: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
-    bar_btn_with(path, label, id, on, Some(Rc::new(open)), press)
-}
-
-fn bar_btn_with(path: Icon, label: impl IntoReactive<SharedString>, id: &'static str, on: impl Fn() -> bool + 'static, open: Option<Rc<dyn Fn() -> bool>>, press: impl Fn() + 'static) -> View {
-    let on = Rc::new(on);
-    let (on_sel, on_fg) = (on.clone(), on);
-    // `label` is a reactive text here, so it goes through `ComponentBuilder`'s setter.
-    let b = ComponentBuilder::accessibility_label(
-        button()
-            .size_full()
-            .flex_row()
-            .items_center()
-            .justify_center()
-            .rounded_md()
-            .cursor_pointer()
-            .focus_visible(|s| s.bg(theme().accent))
-            .selected(move || on_sel()),
-        label,
-    )
-    .test_id(id);
-    let b = match open {
-        Some(open) => b.has_popup(true).expanded(move || Some(open())),
-        None => b,
-    };
-    view()
-        .w(px(size::BTN))
-        .h(px(size::BTN))
-        .flex_row()
-        .rounded_md()
-        .hover_bg()
-        .child(b.on_press(press).child(icon(path, size::ICON).text_color(move || if on_fg() { theme().primary } else { theme().muted_foreground })))
-}
 
 // ----- buttons --------------------------------------------------------------
 
@@ -177,35 +115,7 @@ pub(crate) fn row_btn() -> View {
     pressable().flex_row().items_center()
 }
 
-/// A small inline accent text button ("↑ More above", "+ Add lines").
-pub(crate) fn text_btn(label: impl IntoReactive<SharedString>, id: impl AsRef<str>, press: impl Fn() + 'static) -> View {
-    text_btn_with(label, id, None, press)
-}
-
-/// [`text_btn`] of a button that opens a popup: see [`icon_btn_popup`].
-#[allow(dead_code)] // kit API
-pub(crate) fn text_btn_popup(label: impl IntoReactive<SharedString>, id: impl AsRef<str>, open: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
-    text_btn_with(label, id, Some(Rc::new(open)), press)
-}
-
-fn text_btn_with(label: impl IntoReactive<SharedString>, id: impl AsRef<str>, open: Option<Rc<dyn Fn() -> bool>>, press: impl Fn() + 'static) -> View {
-    let b = button()
-        .flex_row()
-        .items_center()
-        .px_1p5()
-        .py(px(1.0))
-        .rounded_md()
-        .cursor_pointer()
-        .focus_visible(|s| s.bg(theme().accent))
-        .test_id(id.as_ref());
-    let b = match open {
-        Some(open) => b.has_popup(true).expanded(move || Some(open())),
-        None => b,
-    };
-    pressable().flex_row().rounded_md().child(b.on_press(press).child(ui(label).text_xs().text_color(theme().primary)))
-}
-
-/// A button of the status-bar note (Undo, or the note's action): the box of [`text_btn`], but `content` is its own
+/// A button of the status-bar note (Undo, or the note's action): the box of a small link, but `content` is its own
 /// (the semibold label, the shortcut). `held(true / false)` tells the note the keyboard focus came to the button or
 /// left it, so the note does not hide under it (WCAG 2.2.1).
 pub(crate) fn note_btn(id: impl AsRef<str>, held: impl Fn(bool) + Clone + 'static, press: impl Fn() + 'static, content: impl IntoElement) -> View {
@@ -227,14 +137,31 @@ pub(crate) fn note_btn(id: impl AsRef<str>, held: impl Fn(bool) + Clone + 'stati
     )
 }
 
-/// What a [`Btn`] says: the main action, another one, one that destroys, or an accent one (accent text and
-/// border on the ground).
+// ----- the button -------------------------------------------------------------
+
+/// How much a [`Btn`] stands out: filled, on the page's ground with an edge, nothing until the pointer is
+/// over it, or nothing even while checked.
 #[derive(Clone, Copy, PartialEq)]
-pub(crate) enum BtnTone {
+pub(crate) enum Appearance {
     Primary,
     Secondary,
-    Danger,
+    Subtle,
+    Transparent,
+}
+
+/// `Circular`: round ends, or a round icon button.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Shape {
+    Rounded,
+    Circular,
+}
+
+/// What a [`Btn`] says, not a color.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum BtnTone {
+    Neutral,
     Accent,
+    Danger,
 }
 
 /// The height of a button: `BTN_XS`, `BTN_SM`, `BTN`, `ROW_H`, `SMALL_BAR_H`.
@@ -242,7 +169,7 @@ pub(crate) enum BtnTone {
 pub(crate) enum BtnSize {
     Xs,
     Small,
-    Regular,
+    Medium,
     Row,
     Bar,
 }
@@ -252,74 +179,159 @@ impl BtnSize {
         match self {
             BtnSize::Xs => size::BTN_XS,
             BtnSize::Small => size::BTN_SM,
-            BtnSize::Regular => size::BTN,
+            BtnSize::Medium => size::BTN,
             BtnSize::Row => size::ROW_H,
             BtnSize::Bar => size::SMALL_BAR_H,
         }
     }
 }
 
-/// A text button: its settings, until [`Btn::on_press`] or [`Btn::face`] builds it.
-pub(crate) struct Btn {
-    label: Reactive<SharedString>,
-    id: String,
-    tone: BtnTone,
-    size: BtnSize,
-    enabled: Option<Rc<dyn Fn() -> bool>>,
-    icon: Option<Icon>,
-    key: Option<&'static str>,
-    width: Option<f32>,
-    min_w: Option<f32>,
-    tip: Option<SharedString>,
-    name: Option<SharedString>,
-    focus: bool,
-}
+type Flag = Rc<dyn Fn() -> bool>;
 
-/// A text button, Secondary and Regular until told otherwise.
-pub(crate) fn btn(label: impl IntoReactive<SharedString>, id: impl AsRef<str>) -> Btn {
-    Btn {
-        label: label.into_reactive(),
-        id: id.as_ref().to_string(),
-        tone: BtnTone::Secondary,
-        size: BtnSize::Regular,
-        enabled: None,
-        icon: None,
-        key: None,
-        width: None,
-        min_w: None,
-        tip: None,
-        name: None,
-        focus: true,
+fn flag(value: impl IntoReactive<bool>) -> Flag {
+    match value.into_reactive() {
+        Reactive::Static(v) => Rc::new(move || v),
+        Reactive::Bound(f) => f,
     }
 }
 
-/// The colors of a [`Btn`]: ground, edge, text, and the ground and edge under the pointer.
+/// A button: its settings, until [`Btn::on_press`], [`Btn::on_press_at`] or [`Btn::face`] builds it.
+pub(crate) struct Btn {
+    /// None: an icon alone.
+    label: Option<Reactive<SharedString>>,
+    /// The name an icon button was made with: its tooltip and what screen readers say.
+    title: Option<SharedString>,
+    id: String,
+    appearance: Appearance,
+    tone: Option<BtnTone>,
+    size: BtnSize,
+    shape: Shape,
+    icon: Option<Icon>,
+    icon_size: Option<f32>,
+    icon_color: Option<AdaptiveColor>,
+    box_size: Option<f32>,
+    width: Option<f32>,
+    min_w: Option<f32>,
+    disabled: Option<Flag>,
+    checked: Option<Flag>,
+    popup: Option<Flag>,
+    expanded: Option<Flag>,
+    key: Option<SharedString>,
+    mono: bool,
+    name: Option<Reactive<SharedString>>,
+    tip: Option<SharedString>,
+    no_tip: bool,
+    in_row: bool,
+    focus: bool,
+    held: Option<Held>,
+    /// ⋯ in place of the icon.
+    dots: bool,
+    /// The icon is the chevron that turns with `expanded`.
+    turns: bool,
+}
+
+fn new_btn(label: Option<Reactive<SharedString>>, id: impl AsRef<str>, appearance: Appearance, size: BtnSize) -> Btn {
+    Btn {
+        label,
+        title: None,
+        id: id.as_ref().to_string(),
+        appearance,
+        tone: None,
+        size,
+        shape: Shape::Rounded,
+        icon: None,
+        icon_size: None,
+        icon_color: None,
+        box_size: None,
+        width: None,
+        min_w: None,
+        disabled: None,
+        checked: None,
+        popup: None,
+        expanded: None,
+        key: None,
+        mono: false,
+        name: None,
+        tip: None,
+        no_tip: false,
+        in_row: false,
+        focus: true,
+        held: None,
+        dots: false,
+        turns: false,
+    }
+}
+
+/// A text button, `Secondary` and `Medium` until told otherwise.
+pub(crate) fn btn(label: impl IntoReactive<SharedString>, id: impl AsRef<str>) -> Btn {
+    new_btn(Some(label.into_reactive()), id, Appearance::Secondary, BtnSize::Medium)
+}
+
+/// An icon alone, `Subtle` and `Small`; `name` is its tooltip and what screen readers say.
+pub(crate) fn ibtn(icon: Icon, name: impl Into<SharedString>, id: impl AsRef<str>) -> Btn {
+    let mut b = new_btn(None, id, Appearance::Subtle, BtnSize::Small);
+    b.icon = Some(icon);
+    b.title = Some(name.into());
+    b
+}
+
+/// A small text link: accent text with no ground until the pointer is over it.
+pub(crate) fn link_btn(label: impl IntoReactive<SharedString>, id: impl AsRef<str>) -> Btn {
+    btn(label, id).appearance(Appearance::Subtle).tone(BtnTone::Accent).size(BtnSize::Small)
+}
+
+/// The ⋯ button of a row or a bar: more of what can be done.
+pub(crate) fn more_btn(label: impl Into<SharedString>, id: impl AsRef<str>) -> Btn {
+    let mut b = ibtn(nsh_icon_lucide::Lucide::Ellipsis, label, id).no_tip().icon_size(size::ICON).icon_color(theme().fg_2());
+    b.dots = true;
+    b
+}
+
+/// The chevron that folds and unfolds a row's part, on its own small box; it turns, and screen readers hear which, by
+/// `open`. The button stays as it turns, and keeps the keyboard focus.
+pub(crate) fn chevron_btn(open: impl Fn() -> bool + 'static, label: impl Into<SharedString>, id: impl AsRef<str>) -> Btn {
+    let mut b = ibtn(nsh_icon_lucide::Lucide::ChevronRight, label, id).no_tip().box_size(size::ICON_LG).icon_size(size::ICON_XS).expanded(open);
+    b.turns = true;
+    b
+}
+
+/// The colors of a [`Btn`] at rest and under the pointer; `on_*` while checked.
 struct BtnPaint {
     bg: AdaptiveColor,
-    border: AdaptiveColor,
+    edge: Option<AdaptiveColor>,
     fg: AdaptiveColor,
+    icon: AdaptiveColor,
     hover_bg: AdaptiveColor,
-    hover_border: AdaptiveColor,
+    hover_edge: AdaptiveColor,
+    on_bg: AdaptiveColor,
+    on_edge: AdaptiveColor,
+    on_fg: AdaptiveColor,
 }
 
 impl Btn {
+    pub(crate) fn appearance(mut self, appearance: Appearance) -> Self {
+        self.appearance = appearance;
+        self
+    }
+
+    /// Short for [`Btn::appearance`]: `Primary` or `Secondary`.
     pub(crate) fn primary(self, primary: bool) -> Self {
-        self.tone(if primary { BtnTone::Primary } else { BtnTone::Secondary })
+        self.appearance(if primary { Appearance::Primary } else { Appearance::Secondary })
     }
 
     pub(crate) fn tone(mut self, tone: BtnTone) -> Self {
-        self.tone = tone;
+        self.tone = Some(tone);
         self
     }
 
     pub(crate) fn size(mut self, size: BtnSize) -> Self {
         self.size = size;
+        self.box_size = None;
         self
     }
 
-    /// While `enabled` is false: dimmed, no press, and screen readers hear it.
-    pub(crate) fn enabled(mut self, enabled: impl Fn() -> bool + 'static) -> Self {
-        self.enabled = Some(Rc::new(enabled));
+    pub(crate) fn shape(mut self, shape: Shape) -> Self {
+        self.shape = shape;
         self
     }
 
@@ -329,9 +341,43 @@ impl Btn {
         self
     }
 
-    /// A key hint after the label ("⏎").
-    pub(crate) fn key(mut self, key: &'static str) -> Self {
-        self.key = Some(key);
+    /// While true: dimmed, no press, and screen readers hear it.
+    pub(crate) fn disabled(mut self, disabled: impl IntoReactive<bool>) -> Self {
+        self.disabled = Some(flag(disabled));
+        self
+    }
+
+    /// Makes it a toggle: painted while true, and screen readers hear `pressed`.
+    pub(crate) fn checked(mut self, checked: impl IntoReactive<bool>) -> Self {
+        self.checked = Some(flag(checked));
+        self
+    }
+
+    /// It opens a popup: screen readers hear "has popup" and, by `open`, expanded or collapsed.
+    pub(crate) fn popup(mut self, open: impl Fn() -> bool + 'static) -> Self {
+        self.popup = Some(Rc::new(open));
+        self
+    }
+
+    /// It folds a part in place, with no popup.
+    pub(crate) fn expanded(mut self, expanded: impl IntoReactive<bool>) -> Self {
+        self.expanded = Some(flag(expanded));
+        self
+    }
+
+    pub(crate) fn icon_size(mut self, icon_size: f32) -> Self {
+        self.icon_size = Some(icon_size);
+        self
+    }
+
+    pub(crate) fn icon_color(mut self, color: impl Into<AdaptiveColor>) -> Self {
+        self.icon_color = Some(color.into());
+        self
+    }
+
+    /// A square of its own side, inside a chip or a dense row.
+    pub(crate) fn box_size(mut self, side: f32) -> Self {
+        self.box_size = Some(side);
         self
     }
 
@@ -345,367 +391,31 @@ impl Btn {
         self
     }
 
-    pub(crate) fn tip(mut self, tip: impl Into<SharedString>) -> Self {
-        self.tip = Some(tip.into());
+    /// A key hint after the label ("⏎").
+    pub(crate) fn key(mut self, key: impl Into<SharedString>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
+    /// The label in the data font (".*").
+    pub(crate) fn mono(mut self) -> Self {
+        self.mono = true;
         self
     }
 
     /// What screen readers say, when the label is not enough.
-    pub(crate) fn name(mut self, name: impl Into<SharedString>) -> Self {
-        self.name = Some(name.into());
-        self
-    }
-
-    /// A press leaves the keyboard focus where it is, and Tab skips it.
-    pub(crate) fn no_focus(mut self) -> Self {
-        self.focus = false;
-        self
-    }
-
-    pub(crate) fn on_press(self, press: impl Fn() + 'static) -> View {
-        self.build(button(), Rc::new(press))
-    }
-
-    /// The look with no press of its own: the trigger given to a `Menu`, which adds the press.
-    pub(crate) fn face(mut self) -> View {
-        let paint = self.paint();
-        let hover_bg = paint.hover_bg;
-        let mut v = self
-            .outer(&paint)
-            .items_center()
-            .justify_center()
-            .gap_1p5()
-            .role(AccessibilityRole::Button)
-            .focus_visible(move |s| s.bg(hover_bg))
-            .test_id(&self.id);
-        v = match self.size {
-            BtnSize::Xs => v.px_1p5(),
-            BtnSize::Small => v.px_2(),
-            BtnSize::Regular => v.px_2p5(),
-            BtnSize::Row | BtnSize::Bar => v.px_3(),
-        };
-        v = match self.enabled.clone() {
-            Some(on) => v.cursor(move || if on() { Cursor::Pointer } else { Cursor::Default }),
-            None => v.cursor_pointer(),
-        };
-        if let Some(name) = self.name.take() {
-            v = v.label(name);
-        }
-        if !self.focus {
-            v = v.focusable(false);
-        }
-        if let Some(path) = self.icon {
-            v = v.child(icon(path, size::ICON_SM).text_color(paint.fg));
-        }
-        v = v.child(ui(self.label).text_color(paint.fg).font_weight(FontWeight::MEDIUM));
-        if let Some(key) = self.key {
-            v = v.child(ui(key).text_color(paint.fg));
-        }
-        v
-    }
-
-    fn paint(&self) -> BtnPaint {
-        let regular = self.size == BtnSize::Regular;
-        match self.tone {
-            BtnTone::Primary => BtnPaint {
-                bg: theme().primary,
-                border: theme().primary,
-                fg: theme().background,
-                hover_bg: theme().primary_hover(),
-                hover_border: if regular { theme().primary_hover() } else { theme().primary },
-            },
-            BtnTone::Secondary => {
-                let border = if regular { theme().input } else { theme().border };
-                BtnPaint {
-                    bg: theme().background,
-                    border,
-                    fg: if regular { theme().foreground } else { theme().fg_2() },
-                    hover_bg: theme().accent,
-                    hover_border: border,
-                }
-            }
-            BtnTone::Danger => BtnPaint {
-                bg: theme().destructive,
-                border: theme().destructive,
-                fg: theme().background,
-                hover_bg: colors::hovered(theme().destructive),
-                hover_border: theme().destructive,
-            },
-            BtnTone::Accent => BtnPaint {
-                bg: theme().background,
-                border: theme().primary_border(),
-                fg: theme().primary,
-                hover_bg: theme().accent,
-                hover_border: theme().primary_border(),
-            },
-        }
-    }
-
-    /// The box that keeps the look: size, ground, edge, hover, the tooltip and the dimmed state.
-    fn outer(&self, paint: &BtnPaint) -> View {
-        let (bg, border, hover_bg, hover_border) = (paint.bg, paint.border, paint.hover_bg, paint.hover_border);
-        let mut v = view()
-            .h(px(self.size.height()))
-            .flex_none()
-            .flex_row()
-            .rounded_md()
-            .border_1()
-            .border_color(border)
-            .bg(bg)
-            .hover(move |s| s.bg(hover_bg).border_color(hover_border));
-        if let Some(width) = self.width {
-            v = v.w(px(width));
-        }
-        if let Some(min_w) = self.min_w {
-            v = v.min_w(px(min_w));
-        }
-        if let Some(t) = self.tip.clone() {
-            v = v.tooltip(crate::kit::overlay::tip(t));
-        }
-        if let Some(on) = self.enabled.clone() {
-            // `disabled:` comes after `hover:`, so a button that is off does not light up.
-            v = v.disabled(move || !on()).disabled_style(move |s| s.bg(bg).border_color(border).opacity(alpha::DISABLED));
-        }
-        v
-    }
-
-    /// The box, filled by the nsh-base `Button` `b`, which owns the press, the focus and the state screen readers hear.
-    fn build(self, b: ButtonElement, press: Rc<dyn Fn()>) -> View {
-        let paint = self.paint();
-        let v = self.outer(&paint);
-        let hover_bg = paint.hover_bg;
-        let mut b = b
-            .flex_grow(1.0)
-            .flex_row()
-            .items_center()
-            .justify_center()
-            .gap_1p5()
-            .rounded_md()
-            .focus_visible(move |s| s.bg(hover_bg))
-            .test_id(&self.id)
-            .on_press(move || press());
-        b = match self.size {
-            BtnSize::Xs => b.px_1p5(),
-            BtnSize::Small => b.px_2(),
-            BtnSize::Regular => b.px_2p5(),
-            BtnSize::Row | BtnSize::Bar => b.px_3(),
-        };
-        b = match self.enabled {
-            Some(on) => {
-                let off = on.clone();
-                b.disabled(move || !off()).cursor(move || if on() { Cursor::Pointer } else { Cursor::Default })
-            }
-            None => b.cursor_pointer(),
-        };
-        if let Some(name) = self.name {
-            b = ComponentBuilder::accessibility_label(b, name);
-        }
-        if !self.focus {
-            b = b.focusable(false);
-        }
-        if let Some(path) = self.icon {
-            b = b.child(icon(path, size::ICON_SM).text_color(paint.fg));
-        }
-        b = b.child(ui(self.label).text_color(paint.fg).font_weight(FontWeight::MEDIUM));
-        if let Some(key) = self.key {
-            b = b.child(ui(key).text_color(paint.fg));
-        }
-        v.child(b)
-    }
-}
-
-/// A 24 pt primary or secondary action button with an enabled flag: both
-/// variants carry `.border_1()` so primary, secondary, hover and disabled states
-/// share the exact same outer box and never shift by 2 pt.
-pub(crate) fn action_btn_state(
-    label: impl Into<SharedString>,
-    id: impl AsRef<str>,
-    primary: bool,
-    enabled: bool,
-    press: impl Fn() + 'static,
-) -> View {
-    btn(label.into(), id).primary(primary).enabled(move || enabled).build(button(), Rc::new(press))
-}
-
-/// Enabled 24 pt primary (`primary == true`) or secondary (`false`) action button.
-pub(crate) fn action_btn(
-    label: impl Into<SharedString>,
-    id: impl AsRef<str>,
-    primary: bool,
-    press: impl Fn() + 'static,
-) -> View {
-    action_btn_state(label, id, primary, true, press)
-}
-
-// ----- small look-alike buttons (cleanup ticket 04) ----------------------------
-
-/// A small square icon button inside a row or tab (the dock's pin / more / close, a tab's ×): `box_px` square,
-/// `rounded_md`, the stronger hover ground (it shows over the row's own HOVER). The nsh-base `Button` fills it
-/// and owns the press, the keyboard focus and the label screen readers hear. A tooltip is added by the caller.
-pub(crate) fn small_icon_btn(path: Icon, box_px: f32, icon_px: f32, color: impl Into<AdaptiveColor>, label: &'static str, id: impl AsRef<str>, press: impl Fn() + 'static) -> View {
-    let mut b = ibtn(path, label, id).glyph(icon_px).color(color).in_row().no_tip();
-    b.box_px = box_px;
-    b.on_press(press)
-}
-
-/// [`text_btn`] with the text in `color` (Save primary, Cancel muted, Delete destructive) and `py_0p5()`, the
-/// box of the Log Formats page's buttons.
-pub(crate) fn text_btn_in(label: &'static str, id: impl AsRef<str>, color: impl Into<AdaptiveColor>, press: impl Fn() + 'static) -> View {
-    pressable().flex_row().rounded_md().child(
-        button()
-            .flex_row()
-            .items_center()
-            .px_1p5()
-            .py_0p5()
-            .rounded_md()
-            .cursor_pointer()
-            .focus_visible(|s| s.bg(theme().accent))
-            .test_id(id.as_ref())
-            .on_press(press)
-            .child(ui(label).text_xs().text_color(color.into())),
-    )
-}
-
-/// A small text button in the accent color.
-pub(crate) fn accent_link(label: impl IntoReactive<SharedString>, id: String, press: impl Fn() + 'static) -> View {
-    row_btn()
-        .h(px(size::BTN_SM))
-        .gap_1()
-        .px_1p5()
-        .rounded_md()
-        .test_id(&id)
-        .on_press(press)
-        .child(ui(label).text_xs().text_color(theme().primary))
-}
-
-// ----- icon buttons ----------------------------------------------------------
-
-/// An icon button: its settings, until [`IconBtn::on_press`] or [`IconBtn::on_press_at`] builds it.
-pub(crate) struct IconBtn {
-    path: Icon,
-    label: SharedString,
-    id: String,
-    box_px: f32,
-    glyph: Option<f32>,
-    color: Option<AdaptiveColor>,
-    on: Option<Rc<dyn Fn() -> bool>>,
-    enabled: Option<Rc<dyn Fn() -> bool>>,
-    popup: Option<Rc<dyn Fn() -> bool>>,
-    in_row: bool,
-    round: bool,
-    tip: bool,
-    word: Option<Reactive<SharedString>>,
-    dots: bool,
-    edge: bool,
-    focus: bool,
-    expanded: Option<Rc<dyn Fn() -> bool>>,
-    held: Option<crate::kit::row_focus::Held>,
-    name: Option<Reactive<SharedString>>,
-}
-
-/// An icon button, `BTN_SM` square, with `label` as its name and tooltip.
-pub(crate) fn ibtn(icon: Icon, label: impl Into<SharedString>, id: impl AsRef<str>) -> IconBtn {
-    IconBtn {
-        path: icon,
-        label: label.into(),
-        id: id.as_ref().to_string(),
-        box_px: BtnSize::Small.height(),
-        glyph: None,
-        color: None,
-        on: None,
-        enabled: None,
-        popup: None,
-        in_row: false,
-        round: false,
-        tip: true,
-        word: None,
-        dots: false,
-        edge: false,
-        focus: true,
-        expanded: None,
-        held: None,
-        name: None,
-    }
-}
-
-/// The ⋯ button of a row or a bar: more of what can be done.
-pub(crate) fn more_btn(label: impl Into<SharedString>, id: impl AsRef<str>) -> IconBtn {
-    let mut b = ibtn(nsh_icon_lucide::Lucide::Ellipsis, label, id).no_tip().glyph(size::ICON).color(theme().fg_2());
-    b.dots = true;
-    b
-}
-
-/// The chevron that folds and unfolds a row's part, on its own small box; it turns, and screen readers hear which, by
-/// `open`. The button stays as it turns, and keeps the keyboard focus.
-pub(crate) fn chevron_btn(open: impl Fn() -> bool + 'static, label: impl Into<SharedString>, id: impl AsRef<str>) -> IconBtn {
-    let mut b = ibtn(nsh_icon_lucide::Lucide::ChevronRight, label, id).no_tip().square(size::ICON_LG).glyph(size::ICON_XS);
-    b.expanded = Some(Rc::new(open));
-    b
-}
-
-impl IconBtn {
-    pub(crate) fn size(mut self, size: BtnSize) -> Self {
-        self.box_px = size.height();
-        self
-    }
-
-    /// A box of its own size, inside a chip or a dense row.
-    pub(crate) fn square(mut self, side: f32) -> Self {
-        self.box_px = side;
-        self
-    }
-
-    /// With an edge, on the page's ground: beside fields and text buttons.
-    pub(crate) fn edge(mut self) -> Self {
-        self.edge = true;
-        self
-    }
-
-    /// What screen readers say when it follows a signal, in place of the label.
     pub(crate) fn name(mut self, name: impl IntoReactive<SharedString>) -> Self {
         self.name = Some(name.into_reactive());
         self
     }
 
-    /// A press leaves the keyboard focus where it is, and Tab skips it.
-    pub(crate) fn no_focus(mut self) -> Self {
-        self.focus = false;
+    pub(crate) fn tip(mut self, tip: impl Into<SharedString>) -> Self {
+        self.tip = Some(tip.into());
         self
     }
 
-    /// The focus target of row `key`: when the row leaves, focus goes to a neighbor.
-    pub(crate) fn row_focus<K: Clone + Eq + std::hash::Hash + 'static>(mut self, rf: &crate::kit::row_focus::RowFocus<K>, key: &K) -> Self {
-        self.held = Some(rf.hold(key));
-        self
-    }
-
-    /// The icon's size: else `ICON`, and `ICON_SM` in a button under `BTN`.
-    pub(crate) fn glyph(mut self, glyph: f32) -> Self {
-        self.glyph = Some(glyph);
-        self
-    }
-
-    /// The icon's color: else muted.
-    pub(crate) fn color(mut self, color: impl Into<AdaptiveColor>) -> Self {
-        self.color = Some(color.into());
-        self
-    }
-
-    /// A toggle: accent on soft accent ground while `on`, and screen readers hear `selected`.
-    pub(crate) fn on(mut self, on: impl Fn() -> bool + 'static) -> Self {
-        self.on = Some(Rc::new(on));
-        self
-    }
-
-    /// While `enabled` is false: dimmed, no press, and screen readers hear it.
-    pub(crate) fn enabled(mut self, enabled: impl Fn() -> bool + 'static) -> Self {
-        self.enabled = Some(Rc::new(enabled));
-        self
-    }
-
-    /// It opens a popup: screen readers hear "has popup" and, by `open`, expanded or collapsed.
-    pub(crate) fn popup(mut self, open: impl Fn() -> bool + 'static) -> Self {
-        self.popup = Some(Rc::new(open));
+    pub(crate) fn no_tip(mut self) -> Self {
+        self.no_tip = true;
         self
     }
 
@@ -715,27 +425,28 @@ impl IconBtn {
         self
     }
 
-    pub(crate) fn round(mut self) -> Self {
-        self.round = true;
+    /// A press leaves the keyboard focus where it is, and Tab skips it.
+    pub(crate) fn no_focus(mut self) -> Self {
+        self.focus = false;
         self
     }
 
-    pub(crate) fn no_tip(mut self) -> Self {
-        self.tip = false;
+    /// The hold of a list's focus recovery on this button.
+    pub(crate) fn held(mut self, held: Held) -> Self {
+        self.held = Some(held);
         self
     }
 
-    /// Text after the icon.
-    pub(crate) fn word(mut self, word: impl IntoReactive<SharedString>) -> Self {
-        self.word = Some(word.into_reactive());
-        self
+    /// The focus target of row `key`: when the row leaves, focus goes to a neighbor.
+    pub(crate) fn row_focus<K: Clone + Eq + std::hash::Hash + 'static>(self, rf: &RowFocus<K>, key: &K) -> Self {
+        self.held(rf.hold(key))
     }
 
     pub(crate) fn on_press(self, press: impl Fn() + 'static) -> View {
-        self.build(button(), Rc::new(press))
+        self.build(Rc::new(press))
     }
 
-    /// [`IconBtn::on_press`] with the pointer's page position, to place a menu; from the keyboard, the button's
+    /// [`Btn::on_press`] with the pointer's page position, to place a menu; from the keyboard, the button's
     /// bottom left corner.
     pub(crate) fn on_press_at(self, press: impl Fn(Point<Points>) + 'static) -> View {
         // `Button`'s press carries no position: the box hears the mouse released, which comes before the press.
@@ -743,128 +454,297 @@ impl IconBtn {
         let released = at.clone();
         let (press, me) = (Rc::new(press), element_ref());
         let anchor = me.clone();
-        self.build(
-            button(),
-            Rc::new(move || match at.take() {
-                Some(at) => press(at),
-                None => {
-                    let (press, anchor) = (press.clone(), anchor.clone());
-                    spawn(async move {
-                        if let Some(m) = anchor.measure().await {
-                            press(point(m.page.x, m.page.y + m.frame.size.height));
-                        }
-                    });
-                }
-            }),
-        )
+        self.build(Rc::new(move || match at.take() {
+            Some(at) => press(at),
+            None => {
+                let (press, anchor) = (press.clone(), anchor.clone());
+                spawn(async move {
+                    if let Some(m) = anchor.measure().await {
+                        press(point(m.page.x, m.page.y + m.frame.size.height));
+                    }
+                });
+            }
+        }))
         .element_ref(&me)
         .on_mouse_up(move |e: &MouseEvent| released.set(Some(e.page_position)))
     }
 
-    /// The box keeps the look (size, ground, hover); the nsh-base `Button` `b` fills it and owns the press,
-    /// the keyboard focus and the state screen readers hear.
-    fn build(self, b: ButtonElement, press: Rc<dyn Fn()>) -> View {
-        let glyph = self.glyph.unwrap_or(if self.box_px < size::BTN { size::ICON_SM } else { size::ICON });
-        let color = self.color.unwrap_or(theme().muted_foreground);
-        let mut v = view().h(px(self.box_px)).flex_none().flex_row();
-        let mut b = b
-            .flex_row()
+    /// The look with no press of its own: the trigger given to a `Menu`, which adds the press.
+    pub(crate) fn face(self) -> View {
+        let paint = self.paint();
+        let focus = self.focus_ground(&paint);
+        let mut v = self
+            .outer(&paint)
             .items_center()
             .justify_center()
-            .focus_visible(|s| s.bg(theme().accent))
-            .test_id(&self.id)
-            .on_press(move || press());
-        if self.round {
-            v = v.rounded_full();
-            b = b.rounded_full();
-        } else {
-            v = v.rounded_md();
-            b = b.rounded_md();
-        }
-        v = if self.in_row { v.hover_in_hover_bg() } else { v.hover_bg() };
-        b = match self.word {
-            Some(_) => b.flex_grow(1.0).px_1p5().gap_1(),
-            None => b.size_full(),
+            .role(AccessibilityRole::Button)
+            .focus_visible(move |s| s.bg(focus))
+            .test_id(&self.id);
+        v = self.spaced(v);
+        v = match self.disabled.clone() {
+            Some(off) => v.cursor(move || if off() { Cursor::Default } else { Cursor::Pointer }),
+            None => v.cursor_pointer(),
         };
-        if self.word.is_none() {
-            v = v.w(px(self.box_px));
-        }
-        b = match self.enabled {
-            Some(on) => {
-                let (off_box, off) = (on.clone(), on.clone());
-                v = v.disabled(move || !off_box()).disabled_style(|s| s.opacity(alpha::DISABLED));
-                b.disabled(move || !off()).cursor(move || if on() { Cursor::Pointer } else { Cursor::Default })
-            }
-            None => b.cursor_pointer(),
-        };
-        if let Some(open) = self.popup {
-            b = b.has_popup(true).expanded(move || Some(open()));
-        }
-        let turns = self.expanded.clone();
-        if let Some(open) = self.expanded {
-            b = b.expanded(move || Some(open()));
+        if let Some(name) = self.spoken() {
+            v = v.label(name);
         }
         if !self.focus {
-            b = b.focusable(false);
+            v = v.focusable(false);
         }
-        if self.edge {
-            v = v.border_1().border_color(theme().border).bg(theme().background);
-        }
-        if let Some(held) = self.held {
-            // `Button` has no focus events: the box hears them.
-            b = b.element_ref(&held.target);
-            v = v.on_focus(held.on_focus).on_blur(held.on_blur);
-        }
-        if self.tip {
-            v = v.tooltip(crate::kit::overlay::tip(self.label.clone()));
-        }
-        b = match self.name {
-            Some(name) => ComponentBuilder::accessibility_label(b, name),
-            None => ComponentBuilder::accessibility_label(b, self.label),
-        };
-        b = match self.on {
-            Some(on) => {
-                let (on_bg, on_sel) = (on.clone(), on.clone());
-                v = v.bg(move || soft_ground(on_bg()));
-                b.selected(move || on_sel()).child(icon(self.path, glyph).text_color(move || if on() { theme().primary } else { color }))
-            }
-            None if turns.is_some() => b.child(dynamic(move || {
-                let open = turns.as_ref().is_some_and(|open| open());
-                icon(if open { nsh_icon_lucide::Lucide::ChevronDown } else { nsh_icon_lucide::Lucide::ChevronRight }, glyph).text_color(color)
-            })),
-            None if self.dots => b.child(more_dots(glyph).text_color(color)),
-            None => b.child(icon(self.path, glyph).text_color(color)),
-        };
-        if let Some(word) = self.word {
-            b = b.child(ui(word).text_color(theme().fg_2()));
-        }
-        v.child(b)
+        self.content(v, &paint)
     }
-}
 
-/// A toggle whose mark is mono text (".*", "Aa"), in a field: accent on soft accent ground while `on`.
-pub(crate) fn mark_btn(mark: &'static str, label: impl Into<SharedString>, id: impl AsRef<str>, on: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
-    let on = Rc::new(on);
-    let (on_bg, on_sel, on_fg) = (on.clone(), on.clone(), on);
-    let b = button()
-        .size_full()
-        .flex_row()
-        .items_center()
-        .justify_center()
-        .rounded_md()
-        .cursor_pointer()
-        .focus_visible(|s| s.bg(theme().accent))
-        .selected(move || on_sel())
-        .test_id(id.as_ref())
-        .on_press(press);
-    view()
-        .w(px(size::BTN_SM))
-        .h(px(size::BTN_SM))
-        .flex_none()
-        .flex_row()
-        .rounded_md()
-        .bg(move || soft_ground(on_bg()))
-        .child(ComponentBuilder::accessibility_label(b, label.into()).child(
-            mono(mark).font_weight(FontWeight::SEMIBOLD).text_color(move || if on_fg() { theme().primary } else { theme().muted_foreground }),
-        ))
+    /// Whether it has an edge and its own ground.
+    fn solid(&self) -> bool {
+        matches!(self.appearance, Appearance::Primary | Appearance::Secondary)
+    }
+
+    /// A toggle that would lose its checked ground to a hover on the box, or light up while disabled: the
+    /// hover is then an overlay on the component inside.
+    fn hover_inside(&self) -> bool {
+        self.checked.is_some() && (self.appearance != Appearance::Transparent || self.disabled.is_some())
+    }
+
+    fn spoken(&self) -> Option<Reactive<SharedString>> {
+        self.name.clone().or_else(|| self.title.clone().map(Reactive::Static))
+    }
+
+    fn paint(&self) -> BtnPaint {
+        let look = self.appearance;
+        let tone = self.tone.unwrap_or(if look == Appearance::Primary { BtnTone::Accent } else { BtnTone::Neutral });
+        let clear = AdaptiveColor::TRANSPARENT;
+        let (bg, edge, fg, hover_bg, hover_edge) = match look {
+            Appearance::Primary => {
+                let (bg, hover) = match tone {
+                    BtnTone::Accent => (theme().primary, theme().primary_hover()),
+                    BtnTone::Danger => (theme().destructive, colors::hovered(theme().destructive)),
+                    _ => (theme().foreground, colors::hovered(theme().foreground)),
+                };
+                (bg, Some(bg), theme().background, hover, if tone == BtnTone::Accent { hover } else { bg })
+            }
+            Appearance::Secondary => {
+                let (edge, fg) = match tone {
+                    BtnTone::Accent => (theme().primary_border(), theme().primary),
+                    BtnTone::Danger => (theme().destructive, theme().destructive),
+                    _ => (theme().input, theme().foreground),
+                };
+                let hover = if self.in_row { colors::hover_in_hover() } else { theme().accent };
+                (theme().background, Some(edge), fg, hover, edge)
+            }
+            Appearance::Subtle | Appearance::Transparent => {
+                let fg = match tone {
+                    BtnTone::Accent => theme().primary,
+                    BtnTone::Danger => theme().destructive,
+                    // A toggle that is off, and an icon alone, are muted.
+                    _ if self.checked.is_some() || self.label.is_none() => theme().muted_foreground,
+                    _ => theme().fg_2(),
+                };
+                let hover = if self.in_row { colors::hover_in_hover() } else { colors::fg_over(alpha::HOVER_OVERLAY) };
+                (clear, None, fg, hover, clear)
+            }
+        };
+        // A solid toggle that is off is muted too.
+        let fg = if self.checked.is_some() && look == Appearance::Secondary && tone == BtnTone::Neutral { theme().muted_foreground } else { fg };
+        let icon = self.icon_color.unwrap_or(if self.label.is_none() && tone == BtnTone::Neutral && look != Appearance::Primary {
+            theme().muted_foreground
+        } else {
+            fg
+        });
+        let (on_bg, on_edge, on_fg) = match look {
+            Appearance::Secondary => (theme().primary_soft(), theme().primary_border(), theme().primary),
+            Appearance::Subtle => (theme().primary_soft(), clear, theme().primary),
+            Appearance::Transparent => (clear, clear, theme().primary),
+            Appearance::Primary => (bg, bg, fg),
+        };
+        BtnPaint { bg, edge, fg, icon, hover_bg, hover_edge, on_bg, on_edge, on_fg }
+    }
+
+    fn focus_ground(&self, paint: &BtnPaint) -> AdaptiveColor {
+        if self.appearance == Appearance::Primary { paint.hover_bg } else { theme().accent }
+    }
+
+    /// The box that keeps the look: size, ground, edge, hover, the tooltip and the dimmed state.
+    fn outer(&self, paint: &BtnPaint) -> View {
+        let (bg, hover_bg, hover_edge, on_bg, on_edge) = (paint.bg, paint.hover_bg, paint.hover_edge, paint.on_bg, paint.on_edge);
+        let side = self.box_size.unwrap_or(self.size.height());
+        let mut v = view().h(px(side)).flex_none().flex_row();
+        if self.label.is_none() || self.box_size.is_some() {
+            v = v.w(px(side));
+        }
+        if let Some(width) = self.width {
+            v = v.w(px(width));
+        }
+        if let Some(min_w) = self.min_w {
+            v = v.min_w(px(min_w));
+        }
+        v = match self.shape {
+            Shape::Rounded => v.rounded_md(),
+            Shape::Circular => v.rounded_full(),
+        };
+        if let Some(edge) = paint.edge {
+            v = v.border_1();
+            v = match self.checked.clone() {
+                Some(on) => v.border_color(move || if on() { on_edge } else { edge }),
+                None => v.border_color(edge),
+            };
+        }
+        match self.checked.clone() {
+            Some(on) if self.appearance == Appearance::Secondary => v = v.bg(move || if on() { on_bg } else { bg }),
+            Some(on) if self.appearance == Appearance::Subtle => v = v.bg(move || soft_ground(on())),
+            _ if self.solid() => v = v.bg(bg),
+            _ => {}
+        }
+        if !self.hover_inside() {
+            v = if self.solid() { v.hover(move |s| s.bg(hover_bg).border_color(hover_edge)) } else { v.hover(move |s| s.bg(hover_bg)) };
+        }
+        if !self.no_tip {
+            if let Some(t) = self.tip.clone().or_else(|| self.title.clone()) {
+                v = v.tooltip(crate::kit::overlay::tip(t));
+            }
+        }
+        if let Some(off) = self.disabled.clone() {
+            v = v.disabled(move || off());
+            // `disabled:` comes after `hover:`, so a button that is off does not light up. A toggle keeps
+            // its checked ground, and has no hover here.
+            v = match (self.checked.is_some(), paint.edge) {
+                (true, _) => v.disabled_style(|s| s.opacity(alpha::DISABLED)),
+                (false, Some(edge)) => v.disabled_style(move |s| s.bg(bg).border_color(edge).opacity(alpha::DISABLED)),
+                (false, None) => v.disabled_style(move |s| s.bg(bg).opacity(alpha::DISABLED)),
+            };
+        }
+        v
+    }
+
+    /// The room around a label; an icon alone and a square box have none.
+    fn spaced<E: Element>(&self, e: E) -> E {
+        if self.label.is_none() || self.box_size.is_some() {
+            return e;
+        }
+        if !self.solid() {
+            return e.px_1p5().gap_1();
+        }
+        let e = e.gap_1p5();
+        match self.size {
+            BtnSize::Xs => e.px_1p5(),
+            BtnSize::Small => e.px_2(),
+            BtnSize::Medium => e.px_2p5(),
+            BtnSize::Row | BtnSize::Bar => e.px_3(),
+        }
+    }
+
+    /// Icon, label and key hint, in `e`.
+    fn content<E: ParentElement>(&self, mut e: E, paint: &BtnPaint) -> E {
+        let (fg, on_fg, icon_fg) = (paint.fg, paint.on_fg, paint.icon);
+        let side = self.box_size.unwrap_or(self.size.height());
+        // In a filled or edged text button the icon is small; else it follows the box.
+        let glyph = self.icon_size.unwrap_or(if (self.label.is_some() && self.solid()) || side < size::BTN { size::ICON_SM } else { size::ICON });
+        let tinted = |off: AdaptiveColor| {
+            let on = self.checked.clone();
+            move || if on.as_ref().is_some_and(|on| on()) { on_fg } else { off }
+        };
+        if self.turns {
+            let open = self.expanded.clone();
+            e = e.child(dynamic(move || {
+                let open = open.as_ref().is_some_and(|open| open());
+                icon(if open { nsh_icon_lucide::Lucide::ChevronDown } else { nsh_icon_lucide::Lucide::ChevronRight }, glyph).text_color(icon_fg)
+            }));
+        } else if self.dots {
+            e = e.child(more_dots(glyph).text_color(tinted(icon_fg)));
+        } else if let Some(path) = self.icon {
+            e = e.child(icon(path, glyph).text_color(tinted(icon_fg)));
+        }
+        // A toggle and a quiet button are in the regular weight.
+        let strong = self.solid() && self.checked.is_none();
+        if let Some(label) = self.label.clone() {
+            let text = if self.mono {
+                mono(label).font_weight(FontWeight::SEMIBOLD)
+            } else if strong {
+                ui(label).font_weight(FontWeight::MEDIUM)
+            } else {
+                ui(label)
+            };
+            e = e.child(text.text_color(tinted(fg)));
+        }
+        if let Some(key) = self.key.clone() {
+            e = e.child(ui(key).text_color(tinted(fg)));
+        }
+        e
+    }
+
+    /// What the component inside takes whichever it is: the fill of the box, its shape, focus, name and content.
+    fn dress<E: ComponentBuilder + ParentElement>(&self, e: E, paint: &BtnPaint) -> E {
+        let focus = self.focus_ground(paint);
+        let mut e = e.flex_row().items_center().justify_center().focus_visible(move |s| s.bg(focus)).test_id(&self.id);
+        e = if self.label.is_none() { e.size_full() } else { e.flex_grow(1.0) };
+        e = match self.shape {
+            Shape::Rounded => e.rounded_md(),
+            Shape::Circular => e.rounded_full(),
+        };
+        e = self.spaced(e);
+        e = match self.disabled.clone() {
+            Some(off) => e.cursor(move || if off() { Cursor::Default } else { Cursor::Pointer }),
+            None => e.cursor_pointer(),
+        };
+        if self.hover_inside() {
+            let over = if self.in_row { colors::hover_in_hover() } else { colors::fg_over(alpha::HOVER_OVERLAY) };
+            e = e.hover(move |s| s.bg(over));
+            if self.disabled.is_some() {
+                e = e.disabled_style(|s| s.bg(AdaptiveColor::TRANSPARENT));
+            }
+        }
+        if let Some(name) = self.spoken() {
+            e = ComponentBuilder::accessibility_label(e, name);
+        }
+        if !self.focus {
+            e = e.focusable(false);
+        }
+        self.content(e, paint)
+    }
+
+    /// The box, filled by the nsh-base component that owns the press, the focus and the state screen readers
+    /// hear: a `Toggle` when checked, else a `Button`. A `Toggle` has no popup or expanded, so a toggle with
+    /// either is a `Button` that says `pressed` itself.
+    fn build(mut self, press: Rc<dyn Fn()>) -> View {
+        let paint = self.paint();
+        let mut v = self.outer(&paint);
+        // Neither component has focus events: the box hears them.
+        let mut target = None;
+        if let Some(held) = self.held.take() {
+            v = v.on_focus(held.on_focus).on_blur(held.on_blur);
+            target = Some(held.target);
+        }
+        match self.checked.clone() {
+            Some(on) if self.popup.is_none() && self.expanded.is_none() => {
+                let mut t = self.dress(toggle(), &paint).pressed(move || on()).on_change(move |_: &bool| press());
+                if let Some(off) = self.disabled.clone() {
+                    t = t.disabled(move || off());
+                }
+                if let Some(target) = &target {
+                    t = t.element_ref(target);
+                }
+                v.child(t)
+            }
+            checked => {
+                let mut b = self.dress(button(), &paint).on_press(move || press());
+                if let Some(off) = self.disabled.clone() {
+                    b = b.disabled(move || off());
+                }
+                if let Some(on) = checked {
+                    b = b.accessibility_state(move || AccessibilityState {
+                        pressed: Some(if on() { Checked::True } else { Checked::False }),
+                        ..AccessibilityState::default()
+                    });
+                }
+                if let Some(open) = self.popup.clone() {
+                    b = b.has_popup(true).expanded(move || Some(open()));
+                } else if let Some(open) = self.expanded.clone() {
+                    b = b.expanded(move || Some(open()));
+                }
+                if let Some(target) = &target {
+                    b = b.element_ref(target);
+                }
+                v.child(b)
+            }
+        }
+    }
 }

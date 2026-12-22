@@ -47,6 +47,7 @@ use super::form::save;
 use super::form::space_name;
 use super::form::users;
 use crate::kit::*;
+use crate::kit::Appearance;
 use crate::ws::*;
 use nsh_core::prelude::*;
 
@@ -181,7 +182,7 @@ pub fn format_page(w: Ws, page: String, apply: Apply) -> View {
         let p = p.clone();
         move || draft(w, &p).unwrap_or_else(|| d0.clone())
     };
-    let crumb = |t: &'static str, id: &'static str| text_btn_in(t, id, theme().hint(), move || w.open_settings(SetPage::Formats));
+    let crumb = |t: &'static str, id: &'static str| link_btn(t, id).tone(BtnTone::Neutral).on_press(move || w.open_settings(SetPage::Formats));
     let g1 = get.clone();
     let g2 = get.clone();
     // A memo: how many open files use the format changes rarely, while
@@ -233,8 +234,8 @@ pub fn format_page(w: Ws, page: String, apply: Apply) -> View {
             };
             let (pr, ps) = (pr.clone(), ps.clone());
             v.child(view().w(px(STATE_W)).flex_row().justify_end().test_id("format-state-slot").child(note_line(t, tone).test_id("format-state")))
-                .child(btn("Revert", "format-revert").enabled(move || dirty).on_press(move || revert(w, &pr)))
-                .child(btn(label, "format-save").primary(true).min_w(SAVE_MIN_W).enabled(move || ok).on_press(move || {
+                .child(btn("Revert", "format-revert").disabled(!dirty).on_press(move || revert(w, &pr)))
+                .child(btn(label, "format-save").primary(true).min_w(SAVE_MIN_W).disabled(!ok).on_press(move || {
                     save(w, &ps, apply.reread);
                 }))
         }));
@@ -272,8 +273,8 @@ pub fn format_page(w: Ws, page: String, apply: Apply) -> View {
                 let _ = &pc;
                 w.fmt.ask.set(None)
             }))
-            .child(btn("Discard", "ask-discard").tone(BtnTone::Danger).on_press(move || close_now(w, &pd)))
-            .child(btn("Save", "ask-save").primary(true).enabled(move || can).on_press(move || {
+            .child(btn("Discard", "ask-discard").appearance(Appearance::Primary).tone(BtnTone::Danger).on_press(move || close_now(w, &pd)))
+            .child(btn("Save", "ask-save").primary(true).disabled(!can).on_press(move || {
                 if save(w, &ps, apply.reread) {
                     let name = draft(w, &ps).map(|d| d.page).unwrap_or(ps.clone());
                     close_now(w, &name);
@@ -305,7 +306,7 @@ pub fn format_page(w: Ws, page: String, apply: Apply) -> View {
 /// such a Log Space, it reads all its files, and another can be picked.
 fn origin_note(w: Ws, page: String, apply: Apply) -> View {
     view().flex_none().child(dynamic(move || {
-        let link = |t: String, id: &'static str, go: Box<dyn Fn()>| text_btn(t, id, move || go());
+        let link = |t: String, id: &'static str, go: Box<dyn Fn()>| link_btn(t, id).on_press(move || go());
         let (text, action) = match origin_of(w, &page) {
             Some(Origin::Space(id)) if is_merged(w, id) => {
                 let name = space_name(w, id);
@@ -673,7 +674,7 @@ fn custom_token(w: Ws, page: String) -> View {
         .border_t(px(1.0))
         .border_color(theme().line_soft())
         .child(when(move || c.get().is_some(), form))
-        .child(view().flex_row().child(text_btn("+ Custom token (name + regex)…", "custom-token", move || c.set(if c.get_untracked().is_some() { None } else { Some(Default::default()) }))))
+        .child(view().flex_row().child(link_btn("+ Custom token (name + regex)…", "custom-token").on_press(move || c.set(if c.get_untracked().is_some() { None } else { Some(Default::default()) }))))
         .child(note("Regex lives only here, to say which stretch of a line a field takes.", NoteTone::Hint).mt_1())
 }
 

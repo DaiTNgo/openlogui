@@ -9,7 +9,7 @@ use nsh_core::prelude::*;
 
 // Height kept whatever the server says, so nothing moves.
 /// The block, the same Off, Running and Failed.
-const SERVER_H: f32 = 36.0; // token-ok: an `action_btn` and its room
+const SERVER_H: f32 = 36.0; // token-ok: a button and its room
 
 /// Under the MCP Server row: its address while it runs, with a button that
 /// copies the config an agent needs (the token goes to the clipboard only,
@@ -38,7 +38,7 @@ fn server_state(w: Ws) -> View {
                     .child(ui("Server:").text_sm().font_weight(FontWeight::MEDIUM))
                     .child(mono(format!("http://127.0.0.1:{port}/mcp")).truncate().selectable(true).text_xs().test_id("mcp-server-url")),
             )
-            .child(action_btn("Copy connection config", "mcp-copy-config", false, move || {
+            .child(btn("Copy connection config", "mcp-copy-config").on_press(move || {
                 if let Some(config) = status::connect_config(w) {
                     let _ = set_clipboard_text(config);
                     w.say("Copied the MCP connection config (with its token)".to_string());

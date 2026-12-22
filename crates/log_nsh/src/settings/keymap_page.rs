@@ -2,6 +2,7 @@
 
 use crate::kit::colors;
 use crate::kit::*;
+use crate::kit::Appearance;
 use nsh_base::theme;
 use crate::ws::*;
 use log_core::keymap::{Command, Shortcut};
@@ -41,7 +42,7 @@ pub(crate) fn keymap_page(w: Ws) -> View {
                         .element_ref(&s.keys_field)
                         .test_id("keys-search"),
                 )
-                .child(choice_chip("Only changed", "keys-only-changed", move || s.only_changed.get(), move || s.only_changed.set(!s.only_changed.get_untracked()))),
+                .child(btn("Only changed", "keys-only-changed").appearance(Appearance::Subtle).size(BtnSize::Small).checked(move || s.only_changed.get()).on_press(move || s.only_changed.set(!s.only_changed.get_untracked()))),
         )
         // Takes the key presses while a row waits for its new Shortcut.
         .child(

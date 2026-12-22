@@ -122,7 +122,7 @@ pub(super) fn detail(w: Ws, tab: Tab) -> View {
     .flex_1()
     .min_h(px(0.0));
     let open_line = dynamic(move || match lines.get() {
-        Some((_, src, true)) => text_btn("Open its line", "otel-open-line", move || go_to_line(w, src)),
+        Some((_, src, true)) => link_btn("Open its line", "otel-open-line").on_press(move || go_to_line(w, src)),
         _ => view(),
     });
     view()
@@ -183,7 +183,7 @@ pub(super) fn detail_line(w: Ws, _tab: Tab, i: usize, l: Line) -> View {
 pub(super) fn diagnostics_list(w: Ws, tab: Tab) -> View {
     let groups: Vec<DiagGroup> = tab.model.get_untracked().map(|m| m.snapshot().diagnostics.to_vec()).unwrap_or_default();
     let mut v = view().flex_1().min_h(px(0.0)).flex_col().p_2().gap_1().test_id("otel-diag-list");
-    v = v.child(view().flex_row().items_center().child(cap("Lines the reader took but could not read")).child(spacer()).child(text_btn("Back to the traces", "otel-diag-back", move || tab.diag_open.set(false))));
+    v = v.child(view().flex_row().items_center().child(cap("Lines the reader took but could not read")).child(spacer()).child(link_btn("Back to the traces", "otel-diag-back").on_press(move || tab.diag_open.set(false))));
     // The plugin of each file, named with its version (task 11.3).
     let plugins: Vec<Option<String>> = w.file.with_untracked(|f| f.as_ref().map(|f| (0..f.space.files.len()).map(|i| crate::otel::file_plugin(&f.space, i).map(|n| crate::formats::plugins_page::plugin_label(&n))).collect()).unwrap_or_default());
     for (i, g) in groups.into_iter().enumerate() {
@@ -222,11 +222,11 @@ pub(super) fn empty_view(w: Ws, tab: Tab) -> View {
     let text = empty_text(missing.as_deref(), errors, top.as_deref());
     let buttons = match missing {
         // Not installed: Settings › Plugins in place of the Telemetry Reader.
-        Some(_) => vec![action_btn("Open Settings › Plugins", "otel-open-plugins", true, move || crate::formats::plugins_page::open(w))],
+        Some(_) => vec![btn("Open Settings › Plugins", "otel-open-plugins").primary(true).on_press(move || crate::formats::plugins_page::open(w))],
         None => {
-            let mut buttons = vec![action_btn(TELEMETRY_READER, "otel-telemetry-reader", true, move || edit_reader(w))];
+            let mut buttons = vec![btn(TELEMETRY_READER, "otel-telemetry-reader").primary(true).on_press(move || edit_reader(w))];
             if errors > 0 {
-                buttons.push(action_btn("See the errors", "otel-empty-diag", false, move || tab.diag_open.set(true)));
+                buttons.push(btn("See the errors", "otel-empty-diag").on_press(move || tab.diag_open.set(true)));
             }
             buttons
         }

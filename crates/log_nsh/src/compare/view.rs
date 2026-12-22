@@ -6,6 +6,7 @@
 use nsh_icon_lucide::Lucide;
 use super::{Outcome, Pane, Phase, Tab};
 use crate::kit::*;
+use crate::kit::Appearance;
 use nsh_base::theme;
 use crate::ws::*;
 use log_core::compare::{RowKind, Shown, differing_values, layout, place_of};
@@ -140,10 +141,16 @@ fn toolbar(w: Ws, id: u64, o: Arc<Outcome>) -> View {
         .border_color(theme().border)
         .child(view().flex_1().min_w(px(0.0)).child(ui(says).truncate().text_sm().text_color(theme().foreground).test_id("compare-summary")))
         .child(mono(move || counter.get()).text_xs().text_color(theme().muted_foreground).test_id("compare-counter"))
-        .child(action_btn_state("Previous Difference", "compare-prev", false, n > 0, move || super::step(w, id, false)))
-        .child(action_btn_state("Next Difference", "compare-next", false, n > 0, move || super::step(w, id, true)))
-        .child(soft_toggle("Only differences", "compare-only", only, move || w.cmp.update(id, |t: &mut Tab| t.only_differences = !t.only_differences)))
-        .child(action_btn_state("Swap sides", "compare-swap", false, true, move || swap(w, id)))
+        .child(btn("Previous Difference", "compare-prev").disabled(n == 0).on_press(move || super::step(w, id, false)))
+        .child(btn("Next Difference", "compare-next").disabled(n == 0).on_press(move || super::step(w, id, true)))
+        .child(
+            btn("Only differences", "compare-only")
+                .appearance(Appearance::Subtle)
+                .size(BtnSize::Small)
+                .checked(only)
+                .on_press(move || w.cmp.update(id, |t: &mut Tab| t.only_differences = !t.only_differences)),
+        )
+        .child(btn("Swap sides", "compare-swap").on_press(move || swap(w, id)))
 }
 
 /// Swap sides: the two sides change places and the comparison is made again.
@@ -189,7 +196,7 @@ fn header(w: Ws, id: u64, o: Arc<Outcome>, pane: Pane) -> View {
     let o2 = o.clone();
     head.child(dynamic(move || {
         if super::has_new_lines(w, &o2, pane) {
-            text_btn("New lines · Update", format!("compare-update-{tag}"), move || super::compute(w, id, true)).into_element()
+            link_btn("New lines · Update", format!("compare-update-{tag}")).on_press(move || super::compute(w, id, true)).into_element()
         } else {
             view().into_element()
         }
@@ -259,7 +266,7 @@ fn half(w: Ws, id: u64, o: &Outcome, r: usize, pane: Pane, line: Option<usize>, 
     // The chosen cell offers Open Line.
     cell.child(dynamic(move || {
         if selected() {
-            text_btn("Open Line", format!("compare-open-{tag}-{r}"), move || super::open_line(w, id)).into_element()
+            link_btn("Open Line", format!("compare-open-{tag}-{r}")).on_press(move || super::open_line(w, id)).into_element()
         } else {
             view().into_element()
         }

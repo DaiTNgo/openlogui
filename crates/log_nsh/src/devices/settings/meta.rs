@@ -73,19 +73,18 @@ pub(super) fn agents(v: View, w: Ws, n: &str, d: &Device, mode: Mode) -> View {
             .flex_wrap()
             .items_center()
             .child(note(format!("{lead} "), NoteTone::Hint))
-            .child(text_btn("Settings › Agents", "set-agents-link", move || w.open_settings(log_core::prefs::SetPage::Agents)))
+            .child(link_btn("Settings › Agents", "set-agents-link").on_press(move || w.open_settings(log_core::prefs::SetPage::Agents)))
             .child(note(".", NoteTone::Hint))
     } else {
         view().child(note(format!("{lead} Settings › Agents."), NoteTone::Hint))
     };
     v.child(section("Agents"))
-        .child(tick_row(
-            d.agents,
-            "Agents may use this Device",
-            "set-agents",
-            move || edit(w, &n2, |d| d.agents = !d.agents),
-            ui("Agents may use this Device").text_color(theme().foreground),
-        ))
+        .child(
+            checkbox("Agents may use this Device", "set-agents")
+                .checked(d.agents)
+                .label(ui("Agents may use this Device").text_color(theme().foreground))
+                .on_change(move |_| edit(w, &n2, |d| d.agents = !d.agents)),
+        )
         .child(line.pt_1p5().test_id("set-agents-line"))
 }
 

@@ -40,7 +40,7 @@ pub(super) fn transfers_panel(w: Ws, name: String) -> View {
         .child(note_line(summary, NoteTone::Hint).flex_1().test_id("dev-xsum"))
         .child(when(move || any_done.get(), move || {
             let n = n2.clone();
-            text_btn("Clear finished", "dev-xclear", move || devs.update(&n, |rt| rt.transfers.retain(|t| !t.finished)))
+            link_btn("Clear finished", "dev-xclear").on_press(move || devs.update(&n, |rt| rt.transfers.retain(|t| !t.finished)))
         }));
     // Rows are kept by their id: a tick of the progress changes the text and the bar only. A button made again
     // under the pointer would lose the press.
@@ -86,7 +86,7 @@ fn editing_row(w: Ws, name: String, id: u64, t: ReadSignal<Transfer>) -> View {
                 .items_center()
                 .gap_2()
                 .child(note_line(state, NoteTone::Hint).text_color(move || tone(t).color()).flex_1().min_w(px(0.0)).test_id(&format!("dev-x-state-{id}")))
-                .child(text_btn("Stop", format!("dev-x-stop-{id}"), move || edit::stop(w, &name, id))),
+                .child(link_btn("Stop", format!("dev-x-stop-{id}")).on_press(move || edit::stop(w, &name, id))),
         )
 }
 
@@ -152,11 +152,11 @@ fn row(w: Ws, name: String, id: u64, t: ReadSignal<Transfer>) -> View {
                 // Failed: Retry copies again only the files that failed.
                 .child(when(move || t.with(|t| t.finished && t.error.is_some()) && xfer::can_retry(id), move || {
                     let n = n_retry.clone();
-                    text_btn("Retry", format!("dev-x-retry-{id}"), move || xfer::retry(w, &n, id))
+                    link_btn("Retry", format!("dev-x-retry-{id}")).on_press(move || xfer::retry(w, &n, id))
                 }))
                 // A finished download: Show in Finder.
                 .child(when(move || t.with(|t| t.saved.is_some()), move || {
-                    text_btn(crate::kit::os_words::show_in_label_here(), format!("dev-x-reveal-{id}"), move || {
+                    link_btn(crate::kit::os_words::show_in_label_here(), format!("dev-x-reveal-{id}")).on_press(move || {
                         let Some(p) = t.with_untracked(|t| t.saved.clone()) else { return };
                         w.root.run(|| spawn(async move {
                             if let Err(e) = nsh_core::element::reveal_path(p).await {
@@ -168,7 +168,7 @@ fn row(w: Ws, name: String, id: u64, t: ReadSignal<Transfer>) -> View {
                 // Running or waiting: Cancel.
                 .child(when(move || !t.with(|t| t.finished), move || {
                     let n = n_cancel.clone();
-                    text_btn("Cancel", format!("dev-x-cancel-{id}"), move || xfer::cancel(w, &n, id))
+                    link_btn("Cancel", format!("dev-x-cancel-{id}")).on_press(move || xfer::cancel(w, &n, id))
                 })),
         )
 }

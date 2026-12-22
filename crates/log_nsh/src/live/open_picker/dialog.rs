@@ -65,7 +65,7 @@ fn field_bar(w: Ws) -> View {
         // Always there, off on the start list, so the field never moves (ticket 20).
         .child(dynamic(move || {
             let can = !pk_q.get().trim().is_empty() || o.quick().get();
-            btn("Back", if can { "pk-back" } else { "pk-back-off" }).size(BtnSize::Bar).icon(Lucide::ArrowLeft).enabled(move || can).on_press(move || go_back(w))
+            btn("Back", if can { "pk-back" } else { "pk-back-off" }).size(BtnSize::Bar).icon(Lucide::ArrowLeft).disabled(!can).on_press(move || go_back(w))
         }))
         // The field: framed, and its frame turns accent while typed in.
         .child(

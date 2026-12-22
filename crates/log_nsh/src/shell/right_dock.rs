@@ -4,6 +4,7 @@ use log_core::view_cols::{Cols, ViewCol};
 use nsh_base::{accordion, accordion_header, accordion_item, accordion_panel, accordion_trigger, theme};
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
+use crate::kit::Appearance;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
@@ -47,20 +48,18 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                 let c = cols.get();
                 let row = move |label: String, on: bool, key: String| {
                     let k = key.clone();
-                    let flip = press_of(move || w.vw.flip_col(&k));
-                    row_btn()
+                    switch(label.clone(), format!("col-{key}"))
+                        .checked(on)
+                        .label(mono(label).flex_1().text_color(theme().foreground))
+                        .label_position(LabelPosition::Before)
+                        // Switched here, SOURCE no longer follows Settings' Source Column.
+                        .on_change(move |_| w.vw.flip_col(&k))
                         .h(px(size::ROW_H))
-                        .gap_2()
                         .pl(px(crate::filter::panel::NAME_X - sp::SM))
                         .pr_2()
                         .mx_1p5()
                         .rounded_md()
-                        .test_id(&format!("col-{key}"))
-                        // Switched here, SOURCE no longer follows Settings' Source Column.
-                        .focusable(false)
-                        .on_press(run_of(&flip))
-                        .child(mono(label.clone()).flex_1().text_color(theme().foreground))
-                        .child(switch_in_row(on, label, &flip))
+                        .hover_bg()
                 };
                 let m = merged.get();
                 // The columns of the Log Format the Log Space reads with, in its order (ADR-0022).
@@ -81,9 +80,10 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                 };
                 // "Show all" while a column of the format, or SOURCE, is off.
                 let show_all = (c.hidden(&fields, m) > 0).then(|| {
-                    accent_link("Show all", "cols-show-all".to_string(), move || crate::view::actions::show_all_columns(w))
-                        .px_2()
-                        .label("Show every column of the Log Format")
+                    link_btn("Show all", "cols-show-all")
+                        .name("Show every column of the Log Format")
+                        .on_press(move || crate::view::actions::show_all_columns(w))
+                        .px_0p5()
                 });
                 let mut list = view().child(panel_head(Panel::Columns.label(), "", show_all));
                 for (i, x) in listed.into_iter().enumerate() {
@@ -115,7 +115,12 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
             .test_id("right-dock-footer");
         for p in Panel::FOOTER {
             footer = footer.child(
-                bar_btn(p.icon(), p.tip(), p.button_id(), move || panel.get() == p, move || panel.set(p))
+                ibtn(p.icon(), p.tip(), p.button_id())
+                    .size(BtnSize::Medium)
+                    .appearance(Appearance::Transparent)
+                    .checked(move || panel.get() == p)
+                    .no_tip()
+                    .on_press(move || panel.set(p))
                     .relative()
                     // A dot while the Filter has conditions on.
                     .child(when(move || p == Panel::Filter && fh.active(w) > 0, move || view().absolute().top_0p5().right_1().child(dynamic(move || dot(if fh.paused() { theme().ghost() } else { theme().primary }, ON_DOT)))))
@@ -124,7 +129,12 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
             );
         }
         let footer = footer.child(spacer()).child(
-            bar_btn(Lucide::PanelRight, format!("Hide the right dock  {}", crate::kit::key_label("mod+alt+b")), "hide-right-dock", || true, move || side.set(false)),
+            ibtn(Lucide::PanelRight, format!("Hide the right dock  {}", crate::kit::key_label("mod+alt+b")), "hide-right-dock")
+                .size(BtnSize::Medium)
+                .appearance(Appearance::Transparent)
+                .checked(true)
+                .no_tip()
+                .on_press(move || side.set(false)),
         );
         view()
             .w(move || px(crate::bottom::dock_w(w, false)))
@@ -165,23 +175,20 @@ fn detected_columns(w: Ws, fmt: Memo<Vec<String>>) -> impl IntoElement {
             let k2 = key.clone();
             let on = move || w.vw.det_cols().with(|v| v.contains(&k2));
             let k3 = key.clone();
-            let flip = press_of(move || {
-                w.vw.toggle_det_col(&k3);
-            });
-            let name = key.clone();
             v = v.child(
-                row_btn()
+                switch(key.clone(), format!("col-det-{key}"))
+                    .checked(on)
+                    .label(mono(key.clone()).flex_1().text_color(theme().foreground))
+                    .label_position(LabelPosition::Before)
+                    .on_change(move |_| {
+                        w.vw.toggle_det_col(&k3);
+                    })
                     .h(px(size::ROW_H))
-                    .gap_2()
                     .pl(px(crate::filter::panel::NAME_X - sp::SM))
                     .pr_2()
                     .mx_1p5()
                     .rounded_md()
-                    .test_id(&format!("col-det-{key}"))
-                    .focusable(false)
-                    .on_press(run_of(&flip))
-                    .child(mono(key.clone()).flex_1().text_color(theme().foreground))
-                    .child(dynamic(move || switch_in_row(on(), name.clone(), &flip))),
+                    .hover_bg(),
             );
         }
         v
@@ -205,12 +212,12 @@ fn scope_panel(w: Ws) -> View {
         let scope = crate::live::scope::scope_tracked(w, id);
         let mut row = view().flex_row().items_center();
         if !scope.is_empty() && !scope.off {
-            row = row.child(accent_link("Show all lines", "scope-show-all".to_string(), move || {
+            row = row.child(link_btn("Show all lines", "scope-show-all").on_press(move || {
                 crate::live::scope::show_all_lines(w, id);
             }));
         }
         if !scope.is_empty() {
-            row = row.child(accent_link("Clear all", "scope-clear-all".to_string(), move || {
+            row = row.child(link_btn("Clear all", "scope-clear-all").on_press(move || {
                 crate::live::scope::clear_all(w, id);
             }));
         }
@@ -252,7 +259,15 @@ fn scope_panel(w: Ws) -> View {
             crate::live::scope::change(w, id, move |s| if custom { s.cycle_custom(&k, &v) } else { s.cycle_value(&k, &v) }, |_| "Changed the Scope".to_string());
         };
         let words = mono(label.clone()).flex_1().truncate().text_color(move || crate::filter::panel::value_color(state.get()));
-        tick_row_live(move || crate::filter::panel::value_mark(state.get()), label, &id, Some(held), flip, words)
+        checkbox(label, id)
+            .checked(move || crate::filter::panel::value_mark(state.get()).0)
+            .indicator(move || {
+                let (_, color, mark) = crate::filter::panel::value_mark(state.get());
+                (mark, color)
+            })
+            .held(held)
+            .label(words)
+            .on_change(move |_| flip())
             .hover_bg()
             .h(px(size::ROW_H))
             .pl(px(crate::filter::panel::NAME_X - sp::SM))
@@ -276,10 +291,11 @@ fn scope_panel(w: Ws) -> View {
         let _ = w.file.get();
         let Some(id) = id_of() else { return view() };
         match crate::live::scope::chip(w, id).and_then(|c| c.drop) {
-            Some(n) => accent_link(format!("Drop {} held outside now", crate::kit::grouped(n)), "scope-drop".to_string(), move || {
-                crate::live::scope::drop_outside(w, id);
-            })
-            .mx_1p5(),
+            Some(n) => link_btn(format!("Drop {} held outside now", crate::kit::grouped(n)), "scope-drop")
+                .on_press(move || {
+                    crate::live::scope::drop_outside(w, id);
+                })
+                .mx_1p5(),
             None => view(),
         }
     });

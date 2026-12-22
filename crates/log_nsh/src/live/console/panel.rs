@@ -41,7 +41,8 @@ fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
     let saving = cs.saving().with(|s| s.as_ref().filter(|(at, _)| *at == i).map(|(_, n)| n.clone()));
     let text = l.text.clone();
     let row = row.child(
-        text_btn("Save as command", format!("term-save-{i}"), move || cs.save_line(Some((i, crate::commands::name_for(&text)))))
+        link_btn("Save as command", format!("term-save-{i}"))
+            .on_press(move || cs.save_line(Some((i, crate::commands::name_for(&text)))))
             .ml_2p5()
             .tooltip(crate::kit::overlay::tip("Save this line as a command")),
     );
@@ -75,7 +76,7 @@ fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
         )
         .child(note_line("My commands, every Project", NoteTone::Muted).flex_1().min_w(px(0.0)))
         .child(btn("Save", "term-save-do").primary(true).on_press(move || crate::commands::save_line(w, &line2, &typed.get_untracked())))
-        .child(ibtn(Lucide::X, "Cancel", "term-save-x").color(theme().hint()).no_tip().on_press(move || cs.save_line(None)));
+        .child(ibtn(Lucide::X, "Cancel", "term-save-x").icon_color(theme().hint()).no_tip().on_press(move || cs.save_line(None)));
     view().child(row).child(form)
 }
 
@@ -231,7 +232,7 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
                     .child(
                         ibtn(Lucide::Pin, if pin_on { "Unpin from above the prompt" } else { "Pin above the prompt" }, format!("term-pin-{}", c.name))
                             .size(BtnSize::Xs)
-                            .color(if pin_on { theme().primary_text() } else { theme().ghost() })
+                            .icon_color(if pin_on { theme().primary_text() } else { theme().ghost() })
                             .in_row()
                             .on_press(move || crate::commands::toggle_pin(w, &pin_name)),
                     )
@@ -264,7 +265,7 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
             .child(note_line("Enter run", NoteTone::Hint))
             .child(spacer())
             .child(note_line(format!("Pin to keep a command above the prompt · runs on {}", server(w).map_or("no Device".to_string(), |d| d.name)), NoteTone::Hint))
-            .child(text_btn("Manage commands…", "term-manage", move || crate::commands::show_dock(w))),
+            .child(link_btn("Manage commands…", "term-manage").on_press(move || crate::commands::show_dock(w))),
         )
 }
 
@@ -316,7 +317,7 @@ fn pins_row(w: Ws) -> View {
         row = row.child(chip);
     }
     row.child(spacer()).child(
-        ibtn(Lucide::ListVideo, "Commands dock", "term-cmds-dock").glyph(size::ICON_SM).on_press(move || crate::commands::show_dock(w)),
+        ibtn(Lucide::ListVideo, "Commands dock", "term-cmds-dock").icon_size(size::ICON_SM).on_press(move || crate::commands::show_dock(w)),
     )
 }
 

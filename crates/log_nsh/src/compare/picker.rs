@@ -9,6 +9,7 @@
 use super::build::{self, RunRow};
 use crate::filter::compute::Latest;
 use crate::kit::*;
+use crate::kit::Appearance;
 use nsh_base::theme;
 use crate::files::picker::{DIALOG_TOP, DIALOG_W};
 use crate::spaces::entry::{CompareSide, CompareSpec, StartKeyword};
@@ -338,8 +339,8 @@ fn card(w: Ws) -> View {
                 .border_t(px(1.0))
                 .border_color(theme().border)
                 .child(spacer())
-                .child(action_btn_state("Cancel", "compare-cancel", false, true, move || close(w)))
-                .child(btn("Compare", "compare-open").primary(true).enabled(move || ready(p)).on_press(move || commit(w))),
+                .child(btn("Cancel", "compare-cancel").on_press(move || close(w)))
+                .child(btn("Compare", "compare-open").primary(true).disabled(move || !ready(p)).on_press(move || commit(w))),
         )
 }
 
@@ -378,7 +379,13 @@ fn side_view(w: Ws, is_left: bool) -> View {
             let mut chips = view().flex_row().flex_wrap().gap_1();
             for e in w.spaces.get() {
                 let id = e.id;
-                chips = chips.child(soft_toggle(e.name.clone(), format!("compare-{tag}-space-{id}"), move || side.space.get() == id, move || choose_space(w, is_left, id)));
+                chips = chips.child(
+                    btn(e.name.clone(), format!("compare-{tag}-space-{id}"))
+                        .shape(Shape::Circular)
+                        .size(BtnSize::Small)
+                        .checked(move || side.space.get() == id)
+                        .on_press(move || choose_space(w, is_left, id)),
+                );
             }
             let _ = current;
             chips.into_element()
@@ -401,7 +408,16 @@ fn side_view(w: Ws, is_left: bool) -> View {
                             .test_id(&format!("compare-{tag}-keyword")),
                     ),
                 )
-                .child(soft_toggle("Regex", format!("compare-{tag}-regex"), move || side.regex.get(), move || flip_regex(w, is_left))),
+                .child(
+                    btn(".*", format!("compare-{tag}-regex"))
+                        .mono()
+                        .appearance(Appearance::Subtle)
+                        .box_size(size::BTN_SM)
+                        .name("Regex")
+                        .tip("Regex")
+                        .checked(move || side.regex.get())
+                        .on_press(move || flip_regex(w, is_left)),
+                ),
         )
         .child(
             view()

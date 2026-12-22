@@ -166,21 +166,3 @@ pub(in crate::devices) fn field_hint(w: Ws, name: &str, label: &str, id: &str, m
     }
     labelled(label.to_string(), input)
 }
-
-/// A segmented choice (`Sign in`, `Route`).
-pub(in crate::devices) fn segments(items: Vec<(String, bool, String, Box<dyn Fn()>)>) -> View {
-    segments_of(items.into_iter().map(|(label, on, id, go)| (label, on, id, Some(go))).collect())
-}
-
-/// A segmented choice (`Connect with`): a segment with no action is seen but
-/// not pickable, greyed, "not built yet" in its tooltip (devices-review 04).
-pub(super) fn segments_of(items: Vec<(String, bool, String, Option<Box<dyn Fn()>>)>) -> View {
-    let items = items
-        .into_iter()
-        .map(|(label, on, id, go)| match go {
-            Some(go) => Seg::new(label, id, on, move || go()),
-            None => Seg::disabled(label, id, on, "Not built yet"),
-        })
-        .collect();
-    view().self_start().child(crate::kit::segments("Choice", SegSize::Regular, items))
-}

@@ -4,7 +4,6 @@
 //! after the model, connects it (its steps on the row, waiting for Allow),
 //! and follows its Logcat into the picker's target.
 
-use nsh_icon_lucide::Lucide;
 use crate::devices::logcat_advanced::{self as adv_ui, AdvState, Reads};
 use log_core::device::{AdbHost, Device, Follow, Kind, LogcatSpec, Store};
 use crate::devices::Conn;
@@ -317,28 +316,24 @@ fn kernel_tick(w: Ws, serial: &str) -> View {
     let a = w.live.android;
     let s = serial.to_string();
     let id = format!("pk-android-kernel-{serial}");
-    let flip = press_of(move || {
-        a.kernel.update(|k| {
-            if !k.remove(&s) {
-                k.insert(s.clone());
+    checkbox("Read the kernel buffer", id)
+        .checked(move || a.kernel.with(|k| k.contains(&s)))
+        .label(mono("kernel").text_xs().text_color(theme().fg_2()))
+        .on_change({
+            let s = serial.to_string();
+            move |_| {
+                a.kernel.update(|k| {
+                    if !k.remove(&s) {
+                        k.insert(s.clone());
+                    }
+                })
             }
         })
-    });
-    row_btn()
         .gap_1()
         .px_1p5()
         .py_1()
-        // One Tab stop: the box inside.
-        .focusable(false)
-        .label("Read the kernel buffer")
+        .hover_bg()
         .tooltip(crate::kit::overlay::tip("Read the kernel buffer too: many phones keep none"))
-        .test_id(&id)
-        .on_press(run_of(&flip))
-        .child(dynamic({
-            let s = serial.to_string();
-            move || checkbox_in_row(a.kernel.with(|k| k.contains(&s)), size::ICON, theme().primary, Lucide::Check, "Read the kernel buffer", &flip)
-        }))
-        .child(mono("kernel").text_xs().text_color(theme().fg_2()))
 }
 
 /// One device adb sees: model, how it is reached, its state, the App, Follow logcat.

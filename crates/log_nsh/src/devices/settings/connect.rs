@@ -3,7 +3,6 @@
 use crate::devices::settings::draft_field;
 use crate::devices::settings::field_hint;
 use crate::devices::settings::section;
-use crate::devices::settings::segments_of;
 use crate::devices::settings::slot;
 use crate::kit::*;
 use crate::ws::*;
@@ -28,13 +27,14 @@ pub(super) fn connect_with(v: View, w: Ws, n: &str, d: &Device) -> View {
     let kinds = Kind::ALL
         .iter()
         .map(|&k| {
-            let n = n.to_string();
-            let go = (k.built() || saved == Some(k)).then(|| Box::new(move || edit(w, &n, |d| d.set_kind(k))) as Box<dyn Fn()>);
-            (k.label().to_string(), d.kind == k, format!("set-kind-{}", k.word()), go)
+            let choice = segment(k, k.label(), format!("set-kind-{}", k.word()));
+            if k.built() || saved == Some(k) { choice } else { choice.disabled_because("Not built yet") }
         })
         .collect();
+    let name = n.to_string();
+    let types = segments("Connect with", kinds).value(d.kind).on_change(move |k| edit(w, &name, |d| d.set_kind(k)));
     // One slim row, not a section: it has no heading and no index entry.
-    let row = view().flex_row().flex_wrap().items_center().gap_2p5().pt_2().child(ui("Connect with").text_xs().text_color(theme().muted_foreground)).child(view().child(segments_of(kinds)));
+    let row = view().flex_row().flex_wrap().items_center().gap_2p5().pt_2().child(ui("Connect with").text_xs().text_color(theme().muted_foreground)).child(view().child(types.self_start()));
     v.child(row).child(note(d.kind.help(), NoteTone::Hint).pt_1())
 }
 
@@ -145,7 +145,7 @@ pub(super) fn profile_about() -> impl IntoElement {
     let open = signal(false);
     dynamic(move || {
         let shown = open.get();
-        let toggle = view().flex_row().pt_1p5().child(text_btn(if shown { "Hide" } else { "About the profile" }, "set-browser-profile-toggle", move || open.set(!open.get_untracked())));
+        let toggle = view().flex_row().pt_1p5().child(link_btn(if shown { "Hide" } else { "About the profile" }, "set-browser-profile-toggle").on_press(move || open.set(!open.get_untracked())));
         let mut v = view().child(toggle);
         if shown {
             v = v.child(

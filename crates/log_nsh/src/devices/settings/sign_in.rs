@@ -14,7 +14,6 @@ use log_core::device::Device;
 use log_core::device::SignIn;
 use log_core::remote::server::AgentSocket;
 use nsh_base::theme;
-use super::fields::segments;
 use super::form::edit;
 
 /// The height of the pane under the ways: ssh-agent's, the tallest of the three.
@@ -22,14 +21,9 @@ const PANE_H: f32 = 156.0; // token-ok: the tallest Sign in variant's own height
 
 /// Sign in (SSH): the way, its pane, and whether the device asks more.
 pub(super) fn sign_in(v: View, w: Ws, n: &str, d: &Device) -> View {
-    let ways = [SignIn::Agent, SignIn::Key, SignIn::Password]
-        .iter()
-        .map(|&s| {
-            let n = n.to_string();
-            (s.label().to_string(), d.sign_in == s, format!("set-signin-{}", s.label().to_lowercase().replace(' ', "-")), Box::new(move || edit(w, &n, |d| d.sign_in = s)) as Box<dyn Fn()>)
-        })
-        .collect();
-    let mut part = view().gap_1().child(segments(ways));
+    let ways = [SignIn::Agent, SignIn::Key, SignIn::Password].iter().map(|&s| segment(s, s.label(), format!("set-signin-{}", s.label().to_lowercase().replace(' ', "-")))).collect();
+    let name = n.to_string();
+    let mut part = view().gap_1().child(segments("Sign in", ways).value(d.sign_in).on_change(move |s| edit(w, &name, |d| d.sign_in = s)).self_start());
     // One pane, as tall as the tallest way's: choosing another moves nothing below it.
     part = part.child(view().min_h(px(PANE_H)).test_id("set-signin-note").child(match d.sign_in {
         SignIn::Agent => agent_part(w, n, d),
@@ -53,7 +47,7 @@ pub(super) fn sign_in(v: View, w: Ws, n: &str, d: &Device) -> View {
         .min_w(px(0.0))
         .child(ui(label).text_color(theme().foreground))
         .child(view().test_id("set-asks-line").child(note(line, tone)));
-    part = part.child(switch_row(d.asks, label, "set-asks", move || edit(w, &n2, |d| d.asks = !d.asks), content).pt_2p5());
+    part = part.child(switch(label, "set-asks").checked(d.asks).label(content).on_change(move |_| edit(w, &n2, |d| d.asks = !d.asks)).pt_2p5());
     v.child(section("Sign in")).child(outlined(w, n, "sign-in", part))
 }
 
@@ -68,13 +62,11 @@ pub(super) fn agent_part(w: Ws, n: &str, d: &Device) -> View {
     }
     let items = choices
         .into_iter()
-        .map(|c| {
-            let n = n.to_string();
-            let id = format!("set-agent-{}", c.label().to_lowercase().trim_end_matches('…').trim().replace(' ', "-"));
-            (c.label().to_string(), now == c, id, Box::new(move || edit(w, &n, |d| d.agent = c.socket(&d.agent))) as Box<dyn Fn()>)
-        })
+        .map(|c| segment(c, c.label(), format!("set-agent-{}", c.label().to_lowercase().trim_end_matches('…').trim().replace(' ', "-"))))
         .collect();
-    let mut v = view().pt_2().gap_1().child(labelled("Agent", segments(items)));
+    let name = n.to_string();
+    let agent = segments("Agent", items).value(now).on_change(move |c: AgentChoice| edit(w, &name, |d| d.agent = c.socket(&d.agent)));
+    let mut v = view().pt_2().gap_1().child(labelled("Agent", agent.self_start()));
     if now == AgentChoice::Other {
         v = v.child(field_hint(
             w,

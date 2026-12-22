@@ -275,8 +275,8 @@ fn cmd_row(w: Ws, c: Command, mask: &[bool], on_row: bool) -> View {
     // The keyboard button: change the shortcut on Settings' Keymap page, without running the command.
     row.child(
         ibtn(Lucide::Keyboard, "Change shortcut", format!("pal-rebind-{}", c.id.replace('.', "-")))
-            .glyph(size::ICON)
-            .color(theme().hint())
+            .icon_size(size::ICON)
+            .icon_color(theme().hint())
             .no_tip()
             .on_press(move || to_settings(w, SettingsJump::Rebind(c.id.clone())))
             .opacity(if on_row { 1.0 } else { 0.35 })
@@ -317,5 +317,5 @@ fn no_match(w: Ws, typed: String) -> View {
         .px_2p5()
         .gap_2()
         .child(ui(format!("No command matches “{typed}”.")).text_sm().text_color(theme().fg_2()))
-        .child(text_btn(format!("Search settings for “{typed}” →"), "pal-search-settings", move || to_settings(w, SettingsJump::Search(search.clone()))))
+        .child(link_btn(format!("Search settings for “{typed}” →"), "pal-search-settings").on_press(move || to_settings(w, SettingsJump::Search(search.clone()))))
 }

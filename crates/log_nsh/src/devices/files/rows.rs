@@ -108,7 +108,7 @@ pub(super) fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[Strin
     let f2 = full.clone();
     let more = format!("More for {}", e.name);
     let dots = ibtn(Lucide::Ellipsis, more, format!("dev-more-{}", e.name))
-        .glyph(size::ICON)
+        .icon_size(size::ICON)
         .in_row()
         .popup(move || menu_open)
         .on_press({

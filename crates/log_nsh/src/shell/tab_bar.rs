@@ -230,11 +230,7 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
     // An Agent Tab shows: its view can go to the user's tab.
     if let Some(view_id) = shown.and_then(|i| all.get(i)).filter(|(_, t)| !t.is_user()).map(|(_, t)| t.view) {
         bar = bar.child(spacer()).child(
-            view().flex_none().flex_row().items_center().px_2().tooltip(tip("Copy this Agent Tab's Filter, Time Range, Search and columns to your tab of this Log Space")).child(text_btn(
-                "Apply to my view",
-                "apply-to-my-view",
-                move || crate::view::agent_groups::apply_to_my_view(w, view_id),
-            )),
+            view().flex_none().flex_row().items_center().px_2().tooltip(tip("Copy this Agent Tab's Filter, Time Range, Search and columns to your tab of this Log Space")).child(link_btn("Apply to my view", "apply-to-my-view").on_press(move || crate::view::agent_groups::apply_to_my_view(w, view_id))),
         );
     }
     bar
@@ -242,7 +238,7 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
 
 /// A tab's × box (`label` for screen readers), always there.
 fn close_box(label: &'static str, id: String, press: impl Fn() + 'static) -> View {
-    small_icon_btn(Lucide::X, size::BADGE_H, TAB_CLOSE_ICON, theme().faint(), label, id, press)
+    ibtn(Lucide::X, label, id).box_size(size::BADGE_H).icon_size(TAB_CLOSE_ICON).icon_color(theme().faint()).in_row().no_tip().on_press(press)
 }
 
 /// The tab `t` (at `i` in `Ws::tabs`), named `name`, showing (`on`) or
@@ -491,7 +487,7 @@ fn group_chip(w: Ws, g: &AgentGroup, count: usize, color: u32, lit: bool) -> Vie
         .child(ui(g.name.clone()).max_w(px(CHIP_NAME_MAX_W)).truncate().text_color(theme().fg_2()))
         .child(busy_mark(n, busy, color))
         .child(
-            more_btn("Agent Group menu", format!("group-menu-{n}")).square(size::BADGE_H).in_row().on_press(move || group_menu(w, id)),
+            more_btn("Agent Group menu", format!("group-menu-{n}")).box_size(size::BADGE_H).in_row().on_press(move || group_menu(w, id)),
         )
 }
 

@@ -381,11 +381,15 @@ fn ssh_chip(w: Ws, target: SshTarget) -> View {
         .gap_1p5()
         .px_1p5()
         .child(
-            action_pill(format!("Save {host} as an SSH Device"), "log-terminal-ssh-hint", move || logic::save_ssh(w))
+            btn(format!("Save {host} as an SSH Device"), "log-terminal-ssh-hint")
+                .tone(BtnTone::Accent)
+                .shape(Shape::Circular)
+                .size(BtnSize::Small)
+                .on_press(move || logic::save_ssh(w))
                 .tooltip(crate::kit::overlay::tip("An SSH Device reads files with history, reconnects, and has its own Terminal")),
         )
         // × : not now (it is offered once per host).
-        .child(ibtn(Lucide::X, "Dismiss", "log-terminal-ssh-dismiss").glyph(size::ICON_XS).round().no_tip().on_press(move || logic::dismiss_ssh(w)))
+        .child(ibtn(Lucide::X, "Dismiss", "log-terminal-ssh-dismiss").icon_size(size::ICON_XS).shape(Shape::Circular).no_tip().on_press(move || logic::dismiss_ssh(w)))
 }
 
 #[cfg(test)]

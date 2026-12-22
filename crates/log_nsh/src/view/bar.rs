@@ -4,6 +4,7 @@ use nsh_base::{theme, toolbar, ToolbarElement};
 use nsh_icon_lucide::Lucide;
 use crate::files::reading::{fmt_clock, GoTo};
 use crate::kit::*;
+use crate::kit::Appearance;
 use crate::ws::*;
 use nsh_core::element::{input, ComponentBuilder};
 use nsh_core::prelude::*;
@@ -302,7 +303,15 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
             .child(arrow_btn("↑", prev_label, prev_id, step.clone(), false))
             .child(arrow_btn("↓", next_label, next_id, step, true))
             .child(history)
-            .child(mark_btn(".*", regex_label, regex_id, move || regex.get(), move || regex.set(!regex.get_untracked()))),
+            .child(
+                btn(".*", regex_id)
+                    .mono()
+                    .appearance(Appearance::Subtle)
+                    .box_size(size::BTN_SM)
+                    .name(regex_label)
+                    .checked(move || regex.get())
+                    .on_press(move || regex.set(!regex.get_untracked())),
+            ),
     )
     .child(dynamic(move || {
         let Some(pct) = loading.get() else {
@@ -453,12 +462,13 @@ fn scope_chip(w: Ws) -> View {
         let mut row = view().flex_row().items_center().flex_shrink(1.0).min_w(px(0.0)).ml_2p5().gap_1().child(main);
         if let Some(n) = chip.drop {
             row = row.child(
-                accent_link("Drop them now", "scope-chip-drop".to_string(), move || {
-                    crate::live::scope::drop_outside(w, id);
-                })
-                .flex_shrink_0()
-                .px_2()
-                .label(format!("Drop the {} lines held outside the Scope", crate::kit::grouped(n))),
+                link_btn("Drop them now", "scope-chip-drop")
+                    .name(format!("Drop the {} lines held outside the Scope", crate::kit::grouped(n)))
+                    .on_press(move || {
+                        crate::live::scope::drop_outside(w, id);
+                    })
+                    .flex_shrink_0()
+                    .px_0p5(),
             );
         }
         row

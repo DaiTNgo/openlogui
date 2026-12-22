@@ -184,7 +184,8 @@ pub fn overlay(w: Ws, runs: Runs) -> impl IntoElement {
             return dialog(size::DIALOG_TOP, Scrim::new().backdrop_id("space-ask-backdrop"), move || cancel(w), card);
         }
         let go_btn = btn(go, "space-ask-go")
-            .tone(if danger { BtnTone::Danger } else { BtnTone::Primary })
+            .primary(true)
+            .tone(if danger { BtnTone::Danger } else { BtnTone::Accent })
             .size(BtnSize::Row)
             .on_press(move || confirm(w, runs));
         card = card.child(

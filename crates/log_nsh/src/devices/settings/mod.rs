@@ -21,12 +21,11 @@ mod logcat;
 
 pub(crate) use adb_server::{adb_fix_words, devices_title};
 use adb_server::{adb_server_part, adb_server_shape};
-pub(in crate::devices) use fields::segments;
 pub(in crate::devices) use fields::field_hint;
 pub(in crate::devices) use fields::focus_host_once;
 pub(in crate::devices) use fields::slot;
 use fields::{problems_of, target};
-use fields::{draft_field, outlined, section_help, segments_of};
+use fields::{draft_field, outlined, section_help};
 use connect::{address, beside, browser_section, connect_with};
 pub(crate) use test_foot::questions;
 pub(in crate::devices) use test_foot::{answer_question, reset as reset_test, test_and_status};

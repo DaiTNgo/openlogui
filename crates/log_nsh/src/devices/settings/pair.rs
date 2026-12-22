@@ -53,7 +53,7 @@ pub(super) fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal
                         btn("Pair with code…", "set-adb-pair-open")
                             .size(BtnSize::Row)
                             .name(format!("Pair with code…, {}", log_core::device::adb::PAIR_AT_ADDRESS))
-                            .enabled(|| false)
+                            .disabled(true)
                             .on_press(|| {}),
                     ),
                 )

@@ -377,8 +377,8 @@ pub fn button(w: Ws, which: Which) -> View {
         // being typed is not written (the field was not left).
         .no_focus()
         .no_tip()
-        .glyph(size::ICON)
-        .on(open)
+        .icon_size(size::ICON)
+        .checked(open)
         .on_press(move || toggle(w, which))
         .opacity(move || if empty() && !open() { alpha::DIM } else { 1.0 })
 }

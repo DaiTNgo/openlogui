@@ -44,6 +44,8 @@ use nsh_core::prelude::*;
 
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
+use crate::kit::Appearance;
+use crate::kit::Shape;
 use nsh_base::theme;
 use nsh_core::prelude::AdaptiveColor;
 use crate::kit::overlay::tip;
@@ -93,7 +95,7 @@ fn head(w: Ws) -> View {
             }
         }))
         .child(
-            ibtn(Lucide::Plus, "New command", "cmds-new").size(BtnSize::Row).glyph(size::ICON_SM).color(theme().primary).edge().on_press(move || new_command(w)),
+            ibtn(Lucide::Plus, "New command", "cmds-new").size(BtnSize::Row).icon_size(size::ICON_SM).icon_color(theme().primary).appearance(Appearance::Secondary).on_press(move || new_command(w)),
         )
 }
 
@@ -123,7 +125,7 @@ fn banner(w: Ws) -> View {
                 .flex_row()
                 .gap_3()
                 .mt_1()
-                .child(text_btn("Undo", "cmds-banner-undo", move || {
+                .child(link_btn("Undo", "cmds-banner-undo").on_press(move || {
                     c.banner.set(None);
                     restore(w, undo.undo.clone());
                     if let Some(n) = &undo.close {
@@ -134,7 +136,7 @@ fn banner(w: Ws) -> View {
                     }
                     w.say(undo.undo_note.clone());
                 }))
-                .child(text_btn_in("OK", "cmds-banner-ok", theme().hint(), move || c.banner.set(None))),
+                .child(link_btn("OK", "cmds-banner-ok").tone(BtnTone::Neutral).on_press(move || c.banner.set(None))),
         )
     }))
 }
@@ -231,7 +233,7 @@ fn open_link(w: Ws, s: &CmdSet) -> View {
     let file = s.file.clone();
     let label = format!("Open {}", file_name(&file));
     let said = file.display().to_string();
-    view().flex_row().px_3().pt_0p5().child(text_btn(label, format!("cmds-open-{}", s.name), move || open_file(w, file.clone())).tooltip(tip(said)))
+    view().flex_row().px_3().pt_0p5().child(link_btn(label, format!("cmds-open-{}", s.name)).on_press(move || open_file(w, file.clone())).tooltip(tip(said)))
 }
 
 fn matches(c: &TermCmd, q: &str) -> bool {
@@ -310,7 +312,7 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
         let set = s.clone();
         let name = d.name.clone();
         let on = s.devices.contains(&d.name);
-        chips = chips.child(choice_chip(d.name.clone(), format!("cmds-set-dev-{}", d.name), move || on, move || flip_device(w, &set, &name)).tooltip(tip(format!("{:?}", d.kind).to_uppercase())));
+        chips = chips.child(btn(d.name.clone(), format!("cmds-set-dev-{}", d.name)).shape(Shape::Circular).size(BtnSize::Small).checked(on).on_press(move || flip_device(w, &set, &name)).tooltip(tip(format!("{:?}", d.kind).to_uppercase())));
     }
     if devs.is_empty() {
         chips = chips.child(note("No Devices yet", NoteTone::Hint));
@@ -339,7 +341,10 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
                 .child(ui(shown.clone()).flex_1().font_weight(if this { FontWeight::SEMIBOLD } else { FontWeight::NORMAL }))
                 .child(ui(if this { "this Project" } else { "" }).text_color(theme().faint()));
             m = m.child(
-                tick_row(on, shown, &format!("cmds-set-project-{}", p.display()), move || flip_project(w, &set, &p2), content)
+                checkbox(shown, format!("cmds-set-project-{}", p.display()))
+                    .checked(on)
+                    .label(content)
+                    .on_change(move |_| flip_project(w, &set, &p2))
                     .px_2()
                     .py_1p5()
                     .rounded_md()
@@ -443,7 +448,7 @@ fn whole(w: Ws, c: &TermCmd) -> TermCmd {
 
 /// A small button of a row or panel head. Mostly inside a row that shows HOVER: its own hover is the stronger one.
 fn small_btn(path: nsh_icon::Icon, label: &'static str, id: &str, color: AdaptiveColor, press: impl Fn() + 'static) -> View {
-    ibtn(path, label, id).size(BtnSize::Xs).color(color).in_row().on_press(press)
+    ibtn(path, label, id).size(BtnSize::Xs).icon_color(color).in_row().on_press(press)
 }
 
 /// A command's menu: Pin / Unpin, Move to another Set…, Delete (a click edits it).
@@ -524,7 +529,7 @@ fn add_set(w: Ws) -> View {
                     .gap_2()
                     .tooltip(tip(format!("{sub} · runs on {}", s.scope())))
                     .child(view().flex_1().min_w(px(0.0)).child(ui(s.name.clone()).font_weight(FontWeight::MEDIUM)).child(ui(sub).truncate().text_xs().text_color(theme().faint())))
-                    .child(text_btn("Use here", format!("cmds-use-{}", s.name), move || {
+                    .child(link_btn("Use here", format!("cmds-use-{}", s.name)).on_press(move || {
                         use_here(w, &s2);
                         c.add_open.set(false);
                     })),
@@ -573,7 +578,7 @@ fn add_set(w: Ws) -> View {
                 None => v.push(n.clone()),
             })
         };
-        chips = chips.child(choice_chip(d.name.clone(), format!("cmds-add-dev-{}", d.name), move || on, flip).tooltip(tip(format!("{:?}", d.kind).to_uppercase())));
+        chips = chips.child(btn(d.name.clone(), format!("cmds-add-dev-{}", d.name)).shape(Shape::Circular).size(BtnSize::Small).checked(on).on_press(flip).tooltip(tip(format!("{:?}", d.kind).to_uppercase())));
     }
     p.child(ui(if picked.is_empty() { "Runs on · none ticked: every Device".to_string() } else { format!("Runs on · {}", picked.join(", ")) }).text_xs().text_color(theme().muted_foreground))
         .child(chips)
@@ -581,12 +586,12 @@ fn add_set(w: Ws) -> View {
             view()
                 .flex_row()
                 .items_center()
-                .child(text_btn("From a file…", "cmds-add-file", move || {
+                .child(link_btn("From a file…", "cmds-add-file").on_press(move || {
                     c.add_open.set(false);
                     import_dialog(w);
                 }).tooltip(tip(".toml a teammate sent".to_string())))
                 .child(spacer())
-                .child(btn("Create Set", "cmds-add-create").primary(true).size(BtnSize::Row).enabled(ok).on_press(move || create_set(w))),
+                .child(btn("Create Set", "cmds-add-create").primary(true).size(BtnSize::Row).disabled(move || !ok()).on_press(move || create_set(w))),
         )
 }
 
@@ -601,5 +606,5 @@ fn footer(w: Ws) -> View {
         .border_t(px(1.0))
         .border_color(theme().line_soft())
         .child(note_line("Click edits · double-click runs", NoteTone::Muted).flex_1().min_w(px(0.0)).test_id("cmds-target"))
-        .child(text_btn("Import…", "cmds-import", move || import_dialog(w)).tooltip(tip("Or drop a .toml file on this list".to_string())))
+        .child(link_btn("Import…", "cmds-import").on_press(move || import_dialog(w)).tooltip(tip("Or drop a .toml file on this list".to_string())))
 }

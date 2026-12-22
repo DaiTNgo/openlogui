@@ -8,7 +8,7 @@ use log_core::prefs::{Def, Kind};
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use nsh_core::{AccessibilityRole, AccessibilityState, Checked, EllipsizeMode};
+use nsh_core::{AccessibilityState, EllipsizeMode};
 use crate::settings::CHANGED_DOT;
 use crate::settings::DOT_GAP;
 use crate::settings::NUMBER_W;
@@ -102,25 +102,13 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
     let control: View = match d.kind {
         Kind::Switch(_) => {
             let on = move || s.prefs.with(|p| p.switch(key));
-            let lbl = d.label;
-            let flip = press_of(move || {
-                if !blocked() {
-                    set_value(w, key, (!on()).to_string())
-                }
-            });
-            view()
-                .cursor(move || if blocked() { Cursor::Default } else { Cursor::Pointer })
-                .opacity(dim)
-                .label(d.label)
-                .role(AccessibilityRole::Switch)
-                .accessibility_state(move || AccessibilityState { checked: Some(if on() { Checked::True } else { Checked::False }), ..AccessibilityState::default() })
-                // One Tab stop: the switch inside takes the keys, this row the pointer.
-                .focusable(false)
-                // `accessibility_state` keeps `disabled` from here, not its own.
+            // Dimmed by the switch itself while its parent is off.
+            switch(d.label, format!("set-{key}"))
+                .checked(on)
                 .disabled(blocked)
-                .test_id(&format!("set-{key}"))
-                .on_press(run_of(&flip))
-                .child(dynamic(move || switch_in_row(on(), lbl, &flip).w(px(SWITCH_W)).h(px(SWITCH_H))))
+                .on_change(move |v| set_value(w, key, v.to_string()))
+                .w(px(SWITCH_W))
+                .h(px(SWITCH_H))
         }
         // The adb server port while an environment variable decides it: shown, greyed, and said.
         Kind::Number { .. } if key == prefs::ADB_PORT && log_core::adb::AdbServer::deciding_variable(s.prefs.with_untracked(|p| p.is_changed(key))).is_some() => {
@@ -258,13 +246,10 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                     })
                 });
             })),
-        Kind::Choice { opts, .. } => segments(
-            "Choice",
-            SegSize::Small,
-            opts.iter()
-                .map(|&(id, label)| Seg::live(label, format!("set-{key}-{id}"), move || s.prefs.with(|p| p.choice(key) == id), move || set_value(w, key, id.to_string())))
-                .collect(),
-        ),
+        Kind::Choice { opts, .. } => segments(d.label, opts.iter().map(|&(id, label)| segment(id.to_string(), label, format!("set-{key}-{id}"))).collect())
+            .value(move || s.prefs.with(|p| p.choice(key)))
+            .size(SegSize::Small)
+            .on_change(move |id| set_value(w, key, id)),
     };
     let tip = copy::default_text(d);
     view()
@@ -286,7 +271,7 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .child(
                     // Its room is kept while nothing is changed; it is off then, so Tab does not stop on what is not seen.
                     view().opacity(move || if changed() { 1.0_f32 } else { 0.0 }).tooltip(crate::kit::overlay::tip(tip)).child(
-                        ibtn(Lucide::RotateCcw, "Reset to default", format!("reset-{key}")).no_tip().enabled(changed).on_press(move || reset(w, key)),
+                        ibtn(Lucide::RotateCcw, "Reset to default", format!("reset-{key}")).no_tip().disabled(move || !changed()).on_press(move || reset(w, key)),
                     ),
                 )
                 .child(control),

@@ -12,6 +12,7 @@ use nsh_icon_lucide::Lucide;
 use crate::bottom::FpTab;
 use log_core::files::config_file::{esc, unesc};
 use crate::kit::*;
+use crate::kit::Appearance;
 use crate::marks::Bookmark;
 use crate::ws::*;
 use nsh_core::prelude::*;
@@ -189,8 +190,8 @@ fn card_line(w: Ws, c: Card, row: usize, dim: bool, can_x: bool) -> View {
         .child(when(move || can_x, move || {
             ibtn(Lucide::X, "Remove this line from the bookmark", format!("bm-{k}-x-{num}"))
                 .size(BtnSize::Xs)
-                .glyph(size::ICON_XS)
-                .color(theme().faint())
+                .icon_size(size::ICON_XS)
+                .icon_color(theme().faint())
                 .in_row()
                 .no_tip()
                 .on_press(move || crate::marks::actions::set_bookmark_rows(w, id, rows_of(w, id).into_iter().filter(|&r| r != row).collect()))
@@ -212,8 +213,8 @@ fn gone_line(w: Ws, c: Card, file: usize, seq: i64, num: usize, can_x: bool) -> 
         .child(when(move || can_x, move || {
             ibtn(Lucide::X, "Remove this line from the bookmark", format!("bm-{k}-gone-x-{num}"))
                 .size(BtnSize::Xs)
-                .glyph(size::ICON_XS)
-                .color(theme().faint())
+                .icon_size(size::ICON_XS)
+                .icon_color(theme().faint())
                 .in_row()
                 .no_tip()
                 .on_press(move || crate::marks::actions::remove_gone_line(w, id, file, seq))
@@ -325,14 +326,15 @@ fn card_head(w: Ws, c: Card, rf: &crate::kit::row_focus::RowFocus<u64>) -> View 
                 };
                 let target = btn(label, format!("bm-{k}-target"))
                     .size(BtnSize::Small)
-                    .tone(if is_target { BtnTone::Primary } else { BtnTone::Accent })
+                    .appearance(if is_target { Appearance::Primary } else { Appearance::Secondary })
+                    .tone(BtnTone::Accent)
                     .min_w(if wide { TARGET_W } else { TARGET_W_NARROW })
                     .name("Make this the bookmark that + and B add to")
                     .on_press(move || crate::marks::actions::toggle_target(w, id))
                     .flex_shrink_0();
                 let remove = ibtn(Lucide::X, "Remove bookmark", format!("bm-{k}-remove"))
-                    .size(BtnSize::Regular)
-                    .glyph(size::ICON_SM)
+                    .size(BtnSize::Medium)
+                    .icon_size(size::ICON_SM)
                     .no_tip()
                     .row_focus(&rf, &id)
                     .on_press(move || crate::marks::actions::remove_bookmark(w, id));
@@ -358,7 +360,7 @@ fn item_view(w: Ws, item: Item, rf: &crate::kit::row_focus::RowFocus<u64>) -> Vi
     let inner = match &part {
         Part::Head { .. } => card_head(w, card, rf),
         &Part::Gone { file, seq, line, can_x } => gone_line(w, card, file, seq, line, can_x),
-        Part::Above => view().flex_row().pl(px(LINE_NO_W)).child(text_btn("↑ More above", format!("bm-{k}-above"), move || {
+        Part::Above => view().flex_row().pl(px(LINE_NO_W)).child(link_btn("↑ More above", format!("bm-{k}-above")).on_press(move || {
             let rows = rows_of(w, id);
             if let Some(r) = rows.first().and_then(|&f| crate::marks::selection::neighbour(w, f, false)) {
                 let mut v = rows;
@@ -378,7 +380,7 @@ fn item_view(w: Ws, item: Item, rf: &crate::kit::row_focus::RowFocus<u64>) -> Vi
                 .on_press(move || gaps.update(|v| v.push((id, row))))
                 .child(mono("⋯").text_xs().text_color(theme().faint()))
         }
-        Part::Below => view().flex_row().pl(px(LINE_NO_W)).child(text_btn("↓ More below", format!("bm-{k}-below"), move || {
+        Part::Below => view().flex_row().pl(px(LINE_NO_W)).child(link_btn("↓ More below", format!("bm-{k}-below")).on_press(move || {
             let rows = rows_of(w, id);
             if let Some(r) = rows.last().and_then(|&l| crate::marks::selection::neighbour(w, l, true)) {
                 let mut v = rows;

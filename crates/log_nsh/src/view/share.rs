@@ -544,7 +544,7 @@ pub fn install(w: Ws) {
 fn buttons(cancel: impl Fn() + 'static, cancel_id: &str, go_label: &str, go_id: &str, can_go: bool, go: impl Fn() + 'static) -> View {
     dialog_foot(vec![
         btn("Cancel", cancel_id).size(BtnSize::Row).on_press(cancel),
-        btn(go_label.to_string(), go_id).primary(true).size(BtnSize::Row).enabled(move || can_go).on_press(go),
+        btn(go_label.to_string(), go_id).primary(true).size(BtnSize::Row).disabled(!can_go).on_press(go),
     ])
     .pt_1()
 }
@@ -552,7 +552,12 @@ fn buttons(cancel: impl Fn() + 'static, cancel_id: &str, go_label: &str, go_id: 
 /// A part of a sheet with its tick box.
 fn part_row(part: Part, on: bool, id: String, press: impl Fn() + 'static) -> View {
     let label = part.label().to_string();
-    tick_row(on, label.clone(), &id, press, ui(label).text_xs().text_color(theme().foreground)).h(px(size::ROW_H)).flex_none()
+    checkbox(label.clone(), id)
+        .checked(on)
+        .label(ui(label).text_xs().text_color(theme().foreground))
+        .on_change(move |_| press())
+        .h(px(size::ROW_H))
+        .flex_none()
 }
 
 /// The Copy sheet: a tick per part, the text that will be copied, its size.
@@ -683,20 +688,18 @@ fn paste_body(w: Ws) -> View {
 fn mode_bar(w: Ws, t: Tick) -> View {
     let s = w.share;
     let part = t.part;
-    let seg = move |mode: Mode, label: &'static str| {
-        Seg::new(label, format!("vs-paste-mode-{}-{}", part.name(), label.to_lowercase()), t.mode == mode, move || {
-            s.paste.update(|p| {
-                if let Some(x) = p.as_mut().and_then(|p| p.ticks.iter_mut().find(|t| t.part == part)) {
-                    x.mode = mode;
-                }
-            })
-        })
-    };
+    let seg = move |mode: Mode, label: &'static str| segment(mode, label, format!("vs-paste-mode-{}-{}", part.name(), label.to_lowercase()));
     let mut items = vec![seg(Mode::Replace, "Replace")];
     if Mode::Add.allowed_for(part) {
         items.push(seg(Mode::Add, "Add"));
     }
-    segments("Paste mode", SegSize::Small, items)
+    segments("Paste mode", items).value(t.mode).size(SegSize::Small).on_change(move |mode| {
+        s.paste.update(|p| {
+            if let Some(x) = p.as_mut().and_then(|p| p.ticks.iter_mut().find(|t| t.part == part)) {
+                x.mode = mode;
+            }
+        })
+    })
 }
 
 /// The toast's "Save as Saved Scope…" after View Settings with a Scope were

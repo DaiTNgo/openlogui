@@ -88,7 +88,13 @@ pub fn title(w: Ws) -> TitleBarElement {
                     .on_press(move || crate::palette::open(w))
                     .child(mono(crate::kit::key_label("mod+k")).text_color(theme().muted_foreground)),
             )
-            .child(icon_btn(Lucide::Settings, "Settings", "settings", move || w.page.with(|p| p == &Some(Page::Settings)), move || crate::ws::show_page(w, Page::Settings)))
+            .child(
+                ibtn(Lucide::Settings, "Settings", "settings")
+                    .size(BtnSize::Medium)
+                    .checked(move || w.page.with(|p| p == &Some(Page::Settings)))
+                    .no_tip()
+                    .on_press(move || crate::ws::show_page(w, Page::Settings)),
+            )
         )
 }
 

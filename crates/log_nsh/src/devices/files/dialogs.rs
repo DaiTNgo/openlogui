@@ -146,10 +146,8 @@ pub(super) fn clash_box(w: Ws, name: &str) -> impl IntoElement {
             .child(line("New", coming, "dev-clash-new"));
         if count > 1 {
             let label = format!("Apply to all {count}");
-            b = b.child(dynamic(move || {
-                let words = ui(label.clone()).text_xs().text_color(theme().fg_2());
-                tick_row(all.get(), label.clone(), "dev-clash-all", move || all.update(|a| *a = !*a), words).hover_bg()
-            }));
+            let words = ui(label.clone()).text_xs().text_color(theme().fg_2());
+            b = b.child(checkbox(label, "dev-clash-all").checked(move || all.get()).label(words).on_change(move |_| all.update(|a| *a = !*a)).hover_bg());
         }
         float(b.child(
             view()

@@ -9,6 +9,7 @@ use super::{FileInfo, Info};
 use crate::spaces::actions::{Item, Target};
 use log_core::device::Follow;
 use crate::kit::*;
+use crate::kit::Appearance;
 use nsh_base::theme;
 use crate::kit::os_words::shown_device_here;
 use crate::ws::*;
@@ -46,24 +47,27 @@ pub fn top_buttons(w: Ws) -> View {
                 .flex_row()
                 .items_center()
                 .gap_0p5()
-                .child(icon_btn(
-                    if paused { Lucide::Play } else { Lucide::Pause },
-                    if paused {
-                        "Resume — show the lines that waited"
-                    } else {
-                        "Pause — new lines wait, nothing is lost"
-                    },
-                    "live-pause",
-                    move || paused,
-                    move || super::toggle_pause(w),
-                ))
-                .child(icon_btn(
-                    Lucide::Eraser,
-                    "Clear — drop the lines received so far from this view; the file is unchanged",
-                    "live-clear",
-                    || false,
-                    move || super::clear(w),
-                ))
+                .child(
+                    ibtn(
+                        if paused { Lucide::Play } else { Lucide::Pause },
+                        if paused {
+                            "Resume — show the lines that waited"
+                        } else {
+                            "Pause — new lines wait, nothing is lost"
+                        },
+                        "live-pause",
+                    )
+                    .size(BtnSize::Medium)
+                    .checked(paused)
+                    .no_tip()
+                    .on_press(move || super::toggle_pause(w)),
+                )
+                .child(
+                    ibtn(Lucide::Eraser, "Clear — drop the lines received so far from this view; the file is unchanged", "live-clear")
+                        .size(BtnSize::Medium)
+                        .no_tip()
+                        .on_press(move || super::clear(w)),
+                )
         })))
         .child(super::terminal_panel::button(w))
         .child(super::sources::button(w))
@@ -130,10 +134,10 @@ fn load_more_button(w: Ws, info: &Info, enabled: bool) -> View {
             btn(format!("Load more ({})", grouped(step)), "live-load-more")
                 .size(BtnSize::Small)
                 .primary(true)
-                .enabled(move || enabled)
+                .disabled(!enabled)
                 .on_press(move || super::load_more(w, None)),
         )
-        .child(btn("", "live-load-more-menu").size(BtnSize::Small).primary(true).icon(Lucide::ChevronDown).name("Load more: choose how many lines").enabled(move || enabled).on_press(move || {
+        .child(btn("", "live-load-more-menu").size(BtnSize::Small).primary(true).icon(Lucide::ChevronDown).name("Load more: choose how many lines").disabled(!enabled).on_press(move || {
             let mut items = Vec::new();
             for n in [1_000usize, 10_000, 100_000] {
                 let hint = if n == step { "  · default" } else { "" };
@@ -383,19 +387,19 @@ fn watch_button(w: Ws) -> View {
     view().flex_row().items_center().child(when(
         move || can.get(),
         move || {
-            bar_btn(
-                Lucide::Eye,
-                move || {
+            ibtn(Lucide::Eye, "", "live-watch")
+                .name(move || {
                     SharedString::from(if super::watch::shown_watched(w) {
                         "Watch is on — this tab reads on while you look at another. Turn off"
                     } else {
                         "Watch — keep reading this tab while you look at another (3 at most)"
                     })
-                },
-                "live-watch",
-                move || super::watch::shown_watched(w),
-                move || super::watch::toggle_watch_shown(w),
-            )
+                })
+                .no_tip()
+                .size(BtnSize::Medium)
+                .appearance(Appearance::Transparent)
+                .checked(move || super::watch::shown_watched(w))
+                .on_press(move || super::watch::toggle_watch_shown(w))
         },
     ))
 }
@@ -414,7 +418,7 @@ pub fn follow_chip(w: Ws) -> View {
             chip("Following", theme().ok_text(), theme().ok_soft()).test_id("live-following")
         } else {
             let label = if unseen > 0 { format!("Follow ↓ {} new", grouped(unseen)) } else { "Follow ↓".to_string() };
-            accent_link(label, "live-follow".to_string(), move || super::follow_end(w)).label("Follow: back to the newest line")
+            link_btn(label, "live-follow").name("Follow: back to the newest line").on_press(move || super::follow_end(w))
         };
         view().flex_row().items_center().child(vsep()).child(mark)
     }))

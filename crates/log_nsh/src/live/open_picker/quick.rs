@@ -10,7 +10,7 @@ use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use crate::live::open_picker::head;
 use crate::live::open_picker::row;
-use crate::files::picker::{foot, go_button, nav, opt, orow, seg, sentence, tok, word};
+use crate::files::picker::{foot, go_button, nav, opt, orow, sentence, tok, word};
 
 /// `user@host[:port][:/path]` whose host is not a Device: Quick Connect.
 pub fn is_quick(w: Ws, q: &str) -> bool {
@@ -63,13 +63,16 @@ pub(crate) fn quick_list(w: Ws, q: &str) -> View {
     }
     let sign = o.sign_in().get();
     let ways = [(SignIn::Agent, "ssh-agent", "pk-sign-agent"), (SignIn::Key, "Key file", "pk-sign-key"), (SignIn::Password, "Password", "pk-sign-password")];
-    let sign_seg = seg(ways.iter().map(|&(s, l, id)| (l.to_string(), sign == s, id.to_string(), o.pick(Choice::SignIn(s)))).collect());
+    let sign_seg = segments("Sign in", ways.iter().map(|&(s, l, id)| segment(s, l, id)).collect())
+        .size(SegSize::Small)
+        .value(sign)
+        .on_change(move |s| o.apply(Choice::SignIn(s)));
     let jump = o.jump().get();
-    let mut jumps = vec![("Directly".to_string(), jump.is_none(), "pk-through-none".to_string(), o.pick(Choice::Jump(None)))];
+    let mut jumps = vec![segment(None, "Directly", "pk-through-none")];
     for d in w.dev.list().get().into_iter().filter(|d| d.kind == log_core::device::Kind::Ssh).take(4) {
-        let n = d.name.clone();
-        jumps.push((format!("via {}", d.name), jump.as_deref() == Some(d.name.as_str()), format!("pk-through-{}", d.name), o.pick(Choice::Jump(Some(n.clone())))));
+        jumps.push(segment(Some(d.name.clone()), format!("via {}", d.name), format!("pk-through-{}", d.name)));
     }
+    let through = segments("Through", jumps).size(SegSize::Small).value(jump).on_change(move |j| o.apply(Choice::Jump(j)));
     v.child(
         view()
             .px_3p5()
@@ -77,7 +80,7 @@ pub(crate) fn quick_list(w: Ws, q: &str) -> View {
             .gap_2()
             .test_id("pk-quick-how")
             .child(orow("Sign in", sign_seg))
-            .child(orow("Through", seg(jumps))),
+            .child(orow("Through", through)),
     )
 }
 
