@@ -339,7 +339,7 @@ fn devices_dock_and_device_tab() {
     app.press("id:dev-pixel-7").unwrap();
     settle(&mut app, 200);
     assert!(has(&app, "Not connected") && !has(&app, "ADB · not built yet"), "{:?}", texts(&app));
-    assert!(shows(&app, "id:dev-settings") && has(&app, "Connect with") && has(&app, "Tags") && has(&app, "Default Logs"), "{:?}", texts(&app));
+    assert!(shows(&app, "id:dev-settings") && has(&app, "Connect with") && has(&app, "Tags") && !has(&app, "Default Logs"), "{:?}", texts(&app));
     assert!(!has(&app, "Device Group"));
     app.type_text("id:set-tag-new", "usb").unwrap();
     app.submit("id:set-tag-new").unwrap();
