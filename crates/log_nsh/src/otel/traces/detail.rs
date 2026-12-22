@@ -154,26 +154,20 @@ pub(super) fn detail_line(w: Ws, _tab: Tab, i: usize, l: Line) -> View {
         Line::Note(t) => view().px_2().child(note(t, NoteTone::Hint)),
         Line::Kv(k, v) => {
             let copy = v.clone();
-            row_btn()
-                .px_2()
-                .gap_1p5()
-                .min_h(px(size::ROW_H))
-                .label("Click to copy the value")
-                .test_id(&format!("otel-kv-{i}"))
+            list_row(format!("otel-kv-{i}"))
+                .grows()
                 .on_press(move || {
                     let _ = set_clipboard_text(copy.clone());
                     w.say("Copied".to_string());
                 })
+                .label("Click to copy the value")
                 .child(mono(k).w(px(110.0)).flex_none().truncate().text_xs().text_color(theme().muted_foreground))  // token-ok: the width of the attribute key column
                 .child(mono(v).flex_1().min_w(px(0.0)).whitespace_normal().text_xs())
         }
-        Line::Log(t, src) => row_btn()
-            .px_2()
-            .gap_1p5()
-            .min_h(px(size::ROW_H))
-            .label("Open its line in the view above")
-            .test_id(&format!("otel-detail-log-{i}"))
+        Line::Log(t, src) => list_row(format!("otel-detail-log-{i}"))
+            .grows()
             .on_press(move || go_to_line(w, src))
+            .label("Open its line in the view above")
             .child(mono(t).flex_1().min_w(px(0.0)).truncate().text_xs()),
     }
 }
@@ -191,12 +185,10 @@ pub(super) fn diagnostics_list(w: Ws, tab: Tab) -> View {
         let at = g.first;
         let color = if g.level == Level::Error { theme().destructive } else { theme().warn_text() };
         v = v.child(
-            row_btn()
-                .min_h(px(size::ROW_H))
-                .gap_1p5()
-                .label("Open the first line it happened on")
-                .test_id(&format!("otel-diag-{i}"))
+            list_row(format!("otel-diag-{i}"))
+                .grows()
                 .on_press(move || go_to_line(w, at))
+                .label("Open the first line it happened on")
                 .child(dot(color, size::DOT))
                 .child(mono(shown).flex_1().min_w(px(0.0)).truncate().text_xs())
                 .child(mono(plural(g.count as usize, "line")).text_xs().text_color(theme().muted_foreground)),

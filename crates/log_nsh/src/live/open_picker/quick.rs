@@ -42,20 +42,18 @@ pub(crate) fn quick_list(w: Ws, q: &str) -> View {
     let mut v = view().py_1().child(head("Quick Connect".into()));
     if !is_quick(w, q) {
         // The "Connect to" row keeps its place while the server is typed (ticket 20).
-        v = v.child(row(Lucide::Server, theme().ghost(), "Connect to user@host".into(), String::new(), String::new()).test_id("pk-quick-go-off"));
+        v = v.child(row(list_row("pk-quick-go-off").inert(), Lucide::Server, theme().ghost(), "Connect to user@host".into(), String::new(), String::new()));
     } else {
         let (who, host, port, _) = quick_parts(q);
         let typed = q.trim().to_string();
         v = v.child(
-            row(Lucide::Server, theme().hint(), format!("Connect to {who}"), String::new(), format!("port {port}"))
-                .bg(theme().selected())
-                .test_id("pk-quick-go")
+            row(list_row("pk-quick-go").selected(true), Lucide::Server, theme().hint(), format!("Connect to {who}"), String::new(), format!("port {port}"))
                 .on_press(move || quick_go(w, &typed)),
         );
         // A saved Device on the same host: maybe that one was meant.
         for d in w.dev.list().get().into_iter().filter(|d| d.host == host) {
             let n = d.name.clone();
-            v = v.child(row(Lucide::Server, theme().hint(), d.full(), format!("saved as {}", d.name), String::new()).test_id(&format!("pk-mean-{n}")).on_press(move || {
+            v = v.child(row(list_row(format!("pk-mean-{n}")), Lucide::Server, theme().hint(), d.full(), format!("saved as {}", d.name), String::new()).on_press(move || {
                 o.apply(Choice::Quick(false));
                 nav(w, format!("{n}:"));
             }));

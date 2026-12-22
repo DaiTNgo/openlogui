@@ -32,14 +32,12 @@ use crate::kit::tokens::AppTheme;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::kit::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP};
+use crate::kit::{LIST_H, OVERLAY_TOP};
 
 /// The theme list's width.
 const THEME_W: f32 = 480.0; // token-ok: the theme list's own width
 /// Settings › Appearance: the Theme control's width, whatever the name, and the notes' room above.
 const CONTROL_W: f32 = size::NAME_W;
-/// A variant row's left padding.
-const INDENT: f32 = 28.0; // token-ok: a variant row sits under its family
 const NOTES_TOP: f32 = 18.0; // token-ok: room between the rows and the notes
 
 /// The Theme state: one field of `Ws`.
@@ -369,78 +367,35 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
                 let on_row = move || t.sel.get() == k;
                 let name = it.value.clone();
                 let id = it.name.to_lowercase().replace(' ', "-");
-                v = v.child(
-                    view()
-                        .h(px(size::FIELD_H))
-                        .flex_none()
-                        .flex_row()
-                        .items_center()
-                        .gap_2()
-                        .px_2p5()
-                        .pl(px(if it.variant { INDENT } else { sp::LG }))
-                        .rounded_md()
-                        .cursor_pointer()
-                        .bg(move || if on_row() { theme().primary_row() } else { theme().background })
-                        .hover(move |s| s.bg(move || if on_row() { theme().primary_row() } else { theme().accent }))
-                        .label(it.name.clone())
-                        .test_id(&format!("theme-{id}"))
-                        .on_press(move || {
-                            choose(w, &name);
-                            t.open.set(false);
-                        })
-                        .child(ui(it.name).flex_1().min_w(px(0.0)).truncate().text_sm())
-                        .child(ui(it.note).text_xs().text_color(theme().faint()))
-                        .child(ui(it.from).text_xs().text_color(theme().faint())),
-                );
+                let label = it.name.clone();
+                let press = move || {
+                    choose(w, &name);
+                    t.open.set(false);
+                };
+                let row = overlay_row(format!("theme-{id}"), ui(it.name), it.variant, on_row, press);
+                v = v.child(row.label(label).child(overlay_tag(it.note)).child(overlay_tag(it.from)));
             }
             v
         });
-        let hint = |k: &'static str, s: &'static str| view().flex_row().gap_1().child(mono(k).text_xs().text_color(move || theme().faint())).child(ui(s).text_xs().text_color(move || theme().faint()));
-        let card = view()
-            .w(px(THEME_W))
-            .max_h(px(DIALOG_MAX_H))
-            .rounded_lg()
-            .border_1()
-            .border_color(move || theme().sep())
-            .bg(move || theme().background)
-            .overflow_hidden()
+        let field = bare_field()
+            .placeholder("Select a theme…")
+            .label("Select a theme")
+            .value(t.q)
+            .on_change(move |s: &str| {
+                t.q.set(s.to_string());
+                pick(w, 0);
+            })
+            .on_submit(move |_: &str| close(w, true))
+            .auto_focus(true)
+            .element_ref(&t.field)
+            .test_id("theme-input");
+        let card = overlay_card(THEME_W)
             .label("Select a theme")
             .test_id("theme-picker")
-            .on_press(|| {})
-            .child(
-                view().h(px(FIELD_BAR_H)).flex_none().flex_row().items_center().px_3p5().border_b(px(1.0)).border_color(move || theme().line_soft()).child(
-                    // Larger text than a form's: the field of an overlay's bar.
-                    bare_field()
-                        .text_sm()
-                        .placeholder("Select a theme…")
-                        .label("Select a theme")
-                        .value(t.q)
-                        .on_change(move |s: &str| {
-                            t.q.set(s.to_string());
-                            pick(w, 0);
-                        })
-                        .on_submit(move |_: &str| close(w, true))
-                        .auto_focus(true)
-                        .element_ref(&t.field)
-                        .test_id("theme-input"),
-                ),
-            )
+            .child(overlay_field(None, field, None))
             // One height whatever is typed: the foot and the bottom edge stay put (ticket 21).
             .child(scroll().flex_none().h(px(LIST_H)).test_id("theme-scroll").child(list))
-            .child(
-                view()
-                    .flex_none()
-                    .flex_row()
-                    .items_center()
-                    .gap_3p5()
-                    .px_3()
-                    .py_1p5()
-                    .border_t(px(1.0))
-                    .border_color(move || theme().line_soft())
-                    .child(hint("↑↓", "preview"))
-                    .child(hint("↵", "use"))
-                    .child(hint("Esc", "back")),
-            );
+            .child(overlay_foot(&[("↑↓", "preview"), ("↵", "use"), ("Esc", "back")], None));
         dialog(OVERLAY_TOP, Scrim::new().overlay_id("theme-overlay"), move || close(w, false), card)
     })
 }
@@ -470,9 +425,7 @@ pub fn control(w: Ws) -> View {
             .text_color(theme().faint())
             .test_id("set-theme-only"),
         );
-    select_trigger(value, "set-theme", Some(CONTROL_W), || false)
-        // As high as the other controls of a Settings row, which keeps its height.
-        .h(px(size::ROW_H))
+    select_trigger(FieldSize::Medium, value, "set-theme", Some(CONTROL_W), || false)
         .label("Theme")
         .on_press(move || open(w))
 }

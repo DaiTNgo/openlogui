@@ -1,19 +1,14 @@
 //! The right dock: full height beside the center and the status bar, one panel at a time (Filter / Highlights / Columns).
 
 use log_core::view_cols::{Cols, ViewCol};
-use nsh_base::{accordion, accordion_header, accordion_item, accordion_panel, accordion_trigger, theme};
+use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
-use crate::kit::Appearance;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use log_core::filter::ValueState;
 
-
-/// The dot on the Filter's footer button while it has conditions on: smaller
-/// than `size::DOT`, it sits in the button's corner.
-const ON_DOT: f32 = 5.0;
 
 /// What the Highlights panel gets from folders above it.
 fn hl_up() -> crate::highlight::panel::Up {
@@ -52,29 +47,22 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                         .checked(on)
                         .label(mono(label).flex_1().text_color(theme().foreground))
                         .label_position(LabelPosition::Before)
+                        .row(RowSize::Medium)
                         // Switched here, SOURCE no longer follows Settings' Source Column.
                         .on_change(move |_| w.vw.flip_col(&k))
-                        .h(px(size::ROW_H))
-                        .pl(px(crate::filter::panel::NAME_X - sp::SM))
-                        .pr_2()
+                        .pl(px(crate::filter::panel::NAME_X - sp::SM)) // style-ok: the names line up with the Filter's column names
                         .mx_1p5()
-                        .rounded_md()
-                        .hover_bg()
                 };
                 let m = merged.get();
                 // The columns of the Log Format the Log Space reads with, in its order (ADR-0022).
                 let fields = fmt.get();
                 let listed = Cols::listed(&fields, m);
                 let fixed = |label: &'static str, note: &'static str, id: &'static str| {
-                    view()
-                        .h(px(size::ROW_H))
-                        .flex_row()
-                        .items_center()
-                        .gap_2()
-                        .pl(px(crate::filter::panel::NAME_X - sp::SM))
-                        .pr_2()
+                    list_row(id)
+                        .inert()
+                        .face()
+                        .pl(px(crate::filter::panel::NAME_X - sp::SM)) // style-ok: the names line up with the Filter's column names
                         .mx_1p5()
-                        .test_id(id)
                         .child(mono(label).flex_1().text_color(theme().foreground))
                         .child(ui(note).text_xs().text_color(theme().faint()))
                 };
@@ -82,8 +70,8 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                 let show_all = (c.hidden(&fields, m) > 0).then(|| {
                     link_btn("Show all", "cols-show-all")
                         .name("Show every column of the Log Format")
+                        .flush()
                         .on_press(move || crate::view::actions::show_all_columns(w))
-                        .px_0p5()
                 });
                 let mut list = view().child(panel_head(Panel::Columns.label(), "", show_all));
                 for (i, x) in listed.into_iter().enumerate() {
@@ -115,25 +103,17 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
             .test_id("right-dock-footer");
         for p in Panel::FOOTER {
             footer = footer.child(
-                ibtn(p.icon(), p.tip(), p.button_id())
-                    .size(BtnSize::Medium)
-                    .appearance(Appearance::Transparent)
-                    .checked(move || panel.get() == p)
-                    .no_tip()
+                dock_btn(p.icon(), p.tip(), p.button_id(), move || panel.get() == p)
                     .on_press(move || panel.set(p))
                     .relative()
                     // A dot while the Filter has conditions on.
-                    .child(when(move || p == Panel::Filter && fh.active(w) > 0, move || view().absolute().top_0p5().right_1().child(dynamic(move || dot(if fh.paused() { theme().ghost() } else { theme().primary }, ON_DOT)))))
+                    .child(when(move || p == Panel::Filter && fh.active(w) > 0, move || view().absolute().top_0p5().right_1().child(dynamic(move || dot(if fh.paused() { theme().ghost() } else { theme().primary }, size::DOT_SM)))))
                     // A dot while a Highlight Template this Log Space left has changed and the Highlights panel does not show (no mark on the sidebar).
-                    .child(when(move || p == Panel::Highlights && panel.get() != Panel::Highlights && crate::highlight::panel::has_notice(w), move || view().absolute().top_0p5().right_1().test_id("hl-changed-dot").child(dot(theme().primary, ON_DOT)))),
+                    .child(when(move || p == Panel::Highlights && panel.get() != Panel::Highlights && crate::highlight::panel::has_notice(w), move || view().absolute().top_0p5().right_1().test_id("hl-changed-dot").child(dot(theme().primary, size::DOT_SM)))),
             );
         }
         let footer = footer.child(spacer()).child(
-            ibtn(Lucide::PanelRight, format!("Hide the right dock  {}", crate::kit::key_label("mod+alt+b")), "hide-right-dock")
-                .size(BtnSize::Medium)
-                .appearance(Appearance::Transparent)
-                .checked(true)
-                .no_tip()
+            dock_btn(Lucide::PanelRight, format!("Hide the right dock  {}", crate::kit::key_label("mod+alt+b")), "hide-right-dock", true)
                 .on_press(move || side.set(false)),
         );
         view()
@@ -170,7 +150,7 @@ fn detected_columns(w: Ws, fmt: Memo<Vec<String>>) -> impl IntoElement {
         if keys.is_empty() {
             return v;
         }
-        v = v.child(ui("Detected").pl(px(crate::filter::panel::NAME_X - sp::SM)).pt_2().pb_0p5().text_xs().text_color(theme().faint()).test_id("cols-detected"));
+        v = v.child(cap("Detected").ml(px(crate::filter::panel::NAME_X - sp::SM)).mt_2().mb_0p5().test_id("cols-detected"));
         for key in keys {
             let k2 = key.clone();
             let on = move || w.vw.det_cols().with(|v| v.contains(&k2));
@@ -180,15 +160,12 @@ fn detected_columns(w: Ws, fmt: Memo<Vec<String>>) -> impl IntoElement {
                     .checked(on)
                     .label(mono(key.clone()).flex_1().text_color(theme().foreground))
                     .label_position(LabelPosition::Before)
+                    .row(RowSize::Medium)
                     .on_change(move |_| {
                         w.vw.toggle_det_col(&k3);
                     })
-                    .h(px(size::ROW_H))
-                    .pl(px(crate::filter::panel::NAME_X - sp::SM))
-                    .pr_2()
-                    .mx_1p5()
-                    .rounded_md()
-                    .hover_bg(),
+                    .pl(px(crate::filter::panel::NAME_X - sp::SM)) // style-ok: the names line up with the Filter's column names
+                    .mx_1p5(),
             );
         }
         v
@@ -267,13 +244,10 @@ fn scope_panel(w: Ws) -> View {
             })
             .held(held)
             .label(words)
+            .row(RowSize::Medium)
             .on_change(move |_| flip())
-            .hover_bg()
-            .h(px(size::ROW_H))
-            .pl(px(crate::filter::panel::NAME_X - sp::SM))
-            .pr_2()
+            .pl(px(crate::filter::panel::NAME_X - sp::SM)) // style-ok: the names line up with the Filter's column names
             .mx_1p5()
-            .rounded_md()
     });
     let patterns = dynamic(move || {
         let Some(id) = id_of() else { return view() };
@@ -308,7 +282,7 @@ fn scope_panel(w: Ws) -> View {
                 }
             }
         };
-        field_sm()
+        field()
             .mx_3()
             .placeholder("Hide lines containing… (Enter)")
             .value(typed)
@@ -321,15 +295,11 @@ fn scope_panel(w: Ws) -> View {
     let saved_button = dynamic(move || {
         let Some(id) = id_of() else { return view() };
         let n = crate::live::scope::saved_list(w, id).len();
-        row_btn()
-            .h(px(size::ROW_H))
-            .px_3()
-            .gap_1p5()
+        list_row("scope-saved")
+            .on_press(move || saved_scopes_menu(w, id))
             .label("Save the conditions under a name, and apply them in another Log Space of this format")
             .says_popup()
-            .test_id("scope-saved")
-            .on_press(move || saved_scopes_menu(w, id))
-            .child(ui(if n == 0 { "Saved Scopes".to_string() } else { format!("Saved Scopes · {n}") }).text_xs().text_color(theme().primary))
+            .child(ui(if n == 0 { "Saved Scopes".to_string() } else { format!("Saved Scopes · {n}") }).text_color(theme().primary))
             .child(icon(Lucide::ChevronDown, size::ICON_XS).text_color(theme().primary))
     });
     let name_field = dynamic(move || {
@@ -350,10 +320,11 @@ fn scope_panel(w: Ws) -> View {
                 Err(e) => w.say(e.to_string()),
             }
         };
-        view().child(field_sm()
+        view().child(field()
+            .words()
+            .auto_focus(true)
             .mx_3()
             .mb_1p5()
-            .border_color(theme().ring)
             .placeholder(if target.is_some() { "New name (Enter)" } else { "Name of the Saved Scope (Enter)" })
             .value(name)
             .on_change(move |s: &str| name.set(s.to_string()))
@@ -365,49 +336,34 @@ fn scope_panel(w: Ws) -> View {
     let open_cols = signal(Vec::<String>::new());
     // Columns and rows are kept by key, without the counts, which every Live batch changes.
     let cols = computed(move || w.hl.columns().with(|cols| cols.iter().filter(|c| !c.overflow && !c.values.is_empty() && c.key != "source").map(|c| (c.key.clone(), c.name.clone())).collect::<Vec<_>>()));
-    // The nsh-base `Accordion` (several open at once) holds which columns are open; `open_cols` stays the app's state.
-    let columns = when(move || id_of().is_some(), move || accordion().mt_1p5().multiple(true).value(accordion_value(open_cols)).on_change(move |next: &Vec<SharedString>| open_cols.set(accordion_keys(next))).child(
+    // One card per column; `open_cols` is the app's list of the open ones.
+    let columns = when(move || id_of().is_some(), move || view().child(
         each(move || cols.get(), |c: &(String, String)| c.0.clone(), move |c: ReadSignal<(String, String)>, _| {
             let (key, name) = c.get_untracked();
-            let island = view().mx_2p5().mt_1().rounded_md().border_1().border_color(theme().border).bg(theme().background).overflow_hidden().test_id(&format!("sisland-{key}"));
-            let head = accordion_header().child(
-                accordion_trigger()
-                    .h(px(size::ROW_H))
-                    .flex_row()
-                    .items_center()
-                    .gap_1p5()
-                    .pl_2()
-                    .cursor_pointer()
-                    .hover(|s| s.bg(crate::kit::colors::fg_over(alpha::HOVER_OVERLAY)))
-                    .accessibility_label(name.clone())
-                    .test_id(&format!("scol-{key}"))
-                    .child({
-                        let k = key.clone();
-                        dynamic(move || icon(if open_cols.with(|o| o.contains(&k)) { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(theme().muted_foreground))
-                    })
-                    .child(mono(name).flex_1().truncate().text_color(theme().foreground)),
-            );
-            let is_open = { let k = key.clone(); move || open_cols.with(|o| o.contains(&k)) };
-            let k_panel = key.clone();
-            let panel = accordion_panel().child(when(is_open, move || {
-                let (k_vals, key) = (k_panel.clone(), k_panel.clone());
-                let values = computed(move || w.hl.columns().with(|cols| cols.iter().find(|c| c.key == k_vals).map(|c| c.values.iter().take(200).map(|(d, f, _)| (d.clone(), f.clone())).collect::<Vec<_>>()).unwrap_or_default()));
-                let k_list = key.clone();
-                // A value hidden leaves the list of a Static Log Space: focus then goes to the next one.
-                let rf = crate::kit::row_focus::RowFocus::new(move || values.with(|v| v.iter().map(|v| v.1.clone()).collect()));
-                let rows = each(move || values.get(), |v: &(String, String)| v.1.clone(), move |v: ReadSignal<(String, String)>, _| {
-                    let ((display, folded), k, k2) = (v.get_untracked(), key.clone(), key.clone());
-                    let (d, test_id, held) = (display.clone(), format!("sval-{k}-{folded}"), rf.hold(&folded));
-                    let state = computed(move || id_of().and_then(|id| crate::live::scope::scope_tracked(w, id).column(&k2).map(|c| c.value_state(&folded))).unwrap_or(ValueState::Off));
-                    crate::filter::panel::value_row(state, display, &test_id, Some(held), move || {
-                        let Some(id) = id_of() else { return };
-                        let (k, d) = (k.clone(), d.clone());
-                        crate::live::scope::change(w, id, move |s| s.cycle_value(&k, &d), |_| "Changed the Scope".to_string());
-                    })
-                });
-                scroll().max_h(px(crate::filter::panel::COLUMN_VALUES_MAX_H)).test_id(&format!("slist-{k_list}")).child(view().px_1p5().pb_1().child(rows))
-            }));
-            island.child(accordion_item().value(key).child(head).child(panel))
+            let (card_id, head_id) = (format!("sisland-{key}"), format!("scol-{key}"));
+            let k_body = key.clone();
+            accordion_card(key, move || name.clone(), open_cols)
+                .ids(card_id, head_id)
+                .body(move || {
+                    let (k_vals, key) = (k_body.clone(), k_body.clone());
+                    let values = computed(move || w.hl.columns().with(|cols| cols.iter().find(|c| c.key == k_vals).map(|c| c.values.iter().take(200).map(|(d, f, _)| (d.clone(), f.clone())).collect::<Vec<_>>()).unwrap_or_default()));
+                    let k_list = key.clone();
+                    // A value hidden leaves the list of a Static Log Space: focus then goes to the next one.
+                    let rf = crate::kit::row_focus::RowFocus::new(move || values.with(|v| v.iter().map(|v| v.1.clone()).collect()));
+                    let rows = each(move || values.get(), |v: &(String, String)| v.1.clone(), move |v: ReadSignal<(String, String)>, _| {
+                        let ((display, folded), k, k2) = (v.get_untracked(), key.clone(), key.clone());
+                        let (d, test_id, held) = (display.clone(), format!("sval-{k}-{folded}"), rf.hold(&folded));
+                        let state = computed(move || id_of().and_then(|id| crate::live::scope::scope_tracked(w, id).column(&k2).map(|c| c.value_state(&folded))).unwrap_or(ValueState::Off));
+                        crate::filter::panel::value_row(state, display, &test_id, Some(held), move || {
+                            let Some(id) = id_of() else { return };
+                            let (k, d) = (k.clone(), d.clone());
+                            crate::live::scope::change(w, id, move |s| s.cycle_value(&k, &d), |_| "Changed the Scope".to_string());
+                        })
+                    });
+                    view().child(scroll().max_h(px(crate::filter::panel::COLUMN_VALUES_MAX_H)).test_id(&format!("slist-{k_list}")).child(view().px_1p5().pb_1().child(rows)))
+                })
+                .mx_2p5()
+                .mt_1p5()
         }),
     ));
     view()

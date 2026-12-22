@@ -133,8 +133,8 @@ fn body(w: Ws, target: &str) -> View {
                     view()
                         .flex_row()
                         .gap_2()
-                        .child(btn("Add and use", "set-newjump-add").primary(true).size(BtnSize::Row).on_press(move || add(w, &t)))
-                        .child(btn("Cancel", "set-newjump-cancel").size(BtnSize::Row).on_press(move || close(w))),
+                        .child(btn("Add and use", "set-newjump-add").primary(true).on_press(move || add(w, &t)))
+                        .child(btn("Cancel", "set-newjump-cancel").on_press(move || close(w))),
                 ),
         )
 }

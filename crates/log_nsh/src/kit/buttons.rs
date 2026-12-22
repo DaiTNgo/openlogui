@@ -1,5 +1,5 @@
 //! The one button, [`Btn`], on nsh-base `Button` / `Toggle`: its presets ([`btn`], [`ibtn`], [`link_btn`],
-//! [`more_btn`], [`chevron_btn`]), the note button and the hover grounds.
+//! [`more_btn`], [`chevron_btn`], [`remove_btn`], [`dock_btn`]), the note button and the hover grounds.
 
 use nsh_base::{button, theme, toggle};
 use nsh_core::element::ComponentBuilder;
@@ -38,33 +38,6 @@ pub(crate) trait HoverSoft: Interactive {
 }
 
 impl<T: Interactive> HoverSoft for T {}
-
-/// A row that may be selected, under the pointer: the selected ground one step
-/// darker when it is (a selection keeps its tint), else HOVER.
-pub(crate) fn row_hover_ground(selected: bool, selected_ground: impl Into<AdaptiveColor>) -> AdaptiveColor {
-    if selected { colors::hovered(selected_ground.into()) } else { theme().accent }
-}
-
-/// The hover ground of a row that may be `on` (selected, painted `selected_ground`):
-/// use it in place of `hover_bg()` on such a row, or the pointer turns the selection gray.
-pub(crate) trait HoverRow: Interactive {
-    fn hover_row(self, on: bool, selected_ground: impl Into<AdaptiveColor>) -> Self {
-        let selected_ground = selected_ground.into();
-        self.hover(move |s| s.bg(row_hover_ground(on, selected_ground)))
-    }
-}
-
-impl<T: Interactive> HoverRow for T {}
-
-/// The stronger ground under the pointer, for a button inside a row or tab
-/// that already shows HOVER (`colors::hover_in_hover`).
-pub(crate) trait HoverInHoverBg: Interactive {
-    fn hover_in_hover_bg(self) -> Self {
-        self.hover(|s| s.bg(colors::hover_in_hover()))
-    }
-}
-
-impl<T: Interactive> HoverInHoverBg for T {}
 
 /// Something to press: the pointer cursor, and the HOVER ground under it.
 pub(crate) fn pressable() -> View {
@@ -186,6 +159,13 @@ impl BtnSize {
     }
 }
 
+/// Which side of the label an icon stands on.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum IconPosition {
+    Before,
+    After,
+}
+
 type Flag = Rc<dyn Fn() -> bool>;
 
 fn flag(value: impl IntoReactive<bool>) -> Flag {
@@ -207,6 +187,8 @@ pub(crate) struct Btn {
     size: BtnSize,
     shape: Shape,
     icon: Option<Icon>,
+    icon_position: IconPosition,
+    flush: bool,
     icon_size: Option<f32>,
     icon_color: Option<AdaptiveColor>,
     box_size: Option<f32>,
@@ -240,6 +222,8 @@ fn new_btn(label: Option<Reactive<SharedString>>, id: impl AsRef<str>, appearanc
         size,
         shape: Shape::Rounded,
         icon: None,
+        icon_position: IconPosition::Before,
+        flush: false,
         icon_size: None,
         icon_color: None,
         box_size: None,
@@ -262,9 +246,9 @@ fn new_btn(label: Option<Reactive<SharedString>>, id: impl AsRef<str>, appearanc
     }
 }
 
-/// A text button, `Secondary` and `Medium` until told otherwise.
+/// A text button, `Secondary` and `Row` (the height of a form's row) until told otherwise; a toolbar says `Medium`.
 pub(crate) fn btn(label: impl IntoReactive<SharedString>, id: impl AsRef<str>) -> Btn {
-    new_btn(Some(label.into_reactive()), id, Appearance::Secondary, BtnSize::Medium)
+    new_btn(Some(label.into_reactive()), id, Appearance::Secondary, BtnSize::Row)
 }
 
 /// An icon alone, `Subtle` and `Small`; `name` is its tooltip and what screen readers say.
@@ -295,17 +279,32 @@ pub(crate) fn chevron_btn(open: impl Fn() -> bool + 'static, label: impl Into<Sh
     b
 }
 
+/// The × of a row: takes it out of its list.
+pub(crate) fn remove_btn(name: impl Into<SharedString>, id: impl AsRef<str>) -> Btn {
+    ibtn(nsh_icon_lucide::Lucide::X, name, id).size(BtnSize::Xs).icon_size(size::ICON_XS).no_tip()
+}
+
+/// A toggle of the status bar or of a dock's head: only its icon takes the accent while `on`.
+pub(crate) fn dock_btn(icon: Icon, name: impl Into<SharedString>, id: impl AsRef<str>, on: impl IntoReactive<bool>) -> Btn {
+    ibtn(icon, name, id).size(BtnSize::Medium).appearance(Appearance::Transparent).checked(on).no_tip()
+}
+
 /// The colors of a [`Btn`] at rest and under the pointer; `on_*` while checked.
-struct BtnPaint {
-    bg: AdaptiveColor,
-    edge: Option<AdaptiveColor>,
-    fg: AdaptiveColor,
+pub(crate) struct BtnPaint {
+    pub(crate) bg: AdaptiveColor,
+    pub(crate) edge: Option<AdaptiveColor>,
+    pub(crate) fg: AdaptiveColor,
     icon: AdaptiveColor,
     hover_bg: AdaptiveColor,
     hover_edge: AdaptiveColor,
-    on_bg: AdaptiveColor,
-    on_edge: AdaptiveColor,
-    on_fg: AdaptiveColor,
+    pub(crate) on_bg: AdaptiveColor,
+    pub(crate) on_edge: AdaptiveColor,
+    pub(crate) on_fg: AdaptiveColor,
+}
+
+/// The paint of a `Secondary` button that is on or off, for a control drawn like one (`Circular` segments).
+pub(crate) fn pill_paint() -> BtnPaint {
+    btn("", "").checked(false).paint()
 }
 
 impl Btn {
@@ -335,9 +334,20 @@ impl Btn {
         self
     }
 
-    /// An icon before the label.
+    /// An icon beside the label, before it unless [`Btn::icon_position`] says after.
     pub(crate) fn icon(mut self, icon: Icon) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    pub(crate) fn icon_position(mut self, position: IconPosition) -> Self {
+        self.icon_position = position;
+        self
+    }
+
+    /// No side padding: a link in a line of text.
+    pub(crate) fn flush(mut self) -> Self {
+        self.flush = true;
         self
     }
 
@@ -353,7 +363,8 @@ impl Btn {
         self
     }
 
-    /// It opens a popup: screen readers hear "has popup" and, by `open`, expanded or collapsed.
+    /// It opens a popup: screen readers hear "has popup" and, by `open`, expanded or collapsed. While open it keeps
+    /// the ground of the hover.
     pub(crate) fn popup(mut self, open: impl Fn() -> bool + 'static) -> Self {
         self.popup = Some(Rc::new(open));
         self
@@ -594,6 +605,23 @@ impl Btn {
             _ if self.solid() => v = v.bg(bg),
             _ => {}
         }
+        if let Some(open) = self.popup.clone() {
+            // A checked ground stays: it says more than "the menu is open".
+            let on = self.checked.clone().filter(|_| matches!(self.appearance, Appearance::Secondary | Appearance::Subtle));
+            let shown = open.clone();
+            v = v.bg(move || {
+                if on.as_ref().is_some_and(|on| on()) {
+                    on_bg
+                } else if shown() {
+                    hover_bg
+                } else {
+                    bg
+                }
+            });
+            if let (Some(edge), None) = (paint.edge, self.checked.as_ref()) {
+                v = v.border_color(move || if open() { hover_edge } else { edge });
+            }
+        }
         if !self.hover_inside() {
             v = if self.solid() { v.hover(move |s| s.bg(hover_bg).border_color(hover_edge)) } else { v.hover(move |s| s.bg(hover_bg)) };
         }
@@ -621,9 +649,13 @@ impl Btn {
             return e;
         }
         if !self.solid() {
-            return e.px_1p5().gap_1();
+            let e = e.gap_1();
+            return if self.flush { e } else { e.px_1p5() };
         }
         let e = e.gap_1p5();
+        if self.flush {
+            return e;
+        }
         match self.size {
             BtnSize::Xs => e.px_1p5(),
             BtnSize::Small => e.px_2(),
@@ -650,7 +682,7 @@ impl Btn {
             }));
         } else if self.dots {
             e = e.child(more_dots(glyph).text_color(tinted(icon_fg)));
-        } else if let Some(path) = self.icon {
+        } else if let Some(path) = self.icon.filter(|_| self.icon_position == IconPosition::Before) {
             e = e.child(icon(path, glyph).text_color(tinted(icon_fg)));
         }
         // A toggle and a quiet button are in the regular weight.
@@ -664,6 +696,9 @@ impl Btn {
                 ui(label)
             };
             e = e.child(text.text_color(tinted(fg)));
+        }
+        if let Some(path) = self.icon.filter(|_| self.icon_position == IconPosition::After) {
+            e = e.child(icon(path, glyph).text_color(tinted(icon_fg)));
         }
         if let Some(key) = self.key.clone() {
             e = e.child(ui(key).text_color(tinted(fg)));

@@ -53,12 +53,8 @@ pub(super) fn logcat_defaults(v: View, w: Ws, n: &str) -> View {
                 checkbox(format!("Read the {b} buffer"), format!("set-adb-buffer-{b}"))
                     .checked(on)
                     .label(mono(b).text_xs().text_color(theme().fg_2()))
-                    .on_change(move |_| flip())
-                    .gap_1()
-                    .px_1p5()
-                    .py_1()
-                    .rounded_md()
-                    .hover_bg(),
+                    .row(RowSize::Small)
+                    .on_change(move |_| flip()),
             );
         }
         row

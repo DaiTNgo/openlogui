@@ -29,17 +29,11 @@ use crate::files::picker::parts::FIELD_BAR_H;
 
 /// The picker's box: the field bar, the list, Options and the sentence.
 pub(super) fn picker_dialog(w: Ws) -> View {
-    view()
-        .w(px(DIALOG_W))
+    dialog_surface(DIALOG_W)
         // A fixed height: the list takes what the input, Options and the
         // sentence leave, and a choice's menu over it stays inside.
-        .h(px(DIALOG_H))
-        .rounded(theme().radius) // the Theme's `radius` (0.625rem: the dialogs' corners)
-        .border_1()
-        .border_color(theme().border)
-        .bg(theme().background)
+        .h(px(DIALOG_H)).relative() // style-ok: the picker alone has a fixed height and holds its menus
         .overflow_hidden()
-        .relative()
         .label("Open")
         .test_id("picker")
         .on_press(|| {})
@@ -65,24 +59,10 @@ fn field_bar(w: Ws) -> View {
         // Always there, off on the start list, so the field never moves (ticket 20).
         .child(dynamic(move || {
             let can = !pk_q.get().trim().is_empty() || o.quick().get();
-            btn("Back", if can { "pk-back" } else { "pk-back-off" }).size(BtnSize::Bar).icon(Lucide::ArrowLeft).disabled(!can).on_press(move || go_back(w))
+            btn("Back", if can { "pk-back" } else { "pk-back-off" }).icon(Lucide::ArrowLeft).disabled(!can).on_press(move || go_back(w))
         }))
-        // The field: framed, and its frame turns accent while typed in.
-        .child(
-            view()
-                .flex_1()
-                .min_w(px(0.0))
-                .h(px(size::FIELD_H))
-                .flex_row()
-                .items_center()
-                .px_2p5()
-                .rounded_md()
-                .border_1()
-                .border_color(theme().border)
-                .bg(theme().background)
-                .focus_within(|s| s.border_color(theme().primary))
-                .child(path_field(w)),
-        )
+        // The field: framed, and its frame rings while typed in.
+        .child(field_box(FieldSize::Large).flex_1().min_w(px(0.0)).child(path_field(w)))
         .child(view().w(px(TICKED_W)).h(px(size::BTN_SM)).flex_none().items_end().justify_center().test_id("pk-ticked").child(note_line(move || {
             let q = pk_q.get();
             let n = if picker::is_local(q.trim()) { pk_ticked.with(|t| t.len()) + o.entries().with(|e| e.len()) } else { w.live.pk.ticks.with(|t| t.len()) };
@@ -176,17 +156,20 @@ fn picker_foot(w: Ws) -> impl IntoElement {
     // `w.spaces`, and the sentence only changes when these results do.
     let now = into_now(w);
     let can = computed(move || local_can(w));
+    // The part of a Device keeps itself up to date: it is built once while a Device is typed.
+    let on_device = computed(move || pk_q.with(|q| !q.trim().is_empty() && !o.quick().get() && !is_quick(w, q)) && !crate::files::picker::actions::pk_local(w));
     dynamic(move || {
+        if on_device.get() {
+            return untracked(|| crate::live::picker::footer(w));
+        }
         let q = pk_q.get();
         if q.trim().is_empty() {
             // The start list keeps the foot too: typing never takes 48 pt from the list (ticket 20).
             if o.quick().get() { quick_foot(w) } else { foot(sentence(Vec::new()), Vec::new()) }
         } else if o.quick().get() || is_quick(w, &q) {
             quick_foot(w)
-        } else if crate::files::picker::actions::pk_local(w) {
-            local_foot(w, now, can)
         } else {
-            crate::live::picker::footer(w)
+            local_foot(w, now, can)
         }
     })
 }

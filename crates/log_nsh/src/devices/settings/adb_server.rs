@@ -75,11 +75,11 @@ pub(super) fn adb_server_part(v: View, w: Ws, n: &str) -> View {
         AdbHost::Ssh { device } => {
             let which: Vec<_> = ssh_names.iter().map(|name| segment(name.clone(), name.clone(), format!("set-adb-server-via-{name}"))).collect();
             if which.is_empty() {
-                v = v.child(note("Add an SSH Device first: it is the machine the phone is plugged into.", NoteTone::Hint).pt_1p5());
+                v = v.child(note("Add an SSH Device first: it is the machine the phone is plugged into.", NoteTone::Hint).mt_1p5());
             } else {
                 let nm = n.to_string();
                 v = v.child(view().pt_1p5().child(segments("SSH Device of the adb server", which).value(device.clone()).on_change(move |pick: String| edit(w, &nm, |d| d.adb_server = AdbHost::Ssh { device: pick.clone() })).self_start()));
-                v = v.child(note(format!("The adb server of {device}, reached over its connection. Connecting this Device connects {device} first, and starts adb there when no server runs."), NoteTone::Hint).pt_1p5());
+                v = v.child(note(format!("The adb server of {device}, reached over its connection. Connecting this Device connects {device} first, and starts adb there when no server runs."), NoteTone::Hint).mt_1p5());
                 let nm = n.to_string();
                 let on: std::rc::Rc<dyn Fn() -> AdbHost> = std::rc::Rc::new(move || draft(w, &nm).map(|d| d.adb_server).unwrap_or_default());
                 v = v.child(view().pt_1p5().child(crate::devices::adb_server::controls(w, on, "set-adb-server", false, std::rc::Rc::new(|| {}))));
@@ -125,7 +125,7 @@ pub(super) fn adb_server_part(v: View, w: Ws, n: &str) -> View {
                             },
                         )),
                 )
-                .child(note(ADDRESS_NOTE, NoteTone::Warn).pt_1p5().test_id("set-adb-server-note"));
+                .child(note(ADDRESS_NOTE, NoteTone::Warn).mt_1p5().test_id("set-adb-server-note"));
         }
     }
     v

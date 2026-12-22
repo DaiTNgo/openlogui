@@ -179,7 +179,7 @@ pub fn button(w: Ws) -> View {
                     soft_ground(t.open.get())
                 }
             })
-            .hover(|s| s.bg(theme().accent))
+            .hover_bg()
             .label("Terminal — type commands here; their output is this Log Space")
             .test_id("live-terminal")
             .element_ref(&t.anchor)
@@ -242,18 +242,7 @@ fn panel_holder(w: Ws) -> View {
             .placement(Placement::Bottom)
             .align(Align::End)
             .offset(Points(4.0))
-            .child(
-                view()
-                    .w(px(width))
-                    .p_1p5()
-                    .gap_1()
-                    .rounded_lg()
-                    .border_1()
-                    .border_color(theme().border)
-                    .bg(theme().background)
-                    .test_id("log-terminal")
-                    .child(panel(w)),
-            )
+            .child(popover_card(width).test_id("log-terminal").child(view().px_1p5().py_0p5().gap_1().child(panel(w))))
     }))
 }
 
@@ -365,7 +354,7 @@ fn body(w: Ws) -> View {
         v = v.child(row);
     }
     if let Some(said) = note_text(&state) {
-        v = v.child(note_line(said, NoteTone::Hint).px_1p5().test_id("log-terminal-note"));
+        v = v.child(note_line(said, NoteTone::Hint).mx_1p5().test_id("log-terminal-note"));
     }
     if let Some(target) = t.ssh_hint.get() {
         v = v.child(ssh_chip(w, target));

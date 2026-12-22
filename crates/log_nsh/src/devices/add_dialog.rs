@@ -240,7 +240,7 @@ fn card(w: Ws) -> View {
         .max_w(percentage(0.9))
         // A height, not a max height: the form scrolls inside a card of known height, and its foot (Add)
         // stays in view. With only a max, the scroll's basis of 0 collapsed the form to nothing.
-        .h(percentage(DIALOG_H))
+        .h(percentage(DIALOG_H)) // style-ok: the card keeps its share of the window, a height no other dialog has
         .overflow_hidden()
         .test_id("add-dialog")
         .child(
@@ -261,17 +261,10 @@ fn card(w: Ws) -> View {
                 .child(faded_scroll(&nav, view().px_6().pb_6().child(settings::sections(w, ADDING.to_string(), Mode::Create, &nav)))),
         )
         .child(
-            view()
-                .flex_none()
-                .flex_row()
-                .items_center()
-                .gap_2()
-                .px_6()
-                .py_2p5()
-                .border_t(px(1.0))
-                .border_color(theme().border)
-                .child(settings::test_and_status(w, ADDING, "add-dialog-error"))
-                .child(btn("Cancel", "add-dialog-cancel").size(BtnSize::Row).on_press(move || cancel(w)))
-                .child(btn("Add", "add-dialog-add").primary(true).size(BtnSize::Row).on_press(move || add(w))),
+            dialog_foot_bar(vec![
+                settings::test_and_status(w, ADDING, "add-dialog-error"),
+                btn("Cancel", "add-dialog-cancel").on_press(move || cancel(w)),
+                btn("Add", "add-dialog-add").primary(true).on_press(move || add(w)),
+            ]),
         )
 }

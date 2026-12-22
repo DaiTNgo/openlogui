@@ -38,7 +38,7 @@ pub(super) fn waterfall(w: Ws, tab: Tab) -> View {
         }))
     })
     .estimated_item_size(px(size::ROW_H))
-    .empty(view().p_2p5().child(ui("Choose a trace on the left to see its spans.").text_color(theme().faint()).test_id("otel-no-trace")))
+    .empty(empty_state("Choose a trace on the left to see its spans.", NoteTone::Hint, "otel-no-trace", vec![]))
     .flex_1()
     .min_h(px(0.0));
     let scale = dynamic(move || {
@@ -149,10 +149,10 @@ pub(super) fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View 
     let trace_id = t.trace_id;
     let span_id = (r.kind == NodeKind::Span).then_some(r.span.span_id);
     let src = row_ref.span.src;
-    let mut row = list_row_on(chosen)
-        .px_2()
-        .gap_1p5()
-        .test_id(&format!("otel-span-{n}"))
+    let mut row = list_row(format!("otel-span-{n}"))
+        .selected(chosen)
+        .face()
+        .px_2().gap_1p5() // style-ok: the lane is drawn to these insets, under the scale
         .on_press(move || {
             tab.span.set(Some(key));
             tab.fall_ref.focus();

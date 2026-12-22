@@ -18,7 +18,7 @@ Fluent has `Button`, `ToggleButton` (`ButtonProps` plus `checked`), `MenuButton`
 are few, and one box paints every look.
 
 ```rust
-btn(label, id) -> Btn          // text; Secondary, Medium
+btn(label, id) -> Btn          // text; Secondary, Row
 ibtn(icon, name, id) -> Btn    // icon alone; Subtle, Small; the name is its tooltip too
 ```
 
@@ -28,7 +28,9 @@ ibtn(icon, name, id) -> Btn    // icon alone; Subtle, Small; the name is its too
 | `tone` | `Neutral` `Accent` `Danger` | `Primary`: `Accent`; else `Neutral` | what it says, not a color | ours |
 | `size` | `Xs` `Small` `Medium` `Row` `Bar` | by constructor | height; an icon alone is that square | Fluent; `Xs`, `Row`, `Bar` ours |
 | `shape` | `Rounded` `Circular` | `Rounded` | `Circular`: round ends, or a round icon button | Fluent |
-| `icon` | `Icon` | | before the label | Fluent |
+| `icon` | `Icon` | | beside the label | Fluent |
+| `icon_position` | `Before` `After` | `Before` | | Fluent |
+| `flush` | flag | | no side padding: a link in a line of text | ours |
 | `disabled` | bool or closure | `false` | dimmed, no press | Fluent |
 | `checked` | bool or closure | not a toggle | makes it a toggle; screen readers hear `pressed` | Fluent `ToggleButton` |
 | `popup` | closure: is it open | | "has popup" and expanded | ours (Fluent: `MenuButton`) |
@@ -49,7 +51,7 @@ ibtn(icon, name, id) -> Btn    // icon alone; Subtle, Small; the name is its too
 
 A small link is `Subtle` + `Accent`: `text_btn` already is that (no ground, a hover ground, small accent text), so it needs no look of its own.
 
-End with one: `on_press(|| ..)`, `on_press_at(|point| ..)`, `face()` (trigger of a `Menu`). Presets that return `Btn`: `link_btn`, `more_btn`, `chevron_btn`.
+End with one: `on_press(|| ..)`, `on_press_at(|point| ..)`, `face()` (trigger of a `Menu`). Presets that return `Btn`: `link_btn`, `more_btn`, `chevron_btn`, `remove_btn` (the × of a row), `dock_btn` (status bar and docks).
 
 | Today | Becomes |
 |---|---|
@@ -90,7 +92,10 @@ segments(name, vec![
 | `value` | group | `T: Clone + PartialEq`, value or closure | the chosen one | Fluent `RadioGroup` |
 | `on_change` | group | `Fn(T)` | | Fluent |
 | `size` | group | `Small` `Medium` | | Fluent `TabList` |
+| `shape` | group | `Rounded` `Circular` | Circular: separate pills that wrap (added with ticket 03) | Fluent Button `shape` |
 | `disabled_because` | segment | text | dimmed; tooltip and screen readers say why | ours: Fluent's `disabled` gives no reason |
+
+`dropdown(name, id, items)` takes the same segments, `value` and `on_change`, and a `width`: exactly one of many (added with ticket 03).
 
 Screen readers hear "not built yet" for every disabled segment today, whatever the reason is: this fixes it.
 
@@ -109,12 +114,30 @@ checkbox(name, id).checked(on).label(row).on_change(|checked| ..)
 | `label` | element | none | what stands beside it; the row takes the pointer, the control the keyboard | Fluent |
 | `label_position` | `Before` `After` | `After` | | Fluent |
 | `indicator` (Checkbox) | closure to `(Icon, color)` | `Check`, accent | the filter's third state, a grey `X` for "hide these" | Fluent slot |
+| `row` | `Small` `Medium` `Large` | none | with a label: a whole list row of that height, with its hover | ours |
+| `tinted`, `grows` (Checkbox) | flag | | the chosen ground while ticked; at least that high, for two lines | ours |
 | `held` (Checkbox) | `Held` | | focus recovery, where a press can remove the row | ours |
 | `on_change` | `Fn(bool)` | | the value asked for; the filter steps through three and does not read it | Fluent |
 
 Fluent's `checked: 'mixed'` is not taken: "hide these" is a choice of its own, not "some of them".
 
+## One size per place (tickets 09, 10)
+
+| Place | Height | Button | Field, select | Row |
+|---|---|---|---|---|
+| Dense rows, status bar | 20 | `Xs` | | |
+| Panel heads, filters | 22 | `Small` | `Small` | `Small` |
+| Toolbars | 24 | `Medium` | | |
+| Forms, dialogs, cards, lists, menus | 26 | `Row` (default) | `Medium` (default) | `Medium` (default) |
+| A page's head | 28 | `Bar` | | |
+| The Open picker, search overlays | 30 | | `Large` | `Large` |
+
+Fields: `field()` with `.sized` `.title` `.width` `.error_when` `.words`; `field_box(size)`, `select_trigger(size, ..)`, `text_area(rows)`,
+`spin_button(name, id, value)`. Rows: `list_row(id)` with `.size` `.appearance` `.selected` `.current` `.popup` `.disabled` `.dimmed` `.inert`
+`.grows` `.rounded`. Surfaces: `compact_card`, `accordion_card`, `dialog_foot`, `dialog_foot_bar`, `message_bar`, `overlay_*`. All of them are
+in the Widget Book.
+
 ## Not taken from Fluent
 
-`defaultChecked` (the app owns every value), `disabledFocusable`, `iconPosition`, `CompoundButton`: nothing here needs them today. If one is needed, use
+`defaultChecked` (the app owns every value), `disabledFocusable`, `CompoundButton`: nothing here needs them today. If one is needed, use
 Fluent's name.

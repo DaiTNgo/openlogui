@@ -32,7 +32,6 @@ use std::cell::RefCell;
 const TEL_W: f32 = 120.0;
 /// A setting's label in the Telemetry section, and its text field.
 const TEL_FIELD_W: f32 = 170.0;
-const TEL_INPUT_W: f32 = 220.0;
 /// Previews read by a Reader Plugin kept, by plugin, settings and lines.
 const PREVIEWS_KEPT: usize = 8;
 
@@ -583,9 +582,8 @@ fn setting_row(w: Ws, page: &str, st: &Setting) -> View {
         }
         kind => {
             let (pv, pc, sv, sc) = (page.to_string(), page.to_string(), st.clone(), st.clone());
-            view().child(
-                field_sm()
-                    .w(px(TEL_INPUT_W))
+            view().w(px(size::NAME_W)).child(
+                field()
                     .label(st.label.clone())
                     .placeholder(setting_text(&PluginRef::default(), st))
                     .value(move || match draft(w, &pv).and_then(|d| d.reader) {
@@ -597,16 +595,18 @@ fn setting_row(w: Ws, page: &str, st: &Setting) -> View {
             )
         }
     };
-    labelled_row(st.label.clone(), TEL_FIELD_W, control)
+    // The line under each setting: a labelled row has none.
+    view()
         .py_1()
         .border_b(px(1.0))
         .border_color(theme().line_faint())
         .test_id(&format!("{id}-row"))
+        .child(labelled_row(st.label.clone(), TEL_FIELD_W, control))
 }
 
 /// A drop-down that opens a native menu, saying what is picked.
 fn pick_btn(label: String, id: String, items: impl Fn() -> Vec<MenuItem> + 'static) -> View {
-    select_trigger(mono(label).text_color(theme().fg_2()), id, Some(TEL_INPUT_W), || false).on_press(move || {
+    select_trigger(FieldSize::Medium, mono(label).text_color(theme().fg_2()), id, Some(size::NAME_W), || false).on_press(move || {
         let _ = popup_menu(items());
     })
 }

@@ -223,7 +223,7 @@ fn template_row(w: Ws, put: crate::highlight::of_view::Put, key: &FormatKey, for
         let name = name.clone();
         dynamic(move || {
             if s.renaming.get() == Some(id) {
-                field_sm()
+                field()
                     .words()
                     .flex_1()
                     .min_w(px(0.0))
@@ -282,7 +282,7 @@ fn template_row(w: Ws, put: crate::highlight::of_view::Put, key: &FormatKey, for
                         .flex_row()
                         .items_center()
                         .gap_2()
-                        .child(dot({ let k = r.color.to_rgb(colors::tone()); AdaptiveColor::rgb(k, k) }, size::DOT))
+                        .child(color_mark({ let k = r.color.to_rgb(colors::tone()); AdaptiveColor::rgb(k, k) }))
                         .child(mono(r.text.clone()).truncate().min_w(px(0.0)).text_xs()),
                 );
             }

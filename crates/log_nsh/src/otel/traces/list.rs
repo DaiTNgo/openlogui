@@ -22,13 +22,16 @@ use crate::ws::*;
 use nsh_core::prelude::*;
 
 pub(super) fn head(tab: Tab) -> View {
-    let field = bare_field()
-        .font_family(crate::kit::mono_family())
+    let filter = field()
+        .sized(FieldSize::Small)
         .placeholder("Filter — trace id, span name or service")
         .label("Filter the traces")
         .value(move || tab.filter.get().text)
         .on_change(move |s: &str| tab.filter.update(|f| f.text = s.to_string()))
-        .test_id("otel-filter");
+        .test_id("otel-filter")
+        .flex_1()
+        .min_w(px(0.0))
+        .max_w(px(360.0));  // token-ok: the widest the search field grows
     let count = mono(move || {
         let n = tab.traces.with(Visible::len);
         SharedString::from(if tab.filter.with(ListFilter::is_empty) { plural(n, "trace") } else { format!("{} shown", plural(n, "trace")) })
@@ -56,8 +59,7 @@ pub(super) fn head(tab: Tab) -> View {
             (e, wn) => format!("{} · {}", plural(e as usize, "error"), plural(wn as usize, "warning")),
         };
         let (fg, bg) = if e > 0 { (theme().destructive, theme().error_soft()) } else { (theme().warn_text(), theme().warn_soft()) };
-        disclosure_trigger(pressable(), move || tab.diag_open.get())
-            .rounded_md()
+        disclosure_trigger(pressable().rounded_md(), move || tab.diag_open.get())
             .label("Lines a rule took but could not read — click to list them")
             .test_id("otel-diag")
             .on_press(move || tab.diag_open.update(|v| *v = !*v))
@@ -75,9 +77,9 @@ pub(super) fn head(tab: Tab) -> View {
     .text_color(theme().faint())
     .test_id("otel-progress");
     small_bar(false)
-        .gap_1p5()
+        .gap_1p5() // style-ok: the Traces head is a toolbar of controls, and a small bar has no gap of its own
         .child(ui("Traces").font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
-        .child(field_box_on(move || false).h(px(size::BTN)).flex_1().max_w(px(360.0)).child(field))  // token-ok: the widest the search field grows
+        .child(filter)
         .child(errors_only)
         .child(clear)
         .child(count)
@@ -128,10 +130,11 @@ pub(super) fn trace_row(w: Ws, tab: Tab, i: usize, t: TraceSummary) -> View {
     let errors = t.error_count;
     let span_count = t.span_count;
     let name = root_label(&t).to_string();
-    list_row_on(chosen)
-        .h(px(size::ROW_H * 2.0))
-        .label(format!("Trace {id}"))
-        .test_id(&format!("otel-trace-{i}"))
+    // `Small`: the insets of `titles_row`, whose columns these stand under.
+    list_row(format!("otel-trace-{i}"))
+        .size(RowSize::Small)
+        .selected(chosen)
+        .grows()
         .on_press(move || {
             tab.cursor.set(i);
             tab.trace.set(Some(id));
@@ -139,6 +142,7 @@ pub(super) fn trace_row(w: Ws, tab: Tab, i: usize, t: TraceSummary) -> View {
             tab.list_ref.focus();
             let _ = w;
         })
+        .label(format!("Trace {id}"))
         .child(
             view()
                 .flex_1()

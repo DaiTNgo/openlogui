@@ -75,12 +75,12 @@ pub(crate) fn start_list(w: Ws) -> View {
         view()
             .child(head(crate::kit::os_words::this_computer_here().into()))
             .child(view().px_3p5().py_1().child(switch))
-            .child(row(Lucide::Terminal, theme().hint(), "Terminal…".into(), "a shell in a new Log Space: what its commands print is the log".into(), String::new()).test_id("pk-terminal").on_press(move || {
+            .child(row(list_row("pk-terminal"), Lucide::Terminal, theme().hint(), "Terminal…".into(), "a shell in a new Log Space: what its commands print is the log".into(), String::new()).on_press(move || {
                 crate::files::picker::actions::close_picker(w);
                 crate::live::terminal::make(w);
             }))
-            .child(row(Lucide::Globe, theme().hint(), "Follow a browser…".into(), "the console of a web app in Chrome or Edge".into(), String::new()).test_id("pk-follow-browser").on_press(move || crate::live::follow_browser::open_dialog(w)))
-            .child(row(Lucide::Monitor, theme().hint(), crate::kit::os_words::browse_label_here(), "the system's open dialog".into(), String::new()).test_id("pk-browse").on_press(move || browse_mac(w)))
+            .child(row(list_row("pk-follow-browser"), Lucide::Globe, theme().hint(), "Follow a browser…".into(), "the console of a web app in Chrome or Edge".into(), String::new()).on_press(move || crate::live::follow_browser::open_dialog(w)))
+            .child(row(list_row("pk-browse"), Lucide::Monitor, theme().hint(), crate::kit::os_words::browse_label_here(), "the system's open dialog".into(), String::new()).on_press(move || browse_mac(w)))
     };
     let rec = recent.get();
     if !rec.is_empty() {
@@ -103,17 +103,14 @@ pub(crate) fn start_list(w: Ws) -> View {
                 view()
                     .flex_row()
                     .items_center()
-                    .child(row(glyph, theme().hint(), name, r.place(), picker::ago(r.at, now)).flex_1().test_id(&format!("recent-{i}")).on_press(move || reopen(w, r1.clone())))
+                    .child(row(list_row(format!("recent-{i}")), glyph, theme().hint(), name, r.place(), picker::ago(r.at, now)).flex_1().on_press(move || reopen(w, r1.clone())))
                     .child(
-                        pressable()
+                        view()
                             .w(px(RECENT_EDIT_W))
                             .h(px(size::FIELD_H))
                             .items_center()
                             .justify_center()
-                            .label("Change before opening")
-                            .test_id(&format!("recent-edit-{i}"))
-                            .on_press(move || change_first(w, r2.clone()))
-                            .child(more_dots(size::ICON).text_color(theme().hint())),
+                            .child(more_btn("Change before opening", format!("recent-edit-{i}")).on_press(move || change_first(w, r2.clone()))),
                     )
                     .child(view().w(px(RECENT_VERB_W)).pr_3p5().items_end().child(note_line(format!("{} ⏎", r.verb.label()), NoteTone::Hint))),
             );
@@ -126,12 +123,12 @@ pub(crate) fn start_list(w: Ws) -> View {
     let n = devs.len();
     for d in devs.into_iter().take(if all { usize::MAX } else { 4 }) {
         let typed = format!("{}:", d.name);
-        v = v.child(row(Lucide::Server, theme().hint(), d.name.clone(), d.full(), String::new()).test_id(&format!("pk-dev-{}", d.name)).on_press(move || nav(w, typed.clone())));
+        v = v.child(row(list_row(format!("pk-dev-{}", d.name)), Lucide::Server, theme().hint(), d.name.clone(), d.full(), String::new()).on_press(move || nav(w, typed.clone())));
     }
     if !all && n > 4 {
-        v = v.child(row(Lucide::Server, theme().ghost(), format!("+{} more", n - 4), String::new(), String::new()).test_id("pk-dev-more").on_press(move || o.apply(Choice::MoreDevs(true))));
+        v = v.child(row(list_row("pk-dev-more"), Lucide::Server, theme().ghost(), format!("+{} more", n - 4), String::new(), String::new()).on_press(move || o.apply(Choice::MoreDevs(true))));
     }
-    v = v.child(row(Lucide::Plus, theme().hint(), "Quick Connect…".into(), "a server that is no Device yet".into(), crate::kit::key_label("mod+shift+o")).test_id("pk-quick").on_press(move || {
+    v = v.child(row(list_row("pk-quick"), Lucide::Plus, theme().hint(), "Quick Connect…".into(), "a server that is no Device yet".into(), crate::kit::key_label("mod+shift+o")).on_press(move || {
         o.apply(Choice::Quick(true));
         pk_field.focus();
     }));

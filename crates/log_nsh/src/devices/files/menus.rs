@@ -40,11 +40,7 @@ pub(super) fn cols_menu(w: Ws, open: Signal<bool>) -> View {
     let list = menu_list("dev-cols-menu")
         .child(item("Permissions", "dev-col-perm", |v| v.perm, |v| v.perm = !v.perm))
         .child(item("Owner", "dev-col-owner", |v| v.owner, |v| v.owner = !v.owner));
-    let trigger = btn_face(size::BTN_SM, size::BTN_XS)
-        .rounded_md()
-        .label("Columns")
-        .test_id("dev-cols")
-        .child(icon(Lucide::Columns3, size::ICON_SM).text_color(theme().muted_foreground));
+    let trigger = ibtn(Lucide::Columns3, "Columns", "dev-cols").no_tip().face();
     view().flex_none().child(
         menu()
             .open(move || Some(open.get()))
@@ -100,7 +96,7 @@ pub(super) fn edit_row(w: Ws, name: &str, ed: &crate::devices::Edit, folder: boo
             .gap_1p5()
             .child(icon(if folder { Lucide::Folder } else { Lucide::File }, size::ICON).text_color(theme().muted_foreground))
             .child(
-                field_sm()
+                field()
                     .error_when(move || bad)
                     .flex_1()
                     .label(format!("{what}: Enter saves, Esc cancels"))
@@ -123,7 +119,7 @@ pub(super) fn edit_row(w: Ws, name: &str, ed: &crate::devices::Edit, folder: boo
             ),
     );
     if let Some(e) = &ed.error {
-        v = v.child(note(e.clone(), NoteTone::Error).pl(px(NAME_INSET - sp::LG)).test_id("dev-edit-error"));
+        v = v.child(note(e.clone(), NoteTone::Error).ml(px(NAME_INSET - sp::LG)).test_id("dev-edit-error"));
     }
     v
 }

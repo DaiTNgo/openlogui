@@ -9,7 +9,6 @@ use crate::kit::*;
 use nsh_base::theme;
 use crate::ws::*;
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 
 /// The buffers a Logcat can read, in the order shown.
 pub const BUFFERS: [&str; 6] = ["main", "system", "crash", "events", "radio", "kernel"];
@@ -73,21 +72,11 @@ pub fn app_field(value: Signal<String>, apps: Signal<Vec<String>>, id: &'static 
         for app in found {
             let changed = changed.clone();
             let a = app.clone();
-            chips = chips.child(
-                row_btn()
-                    .h(px(size::BTN_SM))
-                    .px_2()
-                    .rounded_md()
-                    .bg(soft_ground(false))
-                    .label(format!("Read {app}"))
-                    .test_id(&format!("{id}-app-{app}"))
-                    .on_press(move || {
-                        let now = with_app(&value.get_untracked(), &a);
-                        value.set(now.clone());
-                        changed(now);
-                    })
-                    .child(mono(app).text_xs().text_color(theme().fg_2())),
-            );
+            chips = chips.child(btn(app.clone(), format!("{id}-app-{app}")).size(BtnSize::Small).mono().name(format!("Read {app}")).on_press(move || {
+                let now = with_app(&value.get_untracked(), &a);
+                value.set(now.clone());
+                changed(now);
+            }));
         }
         chips
     });

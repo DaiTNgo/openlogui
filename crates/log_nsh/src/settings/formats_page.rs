@@ -3,6 +3,7 @@
 use crate::formats;
 use crate::kit::*;
 use nsh_base::theme;
+use nsh_icon_lucide::Lucide;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
@@ -28,7 +29,7 @@ pub(crate) fn formats_page(w: Ws) -> View {
     });
     view()
         .child(
-            view().flex_row().child(spacer()).mb_2().child(btn("+ New Log Format", "format-new").primary(true).size(BtnSize::Bar).on_press(move || crate::formats::editor::new_format(w))),
+            view().flex_row().child(spacer()).mb_2().child(btn("New Log Format", "format-new").icon(Lucide::Plus).primary(true).size(BtnSize::Bar).on_press(move || crate::formats::editor::new_format(w))),
         )
         .child(dynamic(move || {
             use crate::highlight::format_templates as tpl;
@@ -97,7 +98,7 @@ pub(crate) fn formats_page(w: Ws) -> View {
                             .child(mono(f.template.clone()).truncate().mt_1().text_xs().text_color(theme().hint()))
                             .child(note_line(format!("Applies to {globs} · {used}"), NoteTone::Hint).mt_0p5()),
                     )
-                    .child(btn("Edit…", format!("format-edit-{}", f.id)).size(BtnSize::Row).tone(BtnTone::Accent).on_press(move || crate::formats::editor::open(w, &name)));
+                    .child(btn("Edit…", format!("format-edit-{}", f.id)).on_press(move || crate::formats::editor::open(w, &name)));
                 let key = FormatKey::Format(f.id.clone());
                 entries.push((key.clone(), tpl::entry(w, crate::spaces::highlights::put, key, f.name.clone(), head)));
             }

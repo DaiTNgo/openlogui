@@ -202,12 +202,7 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
         let mut status_slot = view().flex_none().flex_row().items_center().gap_1p5().px_3();
         if loading.is_some() {
             status_slot = status_slot.child(
-                view()
-                    .w_1p5()
-                    .h_1p5()
-                    .flex_none()
-                    .rounded_full()
-                    .bg(theme().primary),
+                dot(theme().primary, size::DOT_SM),
             );
         }
         if !msg.is_empty() && msg != "No Log Space" {
@@ -237,7 +232,7 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
 }
 
 /// A tab's × box (`label` for screen readers), always there.
-fn close_box(label: &'static str, id: String, press: impl Fn() + 'static) -> View {
+pub(super) fn close_box(label: &'static str, id: String, press: impl Fn() + 'static) -> View {
     ibtn(Lucide::X, label, id).box_size(size::BADGE_H).icon_size(TAB_CLOSE_ICON).icon_color(theme().faint()).in_row().no_tip().on_press(press)
 }
 

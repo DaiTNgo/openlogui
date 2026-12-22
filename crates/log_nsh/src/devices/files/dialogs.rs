@@ -4,6 +4,7 @@ use crate::devices::files::PERM_WHO_W;
 use crate::devices::files::short;
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
+use crate::kit::Appearance;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use log_core::units::format_bytes;
@@ -16,7 +17,7 @@ use super::super::xfer;
 
 /// A dialog of Files (Delete?, a name taken): its card.
 pub(super) fn ask_box(id: &str, danger: bool) -> View {
-    let v = card().w(px(DIALOG_W)).max_w(percentage(0.9)).test_id(id);
+    let v = dialog_card(DIALOG_W).test_id(id);
     if danger { v.border_color(theme().destructive) } else { v }
 }
 
@@ -98,18 +99,15 @@ pub(super) fn ask_delete(w: Ws, name: &str) -> impl IntoElement {
                     note(format!("Delete {what}{inside} from {n}? It cannot be undone."), NoteTone::Error).test_id("dev-delete-text")
                 }
             }))
-            .child(
-                view()
-                    .flex_row()
-                    .gap_1p5()
-                    .child(btn("Delete", "dev-delete-go").primary(true).size(BtnSize::Row).on_press(move || {
-                        if let Some(v) = devs.rt_with(&n1, |rt| rt.asking.clone()) {
-                            devs.update(&n1, |rt| rt.asking = None);
-                            crate::devices::delete(w, &n1, v);
-                        }
-                    }))
-                    .child(btn("Cancel", "dev-delete-cancel").size(BtnSize::Row).on_press(move || devs.update(&n2, |rt| rt.asking = None))),
-            ))
+            .child(dialog_foot(vec![
+                btn("Cancel", "dev-delete-cancel").on_press(move || devs.update(&n2, |rt| rt.asking = None)),
+                btn("Delete", "dev-delete-go").appearance(Appearance::Primary).tone(BtnTone::Danger).on_press(move || {
+                    if let Some(v) = devs.rt_with(&n1, |rt| rt.asking.clone()) {
+                        devs.update(&n1, |rt| rt.asking = None);
+                        crate::devices::delete(w, &n1, v);
+                    }
+                }),
+            ])))
     })
 }
 
@@ -147,15 +145,16 @@ pub(super) fn clash_box(w: Ws, name: &str) -> impl IntoElement {
         if count > 1 {
             let label = format!("Apply to all {count}");
             let words = ui(label.clone()).text_xs().text_color(theme().fg_2());
-            b = b.child(checkbox(label, "dev-clash-all").checked(move || all.get()).label(words).on_change(move |_| all.update(|a| *a = !*a)).hover_bg());
+            b = b.child(checkbox(label, "dev-clash-all").checked(move || all.get()).label(words).on_change(move |_| all.update(|a| *a = !*a)));
         }
+        // Wraps where Files is too narrow for the three.
         float(b.child(
-            view()
-                .flex_row()
-                .gap_1p5()
-                .child(btn("Keep both", "dev-clash-both").primary(true).size(BtnSize::Row).on_press(go(xfer::Choice::KeepBoth)))
-                .child(btn("Overwrite", "dev-clash-over").size(BtnSize::Row).on_press(go(xfer::Choice::Overwrite)))
-                .child(btn("Skip", "dev-clash-skip").size(BtnSize::Row).on_press(go(xfer::Choice::Skip))),
+            dialog_foot(vec![
+                btn("Skip", "dev-clash-skip").on_press(go(xfer::Choice::Skip)),
+                btn("Overwrite", "dev-clash-over").on_press(go(xfer::Choice::Overwrite)),
+                btn("Keep both", "dev-clash-both").primary(true).on_press(go(xfer::Choice::KeepBoth)),
+            ])
+            .flex_wrap(),
         ))
     })
 }
@@ -185,15 +184,16 @@ pub(super) fn edit_box(w: Ws, name: &str) -> impl IntoElement {
                 let copy = crate::devices::files_view::keep_both_name(&file, |_| false);
                 float(
                     ask_box("dev-edit-conflict", false)
+                        // Wider: "Save as <name>" does not fit beside the two others in the narrow one.
+                        .w(px(size::DIALOG_SM))
                         .child(ui(format!("{file} changed on {dn} since you opened it")).text_xs().text_color(theme().foreground).whitespace_normal().test_id("dev-edit-conflict-text"))
                         .child(
-                            view()
-                                .flex_row()
-                                .flex_wrap()
-                                .gap_1p5()
-                                .child(btn("Overwrite", "dev-edit-overwrite").primary(true).size(BtnSize::Row).on_press(go(edit::Answer::Overwrite)))
-                                .child(btn("Keep server's", "dev-edit-keep-server").size(BtnSize::Row).on_press(go(edit::Answer::KeepServers)))
-                                .child(btn(format!("Save as {copy}"), "dev-edit-save-as").size(BtnSize::Row).on_press(go(edit::Answer::SaveAs))),
+                            dialog_foot(vec![
+                                btn(format!("Save as {copy}"), "dev-edit-save-as").on_press(go(edit::Answer::SaveAs)),
+                                btn("Keep server's", "dev-edit-keep-server").on_press(go(edit::Answer::KeepServers)),
+                                btn("Overwrite", "dev-edit-overwrite").primary(true).on_press(go(edit::Answer::Overwrite)),
+                            ])
+                            .flex_wrap(),
                         ),
                 )
             }
@@ -203,12 +203,12 @@ pub(super) fn edit_box(w: Ws, name: &str) -> impl IntoElement {
                     ask_box("dev-edit-unsaved", false)
                         .child(ui(format!("{file} has changes not uploaded to {dn}")).text_xs().text_color(theme().foreground).whitespace_normal().test_id("dev-edit-unsaved-text"))
                         .child(
-                            view()
-                                .flex_row()
-                                .gap_1p5()
-                                .child(btn("Upload", "dev-edit-upload").primary(true).size(BtnSize::Row).on_press(go(edit::Answer::Upload)))
-                                .child(btn("Discard", "dev-edit-discard").size(BtnSize::Row).on_press(go(edit::Answer::Discard)))
-                                .child(btn("Keep editing", "dev-edit-keep").size(BtnSize::Row).on_press(go(edit::Answer::KeepEditing))),
+                            dialog_foot(vec![
+                                btn("Keep editing", "dev-edit-keep").on_press(go(edit::Answer::KeepEditing)),
+                                btn("Discard", "dev-edit-discard").on_press(go(edit::Answer::Discard)),
+                                btn("Upload", "dev-edit-upload").primary(true).on_press(go(edit::Answer::Upload)),
+                            ])
+                            .flex_wrap(),
                         ),
                 )
             }
@@ -230,13 +230,10 @@ pub(super) fn big_box(w: Ws, name: &str) -> impl IntoElement {
         float(
             ask_box("dev-edit-big", false)
                 .child(ui(format!("{} is {}. Open a copy here instead?", base(&path), format_bytes(size))).text_xs().text_color(theme().foreground).whitespace_normal().test_id("dev-edit-big-text"))
-                .child(
-                    view()
-                        .flex_row()
-                        .gap_1p5()
-                        .child(btn("Open a copy", "dev-edit-big-copy").primary(true).size(BtnSize::Row).on_press(move || crate::devices::answer_big(w, &b, false)))
-                        .child(btn("Edit anyway", "dev-edit-big-edit").size(BtnSize::Row).on_press(move || crate::devices::answer_big(w, &c, true))),
-                ),
+                .child(dialog_foot(vec![
+                    btn("Edit anyway", "dev-edit-big-edit").on_press(move || crate::devices::answer_big(w, &c, true)),
+                    btn("Open a copy", "dev-edit-big-copy").primary(true).on_press(move || crate::devices::answer_big(w, &b, false)),
+                ])),
         )
     })
 }

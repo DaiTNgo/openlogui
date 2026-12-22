@@ -45,7 +45,7 @@ pub(in crate::devices) const EXPOSED_WARNING: &str = "Anyone on your network can
 /// app start).
 pub(super) fn port_forwards(v: View, w: Ws, n: &str, d: &Device) -> View {
     let k = n.to_string();
-    let add = btn("Add rule", "set-fwd-add").size(BtnSize::Row).on_press(move || edit(w, &k, |d| d.forwards.push(Forward::new(ForwardKind::Local))));
+    let add = btn("Add rule", "set-fwd-add").on_press(move || edit(w, &k, |d| d.forwards.push(Forward::new(ForwardKind::Local))));
     let help = note("Rules are switched on from the Device tab and are all off when the app starts. A rule that is on keeps the Device connected.", NoteTone::Hint);
     let mut v = v.child(section_with("Port forwards", Some(add)).child(help));
     for (i, f) in d.forwards.iter().enumerate() {
@@ -79,7 +79,7 @@ pub(super) fn forward_row(w: Ws, n: &str, i: usize, kind: ForwardKind, id: &str)
     view()
         .gap_1()
         .pb_2p5()
-        .child(head.child(btn("Delete", format!("set-fwd-{i}-delete")).size(BtnSize::Row).on_press(move || edit(w, &del, |d| {
+        .child(head.child(btn("Delete", format!("set-fwd-{i}-delete")).on_press(move || edit(w, &del, |d| {
             if i < d.forwards.len() {
                 d.forwards.remove(i);
             }

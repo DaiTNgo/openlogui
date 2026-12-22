@@ -109,7 +109,7 @@ fn nav(shown: Signal<usize>, only_overlaps: Signal<bool>, scheme: Signal<&'stati
         .child(view().px_2().pb_2().flex_row().child(only));
     for (i, g) in pages::groups().into_iter().enumerate() {
         let overlaps = g.overlaps();
-        let mut row = list_row_on(move || shown.get() == i).label(g.title).test_id(&format!("book-nav-{}", g.id)).on_press(move || shown.set(i)).child(ui(g.title).flex_1());
+        let mut row = list_row(format!("book-nav-{}", g.id)).selected(move || shown.get() == i).on_press(move || shown.set(i)).label(g.title).child(ui(g.title).flex_1());
         if overlaps > 0 {
             row = row.child(chip(overlaps.to_string(), theme().warn_text(), theme().warn_soft()));
         }

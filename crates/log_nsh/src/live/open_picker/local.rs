@@ -196,12 +196,9 @@ pub fn go_local(w: Ws) {
 }
 
 /// A row of the list: icon, name, a muted part after it, meta on the right.
-pub(crate) fn row(glyph: nsh_icon::Icon, glyph_c: AdaptiveColor, name: String, sub: String, meta: String) -> View {
-    row_btn()
-        .h(px(size::FIELD_H))
-        .flex_none()
-        .gap_2()
-        .px_3p5()
+pub(crate) fn row(list: ListRow, glyph: nsh_icon::Icon, glyph_c: AdaptiveColor, name: String, sub: String, meta: String) -> View {
+    list.size(RowSize::Large)
+        .face()
         .child(icon(glyph, size::ICON).text_color(glyph_c))
         .child(mono(name).max_w(px(ROW_NAME_MAX_W)).truncate().text_xs().text_color(theme().foreground))
         .child(mono(sub).flex_1().truncate().text_xs().text_color(theme().faint()))
@@ -228,16 +225,10 @@ fn file_row(w: Ws, glyph: nsh_icon::Icon, name: String, tip: String, size: u64, 
         .child(mono(log_core::units::format_bytes(size)).flex_none().text_xs().text_color(theme().faint()));
     // A file that cannot be followed is not ticked by a press: its box is the plain look, nothing to focus.
     let r = if ok {
-        checkbox(format!("Tick {name}"), &id).checked(on).label(content).on_change(move |_| press()).hover_row(on, theme().selected())
+        checkbox(format!("Tick {name}"), &id).checked(on).label(content).row(RowSize::Large).tinted().on_change(move |_| press())
     } else {
-        view().flex_row().items_center().gap_2().test_id(&id).child(tick_box(on, size::ICON, theme().primary, Lucide::Check)).child(content)
+        list_row(&id).size(RowSize::Large).inert().dimmed(true).face().child(tick_box(on, size::ICON, theme().primary, Lucide::Check)).child(content)
     };
-    let r = r
-        .h(px(size::FIELD_H))
-        .flex_none()
-        .px_3p5()
-        .bg(if on { theme().selected() } else { theme().background })
-        .opacity(if ok { 1.0 } else { 0.5 });
     let _ = w;
     if tip.is_empty() { r } else { r.tooltip(crate::kit::overlay::tip(tip)) }
 }
@@ -270,7 +261,7 @@ pub(crate) fn local_list(w: Ws) -> View {
             for e in entries {
                 if e.is_dir {
                     let into = format!("{}/", picker::tilde(&e.path).trim_end_matches('/'));
-                    v = v.child(row(Lucide::Folder, theme().hint(), format!("{}/", e.name), String::new(), String::new()).test_id(&format!("pk-dir-{}", e.name)).on_press(move || nav(w, into.clone())));
+                    v = v.child(row(list_row(format!("pk-dir-{}", e.name)), Lucide::Folder, theme().hint(), format!("{}/", e.name), String::new(), String::new()).on_press(move || nav(w, into.clone())));
                     continue;
                 }
                 let archive = is_archive_name(&e.name);

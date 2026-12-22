@@ -54,6 +54,7 @@ mod patterns_scope;
 mod patterns_tab;
 mod perf_monitor_log;
 mod program_log;
+mod props_only;
 mod remove_space;
 mod right_dock_format_chip;
 mod row_views;

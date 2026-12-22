@@ -13,8 +13,9 @@ use nsh_icon_lucide::Lucide;
 use super::{Conn, open, open_settings};
 use log_core::device::{Device, Kind};
 use crate::kit::*;
-use crate::kit::overlay::{menu_list, menu_popup_style};
-use nsh_base::{MenuEvent, menu, menu_item};
+use crate::kit::Appearance;
+use crate::kit::overlay::{menu_list, menu_popup_style, menu_row_with};
+use nsh_base::{MenuEvent, menu};
 use nsh_base::theme;
 use crate::ws::*;
 use nsh_core::element::{ElementRef, overlay};
@@ -45,14 +46,13 @@ pub fn dot_color(c: Conn) -> AdaptiveColor {
 /// The width of the ▾ menu and of Quick Connect's card: room for the
 /// longest item ("Import from ~/.ssh/config…") and its hint. One of a kind.
 const MENU_CARD_W: f32 = 234.0;
-/// A ▾ menu item: two lines (the item and its hint). One of a kind.
-const MENU_ITEM_H: f32 = 40.0;
 
 /// The panel under the dock's head (its ▾ menu and Quick Connect float: [`add_menu`]).
 pub fn panel(w: Ws) -> View {
     let Ws { dev, .. } = w;
     let field = |id: &'static str, placeholder: &'static str, sig: Signal<String>| {
-        field_sm()
+        field()
+            .sized(FieldSize::Small)
             .words()
             .flex_1()
             .placeholder(placeholder)
@@ -76,9 +76,9 @@ pub fn panel(w: Ws) -> View {
         let q = q.get();
         let mut v = view().py_1().test_id("dev-list");
         if all.is_empty() {
-            let add = |label: &'static str, id: &'static str, go: Box<dyn Fn()>| btn(label, id).tone(BtnTone::Accent).icon(Lucide::Plus).size(BtnSize::Bar).on_press(move || go()).mx_2().mb_1();
+            let add = |label: &'static str, id: &'static str, go: Box<dyn Fn()>| btn(label, id).tone(BtnTone::Accent).icon(Lucide::Plus).on_press(move || go()).mx_2().mb_1();
             return v
-                .child(note("No Devices yet", NoteTone::Hint).px_3p5().pt_2p5().pb_1p5())
+                .child(note("No Devices yet", NoteTone::Hint).mx_3p5().mt_2p5().mb_1p5())
                 .child(add("Import from ~/.ssh/config…", "dev-import", Box::new(move || super::import_ssh_config(w))))
                 .child(add("Add Device…", "dev-add", Box::new(move || super::add_device(w))));
         }
@@ -104,14 +104,14 @@ pub fn add_menu(w: Ws, anchor: ElementRef, trigger: View) -> View {
     // under the ▾ too, like the menu, over the panel.
     let quick = when(move || dev.quick.get().is_some(), move || {
         let typed = signal(dev.quick.get_untracked().unwrap_or_default());
-        let card = popover_card(MENU_CARD_W)
-            .p_2()
+        let body = view()
+            .px_2()
+            .py_1()
             .gap_1()
-            .test_id("dev-quick-card")
             .child(cap("Quick Connect"))
             .child(
                 view().flex_row().gap_1p5().child(
-                    field_sm()
+                    field()
                         .flex_1()
                         .placeholder("user@host[:port][:/path]")
                         .value(typed)
@@ -122,30 +122,14 @@ pub fn add_menu(w: Ws, anchor: ElementRef, trigger: View) -> View {
                 ),
             )
             .child(note("Opens the Device with that address, saving it when it is new.", NoteTone::Hint));
+        let card = popover_card(MENU_CARD_W).test_id("dev-quick-card").child(body);
         crate::kit::overlay::popover_at(&anchor, Placement::Bottom, Align::End, sp::XS, move || dev.quick.set(None), card)
     });
 
-    let item = |label: &'static str, hint: &'static str, key: String, id: &'static str, go: Box<dyn Fn()>| {
-        menu_item()
-            .flex_row()
-            .items_center()
-            .h(px(MENU_ITEM_H))
-            .gap_2()
-            .px_2p5()
-            .cursor_pointer()
-            .hover(|s| s.bg(crate::kit::colors::fg_over(alpha::HOVER_OVERLAY)))
-            .focus(|s| s.bg(crate::kit::colors::fg_over(alpha::HOVER_OVERLAY)))
-            .accessibility_label(label)
-            .accessibility_description(hint)
-            .test_id(id)
-            .on_select(move || go())
-            .child(view().flex_1().child(ui(label).text_color(theme().foreground)).child(ui(hint).text_xs().text_color(theme().faint())))
-            .child(mono(key).text_xs().text_color(theme().faint()))
-    };
     let list = menu_list("dev-menu")
-        .child(item("Quick Connect…", "user@host, opened at once", crate::kit::key_label("mod+shift+o"), "dev-menu-quick", Box::new(move || dev.quick.set(Some(String::new())))))
-        .child(item("Import from ~/.ssh/config…", "every Host that is not a Device yet", String::new(), "dev-menu-import", Box::new(move || super::import_ssh_config(w))))
-        .child(item("Add Device…", "SSH, ADB or Browser", String::new(), "dev-menu-add", Box::new(move || super::add_device(w))));
+        .child(menu_row_with("Quick Connect…", "user@host, opened at once", crate::kit::key_label("mod+shift+o"), false, false, "dev-menu-quick", move || dev.quick.set(Some(String::new()))))
+        .child(menu_row_with("Import from ~/.ssh/config…", "every Host that is not a Device yet", "", false, false, "dev-menu-import", move || super::import_ssh_config(w)))
+        .child(menu_row_with("Add Device…", "SSH, ADB or Browser", "", false, false, "dev-menu-add", move || super::add_device(w)));
     let menu = menu()
         .open(move || Some(open_menu.get()))
         .on_open_change(move |e: &MenuEvent| {
@@ -195,18 +179,10 @@ fn row(w: Ws, d: Device, rf: &crate::kit::row_focus::RowFocus<String>) -> View {
             Conn::Off if !error.is_empty() => format!("{} · {error}", d.full()),
             Conn::Off => d.full(),
         };
-        let row = view()
-            .h(px(size::ROW_H))
-            .flex_row()
-            .items_center()
-            .gap_1p5()
-            .pl_2p5()
-            .pr_2p5()
-            .bg(if on { theme().primary_row() } else { theme().sidebar })
-            .border_l_1()
-            .border_color(if on { theme().primary } else { theme().sidebar })
-            .hover_row(on, theme().primary_row())
-            .says_selected(move || on)
+        let row = list_row(format!("dev-look-{}", d.name))
+            .appearance(RowAppearance::Sidebar)
+            .selected(on)
+            .face()
             .label(format!("{tip}\nClick: Settings · Double-click: connect"))
             .child(
                 view()
@@ -270,8 +246,8 @@ fn ask_delete(w: Ws, name: String) -> View {
                 .flex_row()
                 .gap_1p5()
                 .justify_end()
-                .child(btn("Cancel", "dev-delete-cancel").size(BtnSize::Row).on_press(cancel))
-                .child(btn("Delete", "dev-delete-go").primary(true).size(BtnSize::Row).on_press(move || super::remove(w, &n))),
+                .child(btn("Cancel", "dev-delete-cancel").on_press(cancel))
+                .child(btn("Delete", "dev-delete-go").appearance(Appearance::Primary).tone(BtnTone::Danger).on_press(move || super::remove(w, &n))),
         )
         .child(overlay().anchor(&me).on_press_outside(move |_: &Point<Points>| cancel()))
 }

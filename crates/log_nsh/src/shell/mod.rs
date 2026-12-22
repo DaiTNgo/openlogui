@@ -13,7 +13,7 @@ pub(crate) use title::title;
 pub(crate) mod left_dock;
 pub(crate) mod right_dock;
 pub(crate) mod bottom_view;
-mod status_bar;
+pub(crate) mod status_bar;
 pub(crate) use status_bar::status_bar;
 pub(crate) mod page;
 pub(crate) use page::page_view;

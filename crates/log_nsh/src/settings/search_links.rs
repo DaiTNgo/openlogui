@@ -11,7 +11,6 @@ use log_core::hl_template::FormatKey;
 use log_core::keymap::Command;
 use nsh_base::theme;
 use nsh_core::prelude::*;
-use crate::settings::CTRL_H;
 
 /// The link rows for `q`, each kind under its page's name; None when no name has it.
 pub(super) fn links(w: Ws, q: &str) -> Option<View> {
@@ -64,7 +63,7 @@ pub(super) fn links(w: Ws, q: &str) -> Option<View> {
         if rows.is_empty() {
             continue;
         }
-        out = out.child(cap(page.label()).pt_4().pb_1p5());
+        out = out.child(cap(page.label()).mt_4().mb_1p5());
         for row in rows {
             out = out.child(row);
         }
@@ -73,14 +72,11 @@ pub(super) fn links(w: Ws, q: &str) -> Option<View> {
 }
 
 fn link(name: String, id: String, press: impl Fn() + 'static) -> View {
-    row_btn()
-        .h(px(CTRL_H))
-        .px_2()
-        .gap_3()
-        .border_b(px(1.0))
-        .border_color(theme().line_faint())
-        .test_id(&id)
-        .on_press(press)
-        .child(ui(name).flex_1().min_w(px(0.0)).truncate())
-        .child(ui("Open").text_xs().text_color(theme().primary))
+    // The line between results: a list row has none.
+    view().border_b(px(1.0)).border_color(theme().line_faint()).child(
+        list_row(&id)
+            .on_press(press)
+            .child(ui(name).flex_1().min_w(px(0.0)).truncate())
+            .child(ui("Open").text_xs().text_color(theme().primary)),
+    )
 }

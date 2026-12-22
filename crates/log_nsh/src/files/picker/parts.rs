@@ -91,7 +91,6 @@ pub fn orow(label: &str, control: impl IntoElement) -> View {
 pub fn go_button(label: &str, id: &str, can: bool, go: impl Fn() + 'static) -> View {
     btn(label.to_string(), id)
         .primary(true)
-        .size(BtnSize::Bar)
         .key("⏎")
         .min_w(GO_MIN_W)
         .name(label.to_string())
@@ -103,8 +102,7 @@ pub fn go_button(label: &str, id: &str, can: bool, go: impl Fn() + 'static) -> V
 pub fn options_button(w: Ws) -> View {
     let adv = w.pk.opt.adv;
     btn("Options", "pk-options")
-        .tone(if adv.get() { BtnTone::Accent } else { BtnTone::Neutral })
-        .size(BtnSize::Bar)
+        .checked(move || adv.get())
         .icon(Lucide::SlidersHorizontal)
         .name(format!("Options ({})", crate::kit::key_label("mod+.")))
         .on_press(move || {
@@ -153,7 +151,7 @@ pub(crate) const DIALOG_TOP: f32 = 72.0; // token-ok: the picker's own place in 
 /// The field bar: a field with `sp::LG` above and below it.
 pub(crate) const FIELD_BAR_H: f32 = size::FIELD_H + 2.0 * sp::LG;
 /// The foot: a go button with `sp::LG` above and below it.
-pub(crate) const FOOT_H: f32 = size::SMALL_BAR_H + 2.0 * sp::LG;
+pub(crate) const FOOT_H: f32 = size::ROW_H + 2.0 * sp::LG;
 /// A choice's menu: its width, and its bottom just over the foot's buttons.
 pub(crate) const MENU_W: f32 = 300.0; // token-ok: wide enough for a choice and its hint
 /// The label column of Options' rows ("Read", "Into", "File names").

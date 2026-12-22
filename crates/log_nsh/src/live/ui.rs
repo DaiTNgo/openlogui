@@ -17,9 +17,6 @@ use nsh_core::element::desktop::{popup_menu, MenuItem};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 
-/// A Break's icon, a little under `size::ICON` beside its 12 pt text.
-const STRIP_ICON: f32 = 13.0;
-
 /// Pause (Resume) and Clear, at the right of the log tab's top bar: only while
 /// the tab is live. Their room is kept on every log tab, so Search and Go to
 /// time stay where they are between a Static and a Live tab (ticket 15).
@@ -109,16 +106,12 @@ fn strip(text_: String, glyph: nsh_icon::Icon, amber: bool, id: &str, acts: Vec<
         .border_b(px(1.0))
         .border_color(bc)
         .test_id(id)
-        .child(icon(glyph, STRIP_ICON).text_color(ic))
+        .child(icon(glyph, size::ICON).text_color(ic))
         .child(note_line(text_, tone).flex_1().min_w(px(0.0)));
     for a in acts {
         v = v.child(a);
     }
     v
-}
-
-fn act(label: impl Into<SharedString>, id: &str, primary: bool, go: impl Fn() + 'static) -> View {
-    btn(label.into(), id).size(BtnSize::Small).primary(primary).on_press(go)
 }
 
 /// Load more, with ▾ for another count than one step. Always the
@@ -137,7 +130,7 @@ fn load_more_button(w: Ws, info: &Info, enabled: bool) -> View {
                 .disabled(!enabled)
                 .on_press(move || super::load_more(w, None)),
         )
-        .child(btn("", "live-load-more-menu").size(BtnSize::Small).primary(true).icon(Lucide::ChevronDown).name("Load more: choose how many lines").disabled(!enabled).on_press(move || {
+        .child(ibtn(Lucide::ChevronDown, "Load more: choose how many lines", "live-load-more-menu").appearance(Appearance::Primary).no_tip().disabled(!enabled).on_press(move || {
             let mut items = Vec::new();
             for n in [1_000usize, 10_000, 100_000] {
                 let hint = if n == step { "  · default" } else { "" };
@@ -168,7 +161,7 @@ fn top_strip(w: Ws, info: &Info, f: &FileInfo) -> Option<View> {
     let adb = matches!(f.what, Follow::File(_)) && w.dev.get(&f.device).is_some_and(|d| d.kind == log_core::device::Kind::Adb);
     let open_full = move |id: &str| {
         let (d, p) = (device.clone(), remote_file.clone());
-        act("Open in full…", id, true, move || {
+        btn("Open in full…", id).size(BtnSize::Small).primary(true).on_press(move || {
             if let Some(p) = &p {
                 super::download(w, d.clone(), p.clone());
             }
@@ -186,14 +179,14 @@ fn top_strip(w: Ws, info: &Info, f: &FileInfo) -> Option<View> {
             Lucide::ChevronsUp,
             false,
             "live-top",
-            vec![act("Cancel", "live-load-cancel", false, move || super::cancel_load(w)), load_more_button(w, info, false)],
+            vec![btn("Cancel", "live-load-cancel").size(BtnSize::Small).on_press(move || super::cancel_load(w)), load_more_button(w, info, false)],
         ),
         Top::Extended => strip(
             format!("{label} · {} lines held, Extended — new lines no longer push these out", grouped(f.held)),
             Lucide::ArrowUpToLine,
             false,
             "live-top",
-            vec![act("Back to Live Window", "live-back-window", false, move || super::back_to_window(w)), load_more_button(w, info, true)],
+            vec![btn("Back to Live Window", "live-back-window").size(BtnSize::Small).on_press(move || super::back_to_window(w)), load_more_button(w, info, true)],
         ),
         // The file of the oldest line held, which may be a Rotated File read
         // above the one followed; Load more reads on into the one before it.
@@ -243,7 +236,7 @@ pub fn bottom_break(w: Ws) -> View {
                     Lucide::Unlink,
                     true,
                     "live-lost",
-                    vec![act("Retry now", "live-retry", false, move || super::retry(w))],
+                    vec![btn("Retry now", "live-retry").size(BtnSize::Small).on_press(move || super::retry(w))],
                 ));
             }
         }
@@ -253,7 +246,7 @@ pub fn bottom_break(w: Ws) -> View {
                 Lucide::Pause,
                 false,
                 "live-paused",
-                vec![act("Resume", "live-resume", true, move || super::resume(w))],
+                vec![btn("Resume", "live-resume").size(BtnSize::Small).primary(true).on_press(move || super::resume(w))],
             ));
         }
         v
@@ -364,7 +357,7 @@ pub fn status_chips(w: Ws) -> View {
                 .flex_row()
                 .items_center()
                 .gap_2()
-                .child(dot(color, 7.0))
+                .child(dot(color, size::DOT))
                 .child(
                     ui(text_)
                         .text_xs()
@@ -865,7 +858,7 @@ pub fn sign_in_overlay(w: Ws) -> impl IntoElement {
             }
         });
         let on_cancel = cancel_it.clone();
-        let cancel = btn("Cancel", "signin-cancel").size(BtnSize::Row).on_press(move || cancel_it());
+        let cancel = btn("Cancel", "signin-cancel").on_press(move || cancel_it());
         let card = dialog_card(size::DIALOG_MD)
             .test_id("live-sign-in")
             .on_press(|| {})

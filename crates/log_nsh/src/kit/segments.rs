@@ -1,11 +1,14 @@
-//! The segmented choice on nsh-base `RadioGroup`: exactly one of the segments is on.
+//! The segmented choice on nsh-base `RadioGroup`: exactly one of the segments is on. A track, or pills that wrap.
 
 use nsh_base::{radio, radio_group, theme};
 use nsh_core::element::{ComponentBuilder, IntoProp};
 use nsh_core::geometry::Axis;
 use nsh_core::prelude::*;
 use std::rc::Rc;
+use crate::kit::Shape;
 use crate::kit::alpha;
+use crate::kit::buttons::pill_paint;
+use crate::kit::colors;
 use crate::kit::no_ground;
 use crate::kit::sp;
 use crate::kit::ui;
@@ -21,10 +24,10 @@ pub(crate) enum SegSize {
 
 /// One choice of [`segments`].
 pub(crate) struct Segment<T> {
-    value: T,
-    label: SharedString,
-    id: String,
-    why_off: Option<SharedString>,
+    pub(super) value: T,
+    pub(super) label: SharedString,
+    pub(super) id: String,
+    pub(super) why_off: Option<SharedString>,
 }
 
 /// The choice `value`, shown as `label`.
@@ -45,12 +48,13 @@ pub(crate) struct Segments<T> {
     items: Vec<Segment<T>>,
     value: Option<Reactive<T>>,
     size: SegSize,
+    shape: Shape,
 }
 
 /// A segmented choice; `name` is what screen readers call the set. Medium until told otherwise.
 /// Tab enters at the chosen segment and Left/Right move the choice (a disabled one is skipped).
 pub(crate) fn segments<T: Clone + PartialEq + 'static>(name: impl IntoReactive<SharedString>, items: Vec<Segment<T>>) -> Segments<T> {
-    Segments { name: name.into_reactive(), items, value: None, size: SegSize::Medium }
+    Segments { name: name.into_reactive(), items, value: None, size: SegSize::Medium, shape: Shape::Rounded }
 }
 impl<T: Clone + PartialEq + 'static> Segments<T> {
     /// The chosen one: a value, a signal or a closure.
@@ -64,8 +68,15 @@ impl<T: Clone + PartialEq + 'static> Segments<T> {
         self
     }
 
+    /// `Circular`: no track, each choice a pill of its own, over as many lines as they need. For a list that
+    /// grows; `size` does not change a pill.
+    pub(crate) fn shape(mut self, shape: Shape) -> Self {
+        self.shape = shape;
+        self
+    }
+
     pub(crate) fn on_change(self, on_change: impl Fn(T) + 'static) -> View {
-        let Segments { name, items, value: chosen, size } = self;
+        let Segments { name, items, value: chosen, size, shape } = self;
         let on_change = Rc::new(on_change);
         let cells = items.into_iter().map(|item| {
             let Segment { value, label, id, why_off } = item;
@@ -79,9 +90,15 @@ impl<T: Clone + PartialEq + 'static> Segments<T> {
                 Some(why) => SharedString::from(format!("{label}, {why}")),
                 None => label.clone(),
             };
-            cell(size, label, id, on, pick, said, why_off)
+            match shape {
+                Shape::Rounded => cell(size, label, id, on, pick, said, why_off),
+                Shape::Circular => pill(label, id, on, pick, said, why_off),
+            }
         });
-        track(name, cells.collect())
+        match shape {
+            Shape::Rounded => track(name, cells.collect()),
+            Shape::Circular => pills(name, cells.collect()),
+        }
     }
 }
 
@@ -149,4 +166,69 @@ fn track(name: Reactive<SharedString>, cells: Vec<View>) -> View {
         group = group.child(cell);
     }
     view().flex_row().child(group)
+}
+
+/// One radio drawn as a `Small`, `Circular`, checkable button: the box keeps the ground and edge, the radio
+/// the hover and focus grounds, as `Btn` does. A label wider than the room is cut with …
+fn pill(label: SharedString, id: String, on: Rc<dyn Fn() -> bool>, pick: Option<Rc<dyn Fn()>>, said: SharedString, why_off: Option<SharedString>) -> View {
+    let paint = pill_paint();
+    let (bg, on_bg, fg, on_fg, on_edge) = (paint.bg, paint.on_bg, paint.fg, paint.on_fg, paint.on_edge);
+    let edge = paint.edge.unwrap_or(AdaptiveColor::TRANSPARENT);
+    let (on_box, on_line, on_text, on_checked) = (on.clone(), on.clone(), on.clone(), on);
+    let off = pick.is_none();
+    let mut r = ComponentBuilder::accessibility_label(
+        radio()
+            .checked(move || on_checked())
+            .disabled(off)
+            .flex_grow(1.0)
+            .flex_shrink(1.0)
+            .min_w(px(0.0))
+            .flex_row()
+            .items_center()
+            .justify_center()
+            .px_2()
+            .rounded_full()
+            .focus_visible(|s| s.bg(theme().accent))
+            .test_id(&id)
+            .on_change(move |_: &bool| {
+                if let Some(p) = &pick {
+                    p()
+                }
+            })
+            .child(ui(label).flex_shrink(1.0).min_w(px(0.0)).truncate().text_color(move || if on_text() { on_fg } else { fg })),
+        said,
+    );
+    if !off {
+        r = r.cursor_pointer().hover(|s| s.bg(colors::fg_over(alpha::HOVER_OVERLAY)));
+    }
+    let mut pill = view()
+        .h(px(size::BTN_SM))
+        .flex_row()
+        .flex_shrink(1.0)
+        .min_w(px(0.0))
+        .max_w(relative(1.0))
+        .rounded_full()
+        .border_1()
+        .border_color(move || if on_line() { on_edge } else { edge })
+        .bg(move || if on_box() { on_bg } else { bg })
+        .child(r);
+    if off {
+        pill = pill.opacity(alpha::DISABLED);
+    }
+    if let Some(why) = why_off {
+        pill = pill.tooltip(crate::kit::overlay::tip(why));
+    }
+    pill
+}
+
+/// The pills, wrapping. No `axis`: they stand in lines, so Up and Down move the choice as Left and Right do.
+fn pills(name: Reactive<SharedString>, pills: Vec<View>) -> View {
+    let mut group = ComponentBuilder::accessibility_label(
+        radio_group().flex_row().flex_wrap().gap(px(sp::XS)).flex_shrink(1.0).min_w(px(0.0)),
+        name,
+    );
+    for pill in pills {
+        group = group.child(pill);
+    }
+    view().flex_row().flex_shrink(1.0).min_w(px(0.0)).child(group)
 }

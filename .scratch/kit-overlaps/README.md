@@ -4,7 +4,7 @@ Tickets `nsh-base-components/10`-`19` moved every look into `crates/log_nsh/src/
 builders, so the kit now has several ways to one thing. See them side by side: `log_nsh --widget-book` (debug build), "Only overlaps".
 
 Method: source read at `1e5178ea`, call sites counted by grep outside `kit/` (can be off by a few), and the Widget Book looked at on
-screen in the light Theme. Tickets 01-06 are done (2026-12-22, two boxes of 03 open); 07 is not started. The numbers below are from before.
+screen in the light Theme. Tickets 01-07 are done (2026-12-22). The numbers below are from before.
 
 **Decision (2026-12-22): one component with props.** Another look is a prop; only another behaviour is another component. Four components
 take the place of about 23 builders; their props are in `api.md` (accepted 2026-12-22):
@@ -31,3 +31,27 @@ Not doubles, though they look close: `note` (wraps), `note_line` (one line) and 
 Order: 01, then 02 with 03; 04, 05 and 06 stand alone (05 uses the box of 04); 07 is last. 03 changes what users see; the others should not
 move anything by more than 2 pt.
 `tests/views/widget_book.rs` fails if a builder is missing from the book; take a removed builder out of `src/kit/book/pages.rs` too.
+
+## Second review: props only (2026-12-22)
+
+**Decision (user, 2026-12-22):** the style of a component lives in the kit. A screen sets a component by its props and says only where it stands
+(`flex_1`, margins, `self_*`); it writes no size, padding, corner, color or font on it. Sizes are design tokens.
+
+Four reviews of all screens, source read only, not seen on screen: `reviews/devices.md`, `live.md`, `settings.md`, `shell.md`. Their findings by component:
+
+| Ticket | What | Users see |
+|---|---|---|
+| 08 | faults: blue Delete, no focus ring, lost Undo | yes, fixes |
+| 09 | one button size per place, presets | 2 pt here and there |
+| 10 | field and select sizes | 2 pt |
+| 11 | one list row | rows of one height |
+| 12 | Checkbox and Switch as a row | little |
+| 13 | dialog ends, `message_bar` | Files' buttons change side |
+| 14 | one search overlay | no |
+| 15 | right dock cards | corners |
+| 16 | small swaps, tokens | little |
+| 17 | guard test | no |
+
+**All ten done 2026-12-22**; what each left is at its end.
+
+Order: 08 and 17 first, then 09 to 12 (09 waits for 08), then 13 to 15, 16 last.

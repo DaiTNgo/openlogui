@@ -20,7 +20,6 @@ use log_core::plugin::{Listed, Manifest, Removed};
 use log_core::telemetry::{PluginRef, ReaderRef};
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 use nsh_core::prelude::*;
-use nsh_icon_lucide::Lucide;
 use crate::kit::tokens::AppTheme;
 use std::path::PathBuf;
 
@@ -356,8 +355,8 @@ fn pending_card(w: Ws, p: Pending) -> View {
             view()
                 .flex_row()
                 .gap_1p5()
-                .child(btn("Install", "plugin-confirm-ok").primary(true).size(BtnSize::Bar).on_press(move || confirm(w)))
-                .child(btn("Cancel", "plugin-confirm-cancel").tone(BtnTone::Accent).size(BtnSize::Bar).on_press(move || cancel(w))),
+                .child(btn("Install", "plugin-confirm-ok").primary(true).on_press(move || confirm(w)))
+                .child(btn("Cancel", "plugin-confirm-cancel").on_press(move || cancel(w))),
         )
 }
 
@@ -373,8 +372,8 @@ fn offer_card(w: Ws, o: Offer) -> View {
             view()
                 .flex_row()
                 .gap_1p5()
-                .child(btn("Use it", "plugin-offer-ok").primary(true).size(BtnSize::Bar).on_press(move || attach(w)))
-                .child(btn("Not now", "plugin-offer-no").tone(BtnTone::Accent).size(BtnSize::Bar).on_press(move || w.plugins.offer.set(None))),
+                .child(btn("Use it", "plugin-offer-ok").primary(true).on_press(move || attach(w)))
+                .child(btn("Not now", "plugin-offer-no").on_press(move || w.plugins.offer.set(None))),
         )
 }
 
@@ -419,11 +418,8 @@ fn row(w: Ws, l: Listed, lib: &[LogFormat], last: Option<LastRead>) -> View {
         .test_id(&format!("plugin-{name}"))
         .child(info)
         .child(
-            ibtn(Lucide::Ellipsis, format!("{name} menu"), format!("plugin-menu-{name}"))
+            more_btn(format!("{name} menu"), format!("plugin-menu-{name}"))
                 .size(BtnSize::Row)
-                .icon_color(theme().fg_2())
-                .in_row()
-                .no_tip()
                 .on_press(move || menu(w, n.clone())),
         )
 }

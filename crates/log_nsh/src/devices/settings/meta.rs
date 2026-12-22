@@ -5,13 +5,13 @@ use crate::devices::settings::section;
 use crate::devices::settings::section_help;
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
+use crate::kit::Appearance;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use log_core::device::Device;
 use log_core::device::Kind;
 use log_core::device::Store;
 use nsh_base::theme;
-use nsh_core::element::input;
 use super::form::Mode;
 use super::form::check;
 use super::form::edit;
@@ -29,30 +29,26 @@ pub(super) fn tags(v: View, w: Ws, n: &str, d: &Device) -> View {
     let new_tag = signal(String::new());
     let n4 = n.to_string();
     chips = chips.child(
-        // Not `field()`: as high as the chips it stands beside.
-        input()
-            .w(px(TAG_INPUT_W))
-            .h(px(size::BTN_SM))
-            .px_1p5()
-            .rounded_md()
-            .border_1()
-            .border_color(theme().border)
-            .font_family(sans())
-            .text_xs()
-            .placeholder("Add a tag")
-            .value(new_tag)
-            .on_change(move |s: &str| new_tag.set(s.to_string()))
-            .on_submit(move |s: &str| {
-                let t = s.trim().to_string();
-                if !t.is_empty() {
-                    edit(w, &n4, |d| {
-                        if !d.tags.contains(&t) {
-                            d.tags.push(t.clone())
-                        }
-                    });
-                }
-            })
-            .test_id("set-tag-new"),
+        // Small: as high as the chips it stands beside.
+        view().flex_none().w(px(TAG_INPUT_W)).child(
+            field()
+                .sized(FieldSize::Small)
+                .words()
+                .placeholder("Add a tag")
+                .value(new_tag)
+                .on_change(move |s: &str| new_tag.set(s.to_string()))
+                .on_submit(move |s: &str| {
+                    let t = s.trim().to_string();
+                    if !t.is_empty() {
+                        edit(w, &n4, |d| {
+                            if !d.tags.contains(&t) {
+                                d.tags.push(t.clone())
+                            }
+                        });
+                    }
+                })
+                .test_id("set-tag-new"),
+        ),
     );
     v.child(section("Tags")).child(chips)
 }
@@ -100,10 +96,10 @@ pub(super) fn remove(v: View, w: Ws, n: &str) -> View {
                 .gap_2()
                 .items_center()
                 .child(note(format!("Delete {n}? This cannot be undone."), NoteTone::Error))
-                .child(btn("Delete", "set-delete-go").primary(true).size(BtnSize::Row).on_press(move || crate::devices::remove(w, &n)))
-                .child(btn("Cancel", "set-delete-cancel").size(BtnSize::Row).on_press(move || ask.set(false)))
+                .child(btn("Delete", "set-delete-go").appearance(Appearance::Primary).tone(BtnTone::Danger).on_press(move || crate::devices::remove(w, &n)))
+                .child(btn("Cancel", "set-delete-cancel").on_press(move || ask.set(false)))
         } else {
-            view().flex_row().child(btn("Delete Device…", "set-delete").size(BtnSize::Row).on_press(move || ask.set(true)))
+            view().flex_row().child(btn("Delete Device…", "set-delete").on_press(move || ask.set(true)))
         }
     }))
 }

@@ -300,12 +300,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
 
 fn card(w: Ws) -> View {
     let p = w.cmp.picker;
-    view()
-        .w(px(DIALOG_W))
-        .rounded(theme().radius)
-        .border_1()
-        .border_color(theme().border)
-        .bg(theme().background)
+    dialog_surface(DIALOG_W)
         .overflow_hidden()
         .test_id("compare-card")
         .on_press(|| {})
@@ -329,18 +324,10 @@ fn card(w: Ws) -> View {
                 .child(side_view(w, false)),
         )
         .child(
-            view()
-                .flex_none()
-                .flex_row()
-                .items_center()
-                .gap_2()
-                .px_6()
-                .py_2p5()
-                .border_t(px(1.0))
-                .border_color(theme().border)
-                .child(spacer())
-                .child(btn("Cancel", "compare-cancel").on_press(move || close(w)))
-                .child(btn("Compare", "compare-open").primary(true).disabled(move || !ready(p)).on_press(move || commit(w))),
+            dialog_foot_bar(vec![
+                btn("Cancel", "compare-cancel").on_press(move || close(w)),
+                btn("Compare", "compare-open").primary(true).disabled(move || !ready(p)).on_press(move || commit(w)),
+            ]),
         )
 }
 
@@ -375,20 +362,8 @@ fn side_view(w: Ws, is_left: bool) -> View {
         .test_id(&format!("compare-{tag}"))
         .child(cap(title))
         .child(dynamic(move || {
-            let current = side.space.get();
-            let mut chips = view().flex_row().flex_wrap().gap_1();
-            for e in w.spaces.get() {
-                let id = e.id;
-                chips = chips.child(
-                    btn(e.name.clone(), format!("compare-{tag}-space-{id}"))
-                        .shape(Shape::Circular)
-                        .size(BtnSize::Small)
-                        .checked(move || side.space.get() == id)
-                        .on_press(move || choose_space(w, is_left, id)),
-                );
-            }
-            let _ = current;
-            chips.into_element()
+            let pills = w.spaces.get().into_iter().map(|e| segment(e.id, e.name.clone(), format!("compare-{tag}-space-{}", e.id))).collect();
+            segments(format!("{title} Log Space"), pills).shape(Shape::Circular).value(side.space).on_change(move |id| choose_space(w, is_left, id))
         }))
         .child(
             view()
@@ -396,7 +371,7 @@ fn side_view(w: Ws, is_left: bool) -> View {
                 .items_center()
                 .gap_1p5()
                 .child(
-                    field_box_on(|| false).flex_1().min_w(px(0.0)).child(
+                    field_box(FieldSize::Medium).flex_1().min_w(px(0.0)).child(
                         bare_field()
                             .label(format!("{title} Start Keyword"))
                             .placeholder("Start Keyword")
@@ -448,8 +423,8 @@ fn runs_note(r: &Runs, tag: &str) -> View {
 /// One Run of a list: its place, start time, length, lines and ERROR mark.
 fn run_row(side: SideState, i: usize, r: &RunRow, tag: &str) -> View {
     let duration = r.info.duration.map(|s| log_core::duration_fmt::format_duration((s * 1000.0).round() as i64, true));
-    let mut row = list_row_on(move || side.chosen.get() == Some(i))
-        .test_id(&format!("compare-{tag}-run-{}", i + 1))
+    let mut row = list_row(format!("compare-{tag}-run-{}", i + 1))
+        .selected(move || side.chosen.get() == Some(i))
         .on_press(move || {
             side.chosen.set(Some(i));
             side.touched.set(true);

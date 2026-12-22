@@ -1,6 +1,5 @@
 //! Device Files: the Logcat row and its menu.
 
-use crate::devices::files::CURSOR_EDGE;
 use crate::devices::files::ctx_menu;
 use crate::devices::files::follow_rows;
 use crate::kit::tokens::AppTheme;
@@ -10,7 +9,6 @@ use nsh_core::prelude::*;
 use crate::kit::overlay::menu_list;
 use crate::kit::overlay::menu_row;
 use log_core::device::Kind;
-use nsh_icon_lucide::Lucide;
 use nsh_base::theme;
 use super::NAME_INSET;
 use super::ROW_MENU_W;
@@ -27,8 +25,7 @@ pub(super) fn logcat_row(w: Ws, name: &str, rt: &Rt, app: Signal<String>, apps: 
     let menu_open = rt.menu.as_deref() == Some(crate::devices::LOGCAT_KEY);
     let buffers = devs.get(name).map(|d| adb_app::buffers_text(&d)).unwrap_or_default();
     let (n1, n2, n4) = (name.to_string(), name.to_string(), name.to_string());
-    let dots = ibtn(Lucide::Ellipsis, "More for logcat", "dev-more-logcat")
-        .icon_size(size::ICON)
+    let dots = more_btn("More for logcat", "dev-more-logcat")
         .in_row()
         .popup(move || menu_open)
         .on_press(move || {
@@ -38,20 +35,14 @@ pub(super) fn logcat_row(w: Ws, name: &str, rt: &Rt, app: Signal<String>, apps: 
                 crate::devices::logcat_context(w, &n2, None);
             }
         });
-    let dots = if menu_open { dots.bg(theme().primary_soft()) } else { dots };
-    let line = row_btn()
-        .h(px(size::ROW_H))
-        .gap_1p5()
-        .pl_2p5()
-        .pr_1p5()
+    let line = list_row("dev-logcat")
+        .appearance(RowAppearance::Sidebar)
+        .selected(on)
+        // Not a row the keys stand on: no bar.
+        .current(false)
+        .face()
         .focusable(false)
-        .bg(if on { theme().primary_row() } else { theme().sidebar })
-        .hover_row(on, theme().primary_row())
-        .says_selected(move || on)
-        .border_l(px(CURSOR_EDGE))
-        .border_color(if on { theme().primary_row() } else { theme().sidebar })
         .label(format!("logcat · reads {buffers} · click selects it, then Follow reads it live"))
-        .test_id("dev-logcat")
         .on_press(move |p: &PressEvent| crate::devices::logcat_pressed(w, &n1, p))
         .child(icon(crate::devices::dock::kind_icon(Kind::Adb), size::ICON).text_color(theme().fg_2()))
         .child(

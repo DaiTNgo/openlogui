@@ -59,6 +59,14 @@ fn until(app: &mut Headless, what: &str, f: impl Fn(&Headless) -> bool) {
 
 const PROD_LOG: &str = "/var/log/api/app.log";
 
+/// Line layout: opens its menu and picks `word`.
+fn pick_layout(app: &mut Headless, part: &str, word: &str) {
+    app.press(&format!("id:{part}-layout-menu")).unwrap();
+    let row = format!("id:{part}-layout-{word}");
+    until(app, "the layouts", |a| shows(a, &row));
+    app.press(&row).unwrap();
+}
+
 fn line(i: usize, level: &str, tag: &str, msg: &str) -> String {
     format!("2026-12-17 09:00:{:02}.{:03} +0700  1234  1250 {level} {tag}: {msg}\n", i % 60, i)
 }
@@ -231,19 +239,19 @@ fn follow_logcat_from_the_picker() {
     // Layout tag has no pid on its lines: the App field (com.example.mail) is greyed with its reason, never hidden.
     const NO_PID: &str = "the app filter needs a pid on each line: layout tag has none";
     assert!(!shows(&app, "id:logcat-edit-app-greyed") && !shows(&app, "id:logcat-edit-blocked"), "{:?}", texts(&app));
-    app.press("id:logcat-edit-adv-layout-tag").unwrap();
+    pick_layout(&mut app, "logcat-edit-adv", "tag");
     until(&mut app, "the App field greyed", |a| shows(a, "id:logcat-edit-app-greyed") && shows(a, "id:logcat-edit-blocked"));
     assert!(shows(&app, "id:logcat-edit-app") && shows(&app, &format!("label:{NO_PID}")), "the field is greyed, not hidden, its tooltip says why: {:?}", texts(&app));
     assert!(has(&app, NO_PID), "{:?}", texts(&app));
     assert!(app.screen().accessibility_state("id:logcat-edit-save").unwrap().disabled, "Save is off");
     assert!(shows(&app, "id:logcat-edit") && fake.logcats().len() == kept, "no Logcat of apps is saved with a layout that has no pid: {:?}", texts(&app));
     // It comes back as soon as the lines have a pid again.
-    app.press("id:logcat-edit-adv-layout-threadtime").unwrap();
+    pick_layout(&mut app, "logcat-edit-adv", "threadtime");
     until(&mut app, "the App field back", |a| !shows(a, "id:logcat-edit-app-greyed") && !shows(a, "id:logcat-edit-blocked"));
 
     // Brief, no app, filtered on the device: Save changes the Logcat in place.
     app.clear("id:logcat-edit-app").unwrap();
-    app.press("id:logcat-edit-adv-layout-brief").unwrap();
+    pick_layout(&mut app, "logcat-edit-adv", "brief");
     until(&mut app, "brief in Runs", |a| runs(a).starts_with("Runs: logcat -v brief") && !runs(a).contains("-v year") && runs(a).ends_with("OkHttp:D '*:S'"));
     app.press("id:logcat-edit-save").unwrap();
     until(&mut app, "edited with Advanced", |a| !shows(a, "id:logcat-edit"));
@@ -284,14 +292,14 @@ fn follow_logcat_from_the_picker() {
     assert!(runs(&app).starts_with("Runs: logcat -v threadtime -v year -v zone"), "{}", runs(&app));
     app.clear("id:pk-android-app-R58N12").unwrap();
     app.type_text("id:pk-android-app-R58N12", "com.example.maps").unwrap();
-    app.press("id:pk-android-adv-R58N12-layout-tag").unwrap();
+    pick_layout(&mut app, "pk-android-adv-R58N12", "tag");
     until(&mut app, "App and Follow greyed", |a| shows(a, "id:pk-android-app-R58N12-greyed") && shows(a, "id:pk-android-follow-R58N12-greyed"));
     let before = fake.logcats().len();
     app.press("id:pk-android-follow-R58N12").unwrap();
     until(&mut app, "not followed", |a| has_part(a, "Not followed: the app filter needs a pid on each line: layout tag has none"));
     assert_eq!(fake.logcats().len(), before, "nothing was followed");
     // Time layout, µs, no app, a filter on the device.
-    app.press("id:pk-android-adv-R58N12-layout-time").unwrap();
+    pick_layout(&mut app, "pk-android-adv-R58N12", "time");
     app.press("id:pk-android-adv-R58N12-time-us").unwrap();
     until(&mut app, "the app back", |a| !shows(a, "id:pk-android-app-R58N12-greyed") && !shows(a, "id:pk-android-follow-R58N12-greyed"));
     app.clear("id:pk-android-app-R58N12").unwrap();

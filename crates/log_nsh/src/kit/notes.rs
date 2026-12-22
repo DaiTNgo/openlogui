@@ -1,4 +1,4 @@
-//! Small text: notes and hints, the line under a field, the text of an empty place.
+//! Small text: notes and hints, the line under a field, the text of an empty place, and the bar of a notice.
 
 use nsh_base::theme;
 use nsh_core::prelude::*;
@@ -10,7 +10,7 @@ use crate::kit::size;
 use crate::kit::ui;
 
 /// What a note says by its color.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum NoteTone {
     /// The one hint color (`hint`).
     Hint,
@@ -71,6 +71,41 @@ pub(crate) fn message_slot(id: &str, error: impl Fn() -> Option<String> + 'stati
         },
     }));
     view().min_w(px(0.0)).child(slot)
+}
+
+/// How much a [`message_bar`] asks to be looked at.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MessageIntent {
+    Info,
+    Warning,
+    Error,
+}
+
+/// A notice in the flow or over a page: its words, which wrap, and what can be done. The actions go under
+/// the words where there is no room beside them. `id` is the bar's test id, `<id>-text` the words'.
+pub(crate) fn message_bar(intent: MessageIntent, t: impl IntoReactive<SharedString>, id: impl AsRef<str>, actions: Vec<View>) -> View {
+    let (ground, edge, ink) = match intent {
+        MessageIntent::Info => (theme().primary_wash(), theme().primary_wash_edge(), theme().fg_2()),
+        MessageIntent::Warning => (theme().warn_soft(), theme().warn_edge(), theme().warn_ink()),
+        MessageIntent::Error => (theme().error_soft(), theme().error_edge(), theme().destructive),
+    };
+    let id = id.as_ref();
+    let words = ui(t).whitespace_normal().line_height(px(size::NOTE_LINE_H)).text_color(ink).test_id(&format!("{id}-text"));
+    view()
+        .flex_none()
+        .flex_row()
+        .flex_wrap()
+        .items_center()
+        .gap_2p5()
+        .px_3()
+        .py_2()
+        .rounded_md()
+        .border_1()
+        .border_color(edge)
+        .bg(ground)
+        .test_id(id)
+        .child(view().flex_1().min_w(px(size::NAME_SM_W)).child(words))
+        .children(actions)
 }
 
 /// The text of a place with nothing in it, and what can be done, centered in what is left.

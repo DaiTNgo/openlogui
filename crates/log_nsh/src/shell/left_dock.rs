@@ -72,19 +72,9 @@ pub(crate) fn space_drop_below(order: &[u64], from_id: u64, target_id: u64) -> O
 }
 
 fn space_preview(glyph: nsh_icon::Icon, name: String) -> View {
-    view()
-        .h(px(ROW))
-        .flex_row()
-        .items_center()
-        .gap_1p5()
-        .px_2()
-        .rounded_md()
-        .border_1()
-        .border_color(theme().primary)
-        .bg(theme().background)
-        .test_id("space-drag-preview")
-        .child(icon(glyph, size::ICON).text_color(theme().primary))
+    drag_card(icon(glyph, size::ICON).text_color(theme().primary))
         .child(ui(name).max_w(px(NAME_MAX_W)).truncate().text_color(theme().foreground))
+        .test_id("space-drag-preview")
 }
 
 /// The end of a row: the green dot of a connected Live Log Space (`dot`, its
@@ -263,7 +253,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
     let v = view().py_1().test_id("sidebar");
     let (rows, shown) = match tree {
         Tree::Empty(msg) => {
-            return v.child(note(msg, NoteTone::Hint).px_3p5().pt_2p5().test_id("spaces-empty"));
+            return v.child(note(msg, NoteTone::Hint).mx_3p5().mt_2p5().test_id("spaces-empty"));
         }
         Tree::Rows(rows, shown) => (rows, shown),
     };
@@ -408,8 +398,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                         move || sb.file_over.get().is_some_and(|(s, f, _)| s == id && f == i),
                         move || {
                             let below = sb.file_over.get().is_some_and(|(_, _, b)| b);
-                            let line = view().absolute().left_1().right_1().h_0p5().bg(theme().primary).test_id(&format!("space-{id}-file-drop-{i}"));
-                            if below { line.bottom(px(0.0)) } else { line.top(px(0.0)) }
+                            drop_line(below).test_id(&format!("space-{id}-file-drop-{i}"))
                         },
                     ));
                 // Most of its lines do not match the Log Space's Log Format (ADR-0022).
@@ -435,14 +424,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
             move || sb.drop_over.get().is_some_and(|(t, _)| t == id),
             move || {
                 let below = sb.drop_over.get().is_some_and(|(_, b)| b);
-                let line = view()
-                    .absolute()
-                    .left_1()
-                    .right_1()
-                    .h_0p5()
-                    .bg(theme().primary)
-                    .test_id(&format!("space-drop-{id}"));
-                if below { line.bottom(px(0.0)) } else { line.top(px(0.0)) }
+                drop_line(below).test_id(&format!("space-drop-{id}"))
             },
         ));
         v = v.child(block);
@@ -558,7 +540,7 @@ pub fn left_dock(w: Ws) -> View {
                     .child(icon(Lucide::Plus, size::ICON_SM).text_color(theme().primary))
                     .child(ui(move || SharedString::from(if devices() { "Add Device" } else { "Open Files…" })).text_color(theme().primary).font_weight(FontWeight::MEDIUM))
                     .child(spacer())
-                    .child(mono(move || SharedString::from(if devices() { String::new() } else { crate::kit::key_label("mod+o") })).text_xs().text_color(theme().faint())),
+                    .child(key_hint(move || SharedString::from(if devices() { String::new() } else { crate::kit::key_label("mod+o") }))),
             )
             // ▾ only on the Devices dock (Add Device, Import, Quick Connect): Open
             // Files has every way to open in its own dialog. It is the trigger of the
