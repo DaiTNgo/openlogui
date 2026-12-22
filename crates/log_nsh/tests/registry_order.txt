@@ -77,7 +77,6 @@ highlight.add_everywhere|Highlight|Add Everywhere|h|None|true|false|true|Window|
 highlight.color|Highlight|Color…|mod+shift+h|None|true|true|true|Window|2
 bookmark.add_lines|Bookmark|Add Lines|b|None|true|false|true|View|0
 bookmark.add_to_last|Bookmark|Add to Last Used|shift+b|None|true|false|true|View|0
-bookmark.last_command|Bookmark|Last Command's Lines||None|true|false|false|View|1
 diagnostics.save|Diagnostics|Save Diagnostics…||None|false|true|true|View|1
 log_format.edit_this|Log Format|Edit for This File…||None|true|true|true|Window|1
 inspector.toggle_pretty|Inspector|Toggle Pretty||Some(ToggleInspectorPretty)|false|false|true|View|0

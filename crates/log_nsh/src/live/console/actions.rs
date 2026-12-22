@@ -337,22 +337,10 @@ pub(super) fn builtin(w: Ws, name: &str, args: &str) {
             say(w, Kind::Note, "! lines share one shell per Device: cd, export and aliases stay · Tab completes a file or a command · while one runs, Enter sends what is typed to it (a ! first is dropped)");
             say(w, Kind::Note, "Terminal Commands run on their own, not in that shell · full-screen programs and jobs in the background: use the Device Shell");
         }
-        "bookmark" => bookmark(w, args),
+        "bookmark" => w.term.ask_bookmark(args),
         _ => {}
     }
 }
-
-/// `/bookmark`: the Command `bookmark.last_command` (owned by `marks/`, which
-/// is above this folder) run from the registry the Command Palette holds.
-fn bookmark(w: Ws, note: &str) {
-    let Some(c) = w.palette.commands().with_untracked(|v| v.iter().find(|c| &*c.id == BOOKMARK_COMMAND).cloned()) else { return };
-    if let Err(e) = c.call(&Ctx::shown(w).with_args(serde_json::json!({ "note": note }))) {
-        say(w, Kind::Note, e);
-    }
-}
-
-/// The id of the Command `/bookmark` runs.
-pub const BOOKMARK_COMMAND: &str = "bookmark.last_command";
 
 /// Says `text` in the console as a note (for a Command that acts for it).
 pub fn note(w: Ws, text: impl Into<String>) {

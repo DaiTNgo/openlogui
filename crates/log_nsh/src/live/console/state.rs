@@ -83,9 +83,22 @@ pub struct Term {
     pub(in crate::live::console) comp: Signal<Option<(usize, Vec<String>)>>,
     /// Moved on by each Tab: an answer for an older one is dropped.
     pub(super) comp_gen: Signal<u64>,
+    /// `/bookmark [note]` was typed: its number (so the same note twice is two asks) and the note.
+    /// Plain data: `marks/` (above this folder) reads it in an Effect and keeps the lines.
+    bookmark_asked: Signal<Option<(u64, String)>>,
 }
 
 impl Term {
+    /// `/bookmark [note]` asked, most recent: read by `marks::kept::install`.
+    pub fn bookmark_asked(self) -> ReadSignal<Option<(u64, String)>> {
+        self.bookmark_asked.read_only()
+    }
+
+    pub(super) fn ask_bookmark(self, note: &str) {
+        let n = self.bookmark_asked.with_untracked(|a| a.as_ref().map_or(0, |(n, _)| n + 1));
+        self.bookmark_asked.set(Some((n, note.to_string())));
+    }
+
     /// The Terminal's own shells of Log Space `id` ended: the folders its prompt showed are forgotten.
     pub fn forget_shells(self, id: u64) {
         self.cwd.update(|m| m.retain(|(space, _), _| *space != id));
@@ -120,6 +133,7 @@ impl Term {
             cwd: signal(HashMap::new()),
             comp: signal(None),
             comp_gen: signal(0),
+            bookmark_asked: signal(None),
         }
     }
 }

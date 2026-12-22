@@ -69,7 +69,7 @@ pub(crate) use state::{Caused, Line, Term};
 use state::SETTLE;
 pub(crate) use cmds::{focus, install, listed, show};
 use cmds::{arrow, comp_list, complete, in_order, not_here, shell_listed, submit};
-pub(crate) use actions::{BOOKMARK_COMMAND, caused_rows, device_name, has_terminal, note, run_line, server, shell_devices, show_caused, stop};
+pub(crate) use actions::{caused_rows, device_name, has_terminal, note, run_line, server, shell_devices, show_caused, stop};
 use actions::{asks, builtin, cancelled, cancelled_which, chose_device, confirmed, needs, offline, prompt_text, prompt_tip, selected_device};
 pub(crate) use panel::{body, settings_page};
 use panel::{SLASH_LIST_BOTTOM, SLASH_LIST_MAX_H, SLASH_LIST_W, run_pinned};

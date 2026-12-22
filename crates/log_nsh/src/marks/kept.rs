@@ -283,6 +283,15 @@ fn sync_inputs(w: Ws) -> Inputs {
 /// Reads `bookmarks.tsv` once, if it is there; keeps Bookmarks with their
 /// Log Space whenever either changes.
 pub fn install(w: Ws) {
+    // The Terminal's `/bookmark [note]` is plain data in `live`'s state; this reads it (move 6).
+    effect(move || {
+        let Some((_, note)) = w.term.bookmark_asked().get() else { return };
+        untracked(|| {
+            if let Err(e) = crate::marks::cmds::last_command(w, &note) {
+                crate::live::console::note(w, e);
+            }
+        });
+    });
     if let Ok(text) = std::fs::read_to_string(file()) {
         ST.with(|st| {
             let mut st = st.borrow_mut();

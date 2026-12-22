@@ -20,18 +20,12 @@ pub fn commands() -> Vec<Command> {
         Command { asks: true, args: COLOR_ARGS, scope: Scope::Window, ..v("highlight.color", "Highlight", "Color…", "mod+shift+h", highlight_color) },
         v("bookmark.add_lines", "Bookmark", "Add Lines", "b", |cx| bookmark(cx, false)),
         v("bookmark.add_to_last", "Bookmark", "Add to Last Used", "shift+b", |cx| bookmark(cx, true)),
-        // Run by the Terminal's `/bookmark` (it means nothing without the Terminal's last command).
-        Command { args: NOTE_ARGS, palette: false, ..v(crate::live::console::BOOKMARK_COMMAND, "Bookmark", "Last Command's Lines", "", last_command) },
     ]
 }
 
-/// What `/bookmark` takes.
-const NOTE_ARGS: &[Arg] = &[Arg::optional("note", ArgKind::Text, "The Bookmark's note (left out: the command that caused the lines).")];
-
 /// `/bookmark [note]`: the lines the last Terminal command caused become one
 /// Bookmark (kept, with its Undo).
-fn last_command(cx: &Ctx) -> Result<Value, String> {
-    let w = cx.w;
+pub(crate) fn last_command(w: Ws, note: &str) -> Result<Value, String> {
     let Some((space, rows, what)) = crate::live::console::caused_rows(w) else {
         return Err("The last command caused no new lines: nothing to bookmark".into());
     };
@@ -42,7 +36,7 @@ fn last_command(cx: &Ctx) -> Result<Value, String> {
         return Err("Those lines are no longer held".into());
     }
     let n = rows.len();
-    let note = cx.text("note").filter(|t| !t.is_empty()).map_or(what, str::to_string);
+    let note = if note.is_empty() { what } else { note.to_string() };
     let list = w.marks.list().get_untracked();
     crate::marks::actions::change_kept(w, "Bookmarked", |k| {
         let id = k.next_id;
