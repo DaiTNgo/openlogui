@@ -1,6 +1,19 @@
 //! Device Settings: ADB pairing (code and QR).
 
-use super::*;
+use crate::devices::settings::By;
+use crate::devices::settings::beside;
+use crate::devices::settings::section_help;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use log_core::device::AdbHost;
+use nsh_base::theme;
+use nsh_core::AccessibilityState;
+use nsh_core::element::input;
+use super::form::draft;
+use super::form::edit;
+use super::super::browser::Note;
 
 /// Where Switch to Wi-Fi says that pairing is the encrypted way (a phone with Android 11 or newer).
 pub const SWITCH_ENCRYPTED: &str = "This phone can pair instead (Pair with code or QR code above): that channel is encrypted.";

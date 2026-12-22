@@ -101,12 +101,12 @@ fn remembered(w: Ws, id: u64) -> Option<StartKeyword> {
 
 /// Opens the card with `space` (None: the Log Space of the tab shown, else the first) on both sides.
 pub fn open(w: Ws, space: Option<u64>) {
-    let Some(id) = space.or_else(|| w.view_key().map(|k| k.0)).or_else(|| w.spaces.with_untracked(|v| v.first().map(|e| e.id))) else {
+    let Some(id) = space.or_else(|| crate::spaces::show::view_key(w).map(|k| k.0)).or_else(|| w.spaces.with_untracked(|v| v.first().map(|e| e.id))) else {
         w.say("Open a log first: Compare sets two Runs of a Log Space side by side".to_string());
         return;
     };
     let p = w.cmp.picker;
-    w.close_picker();
+    crate::files::picker::actions::close_picker(w);
     crate::palette::close(w);
     let k = remembered(w, id).unwrap_or_default();
     for s in [p.left, p.right] {
@@ -271,7 +271,7 @@ fn commit(w: Ws) {
     };
     let spec = CompareSpec { id: super::next_id(w), left: side(p.left, l), right: side(p.right, r) };
     for s in [&spec.left, &spec.right] {
-        w.spaces.update(|v| {
+        crate::spaces::update_entries(w, |v| {
             if let Some(e) = v.iter_mut().find(|e| e.id == s.space) {
                 e.compare_start = Some(s.keyword.clone());
             }

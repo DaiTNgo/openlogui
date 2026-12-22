@@ -1,5 +1,5 @@
 //! Mcp — the MCP Server inside the app (protocol, tools, gate, bridge).
-//! Belongs here: protocol only: tools, bridge, gate, target, log buffer, status; Agent Groups (`agent_groups.rs`, moved here from `agent_group.rs`; `groups.rs` beside it holds the MCP tools of Agent Groups).
+//! Belongs here: protocol only: tools, bridge, target, the MCP tools of Agent Groups (`groups.rs`). The gate and the server's status are here (`gate.rs`, `status.rs`), the log buffer in `diagnostics/`, Agent Groups' state in `spaces/` and `view/`.
 //! Not here: feature logic → the feature's `cmds.rs`; the long design notes live in `openspec/specs/mcp-server/NOTES.md`.
 //!
 //! The MCP Server: lets an AI agent read and drive the window (openspec
@@ -15,30 +15,37 @@
 //! `config_dir()/mcp-token` (0600 on Unix; on Windows the per-user config
 //! folder's own permissions keep it), never logged nor shown.
 
-mod undo;
-pub use undo::Undo;
-pub(crate) mod agent_groups;
+// layout shim: ticket 15 (Agent Groups live in `spaces/agent_groups.rs` and `view/agent_groups.rs`)
+pub(crate) mod agent_groups {
+    pub use crate::spaces::agent_groups::*;
+    
+}
 
 pub mod bridge;
-mod cmds;
+pub(crate) mod cmds;
 #[cfg(test)]
 pub(crate) use cmds::testing as cmds_testing;
-pub mod gate;
+pub(crate) mod gate;
 mod groups;
-pub mod logbuf;
-mod logfile;
+// layout shim: ticket 15
+pub use crate::diagnostics::logbuf;
 pub mod rows;
+pub(crate) mod settings_block;
 mod server;
 mod space;
 mod get_state;
+mod state_lists;
 pub mod status;
 mod target;
 mod token;
 mod term;
 pub mod tools;
+mod view_read;
 mod view_settings;
+#[cfg(feature = "testing")]
+pub mod view_testing;
 
-pub use gate::{Level, gate};
+pub use crate::command::Level;
 
 pub(crate) use server::install;
 pub use token::{TOKEN_FILE, ct_eq, token_in, token_path};

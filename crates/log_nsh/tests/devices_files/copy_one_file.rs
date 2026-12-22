@@ -12,9 +12,9 @@
 //! Needs the `[patch]` of `.cargo/config.toml`: run `bench/make-qjs-patch.sh` first.
 
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
-use log_nsh::live::copy_one_file::{companion_path, read_sources};
+use log_core::source_map::{companion_path, read_sources};
 use log_core::device::{self, FakeRemote, Store};
-use log_nsh::spaces::timeline::Space;
+use log_nsh::spaces::Space;
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};

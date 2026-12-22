@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Cheap layout guard for crates/log_nsh/src (ADR 0048 R1, R7, R10, R11, R13-R15; ticket log-nsh-layout/06).
-# No cargo. Known violations: scripts/layout_allowlist.txt. Report-only checks print a count and do not fail.
+# No cargo. Known violations: scripts/layout_allowlist.txt.
 set -u
 cd "$(dirname "$0")/.."
 SRC=crates/log_nsh/src
@@ -29,11 +29,21 @@ while IFS= read -r d; do bad "R13: folder ${d#"$SRC"/}"; done < <(find "$SRC" -t
 # R15: depth at most feature/role/
 while IFS= read -r d; do bad "R15: ${d#"$SRC"/} is deeper than feature/role/"; done < <(find "$SRC" -mindepth 3 -type d | sort)
 
-# report-only until ticket 05 makes sub-modules private and ticket 07/09 move disk access
-pubmod=$(grep -lE '^[[:space:]]*pub mod ' "$SRC"/*/mod.rs 2>/dev/null | wc -l | tr -d ' ')
-echo "report-only (R3, ticket 05): $pubmod feature mod.rs files declare 'pub mod'"
-fsfiles=$(grep -rl 'std::fs' --include='*.rs' "$SRC" | grep -v '/store\.rs$' | wc -l | tr -d ' ')
-echo "report-only (R7): $fsfiles files outside store.rs use std::fs"
+# R2 (amendment 2026-12-21): methods on `Ws` live only in ws/; a feature exposes free fns taking `w: Ws`
+while IFS= read -r f; do
+  bad "R2: ${f#"$SRC"/} has an impl Ws block outside ws/ (write free fns taking w: Ws)"
+done < <(grep -rlE '^[[:space:]]*impl(<[^>]*>)?[[:space:]]+(crate::ws::)?Ws[[:space:]]*(\{|where)' --include='*.rs' "$SRC" | grep -v "^$SRC/ws/" | sort)
+
+# R3 (ticket 22): a feature's sub-modules are private; its mod.rs re-exports what others use. Allowlist per file.
+while IFS= read -r f; do
+  rel=${f#"$SRC"/}
+  allowed "$rel" || bad "R3: $rel declares 'pub mod' (use 'mod' and 'pub use' what is used outside)"
+done < <(grep -lE '^[[:space:]]*pub mod ' "$SRC"/*/mod.rs 2>/dev/null | sort)
+# R7 (ticket 22): disk access (std::fs) lives in store.rs files. Allowlist per file.
+while IFS= read -r f; do
+  rel=${f#"$SRC"/}
+  allowed "$rel" || bad "R7: $rel uses std::fs outside a store.rs"
+done < <(grep -rl 'std::fs' --include='*.rs' "$SRC" | grep -v '/store\.rs$' | sort)
 
 echo "--- feature_graph.py"
 python3 scripts/feature_graph.py | sed -n '/^$/,$p' || true

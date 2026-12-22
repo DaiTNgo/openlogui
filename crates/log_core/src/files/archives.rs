@@ -37,6 +37,22 @@ pub struct Report {
     pub skipped: Vec<String>,
 }
 
+thread_local! {
+    /// Archives unpacked before the read that opens their files starts (the
+    /// Open picker's ticked entries, a bug report): the read says where they went.
+    static NOTED: std::cell::RefCell<Vec<Report>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Remembers `reports` of an unpacking for the read that follows at once.
+pub fn note_unpacked(reports: Vec<Report>) {
+    NOTED.with(|n| n.borrow_mut().extend(reports));
+}
+
+/// What [`note_unpacked`] kept, given back (and forgotten).
+pub fn take_noted() -> Vec<Report> {
+    NOTED.with(|n| std::mem::take(&mut *n.borrow_mut()))
+}
+
 /// What opening a set of paths gives: the local files to open and their names.
 #[derive(Clone, Debug, Default)]
 pub struct Opened {

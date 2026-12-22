@@ -1,7 +1,7 @@
 //! R4: the one list of all features' commands. `Ws::new` hands it to the palette
 //! (`Palette::new`), which knows no feature; a new feature adds one line here.
 
-use crate::palette::Command;
+use crate::command::Command;
 
 /// Every Command, in the order the Command Palette lists them ("All commands" and the Keymap page keep it).
 pub fn all() -> Vec<Command> {
@@ -19,36 +19,42 @@ pub fn commands() -> Vec<Command> {
     out.extend(compare::cmds::commands());
     out.extend(shell::cmds::remove_space());
     out.extend(shell::cmds::docks());
-    out.extend(filter::cmds::scope());
+    out.extend(view::cmds::scope_commands());
     out.extend(shell::cmds::panels());
-    out.extend(search::cmds::agent_commands());
-    out.extend(filter::cmds::filter());
+    out.extend(view::cmds::search_commands());
+    out.extend(view::cmds::filter_commands());
     out.extend(view::cmds::columns());
     out.extend(view::cmds::navigate());
     out.extend(inspector::cmds::show_hide());
-    out.extend(marks::cmds::agent_commands());
-    out.extend(highlight::cmds::commands());
-    out.extend(focus::cmds::commands());
+    out.extend(view::cmds::bookmark_marker_commands());
+    out.extend(view::cmds::highlight_commands());
+    out.extend(view::cmds::focus_tab_commands());
     out.extend(palette::cmds::commands());
     out.extend(settings::cmds::appearance());
     // Log Space: rename, add and remove files, Log Format, read again (task 5.8).
-    out.extend(spaces::cmds::commands());
+    out.extend(live::space_group::commands());
     // Settings: a setting by key, a Shortcut (task 5.9).
     out.extend(settings::cmds::commands());
     out.extend(search::cmds::commands());
     out.extend(marks::cmds::commands());
     out.push(diagnostics::command());
-    out.extend(formats::cmds::commands());
+    out.extend(live::format_apply::commands());
     out.extend(inspector::cmds::commands());
     // Quick Connect and the Devices': add, edit, delete, import, connect, disconnect, Transfer.
-    out.extend(devices::cmds::commands());
-    out.extend(diagnostics::perf_monitor::commands());
+    let (between, after) = live::cmds::device_commands();
+    out.extend(devices::cmds::commands(between, after));
+    out.extend(settings::cmds::performance_monitor());
+    // MCP parity (ticket 01): what an agent needs of the Keymap's steps, Undo and the histories.
+    out.extend(search::cmds::step_commands());
+    out.extend(search::history::commands());
+    out.extend(view::cmds::more());
+    out.extend(shell::cmds::edit());
     out
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::palette::Here;
+    use crate::command::Here;
 
     /// The palette lists every feature's commands; a Device's Terminal tab loses only the palette's own toggle.
     #[test]

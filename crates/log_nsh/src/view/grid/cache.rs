@@ -1,10 +1,7 @@
 //! The Main View's row cache: the parsed lines of one space last read, a block at a time.
 
+use crate::spaces::{Build, SharedSpace};
 use crate::files::reading::ParsedRow;
-use crate::kit::*;
-use crate::ws::*;
-use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 use std::sync::Mutex;
 
 /// The lines read together by their place in a list: a screen of rows is a
@@ -35,7 +32,7 @@ pub(crate) struct Cache {
     tick: u64,
 }
 
-struct Kept {
+pub(crate) struct Kept {
     pub(crate) line: usize,
     used: u64,
     pub(crate) row: ParsedRow,

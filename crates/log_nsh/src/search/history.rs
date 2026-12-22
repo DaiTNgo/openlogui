@@ -21,6 +21,8 @@ use log_core::files::config_file::{esc, unesc};
 use crate::kit::*;
 use crate::search::Compiled;
 use crate::ws::*;
+use crate::command::ctx::Ctx;
+use serde_json::{Value, json};
 use nsh_core::element::ElementRef;
 use nsh_core::keymap::When;
 use nsh_core::overlay::{Align, Placement};
@@ -203,17 +205,79 @@ pub fn install(w: Ws) {
         }
         log_core::files::config_file::write_to(&file(), &text);
     });
-    use crate::palette::Command;
+    use crate::command::Command;
     use log_core::keymap::Command as K;
     // A menu over the window's fields: only on the View shown.
     w.palette.add(Command { keymap: Some(K::ShowSearchHistory), log_only: true, ..Command::window("search.show_history", "Search", "Show History", |w| show(w, Which::Search)) });
     w.palette.add(Command { keymap: Some(K::ShowFindHistory), log_only: true, ..Command::window("focus_find.show_history", "Focus Find", "Show History", show_find) });
 }
 
+/// What Use and Remove take.
+const INDEX_ARGS: &[crate::command::args::Arg] = &[crate::command::args::Arg::required("index", crate::command::args::ArgKind::Int, "The entry, from 0 (the newest), as the history Command lists them.")];
+
+/// An agent's reach of both histories: list, use, remove one, clear (no key, no palette row).
+pub fn commands() -> Vec<crate::palette::Command> {
+    use crate::palette::Command;
+    let mut out = Vec::new();
+    for (which, ns, group) in [(Which::Search, "search", "Search"), (Which::Find, "focus_find", "Focus Find")] {
+        let id = |tail: &str| format!("{ns}.{tail}");
+        let mk = |tail: &str, title: &'static str, args: &'static [crate::command::args::Arg], run: fn(&Ctx, Which) -> Result<Value, String>| Command {
+            palette: false,
+            log_only: true,
+            args,
+            scope: crate::command::Scope::Window,
+            ..Command::view(id(tail), group, title, move |cx: &Ctx| run(cx, which))
+        };
+        out.push(mk("history", "History", &[], list_cmd));
+        out.push(mk("use_history", "Use History Entry", INDEX_ARGS, use_cmd));
+        out.push(mk("remove_history", "Remove History Entry", INDEX_ARGS, remove_cmd));
+        out.push(mk("clear_history", "Clear History", &[], clear_cmd));
+    }
+    out
+}
+
+/// The entries of `which`, newest first.
+fn entries(w: Ws, which: Which) -> Value {
+    w.hist.of(which).with_untracked(|h| Value::Array(h.items.iter().enumerate().map(|(i, e)| json!({ "index": i, "text": e.text, "regex": e.regex })).collect()))
+}
+
+fn index_of(cx: &Ctx, w: Ws, which: Which) -> Result<usize, String> {
+    let n = cx.arg("index").and_then(Value::as_i64).ok_or("missing `index`")?;
+    let len = w.hist.of(which).with_untracked(|h| h.items.len());
+    match usize::try_from(n) {
+        Ok(i) if i < len => Ok(i),
+        _ if len == 0 => Err("the history is empty".into()),
+        _ => Err(format!("no entry {n}: the history has entries 0 to {}", len - 1)),
+    }
+}
+
+fn list_cmd(cx: &Ctx, which: Which) -> Result<Value, String> {
+    Ok(json!({ "history": entries(cx.window()?, which) }))
+}
+
+fn use_cmd(cx: &Ctx, which: Which) -> Result<Value, String> {
+    let w = cx.window()?;
+    use_entry(w, which, index_of(cx, w, which)?);
+    Ok(json!({ "used": w.hist.of(which).with_untracked(|h| h.items.first().map(|e| json!({ "text": e.text, "regex": e.regex }))), "history": entries(w, which) }))
+}
+
+fn remove_cmd(cx: &Ctx, which: Which) -> Result<Value, String> {
+    let w = cx.window()?;
+    let i = index_of(cx, w, which)?;
+    w.hist.of(which).update(|h| h.remove(i));
+    Ok(json!({ "history": entries(w, which) }))
+}
+
+fn clear_cmd(cx: &Ctx, which: Which) -> Result<Value, String> {
+    let w = cx.window()?;
+    w.hist.of(which).update(|h| h.clear());
+    Ok(json!({ "history": [] }))
+}
+
 /// "Focus Find: Show History": the Bottom View shows the Focus Tab first.
 fn show_find(w: Ws) {
-    if !crate::bottom::in_sight(w, crate::marks::FpTab::Focus) {
-        crate::bottom::open_on(w, crate::marks::FpTab::Focus);
+    if !crate::bottom::in_sight(w, crate::bottom::FpTab::Focus) {
+        crate::bottom::open_on(w, crate::bottom::FpTab::Focus);
         set_timeout(std::time::Duration::from_millis(50), move || show(w, Which::Find));
     } else {
         show(w, Which::Find);
@@ -223,8 +287,8 @@ fn show_find(w: Ws) {
 /// The field's text and Regex now.
 fn field_now(w: Ws, which: Which) -> (String, bool) {
     match which {
-        Which::Search => (w.query.get_untracked(), w.regex.get_untracked()),
-        Which::Find => (w.fp.find.get_untracked(), w.fp.find_regex.get_untracked()),
+        Which::Search => (w.search.query().get_untracked(), w.search.regex().get_untracked()),
+        Which::Find => (w.fp.find().get_untracked(), w.fp.find_regex().get_untracked()),
     }
 }
 
@@ -286,13 +350,10 @@ pub fn use_entry(w: Ws, which: Which, i: usize) {
     let Some(e) = h.with_untracked(|h| h.items.get(i).cloned()) else { return };
     match which {
         Which::Search => {
-            w.regex.set(e.regex);
-            w.query.set(e.text.clone());
+            w.search.set_text(e.text.clone(), e.regex);
         }
         Which::Find => {
-            w.fp.find_regex.set(e.regex);
-            w.fp.find.set(e.text.clone());
-            w.fp.find_at.set(None);
+            w.fp.recall_find(e.text.clone(), e.regex);
         }
     }
     h.update(|h| {
@@ -300,8 +361,8 @@ pub fn use_entry(w: Ws, which: Which, i: usize) {
     });
     close(w);
     let f = match which {
-        Which::Search => w.search.field,
-        Which::Find => w.fp.find_field,
+        Which::Search => w.search.field(),
+        Which::Find => w.fp.find_field(),
     };
     f.focus();
 }

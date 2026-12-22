@@ -1,6 +1,20 @@
 //! Device Files: the Logcat row and its menu.
 
-use super::*;
+use crate::devices::files::CURSOR_EDGE;
+use crate::devices::files::ctx_menu;
+use crate::devices::files::follow_rows;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use crate::kit::overlay::menu_list;
+use crate::kit::overlay::menu_row;
+use log_core::device::Kind;
+use nsh_base::theme;
+use super::NAME_INSET;
+use super::ROW_MENU_W;
+use super::super::Rt;
+use super::super::adb_app;
 
 /// The Logcat, the first row of every folder of an ADB Device's Files: `logcat`,
 /// what it reads (the Device's buffers), its ⋯ menu, and under it the App

@@ -469,6 +469,7 @@ const OTHER_ZED: [&str; 2] = [include_str!("../assets/themes/ayu.json"), include
 const BUNDLED_LICENSES: &str = include_str!("../assets/themes/LICENSES");
 
 fn bundled_zed() -> Vec<ZedTheme> {
+    #[cfg_attr(not(any(test, feature = "bundled-zed")), allow(unused_mut))]
     let mut v = parse_file(ONE_ZED).expect("bundled theme parses");
     #[cfg(any(test, feature = "bundled-zed"))]
     v.extend(OTHER_ZED.iter().flat_map(|json| parse_file(json).expect("bundled theme parses")));

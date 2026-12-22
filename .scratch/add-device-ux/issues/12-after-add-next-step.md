@@ -1,6 +1,6 @@
 # 12: After Add nothing offers the next step
 
-**Status:** ready-for-agent
+**Status:** reversed 2026-12-21 by `.scratch/ssh-add-ux-review/issues/08`: Add and Connect is removed; Add opens the Name dialog. It was built (commit 180392ce): ticket 08 removes it.
 
 ## What happens
 
@@ -17,3 +17,5 @@ Recommended: A: it keeps "Add opens nothing" and costs one click for the common 
 ## Comments
 
 2026-12-18, decided by the user: option B. The dialog's foot has Cancel, "Add and Connect" (secondary) and Add (primary, unchanged: no tab, no connect). "Add and Connect" saves exactly as Add (same checks, same error line, same dock accent and filter clearing), then connects as a double-click on the row does: opens the Device's tab and connects (SSH: Shell; ADB: Logcat; Browser: its tabs). Key: ⌘/Ctrl+Shift+Enter. A save that fails keeps the dialog open and connects nothing; a connect that fails after a good save leaves the Device saved and shows the failure in its tab, as a double-click would. This changes the spec scenario "Add thành công" only for the new button: plain Add still opens no tab.
+
+2026-12-21, decided by the user: Add and Connect is removed from the foot; the dialog's foot is Test, Cancel, Add. To connect, double-click the new row.

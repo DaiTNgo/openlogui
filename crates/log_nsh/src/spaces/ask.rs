@@ -8,7 +8,7 @@
 
 use nsh_base::theme;
 use crate::spaces::actions::Target;
-use crate::palette::ctx::Ctx;
+use crate::command::ctx::Ctx;
 use crate::kit::*;
 use crate::ws::*;
 use log_core::log_format::FormatChoice;
@@ -102,15 +102,15 @@ fn cancel(w: Ws) {
 }
 
 /// "Use ‹format› for every file": the only way an EveryFile card writes anything.
-fn use_every(w: Ws) {
+fn use_every(w: Ws, runs: Runs) {
     let Some(Ask::EveryFile { id, choice, .. }) = w.ask.ask.get_untracked() else { return };
     w.ask.ask.set(None);
-    crate::formats::editor::apply_every(w, id, choice);
+    (runs.every)(w, id, choice);
 }
 
 /// Does what is asked. (An EveryFile card has nothing to confirm: Enter keeps
 /// the files' formats, like Esc.)
-fn confirm(w: Ws) {
+fn confirm(w: Ws, runs: Runs) {
     let Some(a) = w.ask.ask.get_untracked() else { return };
     w.ask.ask.set(None);
     match a {
@@ -125,12 +125,20 @@ fn confirm(w: Ws) {
                 Target::Space(id) => (id, None),
                 Target::File(id, i) => (id, Some(i)),
             };
-            let _ = crate::spaces::cmds::rename(&Ctx::shown(w).with_args(json!({ "space": space, "file": file, "name": new })));
+            let _ = (runs.rename)(&Ctx::shown(w).with_args(json!({ "space": space, "file": file, "name": new })));
         }
     }
 }
 
-pub fn overlay(w: Ws) -> impl IntoElement {
+/// What the cards run that a Live Log Space also takes part in, passed in by the
+/// window (`live` is above this folder): the Rename… Command, and "Use ‹format› for every file".
+#[derive(Clone, Copy)]
+pub struct Runs {
+    pub rename: fn(&Ctx) -> Result<serde_json::Value, String>,
+    pub every: fn(Ws, u64, FormatChoice),
+}
+
+pub fn overlay(w: Ws, runs: Runs) -> impl IntoElement {
     let a = w.ask;
     when(move || a.ask.with(|x| x.is_some()), move || {
         let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
@@ -165,7 +173,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                     .auto_focus(true)
                     .value(a.text)
                     .on_change(move |s: &str| a.text.set(s.to_string()))
-                    .on_submit(move |_: &str| confirm(w))
+                    .on_submit(move |_: &str| confirm(w, runs))
                     .element_ref(&a.field)
                     .test_id("space-ask-input"),
             );
@@ -189,7 +197,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                     .gap_2()
                     .pt_1()
                     .child(crate::devices::tab::button("Keep their formats", "space-ask-keep", true, move || cancel(w)))
-                    .child(crate::devices::tab::button(format!("Use {} for every file", choice_name(choice)), "space-ask-every", false, move || use_every(w))),
+                    .child(crate::devices::tab::button(format!("Use {} for every file", choice_name(choice)), "space-ask-every", false, move || use_every(w, runs))),
             );
             return dialog(BACKDROP_TOP, Scrim::new().backdrop_id("space-ask-backdrop"), move || cancel(w), card);
         }
@@ -202,7 +210,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             .bg(if danger { theme().destructive } else { theme().primary })
             .cursor_pointer()
             .test_id("space-ask-go")
-            .on_press(move || confirm(w))
+            .on_press(move || confirm(w, runs))
             .child(ui(go).text_color(theme().background).font_weight(FontWeight::MEDIUM));
         card = card.child(
             view()
@@ -214,7 +222,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                 .child(go_btn),
         );
         if !renaming {
-            on_key_with("enter", always, move |_| confirm(w));
+            on_key_with("enter", always, move |_| confirm(w, runs));
         }
         dialog(BACKDROP_TOP, Scrim::new().backdrop_id("space-ask-backdrop"), move || cancel(w), card)
     })

@@ -12,8 +12,8 @@
 
 use nsh_base::theme;
 use crate::kit::*;
-use crate::palette::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP};
-use crate::settings::prefs::DATA_FONT;
+use crate::kit::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP};
+use log_core::prefs::DATA_FONT;
 use crate::ws::*;
 use nsh_core::element::ElementRef;
 use nsh_core::element::input;
@@ -59,7 +59,7 @@ impl FontState {
 
 /// Reads the families of the system's font folders (slow: a blocking call), by name without a
 /// leading dot (the system's own hidden faces), each once, in alphabetical order.
-fn read_system() -> Vec<Family> {
+pub(crate) fn read_system() -> Vec<Family> {
     let mut db = fontdb::Database::new();
     db.load_system_fonts();
     let mut by: std::collections::BTreeMap<String, Family> = std::collections::BTreeMap::new();
@@ -138,7 +138,7 @@ pub fn open(w: Ws) {
                 let found = blocking(read_system).await.unwrap_or_default();
                 f.list.set(Some(Arc::new(found)));
                 // The font in use, found once the list is whole.
-                let now = w.set.prefs.with_untracked(|p| p.choice(DATA_FONT));
+                let now = w.set.prefs().with_untracked(|p| p.choice(DATA_FONT));
                 if f.q.get_untracked().is_empty() {
                     if let Some(i) = rows_now(w).iter().position(|r| r.name.eq_ignore_ascii_case(&now)) {
                         move_to(f, w, i);
@@ -147,7 +147,7 @@ pub fn open(w: Ws) {
             })
         });
     } else {
-        let now = w.set.prefs.with_untracked(|p| p.choice(DATA_FONT));
+        let now = w.set.prefs().with_untracked(|p| p.choice(DATA_FONT));
         if let Some(i) = rows_now(w).iter().position(|r| r.name.eq_ignore_ascii_case(&now)) {
             f.sel.set(i);
         }

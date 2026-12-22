@@ -1,5 +1,5 @@
 //! Settings — the Settings tab and its preferences.
-//! Belongs here: the Settings page, Prefs, the appearance (Theme list) and font pickers, Settings commands.
+//! Belongs here: the Settings page, setting a preference and applying it (`set_value`; the `Prefs` store and keys are `log_core::prefs`), the appearance (Theme list) and font pickers, Settings commands.
 //! Not here: the Theme catalog and Tokens → `kit/`; Device settings → `devices/`.
 //!
 //! The Settings tab: a left list of pages with "Search settings" on top, and
@@ -11,9 +11,9 @@
 //! (`log_core::keymap`); Log Formats lists the library with Edit…; Plugins
 //! lists the Reader Plugins (`plugins_ui`).
 
-pub mod prefs;
 pub(crate) mod appearance;
-mod font_picker;
+mod copy;
+pub(crate) mod font_picker;
 pub(crate) use font_picker::font_overlay;
 pub(crate) mod cmds;
 
@@ -26,10 +26,12 @@ mod row;
 mod search_links;
 mod state;
 
-pub use actions::*;
-pub use formats_page::*;
-pub(crate) use inline::*;
-pub use keymap_page::*;
-pub use page::*;
-pub use row::*;
-pub use state::*;
+pub(crate) use actions::{apply_at_start, commit_number, keymap_file, record, reset, set_shortcut, set_value, show_page_on};
+#[cfg(test)]
+pub(crate) use actions::set_pref;
+pub(crate) use formats_page::formats_page;
+pub(crate) use inline::{flip, is_on, setting_control};
+pub(crate) use keymap_page::{glyphs, keymap_page};
+pub(crate) use page::{CHANGED_DOT, CTRL_H, DOT_GAP, KEYS_W, NUMBER_W, ROW_PY, SOURCE_W, SWITCH_H, SWITCH_W, UNDER_NAME, UNIT_W, WHEEL_STEP, settings_page};
+pub(crate) use row::row;
+pub(crate) use state::SettingsState;

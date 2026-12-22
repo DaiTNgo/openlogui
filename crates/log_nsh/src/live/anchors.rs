@@ -1,6 +1,7 @@
 //! Bookmarks anchored to rows across a build.
 
-use super::*;
+use super::held::LiveSpace;
+use crate::ws::*;
 
 /// A Bookmark of a Live Log Space taken out of the rows of a build: its
 /// File View (by the file's place now; None for the Log Space), each line
@@ -11,13 +12,13 @@ pub(super) struct Anchored {
     pub(super) id: u64,
     pub(super) part: Result<Option<usize>, ()>,
     pub(super) lines: Vec<(usize, i64, usize)>,
-    pub(super) gone: Vec<crate::marks::Gone>,
+    pub(super) gone: Vec<log_core::bookmarks::Gone>,
 }
 
 /// Before a build: the lines of the Bookmarks of Live Log Space `id`, by
 /// what stays the same while rows move (the last build's rows are theirs).
 pub(super) fn anchor_bookmarks(w: Ws, id: u64, ls: &LiveSpace) -> Vec<Anchored> {
-    w.marks.kept.with_untracked(|k| {
+    w.marks.kept().with_untracked(|k| {
         k.bookmarks
             .iter()
             .filter(|b| b.space >> 16 == id)
@@ -31,7 +32,7 @@ pub(super) fn anchor_bookmarks(w: Ws, id: u64, ls: &LiveSpace) -> Vec<Anchored> 
                     p => Some(p as usize - 1),
                 };
                 let lines = b.rows.iter().filter_map(|&r| ls.line_at(r, old)).collect();
-                let gone = b.gone.iter().filter_map(|g| Some(crate::marks::Gone { file: ls.same_file(g.file)?, ..g.clone() })).collect();
+                let gone = b.gone.iter().filter_map(|g| Some(log_core::bookmarks::Gone { file: ls.same_file(g.file)?, ..g.clone() })).collect();
                 Anchored { id: b.id, part, lines, gone }
             })
             .collect()
@@ -42,11 +43,11 @@ pub(super) fn anchor_bookmarks(w: Ws, id: u64, ls: &LiveSpace) -> Vec<Anchored> 
 /// that left the Live Window stays as no longer held; one of a removed file
 /// leaves it, and a Bookmark left with no line at all goes. Returns what
 /// Undo keeps, when that changed.
-pub(super) fn follow_bookmarks(w: Ws, id: u64, ls: &LiveSpace, anchored: Vec<Anchored>, held: bool) -> Option<crate::marks::Kept> {
+pub(super) fn follow_bookmarks(w: Ws, id: u64, ls: &LiveSpace, anchored: Vec<Anchored>, held: bool) -> Option<log_core::bookmarks::Kept> {
     if anchored.is_empty() {
         return None;
     }
-    let mut kept = w.marks.kept.get_untracked();
+    let mut kept = w.marks.kept().get_untracked();
     let before = kept.clone();
     for a in anchored {
         let Some(at) = kept.bookmarks.iter().position(|b| b.id == a.id) else { continue };
@@ -60,7 +61,7 @@ pub(super) fn follow_bookmarks(w: Ws, id: u64, ls: &LiveSpace, anchored: Vec<Anc
         for (i, seq, line) in a.lines {
             match ls.row_held(i, seq, part).filter(|_| held) {
                 Some(r) => rows.push(r),
-                None => gone.push(crate::marks::Gone { file: i, seq, line, name: name(i) }),
+                None => gone.push(log_core::bookmarks::Gone { file: i, seq, line, name: name(i) }),
             }
         }
         // A line no longer held stays so (a line read back by Load more, or

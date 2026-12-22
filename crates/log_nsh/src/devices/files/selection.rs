@@ -1,6 +1,23 @@
 //! Device Files: the selection bar (Open a copy, Follow).
 
-use super::*;
+use crate::devices::files::short;
+use crate::devices::files::ROW_MENU_W;
+use crate::devices::files::follow_rows;
+use crate::kit::overlay::menu_list;
+use crate::kit::overlay::menu_popup_style;
+use nsh_base::MenuEvent;
+use nsh_base::menu;
+use nsh_core::overlay::Align;
+use nsh_core::overlay::Placement;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use log_core::device;
+use nsh_base::theme;
+use super::super::Conn;
+use super::super::Rt;
+use super::super::picked;
 
 /// What will be read, Open a copy, Follow. Always there, so a row ticked
 /// near the foot does not go under it (ticket 23, row 6): with nothing

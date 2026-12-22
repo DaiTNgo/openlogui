@@ -7,7 +7,12 @@ use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use nsh_icon::Icon;
 use std::rc::Rc;
-use super::*;
+use crate::kit::alpha;
+use crate::kit::colors;
+use crate::kit::icon;
+use crate::kit::soft_ground;
+use crate::kit::ui;
+use crate::size;
 
 /// The design's 24×24 icon button (`.ib`): pressed paints it accent on soft accent ground.
 pub(crate) fn icon_btn(path: Icon, label: &'static str, id: &'static str, on: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
@@ -16,6 +21,7 @@ pub(crate) fn icon_btn(path: Icon, label: &'static str, id: &'static str, on: im
 
 /// [`icon_btn`] of a button that opens a popup (a menu, a popover the app shows): screen readers hear
 /// "has popup" and, by `open`, expanded or collapsed.
+#[allow(dead_code)] // kit API
 pub(crate) fn icon_btn_popup(path: Icon, label: &'static str, id: &'static str, on: impl Fn() -> bool + 'static, open: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
     icon_btn_with(path, label, id, on, Some(Rc::new(open)), press)
 }
@@ -57,6 +63,7 @@ pub(crate) fn bar_btn(path: Icon, label: impl IntoReactive<SharedString>, id: &'
 }
 
 /// [`bar_btn`] of a button that opens a popup: see [`icon_btn_popup`].
+#[allow(dead_code)] // kit API
 pub(crate) fn bar_btn_popup(path: Icon, label: impl IntoReactive<SharedString>, id: &'static str, on: impl Fn() -> bool + 'static, open: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
     bar_btn_with(path, label, id, on, Some(Rc::new(open)), press)
 }
@@ -181,6 +188,7 @@ pub(crate) fn text_btn(label: impl IntoReactive<SharedString>, id: impl AsRef<st
 }
 
 /// [`text_btn`] of a button that opens a popup: see [`icon_btn_popup`].
+#[allow(dead_code)] // kit API
 pub(crate) fn text_btn_popup(label: impl IntoReactive<SharedString>, id: impl AsRef<str>, open: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
     text_btn_with(label, id, Some(Rc::new(open)), press)
 }
@@ -337,4 +345,16 @@ pub(crate) fn text_btn_in(label: &'static str, id: impl AsRef<str>, color: impl 
             .on_press(press)
             .child(ui(label).text_xs().text_color(color.into())),
     )
+}
+
+/// A small text button in the accent color.
+pub(crate) fn accent_link(label: impl IntoReactive<SharedString>, id: String, press: impl Fn() + 'static) -> View {
+    row_btn()
+        .h(px(size::BTN_SM))
+        .gap_1()
+        .px_1p5()
+        .rounded_md()
+        .test_id(&id)
+        .on_press(press)
+        .child(ui(label).text_xs().text_color(theme().primary))
 }

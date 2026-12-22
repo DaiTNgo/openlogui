@@ -1,6 +1,13 @@
 //! Device Files: the quick Filter field.
 
-use super::*;
+use crate::devices::files::FILTER_W;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use nsh_base::theme;
+use nsh_core::element::input;
+use nsh_icon_lucide::Lucide;
 
 /// The quick Filter, open in the path row where its button was: narrows
 /// the list to names holding what is typed; × or Esc closes it.

@@ -56,7 +56,7 @@ fn agent_tab(w: Ws, view: ViewId) -> Option<crate::spaces::entry::TabRef> {
 /// Dormant Tab (or one not read since the app started). Read again, it is
 /// read from its files (a Static one) or followed again (a Live one).
 pub fn is_dormant(w: Ws, id: u64) -> bool {
-    w.loaded_space_untracked(id).is_none() && !untracked(|| super::is_live(w, id))
+    crate::spaces::show::loaded_space_untracked(w, id).is_none() && !untracked(|| super::is_live(w, id))
 }
 
 /// An MCP call runs on Agent Tab `view` from now on: its Log Space reads
@@ -80,7 +80,7 @@ pub fn end(w: Ws, view: ViewId) {
     w.groups.call_ended(i);
     settle_reads(w);
     // A Static one, or a Live one Paused already: it counts in the budget now.
-    crate::spaces::warm::check_soon(w);
+    crate::live::warm::check_soon(w);
 }
 
 /// Whether Agent Tab `view`, called since `since` ([`begin`]), caught up:
@@ -90,10 +90,10 @@ pub fn end(w: Ws, view: ViewId) {
 /// meanwhile waits for nothing.
 pub fn caught_up(w: Ws, view: ViewId, since: Instant) -> bool {
     let Some(t) = agent_tab(w, view) else { return true };
-    let Some(v) = w.view(view) else { return true };
+    let Some(v) = w.views.with_untracked(|v| v.iter().find(|v| v.id == view).copied()) else { return true };
     let Some(file) = v.file.get_untracked() else { return false };
     // The merged Log Space: the build its Log Space holds now.
-    if file.part.is_none() && w.loaded_space_untracked(t.space).is_some_and(|now| !Arc::ptr_eq(&now.space, &file.space)) {
+    if file.part.is_none() && crate::spaces::show::loaded_space_untracked(w, t.space).is_some_and(|now| !Arc::ptr_eq(&now.space, &file.space)) {
         return false;
     }
     // Its Filter worked out by its latest run (one per build taken in).

@@ -1,6 +1,29 @@
 //! The ⌘K card: the field, the list of rows (commands and settings), the foot.
 
-use super::*;
+use crate::kit::DIALOG_MAX_H;
+use crate::kit::FIELD_BAR_H;
+use crate::kit::LIST_H;
+use crate::kit::OVERLAY_TOP;
+use crate::ws::SettingsJump;
+use crate::kit::tokens::AppTheme;
+use crate::command::Command;
+use crate::command::Here;
+use crate::kit::key_label;
+use nsh_base::theme;
+use nsh_core::element::input;
+use nsh_core::keymap::When;
+use nsh_icon_lucide::Lucide;
+use super::actions::close;
+use super::actions::run;
+use super::actions::run_selected;
+use super::actions::to_settings;
+use super::rank::hits;
+use super::rank::words_of;
+use super::state::SETTINGS;
+use super::state::Setting;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 /// A row of the list: a heading, a command, or a setting.
 #[derive(Clone)]
@@ -13,7 +36,7 @@ pub(super) enum Row {
 
 /// What the list shows for what is typed, in the tab shown; and how many commands.
 pub(super) fn rows(w: Ws) -> (Vec<Row>, usize, usize) {
-    rows_in(w, Here::of(w, w.shown.get()))
+    rows_in(w, super::here::here(w, w.shown.get()))
 }
 
 /// [`rows`] for the tab `here` says. The list and the count read `here` from
@@ -57,16 +80,6 @@ pub(super) fn pickable(rows: &[Row]) -> Vec<Row> {
 }
 
 
-// ----- the overlays' own lengths ------------------------------------------------
-// Shared by the Command Palette and the theme list (`theme_ui`), which look alike.
-
-/// From the window's top to the dialog.
-pub(crate) const OVERLAY_TOP: f32 = 64.0; // token-ok: the palette's place in the window
-/// The tallest the dialog gets, and its list.
-pub(crate) const DIALOG_MAX_H: f32 = 560.0; // token-ok: the palette's tallest
-pub(crate) const LIST_H: f32 = 470.0; // token-ok: the palette's list, under its tallest
-/// The field bar: a 14 pt field with room above and below.
-pub(crate) const FIELD_BAR_H: f32 = 42.0; // token-ok: the palette's field bar
 /// The Command Palette's width.
 const PALETTE_W: f32 = 600.0; // token-ok: the palette's own width
 
@@ -133,7 +146,7 @@ fn field_bar(w: Ws) -> View {
     let scope = move || {
         SharedString::from(match w.page.get() {
             Some(pg) => format!("in {}", pg.label()),
-            None => format!("in {}", w.space_name()),
+            None => format!("in {}", crate::spaces::show::space_name(w)),
         })
     };
     view()
@@ -169,7 +182,7 @@ fn field_bar(w: Ws) -> View {
 
 /// The keys to use, and how many commands and settings are listed.
 fn foot(w: Ws) -> View {
-    let here = computed(move || Here::of(w, w.shown.get()));
+    let here = computed(move || super::here::here(w, w.shown.get()));
     let count = move || {
         let (_, nc, ns) = rows_in(w, here.get());
         let mut t = format!("{}", plural(nc, "command"));
@@ -201,7 +214,7 @@ fn foot(w: Ws) -> View {
 /// The list: headings, commands and settings for what is typed.
 fn list(w: Ws) -> impl IntoElement {
     let p = w.palette;
-    let here = computed(move || Here::of(w, w.shown.get()));
+    let here = computed(move || super::here::here(w, w.shown.get()));
     dynamic(move || {
         let (rows, nc, _) = rows_in(w, here.get());
         let sel = p.sel.get();

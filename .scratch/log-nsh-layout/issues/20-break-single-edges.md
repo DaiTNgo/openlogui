@@ -77,8 +77,47 @@ One commit per bullet; each bullet leaves the build green. Order: pure moves fir
 
 ## Acceptance
 
-- [ ] None of these pairs imports against the order in `commands/`, `devices/`, `files/`, `marks/`, `search/`, `diagnostics/`, `highlight/`, `filter/`, `focus/`, `formats/`, `otel/`, `terminal/` (`python3 scripts/feature_graph.py` lists no such edge)
-- [ ] The `cycle:` line in `scripts/layout_allowlist.txt` loses these members or is deleted when the last sub-ticket lands
-- [ ] Tests of the touched features pass (related tests only)
+- [x] `python3 .scratch/log-nsh-layout/back_edges.py terminal formats diagnostics bottom otel live` prints 0, and so does the whole script (`back edges: 0`)
+- [x] The `cycle:` line is gone from `scripts/layout_allowlist.txt` (`feature_graph.py` finds no cycle without it)
+- [x] Tests of the touched features pass (related tests only; the known failures are listed in ticket 22's last comment)
 
 ## Comments
+
+### 2026-12-21 (branch `layout-c20`, code only, not compiled)
+
+Moved, each with a `// layout shim: ticket 20` at the old path:
+- `marks` data (`Bookmark`, `Gone`, `Kept`, `RowMarks`, `Shared`, `runs`) to `log_core::bookmarks`; `write_off_ui` to `ws/disk.rs`: removes `diagnostics`, `live`, `terminal` -> `marks`.
+- `filter::scope::starting` to `log_core::scope`: removes `highlight` -> `filter`.
+- `focus::tabs::{note, note_for}` to `ws/tab_note.rs`: removes `marks` -> `focus`.
+- `Compiled`/`Bad` to `log_core::search`; `Scanner`, `ScanStep`, `next_scan_step`, `wrap_step`, `SEARCHING`, `position_text` to `ws/scanner.rs`: `focus` no longer imports the matcher.
+- `activity` to `ws/breadcrumbs.rs`: removes `formats` -> `diagnostics`.
+- `mark_fresh` to `ws/fresh.rs`: removes `formats` -> `highlight`.
+- `COPIES_FOLDER`, `copies_root` to `files/paths.rs`; reader plugin registry `formats/plugins.rs` to `ws/plugin_registry.rs` (`otel/reader.rs` uses it).
+
+Left:
+- `focus` -> `search::history`: the history field and list are UI that belongs to the Search field; needs the Focus Find to move or a callback on `Ws` (touches `ws/state.rs`, shared with the other tickets).
+- `commands` -> `terminal` (`Kind`, `shell::run`, `ansi_text`, `project_name`) and `devices` -> `commands` (`holds` needs the Commands drafts, `device_saved` the Android commands file): both need the `Ws` callbacks, not a plain move.
+- `files::picker::quick` -> `devices::quick_save`: needs a slot the picker fills.
+- `otel/traces` -> `formats::plugins_page` (`note_read`, `file_plugin`, `plugin_label`, `is_installed`, `open`, `edit_reader`): the page's state and Settings link wait for ticket 14 (`ws::open_page`).
+
+### 2026-12-21 re-scope
+
+The "intended direction" and "Fix" above are replaced by `../order.md` (fixed order, allowed and forbidden moves, scope by source folder). No new code in `ws/`, no hooks.
+
+### 2026-12-21 (branch `layout-d20`, code only, not compiled; scope: sources `terminal formats diagnostics bottom otel live commands`)
+
+`back_edges.py` for these folders: 20 files in 13 pairs before, 2 files in 2 pairs after. Moves (order.md numbering):
+- diagnostics: `files::paths::{now_ms, config_dir}` read `log_core::files::picker` directly (1); `SpaceKind::is_live()` added in `spaces/entry.rs` (3); the Palette's Toggle Performance Monitor moved to `settings/cmds.rs` (it writes a setting, 2), still last in `registry.rs`.
+- live -> mcp: the Device gate for `live.follow_other` is now made by the MCP layer before the call (`mcp/cmds.rs::follow_other_device`), same refusals (4 in effect: the caller owns the policy).
+- otel -> bottom: `traces::body(w, in_sight)` takes the Bottom View's `in_sight` as a fn parameter (4).
+- formats -> otel: `otel::plugins_changed(tick)` lets the models go when Settings > Plugins moves its tick (the Traces tab calls it); `formats` no longer calls `otel::forget` (2). Models of unaffected Log Spaces are made again too: only at a plugin install, reload or remove.
+- formats -> spaces (`plugins_page`): `file_plugin` and `note_read` moved to `otel/reader.rs` (otel already had its own `file_format`); the page keeps `note_last`, and `read_again` counts without naming `Space` (2).
+- bottom -> marks: `keep_lists` and the `bottom_view.new_bookmarks` command are called from `lib.rs` as `marks::bookmarks::{keep_lists, add_command}` (2).
+- bottom -> focus, inspector, marks (`view.rs`): the tab rows and windows are window furniture holding the tabs of those features: `bottom/view.rs` moved to `shell/bottom_view.rs` (3). `bottom` keeps layout, state and drag-and-drop; the five signals that file read are behind accessors on `Bottom` (`rail_dx_of`, `group_ref`, `lifted`, `dragged`, `plan`), no field widened; a few fns went from `pub(super)` to `pub(crate)` (R3 untouched). The shell charter names it.
+- terminal -> commands, live (5 files): `commands::engine::{Sink, shell}` moved to `terminal/exec.rs` (a command runs on a Terminal); the loaded Commands (`all`, `project_name`, `reload`, `reload_now`, the file watcher, `Cmds::loaded`) moved to `commands/loaded.rs`; `ansi_text` to `terminal/ansi.rs`; the console (`actions`, `cmds`, `panel`, `Term`) to `live/console/` because it counts the lines a command caused in the Live Log Space and runs Commands on the Terminal, both below it (move 2: `live` orchestrates). `terminal/` keeps shell, exec, input, Kind and prompt words. The shortcuts are bound again by an effect on the commands' names and keys (`console::install`) instead of a call from `refresh`.
+
+Left (2 files, `formats -> spaces`, `formats -> live`, both `formats/editor/mod.rs`): the editor file holds the other half of "Log Format of a Log Space or file" (set/choose/apply, reading `SpaceEntry`, `schedule_save`, `live::set_format`, `source_formats`...), called by `spaces/` (actions, ask, cmds, show), `shell/status_bar`, `formats/undo.rs` (`Undo::Format`). That half is a Log Space's state (R12), but it also calls `live`, so moving it to `spaces/` adds back edges for ticket 13, and moving it to `live/` adds `spaces -> live` and `formats/undo -> live`. It needs ticket 13's decision on `spaces -> live` first; `formats/undo.rs` would go with it.
+
+### 2026-12-21 layout-w2c (wave 2C, nothing compiled)
+
+`formats -> spaces/live/shell` gone. The half of `formats/editor/mod.rs` that applies a Log Format to a Log Space or file (status bar button, the menus, `set_*_format`, `apply_every`, Undo, `open_file_in_new_space`, reading Log Spaces again) moved to `live/format_apply.rs`, with the "Log Format: Edit for This File..." Command and `Undo::Format` (now `live::Undo::Format`; `formats::Undo` keeps `Plugin`). `formats/editor` keeps the screen and reads `w.spaces` (users, preview files, counts, plugin reread) without naming `spaces`. What the screen asks of Log Spaces (choose a format, read a Log Space again after Save) is `formats::editor::Apply`, three fn pointers made by `live::format_apply::apply()` and passed by `shell/page.rs` to `format_page`. `formats/cmds.rs` deleted; `shell/registry.rs` takes the Command from `live`.

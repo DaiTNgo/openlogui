@@ -22,7 +22,8 @@
 use nsh_base::theme;
 use log_core::device::browser_launch;
 use log_core::device::{Device, Kind, Store};
-use crate::devices::browser::{FollowRequest, Note, PatternState, Pick, follow, pattern_state};
+use crate::devices::browser::{Note, PatternState, pattern_state};
+use super::browser::{FollowRequest, Pick, follow};
 use crate::kit::*;
 use crate::files::paths::Platform;
 use crate::spaces::entry::SourceSpec;
@@ -118,8 +119,8 @@ impl Default for Fb {
 /// it had picked (if it is a live one) is where the console goes.
 pub fn open_dialog(w: Ws) {
     let into = if w.pk.open().get_untracked() { w.pk.into().get_untracked().filter(|id| crate::live::spaces(w).iter().any(|(i, _)| i == id)) } else { None };
-    w.close_picker();
-    let f = w.dev.fb;
+    crate::files::picker::actions::close_picker(w);
+    let f = w.live.fb;
     f.url.set(String::new());
     f.pattern.set(String::new());
     f.edited.set(false);
@@ -130,12 +131,12 @@ pub fn open_dialog(w: Ws) {
 }
 
 fn close(w: Ws) {
-    w.dev.fb.open.set(false);
+    w.live.fb.open.set(false);
 }
 
 /// The Device Browser for this computer: the one found, else a new one saved.
-fn device_for(w: Ws) -> Result<Device, String> {
-    if let Some(d) = find_device(&w.dev.list.get_untracked()) {
+pub(crate) fn device_for(w: Ws) -> Result<Device, String> {
+    if let Some(d) = find_device(&w.dev.list().get_untracked()) {
         return Ok(d.clone());
     }
     let mut store = Store::load();
@@ -151,7 +152,7 @@ fn device_for(w: Ws) -> Result<Device, String> {
 /// Follow: the browser is made ready (off the UI thread), then the URL Pattern
 /// is followed. Says on the card what went wrong, and stays open.
 fn go(w: Ws) {
-    let f = w.dev.fb;
+    let f = w.live.fb;
     if f.busy.get_untracked() {
         return;
     }
@@ -159,45 +160,66 @@ fn go(w: Ws) {
     if typed.trim().is_empty() {
         return;
     }
-    let (matcher, pattern) = match pattern_state(&f.pattern.get_untracked()) {
-        PatternState::Valid(m, text) => (m, text),
+    // A pattern that is not good saves no Device.
+    match pattern_state(&f.pattern.get_untracked()) {
+        PatternState::Valid(..) => {}
         PatternState::Empty => return f.note.set(Note::Failed("Type a URL Pattern, such as localhost:3000/*".to_string())),
         PatternState::Invalid(why) => return f.note.set(Note::Failed(why)),
-    };
+    }
     let device = match device_for(w) {
         Ok(d) => d,
         Err(e) => return f.note.set(Note::Failed(e)),
     };
-    let url = full_url(&typed);
-    let into = f.into.get_untracked();
-    let label = host_port(&typed);
+    let (pattern, into) = (f.pattern.get_untracked(), f.into.get_untracked());
+    f.busy.set(true);
+    f.note.set(Note::Working(format!("Opening {} on 127.0.0.1:{}…", full_url(&typed), device.port)));
+    let started = start(w, device, &typed, &pattern, into, move |r| {
+        f.busy.set(false);
+        match r {
+            Ok(said) => {
+                close(w);
+                w.say(said);
+            }
+            Err(e) => f.note.set(Note::Failed(e)),
+        }
+    });
+    if let Err(e) = started {
+        f.busy.set(false);
+        f.note.set(Note::Failed(e));
+    }
+}
+
+/// The work of Follow, for the card and for an agent's `workspace.follow_browser`:
+/// the browser of `device` is made ready for `typed` (off the UI thread), then
+/// the URL Pattern `pattern` is followed in the Live Log Space `into` (None: a
+/// new one named after the address). `done` gets what the status bar says, or
+/// why not, on the UI thread. `Err`: nothing started (a pattern that is not good).
+pub(crate) fn start(w: Ws, device: Device, typed: &str, pattern: &str, into: Option<u64>, done: impl FnOnce(Result<String, String>) + 'static) -> Result<(), String> {
+    let (matcher, pattern) = match pattern_state(pattern) {
+        PatternState::Valid(m, text) => (m, text),
+        PatternState::Empty => return Err("Type a URL Pattern, such as localhost:3000/*".to_string()),
+        PatternState::Invalid(why) => return Err(why),
+    };
+    let url = full_url(typed);
+    let label = host_port(typed);
     let over = Some(device.browser_path.clone()).filter(|p| !p.trim().is_empty());
     let (name, port) = (device.name.clone(), device.port);
-    f.busy.set(true);
-    f.note.set(Note::Working(format!("Opening {url} on 127.0.0.1:{port}…")));
     w.root.run(|| {
         spawn(async move {
             let id = name.clone();
             let r = blocking(move || browser_launch::open_for_follow(over.as_deref(), port, &crate::files::paths::config_dir(), &id, &url, &|u| matcher.is_match(u), browser_launch::WAIT)).await.unwrap_or_else(|e| Err(e.to_string()));
-            f.busy.set(false);
-            let said = r.and_then(|_| {
+            done(r.and_then(|_| {
                 let pick = Pick { spec: SourceSpec::UrlPattern { device: name.clone(), pattern }, target_id: None };
                 follow(w, FollowRequest { device: name, picks: vec![pick], into, name: Some(label) })
-            });
-            match said {
-                Ok(said) => {
-                    close(w);
-                    w.say(said);
-                }
-                Err(e) => f.note.set(Note::Failed(e)),
-            }
+            }));
         })
     });
+    Ok(())
 }
 
 /// The Live Log Spaces the console can go into: a new one, then each live one.
 fn destinations(w: Ws, label: &str) -> View {
-    let f = w.dev.fb;
+    let f = w.live.fb;
     let choice = move |text: String, id: String, to: Option<u64>| {
         let on = f.into.get() == to;
         view()
@@ -222,7 +244,7 @@ fn destinations(w: Ws, label: &str) -> View {
 }
 
 pub fn overlay(w: Ws) -> impl IntoElement {
-    let f = w.dev.fb;
+    let f = w.live.fb;
     when(move || f.open.get(), move || {
         let label = |t: &'static str| ui(t).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().muted_foreground);
         let field = |name: &'static str, id: &'static str, placeholder: &'static str, value: Signal<String>, change: Box<dyn Fn(&str)>, auto: bool| {

@@ -17,8 +17,8 @@
 //! window's content again (`tokens::apply` sets the nsh Tokens, the window root reads them); this list and the
 //! Command Palette stay out of that, so the field keeps the keys.
 
-use crate::palette::args::{Arg, ArgKind};
-use crate::palette::ctx::Ctx;
+use crate::command::args::{Arg, ArgKind};
+use crate::command::ctx::Ctx;
 use crate::kit::*;
 use nsh_base::theme;
 use crate::ws::*;
@@ -33,7 +33,7 @@ use crate::kit::tokens::AppTheme;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::palette::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP};
+use crate::kit::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP};
 
 /// The theme list's width.
 const THEME_W: f32 = 480.0; // token-ok: the theme list's own width
@@ -50,7 +50,7 @@ pub struct ThemeState {
     /// A font is not a color, so it is not a token (ticket 17).
     pub(in crate::settings) font_generation: Signal<u64>,
     /// Every theme on offer, as last read.
-    pub(in crate::settings) catalog: Signal<Arc<Catalog>>,
+    pub(crate) catalog: Signal<Arc<Catalog>>,
     /// The name of the theme shown now (a preview, or the chosen one).
     pub(in crate::settings) shown: Signal<String>,
     pub(in crate::settings) open: Signal<bool>,
@@ -96,7 +96,7 @@ fn reload(w: Ws) -> Arc<Catalog> {
 
 /// The theme the `theme` setting names.
 pub fn chosen(w: Ws) -> String {
-    w.set.prefs.with_untracked(|p| p.choice("theme"))
+    w.set.prefs().with_untracked(|p| p.choice("theme"))
 }
 
 /// What a theme name shows: the family and the light and the dark variant.
@@ -186,7 +186,7 @@ pub fn set_appearance(id: &str) {
 
 /// Keeps Appearance `id` (the setting) and applies it.
 pub fn choose_appearance(w: Ws, id: &str) {
-    crate::settings::set_value(w, crate::settings::prefs::APPEARANCE, id.to_string());
+    crate::settings::set_value(w, log_core::prefs::APPEARANCE, id.to_string());
 }
 
 /// At start: the chosen theme, or "log_nsh Light" and a word when it is gone
@@ -196,7 +196,7 @@ pub fn apply_at_start(w: Ws) {
     let mut name = chosen(w);
     // An old single theme name ("One Dark") becomes its family ("One"): kept, Appearance stays System.
     if let Some(family) = canonical(&c, &name).filter(|n| *n != name && c.family(&name).is_none()) {
-        let mut p = w.set.prefs.get_untracked();
+        let mut p = w.set.prefs().get_untracked();
         p.set("theme", family.clone());
         p.save();
         w.set.prefs.set(p);

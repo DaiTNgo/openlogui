@@ -1,6 +1,30 @@
 //! Device Settings: ADB devices, Enter by hand, Wi-Fi switch.
 
-use super::*;
+use crate::devices::settings::SWITCH_ENCRYPTED;
+use crate::devices::settings::adb_fix_words;
+use crate::devices::settings::beside;
+use crate::devices::settings::devices_title;
+use crate::devices::settings::field;
+use crate::devices::settings::logcat_defaults;
+use crate::devices::settings::pair_section;
+use crate::devices::settings::section;
+use crate::devices::settings::section_help;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use log_core::device::Device;
+use log_core::device::Kind;
+use nsh_base::theme;
+use nsh_core::AccessibilityState;
+use nsh_icon_lucide::Lucide;
+use super::fields::segments;
+use super::form::draft;
+use super::form::edit;
+use super::form::form_shown;
+use super::form::port_of;
+use super::super::browser::Note;
+use super::test_row;
 
 // ----- ADB: the devices adb sees, Enter by hand, pairing, the Logcat's defaults ----------
 

@@ -5,13 +5,13 @@
 use crate::formats;
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
-use crate::settings::prefs::SetPage;
+use log_core::prefs::SetPage;
 use crate::ws::*;
 use log_core::hl_template::FormatKey;
 use log_core::keymap::Command;
 use nsh_base::theme;
 use nsh_core::prelude::*;
-use super::*;
+use crate::settings::CTRL_H;
 
 /// The link rows for `q`, each kind under its page's name; None when no name has it.
 pub(super) fn links(w: Ws, q: &str) -> Option<View> {
@@ -21,7 +21,7 @@ pub(super) fn links(w: Ws, q: &str) -> Option<View> {
     }
     // A save or an install while the results show reads the names again.
     w.fmt.lib().get();
-    w.set.plugins.tick.get();
+    w.plugins.tick.get();
     let has = |name: &str| name.to_lowercase().contains(&q);
 
     let commands: Vec<View> = Command::ALL
@@ -32,7 +32,7 @@ pub(super) fn links(w: Ws, q: &str) -> Option<View> {
                 // The Keymap page shows this command, whatever it showed last.
                 w.set.keys_q.set(c.name().to_string());
                 w.set.only_changed.set(false);
-                open(w, SetPage::Keymap);
+                w.open_settings(SetPage::Keymap);
             })
         })
         .collect();
@@ -43,8 +43,8 @@ pub(super) fn links(w: Ws, q: &str) -> Option<View> {
             let id = f.id.clone();
             link(f.name, format!("set-link-format-{}", f.id), move || {
                 // The page has no search: it shows this format first.
-                w.set.tpl.focus.set(Some(FormatKey::Format(id.clone())));
-                open(w, SetPage::Formats);
+                w.tpl.focus.set(Some(FormatKey::Format(id.clone())));
+                w.open_settings(SetPage::Formats);
             })
         })
         .collect();
@@ -52,7 +52,7 @@ pub(super) fn links(w: Ws, q: &str) -> Option<View> {
         .list()
         .into_iter()
         .filter(|p| has(&p.name))
-        .map(|p| link(p.name.clone(), format!("set-link-plugin-{}", p.name), move || open(w, SetPage::Plugins)))
+        .map(|p| link(p.name.clone(), format!("set-link-plugin-{}", p.name), move || w.open_settings(SetPage::Plugins)))
         .collect();
 
     let groups = [(SetPage::Keymap, commands), (SetPage::Formats, log_formats), (SetPage::Plugins, plugins)];

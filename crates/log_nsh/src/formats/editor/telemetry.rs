@@ -1,6 +1,23 @@
 //! The Telemetry section of the Log Format editor: what reads the format's lines as telemetry, and the Preview counts.
 
-use super::*;
+use crate::kit::tokens::AppTheme;
+use crate::formats::editor::BLOCK_GAP;
+use crate::formats::editor::draft;
+use crate::formats::editor::edit;
+use crate::formats;
+use log_core::prefs::SetPage;
+use log_core::telemetry::PluginRef;
+use log_core::telemetry::ReaderRef;
+use nsh_base::collapsible;
+use nsh_base::theme;
+use nsh_core::element::input;
+use nsh_icon_lucide::Lucide;
+use serde_json::Value;
+use serde_json::json;
+use super::form::Draft;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 // ----- Telemetry --------------------------------------------------------------
 
@@ -50,7 +67,7 @@ fn manifest_of(name: &str) -> Option<Manifest> {
 /// Opens Settings › Plugins (Log Formats while the app has no such page).
 fn open_plugins_page(w: Ws) {
     let page = SetPage::from_id("plugins").unwrap_or(SetPage::Formats);
-    crate::settings::open(w, page);
+    w.open_settings(page);
 }
 
 /// The heading of the Telemetry section: what reads the format's lines.
@@ -79,7 +96,7 @@ fn reader_label(r: Option<&ReaderRef>, version: Option<&str>) -> String {
 }
 
 /// Whether `v` is a value of a setting of kind `k`.
-fn of_kind(k: SettingKind, v: &Value) -> bool {
+pub(super) fn of_kind(k: SettingKind, v: &Value) -> bool {
     match k {
         SettingKind::Text => v.is_string(),
         SettingKind::Number => v.is_number(),

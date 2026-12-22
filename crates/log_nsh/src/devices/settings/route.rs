@@ -1,6 +1,27 @@
 //! Device Settings: Route (Jump Server, proxy, command).
 
-use super::*;
+use crate::devices::settings::field;
+use crate::devices::settings::field_hint;
+use crate::devices::settings::section;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use log_core::device::Device;
+use log_core::device::Kind;
+use log_core::device::RouteChoice;
+use log_core::remote::server::ProxyKind;
+use nsh_base::SelectEntry;
+use nsh_base::SelectEvent;
+use nsh_base::SelectItem;
+use nsh_base::SelectValue;
+use nsh_base::select;
+use nsh_base::theme;
+use nsh_icon_lucide::Lucide;
+use super::fields::segments;
+use super::form::draft;
+use super::form::edit;
+use super::form::port_of;
 
 /// The Jump Server menu and its trigger share this width: room for a name and its `user@host`.
 pub(super) const ROUTE_MENU_W: f32 = 320.0;

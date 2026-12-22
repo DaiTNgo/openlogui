@@ -119,7 +119,7 @@ fn the_line_in_view_stays_while_rows_move_under_it() {
     // SAFETY: set before the engine starts, in this test binary's only test.
     unsafe {
         std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg"));
-        std::env::set_var(log_nsh::spaces::row_order::ENV_LIVE_ORDER, "time");
+        std::env::set_var(log_core::row_order::ENV_LIVE_ORDER, "time");
     }
     seed(&root);
     let fake = FakeRemote::new();

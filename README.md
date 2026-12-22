@@ -90,6 +90,21 @@ cd crates/log_nsh && cargo run --release -- ../../demo-logs/checkout.log
 Then open `gateway.log`, `payments.log` and `worker.log` together with `⌘O` to see the merged
 timeline.
 
+## Build directory size
+
+Cargo never deletes old build artifacts, so a shared target directory
+(`~/.cargo-targets.noindex/`, see `.cargo/config.toml` and `scripts/cargo-env.sh`) keeps growing
+with every feature set, profile, dependency version and worktree. It reached 21 GB on one
+machine, and much more where each worktree has its own `crates/log_nsh/target`.
+
+- Dependencies are built without debug info (`debug = false` in `[profile.dev.package."*"]`),
+  except `log_core`, which keeps line tables for backtraces.
+- Clean up now and then with `scripts/sweep_targets.sh [days]` (default 14): it removes artifacts
+  nobody used for that long. `DRY_RUN=1` only reports. It needs `cargo install cargo-sweep`.
+- To start over, `cargo clean --manifest-path crates/log_nsh/Cargo.toml` (the next build is slow).
+- Pick either sccache or plain cargo in a worktree and keep to it: each combination of
+  `RUSTC_WRAPPER` and `CARGO_INCREMENTAL` makes its own copy of the artifacts.
+
 ## Repository
 
 | Path | What is in it |

@@ -24,31 +24,23 @@ mod menus;
 mod rows;
 mod transfers;
 
-pub use panel::*;
-pub use toolbar::*;
-pub use path::*;
-pub use dialogs::*;
-pub use filter::*;
-pub use selection::*;
-pub use list::*;
-pub use logcat::*;
-pub use menus::*;
-pub use rows::*;
-pub use transfers::*;
+use panel::{files_panel, is_adb, is_ssh};
+use toolbar::{bug_strip, toolbar};
+use path::{edit_path, path_row, short};
+use dialogs::{ask_delete, big_box, clash_box, edit_box};
+use filter::filter_field;
+use selection::selection;
+use list::{COLS_MENU_W, CURSOR_EDGE, FILTER_W, HINT_H, LINK_NUDGE, OWNER_COL_W, PERM_COL_W, PERM_WHO_W, listing};
+use logcat::logcat_row;
+use menus::{cols_menu, ctx_menu, ctx_menu_fill, dir_menu, edit_row, follow_rows};
+use rows::{file_row, list_box, upload_into};
+use transfers::transfers_panel;
 
 use nsh_icon_lucide::Lucide;
-use super::files_view::{self, SortKey};
-use super::{Conn, DPanel, Devs, FollowIn, Rt, View as DView, adb_app, base, edit, picked, xfer};
-use log_core::device::{self, FileEntry, Kind};
-use log_core::units::format_bytes;
+use super::{Conn, DPanel, View as DView};
 use crate::kit::*;
 use nsh_base::theme;
-use nsh_base::{ContextMenuElement, ContextMenuEvents, MenuEvent, context_menu, menu};
-use crate::kit::overlay::{menu_check_row, menu_list, menu_popup_style, menu_row, menu_sep};
 use crate::ws::*;
-use nsh_core::element::{input, overlay};
-use nsh_core::keymap::When;
-use nsh_core::overlay::{Align, Placement};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 
@@ -84,7 +76,8 @@ use std::path::PathBuf;
 /// The dock, whenever it is on and the Shell side of the tab shows: it does
 /// not come and go with the connection, so the Shell keeps its width
 /// (ticket 23, row 4). Until the Device is connected, Files says so.
-pub fn right_dock(w: Ws, name: String) -> impl IntoElement {
+pub fn right_dock(w: Ws, name: String, frame: impl Fn(View) -> View + 'static) -> impl IntoElement {
+    let frame = std::rc::Rc::new(frame);
     let devs = w.dev;
     let n = name.clone();
     let shows = computed(move || devs.rt_with(&n, |rt| rt.dock && rt.view == DView::Shell) && devs.get(&n).is_some_and(|d| d.supported() && d.kind.has_files()));
@@ -99,8 +92,7 @@ pub fn right_dock(w: Ws, name: String) -> impl IntoElement {
             (DPanel::Files, false) => not_connected(&n),
             (DPanel::Transfers, _) => untracked(|| transfers_panel(w, n.clone())),
         });
-        view()
-            .w(move || px(crate::bottom::dock_w(w, false)))
+        frame(view()
             .relative()
             .flex_none()
             .bg(theme().sidebar)
@@ -108,8 +100,7 @@ pub fn right_dock(w: Ws, name: String) -> impl IntoElement {
             .border_color(theme().border)
             .test_id("device-dock")
             .child(view().flex_1().min_h(px(0.0)).child(body))
-            .child(footer(w, name.clone()))
-            .child(crate::bottom::dock_splitter(w, false))
+            .child(footer(w, name.clone())))
     })
 }
 
@@ -147,10 +138,10 @@ fn footer(w: Ws, name: String) -> View {
         .border_t(px(1.0))
         .border_color(theme().border)
         .test_id("device-dock-footer")
-        .child(btn(DPanel::Files, Lucide::Folder, format!("Files  {}", crate::palette::key_label("mod+alt+1")), "dev-panel-files"))
-        .child(btn(DPanel::Transfers, Lucide::ArrowDownUp, format!("Transfers  {}", crate::palette::key_label("mod+alt+2")), "dev-panel-transfers"))
+        .child(btn(DPanel::Files, Lucide::Folder, format!("Files  {}", crate::kit::key_label("mod+alt+1")), "dev-panel-files"))
+        .child(btn(DPanel::Transfers, Lucide::ArrowDownUp, format!("Transfers  {}", crate::kit::key_label("mod+alt+2")), "dev-panel-transfers"))
         .child(spacer())
-        .child(bar_btn(Lucide::PanelRight, format!("Hide the right dock  {}", crate::palette::key_label("mod+alt+b")), "dev-hide-dock", || true, move || devs.update(&n, |rt| rt.dock = false)))
+        .child(bar_btn(Lucide::PanelRight, format!("Hide the right dock  {}", crate::kit::key_label("mod+alt+b")), "dev-hide-dock", || true, move || devs.update(&n, |rt| rt.dock = false)))
 }
 
 /// A `file:` URL of a drop, as a path of this computer.

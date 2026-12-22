@@ -1,10 +1,18 @@
 //! What the palette does: open, close, run a command, jump to a setting.
 
-use super::*;
+use crate::ws::SettingsJump;
+use crate::command::Command;
+use crate::command::ctx::Ctx;
+use super::card::Row;
+use super::card::pickable;
+use super::card::rows;
+use super::state::MAX_RECENT;
+use super::state::save_recent;
+use crate::ws::*;
 
 pub fn open(w: Ws) {
     let p = w.palette;
-    w.close_picker();
+    crate::files::picker::actions::close_picker(w);
     p.q.set(String::new());
     p.sel.set(0);
     p.open.set(true);
@@ -37,7 +45,7 @@ pub fn run(w: Ws, c: &Command) {
 pub fn to_settings(w: Ws, to: SettingsJump) {
     close(w);
     w.palette.jump.set(Some(to));
-    w.show_page(Page::Settings);
+    crate::ws::show_page(w, Page::Settings);
 }
 
 fn run_row(w: Ws, r: &Row) {

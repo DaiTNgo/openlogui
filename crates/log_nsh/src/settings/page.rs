@@ -1,16 +1,19 @@
 //! The Settings page: the list of pages with Search settings, and the rows of the page shown.
 
 use nsh_icon_lucide::Lucide;
-use crate::formats;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::settings::prefs::{Def, SetPage};
+use log_core::prefs::{Def, SetPage};
 use crate::ws::*;
-use log_core::keymap::Keymap;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use super::*;
+use crate::settings::copy;
+use crate::settings::formats_page;
+use crate::settings::keymap_page;
+use crate::settings::row;
+use crate::settings::search_links;
+use log_core::prefs;
 
 /// The page's column: a reading width for rows of name, help and control.
 const PAGE_MAX_W: f32 = 780.0;
@@ -49,7 +52,9 @@ pub(crate) const UNIT_W: f32 = 38.0;
 pub(crate) const KEYS_W: f32 = 150.0;
 pub(crate) const SOURCE_W: f32 = 70.0;
 
-pub fn settings_page(w: Ws) -> View {
+/// The Settings page. `server_note` is drawn under the MCP Server row (its
+/// address, which the shell takes from `mcp`: Settings sits below it).
+pub fn settings_page(w: Ws, server_note: fn(Ws) -> View) -> View {
     let s = w.set;
     // A memo, so a keystroke while already searching does not run the body
     // again (the scroll, the title and `rows` keep their place; `rows` reads
@@ -66,16 +71,16 @@ pub fn settings_page(w: Ws) -> View {
             // Typing a search shows every match; else the page picked on the left.
             let searching = searching_now.get();
             let page = s.page.get();
-            let (title, about) = if searching { ("Search".to_string(), "Settings of every page that match.".to_string()) } else { (page.label().to_string(), page.about()) };
+            let (title, about) = if searching { ("Search".to_string(), "Settings of every page that match.".to_string()) } else { (page.label().to_string(), copy::about(page)) };
             let body = if searching {
-                rows(w, None)
+                rows(w, None, server_note)
             } else {
                 match page {
                     SetPage::Keymap => keymap_page(w),
                     SetPage::Formats => formats_page(w),
                     SetPage::Plugins => crate::formats::plugins_page::page(w),
-                    SetPage::Appearance => view().child(rows(w, Some(SetPage::Appearance))).child(dynamic(move || crate::settings::appearance::notes(w))),
-                    p => rows(w, Some(p)),
+                    SetPage::Appearance => view().child(rows(w, Some(SetPage::Appearance), server_note)).child(dynamic(move || crate::settings::appearance::notes(w))),
+                    p => rows(w, Some(p), server_note),
                 }
             };
             scroll().flex_1().min_w(px(0.0)).child(
@@ -155,7 +160,7 @@ fn nav(w: Ws) -> View {
                     s.page.set(p);
                     s.q.set(String::new());
                     // Going to a page by hand drops the format a Log Space asked to see first.
-                    s.tpl.focus.set(None);
+                    w.tpl.focus.set(None);
                 })
                 .child(dynamic(move || {
                     let on = s.q.with(|q| q.trim().is_empty()) && s.page.get() == p;
@@ -177,7 +182,7 @@ fn nav(w: Ws) -> View {
 }
 
 /// The rows of `page`, or (None) every setting the search finds, then its link rows.
-fn rows(w: Ws, page: Option<SetPage>) -> View {
+fn rows(w: Ws, page: Option<SetPage>, server_note: fn(Ws) -> View) -> View {
     let s = w.set;
     view().child(dynamic(move || {
         let q = s.q.get();
@@ -202,7 +207,7 @@ fn rows(w: Ws, page: Option<SetPage>) -> View {
             }
             // A search names each setting's page where the page shows its place.
             let place = if page.is_none() { d.page.label() } else { d.place };
-            out = out.child(row(w, d, place));
+            out = out.child(row(w, d, place, server_note));
         }
         if let Some(links) = links {
             out = out.child(links);

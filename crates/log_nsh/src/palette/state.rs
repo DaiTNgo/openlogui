@@ -1,7 +1,7 @@
 //! The palette's state (one field of `Ws`), the settings it can find by name, Recently used.
 
-use super::Command;
-use super::keys::stroke_of;
+use super::{Command, SettingsJump};
+use super::stroke_of;
 use crate::files::paths::config_dir;
 use log_core::keymap::Keymap;
 use nsh_core::prelude::*;
@@ -38,18 +38,6 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "mcpDevices", label: "Allow devices", page: "Agents" },
     Setting { key: "mcpPort", label: "Port", page: "Agents" },
 ];
-
-/// Where the Settings tab should go when the palette opens it. The Settings
-/// page reads [`Palette::jump`], goes there, and sets it back to `None`.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum SettingsJump {
-    /// Show this setting (a [`Setting::key`]).
-    Setting(&'static str),
-    /// Fill "Search settings" with this text.
-    Search(String),
-    /// The Keymap page, with this command's row waiting for a new shortcut.
-    Rebind(SharedString),
-}
 
 /// The palette's state: one field of [`Ws`].
 #[derive(Clone, Copy)]

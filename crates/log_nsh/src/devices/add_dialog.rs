@@ -15,7 +15,6 @@ use crate::files::picker::{DIALOG_TOP, DIALOG_W};
 use crate::ws::*;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 
 /// The card keeps this share of the window's height (a long form scrolls inside it).
 const DIALOG_H: f32 = 0.85; // token-ok: the dialog's own share of the window's height
@@ -25,13 +24,12 @@ const CARD_W: f32 = DIALOG_W + INDEX_W;
 const FLASH_MS: u64 = 1500; // token-ok: the new row's accent lasts a moment
 
 /// Opens the dialog with `seed` as the form: the empty SSH Device for Add Device, a copy of `from`
-/// for Duplicate. Closes the Open picker and the Command Palette; opened while it is open, it stays as it is.
+/// for Duplicate. Closes the Open picker (the Command Palette closes itself before it runs a Command); opened while it is open, it stays as it is.
 pub fn open(w: Ws, seed: Device, from: Option<String>) {
     if w.dev.adding.with_untracked(|a| a.is_some()) {
         return;
     }
-    w.close_picker();
-    crate::palette::close(w);
+    crate::files::picker::actions::close_picker(w);
     w.dev.form_error.set(None);
     w.dev.drafts.update(|m| {
         m.insert(ADDING.to_string(), seed.clone());
@@ -61,7 +59,7 @@ pub fn cancel(w: Ws) {
 }
 
 /// Esc: the Jump Server menu, then the New Jump Server panel, while open, take it first.
-fn escape(w: Ws) {
+pub(crate) fn escape(w: Ws) {
     if w.dev.route_menu.with_untracked(|m| m.is_some()) {
         w.dev.route_menu.set(None);
     } else if w.dev.jump_new.with_untracked(|j| j.is_some()) {

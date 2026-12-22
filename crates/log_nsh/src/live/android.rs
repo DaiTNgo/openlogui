@@ -5,7 +5,7 @@
 //! and follows its Logcat into the picker's target.
 
 use nsh_icon_lucide::Lucide;
-use super::logcat_advanced::{self as adv_ui, AdvState, Reads};
+use crate::devices::logcat_advanced::{self as adv_ui, AdvState, Reads};
 use log_core::device::{AdbHost, Device, Follow, Kind, LogcatSpec, Store};
 use crate::devices::Conn;
 use crate::kit::*;
@@ -123,12 +123,12 @@ pub fn install(w: Ws) {
     // The Device of a waiting Logcat connected: follow it; it failed: stop waiting.
     effect(move || {
         let Some((device, spec, into)) = a.waiting.get() else { return };
-        let conn = w.dev.rt.with(|m| m.get(&device).map(|r| r.conn)).unwrap_or_default();
+        let conn = w.dev.rt().with(|m| m.get(&device).map(|r| r.conn)).unwrap_or_default();
         match conn {
             Conn::On => {
                 a.waiting.set(None);
                 crate::live::follow(w, &device, vec![Follow::Logcat(spec)], into, None);
-                w.close_picker();
+                crate::files::picker::actions::close_picker(w);
             }
             Conn::Off if !w.dev.rt_with(&device, |rt| rt.error.is_empty()) => a.waiting.set(None),
             _ => {}
@@ -140,10 +140,10 @@ pub fn install(w: Ws) {
 /// that the picker may ask: an SSH Device's while it is connected, an address's always.
 fn other_servers(w: Ws) -> Vec<AdbHost> {
     let mut out: Vec<AdbHost> = Vec::new();
-    for d in w.dev.list.get().into_iter().filter(|d| d.kind == Kind::Adb) {
+    for d in w.dev.list().get().into_iter().filter(|d| d.kind == Kind::Adb) {
         let ok = match &d.adb_server {
             AdbHost::Local => false,
-            AdbHost::Ssh { device } => w.dev.rt.with(|m| m.get(device).map(|r| r.conn)) == Some(Conn::On),
+            AdbHost::Ssh { device } => w.dev.rt().with(|m| m.get(device).map(|r| r.conn)) == Some(Conn::On),
             AdbHost::Address { .. } => true,
         };
         if ok && !out.contains(&d.adb_server) {
@@ -156,7 +156,7 @@ fn other_servers(w: Ws) -> Vec<AdbHost> {
 /// "Follow logcat" on the row of `f` of the server `on`: the saved Device of that server (or a
 /// new one going through it), connected, then its Logcat with the row's App.
 pub fn follow_logcat(w: Ws, f: &Found, on: &AdbHost) {
-    let devices = w.dev.list.get_untracked();
+    let devices = w.dev.list().get_untracked();
     let name = match saved_on(&devices, &f.serial, on) {
         Some(d) => d.name.clone(),
         None => match save_new(f, on) {
@@ -180,7 +180,7 @@ pub fn follow_logcat(w: Ws, f: &Found, on: &AdbHost) {
     let into = w.pk.into().get_untracked().filter(|id| crate::live::spaces(w).iter().any(|(i, _)| i == id));
     if w.dev.rt_of(&name).conn == Conn::On {
         crate::live::follow(w, &name, vec![Follow::Logcat(spec)], into, None);
-        w.close_picker();
+        crate::files::picker::actions::close_picker(w);
         return;
     }
     w.live.android.waiting.set(Some((name.clone(), spec, into)));
@@ -251,7 +251,7 @@ fn part_of(w: Ws, on: &AdbHost) -> View {
         None => a.found.get(),
         Some(key) => a.others.with(|m| m.get(&key).cloned()),
     };
-    let saved: Vec<Device> = w.dev.list.get().into_iter().filter(|d| d.kind == Kind::Adb && d.adb_server == *on).collect();
+    let saved: Vec<Device> = w.dev.list().get().into_iter().filter(|d| d.kind == Kind::Adb && d.adb_server == *on).collect();
     let list = match &found {
         Some(Ok(l)) => l.clone(),
         _ => Vec::new(),
@@ -264,11 +264,11 @@ fn part_of(w: Ws, on: &AdbHost) -> View {
     if !matches!(found, Some(Ok(_))) && saved.is_empty() {
         // No server and nothing saved: the part says why only once adb was looked for.
         return match found {
-            Some(Err(e)) => view().child(crate::files::picker::head(title)).child(line(e, theme().hint(), "pk-android-none")),
+            Some(Err(e)) => view().child(crate::live::open_picker::head(title)).child(line(e, theme().hint(), "pk-android-none")),
             _ => view(),
         };
     }
-    let mut v = view().test_id(&tid).child(crate::files::picker::head(title));
+    let mut v = view().test_id(&tid).child(crate::live::open_picker::head(title));
     if let Some(Err(e)) = &found {
         v = v.child(line(e.clone(), theme().hint(), "pk-android-none"));
     } else if list.is_empty() {

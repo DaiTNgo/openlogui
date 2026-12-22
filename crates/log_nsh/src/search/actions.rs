@@ -1,28 +1,29 @@
 //! The keys of the Search field and the Matches of the window's View.
 
-use crate::kit::*;
+use crate::spaces::SharedSpace;
 use crate::ws::*;
 use log_core::row_set::RowSet;
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
-use super::{Compiled, Matches, PAUSE, SEARCHING, ScanStep, Scanner, Search, position_text, wrap_step};
+use log_core::search::Matches;
+use crate::focus::scan::{PAUSE, SEARCHING, ScanStep, Scanner, position_text, wrap_step};
+use super::Compiled;
 
 /// The keys of the field, and the Matches of the window's View
 /// ([`start`]). Installed once, by the root component.
-pub fn install(w: Ws) {
-    let focused = w.search.focused;
+pub fn install(w: Ws, user: super::SearchView) {
+    let focused = w.search.focused();
     // ↑↓ and ⇧Enter while the field has the focus (a native input keeps its
     // keys from the views around it, so they are bindings that let the key
     // go on elsewhere); Enter is the field's submit. While the field's
     // Search History is open, its list takes them (`history`).
     use crate::search::history::{self, Which};
     let keys = KeyOptions { when: nsh_core::keymap::When::Always, pass_through: true, ..KeyOptions::default() };
-    let find_focused = w.fp.find_focused;
+    let find_focused = w.fp.find_focused();
     // Focus Find's field takes the same keys the same way (its ↑↓ buttons
     // and Enter are the bar's own).
     for (stroke, forward) in [("down", true), ("up", false), ("shift+enter", false)] {
@@ -31,7 +32,7 @@ pub fn install(w: Ws) {
         on_key_with(stroke, keys, move |_| {
             if focused.get() {
                 if !history::is_open(w, Which::Search) {
-                    let _ = step(&crate::palette::ctx::Ctx::shown(w), forward);
+                    let _ = step(&crate::command::ctx::Ctx::shown(w), forward);
                 }
             } else if find_focused.get() && !history::is_open(w, Which::Find) {
                 crate::focus::tabs::find_step(w, forward);
@@ -46,15 +47,38 @@ pub fn install(w: Ws) {
             }
         });
     }
-    start(w.user_view(), w);
+    start(user, w);
+}
+
+/// What [`start`] reads and writes of one View (made from a `TabView` by `view::tab_view`: Search sits
+/// below the View, which owns it).
+#[derive(Clone, Copy)]
+pub struct SearchView {
+    pub id: ViewId,
+    pub owner: Owner,
+    pub query: Signal<String>,
+    pub regex: Signal<bool>,
+    pub file: Signal<Option<SharedSpace>>,
+    pub found: Signal<Matches>,
+    pub error: Signal<Option<super::Bad>>,
+    pub pending: Signal<bool>,
+    pub progress: Signal<Option<u8>>,
+    pub run: crate::filter::compute::Latest,
+}
+
+impl SearchView {
+    /// The window's View (the user's) while an Agent Tab shows: its effects wait. Tracked.
+    fn mirrored(&self, w: Ws) -> bool {
+        self.id.is_user() && !w.shown.get().is_user()
+    }
 }
 
 /// Looks for the Matches of View `v` again whenever its field, its Regex
 /// switch or its Log Space changes: the window's View (`install`) and each
 /// Agent Tab's (`TabView::new`), under the View's owner. A newer Search of the
 /// same View stops the scan of the one before; another View's never does.
-pub fn start(v: TabView, w: Ws) {
-    let TabView { query, regex, file, owner, found, search_error: error, pending, search_progress, runs, .. } = v;
+pub fn start(v: SearchView, w: Ws) {
+    let SearchView { query, regex, file, owner, found, error, pending, progress: search_progress, run, .. } = v;
     let last_done: Rc<RefCell<Option<(u64, u64, usize, (String, bool), Arc<RowSet>)>>> = Default::default();
     // The scan under way: (Log Space key, lineage, Search source). A Live batch that
     // comes while it runs does not restart it: it is followed by an append scan
@@ -63,7 +87,7 @@ pub fn start(v: TabView, w: Ws) {
     // Bumped when a scan ends and its Log Space grew meanwhile: runs the effect again.
     let again = signal(0u64);
     // The lines it looks among are the Log Space's (its key).
-    let scanner: Scanner<u64> = Scanner::new(runs.search);
+    let scanner: Scanner<u64> = Scanner::new(run);
     effect(move || {
         // An Agent Tab shows: its own Search runs, and is mirrored in.
         again.get();
@@ -193,7 +217,7 @@ pub fn start(v: TabView, w: Ws) {
 /// Selects the next (or previous) Match after the selected row of the View
 /// of `cx`, wrapping around; on screen, the list scrolls to it. The row, or
 /// `Null` with no Match.
-pub fn step(cx: &crate::palette::ctx::Ctx, forward: bool) -> Result<serde_json::Value, String> {
+pub fn step(cx: &crate::command::ctx::Ctx, forward: bool) -> Result<serde_json::Value, String> {
     let v = cx.tab_view()?;
     let m = v.found.get_untracked();
     let Some(i) = wrap_step(m.rows.len(), |r| m.rows.partition_point(r), v.selected.get_untracked(), forward) else { return Ok(serde_json::Value::Null) };
@@ -224,12 +248,12 @@ pub(super) fn position_label(pending: bool, progress: Option<u8>, rows: &RowSet,
 /// Where the selection is among the Matches: "2 of 5", "5 matches" while the
 /// selected row is none of them, "No matches"; `None` with no Search.
 pub fn position(w: Ws) -> Option<String> {
-    let Ws { search, selected, query, .. } = w;
-    if query.with(|q| q.trim().is_empty()) {
+    let Ws { search, selected, .. } = w;
+    if search.query().with(|q| q.trim().is_empty()) {
         return None;
     }
-    search.found.with(|m| {
+    search.found().with(|m| {
         m.compiled.as_ref()?;
-        Some(position_label(search.pending.get(), search.progress.get(), &m.rows, selected.get()))
+        Some(position_label(search.pending().get(), search.progress().get(), &m.rows, selected.get()))
     })
 }

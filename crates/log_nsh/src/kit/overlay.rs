@@ -120,7 +120,7 @@ pub(crate) fn menu_check_row(label: impl Into<SharedString>, on: impl Fn() -> bo
         .justify_center()
         .border_color(move || if a() { theme().primary } else { theme().input })
         .bg(move || if b() { theme().primary } else { theme().background })
-        .child(icon(nsh_icon_lucide::Lucide::Check, size::ICON - sp::XS).text_color(theme().background).opacity(move || if c() { 1.0 } else { 0.0 }));
+        .child(icon(nsh_icon_lucide::Lucide::Check, size::ICON - sp::XS).text_color(theme().background).opacity(move || if c() { 1.0 } else { 0.0_f32 }));
     menu_item()
         .flex_row()
         .items_center()

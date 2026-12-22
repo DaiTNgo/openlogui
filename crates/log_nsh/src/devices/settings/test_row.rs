@@ -1,6 +1,19 @@
 //! Device Settings: the Test button and what a running Test asks.
 
-use super::*;
+use crate::devices::settings::FORM_MAX_W;
+use crate::devices::settings::beside;
+use crate::devices::settings::check_reach;
+use crate::devices::settings::section;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use log_core::device::Device;
+use log_core::device::Kind;
+use nsh_base::theme;
+use nsh_core::element::input;
+use super::form::draft;
+use super::super::browser::Note;
 
 /// What a running Test asks, besides its note.
 #[derive(Clone, PartialEq)]

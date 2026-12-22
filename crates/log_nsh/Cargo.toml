@@ -118,6 +118,13 @@ opt-level = 3
 # bar: ~12-16 ms a frame instead of ~5). The app's own code keeps them.
 debug-assertions = false
 overflow-checks = false
+# No debug info for the dependencies: it is a large share of target/ and a
+# backtrace into a third-party crate is rarely read. log_core is ours, so it
+# keeps its line tables below.
+debug = false
+
+[profile.dev.package.log_core]
+debug = "line-tables-only"
 
 # Smaller target/ (full DWARF is most of its size); backtraces still work.
 [profile.dev]

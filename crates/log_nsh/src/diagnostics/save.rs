@@ -1,10 +1,9 @@
 //! Save Diagnostics…: reading the window into Facts, the command.
 
-use crate::palette::args::{Arg, ArgKind};
-use crate::palette::ctx::Ctx;
+use crate::command::args::{Arg, ArgKind};
+use crate::command::ctx::Ctx;
 use crate::kit::*;
-use crate::mcp::logbuf;
-use crate::spaces::entry::SpaceKind;
+use super::logbuf;
 use crate::ws::Ws;
 use nsh_core::prelude::*;
 use serde_json::{Value, json};
@@ -39,7 +38,7 @@ pub fn gather(w: Ws) -> Facts {
     let mut tabs = Vec::new();
     for t in w.tabs.get_untracked() {
         let Some(e) = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == t.space).cloned()) else { continue };
-        let live = e.kind == SpaceKind::Live;
+        let live = e.kind.is_live();
         let names: Vec<String> = (0..e.sources.len()).map(|i| e.names.get(i).cloned().unwrap_or_default()).collect();
         let loaded = e.loaded.clone();
         // A File View is the one file; a Log Space, every file.
@@ -72,8 +71,8 @@ pub fn gather(w: Ws) -> Facts {
     for d in &devices {
         redact.extend([d.host.clone(), d.user.clone(), d.name.clone(), d.adb_serial.clone(), d.serial_port.clone()]);
     }
-    redact.push(w.query.get_untracked());
-    w.fh.rules.with_untracked(|v| redact.extend(v.iter().map(|r| r.text.clone())));
+    redact.push(w.search.query().get_untracked());
+    w.hl.rules().with_untracked(|v| redact.extend(v.iter().map(|r| r.text.clone())));
 
     Facts {
         saved: chrono::Local::now().format("%Y-%m-%d %H:%M:%S %:z").to_string(),
@@ -84,7 +83,7 @@ pub fn gather(w: Ws) -> Facts {
         window,
         tabs,
         devices: devices.len(),
-        changed: w.set.prefs.with_untracked(|p| p.changed()),
+        changed: w.set.prefs().with_untracked(|p| p.changed()),
         fps,
         activity: crate::diagnostics::activity::snapshot(),
         log,
@@ -114,7 +113,7 @@ fn save_cmd(cx: &Ctx) -> Result<Value, String> {
         });
         return Ok(Value::Null);
     };
-    let path = crate::files::paths::expand(typed.trim());
+    let path = log_core::files::picker::expand(typed.trim());
     if path.is_dir() {
         return Err(format!("{} is a folder: give the file's path", path.display()));
     }
@@ -125,7 +124,7 @@ fn save_cmd(cx: &Ctx) -> Result<Value, String> {
     w.root.run(|| {
         spawn(async move {
             let to = path.clone();
-            match crate::marks::write_off_ui(move || std::fs::write(&to, text)).await {
+            match log_core::files::disk::write_off_ui(move || std::fs::write(&to, text)).await {
                 Ok(()) if !reveal => w.say(format!("Saved diagnostics to {}", path.display())),
                 Ok(()) => match nsh_core::element::reveal_path(path.clone()).await {
                     Ok(()) => w.say(format!("Saved diagnostics to {}", path.display())),
@@ -139,6 +138,6 @@ fn save_cmd(cx: &Ctx) -> Result<Value, String> {
 }
 
 /// The Palette's command.
-pub fn command() -> crate::palette::Command {
-    crate::palette::Command { asks: true, args: SAVE_ARGS, ..crate::palette::Command::view("diagnostics.save", "Diagnostics", "Save Diagnostics…", save_cmd) }
+pub fn command() -> crate::command::Command {
+    crate::command::Command { asks: true, args: SAVE_ARGS, ..crate::command::Command::view("diagnostics.save", "Diagnostics", "Save Diagnostics…", save_cmd) }
 }

@@ -13,7 +13,7 @@
 | Pattern | What it decides here |
 |---|---|
 | Vertical slices / package by feature (Screaming Architecture) | One folder per `CONTEXT.md` area, holding that area end to end: state, actions, screens, commands, store |
-| Layered architecture (strict) | Five layers, `use` only downward: `shell/` → features → `ws/` → `kit/` → `log_core` |
+| Layered architecture (strict) | Five layers, `use` only downward: `shell/` → features → `command/` → `ws/` → `kit/` → `log_core` |
 | Functional core, imperative shell | Pure logic (`model.rs`, `log_core`) has no nsh and no `Ws`; actions and screens wrap it |
 | Unidirectional data flow | State → `actions.rs` (the one writer) → screens read and call actions |
 | Ports and adapters (light) | `palette/` and `mcp/` turn outside input into a feature's commands; `store.rs` is the only way to disk |
@@ -26,7 +26,8 @@
 |---|---|---|---|
 | L4 | `shell/` | window frame (title, docks, status bar), page routing, start page, `registry.rs`, boot | logic of a feature |
 | L3 | feature folders | one `CONTEXT.md` area each | draw another feature's screen; write another feature's signals |
-| L2 | `ws/` | the `Ws` handle composed of features' `state.rs`; shared ids (`ViewId`, `TabView`, `Page`, `Panel`); `Undo` wrapper; `Toast` | call feature code |
+| L2.5 | `command/` | the Command contract every feature's `cmds.rs` builds; imports `ws/`, `kit/`, `log_core`, no feature | name a feature |
+| L2 | `ws/` | the `Ws` handle composed of features' `state.rs`; shared ids (`ViewId`, `TabView`, `Page`, `Panel`); `Undo` wrapper; `Toast` | call feature code (only `ws/mod.rs` and `ws/undo.rs` name feature types: the fields of `Ws`, the variants of `Undo`) |
 | L1 | `kit/` | builders, icons, Tokens, themes, fonts, popovers, text layers, OS words | know a feature or `Ws` |
 | L0 | `log_core` | everything that works without a window | depend on a UI crate (`scripts/check_core_deps.sh`) |
 
@@ -51,6 +52,7 @@ Fixed names; a feature uses only those it needs.
 
 - **R1** Dependencies go down the layers only.
 - **R2** From outside, a feature is `crate::<feature>::Item`; submodules are private, so the compiler enforces it.
+  Methods on `Ws` are defined only in `ws/`; a feature exposes free fns taking `w: Ws`, so every call between features is a `use` the guards see (amendment 2026-12-21).
 - **R3** One writer per signal: other features call the owner's `actions`. A feature's signals are `pub(in crate::<feature>)` with `ReadSignal` accessors for other folders, so a `.set()` from another feature does not compile. What can be tested without a `Ws` does not live in `actions.rs` or a screen: it goes to `model.rs` (R8).
 - **R4** `shell/registry.rs` is the only list of all features; no catch-all files (`more_cmds.rs`).
 - **R5** `palette/` and `mcp/` call `cmds` or exported queries, never internals.
@@ -67,12 +69,14 @@ A folder means one thing, so two people placing the same file pick the same fold
 
 - **R12 Owner by state, not by feeling.**
   - A file that **writes** a feature's signals belongs to that feature (R3 makes the answer unique).
-  - A file that writes no state (a screen) belongs to the feature whose `CONTEXT.md` term names **the thing on screen**: the Δt in the Inspector is `inspector/time_band.rs`; the Δt arithmetic belongs to no screen and goes to `log_core`.
+  - A file that writes no state (a screen) belongs to the feature whose `CONTEXT.md` term names **the thing on screen**: the Δt in the Inspector is `inspector/band.rs`; the Δt arithmetic belongs to no screen and goes to `log_core`, or, while it needs a `Space`, to `spaces/timeline/time_band.rs` (an agent reads it through `mcp`, which is below `inspector`; amended 2026-12-22 when merging mcp-parity). The Pretty layout of JSON is pure and is `log_core::pretty_json`.
   - A file that fits two features is doing two jobs: split it (`filter_hl.rs` → `filter/compute.rs` + `highlight/paint.rs`). If one pass must compute both for speed, the file belongs to the feature that produces the result, and the other only reads it.
 - **R13 Shared folders take a closed list only.**
   - `kit/`: builders, icons, sizes, Tokens, themes, fonts, popovers, text spans, OS words.
   - `ws/`: `Ws`, ids (`ViewId`, `GroupId`, `TabView`), `Page` / `Panel` / `LeftPanel`, `Undo`, `Toast`. A type written by one feature lives in that feature even when others read it.
+  - `command/`: the Command contract (`Command`, `Here`, `Ctx`, `Arg`, `Level`) and nothing that names a feature; a low folder of shared vocabulary above `ws/` and below the features (amendment 2026-12-21).
   - `shell/`: window frame, `registry.rs`, boot.
+  - `ws/` also holds **shared navigation state written by several features**, as bare signals (`selected`, `left`, `side`, `panel`, `shown`, `mirror`, `user_key`): their writers span the order (`command/ctx.rs` below every feature, `shell/`, `view/`, `spaces/`, `commands/`), so any single owner would be a back edge. Every other `Ws` field is a handle owned by one feature (amendment 2026-12-22).
   - Adding a kind of thing to these lists is an amendment to this ADR. No `utils/`, `helpers/`, `common/`, `shared/`, `misc/` at any depth.
 - **R14 Every folder has a charter** in its `mod.rs` `//!` doc: its `CONTEXT.md` term(s), **Belongs here**, **Not here → goes to X**. No term is claimed by two charters (checked by the guard). Example, `search/`: belongs: Search, Matches, Search History; not here: Filter → `filter/`, Focus Find → `focus/`, the view bar's field → `view/bar.rs` calls `search::field(w)`.
 - **R15 Sub-folders split a role, never open a new meaning.**

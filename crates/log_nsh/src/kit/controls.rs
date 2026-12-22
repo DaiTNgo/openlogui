@@ -8,7 +8,14 @@ use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use nsh_icon::Icon;
 use std::rc::Rc;
-use super::*;
+use crate::kit::alpha;
+use crate::kit::colors;
+use crate::kit::icon;
+use crate::kit::no_ground;
+use crate::kit::soft_ground;
+use crate::kit::sp;
+use crate::kit::ui;
+use crate::size;
 
 /// A `size`-point square checkbox: ticked, it is filled with `color` and
 /// shows `mark` (an icon) in the ground color; unticked, an empty box.
@@ -166,6 +173,7 @@ fn checkbox_component(ticked: bool, size: f32, color: AdaptiveColor, mark: Icon,
 }
 
 /// A checkbox that owns its press and `id`, in the look of [`checkbox`].
+#[allow(dead_code)] // kept as kit API; tests read its source
 pub(crate) fn checkbox_btn(ticked: bool, size: f32, color: impl Into<AdaptiveColor>, mark: Icon, label: impl Into<SharedString>, id: &str, press: impl Fn() + 'static) -> View {
     checkbox_component(ticked, size, color.into(), mark, label, Some(id), false, press)
 }

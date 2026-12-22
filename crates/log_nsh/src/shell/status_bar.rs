@@ -3,7 +3,7 @@
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
-use crate::palette::key_label;
+use crate::kit::key_label;
 use crate::ws::*;
 use crate::view::delta::{SCAN_NOW, selection_span, selection_span_quick};
 use log_core::duration_fmt::Span;
@@ -52,7 +52,7 @@ fn docks_bar(w: Ws) -> nsh_base::ToolbarElement {
 
 fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
         let Ws { file, selected, left, side, focus_open, .. } = w;
-    let line_count = move || w.line_count();
+    let line_count = move || crate::view::actions::line_count(w);
     let sel = selection_delta(w);
     // Whether the tab is live, as a memo: the state text below is made again when that
     // changes, not on every change of what `shown` carries (a Live batch's Info).
@@ -68,7 +68,7 @@ fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
             .rounded_md()
             .label(if error { "Errors — go to the next one" } else { "Warnings — go to the next one" })
             .on_press(move || {
-                let _ = crate::view::nav::jump_marked(&crate::palette::ctx::Ctx::shown(w), if error { crate::files::reading::ERROR_MARK } else { crate::files::reading::WARN_MARK }, true);
+                let _ = crate::view::nav::jump_marked(&crate::command::ctx::Ctx::shown(w), if error { crate::files::reading::ERROR_MARK } else { crate::files::reading::WARN_MARK }, true);
             })
             .test_id(if error { "errors" } else { "warnings" })
             .child({
@@ -92,7 +92,7 @@ fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
         .child(vsep())
         // The Filter chip before the state text: "Reconnecting … in 4 s" ticks
         // and must not push it (ticket 14, row 3).
-        .child(crate::shell::right_dock::filter_chip(w))
+        .child(crate::filter::panel::filter_chip(w))
         // A Live Log Space says how it reads (Live · prod-2, Paused, Reconnecting).
         .child(dynamic(move || if live.get() { crate::live::ui::status_chips(w) } else { view().flex_row().items_center().gap_1p5().ml_1p5().child(dot(theme().ghost(), size::DOT)).child(
             ui(move || {
@@ -136,8 +136,8 @@ fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
                 .rounded_md()
                 .label("The Log Format this Log Space reads with")
                 .test_id("log-format")
-                .on_press(move || crate::formats::editor::choose_shown_format(w))
-                .child(ui(move || SharedString::from(crate::formats::editor::space_format(w).unwrap_or_else(|| "Auto-detect".to_string()))).text_xs().text_color(theme().fg_2())),
+                .on_press(move || crate::live::format_apply::choose_shown_format(w))
+                .child(ui(move || SharedString::from(crate::live::format_apply::space_format(w).unwrap_or_else(|| "Auto-detect".to_string()))).text_xs().text_color(theme().fg_2())),
         )
         // Follow on a Live Log Space, after the Log Format, in a slot of its
         // own that is there on every tab (empty on a Static one or while
@@ -158,7 +158,7 @@ fn selection_delta(w: Ws) -> Signal<Option<(usize, Option<Span>)>> {
     let sel = signal(None);
     let seq = signal(0u64);
     effect(move || {
-        let rows = w.marks.lines.get();
+        let rows = w.marks.lines().get();
         // The build, not the file: the lines selected stay as they are while a Live batch adds rows at the end.
         w.build.get();
         untracked(|| {

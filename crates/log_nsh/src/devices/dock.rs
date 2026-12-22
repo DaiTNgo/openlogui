@@ -73,6 +73,11 @@ pub fn panel(w: Ws) -> View {
     // Built again only when the Devices or the filter change: a row stays
     // the same view while its tab opens or connects, so a double click on it
     // counts as one.
+    // Focus goes to a neighbor row when the focused Device is deleted (the list as filtered).
+    let rf = crate::kit::row_focus::RowFocus::new(move || {
+        let q = q.get();
+        dev.list.get().into_iter().filter(|d| d.matches(&q)).map(|d| d.name).collect()
+    });
     let list = dynamic(move || {
         let all = dev.list.get();
         let q = q.get();
@@ -100,7 +105,7 @@ pub fn panel(w: Ws) -> View {
             return v.child(text(format!("No Device matches “{}”", q.trim())).font_family(sans()).text_xs().text_color(theme().muted_foreground).p_3().test_id("dev-none"));
         }
         for d in found {
-            v = v.child(row(w, d));
+            v = v.child(row(w, d, &rf));
         }
         v
     });
@@ -112,6 +117,7 @@ pub fn panel(w: Ws) -> View {
 /// Connect field, while the Devices panel shows: both float under the ▾, over the panel, and push nothing down.
 pub fn add_menu(w: Ws, anchor: ElementRef, trigger: View) -> View {
     let Ws { dev, open_menu, .. } = w;
+    let set_menu = move |on: bool| crate::files::picker::actions::set_open_menu(w, on);
     // Quick Connect: `user@host[:port][:/path]`, Enter opens it. It floats
     // under the ▾ too, like the menu, over the panel.
     let quick = when(move || dev.quick.get().is_some(), move || {
@@ -173,7 +179,7 @@ pub fn add_menu(w: Ws, anchor: ElementRef, trigger: View) -> View {
             .child(mono(key).text_xs().text_color(theme().faint()))
     };
     let list = menu_list("dev-menu")
-        .child(item("Quick Connect…", "user@host, opened at once", crate::palette::key_label("mod+shift+o"), "dev-menu-quick", Box::new(move || dev.quick.set(Some(String::new())))))
+        .child(item("Quick Connect…", "user@host, opened at once", crate::kit::key_label("mod+shift+o"), "dev-menu-quick", Box::new(move || dev.quick.set(Some(String::new())))))
         .child(item("Import from ~/.ssh/config…", "every Host that is not a Device yet", String::new(), "dev-menu-import", Box::new(move || super::import_ssh_config(w))))
         .child(item("Add Device…", "SSH, ADB or Browser", String::new(), "dev-menu-add", Box::new(move || super::add_device(w))));
     let menu = menu()
@@ -184,7 +190,7 @@ pub fn add_menu(w: Ws, anchor: ElementRef, trigger: View) -> View {
                     // Quick Connect floats where the menu does: one at a time.
                     dev.quick.set(None);
                 }
-                open_menu.set(*now);
+                set_menu(*now);
             }
         })
         .placement(Placement::Bottom)
@@ -199,7 +205,7 @@ pub fn add_menu(w: Ws, anchor: ElementRef, trigger: View) -> View {
 /// One Device: its kind's icon with the connection's dot, its name (one
 /// weight whether its tab shows or not: ticket 25), its short address. Click: its Settings. Double click: connect. Right click:
 /// its menu ([`super::row_menu`]); while it asks "Delete …?", the question.
-fn row(w: Ws, d: Device) -> View {
+fn row(w: Ws, d: Device, rf: &crate::kit::row_focus::RowFocus<String>) -> View {
     let name = d.name.clone();
     let n = d.name.clone();
     // What the row shows of the Device's runtime state: the connection, and why it failed while it
@@ -254,6 +260,9 @@ fn row(w: Ws, d: Device) -> View {
     view()
         .cursor_pointer()
         .test_id(&format!("dev-{name}"))
+        .element_ref(&rf.item(&name))
+        .on_focus(rf.on_focus(&name))
+        .on_blur(rf.on_blur(&name))
         .on_press(move |e: &PressEvent| {
             if w.dev.deleting.with_untracked(|x| x.as_deref() == Some(asking.as_str())) {
                 return;

@@ -1,6 +1,22 @@
 //! Device Files: the Files panel and its list keys.
 
-use super::*;
+use crate::devices::files::ask_delete;
+use crate::devices::files::big_box;
+use crate::devices::files::bug_strip;
+use crate::devices::files::clash_box;
+use crate::devices::files::edit_box;
+use crate::devices::files::edit_path;
+use crate::devices::files::list_box;
+use crate::devices::files::path_row;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use log_core::device::Kind;
+use log_core::device;
+use nsh_core::keymap::When;
+use super::selection;
+use super::super::Devs;
+use super::super::Rt;
+use super::toolbar;
 
 /// What Files shows of one Device: its connection, path, folder, list,
 /// ticks, open ⋯ menu, Filter, keys' row and the boxes that ask. The rest

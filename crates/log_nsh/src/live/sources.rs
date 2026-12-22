@@ -239,18 +239,28 @@ fn shown_panel(w: Ws) -> Option<Panel> {
 /// Whether the source `name` is unticked in the Log Space shown: its lines
 /// are not kept (the SOURCE condition of its Scope, openspec `main-view-scope`).
 pub fn is_hidden(w: Ws, name: &str) -> bool {
-    let Some((id, _)) = w.view_key_tracked() else { return false };
-    crate::filter::scope::scope_tracked(w, id).value_state(log_core::scope::SOURCE_COLUMN, name) == ValueState::Hide
+    let Some((id, _)) = crate::spaces::show::view_key_tracked(w) else { return false };
+    crate::live::scope::scope_tracked(w, id).value_state(log_core::scope::SOURCE_COLUMN, name) == ValueState::Hide
 }
 
 /// Ticks (`shown`) or unticks the source `name` in the Log Space shown: its
 /// lines are kept again (read again when the source can be), or not kept
 /// from now on. A step of ⌘Z.
 pub fn set_shown(w: Ws, name: &str, shown: bool) {
-    let Some((id, _)) = w.view_key() else { return };
+    let Some((id, _)) = crate::spaces::show::view_key(w) else { return };
+    set_shown_in(w, id, name, shown);
+}
+
+/// Whether the source `name` of the Log Space `id` is unticked (untracked).
+pub fn is_hidden_in(w: Ws, id: u64, name: &str) -> bool {
+    crate::live::scope::scope_of(w, id).value_state(log_core::scope::SOURCE_COLUMN, name) == ValueState::Hide
+}
+
+/// [`set_shown`] on the Log Space `id`, shown or not.
+pub fn set_shown_in(w: Ws, id: u64, name: &str, shown: bool) {
     let n = name.to_string();
     let said = if shown { format!("Keeping {name} again") } else { format!("Not kept from now: source “{name}”") };
-    crate::filter::scope::change(w, id, move |s| s.set_value(log_core::scope::SOURCE_COLUMN, &n, if shown { ValueState::Off } else { ValueState::Hide }), move |_| said);
+    crate::live::scope::change(w, id, move |s| s.set_value(log_core::scope::SOURCE_COLUMN, &n, if shown { ValueState::Off } else { ValueState::Hide }), move |_| said);
 }
 
 /// The Sources button's count: "2 of 3" while a source is unticked, else None.
@@ -270,7 +280,7 @@ fn clock_of(id: u64) -> Option<(BTreeMap<String, i64>, bool)> {
 /// The Log Space keeps its offsets and the switch, to have them when it opens again.
 fn keep_clock(w: Ws, id: u64) {
     let Some((offsets, raw)) = clock_of(id) else { return };
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == id) {
             e.clock_offsets = offsets;
             e.raw_time = raw;
@@ -297,7 +307,7 @@ pub fn set_offset(w: Ws, id: u64, device: &str, ms: i64, before: (BTreeMap<Strin
     // The rows are ordered again now, as a Log Format change does (rule 42).
     tick_space(w, id, true);
     let now = clock_of(id).map_or(0, |(o, _)| o.get(device).copied().unwrap_or(0));
-    let text = format!("Clock Offset of {} in {}: {}", shown_device_here(device), w.name_of(id).unwrap_or_default(), log_core::live::sources::offset_text(now));
+    let text = format!("Clock Offset of {} in {}: {}", shown_device_here(device), crate::spaces::show::name_of(w, id).unwrap_or_default(), log_core::live::sources::offset_text(now));
     let again = LAST.with(|l| l.get()).is_some_and(|(i, at)| i == id && at.elapsed() < GROUP);
     LAST.with(|l| l.set(Some((id, Instant::now()))));
     let undo = crate::live::Undo::Clock { id, offsets: before.0, raw: before.1 };
@@ -320,7 +330,7 @@ pub fn set_raw_time(w: Ws, id: u64, raw: bool) -> bool {
     tick_space(w, id, true);
     LAST.with(|l| l.set(None));
     w.did(
-        if raw { format!("{} shows the time in the files, as written", w.name_of(id).unwrap_or_default()) } else { format!("{} shows the time with each Device's Clock Offset", w.name_of(id).unwrap_or_default()) },
+        if raw { format!("{} shows the time in the files, as written", crate::spaces::show::name_of(w, id).unwrap_or_default()) } else { format!("{} shows the time with each Device's Clock Offset", crate::spaces::show::name_of(w, id).unwrap_or_default()) },
         crate::live::Undo::Clock { id, offsets: before.0, raw: before.1 },
     );
     true

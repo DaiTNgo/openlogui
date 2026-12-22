@@ -1,6 +1,31 @@
 //! Device Files: columns menu, rename row, folder menu and context menus.
 
-use super::*;
+use crate::devices::files::COLS_MENU_W;
+use crate::devices::FollowIn;
+use crate::devices::files::is_adb;
+use crate::devices::files::is_ssh;
+use crate::devices::files::upload_into;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use crate::kit::overlay::menu_check_row;
+use crate::kit::overlay::menu_list;
+use crate::kit::overlay::menu_popup_style;
+use crate::kit::overlay::menu_row;
+use crate::kit::overlay::menu_sep;
+use nsh_base::ContextMenuElement;
+use nsh_base::ContextMenuEvents;
+use nsh_base::MenuEvent;
+use nsh_base::context_menu;
+use nsh_base::menu;
+use nsh_base::theme;
+use nsh_core::element::input;
+use nsh_core::overlay::Align;
+use nsh_core::overlay::Placement;
+use nsh_icon_lucide::Lucide;
+use super::NAME_INSET;
+use super::super::files_view;
 
 /// The Columns button of the header and its menu: Permissions and Owner, on or off (checkable items; the menu
 /// stays open while they are ticked). `open` is the menu's state.

@@ -519,7 +519,7 @@ pub fn status_bar(w: Ws, name: String) -> View {
         // gear never moves under the pointer (ticket 23, row 2).
         if !dock_on && !settings && d.supported() && d.kind.has_files() {
             let n4 = n.clone();
-            v = v.child(bar_btn(Lucide::PanelRight, format!("Show the right dock: Files, Transfers  {}", crate::palette::key_label("mod+alt+b")), "dev-show-dock", || false, move || devs.update(&n4, |rt| rt.dock = true)));
+            v = v.child(bar_btn(Lucide::PanelRight, format!("Show the right dock: Files, Transfers  {}", crate::kit::key_label("mod+alt+b")), "dev-show-dock", || false, move || devs.update(&n4, |rt| rt.dock = true)));
         } else {
             v = v.child(view().w(px(size::BTN)).h(px(size::BTN)).flex_none().test_id("dev-show-dock-slot"));
         }

@@ -1,6 +1,34 @@
 //! Devices: picking rows of Files and the list's keys.
 
-use super::*;
+use crate::devices::Conn;
+use crate::devices::DPanel;
+use crate::devices::FollowIn;
+use crate::devices::Request;
+use crate::devices::Rt;
+use crate::devices::ask;
+use crate::devices::base;
+use crate::devices::edit_blur;
+use crate::devices::edit_cancel;
+use crate::devices::go_back;
+use crate::devices::go_forward;
+use crate::devices::go_up;
+use crate::devices::list_focus;
+use crate::devices::open_files;
+use crate::devices::picked;
+use crate::devices::refresh;
+use crate::devices::set_list_focus;
+use crate::devices::side;
+use crate::devices::start_rename;
+use nsh_core::prelude::*;
+use crate::ws::Ws;
+use log_core::device::Kind;
+use log_core::device;
+use std::time::Duration;
+use super::edit;
+use super::files_view;
+use super::nav::list;
+use super::state::View;
+
 use crate::files::paths::now_ms;
 
 // ----- picking rows and the list's keys ------------------------------------------
@@ -108,25 +136,6 @@ pub fn answer_big(w: Ws, name: &str, edit_it: bool) {
     }
 }
 
-/// Where a Follow of Device Files reads into, asked at each Follow (the choice is not remembered).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum FollowIn {
-    /// A new Live Log Space.
-    New,
-    /// The open Live Log Space of this Device.
-    Open,
-}
-
-/// The Live Log Space a Follow on the Device `name` joins: None (a new one),
-/// or for [`FollowIn::Open`] the newest one with a tab open that follows
-/// something on this Device; a new one too when there is none.
-pub fn follow_into(w: Ws, name: &str, choice: FollowIn) -> Option<u64> {
-    if choice == FollowIn::New {
-        return None;
-    }
-    crate::live::spaces(w).into_iter().map(|(id, _)| id).filter(|id| crate::live::follows_on(w, *id, name) && w.loaded_space_untracked(*id).is_some()).max()
-}
-
 /// Follow logs in it: follows the glob `<dir>*.log` as a Live Glob, the
 /// files that match now and those that start to match. A folder with no
 /// `.log` file yet is waited on ([`wait_logs`]): Files says so, with Cancel.
@@ -174,8 +183,8 @@ pub(super) fn look_for_logs(w: Ws, name: &str, dir: String, first: bool) {
                         return;
                     }
                     w.dev.update(&n, |rt| rt.waiting_logs.retain(|x| *x != dir));
-                    let choice = if w.dev.rt_with(&n, |rt| rt.join_logs.contains(&dir)) { FollowIn::Open } else { FollowIn::New };
-                    crate::live::picker::follow_glob(w, &n, now, follow_into(w, &n, choice), None, None, pat);
+                    let into = if w.dev.rt_with(&n, |rt| rt.join_logs.contains(&dir)) { FollowIn::Open } else { FollowIn::New };
+                    ask(w, Request::FollowGlob { device: n.clone(), now, pat, into });
                 }
                 Err(e) => {
                     w.dev.update(&n, |rt| rt.waiting_logs.retain(|x| *x != dir));
@@ -189,7 +198,7 @@ pub(super) fn look_for_logs(w: Ws, name: &str, dir: String, first: bool) {
 /// Looks again after as long as a Live Glob waits (`GLOB_SCAN`),
 /// while the folder is waited on and the Device connected.
 pub(super) fn wait_logs(w: Ws, name: &str, dir: String) {
-    let secs = crate::live::held::glob_scan();
+    let secs = log_core::live::glob_scan();
     let n = name.to_string();
     w.root.run(|| {
         set_timeout(Duration::from_secs(secs), move || {

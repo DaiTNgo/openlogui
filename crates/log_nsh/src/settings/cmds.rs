@@ -3,15 +3,16 @@
 //! not a View's: they run whatever the View of their [`Ctx`].
 //!
 //! Run by an agent (`cx.actor`), a key of Settings › Agents (MCP Server,
-//! Allow control, Allow devices, Port) is refused (`mcp::gate::
-//! pref_change_allowed`): only the user grants an agent more. Both mean
+//! Allow control, Allow devices, Port) is refused (`log_core::prefs::
+//! agent_pref_change_allowed`): only the user grants an agent more. Both mean
 //! nothing without `args`: not in the Command Palette (Settings and the
 //! Keymap page are where the user does this).
 
-use crate::palette::args::{Arg, ArgKind};
-use crate::palette::ctx::Ctx;
-use crate::palette::Command;
-use crate::settings::prefs::{self, Kind};
+use crate::command::args::{Arg, ArgKind};
+use crate::command::ctx::Ctx;
+use crate::command::Command;
+use crate::ws::Ws;
+use log_core::prefs::{self, Kind};
 use log_core::keymap::{self, Shortcut};
 use serde_json::{Value, json};
 
@@ -31,6 +32,21 @@ pub fn commands() -> Vec<Command> {
         Command { args: SET_ARGS, palette: false, ..Command::view("settings.set", "Settings", "Set a Setting", set) },
         Command { args: SHORTCUT_ARGS, palette: false, ..Command::view("settings.set_shortcut", "Settings", "Set a Shortcut", set_shortcut) },
     ]
+}
+
+/// The Palette's toggle of the Performance Monitor (for this run only; whatever the View).
+pub fn performance_monitor() -> Vec<Command> {
+    vec![Command { on: Some(perf_on), ..Command::shared("workspace.toggle_performance_monitor", "Workspace", "Toggle Performance Monitor", toggle_perf) }]
+}
+
+fn perf_on(w: Ws) -> bool {
+    w.set.perf_monitor.get()
+}
+
+fn toggle_perf(w: Ws) {
+    let next = !w.set.perf_monitor.get_untracked();
+    crate::diagnostics::perf_monitor::apply(next);
+    w.set.perf_monitor.set(next);
 }
 
 /// The text a setting of kind `d` keeps for `v`, checked.
@@ -71,7 +87,7 @@ fn set(cx: &Ctx) -> Result<Value, String> {
     let key = cx.text("key").map(str::trim).ok_or("missing `key`")?;
     let d = prefs::def_of(key).ok_or_else(|| format!("there is no setting \"{key}\""))?;
     if cx.actor.is_some() {
-        crate::mcp::gate::pref_change_allowed(key)?;
+        log_core::prefs::agent_pref_change_allowed(key)?;
     }
     let key = d.key;
     if cx.flag("reset") == Some(true) {
@@ -86,24 +102,13 @@ fn set(cx: &Ctx) -> Result<Value, String> {
             // The theme's own run: it knows the themes there are.
             return crate::settings::appearance::select(&cx.with_args(json!({ "name": text })));
         }
-        if let Some(parent) = prefs::switch_parent(key).filter(|parent| text == "true" && !w.set.prefs.with_untracked(|p| p.switch(parent))) {
+        if let Some(parent) = prefs::switch_parent(key).filter(|parent| text == "true" && !w.set.prefs().with_untracked(|p| p.switch(parent))) {
             let parent = prefs::def_of(parent).map_or(parent, |p| p.label);
             return Err(format!("\"{}\" turns on only while \"{parent}\" is on", d.label));
         }
         crate::settings::set_value(w, key, text);
     }
-    Ok(json!({ "key": key, "value": value_now(w, key) }))
-}
-
-/// Setting `key` now, as JSON (a switch: true/false, a number, a choice's
-/// id or a theme's name); `Null` for no such setting.
-pub(crate) fn value_now(w: crate::ws::Ws, key: &str) -> Value {
-    let Some(d) = prefs::def_of(key) else { return Value::Null };
-    w.set.prefs.with_untracked(|p| match d.kind {
-        Kind::Switch(_) => json!(p.switch(key)),
-        Kind::Number { .. } => json!(p.number(key)),
-        Kind::Choice { .. } | Kind::Theme | Kind::Text { .. } | Kind::Folder { .. } | Kind::Path { .. } | Kind::Command { .. } => json!(p.choice(key)),
-    })
+    Ok(json!({ "key": key, "value": w.set.prefs().with_untracked(|p| p.value_json(key)) }))
 }
 
 /// The Keymap's command `name` names: a Command of the Command Palette by

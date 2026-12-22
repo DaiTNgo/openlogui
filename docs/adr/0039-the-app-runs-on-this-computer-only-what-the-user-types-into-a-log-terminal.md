@@ -70,3 +70,17 @@ What ran for real, in a pty, through the code of `log_core::terminal` (`tests/te
 
 The first version drew the app's own line editor at the prompt and sent raw keys only while a command ran. The user decided the Log Terminal should work as the Device tab's Shell does: **keys go straight to the shell**, at the prompt too. The panel's screen is a terminal that shows only what the shell draws outside a command (the prompt and the line being edited); what a command prints is the log and is never drawn there. "No terminal emulator" in the Consequences above holds for the log (the filter still strips escapes and rewrites lines); the panel's screen uses the emulator the Device tab already has. The app's custom suggestions stay in the Bottom View Terminal. See design D3, D4 and D10.
 
+
+## Amendment 2026-12-22: the panel is movable and has Stop, Hide and Close
+
+The panel no longer drops from the top bar at a fixed place. Decided in a grilling session with the user.
+
+- **Movable and resizable inside the window.** A title bar drags it, a corner resizes it (a minimum size applies), and it is kept inside the window (dragged past an edge, it is clamped). Its position and size are remembered for the next run of the app. First position: the top right, under the top bar, near the Terminal button. A window of its own (like a Bottom View group's) was not chosen for now; neither was snapping to edges.
+- **Opaque, and it shifts nothing.** It covers the Main View as before (the exception to "nothing floats over the window" stays, and no second exception is added). No transparency: alpha blending is costly on WARP (the Cloud PC has no GPU).
+- **Three buttons in the title bar, in this order: Stop · Hide · Close**, each with a tooltip and an accessible name.
+  - **Stop** shows only while a command runs: ⌃C, killed after 2 seconds if it ignores it; the shell lives and the lines stay.
+  - **Hide** collapses the panel; the shell and its command live on. It is what ⌃` already does (⌃` stays Hide/Show only).
+  - **Close** ends the shell and its command. The panel collapses and its state is "Shell stopped · Enter to start"; opening it again and pressing Enter starts a new shell in the home folder (variables and aliases lost). It asks once when a command is running ("End the shell and `npm run dev`?"), and not when the shell is idle. Lines already logged stay; only Clear, with Undo, removes them. Nothing starts by itself: Close is not undone by opening the panel.
+- **Maximized stays**, as a toggle (and a double click on the title bar); the free size is kept apart and comes back when it is toggled off.
+- **The top bar's Terminal button** keeps its label and still blinks while the program waits for input. A dot beside it is lit while the panel is hidden and the shell lives, and dimmed after Close (existing colour tokens, no new text).
+- **Close has no default shortcut** (one key that kills the shell is too easy to hit); it is a Command in the palette, "Close Log Terminal", that the user may bind in the Keymap. Esc still gives the focus back to the log and does not close the panel.

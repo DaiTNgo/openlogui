@@ -1,21 +1,12 @@
 //! Held: the limits, keys and small helpers of a Live Log Space.
 
-use super::*;
+use log_core::live::source::EarlierFile;
+use std::time::Duration;
+use std::time::Instant;
 
-/// The `format_key` of every Browser Console source.
-pub const BROWSER_KEY: &str = "browser-console";
 /// The key every Logcat's Log Format is kept by: the built-in "logcat"
 /// format's glob (`logcat*`) picks it on its own.
-pub use log_core::live::LOGCAT_KEY;
-
-/// The key a Log Terminal's Log Format is kept by (a command's output has no
-/// file name of its own).
-pub const TERMINAL_KEY: &str = "terminal";
-
-/// The `format_key` of a followed file at `path` on a Device: its name.
-pub fn key_of_path(path: &str) -> String {
-    path.rsplit(['/', '\\']).next().unwrap_or(path).to_string()
-}
+pub use log_core::live::{BROWSER_KEY, LOGCAT_KEY, TERMINAL_KEY, key_of_path};
 
 /// The local clock, as Breaks write it (`10:07:07`).
 pub fn now() -> String {
@@ -25,27 +16,6 @@ pub fn now() -> String {
 /// `1,204`.
 pub fn grouped(n: usize) -> String {
     crate::kit::grouped(n)
-}
-
-/// How many older lines one Load more adds to a Remote File.
-pub const LOAD_MORE_STEP: usize = 10_000;
-/// How often, in seconds, a Live Glob checks its folder for new files.
-pub const GLOB_SCAN: u64 = 5;
-
-/// `default`, unless the environment variable `var` says another number: the
-/// headless tests shorten the fixed values with it.
-pub fn tuned(var: &str, default: u64) -> u64 {
-    std::env::var(var).ok().and_then(|v| v.parse().ok()).filter(|n| *n > 0).unwrap_or(default)
-}
-
-/// [`LOAD_MORE_STEP`] (`$LOG_NSH_LOAD_MORE_STEP` in tests).
-pub fn load_more_step() -> usize {
-    tuned("LOG_NSH_LOAD_MORE_STEP", LOAD_MORE_STEP as u64) as usize
-}
-
-/// [`GLOB_SCAN`] (`$LOG_NSH_GLOB_SCAN` in tests).
-pub fn glob_scan() -> u64 {
-    tuned("LOG_NSH_GLOB_SCAN", GLOB_SCAN)
 }
 
 /// The settings a Live file reads by (Settings › Files and memory).
@@ -61,7 +31,7 @@ pub struct Limits {
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits { window: 100_000, step: LOAD_MORE_STEP, full: 2_000_000 }
+        Limits { window: 100_000, step: log_core::live::LOAD_MORE_STEP, full: 2_000_000 }
     }
 }
 

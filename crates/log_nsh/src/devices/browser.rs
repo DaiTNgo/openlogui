@@ -10,9 +10,9 @@
 //! Nothing here sends a CDP command: the connection is `log_core`'s `cdp`
 //! module's, which only lists tabs and reads consoles.
 //!
-//! What the tab's Follow asks of a Live Log Space is a [`FollowRequest`]: the
-//! sources to read (`SourceSpec::BrowserTab`, `SourceSpec::UrlPattern`) and the
-//! Live Log Space they go into. [`follow`] hands it to `live::browser`, which
+//! What the tab's Follow asks of a Live Log Space is an [`Request::FollowBrowser`](super::Request): the
+//! tabs ticked, the URL Pattern and the Live Log Space they go into. `live::browser` picks the
+//! sources to read (`SourceSpec::BrowserTab`, `SourceSpec::UrlPattern`) and
 //! makes a `BrowserConsoleSource` of each ([`console_source`]: the Device's
 //! hub from [`ensure_hub`], and the [`TabClaims`] shared by every source of
 //! that hub). A Live Log Space opened again starts its sources on its own,
@@ -34,7 +34,6 @@ use log_core::device::browser_url::{UrlMatcher, host_path, pattern_text};
 use log_core::device::{Device, Kind};
 use crate::kit::*;
 use nsh_base::theme;
-use crate::spaces::entry::SourceSpec;
 use crate::ws::*;
 use log_core::cdp::{self, BrowserHub, Endpoint, HubConfig, HubState, HubStatus, TabInfo, TabKind};
 use log_core::live::{BrowserConsoleSource, BrowserFollow, LatestUrl, LineSource, SourceHandle, TabClaims};
@@ -164,6 +163,8 @@ pub struct BrowserRt {
     pub pattern: String,
     /// The Live Log Space chosen for Follow (None: a new one).
     pub into: Option<u64>,
+    /// Counts the Follows that did not work: the tab gives the URL Pattern back to its field.
+    pub refused: u64,
 }
 
 /// Connecting `d`: a hub starts, and what it says is mirrored into the Device's
@@ -251,7 +252,7 @@ fn apply(w: Ws, name: &str, now: HubState, reached: &mut bool) -> bool {
                 rt.browser.ticks.clear();
             });
             // Sources of a Live Log Space that read through the hub keep trying, and the registry keeps it.
-            if !crate::live::uses_browser(w, name) {
+            if !w.dev.live_use.with_untracked(|(_, browsers)| browsers.iter().any(|d| d == name)) {
                 drop_hub(name);
             }
             true
@@ -260,38 +261,6 @@ fn apply(w: Ws, name: &str, now: HubState, reached: &mut bool) -> bool {
 }
 
 // ----- the tab --------------------------------------------------------------------
-
-/// What a Follow in a Device Browser's tab asks of a Live Log Space.
-#[derive(Clone, PartialEq, Debug)]
-pub struct FollowRequest {
-    /// The Device Browser.
-    pub device: String,
-    /// What to read, in the order picked: each ticked tab, then the URL Pattern.
-    pub picks: Vec<Pick>,
-    /// The Live Log Space of this Device it goes into (None: a new one named after the Device).
-    pub into: Option<u64>,
-    /// What a new Live Log Space is called (None: the Device's name).
-    pub name: Option<String>,
-}
-
-/// One source of a [`FollowRequest`].
-#[derive(Clone, PartialEq, Debug)]
-pub struct Pick {
-    /// `SourceSpec::BrowserTab` (URL and latest URL are the tab's URL now) or
-    /// `SourceSpec::UrlPattern` (without scheme).
-    pub spec: SourceSpec,
-    /// The `targetId` of the tab ticked, to start on exactly it (None: a URL
-    /// Pattern; the source finds each tab by its URL).
-    pub target_id: Option<String>,
-}
-
-/// Follow: reads what `req` says in the Live Log Space `req.into`, or a new
-/// one: a Browser Console source for each pick, saved in the Log Space to read
-/// again when it opens again (`live::browser::follow`). The text of what was
-/// done, or why nothing was.
-pub fn follow(w: Ws, req: FollowRequest) -> Result<String, String> {
-    crate::live::browser::follow(w, req)
-}
 
 /// A tab (or a worker) of the list, as a row shows it.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -358,28 +327,6 @@ pub fn pattern_state(typed: &str) -> PatternState {
     }
 }
 
-/// What Follow reads: each tab ticked that is still in `tabs`, then the URL
-/// Pattern when one is typed. Err (what to tell the user): the pattern is
-/// not good, or nothing is picked.
-pub fn follow_picks(device: &str, tabs: &[TabInfo], ticks: &[String], pattern: &str) -> Result<Vec<Pick>, String> {
-    let pattern = pattern_state(pattern);
-    if let PatternState::Invalid(why) = &pattern {
-        return Err(format!("{why}. Fix it, or clear it, to follow"));
-    }
-    let mut picks: Vec<Pick> = tabs
-        .iter()
-        .filter(|t| ticks.contains(&t.target_id))
-        .map(|t| Pick { spec: SourceSpec::BrowserTab { device: device.to_string(), url: t.url.clone(), last_url: t.url.clone() }, target_id: Some(t.target_id.clone()) })
-        .collect();
-    if let PatternState::Valid(_, text) = pattern {
-        picks.push(Pick { spec: SourceSpec::UrlPattern { device: device.to_string(), pattern: text }, target_id: None });
-    }
-    if picks.is_empty() {
-        return Err("Tick a tab, or type a URL Pattern, to follow".to_string());
-    }
-    Ok(picks)
-}
-
 /// The line over Follow: what will be read, and whether it is a problem.
 pub fn foot_text(ticked: usize, pattern: &PatternState, matching: usize) -> (String, bool) {
     match (ticked, pattern) {
@@ -442,7 +389,7 @@ fn connecting(w: Ws, name: String) -> View {
 /// The Live Log Spaces to read this Device's files into, by id and name: any
 /// of them (a Live Log Space follows files on several Devices).
 fn spaces_of(w: Ws, _device: &str) -> Vec<(u64, String)> {
-    crate::live::spaces(w)
+    super::live_spaces(w)
 }
 
 fn connected(w: Ws, name: String) -> View {
@@ -518,6 +465,15 @@ fn connected(w: Ws, name: String) -> View {
 
     // The foot: the URL Pattern, what will be read, the Log Space, Follow.
     let typed = signal(devs.rt_with(&name, |rt| rt.browser.pattern.clone()));
+    // A Follow that did not work: its pattern (still in the Device's state) comes back to the field.
+    let refused_before = std::cell::Cell::new(devs.rt_with(&name, |rt| rt.browser.refused));
+    let n = name.clone();
+    effect(move || {
+        let now = devs.rt_with(&n, |rt| rt.browser.refused);
+        if refused_before.replace(now) != now {
+            untracked(|| typed.set(devs.rt_with(&n, |rt| rt.browser.pattern.clone())));
+        }
+    });
     let n = name.clone();
     let pattern_field = input()
         .flex_1()
@@ -638,20 +594,22 @@ fn tab_row(w: Ws, name: &str, r: &Row) -> View {
 }
 
 /// Follow, pressed (or Enter in the URL Pattern field): what is picked goes to
-/// [`follow`], and what was said or not done is told. A Follow that worked
+/// [`Request::FollowBrowser`](super::Request), and what was said or not done is told. A Follow that worked
 /// clears the ticks and the field.
 fn press_follow(w: Ws, name: &str, typed: Signal<String>) {
     let (tabs, ticks, pattern, into) = w.dev.rt_with(name, |rt| (rt.browser.state.as_ref().map(|s| s.tabs.clone()).unwrap_or_default(), rt.browser.ticks.clone(), rt.browser.pattern.clone(), rt.browser.into));
-    let picks = match follow_picks(name, &tabs, &ticks, &pattern) {
-        Ok(p) => p,
-        Err(e) => return w.say(e),
-    };
     // A Follow that worked opens its Log Space, and this tab, which owns the
     // field's signal, goes: the field is cleared before, and given back when
     // it did not work (then this tab is still here).
-    let held = typed.get();
     typed.set(String::new());
-    match follow(w, FollowRequest { device: name.to_string(), picks, into, name: None }) {
+    super::ask(w, super::Request::FollowBrowser { device: name.to_string(), tabs, ticks, pattern, into });
+}
+
+/// What a [`Request::FollowBrowser`](super::Request) came to (told by the Effect that did it): a
+/// Follow that worked clears the ticks and the pattern; one that did not says why and has the tab
+/// give the pattern back to its field.
+pub fn followed(w: Ws, name: &str, said: Result<String, String>) {
+    match said {
         Ok(said) => {
             w.dev.update(name, |rt| {
                 rt.browser.ticks.clear();
@@ -660,7 +618,7 @@ fn press_follow(w: Ws, name: &str, typed: Signal<String>) {
             w.say(said);
         }
         Err(e) => {
-            typed.set(held);
+            w.dev.update(name, |rt| rt.browser.refused += 1);
             w.say(e);
         }
     }
@@ -728,6 +686,11 @@ pub fn open_a_browser(w: Ws, device: &str, over: String, port: u16, note: Signal
             });
         })
     });
+}
+
+/// [`test`] run off the UI thread (for a caller that waits for the sentence).
+pub(crate) async fn test_off_ui(endpoint: Endpoint) -> Result<String, String> {
+    blocking(move || runtime().block_on(test(endpoint))).await.unwrap_or_else(|e| Err(e.to_string()))
 }
 
 /// Test: connects to the browser at `endpoint` off the UI thread, and says on
@@ -871,36 +834,6 @@ mod tests {
             PatternState::Invalid(why) => assert!(why.starts_with("The URL Pattern “localhost:[3000/*” is not valid"), "{why}"),
             other => panic!("{other:?}"),
         }
-    }
-
-    #[test]
-    fn follow_reads_the_ticked_tabs_then_the_pattern() {
-        let ticks = vec!["c".to_string(), "gone".to_string(), "a".to_string()];
-        let picks = follow_picks("chrome-dev", &some_tabs(), &ticks, "http://localhost:3000/*").unwrap();
-        assert_eq!(
-            picks,
-            vec![
-                Pick { spec: SourceSpec::BrowserTab { device: "chrome-dev".into(), url: "http://localhost:3000/cart".into(), last_url: "http://localhost:3000/cart".into() }, target_id: Some("a".into()) },
-                Pick { spec: SourceSpec::BrowserTab { device: "chrome-dev".into(), url: "http://localhost:3000/checkout".into(), last_url: "http://localhost:3000/checkout".into() }, target_id: Some("c".into()) },
-                Pick { spec: SourceSpec::UrlPattern { device: "chrome-dev".into(), pattern: "localhost:3000/*".into() }, target_id: None },
-            ]
-        );
-        // The source of a tab is named `<device> › <host/path>`.
-        assert_eq!(picks[0].spec.label(), "chrome-dev › localhost:3000/cart");
-        assert_eq!(picks[2].spec.label(), "chrome-dev › localhost:3000/*");
-    }
-
-    #[test]
-    fn follow_needs_something_picked_and_a_good_pattern() {
-        let e = follow_picks("chrome-dev", &some_tabs(), &[], "").unwrap_err();
-        assert!(e.contains("Tick a tab"), "{e}");
-        // A tick of a tab that is no longer there is nothing.
-        assert!(follow_picks("chrome-dev", &some_tabs(), &["gone".to_string()], "").is_err());
-        let e = follow_picks("chrome-dev", &some_tabs(), &["a".to_string()], "localhost:[3000/*").unwrap_err();
-        assert!(e.contains("is not valid") && e.contains("Fix it"), "{e}");
-        // A tick alone, a pattern alone.
-        assert_eq!(follow_picks("d", &some_tabs(), &["a".to_string()], "").unwrap().len(), 1);
-        assert_eq!(follow_picks("d", &[], &[], "localhost:3000/*").unwrap().len(), 1);
     }
 
     #[test]

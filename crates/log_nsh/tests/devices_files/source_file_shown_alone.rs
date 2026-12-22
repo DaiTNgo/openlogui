@@ -7,7 +7,7 @@
 //! that file with its Source File's Log Format, then its File's Own.
 
 use log_core::log_format::{FormatChoice, LogFormat};
-use log_nsh::spaces::timeline::Space;
+use log_nsh::spaces::Space;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;

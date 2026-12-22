@@ -5,12 +5,12 @@
 use crate::kit::*;
 use crate::kit::overlay::tip_wrapped;
 use crate::kit::tokens::AppTheme;
-use crate::settings::prefs::{Def, Kind};
+use log_core::prefs::{Def, Kind};
 use crate::ws::*;
 use nsh_base::theme;
 use nsh_core::prelude::*;
 use nsh_icon::Icon;
-use super::*;
+use crate::settings::set_value;
 
 /// The words beside a control give way before anything else in its bar.
 const WORDS_SHRINK: f32 = 100.0; // token-ok: a flex weight, not a size
@@ -46,6 +46,6 @@ pub(crate) fn setting_control(w: Ws, d: &'static Def, icon: Icon, id: &'static s
                 .flex_shrink(1.0)
                 .overflow_hidden()
                 .child(ui("All Log Spaces").truncate().text_xs().text_color(theme().hint()).test_id(&format!("{id}-global")))
-                .child(text_btn("Change in Settings", format!("{id}-settings"), move || open(w, d.page))),
+                .child(text_btn("Change in Settings", format!("{id}-settings"), move || w.open_settings(d.page))),
         )
 }

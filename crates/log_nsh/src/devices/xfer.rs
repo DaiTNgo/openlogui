@@ -3,7 +3,24 @@
 //! a folder as one Transfer row, Cancel, names that clash asked about
 //! ([`Clash`]), and the walk of a recursive Delete.
 
-use super::*;
+use crate::devices::Transfer;
+use crate::devices::base;
+use crate::devices::set_list_focus;
+use nsh_core::prelude::*;
+use crate::ws::Ws;
+use log_core::device::FileEntry;
+use log_core::device::Kind;
+use log_core::device;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+use super::nav::list;
+use tokio::sync::mpsc;
+
 use crate::files::paths::now_ms;
 use super::files_view::{free_local, keep_both_name, local_name};
 use std::cell::Cell;
@@ -15,7 +32,7 @@ pub const XFER_AT_ONCE: u64 = 4;
 
 /// [`XFER_AT_ONCE`] (`$LOG_NSH_XFER_AT_ONCE` in tests).
 fn at_once() -> usize {
-    crate::live::held::tuned("LOG_NSH_XFER_AT_ONCE", XFER_AT_ONCE) as usize
+    log_core::live::tuned("LOG_NSH_XFER_AT_ONCE", XFER_AT_ONCE) as usize
 }
 
 /// One file to copy, as part of the Transfer row `tid`.

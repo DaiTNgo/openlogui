@@ -4,7 +4,7 @@
 //! Logcat read again with the new values.
 
 use nsh_icon_lucide::Lucide;
-use super::logcat_advanced::{self as adv_ui, AdvState, Reads};
+use crate::devices::logcat_advanced::{self as adv_ui, AdvState, Reads};
 use log_core::device::{Follow, LogcatSpec};
 use crate::kit::*;
 use nsh_base::theme;
@@ -109,6 +109,37 @@ fn save(w: Ws) {
     });
 }
 
+/// Edit… and Save on the Logcat `ix` of the Live Log Space `id` with the
+/// values given (what is not given stays): the Logcat reads them from now
+/// on. Off the UI thread, as Save is; the status bar says how it ended.
+pub fn replace_with(w: Ws, id: u64, ix: usize, buffers: Option<Vec<String>>, app: Option<String>, advanced: Option<log_core::adb::advanced::LogcatAdvanced>) -> Result<(), String> {
+    let Some((device, what)) = w.live.info.with_untracked(|m| m.get(&id).and_then(|i| i.files.get(ix).map(|f| (f.device.clone(), f.what.clone())))) else { return Err("no such source".into()) };
+    let Follow::Logcat(was) = what else { return Err("that source is not a Logcat".into()) };
+    let buffers = buffers.unwrap_or_else(|| ticked(&was.buffers));
+    let app = app.unwrap_or_else(|| log_core::device::adb::packages_text(&was.packages));
+    let new = spec_of(&buffers, &app, advanced.unwrap_or_else(|| was.advanced.clone()));
+    if new == was {
+        return Ok(());
+    }
+    let pid = new.advanced.pid.map(|p| p.to_string()).unwrap_or_default();
+    if let Some(why) = crate::devices::logcat_advanced::blocked_by(&new.advanced, &pid, &new.packages) {
+        return Err(why);
+    }
+    let Some(d) = w.dev.get(&device) else { return Err(format!("No Device called {device}")) };
+    let window = super::limits(w).window;
+    let ed = Editing { id, ix, device, was };
+    w.root.run(|| {
+        spawn(async move {
+            let spec = new.clone();
+            let r = blocking(move || log_core::device::remote().logcat_replace(&d, &spec, window)).await.unwrap_or_else(|e| Err(e.to_string()));
+            if let Err(why) = r.and_then(|cmd| apply(w, &ed, new, cmd)) {
+                w.say(format!("Could not change the Logcat: {why}"));
+            }
+        })
+    });
+    Ok(())
+}
+
 /// The Logcat of `ed` is told `cmd` (a Replace: it reads `new` from now
 /// on; the lines read stay, a Break before the new ones); its name and
 /// saved source follow.
@@ -125,10 +156,10 @@ pub fn apply(w: Ws, ed: &Editing, new: LogcatSpec, cmd: log_core::live::SourceCo
     })
     .flatten();
     if done.is_none() {
-        return Err(format!("The Logcat of {} is no longer in {}", ed.device, w.name_of(ed.id).unwrap_or_default()));
+        return Err(format!("The Logcat of {} is no longer in {}", ed.device, crate::spaces::show::name_of(w, ed.id).unwrap_or_default()));
     }
     let spec = SourceSpec::Logcat { device: ed.device.clone(), buffers: new.buffers.clone(), packages: new.apps(), advanced: new.advanced.clone() };
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == ed.id) {
             match e.sources.iter().position(|s| super::is_source_of(s, &ed.device, &old)) {
                 Some(k) => e.sources[k] = spec.clone(),

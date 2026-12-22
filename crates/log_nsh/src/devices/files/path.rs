@@ -1,6 +1,29 @@
 //! Device Files: the path field and its suggestions.
 
-use super::*;
+use crate::devices::files::HINT_H;
+use crate::devices::files::filter_field;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use log_core::device;
+use nsh_base::theme;
+use nsh_core::element::input;
+use nsh_core::element::overlay;
+use nsh_core::keymap::When;
+use nsh_core::overlay::Align;
+use nsh_core::overlay::Placement;
+use nsh_icon_lucide::Lucide;
+use super::PATH_BLUR_WAIT_MS;
+use super::PATH_FOCUS_WAIT_MS;
+use super::PATH_PAD;
+use super::PICK_ABORT_MS;
+use super::SUGGEST_MAX;
+use super::SUGGEST_W;
+use super::SUGGEST_WAIT_MS;
+use super::super::files_view;
+use super::super::xfer;
+use super::tool;
 
 /// The last part of a path (`app.log`, `old/`).
 pub(super) fn short(p: &str) -> String {
@@ -293,7 +316,6 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                 ),
             )
         }));
-    let (nb, nf) = (n.clone(), n.clone());
     view()
         .flex_none()
         .px_2()
@@ -305,21 +327,11 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                 .flex_row()
                 .items_center()
                 .gap_1()
-                .child(dynamic(move || {
-                    let (_, back, fwd) = nav.get();
-                    let (nb, nf) = (nb.clone(), nf.clone());
-                    let (kb, kf) = if apple_keys() { ("mod+[", "mod+]") } else { ("alt+left", "alt+right") };
-                    view()
-                        .flex_row()
-                        .gap_0p5()
-                        .child(tool(Lucide::ArrowLeft, format!("Back  {}", crate::palette::key_label(kb)), "dev-back", back, false, move || crate::devices::go_back(w, &nb)))
-                        .child(tool(Lucide::ArrowRight, format!("Forward  {}", crate::palette::key_label(kf)), "dev-forward", fwd, false, move || crate::devices::go_forward(w, &nf)))
-                }))
                 // Kept at `/`, disabled: the path field does not move (ticket 23, row 8).
                 .child(dynamic(move || {
                     let n = n3.clone();
                     let up = nav.get().0 != "/";
-                    tool(Lucide::ArrowUp, if up { "Up one folder".to_string() } else { "At the top folder".to_string() }, "dev-up", up, false, move || crate::devices::go_up(w, &n))
+                    tool(Lucide::CornerLeftUp, if up { "Up one folder".to_string() } else { "At the top folder".to_string() }, "dev-up", up, false, move || crate::devices::go_up(w, &n))
                 }))
                 .child(tool(Lucide::House, "Home folder".to_string(), "dev-home", true, false, move || crate::devices::go_home(w, &nh)))
                 .child(path_box)
@@ -334,7 +346,7 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                         if filtering.get() {
                             return untracked(|| filter_field(w, &n));
                         }
-                        tool(Lucide::Search, format!("Filter names  {}", crate::palette::key_label("mod+f")), "dev-files-filter-toggle", true, false, move || {
+                        tool(Lucide::Search, format!("Filter names  {}", crate::kit::key_label("mod+f")), "dev-files-filter-toggle", true, false, move || {
                             devs.update(&n, |rt| rt.filter = Some(String::new()))
                         })
                     }
