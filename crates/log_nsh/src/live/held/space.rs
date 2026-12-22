@@ -109,6 +109,11 @@ pub struct Plan {
     pub(super) arrived: Option<Vec<(u64, i64)>>,
     pub(super) uids: Vec<u64>,
     pub(super) ticks: u32,
+    /// The rows to add after those of `base` when the order is not one that
+    /// `Space::appended_in` places by itself (File and Auto, Received over
+    /// several ticks), each as (file, line in it): worked out in
+    /// [`LiveSpace::plan`] from the batch only. None: `base` adds by its own rule.
+    pub(super) extra: Option<Vec<(usize, usize)>>,
 }
 
 /// The rows of the lines in `arrived`, each as (file, line in it): a line
@@ -139,13 +144,15 @@ impl Plan {
     /// The slow part of a build: new lines added to the last build, else the
     /// space built again from its files, in the order of `order`.
     pub fn build(self, buckets: usize, labels: usize) -> Prepared {
-        let Plan { base, name, files, reading, alone, had, first, version, order, listed, arrived, uids, ticks } = self;
-        let grown = base.as_ref().and_then(|(b, h)| match order {
-            RowOrder::Time => b.appended(h),
+        let Plan { base, name, files, reading, alone, had, first, version, order, listed, arrived, uids, ticks, extra } = self;
+        let grown = base.as_ref().and_then(|(b, h)| match (order, &extra) {
+            // The rows the plan placed (File, Auto, several ticks of Received): only those are added.
+            (RowOrder::Received | RowOrder::File | RowOrder::Auto, Some(rows)) => b.extended(h, rows.clone()),
+            (RowOrder::Time, _) => b.appended(h),
             // A tick is sorted by its own time and goes after every row there is.
-            RowOrder::Received => b.appended_in(h, RowOrder::Received),
+            (RowOrder::Received, None) => b.appended_in(h, RowOrder::Received),
             // Lines of a file go in the middle of the rows: built again.
-            RowOrder::File | RowOrder::Auto => None,
+            (RowOrder::File | RowOrder::Auto, None) => None,
         });
         let space = match (grown, order) {
             (Some(s), _) => s,
@@ -154,6 +161,7 @@ impl Plan {
                 let rows: Vec<u64> = match (&base, arrived) {
                     (_, Some(a)) => arrival_rows(&a, &uids, &first, &had),
                     // Added to the last build, which could not take them: its rows, then this tick's.
+                    (Some((b, _)), None) if extra.is_some() => (0..b.len()).filter_map(|n| b.place(n)).chain(extra.iter().flatten().copied()).map(|(f, l)| pack(f, l)).collect(),
                     (Some((b, h)), None) => (0..b.len()).filter_map(|n| b.place(n)).chain(Space::sort_tick(&files, h)).map(|(f, l)| pack(f, l)).collect(),
                     (None, None) => Vec::new(),
                 };
@@ -1024,15 +1032,70 @@ impl LiveSpace {
         // while what is added is the lines of one pump (Received): the order they
         // came in is that of the pump's own sorting; more pumps are built from it.
         // A file's lines go in the middle of the rows in File order.
-        let adds = !(self.order == RowOrder::Received && self.ticks > 1) && !matches!(self.order, RowOrder::File | RowOrder::Auto);
+        let firsts: Vec<i64> = self.files.iter().map(|f| f.first).collect();
+        // Only lines were added at the end of each file since the last build.
+        let grown = self.built.is_some() && !self.rebuild && self.built_first == firsts && now.len() == self.had.len() && now.iter().zip(&self.had).all(|(n, h)| n >= h);
+        // What goes after the rows of the last build when the Space cannot place it itself.
+        let (adds, extra) = match self.order {
+            RowOrder::Time => (true, None),
+            RowOrder::Received if self.ticks <= 1 => (true, None),
+            RowOrder::Received => match grown.then(|| self.tail_rows(&now)).flatten() {
+                Some(rows) => (true, Some(rows)),
+                None => (false, None),
+            },
+            RowOrder::File | RowOrder::Auto => match grown.then(|| self.file_tail_rows(&now)).flatten() {
+                Some(rows) => (true, Some(rows)),
+                None => (false, None),
+            },
+        };
         let base = match (&self.built, self.rebuild) {
             (Some(b), false) if adds && b.alone_formats_are(&alone) => Some((b.clone(), self.had.clone())),
             _ => None,
         };
+        let extra = extra.filter(|_| base.is_some());
         let files = self.files.iter().enumerate().map(|(i, f)| SpaceFile::read(f.name.clone(), PathBuf::from(f.label()), f.parsed.clone()).with_clock_offset_ms(self.offset_for_row(i)).with_row_key(f.uid, f.first)).collect();
         // The order the lines came in, for a build from scratch in Received.
         let arrived = (base.is_none() && self.order == RowOrder::Received).then(|| self.arrived.iter().copied().collect());
-        Some(Plan { base, name: self.name.clone(), files, reading: self.reading.clone(), alone, had: now, first: self.files.iter().map(|f| f.first).collect(), version: self.version, order: self.order, listed: crate::spaces::entry::listed_order(&self.listed, self.files.len()), arrived, uids: self.files.iter().map(|f| f.uid).collect(), ticks: self.ticks })
+        Some(Plan { base, name: self.name.clone(), files, reading: self.reading.clone(), alone, had: now, first: self.files.iter().map(|f| f.first).collect(), version: self.version, order: self.order, listed: crate::spaces::entry::listed_order(&self.listed, self.files.len()), arrived, uids: self.files.iter().map(|f| f.uid).collect(), ticks: self.ticks, extra })
+    }
+
+    /// Received over several pumps: the lines that came after the last build,
+    /// in the order they came (the end of `arrived`, as a build from scratch
+    /// reads it), each as (file, line). Costs the batch, not all lines. None
+    /// when they are not exactly the lines the files took.
+    fn tail_rows(&self, now: &[usize]) -> Option<Vec<(usize, usize)>> {
+        let want: usize = now.iter().zip(&self.had).map(|(n, h)| n - h).sum();
+        let mut out = Vec::with_capacity(want);
+        for &(uid, seq) in self.arrived.iter().rev() {
+            if out.len() > want {
+                return None;
+            }
+            let Some(f) = self.files.iter().position(|f| f.uid == uid) else { continue };
+            let line = seq - self.files[f].first;
+            if line < 0 || (line as usize) < self.had[f] {
+                // Older than the last build: so is every line before it.
+                break;
+            }
+            if line as usize >= now[f] {
+                return None;
+            }
+            out.push((f, line as usize));
+        }
+        out.reverse();
+        (out.len() == want && want > 0).then_some(out)
+    }
+
+    /// File order: the new lines of the one file that took lines, when no file
+    /// listed after it holds any (its block is the last), as (file, line).
+    fn file_tail_rows(&self, now: &[usize]) -> Option<Vec<(usize, usize)>> {
+        let mut grown = (0..now.len()).filter(|&i| now[i] > self.had[i]);
+        let (Some(last), None) = (grown.next(), grown.next()) else { return None };
+        let listed = crate::spaces::entry::listed_order(&self.listed, self.files.len());
+        let at = listed.iter().position(|&i| i == last)?;
+        if listed[at + 1..].iter().any(|&i| now[i] > 0) {
+            return None;
+        }
+        Some((self.had[last]..now[last]).map(|line| (last, line)).collect())
     }
 
     /// A file waits on a lost connection or on a sign-in: the UI keeps
