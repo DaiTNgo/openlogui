@@ -5,5 +5,6 @@
 mod undo;
 pub use undo::Undo;
 pub(crate) mod compute;
+pub(crate) mod worked;
 pub mod scope;
 pub(crate) mod cmds;

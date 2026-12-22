@@ -172,7 +172,7 @@ impl Ws {
             columns: self.fh.columns,
             listed: self.fp.listed,
             highlights: None,
-            runs: ViewRuns { search: self.search.run, pass: self.fh.pass_run, paint: self.fh.paint_run, pass_seq: self.fh.pass_seq, list_seq: self.fp.seq },
+            runs: ViewRuns { search: self.search.run, pass: self.fh.pass_run, paint: self.fh.paint_run, pass_seq: self.fh.pass_seq, pass_done: self.fh.pass_done, paint_done: self.fh.paint_done, list_seq: self.fp.seq },
         }
     }
 
