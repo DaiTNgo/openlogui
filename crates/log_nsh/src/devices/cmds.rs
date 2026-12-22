@@ -221,7 +221,7 @@ pub(crate) fn save_device_from(w: Ws, old_name: &str, d: &Device, agent: bool, f
         });
         let page = Page::Device(old_name.to_string());
         if w.pages.with_untracked(|v| v.contains(&page)) {
-            crate::ws::close_page(w, &page);
+            super::conn::close_tab(w, old_name);
             crate::ws::show_page(w, Page::Device(d.name.clone()));
         }
     }

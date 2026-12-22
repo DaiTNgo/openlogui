@@ -362,6 +362,14 @@ pub fn watch_tabs(w: Ws) {
     });
 }
 
+/// Closes the Device's tab from inside `devices` (a removal, a rename, the close that waited for an
+/// upload) and lets go of it at once: `watch_tabs` diffs the open Pages between runs, so a close
+/// and a `show_page` of the same Device in one batch would not show up there.
+pub(super) fn close_tab(w: Ws, name: &str) {
+    crate::ws::close_page(w, &Page::Device(name.to_string()));
+    tab_closed(w, name);
+}
+
 /// The Device's tab was closed: that is its disconnect. The Shell, Files,
 /// questions waiting and the Shell's output all go; opened again, the tab
 /// starts afresh (on its Settings, or connecting on a double click).
