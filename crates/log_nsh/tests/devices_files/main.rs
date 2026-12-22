@@ -9,8 +9,16 @@ use std::sync::{Mutex, MutexGuard};
 static SERIAL: Mutex<()> = Mutex::new(());
 
 /// Held by a test for its whole run. A test that panicked poisons it; the next one goes on.
+/// The `LOG_NSH_*` variables an earlier test set are removed first: a Cache Folder left
+/// behind moves the next test's remote copies away from where it reads them.
 pub fn serial() -> MutexGuard<'static, ()> {
-    SERIAL.lock().unwrap_or_else(|e| e.into_inner())
+    let guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let ours: Vec<_> = std::env::vars_os().map(|(k, _)| k).filter(|k| k.to_string_lossy().starts_with("LOG_NSH_")).collect();
+    for k in ours {
+        // SAFETY: under the lock, with no engine of another test running.
+        unsafe { std::env::remove_var(k) };
+    }
+    guard
 }
 
 mod add_device_dialog;

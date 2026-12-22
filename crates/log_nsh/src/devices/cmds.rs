@@ -41,7 +41,7 @@ const ADB_SERIAL: Arg = Arg::optional("adb_serial", ArgKind::Text, "ADB: the dev
 const SERIAL_PORT: Arg = Arg::optional("serial_port", ArgKind::Text, "Serial: the port (/dev/tty.usbserial-1).");
 const BAUD: Arg = Arg::optional("baud", ArgKind::Int, "Serial: the speed (115200 by default).");
 const LOG_COMMAND: Arg = Arg::optional("log_command", ArgKind::Text, "Telnet: the command whose output is the log.");
-const VARIABLES: Arg = Arg::optional("variables", ArgKind::Text, "Its Device Variables, one `name = value` a line, as its Settings' Variables field holds them (all of them: they replace those it has; \"\" for none). A name is letters, digits, - and _, and not args, device, user or only digits. Needs Allow devices.");
+const VARIABLES: Arg = Arg::optional("variables", ArgKind::Text, "Its Device Variables, one `name = value` a line (all of them: they replace those it has; \"\" for none). A name is letters, digits, - and _, and not args, device, user or only digits. Needs Allow devices.");
 pub(crate) const DEVICE: Arg = Arg::required("device", ArgKind::Text, "The Device's name, as the Devices dock lists it.");
 
 const ADD_ARGS: &[Arg] = &[Arg::required("name", ArgKind::Text, "The new Device's name."), KIND, HOST, USER, PORT, SIGN_IN, KEY_PATH, ASKS, JUMP, TAGS, DEFAULT_LOGS, ADB_SERIAL, SERIAL_PORT, BAUD, LOG_COMMAND, VARIABLES];
@@ -240,8 +240,7 @@ fn apply_fields(cx: &Ctx, d: &mut Device) -> Result<(), String> {
     Ok(())
 }
 
-/// The Device Variables `variables` gives, read as Device Settings' field
-/// reads them (`parse_vars`); `Err` names each line it would not keep, and
+/// The Device Variables `variables` gives, one `name = value` a line (`parse_vars`); `Err` names each line it would not keep, and
 /// why (a bad name, a reserved one, a name written twice).
 fn vars_arg(text: &str) -> Result<Vec<(String, String)>, String> {
     let (vars, bad) = log_core::device::parse_vars(text);

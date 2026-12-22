@@ -160,7 +160,8 @@ pub fn App() -> impl IntoElement {
         if view::columns::cancel() {
             return;
         }
-        if w.dev.adding().with_untracked(|a| a.is_some()) {
+        if devices::add_dialog::escape_over(w) {
+        } else if w.dev.adding().with_untracked(|a| a.is_some()) {
             // With no field focused the dialog's own Esc is not asked: this handler hears it first.
             devices::add_dialog::escape(w);
         } else if w.pk.open().get() {
@@ -308,6 +309,8 @@ pub fn App() -> impl IntoElement {
             .child(live::open_picker::picker_overlay(w))
             .child(compare::picker::overlay(w))
             .child(devices::add_dialog::overlay(w))
+            .child(devices::name_dialog::overlay(w))
+            .child(devices::test_questions(w))
             .child(live::follow_browser::overlay(w))
             .child(spaces::ask::overlay(w, spaces::ask::Runs { rename: live::space_group::rename, every: live::format_apply::apply_every }))
             .child(view::share::copy_overlay(w))

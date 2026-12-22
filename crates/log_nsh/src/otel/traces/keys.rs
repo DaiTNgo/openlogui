@@ -79,6 +79,11 @@ pub(super) fn keys(w: Ws, tab: Tab) -> View {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::otel::{ListFilter, SortBy};
+    use crate::otel::traces::{Bar, CHOOSE_READER, FOLD_ABOVE, Folds, LANE_MIN, LIST_MIN, LinkGuard, MIN_BAR, NAME_MIN, NO_TELEMETRY, SERVICE_COLORS, Split, TELEMETRY_READER, WATERFALL_MIN, Widths, bar, diag_text, drag_range, dragged, duration_text, empty_text, fit, log_dots, no_telemetry_text, rows_in_sight, scale_steps, service_color, share_of_trace, time_text, visible_traces};
+    use log_core::telemetry::{SpanId, TraceId};
+    use log_core::telemetry::assemble::{NodeKind, TraceSummary, TreeRow};
+    use log_core::telemetry::diag::{DiagGroup, Level};
     use log_core::telemetry::assemble::SpanCore;
     use log_core::telemetry::{Src, SpanKind, StatusCode};
     use std::sync::Arc;

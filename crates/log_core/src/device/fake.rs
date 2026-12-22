@@ -1006,7 +1006,7 @@ impl Remote for FakeRemote {
             // A host key never seen: trusted, it is remembered; else, as log_core says it.
             if d.host.contains("newkey") && !trusted.lock().unwrap().contains(&d.name) {
                 let (reply, answer) = oneshot::channel();
-                let _ = events.send(ConnEvent::HostKey { fingerprint: format!("SHA256:fake-{}", d.host), reply });
+                let _ = events.send(ConnEvent::HostKey { server: d.name.clone(), fingerprint: format!("SHA256:fake-{}", d.host), reply });
                 if answer.blocking_recv().unwrap_or(false) {
                     trusted.lock().unwrap().insert(d.name.clone());
                 } else {
@@ -1060,7 +1060,7 @@ impl Remote for FakeRemote {
         }
         if d.host.contains("newkey") && !self.trusted.lock().unwrap().contains(&d.name) {
             let (reply, answer) = oneshot::channel();
-            let _ = events.send(ConnEvent::HostKey { fingerprint: format!("SHA256:fake-{}", d.host), reply });
+            let _ = events.send(ConnEvent::HostKey { server: d.name.clone(), fingerprint: format!("SHA256:fake-{}", d.host), reply });
             if !answer.blocking_recv().unwrap_or(false) {
                 return Err("Host key refused".into());
             }

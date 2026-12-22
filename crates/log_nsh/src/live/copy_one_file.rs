@@ -269,6 +269,7 @@ pub fn install(w: Ws) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use log_core::source_map::{load_for, read_sources};
 
     struct Dir(PathBuf);
     impl Dir {

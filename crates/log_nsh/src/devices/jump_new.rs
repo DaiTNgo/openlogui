@@ -61,13 +61,13 @@ fn add(w: Ws, target: &str) {
         d.name = Store::load().default_name(&d);
     }
     let refuse = |e: Invalid| {
-        w.dev.form_error.set(Some(FormError { key: KEY.to_string(), text: e.message, field: panel_field(e.field) }));
+        w.dev.form_error.set(Some(FormError { key: KEY.to_string(), problems: vec![Invalid { field: panel_field(e.field), message: e.message }] }));
     };
     if let Err(e) = Store::load().validate(ADDING, &d) {
         return refuse(e);
     }
     if let Err(e) = super::cmds::save_device_from(w, ADDING, &d, false, None) {
-        w.dev.form_error.set(Some(FormError { key: KEY.to_string(), text: e, field: None }));
+        w.dev.form_error.set(Some(FormError::line(KEY, e)));
         return;
     }
     let name = d.name.clone();
@@ -103,7 +103,7 @@ fn body(w: Ws, target: &str) -> View {
         }
         v
     };
-    let err = computed(move || w.dev.form_error.with(|e| e.as_ref().filter(|e| e.key == KEY).map(|e| e.text.clone())));
+    let err = computed(move || w.dev.form_error.with(|e| e.as_ref().filter(|e| e.key == KEY).and_then(|e| e.problems.first().map(|p| p.message.clone()))));
     let t = target.to_string();
     view()
         .pt_2()

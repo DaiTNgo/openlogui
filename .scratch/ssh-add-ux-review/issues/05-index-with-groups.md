@@ -1,6 +1,6 @@
 # 05: The section index lists the sections flat
 
-**Status:** needs-triage
+**Status:** ready-for-human (implemented 2026-12-22; not compiled or tested)
 
 ## What to build
 

@@ -7,16 +7,13 @@ use crate::devices::settings::address;
 use crate::devices::settings::agents;
 use crate::devices::settings::browser_section;
 use crate::devices::settings::connect_with;
-use crate::devices::settings::default_logs;
 use crate::devices::settings::field;
 use crate::devices::settings::keepalive;
-use crate::devices::settings::name_row;
 use crate::devices::settings::port_forwards;
 use crate::devices::settings::refresh;
 use crate::devices::settings::remove;
 use crate::devices::settings::save;
 use crate::devices::settings::tags;
-use crate::devices::settings::variables;
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use crate::ws::*;
@@ -31,7 +28,8 @@ use super::route;
 use super::sign_in;
 use super::super::FormError;
 use super::super::form_index::Nav;
-use super::test_row;
+use super::test_foot;
+use super::fields::focus_field;
 
 /// The "add a tag" field: about 15 characters, no token for it.
 pub(super) const TAG_INPUT_W: f32 = 120.0;
@@ -47,8 +45,6 @@ pub(super) const TAG_X: f32 = 9.0;
 /// One line of hint text (`text_xs()`) with its leading. The sign-in note holds at least one
 /// line under its top gap, so a note that wraps can push what follows, never the other way.
 pub(super) const HINT_LINE_H: f32 = 17.0;
-/// The Variables field shows about three `name = value` lines before it grows.
-pub(super) const VARS_MIN_H: f32 = 64.0;
 /// The form scrolls to a part once it is laid out.
 pub(super) const REVEAL_WAIT_MS: u64 = 30;
 
@@ -81,36 +77,79 @@ pub(in crate::devices) fn draft(w: Ws, name: &str) -> Option<Device> {
 pub(in crate::devices) fn edit(w: Ws, name: &str, f: impl FnOnce(&mut Device)) {
     let Some(mut d) = draft(w, name) else { return };
     f(&mut d);
-    // What it said was wrong is not any more said once the form is edited.
+    // What is not wrong any more is not said any more; what names no field goes with any edit.
     if w.dev.form_error.with_untracked(|e| e.as_ref().is_some_and(|e| e.key == name)) {
-        w.dev.form_error.set(None);
+        let mut now = Store::reach_problems(&d);
+        now.extend(Store::missing_key(&d));
+        keep_problems(w, name, |p| p.field.is_some() && now.contains(p));
     }
     w.dev.drafts.update(|m| {
         m.insert(name.to_string(), d);
     });
 }
 
-/// Whether `d` can be saved from the form of `key` (a Device's saved name, or [`ADDING`]): when it
-/// cannot, the form says why on its error line and outlines the field it is about. The same
-/// rules as `Store::put_from`, which asks them again.
-pub(in crate::devices) fn check(w: Ws, key: &str, d: &Device) -> bool {
-    refuse(w, key, Store::load().validate(key, d))
+/// Typing in the field `id` of the form of `key` takes its message away.
+pub(super) fn clear_field(w: Ws, key: &str, id: &str) {
+    keep_problems(w, key, |p| p.field != Some(id));
 }
 
-/// Whether `checked` passed; when not, the form of `key` says why and outlines the field.
-pub(super) fn refuse(w: Ws, key: &str, checked: Result<(), Invalid>) -> bool {
-    match checked {
-        Ok(()) => true,
-        Err(e) => {
-            w.dev.form_error.set(Some(FormError { key: key.to_string(), text: e.message, field: e.field }));
-            false
-        }
+/// Drops the problems of the form of `key` that `keep` does not want.
+fn keep_problems(w: Ws, key: &str, keep: impl Fn(&Invalid) -> bool) {
+    let Some(mut said) = w.dev.form_error.get_untracked() else { return };
+    if said.key != key {
+        return;
+    }
+    let before = said.problems.len();
+    said.problems.retain(|p| keep(p));
+    if said.problems.len() != before {
+        w.dev.form_error.set((!said.problems.is_empty()).then_some(said));
     }
 }
 
+/// Whether `d` can be saved from the form of `key` (a Device's saved name, or [`ADDING`]): when it
+/// cannot, each field that is wrong says why under it, the foot counts them and the first takes the
+/// focus. The same rules as `Store::put_from`, which asks them again, and the key file's.
+pub(in crate::devices) fn check(w: Ws, key: &str, d: &Device) -> bool {
+    refuse(w, key, d, Store::load().problems(key, d))
+}
+
 /// [`check`] for what a Test needs: where to reach the Device (a host, a user, a port), not a name.
-pub(super) fn check_reach(w: Ws, key: &str, d: &Device) -> bool {
-    refuse(w, key, Store::validate_reach(d))
+pub(in crate::devices) fn check_reach(w: Ws, key: &str, d: &Device) -> bool {
+    refuse(w, key, d, Store::reach_problems(d))
+}
+
+/// The fields in the order the form shows them; any other keeps the order the rules gave it.
+const FIELD_ORDER: [&str; 12] = ["set-host", "set-user", "set-port", "set-agent-socket", "set-key", "set-route-menu", "set-proxy-host", "set-proxy-port", "set-proxy-command", "set-keepalive", "set-keepalive-missed", "set-forwards"];
+
+fn refuse(w: Ws, key: &str, d: &Device, mut problems: Vec<Invalid>) -> bool {
+    problems.extend(Store::missing_key(d));
+    if problems.is_empty() {
+        return true;
+    }
+    problems.sort_by_key(|p| p.field.and_then(|f| FIELD_ORDER.iter().position(|o| *o == f)).unwrap_or(FIELD_ORDER.len()));
+    let first = problems[0].field;
+    w.dev.form_error.set(Some(FormError { key: key.to_string(), problems }));
+    let target = match first {
+        Some("set-forwards") => d.forwards.iter().enumerate().find(|(_, f)| f.problem().is_some()).map(|(i, f)| {
+            let part = if f.bind_port == 0 { "bind-port" } else if f.dest_host.trim().is_empty() { "dest-host" } else { "dest-port" };
+            format!("set-fwd-{i}-{part}")
+        }),
+        first => first.map(str::to_string),
+    };
+    if let Some(target) = target {
+        let key = key.to_string();
+        // Once what lies over the form (the name dialog) is gone and the lines are laid out.
+        w.root.run(|| set_timeout(std::time::Duration::from_millis(REVEAL_WAIT_MS), move || focus_field(&key, &target)));
+    }
+    false
+}
+
+/// An SSH Host still holding `user@host:port` or `ssh …` (Enter or a button before the field was
+/// left) is taken apart before the form is used.
+pub(in crate::devices) fn split_host(w: Ws, key: &str) {
+    if let Some(d) = draft(w, key).filter(|d| d.kind == Kind::Ssh) {
+        crate::devices::ssh_fill::take_address(w, key, &d.host);
+    }
 }
 
 /// A Port field's text as a port: digits only, from 1 to 65535. Anything else is 0, which the
@@ -127,22 +166,30 @@ pub(in crate::devices) fn port_of(s: &str) -> u16 {
 /// A section's heading. It has no grey line under it: a line is added only where it tells the user
 /// something they would otherwise get wrong ([`section_help`]).
 pub(super) fn section(title: &str) -> View {
-    let v = view()
-        .gap_0p5()
-        .pt(px(SECTION_TOP))
-        .pb_2()
-        .child(ui(title.to_string()).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground));
+    section_with(title, None)
+}
+
+/// [`section`] with a button at the end of the heading's line.
+pub(super) fn section_with(title: &str, action: Option<View>) -> View {
+    let heading = ui(title.to_string()).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground);
+    let v = view().gap_0p5().pt(px(SECTION_TOP)).pb_2();
+    let v = match action {
+        Some(a) => v.child(view().flex_row().items_center().justify_between().gap_2().child(heading).child(a)),
+        None => v.child(heading),
+    };
     // The section index scrolls to it by its title.
     crate::devices::form_index::anchor(title, v)
 }
 
-/// Device Settings, on a Device's tab: the section index at the left, and the sections in a
-/// scrolling page, with Save / Revert on top and Source and Remove at the end.
+/// Device Settings, on a Device's tab: the section index at the left, the sections in a
+/// scrolling page with Source and Remove at the end, and under both the foot bar (Test, Revert,
+/// Save).
 pub fn form(w: Ws, name: String) -> View {
     let nav = Nav::new(SECTION_TOP);
     let index = nav.index(w, &name);
     let (seen, sized, filled) = (nav.clone(), nav.clone(), nav.clone());
-    view().flex_1().min_h(px(0.0)).flex_row().bg(theme().background).test_id("dev-settings").child(index).child(
+    let foot = foot_bar(w, &name);
+    let page = view().flex_1().min_h(px(0.0)).flex_row().child(index).child(
         scroll()
             .flex_1()
             .min_w(px(0.0))
@@ -152,7 +199,8 @@ pub fn form(w: Ws, name: String) -> View {
             .on_layout(move |b: &Bounds<Points>| sized.viewport(b.size.height.0))
             .on_scroll(move |e: &ScrollEvent| seen.scrolled(e))
             .child(view().max_w(px(FORM_MAX_W)).px(px(PAGE_PAD_X)).py(px(SECTION_TOP)).on_layout(move |b: &Bounds<Points>| filled.content(b.size.height.0)).child(sections(w, name, Mode::Edit, &nav))),
-    )
+    );
+    view().flex_1().min_h(px(0.0)).bg(theme().background).test_id("dev-settings").child(page).child(foot)
 }
 
 /// The form's sections, the same in both places (`mode` says only what frames them): made again
@@ -187,15 +235,13 @@ pub fn sections(w: Ws, name: String, mode: Mode, nav: &Nav) -> impl IntoElement 
 pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
     let n = name.to_string();
     let v = view().gap_1();
-    // On a Device's tab the head (Save / Revert) scrolls with the form; the dialog's is its own.
+    // On a Device's tab the head (name, Rename…) scrolls with the form; the dialog's is its own.
     let v = if mode == Mode::Edit { head(v, w, &n, &d) } else { v };
     let v = connect_with(v, w, &n, &d);
-    let v = name_row(v, w, &n);
     let v = if d.kind == Kind::Adb { adb_server_part(v, w, &n) } else { v };
     let mut v = address(v, w, &n, &d);
     if d.kind == Kind::Ssh {
         v = port_forwards(keepalive(route(sign_in(v, w, &n, &d), w, &n, &d), w, &n), w, &n, &d);
-        v = test_row(v, w, &n);
     }
     if d.kind == Kind::Telnet {
         v = v
@@ -204,7 +250,7 @@ pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
             .child(text("Telnet sends the password and every line unencrypted. Use it only on a network you trust.").font_family(sans()).text_xs().text_color(theme().warn_text()).pt_1p5());
     }
 
-    // A Browser: its program, Open a browser and Test. It has no logs to default to, nor Terminal Commands to fill.
+    // A Browser: its program, Open a browser and Test.
     if d.kind == Kind::Browser {
         v = browser_section(v, w, &n);
     }
@@ -213,16 +259,12 @@ pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
         v = adb_section(v, w, &n);
     }
 
-    // Default Logs and Variables: a Browser has no logs to default to, nor Terminal Commands to fill.
-    if d.kind != Kind::Browser {
-        v = default_logs(v, w, &n);
-        v = variables(v, w, &n);
-    }
-    v = tags(v, w, &n, &d);
+    // Device: Tags, Agents.
+    v = agents(tags(v, w, &n, &d), w, &n, &d, mode);
 
     // Where it came from, and Remove: a Device not saved yet has neither.
     if mode == Mode::Create {
-        return agents(v, w, &n, &d, mode);
+        return v;
     }
     if let Some(alias) = &d.imported {
         let nr = n.clone();
@@ -235,13 +277,28 @@ pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
                 .child(crate::devices::tab::button("Refresh from config", "set-refresh-config", false, move || refresh(w, &nr))),
         );
     }
-    remove(agents(v, w, &n, &d, mode), w, &n)
+    remove(v, w, &n)
 }
 
-/// Head: name and Save / Revert. Its own `dynamic`, so a keystroke runs only
-/// this small row (and only when `changed` flips), not the form.
+/// Head: the Device's name and Rename….
 pub(super) fn head(v: View, w: Ws, n: &str, d: &Device) -> View {
     let (name, kind) = (n.to_string(), d.kind);
+    v.child(
+        view()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .child(icon(crate::devices::dock::kind_icon(kind), size::ICON_LG).text_color(theme().muted_foreground))
+            .child(ui(format!("{} · Settings", name)).flex_1().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
+            .child(crate::devices::tab::button("Rename…", "set-rename", false, move || crate::devices::name_dialog::rename(w, &name))),
+    )
+}
+
+/// The foot bar of Device Settings: Test and what it says at the left, Revert and Save at the
+/// right. Its own `dynamic`, so a keystroke runs only this small row (and only when `changed`
+/// flips), not the form.
+fn foot_bar(w: Ws, n: &str) -> View {
+    let name = n.to_string();
     let changed = computed({
         let name = name.clone();
         move || w.dev.get(&name) != draft(w, &name)
@@ -251,31 +308,47 @@ pub(super) fn head(v: View, w: Ws, n: &str, d: &Device) -> View {
         let name = name.clone();
         move || draft(w, &name).is_some_and(|d| d.kind == Kind::Adb && crate::devices::logcat_advanced::blocked_by(&d.logcat_advanced, "", &d.apps()).is_some())
     });
-    v.child(dynamic(move || {
-        let changed = changed.get();
-        let blocked = blocked.get();
-        let (a, b) = (name.clone(), name.clone());
-        view()
-            .flex_row()
-            .items_center()
-            .gap_2()
-            .child(icon(crate::devices::dock::kind_icon(kind), size::ICON_LG).text_color(theme().muted_foreground))
-            .child(ui(format!("{} · Settings", name)).flex_1().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
-            .child(error_line(w, &name, "set-error"))
-            .child(if changed { crate::devices::tab::button("Revert", "set-revert", false, move || w.dev.drafts.update(|m| { m.remove(&a); })) } else { view() })
-            .child(crate::devices::tab::button("Save", "set-save", changed && !blocked, move || save(w, &b)))
-    }))
+    view()
+        .flex_none()
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .px(px(PAGE_PAD_X))
+        .py_2p5()
+        .border_t(px(1.0))
+        .border_color(theme().border)
+        .test_id("dev-settings-foot")
+        .child(test_foot::test_and_status(w, n, "set-error"))
+        .child(dynamic(move || {
+            let changed = changed.get();
+            let blocked = blocked.get();
+            let (a, b) = (name.clone(), name.clone());
+            view()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .child(if changed { crate::devices::tab::button("Revert", "set-revert", false, move || w.dev.drafts.update(|m| { m.remove(&a); })) } else { view() })
+                .child(crate::devices::tab::button("Save", "set-save", changed && !blocked, move || save(w, &b)))
+        }))
 }
 
-/// Why the last Save or Add of the form of `key` failed ("Enter an address"): one line, beside Save
-/// (a Device's Settings) or Add (the dialog), that an edit of the form clears.
-pub(in crate::devices) fn error_line(w: Ws, key: &str, id: &str) -> impl IntoElement {
-    let (key, id) = (key.to_string(), id.to_string());
-    dynamic(move || {
-        let said = w.dev.form_error.with(|e| e.as_ref().filter(|e| e.key == key).map(|e| e.text.clone()));
-        match said {
-            Some(t) => view().max_w(px(FORM_MAX_W)).test_id(&id).child(text(t).font_family(sans()).text_xs().text_color(theme().destructive)),
-            None => view(),
-        }
-    })
+/// Why the last Save, Add or Test of the form of `key` failed: one line, in the foot's status.
+/// Where the fields say it under themselves, their count; else the message itself.
+pub(super) fn error_line(w: Ws, key: &str, id: &str) -> View {
+    let kind = untracked(|| draft(w, key)).map(|d| d.kind);
+    let said = w.dev.form_error.with(|e| {
+        e.as_ref().filter(|e| e.key == key).and_then(|e| {
+            let slotted = matches!(kind, Some(Kind::Ssh | Kind::Telnet | Kind::Browser));
+            let fields = if slotted { e.problems.iter().filter(|p| p.field.is_some_and(|f| FIELD_ORDER.contains(&f))).count() } else { 0 };
+            match fields {
+                0 => e.problems.first().map(|p| p.message.clone()),
+                1 => Some("1 field needs attention".to_string()),
+                n => Some(format!("{n} fields need attention")),
+            }
+        })
+    });
+    match said {
+        Some(t) => view().min_w(px(0.0)).test_id(id).child(text(t).font_family(sans()).text_xs().truncate().text_color(theme().destructive)),
+        None => view(),
+    }
 }

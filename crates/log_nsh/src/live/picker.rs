@@ -88,7 +88,7 @@ fn device_of(t: &Typed) -> &str {
     }
 }
 
-/// The Device's Default Logs, as typed in its Settings (folders end with `/`).
+/// The Device's Default Logs (folders end with `/`).
 fn default_logs(d: &Device) -> Vec<String> {
     d.default_logs.split([',', ' ']).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect()
 }

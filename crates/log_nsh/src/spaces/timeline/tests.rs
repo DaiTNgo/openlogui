@@ -1,4 +1,13 @@
 use super::*;
+use super::levels::Levels;
+use crate::files::reading::{GoTo, clock_ms};
+use log_core::log_format::{FormatChoice, LogFormat};
+use log_core::row_order::{RotationNumbering, RowOrder};
+use log_core::space_view::ParsedFile;
+use log_core::text_metrics::text_cells;
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::Arc;
 use log_core::index::view_rows::ViewRows;
 use std::io::Write;
 

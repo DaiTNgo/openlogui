@@ -1,6 +1,6 @@
 # 12: The Add Device / Device Settings form must not shift
 
-**Status:** needs-triage
+**Status:** ready-for-human (rules 1-7, 9, 10 implemented 2026-12-22; not compiled or tested. Left: rule 8, nsh has no scrollbar gutter; rule 11, the form is still one dynamic, so a segment press loses keyboard focus; focus as a box shadow; the full Check test)
 
 Design: canvas artboard 11 "No layout shift". Follows the owner's rule (memory: no shift on hover or tab switch) and `.scratch/ui-tokens-layout-shift`.
 

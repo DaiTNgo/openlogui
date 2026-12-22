@@ -163,9 +163,9 @@ fn adb_devices_in_the_dock() {
     until(&mut app, "the Add Device dialog", |a| shows(a, "id:add-dialog-add"));
     app.press("id:add-dialog >> id:set-kind-adb").unwrap();
     until(&mut app, "the ADB form in the dialog", |a| shows(a, "id:add-dialog-add") && shows(a, "id:add-dialog >> id:set-adb-by-hand") && shows(a, "id:add-dialog >> id:set-adb-found"));
-    // ---- The list comes first (under Name, above Enter by hand), nothing is picked, no Port is shown for USB.
+    // ---- The list comes first (under Connect with, above Enter by hand), nothing is picked, no Port is shown for USB.
     until(&mut app, "the devices adb sees", |a| shows(a, "id:add-dialog >> id:set-adb-found-emulator-5554"));
-    assert!(top_of(&app, "set-name") < top_of(&app, "set-adb-found") && top_of(&app, "set-adb-found") < top_of(&app, "set-adb-summary") && top_of(&app, "set-adb-summary") < top_of(&app, "set-adb-by-hand"), "{:?}", texts(&app));
+    assert!(top_of(&app, "set-kind-adb") < top_of(&app, "set-adb-found") && top_of(&app, "set-adb-found") < top_of(&app, "set-adb-summary") && top_of(&app, "set-adb-summary") < top_of(&app, "set-adb-by-hand"), "{:?}", texts(&app));
     assert!(has_part(&app, "Nothing picked yet"), "{:?}", texts(&app));
     assert!(!shows(&app, "id:add-dialog >> id:set-adb-serial") && !shows(&app, "id:add-dialog >> id:set-host") && !shows(&app, "id:add-dialog >> id:set-port"), "Enter by hand starts closed: {:?}", texts(&app));
     // ---- Default app, in the same form: the device picked offers its apps as typed (nothing is connected or saved), a press makes a chip, a comma makes one of free text, the cross takes one away.
@@ -186,13 +186,9 @@ fn adb_devices_in_the_dock() {
     until(&mut app, "free text is a chip", |a| shows(a, "id:set-adb-app-chip-com.free"));
     app.press("id:add-dialog >> id:set-adb-app-x-com.example.mail").unwrap();
     until(&mut app, "the chip is gone", |a| !shows(a, "id:set-adb-app-chip-com.example.mail") && shows(a, "id:set-adb-app-chip-com.free"));
-    // ---- The chips write the Device Variable `package`: the Variables text shows it, and what is typed there goes back to the chips.
-    until(&mut app, "the chips in Variables", |a| a.screen().input_text("id:add-dialog >> id:set-vars") == Ok(Some("package = com.free")));
-    app.clear("id:add-dialog >> id:set-vars").unwrap();
-    app.type_text("id:add-dialog >> id:set-vars", "package = com.typed").unwrap();
-    until(&mut app, "the typed app is the chip", |a| shows(a, "id:set-adb-app-chip-com.typed") && !shows(a, "id:set-adb-app-chip-com.free"));
+    // ---- A comma after more free text adds a chip beside the one there.
     app.type_text("id:add-dialog >> id:set-adb-app", "com.more,").unwrap();
-    until(&mut app, "the next chip is in Variables", |a| a.screen().input_text("id:add-dialog >> id:set-vars") == Ok(Some("package = com.typed, com.more")));
+    until(&mut app, "the next chip", |a| shows(a, "id:set-adb-app-chip-com.more") && shows(a, "id:set-adb-app-chip-com.free"));
     app.press("id:add-dialog-cancel").unwrap();
     until(&mut app, "the dialog closed", |a| !shows(a, "id:add-dialog-add"));
 

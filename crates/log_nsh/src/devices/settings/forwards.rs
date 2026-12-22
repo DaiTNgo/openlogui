@@ -2,8 +2,12 @@
 
 use crate::devices::settings::field;
 use crate::devices::settings::number_of;
-use crate::devices::settings::section;
+use crate::devices::settings::problems_of;
 use crate::devices::settings::section_help;
+use crate::devices::settings::section_with;
+use crate::devices::settings::slot;
+use crate::devices::settings::slot_with;
+use crate::devices::settings::target;
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use crate::ws::*;
@@ -22,7 +26,7 @@ use super::form::port_of;
 /// Keepalive (SSH): "Keepalive every N s" and "Lost after N missed", and what they make together.
 pub(super) fn keepalive(v: View, w: Ws, n: &str) -> View {
     let nl = n.to_string();
-    v.child(section("Keepalive"))
+    v.child(section_help("Keepalive", "ServerAliveInterval and ServerAliveCountMax in ~/.ssh/config."))
         .child(
             view()
                 .flex_row()
@@ -30,26 +34,27 @@ pub(super) fn keepalive(v: View, w: Ws, n: &str) -> View {
                 .child(field(w, n, "Keepalive every (s)", "set-keepalive", true, |d| d.keepalive_secs.to_string(), |d, s| d.keepalive_secs = number_of(s)))
                 .child(field(w, n, "Lost after (missed)", "set-keepalive-missed", true, |d| d.keepalive_missed.to_string(), |d, s| d.keepalive_missed = number_of(s))),
         )
-        .child(view().test_id("set-keepalive-line").child(dynamic(move || {
-            let line = draft(w, &nl).map(|d| d.keepalive_line()).unwrap_or_default();
-            text(line).font_family(sans()).text_xs().text_color(theme().hint())
+        .child(view().test_id("set-keepalive-line").child(slot(w, n, &["set-keepalive", "set-keepalive-missed"], move || {
+            Some((draft(w, &nl).map(|d| d.keepalive_line()).unwrap_or_default(), theme().hint(), None))
         })))
 }
 
-/// The warning under a rule that listens beyond this computer.
-pub(in crate::devices) const EXPOSED_WARNING: &str = "Anyone on your network can use this tunnel";
+/// Said under a rule that listens beyond this computer.
+pub(in crate::devices) const EXPOSED_WARNING: &str = "Anyone on your network can use this";
 
 /// Port forwards (SSH): the rules of this Device, one row each (type, listening address and port,
-/// destination, a label), "Add rule", and a warning under a rule that listens beyond this
-/// computer. Whether a rule is on is not here: the Device tab switches them (they are all off at
+/// destination, a label), "Add rule" at the end of the heading's line, and under each rule's
+/// Listen on who can use it. Whether a rule is on is not here: the Device tab switches them (they are all off at
 /// app start).
 pub(super) fn port_forwards(v: View, w: Ws, n: &str, d: &Device) -> View {
-    let mut v = v.child(section_help("Port forwards", "Rules are switched on from the Device tab and are all off when the app starts. A rule that is on keeps the Device connected."));
+    let k = n.to_string();
+    let add = crate::devices::tab::button("Add rule", "set-fwd-add", false, move || edit(w, &k, |d| d.forwards.push(Forward::new(ForwardKind::Local))));
+    let help = text("Rules are switched on from the Device tab and are all off when the app starts. A rule that is on keeps the Device connected.").font_family(sans()).text_xs().text_color(theme().hint());
+    let mut v = v.child(section_with("Port forwards", Some(add)).child(help));
     for (i, f) in d.forwards.iter().enumerate() {
         v = v.child(forward_row(w, n, i, f.kind, &f.id));
     }
-    let k = n.to_string();
-    v.child(view().pt_2().child(crate::devices::tab::button("Add rule", "set-fwd-add", false, move || edit(w, &k, |d| d.forwards.push(Forward::new(ForwardKind::Local))))))
+    v
 }
 
 pub(super) fn forward_row(w: Ws, n: &str, i: usize, kind: ForwardKind, id: &str) -> View {
@@ -87,11 +92,28 @@ pub(super) fn forward_row(w: Ws, n: &str, i: usize, kind: ForwardKind, id: &str)
             }
         }))))
         .child(fields)
+        .child(view().test_id(&format!("set-fwd-{i}-warn")).child(listen_slot(w, &nw, i)))
         .child(second)
-        .child(view().test_id(&format!("set-fwd-{i}-warn")).child(dynamic(move || {
-            let exposed = draft(w, &nw).and_then(|d| d.forwards.get(i).map(Forward::is_exposed)).unwrap_or(false);
-            if exposed { view().child(text(EXPOSED_WARNING).font_family(sans()).text_xs().text_color(theme().warn_text())) } else { view() }
-        })))
+}
+
+/// Under rule `i`'s Listen on: why the rules are refused, when this is the rule refused; else
+/// who can use it.
+fn listen_slot(w: Ws, name: &str, i: usize) -> View {
+    let (ne, nh) = (name.to_string(), name.to_string());
+    let error = move || {
+        let said = problems_of(w, &ne, &["set-forwards"])?;
+        draft(w, &ne).filter(|d| d.forwards.iter().position(|f| f.problem().is_some()) == Some(i)).map(|_| said)
+    };
+    slot_with(&format!("set-fwd-{i}"), error, move || {
+        let (exposed, remote) = draft(w, &nh).and_then(|d| d.forwards.get(i).map(|f| (f.is_exposed(), f.kind == ForwardKind::Remote))).unwrap_or_default();
+        Some(if exposed {
+            (EXPOSED_WARNING.to_string(), theme().warn_text(), None)
+        } else if remote {
+            ("Listens on the server".to_string(), theme().hint(), None)
+        } else {
+            ("This computer only".to_string(), theme().hint(), None)
+        })
+    })
 }
 
 /// A rule becomes another kind: the address it listens on goes back to that kind's default (a
@@ -136,6 +158,7 @@ pub(super) fn rule_field(w: Ws, name: &str, i: usize, label: &str, part: &str, p
         .bg(theme().background)
         .font_family(mono_family())
         .text_xs()
+        .element_ref(&target(name, &format!("set-fwd-{i}-{part}")))
         .label(label.to_string())
         .value(value)
         .on_change(move |s: &str| {

@@ -25,7 +25,7 @@ impl Invalid {
 pub const PORT_MESSAGE: &str = "Port is a number from 1 to 65535";
 
 /// Said for an SSH Device with no host.
-pub const HOST_MESSAGE: &str = "Enter an address";
+pub const HOST_MESSAGE: &str = "Enter a host";
 
 /// Every saved Device: the Servers of `servers.json` and the rest of `devices.json`.
 pub struct Store {
@@ -164,14 +164,20 @@ impl Store {
     /// [`Store::validate_reach`] asks. The form asks this before it saves, to outline the field;
     /// `put_from` asks it again, so no other way in saves what the form would not.
     pub fn validate(&self, old_name: &str, d: &Device) -> Result<(), Invalid> {
+        self.problems(old_name, d).into_iter().next().map_or(Ok(()), Err)
+    }
+
+    /// Everything [`Store::validate`] refuses, one entry per field; the first is what it says.
+    pub fn problems(&self, old_name: &str, d: &Device) -> Vec<Invalid> {
+        let mut out = Vec::new();
         if d.name != old_name && self.taken(&d.name) {
-            return Err(Invalid::at("set-name", format!("A Device is already called {}", d.name)));
+            out.push(Invalid::at("set-name", format!("A Device is already called {}", d.name)));
         }
-        Self::validate_reach(d)?;
+        out.extend(Self::reach_problems(d));
         if d.name.trim().is_empty() {
-            return Err(Invalid::at("set-name", "A Device needs a name"));
+            out.push(Invalid::at("set-name", "A Device needs a name"));
         }
-        Ok(())
+        out
     }
 
     /// Whether `d` says where to reach it, by its Connection Type: SSH, a host and a user; ADB, a
@@ -180,57 +186,74 @@ impl Store {
     /// Device with neither is reported at the serial field; the form shows the Address instead when
     /// it is entered over Wi-Fi.
     pub fn validate_reach(d: &Device) -> Result<(), Invalid> {
+        Self::reach_problems(d).into_iter().next().map_or(Ok(()), Err)
+    }
+
+    /// The key file the SSH Device `d` signs in with is not there. Only the form asks it: a
+    /// Device from elsewhere (the MCP commands, an import) is saved as it is. A path with a
+    /// `%` token of `~/.ssh/config` is not looked for.
+    pub fn missing_key(d: &Device) -> Option<Invalid> {
+        let path = d.key_path.trim();
+        if d.kind != Kind::Ssh || d.sign_in != SignIn::Key || path.is_empty() || path.contains('%') {
+            return None;
+        }
+        (!std::path::Path::new(&crate::remote::server::expand_home(path)).exists()).then(|| Invalid::at("set-key", format!("No key at {path}")))
+    }
+
+    /// Everything [`Store::validate_reach`] refuses; the first is what it says.
+    pub fn reach_problems(d: &Device) -> Vec<Invalid> {
+        let mut out = Vec::new();
         if d.kind == Kind::Ssh {
             if d.host.trim().is_empty() {
-                return Err(Invalid::at("set-host", HOST_MESSAGE));
+                out.push(Invalid::at("set-host", HOST_MESSAGE));
             }
             if d.user.trim().is_empty() {
-                return Err(Invalid::at("set-user", "Enter a user"));
+                out.push(Invalid::at("set-user", "Enter a user"));
             }
         }
         if d.kind == Kind::Ssh {
             if d.sign_in == SignIn::Agent && matches!(&d.agent, crate::remote::server::AgentSocket::Path(p) if p.trim().is_empty()) {
-                return Err(Invalid::at("set-agent-socket", "Enter the path of the agent's socket"));
+                out.push(Invalid::at("set-agent-socket", "Enter the path of the agent's socket"));
             }
             if d.jump.as_deref() == Some("") {
-                return Err(Invalid::at("set-route-menu", "Choose a Jump Server"));
+                out.push(Invalid::at("set-route-menu", "Choose a Jump Server"));
             }
             if let Some(p) = &d.proxy {
                 if p.host.trim().is_empty() {
-                    return Err(Invalid::at("set-proxy-host", "Enter the proxy's address"));
+                    out.push(Invalid::at("set-proxy-host", "Enter the proxy's address"));
                 }
                 if p.port == 0 {
-                    return Err(Invalid::at("set-proxy-port", PORT_MESSAGE));
+                    out.push(Invalid::at("set-proxy-port", PORT_MESSAGE));
                 }
             }
             if let Some(c) = &d.command {
                 if c.trim().is_empty() {
-                    return Err(Invalid::at("set-proxy-command", "Enter a Proxy command"));
+                    out.push(Invalid::at("set-proxy-command", "Enter a Proxy command"));
                 }
                 if let Err(token) = crate::remote::proxy_command::check_tokens(c) {
-                    return Err(Invalid::at("set-proxy-command", format!("Unknown token {token}")));
+                    out.push(Invalid::at("set-proxy-command", format!("Unknown token {token}")));
                 }
             }
             if let Some(f) = d.forwards.iter().find(|f| f.problem().is_some()) {
-                return Err(Invalid::at("set-forwards", format!("{}: {}", f.summary(), f.problem().unwrap_or_default())));
+                out.push(Invalid::at("set-forwards", format!("{}: {}", f.summary(), f.problem().unwrap_or_default())));
             }
             if !crate::remote::server::KEEPALIVE_SECS_RANGE.contains(&d.keepalive_secs) {
-                return Err(Invalid::at("set-keepalive", KEEPALIVE_SECS_MESSAGE));
+                out.push(Invalid::at("set-keepalive", KEEPALIVE_SECS_MESSAGE));
             }
             if !crate::remote::server::KEEPALIVE_MISSED_RANGE.contains(&d.keepalive_missed) {
-                return Err(Invalid::at("set-keepalive-missed", KEEPALIVE_MISSED_MESSAGE));
+                out.push(Invalid::at("set-keepalive-missed", KEEPALIVE_MISSED_MESSAGE));
             }
         }
         if d.kind == Kind::Adb && d.adb_any.is_none() && d.adb_serial.trim().is_empty() && d.host.trim().is_empty() {
-            return Err(Invalid::at("set-adb-serial", "Enter a serial (USB) or an address (Wi-Fi)"));
+            out.push(Invalid::at("set-adb-serial", "Enter a serial (USB) or an address (Wi-Fi)"));
         }
         if d.kind == Kind::Adb {
             match &d.adb_server {
                 AdbHost::Local => {}
-                AdbHost::Ssh { device } if device.trim().is_empty() => return Err(Invalid::at("set-adb-server-ssh", "Pick the SSH Device the adb server is on")),
+                AdbHost::Ssh { device } if device.trim().is_empty() => out.push(Invalid::at("set-adb-server-ssh", "Pick the SSH Device the adb server is on")),
                 AdbHost::Ssh { .. } => {}
-                AdbHost::Address { host, .. } if host.trim().is_empty() => return Err(Invalid::at("set-adb-host", "Enter the address of the adb server")),
-                AdbHost::Address { port: 0, .. } => return Err(Invalid::at("set-adb-port", PORT_MESSAGE)),
+                AdbHost::Address { host, .. } if host.trim().is_empty() => out.push(Invalid::at("set-adb-host", "Enter the address of the adb server")),
+                AdbHost::Address { port: 0, .. } => out.push(Invalid::at("set-adb-port", PORT_MESSAGE)),
                 AdbHost::Address { .. } => {}
             }
         }
@@ -241,9 +264,9 @@ impl Store {
             Kind::Serial => false,
         };
         if has_port && d.port == 0 {
-            return Err(Invalid::at("set-port", PORT_MESSAGE));
+            out.push(Invalid::at("set-port", PORT_MESSAGE));
         }
-        Ok(())
+        out
     }
 
     /// Writes `d` (found by `old_name`), as Device Settings saves it.
@@ -473,7 +496,7 @@ mod tests {
     #[test]
     fn ssh_needs_host_user_and_a_port() {
         let s = store();
-        assert_eq!(s.validate("", &ssh("", "ops", 22)), Err(Invalid::at("set-host", "Enter an address")));
+        assert_eq!(s.validate("", &ssh("", "ops", 22)), Err(Invalid::at("set-host", "Enter a host")));
         assert_eq!(s.validate("", &ssh("10.0.0.9", " ", 22)), Err(Invalid::at("set-user", "Enter a user")));
         assert_eq!(s.validate("", &ssh("10.0.0.9", "ops", 0)), Err(Invalid::at("set-port", PORT_MESSAGE)));
         assert_eq!(s.validate("", &ssh("10.0.0.9", "ops", 22)), Ok(()));

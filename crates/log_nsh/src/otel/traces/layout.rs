@@ -56,6 +56,7 @@ pub const MIN_BAR: f32 = 0.002;
 /// How many colors services take turns at.
 pub const SERVICE_COLORS: usize = 7;
 
+#[cfg(test)]
 pub(crate) use crate::otel::{ListFilter, SortBy};
 
 /// The traces the list shows, filtered and in order, the way the model's

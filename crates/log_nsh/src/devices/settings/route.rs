@@ -2,7 +2,11 @@
 
 use crate::devices::settings::field;
 use crate::devices::settings::field_hint;
+use crate::devices::settings::outlined;
+use crate::devices::settings::problems_of;
 use crate::devices::settings::section;
+use crate::devices::settings::slot;
+use crate::devices::settings::target;
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use crate::ws::*;
@@ -118,13 +122,14 @@ pub(super) fn route(v: View, w: Ws, n: &str, d: &Device) -> View {
             (c.label().to_string(), choice == c, id, Box::new(move || edit(w, &k, |d| d.set_route(c))) as Box<dyn Fn()>)
         })
         .collect();
-    let v = v.child(section("Route")).child(segments(ways));
-    match choice {
-        RouteChoice::Direct => v.child(route_line(w, n)),
-        RouteChoice::Jump => jump_route(v, w, n, d),
-        RouteChoice::Proxy => proxy_route(v, w, n, d).child(route_line(w, n)),
-        RouteChoice::Command => command_route(v, w, n).child(route_line(w, n)),
-    }
+    let part = view().gap_1().child(segments(ways));
+    let part = match choice {
+        RouteChoice::Direct => part.child(route_line(w, n)),
+        RouteChoice::Jump => jump_route(part, w, n, d),
+        RouteChoice::Proxy => proxy_route(part, w, n, d).child(route_line(w, n)),
+        RouteChoice::Command => command_route(part, w, n).child(route_line(w, n)),
+    };
+    v.child(section("Route")).child(outlined(w, n, "route", part))
 }
 
 /// Route › Proxy: its type (SOCKS5, SOCKS4, HTTP), host, port, user; the password is asked.
@@ -164,6 +169,7 @@ pub(super) fn proxy_route(v: View, w: Ws, n: &str, d: &Device) -> View {
                     p.port = port_of(s);
                 }
             })))
+        .child(slot(w, n, &["set-proxy-host", "set-proxy-port"], || None))
         .child(field_hint(w, n, "User (optional)", "set-proxy-user", true, "", |d| d.proxy.as_ref().map(|p| p.user.clone()).unwrap_or_default(), |d, s| {
             if let Some(p) = d.proxy.as_mut() {
                 p.user = s.to_string();
@@ -175,17 +181,45 @@ pub(super) fn proxy_route(v: View, w: Ws, n: &str, d: &Device) -> View {
 /// Route › Proxy command: the command, as OpenSSH's `ProxyCommand`, and what it means.
 pub(super) fn command_route(v: View, w: Ws, n: &str) -> View {
     v.child(view().pt_2().child(field_hint(w, n, "Command", "set-proxy-command", true, "ssh -W %h:%p gw.corp", |d| d.command.clone().unwrap_or_default(), |d, s| d.command = Some(s.to_string()))))
+        .child(slot(w, n, &["set-proxy-command"], || None))
         .child(text("Runs on this computer each time this Device connects; its input and output carry the SSH connection. %h host, %p port, %r user, %n the host as typed, %% a %.").font_family(sans()).text_xs().text_color(theme().warn_text()).pt_1p5().test_id("set-proxy-command-note"))
 }
 
-/// The route line: this computer, the proxy or command or Jump Servers, then the Device.
+/// The route line's height: two lines and the space above them, whatever the chain.
+const ROUTE_LINE_H: f32 = 40.0; // token-ok: two lines of mono hint text under their gap
+/// More hops than this and the middle of the line is left out.
+const ROUTE_LINE_SHOWN: usize = 4;
+
+/// The hops the line shows: the first two, how many more, and the Device; all of them when few.
+fn shortened(mut hops: Vec<Vec<(String, bool)>>) -> Vec<Vec<(String, bool)>> {
+    if hops.len() > ROUTE_LINE_SHOWN {
+        let out = hops.len() - 3;
+        hops.splice(2..2 + out, [vec![(format!("… {out} more"), true)]]);
+    }
+    hops
+}
+
+/// The route line: this computer, the proxy or command or Jump Servers, then the Device. A long
+/// chain is shortened in the middle; the whole path is its label and its tooltip.
 pub(super) fn route_line(w: Ws, n: &str) -> impl IntoElement {
     let nr = n.to_string();
     dynamic(move || {
         let Some(d) = draft(w, &nr) else { return view() };
         let hops = w.dev.list.with(|l| route_hops(l, &d, crate::kit::os_words::this_computer_here()));
-        let mut row = view().flex_row().flex_wrap().items_center().gap_1p5().pt_1p5().test_id("set-route");
-        for (i, hop) in hops.into_iter().enumerate() {
+        let full = hops.iter().map(|h| h.iter().map(|(t, _)| t.as_str()).collect::<String>()).collect::<Vec<_>>().join(" → ");
+        let mut row = view()
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .gap_1p5()
+            .pt_1p5()
+            .h(px(ROUTE_LINE_H))
+            .overflow_hidden()
+            .focusable(true)
+            .label(full.clone())
+            .tooltip(crate::kit::overlay::tip(full))
+            .test_id("set-route");
+        for (i, hop) in shortened(hops).into_iter().enumerate() {
             if i > 0 {
                 row = row.child(mono("→").text_xs().text_color(theme().faint()));
             }
@@ -224,6 +258,7 @@ pub(super) fn jump_route(v: View, w: Ws, n: &str, d: &Device) -> View {
     };
     // The trigger: ours. `Select` makes it the combobox (role, label, expanded, keys, Down/Space/Return
     // to open, typeahead) and opens the list on a press, so it carries no `on_press` of its own.
+    let ke = key.clone();
     let trigger = view()
         .flex_row()
         .items_center()
@@ -233,7 +268,7 @@ pub(super) fn jump_route(v: View, w: Ws, n: &str, d: &Device) -> View {
         .gap_1p5()
         .rounded_md()
         .border_1()
-        .border_color(theme().border)
+        .border_color(move || if problems_of(w, &ke, &["set-route-menu"]).is_some() { theme().error_edge() } else { theme().border })
         .bg(theme().background)
         .cursor_pointer()
         .test_id("set-route-menu")
@@ -323,12 +358,16 @@ pub(super) fn jump_route(v: View, w: Ws, n: &str, d: &Device) -> View {
             None => {}
         });
 
-    v.child(view().pt_2().child(picker)).child(route_line(w, n)).child(crate::devices::jump_new::panel(w, n))
+    v.child(view().pt_2().element_ref(&target(n, "set-route-menu")).child(picker))
+        .child(slot(w, n, &["set-route-menu"], || None))
+        .child(route_line(w, n))
+        .child(crate::devices::jump_new::panel(w, n))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::devices::settings::{By, adb_entered_by, adb_points_at, tcpip_note_shown};
 
     fn ssh(name: &str, user: &str, host: &str, jump: Option<&str>) -> Device {
         let mut d = Device::new(name, Kind::Ssh);
@@ -369,6 +408,14 @@ mod tests {
         let list = vec![ssh("outer", "deploy", "bastion", None), inner];
         let d = ssh("pi", "pi", "10.0.0.5", Some("inner"));
         assert_eq!(line(route_hops(&list, &d, "This Mac")), "This Mac → deploy@bastion → ops@10.1.0.2:2222 → pi@10.0.0.5:22");
+    }
+
+    #[test]
+    fn a_long_route_line_is_shortened_in_the_middle() {
+        let hop = |t: &str| vec![(t.to_string(), false)];
+        let all = vec![hop("This Mac"), hop("a"), hop("b"), hop("c"), hop("pi")];
+        assert_eq!(line(shortened(all)), "This Mac → a → … 2 more → pi");
+        assert_eq!(line(shortened(vec![hop("This Mac"), hop("a"), hop("b"), hop("pi")])), "This Mac → a → b → pi");
     }
 
     #[test]

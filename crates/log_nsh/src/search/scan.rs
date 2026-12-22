@@ -32,7 +32,7 @@ mod tests {
     use crate::kit::tokens::Palette;
     use log_core::palette::Tone;
     use std::ops::Range;
-    use super::super::{field_segments, pieces_of, position_label};
+    use super::super::{actions::position_label, field_segments, paint::pieces_of};
     use super::*;
     use crate::focus::scan::SEARCHING;
 

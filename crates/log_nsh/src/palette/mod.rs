@@ -39,6 +39,8 @@ mod state;
 mod tests;
 
 pub use actions::{close, open};
+#[cfg(test)]
+pub use actions::run;
 pub use card::palette_overlay;
 use actions::toggle;
 pub use keys::palette_keys;

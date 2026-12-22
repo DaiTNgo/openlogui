@@ -143,7 +143,7 @@ pub fn show_page_on(w: Ws, page: SetPage) {
 }
 
 /// Sets the Setting `key` to `value` (the same as the user's change; not kept until saved by the caller).
-#[cfg(any(test, feature = "testing"))]
+#[cfg(test)]
 pub fn set_pref(w: Ws, key: &str, value: String) {
     w.set.prefs.update(|p| p.set(key, value));
 }

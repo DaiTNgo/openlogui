@@ -15,6 +15,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 pub use crate::highlight::paint::{ColInfo, Paints, RULE_COLOR_NAMES, Rule, RuleKind, parse_rule, row_ground, rule_colors};
 pub(crate) use crate::highlight::paint::paint;
+#[cfg(test)]
+pub(crate) use crate::highlight::paint::{row_ground_on, rule_colors_for};
 
 /// The rows that pass the Filter in one Log Space, for the Focus Pane.
 #[derive(Clone, Debug)]

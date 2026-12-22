@@ -50,6 +50,7 @@ pub fn gate(w: Ws, level: Level, device: Option<&str>) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use log_core::prefs;
     use log_core::device::Kind;
 
     fn dev(name: &str, agents: bool) -> Device {

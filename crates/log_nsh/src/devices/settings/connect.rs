@@ -4,6 +4,7 @@ use crate::devices::settings::field;
 use crate::devices::settings::field_hint;
 use crate::devices::settings::section;
 use crate::devices::settings::segments_of;
+use crate::devices::settings::slot;
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use crate::ws::*;
@@ -16,6 +17,9 @@ use super::form::edit;
 use super::form::port_of;
 use super::super::browser::Note;
 use super::super::browser;
+
+/// The SSH and Telnet Port field: room for a port's five digits.
+const PORT_W: f32 = 80.0; // token-ok: a port number's own width
 
 /// Connect with: SSH, ADB, Serial, Telnet, Browser. A type not built is greyed, not
 /// pickable (Add Device makes an SSH one), unless it is the saved Device's
@@ -30,27 +34,20 @@ pub(super) fn connect_with(v: View, w: Ws, n: &str, d: &Device) -> View {
             (k.label().to_string(), d.kind == k, format!("set-kind-{}", k.word()), go)
         })
         .collect();
-    v.child(section("Connect with")).child(segments_of(kinds)).child(text(d.kind.help()).font_family(sans()).text_xs().text_color(theme().hint()).pt_1())
-}
-
-/// Name: the Device's label, on its own row under Connect with. Empty, Add names it after its address.
-pub(super) fn name_row(v: View, w: Ws, n: &str) -> View {
-    v.child(view().flex_row().pt_2p5().child(field(w, n, "Name", "set-name", false, |d| d.name.clone(), |d, s| d.name = s.to_string())))
+    // One slim row, not a section: it has no heading and no index entry.
+    let row = view().flex_row().flex_wrap().items_center().gap_2p5().pt_2().child(ui("Connect with").text_xs().text_color(theme().muted_foreground)).child(view().child(segments_of(kinds)));
+    v.child(row).child(text(d.kind.help()).font_family(sans()).text_xs().text_color(theme().hint()).pt_1())
 }
 
 /// Address (or the serial port, or the Browser's port); an ADB Device's is in `adb_section`, under the devices adb sees.
 pub(super) fn address(v: View, w: Ws, n: &str, d: &Device) -> View {
     match d.kind {
         Kind::Ssh | Kind::Telnet => {
-            let v = v
-                .child(section("Address"))
-                .child(view().flex_row().child(field_hint(w, n, if d.kind == Kind::Ssh { "Host *" } else { "Host" }, "set-host", true, "10.0.0.5 or host.example.com", |d| d.host.clone(), |d, s| d.host = s.to_string())));
+            let v = v.child(section("Address"));
+            let host = view().flex_row().child(field_hint(w, n, if d.kind == Kind::Ssh { "Host *" } else { "Host" }, "set-host", true, "10.0.0.5 or host.example.com", |d| d.host.clone(), |d, s| d.host = s.to_string()));
             let v = match d.kind {
-                Kind::Ssh => match crate::devices::ssh_fill::host_suggestions(w, n) {
-                    Some(suggestions) => v.child(suggestions),
-                    None => v,
-                },
-                _ => v,
+                Kind::Ssh => crate::devices::ssh_fill::host_with_suggestions(v, w, n, host),
+                _ => v.child(host).child(slot(w, n, &["set-host"], || None)),
             };
             v.child(
                 view()
@@ -58,8 +55,10 @@ pub(super) fn address(v: View, w: Ws, n: &str, d: &Device) -> View {
                     .gap_2p5()
                     .pt_2()
                     .child(field(w, n, if d.kind == Kind::Ssh { "User *" } else { "User" }, "set-user", true, |d| d.user.clone(), |d, s| d.user = s.to_string()))
-                    .child(field(w, n, "Port *", "set-port", true, |d| d.port.to_string(), |d, s| d.port = port_of(s))),
+                    // Narrow, and not marked: it always has a value (the form still refuses 0).
+                    .child(view().flex_row().flex_none().w(px(PORT_W)).child(field(w, n, "Port", "set-port", true, |d| d.port.to_string(), |d, s| d.port = port_of(s)))),
             )
+            .child(slot(w, n, &["set-user", "set-port"], || None))
         }
         Kind::Adb => v,
         Kind::Serial => v
@@ -76,6 +75,7 @@ pub(super) fn address(v: View, w: Ws, n: &str, d: &Device) -> View {
                     .child(field_hint(w, n, "Host", "set-host", true, "127.0.0.1", |d| d.host.clone(), |d, s| d.host = s.to_string()))
                     .child(field(w, n, "Port *", "set-port", true, |d| d.port.to_string(), |d, s| d.port = port_of(s))),
             )
+            .child(slot(w, n, &["set-host", "set-port"], || None))
             .child(open_port_warning(w, n)),
     }
 }

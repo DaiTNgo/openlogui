@@ -53,9 +53,21 @@ pub enum DPanel {
 pub struct FormError {
     /// The form it is said for: a saved Device's name, or `settings::ADDING`.
     pub key: String,
-    pub text: String,
-    /// The id of the field it is about, which is outlined in the error color.
-    pub field: Option<&'static str>,
+    /// What is wrong, one entry per field (its id), in the order the form shows the fields; an
+    /// entry with no field is about the whole form. Never empty.
+    pub problems: Vec<log_core::device::Invalid>,
+}
+
+impl FormError {
+    /// A refusal about no field in particular.
+    pub fn line(key: &str, text: String) -> Self {
+        FormError { key: key.to_string(), problems: vec![log_core::device::Invalid { field: None, message: text }] }
+    }
+
+    /// What is wrong with the field `id`.
+    pub fn of(&self, id: &str) -> Option<&str> {
+        self.problems.iter().find(|p| p.field == Some(id)).map(|p| p.message.as_str())
+    }
 }
 
 /// An upload or a download: one file, or a folder's files together.
@@ -118,6 +130,36 @@ impl Transfer {
 pub struct Ask {
     pub title: String,
     pub prompts: Vec<(String, bool)>,
+}
+
+/// The running or last Test of a form's draft (`settings::test_foot`).
+#[derive(Clone, PartialEq)]
+pub(crate) struct Tested {
+    /// The form: a saved Device's name, or `settings::ADDING`.
+    pub key: String,
+    /// Which run it is: what an older one still says is dropped.
+    pub run: u64,
+    pub status: super::browser::Note,
+    /// The draft it tried: what a failure points at is outlined while the form still says this.
+    pub tried: log_core::device::Device,
+}
+
+/// What a running Test asks, in a small dialog over the form.
+#[derive(Clone, PartialEq)]
+pub(crate) enum TestAsk {
+    /// A host key never seen: whose, and its fingerprint.
+    HostKey { at: String, fingerprint: String },
+    /// A password, passphrase or code (never kept).
+    Secret { title: String, prompt: String },
+}
+
+/// The "Name this Device" (Add) or "Rename Device" (Settings) dialog (`name_dialog`).
+#[derive(Clone, PartialEq)]
+pub(crate) struct Naming {
+    /// The saved Device being renamed; None: the Device being added.
+    pub rename: Option<String>,
+    /// What the field was filled with.
+    pub initial: String,
 }
 
 /// What a name typed on a row of Files makes.
@@ -352,6 +394,8 @@ pub struct Devs {
     pub(in crate::devices) deleting: Signal<Option<String>>,
     /// The form whose Jump Server menu is open (a saved Device's name, or `settings::ADDING`).
     pub(in crate::devices) route_menu: Signal<Option<String>>,
+    /// Whether the `~/.ssh/config` suggestions are open under Host (the Add Device dialog).
+    pub(in crate::devices) host_menu: Signal<bool>,
     /// The form whose "New Jump Server" panel is open (see `jump_new`).
     pub(in crate::devices) jump_new: Signal<Option<String>>,
     /// The Add Device dialog: `Some` while it shows. Its draft is `drafts[settings::ADDING]`;
@@ -360,6 +404,14 @@ pub struct Devs {
     /// Why the last Save (Device Settings), Add (the dialog) or Test failed; an edit of that
     /// draft clears it.
     pub(in crate::devices) form_error: Signal<Option<FormError>>,
+    pub(in crate::devices) test: Signal<Option<Tested>>,
+    pub(in crate::devices) test_ask: Signal<Option<TestAsk>>,
+    /// Whether the Test's Details popover is open.
+    pub(in crate::devices) test_details: Signal<bool>,
+    pub(in crate::devices) naming: Signal<Option<Naming>>,
+    /// What the name dialog's field holds, and why it was not taken (with a free name to use).
+    pub(in crate::devices) name_text: Signal<String>,
+    pub(in crate::devices) name_error: Signal<Option<(String, Option<String>)>>,
     /// The Device just added: its row in the dock shows an accent for a moment.
     pub(in crate::devices) just_added: Signal<Option<String>>,
     /// The Device whose Files list was the last thing pressed: its keys act.
@@ -409,9 +461,16 @@ impl Devs {
             fview: signal(files_view::FilesView::load()),
             deleting: signal(None),
             route_menu: signal(None),
+            host_menu: signal(false),
             jump_new: signal(None),
             adding: signal(None),
             form_error: signal(None),
+            test: signal(None),
+            test_ask: signal(None),
+            test_details: signal(false),
+            naming: signal(None),
+            name_text: signal(String::new()),
+            name_error: signal(None),
             just_added: signal(None),
             list_on: signal(None),
             commands_hold: signal(Vec::new()),

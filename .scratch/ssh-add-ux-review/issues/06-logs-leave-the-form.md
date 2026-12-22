@@ -1,6 +1,6 @@
 # 06: Default Logs and Variables leave Device (Add dialog and Settings)
 
-**Status:** needs-triage
+**Status:** ready-for-human (implemented 2026-12-22; not compiled or tested)
 
 ## Decision (2026-12-21)
 
