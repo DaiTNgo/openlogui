@@ -311,10 +311,6 @@ impl Prefs {
         self.changed.contains_key(key)
     }
 
-    pub fn page_changed(&self, page: SetPage) -> bool {
-        DEFS.iter().any(|d| d.page == page && self.is_changed(d.key))
-    }
-
     /// Sets `key` to `value`; back at the default, it is no longer kept.
     /// A switch with a parent ([`switch_parent`]) only turns on while the
     /// parent is on, and turns off with it.
@@ -548,7 +544,7 @@ mod tests {
         assert_eq!(p.data_font(), "IBM Plex Mono");
         assert_eq!(p.data_font_size(), 12.0);
         p.set(DATA_FONT, "  JetBrains Mono ".into());
-        assert!(p.is_changed(DATA_FONT) && p.page_changed(SetPage::Appearance));
+        assert!(p.is_changed(DATA_FONT));
         assert_eq!(p.data_font(), "JetBrains Mono");
         p.set(DATA_FONT_SIZE, "24".into());
         assert_eq!(p.data_font_size(), 24.0);
@@ -571,7 +567,7 @@ mod tests {
         let mut p = Prefs::default();
         assert_eq!(p.choice("theme"), "log_nsh Light");
         p.set("theme", "One Dark".into());
-        assert!(p.is_changed("theme") && p.page_changed(SetPage::Appearance));
+        assert!(p.is_changed("theme"));
         p.set("theme", "log_nsh Light".into());
         assert!(!p.is_changed("theme"));
         assert_eq!(search("theme").first().map(|d| d.key), Some("theme"));
@@ -582,7 +578,6 @@ mod tests {
         let at = |p| SetPage::ALL.iter().position(|x| *x == p).unwrap();
         assert_eq!(at(SetPage::Plugins), at(SetPage::Formats) + 1);
         assert_eq!((SetPage::Plugins.label(), SetPage::Plugins.id()), ("Plugins", "plugins"));
-        assert!(!Prefs::default().page_changed(SetPage::Plugins));
     }
 
     #[test]
@@ -601,7 +596,6 @@ mod tests {
         let p = Prefs::default();
         assert!(!p.switch(MCP_SERVER) && !p.switch(MCP_CONTROL) && !p.switch(MCP_DEVICES));
         assert_eq!((p.number(MCP_PORT), p.mcp_port()), (47821, 47821));
-        assert!(!p.page_changed(SetPage::Agents));
         let agents: Vec<&str> = DEFS.iter().filter(|d| d.page == SetPage::Agents).map(|d| d.key).collect();
         assert_eq!(agents, [MCP_SERVER, MCP_PORT, MCP_CONTROL, MCP_DEVICES]);
         for k in [MCP_SERVER, MCP_CONTROL, MCP_DEVICES, MCP_PORT] {

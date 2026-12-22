@@ -49,15 +49,16 @@ pub(crate) fn small_toolbar(top_border: bool) -> nsh_base::ToolbarElement {
 }
 
 /// A 28 pt small bar (status bar, dock header or footer, target or break strip),
-/// with a 1 pt top (`top_border == true`) or bottom (`false`) line in `LINE`.
+/// with a 1 pt top (`top_border == true`) or bottom (`false`) line in `LINE`. A foot, with its line on top, is on
+/// the muted ground; a head is on the dock's.
 pub(crate) fn small_bar(top_border: bool) -> View {
     small_bar_style(view(), top_border)
 }
 
 /// The look of [`small_bar`], for any element that is one.
 fn small_bar_style<E: Styled>(v: E, top_border: bool) -> E {
-    let v = v.h(px(size::SMALL_BAR_H)).flex_none().flex_row().items_center().px_2().bg(theme().sidebar);
-    let v = if top_border { v.border_t(px(1.0)) } else { v.border_b(px(1.0)) };
+    let v = v.h(px(size::SMALL_BAR_H)).flex_none().flex_row().items_center().px_2();
+    let v = if top_border { v.gap_1().bg(theme().muted).border_t(px(1.0)) } else { v.gap_1p5().bg(theme().sidebar).border_b(px(1.0)) };
     v.border_color(theme().border)
 }
 

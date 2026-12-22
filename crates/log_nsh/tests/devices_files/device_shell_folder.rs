@@ -92,6 +92,10 @@ fn files_follows_the_shells_folder() {
     until(&mut app, "the Default Logs listed", |a| lists(a, "app.log"));
     until(&mut app, "the Shell's prompt", |a| texts(a).iter().any(|t| t.contains("deploy@prod-2:~$")));
     assert!(shows(&app, "id:dev-follow-cwd"), "the toggle is in Files' toolbar");
+    // The Shell has the Terminal's size, not the one it is opened with when none is known.
+    settle(&mut app, 600);
+    let size = fake.shell_sizes.lock().unwrap().last().copied();
+    assert!(size.is_some_and(|s| s != (120, 32)), "the Shell's size: {size:?}");
 
     // ---- The folder the Shell starts in does not move Files away from the Default Logs.
     settle(&mut app, 2000);

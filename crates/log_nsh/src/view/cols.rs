@@ -25,6 +25,10 @@ mod tests {
         assert_eq!(keys(&c.layout(&fields, false, &v(&["region", "pid"]))), v(&["TIMESTAMP", "PID", "LEVEL", "THREAD", "region"]));
         // Auto-detect: TIMESTAMP, LEVEL, MODULE.
         assert_eq!(keys(&Cols::listed(&crate::formats::fields_of(None), false)), v(&["TIMESTAMP", "LEVEL", "MODULE"]));
+        // raw names no field: MESSAGE alone, with SOURCE in a Log Space of several files.
+        let raw = crate::formats::fields_of(Some(&crate::formats::built_in("builtin-raw").unwrap()));
+        assert_eq!(keys(&Cols::listed(&raw, false)), v(&[]));
+        assert_eq!(keys(&Cols::listed(&raw, true)), v(&["SOURCE"]));
         // A format without a timestamp still has TIMESTAMP first.
         assert_eq!(keys(&Cols::listed(&v(&["client", "status"]), true)), v(&["TIMESTAMP", "SOURCE", "CLIENT", "STATUS"]));
     }

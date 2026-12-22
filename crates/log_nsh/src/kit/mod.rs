@@ -51,7 +51,7 @@ mod sizes;
 mod text;
 
 pub(crate) use buttons::{BtnSize, BtnTone, btn, chevron_btn, ibtn, more_btn};
-pub(crate) use buttons::{Appearance, Shape, link_btn};
+pub(crate) use buttons::{Appearance, Shape, link_btn, split_btn};
 pub(crate) use cards::{card, dialog_card, dialog_foot, popover_card};
 pub(crate) use cards::{accordion_card, compact_card, dialog_foot_bar};
 pub(crate) use notes::{MessageIntent, message_bar};
@@ -61,7 +61,7 @@ pub(crate) use chips::{chip, removable_chip};
 pub(crate) use fields::{FieldLook, FieldSize, bare_field, field, select_trigger};
 pub(crate) use fields::{field_box, spin_button, text_area};
 pub(crate) use buttons::{IconPosition, dock_btn, remove_btn};
-pub(crate) use headings::{dialog_title, heading, labelled, labelled_row, section_head};
+pub(crate) use headings::{dialog_head, dialog_title, heading, labelled, labelled_row, section_head};
 pub(crate) use notes::{Hint, NoteTone, empty_state, message_slot, note, note_line};
 pub(crate) use buttons::{HoverBg, HoverSoft, Says, accordion_keys, accordion_value, btn_face, disclosure_trigger, note_btn, pressable, row_btn};
 pub(crate) use controls::{Tick, checkbox, swatch_row, switch, tick_box};

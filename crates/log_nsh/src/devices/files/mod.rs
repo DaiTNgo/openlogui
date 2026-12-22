@@ -107,26 +107,17 @@ fn not_connected(name: &str) -> View {
     empty_state(format!("Files show once {name} is connected."), NoteTone::Hint, "dev-files-wait", Vec::new())
 }
 
-fn footer(w: Ws, name: String) -> View {
+fn footer(w: Ws, name: String) -> nsh_base::ToolbarElement {
     let devs = w.dev;
     let btn = |p: DPanel, path: nsh_icon::Icon, tip: String, id: &'static str| {
         let (n, n2, n3) = (name.clone(), name.clone(), name.clone());
         dock_btn(path, tip, id, move || devs.rt_with(&n, |rt| rt.panel) == p)
+            .badge_dot(if p == DPanel::Transfers { "dev-xdot" } else { "dev-files-dot" }, move || (p == DPanel::Transfers && devs.rt_with(&n3, |rt| rt.running()) > 0).then(|| theme().primary))
             .on_press(move || devs.update(&n2, |rt| rt.panel = p))
-            .relative()
-            .child(when(move || p == DPanel::Transfers && devs.rt_with(&n3, |rt| rt.running()) > 0, || dot(theme().primary, size::DOT_SM).absolute().top_0p5().right_0p5().test_id("dev-xdot")))
     };
     let n = name.clone();
-    view()
-        .h(px(size::SMALL_BAR_H))
-        .flex_none()
-        .flex_row()
-        .items_center()
-        .gap_0p5()
-        .px_1p5()
-        .bg(theme().muted)
-        .border_t(px(1.0))
-        .border_color(theme().border)
+    small_toolbar(true)
+        .accessibility_label("Panels")
         .test_id("device-dock-footer")
         .child(btn(DPanel::Files, Lucide::Folder, format!("Files  {}", crate::kit::key_label("mod+alt+1")), "dev-panel-files"))
         .child(btn(DPanel::Transfers, Lucide::ArrowDownUp, format!("Transfers  {}", crate::kit::key_label("mod+alt+2")), "dev-panel-transfers"))
