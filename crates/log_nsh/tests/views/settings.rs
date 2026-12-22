@@ -274,8 +274,15 @@ fn the_data_font_and_its_size_are_kept_and_a_size_out_of_range_is_refused() {
     app.press("id:set-page-look").unwrap();
     settle(&mut app, 300);
     assert!(texts(&app).iter().any(|x| x == "JetBrains Mono"), "kept across a new app: {:?}", texts(&app));
-    app.press("id:reset-dataFont").unwrap();
-    app.press("id:reset-dataFontSize").unwrap();
+    // No ↺ on these two: the default font is picked in the list, the size is typed.
+    assert!(app.press("id:reset-dataFont").is_err() && app.press("id:reset-dataFontSize").is_err());
+    app.press("id:set-dataFont").unwrap();
+    settle(&mut app, 500);
+    retype(&mut app, "id:font-input", "IBM Plex Mono");
+    app.submit("id:font-input").unwrap();
+    settle(&mut app, 300);
+    retype(&mut app, "id:set-dataFontSize-input", "12");
+    app.press_key("enter").unwrap();
     settle(&mut app, 200);
     let kept = std::fs::read_to_string(dir().join("config/settings.tsv")).unwrap();
     assert!(kept.is_empty(), "{kept}");
@@ -586,8 +593,8 @@ fn mcp_defaults(app: &mut Headless) {
         app.press("id:set-mcpServer").unwrap();
         settle(app, 200);
     }
-    // Off while the port is the default.
-    if !app.screen().accessibility_state("id:reset-mcpPort").unwrap().disabled {
+    // Not there while the port is the default.
+    if there(app, "id:reset-mcpPort") {
         app.press("id:reset-mcpPort").unwrap();
         settle(app, 200);
     }
