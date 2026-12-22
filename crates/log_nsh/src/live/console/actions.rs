@@ -1,15 +1,16 @@
 //! Running a line: asks, steps, the shell, what a command caused, built-ins.
 
 use crate::spaces::{SharedSpace};
-use crate::commands::engine::{Step, arg_names, needs_value, run_steps, spec_on, steps_on};
+use crate::commands::android::package_of;
+use crate::commands::engine::{Step, arg_names, needs_value, run_steps, spec_of, steps_on};
 use crate::commands::all;
 use crate::terminal::exec::Sink;
 use crate::commands::model::{TermCmd, builtins};
-use log_core::device::Device;
+use log_core::device::{Device, Follow};
 use crate::kit::*;
 use crate::kit::key_label;
 use crate::ws::{Ws};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use nsh_core::prelude::*;
 use std::rc::Rc;
 use std::time::Duration;
@@ -71,6 +72,13 @@ pub(super) fn chose_device(w: Ws, device: String) {
     t.which.set(None);
     if t.ask_back.get_untracked() {
         focus(w);
+    }
+    // A bare command that needs a value on this Device (the app of an
+    // Android one): the prompt takes it.
+    let bare = line.strip_prefix('/').and_then(|n| all(w).into_iter().find(|c| c.name == n));
+    if let Some(c) = bare.filter(|c| needs(w, c) && not_here(w, c, untracked(|| server(w)).as_ref()).is_none()) {
+        t.q.set(format!("/{} ", c.name));
+        return focus(w);
     }
     run_line(w, line);
 }
@@ -296,7 +304,7 @@ pub fn server(w: Ws) -> Option<Device> {
 /// What `c` takes after its name here: its values without those this Log
 /// Space's Device fills itself (its Device Variables, `engine::spec_on`).
 fn spec_here(w: Ws, c: &TermCmd) -> String {
-    spec_on(&c.args, untracked(|| server(w)).as_ref())
+    spec_of(w, c, untracked(|| server(w)).as_ref())
 }
 
 /// Whether a pin or a Shortcut of `c` puts `/name ` in the prompt to type
@@ -321,7 +329,7 @@ pub(super) fn builtin(w: Ws, name: &str, args: &str) {
             let mut off = Vec::new();
             for c in all(w) {
                 let key = if c.key.is_empty() { String::new() } else { format!("  {}", key_label(&c.key)) };
-                let spec = spec_on(&c.args, dev.as_ref());
+                let spec = spec_of(w, &c, dev.as_ref());
                 let args = if spec.is_empty() { String::new() } else { format!(" {spec}") };
                 // One that does not run here: faint, last, with why in place of what it does.
                 match not_here(w, &c, dev.as_ref()) {
@@ -399,6 +407,24 @@ pub(crate) fn shell_devices(file: ReadSignal<Option<SharedSpace>>, info: ReadSig
     devices.with(|l| log_core::live::sources::distinct(&names).into_iter().filter_map(|n| shell_device(&n, l)).collect())
 }
 
+/// The apps the open Logcats of each ADB Device read, by Device name, sorted:
+/// what an Android command takes where the Device has no app stored.
+pub(crate) fn logcat_apps(info: ReadSignal<HashMap<u64, crate::live::Info>>) -> BTreeMap<String, Vec<String>> {
+    info.with(|m| apps_of(m.values().flat_map(|i| i.files.iter().map(|f| (f.device.as_str(), &f.what)))))
+}
+
+/// [`logcat_apps`] of `(Device, what is followed on it)`: the packages of the
+/// names, without what is not one ([`package_of`]).
+fn apps_of<'a>(files: impl Iterator<Item = (&'a str, &'a Follow)>) -> BTreeMap<String, Vec<String>> {
+    let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (device, what) in files {
+        let Follow::Logcat(spec) = what else { continue };
+        let named = spec.apps().into_iter().filter_map(|a| package_of(&a).map(str::to_string));
+        out.entry(device.to_string()).or_default().extend(named);
+    }
+    out.into_iter().filter(|(_, v)| !v.is_empty()).map(|(d, v)| (d, v.into_iter().collect())).collect()
+}
+
 /// The Terminal is there (its tab, ⌃`, its commands in the Command Palette)
 /// only on a Live Log Space that follows a Device with a Shell (SSH or ADB):
 /// one that follows files of this Mac only has none ([`NO_DEVICE`] says so).
@@ -449,5 +475,19 @@ impl Caused {
     /// The rows of those still held, sorted.
     pub fn rows(&self) -> Vec<usize> {
         crate::live::rows_held(self.id, self.part, &self.lines)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use log_core::device::LogcatSpec;
+
+    #[test]
+    fn the_apps_of_the_open_logcats_by_device() {
+        let logcat = |apps: &[&str]| Follow::Logcat(LogcatSpec { buffers: Vec::new(), packages: apps.iter().map(|a| a.to_string()).collect(), advanced: Default::default() });
+        let files = [("pixel", logcat(&["com.b", "com.a"])), ("pixel", logcat(&["com.a:push", "com.a", "x;reboot", "-r"])), ("tv", logcat(&[])), ("tab", Follow::Terminal)];
+        let got = apps_of(files.iter().map(|(d, f)| (*d, f)));
+        assert_eq!(got, BTreeMap::from([("pixel".to_string(), vec!["com.a".to_string(), "com.b".to_string()])]));
     }
 }

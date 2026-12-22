@@ -11,7 +11,7 @@
 use nsh_icon_lucide::Lucide;
 use super::dock::dot_color;
 use super::{Conn, DPanel, View as DView};
-use log_core::device::{Kind, ShellIn};
+use log_core::device::{Device, Kind, ShellIn};
 use crate::kit::*;
 use nsh_base::theme;
 use crate::ws::*;
@@ -349,7 +349,7 @@ fn shell(w: Ws, name: String) -> View {
 
 /// The address the status bar shows. An ADB Device that is any USB device (or any emulator) names
 /// the phone it reached once connected: `adb · Any USB · Pixel 7 (R58N123ABC)`.
-pub fn address_with_phone(d: &log_core::device::Device, conn: Conn) -> String {
+pub fn address_with_phone(d: &Device, conn: Conn) -> String {
     let phone = match (d.adb_any, conn) {
         (Some(any), Conn::On) => log_core::device::remote().adb_info(d).and_then(|i| i.phone).map(|p| (any, p)),
         _ => None,

@@ -109,6 +109,11 @@ pub trait Remote: Send + Sync {
     /// Starts connecting; what happens comes on `events`, ending with `Ready` or `Failed`.
     fn connect(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>);
     fn disconnect(&self, d: &Device);
+    /// The settings of the connection to `d` that a connect now would use again (a Live Log Space
+    /// or a forward kept it); `None`: it makes a new one. Does not block.
+    fn live_settings(&self, _d: &Device) -> Option<Device> {
+        None
+    }
     /// Port Forward rules (SSH): switches `rule` on once the Device is connected; `Err` is why not
     /// (a port in use), and the rule stays off.
     fn forward_on(&self, _d: &Device, _rule: &crate::remote::server::Forward) -> Result<(), String> {
@@ -641,6 +646,9 @@ impl Remote for Router {
     }
     fn disconnect(&self, d: &Device) {
         self.of(d).disconnect(d)
+    }
+    fn live_settings(&self, d: &Device) -> Option<Device> {
+        self.of(d).live_settings(d)
     }
     fn forward_on(&self, d: &Device, rule: &crate::remote::server::Forward) -> Result<(), String> {
         self.of(d).forward_on(d, rule)

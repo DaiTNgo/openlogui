@@ -560,7 +560,7 @@ fn ask_values(w: Ws, page: &str) -> View {
     let Some(c) = current(w, &d) else { return view() };
     let typed = signal(d.asking.clone().unwrap_or_default());
     // Only what the chosen Device does not fill itself (its Device Variables).
-    let spec = engine::spec_on(&c.args, d.dev.as_deref().and_then(|n| untracked(|| w.dev.get(n))).as_ref());
+    let spec = engine::spec_of(w, &c, d.dev.as_deref().and_then(|n| untracked(|| w.dev.get(n))).as_ref());
     let names = engine::arg_names(&spec).join(" ");
     // A value asked here that other Devices fill themselves: say which (commands-review 11).
     let elsewhere = engine::filled_by(&spec, &untracked(|| w.dev.list().get())).into_iter().map(|(v, by)| format!("{v} filled on {}", by.join(", "))).collect::<Vec<_>>().join(" · ");

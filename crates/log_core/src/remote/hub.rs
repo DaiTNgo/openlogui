@@ -358,6 +358,15 @@ impl RemoteHub {
         Ok(())
     }
 
+    /// The Server as it was when the session still shared was made: a connect now would use that
+    /// session, so those settings. `None`: it would make a new one (or the sessions are being
+    /// changed right now). Does not block.
+    pub fn live_server(&self, server_id: &str) -> Option<Server> {
+        let sessions = self.sessions.try_lock().ok()?;
+        let server = sessions.get(server_id).filter(|s| !s.is_closed()).map(|s| s.server.clone());
+        server
+    }
+
     async fn live_session(&self, server_id: &str) -> Option<Arc<RemoteSession>> {
         let sessions = self.sessions.lock().await;
         sessions.get(server_id).filter(|s| !s.is_closed()).cloned()

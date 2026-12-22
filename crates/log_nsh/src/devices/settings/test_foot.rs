@@ -1,4 +1,4 @@
-//! The foot's Test (SSH, ADB): the button, the one line that says what came of it, the Details
+//! The foot's Test (SSH, ADB, Browser): the button, the one line that says what came of it, the Details
 //! popover, and the small dialog that answers what a running Test asks.
 
 use crate::devices::settings::check_reach;
@@ -13,7 +13,7 @@ use log_core::device::Device;
 use log_core::device::Kind;
 use nsh_base::theme;
 use super::form::draft;
-use super::super::browser::Note;
+use super::super::browser::{self, Note};
 use super::super::{TestAsk, Tested};
 use std::cell::{Cell, RefCell};
 
@@ -79,11 +79,11 @@ fn press(w: Ws, key: &str) {
     test_device(w, key, d);
 }
 
-/// The left of a form's foot: the Test button (SSH, ADB) and the status, which holds why the last
+/// The left of a form's foot: the Test button (SSH, ADB, Browser) and the status, which holds why the last
 /// Save or Add failed (test id `error_id`) or what the Test says. It takes the room left.
 pub(in crate::devices) fn test_and_status(w: Ws, key: &str, error_id: &'static str) -> View {
     let k = key.to_string();
-    let testable = computed(move || draft(w, &k).is_some_and(|d| matches!(d.kind, Kind::Ssh | Kind::Adb)));
+    let testable = computed(move || draft(w, &k).is_some_and(|d| matches!(d.kind, Kind::Ssh | Kind::Adb | Kind::Browser)));
     let k = key.to_string();
     let button = dynamic(move || {
         if !testable.get() {
@@ -285,6 +285,10 @@ fn test_device(w: Ws, key: &str, d: Device) {
         r.set(r.get() + 1);
         r.get()
     });
+    // A Browser is reached by its debugging port, not through `Remote`: no steps and no questions.
+    if d.kind == Kind::Browser {
+        return test_port(w, key, run, d);
+    }
     let at = if d.kind == Kind::Adb && !d.adb_serial.trim().is_empty() { d.adb_serial.trim().to_string() } else { format!("{}:{}", d.host.trim(), d.port) };
     w.dev.test.set(Some(Tested { key: key.to_string(), run, status: Note::Working(format!("Testing {at}…")), tried: d.clone() }));
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<ConnEvent>();
@@ -330,6 +334,21 @@ fn test_device(w: Ws, key: &str, d: Device) {
             say(w, run, match r {
                 // The time taken, unless some of it was the user's answering.
                 Ok(said) if ssh && !was_asked.get() => Note::Done(format!("{said} · {} ms", nsh_core::time::now().duration_since(started).as_millis())),
+                Ok(said) => Note::Done(said),
+                Err(e) => Note::Failed(e),
+            });
+        })
+    });
+}
+
+/// Run `run` for a Browser: asks the debugging port of the draft for its version and tabs.
+fn test_port(w: Ws, key: &str, run: u64, d: Device) {
+    let endpoint = browser::endpoint_of(&d);
+    w.dev.test.set(Some(Tested { key: key.to_string(), run, status: Note::Working(format!("Connecting to {endpoint}…")), tried: d }));
+    w.root.run(|| {
+        spawn(async move {
+            let r = browser::test_off_ui(endpoint).await;
+            say(w, run, match r {
                 Ok(said) => Note::Done(said),
                 Err(e) => Note::Failed(e),
             });

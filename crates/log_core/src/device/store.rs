@@ -15,6 +15,31 @@ pub struct Invalid {
     pub message: String,
 }
 
+/// Writes into `d` how the Server `s` is reached and signed in to.
+pub(crate) fn reach_from(d: &mut Device, s: &Server, servers: &ServerStore) {
+    d.host = s.host.clone();
+    d.user = s.user.clone();
+    d.port = s.port;
+    (d.sign_in, d.key_path, d.asks) = match &s.auth {
+        AuthMethod::Key { path } => (SignIn::Key, path.clone(), s.needs_sign_in_prompt),
+        AuthMethod::Password => (SignIn::Password, String::new(), s.needs_sign_in_prompt),
+        AuthMethod::Agent { .. } => (SignIn::Agent, String::new(), s.needs_sign_in_prompt),
+        AuthMethod::KeyboardInteractive => (SignIn::Password, String::new(), true),
+    };
+    if let AuthMethod::Agent { socket, preferred_key } = &s.auth {
+        d.agent = socket.clone();
+        d.preferred_key = preferred_key.clone().unwrap_or_default();
+    }
+    d.keepalive_secs = s.keepalive_interval_secs;
+    d.keepalive_missed = s.keepalive_max_missed;
+    d.jump = s.jump_server_id.as_ref().and_then(|id| servers.get(id)).map(|j| j.name.clone());
+    (d.proxy, d.command) = match &s.route {
+        crate::remote::server::Route::Proxy(p) => (Some(p.clone()), None),
+        crate::remote::server::Route::Command(c) => (None, Some(c.clone())),
+        _ => (None, None),
+    };
+}
+
 impl Invalid {
     fn at(field: &'static str, message: impl Into<String>) -> Self {
         Invalid { field: Some(field), message: message.into() }
@@ -91,28 +116,8 @@ impl Store {
         let mut out = Vec::new();
         for s in &self.servers.servers {
             let mut d = Device::new(&s.name, Kind::Ssh);
-            d.host = s.host.clone();
-            d.user = s.user.clone();
-            d.port = s.port;
             d.server_id = Some(s.id.clone());
-            (d.sign_in, d.key_path, d.asks) = match &s.auth {
-                AuthMethod::Key { path } => (SignIn::Key, path.clone(), s.needs_sign_in_prompt),
-                AuthMethod::Password => (SignIn::Password, String::new(), s.needs_sign_in_prompt),
-                AuthMethod::Agent { .. } => (SignIn::Agent, String::new(), s.needs_sign_in_prompt),
-                AuthMethod::KeyboardInteractive => (SignIn::Password, String::new(), true),
-            };
-            if let AuthMethod::Agent { socket, preferred_key } = &s.auth {
-                d.agent = socket.clone();
-                d.preferred_key = preferred_key.clone().unwrap_or_default();
-            }
-            d.keepalive_secs = s.keepalive_interval_secs;
-            d.keepalive_missed = s.keepalive_max_missed;
-            d.jump = s.jump_server_id.as_ref().and_then(|id| self.servers.get(id)).map(|j| j.name.clone());
-            match &s.route {
-                crate::remote::server::Route::Proxy(p) => d.proxy = Some(p.clone()),
-                crate::remote::server::Route::Command(c) => d.command = Some(c.clone()),
-                _ => {}
-            }
+            reach_from(&mut d, s, &self.servers);
             d.forwards = s.forwards.clone();
             d.tags = s.tags.clone();
             d.imported = match &s.origin {

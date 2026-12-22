@@ -134,13 +134,19 @@ fn add_device_dialog() {
     let (ix, _, iw, _) = bounds(&app, "add-dialog-index");
     let (bx, _, _, _) = bounds(&app, "add-dialog-body");
     assert!(ix >= cx && ix + iw <= bx + 0.5 && (iw - 140.0).abs() < 1.0, "the index is a 140 pt column left of the body: index {:?} body x {bx}", (ix, iw));
-    for name in ["address", "sign-in", "route", "keepalive", "port-forwards", "tags", "agents"] {
+    for name in ["address", "sign-in", "route", "keepalive", "port-forwards"] {
         assert!(shows(&app, &entry(name)), "SSH lists {name}: {:?}", texts(&app));
     }
-    for name in ["connection", "network", "device"] {
+    for name in ["connection", "network"] {
         assert!(shows(&app, &entry(&format!("group-{name}"))), "SSH heads the group {name}: {:?}", texts(&app));
     }
-    assert!(marked(&app, "address") && !marked(&app, "agents"), "the top of the form is in view: Address is marked");
+    // Tags and Agents are asked by the name dialog, not by the form.
+    let no_device_group = |app: &Headless| !shows(app, &entry("tags")) && !shows(app, &entry("agents")) && !shows(app, &entry("group-device")) && !shows(app, "id:set-tag-new") && !shows(app, "id:set-agents");
+    assert!(no_device_group(&app), "{:?}", texts(&app));
+    assert!(marked(&app, "address") && !marked(&app, "port-forwards"), "the top of the form is in view: Address is marked");
+    // A lower window: the SSH form, without a Device group, must still scroll to its end.
+    app.set_viewport(Size { width: Points(1400.0), height: Points(700.0) }).unwrap();
+    settle(&mut app, 100);
     app.press(&entry("sign-in")).unwrap();
     assert!(marked(&app, "sign-in") && !marked(&app, "address"), "a click marks its section");
     settle(&mut app, 800);
@@ -149,30 +155,34 @@ fn add_device_dialog() {
     assert!(marked(&app, "sign-in") && !marked(&app, "route"), "the section in view stays marked as the body scrolls a little");
     app.scroll("id:add-dialog-body", Points(5000.0)).unwrap();
     settle(&mut app, 100);
-    assert!(marked(&app, "agents") && !marked(&app, "sign-in"), "the end of the form: Agents is marked");
+    assert!(marked(&app, "port-forwards") && !marked(&app, "sign-in"), "the end of the form: Port forwards is marked");
     app.press(&entry("address")).unwrap();
     settle(&mut app, 800);
     app.scroll("id:add-dialog-body", Points(-5000.0)).ok();
     settle(&mut app, 100);
-    assert!(marked(&app, "address") && !marked(&app, "agents"), "back at the top: Address is marked");
+    assert!(marked(&app, "address") && !marked(&app, "port-forwards"), "back at the top: Address is marked");
     // Another kind, another set: a Browser has no Sign in or Route.
     app.press("id:set-kind-browser").unwrap();
     until(&mut app, "the Browser's index", |a| !shows(a, &entry("sign-in")) && shows(a, &entry("browser")));
-    for name in ["debugging-port", "browser", "tags", "agents"] {
+    for name in ["address", "browser"] {
         assert!(shows(&app, &entry(name)), "a Browser lists {name}");
     }
+    assert!(no_device_group(&app), "{:?}", texts(&app));
     assert!(!shows(&app, &entry("route")) && !shows(&app, &entry("group-network")), "a Browser lists no Route or Network group");
     // An ADB Device: the device block (list, pairing, by hand) is the first entry, then adb server and Logcat.
     app.press("id:set-kind-adb").unwrap();
     until(&mut app, "the ADB's index", |a| shows(a, &entry("logcat")) && !shows(a, &entry("browser")));
-    for name in ["adb-device", "adb-server", "logcat", "tags", "agents"] {
+    for name in ["adb-device", "adb-server", "logcat"] {
         assert!(shows(&app, &entry(name)), "an ADB Device lists {name}");
     }
+    assert!(no_device_group(&app), "{:?}", texts(&app));
     assert!(bounds(&app, "add-dialog-index-adb-device").1 < bounds(&app, "add-dialog-index-adb-server").1, "the device comes first");
     assert!(marked(&app, "adb-device") && !marked(&app, "adb-server"), "the top of the form is in view: adb device is marked");
     assert!(!shows(&app, &entry("sign-in")) && !shows(&app, &entry("route")), "an ADB Device lists no Sign in or Route");
     app.press("id:set-kind-ssh").unwrap();
     until(&mut app, "the SSH index again", |a| shows(a, &entry("sign-in")) && shows(a, &entry("route")));
+    app.set_viewport(Size { width: Points(1400.0), height: Points(900.0) }).unwrap();
+    settle(&mut app, 100);
 
     // ---- Add with nothing typed: the dialog stays, the reason is on its foot (an empty Name is not it).
     app.press("id:add-dialog-add").unwrap();
@@ -259,7 +269,7 @@ fn add_device_dialog() {
     assert!(saved("bench-host 2").is_some());
     open_dialog(&mut app);
     app.press("id:set-kind-browser").unwrap();
-    until(&mut app, "the Browser form", |a| shows(a, "id:set-browser-test"));
+    until(&mut app, "the Browser form", |a| shows(a, "id:set-browser-open"));
     assert!(shows(&app, "text:127.0.0.1"), "an empty Browser Host is this computer: {:?}", texts(&app));
     add_as(&mut app, None);
     until(&mut app, "the Browser added", |a| !shows(a, "id:add-dialog-add") && shows(a, "id:dev-browser-9222"));
@@ -274,10 +284,49 @@ fn add_device_dialog() {
     until(&mut app, "the ADB Device added under its serial", |a| !shows(a, "id:add-dialog-add") && shows(a, "id:dev-bench-usb"));
     assert_eq!(saved("bench-usb").map(|d| d.adb_serial), Some("bench-usb".to_string()));
 
-    // ---- Agents: with Allow devices off, the line says when agents will see the Device.
+    // ---- The name dialog asks Tags and Agents (off by default; with Allow devices off, the line
+    // says when agents will see the Device). The SSH form has no Device group either. Back keeps
+    // what was chosen, a tag still in the field included; Save writes it, and Duplicate copies the tags (never the agents grant).
+    let in_dialog = |id: &str| format!("id:name-dialog >> id:{id}");
+    let agents_on = |app: &Headless| app.screen().accessibility_state("label:Agents may use this Device").unwrap().checked == Some(nsh_core::Checked::True);
     open_dialog(&mut app);
-    until(&mut app, "the Agents line", |a| has_part(a, "Agents will see it once Allow devices is on in Settings › Agents."));
-    app.press("id:add-dialog-cancel").unwrap();
+    app.press("id:set-kind-ssh").unwrap();
+    until(&mut app, "the SSH form", |a| shows(a, "id:set-user"));
+    assert!(no_device_group(&app), "{:?}", texts(&app));
+    app.type_text("id:set-host", "tagged-host").unwrap();
+    app.type_text("id:set-user", "root").unwrap();
+    app.press("id:add-dialog-add").unwrap();
+    until(&mut app, "the name dialog", |a| shows(a, "id:name-dialog-save"));
+    assert!(has_part(&app, "Agents will see it once Allow devices is on in Settings › Agents."), "{:?}", texts(&app));
+    assert!(!agents_on(&app), "off by default");
+    app.type_text(&in_dialog("set-tag-new"), "lab").unwrap();
+    app.submit(&in_dialog("set-tag-new")).unwrap();
+    until(&mut app, "the chip", |a| shows(a, "id:set-tag-x-lab"));
+    assert!(shows(&app, "id:name-dialog"), "Enter in the tag field adds the tag, it does not save");
+    app.press(&in_dialog("set-agents")).unwrap();
+    until(&mut app, "ticked", |a| agents_on(a));
+    app.type_text(&in_dialog("set-tag-new"), "pending").unwrap();
+    app.press("id:name-dialog-back").unwrap();
+    until(&mut app, "back to the form", |a| !shows(a, "id:name-dialog"));
+    app.press("id:add-dialog-add").unwrap();
+    until(&mut app, "the name dialog again", |a| shows(a, "id:name-dialog-save"));
+    assert!(shows(&app, "id:set-tag-x-lab") && agents_on(&app), "{:?}", texts(&app));
+    assert_eq!(text_of(&app, "id:name-dialog >> id:set-tag-new"), "pending");
+    app.clear("id:set-name").unwrap();
+    app.type_text("id:set-name", "tagged").unwrap();
+    app.press("id:name-dialog-save").unwrap();
+    until(&mut app, "added", |a| !shows(a, "id:add-dialog-add") && shows(a, "id:dev-tagged"));
+    let tagged = saved("tagged").expect("saved");
+    assert_eq!((tagged.tags, tagged.agents), (vec!["lab".to_string(), "pending".to_string()], true));
+    app.right_click("id:dev-tagged").unwrap();
+    app.choose_menu_item("Duplicate").unwrap();
+    until(&mut app, "the dialog", |a| shows(a, "id:add-dialog-add"));
+    app.press("id:add-dialog-add").unwrap();
+    until(&mut app, "the name dialog", |a| shows(a, "id:name-dialog-save"));
+    assert!(shows(&app, "id:set-tag-x-lab") && shows(&app, "id:set-tag-x-pending") && !agents_on(&app), "the copy's tags, and agents are never carried over: {:?}", texts(&app));
+    assert_eq!(text_of(&app, "id:name-dialog >> id:set-tag-new"), "");
+    app.press_key("escape").unwrap();
+    app.press_key("escape").unwrap();
     until(&mut app, "closed", |a| !shows(a, "id:add-dialog-add"));
 
     // ---- Nothing to reach, or a port that is not a port: the line says so, nothing is saved, and
@@ -317,7 +366,7 @@ fn add_device_dialog() {
     assert_eq!(text_of(&app, "id:set-port"), "22a", "the field keeps what was typed");
     assert_eq!(Store::load().devices().len(), before);
     app.press("id:set-kind-browser").unwrap();
-    until(&mut app, "the Browser form", |a| shows(a, "id:set-browser-test"));
+    until(&mut app, "the Browser form", |a| shows(a, "id:set-browser-open"));
     app.clear("id:set-port").unwrap();
     app.press("id:add-dialog-add").unwrap();
     until(&mut app, "a Browser with no port is refused", |a| has_part(a, port_line));
@@ -533,6 +582,8 @@ fn add_device_dialog() {
     app.type_text("id:set-host", "10.0.0.5").unwrap();
     app.press("id:set-rename").unwrap();
     until(&mut app, "Rename Device", |a| has_part(a, "Rename Device"));
+    assert!(shows(&app, "id:set-agents"), "Settings keeps both sections");
+    assert!(!shows(&app, "id:name-dialog >> id:set-agents") && !shows(&app, "id:name-dialog >> id:set-tag-new"), "Rename… has only Name");
     app.clear("id:set-name").unwrap();
     app.press("id:name-dialog-save").unwrap();
     until(&mut app, "an emptied name is refused", |a| has_part(a, "A Device needs a name"));
