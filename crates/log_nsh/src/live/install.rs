@@ -1,6 +1,19 @@
 //! Installing Live into the window: viewed rows, Follow, the sign-in owner, marks.
 
-use super::*;
+use crate::devices::sign_in_ask::SignIn;
+use crate::devices::sign_in_ask::SignInOwner;
+use crate::live::android;
+use crate::live::edit;
+use crate::live::lifecycle;
+use crate::live::new_lines;
+use crate::live::picker;
+use crate::live::terminal_panel;
+use crate::live::watch;
+use super::cmds::register;
+use super::state::read_space;
+use super::state::spaces;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 /// The view moved: Follow is on while its newest row shows; back there, the count of new rows goes.
 pub fn viewed(w: Ws, rows: Option<(usize, usize)>) {
@@ -8,7 +21,7 @@ pub fn viewed(w: Ws, rows: Option<(usize, usize)>) {
         w.live.view_rows.set(rows);
     }
     let last = rows.map(|(_, last)| last);
-    let n = w.line_count();
+    let n = w.file.with(|f| f.as_ref().map_or(0, |f| f.space.len()));
     let at_end = n == 0 || last.is_some_and(|l| l + 1 >= n);
     if w.live.at_end.get_untracked() != at_end {
         w.live.at_end.set(at_end);
@@ -28,6 +41,7 @@ pub fn follow_end(w: Ws) {
 /// Called once by the root component: the Live commands and the picker's Device listing.
 pub fn install(w: Ws) {
     register(w);
+    lifecycle::install_use(w);
     picker::install(w);
     android::install(w);
     picker::install_leave(w);

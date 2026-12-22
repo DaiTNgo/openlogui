@@ -10,12 +10,12 @@ use std::sync::{Arc, Mutex};
 
 /// Where installed plugins live: `<config>/plugins/<name>/`.
 pub fn store() -> PluginStore {
-    PluginStore::new(crate::files::paths::config_dir().join("plugins"))
+    PluginStore::new(log_core::files::picker::config_dir().join("plugins"))
 }
 
 /// Compiled modules (`.cwasm`), made again when missing.
 fn cache_dir() -> PathBuf {
-    crate::files::paths::cache_dir().join("plugin-modules")
+    log_core::files::picker::cache_dir().join("plugin-modules")
 }
 
 static LOADED: Mutex<Option<HashMap<String, Arc<LoadedPlugin>>>> = Mutex::new(None);

@@ -146,7 +146,7 @@ pub fn find(p: &Places) -> Option<Program> {
 
 /// The sentence when the program is needed and none was found.
 pub const NOT_FOUND: &str =
-    "adb was not found. Install Android SDK Platform-Tools, or set Settings › Live & remote › ADB program.";
+    "adb was not found. Install Android SDK Platform-Tools, or set Settings › Devices › ADB program.";
 
 fn command(path: &Path, args: &[&str]) -> Command {
     let mut c = Command::new(path);
@@ -425,7 +425,8 @@ mod tests {
     #[test]
     fn only_the_users_press_restarts_a_server() {
         // `restart_server` is the one way to kill a server; it may be called from
-        // the Settings code that answers the user's agreement, and nowhere else.
+        // the Settings code that answers the user's agreement, and from the agent's
+        // `adb.restart_server`, which needs the user's agreement as `confirm: true`.
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let mut callers = Vec::new();
         let mut stack = vec![src];
@@ -446,7 +447,7 @@ mod tests {
             }
         }
         callers.sort();
-        assert!(callers.iter().all(|f| f == "settings.rs" || f == "adb_server.rs"), "restart_server called from {callers:?}");
+        assert!(callers.iter().all(|f| f == "settings.rs" || f == "adb_server.rs" || f == "agent_adb.rs"), "restart_server called from {callers:?}");
     }
 
     #[test]

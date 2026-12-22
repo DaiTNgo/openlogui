@@ -90,7 +90,10 @@ fn device_files_transfer() {
     }
     seed(&root);
     // Files copied at once: 3, not the 4 of a new install.
-    std::fs::write(root.join("cfg/settings.tsv"), "xferAtOnce\t3\n").unwrap();
+    // SAFETY: set before the engine starts; tests take turns (`serial`).
+    unsafe {
+        std::env::set_var("LOG_NSH_XFER_AT_ONCE", "3");
+    }
     std::fs::create_dir_all(root.join("downloads")).unwrap();
     let fake = FakeRemote::new();
     fake.put("/srv/app/config.yaml", "old: 1\n");

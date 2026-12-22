@@ -138,8 +138,13 @@ fn preview_esc_choose_and_keep_across_restart() {
     let mut app = self::app();
     open_appearance(&mut app);
     assert_eq!(page_bg(&app), bg_of("One Dark"));
-    // ↺ puts log_nsh Light back (Appearance stays Dark, which log_nsh, a light-only family, ignores).
-    app.press("id:reset-theme").unwrap();
+    // Picking the default theme puts log_nsh Light back (Appearance stays Dark, which log_nsh, a light-only family, ignores).
+    assert!(app.press("id:reset-theme").is_err(), "a list of themes has no reset");
+    app.press("id:set-theme").unwrap();
+    settle(&mut app, 300);
+    app.type_text("id:theme-input", "log_nsh").unwrap();
+    settle(&mut app, 300);
+    app.press("id:theme-log_nsh").unwrap();
     settle(&mut app, 400);
     assert_eq!(page_bg(&app), LOG_NSH_LIGHT.BG);
 }

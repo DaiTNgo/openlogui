@@ -1,10 +1,8 @@
 //! The Parsed View: its grid of rows, the column headers above it and the overview ruler beside it
 //! (four lanes: Highlight, Level, Match, Marker; the Ruler Lens in `ruler_lens` shows over it).
 
-use crate::kit::tokens::Palette;
 use crate::ws::*;
 use nsh_core::prelude::*;
-use std::sync::{Arc, Mutex};
 
 mod cache;
 mod frame;
@@ -15,35 +13,35 @@ mod row;
 mod ruler_lanes;
 mod widths;
 
-pub(crate) use cache::*;
-pub(crate) use frame::*;
-pub(crate) use gutter::*;
-pub(crate) use header::*;
-pub use list::ROW_H;
-pub(crate) use list::*;
-pub(crate) use row::*;
-pub(crate) use ruler_lanes::*;
-pub(crate) use widths::*;
+pub(crate) use cache::{Cache, block_lines, block_of, with_row_near};
+#[cfg(test)]
+pub(crate) use cache::with_row;
+#[cfg(test)]
+pub(crate) use cache::KEPT;
+pub(crate) use frame::{FrameIds, bar, content_width, frame, hbar_room, vbar_over};
+pub(crate) use gutter::{Gutter, GutterState, gutter, gutter_number};
+pub(crate) use header::column_header;
+pub use list::{ROW_H, row_h};
+pub(crate) use list::{ListKind, row_list};
+pub(crate) use row::{Look, PaneRow, look_key, parsed_row};
+pub(crate) use ruler_lanes::{lane_color, level_totals, passing_rows, ruler, ruler_marker_hits};
+pub(crate) use widths::{COL_GUTTER, ColWidths, FLOOR, LATE_MARK, WidthMemo, auto_fit, column_width, late_tip, refresh_widths, set_width};
 
 /// The Parsed View: every row of the space shown, read a block at a time.
 pub fn grid(w: Ws) -> impl IntoElement {
-    row_list(w, ListKind::Main, w.hscroll_w)
+    row_list(w, ListKind::Main, w.vw.hscroll_w)
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::spaces::timeline::Space;
+    use super::widths::{COL_DETECTED, shown_width};
+    use crate::kit::tokens::Palette;
+    use crate::spaces::SharedSpace;
+    use log_core::view_cols::{ManualWidth, ViewCol};
+    use std::sync::{Arc, Mutex};
 
-    /// A space of `lines` rows, in a file of its own.
-    pub(crate) fn space_of(tag: &str, lines: usize) -> SharedSpace {
-        let p = std::env::temp_dir().join(format!("log_nsh_rows_{tag}_{}.log", std::process::id()));
-        let text: String = (0..lines).map(|i| format!("2026-12-08 10:{:02}:{:02}.000 INFO api line {i}\n", i / 60 % 60, i % 60)).collect();
-        std::fs::write(&p, text).unwrap();
-        let space = Space::open("rows".into(), std::slice::from_ref(&p), 4, 2).unwrap();
-        let _ = std::fs::remove_file(&p);
-        SharedSpace { id: 1, space: Arc::new(space), part: None }
-    }
+    pub(crate) use crate::spaces::test_support::space_of; // layout shim: ticket 18
 
     fn screen(cache: &Mutex<Cache>, sp: &SharedSpace, rows: std::ops::Range<usize>) -> usize {
         crate::diagnostics::probe::take();

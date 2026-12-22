@@ -1,8 +1,9 @@
 //! The Time band above the Inspector's text: one row per line the current line is measured from.
 
+use crate::spaces::{Build};
 use nsh_base::theme;
 use crate::kit::*;
-use crate::marks::FpTab;
+use crate::bottom::FpTab;
 use crate::ws::*;
 use crate::inspector::time_band::{LOOK_BACK, Looked, Origin, Since, band, look};
 use nsh_core::prelude::*;
@@ -119,7 +120,7 @@ fn band_row(w: Ws, s: Since) -> View {
         .child(ui(s.label).flex_1().min_w(px(0.0)).truncate().font_family(sans()).text_xs().text_color(theme().muted_foreground))
         .child(mono(s.mark.text()).text_xs().text_color(if to.is_some() { theme().fg_2() } else { theme().faint() }).test_id(&format!("{id}-value")));
     match to {
-        Some(to) => row.cursor_pointer().hover_bg().label("Go to the line it is measured from").on_press(move || w.show_line(to)),
+        Some(to) => row.cursor_pointer().hover_bg().label("Go to the line it is measured from").on_press(move || crate::spaces::show::show_line(w, to)),
         None => row,
     }
 }

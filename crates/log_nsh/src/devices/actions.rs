@@ -1,6 +1,17 @@
 //! Devices: Device-level actions (Add, Duplicate, Remove, Quick Connect).
 
-use super::*;
+use crate::devices::disconnect;
+use crate::devices::open;
+use nsh_core::prelude::*;
+use crate::ws::Ws;
+use log_core::device::Store;
+use log_core::device;
+use nsh_core::element::desktop::MenuItem;
+use nsh_core::element::desktop::popup_menu_at;
+use super::add_dialog;
+use super::browser;
+use super::bugreport;
+use super::cmds;
 
 /// Add Device: the dialog with the Device Settings form, SSH chosen, nothing saved until Add
 /// ([`add_dialog`]).
@@ -55,7 +66,7 @@ pub fn remove(w: Ws, name: &str) {
         Ok(()) => {
             // A browser's hub goes with its Device (a source reading a tab keeps its own clone).
             browser::drop_hub(name);
-            w.close_page(&Page::Device(name.to_string()));
+            super::conn::close_tab(w, name);
             w.dev.rt.update(|m| {
                 m.remove(name);
             });
@@ -71,7 +82,7 @@ pub fn remove(w: Ws, name: &str) {
 
 pub fn import_ssh_config(w: Ws) {
     // The same run as "Devices: Import from ~/.ssh/config".
-    if let Err(e) = cmds::import_ssh(&crate::palette::ctx::Ctx::shown(w)) {
+    if let Err(e) = cmds::import_ssh(&crate::command::ctx::Ctx::shown(w)) {
         w.say(e);
     }
 }

@@ -24,6 +24,10 @@ fn dir() -> PathBuf {
 }
 
 fn app() -> Headless {
+    app_on(Os::MacOs)
+}
+
+fn app_on(os: Os) -> Headless {
     let d = dir();
     std::fs::create_dir_all(d.join("logs")).unwrap();
     let log = d.join("logs/app.log");
@@ -32,7 +36,7 @@ fn app() -> Headless {
     unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", d.join("config")) };
     log_nsh::set_open_path(Some(log));
     let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
-    config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
+    config.environment = Environment { os, idiom: Idiom::Desktop, ..Environment::default() };
     config.viewport = Size { width: Points(1400.0), height: Points(900.0) };
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
@@ -74,9 +78,10 @@ fn the_gear_opens_settings_and_search_finds_across_pages() {
     settle(&mut app, 300);
     let all = texts(&app);
     println!("SETTINGS {all:?}");
-    for t in ["Log view", "Live & remote", "Memory", "Agents", "Keymap", "Log Formats", "Terminal commands", "Syntax Color", "Density", "Source Column"] {
+    for t in ["Log view", "Files and memory", "Devices", "Agents", "Keymap", "Log Formats", "Syntax Color", "Density"] {
         assert!(all.iter().any(|x| x == t), "{t}: {all:?}");
     }
+    assert!(app.press("id:set-page-cmds").is_err(), "Terminal Commands have no page: they are in their dock");
     // Settings has only the dock icons in the status bar.
     assert!(app.press("id:errors").is_err(), "no Log Space status bar on Settings");
     assert!(app.press("id:dock-devices").is_ok());
@@ -90,7 +95,7 @@ fn the_gear_opens_settings_and_search_finds_across_pages() {
     let all = texts(&app);
     println!("WINDOW {all:?}");
     assert!(all.iter().any(|x| x == "Live Window"), "{all:?}");
-    assert!(all.iter().any(|x| x == "Live & remote"), "{all:?}");
+    assert!(all.iter().any(|x| x == "Files and memory"), "{all:?}");
     assert!(!all.iter().any(|x| x == "Syntax Color"), "only matches: {all:?}");
     assert!(app.screen().input_text("id:set-liveWindow-input").unwrap() == Some("100,000"), "editable right there");
     retype(&mut app, "id:settings-search", "nothing like this");
@@ -117,6 +122,63 @@ fn the_gear_opens_settings_and_search_finds_across_pages() {
 }
 
 #[test]
+fn the_page_list_has_two_sections_and_every_page_once() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let mut app = app();
+    app.press("id:settings").unwrap();
+    settle(&mut app, 300);
+    let order = [
+        "set-nav-preferences",
+        "set-page-look",
+        "set-page-log",
+        "set-page-files",
+        "set-page-devices",
+        "set-page-agents",
+        "set-nav-libraries",
+        "set-page-keys",
+        "set-page-formats",
+        "set-page-plugins",
+    ];
+    for id in order {
+        assert_eq!(app.screen().count(&format!("id:{id}")).unwrap(), 1, "{id}");
+    }
+    let tops: Vec<f32> = order.iter().map(|id| top(&app, id)).collect();
+    assert!(tops.windows(2).all(|w| w[0] < w[1]), "in this order: {tops:?}");
+    assert!(has(&app, "Preferences") && has(&app, "Libraries"), "{:?}", texts(&app));
+    // Screen readers hear which page shows (nsh-base-components/12).
+    app.press("id:set-page-files").unwrap();
+    settle(&mut app, 300);
+    let selected: Vec<&str> = order.into_iter().filter(|id| app.screen().accessibility_state(&format!("id:{id}")).is_ok_and(|s| s.selected)).collect();
+    assert_eq!(selected, ["set-page-files"]);
+}
+
+#[test]
+fn search_links_commands_and_log_formats_to_their_pages() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let mut app = app();
+    app.press("id:settings").unwrap();
+    settle(&mut app, 300);
+
+    // A Command's name: a link row, and no "No setting matches".
+    retype(&mut app, "id:settings-search", "open settings");
+    assert!(has(&app, "App: Open Settings") && has(&app, "Keymap"), "{:?}", texts(&app));
+    assert!(!texts(&app).iter().any(|x| x.starts_with("No setting matches")), "{:?}", texts(&app));
+    app.press("id:set-link-cmd-app.settings").unwrap();
+    settle(&mut app, 300);
+    assert_eq!(app.screen().input_text("id:keys-search").unwrap(), Some("App: Open Settings"), "filtered");
+    assert_eq!(app.screen().count("id:key-app.settings").unwrap(), 1);
+    assert_eq!(app.screen().input_text("id:settings-search").unwrap(), Some(""), "the search is over");
+
+    // A Log Format's name opens its page.
+    retype(&mut app, "id:settings-search", "spring boot");
+    app.press("id:set-link-format-builtin-spring-boot").unwrap();
+    settle(&mut app, 300);
+    assert_eq!(app.screen().count("id:format-edit-builtin-spring-boot").unwrap(), 1, "{:?}", texts(&app));
+}
+
+#[test]
 fn a_switch_and_a_number_are_kept_for_the_next_start() {
     let _serial = crate::serial();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
@@ -128,15 +190,14 @@ fn a_switch_and_a_number_are_kept_for_the_next_start() {
         app.press("id:set-syntaxColor").unwrap();
         settle(&mut app, 200);
         assert_eq!(checked(&app, "id:set-syntaxColor"), Some(Checked::False));
-        // Source Column off takes effect in the Columns panel at once.
-        app.press("id:set-page-live").unwrap();
+        app.press("id:set-page-files").unwrap();
         settle(&mut app, 300);
         // Not a number: kept out, said in place, the field shows the old value.
-        retype(&mut app, "id:set-loadMore-input", "abc");
-        app.submit("id:set-loadMore-input").unwrap();
+        retype(&mut app, "id:set-fullRead-input", "abc");
+        app.submit("id:set-fullRead-input").unwrap();
         settle(&mut app, 200);
         assert!(texts(&app).iter().any(|x| x.starts_with("“abc” is not a whole number")), "{:?}", texts(&app));
-        assert_eq!(app.screen().input_text("id:set-loadMore-input").unwrap(), Some("10,000"));
+        assert_eq!(app.screen().input_text("id:set-fullRead-input").unwrap(), Some("2,000,000"));
         retype(&mut app, "id:set-liveWindow-input", "200000");
         app.submit("id:set-liveWindow-input").unwrap();
         settle(&mut app, 200);
@@ -149,14 +210,15 @@ fn a_switch_and_a_number_are_kept_for_the_next_start() {
     app.press("id:settings").unwrap();
     settle(&mut app, 300);
     assert_eq!(checked(&app, "id:set-syntaxColor"), Some(Checked::False), "kept across a new app");
-    app.press("id:set-page-live").unwrap();
+    app.press("id:set-page-files").unwrap();
     settle(&mut app, 300);
     assert_eq!(app.screen().input_text("id:set-liveWindow-input").unwrap(), Some("200,000"));
     // ↺ puts the default back, and it is no longer kept.
     app.press("id:reset-liveWindow").unwrap();
     app.press("id:set-page-log").unwrap();
     settle(&mut app, 300);
-    app.press("id:reset-syntaxColor").unwrap();
+    assert!(app.press("id:reset-syntaxColor").is_err(), "a switch has no reset");
+    app.press("id:set-syntaxColor").unwrap();
     settle(&mut app, 200);
     assert_eq!(checked(&app, "id:set-syntaxColor"), Some(Checked::True));
     let kept = std::fs::read_to_string(dir().join("config/settings.tsv")).unwrap();
@@ -212,8 +274,15 @@ fn the_data_font_and_its_size_are_kept_and_a_size_out_of_range_is_refused() {
     app.press("id:set-page-look").unwrap();
     settle(&mut app, 300);
     assert!(texts(&app).iter().any(|x| x == "JetBrains Mono"), "kept across a new app: {:?}", texts(&app));
-    app.press("id:reset-dataFont").unwrap();
-    app.press("id:reset-dataFontSize").unwrap();
+    // No ↺ on these two: the default font is picked in the list, the size is typed.
+    assert!(app.press("id:reset-dataFont").is_err() && app.press("id:reset-dataFontSize").is_err());
+    app.press("id:set-dataFont").unwrap();
+    settle(&mut app, 500);
+    retype(&mut app, "id:font-input", "IBM Plex Mono");
+    app.submit("id:font-input").unwrap();
+    settle(&mut app, 300);
+    retype(&mut app, "id:set-dataFontSize-input", "12");
+    app.press_key("enter").unwrap();
     settle(&mut app, 200);
     let kept = std::fs::read_to_string(dir().join("config/settings.tsv")).unwrap();
     assert!(kept.is_empty(), "{kept}");
@@ -291,15 +360,17 @@ fn an_old_archive_cache_setting_in_the_file_is_ignored_and_not_listed() {
     // A settings file from before ADR-0028: the Archive Cache Limit, and a setting that stays.
     let file = dir().join("config/settings.tsv");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    std::fs::write(&file, "archiveCache\t5\nindexCacheLimit\t2048\n").unwrap();
+    // Keys of rows that left Settings are read over too.
+    std::fs::write(&file, "archiveCache\t5\nindexCache\tfalse\nloadMore\t5\nsourceCol\tfalse\nperfMonitor\tpanel\nindexCacheLimit\t2048\n").unwrap();
     let mut app = app();
 
     app.press("id:settings").unwrap();
     settle(&mut app, 300);
-    app.press("id:set-page-mem").unwrap();
+    app.press("id:set-page-files").unwrap();
     settle(&mut app, 500);
     let all = texts(&app);
-    assert!(all.iter().any(|x| x == "Warm Tab Budget") && all.iter().any(|x| x == "Index Cache Limit"), "Memory still shows: {all:?}");
+    assert!(!all.iter().any(|x| x.contains("does not use it yet")), "no row that does nothing: {all:?}");
+    assert!(all.iter().any(|x| x == "Warm Tab Budget") && all.iter().any(|x| x == "Index Cache Limit"), "the memory rows still show: {all:?}");
     assert_eq!(app.screen().input_text("id:set-indexCacheLimit-input").unwrap(), Some("2,048"), "the other key is read");
     assert!(!all.iter().any(|x| x == "Archive Cache Limit" || x.contains("archive cache")), "no Archive Cache Limit, no size line: {all:?}");
     let _ = std::fs::remove_file(&file);
@@ -308,7 +379,7 @@ fn an_old_archive_cache_setting_in_the_file_is_ignored_and_not_listed() {
 }
 
 #[test]
-fn the_index_cache_is_on_with_a_limit_and_switched_off_it_is_deleted() {
+fn the_index_cache_has_a_limit_and_at_zero_it_is_deleted() {
     let _serial = crate::serial();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let mut app = app();
@@ -319,22 +390,20 @@ fn the_index_cache_is_on_with_a_limit_and_switched_off_it_is_deleted() {
 
     app.press("id:settings").unwrap();
     settle(&mut app, 300);
-    app.press("id:set-page-mem").unwrap();
+    app.press("id:set-page-files").unwrap();
     settle(&mut app, 500);
-    let all = texts(&app);
-    assert!(all.iter().any(|x| x == "Index Cache") && all.iter().any(|x| x == "Index Cache Limit"), "{all:?}");
-    assert_eq!(checked(&app, "id:set-indexCache"), Some(Checked::True), "on by default");
+    assert!(app.press("id:set-indexCache").is_err(), "no switch");
     assert_eq!(app.screen().input_text("id:set-indexCacheLimit-input").unwrap(), Some("1,024"), "the default, in MB");
 
-    app.press("id:set-indexCache").unwrap();
+    retype(&mut app, "id:set-indexCacheLimit-input", "0");
+    app.submit("id:set-indexCacheLimit-input").unwrap();
     settle(&mut app, 500);
-    assert_eq!(checked(&app, "id:set-indexCache"), Some(Checked::False));
     let kept = std::fs::read_to_string(dir().join("config/settings.tsv")).unwrap();
-    assert!(kept.contains("indexCache\tfalse"), "{kept}");
-    assert!(!dir().join("config/index-cache").exists(), "switched off, every kept index goes");
-    app.press("id:reset-indexCache").unwrap();
+    assert!(kept.contains("indexCacheLimit\t0"), "{kept}");
+    assert!(!dir().join("config/index-cache").exists(), "at 0, every kept index goes");
+    app.press("id:reset-indexCacheLimit").unwrap();
     settle(&mut app, 300);
-    assert_eq!(checked(&app, "id:set-indexCache"), Some(Checked::True));
+    assert_eq!(app.screen().input_text("id:set-indexCacheLimit-input").unwrap(), Some("1,024"));
 }
 
 #[test]
@@ -353,6 +422,10 @@ fn the_agents_page_has_the_mcp_server_off_on_port_47821() {
     assert_eq!(checked(&app, "id:set-mcpServer"), Some(Checked::False), "off by default");
     assert_eq!(checked(&app, "id:set-mcpControl"), Some(Checked::False), "off by default");
     assert_eq!(app.screen().input_text("id:set-mcpPort-input").unwrap(), Some("47821"), "a port, not grouped");
+    // The Port is of a server that is on.
+    set_fake(Some(Fake::Run));
+    app.press("id:set-mcpServer").unwrap();
+    settle(&mut app, 300);
     // Not a port: kept out, said in place.
     retype(&mut app, "id:set-mcpPort-input", "80");
     app.submit("id:set-mcpPort-input").unwrap();
@@ -367,6 +440,7 @@ fn the_agents_page_has_the_mcp_server_off_on_port_47821() {
     app.press("id:reset-mcpPort").unwrap();
     settle(&mut app, 200);
     assert_eq!(app.screen().input_text("id:set-mcpPort-input").unwrap(), Some("47821"));
+    mcp_defaults(&mut app);
 }
 
 fn bounds(app: &Headless, id: &str) -> nsh_core::geometry::Bounds<Points> {
@@ -418,14 +492,14 @@ fn settings_and_the_log_format_editor_keep_their_layout_as_state_changes() {
     settle(&mut app, 300);
 
     // A number that is not one is said in place of the help: its row and the next do not move.
-    app.press("id:set-page-live").unwrap();
+    app.press("id:set-page-files").unwrap();
     settle(&mut app, 300);
-    let (field, next) = (bounds(&app, "set-loadMore-input"), top(&app, "row-fullRead"));
-    retype(&mut app, "id:set-loadMore-input", "abc");
-    app.submit("id:set-loadMore-input").unwrap();
+    let (field, next) = (bounds(&app, "set-liveWindow-input"), top(&app, "row-fullRead"));
+    retype(&mut app, "id:set-liveWindow-input", "abc");
+    app.submit("id:set-liveWindow-input").unwrap();
     settle(&mut app, 200);
-    assert!(app.screen().count("id:set-loadMore-error").unwrap() > 0, "{:?}", texts(&app));
-    assert_eq!(bounds(&app, "set-loadMore-input"), field, "the field stays");
+    assert!(app.screen().count("id:set-liveWindow-error").unwrap() > 0, "{:?}", texts(&app));
+    assert_eq!(bounds(&app, "set-liveWindow-input"), field, "the field stays");
     assert_eq!(top(&app, "row-fullRead"), next, "the row below stays");
 
     // Keymap: the note of a recorded key keeps its line, so the table does not move.
@@ -442,6 +516,56 @@ fn settings_and_the_log_format_editor_keep_their_layout_as_state_changes() {
     assert!(line > 12.0, "the empty note line keeps its room: {line}");
     app.press("id:key-app.settings").unwrap();
     settle(&mut app, 200);
+}
+
+#[test]
+fn nothing_moves_in_settings_when_a_value_or_the_server_changes() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    set_fake(Some(Fake::Run));
+    let mut app = app();
+    agents(&mut app);
+    let rows = ["row-mcpServer", "row-mcpPort", "row-mcpControl", "row-mcpDevices"];
+    let boxes = |app: &Headless| rows.map(|r| bounds(app, r));
+    let (off, block, field) = (boxes(&app), bounds(&app, "mcp-server"), bounds(&app, "set-mcpPort-input"));
+    // Every row is one height, whatever its help says.
+    assert!(off.iter().all(|b| b.size.height == off[0].size.height), "{off:?}");
+    // MCP Server off to on, and the dependent switches, move nothing.
+    app.press("id:set-mcpServer").unwrap();
+    settle(&mut app, 300);
+    assert!(there(&app, "id:mcp-server-url"), "{:?}", texts(&app));
+    assert_eq!(boxes(&app), off);
+    assert_eq!(bounds(&app, "mcp-server"), block);
+    app.press("id:set-mcpControl").unwrap();
+    settle(&mut app, 200);
+    app.press("id:set-mcpDevices").unwrap();
+    settle(&mut app, 200);
+    assert_eq!(boxes(&app), off, "changed values");
+    retype(&mut app, "id:set-mcpPort-input", "50100");
+    app.submit("id:set-mcpPort-input").unwrap();
+    settle(&mut app, 300);
+    assert_eq!((boxes(&app), bounds(&app, "set-mcpPort-input")), (off, field), "a changed number");
+    mcp_defaults(&mut app);
+
+    // A server that cannot start keeps the same block.
+    set_fake(Some(Fake::Fail("port 47821 is in use by another program. ".repeat(6))));
+    app.press("id:set-mcpServer").unwrap();
+    settle(&mut app, 300);
+    assert!(there(&app, "id:mcp-server-failed"));
+    assert_eq!((boxes(&app), bounds(&app, "mcp-server")), (off, block), "failed");
+    mcp_defaults(&mut app);
+
+    // The title and the first row stay from page to page, and in a search.
+    let title = bounds(&app, "settings-title").origin;
+    let head = bounds(&app, "settings-head").size.height;
+    for page in ["look", "log", "files", "devices", "keys"] {
+        app.press(&format!("id:set-page-{page}")).unwrap();
+        settle(&mut app, 300);
+        assert_eq!((bounds(&app, "settings-title").origin, bounds(&app, "settings-head").size.height), (title, head), "{page}");
+    }
+    retype(&mut app, "id:settings-search", "window");
+    assert_eq!(bounds(&app, "settings-title").origin, title, "search");
+    app.clear("id:settings-search").unwrap();
 }
 
 // ----- Settings › Agents: the MCP Server line (task 6.2) -----------------------
@@ -465,8 +589,13 @@ fn agents(app: &mut Headless) {
 /// Back to the defaults, for the next test (they share the config folder).
 fn mcp_defaults(app: &mut Headless) {
     set_fake(None);
-    for k in ["mcpServer", "mcpPort"] {
-        app.press(&format!("id:reset-{k}")).unwrap();
+    if checked(app, "id:set-mcpServer") == Some(Checked::True) {
+        app.press("id:set-mcpServer").unwrap();
+        settle(app, 200);
+    }
+    // Not there while the port is the default.
+    if there(app, "id:reset-mcpPort") {
+        app.press("id:reset-mcpPort").unwrap();
         settle(app, 200);
     }
 }
@@ -496,12 +625,15 @@ fn the_mcp_server_off_shows_a_hint_and_no_copy() {
     assert!(there(&app, "id:mcp-server-off"), "{:?}", texts(&app));
     assert!(!there(&app, "id:mcp-server-url"));
     assert!(!there(&app, "id:mcp-copy-config"), "no copy while off");
-    // Allow control and Port still change while off.
-    app.press("id:set-mcpControl").unwrap();
+    // Allow control is under the server: blocked while it is off.
+    assert!(app.screen().accessibility_state("id:set-mcpControl").unwrap().disabled, "needs the MCP Server");
+    let _ = app.press("id:set-mcpControl");
     settle(&mut app, 200);
-    assert_eq!(checked(&app, "id:set-mcpControl"), Some(Checked::True));
-    app.press("id:reset-mcpControl").unwrap();
-    settle(&mut app, 200);
+    assert_eq!(checked(&app, "id:set-mcpControl"), Some(Checked::False), "still off");
+    // The permissions are set in one step under the server.
+    let left = |id: &str| bounds(&app, id).origin.x.0;
+    assert_eq!(left("set-mcpControl-name"), left("set-mcpDevices-name"));
+    assert!(left("set-mcpControl-name") > left("set-mcpServer-name"));
 }
 
 #[test]
@@ -511,6 +643,9 @@ fn allow_devices_needs_allow_control_and_says_how_many_devices() {
     set_fake(None);
     let mut app = app();
     agents(&mut app);
+    set_fake(Some(Fake::Run));
+    app.press("id:set-mcpServer").unwrap();
+    settle(&mut app, 300);
     // Third, after MCP Server and Allow control; off, and cannot be turned on yet.
     let all = texts(&app);
     let at = |t: &str| all.iter().position(|x| x == t).unwrap_or_else(|| panic!("{t}: {all:?}"));
@@ -533,6 +668,16 @@ fn allow_devices_needs_allow_control_and_says_how_many_devices() {
     settle(&mut app, 200);
     assert_eq!(checked(&app, "id:set-mcpControl"), Some(Checked::False));
     assert_eq!(checked(&app, "id:set-mcpDevices"), Some(Checked::False), "off with Allow control");
+    // The server off takes both off.
+    app.press("id:set-mcpControl").unwrap();
+    settle(&mut app, 200);
+    app.press("id:set-mcpDevices").unwrap();
+    settle(&mut app, 200);
+    app.press("id:set-mcpServer").unwrap();
+    settle(&mut app, 300);
+    assert_eq!(checked(&app, "id:set-mcpControl"), Some(Checked::False), "off with the server");
+    assert_eq!(checked(&app, "id:set-mcpDevices"), Some(Checked::False), "off with the server");
+    mcp_defaults(&mut app);
 }
 
 #[test]
@@ -545,6 +690,9 @@ fn the_mcp_server_running_shows_its_address_and_copies_the_config() {
     app.press("id:set-mcpServer").unwrap();
     settle(&mut app, 300);
     assert!(has(&app, "http://127.0.0.1:47821/mcp"), "{:?}", texts(&app));
+    // The address is between the switch and the Port.
+    let y = |id: &str| top(&app, id);
+    assert!(y("row-mcpServer") < y("mcp-server") && y("mcp-server") < y("row-mcpPort") && y("row-mcpPort") < y("row-mcpControl"));
     assert!(!there(&app, "id:mcp-server-off"));
     app.press("id:mcp-copy-config").unwrap();
     settle(&mut app, 300);
@@ -590,7 +738,7 @@ fn the_mcp_server_that_cannot_start_says_why() {
 }
 
 #[test]
-fn the_performance_monitor_is_off_and_its_choice_is_kept() {
+fn the_performance_monitor_has_no_row_and_its_command_keeps_nothing() {
     let _serial = crate::serial();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let mut app = app();
@@ -598,19 +746,102 @@ fn the_performance_monitor_is_off_and_its_choice_is_kept() {
     settle(&mut app, 300);
     app.press("id:set-page-look").unwrap();
     settle(&mut app, 300);
-    assert!(has(&app, "Performance Monitor"), "{:?}", texts(&app));
-    for id in ["off", "fps", "panel"] {
-        assert!(app.screen().matches(&format!("id:set-perfMonitor-{id}")).unwrap(), "{id}");
-    }
+    assert!(!has(&app, "Performance Monitor") && !has(&app, "Diagnostics"), "{:?}", texts(&app));
+    app.press_key("mod+k").unwrap();
+    settle(&mut app, 300);
+    app.type_text("id:pal-input", "performance monitor").unwrap();
+    settle(&mut app, 300);
+    app.press("id:pal-workspace-toggle_performance_monitor").unwrap();
+    settle(&mut app, 300);
+    let kept = std::fs::read_to_string(dir().join("config/settings.tsv")).unwrap_or_default();
+    assert!(!kept.contains("perfMonitor"), "for this run only: {kept}");
+}
+
+#[test]
+fn search_highlight_is_one_value_in_the_find_bar_and_in_settings() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let mut app = app();
     let kept = || std::fs::read_to_string(dir().join("config/settings.tsv")).unwrap_or_default();
-    assert!(!kept().contains("perfMonitor"), "Off is the default: {}", kept());
-    app.press("id:set-perfMonitor-panel").unwrap();
+    let painted = |app: &Headless| app.screen().accessibility_state("id:fp-search-highlight").unwrap().pressed == Some(Checked::True);
+    if app.screen().count("id:fp-search-highlight").unwrap_or(0) == 0 {
+        app.press_key("mod+j").unwrap();
+        settle(&mut app, 300);
+    }
+    assert!(painted(&app), "on by default");
+    assert!(has(&app, "All Log Spaces") && has(&app, "Change in Settings"), "{:?}", texts(&app));
+
+    // Off in the Find bar: kept, and off on the row the link opens.
+    app.press("id:fp-search-highlight").unwrap();
+    settle(&mut app, 200);
+    assert!(!painted(&app));
+    assert!(kept().contains("searchHighlight\tfalse"), "{}", kept());
+    app.press("id:fp-search-highlight-settings").unwrap();
     settle(&mut app, 300);
-    assert!(kept().contains("perfMonitor\tpanel"), "{}", kept());
-    app.press("id:set-perfMonitor-fps").unwrap();
+    assert_eq!(checked(&app, "id:set-searchHighlight"), Some(Checked::False));
+
+    // On in Settings: on in the Find bar, and no longer kept.
+    app.press("id:set-searchHighlight").unwrap();
+    settle(&mut app, 200);
+    assert!(!kept().contains("searchHighlight"), "{}", kept());
+    app.press("id:close-tab-page-settings").unwrap();
     settle(&mut app, 300);
-    assert!(kept().contains("perfMonitor\tfps"), "{}", kept());
-    app.press("id:set-perfMonitor-off").unwrap();
-    settle(&mut app, 300);
-    assert!(!kept().contains("perfMonitor"), "{}", kept());
+    assert!(painted(&app));
+}
+
+fn from_palette(app: &mut Headless, typed: &str, press: &str) {
+    app.press_key("mod+k").unwrap();
+    settle(app, 200);
+    app.type_text("id:pal-input", typed).unwrap();
+    settle(app, 200);
+    app.press(press).unwrap();
+    settle(app, 400);
+}
+
+#[test]
+fn the_command_palette_opens_settings_where_it_says() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let mut app = app();
+    // The page the left list shows as chosen (none while a search shows).
+    let page = |app: &Headless| {
+        let on = |p: &&str| app.screen().accessibility_state(&format!("id:set-page-{p}")).unwrap().selected;
+        ["look", "log", "files", "devices", "agents", "keys", "formats", "plugins"].into_iter().find(on)
+    };
+
+    // A setting: its page, as Settings opens and while it shows.
+    from_palette(&mut app, "theme", "id:pal-setting-theme");
+    assert_eq!(page(&app), Some("look"));
+    from_palette(&mut app, "density", "id:pal-setting-density");
+    assert_eq!(page(&app), Some("log"));
+
+    // A search: the field has the words, and every match shows.
+    from_palette(&mut app, "density", "id:pal-search-settings");
+    assert_eq!(app.screen().input_text("id:settings-search"), Ok(Some("density")));
+    assert_eq!(page(&app), None);
+
+    // The Keymap command: its page, the search gone.
+    from_palette(&mut app, "keymap", "id:pal-workspace-open_keymap");
+    assert_eq!(page(&app), Some("keys"));
+    assert_eq!(app.screen().input_text("id:settings-search"), Ok(Some("")));
+}
+
+/// On Linux: the only platform whose key presses the headless keyboard gives to a focused view.
+#[test]
+fn the_palettes_keyboard_button_waits_for_the_commands_new_shortcut() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let mut app = app_on(Os::Linux);
+
+    from_palette(&mut app, "keymap", "id:pal-rebind-workspace-open_keymap");
+    assert!(has(&app, "Press keys…  Esc cancels"), "{:?}", texts(&app));
+    app.press_key("mod+alt+9").unwrap();
+    settle(&mut app, 200);
+    assert!(texts(&app).iter().any(|t| t.contains("now runs App: Keyboard Shortcuts")), "{:?}", texts(&app));
+    std::fs::remove_file(dir().join("config/keymap.json")).unwrap();
+
+    // A command the Keymap does not have says so, and nothing waits.
+    from_palette(&mut app, "theme", "id:pal-rebind-theme-select");
+    assert!(has(&app, "That command has no shortcut to change here."), "{:?}", texts(&app));
+    assert!(!has(&app, "Press keys…  Esc cancels"));
 }

@@ -5,7 +5,19 @@
 //! with its `bugreport-*.txt` entry ticked. One at a time per Device; Cancel
 //! while it runs closes the shell on the phone and downloads nothing.
 
-use super::*;
+use crate::devices::Conn;
+use crate::devices::Request;
+use crate::devices::ask;
+use nsh_core::prelude::*;
+use crate::ws::Ws;
+use log_core::device::Kind;
+use log_core::device;
+use std::collections::HashMap;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+use tokio::sync::mpsc;
+
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -148,9 +160,7 @@ fn open(w: Ws, name: &str, zip: PathBuf) {
             let r = blocking(move || unpack_main(&z)).await.unwrap_or_else(|e| Err(e.to_string()));
             match r {
                 Ok(opened) => {
-                    crate::ws::note_unpacked(opened.reports);
-                    w.open_space_as(opened.paths, None, Some(log_core::files::archives::space_name(&zip)), opened.names);
-                    let _ = crate::ws::take_noted();
+                    ask(w, Request::OpenFiles { opened, name: Some(log_core::files::archives::space_name(&zip)), check: false });
                     w.say(format!("Bug report of {n} saved as {}", crate::files::paths::tilde(&zip)));
                 }
                 Err(e) => w.say(format!("Saved {} but could not open it: {e}", crate::files::paths::tilde(&zip))),

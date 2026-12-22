@@ -1,7 +1,7 @@
 //! The Log Format library and the per-file choices on disk: `log_formats.json` and `log_format_choices.json` under the config folder.
 
 use super::built_ins::{BUILT_IN, OTLP_FORMAT_ID, built_in, built_in_reader, is_built_in};
-use crate::files::paths::config_dir;
+use log_core::files::picker::config_dir;
 use log_core::files::config_file::{self, Cached};
 use log_core::log_format::{FormatChoice, FormatChoices, LogFormat, LogFormatStore};
 use std::path::{Path, PathBuf};

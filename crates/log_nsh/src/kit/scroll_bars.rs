@@ -1,8 +1,5 @@
 //! Scroll bar looks (nsh-base `Scrollbar` classes from Tokens).
 
-use crate::kit::tokens::{Palette, AppTheme};
-use nsh_core::prelude::*;
-use super::*;
 
 /// Scroll bars in the manner of Zed's: no track, a thin rounded thumb laid
 /// over the content's edge, faint until the pointer is on it. It shows while

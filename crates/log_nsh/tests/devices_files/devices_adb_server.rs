@@ -115,10 +115,10 @@ fn the_adb_server_of_a_device_and_its_restart() {
     until(&mut app, "no address fields", |a| !shows(a, "id:set-adb-host"));
     assert!(!has_part(&app, "Devices adb sees at") && !has_part(&app, "Devices adb sees on"));
 
-    // ---- Settings › Live & remote › ADB: the status line, the port, Restart.
+    // ---- Settings › Devices › ADB: the status line, the port, Restart.
     app.press("id:settings").unwrap();
     settle(&mut app, 300);
-    app.press("id:set-page-live").unwrap();
+    app.press("id:set-page-devices").unwrap();
     until(&mut app, "the ADB rows", |a| shows(a, "id:set-adbPort-input") || shows(a, "id:set-adbPort-env"));
     until(&mut app, "the status line", |a| has_part(a, "server 1.0.41 running on port 5037 · mDNS on (openscreen)"));
     app.press("id:set-adb-restart").unwrap();

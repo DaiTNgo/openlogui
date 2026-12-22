@@ -80,10 +80,10 @@ fn rules_are_written_switched_on_and_fail_alone() {
     app.type_text("id:set-fwd-0-dest-host", "db.internal").unwrap();
     app.type_text("id:set-fwd-0-dest-port", "5432").unwrap();
     settle(&mut app, 100);
-    assert!(!has(&app, "Anyone on your network can use this tunnel"), "loopback: no warning");
+    assert!(!has(&app, "Anyone on your network can use this"), "loopback: no warning");
     app.clear("id:set-fwd-0-bind-addr").unwrap();
     app.type_text("id:set-fwd-0-bind-addr", "0.0.0.0").unwrap();
-    until(&mut app, "the warning", |a| has(a, "Anyone on your network can use this tunnel"));
+    until(&mut app, "the warning", |a| has(a, "Anyone on your network can use this"));
     app.press("id:set-save").unwrap();
     settle(&mut app, 300);
     let saved = Store::load().servers;

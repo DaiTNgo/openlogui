@@ -39,8 +39,9 @@ pub enum ConnEvent {
     Step(String),
     /// The Device asks questions (a one-time code, a password); `None` cancels.
     Ask { title: String, prompts: Vec<(String, bool)>, reply: oneshot::Sender<Option<Vec<String>>> },
-    /// A host key never seen before: trust it?
-    HostKey { fingerprint: String, reply: oneshot::Sender<bool> },
+    /// A host key never seen before, of the Server `server` (the Device, or one of its Jump
+    /// Servers): trust it?
+    HostKey { server: String, fingerprint: String, reply: oneshot::Sender<bool> },
     /// Connected, with the round trip in ms when measured.
     Ready(Option<u64>),
     Failed(String),

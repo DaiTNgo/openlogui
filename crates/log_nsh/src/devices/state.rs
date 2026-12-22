@@ -1,6 +1,25 @@
 //! Devices: the signals ([`Devs`]), what each Device is doing ([`Rt`]) and the thread-local `Side`.
 
-use super::*;
+use nsh_core::prelude::*;
+use log_core::device::Device;
+use log_core::device::FileEntry;
+use log_core::device::ShellIn;
+use log_core::device::Store;
+use nsh_base::Terminal;
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::AtomicU32;
+use super::adb_app;
+use super::browser;
+use super::bugreport;
+use super::edit;
+use super::files_view;
+use super::xfer;
+use tokio::sync::mpsc;
+use tokio::sync::oneshot;
 
 /// Where a Device's connection is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -34,9 +53,21 @@ pub enum DPanel {
 pub struct FormError {
     /// The form it is said for: a saved Device's name, or `settings::ADDING`.
     pub key: String,
-    pub text: String,
-    /// The id of the field it is about, which is outlined in the error color.
-    pub field: Option<&'static str>,
+    /// What is wrong, one entry per field (its id), in the order the form shows the fields; an
+    /// entry with no field is about the whole form. Never empty.
+    pub problems: Vec<log_core::device::Invalid>,
+}
+
+impl FormError {
+    /// A refusal about no field in particular.
+    pub fn line(key: &str, text: String) -> Self {
+        FormError { key: key.to_string(), problems: vec![log_core::device::Invalid { field: None, message: text }] }
+    }
+
+    /// What is wrong with the field `id`.
+    pub fn of(&self, id: &str) -> Option<&str> {
+        self.problems.iter().find(|p| p.field == Some(id)).map(|p| p.message.as_str())
+    }
 }
 
 /// An upload or a download: one file, or a folder's files together.
@@ -58,7 +89,7 @@ pub struct Transfer {
     pub files: Option<(usize, usize)>,
     /// A folder: its files that failed.
     pub failed: usize,
-    /// Its turn has not come yet ("Files copied at once" run at once).
+    /// Its turn has not come yet (`XFER_AT_ONCE` run at once).
     pub waiting: bool,
     pub cancelled: bool,
     /// An Edit… in progress (`edit`): a row that stays while the file is edited,
@@ -99,6 +130,36 @@ impl Transfer {
 pub struct Ask {
     pub title: String,
     pub prompts: Vec<(String, bool)>,
+}
+
+/// The running or last Test of a form's draft (`settings::test_foot`).
+#[derive(Clone, PartialEq)]
+pub(crate) struct Tested {
+    /// The form: a saved Device's name, or `settings::ADDING`.
+    pub key: String,
+    /// Which run it is: what an older one still says is dropped.
+    pub run: u64,
+    pub status: super::browser::Note,
+    /// The draft it tried: what a failure points at is outlined while the form still says this.
+    pub tried: log_core::device::Device,
+}
+
+/// What a running Test asks, in a small dialog over the form.
+#[derive(Clone, PartialEq)]
+pub(crate) enum TestAsk {
+    /// A host key never seen: whose, and its fingerprint.
+    HostKey { at: String, fingerprint: String },
+    /// A password, passphrase or code (never kept).
+    Secret { title: String, prompt: String },
+}
+
+/// The "Name this Device" (Add) or "Rename Device" (Settings) dialog (`name_dialog`).
+#[derive(Clone, PartialEq)]
+pub(crate) struct Naming {
+    /// The saved Device being renamed; None: the Device being added.
+    pub rename: Option<String>,
+    /// What the field was filled with.
+    pub initial: String,
 }
 
 /// What a name typed on a row of Files makes.
@@ -176,6 +237,8 @@ pub struct Rt {
     pub left: Option<String>,
     /// Folders "Follow logs in it" waits on: no `.log` file in them yet.
     pub waiting_logs: Vec<String>,
+    /// Those of them whose files join the open Live Log Space of the Device.
+    pub join_logs: Vec<String>,
     /// Files are dragged over the list.
     pub dropping: bool,
     /// Files follows the Shell's folder.
@@ -316,38 +379,77 @@ pub struct Adding {
 #[derive(Clone, Copy)]
 pub struct Devs {
     /// Saved Devices, sorted by name.
-    pub list: Signal<Vec<Device>>,
+    pub(in crate::devices) list: Signal<Vec<Device>>,
     /// The dock's filter.
-    pub q: Signal<String>,
-    pub rt: Signal<BTreeMap<String, Rt>>,
+    pub(in crate::devices) q: Signal<String>,
+    pub(in crate::devices) rt: Signal<BTreeMap<String, Rt>>,
     /// Quick Connect's field in the dock: `None` while closed.
-    pub quick: Signal<Option<String>>,
+    pub(in crate::devices) quick: Signal<Option<String>>,
     /// Device Settings forms being edited, by the Device's saved name.
-    pub drafts: Signal<BTreeMap<String, Device>>,
-    pub next_transfer: Signal<u64>,
+    pub(in crate::devices) drafts: Signal<BTreeMap<String, Device>>,
+    pub(in crate::devices) next_transfer: Signal<u64>,
     /// How Files sorts a listing and which columns it shows, for every Device.
-    pub fview: Signal<files_view::FilesView>,
+    pub(in crate::devices) fview: Signal<files_view::FilesView>,
     /// The Device whose row in the dock asks "Delete …?" (its menu's Delete Device…).
-    pub deleting: Signal<Option<String>>,
+    pub(in crate::devices) deleting: Signal<Option<String>>,
     /// The form whose Jump Server menu is open (a saved Device's name, or `settings::ADDING`).
-    pub route_menu: Signal<Option<String>>,
+    pub(in crate::devices) route_menu: Signal<Option<String>>,
+    /// Whether the `~/.ssh/config` suggestions are open under Host (the Add Device dialog).
+    pub(in crate::devices) host_menu: Signal<bool>,
     /// The form whose "New Jump Server" panel is open (see `jump_new`).
-    pub jump_new: Signal<Option<String>>,
+    pub(in crate::devices) jump_new: Signal<Option<String>>,
     /// The Add Device dialog: `Some` while it shows. Its draft is `drafts[settings::ADDING]`;
     /// nothing of it is in `list` or in the files until Add.
-    pub adding: Signal<Option<Adding>>,
+    pub(in crate::devices) adding: Signal<Option<Adding>>,
     /// Why the last Save (Device Settings), Add (the dialog) or Test failed; an edit of that
     /// draft clears it.
-    pub form_error: Signal<Option<FormError>>,
+    pub(in crate::devices) form_error: Signal<Option<FormError>>,
+    pub(in crate::devices) test: Signal<Option<Tested>>,
+    pub(in crate::devices) test_ask: Signal<Option<TestAsk>>,
+    /// Whether the Test's Details popover is open.
+    pub(in crate::devices) test_details: Signal<bool>,
+    pub(in crate::devices) naming: Signal<Option<Naming>>,
+    /// What the name dialog's field holds, and why it was not taken (with a free name to use).
+    pub(in crate::devices) name_text: Signal<String>,
+    pub(in crate::devices) name_error: Signal<Option<(String, Option<String>)>>,
     /// The Device just added: its row in the dock shows an accent for a moment.
-    pub just_added: Signal<Option<String>>,
-    /// The "Follow a browser…" card (`follow_browser`).
-    pub fb: crate::live::follow_browser::Fb,
+    pub(in crate::devices) just_added: Signal<Option<String>>,
     /// The Device whose Files list was the last thing pressed: its keys act.
-    pub list_on: Signal<Option<String>>,
+    pub(in crate::devices) list_on: Signal<Option<String>>,
+    /// The Devices a Commands tab connected to run a command and still holds (`commands` writes it
+    /// through [`hold_for_commands`](super::hold_for_commands)): a Reload that ends does not let them go.
+    pub(in crate::devices) commands_hold: Signal<Vec<String>>,
+    /// What a Device screen asked of the Log Spaces and of following, not yet read (see `asks`).
+    /// The Devices a Live Log Space uses now, and those of them whose Browser Console it reads
+    /// (`live` writes it through [`set_live_use`](super::set_live_use)): a connection nothing
+    /// else holds is not ended while one of these.
+    pub(in crate::devices) live_use: Signal<(Vec<String>, Vec<String>)>,
+    /// The Live Log Spaces, by id and name (what Follow can add to), written by `live` too.
+    pub(in crate::devices) live_spaces: Signal<Vec<(u64, String)>>,
+    pub(in crate::devices) asks: Signal<Vec<super::Request>>,
 }
 
 impl Devs {
+    /// The saved Devices.
+    pub fn list(self) -> ReadSignal<Vec<Device>> {
+        self.list.read_only()
+    }
+
+    /// What each Device is doing now, by name (connection, transfers).
+    pub fn rt(self) -> ReadSignal<BTreeMap<String, Rt>> {
+        self.rt.read_only()
+    }
+
+    /// The Device form being filled in, if one is.
+    pub fn adding(self) -> ReadSignal<Option<Adding>> {
+        self.adding.read_only()
+    }
+
+    /// The id the next Transfer gets.
+    pub fn next_transfer(self) -> ReadSignal<u64> {
+        self.next_transfer.read_only()
+    }
+
     pub fn new() -> Self {
         Devs {
             list: signal(Store::load().devices()),
@@ -359,12 +461,22 @@ impl Devs {
             fview: signal(files_view::FilesView::load()),
             deleting: signal(None),
             route_menu: signal(None),
+            host_menu: signal(false),
             jump_new: signal(None),
             adding: signal(None),
             form_error: signal(None),
+            test: signal(None),
+            test_ask: signal(None),
+            test_details: signal(false),
+            naming: signal(None),
+            name_text: signal(String::new()),
+            name_error: signal(None),
             just_added: signal(None),
-            fb: crate::live::follow_browser::Fb::new(),
             list_on: signal(None),
+            commands_hold: signal(Vec::new()),
+            live_use: signal((Vec::new(), Vec::new())),
+            live_spaces: signal(Vec::new()),
+            asks: signal(Vec::new()),
         }
     }
 

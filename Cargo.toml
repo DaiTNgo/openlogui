@@ -9,6 +9,8 @@ exclude = ["crates/log_nsh"]
 # sets its own profiles in its own workspace.)
 [profile.dev.package."*"]
 opt-level = 3
+# No debug info for the dependencies (a large share of target/).
+debug = false
 
 [profile.dev]
 opt-level = 1

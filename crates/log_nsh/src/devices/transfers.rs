@@ -1,6 +1,14 @@
 //! Devices: Upload and Download, with their target names.
 
-use super::*;
+use crate::files::paths::copies_root;
+use crate::devices::Rt;
+use nsh_core::prelude::*;
+use crate::ws::Ws;
+use log_core::device;
+use std::path::Path;
+use std::path::PathBuf;
+use super::files_view;
+use super::xfer;
 
 /// The files Download, Delete, Follow and Open a copy act on: those ticked, or what a glob matches.
 pub fn picked(rt: &Rt) -> Vec<String> {
@@ -21,17 +29,10 @@ pub(super) fn base(path: &str) -> String {
     path.trim_end_matches('/').rsplit('/').next().unwrap_or(path).to_string()
 }
 
-/// The name of the Device copies folder.
-pub const COPIES_FOLDER: &str = "device-copies";
 
 /// Where copies of a Device's files are kept to open as Log Spaces.
 pub fn copies_dir(name: &str) -> PathBuf {
     copies_root().join(name)
-}
-
-/// The Device copies folder, in the app's cache folder: one folder a Device.
-pub fn copies_root() -> PathBuf {
-    crate::files::paths::cache_dir().join(COPIES_FOLDER)
 }
 
 /// Runs one transfer in the background, its progress in Transfers: one

@@ -17,8 +17,8 @@
 //! window's content again (`tokens::apply` sets the nsh Tokens, the window root reads them); this list and the
 //! Command Palette stay out of that, so the field keeps the keys.
 
-use crate::palette::args::{Arg, ArgKind};
-use crate::palette::ctx::Ctx;
+use crate::command::args::{Arg, ArgKind};
+use crate::command::ctx::Ctx;
 use crate::kit::*;
 use nsh_base::theme;
 use crate::ws::*;
@@ -26,21 +26,18 @@ use serde_json::{Value, json};
 use crate::kit::themes::{Appearances, Catalog, DEFAULT_THEME, Family, ThemeSource, Variant};
 use nsh_core::platform::Appearance;
 use nsh_core::element::ElementRef;
-use nsh_core::element::input;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::palette::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP};
+use crate::kit::{LIST_H, OVERLAY_TOP};
 
 /// The theme list's width.
 const THEME_W: f32 = 480.0; // token-ok: the theme list's own width
-/// Settings › Appearance: the Theme control's least width, and the notes' room above.
-const CONTROL_MIN_W: f32 = 180.0; // token-ok: the Theme control's least width
-/// A variant row's left padding.
-const INDENT: f32 = 28.0; // token-ok: a variant row sits under its family
+/// Settings › Appearance: the Theme control's width, whatever the name, and the notes' room above.
+const CONTROL_W: f32 = size::NAME_W;
 const NOTES_TOP: f32 = 18.0; // token-ok: room between the rows and the notes
 
 /// The Theme state: one field of `Ws`.
@@ -50,7 +47,7 @@ pub struct ThemeState {
     /// A font is not a color, so it is not a token (ticket 17).
     pub(in crate::settings) font_generation: Signal<u64>,
     /// Every theme on offer, as last read.
-    pub(in crate::settings) catalog: Signal<Arc<Catalog>>,
+    pub(crate) catalog: Signal<Arc<Catalog>>,
     /// The name of the theme shown now (a preview, or the chosen one).
     pub(in crate::settings) shown: Signal<String>,
     pub(in crate::settings) open: Signal<bool>,
@@ -96,7 +93,7 @@ fn reload(w: Ws) -> Arc<Catalog> {
 
 /// The theme the `theme` setting names.
 pub fn chosen(w: Ws) -> String {
-    w.set.prefs.with_untracked(|p| p.choice("theme"))
+    w.set.prefs().with_untracked(|p| p.choice("theme"))
 }
 
 /// What a theme name shows: the family and the light and the dark variant.
@@ -186,7 +183,7 @@ pub fn set_appearance(id: &str) {
 
 /// Keeps Appearance `id` (the setting) and applies it.
 pub fn choose_appearance(w: Ws, id: &str) {
-    crate::settings::set_value(w, crate::settings::prefs::APPEARANCE, id.to_string());
+    crate::settings::set_value(w, log_core::prefs::APPEARANCE, id.to_string());
 }
 
 /// At start: the chosen theme, or "log_nsh Light" and a word when it is gone
@@ -196,7 +193,7 @@ pub fn apply_at_start(w: Ws) {
     let mut name = chosen(w);
     // An old single theme name ("One Dark") becomes its family ("One"): kept, Appearance stays System.
     if let Some(family) = canonical(&c, &name).filter(|n| *n != name && c.family(&name).is_none()) {
-        let mut p = w.set.prefs.get_untracked();
+        let mut p = w.set.prefs().get_untracked();
         p.set("theme", family.clone());
         p.save();
         w.set.prefs.set(p);
@@ -364,85 +361,41 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
             crate::kit::tokens::track();
             let mut v = view().p_1().test_id("theme-list");
             if rows.is_empty() {
-                return v.child(ui(format!("No theme matches “{}”.", t.q.get().trim())).p_3().text_color(theme().fg_2()).test_id("theme-none"));
+                return v.child(empty_state(format!("No theme matches “{}”.", t.q.get().trim()), NoteTone::Muted, "theme-none", vec![]));
             }
             for (k, it) in rows.into_iter().enumerate() {
                 let on_row = move || t.sel.get() == k;
                 let name = it.value.clone();
                 let id = it.name.to_lowercase().replace(' ', "-");
-                v = v.child(
-                    view()
-                        .h(px(size::FIELD_H))
-                        .flex_none()
-                        .flex_row()
-                        .items_center()
-                        .gap_2()
-                        .px_2p5()
-                        .pl(px(if it.variant { INDENT } else { 10.0 })) // token-ok: a variant row sits under its family
-                        .rounded_md()
-                        .cursor_pointer()
-                        .bg(move || if on_row() { theme().primary_row() } else { theme().background })
-                        .hover(move |s| s.bg(move || if on_row() { theme().primary_row() } else { theme().accent }))
-                        .label(it.name.clone())
-                        .test_id(&format!("theme-{id}"))
-                        .on_press(move || {
-                            choose(w, &name);
-                            t.open.set(false);
-                        })
-                        .child(ui(it.name).flex_1().min_w(px(0.0)).truncate().text_sm())
-                        .child(ui(it.note).text_xs().text_color(theme().faint()))
-                        .child(ui(it.from).text_xs().text_color(theme().faint())),
-                );
+                let label = it.name.clone();
+                let press = move || {
+                    choose(w, &name);
+                    t.open.set(false);
+                };
+                let row = overlay_row(format!("theme-{id}"), ui(it.name), it.variant, on_row, press);
+                v = v.child(row.label(label).child(overlay_tag(it.note)).child(overlay_tag(it.from)));
             }
             v
         });
-        let hint = |k: &'static str, s: &'static str| view().flex_row().gap_1().child(mono(k).text_xs().text_color(move || theme().faint())).child(ui(s).text_xs().text_color(move || theme().faint()));
-        let card = view()
-            .w(px(THEME_W))
-            .max_h(px(DIALOG_MAX_H))
-            .rounded_lg()
-            .border_1()
-            .border_color(move || theme().sep())
-            .bg(move || theme().background)
-            .overflow_hidden()
+        let field = bare_field()
+            .placeholder("Select a theme…")
+            .label("Select a theme")
+            .value(t.q)
+            .on_change(move |s: &str| {
+                t.q.set(s.to_string());
+                pick(w, 0);
+            })
+            .on_submit(move |_: &str| close(w, true))
+            .auto_focus(true)
+            .element_ref(&t.field)
+            .test_id("theme-input");
+        let card = overlay_card(THEME_W)
             .label("Select a theme")
             .test_id("theme-picker")
-            .on_press(|| {})
-            .child(
-                view().h(px(FIELD_BAR_H)).flex_none().flex_row().items_center().px_3p5().border_b(px(1.0)).border_color(move || theme().line_soft()).child(
-                    input()
-                        .flex_1()
-                        .font_family(sans())
-                        .text_sm()
-                        .placeholder("Select a theme…")
-                        .label("Select a theme")
-                        .value(t.q)
-                        .on_change(move |s: &str| {
-                            t.q.set(s.to_string());
-                            pick(w, 0);
-                        })
-                        .on_submit(move |_: &str| close(w, true))
-                        .auto_focus(true)
-                        .element_ref(&t.field)
-                        .test_id("theme-input"),
-                ),
-            )
+            .child(overlay_field(None, field, None))
             // One height whatever is typed: the foot and the bottom edge stay put (ticket 21).
             .child(scroll().flex_none().h(px(LIST_H)).test_id("theme-scroll").child(list))
-            .child(
-                view()
-                    .flex_none()
-                    .flex_row()
-                    .items_center()
-                    .gap_3p5()
-                    .px_3()
-                    .py_1p5()
-                    .border_t(px(1.0))
-                    .border_color(move || theme().line_soft())
-                    .child(hint("↑↓", "preview"))
-                    .child(hint("↵", "use"))
-                    .child(hint("Esc", "back")),
-            );
+            .child(overlay_foot(&[("↑↓", "preview"), ("↵", "use"), ("Esc", "back")], None));
         dialog(OVERLAY_TOP, Scrim::new().overlay_id("theme-overlay"), move || close(w, false), card)
     })
 }
@@ -452,19 +405,13 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
 /// The Theme row's control: the theme's name; a press opens the list.
 pub fn control(w: Ws) -> View {
     let s = w.set;
-    row_btn()
-        .h(px(size::ROW_H))
-        .min_w(px(CONTROL_MIN_W))
+    let value = view()
+        .flex_1()
+        .min_w(px(0.0))
+        .flex_row()
+        .items_center()
         .gap_2()
-        .px_2p5()
-        .rounded_md()
-        .border_1()
-        .border_color(theme().border)
-        .bg(theme().background)
-        .label("Theme")
-        .test_id("set-theme")
-        .on_press(move || open(w))
-        .child(ui(move || SharedString::from(s.prefs.with(|p| p.choice("theme")))).flex_1().text_xs().test_id("set-theme-name"))
+        .child(ui(move || SharedString::from(s.prefs.with(|p| p.choice("theme")))).flex_1().min_w(px(0.0)).truncate().test_id("set-theme-name"))
         // A family with one appearance only shows it in both.
         .child(
             ui(move || {
@@ -475,11 +422,12 @@ pub fn control(w: Ws) -> View {
                     Appearances::DarkOnly => "Dark only",
                 })).unwrap_or(""))
             })
-            .text_xs()
             .text_color(theme().faint())
             .test_id("set-theme-only"),
-        )
-        .child(ui("▾").text_xs().text_color(theme().hint()))
+        );
+    select_trigger(FieldSize::Medium, value, "set-theme", Some(CONTROL_W), || false)
+        .label("Theme")
+        .on_press(move || open(w))
 }
 
 /// Under the rows of Appearance: where to put themes, and the files that could not be read.
@@ -487,22 +435,19 @@ pub fn notes(w: Ws) -> View {
     let c = w.theme.catalog.get();
     let mut v = view().pt(px(NOTES_TOP)).gap_1p5().test_id("theme-notes");
     v = v.child(
-        ui(format!("Add a theme: put a theme file (.json, nsh's theme format or a Zed theme) in {}. It shows the next time the list opens.", user_dir().display()))
-            .whitespace_normal()
-            .text_xs()
-            .text_color(theme().hint()),
+        note(format!("Add a theme: put a theme file (.json, nsh's theme format or a Zed theme) in {}. It shows the next time the list opens.", user_dir().display()), NoteTone::Hint),
     );
     let name = chosen(w);
     if resolve(&c, &name).is_none() {
-        v = v.child(ui(gone_note(&name)).whitespace_normal().text_xs().text_color(theme().warn_text()).test_id("theme-gone"));
+        v = v.child(note(gone_note(&name), NoteTone::Warn).test_id("theme-gone"));
     }
     for (file, why) in &c.errors {
-        v = v.child(ui(format!("{file} could not be read: {why}")).whitespace_normal().text_xs().text_color(theme().destructive).test_id("theme-file-error"));
+        v = v.child(note(format!("{file} could not be read: {why}"), NoteTone::Error).test_id("theme-file-error"));
     }
     for (name, file) in &c.shadowed {
-        v = v.child(ui(format!("“{name}” in {file} is hidden by the built-in theme of the same name.")).whitespace_normal().text_xs().text_color(theme().warn_text()).test_id("theme-shadowed"));
+        v = v.child(note(format!("“{name}” in {file} is hidden by the built-in theme of the same name."), NoteTone::Warn).test_id("theme-shadowed"));
     }
-    v.child(ui("Bundled themes from Zed (One, Ayu, Gruvbox) are under the MIT license of their authors.").text_xs().text_color(theme().faint()))
+    v.child(note("Bundled themes from Zed (One, Ayu, Gruvbox) are under the MIT license of their authors.", NoteTone::Hint))
 }
 
 #[cfg(test)]

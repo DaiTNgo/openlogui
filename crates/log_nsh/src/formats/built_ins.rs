@@ -37,7 +37,7 @@ pub const BUILT_IN: [(&str, &str, &str, &str); 15] = [
     // file whose first line is OTLP is read as such whatever its format.
     (OTLP_FORMAT_ID, "OTLP JSON Lines", "%{GREEDY:message}", ""),
     // Raw: the whole line is the MESSAGE, no columns split off. No glob: it is chosen by hand for a Log Space or a file.
-    (RAW_FORMAT_ID, "raw", "%{GREEDY:message}", ""),
+    (RAW_FORMAT_ID, "raw", "%{GREEDY}", ""),
 ];
 
 /// The id of the built-in "raw" format.

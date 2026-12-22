@@ -47,6 +47,7 @@ pub mod diagnostics;
 pub mod mcp;
 // L2
 mod ws;
+mod command;
 // L1
 pub mod kit;
 
@@ -72,12 +73,12 @@ fn open_path() -> Option<PathBuf> {
 }
 
 fn settings_adb_port() -> Option<u16> {
-    let prefs = settings::prefs::Prefs::load();
-    prefs.is_changed(settings::prefs::ADB_PORT).then(|| prefs.number(settings::prefs::ADB_PORT)).and_then(|n| u16::try_from(n).ok()).filter(|p| *p != 0)
+    let prefs = log_core::prefs::Prefs::load();
+    prefs.is_changed(log_core::prefs::ADB_PORT).then(|| prefs.number(log_core::prefs::ADB_PORT)).and_then(|n| u16::try_from(n).ok()).filter(|p| *p != 0)
 }
 
 fn settings_adb_program() -> Option<PathBuf> {
-    let p = settings::prefs::Prefs::load().choice(settings::prefs::ADB_PROGRAM);
+    let p = log_core::prefs::Prefs::load().choice(log_core::prefs::ADB_PROGRAM);
     (!p.trim().is_empty()).then(|| PathBuf::from(p.trim()))
 }
 
@@ -108,7 +109,6 @@ pub fn App() -> impl IntoElement {
         provide_context(nsh_base::TerminalEmulatorFactory::new(move |size, scrollback| Box::new(kit::ansi::Lit::new(size, scrollback, term_palette.clone()))));
     }
     settings::apply_at_start(w);
-    diagnostics::perf_monitor::apply_at_start(&w.set.prefs.get_untracked());
     settings::appearance::apply_at_start(w);
     // After the first Theme: these read colors, which have no default.
     {
@@ -127,14 +127,21 @@ pub fn App() -> impl IntoElement {
 
     // Search, the Filter and the Highlight Rules of the window's View; an
     // Agent Tab's View starts its own (`ws::View::new`).
-    search::install(w);
-    w.fh.start(w);
+    search::install(w, view::actions::user_view(w).into());
+    w.hl.start(w);
+    highlight::of_view::install_window_rules(w);
+    spaces::highlights::save_when_changed(w);
+    view::agent_groups::watch_tabs(w);
+    view::filter_run::start_view(crate::view::actions::user_view(w), w);
     live::install(w);
+    shell::device_asks::install(w);
+    // Log Space dock and menu, the user's tab (mcp-parity 05): Commands for agents.
+    live::space_group::register(w);
     // Tests of the MCP tools reach the window through a bridge of their own.
     #[cfg(feature = "testing")]
     mcp::rows::testing::install(w);
     #[cfg(feature = "testing")]
-    view::testing::install(w);
+    mcp::view_testing::install(w);
     // Each column as wide as the user set it, else as its longest value, in
     // both views. What the lines give is shown once a frame at most.
     effect(move || view::grid::refresh_widths(w));
@@ -142,8 +149,8 @@ pub fn App() -> impl IntoElement {
     // column it no longer has forgets its switch; a new one shows (ADR-0022).
     effect(move || {
         let Some(fields) = w.file.with(|f| f.as_ref().map(|f| f.space.reading.fields.clone())) else { return };
-        if w.cols.with_untracked(|c| c.off.iter().any(|k| !fields.contains(k))) {
-            w.cols.update(|c| c.keep_only(&fields));
+        if w.vw.cols().with_untracked(|c| c.off.iter().any(|k| !fields.contains(k))) {
+            w.vw.keep_cols_only(&fields);
         }
     });
     // The commands' shortcuts (⌘K, ⌘O, ⌃G, ⌘I, ...) are bound by the
@@ -153,21 +160,29 @@ pub fn App() -> impl IntoElement {
         if view::columns::cancel() {
             return;
         }
-        if w.pk.open().get() {
-            w.close_picker();
-        } else if w.target().is_some() {
-            w.end_target();
-        } else if !w.palette.open().get() && w.marks.lines.with(|v| !v.is_empty()) {
+        if devices::add_dialog::escape_over(w) {
+        } else if w.dev.adding().with_untracked(|a| a.is_some()) {
+            // With no field focused the dialog's own Esc is not asked: this handler hears it first.
+            devices::add_dialog::escape(w);
+        } else if w.pk.open().get() {
+            crate::files::picker::actions::close_picker(w);
+        } else if crate::marks::actions::target(w).is_some() {
+            crate::marks::actions::end_target(w);
+        } else if !w.palette.open().get() && w.marks.lines().with(|v| !v.is_empty()) {
             // Esc lets go of the Line Selection.
-            w.marks.lines.set(Vec::new());
+            w.marks.select_lines(Vec::new());
         }
     });
     marks::keys(w);
-    focus::tabs::install(w);
+    focus::tabs::install(w, view::actions::user_view(w).into());
     search::history::install(w);
-    terminal::install(w);
+    // The Terminal Commands are read before the console binds their shortcuts.
+    commands::watch(w);
+    live::console::install(w);
     commands::install(w);
+    marks::bookmarks::keep_lists(w);
     bottom::install(w);
+    marks::bookmarks::add_command(w);
     view::share::install(w);
     marks::kept::install(w);
     // The Log Spaces and tabs kept at quit come back; the tab shown then is
@@ -175,19 +190,20 @@ pub fn App() -> impl IntoElement {
     // Before the saved Log Spaces are read: their files open through it.
     files::index_cache::install(w);
     compare::install(w);
-    spaces::entry::install(w, open_path().is_none());
+    shell::start_spaces::install(w, open_path().is_none());
     // Tabs left keep their lines within the Warm Tab Budget (rule 44).
-    spaces::warm::install(w);
+    live::warm::install(w);
     spaces::cleanup::install(w);
     // Files edited and not uploaded last time are kept; the rest of the edit folder goes.
     devices::edit::sweep(w);
+    devices::watch_tabs(w);
     // The MCP Server follows its settings (off by default).
     mcp::install(w);
 
     // The file from the command line opens as a new Log Space, after the kept
     // ones; a Static Log Space of just that file opens instead, if there is one.
     if let Some(path) = open_path() {
-        w.open_new_space(vec![path], None, Vec::new());
+        crate::spaces::open::open_new_space(w, vec![path], None, Vec::new());
     }
 
     // Files the system opens the app with (Finder, Open With, a drop on the
@@ -217,8 +233,8 @@ pub fn App() -> impl IntoElement {
                                 w,
                                 view::grid::FrameIds { hscroll: "hscroll", columns: "columns", hbar: "hbar", hbar_label: "Scroll sideways", rows: Some("gridbox"), pane: view::columns::Pane::Main },
                                 w.hscroll,
-                                w.hscroll_w,
-                                move || w.line_count() as f32 * w.set.prefs.with(|p| p.row_h()),
+                                w.vw.hscroll_w_binding(),
+                                move || crate::view::actions::line_count(w) as f32 * w.set.prefs().with(|p| crate::view::grid::row_h(p)),
                                 dynamic(move || {
                                     // Density, Syntax Color and Value Colors draw the rows anew.
                                     look.get();
@@ -236,7 +252,7 @@ pub fn App() -> impl IntoElement {
                                     .child(view::Lens::new().attach(w, view().flex_1().min_h(px(0.0)).relative().child(view::grid::ruler(w)).child(view::grid::bar(w.list, nsh_core::geometry::Axis::Vertical, "vbar", "Scroll lines")).child(view::grid::ruler_marker_hits(w)))),
                             ),
                     )
-                    .child(bottom::bottom_view(w))
+                    .child(shell::bottom_view::bottom_view(w))
         };
         // What the center shows, as a memo: closing or moving a background tab
         // (it writes `tabs`) does not make the whole log view again, and what
@@ -253,7 +269,7 @@ pub fn App() -> impl IntoElement {
             None if w.tabs.with(|v| v.is_empty()) => Center::Start,
             None => Center::Log,
         });
-        let center = view().flex_1().min_w(px(0.0)).child(spaces::tab_bar(w)).child(dynamic(move || match what.get() {
+        let center = view().flex_1().min_w(px(0.0)).child(shell::tab_bar(w)).child(dynamic(move || match what.get() {
             Center::Page(p) => untracked(|| shell::page_view(w, p)),
             Center::Start => untracked(|| shell::start_page(w)),
             Center::Log => untracked(|| log_view()),
@@ -276,32 +292,34 @@ pub fn App() -> impl IntoElement {
                             .child(view().flex_1().min_h(px(0.0)).flex_row().child(when(move || w.left.get().is_some(), move || shell::left_dock::left_dock(w))).child(center))
                             // Each tab has its own status bar and right dock: a Device tab's are its own.
                             .child(dynamic(move || match devices::shown(w) {
-                                Some(n) => untracked(|| devices::tab::status_bar(w, n)),
+                                Some(n) => untracked(|| devices::tab::status_bar(w, n, shell::status_bar::toast_view(w).into_element())),
                                 None => untracked(|| shell::status_bar(w)),
                             })),
                     )
                     .child(dynamic(move || match devices::shown(w) {
                         // A row, so the dock inside keeps the full height.
-                        Some(n) => untracked(|| view().flex_none().flex_row().child(devices::right_dock(w, n))),
+                        Some(n) => untracked(|| view().flex_none().flex_row().child(devices::right_dock(w, n, move |v| v.w(move || px(bottom::dock_w(w, false))).child(bottom::dock_splitter(w, false))))),
                         None => untracked(|| view().flex_none().flex_row().child(shell::right_dock::right_dock(w))),
                     })),
             )
             // The Bottom View's drop places while a ⋮⋮ is held, and the parts in windows of their own.
             .child(bottom::grab_cursor(w))
             .child(view::columns::cursor_overlay())
-            .child(bottom::windows(w))
-            .child(files::picker::picker_overlay(w))
+            .child(shell::bottom_view::windows(w))
+            .child(live::open_picker::picker_overlay(w))
             .child(compare::picker::overlay(w))
             .child(devices::add_dialog::overlay(w))
+            .child(devices::name_dialog::overlay(w))
+            .child(devices::test_questions(w))
             .child(live::follow_browser::overlay(w))
-            .child(spaces::ask::overlay(w))
+            .child(spaces::ask::overlay(w, spaces::ask::Runs { rename: live::space_group::rename, every: live::format_apply::apply_every }))
             .child(view::share::copy_overlay(w))
             .child(view::share::paste_overlay(w))
             .child(live::edit::overlay(w))
             .child(live::logcat_overlay(w))
             .child(live::ui::sign_in_overlay(w))
             // Files or folders dropped anywhere on the window open as a new Log Space.
-            .on_file_drop(move |e: &nsh_core::element::FileDropEvent| w.drop_files(e))
+            .on_file_drop(move |e: &nsh_core::element::FileDropEvent| crate::spaces::actions::drop_files(w, e))
     };
     // A new Theme builds the window again (nsh reads a color when it builds an
     // element); the Command Palette and the theme list stay, so their field
@@ -348,7 +366,7 @@ fn install_open_files(w: Ws) {
                 paths.retain(|p| *p != first);
             }
             if !paths.is_empty() {
-                w.open_paths(paths);
+                crate::spaces::actions::open_paths(w, paths);
             }
         }
     }));
@@ -366,7 +384,7 @@ fn install_open_files(w: Ws) {
                 })
                 .collect::<Vec<_>>();
             if !paths.is_empty() {
-                w.open_paths(paths);
+                crate::spaces::actions::open_paths(w, paths);
             }
         }
     }));

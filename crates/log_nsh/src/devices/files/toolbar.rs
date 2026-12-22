@@ -1,6 +1,19 @@
 //! Device Files: the toolbar, bug report strip and Install APK.
 
-use super::*;
+use crate::devices::files::is_adb;
+use crate::devices::files::is_ssh;
+use crate::devices::files::short;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use nsh_base::theme;
+use nsh_icon_lucide::Lucide;
+use std::path::PathBuf;
+use super::super::Rt;
+use super::super::picked;
+use super::tool;
+use super::tool_text;
 
 /// The icon-only toolbar: Upload, Download, New folder, New file, Delete;
 /// then Open in Shell, Follow the Shell's folder, Refresh.
@@ -122,7 +135,7 @@ pub(super) fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
                     },
                 )
             })
-            .child(tool(Lucide::RefreshCw, format!("Refresh  {}", crate::palette::key_label(if apple_keys() { "mod+r" } else { "f5" })), "dev-refresh", true, false, move || crate::devices::refresh(w, &d)))
+            .child(tool(Lucide::RefreshCw, format!("Refresh  {}", crate::kit::key_label(if apple_keys() { "mod+r" } else { "f5" })), "dev-refresh", true, false, move || crate::devices::refresh(w, &d)))
     })
 }
 
@@ -143,15 +156,10 @@ pub(super) fn bug_strip(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement 
         Some(bug) => {
             let n = n.clone();
             let cancel = (!bug.pulling).then(|| {
-                row_btn()
-                    .h(px(size::BTN_SM))
-                    .px_2()
-                    .rounded_md()
-                    .bg(soft_ground(false))
-                    .label("Cancel the bug report: nothing is downloaded")
-                    .test_id("dev-bugreport-cancel")
+                btn("Cancel", "dev-bugreport-cancel")
+                    .size(BtnSize::Small)
+                    .name("Cancel the bug report: nothing is downloaded")
                     .on_press(move || crate::devices::bugreport::cancel(w, &n))
-                    .child(ui("Cancel").text_xs().text_color(theme().fg_2()))
             });
             view()
                 .flex_row()

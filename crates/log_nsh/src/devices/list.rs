@@ -1,6 +1,34 @@
 //! Devices: picking rows of Files and the list's keys.
 
-use super::*;
+use crate::devices::Conn;
+use crate::devices::DPanel;
+use crate::devices::FollowIn;
+use crate::devices::Request;
+use crate::devices::Rt;
+use crate::devices::ask;
+use crate::devices::base;
+use crate::devices::edit_blur;
+use crate::devices::edit_cancel;
+use crate::devices::go_back;
+use crate::devices::go_forward;
+use crate::devices::go_up;
+use crate::devices::list_focus;
+use crate::devices::open_files;
+use crate::devices::picked;
+use crate::devices::refresh;
+use crate::devices::set_list_focus;
+use crate::devices::side;
+use crate::devices::start_rename;
+use nsh_core::prelude::*;
+use crate::ws::Ws;
+use log_core::device::Kind;
+use log_core::device;
+use std::time::Duration;
+use super::edit;
+use super::files_view;
+use super::nav::list;
+use super::state::View;
+
 use crate::files::paths::now_ms;
 
 // ----- picking rows and the list's keys ------------------------------------------
@@ -82,7 +110,7 @@ pub fn activate(w: Ws, name: &str, key: &str) {
 pub fn open_default(w: Ws, name: &str, path: &str) {
     let ssh = w.dev.get(name).is_some_and(|d| d.kind == Kind::Ssh);
     if !ssh || is_archive(path) {
-        open_files(w, name, vec![path.to_string()], false);
+        open_files(w, name, vec![path.to_string()], None);
         return;
     }
     let size = w.dev.rt_with(name, |rt| match &rt.entries {
@@ -104,25 +132,22 @@ pub fn answer_big(w: Ws, name: &str, edit_it: bool) {
     if edit_it {
         edit::edit(w, name, &path);
     } else {
-        open_files(w, name, vec![path], false);
+        open_files(w, name, vec![path], None);
     }
-}
-
-/// Where Follow from Files goes on the Device `name`: None (a new Live Log
-/// Space), or with "Follow from Files" set to the open Live Log Space, the
-/// newest one with a tab open that follows something on this Device.
-pub fn follow_into(w: Ws, name: &str) -> Option<u64> {
-    if w.set.prefs.with_untracked(|p| p.choice(crate::settings::prefs::FILES_FOLLOW)) != "open" {
-        return None;
-    }
-    crate::live::spaces(w).into_iter().map(|(id, _)| id).filter(|id| crate::live::follows_on(w, *id, name) && w.loaded_space_untracked(*id).is_some()).max()
 }
 
 /// Follow logs in it: follows the glob `<dir>*.log` as a Live Glob, the
 /// files that match now and those that start to match. A folder with no
 /// `.log` file yet is waited on ([`wait_logs`]): Files says so, with Cancel.
-pub fn follow_logs_in(w: Ws, name: &str, dir: &str) {
+pub fn follow_logs_in(w: Ws, name: &str, dir: &str, choice: FollowIn) {
     let dir = format!("{}/", dir.trim_end_matches('/'));
+    // Kept with the folder: the files may come long after the menu was used.
+    w.dev.update(name, |rt| {
+        rt.join_logs.retain(|x| *x != dir);
+        if choice == FollowIn::Open {
+            rt.join_logs.push(dir.clone());
+        }
+    });
     if w.dev.rt_with(name, |rt| rt.waiting_logs.contains(&dir)) {
         return;
     }
@@ -158,7 +183,8 @@ pub(super) fn look_for_logs(w: Ws, name: &str, dir: String, first: bool) {
                         return;
                     }
                     w.dev.update(&n, |rt| rt.waiting_logs.retain(|x| *x != dir));
-                    crate::live::picker::follow_glob(w, &n, now, follow_into(w, &n), None, None, pat);
+                    let into = if w.dev.rt_with(&n, |rt| rt.join_logs.contains(&dir)) { FollowIn::Open } else { FollowIn::New };
+                    ask(w, Request::FollowGlob { device: n.clone(), now, pat, into });
                 }
                 Err(e) => {
                     w.dev.update(&n, |rt| rt.waiting_logs.retain(|x| *x != dir));
@@ -169,10 +195,10 @@ pub(super) fn look_for_logs(w: Ws, name: &str, dir: String, first: bool) {
     });
 }
 
-/// Looks again after "Look for new files every", as a Live Glob does,
+/// Looks again after as long as a Live Glob waits (`GLOB_SCAN`),
 /// while the folder is waited on and the Device connected.
 pub(super) fn wait_logs(w: Ws, name: &str, dir: String) {
-    let secs = w.set.prefs.with_untracked(|p| p.number("globScan")).max(1);
+    let secs = log_core::live::glob_scan();
     let n = name.to_string();
     w.root.run(|| {
         set_timeout(Duration::from_secs(secs), move || {
@@ -210,7 +236,7 @@ pub(super) fn run_default(w: Ws, name: &str) {
         open_default(w, name, one);
         return;
     }
-    open_files(w, name, files, false);
+    open_files(w, name, files, None);
 }
 
 /// A press on the row `key` (a folder's ends in `/`), as a file manager:

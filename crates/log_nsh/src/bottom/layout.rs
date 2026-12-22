@@ -23,7 +23,7 @@ pub const N_GROUPS: usize = 6;
 /// The groups, in the order of the tab row.
 pub const KINDS: [FpTab; N_GROUPS] = [FpTab::Focus, FpTab::Bookmarks, FpTab::Patterns, FpTab::Terminal, FpTab::Inspector, FpTab::Otel];
 
-pub(super) fn idx(k: FpTab) -> usize {
+pub(crate) fn idx(k: FpTab) -> usize {
     match k {
         FpTab::Focus => 0,
         FpTab::Bookmarks => 1,
@@ -35,7 +35,7 @@ pub(super) fn idx(k: FpTab) -> usize {
 }
 
 /// The start of a part's test ids.
-pub(super) fn id_of(k: FpTab) -> &'static str {
+pub(crate) fn id_of(k: FpTab) -> &'static str {
     match k {
         FpTab::Focus => "fp",
         FpTab::Bookmarks => "bm",
@@ -46,7 +46,7 @@ pub(super) fn id_of(k: FpTab) -> &'static str {
     }
 }
 
-pub(super) fn key_of(k: FpTab) -> &'static str {
+pub(crate) fn key_of(k: FpTab) -> &'static str {
     match k {
         FpTab::Focus => "focus",
         FpTab::Bookmarks => "bookmarks",
@@ -57,7 +57,7 @@ pub(super) fn key_of(k: FpTab) -> &'static str {
     }
 }
 
-pub(super) fn name_of(k: FpTab) -> &'static str {
+pub(crate) fn name_of(k: FpTab) -> &'static str {
     match k {
         FpTab::Focus => "Focus Tab",
         FpTab::Bookmarks => "Bookmarks",

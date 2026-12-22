@@ -30,3 +30,15 @@ nsh-base components are headless: no look of their own, but focus, arrow keys, d
 | Column Header resize (`col_resize.rs`) | `ResizeHandle` resizes live; the decided UX is a guide line and the width on release |
 | Column splitters of the Bottom View | `ResizeHandle` has no double-press event (needed for "equal widths") |
 | Log grid | `DataTable` cells hold number/bool/text: no per-cell spans (Syntax Color, Value Colors), selection is rows/columns/cells, not Line Selection; resize is live |
+
+## Amendment 2026-12-22: a look is written once, in `kit/`
+
+A feature builds its screens from `kit/` and draws no control, field, note, chip, card or heading of its own, and no size of its own for them (tickets `nsh-base-components/10`-`19`). The builders and when to use each: `docs/agents/add-a-feature.md`, "Widgets". When the kit lacks a look, the look is added there first.
+
+Kept by hand in a feature, because it is a row with its own content or a drawing of the domain: list rows (Devices, files, Palette, themes, fonts, history, patterns), the log grid, Column Header, Overview ruler, Ruler Lens, the Trace waterfall, `spark`, the QR code, the Terminal, the sidebar tree, the tab bar and Bottom View tabs, and fields with paint under their text (Search, Focus Find).
+
+`tests/views/no_own_looks.rs` counts what is left per file; a count can only go down.
+
+## Amendment 2026-12-22: a kit component is set by props only
+
+The kit holds the style. A screen sets a component's props and says only where it stands (`flex_1`, `flex_none`, `flex_grow`, `flex_shrink`, `min_w(px(0.0))`, `max_w`, `w_full`, `self_*`, margins, `absolute` and its sides, `overflow_hidden`, `truncate`); it sets no size, padding, color, corner or font on it. A missing variant is a new prop. `tests/views/props_only.rs` counts the style calls left per file (a count can only go down); a one-off says why with `// style-ok: reason`. `row_btn`, `pressable`, `btn_face` and `bare_field` are raw parts, not components.

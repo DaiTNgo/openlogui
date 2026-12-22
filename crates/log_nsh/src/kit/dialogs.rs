@@ -4,17 +4,13 @@ use nsh_base::{dialog as base_dialog, theme};
 use nsh_core::element::Dialog;
 use nsh_core::ModalAnimation;
 use nsh_core::prelude::*;
+use crate::kit::cards::surface;
 use crate::kit::tokens::AppTheme;
 use std::rc::Rc;
 
 /// A modal dialog, card or floating menu surface (`rounded_lg`, 1 pt `SEP` border on `BG`).
 pub(crate) fn dialog_surface(width: f32) -> View {
-    view()
-        .w(px(width))
-        .rounded_lg()
-        .border_1()
-        .border_color(theme().sep())
-        .bg(theme().background)
+    surface(theme().sep()).w(px(width))
 }
 
 /// What sits behind a [`dialog`] card: which scrim, the ids tests find it by, and whether a press on it cancels.
@@ -84,7 +80,8 @@ pub(crate) fn dialog_with(top: f32, scrim: Scrim, escape: impl Fn() + 'static, b
         back = back.test_id(id);
     }
     if !scrim.inert {
-        back = back.on_press(move || press());
+        // A press on the backdrop keeps the focus where it is: Esc still reaches the dialog after a slip.
+        back = back.focusable(false).on_press(move || press());
     }
     let mut layer = view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).items_center().pt(px(top));
     if let Some(id) = scrim.overlay_id {
@@ -93,6 +90,8 @@ pub(crate) fn dialog_with(top: f32, scrim: Scrim, escape: impl Fn() + 'static, b
     base_dialog()
         // The card appears at once, as it did before (the default slides up).
         .animation(ModalAnimation::None)
+        // Escape is the app's to answer (a menu or a panel in it takes it first), so the engine must not close the dialog itself.
+        .close_on_escape(false)
         .on_cancel(move || esc())
         .child(layer.child(back).child(card))
 }

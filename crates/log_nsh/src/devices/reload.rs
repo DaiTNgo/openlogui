@@ -1,44 +1,25 @@
-//! Devices: Reload of a Remote Copy.
+//! Devices: Reload of a Remote Copy, the Device's half (the Log Space's is `spaces::remote_copies`).
 
-use super::*;
+use crate::devices::Conn;
+use crate::devices::base;
+use crate::devices::connect_quiet;
+use crate::devices::release_quiet;
+use crate::devices::transfer;
+use nsh_core::prelude::*;
+use crate::ws::Ws;
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::collections::HashMap;
+use std::path::Path;
+use std::path::PathBuf;
+use std::time::Duration;
 
 thread_local! {
     /// The Remote Copies an Open a copy is reading now.
     pub(super) static COPYING: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) };
 }
 
-/// The file a Static Log Space reads the source `s` from, when the app may
-/// have it under the Device copies folder: a Remote Copy's, or a plain path.
-pub(super) fn copy_path(s: &crate::spaces::entry::SourceSpec) -> Option<&PathBuf> {
-    match s {
-        crate::spaces::entry::SourceSpec::RemoteCopy { data_path, .. } => Some(data_path),
-        crate::spaces::entry::SourceSpec::Local(p) => Some(p),
-        _ => None,
-    }
-}
-
-/// The Static Log Spaces of the sidebar, and which of the Remote Copies
-/// `locals` a Log Space reads: one of those, or one removed whose Undo is
-/// still there (Undo shows it again, read from that copy). Such a copy is
-/// not written: the Log Space reads it through its Line Index.
-pub(super) fn copies_held(w: Ws, locals: &[PathBuf]) -> (Vec<crate::spaces::entry::SpaceEntry>, Vec<bool>) {
-    let spaces: Vec<crate::spaces::entry::SpaceEntry> = w.spaces.with_untracked(|v| v.iter().filter(|e| e.kind == crate::spaces::entry::SpaceKind::Static).cloned().collect());
-    let undoable = crate::spaces::cleanup::undoable();
-    let held = locals.iter().map(|p| p.is_file() && spaces.iter().chain(&undoable).any(|e| e.sources.iter().any(|s| copy_path(s) == Some(p)))).collect();
-    (spaces, held)
-}
-
 // ----- Reload of a Remote Copy --------------------------------------------------
-
-/// What file `i` of the Static Log Space `id` is a Remote Copy of: its
-/// Device, its path there, and the copy it is read from. None: it is not a
-/// Remote Copy.
-pub fn remote_copy_of(w: Ws, id: u64, i: usize) -> Option<(String, String, PathBuf)> {
-    w.spaces.with_untracked(|v| match v.iter().find(|e| e.id == id && e.kind == crate::spaces::entry::SpaceKind::Static)?.sources.get(i)? {
-        crate::spaces::entry::SourceSpec::RemoteCopy { device, path, data_path } => Some((device.clone(), path.clone(), data_path.clone())),
-        _ => None,
-    })
-}
 
 /// A Device Reloads read from: how many read from it now, and whether the
 /// last one lets it go (a Reload connected it, or what else connected it
@@ -57,15 +38,14 @@ thread_local! {
 /// How often a Reload looks whether its Device is connected yet.
 pub(super) const RELOAD_POLL: Duration = Duration::from_millis(60);
 
-/// Reload: the Remote Copies among the files `files` of the Static Log
-/// Space `id` are read again from their Device, each whole or not at all
-/// (as Download: a read that fails leaves the copy it had), each a download
-/// in its Device's Transfers. Then the Log Space reads them again, every
-/// file keeping its place and name. A Device not connected is connected
-/// quietly (its questions in the sign-in dialog), and let go afterwards
-/// when nothing else uses it.
-pub fn reload_copies(w: Ws, id: u64, files: Vec<usize>) {
-    let copies: Vec<(String, String, PathBuf)> = files.into_iter().filter_map(|i| remote_copy_of(w, id, i)).collect();
+/// Reload, the Device's half: the Remote Copies `copies` (Device, path there, copy here) are read
+/// again from their Device, each whole or not at all (as Download: a read that fails leaves the
+/// copy it had), each a download in its Device's Transfers. A Device not connected is connected
+/// quietly (its questions in the sign-in dialog), and let go afterwards when nothing else uses
+/// it. Once all are read (or not) `then` is called with what was said (`what`, the Devices, the
+/// status `note`, which `say_status` is given first: the Log Space shows it), how many there were and which failed with why: the Log Space reads them again
+/// (`spaces::remote_copies`).
+pub fn reread_copies(w: Ws, copies: Vec<(String, String, PathBuf)>, say_status: impl FnOnce(String), then: impl FnOnce(&str, &[String], &str, usize, Vec<(String, String)>) + 'static) {
     if copies.is_empty() {
         return;
     }
@@ -82,7 +62,7 @@ pub fn reload_copies(w: Ws, id: u64, files: Vec<usize>) {
     devices.sort();
     devices.dedup();
     let note = format!("Reloading {what} from {}…", devices.join(", "));
-    w.status.set(note.clone());
+    say_status(note.clone());
     for (_, _, local) in &copies {
         COPYING.with(|c| c.borrow_mut().push(local.clone()));
     }
@@ -90,6 +70,7 @@ pub fn reload_copies(w: Ws, id: u64, files: Vec<usize>) {
     let count = copies.len();
     let left = std::rc::Rc::new(std::cell::Cell::new(count));
     let failed: std::rc::Rc<RefCell<Vec<(String, String)>>> = std::rc::Rc::default();
+    let then = std::rc::Rc::new(RefCell::new(Some(then)));
     let one: Done = std::rc::Rc::new(move |local: &Path, file: &str, r: Result<(), String>| {
         COPYING.with(|c| c.borrow_mut().retain(|p| p != local));
         if let Err(e) = r {
@@ -97,7 +78,9 @@ pub fn reload_copies(w: Ws, id: u64, files: Vec<usize>) {
         }
         left.set(left.get() - 1);
         if left.get() == 0 {
-            reloaded(w, id, &what, &devices, &note, count, failed.take());
+            if let Some(then) = then.borrow_mut().take() {
+                then(&what, &devices, &note, count, failed.take());
+            }
         }
     });
     // By Device: connected first, then its files read.
@@ -152,7 +135,7 @@ pub(super) fn reload_began(w: Ws, name: &str) {
     if quiet {
         // A question while signing in is asked in the sign-in dialog, over whatever shows.
         if w.live.signin().with_untracked(Option::is_none) {
-            w.live.sign_in(Some(crate::live::SignIn { device: name.to_string(), owner: crate::live::SignInOwner::Reload }));
+            w.live.sign_in(Some(super::sign_in_ask::SignIn { device: name.to_string(), owner: super::sign_in_ask::SignInOwner::Reload }));
         }
         connect_quiet(w, name);
     }
@@ -171,7 +154,7 @@ pub(super) fn reload_ended(w: Ws, name: &str) {
         }
         m.remove(name).is_some_and(|h| h.let_go)
     });
-    if let_go && !crate::commands::run::holds(w, name) {
+    if let_go && !w.dev.commands_hold.with_untracked(|v| v.iter().any(|d| d == name)) {
         release_quiet(w, name);
     }
 }
@@ -217,22 +200,4 @@ pub(super) fn read_copies(w: Ws, name: &str, files: Vec<(String, PathBuf)>, one:
             one(&target, &file, r.map(|_| ()));
         });
     }
-}
-
-/// Every file of a Reload was read again (but `failed`, with why): the Log
-/// Space `id` reads its files again, if a tab reads it (else it reads the
-/// new copies when it opens), and the note says how it went.
-pub(super) fn reloaded(w: Ws, id: u64, what: &str, devices: &[String], note: &str, count: usize, failed: Vec<(String, String)>) {
-    if failed.len() < count && w.loaded_space_untracked(id).is_some() {
-        w.load_planned(id, false, std::rc::Rc::new(|e: &crate::spaces::entry::SpaceEntry| Some(e.clone())));
-    } else if w.status.with_untracked(|s| s == note) {
-        w.status.set(String::new());
-    }
-    if failed.is_empty() {
-        w.say(format!("Reloaded {what} from {}", devices.join(", ")));
-        return;
-    }
-    let names = failed.iter().map(|f| f.0.as_str()).collect::<Vec<_>>().join(", ");
-    let stays = if failed.len() == 1 { "the copy it had stays" } else { "the copies they had stay" };
-    w.say(format!("Could not reload {names}: {}; {stays}", failed[0].1));
 }

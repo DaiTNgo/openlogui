@@ -15,6 +15,7 @@
 //! say so with Undo".
 
 mod undo;
+pub(crate) mod reorder;
 pub use undo::Undo;
 pub(crate) mod cmds;
 pub(crate) mod bookmarks;
@@ -22,14 +23,17 @@ mod export;
 pub(crate) mod kept;
 mod model;
 mod state;
-mod actions;
-mod selection;
-mod markers;
+pub(crate) mod actions;
+pub(crate) mod selection;
+pub(crate) mod markers;
 mod markdown;
 
-pub use model::*;
-pub use state::*;
-pub use actions::*;
-pub use selection::*;
-pub use markers::*;
-pub use markdown::*;
+pub(crate) use model::{Bookmark, Kept, RowMarks};
+#[cfg(test)]
+pub(crate) use model::Gone;
+pub(crate) use state::{HoverCell, Marks, TextSel};
+pub(crate) use selection::keys;
+use selection::merge_rows;
+pub(crate) use markers::{CellAt, SWATCH_NAMES, TextMenu, add_to_items, move_to_items, paint_rgb, painted, swatch};
+use markers::{focus_value_label, text_menu_of};
+pub(crate) use markdown::{bookmarks_markdown_in, card_time_in, export_names, lines_text_in, range_in};

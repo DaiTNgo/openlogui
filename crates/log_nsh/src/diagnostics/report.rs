@@ -1,12 +1,7 @@
 //! The diagnostics report: Facts, scrubbing, and the pure text builder.
 
 use crate::diagnostics::activity::Crumb;
-use crate::kit::*;
-use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 use std::fmt::Write as _;
-use std::sync::atomic::{AtomicBool, Ordering};
-use super::{save};
 
 /// How many warnings and errors of the app's log the file holds.
 pub const LOG_LINES: usize = 50;
@@ -29,18 +24,7 @@ pub const FPS_LEGEND: [&str; 5] = [
 ];
 
 /// What the file says when the monitor left no line in the app's log.
-pub const MONITOR_OFF: &str = "The performance monitor was off, so there are no frame numbers. Turn it on in Settings › Appearance › Performance Monitor, use the app for a while, then save diagnostics again.";
-
-/// "Include full paths" (Settings, Appearance): for this run only.
-static FULL_PATHS: AtomicBool = AtomicBool::new(false);
-
-pub fn include_full_paths() -> bool {
-    FULL_PATHS.load(Ordering::Relaxed)
-}
-
-pub fn set_include_full_paths(on: bool) {
-    FULL_PATHS.store(on, Ordering::Relaxed);
-}
+pub const MONITOR_OFF: &str = "The performance monitor was off, so there are no frame numbers. Turn it on with Toggle Performance Monitor in the Command Palette, use the app for a while, then save diagnostics again.";
 
 /// A file of a tab: its name, and where it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -298,7 +282,7 @@ pub fn report(f: &Facts, full_paths: bool) -> String {
         }
     }
     let _ = writeln!(o, "Window: {}", f.window);
-    let _ = writeln!(o, "Paths: {}", if full_paths { "full paths (you ticked Include full paths)" } else { "file names only" });
+    let _ = writeln!(o, "Paths: {}", if full_paths { "full paths (asked for with full_paths)" } else { "file names only" });
     let _ = writeln!(o);
     let _ = writeln!(o, "== Tabs ({}) ==", f.tabs.len());
     for (i, t) in f.tabs.iter().enumerate() {
@@ -406,7 +390,7 @@ mod tests {
     #[test]
     fn the_monitor_off_says_how_to_turn_it_on() {
         let r = report(&facts(), false);
-        assert!(r.contains("Settings › Appearance › Performance Monitor") && r.contains("was off"), "{r}");
+        assert!(r.contains("Toggle Performance Monitor") && r.contains("was off"), "{r}");
         let mut f = facts();
         f.fps = vec![Timed { time_ms: 0, message: "fps 120/120 frame 1.21/1.10/2.40/3.90".into() }];
         f.refresh_hz = refresh_of(&f.fps[0].message);

@@ -1,4 +1,5 @@
 workspace.open|Workspace|Open Files…||Some(NewLogSpace)|false|true|true|View|5
+workspace.open_recent|Workspace|Open a Recent entry||None|false|false|false|View|1
 workspace.open_settings|Workspace|Settings||Some(OpenSettings)|false|false|true|View|0
 workspace.open_keymap|Workspace|Keymap||Some(OpenKeymap)|false|false|true|View|0
 workspace.close_tab|Workspace|Close Tab||Some(CloseTab)|true|false|true|View|0
@@ -7,6 +8,11 @@ workspace.close_all_tabs|Workspace|Close All Tabs||None|true|false|true|Window|0
 compare.new|Compare|New…||None|false|true|true|View|6
 compare.next|Compare|Next Difference||None|false|false|true|View|0
 compare.previous|Compare|Previous Difference||None|false|false|true|View|0
+compare.runs|Compare|List Runs||None|false|false|false|View|5
+compare.diff|Compare|Read Differences||None|false|false|false|View|3
+compare.update|Compare|New lines · Update||None|false|false|true|View|0
+compare.open_line|Compare|Open Line||None|false|false|false|Window|3
+compare.fold|Compare|Folds and Only Differences||None|false|false|false|View|4
 workspace.remove_log_space|Workspace|Remove Log Space||None|true|false|true|View|0
 dock.log_spaces|Dock|Log Spaces||None|false|false|true|View|0
 dock.devices|Dock|Devices||None|false|false|true|View|0
@@ -51,14 +57,42 @@ bookmark.add_rows|Bookmark|Add Rows||None|true|false|false|View|2
 bookmark.rename_list|Bookmark|Rename List||None|true|false|false|View|2
 bookmark.close_list|Bookmark|Close List||None|true|false|false|View|1
 bookmark.switch_list|Bookmark|Switch List||None|true|false|false|View|1
+bookmark.remove|Bookmark|Remove||None|true|false|false|View|1
+bookmark.remove_line|Bookmark|Remove Line||None|true|false|false|View|4
+bookmark.set_note|Bookmark|Set Note||None|true|false|false|View|2
+bookmark.move|Bookmark|Move||None|true|false|false|View|3
+bookmark.set_target|Bookmark|Set Target||None|true|false|false|View|1
+bookmark.export|Bookmark|Export||None|true|false|false|View|3
 marker.paint|Marker|Paint||None|true|false|false|View|3
 marker.remove|Marker|Remove||None|true|false|false|View|2
+highlight.text_on|Highlight|Text Highlight On||None|true|false|false|View|2
+highlight.text_remove|Highlight|Text Highlight Remove||None|true|false|false|View|1
 highlight.add_rule|Highlight|Add Rule||None|false|false|false|View|2
-highlight.edit_rule|Highlight|Edit Rule||None|false|false|false|View|4
+highlight.edit_rule|Highlight|Edit Rule||None|false|false|false|View|5
+highlight.move_rule|Highlight|Move Rule||None|false|false|false|View|2
 highlight.remove_rule|Highlight|Remove Rule||None|false|false|false|View|1
+highlight_template.pick|Highlight Template|Pick||None|false|false|false|View|1
+highlight_template.only_here|Highlight Template|Only This Log Space||None|false|false|false|View|0
+highlight_template.save_as|Highlight Template|Save as New||None|false|false|false|View|1
+highlight_template.save_to|Highlight Template|Save to Template||None|false|false|false|View|0
+highlight_template.back_to|Highlight Template|Back to Template||None|false|false|false|View|0
+highlight_template.take|Highlight Template|Take Template||None|false|false|false|View|0
+highlight_template.dismiss|Highlight Template|Dismiss||None|false|false|false|View|0
+highlight_template.take_rule|Highlight Template|Take Rule||None|false|false|false|View|1
+highlight_template.rename|Highlight Template|Rename||None|false|false|false|View|2
+highlight_template.set_default|Highlight Template|Set Default||None|false|false|false|View|2
+highlight_template.delete|Highlight Template|Delete||None|false|false|false|View|1
 focus_tab.open|Focus Tab|Open||None|true|false|false|View|3
 focus_tab.close|Focus Tab|Close||None|true|false|false|View|1
+focus_tab.duplicate|Focus Tab|Duplicate||None|true|false|false|View|1
 focus_tab.switch|Focus Tab|Switch||None|true|false|false|View|1
+patterns.list|Patterns|List||None|true|false|false|View|6
+patterns.values|Patterns|Values||None|true|false|false|View|2
+patterns.go|Patterns|Go to||None|true|false|false|View|3
+patterns.focus|Patterns|Focus on Pattern||None|true|false|false|View|3
+patterns.unfocus|Patterns|Stop Focusing||None|true|false|false|View|4
+patterns.hide|Patterns|Hide Pattern||None|true|false|false|View|1
+patterns.show_again|Patterns|Show Pattern Again||None|true|false|false|View|2
 command_palette.toggle|Workspace|Command Palette||Some(CommandPalette)|false|false|true|Window|0
 appearance.system|Appearance|Follow System||None|false|false|true|View|0
 appearance.light|Appearance|Light||None|false|false|true|View|0
@@ -68,17 +102,21 @@ log_space.rename|Log Space|Rename…||None|true|true|true|View|3
 log_space.add_files|Log Space|Add Files…||None|true|true|true|View|3
 log_space.remove_file|Log Space|Remove File||None|true|false|false|View|2
 log_space.set_format|Log Space|Set Log Format||None|true|false|false|View|4
-log_space.reload|Log Space|Read Files Again||None|true|false|true|View|1
+log_space.reload|Log Space|Read Files Again||None|true|false|true|View|2
 settings.set|Settings|Set a Setting||None|false|false|false|View|3
 settings.set_shortcut|Settings|Set a Shortcut||None|false|false|false|View|2
 search.regex|Search|Regex|mod+alt+r|None|true|false|true|View|0
-marker.add|Marker|Add|m|None|true|false|true|Window|0
-highlight.add_everywhere|Highlight|Add Everywhere|h|None|true|false|true|Window|0
-highlight.color|Highlight|Color…|mod+shift+h|None|true|true|true|Window|2
+marker.add|Marker|Add|m|None|true|false|true|View|5
+highlight.add_everywhere|Highlight|Add Everywhere|h|None|true|false|true|View|5
+highlight.color|Highlight|Color…|mod+shift+h|None|true|true|true|View|6
 bookmark.add_lines|Bookmark|Add Lines|b|None|true|false|true|View|0
 bookmark.add_to_last|Bookmark|Add to Last Used|shift+b|None|true|false|true|View|0
-diagnostics.save|Diagnostics|Save Diagnostics…||None|false|true|true|View|1
+diagnostics.save|Diagnostics|Save Diagnostics…||None|false|true|true|View|2
 log_format.edit_this|Log Format|Edit for This File…||None|true|true|true|Window|1
+log_format.new|Log Format|New Log Format||None|false|false|false|View|3
+log_format.edit|Log Format|Edit Log Format||None|false|false|false|View|4
+log_format.preview|Log Format|Preview Log Format||None|false|false|false|View|3
+log_format.set_reader|Log Format|Set Telemetry Reader||None|false|false|false|View|4
 inspector.toggle_pretty|Inspector|Toggle Pretty||Some(ToggleInspectorPretty)|false|false|true|View|0
 workspace.quick_connect|Workspace|Quick Connect…|mod+shift+o|None|false|true|true|View|1
 devices.add|Devices|Add Device…||None|false|true|true|View|16
@@ -90,6 +128,42 @@ devices.disconnect|Devices|Disconnect||None|false|false|false|View|1
 devices.transfer|Devices|Transfer||None|false|false|false|View|4
 devices.open_browser|Devices|Open a browser||None|false|false|false|View|1
 devices.follow_browser|Devices|Follow browser tabs||None|false|false|false|View|4
-devices.take_bug_report|Devices|Take bug report||None|false|false|true|View|0
-devices.follow_logcat|Devices|Follow Android logcat…||None|false|false|true|View|0
+devices.take_bug_report|Devices|Take bug report||None|false|false|true|View|1
+devices.follow_logcat|Devices|Follow Android logcat…||None|false|true|true|View|4
+devices.list_dir|Devices|List a folder||None|false|false|false|View|2
+devices.delete_files|Devices|Delete files of a Device||None|false|false|false|View|3
+devices.rename|Devices|Rename a file of a Device||None|false|false|false|View|4
+devices.mkdir|Devices|New folder on a Device||None|false|false|false|View|3
+devices.new_file|Devices|New file on a Device||None|false|false|false|View|3
+devices.download|Devices|Download to…||None|false|false|false|View|3
+devices.upload_folder|Devices|Upload a folder||None|false|false|false|View|3
+devices.refresh|Devices|Refresh Files||None|false|false|false|View|2
+devices.follow_logs|Devices|Follow logs in a folder||None|false|false|false|View|2
+devices.test|Devices|Test a Device||None|false|false|false|View|1
+devices.duplicate|Devices|Duplicate a Device||None|false|false|false|View|2
+adb.wifi|Devices|Switch to Wi-Fi||None|false|false|false|View|1
+adb.install|Devices|Install APK||None|false|false|false|View|2
+adb.pair|Devices|Pair with code||None|false|false|false|View|4
+adb.restart_server|Devices|Restart adb server||None|false|false|false|View|3
+devices.cancel_bug_report|Devices|Cancel bug report||None|false|false|false|View|1
+workspace.open_remote|Devices|Open files of a Device||None|false|false|false|View|8
+workspace.follow_browser|Devices|Follow a browser…||None|false|true|true|View|3
 workspace.toggle_performance_monitor|Workspace|Toggle Performance Monitor||None|false|false|true|View|0
+search.next_match|Search|Next Match||Some(NextMatch)|true|false|true|View|0
+search.prev_match|Search|Previous Match||Some(PrevMatch)|true|false|true|View|0
+focus_find.next|Focus Find|Next||None|true|false|false|Window|0
+focus_find.prev|Focus Find|Previous||None|true|false|false|Window|0
+search.history|Search|History||None|true|false|false|Window|0
+search.use_history|Search|Use History Entry||None|true|false|false|Window|1
+search.remove_history|Search|Remove History Entry||None|true|false|false|Window|1
+search.clear_history|Search|Clear History||None|true|false|false|Window|0
+focus_find.history|Focus Find|History||None|true|false|false|Window|0
+focus_find.use_history|Focus Find|Use History Entry||None|true|false|false|Window|1
+focus_find.remove_history|Focus Find|Remove History Entry||None|true|false|false|Window|1
+focus_find.clear_history|Focus Find|Clear History||None|true|false|false|Window|0
+navigate.next_marker|Navigate|Next Marker||Some(GoNextMarker)|true|false|true|View|0
+navigate.prev_marker|Navigate|Previous Marker||Some(GoPrevMarker)|true|false|true|View|0
+columns.set_width|Columns|Set Width||None|true|false|false|Window|2
+columns.auto_fit|Columns|Auto-fit||None|true|false|false|Window|1
+edit.undo|Edit|Undo||None|false|false|false|View|0
+status_bar.act|Status Bar|Note Button||None|false|false|false|View|0

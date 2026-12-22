@@ -4,7 +4,6 @@ use nsh_base::theme;
 use crate::kit::tokens::Palette;
 use crate::kit::*;
 use crate::kit::text_layers::{Paint, Span, hit_spans, layer, render_layers};
-use crate::ws::*;
 use log_core::search_color::{CURRENT_MATCH_OPACITY, MATCH_OPACITY};
 use log_core::search_expr::{self};
 use nsh_core::prelude::*;

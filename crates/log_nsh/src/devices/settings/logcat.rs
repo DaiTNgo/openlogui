@@ -1,6 +1,17 @@
 //! Device Settings: the Logcat defaults and Default app.
 
-use super::*;
+use crate::devices::settings::REVEAL_WAIT_MS;
+use crate::devices::settings::section_help;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use log_core::device::Device;
+use log_core::device::Kind;
+use nsh_base::theme;
+use super::form::draft;
+use super::form::edit;
+use super::form::form_shown;
 
 thread_local! {
     /// "Logcat settings…" of Files asked for the form to show its Logcat part when it is built.
@@ -24,7 +35,7 @@ pub(super) fn logcat_defaults(v: View, w: Ws, n: &str) -> View {
         for b in BUFFERS {
             let on = now.iter().any(|x| x == b);
             let (n, now) = (name.clone(), now.clone());
-            let flip = press_of(move || {
+            let flip = move || {
                         let mut next = now.clone();
                         if let Some(i) = next.iter().position(|x| x == b) {
                             if next.len() == 1 {
@@ -37,17 +48,13 @@ pub(super) fn logcat_defaults(v: View, w: Ws, n: &str) -> View {
                         let ordered: Vec<String> = BUFFERS.iter().filter(|x| next.iter().any(|y| y == *x)).map(|s| s.to_string()).collect();
                         let defaults: Vec<String> = log_core::device::adb::DEFAULT_BUFFERS.iter().map(|s| s.to_string()).collect();
                         edit(w, &n, move |d| d.logcat_buffers = if ordered == defaults { Vec::new() } else { ordered });
-            });
+            };
             row = row.child(
-                row_btn()
-                    .gap_1()
-                    .px_1p5()
-                    .py_1()
-                    .label(format!("Read the {b} buffer"))
-                    .test_id(&format!("set-adb-buffer-{b}"))
-                    .on_press(run_of(&flip))
-                    .child(checkbox_in_row(on, size::ICON, theme().primary, Lucide::Check, format!("Read the {b} buffer"), &flip))
-                    .child(mono(b).text_xs().text_color(theme().fg_2())),
+                checkbox(format!("Read the {b} buffer"), format!("set-adb-buffer-{b}"))
+                    .checked(on)
+                    .label(mono(b).text_xs().text_color(theme().fg_2()))
+                    .row(RowSize::Small)
+                    .on_change(move |_| flip()),
             );
         }
         row
@@ -59,7 +66,7 @@ pub(super) fn logcat_defaults(v: View, w: Ws, n: &str) -> View {
         set_timeout(std::time::Duration::from_millis(REVEAL_WAIT_MS), move || at.reveal(nsh_core::RevealOptions::default().vertical(nsh_core::ScrollAlignment::Nearest).animated(false)));
     }
     // Advanced… (folded unless the Device has options): what a new Logcat of it starts with.
-    use crate::live::logcat_advanced as adv_ui;
+    use crate::devices::logcat_advanced as adv_ui;
     let adv = adv_ui::AdvState::new();
     if let Some(d) = draft(w, n) {
         adv.load(&d.logcat_advanced);
@@ -80,12 +87,12 @@ pub(super) fn logcat_defaults(v: View, w: Ws, n: &str) -> View {
     let blocked = dynamic(move || {
         let apps = draft(w, &nb).map(|d| d.apps()).unwrap_or_default();
         match adv_ui::apps_need_pid(&adv.get(), &apps) {
-            Some(why) => view().pt_1().test_id("set-adb-blocked").child(text(why).font_family(sans()).text_xs().text_color(theme().destructive)),
+            Some(why) => view().pt_1().test_id("set-adb-blocked").child(note(why, NoteTone::Error)),
             None => view(),
         }
     });
     let nr = n.to_string();
-    let window = crate::live::limits(w).window.min(u32::MAX as usize) as u32;
+    let window = w.set.prefs().with_untracked(|p| p.live_window()).min(u32::MAX as usize) as u32;
     let nc = n.to_string();
     let advanced = adv_ui::part(
         adv,
@@ -176,32 +183,21 @@ pub(super) fn default_app(w: Ws, n: &str) -> View {
             let mut row = view().flex_row().flex_wrap().gap_1p5().items_center().test_id("set-adb-apps");
             for a in d.apps() {
                 let (n, gone) = (name.clone(), a.clone());
-                row = row.child(chip_pill(view()).test_id(&format!("set-adb-app-chip-{a}")).child(mono(a.clone()).text_xs().text_color(theme().fg_2())).child(chip_x(
-                    &format!("Remove {a}"),
-                    &format!("set-adb-app-x-{a}"),
-                    move || {
-                        edit(w, &n, |d| {
-                            let rest: Vec<String> = d.apps().into_iter().filter(|x| x != &gone).collect();
-                            d.set_app(&rest.join(", "));
-                        })
-                    },
-                )));
+                let chip = removable_chip(mono(a.clone()).text_xs().text_color(theme().fg_2()), format!("Remove {a}"), format!("set-adb-app-x-{a}"), move || {
+                    edit(w, &n, |d| {
+                        let rest: Vec<String> = d.apps().into_iter().filter(|x| x != &gone).collect();
+                        d.set_app(&rest.join(", "));
+                    })
+                });
+                row = row.child(chip.test_id(&format!("set-adb-app-chip-{a}")));
             }
             row
         })
     };
     let (add_typed, add_submit, add_pick) = (add.clone(), add.clone(), add);
     let (ask_focus, ask_typed) = (ask.clone(), ask);
-    let field = input()
+    let entry = field()
         .flex_1()
-        .h(px(size::SMALL_BAR_H))
-        .px_2()
-        .rounded_md()
-        .border_1()
-        .border_color(theme().border)
-        .bg(theme().background)
-        .font_family(crate::kit::mono_family())
-        .text_xs()
         .placeholder("Add an app")
         .label("Default app")
         .value(typed)
@@ -229,11 +225,10 @@ pub(super) fn default_app(w: Ws, n: &str) -> View {
     let hints = {
         let name = name.clone();
         dynamic(move || {
-            let note = |t: String| text(t).font_family(sans()).text_xs().text_color(theme().hint());
             match lookup.get().1 {
                 Apps::Idle => view(),
-                Apps::Asking => view().child(note("Looking for its apps…".to_string())),
-                Apps::Failed(e) => view().test_id("set-adb-app-unreachable").child(note(format!("Its apps could not be listed: {e}. Type a package name."))),
+                Apps::Asking => view().child(note("Looking for its apps…", NoteTone::Hint)),
+                Apps::Failed(e) => view().test_id("set-adb-app-unreachable").child(note(format!("Its apps could not be listed: {e}. Type a package name."), NoteTone::Hint)),
                 Apps::Found(all) => {
                     let have = draft(w, &name).map(|d| d.apps()).unwrap_or_default();
                     let rest: Vec<String> = all.into_iter().filter(|a| !have.contains(a)).collect();
@@ -241,18 +236,13 @@ pub(super) fn default_app(w: Ws, n: &str) -> View {
                     for app in crate::devices::adb_app::suggestions(&rest, &typed.get(), APPS_SUGGESTED) {
                         let (add, a) = (add_pick.clone(), app.clone());
                         found = found.child(
-                            row_btn()
-                                .h(px(size::BTN_SM))
-                                .px_2()
-                                .rounded_md()
-                                .bg(soft_ground(false))
-                                .label(format!("Add {app}"))
-                                .test_id(&format!("set-adb-app-pick-{app}"))
+                            btn(app.clone(), format!("set-adb-app-pick-{app}"))
+                                .size(BtnSize::Small)
+                                .name(format!("Add {app}"))
                                 .on_press(move || {
                                     add(vec![a.clone()]);
                                     typed.set(String::new());
-                                })
-                                .child(mono(app).text_xs().text_color(theme().fg_2())),
+                                }),
                         );
                     }
                     found
@@ -260,5 +250,5 @@ pub(super) fn default_app(w: Ws, n: &str) -> View {
             }
         })
     };
-    view().gap_1().child(ui("Default app").text_xs().text_color(theme().muted_foreground)).child(chips).child(field).child(hints)
+    labelled("Default app", view().gap_1().child(chips).child(entry).child(hints))
 }

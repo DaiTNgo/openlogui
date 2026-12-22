@@ -36,12 +36,11 @@ struct FileDrag {
     file: usize,
 }
 
-/// The sidebar's own state: the spaces whose files are hidden.
+/// The sidebar's own state: the row under the pointer and the drop targets (the collapsed spaces are `SpacesState`'s).
 #[derive(Clone, Copy)]
 pub struct Sidebar {
-    pub collapsed: Signal<Vec<u64>>,
     /// The row under the pointer (a space, or a file of it): it shows ⋯.
-    pub hover: Signal<Option<(u64, Option<usize>)>>,
+    pub(in crate::shell) hover: Signal<Option<(u64, Option<usize>)>>,
     /// Drop destination currently hovered during a space drag: `(target_id, below)`.
     drop_over: Signal<Option<(u64, bool)>>,
     /// Drop destination currently hovered during a file drag: `(space, file, below)`, the file
@@ -50,14 +49,8 @@ pub struct Sidebar {
 }
 
 impl Sidebar {
-    pub fn collapsed(self) -> ReadSignal<Vec<u64>> {
-        self.collapsed.read_only()
-    }
-}
-
-impl Sidebar {
     pub fn new() -> Self {
-        Sidebar { collapsed: signal(Vec::new()), hover: signal(None), drop_over: signal(None), file_over: signal(None) }
+        Sidebar { hover: signal(None), drop_over: signal(None), file_over: signal(None) }
     }
 }
 
@@ -69,8 +62,6 @@ const NAME_MAX_W: f32 = 150.0;
 /// How far a file's row is in: past the space row's lead and chevron, and a
 /// step more, so its icon sits under the space's name.
 const FILE_INDENT: f32 = sp::SM + size::ICON_LG + sp::SM;
-/// The line height of the note shown while there is no Log Space (it wraps). One of a kind.
-const NOTE_LINE_H: f32 = 18.0;
 
 /// Whether dragging `from_id` onto `target_id` places it below `target_id`
 /// (`true` when `from_id` comes from above `target_id` in sidebar order).
@@ -80,30 +71,10 @@ pub(crate) fn space_drop_below(order: &[u64], from_id: u64, target_id: u64) -> O
     (from != to).then_some(from < to)
 }
 
-/// Puts the Log Space `id` at place `to` of the sidebar (kept in `spaces.json`).
-pub(crate) fn move_space(w: Ws, id: u64, to: usize) {
-    w.spaces.update(|v| {
-        if let Some(from) = v.iter().position(|e| e.id == id) {
-            let e = v.remove(from);
-            v.insert(to.min(v.len()), e);
-        }
-    });
-}
-
 fn space_preview(glyph: nsh_icon::Icon, name: String) -> View {
-    view()
-        .h(px(ROW))
-        .flex_row()
-        .items_center()
-        .gap_1p5()
-        .px_2()
-        .rounded_md()
-        .border_1()
-        .border_color(theme().primary)
-        .bg(theme().background)
-        .test_id("space-drag-preview")
-        .child(icon(glyph, size::ICON).text_color(theme().primary))
+    drag_card(icon(glyph, size::ICON).text_color(theme().primary))
         .child(ui(name).max_w(px(NAME_MAX_W)).truncate().text_color(theme().foreground))
+        .test_id("space-drag-preview")
 }
 
 /// The end of a row: the green dot of a connected Live Log Space (`dot`, its
@@ -113,7 +84,6 @@ fn space_preview(glyph: nsh_icon::Icon, name: String) -> View {
 fn more(w: Ws, key: (u64, Option<usize>), t: Target, dot_id: Option<String>) -> impl IntoElement {
     let hover = w.sb.hover;
     dynamic(move || {
-        let slot = || inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md().flex_none().mr_1();
         if hover.get() != Some(key) {
             let mut v = view().w(px(size::BTN_XS)).h(px(size::BTN_XS)).flex_none().mr_1().items_center().justify_center();
             if let Some(id) = &dot_id {
@@ -121,11 +91,11 @@ fn more(w: Ws, key: (u64, Option<usize>), t: Target, dot_id: Option<String>) -> 
             }
             return v;
         }
-        slot()
-            .label("Log Space actions")
-            .test_id(&format!("row-more-{}-{}", key.0, key.1.map_or("space".to_string(), |i| i.to_string())))
-            .on_press(move || w.popup_actions(t))
-            .child(more_dots(size::ICON).text_color(theme().fg_2()))
+        more_btn("Log Space actions", format!("row-more-{}-{}", key.0, key.1.map_or("space".to_string(), |i| i.to_string())))
+            .size(BtnSize::Xs)
+            .in_row()
+            .on_press(move || crate::shell::space_menu::popup_actions(w, t))
+            .mr_1()
     })
 }
 
@@ -206,14 +176,14 @@ struct FileRow {
 
 /// What the tree shows now (tracked).
 fn tree_of(w: Ws) -> Tree {
-    let Ws { spaces, status, sb, .. } = w;
+    let Ws { spaces, status, sb: _, .. } = w;
     if spaces.with(|v| v.is_empty()) {
         let msg = status.get();
         let msg = if msg.is_empty() || msg == "No Log Space" { "No Log Spaces yet. Open files or drop them on the window; each open shows up here.".to_string() } else { msg };
         return Tree::Empty(msg);
     }
-    let shown = w.view_key_tracked();
-    let collapsed = sb.collapsed.get();
+    let shown = crate::spaces::show::view_key_tracked(w);
+    let collapsed = w.sp.collapsed().get();
     // The user's tabs only: a Log Space with Agent Tabs alone has no tab of the user's.
     let tabbed: Vec<u64> = w.tabs.with(|v| v.iter().filter(|t| t.is_user()).map(|t| t.space).collect());
     let rows = spaces.with(|all| {
@@ -283,7 +253,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
     let v = view().py_1().test_id("sidebar");
     let (rows, shown) = match tree {
         Tree::Empty(msg) => {
-            return v.child(text(msg).font_family(sans()).text_xs().line_height(px(NOTE_LINE_H)).text_color(theme().faint()).px_3p5().pt_2p5().test_id("spaces-empty"));
+            return v.child(note(msg, NoteTone::Hint).mx_3p5().mt_2p5().test_id("spaces-empty"));
         }
         Tree::Rows(rows, shown) => (rows, shown),
     };
@@ -300,21 +270,9 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
         let preview_name = e.name.clone();
         // The chevron is its own target: only it collapses or expands.
         let chevron = if many {
-            box_btn(size::ICON_LG, size::ICON_LG).rounded_sm()
-                .flex_none()
-                .label(if open { "Collapse" } else { "Expand" })
-                .test_id(&format!("chevron-{id}"))
-                .on_press(move || {
-                    let mut c = sb.collapsed.get();
-                    match c.iter().position(|x| *x == id) {
-                        Some(i) => {
-                            c.remove(i);
-                        }
-                        None => c.push(id),
-                    }
-                    sb.collapsed.set(c);
-                })
-                .child(icon(if open { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(theme().muted_foreground))
+            chevron_btn(move || open, if open { "Collapse" } else { "Expand" }, format!("chevron-{id}")).on_press(move || {
+                crate::spaces::set_collapsed(w, id, open);
+            })
         } else {
             view().w(px(size::ICON_LG)).flex_none()
         };
@@ -337,10 +295,10 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
             .drag_preview(space_preview(glyph, preview_name))
             .on_press(move || {
                 // The user's tab of it shows (opened if it has Agent Tabs only); no group leads the window now.
-                w.follow_off();
-                w.open_entry(id, None)
+                crate::spaces::agent_groups::follow_off(w);
+                crate::live::open_entry::open_entry(w, id, None)
             })
-            .on_context_menu(move |_: &ContextMenuEvent| w.popup_actions(Target::Space(id)));
+            .on_context_menu(move |_: &ContextMenuEvent| crate::shell::space_menu::popup_actions(w, Target::Space(id)));
         let mut outer = view().h(px(ROW)).relative().flex_row().items_center().pl_0p5();
         outer = row_ground(outer, on).child(chevron).child(row);
         // Made by an agent: its mark, always there (hover moves nothing).
@@ -375,7 +333,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                 sb.drop_over.set(None);
                 let Some(&SpaceDrag(from_id)) = ev.value.downcast_ref::<SpaceDrag>() else { return };
                 if let Some(to) = w.spaces.with_untracked(|sp| sp.iter().position(|x| x.id == id)) {
-                    move_space(w, from_id, to);
+                    crate::spaces::actions::move_space(w, from_id, to);
                 }
             })
             .child(hovered(w, outer.child(more(w, (id, None), Target::Space(id), dot_id)), (id, None)));
@@ -398,10 +356,10 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                         .drag_value(DragValue::new(FileDrag { space: id, file: i }))
                         .drag_preview(space_preview(Lucide::File, preview_name))
                         .on_press(move || {
-                            w.follow_off();
-                            w.open_entry(id, Some(i))
+                            crate::spaces::agent_groups::follow_off(w);
+                            crate::live::open_entry::open_entry(w, id, Some(i))
                         })
-                        .on_context_menu(move |_: &ContextMenuEvent| w.popup_actions(Target::File(id, i))),
+                        .on_context_menu(move |_: &ContextMenuEvent| crate::shell::space_menu::popup_actions(w, Target::File(id, i))),
                 );
                 // Dropped on another file of the same space: its block goes there. The line shows
                 // above or below the block the dragged file would go next to (the edge file of it).
@@ -433,15 +391,14 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                         sb.file_over.set(None);
                         let Some(&FileDrag { space, file }) = ev.value.downcast_ref::<FileDrag>() else { return };
                         if space == id {
-                            w.move_file(id, file, i);
+                            crate::live::space_ops::move_file(w, id, file, i);
                         }
                     })
                     .child(when(
                         move || sb.file_over.get().is_some_and(|(s, f, _)| s == id && f == i),
                         move || {
                             let below = sb.file_over.get().is_some_and(|(_, _, b)| b);
-                            let line = view().absolute().left_1().right_1().h_0p5().bg(theme().primary).test_id(&format!("space-{id}-file-drop-{i}"));
-                            if below { line.bottom(px(0.0)) } else { line.top(px(0.0)) }
+                            drop_line(below).test_id(&format!("space-{id}-file-drop-{i}"))
                         },
                     ));
                 // Most of its lines do not match the Log Space's Log Format (ADR-0022).
@@ -467,14 +424,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
             move || sb.drop_over.get().is_some_and(|(t, _)| t == id),
             move || {
                 let below = sb.drop_over.get().is_some_and(|(_, b)| b);
-                let line = view()
-                    .absolute()
-                    .left_1()
-                    .right_1()
-                    .h_0p5()
-                    .bg(theme().primary)
-                    .test_id(&format!("space-drop-{id}"));
-                if below { line.bottom(px(0.0)) } else { line.top(px(0.0)) }
+                drop_line(below).test_id(&format!("space-drop-{id}"))
             },
         ));
         v = v.child(block);
@@ -560,7 +510,7 @@ fn common_dir<'a>(mut paths: impl Iterator<Item = &'a std::path::Path>) -> Strin
 
 pub fn left_dock(w: Ws) -> View {
     let Ws { open_menu, left, .. } = w;
-    let open_picker = move || w.open_picker();
+    let open_picker = move || crate::files::picker::actions::open_picker(w);
     let devices = move || left.get() == Some(LeftPanel::Devices);
     let head = move || {
         // The ▾: its menu floats under it, over the panel.
@@ -587,10 +537,10 @@ pub fn left_dock(w: Ws) -> View {
                             open_picker();
                         }
                     })
-                    .child(ui("+").text_sm().text_color(theme().primary))
+                    .child(icon(Lucide::Plus, size::ICON_SM).text_color(theme().primary))
                     .child(ui(move || SharedString::from(if devices() { "Add Device" } else { "Open Files…" })).text_color(theme().primary).font_weight(FontWeight::MEDIUM))
                     .child(spacer())
-                    .child(mono(move || SharedString::from(if devices() { String::new() } else { crate::palette::key_label("mod+o") })).text_xs().text_color(theme().faint())),
+                    .child(key_hint(move || SharedString::from(if devices() { String::new() } else { crate::kit::key_label("mod+o") }))),
             )
             // ▾ only on the Devices dock (Add Device, Import, Quick Connect): Open
             // Files has every way to open in its own dialog. It is the trigger of the

@@ -16,32 +16,25 @@
 
 mod undo;
 pub use undo::Undo;
-pub mod android;
-pub mod dock;
-pub mod engine;
-pub mod model;
-pub mod run;
+pub(crate) mod android;
+pub(crate) mod dock;
+pub(crate) mod engine;
+pub(crate) mod model;
+pub(crate) mod run;
+mod loaded;
 mod store;
-pub mod tab;
+pub(crate) mod tab;
 
-pub use run::{Run, run_in_tab};
+pub use loaded::{all, project_name, reload_now, watch};
+pub use run::run_in_tab;
 
-use crate::palette::args::{Arg, ArgKind};
-use crate::palette::ctx::Ctx;
-use crate::palette::Command;
-use crate::ws::{Page, Ws};
-use crate::terminal;
-use model::{CmdSet, SetKind, Source, TermCmd};
-use nsh_core::prelude::*;
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-use serde_json::{Value, json};
-use store::CmdText;
 
 mod actions;
+mod agent;
+pub(crate) use agent::state as terminal_commands_state;
 mod cmds;
 mod state;
 
-pub use actions::*;
-pub use cmds::*;
-pub use state::*;
+pub(crate) use actions::{copy, copy_set, create_set, delete, delete_set, edit, export_set, find, flip_device, flip_project, import, import_file, load_pins, move_into, name_for, new_command, pinned, pins, remove_here, restore, save_line, set_name_ok, set_taken, sets, show_dock, toggle_pin, try_change, use_here, why_not};
+pub(crate) use cmds::{add_set, import_dialog, install};
+pub(crate) use state::{Banner, CmdView, Cmds, Draft};

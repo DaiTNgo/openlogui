@@ -1,7 +1,7 @@
 # 09: Signals private to their feature (R3 checked by the compiler)
 
 **Type:** task
-**Status:** needs-triage
+**Status:** resolved
 
 Done so far: R1 findings, `ws/` split, R6 and part of R3/R2 done; rest listed in Comments.
 **Blocked by:** 05 (per-feature `state.rs`)
@@ -56,3 +56,7 @@ Branch `layout-09` (from `claude/log-nsh-layout`), compiled; `cargo test -p log_
 ### Comment: review of `layout-review-fixes` (2026-12-21)
 
 What is still open (bare `Ws` signals, R3 for nine handles, the Filter and Highlights panels in `shell/right_dock.rs`, glob chains, `pub mod` folders, report-only guard checks) moved to ticket 22.
+
+### Comment (2026-12-21)
+
+What is left of this ticket is ticket 22; closed here.

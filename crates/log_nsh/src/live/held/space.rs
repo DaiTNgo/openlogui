@@ -1,6 +1,27 @@
 //! Held: every file of one Live Log Space, the plan of a build and the build itself.
 
-use super::*;
+use crate::spaces::timeline::Space;
+use crate::spaces::timeline::SpaceFile;
+use log_core::device::Follow;
+use log_core::index::view_rows::ViewRows;
+use log_core::index::view_rows::pack;
+use log_core::live::SourceCommand;
+use log_core::live::SourceEvent;
+use log_core::live::SourceHandle;
+use log_core::live::SourceStatus;
+use log_core::row_order::RowOrder;
+use log_core::scope::ScopeTest;
+use log_core::scope::SourceKind;
+use std::collections::BTreeMap;
+use std::collections::VecDeque;
+use std::path::PathBuf;
+use std::sync::Arc;
+use super::file::ClearedText;
+use super::file::LiveFile;
+use super::file::Note;
+use super::limits::Limits;
+use super::limits::now;
+use super::text::Change;
 
 /// Every file of one Live Log Space, and the space last built from them.
 pub struct LiveSpace {
@@ -822,7 +843,7 @@ impl LiveSpace {
         freed
     }
 
-    /// Load more: each Remote File reads `n` (the Load More Step when
+    /// Load more: each Remote File reads `n` (`LOAD_MORE_STEP` when
     /// `None`) older lines, up to the Full Read Limit. Returns the files
     /// that read, and those at the Full Read Limit.
     pub fn load_more(&mut self, n: Option<usize>) -> (usize, usize) {
@@ -1056,7 +1077,7 @@ impl LiveSpace {
         let files = self.files.iter().enumerate().map(|(i, f)| SpaceFile::read(f.name.clone(), PathBuf::from(f.label()), f.parsed.clone()).with_clock_offset_ms(self.offset_for_row(i)).with_row_key(f.uid, f.first)).collect();
         // The order the lines came in, for a build from scratch in Received.
         let arrived = (base.is_none() && self.order == RowOrder::Received).then(|| self.arrived.iter().copied().collect());
-        Some(Plan { base, name: self.name.clone(), files, reading: self.reading.clone(), alone, had: now, first: self.files.iter().map(|f| f.first).collect(), version: self.version, order: self.order, listed: crate::spaces::entry::listed_order(&self.listed, self.files.len()), arrived, uids: self.files.iter().map(|f| f.uid).collect(), ticks: self.ticks, extra })
+        Some(Plan { base, name: self.name.clone(), files, reading: self.reading.clone(), alone, had: now, first: self.files.iter().map(|f| f.first).collect(), version: self.version, order: self.order, listed: log_core::row_order::listed_order(&self.listed, self.files.len()), arrived, uids: self.files.iter().map(|f| f.uid).collect(), ticks: self.ticks, extra })
     }
 
     /// Received over several pumps: the lines that came after the last build,
@@ -1090,7 +1111,7 @@ impl LiveSpace {
     fn file_tail_rows(&self, now: &[usize]) -> Option<Vec<(usize, usize)>> {
         let mut grown = (0..now.len()).filter(|&i| now[i] > self.had[i]);
         let (Some(last), None) = (grown.next(), grown.next()) else { return None };
-        let listed = crate::spaces::entry::listed_order(&self.listed, self.files.len());
+        let listed = log_core::row_order::listed_order(&self.listed, self.files.len());
         let at = listed.iter().position(|&i| i == last)?;
         if listed[at + 1..].iter().any(|&i| now[i] > 0) {
             return None;

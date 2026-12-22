@@ -1,6 +1,31 @@
 //! Devices: a Device's connection, sign-in questions, release and retry.
 
-use super::*;
+use crate::devices::Ask;
+use crate::devices::Conn;
+use crate::devices::RELOADS;
+use crate::devices::focus_term;
+use crate::devices::say;
+use crate::devices::side;
+use crate::devices::start_shell;
+use crate::devices::term_api;
+use crate::devices::write_term;
+use nsh_core::prelude::*;
+use crate::files::reading::fmt_clock;
+use crate::ws::Page;
+use crate::ws::Ws;
+use log_core::device::ConnEvent;
+use log_core::device::Kind;
+use log_core::device::ShellIn;
+use log_core::device;
+use std::time::Duration;
+use super::adb_app;
+use super::browser;
+use super::edit;
+use super::forwards;
+use super::nav::list;
+use super::state::View;
+use tokio::sync::mpsc;
+
 use crate::files::paths::now_ms;
 
 /// The Device of the shown tab.
@@ -14,7 +39,7 @@ pub fn open_settings(w: Ws, name: &str) {
         return;
     }
     w.dev.update(name, |rt| rt.view = View::Settings);
-    w.show_page(Page::Device(name.to_string()));
+    crate::ws::show_page(w, Page::Device(name.to_string()));
 }
 
 /// A double click on a Device in the dock (and Quick Connect): its tab, on
@@ -22,7 +47,7 @@ pub fn open_settings(w: Ws, name: &str) {
 pub fn open(w: Ws, name: &str) {
     let Some(d) = w.dev.get(name) else { return };
     w.dev.update(name, |rt| rt.view = View::Shell);
-    w.show_page(Page::Device(name.to_string()));
+    crate::ws::show_page(w, Page::Device(name.to_string()));
     match w.dev.rt_of(name).conn {
         Conn::Off | Conn::Lost if d.supported() => connect(w, name),
         // Connected for a Terminal Command (no Shell then): its Files and Shell now.
@@ -155,7 +180,7 @@ pub(super) fn conn_event(w: Ws, name: &str, ev: ConnEvent, shell: bool, was_lost
             });
             false
         }
-        ConnEvent::HostKey { fingerprint, reply } => {
+        ConnEvent::HostKey { fingerprint, reply, .. } => {
             side(name, |s| s.key_reply = Some(reply));
             say(name, &format!("The key of {name} has not been seen before:"));
             say(name, &format!("  {fingerprint}"));
@@ -325,6 +350,26 @@ pub(super) fn disconnect_connection(w: Ws, name: &str) {
     release(w, name);
 }
 
+/// A Device's tab closes (its x, a removal, a rename): that is its disconnect (`tab_closed`).
+/// Called once at the window's start.
+pub fn watch_tabs(w: Ws) {
+    let open = std::cell::RefCell::new(w.pages.get_untracked());
+    effect(move || {
+        let now = w.pages.get();
+        let gone: Vec<String> = open.borrow().iter().filter(|p| !now.contains(p)).filter_map(|p| if let Page::Device(n) = p { Some(n.clone()) } else { None }).collect();
+        *open.borrow_mut() = now;
+        untracked(|| gone.iter().for_each(|n| tab_closed(w, n)));
+    });
+}
+
+/// Closes the Device's tab from inside `devices` (a removal, a rename, the close that waited for an
+/// upload) and lets go of it at once: `watch_tabs` diffs the open Pages between runs, so a close
+/// and a `show_page` of the same Device in one batch would not show up there.
+pub(super) fn close_tab(w: Ws, name: &str) {
+    crate::ws::close_page(w, &Page::Device(name.to_string()));
+    tab_closed(w, name);
+}
+
 /// The Device's tab was closed: that is its disconnect. The Shell, Files,
 /// questions waiting and the Shell's output all go; opened again, the tab
 /// starts afresh (on its Settings, or connecting on a double click).
@@ -350,7 +395,20 @@ pub fn tab_closed(w: Ws, name: &str) {
 /// Whether a Live Log Space uses the Device: one reading it, or an open
 /// tab of one that reads nothing now (a Warm or Dormant Tab, rule 44).
 pub(super) fn followed(w: Ws, name: &str) -> bool {
-    crate::live::uses_device(w, name)
+    w.dev.live_use.with_untracked(|(devices, _)| devices.iter().any(|d| d == name))
+}
+
+/// What the Live Log Spaces use now, told by `live` whenever it changes: the Devices they read
+/// or keep a tab of (`devices`), those of them read through a Browser Console (`browsers`), and
+/// the Live Log Spaces themselves (`spaces`, by id and name).
+pub fn set_live_use(w: Ws, devices: Vec<String>, browsers: Vec<String>, spaces: Vec<(u64, String)>) {
+    w.dev.live_use.set((devices, browsers));
+    w.dev.live_spaces.set(spaces);
+}
+
+/// The Live Log Spaces, by id and name, as `live` last told ([`set_live_use`]).
+pub fn live_spaces(w: Ws) -> Vec<(u64, String)> {
+    w.dev.live_spaces.get()
 }
 
 /// Ends the connection to the Device unless something still uses it: its
@@ -370,6 +428,17 @@ pub fn release(w: Ws, name: &str) {
         return;
     }
     let _ = blocking(move || device::remote().disconnect(&d));
+}
+
+/// A Commands tab holds (`on`) or lets go of the connection to `name` it made to run a command
+/// (`commands` says; a Reload that ends does not let a Device go while one holds it).
+pub fn hold_for_commands(w: Ws, name: &str, on: bool) {
+    w.dev.commands_hold.update(|v| {
+        v.retain(|d| d != name);
+        if on {
+            v.push(name.to_string());
+        }
+    });
 }
 
 /// A Commands tab that connected `name` to run a command closed: the

@@ -1,0 +1,20 @@
+# Things that are made again on every Live batch or layout change
+
+Status: needs-triage
+
+Found by reading the code (2026-12-22), **not profiled**: each ticket says what to measure first.
+
+## Findings
+
+- **Scope itself is cheap.** `apply_scope` / `set_scope` (live/state.rs, live/held/space.rs) only change what new lines are read under; held lines stay and `rebuild` is not set. Only `widen_scope` (a file read again) rebuilds. Nothing to fix there.
+- **Row building is incremental in two Row Orders only.** `Plan::build` (live/held/space.rs) calls `Space::appended` for Time and Received (one pump). File / Auto, Received with more than one pending tick, a changed alone-format, or a `rebuild` flag rebuild every row (O(all lines)) each tick.
+- **Every build does `w.file.set(...)`**, and about 39 places read `w.file`. The ones that cost more than a compare are in tickets 02–03.
+- **Layout handlers are mostly fine.** `on_layout` fires only when a node's frame changes (nsh-core `core/cull.rs`, `frames.rs`) and `Signal::set` ignores an equal value. The cost is during a window drag, where every frame changes: ticket 04.
+
+## Tickets
+
+01 Live batch rebuilds all rows in File / Auto / multi-tick Received
+02 Ruler lanes and level totals count every passing row on each batch while a Filter is on
+03 Scope chip is a `dynamic` rebuilt on every batch
+04 Layout handlers that do work on every frame of a window drag
+05 Probe first: count what runs per Live batch and per resize frame

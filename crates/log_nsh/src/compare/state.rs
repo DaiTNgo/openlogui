@@ -6,7 +6,7 @@ use log_core::compare::{Comparison, Side, Summary};
 use nsh_core::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use super::*;
+use crate::compare::picker;
 
 /// Which half of a row.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

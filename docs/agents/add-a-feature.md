@@ -102,6 +102,34 @@ entry in `Panel::FOOTER`, and its draw in `shell/right_dock.rs`. The screen itse
 A screen reads signals and calls actions; it writes no signal. Effects that run once at start are an `install(w)` in
 `mod.rs` (`compare/mod.rs:36`) called from `lib.rs:197`.
 
+## Widgets: from `kit/`, never your own
+
+A page is built from `kit/` (ADR-0047). Do not draw a button, field, note, chip, card or heading, and do not give one its own size; a look the kit lacks is added to the kit. See them all, grouped by purpose, with `log_nsh --widget-book [group]` (debug build); look there before adding one, and add a new builder to `kit/book/pages.rs` (a test asks for it).
+
+| To show | Use |
+|---|---|
+| a button of any look, a menu's trigger | `btn(label, id)` + `.appearance` `.tone` `.size` `.shape` `.icon` `.disabled` `.on_press` / `.face`; `.primary(true)` for the main one |
+| an icon button; an inline link | `ibtn(icon, name, id)`; `link_btn(label, id)`: both are a `Btn`, with the same props |
+| something on or off: a filter, a pill of a list | the same button with `.checked(..)`; `.shape(Shape::Circular)` for the pill |
+| one of a few | `segments(name, vec![segment(value, label, id)])` + `.value` `.on_change` |
+| exactly one of a list that grows | the same with `.shape(Shape::Circular)`: pills that wrap; arrow keys choose each one they pass |
+| exactly one of many | `dropdown(name, id, vec![segment(..)])` + `.value` `.on_change` |
+| a key | `key_hint` beside a row's label, `key_cap` in a sentence |
+| a switch or a tick, with its text | `switch(name, id)`, `checkbox(name, id)` + `.checked` `.label` `.on_change` (one Tab stop) |
+| a text field | `field`, `field_sm`, `bare_field` + `.error_when` `.words` |
+| a dropdown, a menu's choice | `select_trigger`, `menu_choice_row` |
+| a tag | `chip`, `removable_chip` |
+| small text; an error that must not move what follows | `note`, `note_line`; `message_slot` |
+| nothing here | `empty_state` |
+| a heading, a labelled control | `heading`, `dialog_title`, `section_head`, `labelled_row`, `labelled` |
+| a card, a popover's, a dialog's | `card`, `popover_card`, `dialog_card` + `dialog_foot` |
+
+Another look is a prop, another behavior is another component; prop names follow Fluent UI v9.
+
+On a kit component write only props and placement (margins, `flex_1`, `w_full`, `self_*`…), never a size, padding, color or font: `tests/views/props_only.rs` counts them.
+
+Something that cannot be done is `.disabled(..)`, not only painted dim. A list row with its own content is `row_btn()`; one that is chosen, folds or opens a menu says so (`says_selected`, `disclosure_trigger`, `says_popup`). `tests/views/no_own_looks.rs` counts what a feature draws by hand; a new file may have none.
+
 ## 7. `cmds.rs` and one line in `shell/registry.rs` (R4, R5)
 
 `cmds.rs` is thin: `commands() -> Vec<Command>` that call actions (`marks/cmds.rs:12`):

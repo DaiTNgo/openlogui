@@ -7,7 +7,7 @@
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
-use crate::palette::key_label;
+use crate::kit::key_label;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
@@ -22,11 +22,6 @@ const PAGE_PY: f32 = 32.0;
 const PAGE_GAP: f32 = 26.0;
 /// A row's room above and below its one line of text.
 const ROW_PY: f32 = 7.0;
-
-/// A key hint (`⌘O`): plain faint text, no box.
-fn kbd(k: String) -> View {
-    view().child(mono(k).text_xs().text_color(theme().faint()))
-}
 
 /// Kept: faint caps with a rule to the edge; the other section titles differ in size, color and anchor.
 /// A section: its heading in capitals, a thin line to the edge, then its rows.
@@ -60,7 +55,7 @@ fn entry(glyph: nsh_icon::Icon, name: &'static str, hint: Option<&'static str>, 
         None => row.child(view().flex_1()),
     };
     if let Some(k) = key {
-        row = row.child(kbd(k));
+        row = row.child(key_hint(k));
     }
     row
 }
@@ -82,13 +77,13 @@ pub fn start_page(w: Ws) -> View {
     let open = section(
         "OPEN",
         vec![
-            entry(Lucide::File, "Open Files…", None, Some(key_label("mod+o")), "start-open-files", move || w.open_picker()),
-            entry(Lucide::Folder, "Open Folder…", None, None, "start-open-folder", move || w.open_folder()),
+            entry(Lucide::File, "Open Files…", None, Some(key_label("mod+o")), "start-open-files", move || crate::files::picker::actions::open_picker(w)),
+            entry(Lucide::Folder, "Open Folder…", None, None, "start-open-folder", move || crate::spaces::actions::open_folder(w)),
             view()
                 .px_3()
                 .pt_1p5()
-                .child(ui("Drop log files or a folder anywhere in this window").text_xs().text_color(theme().muted_foreground))
-                .child(ui(".log, .txt, .gz and .zip · files are read where they are, never changed").text_xs().text_color(theme().faint())),
+                .child(note("Drop log files or a folder anywhere in this window", NoteTone::Muted))
+                .child(note(".log, .txt, .gz and .zip · files are read where they are, never changed", NoteTone::Hint)),
         ],
     );
     let servers = section(
@@ -106,7 +101,7 @@ pub fn start_page(w: Ws) -> View {
         "MORE",
         vec![
             entry(Lucide::TextSearch, "Command Palette", None, Some(key_label("mod+k")), "start-palette", move || crate::palette::open(w)),
-            entry(Lucide::Settings, "Settings", None, Some(key_label("mod+,")), "start-settings", move || w.show_page(Page::Settings)),
+            entry(Lucide::Settings, "Settings", None, Some(key_label("mod+,")), "start-settings", move || crate::ws::show_page(w, Page::Settings)),
         ],
     );
     view()

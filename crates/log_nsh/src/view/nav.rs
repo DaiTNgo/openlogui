@@ -14,15 +14,15 @@
 //! It is worked out while the row is drawn, from the Line Index: nothing is
 //! kept per line. It is not a row: no number, no Match, never copied.
 
+use crate::spaces::{SharedSpace};
 use nsh_base::theme;
-use crate::palette::ctx::{Ctx, NO_LOG};
+use crate::command::ctx::{Ctx, NO_LOG};
 use log_core::duration_fmt::format_duration;
 use crate::kit::*;
-use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use crate::files::reading::{ERROR_MARK, GoTo, clock, fmt_clock, parse_go_to};
-use crate::palette::args::{Arg, ArgKind};
+use crate::command::args::{Arg, ArgKind};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -59,13 +59,46 @@ pub fn jump_bookmark(cx: &Ctx, forward: bool) -> Result<Value, String> {
     let v = cx.tab_view()?;
     let id = v.file.with_untracked(|f| f.as_ref().map(|f| f.key())).ok_or(NO_LOG)?;
     let from = v.selected.get_untracked();
-    let found = cx.w.marks.kept.with_untracked(|k| bookmark_stop(k.bookmarks.iter().filter(|b| b.space == id).map(|b| b.rows.as_slice()), from, forward));
+    let found = cx.w.marks.kept().with_untracked(|k| bookmark_stop(k.bookmarks.iter().filter(|b| b.space == id).map(|b| b.rows.as_slice()), from, forward));
     Ok(match found {
         Some(n) => {
             cx.show_line(n);
             Value::Null
         }
         None => cx.note(format!("No Bookmark {} this line", if forward { "after" } else { "before" })),
+    })
+}
+
+// ----- Markers ------------------------------------------------------------------
+
+/// The line of the next (or previous) Marker from `from`, among `rows` (any
+/// order, repeats allowed). With no current line, Next looks from the first
+/// line and Previous from the last.
+pub fn marker_stop(rows: impl IntoIterator<Item = usize>, from: Option<usize>, forward: bool) -> Option<usize> {
+    let mut all: Vec<usize> = rows.into_iter().collect();
+    all.sort_unstable();
+    all.dedup();
+    match (forward, from) {
+        (true, Some(f)) => all.into_iter().find(|&r| r > f),
+        (true, None) => all.first().copied(),
+        (false, Some(f)) => all.into_iter().rev().find(|&r| r < f),
+        (false, None) => all.last().copied(),
+    }
+}
+
+/// Next (or Previous) Marker of the Log Space of the View of `cx` (shown or
+/// not): the line is selected and shown; at the end the status bar says so.
+pub fn jump_marker(cx: &Ctx, forward: bool) -> Result<Value, String> {
+    let v = cx.tab_view()?;
+    let id = v.file.with_untracked(|f| f.as_ref().map(|f| f.key())).ok_or(NO_LOG)?;
+    let from = v.selected.get_untracked();
+    let found = cx.w.marks.kept().with_untracked(|k| marker_stop(k.markers.iter().filter(|m| m.space == id).map(|m| m.row), from, forward));
+    Ok(match found {
+        Some(n) => {
+            cx.show_line(n);
+            json!({ "selected": n })
+        }
+        None => cx.note(format!("No Marker {} this line", if forward { "after" } else { "before" })),
     })
 }
 
@@ -81,11 +114,6 @@ pub fn break_stop<T>(breaks: &BTreeMap<usize, T>, from: Option<usize>, forward: 
         (false, Some(f)) => breaks.range(..f).next_back().map(|(&k, _)| k),
         (false, None) => breaks.keys().next_back().copied(),
     }
-}
-
-/// Whether the tab shows a Live Log Space (merged: its Breaks are drawn).
-pub fn shows_live(w: Ws) -> bool {
-    crate::live::shown(w).is_some_and(|(_, part, _)| part.is_none())
 }
 
 /// Next (or Previous) Break of the Live Log Space of the View of `cx`
@@ -212,7 +240,7 @@ pub fn go_to_time(cx: &Ctx) -> Result<Value, String> {
             let Ok(w) = cx.window() else { return };
             // The field empties when it held this time (it is the user's).
             if w.gt_q.with_untracked(|q| q.trim() == typed) {
-                w.gt_q.set(String::new());
+                w.vw.gt_q.set(String::new());
             }
             // The clock part of what was typed (`2026-12-08 10:06` -> `10:06`); a relative `-15m` always says where it landed.
             let typed_clock = typed.rsplit([' ', 'T']).next().unwrap_or(&typed);
@@ -298,6 +326,17 @@ mod tests {
     use super::*;
 
     const S: i64 = 1_000_000;
+
+    #[test]
+    fn marker_stops_at_each_line_with_a_marker_and_does_not_wrap() {
+        let rows = || [7usize, 3, 3, 12];
+        assert_eq!(marker_stop(rows(), Some(3), true), Some(7));
+        assert_eq!(marker_stop(rows(), Some(12), true), None);
+        assert_eq!(marker_stop(rows(), Some(7), false), Some(3));
+        assert_eq!(marker_stop(rows(), Some(3), false), None);
+        assert_eq!(marker_stop(rows(), None, true), Some(3));
+        assert_eq!(marker_stop(rows(), None, false), Some(12));
+    }
 
     #[test]
     fn bookmark_stops_at_the_start_of_each_run() {
