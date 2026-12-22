@@ -58,8 +58,9 @@ pub struct Command {
     pub asks: bool,
     /// What it needs turned on to run over MCP (Settings › Agents).
     pub needs: Level,
-    /// Listed in the Command Palette (false: only for agents, it means
-    /// nothing without `args`).
+    /// Listed in the Command Palette (false: only for agents: it means
+    /// nothing without `args`, it only reads, or it acts on what the user
+    /// does by hand elsewhere: a menu, a drag, a key in a field).
     pub palette: bool,
     /// The argument that names the Device it acts on (`device`), when it
     /// acts on one: the MCP layer gives its value to `mcp::gate` with

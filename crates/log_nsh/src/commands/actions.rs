@@ -176,51 +176,72 @@ pub fn new_command(w: Ws) {
 
 /// Delete: the command leaves its file (⌘Z puts it back); its tab closes.
 pub fn delete(w: Ws, c: &TermCmd) {
-    let Some(f) = c.from.file().map(Path::to_path_buf) else { return };
-    let name = c.name.clone();
-    if change(w, &[&f], format!("Deleted /{name}"), || store::remove(&f, &name).map(|_| ())) {
-        crate::ws::close_page(w, &Page::Command(name.clone()));
-        w.cmds.drafts.update(|m| {
-            m.remove(&name);
-        });
-        w.cmds.runs.update(|m| {
-            m.remove(&name);
-        });
+    if let Err(e) = try_delete(w, c) {
+        w.say(e);
     }
+}
+
+/// [`delete`], giving why it could not instead of saying it.
+pub(crate) fn try_delete(w: Ws, c: &TermCmd) -> Result<(), String> {
+    let Some(f) = c.from.file().map(Path::to_path_buf) else { return Err(format!("/{} is built in: it cannot be deleted", c.name)) };
+    let name = c.name.clone();
+    try_change(w, &[&f], format!("Deleted /{name}"), || store::remove(&f, &name).map(|_| ()))?;
+    crate::ws::close_page(w, &Page::Command(name.clone()));
+    w.cmds.drafts.update(|m| {
+        m.remove(&name);
+    });
+    w.cmds.runs.update(|m| {
+        m.remove(&name);
+    });
+    Ok(())
 }
 
 /// Moves `c` into the Set file `to`.
 pub fn move_into(w: Ws, c: &TermCmd, to: &Path) {
-    let Some(from) = c.from.file().map(Path::to_path_buf) else { return };
+    if let Err(e) = try_move_into(w, c, to) {
+        w.say(e);
+    }
+}
+
+/// [`move_into`], giving why it could not instead of saying it.
+pub(crate) fn try_move_into(w: Ws, c: &TermCmd, to: &Path) -> Result<(), String> {
+    let Some(from) = c.from.file().map(Path::to_path_buf) else { return Err(format!("/{} is built in: it cannot be moved", c.name)) };
     if from == to {
-        return;
+        return Ok(());
     }
     let label = sets(w).into_iter().find(|s| s.file == to).map(|s| s.label()).unwrap_or_default();
     let text = CmdText { name: c.name.clone(), args: c.args.clone(), about: c.about.clone(), run: c.run.clone(), key: c.key.clone(), types: c.types.clone(), ask: c.ask };
     let name = c.name.clone();
     let to2 = to.to_path_buf();
-    if change(w, &[&from, to], format!("/{name} moved to {label}"), || {
+    try_change(w, &[&from, to], format!("/{name} moved to {label}"), || {
         store::put(&to2, None, &text)?;
         store::remove(&from, &name).map(|_| ())
-    }) {
-        w.cmds.drafts.update(|m| {
-            if let Some(d) = m.get_mut(&name) {
-                d.file = Some(to.to_path_buf());
-                d.set_open = false;
-            }
-        });
-    }
+    })?;
+    w.cmds.drafts.update(|m| {
+        if let Some(d) = m.get_mut(&name) {
+            d.file = Some(to.to_path_buf());
+            d.set_open = false;
+        }
+    });
+    Ok(())
 }
 
 /// "Make a copy" of a command that cannot change (a built-in): into My commands.
 pub fn copy(w: Ws, c: &TermCmd) {
+    match try_copy(w, c) {
+        Ok(copy) => edit(w, &copy),
+        Err(e) => w.say(e),
+    }
+}
+
+/// [`copy`] without opening its tab: the copy made, or why not.
+pub(crate) fn try_copy(w: Ws, c: &TermCmd) -> Result<TermCmd, String> {
     let f = mine(w);
     let name = free_name(w, &format!("{}-copy", c.name));
     let text = CmdText { name: name.clone(), args: c.args.clone(), about: c.about.clone(), run: c.run.clone(), key: String::new(), types: c.types.clone(), ask: c.ask };
     let f2 = f.clone();
-    if change(w, &[&f], format!("Made /{name} in My commands: change it there"), || store::put(&f2, None, &text)) {
-        edit(w, &TermCmd { name, args: c.args.clone(), about: c.about.clone(), run: c.run.clone(), key: String::new(), types: c.types.clone(), ask: c.ask, from: Source::User(f) });
-    }
+    try_change(w, &[&f], format!("Made /{name} in My commands: change it there"), || store::put(&f2, None, &text))?;
+    Ok(TermCmd { name, args: c.args.clone(), about: c.about.clone(), run: c.run.clone(), key: String::new(), types: c.types.clone(), ask: c.ask, from: Source::User(f) })
 }
 
 // ----- Sets --------------------------------------------------------------------
@@ -269,13 +290,20 @@ pub fn find(w: Ws, name: &str) -> Option<TermCmd> {
 
 /// Use here: the Set is used in this Project too.
 pub fn use_here(w: Ws, set: &CmdSet) {
-    let Some(root) = w.cmds.loaded().with(|l| l.root.clone()) else { return };
+    if let Err(e) = try_use_here(w, set) {
+        w.say(e);
+    }
+}
+
+/// [`use_here`], giving why it could not instead of saying it.
+pub(crate) fn try_use_here(w: Ws, set: &CmdSet) -> Result<(), String> {
+    let Some(root) = w.cmds.loaded().with(|l| l.root.clone()) else { return Err(format!("No Project here yet: open a log file from {} first", crate::kit::os_words::this_computer_lower_here())) };
     let mut p = set.projects.clone();
     if !p.contains(&root) {
         p.push(root);
     }
     let f = set.file.clone();
-    change(w, &[&set.file], format!("Added {} to {}", set.name, crate::commands::project_name(w)), || store::set_meta(&f, Some(&p), None));
+    try_change(w, &[&set.file], format!("Added {} to {}", set.name, crate::commands::project_name(w)), || store::set_meta(&f, Some(&p), None))
 }
 
 /// Remove from this Project: the Set stays, used elsewhere.

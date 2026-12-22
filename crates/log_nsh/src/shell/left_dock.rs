@@ -73,16 +73,6 @@ pub(crate) fn space_drop_below(order: &[u64], from_id: u64, target_id: u64) -> O
     (from != to).then_some(from < to)
 }
 
-/// Puts the Log Space `id` at place `to` of the sidebar (kept in `spaces.json`).
-pub(crate) fn move_space(w: Ws, id: u64, to: usize) {
-    crate::spaces::update_entries(w, |v| {
-        if let Some(from) = v.iter().position(|e| e.id == id) {
-            let e = v.remove(from);
-            v.insert(to.min(v.len()), e);
-        }
-    });
-}
-
 fn space_preview(glyph: nsh_icon::Icon, name: String) -> View {
     view()
         .h(px(ROW))
@@ -361,7 +351,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                 sb.drop_over.set(None);
                 let Some(&SpaceDrag(from_id)) = ev.value.downcast_ref::<SpaceDrag>() else { return };
                 if let Some(to) = w.spaces.with_untracked(|sp| sp.iter().position(|x| x.id == id)) {
-                    move_space(w, from_id, to);
+                    crate::spaces::actions::move_space(w, from_id, to);
                 }
             })
             .child(hovered(w, outer.child(more(w, (id, None), Target::Space(id), dot_id)), (id, None)));

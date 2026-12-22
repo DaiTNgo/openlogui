@@ -94,7 +94,10 @@ pub fn gather(w: Ws) -> Facts {
 }
 
 /// What Save Diagnostics… takes instead of the save dialog.
-const SAVE_ARGS: &[Arg] = &[Arg::required("path", ArgKind::Path, "The text file to write (made, or replaced). It holds no line of the logs, no Search or Highlight text, no passwords and no Device hosts.")];
+const SAVE_ARGS: &[Arg] = &[
+    Arg::required("path", ArgKind::Path, "The text file to write (made, or replaced). It holds no line of the logs, no Search or Highlight text, no passwords and no Device hosts."),
+    Arg::optional("full_paths", ArgKind::Bool, "true: the file's paths in full; false: file names only. Without it, what \"Include full paths\" on the Settings page says (it is not changed)."),
+];
 
 /// Save Diagnostics…: asks where (a dated name) and saves there; the
 /// button of Settings › Appearance too.
@@ -115,7 +118,11 @@ fn save_cmd(cx: &Ctx) -> Result<Value, String> {
             spawn(async move {
                 let dialog = nsh_core::file_dialog::SaveDialog::new().file_name(default_file_name(chrono::Local::now().date_naive())).title("Save Diagnostics");
                 let Ok(Some(path)) = nsh_core::element::pick_save_path(dialog).await else { return };
-                let _ = save_cmd(&cx.with_args(json!({ "path": path.to_string_lossy().into_owned() })));
+                let mut args = json!({ "path": path.to_string_lossy().into_owned() });
+                if let Some(full) = cx.flag("full_paths") {
+                    args["full_paths"] = json!(full);
+                }
+                let _ = save_cmd(&cx.with_args(args));
             })
         });
         return Ok(Value::Null);
@@ -124,7 +131,7 @@ fn save_cmd(cx: &Ctx) -> Result<Value, String> {
     if path.is_dir() {
         return Err(format!("{} is a folder: give the file's path", path.display()));
     }
-    let full = include_full_paths();
+    let full = cx.flag("full_paths").unwrap_or_else(include_full_paths);
     let text = report(&gather(w), full);
     let reveal = cx.actor.is_none();
     let out = json!({ "path": path.to_string_lossy().into_owned() });

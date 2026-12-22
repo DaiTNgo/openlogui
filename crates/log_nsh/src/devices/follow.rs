@@ -101,6 +101,59 @@ pub fn copy_missing(w: Ws, name: &str, files: Vec<String>, locals: Vec<PathBuf>,
     }
 }
 
+/// Copies the `files` of the Device `name` to this computer (each under its
+/// own folder path, as [`open_files`] does; one a Static Log Space reads
+/// already is not read again) and calls `then` with the copies' paths, in
+/// the order of `files`, or with why one could not be copied. Nothing opens:
+/// the caller does (an Agent Tab's `open_tab` with a `device`).
+pub fn copy_then(w: Ws, name: &str, files: Vec<String>, then: impl FnOnce(Result<Vec<PathBuf>, String>) + 'static) {
+    if files.is_empty() {
+        return then(Err("no files to copy".into()));
+    }
+    let dir = copies_dir(name);
+    let locals: Vec<PathBuf> = files.iter().map(|f| dir.join(f.trim_start_matches('/'))).collect();
+    if COPYING.with(|c| locals.iter().any(|p| c.borrow().contains(p))) {
+        return then(Err(format!("Still copying files of {name}: try again in a moment")));
+    }
+    let (_, held) = copies_held(w, &locals);
+    let left = std::rc::Rc::new(std::cell::Cell::new(held.iter().filter(|h| !**h).count()));
+    let failed: std::rc::Rc<RefCell<Option<String>>> = std::rc::Rc::new(RefCell::new(None));
+    let boxed: Box<dyn FnOnce(Result<Vec<PathBuf>, String>)> = Box::new(then);
+    let done = std::rc::Rc::new(RefCell::new(Some(boxed)));
+    let finish = {
+        let (locals, failed, done) = (locals.clone(), failed.clone(), done.clone());
+        move || {
+            if let Some(then) = done.borrow_mut().take() {
+                then(match failed.borrow_mut().take() {
+                    Some(e) => Err(e),
+                    None => Ok(locals.clone()),
+                });
+            }
+        }
+    };
+    if left.get() == 0 {
+        return finish();
+    }
+    let finish = std::rc::Rc::new(finish);
+    for (i, (f, local)) in files.into_iter().zip(locals).enumerate() {
+        if held[i] {
+            continue;
+        }
+        COPYING.with(|c| c.borrow_mut().push(local.clone()));
+        let (left, failed, finish, target) = (left.clone(), failed.clone(), finish.clone(), local.clone());
+        transfer(w, name, false, local, f.clone(), move |r| {
+            COPYING.with(|c| c.borrow_mut().retain(|p| p != &target));
+            if let Err(e) = r {
+                failed.borrow_mut().get_or_insert(format!("Could not copy {f} of the Device: {e}"));
+            }
+            left.set(left.get() - 1);
+            if left.get() == 0 {
+                finish();
+            }
+        });
+    }
+}
+
 /// The Logcat row of an ADB Device's Files has no path: this is the key its
 /// ⋯ menu is open under (`Rt::menu`), a name no full path can be.
 pub const LOGCAT_KEY: &str = "logcat";

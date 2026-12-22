@@ -39,6 +39,9 @@ use nsh_core::prelude::*;
 
 mod state;
 mod conn;
+mod agent_adb;
+mod agent_files;
+mod dir_listing;
 mod nav;
 mod transfers;
 mod follow;
@@ -54,6 +57,7 @@ pub(crate) use state::{Adding, Ask, Conn, DPanel, Devs, Edit, EditKind, FormErro
 use state::{TRANSCRIPT_MAX, side};
 pub(crate) use conn::{answer, connect, connect_quiet, disconnect, hold_for_commands, live_spaces, open, open_settings, release, release_quiet, set_live_use, shown, trust, watch_tabs};
 use conn::{connected, followed, lost};
+pub(crate) use dir_listing::{entries_json, list_dir};
 pub use nav::list;
 pub(crate) use nav::{go_back, go_forward, go_up, refresh};
 use nav::go;

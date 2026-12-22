@@ -248,6 +248,16 @@ pub fn is_hidden(w: Ws, name: &str) -> bool {
 /// from now on. A step of ⌘Z.
 pub fn set_shown(w: Ws, name: &str, shown: bool) {
     let Some((id, _)) = crate::spaces::show::view_key(w) else { return };
+    set_shown_in(w, id, name, shown);
+}
+
+/// Whether the source `name` of the Log Space `id` is unticked (untracked).
+pub fn is_hidden_in(w: Ws, id: u64, name: &str) -> bool {
+    crate::filter::scope::scope_of(w, id).value_state(log_core::scope::SOURCE_COLUMN, name) == ValueState::Hide
+}
+
+/// [`set_shown`] on the Log Space `id`, shown or not.
+pub fn set_shown_in(w: Ws, id: u64, name: &str, shown: bool) {
     let n = name.to_string();
     let said = if shown { format!("Keeping {name} again") } else { format!("Not kept from now: source “{name}”") };
     crate::live::scope::change(w, id, move |s| s.set_value(log_core::scope::SOURCE_COLUMN, &n, if shown { ValueState::Off } else { ValueState::Hide }), move |_| said);

@@ -59,7 +59,7 @@ impl FontState {
 
 /// Reads the families of the system's font folders (slow: a blocking call), by name without a
 /// leading dot (the system's own hidden faces), each once, in alphabetical order.
-fn read_system() -> Vec<Family> {
+pub(crate) fn read_system() -> Vec<Family> {
     let mut db = fontdb::Database::new();
     db.load_system_fonts();
     let mut by: std::collections::BTreeMap<String, Family> = std::collections::BTreeMap::new();

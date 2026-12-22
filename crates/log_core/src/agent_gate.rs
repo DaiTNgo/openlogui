@@ -80,5 +80,29 @@ pub fn device_change_allowed(old: Option<&Device>, new: &Device) -> Result<(), S
     if new.command.as_ref() != old_command || new.proxy.as_ref() != old_proxy {
         return Err(format!("Route of \"{}\": {USER_ONLY}", new.name));
     }
+    // Port Forwards are the user's: a rule opens a port on this computer or on the Device.
+    if new.forwards != old.map_or(&[][..], |o| o.forwards.as_slice()) {
+        return Err(format!("Port Forwards of \"{}\": {USER_ONLY}", new.name));
+    }
     Ok(())
+}
+
+/// Commands agents never run: a Reader Plugin is code the app loads, so Install, Attach, Reload
+/// and Remove are the user's, in Settings › Plugins (ADR-0037, ADR-0025). Agents read the list
+/// (`get_state` `include: ["plugins"]`) and pick an installed one (`log_format.set_reader`).
+pub const USER_ONLY_COMMANDS: &[&str] = &["plugin.install", "plugin.attach", "plugin.reload", "plugin.remove"];
+
+/// A Command asked over MCP: refused when it is one of [`USER_ONLY_COMMANDS`].
+pub fn command_allowed(id: &str) -> Result<(), String> {
+    if USER_ONLY_COMMANDS.contains(&id) { Err(format!("\"{id}\": {USER_ONLY}")) } else { Ok(()) }
+}
+
+/// The Commands that write a Terminal Command's steps (ADR-0025, "No shell text of the
+/// agent's own"): a new Command, and an import of a `.toml` (it holds steps). Agents
+/// read and organize Terminal Commands, they never create or edit one.
+pub const STEP_COMMANDS: &[&str] = &["commands.new", "commands.import"];
+
+/// A Command asked over MCP: refused when it would write a Terminal Command's steps.
+pub fn command_steps_refusal(id: &str) -> Result<(), String> {
+    if STEP_COMMANDS.contains(&id) { Err(format!("\"{id}\" writes a Terminal Command's steps: {USER_ONLY}")) } else { Ok(()) }
 }

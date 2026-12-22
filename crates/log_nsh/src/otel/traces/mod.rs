@@ -34,6 +34,7 @@ pub use detail::{edit_reader, say_no_telemetry};
 use state::{ByPtr, INDENT, POLL, Pane, Tab, Visible, progress_none};
 use widths::{Drag, guide, splitter};
 use link::{go_to_line, link_from_main_view, nudge, poll, unfold_to};
+pub(crate) use link::jump_to;
 use list::{head, trace_list};
 use waterfall::waterfall;
 use detail::{detail, diagnostics_list, empty_state};

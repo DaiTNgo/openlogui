@@ -36,6 +36,7 @@
 //! (its Source File's), else the Log Space's.
 
 pub(crate) mod traces;
+pub(crate) mod cmds;
 mod reader;
 mod model;
 mod snapshot;

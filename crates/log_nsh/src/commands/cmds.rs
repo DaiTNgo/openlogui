@@ -6,6 +6,7 @@ use crate::command::Command;
 use crate::ws::{Page, Ws};
 use nsh_core::prelude::*;
 use serde_json::{Value, json};
+use crate::commands::agent;
 use crate::commands::import_file;
 use crate::commands::model;
 use crate::commands::new_command;
@@ -111,4 +112,6 @@ pub fn install(w: Ws) {
     w.palette.add(Command { asks: true, args: ADD_SET_ARGS, ..Command::view("commands.add_set", "Commands", "Add Set…", add_set) });
     w.palette.add(Command { asks: true, args: IMPORT_ARGS, ..Command::view("commands.import", "Commands", "Import Set from a File…", import_sets) });
     w.palette.add(Command::shared("commands.manage", "Commands", "Manage Commands", show_dock));
+    // What agents do with them: pin, move, copy, delete, Use here (never a step).
+    agent::install(w);
 }

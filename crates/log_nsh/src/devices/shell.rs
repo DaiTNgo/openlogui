@@ -90,6 +90,25 @@ pub fn start_shell(w: Ws, name: &str) {
     });
 }
 
+/// The last `lines` lines of what the Shell of `name` printed, as text (escape sequences gone, a
+/// line rewritten with a carriage return as it ends), at most `max` bytes: read only, for agents.
+/// Nothing is typed. A password is never in it (the Shell does not echo one).
+pub fn shell_tail(name: &str, lines: usize, max: usize) -> String {
+    let raw = side(name, |s| s.transcript.clone());
+    let text = crate::kit::ansi::strip(&String::from_utf8_lossy(&raw));
+    let all: Vec<&str> = text.split('\n').map(|l| l.trim_end_matches('\r').rsplit('\r').next().unwrap_or("")).collect();
+    let from = all.len().saturating_sub(lines);
+    let mut out = all[from..].join("\n").trim_end().to_string();
+    if out.len() > max {
+        let mut cut = out.len() - max;
+        while !out.is_char_boundary(cut) {
+            cut += 1;
+        }
+        out = out[cut..].to_string();
+    }
+    out
+}
+
 pub(super) fn term_api(name: &str) -> Option<std::rc::Rc<TerminalApi>> {
     side(name, |s| s.term).and_then(|t| t.api::<TerminalApi>())
 }

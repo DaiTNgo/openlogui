@@ -62,6 +62,10 @@ pub struct Bottom {
     pub(in crate::bottom) otel_here: Signal<bool>,
     /// The widths of the Traces tab's parts, as dragged (`otel_tab.tsv`, for the whole app).
     pub(in crate::bottom) otel_widths: Signal<crate::otel::traces::Widths>,
+    /// The Traces tab's filter box and sort: the window's, so the tab drawn again keeps them
+    /// and the Commands `otel.filter`, `otel.sort` and `otel.clear` set them.
+    pub(in crate::bottom) otel_filter: Signal<crate::otel::ListFilter>,
+    pub(in crate::bottom) otel_sort: Signal<crate::otel::SortBy>,
 }
 
 impl Bottom {
@@ -132,6 +136,12 @@ impl Bottom {
     pub fn otel_widths(self) -> ReadSignal<crate::otel::traces::Widths> {
         self.otel_widths.read_only()
     }
+    /// The Traces tab's filter box and sort, for the tab that edits them (`otel::traces`) and the
+    /// Commands `otel.filter`, `otel.sort`, `otel.clear` (`otel::cmds`): the window keeps them
+    /// so the tab drawn again shows the same list.
+    pub fn otel_list(self) -> (Signal<crate::otel::ListFilter>, Signal<crate::otel::SortBy>) {
+        (self.otel_filter, self.otel_sort)
+    }
     /// The Traces tab's splitter moved: these widths hold (and are kept by the caller).
     pub fn set_otel_widths(self, now: crate::otel::traces::Widths) {
         self.otel_widths.set(now);
@@ -175,6 +185,8 @@ impl Bottom {
             restoring: signal(false),
             otel_here: signal(false),
             otel_widths: signal(crate::otel::traces::load_widths()),
+            otel_filter: signal(crate::otel::ListFilter::default()),
+            otel_sort: signal(crate::otel::SortBy::default()),
         }
     }
 }

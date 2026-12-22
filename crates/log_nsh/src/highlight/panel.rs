@@ -314,6 +314,11 @@ fn take_rule(w: Ws, put: crate::highlight::of_view::Put, id: u64, label: &str) {
 
 // ----- Save to template, Save as new template ---------------------------------------------
 
+/// Closes the "See differences" panel (a Command changed the list under it).
+pub fn close_diff(w: Ws) {
+    w.hl.diff_open.set(false);
+}
+
 /// What an Undo of a change to the library puts back, with the Highlight state of the tab.
 #[derive(Clone, PartialEq)]
 pub enum TemplateUndo {

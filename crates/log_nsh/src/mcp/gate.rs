@@ -21,8 +21,9 @@ use crate::ws::Ws;
 pub use crate::command::Level;
 
 use log_core::agent_gate::{check_control, check_devices};
+pub use log_core::agent_gate::{command_allowed, command_steps_refusal};
 #[cfg(test)]
-use log_core::agent_gate::{BLOCKED_DEVICE_FIELDS, command_refusal, device_change_allowed, runs_command};
+use log_core::agent_gate::{BLOCKED_DEVICE_FIELDS, command_allowed, command_refusal, command_steps_refusal, device_change_allowed, runs_command};
 
 /// Whether a call at `level` may run, `device` being the Device it acts on
 /// (its name) and `devices` the saved ones. `Err` says which switch or box
@@ -123,6 +124,28 @@ mod tests {
     }
 
     #[test]
+    fn agents_never_write_the_steps_of_a_terminal_command() {
+        for id in ["commands.new", "commands.import"] {
+            let err = command_steps_refusal(id).unwrap_err();
+            assert!(err.contains(id) && err.contains("only the user"), "{err}");
+        }
+        // Organizing them is open: pin, move, copy, delete, Use here, a new Set.
+        for id in ["commands.pin", "commands.move", "commands.copy", "commands.delete", "commands.use_here", "commands.add_set"] {
+            assert_eq!(command_steps_refusal(id), Ok(()), "{id}");
+        }
+    }
+
+    #[test]
+    fn an_agent_never_installs_attaches_reloads_or_removes_a_plugin() {
+        for id in ["plugin.install", "plugin.attach", "plugin.reload", "plugin.remove"] {
+            let err = command_allowed(id).unwrap_err();
+            assert!(err.contains(id) && err.contains("only the user"), "{err}");
+        }
+        // Choosing an installed plugin for a Log Format is the agent's.
+        assert_eq!(command_allowed("log_format.set_reader"), Ok(()));
+    }
+
+    #[test]
     fn agents_never_change_their_own_switches_or_a_devices_box() {
         // The ADB program and the Editor are programs the app runs: the user's too.
         assert!(BLOCKED_DEVICE_FIELDS.contains(&"agents"));
@@ -139,5 +162,26 @@ mod tests {
         assert!(device_change_allowed(Some(&off), &routed).unwrap_err().contains("Route"));
         assert!(device_change_allowed(None, &routed).is_err());
         assert_eq!(device_change_allowed(Some(&routed), &routed), Ok(()));
+    }
+
+    #[test]
+    fn agents_never_add_delete_or_change_a_port_forward() {
+        use log_core::remote::server::{Forward, ForwardKind};
+        let plain = dev("prod-2", false);
+        let mut f = Forward::new(ForwardKind::Local);
+        f.id = "r1".into();
+        f.bind_port = 8080;
+        let mut with = plain.clone();
+        with.forwards.push(f);
+        // Add, delete, and change a rule are all refused; saving a Device that keeps its rules is not.
+        assert!(device_change_allowed(Some(&plain), &with).unwrap_err().contains("Port Forwards"));
+        assert!(device_change_allowed(Some(&with), &plain).unwrap_err().contains("only the user"));
+        assert!(device_change_allowed(None, &with).is_err());
+        let mut changed = with.clone();
+        changed.forwards[0].bind_port = 9090;
+        assert!(device_change_allowed(Some(&with), &changed).is_err());
+        let mut renamed = with.clone();
+        renamed.host = "10.0.0.2".into();
+        assert_eq!(device_change_allowed(Some(&with), &renamed), Ok(()));
     }
 }

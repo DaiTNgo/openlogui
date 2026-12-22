@@ -152,6 +152,20 @@ pub struct Kept {
 }
 
 impl Kept {
+    /// Bookmark `id` goes to list `list`, at place `index` among that
+    /// list's Bookmarks (from 0; none or past the end: last). Where it
+    /// already is, it only moves within the list. Returns false (and changes
+    /// nothing) when there is no such Bookmark or it would stay where it is.
+    pub fn place_bookmark(&mut self, id: u64, list: u32, index: Option<usize>) -> bool {
+        let Some(from) = self.bookmarks.iter().position(|b| b.id == id) else { return false };
+        let before = self.bookmarks.clone();
+        let mut b = self.bookmarks.remove(from);
+        b.list = list;
+        let at = index.and_then(|i| self.bookmarks.iter().enumerate().filter(|(_, x)| x.list == list).nth(i).map(|(at, _)| at)).unwrap_or(self.bookmarks.len());
+        self.bookmarks.insert(at, b);
+        self.bookmarks != before
+    }
+
     /// Bookmarks `rows` (sorted) of `space`: each run of rows next to each
     /// other is one Bookmark, with `note`, in list `list`, made by `by` (an
     /// agent's name; None: the user). The last one made is the one ⇧B adds
@@ -197,4 +211,40 @@ pub struct Saved {
     /// The agent that made it; None: the user (and files written before).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kept(lists: &[u32]) -> Kept {
+        let mut k = Kept { next_id: 1, ..Kept::default() };
+        for (i, &l) in lists.iter().enumerate() {
+            k.bookmark_runs(1, &[i * 10], "", l, None);
+        }
+        k
+    }
+
+    fn order(k: &Kept) -> Vec<(u64, u32)> {
+        k.bookmarks.iter().map(|b| (b.id, b.list)).collect()
+    }
+
+    #[test]
+    fn a_bookmark_moves_to_the_end_of_another_list_or_to_a_place_in_it() {
+        let mut k = kept(&[1, 2, 2]);
+        assert!(k.place_bookmark(1, 2, None));
+        assert_eq!(order(&k), vec![(2, 2), (3, 2), (1, 2)]);
+        let mut k = kept(&[1, 2, 2]);
+        assert!(k.place_bookmark(1, 2, Some(1)));
+        assert_eq!(order(&k), vec![(2, 2), (1, 2), (3, 2)]);
+    }
+
+    #[test]
+    fn a_bookmark_reorders_within_its_list_and_staying_put_changes_nothing() {
+        let mut k = kept(&[1, 1, 1]);
+        assert!(k.place_bookmark(3, 1, Some(0)));
+        assert_eq!(order(&k), vec![(3, 1), (1, 1), (2, 1)]);
+        assert!(!k.place_bookmark(3, 1, Some(0)));
+        assert!(!k.place_bookmark(9, 1, None));
+    }
 }

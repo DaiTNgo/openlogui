@@ -30,6 +30,7 @@ pub use run::run_in_tab;
 
 
 mod actions;
+mod agent;
 mod cmds;
 mod state;
 

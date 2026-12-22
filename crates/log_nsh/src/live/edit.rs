@@ -677,6 +677,54 @@ pub fn apply_glob(w: Ws, id: u64, old: &GlobSpec, new: &GlobSpec, plan: GlobPlan
     Ok(())
 }
 
+/// Edit glob… with the values given instead of the dialog: the Live Glob
+/// `old` of the Live Log Space `id` becomes `pat` (a path with a glob in the
+/// file name) on `device`, as Save does it. The folder is listed first, off
+/// the UI thread; the status bar says what was done or why not. The Device
+/// must be connected already.
+pub fn edit_glob_to(w: Ws, id: u64, old: &GlobSpec, device: &str, pat: &str) -> Result<(), String> {
+    let dir = device::dir_of(pat);
+    let pattern = pat[dir.len()..].to_string();
+    if !dir.starts_with('/') {
+        return Err(format!("type a folder on {device}: /var/log/api/*.log"));
+    }
+    if pattern.is_empty() || pattern.contains('/') {
+        return Err("the glob is only in the file name: *.log".into());
+    }
+    let Some(d) = w.dev.get(device).filter(|d| d.kind.has_files()) else { return Err(format!("no Device called {device} that has files")) };
+    if d.supported() && w.dev.rt_of(device).conn != Conn::On {
+        return Err(format!("{device} is not connected: connect it first"));
+    }
+    let new = GlobSpec { device: device.to_string(), dir: dir.clone(), pattern, stopped: old.stopped };
+    if new == *old {
+        return Ok(());
+    }
+    let space = w.name_of(id).unwrap_or_default();
+    if globs(w, id).iter().any(|g| g.device == new.device && g.dir == new.dir && g.pattern == new.pattern) {
+        return Err(format!("{} is already a Live Glob of {space}", new.pat()));
+    }
+    let own = glob_files(w, id, old);
+    let others: Vec<String> = super::followed_files_on(w, id, device).into_iter().filter(|p| !own.contains(p)).collect();
+    let cap = w.set.prefs.with_untracked(|p| p.number("globFiles")).max(1) as usize;
+    let same_device = device == old.device;
+    let old = old.clone();
+    w.root.run(|| {
+        spawn(async move {
+            let (d2, dir2) = (d.clone(), dir.clone());
+            let r = blocking(move || device::remote().list(&d2, &dir2)).await.unwrap_or_else(|err| Err(err.to_string()));
+            let entries = match r {
+                Ok(v) => v,
+                Err(err) => return w.say(format!("Can't list {dir} on {}: {err}", new.device)),
+            };
+            let plan = plan_glob_edit(same_device, &new.pat(), &own, &others, &entries, cap, old.stopped);
+            if let Err(why) = apply_glob(w, id, &old, &new, plan) {
+                w.say(why);
+            }
+        })
+    });
+    Ok(())
+}
+
 /// Stop watching (`stopped`) or Resume watching the Live Glob `g` of the
 /// Log Space `id`. Stopped, its files keep reading live, but no new matching
 /// file is added; resumed, it looks at once (files that appeared meanwhile

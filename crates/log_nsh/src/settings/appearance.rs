@@ -50,7 +50,7 @@ pub struct ThemeState {
     /// A font is not a color, so it is not a token (ticket 17).
     pub(in crate::settings) font_generation: Signal<u64>,
     /// Every theme on offer, as last read.
-    pub(in crate::settings) catalog: Signal<Arc<Catalog>>,
+    pub(crate) catalog: Signal<Arc<Catalog>>,
     /// The name of the theme shown now (a preview, or the chosen one).
     pub(in crate::settings) shown: Signal<String>,
     pub(in crate::settings) open: Signal<bool>,

@@ -57,8 +57,8 @@ pub fn body(w: Ws, in_sight: fn(Ws) -> bool) -> View {
         })
     });
     let seen = signal((0u64, progress_none()));
-    let filter = signal(ListFilter::default());
-    let sort = signal(SortBy::Start);
+    // The window's (`Bottom::otel_list`): the Commands `otel.filter` and `otel.sort` set them.
+    let (filter, sort) = w.bottom.otel_list();
     // The list as the model's Assembler thread last published it: no sort here.
     let traces = computed(move || {
         let _ = seen.get().0;

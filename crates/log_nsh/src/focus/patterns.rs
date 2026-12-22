@@ -12,6 +12,8 @@
 //! Filter and Search pass.
 
 use crate::spaces::{SharedSpace};
+pub(crate) mod cmds;
+
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use nsh_base::{collapsible, theme};
@@ -492,25 +494,11 @@ fn ensure(w: Ws, tab: Tab) {
                 m.dirty.set(true);
                 return;
             }
-            // Lines that left the head leave their patterns; the new ones are read from where the table stops.
-            {
-                let mut t = m.table.write();
-                for (file, &(dropped, _)) in plan.iter().enumerate() {
-                    if dropped > 0 {
-                        t.drop_head(file, dropped);
-                    }
-                }
-            }
-            m.lineage.set(lineage);
-            m.seen.replace(now);
-            let from: Vec<usize> = plan.iter().map(|&(_, kept)| kept).collect();
-            *m.scan.borrow_mut() = Some(PatternScan::start_from(m.table.clone(), sources, from));
+            go_on_scan(&m, lineage, sources, now, &plan);
             tab.rev.update(|r| *r += 1);
         }
         None => {
-            let table = Arc::new(RwLock::new(PatternTable::new()));
-            let scan = PatternScan::start(table.clone(), sources);
-            let m = Model { key: sp.key(), scope, lineage: Cell::new(lineage), table, scan: RefCell::new(Some(scan)), seen: RefCell::new(now), dirty: Cell::new(false), opened_at: own_time(&sp.space, sp.space.len().saturating_sub(1), true) };
+            let m = new_model(&sp, scope, sources, now);
             tab.chosen.set(None);
             tab.values.set(None);
             let m = ByPtr(Rc::new(m));
@@ -519,6 +507,29 @@ fn ensure(w: Ws, tab: Tab) {
         }
     }
     poll(w, tab);
+}
+
+/// A model of Log Space `sp` with its Scan started.
+fn new_model(sp: &SharedSpace, scope: String, sources: Vec<Arc<dyn LineSource>>, now: Vec<Seen>) -> Model {
+    let table = Arc::new(RwLock::new(PatternTable::new()));
+    let scan = PatternScan::start(table.clone(), sources);
+    Model { key: sp.key(), scope, lineage: Cell::new(sp.space.lineage()), table, scan: RefCell::new(Some(scan)), seen: RefCell::new(now), dirty: Cell::new(false), opened_at: own_time(&sp.space, sp.space.len().saturating_sub(1), true) }
+}
+
+/// Lines that left the head leave their patterns; the new ones are read from where the table stops.
+fn go_on_scan(m: &Model, lineage: u64, sources: Vec<Arc<dyn LineSource>>, now: Vec<Seen>, plan: &[(usize, usize)]) {
+    {
+        let mut t = m.table.write();
+        for (file, &(dropped, _)) in plan.iter().enumerate() {
+            if dropped > 0 {
+                t.drop_head(file, dropped);
+            }
+        }
+    }
+    m.lineage.set(lineage);
+    m.seen.replace(now);
+    let from: Vec<usize> = plan.iter().map(|&(_, kept)| kept).collect();
+    *m.scan.borrow_mut() = Some(PatternScan::start_from(m.table.clone(), sources, from));
 }
 
 thread_local! {
@@ -836,22 +847,7 @@ fn open_values_at(w: Ws, tab: Tab, id: PatternId, slot: Option<usize>) {
     let space = sp.space.clone();
     let of = walk.len();
     spawn(async move {
-        let done = blocking(move || {
-            let mut t = ValueTally::new(template);
-            space.with_rows(|rows, _| {
-                use log_core::rows::Rows;
-                let mut pos = 0;
-                while !t.is_full() {
-                    let Some(row) = walk.row_at(pos) else { break };
-                    pos += 1;
-                    if let Some(e) = rows.get(row) {
-                        t.add(e.payload());
-                    }
-                }
-            });
-            t.finish(of)
-        })
-        .await;
+        let done = blocking(move || tally_values(&space, template, &walk, of)).await;
         let Ok(v) = done else { return };
         // Only if it is still the one asked for.
         if tab.values.with_untracked(|c| c.as_ref().is_some_and(|c| c.id == id)) {
@@ -862,6 +858,23 @@ fn open_values_at(w: Ws, tab: Tab, id: PatternId, slot: Option<usize>) {
             });
         }
     });
+}
+
+/// The values of `template`'s wildcards over the lines of `walk` (the pattern's counted lines), `of` of them.
+fn tally_values(space: &crate::spaces::timeline::Space, template: Template, walk: &Walk, of: usize) -> Values {
+    let mut t = ValueTally::new(template);
+    space.with_rows(|rows, _| {
+        use log_core::rows::Rows;
+        let mut pos = 0;
+        while !t.is_full() {
+            let Some(row) = walk.row_at(pos) else { break };
+            pos += 1;
+            if let Some(e) = rows.get(row) {
+                t.add(e.payload());
+            }
+        }
+    });
+    t.finish(of)
 }
 
 fn values_panel(w: Ws, tab: Tab) -> View {

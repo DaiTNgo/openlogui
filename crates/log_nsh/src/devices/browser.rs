@@ -688,6 +688,11 @@ pub fn open_a_browser(w: Ws, device: &str, over: String, port: u16, note: Signal
     });
 }
 
+/// [`test`] run off the UI thread (for a caller that waits for the sentence).
+pub(crate) async fn test_off_ui(endpoint: Endpoint) -> Result<String, String> {
+    blocking(move || runtime().block_on(test(endpoint))).await.unwrap_or_else(|e| Err(e.to_string()))
+}
+
 /// Test: connects to the browser at `endpoint` off the UI thread, and says on
 /// `note` its version, `host:port` and how many tabs are open. No Log Space.
 pub fn test_browser(w: Ws, endpoint: Endpoint, note: Signal<Note>) {

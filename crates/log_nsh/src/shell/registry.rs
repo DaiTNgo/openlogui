@@ -41,8 +41,14 @@ pub fn commands() -> Vec<Command> {
     out.extend(live::format_apply::commands());
     out.extend(inspector::cmds::commands());
     // Quick Connect and the Devices': add, edit, delete, import, connect, disconnect, Transfer.
-    out.extend(devices::cmds::commands(live::cmds::device_commands()));
+    let (between, after) = live::cmds::device_commands();
+    out.extend(devices::cmds::commands(between, after));
     out.extend(settings::cmds::performance_monitor());
+    // MCP parity (ticket 01): what an agent needs of the Keymap's steps, Undo and the histories.
+    out.extend(search::cmds::step_commands());
+    out.extend(search::history::commands());
+    out.extend(view::cmds::more());
+    out.extend(shell::cmds::edit());
     out
 }
 

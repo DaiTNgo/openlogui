@@ -22,7 +22,15 @@ use std::sync::Arc;
 /// The Commands of this file: "Log Format: Edit for This File…", the editor of a Log Format on the window (a page of its own; a menu to pick from first, sometimes).
 pub fn commands() -> Vec<crate::command::Command> {
     use crate::command::{Command, Scope};
-    vec![Command { log_only: true, asks: true, args: EDIT_ARGS, scope: Scope::Window, ..Command::view("log_format.edit_this", "Log Format", "Edit for This File…", edit_this) }]
+    use crate::formats::editor;
+    vec![
+        Command { log_only: true, asks: true, args: EDIT_ARGS, scope: Scope::Window, ..Command::view("log_format.edit_this", "Log Format", "Edit for This File…", edit_this) },
+        // What an agent does with Log Formats (the editor's New, fields and Save, Telemetry, Preview): saved at once.
+        Command { args: editor::NEW_ARGS, palette: false, ..Command::view("log_format.new", "Log Format", "New Log Format", |cx| editor::new_format_cmd(cx, reread)) },
+        Command { args: editor::EDIT_FORMAT_ARGS, palette: false, ..Command::view("log_format.edit", "Log Format", "Edit Log Format", |cx| editor::edit_format(cx, reread)) },
+        Command { args: editor::PREVIEW_ARGS, palette: false, ..Command::view("log_format.preview", "Log Format", "Preview Log Format", editor::preview_cmd) },
+        Command { args: editor::SET_READER_ARGS, palette: false, ..Command::view("log_format.set_reader", "Log Format", "Set Telemetry Reader", |cx| editor::set_reader_cmd(cx, reread)) },
+    ]
 }
 
 /// What the Log Format editor asks of the Log Spaces (the shell passes it to the page).

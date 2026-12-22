@@ -136,6 +136,8 @@ pub fn App() -> impl IntoElement {
     view::filter_run::start_view(crate::view::actions::user_view(w), w);
     live::install(w);
     shell::device_asks::install(w);
+    // Log Space dock and menu, the user's tab (mcp-parity 05): Commands for agents.
+    live::space_group::register(w);
     // Tests of the MCP tools reach the window through a bridge of their own.
     #[cfg(feature = "testing")]
     mcp::rows::testing::install(w);

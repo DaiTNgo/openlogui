@@ -272,11 +272,48 @@ pub fn mark_range(w: Ws, space: u64, row: usize, range: std::ops::Range<usize>, 
     painted
 }
 
+/// M on `range` (bytes of the stored text) of row `row` of `space` (a
+/// `SharedSpace::key`): a Marker in swatch `swatch_at`, or the color used
+/// last (on a Marker already there, the next color), made by `by`. With
+/// an Undo. The swatch it painted with.
+pub fn mark_range(w: Ws, space: u64, row: usize, range: std::ops::Range<usize>, swatch_at: Option<usize>, by: Option<&str>) -> usize {
+    let mut painted = 0;
+    crate::marks::actions::change_kept(w, "Marked", |k| {
+        let i = k.markers.iter().position(|m| m.space == space && m.row == row);
+        let same = i.and_then(|i| k.markers[i].marks.iter().position(|m| m.range == range));
+        let color = match (swatch_at, same) {
+            (Some(c), _) => c,
+            (None, Some(j)) => {
+                let now = &k.markers[i.unwrap()].marks[j].color;
+                (0..SWATCHES.len()).find(|&c| &swatch(c) == now).map_or(k.color, |c| c + 1) % SWATCHES.len()
+            }
+            (None, None) => k.color,
+        };
+        k.color = color;
+        painted = color;
+        k.mark(space, row, range.clone(), swatch(color), by.map(str::to_string));
+    });
+    painted
+}
+
 /// H: the selected text painted everywhere (a Text Highlight); H again changes its color.
 pub fn mark_everywhere(w: Ws, swatch_at: Option<usize>) {
     let Some(sel) = w.marks.text_sel().get() else { return w.say("Select some text in a line first, then press H".into()) };
+    highlight_text(w, &sel.text, swatch_at);
+}
+
+/// H on `text`: a Text Highlight in swatch `swatch_at`, or the color used
+/// last (on one already there, the next color). With an Undo. The swatch
+/// it painted with; None for text that cannot be highlighted (several
+/// lines, only blanks).
+pub fn highlight_text(w: Ws, text: &str, swatch_at: Option<usize>) -> Option<usize> {
+    if text.contains('\n') || text.trim().is_empty() {
+        return None;
+    }
+    let mut painted = None;
+    {
     crate::marks::actions::change_kept(w, "Highlighted everywhere", |k| {
-        let key = log_core::unicode_text::fold(&sel.text);
+        let key = log_core::unicode_text::fold(text);
         let now = k.highlights.iter().find(|h| h.key() == key).map(|h| h.color.clone());
         let color = match (swatch_at, now) {
             (Some(c), _) => c,
@@ -284,8 +321,11 @@ pub fn mark_everywhere(w: Ws, swatch_at: Option<usize>) {
             (None, None) => k.color,
         };
         k.color = color;
-        add_text_highlight(&mut k.highlights, &sel.text, swatch(color));
+        painted = Some(color);
+        add_text_highlight(&mut k.highlights, text, swatch(color));
     });
+    }
+    painted
 }
 
 /// "Remove marker": the Markers under the selected text go.
@@ -313,6 +353,11 @@ pub fn remove_markers(w: Ws, space: u64, row: usize, range: std::ops::Range<usiz
 /// its Markers over the Text Highlights.
 pub fn paint_of(w: Ws, n: usize, raw: &str) -> Vec<(std::ops::Range<usize>, u32)> {
     let Some(space) = crate::marks::actions::space_id(w) else { return Vec::new() };
+    paint_in(w, space, n, raw)
+}
+
+/// [`paint_of`] for row `n` of `space`, shown or not.
+pub fn paint_in(w: Ws, space: u64, n: usize, raw: &str) -> Vec<(std::ops::Range<usize>, u32)> {
     let mut out: Vec<(std::ops::Range<usize>, u32)> = w.marks.hl_on().with(|h| h.matcher.ranges(raw).into_iter().map(|r| (r.range, paint_rgb(&r.color))).collect());
     w.marks.row_marks().with(|m| {
         for t in m.get(&(space, n)).into_iter().flatten() {
@@ -334,6 +379,20 @@ pub fn flip_text_highlight(w: Ws, key: &str) {
         None => v.push(key.to_string()),
     }
     w.marks.hl_off.set(v);
+}
+
+/// Switches the Text Highlight `key` on (true) or off. Whether there is one.
+pub fn set_text_highlight_on(w: Ws, key: &str, on: bool) -> bool {
+    if !w.marks.kept().with_untracked(|k| k.highlights.iter().any(|h| h.key() == key)) {
+        return false;
+    }
+    let mut v = w.marks.hl_off().get_untracked();
+    v.retain(|k| k != key);
+    if !on {
+        v.push(key.to_string());
+    }
+    w.marks.hl_off.set(v);
+    true
 }
 
 /// Removes the Text Highlight `key` everywhere (⌘Z brings it back).
