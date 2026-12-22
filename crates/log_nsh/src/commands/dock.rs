@@ -167,6 +167,10 @@ fn list(w: Ws) -> View {
         }
         for e in &l.errors {
             v = v.child(ui(e.clone()).whitespace_normal().px_3().pt_1p5().text_xs().text_color(theme().destructive));
+            // The file it is about, to open and mend (a message starts with its path).
+            if let Some(s) = l.sets.iter().find(|s| e.starts_with(&format!("{}: ", s.file.display()))) {
+                v = v.child(open_link(w, s));
+            }
         }
         v.child(add_set(w))
     });
@@ -184,6 +188,24 @@ fn list(w: Ws) -> View {
         .relative()
         .child(scroll().flex_1().min_h(px(0.0)).child(body))
         .child(banner(w))
+}
+
+fn file_name(p: &Path) -> String {
+    p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+}
+
+/// "Open commands.toml" (the Set's file, by its name) under a file that could not be read.
+fn open_link(w: Ws, s: &CmdSet) -> View {
+    let file = s.file.clone();
+    view().flex_row().px_3().pt_0p5().child(
+        ui(format!("Open {}", file_name(&file)))
+            .text_xs()
+            .text_color(theme().primary)
+            .cursor_pointer()
+            .tooltip(tip(file.display().to_string()))
+            .test_id(&format!("cmds-open-{}", s.name))
+            .on_press(move || terminal::open_file(w, file.clone())),
+    )
 }
 
 fn matches(c: &TermCmd, q: &str) -> bool {
@@ -296,7 +318,7 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
         }
     }
     m = m.child(view().h(px(1.0)).mx_0p5().my_1().bg(theme().line_soft()));
-    let act = |label: &'static str, hint: &'static str, color: AdaptiveColor, id: &'static str, f: Box<dyn Fn()>| {
+    let act = |label: String, hint: &'static str, color: AdaptiveColor, id: &'static str, f: Box<dyn Fn()>| {
         row_btn()
             .px_2()
             .py_1p5()
@@ -306,14 +328,19 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
             .child(ui(label).flex_1().text_color(color))
             .child(ui(hint).text_xs().text_color(theme().faint()))
     };
+    // A Set whose file is not made yet has nothing to open.
+    if s.file.exists() {
+        let file = s.file.clone();
+        m = m.child(act(format!("Open {}", file_name(&s.file)), "", theme().foreground, "cmds-set-open", Box::new(move || terminal::open_file(w, file.clone()))));
+    }
     let (a, b) = (s.clone(), s.clone());
-    m = m.child(act("Export file…", ".toml", theme().foreground, "cmds-set-export", Box::new(move || export_set(w, &a))));
-    m = m.child(act("Copy as text", "", theme().foreground, "cmds-set-copy", Box::new(move || copy_set(w, &b))));
+    m = m.child(act("Export file…".into(), ".toml", theme().foreground, "cmds-set-export", Box::new(move || export_set(w, &a))));
+    m = m.child(act("Copy as text".into(), "", theme().foreground, "cmds-set-copy", Box::new(move || copy_set(w, &b))));
     if s.kind == SetKind::Named {
         let (a, b) = (s.clone(), s.clone());
         m = m.child(view().h(px(1.0)).mx_0p5().my_1().bg(theme().line_soft()));
-        m = m.child(act("Remove from this Project", "", theme().foreground, "cmds-set-remove", Box::new(move || remove_here(w, &a))));
-        m = m.child(act("Delete Set", "", theme().destructive, "cmds-set-delete", Box::new(move || delete_set(w, &b))));
+        m = m.child(act("Remove from this Project".into(), "", theme().foreground, "cmds-set-remove", Box::new(move || remove_here(w, &a))));
+        m = m.child(act("Delete Set".into(), "", theme().destructive, "cmds-set-delete", Box::new(move || delete_set(w, &b))));
     }
     m
 }
