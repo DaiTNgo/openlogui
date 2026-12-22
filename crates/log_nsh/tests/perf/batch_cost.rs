@@ -336,13 +336,17 @@ fn run(order: &str) {
 fn work(r: &log_nsh::diagnostics::probe::Runs, n: usize) -> String {
     let n = n.max(1) as f64;
     format!(
-        "pass rows {:>9.0} in {:>7.2} ms | paint rows {:>9.0} in {:>7.2} ms | lane rows: Level {:>7.0}, Highlight {:>7.0}",
+        "pass rows {:>9.0} in {:>7.2} ms | paint rows {:>9.0} in {:>7.2} ms | lane rows: Level {:>7.0}, Highlight {:>7.0} | Space builds: added {:.2} x {:.1} ms, from scratch {:.2} x {:.1} ms",
         r.pass_rows as f64 / n,
         r.pass_ns as f64 / 1e6 / n,
         r.paint_rows as f64 / n,
         r.paint_ns as f64 / 1e6 / n,
         r.lane_level_rows as f64 / n,
-        r.lane_hit_rows as f64 / n
+        r.lane_hit_rows as f64 / n,
+        r.builds_added as f64 / n,
+        r.builds_added_ns as f64 / 1e6 / (r.builds_added.max(1) as f64),
+        r.builds_scratch as f64 / n,
+        r.builds_scratch_ns as f64 / 1e6 / (r.builds_scratch.max(1) as f64)
     )
 }
 
