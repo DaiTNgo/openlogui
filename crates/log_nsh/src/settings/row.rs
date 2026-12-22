@@ -355,12 +355,6 @@ fn adb_block(w: Ws) -> View {
         .child(crate::devices::adb_server::controls(w, std::rc::Rc::new(|| log_core::device::AdbHost::Local), "set-adb", true, refresh))
 }
 
-/// The page puts nothing under the Agents rows: the MCP Server's block is
-/// under its own row ([`row`]). Kept while `page.rs` still calls it.
-pub(crate) fn mcp_server(_w: Ws) -> View {
-    view()
-}
-
 /// Under the MCP Server row: its address while it runs, with a button that
 /// copies the config an agent needs (the token goes to the clipboard only,
 /// never on the page); why it could not start; or, when it is off, a hint.
