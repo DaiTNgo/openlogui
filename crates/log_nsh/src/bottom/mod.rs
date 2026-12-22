@@ -64,7 +64,7 @@ mod agent;
 mod cmds;
 mod state;
 
-pub(crate) use actions::{MoveTo, absent_text, active, cols, focus_part, hide, in_column, in_sight, is_open, move_to, open_group, open_in, open_on, place_items, presence, present, reset, restore, set_open, show, slot, toggle};
+pub(crate) use actions::{MoveTo, absent_text, active, cols, focus_part, hide, in_column, in_sight, is_open, move_to, open_group, open_in, open_on, place_items, presence, present, reset, restore, set_open, slot, toggle};
 use actions::{auto_show, fix_open, toggle_part, watch_telemetry};
 use cmds::{COMMANDS, move_command};
 pub(crate) use state::Bottom;

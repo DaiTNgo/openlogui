@@ -6,7 +6,6 @@
 //! that holds the copies already (`open_entry`).
 
 use crate::devices::Request;
-use crate::spaces::entry::{SourceSpec, SpaceEntry, SpaceKind};
 use crate::ws::*;
 use nsh_core::prelude::*;
 use std::collections::BTreeSet;

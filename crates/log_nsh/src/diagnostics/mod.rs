@@ -30,6 +30,6 @@ pub mod probe;
 mod report;
 mod save;
 
-pub(crate) use report::{FPS_LINES, Facts, FileRef, LOG_LINES, LogLine, MONITOR_OFF, SLOW_LOOKBACK_MS, SLOW_MS, SlowFrame, TabInfo, Timed, default_file_name, include_full_paths, refresh_of, renderer_of, report, set_include_full_paths, slow_frames};
+pub(crate) use report::{FPS_LINES, Facts, FileRef, LOG_LINES, LogLine, TabInfo, Timed, default_file_name, include_full_paths, refresh_of, renderer_of, report, set_include_full_paths};
 use report::file_name_of;
 pub(crate) use save::{command, settings_block};

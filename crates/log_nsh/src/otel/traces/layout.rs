@@ -60,6 +60,7 @@ pub(crate) use crate::otel::{ListFilter, SortBy};
 
 /// The traces the list shows, filtered and in order, the way the model's
 /// Assembler thread orders them (`otel::trace_order`). Ties keep the older first.
+#[cfg(test)]
 pub fn visible_traces(all: &[TraceSummary], filter: &ListFilter, sort: SortBy) -> Vec<TraceSummary> {
     let mut out: Vec<TraceSummary> = all.iter().filter(|t| filter.keeps(t)).cloned().collect();
     out.sort_by(|a, b| crate::otel::trace_cmp(a, b, sort));

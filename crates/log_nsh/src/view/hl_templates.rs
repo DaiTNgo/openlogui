@@ -8,7 +8,6 @@ use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::Ctx;
 use crate::command::Command;
 use crate::highlight::of_view::{highlights_of, set_highlights_of, user_space};
-use crate::ws::*;
 use log_core::hl_template::TemplateId;
 use log_core::hl_template_store as templates;
 use serde_json::{Value, json};

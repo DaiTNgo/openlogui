@@ -18,4 +18,4 @@ mod ansi;
 mod state;
 
 pub(crate) use ansi::ansi_text;
-pub(crate) use state::{Kind, NO_DEVICE, PREFIX, as_input, is_terminal_command, needs_terminal, prompt_dir, prompt_name, shell_device};
+pub(crate) use state::{Kind, NO_DEVICE, PREFIX, as_input, is_terminal_command, prompt_dir, prompt_name, shell_device};

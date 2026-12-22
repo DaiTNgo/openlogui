@@ -3,7 +3,6 @@
 use crate::devices::disconnect;
 use crate::devices::open;
 use nsh_core::prelude::*;
-use crate::ws::Page;
 use crate::ws::Ws;
 use log_core::device::Store;
 use log_core::device;

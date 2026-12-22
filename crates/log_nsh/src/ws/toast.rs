@@ -33,6 +33,7 @@ pub enum ToastHold {
 
 /// What the toast's button does when it is not Undo.
 #[derive(Clone, PartialEq, Debug)]
+#[allow(unpredictable_function_pointer_comparisons)]
 pub enum ToastAction {
     /// "Show in Finder" (Explorer, Folder) after "Unpacked to …": shows the
     /// folder an Archive was unpacked into.

@@ -13,12 +13,9 @@
 //! with why it asks and what runs (Run runs, Cancel runs nothing; Enter and
 //! Esc too while its Run has the keyboard focus), every time it runs.
 
-use super::loaded::all;
-use super::tab;
 use crate::commands::CmdView;
 use crate::commands::Draft;
 use crate::commands::edit;
-use crate::commands::engine::Step;
 use crate::commands::engine;
 use crate::commands::model;
 use crate::commands::sets;

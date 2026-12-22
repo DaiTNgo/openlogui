@@ -4,10 +4,8 @@
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::Ctx;
 use crate::command::{Command, Scope};
-use crate::ws::*;
-use nsh_core::prelude::*;
 use serde_json::{Value, json};
-use super::layout::{KINDS, name_of};
+use super::layout::KINDS;
 use super::*;
 
 /// What Bottom View: Move takes.

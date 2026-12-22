@@ -24,7 +24,7 @@ use crate::command::Command;
 use crate::spaces::entry::{SpaceEntry, SpaceKind};
 use crate::spaces::timeline::Space;
 use crate::ws::*;
-use log_core::source_map::{companion_path, load_for, read_sources, write_sources};
+use log_core::source_map::{companion_path, write_sources};
 use log_core::row_set::RowSet;
 use log_core::scope::Scope;
 use nsh_core::prelude::*;
@@ -93,6 +93,7 @@ pub fn kept_rows(space: &Space, scope: &Scope) -> Option<RowSet> {
 /// `<stem>.log.sources` in `dir` (made if it is not there). The Filter and
 /// Quick Hide do not count: they are not in `space`'s rows. `done` counts the
 /// rows written, for a progress bar. Blocking: run it off the UI thread.
+#[cfg(test)]
 pub fn write_copy(space: &Space, dir: &Path, stem: &str, done: &AtomicU64) -> io::Result<Copied> {
     write_copy_kept(space, None, dir, stem, done)
 }

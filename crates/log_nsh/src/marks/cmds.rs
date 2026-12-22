@@ -5,7 +5,7 @@
 use crate::marks::SWATCH_NAMES;
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::{Ctx, NO_LOG};
-use crate::command::{Command, Scope};
+use crate::command::Command;
 use crate::ws::*;
 use serde_json::{Value, json};
 

@@ -21,6 +21,7 @@ pub(crate) fn icon_btn(path: Icon, label: &'static str, id: &'static str, on: im
 
 /// [`icon_btn`] of a button that opens a popup (a menu, a popover the app shows): screen readers hear
 /// "has popup" and, by `open`, expanded or collapsed.
+#[allow(dead_code)] // kit API
 pub(crate) fn icon_btn_popup(path: Icon, label: &'static str, id: &'static str, on: impl Fn() -> bool + 'static, open: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
     icon_btn_with(path, label, id, on, Some(Rc::new(open)), press)
 }
@@ -62,6 +63,7 @@ pub(crate) fn bar_btn(path: Icon, label: impl IntoReactive<SharedString>, id: &'
 }
 
 /// [`bar_btn`] of a button that opens a popup: see [`icon_btn_popup`].
+#[allow(dead_code)] // kit API
 pub(crate) fn bar_btn_popup(path: Icon, label: impl IntoReactive<SharedString>, id: &'static str, on: impl Fn() -> bool + 'static, open: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
     bar_btn_with(path, label, id, on, Some(Rc::new(open)), press)
 }
@@ -186,6 +188,7 @@ pub(crate) fn text_btn(label: impl IntoReactive<SharedString>, id: impl AsRef<st
 }
 
 /// [`text_btn`] of a button that opens a popup: see [`icon_btn_popup`].
+#[allow(dead_code)] // kit API
 pub(crate) fn text_btn_popup(label: impl IntoReactive<SharedString>, id: impl AsRef<str>, open: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
     text_btn_with(label, id, Some(Rc::new(open)), press)
 }

@@ -1,8 +1,6 @@
 //! The tab as drawn: its head, the parts, and what the model's snapshot gives them.
 
-use crate::otel::ListFilter;
 use crate::otel::ListView;
-use crate::otel::SortBy;
 use crate::otel::traces::ByPtr;
 use crate::otel::traces::FoldKey;
 use crate::otel::traces::Folds;

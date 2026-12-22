@@ -7,7 +7,7 @@
 //! process is left behind.
 
 use crate::commands::model::{BUILT, CmdSet, TermCmd};
-use log_core::device::{self, Device};
+use log_core::device::Device;
 use crate::ws::Ws;
 use crate::terminal::exec::{Sink, shell};
 use crate::terminal::Kind;

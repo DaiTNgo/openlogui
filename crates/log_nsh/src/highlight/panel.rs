@@ -9,7 +9,7 @@
 
 use nsh_icon_lucide::Lucide;
 use crate::kit::colors;
-use log_core::hl_template::{FormatKey, HlRule, Source, SpaceHighlights, Template, TemplateChanged, TemplateId, from_clipboard_text, to_clipboard_text};
+use log_core::hl_template::{FormatKey, HlRule, Source, SpaceHighlights, TemplateChanged, TemplateId, from_clipboard_text, to_clipboard_text};
 use log_core::hl_template_store::{self as templates};
 use crate::kit::*;
 use nsh_base::theme;

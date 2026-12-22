@@ -17,7 +17,6 @@ use crate::ws::*;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use std::rc::Rc;
 
 /// The picker's Device part (on `Live`).
 #[derive(Clone, Copy)]

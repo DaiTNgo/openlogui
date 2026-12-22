@@ -148,7 +148,7 @@ pub(super) fn detail(w: Ws, tab: Tab) -> View {
         .child(list)
 }
 
-pub(super) fn detail_line(w: Ws, tab: Tab, i: usize, l: Line) -> View {
+pub(super) fn detail_line(w: Ws, _tab: Tab, i: usize, l: Line) -> View {
     match l {
         Line::Head(t) => view().pt_2().px_2().child(section_cap(t)),
         Line::Note(t) => view().px_2().child(ui(t).whitespace_normal().text_xs().text_color(theme().faint())),

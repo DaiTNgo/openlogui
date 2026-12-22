@@ -8,7 +8,6 @@ use crate::commands::model::{TermCmd, builtins};
 use log_core::device::Device;
 use crate::kit::*;
 use crate::kit::key_label;
-use crate::command::ctx::Ctx;
 use crate::ws::{Ws};
 use std::collections::HashMap;
 use nsh_core::prelude::*;

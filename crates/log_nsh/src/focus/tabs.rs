@@ -32,8 +32,6 @@
 //! (`saved::ViewState`): nothing of it is kept over a restart or a closed tab.
 
 use crate::spaces::{SharedSpace};
-use nsh_base::theme;
-use nsh_icon_lucide::Lucide;
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::{Ctx, NO_LOG};
 use crate::kit::*;
@@ -49,9 +47,7 @@ use log_core::filter::FilterPass;
 use log_core::rows::Rows;
 use nsh_core::element::ElementRef;
 use nsh_core::element::desktop::{MenuItem, popup_menu_at};
-use nsh_core::element::input;
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 use serde_json::{Value, json};
 #[cfg(test)]
 use std::sync::atomic::AtomicBool;

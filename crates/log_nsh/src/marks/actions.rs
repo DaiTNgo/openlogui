@@ -275,13 +275,6 @@ pub fn range_of(w: Ws, b: &Bookmark) -> (String, usize, usize) {
     range_in(&sp, b)
 }
 
-/// The card's Δt: from the earliest to the latest timestamp of its lines
-/// still held, with two of them or more.
-/// Reads `file` untracked, like [`crate::marks::actions::range_of`].
-pub fn bookmark_span(w: Ws, b: &Bookmark) -> Option<log_core::duration_fmt::Span> {
-    w.file.with_untracked(|f| f.as_ref().and_then(|f| f.space.card_span(&b.rows)))
-}
-
 /// Export…: the Bookmarks saved as `<name>.md`, the Markdown with every
 /// note and the whole lines, beside the pictures of the list. The user
 /// picks one name; its `.md` or `.png` is dropped ([`export_names`]), so

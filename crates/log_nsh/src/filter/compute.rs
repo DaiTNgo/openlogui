@@ -6,15 +6,15 @@
 //! in [`crate::filter::Filter::passing`] for the Focus Pane. A Highlight Rule paints the
 //! background of every row it matches.
 
-use crate::ws::{Undo, ViewId, Ws};
+use crate::ws::{ViewId, Ws};
 
 use log_core::filter::{FilterPass, FilterState, parse_time_bound};
 use nsh_core::prelude::*;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-pub use crate::highlight::paint::{ColInfo, Paints, RULE_COLOR_NAMES, RULE_HUES, ROW_ALPHA, ROW_ALPHA_DARK, Rule, RuleKind, parse_rule, row_ground, row_ground_on, rule_colors, rule_colors_for};
-pub(crate) use crate::highlight::paint::{paint, tone};
+pub use crate::highlight::paint::{ColInfo, Paints, RULE_COLOR_NAMES, Rule, RuleKind, parse_rule, row_ground, rule_colors};
+pub(crate) use crate::highlight::paint::paint;
 
 /// The rows that pass the Filter in one Log Space, for the Focus Pane.
 #[derive(Clone, Debug)]

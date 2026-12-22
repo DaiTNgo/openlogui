@@ -20,7 +20,7 @@
 use super::Conn;
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::Ctx;
-use log_core::device::{self, Device, Kind, SignIn, Store};
+use log_core::device::{Device, Kind, SignIn, Store};
 use crate::command::Level;
 use crate::command::Command;
 use nsh_core::prelude::{blocking, spawn};
@@ -46,8 +46,6 @@ pub(crate) const DEVICE: Arg = Arg::required("device", ArgKind::Text, "The Devic
 
 const ADD_ARGS: &[Arg] = &[Arg::required("name", ArgKind::Text, "The new Device's name."), KIND, HOST, USER, PORT, SIGN_IN, KEY_PATH, ASKS, JUMP, TAGS, DEFAULT_LOGS, ADB_SERIAL, SERIAL_PORT, BAUD, LOG_COMMAND, VARIABLES];
 const EDIT_ARGS: &[Arg] = &[DEVICE, Arg::optional("new_name", ArgKind::Text, "Its new name."), KIND, HOST, USER, PORT, SIGN_IN, KEY_PATH, ASKS, JUMP, TAGS, DEFAULT_LOGS, ADB_SERIAL, SERIAL_PORT, BAUD, LOG_COMMAND, VARIABLES];
-const LOGCAT_BUFFERS: Arg = Arg::optional("logcat_buffers", ArgKind::Texts, "ADB: the Logcat's default buffers (main, system, crash, events, radio, kernel; all of them: they replace those it has; none: main, system, crash).");
-const LOGCAT_APP: Arg = Arg::optional("logcat_app", ArgKind::Text, "ADB: the default app (package) whose lines its Logcat reads, several separated by commas; \"\" for every app. Needs Allow devices: it is the Device Variable `package`.");
 const DEVICE_ARGS: &[Arg] = &[DEVICE];
 const TRANSFER_ARGS: &[Arg] = &[
     DEVICE,

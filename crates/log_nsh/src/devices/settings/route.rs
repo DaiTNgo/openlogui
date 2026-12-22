@@ -1,9 +1,5 @@
 //! Device Settings: Route (Jump Server, proxy, command).
 
-use crate::devices::settings::By;
-use crate::devices::settings::adb_entered_by;
-use crate::devices::settings::adb_points_at;
-use crate::devices::settings::tcpip_note_shown;
 use crate::devices::settings::field;
 use crate::devices::settings::field_hint;
 use crate::devices::settings::section;

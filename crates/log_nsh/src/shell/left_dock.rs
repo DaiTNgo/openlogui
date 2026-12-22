@@ -189,7 +189,7 @@ struct FileRow {
 
 /// What the tree shows now (tracked).
 fn tree_of(w: Ws) -> Tree {
-    let Ws { spaces, status, sb, .. } = w;
+    let Ws { spaces, status, sb: _, .. } = w;
     if spaces.with(|v| v.is_empty()) {
         let msg = status.get();
         let msg = if msg.is_empty() || msg == "No Log Space" { "No Log Spaces yet. Open files or drop them on the window; each open shows up here.".to_string() } else { msg };

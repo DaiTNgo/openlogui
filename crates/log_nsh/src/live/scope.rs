@@ -8,9 +8,6 @@ use crate::spaces::entry::SpaceKind;
 use crate::ws::Ws;
 use log_core::scope::{Scope, SourceKind};
 
-/// The hint under the Filter header.
-pub const FILTER_HINT: &str = log_core::scope::FILTER_HINT;
-
 /// A Log Space was just read with a starting Scope (`spaces::show::put_loaded` gave it back):
 /// a Live one keeps only lines under it from now on (a Static one was read again by `put_loaded`).
 pub fn started(w: Ws, id: u64, s: crate::spaces::show::Started) {

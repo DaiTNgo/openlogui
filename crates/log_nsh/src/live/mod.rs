@@ -52,19 +52,9 @@ pub(crate) mod space_group;
 pub use watch::{Reason, WATCH_FULL, WATCH_MAX, can_watch, has_command, is_watched, new_errors, reads_hidden, reads_now, set_watch, tab_name, toggle_watch, watch_full, watch_of};
 pub use new_lines::has_new_lines;
 
-use crate::command::ctx::Ctx;
-use log_core::device::Follow;
-use crate::kit::os_words::LOCAL_DEVICE;
-use crate::spaces::entry::{SourceSpec, SpaceEntry, SpaceKind, ViewState};
-use held::{Limits, LiveFile, LiveSpace, Prepared, Top};
 pub use held::{BROWSER_KEY, TERMINAL_KEY, key_of_path};
-use log_core::row_order::RowOrder;
 use nsh_core::prelude::*;
-use serde_json::json;
-use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// How often the sources are read.
 pub const TICK: Duration = Duration::from_millis(150);
@@ -92,28 +82,23 @@ use follow::follow_open;
 use follow::{local_source, tail_offset};
 pub use cache::{cache_root, space_cache_dir, sweep_old_runs, quit_caches};
 pub(crate) use cache::{all_terminal_links, cached};
-use cache::remove_space_caches;
 #[cfg(test)]
 use cache::remove_caches_in;
 pub use lifecycle::{keep_sources, reopen, stop, let_go, is_asleep, uses_device, uses_browser, release_device, release_device_quiet, held_bytes, command_name};
 pub(crate) use lifecycle::{own_format};
-use lifecycle::{closed_live, source_of, is_source_of, options_for};
+use lifecycle::{closed_live, is_source_of, options_for};
 #[cfg(test)]
 use lifecycle::{sleep_space, wake_space, end_shells, let_go_lines, sources_devices};
 pub use pump::{is_hidden};
 pub(crate) use pump::{settle_reads};
-use pump::{start, tick_space, rows_now, show_info};
+use pump::{start, tick_space};
 #[cfg(test)]
 use pump::info_of;
-use anchors::{Anchored, anchor_bookmarks, follow_bookmarks};
 pub use controls::{pause, resume, toggle_pause, is_paused};
-use controls::{on_shown, control, control_shown};
 pub use format_clock::{rename, set_format, source_format, source_formats, set_source_format, set_source_formats, set_clock_offset, set_raw_time};
-use format_clock::keep_source_formats;
 #[cfg(test)]
 use format_clock::adopt_upgraded_formats;
 pub(crate) use order::{kept_row_order, kept_file_order, switch_row_order, rebuild_now};
-use order::{keep_clock};
 pub use files::{reading_format_id, file_format_changed, remove_file, clear, put_cleared_back, load_more, cancel_load, back_to_window, back_to_window_space, retry, retry_space, download, save_output, save_output_to};
 pub use install::{viewed, follow_end, install, install_sign_in_owner, mark, lines_since, rows_held};
 #[cfg(test)]

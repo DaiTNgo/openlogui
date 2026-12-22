@@ -48,7 +48,7 @@ pub(super) struct FileRead {
 
 /// The cache of spans read whole: those of one trace, the one last asked for.
 #[derive(Default)]
-struct FullCache {
+pub(super) struct FullCache {
     pub(super) trace: Option<TraceId>,
     pub(super) spans: HashMap<SpanId, Arc<SpanRec>>,
 }

@@ -89,21 +89,6 @@ pub(crate) fn list_row_on(selected: impl Fn() -> bool + 'static) -> View {
         })
 }
 
-/// A 30 pt text field container matching `view_bar.rs`: `rounded_lg`, 1 pt
-/// border (`ACCENT_RING` when `focused`, `LINE` when idle) on `BG`.
-pub(crate) fn field_box(focused: bool) -> View {
-    view()
-        .h(px(size::FIELD_H))
-        .flex_row()
-        .items_center()
-        .gap_1()
-        .px_2()
-        .rounded_lg()
-        .border_1()
-        .border_color(if focused { theme().ring } else { theme().border })
-        .bg(theme().background)
-}
-
 /// Reactive variant of [`field_box`], updating border color without rebuilding child inputs.
 pub(crate) fn field_box_on(focused: impl Fn() -> bool + 'static) -> View {
     view()

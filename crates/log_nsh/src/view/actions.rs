@@ -76,7 +76,7 @@ pub fn hide_column_in(w: Ws, v: TabView, key: &str) -> Option<String> {
 /// Columns does: one of the Log Format (or SOURCE) switched off, or a
 /// Detected Field the lines hold (`v.columns`). Its name given back
 /// (None: no such column).
-pub fn show_column_in(w: Ws, v: TabView, key: &str) -> Option<String> {
+pub fn show_column_in(_w: Ws, v: TabView, key: &str) -> Option<String> {
     let fields = v.fmt_fields();
     if matches!(key, "time" | "message") {
         return Some(if key == "time" { "TIMESTAMP".into() } else { "MESSAGE".into() });
@@ -165,18 +165,6 @@ pub fn view(w: Ws, id: ViewId) -> Option<TabView> {
         return Some(user_view(w));
     }
     w.views.with_untracked(|v| v.iter().find(|v| v.id == id).copied())
-}
-
-/// The View tab `i` shows now, if it has one: an Agent Tab's own, or the
-/// user's View for the user's tab that shows (another tab of the user
-/// has only the view its Log Space keeps, `SpaceEntry::view_of`).
-// For the MCP tools' `target` (agent-group-mcp tasks 4, 7).
-pub fn tab_view(w: Ws, i: usize) -> Option<TabView> {
-    let t = w.tabs.with_untracked(|v| v.get(i).copied())?;
-    if t.is_user() {
-        return (crate::spaces::show::shown_tab(w) == Some(i)).then(|| user_view(w));
-    }
-    view(w, t.view)
 }
 
 /// The Agent Tab of `group` on the Log Space `space` (or its file `part`

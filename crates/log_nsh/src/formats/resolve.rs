@@ -8,13 +8,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use crate::formats::BUILT_IN;
-use crate::formats::OTLP_FORMAT_ID;
-use crate::formats::built_in;
-use crate::formats::is_built_in;
-use crate::formats::merge;
 use crate::formats::file_choices;
-use crate::formats::library;
 
 /// The format the file at `path` uses, if any (else Auto-detect): the one
 /// chosen for it from a Log Space's menu, else the first whose glob matches its name.
@@ -67,17 +61,14 @@ fn sniffed_id(path: &Path) -> Option<&'static str> {
     id
 }
 
-/// `path` indexed with its Log Format (blocking).
-pub fn parsed(path: &Path) -> std::io::Result<ParsedFile> {
-    parsed_with(&library(), path)
-}
-
+#[cfg(test)]
 fn parsed_with(lib: &[LogFormat], path: &Path) -> std::io::Result<ParsedFile> {
     parsed_as(path, format_for(lib, path).as_ref())
 }
 
 /// `path` indexed with `format` (None: Auto-detect), whatever its own is:
 /// a file of a Log Space of several files is read with the Log Space's (blocking).
+#[cfg(test)]
 pub fn parsed_as(path: &Path, format: Option<&LogFormat>) -> std::io::Result<ParsedFile> {
     parsed_along(path, format, &[])
 }

@@ -137,6 +137,7 @@ impl Command {
 /// Every Command of `cmds` that asks but takes no `args` (an agent could not
 /// run it without the dialog): their ids. Kept empty (task 4.8's test,
 /// `tests/command_args.rs`, over the whole registry).
+#[cfg(any(test, feature = "testing"))]
 pub fn asking_without_args(cmds: &[Command]) -> Vec<String> {
     cmds.iter().filter(|c| c.asks && c.args.is_empty()).map(|c| c.id.to_string()).collect()
 }

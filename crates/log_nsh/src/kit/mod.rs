@@ -24,7 +24,6 @@ mod fonts;
 pub(crate) use fonts::register as register_fonts;
 pub(crate) mod os_words;
 
-use crate::kit::tokens::{Palette, AppTheme};
 use nsh_core::prelude::*;
 
 mod buttons;

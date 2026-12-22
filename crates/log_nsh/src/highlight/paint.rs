@@ -10,7 +10,7 @@ use log_core::search_expr::{Matcher, parse};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-pub use log_core::hl_rule::{ColInfo, RULE_COLOR_NAMES, RULE_HUES, Rule, RuleKind, parse_rule, rule_colors_for};
+pub use log_core::hl_rule::{ColInfo, RULE_COLOR_NAMES, Rule, RuleKind, parse_rule, rule_colors_for};
 
 /// The six swatches of a new Highlight Rule in the Theme in use.
 pub fn rule_colors() -> [u32; 6] {
