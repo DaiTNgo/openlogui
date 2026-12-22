@@ -350,6 +350,8 @@ pub struct Devs {
     pub(in crate::devices) deleting: Signal<Option<String>>,
     /// The form whose Jump Server menu is open (a saved Device's name, or `settings::ADDING`).
     pub(in crate::devices) route_menu: Signal<Option<String>>,
+    /// Whether the `~/.ssh/config` suggestions are open under Host (the Add Device dialog).
+    pub(in crate::devices) host_menu: Signal<bool>,
     /// The form whose "New Jump Server" panel is open (see `jump_new`).
     pub(in crate::devices) jump_new: Signal<Option<String>>,
     /// The Add Device dialog: `Some` while it shows. Its draft is `drafts[settings::ADDING]`;
@@ -407,6 +409,7 @@ impl Devs {
             fview: signal(files_view::FilesView::load()),
             deleting: signal(None),
             route_menu: signal(None),
+            host_menu: signal(false),
             jump_new: signal(None),
             adding: signal(None),
             form_error: signal(None),
