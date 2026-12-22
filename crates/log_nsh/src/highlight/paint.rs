@@ -98,9 +98,9 @@ pub(crate) fn paint<R: Rows + ?Sized>(rules: &[Rule], rows: &R, idx: &ViewIndexR
 /// bytes of the rows before (`highlight::grow`). A row's byte reads that row and its Parent Line
 /// (above it), never a row below, so the bytes of the rows before do not change when rows are added.
 pub(crate) fn paint_from<R: Rows + ?Sized>(rules: &[Rule], rows: &R, idx: Option<&ViewIndexRead>, from: usize, cancel: &AtomicBool) -> Option<Vec<u8>> {
-    crate::diagnostics::probe::paint_started();
+    let probe = crate::diagnostics::probe::paint_started();
     let out = paint_run(rules, rows, idx, from, cancel);
-    crate::diagnostics::probe::paint_ended(out.is_some());
+    crate::diagnostics::probe::paint_ended(probe, out.is_some(), rows.len().saturating_sub(from));
     out
 }
 
