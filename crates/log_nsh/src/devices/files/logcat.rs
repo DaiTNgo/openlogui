@@ -1,6 +1,5 @@
 //! Device Files: the Logcat row and its menu.
 
-use crate::devices::files::CURSOR_EDGE;
 use crate::devices::files::ctx_menu;
 use crate::devices::files::follow_rows;
 use crate::kit::tokens::AppTheme;
@@ -26,19 +25,24 @@ pub(super) fn logcat_row(w: Ws, name: &str, rt: &Rt, app: Signal<String>, apps: 
     let menu_open = rt.menu.as_deref() == Some(crate::devices::LOGCAT_KEY);
     let buffers = devs.get(name).map(|d| adb_app::buffers_text(&d)).unwrap_or_default();
     let (n1, n2, n4) = (name.to_string(), name.to_string(), name.to_string());
-    let dots = view().cursor_pointer().w(px(size::BTN_SM)).h(px(size::BTN_SM)).rounded_md().items_center().justify_center();
-    let line = row_btn()
-        .h(px(size::ROW_H))
-        .gap_1p5()
-        .pl_2p5()
-        .pr_1p5()
+    let dots = more_btn("More for logcat", "dev-more-logcat")
+        .in_row()
+        .popup(move || menu_open)
+        .on_press(move || {
+            if devs.rt_with(&n2, |rt| rt.menu.as_deref() == Some(crate::devices::LOGCAT_KEY)) {
+                devs.update(&n2, |rt| rt.menu = None);
+            } else {
+                crate::devices::logcat_context(w, &n2, None);
+            }
+        });
+    let line = list_row("dev-logcat")
+        .appearance(RowAppearance::Sidebar)
+        .selected(on)
+        // Not a row the keys stand on: no bar.
+        .current(false)
+        .face()
         .focusable(false)
-        .bg(if on { theme().primary_row() } else { theme().sidebar })
-        .hover_row(on, theme().primary_row())
-        .border_l(px(CURSOR_EDGE))
-        .border_color(if on { theme().primary_row() } else { theme().sidebar })
         .label(format!("logcat · reads {buffers} · click selects it, then Follow reads it live"))
-        .test_id("dev-logcat")
         .on_press(move |p: &PressEvent| crate::devices::logcat_pressed(w, &n1, p))
         .child(icon(crate::devices::dock::kind_icon(Kind::Adb), size::ICON).text_color(theme().fg_2()))
         .child(
@@ -51,21 +55,7 @@ pub(super) fn logcat_row(w: Ws, name: &str, rt: &Rt, app: Signal<String>, apps: 
                 .child(mono("logcat").flex_none().text_color(theme().foreground).test_id("dev-logcat-name"))
                 .child(mono(buffers).flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(theme().faint()).test_id("dev-logcat-buffers")),
         )
-        .child(
-            dots.bg(if menu_open { theme().primary_soft() } else if on { theme().primary_row() } else { theme().sidebar })
-                .hover_in_hover_bg()
-                .tooltip(crate::kit::overlay::tip("More for logcat"))
-                .label("More for logcat")
-                .test_id("dev-more-logcat")
-                .on_press(move || {
-                    if devs.rt_with(&n2, |rt| rt.menu.as_deref() == Some(crate::devices::LOGCAT_KEY)) {
-                        devs.update(&n2, |rt| rt.menu = None);
-                    } else {
-                        crate::devices::logcat_context(w, &n2, None);
-                    }
-                })
-                .child(ui("⋯").text_sm().text_color(theme().muted_foreground)),
-        );
+        .child(dots);
     // A right click on the row opens its menu at the pointer; the ⋯ opens it too (under the row).
     let (na, nb, nc) = (name.to_string(), name.to_string(), name.to_string());
     let line = ctx_menu(

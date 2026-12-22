@@ -1,6 +1,6 @@
 //! Device Settings: Route (Jump Server, proxy, command).
 
-use crate::devices::settings::field;
+use crate::devices::settings::draft_field;
 use crate::devices::settings::field_hint;
 use crate::devices::settings::outlined;
 use crate::devices::settings::problems_of;
@@ -21,8 +21,6 @@ use nsh_base::SelectItem;
 use nsh_base::SelectValue;
 use nsh_base::select;
 use nsh_base::theme;
-use nsh_icon_lucide::Lucide;
-use super::fields::segments;
 use super::form::draft;
 use super::form::edit;
 use super::form::port_of;
@@ -112,17 +110,17 @@ pub(super) fn route(v: View, w: Ws, n: &str, d: &Device) -> View {
     let ways = RouteChoice::ALL
         .iter()
         .map(|&c| {
-            let k = n.to_string();
             let id = format!("set-route-{}", match c {
                 RouteChoice::Direct => "direct",
                 RouteChoice::Jump => "jump",
                 RouteChoice::Proxy => "proxy",
                 RouteChoice::Command => "command",
             });
-            (c.label().to_string(), choice == c, id, Box::new(move || edit(w, &k, |d| d.set_route(c))) as Box<dyn Fn()>)
+            segment(c, c.label(), id)
         })
         .collect();
-    let part = view().gap_1().child(segments(ways));
+    let k = n.to_string();
+    let part = view().gap_1().child(segments("Route", ways).value(choice).on_change(move |c| edit(w, &k, |d| d.set_route(c))).self_start());
     let part = match choice {
         RouteChoice::Direct => part.child(route_line(w, n)),
         RouteChoice::Jump => jump_route(part, w, n, d),
@@ -135,36 +133,27 @@ pub(super) fn route(v: View, w: Ws, n: &str, d: &Device) -> View {
 /// Route › Proxy: its type (SOCKS5, SOCKS4, HTTP), host, port, user; the password is asked.
 pub(super) fn proxy_route(v: View, w: Ws, n: &str, d: &Device) -> View {
     let kind = d.proxy.as_ref().map(|p| p.kind).unwrap_or_default();
-    let kinds = [ProxyKind::Socks5, ProxyKind::Socks4, ProxyKind::Http]
-        .iter()
-        .map(|&k| {
-            let name = n.to_string();
-            (
-                k.label().to_string(),
-                kind == k,
-                format!("set-proxy-{}", k.label().to_lowercase()),
-                Box::new(move || {
-                    edit(w, &name, |d| {
-                        if let Some(p) = d.proxy.as_mut() {
-                            // The port follows the type while it still holds the old type's usual one.
-                            if p.port == p.kind.default_port() {
-                                p.port = k.default_port();
-                            }
-                            p.kind = k;
-                        }
-                    })
-                }) as Box<dyn Fn()>,
-            )
+    let kinds = [ProxyKind::Socks5, ProxyKind::Socks4, ProxyKind::Http].iter().map(|&k| segment(k, k.label(), format!("set-proxy-{}", k.label().to_lowercase()))).collect();
+    let name = n.to_string();
+    let types = segments("Proxy type", kinds).value(kind).on_change(move |k: ProxyKind| {
+        edit(w, &name, |d| {
+            if let Some(p) = d.proxy.as_mut() {
+                // The port follows the type while it still holds the old type's usual one.
+                if p.port == p.kind.default_port() {
+                    p.port = k.default_port();
+                }
+                p.kind = k;
+            }
         })
-        .collect();
-    v.child(view().pt_2().child(segments(kinds)))
+    });
+    v.child(view().pt_2().child(types.self_start()))
         .child(view().flex_row().gap_2p5().pt_1p5().items_end()
             .child(field_hint(w, n, "Proxy host", "set-proxy-host", true, "proxy.corp", |d| d.proxy.as_ref().map(|p| p.host.clone()).unwrap_or_default(), |d, s| {
                 if let Some(p) = d.proxy.as_mut() {
                     p.host = s.to_string();
                 }
             }))
-            .child(field(w, n, "Port", "set-proxy-port", true, |d| d.proxy.as_ref().map(|p| p.port.to_string()).unwrap_or_default(), |d, s| {
+            .child(draft_field(w, n, "Port", "set-proxy-port", true, |d| d.proxy.as_ref().map(|p| p.port.to_string()).unwrap_or_default(), |d, s| {
                 if let Some(p) = d.proxy.as_mut() {
                     p.port = port_of(s);
                 }
@@ -175,14 +164,14 @@ pub(super) fn proxy_route(v: View, w: Ws, n: &str, d: &Device) -> View {
                 p.user = s.to_string();
             }
         }))
-        .child(text("With a user, the proxy's password is asked when connecting; kept in the Keychain only if you say so there.").font_family(sans()).text_xs().text_color(theme().hint()).pt_1p5())
+        .child(note("With a user, the proxy's password is asked when connecting; kept in the Keychain only if you say so there.", NoteTone::Hint).mt_1p5())
 }
 
 /// Route › Proxy command: the command, as OpenSSH's `ProxyCommand`, and what it means.
 pub(super) fn command_route(v: View, w: Ws, n: &str) -> View {
     v.child(view().pt_2().child(field_hint(w, n, "Command", "set-proxy-command", true, "ssh -W %h:%p gw.corp", |d| d.command.clone().unwrap_or_default(), |d, s| d.command = Some(s.to_string()))))
         .child(slot(w, n, &["set-proxy-command"], || None))
-        .child(text("Runs on this computer each time this Device connects; its input and output carry the SSH connection. %h host, %p port, %r user, %n the host as typed, %% a %.").font_family(sans()).text_xs().text_color(theme().warn_text()).pt_1p5().test_id("set-proxy-command-note"))
+        .child(note("Runs on this computer each time this Device connects; its input and output carry the SSH connection. %h host, %p port, %r user, %n the host as typed, %% a %.", NoteTone::Warn).mt_1p5().test_id("set-proxy-command-note"))
 }
 
 /// The route line's height: two lines and the space above them, whatever the chain.
@@ -256,25 +245,18 @@ pub(super) fn jump_route(v: View, w: Ws, n: &str, d: &Device) -> View {
         Some(j) if j.is_empty() => None,
         Some(j) => Some(format!("d:{j}").into()),
     };
-    // The trigger: ours. `Select` makes it the combobox (role, label, expanded, keys, Down/Space/Return
+    // The trigger: the kit's box. `Select` makes it the combobox (role, label, expanded, keys, Down/Space/Return
     // to open, typeahead) and opens the list on a press, so it carries no `on_press` of its own.
     let ke = key.clone();
-    let trigger = view()
+    let value = view()
+        .flex_1()
+        .min_w(px(0.0))
         .flex_row()
         .items_center()
-        .w(px(ROUTE_MENU_W))
-        .h(px(size::SMALL_BAR_H))
-        .px_2()
         .gap_1p5()
-        .rounded_md()
-        .border_1()
-        .border_color(move || if problems_of(w, &ke, &["set-route-menu"]).is_some() { theme().error_edge() } else { theme().border })
-        .bg(theme().background)
-        .cursor_pointer()
-        .test_id("set-route-menu")
         .child(ui(current.0.clone()).flex_shrink(1.0).min_w(px(0.0)).number_of_lines(1u32).text_color(theme().foreground))
-        .child(view().flex_1().min_w(px(0.0)).child(mono(current.1).text_xs().number_of_lines(1u32).text_color(theme().faint())))
-        .child(icon(Lucide::ChevronDown, size::ICON_SM).text_color(theme().faint()));
+        .child(view().flex_1().min_w(px(0.0)).child(mono(current.1).text_xs().number_of_lines(1u32).text_color(theme().faint())));
+    let trigger = select_trigger(FieldSize::Medium, value, "set-route-menu", Some(ROUTE_MENU_W), move || problems_of(w, &ke, &["set-route-menu"]).is_some());
 
     // The open state stays `route_menu` (the Add Device dialog's Esc reads it).
     let km = key.clone();
@@ -337,7 +319,7 @@ pub(super) fn jump_route(v: View, w: Ws, n: &str, d: &Device) -> View {
         .popup_class("rounded-lg border border-border bg-background")
         .list_class(format!("py-1 max-h-[{list_h}px]"))
         .item_class("focus:bg-accent selected:bg-accent disabled:opacity-50")
-        .empty(ui("No SSH Device matches").text_color(theme().faint()).px_2p5().h(px(size::ROW_H)))
+        .empty(empty_state("No SSH Device matches", NoteTone::Hint, "set-route-empty", Vec::new()))
         .trigger(trigger)
         .render_item(render)
         .on_open_change({

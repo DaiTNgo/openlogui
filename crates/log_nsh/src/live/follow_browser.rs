@@ -19,7 +19,6 @@
 //! opens the tab; the console is read as before). The words and rules that
 //! need no window are the pure functions of this file.
 
-use nsh_base::theme;
 use log_core::device::browser_launch;
 use log_core::device::{Device, Kind, Store};
 use crate::devices::browser::{Note, PatternState, pattern_state};
@@ -28,16 +27,8 @@ use crate::kit::*;
 use crate::files::paths::Platform;
 use crate::spaces::entry::SourceSpec;
 use crate::ws::*;
-use nsh_core::element::input;
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 
-/// Width of the card.
-const CARD_W: f32 = 520.0; // token-ok: one-of-a-kind card width
-/// The card's padding.
-const CARD_PAD: f32 = 18.0; // token-ok: the card's own padding
-/// Gap between the window top and the card (one-of-a-kind).
-const BACKDROP_TOP: f32 = 120.0; // token-ok: card sits in the upper third
 /// The port the Device Browser of this computer uses.
 pub const PORT: u16 = 9222;
 
@@ -220,42 +211,17 @@ pub(crate) fn start(w: Ws, device: Device, typed: &str, pattern: &str, into: Opt
 /// The Live Log Spaces the console can go into: a new one, then each live one.
 fn destinations(w: Ws, label: &str) -> View {
     let f = w.live.fb;
-    let choice = move |text: String, id: String, to: Option<u64>| {
-        let on = f.into.get() == to;
-        view()
-            .h(px(size::ROW_H))
-            .flex_row()
-            .items_center()
-            .gap_1p5()
-            .px_2()
-            .rounded_md()
-            .cursor_pointer()
-            .hover_bg()
-            .test_id(&id)
-            .on_press(move || f.into.set(to))
-            .child(ui(if on { "●" } else { "○" }).text_color(if on { theme().primary } else { theme().faint() }))
-            .child(ui(text).flex_1().min_w(px(0.0)).truncate().text_color(theme().foreground))
-    };
-    let mut v = view().child(choice(if label.is_empty() { "A new Live Log Space".to_string() } else { format!("A new Live Log Space “{label}”") }, "fb-into-new".to_string(), None));
-    for (id, name) in crate::live::spaces(w) {
-        v = v.child(choice(name, format!("fb-into-{id}"), Some(id)));
-    }
-    v
+    let new = if label.is_empty() { "A new Live Log Space".to_string() } else { format!("A new Live Log Space “{label}”") };
+    let mut items = vec![segment(None, new, "fb-into-new")];
+    items.extend(crate::live::spaces(w).into_iter().map(|(id, name)| segment(Some(id), name, format!("fb-into-{id}"))));
+    view().child(segments("Into", items).shape(Shape::Circular).size(SegSize::Small).value(move || f.into.get()).on_change(move |to| f.into.set(to)))
 }
 
 pub fn overlay(w: Ws) -> impl IntoElement {
     let f = w.live.fb;
     when(move || f.open.get(), move || {
-        let label = |t: &'static str| ui(t).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().muted_foreground);
-        let field = |name: &'static str, id: &'static str, placeholder: &'static str, value: Signal<String>, change: Box<dyn Fn(&str)>, auto: bool| {
-            input()
-                .h(px(size::SMALL_BAR_H))
-                .px_2()
-                .rounded_md()
-                .border_1()
-                .border_color(theme().primary_border())
-                .font_family(crate::kit::mono_family())
-                .text_xs()
+        let entry = |name: &'static str, id: &'static str, placeholder: &'static str, value: Signal<String>, change: Box<dyn Fn(&str)>, auto: bool| {
+            field()
                 .label(name)
                 .placeholder(placeholder)
                 .value(value)
@@ -277,37 +243,36 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                 f.edited.set(true);
             }
         });
-        let note = computed(move || f.note.get());
+        let said = computed(move || f.note.get());
         let blocked = computed(move || f.url.get().trim().is_empty() || f.busy.get());
-        let card = dialog_surface(CARD_W)
-            .p(px(CARD_PAD))
-            .gap_2p5()
+        let card = dialog_card(size::DIALOG_LG)
             .label("Follow a browser")
             .test_id("fb-dialog")
             .on_press(|| {})
-            .child(ui("Follow a browser").text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
-            .child(text("The console of a web app in Chrome or Edge, in a Live Log Space: errors, console calls and the browser’s own messages. The app opens the browser on its own profile; it runs no script in any tab.").font_family(sans()).text_xs().text_color(theme().muted_foreground))
-            .child(label("URL of the app"))
-            .child(field("URL of the app", "fb-url", "localhost:3000", f.url, url_change, true))
-            .child(label("URL Pattern (every tab it matches is read, also tabs opened later)"))
-            .child(field("URL Pattern", "fb-pattern", "host:port/*", f.pattern, pattern_change, false))
-            .child(text(move || SharedString::from(foot_text(&f.pattern.get()))).font_family(sans()).text_xs().text_color(theme().hint()).test_id("fb-foot"))
-            .child(label("Into"))
+            .child(dialog_title("Follow a browser"))
+            .child(note("The console of a web app in Chrome or Edge, in a Live Log Space: errors, console calls and the browser’s own messages. The app opens the browser on its own profile; it runs no script in any tab.", NoteTone::Muted))
+            .child(cap("URL of the app"))
+            .child(entry("URL of the app", "fb-url", "localhost:3000", f.url, url_change, true))
+            .child(cap("URL Pattern (every tab it matches is read, also tabs opened later)"))
+            .child(entry("URL Pattern", "fb-pattern", "host:port/*", f.pattern, pattern_change, false))
+            .child(note(move || SharedString::from(foot_text(&f.pattern.get())), NoteTone::Hint).test_id("fb-foot"))
+            .child(cap("Into"))
             .child(dynamic(move || destinations(w, &host_port(&f.url.get()))))
-            .child(text(move || SharedString::from(note.get().text().to_string())).font_family(sans()).text_xs().text_color(move || note.get().color()).test_id("fb-note"))
-            .child(
-                view()
-                    .flex_row()
-                    .gap_2()
-                    .pt_1()
-                    .child(spacer())
-                    .child(crate::devices::tab::button("Cancel", "fb-cancel", false, move || close(w)))
-                    .child(dynamic(move || {
-                        let off = blocked.get();
-                        view().opacity(if off { alpha::DIM } else { 1.0 }).child(crate::devices::tab::button("Follow", "fb-follow", !off, move || go(w)))
-                    })),
-            );
-        dialog(BACKDROP_TOP, Scrim::new().backdrop_id("fb-backdrop"), move || close(w), card)
+            // Its color says how it went, and follows the signal.
+            .child(dynamic(move || {
+                let said = said.get();
+                let tone = match &said {
+                    Note::Done(_) => NoteTone::Ok,
+                    Note::Failed(_) => NoteTone::Error,
+                    _ => NoteTone::Hint,
+                };
+                note(said.text().to_string(), tone).test_id("fb-note")
+            }))
+            .child(dialog_foot(vec![
+                btn("Cancel", "fb-cancel").on_press(move || close(w)),
+                btn("Follow", "fb-follow").primary(true).disabled(move || blocked.get()).on_press(move || go(w)),
+            ]));
+        dialog(size::DIALOG_TOP, Scrim::new().backdrop_id("fb-backdrop"), move || close(w), card)
     })
 }
 

@@ -7,7 +7,7 @@ use crate::devices::settings::address;
 use crate::devices::settings::agents;
 use crate::devices::settings::browser_section;
 use crate::devices::settings::connect_with;
-use crate::devices::settings::field;
+use crate::devices::settings::draft_field;
 use crate::devices::settings::keepalive;
 use crate::devices::settings::port_forwards;
 use crate::devices::settings::refresh;
@@ -40,11 +40,6 @@ pub(super) const PAGE_PAD_X: f32 = 28.0;
 /// Space above each section (and the page's top and bottom): between
 /// `sp::XXL` and `sp::XXXL`, kept as it was.
 pub(super) const SECTION_TOP: f32 = 18.0;
-/// The close mark of a tag chip, a notch under `size::ICON_XS` to sit inside its 22 pt pill.
-pub(super) const TAG_X: f32 = 9.0;
-/// One line of hint text (`text_xs()`) with its leading. The sign-in note holds at least one
-/// line under its top gap, so a note that wraps can push what follows, never the other way.
-pub(super) const HINT_LINE_H: f32 = 17.0;
 /// The form scrolls to a part once it is laid out.
 pub(super) const REVEAL_WAIT_MS: u64 = 30;
 
@@ -162,8 +157,7 @@ pub(in crate::devices) fn port_of(s: &str) -> u16 {
     s.parse().unwrap_or(0)
 }
 
-/// Kept: `text_sm` foreground with a form-index anchor, unlike `start::section` (faint caps + rule) or `kit::section_cap`.
-/// A section's heading. It has no grey line under it: a line is added only where it tells the user
+/// A section's heading, with a form-index anchor. It has no grey line under it: a line is added only where it tells the user
 /// something they would otherwise get wrong ([`section_help`]).
 pub(super) fn section(title: &str) -> View {
     section_with(title, None)
@@ -171,12 +165,7 @@ pub(super) fn section(title: &str) -> View {
 
 /// [`section`] with a button at the end of the heading's line.
 pub(super) fn section_with(title: &str, action: Option<View>) -> View {
-    let heading = ui(title.to_string()).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground);
-    let v = view().gap_0p5().pt(px(SECTION_TOP)).pb_2();
-    let v = match action {
-        Some(a) => v.child(view().flex_row().items_center().justify_between().gap_2().child(heading).child(a)),
-        None => v.child(heading),
-    };
+    let v = view().gap_0p5().pt(px(SECTION_TOP)).pb_2().child(section_head(title.to_string(), action));
     // The section index scrolls to it by its title.
     crate::devices::form_index::anchor(title, v)
 }
@@ -246,8 +235,8 @@ pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
     if d.kind == Kind::Telnet {
         v = v
             .child(section("Log command"))
-            .child(field(w, &n, "Command", "set-log-command", true, |d| d.log_command.clone(), |d, s| d.log_command = s.to_string()))
-            .child(text("Telnet sends the password and every line unencrypted. Use it only on a network you trust.").font_family(sans()).text_xs().text_color(theme().warn_text()).pt_1p5());
+            .child(draft_field(w, &n, "Command", "set-log-command", true, |d| d.log_command.clone(), |d, s| d.log_command = s.to_string()))
+            .child(note("Telnet sends the password and every line unencrypted. Use it only on a network you trust.", NoteTone::Warn).mt_1p5());
     }
 
     // A Browser: its program, Open a browser and Test.
@@ -274,7 +263,7 @@ pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
                 .items_center()
                 .gap_2p5()
                 .child(ui(format!("Imported from ~/.ssh/config · Host {alias}")).text_color(theme().fg_2()))
-                .child(crate::devices::tab::button("Refresh from config", "set-refresh-config", false, move || refresh(w, &nr))),
+                .child(btn("Refresh from config", "set-refresh-config").on_press(move || refresh(w, &nr))),
         );
     }
     remove(v, w, &n)
@@ -289,8 +278,8 @@ pub(super) fn head(v: View, w: Ws, n: &str, d: &Device) -> View {
             .items_center()
             .gap_2()
             .child(icon(crate::devices::dock::kind_icon(kind), size::ICON_LG).text_color(theme().muted_foreground))
-            .child(ui(format!("{} · Settings", name)).flex_1().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
-            .child(crate::devices::tab::button("Rename…", "set-rename", false, move || crate::devices::name_dialog::rename(w, &name))),
+            .child(heading(format!("{} · Settings", name)).flex_1())
+            .child(btn("Rename…", "set-rename").on_press(move || crate::devices::name_dialog::rename(w, &name))),
     )
 }
 
@@ -327,8 +316,8 @@ fn foot_bar(w: Ws, n: &str) -> View {
                 .flex_row()
                 .items_center()
                 .gap_2()
-                .child(if changed { crate::devices::tab::button("Revert", "set-revert", false, move || w.dev.drafts.update(|m| { m.remove(&a); })) } else { view() })
-                .child(crate::devices::tab::button("Save", "set-save", changed && !blocked, move || save(w, &b)))
+                .child(if changed { btn("Revert", "set-revert").on_press(move || w.dev.drafts.update(|m| { m.remove(&a); })) } else { view() })
+                .child(btn("Save", "set-save").primary(true).disabled(!changed || blocked).on_press(move || save(w, &b)))
         }))
 }
 
@@ -348,7 +337,7 @@ pub(super) fn error_line(w: Ws, key: &str, id: &str) -> View {
         })
     });
     match said {
-        Some(t) => view().min_w(px(0.0)).test_id(id).child(text(t).font_family(sans()).text_xs().truncate().text_color(theme().destructive)),
+        Some(t) => view().min_w(px(0.0)).test_id(id).child(note_line(t, NoteTone::Error)),
         None => view(),
     }
 }

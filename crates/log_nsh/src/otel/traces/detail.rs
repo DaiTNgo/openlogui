@@ -122,7 +122,7 @@ pub(super) fn detail(w: Ws, tab: Tab) -> View {
     .flex_1()
     .min_h(px(0.0));
     let open_line = dynamic(move || match lines.get() {
-        Some((_, src, true)) => text_btn("Open its line", "otel-open-line", move || go_to_line(w, src)),
+        Some((_, src, true)) => link_btn("Open its line", "otel-open-line").on_press(move || go_to_line(w, src)),
         _ => view(),
     });
     view()
@@ -143,37 +143,31 @@ pub(super) fn detail(w: Ws, tab: Tab) -> View {
                 .child(ui("Span").font_weight(FontWeight::SEMIBOLD))
                 .child(spacer())
                 .child(open_line)
-                .child(box_btn(size::BTN_SM, size::BTN_SM).rounded_md().label("Close").test_id("otel-detail-close").on_press(move || tab.span.set(None)).child(icon(Lucide::X, size::ICON_SM).text_color(theme().muted_foreground))),
+                .child(ibtn(Lucide::X, "Close", "otel-detail-close").on_press(move || tab.span.set(None))),
         )
         .child(list)
 }
 
 pub(super) fn detail_line(w: Ws, _tab: Tab, i: usize, l: Line) -> View {
     match l {
-        Line::Head(t) => view().pt_2().px_2().child(section_cap(t)),
-        Line::Note(t) => view().px_2().child(ui(t).whitespace_normal().text_xs().text_color(theme().faint())),
+        Line::Head(t) => view().pt_2().px_2().child(cap(t)),
+        Line::Note(t) => view().px_2().child(note(t, NoteTone::Hint)),
         Line::Kv(k, v) => {
             let copy = v.clone();
-            row_btn()
-                .px_2()
-                .gap_1p5()
-                .min_h(px(size::ROW_H))
-                .label("Click to copy the value")
-                .test_id(&format!("otel-kv-{i}"))
+            list_row(format!("otel-kv-{i}"))
+                .grows()
                 .on_press(move || {
                     let _ = set_clipboard_text(copy.clone());
                     w.say("Copied".to_string());
                 })
+                .label("Click to copy the value")
                 .child(mono(k).w(px(110.0)).flex_none().truncate().text_xs().text_color(theme().muted_foreground))  // token-ok: the width of the attribute key column
                 .child(mono(v).flex_1().min_w(px(0.0)).whitespace_normal().text_xs())
         }
-        Line::Log(t, src) => row_btn()
-            .px_2()
-            .gap_1p5()
-            .min_h(px(size::ROW_H))
-            .label("Open its line in the view above")
-            .test_id(&format!("otel-detail-log-{i}"))
+        Line::Log(t, src) => list_row(format!("otel-detail-log-{i}"))
+            .grows()
             .on_press(move || go_to_line(w, src))
+            .label("Open its line in the view above")
             .child(mono(t).flex_1().min_w(px(0.0)).truncate().text_xs()),
     }
 }
@@ -183,7 +177,7 @@ pub(super) fn detail_line(w: Ws, _tab: Tab, i: usize, l: Line) -> View {
 pub(super) fn diagnostics_list(w: Ws, tab: Tab) -> View {
     let groups: Vec<DiagGroup> = tab.model.get_untracked().map(|m| m.snapshot().diagnostics.to_vec()).unwrap_or_default();
     let mut v = view().flex_1().min_h(px(0.0)).flex_col().p_2().gap_1().test_id("otel-diag-list");
-    v = v.child(view().flex_row().items_center().child(section_cap("Lines the reader took but could not read")).child(spacer()).child(text_btn("Back to the traces", "otel-diag-back", move || tab.diag_open.set(false))));
+    v = v.child(view().flex_row().items_center().child(cap("Lines the reader took but could not read")).child(spacer()).child(link_btn("Back to the traces", "otel-diag-back").on_press(move || tab.diag_open.set(false))));
     // The plugin of each file, named with its version (task 11.3).
     let plugins: Vec<Option<String>> = w.file.with_untracked(|f| f.as_ref().map(|f| (0..f.space.files.len()).map(|i| crate::otel::file_plugin(&f.space, i).map(|n| crate::formats::plugins_page::plugin_label(&n))).collect()).unwrap_or_default());
     for (i, g) in groups.into_iter().enumerate() {
@@ -191,12 +185,10 @@ pub(super) fn diagnostics_list(w: Ws, tab: Tab) -> View {
         let at = g.first;
         let color = if g.level == Level::Error { theme().destructive } else { theme().warn_text() };
         v = v.child(
-            row_btn()
-                .min_h(px(size::ROW_H))
-                .gap_1p5()
-                .label("Open the first line it happened on")
-                .test_id(&format!("otel-diag-{i}"))
+            list_row(format!("otel-diag-{i}"))
+                .grows()
                 .on_press(move || go_to_line(w, at))
+                .label("Open the first line it happened on")
                 .child(dot(color, size::DOT))
                 .child(mono(shown).flex_1().min_w(px(0.0)).truncate().text_xs())
                 .child(mono(plural(g.count as usize, "line")).text_xs().text_color(theme().muted_foreground)),
@@ -213,7 +205,7 @@ pub(super) fn missing_plugin(w: Ws) -> Option<String> {
     })
 }
 
-pub(super) fn empty_state(w: Ws, tab: Tab) -> View {
+pub(super) fn empty_view(w: Ws, tab: Tab) -> View {
     let snap = tab.model.get_untracked().map(|m| m.snapshot());
     let errors = snap.as_ref().map_or(0, |s| s.diagnostic_count(Level::Error));
     // The most common error (spec `otel-viewer`, "Trạng thái trống").
@@ -222,14 +214,16 @@ pub(super) fn empty_state(w: Ws, tab: Tab) -> View {
     let text = empty_text(missing.as_deref(), errors, top.as_deref());
     let buttons = match missing {
         // Not installed: Settings › Plugins in place of the Telemetry Reader.
-        Some(_) => view().flex_row().gap_1p5().child(action_btn("Open Settings › Plugins", "otel-open-plugins", true, move || crate::formats::plugins_page::open(w))),
-        None => view()
-            .flex_row()
-            .gap_1p5()
-            .child(action_btn(TELEMETRY_READER, "otel-telemetry-reader", true, move || edit_reader(w)))
-            .child(when(move || errors > 0, move || action_btn("See the errors", "otel-empty-diag", false, move || tab.diag_open.set(true)))),
+        Some(_) => vec![btn("Open Settings › Plugins", "otel-open-plugins").primary(true).on_press(move || crate::formats::plugins_page::open(w))],
+        None => {
+            let mut buttons = vec![btn(TELEMETRY_READER, "otel-telemetry-reader").primary(true).on_press(move || edit_reader(w))];
+            if errors > 0 {
+                buttons.push(btn("See the errors", "otel-empty-diag").on_press(move || tab.diag_open.set(true)));
+            }
+            buttons
+        }
     };
-    view().flex_1().p_3().gap_2().test_id("otel-empty").child(ui(text).whitespace_normal().text_color(theme().muted_foreground).test_id("otel-empty-text")).child(buttons)
+    empty_state(text, NoteTone::Muted, "otel-empty-text", buttons).test_id("otel-empty")
 }
 
 /// The Log Format reading the shown Log Space, as "Telemetry Reader…" opens it.

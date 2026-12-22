@@ -71,16 +71,10 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
     let mut message = head("MESSAGE".into(), "", None);
     if hidden > 0 {
         message = message.child(spacer()).child(
-            pressable()
-                .h(px(size::BADGE_H))
-                .px_1p5()
-                .rounded_md()
-                .items_center()
-                .justify_center()
-                .label("Columns switched off: show Columns")
-                .test_id(&format!("{id}-hidden"))
-                .on_press(move || crate::spaces::show::show_panel(w, Panel::Columns))
-                .child(ui(format!("+{hidden} hidden")).text_xs().text_color(theme().primary)),
+            link_btn(format!("+{hidden} hidden"), format!("{id}-hidden"))
+                .size(BtnSize::Xs)
+                .name("Columns switched off: show Columns")
+                .on_press(move || crate::spaces::show::show_panel(w, Panel::Columns)),
         );
     }
     h.child(menu(message, "message".into(), false))

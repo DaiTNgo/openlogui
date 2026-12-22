@@ -1,14 +1,13 @@
-//! Small shapes: icons, separators, dots, bars, list rows, field boxes, chips, key caps, the loading bar, title rows.
+//! Small shapes: icons, separators, dots, bars, list rows, key caps, the loading bar, title rows.
 
 use nsh_base::{progress as base_progress, theme};
 use nsh_core::element::{ComponentBuilder, ImageSrc, svg};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use std::rc::Rc;
-use crate::kit::colors;
 use crate::kit::mono;
+use crate::kit::no_ground;
 use crate::kit::pressable;
-use crate::kit::soft_ground;
+use crate::kit::sp;
 use crate::kit::ui;
 use crate::size;
 
@@ -41,84 +40,31 @@ pub(crate) fn dot(color: impl Into<AdaptiveColor>, size: f32) -> View {
 /// [`small_bar`] as an nsh-base `Toolbar`: the same look, and its buttons are one Tab stop with arrow keys
 /// between them (the status bar's docks and toggles).
 pub(crate) fn small_toolbar(top_border: bool) -> nsh_base::ToolbarElement {
-    let v = nsh_base::toolbar()
-        .h(px(size::SMALL_BAR_H))
-        .flex_none()
-        .flex_row()
-        .items_center()
-        .px_2()
-        .bg(theme().sidebar);
-    let v = if top_border { v.border_t(px(1.0)) } else { v.border_b(px(1.0)) };
-    v.border_color(theme().border)
+    small_bar_style(nsh_base::toolbar(), top_border)
 }
 
 /// A 28 pt small bar (status bar, dock header or footer, target or break strip),
 /// with a 1 pt top (`top_border == true`) or bottom (`false`) line in `LINE`.
 pub(crate) fn small_bar(top_border: bool) -> View {
-    let v = view()
-        .h(px(size::SMALL_BAR_H))
-        .flex_none()
-        .flex_row()
-        .items_center()
-        .px_2()
-        .bg(theme().sidebar);
+    small_bar_style(view(), top_border)
+}
+
+/// The look of [`small_bar`], for any element that is one.
+fn small_bar_style<E: Styled>(v: E, top_border: bool) -> E {
+    let v = v.h(px(size::SMALL_BAR_H)).flex_none().flex_row().items_center().px_2().bg(theme().sidebar);
     let v = if top_border { v.border_t(px(1.0)) } else { v.border_b(px(1.0)) };
     v.border_color(theme().border)
 }
 
-/// A 26 pt list row across docks, menus and rule lists driven by a signal/closure `selected`: `ACCENT_SOFT`
-/// ground when selected, and a hover ground that preserves the selection tint.
-pub(crate) fn list_row_on(selected: impl Fn() -> bool + 'static) -> View {
-    let selected = Rc::new(selected);
-    let (sel_bg, sel_hover) = (selected.clone(), selected);
-    view()
-        .h(px(size::ROW_H))
-        .flex_none()
-        .flex_row()
-        .items_center()
-        .px_2()
-        .gap_1p5()
-        .cursor_pointer()
-        .bg(move || soft_ground(sel_bg()))
-        .hover(move |s| {
-            s.bg(if sel_hover() {
-                colors::hovered(theme().primary_soft())
-            } else {
-                theme().accent
-            })
-        })
-}
-
-/// Reactive variant of [`field_box`], updating border color without rebuilding child inputs.
-pub(crate) fn field_box_on(focused: impl Fn() -> bool + 'static) -> View {
-    view()
-        .h(px(size::FIELD_H))
-        .flex_row()
-        .items_center()
-        .gap_1()
-        .px_2()
-        .rounded_lg()
-        .border_1()
-        .border_color(move || if focused() { theme().ring } else { theme().border })
-        .bg(theme().background)
-}
-
-/// A compact status or tag chip (`rounded_md`, `px_1p5()`, `text_xs()`) in `fg` on `bg`.
-pub(crate) fn chip(text_: impl IntoReactive<SharedString>, fg: impl Into<AdaptiveColor>, bg: impl Into<AdaptiveColor>) -> View {
-    view()
-        .h(px(size::BADGE_H))
-        .flex_none()
-        .flex_row()
-        .items_center()
-        .justify_center()
-        .px_1p5()
-        .rounded_md()
-        .bg(bg.into())
-        .child(ui(text_).text_xs().text_color(fg.into()))
+/// `part` (a group of controls) with a line in the error color around it while `on`. The line lies
+/// outside the part and takes no room, so nothing moves when it shows.
+pub(crate) fn error_outline(part: View, on: impl Fn() -> bool + 'static) -> View {
+    part.rounded_md().outline(px(1.0)).outline_offset(px(sp::XXS)).outline_color(move || if on() { theme().error_edge() } else { no_ground() })
 }
 
 /// A keyboard shortcut cap (`⌃G`, `⌘⌥1`): `text_xs()` monospace in a 1 pt
-/// `LINE` bordered `rounded_sm` box on `DOCK`.
+/// `LINE` bordered `rounded_sm` box on `DOCK`. For a key named in a sentence or a legend; beside a row's
+/// label it is [`key_hint`].
 pub(crate) fn key_cap(keys: impl IntoReactive<SharedString>) -> View {
     view()
         .flex_none()
@@ -131,6 +77,12 @@ pub(crate) fn key_cap(keys: impl IntoReactive<SharedString>) -> View {
         .border_color(theme().border)
         .bg(theme().sidebar)
         .child(mono(keys).text_xs().text_color(theme().muted_foreground))
+}
+
+/// The key of a row, written plain and faint beside its label, so a list of rows stays quiet. A key named in
+/// a sentence or a legend is a [`key_cap`].
+pub(crate) fn key_hint(keys: impl IntoReactive<SharedString>) -> View {
+    view().flex_none().child(mono(keys).text_xs().text_color(theme().faint()))
 }
 
 /// A thin loading bar along the bottom edge of its parent (which must be positioned), on an nsh-base `Progress`
@@ -202,4 +154,31 @@ pub(crate) fn panel_head(name: &'static str, sum: impl IntoReactive<SharedString
         h = h.child(a);
     }
     h
+}
+
+/// The color a rule or highlight paints with, beside its text. A state is a [`dot`].
+pub(crate) fn color_mark(color: impl Into<AdaptiveColor>) -> View {
+    view().w(px(size::ICON_SM)).h(px(size::ICON_SM)).rounded_sm().flex_none().bg(color.into())
+}
+
+/// Where a dragged row would land: a line along the top or bottom (`below`) edge of the row, which must be
+/// its parent.
+pub(crate) fn drop_line(below: bool) -> View {
+    let line = view().absolute().left_1().right_1().h_0p5().bg(theme().primary);
+    if below { line.bottom(px(0.0)) } else { line.top(px(0.0)) }
+}
+
+/// What follows the pointer while something is dragged: `content`, and any more children, in a row.
+pub(crate) fn drag_card(content: impl IntoElement) -> View {
+    view()
+        .h(px(size::ROW_H))
+        .flex_row()
+        .items_center()
+        .gap_1p5()
+        .px_2()
+        .rounded_md()
+        .border_1()
+        .border_color(theme().primary)
+        .bg(theme().background)
+        .child(content)
 }

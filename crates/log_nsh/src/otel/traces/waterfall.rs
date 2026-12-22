@@ -18,7 +18,6 @@ use log_core::telemetry::assemble::NodeKind;
 use log_core::telemetry::assemble::TraceTree;
 use log_core::telemetry::assemble::TreeRow;
 use nsh_base::theme;
-use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
@@ -39,7 +38,7 @@ pub(super) fn waterfall(w: Ws, tab: Tab) -> View {
         }))
     })
     .estimated_item_size(px(size::ROW_H))
-    .empty(view().p_2p5().child(ui("Choose a trace on the left to see its spans.").text_color(theme().faint()).test_id("otel-no-trace")))
+    .empty(empty_state("Choose a trace on the left to see its spans.", NoteTone::Hint, "otel-no-trace", vec![]))
     .flex_1()
     .min_h(px(0.0));
     let scale = dynamic(move || {
@@ -97,12 +96,7 @@ pub(super) fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View 
         tab.folds.update(|f| f.toggle(r));
     };
     let chevron = if has_children {
-        box_btn(size::ICON_LG, size::ICON_LG).rounded_sm()
-            .flex_none()
-            .label(if folded { "Open" } else { "Fold" })
-            .test_id(&format!("otel-fold-{n}"))
-            .on_press(toggle)
-            .child(icon(if folded { Lucide::ChevronRight } else { Lucide::ChevronDown }, size::ICON_XS).text_color(theme().muted_foreground))
+        chevron_btn(move || !folded, if folded { "Open" } else { "Fold" }, format!("otel-fold-{n}")).on_press(toggle)
     } else {
         view().w(px(size::ICON_LG)).flex_none()
     };
@@ -121,8 +115,8 @@ pub(super) fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View 
     }
     let mut bar_v = view()
         .absolute()
-        .top(px(6.0))  // token-ok: the inset of the span bar
-        .bottom(px(6.0))  // token-ok: the inset of the span bar
+        .top(px(sp::SM))
+        .bottom(px(sp::SM))
         .left(relative(b.left))
         .w(relative(b.width))
         .rounded_xs()
@@ -141,7 +135,7 @@ pub(super) fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View 
         lane = lane.child(
             view()
                 .absolute()
-                .top(px(4.0))  // token-ok: the offset of the marker
+                .top(px(sp::XS))
                 .left(relative(x))
                 .w(px(3.0))  // token-ok: the width of the marker
                 .h(px(size::ROW_H - 8.0))
@@ -155,10 +149,10 @@ pub(super) fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View 
     let trace_id = t.trace_id;
     let span_id = (r.kind == NodeKind::Span).then_some(r.span.span_id);
     let src = row_ref.span.src;
-    let mut row = list_row_on(chosen)
-        .px_2()
-        .gap_1p5()
-        .test_id(&format!("otel-span-{n}"))
+    let mut row = list_row(format!("otel-span-{n}"))
+        .selected(chosen)
+        .face()
+        .px_2().gap_1p5() // style-ok: the lane is drawn to these insets, under the scale
         .on_press(move || {
             tab.span.set(Some(key));
             tab.fall_ref.focus();

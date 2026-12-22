@@ -4,10 +4,8 @@
 
 use crate::kit::*;
 use crate::kit::overlay::tip_wrapped;
-use crate::kit::tokens::AppTheme;
 use log_core::prefs::{Def, Kind};
 use crate::ws::*;
-use nsh_base::theme;
 use nsh_core::prelude::*;
 use nsh_icon::Icon;
 use crate::settings::set_value;
@@ -36,7 +34,7 @@ pub(crate) fn setting_control(w: Ws, d: &'static Def, icon: Icon, id: &'static s
         .gap_1p5()
         .min_w(px(size::BTN))
         .flex_shrink(WORDS_SHRINK)
-        .child(icon_btn(icon, d.label, id, move || is_on(w, d), move || flip(w, d)).flex_shrink_0().tooltip(tip_wrapped(d.help)))
+        .child(ibtn(icon, d.label, id).size(BtnSize::Medium).checked(move || is_on(w, d)).no_tip().on_press(move || flip(w, d)).flex_shrink_0().tooltip(tip_wrapped(d.help)))
         .child(
             view()
                 .flex_row()
@@ -45,7 +43,7 @@ pub(crate) fn setting_control(w: Ws, d: &'static Def, icon: Icon, id: &'static s
                 .min_w(px(0.0))
                 .flex_shrink(1.0)
                 .overflow_hidden()
-                .child(ui("All Log Spaces").truncate().text_xs().text_color(theme().hint()).test_id(&format!("{id}-global")))
-                .child(text_btn("Change in Settings", format!("{id}-settings"), move || w.open_settings(d.page))),
+                .child(note_line("All Log Spaces", NoteTone::Hint).test_id(&format!("{id}-global")))
+                .child(link_btn("Change in Settings", format!("{id}-settings")).on_press(move || w.open_settings(d.page))),
         )
 }

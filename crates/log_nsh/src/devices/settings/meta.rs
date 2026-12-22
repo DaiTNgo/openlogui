@@ -1,38 +1,22 @@
 //! Device Settings: Tags, Agents, Remove, Refresh and Save.
 
 use crate::devices::settings::TAG_INPUT_W;
-use crate::devices::settings::TAG_X;
 use crate::devices::settings::section;
 use crate::devices::settings::section_help;
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
+use crate::kit::Appearance;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use log_core::device::Device;
 use log_core::device::Kind;
 use log_core::device::Store;
 use nsh_base::theme;
-use nsh_core::AccessibilityRole;
-use nsh_core::AccessibilityState;
-use nsh_core::Checked;
-use nsh_core::element::input;
-use nsh_icon_lucide::Lucide;
 use super::form::Mode;
 use super::form::check;
 use super::form::edit;
 use super::form::split_host;
 use super::super::FormError;
-
-/// A chip: `base` (a plain view, or a pressable one) as the pill the form's chips share (Tags,
-/// the Default apps, the `~/.ssh/config` Hosts).
-pub(in crate::devices) fn chip_pill(base: View) -> View {
-    base.flex_row().items_center().gap_1().h(px(size::BTN_SM)).px_2().rounded_full().bg(theme().muted)
-}
-
-/// The close mark at the end of a chip.
-pub(super) fn chip_x(label: &str, id: &str, go: impl Fn() + 'static) -> View {
-    view().cursor_pointer().label(label.to_string()).test_id(id).on_press(go).child(icon(Lucide::X, TAG_X).text_color(theme().muted_foreground))
-}
 
 /// Tags (no Device Group: the dock is flat): chips and a field to add one.
 pub(super) fn tags(v: View, w: Ws, n: &str, d: &Device) -> View {
@@ -40,34 +24,31 @@ pub(super) fn tags(v: View, w: Ws, n: &str, d: &Device) -> View {
     for t in d.tags.clone() {
         let n = n.to_string();
         let t2 = t.clone();
-        chips = chips.child(chip_pill(view()).child(ui(t.clone()).text_xs().text_color(theme().fg_2())).child(chip_x(&format!("Remove {t}"), &format!("set-tag-x-{t}"), move || edit(w, &n, |d| d.tags.retain(|x| x != &t2)))));
+        chips = chips.child(removable_chip(ui(t.clone()).text_xs().text_color(theme().fg_2()), format!("Remove {t}"), format!("set-tag-x-{t}"), move || edit(w, &n, |d| d.tags.retain(|x| x != &t2))));
     }
     let new_tag = signal(String::new());
     let n4 = n.to_string();
     chips = chips.child(
-        input()
-            .w(px(TAG_INPUT_W))
-            .h(px(size::BTN_SM))
-            .px_1p5()
-            .rounded_md()
-            .border_1()
-            .border_color(theme().border)
-            .font_family(sans())
-            .text_xs()
-            .placeholder("Add a tag")
-            .value(new_tag)
-            .on_change(move |s: &str| new_tag.set(s.to_string()))
-            .on_submit(move |s: &str| {
-                let t = s.trim().to_string();
-                if !t.is_empty() {
-                    edit(w, &n4, |d| {
-                        if !d.tags.contains(&t) {
-                            d.tags.push(t.clone())
-                        }
-                    });
-                }
-            })
-            .test_id("set-tag-new"),
+        // Small: as high as the chips it stands beside.
+        view().flex_none().w(px(TAG_INPUT_W)).child(
+            field()
+                .sized(FieldSize::Small)
+                .words()
+                .placeholder("Add a tag")
+                .value(new_tag)
+                .on_change(move |s: &str| new_tag.set(s.to_string()))
+                .on_submit(move |s: &str| {
+                    let t = s.trim().to_string();
+                    if !t.is_empty() {
+                        edit(w, &n4, |d| {
+                            if !d.tags.contains(&t) {
+                                d.tags.push(t.clone())
+                            }
+                        });
+                    }
+                })
+                .test_id("set-tag-new"),
+        ),
     );
     v.child(section("Tags")).child(chips)
 }
@@ -82,33 +63,23 @@ pub(super) fn agents(v: View, w: Ws, n: &str, d: &Device, mode: Mode) -> View {
     let n2 = n.to_string();
     let allowed = w.set.prefs().with(|p| p.switch(log_core::prefs::MCP_DEVICES));
     let lead = if allowed { "Allow devices is on in" } else { "Agents will see it once Allow devices is on in" };
-    let note = |t: String| text(t).font_family(sans()).text_xs().text_color(theme().hint());
     let line = if mode == Mode::Edit {
         view()
             .flex_row()
             .flex_wrap()
             .items_center()
-            .child(note(format!("{lead} ")))
-            .child(text_btn("Settings › Agents", "set-agents-link", move || w.open_settings(log_core::prefs::SetPage::Agents)))
-            .child(note(".".to_string()))
+            .child(note(format!("{lead} "), NoteTone::Hint))
+            .child(link_btn("Settings › Agents", "set-agents-link").on_press(move || w.open_settings(log_core::prefs::SetPage::Agents)))
+            .child(note(".", NoteTone::Hint))
     } else {
-        view().child(note(format!("{lead} Settings › Agents.")))
+        view().child(note(format!("{lead} Settings › Agents."), NoteTone::Hint))
     };
-    let flip = press_of(move || edit(w, &n2, |d| d.agents = !d.agents));
     v.child(section("Agents"))
         .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap_2()
-                .cursor_pointer()
-                .label("Agents may use this Device")
-                .role(AccessibilityRole::Checkbox)
-                .accessibility_state(AccessibilityState { checked: Some(if d.agents { Checked::True } else { Checked::False }), ..AccessibilityState::default() })
-                .test_id("set-agents")
-                .on_press(run_of(&flip))
-                .child(checkbox_in_row(d.agents, size::ICON, theme().primary, Lucide::Check, "Agents may use this Device", &flip))
-                .child(ui("Agents may use this Device").text_color(theme().foreground)),
+            checkbox("Agents may use this Device", "set-agents")
+                .checked(d.agents)
+                .label(ui("Agents may use this Device").text_color(theme().foreground))
+                .on_change(move |_| edit(w, &n2, |d| d.agents = !d.agents)),
         )
         .child(line.pt_1p5().test_id("set-agents-line"))
 }
@@ -124,11 +95,11 @@ pub(super) fn remove(v: View, w: Ws, n: &str) -> View {
                 .flex_row()
                 .gap_2()
                 .items_center()
-                .child(ui(format!("Delete {n}? This cannot be undone.")).text_color(theme().destructive))
-                .child(crate::devices::tab::button("Delete", "set-delete-go", true, move || crate::devices::remove(w, &n)))
-                .child(crate::devices::tab::button("Cancel", "set-delete-cancel", false, move || ask.set(false)))
+                .child(note(format!("Delete {n}? This cannot be undone."), NoteTone::Error))
+                .child(btn("Delete", "set-delete-go").appearance(Appearance::Primary).tone(BtnTone::Danger).on_press(move || crate::devices::remove(w, &n)))
+                .child(btn("Cancel", "set-delete-cancel").on_press(move || ask.set(false)))
         } else {
-            view().flex_row().child(crate::devices::tab::button("Delete Device…", "set-delete", false, move || ask.set(true)))
+            view().flex_row().child(btn("Delete Device…", "set-delete").on_press(move || ask.set(true)))
         }
     }))
 }

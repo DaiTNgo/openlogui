@@ -12,11 +12,11 @@ use nsh_icon_lucide::Lucide;
 use crate::bottom::FpTab;
 use log_core::files::config_file::{esc, unesc};
 use crate::kit::*;
+use crate::kit::Appearance;
 use crate::marks::Bookmark;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use nsh_core::element::input;
 use nsh_core::keyboard::KeyEvent;
 use std::path::PathBuf;
 
@@ -29,9 +29,8 @@ pub(crate) const LINE_NO_W: f32 = 56.0;
 /// (after ⋮⋮ and the number): one of a kind.
 pub(crate) const NOTE_INSET: f32 = 42.0;
 /// The "⋯" row between lines of a card: one of a kind, lower than a line.
-pub(crate) const GAP_ROW_H: f32 = 16.0;
+pub(crate) const GAP_ROW_H: f32 = size::LINE_XS;
 /// The empty list's hint lines up with a card's text: one of a kind.
-const EMPTY_INSET: f32 = 74.0;
 /// "+ Add lines" / "Adding here" (and "+ Add" / "Adding" on a narrow card)
 /// keep one width, so toggling the target moves nothing beside them.
 const TARGET_W: f32 = 92.0;
@@ -65,20 +64,10 @@ pub fn target_strip(w: Ws, id: &'static str) -> impl IntoElement {
             .child(ui("Adding to").text_xs().text_color(theme().fg_2()))
             .child(ui(move || SharedString::from(crate::marks::actions::target(w).and_then(|t| crate::marks::actions::bookmark_number(w, t)).map_or(String::new(), |n| n.to_string()))).text_xs().font_weight(FontWeight::BOLD).text_color(theme().primary))
             .child(ui(move || SharedString::from(note())).max_w(px(STRIP_NOTE_MAX_W)).truncate().text_xs().text_color(theme().fg_2()))
-            .child(ui("— + in the gutter and B add here").text_xs().text_color(theme().faint()))
+            .child(note_line("— + in the gutter and B add here", NoteTone::Hint))
             .child(spacer())
-            .child(
-                view()
-                    .px_2()
-                    .py_0p5()
-                    .rounded_md()
-                    .bg(theme().primary)
-                    .cursor_pointer()
-                    .test_id(&format!("{id}-done"))
-                    .on_press(move || crate::marks::actions::end_target(w))
-                    .child(ui("Done").text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().background)),
-            )
-            .child(mono("Esc").text_xs().text_color(theme().faint()))
+            .child(btn("Done", format!("{id}-done")).size(BtnSize::Xs).primary(true).on_press(move || crate::marks::actions::end_target(w)))
+            .child(key_hint("Esc"))
     })
 }
 
@@ -199,18 +188,10 @@ fn card_line(w: Ws, c: Card, row: usize, dim: bool, can_x: bool) -> View {
         .child(mono(grouped(num)).w(px(LINE_NO_W)).pr_2p5().text_right().text_xs().text_color(theme().ghost()))
         .child(view().flex_1().min_w(px(0.0)).overflow_hidden().child(crate::marks::painted(&line, crate::kit::data_font::size(), &paint).truncate()))
         .child(when(move || can_x, move || {
-            view()
-                .w(px(size::BTN_XS))
-                .h(px(size::BTN_XS))
-                .items_center()
-                .justify_center()
-                .cursor_pointer()
-                .rounded_md()
-                .hover_in_hover_bg()
-                .label("Remove this line from the bookmark")
-                .test_id(&format!("bm-{k}-x-{num}"))
+            remove_btn("Remove this line from the bookmark", format!("bm-{k}-x-{num}"))
+                .icon_color(theme().faint())
+                .in_row()
                 .on_press(move || crate::marks::actions::set_bookmark_rows(w, id, rows_of(w, id).into_iter().filter(|&r| r != row).collect()))
-                .child(icon(Lucide::X, size::ICON_XS).text_color(theme().faint()))
         }))
 }
 
@@ -227,18 +208,10 @@ fn gone_line(w: Ws, c: Card, file: usize, seq: i64, num: usize, can_x: bool) -> 
         .child(mono(grouped(num)).w(px(LINE_NO_W)).pr_2p5().text_right().text_xs().text_color(theme().ghost()))
         .child(ui("no longer held").flex_1().text_xs().italic().text_color(theme().faint()))
         .child(when(move || can_x, move || {
-            view()
-                .w(px(size::BTN_XS))
-                .h(px(size::BTN_XS))
-                .items_center()
-                .justify_center()
-                .cursor_pointer()
-                .rounded_md()
-                .hover_in_hover_bg()
-                .label("Remove this line from the bookmark")
-                .test_id(&format!("bm-{k}-gone-x-{num}"))
+            remove_btn("Remove this line from the bookmark", format!("bm-{k}-gone-x-{num}"))
+                .icon_color(theme().faint())
+                .in_row()
                 .on_press(move || crate::marks::actions::remove_gone_line(w, id, file, seq))
-                .child(icon(Lucide::X, size::ICON_XS).text_color(theme().faint()))
         }))
 }
 
@@ -307,10 +280,7 @@ fn card_head(w: Ws, c: Card, rf: &crate::kit::row_focus::RowFocus<u64>) -> View 
                     grip
                 };
                 let number = ui(k.to_string()).flex_shrink_0().text_xs().font_weight(FontWeight::BOLD).text_color(theme().primary);
-                let note = input()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .text_xs()
+                let note = bare_field()
                     .placeholder("Why these lines matter…")
                     .label("Note")
                     .value(move || note.get())
@@ -342,36 +312,26 @@ fn card_head(w: Ws, c: Card, rf: &crate::kit::row_focus::RowFocus<u64>) -> View 
                     ),
                     None => place,
                 };
-                let target = view()
-                    .px_2()
-                    .min_w(px(if wide { TARGET_W } else { TARGET_W_NARROW }))
-                    .h(px(size::BTN_SM))
-                    .flex_shrink_0()
-                    .justify_center()
-                    .items_center()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(if is_target { theme().primary } else { theme().primary_wash_edge() })
-                    .bg(if is_target { theme().primary } else { theme().background })
-                    .cursor_pointer()
-                    .label("Make this the bookmark that + and B add to")
-                    .test_id(&format!("bm-{k}-target"))
+                let label = match (is_target, wide) {
+                    (true, true) => "Adding here",
+                    (true, false) => "Adding",
+                    (false, true) => "+ Add lines",
+                    (false, false) => "+ Add",
+                };
+                let target = btn(label, format!("bm-{k}-target"))
+                    .size(BtnSize::Small)
+                    .appearance(if is_target { Appearance::Primary } else { Appearance::Secondary })
+                    .tone(BtnTone::Accent)
+                    .min_w(if wide { TARGET_W } else { TARGET_W_NARROW })
+                    .name("Make this the bookmark that + and B add to")
                     .on_press(move || crate::marks::actions::toggle_target(w, id))
-                    .child(ui(match (is_target, wide) {
-                        (true, true) => "Adding here",
-                        (true, false) => "Adding",
-                        (false, true) => "+ Add lines",
-                        (false, false) => "+ Add",
-                    }).text_xs().text_color(if is_target { theme().background } else { theme().primary }));
-                let remove = box_btn(size::BTN, size::BTN).rounded_md()
-                    .flex_shrink_0()
-                    .label("Remove bookmark")
-                    .test_id(&format!("bm-{k}-remove"))
-                    .element_ref(&rf.item(&id))
-                    .on_focus(rf.on_focus(&id))
-                    .on_blur(rf.on_blur(&id))
-                    .on_press(move || crate::marks::actions::remove_bookmark(w, id))
-                    .child(icon(Lucide::X, size::ICON_SM).text_color(theme().muted_foreground));
+                    .flex_shrink_0();
+                let remove = ibtn(Lucide::X, "Remove bookmark", format!("bm-{k}-remove"))
+                    .size(BtnSize::Medium)
+                    .icon_size(size::ICON_SM)
+                    .no_tip()
+                    .row_focus(&rf, &id)
+                    .on_press(move || crate::marks::actions::remove_bookmark(w, id));
                 let row = || view().h(px(size::FIELD_H)).flex_row().items_center().gap_2().px_2();
                 if wide {
                     row().child(grip).child(number).child(note).child(place).child(target).child(remove)
@@ -394,7 +354,7 @@ fn item_view(w: Ws, item: Item, rf: &crate::kit::row_focus::RowFocus<u64>) -> Vi
     let inner = match &part {
         Part::Head { .. } => card_head(w, card, rf),
         &Part::Gone { file, seq, line, can_x } => gone_line(w, card, file, seq, line, can_x),
-        Part::Above => view().flex_row().pl(px(LINE_NO_W)).child(text_btn("↑ More above", format!("bm-{k}-above"), move || {
+        Part::Above => view().flex_row().pl(px(LINE_NO_W)).child(link_btn("↑ More above", format!("bm-{k}-above")).on_press(move || {
             let rows = rows_of(w, id);
             if let Some(r) = rows.first().and_then(|&f| crate::marks::selection::neighbour(w, f, false)) {
                 let mut v = rows;
@@ -414,7 +374,7 @@ fn item_view(w: Ws, item: Item, rf: &crate::kit::row_focus::RowFocus<u64>) -> Vi
                 .on_press(move || gaps.update(|v| v.push((id, row))))
                 .child(mono("⋯").text_xs().text_color(theme().faint()))
         }
-        Part::Below => view().flex_row().pl(px(LINE_NO_W)).child(text_btn("↓ More below", format!("bm-{k}-below"), move || {
+        Part::Below => view().flex_row().pl(px(LINE_NO_W)).child(link_btn("↓ More below", format!("bm-{k}-below")).on_press(move || {
             let rows = rows_of(w, id);
             if let Some(r) = rows.last().and_then(|&l| crate::marks::selection::neighbour(w, l, true)) {
                 let mut v = rows;
@@ -508,15 +468,7 @@ pub fn bookmarks_tab(w: Ws) -> View {
     })
     .estimated_item_size(px(size::BTN_XS))
     .content_padding_bottom(px(sp::LG))
-    .empty(
-        view().pt_3p5().pl(px(EMPTY_INSET)).pr_2().child(
-            ui("Hover a line and press + in its gutter. For several lines, select them in the gutter and press B.")
-                .whitespace_normal()
-                .text_xs()
-                .text_color(theme().faint())
-                .test_id("bm-empty"),
-        ),
-    )
+    .empty(empty_state("Hover a line and press + in its gutter. For several lines, select them in the gutter and press B.", NoteTone::Hint, "bm-empty", vec![]))
     .flex_1()
     .min_h(px(0.0));
     view().flex_1().min_h(px(0.0)).relative().test_id("bookmarks").child(target_strip(w, "fp-target-strip")).child(list)

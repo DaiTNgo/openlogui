@@ -4,17 +4,13 @@ use nsh_base::{dialog as base_dialog, theme};
 use nsh_core::element::Dialog;
 use nsh_core::ModalAnimation;
 use nsh_core::prelude::*;
+use crate::kit::cards::surface;
 use crate::kit::tokens::AppTheme;
 use std::rc::Rc;
 
 /// A modal dialog, card or floating menu surface (`rounded_lg`, 1 pt `SEP` border on `BG`).
 pub(crate) fn dialog_surface(width: f32) -> View {
-    view()
-        .w(px(width))
-        .rounded_lg()
-        .border_1()
-        .border_color(theme().sep())
-        .bg(theme().background)
+    surface(theme().sep()).w(px(width))
 }
 
 /// What sits behind a [`dialog`] card: which scrim, the ids tests find it by, and whether a press on it cancels.

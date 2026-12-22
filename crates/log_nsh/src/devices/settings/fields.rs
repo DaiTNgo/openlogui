@@ -1,21 +1,16 @@
 //! Device Settings: text fields, section help and segmented controls.
 
 use crate::devices::settings::section;
-use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use log_core::device::Device;
 use log_core::device::Kind;
-use nsh_base::theme;
-use nsh_core::element::input;
 use super::form::ADDING;
-use super::form::HINT_LINE_H;
 use super::form::clear_field;
 use super::form::draft;
 use super::form::edit;
 use super::test_foot::pointed;
-use nsh_icon_lucide::Lucide;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
@@ -54,61 +49,26 @@ pub(super) fn problems_of(w: Ws, key: &str, ids: &[&str]) -> Option<String> {
     (!said.is_empty()).then_some(said)
 }
 
-/// What a slot says while nothing is wrong: the words, their color and a test id.
-pub(super) type Hint = Option<(String, AdaptiveColor, Option<&'static str>)>;
-
 /// The one line under a field or a row: what is wrong with one of `ids`, else `hint`. It keeps
 /// its height, so neither moves what follows.
 pub(in crate::devices) fn slot(w: Ws, key: &str, ids: &'static [&'static str], hint: impl Fn() -> Hint + 'static) -> View {
     let key = key.to_string();
-    slot_with(ids[0], move || problems_of(w, &key, ids), hint)
-}
-
-/// [`slot`] with its own rule for what is wrong; the error line's test id is `<id>-error`.
-pub(super) fn slot_with(id: &str, error: impl Fn() -> Option<String> + 'static, hint: impl Fn() -> Hint + 'static) -> View {
-    let id = format!("{id}-error");
-    view().min_h(px(HINT_LINE_H)).min_w(px(0.0)).child(dynamic(move || match error() {
-        Some(t) => view()
-            .flex_row()
-            .items_center()
-            .gap_1()
-            .min_w(px(0.0))
-            .test_id(&id)
-            .child(icon(Lucide::CircleAlert, size::ICON_SM).text_color(theme().destructive))
-            .child(view().flex_1().min_w(px(0.0)).child(text(t).font_family(sans()).text_xs().truncate().text_color(theme().destructive))),
-        None => match hint() {
-            Some((t, color, test_id)) => {
-                let line = text(t).font_family(sans()).text_xs().text_color(color);
-                view().child(match test_id {
-                    Some(id) => line.test_id(id),
-                    None => line,
-                })
-            }
-            None => view(),
-        },
-    }))
+    message_slot(ids[0], move || problems_of(w, &key, ids), hint)
 }
 
 /// A section's heading with one grey line of help under it.
 pub(super) fn section_help(title: &str, help: &str) -> View {
-    section(title).child(text(help.to_string()).font_family(sans()).text_xs().text_color(theme().hint()))
+    section(title).child(note(help.to_string(), NoteTone::Hint))
 }
 
-/// `part`, outlined while the last Test failed at it (`at`: "sign-in", "route"). The line is
-/// always there, clear when not, and the margin takes back its room.
+/// `part`, outlined while the last Test failed at it (`at`: "sign-in", "route").
 pub(super) fn outlined(w: Ws, key: &str, at: &'static str, part: View) -> View {
     let key = key.to_string();
-    view()
-        .mx(px(-3.0))
-        .px(px(2.0))
-        .border_1()
-        .rounded_md()
-        .border_color(move || if pointed(w, &key, at) { theme().error_edge() } else { no_ground() })
-        .child(part)
+    error_outline(part, move || pointed(w, &key, at))
 }
 
 /// A labeled text field of the draft.
-pub(super) fn field(w: Ws, name: &str, label: &str, id: &str, mono_font: bool, get: fn(&Device) -> String, set: fn(&mut Device, &str)) -> View {
+pub(super) fn draft_field(w: Ws, name: &str, label: &str, id: &str, mono_font: bool, get: fn(&Device) -> String, set: fn(&mut Device, &str)) -> View {
     field_hint(w, name, label, id, mono_font, "", get, set)
 }
 
@@ -146,15 +106,12 @@ pub(in crate::devices) fn field_hint(w: Ws, name: &str, label: &str, id: &str, m
     let ssh_host = ssh && id == "set-host";
     let cleared = id.to_string();
     let pasted = signal(false);
-    let mut input = input()
-        .h(px(size::SMALL_BAR_H))
-        .px_2()
-        .rounded_md()
-        .border_1()
-        .border_color(move || if outlined() { theme().error_edge() } else { theme().border })
-        .bg(theme().background)
-        .font_family(if mono_font { mono_family() } else { sans() })
-        .text_xs()
+    let mut input = crate::kit::field();
+    if !mono_font {
+        input = input.words();
+    }
+    input = input
+        .error_when(outlined)
         .element_ref(&target(name, id))
         .label(label.to_string())
         .value(value)
@@ -207,23 +164,5 @@ pub(in crate::devices) fn field_hint(w: Ws, name: &str, label: &str, id: &str, m
             input = input.auto_focus(true);
         }
     }
-    view().flex_1().gap_1().child(ui(label.to_string()).text_xs().text_color(theme().muted_foreground)).child(input)
-}
-
-/// A segmented choice (`Sign in`, `Route`).
-pub(in crate::devices) fn segments(items: Vec<(String, bool, String, Box<dyn Fn()>)>) -> View {
-    segments_of(items.into_iter().map(|(label, on, id, go)| (label, on, id, Some(go))).collect())
-}
-
-/// A segmented choice (`Connect with`): a segment with no action is seen but
-/// not pickable, greyed, "not built yet" in its tooltip (devices-review 04).
-pub(super) fn segments_of(items: Vec<(String, bool, String, Option<Box<dyn Fn()>>)>) -> View {
-    let items = items
-        .into_iter()
-        .map(|(label, on, id, go)| match go {
-            Some(go) => Seg::new(label, id, on, move || go()),
-            None => Seg::disabled(label, id, on, "Not built yet"),
-        })
-        .collect();
-    view().self_start().child(crate::kit::segments("Choice", SegSize::Regular, items))
+    labelled(label.to_string(), input)
 }

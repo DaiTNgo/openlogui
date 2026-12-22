@@ -5,7 +5,6 @@ use crate::devices::FollowIn;
 use crate::devices::files::is_adb;
 use crate::devices::files::is_ssh;
 use crate::devices::files::upload_into;
-use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
@@ -20,7 +19,6 @@ use nsh_base::MenuEvent;
 use nsh_base::context_menu;
 use nsh_base::menu;
 use nsh_base::theme;
-use nsh_core::element::input;
 use nsh_core::overlay::Align;
 use nsh_core::overlay::Placement;
 use nsh_icon_lucide::Lucide;
@@ -42,11 +40,7 @@ pub(super) fn cols_menu(w: Ws, open: Signal<bool>) -> View {
     let list = menu_list("dev-cols-menu")
         .child(item("Permissions", "dev-col-perm", |v| v.perm, |v| v.perm = !v.perm))
         .child(item("Owner", "dev-col-owner", |v| v.owner, |v| v.owner = !v.owner));
-    let trigger = box_btn(size::BTN_SM, size::BTN_XS)
-        .rounded_md()
-        .label("Columns")
-        .test_id("dev-cols")
-        .child(icon(Lucide::Columns3, size::ICON_SM).text_color(theme().muted_foreground));
+    let trigger = ibtn(Lucide::Columns3, "Columns", "dev-cols").no_tip().face();
     view().flex_none().child(
         menu()
             .open(move || Some(open.get()))
@@ -70,7 +64,7 @@ pub(super) fn follow_rows(m: View, caption: impl Into<SharedString>, id: &str, b
     let other = go.clone();
     let m = match caption.into() {
         c if c.is_empty() => m,
-        c => m.child(view().px_2p5().pt_1().child(ui(c).text_xs().text_color(theme().faint()))),
+        c => m.child(view().px_2p5().pt_1().child(note_line(c, NoteTone::Hint))),
     };
     m.child(menu_row("New Live Log Space", "", false, bold, &format!("{id}-new"), move || go(FollowIn::New)))
         .child(menu_row("The open Live Log Space of this Device", "", false, false, &format!("{id}-open"), move || other(FollowIn::Open)))
@@ -94,6 +88,7 @@ pub(super) fn edit_row(w: Ws, name: &str, ed: &crate::devices::Edit, folder: boo
     };
     let (na, nb, nc, nd) = (name.to_string(), name.to_string(), name.to_string(), name.to_string());
     let devs = w.dev;
+    let bad = ed.error.is_some();
     let mut v = view().pl_2p5().pr_1p5().py_1().test_id("dev-edit-row").child(
         view()
             .flex_row()
@@ -101,16 +96,9 @@ pub(super) fn edit_row(w: Ws, name: &str, ed: &crate::devices::Edit, folder: boo
             .gap_1p5()
             .child(icon(if folder { Lucide::Folder } else { Lucide::File }, size::ICON).text_color(theme().muted_foreground))
             .child(
-                input()
+                field()
+                    .error_when(move || bad)
                     .flex_1()
-                    .h(px(size::ROW_H))
-                    .px_1p5()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(if ed.error.is_some() { theme().destructive } else { theme().primary_border() })
-                    .bg(theme().background)
-                    .font_family(crate::kit::mono_family())
-                    .text_xs()
                     .label(format!("{what}: Enter saves, Esc cancels"))
                     .value(text.clone())
                     .selected_range((0, stem))
@@ -131,7 +119,7 @@ pub(super) fn edit_row(w: Ws, name: &str, ed: &crate::devices::Edit, folder: boo
             ),
     );
     if let Some(e) = &ed.error {
-        v = v.child(ui(e.clone()).pl(px(NAME_INSET - sp::LG)).text_xs().text_color(theme().destructive).whitespace_normal().test_id("dev-edit-error"));
+        v = v.child(note(e.clone(), NoteTone::Error).ml(px(NAME_INSET - sp::LG)).test_id("dev-edit-error"));
     }
     v
 }

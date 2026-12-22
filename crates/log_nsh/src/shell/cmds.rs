@@ -6,7 +6,6 @@ use crate::command::ctx::{Ctx, NO_LOG};
 use crate::command::Command;
 use crate::live::space_group::{files_of, int_arg, names_arg};
 use crate::spaces::entry::SpaceKind;
-use crate::ws::SettingsJump;
 use crate::ws::{LeftPanel, Page, Panel, Ws};
 use serde_json::{Value, json};
 
@@ -56,8 +55,7 @@ pub fn workspace() -> Vec<Command> {
         Command { args: OPEN_RECENT_ARGS, palette: false, ..Command::view("workspace.open_recent", "Workspace", "Open a Recent entry", open_recent) },
         all("workspace.open_settings", "Workspace", "Settings", Some(K::OpenSettings), None, |w| crate::ws::show_page(w, Page::Settings)),
         all("workspace.open_keymap", "Workspace", "Keymap", Some(K::OpenKeymap), None, |w| {
-            w.palette.jump_to(SettingsJump::Search("Keymap".into()));
-            crate::ws::show_page(w, Page::Settings)
+            w.open_settings(log_core::prefs::SetPage::Keymap)
         }),
         Command { keymap: Some(K::CloseTab), log_only: true, ..Command::view("workspace.close_tab", "Workspace", "Close Tab", close_tab) },
         win("workspace.close_other_tabs", "Close Other Tabs", Some(K::CloseOtherTabs), |w| {

@@ -42,18 +42,9 @@ pub fn toggle_pretty(w: Ws) {
 /// always there, so the header does not move; on a line with no JSON it
 /// changes nothing.
 pub fn pretty_switch(w: Ws) -> View {
-    pressable()
-        .flex_none()
-        .w(px(size::BTN_SM))
-        .h(px(size::BTN_SM))
-        .items_center()
-        .justify_center()
-        .rounded_md()
-        .bg(move || if pretty_on(w) { theme().primary_soft() } else { rgba(0).into() })
-        .label("Pretty: show the JSON of a line indented")
-        .test_id("inspector-pretty")
+    ibtn(Lucide::Braces, "Pretty: show the JSON of a line indented", "inspector-pretty")
+        .checked(move || pretty_on(w))
         .on_press(move || toggle_pretty(w))
-        .child(icon(Lucide::Braces, size::ICON_SM).text_color(move || if pretty_on(w) { theme().primary } else { theme().muted_foreground }))
 }
 
 /// The block of the current line: its Parent Line and every Continuation
@@ -103,7 +94,7 @@ pub fn body(w: Ws) -> View {
         let body = view().pt_2p5().pb_2p5().pr_3p5();
         let Some((_, rows)) = block.get() else {
             rows_shown.borrow_mut().clear();
-            return body.pl(px(GUTTER_W)).child(text("Click a line to see all of its text here.").font_family(sans()).text_xs().text_color(theme().faint()));
+            return body.pl(px(GUTTER_W)).child(note("Click a line to see all of its text here.", NoteTone::Hint));
         };
         // The lines of the rows, which are the same in every space of one build.
         let Some(sp) = w.file.get_untracked() else { return body };

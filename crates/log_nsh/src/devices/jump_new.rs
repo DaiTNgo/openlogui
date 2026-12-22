@@ -12,10 +12,8 @@ use super::FormError;
 use super::settings::{self, ADDING, draft, edit};
 use log_core::device::{Device, Invalid, Kind, SignIn, Store};
 use crate::kit::*;
-use nsh_base::theme;
 use crate::ws::*;
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 
 /// The key of the new Jump Server's draft in `w.dev.drafts`. No saved Device can have it (a name
 /// starting with a control character), nor the Add Device dialog ([`ADDING`] is empty).
@@ -84,38 +82,36 @@ pub(super) fn panel(w: Ws, target: &str) -> impl IntoElement {
     when(move || on.get(), move || body(w, &t))
 }
 
+/// Every problem the panel was refused with, on one line.
+fn said(w: Ws) -> Option<String> {
+    w.dev.form_error.with(|e| e.as_ref().filter(|e| e.key == KEY).map(|e| e.problems.iter().map(|p| p.message.as_str()).collect::<Vec<_>>().join(" · ")))
+}
+
 fn body(w: Ws, target: &str) -> View {
     // The sign-in part is made again when the way changes, not on a keystroke.
     let way = computed(move || draft(w, KEY).map(|d| d.sign_in));
     let login = log_core::fs_util::user_name().filter(|u| !u.is_empty()).unwrap_or_default();
     let ways = move || {
-        let ways = [SignIn::Agent, SignIn::Key, SignIn::Password]
-            .iter()
-            .map(|&s| {
-                let on = way.get() == Some(s);
-                (s.label().to_string(), on, format!("set-newjump-signin-{}", s.label().to_lowercase().replace(' ', "-")), Box::new(move || edit(w, KEY, |d| d.sign_in = s)) as Box<dyn Fn()>)
-            })
-            .collect();
-        let mut v = view().gap_1p5().child(ui("Sign in").text_xs().text_color(theme().muted_foreground)).child(settings::segments(ways));
+        let ways = [SignIn::Agent, SignIn::Key, SignIn::Password].iter().map(|&s| segment(Some(s), s.label(), format!("set-newjump-signin-{}", s.label().to_lowercase().replace(' ', "-")))).collect();
+        let chosen = segments("Sign in", ways).value(way.get()).on_change(move |s: Option<SignIn>| {
+            if let Some(s) = s {
+                edit(w, KEY, |d| d.sign_in = s)
+            }
+        });
+        let mut v = view().gap_1p5().child(labelled("Sign in", chosen.self_start()));
         if way.get() == Some(SignIn::Key) {
             let key = settings::field_hint(w, KEY, "Key file", "set-newjump-key", true, "~/.ssh/id_ed25519", |d| d.key_path.clone(), |d, s| d.key_path = s.to_string());
             v = v.child(super::ssh_fill::key_row_in(w, KEY, "set-newjump", key));
         }
         v
     };
-    let err = computed(move || w.dev.form_error.with(|e| e.as_ref().filter(|e| e.key == KEY).and_then(|e| e.problems.first().map(|p| p.message.clone()))));
     let t = target.to_string();
     view()
         .pt_2()
         .child(
-            view()
-                .p_2p5()
-                .gap_2()
-                .rounded_lg()
-                .border_1()
-                .border_color(theme().border)
+            card()
                 .test_id("set-newjump")
-                .child(ui("New Jump Server").font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
+                .child(heading("New Jump Server"))
                 .child(
                     view()
                         .flex_row()
@@ -131,17 +127,14 @@ fn body(w: Ws, target: &str) -> View {
                         .child(settings::field_hint(w, KEY, "Name", "set-newjump-name", false, "Its host, if empty", |d| d.name.clone(), |d, s| d.name = s.to_string())),
                 )
                 .child(dynamic(ways))
-                .child(dynamic(move || match err.get() {
-                    Some(text_) => view().test_id("set-newjump-error").child(text(text_).font_family(sans()).text_xs().text_color(theme().destructive)),
-                    None => view(),
-                }))
-                .child(text("Saved as its own Device, like any other; it is this Device's Jump Server once you have saved this form.").font_family(sans()).text_xs().text_color(theme().hint()))
+                .child(message_slot("set-newjump", move || said(w), || None))
+                .child(note("Saved as its own Device, like any other; it is this Device's Jump Server once you have saved this form.", NoteTone::Hint))
                 .child(
                     view()
                         .flex_row()
                         .gap_2()
-                        .child(super::tab::button("Add and use", "set-newjump-add", true, move || add(w, &t)))
-                        .child(super::tab::button("Cancel", "set-newjump-cancel", false, move || close(w))),
+                        .child(btn("Add and use", "set-newjump-add").primary(true).on_press(move || add(w, &t)))
+                        .child(btn("Cancel", "set-newjump-cancel").on_press(move || close(w))),
                 ),
         )
 }

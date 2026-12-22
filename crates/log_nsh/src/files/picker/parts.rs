@@ -2,8 +2,8 @@
 
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
-use nsh_base::{theme, MenuEvent, MenuItemElement, menu, menu_item};
-use crate::kit::overlay::{menu_list, menu_popup_style};
+use nsh_base::{theme, MenuEvent, MenuItemElement, menu};
+use crate::kit::overlay::{menu_choice_row, menu_list, menu_popup_style};
 use nsh_core::overlay::{Align, Placement};
 use crate::ws::*;
 use nsh_core::prelude::*;
@@ -78,96 +78,37 @@ pub fn opt_off(label: impl Into<String>, hint: impl Into<String>, id: impl Into<
 /// One item of a choice's menu: a tick when it is the current one, its label, its hint. An item that is off is
 /// shown dimmed, with its hint saying why, and cannot be chosen.
 fn opt_row(o: Opt) -> MenuItemElement {
-    let on = o.on;
-    let pick = o.pick.clone();
-    let tick = if on { view().w(px(size::ICON_SM)).child(icon(Lucide::Check, size::ICON_SM).text_color(theme().primary)) } else { view().w(px(size::ICON_SM)) };
-    menu_item()
-        .flex_row()
-        .items_center()
-        .h(px(size::SMALL_BAR_H))
-        .gap_2()
-        .px_2p5()
-        .cursor_pointer()
-        .hover(|s| s.bg(crate::kit::colors::fg_over(alpha::HOVER_OVERLAY)))
-        .focus(|s| s.bg(crate::kit::colors::fg_over(alpha::HOVER_OVERLAY)))
-        .role(AccessibilityRole::MenuItemRadio)
-        .checked(move || Some(on))
-        .disabled(!o.ok)
-        .accessibility_label(o.label.clone())
-        .accessibility_description(o.hint.clone())
-        .test_id(&o.id)
-        .on_select(move || pick())
-        .child(tick)
-        .child(ui(o.label.clone()).text_xs().text_color(if o.ok { theme().foreground } else { theme().ghost() }))
-        .child(ui(o.hint.clone()).flex_1().truncate().text_xs().text_color(theme().faint()))
+    let pick = o.pick;
+    menu_choice_row(o.label, o.hint, o.on, o.ok, &o.id, move || pick())
 }
 
 /// A row of Options: its label on the left, its control on the right.
 pub fn orow(label: &str, control: impl IntoElement) -> View {
-    view()
-        .flex_row()
-        .items_center()
-        .min_h(px(size::SMALL_BAR_H))
-        .child(ui(label.to_string()).w(px(LABEL_W)).flex_none().text_xs().text_color(theme().muted_foreground))
-        .child(view().flex_1().min_w(px(0.0)).child(control))
-}
-
-/// A segmented control: one of its parts is on ([`kit::segments`]).
-pub fn seg(parts: Vec<(String, bool, String, Rc<dyn Fn()>)>) -> View {
-    segments("Choice", SegSize::Small, parts.into_iter().map(|(label, on, id, pick)| Seg::new(label, id, on, move || pick())).collect())
+    labelled_row(label.to_string(), LABEL_W, control)
 }
 
 /// The accent button at the end of the sentence (Open, Follow, Copy, Connect).
 pub fn go_button(label: &str, id: &str, can: bool, go: impl Fn() + 'static) -> View {
-    view()
-        .h(px(size::SMALL_BAR_H))
-        .min_w(px(GO_MIN_W))
-        .flex_none()
-        .flex_row()
-        .items_center()
-        .justify_center()
-        .gap_1p5()
-        .px_3()
-        .rounded_md()
-        .cursor_pointer()
-        .border_1()
-        .border_color(if can { theme().primary } else { theme().border })
-        .bg(if can { theme().primary } else { theme().muted })
-        .label(label.to_string())
-        .test_id(id)
-        .on_press(move || {
-            if can {
-                go();
-            }
-        })
-        .child(ui(label.to_string()).text_color(if can { theme().background } else { theme().ghost() }).font_weight(FontWeight::SEMIBOLD))
-        .child(ui("⏎").text_xs().text_color(if can { theme().background } else { theme().ghost() }))
+    btn(label.to_string(), id)
+        .primary(true)
+        .key("⏎")
+        .min_w(GO_MIN_W)
+        .name(label.to_string())
+        .disabled(!can)
+        .on_press(go)
 }
 
 /// The Options button beside the sentence (⌘.).
 pub fn options_button(w: Ws) -> View {
     let adv = w.pk.opt.adv;
-    let on = adv.get();
-    view()
-        .h(px(size::SMALL_BAR_H))
-        .flex_none()
-        .flex_row()
-        .items_center()
-        .gap_1()
-        .px(px(TIGHT_PAD))
-        .rounded_md()
-        .border_1()
-        .border_color(if on { theme().primary_border() } else { theme().border })
-        .bg(if on { theme().selected() } else { theme().background })
-        .cursor_pointer()
-        .label(format!("Options ({})", crate::kit::key_label("mod+.")))
-        .test_id("pk-options")
+    btn("Options", "pk-options")
+        .checked(move || adv.get())
+        .icon(Lucide::SlidersHorizontal)
+        .name(format!("Options ({})", crate::kit::key_label("mod+.")))
         .on_press(move || {
             adv.set(!adv.get_untracked());
             w.pk.opt.pop.set(None);
         })
-        .child(icon(Lucide::SlidersHorizontal, OPTIONS_ICON).text_color(if on { theme().primary } else { theme().fg_2() }))
-        .child(ui("Options").text_xs().text_color(if on { theme().primary } else { theme().fg_2() }))
 }
 
 /// The foot of the picker: the sentence, then its buttons, over its menus.
@@ -210,14 +151,14 @@ pub(crate) const DIALOG_TOP: f32 = 72.0; // token-ok: the picker's own place in 
 /// The field bar: a field with `sp::LG` above and below it.
 pub(crate) const FIELD_BAR_H: f32 = size::FIELD_H + 2.0 * sp::LG;
 /// The foot: a go button with `sp::LG` above and below it.
-pub(crate) const FOOT_H: f32 = size::SMALL_BAR_H + 2.0 * sp::LG;
+pub(crate) const FOOT_H: f32 = size::ROW_H + 2.0 * sp::LG;
 /// A choice's menu: its width, and its bottom just over the foot's buttons.
 pub(crate) const MENU_W: f32 = 300.0; // token-ok: wide enough for a choice and its hint
 /// The label column of Options' rows ("Read", "Into", "File names").
 pub(crate) const LABEL_W: f32 = 96.0; // token-ok: the widest Options label
 /// The Name fields: the new Log Space's, and each file's.
-pub(crate) const SPACE_NAME_W: f32 = 220.0; // token-ok: a Log Space name field
-pub(crate) const FILE_NAME_W: f32 = 170.0; // token-ok: a file name field
+pub(crate) const SPACE_NAME_W: f32 = size::NAME_W;
+pub(crate) const FILE_NAME_W: f32 = size::NAME_SM_W;
 /// The note after a file's Name field ("taken", "a.log is taken"): a fixed
 /// slot, so the path after it stays put as the note changes (ticket 20).
 pub(crate) const NAME_NOTE_W: f32 = 120.0; // token-ok: room for the file name notes
@@ -239,7 +180,3 @@ pub(crate) const TRAIL_W: f32 = 28.0; // token-ok: an archive chevron's button
 pub(crate) const TICKED_W: f32 = 72.0; // token-ok: room for "new server" and "999 ticked"
 /// The go button keeps one width for Open, Follow and Copy (ticket 20).
 pub(crate) const GO_MIN_W: f32 = 92.0; // token-ok: "Follow ⏎" with its padding
-/// The inner padding of the Options and Back buttons and of the segments.
-pub(crate) const TIGHT_PAD: f32 = 9.0; // token-ok: the picker's compact buttons
-/// The Options button's sliders icon, a little under `size::ICON`.
-pub(crate) const OPTIONS_ICON: f32 = 13.0;

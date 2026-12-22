@@ -23,23 +23,14 @@ use crate::devices::Conn;
 use crate::kit::*;
 use nsh_base::theme;
 use crate::files::paths::{Recent, Verb};
-use crate::files::picker::{Since, go_button, orow, seg};
+use crate::files::picker::{Since, go_button, orow};
 use crate::spaces::entry::SourceSpec;
 use crate::ws::*;
-use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use std::rc::Rc;
 
-/// Width of the card.
-const CARD_W: f32 = 520.0; // token-ok: one-of-a-kind card width, room for a long path
-/// The card's padding.
-const CARD_PAD: f32 = 18.0; // token-ok: the card's own padding, as Rename…'s
-/// Gap between the window top and the card (one-of-a-kind).
-const BACKDROP_TOP: f32 = 120.0; // token-ok: card sits in the upper third
-/// The path or folder field, and the glob or time field.
 const FIELD_W: f32 = 340.0; // token-ok: a path on a Device
-const FIELD_SM_W: f32 = 170.0; // token-ok: a glob or a time
+const FIELD_SM_W: f32 = size::NAME_SM_W;
 
 /// A Live Glob as its Log Space keeps it.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -348,8 +339,9 @@ pub fn install(w: Ws) {
         if d.supported() && conn != Conn::On {
             untracked(|| {
                 if conn == Conn::Off && e.tried.get() != d.name {
-                    e.tried.set(d.name.clone());
-                    crate::devices::connect_quiet(w, &d.name);
+                    let n = d.name.clone();
+                    let still = move || e.editing.with_untracked(|x| x.is_some()) && e.device.with_untracked(|x| *x == n);
+                    super::picker::connect_settled(w, d.name.clone(), e.tried, still);
                 }
             });
             return;
@@ -760,41 +752,9 @@ pub fn set_glob_stopped(w: Ws, id: u64, g: &GlobSpec, stopped: bool) {
 
 // ----- the dialog -------------------------------------------------------------
 
-/// A mono field of the dialog, `w_px` wide.
-fn field(w_px: f32, label: &'static str, id: &'static str) -> nsh_core::element::Input {
-    input().w(px(w_px)).h(px(size::BTN)).px_1p5().rounded_md().border_1().border_color(theme().border).font_family(crate::kit::mono_family()).text_xs().label(label).test_id(id)
-}
-
-/// A chip per Device whose files can be followed; the one typed is chosen.
-fn device_chips(w: Ws) -> impl IntoElement {
-    let e = w.live.edit;
-    dynamic(move || {
-        let cur = e.device.get();
-        let mut v = view().flex_row().flex_wrap().items_center().gap_1();
-        for d in super::picker::followable(w) {
-            let here = d.name == cur;
-            let n = d.name.clone();
-            v = v.child(
-                view()
-                    .h(px(size::BTN_SM))
-                    .px_2()
-                    .flex_row()
-                    .items_center()
-                    .rounded_full()
-                    .border_1()
-                    .border_color(if here { theme().primary_border() } else { theme().border })
-                    .bg(if here { theme().selected() } else { theme().background })
-                    .cursor_pointer()
-                    .test_id(&format!("live-edit-device-{}", d.name))
-                    .on_press(move || {
-                        e.error.set(None);
-                        e.device.set(n.clone());
-                    })
-                    .child(ui(d.name.clone()).text_xs().text_color(if here { theme().primary } else { theme().muted_foreground })),
-            );
-        }
-        v
-    })
+/// A field of the dialog, `w_px` wide.
+fn dialog_field(w_px: f32, label: &'static str, id: &'static str) -> nsh_core::element::Input {
+    field().width(w_px).label(label).test_id(id)
 }
 
 /// Start from: the newest lines, the last hour or day, or a time typed.
@@ -806,20 +766,14 @@ fn start_row(w: Ws) -> impl IntoElement {
             return view();
         }
         let since = e.since.get();
-        let s = |label: &str, v: Since, id: &str| {
-            (
-                label.to_string(),
-                since == v,
-                id.to_string(),
-                Rc::new(move || {
-                    e.error.set(None);
-                    e.since.set(v);
-                }) as Rc<dyn Fn()>,
-            )
-        };
-        let mut row = view().flex_row().items_center().gap_2().child(seg(vec![s("Newest lines", Since::Newest, "live-edit-newest"), s("Last 1h", Since::Hour, "live-edit-1h"), s("Last 24h", Since::Day, "live-edit-24h"), s("A time…", Since::Time, "live-edit-time")]));
+        let ways = vec![segment(Since::Newest, "Newest lines", "live-edit-newest"), segment(Since::Hour, "Last 1h", "live-edit-1h"), segment(Since::Day, "Last 24h", "live-edit-24h"), segment(Since::Time, "A time…", "live-edit-time")];
+        let picked = segments("Start from", ways).size(SegSize::Small).value(since).on_change(move |v| {
+            e.error.set(None);
+            e.since.set(v);
+        });
+        let mut row = view().flex_row().items_center().gap_2().child(picked);
         if since == Since::Time {
-            row = row.child(field(FIELD_SM_W, "Start from", "live-edit-at").placeholder("10:00 or 2026-12-12 09:30").value(e.at).on_change(move |t: &str| {
+            row = row.child(dialog_field(FIELD_SM_W, "Start from", "live-edit-at").placeholder("10:00 or 2026-12-12 09:30").value(e.at).on_change(move |t: &str| {
                 e.error.set(None);
                 e.at.set(t.to_string());
             }));
@@ -831,35 +785,34 @@ fn start_row(w: Ws) -> impl IntoElement {
 /// What Save would do, or why it cannot: under the fields.
 fn status(w: Ws) -> View {
     let e = w.live.edit;
-    let line = |t: String, color: AdaptiveColor, id: &str| view().child(ui(t).text_xs().text_color(color).test_id(id));
     if let Some(why) = e.error.get() {
-        return line(why, theme().destructive, "live-edit-error");
+        return view().child(note(why, NoteTone::Error).test_id("live-edit-error"));
     }
     let glob = e.editing.with(|x| matches!(x, Some(Editing::Glob { .. })));
     match check(w) {
-        Check::Same => line(if glob { "Change the glob, the folder or the Device to save".into() } else { "Change the path, the Device or the Starting Time to save".into() }, theme().faint(), "live-edit-same"),
+        Check::Same => view().child(note(if glob { "Change the glob, the folder or the Device to save" } else { "Change the path, the Device or the Starting Time to save" }, NoteTone::Hint).test_id("live-edit-same")),
         Check::Wait(t) => {
             let device = e.device.get();
-            let mut v = view().gap_2().child(line(t, theme().faint(), "live-edit-wait"));
+            let mut v = view().gap_2().child(note(t, NoteTone::Hint).test_id("live-edit-wait"));
             // The Device asks something (a password, a host key to trust) before it lists.
             if w.dev.rt_of(&device).conn == Conn::Connecting {
                 v = v.child(crate::devices::tab::sign_in(w, device));
             }
             v
         }
-        Check::Bad(t) => line(t, theme().destructive, "live-edit-error"),
-        Check::File { note, other } => {
-            let mut v = view().gap_1().child(line(note, theme().fg_2(), "live-edit-note"));
+        Check::Bad(t) => view().child(note(t, NoteTone::Error).test_id("live-edit-error")),
+        Check::File { note: said, other } => {
+            let mut v = view().gap_1().child(note(said, NoteTone::Muted).test_id("live-edit-note"));
             if other {
-                v = v.child(line("Another file: the lines read so far go, and leave their Bookmarks".into(), theme().warn_text(), "live-edit-warn"));
+                v = v.child(note("Another file: the lines read so far go, and leave their Bookmarks", NoteTone::Warn).test_id("live-edit-warn"));
             }
             v
         }
         Check::Glob(plan) => {
-            let mut v = view().gap_1().child(line(plan.summary(), theme().foreground, "live-edit-preview"));
+            let mut v = view().gap_1().child(note(plan.summary(), NoteTone::Muted).test_id("live-edit-preview"));
             let stopped = e.editing.with(|x| matches!(x, Some(Editing::Glob { glob, .. }) if glob.stopped));
             if stopped {
-                v = v.child(line("Stopped: matching files are added when you resume".into(), theme().muted_foreground, "live-edit-stopped"));
+                v = v.child(note("Stopped: matching files are added when you resume", NoteTone::Muted).test_id("live-edit-stopped"));
             }
             v
         }
@@ -875,26 +828,30 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             Editing::Glob { glob, .. } => ("Edit Live Glob", format!("{}:{}", glob.device, glob.pat()), true),
         };
         let edited = move || e.error.set(None);
-        let mut card = dialog_surface(CARD_W)
-            .p(px(CARD_PAD))
-            .gap_2p5()
+        let mut card = dialog_card(size::DIALOG_LG)
             .test_id("live-edit")
             .on_press(|| {})
-            .child(ui(title).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
+            .child(dialog_title(title))
             .child(mono(was).truncate().text_xs().text_color(theme().faint()).test_id("live-edit-was"))
-            .child(orow("Device", device_chips(w)));
+            .child(orow(
+                "Device",
+                super::picker::device_chips(w, "live-edit-device", move || e.device.get(), move |name| {
+                    e.error.set(None);
+                    e.device.set(name);
+                }),
+            ));
         if glob {
             card = card
                 .child(orow(
                     "Folder",
-                    field(FIELD_W, "Folder", "live-edit-folder").value(e.path).on_change(move |s: &str| {
+                    dialog_field(FIELD_W, "Folder", "live-edit-folder").value(e.path).on_change(move |s: &str| {
                         edited();
                         e.path.set(s.to_string());
                     }).auto_focus(true).element_ref(&e.field),
                 ))
                 .child(orow(
                     "Files",
-                    field(FIELD_SM_W, "Glob", "live-edit-pattern").placeholder("*.log").value(e.pattern).on_change(move |s: &str| {
+                    dialog_field(FIELD_SM_W, "Glob", "live-edit-pattern").placeholder("*.log").value(e.pattern).on_change(move |s: &str| {
                         edited();
                         e.pattern.set(s.to_string());
                     }),
@@ -903,7 +860,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             card = card
                 .child(orow(
                     "Path",
-                    field(FIELD_W, "Path", "live-edit-path").value(e.path).on_change(move |s: &str| {
+                    dialog_field(FIELD_W, "Path", "live-edit-path").value(e.path).on_change(move |s: &str| {
                         edited();
                         e.path.set(s.to_string());
                     }).auto_focus(true).element_ref(&e.field),
@@ -911,18 +868,15 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                 .child(start_row(w));
         }
         card = card.child(dynamic(move || status(w))).child(
-            view()
-                .flex_row()
-                .gap_2()
-                .pt_1()
-                .child(spacer())
-                .child(crate::devices::tab::button("Cancel", "live-edit-cancel", false, move || cancel(w)))
-                .child(dynamic(move || {
+            dialog_foot(vec![
+                btn("Cancel", "live-edit-cancel").on_press(move || cancel(w)),
+                view().child(dynamic(move || {
                     let can = matches!(check(w), Check::File { .. } | Check::Glob(_)) && e.error.with(Option::is_none);
                     go_button("Save", "live-edit-save", can, move || save(w))
                 })),
+            ]),
         );
-        dialog(BACKDROP_TOP, Scrim::new().backdrop_id("live-edit-backdrop"), move || cancel(w), card).into_element()
+        dialog(size::DIALOG_TOP, Scrim::new().backdrop_id("live-edit-backdrop"), move || cancel(w), card).into_element()
     })
 }
 

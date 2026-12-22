@@ -1,6 +1,5 @@
 //! Device Files: the path field and its suggestions.
 
-use crate::devices::files::HINT_H;
 use crate::devices::files::filter_field;
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
@@ -8,7 +7,6 @@ use crate::ws::*;
 use nsh_core::prelude::*;
 use log_core::device;
 use nsh_base::theme;
-use nsh_core::element::input;
 use nsh_core::element::overlay;
 use nsh_core::keymap::When;
 use nsh_core::overlay::Align;
@@ -192,17 +190,9 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
         let (na, nb, nc, nd, ne) = (n.clone(), n.clone(), n.clone(), n.clone(), n.clone());
         let typed2 = typed.clone();
         let (anchor2, anchor3) = (anchor.clone(), anchor.clone());
-        input()
+        field()
             .element_ref(&anchor)
             .w_full()
-            .h(px(size::ROW_H))
-            .px(px(PATH_PAD))
-            .rounded_md()
-            .border_1()
-            .border_color(theme().primary_border())
-            .bg(theme().background)
-            .font_family(crate::kit::mono_family())
-            .text_xs()
             .placeholder("/var/log/…")
             .label("Type a folder and press Enter to go there, a file to select it, or a glob such as /var/log/api/*.log. Tab completes a folder, Esc goes back.")
             .value(display)
@@ -279,24 +269,15 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
             let np = np.clone();
             view().child(
                 overlay().anchor(&anchor).placement(Placement::Bottom).align(Align::Start).offset(Points(sp::XXS)).child(
-                    view()
-                        .min_w(px(SUGGEST_W))
-                        .py_1()
-                        .rounded_lg()
-                        .border_1()
-                        .border_color(theme().border)
-                        .bg(theme().background)
+                    popover_card(SUGGEST_W)
                         .test_id("dev-path-suggest")
                         .children(v.into_iter().enumerate().map(move |(i, f)| {
                             let complete = complete.clone();
                             let f2 = f.clone();
                             let np = np.clone();
-                            row_btn()
-                                .h(px(size::ROW_H))
-                                .gap_1p5()
-                                .px_2p5()
+                            list_row(format!("dev-suggest-{f}"))
+                                .face()
                                 .focusable(false)
-                                .test_id(&format!("dev-suggest-{f}"))
                                 .on_press_down(move || {
                                     picking.set(true);
                                     // A press let go elsewhere picks nothing: the field is then left.
@@ -310,7 +291,7 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                                 })
                                 .on_press(move || complete(&f2))
                                 .child(icon(Lucide::Folder, size::ICON_SM).text_color(theme().muted_foreground))
-                                .child(mono(format!("{f}/")).flex_1().text_xs().text_color(theme().foreground))
+                                .child(mono(format!("{f}/")).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().foreground))
                                 .child(mono(if i == 0 { "Tab" } else { "" }).text_xs().text_color(theme().faint()))
                         })),
                 ),
@@ -360,8 +341,7 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
             let nd = n.clone();
             let status = computed(move || devs.rt_with(&nd, |rt| (rt.deleting, rt.waiting_logs.clone())));
             let nn = n.clone();
-            view().flex_none().h(px(HINT_H)).flex_row().items_center().child(dynamic(move || {
-                let line = |s: String| ui(s).flex_1().min_w(px(0.0)).truncate().text_xs();
+            view().flex_none().h(px(size::NOTE_LINE_H)).flex_row().items_center().child(dynamic(move || {
                 let (deleting, waiting) = status.get();
                 if let Some((done, of)) = deleting {
                     let n = nn.clone();
@@ -371,8 +351,8 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                         .items_center()
                         .gap_1p5()
                         .test_id("dev-deleting")
-                        .child(line(format!("Deleting… {done}/{of}")).text_color(theme().destructive))
-                        .child(text_btn("Stop", "dev-delete-stop", move || xfer::stop_delete(&n)));
+                        .child(note_line(format!("Deleting… {done}/{of}"), NoteTone::Error).flex_1().min_w(px(0.0)))
+                        .child(link_btn("Stop", "dev-delete-stop").on_press(move || xfer::stop_delete(&n)));
                 }
                 if let Some(dir) = waiting.first().cloned() {
                     let n = nn.clone();
@@ -384,17 +364,17 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                         .gap_1p5()
                         .test_id("dev-waiting-logs")
                         .label(format!("Follows them once a .log file is in {dir}"))
-                        .child(line(format!("Waiting for *.log in {dir}…{more}")).text_color(theme().fg_2()))
-                        .child(text_btn("Cancel", "dev-waiting-cancel", move || crate::devices::stop_waiting_logs(w, &n, &dir)));
+                        .child(note_line(format!("Waiting for *.log in {dir}…{more}"), NoteTone::Muted).flex_1().min_w(px(0.0)))
+                        .child(link_btn("Cancel", "dev-waiting-cancel").on_press(move || crate::devices::stop_waiting_logs(w, &n, &dir)));
                 }
-                let hint = |s: &str, id: &str| view().flex_1().min_w(px(0.0)).test_id(id).child(line(s.to_string()).text_color(theme().hint()));
-                if device::is_glob(&path_sig.get()) {
-                    hint("A glob: every file of the folder it matches is picked.", "dev-glob-hint")
+                let (said, id) = if device::is_glob(&path_sig.get()) {
+                    ("A glob: every file of the folder it matches is picked.", "dev-glob-hint")
                 } else if editing.get() {
-                    hint("Enter goes there; Tab completes a folder; Esc goes back.", "dev-path-hint")
+                    ("Enter goes there; Tab completes a folder; Esc goes back.", "dev-path-hint")
                 } else {
-                    hint("A folder lists it, a file selects it, a glob picks what it matches.", "dev-path-hint")
-                }
+                    ("A folder lists it, a file selects it, a glob picks what it matches.", "dev-path-hint")
+                };
+                view().flex_1().min_w(px(0.0)).test_id(id).child(note_line(said, NoteTone::Hint))
             }))
         })
 }

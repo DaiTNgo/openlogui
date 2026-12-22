@@ -62,8 +62,6 @@ const NAME_MAX_W: f32 = 150.0;
 /// How far a file's row is in: past the space row's lead and chevron, and a
 /// step more, so its icon sits under the space's name.
 const FILE_INDENT: f32 = sp::SM + size::ICON_LG + sp::SM;
-/// The line height of the note shown while there is no Log Space (it wraps). One of a kind.
-const NOTE_LINE_H: f32 = 18.0;
 
 /// Whether dragging `from_id` onto `target_id` places it below `target_id`
 /// (`true` when `from_id` comes from above `target_id` in sidebar order).
@@ -74,19 +72,9 @@ pub(crate) fn space_drop_below(order: &[u64], from_id: u64, target_id: u64) -> O
 }
 
 fn space_preview(glyph: nsh_icon::Icon, name: String) -> View {
-    view()
-        .h(px(ROW))
-        .flex_row()
-        .items_center()
-        .gap_1p5()
-        .px_2()
-        .rounded_md()
-        .border_1()
-        .border_color(theme().primary)
-        .bg(theme().background)
-        .test_id("space-drag-preview")
-        .child(icon(glyph, size::ICON).text_color(theme().primary))
+    drag_card(icon(glyph, size::ICON).text_color(theme().primary))
         .child(ui(name).max_w(px(NAME_MAX_W)).truncate().text_color(theme().foreground))
+        .test_id("space-drag-preview")
 }
 
 /// The end of a row: the green dot of a connected Live Log Space (`dot`, its
@@ -96,7 +84,6 @@ fn space_preview(glyph: nsh_icon::Icon, name: String) -> View {
 fn more(w: Ws, key: (u64, Option<usize>), t: Target, dot_id: Option<String>) -> impl IntoElement {
     let hover = w.sb.hover;
     dynamic(move || {
-        let slot = || inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md().flex_none().mr_1();
         if hover.get() != Some(key) {
             let mut v = view().w(px(size::BTN_XS)).h(px(size::BTN_XS)).flex_none().mr_1().items_center().justify_center();
             if let Some(id) = &dot_id {
@@ -104,11 +91,11 @@ fn more(w: Ws, key: (u64, Option<usize>), t: Target, dot_id: Option<String>) -> 
             }
             return v;
         }
-        slot()
-            .label("Log Space actions")
-            .test_id(&format!("row-more-{}-{}", key.0, key.1.map_or("space".to_string(), |i| i.to_string())))
+        more_btn("Log Space actions", format!("row-more-{}-{}", key.0, key.1.map_or("space".to_string(), |i| i.to_string())))
+            .size(BtnSize::Xs)
+            .in_row()
             .on_press(move || crate::shell::space_menu::popup_actions(w, t))
-            .child(more_dots(size::ICON).text_color(theme().fg_2()))
+            .mr_1()
     })
 }
 
@@ -266,7 +253,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
     let v = view().py_1().test_id("sidebar");
     let (rows, shown) = match tree {
         Tree::Empty(msg) => {
-            return v.child(text(msg).font_family(sans()).text_xs().line_height(px(NOTE_LINE_H)).text_color(theme().faint()).px_3p5().pt_2p5().test_id("spaces-empty"));
+            return v.child(note(msg, NoteTone::Hint).mx_3p5().mt_2p5().test_id("spaces-empty"));
         }
         Tree::Rows(rows, shown) => (rows, shown),
     };
@@ -283,14 +270,9 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
         let preview_name = e.name.clone();
         // The chevron is its own target: only it collapses or expands.
         let chevron = if many {
-            box_btn(size::ICON_LG, size::ICON_LG).rounded_sm()
-                .flex_none()
-                .label(if open { "Collapse" } else { "Expand" })
-                .test_id(&format!("chevron-{id}"))
-                .on_press(move || {
-                    crate::spaces::set_collapsed(w, id, open);
-                })
-                .child(icon(if open { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(theme().muted_foreground))
+            chevron_btn(move || open, if open { "Collapse" } else { "Expand" }, format!("chevron-{id}")).on_press(move || {
+                crate::spaces::set_collapsed(w, id, open);
+            })
         } else {
             view().w(px(size::ICON_LG)).flex_none()
         };
@@ -416,8 +398,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                         move || sb.file_over.get().is_some_and(|(s, f, _)| s == id && f == i),
                         move || {
                             let below = sb.file_over.get().is_some_and(|(_, _, b)| b);
-                            let line = view().absolute().left_1().right_1().h_0p5().bg(theme().primary).test_id(&format!("space-{id}-file-drop-{i}"));
-                            if below { line.bottom(px(0.0)) } else { line.top(px(0.0)) }
+                            drop_line(below).test_id(&format!("space-{id}-file-drop-{i}"))
                         },
                     ));
                 // Most of its lines do not match the Log Space's Log Format (ADR-0022).
@@ -443,14 +424,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
             move || sb.drop_over.get().is_some_and(|(t, _)| t == id),
             move || {
                 let below = sb.drop_over.get().is_some_and(|(_, b)| b);
-                let line = view()
-                    .absolute()
-                    .left_1()
-                    .right_1()
-                    .h_0p5()
-                    .bg(theme().primary)
-                    .test_id(&format!("space-drop-{id}"));
-                if below { line.bottom(px(0.0)) } else { line.top(px(0.0)) }
+                drop_line(below).test_id(&format!("space-drop-{id}"))
             },
         ));
         v = v.child(block);
@@ -563,10 +537,10 @@ pub fn left_dock(w: Ws) -> View {
                             open_picker();
                         }
                     })
-                    .child(ui("+").text_sm().text_color(theme().primary))
+                    .child(icon(Lucide::Plus, size::ICON_SM).text_color(theme().primary))
                     .child(ui(move || SharedString::from(if devices() { "Add Device" } else { "Open Files…" })).text_color(theme().primary).font_weight(FontWeight::MEDIUM))
                     .child(spacer())
-                    .child(mono(move || SharedString::from(if devices() { String::new() } else { crate::kit::key_label("mod+o") })).text_xs().text_color(theme().faint())),
+                    .child(key_hint(move || SharedString::from(if devices() { String::new() } else { crate::kit::key_label("mod+o") }))),
             )
             // ▾ only on the Devices dock (Add Device, Import, Quick Connect): Open
             // Files has every way to open in its own dialog. It is the trigger of the

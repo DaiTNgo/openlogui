@@ -1,5 +1,8 @@
 //! The head and the trace list.
 
+/// The Spans and Errors columns: a count.
+const COUNT_W: f32 = 40.0; // token-ok: four digits
+
 use crate::kit::tokens::AppTheme;
 use crate::otel::ListFilter;
 use crate::otel::SortBy;
@@ -13,22 +16,22 @@ use crate::otel::traces::time_text;
 use log_core::telemetry::assemble::TraceSummary;
 use log_core::telemetry::diag::Level;
 use nsh_base::theme;
-use nsh_core::element::input;
 use crate::kit::*;
+use crate::kit::Appearance;
 use crate::ws::*;
 use nsh_core::prelude::*;
 
 pub(super) fn head(tab: Tab) -> View {
-    let field = input()
-        .font_family(crate::kit::mono_family())
-        .text_xs()
+    let filter = field()
+        .sized(FieldSize::Small)
         .placeholder("Filter — trace id, span name or service")
         .label("Filter the traces")
         .value(move || tab.filter.get().text)
         .on_change(move |s: &str| tab.filter.update(|f| f.text = s.to_string()))
         .test_id("otel-filter")
         .flex_1()
-        .min_w(px(0.0));
+        .min_w(px(0.0))
+        .max_w(px(360.0));  // token-ok: the widest the search field grows
     let count = mono(move || {
         let n = tab.traces.with(Visible::len);
         SharedString::from(if tab.filter.with(ListFilter::is_empty) { plural(n, "trace") } else { format!("{} shown", plural(n, "trace")) })
@@ -36,8 +39,12 @@ pub(super) fn head(tab: Tab) -> View {
     .text_xs()
     .text_color(theme().muted_foreground)
     .test_id("otel-count");
-    let errors_only = soft_toggle("Errors only", "otel-errors-only", move || tab.filter.get().errors_only, move || tab.filter.update(|f| f.errors_only = !f.errors_only));
-    let clear = when(move || !tab.filter.with(ListFilter::is_empty), move || text_btn("Clear", "otel-filter-clear", move || tab.filter.set(ListFilter::default())));
+    let errors_only = btn("Errors only", "otel-errors-only")
+        .appearance(Appearance::Subtle)
+        .size(BtnSize::Small)
+        .checked(move || tab.filter.get().errors_only)
+        .on_press(move || tab.filter.update(|f| f.errors_only = !f.errors_only));
+    let clear = when(move || !tab.filter.with(ListFilter::is_empty), move || link_btn("Clear", "otel-filter-clear").on_press(move || tab.filter.set(ListFilter::default())));
     let diag = dynamic(move || {
         let _ = tab.seen.get();
         let Some(m) = tab.model.get() else { return view() };
@@ -52,8 +59,7 @@ pub(super) fn head(tab: Tab) -> View {
             (e, wn) => format!("{} · {}", plural(e as usize, "error"), plural(wn as usize, "warning")),
         };
         let (fg, bg) = if e > 0 { (theme().destructive, theme().error_soft()) } else { (theme().warn_text(), theme().warn_soft()) };
-        pressable()
-            .rounded_md()
+        disclosure_trigger(pressable().rounded_md(), move || tab.diag_open.get())
             .label("Lines a rule took but could not read — click to list them")
             .test_id("otel-diag")
             .on_press(move || tab.diag_open.update(|v| *v = !*v))
@@ -71,9 +77,9 @@ pub(super) fn head(tab: Tab) -> View {
     .text_color(theme().faint())
     .test_id("otel-progress");
     small_bar(false)
-        .gap_1p5()
+        .gap_1p5() // style-ok: the Traces head is a toolbar of controls, and a small bar has no gap of its own
         .child(ui("Traces").font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
-        .child(field_box_on(move || false).h(px(size::BTN)).flex_1().max_w(px(360.0)).child(field))  // token-ok: the widest the search field grows
+        .child(filter)
         .child(errors_only)
         .child(clear)
         .child(count)
@@ -100,7 +106,7 @@ pub(super) fn trace_list(w: Ws, tab: Tab) -> View {
     })
     .estimated_item_size(px(size::ROW_H * 2.0))
     .empty(
-        view().p_2p5().gap_1p5().child(ui("No trace matches the filter.").text_color(theme().faint()).test_id("otel-no-match")).child(text_btn("Clear the filter", "otel-no-match-clear", move || tab.filter.set(ListFilter::default()))),
+        empty_state("No trace matches the filter.", NoteTone::Hint, "otel-no-match", vec![link_btn("Clear the filter", "otel-no-match-clear").on_press(move || tab.filter.set(ListFilter::default()))]),
     )
     .flex_1()
     .min_h(px(0.0));
@@ -124,10 +130,11 @@ pub(super) fn trace_row(w: Ws, tab: Tab, i: usize, t: TraceSummary) -> View {
     let errors = t.error_count;
     let span_count = t.span_count;
     let name = root_label(&t).to_string();
-    list_row_on(chosen)
-        .h(px(size::ROW_H * 2.0))
-        .label(format!("Trace {id}"))
-        .test_id(&format!("otel-trace-{i}"))
+    // `Small`: the insets of `titles_row`, whose columns these stand under.
+    list_row(format!("otel-trace-{i}"))
+        .size(RowSize::Small)
+        .selected(chosen)
+        .grows()
         .on_press(move || {
             tab.cursor.set(i);
             tab.trace.set(Some(id));
@@ -135,6 +142,7 @@ pub(super) fn trace_row(w: Ws, tab: Tab, i: usize, t: TraceSummary) -> View {
             tab.list_ref.focus();
             let _ = w;
         })
+        .label(format!("Trace {id}"))
         .child(
             view()
                 .flex_1()
@@ -151,8 +159,8 @@ pub(super) fn trace_row(w: Ws, tab: Tab, i: usize, t: TraceSummary) -> View {
                 .child(mono(format!("{} · {} · {}", t.root_service, time_text(t.start_ns), &id.to_string()[..8])).truncate().text_xs().text_color(theme().faint())),
         )
         .child(mono(duration_text(t.duration_ns())).w(px(64.0)).flex_none().text_xs())  // token-ok: the width of the Duration column
-        .child(when(move || full_list(tab), move || mono(span_count.to_string()).w(px(40.0)).flex_none().text_xs().text_color(theme().muted_foreground)))  // token-ok: the width of the Spans column
-        .child(when(move || full_list(tab), move || mono(errors.to_string()).w(px(40.0)).flex_none().text_xs().text_color(if errors > 0 { theme().destructive } else { theme().faint() })))  // token-ok: the width of the Errors column
+        .child(when(move || full_list(tab), move || mono(span_count.to_string()).w(px(COUNT_W)).flex_none().text_xs().text_color(theme().muted_foreground)))
+        .child(when(move || full_list(tab), move || mono(errors.to_string()).w(px(COUNT_W)).flex_none().text_xs().text_color(if errors > 0 { theme().destructive } else { theme().faint() })))
 }
 
 /// Whether the trace list is wide enough for its Spans and Errors columns.

@@ -156,15 +156,10 @@ pub(super) fn bug_strip(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement 
         Some(bug) => {
             let n = n.clone();
             let cancel = (!bug.pulling).then(|| {
-                row_btn()
-                    .h(px(size::BTN_SM))
-                    .px_2()
-                    .rounded_md()
-                    .bg(soft_ground(false))
-                    .label("Cancel the bug report: nothing is downloaded")
-                    .test_id("dev-bugreport-cancel")
+                btn("Cancel", "dev-bugreport-cancel")
+                    .size(BtnSize::Small)
+                    .name("Cancel the bug report: nothing is downloaded")
                     .on_press(move || crate::devices::bugreport::cancel(w, &n))
-                    .child(ui("Cancel").text_xs().text_color(theme().fg_2()))
             });
             view()
                 .flex_row()

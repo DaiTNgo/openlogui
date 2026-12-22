@@ -187,10 +187,10 @@ fn search_and_find_keep_their_histories() {
     assert_list(&mut app, sh, &["time(out|d)", "timeout && payment", "refused", "seeded"]);
     assert!(shows(&app, &format!("id:{sh}-regex-1")) && !shows(&app, &format!("id:{sh}-regex-2")), "only the regex entry has .*");
     close_list(&mut app, sh);
-    let regex_on = app.screen().view_style("id:regex").unwrap();
+    let regex_on = app.screen().accessibility_state("id:regex").unwrap().pressed;
     app.press("id:regex").unwrap();
     settle(&mut app, 100);
-    let regex_off = app.screen().view_style("id:regex").unwrap();
+    let regex_off = app.screen().accessibility_state("id:regex").unwrap().pressed;
     assert_ne!(regex_on, regex_off);
 
     // ↓ while the list is closed: the next Match, as before.
@@ -210,7 +210,7 @@ fn search_and_find_keep_their_histories() {
     app.press(&format!("id:{sh}-item-1")).unwrap();
     settle(&mut app, 400);
     assert_eq!(app.screen().input_text("id:search"), Ok(Some("time(out|d)")));
-    assert_eq!(app.screen().view_style("id:regex").unwrap(), regex_on, "the Regex switch is on again");
+    assert_eq!(app.screen().accessibility_state("id:regex").unwrap().pressed, regex_on, "the Regex switch is on again");
     assert!(!shows(&app, &format!("id:{sh}")), "the list closed");
     wait_until(&mut app, "the regex runs", |a| texts(a).iter().any(|t| t == "3 matches" || t.ends_with(" of 3")));
 
@@ -222,7 +222,7 @@ fn search_and_find_keep_their_histories() {
     settle(&mut app, 400);
     assert!(!shows(&app, &format!("id:{sh}")), "Enter closed the list");
     assert_eq!(app.screen().input_text("id:search"), Ok(Some("refused")));
-    assert_eq!(app.screen().view_style("id:regex").unwrap(), regex_off, "Regex off, as the entry");
+    assert_eq!(app.screen().accessibility_state("id:regex").unwrap().pressed, regex_off, "Regex off, as the entry");
     wait_until(&mut app, "refused runs", |a| texts(a).iter().any(|t| t == "1 match" || t == "1 of 1"));
     open_list(&mut app, sh);
     assert_list(&mut app, sh, &["refused", "time(out|d)", "timeout && payment", "seeded"]);

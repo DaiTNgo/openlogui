@@ -63,18 +63,17 @@ pub(super) fn selection(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement 
         let mut head = view()
             .flex_row()
             .items_center()
+            // As high with Clear as without: the list above keeps its height.
+            .h(px(size::BTN_XS))
             .gap_1p5()
-            .child(ui(what).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(if picks_shown { theme().foreground } else { theme().faint() }).test_id("dev-selection-text"));
+            .child(ui(what).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(if picks_shown { theme().foreground } else { theme().hint() }).test_id("dev-selection-text"));
         // Clear: a stray click would lose a selection of many rows otherwise unseen.
         if picks_shown && !glob {
             head = head.child(
-                pressable()
-                    .px_1p5()
-                    .rounded_md()
-                    .label("Clear the selection")
-                    .test_id("dev-clear-selection")
-                    .on_press(move || crate::devices::clear_selection(w, &c))
-                    .child(ui("Clear").text_xs().text_color(theme().primary)),
+                link_btn("Clear", "dev-clear-selection")
+                    .size(BtnSize::Xs)
+                    .name("Clear the selection")
+                    .on_press(move || crate::devices::clear_selection(w, &c)),
             );
         }
         view()
@@ -93,15 +92,12 @@ pub(super) fn selection(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement 
                     .gap_1p5()
                     .child(spacer())
                     .child(
-                        crate::devices::tab::button("Open a copy", "dev-copy", false, move || {
-                            if copy_live {
-                                crate::devices::open_files(w, &a, p1.clone(), None)
-                            }
-                        })
-                        .opacity(if copy_live { 1.0 } else { alpha::DIM }),
+                        btn("Open a copy", "dev-copy")
+                            .disabled(!copy_live)
+                            .on_press(move || crate::devices::open_files(w, &a, p1.clone(), None)),
                     )
                     .child(if live {
-                        let trigger = crate::devices::tab::button_face(follow, "dev-follow", true);
+                        let trigger = btn(follow, "dev-follow").primary(true).face();
                         let list = follow_rows(menu_list("dev-follow-menu"), "", "dev-follow", false, move |choice| {
                             if logcat {
                                 crate::devices::follow_sources(w, &b, p2.clone(), true, choice)
@@ -125,7 +121,7 @@ pub(super) fn selection(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement 
                                 .child(list),
                         )
                     } else {
-                        crate::devices::tab::button(follow, "dev-follow", true, || {}).opacity(alpha::DIM)
+                        btn(follow, "dev-follow").primary(true).disabled(true).on_press(|| {})
                     }),
             )
     })

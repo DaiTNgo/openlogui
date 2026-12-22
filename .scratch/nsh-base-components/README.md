@@ -73,3 +73,37 @@ module of `log_nsh`, not a crate. `Tabs`, `Accordion`, `Collapsible`, `Select`, 
 
 Tickets 01, 02, 05, 06, 07 here still say `ready-for-agent`, but the code has their main change
 (`kit/buttons.rs`, `kit/overlay.rs`, `shell/tab_bar.rs`, `devices/settings/route.rs`, `bottom/dnd.rs`). Check their boxes, then close them.
+
+# Everything into the kit: the tickets (2026-12-22)
+
+Rule: a component is written once, in `crates/log_nsh/src/kit/`, from tokens and nsh builders. A feature gives it values, state and
+what a press does. Not a feature's own copy, not its own sizes, and `token-ok` only for a size no other screen has.
+
+| Order | Ticket | Component |
+|---|---|---|
+| 1 | 10 | Action button (`devices::tab::button`, about 76 calls, and 10 more copies) |
+| 1 | 11 | Text field (61 `input()`) |
+| 1 | 15 | Notes, hints, error line that keeps its room, empty state |
+| 1 | `ui-behaviors/03` | Switch and checkbox rows (about 20) |
+| 2 | 13 | Icon buttons |
+| 2 | 14 | Chips |
+| 2 | 16 | Section headings, labelled rows |
+| 2 | 18 | Dropdown triggers, menu rows |
+| 3 | 17 | Cards, popover surfaces, dialog frame |
+| 3 | 12 | Pressable rows; guard against bare `.on_press` |
+| 4 | 19 | Guard: no new look in a feature |
+
+Tickets of one step can be done side by side only by files that do not overlap: `devices/settings/`, `commands/tab.rs`, `live/picker.rs`
+and `kit/` itself are touched by most, so one after the other is safer.
+
+Stays outside the kit (ADR-0047 or domain drawing): log grid, Column Header, Overview ruler, Ruler Lens, Trace waterfall, sidebar tree,
+Bottom View columns, Terminal, QR code. List rows with content of one feature (`shell/left_dock.rs` `row_of`, `live/open_picker/local.rs` `row`,
+`shell/start.rs` `entry`) keep their content; their ground, hover and focus come from ticket 12.
+
+Counts are from grep on `src/` at `bde7909c` and can be off by a few.
+
+## State, 2026-12-22 (branch `claude/kit-components`)
+
+Tickets 10–19 and `ui-behaviors/03` are done (12 and 19 finished on `claude/kit-leftovers`). All 849 tests of `--lib`, `views`,
+`devices_files`, `live`, `terminal_commands` and `mcp_otel` pass. The app was not looked at on screen. New builders and what to use when:
+`docs/agents/add-a-feature.md`, "Widgets". The guard is `crates/log_nsh/tests/views/no_own_looks.rs`.

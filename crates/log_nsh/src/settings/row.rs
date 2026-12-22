@@ -1,23 +1,20 @@
 //! One setting's row: name, where it applies, help, reset, and its control.
 
+use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use crate::kit::overlay::tip_wrapped;
 use nsh_base::theme;
 use log_core::prefs::{Def, Kind};
 use crate::ws::*;
-use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use nsh_core::{AccessibilityRole, AccessibilityState, Checked, EllipsizeMode};
+use nsh_core::{AccessibilityState, EllipsizeMode};
 use crate::settings::CHANGED_DOT;
 use crate::settings::DOT_GAP;
 use crate::settings::NUMBER_W;
 use crate::settings::ROW_PY;
-use crate::settings::SWITCH_H;
-use crate::settings::SWITCH_W;
 use crate::settings::UNDER_NAME;
 use crate::settings::UNIT_W;
-use crate::settings::WHEEL_STEP;
 use crate::settings::commit_number;
 use crate::settings::copy;
 use crate::settings::reset;
@@ -26,9 +23,9 @@ use log_core::prefs;
 
 // Heights kept whatever a row says, so nothing moves (ticket 11).
 /// A line of small text: help, a count, a status.
-const LINE_H: f32 = 16.0; // token-ok: the line of `text_xs`
+const LINE_H: f32 = size::LINE_XS;
 /// A row's name line, and its help: two lines, never more.
-const NAME_H: f32 = 20.0; // token-ok: the line of `text_sm`
+const NAME_H: f32 = size::LINE_SM;
 const HELP_H: f32 = 2.0 * LINE_H;
 /// The step a row under another switch is set in by.
 const INDENT: f32 = 20.0; // token-ok: one step of the permission chain
@@ -66,13 +63,9 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
         .pl(px(UNDER_NAME))
         .child(
             view().h(px(HELP_H)).overflow_hidden().tooltip(tip_wrapped(d.help)).opacity(move || if bad().is_some() { 0.0_f32 } else { 1.0 }).child(
-                ui(d.help)
-                    .whitespace_normal()
-                    .text_xs()
-                    .line_height(px(LINE_H))
+                note(d.help, NoteTone::Hint)
                     .number_of_lines(2u32)
                     .text_overflow(EllipsizeMode::Tail)
-                    .text_color(theme().hint())
                     .test_id(&format!("set-{key}-help")),
             ),
         )
@@ -82,10 +75,10 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .top(px(0.0))
                 .left(px(UNDER_NAME))
                 .right(px(0.0))
-                .child(ui(match prefs::range(key) {
+                .child(note_line(match prefs::range(key) {
                     Some(r) => format!("“{t}” is not a whole number from {} to {} — kept the value before.", r.start(), r.end()),
                     None => format!("“{t}” is not a whole number — kept the value before."),
-                }).truncate().text_xs().text_color(theme().destructive).test_id(&format!("set-{key}-error"))),
+                }, NoteTone::Error).test_id(&format!("set-{key}-error"))),
             None => view(),
         }));
     let info = view()
@@ -105,23 +98,11 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
     let control: View = match d.kind {
         Kind::Switch(_) => {
             let on = move || s.prefs.with(|p| p.switch(key));
-            let lbl = d.label;
-            let flip = press_of(move || {
-                if !blocked() {
-                    set_value(w, key, (!on()).to_string())
-                }
-            });
-            view()
-                .cursor(move || if blocked() { Cursor::Default } else { Cursor::Pointer })
-                .opacity(dim)
-                .label(d.label)
-                .role(AccessibilityRole::Switch)
-                .accessibility_state(move || AccessibilityState { checked: Some(if on() { Checked::True } else { Checked::False }), ..AccessibilityState::default() })
-                // `accessibility_state` keeps `disabled` from here, not its own.
+            // Dimmed by the switch itself while its parent is off.
+            switch(d.label, format!("set-{key}"))
+                .checked(on)
                 .disabled(blocked)
-                .test_id(&format!("set-{key}"))
-                .on_press(run_of(&flip))
-                .child(dynamic(move || switch_in_row(on(), lbl, &flip).w(px(SWITCH_W)).h(px(SWITCH_H))))
+                .on_change(move |v| set_value(w, key, v.to_string()))
         }
         // The adb server port while an environment variable decides it: shown, greyed, and said.
         Kind::Number { .. } if key == prefs::ADB_PORT && log_core::adb::AdbServer::deciding_variable(s.prefs.with_untracked(|p| p.is_changed(key))).is_some() => {
@@ -135,7 +116,7 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .label(format!("{}, set by {var}", d.label))
                 .accessibility_state(AccessibilityState { disabled: true, ..AccessibilityState::default() })
                 .child(mono(port.to_string()).text_xs().text_color(theme().fg_2()).test_id(&format!("set-{key}-value")))
-                .child(ui(format!("Set by {var}")).text_xs().text_color(theme().hint()).test_id(&format!("set-{key}-env")))
+                .child(note_line(format!("Set by {var}"), NoteTone::Hint).test_id(&format!("set-{key}-env")))
         }
         // A number with a step (the Data Font size) is a `NumberInput`.
         Kind::Number { unit, .. } if prefs::step(key).is_some() => stepper_number(w, key, d.label, unit),
@@ -145,24 +126,20 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
             effect(move || typed.set(copy::shown(key, s.prefs.with(|p| p.number(key)))));
             let line = view().flex_row().items_center().gap_1p5().opacity(dim);
             line.child(
-                    input()
+                view().w(px(NUMBER_W)).child(
+                    field()
+                        .error_when(move || s.bad.with(|v| v.iter().any(|(k, _)| k == key)))
                         .disabled(blocked)
-                        .w(px(NUMBER_W))
-                        .h(px(size::ROW_H))
-                        .px_2()
-                        .rounded_md()
-                        .border_1()
-                        .border_color(move || if s.bad.with(|v| v.iter().any(|(k, _)| k == key)) { theme().error_edge() } else { theme().border })
-                        .font_family(crate::kit::mono_family())
-                        .text_xs()
+                        .w_full()
                         .label(d.label)
                         .value(typed)
                         .on_change(move |t: &str| typed.set(t.to_string()))
                         .on_submit(move |t: &str| commit_number(w, key, t, typed))
                         .on_blur(move || commit_number(w, key, &typed.get_untracked(), typed))
                         .test_id(&format!("set-{key}-input")),
-                )
-                .child(ui(unit).w(px(UNIT_W)).text_xs().text_color(theme().hint()))
+                ),
+            )
+            .child(view().w(px(UNIT_W)).child(note_line(unit, NoteTone::Hint)))
         }
         Kind::Theme => crate::settings::appearance::control(w),
         // The Data Font is picked from the fonts of this computer.
@@ -178,22 +155,17 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                 }
             };
             view().flex_row().items_center().gap_1p5().child(
-                input()
-                    .w(px(NUMBER_W * 2.0))
-                    .h(px(size::ROW_H))
-                    .px_2()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(theme().border)
-                    .font_family(crate::kit::mono_family())
-                    .text_xs()
-                    .label(d.label)
-                    .placeholder(default)
-                    .value(typed)
-                    .on_change(move |t: &str| typed.set(t.to_string()))
-                    .on_submit(move |t: &str| commit(t))
-                    .on_blur(move || commit(&typed.get_untracked()))
-                    .test_id(&format!("set-{key}-input")),
+                view().w(px(size::NAME_W)).child(
+                    field()
+                        .w_full()
+                        .label(d.label)
+                        .placeholder(default)
+                        .value(typed)
+                        .on_change(move |t: &str| typed.set(t.to_string()))
+                        .on_submit(move |t: &str| commit(t))
+                        .on_blur(move || commit(&typed.get_untracked()))
+                        .test_id(&format!("set-{key}-input")),
+                ),
             )
         }
         Kind::Folder { default } => view()
@@ -205,13 +177,13 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                     let v = s.prefs.with(|p| p.choice(key));
                     SharedString::from(if v.is_empty() { default.to_string() } else { v })
                 })
-                .w(px(NUMBER_W * 2.0))
+                .w(px(size::NAME_W))
                 .truncate()
                 .text_xs()
                 .text_color(theme().fg_2())
                 .test_id(&format!("set-{key}-path")),
             )
-            .child(crate::devices::tab::button("Choose…", &format!("set-{key}-choose"), false, move || {
+            .child(btn("Choose…", format!("set-{key}-choose")).on_press(move || {
                 w.root.run(|| {
                     spawn(async move {
                         let dialog = nsh_core::file_dialog::OpenDialog::folders().title("Download folder").button_label("Choose");
@@ -234,22 +206,17 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                 }
             };
             view().flex_row().items_center().gap_1p5().child(
-                input()
-                    .w(px(NUMBER_W * 2.0))
-                    .h(px(size::ROW_H))
-                    .px_2()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(theme().border)
-                    .font_family(crate::kit::mono_family())
-                    .text_xs()
-                    .label(d.label)
-                    .placeholder(default)
-                    .value(typed)
-                    .on_change(move |t: &str| typed.set(t.to_string()))
-                    .on_submit(move |t: &str| commit(t))
-                    .on_blur(move || commit(&typed.get_untracked()))
-                    .test_id(&format!("set-{key}-input")),
+                view().w(px(size::NAME_W)).child(
+                    field()
+                        .w_full()
+                        .label(d.label)
+                        .placeholder(default)
+                        .value(typed)
+                        .on_change(move |t: &str| typed.set(t.to_string()))
+                        .on_submit(move |t: &str| commit(t))
+                        .on_blur(move || commit(&typed.get_untracked()))
+                        .test_id(&format!("set-{key}-input")),
+                ),
             )
         }
         Kind::Path { default } => view()
@@ -261,13 +228,13 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                     let v = s.prefs.with(|p| p.choice(key));
                     SharedString::from(if v.is_empty() { default.to_string() } else { v })
                 })
-                .w(px(NUMBER_W * 2.0))
+                .w(px(size::NAME_W))
                 .truncate()
                 .text_xs()
                 .text_color(theme().fg_2())
                 .test_id(&format!("set-{key}-path")),
             )
-            .child(crate::devices::tab::button("Choose…", &format!("set-{key}-choose"), false, move || {
+            .child(btn("Choose…", format!("set-{key}-choose")).on_press(move || {
                 w.root.run(|| {
                     spawn(async move {
                         let dialog = nsh_core::file_dialog::OpenDialog::files().title("ADB program").button_label("Choose");
@@ -279,31 +246,20 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                     })
                 });
             })),
-        Kind::Choice { opts, .. } => segments(
-            "Choice",
-            SegSize::Small,
-            opts.iter()
-                .map(|&(id, label)| Seg::live(label, format!("set-{key}-{id}"), move || s.prefs.with(|p| p.choice(key) == id), move || set_value(w, key, id.to_string())))
-                .collect(),
-        ),
+        Kind::Choice { opts, .. } => segments(d.label, opts.iter().map(|&(id, label)| segment(id.to_string(), label, format!("set-{key}-{id}"))).collect())
+            .value(move || s.prefs.with(|p| p.choice(key)))
+            .size(SegSize::Small)
+            .on_change(move |id| set_value(w, key, id)),
     };
     // ↺ only where the value is typed or picked from the disk, so its default is hard to know; a switch or a list of choices shows what to pick. The slot keeps its place while the value is the default.
     let typed = !matches!(d.kind, Kind::Switch(_) | Kind::Choice { .. } | Kind::Theme);
     let mut side = view().flex_none().flex_row().items_center().gap_1p5();
     if typed {
         let tip = copy::default_text(d);
-        side = side.child(view().w(px(size::BTN_SM)).h(px(size::BTN_SM)).child(dynamic(move || {
-            if !changed() {
-                return view();
-            }
-            box_btn(size::BTN_SM, size::BTN_SM)
-                .rounded_md()
-                .label("Reset to default")
-                .tooltip(crate::kit::overlay::tip(tip.clone()))
-                .test_id(&format!("reset-{key}"))
-                .on_press(move || reset(w, key))
-                .child(ui("↺").text_sm().text_color(theme().muted_foreground))
-        })));
+        // Its room is kept while nothing is changed; it is off then, so Tab does not stop on what is not seen.
+        side = side.child(view().opacity(move || if changed() { 1.0_f32 } else { 0.0 }).tooltip(crate::kit::overlay::tip(tip)).child(
+            ibtn(Lucide::RotateCcw, "Reset to default", format!("reset-{key}")).no_tip().disabled(move || !changed()).on_press(move || reset(w, key)),
+        ));
     }
     view()
         .flex_row()
@@ -328,7 +284,7 @@ fn devices_for_agents(w: Ws) -> View {
             1 => "1 Device marked for agents.".to_string(),
             n => format!("{n} Devices marked for agents."),
         };
-        view().tooltip(tip_wrapped(t.clone())).child(ui(t).truncate().text_xs().line_height(px(LINE_H)).text_color(theme().hint()).test_id("set-mcpDevices-count"))
+        view().tooltip(tip_wrapped(t.clone())).child(note_line(t, NoteTone::Hint).test_id("set-mcpDevices-count"))
     }))
 }
 
@@ -362,83 +318,16 @@ fn adb_block(w: Ws) -> View {
         .child(crate::devices::adb_server::controls(w, std::rc::Rc::new(|| log_core::device::AdbHost::Local), "set-adb", true, refresh))
 }
 
-/// A number field was left or Enter pressed: a whole number applies; anything else is kept out and said.
-/// A number with a step on nsh-base's `NumberInput`: − field +, Up/Down/PageUp/PageDown, a value held to the range on Enter or blur. The look is the app's (the − / + are the slots, the field is `input_style`).
-/// Gaps in `NumberInput` 0.10.1: it has no wheel stepping, so the row keeps the app's `on_wheel`; it holds a typed number to the range instead of marking it wrong, so a stepper number never shows the error edge.
+/// A number with a step, on the kit's `spin_button`, its unit after it.
 fn stepper_number(w: Ws, key: &'static str, label: &'static str, unit: &'static str) -> View {
     let s = w.set;
-    let by = prefs::step(key).unwrap_or(1);
-    let range = prefs::range(key);
-    let bump_range = range.clone();
-    let bump = move |up: bool| {
-        let now = s.prefs.get_untracked().number(key);
-        let next = if up { now.saturating_add(by) } else { now.saturating_sub(by) };
-        let next = bump_range.as_ref().map_or(next, |r| next.clamp(*r.start(), *r.end()));
-        if next != now {
-            s.bad.update(|v| v.retain(|(k, _)| k != key));
-            set_value(w, key, next.to_string());
-        }
-    };
-    let at_limit = move |up: bool| {
-        let now = s.prefs.with(|p| p.number(key));
-        prefs::range(key).is_some_and(|r| if up { now >= *r.end() } else { now <= *r.start() })
-    };
-    // The button itself is NumberInput's (it steps and is disabled at a limit); this is what is drawn in it.
-    let face = move |up: bool| {
-        box_btn(size::BTN_SM, size::BTN_SM)
-            .rounded_md()
-            .opacity(move || if at_limit(up) { alpha::DISABLED } else { 1.0 })
-            .hover_bg()
-            .test_id(&format!("set-{key}-{}", if up { "plus" } else { "minus" }))
-            .child(ui(if up { "+" } else { "−" }).text_xs().text_color(theme().fg_2()))
-    };
-    let mut field = nsh_base::number_input()
-        .value(move || Some(s.prefs.with(|p| p.number(key)) as f64))
-        .step(by as f64)
-        .accessibility_label(label)
-        .decrement_button(face(false))
-        .increment_button(face(true))
-        .input_style(|st| {
-            st.w(px(NUMBER_W))
-                .h(px(size::ROW_H))
-                .px_2()
-                .rounded_md()
-                .border_1()
-                .border_color(theme().border)
-                .font_family(crate::kit::mono_family())
-                .text_xs()
-        })
-        // Typing reports numbers on the way (`1` on the way to `16`); only one in range is a value (Enter or blur holds the rest to it).
-        .on_change(move |v: &Option<f64>| {
-            let Some(n) = v.filter(|n| *n >= 0.0 && n.fract() == 0.0).map(|n| n as u64) else { return };
-            if range.as_ref().is_none_or(|r| r.contains(&n)) && n != s.prefs.get_untracked().number(key) {
-                s.bad.update(|v| v.retain(|(k, _)| k != key));
-                set_value(w, key, n.to_string());
-            }
-        });
+    let mut spin = spin_button(label, format!("set-{key}"), move || s.prefs.with(|p| p.number(key))).step(prefs::step(key).unwrap_or(1)).width(NUMBER_W);
     if let Some(r) = prefs::range(key) {
-        field = field.min(*r.start() as f64).max(*r.end() as f64);
+        spin = spin.range(r);
     }
-    // A notch of a mouse wheel is a step; a touchpad adds up to one every WHEEL_STEP points.
-    let rest = signal(0.0_f32);
-    view()
-        .flex_row()
-        .items_center()
-        .gap_1p5()
-        .on_wheel(move |e: &nsh_core::WheelEvent| {
-            let y = e.delta.points(Points(WHEEL_STEP)).y.0;
-            let mut acc = rest.get_untracked() + y;
-            // Up (negative) is more, as a spin box's.
-            while acc <= -WHEEL_STEP {
-                bump(true);
-                acc += WHEEL_STEP;
-            }
-            while acc >= WHEEL_STEP {
-                bump(false);
-                acc -= WHEEL_STEP;
-            }
-            rest.set(acc);
-        })
-        .child(field.test_id(&format!("set-{key}-input")))
-        .child(ui(unit).w(px(UNIT_W)).text_xs().text_color(theme().hint()))
+    let spin = spin.on_change(move |n| {
+        s.bad.update(|v| v.retain(|(k, _)| k != key));
+        set_value(w, key, n.to_string());
+    });
+    view().flex_row().items_center().gap_1p5().child(spin).child(view().w(px(UNIT_W)).child(note_line(unit, NoteTone::Hint)))
 }

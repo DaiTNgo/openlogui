@@ -13,7 +13,7 @@ use crate::command::ctx::Ctx;
 use crate::command::Command;
 use crate::ws::Ws;
 use log_core::prefs::{self, Kind};
-use log_core::keymap::{self, Shortcut};
+use log_core::keymap::Shortcut;
 use serde_json::{Value, json};
 
 const SET_ARGS: &[Arg] = &[
@@ -111,19 +111,12 @@ fn set(cx: &Ctx) -> Result<Value, String> {
     Ok(json!({ "key": key, "value": w.set.prefs().with_untracked(|p| p.value_json(key)) }))
 }
 
-/// The Keymap's command `name` names: a Command of the Command Palette by
-/// its id (one with a Keymap command), or the Keymap's own id.
-fn keymap_command(cx: &Ctx, name: &str) -> Option<keymap::Command> {
-    let by_palette = cx.w.palette.commands().with_untracked(|v| v.iter().find(|c| *c.id == *name).and_then(|c| c.keymap));
-    by_palette.or_else(|| keymap::Command::ALL.iter().copied().find(|k| k.id() == name))
-}
-
 /// Set a Shortcut: `command` gets `shortcut` (one that had it loses it), as
 /// a key pressed on the Keymap page gives it.
 fn set_shortcut(cx: &Ctx) -> Result<Value, String> {
     let name = cx.text("command").map(str::trim).ok_or("missing `command`")?;
     let typed = cx.text("shortcut").map(str::trim).ok_or("missing `shortcut`")?;
-    let cmd = keymap_command(cx, name).ok_or_else(|| format!("\"{name}\" has no Shortcut to set: only the commands of the Keymap page do"))?;
+    let cmd = crate::settings::keymap_command(cx.w, name).ok_or_else(|| format!("\"{name}\" has no Shortcut to set: only the commands of the Keymap page do"))?;
     let sc = Shortcut::parse(typed).ok_or_else(|| format!("\"{typed}\" is not a Shortcut: write it as cmd-shift-f"))?;
     let note = crate::settings::set_shortcut(cx.w, cmd, sc)?;
     Ok(cx.note(note))

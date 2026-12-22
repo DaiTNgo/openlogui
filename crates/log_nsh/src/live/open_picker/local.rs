@@ -19,7 +19,7 @@ use crate::live::open_picker::local_named;
 use crate::live::open_picker::local_targets;
 use crate::live::open_picker::names_panel;
 use crate::live::open_picker::up_row;
-use crate::files::picker::{ENTRY_NOTE_INDENT, Opt, ROW_NAME_MAX_W, TRAIL_W, foot, go_button, nav, opt, opt_off, options_button, orow, seg, sentence, tok, word};
+use crate::files::picker::{ENTRY_NOTE_INDENT, Opt, ROW_NAME_MAX_W, TRAIL_W, foot, go_button, nav, opt, opt_off, options_button, orow, sentence, tok, word};
 
 // ----- this Mac ---------------------------------------------------------------
 
@@ -49,14 +49,14 @@ fn local_into_text(w: Ws, now: IntoNow) -> String {
 }
 
 /// The open Log Spaces the files of this Mac could go into, the others dimmed with why.
-fn local_into_opts(w: Ws, now: IntoNow, seg_ids: bool) -> Vec<Opt> {
+fn local_into_opts(w: Ws, now: IntoNow) -> Vec<Opt> {
     let follow = w.pk.opt().follow_local().get();
     let into = now.id.get();
-        let mut v = vec![opt(if follow { "a new Live Log Space" } else { "a new Static Log Space" }, "", into.is_none(), if seg_ids { "pk-into-seg-new" } else { "pk-into-new" }, move || w.pk.apply(Pick::Into(None)))];
+        let mut v = vec![opt(if follow { "a new Live Log Space" } else { "a new Static Log Space" }, "", into.is_none(), "pk-into-new", move || w.pk.apply(Pick::Into(None)))];
     for r in now.rows.get() {
         let id = r.id;
         if r.ok {
-            v.push(opt(r.name, r.hint, into == Some(id), if seg_ids { format!("pk-into-seg-{id}") } else { format!("pk-into-{id}") }, move || w.pk.apply(Pick::Into(Some(id)))));
+            v.push(opt(r.name, r.hint, into == Some(id), format!("pk-into-{id}"), move || w.pk.apply(Pick::Into(Some(id)))));
         } else {
             v.push(opt_off(r.name, r.hint, format!("pk-into-off-{id}")));
         }
@@ -85,7 +85,7 @@ pub(crate) fn local_foot(w: Ws, now: IntoNow, can: Memo<bool>) -> View {
         opt("Open", "as they are · Static", !follow, "pk-lhow-open", move || o.apply(Choice::FollowLocal(false))),
         opt("Follow", "as they grow · Live", follow, "pk-lhow-follow", move || o.apply(Choice::FollowLocal(true))),
     ];
-    let parts = if what.is_empty() { Vec::new() } else { vec![tok(w, if follow { "Follow" } else { "Open" }, "lhow", "pk-lhow", "pk-lhow-menu", lhow), word(what.clone()), word("in"), tok(w, local_into_text(w, now), "into", "pk-into", "pk-into-menu", local_into_opts(w, now, false))] };
+    let parts = if what.is_empty() { Vec::new() } else { vec![tok(w, if follow { "Follow" } else { "Open" }, "lhow", "pk-lhow", "pk-lhow-menu", lhow), word(what.clone()), word("in"), tok(w, local_into_text(w, now), "into", "pk-into", "pk-into-menu", local_into_opts(w, now))] };
     foot(
         sentence(parts),
         if what.is_empty() { vec![go_button(if follow { "Follow" } else { "Open" }, "pk-open", false, || {})] } else { vec![options_button(w), go_button(if follow { "Follow" } else { "Open" }, "pk-open", can, move || go_local(w))] },
@@ -95,14 +95,15 @@ pub(crate) fn local_foot(w: Ws, now: IntoNow, can: Memo<bool>) -> View {
 pub(crate) fn local_options(w: Ws) -> View {
     let o = w.pk.opt();
     let now = into_now(w);
-    let read = dynamic(move || {
-        let follow = o.follow_local().get();
-        seg(vec![
-            ("As they are (Static)".into(), !follow, "pk-read-static".into(), o.pick(Choice::FollowLocal(false))),
-            ("Follow as they grow (Live)".into(), follow, "pk-read-live".into(), o.pick(Choice::FollowLocal(true))),
-        ])
+    let read = segments("Read", vec![segment(false, "As they are (Static)", "pk-read-static"), segment(true, "Follow as they grow (Live)", "pk-read-live")])
+        .size(SegSize::Small)
+        .value(move || o.follow_local().get())
+        .on_change(move |v| o.apply(Choice::FollowLocal(v)));
+    let into = dynamic(move || {
+        let mut items = vec![segment(None, "New Log Space", "pk-into-seg-new")];
+        items.extend(now.rows.get().into_iter().filter(|r| r.ok).take(3).map(|r| segment(Some(r.id), r.name, format!("pk-into-seg-{}", r.id))));
+        segments("Into", items).size(SegSize::Small).value(move || now.id.get()).on_change(move |id| w.pk.apply(Pick::Into(id)))
     });
-    let into = dynamic(move || seg(local_into_opts(w, now, true).into_iter().filter(|x| x.ok).take(4).map(|x| (if x.id.ends_with("-new") { "New Log Space".to_string() } else { x.label }, x.on, x.id, x.pick)).collect()));
     view().gap_1p5().child(orow("Read", read)).child(orow("Into", into)).child(names_panel(w, now))
 }
 
@@ -195,12 +196,9 @@ pub fn go_local(w: Ws) {
 }
 
 /// A row of the list: icon, name, a muted part after it, meta on the right.
-pub(crate) fn row(glyph: nsh_icon::Icon, glyph_c: AdaptiveColor, name: String, sub: String, meta: String) -> View {
-    row_btn()
-        .h(px(size::FIELD_H))
-        .flex_none()
-        .gap_2()
-        .px_3p5()
+pub(crate) fn row(list: ListRow, glyph: nsh_icon::Icon, glyph_c: AdaptiveColor, name: String, sub: String, meta: String) -> View {
+    list.size(RowSize::Large)
+        .face()
         .child(icon(glyph, size::ICON).text_color(glyph_c))
         .child(mono(name).max_w(px(ROW_NAME_MAX_W)).truncate().text_xs().text_color(theme().foreground))
         .child(mono(sub).flex_1().truncate().text_xs().text_color(theme().faint()))
@@ -209,37 +207,30 @@ pub(crate) fn row(glyph: nsh_icon::Icon, glyph_c: AdaptiveColor, name: String, s
 
 /// A heading of the list (the folder listed, Recent, Devices).
 pub fn head(t: String) -> View {
-    view().h(px(size::ROW_H)).flex_none().justify_end().pb_1().px_3p5().child(ui(t).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().faint()))
+    view().h(px(size::ROW_H)).flex_none().justify_end().pb_1().px_3p5().child(cap(t))
 }
 
 /// A file of this Mac in the list: ticked by a press; off (dimmed) when it cannot be followed.
 /// A file of the list: tick, glyph, name, size; no tag. `tip`, when not
 /// empty, says what is special about it (an archive) on hover.
 fn file_row(w: Ws, glyph: nsh_icon::Icon, name: String, tip: String, size: u64, on: bool, ok: bool, id: String, press: impl Fn() + 'static) -> View {
-    let press = press_of(press);
-    // A file that cannot be followed is not ticked by a press: its box is the plain look, nothing to focus.
-    let tick_box = if ok { checkbox_in_row(on, size::ICON, theme().primary, Lucide::Check, format!("Tick {name}"), &press) } else { checkbox(on, size::ICON, theme().primary, Lucide::Check) };
-    let r = view()
-        .h(px(size::FIELD_H))
-        .flex_none()
+    let content = view()
         .flex_row()
         .items_center()
         .gap_2()
-        .px_3p5()
-        .bg(if on { theme().selected() } else { theme().background })
-        .opacity(if ok { 1.0 } else { 0.5 })
-        .test_id(&id)
-        .child(tick_box)
+        .flex_1()
+        .min_w(px(0.0))
         .child(icon(glyph, size::ICON).text_color(theme().hint()))
-        .child(mono(name).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().foreground))
+        .child(mono(name.clone()).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().foreground))
         .child(mono(log_core::units::format_bytes(size)).flex_none().text_xs().text_color(theme().faint()));
-    let _ = w;
-    let r = if tip.is_empty() { r } else { r.tooltip(crate::kit::overlay::tip(tip)) };
-    if ok {
-        r.cursor_pointer().hover_row(on, theme().selected()).on_press(run_of(&press))
+    // A file that cannot be followed is not ticked by a press: its box is the plain look, nothing to focus.
+    let r = if ok {
+        checkbox(format!("Tick {name}"), &id).checked(on).label(content).row(RowSize::Large).tinted().on_change(move |_| press())
     } else {
-        r
-    }
+        list_row(&id).size(RowSize::Large).inert().dimmed(true).face().child(tick_box(on, size::ICON, theme().primary, Lucide::Check)).child(content)
+    };
+    let _ = w;
+    if tip.is_empty() { r } else { r.tooltip(crate::kit::overlay::tip(tip)) }
 }
 
 /// The empty end of a file row with no chevron: as wide as an archive's.
@@ -252,7 +243,7 @@ pub(crate) fn local_list(w: Ws) -> View {
     let o = w.pk.opt();
     let mut v = view().py_1();
     match crate::files::picker::actions::pk_listing(w) {
-        Err(e) => v.child(view().p_3p5().child(text(format!("Can't read this folder: {e}")).font_family(sans()).text_xs().text_color(theme().destructive))),
+        Err(e) => v.child(view().p_3p5().child(note(format!("Can't read this folder: {e}"), NoteTone::Error))),
         Ok((dir, pat, entries)) => {
             let follow = o.follow_local().get();
             // The folder listed, and the pattern that filters it: always, with
@@ -262,7 +253,7 @@ pub(crate) fn local_list(w: Ws) -> View {
                 v = v.child(up);
             }
             if entries.is_empty() {
-                v = v.child(view().px_3p5().py_2().child(ui("Nothing here matches.").text_xs().text_color(theme().faint())));
+                v = v.child(view().px_3p5().py_2().child(note("Nothing here matches.", NoteTone::Hint)));
             }
             let ticked = pk_ticked.get();
             let zips = o.zips().get();
@@ -270,7 +261,7 @@ pub(crate) fn local_list(w: Ws) -> View {
             for e in entries {
                 if e.is_dir {
                     let into = format!("{}/", picker::tilde(&e.path).trim_end_matches('/'));
-                    v = v.child(row(Lucide::Folder, theme().hint(), format!("{}/", e.name), String::new(), String::new()).test_id(&format!("pk-dir-{}", e.name)).on_press(move || nav(w, into.clone())));
+                    v = v.child(row(list_row(format!("pk-dir-{}", e.name)), Lucide::Folder, theme().hint(), format!("{}/", e.name), String::new(), String::new()).on_press(move || nav(w, into.clone())));
                     continue;
                 }
                 let archive = is_archive_name(&e.name);
@@ -303,13 +294,12 @@ pub(crate) fn local_list(w: Ws) -> View {
                 let (zp, is_open) = (e.path.clone(), opened.is_some());
                 v = v.child(
                     view().flex_row().items_center().child(file.flex_1()).child(
-                        pressable()
-                            .w(px(TRAIL_W))
-                            .h(px(size::FIELD_H))
-                            .items_center()
-                            .justify_center()
-                            .label(if is_open { "Close the archive" } else { "Pick files inside" })
-                            .test_id(&format!("pk-zip-{}", e.name))
+                        view().w(px(TRAIL_W)).h(px(size::FIELD_H)).flex_none().items_center().justify_center().child(
+                            ibtn(if is_open { Lucide::ChevronDown } else { Lucide::ChevronRight }, if is_open { "Close the archive" } else { "Pick files inside" }, format!("pk-zip-{}", e.name))
+                                .icon_size(size::ICON_SM)
+                                .icon_color(theme().hint())
+                                .in_row()
+                                .no_tip()
                             .on_press(move || {
                                 let mut z = o.zips().get_untracked();
                                 if let Some(i) = z.iter().position(|(p, _)| *p == zp) {
@@ -329,14 +319,14 @@ pub(crate) fn local_list(w: Ws) -> View {
                                         o.set_zip_entries(&match_path, res);
                                     });
                                 });
-                            })
-                            .child(icon(if is_open { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_SM).text_color(theme().hint())),
+                            }),
+                        ),
                     ),
                 );
                 match opened {
                     None => {}
-                    Some(None) => v = v.child(view().pl(px(ENTRY_NOTE_INDENT)).py_1().child(ui(format!("Reading {}…", e.name)).text_xs().text_color(theme().faint()))),
-                    Some(Some(Err(err))) => v = v.child(view().pl(px(ENTRY_NOTE_INDENT)).py_1().child(ui(format!("Can't read {}: {err}", e.name)).text_xs().text_color(theme().destructive))),
+                    Some(None) => v = v.child(view().pl(px(ENTRY_NOTE_INDENT)).py_1().child(note_line(format!("Reading {}…", e.name), NoteTone::Hint))),
+                    Some(Some(Err(err))) => v = v.child(view().pl(px(ENTRY_NOTE_INDENT)).py_1().child(note_line(format!("Can't read {}: {err}", e.name), NoteTone::Error))),
                     Some(Some(Ok(inside))) => {
                         for (entry, size) in inside {
                             let on = picked.iter().any(|(a, x)| *a == e.path && *x == entry);

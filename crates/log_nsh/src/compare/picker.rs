@@ -9,12 +9,13 @@
 use super::build::{self, RunRow};
 use crate::filter::compute::Latest;
 use crate::kit::*;
+use crate::kit::Appearance;
 use nsh_base::theme;
 use crate::files::picker::{DIALOG_TOP, DIALOG_W};
 use crate::spaces::entry::{CompareSide, CompareSpec, StartKeyword};
 use crate::ws::*;
 use log_core::compare::{RunInfo, default_left, default_right};
-use nsh_core::element::{input, list};
+use nsh_core::element::list;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
@@ -299,12 +300,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
 
 fn card(w: Ws) -> View {
     let p = w.cmp.picker;
-    view()
-        .w(px(DIALOG_W))
-        .rounded(theme().radius)
-        .border_1()
-        .border_color(theme().border)
-        .bg(theme().background)
+    dialog_surface(DIALOG_W)
         .overflow_hidden()
         .test_id("compare-card")
         .on_press(|| {})
@@ -315,8 +311,8 @@ fn card(w: Ws) -> View {
                 .py_2p5()
                 .border_b(px(1.0))
                 .border_color(theme().border)
-                .child(ui("Compare Runs").text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
-                .child(ui("A Run is the stretch of a log from a line that contains the Start Keyword to the next one.").text_xs().text_color(theme().muted_foreground)),
+                .child(dialog_title("Compare Runs"))
+                .child(note("A Run is the stretch of a log from a line that contains the Start Keyword to the next one.", NoteTone::Muted)),
         )
         .child(
             view()
@@ -328,18 +324,10 @@ fn card(w: Ws) -> View {
                 .child(side_view(w, false)),
         )
         .child(
-            view()
-                .flex_none()
-                .flex_row()
-                .items_center()
-                .gap_2()
-                .px_6()
-                .py_2p5()
-                .border_t(px(1.0))
-                .border_color(theme().border)
-                .child(spacer())
-                .child(action_btn_state("Cancel", "compare-cancel", false, true, move || close(w)))
-                .child(dynamic(move || action_btn_state("Compare", "compare-open", true, ready(p), move || commit(w)).into_element())),
+            dialog_foot_bar(vec![
+                btn("Cancel", "compare-cancel").on_press(move || close(w)),
+                btn("Compare", "compare-open").primary(true).disabled(move || !ready(p)).on_press(move || commit(w)),
+            ]),
         )
 }
 
@@ -364,7 +352,7 @@ fn side_view(w: Ws, is_left: bool) -> View {
     .estimated_item_size(px(size::ROW_H))
     .element_ref(&side.list)
     // With no Run to list it says why.
-    .empty(dynamic(move || note(&side.runs.get(), tag).into_element()))
+    .empty(dynamic(move || runs_note(&side.runs.get(), tag).into_element()))
     .flex_1()
     .min_h(px(0.0));
     view()
@@ -372,16 +360,10 @@ fn side_view(w: Ws, is_left: bool) -> View {
         .min_w(px(0.0))
         .gap_2()
         .test_id(&format!("compare-{tag}"))
-        .child(ui(title).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().muted_foreground))
+        .child(cap(title))
         .child(dynamic(move || {
-            let current = side.space.get();
-            let mut chips = view().flex_row().flex_wrap().gap_1();
-            for e in w.spaces.get() {
-                let id = e.id;
-                chips = chips.child(soft_toggle(e.name.clone(), format!("compare-{tag}-space-{id}"), move || side.space.get() == id, move || choose_space(w, is_left, id)));
-            }
-            let _ = current;
-            chips.into_element()
+            let pills = w.spaces.get().into_iter().map(|e| segment(e.id, e.name.clone(), format!("compare-{tag}-space-{}", e.id))).collect();
+            segments(format!("{title} Log Space"), pills).shape(Shape::Circular).value(side.space).on_change(move |id| choose_space(w, is_left, id))
         }))
         .child(
             view()
@@ -389,12 +371,8 @@ fn side_view(w: Ws, is_left: bool) -> View {
                 .items_center()
                 .gap_1p5()
                 .child(
-                    field_box_on(|| false).flex_1().min_w(px(0.0)).child(
-                        input()
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .font_family(sans())
-                            .text_xs()
+                    field_box(FieldSize::Medium).flex_1().min_w(px(0.0)).child(
+                        bare_field()
                             .label(format!("{title} Start Keyword"))
                             .placeholder("Start Keyword")
                             // The left side's field takes the keyboard when the card opens.
@@ -405,7 +383,16 @@ fn side_view(w: Ws, is_left: bool) -> View {
                             .test_id(&format!("compare-{tag}-keyword")),
                     ),
                 )
-                .child(soft_toggle("Regex", format!("compare-{tag}-regex"), move || side.regex.get(), move || flip_regex(w, is_left))),
+                .child(
+                    btn(".*", format!("compare-{tag}-regex"))
+                        .mono()
+                        .appearance(Appearance::Subtle)
+                        .box_size(size::BTN_SM)
+                        .name("Regex")
+                        .tip("Regex")
+                        .checked(move || side.regex.get())
+                        .on_press(move || flip_regex(w, is_left)),
+                ),
         )
         .child(
             view()
@@ -420,7 +407,7 @@ fn side_view(w: Ws, is_left: bool) -> View {
 }
 
 /// What a side says when it has no list.
-fn note(r: &Runs, tag: &str) -> View {
+fn runs_note(r: &Runs, tag: &str) -> View {
     let (text, bad) = match r {
         Runs::Idle => ("Type a Start Keyword: a Run starts at each line that contains it".to_string(), false),
         Runs::Reading => ("Reading…".to_string(), false),
@@ -430,14 +417,14 @@ fn note(r: &Runs, tag: &str) -> View {
     };
     view()
         .p_2p5()
-        .child(ui(text).whitespace_normal().text_xs().text_color(if bad { theme().destructive } else { theme().faint() }).test_id(&format!("compare-{tag}-note")))
+        .child(note(text, if bad { NoteTone::Error } else { NoteTone::Hint }).test_id(&format!("compare-{tag}-note")))
 }
 
 /// One Run of a list: its place, start time, length, lines and ERROR mark.
 fn run_row(side: SideState, i: usize, r: &RunRow, tag: &str) -> View {
     let duration = r.info.duration.map(|s| log_core::duration_fmt::format_duration((s * 1000.0).round() as i64, true));
-    let mut row = list_row_on(move || side.chosen.get() == Some(i))
-        .test_id(&format!("compare-{tag}-run-{}", i + 1))
+    let mut row = list_row(format!("compare-{tag}-run-{}", i + 1))
+        .selected(move || side.chosen.get() == Some(i))
         .on_press(move || {
             side.chosen.set(Some(i));
             side.touched.set(true);

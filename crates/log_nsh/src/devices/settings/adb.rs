@@ -4,7 +4,7 @@ use crate::devices::settings::SWITCH_ENCRYPTED;
 use crate::devices::settings::adb_fix_words;
 use crate::devices::settings::beside;
 use crate::devices::settings::devices_title;
-use crate::devices::settings::field;
+use crate::devices::settings::draft_field;
 use crate::devices::settings::logcat_defaults;
 use crate::devices::settings::pair_section;
 use crate::devices::settings::section;
@@ -16,9 +16,7 @@ use nsh_core::prelude::*;
 use log_core::device::Device;
 use log_core::device::Kind;
 use nsh_base::theme;
-use nsh_core::AccessibilityState;
 use nsh_icon_lucide::Lucide;
-use super::fields::segments;
 use super::form::draft;
 use super::form::edit;
 use super::form::form_shown;
@@ -121,20 +119,19 @@ pub(super) fn adb_section(v: View, w: Ws, n: &str) -> View {
     let name = n.to_string();
     let picked = computed(move || draft(w, &name).map(|d| d.adb_serial.trim().to_string()).unwrap_or_default());
     let name = n.to_string();
-    let hint = |t: String| text(t).font_family(sans()).text_xs().text_color(theme().hint());
     let list = dynamic(move || {
         let picked = picked.get();
         let mut col = view().gap_0p5().test_id("set-adb-found");
         match found.get() {
-            None => col = col.child(hint("Looking for devices…".to_string())),
+            None => col = col.child(note("Looking for devices…", NoteTone::Hint)),
             Some(Err(e)) => {
                 let again = watch.clone();
                 col = col
-                    .child(text(e).font_family(sans()).text_xs().text_color(theme().destructive).test_id("set-adb-found-error"))
-                    .child(hint(adb_fix_words(&draft(w, &name).map(|d| d.adb_server).unwrap_or_default())).test_id("set-adb-found-fix"))
-                    .child(view().flex_row().pt_1p5().child(crate::devices::tab::button("Try again", "set-adb-retry", false, move || again())));
+                    .child(note(e, NoteTone::Error).test_id("set-adb-found-error"))
+                    .child(note(adb_fix_words(&draft(w, &name).map(|d| d.adb_server).unwrap_or_default()), NoteTone::Hint).test_id("set-adb-found-fix"))
+                    .child(view().flex_row().pt_1p5().child(btn("Try again", "set-adb-retry").on_press(move || again())));
             }
-            Some(Ok(l)) if l.is_empty() => col = col.child(hint("adb sees no device. Plug one in with USB debugging on (Settings › Developer options), or pair one over Wi-Fi below.".to_string())),
+            Some(Ok(l)) if l.is_empty() => col = col.child(note("adb sees no device. Plug one in with USB debugging on (Settings › Developer options), or pair one over Wi-Fi below.", NoteTone::Hint)),
             Some(Ok(l)) => {
                 for f in l {
                     let n = name.clone();
@@ -143,15 +140,11 @@ pub(super) fn adb_section(v: View, w: Ws, n: &str) -> View {
                     let mark = view().w(px(size::ICON)).h(px(size::ICON)).flex_none();
                     let mark = if on { mark.child(icon(Lucide::Check, size::ICON).text_color(theme().primary)) } else { mark };
                     col = col.child(
-                        row_btn()
-                            .gap_2()
-                            .px_2()
-                            .py_1()
-                            .rounded_md()
-                            .bg(soft_ground(on))
+                        list_row(format!("set-adb-found-{serial}"))
+                            .selected(on)
+                            .rounded()
+                            .face()
                             .label(format!("Use {model} ({serial})"))
-                            .accessibility_state(AccessibilityState { selected: on, ..AccessibilityState::default() })
-                            .test_id(&format!("set-adb-found-{serial}"))
                             .on_press(move || {
                                 let (serial, model) = (serial.clone(), model.clone());
                                 edit(w, &n, move |d| {
@@ -191,11 +184,11 @@ pub(super) fn adb_section(v: View, w: Ws, n: &str) -> View {
         let name = n.to_string();
         dynamic(move || {
             let asked = w.dev.form_error.with(|e| e.as_ref().is_some_and(|e| e.key == name && e.of("set-adb-serial").is_some()));
-            let (words, color) = match draft(w, &name).as_ref().and_then(adb_points_at) {
-                Some(at) => (format!("This Device connects to: {at}"), theme().fg_2()),
-                None => ("Nothing picked yet. Pick a device above, or enter it by hand.".to_string(), if asked { theme().destructive } else { theme().hint() }),
+            let (words, tone) = match draft(w, &name).as_ref().and_then(adb_points_at) {
+                Some(at) => (format!("This Device connects to: {at}"), NoteTone::Muted),
+                None => ("Nothing picked yet. Pick a device above, or enter it by hand.".to_string(), if asked { NoteTone::Error } else { NoteTone::Hint }),
             };
-            view().pt_1p5().test_id("set-adb-summary").child(text(words).font_family(sans()).text_xs().text_color(color))
+            view().pt_1p5().test_id("set-adb-summary").child(note(words, tone))
         })
     };
     let by_hand = {
@@ -204,78 +197,58 @@ pub(super) fn adb_section(v: View, w: Ws, n: &str) -> View {
             let (shown, now) = (open.get(), by.get());
             // The fields read the draft: only a switch or a reveal makes this again, not a keystroke.
             untracked(|| {
-                let toggle = view().flex_row().pt_1p5().child(text_btn(if shown { "Hide" } else { "Enter by hand" }, "set-adb-by-hand", move || open.set(!open.get_untracked())));
+                let toggle = view().flex_row().pt_1p5().child(link_btn(if shown { "Hide" } else { "Enter by hand" }, "set-adb-by-hand").on_press(move || open.set(!open.get_untracked())));
                 if !shown {
                     return view().child(toggle);
                 }
                 let (usb, wifi) = (name.clone(), name.clone());
                 let port = Device::new("", Kind::Adb).port;
                 let (any_usb, any_emu) = (name.clone(), name.clone());
-                let choose = segments(vec![
-                    (
-                        "USB serial".to_string(),
-                        now == By::Usb,
-                        "set-adb-by-usb".to_string(),
-                        Box::new(move || {
-                            edit(w, &usb, |d| {
+                let ways = vec![
+                    segment(By::Usb, "USB serial", "set-adb-by-usb"),
+                    segment(By::Wifi, "Wi-Fi address", "set-adb-by-wifi"),
+                    segment(By::AnyUsb, "Any USB device", "set-adb-by-any-usb"),
+                    segment(By::AnyEmulator, "Any emulator", "set-adb-by-any-emulator"),
+                ];
+                let choose = segments("Device by", ways)
+                    .value(now)
+                    .on_change(move |next| {
+                        match next {
+                            By::Usb => edit(w, &usb, |d| {
                                 d.host.clear();
                                 d.adb_any = None;
                                 if d.port == 0 {
                                     d.port = port;
                                 }
-                            });
-                            by.set(By::Usb);
-                        }) as Box<dyn Fn()>,
-                    ),
-                    (
-                        "Wi-Fi address".to_string(),
-                        now == By::Wifi,
-                        "set-adb-by-wifi".to_string(),
-                        Box::new(move || {
-                            edit(w, &wifi, |d| {
+                            }),
+                            By::Wifi => edit(w, &wifi, |d| {
                                 d.adb_serial.clear();
                                 d.adb_any = None;
                                 if d.port == 0 {
                                     d.port = port;
                                 }
-                            });
-                            by.set(By::Wifi);
-                        }) as Box<dyn Fn()>,
-                    ),
-                    (
-                        "Any USB device".to_string(),
-                        now == By::AnyUsb,
-                        "set-adb-by-any-usb".to_string(),
-                        Box::new(move || {
-                            edit(w, &any_usb, |d| set_any(d, log_core::adb::Any::Usb));
-                            by.set(By::AnyUsb);
-                        }) as Box<dyn Fn()>,
-                    ),
-                    (
-                        "Any emulator".to_string(),
-                        now == By::AnyEmulator,
-                        "set-adb-by-any-emulator".to_string(),
-                        Box::new(move || {
-                            edit(w, &any_emu, |d| set_any(d, log_core::adb::Any::Emulator));
-                            by.set(By::AnyEmulator);
-                        }) as Box<dyn Fn()>,
-                    ),
-                ]);
+                            }),
+                            By::AnyUsb => edit(w, &any_usb, |d| set_any(d, log_core::adb::Any::Usb)),
+                            By::AnyEmulator => edit(w, &any_emu, |d| set_any(d, log_core::adb::Any::Emulator)),
+                        }
+                        by.set(next);
+                    })
+                    .self_start();
                 let fields = match now {
-                    By::Usb => view().child(view().flex_row().child(field(w, &name, "Serial *", "set-adb-serial", true, |d| d.adb_serial.clone(), |d, s| d.adb_serial = s.to_string()))),
+                    By::Usb => view().child(view().flex_row().child(draft_field(w, &name, "Serial *", "set-adb-serial", true, |d| d.adb_serial.clone(), |d, s| d.adb_serial = s.to_string()))),
                     By::Wifi => view()
                         .child(
                             view()
                                 .flex_row()
                                 .gap_2p5()
-                                .child(field(w, &name, "Address *", "set-host", true, |d| d.host.clone(), |d, s| d.host = s.to_string()))
-                                .child(field(w, &name, "Port *", "set-port", true, |d| d.port.to_string(), |d, s| d.port = port_of(s))),
+                                .child(draft_field(w, &name, "Address *", "set-host", true, |d| d.host.clone(), |d, s| d.host = s.to_string()))
+                                .child(draft_field(w, &name, "Port *", "set-port", true, |d| d.port.to_string(), |d, s| d.port = port_of(s))),
                         )
-                        .child(hint("The port is the one Wireless debugging shows under its address, not the pairing port.".to_string()).pt_1p5())
+                        .child(note("The port is the one Wireless debugging shows under its address, not the pairing port.", NoteTone::Hint).mt_1p5())
                         .child(dynamic({
                             let name = name.clone();
                             move || match draft(w, &name) {
-                                Some(d) if tcpip_note_shown(&d) => view().pt_1p5().test_id("set-adb-tcpip-note").child(hint(TCPIP_NOTE.to_string())),
+                                Some(d) if tcpip_note_shown(&d) => view().pt_1p5().test_id("set-adb-tcpip-note").child(note(TCPIP_NOTE, NoteTone::Hint)),
                                 _ => view(),
                             }
                         })),
@@ -354,7 +327,7 @@ pub(in crate::devices) fn connected_over_usb(w: Ws, name: &str) -> bool {
 /// to its Wi-Fi address, keeping the serial. The new address and port are in the form (not saved
 /// until Save), as Pair with code's are.
 pub(super) fn wifi_switch_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<bool>) -> View {
-    let note = signal(Note::None);
+    let switched = signal(Note::None);
     let name = n.to_string();
     v.child(dynamic(move || {
         if !connected_over_usb(w, &name) {
@@ -369,12 +342,12 @@ pub(super) fn wifi_switch_section(v: View, w: Ws, n: &str, by: Signal<By>, hand:
             "Puts the phone on TCP port 5555 and moves this Device to its Wi-Fi address, so you can unplug the cable. Works on any Android version.",
         ));
         if newer {
-            col = col.child(text(SWITCH_ENCRYPTED.to_string()).font_family(sans()).text_xs().text_color(theme().hint()).test_id("set-adb-wifi-encrypted"));
+            col = col.child(note(SWITCH_ENCRYPTED, NoteTone::Hint).test_id("set-adb-wifi-encrypted"));
         }
         col.child(view().pt_1p5().child(beside(
-            view().flex_row().child(crate::devices::tab::button("Switch to Wi-Fi", "set-adb-wifi-go", false, move || {
+            view().flex_row().child(btn("Switch to Wi-Fi", "set-adb-wifi-go").on_press(move || {
                 let n4 = n3.clone();
-                run_switch(w, &n2, note, false, move |sw| {
+                run_switch(w, &n2, switched, false, move |sw| {
                     edit(w, &n4, move |d| {
                         d.adb_serial = sw.serial;
                         d.host = sw.host;
@@ -385,7 +358,7 @@ pub(super) fn wifi_switch_section(v: View, w: Ws, n: &str, by: Signal<By>, hand:
                     hand.set(true);
                 })
             })),
-            note,
+            switched,
             "set-adb-wifi-note",
         )))
     }))

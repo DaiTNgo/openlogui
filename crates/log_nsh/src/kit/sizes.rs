@@ -41,6 +41,8 @@ pub(crate) mod sp {
 pub(crate) mod size {
     /// Status and tab indicator dot.
     pub const DOT: f32 = 7.0;
+    /// A mark smaller than a status dot: a section of an index, an error in a lens.
+    pub const DOT_SM: f32 = 6.0;
     /// Compact chevrons and close glyphs.
     pub const ICON_XS: f32 = 10.0;
     /// Small inline icons.
@@ -71,7 +73,7 @@ pub(crate) mod size {
     pub const BTN_XS: f32 = 20.0;
     /// A button inside a field, and the slot of a field's leading icon.
     pub const BTN_SM: f32 = 22.0;
-    /// A button standing alone (`icon_btn`, `bar_btn`, `action_btn`).
+    /// A button standing alone (`BtnSize::Medium`).
     pub const BTN: f32 = 24.0;
     /// A list row across docks, menus and rule lists.
     pub const ROW_H: f32 = 26.0;
@@ -94,6 +96,25 @@ pub(crate) mod size {
     pub const BOTTOM_TAB_H: f32 = 29.0;
     /// A bar's height (the view bar).
     pub const BAR_H: f32 = 44.0;
+    /// The line boxes of `text_xs()`, `text_sm()` and `text_lg()`, for heights kept before the text is there.
+    pub const LINE_XS: f32 = 16.0;
+    pub const LINE_SM: f32 = 20.0;
+    pub const LINE_LG: f32 = 28.0;
+    /// A row of the Terminal, of a command's output and of a script (mono `text_xs()`).
+    pub const LINE_MONO: f32 = 18.0;
+    /// A field or a picker's button with a name in it, and the short one (a glob, a time, a file name).
+    pub const NAME_W: f32 = 220.0;
+    pub const NAME_SM_W: f32 = 170.0;
+    /// A line of `text_xs()` with its leading: the room a note keeps.
+    pub const NOTE_LINE_H: f32 = 17.0;
+    /// Dialog card widths: small, medium, large.
+    pub const DIALOG_SM: f32 = 380.0;
+    pub const DIALOG_MD: f32 = 420.0;
+    pub const DIALOG_LG: f32 = 520.0;
+    /// The padding of a dialog card.
+    pub const DIALOG_PAD: f32 = 18.0;
+    /// From the window's top to a dialog.
+    pub const DIALOG_TOP: f32 = 120.0;
 }
 
 /// Font facts the text builders (`text_xs()`, `text_sm()`) cannot say: widths
@@ -122,7 +143,7 @@ pub(crate) mod alpha {
     pub const ROW_HOVER_BLEND: f32 = 0.045;
     /// `FG` laid over the ground under the pointer about what the solid HOVER was on BG.
     pub const HOVER_OVERLAY: f32 = 0.11;
-    /// The same for a dense list's rows (`colors::soft_hover_overlay`).
+    /// The same for a dense list's rows (`HoverSoft`).
     pub const SOFT_HOVER_OVERLAY: f32 = 0.055;
     /// Stronger hover blend over colored tabs or chips.
     pub const HOVER_STRONG: f32 = 0.12;

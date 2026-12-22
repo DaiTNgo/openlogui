@@ -8,5 +8,5 @@ pub(crate) mod parts;
 mod state;
 
 pub(crate) use back::{go_back, nav};
-pub(crate) use parts::{DIALOG_H, DIALOG_TOP, DIALOG_W, ENTRY_NOTE_INDENT, FILE_NAME_W, LABEL_W, NAMES_H, NAME_NOTE_W, Opt, RECENT_EDIT_W, RECENT_VERB_W, ROW_NAME_MAX_W, SPACE_NAME_W, TICKED_W, TIGHT_PAD, TRAIL_W, foot, go_button, opt, opt_off, options_button, orow, seg, sentence, tok, word};
+pub(crate) use parts::{DIALOG_H, DIALOG_TOP, DIALOG_W, ENTRY_NOTE_INDENT, FILE_NAME_W, LABEL_W, NAMES_H, NAME_NOTE_W, Opt, RECENT_EDIT_W, RECENT_VERB_W, ROW_NAME_MAX_W, SPACE_NAME_W, TICKED_W, TRAIL_W, foot, go_button, opt, opt_off, options_button, orow, sentence, tok, word};
 pub(crate) use state::{Choice, NameField, Pick, Picker, PkNames, Since};

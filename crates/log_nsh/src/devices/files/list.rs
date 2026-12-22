@@ -26,10 +26,6 @@ pub(super) const PERM_WHO_W: f32 = 52.0;
 pub(super) const COLS_MENU_W: f32 = 180.0;
 /// The Filter field in the path row.
 pub(super) const FILTER_W: f32 = 160.0;
-/// The line under the path: as high whatever it says (a hint, Deleting…, a folder waited on).
-pub(super) const HINT_H: f32 = 18.0;
-/// The left edge that marks the row cursor.
-pub(super) const CURSOR_EDGE: f32 = 2.0;
 /// How far the link mark sits out of a symlink's icon.
 pub(super) const LINK_NUDGE: f32 = 3.0;
 
@@ -50,6 +46,7 @@ pub(super) fn sort_head(w: Ws, label: &'static str, key: SortKey, width: Option<
         .items_center()
         .rounded_sm()
         .label(format!("Sort by {label}"))
+        .says_selected(move || on)
         .test_id(id)
         .on_press(move || {
             let nv = fv.get_untracked().pressed(key);
@@ -57,7 +54,7 @@ pub(super) fn sort_head(w: Ws, label: &'static str, key: SortKey, width: Option<
             nv.save();
         })
         .child({
-            let t = cap(format!("{label}{arrow}")).flex_1().text_color(if on { theme().fg_2() } else { theme().faint() });
+            let t = cap(format!("{label}{arrow}")).flex_1().text_color(if on { theme().fg_2() } else { theme().faint() }); // style-ok: the column that sorts is darker
             if width.is_some() { t.text_right() } else { t }
         });
     h = match width {
@@ -123,10 +120,10 @@ pub(super) fn listing(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             .pr_1p5()
             .child(sort_head(w, "Name", SortKey::Name, None, "dev-sort-name"));
         if fv.perm {
-            head = head.child(cap("Permissions").w(px(PERM_COL_W)).flex_none());
+            head = head.child(view().w(px(PERM_COL_W)).flex_none().child(cap("Permissions")));
         }
         if fv.owner {
-            head = head.child(cap("Owner").w(px(OWNER_COL_W)).flex_none());
+            head = head.child(view().w(px(OWNER_COL_W)).flex_none().child(cap("Owner")));
         }
         // The Columns button stands where a row's ⋯ does: the columns line up.
         head = head
@@ -140,18 +137,18 @@ pub(super) fn listing(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
         }
         match &rt.entries {
             None if rt.edit.is_some() => {}
-            None => v = v.child(text("Listing…").font_family(sans()).text_xs().text_color(theme().faint()).px_3().py_1p5()),
-            Some(Err(e)) => v = v.child(text(format!("Could not list {}: {e}", rt.dir)).font_family(sans()).text_xs().text_color(theme().destructive).px_3().py_1p5().test_id("dev-list-error")),
+            None => v = v.child(note("Listing…", NoteTone::Hint).mx_3().my_1p5()),
+            Some(Err(e)) => v = v.child(note(format!("Could not list {}: {e}", rt.dir), NoteTone::Error).mx_3().my_1p5().test_id("dev-list-error")),
             Some(Ok(entries)) => {
                 let filter = rt.filter.clone().unwrap_or_default();
                 let rows: Vec<&FileEntry> = files_view::sorted(entries, fv).into_iter().filter(|e| files_view::kept(&e.name, &filter)).collect();
                 if entries.is_empty() {
-                    v = v.child(text("This folder is empty.").font_family(sans()).text_xs().text_color(theme().faint()).px_3().py_1p5());
+                    v = v.child(empty_state("This folder is empty.", NoteTone::Hint, "dev-files-empty", Vec::new()));
                 } else if rows.is_empty() && filter.trim().is_empty() && !fv.hidden {
                     // Everything here is hidden: say so, so the folder does not look empty.
-                    v = v.child(text("Only hidden files here. Press the eye in the toolbar to show them.").font_family(sans()).text_xs().text_color(theme().faint()).px_3().py_1p5().test_id("dev-files-only-hidden"));
+                    v = v.child(empty_state("Only hidden files here. Press the eye in the toolbar to show them.", NoteTone::Hint, "dev-files-only-hidden", Vec::new()));
                 } else if rows.is_empty() {
-                    v = v.child(text(format!("No names contain “{}”", filter.trim())).font_family(sans()).text_xs().text_color(theme().faint()).px_3().py_1p5().test_id("dev-files-filter-none"));
+                    v = v.child(empty_state(format!("No names contain “{}”", filter.trim()), NoteTone::Hint, "dev-files-filter-none", Vec::new()));
                 }
                 let picks = picked(&rt);
                 let glob = device::is_glob(&rt.path);

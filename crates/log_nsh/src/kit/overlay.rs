@@ -37,7 +37,7 @@ pub(crate) fn tip_bubble() -> nsh_base::TooltipElement {
 
 /// A dark tooltip of one line.
 pub(crate) fn tip(t: impl Into<SharedString>) -> nsh_base::TooltipElement {
-    tip_bubble().child(ui(t.into()).text_xs().text_color(theme().background))
+    tip_live(t.into())
 }
 
 /// A dark tooltip of one line whose text follows a signal.
@@ -78,14 +78,9 @@ pub(crate) fn menu_sep() -> MenuSeparatorElement {
     menu_separator().h(px(1.0)).mx_1p5().my_1().bg(theme().line_soft())
 }
 
-/// An item of a menu: its label, then a key hint at the end. `danger` paints it red (and tells screen readers it is
-/// destructive); `bold` is the default one (what a double click does). `go` runs when it is chosen.
-pub(crate) fn menu_row(label: impl Into<SharedString>, key: impl Into<SharedString>, danger: bool, bold: bool, id: &str, go: impl Fn() + 'static) -> MenuItemElement {
-    let label: SharedString = label.into();
-    let mut l = ui(label.clone()).flex_1().text_color(if danger { theme().destructive } else { theme().foreground });
-    if bold {
-        l = l.font_weight(FontWeight::SEMIBOLD);
-    }
+/// The row every kind of item stands on: its height and padding, the ground under the pointer and the keyboard,
+/// what screen readers call it, and what choosing it runs. Each kind adds its own children.
+fn menu_item_base(label: SharedString, id: &str, go: impl Fn() + 'static) -> MenuItemElement {
     let ground = |s: StyleRefinement| s.bg(crate::kit::colors::fg_over(alpha::HOVER_OVERLAY));
     menu_item()
         .flex_row()
@@ -96,11 +91,42 @@ pub(crate) fn menu_row(label: impl Into<SharedString>, key: impl Into<SharedStri
         .cursor_pointer()
         .hover(ground)
         .focus(ground)
-        .destructive(danger)
         .accessibility_label(label)
         .test_id(id)
         .on_select(go)
+}
+
+/// An item of a menu: its label, then a key hint at the end. `danger` paints it red (and tells screen readers it is
+/// destructive); `bold` is the default one (what a double click does). `go` runs when it is chosen.
+pub(crate) fn menu_row(label: impl Into<SharedString>, key: impl Into<SharedString>, danger: bool, bold: bool, id: &str, go: impl Fn() + 'static) -> MenuItemElement {
+    let label: SharedString = label.into();
+    let mut l = ui(label.clone()).flex_1().text_color(if danger { theme().destructive } else { theme().foreground });
+    if bold {
+        l = l.font_weight(FontWeight::SEMIBOLD);
+    }
+    menu_item_base(label, id, go)
+        .destructive(danger)
+        .disabled_style(|s| s.opacity(alpha::DISABLED))
         .child(l)
+        .child(mono(key.into()).text_xs().text_color(theme().faint()))
+}
+
+/// [`menu_row`] with a second line that says what it does; screen readers hear it too.
+/// Until ticket 11's callers are moved, only the Widget Book calls it.
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
+pub(crate) fn menu_row_with(label: impl Into<SharedString>, description: impl Into<SharedString>, key: impl Into<SharedString>, danger: bool, bold: bool, id: &str, go: impl Fn() + 'static) -> MenuItemElement {
+    let label: SharedString = label.into();
+    let description: SharedString = description.into();
+    let mut l = ui(label.clone()).text_color(if danger { theme().destructive } else { theme().foreground });
+    if bold {
+        l = l.font_weight(FontWeight::SEMIBOLD);
+    }
+    menu_item_base(label, id, go)
+        .h(px(size::LINE_SM + size::LINE_XS + sp::XS))
+        .destructive(danger)
+        .disabled_style(|s| s.opacity(alpha::DISABLED))
+        .accessibility_description(description.clone())
+        .child(view().flex_1().min_w(px(0.0)).child(l).child(ui(description).truncate().text_xs().text_color(theme().faint())))
         .child(mono(key.into()).text_xs().text_color(theme().faint()))
 }
 
@@ -121,20 +147,28 @@ pub(crate) fn menu_check_row(label: impl Into<SharedString>, on: impl Fn() -> bo
         .border_color(move || if a() { theme().primary } else { theme().input })
         .bg(move || if b() { theme().primary } else { theme().background })
         .child(icon(nsh_icon_lucide::Lucide::Check, size::ICON - sp::XS).text_color(theme().background).opacity(move || if c() { 1.0 } else { 0.0_f32 }));
-    menu_item()
-        .flex_row()
-        .items_center()
-        .h(px(size::ROW_H))
-        .gap_2()
-        .px_2p5()
-        .cursor_pointer()
-        .hover(|s| s.bg(crate::kit::colors::fg_over(alpha::HOVER_OVERLAY)))
-        .focus(|s| s.bg(crate::kit::colors::fg_over(alpha::HOVER_OVERLAY)))
+    menu_item_base(label.clone(), id, go)
         .checked(move || Some(on()))
         .close_on_select(false)
-        .accessibility_label(label.clone())
-        .test_id(id)
-        .on_select(go)
         .child(mark)
         .child(ui(label).flex_1().text_color(theme().foreground))
+}
+
+/// One choice of a menu (`MenuItemRadio`): a tick when `on` (its slot is always there), the label, then the hint.
+/// Off (`!enabled`) it is dimmed and cannot be chosen; the hint says why.
+pub(crate) fn menu_choice_row(label: impl Into<SharedString>, hint: impl Into<SharedString>, on: bool, enabled: bool, id: &str, go: impl Fn() + 'static) -> MenuItemElement {
+    let label: SharedString = label.into();
+    let hint: SharedString = hint.into();
+    let mut tick = view().w(px(size::ICON_SM));
+    if on {
+        tick = tick.child(icon(nsh_icon_lucide::Lucide::Check, size::ICON_SM).text_color(theme().primary));
+    }
+    menu_item_base(label.clone(), id, go)
+        .role(AccessibilityRole::MenuItemRadio)
+        .checked(move || Some(on))
+        .disabled(!enabled)
+        .accessibility_description(hint.clone())
+        .child(tick)
+        .child(ui(label).text_xs().text_color(if enabled { theme().foreground } else { theme().ghost() }))
+        .child(ui(hint).flex_1().truncate().text_xs().text_color(theme().faint()))
 }

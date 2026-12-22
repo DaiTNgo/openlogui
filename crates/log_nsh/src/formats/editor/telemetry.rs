@@ -10,7 +10,6 @@ use log_core::telemetry::PluginRef;
 use log_core::telemetry::ReaderRef;
 use nsh_base::collapsible;
 use nsh_base::theme;
-use nsh_core::element::input;
 use nsh_icon_lucide::Lucide;
 use serde_json::Value;
 use serde_json::json;
@@ -33,7 +32,6 @@ use std::cell::RefCell;
 const TEL_W: f32 = 120.0;
 /// A setting's label in the Telemetry section, and its text field.
 const TEL_FIELD_W: f32 = 170.0;
-const TEL_INPUT_W: f32 = 220.0;
 /// Previews read by a Reader Plugin kept, by plugin, settings and lines.
 const PREVIEWS_KEPT: usize = 8;
 
@@ -464,10 +462,6 @@ pub(super) fn telemetry_section(w: Ws, page: String, get: impl Fn() -> Draft + C
     view().mt(px(BLOCK_GAP)).test_id("format-telemetry").child(dynamic(move || tel_body(w, &page, shape.get())))
 }
 
-pub(super) fn hint(t: impl Into<String>) -> Text {
-    ui(t.into()).whitespace_normal().text_xs().text_color(theme().faint())
-}
-
 fn tel_body(w: Ws, page: &str, s: TelShape) -> View {
     let title = ui(s.title.clone()).font_weight(FontWeight::MEDIUM).text_color(theme().fg_2()).test_id("format-telemetry-title");
     if s.built_in {
@@ -478,7 +472,7 @@ fn tel_body(w: Ws, page: &str, s: TelShape) -> View {
                 .gap_2p5()
                 .test_id("format-telemetry-head")
                 .child(title)
-                .child(ui("Read by the built-in OTLP reader; it cannot be changed here.").text_xs().text_color(theme().faint())),
+                .child(note("Read by the built-in OTLP reader; it cannot be changed here.", NoteTone::Hint)),
         );
     }
     let p = page.to_string();
@@ -504,11 +498,8 @@ fn tel_body(w: Ws, page: &str, s: TelShape) -> View {
     // Said once, folded or not: it goes with the next Save.
     if s.mapping_gone {
         top = top.child(
-            ui("Telemetry Mapping is gone: this format's mapping was not kept. To read its lines as spans and log records, choose a Reader Plugin in “Read with”.")
-                .whitespace_normal()
+            note("Telemetry Mapping is gone: this format's mapping was not kept. To read its lines as spans and log records, choose a Reader Plugin in “Read with”.", NoteTone::Warn)
                 .mt_1()
-                .text_xs()
-                .text_color(theme().warn_text())
                 .test_id("format-telemetry-mapping-gone"),
         );
     }
@@ -523,18 +514,10 @@ fn tel_body(w: Ws, page: &str, s: TelShape) -> View {
         let (none, otlp) = (plugin.is_none() && !s.otlp, s.otlp);
         pick_btn(now, "format-tel-read-with".into(), move || read_with_items(w, &p, none, otlp, plugin.as_ref().map(|x| x.0.as_str())))
     };
-    out = out.child(
-        view()
-            .flex_row()
-            .items_center()
-            .gap_1p5()
-            .mt_1p5()
-            .child(ui("Read with").w(px(TEL_FIELD_W)).text_xs().text_color(theme().hint()))
-            .child(pick),
-    );
+    out = out.child(labelled_row("Read with", TEL_FIELD_W, pick).mt_1p5());
     let rest = match &s.plugin {
-        None if s.otlp => out.child(hint("Each line is an OTLP/JSON request (resourceSpans, resourceLogs).").mt_1p5()),
-        None => out.child(hint("The lines are not read as spans or log records. Choose OTLP JSON Lines, or a Reader Plugin that reads lines like these.").mt_1p5()),
+        None if s.otlp => out.child(note("Each line is an OTLP/JSON request (resourceSpans, resourceLogs).", NoteTone::Hint).mt_1p5()),
+        None => out.child(note("The lines are not read as spans or log records. Choose OTLP JSON Lines, or a Reader Plugin that reads lines like these.", NoteTone::Hint).mt_1p5()),
         Some((name, None)) => out.child(
             view()
                 .flex_row()
@@ -542,10 +525,10 @@ fn tel_body(w: Ws, page: &str, s: TelShape) -> View {
                 .gap_2p5()
                 .mt_1p5()
                 .test_id("format-tel-not-installed")
-                .child(hint(format!("{name} is not installed: this format's lines are not read as telemetry until it is.")).flex_1())
-                .child(text_btn("Open Plugins", "format-tel-open-plugins", move || open_plugins_page(w))),
+                .child(note(format!("{name} is not installed: this format's lines are not read as telemetry until it is."), NoteTone::Hint).flex_1())
+                .child(link_btn("Open Plugins", "format-tel-open-plugins").on_press(move || open_plugins_page(w))),
         ),
-        Some((_, Some(config))) if config.is_empty() => out.child(hint("This plugin has no settings.").mt_1p5()),
+        Some((_, Some(config))) if config.is_empty() => out.child(note("This plugin has no settings.", NoteTone::Hint).mt_1p5()),
         Some((_, Some(config))) => {
             out = out.child(cap("Settings").mt_2().mb_1());
             for st in config {
@@ -595,28 +578,12 @@ fn setting_row(w: Ws, page: &str, st: &Setting) -> View {
                 _ => false,
             };
             let (p2, st3) = (p.clone(), st.clone());
-            let on2 = on.clone();
-            let flip = press_of(move || set_setting(w, &p2, &st3, Value::Bool(!on2(&p2))));
-            let label = st.label.clone();
-            pressable()
-                .flex_none()
-                .label(st.label.clone())
-                .test_id(&id)
-                .on_press(run_of(&flip))
-                .child(dynamic(move || switch_in_row(on(&p), label.clone(), &flip)))
+            view().child(switch(st.label.clone(), &id).checked(move || on(&p)).on_change(move |v| set_setting(w, &p2, &st3, Value::Bool(v))))
         }
         kind => {
             let (pv, pc, sv, sc) = (page.to_string(), page.to_string(), st.clone(), st.clone());
-            view().child(
-                input()
-                    .w(px(TEL_INPUT_W))
-                    .h(px(size::BTN))
-                    .px_1p5()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(theme().border)
-                    .font_family(crate::kit::mono_family())
-                    .text_xs()
+            view().w(px(size::NAME_W)).child(
+                field()
                     .label(st.label.clone())
                     .placeholder(setting_text(&PluginRef::default(), st))
                     .value(move || match draft(w, &pv).and_then(|d| d.reader) {
@@ -628,37 +595,20 @@ fn setting_row(w: Ws, page: &str, st: &Setting) -> View {
             )
         }
     };
+    // The line under each setting: a labelled row has none.
     view()
-        .flex_row()
-        .items_center()
-        .gap_1p5()
         .py_1()
         .border_b(px(1.0))
         .border_color(theme().line_faint())
         .test_id(&format!("{id}-row"))
-        .child(ui(st.label.clone()).w(px(TEL_FIELD_W)).flex_none().text_xs().text_color(theme().fg_2()))
-        .child(control)
+        .child(labelled_row(st.label.clone(), TEL_FIELD_W, control))
 }
 
-/// Kept: a bordered drop-down (value + ▾), not a flat button; no other builder has this box.
-/// A small button that opens a menu, saying what is picked.
+/// A drop-down that opens a native menu, saying what is picked.
 fn pick_btn(label: String, id: String, items: impl Fn() -> Vec<MenuItem> + 'static) -> View {
-    pressable()
-        .h(px(size::BTN))
-        .px_2()
-        .flex_none()
-        .flex_row()
-        .items_center()
-        .gap_1()
-        .rounded_md()
-        .border_1()
-        .border_color(theme().border)
-        .test_id(&id)
-        .on_press(move || {
-            let _ = popup_menu(items());
-        })
-        .child(mono(label).text_color(theme().fg_2()))
-        .child(ui("▾").text_xs().text_color(theme().muted_foreground))
+    select_trigger(FieldSize::Medium, mono(label).text_color(theme().fg_2()), id, Some(size::NAME_W), || false).on_press(move || {
+        let _ = popup_menu(items());
+    })
 }
 
 #[cfg(test)]

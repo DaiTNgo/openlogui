@@ -202,12 +202,7 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
         let mut status_slot = view().flex_none().flex_row().items_center().gap_1p5().px_3();
         if loading.is_some() {
             status_slot = status_slot.child(
-                view()
-                    .w_1p5()
-                    .h_1p5()
-                    .flex_none()
-                    .rounded_full()
-                    .bg(theme().primary),
+                dot(theme().primary, size::DOT_SM),
             );
         }
         if !msg.is_empty() && msg != "No Log Space" {
@@ -230,19 +225,15 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
     // An Agent Tab shows: its view can go to the user's tab.
     if let Some(view_id) = shown.and_then(|i| all.get(i)).filter(|(_, t)| !t.is_user()).map(|(_, t)| t.view) {
         bar = bar.child(spacer()).child(
-            view().flex_none().flex_row().items_center().px_2().tooltip(tip("Copy this Agent Tab's Filter, Time Range, Search and columns to your tab of this Log Space")).child(text_btn(
-                "Apply to my view",
-                "apply-to-my-view",
-                move || crate::view::agent_groups::apply_to_my_view(w, view_id),
-            )),
+            view().flex_none().flex_row().items_center().px_2().tooltip(tip("Copy this Agent Tab's Filter, Time Range, Search and columns to your tab of this Log Space")).child(link_btn("Apply to my view", "apply-to-my-view").on_press(move || crate::view::agent_groups::apply_to_my_view(w, view_id))),
         );
     }
     bar
 }
 
 /// A tab's × box (`label` for screen readers), always there.
-fn close_box(label: &'static str, id: String, press: impl Fn() + 'static) -> View {
-    small_icon_btn(Lucide::X, size::BADGE_H, TAB_CLOSE_ICON, theme().faint(), label, id, press)
+pub(super) fn close_box(label: &'static str, id: String, press: impl Fn() + 'static) -> View {
+    ibtn(Lucide::X, label, id).box_size(size::BADGE_H).icon_size(TAB_CLOSE_ICON).icon_color(theme().faint()).in_row().no_tip().on_press(press)
 }
 
 /// The tab `t` (at `i` in `Ws::tabs`), named `name`, showing (`on`) or
@@ -403,8 +394,8 @@ fn sign_slot(sign: Memo<Option<Sign>>, part: Option<usize>, mark: AdaptiveColor,
                     v = v.child(
                         view()
                             .absolute()
-                            .top(px(-6.0)) // token-ok: negative offset
-                            .right(px(-6.0)) // token-ok: negative offset
+                            .top(px(-sp::SM))
+                            .right(px(-sp::SM))
                             .min_w(px(size::ICON_SM))
                             .h(px(size::ICON_SM))
                             .px_0p5()
@@ -491,20 +482,17 @@ fn group_chip(w: Ws, g: &AgentGroup, count: usize, color: u32, lit: bool) -> Vie
         .child(ui(g.name.clone()).max_w(px(CHIP_NAME_MAX_W)).truncate().text_color(theme().fg_2()))
         .child(busy_mark(n, busy, color))
         .child(
-            inner_box_btn(size::BADGE_H, size::BADGE_H).rounded_md()
-                .flex_none()
-                .label("Agent Group menu")
-                .test_id(&format!("group-menu-{n}"))
-                .on_press(move || group_menu(w, id))
-                .child(more_dots(size::ICON).text_color(theme().fg_2())),
+            more_btn("Agent Group menu", format!("group-menu-{n}")).box_size(size::BADGE_H).in_row().on_press(move || group_menu(w, id)),
         )
 }
 
 /// The chip's busy mark, always the same box: a dot of the group's colour
 /// while a call of its agent runs, an empty ring while it is idle.
 fn busy_mark(n: u32, busy: bool, color: u32) -> View {
-    let mark = view().w(px(size::DOT)).h(px(size::DOT)).flex_none().rounded_full();
-    if busy { mark.bg(rgb(color)).label("Working").test_id(&format!("group-{n}-busy")) } else { mark.border(px(1.0)).border_color(theme().ghost()).label("Idle").test_id(&format!("group-{n}-idle")) }
+    if busy {
+        return dot(rgb(color), size::DOT).label("Working").test_id(&format!("group-{n}-busy"));
+    }
+    view().w(px(size::DOT)).h(px(size::DOT)).flex_none().rounded_full().border(px(1.0)).border_color(theme().ghost()).label("Idle").test_id(&format!("group-{n}-idle"))
 }
 
 /// The chip's menu: Follow agent (ticked while on), Close group.

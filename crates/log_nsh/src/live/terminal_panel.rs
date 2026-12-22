@@ -36,8 +36,7 @@ pub const BUTTON_W: f32 = super::sources::BUTTON_W;
 /// The panel's width, the rows of its screen and the height of a row of the screen and of the status row.
 const NORMAL_W: f32 = 640.0; // token-ok: the Log Terminal panel's own width
 const SCREEN_ROWS: f32 = 3.0; // token-ok: the prompt and two lines (a short completion list); the panel does not resize
-const LINE_H: f32 = 18.0; // token-ok: the Terminal's own row height
-const ROW_H: f32 = 26.0; // token-ok: the status row of the panel
+const LINE_H: f32 = size::LINE_MONO;
 /// The blink.
 const BLINK: Duration = Duration::from_millis(500);
 
@@ -180,7 +179,7 @@ pub fn button(w: Ws) -> View {
                     soft_ground(t.open.get())
                 }
             })
-            .hover(|s| s.bg(theme().accent))
+            .hover_bg()
             .label("Terminal — type commands here; their output is this Log Space")
             .test_id("live-terminal")
             .element_ref(&t.anchor)
@@ -243,18 +242,7 @@ fn panel_holder(w: Ws) -> View {
             .placement(Placement::Bottom)
             .align(Align::End)
             .offset(Points(4.0))
-            .child(
-                view()
-                    .w(px(width))
-                    .p_1p5()
-                    .gap_1()
-                    .rounded_lg()
-                    .border_1()
-                    .border_color(theme().border)
-                    .bg(theme().background)
-                    .test_id("log-terminal")
-                    .child(panel(w)),
-            )
+            .child(popover_card(width).test_id("log-terminal").child(view().px_1p5().py_0p5().gap_1().child(panel(w))))
     }))
 }
 
@@ -354,8 +342,8 @@ fn body(w: Ws) -> View {
     let status = status_text(&state);
     // Nothing to say (an idle shell, no greeting): no row, so the panel is no taller than its screen.
     if !status.is_empty() || !state.pending.is_empty() || running {
-        let mut row = view().flex_row().items_center().gap_2().min_h(px(ROW_H)).px_1p5();
-        row = row.child(ui(status).flex_1().truncate().text_xs().text_color(theme().muted_foreground).test_id("log-terminal-status"));
+        let mut row = view().flex_row().items_center().gap_2().min_h(px(size::ROW_H)).px_1p5();
+        row = row.child(note_line(status, NoteTone::Muted).flex_1().test_id("log-terminal-status"));
         if !state.pending.is_empty() {
             row = row.child(mono(state.pending.clone()).text_xs().text_color(theme().warn_text()).test_id("log-terminal-pending"));
         }
@@ -365,8 +353,8 @@ fn body(w: Ws) -> View {
         }
         v = v.child(row);
     }
-    if let Some(note) = note_text(&state) {
-        v = v.child(ui(note).text_xs().text_color(theme().hint()).px_1p5().test_id("log-terminal-note"));
+    if let Some(said) = note_text(&state) {
+        v = v.child(note_line(said, NoteTone::Hint).mx_1p5().test_id("log-terminal-note"));
     }
     if let Some(target) = t.ssh_hint.get() {
         v = v.child(ssh_chip(w, target));
@@ -382,26 +370,15 @@ fn ssh_chip(w: Ws, target: SshTarget) -> View {
         .gap_1p5()
         .px_1p5()
         .child(
-            row_btn()
-                .h(px(size::BTN_SM))
-                .px_2()
-                .rounded_full()
-                .border_1()
-                .border_color(theme().primary_border())
-                .bg(theme().primary_soft())
-                .tooltip(crate::kit::overlay::tip("An SSH Device reads files with history, reconnects, and has its own Terminal"))
-                .test_id("log-terminal-ssh-hint")
+            btn(format!("Save {host} as an SSH Device"), "log-terminal-ssh-hint")
+                .tone(BtnTone::Accent)
+                .shape(Shape::Circular)
+                .size(BtnSize::Small)
                 .on_press(move || logic::save_ssh(w))
-                .child(ui(format!("Save {host} as an SSH Device")).text_xs().text_color(theme().primary_text())),
+                .tooltip(crate::kit::overlay::tip("An SSH Device reads files with history, reconnects, and has its own Terminal")),
         )
         // × : not now (it is offered once per host).
-        .child(
-            box_btn(size::BTN_SM, size::BTN_SM).rounded_full()
-                .label("Dismiss")
-                .test_id("log-terminal-ssh-dismiss")
-                .on_press(move || logic::dismiss_ssh(w))
-                .child(icon(Lucide::X, size::ICON_XS).text_color(theme().muted_foreground)),
-        )
+        .child(ibtn(Lucide::X, "Dismiss", "log-terminal-ssh-dismiss").icon_size(size::ICON_XS).shape(Shape::Circular).no_tip().on_press(move || logic::dismiss_ssh(w)))
 }
 
 #[cfg(test)]

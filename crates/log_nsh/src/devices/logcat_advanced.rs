@@ -20,7 +20,6 @@ use crate::ws::*;
 use log_core::adb::advanced::{LogcatAdvanced, LogcatLayout, LogcatShape, LogcatTime, unsupported_message, unsupported_words};
 use log_core::remote::PresetFields;
 use log_core::remote::command::check_advanced;
-use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::rc::Rc;
@@ -219,16 +218,8 @@ pub fn app_greyed(adv: AdvState, id: &str, make: impl Fn() -> View + 'static) ->
 
 /// A one-line text field bound to `value`.
 fn text_field(value: Signal<String>, label: &'static str, hint: &'static str, id: &str, changed: Rc<dyn Fn()>) -> impl IntoElement {
-    input()
+    field()
         .flex_1()
-        .h(px(size::SMALL_BAR_H))
-        .px_2()
-        .rounded_md()
-        .border_1()
-        .border_color(theme().border)
-        .bg(theme().background)
-        .font_family(crate::kit::mono_family())
-        .text_xs()
         .placeholder(hint)
         .label(label)
         .value(value)
@@ -239,31 +230,27 @@ fn text_field(value: Signal<String>, label: &'static str, hint: &'static str, id
         .test_id(id)
 }
 
-/// A labeled row of the part.
+/// A labeled row of the part: the label stays at the first line of a control that has several.
 fn arow(label: &'static str, control: impl IntoElement) -> View {
-    view()
-        .flex_row()
-        .items_start()
-        .min_h(px(size::SMALL_BAR_H))
-        .child(ui(label).w(px(LABEL_W)).flex_none().h(px(size::SMALL_BAR_H)).text_xs().text_color(theme().muted_foreground))
-        .child(view().flex_1().min_w(px(0.0)).child(control))
+    labelled_row(label, LABEL_W, control).items_start() // style-ok: the only labelled row whose control has several lines
 }
 
-/// The lines `items` in `color`, under their field (nothing when there are none).
-fn messages(items: Vec<String>, color: AdaptiveColor, id: &str) -> View {
+/// The lines `items` in `tone`, under their field (nothing when there are none).
+fn messages(items: Vec<String>, tone: NoteTone, id: &str) -> View {
     if items.is_empty() {
         return view();
     }
     let mut col = view().gap_0p5().test_id(id);
     for m in items {
-        col = col.child(text(m).font_family(sans()).text_xs().text_color(color));
+        col = col.child(note(m, tone));
     }
     col
 }
 
 /// The part: the fold, and under it the fields. `id` is the test id of the
 /// part (`{id}-toggle` folds it; `{id}-filter`, `-pid`, `-regex`,
-/// `-time-ms|us|ns|boot`, `-layout-<word>`, `-extra` are its fields, `-runs`
+/// `-time-ms|us|ns|boot`, `-layout-menu` with its rows `-layout-<word>`,
+/// `-extra` are its fields, `-runs`
 /// the Runs line, `-filter-refused` and `-extra-refused` what is refused under
 /// them, `-pid-error` a pid that is no number, `-unsupported` the words the
 /// device lacks that are chosen; a greyed control has `{its id}-greyed`).
@@ -315,47 +302,50 @@ fn body(adv: AdvState, id: Rc<str>, reads: Reads, runs: Rc<dyn Fn(&LogcatAdvance
     let pid = grey(view().flex_row().w(px(PID_W)).flex_none().child(text_field(adv.pid, "Process id", "pid", &format!("{id}-pid"), changed.clone())), pid_why, &format!("{id}-pid"));
     let regex = grey(view().flex_row().flex_1().min_w(px(0.0)).child(text_field(adv.regex, "Regex", "regex (-e)", &format!("{id}-regex"), changed.clone())), regex_why, &format!("{id}-regex"));
     let (rf, rp) = (id.clone(), id.clone());
-    let refused_filter = dynamic(move || messages(refused_lines(&adv.get()).0, theme().destructive, &format!("{rf}-filter-refused")));
-    let pid_error = dynamic(move || messages(parse_pid(&adv.pid.get()).err().into_iter().collect(), theme().destructive, &format!("{rp}-pid-error")));
+    let refused_filter = dynamic(move || messages(refused_lines(&adv.get()).0, NoteTone::Error, &format!("{rf}-filter-refused")));
+    let pid_error = dynamic(move || messages(parse_pid(&adv.pid.get()).err().into_iter().collect(), NoteTone::Error, &format!("{rp}-pid-error")));
     let device = view().gap_1().child(specs).child(refused_filter).child(view().flex_row().gap_1p5().child(pid).child(regex)).child(pid_error);
 
     // Time: ms, µs, ns, since boot. A word the Device's Android lacks is greyed.
     let times: [(LogcatTime, &'static str, &'static str); 4] = [(LogcatTime::Ms, "ms", "ms"), (LogcatTime::Us, "µs", "us"), (LogcatTime::Ns, "ns", "ns"), (LogcatTime::SinceBoot, "since boot", "boot")];
-    let mut time_row = view().flex_row().flex_wrap().gap_1().test_id(&format!("{id}-time"));
-    for (t, label, key) in times {
-        let why = unsupported(&reads, LogcatAdvanced { time: t, ..Default::default() });
-        let cid = format!("{id}-time-{key}");
-        let ch = changed.clone();
-        let press: Box<dyn Fn()> = if why.is_some() {
-            Box::new(|| {})
-        } else {
-            Box::new(move || {
-                adv.time.set(t);
-                ch();
-            })
-        };
-        time_row = time_row.child(grey(view().child(soft_toggle(label, &cid, move || adv.time.get() == t, move || press())), why, &cid));
-    }
+    let words = times
+        .into_iter()
+        .map(|(t, label, key)| {
+            let choice = segment(t, label, format!("{id}-time-{key}"));
+            match unsupported(&reads, LogcatAdvanced { time: t, ..Default::default() }) {
+                Some(why) => choice.disabled_because(why),
+                None => choice,
+            }
+        })
+        .collect();
+    let ch = changed.clone();
+    let chosen = segments("Time", words).value(adv.time).size(SegSize::Small).on_change(move |t| {
+        adv.time.set(t);
+        ch();
+    });
+    let time_row = view().flex_row().test_id(&format!("{id}-time")).child(chosen);
 
-    // Line layout: threadtime, time, brief, process, tag, thread, raw, long.
-    let mut layout_row = view().flex_row().flex_wrap().gap_1().test_id(&format!("{id}-layout"));
-    for l in LogcatLayout::ALL {
-        let cid = format!("{id}-layout-{}", l.word());
-        let ch = changed.clone();
-        layout_row = layout_row.child(view().child(soft_toggle(
-            l.word(),
-            &cid,
-            move || adv.layout.get() == l,
-            move || {
-                adv.layout.set(l);
-                ch();
-            },
-        )));
-    }
+    // Line layout: threadtime, time, brief, process, tag, thread, raw, long. Too many to stand side by side.
+    let layouts = LogcatLayout::ALL
+        .into_iter()
+        .map(|l| {
+            let choice = segment(l, l.word(), format!("{id}-layout-{}", l.word()));
+            match unsupported(&reads, LogcatAdvanced { layout: l, ..Default::default() }) {
+                Some(why) => choice.disabled_because(why),
+                None => choice,
+            }
+        })
+        .collect();
+    let ch = changed.clone();
+    let picked = dropdown("Line layout", &format!("{id}-layout-menu"), layouts).width(size::NAME_SM_W).value(adv.layout).on_change(move |l| {
+        adv.layout.set(l);
+        ch();
+    });
+    let layout_row = view().flex_row().test_id(&format!("{id}-layout")).child(picked);
 
     // Extra arguments.
     let re = id.clone();
-    let refused_extra = dynamic(move || messages(refused_lines(&adv.get()).1, theme().destructive, &format!("{re}-extra-refused")));
+    let refused_extra = dynamic(move || messages(refused_lines(&adv.get()).1, NoteTone::Error, &format!("{re}-extra-refused")));
     let extra = view().gap_1().child(view().flex_row().child(text_field(adv.extra, "Extra arguments", "other logcat options", &format!("{id}-extra"), changed.clone()))).child(refused_extra);
 
     // What was chosen that the Device's Android lacks, and the command.
@@ -372,7 +362,7 @@ fn body(adv: AdvState, id: Rc<str>, reads: Reads, runs: Rc<dyn Fn(&LogcatAdvance
         if !a.regex.is_empty() {
             said.extend(unsupported(&r, LogcatAdvanced { regex: a.regex.clone(), ..Default::default() }));
         }
-        messages(said, theme().warn_text(), &format!("{ru}-unsupported"))
+        messages(said, NoteTone::Warn, &format!("{ru}-unsupported"))
     });
     let runs_row = dynamic(move || {
         let a = adv.get();

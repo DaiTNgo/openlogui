@@ -10,11 +10,9 @@ use nsh_base::theme;
 use crate::kit::key_label;
 use crate::ws::Ws;
 use nsh_core::element::desktop::{MenuItem, popup_menu_at};
-use nsh_core::element::input;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use std::rc::Rc;
 use std::time::Duration;
 use super::{Line, arrow, asks, builtin, cancelled, cancelled_which, chose_device, comp_list, complete, confirmed, device_name, focus, listed, not_here, prompt_text, prompt_tip, run_line, server, shell_listed, show_caused, stop, submit};
 
@@ -43,14 +41,10 @@ fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
     let saving = cs.saving().with(|s| s.as_ref().filter(|(at, _)| *at == i).map(|(_, n)| n.clone()));
     let text = l.text.clone();
     let row = row.child(
-        ui("Save as command")
+        link_btn("Save as command", format!("term-save-{i}"))
+            .on_press(move || cs.save_line(Some((i, crate::commands::name_for(&text)))))
             .ml_2p5()
-            .text_xs()
-            .text_color(theme().primary)
-            .cursor_pointer()
-            .tooltip(crate::kit::overlay::tip("Save this line as a command"))
-            .test_id(&format!("term-save-{i}"))
-            .on_press(move || cs.save_line(Some((i, crate::commands::name_for(&text))))),
+            .tooltip(crate::kit::overlay::tip("Save this line as a command")),
     );
     let Some(name) = saving else { return row };
     let typed = signal(name);
@@ -69,13 +63,10 @@ fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
         .border_color(theme().primary_wash_edge())
         .bg(theme().primary_wash())
         .test_id("term-save-form")
-        .child(ui("Save as").text_xs().text_color(theme().muted_foreground))
+        .child(note_line("Save as", NoteTone::Muted))
         .child(
-            input()
-                .w(px(SAVE_NAME_W))
-                .h(px(size::BTN))
-                .font_family(crate::kit::mono_family())
-                .text_xs()
+            field()
+                .width(SAVE_NAME_W)
                 .label("Command name")
                 .value(typed)
                 .on_change(move |s: &str| typed.set(s.to_string()))
@@ -83,22 +74,9 @@ fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
                 .on_submit(move |s: &str| crate::commands::save_line(w, &line, s))
                 .test_id("term-save-name"),
         )
-        .child(ui("My commands, every Project").flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().muted_foreground))
-        .child(
-            view()
-                .h(px(size::BTN))
-                .px_2p5()
-                .rounded_md()
-                .bg(theme().primary)
-                .items_center()
-                .justify_center()
-                .cursor_pointer()
-                .test_id("term-save-do")
-                .on_press(move || crate::commands::save_line(w, &line2, &typed.get_untracked()))
-                .child(ui("Save").text_xs().font_weight(FontWeight::MEDIUM).text_color(theme().background)),
-        )
-        .child(
-view().cursor_pointer().label("Cancel").test_id("term-save-x").on_press(move || cs.save_line(None)).child(icon(Lucide::X, size::ICON_SM).text_color(theme().hint())));
+        .child(note_line("My commands, every Project", NoteTone::Muted).flex_1().min_w(px(0.0)))
+        .child(btn("Save", "term-save-do").primary(true).on_press(move || crate::commands::save_line(w, &line2, &typed.get_untracked())))
+        .child(ibtn(Lucide::X, "Cancel", "term-save-x").icon_color(theme().hint()).no_tip().on_press(move || cs.save_line(None)));
     view().child(row).child(form)
 }
 
@@ -217,7 +195,7 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
         if items.is_empty() {
             continue;
         }
-        list = list.child(ui(title).pt_1p5().pb_1().px_2().text_xs().text_color(theme().faint()));
+        list = list.child(cap(title).mt_1p5().mb_1().mx_2());
         for c in items {
             let i = v.iter().position(|x| x == c).unwrap_or(0);
             let on = i == sel;
@@ -226,20 +204,12 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
             let pin_on = crate::commands::pinned(w, &c.name);
             // One that does not run on this Device: greyed, with why (a press runs it, which says why).
             let why = not_here(w, c, dev.as_ref());
-            let mut item = row_btn()
-                .gap_2()
-                .px_2()
-                .py_1p5()
-                .rounded_md()
-                .bg(if on { theme().primary_row() } else { theme().background })
-                .hover_row(on, theme().primary_row())
-                .opacity(if why.is_some() { alpha::DISABLED } else { 1.0 });
+            let mut item = list_row(format!("term-cmd-{}", c.name)).selected(on).dimmed(why.is_some()).rounded().face();
             if let Some(why) = why {
                 item = item.label(why.clone()).tooltip(crate::kit::overlay::tip(why));
             }
             list = list.child(
                 item
-                    .test_id(&format!("term-cmd-{}", c.name))
                     .on_press(move || {
                         w.term.q.set(format!("/{name}"));
                         w.term.sel.set(0);
@@ -251,31 +221,24 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
                     .child(mono(spec_on(&c.args, dev.as_ref())).text_xs().text_color(theme().faint()))
                     .child(ui(c.about.clone()).flex_1().min_w(px(0.0)).truncate().text_color(theme().muted_foreground))
                     .child(
-                        box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
-                            .label(if pin_on { "Unpin from above the prompt" } else { "Pin above the prompt" })
-                            .tooltip(crate::kit::overlay::tip(if pin_on { "Unpin from above the prompt" } else { "Pin above the prompt" }))
-                            .test_id(&format!("term-pin-{}", c.name))
-                            .on_press(move || crate::commands::toggle_pin(w, &pin_name))
-                            .child(icon(Lucide::Pin, size::ICON_SM).text_color(if pin_on { theme().primary_text() } else { theme().ghost() })),
+                        ibtn(Lucide::Pin, if pin_on { "Unpin from above the prompt" } else { "Pin above the prompt" }, format!("term-pin-{}", c.name))
+                            .size(BtnSize::Xs)
+                            .icon_color(if pin_on { theme().primary_text() } else { theme().ghost() })
+                            .in_row()
+                            .on_press(move || crate::commands::toggle_pin(w, &pin_name)),
                     )
                     .child(mono(if c.key.is_empty() { String::new() } else { key_label(&c.key) }).text_xs().text_color(theme().muted_foreground)),
             );
         }
     }
     if v.is_empty() {
-        list = list.child(ui("No command matches · /help lists them").p_2().text_color(theme().faint()));
+        list = list.child(note("No command matches · /help lists them", NoteTone::Hint).m_2());
     }
-    let hint = |s: &'static str| ui(s).text_xs().text_color(theme().faint());
     // A popup over the console, from just above the field.
-    view()
+    popover_card(SLASH_LIST_W)
         .absolute()
         .left_2()
         .bottom(px(SLASH_LIST_BOTTOM))
-        .w(px(SLASH_LIST_W))
-        .rounded_lg()
-        .border_1()
-        .border_color(theme().border)
-        .bg(theme().background)
         .test_id("term-slash")
         .child(scroll().max_h(px(SLASH_LIST_MAX_H)).child(list))
         .child(
@@ -288,12 +251,12 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
             .mt_1()
             .border_t(px(1.0))
             .border_color(theme().line_soft())
-            .child(hint("↑↓ choose"))
-            .child(hint("Tab complete"))
-            .child(hint("Enter run"))
+            .child(note_line("↑↓ choose", NoteTone::Hint))
+            .child(note_line("Tab complete", NoteTone::Hint))
+            .child(note_line("Enter run", NoteTone::Hint))
             .child(spacer())
-            .child(ui(format!("Pin to keep a command above the prompt · runs on {}", server(w).map_or("no Device".to_string(), |d| d.name))).text_xs().text_color(theme().faint()))
-            .child(ui("Manage commands…").text_xs().text_color(theme().primary).cursor_pointer().test_id("term-manage").on_press(move || crate::commands::show_dock(w))),
+            .child(note_line(format!("Pin to keep a command above the prompt · runs on {}", server(w).map_or("no Device".to_string(), |d| d.name)), NoteTone::Hint))
+            .child(link_btn("Manage commands…", "term-manage").on_press(move || crate::commands::show_dock(w))),
         )
 }
 
@@ -345,12 +308,7 @@ fn pins_row(w: Ws) -> View {
         row = row.child(chip);
     }
     row.child(spacer()).child(
-        box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
-            .label("Commands dock")
-            .tooltip(crate::kit::overlay::tip("Commands dock"))
-            .test_id("term-cmds-dock")
-            .on_press(move || crate::commands::show_dock(w))
-            .child(icon(Lucide::ListVideo, size::ICON_SM).text_color(theme().muted_foreground)),
+        ibtn(Lucide::ListVideo, "Commands dock", "term-cmds-dock").icon_size(size::ICON_SM).on_press(move || crate::commands::show_dock(w)),
     )
 }
 
@@ -405,7 +363,7 @@ fn prompt_row(w: Ws) -> View {
                 .flex_row()
                 .items_center()
                 .child(
-                    ui(move || {
+                    note_line(move || {
                         let (_, off) = prompt_text(w);
                         SharedString::from(if t.busy.get() {
                             "running…".to_string()
@@ -414,9 +372,7 @@ fn prompt_row(w: Ws) -> View {
                         } else {
                             String::new()
                         })
-                    })
-                    .text_xs()
-                    .text_color(theme().faint()),
+                    }, NoteTone::Hint),
                 )
                 .child(when(move || t.busy.get(), move || stop_button(w))),
         )
@@ -445,21 +401,6 @@ pub(super) fn confirm_row(w: Ws, line: String) -> View {
         None => "?".to_string(),
     };
     let why = crate::commands::run::why_asked(w, &line, untracked(|| server(w)).as_ref());
-    let button = |label: &'static str, id: &'static str, primary: bool, press: fn(Ws)| {
-        view()
-            .h(px(size::BTN))
-            .px_2p5()
-            .rounded_md()
-            .border_1()
-            .border_color(if primary { theme().primary } else { theme().border })
-            .bg(if primary { theme().primary } else { theme().background })
-            .items_center()
-            .justify_center()
-            .cursor_pointer()
-            .test_id(id)
-            .on_press(move || press(w))
-            .child(ui(label).text_xs().font_weight(FontWeight::MEDIUM).text_color(if primary { theme().background } else { theme().fg_2() }))
-    };
     view()
         .h(px(PROMPT_H))
         .flex_row()
@@ -476,17 +417,20 @@ pub(super) fn confirm_row(w: Ws, line: String) -> View {
         .child(mono(line).min_w(px(0.0)).truncate().font_weight(FontWeight::SEMIBOLD).text_color(theme().primary_text()))
         .child(ui(on).flex_none().font_weight(FontWeight::MEDIUM))
         // Why it asks and what runs: what is left of the row, cut at its end.
-        .child(ui(why).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().muted_foreground).test_id("term-confirm-why"))
+        .child(note_line(why, NoteTone::Muted).flex_1().min_w(px(0.0)).test_id("term-confirm-why"))
         // Whether Enter and Esc answer it now; before the buttons, so they hold still.
-        .child(ui(move || SharedString::from(if t.ask_focused.get() { "Enter runs · Esc cancels" } else { "Waiting for an answer" })).flex_none().text_xs().text_color(theme().faint()).test_id("term-confirm-hint"))
+        .child(note_line(move || SharedString::from(if t.ask_focused.get() { "Enter runs · Esc cancels" } else { "Waiting for an answer" }), NoteTone::Hint).flex_none().test_id("term-confirm-hint"))
         .child(
-            button("Run", "term-confirm-run", true, confirmed)
-                .focusable(true)
+            // `face`: the focus must be on the view that `ask_run` holds.
+            btn("Run", "term-confirm-run")
+                .primary(true)
+                .face()
+                .on_press(move || confirmed(w))
                 .element_ref(&t.ask_run)
                 .on_focus(move || t.ask_focused.set(true))
                 .on_blur(move || t.ask_focused.set(false)),
         )
-        .child(button("Cancel", "term-confirm-cancel", false, cancelled).focusable(false))
+        .child(btn("Cancel", "term-confirm-cancel").no_focus().on_press(move || cancelled(w)))
 }
 
 /// "Run /restart on  [prod-1] [prod-2]  Cancel" in place of the prompt, on
@@ -496,22 +440,6 @@ pub(super) fn confirm_row(w: Ws, line: String) -> View {
 /// selected.
 pub(super) fn which_row(w: Ws, line: String) -> View {
     let devices = w.term.shell.get_untracked();
-    let button = |label: String, id: String, primary: bool, press: Rc<dyn Fn()>| {
-        view()
-            .flex_none()
-            .h(px(size::BTN))
-            .px_2p5()
-            .rounded_md()
-            .border_1()
-            .border_color(if primary { theme().primary } else { theme().border })
-            .bg(if primary { theme().primary } else { theme().background })
-            .items_center()
-            .justify_center()
-            .cursor_pointer()
-            .test_id(&id)
-            .on_press(move || press())
-            .child(ui(label).text_xs().font_weight(FontWeight::MEDIUM).text_color(if primary { theme().background } else { theme().fg_2() }))
-    };
     let mut row = view()
         .h(px(PROMPT_H))
         .flex_row()
@@ -528,13 +456,13 @@ pub(super) fn which_row(w: Ws, line: String) -> View {
         .child(spacer());
     for d in devices {
         let n = d.clone();
-        row = row.child(button(prompt_name(&d), format!("term-which-{d}"), true, Rc::new(move || chose_device(w, n.clone()))));
+        row = row.child(btn(prompt_name(&d), format!("term-which-{d}")).primary(true).on_press(move || chose_device(w, n.clone())));
     }
-    row.child(button("Cancel".to_string(), "term-which-cancel".to_string(), false, Rc::new(move || cancelled_which(w))))
+    row.child(btn("Cancel", "term-which-cancel").on_press(move || cancelled_which(w)))
 }
 
 /// About the height of a line of the console (12.5 pt monospace), before it is measured.
-const LINE_H: f32 = 18.0;
+const LINE_H: f32 = size::LINE_MONO;
 
 /// The Terminal's lines and its field. It sits where `panels` puts it (a tab
 /// of the Bottom View by default); as a tab it has no head of its own.

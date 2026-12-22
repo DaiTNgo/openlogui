@@ -12,11 +12,10 @@
 
 use nsh_base::theme;
 use crate::kit::*;
-use crate::kit::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP};
+use crate::kit::{LIST_H, OVERLAY_TOP};
 use log_core::prefs::DATA_FONT;
 use crate::ws::*;
 use nsh_core::element::ElementRef;
-use nsh_core::element::input;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
@@ -25,9 +24,7 @@ use std::sync::Arc;
 /// The picker's width.
 const FONT_W: f32 = 440.0; // token-ok: the font list's own width
 /// Settings › Appearance: the control's width, whatever the name.
-const CONTROL_W: f32 = 220.0; // token-ok: the Data Font control's width, whatever the name
-/// A group's heading is about this tall (the list scrolls the row under the cursor to the middle).
-const HEADING_H: f32 = 28.0; // token-ok: estimate of a group heading's height
+const CONTROL_W: f32 = size::NAME_W;
 /// The line the foot shows in the font under the cursor.
 const SAMPLE: &str = "2026-12-18 10:05:13.002 ERROR timeout after 5000ms 0Oo 1lI";
 
@@ -176,7 +173,7 @@ fn move_to(f: FontState, w: Ws, i: usize) {
         if group != Some(r.group) {
             group = Some(r.group);
             if r.group != Group::Default && r.group != Group::Typed {
-                y += HEADING_H;
+                y += OVERLAY_HEAD_H;
             }
         }
         if k < i {
@@ -205,7 +202,7 @@ pub fn font_overlay(w: Ws) -> impl IntoElement {
             };
             let mut v = view().p_1().test_id("font-list");
             if f.list.with(|l| l.is_none()) {
-                v = v.child(ui("Reading the fonts of this computer…").px_3().py_2().text_color(theme().muted_foreground).test_id("font-loading"));
+                v = v.child(note("Reading the fonts of this computer…", NoteTone::Muted).mx_3().my_2().test_id("font-loading"));
             }
             if rows.is_empty() {
                 return v;
@@ -220,7 +217,7 @@ pub fn font_overlay(w: Ws) -> impl IntoElement {
                         Group::Other => Some("OTHER FONTS"),
                     };
                     if let Some(head) = head {
-                        v = v.child(view().h(px(HEADING_H)).justify_end().pb_1().px_2p5().child(ui(head).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().faint())));
+                        v = v.child(overlay_head(head));
                     }
                 }
                 let on_row = move || f.sel.get() == k;
@@ -230,28 +227,11 @@ pub fn font_overlay(w: Ws) -> impl IntoElement {
                     Group::Typed => (format!("Use “{}”", r.name), "typed"),
                     _ => (r.name.clone(), ""),
                 };
-                v = v.child(
-                    view()
-                        .h(px(size::FIELD_H))
-                        .flex_none()
-                        .flex_row()
-                        .items_center()
-                        .gap_2()
-                        .px_2p5()
-                        .rounded_md()
-                        .cursor_pointer()
-                        .bg(move || if on_row() { theme().primary_row() } else { theme().background })
-                        .hover(move |s| s.bg(move || if on_row() { theme().primary_row() } else { theme().accent }))
-                        .label(label.clone())
-                        .test_id(&format!("font-{id}"))
-                        .on_press(move || pick(w, k))
-                        .child(ui(label).flex_1().min_w(px(0.0)).truncate().text_sm())
-                        .child(ui(tag).text_xs().text_color(theme().faint())),
-                );
+                let row = overlay_row(format!("font-{id}"), ui(label.clone()), false, on_row, move || pick(w, k));
+                v = v.child(row.label(label).child(overlay_tag(tag)));
             }
             v
         });
-        let hint = |k: &'static str, s: &'static str| view().flex_row().gap_1().child(mono(k).text_xs().text_color(theme().faint())).child(ui(s).text_xs().text_color(theme().faint()));
         // The line in the font under the cursor.
         let sample = text(SAMPLE)
             .font_family(move || {
@@ -264,53 +244,26 @@ pub fn font_overlay(w: Ws) -> impl IntoElement {
             .truncate()
             .text_color(theme().fg_2())
             .test_id("font-sample");
-        let card = view()
-            .w(px(FONT_W))
-            .max_h(px(DIALOG_MAX_H))
-            .rounded_lg()
-            .border_1()
-            .border_color(theme().sep())
-            .bg(theme().background)
-            .overflow_hidden()
+        let field = bare_field()
+            .placeholder("Search or type a font name…")
+            .label("Select a font")
+            .value(f.q)
+            .on_change(move |s: &str| {
+                f.q.set(s.to_string());
+                move_to(f, w, 0);
+            })
+            .on_submit(move |_: &str| pick(w, f.sel.get_untracked()))
+            .auto_focus(true)
+            .element_ref(&f.field)
+            .test_id("font-input");
+        let card = overlay_card(FONT_W)
             .label("Select a font")
             .test_id("font-picker")
-            .on_press(|| {})
-            .child(
-                view().h(px(FIELD_BAR_H)).flex_none().flex_row().items_center().px_3p5().border_b(px(1.0)).border_color(theme().line_soft()).child(
-                    input()
-                        .flex_1()
-                        .font_family(sans())
-                        .text_sm()
-                        .placeholder("Search or type a font name…")
-                        .label("Select a font")
-                        .value(f.q)
-                        .on_change(move |s: &str| {
-                            f.q.set(s.to_string());
-                            move_to(f, w, 0);
-                        })
-                        .on_submit(move |_: &str| pick(w, f.sel.get_untracked()))
-                        .auto_focus(true)
-                        .element_ref(&f.field)
-                        .test_id("font-input"),
-                ),
-            )
+            .child(overlay_field(None, field, None))
             // One height whatever is typed: the foot and the bottom edge stay put.
             .child(scroll().flex_none().h(px(LIST_H)).element_ref(&f.scroll).test_id("font-scroll").child(list))
-            .child(view().flex_none().px_3().py_1p5().border_t(px(1.0)).border_color(theme().line_soft()).child(sample))
-            .child(
-                view()
-                    .flex_none()
-                    .flex_row()
-                    .items_center()
-                    .gap_3p5()
-                    .px_3()
-                    .py_1p5()
-                    .border_t(px(1.0))
-                    .border_color(theme().line_soft())
-                    .child(hint("↑↓", "move"))
-                    .child(hint("↵", "use"))
-                    .child(hint("Esc", "close")),
-            );
+            .child(overlay_strip(sample))
+            .child(overlay_foot(&[("↑↓", "move"), ("↵", "use"), ("Esc", "close")], None));
         dialog(OVERLAY_TOP, Scrim::new().overlay_id("font-overlay"), move || close(w), card)
     })
 }
@@ -328,20 +281,10 @@ fn rows_now_tracked(w: Ws) -> Vec<Row> {
 /// Settings › Appearance: the Data Font's row control: the family in use, opening the list.
 pub fn control(w: Ws) -> View {
     let s = w.set;
-    row_btn()
-        .h(px(size::ROW_H))
-        .w(px(CONTROL_W))
-        .gap_2()
-        .px_2p5()
-        .rounded_md()
-        .border_1()
-        .border_color(theme().border)
-        .bg(theme().background)
+    let name = ui(move || SharedString::from(s.prefs.with(|p| p.choice(DATA_FONT)))).flex_1().min_w(px(0.0)).truncate().test_id("set-dataFont-name");
+    select_trigger(FieldSize::Medium, name, "set-dataFont", Some(CONTROL_W), || false)
         .label("Data Font")
-        .test_id("set-dataFont")
         .on_press(move || open(w))
-        .child(ui(move || SharedString::from(s.prefs.with(|p| p.choice(DATA_FONT)))).flex_1().min_w(px(0.0)).truncate().text_xs().test_id("set-dataFont-name"))
-        .child(ui("▾").text_xs().text_color(theme().hint()))
 }
 
 #[cfg(test)]

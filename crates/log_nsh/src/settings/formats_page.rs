@@ -3,10 +3,10 @@
 use crate::formats;
 use crate::kit::*;
 use nsh_base::theme;
+use nsh_icon_lucide::Lucide;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use crate::settings::CTRL_H;
 
 // ----- Log Formats ----------------------------------------------------------
 
@@ -29,18 +29,7 @@ pub(crate) fn formats_page(w: Ws) -> View {
     });
     view()
         .child(
-            view().flex_row().child(spacer()).mb_2().child(
-                view()
-                    .h(px(CTRL_H))
-                    .px_3()
-                    .rounded_md()
-                    .justify_center()
-                    .bg(theme().primary)
-                    .cursor_pointer()
-                    .test_id("format-new")
-                    .on_press(move || crate::formats::editor::new_format(w))
-                    .child(ui("+ New Log Format").text_color(theme().background).font_weight(FontWeight::MEDIUM)),
-            ),
+            view().flex_row().child(spacer()).mb_2().child(btn("New Log Format", "format-new").icon(Lucide::Plus).primary(true).size(BtnSize::Bar).on_press(move || crate::formats::editor::new_format(w))),
         )
         .child(dynamic(move || {
             use crate::highlight::format_templates as tpl;
@@ -70,9 +59,9 @@ pub(crate) fn formats_page(w: Ws) -> View {
                                 .items_center()
                                 .gap_2()
                                 .child(ui(auto_name).text_sm().font_weight(FontWeight::MEDIUM))
-                                .child(view().px_1p5().py(px(1.0)).rounded_md().bg(theme().muted).child(ui(auto_tag).text_xs().text_color(theme().muted_foreground))),
+                                .child(chip(auto_tag, theme().muted_foreground, theme().muted)),
                         )
-                        .child(ui(auto_help).whitespace_normal().mt_1().text_xs().text_color(theme().faint())),
+                        .child(note(auto_help, NoteTone::Hint).mt_1()),
                 );
             entries.push((FormatKey::AutoDetect, tpl::entry(w, crate::spaces::highlights::put, FormatKey::AutoDetect, auto_name.to_string(), auto_head)));
             for f in formats::library() {
@@ -104,31 +93,19 @@ pub(crate) fn formats_page(w: Ws) -> View {
                                     .items_center()
                                     .gap_2()
                                     .child(ui(f.name.clone()).text_sm().font_weight(FontWeight::MEDIUM))
-                                    .child(view().px_1p5().py(px(1.0)).rounded_md().bg(tag_bg).child(ui(tag).text_xs().text_color(tag_c))),
+                                    .child(chip(tag, tag_c, tag_bg)),
                             )
                             .child(mono(f.template.clone()).truncate().mt_1().text_xs().text_color(theme().hint()))
-                            .child(ui(format!("Applies to {globs} · {used}")).mt_0p5().text_xs().text_color(theme().faint())),
+                            .child(note_line(format!("Applies to {globs} · {used}"), NoteTone::Hint).mt_0p5()),
                     )
-                    .child(
-                        view()
-                            .h(px(size::ROW_H))
-                            .px_2p5()
-                            .rounded_md()
-                            .justify_center()
-                            .border_1()
-                            .border_color(theme().primary_border())
-                            .cursor_pointer()
-                            .test_id(&format!("format-edit-{}", f.id))
-                            .on_press(move || crate::formats::editor::open(w, &name))
-                            .child(ui("Edit…").text_color(theme().primary)),
-                    );
+                    .child(btn("Edit…", format!("format-edit-{}", f.id)).on_press(move || crate::formats::editor::open(w, &name)));
                 let key = FormatKey::Format(f.id.clone());
                 entries.push((key.clone(), tpl::entry(w, crate::spaces::highlights::put, key, f.name.clone(), head)));
             }
             // Highlight Templates under a Log Format that is no longer in the library stay findable (and deletable).
             for key in tpl::orphan_keys() {
                 let head = view().child(ui("Log Format not found").text_sm().font_weight(FontWeight::MEDIUM)).child(
-                    ui(format!("“{}” is not in the library now. Its Highlight Templates are kept in case it comes back.", key.as_str())).whitespace_normal().mt_1().text_xs().text_color(theme().faint()),
+                    note(format!("“{}” is not in the library now. Its Highlight Templates are kept in case it comes back.", key.as_str()), NoteTone::Hint).mt_1(),
                 );
                 entries.push((key.clone(), tpl::entry(w, crate::spaces::highlights::put, key.clone(), key.as_str().to_string(), head)));
             }

@@ -16,6 +16,7 @@ pub(crate) mod cmds;
 
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
+use crate::kit::Appearance;
 use nsh_base::{collapsible, theme};
 use crate::ws::*;
 use log_core::filter::FilterPass;
@@ -30,7 +31,6 @@ use log_core::pattern::values::{ValueTally, Values};
 use log_core::pattern::{MAX_PATTERNS, WILD};
 use log_core::row_set::RowSet;
 use nsh_core::element::desktop::{MenuItem, popup_menu_at};
-use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use log_core::pattern::RwLock;
@@ -784,7 +784,7 @@ fn hidden_section(w: Ws) -> View {
                         .label(text.clone())
                         .test_id(&format!("patterns-hidden-{i}"))
                         .child(scroll().horizontal().scrollbar(false).flex_1().min_w(px(0.0)).child(mono(text).text_xs().text_color(theme().muted_foreground).flex_none()))
-                        .child(text_btn("Show again", format!("patterns-hidden-show-{i}"), move || {
+                        .child(link_btn("Show again", format!("patterns-hidden-show-{i}")).on_press(move || {
                             let (a, said) = (again.clone(), said.clone());
                             crate::live::scope::change(w, id, move |s| { s.show_pattern_again(&a); }, move |_| format!("Showing again: {said}"));
                         })),
@@ -880,22 +880,22 @@ fn tally_values(space: &crate::spaces::timeline::Space, template: Template, walk
 fn values_panel(w: Ws, tab: Tab) -> View {
     view().flex_none().child(dynamic(move || {
         let Some(v) = tab.values.get() else { return view() };
-        let close = text_btn("Close", "patterns-values-close", move || tab.values.set(None));
+        let close = link_btn("Close", "patterns-values-close").on_press(move || tab.values.set(None));
         let head = view()
             .flex_row()
             .items_center()
             .gap_1p5()
             .px_2()
             .h(px(size::ROW_H))
-            .child(ui("Values behind ∅").text_xs().text_color(theme().muted_foreground))
+            .child(note_line("Values behind ∅", NoteTone::Muted))
             .child(mono(v.text.clone()).flex_1().min_w(px(0.0)).text_xs().text_color(theme().faint()))
             .child(close);
         let mut body = view().flex_col().px_2().pb_1p5().gap_1();
         match &v.values {
-            None => body = body.child(ui("Reading the lines…").text_color(theme().faint()).test_id("patterns-values-reading")),
+            None => body = body.child(note_line("Reading the lines…", NoteTone::Hint).test_id("patterns-values-reading")),
             Some(vals) => {
                 if vals.slots.is_empty() {
-                    body = body.child(ui("This pattern has no ∅: every line says the same.").text_color(theme().faint()));
+                    body = body.child(note("This pattern has no ∅: every line says the same.", NoteTone::Hint));
                 }
                 for (n, slot) in vals.slots.iter().enumerate() {
                     let asked = v.slot == Some(n);
@@ -939,13 +939,13 @@ fn values_panel(w: Ws, tab: Tab) -> View {
                         );
                     }
                     if slot.more > 0 {
-                        col = col.child(ui(format!("+{} more values", grouped(slot.more))).text_xs().text_color(theme().faint()));
+                        col = col.child(note_line(format!("+{} more values", grouped(slot.more)), NoteTone::Hint));
                     }
                     body = body.child(col);
                 }
                 if vals.read < vals.of {
                     body = body.child(
-                        ui(format!("from the first {} of {} lines", grouped(vals.read), grouped(vals.of))).text_xs().text_color(theme().faint()),
+                        note_line(format!("from the first {} of {} lines", grouped(vals.read), grouped(vals.of)), NoteTone::Hint),
                     );
                 }
             }
@@ -979,9 +979,8 @@ fn since_popup(w: Ws, tab: Tab, at: Point<Points>) {
 }
 
 fn head(w: Ws, tab: Tab) -> View {
-    let find = input()
-        .font_family(crate::kit::mono_family())
-        .text_xs()
+    let find = field()
+        .sized(FieldSize::Small)
         .placeholder("Find in patterns")
         .label("Find in patterns: narrows this list only")
         .value(move || tab.find.get())
@@ -1008,51 +1007,53 @@ fn head(w: Ws, tab: Tab) -> View {
     .text_xs()
     .text_color(theme().muted_foreground)
     .test_id("patterns-summary");
-    let main = soft_toggle("Main View", "patterns-over-main", move || tab.over.get() == Over::Main, move || set_over(w, tab, Over::Main));
-    let focus = soft_toggle("Focus", "patterns-over-focus", move || tab.over.get() == Over::Focus, move || set_over(w, tab, Over::Focus));
+    let over = segments("Count over", vec![segment(Over::Main, "Main View", "patterns-over-main"), segment(Over::Focus, "Focus", "patterns-over-focus")])
+        .value(move || tab.over.get())
+        .size(SegSize::Small)
+        .on_change(move |o| set_over(w, tab, o))
+        .flex_none();
     let notice = dynamic(move || {
         let s = tab.snap.get();
         let Some(s) = s else { return view() };
         let msg = if s.capped { Some(format!("Stopped at {} patterns: this log has too many distinct messages", grouped(MAX_PATTERNS))) } else { s.notice.map(str::to_string) };
         match msg {
-            Some(m) => view().px_2().pb_1().child(ui(m).text_xs().text_color(theme().faint()).test_id("patterns-notice")),
+            Some(m) => view().px_2().pb_1().child(note_line(m, NoteTone::Hint).test_id("patterns-notice")),
             None => view(),
         }
     });
-    let since = input()
-        .font_family(crate::kit::mono_family())
-        .text_xs()
+    let since = field()
+        .sized(FieldSize::Small)
+        .error_when(move || !crate::filter::compute::time_ok(&tab.since.get()))
         .placeholder("New since — 10:05, -15m or a date")
         .label("New since: patterns first seen at or after this time are New")
         .value(move || tab.since.get())
         .on_change(move |s: &str| tab.since.set(s.to_string()))
-        .border_1()
-        .rounded_md()
-        .border_color(move || if crate::filter::compute::time_ok(&tab.since.get()) { theme().border } else { theme().destructive })
         .test_id("patterns-since")
         .flex_1()
         .min_w(px(0.0));
-    let since_menu = pressable()
-        .label("Choose a time to count New from")
-        .test_id("patterns-since-menu")
-        .on_press(move |e: &PressEvent| since_popup(w, tab, e.page_position))
-        .child(ui("Since…").text_xs().text_color(theme().primary));
-    let only_new = soft_toggle("Only new", "patterns-only-new", move || tab.only_new.get(), move || tab.only_new.update(|o| *o = !*o));
+    let since_menu = link_btn("Since…", "patterns-since-menu")
+        .name("Choose a time to count New from")
+        .on_press_at(move |at| since_popup(w, tab, at))
+        .says_popup();
+    let only_new = btn("Only new", "patterns-only-new")
+        .appearance(Appearance::Subtle)
+        .size(BtnSize::Small)
+        .checked(move || tab.only_new.get())
+        .on_press(move || tab.only_new.update(|o| *o = !*o));
     view()
         .flex_none()
         .flex_col()
-        .child(view().flex_none().h(px(size::ROW_H + 2.0)).flex_row().items_center().gap_1p5().px_2().child(since).child(since_menu).child(only_new))
+        .child(view().flex_none().h(px(size::SMALL_BAR_H)).flex_row().items_center().gap_1p5().px_2().child(since).child(since_menu).child(only_new))
         .child(
             view()
                 .flex_none()
-                .h(px(size::ROW_H + 6.0))
+                .h(px(size::TAB_BAR_H))
                 .flex_row()
                 .items_center()
                 .gap_1p5()
                 .px_2()
                 .child(find)
-                .child(main)
-                .child(focus),
+                .child(over),
         )
         .child(view().flex_none().flex_row().items_center().px_2().pb_1().child(summary))
         .child(notice)
@@ -1060,6 +1061,8 @@ fn head(w: Ws, tab: Tab) -> View {
 
 // ----- the list --------------------------------------------------------------------------
 
+/// The least width of the Pattern column.
+const PATTERN_MIN_W: f32 = 160.0;
 const COUNT_W: f32 = 104.0;
 const LEVEL_W: f32 = 64.0;
 const TIME_W: f32 = 72.0;
@@ -1083,12 +1086,12 @@ fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Memo<Rc<Vec<u
     // As wide as the widest pattern: the text is never cut, the list scrolls sideways.
     let content_w = computed(move || {
         let widest = tab.snap.with(|s| s.as_ref().map_or(0.0, |s| s.items.iter().map(|i| text_w(&i.text)).fold(0.0, f32::max)));
-        COUNT_W + LEVEL_W + widest.max(160.0) + 2.0 * TIME_W + WHEN_W + 5.0 * sp::SM + 2.0 * sp::MD
+        COUNT_W + LEVEL_W + widest.max(PATTERN_MIN_W) + 2.0 * TIME_W + WHEN_W + 5.0 * sp::SM + 2.0 * sp::MD
     });
     let titles = titles_row()
         .child(sort_title(tab.sort, "Count", Some(Sort::Count), Some(COUNT_W), "patterns-sort-count"))
         .child(sort_title(tab.sort, "Level", Some(Sort::Level), Some(LEVEL_W), "patterns-sort-level"))
-        .child(view().flex_1().min_w(px(160.0)).child(ui("Pattern").text_xs().text_color(theme().muted_foreground)))  // token-ok: the least width of the Pattern column
+        .child(view().flex_1().min_w(px(PATTERN_MIN_W)).child(ui("Pattern").text_xs().text_color(theme().muted_foreground)))
         .child(sort_title(tab.sort, "First", Some(Sort::First), Some(TIME_W), "patterns-sort-first"))
         .child(sort_title(tab.sort, "Last", Some(Sort::Last), Some(TIME_W), "patterns-sort-last"))
         .child(sort_title(tab.sort, "When", None, Some(WHEN_W), "patterns-col-when"));
@@ -1118,22 +1121,18 @@ fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Memo<Rc<Vec<u
         } else {
             "No pattern in the counted lines."
         };
-        view().p_2p5().child(ui(text).text_color(theme().faint()).test_id("patterns-empty"))
+        empty_state(text, NoteTone::Hint, "patterns-empty", vec![])
     }))
     .flex_1()
     .min_h(px(0.0));
     // The chip is inside what the pointer is over, so it can be reached without the order moving.
     let chip = when(move || stale.get(), move || {
         view().absolute().top(px(size::ROW_H + 4.0)).right_2p5().child(
-            pressable()
-                .label("The list has changed under the pointer: sort it again")
-                .test_id("patterns-resort")
-                .px_2()
-                .h(px(size::BADGE_H))
-                .rounded_md()
-                .bg(theme().primary_soft())
-                .on_press(move || resort(tab, fresh))
-                .child(ui("Re-sort").text_xs().text_color(theme().primary)),
+            btn("Re-sort", "patterns-resort")
+                .size(BtnSize::Xs)
+                .tone(BtnTone::Accent)
+                .name("The list has changed under the pointer: sort it again")
+                .on_press(move || resort(tab, fresh)),
         )
     });
     view().flex_1().min_h(px(0.0)).min_w(px(0.0)).relative()
@@ -1195,7 +1194,7 @@ fn spark(bars: [f32; SPARK]) -> View {
     let full = size::ROW_H - 10.0;
     for b in bars {
         let h = if b <= 0.0 { 0.0 } else { (b * full).max(2.0) };
-        v = v.child(view().w(px(2.0)).h(px(h)).bg(theme().primary));  // token-ok: the width of one bar of the strip
+        v = v.child(view().w(px(sp::XXS)).h(px(h)).bg(theme().primary));
     }
     v
 }
@@ -1227,10 +1226,12 @@ fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool) -> View {
         Some(t) => view().flex_none().child(mono(t).text_xs().text_color(theme().primary)),
         None => view(),
     });
-    list_row_on(chosen)
+    list_row(format!("patterns-row-{i}"))
+        .selected(chosen)
+        .face()
+        .px_2().gap_1p5() // style-ok: the columns stand under `titles_row`, which has these insets
         .w_full()
         .label(tip)
-        .test_id(&format!("patterns-row-{i}"))
         .on_press(move || choose(w, tab, id))
         .on_context_menu(move |e: &ContextMenuEvent| row_menu(w, tab, &menu_item, e.page_position))
         .on_mouse_enter(move |_: &MouseEvent| {
@@ -1246,13 +1247,13 @@ fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool) -> View {
         .child(
             view()
                 .flex_1()
-                .min_w(px(160.0))  // token-ok: the least width of the column
+                .min_w(px(PATTERN_MIN_W))
                 .flex_row()
                 .items_center()
                 .gap_1p5()
                 .child(chip_text(&it.text, i, move |k| open_values_at(w, tab, id, Some(k))))
                 .child(when(move || new, move || {
-                    ui("New").flex_none().px_1p5().rounded_md().bg(theme().primary_soft()).text_xs().text_color(theme().primary).test_id(&format!("patterns-new-{i}"))
+                    chip("New", theme().primary, theme().primary_soft()).test_id(&format!("patterns-new-{i}"))
                 }))
                 .child(place),
         )

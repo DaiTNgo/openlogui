@@ -246,13 +246,9 @@ pub(super) fn comp_list(w: Ws, v: Vec<String>) -> View {
     for (i, n) in v.iter().enumerate() {
         let name = n.clone();
         list = list.child(
-            row_btn()
-                .px_2()
-                .py_1()
-                .rounded_md()
-                .bg(if i == sel { theme().primary_row() } else { theme().background })
-                .hover_row(i == sel, theme().primary_row())
-                .test_id(&format!("term-comp-{i}"))
+            list_row(format!("term-comp-{i}"))
+                .selected(i == sel)
+                .rounded()
                 .on_press(move || {
                     take_name(w, &name);
                     focus(w);
@@ -260,16 +256,10 @@ pub(super) fn comp_list(w: Ws, v: Vec<String>) -> View {
                 .child(mono(n.clone()).text_color(if n.ends_with('/') { theme().primary_text() } else { theme().foreground })),
         );
     }
-    let hint = |s: &'static str| ui(s).text_xs().text_color(theme().faint());
-    view()
+    popover_card(SLASH_LIST_W)
         .absolute()
         .left_2()
         .bottom(px(SLASH_LIST_BOTTOM))
-        .w(px(SLASH_LIST_W))
-        .rounded_lg()
-        .border_1()
-        .border_color(theme().border)
-        .bg(theme().background)
         .test_id("term-comp")
         .child(scroll().max_h(px(SLASH_LIST_MAX_H)).child(list))
         .child(
@@ -282,9 +272,9 @@ pub(super) fn comp_list(w: Ws, v: Vec<String>) -> View {
                 .mt_1()
                 .border_t(px(1.0))
                 .border_color(theme().line_soft())
-                .child(hint("↑↓ choose"))
-                .child(hint("Tab or Enter take"))
-                .child(hint("Esc close")),
+                .child(note_line("↑↓ choose", NoteTone::Hint))
+                .child(note_line("Tab or Enter take", NoteTone::Hint))
+                .child(note_line("Esc close", NoteTone::Hint)),
         )
 }
 

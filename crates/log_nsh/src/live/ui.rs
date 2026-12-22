@@ -9,17 +9,13 @@ use super::{FileInfo, Info};
 use crate::spaces::actions::{Item, Target};
 use log_core::device::Follow;
 use crate::kit::*;
+use crate::kit::Appearance;
 use nsh_base::theme;
 use crate::kit::os_words::shown_device_here;
 use crate::ws::*;
 use nsh_core::element::desktop::{popup_menu, MenuItem};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-
-/// A Break's icon, a little under `size::ICON` beside its 12 pt text.
-const STRIP_ICON: f32 = 13.0;
-/// The padding of a Break's buttons.
-const ACT_PAD_X: f32 = 9.0; // token-ok: a Break's compact buttons
 
 /// Pause (Resume) and Clear, at the right of the log tab's top bar: only while
 /// the tab is live. Their room is kept on every log tab, so Search and Go to
@@ -48,24 +44,27 @@ pub fn top_buttons(w: Ws) -> View {
                 .flex_row()
                 .items_center()
                 .gap_0p5()
-                .child(icon_btn(
-                    if paused { Lucide::Play } else { Lucide::Pause },
-                    if paused {
-                        "Resume — show the lines that waited"
-                    } else {
-                        "Pause — new lines wait, nothing is lost"
-                    },
-                    "live-pause",
-                    move || paused,
-                    move || super::toggle_pause(w),
-                ))
-                .child(icon_btn(
-                    Lucide::Eraser,
-                    "Clear — drop the lines received so far from this view; the file is unchanged",
-                    "live-clear",
-                    || false,
-                    move || super::clear(w),
-                ))
+                .child(
+                    ibtn(
+                        if paused { Lucide::Play } else { Lucide::Pause },
+                        if paused {
+                            "Resume — show the lines that waited"
+                        } else {
+                            "Pause — new lines wait, nothing is lost"
+                        },
+                        "live-pause",
+                    )
+                    .size(BtnSize::Medium)
+                    .checked(paused)
+                    .no_tip()
+                    .on_press(move || super::toggle_pause(w)),
+                )
+                .child(
+                    ibtn(Lucide::Eraser, "Clear — drop the lines received so far from this view; the file is unchanged", "live-clear")
+                        .size(BtnSize::Medium)
+                        .no_tip()
+                        .on_press(move || super::clear(w)),
+                )
         })))
         .child(super::terminal_panel::button(w))
         .child(super::sources::button(w))
@@ -79,18 +78,18 @@ fn paused_of(w: Ws) -> Memo<Option<bool>> {
 
 /// A Break: a line across the view with its text and buttons.
 fn strip(text_: String, glyph: nsh_icon::Icon, amber: bool, id: &str, acts: Vec<View>) -> View {
-    let (bg, bc, fg, ic) = if amber {
+    let (bg, bc, tone, ic) = if amber {
         (
             theme().warn_soft(),
             theme().warn_edge(),
-            theme().warn_text(),
+            NoteTone::Warn,
             theme().warn_dot(),
         )
     } else {
         (
             theme().primary_wash(),
             theme().primary_wash_edge(),
-            theme().fg_2(),
+            NoteTone::Muted,
             theme().primary,
         )
     };
@@ -107,70 +106,31 @@ fn strip(text_: String, glyph: nsh_icon::Icon, amber: bool, id: &str, acts: Vec<
         .border_b(px(1.0))
         .border_color(bc)
         .test_id(id)
-        .child(icon(glyph, STRIP_ICON).text_color(ic))
-        .child(
-            text(text_)
-                .flex_1()
-                .min_w(px(0.0))
-                .font_family(sans())
-                .text_xs()
-                .text_color(fg)
-                .truncate(),
-        );
+        .child(icon(glyph, size::ICON).text_color(ic))
+        .child(note_line(text_, tone).flex_1().min_w(px(0.0)));
     for a in acts {
         v = v.child(a);
     }
     v
 }
 
-fn act(label: impl Into<SharedString>, id: &str, primary: bool, go: impl Fn() + 'static) -> View {
-    view()
-        .h(px(size::BTN_SM))
-        .px(px(ACT_PAD_X))
-        .flex_row()
-        .items_center()
-        .rounded_md()
-        .border_1()
-        .border_color(if primary {
-            theme().primary
-        } else {
-            theme().sep()
-        })
-        .bg(if primary {
-            theme().primary
-        } else {
-            theme().background
-        })
-        .cursor_pointer()
-        .test_id(id)
-        .on_press(go)
-        .child(
-            ui(label.into())
-                .text_xs()
-                .text_color(if primary {
-                    theme().background
-                } else {
-                    theme().foreground
-                }),
-        )
-}
-
 /// Load more, with ▾ for another count than one step. Always the
 /// last of a Break's buttons, so it stays at the strip's right end whatever
 /// comes before it (ticket 17); while older lines are read it shows off.
-fn load_more_button(w: Ws, info: &Info) -> View {
+fn load_more_button(w: Ws, info: &Info, enabled: bool) -> View {
     let step = info.limits.step;
     let full = info.limits.full;
     view()
         .flex_row()
         .gap_1p5()
-        .child(act(
-            format!("Load more ({})", grouped(step)),
-            "live-load-more",
-            true,
-            move || super::load_more(w, None),
-        ))
-        .child(act("▾", "live-load-more-menu", true, move || {
+        .child(
+            btn(format!("Load more ({})", grouped(step)), "live-load-more")
+                .size(BtnSize::Small)
+                .primary(true)
+                .disabled(!enabled)
+                .on_press(move || super::load_more(w, None)),
+        )
+        .child(ibtn(Lucide::ChevronDown, "Load more: choose how many lines", "live-load-more-menu").appearance(Appearance::Primary).no_tip().disabled(!enabled).on_press(move || {
             let mut items = Vec::new();
             for n in [1_000usize, 10_000, 100_000] {
                 let hint = if n == step { "  · default" } else { "" };
@@ -201,7 +161,7 @@ fn top_strip(w: Ws, info: &Info, f: &FileInfo) -> Option<View> {
     let adb = matches!(f.what, Follow::File(_)) && w.dev.get(&f.device).is_some_and(|d| d.kind == log_core::device::Kind::Adb);
     let open_full = move |id: &str| {
         let (d, p) = (device.clone(), remote_file.clone());
-        act("Open in full…", id, true, move || {
+        btn("Open in full…", id).size(BtnSize::Small).primary(true).on_press(move || {
             if let Some(p) = &p {
                 super::download(w, d.clone(), p.clone());
             }
@@ -212,21 +172,21 @@ fn top_strip(w: Ws, info: &Info, f: &FileInfo) -> Option<View> {
         Top::Left if adb => strip(format!("{label} · older lines left the Live Window ({}); Open a copy or Download reads the whole file", grouped(info.limits.window)), Lucide::ArrowUpToLine, false, "live-top", vec![]),
         Top::Limit if adb => strip(format!("{label} · holds {} lines, the Full Read Limit; Open a copy or Download reads the whole file", grouped(info.limits.full)), Lucide::ArrowUpToLine, false, "live-top", vec![]),
         Top::Left if browser => strip(format!("{label} · older lines left the Live Window ({}) and are gone: a browser keeps none", grouped(info.limits.window)), Lucide::ArrowUpToLine, false, "live-top", vec![]),
-        Top::Left if f.held < info.limits.window => strip(format!("{label} · read from where the file ended when Live started; older lines are on {}", shown_device_here(&f.device)), Lucide::ArrowUpToLine, false, "live-top", vec![load_more_button(w, info)]),
-        Top::Left => strip(format!("{label} · older lines left the window (Live Window {})", grouped(info.limits.window)), Lucide::ArrowUpToLine, false, "live-top", vec![load_more_button(w, info)]),
+        Top::Left if f.held < info.limits.window => strip(format!("{label} · read from where the file ended when Live started; older lines are on {}", shown_device_here(&f.device)), Lucide::ArrowUpToLine, false, "live-top", vec![load_more_button(w, info, true)]),
+        Top::Left => strip(format!("{label} · older lines left the window (Live Window {})", grouped(info.limits.window)), Lucide::ArrowUpToLine, false, "live-top", vec![load_more_button(w, info, true)]),
         Top::Loading { want, got } => strip(
             format!("{label} · reading {} older lines from {}… {} so far", grouped(*want), shown_device_here(&f.device), grouped(*got)),
             Lucide::ChevronsUp,
             false,
             "live-top",
-            vec![act("Cancel", "live-load-cancel", false, move || super::cancel_load(w)), load_more_button(w, info).opacity(alpha::DISABLED).pointer_events(PointerEvents::None)],
+            vec![btn("Cancel", "live-load-cancel").size(BtnSize::Small).on_press(move || super::cancel_load(w)), load_more_button(w, info, false)],
         ),
         Top::Extended => strip(
             format!("{label} · {} lines held, Extended — new lines no longer push these out", grouped(f.held)),
             Lucide::ArrowUpToLine,
             false,
             "live-top",
-            vec![act("Back to Live Window", "live-back-window", false, move || super::back_to_window(w)), load_more_button(w, info)],
+            vec![btn("Back to Live Window", "live-back-window").size(BtnSize::Small).on_press(move || super::back_to_window(w)), load_more_button(w, info, true)],
         ),
         // The file of the oldest line held, which may be a Rotated File read
         // above the one followed; Load more reads on into the one before it.
@@ -235,7 +195,7 @@ fn top_strip(w: Ws, info: &Info, f: &FileInfo) -> Option<View> {
             Lucide::ArrowUpToLine,
             false,
             "live-top",
-            vec![load_more_button(w, info)],
+            vec![load_more_button(w, info, true)],
         ),
         Top::Limit => strip(format!("{label} · holds {} lines, the Full Read Limit", grouped(info.limits.full)), Lucide::ArrowUpToLine, false, "live-top", vec![open_full("live-open-full")]),
         Top::Cleared { at, freed } if browser => strip(format!("{label} cleared {at} — {} lines freed; new console lines come on", grouped(*freed)), Lucide::Trash, false, "live-top", vec![]),
@@ -276,7 +236,7 @@ pub fn bottom_break(w: Ws) -> View {
                     Lucide::Unlink,
                     true,
                     "live-lost",
-                    vec![act("Retry now", "live-retry", false, move || super::retry(w))],
+                    vec![btn("Retry now", "live-retry").size(BtnSize::Small).on_press(move || super::retry(w))],
                 ));
             }
         }
@@ -286,7 +246,7 @@ pub fn bottom_break(w: Ws) -> View {
                 Lucide::Pause,
                 false,
                 "live-paused",
-                vec![act("Resume", "live-resume", true, move || super::resume(w))],
+                vec![btn("Resume", "live-resume").size(BtnSize::Small).primary(true).on_press(move || super::resume(w))],
             ));
         }
         v
@@ -397,7 +357,7 @@ pub fn status_chips(w: Ws) -> View {
                 .flex_row()
                 .items_center()
                 .gap_2()
-                .child(dot(color, 7.0))
+                .child(dot(color, size::DOT))
                 .child(
                     ui(text_)
                         .text_xs()
@@ -420,19 +380,19 @@ fn watch_button(w: Ws) -> View {
     view().flex_row().items_center().child(when(
         move || can.get(),
         move || {
-            bar_btn(
-                Lucide::Eye,
-                move || {
+            ibtn(Lucide::Eye, "", "live-watch")
+                .name(move || {
                     SharedString::from(if super::watch::shown_watched(w) {
                         "Watch is on — this tab reads on while you look at another. Turn off"
                     } else {
                         "Watch — keep reading this tab while you look at another (3 at most)"
                     })
-                },
-                "live-watch",
-                move || super::watch::shown_watched(w),
-                move || super::watch::toggle_watch_shown(w),
-            )
+                })
+                .no_tip()
+                .size(BtnSize::Medium)
+                .appearance(Appearance::Transparent)
+                .checked(move || super::watch::shown_watched(w))
+                .on_press(move || super::watch::toggle_watch_shown(w))
         },
     ))
 }
@@ -447,40 +407,13 @@ pub fn follow_chip(w: Ws) -> View {
             return view();
         }
         let unseen = w.live.unseen.get();
-        let chip = if w.live.at_end.get() {
-            view()
-                .flex_row()
-                .items_center()
-                .gap_1p5()
-                .px_1p5()
-                .py(px(1.0))
-                .rounded_md()
-                .bg(theme().ok_soft())
-                .test_id("live-following")
-                .child(
-                    ui("Following")
-                        .text_xs()
-                        .text_color(theme().ok_text()),
-                )
+        let mark = if w.live.at_end.get() {
+            chip("Following", theme().ok_text(), theme().ok_soft()).test_id("live-following")
         } else {
-            row_btn()
-                .px_1p5()
-                .py(px(1.0))
-                .rounded_md()
-                .test_id("live-follow")
-                .label("Follow: back to the newest line")
-                .on_press(move || super::follow_end(w))
-                .child(
-                    ui(if unseen > 0 {
-                        format!("Follow ↓ {} new", grouped(unseen))
-                    } else {
-                        "Follow ↓".to_string()
-                    })
-                    .text_xs()
-                    .text_color(theme().primary),
-                )
+            let label = if unseen > 0 { format!("Follow ↓ {} new", grouped(unseen)) } else { "Follow ↓".to_string() };
+            link_btn(label, "live-follow").name("Follow: back to the newest line").on_press(move || super::follow_end(w))
         };
-        view().flex_row().items_center().child(vsep()).child(chip)
+        view().flex_row().items_center().child(vsep()).child(mark)
     }))
 }
 
@@ -898,11 +831,6 @@ pub(crate) fn glob_items(w: Ws, id: u64, globs: Vec<super::edit::GlobSpec>) -> V
     out
 }
 
-/// The sign-in card: its width and padding, and its place under the window's top.
-const CARD_W: f32 = 420.0; // token-ok: the sign-in card's width
-const CARD_PAD: f32 = 18.0; // token-ok: the sign-in card's padding
-const CARD_TOP: f32 = 120.0; // token-ok: the card sits in the upper third
-
 /// The dialog a Live Log Space opens when its Device asks the user something
 /// while connecting (a password, a passphrase, a host key to trust, a
 /// one-time code). Over the window, whichever tab is shown; Esc cancels.
@@ -930,26 +858,15 @@ pub fn sign_in_overlay(w: Ws) -> impl IntoElement {
             }
         });
         let on_cancel = cancel_it.clone();
-        let cancel = crate::devices::tab::button("Cancel", "signin-cancel", false, move || cancel_it());
-        let card = dialog_surface(CARD_W)
-            .p(px(CARD_PAD))
-            .gap_3()
+        let cancel = btn("Cancel", "signin-cancel").on_press(move || cancel_it());
+        let card = dialog_card(size::DIALOG_MD)
             .test_id("live-sign-in")
             .on_press(|| {})
-            .child(
-                ui(format!("Connect to {name}"))
-                    .text_sm()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(theme().foreground),
-            )
-            .child(
-                ui("This Log Space reads a file on this Device and cannot until you sign in.")
-                    .text_xs()
-                    .text_color(theme().muted_foreground),
-            )
+            .child(dialog_title(format!("Connect to {name}")))
+            .child(note("This Log Space reads a file on this Device and cannot until you sign in.", NoteTone::Muted))
             .child(crate::devices::tab::sign_in(w, name))
-            .child(view().flex_row().child(spacer()).child(cancel));
-        dialog(CARD_TOP, Scrim::new().inert().backdrop_id("live-sign-in-backdrop"), move || on_cancel(), card).into_element()
+            .child(dialog_foot(vec![cancel]));
+        dialog(size::DIALOG_TOP, Scrim::new().inert().backdrop_id("live-sign-in-backdrop"), move || on_cancel(), card).into_element()
     })
 }
 

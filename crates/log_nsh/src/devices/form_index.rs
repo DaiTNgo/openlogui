@@ -13,7 +13,7 @@ use crate::kit::tokens::AppTheme;
 use crate::ws::*;
 use nsh_core::element::ElementRef;
 use nsh_core::prelude::*;
-use nsh_core::{AccessibilityRole, AccessibilityState};
+use nsh_core::AccessibilityRole;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
@@ -25,7 +25,7 @@ const SLACK: f32 = 24.0; // token-ok: a section's top margin, with room over
 /// How long a click's choice holds against the scroll events its own scrolling raises.
 const PIN_MS: u64 = 600; // token-ok: longer than the scroll a click makes
 /// The red mark of an entry with a wrong field.
-const DOT: f32 = 6.0; // token-ok: the mark's own diameter
+const DOT: f32 = size::DOT_SM;
 
 /// What the index lists: its label, the title of the section it scrolls to, where that one is among
 /// the sections the body made, and the group's heading when this entry starts a group that shows one.
@@ -227,14 +227,14 @@ fn item(w: Ws, form: &str, nav: &Nav, listed: &Rc<Vec<Entry>>, pos: usize, prefi
         let (nav, listed) = (nav.clone(), listed.clone());
         Rc::new(move || nav.marked(&listed) == Some(pos))
     };
-    let (on_row, on_state, on_text) = (on.clone(), on.clone(), on);
+    let (on_row, on_text) = (on.clone(), on);
     let go = nav.clone();
-    list_row_on(move || on_row())
-        .rounded_md()
+    list_row(format!("{prefix}-{}", label.to_lowercase().replace(' ', "-")))
+        .selected(move || on_row())
+        .rounded()
+        .face()
         .role(AccessibilityRole::Tab)
         .label(label)
-        .accessibility_state(move || AccessibilityState { selected: on_state(), ..AccessibilityState::default() })
-        .test_id(&format!("{prefix}-{}", label.to_lowercase().replace(' ', "-")))
         .on_press(move || go.go(title))
         .child(ui(label).text_xs().text_color(move || if on_text() { theme().primary } else { theme().muted_foreground }))
         .child(view().flex_1())
