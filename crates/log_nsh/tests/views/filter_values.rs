@@ -124,16 +124,14 @@ fn values_have_no_count_keep_their_order_and_a_big_column_cannot_be_added() {
 
     // From the keyboard each value is one stop (ui-behaviors/03): one Tab from the field is api, two are db.
     let ticked = |a: &Headless| ["api", "db", "auth"].map(|l| a.screen().accessibility_state(&format!("label:{l}")).unwrap().checked == Some(Checked::True));
-    for (tabs, want) in [(1, [true, false, false]), (2, [true, true, false])] {
-        app.clear("id:ffind-module").unwrap();
-        // Typing takes the focus there; a blank finds everything.
-        app.type_text("id:ffind-module", " ").unwrap();
-        for _ in 0..tabs {
-            app.press_key("tab").unwrap();
-        }
-        app.press_key("space").unwrap();
+    app.clear("id:ffind-module").unwrap();
+    // Typing takes the focus there; a blank finds everything.
+    app.type_text("id:ffind-module", " ").unwrap();
+    // A tick keeps the focus (ui-behaviors/06): the next Tab goes on from it.
+    for (key, want) in [("tab", [false, false, false]), ("space", [true, false, false]), ("tab", [true, false, false]), ("space", [true, true, false])] {
+        app.press_key(key).unwrap();
         settle(&mut app, 300);
-        assert_eq!(ticked(&app), want, "{tabs} Tab from the field");
+        assert_eq!(ticked(&app), want, "after {key}");
     }
     app.clear("id:ffind-module").unwrap();
     settle(&mut app, 200);

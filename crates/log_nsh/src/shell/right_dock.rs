@@ -221,47 +221,56 @@ fn scope_panel(w: Ws) -> View {
         note_line(text, NoteTone::Hint).mx_3().my_1p5().test_id("scope-hint")
     });
     // The conditions, one row each: its checkbox steps Show → Hide → Off, the text says which column and value.
-    let rows = dynamic(move || {
+    // Kept by column and value, each reading its own state: the pressed box keeps the focus (ui-behaviors/06).
+    type Cond = (String, String, bool);
+    let conds = computed(move || {
+        let Some(id) = id_of() else { return Vec::<Cond>::new() };
+        let mut out = Vec::new();
+        for c in &crate::live::scope::scope_tracked(w, id).columns {
+            let key = &c.condition.column;
+            out.extend(c.condition.values.iter().chain(c.hidden.iter()).map(|v| (key.clone(), v.clone(), false)));
+            out.extend(c.condition.custom.iter().chain(c.hidden_custom.iter()).map(|v| (key.clone(), v.clone(), true)));
+        }
+        out
+    });
+    let rf = crate::kit::row_focus::RowFocus::new(move || conds.get());
+    let cond_rows = each(move || conds.get(), |c: &Cond| c.clone(), move |c: ReadSignal<Cond>, _| {
+        let cond = c.get_untracked();
+        let held = rf.hold(&cond);
+        let (key, value, custom) = cond;
+        let name = w.hl.columns().with_untracked(|cols| if key == "source" { "SOURCE".to_string() } else { cols.iter().find(|c| c.key == key).map_or_else(|| key.to_uppercase(), |c| c.name.clone()) });
+        let label = if custom { format!("{name} contains {value}") } else { format!("{name}  {value}") };
+        let (k, v) = (key.clone(), value.clone());
+        let state = computed(move || {
+            let hidden = id_of().is_some_and(|id| crate::live::scope::scope_tracked(w, id).columns.iter().any(|c| c.condition.column == k && if custom { &c.hidden_custom } else { &c.hidden }.contains(&v)));
+            if hidden { ValueState::Hide } else { ValueState::Show }
+        });
+        let id = format!("scope-{key}-{value}");
+        let flip = move || {
+            let Some(id) = id_of() else { return };
+            let (k, v) = (key.clone(), value.clone());
+            crate::live::scope::change(w, id, move |s| if custom { s.cycle_custom(&k, &v) } else { s.cycle_value(&k, &v) }, |_| "Changed the Scope".to_string());
+        };
+        let words = mono(label.clone()).flex_1().truncate().text_color(move || crate::filter::panel::value_color(state.get()));
+        tick_row_live(move || crate::filter::panel::value_mark(state.get()), label, &id, Some(held), flip, words)
+            .hover_bg()
+            .h(px(size::ROW_H))
+            .pl(px(crate::filter::panel::NAME_X - sp::SM))
+            .pr_2()
+            .mx_1p5()
+            .rounded_md()
+    });
+    let patterns = dynamic(move || {
         let Some(id) = id_of() else { return view() };
         let scope = crate::live::scope::scope_tracked(w, id);
-        let cols = w.hl.columns().get();
-        let name_of = |key: &str| if key == "source" { "SOURCE".to_string() } else { cols.iter().find(|c| c.key == key).map_or_else(|| key.to_uppercase(), |c| c.name.clone()) };
-        let mut list = view();
-        for c in &scope.columns {
-            let key = c.condition.column.clone();
-            let name = name_of(&key);
-            let items = c.condition.values.iter().map(|v| (v.clone(), ValueState::Show, false))
-                .chain(c.hidden.iter().map(|v| (v.clone(), ValueState::Hide, false)))
-                .chain(c.condition.custom.iter().map(|v| (v.clone(), ValueState::Show, true)))
-                .chain(c.hidden_custom.iter().map(|v| (v.clone(), ValueState::Hide, true)));
-            for (value, state, custom) in items {
-                let k = key.clone();
-                let v = value.clone();
-                let label = if custom { format!("{name} contains {value}") } else { format!("{name}  {value}") };
-                let flip = move || {
-                    let (k, v) = (k.clone(), v.clone());
-                    crate::live::scope::change(w, id, move |s| if custom { s.cycle_custom(&k, &v) } else { s.cycle_value(&k, &v) }, |_| "Changed the Scope".to_string());
-                };
-                let (on, color, mark) = crate::filter::panel::value_mark(state);
-                let words = mono(label.clone()).flex_1().truncate().text_color(crate::filter::panel::value_color(state));
-                list = list.child(
-                    tick_row_in(on, color, mark, label, &format!("scope-{key}-{value}"), flip, words)
-                        .hover_bg()
-                        .h(px(size::ROW_H))
-                        .pl(px(crate::filter::panel::NAME_X - sp::SM))
-                        .pr_2()
-                        .mx_1p5()
-                        .rounded_md(),
-                );
-            }
-        }
         // The patterns Hide pattern put in the Scope (change `line-patterns`), each with a × that shows it again.
         let again = move |p: &log_core::pattern::template::Template| {
             let (p, text) = (p.clone(), p.text());
             crate::live::scope::change(w, id, move |s| { s.show_pattern_again(&p); }, move |_| format!("Showing again: {}", crate::live::scope::short(&text)));
         };
-        list.child(crate::filter::panel::pattern_card("scope", "Show this pattern again", scope.patterns.clone(), again))
+        view().child(crate::filter::panel::pattern_card("scope", "Show this pattern again", scope.patterns.clone(), again))
     });
+    let rows = view().child(cond_rows).child(patterns);
     // "Drop them now" while lines held lie outside the Scope.
     let drop = dynamic(move || {
         let _ = w.file.get();
@@ -337,14 +346,12 @@ fn scope_panel(w: Ws) -> View {
     });
     // Each column of the Log Format with the values the lines kept have (most frequent first): a press steps one through Show → Hide → Off.
     let open_cols = signal(Vec::<String>::new());
-    let columns = dynamic(move || {
-        let Some(id) = id_of() else { return view() };
-        let cols = w.hl.columns().get();
-        let scope = crate::live::scope::scope_tracked(w, id);
-        // The nsh-base `Accordion` (several open at once) holds which columns are open; `open_cols` stays the app's state.
-        let mut list = accordion().mt_1p5().multiple(true).value(accordion_value(open_cols)).on_change(move |next: &Vec<SharedString>| open_cols.set(accordion_keys(next)));
-        for c in cols.into_iter().filter(|c| !c.overflow && !c.values.is_empty() && c.key != "source") {
-            let key = c.key.clone();
+    // Columns and rows are kept by key, without the counts, which every Live batch changes.
+    let cols = computed(move || w.hl.columns().with(|cols| cols.iter().filter(|c| !c.overflow && !c.values.is_empty() && c.key != "source").map(|c| (c.key.clone(), c.name.clone())).collect::<Vec<_>>()));
+    // The nsh-base `Accordion` (several open at once) holds which columns are open; `open_cols` stays the app's state.
+    let columns = when(move || id_of().is_some(), move || accordion().mt_1p5().multiple(true).value(accordion_value(open_cols)).on_change(move |next: &Vec<SharedString>| open_cols.set(accordion_keys(next))).child(
+        each(move || cols.get(), |c: &(String, String)| c.0.clone(), move |c: ReadSignal<(String, String)>, _| {
+            let (key, name) = c.get_untracked();
             let island = view().mx_2p5().mt_1().rounded_md().border_1().border_color(theme().border).bg(theme().background).overflow_hidden().test_id(&format!("sisland-{key}"));
             let head = accordion_header().child(
                 accordion_trigger()
@@ -355,46 +362,37 @@ fn scope_panel(w: Ws) -> View {
                     .pl_2()
                     .cursor_pointer()
                     .hover(|s| s.bg(crate::kit::colors::fg_over(alpha::HOVER_OVERLAY)))
-                    .accessibility_label(c.name.clone())
+                    .accessibility_label(name.clone())
                     .test_id(&format!("scol-{key}"))
                     .child({
                         let k = key.clone();
                         dynamic(move || icon(if open_cols.with(|o| o.contains(&k)) { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(theme().muted_foreground))
                     })
-                    .child(mono(c.name.clone()).flex_1().truncate().text_color(theme().foreground)),
+                    .child(mono(name).flex_1().truncate().text_color(theme().foreground)),
             );
             let is_open = { let k = key.clone(); move || open_cols.with(|o| o.contains(&k)) };
-            let panel = accordion_panel().child(when(is_open, {
-                let (c, key, scope) = (c.clone(), key.clone(), scope.clone());
-                move || untracked(|| {
-                let mut values = scroll().max_h(px(crate::filter::panel::COLUMN_VALUES_MAX_H)).test_id(&format!("slist-{key}"));
-                let mut inner = view().px_1p5().pb_1();
-                for (display, folded, _) in c.values.iter().take(200) {
-                    let state = scope.column(&key).map_or(ValueState::Off, |cf| cf.value_state(folded));
-                    let (k, d) = (key.clone(), display.clone());
-                    let flip = move || {
+            let k_panel = key.clone();
+            let panel = accordion_panel().child(when(is_open, move || {
+                let (k_vals, key) = (k_panel.clone(), k_panel.clone());
+                let values = computed(move || w.hl.columns().with(|cols| cols.iter().find(|c| c.key == k_vals).map(|c| c.values.iter().take(200).map(|(d, f, _)| (d.clone(), f.clone())).collect::<Vec<_>>()).unwrap_or_default()));
+                let k_list = key.clone();
+                // A value hidden leaves the list of a Static Log Space: focus then goes to the next one.
+                let rf = crate::kit::row_focus::RowFocus::new(move || values.with(|v| v.iter().map(|v| v.1.clone()).collect()));
+                let rows = each(move || values.get(), |v: &(String, String)| v.1.clone(), move |v: ReadSignal<(String, String)>, _| {
+                    let ((display, folded), k, k2) = (v.get_untracked(), key.clone(), key.clone());
+                    let (d, test_id, held) = (display.clone(), format!("sval-{k}-{folded}"), rf.hold(&folded));
+                    let state = computed(move || id_of().and_then(|id| crate::live::scope::scope_tracked(w, id).column(&k2).map(|c| c.value_state(&folded))).unwrap_or(ValueState::Off));
+                    crate::filter::panel::value_row(state, display, &test_id, Some(held), move || {
+                        let Some(id) = id_of() else { return };
                         let (k, d) = (k.clone(), d.clone());
                         crate::live::scope::change(w, id, move |s| s.cycle_value(&k, &d), |_| "Changed the Scope".to_string());
-                    };
-                    let (on, color, mark) = crate::filter::panel::value_mark(state);
-                    let words = mono(display.clone()).flex_1().truncate().text_color(crate::filter::panel::value_color(state));
-                    inner = inner.child(
-                        tick_row_in(on, color, mark, display.clone(), &format!("sval-{key}-{folded}"), flip, words)
-                            .hover_bg()
-                            .h(px(size::BTN_SM))
-                            .gap_1p5()
-                            .px_1()
-                            .rounded_md(),
-                    );
-                }
-                values = values.child(inner);
-                values
-                })
+                    })
+                });
+                scroll().max_h(px(crate::filter::panel::COLUMN_VALUES_MAX_H)).test_id(&format!("slist-{k_list}")).child(view().px_1p5().pb_1().child(rows))
             }));
-            list = list.child(island.child(accordion_item().value(key.clone()).child(head).child(panel)));
-        }
-        view().child(list)
-    });
+            island.child(accordion_item().value(key).child(head).child(panel))
+        }),
+    ));
     view()
         .child(panel_head("Scope", summary, Some(view().flex_row().items_center().child(actions))))
         .child(note_line("which lines are kept", NoteTone::Muted).mx_3().mt_1())

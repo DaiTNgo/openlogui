@@ -581,15 +581,8 @@ pub(crate) struct IconBtn {
     edge: bool,
     focus: bool,
     expanded: Option<Rc<dyn Fn() -> bool>>,
-    held: Option<Held>,
+    held: Option<crate::kit::row_focus::Held>,
     name: Option<Reactive<SharedString>>,
-}
-
-/// A list's hold on the focus of a row's button ([`IconBtn::row_focus`]).
-struct Held {
-    target: nsh_core::element::ElementRef,
-    on_focus: Box<dyn Fn()>,
-    on_blur: Box<dyn Fn()>,
 }
 
 /// An icon button, `BTN_SM` square, with `label` as its name and tooltip.
@@ -664,7 +657,7 @@ impl IconBtn {
 
     /// The focus target of row `key`: when the row leaves, focus goes to a neighbor.
     pub(crate) fn row_focus<K: Clone + Eq + std::hash::Hash + 'static>(mut self, rf: &crate::kit::row_focus::RowFocus<K>, key: &K) -> Self {
-        self.held = Some(Held { target: rf.item(key), on_focus: Box::new(rf.on_focus(key)), on_blur: Box::new(rf.on_blur(key)) });
+        self.held = Some(rf.hold(key));
         self
     }
 
