@@ -99,6 +99,13 @@ pub struct Transfer {
     pub install: bool,
     /// An Editing row's state line (empty: its saves are uploaded as they come).
     pub note: String,
+    /// The path on the Device it writes (up) or reads (down), a folder's ending in `/`: the row of
+    /// Files it shows on. Empty for an install and an Edit….
+    pub remote: String,
+    /// The upload (one drop or one dialog) it came with, 0 for none: many show as one Transfer Row.
+    pub batch: u64,
+    /// Ended well a moment ago: its Transfer Row still shows the check.
+    pub fresh: bool,
 }
 
 
