@@ -176,6 +176,8 @@ pub struct Rt {
     pub left: Option<String>,
     /// Folders "Follow logs in it" waits on: no `.log` file in them yet.
     pub waiting_logs: Vec<String>,
+    /// Those of them whose files join the open Live Log Space of the Device.
+    pub join_logs: Vec<String>,
     /// Files are dragged over the list.
     pub dropping: bool,
     /// Files follows the Shell's folder.

@@ -72,14 +72,13 @@ pub(super) fn logcat_row(w: Ws, name: &str, rt: &Rt, app: Signal<String>, apps: 
         .child(view().pl(px(NAME_INSET)).pr_2().pb_1p5().child(field))
 }
 
-/// The menu of the Logcat row: Follow in a Log Space, and Logcat settings…
+/// The menu of the Logcat row: Follow in a Log Space (new or open), and Logcat settings…
 /// (no Open a copy). Follow acts on the selection when the Logcat is in it.
 pub(super) fn logcat_menu(w: Ws, name: &str) -> View {
     let (together, files) = w.dev.rt_with(name, |rt| (rt.logcat_tick, crate::devices::picked_files(rt)));
     let files: Vec<String> = if together { files.into_iter().filter(|p| !crate::devices::is_archive(p)).collect() } else { Vec::new() };
     let (a, b, c) = (name.to_string(), name.to_string(), name.to_string());
-    menu_list("dev-logcat-menu")
-        .child(menu_row("Follow in a Log Space", "", false, true, "dev-m-logcat-follow", Box::new(move || crate::devices::follow_sources(w, &a, files.clone(), true))))
-        .child(menu_row("Open last boot's log", "", false, false, "dev-m-logcat-last-boot", Box::new(move || crate::devices::open_last_boot(w, &c))))
+    let m = follow_rows(menu_list("dev-logcat-menu"), "Follow in a Log Space", "dev-m-logcat-follow", true, move |choice| crate::devices::follow_sources(w, &a, files.clone(), true, choice));
+    m.child(menu_row("Open last boot's log", "", false, false, "dev-m-logcat-last-boot", Box::new(move || crate::devices::open_last_boot(w, &c))))
         .child(menu_row("Logcat settings…", "", false, false, "dev-m-logcat-settings", Box::new(move || crate::devices::open_logcat_settings(w, &b))))
 }

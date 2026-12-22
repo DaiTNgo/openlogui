@@ -38,7 +38,7 @@ pub use transfers::*;
 
 use nsh_icon_lucide::Lucide;
 use super::files_view::{self, SortKey};
-use super::{Conn, DPanel, Devs, Rt, View as DView, adb_app, base, edit, picked, xfer};
+use super::{Conn, DPanel, Devs, FollowIn, Rt, View as DView, adb_app, base, edit, picked, xfer};
 use log_core::device::{self, FileEntry, Kind};
 use log_core::units::format_bytes;
 use crate::kit::*;
@@ -59,7 +59,7 @@ const NAME_INSET: f32 = 32.0;
 /// The Size and Modified columns: wide enough for "Dec 13, 2026" and "1023.9 KB".
 const META_COL_W: f32 = 56.0;
 /// Width of the row menu: its longest item, "Open a copy and follow", with padding.
-const ROW_MENU_W: f32 = 230.0;
+const ROW_MENU_W: f32 = 290.0;
 /// The most folders the path field suggests, and how long it waits before listing another folder.
 const SUGGEST_MAX: usize = 8;
 const SUGGEST_WAIT_MS: u64 = 300;

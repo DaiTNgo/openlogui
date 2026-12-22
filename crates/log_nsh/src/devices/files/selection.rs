@@ -8,6 +8,8 @@ use super::*;
 /// not read: it says they are for Download and Delete.
 pub(super) fn selection(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
     let n = name.to_string();
+    // The Follow menu: where the Follow reads into.
+    let open = signal(false);
     dynamic(move || {
         let rt = files.get();
         let all = picked(&rt);
@@ -76,23 +78,38 @@ pub(super) fn selection(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement 
                     .child(
                         crate::devices::tab::button("Open a copy", "dev-copy", false, move || {
                             if copy_live {
-                                crate::devices::open_files(w, &a, p1.clone(), false)
+                                crate::devices::open_files(w, &a, p1.clone(), None)
                             }
                         })
                         .opacity(if copy_live { 1.0 } else { alpha::DIM }),
                     )
-                    .child(
-                        crate::devices::tab::button(follow, "dev-follow", true, move || {
-                            if live {
-                                if logcat {
-                                    crate::devices::follow_sources(w, &b, p2.clone(), true)
-                                } else {
-                                    crate::devices::open_files(w, &b, p2.clone(), true)
-                                }
+                    .child(if live {
+                        let trigger = crate::devices::tab::button_face(follow, "dev-follow", true);
+                        let list = follow_rows(menu_list("dev-follow-menu"), "", "dev-follow", false, move |choice| {
+                            if logcat {
+                                crate::devices::follow_sources(w, &b, p2.clone(), true, choice)
+                            } else {
+                                crate::devices::open_files(w, &b, p2.clone(), Some(choice))
                             }
-                        })
-                        .opacity(if live { 1.0 } else { alpha::DIM }),
-                    ),
+                        });
+                        view().flex_none().child(
+                            menu()
+                                .open(move || Some(open.get()))
+                                .on_open_change(move |e: &MenuEvent| {
+                                    if let MenuEvent::OpenChange(now, _) = e {
+                                        open.set(*now);
+                                    }
+                                })
+                                .placement(Placement::Top)
+                                .align(Align::End)
+                                .offset(Points(sp::XS))
+                                .popup_style(menu_popup_style(ROW_MENU_W))
+                                .trigger(trigger)
+                                .child(list),
+                        )
+                    } else {
+                        crate::devices::tab::button(follow, "dev-follow", true, || {}).opacity(alpha::DIM)
+                    }),
             )
     })
 }

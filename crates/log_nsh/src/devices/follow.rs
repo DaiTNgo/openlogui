@@ -3,20 +3,20 @@
 use super::*;
 use crate::files::paths::now_ms;
 
-/// Follow: the files are followed live, in a new Live Log Space (`live`).
-/// Open a copy: they are copied to this computer, then open as one Static
+/// Follow (`follow`: where to, see [`FollowIn`]): the files are followed live (`live`).
+/// Open a copy (None): they are copied to this computer, then open as one Static
 /// Log Space. Files whose Remote Copies a Static Log Space reads already
 /// are not read from the Device again: the app goes to the Log Space of
 /// exactly these files and says so; when only some are held, or no one Log
 /// Space has exactly these, the others are read and all open as a new one.
-pub fn open_files(w: Ws, name: &str, files: Vec<String>, follow: bool) {
+pub fn open_files(w: Ws, name: &str, files: Vec<String>, follow: Option<FollowIn>) {
     if files.is_empty() {
         return;
     }
-    // Follow: the files are read live, in a new Live Log Space or the Device's open one (Settings).
-    if follow {
+    // Follow: the files are read live, in a new Live Log Space or the Device's open one.
+    if let Some(choice) = follow {
         w.dev.update(name, |rt| rt.ticks.clear());
-        crate::live::follow(w, name, files.into_iter().map(device::Follow::File).collect(), follow_into(w, name), None);
+        crate::live::follow(w, name, files.into_iter().map(device::Follow::File).collect(), follow_into(w, name, choice), None);
         return;
     }
     let dir = copies_dir(name);
@@ -137,7 +137,7 @@ pub fn logcat_context(w: Ws, name: &str, at: Option<Point<Points>>) {
 
 /// Follow of an ADB Device's Files: the Logcat (when its row is ticked) and
 /// the files, in one Live Log Space, the Logcat first.
-pub fn follow_sources(w: Ws, name: &str, files: Vec<String>, logcat: bool) {
+pub fn follow_sources(w: Ws, name: &str, files: Vec<String>, logcat: bool, choice: FollowIn) {
     let mut what = Vec::new();
     if logcat {
         match logcat_spec(w, name) {
@@ -153,7 +153,7 @@ pub fn follow_sources(w: Ws, name: &str, files: Vec<String>, logcat: bool) {
         rt.ticks.clear();
         rt.logcat_tick = false;
     });
-    crate::live::follow(w, name, what, follow_into(w, name), None);
+    crate::live::follow(w, name, what, follow_into(w, name, choice), None);
 }
 
 /// Install APK…: the `.apk` files picked on this computer, each its own Transfer "Install <name>".
@@ -165,7 +165,7 @@ pub fn install(w: Ws, name: &str, paths: Vec<PathBuf>) {
 /// from the last boot (`logcat -L -d`), a source of its own.
 pub fn open_last_boot(w: Ws, name: &str) {
     if let Some(spec) = logcat_spec(w, name) {
-        crate::live::android::open_last_boot(w, name, spec, follow_into(w, name));
+        crate::live::android::open_last_boot(w, name, spec, None);
     }
 }
 

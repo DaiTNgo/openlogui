@@ -277,6 +277,8 @@ fn devices_dock_and_device_tab() {
     assert!(has(&app, "2 selected: app.log, worker.log"), "{:?}", texts(&app));
     assert_eq!(bounds(&app, "dev-drop-target"), list, "the list does not shrink once something is ticked");
     app.press("id:dev-follow").unwrap();
+    until(&mut app, "the Follow menu", |a| shows(a, "id:dev-follow-new"));
+    app.press("id:dev-follow-new").unwrap();
     until(&mut app, "log space", |a| has(a, "3 lines"));
     assert!(shows(&app, "id:statusbar") && !shows(&app, "id:statusbar-device"), "the log tab has the Log Space's status bar");
 
