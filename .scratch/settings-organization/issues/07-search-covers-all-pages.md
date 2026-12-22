@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** needs-triage
+**Status:** ready-for-human
 
 Found by reading `prefs::search` (`prefs.rs:206`: label, help, place of `DEFS` only) and `settings/page.rs` `rows`.
 
@@ -16,3 +16,7 @@ Found by reading `prefs::search` (`prefs.rs:206`: label, help, place of `DEFS` o
 - [ ] A link row opens the page and, for Keymap, puts the text in `keys_q`
 - [ ] The empty message no longer tells the user to go and search elsewhere
 - [ ] Tests: a Command name finds a row; Enter or a click opens the Keymap page filtered
+
+## Comments
+
+2026-12-22: implemented on branch `claude/settings-organization`; not compiled, not tested, not merged into main.

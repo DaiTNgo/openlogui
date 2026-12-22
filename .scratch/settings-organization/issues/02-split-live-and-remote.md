@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** needs-triage
+**Status:** ready-for-human
 
 Found by reading `prefs.rs` `DEFS`. The page has 14 rows and four captions (Live files, Live Globs, Devices, ADB); the label "remote" is wrong for three of them.
 
@@ -28,3 +28,7 @@ Found by reading `prefs.rs` `DEFS`. The page has 14 rows and four captions (Live
 ## Comments
 
 Amended 2026-12-21: the first page is named **Files and memory** and also takes the three Memory rows (Warm Tab Budget, Index Cache Limit; Index Cache switch goes, ticket 10). Devices keeps Download folder, Editor, ADB program, adb server port; Files copied at once and Follow from Files go (10). `SetPage::Live` is renamed `Files` (id `files`, old id `live` still opens it).
+
+## Comments
+
+2026-12-22: implemented on branch `claude/settings-organization`; not compiled, not tested, not merged into main.

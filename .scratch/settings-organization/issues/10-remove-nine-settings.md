@@ -4,7 +4,7 @@
 
 **Blocked by:** None (02, 03 and 09 read the new list)
 
-**Status:** needs-triage
+**Status:** ready-for-human
 
 | Row (key) | After removal |
 |---|---|
@@ -33,3 +33,7 @@ Notes from reading the code, to check when implementing:
 - [ ] Palette commands for Performance Monitor and Diagnostics still work without the Settings rows
 - [ ] An old `settings.tsv` with the removed keys loads and the app starts
 - [ ] CONTEXT.md entries that cite a removed setting (Index Cache "a switch in Settings", L20 "app-wide settings", Source column) corrected
+
+## Comments
+
+2026-12-22: implemented on branch `claude/settings-organization`; not compiled, not tested, not merged into main.

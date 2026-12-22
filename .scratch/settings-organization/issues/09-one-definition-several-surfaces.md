@@ -4,7 +4,7 @@
 
 **Blocked by:** 04 (the final list of rows)
 
-**Status:** needs-triage
+**Status:** ready-for-human
 
 Replaces the first draft of this ticket (default + override per Log Space/Device), dropped by the user.
 
@@ -19,3 +19,7 @@ Replaces the first draft of this ticket (default + override per Log Space/Device
 - [ ] Test: changing the value in one surface changes it in all, and in `settings.tsv`
 - [ ] `place` of Files copied at once and Live Window reworded
 - [ ] CONTEXT.md **Setting**: one value for the whole app; what differs per Log Space is view state
+
+## Comments
+
+2026-12-22: implemented on branch `claude/settings-organization`; not compiled, not tested, not merged into main.

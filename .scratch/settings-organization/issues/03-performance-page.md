@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** needs-triage
+**Status:** ready-for-human
 
 Found by reading `settings/page.rs` (Appearance body = rows + theme notes + `diagnostics::settings_block`), `prefs.rs` `DEFS`.
 
@@ -22,3 +22,7 @@ Found by reading `settings/page.rs` (Appearance body = rows + theme notes + `dia
 ## Comments
 
 Amended 2026-12-21: no Performance page. Memory rows join Files and memory (see 02); Performance Monitor, the Diagnostics block and "Include full paths" are removed (10), the Palette commands stay. What is left to do here: take Performance Monitor and Diagnostics out of Appearance and fix the pointers that name the old page (`diagnostics/report.rs:32` and its test, `perf_monitor.rs:1`, `save.rs:104`, `spaces/warm.rs:3`).
+
+## Comments
+
+2026-12-22: implemented on branch `claude/settings-organization`; not compiled, not tested, not merged into main.

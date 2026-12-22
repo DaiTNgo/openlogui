@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** needs-triage
+**Status:** ready-for-human
 
 Found by reading `prefs.rs` `DEFS`, `settings/row.rs:51`, `spaces/warm.rs`.
 
@@ -22,3 +22,7 @@ Found by reading `prefs.rs` `DEFS`, `settings/row.rs:51`, `spaces/warm.rs`.
 ## Comments
 
 Amended 2026-12-21: Time histogram is removed by ticket 10 (hidden meanwhile). The Warm Tab Budget flag fix stays here.
+
+## Comments
+
+2026-12-22: implemented on branch `claude/settings-organization`; not compiled, not tested, not merged into main.

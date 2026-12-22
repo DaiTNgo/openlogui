@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** needs-triage
+**Status:** ready-for-human
 
 Found by reading `terminal/console.rs:666` `settings_page`.
 
@@ -17,3 +17,7 @@ Found by reading `terminal/console.rs:666` `settings_page`.
 - [ ] The Commands dock shows file read errors and "Open commands.toml" when there are any (or always, in its ⋯ menu)
 - [ ] Keymap page's intro mentions that Terminal Commands' shortcuts are listed there
 - [ ] `tests/terminal_commands/commands.rs` / `tests/views/settings.rs` updated; CONTEXT.md **Settings** loses "Terminal commands" (see 01)
+
+## Comments
+
+2026-12-22: implemented on branch `claude/settings-organization`; not compiled, not tested, not merged into main.

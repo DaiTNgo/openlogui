@@ -4,7 +4,7 @@
 
 **Blocked by:** 02, 03 (the page names), 08
 
-**Status:** needs-triage
+**Status:** ready-for-human
 
 Found by reading `settings/page.rs` `nav` and `prefs.rs` `SetPage`.
 
@@ -17,3 +17,7 @@ Found by reading `settings/page.rs` `nav` and `prefs.rs` `SetPage`.
 - [ ] The footer sentence ("A blue dot marks a value you changed…") says "preferences"
 - [ ] CONTEXT.md **Settings** lists the pages and the two sections
 - [ ] A harness test: the nav shows both captions and every page once
+
+## Comments
+
+2026-12-22: implemented on branch `claude/settings-organization`; not compiled, not tested, not merged into main.
