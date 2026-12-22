@@ -1,13 +1,13 @@
 //! A Static Log Space: its files, how it was read, and the skew of its times.
 
-use crate::files::reading::Stats;
-use log_core::filter_index::ViewIndex;
-use log_core::log_format::FormatChoice;
-use log_core::log_format::LogFormat;
-use log_core::row_order::RowOrder;
-use log_core::space_view::ParsedFile;
-use log_core::text_metrics::text_cells;
-use log_core::view_data::ViewData;
+use crate::space::reading::Stats;
+use crate::filter_index::ViewIndex;
+use crate::log_format::FormatChoice;
+use crate::log_format::LogFormat;
+use crate::row_order::RowOrder;
+use crate::space_view::ParsedFile;
+use crate::text_metrics::text_cells;
+use crate::view_data::ViewData;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -41,7 +41,7 @@ pub struct SpaceFile {
     pub(super) row_key: Option<(u64, i64)>,
     /// A copy made by Copy as one file (`copy_one_file`): the Source File of
     /// each of its lines, shown in the SOURCE column in place of `name`.
-    pub(super) row_sources: Option<Arc<log_core::source_map::SourceMap>>,
+    pub(super) row_sources: Option<Arc<crate::source_map::SourceMap>>,
 }
 
 /// The Log Format a Log Space reads its lines with (ADR-0022), and the
@@ -135,7 +135,7 @@ pub(super) static LINEAGE: std::sync::atomic::AtomicU64 = std::sync::atomic::Ato
 pub(super) struct Skew {
     /// For each row, the greatest own time (µs) of the rows above it
     /// (`i64::MIN`: none above).
-    pub(super) above: log_core::chunked::Chunked<i64>,
+    pub(super) above: crate::chunked::Chunked<i64>,
     /// The greatest own time (µs) of the rows so far.
     pub(super) max_own: i64,
     /// The greatest effective timestamp (µs) of the rows so far.
@@ -160,8 +160,8 @@ impl Default for Skew {
 
 /// The time (µs) a line has of its own, none for a Continuation Line or a
 /// line with none.
-pub(super) fn own_time_of(m: &log_core::index::meta::LineMeta) -> Option<i64> {
-    (m.has_time() && m.flags & log_core::index::meta::flags::OWN_TS != 0 && m.parent_dist == 0).then_some(m.ts_us)
+pub(super) fn own_time_of(m: &crate::index::meta::LineMeta) -> Option<i64> {
+    (m.has_time() && m.flags & crate::index::meta::flags::OWN_TS != 0 && m.parent_dist == 0).then_some(m.ts_us)
 }
 
 impl SpaceFile {
@@ -172,7 +172,7 @@ impl SpaceFile {
     }
 
     /// It starts with a UTF-16 byte order mark: it has no lines, and the
-    /// sidebar says "This file is UTF-16" (`log_core::index::encoding`).
+    /// sidebar says "This file is UTF-16" (`crate::index::encoding`).
     pub fn utf16(&self) -> bool {
         self.parsed.indexed.as_ref().is_some_and(|f| f.is_utf16())
     }
@@ -237,8 +237,8 @@ pub(super) fn mark_mismatches(files: &mut [SpaceFile], reading: &Reading) {
 impl Space {
     /// The longest value (in characters) of each column and field, over its
     /// files, from their indexes: how wide each column of the views is.
-    pub fn max_chars(&self) -> log_core::column::FieldMaxChars {
-        let mut max = log_core::column::FieldMaxChars::new();
+    pub fn max_chars(&self) -> crate::column::FieldMaxChars {
+        let mut max = crate::column::FieldMaxChars::new();
         for f in &self.files {
             if let Some(indexed) = f.parsed.indexed.as_ref() {
                 max.merge(&indexed.max_chars());

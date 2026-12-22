@@ -1,9 +1,9 @@
 //! One file of a merged Space, read alone with its own Log Format.
 
-use crate::spaces::timeline::STEP_EVERY;
-use log_core::log_format::LogFormat;
-use log_core::row_order::RotationNumbering;
-use log_core::space_view::ParsedFile;
+use crate::space::STEP_EVERY;
+use crate::log_format::LogFormat;
+use crate::row_order::RotationNumbering;
+use crate::space_view::ParsedFile;
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -41,7 +41,7 @@ impl Space {
     /// file made already, one read as this space reads it, a Live or a
     /// missing one come at once, with no step.
     pub fn alone_stepwise(&self, i: usize, step: &mut dyn FnMut(Arc<Space>)) -> Option<Arc<Space>> {
-        use log_core::index::file::Extended;
+        use crate::index::file::Extended;
         let f = self.files.get(i)?;
         let cell = self.alone.get(i)?;
         if let Some(made) = cell.get() {
@@ -55,9 +55,9 @@ impl Space {
         let along: Vec<PathBuf> = self.files.iter().map(|x| x.path.clone()).collect();
         let started = std::time::Instant::now();
         // What the Index Cache holds of it is there at once; else it is read on.
-        let (indexed, from_cache) = match crate::files::index_cache::cached(&f.path, &options) {
+        let (indexed, from_cache) = match crate::index_cache::cached(&f.path, &options) {
             Some(x) => (x, true),
-            None => (crate::files::index_cache::fresh(&f.path, options.clone()), false),
+            None => (crate::index_cache::fresh(&f.path, options.clone()), false),
         };
         let mut file = f.again();
         file.mismatch = false;
@@ -97,7 +97,7 @@ impl Space {
         }
         if !from_cache {
             log::info!("read {} again with its own Log Format: {} lines in {:.2?}", f.path.display(), had, started.elapsed());
-            crate::files::index_cache::keep(&f.path, &options, &reading_file, started, &along);
+            crate::index_cache::keep(&f.path, &options, &reading_file, started, &along);
         }
         let whole = shown?;
         // Made once: a read of it that raced this one gives its own.
@@ -166,7 +166,7 @@ impl Space {
             let again = if f.held {
                 // A Live file's lines are in memory: indexed again from those bytes.
                 match f.parsed.indexed.as_ref() {
-                    Some(held) => log_core::index::file::IndexedFile::index_now(held.source.clone(), crate::formats::options_of(format.as_ref())).map(|x| {
+                    Some(held) => crate::index::file::IndexedFile::index_now(held.source.clone(), crate::formats::options_of(format.as_ref())).map(|x| {
                         let mut p = ParsedFile::from_indexed(x);
                         p.raw_breaks = f.parsed.raw_breaks.clone();
                         p
@@ -183,7 +183,7 @@ impl Space {
                     p
                 }
                 Err(e) => {
-                    log::warn!("read file failed: {} ({}): {}", log_core::fail::file_name(&f.path), f.path.display(), log_core::fail::describe(&e));
+                    log::warn!("read file failed: {} ({}): {}", crate::fail::file_name(&f.path), f.path.display(), crate::fail::describe(&e));
                     ParsedFile::failed(format!("{}: {e}", f.path.display()))
                 }
             };

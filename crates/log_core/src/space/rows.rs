@@ -1,9 +1,9 @@
 //! Reading the rows of a Space: place, time, level and text of a row.
 
-use crate::files::reading::ParsedRow;
-use crate::files::reading::clock_ms;
-use log_core::filter_index::ViewIndexRead;
-use log_core::view_data::BoundRows;
+use crate::space::reading::ParsedRow;
+use crate::space::reading::clock_ms;
+use crate::filter_index::ViewIndexRead;
+use crate::view_data::BoundRows;
 use super::space::Space;
 use super::space::SpaceFile;
 
@@ -24,7 +24,7 @@ impl Space {
 
     /// The rows in `stretches` equal stretches, with the errors and warns of each (the overview ruler's Level lane).
     /// Counted from the levels kept, not by reading rows, so any number of stretches costs the same.
-    pub fn level_stretches(&self, stretches: usize) -> Vec<crate::files::reading::Bucket> {
+    pub fn level_stretches(&self, stretches: usize) -> Vec<crate::space::reading::Bucket> {
         self.levels.buckets(stretches.max(1))
     }
 
@@ -105,7 +105,7 @@ impl Space {
     /// Rows `from..from + count`, parsed (time, level, tag, message, source).
     pub fn parsed(&self, from: usize, count: usize) -> Vec<ParsedRow> {
         #[cfg(any(test, feature = "testing"))]
-        crate::diagnostics::probe::parsed();
+        crate::space::probe::parsed();
         let to = (from + count).min(self.len());
         let places: Vec<Option<(usize, usize)>> = (from..to).map(|n| self.at(n)).collect();
         let mut out = Vec::with_capacity(places.len());
@@ -136,7 +136,7 @@ impl Space {
     /// whether it is a Continuation Line, from the Line Index: nothing is read.
     /// The time is the adjusted one: the time in the file plus its file's Clock Offset.
     pub fn row_time(&self, n: usize) -> Option<(Option<i64>, bool)> {
-        use log_core::index::meta::flags::OWN_TS;
+        use crate::index::meta::flags::OWN_TS;
         let (f, line) = self.at(n)?;
         let m = self.files.get(f)?.parsed.indexed.as_ref()?.meta(line)?;
         let own = (m.has_time() && m.flags & OWN_TS != 0).then_some(m.ts_us.saturating_add(self.offset_of(f)));
@@ -144,13 +144,13 @@ impl Space {
     }
 
     /// Row `n`'s level as the Line Index has it: nothing is read.
-    pub fn row_level(&self, n: usize) -> Option<log_core::model::LogLevel> {
+    pub fn row_level(&self, n: usize) -> Option<crate::model::LogLevel> {
         let (f, line) = self.at(n)?;
         Some(self.files.get(f)?.parsed.indexed.as_ref()?.meta(line)?.level())
     }
 
     /// Row `n`'s text as stored, not copied (what Search matches).
-    pub fn line_text(&self, n: usize) -> Option<log_core::text::Text> {
+    pub fn line_text(&self, n: usize) -> Option<crate::text::Text> {
         let (f, line) = self.at(n)?;
         self.files[f].parsed.line(line)
     }
@@ -158,7 +158,7 @@ impl Space {
     /// Row `n`'s text as stored, and the name of its file.
     pub fn raw(&self, n: usize) -> Option<(String, String)> {
         #[cfg(any(test, feature = "testing"))]
-        crate::diagnostics::probe::raw();
+        crate::space::probe::raw();
         let (f, line) = self.at(n)?;
         let file = &self.files[f];
         Some((file.parsed.line(line).map(|t| t.to_string()).unwrap_or_default(), file.source_name(line).to_string()))
@@ -191,7 +191,7 @@ impl Space {
     /// [`Self::first_at_or_after`] from the Line Index: `None` when it cannot
     /// say (a row without a Line Index, a clock that is not its timestamp's).
     pub(super) fn first_at_or_after_by_index(&self, target: u64) -> Option<Option<(usize, String)>> {
-        use log_core::index::meta::{NO_TIME, flags::OWN_TS};
+        use crate::index::meta::{NO_TIME, flags::OWN_TS};
         const DAY_US: i64 = 86_400_000_000;
         let len = self.len();
         // Row `n`'s timestamp, own or taken (None: no Line Index).

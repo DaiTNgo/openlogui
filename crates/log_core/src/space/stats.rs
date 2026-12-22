@@ -1,11 +1,11 @@
 //! Counting a build's rows: level stretches, skew and labels.
 
-use crate::files::reading::Stats;
-use crate::files::reading::clock;
-use crate::files::reading::clock_ms;
-use crate::spaces::timeline::CLOCK_TRIES;
-use crate::spaces::timeline::Skew;
-use crate::spaces::timeline::own_time_of;
+use crate::space::reading::Stats;
+use crate::space::reading::clock;
+use crate::space::reading::clock_ms;
+use crate::space::CLOCK_TRIES;
+use crate::space::Skew;
+use crate::space::own_time_of;
 use super::levels::Levels;
 use super::space::Space;
 
@@ -14,7 +14,7 @@ impl Space {
     /// to, or none): the greatest own time above each, whether the rows are in
     /// time order, and the rows with the earliest and the latest own time.
     pub(super) fn track(&self, skew: &mut Skew) {
-        use log_core::index::meta::NO_TIME;
+        use crate::index::meta::NO_TIME;
         let n = self.len();
         if skew.above.len() > n {
             *skew = Skew::default();
@@ -65,8 +65,8 @@ impl Space {
             let data: Vec<_> = self.files.iter().map(|f| f.parsed.indexed.as_ref().map(|ix| ix.indexed.data.read())).collect();
             for row in from..n {
                 let meta = self.at(row).and_then(|(f, line)| data.get(f)?.as_ref()?.file.meta.get(line).copied());
-                levels.push(match meta.and_then(|m| crate::files::reading::level_marker(m.level())) {
-                    Some(crate::files::reading::ERROR_MARK) => {
+                levels.push(match meta.and_then(|m| crate::space::reading::level_marker(m.level())) {
+                    Some(crate::space::reading::ERROR_MARK) => {
                         st.errors += 1;
                         2
                     }

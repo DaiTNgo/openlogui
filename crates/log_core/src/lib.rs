@@ -61,6 +61,7 @@ pub mod search_color;
 pub mod search_expr;
 pub mod search_history;
 pub mod source_map;
+pub mod space;
 pub mod space_text;
 pub mod space_view;
 pub mod syntax_color;

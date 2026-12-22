@@ -19,7 +19,7 @@ mod tests;
 pub use limits::{BROWSER_KEY, LOGCAT_KEY, TERMINAL_KEY, key_of_path, grouped, Limits, Top};
 #[cfg(test)]
 use text::{refs, lens_of};
-pub use file::{LiveFile, ClearedText};
+pub use file::{LiveFile, ClearedText, OutsideScope};
 #[cfg(test)]
 use file::whole_runs;
 pub use space::{LiveSpace, Prepared};

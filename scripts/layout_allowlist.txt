@@ -29,7 +29,6 @@ file: devices/agent_files.rs  # ticket 22: disk access to move into the feature'
 file: devices/xfer.rs  # ticket 22: disk access to move into the feature's store.rs
 file: diagnostics/logfile.rs  # ticket 22: disk access to move into the feature's store.rs
 file: diagnostics/save.rs  # ticket 22: disk access to move into the feature's store.rs
-file: files/reading.rs  # ticket 22: disk access to move into the feature's store.rs
 file: focus/tabs.rs  # ticket 22: disk access to move into the feature's store.rs
 file: formats/editor/page.rs  # ticket 22: disk access to move into the feature's store.rs
 file: kit/mod.rs  # ticket 22: disk access to move into the feature's store.rs
@@ -58,5 +57,4 @@ file: spaces/disk_sweep.rs  # ticket 22: disk access to move into the feature's 
 file: spaces/open.rs  # ticket 22: disk access to move into the feature's store.rs
 file: spaces/paint_probe.rs  # ticket 22: disk access to move into the feature's store.rs
 file: spaces/test_support.rs  # ticket 22: disk access to move into the feature's store.rs
-file: spaces/timeline/tests.rs  # ticket 22: disk access to move into the feature's store.rs
 file: terminal/shell.rs  # ticket 22: disk access to move into the feature's store.rs
