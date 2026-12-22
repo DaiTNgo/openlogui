@@ -49,6 +49,7 @@ pub mod pattern;
 pub mod plugin;
 pub mod remote;
 pub mod row_set;
+pub mod row_text;
 pub mod ruler;
 pub mod rotation_name;
 pub mod row_order;
