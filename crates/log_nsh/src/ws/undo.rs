@@ -1,10 +1,6 @@
 //! Undo: what the Undo stack holds and how ⌘Z puts it back.
 
-use nsh_core::prelude::*;
 use crate::ws::*;
-use crate::kit::*;
-use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 /// A change ⌘Z (or the toast's Undo) takes back: what to put back. One variant
 /// per feature, each holding that feature's own `Undo` (R6, ADR 0048); a
@@ -12,6 +8,7 @@ use std::path::PathBuf;
 #[derive(Clone, PartialEq)]
 pub enum Undo {
     Marks(crate::marks::Undo),
+    Compare(crate::compare::Undo),
     Commands(crate::commands::Undo),
     Spaces(crate::spaces::Undo),
     View(crate::view::Undo),
@@ -44,11 +41,12 @@ impl Ws {
                 }
             }
             Undo::Marks(u) => u.put_back(self),
+            Undo::Compare(u) => u.put_back(self),
             Undo::Commands(u) => u.put_back(self),
             Undo::Spaces(u) => u.put_back(self),
             Undo::View(u) => u.put_back(self),
             Undo::Filter(u) => u.put_back(self),
-            Undo::Highlight(u) => u.put_back(self),
+            Undo::Highlight(u) => u.put_back(self, crate::spaces::highlights::put),
             Undo::Formats(u) => u.put_back(self),
             Undo::Live(u) => u.put_back(self),
         }

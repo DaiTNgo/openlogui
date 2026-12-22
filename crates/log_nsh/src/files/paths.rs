@@ -1,7 +1,8 @@
 //! The non-UI part of the Open picker lives in `log_core::files::picker`; this adds the one
 //! thing that reads the app's Settings.
 
-pub use log_core::files::picker::*;
+pub use log_core::files::picker::{Platform, Recent, Verb, remember, tilde};
+pub(crate) use log_core::files::picker::{Entry, ago, cache_dir, config_dir, downloads_dir_with, expand, home, is_glob, is_local, list, load_recent, now, now_ms, split_query};
 use std::path::PathBuf;
 
 /// Where files the user downloads or exports go: `$LOG_NSH_DOWNLOAD_DIR`,

@@ -14,7 +14,7 @@ use std::sync::Arc;
 /// The MCP Server: `state` (`off`, `running` or `failed`), its `port` (the setting; the one it listens on while it runs) and, failed, why. Never the token.
 pub fn mcp(w: Ws) -> Value {
     use crate::mcp::status::Status;
-    let port = w.set.prefs.with_untracked(|p| p.number(MCP_PORT));
+    let port = w.set.prefs().with_untracked(|p| p.number(MCP_PORT));
     match crate::mcp::status::status(w) {
         Status::Off => json!({ "state": "off", "port": port }),
         Status::Running { port } => json!({ "state": "running", "port": port }),
@@ -38,14 +38,14 @@ pub fn themes(w: Ws) -> Value {
             json!({ "name": i.name, "value": i.value, "variant": i.variant, "appearances": appearances, "from": i.from, "current": i.value == now })
         })
         .collect();
-    json!({ "current": now, "appearance": w.set.prefs.with_untracked(|p| p.choice(log_core::prefs::APPEARANCE)), "themes": list })
+    json!({ "current": now, "appearance": w.set.prefs().with_untracked(|p| p.choice(log_core::prefs::APPEARANCE)), "themes": list })
 }
 
 /// The font families of this computer, as the Data Font picker lists them.
 /// `families` is the list the picker read, or the caller's own read of the
 /// system's ([`font_picker::read_system`], slow, so off the UI thread).
 pub fn fonts(w: Ws, families: &[Family]) -> Value {
-    let now = w.set.prefs.with_untracked(|p| p.choice(DATA_FONT));
+    let now = w.set.prefs().with_untracked(|p| p.choice(DATA_FONT));
     let list: Vec<Value> = font_picker::rows(families, "")
         .into_iter()
         .map(|r| {
@@ -62,13 +62,13 @@ pub fn fonts(w: Ws, families: &[Family]) -> Value {
 
 /// The families the picker has read, if it has.
 pub fn known_fonts(w: Ws) -> Option<Arc<Vec<Family>>> {
-    w.set.font.list.get_untracked()
+    w.set.font_list().get_untracked()
 }
 
 /// Every Keymap command with its Shortcuts (as keymap.json writes them), whether the user changed it, and the Command Palette Command that runs it (null: only its Shortcut does, `settings.set_shortcut` takes the Keymap id). `conflicts`: a Shortcut two commands both hold.
 pub fn keymap(w: Ws) -> Value {
     use log_core::keymap::Command as Key;
-    let km = w.set.keymap.get_untracked();
+    let km = w.set.keymap().get_untracked();
     let palette: Vec<(Key, String)> = w.palette.commands().with_untracked(|v| v.iter().filter_map(|c| c.keymap.map(|k| (k, c.id.to_string()))).collect());
     let mut held: std::collections::BTreeMap<String, Vec<&'static str>> = std::collections::BTreeMap::new();
     let bindings: Vec<Value> = Key::ALL
@@ -88,7 +88,7 @@ pub fn keymap(w: Ws) -> Value {
 
 /// The Performance Monitor: its mode (`off`, `fps`, `panel`) and the latest numbers it logged (one `nsh::fps` line a second while it is on).
 pub fn performance(w: Ws) -> Value {
-    let mode = w.set.prefs.with_untracked(|p| p.choice(crate::diagnostics::perf_monitor::KEY));
+    let mode = w.set.prefs().with_untracked(|p| p.choice(crate::diagnostics::perf_monitor::KEY));
     let latest: Vec<Value> = crate::mcp::logbuf::query(log::Level::Info, Some("nsh::fps"), None, 5).into_iter().map(|e| json!({ "time_ms": e.time_ms, "message": e.message })).collect();
     json!({ "mode": mode, "latest": latest })
 }
@@ -100,7 +100,7 @@ pub struct StorageSettings {
 }
 
 pub fn storage_settings(w: Ws) -> StorageSettings {
-    w.set.prefs.with_untracked(|p| StorageSettings { index_cache_on: p.switch(crate::files::index_cache::SWITCH_KEY), index_cache_limit_mb: p.number(crate::files::index_cache::LIMIT_KEY) })
+    w.set.prefs().with_untracked(|p| StorageSettings { index_cache_on: p.switch(crate::files::index_cache::SWITCH_KEY), index_cache_limit_mb: p.number(crate::files::index_cache::LIMIT_KEY) })
 }
 
 /// The folders the app keeps on disk: Index Cache, the Archive Cache (what an Archive's entries unpacked to), Remote Copies and the remote live-log cache, each with its size and how many items it holds. Walks the folders (blocking).
@@ -153,3 +153,34 @@ mod tests {
         assert_eq!(walk(&dir), (0, 0));
     }
 }
+
+/// `get_state` `include: ["file_formats"]`: for each open Log Space the Log Format it reads with
+/// (null: Auto-detect) and, per file, the format it reads with alone and the one its name picks.
+pub(crate) fn file_formats(w: Ws) -> Value {
+    let lib = crate::formats::library();
+    let name_of = |f: &log_core::log_format::LogFormat| json!({ "id": f.id, "name": f.name });
+    Value::Array(
+        crate::spaces::show::loaded(w)
+            .iter()
+            .map(|s| {
+                let files: Vec<Value> = s
+                    .space
+                    .files
+                    .iter()
+                    .enumerate()
+                    .map(|(i, f)| {
+                        json!({
+                            "file": i,
+                            "name": f.name,
+                            "path": f.path.display().to_string(),
+                            "reads_alone_with": s.space.alone_reading(i).map(name_of),
+                            "by_name": crate::formats::format_for(&lib, &f.path).as_ref().map(name_of),
+                        })
+                    })
+                    .collect();
+                json!({ "space": s.id, "name": s.space.name, "several_files": s.space.is_merged(), "reads_with": s.space.reading.format.as_ref().map(name_of), "files": files })
+            })
+            .collect(),
+    )
+}
+

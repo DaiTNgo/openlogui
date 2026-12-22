@@ -1,12 +1,12 @@
 //! The frame around the rows: scroll bars, column rules and the width of the content.
 
-use crate::view::{ViewCol};
+use log_core::view_cols::{ViewCol};
 use crate::kit::*;
-use crate::kit::tokens::{Palette, AppTheme};
 use nsh_base::theme;
 use crate::ws::*;
 use nsh_core::prelude::*;
-use super::*;
+use crate::view::grid::COL_GUTTER;
+use crate::view::grid::column_header;
 
 /// The parts of a frame that tell the Main View's from a Focus Tab's: the
 /// test ids and the bar's label.
@@ -62,7 +62,7 @@ pub(crate) fn frame(w: Ws, ids: FrameIds, hscroll: ElementRef, hscroll_w: Signal
                         .relative()
                         .child({
                             // The layout as a memo: a Live batch (it reads `file`) leaves the header as it is.
-                            let head = computed(move || (w.view_cols(), w.cols_hidden()));
+                            let head = computed(move || (crate::view::actions::view_cols(w), crate::view::actions::cols_hidden(w)));
                             dynamic(move || {
                                 let (cols, hidden) = head.get();
                                 column_header(w, &cols, hidden, ids.columns)
@@ -102,7 +102,7 @@ pub(crate) fn vbar_over(target: ElementRef, id: &str, label: &'static str) -> Vi
 pub(crate) fn col_rules(w: Ws, rows_h: impl Fn() -> f32 + 'static) -> View {
     // Where TIMESTAMP's right edge is: past the Gutter and the columns before it.
     let time_x = computed(move || {
-        let cols = w.view_cols();
+        let cols = crate::view::actions::view_cols(w);
         let at = cols.iter().position(|c| *c == ViewCol::Time)?;
         Some(w.widths.with(|wd| COL_GUTTER + cols[..at].iter().map(|c| wd.of(c)).sum::<f32>() + wd.time - 1.0))
     });
@@ -133,7 +133,7 @@ pub(crate) fn col_rules(w: Ws, rows_h: impl Fn() -> f32 + 'static) -> View {
 /// Match in it seen). Never less than the view: MESSAGE then fills it.
 pub(crate) fn content_width(w: Ws) -> f32 {
     let wd = w.widths.get();
-    let fixed = COL_GUTTER + w.view_cols().iter().map(|c| wd.of(c)).sum::<f32>();
+    let fixed = COL_GUTTER + crate::view::actions::view_cols(w).iter().map(|c| wd.of(c)).sum::<f32>();
     let widest = w.file.with(|f| f.as_ref().map_or(0, |f| f.space.widest_message())) as f32;
     // MESSAGE's padding (8 on each side), and a character to spare.
     fixed + 2.0 * sp::MD + (widest + 1.0) * crate::kit::data_font::char_w()

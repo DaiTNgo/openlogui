@@ -4,12 +4,24 @@ use crate::kit::*;
 use nsh_base::theme;
 use log_core::prefs::{Def, Kind};
 use crate::ws::*;
-use log_core::keymap::Command;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use nsh_core::{AccessibilityRole, AccessibilityState, Checked};
-use super::*;
+use crate::settings::CHANGED_DOT;
+use crate::settings::DOT_GAP;
+use crate::settings::NUMBER_W;
+use crate::settings::ROW_PY;
+use crate::settings::SWITCH_H;
+use crate::settings::SWITCH_W;
+use crate::settings::UNDER_NAME;
+use crate::settings::UNIT_W;
+use crate::settings::WHEEL_STEP;
+use crate::settings::commit_number;
+use crate::settings::copy;
+use crate::settings::reset;
+use crate::settings::set_value;
+use log_core::prefs;
 
 pub(crate) fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
     let s = w.set;
@@ -296,7 +308,7 @@ pub(crate) fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
 /// that box is when none is.
 fn devices_for_agents(w: Ws) -> View {
     view().mt_0p5().pl(px(UNDER_NAME)).child(dynamic(move || {
-        let n = w.dev.list.with(|l| l.iter().filter(|d| d.agents).count());
+        let n = w.dev.list().with(|l| l.iter().filter(|d| d.agents).count());
         let t = match n {
             0 => "0 Devices marked for agents. Tick \"Agents may use this Device\" in each Device's Settings.".to_string(),
             1 => "1 Device marked for agents.".to_string(),
@@ -304,42 +316,6 @@ fn devices_for_agents(w: Ws) -> View {
         };
         ui(t).whitespace_normal().text_xs().text_color(theme().hint()).test_id("set-mcpDevices-count")
     }))
-}
-
-/// Under the Agents settings: the MCP Server's address while it runs, with
-/// a button that copies the config an agent needs (the token goes to the
-/// clipboard only, never on the page); why it could not start; or, when it
-/// is off, a hint.
-pub(crate) fn mcp_server(w: Ws) -> View {
-    use crate::mcp::status::{self, Status};
-    let note = |t: String, color: AdaptiveColor, id: &str| ui(t).whitespace_normal().text_xs().text_color(color).test_id(id);
-    let v = view().pt_2().border_t(px(1.0)).border_color(theme().line_soft()).test_id("mcp-server");
-    match status::status(w) {
-        Status::Off => v.child(note("The MCP Server is off. Turn it on to see its address and copy the config for your agent.".to_string(), theme().hint(), "mcp-server-off")),
-        Status::Failed(why) => v.child(note(format!("The MCP Server is not running: {why}"), theme().warn_text(), "mcp-server-failed")),
-        Status::Running { port } => v.child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap_5()
-                .child(
-                    view()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .flex_row()
-                        .items_center()
-                        .gap_1p5()
-                        .child(ui("Server:").text_sm().font_weight(FontWeight::MEDIUM))
-                        .child(mono(format!("http://127.0.0.1:{port}/mcp")).selectable(true).text_xs().test_id("mcp-server-url")),
-                )
-                .child(action_btn("Copy connection config", "mcp-copy-config", false, move || {
-                    if let Some(config) = status::connect_config(w) {
-                        let _ = set_clipboard_text(config);
-                        w.say("Copied the MCP connection config (with its token)".to_string());
-                    }
-                })),
-        ),
-    }
 }
 
 /// A number field was left or Enter pressed: a whole number applies; anything else is kept out and said.

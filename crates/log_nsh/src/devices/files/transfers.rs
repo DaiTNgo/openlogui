@@ -1,6 +1,15 @@
 //! Device Files: the Transfers panel.
 
-use super::*;
+use crate::devices::files::edit_box;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use log_core::units::format_bytes;
+use nsh_base::theme;
+use nsh_icon_lucide::Lucide;
+use super::super::edit;
+use super::super::xfer;
 
 pub(super) fn transfers_panel(w: Ws, name: String) -> View {
     let devs = w.dev;

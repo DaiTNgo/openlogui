@@ -5,7 +5,12 @@ use nsh_core::element::{ComponentBuilder, ImageSrc, svg};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::rc::Rc;
-use super::*;
+use crate::kit::colors;
+use crate::kit::mono;
+use crate::kit::pressable;
+use crate::kit::soft_ground;
+use crate::kit::ui;
+use crate::size;
 
 /// A stroked Lucide icon (24×24 box, stroke 2), in the element's text color.
 /// `src` is an `ic` constant, or a closure or signal giving one.
@@ -191,4 +196,25 @@ pub(crate) fn sort_title<S: Copy + PartialEq + 'static>(sort: Signal<S>, label: 
         Some(wd) => v.w(px(wd)).flex_none(),
         None => v.flex_1().min_w(px(0.0)),
     }
+}
+
+/// A panel's head line: its name, a summary, and an action on the right.
+pub(crate) fn panel_head(name: &'static str, sum: impl IntoReactive<SharedString>, action: Option<View>) -> View {
+    let mut h = view()
+        .h(px(size::TAB_BAR_H))
+        .flex_none()
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .pl_3()
+        .pr_2()
+        .border_b(px(1.0))
+        .border_color(theme().cell_line())
+        .test_id("panel-head")
+        .child(ui(name).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
+        .child(ui(sum).flex_1().truncate().text_xs().text_color(theme().faint()).test_id("panel-sum"));
+    if let Some(a) = action {
+        h = h.child(a);
+    }
+    h
 }

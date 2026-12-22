@@ -1,6 +1,29 @@
 //! The ⌘K card: the field, the list of rows (commands and settings), the foot.
 
-use super::*;
+use crate::kit::DIALOG_MAX_H;
+use crate::kit::FIELD_BAR_H;
+use crate::kit::LIST_H;
+use crate::kit::OVERLAY_TOP;
+use crate::ws::SettingsJump;
+use crate::kit::tokens::AppTheme;
+use crate::command::Command;
+use crate::command::Here;
+use crate::kit::key_label;
+use nsh_base::theme;
+use nsh_core::element::input;
+use nsh_core::keymap::When;
+use nsh_icon_lucide::Lucide;
+use super::actions::close;
+use super::actions::run;
+use super::actions::run_selected;
+use super::actions::to_settings;
+use super::rank::hits;
+use super::rank::words_of;
+use super::state::SETTINGS;
+use super::state::Setting;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 /// A row of the list: a heading, a command, or a setting.
 #[derive(Clone)]
@@ -123,7 +146,7 @@ fn field_bar(w: Ws) -> View {
     let scope = move || {
         SharedString::from(match w.page.get() {
             Some(pg) => format!("in {}", pg.label()),
-            None => format!("in {}", w.space_name()),
+            None => format!("in {}", crate::spaces::show::space_name(w)),
         })
     };
     view()

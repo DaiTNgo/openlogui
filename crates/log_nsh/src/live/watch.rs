@@ -4,7 +4,7 @@
 //! [`reads_now`] is the one place that decides whether a Log Space reads,
 //! and why ([`Reason`]): the Live pump (`live::tick`) pumps and builds only
 //! those, Pauses the sources of the others and Resumes them when they read
-//! again; the Warm Tab Budget (`crate::spaces::warm`) never lets go of one. A new
+//! again; the Warm Tab Budget (`crate::live::warm`) never lets go of one. A new
 //! reason is one more [`Reason`] and one more test in [`reads_now`].
 //!
 //! Watch is a switch per tab of a Live Log Space (`TabRef::watch`), on from
@@ -18,7 +18,6 @@
 //! lines whose LEVEL is ERROR or above (`held::LiveFile::errors`); a tab's
 //! [`new_errors`] are those since it last showed.
 
-use crate::spaces::{quietly};
 use crate::spaces::entry::{SourceSpec, SpaceKind, TabRef};
 use crate::ws::*;
 use nsh_core::prelude::*;
@@ -54,7 +53,7 @@ pub enum Reason {
 /// Why the Log Space `id` reads now, if it does (None: it reads nothing,
 /// and stays a Warm Tab or goes Dormant). Not tracked.
 pub fn reads_now(w: Ws, id: u64) -> Option<Reason> {
-    if w.view_key().is_some_and(|(s, _)| s == id) {
+    if crate::spaces::show::view_key(w).is_some_and(|(s, _)| s == id) {
         return Some(Reason::Shown);
     }
     let (watched, called, tabbed) = w.tabs.with_untracked(|v| {
@@ -154,7 +153,7 @@ pub fn tab_name(w: Ws, t: &TabRef) -> String {
     if t.is_user() {
         return base;
     }
-    let group = t.group.and_then(|g| w.group(g)).map(|g| g.name).unwrap_or_default();
+    let group = t.group.and_then(|g| crate::spaces::agent_groups::group(w, g)).map(|g| g.name).unwrap_or_default();
     format!("{base} (Agent Tab {} of {group})", t.view.0)
 }
 
@@ -187,14 +186,14 @@ pub fn set_watch(w: Ws, i: usize, on: bool) -> Result<(), String> {
             return Err(WATCH_FULL.into());
         }
     }
-    w.tabs.update(|v| {
+    crate::spaces::update_tabs(w, |v| {
         if let Some(t) = v.get_mut(i) {
             t.watch = on;
         }
     });
     crate::diagnostics::activity::record("live-watch", if on { "on" } else { "off" }.to_string());
     log::info!("Watch {} on tab of Log Space {}", if on { "on" } else { "off" }, t.space);
-    if on && w.loaded_space_untracked(t.space).is_none() && !super::is_live(w, t.space) {
+    if on && crate::spaces::show::loaded_space_untracked(w, t.space).is_none() && !super::is_live(w, t.space) {
         crate::spaces::quietly(|| super::reopen(w, t.space));
     }
     // It reads now, or no longer: at once, not at the next tick.
@@ -206,7 +205,7 @@ pub fn set_watch(w: Ws, i: usize, on: bool) -> Result<(), String> {
 /// stops it is said in the status bar.
 pub fn toggle_watch(w: Ws, i: usize) {
     let Some(t) = w.tabs.with_untracked(|v| v.get(i).copied()) else { return };
-    let name = w.name_of(t.space).unwrap_or_default();
+    let name = crate::spaces::show::name_of(w, t.space).unwrap_or_default();
     match set_watch(w, i, !t.watch) {
         Ok(()) => w.say(watch_said(&name, !t.watch)),
         Err(e) => w.say(e),
@@ -215,14 +214,14 @@ pub fn toggle_watch(w: Ws, i: usize) {
 
 /// [`toggle_watch`] on the tab shown (the status bar's button).
 pub fn toggle_watch_shown(w: Ws) {
-    if let Some(i) = w.shown_tab() {
+    if let Some(i) = crate::spaces::show::shown_tab(w) {
         toggle_watch(w, i);
     }
 }
 
 /// Whether the tab shown is on Watch. Tracked (the status bar's button).
 pub fn shown_watched(w: Ws) -> bool {
-    match w.shown_tab_tracked() {
+    match crate::spaces::show::shown_tab_tracked(w) {
         Some(i) => w.tabs.with(|v| v.get(i).is_some_and(|t| t.watch)),
         None => false,
     }
@@ -237,7 +236,7 @@ fn key_of(t: &TabRef) -> TabKey {
 
 /// The tab shown now, by key. Tracked.
 fn shown_key(w: Ws) -> Option<TabKey> {
-    let i = w.shown_tab_tracked()?;
+    let i = crate::spaces::show::shown_tab_tracked(w)?;
     w.tabs.with_untracked(|v| v.get(i).map(key_of))
 }
 

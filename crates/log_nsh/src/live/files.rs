@@ -1,6 +1,26 @@
 //! Files of a Live Log Space: format change, remove, Clear, Load more, retry, download, save output.
 
-use super::*;
+use crate::kit::os_words::shown_device_here;
+use crate::live::held;
+use crate::spaces::entry::SourceSpec;
+use log_core::device::Follow;
+use log_core::device;
+use super::controls::control;
+use super::controls::control_shown;
+use super::controls::on_shown;
+use super::format_clock::keep_source_formats;
+use super::held::LiveFile;
+use super::lifecycle::is_source_of;
+use super::lifecycle::own_format;
+use super::pump::tick_space;
+use super::state::SPACES;
+use super::state::device_states_of;
+use super::state::limits;
+use super::state::read_space;
+use super::state::shown;
+use super::state::with_space;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 /// The id of the Log Format the Live Log Space `id` reads with now (the
 /// outer None: it is not live; the inner: Auto-detect).
@@ -39,15 +59,15 @@ pub fn file_format_changed(w: Ws, key: &str) {
 /// being followed, and the space is built again without it. `false` when
 /// the space is not live.
 pub fn remove_file(w: Ws, id: u64, i: usize) -> bool {
-    let name = w.name_of(id).unwrap_or_default();
+    let name = crate::spaces::show::name_of(w, id).unwrap_or_default();
     let what = w.live.info.with_untracked(|m| m.get(&id).and_then(|info| info.files.get(i).map(|f| (f.device.clone(), f.what.clone()))));
     let removed_on = what.as_ref().map(|(d, _)| d.clone());
     let Some((gone, formats)) = with_space(id, |ls| ls.remove(i).map(|g| (g, ls.source_formats.clone()))).flatten() else { return false };
     keep_source_formats(w, id, formats);
-    w.file_removed(id, i);
+    crate::spaces::actions::file_removed(w, id, i);
     // It is not followed again when the Log Space opens again.
     if let Some((device, what)) = what {
-        w.spaces.update(|v| {
+        crate::spaces::update_entries(w, |v| {
             if let Some(e) = v.iter_mut().find(|e| e.id == id) {
                 e.sources.retain(|s| !is_source_of(s, &device, &what));
                 // Nor by a Live Glob that brought it.
@@ -66,20 +86,20 @@ pub fn remove_file(w: Ws, id: u64, i: usize) -> bool {
     tick_space(w, id, true);
     // The file was shown alone, or the files after it moved up: the whole space shows.
     if w.file.with_untracked(|f| f.as_ref().is_some_and(|f| f.id == id && f.part.is_some())) {
-        let sp = w.loaded_space_untracked(id);
-        w.activate(sp);
+        let sp = crate::spaces::show::loaded_space_untracked(w, id);
+        crate::spaces::show::activate(w, sp);
     }
     // The file's own Device (a space may follow several).
     let removed_on = removed_on.unwrap_or_default();
     let device = shown_device_here(&removed_on);
     w.say(format!("Removed {gone} from {name} — it is no longer followed; the file on {device} is unchanged"));
     // The last file of a Device left: its connection ends unless something else uses it.
-    crate::devices::release(w, &removed_on);
+    crate::live::release_device(w, &removed_on);
     true
 }
 
 pub fn clear(w: Ws) {
-    let name = w.space_name();
+    let name = crate::spaces::show::space_name(w);
     let mut freed = 0;
     // A Log Terminal's lines are not on any disk but its cache, which Clear empties: they are kept to put back.
     let mut kept = Vec::new();
@@ -89,7 +109,7 @@ pub fn clear(w: Ws) {
         freed = ls.clear();
     }) {
         w.selected.set(None);
-        w.marks.lines.set(Vec::new());
+        w.marks.select_lines(Vec::new());
         if let (Some(id), false) = (id, kept.is_empty()) {
             w.did(format!("Cleared {name} — {} lines freed; the shell and what runs in it go on", held::grouped(freed)), crate::live::Undo::Cleared { id, kept });
             return;
@@ -111,7 +131,7 @@ pub fn put_cleared_back(w: Ws, id: u64, kept: Vec<held::ClearedText>) {
 /// Load more: `n` older lines (None: the Load More Step) of each Remote File.
 pub fn load_more(w: Ws, n: Option<usize>) {
     let mut r = (0, 0);
-    let name = w.space_name();
+    let name = crate::spaces::show::space_name(w);
     if control_shown(w, false, |ls| r = ls.load_more(n)).is_none() {
         return;
     }
@@ -176,7 +196,7 @@ pub fn download(w: Ws, device: String, path: String) {
             let r = blocking(move || device::remote().download(&d, &path, &l2, &|_, _| {})).await.unwrap_or_else(|e| Err(e.to_string()));
             crate::devices::download_ended(&local);
             match r {
-                Ok(()) => w.open_space(vec![local], None),
+                Ok(()) => crate::spaces::open::open_space(w, vec![local], None),
                 Err(e) => w.say(format!("Could not read {base}: {e}")),
             }
         })

@@ -1,16 +1,18 @@
 //! The Settings page: the list of pages with Search settings, and the rows of the page shown.
 
 use nsh_icon_lucide::Lucide;
-use crate::formats;
 use crate::kit::*;
 use nsh_base::theme;
 use log_core::prefs::{Def, SetPage};
 use crate::ws::*;
-use log_core::keymap::Keymap;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use super::*;
+use crate::settings::copy;
+use crate::settings::formats_page;
+use crate::settings::keymap_page;
+use crate::settings::row;
+use log_core::prefs;
 
 /// The page's column: a reading width for rows of name, help and control.
 const PAGE_MAX_W: f32 = 780.0;
@@ -44,7 +46,9 @@ pub(crate) const UNIT_W: f32 = 38.0;
 pub(crate) const KEYS_W: f32 = 150.0;
 pub(crate) const SOURCE_W: f32 = 70.0;
 
-pub fn settings_page(w: Ws) -> View {
+/// The Settings page. `agents_note` is drawn under the rows of Settings › Agents (the MCP Server's
+/// note, which the shell takes from `mcp`: Settings sits below it).
+pub fn settings_page(w: Ws, agents_note: fn(Ws) -> View) -> View {
     let s = w.set;
     // A memo, so a keystroke while already searching does not run the body
     // again (the scroll, the title and `rows` keep their place; `rows` reads
@@ -69,9 +73,9 @@ pub fn settings_page(w: Ws) -> View {
                     SetPage::Keymap => keymap_page(w),
                     SetPage::Formats => formats_page(w),
                     SetPage::Plugins => crate::formats::plugins_page::page(w),
-                    SetPage::Terminal => crate::terminal::settings_page(w),
+                    SetPage::Terminal => crate::live::console::settings_page(w),
                     SetPage::Appearance => view().child(rows(w, Some(SetPage::Appearance))).child(dynamic(move || crate::settings::appearance::notes(w))).child(crate::diagnostics::settings_block(w)),
-                    SetPage::Agents => view().child(rows(w, Some(SetPage::Agents))).child(dynamic(move || mcp_server(w))),
+                    SetPage::Agents => view().child(rows(w, Some(SetPage::Agents))).child(dynamic(move || agents_note(w))),
                     p => rows(w, Some(p)),
                 }
             };
@@ -139,7 +143,7 @@ fn nav(w: Ws) -> View {
                     s.page.set(p);
                     s.q.set(String::new());
                     // Going to a page by hand drops the format a Log Space asked to see first.
-                    s.tpl.focus.set(None);
+                    w.tpl.focus.set(None);
                 })
                 .child(dynamic(move || {
                     let on = s.q.with(|q| q.trim().is_empty()) && s.page.get() == p;

@@ -6,7 +6,7 @@
 //! log) that was the Focus Pane. Its groups are Focus Tabs | Bookmarks |
 //! Patterns | Terminal | Inspector | OpenTelemetry. A tab shows its name only. The
 //! Terminal group is there only on a Live Log Space that follows a Device
-//! (`terminal::has_terminal`), the OpenTelemetry group only on a Log Space
+//! (`live::console::has_terminal`), the OpenTelemetry group only on a Log Space
 //! with telemetry (`otel::has_telemetry`): elsewhere it is not drawn and its
 //! own window says why, its place kept for when such a Log Space shows again.
 //!
@@ -44,23 +44,19 @@
 //!
 //! Split in three: `layout` (the columns, their groups and sizes, and
 //! `bottom_view.tsv`), `dnd` (dropping a group, its preview, and the
-//! splitters) and `view` (what is drawn). The Bookmarks lists themselves
+//! splitters); what is drawn is `shell/bottom_view.rs` (it holds the tabs of the groups' features). The Bookmarks lists themselves
 //! (open, new, close, rename, `bottom_tabs.tsv`) are the Bookmarks
 //! feature's (`bookmarks`).
 
 mod dnd;
 mod layout;
-mod view;
 
-pub use dnd::{dock_splitter, dock_w, grab_cursor, share_widths};
-pub use layout::{FpTab, Layout, Slot};
-pub use view::{bottom_view, windows};
+pub(crate) use dnd::{DropKind, Grab, Rect, bottom_splitter, bottom_touch, dock_splitter, dock_w, drag_left, drag_over, drop_group, drop_lift, edge_bands_but, grab_cursor, lift, no_split_cols, share_widths, splitter};
+pub(crate) use layout::{FpTab, KINDS, Slot, id_of, idx, key_of, name_of};
 
 use crate::command::Command;
 use crate::ws::*;
-use dnd::{DropPlan, Grab, Rect};
-use layout::{KINDS, MAX_COLS, N_GROUPS, idx, layout_file, load, name_of};
-use nsh_core::element::desktop::MenuItem;
+use layout::layout_file;
 use nsh_core::prelude::*;
 
 mod actions;
@@ -68,10 +64,11 @@ mod agent;
 mod cmds;
 mod state;
 
-pub use actions::*;
-pub use agent::layout_json;
-pub use cmds::*;
-pub use state::*;
+pub(crate) use actions::{MoveTo, absent_text, active, cols, focus_part, hide, in_column, in_sight, is_open, move_to, open_group, open_in, open_on, place_items, presence, present, reset, restore, set_open, show, slot, toggle};
+use actions::{auto_show, fix_open, toggle_part, watch_telemetry};
+use cmds::{COMMANDS, move_command};
+pub(crate) use state::Bottom;
+pub(crate) use agent::layout_json;
 
 /// Keeps the layout whenever it changes; keeps each column's open group
 /// right; shows the Bottom View on the first Search or Filter; adds the
@@ -85,7 +82,6 @@ pub fn install(w: Ws) {
         }
         log_core::files::config_file::write_to(&layout_file(), &l.to_text());
     });
-    crate::marks::bookmarks::keep_lists(w);
     effect(move || fix_open(w));
     effect(move || {
         let _ = w.focus_open.get();
@@ -94,8 +90,8 @@ pub fn install(w: Ws) {
         // Terminal on another Log Space): measured again, a press is
         // never weighed against a column that is not there any more.
         let _ = cols(w);
-        let _ = w.fp.tabs.get();
-        let _ = w.bottom.lists.get();
+        let _ = w.fp.tabs().get();
+        let _ = w.marks.lists().get();
         // The part the user works in shows its buttons after its box (the
         // others do not): the box is wider or narrower with no change of
         // layout, and a drop is weighed against the boxes as they are.
@@ -106,6 +102,12 @@ pub fn install(w: Ws) {
     });
     auto_show(w);
     watch_telemetry(w);
+    // A Command asked for a group to open (`ask_open`).
+    effect(move || {
+        if w.bottom.open_asked.get() > 0 {
+            untracked(|| open_on(w, FpTab::Otel));
+        }
+    });
     // The Bottom View is the window's: its Commands run where it shows.
     for (id, title, k, to) in COMMANDS {
         w.palette.add(Command { log_only: true, ..Command::window(id, "Bottom View", title, move |w| move_command(w, k, to)) });
@@ -132,5 +134,4 @@ pub fn install(w: Ws) {
     // No key of its own (change `line-patterns`, task 4.6).
     w.palette.add(Command { log_only: true, on: Some(|w| in_sight(w, FpTab::Patterns)), ..Command::window("patterns.show", "Patterns", "Show", |w| open_on(w, FpTab::Patterns)) });
     w.palette.add(Command { log_only: true, ..Command::window("bottom_view.reset", "Bottom View", "Reset Panel Layout", reset) });
-    w.palette.add(Command { log_only: true, ..Command::window("bottom_view.new_bookmarks", "Bottom View", "New Bookmarks", crate::marks::bookmarks::new_list) });
 }

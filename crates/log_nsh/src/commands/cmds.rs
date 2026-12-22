@@ -3,11 +3,18 @@
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::Ctx;
 use crate::command::Command;
-use crate::ws::Ws;
-use crate::terminal;
+use crate::ws::{Page, Ws};
 use nsh_core::prelude::*;
 use serde_json::{Value, json};
-use super::*;
+use crate::commands::agent;
+use crate::commands::import_file;
+use crate::commands::model;
+use crate::commands::new_command;
+use crate::commands::set_name_ok;
+use crate::commands::set_taken;
+use crate::commands::show_dock;
+use crate::commands::store;
+use crate::commands::try_change;
 
 /// What Add Set… takes instead of its panel.
 const ADD_SET_ARGS: &[Arg] = &[
@@ -35,12 +42,12 @@ pub(crate) fn add_set(cx: &Ctx) -> Result<Value, String> {
     if let Some(d) = devs.iter().find(|d| w.dev.get(d).is_none()) {
         return Err(format!("there is no Device \"{d}\""));
     }
-    let Some(root) = w.term.loaded().with(|l| l.root.clone()) else {
+    let Some(root) = w.cmds.loaded().with(|l| l.root.clone()) else {
         return Err(format!("No Project here yet: open a log file from {} first", crate::kit::os_words::this_computer_lower_here()));
     };
     let f = model::sets_dir().join(format!("{name}.toml"));
     let f2 = f.clone();
-    try_change(w, &[&f], format!("Made the Set {name} in {}", terminal::project_name(w)), || store::create(&f2, &[root], &devs))?;
+    try_change(w, &[&f], format!("Made the Set {name} in {}", crate::commands::project_name(w)), || store::create(&f2, &[root], &devs))?;
     Ok(json!({ "set": name, "devices": devs }))
 }
 
@@ -93,6 +100,14 @@ pub fn import_dialog(w: Ws) {
 /// The Command Palette's commands for the Commands dock. The dock and the
 /// Sets are the window's and the app's, not a View's: whatever the View.
 pub fn install(w: Ws) {
+    // A Commands tab closed: its run stops, the Devices it connected are let go.
+    let open = std::cell::RefCell::new(w.pages.get_untracked());
+    effect(move || {
+        let now = w.pages.get();
+        let gone: Vec<String> = open.borrow().iter().filter(|p| !now.contains(p)).filter_map(|p| if let Page::Command(n) = p { Some(n.clone()) } else { None }).collect();
+        *open.borrow_mut() = now;
+        untracked(|| gone.iter().for_each(|n| super::run::closed(w, n)));
+    });
     w.palette.add(Command::shared("commands.new", "Commands", "New Command", new_command));
     w.palette.add(Command { asks: true, args: ADD_SET_ARGS, ..Command::view("commands.add_set", "Commands", "Add Set…", add_set) });
     w.palette.add(Command { asks: true, args: IMPORT_ARGS, ..Command::view("commands.import", "Commands", "Import Set from a File…", import_sets) });

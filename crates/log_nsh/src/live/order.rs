@@ -1,6 +1,12 @@
 //! Row Order of a Live Log Space, and rebuilding it.
 
-use super::*;
+use log_core::row_order::RowOrder;
+use std::collections::BTreeMap;
+use super::pump::rows_now;
+use super::pump::tick_space;
+use super::state::with_space;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 /// The Row Order the Live Log Space `id` opens with: the one kept with it
 /// (`SpaceEntry::row_order`), else Received. A new space may be given another
@@ -74,7 +80,7 @@ pub(crate) fn rebuild_now(w: Ws, id: u64) {
 /// The Clock Offsets and the switch of the Live Log Space `id` go in its
 /// entry, which is saved (`SpaceEntry::clock_offsets`, `raw_time`).
 pub(super) fn keep_clock(w: Ws, id: u64, offsets: Option<BTreeMap<String, i64>>, raw: Option<bool>) {
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == id) {
             if let Some(offsets) = offsets {
                 e.clock_offsets = offsets;

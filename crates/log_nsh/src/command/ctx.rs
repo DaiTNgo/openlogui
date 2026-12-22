@@ -15,6 +15,7 @@
 //! status bar ([`Ctx::note`] gives the text back instead).
 
 use crate::ws::{ViewId, Ws, acting};
+use nsh_core::prelude::*;
 use serde_json::{Value, json};
 
 /// Why a Command acting on a log has none.
@@ -39,17 +40,37 @@ pub struct Ctx {
     pub args: Value,
     /// The agent that called it over MCP (None: the user).
     pub actor: Option<String>,
+    /// The answer this run promised for later ([`Ctx::later`]); shared by the clones of one run.
+    promised: std::rc::Rc<std::cell::Cell<Option<Later>>>,
 }
 
+/// The answer a Command gives when its work ends later: `None` while it
+/// runs, then what it did (an object, added to the answer) or why not.
+pub type Later = Signal<Option<Result<Value, String>>>;
+
 impl Ctx {
+    /// For a Command whose work ends later (a folder listed on a Device): makes the answer
+    /// `run_command` waits for, up to `timeout_s`. The Command sets it when its work ends, and
+    /// gives nothing else. Run by the user it is not waited for.
+    pub fn later(&self) -> Later {
+        let s: Later = signal(None);
+        self.promised.set(Some(s));
+        s
+    }
+
+    /// The answer this run promised for later, if it did (the MCP layer waits for it).
+    pub fn promised(&self) -> Option<Later> {
+        self.promised.take()
+    }
+
     /// The user's run: on the View shown, no `args` (a Shortcut, the Command Palette).
     pub fn shown(w: Ws) -> Ctx {
-        Ctx { w, view: w.shown.get_untracked(), args: Value::Null, actor: None }
+        Ctx { w, view: w.shown.get_untracked(), args: Value::Null, actor: None, promised: Default::default() }
     }
 
     /// A run on View `view` with `args` (MCP's `run_command`).
     pub fn on(w: Ws, view: ViewId, args: Value, actor: Option<String>) -> Ctx {
-        Ctx { w, view, args, actor }
+        Ctx { w, view, args, actor, promised: Default::default() }
     }
 
     /// The same run with `args`: a dialog confirmed calls its Command again with this.
@@ -90,11 +111,13 @@ impl Ctx {
     }
 
     /// Selects line `n` of its View: on screen, the window's list scrolls to
-    /// it as well (`Ws::show_line`); else only the View's `selected` is set
-    /// (the list goes there when the tab shows, `Ws::show_view`).
+    /// it as well (what `spaces::show::show_line` does: `command/` sits below every feature); else only the View's `selected` is set
+    /// (the list goes there when the tab shows, `crate::view::actions::show_view`).
     pub fn show_line(&self, n: usize) {
         if self.on_screen() {
-            self.w.show_line(n);
+            // The same two steps as `view::actions::show_line` (a Command sits below the Main View).
+            self.w.selected.set(Some(n));
+            self.w.list.scroll_to_index(n as u32, percentage(0.3), px(0.0), false);
         } else if let Ok(v) = self.tab_view() {
             v.selected.set(Some(n));
         }

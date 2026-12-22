@@ -3,7 +3,24 @@
 //! a folder as one Transfer row, Cancel, names that clash asked about
 //! ([`Clash`]), and the walk of a recursive Delete.
 
-use super::*;
+use crate::devices::Transfer;
+use crate::devices::base;
+use crate::devices::set_list_focus;
+use nsh_core::prelude::*;
+use crate::ws::Ws;
+use log_core::device::FileEntry;
+use log_core::device::Kind;
+use log_core::device;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+use super::nav::list;
+use tokio::sync::mpsc;
+
 use crate::files::paths::now_ms;
 use super::files_view::{free_local, keep_both_name, local_name};
 use std::cell::Cell;
@@ -16,7 +33,7 @@ pub const MAX_AT_ONCE: u64 = 8;
 /// The most files one Device copies at once (Settings › Live & remote ›
 /// Devices, 1 to 8, 4 by default); the others wait their turn.
 fn at_once(w: Ws) -> usize {
-    w.set.prefs.with_untracked(|p| p.number(log_core::prefs::XFER_AT_ONCE)).clamp(1, MAX_AT_ONCE) as usize
+    w.set.prefs().with_untracked(|p| p.number(log_core::prefs::XFER_AT_ONCE)).clamp(1, MAX_AT_ONCE) as usize
 }
 
 /// One file to copy, as part of the Transfer row `tid`.

@@ -2,7 +2,7 @@
 //! (four lanes: Highlight, Level, Match, Marker; the Ruler Lens in `ruler_lens` shows over it).
 
 use crate::spaces::{SharedSpace};
-use crate::view::{ManualWidth, ViewCol};
+use log_core::view_cols::{ManualWidth, ViewCol};
 use crate::kit::tokens::Palette;
 use crate::ws::*;
 use nsh_core::prelude::*;
@@ -17,19 +17,21 @@ mod row;
 mod ruler_lanes;
 mod widths;
 
-pub(crate) use cache::*;
-pub(crate) use frame::*;
-pub(crate) use gutter::*;
-pub(crate) use header::*;
+pub(crate) use cache::{BLOCK, Cache, KEPT, block_lines, block_of, with_row_near};
+#[cfg(test)]
+pub(crate) use cache::with_row;
+pub(crate) use frame::{FrameIds, bar, col_rules, content_width, frame, hbar_room, vbar_over};
+pub(crate) use gutter::{Gutter, GutterState, gutter, gutter_number};
+pub(crate) use header::column_header;
 pub use list::{ROW_H, row_h};
-pub(crate) use list::*;
-pub(crate) use row::*;
-pub(crate) use ruler_lanes::*;
-pub(crate) use widths::*;
+pub(crate) use list::{ListKind, ListMemos, ROW_H_COMPACT, RowId, RowMemos, row_list, with_ground};
+pub(crate) use row::{CellText, Look, PaneRow, at_or, cell, cell_paint, look_key, message_cell, parsed_row, text_cell, value_color};
+pub(crate) use ruler_lanes::{lane_color, level_totals, passing_rows, ruler, ruler_marker_hits};
+pub(crate) use widths::{COL_DETECTED, COL_GUTTER, COL_LEVEL, COL_MODULE, COL_SOURCE, COL_TIME, ColWidths, FLOOR, LATE_MARK, WidthMemo, auto_fit, col_widths, column_width, late_tip, refresh_widths, set_width, shown_width};
 
 /// The Parsed View: every row of the space shown, read a block at a time.
 pub fn grid(w: Ws) -> impl IntoElement {
-    row_list(w, ListKind::Main, w.hscroll_w)
+    row_list(w, ListKind::Main, w.vw.hscroll_w)
 }
 
 #[cfg(test)]

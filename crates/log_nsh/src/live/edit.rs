@@ -217,7 +217,7 @@ pub(crate) fn keep_glob_files(w: Ws, id: u64, device: &str, pat: &str) {
     if !stale {
         return;
     }
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == id) {
             for s in e.sources.iter_mut() {
                 if s.is_glob(device, &dir, pattern)
@@ -326,7 +326,7 @@ fn cancel(w: Ws) {
     if !tried.is_empty() {
         let rt = w.dev.rt_of(&tried);
         if rt.conn == Conn::Connecting && (rt.ask.is_some() || rt.host_key.is_some()) {
-            crate::devices::release_quiet(w, &tried);
+            crate::live::release_device_quiet(w, &tried);
         }
         e.tried.set(String::new());
     }
@@ -344,7 +344,7 @@ pub fn install(w: Ws) {
             Editing::Glob { .. } => folder(&typed),
         };
         let Some(d) = w.dev.get(&name).filter(|d| d.kind.has_files()) else { return };
-        let conn = w.dev.rt.with(|m| m.get(&d.name).map(|r| r.conn)).unwrap_or_default();
+        let conn = w.dev.rt().with(|m| m.get(&d.name).map(|r| r.conn)).unwrap_or_default();
         if d.supported() && conn != Conn::On {
             untracked(|| {
                 if conn == Conn::Off && e.tried.get() != d.name {
@@ -444,7 +444,7 @@ fn check(w: Ws) -> Check {
             if same_file {
                 return Check::File { note: format!("Reads it again from {}", since.label(&at)), other: false };
             }
-            let space = w.name_of(id).unwrap_or_default();
+            let space = crate::spaces::show::name_of(w, id).unwrap_or_default();
             // A Log Space follows files on several Devices: the file can move to another Device whatever else it follows.
             if super::followed_files_on(w, id, &device).contains(&path) {
                 return Check::Bad(format!("{path} is already in {space}"));
@@ -470,7 +470,7 @@ fn check(w: Ws) -> Check {
             if device == old.device && dir == old.dir && pattern == old.pattern {
                 return Check::Same;
             }
-            let space = w.name_of(id).unwrap_or_default();
+            let space = crate::spaces::show::name_of(w, id).unwrap_or_default();
             let new = GlobSpec { device: device.clone(), dir: dir.clone(), pattern: pattern.clone(), stopped: old.stopped };
             if globs(w, id).iter().any(|g| g.device == new.device && g.dir == new.dir && g.pattern == new.pattern) {
                 return Check::Bad(format!("{} is already a Live Glob of {space}", new.pat()));
@@ -483,7 +483,7 @@ fn check(w: Ws) -> Check {
                 Ok(v) => v,
                 Err(c) => return c,
             };
-            let cap = w.set.prefs.with_untracked(|p| p.number("globFiles")).max(1) as usize;
+            let cap = w.set.prefs().with_untracked(|p| p.number("globFiles")).max(1) as usize;
             let plan = plan_glob_edit(same_device, &new.pat(), &own, &others, &entries, cap, old.stopped);
             let total = w.live.info.with(|m| m.get(&id).map_or(0, |i| i.files.len()));
             if total + plan.add.len() <= plan.remove.len() {
@@ -532,7 +532,7 @@ fn base_of(path: &str) -> String {
 /// file takes its place, its lines gone. The Log Space keeps the new values.
 pub fn apply_file(w: Ws, id: u64, from_device: &str, from_path: &str, device: &str, path: &str, start: Option<String>) -> Result<(), String> {
     let Some(d) = w.dev.get(device) else { return Err(format!("No Device called {device}")) };
-    let space = w.name_of(id).unwrap_or_default();
+    let space = crate::spaces::show::name_of(w, id).unwrap_or_default();
     let old = Follow::File(from_path.to_string());
     let new = Follow::File(path.to_string());
     let found = super::read_space(id, |ls| {
@@ -563,7 +563,7 @@ pub fn apply_file(w: Ws, id: u64, from_device: &str, from_path: &str, device: &s
     };
     // The Log Space follows the new values when it opens again, in the same place among its sources.
     let spec = SourceSpec::RemoteFile { device: device.to_string(), path: path.to_string(), starting_time: start.clone() };
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == id) {
             match e.sources.iter().position(|s| super::is_source_of(s, from_device, &old)) {
                 Some(k) => e.sources[k] = spec.clone(),
@@ -571,17 +571,17 @@ pub fn apply_file(w: Ws, id: u64, from_device: &str, from_path: &str, device: &s
             }
         }
     });
-    crate::files::picker::keep_recent(w, Recent { name: device.to_string(), paths: vec![path.into()], device: Some(device.to_string()), verb: Verb::Follow, glob: None, at: crate::files::paths::now() });
+    crate::live::open_picker::keep_recent(w, Recent { name: device.to_string(), paths: vec![path.into()], device: Some(device.to_string()), verb: Verb::Follow, glob: None, at: crate::files::paths::now() });
     super::tick_space(w, id, true);
     // The title names the file shown: its new name, as Rename… does.
     if w.file.with_untracked(|f| f.as_ref().is_some_and(|f| f.id == id)) {
-        if let Some(name) = w.name_of(id) {
-            w.shown_name.set(name);
+        if let Some(name) = crate::spaces::show::name_of(w, id) {
+            crate::spaces::set_shown_name(w, name);
         }
     }
     if device != from_device {
         // The connection to a Device nothing reads any more ends.
-        crate::devices::release(w, from_device);
+        crate::live::release_device(w, from_device);
     }
     let since = since_of(start.as_deref());
     match was {
@@ -598,7 +598,7 @@ pub fn apply_file(w: Ws, id: u64, from_device: &str, from_path: &str, device: &s
 /// (not Gone), new matches are followed. A Stopped Live Glob stays stopped.
 pub fn apply_glob(w: Ws, id: u64, old: &GlobSpec, new: &GlobSpec, plan: GlobPlan) -> Result<(), String> {
     let Some(d) = w.dev.get(&new.device) else { return Err(format!("No Device called {}", new.device)) };
-    let space = w.name_of(id).unwrap_or_default();
+    let space = crate::spaces::show::name_of(w, id).unwrap_or_default();
     let found = super::read_space(id, |ls| {
         let out: Vec<usize> = plan.remove.iter().filter_map(|p| ls.files.iter().position(|f| f.device == old.device && f.what == Follow::File(p.clone()))).collect();
         let left = ls.files.len() - out.len();
@@ -637,12 +637,12 @@ pub fn apply_glob(w: Ws, id: u64, old: &GlobSpec, new: &GlobSpec, plan: GlobPlan
     let gone = super::with_space(id, |ls| ls.regroup(files, out.clone())).unwrap_or_default();
     // The File Views of the files taken out close; those after them move up.
     for &i in out.iter().rev() {
-        w.file_removed(id, i);
+        crate::spaces::actions::file_removed(w, id, i);
     }
     // The glob keeps the files it brought: those kept and those that joined.
     let brought: Vec<String> = plan.keep.iter().chain(joined.iter()).cloned().collect();
     let now = SourceSpec::LiveGlob { device: new.device.clone(), dir: new.dir.clone(), pattern: new.pattern.clone(), stopped: new.stopped, files: Some(brought.clone()) };
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == id) {
             match e.sources.iter().position(|s| is_spec(s, old)) {
                 Some(k) => e.sources[k] = now.clone(),
@@ -656,15 +656,15 @@ pub fn apply_glob(w: Ws, id: u64, old: &GlobSpec, new: &GlobSpec, plan: GlobPlan
         super::picker::watch_glob(w, id, new.device.clone(), new.pat());
     }
     let paths: Vec<std::path::PathBuf> = brought.into_iter().map(Into::into).collect();
-    crate::files::picker::keep_recent(w, Recent { name: new.device.clone(), paths, device: Some(new.device.clone()), verb: Verb::Follow, glob: Some(new.pat()), at: crate::files::paths::now() });
+    crate::live::open_picker::keep_recent(w, Recent { name: new.device.clone(), paths, device: Some(new.device.clone()), verb: Verb::Follow, glob: Some(new.pat()), at: crate::files::paths::now() });
     super::tick_space(w, id, true);
     // A file taken out was shown alone, or the files after it moved up: the whole space shows.
     if !gone.is_empty() && w.file.with_untracked(|f| f.as_ref().is_some_and(|f| f.id == id && f.part.is_some())) {
-        let sp = w.loaded_space_untracked(id);
-        w.activate(sp);
+        let sp = crate::spaces::show::loaded_space_untracked(w, id);
+        crate::spaces::show::activate(w, sp);
     }
     if old.device != new.device {
-        crate::devices::release(w, &old.device);
+        crate::live::release_device(w, &old.device);
     }
     if !failed.is_empty() {
         log::warn!("live edit: follow glob files failed: {} (Device {}): {}", failed.len(), new.device, failed.join(", "));
@@ -699,13 +699,13 @@ pub fn edit_glob_to(w: Ws, id: u64, old: &GlobSpec, device: &str, pat: &str) -> 
     if new == *old {
         return Ok(());
     }
-    let space = w.name_of(id).unwrap_or_default();
+    let space = crate::spaces::show::name_of(w, id).unwrap_or_default();
     if globs(w, id).iter().any(|g| g.device == new.device && g.dir == new.dir && g.pattern == new.pattern) {
         return Err(format!("{} is already a Live Glob of {space}", new.pat()));
     }
     let own = glob_files(w, id, old);
     let others: Vec<String> = super::followed_files_on(w, id, device).into_iter().filter(|p| !own.contains(p)).collect();
-    let cap = w.set.prefs.with_untracked(|p| p.number("globFiles")).max(1) as usize;
+    let cap = w.set.prefs().with_untracked(|p| p.number("globFiles")).max(1) as usize;
     let same_device = device == old.device;
     let old = old.clone();
     w.root.run(|| {
@@ -732,7 +732,7 @@ pub fn edit_glob_to(w: Ws, id: u64, old: &GlobSpec, device: &str, pat: &str) -> 
 /// Project opens again.
 pub fn set_glob_stopped(w: Ws, id: u64, g: &GlobSpec, stopped: bool) {
     let mut found = false;
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == id) {
             // The files it brought stay kept with it.
             if let Some(SourceSpec::LiveGlob { stopped: s, .. }) = e.sources.iter_mut().find(|s| is_spec(s, g)) {

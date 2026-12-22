@@ -1,6 +1,21 @@
 //! Device Settings: the Logcat defaults and Default app.
 
-use super::*;
+use crate::devices::settings::REVEAL_WAIT_MS;
+use crate::devices::settings::chip_pill;
+use crate::devices::settings::chip_x;
+use crate::devices::settings::section_help;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use log_core::device::Device;
+use log_core::device::Kind;
+use nsh_base::theme;
+use nsh_core::element::input;
+use nsh_icon_lucide::Lucide;
+use super::form::draft;
+use super::form::edit;
+use super::form::form_shown;
 
 thread_local! {
     /// "Logcat settings…" of Files asked for the form to show its Logcat part when it is built.
@@ -59,7 +74,7 @@ pub(super) fn logcat_defaults(v: View, w: Ws, n: &str) -> View {
         set_timeout(std::time::Duration::from_millis(REVEAL_WAIT_MS), move || at.reveal(nsh_core::RevealOptions::default().vertical(nsh_core::ScrollAlignment::Nearest).animated(false)));
     }
     // Advanced… (folded unless the Device has options): what a new Logcat of it starts with.
-    use crate::live::logcat_advanced as adv_ui;
+    use crate::devices::logcat_advanced as adv_ui;
     let adv = adv_ui::AdvState::new();
     if let Some(d) = draft(w, n) {
         adv.load(&d.logcat_advanced);
@@ -85,7 +100,7 @@ pub(super) fn logcat_defaults(v: View, w: Ws, n: &str) -> View {
         }
     });
     let nr = n.to_string();
-    let window = crate::live::limits(w).window.min(u32::MAX as usize) as u32;
+    let window = w.set.prefs().with_untracked(|p| p.live_window()).min(u32::MAX as usize) as u32;
     let nc = n.to_string();
     let advanced = adv_ui::part(
         adv,

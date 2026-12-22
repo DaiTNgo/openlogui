@@ -1,6 +1,54 @@
 //! The Log Format editor page: the form, the template line, the fields and the preview, the Format Tokens aside.
 
-use super::*;
+use crate::kit::tokens::AppTheme;
+use crate::formats::editor::ASIDE_W;
+use crate::formats::editor::BLOCK_GAP;
+use crate::formats::editor::CTRL_H;
+use crate::formats::editor::FIELD_COL_W;
+use crate::formats::editor::LINE_NO_W;
+use crate::formats::editor::MAIN_MAX_W;
+use crate::formats::editor::MAIN_PB;
+use crate::formats::editor::MAIN_PX;
+use crate::formats::editor::NAME_W;
+use crate::formats::editor::READ_ON_W;
+use crate::formats::editor::SAVE_MIN_W;
+use crate::formats::editor::STATE_W;
+use crate::formats::editor::SWATCH;
+use crate::formats::editor::TOP_H;
+use crate::formats::editor::TelState;
+use crate::formats::editor::close_now;
+use crate::formats::editor::count_files;
+use crate::formats::editor::draft;
+use crate::formats::editor::edit;
+use crate::formats::editor::file_uses;
+use crate::formats::editor::origin_of;
+use crate::formats::editor::preview_tel;
+use crate::formats::editor::revert;
+use crate::formats::editor::tel_label;
+use crate::formats::editor::telemetry_section;
+use crate::formats;
+use crate::kit::tokens;
+use log_core::log_format::CompiledFormat;
+use log_core::log_format::FIXED_FIELDS;
+use log_core::log_format::TOKENS;
+use log_core::log_format::compile_template;
+use log_core::log_format::preview_format;
+use log_core::prefs::SetPage;
+use nsh_base::theme;
+use nsh_core::element::input;
+use std::io::BufRead;
+use std::path::Path;
+use super::form::Apply;
+use super::form::Draft;
+use super::form::Origin;
+use super::form::file_name;
+use super::form::is_merged;
+use super::form::save;
+use super::form::space_name;
+use super::form::users;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 // ----- the page ---------------------------------------------------------------
 
@@ -39,13 +87,13 @@ fn preview_files(w: Ws, d: &Draft) -> Vec<(String, std::path::PathBuf)> {
     let lib = formats::library();
     let globs = formats::globs_of(&d.globs);
     let shown = w.file.with(|f| f.as_ref().map(|f| f.id));
-    let mut spaces = w.loaded();
-    spaces.sort_by_key(|s| Some(s.id) != shown);
+    let mut spaces: Vec<_> = w.spaces.with(|v| v.iter().filter_map(|e| Some((e.id, e.loaded.clone()?))).collect());
+    spaces.sort_by_key(|(id, _)| Some(*id) != shown);
     let mut out = Vec::new();
-    for s in &spaces {
-        for f in &s.space.files {
-            if file_uses(&lib, &globs, d, &s.space, &f.path) && !out.iter().any(|(_, p)| p == &f.path) {
-                out.push((format!("{} › {}", s.space.name, f.name), f.path.clone()));
+    for (_, space) in &spaces {
+        for f in &space.files {
+            if file_uses(&lib, &globs, d, space.is_merged(), space.reading.format.as_ref().map(|f| f.id.as_str()), &f.path) && !out.iter().any(|(_, p)| p == &f.path) {
+                out.push((format!("{} › {}", space.name, f.name), f.path.clone()));
             }
         }
     }
@@ -122,7 +170,7 @@ fn field_tokens(template: &str, fields: &[String]) -> Vec<String> {
         .collect()
 }
 
-pub fn format_page(w: Ws, page: String) -> View {
+pub fn format_page(w: Ws, page: String, apply: Apply) -> View {
     let p = page.clone();
     // Read once: the page is built again only when another tab shows.
     let d0 = untracked(|| draft(w, &page));
@@ -214,7 +262,7 @@ pub fn format_page(w: Ws, page: String) -> View {
                         .test_id("format-save")
                         .on_press(move || {
                             if ok {
-                                save(w, &ps);
+                                save(w, &ps, apply.reread);
                             }
                         })
                         .child(ui(label).text_xs().text_color(theme().background).font_weight(FontWeight::MEDIUM)),
@@ -259,7 +307,7 @@ pub fn format_page(w: Ws, page: String) -> View {
             }))
             .child(btn("Discard", "ask-discard", theme().destructive, theme().background).on_press(move || close_now(w, &pd)))
             .child(btn("Save", "ask-save", theme().background, if can { theme().primary } else { theme().primary_off() }).on_press(move || {
-                if can && save(w, &ps) {
+                if can && save(w, &ps, apply.reread) {
                     let name = draft(w, &ps).map(|d| d.page).unwrap_or(ps.clone());
                     close_now(w, &name);
                 }
@@ -272,7 +320,7 @@ pub fn format_page(w: Ws, page: String) -> View {
         .flex_1()
         .min_h(px(0.0))
         .relative()
-        .child(origin_note(w, p.clone()))
+        .child(origin_note(w, p.clone(), apply))
         .child(view().flex_1().min_h(px(0.0)).flex_row().child(scroll().flex_1().min_w(px(0.0)).child(main(w, p.clone(), get.clone()))).child(aside(w, p)))
         .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).child(ask));
     view()
@@ -288,21 +336,21 @@ pub fn format_page(w: Ws, page: String) -> View {
 /// (ADR-0022): opened from a file row of a Log Space of several files, the
 /// format is the file's own, used when it is opened on its own; opened for
 /// such a Log Space, it reads all its files, and another can be picked.
-fn origin_note(w: Ws, page: String) -> View {
+fn origin_note(w: Ws, page: String, apply: Apply) -> View {
     view().flex_none().child(dynamic(move || {
         let link = |t: String, id: &'static str, go: Box<dyn Fn()>| {
             view().cursor_pointer().test_id(id).on_press(move || go()).child(ui(t).text_xs().text_color(theme().primary))
         };
         let (text, action) = match origin_of(w, &page) {
-            Some(Origin::Space(id)) if merged_space(w, id).is_some() => {
-                let name = w.name_of(id).unwrap_or_default();
-                (format!("{name} reads all its files with this Log Format."), link("Use another…".into(), "format-use-another", Box::new(move || choose_space_format(w, id))))
+            Some(Origin::Space(id)) if is_merged(w, id) => {
+                let name = space_name(w, id);
+                (format!("{name} reads all its files with this Log Format."), link("Use another…".into(), "format-use-another", Box::new(move || (apply.choose_space_format)(w, id))))
             }
             // While a file is Shown Alone: it is this file that reads with the format (ADR-0029).
-            Some(Origin::File(id, i)) if merged_space(w, id).is_some() => {
-                let space = w.name_of(id).unwrap_or_default();
-                let file = file_refs(w, id).into_iter().nth(i).map(|f| f.name).unwrap_or_default();
-                (format!("{file} reads alone with this Log Format in {space}."), link("Use another…".into(), "format-use-another", Box::new(move || choose_source_format(w, id, i))))
+            Some(Origin::File(id, i)) if is_merged(w, id) => {
+                let space = space_name(w, id);
+                let file = file_name(w, id, i);
+                (format!("{file} reads alone with this Log Format in {space}."), link("Use another…".into(), "format-use-another", Box::new(move || (apply.choose_source_format)(w, id, i))))
             }
             _ => return view(),
         };
@@ -344,8 +392,7 @@ fn main(w: Ws, page: String, get: impl Fn() -> Draft + Clone + 'static) -> View 
     let users_now = computed(move || {
         let d = g6();
         w.fmt.lib.get();
-        let spaces = w.loaded();
-        if d.id.is_empty() { Vec::new() } else { users(&spaces, &d.id) }
+        if d.id.is_empty() { Vec::new() } else { users(w, &d.id) }
     });
     view()
         .w_full()

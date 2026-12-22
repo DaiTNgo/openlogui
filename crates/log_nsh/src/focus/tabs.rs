@@ -32,20 +32,18 @@
 //! (`saved::ViewState`): nothing of it is kept over a restart or a closed tab.
 
 use crate::spaces::{SharedSpace};
-use crate::view::{TabView};
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::{Ctx, NO_LOG};
-use crate::view::grid::{FrameIds, Gutter, ListKind};
 use crate::kit::*;
 use crate::marks::Bookmark;
 use crate::bottom::FpTab;
-use crate::search::{ScanStep, Scanner, position_text, wrap_step};
+use super::scan::{ScanStep, Scanner, position_text, wrap_step};
 use log_core::search::{Bad, Compiled};
-// Find's steps are Search's (`search::next_scan_step`).
+// Find's steps are Search's (`scan::next_scan_step`).
 #[cfg(test)]
-use crate::search::{ScanStep as FindStep, next_scan_step as next_find_step};
+use super::scan::{ScanStep as FindStep, next_scan_step as next_find_step};
 use crate::ws::*;
 use log_core::filter::FilterPass;
 use log_core::rows::Rows;
@@ -63,28 +61,7 @@ use std::sync::Arc;
 /// The most lines of a stack trace that follow their parent line.
 const MAX_TRACE: usize = 500;
 
-/// A Focus Tab: its number and its Find (Search is the Log Space's,
-/// `Ws::query`). The open tab's Find is the signals of [`Fp`]; what is kept
-/// here is written when another tab opens.
-#[derive(Clone, PartialEq, Debug)]
-pub struct FTab {
-    pub number: u32,
-    pub find: String,
-    pub find_regex: bool,
-    pub find_filter: bool,
-}
-
-impl FTab {
-    pub fn new(number: u32) -> Self {
-        FTab { number, find: String::new(), find_regex: false, find_filter: false }
-    }
-
-    /// The tab's Find Filter narrows it: on, with something to find. Its
-    /// name then has a funnel.
-    pub fn narrows(&self) -> bool {
-        self.find_filter && !self.find.trim().is_empty()
-    }
-}
+use log_core::focus_tab::FTab;
 
 /// The lines every Focus Tab lists before Find (Filter ∩ the Log Space's
 /// Search; not the tab's): rows of the shown view,
@@ -134,45 +111,189 @@ impl PartialEq for Hits {
 /// The Focus Pane's signals (one field of `Ws`).
 #[derive(Clone, Copy)]
 pub struct Fp {
-    pub tabs: Signal<Vec<FTab>>,
+    pub(in crate::focus) tabs: Signal<Vec<FTab>>,
     /// The place in `tabs` of the open Focus Tab.
-    pub active: Signal<usize>,
-    pub listed: Signal<Listed>,
+    pub(in crate::focus) active: Signal<usize>,
+    pub(in crate::focus) listed: Signal<Listed>,
     /// The lines shown: the listed ones, or only Find's hits while the Find Filter is on.
-    pub shown: Signal<Arc<Vec<usize>>>,
+    pub(in crate::focus) shown: Signal<Arc<Vec<usize>>>,
     /// The open tab's Find: the field, Regex, Find Filter.
-    pub find: Signal<String>,
-    pub find_regex: Signal<bool>,
-    pub find_filter: Signal<bool>,
+    pub(in crate::focus) find: Signal<String>,
+    pub(in crate::focus) find_regex: Signal<bool>,
+    pub(in crate::focus) find_filter: Signal<bool>,
     /// The keyboard is in the Bottom View (a row or the Find field was the
     /// last thing used): ⌘F goes to the Find field, not to Search.
-    pub keys_here: Signal<bool>,
+    pub(in crate::focus) keys_here: Signal<bool>,
     /// The Find field has the keyboard: ⌘F selects what it holds.
-    pub find_focused: Signal<bool>,
+    pub(in crate::focus) find_focused: Signal<bool>,
     /// Why the Find field holds no valid Find (the hits of the last valid one stay).
-    pub find_error: Signal<Option<Bad>>,
-    pub hits: Signal<Hits>,
+    pub(in crate::focus) find_error: Signal<Option<Bad>>,
+    pub(in crate::focus) hits: Signal<Hits>,
     /// The hit ↑↓ went to last (a row).
-    pub find_at: Signal<Option<usize>>,
+    pub(in crate::focus) find_at: Signal<Option<usize>>,
     /// Lines selected in this pane's gutter: B gives their Bookmark the tab's note.
-    pub sel: Signal<Vec<usize>>,
+    pub(in crate::focus) sel: Signal<Vec<usize>>,
     /// Where a Shift-click range starts, and a gutter drag (place in the list, y), in the pane.
-    pub(crate) anchor: Signal<Option<usize>>,
-    pub(crate) drag: Signal<Option<(usize, f32)>>,
-    pub hover: Signal<Option<usize>>,
+    pub(in crate::focus) anchor: Signal<Option<usize>>,
+    pub(in crate::focus) drag: Signal<Option<(usize, f32)>>,
+    pub(in crate::focus) hover: Signal<Option<usize>>,
     /// A click in the pane selected the line: the pane does not scroll to it.
-    pub(crate) from_pane: Signal<bool>,
+    pub(in crate::focus) from_pane: Signal<bool>,
     /// The work of the lines counted last (`filter_hl::next_work`; the
-    /// window's View's, `Ws::user_view`), and Find's: an older result never
+    /// window's View's, `view::actions::user_view`), and Find's: an older result never
     /// replaces a newer one.
-    pub(crate) seq: Signal<u64>,
+    pub(in crate::focus) seq: Signal<u64>,
     find_seq: Signal<u64>,
     /// Find's scan progress (`Some(0..=100)`) while a Focus Find scan runs.
-    pub find_progress: Signal<Option<u8>>,
+    pub(in crate::focus) find_progress: Signal<Option<u8>>,
     /// Find's scan under way: a newer Find stops it.
     find_run: crate::filter::compute::Latest,
-    pub list: ElementRef,
-    pub find_field: ElementRef,
+    pub(in crate::focus) list: ElementRef,
+    pub(in crate::focus) find_field: ElementRef,
+}
+
+/// What the View mirror ([`crate::view::actions::TabView`]) binds: the Focus Tabs and the lines they list.
+#[derive(Clone, Copy)]
+pub struct Mirror {
+    pub tabs: Signal<Vec<FTab>>,
+    pub active: Signal<usize>,
+    pub listed: Signal<Listed>,
+    pub seq: Signal<u64>,
+}
+
+/// What the Focus Pane's gutter keeps while the pointer works it.
+#[derive(Clone, Copy)]
+pub struct GutterSignals {
+    pub shown: Signal<Arc<Vec<usize>>>,
+    pub anchor: Signal<Option<usize>>,
+    pub drag: Signal<Option<(usize, f32)>>,
+    pub hover: Signal<Option<usize>>,
+}
+
+impl Fp {
+    /// The Focus Tabs, in order.
+    pub fn tabs(self) -> ReadSignal<Vec<FTab>> {
+        self.tabs.read_only()
+    }
+    /// The index of the Focus Tab shown.
+    pub fn active(self) -> ReadSignal<usize> {
+        self.active.read_only()
+    }
+    /// The lines the shown tab lists.
+    pub fn listed(self) -> ReadSignal<Listed> {
+        self.listed.read_only()
+    }
+    /// The rows shown in the pane (the tab's lines, narrowed by the Find Filter).
+    pub fn shown(self) -> ReadSignal<Arc<Vec<usize>>> {
+        self.shown.read_only()
+    }
+    /// The Find field's text.
+    pub fn find(self) -> ReadSignal<String> {
+        self.find.read_only()
+    }
+    /// The Find is one regex.
+    pub fn find_regex(self) -> ReadSignal<bool> {
+        self.find_regex.read_only()
+    }
+    /// Only the lines with a find show.
+    pub fn find_filter(self) -> ReadSignal<bool> {
+        self.find_filter.read_only()
+    }
+    /// The keyboard is in the Bottom View's lines, not the Main View.
+    pub fn keys_here(self) -> ReadSignal<bool> {
+        self.keys_here.read_only()
+    }
+    /// Why the Find's text is no valid find.
+    pub fn find_error(self) -> ReadSignal<Option<Bad>> {
+        self.find_error.read_only()
+    }
+    /// The find in use and where it hits.
+    pub fn hits(self) -> ReadSignal<Hits> {
+        self.hits.read_only()
+    }
+    /// The hit the pane stands on.
+    pub fn find_at(self) -> ReadSignal<Option<usize>> {
+        self.find_at.read_only()
+    }
+    /// The lines selected in the pane.
+    pub fn sel(self) -> ReadSignal<Vec<usize>> {
+        self.sel.read_only()
+    }
+    /// Percentage of the running Find.
+    pub fn find_progress(self) -> ReadSignal<Option<u8>> {
+        self.find_progress.read_only()
+    }
+    /// The pane's list, to scroll it.
+    pub fn list(self) -> ElementRef {
+        self.list
+    }
+    /// The Find field.
+    pub fn find_field(self) -> ElementRef {
+        self.find_field
+    }
+
+    /// The Find field has the keyboard focus.
+    pub fn find_focused(self) -> ReadSignal<bool> {
+        self.find_focused.read_only()
+    }
+    /// The Find field's text, as the input binds it (typing writes it through [`Fp::type_find`]).
+    pub fn find_binding(self) -> Signal<String> {
+        self.find
+    }
+    /// The Find's regex switch, as the switch binds it.
+    pub fn regex_binding(self) -> Signal<bool> {
+        self.find_regex
+    }
+    /// The Find Filter switch.
+    pub fn set_find_filter(self, on: bool) {
+        self.find_filter.set(on);
+    }
+    /// A click in the pane's line: the keyboard is there now.
+    pub fn press_in_pane(self) {
+        self.from_pane.set(true);
+        self.keys_here.set(true);
+    }
+    /// The keyboard moved to the Bottom View's lines (`true`) or back to the Main View.
+    pub fn set_keys_here(self, here: bool) {
+        self.keys_here.set(here);
+    }
+    /// The Find field gained or lost the keyboard focus.
+    pub fn set_find_focused(self, on: bool) {
+        self.find_focused.set(on);
+    }
+    /// The Find's text was typed: the hit the pane stood on is gone.
+    pub fn type_find(self, text: String) {
+        self.find.set(text);
+        self.find_at.set(None);
+    }
+    /// A Find from the Search History: its regex switch and text.
+    pub fn recall_find(self, text: String, regex: bool) {
+        self.find_regex.set(regex);
+        self.find.set(text);
+        self.find_at.set(None);
+    }
+    /// The Find's regex switch.
+    pub fn set_find_regex(self, on: bool) {
+        self.find_regex.set(on);
+    }
+    /// Selects these lines from a click in the pane, which is where the keyboard is now.
+    pub fn select_from_pane(self, rows: Vec<usize>) {
+        self.sel.set(rows);
+        self.from_pane.set(true);
+        self.keys_here.set(true);
+    }
+    /// Selects these lines (a click in the Main View's gutter that the pane follows).
+    pub fn select(self, rows: Vec<usize>) {
+        self.sel.set(rows);
+    }
+    /// The handles the View mirror binds a View to.
+    pub fn mirror(self) -> Mirror {
+        Mirror { tabs: self.tabs, active: self.active, listed: self.listed, seq: self.seq }
+    }
+    /// The handles the pane's gutter works.
+    pub fn gutter(self) -> GutterSignals {
+        GutterSignals { shown: self.shown, anchor: self.anchor, drag: self.drag, hover: self.hover }
+    }
 }
 
 impl Fp {
@@ -247,9 +368,9 @@ pub fn with_traces<R: Rows + ?Sized>(rows: &R, base: &[usize]) -> (Vec<usize>, V
 /// Works out the listed lines whenever Search's Matches, the rows that pass
 /// the Filter or the view change; Find's hits whenever those lines or the
 /// Find change; and registers the pane's commands. Called once.
-pub fn install(w: Ws) {
+pub fn install(w: Ws, user: FocusView) {
     let fp = w.fp;
-    list_lines(w.user_view(), w);
+    list_lines(user, w);
     find_hits(w);
 
     // The lines shown: only the hits while the Find Filter is on.
@@ -280,17 +401,40 @@ pub fn install(w: Ws) {
     commands(w);
 }
 
+/// What the Focus Tabs read and write of one View (made from a `TabView` by `view::tab_view`: the Focus
+/// Tabs sit below the View, which owns them).
+#[derive(Clone, Copy)]
+pub struct FocusView {
+    pub id: ViewId,
+    pub owner: Owner,
+    pub file: Signal<Option<SharedSpace>>,
+    pub found: Signal<log_core::search::Matches>,
+    pub passing: Signal<Option<crate::filter::compute::Passing>>,
+    pub pending: Signal<bool>,
+    pub listed: Signal<Listed>,
+    pub list_seq: Signal<u64>,
+    pub focus_tabs: Signal<Vec<FTab>>,
+    pub focus_active: Signal<usize>,
+}
+
+impl FocusView {
+    /// The window's View (the user's) while an Agent Tab shows: its effects wait. Tracked.
+    fn mirrored(&self, w: Ws) -> bool {
+        self.id.is_user() && !w.shown.get().is_user()
+    }
+}
+
 /// The lines of View `v`'s Focus Tabs: Search ∩ Filter, with the stack
 /// traces after their lines; the window's View (`install`) and each Agent
 /// Tab's (`TabView::new`), under the View's owner.
-pub(crate) fn list_lines(v: TabView, w: Ws) {
-    let TabView { file, found, passing, pending, listed, runs, owner, .. } = v;
+pub(crate) fn list_lines(v: FocusView, w: Ws) {
+    let FocusView { file, found, passing, pending, listed, list_seq, owner, .. } = v;
     // What this View last published: a Live batch that lists the same lines
     // of the same rows does not publish again, so Find does not scan again.
     let last: std::rc::Rc<std::cell::RefCell<Option<Listed>>> = Default::default();
     effect(move || {
         let seq = crate::filter::compute::next_work();
-        runs.list_seq.set(seq);
+        list_seq.set(seq);
         // An Agent Tab shows: its own are worked out, and mirrored in.
         if v.mirrored(w) {
             return;
@@ -333,7 +477,7 @@ pub(crate) fn list_lines(v: TabView, w: Ws) {
                 else {
                     return;
                 };
-                if runs.list_seq.get_untracked() != seq {
+                if list_seq.get_untracked() != seq {
                     return;
                 }
                 let notice = (rows.is_empty() && !pending.get_untracked()).then(|| NONE_PASSES.to_string());
@@ -483,7 +627,7 @@ fn set_search(cx: &Ctx) -> Result<Value, String> {
 }
 
 /// The open Focus Tab of a View in the background: `f` changes it.
-pub(crate) fn change_open_tab(v: TabView, f: impl FnOnce(&mut FTab)) {
+pub(crate) fn change_open_tab(v: FocusView, f: impl FnOnce(&mut FTab)) {
     let at = v.focus_active.get_untracked();
     v.focus_tabs.update(|tabs| {
         if let Some(t) = tabs.get_mut(at) {
@@ -510,7 +654,7 @@ fn set_find(cx: &Ctx) -> Result<Value, String> {
         fp.find.set(text.to_string());
         return Ok(Value::Null);
     }
-    change_open_tab(cx.tab_view()?, |t| {
+    change_open_tab(cx.tab_view()?.into(), |t| {
         t.find = text.to_string();
         if let Some(r) = regex {
             t.find_regex = r;
@@ -532,7 +676,7 @@ fn toggle_find_filter(cx: &Ctx) -> Result<Value, String> {
         return Ok(json!({ "on": fp.find_filter.get_untracked() }));
     }
     let mut on = false;
-    change_open_tab(cx.tab_view()?, |t| {
+    change_open_tab(cx.tab_view()?.into(), |t| {
         t.find_filter = to.unwrap_or(!t.find_filter);
         on = t.find_filter;
     });
@@ -541,7 +685,7 @@ fn toggle_find_filter(cx: &Ctx) -> Result<Value, String> {
 
 /// The Setting Search Highlight: Search's Matches are painted in the Bottom View.
 pub fn search_highlight(w: Ws) -> bool {
-    w.set.prefs.with(|p| p.switch("searchHighlight"))
+    w.set.prefs().with(|p| p.switch("searchHighlight"))
 }
 
 /// Selects the whole text `text` of input `f` (an input's own selection:
@@ -572,11 +716,11 @@ pub fn focus_find(w: Ws) {
 /// ⌘F where the keyboard is: in the Bottom View, the Focus Tab's Find field;
 /// elsewhere the Search field (what it holds selected).
 pub fn find_here(w: Ws) {
-    if w.fp.keys_here.get_untracked() && w.focus_open.get_untracked() && !w.search.focused.get_untracked() {
+    if w.fp.keys_here.get_untracked() && w.focus_open.get_untracked() && !w.search.focused().get_untracked() {
         return focus_find(w);
     }
-    let (f, q) = (w.search.field, w.query);
-    if w.search.focused.get_untracked() {
+    let (f, q) = (w.search.field(), w.search.query());
+    if w.search.focused().get_untracked() {
         return select_text(f, &q.get_untracked());
     }
     set_timeout(std::time::Duration::from_millis(30), move || {
@@ -639,7 +783,7 @@ fn show_find(w: Ws, t: &FTab) {
 pub fn open_tab(w: Ws, i: usize) {
     switch_tab(w, i);
     crate::bottom::open_on(w, FpTab::Focus);
-    w.focus_open.set(true);
+    crate::bottom::set_open(w, true);
 }
 
 /// Keeps the open tab, then makes tab `i` the open one: its Find goes into
@@ -722,7 +866,7 @@ pub fn window_title(search: &str, find: &str, find_filter: bool, space: &str) ->
 
 /// [`window_title`] of the open Focus Tab now (tracked: the title follows).
 pub fn open_window_title(w: Ws) -> String {
-    window_title(&w.query.get(), &w.fp.find.get(), w.fp.find_filter.get(), &w.space_name())
+    window_title(&w.search.query().get(), &w.fp.find.get(), w.fp.find_filter.get(), &crate::spaces::show::space_name(w))
 }
 
 /// Close tab: the last Focus Tab stays. The tab after it (or before) opens.
@@ -759,7 +903,7 @@ pub fn close_among(tabs: &mut Vec<FTab>, at: usize, i: usize) -> Option<usize> {
 
 /// A Focus Tab made by `make` (with its number) added to View `v` not on
 /// screen, and opened there (on screen: [`add_tab`]). Its number.
-pub fn add_view_tab(v: TabView, make: impl FnOnce(u32) -> FTab) -> u32 {
+pub fn add_view_tab(v: FocusView, make: impl FnOnce(u32) -> FTab) -> u32 {
     let number = v.focus_tabs.with_untracked(|t| next_number(&t.iter().map(|t| t.number).collect::<Vec<_>>()));
     v.focus_tabs.update(|t| t.push(make(number)));
     v.focus_active.set(v.focus_tabs.with_untracked(|t| t.len() - 1));
@@ -768,7 +912,7 @@ pub fn add_view_tab(v: TabView, make: impl FnOnce(u32) -> FTab) -> u32 {
 
 /// Focus Tab `i` of View `v` not on screen closed (on screen:
 /// [`close_tab`]). False: the last tab stays, or there is no tab `i`.
-pub fn close_view_tab(v: TabView, i: usize) -> bool {
+pub fn close_view_tab(v: FocusView, i: usize) -> bool {
     let mut tabs = v.focus_tabs.get_untracked();
     let Some(next) = close_among(&mut tabs, v.focus_active.get_untracked(), i) else { return false };
     v.focus_tabs.set(tabs);
@@ -837,8 +981,8 @@ pub fn bookmark_all(w: Ws) {
         return w.say("This Focus Tab lists no line".into());
     }
     let note = crate::spaces::tab_note::note(w);
-    let list = w.bottom.list.get_untracked();
-    w.change_kept("Bookmarked all lines", |k| {
+    let list = w.marks.list().get_untracked();
+    crate::marks::actions::change_kept(w, "Bookmarked all lines", |k| {
         let id = k.next_id;
         k.next_id += 1;
         k.bookmarks.push(Bookmark { id, space, rows: rows.into(), note, list, gone: Default::default(), by: None });
@@ -849,7 +993,7 @@ pub fn bookmark_all(w: Ws) {
 /// The text of the lines the tab shows, one per line.
 fn lines_text(w: Ws) -> String {
     let rows = w.fp.shown.get_untracked();
-    w.lines_text(&rows)
+    crate::marks::selection::lines_text(w, &rows)
 }
 
 pub fn copy_lines(w: Ws) {
@@ -863,7 +1007,7 @@ pub fn copy_lines(w: Ws) {
 pub fn export_lines(cx: &Ctx) -> Result<Value, String> {
     let w = cx.window()?;
     let Some(path) = cx.text("path") else {
-        let name = format!("{}-focus.log", w.space_name());
+        let name = format!("{}-focus.log", crate::spaces::show::space_name(w));
         let cx = cx.clone();
         w.root.run(|| {
             spawn(async move {
@@ -898,7 +1042,7 @@ pub fn export_lines(cx: &Ctx) -> Result<Value, String> {
 /// What the Find bar says, always a number: with no Find the lines listed
 /// ("1 204 lines", "1 line"); with a Find and the Find Filter off, the find
 /// ↑↓ is on among all of them ("3 of 41", or "41 finds" before ↑↓, as
-/// Search's count says it: `search::position_text`); with the Find Filter
+/// Search's count says it: `scan::position_text`); with the Find Filter
 /// on, the lines it kept among those listed ("41 of 1 204 lines").
 pub fn count_text(finding: bool, find_filter: bool, at: Option<usize>, hits: usize, shown: usize, listed: usize) -> String {
     let lines = |n: usize| if n == 1 { "1 line".to_string() } else { format!("{} lines", grouped(n)) };
@@ -930,8 +1074,8 @@ fn count_now_text(
 ) -> String {
     if pending {
         return match progress {
-            Some(pct) if pct > 0 && pct < 100 => format!("{} {pct}%", crate::search::SEARCHING),
-            _ => crate::search::SEARCHING.to_string(),
+            Some(pct) if pct > 0 && pct < 100 => format!("{} {pct}%", super::scan::SEARCHING),
+            _ => super::scan::SEARCHING.to_string(),
         };
     }
     count_text(finding, find_filter, at, hits, shown, listed)
@@ -939,7 +1083,7 @@ fn count_now_text(
 
 /// [`count_text`] of the open tab now (tracked). While Find's scan runs it
 /// says so even when previous finds are still present.
-fn count_now(w: Ws) -> String {
+pub(crate) fn count_now(w: Ws) -> String {
     let fp = w.fp;
     let (finding, hits) = fp.hits.with(|h| (h.compiled.is_some(), h.rows.clone()));
     let at = fp.find_at.get().or(w.selected.get()).and_then(|r| hits.binary_search(&r).ok());
@@ -962,7 +1106,7 @@ pub const NONE_PASSES: &str = "No line passes the Filter and Search";
 
 /// What an empty tab says: the listed lines' notice, or that the Find
 /// Filter kept none of them (`None` while it lists lines).
-fn empty_text(w: Ws) -> Option<String> {
+pub(crate) fn empty_text(w: Ws) -> Option<String> {
     let fp = w.fp;
     if let Some(n) = fp.listed.with(|l| l.notice.clone()) {
         return Some(n);
@@ -990,257 +1134,12 @@ fn go(w: Ws, n: usize) {
         fp.list.scroll_to_index(at as u32, percentage(0.3), px(0.0), false);
     }
     fp.from_pane.set(true);
-    w.show_line(n);
-}
-
-/// The pane's gutter: its list is `fp.shown`, with its own anchor, drag and hover.
-pub(crate) fn pane_gutter(w: Ws, row_h: f32) -> Gutter {
-    let fp = w.fp;
-    Gutter { shown: Some(fp.shown), anchor: fp.anchor, drag: fp.drag, hover: fp.hover, row_h, pane: true }
-}
-
-// ----- drawing -------------------------------------------------------------------
-
-/// The open Focus Tab: the Find bar, the column headers and its lines.
-pub(crate) fn focus_tab(w: Ws) -> View {
-    let find_bar = find_bar(w);
-    let hscroll = element_ref();
-    let hscroll_w = signal(0.0_f32);
-    // The sideways scroll is kept inside the content when a column gets narrower.
-    crate::view::columns::track_scroll(crate::view::columns::Pane::Bottom, hscroll, hscroll_w);
-    let look = crate::view::grid::look_key(w);
-    // Density, Syntax Color and Value Colors draw the rows anew, as the Main View's.
-    let list = dynamic(move || {
-        look.get();
-        crate::view::grid::row_list(w, ListKind::Bottom, hscroll_w)
-    });
-    view()
-        .flex_1()
-        .min_h(px(0.0))
-        .relative()
-        .child(crate::marks::bookmarks::target_strip(w, "fp-target-strip"))
-        .child(find_bar)
-        // The Main View's frame: the header and the rows scroll sideways together,
-        // as wide as its (the same columns, as wide); the bar shows while scrolling.
-        .child(
-            crate::view::grid::frame(
-                w,
-                FrameIds { hscroll: "fp-hscroll", columns: "fp-columns", hbar: "fp-hbar", hbar_label: "Scroll the pane sideways", rows: None, pane: crate::view::columns::Pane::Bottom },
-                hscroll,
-                hscroll_w,
-                move || w.fp.shown.with(|v| v.len()) as f32 * w.set.prefs.with(|p| crate::view::grid::row_h(p)),
-                list,
-            )
-            // The vertical bar of the Main View's look (no ruler beside the rows here).
-            .child(crate::view::grid::vbar_over(w.fp.list, "fp-vbar", "Scroll lines")),
-        )
-        .child(when(move || empty_text(w).is_some(), move || empty_notice(w)))
-}
-
-/// The Find bar's height: one of a kind (the field, `size::FIELD_H` like
-/// Search's, and its inset above and below).
-const FIND_BAR_H: f32 = 36.0;
-/// The Find field's widest (when there is room) and narrowest: one of a kind.
-/// It holds the same buttons as Search's (↑ ↓, the clock, Regex), so its least
-/// leaves the text some room beside them.
-const FIND_FIELD_MAX_W: f32 = 360.0;
-const FIND_FIELD_MIN_W: f32 = 180.0;
-/// Where the empty tab's notice sits below the Find bar: one of a kind.
-const NOTICE_TOP: f32 = 70.0;
-
-/// The Find bar: the field (↑ ↓ inside it, as in Search), Find Filter, then
-/// the count. The count is last, outside the field: it changes width as it
-/// ticks ("41 finds", "1 of 41", "10 of 41"), so inside, before the arrows,
-/// it would move them under the pointer.
-fn find_bar(w: Ws) -> View {
-    let fp = w.fp;
-    view()
-        .h(px(FIND_BAR_H))
-        .flex_none()
-        .flex_row()
-        .items_center()
-        .gap_1()
-        .px_2p5()
-        .border_b(px(1.0))
-        .border_color(theme().line_soft())
-        .child(find_field(w))
-        .child(icon_btn(Lucide::Funnel, "Show only lines with a find (Find Filter)", "fp-find-filter", move || fp.find_filter.get(), move || fp.find_filter.set(!fp.find_filter.get())).flex_shrink_0())
-        // Search Highlight (Settings › Log view): whether Search's Matches are painted in the Bottom View.
-        .child(icon_btn(Lucide::Highlighter, "Paint what Search finds in this tab (Search Highlight)", "fp-search-highlight", move || search_highlight(w), move || crate::settings::set_value(w, "searchHighlight", (!search_highlight(w)).to_string())).flex_shrink_0())
-        .child(mono(move || SharedString::from(count_now(w))).ml_1p5().flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(theme().muted_foreground).test_id("fp-count"))
-}
-
-/// The Find field: Search's field (`view_bar::query_field`) bound to the open
-/// tab's Find. As wide as 360 when there is room; narrower, the field gives way, not the buttons after it.
-fn find_field(w: Ws) -> View {
-    use crate::search::history::{self, Which};
-    let fp = w.fp;
-    let find_box = element_ref();
-    let step: std::rc::Rc<dyn Fn(bool)> = std::rc::Rc::new(move |forward: bool| find_step(w, forward));
-    let on_enter = step.clone();
-    let tip = move || {
-        SharedString::from(match fp.find_error.get() {
-            Some(b) => b.message,
-            None if fp.find_regex.get() => "Find — one regex over the lines of this tab. ↑↓ or Enter for the next / previous find".to_string(),
-            None => "Find — && and || combine, ( ) group, \"quotes\" keep a phrase. ↑↓ or Enter for the next / previous find".to_string(),
-        })
-    };
-    let field_input = input()
-        .font_family(crate::kit::mono_family())
-        .text_sm()
-        .placeholder(move || if fp.find_regex.get() { "Find (regex) in these lines".to_string() } else { "Find in these lines — && || \" \"".to_string() })
-        .label("Find in Focus Tab")
-        .value(fp.find)
-        .on_change(move |s: &str| {
-            fp.find.set(s.to_string());
-            fp.find_at.set(None);
-        })
-        .submit_behavior(nsh_core::SubmitBehavior::Submit)
-        // Enter (and the focus leaving) writes the Focus Find History entry.
-        .on_submit(move |_: &str| {
-            on_enter(true);
-            history::note(w, Which::Find);
-        })
-        // ↑↓ and ⇧Enter in the field are bound as Search's are (`search::install`).
-        .on_focus(move || {
-            history::set_find_focused(w, true);
-            fp.find_focused.set(true);
-            fp.keys_here.set(true);
-        })
-        .on_blur(move || {
-            history::set_find_focused(w, false);
-            fp.find_focused.set(false);
-            history::note(w, Which::Find);
-        })
-        .element_ref(&fp.find_field)
-        .test_id("fp-find");
-    let q = crate::view::bar::QueryField {
-        text: fp.find,
-        regex: fp.find_regex,
-        error: fp.find_error,
-        compiled: std::rc::Rc::new(move || fp.hits.with(|h| h.compiled.clone())),
-        tip: std::rc::Rc::new(tip),
-        step,
-        prev_label: "Previous find  ↑".to_string(),
-        next_label: "Next find  ↓".to_string(),
-        prev_id: "fp-find-prev",
-        next_id: "fp-find-next",
-        regex_label: "Regex: the whole find is one regex",
-        regex_id: "fp-find-regex",
-        loading: fp.find_progress,
-        loading_id: "fp-find-loading",
-    };
-    crate::view::bar::query_field(q, field_input, None, history::button(w, Which::Find))
-        .flex_1()
-        .max_w(px(FIND_FIELD_MAX_W))
-        .min_w(px(FIND_FIELD_MIN_W))
-        .element_ref(&find_box)
-        .child(history::list(w, Which::Find, find_box, FIND_FIELD_MAX_W))
-}
-
-/// Why the tab is empty; when only the Find Filter emptied it, the button that turns it off.
-fn empty_notice(w: Ws) -> View {
-    let fp = w.fp;
-    view()
-        .absolute()
-        .top(px(NOTICE_TOP))
-        .left(px(0.0))
-        .right(px(0.0))
-        .items_center()
-        .gap_2()
-        .child(text(move || SharedString::from(empty_text(w).unwrap_or_default())).font_family(sans()).text_xs().text_color(theme().faint()).test_id("fp-notice"))
-        // Only the Find Filter emptied the tab: turning it off lists them again.
-        .child(when(move || fp.listed.with(|l| l.notice.is_none()), move || {
-            pressable()
-                .px_2p5()
-                .py_1()
-                .rounded_md()
-                .border(px(1.0))
-                .border_color(theme().border)
-                .test_id("fp-find-filter-off")
-                .on_press(move || fp.find_filter.set(false))
-                .child(ui("Turn off Find Filter").text_xs().text_color(theme().fg_2()))
-        }))
+    crate::spaces::show::show_line(w, n);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::view::grid::{Cache, KEPT, block_of, with_row_near};
-    use std::sync::Mutex;
-
-    /// Line `n`, at place `i` of `shown`, read as a Focus Tab's row reads it.
-    fn with_line<T>(cache: &Mutex<Cache>, sp: &crate::spaces::SharedSpace, shown: &[usize], i: usize, n: usize, f: impl FnOnce(&crate::files::reading::ParsedRow, &str) -> T) -> T {
-        with_row_near(cache, sp, n, || block_of(shown, i), |r| {
-            let r = r.expect("a line of the space");
-            f(r, &r.raw)
-        })
-    }
-
-    /// Draws the rows at places `places` of the list `shown`; how many
-    /// times the space was read.
-    fn screen(cache: &Mutex<Cache>, sp: &SharedSpace, shown: &[usize], places: std::ops::Range<usize>) -> usize {
-        crate::diagnostics::probe::take();
-        for i in places {
-            let n = shown[i];
-            let (msg, raw) = with_line(cache, sp, shown, i, n, |r, raw| (r.message().to_string(), raw.to_string()));
-            assert_eq!(msg, format!("api line {n}"));
-            assert!(raw.ends_with(&msg), "{raw}");
-        }
-        crate::diagnostics::probe::take().parsed
-    }
-
-    #[test]
-    fn a_redraw_of_the_pane_reads_nothing() {
-        let sp = crate::spaces::test_support::space_of("fp", 3000);
-        let cache = Mutex::new(Cache::default());
-        // A Search keeps every third line, and a run of lines side by side.
-        let mut shown: Vec<usize> = (0..600).map(|k| k * 3).collect();
-        shown.extend(2000..2300);
-        // A screen of 40 rows: its block of the list read, a line at a time
-        // (none side by side).
-        assert_eq!(screen(&cache, &sp, &shown, 10..50), 64);
-        // Drawn again (another line chosen, the next Find hit): no read.
-        assert_eq!(screen(&cache, &sp, &shown, 10..50), 0);
-        // Scrolled a little and back: only the block below, then nothing.
-        assert_eq!(screen(&cache, &sp, &shown, 40..80), 64);
-        assert_eq!(screen(&cache, &sp, &shown, 10..50), 0);
-        // A Search typed that keeps the lines on screen: none read again.
-        let narrower: Vec<usize> = shown.iter().copied().filter(|n| n % 2 == 0).collect();
-        assert_eq!(screen(&cache, &sp, &narrower, 5..25), 0);
-        // Lines side by side: a block of the list is one read.
-        let at = shown.iter().position(|&n| n == 2000).unwrap();
-        assert_eq!(screen(&cache, &sp, &shown, at + 64 - at % 64..at + 64 - at % 64 + 40), 1);
-        // The whole list: never more lines kept than 4 blocks of 64.
-        for start in (0..shown.len()).step_by(40) {
-            screen(&cache, &sp, &shown, start..(start + 40).min(shown.len()));
-            assert!(cache.lock().unwrap().held() <= KEPT);
-        }
-    }
-
-    #[test]
-    fn syntax_color_is_worked_out_once_per_line_kept() {
-        let sp = crate::spaces::test_support::space_of("fp_syn", 3000);
-        let cache = Mutex::new(Cache::default());
-        let shown: Vec<usize> = (0..600).map(|k| k * 3).collect();
-        let colored = |shown: &[usize], places: std::ops::Range<usize>| {
-            crate::diagnostics::probe::take();
-            for i in places {
-                let n = shown[i];
-                with_line(&cache, &sp, shown, i, n, |r, _| assert!(!r.message_syntax(&crate::kit::tokens::Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT)).is_empty()));
-            }
-            crate::diagnostics::probe::take().row_syntax
-        };
-        assert_eq!(colored(&shown, 10..50), 40);
-        // Drawn again (another line chosen, the next Find hit): none tokenized.
-        assert_eq!(colored(&shown, 10..50), 0);
-        // A Search typed that keeps the lines on screen: none tokenized again.
-        let narrower: Vec<usize> = shown.iter().copied().filter(|n| n % 2 == 0).collect();
-        assert_eq!(colored(&narrower, 5..25), 0);
-        // Scrolled and back: only the lines not drawn yet.
-        assert_eq!(colored(&shown, 30..70), 20);
-        assert_eq!(colored(&shown, 10..70), 0);
-    }
 
     #[test]
     fn a_lone_tab_is_numbered_and_is_1_again() {

@@ -1,6 +1,10 @@
 //! The keys the registry binds (how a stroke is written and labelled lives in `kit/text.rs`).
 
-use super::*;
+use crate::command::ctx::Ctx;
+use nsh_core::keymap::Keystroke;
+use super::actions::close;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 /// Binds the shortcut of every command of the registry (again whenever it changes).
 pub fn palette_keys(w: Ws) -> impl IntoElement {

@@ -4,15 +4,18 @@
 //! tools run. They write the view's state, so they live here (ADR 0048 R12);
 //! `mcp/` keeps only the tools that call them.
 
-use crate::view::{Cols, TabView};
+use crate::view::{TabView};
+use log_core::view_cols::{Cols};
 use crate::command::ctx::Ctx;
 use crate::ws::acting;
 use crate::filter::compute::{ColInfo, Rule, RuleKind, parse_rule};
 use crate::highlight::SpaceHighlightsExt as _;
-use log_core::hl_template::{SpaceHighlights, Template};
+use crate::highlight::of_view::{entry_highlights, highlights_of, no_user_log, put_entry_highlights, set_highlights_of, sync_window_rules, user_space};
+use log_core::hl_template::SpaceHighlights;
 use log_core::hl_template_store::{self as templates, HighlightTemplateStore};
 use crate::spaces::entry::{TabRef, ViewState, schedule_save};
-use crate::ws::{Undo, ViewId, Ws};
+use crate::spaces::agent_groups::TABS_MAX;
+use crate::ws::{GroupId, ViewId, Ws};
 use log_core::filter::FilterState;
 use log_core::palette::HighlightColor;
 use nsh_core::prelude::*;
@@ -65,36 +68,34 @@ impl ViewLooks {
 
 /// How far a colour used again moves toward the text colour, so it still
 
-impl Ws {
-    /// "Apply to my view" of the Agent Tab of View `view`: its Search, Regex,
-    /// Filter, Time Range, columns and Highlight state (the Template it
-    /// follows or its own list, with the rules switched off) go to the
-    /// user's tab of its Log Space (or File View), opened if there is none,
-    /// which then shows; the status bar says so, with one Undo for all of
-    /// it. The Agent Tab stays as it is.
-    pub fn apply_to_my_view(self, view: ViewId) {
-        let Some(t) = self.tabs.with_untracked(|v| v.iter().find(|t| !t.is_user() && t.view == view).copied()) else { return };
-        let Some(v) = self.view(view) else { return };
-        let k = v.capture();
-        let looks = ViewLooks::of_kept(&k, v.highlights.map(|h| h.get_untracked()).unwrap_or_default());
-        let at = (t.space, t.part);
-        let before = user_looks(self, at);
-        put_user_looks(self, at, looks);
-        // Show the user's tab: its kept view (just written) is put back.
-        if !(self.shown.get_untracked().is_user() && self.view_key() == Some(at)) {
-            self.open_entry(t.space, t.part);
-        } else {
-            self.page.set(None);
-        }
-        let name = self.name_of(t.space).unwrap_or_default();
-        self.did(format!("Applied the Agent Tab's Filter, Search, columns and Highlights to your tab {name}"), crate::view::Undo::Applied { at, before: Box::new(before) });
+/// "Apply to my view" of the Agent Tab of View `view`: its Search, Regex,
+/// Filter, Time Range, columns and Highlight state (the Template it
+/// follows or its own list, with the rules switched off) go to the
+/// user's tab of its Log Space (or File View), opened if there is none,
+/// which then shows; the status bar says so, with one Undo for all of
+/// it. The Agent Tab stays as it is.
+pub fn apply_to_my_view(w: Ws, view: ViewId) {
+    let Some(t) = w.tabs.with_untracked(|v| v.iter().find(|t| !t.is_user() && t.view == view).copied()) else { return };
+    let Some(v) = crate::view::actions::view(w, view) else { return };
+    let k = v.capture();
+    let looks = ViewLooks::of_kept(&k, v.highlights.map(|h| h.get_untracked()).unwrap_or_default());
+    let at = (t.space, t.part);
+    let before = user_looks(w, at);
+    put_user_looks(w, at, looks);
+    // Show the user's tab: its kept view (just written) is put back.
+    if !(w.shown.get_untracked().is_user() && crate::spaces::show::view_key(w) == Some(at)) {
+        crate::live::open_entry::open_entry(w, t.space, t.part);
+    } else {
+        w.page.set(None);
     }
+    let name = crate::spaces::show::name_of(w, t.space).unwrap_or_default();
+    w.did(format!("Applied the Agent Tab's Filter, Search, columns and Highlights to your tab {name}"), crate::view::Undo::Applied { at, before: Box::new(before) });
 }
 
 /// Whether the user's view of `at` lives in the window's signals now (its
 /// tab shows), not in its Log Space's kept view.
 fn user_view_shows(w: Ws, at: (u64, Option<usize>)) -> bool {
-    w.shown.get_untracked().is_user() && w.view_key() == Some(at)
+    w.shown.get_untracked().is_user() && crate::spaces::show::view_key(w) == Some(at)
 }
 
 /// What the user's view of `at` (a Log Space, or a File View of it) holds now.
@@ -113,20 +114,18 @@ pub(crate) fn put_user_looks(w: Ws, at: (u64, Option<usize>), looks: ViewLooks) 
     if user_view_shows(w, at) {
         batch(|| {
             // The Highlight state is the Log Space's (its entry); the window's list follows.
-            put_entry_highlights(w, at.0, looks.highlights.clone());
+            put_entry_highlights(w, crate::spaces::highlights::put, at.0, looks.highlights.clone());
             sync_window_rules(w);
-            w.query.set(looks.query);
-            w.regex.set(looks.regex);
-            w.fh.filter.set(looks.filter);
-            w.fh.shown.set(looks.filter_columns);
-            w.time_from.set(looks.time_from);
-            w.time_to.set(looks.time_to);
-            w.cols.set(looks.cols);
-            w.det_cols.set(looks.det_cols);
+            w.search.set_text(looks.query, looks.regex);
+            w.filter.set_filter(looks.filter);
+            w.filter.set_shown(looks.filter_columns);
+            w.filter.set_time(looks.time_from, looks.time_to);
+            w.vw.cols.set(looks.cols);
+            w.vw.det_cols.set(looks.det_cols);
         });
         return;
     }
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == at.0) {
             let mut kept = e.view_of(at.1);
             e.highlights = looks.into_kept(&mut kept);
@@ -144,65 +143,14 @@ pub(crate) fn put_user_looks(w: Ws, at: (u64, Option<usize>), looks: ViewLooks) 
 // keeps its own in `TabView::highlights`, copied from the user's when it
 // opened. The `highlight.*` tools change one or the other, never a Template.
 
-/// What Log Space `space` keeps as its Highlight state (None: no such Log Space).
-fn entry_highlights(w: Ws, space: u64) -> Option<SpaceHighlights> {
-    w.spaces.with_untracked(|v| v.iter().find(|e| e.id == space).map(|e| e.highlights.clone()))
-}
-
-/// Log Space `space` keeps `h` (saved with it). Nothing when it holds `h` already.
-fn put_entry_highlights(w: Ws, space: u64, h: SpaceHighlights) {
-    if w.spaces.with_untracked(|v| v.iter().find(|e| e.id == space).is_none_or(|e| e.highlights == h)) {
-        return;
-    }
-    w.spaces.update(|v| {
-        if let Some(e) = v.iter_mut().find(|e| e.id == space) {
-            e.highlights = h;
-        }
-    });
-    schedule_save(w);
-}
-
-/// The window's list of rules (`w.fh.rules`, what the Highlights panel lists
-/// and the window's View paints with) is the one in force for the View that
-/// shows: the user's Log Space's, or the Agent Tab's own. Called when an
-/// Agent Tab shows and after a change to the state of the View that shows.
-pub fn sync_window_rules(w: Ws) {
-    let Some(h) = w.highlights_of(w.shown.get_untracked()) else { return };
-    let rules = templates::with(|s| h.effective_now(s));
-    if w.fh.rules.with_untracked(|r| *r != rules) {
-        w.fh.rules.set(rules);
-    }
-}
-
-/// Undo of a `highlight.*` call (`crate::view::Undo::ViewHighlights`).
-pub fn put_highlights_back(w: Ws, view: ViewId, space: u64, before: SpaceHighlights) {
-    w.fh.cancel_edit();
-    w.fh.recolor.set(None);
-    if view.is_user() {
-        put_entry_highlights(w, space, before);
-    } else if let Some(sig) = w.view(view).and_then(|v| v.highlights) {
-        sig.set(before);
-    }
-    sync_window_rules(w);
-}
-
-/// A new Agent Tab's View `v` on Log Space `space` starts with the user's
-/// Log Space's Highlight state: the same Template or own list, the same
-/// rules switched off. (Called by `Ws::open_agent_tab`.)
-pub fn start_agent_highlights(w: Ws, v: TabView, space: u64) {
-    if let (Some(sig), Some(h)) = (v.highlights, entry_highlights(w, space)) {
-        sig.set(h);
-    }
-}
-
 impl TabView {
     /// The Highlight Rules this View paints with, as the panel lists them:
-    /// the user's View the window's (`w.fh.rules`, the user's Log Space's in
+    /// the user's View the window's (`w.hl.rules()`, the user's Log Space's in
     /// force), an Agent Tab its own state's. Tracked: it also follows a
     /// Template library change and the Theme.
     pub fn rules_in_force(&self, w: Ws) -> Vec<Rule> {
         match self.highlights {
-            None => w.fh.rules.get(),
+            None => w.hl.rules().get(),
             Some(h) => {
                 let _ = w.groups.templates().get();
                 crate::kit::tokens::track();
@@ -212,61 +160,6 @@ impl TabView {
     }
 }
 
-impl Ws {
-    /// The Log Space the user's tab is on, also while an Agent Tab covers it.
-    pub fn user_space(self) -> Option<u64> {
-        let key = if self.shown.get_untracked().is_user() { self.view_key() } else { self.user_key() };
-        key.map(|k| k.0)
-    }
-
-    /// The Highlight state of View `view` now: the user's (its Log Space's)
-    /// or an Agent Tab's. None: no Log Space shows in the user's tab, or the
-    /// Agent Tab is closed. Not tracked.
-    pub fn highlights_of(self, view: ViewId) -> Option<SpaceHighlights> {
-        if view.is_user() {
-            return entry_highlights(self, self.user_space()?);
-        }
-        self.view(view)?.highlights.map(|h| h.get_untracked())
-    }
-
-    /// View `view`'s Highlight state becomes `h` (no Undo step, no status
-    /// note: the caller says them), and the window's list follows when `view`
-    /// shows. Why not, when there is no such state ([`Ws::highlights_of`]).
-    pub fn set_highlights_of(self, view: ViewId, h: SpaceHighlights) -> Result<(), String> {
-        if view.is_user() {
-            let space = self.user_space().ok_or_else(no_user_log)?;
-            put_entry_highlights(self, space, h);
-        } else {
-            let sig = self.view(view).and_then(|v| v.highlights).ok_or_else(|| format!("there is no Agent Tab with view {} now (it was closed)", view.0))?;
-            sig.set(h);
-        }
-        sync_window_rules(self);
-        Ok(())
-    }
-
-    /// The Template library changed (an event of `hl_template_store`):
-    /// Agent Tabs following a Template work their rules out again. `deleted`
-    /// is the Template just deleted (`ChangeKind::Deleted`): an Agent Tab
-    /// that followed it keeps its rules as its own list.
-    pub fn agent_templates_changed(self, deleted: Option<&Template>) {
-        if let Some(t) = deleted {
-            for v in self.views.with_untracked(|v| v.clone()) {
-                if let Some(h) = v.highlights {
-                    h.update(|h| {
-                        h.on_template_deleted(t);
-                    });
-                }
-            }
-        }
-        self.groups.templates_changed();
-        sync_window_rules(self);
-    }
-}
-
-fn no_user_log() -> String {
-    "no Log Space shows in the user's tab, so it has no Highlight Rules".to_string()
-}
-
 /// What an agent's `highlight.*` call changes: the Highlight state of its
 /// View (`cx.view`: an Agent Tab's, or the user's Log Space's), never a
 /// Template. `f` changes a copy; when that differs the View takes it, in the
@@ -274,15 +167,15 @@ fn no_user_log() -> String {
 /// (spec `agent-group`: a change inside an Agent Tab says nothing).
 pub(crate) fn change_highlights<R>(cx: &Ctx, toast: &str, f: impl FnOnce(&HighlightTemplateStore, &mut SpaceHighlights) -> Result<R, String>) -> Result<R, String> {
     let w = cx.w;
-    let mut h = w.highlights_of(cx.view).ok_or_else(no_user_log)?;
+    let mut h = highlights_of(w, cx.view).ok_or_else(no_user_log)?;
     let before = h.clone();
     let out = templates::with(|s| f(s, &mut h))?;
     if h != before {
-        let space = w.user_space();
-        w.set_highlights_of(cx.view, h)?;
+        let space = user_space(w);
+        set_highlights_of(w, crate::spaces::highlights::put, cx.view, h)?;
         if cx.view.is_user() {
             if let Some(space) = space {
-                acting(cx.actor.as_deref(), || w.did(toast.to_string(), crate::view::Undo::ViewHighlights { view: cx.view, space, before: Box::new(before) }));
+                acting(cx.actor.as_deref(), || w.did(toast.to_string(), crate::highlight::Undo::ViewHighlights { view: cx.view, space, before: Box::new(before) }));
             }
         }
     }
@@ -291,12 +184,12 @@ pub(crate) fn change_highlights<R>(cx: &Ctx, toast: &str, f: impl FnOnce(&Highli
 
 /// Whether the View of `cx` has Highlight Rule `id`.
 pub fn has_rule(cx: &Ctx, id: u64) -> bool {
-    cx.w.highlights_of(cx.view).is_some_and(|h| templates::with(|s| h.rules(s).iter().any(|r| r.id == id)))
+    highlights_of(cx.w, cx.view).is_some_and(|h| templates::with(|s| h.rules(s).iter().any(|r| r.id == id)))
 }
 
 /// Highlight Rule `id` of the View of `cx`, as in force (with its switch).
 pub fn rule_of(cx: &Ctx, id: u64) -> Option<Rule> {
-    let h = cx.w.highlights_of(cx.view)?;
+    let h = highlights_of(cx.w, cx.view)?;
     templates::with(|s| h.effective_now(s)).into_iter().find(|r| r.id == id)
 }
 
@@ -306,7 +199,7 @@ pub fn rule_of(cx: &Ctx, id: u64) -> Option<Rule> {
 /// then its own list, ●). The rule's id (unique app-wide).
 pub fn add_rule(cx: &Ctx, typed: &str, color: Option<u32>, cols: &[ColInfo]) -> Result<u64, String> {
     let w = cx.w;
-    let chosen = color.unwrap_or_else(|| w.fh.new_color.get_untracked());
+    let chosen = color.unwrap_or_else(|| w.hl.new_color().get_untracked());
     // Outside the library's lock (`with` below): the counter is the library's.
     // Read first, so a condition that does not read uses up no id.
     parse_rule(1, typed, chosen, cols)?;
@@ -320,7 +213,7 @@ pub fn add_rule(cx: &Ctx, typed: &str, color: Option<u32>, cols: &[ColInfo]) -> 
         // The next rule gets the next color.
         let colors = crate::filter::compute::rule_colors();
         let at = colors.iter().position(|c| *c == chosen).unwrap_or(0);
-        w.fh.new_color.set(colors[(at + 1) % colors.len()]);
+        w.hl.set_new_color(colors[(at + 1) % colors.len()]);
     }
     Ok(id)
 }
@@ -359,10 +252,10 @@ pub fn edit_rule(cx: &Ctx, id: u64, typed: Option<&str>, color: Option<u32>, on:
 /// switch: the list never leaves its Template for it and it has no Undo. A
 /// fourth pin is refused.
 pub fn pin_rule(cx: &Ctx, id: u64, pin: bool) -> Result<(), String> {
-    let mut h = cx.w.highlights_of(cx.view).ok_or_else(no_user_log)?;
+    let mut h = highlights_of(cx.w, cx.view).ok_or_else(no_user_log)?;
     match h.set_pinned(id, pin) {
         Ok(false) => Ok(()),
-        Ok(true) => cx.w.set_highlights_of(cx.view, h),
+        Ok(true) => set_highlights_of(cx.w, crate::spaces::highlights::put, cx.view, h),
         Err(full) => Err(full.message()),
     }
 }
@@ -392,4 +285,94 @@ pub fn remove_rule(cx: &Ctx, id: u64) -> Result<(), String> {
         h.edit_hl(s, |v| v.retain(|r| r.id != id));
         Ok(())
     })
+}
+
+// ----- Agent Tabs opened and closed ------------------------------------------
+
+/// An Agent Tab leaves `Ws::tabs` (its tab closed, or the file it showed was taken out of its
+/// Log Space: `spaces::actions::file_removed`): its View is let go, and when it was the one that
+/// showed, the tab now at its place shows (or the one before; none: no Log Space). Called once at
+/// the window's start.
+pub fn watch_tabs(w: Ws) {
+    let before: std::rc::Rc<std::cell::RefCell<Vec<TabRef>>> = Default::default();
+    effect(move || {
+        let tabs = w.tabs.get();
+        untracked(|| {
+            let was = before.replace(tabs.clone());
+            let shown = w.shown.get_untracked();
+            let gone: Vec<ViewId> = w.views.with_untracked(|vs| vs.iter().map(|v| v.id).filter(|id| !tabs.iter().any(|t| !t.is_user() && t.view == *id)).collect());
+            let shown_gone = gone.contains(&shown);
+            for id in gone {
+                crate::view::actions::drop_view(w, id);
+            }
+            if let Some(i) = was.iter().position(|t| !t.is_user() && t.view == shown).filter(|_| shown_gone) {
+                match tabs.len() {
+                    0 => crate::spaces::show::activate(w, None),
+                    n => crate::view::tabs::activate_tab(w, i.min(n - 1)),
+                }
+            }
+        });
+    });
+}
+
+/// Opens an Agent Tab of group `id` on the Log Space `space` (or its file
+/// `part` alone), or gives the one the group has there: its View. Nothing
+/// shows ([`crate::view::actions::open_agent_tab`]). Refused when the group is closed, has
+/// [`TABS_MAX`](crate::spaces::agent_groups::TABS_MAX) tabs already, or there is no such Log Space.
+pub fn open_group_tab(w: Ws, id: GroupId, space: u64, part: Option<usize>) -> Result<ViewId, String> {
+    let Some(g) = crate::spaces::agent_groups::group(w, id) else { return Err("This Agent Group is closed.".to_string()) };
+    if let Some(v) = crate::view::actions::agent_tab(w, id, space, part) {
+        return Ok(v);
+    }
+    if crate::spaces::agent_groups::group_tabs(w, id).len() >= TABS_MAX {
+        return Err(format!("The Agent Group \"{}\" already has {} Agent Tabs, the most a group can have: close one (close_tab) before opening another.", g.name, TABS_MAX));
+    }
+    crate::view::actions::open_agent_tab(w, id, space, part).ok_or_else(|| format!("There is no Log Space {space}."))
+}
+
+/// Closes the Agent Tab of View `view` (its group stays, even with no tab).
+pub fn close_agent_tab(w: Ws, view: ViewId) -> Result<(), String> {
+    match w.tabs.with_untracked(|v| v.iter().position(|t| !t.is_user() && t.view == view)) {
+        Some(i) => {
+            crate::view::tabs::close_tab(w, i);
+            Ok(())
+        }
+        None => Err("There is no such Agent Tab: it was closed.".to_string()),
+    }
+}
+
+/// Close group: every Agent Tab of group `id` closes, and the group goes
+/// (its code names nothing from now on). Log Spaces its agent made stay.
+/// If one of its tabs showed, the user's tab that showed before shows again.
+pub fn close_group(w: Ws, id: GroupId) {
+    let shown_in_group = crate::spaces::show::shown_tab(w).and_then(|i| w.tabs.with_untracked(|v| v.get(i).map(|t| t.group == Some(id)))).unwrap_or(false);
+    if shown_in_group {
+        // Back to the user's tab it covered (else the user's last tab), not to a sibling.
+        let back = crate::view::actions::user_key(w);
+        let to = w.tabs.with_untracked(|v| v.iter().position(|t| t.is_user() && back == Some((t.space, t.part))).or_else(|| v.iter().rposition(|t| t.is_user())));
+        match to {
+            Some(i) => crate::view::tabs::activate_tab(w, i),
+            None => crate::spaces::show::activate(w, None),
+        }
+    }
+    while let Some(i) = w.tabs.with_untracked(|v| v.iter().rposition(|t| t.group == Some(id))) {
+        crate::view::tabs::close_tab(w, i);
+    }
+    w.groups.remove(id);
+}
+
+/// For the MCP layer, after a call of group `id`'s agent changed its
+/// Agent Tab of View `view`: while the group follows, that tab shows
+/// (its group unfolded). Nothing else changes what the user sees.
+pub fn agent_touched(w: Ws, id: GroupId, view: ViewId) {
+    let Some(g) = crate::spaces::agent_groups::group(w, id) else { return };
+    if !g.follow || view.is_user() || !w.tabs.with_untracked(|v| v.iter().any(|t| t.group == Some(id) && t.view == view)) {
+        return;
+    }
+    if !g.open {
+        crate::spaces::agent_groups::change_group(w, id, |g| g.open = true);
+    }
+    if w.shown.get_untracked() != view || w.page.with_untracked(|p| p.is_some()) {
+        crate::view::actions::show_view(w, view);
+    }
 }

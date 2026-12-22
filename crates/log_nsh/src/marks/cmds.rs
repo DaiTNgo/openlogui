@@ -21,6 +21,38 @@ pub fn commands() -> Vec<Command> {
     ]
 }
 
+/// `/bookmark [note]`: the lines the last Terminal command caused become one
+/// Bookmark (kept, with its Undo).
+pub(crate) fn last_command(w: Ws, note: &str) -> Result<Value, String> {
+    let Some((space, rows, what)) = crate::live::console::caused_rows(w) else {
+        return Err("The last command caused no new lines: nothing to bookmark".into());
+    };
+    if w.file.with(|f| f.as_ref().map(|f| f.key())) != Some(space) {
+        return Err("Those lines are in another Log Space: show it to bookmark them".into());
+    }
+    if rows.is_empty() {
+        return Err("Those lines are no longer held".into());
+    }
+    let n = rows.len();
+    let note = if note.is_empty() { what } else { note.to_string() };
+    let list = w.marks.list().get_untracked();
+    crate::marks::actions::change_kept(w, "Bookmarked", |k| {
+        let id = k.next_id;
+        k.next_id += 1;
+        k.bookmarks.push(log_core::bookmarks::Bookmark { id, space, rows: rows.clone().into(), note, list, gone: Default::default(), by: None });
+        k.last = Some(id);
+    });
+    crate::live::console::note(w, format!("▸ Bookmarked {}", crate::kit::plural(n, "line")));
+    Ok(json!({ "lines": n }))
+}
+
+/// The bytes of the first place of `text` in row `row` of `sp`, as stored.
+pub(crate) fn text_range(sp: &crate::spaces::SharedSpace, row: usize, text: &str) -> Result<std::ops::Range<usize>, String> {
+    let (raw, _) = sp.space.raw(row).ok_or_else(|| format!("row {row} cannot be read"))?;
+    let at = raw.find(text).ok_or_else(|| format!("row {row} has no \"{text}\" (a Marker sits on the line's text as stored)"))?;
+    Ok(at..at + text.len())
+}
+
 /// The text an agent names instead of selecting it.
 const PICK: [Arg; 4] = [
     Arg::optional("row", ArgKind::Int, "The row (from 0) holding the text: with `text` or `start` and `end`, it stands for the selection a user makes (left out: the text selected in the window, only on the tab shown)."),
@@ -65,10 +97,11 @@ fn picked(cx: &Ctx) -> Result<Option<Picked>, String> {
         }
         return Ok(None);
     }
-    let sp = crate::view::cmds::space_of(cx.tab_view()?)?;
-    let row = crate::view::cmds::row_arg(cx, "row", sp.space.len())?;
+    let sp = cx.tab_view()?.file.get_untracked().ok_or(NO_LOG)?;
+    let row = cx.arg("row").and_then(Value::as_i64).ok_or("missing `row`")?;
+    let row = usize::try_from(row).ok().filter(|r| *r < sp.space.len()).ok_or_else(|| format!("row {row} is not in this view: it has {} rows", sp.space.len()))?;
     let range = match (text, start, end) {
-        (Some(t), None, None) => crate::view::cmds::text_range(&sp, row, t)?,
+        (Some(t), None, None) => text_range(&sp, row, t)?,
         (None, Some(s), Some(e)) => {
             let (raw, _) = sp.space.raw(row).ok_or_else(|| format!("row {row} cannot be read"))?;
             let (s, e) = (s as usize, e as usize);
@@ -96,10 +129,10 @@ fn swatch_arg(cx: &Ctx) -> Result<Option<usize>, String> {
 fn marker_add(cx: &Ctx) -> Result<Value, String> {
     let swatch = swatch_arg(cx)?;
     let Some(p) = picked(cx)? else {
-        cx.window()?.mark_here(swatch);
+        crate::marks::markers::mark_here(cx.window()?, swatch);
         return Ok(Value::Null);
     };
-    let painted = cx.w.mark_range(p.space, p.row, p.range.clone(), swatch, cx.actor.as_deref());
+    let painted = crate::marks::markers::mark_range(cx.w, p.space, p.row, p.range.clone(), swatch, cx.actor.as_deref());
     Ok(json!({ "row": p.row, "from": p.range.start, "to": p.range.end, "color": SWATCH_NAMES[painted] }))
 }
 
@@ -107,10 +140,10 @@ fn marker_add(cx: &Ctx) -> Result<Value, String> {
 fn add_everywhere(cx: &Ctx) -> Result<Value, String> {
     let swatch = swatch_arg(cx)?;
     let Some(p) = picked(cx)? else {
-        cx.window()?.mark_everywhere(swatch);
+        crate::marks::markers::mark_everywhere(cx.window()?, swatch);
         return Ok(Value::Null);
     };
-    let painted = cx.w.highlight_text(&p.text, swatch).ok_or("that text cannot be highlighted (one line, not only blanks)")?;
+    let painted = crate::marks::markers::highlight_text(cx.w, &p.text, swatch).ok_or("that text cannot be highlighted (one line, not only blanks)")?;
     Ok(json!({ "text": p.text, "color": SWATCH_NAMES[painted] }))
 }
 
@@ -124,14 +157,14 @@ pub fn highlight_color(cx: &Ctx) -> Result<Value, String> {
     if named.is_none() {
         let w = cx.window()?;
         let Some(name) = cx.text("color") else {
-            w.color_menu();
+            crate::marks::markers::color_menu(w);
             return Ok(Value::Null);
         };
         let i = SWATCH_NAMES.iter().position(|n| *n == name).ok_or_else(|| format!("there is no color {name}"))?;
-        if w.marks.text_sel.get_untracked().is_none() {
+        if w.marks.text_sel().get_untracked().is_none() {
             return Err("no text is selected in a line".into());
         }
-        if cx.flag("everywhere").unwrap_or(false) { w.mark_everywhere(Some(i)) } else { w.mark_here(Some(i)) }
+        if cx.flag("everywhere").unwrap_or(false) { crate::marks::markers::mark_everywhere(w, Some(i)) } else { crate::marks::markers::mark_here(w, Some(i)) }
         return Ok(Value::Null);
     }
     if cx.text("color").is_none() {
@@ -145,68 +178,46 @@ pub fn highlight_color(cx: &Ctx) -> Result<Value, String> {
 /// View in the background, its selected line, the Bookmark by `cx.actor`.
 fn bookmark(cx: &Ctx, to_last: bool) -> Result<Value, String> {
     if cx.on_screen() {
-        if to_last { cx.w.add_to_last() } else { cx.w.bookmark_lines(None) }
+        if to_last { crate::marks::actions::add_to_last(cx.w) } else { crate::marks::actions::bookmark_lines(cx.w, None) }
         return Ok(Value::Null);
     }
     let v = cx.tab_view()?;
     let space = v.file.with_untracked(|f| f.as_ref().map(|f| f.key())).ok_or(NO_LOG)?;
     let row = v.selected.get_untracked().ok_or("no line is selected in this tab")?;
-    cx.w.bookmark_rows_in(space, &[row], to_last, cx.actor.as_deref());
+    crate::marks::actions::bookmark_rows_in(cx.w, space, &[row], to_last, cx.actor.as_deref());
     Ok(json!({ "row": row }))
 }
 
-/// Bookmark and Marker, with `args` (agent-group-mcp 5.5, 5.6).
-pub fn agent_commands() -> Vec<Command> {
-    use crate::view::cmds as vc;
-    vec![
-        vc::agent("bookmark.create", "Bookmark", "Create", vc::CREATE, vc::create_bookmark),
-        vc::agent("bookmark.add_rows", "Bookmark", "Add Rows", vc::ADD_ROWS, vc::add_rows),
-        vc::agent("bookmark.rename_list", "Bookmark", "Rename List", vc::RENAME_LIST, vc::rename_list),
-        vc::agent("bookmark.close_list", "Bookmark", "Close List", vc::LIST_ARGS, vc::close_list),
-        vc::agent("bookmark.switch_list", "Bookmark", "Switch List", vc::LIST_ARGS, vc::switch_list),
-        vc::agent("bookmark.remove", "Bookmark", "Remove", vc::BOOKMARK_ARG, vc::remove_bookmark),
-        vc::agent("bookmark.remove_line", "Bookmark", "Remove Line", vc::REMOVE_LINE, vc::remove_line),
-        vc::agent("bookmark.set_note", "Bookmark", "Set Note", vc::SET_NOTE, vc::set_note),
-        vc::agent("bookmark.move", "Bookmark", "Move", vc::MOVE, vc::move_bookmark),
-        vc::agent("bookmark.set_target", "Bookmark", "Set Target", vc::TARGET_ARGS, vc::set_target),
-        vc::agent("bookmark.export", "Bookmark", "Export", vc::EXPORT, vc::export_list),
-        vc::agent("marker.paint", "Marker", "Paint", vc::PAINT, vc::paint_marker),
-        vc::agent("marker.remove", "Marker", "Remove", vc::UNPAINT, vc::remove_marker),
-        vc::agent("highlight.text_on", "Highlight", "Text Highlight On", TEXT_ON, text_on),
-        vc::agent("highlight.text_remove", "Highlight", "Text Highlight Remove", TEXT_REMOVE, text_remove),
-    ]
-}
-
 /// What Highlight: Text Highlight On takes.
-const TEXT_ON: &[Arg] = &[
+pub(crate) const TEXT_ON: &[Arg] = &[
     Arg::required("text", ArgKind::Text, "The Text Highlight's text (any letter case: it is found as the panel finds it)."),
     Arg::required("on", ArgKind::Bool, "true: painted again; false: switched off, not removed."),
 ];
 
 /// What Highlight: Text Highlight Remove takes.
-const TEXT_REMOVE: &[Arg] = &[Arg::required("text", ArgKind::Text, "The Text Highlight's text (any letter case).")];
+pub(crate) const TEXT_REMOVE: &[Arg] = &[Arg::required("text", ArgKind::Text, "The Text Highlight's text (any letter case).")];
 
 /// The key of the Text Highlight named by argument `text`, when there is one.
 fn text_key(cx: &Ctx) -> Result<String, String> {
     let text = cx.text("text").filter(|t| !t.is_empty()).ok_or("missing `text`")?;
     let key = log_core::unicode_text::fold(text);
-    if !cx.w.marks.kept.with_untracked(|k| k.highlights.iter().any(|h| h.key() == key)) {
+    if !cx.w.marks.kept().with_untracked(|k| k.highlights.iter().any(|h| h.key() == key)) {
         return Err(format!("there is no Text Highlight \"{text}\" (get_state with include highlight_rules lists them)"));
     }
     Ok(key)
 }
 
 /// The Text Highlights panel's switch: a Text Highlight on or off.
-fn text_on(cx: &Ctx) -> Result<Value, String> {
+pub(crate) fn text_on(cx: &Ctx) -> Result<Value, String> {
     let key = text_key(cx)?;
     let on = cx.flag("on").ok_or("missing `on`")?;
-    cx.w.set_text_highlight_on(&key, on);
+    crate::marks::markers::set_text_highlight_on(cx.w, &key, on);
     Ok(json!({ "text": cx.text("text"), "on": on }))
 }
 
 /// The Text Highlights panel's ×: a Text Highlight gone everywhere (one Undo step).
-fn text_remove(cx: &Ctx) -> Result<Value, String> {
+pub(crate) fn text_remove(cx: &Ctx) -> Result<Value, String> {
     let key = text_key(cx)?;
-    cx.w.remove_text_highlight(&key);
+    crate::marks::markers::remove_text_highlight(cx.w, &key);
     Ok(json!({ "removed": cx.text("text") }))
 }

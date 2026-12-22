@@ -6,7 +6,7 @@ use crate::command::Command;
 use serde_json::{Value, json};
 
 pub fn commands() -> Vec<Command> {
-    vec![Command { key: "mod+alt+r".into(), log_only: true, on: Some(|w| w.regex.get()), ..Command::view("search.regex", "Search", "Regex", toggle_regex) }]
+    vec![Command { key: "mod+alt+r".into(), log_only: true, on: Some(|w| w.search.regex().get()), ..Command::view("search.regex", "Search", "Regex", toggle_regex) }]
 }
 
 /// Search's Regex switch of the View of `cx`: on or off.
@@ -15,15 +15,6 @@ fn toggle_regex(cx: &Ctx) -> Result<Value, String> {
     let on = !v.regex.get_untracked();
     v.regex.set(on);
     Ok(json!({ "on": on }))
-}
-
-/// Clear and Set Regex, on the View of the run (agent-group-mcp 5.1).
-pub fn agent_commands() -> Vec<Command> {
-    use crate::view::cmds as vc;
-    vec![
-        vc::both("search.clear", "Search", "Clear", &[], vc::clear_search),
-        vc::agent("search.set_regex", "Search", "Set Regex", vc::SET_REGEX, vc::set_regex),
-    ]
 }
 
 /// Search: Next / Previous Match; Focus Find: Next / Previous.
@@ -44,16 +35,16 @@ fn match_step(cx: &Ctx, forward: bool) -> Result<Value, String> {
     let v = cx.tab_view()?;
     let rows = v.found.with_untracked(|m| m.rows.clone());
     let Some(row) = stepped.get("row").and_then(Value::as_u64).map(|r| r as usize) else {
-        return Ok(json!({ "row": null, "position": super::position_text(None, rows.len(), "match", "matches") }));
+        return Ok(json!({ "row": null, "position": crate::focus::scan::position_text(None, rows.len(), "match", "matches") }));
     };
-    Ok(json!({ "row": row, "position": super::position_text(rows.binary_search(&row).ok(), rows.len(), "match", "matches") }))
+    Ok(json!({ "row": row, "position": crate::focus::scan::position_text(rows.binary_search(&row).ok(), rows.len(), "match", "matches") }))
 }
 
 /// Focus Find: Next / Previous: the next Find hit of the open Focus Tab after the selected line, wrapping around.
 fn find_hit(cx: &Ctx, forward: bool) -> Result<Value, String> {
     let w = cx.window()?;
-    let hits = w.fp.hits.get_untracked().rows.len();
+    let hits = w.fp.hits().get_untracked().rows.len();
     crate::focus::tabs::find_step(w, forward);
-    let row = w.fp.find_at.get_untracked();
+    let row = w.fp.find_at().get_untracked();
     Ok(json!({ "row": row, "hits": hits }))
 }

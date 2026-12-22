@@ -413,7 +413,7 @@ pub fn status_chips(w: Ws) -> View {
 /// Remote Command reads anyway, and has none).
 fn watch_button(w: Ws) -> View {
     let can = computed(move || {
-        w.shown_tab_tracked()
+        crate::spaces::show::shown_tab_tracked(w)
             .and_then(|i| w.tabs.with(|v| v.get(i).copied()))
             .is_some_and(|t| super::can_watch(w, &t))
     });
@@ -544,7 +544,10 @@ pub fn state_text(info: &Info) -> (String, AdaptiveColor) {
 /// Load more are not here: they are in the top bar, the view and the Command
 /// Palette, and act on the space shown. Every item acts on the row's space,
 /// shown or not. Items that do not apply are left out.
-pub fn menu_items(w: Ws, t: Target) -> Option<Vec<Item>> {
+///
+/// `remove_space` is what Remove Log Space does (the window's, `shell::close::remove_space`: it
+/// closes Compare tabs too), given by the caller.
+pub fn menu_items(w: Ws, t: Target, remove_space: fn(Ws, u64)) -> Option<Vec<Item>> {
     let id = match t {
         Target::Space(id) | Target::File(id, _) => id,
     };
@@ -740,9 +743,9 @@ pub fn menu_items(w: Ws, t: Target) -> Option<Vec<Item>> {
     }
     // Log Format ▸, as on a Static Log Space's rows: the Log Space's of several files, else the file's own.
     let formats = match (t, info.files.len() > 1) {
-        (Target::Space(id), true) => Some(crate::formats::editor::space_format_items(w, id)),
+        (Target::Space(id), true) => Some(crate::live::format_apply::space_format_items(w, id)),
         // A file of several: the format it reads alone with in this Log Space (ADR-0029).
-        (Target::File(id, i), true) => Some(crate::formats::editor::source_format_items(w, id, i)),
+        (Target::File(id, i), true) => Some(crate::live::format_apply::source_format_items(w, id, i)),
         _ => one.as_ref().map(|f| {
             let key = match &f.what {
                 Follow::File(p) => p.rsplit(['/', '\\']).next().unwrap_or(p).to_string(),
@@ -751,7 +754,7 @@ pub fn menu_items(w: Ws, t: Target) -> Option<Vec<Item>> {
                 Follow::Logcat(_) | Follow::LastBoot(_) => super::held::LOGCAT_KEY.to_string(),
                 Follow::Terminal => super::held::TERMINAL_KEY.to_string(),
             };
-            crate::formats::editor::file_format_items(w, std::path::Path::new(&key))
+            crate::live::format_apply::file_format_items(w, std::path::Path::new(&key))
         }),
     };
     // Log Format comes after Copy path; with no Copy path (a space of several files) it opens the group.
@@ -797,7 +800,7 @@ pub fn menu_items(w: Ws, t: Target) -> Option<Vec<Item>> {
     }
     // Order ▸ and Sort files by ▸: on the space's row, when it follows several files.
     if matches!(t, Target::Space(_)) {
-        out.extend(crate::spaces::actions::order_items(w, id, info.files.len()));
+        out.extend(crate::live::space_ops::order_items(w, id, info.files.len()));
         // Every line the Live Window holds, in the order shown, as one file.
         out.push(Item { sub: None, label: "Copy as one file", sep: false, run: Box::new(move || crate::live::copy_one_file::copy_as_one_file(w, id)) });
     }
@@ -825,7 +828,7 @@ pub fn menu_items(w: Ws, t: Target) -> Option<Vec<Item>> {
             sub: None,
             label: "Remove Log Space",
             sep: false,
-            run: Box::new(move || w.remove_space(id)),
+            run: Box::new(move || remove_space(w, id)),
         }),
     }
     Some(out)

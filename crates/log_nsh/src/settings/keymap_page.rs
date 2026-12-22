@@ -9,7 +9,10 @@ use nsh_core::element::input;
 use nsh_core::keyboard::{KeyCapture, KeyEvent};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use super::*;
+use crate::settings::CTRL_H;
+use crate::settings::KEYS_W;
+use crate::settings::SOURCE_W;
+use crate::settings::record;
 
 // ----- Keymap ---------------------------------------------------------------
 

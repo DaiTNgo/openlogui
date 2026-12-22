@@ -138,7 +138,7 @@ pub fn open(w: Ws) {
                 let found = blocking(read_system).await.unwrap_or_default();
                 f.list.set(Some(Arc::new(found)));
                 // The font in use, found once the list is whole.
-                let now = w.set.prefs.with_untracked(|p| p.choice(DATA_FONT));
+                let now = w.set.prefs().with_untracked(|p| p.choice(DATA_FONT));
                 if f.q.get_untracked().is_empty() {
                     if let Some(i) = rows_now(w).iter().position(|r| r.name.eq_ignore_ascii_case(&now)) {
                         move_to(f, w, i);
@@ -147,7 +147,7 @@ pub fn open(w: Ws) {
             })
         });
     } else {
-        let now = w.set.prefs.with_untracked(|p| p.choice(DATA_FONT));
+        let now = w.set.prefs().with_untracked(|p| p.choice(DATA_FONT));
         if let Some(i) = rows_now(w).iter().position(|r| r.name.eq_ignore_ascii_case(&now)) {
             f.sel.set(i);
         }

@@ -92,7 +92,7 @@ fn device_files_browse() {
     // The editor is the test: it notes the file it was asked to open.
     let opened: std::sync::Arc<std::sync::Mutex<Vec<PathBuf>>> = Default::default();
     let o2 = opened.clone();
-    log_nsh::devices::edit::set_opener(Some(Arc::new(move |p: &std::path::Path, _: &str| {
+    log_nsh::devices::set_opener(Some(Arc::new(move |p: &std::path::Path, _: &str| {
         o2.lock().unwrap().push(p.to_path_buf());
         Ok(())
     })));

@@ -287,8 +287,8 @@ fn show_find(w: Ws) {
 /// The field's text and Regex now.
 fn field_now(w: Ws, which: Which) -> (String, bool) {
     match which {
-        Which::Search => (w.query.get_untracked(), w.regex.get_untracked()),
-        Which::Find => (w.fp.find.get_untracked(), w.fp.find_regex.get_untracked()),
+        Which::Search => (w.search.query().get_untracked(), w.search.regex().get_untracked()),
+        Which::Find => (w.fp.find().get_untracked(), w.fp.find_regex().get_untracked()),
     }
 }
 
@@ -350,13 +350,10 @@ pub fn use_entry(w: Ws, which: Which, i: usize) {
     let Some(e) = h.with_untracked(|h| h.items.get(i).cloned()) else { return };
     match which {
         Which::Search => {
-            w.regex.set(e.regex);
-            w.query.set(e.text.clone());
+            w.search.set_text(e.text.clone(), e.regex);
         }
         Which::Find => {
-            w.fp.find_regex.set(e.regex);
-            w.fp.find.set(e.text.clone());
-            w.fp.find_at.set(None);
+            w.fp.recall_find(e.text.clone(), e.regex);
         }
     }
     h.update(|h| {
@@ -364,8 +361,8 @@ pub fn use_entry(w: Ws, which: Which, i: usize) {
     });
     close(w);
     let f = match which {
-        Which::Search => w.search.field,
-        Which::Find => w.fp.find_field,
+        Which::Search => w.search.field(),
+        Which::Find => w.fp.find_field(),
     };
     f.focus();
 }

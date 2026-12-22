@@ -4,9 +4,11 @@
 //! version ask (an agent is told, and the user answers in the app). Pairing and Switch to Wi-Fi
 //! save the address they found on the Device, as Settings does once Save is pressed.
 
+use crate::ws::Ws;
+use log_core::device::{Device, Kind};
 use super::cmds::{allowed, connected, device_of, save_device};
 use super::*;
-use crate::mcp::Level;
+use crate::command::Level;
 use crate::command::ctx::Ctx;
 use serde_json::{Value, json};
 
@@ -23,7 +25,7 @@ fn adb_device(cx: &Ctx, what: &str) -> Result<Device, String> {
 /// Why `confirm` is asked for the Restart: running programs on this computer or another lose their adb connection.
 pub(crate) const RESTART_CONFIRM: &str = "this restarts the adb server, and every tool using it loses its connection for a moment: pass `confirm: true` once the user wants it";
 
-fn answer(slot: crate::mcp::cmds::Later, r: Result<Value, String>) {
+fn answer(slot: crate::command::ctx::Later, r: Result<Value, String>) {
     slot.try_set(Some(r));
 }
 
@@ -50,7 +52,7 @@ pub(super) fn wifi(cx: &Ctx) -> Result<Value, String> {
         return Err(format!("{} is not connected over USB: Switch to Wi-Fi needs the cable", d.name));
     }
     cx.shared_note(format!("Switching {} to Wi-Fi", d.name));
-    let slot = crate::mcp::cmds::later();
+    let slot = cx.later();
     let (w, name) = (cx.w, d.name.clone());
     w.root.run(|| {
         spawn(async move {
@@ -97,10 +99,10 @@ pub(super) fn pair(cx: &Ctx) -> Result<Value, String> {
         return Err("missing `host`: the address the pairing dialog shows".into());
     }
     if let Some(ssh) = d.adb_server.ssh_device() {
-        crate::mcp::gate::gate(cx.w, Level::Devices, Some(ssh))?;
+        crate::devices::cmds::agent_gate(cx.w, Some(ssh))?;
     }
     cx.shared_note(format!("Pairing {} with {host}:{port}", d.name));
-    let slot = crate::mcp::cmds::later();
+    let slot = cx.later();
     let (w, name, on) = (cx.w, d.name.clone(), d.adb_server.clone());
     let addr = format!("{host}:{port}");
     w.root.run(|| {
@@ -134,11 +136,11 @@ pub(super) fn restart_server(cx: &Ctx) -> Result<Value, String> {
         return Err("a server at an address is never restarted from here".into());
     }
     if let Some(ssh) = d.adb_server.ssh_device() {
-        crate::mcp::gate::gate(cx.w, Level::Devices, Some(ssh))?;
+        crate::devices::cmds::agent_gate(cx.w, Some(ssh))?;
     }
     let verbose = cx.flag("verbose").unwrap_or(false);
     cx.shared_note(log_core::device::adb_server::restart_label(&d.adb_server).trim_end_matches('…').to_string());
-    let slot = crate::mcp::cmds::later();
+    let slot = cx.later();
     let (w, name, on) = (cx.w, d.name.clone(), d.adb_server.clone());
     w.root.run(|| {
         spawn(async move {

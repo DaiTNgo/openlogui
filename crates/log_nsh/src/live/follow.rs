@@ -1,7 +1,29 @@
 //! Following: opening the sources of a Live Log Space and putting it in a tab.
 
-use crate::spaces::{is_quiet};
-use super::*;
+use crate::kit::os_words::LOCAL_DEVICE;
+use crate::kit::os_words::shown_device_here;
+use crate::live::terminal;
+use log_core::device::Follow;
+use log_core::device;
+use std::sync::Arc;
+use std::sync::Mutex;
+use super::cache::cached;
+use super::held::LiveFile;
+use super::held::LiveSpace;
+use super::lifecycle::closed_live;
+use super::lifecycle::command_name;
+use super::lifecycle::keep_sources;
+use super::lifecycle::own_format;
+use super::lifecycle::source_of;
+use super::order::kept_file_order;
+use super::order::kept_row_order;
+use super::pump::start;
+use super::pump::tick_space;
+use super::state::SPACES;
+use super::state::is_live;
+use super::state::limits;
+use super::state::lock;
+use crate::ws::*;
 
 /// Follows `what` on the Device `device` in the Live Log Space `into`, or
 /// in a new one called `name` (None: the Device's name, numbered if taken).
@@ -106,12 +128,12 @@ pub(super) fn follow_open(
     // (multi-device-live-space): nothing says another Device's files cannot join it.
     let id = into.unwrap_or_else(|| {
         let id = w.next_id.get_untracked();
-        w.next_id.set(id + 1);
+        crate::spaces::set_next_id(w, id + 1);
         id
     });
     let space_name = match into {
-        Some(id) => w.name_of(id).unwrap_or_default(),
-        None => name.unwrap_or_else(|| crate::spaces::timeline::numbered(&shown_device_here(device), &w.names_taken())),
+        Some(id) => crate::spaces::show::name_of(w, id).unwrap_or_default(),
+        None => name.unwrap_or_else(|| crate::spaces::timeline::numbered(&shown_device_here(device), &crate::spaces::show::names_taken(w))),
     };
     let lib = crate::formats::library();
     let mut added = Vec::new();
@@ -199,8 +221,8 @@ pub(super) fn follow_open(
     // The tab shows at once (its lines come with the next pump); not for
     // an agent's Agent Tab (`state::quietly`).
     tick_space(w, id, true);
-    if let Some(sp) = w.loaded_space_untracked(id).filter(|_| !crate::spaces::is_quiet()) {
-        w.activate(Some(sp));
+    if let Some(sp) = crate::spaces::show::loaded_space_untracked(w, id).filter(|_| !crate::spaces::is_quiet()) {
+        crate::spaces::show::activate(w, Some(sp));
         w.list.scroll_to_end(false);
         w.live.at_end.set(true);
         w.live.unseen.set(0);

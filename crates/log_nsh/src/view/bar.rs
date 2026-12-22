@@ -71,14 +71,14 @@ fn field_btn() -> View {
 
 /// Go to time, right of Search: jumps to the first line at or after a moment, never narrows.
 pub fn go_to_field(w: Ws) -> View {
-    let Ws { gt_q, gt_field, .. } = w;
+    let (gt_q, gt_field) = (w.vw.gt_q, w.gt_field);
     // Enter, or ↵: Go to Time's Command with what was typed (one way to go there).
     let go_to_time = move || {
         let cx = crate::command::ctx::Ctx::shown(w).with_args(serde_json::json!({ "time": gt_q.get_untracked() }));
         let _ = super::nav::go_to_time(&cx);
     };
-    let gt_read = move || w.gt_read();
-    let gt_target = move || w.gt_target();
+    let gt_read = move || crate::view::actions::gt_read(w);
+    let gt_target = move || crate::view::actions::gt_target(w);
     // Red while the text is no time, or a time outside the file; blue while it is one.
     let wrong = move || {
         let (g, span) = gt_read();
@@ -191,7 +191,7 @@ pub(crate) struct QueryField {
     /// The field's text, its Regex switch, and why the text is no valid search.
     pub text: Signal<String>,
     pub regex: Signal<bool>,
-    pub error: Signal<Option<Bad>>,
+    pub error: ReadSignal<Option<Bad>>,
     /// The search in use, read tracked: it colors the Phrases while it was
     /// compiled from the very text in the field.
     pub compiled: Rc<dyn Fn() -> Option<Arc<Compiled>>>,
@@ -206,7 +206,7 @@ pub(crate) struct QueryField {
     pub regex_label: &'static str,
     pub regex_id: &'static str,
     /// Optional determinate loading progress (`Some(0..=100)`) drawn as a bottom bar.
-    pub loading: Signal<Option<u8>>,
+    pub loading: ReadSignal<Option<u8>>,
     pub loading_id: &'static str,
 }
 
@@ -344,20 +344,16 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
 /// the Matches. The clock before `.*` opens its Search History.
 pub fn search_field(w: Ws) -> View {
     use crate::search::history::{self, Which};
-    let Ws {
-        regex,
-        query,
-        search,
-        ..
-    } = w;
+    let search = w.search;
+    let (regex, query) = (search.regex_binding(), search.query_binding());
     let me = element_ref();
-    let bad = move || search.error.with(|e| e.is_some());
+    let bad = move || search.error().with(|e| e.is_some());
     let step: Rc<dyn Fn(bool)> = Rc::new(move |forward: bool| {
         let _ = crate::search::step(&crate::command::ctx::Ctx::shown(w), forward);
     });
     let tip = move || {
         let shift_enter = shift_enter();
-        SharedString::from(match search.error.get() {
+        SharedString::from(match search.error().get() {
             Some(b) => b.message,
             None if regex.get() => format!("Search — one regex over the whole line. ↑↓ or Enter / {shift_enter} for the next / previous match"),
             None => format!("Search — && and || combine, ( ) group, \"quotes\" keep a phrase. ↑↓ or Enter / {shift_enter} for the next / previous match"),
@@ -384,12 +380,12 @@ pub fn search_field(w: Ws) -> View {
             on_enter(true);
             history::note(w, Which::Search);
         })
-        .on_focus(move || search.focused.set(true))
+        .on_focus(move || search.set_focused(true))
         .on_blur(move || {
-            search.focused.set(false);
+            search.set_focused(false);
             history::note(w, Which::Search);
         })
-        .element_ref(&search.field)
+        .element_ref(&search.field())
         .test_id("search");
     let count = mono(move || SharedString::from(crate::search::position(w).unwrap_or_default()))
         .text_xs()
@@ -404,8 +400,8 @@ pub fn search_field(w: Ws) -> View {
     let q = QueryField {
         text: query,
         regex,
-        error: search.error,
-        compiled: Rc::new(move || search.found.with(|m| m.compiled.clone())),
+        error: search.error(),
+        compiled: Rc::new(move || search.found().with(|m| m.compiled.clone())),
         tip: Rc::new(tip),
         step,
         prev_label: format!("Previous match  {}", shift_enter()),
@@ -414,7 +410,7 @@ pub fn search_field(w: Ws) -> View {
         next_id: "search-next",
         regex_label: "Regex",
         regex_id: "regex",
-        loading: search.progress,
+        loading: search.progress(),
         loading_id: "search-loading",
     };
     query_field(q, field_input, Some(count), history::button(w, Which::Search))
@@ -460,8 +456,8 @@ fn scope_chip(w: Ws) -> View {
         // Every Live batch sets `w.file`: the counts are read again with it.
         let _ = w.file.get();
         let _ = w.spaces.get();
-        let Some((id, _)) = w.view_key() else { return view() };
-        let Some(chip) = crate::filter::scope::chip(w, id) else { return view() };
+        let Some((id, _)) = crate::spaces::show::view_key(w) else { return view() };
+        let Some(chip) = crate::live::scope::chip(w, id) else { return view() };
         let off = chip.text == "Scope off";
         let main = pressable()
             .h(px(size::BTN_SM))
@@ -490,7 +486,7 @@ fn scope_chip(w: Ws) -> View {
                     .label(format!("Drop the {} lines held outside the Scope", crate::kit::grouped(n)))
                     .test_id("scope-chip-drop")
                     .on_press(move || {
-                        crate::filter::scope::drop_outside(w, id);
+                        crate::live::scope::drop_outside(w, id);
                     })
                     .child(ui("Drop them now").text_xs().text_color(theme().primary)),
             );

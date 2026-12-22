@@ -24,31 +24,24 @@ mod menus;
 mod rows;
 mod transfers;
 
-pub use panel::*;
-pub use toolbar::*;
-pub use path::*;
-pub use dialogs::*;
-pub use filter::*;
-pub use selection::*;
-pub use list::*;
-pub use logcat::*;
-pub use menus::*;
-pub use rows::*;
-pub use transfers::*;
+use panel::{files_panel, is_adb, is_ssh};
+use toolbar::{bug_strip, toolbar};
+#[cfg(any(test, feature = "testing"))]
+use path::{edit_path, path_row, short};
+use dialogs::{ask_delete, big_box, clash_box, edit_box};
+use filter::filter_field;
+use selection::selection;
+use list::{COLS_MENU_W, CURSOR_EDGE, FILTER_W, HINT_H, LINK_NUDGE, OWNER_COL_W, PERM_COL_W, PERM_WHO_W, listing};
+use logcat::logcat_row;
+use menus::{cols_menu, ctx_menu, ctx_menu_fill, dir_menu, edit_row};
+use rows::{file_row, list_box, modified_label, upload_into};
+use transfers::transfers_panel;
 
 use nsh_icon_lucide::Lucide;
-use super::files_view::{self, SortKey};
-use super::{Conn, DPanel, Devs, Rt, View as DView, adb_app, base, edit, picked, xfer};
-use log_core::device::{self, FileEntry, Kind};
-use log_core::units::format_bytes;
+use super::{Conn, DPanel, View as DView};
 use crate::kit::*;
 use nsh_base::theme;
-use nsh_base::{ContextMenuElement, ContextMenuEvents, MenuEvent, context_menu, menu};
-use crate::kit::overlay::{menu_check_row, menu_list, menu_popup_style, menu_row, menu_sep};
 use crate::ws::*;
-use nsh_core::element::{input, overlay};
-use nsh_core::keymap::When;
-use nsh_core::overlay::{Align, Placement};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 

@@ -1,0 +1,140 @@
+//! The start of the picker: Recent and Devices.
+
+use nsh_icon_lucide::Lucide;
+use crate::kit::*;
+use nsh_base::theme;
+use crate::files::paths as picker;
+use crate::files::paths::{Recent, Verb};
+use crate::files::picker::{Choice, Pick};
+use crate::ws::*;
+use nsh_core::prelude::*;
+use crate::kit::tokens::AppTheme;
+use std::rc::Rc;
+use crate::live::open_picker::browse_mac;
+use crate::live::open_picker::head;
+use crate::live::open_picker::is_archive_name;
+use crate::live::open_picker::keep_recent;
+use crate::live::open_picker::row;
+use crate::files::picker::{RECENT_EDIT_W, RECENT_VERB_W, nav, seg};
+
+// ----- the start: Recent, Devices, this Mac --------------------------------------
+
+/// One click in Recent: the files open again, the way they were opened.
+pub fn reopen(w: Ws, r: Recent) {
+    crate::files::picker::actions::close_picker(w);
+    match (&r.device, r.verb) {
+        (None, Verb::Follow) => {
+            crate::live::follow_local(w, r.paths.clone(), None, Some(r.name.clone()), Vec::new());
+            keep_recent(w, Recent { at: picker::now(), ..r });
+        }
+        (None, _) => crate::spaces::open::open_new_space(w, r.paths, None, Vec::new()),
+        (Some(_), _) => crate::live::picker::reopen(w, r),
+    }
+}
+
+/// ⋯ on a Recent row: the picker shows it, to change before opening.
+pub fn change_first(w: Ws, r: Recent) {
+    let o = w.pk.opt();
+    o.apply(Choice::Adv(true));
+    match &r.device {
+        None => {
+            let dir = r.paths.first().and_then(|p| p.parent()).map(picker::tilde).unwrap_or_else(|| "~/".into());
+            nav(w, format!("{}/", dir.trim_end_matches('/')));
+            w.pk.apply(Pick::Ticked(r.paths.clone()));
+            o.apply(Choice::FollowLocal(r.verb == Verb::Follow));
+        }
+        Some(d) => {
+            o.apply(Choice::Copy(r.verb == Verb::Copy));
+            match &r.glob {
+                Some(g) => {
+                    nav(w, format!("{d}:{g}"));
+                    w.live.pk.ticks.set(Vec::new());
+                }
+                None => {
+                    let first = r.paths.first().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+                    nav(w, format!("{d}:{}", log_core::device::dir_of(&first)));
+                    w.live.pk.ticks.set(r.paths.iter().map(|p| p.to_string_lossy().into_owned()).collect());
+                }
+            }
+        }
+    }
+}
+
+pub(crate) fn start_list(w: Ws) -> View {
+    let Ws { recent, .. } = w;
+    let pk_field = w.pk.field();
+    let o = w.pk.opt();
+    let mut v = view().py_1();
+    // This computer's section: the Open / Follow switch (which "Browse this Mac…" obeys
+    // too), the Terminal, "Follow a browser…" and the system's open dialog.
+    let this_part = move || -> View {
+        let follow = o.follow_local().get();
+        let switch = seg(vec![
+            ("Open as they are".into(), !follow, "pk-start-open".into(), o.pick(Choice::FollowLocal(false))),
+            ("Follow as they grow".into(), follow, "pk-start-follow".into(), o.pick(Choice::FollowLocal(true))),
+        ]);
+        view()
+            .child(head(crate::kit::os_words::this_computer_here().into()))
+            .child(view().px_3p5().py_1().child(switch))
+            .child(row(Lucide::Terminal, theme().hint(), "Terminal…".into(), "a shell in a new Log Space: what its commands print is the log".into(), String::new()).test_id("pk-terminal").on_press(move || {
+                crate::files::picker::actions::close_picker(w);
+                crate::live::terminal::make(w);
+            }))
+            .child(row(Lucide::Globe, theme().hint(), "Follow a browser…".into(), "the console of a web app in Chrome or Edge".into(), String::new()).test_id("pk-follow-browser").on_press(move || crate::live::follow_browser::open_dialog(w)))
+            .child(row(Lucide::Monitor, theme().hint(), crate::kit::os_words::browse_label_here(), "the system's open dialog".into(), String::new()).test_id("pk-browse").on_press(move || browse_mac(w)))
+    };
+    let rec = recent.get();
+    if !rec.is_empty() {
+        v = v.child(head("Recent — one click opens it again".into()));
+        let now = picker::now();
+        for (i, r) in rec.into_iter().enumerate() {
+            let glyph = match (&r.device, &r.glob, r.paths.len()) {
+                (_, Some(_), _) => Lucide::Asterisk,
+                (Some(_), None, _) => Lucide::Server,
+                (None, None, 1) => if is_archive_name(&r.paths[0].to_string_lossy()) { Lucide::FileArchive } else { Lucide::File },
+                _ => Lucide::Archive,
+            };
+            let name = match (r.glob_name(), r.paths.as_slice()) {
+                (Some(g), _) => g.to_string(),
+                (None, [one]) => one.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_else(|| r.name.clone()),
+                _ => r.name.clone(),
+            };
+            let (r1, r2) = (r.clone(), r.clone());
+            v = v.child(
+                view()
+                    .flex_row()
+                    .items_center()
+                    .child(row(glyph, theme().hint(), name, r.place(), picker::ago(r.at, now)).flex_1().test_id(&format!("recent-{i}")).on_press(move || reopen(w, r1.clone())))
+                    .child(
+                        pressable()
+                            .w(px(RECENT_EDIT_W))
+                            .h(px(size::FIELD_H))
+                            .items_center()
+                            .justify_center()
+                            .label("Change before opening")
+                            .test_id(&format!("recent-edit-{i}"))
+                            .on_press(move || change_first(w, r2.clone()))
+                            .child(more_dots(size::ICON).text_color(theme().hint())),
+                    )
+                    .child(view().w(px(RECENT_VERB_W)).pr_3p5().items_end().child(ui(format!("{} ⏎", r.verb.label())).text_xs().text_color(theme().faint()))),
+            );
+        }
+    }
+    // Devices: a press types `name:` to browse it; Quick Connect for a host that is not one.
+    let devs = w.dev.list().get();
+    v = v.child(head("Devices — pick one to browse it".into()));
+    let all = o.more_devs().get();
+    let n = devs.len();
+    for d in devs.into_iter().take(if all { usize::MAX } else { 4 }) {
+        let typed = format!("{}:", d.name);
+        v = v.child(row(Lucide::Server, theme().hint(), d.name.clone(), d.full(), String::new()).test_id(&format!("pk-dev-{}", d.name)).on_press(move || nav(w, typed.clone())));
+    }
+    if !all && n > 4 {
+        v = v.child(row(Lucide::Server, theme().ghost(), format!("+{} more", n - 4), String::new(), String::new()).test_id("pk-dev-more").on_press(move || o.apply(Choice::MoreDevs(true))));
+    }
+    v = v.child(row(Lucide::Plus, theme().hint(), "Quick Connect…".into(), "a server that is no Device yet".into(), crate::kit::key_label("mod+shift+o")).test_id("pk-quick").on_press(move || {
+        o.apply(Choice::Quick(true));
+        pk_field.focus();
+    }));
+    v.child(this_part()).child(crate::live::android::part(w))
+}

@@ -13,12 +13,12 @@ mod toast;
 mod undo;
 
 use crate::spaces::{Build, SharedSpace};
-use crate::view::{Cols, TabView};
-pub use ids::*;
-pub use toast::*;
-pub use undo::*;
+pub(crate) use crate::view::TabView;
+pub(crate) use ids::{GroupId, LeftPanel, Page, Panel, SettingsJump, ViewId, close_page, show_page};
+pub(crate) use toast::{Toast, ToastAction, ToastButton, ToastHold, acting, by_agent};
+pub(crate) use undo::Undo;
 
-use crate::files::paths::{self as picker, Recent};
+use crate::files::paths::Recent;
 use crate::files::reading::Stats;
 use crate::spaces::entry::{SpaceEntry, TabRef};
 use nsh_core::element::ElementRef;
@@ -33,65 +33,54 @@ pub struct Ws {
     /// Every Log Space, read or not, in sidebar order (`saved`); the tabs, in
     /// tab order; and what the log tab shows (a tab's Log Space or File View),
     /// with its counts and name.
-    pub spaces: Signal<Vec<SpaceEntry>>,
-    pub tabs: Signal<Vec<TabRef>>,
-    pub file: Signal<Option<SharedSpace>>,
+    pub sp: crate::spaces::SpacesState,
+    pub spaces: ReadSignal<Vec<SpaceEntry>>,
+    pub tabs: ReadSignal<Vec<TabRef>>,
+    pub file: ReadSignal<Option<SharedSpace>>,
     /// What `file` shows, as rows ([`Build`]). The same while a Live batch
     /// only adds rows at the end, so what reads it (a row on screen) is not
     /// drawn again for one; it reads `file` untracked.
     pub build: Memo<Option<Build>>,
-    /// The key of the view `file` shows ([`Ws::view_key`]): its Log Space's id and the
+    /// The key of the view `file` shows ([`crate::spaces::show::view_key`]): its Log Space's id and the
     /// file of a File View. The same for every Live batch, so what only needs to know
     /// which view shows reads this, not `file`.
     pub shown_key: Memo<Option<(u64, Option<usize>)>>,
-    pub next_id: Signal<u64>,
-    pub stats: Signal<Option<Stats>>,
-    pub shown_name: Signal<String>,
-    pub status: Signal<String>,
+    pub next_id: ReadSignal<u64>,
+    pub stats: ReadSignal<Option<Stats>>,
+    pub shown_name: ReadSignal<String>,
+    pub status: ReadSignal<String>,
     /// Unified determinate loading progress (`Some(0..=100)`) while unpacking / indexing.
-    pub load_pct: Signal<Option<u8>>,
+    pub load_pct: ReadSignal<Option<u8>>,
     /// The Open picker (⌘O), and its Recent list.
     pub pk: crate::files::picker::Picker,
-    pub recent: Signal<Vec<Recent>>,
-    pub open_menu: Signal<bool>,
+    pub recent: ReadSignal<Vec<Recent>>,
+    pub open_menu: ReadSignal<bool>,
     pub selected: Signal<Option<usize>>,
     /// Docks, panels and bars, toggled from the status bar and the view bar.
     pub left: Signal<Option<LeftPanel>>,
     pub side: Signal<bool>,
     pub panel: Signal<Panel>,
-    pub focus_open: Signal<bool>,
+    pub focus_open: ReadSignal<bool>,
     /// Go to time: the field.
-    pub gt_q: Signal<String>,
+    pub gt_q: ReadSignal<String>,
     pub gt_field: ElementRef,
     /// What ⌘Z takes back, newest last.
     pub undo_stack: Signal<Vec<Undo>>,
     /// The short note in the status bar, if one shows.
     pub toast: Signal<Option<Toast>>,
-    pub regex: Signal<bool>,
-    pub cols: Signal<Cols>,
-    /// How wide each column is, for the Column Headers and the rows of both
-    /// views: the longest value it holds (`grid::col_widths`).
-    pub(crate) widths: Signal<crate::view::grid::ColWidths>,
-    /// What the width of the columns remembers while the window is open (not
-    /// kept): the widest each Auto column has been, per Log Space.
-    pub(crate) width_memo: Stored<crate::view::grid::WidthMemo>,
+    /// What `view/` keeps: the Agent Tabs' Views, the column widths (written by `view/` only).
+    pub vw: crate::view::ViewsState,
+    /// How wide each column is, for the Column Headers and the rows of both views.
+    pub(crate) widths: ReadSignal<crate::view::grid::ColWidths>,
     /// Detected columns switched on in Columns (off by default), by key.
-    pub det_cols: Signal<Vec<String>>,
-    pub query: Signal<String>,
-    pub time_from: Signal<String>,
-    pub time_to: Signal<String>,
     /// The Parsed View's list (to scroll it).
     pub list: ElementRef,
     /// The Main View's horizontal scroll view (the header and the rows).
     pub hscroll: ElementRef,
     /// How wide the Main View's sideways scroll view is (its viewport).
-    pub hscroll_w: Signal<f32>,
-    /// Counts each Scope change and "Drop them now": the Main View's rows are
-    /// drawn again, a line held outside the Scope now muted (or not) at once.
-    pub scope_epoch: Signal<u64>,
     /// Counts each time the user shows a tab (a Log Space or its file, an
     /// Agent Tab): the tab strip brings the shown tab into sight then.
-    pub tab_reveal: Signal<u64>,
+    pub tab_reveal: ReadSignal<u64>,
     /// The open pages (tabs that are not Log Spaces), and the one shown: while
     /// one shows, the center is that page instead of the Log Space in `file`.
     pub pages: Signal<Vec<Page>>,
@@ -102,18 +91,24 @@ pub struct Ws {
     /// so the status bar and right dock (one per Device) are not made again on
     /// every change of page, only when the Device changes.
     pub shown_dev: Memo<Option<String>>,
-    /// The Log Spaces sidebar: which spaces are collapsed.
+    /// The Log Spaces sidebar: hover and drop targets.
     pub sb: crate::shell::left_dock::Sidebar,
     /// Search: its Matches (for the view, the ruler and the Focus Pane) and its error.
     pub search: crate::search::Search,
-    /// Filter and Highlight Rules (the right dock's panels).
-    pub fh: crate::filter::compute::FilterHl,
+    /// The Filter (the right dock's panel) and what it worked out.
+    pub filter: crate::filter::Filter,
+    /// The Highlight Rules (the right dock's panel).
+    pub hl: crate::highlight::Highlights,
     /// Lines selected in the gutter, Bookmarks, Markers (`marks`).
     pub marks: crate::marks::Marks,
     /// The Command Palette (⌘K) and its registry of commands.
     pub palette: crate::palette::Palette,
     /// Settings and the Log Format editors.
     pub set: crate::settings::SettingsState,
+    /// The Log Formats page's Highlight Templates sections (written by `highlight/`).
+    pub tpl: crate::highlight::format_templates::TemplatesState,
+    /// The Plugins page: the plugin waiting to be installed, the Log Formats offered, the last reads (written by `formats/`).
+    pub plugins: crate::formats::plugins_page::PluginsState,
     /// The Theme in use and its picker.
     pub theme: crate::settings::appearance::ThemeState,
     pub fmt: crate::formats::editor::FormatState,
@@ -122,7 +117,7 @@ pub struct Ws {
     /// The Focus Pane's Focus Tabs: their lines, Find, and the pane's gutter.
     pub fp: crate::focus::tabs::Fp,
     /// The Terminal of the log tab (`/` commands, `!` on a Device).
-    pub term: crate::terminal::Term,
+    pub term: crate::live::console::Term,
     /// The Commands dock, the Commands tabs and the Terminal's pins.
     pub cmds: crate::commands::Cmds,
     /// What the Log Spaces menu asks first: Rename….
@@ -136,12 +131,11 @@ pub struct Ws {
     /// Search History: Search's and Focus Find's, and the list open.
     pub hist: crate::search::history::Hist,
     /// The View the log tab shows: the user's (the window's own signals,
-    /// [`Ws::user_view`]) or an Agent Tab's, mirrored into them while it
-    /// shows ([`Ws::show_view`]).
+    /// [`crate::view::actions::user_view`]) or an Agent Tab's, mirrored into them while it
+    /// shows ([`crate::view::actions::show_view`]).
     pub shown: Signal<ViewId>,
     /// Every Agent Tab's View (the user's is not listed: it is the window's).
-    pub views: Signal<Vec<TabView>>,
-    pub(crate) next_view: Signal<u32>,
+    pub views: ReadSignal<Vec<TabView>>,
     /// The Agent Groups (ADR-0025): their codes, names, colours, Follow
     /// agent and busy marks. For the session only (`agent_group`).
     pub groups: crate::spaces::agent_groups::Groups,
@@ -154,47 +148,43 @@ pub struct Ws {
 impl Ws {
     /// Made once, in the root component (its signals live as long as the window).
     pub fn new() -> Self {
-        let file: Signal<Option<SharedSpace>> = signal(None);
         let live = crate::live::Live::new();
         let page: Signal<Option<Page>> = signal(None);
         let dev = crate::devices::Devs::new();
+        let sp = crate::spaces::SpacesState::new();
+        let vw = crate::view::ViewsState::new();
+        let pk = crate::files::picker::Picker::new();
+        let bottom = crate::bottom::Bottom::new();
         Ws {
             root: Owner::current(),
-            spaces: signal(Vec::new()),
-            tabs: signal(Vec::new()),
-            file,
-            build: computed(move || file.with(|f| f.as_ref().map(SharedSpace::build))),
-            shown_key: computed(move || file.with(|f| f.as_ref().map(|f| (f.id, f.part)))),
-            next_id: signal(1),
-            stats: signal(None),
-            shown_name: signal(String::new()),
-            status: signal(String::from("No Log Space")),
-            load_pct: signal(None),
-            pk: crate::files::picker::Picker::new(),
-            recent: signal(picker::load_recent()),
-            open_menu: signal(false),
+            sp,
+            spaces: sp.entries(),
+            tabs: sp.tabs(),
+            file: sp.file(),
+            build: computed(move || sp.file().with(|f| f.as_ref().map(SharedSpace::build))),
+            shown_key: computed(move || sp.file().with(|f| f.as_ref().map(|f| (f.id, f.part)))),
+            next_id: sp.next_id(),
+            stats: sp.stats(),
+            shown_name: sp.shown_name(),
+            status: sp.status(),
+            load_pct: sp.load_pct(),
+            pk,
+            recent: pk.recent(),
+            open_menu: pk.open_menu(),
             selected: signal(None),
             left: signal(Some(LeftPanel::Spaces)),
             side: signal(true),
             panel: signal(Panel::Filter),
-            focus_open: signal(false),
-            gt_q: signal(String::new()),
+            focus_open: bottom.open(),
+            gt_q: vw.gt_q(),
             gt_field: element_ref(),
             undo_stack: signal(Vec::new()),
             toast: signal(None),
-            regex: signal(false),
-            cols: signal(Cols::starting(true)),
-            det_cols: signal(Vec::new()),
-            widths: signal(crate::view::grid::ColWidths::default()),
-            width_memo: stored(crate::view::grid::WidthMemo::default()),
-            query: signal(String::new()),
-            time_from: signal(String::new()),
-            time_to: signal(String::new()),
+            vw,
+            widths: vw.widths(),
             list: element_ref(),
             hscroll: element_ref(),
-            hscroll_w: signal(0.0),
-            scope_epoch: signal(0),
-            tab_reveal: signal(0),
+            tab_reveal: sp.tab_reveal(),
             pages: signal(Vec::new()),
             cmp: crate::compare::Compares::new(),
             page,
@@ -204,24 +194,26 @@ impl Ws {
             }),
             sb: crate::shell::left_dock::Sidebar::new(),
             search: crate::search::Search::new(),
-            fh: crate::filter::compute::FilterHl::new(),
+            filter: crate::filter::Filter::new(),
+            hl: crate::highlight::Highlights::new(),
             marks: crate::marks::Marks::new(),
             palette: crate::palette::Palette::new(crate::shell::registry::all()),
             set: crate::settings::SettingsState::new(),
+            tpl: crate::highlight::format_templates::TemplatesState::new(),
+            plugins: crate::formats::plugins_page::PluginsState::new(),
             theme: crate::settings::appearance::ThemeState::new(),
             fmt: crate::formats::editor::FormatState::new(),
             dev,
             fp: crate::focus::tabs::Fp::new(),
-            term: crate::terminal::Term::new(computed(move || crate::terminal::shell_devices(file, live.info(), dev.list))),
+            term: crate::live::console::Term::new(computed(move || crate::live::console::shell_devices(sp.file(), live.info(), dev.list()))),
             cmds: crate::commands::Cmds::new(),
             ask: crate::spaces::ask::SpaceAsk::new(),
             share: crate::view::share::Share::new(),
             live,
-            bottom: crate::bottom::Bottom::new(),
+            bottom,
             hist: crate::search::history::Hist::new(),
             shown: signal(ViewId::USER),
-            views: signal(Vec::new()),
-            next_view: signal(1),
+            views: vw.views(),
             groups: crate::spaces::agent_groups::Groups::new(),
             mirror: stored(None),
             user_key: stored(None),
@@ -232,8 +224,7 @@ impl Ws {
 impl Ws {
     /// Shows Settings on `page` (its tab opens if it is not open).
     pub fn open_settings(self, page: log_core::prefs::SetPage) {
-        self.set.page.set(page);
-        self.set.q.set(String::new());
-        self.show_page(Page::Settings);
+        crate::settings::show_page_on(self, page);
+        crate::ws::show_page(self, Page::Settings);
     }
 }

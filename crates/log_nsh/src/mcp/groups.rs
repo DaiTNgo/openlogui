@@ -14,8 +14,8 @@
 //! Watch (at most 3 tabs, the user's counted; refused, the tab still opens
 //! and the answer says why). `list_tabs` gives each tab's Watch.
 
-use crate::spaces::{quietly};
-use crate::spaces::agent_groups::TABS_MAX;
+use crate::spaces::quietly;
+use crate::mcp::agent_groups::TABS_MAX;
 use crate::ws::acting;
 use crate::mcp::bridge::{BridgeError, WsHandle};
 use crate::mcp::gate::{Level, gate};
@@ -99,7 +99,7 @@ pub struct CloseTab {
 /// One Agent Tab as `open_tab` and `list_tabs` give it.
 pub(crate) fn tab_json(w: Ws, view: ViewId) -> Option<Value> {
     let t = w.tabs.with_untracked(|v| v.iter().find(|t| !t.is_user() && t.view == view).copied())?;
-    let v = w.view(view)?;
+    let v = crate::view::actions::view(w, view)?;
     let (name, kind, made_by, names) = w.spaces.with_untracked(|s| s.iter().find(|e| e.id == t.space).map(|e| (e.name.clone(), e.kind, e.made_by.clone(), e.names.clone())))?;
     let rows = v.file.with_untracked(|f| f.as_ref().map(|f| f.space.len()));
     let query = v.query.get_untracked();
@@ -121,8 +121,8 @@ pub(crate) fn tab_json(w: Ws, view: ViewId) -> Option<Value> {
 /// `open_group`, on the UI thread.
 fn open_group_on(w: Ws, name: Option<String>) -> Result<Value, String> {
     gate(w, Level::Control, None)?;
-    let (g, code) = w.open_group(name)?;
-    let name = w.group(g).map(|g| g.name).unwrap_or_default();
+    let (g, code) = crate::spaces::agent_groups::open_group(w, name)?;
+    let name = crate::spaces::agent_groups::group(w, g).map(|g| g.name).unwrap_or_default();
     log::info!("MCP Agent Group opened: \"{name}\"");
     Ok(json!({ "group": code, "name": name, "tabs_max": TABS_MAX }))
 }
@@ -137,9 +137,9 @@ pub async fn open_group(ui: &WsHandle, a: OpenGroup, who: &Who) -> Result<Value,
 
 /// `list_tabs`, on the UI thread.
 fn list_on(w: Ws, code: &str) -> Result<Value, String> {
-    let g = w.group_by_code(code)?;
-    let group = w.group(g).ok_or("This Agent Group is closed.")?;
-    let tabs: Vec<Value> = w.group_tabs(g).into_iter().filter_map(|(_, t)| tab_json(w, t.view)).collect();
+    let g = crate::spaces::agent_groups::group_by_code(w, code)?;
+    let group = crate::spaces::agent_groups::group(w, g).ok_or("This Agent Group is closed.")?;
+    let tabs: Vec<Value> = crate::spaces::agent_groups::group_tabs(w, g).into_iter().filter_map(|(_, t)| tab_json(w, t.view)).collect();
     Ok(json!({ "name": group.name, "follow": group.follow, "tabs": tabs, "tabs_max": TABS_MAX }))
 }
 
@@ -153,22 +153,28 @@ fn close_on(w: Ws, a: CloseTab) -> Result<Value, String> {
     gate(w, Level::Control, None)?;
     let on = resolve(w, a.target.as_deref(), a.group.as_deref(), true)?;
     if !on.user {
-        w.close_agent_tab(on.view)?;
+        crate::view::agent_groups::close_agent_tab(w, on.view)?;
         return Ok(json!({ "closed": tab_id(on.view) }));
     }
     // The tab the user is looking at: a page (Settings, a Device…), or a log tab.
     if let Some(p) = w.page.get_untracked() {
         let title = p.label();
         acting(Some(&on.actor), || {
-            w.close_page(&p);
-            w.say(format!("Closed {title}"));
+            // Like the tab's x: changes not saved ask first, and the tab stays.
+            if crate::devices::edit::ask_before_close_page(w, &p) {
+                w.say(format!("{title} has changes not saved: asked before closing"));
+            } else {
+                crate::ws::close_page(w, &p);
+                w.say(format!("Closed {title}"));
+            }
         });
-        return Ok(json!({ "closed": "user", "page": title }));
+        let closed = !w.pages.with_untracked(|v| v.contains(&p));
+        return Ok(if closed { json!({ "closed": "user", "page": title }) } else { json!({ "closed": false, "page": title, "asked": "changes not saved" }) });
     }
-    let Some(i) = w.shown_tab() else { return Err("No tab is shown: there is nothing to close.".into()) };
-    let name = w.tabs.with_untracked(|v| v.get(i).map(|t| t.space)).and_then(|id| w.name_of(id)).unwrap_or_default();
+    let Some(i) = crate::spaces::show::shown_tab(w) else { return Err("No tab is shown: there is nothing to close.".into()) };
+    let name = w.tabs.with_untracked(|v| v.get(i).map(|t| t.space)).and_then(|id| crate::spaces::show::name_of(w, id)).unwrap_or_default();
     acting(Some(&on.actor), || {
-        w.close_tab(i);
+        crate::view::tabs::close_tab(w, i);
         w.say(format!("Closed the tab {name}"));
     });
     Ok(json!({ "closed": "user", "name": name }))
@@ -262,9 +268,9 @@ fn open_on_space(w: Ws, g: GroupId, actor: &str, id: u64, part: Option<usize>, o
             gate(w, Level::Devices, Some(&dev))?;
         }
     }
-    let had = w.agent_tab(g, id, part);
-    let view = w.open_group_tab(g, id, part)?;
-    w.agent_touched(g, view);
+    let had = crate::view::actions::agent_tab(w, g, id, part);
+    let view = crate::view::agent_groups::open_group_tab(w, g, id, part)?;
+    crate::view::agent_groups::agent_touched(w, g, view);
     if loaded || had.is_some() {
         // A tab it had on a Dormant Log Space: read again by the call.
         calls.add(w, view, true)?;
@@ -279,8 +285,7 @@ fn open_on_space(w: Ws, g: GroupId, actor: &str, id: u64, part: Option<usize>, o
             acting(Some(actor), || crate::spaces::quietly(|| crate::live::reopen(w, id)));
             opened.set(Some(Ok(view)));
         }
-        SpaceKind::Static => w.read_quietly(
-            Some(id),
+        SpaceKind::Static => crate::spaces::open::read_quietly(w, Some(id),
             Vec::new(),
             None,
             Box::new(move |w: Ws, r: Result<u64, String>| match r {
@@ -289,7 +294,7 @@ fn open_on_space(w: Ws, g: GroupId, actor: &str, id: u64, part: Option<usize>, o
                 }
                 Err(e) => {
                     // Nothing stays of a tab that could not read.
-                    let _ = w.close_agent_tab(view);
+                    let _ = crate::view::agent_groups::close_agent_tab(w, view);
                     opened.try_set(Some(Err(e)));
                 }
             }),
@@ -302,7 +307,7 @@ fn open_on_space(w: Ws, g: GroupId, actor: &str, id: u64, part: Option<usize>, o
 /// The call runs on the Agent Tab once it is open (`calls`).
 fn start_open(w: Ws, a: OpenTab, paths: Option<Vec<PathBuf>>, live: bool, calls: Calls) -> Result<Opened, String> {
     gate(w, Level::Control, None)?;
-    let g = w.group_by_code(&a.group)?;
+    let g = crate::spaces::agent_groups::group_by_code(w, &a.group)?;
     let actor = target::actor_of(w, Some(g));
     let opened: Opened = signal(None);
     if let Some(device) = a.device.as_deref().map(str::trim).filter(|d| !d.is_empty()).map(str::to_string) {
@@ -326,7 +331,7 @@ fn start_open(w: Ws, a: OpenTab, paths: Option<Vec<PathBuf>>, live: bool, calls:
         open_on_space(w, g, &actor, id, part, opened, &calls)?;
         return Ok(opened);
     };
-    if w.group_tabs(g).len() >= TABS_MAX {
+    if crate::spaces::agent_groups::group_tabs(w, g).len() >= TABS_MAX {
         // Refused before anything is read or made.
         return Err(format!("The Agent Group \"{actor}\" already has {TABS_MAX} Agent Tabs, the most a group can have: close one (close_tab) before opening another."));
     }
@@ -341,8 +346,8 @@ fn start_open(w: Ws, a: OpenTab, paths: Option<Vec<PathBuf>>, live: bool, calls:
             return Err(why.unwrap_or_else(|| "Could not follow those files".into()));
         }
         crate::spaces::actions::set_made_by(w, before, Some(actor.clone()));
-        let view = w.open_group_tab(g, before, None)?;
-        w.agent_touched(g, view);
+        let view = crate::view::agent_groups::open_group_tab(w, g, before, None)?;
+        crate::view::agent_groups::agent_touched(w, g, view);
         calls.add(w, view, false)?;
         opened.set(Some(Ok(view)));
         return Ok(opened);
@@ -351,7 +356,7 @@ fn start_open(w: Ws, a: OpenTab, paths: Option<Vec<PathBuf>>, live: bool, calls:
         open_on_space(w, g, &actor, id, None, opened, &calls)?;
         return Ok(opened);
     }
-    w.read_quietly(None, paths, a.name.clone(), after_read(g, actor.clone(), calls, opened));
+    crate::spaces::open::read_quietly(w, None, paths, a.name.clone(), after_read(g, actor.clone(), calls, opened));
     Ok(opened)
 }
 
@@ -361,11 +366,11 @@ fn after_read(g: GroupId, actor: String, calls: Calls, opened: Opened) -> Box<dy
     Box::new(move |w: Ws, r: Result<u64, String>| {
         let r = r.and_then(|id| {
             crate::spaces::actions::set_made_by(w, id, Some(actor.clone()));
-            let name = w.name_of(id).unwrap_or_default();
+            let name = crate::spaces::show::name_of(w, id).unwrap_or_default();
             // A new Log Space in the sidebar: the user is told who made it.
             acting(Some(&actor), || w.say(format!("Opened {name}")));
-            let view = w.open_group_tab(g, id, None)?;
-            w.agent_touched(g, view);
+            let view = crate::view::agent_groups::open_group_tab(w, g, id, None)?;
+            crate::view::agent_groups::agent_touched(w, g, view);
             calls.add(w, view, false)?;
             Ok(view)
         });
@@ -408,7 +413,7 @@ fn start_open_remote(w: Ws, g: GroupId, actor: &str, a: OpenTab, device: String,
     if w.dev.rt_of(&device).conn != crate::devices::Conn::On {
         return Err(format!("{device} is not connected: run_command devices.connect first"));
     }
-    if w.group_tabs(g).len() >= TABS_MAX {
+    if crate::spaces::agent_groups::group_tabs(w, g).len() >= TABS_MAX {
         return Err(format!("The Agent Group \"{actor}\" already has {TABS_MAX} Agent Tabs, the most a group can have: close one (close_tab) before opening another."));
     }
     let files = remote_paths(a.paths.as_deref().unwrap_or_default())?;
@@ -423,8 +428,8 @@ fn start_open_remote(w: Ws, g: GroupId, actor: &str, a: OpenTab, device: String,
             return Err(why.unwrap_or_else(|| format!("Could not follow those files on {device}")));
         };
         crate::spaces::actions::set_made_by(w, id, Some(actor.to_string()));
-        let view = w.open_group_tab(g, id, None)?;
-        w.agent_touched(g, view);
+        let view = crate::view::agent_groups::open_group_tab(w, g, id, None)?;
+        crate::view::agent_groups::agent_touched(w, g, view);
         calls.add(w, view, false)?;
         opened.set(Some(Ok(view)));
         return Ok(opened);
@@ -432,8 +437,9 @@ fn start_open_remote(w: Ws, g: GroupId, actor: &str, a: OpenTab, device: String,
     // Copied first (a Transfer on the Device, in its list), then read as files of this computer.
     let (name, then) = (a.name.clone(), after_read(g, actor.to_string(), calls, opened));
     acting(Some(actor), || {
-        crate::devices::copy_then(w, &device, files, move |r| match r {
-            Ok(paths) => w.read_quietly(None, paths, name, then),
+        let held = crate::spaces::remote_copies::copies_held(w, &crate::devices::copy_targets(&device, &files).0).1;
+        crate::devices::copy_then(w, &device, files, held, move |r| match r {
+            Ok(paths) => crate::spaces::open::read_quietly(w, None, paths, name, then),
             Err(e) => then(w, Err(e)),
         })
     });
@@ -449,7 +455,7 @@ fn open_done(w: Ws, s: &Result<Opened, String>) -> Option<Result<Value, String>>
     match opened.get()? {
         Err(e) => Some(Err(e)),
         Ok(view) => {
-            let Some(v) = w.view(view) else { return Some(Err("The Agent Tab was closed while its lines were read.".into())) };
+            let Some(v) = crate::view::actions::view(w, view) else { return Some(Err("The Agent Tab was closed while its lines were read.".into())) };
             // Its lines: once its Log Space is read (and a File View's file made).
             v.file.with(|f| f.is_some()).then(|| untracked(|| tab_json(w, view)).ok_or_else(|| "The Agent Tab was closed.".to_string()))
         }

@@ -5,7 +5,14 @@
 //! format, and the installed Reader Plugins. Install, Attach, Reload and Remove of a plugin are the
 //! user's (`mcp::gate::user_only_command`).
 
-use super::*;
+use super::form::{Draft, draft_of, finish_write, retab, write};
+use crate::command::args::{Arg, ArgKind};
+use crate::command::ctx::Ctx;
+use crate::formats;
+use crate::ws::*;
+use log_core::log_format::{LogFormat, compile_template};
+use log_core::telemetry::ReaderRef;
+use serde_json::{Value, json};
 use crate::formats::plugins_page;
 use log_core::plugin::SettingKind;
 
@@ -26,11 +33,11 @@ fn sync_tabs(w: Ws, id: &str) {
 }
 
 /// The draft of `f` with what the call changes, saved as Save does; the result says what was kept.
-fn save_changed(w: Ws, mut d: Draft) -> Result<Value, String> {
+fn save_changed(w: Ws, mut d: Draft, reread: fn(Ws, u64)) -> Result<Value, String> {
     d.good = d.template.clone();
     let done = write(w, &d).map_err(|e| e.why().to_string())?;
     sync_tabs(w, &done.id);
-    finish_write(w, &done);
+    finish_write(w, &done, reread);
     let f = find(&done.id)?;
     Ok(json!({ "id": f.id, "name": f.name, "globs": f.globs, "template": f.template, "fields": fields_of(&f.template), "reader": reader_json(f.reader.as_ref()) }))
 }
@@ -46,12 +53,12 @@ pub(crate) const NEW_ARGS: &[Arg] = &[
 ];
 
 /// Log Format: New (`+ New Log Format` then Save): saved at once.
-pub(crate) fn new_format_cmd(cx: &Ctx) -> Result<Value, String> {
+pub(crate) fn new_format_cmd(cx: &Ctx, reread: fn(Ws, u64)) -> Result<Value, String> {
     let name = cx.text("name").map(str::trim).ok_or("missing `name`")?.to_string();
     let template = cx.text("template").ok_or("missing `template`")?.to_string();
     let globs = cx.text("globs").unwrap_or_default().to_string();
     let d = Draft { page: name.clone(), id: String::new(), name, globs, template: template.clone(), good: template, saved: Default::default(), reader: None, saved_reader: None, mapping_gone: false };
-    save_changed(cx.w, d)
+    save_changed(cx.w, d, reread)
 }
 
 pub(crate) const EDIT_FORMAT_ARGS: &[Arg] = &[
@@ -62,7 +69,7 @@ pub(crate) const EDIT_FORMAT_ARGS: &[Arg] = &[
 ];
 
 /// Log Format: Edit (change the fields of the editor, then Save): the Log Spaces that use it are read again.
-pub(crate) fn edit_format(cx: &Ctx) -> Result<Value, String> {
+pub(crate) fn edit_format(cx: &Ctx, reread: fn(Ws, u64)) -> Result<Value, String> {
     let f = find(cx.text("format").ok_or("missing `format`")?)?;
     let (name, globs, template) = (cx.text("name"), cx.text("globs"), cx.text("template"));
     if name.is_none() && globs.is_none() && template.is_none() {
@@ -78,7 +85,7 @@ pub(crate) fn edit_format(cx: &Ctx) -> Result<Value, String> {
     if let Some(t) = template {
         d.template = t.to_string();
     }
-    save_changed(cx.w, d)
+    save_changed(cx.w, d, reread)
 }
 
 pub(crate) const PREVIEW_ARGS: &[Arg] = &[
@@ -95,7 +102,7 @@ pub(crate) fn preview_cmd(cx: &Ctx) -> Result<Value, String> {
         (None, None) => return Err("give `format` or `template`".into()),
     };
     let typed = cx.text("file").map(str::trim).ok_or("missing `file`")?;
-    let path = crate::files::paths::expand(typed);
+    let path = log_core::files::picker::expand(typed);
     if !path.is_file() {
         return Err(format!("no file at {typed}"));
     }
@@ -131,7 +138,7 @@ pub(crate) const SET_READER_ARGS: &[Arg] = &[
 ];
 
 /// The Telemetry section's "Read with" and the plugin's settings, then Save.
-pub(crate) fn set_reader_cmd(cx: &Ctx) -> Result<Value, String> {
+pub(crate) fn set_reader_cmd(cx: &Ctx, reread: fn(Ws, u64)) -> Result<Value, String> {
     let f = find(cx.text("format").ok_or("missing `format`")?)?;
     if f.id == formats::OTLP_FORMAT_ID {
         return Err("OTLP JSON Lines keeps its built-in reader".into());
@@ -155,7 +162,7 @@ pub(crate) fn set_reader_cmd(cx: &Ctx) -> Result<Value, String> {
                     _ => Default::default(),
                 },
             };
-            Some(ReaderRef::Plugin(PluginRef { name: name.to_string(), settings }))
+            Some(ReaderRef::Plugin(log_core::log_format::PluginRef { name: name.to_string(), settings }))
         }
         other => return Err(format!("`reader` is none, otlp or plugin, not \"{other}\"")),
     };
@@ -164,7 +171,7 @@ pub(crate) fn set_reader_cmd(cx: &Ctx) -> Result<Value, String> {
     }
     let mut d = draft_of(&f);
     d.reader = reader;
-    save_changed(cx.w, d)
+    save_changed(cx.w, d, reread)
 }
 
 /// The settings a plugin is given from `text` (a JSON object), checked against its manifest: a
@@ -204,50 +211,20 @@ fn reader_json(r: Option<&ReaderRef>) -> Value {
 
 /// What `get_state` adds to a Log Format of `log_formats`: whether it is built in, its fields (or
 /// why the template does not compile), what reads it as telemetry, and the open Log Spaces using it.
-pub(crate) fn format_facts(f: &LogFormat, spaces: &[SharedSpace]) -> Value {
+pub(crate) fn format_facts(f: &LogFormat, users: &[(String, usize)]) -> Value {
     let (fields, error) = match compile_template(&f.template) {
         Ok(c) => (c.fields, Value::Null),
         Err(e) => (Vec::new(), json!(e.message)),
     };
-    let used_by: Vec<Value> = users(spaces, &f.id).into_iter().map(|(space, files)| json!({ "space": space, "files": files })).collect();
+    let used_by: Vec<Value> = users.iter().map(|(space, files)| json!({ "space": space, "files": files })).collect();
     json!({ "builtin": formats::is_built_in(&f.id), "fields": fields, "template_error": error, "reader": reader_json(f.reader.as_ref()), "used_by": used_by })
-}
-
-/// `get_state` `include: ["file_formats"]`: for each open Log Space the Log Format it reads with
-/// (null: Auto-detect) and, per file, the format it reads with alone and the one its name picks.
-pub(crate) fn file_formats_json(w: Ws) -> Value {
-    let lib = formats::library();
-    let name_of = |f: &LogFormat| json!({ "id": f.id, "name": f.name });
-    Value::Array(
-        w.loaded()
-            .iter()
-            .map(|s| {
-                let files: Vec<Value> = s
-                    .space
-                    .files
-                    .iter()
-                    .enumerate()
-                    .map(|(i, f)| {
-                        json!({
-                            "file": i,
-                            "name": f.name,
-                            "path": f.path.display().to_string(),
-                            "reads_alone_with": s.space.alone_reading(i).map(name_of),
-                            "by_name": formats::format_for(&lib, &f.path).as_ref().map(name_of),
-                        })
-                    })
-                    .collect();
-                json!({ "space": s.id, "name": s.space.name, "several_files": s.space.is_merged(), "reads_with": s.space.reading.format.as_ref().map(name_of), "files": files })
-            })
-            .collect(),
-    )
 }
 
 /// `get_state` `include: ["plugins"]`: the installed Reader Plugins, as Settings › Plugins lists
 /// them. Read only: installing, reloading or removing one is the user's.
 pub(crate) fn plugins_json(w: Ws) -> Value {
     let lib = formats::library();
-    let last = w.set.plugins.last.get_untracked();
+    let last = w.plugins.last.get_untracked();
     Value::Array(
         formats::plugins::store()
             .list()

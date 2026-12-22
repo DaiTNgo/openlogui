@@ -1,6 +1,33 @@
 //! Devices: picking rows of Files and the list's keys.
 
-use super::*;
+use crate::devices::Conn;
+use crate::devices::DPanel;
+use crate::devices::Request;
+use crate::devices::Rt;
+use crate::devices::ask;
+use crate::devices::base;
+use crate::devices::edit_blur;
+use crate::devices::edit_cancel;
+use crate::devices::go_back;
+use crate::devices::go_forward;
+use crate::devices::go_up;
+use crate::devices::list_focus;
+use crate::devices::open_files;
+use crate::devices::picked;
+use crate::devices::refresh;
+use crate::devices::set_list_focus;
+use crate::devices::side;
+use crate::devices::start_rename;
+use nsh_core::prelude::*;
+use crate::ws::Ws;
+use log_core::device::Kind;
+use log_core::device;
+use std::time::Duration;
+use super::edit;
+use super::files_view;
+use super::nav::list;
+use super::state::View;
+
 use crate::files::paths::now_ms;
 
 // ----- picking rows and the list's keys ------------------------------------------
@@ -108,16 +135,6 @@ pub fn answer_big(w: Ws, name: &str, edit_it: bool) {
     }
 }
 
-/// Where Follow from Files goes on the Device `name`: None (a new Live Log
-/// Space), or with "Follow from Files" set to the open Live Log Space, the
-/// newest one with a tab open that follows something on this Device.
-pub fn follow_into(w: Ws, name: &str) -> Option<u64> {
-    if w.set.prefs.with_untracked(|p| p.choice(log_core::prefs::FILES_FOLLOW)) != "open" {
-        return None;
-    }
-    crate::live::spaces(w).into_iter().map(|(id, _)| id).filter(|id| crate::live::follows_on(w, *id, name) && w.loaded_space_untracked(*id).is_some()).max()
-}
-
 /// Follow logs in it: follows the glob `<dir>*.log` as a Live Glob, the
 /// files that match now and those that start to match. A folder with no
 /// `.log` file yet is waited on ([`wait_logs`]): Files says so, with Cancel.
@@ -158,7 +175,7 @@ pub(super) fn look_for_logs(w: Ws, name: &str, dir: String, first: bool) {
                         return;
                     }
                     w.dev.update(&n, |rt| rt.waiting_logs.retain(|x| *x != dir));
-                    crate::live::picker::follow_glob(w, &n, now, follow_into(w, &n), None, None, pat);
+                    ask(w, Request::FollowGlob { device: n.clone(), now, pat });
                 }
                 Err(e) => {
                     w.dev.update(&n, |rt| rt.waiting_logs.retain(|x| *x != dir));
@@ -172,7 +189,7 @@ pub(super) fn look_for_logs(w: Ws, name: &str, dir: String, first: bool) {
 /// Looks again after "Look for new files every", as a Live Glob does,
 /// while the folder is waited on and the Device connected.
 pub(super) fn wait_logs(w: Ws, name: &str, dir: String) {
-    let secs = w.set.prefs.with_untracked(|p| p.number("globScan")).max(1);
+    let secs = w.set.prefs().with_untracked(|p| p.number("globScan")).max(1);
     let n = name.to_string();
     w.root.run(|| {
         set_timeout(Duration::from_secs(secs), move || {

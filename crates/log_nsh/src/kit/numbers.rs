@@ -1,7 +1,6 @@
 //! Numbers and counts as text: grouped digits, counts, plurals, `#rrggbb`.
 
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 use std::rc::Rc;
 
 /// A color as `#rrggbb` (an `0xRRGGBB` color; any bits above them are dropped).

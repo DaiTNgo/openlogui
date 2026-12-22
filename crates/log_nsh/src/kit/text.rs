@@ -1,12 +1,15 @@
 //! Text builders: mono, UI and caption text, Syntax Color, Shortcut labels.
 
+use super::text;
 use log_core::model::LogLevel;
 use log_core::syntax_color::{Scope, TokenKind, tokenize};
 use log_core::files::picker::Platform;
 use crate::kit::tokens::{Palette, AppTheme};
 use nsh_base::theme;
 use nsh_core::prelude::*;
-use super::*;
+use crate::kit::data_font;
+use crate::kit::mono_family;
+use crate::kit::sans;
 
 pub(crate) fn mono(s: impl IntoReactive<SharedString>) -> Text {
     text(s).font_family(mono_family()).text_size(px(data_font::size())).whitespace_nowrap()

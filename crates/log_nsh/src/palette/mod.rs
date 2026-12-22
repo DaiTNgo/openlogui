@@ -46,7 +46,7 @@ use state::save_recent;
 pub use keys::palette_keys;
 use crate::command::ctx;
 pub use crate::command::{Command, Here};
-pub use crate::ws::SettingsJump;
+pub(crate) use crate::ws::SettingsJump;
 pub use crate::kit::key_label;
 pub(crate) use crate::kit::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP, stroke_of};
 pub use rank::{hits, words_of};

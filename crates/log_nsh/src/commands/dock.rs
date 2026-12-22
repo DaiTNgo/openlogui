@@ -8,7 +8,40 @@
 //! dropped on the list (or Import…) becomes a Set used here.
 
 use nsh_icon_lucide::Lucide;
-use super::*;
+use crate::commands::copy_set;
+use crate::commands::create_set;
+use crate::commands::delete;
+use crate::commands::delete_set;
+use crate::commands::edit;
+use crate::commands::engine;
+use crate::commands::export_set;
+use crate::commands::flip_device;
+use crate::commands::flip_project;
+use crate::commands::import;
+use crate::commands::import_dialog;
+use crate::commands::model;
+use crate::commands::move_into;
+use crate::commands::new_command;
+use crate::commands::pinned;
+use crate::commands::remove_here;
+use crate::commands::restore;
+use crate::commands::set_name_ok;
+use crate::commands::set_taken;
+use crate::commands::sets;
+use crate::commands::show_dock;
+use crate::commands::toggle_pin;
+use crate::commands::use_here;
+use crate::commands::why_not;
+use crate::ws::Page;
+use crate::ws::Ws;
+use std::path::PathBuf;
+use super::model::CmdSet;
+use super::model::SetKind;
+use super::model::Source;
+use super::model::TermCmd;
+use super::run::run_in_tab;
+use nsh_core::prelude::*;
+
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use nsh_base::theme;
@@ -42,7 +75,7 @@ fn head(w: Ws) -> View {
     let empty = computed(move || c.q.with(|q| q.is_empty()));
     // How many commands: a keystroke in a Script reads the files again and
     // does not change it, so the head is not made again (nor its filter field).
-    let count = computed(move || terminal::all(w).len() + w.term.loaded().with(|l| l.sets.iter().filter(|s| s.here).map(|s| s.cmds.len()).sum::<usize>().saturating_sub(l.cmds.len())));
+    let count = computed(move || crate::commands::all(w).len() + w.cmds.loaded().with(|l| l.sets.iter().filter(|s| s.here).map(|s| s.cmds.len()).sum::<usize>().saturating_sub(l.cmds.len())));
     view()
         .flex_none()
         .flex_row()
@@ -117,7 +150,7 @@ fn banner(w: Ws) -> View {
                         c.drafts.update(|m| {
                             m.remove(n);
                         });
-                        w.close_page(&Page::Command(n.clone()));
+                        crate::ws::close_page(w, &Page::Command(n.clone()));
                     }
                     w.say(undo.undo_note.clone());
                 }))
@@ -133,12 +166,12 @@ fn list(w: Ws) -> View {
     // the Add Set panel) are not made again. What a press needs of a command
     // beyond this, its steps, is asked for then ([`whole`]). The helpers below
     // read `loaded` untracked: this memo is what makes the list run again.
-    let snap = computed(move || w.term.loaded().with(|l| l.without_steps()));
+    let snap = computed(move || w.cmds.loaded().with(|l| l.without_steps()));
     let body = dynamic(move || {
         let l = snap.get();
         let q = c.q.get().to_lowercase();
         // The saved Devices: a row says which of them fill a value (Device Variables).
-        let devs = w.dev.list.get();
+        let devs = w.dev.list().get();
         let mut v = view().pt_0p5().pb_2();
         // The built-ins first: they are in every Project.
         let built: Vec<TermCmd> = model::builtins().into_iter().filter(|b| matches(b, &q)).collect();
@@ -237,7 +270,7 @@ fn group_head(w: Ws, s: Option<CmdSet>, name: String, sub: String) -> View {
 
 /// The Set's menu, under its name: where it is used, the Devices it runs on, what can be done with it.
 fn set_menu(w: Ws, s: &CmdSet) -> View {
-    let project = untracked(|| terminal::project_name(w));
+    let project = untracked(|| crate::commands::project_name(w));
     let note = match s.kind {
         SetKind::Mine => "In every Project. New commands land here.".to_string(),
         SetKind::Project => format!("In {project} only: kept in its .logviewer/commands.toml, shared with whoever has the folder."),
@@ -254,7 +287,7 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
         .test_id("cmds-set-menu")
         .child(ui(note).whitespace_normal().px_2().py_1().text_xs().text_color(theme().faint()));
     // Runs on: one chip per Device; none ticked is every Device.
-    let devs = w.dev.list.get();
+    let devs = w.dev.list().get();
     let ticked = s.devices.len();
     let prev = if ticked == 0 { "none ticked: every Device".to_string() } else { format!("{ticked} of {} Devices", devs.len()) };
     let mut chips = view().flex_row().flex_wrap().gap_1();
@@ -269,7 +302,7 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
     m = m.child(view().px_2().pt_1().pb_1p5().gap_1p5().child(ui(format!("Runs on · {prev}")).text_xs().text_color(theme().muted_foreground)).child(chips));
     // Used in: the Projects it lists, and this one.
     if s.kind == SetKind::Named {
-        let root = w.term.loaded().with_untracked(|l| l.root.clone());
+        let root = w.cmds.loaded().with_untracked(|l| l.root.clone());
         let mut all = s.projects.clone();
         if let Some(r) = &root {
             if !all.contains(r) {
@@ -359,7 +392,7 @@ pub(crate) fn check(on: bool) -> View {
 /// commands-review 11).
 fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[log_core::device::Device]) -> View {
     let why = untracked(|| why_not(w, set.as_ref(), &c));
-    let hidden = w.term.loaded().with_untracked(|l| l.hidden_by(&c));
+    let hidden = w.cmds.loaded().with_untracked(|l| l.hidden_by(&c));
     let usable = why.is_none();
     let what = if c.about.is_empty() { format!("/{}", c.name) } else { c.about.clone() };
     let filled: String = engine::filled_by(&c.args, devs).into_iter().map(|(v, by)| format!("\n{v} filled by {}{}", by.join(", "), if by.len() < devs.len() { "; asked elsewhere" } else { "" })).collect();
@@ -406,7 +439,7 @@ fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[log_core::device::Device]
 
 /// `c` as the files hold it now, with its steps (the rows are made without them).
 fn whole(w: Ws, c: &TermCmd) -> TermCmd {
-    w.term.loaded().with_untracked(|l| l.sets.iter().flat_map(|s| &s.cmds).find(|x| x.name == c.name && x.from == c.from).cloned()).unwrap_or_else(|| c.clone())
+    w.cmds.loaded().with_untracked(|l| l.sets.iter().flat_map(|s| &s.cmds).find(|x| x.name == c.name && x.from == c.from).cloned()).unwrap_or_else(|| c.clone())
 }
 
 pub(crate) fn small_btn(path: nsh_icon::Icon, label: &'static str, id: &str, color: AdaptiveColor, press: impl Fn() + 'static) -> View {
@@ -537,7 +570,7 @@ fn add_set(w: Ws) -> View {
     }));
     let picked = c.add_devs.get();
     let mut chips = view().flex_row().flex_wrap().gap_1p5();
-    for d in w.dev.list.get() {
+    for d in w.dev.list().get() {
         let n = d.name.clone();
         chips = chips.child(chip(d.name.clone(), picked.contains(&d.name), format!("{:?}", d.kind).to_uppercase(), &format!("cmds-add-dev-{}", d.name), move || {
             c.add_devs.update(|v| match v.iter().position(|x| *x == n) {

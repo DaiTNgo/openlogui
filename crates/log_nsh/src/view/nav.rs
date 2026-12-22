@@ -19,7 +19,6 @@ use nsh_base::theme;
 use crate::command::ctx::{Ctx, NO_LOG};
 use log_core::duration_fmt::format_duration;
 use crate::kit::*;
-use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use crate::files::reading::{ERROR_MARK, GoTo, clock, fmt_clock, parse_go_to};
@@ -60,7 +59,7 @@ pub fn jump_bookmark(cx: &Ctx, forward: bool) -> Result<Value, String> {
     let v = cx.tab_view()?;
     let id = v.file.with_untracked(|f| f.as_ref().map(|f| f.key())).ok_or(NO_LOG)?;
     let from = v.selected.get_untracked();
-    let found = cx.w.marks.kept.with_untracked(|k| bookmark_stop(k.bookmarks.iter().filter(|b| b.space == id).map(|b| b.rows.as_slice()), from, forward));
+    let found = cx.w.marks.kept().with_untracked(|k| bookmark_stop(k.bookmarks.iter().filter(|b| b.space == id).map(|b| b.rows.as_slice()), from, forward));
     Ok(match found {
         Some(n) => {
             cx.show_line(n);
@@ -93,7 +92,7 @@ pub fn jump_marker(cx: &Ctx, forward: bool) -> Result<Value, String> {
     let v = cx.tab_view()?;
     let id = v.file.with_untracked(|f| f.as_ref().map(|f| f.key())).ok_or(NO_LOG)?;
     let from = v.selected.get_untracked();
-    let found = cx.w.marks.kept.with_untracked(|k| marker_stop(k.markers.iter().filter(|m| m.space == id).map(|m| m.row), from, forward));
+    let found = cx.w.marks.kept().with_untracked(|k| marker_stop(k.markers.iter().filter(|m| m.space == id).map(|m| m.row), from, forward));
     Ok(match found {
         Some(n) => {
             cx.show_line(n);
@@ -115,11 +114,6 @@ pub fn break_stop<T>(breaks: &BTreeMap<usize, T>, from: Option<usize>, forward: 
         (false, Some(f)) => breaks.range(..f).next_back().map(|(&k, _)| k),
         (false, None) => breaks.keys().next_back().copied(),
     }
-}
-
-/// Whether the tab shows a Live Log Space (merged: its Breaks are drawn).
-pub fn shows_live(w: Ws) -> bool {
-    crate::live::shown(w).is_some_and(|(_, part, _)| part.is_none())
 }
 
 /// Next (or Previous) Break of the Live Log Space of the View of `cx`
@@ -246,7 +240,7 @@ pub fn go_to_time(cx: &Ctx) -> Result<Value, String> {
             let Ok(w) = cx.window() else { return };
             // The field empties when it held this time (it is the user's).
             if w.gt_q.with_untracked(|q| q.trim() == typed) {
-                w.gt_q.set(String::new());
+                w.vw.gt_q.set(String::new());
             }
             // The clock part of what was typed (`2026-12-08 10:06` -> `10:06`); a relative `-15m` always says where it landed.
             let typed_clock = typed.rsplit([' ', 'T']).next().unwrap_or(&typed);

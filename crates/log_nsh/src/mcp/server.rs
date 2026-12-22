@@ -1,6 +1,13 @@
 //! The server's life: follow the settings, start and stop it, the router with its token and Origin checks.
 
-use super::*;
+use super::token;
+use super::tools;
+use crate::mcp::bridge;
+use crate::mcp::status::testing::Fake;
+use crate::mcp::status::testing;
+use crate::mcp::status;
+use super::token::ct_eq;
+use super::token::token_in;
 
 use crate::ws::Ws;
 use axum::extract::Request;
@@ -65,7 +72,7 @@ pub(crate) fn install(w: Ws) {
     // not try a port in use again (nor say so again).
     let last: std::cell::Cell<Option<(bool, u16)>> = std::cell::Cell::new(None);
     effect(move || {
-        let now = w.set.prefs.with(|p| (p.switch(log_core::prefs::MCP_SERVER), p.mcp_port()));
+        let now = w.set.prefs().with(|p| (p.switch(log_core::prefs::MCP_SERVER), p.mcp_port()));
         let before = last.replace(Some(now));
         if before == Some(now) {
             return;

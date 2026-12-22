@@ -1,6 +1,6 @@
 //! Live — Live Log Spaces (Live Log Space, held lines, Follow, Live Window).
-//! Belongs here: following Devices into a Live Log Space, its held lines, logcat, Edit, its Terminal embed, the Follow browser, Copy as one file (reads a Live Log Space, writes nothing of it, R12).
-//! Not here: the Device and its connection → `devices/`; the engine's live rules → `log_core::live`; the Terminal's own input → `terminal/`; Static Log Spaces → `spaces/`.
+//! Belongs here: following Devices into a Live Log Space, its held lines, logcat, Edit, its Terminal embed, the Bottom View Terminal's console (`console/`: it counts the lines a command caused in the Live Log Space), the Follow browser, Copy as one file (reads a Live Log Space, writes nothing of it, R12), the Log Space Commands (`space_group.rs`: Rename…, Add Files…, Log Format, they also act on a Live one), the order of a Log Space's rows and files and its name when changed (`space_ops.rs`: a Live one is built again from what it holds, a Static one read again), applying a Log Format to a Log Space or file (`format_apply.rs`: it writes the Log Space's format and reads it again), the Warm Tab Budget (which tabs left go Dormant: it counts what a Live Log Space holds), showing a Log Space again (`open_entry.rs`: a Live one follows, any other goes to `spaces::open::open_static_entry`).
+//! Not here: the Device and its connection → `devices/`; the engine's live rules → `log_core::live`; the Terminal's own shell and input → `terminal/`; Static Log Spaces → `spaces/`.
 //!
 //! Live Log Spaces: files followed on a Device as they grow (and Remote
 //! Commands, whose output is the log). Each one is a tab like a Static Log
@@ -22,42 +22,48 @@
 
 mod undo;
 pub use undo::Undo;
-pub mod follow_browser;
-pub mod copy_one_file;
+pub(crate) mod open_entry;
+pub(crate) mod format_apply;
+pub(crate) mod follow_browser;
+pub(crate) mod copy_one_file;
 
-pub mod android;
-pub mod browser;
-pub mod call;
-pub mod edit;
-pub mod held;
-pub mod logcat_advanced;
+pub(crate) mod android;
+pub(crate) mod browser;
+pub(crate) mod call;
+pub(crate) mod edit;
+pub(crate) mod held;
 mod logcat_edit;
 pub(crate) use logcat_edit::overlay as logcat_overlay;
 mod new_lines;
-pub mod picker;
+pub(crate) mod picker;
+pub(crate) mod open_picker;
 mod sources;
-pub mod terminal;
-pub mod terminal_panel;
-pub mod ui;
+pub(crate) mod console;
+pub(crate) mod terminal;
+pub(crate) mod terminal_panel;
+pub(crate) mod scope;
+pub(crate) mod ui;
 mod watch;
+pub(crate) mod warm;
+pub(crate) mod space_ops;
+pub(crate) mod space_group;
 
 // What live-tab-watch groups 2, 4 and 5 build on (the tab's sign, Agent Tabs).
 pub use watch::{Reason, WATCH_FULL, WATCH_MAX, can_watch, has_command, is_watched, new_errors, reads_hidden, reads_now, set_watch, tab_name, toggle_watch, watch_full, watch_of};
 pub use new_lines::has_new_lines;
 
 use crate::command::ctx::Ctx;
-use log_core::device::{self, Follow};
-use crate::kit::os_words::{LOCAL_DEVICE, shown_device_here, shown_source_here};
+use log_core::device::Follow;
+use crate::kit::os_words::LOCAL_DEVICE;
 use crate::spaces::entry::{SourceSpec, SpaceEntry, SpaceKind, ViewState};
-use crate::ws::*;
 use held::{Limits, LiveFile, LiveSpace, Prepared, Top};
 pub use held::{BROWSER_KEY, TERMINAL_KEY, key_of_path};
 use log_core::row_order::RowOrder;
 use nsh_core::prelude::*;
-use serde_json::{Value, json};
+use serde_json::json;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// How often the sources are read.
@@ -74,11 +80,11 @@ mod format_clock;
 mod order;
 mod files;
 mod install;
-mod cmds;
+pub(crate) mod cmds;
 
-pub use state::{FileInfo, Info, Live, limits, shown, devices_of, follows_on, device_states_of, lost_devices, followed_files_on, SignIn, SignInOwner, is_live, waits_to_reconnect, can_reconnect, SidebarInfo, sidebar, spaces};
+pub use state::{FileInfo, Info, Live, limits, shown, devices_of, follows_on, follow_into, device_states_of, lost_devices, followed_files_on, is_live, waits_to_reconnect, can_reconnect, SidebarInfo, sidebar, spaces};
 pub(crate) use state::{stops, apply_scope, drop_outside, scope_counts, device_of_row};
-use state::{Shared, lock, SPACES, BUSY, STOPS, SLEEPING_MARKS, SYNC_TICKS, shared, with_space, sign_ins, read_space};
+use state::{lock, SPACES, BUSY, shared, with_space, sign_ins, read_space};
 pub use follow::{follow, follow_since, follow_local};
 pub(crate) use follow::{follow_with};
 use follow::follow_open;
@@ -89,7 +95,7 @@ pub(crate) use cache::{all_terminal_links, cached};
 use cache::remove_space_caches;
 #[cfg(test)]
 use cache::remove_caches_in;
-pub use lifecycle::{keep_sources, reopen, stop, let_go, is_asleep, uses_device, uses_browser, held_bytes, command_name};
+pub use lifecycle::{keep_sources, reopen, stop, let_go, is_asleep, uses_device, uses_browser, release_device, release_device_quiet, held_bytes, command_name};
 pub(crate) use lifecycle::{own_format};
 use lifecycle::{closed_live, source_of, is_source_of, options_for};
 #[cfg(test)]

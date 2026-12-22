@@ -16,7 +16,6 @@ use super::{ListFilter, Model, Phase, Snapshot, SortBy, model_for, trace_cmp};
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::{Ctx, NO_LOG};
 use crate::command::{Command, Scope};
-use crate::bottom::FpTab;
 use log_core::telemetry::assemble::{NodeKind, TraceSummary, TraceTree};
 use log_core::telemetry::diag::Level;
 use log_core::telemetry::{AttrValue, Attrs, SpanId, StatusCode, TraceId};
@@ -305,7 +304,7 @@ fn diagnostics(cx: &Ctx) -> Result<Value, String> {
         .iter()
         .enumerate()
         .map(|(i, g)| {
-            let plugin = crate::formats::plugins_page::file_plugin(&ss.space, g.first.file as usize).map(|n| crate::formats::plugins_page::plugin_label(&n));
+            let plugin = crate::otel::reader::file_plugin(&ss.space, g.first.file as usize).map(|n| crate::formats::plugins_page::plugin_label(&n));
             json!({
                 "index": i,
                 "level": if g.level == Level::Error { "error" } else { "warning" },
@@ -356,10 +355,10 @@ fn go_to_line(cx: &Ctx) -> Result<Value, String> {
 /// Shows the group, or says why it cannot.
 fn show_tab(cx: &Ctx) -> Result<crate::ws::Ws, String> {
     let w = cx.window()?;
-    if !crate::bottom::present(w, FpTab::Otel) {
+    if !w.bottom.otel_here().get_untracked() {
         return Err(super::traces::no_telemetry_text(None));
     }
-    crate::bottom::open_on(w, FpTab::Otel);
+    w.bottom.ask_open_otel();
     Ok(w)
 }
 
@@ -370,7 +369,7 @@ fn filter(cx: &Ctx) -> Result<Value, String> {
         return Err("give `text` or `errors_only`".into());
     }
     let w = show_tab(cx)?;
-    w.bottom.otel_filter.update(|f| {
+    w.bottom.otel_list().0.update(|f| {
         if let Some(t) = text {
             f.text = t.to_string();
         }
@@ -378,7 +377,7 @@ fn filter(cx: &Ctx) -> Result<Value, String> {
             f.errors_only = e;
         }
     });
-    let f = w.bottom.otel_filter.get_untracked();
+    let f = w.bottom.otel_list().0.get_untracked();
     Ok(json!({ "text": f.text, "errors_only": f.errors_only }))
 }
 
@@ -386,14 +385,14 @@ fn filter(cx: &Ctx) -> Result<Value, String> {
 fn sort(cx: &Ctx) -> Result<Value, String> {
     let by = cx.text("by").ok_or("missing `by`")?;
     let w = show_tab(cx)?;
-    w.bottom.otel_sort.set(sort_of(by));
+    w.bottom.otel_list().1.set(sort_of(by));
     Ok(json!({ "by": by }))
 }
 
 /// `otel.clear`: the Traces tab's filter box and "Errors only" emptied.
 fn clear(cx: &Ctx) -> Result<Value, String> {
     let w = show_tab(cx)?;
-    w.bottom.otel_filter.set(ListFilter::default());
+    w.bottom.otel_list().0.set(ListFilter::default());
     Ok(json!({ "text": "", "errors_only": false }))
 }
 

@@ -1,6 +1,6 @@
 //! One row of the grid: its cells, painted text and colors.
 
-use crate::view::{ViewCol};
+use log_core::view_cols::{ViewCol};
 use crate::kit::colors;
 use crate::files::reading::{Cell, ParsedRow};
 use std::borrow::Cow;
@@ -12,7 +12,13 @@ use crate::marks::CellAt;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use std::sync::Arc;
-use super::*;
+use crate::view::grid::Gutter;
+use crate::view::grid::GutterState;
+use crate::view::grid::LATE_MARK;
+use crate::view::grid::gutter;
+use crate::view::grid::gutter_number;
+use crate::view::grid::late_tip;
+use crate::view::grid::list::RowId;
 
 /// A column's cell: the painted text itself is the cell (one view, not a view
 /// around a text), `w` wide, a value too long for it cut at its edge with "…".
@@ -43,7 +49,7 @@ pub(crate) fn cell_paint(paint: &[(std::ops::Range<usize>, u32)], at: Option<usi
 /// selection comes, not each time the row is bound. `body` (a `cell`) is the
 /// selectable area itself, so a selection stays in it.
 pub(crate) fn text_cell(body: Text, w: Ws, n: usize, name: Cow<'static, str>, shown: CellText, at: CellAt) -> Text {
-    body.selectable(true).selection_menu(move || w.text_menu()).on_text_selection_change(move |e: &TextSelectionEvent| w.text_selected(n, &name, shown.text(), at, &e.text, e.start))
+    body.selectable(true).selection_menu(move || crate::marks::markers::text_menu(w)).on_text_selection_change(move |e: &TextSelectionEvent| crate::marks::markers::text_selected(w, n, &name, shown.text(), at, &e.text, e.start))
 }
 
 /// What a selectable cell shows, as its selection handler finds it again:
@@ -114,8 +120,8 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
     };
     // Markers and Text Highlights, in bytes of the stored line (read with
     // the row: nothing is read again to paint it).
-    let raw = w.has_paint().then_some(r.raw.as_str());
-    let paint = raw.map(|raw| w.paint_of(n, raw)).unwrap_or_default();
+    let raw = crate::marks::markers::has_paint(w).then_some(r.raw.as_str());
+    let paint = raw.map(|raw| crate::marks::markers::paint_of(w, n, raw)).unwrap_or_default();
     let marks = |at: CellAt, shown: &str| cell_paint(&paint, raw.and_then(|raw| at.resolve(raw, shown)), shown.len());
     // What a cell is called in a selection: the pane's with `fp-`.
     let named = |name: Cow<'static, str>| -> Cow<'static, str> {
@@ -148,7 +154,7 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
         let hide = (!matches!(&*name, "time" | "msg")).then(|| (name.to_string(), text.text().to_string()));
         let c = text_cell(cell(body, width).row_id(id), w, n, named(name), text, at);
         match hide {
-            Some((key, value)) => c.on_mouse_enter(move |_: &MouseEvent| w.marks.cell.set(Some(crate::marks::HoverCell { row: n, key: key.clone(), value: value.clone() }))),
+            Some((key, value)) => c.on_mouse_enter(move |_: &MouseEvent| w.marks.hover_cell(Some(crate::marks::HoverCell { row: n, key: key.clone(), value: value.clone() }))),
             None => c,
         }
     };
@@ -229,7 +235,7 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
         if msg.len() <= crate::search::PIECES_AFTER {
             let body = painted_message(&pal, msg, crate::kit::data_font::size(), &syn, hl, selected, hit_id, &marks(at, msg), finds);
             // The pointer is on the MESSAGE: no column's value to hide from here.
-            row = row.child(text_cell(message_cell(body).row_id(id), w, n, named("msg".into()), text, at).on_mouse_enter(move |_: &MouseEvent| w.marks.cell.set(None)));
+            row = row.child(text_cell(message_cell(body).row_id(id), w, n, named("msg".into()), text, at).on_mouse_enter(move |_: &MouseEvent| w.marks.hover_cell(None)));
         } else {
             // A long MESSAGE, whole, in pieces side by side: only the pieces in sight are drawn
             // (`search::painted_pieces`). Each is selectable on its own, at its place in the line.
@@ -264,7 +270,7 @@ pub(crate) struct Look {
 impl Look {
     /// The Settings now (not tracked: a list reads them when it is built; `look_key` says when to build it again).
     pub(crate) fn now(w: Ws) -> Look {
-        w.set.prefs.with_untracked(|p| Look { row_h: crate::view::grid::row_h(p), syntax: p.switch("syntaxColor"), value_colors: p.switch("valueColors") })
+        w.set.prefs().with_untracked(|p| Look { row_h: crate::view::grid::row_h(p), syntax: p.switch("syntaxColor"), value_colors: p.switch("valueColors") })
     }
 }
 
@@ -272,7 +278,7 @@ impl Look {
 /// `dynamic` that reads it is built again when one of them changes, in both
 /// views (the Main View's rows and a Focus Tab's).
 pub(crate) fn look_key(w: Ws) -> Memo<(u32, bool, bool)> {
-    computed(move || w.set.prefs.with(|p| (crate::view::grid::row_h(p).to_bits(), p.switch("syntaxColor"), p.switch("valueColors"))))
+    computed(move || w.set.prefs().with(|p| (crate::view::grid::row_h(p).to_bits(), p.switch("syntaxColor"), p.switch("valueColors"))))
 }
 
 /// Value Colors: the steady color of a value (`log_core::value_color`; the same text, the same color, every run).

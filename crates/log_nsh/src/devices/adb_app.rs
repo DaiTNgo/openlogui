@@ -196,6 +196,6 @@ mod tests {
         let spec = chosen_logcat(&d, &[], "com.x");
         assert_eq!(spec.advanced.layout, LogcatLayout::Tag);
         // Apps with a layout that has no pid are not followed.
-        assert!(crate::live::logcat_advanced::blocked_by(&spec.advanced, "", &spec.packages).is_some());
+        assert!(crate::devices::logcat_advanced::blocked_by(&spec.advanced, "", &spec.packages).is_some());
     }
 }

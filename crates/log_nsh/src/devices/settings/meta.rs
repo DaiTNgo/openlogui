@@ -1,6 +1,32 @@
 //! Device Settings: Default Logs, Variables, Tags, Agents, Remove, Refresh and Save.
 
-use super::*;
+use crate::devices::settings::TAG_INPUT_W;
+use crate::devices::settings::TAG_X;
+use crate::devices::settings::VARS_MIN_H;
+use crate::devices::settings::field;
+use crate::devices::settings::section;
+use crate::devices::settings::section_help;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use log_core::device::Device;
+use log_core::device::Kind;
+use log_core::device::Store;
+use log_core::device::not_kept_text;
+use log_core::device::parse_vars;
+use log_core::device::vars_text;
+use nsh_base::theme;
+use nsh_core::AccessibilityRole;
+use nsh_core::AccessibilityState;
+use nsh_core::Checked;
+use nsh_core::element::input;
+use nsh_icon_lucide::Lucide;
+use super::form::Mode;
+use super::form::check;
+use super::form::draft;
+use super::form::edit;
+use super::super::FormError;
 
 /// Default Logs: paths or globs ticked when the Device is opened without a path.
 pub(super) fn default_logs(v: View, w: Ws, n: &str) -> View {
@@ -120,7 +146,7 @@ pub(super) fn tags(v: View, w: Ws, n: &str, d: &Device) -> View {
 /// leaving it would drop the draft.
 pub(super) fn agents(v: View, w: Ws, n: &str, d: &Device, mode: Mode) -> View {
     let n2 = n.to_string();
-    let allowed = w.set.prefs.with(|p| p.switch(log_core::prefs::MCP_DEVICES));
+    let allowed = w.set.prefs().with(|p| p.switch(log_core::prefs::MCP_DEVICES));
     let lead = if allowed { "Allow devices is on in" } else { "Agents will see it once Allow devices is on in" };
     let note = |t: String| text(t).font_family(sans()).text_xs().text_color(theme().hint());
     let line = if mode == Mode::Edit {
@@ -196,7 +222,7 @@ pub(super) fn save(w: Ws, name: &str) {
     }
     // Logcat defaults with an option refused, or apps with a layout that has no pid: not saved, and why.
     if d.kind == Kind::Adb {
-        if let Some(why) = crate::live::logcat_advanced::blocked_by(&d.logcat_advanced, "", &d.apps()) {
+        if let Some(why) = crate::devices::logcat_advanced::blocked_by(&d.logcat_advanced, "", &d.apps()) {
             return w.dev.form_error.set(Some(FormError { key: name.to_string(), text: why, field: None }));
         }
     }

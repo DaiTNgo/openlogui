@@ -4,7 +4,7 @@
 //! Logcat read again with the new values.
 
 use nsh_icon_lucide::Lucide;
-use super::logcat_advanced::{self as adv_ui, AdvState, Reads};
+use crate::devices::logcat_advanced::{self as adv_ui, AdvState, Reads};
 use log_core::device::{Follow, LogcatSpec};
 use crate::kit::*;
 use nsh_base::theme;
@@ -122,7 +122,7 @@ pub fn replace_with(w: Ws, id: u64, ix: usize, buffers: Option<Vec<String>>, app
         return Ok(());
     }
     let pid = new.advanced.pid.map(|p| p.to_string()).unwrap_or_default();
-    if let Some(why) = super::logcat_advanced::blocked_by(&new.advanced, &pid, &new.packages) {
+    if let Some(why) = crate::devices::logcat_advanced::blocked_by(&new.advanced, &pid, &new.packages) {
         return Err(why);
     }
     let Some(d) = w.dev.get(&device) else { return Err(format!("No Device called {device}")) };
@@ -156,10 +156,10 @@ pub fn apply(w: Ws, ed: &Editing, new: LogcatSpec, cmd: log_core::live::SourceCo
     })
     .flatten();
     if done.is_none() {
-        return Err(format!("The Logcat of {} is no longer in {}", ed.device, w.name_of(ed.id).unwrap_or_default()));
+        return Err(format!("The Logcat of {} is no longer in {}", ed.device, crate::spaces::show::name_of(w, ed.id).unwrap_or_default()));
     }
     let spec = SourceSpec::Logcat { device: ed.device.clone(), buffers: new.buffers.clone(), packages: new.apps(), advanced: new.advanced.clone() };
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == ed.id) {
             match e.sources.iter().position(|s| super::is_source_of(s, &ed.device, &old)) {
                 Some(k) => e.sources[k] = spec.clone(),

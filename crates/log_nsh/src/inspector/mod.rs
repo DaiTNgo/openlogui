@@ -17,7 +17,7 @@
 mod band;
 pub(crate) mod cmds;
 mod panel;
-pub(crate) mod pretty;
-pub(crate) mod time_band;
+pub(crate) use log_core::pretty_json as pretty;
+pub(crate) use crate::spaces::timeline::time_band;
 
 pub use panel::{body, pretty_on, pretty_switch, toggle_pretty};

@@ -112,6 +112,7 @@ pub fn panel(w: Ws) -> View {
 /// Connect field, while the Devices panel shows: both float under the ▾, over the panel, and push nothing down.
 pub fn add_menu(w: Ws, anchor: ElementRef, trigger: View) -> View {
     let Ws { dev, open_menu, .. } = w;
+    let set_menu = move |on: bool| crate::files::picker::actions::set_open_menu(w, on);
     // Quick Connect: `user@host[:port][:/path]`, Enter opens it. It floats
     // under the ▾ too, like the menu, over the panel.
     let quick = when(move || dev.quick.get().is_some(), move || {
@@ -184,7 +185,7 @@ pub fn add_menu(w: Ws, anchor: ElementRef, trigger: View) -> View {
                     // Quick Connect floats where the menu does: one at a time.
                     dev.quick.set(None);
                 }
-                open_menu.set(*now);
+                set_menu(*now);
             }
         })
         .placement(Placement::Bottom)

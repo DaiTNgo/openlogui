@@ -1,48 +1,12 @@
-//! The Open picker (⌘O), over the workspace: one input, one list, one
-//! sentence. The sentence says what Enter does; each of its accent words is
-//! a choice (Open or Follow, which Device, from when, into which Log Space).
-//! Options (⌘.) lays the same choices out, with the rarer ones: names, the
-//! folder and files apart, rotated files, a command instead.
+//! The Open picker's state and parts (⌘O): the field's state, the sentence's words and choices, Back, and the picker's own
+//! lengths. The dialog that composes them with the Device part and the Log Spaces is `live::open_picker`.
 
-use crate::kit::*;
-use crate::ws::*;
-use nsh_core::keymap::When;
-use nsh_core::prelude::*;
 
-mod actions;
+pub(crate) mod actions;
 mod back;
-mod dialog;
-mod into;
-mod local;
-mod names;
-mod parts;
-mod quick;
-mod start;
+pub(crate) mod parts;
 mod state;
 
-pub use back::*;
-pub use dialog::*;
-pub use into::*;
-pub use local::*;
-pub use names::*;
-pub use parts::*;
-pub use quick::*;
-pub use start::*;
-pub use state::*;
-
-pub fn picker_overlay(w: Ws) -> impl IntoElement {
-    let o = w.pk.opt;
-    let pk_open = w.pk.open;
-    let close_picker = move || w.close_picker();
-    when(move || pk_open.get(), move || {
-        // ⌘. shows or hides Options, in the field too.
-        let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
-        on_key_with("mod+.", always, move |_| {
-            o.adv.set(!o.adv.get_untracked());
-            o.pop.set(None);
-        });
-        // ⌘↑: up a folder, as the `..` row.
-        on_key_with("mod+up", always, move |_| go_up(w));
-        dialog(DIALOG_TOP, Scrim::new().strong().overlay_id("picker-overlay").backdrop_id("picker-backdrop"), close_picker, picker_dialog(w))
-    })
-}
+pub(crate) use back::{go_back, nav};
+pub(crate) use parts::{DIALOG_H, DIALOG_TOP, DIALOG_W, ENTRY_NOTE_INDENT, FILE_NAME_W, LABEL_W, NAMES_H, NAME_NOTE_W, Opt, RECENT_EDIT_W, RECENT_VERB_W, ROW_NAME_MAX_W, SPACE_NAME_W, TICKED_W, TIGHT_PAD, TRAIL_W, foot, go_button, opt, opt_off, options_button, orow, seg, sentence, tok, word};
+pub(crate) use state::{Choice, NameField, Pick, Picker, PkNames, Since};

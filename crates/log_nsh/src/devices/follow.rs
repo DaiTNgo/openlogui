@@ -1,6 +1,24 @@
 //! Devices: Follow and Open a copy of files, Logcat, Install.
 
-use super::*;
+use crate::devices::COPYING;
+use crate::devices::Request;
+use crate::devices::ask;
+use crate::devices::base;
+use crate::devices::copies_dir;
+use crate::devices::edit_blur;
+use crate::devices::open_settings;
+use crate::devices::set_list_focus;
+use crate::devices::side;
+use crate::devices::transfer;
+use nsh_core::prelude::*;
+use crate::ws::Ws;
+use log_core::device;
+use std::cell::RefCell;
+use std::path::PathBuf;
+use super::adb_app;
+use super::settings;
+use super::xfer;
+
 use crate::files::paths::now_ms;
 
 /// Follow: the files are followed live, in a new Live Log Space (`live`).
@@ -9,45 +27,47 @@ use crate::files::paths::now_ms;
 /// are not read from the Device again: the app goes to the Log Space of
 /// exactly these files and says so; when only some are held, or no one Log
 /// Space has exactly these, the others are read and all open as a new one.
+/// Both end in a Log Space, which is the Log Spaces' to make: this asks
+/// ([`Request`]); the copying is [`copy_missing`].
 pub fn open_files(w: Ws, name: &str, files: Vec<String>, follow: bool) {
     if files.is_empty() {
         return;
     }
     // Follow: the files are read live, in a new Live Log Space or the Device's open one (Settings).
     if follow {
-        w.dev.update(name, |rt| rt.ticks.clear());
-        crate::live::follow(w, name, files.into_iter().map(device::Follow::File).collect(), follow_into(w, name), None);
+        clear_ticks(w, name);
+        ask(w, Request::Follow { device: name.to_string(), what: files.into_iter().map(device::Follow::File).collect() });
         return;
     }
+    ask(w, Request::OpenCopy { device: name.to_string(), files });
+}
+
+/// The ticks of the Device's Files cleared: what they were ticked for is under way.
+pub fn clear_ticks(w: Ws, name: &str) {
+    w.dev.update(name, |rt| rt.ticks.clear());
+}
+
+/// Where Open a copy keeps the copies of `files` of the Device `name` (each file under its own
+/// folder path, so two `app.log` of two folders stay apart), and the names of the files.
+pub fn copy_targets(name: &str, files: &[String]) -> (Vec<PathBuf>, Vec<String>) {
     let dir = copies_dir(name);
-    // Each file under its own folder path, so two `app.log` of two folders stay apart.
-    let locals: Vec<PathBuf> = files.iter().map(|f| dir.join(f.trim_start_matches('/'))).collect();
-    let names: Vec<String> = files.iter().map(|f| base(f)).collect();
-    let what = names.join(", ");
-    // Read by an earlier Open a copy that has not opened its Log Space yet: not read twice at once.
+    (files.iter().map(|f| dir.join(f.trim_start_matches('/'))).collect(), files.iter().map(|f| base(f)).collect())
+}
+
+/// Whether an Open a copy that has not opened its Log Space yet reads one of `locals` now: said,
+/// as files are not read twice at once.
+pub fn still_copying(w: Ws, name: &str, locals: &[PathBuf], names: &[String]) -> bool {
     if COPYING.with(|c| locals.iter().any(|p| c.borrow().contains(p))) {
-        w.say(format!("Still copying {what} of {name}"));
-        return;
+        w.say(format!("Still copying {} of {name}", names.join(", ")));
+        return true;
     }
-    // A Remote Copy a Log Space reads is never written over: not read again.
-    let (spaces, held) = copies_held(w, &locals);
-    if held.iter().all(|h| *h) {
-        // The Static Log Space of exactly these files, in any order: the app goes to it.
-        let mine: std::collections::BTreeSet<&PathBuf> = locals.iter().collect();
-        let same = spaces.iter().find(|e| {
-            let theirs: Vec<Option<&PathBuf>> = e.sources.iter().map(copy_path).collect();
-            theirs.iter().all(|p| p.is_some()) && theirs.into_iter().flatten().collect::<std::collections::BTreeSet<_>>() == mine
-        });
-        if let Some(e) = same {
-            let (copies, was) = if names.len() == 1 { ("A copy", "was") } else { ("Copies", "were") };
-            let note = format!("{copies} of {what} of {name} {was} already open in the Log Space {}: not read again.", e.name);
-            let id = e.id;
-            w.dev.update(name, |rt| rt.ticks.clear());
-            w.open_entry(id, None);
-            w.say(note);
-            return;
-        }
-    }
+    false
+}
+
+/// Reads the files of `files` that are not `held` (their copy is there already) from the Device
+/// `name` into `locals`, then calls `open` with the copies, in the order picked, that could be
+/// had; the ticks are cleared first.
+pub fn copy_missing(w: Ws, name: &str, files: Vec<String>, locals: Vec<PathBuf>, held: Vec<bool>, open: impl Fn(Vec<PathBuf>) + 'static) {
     // Every file's copy, in the order picked: there already, or once read (None: it could not be).
     let got: std::rc::Rc<RefCell<Vec<Option<PathBuf>>>> = std::rc::Rc::new(RefCell::new(locals.iter().zip(&held).map(|(p, h)| h.then(|| p.clone())).collect()));
     let left = std::rc::Rc::new(std::cell::Cell::new(held.iter().filter(|h| !**h).count()));
@@ -56,10 +76,8 @@ pub fn open_files(w: Ws, name: &str, files: Vec<String>, follow: bool) {
         let got = got.clone();
         move || {
             let paths: Vec<PathBuf> = got.borrow().iter().flatten().cloned().collect();
-            w.dev.update(&n, |rt| rt.ticks.clear());
-            if !paths.is_empty() {
-                w.open_space(paths, None);
-            }
+            clear_ticks(w, &n);
+            open(paths);
         }
     });
     if left.get() == 0 {
@@ -87,8 +105,9 @@ pub fn open_files(w: Ws, name: &str, files: Vec<String>, follow: bool) {
 /// own folder path, as [`open_files`] does; one a Static Log Space reads
 /// already is not read again) and calls `then` with the copies' paths, in
 /// the order of `files`, or with why one could not be copied. Nothing opens:
-/// the caller does (an Agent Tab's `open_tab` with a `device`).
-pub fn copy_then(w: Ws, name: &str, files: Vec<String>, then: impl FnOnce(Result<Vec<PathBuf>, String>) + 'static) {
+/// the caller does (an Agent Tab's `open_tab` with a `device`). `held[i]`: the
+/// copy `i` is read by a Log Space already (`spaces::remote_copies::copies_held`).
+pub fn copy_then(w: Ws, name: &str, files: Vec<String>, held: Vec<bool>, then: impl FnOnce(Result<Vec<PathBuf>, String>) + 'static) {
     if files.is_empty() {
         return then(Err("no files to copy".into()));
     }
@@ -97,7 +116,6 @@ pub fn copy_then(w: Ws, name: &str, files: Vec<String>, then: impl FnOnce(Result
     if COPYING.with(|c| locals.iter().any(|p| c.borrow().contains(p))) {
         return then(Err(format!("Still copying files of {name}: try again in a moment")));
     }
-    let (_, held) = copies_held(w, &locals);
     let left = std::rc::Rc::new(std::cell::Cell::new(held.iter().filter(|h| !**h).count()));
     let failed: std::rc::Rc<RefCell<Option<String>>> = std::rc::Rc::new(RefCell::new(None));
     let boxed: Box<dyn FnOnce(Result<Vec<PathBuf>, String>)> = Box::new(then);
@@ -206,7 +224,7 @@ pub fn follow_sources(w: Ws, name: &str, files: Vec<String>, logcat: bool) {
         rt.ticks.clear();
         rt.logcat_tick = false;
     });
-    crate::live::follow(w, name, what, follow_into(w, name), None);
+    ask(w, Request::Follow { device: name.to_string(), what });
 }
 
 /// Install APK…: the `.apk` files picked on this computer, each its own Transfer "Install <name>".
@@ -218,7 +236,7 @@ pub fn install(w: Ws, name: &str, paths: Vec<PathBuf>) {
 /// from the last boot (`logcat -L -d`), a source of its own.
 pub fn open_last_boot(w: Ws, name: &str) {
     if let Some(spec) = logcat_spec(w, name) {
-        crate::live::android::open_last_boot(w, name, spec, follow_into(w, name));
+        ask(w, Request::LastBoot { device: name.to_string(), spec });
     }
 }
 

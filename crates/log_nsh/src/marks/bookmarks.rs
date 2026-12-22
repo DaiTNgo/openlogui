@@ -42,8 +42,8 @@ const TARGET_W_NARROW: f32 = 64.0;
 /// the flow: turning it on or off moves no row, card or button. The caller
 /// places it in the box whose top it covers.
 pub fn target_strip(w: Ws, id: &'static str) -> impl IntoElement {
-    when(move || w.target().is_some(), move || {
-        let note = move || w.target().and_then(|t| w.bookmarks().into_iter().find(|b| b.id == t)).map(|b| b.note).unwrap_or_default();
+    when(move || crate::marks::actions::target(w).is_some(), move || {
+        let note = move || crate::marks::actions::target(w).and_then(|t| crate::marks::actions::bookmarks(w).into_iter().find(|b| b.id == t)).map(|b| b.note).unwrap_or_default();
         view()
             .absolute()
             .top(px(0.0))
@@ -62,7 +62,7 @@ pub fn target_strip(w: Ws, id: &'static str) -> impl IntoElement {
             .test_id(id)
             .child(icon(Lucide::Plus, size::ICON_SM).text_color(theme().primary))
             .child(ui("Adding to").text_xs().text_color(theme().fg_2()))
-            .child(ui(move || SharedString::from(w.target().and_then(|t| w.bookmark_number(t)).map_or(String::new(), |n| n.to_string()))).text_xs().font_weight(FontWeight::BOLD).text_color(theme().primary))
+            .child(ui(move || SharedString::from(crate::marks::actions::target(w).and_then(|t| crate::marks::actions::bookmark_number(w, t)).map_or(String::new(), |n| n.to_string()))).text_xs().font_weight(FontWeight::BOLD).text_color(theme().primary))
             .child(ui(move || SharedString::from(note())).max_w(px(STRIP_NOTE_MAX_W)).truncate().text_xs().text_color(theme().fg_2()))
             .child(ui("— + in the gutter and B add here").text_xs().text_color(theme().faint()))
             .child(spacer())
@@ -74,7 +74,7 @@ pub fn target_strip(w: Ws, id: &'static str) -> impl IntoElement {
                     .bg(theme().primary)
                     .cursor_pointer()
                     .test_id(&format!("{id}-done"))
-                    .on_press(move || w.end_target())
+                    .on_press(move || crate::marks::actions::end_target(w))
                     .child(ui("Done").text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().background)),
             )
             .child(mono("Esc").text_xs().text_color(theme().faint()))
@@ -172,7 +172,7 @@ pub fn items<'a>(list: impl IntoIterator<Item = &'a Bookmark>, target: Option<u6
 
 /// The rows of Bookmark `id` now (read when a button is pressed).
 fn rows_of(w: Ws, id: u64) -> Vec<usize> {
-    w.marks.kept.with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map(|b| b.rows.to_vec())).unwrap_or_default()
+    w.marks.kept().with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map(|b| b.rows.to_vec())).unwrap_or_default()
 }
 
 /// One line of a card: its number in the file and its stored text (whole,
@@ -184,7 +184,7 @@ fn card_line(w: Ws, c: Card, row: usize, dim: bool, can_x: bool) -> View {
     let Some(sp) = w.file.get_untracked() else { return view() };
     let (line, _) = sp.space.raw(row).unwrap_or_default();
     let num = sp.space.place(row).map_or(row + 1, |(_, l)| l + 1);
-    let paint = w.paint_of(row, &line);
+    let paint = crate::marks::markers::paint_of(w, row, &line);
     let (id, k) = (c.id, c.k);
     view()
         .h(px(size::BTN_XS))
@@ -194,7 +194,7 @@ fn card_line(w: Ws, c: Card, row: usize, dim: bool, can_x: bool) -> View {
         .cursor_pointer()
         .hover_soft()
         .test_id(&format!("bm-{k}-line-{num}"))
-        .on_press(move || w.show_line(row))
+        .on_press(move || crate::spaces::show::show_line(w, row))
         .child(mono(grouped(num)).w(px(LINE_NO_W)).pr_2p5().text_right().text_xs().text_color(theme().ghost()))
         .child(view().flex_1().min_w(px(0.0)).overflow_hidden().child(crate::marks::painted(&line, crate::kit::data_font::size(), &paint).truncate()))
         .child(when(move || can_x, move || {
@@ -208,7 +208,7 @@ fn card_line(w: Ws, c: Card, row: usize, dim: bool, can_x: bool) -> View {
                 .hover_in_hover_bg()
                 .label("Remove this line from the bookmark")
                 .test_id(&format!("bm-{k}-x-{num}"))
-                .on_press(move || w.set_bookmark_rows(id, rows_of(w, id).into_iter().filter(|&r| r != row).collect()))
+                .on_press(move || crate::marks::actions::set_bookmark_rows(w, id, rows_of(w, id).into_iter().filter(|&r| r != row).collect()))
                 .child(icon(Lucide::X, size::ICON_XS).text_color(theme().faint()))
         }))
 }
@@ -236,7 +236,7 @@ fn gone_line(w: Ws, c: Card, file: usize, seq: i64, num: usize, can_x: bool) -> 
                 .hover_in_hover_bg()
                 .label("Remove this line from the bookmark")
                 .test_id(&format!("bm-{k}-gone-x-{num}"))
-                .on_press(move || w.remove_gone_line(id, file, seq))
+                .on_press(move || crate::marks::actions::remove_gone_line(w, id, file, seq))
                 .child(icon(Lucide::X, size::ICON_XS).text_color(theme().faint()))
         }))
 }
@@ -255,15 +255,15 @@ pub(crate) const CARD_ONE_ROW_W: f32 = 520.0;
 fn card_head(w: Ws, c: Card) -> View {
     let marks = w.marks;
     let Card { id, k, target: is_target } = c;
-    let Some((file, lo, hi, time, by)) = marks.kept.with_untracked(|kept| {
+    let Some((file, lo, hi, time, by)) = marks.kept().with_untracked(|kept| {
         let b = kept.bookmarks.iter().find(|b| b.id == id)?;
-        let (file, lo, hi) = w.range_of(b);
+        let (file, lo, hi) = crate::marks::actions::range_of(w, b);
         Some((file, lo, hi, card_time(w, b), b.by.clone()))
     }) else {
         return view();
     };
     let range = if hi != lo { format!(": {}–{}", grouped(lo), grouped(hi)) } else { format!(": {}", grouped(lo)) };
-    let note = computed(move || marks.kept.with(|kept| kept.bookmarks.iter().find(|b| b.id == id).map(|b| b.note.clone()).unwrap_or_default()));
+    let note = computed(move || marks.kept().with(|kept| kept.bookmarks.iter().find(|b| b.id == id).map(|b| b.note.clone()).unwrap_or_default()));
 
     // One row while the card is wide enough; narrower, the note goes to a
     // row of its own and the file, range and time are cut with "…".
@@ -297,7 +297,7 @@ fn card_head(w: Ws, c: Card) -> View {
                     .placeholder("Why these lines matter…")
                     .label("Note")
                     .value(move || note.get())
-                    .on_change(move |s: &str| w.set_note(id, s.to_string()))
+                    .on_change(move |s: &str| crate::marks::actions::set_note(w, id, s.to_string()))
                     .test_id(&format!("bm-{k}-note"));
                 let place = view()
                     .flex_row()
@@ -339,7 +339,7 @@ fn card_head(w: Ws, c: Card) -> View {
                     .cursor_pointer()
                     .label("Make this the bookmark that + and B add to")
                     .test_id(&format!("bm-{k}-target"))
-                    .on_press(move || w.toggle_target(id))
+                    .on_press(move || crate::marks::actions::toggle_target(w, id))
                     .child(ui(match (is_target, wide) {
                         (true, true) => "Adding here",
                         (true, false) => "Adding",
@@ -350,7 +350,7 @@ fn card_head(w: Ws, c: Card) -> View {
                     .flex_shrink_0()
                     .label("Remove bookmark")
                     .test_id(&format!("bm-{k}-remove"))
-                    .on_press(move || w.remove_bookmark(id))
+                    .on_press(move || crate::marks::actions::remove_bookmark(w, id))
                     .child(icon(Lucide::X, size::ICON_SM).text_color(theme().muted_foreground));
                 let row = || view().h(px(size::FIELD_H)).flex_row().items_center().gap_2().px_2();
                 if wide {
@@ -376,10 +376,10 @@ fn item_view(w: Ws, item: Item) -> View {
         &Part::Gone { file, seq, line, can_x } => gone_line(w, card, file, seq, line, can_x),
         Part::Above => view().flex_row().pl(px(LINE_NO_W)).child(text_btn("↑ More above", format!("bm-{k}-above"), move || {
             let rows = rows_of(w, id);
-            if let Some(r) = rows.first().and_then(|&f| w.neighbour(f, false)) {
+            if let Some(r) = rows.first().and_then(|&f| crate::marks::selection::neighbour(w, f, false)) {
                 let mut v = rows;
                 v.insert(0, r);
-                w.set_bookmark_rows(id, v);
+                crate::marks::actions::set_bookmark_rows(w, id, v);
             }
         })),
         &Part::Line { row, dim, can_x } => card_line(w, card, row, dim, can_x),
@@ -396,10 +396,10 @@ fn item_view(w: Ws, item: Item) -> View {
         }
         Part::Below => view().flex_row().pl(px(LINE_NO_W)).child(text_btn("↓ More below", format!("bm-{k}-below"), move || {
             let rows = rows_of(w, id);
-            if let Some(r) = rows.last().and_then(|&l| w.neighbour(l, true)) {
+            if let Some(r) = rows.last().and_then(|&l| crate::marks::selection::neighbour(w, l, true)) {
                 let mut v = rows;
                 v.push(r);
-                w.set_bookmark_rows(id, v);
+                crate::marks::actions::set_bookmark_rows(w, id, v);
             }
         })),
         Part::End => view().h_0p5(),
@@ -412,12 +412,12 @@ fn item_view(w: Ws, item: Item) -> View {
         .border_color(if target { theme().primary } else { theme().cell_line() })
         .bg(theme().background)
         .test_id(&format!("bm-card-{k}"))
-        .on_context_menu(move |e: &ContextMenuEvent| w.card_menu(id, e.page_position))
+        .on_context_menu(move |e: &ContextMenuEvent| crate::marks::actions::card_menu(w, id, e.page_position))
         // Holding ⋮⋮ of another card and coming over this one moves that card here.
         .on_mouse_enter(move |e: &MouseEvent| {
             if let Some(from) = marks.card_drag.get() {
                 if e.pressed_button.is_some() {
-                    w.move_bookmark(from, id);
+                    crate::marks::actions::move_bookmark(w, from, id);
                 } else {
                     marks.card_drag.set(None);
                 }
@@ -453,9 +453,9 @@ fn without_note(b: &Bookmark) -> Bookmark {
 pub fn bookmarks_tab(w: Ws) -> View {
     let marks = w.marks;
     let shown = computed(move || {
-        let Some(space) = w.space_id() else { return Shown::default() };
-        let list = w.bottom.list.get();
-        marks.kept.with(|k| Shown {
+        let Some(space) = crate::marks::actions::space_id(w) else { return Shown::default() };
+        let list = w.marks.list().get();
+        marks.kept().with(|k| Shown {
             target: k.target,
             list: k.bookmarks.iter().filter(|b| b.space == space && b.list == list).map(without_note).collect(),
         })
@@ -572,27 +572,37 @@ pub fn tabs_file() -> PathBuf {
 
 /// The Bookmarks lists as they are now.
 fn tabs_now(w: Ws) -> Tabs {
-    Tabs { lists: w.bottom.lists.get(), list: w.bottom.list.get(), names: w.bottom.names.get() }
+    Tabs { lists: w.marks.lists().get(), list: w.marks.list().get(), names: w.marks.names().get() }
+}
+
+/// The Palette's New Bookmarks (the same as + in the Bookmarks group).
+pub fn add_command(w: Ws) {
+    w.palette.add(crate::command::Command { log_only: true, ..crate::command::Command::window("bottom_view.new_bookmarks", "Bottom View", "New Bookmarks", new_list) });
 }
 
 /// Puts back what `bottom_tabs.tsv` kept.
 fn load_tabs(w: Ws) {
     let Some(t) = log_core::fail::read_text(&tabs_file(), "bookmark tabs").and_then(|s| Tabs::from_text(&s)) else { return };
-    w.bottom.lists.set(t.lists);
-    w.bottom.list.set(t.list);
-    w.bottom.names.set(t.names);
+    w.marks.lists.set(t.lists);
+    w.marks.list.set(t.list);
+    w.marks.names.set(t.names);
+}
+
+/// The Bookmarks list `n` is the open one (the Bottom View stays as it is).
+pub fn select_list(w: Ws, n: u32) {
+    w.marks.list.set(n);
 }
 
 /// The Bookmarks list `n` opens (in its place).
 pub fn open_list(w: Ws, n: u32) {
-    w.bottom.list.set(n);
+    w.marks.list.set(n);
     crate::bottom::open_on(w, FpTab::Bookmarks);
 }
 
 /// + in Bookmarks: a new, empty list at the end of the group.
 pub fn new_list(w: Ws) {
-    let n = w.bottom.lists.with_untracked(|v| v.iter().max().copied().unwrap_or(0)) + 1;
-    w.bottom.lists.update(|v| v.push(n));
+    let n = w.marks.lists().with_untracked(|v| v.iter().max().copied().unwrap_or(0)) + 1;
+    w.marks.lists.update(|v| v.push(n));
     open_list(w, n);
 }
 
@@ -601,13 +611,13 @@ pub fn new_list(w: Ws) {
 /// removed and nothing is asked. ⌘Z opens the list again with its name and
 /// its Bookmarks.
 pub fn close_list(w: Ws, n: u32) {
-    let lists = w.bottom.lists.get_untracked();
+    let lists = w.marks.lists().get_untracked();
     if lists.len() < 2 || !lists.contains(&n) {
         return;
     }
     let rest: Vec<u32> = lists.iter().copied().filter(|&x| x != n).collect();
     let to = rest[0];
-    let undo = crate::marks::Undo::Lists { kept: w.marks.kept.get_untracked(), lists, list: w.bottom.list.get_untracked(), names: w.bottom.names.get_untracked() };
+    let undo = crate::marks::Undo::Lists { kept: w.marks.kept().get_untracked(), lists, list: w.marks.list().get_untracked(), names: w.marks.names().get_untracked() };
     let to_name = list_name(w, to);
     let mut moved = 0;
     w.marks.kept.update(|k| {
@@ -619,13 +629,13 @@ pub fn close_list(w: Ws, n: u32) {
         k.bookmarks = others;
         k.bookmarks.extend(theirs);
     });
-    if w.bottom.list.get_untracked() == n {
-        w.bottom.list.set(to);
+    if w.marks.list().get_untracked() == n {
+        w.marks.list.set(to);
     }
-    w.bottom.lists.set(rest);
-    w.bottom.names.update(|v| v.retain(|(m, _)| *m != n));
-    if w.bottom.renaming.get_untracked() == Some(n) {
-        w.bottom.renaming.set(None);
+    w.marks.lists.set(rest);
+    w.marks.names.update(|v| v.retain(|(m, _)| *m != n));
+    if w.marks.renaming().get_untracked() == Some(n) {
+        w.marks.renaming.set(None);
     }
     let text = match moved {
         0 => "Bookmarks list closed".to_string(),
@@ -638,15 +648,15 @@ pub fn close_list(w: Ws, n: u32) {
 /// Undo of Close list: the lists, their names and the Bookmarks as they were.
 pub fn put_lists_back(w: Ws, kept: crate::marks::Kept, lists: Vec<u32>, list: u32, names: Vec<(u32, String)>) {
     w.marks.kept.set(kept);
-    w.bottom.lists.set(lists);
-    w.bottom.names.set(names);
-    w.bottom.list.set(list);
+    w.marks.lists.set(lists);
+    w.marks.names.set(names);
+    w.marks.list.set(list);
 }
 
 /// The name of Bookmarks list `n`: the one given to it, else "Bookmarks"
 /// (the first) or "Bookmarks N".
 pub fn list_name(w: Ws, n: u32) -> String {
-    w.bottom.names.with_untracked(|v| v.iter().find(|(m, _)| *m == n).map(|(_, s)| s.clone())).unwrap_or_else(|| default_list_name(n))
+    w.marks.names().with_untracked(|v| v.iter().find(|(m, _)| *m == n).map(|(_, s)| s.clone())).unwrap_or_else(|| default_list_name(n))
 }
 
 pub fn default_list_name(n: u32) -> String {
@@ -663,22 +673,22 @@ pub fn clean_list_name(typed: &str) -> Option<String> {
 
 /// Double click on a list's tab name, or "Rename…": its name becomes a field.
 pub fn start_rename(w: Ws, n: u32) {
-    w.bottom.rename_text.set(list_name(w, n));
-    w.bottom.renaming.set(Some(n));
+    w.marks.rename_text.set(list_name(w, n));
+    w.marks.renaming.set(Some(n));
 }
 
 /// Enter: the name typed is kept (empty: the default name).
 pub fn commit_rename(w: Ws) {
-    let Some(n) = w.bottom.renaming.get_untracked() else { return };
-    w.bottom.renaming.set(None);
-    rename_list(w, n, &w.bottom.rename_text.get_untracked());
+    let Some(n) = w.marks.renaming().get_untracked() else { return };
+    w.marks.renaming.set(None);
+    rename_list(w, n, &w.marks.rename_text.get_untracked());
 }
 
 /// Bookmarks list `n` takes the name `typed` (cleaned; empty: its default
 /// name again). Its name now.
 pub fn rename_list(w: Ws, n: u32, typed: &str) -> String {
     let name = clean_list_name(typed);
-    w.bottom.names.update(|v| {
+    w.marks.names.update(|v| {
         v.retain(|(m, _)| *m != n);
         if let Some(name) = name {
             v.push((n, name));
@@ -689,7 +699,7 @@ pub fn rename_list(w: Ws, n: u32, typed: &str) -> String {
 
 /// Esc: the name stays as it was.
 pub fn cancel_rename(w: Ws) {
-    w.bottom.renaming.set(None);
+    w.marks.renaming.set(None);
 }
 /// Puts back what `bottom_tabs.tsv` kept, then keeps the lists whenever they change.
 pub fn keep_lists(w: Ws) {
@@ -761,7 +771,7 @@ mod tests {
         let counted = runs.clone();
         let (_owner, (marks, rows)) = nsh_core::element::reactive::create_root(move || {
             let marks = crate::marks::Marks::new();
-            let shown = computed(move || marks.kept.with(|k| Shown { target: k.target, list: k.bookmarks.iter().map(without_note).collect() }));
+            let shown = computed(move || marks.kept().with(|k| Shown { target: k.target, list: k.bookmarks.iter().map(without_note).collect() }));
             let rows = computed(move || {
                 counted.set(counted.get() + 1);
                 shown.with(|s| items(&s.list, s.target, &[], true, |_| Some(0)))
@@ -769,7 +779,7 @@ mod tests {
             (marks, rows)
         });
         marks.kept.update(|k| k.bookmarks.push(bm(1, (0..100_000).collect())));
-        let before = marks.kept.with(|k| k.bookmarks[0].rows.clone());
+        let before = marks.kept().with(|k| k.bookmarks[0].rows.clone());
         assert_eq!(rows.with(Vec::len), 100_000 + 4);
         let first = runs.get();
         for note in ["w", "wh", "why"] {
@@ -777,7 +787,7 @@ mod tests {
             assert_eq!(rows.with(Vec::len), 100_000 + 4);
         }
         assert_eq!(runs.get(), first, "a note works out no row");
-        assert!(marks.kept.with(|k| k.bookmarks[0].rows.same(&before)), "its lines are not copied");
+        assert!(marks.kept().with(|k| k.bookmarks[0].rows.same(&before)), "its lines are not copied");
         marks.kept.update(|k| {
             k.bookmarks[0].rows.pop();
         });

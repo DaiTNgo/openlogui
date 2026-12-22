@@ -163,7 +163,7 @@ async fn take(ui: &WsHandle, space: Option<u64>, target: Option<String>, group: 
         if on.user && w.page.with_untracked(|p| p.is_some()) {
             return Err(format!("No log tab is shown (the app shows {}): give `space`, an id from get_state", w.page.with_untracked(|p| p.as_ref().map(|p| p.label())).unwrap_or_default()));
         }
-        let v = w.view(on.view).ok_or("There is no such Agent Tab: it was closed (list_tabs gives your group's tabs)")?;
+        let v = crate::view::actions::view(w, on.view).ok_or("There is no such Agent Tab: it was closed (list_tabs gives your group's tabs)")?;
         let sp = v.file.get_untracked().ok_or("This tab has no lines yet: its Log Space is still being read")?;
         let at = Where { space: sp.id, view: Some(on.view) };
         let key = sp.key();
@@ -238,7 +238,7 @@ async fn take_focus_tab(ui: &WsHandle, target: Option<String>, group: Option<Str
         if on.user && w.page.with_untracked(|p| p.is_some()) {
             return Err(format!("No log tab is shown (the app shows {}): there are no Focus Tabs to read", w.page.with_untracked(|p| p.as_ref().map(|p| p.label())).unwrap_or_default()));
         }
-        let v = w.view(on.view).ok_or("There is no such Agent Tab: it was closed (list_tabs gives your group's tabs)")?;
+        let v = crate::view::actions::view(w, on.view).ok_or("There is no such Agent Tab: it was closed (list_tabs gives your group's tabs)")?;
         let sp = v.file.get_untracked().ok_or("This tab has no lines yet: its Log Space is still being read")?;
         // The tab on screen keeps its open Focus Tab's Find in the pane's signals.
         let tabs = if w.shown.get_untracked() == on.view { crate::focus::tabs::kept_tabs(w).0 } else { v.focus_tabs.get_untracked() };

@@ -6,6 +6,8 @@
 //! straight to the Device; Delete is the Files panel's own
 //! (`xfer::delete`: a folder with all it holds, progress in the tab).
 
+use crate::ws::Ws;
+use log_core::device::{Device, Kind};
 use super::cmds::{allowed, connected, device_of};
 use super::*;
 use crate::command::ctx::Ctx;
@@ -63,7 +65,7 @@ fn run(w: Ws, d: &Device, parent: String, op: Op, done: impl FnOnce(Result<(), S
         spawn(async move {
             let name = d.name.clone();
             let r = blocking(move || {
-                let r = device::remote();
+                let r = log_core::device::remote();
                 match &op {
                     Op::Rename(from, to) => r.rename(&d, from, to),
                     Op::Folder(p) => r.mkdir(&d, p),
@@ -80,7 +82,7 @@ fn run(w: Ws, d: &Device, parent: String, op: Op, done: impl FnOnce(Result<(), S
     });
 }
 
-fn answer(slot: crate::mcp::cmds::Later, body: Value) -> impl FnOnce(Result<(), String>) + 'static {
+fn answer(slot: crate::command::ctx::Later, body: Value) -> impl FnOnce(Result<(), String>) + 'static {
     move |r| {
         slot.try_set(Some(r.map(|()| body)));
     }
@@ -102,7 +104,7 @@ pub(super) fn rename(cx: &Ctx) -> Result<Value, String> {
     }
     let to = format!("{dir}{new}");
     cx.shared_note(format!("Renaming {old} to {new} on {}", d.name));
-    let slot = crate::mcp::cmds::later();
+    let slot = cx.later();
     let body = json!({ "device": d.name, "from": from.trim_end_matches('/'), "to": to });
     run(cx.w, &d, dir, Op::Rename(from.trim_end_matches('/').to_string(), to), answer(slot, body));
     Ok(Value::Null)
@@ -117,7 +119,7 @@ fn make(cx: &Ctx, folder: bool) -> Result<Value, String> {
     }
     let full = format!("{dir}{name}");
     cx.shared_note(format!("Making {} {name} on {}", if folder { "folder" } else { "file" }, d.name));
-    let slot = crate::mcp::cmds::later();
+    let slot = cx.later();
     let body = json!({ "device": d.name, "path": full, "kind": if folder { "folder" } else { "file" } });
     run(cx.w, &d, dir, if folder { Op::Folder(full) } else { Op::File(full) }, answer(slot, body));
     Ok(Value::Null)
@@ -147,7 +149,7 @@ pub(super) fn delete_files(cx: &Ctx) -> Result<Value, String> {
         wanted.push((dir, name));
     }
     cx.shared_note(format!("Deleting {} on {}", crate::kit::plural(paths.len(), "item"), d.name));
-    let slot = crate::mcp::cmds::later();
+    let slot = cx.later();
     let w = cx.w;
     // One listing per folder, then one Delete of everything found.
     let mut dirs: Vec<String> = wanted.iter().map(|(d, _)| d.clone()).collect();
@@ -251,7 +253,7 @@ fn dir_or_shown(cx: &Ctx, d: &Device, name: &str) -> String {
     let shown = cx.w.dev.rt_of(&d.name).dir;
     let dir = text_arg(cx, name).unwrap_or(shown);
     let home = d.home();
-    device::dir_of(if dir.is_empty() { &home } else { &dir })
+    log_core::device::dir_of(if dir.is_empty() { &home } else { &dir })
 }
 
 fn paths_arg(cx: &Ctx, name: &str) -> Result<Vec<String>, String> {

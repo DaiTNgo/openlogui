@@ -2,7 +2,7 @@
 //! Bookmarks (those of its File Views too) in `SpaceEntry::bookmarks`, by the
 //! files they were made on and their lines in them ([`Saved`]), not by rows
 //! of a view: while a tab shows the Log Space they follow every change (in
-//! `State::mirror`, folded into the entry where it is saved or its tab closes), and
+//! `spaces::bookmark_mirror`, folded into the entry where it is saved or its tab closes), and
 //! when its lines are read again (its tab closed and opened again, or files
 //! added) they come back from there, in their Bookmarks list, with their
 //! note. A Live Log Space's lines leave its window, so its Bookmarks are not
@@ -18,6 +18,7 @@ use log_core::files::config_file::unesc;
 #[cfg(test)]
 use log_core::files::config_file::esc;
 use crate::marks::Bookmark;
+use log_core::bookmarks::Saved;
 use crate::spaces::entry::{SourceSpec, SpaceEntry, SpaceKind};
 use crate::spaces::timeline::Space;
 use crate::ws::Ws;
@@ -26,19 +27,6 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Weak};
-
-/// One Bookmark as kept: the files of the view it was made on, and its lines
-/// as (place in `paths`, line in that file).
-#[derive(Clone, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
-pub struct Saved {
-    pub list: u32,
-    pub note: String,
-    pub paths: Vec<PathBuf>,
-    pub lines: Vec<(usize, usize)>,
-    /// The agent that made it; None: the user (and files written before).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub by: Option<String>,
-}
 
 #[derive(Default)]
 struct State {
@@ -49,12 +37,6 @@ struct State {
     /// The lines each Log Space showed when its Bookmarks were last put
     /// back: other lines (read again) put them back again.
     shown: HashMap<u64, Weak<Space>>,
-    /// The Bookmarks of each Static Log Space read now, as kept now: what
-    /// `sync` works out on every change of `kept` (a Note keystroke is one).
-    /// Not in `w.spaces`: writing there on each keystroke wakes every reader of
-    /// the Log Spaces. They go into the entry ([`fold`], [`fold_entry`]) where
-    /// the entry is saved or left behind by its tab.
-    mirror: HashMap<u64, Vec<Saved>>,
 }
 
 thread_local! {
@@ -178,7 +160,7 @@ fn place_waiting(spaces: &mut [SpaceEntry]) -> HashSet<u64> {
                         got.insert(e.id);
                     }
                     // What it holds now is in the entry first, so it is put back with this one.
-                    if let Some(now) = st.mirror.remove(&e.id) {
+                    if let Some(now) = crate::spaces::bookmark_mirror::take(e.id) {
                         e.bookmarks = now;
                     }
                     e.bookmarks.push(saved);
@@ -201,34 +183,13 @@ pub fn finish_migration() {
     }
 }
 
-/// Puts into `e` the Bookmarks kept now for it, if it is a Static Log Space
-/// read now: what is saved with it, and what its tab leaves behind when it
-/// closes. `forget`: the entry is no longer read (its tab closes), so what
-/// `sync` held for it goes.
-pub fn fold_entry(e: &mut SpaceEntry, forget: bool) {
-    ST.with(|st| {
-        let mut st = st.borrow_mut();
-        let now = if forget { st.mirror.remove(&e.id) } else { st.mirror.get(&e.id).cloned() };
-        if let Some(now) = now {
-            e.bookmarks = now;
-        }
-    });
-}
-
-/// [`fold_entry`] for each of `spaces` (a copy that is saved).
-pub fn fold(spaces: &mut [SpaceEntry]) {
-    for e in spaces {
-        fold_entry(e, false);
-    }
-}
-
 /// Puts Bookmarks back into Log Spaces read again (or read the first time,
 /// from `bookmarks.tsv`), and keeps those of Log Spaces read now in
 /// `SpaceEntry::bookmarks`.
 fn sync(w: Ws) {
     let mut spaces = w.spaces.get_untracked();
     let before = spaces.clone();
-    let mut kept = w.marks.kept.get_untracked();
+    let mut kept = w.marks.kept().get_untracked();
     let kept_before = kept.clone();
     // Read again (or first): its Bookmarks come back from its entry.
     let mut back: HashSet<u64> = ST.with(|st| {
@@ -251,7 +212,7 @@ fn sync(w: Ws) {
         let Some(sp) = &e.loaded else { continue };
         kept.bookmarks.retain(|b| b.space >> 16 != e.id);
         // As kept the last time (read again), else as the entry holds them (read first).
-        let held = ST.with(|st| st.borrow_mut().mirror.remove(&e.id)).unwrap_or_else(|| e.bookmarks.clone());
+        let held = crate::spaces::bookmark_mirror::take(e.id).unwrap_or_else(|| e.bookmarks.clone());
         for saved in &held {
             if let Some((key, rows)) = place_in(e.id, sp, saved) {
                 let id = kept.next_id;
@@ -269,24 +230,19 @@ fn sync(w: Ws) {
             *t = None;
         }
     }
-    // Kept as they are now, for every Static Log Space read now (in `mirror`, not in
-    // the entries: see `State::mirror`).
-    ST.with(|st| {
-        let mut st = st.borrow_mut();
-        st.mirror.retain(|id, _| spaces.iter().any(|e| e.id == *id && e.loaded.is_some() && e.kind == SpaceKind::Static));
-        for e in spaces.iter_mut() {
-            match (&e.loaded, e.kind) {
-                (Some(sp), SpaceKind::Static) => {
-                    st.mirror.insert(e.id, saved_now(e.id, sp, &kept.bookmarks));
-                }
-                (_, SpaceKind::Live) => e.bookmarks.clear(),
-                _ => {}
-            }
+    // Kept as they are now, for every Static Log Space read now (in the mirror, not in
+    // the entries: see `spaces::bookmark_mirror`).
+    crate::spaces::bookmark_mirror::keep_only(|id| spaces.iter().any(|e| e.id == id && e.loaded.is_some() && e.kind == SpaceKind::Static));
+    for e in spaces.iter_mut() {
+        match (&e.loaded, e.kind) {
+            (Some(sp), SpaceKind::Static) => crate::spaces::bookmark_mirror::set(e.id, saved_now(e.id, sp, &kept.bookmarks)),
+            (_, SpaceKind::Live) => e.bookmarks.clear(),
+            _ => {}
         }
-    });
+    }
     if kept != kept_before {
         // A list they were in that is not there now comes back too.
-        let mut have = w.bottom.lists.get_untracked();
+        let mut have = w.marks.lists().get_untracked();
         let n = have.len();
         for l in lists {
             if !have.contains(&l) {
@@ -295,12 +251,12 @@ fn sync(w: Ws) {
         }
         if have.len() != n {
             have.sort_unstable();
-            w.bottom.lists.set(have);
+            w.marks.lists.set(have);
         }
         w.marks.kept.set(kept);
     }
     if spaces != before {
-        w.spaces.set(spaces);
+        crate::spaces::set_entries(w, spaces);
     }
     if ST.with(|st| st.borrow().waiting.is_empty()) {
         finish_migration();
@@ -327,6 +283,15 @@ fn sync_inputs(w: Ws) -> Inputs {
 /// Reads `bookmarks.tsv` once, if it is there; keeps Bookmarks with their
 /// Log Space whenever either changes.
 pub fn install(w: Ws) {
+    // The Terminal's `/bookmark [note]` is plain data in `live`'s state; this reads it (move 6).
+    effect(move || {
+        let Some((_, note)) = w.term.bookmark_asked().get() else { return };
+        untracked(|| {
+            if let Err(e) = crate::marks::cmds::last_command(w, &note) {
+                crate::live::console::note(w, e);
+            }
+        });
+    });
     if let Ok(text) = std::fs::read_to_string(file()) {
         ST.with(|st| {
             let mut st = st.borrow_mut();
@@ -344,7 +309,7 @@ pub fn install(w: Ws) {
     let inputs = computed(move || sync_inputs(w));
     effect(move || {
         inputs.with(|_| ());
-        w.marks.kept.with(|_| ());
+        w.marks.kept().with(|_| ());
         untracked(|| sync(w));
     });
 }

@@ -14,7 +14,6 @@
 use crate::formats;
 use crate::kit::*;
 use nsh_base::theme;
-use crate::spaces::timeline::Space;
 use crate::ws::*;
 use log_core::log_format::LogFormat;
 use log_core::plugin::{Listed, Manifest, Removed};
@@ -98,22 +97,6 @@ pub fn with_reader(mut f: LogFormat, name: &str) -> LogFormat {
     f
 }
 
-/// The Log Format file `i` of `space` is read with for its telemetry: its own (the one
-/// it reads with alone), else the Log Space's (as `otel` reads it).
-pub fn file_format(space: &Space, i: usize) -> Option<&LogFormat> {
-    space.alone_reading(i).or(space.reading.format.as_ref())
-}
-
-/// The Reader Plugin file `i` of `space` is read with.
-pub fn file_plugin(space: &Space, i: usize) -> Option<String> {
-    file_format(space, i).and_then(reader_plugin).map(str::to_string)
-}
-
-/// Whether a file of `space` reads with the plugin `name`.
-pub fn space_uses(space: &Space, name: &str) -> bool {
-    (0..space.files.len()).any(|i| file_plugin(space, i).as_deref() == Some(name))
-}
-
 /// The names of the Log Formats of the library that read with `name`.
 pub fn formats_using(lib: &[LogFormat], name: &str) -> Vec<String> {
     lib.iter().filter(|f| reader_plugin(f) == Some(name)).map(|f| f.name.clone()).collect()
@@ -157,27 +140,13 @@ pub fn is_installed(name: &str) -> bool {
 
 // ----- what the Traces tab tells the page -----------------------------------------
 
-/// The Traces tab read `space` to the end: keeps, for each plugin its files read
-/// with, how many lines that was and how many errors.
-pub fn note_read(w: Ws, space: &Space, diags: &[log_core::telemetry::diag::DiagGroup]) {
-    use log_core::telemetry::diag::Level;
-    let mut by: Vec<(String, LastRead)> = Vec::new();
-    for i in 0..space.files.len() {
-        let Some(name) = file_plugin(space, i) else { continue };
-        let lines = space.file_parsed(i).map_or(0, |p| p.len() as u64);
-        let errors: u64 = diags.iter().filter(|g| g.level == Level::Error && g.first.file as usize == i).map(|g| g.count).sum();
-        match by.iter_mut().find(|(n, _)| *n == name) {
-            Some((_, l)) => {
-                l.lines += lines;
-                l.errors += errors;
-            }
-            None => by.push((name, LastRead { lines, errors })),
-        }
-    }
+/// The Traces tab read a Log Space to the end (`otel::note_read`): keeps, for each plugin its
+/// files read with, how many lines that was and how many errors.
+pub fn note_last(w: Ws, by: Vec<(String, LastRead)>) {
     if by.is_empty() {
         return;
     }
-    let last = w.set.plugins.last;
+    let last = w.plugins.last;
     let mut now = last.get_untracked();
     let before = now.clone();
     for (name, l) in by {
@@ -193,24 +162,25 @@ pub fn note_read(w: Ws, space: &Space, diags: &[log_core::telemetry::diag::DiagG
 
 // ----- the actions -------------------------------------------------------------------
 
-/// Every open Log Space that reads with `name` reads its telemetry again (its model
-/// is let go; the Traces tab makes a new one at the next tick).
+/// Every open Log Space that reads with `name` reads its telemetry again (the tick
+/// makes the Traces tab let the models go and make new ones: `otel::plugins_changed`).
 fn read_again(w: Ws, name: &str) -> usize {
     let mut n = 0;
-    for s in w.loaded() {
-        if space_uses(&s.space, name) {
-            crate::otel::forget(s.space.lineage());
+    let spaces: Vec<_> = w.spaces.with(|v| v.iter().filter_map(|e| e.loaded.clone()).collect());
+    for sp in spaces {
+        // A file reads with the plugin `name` (its own Log Format's, else the Log Space's, as `otel::file_plugin` says).
+        if (0..sp.files.len()).any(|i| sp.alone_reading(i).or(sp.reading.format.as_ref()).and_then(reader_plugin) == Some(name)) {
             n += 1;
         }
     }
-    w.set.plugins.tick.update(|t| *t += 1);
+    w.plugins.tick.update(|t| *t += 1);
     n
 }
 
 /// Install Plugin…: the system's dialog for a folder or a `.zip`; what it picked is read
 /// and waits for the user's Install.
 pub fn install(w: Ws) {
-    let p = w.set.plugins;
+    let p = w.plugins;
     p.note.set(String::new());
     p.offer.set(None);
     w.root.run(|| {
@@ -228,7 +198,7 @@ pub fn install(w: Ws) {
 
 /// Reads the plugin at `from` and asks the user to install it.
 pub fn pick(w: Ws, from: PathBuf) {
-    let p = w.set.plugins;
+    let p = w.plugins;
     let store = crate::formats::plugins::store();
     match store.peek(&from) {
         Ok(manifest) => {
@@ -246,7 +216,7 @@ fn shown_name(p: &std::path::Path) -> String {
 /// Install: the plugin waiting is installed (an update of one of its name); the Log
 /// Spaces reading with it read again, and its suggested Log Formats are offered.
 pub fn confirm(w: Ws) {
-    let p = w.set.plugins;
+    let p = w.plugins;
     let Some(pending) = p.pending.get_untracked() else { return };
     p.pending.set(None);
     match crate::formats::plugins::store().install(&pending.from) {
@@ -266,12 +236,12 @@ pub fn confirm(w: Ws) {
 }
 
 pub fn cancel(w: Ws) {
-    w.set.plugins.pending.set(None);
+    w.plugins.pending.set(None);
 }
 
 /// "Read them with ‹plugin›": the Log Formats offered read with the plugin.
 pub fn attach(w: Ws) {
-    let p = w.set.plugins;
+    let p = w.plugins;
     let Some(offer) = p.offer.get_untracked() else { return };
     p.offer.set(None);
     let lib = formats::library();
@@ -410,7 +380,7 @@ fn offer_card(w: Ws, o: Offer) -> View {
         .test_id("plugin-offer")
         .child(ui(format!("Read {} with {}?", names.join(" and "), o.plugin)).whitespace_normal().text_sm().font_weight(FontWeight::MEDIUM))
         .child(hint(format!("{} suggests {}. You can change it later in each Log Format's Telemetry section.", o.plugin, if names.len() == 1 { "this Log Format" } else { "these Log Formats" })))
-        .child(view().flex_row().gap_1p5().child(button("Use it", "plugin-offer-ok", true, move || attach(w))).child(button("Not now", "plugin-offer-no", false, move || w.set.plugins.offer.set(None))))
+        .child(view().flex_row().gap_1p5().child(button("Use it", "plugin-offer-ok", true, move || attach(w))).child(button("Not now", "plugin-offer-no", false, move || w.plugins.offer.set(None))))
 }
 
 /// Why a plugin of the list cannot be used: its manifest, or its last load.
@@ -465,7 +435,7 @@ fn row(w: Ws, l: Listed, lib: &[LogFormat], last: Option<LastRead>) -> View {
 
 /// The Plugins page of Settings.
 pub fn page(w: Ws) -> View {
-    let p = w.set.plugins;
+    let p = w.plugins;
     view()
         .child(view().flex_row().items_center().mb_2().child(spacer()).child(button("Install Plugin…", "plugin-install", true, move || install(w))))
         .child(dynamic(move || {

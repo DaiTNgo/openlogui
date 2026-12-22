@@ -6,9 +6,7 @@
 //! run: the platform has turned the monitor on, so the saved value is not
 //! applied at start.
 
-use crate::command::Command;
 use log_core::prefs::Prefs;
-use crate::ws::*;
 use nsh_core::FpsMode;
 use std::sync::Mutex;
 
@@ -64,19 +62,9 @@ pub fn toggled(now: &str) -> &'static str {
     }
 }
 
-fn on(w: Ws) -> bool {
-    w.set.prefs.with(|p| mode_of(&p.choice(KEY)).is_some())
-}
-
-fn toggle(w: Ws) {
-    let next = toggled(&w.set.prefs.with_untracked(|p| p.choice(KEY)));
-    crate::settings::set_value(w, KEY, next.to_string());
-}
-
-/// The Palette command.
-pub fn commands() -> Vec<Command> {
-    // A setting: whatever the View.
-    vec![Command { on: Some(on), ..Command::shared("workspace.toggle_performance_monitor", "Workspace", "Toggle Performance Monitor", toggle) }]
+/// Is the monitor shown by `value` of the setting?
+pub fn is_on(value: &str) -> bool {
+    mode_of(value).is_some()
 }
 
 #[cfg(test)]

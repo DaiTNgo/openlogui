@@ -1,12 +1,8 @@
 //! The diagnostics report: Facts, scrubbing, and the pure text builder.
 
 use crate::diagnostics::activity::Crumb;
-use crate::kit::*;
-use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicBool, Ordering};
-use super::{save};
 
 /// How many warnings and errors of the app's log the file holds.
 pub const LOG_LINES: usize = 50;

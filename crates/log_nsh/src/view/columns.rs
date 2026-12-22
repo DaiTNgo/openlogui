@@ -6,7 +6,6 @@
 //! "Columns: Auto-fit All" and the header's "Auto-fit all columns" give the
 //! width back to Auto-fit (`grid::auto_fit`). Spec `column-resize`.
 
-use nsh_base::theme;
 use crate::view::grid::{self, COL_GUTTER, FLOOR};
 use crate::kit::*;
 use crate::ws::*;
@@ -100,7 +99,17 @@ fn state() -> State {
 /// scroll is known to `settled` from the start.
 pub(crate) fn install(w: Ws) {
     STATE.with(|s| s.set(Some(State { resize: signal(None), guide_w: signal(0.0) })));
-    track_scroll(Pane::Main, w.hscroll, w.hscroll_w);
+    track_scroll(Pane::Main, w.hscroll, w.vw.hscroll_w);
+    // Source Column is the default of SOURCE: a new Log Space's, and the one shown unless it
+    // switched SOURCE itself in Columns (the others take it when shown again: `ViewState::apply`).
+    effect(move || {
+        let on = w.set.prefs().with(|p| p.switch("sourceCol"));
+        w.vw.cols.update(|c| {
+            if !c.source_own {
+                c.source = on;
+            }
+        });
+    });
 }
 
 /// The sideways scroll view of `pane` (and how wide it is), so that `settled`
@@ -174,7 +183,7 @@ pub(crate) fn cancel() -> bool {
 /// Where column `key` starts in the content of its view: past the Gutter and the columns before it.
 fn left_of(w: Ws, key: &str) -> f32 {
     let mut x = COL_GUTTER;
-    for c in w.view_cols() {
+    for c in crate::view::actions::view_cols(w) {
         if c.key() == key {
             break;
         }

@@ -12,17 +12,18 @@
 //! changes it. Each gives back what it did, as JSON (MCP's `run_command`
 //! answers with it).
 //!
-//! Each owner lists its own in its `cmds.rs` (Scope and Filter → `filter/cmds.rs`, Columns and
-//! Navigate below, Bookmarks and Markers → `marks/cmds.rs`, ...) and `shell/registry.rs` puts them
+//! The lists of these (Scope, Filter, Search, Bookmarks, Markers, Highlight Rules, Focus Tabs) are here too: a
+//! feature may not `use` the View above it (ticket 18). `shell/registry.rs` puts them
 //! in the palette's order; those that mean nothing without `args` are left out of the palette's
 //! list (`palette: false`).
 
 use crate::spaces::{SharedSpace};
-use crate::view::{Cols, TabView};
+use crate::view::{TabView};
+use log_core::view_cols::{Cols};
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::{Ctx, NO_LOG};
 use crate::filter::compute::{ColInfo, RULE_COLOR_NAMES, rule_colors};
-use crate::focus::tabs::FTab;
+use log_core::focus_tab::FTab;
 use crate::marks::SWATCH_NAMES;
 use crate::command::Command;
 
@@ -250,8 +251,7 @@ pub fn clear_column(cx: &Ctx) -> Result<Value, String> {
     v.filter.update(|f| f.clear_column(&key));
     v.filter_columns.update(|c| c.retain(|x| *x != key));
     if cx.on_screen() {
-        let fh = cx.w.fh;
-        fh.open.update(|o| o.retain(|x| *x != key));
+        cx.w.filter.fold(&key);
     }
     Ok(column_state(v, &key))
 }
@@ -280,7 +280,7 @@ pub fn set_time_range(cx: &Ctx) -> Result<Value, String> {
 /// Filter: Clear Time Range: the Time Range's ×.
 pub fn clear_time_range(cx: &Ctx) -> Result<Value, String> {
     let v = cx.tab_view()?;
-    crate::filter::compute::clear_time_range(cx.w, v);
+    crate::filter::compute::clear_time_range(cx.w, v.into());
     Ok(json!({ "conditions": conditions(v) }))
 }
 
@@ -295,13 +295,13 @@ pub fn pause_filter(cx: &Ctx) -> Result<Value, String> {
 
 /// Whether the Filter of the View shown is paused (the palette's On/Off).
 pub fn filter_paused(w: crate::ws::Ws) -> bool {
-    w.fh.paused()
+    w.filter.paused()
 }
 
 /// Filter: Clear All: every condition and the Time Range go.
 pub fn clear_filter(cx: &Ctx) -> Result<Value, String> {
     let v = cx.tab_view()?;
-    crate::filter::compute::clear_filter(cx.w, v);
+    crate::filter::compute::clear_filter(cx.w, v.into());
     Ok(json!({ "conditions": 0 }))
 }
 
@@ -329,7 +329,7 @@ fn scope_space(cx: &Ctx) -> Result<(u64, TabView), String> {
 }
 
 fn scope_state(w: crate::ws::Ws, id: u64) -> Value {
-    let s = crate::filter::scope::scope_of(w, id);
+    let s = crate::live::scope::scope_of(w, id);
     json!({ "conditions": s.condition_count(), "off": s.off, "columns": s.columns.iter().filter(|c| c.is_active()).map(|c| json!({
         "column": c.condition.column, "show": c.condition.values, "hide": c.hidden, "show_text": c.condition.custom, "hide_text": c.hidden_custom,
     })).collect::<Vec<_>>() })
@@ -343,7 +343,7 @@ pub fn set_scope(cx: &Ctx) -> Result<Value, String> {
     if show.is_empty() && hide.is_empty() && off.is_empty() {
         return Err("give values in `show`, `hide` or `off`".into());
     }
-    crate::filter::scope::change(
+    crate::live::scope::change(
         cx.w,
         id,
         |s| {
@@ -370,7 +370,7 @@ pub fn set_scope_text(cx: &Ctx) -> Result<Value, String> {
         return Err("`text` is empty".into());
     }
     let state = cx.text("state").unwrap_or("hide").to_string();
-    crate::filter::scope::change(
+    crate::live::scope::change(
         cx.w,
         id,
         |s| {
@@ -393,21 +393,21 @@ pub fn set_scope_text(cx: &Ctx) -> Result<Value, String> {
 /// Scope: Show All Lines: the Scope off, its conditions kept.
 pub fn scope_show_all(cx: &Ctx) -> Result<Value, String> {
     let (id, _) = scope_space(cx)?;
-    crate::filter::scope::show_all_lines(cx.w, id);
+    crate::live::scope::show_all_lines(cx.w, id);
     Ok(scope_state(cx.w, id))
 }
 
 /// Scope: Clear All: every condition goes but the ticks of the sources.
 pub fn scope_clear(cx: &Ctx) -> Result<Value, String> {
     let (id, _) = scope_space(cx)?;
-    crate::filter::scope::clear_all(cx.w, id);
+    crate::live::scope::clear_all(cx.w, id);
     Ok(scope_state(cx.w, id))
 }
 
 /// Scope: Drop Held Now: the lines held that the Scope does not keep go.
 pub fn scope_drop(cx: &Ctx) -> Result<Value, String> {
     let (id, _) = scope_space(cx)?;
-    crate::filter::scope::drop_outside(cx.w, id);
+    crate::live::scope::drop_outside(cx.w, id);
     Ok(scope_state(cx.w, id))
 }
 
@@ -451,7 +451,7 @@ pub fn hide_column(cx: &Ctx) -> Result<Value, String> {
     if matches!(key.as_str(), "time" | "message") {
         return Err("TIMESTAMP and MESSAGE always show".into());
     }
-    let name = cx.w.hide_column_in(v, &key).ok_or_else(|| format!("no column \"{given}\" here; it shows {}", drawn(v).join(", ")))?;
+    let name = crate::view::actions::hide_column_in(cx.w, v, &key).ok_or_else(|| format!("no column \"{given}\" here; it shows {}", drawn(v).join(", ")))?;
     Ok(json!({ "hidden": name, "columns": drawn(v) }))
 }
 
@@ -460,14 +460,14 @@ pub fn show_column(cx: &Ctx) -> Result<Value, String> {
     let v = cx.tab_view()?;
     let given = cx.text("column").unwrap_or_default();
     let key = col_key(v, given);
-    let name = cx.w.show_column_in(v, &key).ok_or_else(|| format!("no column \"{given}\" here (a column of the Log Format, source, or a field the lines hold)"))?;
+    let name = crate::view::actions::show_column_in(cx.w, v, &key).ok_or_else(|| format!("no column \"{given}\" here (a column of the Log Format, source, or a field the lines hold)"))?;
     Ok(json!({ "shown": name, "columns": drawn(v) }))
 }
 
 /// Columns: Show All: "Show all" of Columns.
 pub fn show_all_columns(cx: &Ctx) -> Result<Value, String> {
     let v = cx.tab_view()?;
-    let n = cx.w.show_all_columns_in(v);
+    let n = crate::view::actions::show_all_columns_in(cx.w, v);
     Ok(json!({ "showed": n, "columns": drawn(v) }))
 }
 
@@ -510,8 +510,8 @@ pub fn select_rows(cx: &Ctx) -> Result<Value, String> {
         }));
     }
     let m = cx.w.marks;
-    m.lines.set((lo..=hi).collect());
-    m.anchor.set(Some(from));
+    m.select_lines((lo..=hi).collect());
+    m.set_anchor(Some(from));
     cx.show_line(from);
     Ok(json!({ "selected": from, "lines": hi - lo + 1 }))
 }
@@ -547,7 +547,7 @@ pub const LIST_ARGS: &[Arg] = &[LIST];
 
 /// Argument `list` (or `name`) as a Bookmarks list there is.
 fn list_arg(cx: &Ctx, name: &str) -> Result<u32, String> {
-    let lists = cx.w.bottom.lists.get_untracked();
+    let lists = cx.w.marks.lists().get_untracked();
     let n = int(cx, name).ok_or_else(|| format!("missing `{name}`"))?;
     u32::try_from(n).ok().filter(|n| lists.contains(n)).ok_or_else(|| format!("there is no Bookmarks list {n}; there are {lists:?}"))
 }
@@ -558,10 +558,10 @@ pub fn create_bookmark(cx: &Ctx) -> Result<Value, String> {
     let v = cx.tab_view()?;
     let sp = space_of(v)?;
     let rows = rows_arg(cx, "rows", sp.space.len())?;
-    let list = if cx.arg("list").is_some() { list_arg(cx, "list")? } else { cx.w.bottom.list.get_untracked() };
+    let list = if cx.arg("list").is_some() { list_arg(cx, "list")? } else { cx.w.marks.list().get_untracked() };
     let note = cx.text("note").unwrap_or_default().to_string();
     let mut ids = Vec::new();
-    cx.w.change_kept("Bookmarked", |k| ids = k.bookmark_runs(sp.key(), &rows, &note, list, cx.actor.as_deref()));
+    crate::marks::actions::change_kept(cx.w, "Bookmarked", |k| ids = k.bookmark_runs(sp.key(), &rows, &note, list, cx.actor.as_deref()));
     Ok(json!({ "bookmarks": ids, "list": list, "rows": rows.len() }))
 }
 
@@ -571,12 +571,12 @@ pub fn add_rows(cx: &Ctx) -> Result<Value, String> {
     let sp = space_of(v)?;
     let id = int(cx, "bookmark").and_then(|n| u64::try_from(n).ok()).ok_or("missing `bookmark`")?;
     let rows = rows_arg(cx, "rows", sp.space.len())?;
-    let space = cx.w.marks.kept.with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map(|b| b.space)).ok_or_else(|| format!("there is no Bookmark {id}"))?;
+    let space = cx.w.marks.kept().with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map(|b| b.space)).ok_or_else(|| format!("there is no Bookmark {id}"))?;
     if space != sp.key() {
         return Err(format!("Bookmark {id} is of another Log Space (or File View) than this tab shows"));
     }
-    cx.w.add_rows_to_bookmark(id, &rows);
-    let len = cx.w.marks.kept.with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map_or(0, |b| b.len()));
+    crate::marks::actions::add_rows_to_bookmark(cx.w, id, &rows);
+    let len = cx.w.marks.kept().with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map_or(0, |b| b.len()));
     Ok(json!({ "bookmark": id, "lines": len }))
 }
 
@@ -591,12 +591,12 @@ pub fn rename_list(cx: &Ctx) -> Result<Value, String> {
 pub fn close_list(cx: &Ctx) -> Result<Value, String> {
     let w = cx.w;
     let n = list_arg(cx, "list")?;
-    let lists = w.bottom.lists.get_untracked();
+    let lists = w.marks.lists().get_untracked();
     if lists.len() < 2 {
         return Err("the last Bookmarks list stays".into());
     }
     let to = lists.iter().copied().find(|&x| x != n).unwrap_or(1);
-    let moved = w.marks.kept.with_untracked(|k| k.bookmarks.iter().filter(|b| b.list == n).count());
+    let moved = w.marks.kept().with_untracked(|k| k.bookmarks.iter().filter(|b| b.list == n).count());
     crate::marks::bookmarks::close_list(w, n);
     Ok(json!({ "closed": n, "moved": moved, "to": to }))
 }
@@ -608,7 +608,7 @@ pub fn switch_list(cx: &Ctx) -> Result<Value, String> {
     if cx.on_screen() {
         crate::marks::bookmarks::open_list(cx.w, n);
     } else {
-        cx.w.bottom.list.set(n);
+        crate::marks::bookmarks::select_list(cx.w, n);
     }
     Ok(json!({ "list": n, "name": crate::marks::bookmarks::list_name(cx.w, n) }))
 }
@@ -650,13 +650,13 @@ pub const EXPORT: &[Arg] = &[
 /// Argument `bookmark` as a Bookmark there is.
 fn bookmark_arg(cx: &Ctx) -> Result<u64, String> {
     let id = int(cx, "bookmark").and_then(|n| u64::try_from(n).ok()).ok_or("missing `bookmark`")?;
-    cx.w.marks.kept.with_untracked(|k| k.bookmarks.iter().any(|b| b.id == id)).then_some(id).ok_or_else(|| format!("there is no Bookmark {id}"))
+    cx.w.marks.kept().with_untracked(|k| k.bookmarks.iter().any(|b| b.id == id)).then_some(id).ok_or_else(|| format!("there is no Bookmark {id}"))
 }
 
 /// Bookmark: Remove: Bookmark `bookmark` goes (its ×), with an Undo.
 pub fn remove_bookmark(cx: &Ctx) -> Result<Value, String> {
     let id = bookmark_arg(cx)?;
-    cx.w.remove_bookmark(id);
+    crate::marks::actions::remove_bookmark(cx.w, id);
     Ok(json!({ "removed": id }))
 }
 
@@ -664,28 +664,28 @@ pub fn remove_bookmark(cx: &Ctx) -> Result<Value, String> {
 /// leaves a Bookmark (it goes with no line left), with an Undo.
 pub fn remove_line(cx: &Ctx) -> Result<Value, String> {
     let id = bookmark_arg(cx)?;
-    let b = cx.w.marks.kept.with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).cloned()).ok_or_else(|| format!("there is no Bookmark {id}"))?;
+    let b = cx.w.marks.kept().with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).cloned()).ok_or_else(|| format!("there is no Bookmark {id}"))?;
     if let Some(row) = int(cx, "row") {
         let row = usize::try_from(row).ok().filter(|r| b.rows.binary_search(r).is_ok()).ok_or_else(|| format!("row {row} is not in Bookmark {id}"))?;
         let rest: Vec<usize> = b.rows.iter().copied().filter(|&r| r != row).collect();
-        cx.w.set_bookmark_rows(id, rest);
+        crate::marks::actions::set_bookmark_rows(cx.w, id, rest);
     } else if let (Some(file), Some(seq)) = (int(cx, "file"), int(cx, "seq")) {
         let file = usize::try_from(file).map_err(|_| "`file` is not a file place")?;
         if !b.gone.iter().any(|g| g.file == file && g.seq == seq) {
             return Err(format!("Bookmark {id} has no line no longer held with file {file} and seq {seq}"));
         }
-        cx.w.remove_gone_line(id, file, seq);
+        crate::marks::actions::remove_gone_line(cx.w, id, file, seq);
     } else {
         return Err("give `row`, or `file` and `seq` of a line no longer held".into());
     }
-    let left = cx.w.marks.kept.with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map(|b| b.len()));
+    let left = cx.w.marks.kept().with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map(|b| b.len()));
     Ok(json!({ "bookmark": id, "lines": left.unwrap_or(0), "removed_bookmark": left.is_none() }))
 }
 
 /// Bookmark: Set Note: a Bookmark's note, as typed on its card, with an Undo.
 pub fn set_note(cx: &Ctx) -> Result<Value, String> {
     let id = bookmark_arg(cx)?;
-    cx.w.set_note_undoable(id, cx.text("note").unwrap_or_default().to_string());
+    crate::marks::actions::set_note_undoable(cx.w, id, cx.text("note").unwrap_or_default().to_string());
     Ok(json!({ "bookmark": id }))
 }
 
@@ -693,7 +693,7 @@ pub fn set_note(cx: &Ctx) -> Result<Value, String> {
 /// in it (⋮⋮), with an Undo.
 pub fn move_bookmark(cx: &Ctx) -> Result<Value, String> {
     let id = bookmark_arg(cx)?;
-    let own = cx.w.marks.kept.with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map_or(1, |b| b.list));
+    let own = cx.w.marks.kept().with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map_or(1, |b| b.list));
     let list = if cx.arg("list").is_some() { list_arg(cx, "list")? } else { own };
     let index = match int(cx, "index") {
         Some(n) => Some(usize::try_from(n).map_err(|_| "`index` counts from 0")?),
@@ -702,14 +702,14 @@ pub fn move_bookmark(cx: &Ctx) -> Result<Value, String> {
     if list == own && index.is_none() {
         return Err("give another `list`, or an `index` to reorder".into());
     }
-    cx.w.place_bookmark(id, list, index);
+    crate::marks::actions::place_bookmark(cx.w, id, list, index);
     Ok(json!({ "bookmark": id, "list": list }))
 }
 
 /// Bookmark: Set Target: "+ Add lines" on (or off) for a Bookmark.
 pub fn set_target(cx: &Ctx) -> Result<Value, String> {
     let id = if cx.arg("bookmark").is_some() { Some(bookmark_arg(cx)?) } else { None };
-    cx.w.set_target(id);
+    crate::marks::actions::set_target(cx.w, id);
     Ok(json!({ "target": id }))
 }
 
@@ -730,13 +730,13 @@ pub fn export_list(cx: &Ctx) -> Result<Value, String> {
     if path.is_dir() {
         return Err(format!("{} is a folder: give the file's path", path.display()));
     }
-    let bookmarks: Vec<crate::marks::Bookmark> = cx.w.marks.kept.with_untracked(|k| k.bookmarks.iter().filter(|b| b.space == sp.key() && b.list == list).cloned().collect());
+    let bookmarks: Vec<crate::marks::Bookmark> = cx.w.marks.kept().with_untracked(|k| k.bookmarks.iter().filter(|b| b.space == sp.key() && b.list == list).cloned().collect());
     if bookmarks.is_empty() {
         return Err(format!("no Bookmark of this tab's Log Space is in list {list}"));
     }
-    let title = cx.w.name_of(sp.key()).unwrap_or_default();
+    let title = crate::spaces::show::name_of(cx.w, sp.key()).unwrap_or_default();
     let names = crate::marks::export_names(&path);
-    cx.w.export_bookmarks_in_background(sp, bookmarks, title, path, !png, png);
+    crate::marks::actions::export_bookmarks_in_background(cx.w, sp, bookmarks, title, path, !png, png);
     let written = if png { names.image(1) } else { names.markdown };
     Ok(json!({ "list": list, "format": if png { "png" } else { "markdown" }, "writing": written.to_string_lossy() }))
 }
@@ -756,12 +756,7 @@ pub const UNPAINT: &[Arg] = &[
     Arg::optional("text", ArgKind::Text, "The Markers on this text (its first place in the line) go; left out: every Marker of the row."),
 ];
 
-/// The bytes of the first place of `text` in row `row` of `sp`, as stored.
-pub(crate) fn text_range(sp: &SharedSpace, row: usize, text: &str) -> Result<std::ops::Range<usize>, String> {
-    let (raw, _) = sp.space.raw(row).ok_or_else(|| format!("row {row} cannot be read"))?;
-    let at = raw.find(text).ok_or_else(|| format!("row {row} has no \"{text}\" (a Marker sits on the line's text as stored)"))?;
-    Ok(at..at + text.len())
-}
+pub(crate) use crate::marks::cmds::text_range;
 
 /// Marker: Paint: a Marker on text of a row (M), made by the agent that asked.
 pub fn paint_marker(cx: &Ctx) -> Result<Value, String> {
@@ -777,7 +772,7 @@ pub fn paint_marker(cx: &Ctx) -> Result<Value, String> {
         Some(c) => Some(SWATCH_NAMES.iter().position(|n| *n == c).ok_or_else(|| format!("there is no color {c}"))?),
         None => None,
     };
-    let painted = cx.w.mark_range(sp.key(), row, range.clone(), swatch, cx.actor.as_deref());
+    let painted = crate::marks::markers::mark_range(cx.w, sp.key(), row, range.clone(), swatch, cx.actor.as_deref());
     Ok(json!({ "row": row, "from": range.start, "to": range.end, "color": SWATCH_NAMES[painted] }))
 }
 
@@ -790,7 +785,7 @@ pub fn remove_marker(cx: &Ctx) -> Result<Value, String> {
         Some(t) => text_range(&sp, row, t)?,
         None => 0..usize::MAX,
     };
-    let removed = cx.w.remove_markers(sp.key(), row, range);
+    let removed = crate::marks::markers::remove_markers(cx.w, sp.key(), row, range);
     Ok(json!({ "row": row, "removed": removed }))
 }
 
@@ -830,7 +825,7 @@ fn rule_color(cx: &Ctx) -> Result<Option<u32>, String> {
 /// The Filter columns a rule is read against: the View's (the window's when
 /// the View is the user's while an Agent Tab shows).
 fn rule_columns(cx: &Ctx) -> Vec<ColInfo> {
-    cx.tab_view().map(|v| v.columns.get_untracked()).unwrap_or_else(|_| cx.w.fh.columns.get_untracked())
+    cx.tab_view().map(|v| v.columns.get_untracked()).unwrap_or_else(|_| cx.w.hl.columns().get_untracked())
 }
 
 /// Argument `id` as a Highlight Rule there is, in the list of the View of `cx`
@@ -920,7 +915,7 @@ pub const SWITCH_TAB: &[Arg] = &[Arg::required("tab", ArgKind::Int, "The tab to 
 fn focus_tabs(cx: &Ctx) -> Result<(Vec<FTab>, usize), String> {
     if cx.on_screen() {
         let fp = cx.w.fp;
-        return Ok((fp.tabs.get_untracked(), fp.active.get_untracked()));
+        return Ok((fp.tabs().get_untracked(), fp.active().get_untracked()));
     }
     let v = cx.tab_view()?;
     Ok((v.focus_tabs.get_untracked(), v.focus_active.get_untracked()))
@@ -946,11 +941,11 @@ pub fn open_focus_tab(cx: &Ctx) -> Result<Value, String> {
     let make = move |number| FTab { number, find, find_regex, find_filter };
     let number = if cx.on_screen() {
         let w = cx.w;
-        let number = w.fp.tabs.with_untracked(|v| crate::focus::tabs::next_number(&v.iter().map(|t| t.number).collect::<Vec<_>>()));
+        let number = w.fp.tabs().with_untracked(|v| crate::focus::tabs::next_number(&v.iter().map(|t| t.number).collect::<Vec<_>>()));
         crate::focus::tabs::add_tab(w, make);
         number
     } else {
-        crate::focus::tabs::add_view_tab(cx.tab_view()?, make)
+        crate::focus::tabs::add_view_tab(cx.tab_view()?.into(), make)
     };
     let mut out = tabs_json(cx);
     out["tab"] = json!(number);
@@ -971,7 +966,7 @@ pub fn close_focus_tab(cx: &Ctx) -> Result<Value, String> {
     if cx.on_screen() {
         crate::focus::tabs::close_tab(cx.w, i);
     } else {
-        crate::focus::tabs::close_view_tab(cx.tab_view()?, i);
+        crate::focus::tabs::close_view_tab(cx.tab_view()?.into(), i);
     }
     let mut out = tabs_json(cx);
     out["closed"] = json!(number);
@@ -996,11 +991,11 @@ pub fn duplicate_focus_tab(cx: &Ctx) -> Result<Value, String> {
     let make = move |number| FTab { number, ..src };
     let number = if cx.on_screen() {
         let w = cx.w;
-        let number = w.fp.tabs.with_untracked(|v| crate::focus::tabs::next_number(&v.iter().map(|t| t.number).collect::<Vec<_>>()));
+        let number = w.fp.tabs().with_untracked(|v| crate::focus::tabs::next_number(&v.iter().map(|t| t.number).collect::<Vec<_>>()));
         crate::focus::tabs::add_tab(w, make);
         number
     } else {
-        crate::focus::tabs::add_view_tab(cx.tab_view()?, make)
+        crate::focus::tabs::add_view_tab(cx.tab_view()?.into(), make)
     };
     let mut out = tabs_json(cx);
     out["tab"] = json!(number);
@@ -1054,6 +1049,99 @@ pub fn navigate() -> Vec<Command> {
     ]
 }
 
+/// Scope: Set Values, Set Text, Show All Lines, Clear All, Drop Held Lines Now (an agent changes it as the user does; Saved Scopes have no Command at all).
+pub fn scope_commands() -> Vec<Command> {
+    use crate::view::cmds as vc;
+    vec![
+        // The Scope with `args` (main-view-scope 5.5): an agent changes it as the user does; Saved Scopes have no Command at all.
+        vc::agent("scope.set", "Scope", "Set Values", vc::SCOPE_SET, vc::set_scope),
+        vc::agent("scope.set_text", "Scope", "Set Text", vc::SCOPE_TEXT, vc::set_scope_text),
+        vc::both("scope.show_all", "Scope", "Show All Lines", &[], vc::scope_show_all),
+        vc::both("scope.clear_all", "Scope", "Clear All", &[], vc::scope_clear),
+        vc::both("scope.drop_held", "Scope", "Drop Held Lines Now", &[], vc::scope_drop),
+    ]
+}
+
+
+/// Filter: Set Values, Set Custom Value, Clear Column, Set Time Range, Clear Time Range, Pause / Resume, Clear All.
+pub fn filter_commands() -> Vec<Command> {
+    use crate::view::cmds as vc;
+    vec![
+        vc::agent("filter.set", "Filter", "Set Values", vc::FILTER_SET, vc::set_filter),
+        vc::agent("filter.set_custom", "Filter", "Set Custom Value", vc::FILTER_CUSTOM, vc::set_custom),
+        vc::agent("filter.clear_column", "Filter", "Clear Column", vc::FILTER_COLUMN, vc::clear_column),
+        vc::agent("filter.set_time_range", "Filter", "Set Time Range", vc::TIME_RANGE, vc::set_time_range),
+        vc::both("filter.clear_time_range", "Filter", "Clear Time Range", &[], vc::clear_time_range),
+        Command { on: Some(vc::filter_paused), ..vc::both("filter.pause", "Filter", "Pause / Resume", vc::PAUSE, vc::pause_filter) },
+        vc::both("filter.clear_all", "Filter", "Clear All", &[], vc::clear_filter),
+    ]
+}
+
+
+/// Clear and Set Regex, on the View of the run (agent-group-mcp 5.1).
+pub fn search_commands() -> Vec<Command> {
+    use crate::view::cmds as vc;
+    vec![
+        vc::both("search.clear", "Search", "Clear", &[], vc::clear_search),
+        vc::agent("search.set_regex", "Search", "Set Regex", vc::SET_REGEX, vc::set_regex),
+    ]
+}
+
+
+/// Bookmark and Marker, with `args` (agent-group-mcp 5.5, 5.6).
+pub fn bookmark_marker_commands() -> Vec<Command> {
+    use crate::view::cmds as vc;
+    vec![
+        vc::agent("bookmark.create", "Bookmark", "Create", vc::CREATE, vc::create_bookmark),
+        vc::agent("bookmark.add_rows", "Bookmark", "Add Rows", vc::ADD_ROWS, vc::add_rows),
+        vc::agent("bookmark.rename_list", "Bookmark", "Rename List", vc::RENAME_LIST, vc::rename_list),
+        vc::agent("bookmark.close_list", "Bookmark", "Close List", vc::LIST_ARGS, vc::close_list),
+        vc::agent("bookmark.switch_list", "Bookmark", "Switch List", vc::LIST_ARGS, vc::switch_list),
+        vc::agent("bookmark.remove", "Bookmark", "Remove", vc::BOOKMARK_ARG, vc::remove_bookmark),
+        vc::agent("bookmark.remove_line", "Bookmark", "Remove Line", vc::REMOVE_LINE, vc::remove_line),
+        vc::agent("bookmark.set_note", "Bookmark", "Set Note", vc::SET_NOTE, vc::set_note),
+        vc::agent("bookmark.move", "Bookmark", "Move", vc::MOVE, vc::move_bookmark),
+        vc::agent("bookmark.set_target", "Bookmark", "Set Target", vc::TARGET_ARGS, vc::set_target),
+        vc::agent("bookmark.export", "Bookmark", "Export", vc::EXPORT, vc::export_list),
+        vc::agent("marker.paint", "Marker", "Paint", vc::PAINT, vc::paint_marker),
+        vc::agent("marker.remove", "Marker", "Remove", vc::UNPAINT, vc::remove_marker),
+        vc::agent("highlight.text_on", "Highlight", "Text Highlight On", crate::marks::cmds::TEXT_ON, crate::marks::cmds::text_on),
+        vc::agent("highlight.text_remove", "Highlight", "Text Highlight Remove", crate::marks::cmds::TEXT_REMOVE, crate::marks::cmds::text_remove),
+    ]
+}
+
+
+/// Add Rule, Edit Rule, Remove Rule (agent-group-mcp 5.7).
+pub fn highlight_commands() -> Vec<Command> {
+    use crate::view::cmds as vc;
+    // The Project's rules: from any tab.
+    let any = |c: Command| Command { log_only: false, ..c };
+    let mut out = vec![
+        any(vc::agent("highlight.add_rule", "Highlight", "Add Rule", vc::ADD_RULE, vc::add_rule)),
+        any(vc::agent("highlight.edit_rule", "Highlight", "Edit Rule", vc::EDIT_RULE, vc::edit_rule)),
+        any(vc::agent("highlight.move_rule", "Highlight", "Move Rule", vc::MOVE_RULE, vc::move_rule)),
+        any(vc::agent("highlight.remove_rule", "Highlight", "Remove Rule", vc::REMOVE_RULE, vc::remove_rule)),
+    ];
+    out.extend(crate::view::hl_templates::commands());
+    out
+}
+
+
+/// Open, Close, Switch (agent-group-mcp 5.7).
+pub fn focus_tab_commands() -> Vec<Command> {
+    use crate::view::cmds as vc;
+    let mut out = vec![
+        vc::agent("focus_tab.open", "Focus Tab", "Open", vc::OPEN_TAB, vc::open_focus_tab),
+        vc::agent("focus_tab.close", "Focus Tab", "Close", vc::CLOSE_TAB, vc::close_focus_tab),
+        vc::agent("focus_tab.duplicate", "Focus Tab", "Duplicate", vc::DUPLICATE_TAB, vc::duplicate_focus_tab),
+        vc::agent("focus_tab.switch", "Focus Tab", "Switch", vc::SWITCH_TAB, vc::switch_focus_tab),
+    ];
+    // The Patterns tab's (parity 09).
+    out.extend(crate::focus::patterns::cmds::commands());
+    out
+}
+
+
 /// Navigate: Next / Previous Marker, and Columns: Set Width, Auto-fit (one column), added after the rest.
 pub fn more() -> Vec<Command> {
     use log_core::keymap::Command as K;
@@ -1098,6 +1186,23 @@ fn auto_fit_column(cx: &Ctx) -> Result<Value, String> {
     }
     super::columns::auto_fit_one(w, &key);
     Ok(json!({ "column": key }))
+}
+
+#[cfg(test)]
+mod scope_commands_tests {
+    /// An agent changes the Scope as the user does (on a View, with `args`),
+    /// and has no Command at all for Saved Scopes (main-view-scope 5.5).
+    #[test]
+    fn agents_can_change_the_scope_but_have_no_command_for_saved_scopes() {
+        let all = super::scope_commands();
+        let scope: Vec<&str> = all.iter().map(|c| &*c.id).collect();
+        assert_eq!(scope, ["scope.set", "scope.set_text", "scope.show_all", "scope.clear_all", "scope.drop_held"]);
+        for id in ["scope.set", "scope.set_text"] {
+            let c = all.iter().find(|c| c.id == id).unwrap();
+            assert!(!c.args.is_empty() && !c.palette, "{id} takes `args` and is for agents");
+        }
+        assert!(all.iter().all(|c| !c.id.contains("saved")), "no Command for Saved Scopes");
+    }
 }
 
 #[cfg(test)]

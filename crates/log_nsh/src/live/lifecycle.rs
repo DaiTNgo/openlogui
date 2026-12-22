@@ -1,7 +1,34 @@
 //! Life of a Live Log Space: keeping its sources, reopening, stopping, letting go, sleeping and waking.
 
-use crate::spaces::{is_quiet};
-use super::*;
+use crate::live::browser;
+use crate::live::call;
+use crate::live::held;
+use crate::live::new_lines;
+use crate::live::picker;
+use crate::live::terminal;
+use crate::live::watch;
+use crate::spaces::entry::SourceSpec;
+use crate::spaces::entry::SpaceEntry;
+use crate::spaces::entry::SpaceKind;
+use crate::spaces::entry::ViewState;
+use log_core::device::Follow;
+use log_core::device;
+use std::sync::Arc;
+use super::anchors::anchor_bookmarks;
+use super::anchors::follow_bookmarks;
+use super::cache::remove_space_caches;
+use super::follow::follow_with;
+use super::pump::start;
+use super::pump::tick_space;
+use super::state::SLEEPING_MARKS;
+use super::state::SPACES;
+use super::state::STOPS;
+use super::state::limits;
+use super::state::lock;
+use super::state::read_space;
+use super::state::shared;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 /// A Live Log Space no tab reads now: Follow into it follows again under its id.
 pub(super) fn closed_live(w: Ws, id: u64) -> bool {
@@ -37,7 +64,7 @@ pub(super) fn is_source_of(s: &SourceSpec, device: &str, f: &Follow) -> bool {
 /// Adds `sources` to the Live Log Space `id` (made, called `name`, if there is none).
 pub fn keep_sources(w: Ws, id: u64, name: &str, sources: Vec<SourceSpec>) {
     let fresh = ViewState::for_new(w);
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         let at = match v.iter().position(|e| e.id == id) {
             Some(i) => i,
             None => {
@@ -136,12 +163,12 @@ pub fn stop(w: Ws, id: u64) {
     left.sort();
     left.dedup();
     for d in left {
-        crate::devices::release(w, &d);
+        crate::live::release_device(w, &d);
     }
 }
 
 /// The Live Log Space `id` becomes a Dormant Tab (past the Warm Tab Budget,
-/// `crate::spaces::warm`): its sources close, the lines it held go (its Bookmarks
+/// `crate::live::warm`): its sources close, the lines it held go (its Bookmarks
 /// keep them as no longer held) and its Live Globs stop watching, but the
 /// connection to its Device stays while a tab of the user's of it is open.
 /// Its Agent Tabs alone do not keep it (live-tab-watch decision 6): their
@@ -161,7 +188,7 @@ pub fn let_go(w: Ws, id: u64) {
     left.sort();
     left.dedup();
     for d in left {
-        crate::devices::release(w, &d);
+        crate::live::release_device(w, &d);
     }
 }
 
@@ -235,8 +262,8 @@ pub(super) fn wake_space(w: Ws, id: u64) -> bool {
     log::info!("Live Log Space {id} woke: its lines shown from its Remote Caches, reading on");
     start(w);
     tick_space(w, id, true);
-    if let Some(sp) = w.loaded_space_untracked(id).filter(|_| !crate::spaces::is_quiet()) {
-        w.activate(Some(sp));
+    if let Some(sp) = crate::spaces::show::loaded_space_untracked(w, id).filter(|_| !crate::spaces::is_quiet()) {
+        crate::spaces::show::activate(w, Some(sp));
     }
     true
 }
@@ -264,7 +291,7 @@ pub(super) fn let_go_lines(w: Ws, id: u64) -> Vec<String> {
         // (a Dormant one's as they were anchored when it went Dormant).
         let anchored = SLEEPING_MARKS.with(|m| m.borrow_mut().remove(&id)).unwrap_or_else(|| anchor_bookmarks(w, id, &ls));
         if let Some(kept) = follow_bookmarks(w, id, &ls, anchored, false) {
-            w.marks.kept.set(kept);
+            w.marks.replace_kept(kept);
         }
         // Its Remote Caches close (a worker may still hold the space a moment)
         // and go with their folder.
@@ -316,6 +343,46 @@ pub fn uses_device(w: Ws, name: &str) -> bool {
     tabbed.into_iter().any(|id| sources_devices(w, id).iter().any(|d| d == name))
 }
 
+/// Tells `devices` what the Live Log Spaces use now: the Devices read or kept by a tab of the
+/// user's ([`uses_device`]), those read through a Browser Console ([`uses_browser`]), and the Live
+/// Log Spaces. Read in an Effect (see [`install_use`]), and told again before `live` ends a
+/// connection.
+fn tell_devices(w: Ws) {
+    let mut devices: Vec<String> = w.live.info.with(|m| m.values().flat_map(|i| i.files.iter().map(|f| f.device.clone())).collect());
+    let mut browsers: Vec<String> = w.live.info.with(|m| m.values().flat_map(|i| i.files.iter().filter(|f| f.what.is_browser()).map(|f| f.device.clone())).collect());
+    let tabbed: Vec<u64> = w.tabs.with(|v| v.iter().filter(|t| t.is_user()).map(|t| t.space).collect());
+    for id in tabbed {
+        devices.extend(sources_devices(w, id));
+    }
+    devices.sort();
+    devices.dedup();
+    browsers.sort();
+    browsers.dedup();
+    crate::devices::set_live_use(w, devices, browsers, super::spaces(w));
+}
+
+/// Keeps what `devices` knows of the Live Log Spaces' use current ([`tell_devices`]).
+pub(super) fn install_use(w: Ws) {
+    effect(move || {
+        // The sources of a Log Space are read untracked: a change of them runs this again.
+        w.spaces.with(|_| ());
+        tell_devices(w);
+    });
+}
+
+/// [`crate::devices::release`] after telling it what the Live Log Spaces use now (the Effect may
+/// not have run since they changed).
+pub fn release_device(w: Ws, name: &str) {
+    tell_devices(w);
+    crate::devices::release(w, name);
+}
+
+/// [`crate::devices::release_quiet`], told likewise.
+pub fn release_device_quiet(w: Ws, name: &str) {
+    tell_devices(w);
+    crate::devices::release_quiet(w, name);
+}
+
 /// Whether a Live Log Space reads a Browser Console of the Device `name` now:
 /// its hub is theirs, and keeps trying while the browser is not there.
 pub fn uses_browser(w: Ws, name: &str) -> bool {
@@ -327,10 +394,7 @@ pub fn held_bytes(id: u64) -> u64 {
     read_space(id, |ls| ls.held_bytes()).unwrap_or(0)
 }
 
-/// `kubectl logs -f worker` -> `worker`: a Remote Command's name in its space.
-pub fn command_name(c: &str) -> String {
-    c.split_whitespace().filter(|t| !t.starts_with('-')).last().unwrap_or(c).to_string()
-}
+pub use log_core::live::command_name;
 
 /// The Log Format a followed `what` reads with by itself: the one its name
 /// (or `key`) picks, else None (Auto-detect). A Logcat with an Advanced line

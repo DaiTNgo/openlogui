@@ -1,16 +1,9 @@
 //! What the log tab shows: the Log Space read (SharedSpace), and what its rows are built from.
 
-use nsh_icon_lucide::Lucide;
-use crate::files::reading::{GoTo, Stats, parse_go_to};
-use crate::files::paths::{self as picker, Entry, Recent};
-use crate::spaces::entry::{CompareSpec, SourceSpec, SpaceEntry, SpaceKind, TabRef, ViewState, schedule_save};
-use crate::spaces::timeline::{Space, numbered};
+use crate::files::reading::Stats;
+use crate::spaces::entry::{SpaceEntry, TabRef};
+use crate::spaces::timeline::Space;
 use nsh_core::prelude::*;
-use crate::kit::*;
-use std::cell::RefCell;
-use std::collections::BTreeMap;
-use std::path::PathBuf;
-use std::rc::Rc;
 use std::sync::Arc;
 
 /// Stretches of the file `Stats::buckets` counts, and clock labels of the Contents dock. (The overview
@@ -55,4 +48,76 @@ impl SharedSpace {
 pub struct Build {
     pub key: u64,
     pub lineage: u64,
+}
+
+/// The Log Spaces of the window: the list in sidebar order, the tabs, the counts and name of what the
+/// log tab shows, the status line of an open under way. Only `spaces/` writes the signals (R3); the
+/// other folders read through `Ws`'s `ReadSignal` fields and write through the fns below, which are
+/// the owner's actions.
+#[derive(Clone, Copy)]
+pub struct SpacesState {
+    /// What the log tab shows (a tab's Log Space or File View): the user's View's Log Space.
+    pub(in crate::spaces) file: Signal<Option<SharedSpace>>,
+    pub(in crate::spaces) entries: Signal<Vec<SpaceEntry>>,
+    pub(in crate::spaces) tabs: Signal<Vec<TabRef>>,
+    pub(in crate::spaces) next_id: Signal<u64>,
+    pub(in crate::spaces) stats: Signal<Option<Stats>>,
+    pub(in crate::spaces) shown_name: Signal<String>,
+    pub(in crate::spaces) status: Signal<String>,
+    pub(in crate::spaces) load_pct: Signal<Option<u8>>,
+    pub(in crate::spaces) tab_reveal: Signal<u64>,
+    /// The Log Spaces whose files are hidden in the sidebar.
+    pub(in crate::spaces) collapsed: Signal<Vec<u64>>,
+}
+
+impl SpacesState {
+    pub fn new() -> Self {
+        SpacesState {
+            file: signal(None),
+            entries: signal(Vec::new()),
+            tabs: signal(Vec::new()),
+            next_id: signal(1),
+            stats: signal(None),
+            shown_name: signal(String::new()),
+            status: signal(String::from("No Log Space")),
+            load_pct: signal(None),
+            tab_reveal: signal(0),
+            collapsed: signal(Vec::new()),
+        }
+    }
+    /// What the log tab shows.
+    pub fn file(self) -> ReadSignal<Option<SharedSpace>> {
+        self.file.read_only()
+    }
+    /// What the log tab shows, as the View mirror binds the user's View to it.
+    pub fn file_binding(self) -> Signal<Option<SharedSpace>> {
+        self.file
+    }
+    pub fn entries(self) -> ReadSignal<Vec<SpaceEntry>> {
+        self.entries.read_only()
+    }
+    pub fn tabs(self) -> ReadSignal<Vec<TabRef>> {
+        self.tabs.read_only()
+    }
+    pub fn next_id(self) -> ReadSignal<u64> {
+        self.next_id.read_only()
+    }
+    pub fn stats(self) -> ReadSignal<Option<Stats>> {
+        self.stats.read_only()
+    }
+    pub fn shown_name(self) -> ReadSignal<String> {
+        self.shown_name.read_only()
+    }
+    pub fn status(self) -> ReadSignal<String> {
+        self.status.read_only()
+    }
+    pub fn load_pct(self) -> ReadSignal<Option<u8>> {
+        self.load_pct.read_only()
+    }
+    pub fn collapsed(self) -> ReadSignal<Vec<u64>> {
+        self.collapsed.read_only()
+    }
+    pub fn tab_reveal(self) -> ReadSignal<u64> {
+        self.tab_reveal.read_only()
+    }
 }

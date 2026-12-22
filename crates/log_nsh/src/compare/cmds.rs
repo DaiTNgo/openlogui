@@ -129,7 +129,7 @@ pub fn runs(cx: &Ctx) -> Result<Value, String> {
         Ok(None) => return Err("`keyword` is empty".to_string()),
         Err(bad) => return Err(bad.message),
     };
-    let Some(sp) = w.loaded_space_untracked(space) else {
+    let Some(sp) = crate::spaces::show::loaded_space_untracked(w, space) else {
         // Not read yet: it is, quietly, and the next call finds it.
         super::with_space(w, space, |_, _| {});
         return Ok(json!({ "reading": true, "note": "the Log Space is being read: call again in a moment" }));

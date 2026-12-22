@@ -1,6 +1,21 @@
 //! Device Settings: Connect with, Address and the Browser section.
 
-use super::*;
+use crate::devices::settings::field;
+use crate::devices::settings::field_hint;
+use crate::devices::settings::section;
+use crate::devices::settings::segments_of;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use log_core::device::Device;
+use log_core::device::Kind;
+use nsh_base::theme;
+use super::form::draft;
+use super::form::edit;
+use super::form::port_of;
+use super::super::browser::Note;
+use super::super::browser;
 
 /// Connect with: SSH, ADB, Serial, Telnet, Browser. A type not built is greyed, not
 /// pickable (Add Device makes an SSH one), unless it is the saved Device's

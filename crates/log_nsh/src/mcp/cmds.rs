@@ -30,7 +30,7 @@ use crate::command::ctx::Ctx;
 use crate::ws::acting;
 use crate::live::held::Top;
 use crate::mcp::bridge::{BridgeError, WsHandle};
-use crate::mcp::gate::{self, Level, gate};
+use crate::mcp::gate::{Level, gate};
 use crate::mcp::target::{MAX_TIMEOUT_S, On, Who, enter, resolve, still_running, timeout_of};
 use crate::mcp::term;
 use crate::command::Command;
@@ -40,7 +40,7 @@ use serde_json::{Value, json};
 use std::cell::Cell;
 
 /// Why `run_command` runs nothing while Allow control is off.
-pub use crate::mcp::gate::CONTROL_OFF;
+pub use log_core::agent_gate::CONTROL_OFF;
 
 /// The arguments of `run_command`.
 #[derive(serde::Deserialize, rmcp::schemars::JsonSchema)]
@@ -94,6 +94,20 @@ fn device_arg(c: &Command, args: &Value) -> Option<String> {
         None => &["device", "name"],
     };
     keys.iter().find_map(|k| args.get(*k).and_then(Value::as_str)).map(str::trim).filter(|d| !d.is_empty()).map(str::to_string)
+}
+
+/// The Device the files of `live.follow_other` are on: `device`, else the one
+/// the Live Log Space of `view` follows files on (`None`: it is not a Live Log
+/// Space, or follows on several Devices and none is said: the Command refuses).
+fn follow_other_device(w: Ws, view: ViewId, args: &Value) -> Option<String> {
+    if let Some(d) = args.get("device").and_then(Value::as_str).map(str::trim).filter(|d| !d.is_empty()) {
+        return Some(d.to_string());
+    }
+    let id = crate::view::actions::view(w, view)?.file.with_untracked(|f| f.as_ref().map(|f| f.id))?;
+    match untracked(|| crate::live::devices_of(w, id)).as_slice() {
+        [one] => Some(one.clone()),
+        _ => None,
+    }
 }
 
 /// A Log Terminal is the user's: no Command that opens, focuses or sizes it
@@ -183,24 +197,7 @@ enum Wait {
     Later(Later),
 }
 
-/// The answer a Command gives when its work ends later: `None` while it
-/// runs, then what it did (an object, added to the answer) or why not.
-pub(crate) type Later = Signal<Option<Result<Value, String>>>;
-
-thread_local! {
-    /// The answer the Command that ran now promised ([`later`]).
-    static LATER: std::cell::Cell<Option<Later>> = const { std::cell::Cell::new(None) };
-}
-
-/// For a Command whose work ends later (a folder listed on a Device): makes
-/// the answer `run_command` waits for, up to `timeout_s`. The Command sets it
-/// when its work ends, and gives nothing else. Run by the user it is not
-/// waited for: the Command does its work as it does for them.
-pub(crate) fn later() -> Later {
-    let s: Later = signal(None);
-    LATER.with(|l| l.set(Some(s)));
-    s
-}
+use crate::command::ctx::Later;
 
 /// The longest a jump is waited for before the call answers with the
 /// View as it is (the jump may still land after).
@@ -216,7 +213,7 @@ struct Started {
 /// What Command `id` is waited for, worked out before it runs.
 fn wait_for(w: Ws, id: &str, view: ViewId, device: Option<&str>) -> Wait {
     if id.starts_with("navigate.") {
-        let before = w.view(view).and_then(|v| v.selected.get_untracked());
+        let before = crate::view::actions::view(w, view).and_then(|v| v.selected.get_untracked());
         // Made under the call's wait; the timer under the window (it may outlive it).
         let over = signal(false);
         w.root.run(|| set_timeout(LINE_WAIT, move || {
@@ -225,7 +222,7 @@ fn wait_for(w: Ws, id: &str, view: ViewId, device: Option<&str>) -> Wait {
         return Wait::Line { before, said: w.groups.said().with_untracked(|s| s.0), over };
     }
     if id == "live.load_more" {
-        let Some(space) = w.view(view).and_then(|v| v.file.with_untracked(|f| f.as_ref().map(|f| f.id))) else { return Wait::Now };
+        let Some(space) = crate::view::actions::view(w, view).and_then(|v| v.file.with_untracked(|f| f.as_ref().map(|f| f.id))) else { return Wait::Now };
         let info = w.live.info().with_untracked(|m| m.get(&space).map(|i| (i.can_load_more, i.files.iter().map(|f| f.held).sum::<usize>())));
         return match info {
             Some((true, held)) => Wait::LoadMore { space, held, seen: Cell::new(false) },
@@ -236,7 +233,7 @@ fn wait_for(w: Ws, id: &str, view: ViewId, device: Option<&str>) -> Wait {
         if id.contains("connect") {
             return Wait::Connect { device: device.to_string(), seen: Cell::new(false) };
         }
-        return Wait::Transfer { device: device.to_string(), from: w.dev.next_transfer.get_untracked() };
+        return Wait::Transfer { device: device.to_string(), from: w.dev.next_transfer().get_untracked() };
     }
     Wait::Now
 }
@@ -245,18 +242,18 @@ fn wait_for(w: Ws, id: &str, view: ViewId, device: Option<&str>) -> Wait {
 /// Command that changes a setting or edits a Device is refused for them
 /// before it runs, whatever it checks itself.
 fn user_only(id: &str, args: &Value) -> Result<(), String> {
-    gate::command_steps_refusal(id)?;
-    gate::command_allowed(id)?;
+    crate::mcp::gate::command_steps_refusal(id)?;
+    crate::mcp::gate::command_allowed(id)?;
     if id.starts_with("settings.") || id.starts_with("setting.") {
         for k in ["key", "setting"] {
             if let Some(key) = args.get(k).and_then(Value::as_str) {
-                gate::pref_change_allowed(key.trim())?;
+                log_core::prefs::agent_pref_change_allowed(key.trim())?;
             }
         }
     }
     if id.starts_with("devices.") || id.starts_with("device.") {
-        if let Some(f) = gate::BLOCKED_DEVICE_FIELDS.iter().find(|f| args.get(**f).is_some_and(|v| !v.is_null())) {
-            return Err(format!("`{f}` (\"Agents may use this Device\"): {}", gate::USER_ONLY));
+        if let Some(f) = log_core::agent_gate::BLOCKED_DEVICE_FIELDS.iter().find(|f| args.get(**f).is_some_and(|v| !v.is_null())) {
+            return Err(format!("`{f}` (\"Agents may use this Device\"): {}", log_core::prefs::USER_ONLY));
         }
     }
     Ok(())
@@ -268,7 +265,7 @@ const USER_TAB_ONLY: &[&str] = &["workspace.show", "workspace.switch_tab"];
 /// After a call changed an Agent Tab: it shows while its group follows.
 fn touched(w: Ws, on: &On) {
     if let (false, Some(g)) = (on.user, on.group) {
-        w.root.run(|| w.agent_touched(g, on.view));
+        w.root.run(|| crate::view::agent_groups::agent_touched(w, g, on.view));
     }
 }
 
@@ -300,6 +297,12 @@ fn start_run(w: Ws, a: RunCommand) -> Result<Started, String> {
         touched(w, &on);
         return Ok(Started { out: json!({ "id": id, "ran": true }), view: on.view, wait: Wait::Terminal(out) });
     }
+    // Following files on another Device: Allow devices and that Device's box.
+    if id == "live.follow_other" && args.get("paths").is_some_and(Value::is_array) {
+        if let Some(d) = follow_other_device(w, on.view, &args).filter(|d| d != crate::kit::os_words::LOCAL_DEVICE) {
+            gate(w, Level::Devices, Some(d.as_str()))?;
+        }
+    }
     let needs = needs_of(&c);
     let device = (needs == Level::Devices).then(|| device_arg(&c, &args).or_else(|| term::device_for(w, on.view, &Value::Null))).flatten();
     gate(w, needs, device.as_deref())?;
@@ -307,7 +310,6 @@ fn start_run(w: Ws, a: RunCommand) -> Result<Started, String> {
     cmd_args::check(Some(&args), c.args).map_err(|why| format!("\"{id}\": {why}"))?;
     let wait = wait_for(w, &id, on.view, device.as_deref());
     let seq = toast_seq(w);
-    LATER.with(|l| l.set(None));
     let cx = Ctx::on(w, on.view, args, Some(on.actor.clone()));
     // Under the window's owner, as from a Shortcut: what it leaves running
     // (a task, a timer) outlives this call.
@@ -330,7 +332,7 @@ fn start_run(w: Ws, a: RunCommand) -> Result<Started, String> {
     }
     touched(w, &on);
     // A Command that promised its answer for later: waited for.
-    let wait = match LATER.with(|l| l.take()) {
+    let wait = match cx.promised() {
         Some(l) => Wait::Later(l),
         None => wait,
     };
@@ -345,7 +347,7 @@ fn answer(w: Ws, s: &Started, message: Option<String>) -> Value {
         if let Some(m) = message.filter(|_| out.get("message").is_none()) {
             out["message"] = Value::String(m);
         }
-        if let Some(v) = w.view(s.view) {
+        if let Some(v) = crate::view::actions::view(w, s.view) {
             let rows = v.file.with_untracked(|f| f.as_ref().map(|f| f.space.len()));
             out["view"] = json!({
                 "selected_row": v.selected.get_untracked(),
@@ -367,7 +369,7 @@ fn run_done(w: Ws, s: &Result<Started, String>) -> Option<Result<Value, String>>
     match &s.wait {
         Wait::Now => Some(Ok(answer(w, s, None))),
         Wait::Line { before, said, over } => {
-            let Some(v) = w.view(s.view) else { return Some(Err("The Agent Tab was closed.".into())) };
+            let Some(v) = crate::view::actions::view(w, s.view) else { return Some(Err("The Agent Tab was closed.".into())) };
             if v.selected.get() != *before || over.get() {
                 return Some(Ok(answer(w, s, None)));
             }
@@ -383,7 +385,7 @@ fn run_done(w: Ws, s: &Result<Started, String>) -> Option<Result<Value, String>>
             (seen.get() || now != *held).then(|| Ok(answer(w, s, None)))
         }
         Wait::Connect { device, seen } => {
-            let rt = w.dev.rt.with(|m| m.get(device).cloned()).unwrap_or_default();
+            let rt = w.dev.rt().with(|m| m.get(device).cloned()).unwrap_or_default();
             match rt.conn {
                 crate::devices::Conn::On => {
                     let mut out = answer(w, s, None);
@@ -402,7 +404,7 @@ fn run_done(w: Ws, s: &Result<Started, String>) -> Option<Result<Value, String>>
             }
         }
         Wait::Transfer { device, from } => {
-            let ts: Vec<crate::devices::Transfer> = w.dev.rt.with(|m| m.get(device).map(|r| r.transfers.iter().filter(|t| t.id >= *from && !t.editing).cloned().collect())).unwrap_or_default();
+            let ts: Vec<crate::devices::Transfer> = w.dev.rt().with(|m| m.get(device).map(|r| r.transfers.iter().filter(|t| t.id >= *from && !t.editing).cloned().collect())).unwrap_or_default();
             if ts.is_empty() || ts.iter().any(|t| !t.finished) {
                 return None;
             }
@@ -564,7 +566,7 @@ mod tests {
     }
 
     fn set_control(app: &mut Headless, on: bool) {
-        read(app, move |w| w.set.prefs.update(|p| p.set(log_core::prefs::MCP_CONTROL, on.to_string())));
+        read(app, move |w| crate::settings::set_pref(w, log_core::prefs::MCP_CONTROL, on.to_string()));
     }
 
     #[test]
@@ -642,7 +644,7 @@ mod tests {
         assert_eq!(out["on"], was, "{out}");
 
         // Next Error moves the selected row: 0 -> 3 -> 6; the call answers once it moved.
-        read(&mut app, |w| w.show_line(0));
+        read(&mut app, |w| crate::spaces::show::show_line(w, 0));
         let out = run(&mut app, "navigate.next_error").unwrap();
         assert!(out.get("on").is_none(), "{out}");
         assert_eq!(out["view"]["selected_row"], 3, "{out}");
@@ -676,7 +678,7 @@ mod tests {
         assert!(err.contains("no command") && err.contains("nope.nothing"), "{err}");
 
         // On the Settings tab, a log-only command is not runnable, and refused.
-        read(&mut app, |w| w.show_page(Page::Settings));
+        read(&mut app, |w| crate::ws::show_page(w, Page::Settings));
         settle(&mut app, 200);
         let next = entry(&mut app, "navigate.next_error");
         assert_eq!(next["runnable"], false);
@@ -688,8 +690,23 @@ mod tests {
         assert_eq!(seen(&mut app).selected, sel);
         assert_eq!(seen(&mut app).recent, before.recent);
 
+        // ---- close_tab on a page with changes not saved asks first, like the tab's x: the tab stays.
+        set_control(&mut app, true);
+        read(&mut app, crate::formats::editor::new_format);
+        settle(&mut app, 100);
+        let fmt_page = read(&mut app, |w| w.page.get_untracked()).expect("the new Log Format's tab shows");
+        assert!(matches!(fmt_page, Page::LogFormat(_)));
+        let a = crate::mcp::groups::CloseTab { target: Some("user".into()), group: None };
+        let r = off_ui(&mut app, async move { crate::mcp::groups::close_tab(&ui(), a, &Who::default()).await }).unwrap();
+        assert_eq!(r["closed"], false, "{r}");
+        let p2 = fmt_page.clone();
+        assert!(read(&mut app, move |w| w.pages.with_untracked(|v| v.contains(&p2))), "the Log Format's tab stays open");
+        read(&mut app, move |w| crate::ws::close_page(w, &fmt_page));
+        read(&mut app, |w| crate::ws::show_page(w, Page::Settings));
+        settle(&mut app, 100);
+
         // ---- A Log Terminal is the user's (terminal-log-space, task 5.3): no Command reaches it over MCP.
-        read(&mut app, |w| w.close_page(&Page::Settings));
+        read(&mut app, |w| crate::ws::close_page(w, &Page::Settings));
         assert!(read(&mut app, |w| crate::live::terminal::make(w).is_some()), "a Terminal Log Space opened");
         settle(&mut app, 600);
         assert!(read(&mut app, crate::live::terminal_panel::is_here), "the Terminal Log Space shows");

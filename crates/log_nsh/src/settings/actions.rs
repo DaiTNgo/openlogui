@@ -1,36 +1,29 @@
 //! What Settings does: apply a preference, reset it, open a page, record a Shortcut.
 
-use crate::kit::*;
-use nsh_base::theme;
 use log_core::prefs::{Prefs, SetPage};
 use crate::ws::*;
 use log_core::keymap::{Command, Shortcut};
 use nsh_core::keyboard::KeyEvent;
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
-use super::*;
+use crate::settings::copy;
+use crate::settings::glyphs;
+use log_core::prefs;
 
 pub(crate) fn keymap_file() -> std::path::PathBuf {
     crate::files::paths::config_dir().join("keymap.json")
 }
 
-/// What the saved settings set when the window opens: the SOURCE column
-/// (unless the view shown switched SOURCE itself in Columns).
+/// What the saved settings set when the window opens: the Data Font and the Appearance.
 pub fn apply_at_start(w: Ws) {
-    let p = w.set.prefs.get_untracked();
+    let p = w.set.prefs().get_untracked();
     crate::kit::data_font::apply(&p.data_font(), p.data_font_size());
     // Once, before the first build: the saved Appearance (System follows the OS).
     crate::settings::appearance::set_appearance(&p.choice(prefs::APPEARANCE));
-    w.cols.update(|c| {
-        if !c.source_own {
-            c.source = p.switch("sourceCol");
-        }
-    });
 }
 
 /// Sets preference `key` to `value`, notes it, does what it does now and keeps it.
 pub fn set_value(w: Ws, key: &str, value: String) {
-    let mut p = w.set.prefs.get_untracked();
+    let mut p = w.set.prefs().get_untracked();
     p.set(key, value.clone());
     crate::diagnostics::activity::record_setting(key, &value);
     apply(w, key, &p);
@@ -40,7 +33,7 @@ pub fn set_value(w: Ws, key: &str, value: String) {
 
 pub(crate) fn reset(w: Ws, key: &str) {
     crate::diagnostics::activity::record("setting-changed", format!("{key} reset to default"));
-    let mut p = w.set.prefs.get_untracked();
+    let mut p = w.set.prefs().get_untracked();
     p.reset(key);
     apply(w, key, &p);
     p.save();
@@ -62,17 +55,6 @@ pub(crate) fn apply(w: Ws, key: &str, p: &Prefs) {
     if key == prefs::DATA_FONT || key == prefs::DATA_FONT_SIZE {
         crate::kit::data_font::apply(&p.data_font(), p.data_font_size());
         w.theme.font_generation.update(|g| *g += 1);
-    }
-    // Source Column is the default of SOURCE: a new Log Space's, and the
-    // one shown unless it switched SOURCE itself in Columns (the others
-    // take it when shown again: `ViewState::apply`).
-    if key == "sourceCol" {
-        let on = p.switch("sourceCol");
-        w.cols.update(|c| {
-            if !c.source_own {
-                c.source = on;
-            }
-        });
     }
 }
 
@@ -151,4 +133,15 @@ pub(crate) fn set_shortcut(w: Ws, cmd: Command, sc: Shortcut) -> Result<String, 
         Err(log_core::keymap::AssignError::ModifierOnly) => Err(format!("{} is only a modifier: a Shortcut needs a key too.", glyphs(&sc))),
         Err(log_core::keymap::AssignError::Fixed) => Err(format!("{} is a Fixed Key and cannot be given to a command.", glyphs(&sc))),
     }
+}
+
+/// Shows Settings on `page`, its search cleared (the tab itself opens through `ws::show_page`).
+pub fn show_page_on(w: Ws, page: SetPage) {
+    w.set.page.set(page);
+    w.set.q.set(String::new());
+}
+
+/// Sets the Setting `key` to `value` (the same as the user's change; not kept until saved by the caller).
+pub fn set_pref(w: Ws, key: &str, value: String) {
+    w.set.prefs.update(|p| p.set(key, value));
 }

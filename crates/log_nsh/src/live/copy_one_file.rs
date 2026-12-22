@@ -15,7 +15,7 @@
 //!
 //! A static open of a `.log` that has a matching companion (one index for
 //! each of its lines) gives every row its Source File and opens in File
-//! order ([`load_for`], `Space::open_in_with_progress`, `Ws::put_loaded`).
+//! order ([`load_for`], `Space::open_in_with_progress`, `crate::spaces::show::put_loaded`).
 //! Without a companion, or with one that does not match, the file opens as
 //! one plain file.
 
@@ -24,11 +24,12 @@ use crate::command::Command;
 use crate::spaces::entry::{SpaceEntry, SpaceKind};
 use crate::spaces::timeline::Space;
 use crate::ws::*;
+use log_core::source_map::{companion_path, load_for, read_sources, write_sources};
 use log_core::row_set::RowSet;
 use log_core::scope::Scope;
 use nsh_core::prelude::*;
 use serde_json::Value;
-use std::io::{self, BufWriter, Read, Write};
+use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -37,141 +38,8 @@ use std::time::Duration;
 /// The folder of the app's data folder the copies go in.
 pub const COPIES: &str = "copies";
 
-/// What follows a copy's file name to name its companion (`app.log.sources`).
-pub const COMPANION_EXT: &str = "sources";
-
-/// The first line of a companion.
-const MAGIC: &str = "nsh-sources 1";
-
 /// How often the status bar's progress is updated while a copy is written.
 const PROGRESS_TICK: Duration = Duration::from_millis(150);
-
-/// The Source File of each line of a copy: the names listed in its
-/// companion, and for each line the index of its name.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct SourceMap {
-    names: Vec<Arc<str>>,
-    rows: Vec<u16>,
-}
-
-impl SourceMap {
-    /// `rows[i]` is the index in `names` of line `i`'s Source File.
-    pub fn new(names: &[String], rows: Vec<u16>) -> Self {
-        SourceMap { names: names.iter().map(|n| Arc::from(n.as_str())).collect(), rows }
-    }
-
-    /// How many lines it covers.
-    pub fn rows(&self) -> usize {
-        self.rows.len()
-    }
-
-    /// The Source Files' names, in the order of their indexes.
-    pub fn names(&self) -> &[Arc<str>] {
-        &self.names
-    }
-
-    /// The index of line `line`'s Source File.
-    pub fn file_of(&self, line: usize) -> Option<usize> {
-        self.rows.get(line).map(|&i| i as usize)
-    }
-
-    /// The name of line `line`'s Source File.
-    pub fn name_of(&self, line: usize) -> Option<&Arc<str>> {
-        self.names.get(self.file_of(line)?)
-    }
-}
-
-/// Writes the companion: the header with `names`, then `rows`.
-pub fn write_sources(out: &mut impl Write, names: &[String], rows: &[u16]) -> io::Result<()> {
-    writeln!(out, "{MAGIC}")?;
-    writeln!(out, "{}", names.len())?;
-    for n in names {
-        // A name is one line of the header.
-        writeln!(out, "{}", n.replace(['\n', '\r'], " "))?;
-    }
-    let mut buf = Vec::with_capacity(rows.len().min(1 << 16) * 2);
-    for chunk in rows.chunks(1 << 16) {
-        buf.clear();
-        for r in chunk {
-            buf.extend_from_slice(&r.to_le_bytes());
-        }
-        out.write_all(&buf)?;
-    }
-    Ok(())
-}
-
-fn bad(why: &str) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, why.to_string())
-}
-
-/// Takes the line at the start of `rest`, without its line break.
-fn take_line<'a>(rest: &mut &'a [u8]) -> io::Result<&'a str> {
-    let cur: &'a [u8] = *rest;
-    let end = cur.iter().position(|&b| b == b'\n').ok_or_else(|| bad("the header ends too soon"))?;
-    let (line, tail) = cur.split_at(end);
-    *rest = &tail[1..];
-    std::str::from_utf8(line).map_err(|_| bad("a name is not text"))
-}
-
-/// Reads a companion. An error says why it is not one.
-pub fn read_sources(input: &mut impl Read) -> io::Result<SourceMap> {
-    let mut all = Vec::new();
-    input.read_to_end(&mut all)?;
-    let mut rest: &[u8] = &all;
-    if take_line(&mut rest)? != MAGIC {
-        return Err(bad("not a sources file"));
-    }
-    let count: usize = take_line(&mut rest)?.trim().parse().map_err(|_| bad("the count of files is not a number"))?;
-    let mut names = Vec::new();
-    for _ in 0..count {
-        names.push(take_line(&mut rest)?.to_string());
-    }
-    if rest.len() % 2 != 0 {
-        return Err(bad("the indexes end in the middle of one"));
-    }
-    let rows: Vec<u16> = rest.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-    if rows.iter().any(|&i| i as usize >= names.len()) {
-        return Err(bad("a line names a file that is not listed"));
-    }
-    Ok(SourceMap::new(&names, rows))
-}
-
-/// The companion of the copy `log`: its path with `.sources` after it.
-pub fn companion_path(log: &Path) -> PathBuf {
-    let mut s = log.as_os_str().to_os_string();
-    s.push(".");
-    s.push(COMPANION_EXT);
-    PathBuf::from(s)
-}
-
-/// The companion of `log` as it matches a file of `lines` lines: one index
-/// for each. None when `log` is not a `.log`, has no companion, or the
-/// companion is not for this file (the user changed the `.log`).
-pub fn load_for(log: &Path, lines: usize) -> Option<Arc<SourceMap>> {
-    if !log.extension().is_some_and(|e| e.eq_ignore_ascii_case("log")) {
-        return None;
-    }
-    let side = companion_path(log);
-    let mut f = match std::fs::File::open(&side) {
-        Ok(f) => f,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return None,
-        Err(e) => {
-            log::warn!("read sources failed: {} ({}): {}", log_core::fail::file_name(&side), side.display(), log_core::fail::describe(&e));
-            return None;
-        }
-    };
-    match read_sources(&mut io::BufReader::new(&mut f)) {
-        Ok(m) if m.rows() == lines => Some(Arc::new(m)),
-        Ok(m) => {
-            log::warn!("sources ignored: {} has {} lines, {} lists {}", log_core::fail::file_name(log), lines, log_core::fail::file_name(&side), m.rows());
-            None
-        }
-        Err(e) => {
-            log::warn!("sources ignored: {} ({}): {}", log_core::fail::file_name(&side), side.display(), log_core::fail::describe(&e));
-            None
-        }
-    }
-}
 
 /// `name` as a file name: no character a file system refuses.
 fn file_safe(name: &str) -> String {
@@ -298,8 +166,8 @@ const ADOPT_POLL: Duration = Duration::from_millis(250);
 /// off the UI thread, with the progress on the status bar, and the copy
 /// opens as a new Static Log Space (in File order, with its Source Column).
 pub fn copy_as_one_file(w: Ws, id: u64) {
-    let name = w.name_of(id).unwrap_or_default();
-    let Some(shared) = w.loaded_space_untracked(id) else {
+    let name = crate::spaces::show::name_of(w, id).unwrap_or_default();
+    let Some(shared) = crate::spaces::show::loaded_space_untracked(w, id) else {
         w.say(format!("{name} is not read yet: show its tab first"));
         return;
     };
@@ -310,7 +178,7 @@ pub fn copy_as_one_file(w: Ws, id: u64) {
         return;
     }
     // Only the lines its Scope keeps are written, and the copy opens with that Scope.
-    let scope = crate::filter::scope::scope_of(w, id);
+    let scope = crate::live::scope::scope_of(w, id);
     let dir = crate::files::paths::cache_dir().join(COPIES);
     let stem = copy_stem(&name, &chrono::Local::now().format("%Y%m%d-%H%M%S").to_string());
     let done = Arc::new(AtomicU64::new(0));
@@ -319,7 +187,7 @@ pub fn copy_as_one_file(w: Ws, id: u64) {
     let total = Arc::new(AtomicU64::new(held as u64));
     let counting = total.clone();
     let for_copy = scope.clone();
-    w.status.set(format!("Copying {name} — 0%"));
+    crate::spaces::set_status(w, format!("Copying {name} — 0%"));
     w.root.run(|| {
         spawn(async move {
             let mut job = blocking(move || {
@@ -332,11 +200,11 @@ pub fn copy_as_one_file(w: Ws, id: u64) {
                     r = &mut job => break r,
                     _ = timer(PROGRESS_TICK) => {
                         let pct = done.load(Ordering::Relaxed) * 100 / total.load(Ordering::Relaxed).max(1);
-                        w.status.set(format!("Copying {name} — {pct}%"));
+                        crate::spaces::set_status(w, format!("Copying {name} — {pct}%"));
                     }
                 }
             };
-            w.status.set(String::new());
+            crate::spaces::set_status(w, String::new());
             match res {
                 Ok(Ok(copied)) if copied.rows == 0 => {
                     let _ = std::fs::remove_file(&copied.log);
@@ -351,7 +219,7 @@ pub fn copy_as_one_file(w: Ws, id: u64) {
                     }
                     w.say(said);
                     let log = copied.log.clone();
-                    w.open_space(vec![copied.log], None);
+                    crate::spaces::open::open_space(w, vec![copied.log], None);
                     // The new Log Space opens with the same Scope as this one.
                     let mut waited = Duration::ZERO;
                     while waited < ADOPT_WAIT {
@@ -359,10 +227,10 @@ pub fn copy_as_one_file(w: Ws, id: u64) {
                         waited += ADOPT_POLL;
                         let mut spaces = w.spaces.get_untracked();
                         let Some((new_id, reread)) = adopt_scope(&mut spaces, &log, &scope) else { continue };
-                        w.spaces.set(spaces);
+                        crate::spaces::set_entries(w, spaces);
                         crate::spaces::entry::schedule_save(w);
                         if reread {
-                            w.load_planned(new_id, false, std::rc::Rc::new(|e: &SpaceEntry| Some(e.clone())));
+                            crate::spaces::open::load_planned(w, new_id, false, std::rc::Rc::new(|e: &SpaceEntry| Some(e.clone())));
                         }
                         break;
                     }

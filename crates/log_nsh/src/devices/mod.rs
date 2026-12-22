@@ -1,5 +1,5 @@
 //! Devices — Devices in the UI (Devices panel, Device tab, Device Files).
-//! Belongs here: the Devices dock panel, the Device tab, its Shell, Device Files browse/edit/transfer, add/edit dialogs, ADB and SSH settings screens.
+//! Belongs here: the Devices dock panel, the Device tab, its Shell, Device Files browse/edit/transfer, add/edit dialogs, ADB and SSH settings screens, and what they ask of following and of the Log Spaces (`asks.rs`: plain requests that `shell/device_asks.rs` does).
 //! Not here: the transports and Device types → `log_core::device`; following a Device into a log → `live/`; the Terminal's own input → `terminal/`.
 //!
 //! Devices in the UI: the Devices panel of the left dock ([`dock`]), and the
@@ -12,14 +12,16 @@
 //! in a signal (reply channels, the Shell's input, its output so far, the
 //! Terminal) is in a thread-local [`Side`] per Device.
 
-pub mod adb_app;
-pub mod adb_server;
-pub mod add_dialog;
-pub mod browser;
-mod bugreport;
-pub mod cmds;
-pub mod dock;
-pub mod edit;
+pub(crate) mod adb_app;
+pub(crate) mod adb_server;
+pub(crate) mod add_dialog;
+pub(crate) mod browser;
+pub(crate) mod bugreport;
+pub(crate) mod cmds;
+pub(crate) mod dock;
+pub(crate) mod edit;
+pub use edit::{set_opener, set_timing};
+pub(crate) mod logcat_advanced;
 mod files;
 pub(crate) use files::right_dock;
 mod files_view;
@@ -27,23 +29,12 @@ mod forwards;
 mod form_index;
 mod jump_new;
 mod settings;
+pub(crate) mod sign_in_ask;
 mod ssh_fill;
-pub mod tab;
+pub(crate) mod tab;
 mod xfer;
 
-use log_core::device::{self, ConnEvent, Device, FileEntry, Kind, ShellIn, Store};
-use crate::files::reading::fmt_clock;
-use crate::ws::{Page, Ws};
-use nsh_base::{Terminal, TerminalApi};
-use nsh_core::element::desktop::{MenuItem, popup_menu_at};
 use nsh_core::prelude::*;
-use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::Duration;
-use tokio::sync::{mpsc, oneshot};
 
 
 mod state;
@@ -54,6 +45,7 @@ mod dir_listing;
 mod nav;
 mod transfers;
 mod follow;
+mod asks;
 mod reload;
 mod fileops;
 mod list;
@@ -61,15 +53,23 @@ mod shell;
 mod actions;
 
 pub use state::View;
-pub use state::*;
-pub use conn::*;
+pub(crate) use state::{Adding, Ask, Conn, DPanel, Devs, Edit, EditKind, FormError, Rt, Transfer, edit_text, list_focus, path_focus, set_dialog, set_edit_text, set_list_focus, set_list_height, set_path_focus};
+use state::{TRANSCRIPT_MAX, side};
+pub(crate) use conn::{answer, connect, connect_quiet, disconnect, hold_for_commands, live_spaces, open, open_settings, release, release_quiet, set_live_use, shown, trust, watch_tabs};
+use conn::{connected, followed, lost};
 pub(crate) use dir_listing::{entries_json, list_dir};
 pub use nav::list;
-pub use nav::*;
-pub use transfers::*;
-pub use follow::*;
-pub use reload::*;
-pub use fileops::*;
-pub use list::*;
-pub use shell::*;
-pub use actions::*;
+pub(crate) use nav::{go_back, go_forward, go_up, refresh};
+use nav::go;
+pub(crate) use transfers::{copies_dir, download, download_ended, download_targets, download_to, picked, picked_files, targets_numbered, upload, upload_to};
+use transfers::{base, targets_in, transfer};
+pub(crate) use follow::{LOGCAT_KEY, clear_ticks, copy_missing, copy_then, copy_targets, follow_sources, install, logcat_context, logcat_pressed, open_files, open_last_boot, open_logcat_settings, still_copying};
+pub(crate) use asks::{Request, ask, take_asks};
+pub(crate) use reload::reread_copies;
+use reload::{COPYING, Done, RELOADS};
+pub(crate) use fileops::{cd_shell, delete, edit_blur, edit_cancel, edit_commit, go_home, start_new, start_rename};
+pub(crate) use list::{answer_big, ask_delete, clear_selection, dir_context, empty_pressed, follow_logs_in, is_archive, list_key, open_default, row_context, row_pressed, stop_waiting_logs};
+use list::toggle;
+pub(crate) use shell::{attach_term, clear_shell, shell_input, shell_text, shell_tail, start_shell, sync_cwd, term_input};
+use shell::{focus_term, say, term_api, write_term};
+pub(crate) use actions::{add_device, import_ssh_config, quick_connect, quick_save, remove, row_menu};

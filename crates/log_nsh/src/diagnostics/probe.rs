@@ -21,7 +21,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
 #[cfg(any(test, feature = "testing"))]
-pub use counts::*;
+pub use counts::{Counts, take, take_exports};
+#[cfg(any(test, feature = "testing"))]
+pub(crate) use counts::{focus_row, main_row, parsed, raw, row_syntax, ruler_marks, ruler_matches};
 
 static ON: AtomicBool = AtomicBool::new(false);
 static ROW_NS: AtomicU64 = AtomicU64::new(0);

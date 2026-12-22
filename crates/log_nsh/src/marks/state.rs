@@ -3,7 +3,6 @@
 use log_core::marker::TextMarker;
 use log_core::text_highlight::{HighlightMatcher, TextHighlight, add_text_highlight};
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 use std::collections::HashMap;
 use std::sync::Arc;
 use super::{Kept, RowMarks, TextMenu, swatch, text_menu_of};
@@ -31,34 +30,43 @@ pub struct HoverCell {
 
 #[derive(Clone, Copy)]
 pub struct Marks {
-    pub kept: Signal<Kept>,
+    pub(in crate::marks) kept: Signal<Kept>,
     /// The cell under the pointer, read when the Line Menu opens.
-    pub cell: Signal<Option<HoverCell>>,
+    pub(in crate::marks) cell: Signal<Option<HoverCell>>,
     /// Lines selected in the gutter (rows of the shown space), sorted.
-    pub lines: Signal<Vec<usize>>,
+    pub(in crate::marks) lines: Signal<Vec<usize>>,
     /// Where a Shift-click range starts.
-    pub anchor: Signal<Option<usize>>,
+    pub(in crate::marks) anchor: Signal<Option<usize>>,
     /// The row a gutter drag started on and where (y in the window), while the button is down.
-    pub drag: Signal<Option<(usize, f32)>>,
+    pub(in crate::marks) drag: Signal<Option<(usize, f32)>>,
     /// The row whose gutter the mouse is over (it shows +).
-    pub hover: Signal<Option<usize>>,
+    pub(in crate::marks) hover: Signal<Option<usize>>,
     /// The text selected in a line, to paint (none when it is not in one line).
-    pub text_sel: Signal<Option<TextSel>>,
+    pub(in crate::marks) text_sel: Signal<Option<TextSel>>,
     /// Any text selected in a cell or the Inspector, and where (what ⌘C copies).
-    pub sel_text: Signal<Option<(String, String)>>,
+    pub(in crate::marks) sel_text: Signal<Option<(String, String)>>,
     /// What the Selection Menu offers for `text_sel`.
-    pub menu: Memo<TextMenu>,
+    pub(in crate::marks) menu: Memo<TextMenu>,
     /// The gaps opened in Bookmark cards: (Bookmark, the row after the gap).
-    pub open_gaps: Signal<Vec<(u64, usize)>>,
+    pub(in crate::marks) open_gaps: Signal<Vec<(u64, usize)>>,
     /// The Bookmark whose ⋮⋮ is held, to reorder.
-    pub card_drag: Signal<Option<u64>>,
+    pub(in crate::marks) card_drag: Signal<Option<u64>>,
     /// Text Highlights switched off in the Highlights panel (by key): kept, not painted.
-    pub hl_off: Signal<Vec<String>>,
+    pub(in crate::marks) hl_off: Signal<Vec<String>>,
     /// The Text Highlights switched on, compiled once: again only when they
     /// or their switches change, not for each row drawn.
-    pub hl_on: Memo<OnHighlights>,
+    pub(in crate::marks) hl_on: Memo<OnHighlights>,
     /// Each row's Markers by space and row: found at once, not looked for.
-    pub row_marks: Memo<RowMarkIndex>,
+    pub(in crate::marks) row_marks: Memo<RowMarkIndex>,
+    /// The Bookmarks lists (their numbers, the first is 1) and the open one.
+    pub(in crate::marks) lists: Signal<Vec<u32>>,
+    pub(in crate::marks) list: Signal<u32>,
+    /// The names given to lists (a list not here has its default name).
+    pub(in crate::marks) names: Signal<Vec<(u32, String)>>,
+    /// The list whose tab name is being edited in place.
+    pub(in crate::marks) renaming: Signal<Option<u32>>,
+    /// What the list tab's name field holds while it is renamed.
+    pub(in crate::marks) rename_text: Signal<String>,
 }
 
 /// The Text Highlights switched on and their matcher, compiled from them.
@@ -94,7 +102,119 @@ pub fn row_mark_index(markers: &[RowMarks]) -> RowMarkIndex {
     Arc::new(m)
 }
 
+/// What the gutter keeps while the pointer works it: where a range starts, the drag, the row hovered.
+#[derive(Clone, Copy)]
+pub struct GutterSignals {
+    pub anchor: Signal<Option<usize>>,
+    pub drag: Signal<Option<(usize, f32)>>,
+    pub hover: Signal<Option<usize>>,
+}
+
 impl Marks {
+    /// The Bookmarks and Markers kept, and the Text Highlights.
+    pub fn kept(self) -> ReadSignal<Kept> {
+        self.kept.read_only()
+    }
+    /// The cell under the pointer.
+    pub fn cell(self) -> ReadSignal<Option<HoverCell>> {
+        self.cell.read_only()
+    }
+    /// Lines selected in the gutter, sorted.
+    pub fn lines(self) -> ReadSignal<Vec<usize>> {
+        self.lines.read_only()
+    }
+    /// Where a Shift-click range starts.
+    pub fn anchor(self) -> ReadSignal<Option<usize>> {
+        self.anchor.read_only()
+    }
+    /// The text selected in a line.
+    pub fn text_sel(self) -> ReadSignal<Option<TextSel>> {
+        self.text_sel.read_only()
+    }
+    /// Any text selected in a cell or the Inspector.
+    pub fn sel_text(self) -> ReadSignal<Option<(String, String)>> {
+        self.sel_text.read_only()
+    }
+    /// What the Selection Menu offers.
+    pub fn menu(self) -> Memo<TextMenu> {
+        self.menu
+    }
+    /// Text Highlights switched off.
+    pub fn hl_off(self) -> ReadSignal<Vec<String>> {
+        self.hl_off.read_only()
+    }
+    /// The Text Highlights switched on, compiled.
+    pub fn hl_on(self) -> Memo<OnHighlights> {
+        self.hl_on
+    }
+    /// Each row's Markers.
+    pub fn row_marks(self) -> Memo<RowMarkIndex> {
+        self.row_marks
+    }
+
+    /// The handles the gutter of the Main View binds (its press, drag and hover write them).
+    pub fn gutter(self) -> GutterSignals {
+        GutterSignals { anchor: self.anchor, drag: self.drag, hover: self.hover }
+    }
+
+    /// A Log Space closed, a Live batch moved rows, a View was bound: the kept Bookmarks, Markers and Highlights are these.
+    pub fn replace_kept(self, kept: Kept) {
+        self.kept.set(kept);
+    }
+    /// Changes the kept Bookmarks, Markers and Highlights in place (an undo puts them back).
+    pub fn edit_kept(self, f: impl FnOnce(&mut Kept)) {
+        self.kept.update(f);
+    }
+    /// Selects these gutter lines (sorted).
+    pub fn select_lines(self, rows: Vec<usize>) {
+        self.lines.set(rows);
+    }
+    /// The Shift-click range now starts at `row`.
+    pub fn set_anchor(self, row: Option<usize>) {
+        self.anchor.set(row);
+    }
+    /// Changes the text selected in a line.
+    pub fn edit_text_sel(self, f: impl FnOnce(&mut Option<TextSel>)) {
+        self.text_sel.update(f);
+    }
+    /// The pointer is over this cell (None: over none).
+    pub fn hover_cell(self, cell: Option<HoverCell>) {
+        self.cell.set(cell);
+    }
+    /// Nothing is selected: no gutter lines, no text in a line.
+    pub fn clear_selection(self) {
+        self.lines.set(Vec::new());
+        self.text_sel.set(None);
+    }
+    /// The Inspector's selection ended: no text selected in a cell or the Inspector, none in a line.
+    pub fn clear_text_selection(self) {
+        self.sel_text.set(None);
+        self.text_sel.set(None);
+    }
+}
+
+impl Marks {
+    pub fn lists(self) -> ReadSignal<Vec<u32>> {
+        self.lists.read_only()
+    }
+
+    pub fn list(self) -> ReadSignal<u32> {
+        self.list.read_only()
+    }
+
+    pub fn names(self) -> ReadSignal<Vec<(u32, String)>> {
+        self.names.read_only()
+    }
+
+    /// The text of the name field of the list being renamed (the field binds to it).
+    pub fn rename_field(self) -> Signal<String> {
+        self.rename_text
+    }
+
+    pub fn renaming(self) -> ReadSignal<Option<u32>> {
+        self.renaming.read_only()
+    }
+
     pub fn new() -> Self {
         let kept = signal(if crate::diagnostics::probe::paint_seeded() { probe_kept() } else { Kept { next_id: 1, ..Kept::default() } });
         let text_sel: Signal<Option<TextSel>> = signal(None);
@@ -120,6 +240,11 @@ impl Marks {
             hl_off,
             hl_on: computed(move || OnHighlights::of(hl_list.get())),
             row_marks: computed(move || markers.with(|m| row_mark_index(m))),
+            lists: signal(vec![1]),
+            list: signal(1),
+            names: signal(Vec::new()),
+            renaming: signal(None),
+            rename_text: signal(String::new()),
         }
     }
 }

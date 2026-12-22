@@ -29,7 +29,8 @@
 //! were cut before.
 
 use crate::command::args::{Arg, ArgKind};
-use crate::commands::engine::{Sink, Step, agent_steps_on, run_steps};
+use crate::commands::engine::{Step, agent_steps_on, run_steps};
+use crate::terminal::exec::Sink;
 use log_core::device::Device;
 use crate::devices::Conn;
 use crate::mcp::gate::{Level, gate};
@@ -75,8 +76,8 @@ pub fn device_for(w: Ws, view: ViewId, args: &Value) -> Option<String> {
     if let Some(d) = args.get("device").and_then(Value::as_str).map(str::trim).filter(|d| !d.is_empty()) {
         return Some(d.to_string());
     }
-    let id = w.view(view)?.file.with_untracked(|f| f.as_ref().map(|f| f.id))?;
-    let shells: Vec<String> = untracked(|| crate::live::devices_of(w, id)).into_iter().filter_map(|d| w.dev.list.with_untracked(|l| crate::terminal::shell_device(&d, l))).collect();
+    let id = crate::view::actions::view(w, view)?.file.with_untracked(|f| f.as_ref().map(|f| f.id))?;
+    let shells: Vec<String> = untracked(|| crate::live::devices_of(w, id)).into_iter().filter_map(|d| w.dev.list().with_untracked(|l| crate::terminal::shell_device(&d, l))).collect();
     match shells.as_slice() {
         [one] => Some(one.clone()),
         _ => None,
@@ -87,7 +88,7 @@ pub fn device_for(w: Ws, view: ViewId, args: &Value) -> Option<String> {
 /// command its steps run), and only the user answers that (commands-review
 /// 03, 15). `None`: it does not ask.
 pub fn asks_user(w: Ws, name: &str) -> Option<String> {
-    let asker = untracked(|| w.term.loaded().with(|l| l.asker(name)))?;
+    let asker = untracked(|| w.cmds.loaded().with(|l| l.asker(name)))?;
     let via = if asker == name { String::new() } else { format!(" (via /{asker})") };
     Some(format!("/{name} asks before running{via}: only the user runs it"))
 }
@@ -161,7 +162,7 @@ pub fn start(w: Ws, view: ViewId, id: &str, args: &Value, out: Outcome) -> Resul
     let Some(name) = name_of(id) else { return Err(format!("\"{id}\" is not a Terminal Command")) };
     // The switch first: an agent learns nothing of Devices it may not use.
     gate(w, Level::Devices, None)?;
-    let Some(cmd) = untracked(|| crate::terminal::all(w)).into_iter().find(|c| c.name == name) else {
+    let Some(cmd) = untracked(|| crate::commands::all(w)).into_iter().find(|c| c.name == name) else {
         return Err(format!("there is no Terminal Command /{name} now (list_commands gives them)"));
     };
     // "Ask before running" is the user's question: an agent cannot answer it (commands-review 03).

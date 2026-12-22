@@ -5,7 +5,6 @@ use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::Ctx;
 use crate::kit::*;
 use super::logbuf;
-use crate::spaces::entry::SpaceKind;
 use crate::ws::Ws;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
@@ -41,7 +40,7 @@ pub fn gather(w: Ws) -> Facts {
     let mut tabs = Vec::new();
     for t in w.tabs.get_untracked() {
         let Some(e) = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == t.space).cloned()) else { continue };
-        let live = e.kind == SpaceKind::Live;
+        let live = e.kind.is_live();
         let names: Vec<String> = (0..e.sources.len()).map(|i| e.names.get(i).cloned().unwrap_or_default()).collect();
         let loaded = e.loaded.clone();
         // A File View is the one file; a Log Space, every file.
@@ -74,8 +73,8 @@ pub fn gather(w: Ws) -> Facts {
     for d in &devices {
         redact.extend([d.host.clone(), d.user.clone(), d.name.clone(), d.adb_serial.clone(), d.serial_port.clone()]);
     }
-    redact.push(w.query.get_untracked());
-    w.fh.rules.with_untracked(|v| redact.extend(v.iter().map(|r| r.text.clone())));
+    redact.push(w.search.query().get_untracked());
+    w.hl.rules().with_untracked(|v| redact.extend(v.iter().map(|r| r.text.clone())));
 
     Facts {
         saved: chrono::Local::now().format("%Y-%m-%d %H:%M:%S %:z").to_string(),
@@ -86,7 +85,7 @@ pub fn gather(w: Ws) -> Facts {
         window,
         tabs,
         devices: devices.len(),
-        changed: w.set.prefs.with_untracked(|p| p.changed()),
+        changed: w.set.prefs().with_untracked(|p| p.changed()),
         fps,
         activity: crate::diagnostics::activity::snapshot(),
         log,

@@ -1,5 +1,5 @@
 //! Formats — Log Formats and Reader Plugins.
-//! Belongs here: the Log Format library and detection, the Log Format editor page, Reader Plugins and their page.
+//! Belongs here: the Log Format library and detection, the Log Format editor page (not applying a format to a Log Space: `live/format_apply.rs`), Reader Plugins and their page.
 //! Not here: applying a format's columns to rows → `view/`; format Highlight Templates → `highlight/`; OTel → `otel/`.
 //!
 //! The Log Format library of the app: the built-in formats, and the user's
@@ -11,15 +11,16 @@
 
 mod undo;
 pub use undo::Undo;
-pub(crate) mod cmds;
 pub(crate) mod editor;
 mod built_ins;
 mod store;
-pub mod plugins;
+pub(crate) mod plugins;
 pub(crate) mod plugins_page;
 
 mod resolve;
 
-pub use built_ins::*;
-pub use resolve::*;
-pub use store::*;
+pub(crate) use built_ins::{BUILT_IN, OTLP_FORMAT_ID, built_in, globs_of, is_built_in};
+pub use resolve::fields_of;
+pub(crate) use resolve::{format_for, mismatches, options_of, parsed_along, parsed_as, parsed_under_scope};
+pub(crate) use store::{choose_for, chosen_for, library, save};
+use store::{file_choices, merge};

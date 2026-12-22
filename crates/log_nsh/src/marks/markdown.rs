@@ -2,8 +2,6 @@
 
 use crate::spaces::{SharedSpace};
 use crate::files::reading::clock;
-use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 use super::{Bookmark};
 
 // ----- exports, off the UI thread ----------------------------------------------
@@ -42,7 +40,7 @@ pub fn lines_text_in(sp: &SharedSpace, rows: &[usize]) -> String {
     rows.iter().filter_map(|&r| sp.space.raw(r).map(|(t, _)| t)).collect::<Vec<_>>().join("\n")
 }
 
-/// A Bookmark's file and its first and last line numbers ([`Ws::range_of`]).
+/// A Bookmark's file and its first and last line numbers ([`crate::marks::actions::range_of`]).
 pub fn range_in(sp: &SharedSpace, b: &Bookmark) -> (String, usize, usize) {
     let line = |r: usize| sp.space.place(r).map_or(r + 1, |(_, l)| l + 1);
     let mut nums: Vec<usize> = b.gone.iter().map(|g| g.line).chain(b.rows.iter().map(|&r| line(r))).collect();

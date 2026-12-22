@@ -58,7 +58,7 @@ pub struct Groups {
     /// end (`live::Reason::Call`, `live::call`). Not tracked.
     pub(in crate::spaces) called: Signal<Vec<ViewId>>,
     /// Goes up when the Highlight Template library changed
-    /// ([`Ws::agent_templates_changed`]): the Agent Tabs that follow a
+    /// ([`crate::highlight::of_view::agent_templates_changed`]): the Agent Tabs that follow a
     /// Template work their rules in force out again ([`TabView::rules_in_force`]).
     pub(in crate::spaces) templates: Signal<u64>,
 }
@@ -96,6 +96,11 @@ impl Groups {
     /// The Highlight Template library changed: the Agent Tabs that follow a Template work their rules out again.
     pub fn templates_changed(self) {
         self.templates.update(|n| *n += 1);
+    }
+
+    /// The group `id` goes (its Agent Tabs are closed already).
+    pub fn remove(self, id: GroupId) {
+        self.list.update(|v| v.retain(|g| g.id != id));
     }
 
     /// What an agent's Command said last: a count, its View and the text.
@@ -166,138 +171,74 @@ pub fn group_color(p: &Palette, i: usize) -> u32 {
     group_colors(p)[i % GROUPS_MAX]
 }
 
-impl Ws {
-    /// Opens an Agent Group named `name` ("Agent" when None or blank): its
-    /// key and code. Refused while [`GROUPS_MAX`] are open.
-    pub fn open_group(self, name: Option<String>) -> Result<(GroupId, String), String> {
-        let list = self.groups.list;
-        if list.with_untracked(|v| v.len()) >= GROUPS_MAX {
-            return Err(format!("There are already {GROUPS_MAX} Agent Groups open, the most there can be: ask the user to close one (its chip's menu, Close group) before opening another."));
-        }
-        let code = new_code()?;
-        let id = GroupId(self.groups.next.get_untracked());
-        self.groups.next.set(id.0 + 1);
-        let name = name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| DEFAULT_NAME.to_string());
-        // The first colour no open group has: two groups never share one.
-        let taken: Vec<usize> = list.with_untracked(|v| v.iter().map(|g| g.color).collect());
-        let color = (0..GROUPS_MAX).find(|c| !taken.contains(c)).unwrap_or(0);
-        list.update(|v| v.push(AgentGroup { id, code: code.clone(), name, color, follow: false, busy: 0, open: true }));
-        Ok((id, code))
+/// Opens an Agent Group named `name` ("Agent" when None or blank): its
+/// key and code. Refused while [`GROUPS_MAX`] are open.
+pub fn open_group(w: Ws, name: Option<String>) -> Result<(GroupId, String), String> {
+    let list = w.groups.list;
+    if list.with_untracked(|v| v.len()) >= GROUPS_MAX {
+        return Err(format!("There are already {GROUPS_MAX} Agent Groups open, the most there can be: ask the user to close one (its chip's menu, Close group) before opening another."));
     }
+    let code = new_code()?;
+    let id = GroupId(w.groups.next.get_untracked());
+    w.groups.next.set(id.0 + 1);
+    let name = name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| DEFAULT_NAME.to_string());
+    // The first colour no open group has: two groups never share one.
+    let taken: Vec<usize> = list.with_untracked(|v| v.iter().map(|g| g.color).collect());
+    let color = (0..GROUPS_MAX).find(|c| !taken.contains(c)).unwrap_or(0);
+    list.update(|v| v.push(AgentGroup { id, code: code.clone(), name, color, follow: false, busy: 0, open: true }));
+    Ok((id, code))
+}
 
-    /// The group an agent names by `code`; the error says it was closed.
-    pub fn group_by_code(self, code: &str) -> Result<GroupId, String> {
-        let code = code.trim();
-        self.groups
-            .list
-            .with_untracked(|v| v.iter().find(|g| g.code == code).map(|g| g.id))
-            .ok_or_else(|| "This Agent Group is closed: the user closed it, or the app started again. Open a new one with open_group.".to_string())
-    }
+/// The group an agent names by `code`; the error says it was closed.
+pub fn group_by_code(w: Ws, code: &str) -> Result<GroupId, String> {
+    let code = code.trim();
+    w.groups
+        .list
+        .with_untracked(|v| v.iter().find(|g| g.code == code).map(|g| g.id))
+        .ok_or_else(|| "This Agent Group is closed: the user closed it, or the app started again. Open a new one with open_group.".to_string())
+}
 
-    /// Group `id` as it is now (None: closed).
-    pub fn group(self, id: GroupId) -> Option<AgentGroup> {
-        self.groups.list.with_untracked(|v| v.iter().find(|g| g.id == id).cloned())
-    }
+/// Group `id` as it is now (None: closed).
+pub fn group(w: Ws, id: GroupId) -> Option<AgentGroup> {
+    w.groups.list.with_untracked(|v| v.iter().find(|g| g.id == id).cloned())
+}
 
-    /// The Agent Tabs of group `id`: each one's place in `Ws::tabs` and tab, in tab order.
-    pub fn group_tabs(self, id: GroupId) -> Vec<(usize, TabRef)> {
-        self.tabs.with_untracked(|v| v.iter().copied().enumerate().filter(|(_, t)| t.group == Some(id)).collect())
-    }
+/// The Agent Tabs of group `id`: each one's place in `Ws::tabs` and tab, in tab order.
+pub fn group_tabs(w: Ws, id: GroupId) -> Vec<(usize, TabRef)> {
+    w.tabs.with_untracked(|v| v.iter().copied().enumerate().filter(|(_, t)| t.group == Some(id)).collect())
+}
 
-    /// Changes group `id` (nothing if it is closed).
-    fn change_group(self, id: GroupId, f: impl FnOnce(&mut AgentGroup)) {
-        if self.groups.list.with_untracked(|v| v.iter().any(|g| g.id == id)) {
-            self.groups.list.update(|v| {
-                if let Some(g) = v.iter_mut().find(|g| g.id == id) {
-                    f(g);
-                }
-            });
-        }
-    }
-
-    /// Opens an Agent Tab of group `id` on the Log Space `space` (or its file
-    /// `part` alone), or gives the one the group has there: its View. Nothing
-    /// shows ([`Ws::open_agent_tab`]). Refused when the group is closed, has
-    /// [`TABS_MAX`] tabs already, or there is no such Log Space.
-    pub fn open_group_tab(self, id: GroupId, space: u64, part: Option<usize>) -> Result<ViewId, String> {
-        let Some(g) = self.group(id) else { return Err("This Agent Group is closed.".to_string()) };
-        if let Some(v) = self.agent_tab(id, space, part) {
-            return Ok(v);
-        }
-        if self.group_tabs(id).len() >= TABS_MAX {
-            return Err(format!("The Agent Group \"{}\" already has {TABS_MAX} Agent Tabs, the most a group can have: close one (close_tab) before opening another.", g.name));
-        }
-        self.open_agent_tab(id, space, part).ok_or_else(|| format!("There is no Log Space {space}."))
-    }
-
-    /// Closes the Agent Tab of View `view` (its group stays, even with no tab).
-    pub fn close_agent_tab(self, view: ViewId) -> Result<(), String> {
-        match self.tabs.with_untracked(|v| v.iter().position(|t| !t.is_user() && t.view == view)) {
-            Some(i) => {
-                self.close_tab(i);
-                Ok(())
+/// Changes group `id` (nothing if it is closed).
+pub(crate) fn change_group(w: Ws, id: GroupId, f: impl FnOnce(&mut AgentGroup)) {
+    if w.groups.list.with_untracked(|v| v.iter().any(|g| g.id == id)) {
+        w.groups.list.update(|v| {
+            if let Some(g) = v.iter_mut().find(|g| g.id == id) {
+                f(g);
             }
-            None => Err("There is no such Agent Tab: it was closed.".to_string()),
-        }
+        });
     }
+}
 
-    /// Close group: every Agent Tab of group `id` closes, and the group goes
-    /// (its code names nothing from now on). Log Spaces its agent made stay.
-    /// If one of its tabs showed, the user's tab that showed before shows again.
-    pub fn close_group(self, id: GroupId) {
-        let shown_in_group = self.shown_tab().and_then(|i| self.tabs.with_untracked(|v| v.get(i).map(|t| t.group == Some(id)))).unwrap_or(false);
-        if shown_in_group {
-            // Back to the user's tab it covered (else the user's last tab), not to a sibling.
-            let back = self.user_key();
-            let to = self.tabs.with_untracked(|v| v.iter().position(|t| t.is_user() && back == Some((t.space, t.part))).or_else(|| v.iter().rposition(|t| t.is_user())));
-            match to {
-                Some(i) => self.activate_tab(i),
-                None => self.activate(None),
-            }
-        }
-        while let Some(i) = self.tabs.with_untracked(|v| v.iter().rposition(|t| t.group == Some(id))) {
-            self.close_tab(i);
-        }
-        self.groups.list.update(|v| v.retain(|g| g.id != id));
-    }
+/// Follow agent on group `id` on or off (the chip's menu).
+pub fn set_follow(w: Ws, id: GroupId, on: bool) {
+    change_group(w, id, |g| g.follow = on);
+}
 
-    /// Follow agent on group `id` on or off (the chip's menu).
-    pub fn set_follow(self, id: GroupId, on: bool) {
-        self.change_group(id, |g| g.follow = on);
-    }
+/// Folds group `id` into its chip, or shows its Agent Tabs again (a press on the chip).
+pub fn flip_group_open(w: Ws, id: GroupId) {
+    change_group(w, id, |g| g.open = !g.open);
+}
 
-    /// Folds group `id` into its chip, or shows its Agent Tabs again (a press on the chip).
-    pub fn flip_group_open(self, id: GroupId) {
-        self.change_group(id, |g| g.open = !g.open);
+/// The user went to another tab themselves: Follow agent turns off in every group.
+pub fn follow_off(w: Ws) {
+    if w.groups.list.with_untracked(|v| v.iter().any(|g| g.follow)) {
+        w.groups.list.update(|v| v.iter_mut().for_each(|g| g.follow = false));
     }
+}
 
-    /// The user went to another tab themselves: Follow agent turns off in every group.
-    pub fn follow_off(self) {
-        if self.groups.list.with_untracked(|v| v.iter().any(|g| g.follow)) {
-            self.groups.list.update(|v| v.iter_mut().for_each(|g| g.follow = false));
-        }
-    }
-
-    /// For the MCP layer, after a call of group `id`'s agent changed its
-    /// Agent Tab of View `view`: while the group follows, that tab shows
-    /// (its group unfolded). Nothing else changes what the user sees.
-    pub fn agent_touched(self, id: GroupId, view: ViewId) {
-        let Some(g) = self.group(id) else { return };
-        if !g.follow || view.is_user() || !self.tabs.with_untracked(|v| v.iter().any(|t| t.group == Some(id) && t.view == view)) {
-            return;
-        }
-        if !g.open {
-            self.change_group(id, |g| g.open = true);
-        }
-        if self.shown.get_untracked() != view || self.page.with_untracked(|p| p.is_some()) {
-            self.show_view(view);
-        }
-    }
-
-    /// For the MCP layer: a call of group `id`'s agent starts (`true`) or
-    /// ends (`false`). The chip shows its busy mark while one is under way
-    /// (calls may overlap: they are counted).
-    pub fn group_busy(self, id: GroupId, on: bool) {
-        self.change_group(id, |g| g.busy = if on { g.busy + 1 } else { g.busy.saturating_sub(1) });
-    }
+/// For the MCP layer: a call of group `id`'s agent starts (`true`) or
+/// ends (`false`). The chip shows its busy mark while one is under way
+/// (calls may overlap: they are counted).
+pub fn group_busy(w: Ws, id: GroupId, on: bool) {
+    change_group(w, id, |g| g.busy = if on { g.busy + 1 } else { g.busy.saturating_sub(1) });
 }

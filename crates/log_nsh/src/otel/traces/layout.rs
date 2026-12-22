@@ -1,14 +1,10 @@
 //! The tab's pure parts: texts, Folds, bar and scale math, the widths of its parts and how they fit.
 
 use crate::kit::*;
-use crate::ws::*;
 use log_core::telemetry::assemble::{NodeKind, TraceSummary, TraceTree, TreeRow};
 use log_core::telemetry::diag::DiagGroup;
 use log_core::telemetry::{SpanId, TraceId};
-use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 use std::collections::HashSet;
-use super::{detail};
 
 /// What the status bar says when the group is asked for on a Log Space with none
 /// and no Log Format reads it (else [`no_telemetry_text`] names the Log Format).
@@ -60,7 +56,7 @@ pub const MIN_BAR: f32 = 0.002;
 /// How many colors services take turns at.
 pub const SERVICE_COLORS: usize = 7;
 
-pub use crate::otel::{ListFilter, ListView, SortBy};
+pub(crate) use crate::otel::{ListFilter, SortBy};
 
 /// The traces the list shows, filtered and in order, the way the model's
 /// Assembler thread orders them (`otel::trace_order`). Ties keep the older first.

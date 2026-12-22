@@ -1,6 +1,30 @@
 //! Live state: the spaces kept on the UI thread, `Live`, `Info` and the questions asked of them.
 
-use super::*;
+use crate::devices::sign_in_ask::SignIn;
+use crate::kit::os_words::shown_device_here;
+use crate::live::android;
+use crate::live::edit;
+use crate::live::follow_browser;
+use crate::live::logcat_edit;
+use crate::live::picker;
+use crate::live::sources;
+use crate::live::terminal_panel;
+use log_core::device::Follow;
+use log_core::device;
+use log_core::row_order::RowOrder;
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::collections::HashMap;
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::MutexGuard;
+use super::anchors::Anchored;
+use super::held::Limits;
+use super::held::LiveSpace;
+use super::held::Top;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 /// A Live Log Space, shared with the worker that pumps and builds it.
 pub(super) type Shared = Arc<Mutex<LiveSpace>>;
@@ -209,6 +233,11 @@ pub struct Live {
     pub(in crate::live) sources: sources::SourcesState,
     /// The Log Terminal's panel and button (`terminal_panel`).
     pub(in crate::live) terminal: terminal_panel::TerminalUi,
+    /// The "Follow a browser…" card (`follow_browser`).
+    pub(in crate::live) fb: follow_browser::Fb,
+    /// Counts each Scope change and "Drop them now": the Main View's rows are
+    /// drawn again, a line held outside the Scope now muted (or not) at once.
+    pub(in crate::live) scope_epoch: Signal<u64>,
 }
 
 impl Live {
@@ -220,6 +249,10 @@ impl Live {
     /// Asks a Device's questions in the sign-in dialog (None: closes it).
     pub fn sign_in(self, who: Option<SignIn>) {
         self.signin.set(who);
+    }
+
+    pub fn scope_epoch(self) -> ReadSignal<u64> {
+        self.scope_epoch.read_only()
     }
 
     pub fn at_end(self) -> ReadSignal<bool> {
@@ -248,14 +281,14 @@ impl Default for Live {
 
 impl Live {
     pub fn new() -> Self {
-        Live { info: signal(HashMap::new()), at_end: signal(true), unseen: signal(0), view_rows: signal(None), pk: picker::PkState::new(), android: android::AndroidState::new(), logcat_edit: logcat_edit::LogcatEdit::new(), edit: edit::EditState::new(), running: signal(false), signin: signal(None), seen: signal(HashMap::new()), new_lines: signal(HashSet::new()), sources: sources::SourcesState::new(), terminal: terminal_panel::TerminalUi::new() }
+        Live { info: signal(HashMap::new()), at_end: signal(true), unseen: signal(0), view_rows: signal(None), pk: picker::PkState::new(), android: android::AndroidState::new(), logcat_edit: logcat_edit::LogcatEdit::new(), edit: edit::EditState::new(), running: signal(false), signin: signal(None), seen: signal(HashMap::new()), new_lines: signal(HashSet::new()), sources: sources::SourcesState::new(), terminal: terminal_panel::TerminalUi::new(), fb: follow_browser::Fb::new(), scope_epoch: signal(0) }
     }
 }
 
 /// The settings Live files read by.
 pub fn limits(w: Ws) -> Limits {
-    w.set.prefs.with_untracked(|p| Limits {
-        window: p.number("liveWindow").max(1) as usize,
+    w.set.prefs().with_untracked(|p| Limits {
+        window: p.live_window(),
         step: p.number("loadMore").max(1) as usize,
         full: p.number("fullRead").max(1) as usize,
     })
@@ -263,7 +296,7 @@ pub fn limits(w: Ws) -> Limits {
 
 /// The Live Log Space shown (its id and what it shows), if the tab shows one.
 pub fn shown(w: Ws) -> Option<(u64, Option<usize>, Info)> {
-    let (id, part) = w.view_key_tracked()?;
+    let (id, part) = crate::spaces::show::view_key_tracked(w)?;
     w.live.info.with(|m| m.get(&id).cloned()).map(|i| (id, part, i))
 }
 
@@ -277,6 +310,16 @@ pub fn devices_of(w: Ws, id: u64) -> Vec<String> {
 /// Whether the Live Log Space `id` follows something on the Device `device`.
 pub fn follows_on(w: Ws, id: u64, device: &str) -> bool {
     w.live.info.with(|m| m.get(&id).is_some_and(|i| i.files.iter().any(|f| f.device == device)))
+}
+
+/// Where Follow from a Device's Files goes on the Device `name`: None (a new Live Log
+/// Space), or with "Follow from Files" set to the open Live Log Space, the newest one with a
+/// tab open that follows something on this Device.
+pub fn follow_into(w: Ws, name: &str) -> Option<u64> {
+    if w.set.prefs().with_untracked(|p| p.choice(log_core::prefs::FILES_FOLLOW)) != "open" {
+        return None;
+    }
+    spaces(w).into_iter().map(|(id, _)| id).filter(|id| follows_on(w, *id, name) && crate::spaces::show::loaded_space_untracked(w, *id).is_some()).max()
 }
 
 /// Each Device a Live Log Space follows files on, in the order its files
@@ -340,22 +383,6 @@ pub fn followed_files_on(w: Ws, id: u64, device: &str) -> Vec<String> {
             .map(|i| i.files.iter().filter(|f| f.device == device).filter_map(|f| if let Follow::File(p) = &f.what { Some(p.clone()) } else { None }).collect())
             .unwrap_or_default()
     })
-}
-
-/// A Device the user is asked to sign in to (the dialog of [`ui::sign_in_overlay`]), and why.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SignIn {
-    pub device: String,
-    pub owner: SignInOwner,
-}
-
-/// Who needs the sign-in: the dialog lasts as long as its owner does.
-#[derive(Clone, Debug, PartialEq)]
-pub enum SignInOwner {
-    /// A Live Log Space (its id) that reads a file on the Device: it ends when the space stops reading.
-    Space(u64),
-    /// A Reload of copies on the Device: it ends the question itself (`devices::when_connected`).
-    Reload,
 }
 
 pub fn is_live(w: Ws, id: u64) -> bool {

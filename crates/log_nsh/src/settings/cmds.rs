@@ -3,14 +3,15 @@
 //! not a View's: they run whatever the View of their [`Ctx`].
 //!
 //! Run by an agent (`cx.actor`), a key of Settings › Agents (MCP Server,
-//! Allow control, Allow devices, Port) is refused (`mcp::gate::
-//! pref_change_allowed`): only the user grants an agent more. Both mean
+//! Allow control, Allow devices, Port) is refused (`log_core::prefs::
+//! agent_pref_change_allowed`): only the user grants an agent more. Both mean
 //! nothing without `args`: not in the Command Palette (Settings and the
 //! Keymap page are where the user does this).
 
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::Ctx;
 use crate::command::Command;
+use crate::ws::Ws;
 use log_core::prefs::{self, Kind};
 use log_core::keymap::{self, Shortcut};
 use serde_json::{Value, json};
@@ -31,6 +32,21 @@ pub fn commands() -> Vec<Command> {
         Command { args: SET_ARGS, palette: false, ..Command::view("settings.set", "Settings", "Set a Setting", set) },
         Command { args: SHORTCUT_ARGS, palette: false, ..Command::view("settings.set_shortcut", "Settings", "Set a Shortcut", set_shortcut) },
     ]
+}
+
+/// The Palette's toggle of the Performance Monitor (a setting: whatever the View).
+pub fn performance_monitor() -> Vec<Command> {
+    vec![Command { on: Some(perf_on), ..Command::shared("workspace.toggle_performance_monitor", "Workspace", "Toggle Performance Monitor", toggle_perf) }]
+}
+
+fn perf_on(w: Ws) -> bool {
+    w.set.prefs().with(|p| crate::diagnostics::perf_monitor::is_on(&p.choice(crate::diagnostics::perf_monitor::KEY)))
+}
+
+fn toggle_perf(w: Ws) {
+    use crate::diagnostics::perf_monitor::{KEY, toggled};
+    let next = toggled(&w.set.prefs().with_untracked(|p| p.choice(KEY)));
+    crate::settings::set_value(w, KEY, next.to_string());
 }
 
 /// The text a setting of kind `d` keeps for `v`, checked.
@@ -71,7 +87,7 @@ fn set(cx: &Ctx) -> Result<Value, String> {
     let key = cx.text("key").map(str::trim).ok_or("missing `key`")?;
     let d = prefs::def_of(key).ok_or_else(|| format!("there is no setting \"{key}\""))?;
     if cx.actor.is_some() {
-        crate::mcp::gate::pref_change_allowed(key)?;
+        log_core::prefs::agent_pref_change_allowed(key)?;
     }
     let key = d.key;
     if cx.flag("reset") == Some(true) {
@@ -86,12 +102,12 @@ fn set(cx: &Ctx) -> Result<Value, String> {
             // The theme's own run: it knows the themes there are.
             return crate::settings::appearance::select(&cx.with_args(json!({ "name": text })));
         }
-        if key == prefs::MCP_DEVICES && text == "true" && !w.set.prefs.with_untracked(|p| p.switch(prefs::MCP_CONTROL)) {
+        if key == prefs::MCP_DEVICES && text == "true" && !w.set.prefs().with_untracked(|p| p.switch(prefs::MCP_CONTROL)) {
             return Err("\"Allow devices\" turns on only while \"Allow control\" is on".into());
         }
         crate::settings::set_value(w, key, text);
     }
-    Ok(json!({ "key": key, "value": w.set.prefs.with_untracked(|p| p.value_json(key)) }))
+    Ok(json!({ "key": key, "value": w.set.prefs().with_untracked(|p| p.value_json(key)) }))
 }
 
 /// The Keymap's command `name` names: a Command of the Command Palette by

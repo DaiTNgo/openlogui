@@ -19,30 +19,31 @@ pub fn commands() -> Vec<Command> {
     out.extend(compare::cmds::commands());
     out.extend(shell::cmds::remove_space());
     out.extend(shell::cmds::docks());
-    out.extend(filter::cmds::scope());
+    out.extend(view::cmds::scope_commands());
     out.extend(shell::cmds::panels());
-    out.extend(search::cmds::agent_commands());
-    out.extend(filter::cmds::filter());
+    out.extend(view::cmds::search_commands());
+    out.extend(view::cmds::filter_commands());
     out.extend(view::cmds::columns());
     out.extend(view::cmds::navigate());
     out.extend(inspector::cmds::show_hide());
-    out.extend(marks::cmds::agent_commands());
-    out.extend(highlight::cmds::commands());
-    out.extend(focus::cmds::commands());
+    out.extend(view::cmds::bookmark_marker_commands());
+    out.extend(view::cmds::highlight_commands());
+    out.extend(view::cmds::focus_tab_commands());
     out.extend(palette::cmds::commands());
     out.extend(settings::cmds::appearance());
     // Log Space: rename, add and remove files, Log Format, read again (task 5.8).
-    out.extend(spaces::cmds::commands());
+    out.extend(live::space_group::commands());
     // Settings: a setting by key, a Shortcut (task 5.9).
     out.extend(settings::cmds::commands());
     out.extend(search::cmds::commands());
     out.extend(marks::cmds::commands());
     out.push(diagnostics::command());
-    out.extend(formats::cmds::commands());
+    out.extend(live::format_apply::commands());
     out.extend(inspector::cmds::commands());
     // Quick Connect and the Devices': add, edit, delete, import, connect, disconnect, Transfer.
-    out.extend(devices::cmds::commands());
-    out.extend(diagnostics::perf_monitor::commands());
+    let (between, after) = live::cmds::device_commands();
+    out.extend(devices::cmds::commands(between, after));
+    out.extend(settings::cmds::performance_monitor());
     // MCP parity (ticket 01): what an agent needs of the Keymap's steps, Undo and the histories.
     out.extend(search::cmds::step_commands());
     out.extend(search::history::commands());

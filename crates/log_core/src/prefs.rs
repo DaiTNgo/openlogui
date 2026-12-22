@@ -305,6 +305,11 @@ impl Prefs {
         }
     }
 
+    /// The Live Window: how many lines of a followed file stay (Settings "liveWindow", at least 1).
+    pub fn live_window(&self) -> usize {
+        self.number("liveWindow").max(1) as usize
+    }
+
     pub fn number(&self, key: &str) -> u64 {
         match (self.changed.get(key).and_then(|v| v.parse().ok()), def_of(key).map(|d| d.kind)) {
             (Some(n), _) => n,
@@ -354,6 +359,30 @@ impl Prefs {
         if (DATA_FONT_SIZE_MIN..=DATA_FONT_SIZE_MAX).contains(&n) { n as f32 } else { DATA_FONT_SIZE_DEFAULT }
     }
 
+}
+
+/// Why an agent cannot change a switch of the Agents page or a Device's box.
+pub const USER_ONLY: &str = "only the user can change this, in the app";
+
+/// The settings agents never change: every key of Settings › Agents (MCP
+/// Server, Allow control, Allow devices, Port).
+pub fn agent_blocked_pref(key: &str) -> bool {
+    def_of(key).is_some_and(agent_blocked)
+}
+
+/// The Agents page, and a program the app runs (the ADB program, the Editor).
+fn agent_blocked(d: &Def) -> bool {
+    d.page == SetPage::Agents || matches!(d.kind, Kind::Path { .. } | Kind::Command { .. })
+}
+
+/// The keys [`agent_blocked_pref`] refuses, in the page's order.
+pub fn agent_blocked_prefs() -> Vec<&'static str> {
+    DEFS.iter().filter(|d| agent_blocked(d)).map(|d| d.key).collect()
+}
+
+/// A setting change asked over MCP: refused for the Agents page's keys.
+pub fn agent_pref_change_allowed(key: &str) -> Result<(), String> {
+    if agent_blocked_pref(key) { Err(format!("\"{key}\": {USER_ONLY}")) } else { Ok(()) }
 }
 
 #[cfg(test)]
@@ -480,5 +509,16 @@ mod tests {
     fn numbers_read_with_group_marks() {
         assert_eq!(parse_number("200,000"), Some(200_000));
         assert_eq!(parse_number("abc"), None);
+    }
+
+    #[test]
+    fn agents_never_change_their_own_switches() {
+        // The ADB program and the Editor are programs the app runs: the user's too.
+        assert_eq!(agent_blocked_prefs(), [EDITOR, ADB_PROGRAM, MCP_SERVER, MCP_CONTROL, MCP_DEVICES, MCP_PORT]);
+        for k in agent_blocked_prefs() {
+            let err = agent_pref_change_allowed(k).unwrap_err();
+            assert!(err.contains("only the user"), "{err}");
+        }
+        assert_eq!(agent_pref_change_allowed("syntaxColor"), Ok(()));
     }
 }

@@ -6,8 +6,9 @@
 //! untracked on the UI thread; changes nothing. No Sign-in Prompt answer,
 //! password, token, key file or Server id is ever in it.
 
-use crate::view::{Cols, TabView};
-use crate::spaces::agent_groups::group_color;
+use crate::view::{TabView};
+use log_core::view_cols::{Cols};
+use crate::mcp::agent_groups::group_color;
 use crate::mcp::state_lists;
 use crate::highlight::SpaceHighlightsExt as _;
 use log_core::hl_template::{AUTO_DETECT_KEY, FormatKey};
@@ -142,7 +143,7 @@ fn scope_json(scope: &Scope, dropped: u64, held_outside: u64) -> Value {
 /// [`scope_json`] of Log Space `id`, with the counts its files keep (0 while it is not live).
 fn scope_of_space(w: Ws, id: u64) -> Value {
     let (held_outside, dropped) = crate::live::scope_counts(id).map(|(o, d, _)| (o, d)).unwrap_or((0, 0));
-    scope_json(&crate::filter::scope::scope_of(w, id), dropped, held_outside)
+    scope_json(&crate::live::scope::scope_of(w, id), dropped, held_outside)
 }
 
 /// `get_state`, on the UI thread (untracked): changes nothing.
@@ -182,7 +183,7 @@ fn state_of(w: Ws, a: GetState, include: &[String], slow: Slow) -> Result<Value,
         })
     };
     let all_tabs = w.tabs.get_untracked();
-    let shown_i = if page.is_none() { w.shown_tab() } else { None };
+    let shown_i = if page.is_none() { crate::spaces::show::shown_tab(w) } else { None };
     // The user's tabs: their place among the user's tabs (`tab`).
     let tabs: Vec<Value> = all_tabs
         .iter()
@@ -198,7 +199,7 @@ fn state_of(w: Ws, a: GetState, include: &[String], slow: Slow) -> Result<Value,
                     .enumerate()
                     .filter(|(_, t)| t.group == Some(g.id))
                     .map(|(i, t)| {
-                        let rows = w.view(t.view).and_then(|v| v.file.with_untracked(|f| f.as_ref().map(|f| f.space.len())));
+                        let rows = crate::view::actions::view(w, t.view).and_then(|v| v.file.with_untracked(|f| f.as_ref().map(|f| f.space.len())));
                         json!({ "tab": tab_id(t.view), "space": t.space, "file": file_name(t.space, t.part), "rows": rows, "shown": shown_i == Some(i), "watch": t.watch })
                     })
                     .collect();
@@ -225,7 +226,7 @@ fn state_of(w: Ws, a: GetState, include: &[String], slow: Slow) -> Result<Value,
         },
     };
     // The View of `target`: none for the user while a page shows.
-    let view = if on.user && page.is_some() { None } else { w.view(on.view).and_then(|v| view_of(w, &v)) };
+    let view = if on.user && page.is_some() { None } else { crate::view::actions::view(w, on.view).and_then(|v| view_of(w, &v)) };
     let left = w.left.get_untracked().map(|l| match l {
         LeftPanel::Spaces => "log_spaces",
         LeftPanel::Devices => "devices",
@@ -269,7 +270,7 @@ fn state_of(w: Ws, a: GetState, include: &[String], slow: Slow) -> Result<Value,
         },
         "devices": devices(w),
         "mcp": state_lists::mcp(w),
-        "permissions": w.set.prefs.with_untracked(|p| json!({
+        "permissions": w.set.prefs().with_untracked(|p| json!({
             "mcp_server": p.switch(MCP_SERVER),
             "allow_control": p.switch(MCP_CONTROL),
             "allow_devices": p.switch(MCP_DEVICES) && p.switch(MCP_CONTROL),
@@ -280,14 +281,14 @@ fn state_of(w: Ws, a: GetState, include: &[String], slow: Slow) -> Result<Value,
     for i in include {
         match i.as_str() {
             "inspector" => {
-                out["inspector"] = match (on.user && page.is_some(), w.view(on.view)) {
+                out["inspector"] = match (on.user && page.is_some(), crate::view::actions::view(w, on.view)) {
                     (false, Some(v)) => crate::mcp::view_read::inspector(w, &v, a.row)?,
                     _ => Value::Null,
                 }
             }
             "history" => out["history"] = crate::mcp::view_read::history(w),
             "search_hits" => {
-                out["search_hits"] = match (on.user && page.is_some(), w.view(on.view)) {
+                out["search_hits"] = match (on.user && page.is_some(), crate::view::actions::view(w, on.view)) {
                     (false, Some(v)) => crate::mcp::view_read::search_hits(&v, a.from_hit.unwrap_or(0)),
                     _ => Value::Null,
                 }
@@ -296,14 +297,14 @@ fn state_of(w: Ws, a: GetState, include: &[String], slow: Slow) -> Result<Value,
             "kept_bookmarks" => out["kept_bookmarks"] = kept_bookmarks(w),
             "highlight_rules" => out["highlight_rules"] = highlight_rules(w, on.view, on.user),
             "settings" => out["settings"] = settings(w),
-            "terminal_commands" => out["terminal_commands"] = crate::commands::agent::state(w),
+            "terminal_commands" => out["terminal_commands"] = crate::commands::terminal_commands_state(w),
             "themes" => out["themes"] = state_lists::themes(w),
             "fonts" => out["fonts"] = state_lists::fonts(w, slow.fonts.as_deref().map_or(&[][..], |v| v.as_slice())),
             "keymap" => out["keymap"] = state_lists::keymap(w),
             "storage" => out["storage"] = slow.storage.clone().unwrap_or(Value::Null),
             "performance" => out["performance"] = state_lists::performance(w),
             "log_formats" => out["log_formats"] = log_formats(w),
-            "file_formats" => out["file_formats"] = crate::formats::editor::file_formats_json(w),
+            "file_formats" => out["file_formats"] = state_lists::file_formats(w),
             "plugins" => out["plugins"] = crate::formats::editor::plugins_json(w),
             "recent" => out["recent"] = recent(w),
             _ => {}
@@ -391,8 +392,8 @@ fn view_of(w: Ws, v: &TabView) -> Option<Value> {
 
 /// The Devices: never a password, an answer, a key file or a Server id.
 fn devices(w: Ws) -> Value {
-    let list = w.dev.list.get_untracked();
-    let rt = w.dev.rt.get_untracked();
+    let list = w.dev.list().get_untracked();
+    let rt = w.dev.rt().get_untracked();
     Value::Array(
         list.iter()
             .map(|d| {
@@ -504,9 +505,9 @@ fn recent(w: Ws) -> Value {
 /// cards in their order, with where they are, their time and Δt, and
 /// whether one is the target of "+ Add lines" or the one used last.
 fn bookmarks(w: Ws) -> Value {
-    let kept = w.marks.kept.get_untracked();
-    let open = w.bottom.list.get_untracked();
-    let mut lists: Vec<u32> = w.bottom.lists.get_untracked();
+    let kept = w.marks.kept().get_untracked();
+    let open = w.marks.list().get_untracked();
+    let mut lists: Vec<u32> = w.marks.lists().get_untracked();
     lists.extend(kept.bookmarks.iter().map(|b| b.list));
     lists.sort_unstable();
     lists.dedup();
@@ -519,8 +520,8 @@ fn bookmarks(w: Ws) -> Value {
                     .iter()
                     .filter(|b| b.list == l)
                     .map(|b| {
-                        let space = w.name_of(b.space);
-                        let sp = w.loaded_space_untracked(b.space);
+                        let space = crate::spaces::show::name_of(w, b.space);
+                        let sp = crate::spaces::show::loaded_space_untracked(w, b.space);
                         // Each row with where it comes from (its Source File and line), once read.
                         let rows: Vec<Value> = b
                             .rows
@@ -580,7 +581,7 @@ fn kept_bookmarks(w: Ws) -> Value {
 /// it left the Template (`edited`, the title's ●).
 fn highlight_rules(w: Ws, view: ViewId, user: bool) -> Value {
     let target = if user { "user".to_string() } else { tab_id(view) };
-    let Some(h) = w.highlights_of(view) else {
+    let Some(h) = crate::highlight::of_view::highlights_of(w, view) else {
         return json!({ "target": target, "template": null, "following": false, "edited": false, "template_changed": false, "rules": [] });
     };
     templates::with(|s| {
@@ -612,15 +613,15 @@ fn highlight_rules(w: Ws, view: ViewId, user: bool) -> Value {
 /// The Text Highlights (the selected text painted everywhere): text, color and whether each is on.
 /// They are the window's, not a View's.
 fn text_highlights(w: Ws) -> Vec<Value> {
-    let off = w.marks.hl_off.get_untracked();
-    w.marks.kept.with_untracked(|k| {
+    let off = w.marks.hl_off().get_untracked();
+    w.marks.kept().with_untracked(|k| {
         k.highlights.iter().map(|h| json!({ "text": h.text, "color": crate::kit::css_hex(crate::marks::paint_rgb(&h.color)), "on": !off.contains(&h.key()) })).collect()
     })
 }
 
 /// Every setting with its value now (the Agents page's too: read only).
 fn settings(w: Ws) -> Value {
-    w.set.prefs.with_untracked(|p| {
+    w.set.prefs().with_untracked(|p| {
         Value::Array(
             prefs::DEFS
                 .iter()
@@ -631,7 +632,7 @@ fn settings(w: Ws) -> Value {
                         PrefKind::Choice { .. } | PrefKind::Theme | PrefKind::Text { .. } | PrefKind::Folder { .. } | PrefKind::Path { .. } | PrefKind::Command { .. } => json!(p.choice(d.key)),
                     };
                     let mut o = json!({ "key": d.key, "label": d.label, "page": format!("{:?}", d.page).to_ascii_lowercase(), "value": value });
-                    if crate::mcp::gate::blocked_pref(d.key) {
+                    if log_core::prefs::agent_blocked_pref(d.key) {
                         o["user_only"] = Value::Bool(true);
                     }
                     if let PrefKind::Choice { opts, .. } = d.kind {
@@ -647,7 +648,6 @@ fn settings(w: Ws) -> Value {
 /// Every Log Format with the names of its Highlight Templates and which is
 /// the ★, then Auto-detect (which keeps Templates too). Read only.
 fn log_formats(w: Ws) -> Value {
-    let spaces = w.loaded();
     templates::with(|s| {
         let of = |key: &FormatKey| {
             let default = s.default_id(key);
@@ -665,7 +665,7 @@ fn log_formats(w: Ws) -> Value {
             .iter()
             .map(|f| {
                 let mut o = json!({ "id": f.id, "name": f.name, "template": f.template, "globs": f.globs, "highlight_templates": of(&FormatKey::Format(f.id.clone())) });
-                if let (Value::Object(m), Value::Object(facts)) = (&mut o, crate::formats::editor::format_facts(f, &spaces)) {
+                if let (Value::Object(m), Value::Object(facts)) = (&mut o, crate::formats::editor::format_facts(f, &crate::formats::editor::users(w, &f.id))) {
                     m.extend(facts);
                 }
                 o

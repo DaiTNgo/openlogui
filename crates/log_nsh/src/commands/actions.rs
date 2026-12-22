@@ -1,15 +1,22 @@
 //! What can be done with Terminal Commands and Sets: pins, undo, edit, Sets, import, Save as command.
 
+use super::cmds;
+use super::loaded::all;
+use super::run;
+use super::undo;
 use crate::command::ctx::Ctx;
 use crate::command::Command;
 use crate::ws::{Page, Undo, Ws};
-use crate::terminal;
 use super::model::{CmdSet, SetKind, Source, TermCmd};
 use nsh_core::prelude::*;
 use std::path::{Path, PathBuf};
 use serde_json::json;
 use super::store::CmdText;
-use super::*;
+use crate::commands::Banner;
+use crate::commands::Draft;
+use crate::commands::add_set;
+use crate::commands::model;
+use crate::commands::store;
 
 // ----- pins ------------------------------------------------------------------
 
@@ -40,7 +47,7 @@ pub fn toggle_pin(w: Ws, name: &str) {
 
 /// The pinned commands usable here, in the order pinned.
 pub fn pins(w: Ws) -> Vec<TermCmd> {
-    let all = terminal::all(w);
+    let all = crate::commands::all(w);
     w.cmds.pins.get().iter().filter_map(|n| all.iter().find(|c| &c.name == n).cloned()).collect()
 }
 
@@ -65,7 +72,7 @@ pub fn restore(w: Ws, files: Vec<(PathBuf, Option<String>)>) {
             }
         }
     }
-    terminal::reload_now(w);
+    crate::commands::reload_now(w);
 }
 
 /// Runs `change` on files `fs`; then says `done` with Undo (⌘Z), or why it failed.
@@ -84,7 +91,7 @@ pub(crate) fn try_change(w: Ws, fs: &[&Path], done: String, change: impl FnOnce(
     let before = snapshot(fs);
     match change() {
         Ok(()) => {
-            terminal::reload_now(w);
+            crate::commands::reload_now(w);
             w.did(format!("{done} · Undo {}", crate::kit::key_label("mod+z")), crate::commands::Undo::Files(before));
             Ok(())
         }
@@ -100,23 +107,23 @@ pub(crate) fn try_change(w: Ws, fs: &[&Path], done: String, change: impl FnOnce(
 // ----- what the dock and the tab show -------------------------------------------
 
 pub fn sets(w: Ws) -> Vec<CmdSet> {
-    w.term.loaded().with(|l| l.sets.clone())
+    w.cmds.loaded().with(|l| l.sets.clone())
 }
 
 /// The Set file a new command goes in: "My commands".
 pub fn mine(w: Ws) -> PathBuf {
-    w.term.loaded().with(|l| l.user.clone())
+    w.cmds.loaded().with(|l| l.user.clone())
 }
 
 /// Why `c` (of `set`) cannot run here, or `None` when it can. The Log
 /// Space shown has no say: a command runs on a Device chosen for it.
 pub fn why_not(w: Ws, set: Option<&CmdSet>, c: &TermCmd) -> Option<String> {
-    if let Some(by) = w.term.loaded().with(|l| l.hidden_by(c)) {
+    if let Some(by) = w.cmds.loaded().with(|l| l.hidden_by(c)) {
         return Some(format!("Hidden here by the {by}'s /{}", c.name));
     }
     if let Some(s) = set {
         if !s.here {
-            return Some(format!("{} is not in {}", s.label(), terminal::project_name(w)));
+            return Some(format!("{} is not in {}", s.label(), crate::commands::project_name(w)));
         }
     }
     None
@@ -141,12 +148,12 @@ pub fn edit(w: Ws, c: &TermCmd) {
     w.cmds.drafts.update(|m| {
         m.entry(c.name.clone()).or_insert(d);
     });
-    w.show_page(Page::Command(c.name.clone()));
+    crate::ws::show_page(w, Page::Command(c.name.clone()));
 }
 
 /// A name not taken by a built-in or another command of this Project.
 fn free_name(w: Ws, base: &str) -> String {
-    let taken: Vec<String> = terminal::all(w).into_iter().map(|c| c.name).chain(sets(w).into_iter().flat_map(|s| s.cmds.into_iter().map(|c| c.name))).collect();
+    let taken: Vec<String> = crate::commands::all(w).into_iter().map(|c| c.name).chain(sets(w).into_iter().flat_map(|s| s.cmds.into_iter().map(|c| c.name))).collect();
     log_core::device::free_name_sep(base, "-", |n| taken.iter().any(|t| t == n))
 }
 
@@ -158,7 +165,7 @@ pub fn new_command(w: Ws) {
     let c = CmdText { name: name.clone(), about: String::new(), run: vec![String::new()], ..CmdText::default() };
     match store::put(&f, None, &c) {
         Ok(()) => {
-            terminal::reload_now(w);
+            crate::commands::reload_now(w);
             w.cmds.banner.set(Some(Banner { text: format!("Added /{name} to My commands, in every Project. Name it and type its script in its tab."), warn: String::new(), undo: before, undo_note: format!("Removed /{name}"), close: Some(name.clone()) }));
             let made = TermCmd { name, args: String::new(), about: String::new(), run: Vec::new(), key: String::new(), types: Vec::new(), ask: false, from: Source::User(f) };
             edit(w, &made);
@@ -179,7 +186,7 @@ pub(crate) fn try_delete(w: Ws, c: &TermCmd) -> Result<(), String> {
     let Some(f) = c.from.file().map(Path::to_path_buf) else { return Err(format!("/{} is built in: it cannot be deleted", c.name)) };
     let name = c.name.clone();
     try_change(w, &[&f], format!("Deleted /{name}"), || store::remove(&f, &name).map(|_| ()))?;
-    w.close_page(&Page::Command(name.clone()));
+    crate::ws::close_page(w, &Page::Command(name.clone()));
     w.cmds.drafts.update(|m| {
         m.remove(&name);
     });
@@ -278,7 +285,7 @@ pub fn create_set(w: Ws) {
 
 /// A command of this Project by name, wherever it is (a hidden one too).
 pub fn find(w: Ws, name: &str) -> Option<TermCmd> {
-    terminal::all(w).into_iter().find(|c| c.name == name).or_else(|| sets(w).into_iter().flat_map(|s| s.cmds).find(|c| c.name == name))
+    crate::commands::all(w).into_iter().find(|c| c.name == name).or_else(|| sets(w).into_iter().flat_map(|s| s.cmds).find(|c| c.name == name))
 }
 
 /// Use here: the Set is used in this Project too.
@@ -290,22 +297,22 @@ pub fn use_here(w: Ws, set: &CmdSet) {
 
 /// [`use_here`], giving why it could not instead of saying it.
 pub(crate) fn try_use_here(w: Ws, set: &CmdSet) -> Result<(), String> {
-    let Some(root) = w.term.loaded().with(|l| l.root.clone()) else { return Err(format!("No Project here yet: open a log file from {} first", crate::kit::os_words::this_computer_lower_here())) };
+    let Some(root) = w.cmds.loaded().with(|l| l.root.clone()) else { return Err(format!("No Project here yet: open a log file from {} first", crate::kit::os_words::this_computer_lower_here())) };
     let mut p = set.projects.clone();
     if !p.contains(&root) {
         p.push(root);
     }
     let f = set.file.clone();
-    try_change(w, &[&set.file], format!("Added {} to {}", set.name, terminal::project_name(w)), || store::set_meta(&f, Some(&p), None))
+    try_change(w, &[&set.file], format!("Added {} to {}", set.name, crate::commands::project_name(w)), || store::set_meta(&f, Some(&p), None))
 }
 
 /// Remove from this Project: the Set stays, used elsewhere.
 pub fn remove_here(w: Ws, set: &CmdSet) {
-    let Some(root) = w.term.loaded().with(|l| l.root.clone()) else { return };
+    let Some(root) = w.cmds.loaded().with(|l| l.root.clone()) else { return };
     let p: Vec<PathBuf> = set.projects.iter().filter(|x| **x != root).cloned().collect();
     let f = set.file.clone();
     w.cmds.set_menu.set(None);
-    change(w, &[&set.file], format!("{} is no longer in {}: + Add Set brings it back", set.name, terminal::project_name(w)), || store::set_meta(&f, Some(&p), None));
+    change(w, &[&set.file], format!("{} is no longer in {}: + Add Set brings it back", set.name, crate::commands::project_name(w)), || store::set_meta(&f, Some(&p), None));
 }
 
 /// Turns the Project `p` on or off for a named Set ("Used in").
@@ -378,7 +385,7 @@ pub(crate) fn import_file(w: Ws, path: &Path) -> Result<String, String> {
         Ok((c, _)) => c,
         Err(e) => return Err(format!("{}: {e}", path.display())),
     };
-    let Some(root) = w.term.loaded().with(|l| l.root.clone()) else {
+    let Some(root) = w.cmds.loaded().with(|l| l.root.clone()) else {
         return Err(format!("No Project here yet: open a log file from {} first", crate::kit::os_words::this_computer_lower_here()));
     };
     let base = model::set_name(path);
@@ -390,11 +397,11 @@ pub(crate) fn import_file(w: Ws, path: &Path) -> Result<String, String> {
         restore(w, before);
         return Err(e);
     }
-    terminal::reload_now(w);
+    crate::commands::reload_now(w);
     let n = cmds.len();
-    let warn: Vec<String> = w.term.loaded().with(|l| cmds.iter().filter_map(|c| l.cmds.iter().find(|x| x.name == c.name).filter(|x| x.from.file() != Some(&f)).map(|x| format!("/{} is hidden by the {}'s", c.name, l.set_of(&x.from).map(|s| s.label()).unwrap_or_default()))).collect());
+    let warn: Vec<String> = w.cmds.loaded().with(|l| cmds.iter().filter_map(|c| l.cmds.iter().find(|x| x.name == c.name).filter(|x| x.from.file() != Some(&f)).map(|x| format!("/{} is hidden by the {}'s", c.name, l.set_of(&x.from).map(|s| s.label()).unwrap_or_default()))).collect());
     w.cmds.banner.set(Some(Banner {
-        text: format!("Added {name}: {}, used in {}.", crate::kit::plural(n, "command"), terminal::project_name(w)),
+        text: format!("Added {name}: {}, used in {}.", crate::kit::plural(n, "command"), crate::commands::project_name(w)),
         warn: warn.join(" · "),
         undo: before,
         undo_note: format!("Removed {name}"),

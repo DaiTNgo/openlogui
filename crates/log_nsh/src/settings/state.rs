@@ -1,39 +1,49 @@
 //! The Settings tab's memory: its signals.
 
-use crate::formats;
-use crate::kit::*;
 use log_core::prefs::{Prefs, SetPage};
 use log_core::keymap::{Command, Keymap};
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 use nsh_core::element::ElementRef;
-use super::*;
+use crate::settings::keymap_file;
 
 /// The state of the Settings tab, one field of `Ws`.
 #[derive(Clone, Copy)]
 pub struct SettingsState {
-    pub prefs: Signal<Prefs>,
-    pub page: Signal<SetPage>,
-    pub q: Signal<String>,
+    pub(in crate::settings) prefs: Signal<Prefs>,
+    pub(in crate::settings) page: Signal<SetPage>,
+    pub(in crate::settings) q: Signal<String>,
     /// Number fields whose typed text was not a number: (setting, what was typed).
-    pub bad: Signal<Vec<(String, String)>>,
-    pub keymap: Signal<Keymap>,
-    pub keys_q: Signal<String>,
-    pub only_changed: Signal<bool>,
+    pub(in crate::settings) bad: Signal<Vec<(String, String)>>,
+    pub(in crate::settings) keymap: Signal<Keymap>,
+    pub(in crate::settings) keys_q: Signal<String>,
+    pub(in crate::settings) only_changed: Signal<bool>,
     /// The Command waiting for a key press, and what the last one did.
-    pub recording: Signal<Option<Command>>,
-    pub key_note: Signal<String>,
-    pub recorder: ElementRef,
-    pub keys_field: ElementRef,
-    /// Log Formats page: what its Highlight Templates sections keep (`format_templates_ui`).
-    pub tpl: crate::highlight::format_templates::TemplatesState,
+    pub(in crate::settings) recording: Signal<Option<Command>>,
+    pub(in crate::settings) key_note: Signal<String>,
+    pub(in crate::settings) recorder: ElementRef,
+    pub(in crate::settings) keys_field: ElementRef,
     /// The Data Font's list (`font_ui`).
-    pub font: crate::settings::font_picker::FontState,
-    /// Plugins page: the plugin waiting to be installed, the Log Formats offered, the last reads (`plugins_ui`).
-    pub plugins: crate::formats::plugins_page::PluginsState,
+    pub(in crate::settings) font: crate::settings::font_picker::FontState,
 }
 
 impl SettingsState {
+    pub fn prefs(self) -> ReadSignal<Prefs> {
+        self.prefs.read_only()
+    }
+
+    pub fn keymap(self) -> ReadSignal<Keymap> {
+        self.keymap.read_only()
+    }
+
+    /// The Data Font's families once listed.
+    pub fn font_list(self) -> ReadSignal<Option<std::sync::Arc<Vec<crate::settings::font_picker::Family>>>> {
+        self.font.list.read_only()
+    }
+
+    pub fn page(self) -> ReadSignal<SetPage> {
+        self.page.read_only()
+    }
+
     pub fn new() -> Self {
         SettingsState {
             prefs: signal(Prefs::load()),
@@ -47,9 +57,7 @@ impl SettingsState {
             key_note: signal(String::new()),
             recorder: element_ref(),
             keys_field: element_ref(),
-            tpl: crate::highlight::format_templates::TemplatesState::new(),
             font: crate::settings::font_picker::FontState::new(),
-            plugins: crate::formats::plugins_page::PluginsState::new(),
         }
     }
 }

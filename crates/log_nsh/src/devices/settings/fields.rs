@@ -1,6 +1,18 @@
 //! Device Settings: text fields, section help and segmented controls.
 
-use super::*;
+use crate::devices::settings::section;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use log_core::device::Device;
+use log_core::device::Kind;
+use log_core::device::free_name_by;
+use nsh_base::theme;
+use nsh_core::element::input;
+use super::form::ADDING;
+use super::form::draft;
+use super::form::edit;
 
 /// A section's heading with one grey line of help under it.
 pub(super) fn section_help(title: &str, help: &str) -> View {

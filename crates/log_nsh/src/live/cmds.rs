@@ -1,6 +1,36 @@
 //! Commands of Live: register, and what they do.
 
-use super::*;
+use crate::command::ctx::Ctx;
+use crate::kit::os_words::LOCAL_DEVICE;
+use crate::live::held;
+use crate::live::watch;
+use log_core::device::Follow;
+use serde_json::Value;
+use serde_json::json;
+use super::controls::control;
+use super::controls::is_paused;
+use super::controls::toggle_pause;
+use super::files::clear;
+use super::files::load_more;
+use super::follow::follow;
+use super::install::follow_end;
+use super::pump::tick_space;
+use super::state::devices_of;
+use super::state::limits;
+use super::state::with_space;
+use super::watch::WATCH_FULL;
+use super::watch::set_watch;
+use super::watch::tab_name;
+use super::watch::watch_full;
+use crate::files::picker::{Pick};
+use crate::ws::*;
+use super::files::{back_to_window_space, download, retry_space, save_output_to};
+use super::state::{FileInfo, can_reconnect};
+use super::{android, edit, logcat_edit, sources};
+use crate::devices::cmds::{DEVICE, allowed, connected, device_of, text_of};
+use log_core::device::{Device, Kind};
+
+use crate::command::args::{Arg, ArgKind};
 
 /// The Live commands of the Command Palette (Pause/Resume, Clear, Load more,
 /// Follow, Watch). Pause, Clear and Load more act on the Live Log Space of
@@ -55,11 +85,102 @@ pub(super) fn reconnect_cmd(cx: &Ctx) -> Result<Value, String> {
     }
     if cx.actor.is_some() {
         for d in devices_of(cx.w, id).iter().filter(|d| d.as_str() != LOCAL_DEVICE) {
-            crate::mcp::gate::gate(cx.w, crate::mcp::Level::Devices, Some(d.as_str()))?;
+            crate::devices::cmds::agent_gate(cx.w, Some(d.as_str()))?;
         }
     }
     retry_space(cx.w, id);
     Ok(cx.shared_note("Reconnecting".to_string()))
+}
+
+
+/// The Devices' Commands that act on following, which `devices::cmds::commands` lists after Open a
+/// browser (`shell::registry` passes them in): Follow browser tabs, and Take bug report (the Device
+/// of the Live Log Space shown).
+pub fn device_commands() -> (Vec<crate::command::Command>, Vec<crate::command::Command>) {
+    use crate::command::{Command, Level};
+    let d = |id: &'static str, title: &'static str, run: fn(&Ctx) -> Result<Value, String>| Command::view(id, "Devices", title, run);
+    let between = vec![
+        Command { args: FOLLOW_BROWSER_ARGS, palette: false, needs: Level::Devices, device_arg: Some("device"), ..d("devices.follow_browser", "Follow browser tabs", follow_browser) },
+        // The Device of the tab shown, or of the Live Log Space shown (ADB), or `device`. It only reads the Device and saves a file.
+        Command { args: BUG_REPORT_ARGS, needs: Level::Devices, ..d("devices.take_bug_report", "Take bug report", take_bug_report) },
+        // With `device`: follows its Logcat; without, the Open picker, whose "Android devices" lists what adb sees.
+        Command { asks: true, args: LOGCAT_ARGS, needs: Level::Devices, device_arg: Some("device"), ..d("devices.follow_logcat", "Follow Android logcat…", follow_logcat) },
+    ];
+    let after = vec![
+        Command { args: OPEN_REMOTE_ARGS, palette: false, needs: Level::Devices, device_arg: Some("device"), ..d("workspace.open_remote", "Open files of a Device", open_remote) },
+        // "Follow a browser…" of This Computer: its own Device Browser is used (the user adds it once).
+        Command { asks: true, args: FOLLOW_HERE_ARGS, needs: Level::Devices, ..d("workspace.follow_browser", "Follow a browser…", follow_browser_here) },
+    ];
+    (between, after)
+}
+
+pub(super) const FOLLOW_BROWSER_ARGS: &[Arg] = &[
+    crate::devices::cmds::DEVICE,
+    Arg::optional("urls", ArgKind::Texts, "Open tabs to read, by URL as get_state lists them under the Device's `tabs` (the scheme, query and #fragment are not compared). A service worker is read by its URL too."),
+    Arg::optional("pattern", ArgKind::Text, "A URL Pattern on host/path, such as localhost:3000/*: every tab that matches, those opened later too."),
+    Arg::optional("space", ArgKind::Int, "The id of one of the Device's Live Log Spaces to read into (left out: a new one named after the Device)."),
+];
+
+/// Follow browser tabs: the console of the open tabs at `urls`, and of the
+/// tabs a URL Pattern matches, is read in a Live Log Space, as Follow in the
+/// Device's tab does. The Device must be connected. Reading lines afterwards
+/// needs only the read level.
+pub(super) fn follow_browser(cx: &Ctx) -> Result<Value, String> {
+    use super::browser::{FollowRequest, follow, follow_picks};
+    use crate::devices::cmds::{allowed, device_of, text_of};
+    use crate::devices::Conn;
+    use log_core::device::Kind;
+    use log_core::device::browser_url::host_path;
+    let w = cx.w;
+    let d = device_of(cx)?;
+    allowed(cx, &d)?;
+    if d.kind != Kind::Browser {
+        return Err(format!("{} connects with {}: only a Device Browser has tabs", d.name, d.kind.label()));
+    }
+    let rt = w.dev.rt_of(&d.name);
+    let tabs = match rt.browser.state {
+        Some(s) if rt.conn == Conn::On => s.tabs,
+        _ => return Err(format!("{} is not connected: run devices.connect first", d.name)),
+    };
+    let mut ticks: Vec<String> = Vec::new();
+    for u in cx.arg("urls").and_then(Value::as_array).map(|a| a.iter().filter_map(|u| u.as_str().map(str::trim)).filter(|u| !u.is_empty()).collect::<Vec<_>>()).unwrap_or_default() {
+        let wanted = host_path(u);
+        // The first tab at that URL that is not picked yet: two tabs at one URL are asked for twice.
+        let tab = tabs.iter().find(|t| host_path(&t.url) == wanted && !ticks.contains(&t.target_id)).ok_or_else(|| format!("{} has no open tab at {u}", d.name))?;
+        ticks.push(tab.target_id.clone());
+    }
+    let pattern = text_of(cx, "pattern").unwrap_or_default();
+    let picks = follow_picks(&d.name, &tabs, &ticks, &pattern)?;
+    let into = match cx.arg("space").and_then(Value::as_u64) {
+        None => None,
+        Some(id) if super::spaces(w).iter().any(|(i, _)| *i == id) => Some(id),
+        Some(id) => return Err(format!("Log Space {id} is not a Live Log Space")),
+    };
+    let said = follow(w, FollowRequest { device: d.name.clone(), picks, into, name: None })?;
+    Ok(cx.note(said))
+}
+
+/// Take bug report: on the ADB Device of the Device tab shown, else of the Live Log Space shown.
+pub(super) fn take_bug_report(cx: &Ctx) -> Result<Value, String> {
+    let w = cx.w;
+    let page = w.page.get_untracked();
+    let name = match page {
+        Some(Page::Device(n)) => Some(n),
+        Some(_) => None,
+        None => super::shown(w).and_then(|(id, _, _)| super::devices_of(w, id).into_iter().find(|n| crate::devices::bugreport::offered(w, n))),
+    };
+    // `device` names it; an agent's call is gated on it (Allow devices, its box).
+    let name = cx.text("device").map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).or(name);
+    if let Some(n) = &name {
+        let d = cx.w.dev.get(n).ok_or_else(|| format!("there is no Device \"{n}\""))?;
+        crate::devices::cmds::allowed(cx, &d)?;
+    }
+    let name = name.filter(|n| crate::devices::bugreport::offered(w, n)).ok_or("Take bug report needs a connected Android Device: open its tab, or a Log Space that follows it")?;
+    crate::devices::bugreport::take(w, &name);
+    if cx.actor.is_some() {
+        cx.shared_note(format!("Taking a bug report of {name}"));
+    }
+    Ok(json!({ "device": name }))
 }
 
 /// What Watch takes (an agent turning it on or off on one of its tabs).
@@ -78,7 +199,7 @@ pub(super) fn watch_cmd(cx: &Ctx) -> Result<Value, String> {
     let w = cx.w;
     // The user's View only while it shows (an error otherwise).
     cx.tab_view()?;
-    let i = if cx.view.is_user() { w.shown_tab() } else { w.tabs.with_untracked(|v| v.iter().position(|t| !t.is_user() && t.view == cx.view)) };
+    let i = if cx.view.is_user() { crate::spaces::show::shown_tab(w) } else { w.tabs.with_untracked(|v| v.iter().position(|t| !t.is_user() && t.view == cx.view)) };
     let Some(i) = i else { return Err(crate::command::ctx::NO_LOG.into()) };
     let Some(t) = w.tabs.with_untracked(|v| v.get(i).copied()) else { return Err(crate::command::ctx::NO_LOG.into()) };
     let on = cx.flag("on").unwrap_or(!t.watch);
@@ -101,8 +222,8 @@ pub(super) const FOLLOW_OTHER_ARGS: &[crate::command::args::Arg] = &[
 /// Follow other files…: `paths` join the Live Log Space of the View of
 /// `cx` (shown or not), followed on its Device as the Open picker's Follow
 /// does. Without, the Open picker on that Device (only on the View shown);
-/// its Follow ends in the same [`follow`]. Run by an agent on a Device: Allow
-/// devices and that Device's box (`mcp::gate`).
+/// its Follow ends in the same [`follow`]. Run by an agent on a Device: the
+/// MCP layer checks Allow devices and that Device's box first (`mcp::cmds`).
 pub(super) fn follow_other_cmd(cx: &Ctx) -> Result<Value, String> {
     let id = space_of(cx)?;
     let paths: Vec<String> = match cx.arg("paths").and_then(Value::as_array) {
@@ -122,9 +243,6 @@ pub(super) fn follow_other_cmd(cx: &Ctx) -> Result<Value, String> {
         },
     };
     let local = device == LOCAL_DEVICE;
-    if cx.actor.is_some() && !local {
-        crate::mcp::gate::gate(cx.w, crate::command::Level::Devices, Some(device.as_str()))?;
-    }
     let mut what = Vec::new();
     for p in &paths {
         if local {
@@ -162,7 +280,7 @@ pub(super) fn pause_cmd(cx: &Ctx) -> Result<Value, String> {
         toggle_pause(w);
         return Ok(json!({ "paused": !paused }));
     }
-    let name = w.name_of(id).unwrap_or_default();
+    let name = crate::spaces::show::name_of(w, id).unwrap_or_default();
     if paused {
         crate::diagnostics::activity::record("live-pause", "resumed".to_string());
         control(w, id, false, |ls| ls.resume());
@@ -185,7 +303,7 @@ pub(super) fn clear_cmd(cx: &Ctx) -> Result<Value, String> {
         return Ok(Value::Null);
     }
     let w = cx.w;
-    let name = w.name_of(id).unwrap_or_default();
+    let name = crate::spaces::show::name_of(w, id).unwrap_or_default();
     let mut freed = 0;
     if with_space(id, |ls| freed = ls.clear()).is_none() {
         return Err("not a Live Log Space".into());
@@ -209,7 +327,7 @@ pub(super) fn load_more_cmd(cx: &Ctx) -> Result<Value, String> {
         load_more(w, n);
         return Ok(Value::Null);
     }
-    let name = w.name_of(id).unwrap_or_default();
+    let name = crate::spaces::show::name_of(w, id).unwrap_or_default();
     let mut r = (0, 0);
     control(w, id, false, |ls| r = ls.load_more(n));
     Ok(cx.shared_note(match r {
@@ -226,13 +344,13 @@ pub fn follow_other_in(w: Ws, id: u64) {
     if devices.is_empty() {
         return;
     }
-    w.open_picker();
+    crate::files::picker::actions::open_picker(w);
     // One Device: the picker is on it. Several (or this computer's files
     // with a Device): the picker starts empty, for any Device to be typed.
-    w.pk.q.set(match devices.as_slice() {
+    w.pk.apply(Pick::Q(match devices.as_slice() {
         [one] => format!("{one}:"),
         _ => String::new(),
-    });
+    }));
     w.live.pk.into.set(Some(id));
 }
 
@@ -260,7 +378,7 @@ fn file_of(cx: &Ctx, id: u64) -> Result<(usize, FileInfo), String> {
 fn gate_space(cx: &Ctx, id: u64) -> Result<(), String> {
     if cx.actor.is_some() {
         for d in devices_of(cx.w, id).iter().filter(|d| d.as_str() != LOCAL_DEVICE) {
-            crate::mcp::gate::gate(cx.w, crate::mcp::Level::Devices, Some(d.as_str()))?;
+            crate::devices::cmds::agent_gate(cx.w, Some(d.as_str()))?;
         }
     }
     Ok(())
@@ -269,7 +387,7 @@ fn gate_space(cx: &Ctx, id: u64) -> Result<(), String> {
 /// [`gate_space`] for one Device.
 fn gate_device(cx: &Ctx, device: &str) -> Result<(), String> {
     if cx.actor.is_some() && device != LOCAL_DEVICE {
-        crate::mcp::gate::gate(cx.w, crate::mcp::Level::Devices, Some(device))?;
+        crate::devices::cmds::agent_gate(cx.w, Some(device))?;
     }
     Ok(())
 }
@@ -504,3 +622,214 @@ pub(super) fn set_source_cmd(cx: &Ctx) -> Result<Value, String> {
     sources::set_shown_in(cx.w, id, &name, on);
     Ok(json!({ "space": id, "source": name, "kept": on }))
 }
+
+const OPEN_REMOTE_ARGS: &[Arg] = &[
+    DEVICE,
+    Arg::required("paths", ArgKind::Paths, "Files on the Device (full paths; devices.list_dir lists them). A glob is not taken: list the folder and give the files."),
+    Arg::required("mode", ArgKind::OneOf(&["static", "live"]), "static: each file copied whole once to this computer, then opened as a Static Log Space; live: followed as it grows in a Live Log Space."),
+    Arg::optional("rotated", ArgKind::Bool, "static: also copy the Rotated Files of each (app.log.1, app.log.2.gz), as the picker's Rotated files option does."),
+    Arg::optional("start_from", ArgKind::Text, "live: where each file starts, a span such as 1h or 24h, or a time (left out: its newest lines)."),
+    Arg::optional("name", ArgKind::Text, "live: the new Live Log Space's name (left out: named after the Device)."),
+    Arg::optional("format", ArgKind::Text, "live: the Log Format it reads with, by name or id (or \"Auto-detect\")."),
+    Arg::optional("into", ArgKind::Int, "live: the id of a Live Log Space to add them to instead of a new one."),
+];
+const LOGCAT_ARGS: &[Arg] = &[
+    DEVICE,
+    Arg::optional("app", ArgKind::Text, "The app (package) whose lines it reads, several separated by commas (left out: the Device's App, else every app)."),
+    Arg::optional("buffers", ArgKind::Texts, "The logcat buffers (main, system, crash, events, radio, kernel; left out: the Device's buffers)."),
+    Arg::optional("space", ArgKind::Int, "The id of a Live Log Space to add the Logcat to instead of a new one."),
+];
+const FOLLOW_HERE_ARGS: &[Arg] = &[
+    Arg::required("url", ArgKind::Text, "The web app's address, such as localhost:3000 or http://localhost:3000/app; its browser tab is opened (or found) and its console followed."),
+    Arg::optional("pattern", ArgKind::Text, "The URL Pattern the tabs must match (left out: the address's host and port, every path: localhost:3000/*)."),
+    Arg::optional("space", ArgKind::Int, "The id of a Live Log Space to add it to instead of a new one."),
+];
+const BUG_REPORT_ARGS: &[Arg] = &[Arg::optional("device", ArgKind::Text, "The ADB Device (left out: the Device of the tab shown, else of the Live Log Space shown).")];
+
+/// Follow Android logcat…: with `device`, its Logcat is followed in a Live
+/// Log Space (a new one, or `space`), with the `app` and `buffers` given or
+/// the Device's own; the Device must be connected. Without, the Open
+/// picker, at its "Android devices".
+fn follow_logcat(cx: &Ctx) -> Result<Value, String> {
+    if !cx.has_args() {
+        let w = cx.window()?;
+        crate::files::picker::actions::open_picker(w);
+        return Ok(Value::Null);
+    }
+    let w = cx.w;
+    let d = device_of(cx)?;
+    allowed(cx, &d)?;
+    if d.kind != Kind::Adb {
+        return Err(format!("{} connects with {}: only an ADB Device has a Logcat", d.name, d.kind.label()));
+    }
+    connected(cx, &d)?;
+    let app = text_of(cx, "app").unwrap_or_else(|| d.app().to_string());
+    let buffers: Vec<String> = match cx.arg("buffers").and_then(Value::as_array) {
+        Some(a) => {
+            let b: Vec<String> = a.iter().filter_map(|b| b.as_str()).map(|b| b.trim().to_ascii_lowercase()).collect();
+            if let Some(bad) = b.iter().find(|b| !crate::devices::adb_app::BUFFERS.contains(&b.as_str())) {
+                return Err(format!("there is no logcat buffer \"{bad}\": use {}", crate::devices::adb_app::BUFFERS.join(", ")));
+            }
+            b
+        }
+        None if d.logcat_buffers.is_empty() => log_core::device::adb::DEFAULT_BUFFERS.iter().map(|s| s.to_string()).collect(),
+        None => d.logcat_buffers.clone(),
+    };
+    let spec = crate::devices::adb_app::chosen_logcat(&d, &buffers, &app);
+    // With apps, a layout that has no pid on its lines reads nothing: refused, as the picker refuses.
+    if let Some(why) = crate::devices::logcat_advanced::blocked_by(&spec.advanced, "", &spec.packages) {
+        return Err(format!("Not followed: {why}"));
+    }
+    let into = live_space_arg(cx, "space")?;
+    let id = super::follow_with(w, &d.name, vec![(log_core::device::Follow::Logcat(spec), None)], into, None, true);
+    Ok(json!({ "device": d.name, "space": id }))
+}
+
+/// The Live Log Space `name` gives, if it does (it must be one).
+fn live_space_arg(cx: &Ctx, name: &str) -> Result<Option<u64>, String> {
+    match cx.arg(name).and_then(Value::as_u64) {
+        None => Ok(None),
+        Some(id) if super::spaces(cx.w).iter().any(|(i, _)| *i == id) => Ok(Some(id)),
+        Some(id) => Err(format!("Log Space {id} is not a Live Log Space")),
+    }
+}
+
+/// The Log Format `typed` names, as Set Log Format finds it.
+fn format_arg(typed: &str) -> Result<log_core::log_format::FormatChoice, String> {
+    use log_core::log_format::FormatChoice;
+    let typed = typed.trim();
+    if typed.eq_ignore_ascii_case("Auto-detect") {
+        return Ok(FormatChoice::AutoDetect);
+    }
+    let lib = crate::formats::library();
+    let f = lib.iter().find(|f| f.name == typed || f.id == typed).or_else(|| lib.iter().find(|f| f.name.eq_ignore_ascii_case(typed))).ok_or_else(|| format!("there is no Log Format \"{typed}\""))?;
+    Ok(FormatChoice::Format(f.id.clone()))
+}
+
+/// Open files of a Device, as the Open picker's Device part does: `static`
+/// copies each file whole once (with `rotated`, its Rotated Files too) and
+/// opens the copies as a Static Log Space; `live` follows them in a Live Log
+/// Space, from `start_from`. Both go in Recent. The Device must be connected.
+fn open_remote(cx: &Ctx) -> Result<Value, String> {
+    use crate::files::paths::{Recent, Verb};
+    let w = cx.w;
+    let d = device_of(cx)?;
+    allowed(cx, &d)?;
+    if !d.kind.has_files() {
+        return Err(format!("{} connects with {}: it has no files to open", d.name, d.kind.label()));
+    }
+    connected(cx, &d)?;
+    let files: Vec<String> = cx.arg("paths").and_then(Value::as_array).map(|a| a.iter().filter_map(|f| f.as_str().map(|s| s.trim().to_string())).filter(|f| !f.is_empty()).collect()).unwrap_or_default();
+    if files.is_empty() {
+        return Err("missing `paths`".into());
+    }
+    if let Some(bad) = files.iter().find(|f| f.ends_with('/') || log_core::device::is_glob(f)) {
+        return Err(format!("\"{bad}\" is a folder or a glob: give the files (devices.list_dir lists a folder)"));
+    }
+    let live = match cx.text("mode") {
+        Some("live") => true,
+        Some("static") => false,
+        _ => return Err("`mode` is static or live".into()),
+    };
+    let me = &d.name;
+    if live {
+        if cx.flag("rotated") == Some(true) {
+            return Err("`rotated` is for mode static: a live Log Space follows the files given".into());
+        }
+        let choice = cx.text("format").map(format_arg).transpose()?;
+        let into = live_space_arg(cx, "into")?;
+        let name = text_of(cx, "name").filter(|n| !n.is_empty());
+        let start = text_of(cx, "start_from").filter(|t| !t.is_empty());
+        let what = files.iter().map(|f| (log_core::device::Follow::File(f.clone()), start.clone())).collect();
+        let id = super::follow_with(w, me, what, into, name.clone(), true);
+        if let (Some(id), Some(c)) = (id, choice) {
+            super::set_format(w, id, c);
+        }
+        crate::files::picker::actions::keep_recent(w, Recent { name: name.unwrap_or_else(|| me.clone()), paths: files.iter().map(Into::into).collect(), device: Some(me.clone()), verb: Verb::Follow, glob: None, at: crate::files::paths::now() });
+        return Ok(json!({ "device": me, "mode": "live", "files": files, "space": id }));
+    }
+    for k in ["start_from", "name", "format", "into"] {
+        if cx.arg(k).is_some() {
+            return Err(format!("`{k}` is for mode live: a copy opens as a new Static Log Space named after its files"));
+        }
+    }
+    let recent = Recent { name: me.clone(), paths: files.iter().map(Into::into).collect(), device: Some(me.clone()), verb: Verb::Copy, glob: None, at: crate::files::paths::now() };
+    if cx.flag("rotated") != Some(true) {
+        crate::devices::open_files(w, me, files.clone(), false);
+        crate::files::picker::actions::keep_recent(w, recent);
+        return Ok(cx.note(format!("Copying {} of {me} into a new Static Log Space…", crate::kit::plural(files.len(), "file"))));
+    }
+    // The Rotated Files: each folder is listed first, as the picker's listing gives them.
+    let slot = cx.later();
+    let mut dirs: Vec<String> = files.iter().map(|f| log_core::device::dir_of(f)).collect();
+    dirs.sort();
+    dirs.dedup();
+    let (name, said) = (me.clone(), cx.actor.clone());
+    rotated_of_dirs(w, d.clone(), dirs, std::rc::Rc::new(files.clone()), Vec::new(), Box::new(move |r| match r {
+        Err(e) => {
+            slot.try_set(Some(Err(e)));
+        }
+        Ok(extra) => {
+            let mut all = files.clone();
+            all.extend(extra.iter().cloned());
+            crate::ws::acting(said.as_deref(), || {
+                crate::devices::open_files(w, &name, all.clone(), false);
+                w.say(format!("Copying {} of {name} into a new Static Log Space…", crate::kit::plural(all.len(), "file")));
+            });
+            crate::files::picker::actions::keep_recent(w, recent);
+            slot.try_set(Some(Ok(json!({ "device": name, "mode": "static", "files": files, "rotated": extra }))));
+        }
+    }));
+    Ok(Value::Null)
+}
+
+/// The Rotated Files of `files` in each of the folders `dirs` of `d`, listed
+/// one after the other; `done` gets all of them, or why a folder could not be read.
+fn rotated_of_dirs(w: Ws, d: Device, mut dirs: Vec<String>, files: std::rc::Rc<Vec<String>>, mut acc: Vec<String>, done: Box<dyn FnOnce(Result<Vec<String>, String>)>) {
+    let Some(dir) = dirs.pop() else { return done(Ok(acc)) };
+    let (d2, dir2) = (d.clone(), dir.clone());
+    crate::devices::list_dir(w, &d, &dir, move |r| match r {
+        Err(e) => done(Err(e)),
+        Ok(entries) => {
+            for p in super::picker::rotated_in(&dir2, &entries, &files) {
+                if !acc.contains(&p) {
+                    acc.push(p);
+                }
+            }
+            rotated_of_dirs(w, d2, dirs, files, acc, done);
+        }
+    });
+}
+
+/// Follow a browser…: the console of a web app of this computer, as the
+/// Open picker's entry does: the browser opens `url` (or finds it open) and
+/// the tabs of the URL Pattern are followed in a Live Log Space. It uses the
+/// saved Device Browser of this computer, which the user adds once (an agent
+/// does not make Devices of its own here) and must let agents use. The
+/// answer comes when the browser is ready.
+fn follow_browser_here(cx: &Ctx) -> Result<Value, String> {
+    use super::follow_browser as fb;
+    let w = cx.w;
+    let Some(typed) = text_of(cx, "url") else {
+        fb::open_dialog(cx.window()?);
+        return Ok(Value::Null);
+    };
+    let device = match fb::find_device(&w.dev.list().get_untracked()) {
+        Some(d) => d.clone(),
+        None if cx.actor.is_some() => return Err(format!("this computer has no Device Browser yet: add one (devices.add, kind browser, host 127.0.0.1, port {}) or ask the user to", fb::PORT)),
+        None => fb::device_for(w)?,
+    };
+    allowed(cx, &device)?;
+    let pattern = text_of(cx, "pattern").filter(|p| !p.is_empty()).unwrap_or_else(|| fb::default_pattern(&typed));
+    let into = live_space_arg(cx, "space")?;
+    let slot = cx.later();
+    let (said, name) = (cx.actor.clone(), device.name.clone());
+    fb::start(w, device, &typed, &pattern, into, move |r| {
+        slot.try_set(Some(r.map(|text| {
+            crate::ws::acting(said.as_deref(), || w.say(text.clone()));
+            json!({ "device": name, "message": text })
+        })));
+    })?;
+    Ok(Value::Null)
+}
+

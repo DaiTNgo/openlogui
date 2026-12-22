@@ -10,18 +10,16 @@
 
 use log_core::device::Follow;
 use crate::spaces::timeline::{Space, SpaceFile};
-use log_core::index::{BytesSource, ChainSource, DiskSource, HandleBudget};
-use log_core::remote::cache::{Checkpoint, RemoteCache};
-use log_core::index::file::{Extended, IndexedFile};
+use log_core::remote::cache::Checkpoint;
+use log_core::index::file::Extended;
 use log_core::index::indexing::IndexOptions;
 use log_core::index::source::ByteSource as Bytes;
-use log_core::index::view_rows::{ViewRows, pack};
 use log_core::live::source::EarlierFile;
 use log_core::live::{BreakKind, SourceCommand, SourceEvent, SourceHandle, SourceStatus};
 use log_core::row_order::RowOrder;
-use log_core::scope::{LineKeeper, ScopeTest, SourceKind};
+use log_core::scope::{ScopeTest, SourceKind};
 use log_core::space_view::ParsedFile;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};

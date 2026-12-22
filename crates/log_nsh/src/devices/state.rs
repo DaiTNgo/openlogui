@@ -1,6 +1,25 @@
 //! Devices: the signals ([`Devs`]), what each Device is doing ([`Rt`]) and the thread-local `Side`.
 
-use super::*;
+use nsh_core::prelude::*;
+use log_core::device::Device;
+use log_core::device::FileEntry;
+use log_core::device::ShellIn;
+use log_core::device::Store;
+use nsh_base::Terminal;
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::AtomicU32;
+use super::adb_app;
+use super::browser;
+use super::bugreport;
+use super::edit;
+use super::files_view;
+use super::xfer;
+use tokio::sync::mpsc;
+use tokio::sync::oneshot;
 
 /// Where a Device's connection is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -316,38 +335,67 @@ pub struct Adding {
 #[derive(Clone, Copy)]
 pub struct Devs {
     /// Saved Devices, sorted by name.
-    pub list: Signal<Vec<Device>>,
+    pub(in crate::devices) list: Signal<Vec<Device>>,
     /// The dock's filter.
-    pub q: Signal<String>,
-    pub rt: Signal<BTreeMap<String, Rt>>,
+    pub(in crate::devices) q: Signal<String>,
+    pub(in crate::devices) rt: Signal<BTreeMap<String, Rt>>,
     /// Quick Connect's field in the dock: `None` while closed.
-    pub quick: Signal<Option<String>>,
+    pub(in crate::devices) quick: Signal<Option<String>>,
     /// Device Settings forms being edited, by the Device's saved name.
-    pub drafts: Signal<BTreeMap<String, Device>>,
-    pub next_transfer: Signal<u64>,
+    pub(in crate::devices) drafts: Signal<BTreeMap<String, Device>>,
+    pub(in crate::devices) next_transfer: Signal<u64>,
     /// How Files sorts a listing and which columns it shows, for every Device.
-    pub fview: Signal<files_view::FilesView>,
+    pub(in crate::devices) fview: Signal<files_view::FilesView>,
     /// The Device whose row in the dock asks "Delete …?" (its menu's Delete Device…).
-    pub deleting: Signal<Option<String>>,
+    pub(in crate::devices) deleting: Signal<Option<String>>,
     /// The form whose Jump Server menu is open (a saved Device's name, or `settings::ADDING`).
-    pub route_menu: Signal<Option<String>>,
+    pub(in crate::devices) route_menu: Signal<Option<String>>,
     /// The form whose "New Jump Server" panel is open (see `jump_new`).
-    pub jump_new: Signal<Option<String>>,
+    pub(in crate::devices) jump_new: Signal<Option<String>>,
     /// The Add Device dialog: `Some` while it shows. Its draft is `drafts[settings::ADDING]`;
     /// nothing of it is in `list` or in the files until Add.
-    pub adding: Signal<Option<Adding>>,
+    pub(in crate::devices) adding: Signal<Option<Adding>>,
     /// Why the last Save (Device Settings), Add (the dialog) or Test failed; an edit of that
     /// draft clears it.
-    pub form_error: Signal<Option<FormError>>,
+    pub(in crate::devices) form_error: Signal<Option<FormError>>,
     /// The Device just added: its row in the dock shows an accent for a moment.
-    pub just_added: Signal<Option<String>>,
-    /// The "Follow a browser…" card (`follow_browser`).
-    pub fb: crate::live::follow_browser::Fb,
+    pub(in crate::devices) just_added: Signal<Option<String>>,
     /// The Device whose Files list was the last thing pressed: its keys act.
-    pub list_on: Signal<Option<String>>,
+    pub(in crate::devices) list_on: Signal<Option<String>>,
+    /// The Devices a Commands tab connected to run a command and still holds (`commands` writes it
+    /// through [`hold_for_commands`](super::hold_for_commands)): a Reload that ends does not let them go.
+    pub(in crate::devices) commands_hold: Signal<Vec<String>>,
+    /// What a Device screen asked of the Log Spaces and of following, not yet read (see `asks`).
+    /// The Devices a Live Log Space uses now, and those of them whose Browser Console it reads
+    /// (`live` writes it through [`set_live_use`](super::set_live_use)): a connection nothing
+    /// else holds is not ended while one of these.
+    pub(in crate::devices) live_use: Signal<(Vec<String>, Vec<String>)>,
+    /// The Live Log Spaces, by id and name (what Follow can add to), written by `live` too.
+    pub(in crate::devices) live_spaces: Signal<Vec<(u64, String)>>,
+    pub(in crate::devices) asks: Signal<Vec<super::Request>>,
 }
 
 impl Devs {
+    /// The saved Devices.
+    pub fn list(self) -> ReadSignal<Vec<Device>> {
+        self.list.read_only()
+    }
+
+    /// What each Device is doing now, by name (connection, transfers).
+    pub fn rt(self) -> ReadSignal<BTreeMap<String, Rt>> {
+        self.rt.read_only()
+    }
+
+    /// The Device form being filled in, if one is.
+    pub fn adding(self) -> ReadSignal<Option<Adding>> {
+        self.adding.read_only()
+    }
+
+    /// The id the next Transfer gets.
+    pub fn next_transfer(self) -> ReadSignal<u64> {
+        self.next_transfer.read_only()
+    }
+
     pub fn new() -> Self {
         Devs {
             list: signal(Store::load().devices()),
@@ -363,8 +411,11 @@ impl Devs {
             adding: signal(None),
             form_error: signal(None),
             just_added: signal(None),
-            fb: crate::live::follow_browser::Fb::new(),
             list_on: signal(None),
+            commands_hold: signal(Vec::new()),
+            live_use: signal((Vec::new(), Vec::new())),
+            live_spaces: signal(Vec::new()),
+            asks: signal(Vec::new()),
         }
     }
 

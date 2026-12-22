@@ -22,7 +22,8 @@
 use nsh_base::theme;
 use log_core::device::browser_launch;
 use log_core::device::{Device, Kind, Store};
-use crate::devices::browser::{FollowRequest, Note, PatternState, Pick, follow, pattern_state};
+use crate::devices::browser::{Note, PatternState, pattern_state};
+use super::browser::{FollowRequest, Pick, follow};
 use crate::kit::*;
 use crate::files::paths::Platform;
 use crate::spaces::entry::SourceSpec;
@@ -118,8 +119,8 @@ impl Default for Fb {
 /// it had picked (if it is a live one) is where the console goes.
 pub fn open_dialog(w: Ws) {
     let into = if w.pk.open().get_untracked() { w.pk.into().get_untracked().filter(|id| crate::live::spaces(w).iter().any(|(i, _)| i == id)) } else { None };
-    w.close_picker();
-    let f = w.dev.fb;
+    crate::files::picker::actions::close_picker(w);
+    let f = w.live.fb;
     f.url.set(String::new());
     f.pattern.set(String::new());
     f.edited.set(false);
@@ -130,12 +131,12 @@ pub fn open_dialog(w: Ws) {
 }
 
 fn close(w: Ws) {
-    w.dev.fb.open.set(false);
+    w.live.fb.open.set(false);
 }
 
 /// The Device Browser for this computer: the one found, else a new one saved.
 pub(crate) fn device_for(w: Ws) -> Result<Device, String> {
-    if let Some(d) = find_device(&w.dev.list.get_untracked()) {
+    if let Some(d) = find_device(&w.dev.list().get_untracked()) {
         return Ok(d.clone());
     }
     let mut store = Store::load();
@@ -151,7 +152,7 @@ pub(crate) fn device_for(w: Ws) -> Result<Device, String> {
 /// Follow: the browser is made ready (off the UI thread), then the URL Pattern
 /// is followed. Says on the card what went wrong, and stays open.
 fn go(w: Ws) {
-    let f = w.dev.fb;
+    let f = w.live.fb;
     if f.busy.get_untracked() {
         return;
     }
@@ -218,7 +219,7 @@ pub(crate) fn start(w: Ws, device: Device, typed: &str, pattern: &str, into: Opt
 
 /// The Live Log Spaces the console can go into: a new one, then each live one.
 fn destinations(w: Ws, label: &str) -> View {
-    let f = w.dev.fb;
+    let f = w.live.fb;
     let choice = move |text: String, id: String, to: Option<u64>| {
         let on = f.into.get() == to;
         view()
@@ -243,7 +244,7 @@ fn destinations(w: Ws, label: &str) -> View {
 }
 
 pub fn overlay(w: Ws) -> impl IntoElement {
-    let f = w.dev.fb;
+    let f = w.live.fb;
     when(move || f.open.get(), move || {
         let label = |t: &'static str| ui(t).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().muted_foreground);
         let field = |name: &'static str, id: &'static str, placeholder: &'static str, value: Signal<String>, change: Box<dyn Fn(&str)>, auto: bool| {

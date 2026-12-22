@@ -1,6 +1,25 @@
 //! Devices: the Shell of a Device tab.
 
-use super::*;
+use crate::devices::Conn;
+use crate::devices::DPanel;
+use crate::devices::TRANSCRIPT_MAX;
+use crate::devices::answer;
+use crate::devices::connect;
+use crate::devices::disconnect;
+use crate::devices::lost;
+use crate::devices::set_list_focus;
+use crate::devices::side;
+use crate::devices::trust;
+use nsh_core::prelude::*;
+use crate::ws::Ws;
+use log_core::device::Kind;
+use log_core::device::ShellIn;
+use log_core::device;
+use nsh_base::Terminal;
+use nsh_base::TerminalApi;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+use super::nav::list;
 
 // ----- the Shell --------------------------------------------------------------
 

@@ -1,6 +1,11 @@
 //! Log Format, Clock Offset and raw time of a Live Log Space.
 
-use super::*;
+use std::collections::BTreeMap;
+use super::order::keep_clock;
+use super::pump::tick_space;
+use super::state::read_space;
+use super::state::with_space;
+use crate::ws::*;
 
 /// Clear: the lines received so far leave the view; the files are unchanged.
 /// Rename… on a Live Log Space or one of its files: the space is built
@@ -16,8 +21,8 @@ pub fn rename(w: Ws, t: crate::spaces::actions::Target, new: String) -> bool {
     }
     tick_space(w, id, true);
     if w.file.with_untracked(|f| f.as_ref().is_some_and(|f| f.id == id)) {
-        if let Some(name) = w.name_of(id) {
-            w.shown_name.set(name);
+        if let Some(name) = crate::spaces::show::name_of(w, id) {
+            crate::spaces::set_shown_name(w, name);
         }
     }
     true
@@ -100,7 +105,7 @@ pub(super) fn adopt_upgraded_formats(w: Ws, id: u64) {
 /// The Source File's Log Formats of the Live Log Space `id` go in its
 /// entry, which is saved (`SpaceEntry::live_file_formats`).
 pub(super) fn keep_source_formats(w: Ws, id: u64, map: BTreeMap<String, log_core::log_format::FormatChoice>) {
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == id) {
             e.live_file_formats = map;
         }

@@ -1,5 +1,5 @@
 //! View — the Main View (rows, column headers, overview ruler, view bar, View Settings).
-//! Belongs here: the rows and column headers, Column Resize Handle and its guide line, the overview ruler and Ruler Lens, the view bar (Search field + Go to time), landmarks and the Time Gap mark, Copy/Paste View Settings, View commands, the test bridge.
+//! Belongs here: the rows and column headers, Column Resize Handle and its guide line, the overview ruler and Ruler Lens, the view bar (Search field + Go to time), landmarks and the Time Gap mark, Copy/Paste View Settings, View commands, the test bridge, the Main View's tabs (`tabs.rs`: showing a tab, closing tabs, letting go of an Agent Tab's View), opening and closing Agent Tabs.
 //! Not here: the Search itself → `search/`; the Filter → `filter/`; Highlight Rules → `highlight/`; the Inspector → `inspector/`; Line Selection, Markers, Bookmarks → `marks/`.
 //!
 mod undo;
@@ -15,12 +15,18 @@ pub(crate) mod bar;
 pub(crate) mod nav;
 pub(crate) mod share;
 pub(crate) mod cmds;
+pub(crate) mod hl_templates;
 pub(crate) mod delta;
+#[cfg(test)]
 mod cols;
 mod tab_view;
-mod actions;
+mod state;
+mod view_state;
+pub(crate) mod filter_run;
+pub(crate) mod focus_lines;
+pub(crate) mod actions;
+pub(crate) mod tabs;
 
-pub use cols::*;
-pub use tab_view::*;
-#[cfg(feature = "testing")]
-pub mod testing;
+pub(crate) use tab_view::{TabView, ViewRuns};
+use tab_view::{both_ways, copy, one_way};
+pub use state::ViewsState;

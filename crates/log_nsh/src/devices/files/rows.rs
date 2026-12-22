@@ -1,6 +1,33 @@
 //! Device Files: the list box, file rows and their menu.
 
-use super::*;
+use crate::devices::files::CURSOR_EDGE;
+use crate::devices::files::LINK_NUDGE;
+use crate::devices::files::OWNER_COL_W;
+use crate::devices::files::PERM_COL_W;
+use crate::devices::files::ctx_menu;
+use crate::devices::files::ctx_menu_fill;
+use crate::devices::files::dir_menu;
+use crate::devices::files::is_adb;
+use crate::devices::files::is_ssh;
+use crate::devices::files::listing;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use crate::kit::overlay::menu_list;
+use crate::kit::overlay::menu_row;
+use crate::kit::overlay::menu_sep;
+use log_core::device::FileEntry;
+use log_core::units::format_bytes;
+use nsh_base::theme;
+use nsh_icon_lucide::Lucide;
+use std::path::PathBuf;
+use super::META_COL_W;
+use super::ROW_MENU_W;
+use super::path_of_uri;
+use super::super::Rt;
+use super::super::files_view;
+use super::super::picked;
 
 /// The list in its scroll; files or folders dragged over it: drop them to upload here.
 pub(super) fn list_box(w: Ws, name: &str, files: Memo<Rt>) -> View {
