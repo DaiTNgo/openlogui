@@ -89,10 +89,9 @@ fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {
         .child(when(move || crate::search::position(w).is_some(), move || {
             mono(move || SharedString::from(crate::search::position(w).unwrap_or_default())).mr_3().text_xs().text_color(theme().primary).test_id("match-pos")
         }))
-        // The line info is right-aligned in a box of at least `INFO_MIN_W`, so
-        // what is left of it (the match position, the toast) stays put as the
-        // numbers grow or the mode changes (ticket 14, row 4).
-        .child(view().min_w(px(INFO_MIN_W)).flex_none().flex_row().justify_end().test_id("info-slot").child(
+        // The line info, as wide as what it says now. It grows leftwards: the
+        // right region is at the far end, so nothing after it moves.
+        .child(
             mono(move || {
                 // A Line Selection of two lines or more: how many, and the Δt between them.
                 SharedString::from(match (sel.get(), selected.get()) {
@@ -105,7 +104,7 @@ fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {
             .text_xs()
             .text_color(theme().muted_foreground)
             .test_id("info"),
-        ))
+        )
         // The Log Format of the shown space, like a language picker: opens a menu of formats, with Log Format settings… at its end.
         .child(
             btn(move || SharedString::from(crate::live::format_apply::space_format(w).unwrap_or_else(|| "Auto-detect".to_string())), "log-format")
@@ -116,11 +115,10 @@ fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {
                 .says_popup()
                 .ml_3(),
         )
-        // Follow on a Live Log Space, after the Log Format, in a slot of its
-        // own that is there on every tab (empty on a Static one or while
-        // paused): "Following", "Follow ↓ 1,204 new" or nothing move nothing
-        // else (ticket 14, row 1).
-        .child(view().min_w(px(FOLLOW_SLOT_W)).h(px(size::BTN_SM)).flex_none().flex_row().items_center().test_id("follow-slot").child(crate::live::ui::follow_chip(w)))
+        // Follow on a Live Log Space, after the Log Format, in a slot of its own
+        // (empty while paused): "Following", "Follow ↓ 1,204 new" or nothing
+        // move nothing else (ticket 14, row 1). A Static one has no slot.
+        .child(when(move || live.get(), move || view().min_w(px(FOLLOW_SLOT_W)).h(px(size::BTN_SM)).flex_none().flex_row().items_center().test_id("follow-slot").child(crate::live::ui::follow_chip(w))))
         .child(vsep())
         // The Bottom View (⌘J), highlighted while it shows.
         .child(
@@ -171,20 +169,12 @@ fn selection_delta(w: Ws) -> Signal<Option<(usize, Option<Span>)>> {
     sel
 }
 
-/// The advance of one cell of the line info's text (`text_xs()` monospace),
-/// `font::MONO_CHAR_W`.
-const INFO_CHAR_W: f32 = font::MONO_CHAR_W;
-/// The line info's least width: 24 cells, room for "999 999 of 9 999 999"
-/// and "12 345 lines · Δt 12.3 s". One of a kind.
-const INFO_MIN_W: f32 = 24.0 * INFO_CHAR_W;
 /// The Follow slot's least width: its separator and a chip that says
 /// "Follow ↓ 99,999 new". One of a kind.
 const FOLLOW_SLOT_W: f32 = 140.0;
 
-
-
 /// The least width the note's text keeps when the bar is tight (cut with "…"). The buttons never shrink: one that
-/// is cut off cannot be seen or pressed, and the line info beside it keeps its box, so the text gives way. The whole
+/// is cut off cannot be seen or pressed, and the line info beside it is never cut, so the text gives way. The whole
 /// text stays in the note's announcement for screen readers.
 const TOAST_TEXT_MIN_W: f32 = 32.0; // token-ok: the note's own minimum
 
@@ -209,8 +199,8 @@ pub(crate) fn toast_view(w: Ws) -> impl IntoElement {
         .items_center()
         .gap_2()
         .mr_3()
-        // The note gives way first when the bar is tight, so the reserved
-        // slots after it (line info, Follow) never push the buttons at the
+        // The note gives way first when the bar is tight, so what follows it
+        // (line info, Follow) never pushes the buttons at the
         // right end under the right dock's footer.
         .min_w(px(0.0))
         .flex_shrink(1.0)

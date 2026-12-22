@@ -23,11 +23,6 @@ use crate::kit::tokens::AppTheme;
 const MENU_W: f32 = 180.0;
 /// The status bar's connection dot, a notch bigger than `size::DOT` so its color reads at a glance.
 const STATE_DOT: f32 = 8.0;
-/// The connection state's slot in the status bar, wide enough for its longest
-/// text ("Connection lost · retrying", 172 pt measured headless, with a
-/// little room): the address after it holds still through connecting,
-/// connected and lost (ticket 23, row 3).
-const STATE_W: f32 = 176.0;
 
 /// What the middle shows; it is made again only when this changes (the Terminal stays).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -395,7 +390,7 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
             .gap_2()
             .min_w(px(0.0))
             .child(dot(dot_color(conn), STATE_DOT))
-            .child(ui(t).min_w(px(STATE_W)).flex_none().text_xs().text_color(c).test_id("dev-state"))
+            .child(ui(t).flex_none().text_xs().text_color(c).test_id("dev-state"))
             .child(mono(address_with_phone(&d, conn)).text_xs().truncate().text_color(theme().faint()).label("Address and user of this Device").test_id("dev-addr"))
     });
     let n = name.clone();
