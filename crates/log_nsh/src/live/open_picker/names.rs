@@ -5,7 +5,6 @@ use nsh_base::theme;
 use crate::files::paths as picker;
 use log_core::files::names::{file_names, numbered};
 use crate::ws::*;
-use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::path::PathBuf;
@@ -106,9 +105,8 @@ pub(crate) fn names_panel(w: Ws, now: IntoNow) -> View {
         if paths.is_empty() {
             return v;
         }
-        let label = |t: &'static str| ui(t).w(px(LABEL_W)).flex_none().text_xs().text_color(theme().muted_foreground);
         // `note_w`: a fixed slot for the note, when something follows it.
-        let field = |value: Rc<dyn Fn() -> NameField>, w_px: f32, note_w: Option<f32>, id: String, label_text: &'static str, on: Rc<dyn Fn(String)>| {
+        let entry = |value: Rc<dyn Fn() -> NameField>, w_px: f32, note_w: Option<f32>, id: String, label_text: &'static str, on: Rc<dyn Fn(String)>| {
             let (v1, v2, v3, v4) = (value.clone(), value.clone(), value.clone(), value);
             view()
                 .flex_row()
@@ -116,43 +114,40 @@ pub(crate) fn names_panel(w: Ws, now: IntoNow) -> View {
                 .gap_2()
                 .min_w(px(0.0))
                 .child(
-                    input()
+                    field()
                         .w(px(w_px))
                         .flex_none()
-                        .h(px(size::BTN))
-                        .px_1p5()
-                        .rounded_md()
-                        .border_1()
-                        .border_color(move || if v1().bad { theme().error_edge() } else { theme().border })
-                        .font_family(crate::kit::mono_family())
-                        .text_xs()
+                        .error_when(move || v1().bad)
                         .label(label_text)
                         .value(move || v2().value)
                         .on_change(move |s: &str| on(s.to_string()))
                         .test_id(&id),
                 )
                 .child({
-                    let note = ui(move || SharedString::from(v3().note)).truncate().text_xs().text_color(move || if v4().bad { theme().destructive } else { theme().faint() }).test_id(&format!("{id}-note"));
+                    // Its color follows the check as it is typed.
+                    let said = note_line(move || SharedString::from(v3().note), NoteTone::Hint).text_color(move || if v4().bad { theme().destructive } else { theme().hint() }).test_id(&format!("{id}-note"));
                     match note_w {
-                        Some(nw) => note.w(px(nw)).flex_none(),
-                        None => note,
+                        Some(nw) => said.w(px(nw)).flex_none(),
+                        None => said,
                     }
                 })
         };
         if into_new {
             let p = paths.clone();
             let value: Rc<dyn Fn() -> NameField> = Rc::new(move || names.fields(w, &p).0.unwrap_or(NameField { value: String::new(), note: String::new(), bad: false }));
-            v = v.child(view().flex_row().items_center().child(label("Name")).child(field(value, SPACE_NAME_W, None, "pk-space-name".into(), "Log Space name", Rc::new(move |s| names.set_space(Some(s))))));
+            v = v.child(labelled_row("Name", LABEL_W, entry(value, SPACE_NAME_W, None, "pk-space-name".into(), "Log Space name", Rc::new(move |s| names.set_space(Some(s))))));
         } else {
             // Into an open Log Space: its name, off, in the field's place, so
             // the rows keep their places (ticket 20).
             // Read by the text itself, so a rename does not make the fields again.
             let into = move || SharedString::from(now.id.get().and_then(|id| now.rows.with(|r| r.iter().find(|x| x.id == id).map(|x| x.name.clone()))).unwrap_or_default());
             v = v.child(
-                view().flex_row().items_center().child(label("Name")).child(
+                labelled_row(
+                    "Name",
+                    LABEL_W,
                     view()
                         .w(px(SPACE_NAME_W))
-                        .h(px(size::BTN))
+                        .h(px(size::SMALL_BAR_H))
                         .flex_none()
                         .flex_row()
                         .items_center()
@@ -173,13 +168,13 @@ pub(crate) fn names_panel(w: Ws, now: IntoNow) -> View {
             let on = Rc::new(move |s: String| {
                 names.set_file_name(&at, s);
             });
+            let label = if i == 0 { if paths.len() > 1 { "File names" } else { "File name" } } else { "" };
             let row = view()
                 .flex_row()
                 .items_center()
-                .child(label(if i == 0 { if paths.len() > 1 { "File names" } else { "File name" } } else { "" }))
-                .child(field(value, FILE_NAME_W, Some(NAME_NOTE_W), format!("pk-name-{i}"), "File name", on))
+                .child(entry(value, FILE_NAME_W, Some(NAME_NOTE_W), format!("pk-name-{i}"), "File name", on))
                 .child(mono(picker::tilde(path)).flex_1().min_w(px(0.0)).ml_2().truncate().text_xs().text_color(theme().ghost()));
-            v = v.child(row);
+            v = v.child(labelled_row(label, LABEL_W, row));
         }
         v
     });

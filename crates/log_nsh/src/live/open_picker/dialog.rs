@@ -21,7 +21,7 @@ use crate::live::open_picker::quick_foot;
 use crate::live::open_picker::quick_go;
 use crate::live::open_picker::quick_list;
 use crate::live::open_picker::start_list;
-use crate::files::picker::{DIALOG_H, DIALOG_W, TICKED_W, TIGHT_PAD, foot, go_back, sentence};
+use crate::files::picker::{DIALOG_H, DIALOG_W, TICKED_W, foot, go_back, sentence};
 
 use crate::files::picker::parts::FIELD_BAR_H;
 
@@ -65,26 +65,7 @@ fn field_bar(w: Ws) -> View {
         // Always there, off on the start list, so the field never moves (ticket 20).
         .child(dynamic(move || {
             let can = !pk_q.get().trim().is_empty() || o.quick().get();
-            let b = view()
-                .h(px(size::SMALL_BAR_H))
-                .flex_none()
-                .flex_row()
-                .items_center()
-                .gap_1()
-                .pl_1p5()
-                .pr(px(TIGHT_PAD))
-                .rounded_md()
-                .border_1()
-                .border_color(theme().border)
-                .bg(theme().background)
-                .label("Back")
-                .child(icon(Lucide::ArrowLeft, size::ICON).text_color(theme().fg_2()))
-                .child(ui("Back").text_xs().text_color(theme().fg_2()));
-            if can {
-                b.cursor_pointer().hover_bg().test_id("pk-back").on_press(move || go_back(w))
-            } else {
-                b.opacity(alpha::DISABLED).test_id("pk-back-off")
-            }
+            btn("Back", if can { "pk-back" } else { "pk-back-off" }).size(BtnSize::Bar).icon(Lucide::ArrowLeft).enabled(move || can).on_press(move || go_back(w))
         }))
         // The field: framed, and its frame turns accent while typed in.
         .child(
@@ -102,7 +83,7 @@ fn field_bar(w: Ws) -> View {
                 .focus_within(|s| s.border_color(theme().primary))
                 .child(path_field(w)),
         )
-        .child(view().w(px(TICKED_W)).h(px(size::BTN_SM)).flex_none().items_end().justify_center().test_id("pk-ticked").child(ui(move || {
+        .child(view().w(px(TICKED_W)).h(px(size::BTN_SM)).flex_none().items_end().justify_center().test_id("pk-ticked").child(note_line(move || {
             let q = pk_q.get();
             let n = if picker::is_local(q.trim()) { pk_ticked.with(|t| t.len()) + o.entries().with(|e| e.len()) } else { w.live.pk.ticks.with(|t| t.len()) };
             SharedString::from(if is_quick(w, &q) {
@@ -112,12 +93,11 @@ fn field_bar(w: Ws) -> View {
             } else {
                 String::new()
             })
-        })
-        .text_xs()
-        .text_color(theme().faint())))
+        }, NoteTone::Hint)))
 }
 
 /// The field: a path, a glob, a Device's path, or user@host.
+/// Not a `kit` field: the picker's one query field, mono and `text_sm`, in its own framed box.
 fn path_field(w: Ws) -> impl IntoElement {
     let (pk_q, o) = (w.pk.q(), w.pk.opt());
     input()

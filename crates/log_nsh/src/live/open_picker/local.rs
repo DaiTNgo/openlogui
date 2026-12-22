@@ -209,37 +209,36 @@ pub(crate) fn row(glyph: nsh_icon::Icon, glyph_c: AdaptiveColor, name: String, s
 
 /// A heading of the list (the folder listed, Recent, Devices).
 pub fn head(t: String) -> View {
-    view().h(px(size::ROW_H)).flex_none().justify_end().pb_1().px_3p5().child(ui(t).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().faint()))
+    view().h(px(size::ROW_H)).flex_none().justify_end().pb_1().px_3p5().child(cap(t))
 }
 
 /// A file of this Mac in the list: ticked by a press; off (dimmed) when it cannot be followed.
 /// A file of the list: tick, glyph, name, size; no tag. `tip`, when not
 /// empty, says what is special about it (an archive) on hover.
 fn file_row(w: Ws, glyph: nsh_icon::Icon, name: String, tip: String, size: u64, on: bool, ok: bool, id: String, press: impl Fn() + 'static) -> View {
-    let press = press_of(press);
-    // A file that cannot be followed is not ticked by a press: its box is the plain look, nothing to focus.
-    let tick_box = if ok { checkbox_in_row(on, size::ICON, theme().primary, Lucide::Check, format!("Tick {name}"), &press) } else { checkbox(on, size::ICON, theme().primary, Lucide::Check) };
-    let r = view()
-        .h(px(size::FIELD_H))
-        .flex_none()
+    let content = view()
         .flex_row()
         .items_center()
         .gap_2()
+        .flex_1()
+        .min_w(px(0.0))
+        .child(icon(glyph, size::ICON).text_color(theme().hint()))
+        .child(mono(name.clone()).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().foreground))
+        .child(mono(log_core::units::format_bytes(size)).flex_none().text_xs().text_color(theme().faint()));
+    // A file that cannot be followed is not ticked by a press: its box is the plain look, nothing to focus.
+    let r = if ok {
+        tick_row(on, format!("Tick {name}"), &id, press, content).hover_row(on, theme().selected())
+    } else {
+        view().flex_row().items_center().gap_2().test_id(&id).child(checkbox(on, size::ICON, theme().primary, Lucide::Check)).child(content)
+    };
+    let r = r
+        .h(px(size::FIELD_H))
+        .flex_none()
         .px_3p5()
         .bg(if on { theme().selected() } else { theme().background })
-        .opacity(if ok { 1.0 } else { 0.5 })
-        .test_id(&id)
-        .child(tick_box)
-        .child(icon(glyph, size::ICON).text_color(theme().hint()))
-        .child(mono(name).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().foreground))
-        .child(mono(log_core::units::format_bytes(size)).flex_none().text_xs().text_color(theme().faint()));
+        .opacity(if ok { 1.0 } else { 0.5 });
     let _ = w;
-    let r = if tip.is_empty() { r } else { r.tooltip(crate::kit::overlay::tip(tip)) };
-    if ok {
-        r.cursor_pointer().hover_row(on, theme().selected()).on_press(run_of(&press))
-    } else {
-        r
-    }
+    if tip.is_empty() { r } else { r.tooltip(crate::kit::overlay::tip(tip)) }
 }
 
 /// The empty end of a file row with no chevron: as wide as an archive's.
@@ -252,7 +251,7 @@ pub(crate) fn local_list(w: Ws) -> View {
     let o = w.pk.opt();
     let mut v = view().py_1();
     match crate::files::picker::actions::pk_listing(w) {
-        Err(e) => v.child(view().p_3p5().child(text(format!("Can't read this folder: {e}")).font_family(sans()).text_xs().text_color(theme().destructive))),
+        Err(e) => v.child(view().p_3p5().child(note(format!("Can't read this folder: {e}"), NoteTone::Error))),
         Ok((dir, pat, entries)) => {
             let follow = o.follow_local().get();
             // The folder listed, and the pattern that filters it: always, with
@@ -262,7 +261,7 @@ pub(crate) fn local_list(w: Ws) -> View {
                 v = v.child(up);
             }
             if entries.is_empty() {
-                v = v.child(view().px_3p5().py_2().child(ui("Nothing here matches.").text_xs().text_color(theme().faint())));
+                v = v.child(view().px_3p5().py_2().child(note("Nothing here matches.", NoteTone::Hint)));
             }
             let ticked = pk_ticked.get();
             let zips = o.zips().get();
@@ -303,13 +302,12 @@ pub(crate) fn local_list(w: Ws) -> View {
                 let (zp, is_open) = (e.path.clone(), opened.is_some());
                 v = v.child(
                     view().flex_row().items_center().child(file.flex_1()).child(
-                        pressable()
-                            .w(px(TRAIL_W))
-                            .h(px(size::FIELD_H))
-                            .items_center()
-                            .justify_center()
-                            .label(if is_open { "Close the archive" } else { "Pick files inside" })
-                            .test_id(&format!("pk-zip-{}", e.name))
+                        view().w(px(TRAIL_W)).h(px(size::FIELD_H)).flex_none().items_center().justify_center().child(
+                            ibtn(if is_open { Lucide::ChevronDown } else { Lucide::ChevronRight }, if is_open { "Close the archive" } else { "Pick files inside" }, format!("pk-zip-{}", e.name))
+                                .glyph(size::ICON_SM)
+                                .color(theme().hint())
+                                .in_row()
+                                .no_tip()
                             .on_press(move || {
                                 let mut z = o.zips().get_untracked();
                                 if let Some(i) = z.iter().position(|(p, _)| *p == zp) {
@@ -329,14 +327,14 @@ pub(crate) fn local_list(w: Ws) -> View {
                                         o.set_zip_entries(&match_path, res);
                                     });
                                 });
-                            })
-                            .child(icon(if is_open { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_SM).text_color(theme().hint())),
+                            }),
+                        ),
                     ),
                 );
                 match opened {
                     None => {}
-                    Some(None) => v = v.child(view().pl(px(ENTRY_NOTE_INDENT)).py_1().child(ui(format!("Reading {}…", e.name)).text_xs().text_color(theme().faint()))),
-                    Some(Some(Err(err))) => v = v.child(view().pl(px(ENTRY_NOTE_INDENT)).py_1().child(ui(format!("Can't read {}: {err}", e.name)).text_xs().text_color(theme().destructive))),
+                    Some(None) => v = v.child(view().pl(px(ENTRY_NOTE_INDENT)).py_1().child(note_line(format!("Reading {}…", e.name), NoteTone::Hint))),
+                    Some(Some(Err(err))) => v = v.child(view().pl(px(ENTRY_NOTE_INDENT)).py_1().child(note_line(format!("Can't read {}: {err}", e.name), NoteTone::Error))),
                     Some(Some(Ok(inside))) => {
                         for (entry, size) in inside {
                             let on = picked.iter().any(|(a, x)| *a == e.path && *x == entry);

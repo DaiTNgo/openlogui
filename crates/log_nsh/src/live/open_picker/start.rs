@@ -115,7 +115,7 @@ pub(crate) fn start_list(w: Ws) -> View {
                             .on_press(move || change_first(w, r2.clone()))
                             .child(more_dots(size::ICON).text_color(theme().hint())),
                     )
-                    .child(view().w(px(RECENT_VERB_W)).pr_3p5().items_end().child(ui(format!("{} ⏎", r.verb.label())).text_xs().text_color(theme().faint()))),
+                    .child(view().w(px(RECENT_VERB_W)).pr_3p5().items_end().child(note_line(format!("{} ⏎", r.verb.label()), NoteTone::Hint))),
             );
         }
     }
