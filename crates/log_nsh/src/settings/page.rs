@@ -39,9 +39,6 @@ const GROUP_PT: f32 = 18.0;
 const TITLE_H: f32 = size::LINE_LG;
 const ABOUT_LINE_H: f32 = 18.0; // token-ok: a line of the about text
 const HEAD_H: f32 = TITLE_H + sp::SM + 2.0 * ABOUT_LINE_H;
-/// The Settings switch is a size up from `kit::switch`'s track.
-pub(crate) const SWITCH_W: f32 = 28.0;
-pub(crate) const SWITCH_H: f32 = 16.0;
 /// A number field, and the unit after it (wide enough for "lines").
 pub(crate) const NUMBER_W: f32 = 110.0;
 /// Points of a touchpad that count as one step of a number (a notch of a mouse wheel is one).
@@ -55,6 +52,11 @@ pub(crate) const SOURCE_W: f32 = 70.0;
 /// address, which the shell takes from `mcp`: Settings sits below it).
 pub fn settings_page(w: Ws, server_note: fn(Ws) -> View) -> View {
     let s = w.set;
+    effect(move || {
+        if let Some(to) = w.palette.take_jump() {
+            untracked(|| crate::settings::follow_jump(w, to));
+        }
+    });
     // A memo, so a keystroke while already searching does not run the body
     // again (the scroll, the title and `rows` keep their place; `rows` reads
     // the text itself).

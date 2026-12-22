@@ -21,6 +21,22 @@ pub fn glyphs(sc: &Shortcut) -> String {
     crate::kit::shortcut_label(&crate::kit::stroke_of(sc), crate::files::paths::Platform::current())
 }
 
+/// Command `c` waits for its new Shortcut: the next key pressed is it.
+pub(crate) fn start_recording(w: Ws, c: Command) {
+    let s = w.set;
+    s.recording.set(Some(c));
+    s.key_note.set(String::new());
+    // After the press settles, the recorder takes the keys (under the window's owner: the row pressed is
+    // drawn anew as the recording starts, and the palette that asked is gone).
+    let (r, f) = (s.recorder, s.keys_field);
+    w.root.run(|| {
+        set_timeout(std::time::Duration::from_millis(30), move || {
+            f.blur();
+            r.focus();
+        })
+    });
+}
+
 pub(crate) fn keymap_page(w: Ws) -> View {
     let s = w.set;
     let head = |t: &'static str| ui(t).text_xs().text_color(theme().faint());
@@ -107,18 +123,7 @@ pub(crate) fn keymap_page(w: Ws) -> View {
                             if s.recording.get_untracked() == Some(c) {
                                 s.recording.set(None);
                             } else {
-                                s.recording.set(Some(c));
-                                s.key_note.set(String::new());
-                                // After the press settles, the recorder takes the keys.
-                                // After the press settles, the recorder takes the keys (under the
-                                // window's owner: this row is drawn anew as the recording starts).
-                                let (r, f) = (s.recorder, s.keys_field);
-                                w.root.run(|| {
-                                    set_timeout(std::time::Duration::from_millis(30), move || {
-                                        f.blur();
-                                        r.focus();
-                                    })
-                                });
+                                start_recording(w, c);
                             }
                         })
                         .child(

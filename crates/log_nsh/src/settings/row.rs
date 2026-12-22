@@ -13,8 +13,6 @@ use crate::settings::CHANGED_DOT;
 use crate::settings::DOT_GAP;
 use crate::settings::NUMBER_W;
 use crate::settings::ROW_PY;
-use crate::settings::SWITCH_H;
-use crate::settings::SWITCH_W;
 use crate::settings::UNDER_NAME;
 use crate::settings::UNIT_W;
 use crate::settings::WHEEL_STEP;
@@ -107,8 +105,6 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .checked(on)
                 .disabled(blocked)
                 .on_change(move |v| set_value(w, key, v.to_string()))
-                .w(px(SWITCH_W))
-                .h(px(SWITCH_H))
         }
         // The adb server port while an environment variable decides it: shown, greyed, and said.
         Kind::Number { .. } if key == prefs::ADB_PORT && log_core::adb::AdbServer::deciding_variable(s.prefs.with_untracked(|p| p.is_changed(key))).is_some() => {

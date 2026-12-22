@@ -24,6 +24,10 @@ fn dir() -> PathBuf {
 }
 
 fn app() -> Headless {
+    app_on(Os::MacOs)
+}
+
+fn app_on(os: Os) -> Headless {
     let d = dir();
     std::fs::create_dir_all(d.join("logs")).unwrap();
     let log = d.join("logs/app.log");
@@ -32,7 +36,7 @@ fn app() -> Headless {
     unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", d.join("config")) };
     log_nsh::set_open_path(Some(log));
     let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
-    config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
+    config.environment = Environment { os, idiom: Idiom::Desktop, ..Environment::default() };
     config.viewport = Size { width: Points(1400.0), height: Points(900.0) };
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
@@ -774,4 +778,61 @@ fn search_highlight_is_one_value_in_the_find_bar_and_in_settings() {
     app.press("id:close-tab-page-settings").unwrap();
     settle(&mut app, 300);
     assert!(painted(&app));
+}
+
+fn from_palette(app: &mut Headless, typed: &str, press: &str) {
+    app.press_key("mod+k").unwrap();
+    settle(app, 200);
+    app.type_text("id:pal-input", typed).unwrap();
+    settle(app, 200);
+    app.press(press).unwrap();
+    settle(app, 400);
+}
+
+#[test]
+fn the_command_palette_opens_settings_where_it_says() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let mut app = app();
+    // The page the left list shows as chosen (none while a search shows).
+    let page = |app: &Headless| {
+        let on = |p: &&str| app.screen().accessibility_state(&format!("id:set-page-{p}")).unwrap().selected;
+        ["look", "log", "files", "devices", "agents", "keys", "formats", "plugins"].into_iter().find(on)
+    };
+
+    // A setting: its page, as Settings opens and while it shows.
+    from_palette(&mut app, "theme", "id:pal-setting-theme");
+    assert_eq!(page(&app), Some("look"));
+    from_palette(&mut app, "density", "id:pal-setting-density");
+    assert_eq!(page(&app), Some("log"));
+
+    // A search: the field has the words, and every match shows.
+    from_palette(&mut app, "density", "id:pal-search-settings");
+    assert_eq!(app.screen().input_text("id:settings-search"), Ok(Some("density")));
+    assert_eq!(page(&app), None);
+
+    // The Keymap command: its page, the search gone.
+    from_palette(&mut app, "keymap", "id:pal-workspace-open_keymap");
+    assert_eq!(page(&app), Some("keys"));
+    assert_eq!(app.screen().input_text("id:settings-search"), Ok(Some("")));
+}
+
+/// On Linux: the only platform whose key presses the headless keyboard gives to a focused view.
+#[test]
+fn the_palettes_keyboard_button_waits_for_the_commands_new_shortcut() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let mut app = app_on(Os::Linux);
+
+    from_palette(&mut app, "keymap", "id:pal-rebind-workspace-open_keymap");
+    assert!(has(&app, "Press keys…  Esc cancels"), "{:?}", texts(&app));
+    app.press_key("mod+alt+9").unwrap();
+    settle(&mut app, 200);
+    assert!(texts(&app).iter().any(|t| t.contains("now runs App: Keyboard Shortcuts")), "{:?}", texts(&app));
+    std::fs::remove_file(dir().join("config/keymap.json")).unwrap();
+
+    // A command the Keymap does not have says so, and nothing waits.
+    from_palette(&mut app, "theme", "id:pal-rebind-theme-select");
+    assert!(has(&app, "That command has no shortcut to change here."), "{:?}", texts(&app));
+    assert!(!has(&app, "Press keys…  Esc cancels"));
 }
