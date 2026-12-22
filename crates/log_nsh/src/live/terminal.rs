@@ -30,11 +30,11 @@ use std::time::{Duration, Instant};
 pub const NAME: &str = "Terminal";
 
 /// The ids of every palette Command that reaches a Log Terminal (opens it,
-/// focuses it, changes its size). None is for an agent: MCP never lists or
+/// focuses it, changes its size, closes its shell). None is for an agent: MCP never lists or
 /// runs one (`mcp::cmds`), and a test fails when a Command with the prefix
 /// is not in this list, or one in it is reachable (ADR-0039, decision D12).
 #[cfg(test)]
-pub const COMMANDS: &[&str] = &["log_terminal.toggle"];
+pub const COMMANDS: &[&str] = &["log_terminal.toggle", "log_terminal.close"];
 
 /// What MCP answers to a Command that would reach a Log Terminal.
 pub const NOT_FOR_AGENTS: &str = "A Log Terminal is the user's: it runs what they type, and no Command, tool or agent reaches it.";
@@ -167,6 +167,28 @@ pub fn stop(w: Ws) {
     if let Some(link) = shown(w).and_then(|(id, _)| link_of(id)) {
         link.send(Control::Stop);
     }
+}
+
+/// Close: ends the shell of the Log Terminal shown and its command, and hides
+/// the panel; the lines stay. Asks first only while a command runs. Nothing
+/// starts again by itself: Enter in the opened panel does (ADR-0039).
+pub fn close(w: Ws) {
+    let Some((id, seen)) = shown(w) else { return };
+    // The shell's own state: the one shown may be a tick behind.
+    let state = link_of(id).map(|l| l.state()).unwrap_or(seen);
+    if state.phase == Phase::Running {
+        crate::spaces::ask::close_terminal(w, id, state.command.replace('\n', " "));
+    } else {
+        close_now(w, id);
+    }
+}
+
+/// [`close`] once nothing is left to ask.
+pub(crate) fn close_now(w: Ws, id: u64) {
+    if let Some(link) = link_of(id) {
+        link.send(Control::StopShell);
+    }
+    super::terminal_panel::hide(w);
 }
 
 /// A command line is new in the Terminal Log Space `id` (it comes with the
