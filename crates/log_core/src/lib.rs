@@ -60,6 +60,7 @@ pub mod search;
 pub mod search_color;
 pub mod search_expr;
 pub mod search_history;
+pub mod search_scan;
 pub mod source_map;
 pub mod space;
 pub mod space_text;
