@@ -4,7 +4,9 @@
 //! says what it did, with Undo.) The other question: "Use ‹format› for every
 //! file?", after a Log Format was chosen for a Log Space of several files
 //! whose files read alone with other formats; there Enter, Esc and a click
-//! outside all keep those formats, and only its second button writes.
+//! outside all keep those formats, and only its second button writes. And
+//! "End the shell and `command`?", for Close on a Log Terminal whose command
+//! runs.
 
 use crate::spaces::actions::Target;
 use crate::command::ctx::Ctx;
@@ -24,6 +26,8 @@ pub enum Ask {
     /// those files, each with the name of the format it reads with. Asks
     /// whether to use `choice` for every file too.
     EveryFile { id: u64, choice: FormatChoice, files: Vec<(String, String)> },
+    /// Close Log Terminal while `command` runs in the Terminal Log Space `id`.
+    CloseTerminal { id: u64, command: String },
 }
 
 /// How many files the EveryFile card lists before "and N more".
@@ -87,6 +91,11 @@ fn choice_name(choice: &FormatChoice) -> String {
     choice.format(&lib).map_or_else(|| "Auto-detect".to_string(), |f| f.name.clone())
 }
 
+/// "End the shell and `command`?", asked by Close while a command runs.
+pub fn close_terminal(w: Ws, id: u64, command: String) {
+    w.ask.ask.set(Some(Ask::CloseTerminal { id, command }));
+}
+
 fn cancel(w: Ws) {
     w.ask.ask.set(None);
 }
@@ -105,6 +114,7 @@ fn confirm(w: Ws, runs: Runs) {
     w.ask.ask.set(None);
     match a {
         Ask::EveryFile { .. } => {}
+        Ask::CloseTerminal { id, .. } => crate::live::terminal::close_now(w, id),
         Ask::Rename(t) => {
             let new = w.ask.text.get_untracked().trim().to_string();
             if new.is_empty() || Some(&new) == current_name(w, t).as_ref() {
@@ -137,6 +147,7 @@ pub fn overlay(w: Ws, runs: Runs) -> impl IntoElement {
             Some(Ask::Rename(Target::Space(_))) => ("Rename Log Space".into(), None, "Rename", false),
             Some(Ask::Rename(Target::File(..))) => ("Rename file in this Log Space".into(), Some("Only its name here changes; the file on disk keeps its name.".into()), "Rename", false),
             Some(Ask::EveryFile { choice, .. }) => (format!("Use {} for every file?", choice_name(choice)), None, "", false),
+            Some(Ask::CloseTerminal { command, .. }) => (format!("End the shell and `{command}`?"), None, "Close", true),
             None => (String::new(), None, "", false),
         };
         let renaming = matches!(ask, Some(Ask::Rename(_)));

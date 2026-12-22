@@ -21,6 +21,7 @@ mod command_args;
 mod commands;
 mod terminal;
 mod terminal_ask_stop;
+mod terminal_close;
 mod terminal_live_batch;
 mod terminal_log_space;
 mod terminal_log_space_lifecycle;
