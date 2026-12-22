@@ -8,7 +8,6 @@ use crate::ws::Ws;
 use log_core::device::{Device, Kind};
 use super::cmds::{allowed, connected, device_of, save_device};
 use super::*;
-use crate::command::Level;
 use crate::command::ctx::Ctx;
 use serde_json::{Value, json};
 

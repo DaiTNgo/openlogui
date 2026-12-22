@@ -26,7 +26,6 @@ mod transfers;
 
 use panel::{files_panel, is_adb, is_ssh};
 use toolbar::{bug_strip, toolbar};
-#[cfg(any(test, feature = "testing"))]
 use path::{edit_path, path_row, short};
 use dialogs::{ask_delete, big_box, clash_box, edit_box};
 use filter::filter_field;
@@ -34,7 +33,7 @@ use selection::selection;
 use list::{COLS_MENU_W, CURSOR_EDGE, FILTER_W, HINT_H, LINK_NUDGE, OWNER_COL_W, PERM_COL_W, PERM_WHO_W, listing};
 use logcat::logcat_row;
 use menus::{cols_menu, ctx_menu, ctx_menu_fill, dir_menu, edit_row};
-use rows::{file_row, list_box, modified_label, upload_into};
+use rows::{file_row, list_box, upload_into};
 use transfers::transfers_panel;
 
 use nsh_icon_lucide::Lucide;

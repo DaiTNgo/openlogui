@@ -17,7 +17,6 @@
 use super::layout::FpTab;
 use super::layout::KINDS;
 use super::layout::idx;
-use super::layout;
 use super::layout::{Layout, MAX_BOTTOM_H, MAX_COLS, MAX_LEFT_DOCK_W, MAX_RIGHT_DOCK_W, MAX_SPLIT_W, MIN_BOTTOM_H, MIN_LEFT_DOCK_W, MIN_RIGHT_DOCK_W, N_GROUPS};
 use crate::bottom::cols;
 use crate::bottom::focus_part;

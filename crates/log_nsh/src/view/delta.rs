@@ -32,6 +32,7 @@ pub fn selection_span(space: &Space, rows: &[usize]) -> Option<Span> {
 }
 
 /// The Δt of a Bookmark's card: `Space::card_span` now.
+#[cfg(test)]
 pub fn card_span(space: &Space, rows: &[usize]) -> Option<Span> {
     space.card_span(rows) // layout shim: ticket 18
 }

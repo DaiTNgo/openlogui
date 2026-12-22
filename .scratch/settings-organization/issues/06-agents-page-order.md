@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** needs-triage
+**Status:** ready-for-human
 
 Found by reading `prefs.rs` `DEFS` (order MCP Server, Allow control, Allow devices, Port), `settings/row.rs:313` `mcp_server`, `settings/page.rs` (the Agents body: rows, then `mcp_server` block).
 
@@ -19,3 +19,7 @@ Found by reading `prefs.rs` `DEFS` (order MCP Server, Allow control, Allow devic
 - [ ] Turning a parent off turns the children off (already true for Devices: "turns off with it"); the help says it once
 - [ ] `place` of the three rows is empty or "this computer only"; no parent names
 - [ ] Tests: switching MCP Server on shows the address in the same section; Allow control is blocked while the server is off
+
+## Comments
+
+2026-12-22: implemented on branch `claude/settings-organization`; not compiled, not tested, not merged into main.

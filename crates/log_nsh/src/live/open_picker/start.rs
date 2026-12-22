@@ -9,7 +9,6 @@ use crate::files::picker::{Choice, Pick};
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use std::rc::Rc;
 use crate::live::open_picker::browse_mac;
 use crate::live::open_picker::head;
 use crate::live::open_picker::is_archive_name;

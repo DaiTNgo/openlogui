@@ -5,7 +5,6 @@ use crate::filter::Filter;
 use crate::filter::compute::{ViewFilter, clear_filter, clear_time_range};
 use crate::ws::Ws;
 use log_core::highlight::MESSAGE_COLUMN;
-use nsh_core::prelude::*;
 
 impl Filter {
     /// "Clear all": no value ticked, no Custom Value, every column back to

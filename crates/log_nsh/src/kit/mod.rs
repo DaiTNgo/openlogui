@@ -14,6 +14,7 @@
 //! take a color (`dot`, `checkbox`, `chip`, `row_hover_ground`) take `impl Into<AdaptiveColor>`.
 
 pub(crate) mod overlay;
+pub(crate) mod row_focus;
 pub(crate) mod text_layers;
 pub(crate) mod ansi;
 pub mod tokens;
@@ -23,7 +24,6 @@ mod fonts;
 pub(crate) use fonts::register as register_fonts;
 pub(crate) mod os_words;
 
-use crate::kit::tokens::{Palette, AppTheme};
 use nsh_core::prelude::*;
 
 mod buttons;

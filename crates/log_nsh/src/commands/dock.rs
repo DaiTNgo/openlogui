@@ -167,6 +167,14 @@ fn list(w: Ws) -> View {
     // beyond this, its steps, is asked for then ([`whole`]). The helpers below
     // read `loaded` untracked: this memo is what makes the list run again.
     let snap = computed(move || w.cmds.loaded().with(|l| l.without_steps()));
+    // Focus goes to a neighbor row when the focused command is deleted or removed from the Project (the rows' own order).
+    let rf = crate::kit::row_focus::RowFocus::new(move || {
+        let l = snap.get();
+        let q = c.q.get().to_lowercase();
+        let built = model::builtins().into_iter().filter(|b| matches(b, &q)).map(|b| row_key(&b));
+        let sets = l.sets.iter().filter(|s| s.here).flat_map(|s| s.cmds.iter().filter(|x| matches(x, &q)).map(row_key).collect::<Vec<_>>());
+        built.chain(sets).collect()
+    });
     let body = dynamic(move || {
         let l = snap.get();
         let q = c.q.get().to_lowercase();
@@ -178,7 +186,7 @@ fn list(w: Ws) -> View {
         if !built.is_empty() {
             v = v.child(group_head(w, None, "Built in".to_string(), "every Project".to_string()));
             for b in built {
-                v = v.child(row(w, None, b, &devs));
+                v = v.child(row(w, None, b, &devs, &rf));
             }
         }
         for s in l.sets.iter().filter(|s| s.here) {
@@ -195,7 +203,7 @@ fn list(w: Ws) -> View {
                 v = v.child(ui("Empty. Open a command and choose this Set.").whitespace_normal().px_3().pt_0p5().pb_1p5().text_xs().text_color(theme().faint()));
             }
             for x in shown {
-                v = v.child(row(w, Some(s.clone()), x, &devs));
+                v = v.child(row(w, Some(s.clone()), x, &devs, &rf));
             }
         }
         for e in &l.errors {
@@ -390,7 +398,12 @@ pub(crate) fn check(on: bool) -> View {
 /// click says why). No Device is chosen here: its values show as written,
 /// and the tooltip says which saved Devices fill one themselves (`devs`,
 /// commands-review 11).
-fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[log_core::device::Device]) -> View {
+/// What tells a command's row from another's: its Set and its name.
+fn row_key(c: &TermCmd) -> String {
+    format!("{:?}/{}", c.from, c.name)
+}
+
+fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[log_core::device::Device], rf: &crate::kit::row_focus::RowFocus<String>) -> View {
     let why = untracked(|| why_not(w, set.as_ref(), &c));
     let hidden = w.cmds.loaded().with_untracked(|l| l.hidden_by(&c));
     let usable = why.is_none();
@@ -419,6 +432,9 @@ fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[log_core::device::Device]
         .hover_bg()
         .tooltip(tip(tip_text))
         .test_id(&format!("cmds-row-{}", c.name))
+        .element_ref(&rf.item(&row_key(&c)))
+        .on_focus(rf.on_focus(&row_key(&c)))
+        .on_blur(rf.on_blur(&row_key(&c)))
         .on_press(move |e: &PressEvent| if e.clicks >= 2 { run_in_tab(w, &run_c) } else { edit(w, &whole(w, &edit_c)) })
         .on_context_menu(move |_: &ContextMenuEvent| row_menu(w, &whole(w, &menu_c)))
         .child(icon(Lucide::Play, PLAY_ICON).text_color(if usable { theme().ok_text() } else { theme().ghost() }))

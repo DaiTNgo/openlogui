@@ -7,7 +7,6 @@
 //! password, token, key file or Server id is ever in it.
 
 use crate::view::{TabView};
-use log_core::view_cols::{Cols};
 use crate::mcp::agent_groups::group_color;
 use crate::mcp::state_lists;
 use crate::highlight::SpaceHighlightsExt as _;

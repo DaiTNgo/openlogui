@@ -33,12 +33,15 @@ pub(in crate::devices) use test_foot::{answer_question, reset as reset_test, tes
 pub(in crate::devices) use sign_in::number_of;
 use sign_in::sign_in;
 use forwards::{keepalive, port_forwards};
-use route::{jump_blocked, route, route_hops};
+use route::route;
 pub(in crate::devices) use meta::chip_pill;
 use meta::{agents, chip_x, refresh, remove, save, tags};
+#[cfg(test)]
 pub(crate) use adb::tcpip_note_shown;
 pub(in crate::devices) use adb::{connected_over_usb, run_switch};
-use adb::{By, adb_entered_by, adb_points_at, adb_section};
+use adb::{By, adb_section};
+#[cfg(test)]
+use adb::{adb_entered_by, adb_points_at};
 pub(crate) use pair::SWITCH_ENCRYPTED;
 use pair::pair_section;
 pub(in crate::devices) use logcat::reveal_logcat_when_built;

@@ -18,7 +18,7 @@ mod telemetry;
 mod form;
 
 pub(crate) use page::format_page;
-pub(crate) use telemetry::{LineKind, TelPreview, TelState, plugin_lines, preview_otlp, setting_value, telemetry_title, typed_value};
+pub(crate) use telemetry::TelState;
 use telemetry::{preview_tel, tel_label, telemetry_section};
 
 

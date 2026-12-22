@@ -11,7 +11,6 @@ use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::path::PathBuf;
-use std::rc::Rc;
 use crate::live::open_picker::IntoNow;
 use crate::live::open_picker::into_now;
 use crate::live::open_picker::keep_recent;

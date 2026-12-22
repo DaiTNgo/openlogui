@@ -39,9 +39,6 @@ pub const COMMANDS: &[&str] = &["log_terminal.toggle"];
 /// What MCP answers to a Command that would reach a Log Terminal.
 pub const NOT_FOR_AGENTS: &str = "A Log Terminal is the user's: it runs what they type, and no Command, tool or agent reaches it.";
 
-/// The id prefix of every Command that reaches a Log Terminal.
-pub const COMMAND_PREFIX: &str = crate::command::LOG_TERMINAL_PREFIX;
-
 /// Whether palette Command `id` reaches a Log Terminal.
 pub fn is_log_terminal_command(id: &str) -> bool {
     crate::command::is_log_terminal_command(id)

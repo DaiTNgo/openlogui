@@ -3,10 +3,8 @@
 use crate::spaces::{Build};
 use log_core::view_cols::{ViewCol};
 use crate::kit::colors;
-use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 use std::sync::{Arc, Mutex};
 use crate::view::grid::Cache;
 use crate::view::grid::GutterState;

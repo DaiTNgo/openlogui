@@ -39,8 +39,6 @@ use nsh_core::prelude::*;
 use serde_json::{Value, json};
 use std::cell::Cell;
 
-/// Why `run_command` runs nothing while Allow control is off.
-pub use log_core::agent_gate::CONTROL_OFF;
 
 /// The arguments of `run_command`.
 #[derive(serde::Deserialize, rmcp::schemars::JsonSchema)]

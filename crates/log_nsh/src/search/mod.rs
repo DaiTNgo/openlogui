@@ -35,5 +35,4 @@ pub(crate) use model::{Bad, Compiled, SameSearch, Search};
 use model::SCAN_BLOCK;
 pub(crate) use scan::scan;
 pub(crate) use actions::{SearchView, install, position, start, step};
-use actions::position_label;
-pub(crate) use paint::{Finds, PIECES_AFTER, field_segments, hit_bg, painted_marked, painted_message, painted_pieces, pieces_of};
+pub(crate) use paint::{Finds, PIECES_AFTER, field_segments, hit_bg, painted_marked, painted_message, painted_pieces};

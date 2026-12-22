@@ -7,7 +7,6 @@ use crate::ws::Ws;
 use log_core::device;
 use std::path::Path;
 use std::path::PathBuf;
-use super::files;
 use super::files_view;
 use super::xfer;
 

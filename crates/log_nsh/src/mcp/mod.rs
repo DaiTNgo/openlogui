@@ -18,7 +18,7 @@
 // layout shim: ticket 15 (Agent Groups live in `spaces/agent_groups.rs` and `view/agent_groups.rs`)
 pub(crate) mod agent_groups {
     pub use crate::spaces::agent_groups::*;
-    pub use crate::view::agent_groups::*;
+    
 }
 
 pub mod bridge;

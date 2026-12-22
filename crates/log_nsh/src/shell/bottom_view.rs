@@ -6,7 +6,7 @@ use crate::kit::colors;
 use crate::kit::tokens::AppTheme;
 use nsh_icon_lucide::Lucide;
 use crate::bottom::{
-    DropKind, FpTab, Grab, KINDS, MoveTo, Rect, Slot, absent_text, active, bottom_splitter, bottom_touch, cols, drag_left, drag_over, drop_group, drop_lift, edge_bands_but, focus_part, hide, id_of, idx, in_sight, is_open, key_of,
+    DropKind, FpTab, Grab, KINDS, MoveTo, Rect, Slot, absent_text, active, bottom_splitter, bottom_touch, cols, drag_left, drag_over, drop_group, drop_lift, edge_bands_but, focus_part, hide, id_of, idx, in_sight, key_of,
     lift, move_to, name_of, no_split_cols, open_in, open_on, place_items, present, presence, share_widths, slot, splitter,
 };
 use crate::ws::*;

@@ -9,13 +9,14 @@
 
 use nsh_icon_lucide::Lucide;
 use crate::kit::colors;
-use log_core::hl_template::{FormatKey, HlRule, Source, SpaceHighlights, Template, TemplateChanged, TemplateId, from_clipboard_text, to_clipboard_text};
+use log_core::hl_template::{FormatKey, HlRule, Source, SpaceHighlights, TemplateChanged, TemplateId, from_clipboard_text, to_clipboard_text};
 use log_core::hl_template_store::{self as templates};
 use crate::kit::*;
 use nsh_base::theme;
 use crate::ws::*;
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 use nsh_core::element::input;
+use nsh_core::keyboard::KeyEvent;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use crate::highlight::paint::{RULE_COLOR_NAMES, Rule, RuleKind, rule_colors};
@@ -585,6 +586,8 @@ pub(crate) fn highlights_panel(w: Ws, up: Up) -> View {
         })
         .child(icon(Lucide::Plus, size::ICON_XS).text_color(theme().primary))
         .child(ui("New rule").text_xs().text_color(theme().primary));
+    // Focus goes to a neighbor when the focused rule's × removes it (or Undo takes its add back).
+    let rf = crate::kit::row_focus::RowFocus::new(move || fh.rules.with(|v| v.iter().map(|r| r.id).collect()));
     // The picker of the Highlight Template this Log Space follows sits in the title, before New rule.
     let actions = view().flex_row().items_center().gap_1().child(crate::highlight::panel::picker_button(w, up.put)).child(new_btn);
     view()
@@ -603,7 +606,7 @@ pub(crate) fn highlights_panel(w: Ws, up: Up) -> View {
             let mut list = view().pt_1().test_id("hl-rules");
             for r in rules {
                 let id = r.id;
-                list = list.child(rule_row(w, r, editing == Some(id), up));
+                list = list.child(rule_row(w, r, editing == Some(id), up, &rf));
                 if recolor == Some(id) {
                     list = list.child(recolor_row(w, up.put, id));
                 }
@@ -683,7 +686,7 @@ fn rule_preview(color: u32, condition: String) -> View {
 /// its color (pressed: the swatches to pick another), its condition (a
 /// double click edits it in place), its switch and its ×. No count of the
 /// rows it paints. One on a column the Log Space shown has not is dimmed.
-fn rule_row(w: Ws, r: Rule, editing: bool, up: Up) -> View {
+fn rule_row(w: Ws, r: Rule, editing: bool, up: Up, rf: &crate::kit::row_focus::RowFocus<u64>) -> View {
     let fh = w.hl;
     let id = r.id;
     // Read in the row's own bindings (opacity, tooltip), not here: `column_gone`
@@ -707,11 +710,26 @@ fn rule_row(w: Ws, r: Rule, editing: bool, up: Up) -> View {
         .items_center()
         .justify_center()
         .cursor_pointer()
+        // Keyboard: Alt+↑ / Alt+↓ (Option on macOS) moves the rule (highlight/reorder.rs).
+        .focusable(true)
+        .on_focus(move || fh.hover.set(Some(id)))
+        .on_blur(move || {
+            if fh.hover.get_untracked() == Some(id) {
+                fh.hover.set(None);
+            }
+        })
+        .on_key_down(move |e: &KeyEvent| {
+            let m = e.modifiers;
+            if let Some(step) = crate::highlight::reorder::step_of(&e.key, m.alt, m.ctrl, m.shift, m.cmd) {
+                fh.move_rule_by(w, up.put, id, step);
+            }
+        })
         .label("Drag to reorder: the rule on top wins")
         .test_id(&format!("hl-grip-{id}"))
         .drag_value(DragValue::new(RuleDrag(id)))
         .drag_preview(rule_preview(r.color, r.text.clone()))
         .child(icon(Lucide::GripVertical, size::ICON_XS).text_color(move || if fh.hover.get() == Some(id) { theme().faint() } else { theme().faint().opacity(0.0) }));
+    let grip = if fh.moved.get_untracked() == Some(id) { grip.element_ref(&fh.moved_ref) } else { grip };
     let swatch = view()
         .w(px(size::ICON_SM))
         .h(px(size::ICON_SM))
@@ -846,6 +864,9 @@ fn rule_row(w: Ws, r: Rule, editing: bool, up: Up) -> View {
             inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
                 .label("Remove the rule")
                 .test_id(&format!("hl-remove-{id}"))
+                .element_ref(&rf.item(&id))
+                .on_focus(rf.on_focus(&id))
+                .on_blur(rf.on_blur(&id))
                 .on_press(move || fh.remove_rule(w, up.put, id))
                 .child(icon(Lucide::X, size::ICON_XS).text_color(theme().muted_foreground)),
         )

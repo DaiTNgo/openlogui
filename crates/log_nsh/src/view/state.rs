@@ -71,7 +71,7 @@ impl ViewsState {
     pub fn hscroll_w_binding(self) -> Signal<f32> {
         self.hscroll_w
     }
-    pub fn widths(self) -> ReadSignal<ColWidths> {
+    pub(crate) fn widths(self) -> ReadSignal<ColWidths> {
         self.widths.read_only()
     }
 }

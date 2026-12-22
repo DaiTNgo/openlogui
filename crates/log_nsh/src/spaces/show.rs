@@ -28,7 +28,7 @@ fn leave_view(w: Ws) {
 /// kept when that tab showed (`show_view`): it is only put back.
 pub fn activate(w: Ws, sp: Option<SharedSpace>) {
     note_tab_shown(w);
-    let Ws { file, selected, list, .. } = w;
+    let Ws { file: _, selected, list, .. } = w;
     let scroll_to_top = batch(|| {
         let from_agent = !w.shown.get_untracked().is_user();
         if from_agent {

@@ -12,8 +12,6 @@
 //! then takes `<service>`; on a Device with a Device Variable `service`, its
 //! value is used and nothing is asked (`engine::spec_on`).
 
-use super::loaded;
-use super::state;
 use nsh_icon_lucide::Lucide;
 use super::dock::{check, small_btn};
 use crate::kit::tokens::AppTheme;

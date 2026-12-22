@@ -15,7 +15,7 @@
 //! `log_core::agent_gate`; the Level::Devices gate on the window is `devices::cmds::agent_gate`.
 
 use log_core::device::Device;
-use log_core::prefs::{self, Prefs};
+use log_core::prefs::Prefs;
 use crate::ws::Ws;
 
 pub use crate::command::Level;

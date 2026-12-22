@@ -4,7 +4,7 @@
 
 **Blocked by:** 02, 03 (they edit the same `DEFS`)
 
-**Status:** needs-triage
+**Status:** ready-for-human
 
 Found by reading `prefs.rs` `DEFS` and `settings/page.rs` `rows` (a `group` caption draws only on the first row of a group).
 
@@ -19,3 +19,7 @@ Found by reading `prefs.rs` `DEFS` and `settings/page.rs` `rows` (a `group` capt
 - [ ] Row "Appearance" → "Light or dark"; test ids (`set-appearance-*`) keep the key
 - [ ] Help of the five long rows cut to one sentence; what is cut goes to CONTEXT.md if it is a rule
 - [ ] `place` of Search Highlight reads "Bottom View"
+
+## Comments
+
+2026-12-22: implemented on branch `claude/settings-organization`; not compiled, not tested, not merged into main.

@@ -173,6 +173,7 @@ fn checkbox_component(ticked: bool, size: f32, color: AdaptiveColor, mark: Icon,
 }
 
 /// A checkbox that owns its press and `id`, in the look of [`checkbox`].
+#[allow(dead_code)] // kept as kit API; tests read its source
 pub(crate) fn checkbox_btn(ticked: bool, size: f32, color: impl Into<AdaptiveColor>, mark: Icon, label: impl Into<SharedString>, id: &str, press: impl Fn() + 'static) -> View {
     checkbox_component(ticked, size, color.into(), mark, label, Some(id), false, press)
 }

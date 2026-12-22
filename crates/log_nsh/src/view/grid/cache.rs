@@ -32,7 +32,7 @@ pub(crate) struct Cache {
     tick: u64,
 }
 
-struct Kept {
+pub(crate) struct Kept {
     pub(crate) line: usize,
     used: u64,
     pub(crate) row: ParsedRow,

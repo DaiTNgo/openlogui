@@ -11,7 +11,7 @@ use std::ops::Range;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 use crate::kit::tokens::Palette;
-pub use crate::kit::{Span, level_color, spans_of}; // layout shim: ticket 19
+pub use crate::kit::{level_color, spans_of}; // layout shim: ticket 19
 use crate::kit::token_color;
 
 

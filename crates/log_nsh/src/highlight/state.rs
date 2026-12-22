@@ -30,6 +30,9 @@ pub struct Highlights {
     pub(in crate::highlight) drop_over: Signal<Option<(u64, bool)>>,
     /// The rule row under the pointer: it shows its grip.
     pub(in crate::highlight) hover: Signal<Option<u64>>,
+    /// The rule just moved by keyboard, and the ref its grip takes to get focus back.
+    pub(in crate::highlight) moved: Signal<Option<u64>>,
+    pub(in crate::highlight) moved_ref: nsh_core::element::ElementRef,
     /// "Manage templates of ‹format›…": the format whose Highlight Templates
     /// Settings ▸ Log Formats is asked to show (Settings reads it, then sets it None).
     pub(in crate::highlight) manage: Signal<Option<FormatKey>>,
@@ -64,6 +67,8 @@ impl Highlights {
             recolor: signal(None),
             drop_over: signal(None),
             hover: signal(None),
+            moved: signal(None),
+            moved_ref: nsh_core::element::element_ref(),
             manage: signal(None),
             save_open: signal(false),
             save_name: signal(String::new()),

@@ -58,3 +58,18 @@ sidebar tree. Tickets 01–03.
 - 02 Tooltips and popups: `Tooltip`, `Popover`, `Menu`/`ContextMenu`, `AlertDialog`/`Sheet` for dialogs
 - 03 Tabs, Tree, Select, Dock: resolved, see its Answer; follow-ups 05 (Tabs), 06 (Select), 07 (ResizeHandle)
 - 04 ADR: "widgets come from nsh-base unless a ticket proves it cannot" (the widget twin of the token decision)
+
+# Review again, 2026-12-22 (after the moves)
+
+Source read only; nothing built, run or tested.
+
+**Yes, there is a component set now**: `crates/log_nsh/src/kit/` holds the look on nsh-base's behaviour: `Button`,
+`Toggle`, `Switch`, `Checkbox`, `RadioGroup`, `ColorSwatch`, `Dialog`, `Popover`, `Tooltip`, `Menu`, `Toolbar`, `Progress`. It is a
+module of `log_nsh`, not a crate. `Tabs`, `Accordion`, `Collapsible`, `Select`, `NumberInput`, `TitleBar`, `resize_handle` and
+`Terminal` are used straight from the features.
+
+**Not complete**: tickets 10 (action button), 11 (text field), 12 (pressable rows, guard); `reuse-review/03`
+(`AlertDialog`) and `/04` (`Command`) are still open, 0 uses in the code.
+
+Tickets 01, 02, 05, 06, 07 here still say `ready-for-agent`, but the code has their main change
+(`kit/buttons.rs`, `kit/overlay.rs`, `shell/tab_bar.rs`, `devices/settings/route.rs`, `bottom/dnd.rs`). Check their boxes, then close them.
