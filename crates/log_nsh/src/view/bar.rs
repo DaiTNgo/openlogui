@@ -17,8 +17,8 @@ use std::sync::Arc;
 const GO_TO_W: f32 = 186.0;
 /// The least Go to time gets: it gives way, before the Scope chip's "Drop them now" goes under the right dock.
 const GO_TO_MIN_W: f32 = 120.0;
-/// The least Search gets, before Go to time gives way.
-const SEARCH_MIN_W: f32 = 350.0;
+/// The least Search gets: with both docks open, the Scope chip and "Drop them now" still end before Pause.
+const SEARCH_MIN_W: f32 = 300.0;
 /// The Search History list's width.
 const HISTORY_W: f32 = 420.0;
 
@@ -413,21 +413,17 @@ fn scope_chip(w: Ws) -> View {
         let Some((id, _)) = crate::spaces::show::view_key(w) else { return view() };
         let Some(chip) = crate::live::scope::chip(w, id) else { return view() };
         let off = chip.text == "Scope off";
-        let main = pressable()
-            .h(px(size::BTN_SM))
-            .flex_shrink(1.0)
-            .min_w(px(0.0))
-            .px_2()
-            .rounded_md()
-            .items_center()
-            .bg(if off { theme().background } else { theme().primary_soft() })
-            .label("Which lines are kept: open the Scope")
-            .test_id("scope-chip")
+        // An edge while it narrows, not a toggle's ground: a press opens the panel and switches nothing.
+        let main = btn(chip.text.clone(), "scope-chip")
+            .appearance(if off { Appearance::Subtle } else { Appearance::Secondary })
+            .tone(if off { BtnTone::Neutral } else { BtnTone::Accent })
+            .size(BtnSize::Small)
+            .cut()
+            .name("Which lines are kept: open the Scope")
             .on_press(move || {
                 w.panel.set(Panel::Scope);
                 w.side.set(true);
-            })
-            .child(ui(chip.text.clone()).truncate().min_w(px(0.0)).text_xs().text_color(if off { theme().muted_foreground } else { theme().primary }));
+            });
         let mut row = view().flex_row().items_center().flex_shrink(1.0).min_w(px(0.0)).ml_2p5().gap_1().child(main);
         if let Some(n) = chip.drop {
             row = row.child(

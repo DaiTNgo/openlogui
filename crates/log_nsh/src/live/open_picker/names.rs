@@ -145,24 +145,12 @@ pub(crate) fn names_panel(w: Ws, now: IntoNow) -> View {
             // Into an open Log Space: its name, off, in the field's place, so
             // the rows keep their places (ticket 20).
             // Read by the text itself, so a rename does not make the fields again.
-            let into = move || SharedString::from(now.id.get().and_then(|id| now.rows.with(|r| r.iter().find(|x| x.id == id).map(|x| x.name.clone()))).unwrap_or_default());
+            let into = move || now.id.get().and_then(|id| now.rows.with(|r| r.iter().find(|x| x.id == id).map(|x| x.name.clone()))).unwrap_or_default();
             v = v.child(
                 labelled_row(
                     "Name",
                     LABEL_W,
-                    view()
-                        .w(px(SPACE_NAME_W))
-                        .h(px(size::ROW_H))
-                        .flex_none()
-                        .flex_row()
-                        .items_center()
-                        .px_2()
-                        .rounded_md()
-                        .border_1()
-                        .border_color(theme().border)
-                        .opacity(alpha::DISABLED)
-                        .test_id("pk-space-name-off")
-                        .child(mono(into).truncate().text_xs().text_color(theme().faint())),
+                    field().width(SPACE_NAME_W).flex_none().label("Log Space name").value(into).off().test_id("pk-space-name-off"),
                 ),
             );
         }

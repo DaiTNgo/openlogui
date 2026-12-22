@@ -48,9 +48,10 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                         .label(mono(label).flex_1().text_color(theme().foreground))
                         .label_position(LabelPosition::Before)
                         .row(RowSize::Medium)
+                        // The names line up with the Filter's column names.
+                        .indent(crate::filter::panel::NAME_X - sp::SM)
                         // Switched here, SOURCE no longer follows Settings' Source Column.
                         .on_change(move |_| w.vw.flip_col(&k))
-                        .pl(px(crate::filter::panel::NAME_X - sp::SM)) // style-ok: the names line up with the Filter's column names
                         .mx_1p5()
                 };
                 let m = merged.get();
@@ -60,8 +61,8 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
                 let fixed = |label: &'static str, note: &'static str, id: &'static str| {
                     list_row(id)
                         .inert()
+                        .indent(crate::filter::panel::NAME_X - sp::SM)
                         .face()
-                        .pl(px(crate::filter::panel::NAME_X - sp::SM)) // style-ok: the names line up with the Filter's column names
                         .mx_1p5()
                         .child(mono(label).flex_1().text_color(theme().foreground))
                         .child(ui(note).text_xs().text_color(theme().faint()))
@@ -90,26 +91,18 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
         // The footer, in line with the status bar: a button per panel (pressing the
         // one that shows does nothing, so a stray click never closes the dock), then
         // the one that hides the dock.
-        let mut footer = view()
-            .h(px(size::SMALL_BAR_H))
-            .flex_none()
-            .flex_row()
-            .items_center()
-            .gap_0p5()
-            .px_1p5()
-            .bg(theme().muted)
-            .border_t(px(1.0))
-            .border_color(theme().border)
-            .test_id("right-dock-footer");
+        let mut footer = small_toolbar(true).accessibility_label("Panels").test_id("right-dock-footer");
         for p in Panel::FOOTER {
             footer = footer.child(
                 dock_btn(p.icon(), p.tip(), p.button_id(), move || panel.get() == p)
-                    .on_press(move || panel.set(p))
-                    .relative()
-                    // A dot while the Filter has conditions on.
-                    .child(when(move || p == Panel::Filter && fh.active(w) > 0, move || view().absolute().top_0p5().right_1().child(dynamic(move || dot(if fh.paused() { theme().ghost() } else { theme().primary }, size::DOT_SM)))))
-                    // A dot while a Highlight Template this Log Space left has changed and the Highlights panel does not show (no mark on the sidebar).
-                    .child(when(move || p == Panel::Highlights && panel.get() != Panel::Highlights && crate::highlight::panel::has_notice(w), move || view().absolute().top_0p5().right_1().test_id("hl-changed-dot").child(dot(theme().primary, size::DOT_SM)))),
+                    // A dot while the Filter has conditions on; and while a Highlight Template this Log Space left has
+                    // changed and the Highlights panel does not show (no mark on the sidebar).
+                    .badge_dot(if p == Panel::Highlights { "hl-changed-dot" } else { "filter-dot" }, move || match p {
+                        Panel::Filter if fh.active(w) > 0 => Some(if fh.paused() { theme().ghost() } else { theme().primary }),
+                        Panel::Highlights if panel.get() != Panel::Highlights && crate::highlight::panel::has_notice(w) => Some(theme().primary),
+                        _ => None,
+                    })
+                    .on_press(move || panel.set(p)),
             );
         }
         let footer = footer.child(spacer()).child(
@@ -161,10 +154,11 @@ fn detected_columns(w: Ws, fmt: Memo<Vec<String>>) -> impl IntoElement {
                     .label(mono(key.clone()).flex_1().text_color(theme().foreground))
                     .label_position(LabelPosition::Before)
                     .row(RowSize::Medium)
+                    // The names line up with the Filter's column names.
+                    .indent(crate::filter::panel::NAME_X - sp::SM)
                     .on_change(move |_| {
                         w.vw.toggle_det_col(&k3);
                     })
-                    .pl(px(crate::filter::panel::NAME_X - sp::SM)) // style-ok: the names line up with the Filter's column names
                     .mx_1p5(),
             );
         }
@@ -245,8 +239,9 @@ fn scope_panel(w: Ws) -> View {
             .held(held)
             .label(words)
             .row(RowSize::Medium)
+            // The names line up with the Filter's column names.
+            .indent(crate::filter::panel::NAME_X - sp::SM)
             .on_change(move |_| flip())
-            .pl(px(crate::filter::panel::NAME_X - sp::SM)) // style-ok: the names line up with the Filter's column names
             .mx_1p5()
     });
     let patterns = dynamic(move || {

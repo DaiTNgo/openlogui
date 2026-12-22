@@ -141,3 +141,17 @@ in the Widget Book.
 
 `defaultChecked` (the app owns every value), `disabledFocusable`, `CompoundButton`: nothing here needs them today. If one is needed, use
 Fluent's name.
+
+## Added 2026-12-22 (tickets 18-22)
+
+| On | Prop | From |
+|---|---|---|
+| Button | `badge`, `badge_dot` | Fluent `CounterBadge` |
+| Button | `secondary` | Fluent `CompoundButton` |
+| Button | `media` (an element in the icon's place) | Fluent `icon` slot |
+| Button | `attention`, `dimmed`, `cut`, `folds` | ours |
+| `split_btn(action, name, id)` | `on_press(press, more)` | Fluent `SplitButton` |
+| Field | `off` | Fluent `Input` `disabled` |
+| `list_row`, `checkbox`, `switch` | `indent` | Fluent `Tree` |
+| `list_row` | `passive` | Fluent `ListItem` without `onAction` |
+| `dialog_head(title, what)` | | Fluent `DialogTitle` |
