@@ -17,7 +17,7 @@ use crate::kit::overlay::{menu_list, menu_popup_style};
 use nsh_base::{MenuEvent, menu, menu_item};
 use nsh_base::theme;
 use crate::ws::*;
-use nsh_core::element::{ElementRef, input, overlay};
+use nsh_core::element::{ElementRef, overlay};
 use nsh_core::overlay::{Align, Placement};
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
@@ -52,16 +52,9 @@ const MENU_ITEM_H: f32 = 40.0;
 pub fn panel(w: Ws) -> View {
     let Ws { dev, .. } = w;
     let field = |id: &'static str, placeholder: &'static str, sig: Signal<String>| {
-        input()
+        field_sm()
+            .words()
             .flex_1()
-            .h(px(size::ROW_H))
-            .px_2()
-            .rounded_md()
-            .border_1()
-            .border_color(theme().border)
-            .bg(theme().background)
-            .font_family(sans())
-            .text_xs()
             .placeholder(placeholder)
             .value(sig)
             .on_change(move |s: &str| sig.set(s.to_string()))
@@ -83,26 +76,15 @@ pub fn panel(w: Ws) -> View {
         let q = q.get();
         let mut v = view().py_1().test_id("dev-list");
         if all.is_empty() {
-            let btn = |label: &'static str, id: &'static str, go: Box<dyn Fn()>| {
-                row_btn()
-                    .mx_2()
-                    .h(px(size::SMALL_BAR_H))
-                    .gap_1p5()
-                    .px_2p5()
-                    .rounded_md()
-                    .test_id(id)
-                    .on_press(move || go())
-                    .child(icon(Lucide::Plus, size::ICON_XS).text_color(theme().primary))
-                    .child(ui(label).text_color(theme().primary))
-            };
+            let add = |label: &'static str, id: &'static str, go: Box<dyn Fn()>| btn(label, id).tone(BtnTone::Accent).icon(Lucide::Plus).size(BtnSize::Bar).on_press(move || go()).mx_2().mb_1();
             return v
-                .child(text("No Devices yet").font_family(sans()).text_xs().text_color(theme().faint()).px_3p5().pt_2p5().pb_1p5())
-                .child(btn("Import from ~/.ssh/config…", "dev-import", Box::new(move || super::import_ssh_config(w))))
-                .child(btn("Add Device…", "dev-add", Box::new(move || super::add_device(w))));
+                .child(note("No Devices yet", NoteTone::Hint).px_3p5().pt_2p5().pb_1p5())
+                .child(add("Import from ~/.ssh/config…", "dev-import", Box::new(move || super::import_ssh_config(w))))
+                .child(add("Add Device…", "dev-add", Box::new(move || super::add_device(w))));
         }
         let found: Vec<Device> = all.into_iter().filter(|d| d.matches(&q)).collect();
         if found.is_empty() {
-            return v.child(text(format!("No Device matches “{}”", q.trim())).font_family(sans()).text_xs().text_color(theme().muted_foreground).p_3().test_id("dev-none"));
+            return v.child(empty_state(format!("No Device matches “{}”", q.trim()), NoteTone::Muted, "dev-none", Vec::new()));
         }
         for d in found {
             v = v.child(row(w, d, &rf));
@@ -122,28 +104,15 @@ pub fn add_menu(w: Ws, anchor: ElementRef, trigger: View) -> View {
     // under the ▾ too, like the menu, over the panel.
     let quick = when(move || dev.quick.get().is_some(), move || {
         let typed = signal(dev.quick.get_untracked().unwrap_or_default());
-        let card = view()
-            .w(px(MENU_CARD_W))
+        let card = popover_card(MENU_CARD_W)
             .p_2()
             .gap_1()
-            .rounded_lg()
-            .border_1()
-            .border_color(theme().border)
-            .bg(theme().background)
             .test_id("dev-quick-card")
-            .child(ui("Quick Connect").text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().muted_foreground))
+            .child(cap("Quick Connect"))
             .child(
                 view().flex_row().gap_1p5().child(
-                    input()
+                    field_sm()
                         .flex_1()
-                        .h(px(size::ROW_H))
-                        .px_2()
-                        .rounded_md()
-                        .border_1()
-                        .border_color(theme().primary_border())
-                        .bg(theme().background)
-                        .font_family(crate::kit::mono_family())
-                        .text_xs()
                         .placeholder("user@host[:port][:/path]")
                         .value(typed)
                         .on_change(move |s: &str| typed.set(s.to_string()))
@@ -152,12 +121,7 @@ pub fn add_menu(w: Ws, anchor: ElementRef, trigger: View) -> View {
                         .test_id("dev-quick"),
                 ),
             )
-            .child(
-                text("Opens the Device with that address, saving it when it is new.")
-                    .font_family(sans())
-                    .text_xs()
-                    .text_color(theme().hint()),
-            );
+            .child(note("Opens the Device with that address, saving it when it is new.", NoteTone::Hint));
         crate::kit::overlay::popover_at(&anchor, Placement::Bottom, Align::End, sp::XS, move || dev.quick.set(None), card)
     });
 
@@ -299,14 +263,14 @@ fn ask_delete(w: Ws, name: String) -> View {
                 .child(ui(name.clone()).flex_shrink(1.0).min_w(px(0.0)).number_of_lines(1u32).text_overflow(nsh_core::EllipsizeMode::Middle).text_color(theme().destructive).font_weight(FontWeight::MEDIUM))
                 .child(ui("?").flex_none().text_color(theme().destructive)),
         )
-        .child(ui("This cannot be undone.").text_xs().text_color(theme().muted_foreground))
+        .child(note_line("This cannot be undone.", NoteTone::Muted))
         .child(
             view()
                 .flex_row()
                 .gap_1p5()
                 .justify_end()
-                .child(super::tab::button("Cancel", "dev-delete-cancel", false, cancel))
-                .child(super::tab::button("Delete", "dev-delete-go", true, move || super::remove(w, &n))),
+                .child(btn("Cancel", "dev-delete-cancel").size(BtnSize::Row).on_press(cancel))
+                .child(btn("Delete", "dev-delete-go").primary(true).size(BtnSize::Row).on_press(move || super::remove(w, &n))),
         )
         .child(overlay().anchor(&me).on_press_outside(move |_: &Point<Points>| cancel()))
 }

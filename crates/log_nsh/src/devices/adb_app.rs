@@ -8,7 +8,6 @@ use log_core::device::{Device, LogcatSpec, adb::DEFAULT_BUFFERS};
 use crate::kit::*;
 use nsh_base::theme;
 use crate::ws::*;
-use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 
@@ -57,16 +56,8 @@ pub fn with_app(typed: &str, app: &str) -> String {
 /// and Edit… of a Logcat.
 pub fn app_field(value: Signal<String>, apps: Signal<Vec<String>>, id: &'static str, changed: impl Fn(String) + Clone + 'static) -> View {
     let c = changed.clone();
-    let field = input()
+    let field = field()
         .flex_1()
-        .h(px(size::SMALL_BAR_H))
-        .px_2()
-        .rounded_md()
-        .border_1()
-        .border_color(theme().border)
-        .bg(theme().background)
-        .font_family(crate::kit::mono_family())
-        .text_xs()
         .placeholder("Every app")
         .label("App")
         .value(value)

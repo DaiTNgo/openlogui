@@ -10,6 +10,7 @@ use nsh_core::prelude::*;
 use crate::kit::overlay::menu_list;
 use crate::kit::overlay::menu_row;
 use log_core::device::Kind;
+use nsh_icon_lucide::Lucide;
 use nsh_base::theme;
 use super::NAME_INSET;
 use super::ROW_MENU_W;
@@ -26,7 +27,18 @@ pub(super) fn logcat_row(w: Ws, name: &str, rt: &Rt, app: Signal<String>, apps: 
     let menu_open = rt.menu.as_deref() == Some(crate::devices::LOGCAT_KEY);
     let buffers = devs.get(name).map(|d| adb_app::buffers_text(&d)).unwrap_or_default();
     let (n1, n2, n4) = (name.to_string(), name.to_string(), name.to_string());
-    let dots = view().cursor_pointer().w(px(size::BTN_SM)).h(px(size::BTN_SM)).rounded_md().items_center().justify_center();
+    let dots = ibtn(Lucide::Ellipsis, "More for logcat", "dev-more-logcat")
+        .glyph(size::ICON)
+        .in_row()
+        .popup(move || menu_open)
+        .on_press(move || {
+            if devs.rt_with(&n2, |rt| rt.menu.as_deref() == Some(crate::devices::LOGCAT_KEY)) {
+                devs.update(&n2, |rt| rt.menu = None);
+            } else {
+                crate::devices::logcat_context(w, &n2, None);
+            }
+        });
+    let dots = if menu_open { dots.bg(theme().primary_soft()) } else { dots };
     let line = row_btn()
         .h(px(size::ROW_H))
         .gap_1p5()
@@ -51,21 +63,7 @@ pub(super) fn logcat_row(w: Ws, name: &str, rt: &Rt, app: Signal<String>, apps: 
                 .child(mono("logcat").flex_none().text_color(theme().foreground).test_id("dev-logcat-name"))
                 .child(mono(buffers).flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(theme().faint()).test_id("dev-logcat-buffers")),
         )
-        .child(
-            dots.bg(if menu_open { theme().primary_soft() } else if on { theme().primary_row() } else { theme().sidebar })
-                .hover_in_hover_bg()
-                .tooltip(crate::kit::overlay::tip("More for logcat"))
-                .label("More for logcat")
-                .test_id("dev-more-logcat")
-                .on_press(move || {
-                    if devs.rt_with(&n2, |rt| rt.menu.as_deref() == Some(crate::devices::LOGCAT_KEY)) {
-                        devs.update(&n2, |rt| rt.menu = None);
-                    } else {
-                        crate::devices::logcat_context(w, &n2, None);
-                    }
-                })
-                .child(ui("⋯").text_sm().text_color(theme().muted_foreground)),
-        );
+        .child(dots);
     // A right click on the row opens its menu at the pointer; the ⋯ opens it too (under the row).
     let (na, nb, nc) = (name.to_string(), name.to_string(), name.to_string());
     let line = ctx_menu(

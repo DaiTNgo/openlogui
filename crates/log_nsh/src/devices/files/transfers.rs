@@ -33,23 +33,17 @@ pub(super) fn transfers_panel(w: Ws, name: String) -> View {
                     .pr_2()
                     .border_b(px(1.0))
                     .border_color(theme().cell_line())
-                    .child(ui("Transfers").text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
-                    .child(ui(if editing > 0 { format!("{running} running · {done} done · {editing} editing") } else { format!("{running} running · {done} done") }).flex_1().text_xs().text_color(theme().faint()).test_id("dev-xsum"))
+                    .child(heading("Transfers"))
+                    .child(note_line(if editing > 0 { format!("{running} running · {done} done · {editing} editing") } else { format!("{running} running · {done} done") }, NoteTone::Hint).flex_1().test_id("dev-xsum"))
                     .child(if done > 0 {
-                        pressable()
-                            .px_1p5()
-                            .py_0p5()
-                            .rounded_md()
-                            .test_id("dev-xclear")
-                            .on_press(move || devs.update(&n2, |rt| rt.transfers.retain(|t| !t.finished)))
-                            .child(ui("Clear finished").text_xs().text_color(theme().primary))
+                        text_btn("Clear finished", "dev-xclear", move || devs.update(&n2, |rt| rt.transfers.retain(|t| !t.finished)))
                     } else {
                         view()
                     }),
             )
             .test_id("dev-transfers");
         if transfers.is_empty() {
-            return v.child(text("No transfers yet. Upload, download or drop files in Files.").font_family(sans()).text_xs().text_color(theme().faint()).p_3());
+            return v.child(empty_state("No transfers yet. Upload, download or drop files in Files.", NoteTone::Hint, "dev-xnone", Vec::new()));
         }
         for t in transfers {
             // A file being edited: what it is, how its saves go, Stop.
@@ -69,7 +63,7 @@ pub(super) fn transfers_panel(w: Ws, name: String) -> View {
                                 .flex_row()
                                 .items_center()
                                 .gap_1p5()
-                                .child(ui("✎").text_color(theme().primary))
+                                .child(icon(Lucide::Pencil, size::ICON_SM).text_color(theme().primary))
                                 .child(mono(t.what.clone()).flex_1().truncate().text_xs().text_color(theme().foreground).label(t.what.clone())),
                         )
                         .child(
@@ -77,15 +71,8 @@ pub(super) fn transfers_panel(w: Ws, name: String) -> View {
                                 .flex_row()
                                 .items_center()
                                 .gap_2()
-                                .child(ui(state).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(if t.error.is_some() { theme().destructive } else { theme().hint() }).test_id(&format!("dev-x-state-{id}")))
-                                .child(
-                                    pressable()
-                                        .px_1p5()
-                                        .rounded_md()
-                                        .test_id(&format!("dev-x-stop-{id}"))
-                                        .on_press(move || edit::stop(w, &n, id))
-                                        .child(ui("Stop").text_xs().text_color(theme().primary)),
-                                ),
+                                .child(note_line(state, if t.error.is_some() { NoteTone::Error } else { NoteTone::Hint }).flex_1().min_w(px(0.0)).test_id(&format!("dev-x-state-{id}")))
+                                .child(text_btn("Stop", format!("dev-x-stop-{id}"), move || edit::stop(w, &n, id))),
                         ),
                 );
                 continue;
@@ -107,38 +94,23 @@ pub(super) fn transfers_panel(w: Ws, name: String) -> View {
             // Running or waiting: Cancel.
             let cancel = (!t.finished).then(|| {
                 let (n, id) = (n.clone(), t.id);
-                pressable()
-                    .px_1p5()
-                    .rounded_md()
-                    .test_id(&format!("dev-x-cancel-{id}"))
-                    .on_press(move || xfer::cancel(w, &n, id))
-                    .child(ui("Cancel").text_xs().text_color(theme().primary))
+                text_btn("Cancel", format!("dev-x-cancel-{id}"), move || xfer::cancel(w, &n, id))
             });
             // Failed: Retry copies again only the files that failed.
             let retry = (t.finished && t.error.is_some() && xfer::can_retry(t.id)).then(|| {
                 let (n, id) = (n.clone(), t.id);
-                pressable()
-                    .px_1p5()
-                    .rounded_md()
-                    .test_id(&format!("dev-x-retry-{id}"))
-                    .on_press(move || xfer::retry(w, &n, id))
-                    .child(ui("Retry").text_xs().text_color(theme().primary))
+                text_btn("Retry", format!("dev-x-retry-{id}"), move || xfer::retry(w, &n, id))
             });
             // A finished download: Show in Finder.
             let reveal = t.saved.clone().map(|p| {
-                pressable()
-                    .px_1p5()
-                    .rounded_md()
-                    .test_id(&format!("dev-x-reveal-{}", t.id))
-                    .on_press(move || {
+                text_btn(crate::kit::os_words::show_in_label_here(), format!("dev-x-reveal-{}", t.id), move || {
                         let p = p.clone();
                         w.root.run(|| spawn(async move {
                             if let Err(e) = nsh_core::element::reveal_path(p).await {
                                 w.say(format!("Could not show it: {e}"));
                             }
                         }));
-                    })
-                    .child(ui(crate::kit::os_words::show_in_label_here()).text_xs().text_color(theme().primary))
+                })
             });
             let bar = if t.error.is_some() { theme().destructive } else if t.cancelled { theme().border } else if t.finished { theme().ok_dot() } else { theme().primary };
             v = v.child(
@@ -154,16 +126,13 @@ pub(super) fn transfers_panel(w: Ws, name: String) -> View {
                             .flex_row()
                             .items_center()
                             .gap_1p5()
-                            .child(ui(if t.up { "↑" } else { "↓" }).text_color(if t.up { theme().primary } else { theme().ok_text() }))
+                            .child(icon(if t.up { Lucide::Upload } else { Lucide::Download }, size::ICON_SM).text_color(if t.up { theme().primary } else { theme().ok_text() }))
                             .child(mono(t.what.clone()).flex_1().truncate().text_xs().text_color(theme().foreground).label(t.what.clone()))
                             .child({
                                 // ×: the row goes (a running one is cancelled first).
                                 let (n, id) = (n.clone(), t.id);
-                                box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
-                                    .label(if t.finished { "Remove from the list".to_string() } else { "Cancel and remove from the list".to_string() })
-                                    .test_id(&format!("dev-x-close-{id}"))
-                                    .on_press(move || xfer::close(w, &n, id))
-                                    .child(icon(Lucide::X, size::ICON_SM).text_color(theme().muted_foreground))
+                                let label = if t.finished { "Remove from the list" } else { "Cancel and remove from the list" };
+                                ibtn(Lucide::X, label, format!("dev-x-close-{id}")).no_tip().on_press(move || xfer::close(w, &n, id))
                             }),
                     )
                     // The bar on the full row, the state on its own line with the
@@ -177,9 +146,9 @@ pub(super) fn transfers_panel(w: Ws, name: String) -> View {
                             .gap_2()
                             .child({
                                 // An install's refusal is read whole: its hint is the part that helps.
-                                let line = ui(state).flex_1().min_w(px(0.0));
-                                let line = if t.install && t.error.is_some() { line.whitespace_normal() } else { line.truncate() };
-                                line.text_xs().text_color(if t.error.is_some() { theme().destructive } else { theme().hint() }).test_id(&format!("dev-x-state-{}", t.id))
+                                let tone = if t.error.is_some() { NoteTone::Error } else { NoteTone::Hint };
+                                let line = if t.install && t.error.is_some() { note(state, tone) } else { note_line(state, tone) };
+                                line.flex_1().min_w(px(0.0)).test_id(&format!("dev-x-state-{}", t.id))
                             })
                             .child(retry.unwrap_or_else(view))
                             .child(reveal.unwrap_or_else(view))

@@ -20,7 +20,6 @@ use crate::ws::*;
 use log_core::adb::advanced::{LogcatAdvanced, LogcatLayout, LogcatShape, LogcatTime, unsupported_message, unsupported_words};
 use log_core::remote::PresetFields;
 use log_core::remote::command::check_advanced;
-use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::rc::Rc;
@@ -219,16 +218,8 @@ pub fn app_greyed(adv: AdvState, id: &str, make: impl Fn() -> View + 'static) ->
 
 /// A one-line text field bound to `value`.
 fn text_field(value: Signal<String>, label: &'static str, hint: &'static str, id: &str, changed: Rc<dyn Fn()>) -> impl IntoElement {
-    input()
+    field()
         .flex_1()
-        .h(px(size::SMALL_BAR_H))
-        .px_2()
-        .rounded_md()
-        .border_1()
-        .border_color(theme().border)
-        .bg(theme().background)
-        .font_family(crate::kit::mono_family())
-        .text_xs()
         .placeholder(hint)
         .label(label)
         .value(value)
@@ -249,14 +240,14 @@ fn arow(label: &'static str, control: impl IntoElement) -> View {
         .child(view().flex_1().min_w(px(0.0)).child(control))
 }
 
-/// The lines `items` in `color`, under their field (nothing when there are none).
-fn messages(items: Vec<String>, color: AdaptiveColor, id: &str) -> View {
+/// The lines `items` in `tone`, under their field (nothing when there are none).
+fn messages(items: Vec<String>, tone: NoteTone, id: &str) -> View {
     if items.is_empty() {
         return view();
     }
     let mut col = view().gap_0p5().test_id(id);
     for m in items {
-        col = col.child(text(m).font_family(sans()).text_xs().text_color(color));
+        col = col.child(note(m, tone));
     }
     col
 }
@@ -315,8 +306,8 @@ fn body(adv: AdvState, id: Rc<str>, reads: Reads, runs: Rc<dyn Fn(&LogcatAdvance
     let pid = grey(view().flex_row().w(px(PID_W)).flex_none().child(text_field(adv.pid, "Process id", "pid", &format!("{id}-pid"), changed.clone())), pid_why, &format!("{id}-pid"));
     let regex = grey(view().flex_row().flex_1().min_w(px(0.0)).child(text_field(adv.regex, "Regex", "regex (-e)", &format!("{id}-regex"), changed.clone())), regex_why, &format!("{id}-regex"));
     let (rf, rp) = (id.clone(), id.clone());
-    let refused_filter = dynamic(move || messages(refused_lines(&adv.get()).0, theme().destructive, &format!("{rf}-filter-refused")));
-    let pid_error = dynamic(move || messages(parse_pid(&adv.pid.get()).err().into_iter().collect(), theme().destructive, &format!("{rp}-pid-error")));
+    let refused_filter = dynamic(move || messages(refused_lines(&adv.get()).0, NoteTone::Error, &format!("{rf}-filter-refused")));
+    let pid_error = dynamic(move || messages(parse_pid(&adv.pid.get()).err().into_iter().collect(), NoteTone::Error, &format!("{rp}-pid-error")));
     let device = view().gap_1().child(specs).child(refused_filter).child(view().flex_row().gap_1p5().child(pid).child(regex)).child(pid_error);
 
     // Time: ms, µs, ns, since boot. A word the Device's Android lacks is greyed.
@@ -355,7 +346,7 @@ fn body(adv: AdvState, id: Rc<str>, reads: Reads, runs: Rc<dyn Fn(&LogcatAdvance
 
     // Extra arguments.
     let re = id.clone();
-    let refused_extra = dynamic(move || messages(refused_lines(&adv.get()).1, theme().destructive, &format!("{re}-extra-refused")));
+    let refused_extra = dynamic(move || messages(refused_lines(&adv.get()).1, NoteTone::Error, &format!("{re}-extra-refused")));
     let extra = view().gap_1().child(view().flex_row().child(text_field(adv.extra, "Extra arguments", "other logcat options", &format!("{id}-extra"), changed.clone()))).child(refused_extra);
 
     // What was chosen that the Device's Android lacks, and the command.
@@ -372,7 +363,7 @@ fn body(adv: AdvState, id: Rc<str>, reads: Reads, runs: Rc<dyn Fn(&LogcatAdvance
         if !a.regex.is_empty() {
             said.extend(unsupported(&r, LogcatAdvanced { regex: a.regex.clone(), ..Default::default() }));
         }
-        messages(said, theme().warn_text(), &format!("{ru}-unsupported"))
+        messages(said, NoteTone::Warn, &format!("{ru}-unsupported"))
     });
     let runs_row = dynamic(move || {
         let a = adv.get();
