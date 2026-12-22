@@ -155,7 +155,7 @@ fn act(label: impl Into<SharedString>, id: &str, primary: bool, go: impl Fn() + 
         )
 }
 
-/// Load more, with ▾ for another count than the Load More Step. Always the
+/// Load more, with ▾ for another count than one step. Always the
 /// last of a Break's buttons, so it stays at the strip's right end whatever
 /// comes before it (ticket 17); while older lines are read it shows off.
 fn load_more_button(w: Ws, info: &Info) -> View {
@@ -173,7 +173,7 @@ fn load_more_button(w: Ws, info: &Info) -> View {
         .child(act("▾", "live-load-more-menu", true, move || {
             let mut items = Vec::new();
             for n in [1_000usize, 10_000, 100_000] {
-                let hint = if n == step { "  · Load More Step" } else { "" };
+                let hint = if n == step { "  · default" } else { "" };
                 items.push(
                     MenuItem::new(format!("{} lines{hint}", grouped(n)))
                         .on_select(move || super::load_more(w, Some(n))),

@@ -86,7 +86,11 @@ fn seed(root: &PathBuf) {
     p2.default_logs = "/var/log/api/".into();
     store.put("prod-2", &p2).unwrap();
     // A small Live Window, so Load more and the Full Read Limit show with few lines.
-    std::fs::write(root.join("cfg/settings.tsv"), "liveWindow\t20\nloadMore\t10\nfullRead\t35\n").unwrap();
+    std::fs::write(root.join("cfg/settings.tsv"), "liveWindow\t20\nfullRead\t35\n").unwrap();
+    // SAFETY: set before the engine starts; tests take turns (`serial`).
+    unsafe {
+        std::env::set_var("LOG_NSH_LOAD_MORE_STEP", "10");
+    }
 }
 
 /// The room between `sel`'s right edge and the view bar's: the same on every log tab.

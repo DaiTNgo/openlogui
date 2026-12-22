@@ -108,7 +108,7 @@ pub fn put_cleared_back(w: Ws, id: u64, kept: Vec<held::ClearedText>) {
     }
 }
 
-/// Load more: `n` older lines (None: the Load More Step) of each Remote File.
+/// Load more: `n` older lines (None: `LOAD_MORE_STEP`) of each Remote File.
 pub fn load_more(w: Ws, n: Option<usize>) {
     let mut r = (0, 0);
     let name = w.space_name();

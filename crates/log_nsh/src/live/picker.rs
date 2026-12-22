@@ -445,13 +445,13 @@ pub(crate) fn end_watch(id: u64, device: &str, pat: &str) -> u64 {
     })
 }
 
-/// Every "Look for new files every" seconds, while the Live Log Space `id`
+/// Every [`held::GLOB_SCAN`](crate::live::held::GLOB_SCAN) seconds, while the Live Log Space `id`
 /// is open: files of the glob `pat` that are not followed yet join it, up to
 /// Files per Live Glob; the status bar says how many more wait. While no tab
 /// reads it (rule 44) it looks for nothing; read again, it looks at once
 /// ([`rescan`]). A watch of the same glob started before ends.
 pub fn watch_glob(w: Ws, id: u64, device: String, pat: String) {
-    let secs = w.set.prefs.with_untracked(|p| p.number("globScan")).max(1);
+    let secs = crate::live::held::glob_scan();
     let turn = end_watch(id, &device, &pat);
     look_after(w, id, device, pat, turn, std::time::Duration::from_secs(secs));
 }
@@ -467,7 +467,7 @@ pub fn watch_glob_now(w: Ws, id: u64, device: String, pat: String) {
 /// while this watch (`turn`) is the glob's and the Live Log Space reads
 /// (a stop since, its tab closed, ends it even if it reads again).
 fn look_after(w: Ws, id: u64, device: String, pat: String, turn: u64, delay: std::time::Duration) {
-    let secs = w.set.prefs.with_untracked(|p| p.number("globScan")).max(1);
+    let secs = crate::live::held::glob_scan();
     let stops = super::stops(id);
     let still = move |device: &str, pat: &str| super::stops(id) == stops && watch_turn(id, device, pat) == turn;
     w.root.run(|| {
@@ -525,7 +525,7 @@ fn scan_glob(w: Ws, id: u64, device: String, pat: String, again: Option<(u64, u6
                 && super::stops(id) == s
                 && watch_turn(id, &device, &pat) == t
             {
-                let secs = w.set.prefs.with_untracked(|p| p.number("globScan")).max(1);
+                let secs = crate::live::held::glob_scan();
                 look_after(w, id, device, pat, t, std::time::Duration::from_secs(secs));
             }
         })

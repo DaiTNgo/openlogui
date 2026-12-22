@@ -108,7 +108,7 @@ pub fn App() -> impl IntoElement {
         provide_context(nsh_base::TerminalEmulatorFactory::new(move |size, scrollback| Box::new(kit::ansi::Lit::new(size, scrollback, term_palette.clone()))));
     }
     settings::apply_at_start(w);
-    diagnostics::perf_monitor::apply_at_start(&w.set.prefs.get_untracked());
+    diagnostics::perf_monitor::apply_at_start(w);
     settings::appearance::apply_at_start(w);
     // After the first Theme: these read colors, which have no default.
     {

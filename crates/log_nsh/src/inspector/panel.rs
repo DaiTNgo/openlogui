@@ -14,7 +14,7 @@ use std::time::Duration;
 use super::band::{process_band, time_band};
 
 /// The Pretty switch's setting (app-wide, off by default).
-pub const PRETTY: &str = "inspectorPretty";
+pub const PRETTY: &str = crate::settings::prefs::INSPECTOR_PRETTY;
 /// The most lines of a block the Inspector shows.
 const MAX_BLOCK: usize = 2000;
 /// After a line number: no selection takes it for a list marker of the

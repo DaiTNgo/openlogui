@@ -251,7 +251,7 @@ impl Live {
 pub fn limits(w: Ws) -> Limits {
     w.set.prefs.with_untracked(|p| Limits {
         window: p.number("liveWindow").max(1) as usize,
-        step: p.number("loadMore").max(1) as usize,
+        step: crate::live::held::load_more_step(),
         full: p.number("fullRead").max(1) as usize,
     })
 }

@@ -107,58 +107,44 @@ const fn def(page: SetPage, key: &'static str, label: &'static str, place: &'sta
     Def { page, key, label, place, help, kind, group: "", live }
 }
 
-pub const PERF_MONITOR_OPTS: &[(&str, &str)] = &[("off", "Off"), ("fps", "Frame rate"), ("panel", "Panel")];
-
 pub const APPEARANCE_OPTS: &[(&str, &str)] = &[("system", "System"), ("light", "Light"), ("dark", "Dark")];
 
 pub const DENSITY_OPTS: &[(&str, &str)] = &[("compact", "Compact"), ("comfortable", "Comfortable")];
 
 /// Every setting, page by page.
-pub const DEFS: [Def; 31] = [
+pub const DEFS: [Def; 22] = [
     def(SetPage::Appearance, "theme", "Theme", "all windows", "The colors of every window, light or dark. Moving through the list shows each one; Esc goes back.", Kind::Theme, true),
     def(SetPage::Appearance, APPEARANCE, "Appearance", "all windows", "Light or dark. System follows the computer: the Theme switches between its light and its dark variant when the system does. Light or Dark ignores the system. A Theme with one appearance only shows that one in both.", Kind::Choice { def: "system", opts: APPEARANCE_OPTS }, true),
     def(SetPage::Appearance, DATA_FONT, "Data Font", "log rows and code", "The font of the log lines and of all monospace text, by its family name as installed on this computer (JetBrains Mono, Consolas, Menlo). Empty, or a name this computer does not have: IBM Plex Mono, built into the app. A list of names works too (Fira Code, Menlo).", Kind::Text { default: "IBM Plex Mono" }, true),
     def(SetPage::Appearance, DATA_FONT_SIZE, "Data Font Size", "log rows", "The size of the text of the log lines, from 8 to 32 pt. Rows and columns grow with it.", Kind::Number { def: 12, unit: "pt" }, true),
-    def(SetPage::Appearance, "perfMonitor", "Performance Monitor", "all windows", "Measure how fast the app draws, to find what is slow. Frame rate: a small pill with the frames a second. Panel: the readings and the frame-cost trace. While on, the app's log gets one nsh::fps line a second. Off measures nothing. Starting with NSH_FPS set shows it whatever this says.", Kind::Choice { def: "off", opts: PERF_MONITOR_OPTS }, true),
     def(SetPage::LogView, "searchHighlight", "Search Highlight", "Focus Pane", "Paint what the Search above finds in the Focus Pane. Off, the pane only lists the lines.", Kind::Switch(true), true),
     def(SetPage::LogView, "syntaxColor", "Syntax Color", "", "Color timestamps, levels, numbers, strings, IDs and stack traces by kind. Text color only, never a background.", Kind::Switch(true), true),
     def(SetPage::LogView, "valueColors", "Value Colors", "", "Give each value of a column its own steady color, such as each module.", Kind::Switch(true), true),
-    def(SetPage::LogView, "timeHistogram", "Time histogram", "", "Show how many lines each stretch of time has, above the view.", Kind::Switch(true), false),
-    def(SetPage::LogView, "sourceCol", "Source Column", "Log Spaces of several files", "Show which server and file each line came from when a space reads more than one.", Kind::Switch(true), true),
     def(SetPage::LogView, "density", "Density", "view and Focus Pane", "Row height of the view and the Focus Pane.", Kind::Choice { def: "comfortable", opts: DENSITY_OPTS }, true),
     def(SetPage::LogView, "timeGap", "Time Gap", "", "Mark a line that comes this long after the line before it. 0 turns it off.", Kind::Number { def: 5, unit: "s" }, true),
-    def(SetPage::LogView, "inspectorPretty", "Pretty", "Inspector", "Show the JSON of a line indented, one key a row. Only how it looks: copying gives the line as stored. Also the Pretty switch in the Inspector's header.", Kind::Switch(false), true),
     Def { group: "Live files", ..def(SetPage::Live, "liveWindow", "Live Window", "per Remote File", "The newest lines each Remote File keeps. Older lines leave the view; Open in full still reads them.", Kind::Number { def: 100_000, unit: "lines" }, true) },
-    def(SetPage::Live, "loadMore", "Load More Step", "", "How many older lines one Load more adds to a Remote File.", Kind::Number { def: 10_000, unit: "lines" }, true),
     def(SetPage::Live, "fullRead", "Full Read Limit", "", "The most lines one Open in full reads, every file and generation together. Above it, the app asks first.", Kind::Number { def: 2_000_000, unit: "lines" }, true),
     Def { group: "Live Globs", ..def(SetPage::Live, "globFiles", "Files per Live Glob", "", "The most files one Live Glob reads at once. Past it, the newest-changed files win and the status bar says how many wait.", Kind::Number { def: 50, unit: "files" }, true) },
-    def(SetPage::Live, "globScan", "Look for new files every", "", "How often a Live Glob checks its folder for files that start to match.", Kind::Number { def: 5, unit: "s" }, true),
     Def { group: "Devices", ..def(SetPage::Live, DOWNLOAD_DIR, "Download folder", "Device Files", "Where Download saves the files and folders of a Device. Download to… still asks each time.", Kind::Folder { default: "~/Downloads" }, true) },
-    def(SetPage::Live, FILES_FOLLOW, "Follow from Files", "Device Files", "Where Follow in Device Files puts the files: always a new Live Log Space, or the Live Log Space with an open tab that already follows that Device (the newest), a new one when there is none.", Kind::Choice { def: "new", opts: FILES_FOLLOW_OPTS }, true),
-    def(SetPage::Live, XFER_AT_ONCE, "Files copied at once", "per Device", "How many files Upload and Download copy at the same time on one Device, from 1 to 8; the others wait. Every copy shares the Device's connection with its Shell and its live files: more makes them slower.", Kind::Number { def: 4, unit: "files" }, true),
     def(SetPage::Live, EDITOR, "Editor", "Device Files", "What Edit… opens a file of a Device with: a command such as code, subl or notepad++, given the file's path as its last argument. Empty: the default app of this computer for that kind of file. Each save is uploaded to the Device as you save.", Kind::Command { default: "the default app of this computer" }, true),
     Def { group: "ADB", ..def(SetPage::Live, ADB_PROGRAM, "ADB program", "ADB Devices", "The adb program that starts the adb server when none runs. Empty: the one of the Android SDK (ANDROID_HOME, the usual SDK folder) or on the PATH. A server already running is used as it is.", Kind::Path { default: "found on its own" }, true) },
     def(SetPage::Live, ADB_PORT, "adb server port", "ADB Devices on This Computer", "The port of the adb server of this computer, when it is not adb's own 5037. ADB_SERVER_SOCKET decides first, then this setting, then ANDROID_ADB_SERVER_PORT. A server the app starts is started on it.", Kind::Number { def: 5037, unit: "" }, true),
     def(SetPage::Memory, "warmBudget", "Warm Tab Budget", "all tabs", "Memory tabs you left may keep so they come back at once. 0 turns it off: a tab stops holding lines as soon as you leave it.", Kind::Number { def: 512, unit: "MB" }, false),
-    Def { group: "Disk", ..def(SetPage::Memory, "indexCache", "Index Cache", "all files", "Keep on disk what reading a large file built, so it opens again at once, even after a restart. Only what was written since is read. Off: every kept index is deleted.", Kind::Switch(true), true) },
-    def(SetPage::Memory, "indexCacheLimit", "Index Cache Limit", "", "The most disk space the Index Cache may take. Past it, the indexes opened longest ago go, never those of the open tabs.", Kind::Number { def: 1024, unit: "MB" }, true),
+    Def { group: "Disk", ..def(SetPage::Memory, "indexCacheLimit", "Index Cache Limit", "", "The most disk space for what reading a large file built, kept so it opens again at once. Past it, the indexes opened longest ago go, never those of the open tabs. 0 turns the cache off and deletes every kept index.", Kind::Number { def: 1024, unit: "MB" }, true) },
     def(SetPage::Agents, MCP_SERVER, "MCP Server", "this computer only", "Let an agent connect to this app over MCP: see the Log Spaces and tabs, read and search their lines, list the commands and read the app's own log. It listens on 127.0.0.1 only and every request needs this app's token.", Kind::Switch(false), true),
     def(SetPage::Agents, MCP_CONTROL, "Allow control", "MCP Server", "Also let the agent run commands of the Command Palette, as if you picked them. What reaches a Device also needs Allow devices.", Kind::Switch(false), true),
     def(SetPage::Agents, MCP_DEVICES, "Allow devices", "MCP Server", "Also let the agent connect Devices, run Transfer and Terminal Commands on them: only on the Devices whose \"Agents may use this Device\" box is ticked. Needs Allow control; turns off with it.", Kind::Switch(false), true),
     def(SetPage::Agents, MCP_PORT, "Port", "MCP Server", "The port on 127.0.0.1 the MCP Server listens on, from 1024 to 65535. Change it when another program uses it; the agent's config must use the same one.", Kind::Number { def: 47821, unit: "" }, true),
 ];
 
+/// Pretty of the Inspector (its header's switch), kept like a setting but
+/// with no row in Settings.
+pub const INSPECTOR_PRETTY: &str = "inspectorPretty";
+/// The on/off values kept that are no settings (off unless kept).
+const REMEMBERED: &[&str] = &[INSPECTOR_PRETTY];
+
 /// Where Device Files downloads to (Settings › Live & remote); empty: `~/Downloads`.
 pub const DOWNLOAD_DIR: &str = "downloadDir";
-
-/// Where Follow in Device Files puts the files (Settings › Live & remote ›
-/// Devices): `new`, or `open` (the Device's open Live Log Space).
-pub const FILES_FOLLOW: &str = "filesFollow";
-pub const FILES_FOLLOW_OPTS: &[(&str, &str)] = &[("new", "A new Live Log Space"), ("open", "The open Live Log Space of the Device")];
-
-/// How many files copy at once on one Device (Settings › Live & remote ›
-/// Devices), 1 to 8.
-pub const XFER_AT_ONCE: &str = "xferAtOnce";
 
 /// The command Edit… opens a Device's file with (Settings › Live & remote ›
 /// Devices); empty: the default app of this computer.
@@ -252,7 +238,7 @@ impl Prefs {
         let mut changed = BTreeMap::new();
         for line in text.lines() {
             if let Some((k, v)) = line.split_once('\t') {
-                if def_of(k).is_some() {
+                if def_of(k).is_some() || REMEMBERED.contains(&k) {
                     changed.insert(k.to_string(), v.to_string());
                 }
             }
@@ -282,6 +268,14 @@ impl Prefs {
     /// Allow devices only turns on while Allow control is on, and turns off
     /// with it.
     pub fn set(&mut self, key: &str, value: String) {
+        if REMEMBERED.contains(&key) {
+            if value == "true" {
+                self.changed.insert(key.to_string(), value);
+            } else {
+                self.changed.remove(key);
+            }
+            return;
+        }
         let Some(d) = def_of(key) else { return };
         if key == MCP_DEVICES && value == "true" && !self.switch(MCP_CONTROL) {
             return;
@@ -411,6 +405,21 @@ mod tests {
         assert!(!p.is_changed("archiveCache"));
         assert!(p.is_changed("syntaxColor") && !p.switch("syntaxColor"));
         assert_eq!(p.changed(), vec![("syntaxColor".to_string(), "false".to_string())]);
+    }
+
+    #[test]
+    fn removed_keys_in_an_old_file_are_ignored_but_pretty_is_remembered() {
+        let removed = ["timeHistogram", "sourceCol", "perfMonitor", "indexCache", "loadMore", "globScan", "xferAtOnce", "filesFollow"];
+        let text: String = removed.iter().map(|k| format!("{k}\t1\n")).collect();
+        let p = Prefs::from_text(&format!("{text}inspectorPretty\ttrue\nsyntaxColor\tfalse\n"));
+        for k in removed {
+            assert!(def_of(k).is_none() && !p.is_changed(k), "{k}");
+        }
+        assert!(def_of(INSPECTOR_PRETTY).is_none() && p.switch(INSPECTOR_PRETTY));
+        assert!(!p.switch("syntaxColor"));
+        let mut p = p;
+        p.set(INSPECTOR_PRETTY, "false".into());
+        assert!(!p.is_changed(INSPECTOR_PRETTY));
     }
 
     #[test]

@@ -11,7 +11,7 @@
 //! the Log Format is the same; anything else is dropped and the file is
 //! indexed. Deleting the folder is always safe.
 //!
-//! Settings: the Index Cache switch (off: every cache goes) and its limit.
+//! Setting: its limit (0: the cache is off, and every cache goes).
 //! Past the limit the caches opened longest ago go, never those of the
 //! files the open tabs read. At start, the caches of files no saved Log
 //! Space reads go (`disk_sweep`), then the first pass of the limit runs,
@@ -27,9 +27,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-/// The setting that turns the Index Cache on or off.
-pub const SWITCH_KEY: &str = "indexCache";
-/// The setting of its limit, in MB.
+/// The setting of its limit, in MB; 0 turns it off.
 pub const LIMIT_KEY: &str = "indexCacheLimit";
 /// The default limit: `log_core`'s.
 pub const DEFAULT_LIMIT_MB: u64 = cache::DEFAULT_LIMIT_MB as u64;
@@ -127,8 +125,8 @@ fn limit_pass(c: &IndexCache, mut open: Vec<String>, saved: &[PathBuf]) {
 pub fn install(w: crate::ws::Ws) {
     use nsh_core::prelude::*;
     effect(move || {
-        let (on, mb) = w.set.prefs.with(|p| (p.switch(SWITCH_KEY), p.number(LIMIT_KEY)));
-        untracked(|| set(on, mb));
+        let mb = w.set.prefs.with(|p| p.number(LIMIT_KEY));
+        untracked(|| set(mb > 0, mb));
     });
     effect(move || {
         let open: Vec<String> = w.spaces.with(|v| {

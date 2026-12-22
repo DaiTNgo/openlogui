@@ -1,6 +1,5 @@
-//! Save Diagnostics…: reading the window into Facts, the command, the Settings block.
+//! Save Diagnostics…: reading the window into Facts, the command.
 
-use nsh_base::theme;
 use crate::palette::args::{Arg, ArgKind};
 use crate::palette::ctx::Ctx;
 use crate::kit::*;
@@ -8,9 +7,8 @@ use crate::mcp::logbuf;
 use crate::spaces::entry::SpaceKind;
 use crate::ws::Ws;
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 use serde_json::{Value, json};
-use super::{FPS_LINES, Facts, FileRef, LOG_LINES, LogLine, TabInfo, Timed, default_file_name, file_name_of, include_full_paths, refresh_of, renderer_of, report, set_include_full_paths};
+use super::{FPS_LINES, Facts, FileRef, LOG_LINES, LogLine, TabInfo, Timed, default_file_name, file_name_of, refresh_of, renderer_of, report};
 
 /// Reads the window and the app's log for the report. On the UI thread.
 pub fn gather(w: Ws) -> Facts {
@@ -95,17 +93,11 @@ pub fn gather(w: Ws) -> Facts {
 }
 
 /// What Save Diagnostics… takes instead of the save dialog.
-const SAVE_ARGS: &[Arg] = &[Arg::required("path", ArgKind::Path, "The text file to write (made, or replaced). It holds no line of the logs, no Search or Highlight text, no passwords and no Device hosts.")];
+const SAVE_ARGS: &[Arg] = &[Arg::required("path", ArgKind::Path, "The text file to write (made, or replaced). It holds no line of the logs, no Search or Highlight text, no passwords and no Device hosts."), Arg::optional("full_paths", ArgKind::Bool, "Write whole paths, not file names only (false when not given).")];
 
-/// Save Diagnostics…: asks where (a dated name) and saves there; the
-/// button of Settings › Appearance too.
-pub fn save(w: Ws) {
-    let _ = save_cmd(&Ctx::shown(w));
-}
-
-/// Save Diagnostics… with `path`: writes the file off the UI thread and
+/// Save Diagnostics…, with `path`: writes the file off the UI thread and
 /// shows it in Finder / Explorer (not for an agent). Without, the save
-/// dialog asks where; it calls this again with the place picked. The
+/// dialog (a dated name) asks where; it calls this again with the place picked. The
 /// app's, not a View's: whatever the View.
 fn save_cmd(cx: &Ctx) -> Result<Value, String> {
     let w = cx.w;
@@ -116,7 +108,8 @@ fn save_cmd(cx: &Ctx) -> Result<Value, String> {
             spawn(async move {
                 let dialog = nsh_core::file_dialog::SaveDialog::new().file_name(default_file_name(chrono::Local::now().date_naive())).title("Save Diagnostics");
                 let Ok(Some(path)) = nsh_core::element::pick_save_path(dialog).await else { return };
-                let _ = save_cmd(&cx.with_args(json!({ "path": path.to_string_lossy().into_owned() })));
+                let full = cx.flag("full_paths").unwrap_or(false);
+                let _ = save_cmd(&cx.with_args(json!({ "path": path.to_string_lossy().into_owned(), "full_paths": full })));
             })
         });
         return Ok(Value::Null);
@@ -125,7 +118,7 @@ fn save_cmd(cx: &Ctx) -> Result<Value, String> {
     if path.is_dir() {
         return Err(format!("{} is a folder: give the file's path", path.display()));
     }
-    let full = include_full_paths();
+    let full = cx.flag("full_paths").unwrap_or(false);
     let text = report(&gather(w), full);
     let reveal = cx.actor.is_none();
     let out = json!({ "path": path.to_string_lossy().into_owned() });
@@ -148,47 +141,4 @@ fn save_cmd(cx: &Ctx) -> Result<Value, String> {
 /// The Palette's command.
 pub fn command() -> crate::palette::Command {
     crate::palette::Command { asks: true, args: SAVE_ARGS, ..crate::palette::Command::view("diagnostics.save", "Diagnostics", "Save Diagnostics…", save_cmd) }
-}
-
-/// Under the rows of Appearance: the button, its tick, and what the file holds.
-pub fn settings_block(w: Ws) -> View {
-    let full = signal(include_full_paths());
-    view()
-        .pt_3()
-        .gap_1p5()
-        .border_t(px(1.0))
-        .border_color(theme().line_soft())
-        .test_id("diagnostics")
-        .child(ui("Diagnostics").text_sm().font_weight(FontWeight::MEDIUM))
-        .child(
-            ui("Save a text file with the app's version, OS, renderer, the tabs' sizes, the settings you changed, the monitor's latest numbers and the app's warnings. It holds no line of your logs, no Search or Highlight text, no passwords and no Device hosts. Read it, then attach it to a report; nothing is sent by the app.")
-                .whitespace_normal()
-                .text_xs()
-                .text_color(theme().hint()),
-        )
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap_3()
-                .child(action_btn("Save Diagnostics…", "diagnostics-save", false, move || save(w)))
-                .child({
-                    let flip = press_of(move || {
-                        let on = !full.get_untracked();
-                        set_include_full_paths(on);
-                        full.set(on);
-                    });
-                    let sw = flip.clone();
-                    view()
-                        .flex_row()
-                        .items_center()
-                        .gap_1p5()
-                        .cursor_pointer()
-                        .label("Include full paths")
-                        .test_id("diagnostics-full-paths")
-                        .on_press(run_of(&flip))
-                        .child(dynamic(move || switch_in_row(full.get(), "Include full paths", &sw)))
-                        .child(ui("Include full paths (file names only otherwise)").text_xs().text_color(theme().fg_2()))
-                }),
-        )
 }

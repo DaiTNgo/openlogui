@@ -14,6 +14,8 @@ use super::*;
 pub struct SettingsState {
     pub prefs: Signal<Prefs>,
     pub page: Signal<SetPage>,
+    /// The Performance Monitor shows: for this run only.
+    pub perf_monitor: Signal<bool>,
     pub q: Signal<String>,
     /// Number fields whose typed text was not a number: (setting, what was typed).
     pub bad: Signal<Vec<(String, String)>>,
@@ -38,6 +40,7 @@ impl SettingsState {
         SettingsState {
             prefs: signal(Prefs::load()),
             page: signal(SetPage::LogView),
+            perf_monitor: signal(false),
             q: signal(String::new()),
             bad: signal(Vec::new()),
             keymap: signal(Keymap::load(&keymap_file()).unwrap_or_default()),

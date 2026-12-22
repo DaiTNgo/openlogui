@@ -33,7 +33,7 @@ mod space;
 #[cfg(test)]
 mod tests;
 
-pub use limits::{BROWSER_KEY, LOGCAT_KEY, TERMINAL_KEY, key_of_path, now, grouped, Limits, Top, Lost, backoff};
+pub use limits::{GLOB_SCAN, LOAD_MORE_STEP, glob_scan, load_more_step, tuned, BROWSER_KEY, LOGCAT_KEY, TERMINAL_KEY, key_of_path, now, grouped, Limits, Top, Lost, backoff};
 use text::{Text, Change};
 #[cfg(test)]
 use text::{refs, lens_of};

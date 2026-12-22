@@ -73,7 +73,11 @@ fn seed(root: &Path) {
     p2.default_logs = "/var/log/api/".into();
     store.put("prod-2", &p2).unwrap();
     // A tab left is Dormant at once; a Live Window of 20 lines.
-    std::fs::write(root.join("cfg/settings.tsv"), "warmBudget\t0\nliveWindow\t20\nloadMore\t10\nfullRead\t100\n").unwrap();
+    std::fs::write(root.join("cfg/settings.tsv"), "warmBudget\t0\nliveWindow\t20\nfullRead\t100\n").unwrap();
+    // SAFETY: set before the engine starts; tests take turns (`serial`).
+    unsafe {
+        std::env::set_var("LOG_NSH_LOAD_MORE_STEP", "10");
+    }
 }
 
 fn open_on(app: &mut Headless, q: &str) {

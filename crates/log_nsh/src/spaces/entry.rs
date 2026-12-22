@@ -325,10 +325,10 @@ impl Default for ViewState {
 
 impl ViewState {
     /// The view of a new Log Space: no Search, Filter or Highlights, one
-    /// Focus Tab; its own columns: every column of its Log Format on, SOURCE as Settings'
-    /// Source Column says, no Detected Field.
-    pub fn fresh(w: Ws) -> Self {
-        ViewState { focus_tabs: vec![FTab::new(1)], cols: Self::starting_cols(w), ..ViewState::default() }
+    /// Focus Tab; its own columns: every column of its Log Format on, SOURCE on,
+    /// no Detected Field.
+    pub fn fresh(_w: Ws) -> Self {
+        ViewState { focus_tabs: vec![FTab::new(1)], cols: Cols::starting(true), ..ViewState::default() }
     }
 
     /// The view a new Log Space starts with: while no Log Space shows, the
@@ -336,7 +336,7 @@ impl ViewState {
     /// and one empty Focus Tab; else [`ViewState::fresh`].
     pub fn for_new(w: Ws) -> Self {
         if w.file.with_untracked(|f| f.is_none()) {
-            let mut v = ViewState { cols: Self::starting_cols(w), det_cols: Vec::new(), ..ViewState::capture(w) };
+            let mut v = ViewState { cols: Cols::starting(true), det_cols: Vec::new(), ..ViewState::capture(w) };
             v.forget_session();
             v
         } else {
@@ -354,11 +354,6 @@ impl ViewState {
         self.focus_active = 0;
         self.bottom_shown = false;
         self.bottom_auto_done = false;
-    }
-
-    /// A new Log Space's columns.
-    fn starting_cols(w: Ws) -> Cols {
-        Cols::starting(w.set.prefs.with_untracked(|p| p.switch("sourceCol")))
     }
 
     /// The view shown now.
@@ -396,10 +391,10 @@ impl ViewState {
             fh.adding.set(false);
             w.time_from.set(self.time_from.clone());
             w.time_to.set(self.time_to.clone());
-            // SOURCE never switched in this view's Columns follows Settings' Source Column.
+            // SOURCE never switched in this view's Columns is on.
             let mut cols = self.cols.clone();
             if !cols.source_own {
-                cols.source = Self::starting_cols(w).source;
+                cols.source = true;
             }
             w.cols.set(cols);
             w.det_cols.set(self.det_cols.clone());

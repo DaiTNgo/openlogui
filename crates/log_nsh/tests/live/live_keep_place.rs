@@ -104,7 +104,11 @@ fn seed(root: &PathBuf) {
     p2.default_logs = "/var/log/api/".into();
     store.put("prod-2", &p2).unwrap();
     // A Live Window of 20 lines: app.log passes it with a few more.
-    std::fs::write(root.join("cfg/settings.tsv"), "liveWindow\t20\nloadMore\t10\nfullRead\t35\n").unwrap();
+    std::fs::write(root.join("cfg/settings.tsv"), "liveWindow\t20\nfullRead\t35\n").unwrap();
+    // SAFETY: set before the engine starts; tests take turns (`serial`).
+    unsafe {
+        std::env::set_var("LOG_NSH_LOAD_MORE_STEP", "10");
+    }
 }
 
 #[test]

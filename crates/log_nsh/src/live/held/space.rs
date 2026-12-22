@@ -814,7 +814,7 @@ impl LiveSpace {
         freed
     }
 
-    /// Load more: each Remote File reads `n` (the Load More Step when
+    /// Load more: each Remote File reads `n` (`LOAD_MORE_STEP` when
     /// `None`) older lines, up to the Full Read Limit. Returns the files
     /// that read, and those at the Full Read Limit.
     pub fn load_more(&mut self, n: Option<usize>) -> (usize, usize) {

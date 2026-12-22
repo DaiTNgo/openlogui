@@ -1,5 +1,5 @@
 //! What Files does with many files at once: the Transfer queue of each
-//! Device (at most "Files copied at once" files copy at a time, the others wait),
+//! Device (at most `XFER_AT_ONCE` files copy at a time, the others wait),
 //! a folder as one Transfer row, Cancel, names that clash asked about
 //! ([`Clash`]), and the walk of a recursive Delete.
 
@@ -10,13 +10,12 @@ use std::cell::Cell;
 use std::collections::VecDeque;
 use std::sync::atomic::AtomicBool;
 
-/// The most files "Files copied at once" may set.
-pub const MAX_AT_ONCE: u64 = 8;
+/// The most files one Device copies at once; the others wait their turn.
+pub const XFER_AT_ONCE: u64 = 4;
 
-/// The most files one Device copies at once (Settings › Live & remote ›
-/// Devices, 1 to 8, 4 by default); the others wait their turn.
-fn at_once(w: Ws) -> usize {
-    w.set.prefs.with_untracked(|p| p.number(crate::settings::prefs::XFER_AT_ONCE)).clamp(1, MAX_AT_ONCE) as usize
+/// [`XFER_AT_ONCE`] (`$LOG_NSH_XFER_AT_ONCE` in tests).
+fn at_once() -> usize {
+    crate::live::held::tuned("LOG_NSH_XFER_AT_ONCE", XFER_AT_ONCE) as usize
 }
 
 /// One file to copy, as part of the Transfer row `tid`.
@@ -130,7 +129,7 @@ fn install_words(reason: &str) -> String {
 
 /// Starts waiting files while fewer than [`at_once`] run.
 fn pump(w: Ws, name: &str) {
-    let max = at_once(w);
+    let max = at_once();
     loop {
         let next = QUEUES.with(|q| {
             let mut q = q.borrow_mut();

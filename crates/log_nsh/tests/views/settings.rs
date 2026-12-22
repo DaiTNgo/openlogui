@@ -74,7 +74,7 @@ fn the_gear_opens_settings_and_search_finds_across_pages() {
     settle(&mut app, 300);
     let all = texts(&app);
     println!("SETTINGS {all:?}");
-    for t in ["Log view", "Live & remote", "Memory", "Agents", "Keymap", "Log Formats", "Terminal commands", "Syntax Color", "Density", "Source Column"] {
+    for t in ["Log view", "Live & remote", "Memory", "Agents", "Keymap", "Log Formats", "Terminal commands", "Syntax Color", "Density"] {
         assert!(all.iter().any(|x| x == t), "{t}: {all:?}");
     }
     // Settings has only the dock icons in the status bar.
@@ -128,15 +128,14 @@ fn a_switch_and_a_number_are_kept_for_the_next_start() {
         app.press("id:set-syntaxColor").unwrap();
         settle(&mut app, 200);
         assert_eq!(checked(&app, "id:set-syntaxColor"), Some(Checked::False));
-        // Source Column off takes effect in the Columns panel at once.
         app.press("id:set-page-live").unwrap();
         settle(&mut app, 300);
         // Not a number: kept out, said in place, the field shows the old value.
-        retype(&mut app, "id:set-loadMore-input", "abc");
-        app.submit("id:set-loadMore-input").unwrap();
+        retype(&mut app, "id:set-fullRead-input", "abc");
+        app.submit("id:set-fullRead-input").unwrap();
         settle(&mut app, 200);
         assert!(texts(&app).iter().any(|x| x.starts_with("“abc” is not a whole number")), "{:?}", texts(&app));
-        assert_eq!(app.screen().input_text("id:set-loadMore-input").unwrap(), Some("10,000"));
+        assert_eq!(app.screen().input_text("id:set-fullRead-input").unwrap(), Some("2,000,000"));
         retype(&mut app, "id:set-liveWindow-input", "200000");
         app.submit("id:set-liveWindow-input").unwrap();
         settle(&mut app, 200);
@@ -291,7 +290,8 @@ fn an_old_archive_cache_setting_in_the_file_is_ignored_and_not_listed() {
     // A settings file from before ADR-0028: the Archive Cache Limit, and a setting that stays.
     let file = dir().join("config/settings.tsv");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    std::fs::write(&file, "archiveCache\t5\nindexCacheLimit\t2048\n").unwrap();
+    // Keys of rows that left Settings are read over too.
+    std::fs::write(&file, "archiveCache\t5\nindexCache\tfalse\nloadMore\t5\nsourceCol\tfalse\nperfMonitor\tpanel\nindexCacheLimit\t2048\n").unwrap();
     let mut app = app();
 
     app.press("id:settings").unwrap();
@@ -308,7 +308,7 @@ fn an_old_archive_cache_setting_in_the_file_is_ignored_and_not_listed() {
 }
 
 #[test]
-fn the_index_cache_is_on_with_a_limit_and_switched_off_it_is_deleted() {
+fn the_index_cache_has_a_limit_and_at_zero_it_is_deleted() {
     let _serial = crate::serial();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let mut app = app();
@@ -321,20 +321,18 @@ fn the_index_cache_is_on_with_a_limit_and_switched_off_it_is_deleted() {
     settle(&mut app, 300);
     app.press("id:set-page-mem").unwrap();
     settle(&mut app, 500);
-    let all = texts(&app);
-    assert!(all.iter().any(|x| x == "Index Cache") && all.iter().any(|x| x == "Index Cache Limit"), "{all:?}");
-    assert_eq!(checked(&app, "id:set-indexCache"), Some(Checked::True), "on by default");
+    assert!(app.press("id:set-indexCache").is_err(), "no switch");
     assert_eq!(app.screen().input_text("id:set-indexCacheLimit-input").unwrap(), Some("1,024"), "the default, in MB");
 
-    app.press("id:set-indexCache").unwrap();
+    retype(&mut app, "id:set-indexCacheLimit-input", "0");
+    app.submit("id:set-indexCacheLimit-input").unwrap();
     settle(&mut app, 500);
-    assert_eq!(checked(&app, "id:set-indexCache"), Some(Checked::False));
     let kept = std::fs::read_to_string(dir().join("config/settings.tsv")).unwrap();
-    assert!(kept.contains("indexCache\tfalse"), "{kept}");
-    assert!(!dir().join("config/index-cache").exists(), "switched off, every kept index goes");
-    app.press("id:reset-indexCache").unwrap();
+    assert!(kept.contains("indexCacheLimit\t0"), "{kept}");
+    assert!(!dir().join("config/index-cache").exists(), "at 0, every kept index goes");
+    app.press("id:reset-indexCacheLimit").unwrap();
     settle(&mut app, 300);
-    assert_eq!(checked(&app, "id:set-indexCache"), Some(Checked::True));
+    assert_eq!(app.screen().input_text("id:set-indexCacheLimit-input").unwrap(), Some("1,024"));
 }
 
 #[test]
@@ -420,12 +418,12 @@ fn settings_and_the_log_format_editor_keep_their_layout_as_state_changes() {
     // A number that is not one is said in place of the help: its row and the next do not move.
     app.press("id:set-page-live").unwrap();
     settle(&mut app, 300);
-    let (field, next) = (bounds(&app, "set-loadMore-input"), top(&app, "row-fullRead"));
-    retype(&mut app, "id:set-loadMore-input", "abc");
-    app.submit("id:set-loadMore-input").unwrap();
+    let (field, next) = (bounds(&app, "set-liveWindow-input"), top(&app, "row-fullRead"));
+    retype(&mut app, "id:set-liveWindow-input", "abc");
+    app.submit("id:set-liveWindow-input").unwrap();
     settle(&mut app, 200);
-    assert!(app.screen().count("id:set-loadMore-error").unwrap() > 0, "{:?}", texts(&app));
-    assert_eq!(bounds(&app, "set-loadMore-input"), field, "the field stays");
+    assert!(app.screen().count("id:set-liveWindow-error").unwrap() > 0, "{:?}", texts(&app));
+    assert_eq!(bounds(&app, "set-liveWindow-input"), field, "the field stays");
     assert_eq!(top(&app, "row-fullRead"), next, "the row below stays");
 
     // Keymap: the note of a recorded key keeps its line, so the table does not move.
@@ -590,7 +588,7 @@ fn the_mcp_server_that_cannot_start_says_why() {
 }
 
 #[test]
-fn the_performance_monitor_is_off_and_its_choice_is_kept() {
+fn the_performance_monitor_has_no_row_and_its_command_keeps_nothing() {
     let _serial = crate::serial();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let mut app = app();
@@ -598,19 +596,13 @@ fn the_performance_monitor_is_off_and_its_choice_is_kept() {
     settle(&mut app, 300);
     app.press("id:set-page-look").unwrap();
     settle(&mut app, 300);
-    assert!(has(&app, "Performance Monitor"), "{:?}", texts(&app));
-    for id in ["off", "fps", "panel"] {
-        assert!(app.screen().matches(&format!("id:set-perfMonitor-{id}")).unwrap(), "{id}");
-    }
-    let kept = || std::fs::read_to_string(dir().join("config/settings.tsv")).unwrap_or_default();
-    assert!(!kept().contains("perfMonitor"), "Off is the default: {}", kept());
-    app.press("id:set-perfMonitor-panel").unwrap();
+    assert!(!has(&app, "Performance Monitor") && !has(&app, "Diagnostics"), "{:?}", texts(&app));
+    app.press_key("mod+k").unwrap();
     settle(&mut app, 300);
-    assert!(kept().contains("perfMonitor\tpanel"), "{}", kept());
-    app.press("id:set-perfMonitor-fps").unwrap();
+    app.type_text("id:pal-input", "performance monitor").unwrap();
     settle(&mut app, 300);
-    assert!(kept().contains("perfMonitor\tfps"), "{}", kept());
-    app.press("id:set-perfMonitor-off").unwrap();
+    app.press("id:pal-workspace-toggle_performance_monitor").unwrap();
     settle(&mut app, 300);
-    assert!(!kept().contains("perfMonitor"), "{}", kept());
+    let kept = std::fs::read_to_string(dir().join("config/settings.tsv")).unwrap_or_default();
+    assert!(!kept.contains("perfMonitor"), "for this run only: {kept}");
 }

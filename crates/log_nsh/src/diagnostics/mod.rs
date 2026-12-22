@@ -14,8 +14,8 @@
 //!
 //! It never holds a line of any log the user opened, Search text, Highlight
 //! Rule patterns, passwords, tokens or the host names of Devices (they are
-//! counted). Paths show as file names unless "Include full paths" is ticked
-//! (Settings, Appearance; off at every start). The report is built by the
+//! counted). Paths show as file names unless `diagnostics.save` is run with
+//! `full_paths`. The report is built by the
 //! pure [`report`] from a [`Facts`] that [`gather`] reads off the window, so
 //! what goes in is testable without one. Free text (the app log's lines) is
 //! also scrubbed: the words in [`Facts::redact`] (Device hosts and users,

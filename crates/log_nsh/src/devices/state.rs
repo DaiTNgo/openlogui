@@ -58,7 +58,7 @@ pub struct Transfer {
     pub files: Option<(usize, usize)>,
     /// A folder: its files that failed.
     pub failed: usize,
-    /// Its turn has not come yet ("Files copied at once" run at once).
+    /// Its turn has not come yet (`XFER_AT_ONCE` run at once).
     pub waiting: bool,
     pub cancelled: bool,
     /// An Edit… in progress (`edit`): a row that stays while the file is edited,

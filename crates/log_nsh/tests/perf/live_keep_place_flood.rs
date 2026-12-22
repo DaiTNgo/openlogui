@@ -111,7 +111,11 @@ fn seed(root: &PathBuf) {
     let mut p2 = store.devices().into_iter().find(|d| d.name == "prod-2").unwrap();
     p2.default_logs = "/var/log/api/".into();
     store.put("prod-2", &p2).unwrap();
-    std::fs::write(root.join("cfg/settings.tsv"), format!("liveWindow\t{WINDOW}\nloadMore\t100\nfullRead\t100000\n")).unwrap();
+    std::fs::write(root.join("cfg/settings.tsv"), format!("liveWindow\t{WINDOW}\nfullRead\t100000\n")).unwrap();
+    // SAFETY: set before the engine starts; tests take turns (`serial`).
+    unsafe {
+        std::env::set_var("LOG_NSH_LOAD_MORE_STEP", "100");
+    }
 }
 
 /// Lines `k..k + n` of `who`, spread evenly over `span` ms from `from`.

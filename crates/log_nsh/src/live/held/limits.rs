@@ -27,12 +27,33 @@ pub fn grouped(n: usize) -> String {
     crate::kit::grouped(n)
 }
 
+/// How many older lines one Load more adds to a Remote File.
+pub const LOAD_MORE_STEP: usize = 10_000;
+/// How often, in seconds, a Live Glob checks its folder for new files.
+pub const GLOB_SCAN: u64 = 5;
+
+/// `default`, unless the environment variable `var` says another number: the
+/// headless tests shorten the fixed values with it.
+pub fn tuned(var: &str, default: u64) -> u64 {
+    std::env::var(var).ok().and_then(|v| v.parse().ok()).filter(|n| *n > 0).unwrap_or(default)
+}
+
+/// [`LOAD_MORE_STEP`] (`$LOG_NSH_LOAD_MORE_STEP` in tests).
+pub fn load_more_step() -> usize {
+    tuned("LOG_NSH_LOAD_MORE_STEP", LOAD_MORE_STEP as u64) as usize
+}
+
+/// [`GLOB_SCAN`] (`$LOG_NSH_GLOB_SCAN` in tests).
+pub fn glob_scan() -> u64 {
+    tuned("LOG_NSH_GLOB_SCAN", GLOB_SCAN)
+}
+
 /// The settings a Live file reads by (Settings › Live & remote).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
     /// Live Window: the newest lines each Remote File keeps.
     pub window: usize,
-    /// Load More Step: older lines one Load more adds.
+    /// Older lines one Load more adds.
     pub step: usize,
     /// Full Read Limit: the most lines a file may hold.
     pub full: usize,
@@ -40,7 +61,7 @@ pub struct Limits {
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits { window: 100_000, step: 10_000, full: 2_000_000 }
+        Limits { window: 100_000, step: LOAD_MORE_STEP, full: 2_000_000 }
     }
 }
 

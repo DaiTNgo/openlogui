@@ -108,14 +108,10 @@ pub fn answer_big(w: Ws, name: &str, edit_it: bool) {
     }
 }
 
-/// Where Follow from Files goes on the Device `name`: None (a new Live Log
-/// Space), or with "Follow from Files" set to the open Live Log Space, the
-/// newest one with a tab open that follows something on this Device.
-pub fn follow_into(w: Ws, name: &str) -> Option<u64> {
-    if w.set.prefs.with_untracked(|p| p.choice(crate::settings::prefs::FILES_FOLLOW)) != "open" {
-        return None;
-    }
-    crate::live::spaces(w).into_iter().map(|(id, _)| id).filter(|id| crate::live::follows_on(w, *id, name) && w.loaded_space_untracked(*id).is_some()).max()
+/// Where Follow in Device Files goes on the Device `name`: None, a new Live Log
+/// Space.
+pub fn follow_into(_w: Ws, _name: &str) -> Option<u64> {
+    None
 }
 
 /// Follow logs in it: follows the glob `<dir>*.log` as a Live Glob, the
@@ -169,10 +165,10 @@ pub(super) fn look_for_logs(w: Ws, name: &str, dir: String, first: bool) {
     });
 }
 
-/// Looks again after "Look for new files every", as a Live Glob does,
+/// Looks again after as long as a Live Glob waits (`GLOB_SCAN`),
 /// while the folder is waited on and the Device connected.
 pub(super) fn wait_logs(w: Ws, name: &str, dir: String) {
-    let secs = w.set.prefs.with_untracked(|p| p.number("globScan")).max(1);
+    let secs = crate::live::held::glob_scan();
     let n = name.to_string();
     w.root.run(|| {
         set_timeout(Duration::from_secs(secs), move || {

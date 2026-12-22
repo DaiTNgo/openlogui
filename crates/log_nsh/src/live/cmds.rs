@@ -153,7 +153,7 @@ pub(super) fn clear_cmd(cx: &Ctx) -> Result<Value, String> {
 }
 
 /// Load more: on screen as the user does it ([`load_more`]); in the
-/// background, the View's Live Log Space, the Load More Step.
+/// background, the View's Live Log Space, `LOAD_MORE_STEP` lines.
 pub(super) fn load_more_cmd(cx: &Ctx) -> Result<Value, String> {
     let id = space_of(cx)?;
     let w = cx.w;

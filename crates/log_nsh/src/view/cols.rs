@@ -133,7 +133,7 @@ fn format_col(field: &str) -> Option<ViewCol> {
 
 impl Cols {
     /// A new Log Space's columns: every column of its format on, SOURCE as
-    /// Settings' Source Column says.
+    /// `source` says.
     pub fn starting(source: bool) -> Self {
         Cols { source, source_own: false, off: Vec::new(), widths: BTreeMap::new() }
     }
