@@ -28,3 +28,15 @@ A column's value list is most frequent first, Custom Values on top. Ticked value
 - [ ] A GUI test: tick three values of a column in a row; they do not move; close and open the column: they are on top under "Selected · 3".
 - [ ] The Scope column has the search field and lists more than 200 values.
 - [ ] Only the related tests run (`cargo test --test <name>`, no `cargo build`); `scripts/check_layout.sh` passes.
+
+## Comments
+
+2026-12-22, UI (`crates/log_nsh`):
+
+- The component is `filter/values.rs`. The pure function is `log_core::value_order` (`sort`, `hold`), not `order_values`.
+- Scope only: a value listed since the last sort stays in the list though it is no longer detected. A Static Log Space is read again under its new Scope, so otherwise a value pressed back to Off would leave and come back at the end. The Filter does not do this (CONTEXT L12).
+- Scope cards fold, and their search text is cleared, when the Log Space changes, as the Filter's do. The next open sorts.
+- Scope cards also show for a column with a condition and no detected values, a column the Log Format does not have, and Message (only while the Scope has a text for it).
+- A value that has a state and was never detected while the card was open reads in folded (lower case) form.
+- `tests/views/scope_menu.rs` presses `id:scope-level-error` (the removed block) and counts Tabs from `scope-add-text`; both need updating.
+- Open: a SOURCE condition on a Static Log Space (moved from an old saved view by `move_sources_to_scope`) has no control that unticks it: Sources is Live only and "Clear all" keeps sources. Only "Show all lines" and ⌘Z remain.
