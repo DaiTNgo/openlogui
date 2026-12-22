@@ -1,0 +1,42 @@
+//! The one frame of every status bar (ADR-0050): `[docks] │ [left, shrinks] ── spacer ── note [right, kept]`.
+
+use super::*;
+use nsh_base::theme;
+use nsh_core::prelude::*;
+use nsh_icon_lucide::Lucide;
+
+/// The status bar of the test id `id`: the three left dock buttons, then `left`, then `note` and `right` at
+/// the far end. A press on a dock button shows its panel in `open`, or closes the one that shows; `panels`
+/// are the values for Log Spaces, Devices and Commands.
+///
+/// `left` and `right` are plain views holding the region's items; the frame gives them their row and says
+/// which one shrinks: `left` is cut when the bar is narrow, `right` never is, and `note` shrinks by its own
+/// rule. A separator stands before `left` only.
+pub(crate) fn status_frame<P: Copy + PartialEq + 'static>(
+    id: &'static str,
+    open: Signal<Option<P>>,
+    panels: [P; 3],
+    left: Option<View>,
+    note: impl IntoElement,
+    right: Option<View>,
+) -> nsh_base::ToolbarElement {
+    let dock = |p: P, path: nsh_icon::Icon, label: &'static str, id: &'static str| {
+        dock_btn(path, label, id, move || open.get() == Some(p)).on_press(move || open.set(if open.get() == Some(p) { None } else { Some(p) }))
+    };
+    let [spaces, devices, commands] = panels;
+    let mut bar = small_toolbar(true).gap_1().bg(theme().muted) // style-ok: the status bar alone stands on the muted ground, its buttons spaced
+        .accessibility_label("Status Bar")
+        .test_id(id)
+        .child(dock(spaces, Lucide::Layers, "Log Spaces", "dock-spaces"))
+        .child(dock(devices, Lucide::Server, "Devices", "dock-devices"))
+        .child(dock(commands, Lucide::ListVideo, "Commands", "dock-commands"));
+    if let Some(left) = left {
+        // Full height, so that only the sides are cut, not a focus ring above or below.
+        bar = bar.child(vsep()).child(left.h_full().flex_row().items_center().gap_1().min_w(px(0.0)).flex_shrink(1.0).overflow_hidden());
+    }
+    bar = bar.child(spacer()).child(note);
+    if let Some(right) = right {
+        bar = bar.child(right.flex_none().flex_row().items_center().gap_1());
+    }
+    bar
+}

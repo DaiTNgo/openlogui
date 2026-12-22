@@ -8,7 +8,6 @@ use crate::kit::key_label;
 use crate::ws::*;
 use crate::view::delta::{SCAN_NOW, selection_span, selection_span_quick};
 use log_core::duration_fmt::Span;
-use nsh_core::element::ComponentBuilder;
 use nsh_core::{LiveRegion, prelude::*};
 use crate::kit::tokens::AppTheme;
 
@@ -20,38 +19,20 @@ pub fn status_bar(w: Ws) -> View {
     view().flex_none().child(dynamic(move || {
         if only_docks.get() {
             // What the app says shows here too (Copy connection config on Settings › Agents).
-            docks_bar(w).child(spacer()).child(toast_view(w)).into_element()
+            bar(w, None, None).into_element()
         } else if start.get() {
-            docks_bar(w)
-                .child(vsep())
-                .child(view().flex_row().items_center().gap_1p5().ml_1p5().child(dot(theme().ghost(), size::DOT)).child(ui("No Log Space").text_xs().text_color(theme().muted_foreground)))
-                // What the app says shows here too (a Log Space removed, with Undo; a file that could not open).
-                .child(spacer())
-                .child(toast_view(w))
-                .into_element()
+            // What the app says shows here too (a Log Space removed, with Undo; a file that could not open).
+            let none = view().child(view().flex_row().items_center().gap_1p5().ml_1p5().child(dot(theme().ghost(), size::DOT)).child(ui("No Log Space").text_xs().text_color(theme().muted_foreground)));
+            bar(w, Some(none), None).into_element()
         } else {
             log_status_bar(w).into_element()
         }
     }))
 }
 
-/// The status bar's own box: a `kit::small_bar` with a top line, on CHROME.
-fn bar() -> nsh_base::ToolbarElement {
-    small_toolbar(true).gap_1().bg(theme().muted) // style-ok: the status bar alone stands on the muted ground, its buttons spaced
-        .accessibility_label("Status Bar").test_id("statusbar")
-}
-
-fn docks_bar(w: Ws) -> nsh_base::ToolbarElement {
-    bar()
-        .child(dock(w, LeftPanel::Spaces, Lucide::Layers, "Log Spaces", "dock-spaces"))
-        .child(dock(w, LeftPanel::Devices, Lucide::Server, "Devices", "dock-devices"))
-        .child(dock(w, LeftPanel::Commands, Lucide::ListVideo, "Commands", "dock-commands"))
-}
-
-/// The status bar's button of a left dock's panel: a press shows it, or closes the one that shows.
-fn dock(w: Ws, p: LeftPanel, path: nsh_icon::Icon, label: &'static str, id: &'static str) -> View {
-    let left = w.left;
-    dock_btn(path, label, id, move || left.get() == Some(p)).on_press(move || left.set(if left.get() == Some(p) { None } else { Some(p) }))
+/// The shared frame (`kit::status_frame`) with the app's left dock and what the app says.
+fn bar(w: Ws, left: Option<View>, right: Option<View>) -> nsh_base::ToolbarElement {
+    status_frame("statusbar", w.left, [LeftPanel::Spaces, LeftPanel::Devices, LeftPanel::Commands], left, toast_view(w), right)
 }
 
 fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
@@ -83,11 +64,7 @@ fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
                     .text_color(theme().fg_2()),
             )
     };
-    bar()
-        .child(dock(w, LeftPanel::Spaces, Lucide::Layers, "Log Spaces", "dock-spaces"))
-        .child(dock(w, LeftPanel::Devices, Lucide::Server, "Devices", "dock-devices"))
-        .child(dock(w, LeftPanel::Commands, Lucide::ListVideo, "Commands", "dock-commands"))
-        .child(vsep())
+    let left = view()
         .child(counts(true))
         .child(counts(false))
         .child(vsep())
@@ -104,9 +81,8 @@ fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
             })
             .text_xs()
             .text_color(theme().fg_2()),
-        ) }))
-        .child(spacer())
-        .child(toast_view(w))
+        ) }));
+    let right = view()
         // Where the selection is among the Matches of Search.
         .child(when(move || crate::search::position(w).is_some(), move || {
             mono(move || SharedString::from(crate::search::position(w).unwrap_or_default())).mr_3().text_xs().text_color(theme().primary).test_id("match-pos")
@@ -153,7 +129,8 @@ fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
         .child(when(move || !side.get(), move || {
             dock_btn(Lucide::PanelRight, format!("Show the right dock: Filter, Highlights, Columns  {}", key_label("mod+alt+b")), "dock-right", false)
                 .on_press(move || side.set(true))
-        }))
+        }));
+    bar(w, Some(left), Some(right))
 }
 
 /// The Line Selection while it has two lines or more: how many, and the

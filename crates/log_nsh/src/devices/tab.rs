@@ -374,9 +374,6 @@ pub fn address_with_phone(d: &log_core::device::Device, conn: Conn) -> String {
 /// middle of the tab; closing the tab disconnects.
 pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
     let Ws { left, dev: devs, .. } = w;
-    let dock = |p: LeftPanel, path: nsh_icon::Icon, label: &'static str, id: &'static str| {
-        dock_btn(path, label, id, move || left.get() == Some(p)).on_press(move || left.set(if left.get() == Some(p) { None } else { Some(p) }))
-    };
     // The bar reads the Device's runtime state through memos of what it shows: a transfer chunk,
     // a cwd tick or another Device's write runs neither of its two regions.
     let n = name.clone();
@@ -452,22 +449,6 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
         }
         v
     });
-    view()
-        .h(px(size::SMALL_BAR_H))
-        .flex_none()
-        .flex_row()
-        .items_center()
-        .gap_1()
-        .px_2()
-        .bg(theme().muted)
-        .border_t(px(1.0))
-        .border_color(theme().border)
-        .test_id("statusbar-device")
-        .child(dock(LeftPanel::Spaces, Lucide::Layers, "Log Spaces", "dock-spaces"))
-        .child(dock(LeftPanel::Devices, Lucide::Server, "Devices", "dock-devices"))
-        .child(dock(LeftPanel::Commands, Lucide::ListVideo, "Commands", "dock-commands"))
-        .child(vsep())
-        .child(view().flex_1().min_w(px(0.0)).flex_row().items_center().child(state))
-        .child(toast)
-        .child(right)
+    let panels = [LeftPanel::Spaces, LeftPanel::Devices, LeftPanel::Commands];
+    view().flex_none().child(status_frame("statusbar-device", left, panels, Some(view().child(state)), toast, Some(view().child(right))))
 }

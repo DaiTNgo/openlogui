@@ -48,6 +48,7 @@ mod search_overlay;
 mod segments;
 mod shapes;
 mod sizes;
+mod status_frame;
 mod text;
 
 pub(crate) use buttons::{BtnSize, BtnTone, btn, chevron_btn, ibtn, more_btn};
@@ -76,6 +77,7 @@ pub(crate) use resize::{HANDLE_W, guide_line, strip};
 pub(crate) use rows::{ListRow, RowAppearance, RowSize, list_row};
 pub(crate) use scroll_bars::bars;
 pub(crate) use shapes::{dot, error_outline, icon, key_cap, key_hint, loading_bar, more_dots, panel_head, small_bar, small_toolbar, sort_title, spacer, titles_row, vsep};
+pub(crate) use status_frame::status_frame;
 pub(crate) use sizes::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP, alpha, font, no_ground, size, soft_ground, sp};
 pub use text::{Span, level_color, spans_of};
 pub(crate) use text::{cap, colored, mono, shortcut_label, stroke_of, token_color, ui};

@@ -379,6 +379,11 @@ fn bars_and_rows() -> Group {
                 let toggle = ibtn(Lucide::PanelBottom, "Bottom View", "r1").size(BtnSize::Medium).appearance(Appearance::Transparent);
                 wide().child(small_toolbar(true).child(live(toggle, false)))
             }),
+            item(&["status_frame"], "The frame of every status bar: the docks, what shrinks, the note, what is kept.", "", || {
+                let left = view().child(ui("Shrinks"));
+                let right = view().child(ui("Kept"));
+                wide().child(status_frame("r4", signal(None::<u8>), [0, 1, 2], Some(left), ui("Note"), Some(right)))
+            }),
             item(&["titles_row", "sort_title"], "Column titles over a list; one sorts by it.", "", || {
                 let by = signal(0);
                 wide().child(titles_row().child(sort_title(by, "NAME", Some(0), None, "r2")).child(sort_title(by, "COUNT", Some(1), Some(size::NAME_SM_W / 2.0), "r3")))
