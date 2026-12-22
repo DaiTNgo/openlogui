@@ -48,6 +48,7 @@ pub mod parser;
 pub mod pattern;
 pub mod plugin;
 pub mod remote;
+pub mod row_count;
 pub mod row_set;
 pub mod ruler;
 pub mod rotation_name;
