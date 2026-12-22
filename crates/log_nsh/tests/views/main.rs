@@ -47,6 +47,7 @@ mod log_space_tabs;
 mod main_view_scroll;
 mod no_duplicate_spaces;
 mod no_literals;
+mod no_own_looks;
 mod palette;
 mod patterns_hover;
 mod patterns_scope;

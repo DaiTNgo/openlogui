@@ -20,14 +20,12 @@ use log_core::plugin::{Listed, Manifest, Removed};
 use log_core::telemetry::{PluginRef, ReaderRef};
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 use nsh_core::prelude::*;
+use nsh_icon_lucide::Lucide;
 use crate::kit::tokens::AppTheme;
 use std::path::PathBuf;
 
 /// What the app says of every plugin before it is installed (spec `settings`).
 pub const SANDBOX: &str = "Reads only the log lines the app gives it: no files, network or commands";
-
-/// The buttons and fields of the page: as tall as a small bar, like the other Settings pages.
-const CTRL_H: f32 = size::SMALL_BAR_H;
 
 /// A plugin picked with Install Plugin…, read and waiting for the user's Install.
 #[derive(Clone, PartialEq, Debug)]
@@ -340,23 +338,6 @@ pub fn edit_reader(w: Ws, name: &str) {
     });
 }
 
-fn button(label: &'static str, id: &'static str, primary: bool, press: impl Fn() + 'static) -> View {
-    let b = view().h(px(CTRL_H)).px_3().rounded_md().justify_center().cursor_pointer().test_id(id).on_press(press);
-    if primary {
-        b.bg(theme().primary).child(ui(label).text_color(theme().background).font_weight(FontWeight::MEDIUM))
-    } else {
-        b.border_1().border_color(theme().primary_border()).child(ui(label).text_color(theme().primary))
-    }
-}
-
-fn card() -> View {
-    view().p_3().mb_2p5().gap_2().rounded_lg().border_1().border_color(theme().border).bg(theme().sunk())
-}
-
-fn hint(t: impl Into<SharedString>) -> Text {
-    ui(t.into()).whitespace_normal().text_xs().text_color(theme().faint())
-}
-
 /// The confirm card of the plugin waiting to be installed.
 fn pending_card(w: Ws, p: Pending) -> View {
     let m = &p.manifest;
@@ -366,21 +347,35 @@ fn pending_card(w: Ws, p: Pending) -> View {
         None => format!("Install {} {}?", m.name, m.version),
     };
     card()
+        .mb_2p5()
         .test_id("plugin-confirm")
-        .child(ui(title).text_sm().font_weight(FontWeight::MEDIUM))
+        .child(heading(title))
         .child(ui(SANDBOX).whitespace_normal().text_color(theme().fg_2()).test_id("plugin-sandbox"))
-        .child(hint(format!("From {}", p.from.display())))
-        .child(view().flex_row().gap_1p5().child(button("Install", "plugin-confirm-ok", true, move || confirm(w))).child(button("Cancel", "plugin-confirm-cancel", false, move || cancel(w))))
+        .child(note(format!("From {}", p.from.display()), NoteTone::Hint))
+        .child(
+            view()
+                .flex_row()
+                .gap_1p5()
+                .child(btn("Install", "plugin-confirm-ok").primary(true).size(BtnSize::Bar).on_press(move || confirm(w)))
+                .child(btn("Cancel", "plugin-confirm-cancel").tone(BtnTone::Accent).size(BtnSize::Bar).on_press(move || cancel(w))),
+        )
 }
 
 /// The card offering the Log Formats the installed plugin suggests.
 fn offer_card(w: Ws, o: Offer) -> View {
     let names: Vec<String> = o.formats.iter().map(|f| f.1.clone()).collect();
     card()
+        .mb_2p5()
         .test_id("plugin-offer")
-        .child(ui(format!("Read {} with {}?", names.join(" and "), o.plugin)).whitespace_normal().text_sm().font_weight(FontWeight::MEDIUM))
-        .child(hint(format!("{} suggests {}. You can change it later in each Log Format's Telemetry section.", o.plugin, if names.len() == 1 { "this Log Format" } else { "these Log Formats" })))
-        .child(view().flex_row().gap_1p5().child(button("Use it", "plugin-offer-ok", true, move || attach(w))).child(button("Not now", "plugin-offer-no", false, move || w.plugins.offer.set(None))))
+        .child(heading(format!("Read {} with {}?", names.join(" and "), o.plugin)).whitespace_normal())
+        .child(note(format!("{} suggests {}. You can change it later in each Log Format's Telemetry section.", o.plugin, if names.len() == 1 { "this Log Format" } else { "these Log Formats" }), NoteTone::Hint))
+        .child(
+            view()
+                .flex_row()
+                .gap_1p5()
+                .child(btn("Use it", "plugin-offer-ok").primary(true).size(BtnSize::Bar).on_press(move || attach(w)))
+                .child(btn("Not now", "plugin-offer-no").tone(BtnTone::Accent).size(BtnSize::Bar).on_press(move || w.plugins.offer.set(None))),
+        )
 }
 
 /// Why a plugin of the list cannot be used: its manifest, or its last load.
@@ -404,14 +399,14 @@ fn row(w: Ws, l: Listed, lib: &[LogFormat], last: Option<LastRead>) -> View {
         .items_center()
         .gap_2()
         .child(ui(name.clone()).text_sm().font_weight(FontWeight::MEDIUM))
-        .child(view().px_1p5().py(px(1.0)).rounded_md().bg(theme().muted).child(ui(kind).text_xs().text_color(theme().muted_foreground)));
+        .child(chip(kind, theme().muted_foreground, theme().muted));
     if !version.is_empty() {
         head = head.child(mono(version).text_xs().text_color(theme().hint()).test_id(&format!("plugin-version-{name}")));
     }
     let mut info = view().flex_1().min_w(px(0.0)).child(head).child(ui(used_text(&users)).mt_1().text_xs().text_color(theme().fg_2()).test_id(&format!("plugin-users-{name}")));
-    info = info.child(ui(last_text(last)).mt_0p5().text_xs().text_color(theme().faint()).test_id(&format!("plugin-last-{name}")));
+    info = info.child(note_line(last_text(last), NoteTone::Hint).mt_0p5().test_id(&format!("plugin-last-{name}")));
     if let Some(why) = why {
-        info = info.child(ui(why).whitespace_normal().mt_0p5().text_xs().text_color(theme().destructive).test_id(&format!("plugin-problem-{name}")));
+        info = info.child(note(why, NoteTone::Error).mt_0p5().test_id(&format!("plugin-problem-{name}")));
     }
     let n = name.clone();
     view()
@@ -424,12 +419,12 @@ fn row(w: Ws, l: Listed, lib: &[LogFormat], last: Option<LastRead>) -> View {
         .test_id(&format!("plugin-{name}"))
         .child(info)
         .child(
-            inner_box_btn(size::ROW_H, size::ROW_H).rounded_md()
-                .flex_none()
-                .label(format!("{name} menu"))
-                .test_id(&format!("plugin-menu-{name}"))
-                .on_press(move || menu(w, n.clone()))
-                .child(more_dots(size::ICON).text_color(theme().fg_2())),
+            ibtn(Lucide::Ellipsis, format!("{name} menu"), format!("plugin-menu-{name}"))
+                .size(BtnSize::Row)
+                .color(theme().fg_2())
+                .in_row()
+                .no_tip()
+                .on_press(move || menu(w, n.clone())),
         )
 }
 
@@ -437,10 +432,10 @@ fn row(w: Ws, l: Listed, lib: &[LogFormat], last: Option<LastRead>) -> View {
 pub fn page(w: Ws) -> View {
     let p = w.plugins;
     view()
-        .child(view().flex_row().items_center().mb_2().child(spacer()).child(button("Install Plugin…", "plugin-install", true, move || install(w))))
+        .child(view().flex_row().items_center().mb_2().child(spacer()).child(btn("Install Plugin…", "plugin-install").primary(true).size(BtnSize::Bar).on_press(move || install(w))))
         .child(dynamic(move || {
-            let note = p.note.get();
-            if note.is_empty() { view() } else { view().mb_2().test_id("plugin-note").child(ui(note).whitespace_normal().text_color(theme().destructive)) }
+            let said = p.note.get();
+            if said.is_empty() { view() } else { view().mb_2().test_id("plugin-note").child(note(said, NoteTone::Error)) }
         }))
         .child(dynamic(move || match p.pending.get() {
             Some(x) => untracked(|| pending_card(w, x)),
@@ -458,7 +453,7 @@ pub fn page(w: Ws) -> View {
                 let lib = formats::library();
                 let listed = crate::formats::plugins::store().list();
                 if listed.is_empty() {
-                    return view().test_id("plugins-empty").child(hint("No plugin is installed. A plugin is a folder with plugin.toml and its .wasm, or a .zip of one: see plugins/template in the app's repository to write one."));
+                    return view().test_id("plugins-empty").child(note("No plugin is installed. A plugin is a folder with plugin.toml and its .wasm, or a .zip of one: see plugins/template in the app's repository to write one.", NoteTone::Hint));
                 }
                 let mut list = view().test_id("plugins-list");
                 for l in listed {

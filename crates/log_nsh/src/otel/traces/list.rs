@@ -13,22 +13,18 @@ use crate::otel::traces::time_text;
 use log_core::telemetry::assemble::TraceSummary;
 use log_core::telemetry::diag::Level;
 use nsh_base::theme;
-use nsh_core::element::input;
 use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
 
 pub(super) fn head(tab: Tab) -> View {
-    let field = input()
+    let field = bare_field()
         .font_family(crate::kit::mono_family())
-        .text_xs()
         .placeholder("Filter — trace id, span name or service")
         .label("Filter the traces")
         .value(move || tab.filter.get().text)
         .on_change(move |s: &str| tab.filter.update(|f| f.text = s.to_string()))
-        .test_id("otel-filter")
-        .flex_1()
-        .min_w(px(0.0));
+        .test_id("otel-filter");
     let count = mono(move || {
         let n = tab.traces.with(Visible::len);
         SharedString::from(if tab.filter.with(ListFilter::is_empty) { plural(n, "trace") } else { format!("{} shown", plural(n, "trace")) })
@@ -100,7 +96,7 @@ pub(super) fn trace_list(w: Ws, tab: Tab) -> View {
     })
     .estimated_item_size(px(size::ROW_H * 2.0))
     .empty(
-        view().p_2p5().gap_1p5().child(ui("No trace matches the filter.").text_color(theme().faint()).test_id("otel-no-match")).child(text_btn("Clear the filter", "otel-no-match-clear", move || tab.filter.set(ListFilter::default()))),
+        empty_state("No trace matches the filter.", NoteTone::Hint, "otel-no-match", vec![text_btn("Clear the filter", "otel-no-match-clear", move || tab.filter.set(ListFilter::default()))]),
     )
     .flex_1()
     .min_h(px(0.0));

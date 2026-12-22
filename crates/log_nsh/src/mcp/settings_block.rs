@@ -4,14 +4,10 @@
 use crate::kit::*;
 use crate::kit::overlay::tip_wrapped;
 use crate::settings::UNDER_NAME;
-use crate::kit::tokens::AppTheme;
 use crate::ws::*;
-use nsh_base::theme;
 use nsh_core::prelude::*;
 
-// Heights kept whatever the server says, so nothing moves.
-/// A line of small text.
-const LINE_H: f32 = 16.0; // token-ok: the line of `text_xs`
+// Height kept whatever the server says, so nothing moves.
 /// The block, the same Off, Running and Failed.
 const SERVER_H: f32 = 36.0; // token-ok: an `action_btn` and its room
 
@@ -24,10 +20,10 @@ pub(crate) fn server_note(w: Ws) -> View {
 
 fn server_state(w: Ws) -> View {
     use super::status::{self, Status};
-    let note = |t: String, color: AdaptiveColor, id: &str| view().tooltip(tip_wrapped(t.clone())).child(ui(t).truncate().text_xs().line_height(px(LINE_H)).text_color(color).test_id(id));
+    let said = |t: String, tone: NoteTone, id: &str| view().tooltip(tip_wrapped(t.clone())).child(note_line(t, tone).test_id(id));
     match status::status(w) {
-        Status::Off => note("The MCP Server is off. Turn it on to see its address and copy the config for your agent.".to_string(), theme().hint(), "mcp-server-off"),
-        Status::Failed(why) => note(format!("The MCP Server is not running: {why}"), theme().warn_text(), "mcp-server-failed"),
+        Status::Off => said("The MCP Server is off. Turn it on to see its address and copy the config for your agent.".to_string(), NoteTone::Hint, "mcp-server-off"),
+        Status::Failed(why) => said(format!("The MCP Server is not running: {why}"), NoteTone::Warn, "mcp-server-failed"),
         Status::Running { port } => view()
             .flex_row()
             .items_center()

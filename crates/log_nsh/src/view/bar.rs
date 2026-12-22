@@ -21,9 +21,10 @@ const SEARCH_MIN_W: f32 = 350.0;
 /// The Search History list's width.
 const HISTORY_W: f32 = 420.0;
 
+/// Not `kit::field`: the box also holds the paint under the text and buttons.
 /// A field's box: `FIELD_INSET` on both ends, so the leading icon's slot and
 /// the last button sit the same distance from the border.
-fn field() -> View {
+fn field_frame() -> View {
     view()
         .relative()
         .h(px(size::FIELD_H))
@@ -51,13 +52,13 @@ fn lead_slot(icon: nsh_core::element::Svg) -> View {
         .child(icon)
 }
 
-/// A button inside a field.
 /// Shift+Enter as the running platform writes it: `⇧↩` on macOS,
 /// `Shift+Enter` on Windows and Linux.
 fn shift_enter() -> String {
     crate::kit::shortcut_label("shift+enter", crate::files::paths::Platform::current())
 }
 
+/// A button inside a field whose mark is a key name (`↑ ↓ ↵`): text, so not the kit's icon button.
 fn field_btn() -> View {
     view()
         .w(px(size::BTN_SM))
@@ -105,7 +106,7 @@ pub fn go_to_field(w: Ws) -> View {
     // (`has` flips once) nor on each Live batch (`gt_target` reads the counts).
     let typed = computed(has);
     let ok = computed(move || gt_target().is_some());
-    field()
+    field_frame()
         .w(px(GO_TO_W))
         .flex_shrink(1.0)
         .min_w(px(GO_TO_MIN_W))
@@ -132,11 +133,8 @@ pub fn go_to_field(w: Ws) -> View {
             },
         )))
         .child(
-            input()
-                .flex_1()
-                .min_w(px(0.0))
+            bare_field()
                 .font_family(crate::kit::mono_family())
-                .text_xs()
                 .placeholder("Go to time")
                 .label("Go to time")
                 .value(gt_q)
@@ -210,7 +208,6 @@ pub(crate) struct QueryField {
     pub loading_id: &'static str,
 }
 
-/// Kept beside `kit::small_icon_btn`: a text glyph in the field's `BTN_SM` box with the plain HOVER (not the stronger in-row one).
 /// A button of a field that steps to the previous or the next one.
 fn arrow_btn(glyph: &'static str, label: String, id: &'static str, step: Rc<dyn Fn(bool)>, forward: bool) -> View {
     field_btn()
@@ -219,29 +216,6 @@ fn arrow_btn(glyph: &'static str, label: String, id: &'static str, step: Rc<dyn 
         .test_id(id)
         .on_press(move || step(forward))
         .child(ui(glyph).text_color(theme().muted_foreground))
-}
-
-/// Kept: a toggle whose ground and text both follow `regex`, in the field box `field_btn` (like `kit::icon_btn`, but mono text).
-/// The `.*` button of a field: the whole text is one regex while it is on.
-fn regex_btn(regex: Signal<bool>, label: &'static str, id: &'static str) -> View {
-    field_btn()
-        .bg(move || {
-            if regex.get() {
-                theme().primary_soft()
-            } else {
-                theme().primary_soft().opacity(0.0)
-            }
-        })
-        .label(label)
-        .test_id(id)
-        .on_press(move || regex.set(!regex.get()))
-        .child(mono(".*").font_weight(FontWeight::SEMIBOLD).text_color(move || {
-            if regex.get() {
-                theme().primary
-            } else {
-                theme().muted_foreground
-            }
-        }))
 }
 
 /// The look of Search, for Search and for Focus Find alike: the field's box
@@ -285,7 +259,7 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
             .pointer_events(PointerEvents::None)
             .child(t)
     });
-    let mut f = field()
+    let mut f = field_frame()
         .border_color(move || {
             if bad() {
                 theme().error_edge()
@@ -328,7 +302,7 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
             .child(arrow_btn("↑", prev_label, prev_id, step.clone(), false))
             .child(arrow_btn("↓", next_label, next_id, step, true))
             .child(history)
-            .child(regex_btn(regex, regex_label, regex_id)),
+            .child(mark_btn(".*", regex_label, regex_id, move || regex.get(), move || regex.set(!regex.get_untracked()))),
     )
     .child(dynamic(move || {
         let Some(pct) = loading.get() else {
@@ -360,6 +334,7 @@ pub fn search_field(w: Ws) -> View {
         })
     };
     let on_enter = step.clone();
+    // Not a kit field: its text lies over `query_field`'s paint, so font and size must match it.
     let field_input = input()
         .font_family(crate::kit::mono_family())
         .text_sm()
@@ -450,6 +425,7 @@ pub fn view_bar(w: Ws) -> ToolbarElement {
 /// "Scope · 3 hidden · 18,204 lines dropped" (and "· N held outside" with a
 /// "Drop them now" beside it), or "Scope off". Pressing it opens the Scope
 /// section of the right dock; nothing shows without conditions.
+/// Not a kit chip: it opens a place (no on/off) and its text is cut when the bar is short.
 fn scope_chip(w: Ws) -> View {
     // It gives way to Search and Sources when the bar is short: its text is cut with "…", "Drop them now" stays whole.
     view().flex_row().items_center().flex_shrink(1.0).min_w(px(0.0)).child(dynamic(move || {
@@ -477,18 +453,12 @@ fn scope_chip(w: Ws) -> View {
         let mut row = view().flex_row().items_center().flex_shrink(1.0).min_w(px(0.0)).ml_2p5().gap_1().child(main);
         if let Some(n) = chip.drop {
             row = row.child(
-                pressable()
-                    .h(px(size::BTN_SM))
-                    .flex_shrink_0()
-                    .px_2()
-                    .rounded_md()
-                    .items_center()
-                    .label(format!("Drop the {} lines held outside the Scope", crate::kit::grouped(n)))
-                    .test_id("scope-chip-drop")
-                    .on_press(move || {
-                        crate::live::scope::drop_outside(w, id);
-                    })
-                    .child(ui("Drop them now").text_xs().text_color(theme().primary)),
+                accent_link("Drop them now", "scope-chip-drop".to_string(), move || {
+                    crate::live::scope::drop_outside(w, id);
+                })
+                .flex_shrink_0()
+                .px_2()
+                .label(format!("Drop the {} lines held outside the Scope", crate::kit::grouped(n))),
             );
         }
         row

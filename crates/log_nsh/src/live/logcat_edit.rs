@@ -3,7 +3,6 @@
 //! changed in place. The lines read so far stay; a Break marks where the
 //! Logcat read again with the new values.
 
-use nsh_icon_lucide::Lucide;
 use crate::devices::logcat_advanced::{self as adv_ui, AdvState, Reads};
 use log_core::device::{Follow, LogcatSpec};
 use crate::kit::*;
@@ -14,10 +13,6 @@ use crate::ws::*;
 use log_core::adb::advanced::LogcatAdvanced;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-
-const CARD_W: f32 = 520.0; // token-ok: the same width as Edit Remote File's card
-const CARD_PAD: f32 = 18.0; // token-ok: the card's own padding, as Edit Remote File's
-const BACKDROP_TOP: f32 = 120.0; // token-ok: card sits in the upper third, as Edit…'s
 
 /// The Logcat being edited: its Live Log Space, its place there, its Device and what it reads.
 #[derive(Clone, PartialEq, Debug)]
@@ -181,7 +176,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             let mut row = view().flex_row().flex_wrap().gap_1p5().test_id("logcat-edit-buffers");
             for b in crate::devices::adb_app::BUFFERS {
                 let on = now.iter().any(|x| x == b);
-                let flip = press_of(move || {
+                let flip = move || {
                             e.error.set(None);
                             e.buffers.update(|v| match v.iter().position(|x| x == b) {
                                 // At least one buffer stays ticked.
@@ -191,17 +186,11 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                                 Some(_) => {}
                                 None => v.push(b.to_string()),
                             });
-                });
+                };
                 row = row.child(
-                    row_btn()
-                        .gap_1()
+                    tick_row(on, format!("Read the {b} buffer"), &format!("logcat-edit-buffer-{b}"), flip, mono(b).text_xs().text_color(theme().fg_2()))
                         .px_1p5()
-                        .py_1()
-                        .label(format!("Read the {b} buffer"))
-                        .test_id(&format!("logcat-edit-buffer-{b}"))
-                        .on_press(run_of(&flip))
-                        .child(checkbox_in_row(on, size::ICON, theme().primary, Lucide::Check, format!("Read the {b} buffer"), &flip))
-                        .child(mono(b).text_xs().text_color(theme().fg_2())),
+                        .py_1(),
                 );
             }
             row
@@ -225,48 +214,40 @@ pub fn overlay(w: Ws) -> impl IntoElement {
         let was = ed.was.clone();
         let foot = dynamic(move || {
             if let Some(why) = e.error.get() {
-                return view().child(ui(why).text_xs().text_color(theme().destructive).test_id("logcat-edit-error"));
+                return view().child(note(why, NoteTone::Error).test_id("logcat-edit-error"));
             }
             let new = spec_of(&e.buffers.get(), &e.app.get(), e.adv.get());
             // Apps set and a layout with no pid: the reason is said here (the field is greyed, its tooltip says it too).
             if let Some(why) = adv_ui::apps_need_pid(&new.advanced, &new.packages) {
-                return view().child(ui(why).text_xs().text_color(theme().destructive).test_id("logcat-edit-blocked"));
+                return view().child(note(why, NoteTone::Error).test_id("logcat-edit-blocked"));
             }
             let same = new == was;
-            view().child(
-                ui(if same { "Change the buffers, the apps or Advanced to save".to_string() } else { "The lines read so far stay; a Break shows where the new Logcat starts".to_string() })
-                    .text_xs()
-                    .text_color(if same { theme().faint() } else { theme().fg_2() })
-                    .test_id("logcat-edit-note"),
-            )
+            let said = if same { "Change the buffers, the apps or Advanced to save" } else { "The lines read so far stay; a Break shows where the new Logcat starts" };
+            view().child(note(said, if same { NoteTone::Hint } else { NoteTone::Muted }).test_id("logcat-edit-note"))
         });
         let was2 = ed.was.clone();
-        let card = dialog_surface(CARD_W)
-            .p(px(CARD_PAD))
-            .gap_2p5()
+        let card = dialog_card(size::DIALOG_LG)
             .test_id("logcat-edit")
             .on_press(|| {})
-            .child(ui("Edit Logcat").text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
+            .child(dialog_title("Edit Logcat"))
             .child(mono(ed.was.name(&ed.device)).truncate().text_xs().text_color(theme().faint()).test_id("logcat-edit-was"))
             .child(crate::files::picker::orow("Buffers", ticks))
             .child(crate::files::picker::orow("App", app))
             .child(advanced)
             .child(foot)
             .child(
-                view()
-                    .flex_row()
-                    .gap_2()
-                    .pt_1()
-                    .child(spacer())
-                    .child(crate::devices::tab::button("Cancel", "logcat-edit-cancel", false, move || cancel(w)))
-                    .child(dynamic(move || {
+                dialog_foot(vec![
+                    btn("Cancel", "logcat-edit-cancel").size(BtnSize::Row).on_press(move || cancel(w)),
+                    view().child(dynamic(move || {
                         let new = spec_of(&e.buffers.get(), &e.app.get(), e.adv.get());
                         // Off while an option is refused, a pid is no number, or apps have no pid to go by.
                         let can = new != was2 && e.error.with(Option::is_none) && e.adv.blocked(&new.packages).is_none();
                         go_button("Save", "logcat-edit-save", can, move || save(w))
                     })),
+                ])
+                .pt_1(),
             );
-        dialog(BACKDROP_TOP, Scrim::new().backdrop_id("logcat-edit-backdrop"), move || cancel(w), card).into_element()
+        dialog(size::DIALOG_TOP, Scrim::new().backdrop_id("logcat-edit-backdrop"), move || cancel(w), card).into_element()
     })
 }
 

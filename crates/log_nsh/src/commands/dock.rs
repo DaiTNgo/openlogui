@@ -47,24 +47,13 @@ use crate::kit::*;
 use nsh_base::theme;
 use nsh_core::prelude::AdaptiveColor;
 use crate::kit::overlay::tip;
-use nsh_core::element::{FileDropEvent, input};
+use nsh_core::element::FileDropEvent;
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 
 /// Over this many rows the head shows a filter instead of the count.
 const FILTER_AT: usize = 15;
-/// The glyphs of the dock's small buttons (+, pin, ⋯ of a row, ×): between
-/// `size::ICON_XS` and `size::ICON_SM`, matched to the 12.5 pt names. One of a kind.
-const BTN_ICON: f32 = 11.0;
 /// A row's ▸: smaller than the other glyphs, it leads the name. One of a kind.
 const PLAY_ICON: f32 = 9.0;
-/// The line height of the banner's text, which wraps. One of a kind.
-const BANNER_LINE_H: f32 = 17.0;
-/// A tick box's edge: heavier than a hairline so it reads at 14 pt. One of a kind.
-const CHECK_BORDER: f32 = 1.5;
-/// The line under the Set name that says it is taken: its height is kept
-/// whether it shows or not (ticket 16, row 4). One line of `text_xs()` text.
-const CLASH_LINE_H: f32 = 14.0;
-
 pub fn panel(w: Ws) -> View {
     view().flex_1().min_h(px(0.0)).test_id("commands-dock").child(head(w)).child(list(w)).child(footer(w))
 }
@@ -89,13 +78,12 @@ fn head(w: Ws) -> View {
         .child(dynamic(move || {
             let n = count.get();
             if n <= FILTER_AT && empty.get() {
-                view().flex_1().child(ui(format!("{n} commands · double-click runs one")).flex_1().text_xs().text_color(theme().muted_foreground).test_id("cmds-count"))
+                view().flex_1().child(note_line(format!("{n} commands · double-click runs one"), NoteTone::Muted).flex_1().test_id("cmds-count"))
             } else {
-                view().flex_1().min_w(px(0.0)).child(input()
+                view().flex_1().min_w(px(0.0)).child(field_sm()
+                    .words()
                     .flex_1()
                     .min_w(px(0.0))
-                    .h(px(size::ROW_H))
-                    .text_xs()
                     .placeholder("Filter commands")
                     .label("Filter commands")
                     .value(c.q)
@@ -105,15 +93,7 @@ fn head(w: Ws) -> View {
             }
         }))
         .child(
-            box_btn(size::ROW_H, size::ROW_H).rounded_md()
-                .border_1()
-                .border_color(theme().border)
-                .bg(theme().background)
-                .label("New command")
-                .tooltip(tip("New command".to_string()))
-                .test_id("cmds-new")
-                .on_press(move || new_command(w))
-                .child(icon(Lucide::Plus, BTN_ICON).text_color(theme().primary)),
+            ibtn(Lucide::Plus, "New command", "cmds-new").size(BtnSize::Row).glyph(size::ICON_SM).color(theme().primary).edge().on_press(move || new_command(w)),
         )
 }
 
@@ -134,16 +114,16 @@ fn banner(w: Ws) -> View {
             .border_color(theme().primary_wash_edge())
             .bg(theme().primary_wash())
             .test_id("cmds-banner")
-            .child(ui(b.text.clone()).whitespace_normal().text_xs().line_height(px(BANNER_LINE_H)));
+            .child(ui(b.text.clone()).whitespace_normal().line_height(px(size::NOTE_LINE_H)));
         if !b.warn.is_empty() {
-            v = v.child(ui(b.warn.clone()).whitespace_normal().text_xs().text_color(theme().warn_text()));
+            v = v.child(note(b.warn.clone(), NoteTone::Warn));
         }
         v.child(
             view()
                 .flex_row()
                 .gap_3()
                 .mt_1()
-                .child(ui("Undo").text_xs().font_weight(FontWeight::MEDIUM).text_color(theme().primary).cursor_pointer().test_id("cmds-banner-undo").on_press(move || {
+                .child(text_btn("Undo", "cmds-banner-undo", move || {
                     c.banner.set(None);
                     restore(w, undo.undo.clone());
                     if let Some(n) = &undo.close {
@@ -154,7 +134,7 @@ fn banner(w: Ws) -> View {
                     }
                     w.say(undo.undo_note.clone());
                 }))
-                .child(ui("OK").text_xs().text_color(theme().hint()).cursor_pointer().test_id("cmds-banner-ok").on_press(move || c.banner.set(None))),
+                .child(text_btn_in("OK", "cmds-banner-ok", theme().hint(), move || c.banner.set(None))),
         )
     }))
 }
@@ -200,14 +180,14 @@ fn list(w: Ws) -> View {
                 v = v.child(set_menu(w, s));
             }
             if s.cmds.is_empty() {
-                v = v.child(ui("Empty. Open a command and choose this Set.").whitespace_normal().px_3().pt_0p5().pb_1p5().text_xs().text_color(theme().faint()));
+                v = v.child(note("Empty. Open a command and choose this Set.", NoteTone::Hint).px_3().pt_0p5().pb_1p5());
             }
             for x in shown {
                 v = v.child(row(w, Some(s.clone()), x, &devs, &rf));
             }
         }
         for e in &l.errors {
-            v = v.child(ui(e.clone()).whitespace_normal().px_3().pt_1p5().text_xs().text_color(theme().destructive));
+            v = v.child(note(e.clone(), NoteTone::Error).px_3().pt_1p5());
             // The file it is about, to open and mend (a message starts with its path).
             if let Some(s) = l.sets.iter().find(|s| e.starts_with(&format!("{}: ", s.file.display()))) {
                 v = v.child(open_link(w, s));
@@ -249,15 +229,9 @@ fn file_name(p: &Path) -> String {
 /// "Open commands.toml" (the Set's file, by its name) under a file that could not be read.
 fn open_link(w: Ws, s: &CmdSet) -> View {
     let file = s.file.clone();
-    view().flex_row().px_3().pt_0p5().child(
-        ui(format!("Open {}", file_name(&file)))
-            .text_xs()
-            .text_color(theme().primary)
-            .cursor_pointer()
-            .tooltip(tip(file.display().to_string()))
-            .test_id(&format!("cmds-open-{}", s.name))
-            .on_press(move || open_file(w, file.clone())),
-    )
+    let label = format!("Open {}", file_name(&file));
+    let said = file.display().to_string();
+    view().flex_row().px_3().pt_0p5().child(text_btn(label, format!("cmds-open-{}", s.name), move || open_file(w, file.clone())).tooltip(tip(said)))
 }
 
 fn matches(c: &TermCmd, q: &str) -> bool {
@@ -312,7 +286,7 @@ fn group_head(w: Ws, s: Option<CmdSet>, name: String, sub: String) -> View {
 /// The Set's menu, under its name: where it is used, the Devices it runs on, what can be done with it.
 fn set_menu(w: Ws, s: &CmdSet) -> View {
     let project = untracked(|| crate::commands::project_name(w));
-    let note = match s.kind {
+    let said = match s.kind {
         SetKind::Mine => "In every Project. New commands land here.".to_string(),
         SetKind::Project => format!("In {project} only: kept in its .logviewer/commands.toml, shared with whoever has the folder."),
         SetKind::Named => "In the Projects ticked below. To use it in another Project, open that Project and choose + Add Set.".to_string(),
@@ -326,7 +300,7 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
         .border_color(theme().border)
         .bg(theme().background)
         .test_id("cmds-set-menu")
-        .child(ui(note).whitespace_normal().px_2().py_1().text_xs().text_color(theme().faint()));
+        .child(note(said, NoteTone::Hint).px_2().py_1());
     // Runs on: one chip per Device; none ticked is every Device.
     let devs = w.dev.list().get();
     let ticked = s.devices.len();
@@ -335,10 +309,11 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
     for d in devs.iter() {
         let set = s.clone();
         let name = d.name.clone();
-        chips = chips.child(chip(d.name.clone(), s.devices.contains(&d.name), format!("{:?}", d.kind).to_uppercase(), &format!("cmds-set-dev-{}", d.name), move || flip_device(w, &set, &name)));
+        let on = s.devices.contains(&d.name);
+        chips = chips.child(choice_chip(d.name.clone(), format!("cmds-set-dev-{}", d.name), move || on, move || flip_device(w, &set, &name)).tooltip(tip(format!("{:?}", d.kind).to_uppercase())));
     }
     if devs.is_empty() {
-        chips = chips.child(ui("No Devices yet").text_xs().text_color(theme().faint()));
+        chips = chips.child(note("No Devices yet", NoteTone::Hint));
     }
     m = m.child(view().px_2().pt_1().pb_1p5().gap_1p5().child(ui(format!("Runs on · {prev}")).text_xs().text_color(theme().muted_foreground)).child(chips));
     // Used in: the Projects it lists, and this one.
@@ -355,17 +330,21 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
             let on = s.projects.contains(&p);
             let this = root.as_ref() == Some(&p);
             let (set, p2) = (s.clone(), p.clone());
+            let shown = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            let content = view()
+                .flex_1()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .child(ui(shown.clone()).flex_1().font_weight(if this { FontWeight::SEMIBOLD } else { FontWeight::NORMAL }))
+                .child(ui(if this { "this Project" } else { "" }).text_color(theme().faint()));
             m = m.child(
-                row_btn()
-                    .gap_2()
+                tick_row(on, shown, &format!("cmds-set-project-{}", p.display()), move || flip_project(w, &set, &p2), content)
                     .px_2()
                     .py_1p5()
                     .rounded_md()
-                    .tooltip(tip(p.display().to_string()))
-                    .on_press(move || flip_project(w, &set, &p2))
-                    .child(check(on))
-                    .child(ui(p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()).flex_1().font_weight(if this { FontWeight::SEMIBOLD } else { FontWeight::NORMAL }))
-                    .child(ui(if this { "this Project" } else { "" }).text_xs().text_color(theme().faint())),
+                    .hover_bg()
+                    .tooltip(tip(p.display().to_string())),
             );
         }
     }
@@ -395,40 +374,6 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
         m = m.child(act("Delete Set".into(), "", theme().destructive, "cmds-set-delete", Box::new(move || delete_set(w, &b))));
     }
     m
-}
-
-/// Kept: a pressable pill with a border and a ticked state; `kit::chip` is a plain badge with no press, and `scope_ui::chip` only builds text.
-/// A Device chip of "Runs on": ticked, it is blue.
-pub(crate) fn chip(name: String, on: bool, tip_text: String, id: &str, press: impl Fn() + 'static) -> View {
-    view()
-        .h(px(size::BTN_SM))
-        .px_2()
-        .rounded_full()
-        .border_1()
-        .border_color(if on { theme().ring } else { theme().border })
-        .bg(if on { theme().primary_soft() } else { theme().background })
-        .items_center()
-        .justify_center()
-        .cursor_pointer()
-        .tooltip(tip(tip_text))
-        .test_id(id)
-        .on_press(press)
-        .child(ui(name).text_xs().text_color(if on { theme().primary } else { theme().fg_2() }))
-}
-
-/// A tick box.
-pub(crate) fn check(on: bool) -> View {
-    let b = view()
-        .w(px(size::ICON))
-        .h(px(size::ICON))
-        .flex_none()
-        .rounded_sm()
-        .border(px(CHECK_BORDER))
-        .border_color(if on { theme().primary } else { theme().track_off() })
-        .bg(if on { theme().primary } else { theme().background })
-        .items_center()
-        .justify_center();
-    if on { b.child(icon(Lucide::Check, size::ICON_XS).text_color(theme().background)) } else { b }
 }
 
 /// One command: ▸ name args key ⋯. A click opens it to edit; a double
@@ -496,9 +441,9 @@ fn whole(w: Ws, c: &TermCmd) -> TermCmd {
     w.cmds.loaded().with_untracked(|l| l.sets.iter().flat_map(|s| &s.cmds).find(|x| x.name == c.name && x.from == c.from).cloned()).unwrap_or_else(|| c.clone())
 }
 
-pub(crate) fn small_btn(path: nsh_icon::Icon, label: &'static str, id: &str, color: AdaptiveColor, press: impl Fn() + 'static) -> View {
-    // Mostly inside a row that shows HOVER: its own hover is the stronger one (`kit::small_icon_btn`).
-    small_icon_btn(path, size::BTN_XS, BTN_ICON, color, label, id, press).tooltip(tip(label.to_string()))
+/// A small button of a row or panel head. Mostly inside a row that shows HOVER: its own hover is the stronger one.
+fn small_btn(path: nsh_icon::Icon, label: &'static str, id: &str, color: AdaptiveColor, press: impl Fn() + 'static) -> View {
+    ibtn(path, label, id).size(BtnSize::Xs).color(color).in_row().on_press(press)
 }
 
 /// A command's menu: Pin / Unpin, Move to another Set…, Delete (a click edits it).
@@ -530,20 +475,14 @@ pub fn row_menu(w: Ws, c: &TermCmd) {
 fn add_set(w: Ws) -> View {
     let c = w.cmds;
     if !c.add_open.get() {
-        return row_btn()
-            .mx_2()
-            .mt_2p5()
-            .h(px(size::SMALL_BAR_H))
-            .gap_1p5()
-            .px_2()
-            .rounded_md()
-            .border_1()
-            .border_color(theme().primary_wash_edge())
-            .tooltip(tip("Put a Set of commands in this Project".to_string()))
-            .test_id("cmds-add-set")
-            .on_press(move || c.add_open.set(true))
-            .child(ui("+").font_weight(FontWeight::SEMIBOLD).text_color(theme().primary))
-            .child(ui("Add Set").text_color(theme().primary));
+        return view().mx_2().mt_2p5().child(
+            btn("Add Set", "cmds-add-set")
+                .tone(BtnTone::Accent)
+                .size(BtnSize::Bar)
+                .icon(Lucide::Plus)
+                .tip("Put a Set of commands in this Project")
+                .on_press(move || c.add_open.set(true)),
+        );
     }
     let others: Vec<CmdSet> = untracked(|| sets(w)).into_iter().filter(|s| s.kind == SetKind::Named && !s.here).collect();
     // What is typed is read in the parts that show it: the field stays as it is.
@@ -566,7 +505,7 @@ fn add_set(w: Ws) -> View {
                 .flex_row()
                 .items_center()
                 .gap_1p5()
-                .child(ui("Add Set").flex_1().font_weight(FontWeight::SEMIBOLD))
+                .child(heading("Add Set").flex_1())
                 .child(small_btn(Lucide::X, "Close", "cmds-add-close", theme().hint(), move || {
                     c.add_open.set(false);
                     c.add_for.set(None);
@@ -585,7 +524,7 @@ fn add_set(w: Ws) -> View {
                     .gap_2()
                     .tooltip(tip(format!("{sub} · runs on {}", s.scope())))
                     .child(view().flex_1().min_w(px(0.0)).child(ui(s.name.clone()).font_weight(FontWeight::MEDIUM)).child(ui(sub).truncate().text_xs().text_color(theme().faint())))
-                    .child(ui("Use here").text_xs().text_color(theme().primary).cursor_pointer().test_id(&format!("cmds-use-{}", s.name)).on_press(move || {
+                    .child(text_btn("Use here", format!("cmds-use-{}", s.name), move || {
                         use_here(w, &s2);
                         c.add_open.set(false);
                     })),
@@ -600,10 +539,9 @@ fn add_set(w: Ws) -> View {
             None => "New Set".to_string(),
         }).text_xs().text_color(theme().muted_foreground))
         .child(
-            input()
+            field_sm()
+                .words()
                 .w_full()
-                .h(px(size::ROW_H))
-                .text_xs()
                 .placeholder("Name, e.g. prod-ops")
                 .label("Set name")
                 .value(c.add_name)
@@ -614,10 +552,10 @@ fn add_set(w: Ws) -> View {
         );
     p = p.child(dynamic(move || {
         let name = c.add_name.get();
-        let slot = view().h(px(CLASH_LINE_H)).flex_none().flex_row().items_center();
+        let slot = view().h(px(size::NOTE_LINE_H)).flex_none().flex_row().items_center();
         if !name.trim().is_empty() && set_taken(w, &name) {
             let says = format!("You have a Set named {}: pick it above.", name.trim());
-            slot.label(says.clone()).tooltip(tip(says.clone())).child(ui(says).flex_1().min_w(px(0.0)).truncate().text_xs().line_height(px(CLASH_LINE_H)).text_color(theme().warn_text()).test_id("cmds-add-taken"))
+            slot.label(says.clone()).tooltip(tip(says.clone())).child(note_line(says, NoteTone::Warn).flex_1().min_w(px(0.0)).test_id("cmds-add-taken"))
         } else {
             slot
         }
@@ -626,14 +564,16 @@ fn add_set(w: Ws) -> View {
     let mut chips = view().flex_row().flex_wrap().gap_1p5();
     for d in w.dev.list().get() {
         let n = d.name.clone();
-        chips = chips.child(chip(d.name.clone(), picked.contains(&d.name), format!("{:?}", d.kind).to_uppercase(), &format!("cmds-add-dev-{}", d.name), move || {
+        let on = picked.contains(&d.name);
+        let flip = move || {
             c.add_devs.update(|v| match v.iter().position(|x| *x == n) {
                 Some(i) => {
                     v.remove(i);
                 }
                 None => v.push(n.clone()),
             })
-        }));
+        };
+        chips = chips.child(choice_chip(d.name.clone(), format!("cmds-add-dev-{}", d.name), move || on, flip).tooltip(tip(format!("{:?}", d.kind).to_uppercase())));
     }
     p.child(ui(if picked.is_empty() { "Runs on · none ticked: every Device".to_string() } else { format!("Runs on · {}", picked.join(", ")) }).text_xs().text_color(theme().muted_foreground))
         .child(chips)
@@ -641,24 +581,12 @@ fn add_set(w: Ws) -> View {
             view()
                 .flex_row()
                 .items_center()
-                .child(ui("From a file…").text_xs().text_color(theme().primary).cursor_pointer().tooltip(tip(".toml a teammate sent".to_string())).test_id("cmds-add-file").on_press(move || {
+                .child(text_btn("From a file…", "cmds-add-file", move || {
                     c.add_open.set(false);
                     import_dialog(w);
-                }))
+                }).tooltip(tip(".toml a teammate sent".to_string())))
                 .child(spacer())
-                .child(
-                    view()
-                        .h(px(size::ROW_H))
-                        .px_3()
-                        .rounded_md()
-                        .items_center()
-                        .justify_center()
-                        .bg(move || if ok() { theme().primary } else { theme().primary_off() })
-                        .cursor_pointer()
-                        .test_id("cmds-add-create")
-                        .on_press(move || create_set(w))
-                        .child(ui("Create Set").font_weight(FontWeight::MEDIUM).text_color(theme().background)),
-                ),
+                .child(btn("Create Set", "cmds-add-create").primary(true).size(BtnSize::Row).enabled(ok).on_press(move || create_set(w))),
         )
 }
 
@@ -672,6 +600,6 @@ fn footer(w: Ws) -> View {
         .px_3()
         .border_t(px(1.0))
         .border_color(theme().line_soft())
-        .child(ui("Click edits · double-click runs").flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().muted_foreground).test_id("cmds-target"))
-        .child(ui("Import…").text_xs().text_color(theme().primary).cursor_pointer().tooltip(tip("Or drop a .toml file on this list".to_string())).test_id("cmds-import").on_press(move || import_dialog(w)))
+        .child(note_line("Click edits · double-click runs", NoteTone::Muted).flex_1().min_w(px(0.0)).test_id("cmds-target"))
+        .child(text_btn("Import…", "cmds-import", move || import_dialog(w)).tooltip(tip("Or drop a .toml file on this list".to_string())))
 }

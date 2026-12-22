@@ -13,7 +13,6 @@ use nsh_core::prelude::*;
 use log_core::device::Device;
 use log_core::device::Kind;
 use nsh_base::theme;
-use nsh_core::element::input;
 use super::form::draft;
 use super::super::browser::Note;
 use super::super::{TestAsk, Tested};
@@ -23,8 +22,6 @@ use std::cell::{Cell, RefCell};
 const TEST_W: f32 = 56.0; // token-ok: wide enough for "Test" and "Stop"
 /// The Details popover's width.
 const DETAILS_W: f32 = 360.0; // token-ok: the popover's own measure
-/// The question dialog's width.
-const ASK_W: f32 = 420.0; // token-ok: the small dialog's own measure
 
 /// Where the answers to a running Test go (the senders are not comparable, so not in a signal).
 #[derive(Default)]
@@ -95,7 +92,7 @@ pub(in crate::devices) fn test_and_status(w: Ws, key: &str, error_id: &'static s
         }
         let (a, b) = (k.clone(), k.clone());
         let label = move || SharedString::from(if working(w, &a) { "Stop" } else { "Test" });
-        view().flex_none().child(crate::devices::tab::button_live(label, "set-test", false, move || press(w, &b)).w(px(TEST_W)))
+        view().flex_none().child(btn(label, "set-test").size(BtnSize::Row).width(TEST_W).on_press(move || press(w, &b)))
     });
     let k = key.to_string();
     let status = dynamic(move || {
@@ -108,13 +105,13 @@ pub(in crate::devices) fn test_and_status(w: Ws, key: &str, error_id: &'static s
         let said = w.dev.test.with(|t| t.as_ref().filter(|t| t.key == k).map(|t| t.status.clone()));
         let waiting = w.dev.test_ask.with(|a| a.is_some());
         match said {
-            Some(Note::Working(_)) if waiting => line("Waiting for your answer…".to_string(), theme().hint(), None),
-            Some(n @ Note::Working(_)) => line(n.text().to_string(), n.color(), None),
+            Some(Note::Working(_)) if waiting => status_line("Waiting for your answer…".to_string(), theme().hint(), None),
+            Some(n @ Note::Working(_)) => status_line(n.text().to_string(), n.color(), None),
             Some(n @ (Note::Done(_) | Note::Failed(_))) => {
                 let (short, _) = split(n.text());
-                line(short.to_string(), n.color(), Some(details(w, n.clone())))
+                status_line(short.to_string(), n.color(), Some(details(w, n.clone())))
             }
-            _ => line("Not tested yet".to_string(), theme().hint(), None),
+            _ => status_line("Not tested yet".to_string(), theme().hint(), None),
         }
     });
     view()
@@ -127,8 +124,8 @@ pub(in crate::devices) fn test_and_status(w: Ws, key: &str, error_id: &'static s
         .child(view().flex_1().min_w(px(0.0)).test_id("set-test-result").child(status))
 }
 
-fn line(said: String, color: AdaptiveColor, more: Option<View>) -> View {
-    let v = view().flex_row().items_center().gap_2().min_w(px(0.0)).child(view().min_w(px(0.0)).child(text(said).font_family(sans()).text_xs().truncate().text_color(color)));
+fn status_line(said: String, color: AdaptiveColor, more: Option<View>) -> View {
+    let v = view().flex_row().items_center().gap_2().min_w(px(0.0)).child(view().min_w(px(0.0)).child(note_line(said, NoteTone::Hint).text_color(color)));
     match more {
         Some(m) => v.child(view().flex_none().child(m)),
         None => v,
@@ -200,37 +197,27 @@ fn details(w: Ws, note: Note) -> View {
         .child(when(move || open.get(), move || crate::kit::overlay::popover_at(&anchor, Placement::Top, Align::Start, sp::XS, move || open.set(false), details_card(w, &note))))
 }
 
-fn details_card(w: Ws, note: &Note) -> View {
-    let (words, raw) = split(note.text());
-    let step = matches!(note, Note::Failed(_)).then(|| next_step(words)).flatten();
+fn details_card(w: Ws, result: &Note) -> View {
+    let (words, raw) = split(result.text());
+    let step = matches!(result, Note::Failed(_)).then(|| next_step(words)).flatten();
     let copy = [Some(words), step, raw].into_iter().flatten().collect::<Vec<_>>().join("\n");
-    let mut v = view()
+    let mut v = card()
         .w(px(DETAILS_W))
-        .p_2p5()
-        .gap_2()
-        .rounded_lg()
-        .border_1()
-        .border_color(theme().border)
-        .bg(theme().background)
         .test_id("set-test-popover")
-        .child(text(words.to_string()).font_family(sans()).text_xs().text_color(note.color()));
+        .child(note(words.to_string(), NoteTone::Hint).text_color(result.color()));
     if let Some(step) = step {
-        v = v.child(text(step.to_string()).font_family(sans()).text_xs().text_color(theme().foreground));
+        v = v.child(note(step, NoteTone::Muted).text_color(theme().foreground));
     }
     if let Some(raw) = raw {
         v = v.child(text(raw.to_string()).font_family(mono_family()).text_xs().text_color(theme().muted_foreground));
     }
-    v.child(
-        view()
-            .flex_row()
-            .gap_2()
-            .justify_end()
-            .child(crate::devices::tab::button("Copy details", "set-test-copy", false, move || {
-                let _ = set_clipboard_text(copy.clone());
-                w.say("Copied the details".to_string());
-            }))
-            .child(crate::devices::tab::button("Close", "set-test-close", false, move || w.dev.test_details.set(false))),
-    )
+    v.child(dialog_foot(vec![
+        btn("Copy details", "set-test-copy").size(BtnSize::Row).on_press(move || {
+            let _ = set_clipboard_text(copy.clone());
+            w.say("Copied the details".to_string());
+        }),
+        btn("Close", "set-test-close").size(BtnSize::Row).on_press(move || w.dev.test_details.set(false)),
+    ]))
 }
 
 /// Answers the question there is: `Some` trusts the key or gives the secret, `None` refuses or
@@ -255,36 +242,25 @@ pub(in crate::devices) fn answer_question(w: Ws, answer: Option<String>) {
 /// The dialog of a Test's question, over the form. Esc refuses or cancels.
 pub(crate) fn questions(w: Ws) -> impl IntoElement {
     when(move || w.dev.test_ask.with(|a| a.is_some()), move || {
-        let card = dialog_surface(ASK_W).p_4().gap_2p5().child(dynamic(move || match w.dev.test_ask.get() {
+        let card = dialog_card(size::DIALOG_MD).child(dynamic(move || match w.dev.test_ask.get() {
             None => view(),
             Some(TestAsk::HostKey { at, fingerprint }) => view()
                 .gap_2p5()
                 .test_id("set-test-hostkey")
-                .child(ui("Trust this host?").text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
-                .child(text(format!("{at} has not been seen before. Its key is {fingerprint}.")).font_family(sans()).text_xs().text_color(theme().warn_text()))
-                .child(
-                    view()
-                        .flex_row()
-                        .justify_end()
-                        .gap_2()
-                        .child(crate::devices::tab::button("Refuse", "set-test-refuse", false, move || answer_question(w, None)))
-                        .child(crate::devices::tab::button("Trust", "set-test-trust", true, move || answer_question(w, Some(String::new())))),
-                ),
+                .child(dialog_title("Trust this host?"))
+                .child(note(format!("{at} has not been seen before. Its key is {fingerprint}."), NoteTone::Warn))
+                .child(dialog_foot(vec![
+                    btn("Refuse", "set-test-refuse").size(BtnSize::Row).on_press(move || answer_question(w, None)),
+                    btn("Trust", "set-test-trust").primary(true).size(BtnSize::Row).on_press(move || answer_question(w, Some(String::new()))),
+                ])),
             Some(TestAsk::Secret { title, prompt }) => {
                 let secret = signal(String::new());
                 view()
                     .gap_2p5()
                     .test_id("set-test-ask")
-                    .child(text(title).font_family(sans()).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
+                    .child(dialog_title(title).whitespace_normal())
                     .child(
-                        input()
-                            .h(px(size::SMALL_BAR_H))
-                            .px_2()
-                            .rounded_md()
-                            .border_1()
-                            .border_color(theme().primary_border())
-                            .font_family(crate::kit::mono_family())
-                            .text_xs()
+                        field()
                             .masked(true)
                             .label(prompt)
                             .value(secret)
@@ -293,15 +269,11 @@ pub(crate) fn questions(w: Ws) -> impl IntoElement {
                             .on_submit(move |s: &str| answer_question(w, Some(s.to_string())))
                             .test_id("set-test-secret"),
                     )
-                    .child(text("Answers are never stored.").font_family(sans()).text_xs().text_color(theme().hint()))
-                    .child(
-                        view()
-                            .flex_row()
-                            .justify_end()
-                            .gap_2()
-                            .child(crate::devices::tab::button("Cancel", "set-test-secret-cancel", false, move || answer_question(w, None)))
-                            .child(crate::devices::tab::button("Continue", "set-test-secret-go", true, move || answer_question(w, Some(secret.get_untracked())))),
-                    )
+                    .child(note("Answers are never stored.", NoteTone::Hint))
+                    .child(dialog_foot(vec![
+                        btn("Cancel", "set-test-secret-cancel").size(BtnSize::Row).on_press(move || answer_question(w, None)),
+                        btn("Continue", "set-test-secret-go").primary(true).size(BtnSize::Row).on_press(move || answer_question(w, Some(secret.get_untracked()))),
+                    ]))
             }
         }));
         dialog(DIALOG_TOP, Scrim::new().inert().backdrop_id("set-test-question-backdrop"), move || answer_question(w, None), card)

@@ -27,7 +27,6 @@
 //! and of Settings ([`browser_name`], [`test_text`], [`opened_text`],
 //! [`is_loopback_host`]) is pure functions, tested below.
 
-use nsh_icon_lucide::Lucide;
 use super::{Conn, View as DView};
 use log_core::device::browser_launch::{self, Opened};
 use log_core::device::browser_url::{UrlMatcher, host_path, pattern_text};
@@ -37,7 +36,6 @@ use nsh_base::theme;
 use crate::ws::*;
 use log_core::cdp::{self, BrowserHub, Endpoint, HubConfig, HubState, HubStatus, TabInfo, TabKind};
 use log_core::live::{BrowserConsoleSource, BrowserFollow, LatestUrl, LineSource, SourceHandle, TabClaims};
-use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::collections::HashMap;
@@ -355,22 +353,20 @@ pub(super) fn tab(w: Ws, name: String) -> View {
 fn off(w: Ws, name: String) -> View {
     let error = w.dev.rt_with(&name, |rt| rt.error.clone());
     let (a, b) = (name.clone(), name.clone());
-    let mut c = super::tab::card().test_id("dev-browser-off").child(ui(format!("{name} · Browser")).font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground)).child(
-        text("Not connected. The tabs of the browser show once it is. Start Chrome or Edge with a remote debugging port, or press Open a browser in Settings.")
-            .font_family(sans())
-            .text_xs()
-            .text_color(theme().fg_2()),
-    );
+    let mut c = dialog_card(size::DIALOG_MD).test_id("dev-browser-off").child(dialog_title(format!("{name} · Browser"))).child(note(
+        "Not connected. The tabs of the browser show once it is. Start Chrome or Edge with a remote debugging port, or press Open a browser in Settings.",
+        NoteTone::Muted,
+    ));
     if !error.is_empty() {
-        c = c.child(text(format!("Last try: {error}")).font_family(sans()).text_xs().text_color(theme().destructive).test_id("dev-error"));
+        c = c.child(note(format!("Last try: {error}"), NoteTone::Error).test_id("dev-error"));
     }
     super::tab::centered(
         c.child(
             view()
                 .flex_row()
                 .gap_2()
-                .child(super::tab::button("Connect", "dev-connect", true, move || super::connect(w, &a)))
-                .child(super::tab::button("Settings", "dev-open-settings", false, move || w.dev.update(&b, |rt| rt.view = DView::Settings))),
+                .child(btn("Connect", "dev-connect").primary(true).size(BtnSize::Row).on_press(move || super::connect(w, &a)))
+                .child(btn("Settings", "dev-open-settings").size(BtnSize::Row).on_press(move || w.dev.update(&b, |rt| rt.view = DView::Settings))),
         ),
     )
 }
@@ -378,11 +374,11 @@ fn off(w: Ws, name: String) -> View {
 fn connecting(w: Ws, name: String) -> View {
     let n = name.clone();
     super::tab::centered(
-        super::tab::card()
+        dialog_card(size::DIALOG_MD)
             .test_id("dev-browser-connecting")
-            .child(ui(format!("Connecting to {name}…")).font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
+            .child(dialog_title(format!("Connecting to {name}…")))
             .child(super::tab::sign_in(w, name))
-            .child(view().flex_row().child(super::tab::button("Cancel", "dev-cancel", false, move || super::disconnect(w, &n)))),
+            .child(view().flex_row().child(btn("Cancel", "dev-cancel").size(BtnSize::Row).on_press(move || super::disconnect(w, &n)))),
     )
 }
 
@@ -411,7 +407,7 @@ fn connected(w: Ws, name: String) -> View {
             .px(px(LIST_PAD_X))
             .py_2()
             .child(icon(super::dock::kind_icon(Kind::Browser), size::ICON_LG).text_color(theme().muted_foreground))
-            .child(ui(format!("{n} · {}", if b.version.is_empty() { "Browser".to_string() } else { browser_name(&b.version) })).font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground).test_id("dev-browser-name"))
+            .child(heading(format!("{n} · {}", if b.version.is_empty() { "Browser".to_string() } else { browser_name(&b.version) })).test_id("dev-browser-name"))
             .child(spacer())
             .child(mono(format!("{address} · {}, {}", plural(counts.0, "tab"), plural(counts.1, "worker"))).text_xs().text_color(theme().faint()).test_id("dev-browser-counts"))
     });
@@ -433,7 +429,7 @@ fn connected(w: Ws, name: String) -> View {
             .border_1()
             .border_color(theme().warn_edge())
             .test_id("dev-browser-lost")
-            .child(ui(format!("Connection lost at {at} — retrying. The list shows what was open then.")).truncate().text_xs().text_color(theme().warn_text()))
+            .child(note_line(format!("Connection lost at {at} — retrying. The list shows what was open then."), NoteTone::Warn))
     });
 
     // The tabs, then the workers.
@@ -449,7 +445,7 @@ fn connected(w: Ws, name: String) -> View {
         let mut v = view().pb_1p5().opacity(if conn == Conn::Lost { alpha::DIM } else { 1.0 }).test_id("dev-browser-tabs");
         v = v.child(cap("TABS").px(px(LIST_PAD_X)).py_1p5());
         if pages.is_empty() {
-            v = v.child(text("No tab is open in the browser.").font_family(sans()).text_xs().text_color(theme().faint()).px(px(LIST_PAD_X)).py_1p5().test_id("dev-browser-no-tabs"));
+            v = v.child(empty_state("No tab is open in the browser.", NoteTone::Hint, "dev-browser-no-tabs", Vec::new()));
         }
         for r in &pages {
             v = v.child(tab_row(w, &n, r));
@@ -475,16 +471,8 @@ fn connected(w: Ws, name: String) -> View {
         }
     });
     let n = name.clone();
-    let pattern_field = input()
+    let pattern_field = field()
         .flex_1()
-        .h(px(size::SMALL_BAR_H))
-        .px_2()
-        .rounded_md()
-        .border_1()
-        .border_color(theme().border)
-        .bg(theme().background)
-        .font_family(crate::kit::mono_family())
-        .text_xs()
         .placeholder("localhost:3000/*")
         .label("URL Pattern")
         .value(typed)
@@ -508,7 +496,7 @@ fn connected(w: Ws, name: String) -> View {
         };
         let ticked = tabs.iter().filter(|t| b.ticks.contains(&t.target_id)).count();
         let (said, bad) = foot_text(ticked, &pattern, matching);
-        view().min_w(px(0.0)).test_id("dev-browser-selection").child(ui(said).truncate().text_xs().text_color(if bad { theme().destructive } else { theme().hint() }))
+        view().min_w(px(0.0)).test_id("dev-browser-selection").child(note_line(said, if bad { NoteTone::Error } else { NoteTone::Hint }))
     });
     // Which Log Space: a new one named after the Device, or one of this Device's that is open.
     let n = name.clone();
@@ -524,27 +512,16 @@ fn connected(w: Ws, name: String) -> View {
         for (id, label, test) in options {
             let on = chosen == id;
             let n = n.clone();
-            chips = chips.child(
-                row_btn()
-                    .h(px(size::BTN_SM))
-                    .px_2()
-                    .rounded_md()
-                    .bg(soft_ground(on))
-                    .label(label.clone())
-                    .test_id(&test)
-                    .on_press(move || devs.update(&n, |rt| rt.browser.into = id))
-                    .child(ui(label).text_xs().text_color(if on { theme().primary } else { theme().fg_2() })),
-            );
+            chips = chips.child(choice_chip(label, &test, move || on, move || devs.update(&n, |rt| rt.browser.into = id)));
         }
         chips
     });
     let n = name.clone();
-    let follow_btn = dynamic(move || {
+    let ready = move || {
         let (_, _, b) = model.get();
-        let ready = !matches!(pattern_state(&b.pattern), PatternState::Invalid(_)) && (!b.ticks.is_empty() || !b.pattern.trim().is_empty());
-        let n = n.clone();
-        view().opacity(if ready { 1.0 } else { alpha::DIM }).child(super::tab::button("Follow", "dev-browser-follow", true, move || press_follow(w, &n, typed)))
-    });
+        !matches!(pattern_state(&b.pattern), PatternState::Invalid(_)) && (!b.ticks.is_empty() || !b.pattern.trim().is_empty())
+    };
+    let follow_btn = btn("Follow", "dev-browser-follow").primary(true).size(BtnSize::Row).enabled(ready).on_press(move || press_follow(w, &n, typed));
     let foot = view()
         .flex_none()
         .gap_1p5()
@@ -572,7 +549,7 @@ fn tab_row(w: Ws, name: &str, r: &Row) -> View {
     if r.matches {
         sub = sub.child(ui("matches").flex_none().text_xs().text_color(theme().primary));
     }
-    let flip = press_of(move || {
+    let flip = move || {
         devs.update(&n, |rt| {
             if let Some(i) = rt.browser.ticks.iter().position(|t| t == &id) {
                 rt.browser.ticks.remove(i);
@@ -580,17 +557,13 @@ fn tab_row(w: Ws, name: &str, r: &Row) -> View {
                 rt.browser.ticks.push(id.clone());
             }
         })
-    });
-    row_btn()
-        .gap_2()
+    };
+    let content = view().flex_1().min_w(px(0.0)).gap_0p5().child(ui(r.title.clone()).truncate().text_color(theme().foreground)).child(sub);
+    tick_row(r.ticked, format!("Tick {} to read it", r.title), &format!("dev-tab-{}", r.target_id), flip, content)
         .px(px(LIST_PAD_X))
         .py(px(ROW_PY))
         .bg(if r.ticked { theme().primary_wash() } else { theme().background })
-        .label(format!("Tick {} to read it", r.title))
-        .test_id(&format!("dev-tab-{}", r.target_id))
-        .on_press(run_of(&flip))
-        .child(checkbox_in_row(r.ticked, size::ICON, theme().primary, Lucide::Check, format!("Tick {} to read it", r.title), &flip))
-        .child(view().flex_1().min_w(px(0.0)).gap_0p5().child(ui(r.title.clone()).truncate().text_color(theme().foreground)).child(sub))
+        .hover_bg()
 }
 
 /// Follow, pressed (or Enter in the URL Pattern field): what is picked goes to

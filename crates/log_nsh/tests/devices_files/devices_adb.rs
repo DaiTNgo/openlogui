@@ -330,8 +330,8 @@ fn adb_devices_in_the_dock() {
     fake.set_upload_ms(3000);
     app.press("id:dev-bugreport").unwrap();
     until(&mut app, "the percentage and Cancel", |a| has_part(a, "Taking bug report\u{2026} ") && shows(a, "id:dev-bugreport-cancel"));
-    // One at a time: a second press does nothing while one runs.
-    app.press("id:dev-bugreport").unwrap();
+    // One at a time: the button is off while one runs.
+    assert!(app.screen().accessibility_state("id:dev-bugreport").unwrap().disabled, "one bug report at a time");
     // The Transfer "Bug report pixel" is short: the new Log Space takes the screen once it ends.
     until(&mut app, "the zip is in the Download folder", |_| root.join("downloads/bugreport-pixel.zip").exists());
     // Opened as an Archive: only the text entry is unpacked, beside the zip.

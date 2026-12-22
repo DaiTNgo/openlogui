@@ -209,15 +209,13 @@ fn follow_logcat_from_the_picker() {
     app.type_text("id:logcat-edit-adv-extra", "-f /sdcard/x").unwrap();
     until(&mut app, "-f refused", |a| has(a, FILE) && shows(a, "id:logcat-edit-adv-extra-refused"));
     assert!(!runs(&app).contains("/sdcard") && !runs(&app).contains(" -f"), "{}", runs(&app));
-    app.press("id:logcat-edit-save").unwrap();
-    settle(&mut app, 300);
+    assert!(app.screen().accessibility_state("id:logcat-edit-save").unwrap().disabled, "Save is off");
     assert!(shows(&app, "id:logcat-edit") && fake.logcats().len() == kept, "Save stays off while an option is refused: {:?}", texts(&app));
     app.clear("id:logcat-edit-adv-extra").unwrap();
     until(&mut app, "-f gone", |a| !has(a, FILE) && !shows(a, "id:logcat-edit-adv-extra-refused"));
     app.type_text("id:logcat-edit-adv-filter", " -c").unwrap();
     until(&mut app, "-c refused in the filter", |a| has(a, BUFFERS) && shows(a, "id:logcat-edit-adv-filter-refused"));
-    app.press("id:logcat-edit-save").unwrap();
-    settle(&mut app, 300);
+    assert!(app.screen().accessibility_state("id:logcat-edit-save").unwrap().disabled, "Save is off");
     assert!(shows(&app, "id:logcat-edit") && fake.logcats().len() == kept, "{:?}", texts(&app));
     app.clear("id:logcat-edit-adv-filter").unwrap();
     app.type_text("id:logcat-edit-adv-filter", "OkHttp:D *:S").unwrap();
@@ -225,8 +223,7 @@ fn follow_logcat_from_the_picker() {
     // A pid that is no number.
     app.type_text("id:logcat-edit-adv-pid", "abc").unwrap();
     until(&mut app, "pid error", |a| shows(a, "id:logcat-edit-adv-pid-error") && has_part(a, "a process id is a number such as 1234"));
-    app.press("id:logcat-edit-save").unwrap();
-    settle(&mut app, 300);
+    assert!(app.screen().accessibility_state("id:logcat-edit-save").unwrap().disabled, "Save is off");
     assert!(shows(&app, "id:logcat-edit") && fake.logcats().len() == kept, "{:?}", texts(&app));
     app.clear("id:logcat-edit-adv-pid").unwrap();
     until(&mut app, "pid ok", |a| !shows(a, "id:logcat-edit-adv-pid-error"));
@@ -238,8 +235,7 @@ fn follow_logcat_from_the_picker() {
     until(&mut app, "the App field greyed", |a| shows(a, "id:logcat-edit-app-greyed") && shows(a, "id:logcat-edit-blocked"));
     assert!(shows(&app, "id:logcat-edit-app") && shows(&app, &format!("label:{NO_PID}")), "the field is greyed, not hidden, its tooltip says why: {:?}", texts(&app));
     assert!(has(&app, NO_PID), "{:?}", texts(&app));
-    app.press("id:logcat-edit-save").unwrap();
-    settle(&mut app, 300);
+    assert!(app.screen().accessibility_state("id:logcat-edit-save").unwrap().disabled, "Save is off");
     assert!(shows(&app, "id:logcat-edit") && fake.logcats().len() == kept, "no Logcat of apps is saved with a layout that has no pid: {:?}", texts(&app));
     // It comes back as soon as the lines have a pid again.
     app.press("id:logcat-edit-adv-layout-threadtime").unwrap();

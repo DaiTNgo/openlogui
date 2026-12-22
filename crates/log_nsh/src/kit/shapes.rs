@@ -1,4 +1,4 @@
-//! Small shapes: icons, separators, dots, bars, list rows, field boxes, chips, key caps, the loading bar, title rows.
+//! Small shapes: icons, separators, dots, bars, list rows, key caps, the loading bar, title rows.
 
 use nsh_base::{progress as base_progress, theme};
 use nsh_core::element::{ComponentBuilder, ImageSrc, svg};
@@ -7,8 +7,10 @@ use crate::kit::tokens::AppTheme;
 use std::rc::Rc;
 use crate::kit::colors;
 use crate::kit::mono;
+use crate::kit::no_ground;
 use crate::kit::pressable;
 use crate::kit::soft_ground;
+use crate::kit::sp;
 use crate::kit::ui;
 use crate::size;
 
@@ -89,32 +91,10 @@ pub(crate) fn list_row_on(selected: impl Fn() -> bool + 'static) -> View {
         })
 }
 
-/// Reactive variant of [`field_box`], updating border color without rebuilding child inputs.
-pub(crate) fn field_box_on(focused: impl Fn() -> bool + 'static) -> View {
-    view()
-        .h(px(size::FIELD_H))
-        .flex_row()
-        .items_center()
-        .gap_1()
-        .px_2()
-        .rounded_lg()
-        .border_1()
-        .border_color(move || if focused() { theme().ring } else { theme().border })
-        .bg(theme().background)
-}
-
-/// A compact status or tag chip (`rounded_md`, `px_1p5()`, `text_xs()`) in `fg` on `bg`.
-pub(crate) fn chip(text_: impl IntoReactive<SharedString>, fg: impl Into<AdaptiveColor>, bg: impl Into<AdaptiveColor>) -> View {
-    view()
-        .h(px(size::BADGE_H))
-        .flex_none()
-        .flex_row()
-        .items_center()
-        .justify_center()
-        .px_1p5()
-        .rounded_md()
-        .bg(bg.into())
-        .child(ui(text_).text_xs().text_color(fg.into()))
+/// `part` (a group of controls) with a line in the error color around it while `on`. The line lies
+/// outside the part and takes no room, so nothing moves when it shows.
+pub(crate) fn error_outline(part: View, on: impl Fn() -> bool + 'static) -> View {
+    part.rounded_md().outline(px(1.0)).outline_offset(px(sp::XXS)).outline_color(move || if on() { theme().error_edge() } else { no_ground() })
 }
 
 /// A keyboard shortcut cap (`⌃G`, `⌘⌥1`): `text_xs()` monospace in a 1 pt

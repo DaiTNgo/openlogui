@@ -6,24 +6,14 @@
 //! whose files read alone with other formats; there Enter, Esc and a click
 //! outside all keep those formats, and only its second button writes.
 
-use nsh_base::theme;
 use crate::spaces::actions::Target;
 use crate::command::ctx::Ctx;
 use crate::kit::*;
 use crate::ws::*;
 use log_core::log_format::FormatChoice;
-use nsh_core::element::input;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 use serde_json::json;
-
-/// Width of the card.
-const CARD_W: f32 = 400.0; // token-ok: one-of-a-kind card width
-/// The card's padding.
-const CARD_PAD: f32 = 18.0; // token-ok: the card's own padding
-/// Gap between the window top and the card (one-of-a-kind).
-const BACKDROP_TOP: f32 = 120.0; // token-ok: card sits in the upper third
 
 /// What is being asked.
 #[derive(Clone, PartialEq, Debug)]
@@ -150,25 +140,17 @@ pub fn overlay(w: Ws, runs: Runs) -> impl IntoElement {
             None => (String::new(), None, "", false),
         };
         let renaming = matches!(ask, Some(Ask::Rename(_)));
-        let mut card = dialog_surface(CARD_W)
-            .p(px(CARD_PAD))
-            .gap_2p5()
+        let mut card = dialog_card(size::DIALOG_MD)
             .test_id("space-ask")
             .on_press(|| {})
-            .child(ui(title).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground));
+            .child(dialog_title(title));
         if let Some(b) = body {
-            card = card.child(ui(b).text_xs().text_color(theme().muted_foreground));
+            card = card.child(note(b, NoteTone::Muted));
         }
         if renaming {
             card = card.child(
-                input()
-                    .h(px(size::SMALL_BAR_H))
-                    .px_2()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(theme().primary_border())
-                    .font_family(sans())
-                    .text_sm()
+                field()
+                    .words()
                     .label("New name")
                     .auto_focus(true)
                     .value(a.text)
@@ -181,10 +163,10 @@ pub fn overlay(w: Ws, runs: Runs) -> impl IntoElement {
         if let Some(Ask::EveryFile { choice, files, .. }) = &ask {
             // Up to three files with the format each reads with, then "and N more".
             for (i, (file, format)) in files.iter().take(EVERY_FILE_LISTED).enumerate() {
-                card = card.child(ui(format!("{file} — {format}")).text_xs().text_color(theme().muted_foreground).test_id(&format!("space-ask-file-{i}")));
+                card = card.child(note_line(format!("{file} — {format}"), NoteTone::Muted).test_id(&format!("space-ask-file-{i}")));
             }
             if files.len() > EVERY_FILE_LISTED {
-                card = card.child(ui(format!("and {} more", files.len() - EVERY_FILE_LISTED)).text_xs().text_color(theme().faint()).test_id("space-ask-more"));
+                card = card.child(note_line(format!("and {} more", files.len() - EVERY_FILE_LISTED), NoteTone::Hint).test_id("space-ask-more"));
             }
             // Enter, Esc and a click outside keep the files' formats: "Keep
             // their formats" is the default; only the other button writes.
@@ -196,34 +178,27 @@ pub fn overlay(w: Ws, runs: Runs) -> impl IntoElement {
                     .justify_end()
                     .gap_2()
                     .pt_1()
-                    .child(crate::devices::tab::button("Keep their formats", "space-ask-keep", true, move || cancel(w)))
-                    .child(crate::devices::tab::button(format!("Use {} for every file", choice_name(choice)), "space-ask-every", false, move || use_every(w, runs))),
+                    .child(btn("Keep their formats", "space-ask-keep").primary(true).size(BtnSize::Row).on_press(move || cancel(w)))
+                    .child(btn(format!("Use {} for every file", choice_name(choice)), "space-ask-every").size(BtnSize::Row).on_press(move || use_every(w, runs))),
             );
-            return dialog(BACKDROP_TOP, Scrim::new().backdrop_id("space-ask-backdrop"), move || cancel(w), card);
+            return dialog(size::DIALOG_TOP, Scrim::new().backdrop_id("space-ask-backdrop"), move || cancel(w), card);
         }
-        let go_btn = view()
-            .h(px(size::ROW_H))
-            .px_3()
-            .items_center()
-            .justify_center()
-            .rounded_md()
-            .bg(if danger { theme().destructive } else { theme().primary })
-            .cursor_pointer()
-            .test_id("space-ask-go")
-            .on_press(move || confirm(w, runs))
-            .child(ui(go).text_color(theme().background).font_weight(FontWeight::MEDIUM));
+        let go_btn = btn(go, "space-ask-go")
+            .tone(if danger { BtnTone::Danger } else { BtnTone::Primary })
+            .size(BtnSize::Row)
+            .on_press(move || confirm(w, runs));
         card = card.child(
             view()
                 .flex_row()
                 .gap_2()
                 .pt_1()
                 .child(spacer())
-                .child(crate::devices::tab::button("Cancel", "space-ask-cancel", false, move || cancel(w)))
+                .child(btn("Cancel", "space-ask-cancel").size(BtnSize::Row).on_press(move || cancel(w)))
                 .child(go_btn),
         );
         if !renaming {
             on_key_with("enter", always, move |_| confirm(w, runs));
         }
-        dialog(BACKDROP_TOP, Scrim::new().backdrop_id("space-ask-backdrop"), move || cancel(w), card)
+        dialog(size::DIALOG_TOP, Scrim::new().backdrop_id("space-ask-backdrop"), move || cancel(w), card)
     })
 }

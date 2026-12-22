@@ -42,7 +42,6 @@ use crate::kit::*;
 use nsh_base::theme;
 use crate::ws::*;
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 
 /// The tab's "transfers running" dot, a notch smaller than the status `size::DOT`.
 const XFER_DOT: f32 = 6.0;
@@ -106,24 +105,15 @@ pub fn right_dock(w: Ws, name: String, frame: impl Fn(View) -> View + 'static) -
 
 /// Files before the Device is connected: what it will show.
 fn not_connected(name: &str) -> View {
-    view()
-        .flex_1()
-        .test_id("dev-files-wait")
-        .child(text(format!("Files show once {name} is connected.")).font_family(sans()).text_xs().text_color(theme().faint()).p_3())
+    empty_state(format!("Files show once {name} is connected."), NoteTone::Hint, "dev-files-wait", Vec::new())
 }
 
 fn footer(w: Ws, name: String) -> View {
     let devs = w.dev;
     let btn = |p: DPanel, path: nsh_icon::Icon, tip: String, id: &'static str| {
         let (n, n2, n3) = (name.clone(), name.clone(), name.clone());
-        let on = move || devs.rt_with(&n, |rt| rt.panel) == p;
-        let on2 = on.clone();
-        box_btn(size::ROW_H, size::BTN_SM).rounded_md()
+        bar_btn(path, tip, id, move || devs.rt_with(&n, |rt| rt.panel) == p, move || devs.update(&n2, |rt| rt.panel = p))
             .relative()
-            .label(tip)
-            .test_id(id)
-            .on_press(move || devs.update(&n2, |rt| rt.panel = p))
-            .child(icon(path, size::ICON).text_color(move || if on2() { theme().primary } else { theme().muted_foreground }))
             .child(when(move || p == DPanel::Transfers && devs.rt_with(&n3, |rt| rt.running()) > 0, || view().absolute().top_0p5().right_0p5().w(px(XFER_DOT)).h(px(XFER_DOT)).rounded_full().bg(theme().primary).test_id("dev-xdot")))
     };
     let n = name.clone();
@@ -150,18 +140,9 @@ fn path_of_uri(uri: &str) -> PathBuf {
 }
 
 fn tool(path: nsh_icon::Icon, tip: String, id: &'static str, enabled: bool, on: bool, go: impl Fn() + 'static) -> View {
-    box_btn(size::ROW_H, size::BTN).rounded_md()
-        .opacity(if enabled { 1.0 } else { alpha::MUTED })
-        .bg(if on { theme().primary_soft() } else { theme().sidebar })
-        .tooltip(crate::kit::overlay::tip(tip.clone()))
-        .label(tip)
-        .test_id(id)
-        .on_press(move || {
-            if enabled {
-                go()
-            }
-        })
-        .child(icon(path, size::ICON).text_color(if on { theme().primary } else { theme().muted_foreground }))
+    let b = ibtn(path, tip, id).size(BtnSize::Regular).enabled(move || enabled);
+    let b = if on { b.on(|| true) } else { b };
+    b.on_press(go)
 }
 
 /// A toolbar button with its icon and a word (Upload, Download): the
@@ -172,22 +153,5 @@ fn tool_text(path: nsh_icon::Icon, text: &'static str, tip: String, id: &'static
 
 /// [`tool_text`] with words that change (Take bug report's percentage).
 fn tool_label(path: nsh_icon::Icon, text: String, tip: String, id: &'static str, enabled: bool, go: impl Fn() + 'static) -> View {
-    row_btn()
-        .h(px(size::BTN))
-        .px_1p5()
-        .gap_1()
-        .rounded_md()
-        .flex_none()
-        .opacity(if enabled { 1.0 } else { alpha::MUTED })
-        .bg(theme().sidebar)
-        .tooltip(crate::kit::overlay::tip(tip.clone()))
-        .label(tip)
-        .test_id(id)
-        .on_press(move || {
-            if enabled {
-                go()
-            }
-        })
-        .child(icon(path, size::ICON).text_color(theme().muted_foreground))
-        .child(ui(text).text_xs().text_color(theme().fg_2()))
+    ibtn(path, tip, id).size(BtnSize::Regular).word(text).enabled(move || enabled).on_press(go)
 }

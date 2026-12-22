@@ -25,8 +25,8 @@ pub(in crate::devices) use fields::segments;
 pub(in crate::devices) use fields::field_hint;
 pub(in crate::devices) use fields::focus_host_once;
 pub(in crate::devices) use fields::slot;
-use fields::{problems_of, slot_with, target};
-use fields::{field, outlined, section_help, segments_of};
+use fields::{problems_of, target};
+use fields::{draft_field, outlined, section_help, segments_of};
 use connect::{address, beside, browser_section, connect_with};
 pub(crate) use test_foot::questions;
 pub(in crate::devices) use test_foot::{answer_question, reset as reset_test, test_and_status};
@@ -34,8 +34,7 @@ pub(in crate::devices) use sign_in::number_of;
 use sign_in::sign_in;
 use forwards::{keepalive, port_forwards};
 use route::route;
-pub(in crate::devices) use meta::chip_pill;
-use meta::{agents, chip_x, refresh, remove, save, tags};
+use meta::{agents, refresh, remove, save, tags};
 #[cfg(test)]
 pub(crate) use adb::tcpip_note_shown;
 pub(in crate::devices) use adb::{connected_over_usb, run_switch};
@@ -51,4 +50,4 @@ use logcat::logcat_defaults;
 // The helpers every sibling reaches through `use super::*`.
 pub use form::{ADDING, Mode, form, sections};
 pub(in crate::devices) use form::{check, check_reach, draft, edit, port_of, split_host};
-use form::{REVEAL_WAIT_MS, TAG_INPUT_W, TAG_X, error_line, section, section_with};
+use form::{REVEAL_WAIT_MS, TAG_INPUT_W, error_line, section, section_with};

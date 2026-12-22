@@ -106,14 +106,22 @@ pub(super) fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[Strin
     let (n1, n2) = (name.to_string(), name.to_string());
     let k1 = key.clone();
     let f2 = full.clone();
-    // Taller than before, and a hover stronger than the row's own HOVER, or it vanishes into it.
-    let dots = view()
-        .cursor_pointer()
-        .w(px(size::BTN_SM))
-        .h(px(size::BTN_SM))
-        .rounded_md()
-        .items_center()
-        .justify_center();
+    let more = format!("More for {}", e.name);
+    let dots = ibtn(Lucide::Ellipsis, more, format!("dev-more-{}", e.name))
+        .glyph(size::ICON)
+        .in_row()
+        .popup(move || menu_open)
+        .on_press({
+            let k = key.clone();
+            move || {
+                if devs.rt_with(&n2, |rt| rt.menu.as_deref() == Some(f2.as_str())) {
+                    devs.update(&n2, |rt| rt.menu = None);
+                } else {
+                    crate::devices::row_context(w, &n2, &k, &f2, None);
+                }
+            }
+        });
+    let dots = if menu_open { dots.bg(theme().primary_soft()) } else { dots };
     let label = match (&e.link, e.broken) {
         (Some(t), true) => format!("Broken link → {t}"),
         (Some(t), false) => format!("→ {t}"),
@@ -170,25 +178,7 @@ pub(super) fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[Strin
     row = row
         .child(mono(size).w(px(META_COL_W)).flex_none().text_right().text_xs().text_color(theme().faint()))
         .child(ui(modified).w(px(META_COL_W)).flex_none().text_right().text_xs().text_color(theme().faint()).tooltip(crate::kit::overlay::tip(modified_full)))
-        .child(
-            dots
-                .bg(if menu_open { theme().primary_soft() } else if on { theme().primary_row() } else { theme().sidebar })
-                .hover_in_hover_bg()
-                .tooltip(crate::kit::overlay::tip(format!("More for {}", e.name)))
-                .label(format!("More for {}", e.name))
-                .test_id(&format!("dev-more-{}", e.name))
-                .on_press({
-                    let k = key.clone();
-                    move || {
-                        if devs.rt_with(&n2, |rt| rt.menu.as_deref() == Some(f2.as_str())) {
-                            devs.update(&n2, |rt| rt.menu = None);
-                        } else {
-                            crate::devices::row_context(w, &n2, &k, &f2, None);
-                        }
-                    }
-                })
-                .child(ui("⋯").text_sm().text_color(theme().muted_foreground)),
-        );
+        .child(dots);
     if cursor {
         row = row.element_ref(cur);
     }

@@ -29,11 +29,6 @@ pub(crate) fn cap(s: impl IntoReactive<SharedString>) -> Text {
         .whitespace_nowrap()
 }
 
-/// A section caption (`text_xs()`, `FontWeight::SEMIBOLD`, `MUTED`).
-pub(crate) fn section_cap(title: impl IntoReactive<SharedString>) -> Text {
-    cap(title)
-}
-
 /// Text with Syntax Color: stretches of it in the color of their token.
 pub(crate) fn colored(line: &str, size: f32) -> Text {
     let mut out = mono("").text_size(px(size)).text_color(theme().syn_text());

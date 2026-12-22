@@ -140,18 +140,18 @@ pub(super) fn listing(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
         }
         match &rt.entries {
             None if rt.edit.is_some() => {}
-            None => v = v.child(text("Listing…").font_family(sans()).text_xs().text_color(theme().faint()).px_3().py_1p5()),
-            Some(Err(e)) => v = v.child(text(format!("Could not list {}: {e}", rt.dir)).font_family(sans()).text_xs().text_color(theme().destructive).px_3().py_1p5().test_id("dev-list-error")),
+            None => v = v.child(note("Listing…", NoteTone::Hint).px_3().py_1p5()),
+            Some(Err(e)) => v = v.child(note(format!("Could not list {}: {e}", rt.dir), NoteTone::Error).px_3().py_1p5().test_id("dev-list-error")),
             Some(Ok(entries)) => {
                 let filter = rt.filter.clone().unwrap_or_default();
                 let rows: Vec<&FileEntry> = files_view::sorted(entries, fv).into_iter().filter(|e| files_view::kept(&e.name, &filter)).collect();
                 if entries.is_empty() {
-                    v = v.child(text("This folder is empty.").font_family(sans()).text_xs().text_color(theme().faint()).px_3().py_1p5());
+                    v = v.child(empty_state("This folder is empty.", NoteTone::Hint, "dev-files-empty", Vec::new()));
                 } else if rows.is_empty() && filter.trim().is_empty() && !fv.hidden {
                     // Everything here is hidden: say so, so the folder does not look empty.
-                    v = v.child(text("Only hidden files here. Press the eye in the toolbar to show them.").font_family(sans()).text_xs().text_color(theme().faint()).px_3().py_1p5().test_id("dev-files-only-hidden"));
+                    v = v.child(empty_state("Only hidden files here. Press the eye in the toolbar to show them.", NoteTone::Hint, "dev-files-only-hidden", Vec::new()));
                 } else if rows.is_empty() {
-                    v = v.child(text(format!("No names contain “{}”", filter.trim())).font_family(sans()).text_xs().text_color(theme().faint()).px_3().py_1p5().test_id("dev-files-filter-none"));
+                    v = v.child(empty_state(format!("No names contain “{}”", filter.trim()), NoteTone::Hint, "dev-files-filter-none", Vec::new()));
                 }
                 let picks = picked(&rt);
                 let glob = device::is_glob(&rt.path);

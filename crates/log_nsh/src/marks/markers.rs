@@ -1,7 +1,7 @@
 //! Markers and Text Highlights: the text menu, painting, marking text.
 
 use nsh_base::theme;
-use crate::kit::{HoverBg, alpha, icon, inner_box_btn, mono, shortcut_label, size, switch_btn, ui};
+use crate::kit::{BtnSize, HoverBg, alpha, ibtn, mono, shortcut_label, size, switch_btn, ui};
 use nsh_icon_lucide::Lucide;
 use crate::files::paths::Platform;
 use crate::bottom::FpTab;
@@ -809,11 +809,12 @@ pub fn text_highlights_section(w: Ws) -> AnyElement {
                     .child(mono(h.text.clone()).flex_1().truncate().text_color(theme().foreground))
                     .child(switch_btn(on, "Text Highlight", &format!("hl-text-{key}"), move || flip_text_highlight(w, &k1)))
                     .child(
-                        inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
-                            .label("Remove the highlight everywhere")
-                            .test_id(&format!("hl-text-remove-{key}"))
-                            .on_press(move || remove_text_highlight(w, &k2))
-                            .child(icon(Lucide::X, size::ICON_XS).text_color(theme().muted_foreground)),
+                        ibtn(Lucide::X, "Remove the highlight everywhere", format!("hl-text-remove-{key}"))
+                            .size(BtnSize::Xs)
+                            .glyph(size::ICON_XS)
+                            .in_row()
+                            .no_tip()
+                            .on_press(move || remove_text_highlight(w, &k2)),
                     ),
             );
         }

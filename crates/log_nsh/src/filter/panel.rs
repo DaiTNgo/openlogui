@@ -36,19 +36,14 @@ const TIME_LABEL_W: f32 = 42.0;
 /// Tallest value list inside one Filter column island (~8.5 rows, so the
 /// ninth peeks when more wait below; shorter lists shrink to fit).
 pub(crate) const COLUMN_VALUES_MAX_H: f32 = size::BTN_SM * 8.5;
-/// A Filter Value's checkbox, beside its 12 pt mono value.
-const CHECK_BOX: f32 = 13.0;
 
-/// The checkbox of a Filter Value or Custom Value: empty (off), ticked in
-/// accent (shows its rows), or crossed in grey (hides them). A press steps
-/// through the three.
-///
-/// The row keeps the pointer press; the box is the keyboard's (`checkbox_in_row`).
-pub(crate) fn value_checkbox(state: ValueState, label: impl Into<SharedString>, press: &Press) -> View {
+/// Whether a value's box is marked, and its color and mark: empty (off), ticked in accent (shows its rows), or
+/// crossed in grey (hides them). A press steps through the three. For `tick_row_in`.
+pub(crate) fn value_mark(state: ValueState) -> (bool, AdaptiveColor, nsh_icon::Icon) {
     match state {
-        ValueState::Off => checkbox_in_row(false, CHECK_BOX, theme().primary, Lucide::Check, label, press),
-        ValueState::Show => checkbox_in_row(true, CHECK_BOX, theme().primary, Lucide::Check, label, press),
-        ValueState::Hide => checkbox_in_row(true, CHECK_BOX, theme().muted_foreground, Lucide::X, label, press),
+        ValueState::Off => (false, theme().primary, Lucide::Check),
+        ValueState::Show => (true, theme().primary, Lucide::Check),
+        ValueState::Hide => (true, theme().muted_foreground, Lucide::X),
     }
 }
 
@@ -65,6 +60,7 @@ pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
     let keys = computed(move || fh.shown.get().into_iter().filter(|k| k != "source" || merged.get()).collect::<Vec<String>>());
     // The × of a column island: focus goes to the next island's × when it removes the focused one.
     let rf = crate::kit::row_focus::RowFocus::new(move || keys.get());
+    // Not a `field`: its edge also shows that a time is set.
     let time_field = |placeholder: &'static str, sig: Signal<String>, id: &'static str| {
         input()
             .flex_1()
@@ -106,18 +102,16 @@ pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
             return view();
         }
         let paused = fh.paused();
-        box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
-            .ml_1()
-            .bg(if paused { theme().primary_soft() } else { no_ground().into() })
-            .label(if paused { "Resume Filter" } else { "Pause Filter — every line goes to the Bottom View, conditions are kept" })
-            .test_id("filter-pause")
+        ibtn(if paused { Lucide::Play } else { Lucide::Pause }, if paused { "Resume Filter" } else { "Pause Filter — every line goes to the Bottom View, conditions are kept" }, "filter-pause")
+            .on(move || paused)
+            .no_tip()
             .on_press(move || fh.set_paused(!fh.paused()))
-            .child(icon(if paused { "M5 3.5l7 4.5-7 4.5z" } else { "M5.5 3.5v9 M10.5 3.5v9" }, size::ICON_SM).text_color(if paused { theme().primary } else { theme().muted_foreground }))
+            .ml_1()
     });
     view()
         .child(panel_head(Panel::Filter.label(), summary, Some(view().flex_row().items_center().child(clear_all).child(pause))))
         // What the Filter does and does not: only the Focus below (the Scope decides which lines are kept).
-        .child(ui(log_core::scope::FILTER_HINT).mx_3().mt_1p5().text_xs().text_color(theme().faint()).test_id("filter-hint"))
+        .child(note_line(log_core::scope::FILTER_HINT, NoteTone::Hint).mx_3().mt_1p5().test_id("filter-hint"))
         .child(
             view()
                 .mt_1()
@@ -136,14 +130,13 @@ pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
                 // Empty, its room stays, so the fields keep their width while typing.
                 .child(dynamic(move || {
                     if time_from.get().trim().is_empty() && time_to.get().trim().is_empty() {
-                        return view().w(px(size::BADGE_H)).h(px(size::BADGE_H)).flex_none();
+                        return view().w(px(size::BTN_XS)).h(px(size::BTN_XS)).flex_none();
                     }
-                    box_btn(size::BADGE_H, size::BADGE_H).rounded_md()
-                        .flex_none()
-                        .label("Clear the Time Range")
-                        .test_id("time-clear")
+                    ibtn(Lucide::X, "Clear the Time Range", "time-clear")
+                        .size(BtnSize::Xs)
+                        .glyph(size::ICON_XS)
+                        .no_tip()
                         .on_press(move || fh.clear_time(w, (up.shown)(w)))
-                        .child(icon(Lucide::X, size::ICON_XS).text_color(theme().muted_foreground))
                 })),
         )
         // An island per column, kept by its key: a Live batch changes neither
@@ -271,12 +264,11 @@ pub(crate) fn pattern_card(prefix: &str, remove_label: &'static str, patterns: V
                         .child(mono(text).text_xs().text_color(theme().muted_foreground).flex_none()),
                 )
                 .child(
-                    box_btn(size::BADGE_H, size::BADGE_H).rounded_md()
-                        .flex_none()
-                        .label(remove_label)
-                        .test_id(&format!("{prefix}-pattern-remove-{i}"))
-                        .on_press(move || remove(&p))
-                        .child(icon(Lucide::X, size::ICON_XS).text_color(theme().muted_foreground)),
+                    ibtn(Lucide::X, remove_label, format!("{prefix}-pattern-remove-{i}"))
+                        .size(BtnSize::Xs)
+                        .glyph(size::ICON_XS)
+                        .no_tip()
+                        .on_press(move || remove(&p)),
                 ),
         );
     }
@@ -333,20 +325,18 @@ fn column_row(w: Ws, key: String, up: Up, rf: &crate::kit::row_focus::RowFocus<S
             row = row.border_b(px(1.0)).border_color(theme().cell_line());
         }
         row.child(
-            inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
-                .flex_none()
-                .label("Remove the column from the Filter")
-                .test_id(&format!("fremove-{key}"))
-                .element_ref(&rf.item(&key))
-                .on_focus(rf.on_focus(&key))
-                .on_blur(rf.on_blur(&key))
+            ibtn(Lucide::X, "Remove the column from the Filter", format!("fremove-{key}"))
+                .size(BtnSize::Xs)
+                .glyph(size::ICON_XS)
+                .in_row()
+                .no_tip()
+                .row_focus(&rf, &key)
                 .on_press(move || {
                     let k = k_rm.clone();
                     fh.edit(|f| f.clear_column(&k));
                     fh.shown.set(fh.shown.get_untracked().into_iter().filter(|x| *x != k).collect());
                     fh.open.set(fh.open.get_untracked().into_iter().filter(|x| *x != k).collect());
-                })
-                .child(icon(Lucide::X, size::ICON_XS).text_color(theme().muted_foreground)),
+                }),
         )
     });
     let k3 = key.clone();
@@ -402,7 +392,6 @@ fn expanded(w: Ws, key: String) -> View {
         }
     };
     let add2 = add.clone();
-    let focused = signal(false);
     // The Message card lists no values: its field only takes the texts to contain.
     let is_message = key == MESSAGE_COLUMN;
     view()
@@ -412,17 +401,7 @@ fn expanded(w: Ws, key: String) -> View {
                 .pt_1p5()
                 .pb_1()
                 .child(
-                    input()
-                        .h(px(size::BTN_SM))
-                        .px_1p5()
-                        .rounded_md()
-                        .border_1()
-                        .border_color(move || if focused.get() { theme().ring } else { theme().border })
-                        .on_focus(move || focused.set(true))
-                        .on_blur(move || focused.set(false))
-                        .bg(theme().background)
-                        .font_family(crate::kit::mono_family())
-                        .text_xs()
+                    field_sm()
                         .placeholder(if is_message { "Lines containing… (Enter)" } else { "Find or add value…" })
                         .label(if is_message { "Add a text the message contains" } else { "Find or add a value" })
                         .value(q)
@@ -453,34 +432,30 @@ fn expanded(w: Ws, key: String) -> View {
                     for (t, state) in custom.into_iter().filter(|(t, _)| ql.is_empty() || t.to_lowercase().contains(&ql)) {
                         let k = key.clone();
                         let t2 = t.clone();
-                        let flip = press_of(move || fh.edit(|f| f.cycle_custom(&k, &t2)));
+                        let (on, color, mark) = value_mark(state);
+                        let text = mono(format!("“{t}”")).flex_1().truncate().text_color(value_color(state));
                         list = list.child(
-                            row_btn()
+                            tick_row_in(on, color, mark, format!("“{t}”"), &format!("fcustom-{key}-{t}"), move || fh.edit(|f| f.cycle_custom(&k, &t2)), text)
                                 .h(px(size::BTN_SM))
                                 .gap_1p5()
                                 .px_1()
                                 .rounded_md()
-                                .test_id(&format!("fcustom-{key}-{t}"))
-                                .on_press(run_of(&flip))
-                                .child(value_checkbox(state, format!("“{t}”"), &flip))
-                                .child(mono(format!("“{t}”")).flex_1().truncate().text_color(value_color(state))),
+                                .hover_bg(),
                         );
                     }
                     for (display, folded) in values.into_iter().filter(|v| ql.is_empty() || v.0.to_lowercase().contains(&ql)) {
                         let state = col.as_ref().map_or(ValueState::Off, |c| c.value_state(&folded));
                         let k = key.clone();
                         let d = display.clone();
-                        let flip = press_of(move || fh.edit(|f| f.cycle_value(&k, &d)));
+                        let (on, color, mark) = value_mark(state);
+                        let text = mono(display.clone()).flex_1().truncate().text_color(value_color(state));
                         list = list.child(
-                            row_btn()
+                            tick_row_in(on, color, mark, display, &format!("fval-{key}-{folded}"), move || fh.edit(|f| f.cycle_value(&k, &d)), text)
                                 .h(px(size::BTN_SM))
                                 .gap_1p5()
                                 .px_1()
                                 .rounded_md()
-                                .test_id(&format!("fval-{key}-{folded}"))
-                                .on_press(run_of(&flip))
-                                .child(value_checkbox(state, display.clone(), &flip))
-                                .child(mono(display).flex_1().truncate().text_color(value_color(state))),
+                                .hover_bg(),
                         );
                     }
                     list

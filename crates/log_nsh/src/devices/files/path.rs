@@ -8,7 +8,6 @@ use crate::ws::*;
 use nsh_core::prelude::*;
 use log_core::device;
 use nsh_base::theme;
-use nsh_core::element::input;
 use nsh_core::element::overlay;
 use nsh_core::keymap::When;
 use nsh_core::overlay::Align;
@@ -192,17 +191,11 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
         let (na, nb, nc, nd, ne) = (n.clone(), n.clone(), n.clone(), n.clone(), n.clone());
         let typed2 = typed.clone();
         let (anchor2, anchor3) = (anchor.clone(), anchor.clone());
-        input()
+        field_sm()
             .element_ref(&anchor)
             .w_full()
-            .h(px(size::ROW_H))
+            // The tail shown is worked out from this padding.
             .px(px(PATH_PAD))
-            .rounded_md()
-            .border_1()
-            .border_color(theme().primary_border())
-            .bg(theme().background)
-            .font_family(crate::kit::mono_family())
-            .text_xs()
             .placeholder("/var/log/…")
             .label("Type a folder and press Enter to go there, a file to select it, or a glob such as /var/log/api/*.log. Tab completes a folder, Esc goes back.")
             .value(display)
@@ -361,7 +354,6 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
             let status = computed(move || devs.rt_with(&nd, |rt| (rt.deleting, rt.waiting_logs.clone())));
             let nn = n.clone();
             view().flex_none().h(px(HINT_H)).flex_row().items_center().child(dynamic(move || {
-                let line = |s: String| ui(s).flex_1().min_w(px(0.0)).truncate().text_xs();
                 let (deleting, waiting) = status.get();
                 if let Some((done, of)) = deleting {
                     let n = nn.clone();
@@ -371,7 +363,7 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                         .items_center()
                         .gap_1p5()
                         .test_id("dev-deleting")
-                        .child(line(format!("Deleting… {done}/{of}")).text_color(theme().destructive))
+                        .child(note_line(format!("Deleting… {done}/{of}"), NoteTone::Error).flex_1().min_w(px(0.0)))
                         .child(text_btn("Stop", "dev-delete-stop", move || xfer::stop_delete(&n)));
                 }
                 if let Some(dir) = waiting.first().cloned() {
@@ -384,17 +376,17 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                         .gap_1p5()
                         .test_id("dev-waiting-logs")
                         .label(format!("Follows them once a .log file is in {dir}"))
-                        .child(line(format!("Waiting for *.log in {dir}…{more}")).text_color(theme().fg_2()))
+                        .child(note_line(format!("Waiting for *.log in {dir}…{more}"), NoteTone::Muted).flex_1().min_w(px(0.0)))
                         .child(text_btn("Cancel", "dev-waiting-cancel", move || crate::devices::stop_waiting_logs(w, &n, &dir)));
                 }
-                let hint = |s: &str, id: &str| view().flex_1().min_w(px(0.0)).test_id(id).child(line(s.to_string()).text_color(theme().hint()));
-                if device::is_glob(&path_sig.get()) {
-                    hint("A glob: every file of the folder it matches is picked.", "dev-glob-hint")
+                let (said, id) = if device::is_glob(&path_sig.get()) {
+                    ("A glob: every file of the folder it matches is picked.", "dev-glob-hint")
                 } else if editing.get() {
-                    hint("Enter goes there; Tab completes a folder; Esc goes back.", "dev-path-hint")
+                    ("Enter goes there; Tab completes a folder; Esc goes back.", "dev-path-hint")
                 } else {
-                    hint("A folder lists it, a file selects it, a glob picks what it matches.", "dev-path-hint")
-                }
+                    ("A folder lists it, a file selects it, a glob picks what it matches.", "dev-path-hint")
+                };
+                view().flex_1().min_w(px(0.0)).test_id(id).child(note_line(said, NoteTone::Hint))
             }))
         })
 }

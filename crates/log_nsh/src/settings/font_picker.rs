@@ -16,7 +16,6 @@ use crate::kit::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP};
 use log_core::prefs::DATA_FONT;
 use crate::ws::*;
 use nsh_core::element::ElementRef;
-use nsh_core::element::input;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
@@ -205,7 +204,7 @@ pub fn font_overlay(w: Ws) -> impl IntoElement {
             };
             let mut v = view().p_1().test_id("font-list");
             if f.list.with(|l| l.is_none()) {
-                v = v.child(ui("Reading the fonts of this computer…").px_3().py_2().text_color(theme().muted_foreground).test_id("font-loading"));
+                v = v.child(note("Reading the fonts of this computer…", NoteTone::Muted).px_3().py_2().test_id("font-loading"));
             }
             if rows.is_empty() {
                 return v;
@@ -264,22 +263,16 @@ pub fn font_overlay(w: Ws) -> impl IntoElement {
             .truncate()
             .text_color(theme().fg_2())
             .test_id("font-sample");
-        let card = view()
-            .w(px(FONT_W))
+        let card = dialog_surface(FONT_W)
             .max_h(px(DIALOG_MAX_H))
-            .rounded_lg()
-            .border_1()
-            .border_color(theme().sep())
-            .bg(theme().background)
             .overflow_hidden()
             .label("Select a font")
             .test_id("font-picker")
             .on_press(|| {})
             .child(
                 view().h(px(FIELD_BAR_H)).flex_none().flex_row().items_center().px_3p5().border_b(px(1.0)).border_color(theme().line_soft()).child(
-                    input()
-                        .flex_1()
-                        .font_family(sans())
+                    // Larger text than a form's: the field of an overlay's bar.
+                    bare_field()
                         .text_sm()
                         .placeholder("Search or type a font name…")
                         .label("Select a font")
@@ -328,20 +321,12 @@ fn rows_now_tracked(w: Ws) -> Vec<Row> {
 /// Settings › Appearance: the Data Font's row control: the family in use, opening the list.
 pub fn control(w: Ws) -> View {
     let s = w.set;
-    row_btn()
+    let name = ui(move || SharedString::from(s.prefs.with(|p| p.choice(DATA_FONT)))).flex_1().min_w(px(0.0)).truncate().test_id("set-dataFont-name");
+    select_trigger(name, "set-dataFont", Some(CONTROL_W), || false)
+        // As high as the other controls of a Settings row, which keeps its height.
         .h(px(size::ROW_H))
-        .w(px(CONTROL_W))
-        .gap_2()
-        .px_2p5()
-        .rounded_md()
-        .border_1()
-        .border_color(theme().border)
-        .bg(theme().background)
         .label("Data Font")
-        .test_id("set-dataFont")
         .on_press(move || open(w))
-        .child(ui(move || SharedString::from(s.prefs.with(|p| p.choice(DATA_FONT)))).flex_1().min_w(px(0.0)).truncate().text_xs().test_id("set-dataFont-name"))
-        .child(ui("▾").text_xs().text_color(theme().hint()))
 }
 
 #[cfg(test)]

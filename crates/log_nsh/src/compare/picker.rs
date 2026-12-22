@@ -14,7 +14,7 @@ use crate::files::picker::{DIALOG_TOP, DIALOG_W};
 use crate::spaces::entry::{CompareSide, CompareSpec, StartKeyword};
 use crate::ws::*;
 use log_core::compare::{RunInfo, default_left, default_right};
-use nsh_core::element::{input, list};
+use nsh_core::element::list;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
@@ -315,8 +315,8 @@ fn card(w: Ws) -> View {
                 .py_2p5()
                 .border_b(px(1.0))
                 .border_color(theme().border)
-                .child(ui("Compare Runs").text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
-                .child(ui("A Run is the stretch of a log from a line that contains the Start Keyword to the next one.").text_xs().text_color(theme().muted_foreground)),
+                .child(dialog_title("Compare Runs"))
+                .child(note("A Run is the stretch of a log from a line that contains the Start Keyword to the next one.", NoteTone::Muted)),
         )
         .child(
             view()
@@ -339,7 +339,7 @@ fn card(w: Ws) -> View {
                 .border_color(theme().border)
                 .child(spacer())
                 .child(action_btn_state("Cancel", "compare-cancel", false, true, move || close(w)))
-                .child(dynamic(move || action_btn_state("Compare", "compare-open", true, ready(p), move || commit(w)).into_element())),
+                .child(btn("Compare", "compare-open").primary(true).enabled(move || ready(p)).on_press(move || commit(w))),
         )
 }
 
@@ -364,7 +364,7 @@ fn side_view(w: Ws, is_left: bool) -> View {
     .estimated_item_size(px(size::ROW_H))
     .element_ref(&side.list)
     // With no Run to list it says why.
-    .empty(dynamic(move || note(&side.runs.get(), tag).into_element()))
+    .empty(dynamic(move || runs_note(&side.runs.get(), tag).into_element()))
     .flex_1()
     .min_h(px(0.0));
     view()
@@ -372,7 +372,7 @@ fn side_view(w: Ws, is_left: bool) -> View {
         .min_w(px(0.0))
         .gap_2()
         .test_id(&format!("compare-{tag}"))
-        .child(ui(title).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().muted_foreground))
+        .child(cap(title))
         .child(dynamic(move || {
             let current = side.space.get();
             let mut chips = view().flex_row().flex_wrap().gap_1();
@@ -390,11 +390,7 @@ fn side_view(w: Ws, is_left: bool) -> View {
                 .gap_1p5()
                 .child(
                     field_box_on(|| false).flex_1().min_w(px(0.0)).child(
-                        input()
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .font_family(sans())
-                            .text_xs()
+                        bare_field()
                             .label(format!("{title} Start Keyword"))
                             .placeholder("Start Keyword")
                             // The left side's field takes the keyboard when the card opens.
@@ -420,7 +416,7 @@ fn side_view(w: Ws, is_left: bool) -> View {
 }
 
 /// What a side says when it has no list.
-fn note(r: &Runs, tag: &str) -> View {
+fn runs_note(r: &Runs, tag: &str) -> View {
     let (text, bad) = match r {
         Runs::Idle => ("Type a Start Keyword: a Run starts at each line that contains it".to_string(), false),
         Runs::Reading => ("Reading…".to_string(), false),
@@ -430,7 +426,7 @@ fn note(r: &Runs, tag: &str) -> View {
     };
     view()
         .p_2p5()
-        .child(ui(text).whitespace_normal().text_xs().text_color(if bad { theme().destructive } else { theme().faint() }).test_id(&format!("compare-{tag}-note")))
+        .child(note(text, if bad { NoteTone::Error } else { NoteTone::Hint }).test_id(&format!("compare-{tag}-note")))
 }
 
 /// One Run of a list: its place, start time, length, lines and ERROR mark.

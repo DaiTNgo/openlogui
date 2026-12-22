@@ -138,3 +138,34 @@ pub(crate) fn menu_check_row(label: impl Into<SharedString>, on: impl Fn() -> bo
         .child(mark)
         .child(ui(label).flex_1().text_color(theme().foreground))
 }
+
+/// One choice of a menu (`MenuItemRadio`): a tick when `on` (its slot is always there), the label, then the hint.
+/// Off (`!enabled`) it is dimmed and cannot be chosen; the hint says why.
+pub(crate) fn menu_choice_row(label: impl Into<SharedString>, hint: impl Into<SharedString>, on: bool, enabled: bool, id: &str, go: impl Fn() + 'static) -> MenuItemElement {
+    let label: SharedString = label.into();
+    let hint: SharedString = hint.into();
+    let mut tick = view().w(px(size::ICON_SM));
+    if on {
+        tick = tick.child(icon(nsh_icon_lucide::Lucide::Check, size::ICON_SM).text_color(theme().primary));
+    }
+    let ground = |s: StyleRefinement| s.bg(crate::kit::colors::fg_over(alpha::HOVER_OVERLAY));
+    menu_item()
+        .flex_row()
+        .items_center()
+        .h(px(size::SMALL_BAR_H))
+        .gap_2()
+        .px_2p5()
+        .cursor_pointer()
+        .hover(ground)
+        .focus(ground)
+        .role(AccessibilityRole::MenuItemRadio)
+        .checked(move || Some(on))
+        .disabled(!enabled)
+        .accessibility_label(label.clone())
+        .accessibility_description(hint.clone())
+        .test_id(id)
+        .on_select(go)
+        .child(tick)
+        .child(ui(label).text_xs().text_color(if enabled { theme().foreground } else { theme().ghost() }))
+        .child(ui(hint).flex_1().truncate().text_xs().text_color(theme().faint()))
+}

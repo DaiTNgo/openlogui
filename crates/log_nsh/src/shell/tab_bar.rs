@@ -491,20 +491,17 @@ fn group_chip(w: Ws, g: &AgentGroup, count: usize, color: u32, lit: bool) -> Vie
         .child(ui(g.name.clone()).max_w(px(CHIP_NAME_MAX_W)).truncate().text_color(theme().fg_2()))
         .child(busy_mark(n, busy, color))
         .child(
-            inner_box_btn(size::BADGE_H, size::BADGE_H).rounded_md()
-                .flex_none()
-                .label("Agent Group menu")
-                .test_id(&format!("group-menu-{n}"))
-                .on_press(move || group_menu(w, id))
-                .child(more_dots(size::ICON).text_color(theme().fg_2())),
+            more_btn("Agent Group menu", format!("group-menu-{n}")).square(size::BADGE_H).in_row().on_press(move || group_menu(w, id)),
         )
 }
 
 /// The chip's busy mark, always the same box: a dot of the group's colour
 /// while a call of its agent runs, an empty ring while it is idle.
 fn busy_mark(n: u32, busy: bool, color: u32) -> View {
-    let mark = view().w(px(size::DOT)).h(px(size::DOT)).flex_none().rounded_full();
-    if busy { mark.bg(rgb(color)).label("Working").test_id(&format!("group-{n}-busy")) } else { mark.border(px(1.0)).border_color(theme().ghost()).label("Idle").test_id(&format!("group-{n}-idle")) }
+    if busy {
+        return dot(rgb(color), size::DOT).label("Working").test_id(&format!("group-{n}-busy"));
+    }
+    view().w(px(size::DOT)).h(px(size::DOT)).flex_none().rounded_full().border(px(1.0)).border_color(theme().ghost()).label("Idle").test_id(&format!("group-{n}-idle"))
 }
 
 /// The chip's menu: Follow agent (ticked while on), Close group.

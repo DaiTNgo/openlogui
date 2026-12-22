@@ -10,7 +10,6 @@ use crate::command::Command;
 use crate::command::Here;
 use crate::kit::key_label;
 use nsh_base::theme;
-use nsh_core::element::input;
 use nsh_core::keymap::When;
 use nsh_icon_lucide::Lucide;
 use super::actions::close;
@@ -105,10 +104,6 @@ fn name_text(name: &str, cut: usize, mask: &[bool]) -> Text {
     out
 }
 
-fn tag(label: &str, fg: AdaptiveColor, bg: AdaptiveColor) -> View {
-    view().px_1p5().py(px(1.0)).rounded_md().bg(bg).child(ui(label.to_string()).text_xs().text_color(fg))
-}
-
 
 pub fn palette_overlay(w: Ws) -> impl IntoElement {
     let p = w.palette;
@@ -161,9 +156,8 @@ fn field_bar(w: Ws) -> View {
         .border_color(theme().line_soft())
         .child(icon(Lucide::TextSearch, size::ICON).text_color(theme().faint()))
         .child(
-            input()
-                .flex_1()
-                .font_family(sans())
+            // Larger text than a form's: the field of an overlay's bar.
+            bare_field()
                 .text_sm()
                 .placeholder("Run a command…")
                 .label("Run a command")
@@ -268,10 +262,10 @@ fn cmd_row(w: Ws, c: Command, mask: &[bool], on_row: bool) -> View {
         })
         .child(name_text(&name, cut, mask).flex_1().min_w(px(0.0)).truncate());
     if let Some(on) = c.on {
-        row = row.child(if on(w) { tag("On", theme().ok_text(), theme().ok_soft()) } else { tag("Off", theme().hint(), theme().muted) });
+        row = row.child(if on(w) { chip("On", theme().ok_text(), theme().ok_soft()) } else { chip("Off", theme().hint(), theme().muted) });
     }
     if changed {
-        row = row.child(tag("Changed", theme().hint(), theme().muted));
+        row = row.child(chip("Changed", theme().hint(), theme().muted));
     }
     if !stroke.is_empty() {
         row = row.child(
@@ -280,18 +274,13 @@ fn cmd_row(w: Ws, c: Command, mask: &[bool], on_row: bool) -> View {
     }
     // The keyboard button: change the shortcut on Settings' Keymap page, without running the command.
     row.child(
-        view()
-            .w(px(size::BTN_SM))
-            .h(px(size::BTN_SM))
-            .rounded_md()
-            .items_center()
-            .justify_center()
-            .opacity(if on_row { 1.0 } else { 0.35 })
-            .hover(|s| s.bg(theme().accent).opacity(1.0))
-            .label("Change shortcut")
-            .test_id(&format!("pal-rebind-{}", c.id.replace('.', "-")))
+        ibtn(Lucide::Keyboard, "Change shortcut", format!("pal-rebind-{}", c.id.replace('.', "-")))
+            .glyph(size::ICON)
+            .color(theme().hint())
+            .no_tip()
             .on_press(move || to_settings(w, SettingsJump::Rebind(c.id.clone())))
-            .child(icon(Lucide::Keyboard, size::ICON).text_color(theme().hint())),
+            .opacity(if on_row { 1.0 } else { 0.35 })
+            .hover(|s| s.bg(theme().accent).opacity(1.0)),
     )
 }
 
@@ -328,11 +317,5 @@ fn no_match(w: Ws, typed: String) -> View {
         .px_2p5()
         .gap_2()
         .child(ui(format!("No command matches “{typed}”.")).text_sm().text_color(theme().fg_2()))
-        .child(
-            view()
-                .cursor_pointer()
-                .test_id("pal-search-settings")
-                .on_press(move || to_settings(w, SettingsJump::Search(search.clone())))
-                .child(ui(format!("Search settings for “{typed}” →")).text_sm().text_color(theme().primary)),
-        )
+        .child(text_btn(format!("Search settings for “{typed}” →"), "pal-search-settings", move || to_settings(w, SettingsJump::Search(search.clone()))))
 }

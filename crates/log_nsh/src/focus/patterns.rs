@@ -30,7 +30,6 @@ use log_core::pattern::values::{ValueTally, Values};
 use log_core::pattern::{MAX_PATTERNS, WILD};
 use log_core::row_set::RowSet;
 use nsh_core::element::desktop::{MenuItem, popup_menu_at};
-use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use log_core::pattern::RwLock;
@@ -887,15 +886,15 @@ fn values_panel(w: Ws, tab: Tab) -> View {
             .gap_1p5()
             .px_2()
             .h(px(size::ROW_H))
-            .child(ui("Values behind ∅").text_xs().text_color(theme().muted_foreground))
+            .child(note_line("Values behind ∅", NoteTone::Muted))
             .child(mono(v.text.clone()).flex_1().min_w(px(0.0)).text_xs().text_color(theme().faint()))
             .child(close);
         let mut body = view().flex_col().px_2().pb_1p5().gap_1();
         match &v.values {
-            None => body = body.child(ui("Reading the lines…").text_color(theme().faint()).test_id("patterns-values-reading")),
+            None => body = body.child(note_line("Reading the lines…", NoteTone::Hint).test_id("patterns-values-reading")),
             Some(vals) => {
                 if vals.slots.is_empty() {
-                    body = body.child(ui("This pattern has no ∅: every line says the same.").text_color(theme().faint()));
+                    body = body.child(note("This pattern has no ∅: every line says the same.", NoteTone::Hint));
                 }
                 for (n, slot) in vals.slots.iter().enumerate() {
                     let asked = v.slot == Some(n);
@@ -939,13 +938,13 @@ fn values_panel(w: Ws, tab: Tab) -> View {
                         );
                     }
                     if slot.more > 0 {
-                        col = col.child(ui(format!("+{} more values", grouped(slot.more))).text_xs().text_color(theme().faint()));
+                        col = col.child(note_line(format!("+{} more values", grouped(slot.more)), NoteTone::Hint));
                     }
                     body = body.child(col);
                 }
                 if vals.read < vals.of {
                     body = body.child(
-                        ui(format!("from the first {} of {} lines", grouped(vals.read), grouped(vals.of))).text_xs().text_color(theme().faint()),
+                        note_line(format!("from the first {} of {} lines", grouped(vals.read), grouped(vals.of)), NoteTone::Hint),
                     );
                 }
             }
@@ -979,9 +978,7 @@ fn since_popup(w: Ws, tab: Tab, at: Point<Points>) {
 }
 
 fn head(w: Ws, tab: Tab) -> View {
-    let find = input()
-        .font_family(crate::kit::mono_family())
-        .text_xs()
+    let find = field_sm()
         .placeholder("Find in patterns")
         .label("Find in patterns: narrows this list only")
         .value(move || tab.find.get())
@@ -1015,20 +1012,16 @@ fn head(w: Ws, tab: Tab) -> View {
         let Some(s) = s else { return view() };
         let msg = if s.capped { Some(format!("Stopped at {} patterns: this log has too many distinct messages", grouped(MAX_PATTERNS))) } else { s.notice.map(str::to_string) };
         match msg {
-            Some(m) => view().px_2().pb_1().child(ui(m).text_xs().text_color(theme().faint()).test_id("patterns-notice")),
+            Some(m) => view().px_2().pb_1().child(note_line(m, NoteTone::Hint).test_id("patterns-notice")),
             None => view(),
         }
     });
-    let since = input()
-        .font_family(crate::kit::mono_family())
-        .text_xs()
+    let since = field_sm()
+        .error_when(move || !crate::filter::compute::time_ok(&tab.since.get()))
         .placeholder("New since — 10:05, -15m or a date")
         .label("New since: patterns first seen at or after this time are New")
         .value(move || tab.since.get())
         .on_change(move |s: &str| tab.since.set(s.to_string()))
-        .border_1()
-        .rounded_md()
-        .border_color(move || if crate::filter::compute::time_ok(&tab.since.get()) { theme().border } else { theme().destructive })
         .test_id("patterns-since")
         .flex_1()
         .min_w(px(0.0));
@@ -1118,22 +1111,18 @@ fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Memo<Rc<Vec<u
         } else {
             "No pattern in the counted lines."
         };
-        view().p_2p5().child(ui(text).text_color(theme().faint()).test_id("patterns-empty"))
+        empty_state(text, NoteTone::Hint, "patterns-empty", vec![])
     }))
     .flex_1()
     .min_h(px(0.0));
     // The chip is inside what the pointer is over, so it can be reached without the order moving.
     let chip = when(move || stale.get(), move || {
         view().absolute().top(px(size::ROW_H + 4.0)).right_2p5().child(
-            pressable()
-                .label("The list has changed under the pointer: sort it again")
-                .test_id("patterns-resort")
-                .px_2()
-                .h(px(size::BADGE_H))
-                .rounded_md()
-                .bg(theme().primary_soft())
-                .on_press(move || resort(tab, fresh))
-                .child(ui("Re-sort").text_xs().text_color(theme().primary)),
+            btn("Re-sort", "patterns-resort")
+                .size(BtnSize::Xs)
+                .tone(BtnTone::Accent)
+                .name("The list has changed under the pointer: sort it again")
+                .on_press(move || resort(tab, fresh)),
         )
     });
     view().flex_1().min_h(px(0.0)).min_w(px(0.0)).relative()
@@ -1252,7 +1241,7 @@ fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool) -> View {
                 .gap_1p5()
                 .child(chip_text(&it.text, i, move |k| open_values_at(w, tab, id, Some(k))))
                 .child(when(move || new, move || {
-                    ui("New").flex_none().px_1p5().rounded_md().bg(theme().primary_soft()).text_xs().text_color(theme().primary).test_id(&format!("patterns-new-{i}"))
+                    chip("New", theme().primary, theme().primary_soft()).test_id(&format!("patterns-new-{i}"))
                 }))
                 .child(place),
         )

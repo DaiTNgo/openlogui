@@ -6,7 +6,6 @@ use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use nsh_base::theme;
-use nsh_core::element::input;
 use nsh_icon_lucide::Lucide;
 
 /// The quick Filter, open in the path row where its button was: narrows
@@ -16,6 +15,7 @@ pub(super) fn filter_field(w: Ws, name: &str) -> View {
     let n = name.to_string();
     let text_sig = signal(devs.rt_with(&n, |rt| rt.filter.clone().unwrap_or_default()));
     let (n1, n2, n3, n4) = (n.clone(), n.clone(), n.clone(), n.clone());
+    // Row height, not a kit field's: it stands in the path row.
     view()
         .w(px(FILTER_W))
         .max_w(percentage(0.45))
@@ -31,12 +31,9 @@ pub(super) fn filter_field(w: Ws, name: &str) -> View {
         .bg(theme().background)
         .child(icon(Lucide::Search, size::ICON_SM).text_color(theme().muted_foreground))
         .child(
-            input()
-                .flex_1()
-                .min_w(px(0.0))
+            bare_field()
                 .h(px(size::ROW_H - 2.0))
                 .font_family(crate::kit::mono_family())
-                .text_xs()
                 .placeholder("Filter names")
                 .label("Shows only the names holding this, any case. Esc closes it.")
                 .value(text_sig)
@@ -54,10 +51,9 @@ pub(super) fn filter_field(w: Ws, name: &str) -> View {
                 .test_id("dev-files-filter"),
         )
         .child(
-            box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
-                .label("Close the Filter")
-                .test_id("dev-files-filter-close")
-                .on_press(move || devs.update(&n4, |rt| rt.filter = None))
-                .child(icon(Lucide::X, size::ICON_SM).text_color(theme().muted_foreground)),
+            ibtn(Lucide::X, "Close the Filter", "dev-files-filter-close")
+                .in_row()
+                .no_tip()
+                .on_press(move || devs.update(&n4, |rt| rt.filter = None)),
         )
 }

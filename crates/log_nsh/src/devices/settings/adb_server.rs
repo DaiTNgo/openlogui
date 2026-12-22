@@ -1,14 +1,12 @@
 //! Device Settings: the ADB server section.
 
-use crate::devices::settings::field;
+use crate::devices::settings::draft_field;
 use crate::devices::settings::section;
-use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use log_core::device::AdbHost;
 use log_core::device::Kind;
-use nsh_base::theme;
 use super::fields::segments;
 use super::form::draft;
 use super::form::edit;
@@ -79,7 +77,6 @@ pub(super) fn adb_server_part(v: View, w: Ws, n: &str) -> View {
             }) as Box<dyn Fn()>,
         ),
     ]);
-    let hint = |t: String| text(t).font_family(sans()).text_xs().text_color(theme().hint());
     let mut v = v.child(section("adb server")).child(choose);
     match &now {
         AdbHost::Local => {}
@@ -90,10 +87,10 @@ pub(super) fn adb_server_part(v: View, w: Ws, n: &str) -> View {
                 which.push((name.clone(), name == device, format!("set-adb-server-via-{name}"), Box::new(move || edit(w, &nm, |d| d.adb_server = AdbHost::Ssh { device: pick.clone() })) as Box<dyn Fn()>));
             }
             if which.is_empty() {
-                v = v.child(hint("Add an SSH Device first: it is the machine the phone is plugged into.".to_string()).pt_1p5());
+                v = v.child(note("Add an SSH Device first: it is the machine the phone is plugged into.", NoteTone::Hint).pt_1p5());
             } else {
                 v = v.child(view().pt_1p5().child(segments(which)));
-                v = v.child(hint(format!("The adb server of {device}, reached over its connection. Connecting this Device connects {device} first, and starts adb there when no server runs.")).pt_1p5());
+                v = v.child(note(format!("The adb server of {device}, reached over its connection. Connecting this Device connects {device} first, and starts adb there when no server runs."), NoteTone::Hint).pt_1p5());
                 let nm = n.to_string();
                 let on: std::rc::Rc<dyn Fn() -> AdbHost> = std::rc::Rc::new(move || draft(w, &nm).map(|d| d.adb_server).unwrap_or_default());
                 v = v.child(view().pt_1p5().child(crate::devices::adb_server::controls(w, on, "set-adb-server", false, std::rc::Rc::new(|| {}))));
@@ -106,7 +103,7 @@ pub(super) fn adb_server_part(v: View, w: Ws, n: &str) -> View {
                         .flex_row()
                         .gap_2p5()
                         .pt_1p5()
-                        .child(field(
+                        .child(draft_field(
                             w,
                             n,
                             "Host *",
@@ -122,7 +119,7 @@ pub(super) fn adb_server_part(v: View, w: Ws, n: &str) -> View {
                                 }
                             },
                         ))
-                        .child(field(
+                        .child(draft_field(
                             w,
                             n,
                             "Port *",
@@ -139,7 +136,7 @@ pub(super) fn adb_server_part(v: View, w: Ws, n: &str) -> View {
                             },
                         )),
                 )
-                .child(text(ADDRESS_NOTE.to_string()).font_family(sans()).text_xs().text_color(theme().warn_text()).pt_1p5().test_id("set-adb-server-note"));
+                .child(note(ADDRESS_NOTE, NoteTone::Warn).pt_1p5().test_id("set-adb-server-note"));
         }
     }
     v

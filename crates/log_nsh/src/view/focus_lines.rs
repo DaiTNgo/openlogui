@@ -105,6 +105,7 @@ fn find_field(w: Ws) -> View {
             None => "Find — && and || combine, ( ) group, \"quotes\" keep a phrase. ↑↓ or Enter for the next / previous find".to_string(),
         })
     };
+    // Not a kit field: its text lies over `query_field`'s paint, as Search's.
     let field_input = input()
         .font_family(crate::kit::mono_family())
         .text_sm()
@@ -165,18 +166,10 @@ fn empty_notice(w: Ws) -> View {
         .right(px(0.0))
         .items_center()
         .gap_2()
-        .child(text(move || SharedString::from(empty_text(w).unwrap_or_default())).font_family(sans()).text_xs().text_color(theme().faint()).test_id("fp-notice"))
+        .child(note(move || SharedString::from(empty_text(w).unwrap_or_default()), NoteTone::Hint).test_id("fp-notice"))
         // Only the Find Filter emptied the tab: turning it off lists them again.
         .child(when(move || fp.listed().with(|l| l.notice.is_none()), move || {
-            pressable()
-                .px_2p5()
-                .py_1()
-                .rounded_md()
-                .border(px(1.0))
-                .border_color(theme().border)
-                .test_id("fp-find-filter-off")
-                .on_press(move || fp.set_find_filter(false))
-                .child(ui("Turn off Find Filter").text_xs().text_color(theme().fg_2()))
+            btn("Turn off Find Filter", "fp-find-filter-off").on_press(move || fp.set_find_filter(false))
         }))
 }
 

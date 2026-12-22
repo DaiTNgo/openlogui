@@ -8,7 +8,6 @@ use crate::ws::*;
 use nsh_core::prelude::*;
 use log_core::units::format_bytes;
 use nsh_base::theme;
-use nsh_icon_lucide::Lucide;
 use super::DIALOG_W;
 use super::SCRIM_ALPHA;
 use super::super::base;
@@ -17,16 +16,8 @@ use super::super::xfer;
 
 /// A dialog of Files (Delete?, a name taken): its card.
 pub(super) fn ask_box(id: &str, danger: bool) -> View {
-    view()
-        .w(px(DIALOG_W))
-        .max_w(percentage(0.9))
-        .p_2p5()
-        .gap_2()
-        .rounded_lg()
-        .border_1()
-        .border_color(if danger { theme().destructive } else { theme().border })
-        .bg(theme().background)
-        .test_id(id)
+    let v = card().w(px(DIALOG_W)).max_w(percentage(0.9)).test_id(id);
+    if danger { v.border_color(theme().destructive) } else { v }
 }
 
 /// A dialog floating in the middle of Files: the panel behind it dims and
@@ -104,20 +95,20 @@ pub(super) fn ask_delete(w: Ws, name: &str) -> impl IntoElement {
                         (true, None) => " (counting…)".to_string(),
                         (true, Some((f, d))) => format!(" ({}, {})", plural(f, "file"), plural(d, "folder")),
                     };
-                    ui(format!("Delete {what}{inside} from {n}? It cannot be undone.")).text_xs().text_color(theme().destructive).whitespace_normal().test_id("dev-delete-text")
+                    note(format!("Delete {what}{inside} from {n}? It cannot be undone."), NoteTone::Error).test_id("dev-delete-text")
                 }
             }))
             .child(
                 view()
                     .flex_row()
                     .gap_1p5()
-                    .child(crate::devices::tab::button("Delete", "dev-delete-go", true, move || {
+                    .child(btn("Delete", "dev-delete-go").primary(true).size(BtnSize::Row).on_press(move || {
                         if let Some(v) = devs.rt_with(&n1, |rt| rt.asking.clone()) {
                             devs.update(&n1, |rt| rt.asking = None);
                             crate::devices::delete(w, &n1, v);
                         }
                     }))
-                    .child(crate::devices::tab::button("Cancel", "dev-delete-cancel", false, move || devs.update(&n2, |rt| rt.asking = None))),
+                    .child(btn("Cancel", "dev-delete-cancel").size(BtnSize::Row).on_press(move || devs.update(&n2, |rt| rt.asking = None))),
             ))
     })
 }
@@ -154,24 +145,19 @@ pub(super) fn clash_box(w: Ws, name: &str) -> impl IntoElement {
             .child(line("There", there, "dev-clash-there"))
             .child(line("New", coming, "dev-clash-new"));
         if count > 1 {
-            let flip = press_of(move || all.update(|a| *a = !*a));
             let label = format!("Apply to all {count}");
-            b = b.child(
-                row_btn()
-                    .gap_1p5()
-                    .test_id("dev-clash-all")
-                    .on_press(run_of(&flip))
-                    .child(dynamic(move || checkbox_in_row(all.get(), size::ICON, theme().primary, Lucide::Check, label.clone(), &flip)))
-                    .child(ui(format!("Apply to all {count}")).text_xs().text_color(theme().fg_2())),
-            );
+            b = b.child(dynamic(move || {
+                let words = ui(label.clone()).text_xs().text_color(theme().fg_2());
+                tick_row(all.get(), label.clone(), "dev-clash-all", move || all.update(|a| *a = !*a), words).hover_bg()
+            }));
         }
         float(b.child(
             view()
                 .flex_row()
                 .gap_1p5()
-                .child(crate::devices::tab::button("Keep both", "dev-clash-both", true, go(xfer::Choice::KeepBoth)))
-                .child(crate::devices::tab::button("Overwrite", "dev-clash-over", false, go(xfer::Choice::Overwrite)))
-                .child(crate::devices::tab::button("Skip", "dev-clash-skip", false, go(xfer::Choice::Skip))),
+                .child(btn("Keep both", "dev-clash-both").primary(true).size(BtnSize::Row).on_press(go(xfer::Choice::KeepBoth)))
+                .child(btn("Overwrite", "dev-clash-over").size(BtnSize::Row).on_press(go(xfer::Choice::Overwrite)))
+                .child(btn("Skip", "dev-clash-skip").size(BtnSize::Row).on_press(go(xfer::Choice::Skip))),
         ))
     })
 }
@@ -207,9 +193,9 @@ pub(super) fn edit_box(w: Ws, name: &str) -> impl IntoElement {
                                 .flex_row()
                                 .flex_wrap()
                                 .gap_1p5()
-                                .child(crate::devices::tab::button("Overwrite", "dev-edit-overwrite", true, go(edit::Answer::Overwrite)))
-                                .child(crate::devices::tab::button("Keep server's", "dev-edit-keep-server", false, go(edit::Answer::KeepServers)))
-                                .child(crate::devices::tab::button(format!("Save as {copy}"), "dev-edit-save-as", false, go(edit::Answer::SaveAs))),
+                                .child(btn("Overwrite", "dev-edit-overwrite").primary(true).size(BtnSize::Row).on_press(go(edit::Answer::Overwrite)))
+                                .child(btn("Keep server's", "dev-edit-keep-server").size(BtnSize::Row).on_press(go(edit::Answer::KeepServers)))
+                                .child(btn(format!("Save as {copy}"), "dev-edit-save-as").size(BtnSize::Row).on_press(go(edit::Answer::SaveAs))),
                         ),
                 )
             }
@@ -222,9 +208,9 @@ pub(super) fn edit_box(w: Ws, name: &str) -> impl IntoElement {
                             view()
                                 .flex_row()
                                 .gap_1p5()
-                                .child(crate::devices::tab::button("Upload", "dev-edit-upload", true, go(edit::Answer::Upload)))
-                                .child(crate::devices::tab::button("Discard", "dev-edit-discard", false, go(edit::Answer::Discard)))
-                                .child(crate::devices::tab::button("Keep editing", "dev-edit-keep", false, go(edit::Answer::KeepEditing))),
+                                .child(btn("Upload", "dev-edit-upload").primary(true).size(BtnSize::Row).on_press(go(edit::Answer::Upload)))
+                                .child(btn("Discard", "dev-edit-discard").size(BtnSize::Row).on_press(go(edit::Answer::Discard)))
+                                .child(btn("Keep editing", "dev-edit-keep").size(BtnSize::Row).on_press(go(edit::Answer::KeepEditing))),
                         ),
                 )
             }
@@ -250,8 +236,8 @@ pub(super) fn big_box(w: Ws, name: &str) -> impl IntoElement {
                     view()
                         .flex_row()
                         .gap_1p5()
-                        .child(crate::devices::tab::button("Open a copy", "dev-edit-big-copy", true, move || crate::devices::answer_big(w, &b, false)))
-                        .child(crate::devices::tab::button("Edit anyway", "dev-edit-big-edit", false, move || crate::devices::answer_big(w, &c, true))),
+                        .child(btn("Open a copy", "dev-edit-big-copy").primary(true).size(BtnSize::Row).on_press(move || crate::devices::answer_big(w, &b, false)))
+                        .child(btn("Edit anyway", "dev-edit-big-edit").size(BtnSize::Row).on_press(move || crate::devices::answer_big(w, &c, true))),
                 ),
         )
     })

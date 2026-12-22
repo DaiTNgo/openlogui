@@ -33,7 +33,7 @@ fn list_label(w: Ws, n: u32, open: bool, lit: impl Fn() -> bool + Copy + 'static
         let field = element_ref();
         set_timeout(std::time::Duration::from_millis(30), move || field.focus());
         let t = w.marks.rename_field();
-        // The field lies over the name (kept in place, unseen), as wide as it:
+        // Not a kit field: it lies over the name (kept in place, unseen), as wide as it:
         // renaming never widens the tab and moves nothing after it.
         view().min_w(px(0.0)).relative().child(name.opacity(0.0)).child(
             nsh_core::element::input()
@@ -107,26 +107,14 @@ fn body(w: Ws, k: FpTab) -> View {
     }
 }
 
-fn btn(w: Ws, path: nsh_icon::Icon, label: impl Into<SharedString>, id: String, press: impl Fn(Ws, Point<Points>) + 'static) -> View {
-    box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
-        .flex_shrink_0()
-        .label(label.into())
-        .test_id(&id)
-        .on_press(move |e: &PressEvent| press(w, e.page_position))
-        .child(icon(path, size::ICON_SM).text_color(theme().muted_foreground))
+fn act_btn(w: Ws, path: nsh_icon::Icon, label: impl Into<SharedString>, id: String, press: impl Fn(Ws, Point<Points>) + 'static) -> View {
+    ibtn(path, label, id).on_press_at(move |at| press(w, at))
 }
 
-/// Kept beside `kit::small_icon_btn`: its press needs the pointer position (`PressEvent`) to place the menu.
 /// The place icon of group `k` in the Bottom View: it opens the places
 /// menu. A group is dragged by its tabs (`grip`), not by this.
 fn place_btn(w: Ws, k: FpTab) -> View {
-    let id = format!("{}-place", id_of(k));
-    box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
-        .flex_shrink_0()
-        .label(PLACE_TIP)
-        .test_id(&id)
-        .on_press(move |e: &PressEvent| place_menu(w, k, e.page_position))
-        .child(icon(Lucide::Move, size::ICON_SM).text_color(theme().muted_foreground))
+    act_btn(w, Lucide::Move, PLACE_TIP, format!("{}-place", id_of(k)), move |w, at| place_menu(w, k, at))
 }
 
 /// The native drag preview follows the pointer without a window-wide touch
@@ -181,22 +169,16 @@ fn actions(w: Ws, k: FpTab) -> View {
     match k {
         FpTab::Focus => {
             v = v
-                .child(btn(w, Lucide::Plus, format!("New Focus Tab  {}", crate::kit::key_label("mod+shift+f")), "new-focus-tab".into(), |w, _| crate::focus::tabs::new_tab(w)))
+                .child(act_btn(w, Lucide::Plus, format!("New Focus Tab  {}", crate::kit::key_label("mod+shift+f")), "new-focus-tab".into(), |w, _| crate::focus::tabs::new_tab(w)))
                 // Its other actions are in the tab's right-click menu.
-                .child(btn(w, Lucide::Copy, format!("Copy the lines of this Focus Tab  {}", crate::kit::key_label("shift+mod+c")), "fp-copy".into(), |w, _| crate::focus::tabs::copy_lines(w)));
+                .child(act_btn(w, Lucide::Copy, format!("Copy the lines of this Focus Tab  {}", crate::kit::key_label("shift+mod+c")), "fp-copy".into(), |w, _| crate::focus::tabs::copy_lines(w)));
         }
         FpTab::Bookmarks => {
             // Export is always there (dimmed and inert while the list is
             // empty), so the list filling or emptying never moves the row.
             let some = move || !crate::marks::actions::bookmarks(w).is_empty();
-            v = v.child(btn(w, Lucide::Plus, "New Bookmarks", "new-bookmarks".into(), |w, _| new_list(w))).child(
-                view()
-                    .flex_row()
-                    .flex_shrink_0()
-                    .opacity(move || if some() { 1.0 } else { alpha::DISABLED })
-                    .test_id("bm-actions")
-                    .child(btn(w, Lucide::FileOutput, "Export…", "bm-export".into(), move |w, _| if some() { crate::marks::actions::export_bookmarks(w) })),
-            );
+            let export = ibtn(Lucide::FileOutput, "Export…", "bm-export").enabled(some).on_press_at(move |_| crate::marks::actions::export_bookmarks(w));
+            v = v.child(act_btn(w, Lucide::Plus, "New Bookmarks", "new-bookmarks".into(), |w, _| new_list(w))).child(view().flex_row().flex_shrink_0().test_id("bm-actions").child(export));
         }
         FpTab::Terminal | FpTab::Otel | FpTab::Patterns => {}
         FpTab::Inspector => {
@@ -437,21 +419,13 @@ fn tab_row(w: Ws, c: usize, first: bool) -> View {
                 for k in l.order {
                     if l.slot(k) == Slot::Window && pres[idx(k)] {
                         v = v.child(
-                            row_btn()
-                                .flex_shrink_0()
-                                .self_center()
-                                .mt(px(-4.0)) // token-ok: negative offset
-                                .h(px(size::BTN_SM))
-                                .px_2()
-                                .gap_1p5()
-                                .rounded_md()
-                                .border(px(1.0))
-                                .border_color(theme().border)
-                                .label("In a window of its own — click to bring it back")
-                                .test_id(&format!("bv-chip-{}", id_of(k)))
+                            btn(format!("{} · own window", name_of(k)), format!("bv-chip-{}", id_of(k)))
+                                .size(BtnSize::Small)
+                                .icon(Lucide::AppWindow)
+                                .name("In a window of its own — click to bring it back")
                                 .on_press(move || move_to(w, k, MoveTo::First))
-                                .child(icon(Lucide::AppWindow, size::ICON_SM).text_color(theme().muted_foreground))
-                                .child(ui(format!("{} · own window", name_of(k))).text_xs().text_color(theme().muted_foreground)),
+                                .self_center()
+                                .mt(px(-4.0)), // token-ok: negative offset
                         );
                     }
                 }
@@ -469,8 +443,8 @@ fn tab_row(w: Ws, c: usize, first: bool) -> View {
 fn group_tabs(w: Ws, k: FpTab) -> View {
     let lit = move || true;
     let acts: Option<Rc<dyn Fn() -> View>> = match k {
-        FpTab::Focus => Some(Rc::new(move || view().flex_row().items_center().px_1().child(btn(w, Lucide::Plus, format!("New Focus Tab  {}", crate::kit::key_label("mod+shift+f")), "new-focus-tab".into(), |w, _| crate::focus::tabs::new_tab(w))))),
-        FpTab::Bookmarks => Some(Rc::new(move || view().flex_row().items_center().px_1().child(btn(w, Lucide::Plus, "New Bookmarks", "new-bookmarks".into(), |w, _| new_list(w))))),
+        FpTab::Focus => Some(Rc::new(move || view().flex_row().items_center().px_1().child(act_btn(w, Lucide::Plus, format!("New Focus Tab  {}", crate::kit::key_label("mod+shift+f")), "new-focus-tab".into(), |w, _| crate::focus::tabs::new_tab(w))))),
+        FpTab::Bookmarks => Some(Rc::new(move || view().flex_row().items_center().px_1().child(act_btn(w, Lucide::Plus, "New Bookmarks", "new-bookmarks".into(), |w, _| new_list(w))))),
         _ => None,
     };
     view().flex_1().min_w(px(0.0)).h_full().flex_row().items_end().child(dynamic(move || {
@@ -527,10 +501,10 @@ fn head(w: Ws, k: FpTab) -> View {
         // The places menu, and × that hides the part.
         let id = id_of(k);
         buttons
-            .child(btn(w, Lucide::Move, PLACE_TIP, format!("{id}-head-place"), move |w, at| place_menu(w, k, at)))
-            .child(btn(w, Lucide::EyeOff, hide_label(k), format!("{id}-head-close"), move |w, _| hide(w, k)))
+            .child(act_btn(w, Lucide::Move, PLACE_TIP, format!("{id}-head-place"), move |w, at| place_menu(w, k, at)))
+            .child(act_btn(w, Lucide::EyeOff, hide_label(k), format!("{id}-head-close"), move |w, _| hide(w, k)))
     } else {
-        buttons.child(btn(w, Lucide::SquareSplitHorizontal, "Back to the Bottom View", format!("{}-to-tab", id_of(k)), move |w, _| move_to(w, k, MoveTo::First)))
+        buttons.child(act_btn(w, Lucide::SquareSplitHorizontal, "Back to the Bottom View", format!("{}-to-tab", id_of(k)), move |w, _| move_to(w, k, MoveTo::First)))
     };
     h.child(buttons)
 }
