@@ -424,6 +424,8 @@ pub struct Devs {
     /// What the name dialog's field holds, and why it was not taken (with a free name to use).
     pub(in crate::devices) name_text: Signal<String>,
     pub(in crate::devices) name_error: Signal<Option<(String, Option<String>)>>,
+    /// What the name dialog's "Add a tag" field holds (Add only): Back keeps it, Save adds it.
+    pub(in crate::devices) tag_text: Signal<String>,
     /// The Device just added: its row in the dock shows an accent for a moment.
     pub(in crate::devices) just_added: Signal<Option<String>>,
     /// The Device whose Files list was the last thing pressed: its keys act.
@@ -483,6 +485,7 @@ impl Devs {
             naming: signal(None),
             name_text: signal(String::new()),
             name_error: signal(None),
+            tag_text: signal(String::new()),
             just_added: signal(None),
             list_on: signal(None),
             commands_hold: signal(Vec::new()),

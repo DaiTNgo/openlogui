@@ -2,8 +2,9 @@
 //! status bar: Connect with (SSH, ADB, Serial, Telnet, Browser), then three groups: Connection
 //! (Address, Sign in), Network (Route through a Jump Server or proxy, Keepalive, Port forwards) and
 //! Device (Tags (no Device Group), Agents (may an agent use it over MCP)); then where it came from and
-//! Remove. The form edits a draft; Save writes it. A Browser has, instead of Sign in and Network, its
-//! address with "Open a browser" under it and the browser program (`browser`). Default Logs and Device
+//! Remove. Add Device's form has no Device group: its name dialog asks Tags and Agents. The form edits
+//! a draft; Save writes it. A Browser has, instead of Sign in and Network, its address with "Open a
+//! browser" under it and the browser program (`browser`). Default Logs and Device
 //! Variables are kept on the Device but are not on the form.
 
 mod adb_server;
@@ -34,6 +35,7 @@ use sign_in::sign_in;
 use forwards::{keepalive, port_forwards};
 use route::route;
 use meta::{agents, refresh, remove, save, tags};
+pub(in crate::devices) use meta::{add_tag, tags_and_agents};
 #[cfg(test)]
 pub(crate) use adb::tcpip_note_shown;
 pub(in crate::devices) use adb::{connected_over_usb, run_switch};

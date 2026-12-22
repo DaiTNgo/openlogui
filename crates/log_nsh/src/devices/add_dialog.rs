@@ -1,7 +1,7 @@
 //! The Add Device dialog: a card over the window in the style of the Open
 //! picker, holding the Device Settings form (`settings::sections`) with
 //! its own head ("Add Device") and foot (Test and its status or why a save
-//! failed, Cancel, Add). Add asks the name (`name_dialog`); nothing is
+//! failed, Cancel, Add). Add asks the name, Tags and Agents (`name_dialog`); nothing is
 //! written until that is saved: the draft is
 //! `drafts[settings::ADDING]`, which is neither in the Devices list nor in
 //! the files. Duplicate opens it filled from a Device.
@@ -32,6 +32,7 @@ pub fn open(w: Ws, seed: Device, from: Option<String>) {
     }
     crate::files::picker::actions::close_picker(w);
     w.dev.form_error.set(None);
+    w.dev.tag_text.set(String::new());
     settings::reset_test(w);
     settings::focus_host_once();
     w.dev.drafts.update(|m| {
@@ -126,6 +127,8 @@ pub fn add(w: Ws) {
 pub(super) fn save(w: Ws, name: &str) -> Result<(), String> {
     let Some(mut d) = settings::draft(w, ADDING) else { return Ok(()) };
     d.name = name.to_string();
+    // A tag typed and not entered is meant too.
+    settings::add_tag(&mut d, &w.dev.tag_text.get_untracked());
     if !settings::check(w, ADDING, &d) {
         // The reason is about the form: it shows on its foot.
         w.dev.naming.set(None);
