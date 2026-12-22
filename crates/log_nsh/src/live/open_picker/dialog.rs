@@ -4,7 +4,7 @@ use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use nsh_base::theme;
 use crate::files::paths as picker;
-use crate::files::picker::{Choice, Pick};
+use crate::files::picker::{Choice, Pick, Section};
 use crate::ws::*;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
@@ -38,6 +38,7 @@ pub(super) fn picker_dialog(w: Ws) -> View {
         .test_id("picker")
         .on_press(|| {})
         .child(field_bar(w))
+        .child(section_bar(w))
         .child(scroll().flex_1().min_h(px(0.0)).child(picker_list(w)))
         .child(options_panel(w))
         .child(picker_foot(w))
@@ -76,6 +77,30 @@ fn field_bar(w: Ws) -> View {
         }, NoteTone::Hint)))
 }
 
+/// Which section of the start list shows; only there.
+fn section_bar(w: Ws) -> impl IntoElement {
+    let (pk_q, o) = (w.pk.q(), w.pk.opt());
+    let on_start = computed(move || pk_q.with(|q| q.trim().is_empty()) && !o.quick().get());
+    dynamic(move || {
+        if !on_start.get() {
+            return view();
+        }
+        let items = vec![
+            segment(Section::All, "All", "pk-section-all"),
+            segment(Section::Recent, "Recent", "pk-section-recent"),
+            segment(Section::Files, "Files", "pk-section-files"),
+            segment(Section::Shell, "Terminal & Browser", "pk-section-shell"),
+            segment(Section::Servers, "Servers", "pk-section-servers"),
+            segment(Section::Android, "Android", "pk-section-android"),
+        ];
+        view()
+            .flex_none()
+            .px_3p5()
+            .pt_2()
+            .child(dropdown("Section", "pk-section", items).width(size::NAME_W).value(move || w.pk.section().get()).on_change(move |s| w.pk.apply(Pick::Section(s))))
+    })
+}
+
 /// The field: a path, a glob, a Device's path, or user@host.
 /// Not a `kit` field: the picker's one query field, mono and `text_sm`, in its own framed box.
 fn path_field(w: Ws) -> impl IntoElement {
@@ -89,6 +114,10 @@ fn path_field(w: Ws) -> impl IntoElement {
         .label("Path or user@host:/path")
         .value(move || pk_q.get())
         .on_change(move |s: &str| {
+            // Typing leaves the chosen section: the start list is back to All.
+            if pk_q.with_untracked(|q| q != s) {
+                w.pk.apply(Pick::Section(Section::All));
+            }
             w.pk.apply(Pick::Q(s.to_string()));
             o.apply(Choice::Pop(None));
         })
