@@ -460,7 +460,7 @@ fn marks() -> Group {
                 let at = signal(Some(0x3B82F6_u32)); // token-ok: a sample color
                 view().child(swatch_row(&[0x3B82F6, 0xF59E0B, 0x10B981], &["Blue", "Amber", "Green"], size::ICON_LG, move || at.get(), "swatch", move |c| at.set(Some(c)))) // token-ok: sample colors
             }),
-            item(&["loading_bar"], "On the bottom edge of its parent: edge to edge, or inset in a field.", "", || {
+            item(&["loading_bar", "live_loading_bar"], "On the bottom edge of its parent: edge to edge, or inset in a field.", "", || {
                 wide()
                     .gap_2()
                     .child(view().h(px(size::TAB_BAR_H)).relative().bg(theme().muted).child(loading_bar("bar-1", 40, 2, false, "Reading")))

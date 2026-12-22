@@ -21,6 +21,7 @@ mod selection;
 mod list;
 mod logcat;
 mod menus;
+mod progress;
 mod rows;
 mod transfers;
 
