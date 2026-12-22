@@ -62,7 +62,7 @@ impl SetPage {
     pub fn about(self) -> String {
         let text = match self {
             SetPage::Appearance => "The colors and the font of the whole app. Themes in Zed's format; add your own to the themes folder.",
-            SetPage::LogView => "How lines look in the view, the Focus Pane and the Inspector.",
+            SetPage::LogView => "How lines look in the view, the Bottom View and the Inspector.",
             SetPage::Files => "How much of your files the app keeps and reads, in memory and on disk.",
             SetPage::Devices => "How the app reaches and uses a Device, and the adb server.",
             SetPage::Agents => "Let an AI agent (Claude Code or another MCP client) see and read what this app has open, on this computer only. Off unless you turn it on.",
@@ -156,7 +156,7 @@ pub const DEFS: [Def; 22] = [
     Def { group: "Colors", ..def(SetPage::LogView, "syntaxColor", "Syntax Color", "", "Color timestamps, levels, numbers, strings, IDs and stack traces by kind. Text color only, never a background.", Kind::Switch(true)) },
     def(SetPage::LogView, "valueColors", "Value Colors", "", "Give each value of a column its own steady color, such as each module.", Kind::Switch(true)),
     Def { also_at: &[Surface::FocusFindBar, Surface::Command], ..def(SetPage::LogView, SEARCH_HIGHLIGHT, "Search Highlight", "Bottom View", "Paint what the Search above finds in the Bottom View. Off, it only lists the lines.", Kind::Switch(true)) },
-    Def { group: "Rows", ..def(SetPage::LogView, "density", "Density", "view and Focus Pane", "Row height of the view and the Focus Pane.", Kind::Choice { def: "comfortable", opts: DENSITY_OPTS }) },
+    Def { group: "Rows", ..def(SetPage::LogView, "density", "Density", "view and Bottom View", "Row height of the view and the Bottom View.", Kind::Choice { def: "comfortable", opts: DENSITY_OPTS }) },
     def(SetPage::LogView, "timeGap", "Time Gap", "", "Mark a line that comes this long after the line before it. 0 turns it off.", Kind::Number { def: 5, unit: "s" }),
     Def { group: "Remote files", ..def(SetPage::Files, "liveWindow", "Live Window", "each file", "The newest lines each Remote File keeps. Older lines leave the view; Open in full still reads them.", Kind::Number { def: 100_000, unit: "lines" }) },
     def(SetPage::Files, "fullRead", "Full Read Limit", "", "The most lines one Open in full reads, every file and generation together. Above it, the app asks first.", Kind::Number { def: 2_000_000, unit: "lines" }),
