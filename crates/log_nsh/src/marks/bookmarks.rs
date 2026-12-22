@@ -487,6 +487,7 @@ pub fn bookmarks_tab(w: Ws) -> View {
         shown.with(|s| items(&s.list, s.target, &open, one_file, file_of))
     });
     let list = nsh_core::element::list(move || rows.with(Vec::len), move |at| {
+        let rf = rf.clone();
         let item = computed(move || rows.with(|v| v.get(at.index()).cloned()));
         view().child(dynamic(move || match item.get() {
             Some(item) => {
