@@ -9,6 +9,7 @@ use crate::devices::settings::browser_section;
 use crate::devices::settings::connect_with;
 use crate::devices::settings::draft_field;
 use crate::devices::settings::keepalive;
+use crate::devices::settings::logcat_defaults;
 use crate::devices::settings::port_forwards;
 use crate::devices::settings::refresh;
 use crate::devices::settings::remove;
@@ -227,7 +228,6 @@ pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
     // On a Device's tab the head (name, Rename…) scrolls with the form; the dialog's is its own.
     let v = if mode == Mode::Edit { head(v, w, &n, &d) } else { v };
     let v = connect_with(v, w, &n, &d);
-    let v = if d.kind == Kind::Adb { adb_server_part(v, w, &n) } else { v };
     let mut v = address(v, w, &n, &d);
     if d.kind == Kind::Ssh {
         v = port_forwards(keepalive(route(sign_in(v, w, &n, &d), w, &n, &d), w, &n), w, &n, &d);
@@ -243,9 +243,9 @@ pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
     if d.kind == Kind::Browser {
         v = browser_section(v, w, &n);
     }
-    // ADB: the devices adb sees, Pair with code…, and its Logcat's defaults.
+    // ADB: which device (what adb sees, pairing, by hand), the adb server that sees it, and its Logcat's defaults.
     if d.kind == Kind::Adb {
-        v = adb_section(v, w, &n);
+        v = logcat_defaults(adb_server_part(adb_section(v, w, &n), w, &n), w, &n);
     }
 
     // Device: Tags, Agents.
@@ -295,7 +295,7 @@ fn foot_bar(w: Ws, n: &str) -> View {
     // An ADB Device whose Logcat defaults are refused (Advanced…) is not saved.
     let blocked = computed({
         let name = name.clone();
-        move || draft(w, &name).is_some_and(|d| d.kind == Kind::Adb && crate::devices::logcat_advanced::blocked_by(&d.logcat_advanced, "", &d.apps()).is_some())
+        move || draft(w, &name).is_some_and(|d| d.kind == Kind::Adb && crate::devices::logcat_advanced::blocked_by(&d.logcat_advanced, "", &[]).is_some())
     });
     view()
         .flex_none()

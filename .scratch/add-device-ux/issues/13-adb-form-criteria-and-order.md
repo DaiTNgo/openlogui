@@ -1,47 +1,44 @@
-# 13: ADB form: reorganise by task order (supersedes the layout half of 07)
+# 13: ADB form is still not arranged around "which device"
 
 **Status:** needs-triage
 
-Review 2026-12-21 of `crates/log_nsh/src/devices/settings/{mod,adb,adb_server,pair,logcat}.rs` after adb-server, adb-wifi and adb-logcat landed. Ticket 07 saw four fields; the form has since grown to ~10 blocks and the problem is now the *order and grouping*, not the fields.
+Re-review 2026-12-22 at main 9213c872, code only (GUI not run). Supersedes the layout half of 07 and the earlier text of this ticket, which predates `.scratch/ssh-add-ux-review` (Test in the foot, name asked after Add, no Add and Connect, Default Logs and Variables out of the form).
 
-## Criteria (what each block is judged against)
+## Criteria
 
-Standards: NN/g "progressive disclosure" and "match task order"; Apple HIG / Material "group related controls, one decision per group"; WCAG 3.3.2 (labels and instructions), 3.3.3 (error suggestion).
+Task order; one decision per group; same level per choice; cause beside effect; frequent first, rare last, nothing hidden; state visible; errors carry a fix; index matches the sections; a press that only looks destroys nothing.
 
-1. **Task order**: the blocks follow what a user does: (1) which device, (2) how it is reached, (3) is it working (Test), (4) defaults that can wait.
-2. **One decision per group**: a group answers one question; alternatives are one choice, not a row of fields.
-3. **Same level per choice**: options in one switch are the same kind of thing.
-4. **Cause before effect**: what fills a field (list, pairing, Switch to Wi-Fi) comes before or beside that field, and says what it filled.
-5. **Frequency vs prominence**: common things first and open; rare ones (adb server, Logcat advanced) last, but nothing hidden (decision 2026-12-18: section index, no disclosure).
-6. **State visible**: what the Device will connect to, what is picked, what is paired, said in one place.
-7. **Dead ends have a way out**: every error carries its fix as an action.
-8. **One home per concept**: a setting is in one section, not two.
-9. **Section index fit**: every block is a titled section, so the left index (ticket 05) is a true map.
+## Current order
 
-## Findings (current order for kind = ADB)
+Connect with → adb server → Devices adb sees → "connects to" line → Enter by hand (USB serial / Wi-Fi address / Any USB / Any emulator) → Pair with code → Switch to Wi-Fi (Settings only) → Logcat → Tags → Agents → foot (Test, Cancel, Add).
 
-Connect with → Name → **adb server** → (Address: none for ADB) → Devices adb sees → "This Device connects to" → Enter by hand (toggle, 4-way switch, fields) → Pair with code / QR → Switch to Wi-Fi → Test → Logcat → Default Logs → Variables → Tags → Agents.
+## Findings, worst first
 
-| # | Criterion | Finding |
-|---|---|---|
-| a | 1, 5 | "adb server" (rare: This Computer / SSH / address) sits *before* the device list, the first real decision. |
-| b | 3 | The Enter-by-hand switch mixes how to *identify* (USB serial, Wi-Fi address) with *wildcards* (Any USB device, Any emulator). |
-| c | 4 | Pair with code / QR and Switch to Wi-Fi *write into* Address and Port, but sit below the by-hand fields and reveal them as a side effect. |
-| d | 2 | "Devices adb sees", "Enter by hand", "Pair", "Switch to Wi-Fi" are four ways to answer one question (which device); they are four sibling sections, so the index lists four and the user cannot tell they are alternatives. |
-| e | 8 | "Logcat" apps/buffers and "Default Logs" are both "what to open by default" (see ticket 08). |
-| f | 1 | Test is between the connect controls and Logcat, but Add (dialog foot) does not say whether the Test passed. |
-| g | 6 | Summary line is under the list, far from Name and the foot; the foot's Add does not repeat it. |
-| h | 7 | "Pair with code…" greyed on an address server explains in a note, with no jump to where pairing is done. |
+1. **The index has no entry for the device.** `form_index::entries(Kind::Adb)` lists `adb server`, `Logcat`, `Tags`, `Agents`. "Devices adb sees", "Pair with code" and "Switch to Wi-Fi" are missing, so the one required choice cannot be reached from the index, and while reading it the index marks `adb server`.
+2. **The Enter by hand switch is destructive.** Pressing "Wi-Fi address" clears `adb_serial` (the device just picked from the list); "USB serial" clears `host`; "Any …" clears both. No undo in the dialog.
+3. **adb server sits before the device list.** A rare three-way choice is the first thing after Connect with.
+4. **The switch mixes levels:** how to identify (serial, address) and wildcards (any USB, any emulator).
+5. **Pair with code and Switch to Wi-Fi are below the fields they fill**, and open those fields as a side effect.
+6. **Logcat apps are the Device Variable `package`** and stay in the form although Default Logs and Variables left it (2026-12-21). Decided 2026-12-22: they leave the form (see below).
 
-## What to build (proposal, to confirm)
+Fixed since the first review: Test is in the foot; Name no longer splits the form.
 
-Order: Connect with · Name · **Device** (one section, one question "Which device?": the list on top with the picked row marked, then a three-way choice **Found by adb / Pair over Wi-Fi / Enter by hand**; Pair and Switch to Wi-Fi live inside it and fill the by-hand fields, saying so; "Any USB / Any emulator" become two extra rows at the end of the list, same level as devices) · Summary "Connects to: …" kept under it · Test · Logcat (merged with Default Logs per 08) · Variables · Tags · Agents · **adb server** moved to the end of the connection part but still before Test, titled "adb server (advanced)" in the index.
+## What to build (proposal)
 
-Not reopened: one form for Create and Edit, no collapsing, section index, "Add and Connect".
+Connect with → **Device** (list, "Any USB device" and "Any emulator" as its last rows; "Pair over Wi-Fi" and "Enter by hand" below; "connects to" line) → **adb server** → Logcat (buffers and Advanced only) → Tags → Agents.
+
+Index: Connection (Device, adb server, Logcat), Device group (Tags, Agents). Rename the heading `Device` of that group or the section, so the word is not used twice.
+
+## Decided 2026-12-22 (user)
+
+The Logcat **Apps** field leaves the Add Device dialog and Device Settings; which app to show is chosen where the Logcat is viewed. Other apps do not set it per device.
+
+Not decided: buffers and Advanced (kept until said otherwise). To check before building: what stored `package` values of existing Devices do (they must not be dropped silently), whether the Logcat view can set apps both at first open and later (`live/logcat_edit.rs`), and the other readers of `d.apps()` (`mcp/get_state.rs`, `devices/settings/meta.rs`, the foot's `blocked` check).
+
+Changing the way of entry keeps the other way's values until Add or Save.
 
 ## Acceptance
 
-- Index for ADB reads: Connection · Device · Test · Logcat · Variables · Tags · Agents (adb server under Connection).
-- Pairing or Switch to Wi-Fi shows the filled Address/Port inside the same Device section.
-- Any USB / Any emulator are rows, not segments.
-- Tests: `devices_adb`, `devices_adb_wifi`, `devices_adb_server`, `add_device_dialog` updated.
+- The ADB index lists the device section first and marks it while it is in view.
+- Pick a device, open Wi-Fi by hand, come back: the pick is still there.
+- Tests: `devices_adb`, `devices_adb_wifi`, `devices_adb_server`, `add_device_dialog`.

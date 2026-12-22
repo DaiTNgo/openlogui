@@ -29,6 +29,11 @@ pub(crate) fn vsep() -> View {
     view().w(px(1.0)).h(px(size::SEP_H)).mx_1p5().bg(theme().sep())
 }
 
+/// A thin line across a list, between two groups of its rows.
+pub(crate) fn hsep() -> View {
+    view().h(px(1.0)).w_full().flex_none().bg(theme().cell_line())
+}
+
 pub(crate) fn spacer() -> View {
     view().flex_1()
 }
