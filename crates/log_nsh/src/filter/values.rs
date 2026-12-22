@@ -5,7 +5,6 @@
 
 use crate::kit::*;
 use crate::kit::row_focus::{Held, RowFocus};
-use crate::kit::tokens::AppTheme;
 use crate::ws::*;
 use log_core::filter::{ColumnFilter, ValueState};
 use log_core::highlight::MESSAGE_COLUMN;
