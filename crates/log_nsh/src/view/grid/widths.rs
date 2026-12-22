@@ -1,9 +1,9 @@
 //! The columns' widths: defaults, fitted to the longest value, set by hand, and the late-line mark.
 
+use log_core::view_cols::{ManualWidth, ViewCol};
 use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 
 // ----- the Parsed View grid -------------------------------------------------
 
@@ -134,17 +134,17 @@ pub(crate) fn col_widths(w: Ws) -> ColWidths {
 
 /// [`col_widths`] and what it depended on.
 fn measure(w: Ws) -> (ColWidths, Basis) {
-    let cols = w.view_cols();
-    let manual = w.cols.with(|c| c.widths.clone());
+    let cols = crate::view::actions::view_cols(w);
+    let manual = w.vw.cols.with(|c| c.widths.clone());
     let font = font_now(w);
-    let look = (font.to_bits(), w.set.prefs.with(|p| p.row_h()).to_bits());
+    let look = (font.to_bits(), w.set.prefs().with(|p| crate::view::grid::row_h(p)).to_bits());
     let found = w.file.with(|f| f.as_ref().map(|f| (f.key(), f.space.max_chars())));
     let basis = Basis { key: found.as_ref().map_or(0, |(k, _)| *k), look, cols: cols.clone(), manual: manual.clone() };
     let Some((key, max)) = found else { return (ColWidths::default(), basis) };
     let det: Vec<&ViewCol> = cols.iter().filter(|c| matches!(c, ViewCol::Field(_) | ViewCol::Detected(_))).collect();
     // A cell's padding (8 on each side), and a character to spare.
     let fit = |chars: usize, name: &str, detected: bool| (2.0 * sp::MD + (chars as f32 + 1.0) * crate::kit::data_font::char_w()).max(header_width(name, detected)).max(FLOOR).ceil();
-    let widths = w.width_memo.with(|memo| {
+    let widths = w.vw.width_memo.with(|memo| {
         if memo.look != look {
             memo.look = look;
             memo.seen.clear();
@@ -194,7 +194,7 @@ pub(crate) fn late_tip(secs: f64) -> String {
 /// batches draws the rows once.
 pub(crate) fn refresh_widths(w: Ws) {
     let (widths, basis) = measure(w);
-    let by_user = w.width_memo.with(|m| {
+    let by_user = w.vw.width_memo.with(|m| {
         let same = m.basis.as_ref() == Some(&basis);
         if !same {
             m.basis = Some(basis);
@@ -205,16 +205,16 @@ pub(crate) fn refresh_widths(w: Ws) {
         return;
     }
     if by_user {
-        w.widths.set(widths);
+        w.vw.widths.set(widths);
         return;
     }
-    if w.width_memo.with(|m| std::mem::replace(&mut m.scheduled, true)) {
+    if w.vw.width_memo.with(|m| std::mem::replace(&mut m.scheduled, true)) {
         return;
     }
     // Under the window's owner, not this effect's: its next run would end the wait.
     w.root.run(|| {
         request_animation_frame(move |_| {
-            w.width_memo.with(|m| m.scheduled = false);
+            w.vw.width_memo.with(|m| m.scheduled = false);
             show_widths(w);
         });
     });
@@ -224,7 +224,7 @@ pub(crate) fn refresh_widths(w: Ws) {
 fn show_widths(w: Ws) {
     let widths = untracked(|| col_widths(w));
     if w.widths.with_untracked(|v| *v != widths) {
-        w.widths.set(widths);
+        w.vw.widths.set(widths);
     }
 }
 
@@ -238,7 +238,7 @@ pub(crate) fn column_width(w: Ws, key: &str) -> f32 {
 pub(crate) fn set_width(w: Ws, key: &str, px: f32) {
     let px = if px.is_finite() { px.max(FLOOR) } else { FLOOR };
     let font = font_now(w);
-    w.cols.update(|c| c.set_width(key, px, font));
+    w.vw.cols.update(|c| c.set_width(key, px, font));
     show_widths(w);
 }
 
@@ -247,7 +247,7 @@ pub(crate) fn set_width(w: Ws, key: &str, px: f32) {
 pub(crate) fn auto_fit(w: Ws, key: Option<&str>) {
     // Counted again from the longest value now (`measure` sets it back to the fit).
     if let Some(space) = w.file.with_untracked(|f| f.as_ref().map(|f| f.key())) {
-        w.width_memo.with(|m| {
+        w.vw.width_memo.with(|m| {
             if let Some(seen) = m.seen.get_mut(&space) {
                 match key {
                     Some(k) => {
@@ -258,7 +258,7 @@ pub(crate) fn auto_fit(w: Ws, key: Option<&str>) {
             }
         });
     }
-    w.cols.update(|c| match key {
+    w.vw.cols.update(|c| match key {
         Some(k) => c.auto_fit(k),
         None => c.auto_fit_all(),
     });

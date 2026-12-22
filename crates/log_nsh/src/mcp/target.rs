@@ -19,8 +19,8 @@
 //! it has (a Dormant one is read again), so the call then runs on every
 //! line written meanwhile.
 
-use crate::mcp::agent_groups::DEFAULT_NAME;
-use crate::palette::ctx::acting;
+use crate::spaces::agent_groups::DEFAULT_NAME;
+use crate::ws::acting;
 use crate::mcp::bridge::WsHandle;
 use crate::mcp::gate::{Level, gate};
 use crate::spaces::entry::SpaceKind;
@@ -65,7 +65,7 @@ pub fn parse_tab(s: &str) -> Option<ViewId> {
 pub fn group_of(w: Ws, code: Option<&str>) -> Result<Option<GroupId>, String> {
     match code.map(str::trim).filter(|c| !c.is_empty()) {
         None => Ok(None),
-        Some(c) => w.group_by_code(c).map(Some),
+        Some(c) => crate::spaces::agent_groups::group_by_code(w, c).map(Some),
     }
 }
 
@@ -76,7 +76,7 @@ fn agent_tab_group(w: Ws, view: ViewId) -> Option<Option<GroupId>> {
 
 /// The agent's name for group `g`: its chip's, else "Agent".
 pub fn actor_of(w: Ws, g: Option<GroupId>) -> String {
-    g.and_then(|g| w.group(g)).map_or_else(|| DEFAULT_NAME.to_string(), |g| g.name)
+    g.and_then(|g| crate::spaces::agent_groups::group(w, g)).map_or_else(|| DEFAULT_NAME.to_string(), |g| g.name)
 }
 
 /// `target` and `group` of a call, on the UI thread. `changes`: the call
@@ -172,9 +172,8 @@ impl Calls {
         if dormant {
             let actor = actor_of(w, t.group);
             match kind {
-                SpaceKind::Live => acting(Some(&actor), || crate::ws::quietly(|| crate::live::reopen(w, t.space))),
-                SpaceKind::Static => w.read_quietly(
-                    Some(t.space),
+                SpaceKind::Live => acting(Some(&actor), || crate::spaces::quietly(|| crate::live::reopen(w, t.space))),
+                SpaceKind::Static => crate::spaces::open::read_quietly(w, Some(t.space),
                     Vec::new(),
                     None,
                     Box::new(move |_: Ws, r: Result<u64, String>| {
@@ -220,7 +219,7 @@ impl Drop for Busy {
         // a job skipped because the caller went counted nothing.
         self.ui.post(move |w| {
             if let Some(g) = group.lock().unwrap_or_else(|e| e.into_inner()).take() {
-                w.group_busy(g, false);
+                crate::spaces::agent_groups::group_busy(w, g, false);
             }
             calls.end(w);
         });
@@ -269,9 +268,9 @@ pub async fn enter(ui: &WsHandle, code: Option<String>, target: Option<String>, 
             Some(g) => Some(g),
             None => view.and_then(|v| agent_tab_group(w, v)).flatten(),
         };
-        if let Some(g) = g.filter(|g| w.group(*g).is_some()) {
+        if let Some(g) = g.filter(|g| crate::spaces::agent_groups::group(w, *g).is_some()) {
             who.set(actor_of(w, Some(g)));
-            w.group_busy(g, true);
+            crate::spaces::agent_groups::group_busy(w, g, true);
             *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(g);
         }
         if let Some(v) = view {

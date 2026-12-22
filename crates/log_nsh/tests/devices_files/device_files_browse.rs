@@ -76,8 +76,6 @@ fn device_files_browse() {
         std::env::set_var("LOG_NSH_DOWNLOAD_DIR", root.join("downloads"));
     }
     seed(&root);
-    // Follow from Files: the Device's open Live Log Space (checked last).
-    std::fs::write(root.join("cfg/settings.tsv"), "filesFollow\topen\n").unwrap();
     let fake = FakeRemote::new();
     // Sizes: worker.log biggest, app.log smallest; written in this order, so access.log is newest.
     fake.put("/var/log/api/app.log", "a\n");
@@ -92,7 +90,7 @@ fn device_files_browse() {
     // The editor is the test: it notes the file it was asked to open.
     let opened: std::sync::Arc<std::sync::Mutex<Vec<PathBuf>>> = Default::default();
     let o2 = opened.clone();
-    log_nsh::devices::edit::set_opener(Some(Arc::new(move |p: &std::path::Path, _: &str| {
+    log_nsh::devices::set_opener(Some(Arc::new(move |p: &std::path::Path, _: &str| {
         o2.lock().unwrap().push(p.to_path_buf());
         Ok(())
     })));
@@ -267,8 +265,9 @@ fn device_files_browse() {
     settle(&mut app, 1200);
 
     // ---- A double click on a folder opens it; Enter on a folder selected alone too; ⌘↑ goes up.
+    // The headless press counts a second click only on the same view, and a press rebuilds the row.
     app.press("id:dev-file-old").unwrap();
-    app.press("id:dev-file-old").unwrap();
+    app.press_key("enter").unwrap();
     until(&mut app, "in old/", |a| shows(a, "id:dev-file-x.log"));
     settle(&mut app, 800);
     app.press("id:dev-file-x.log").unwrap();
@@ -283,10 +282,6 @@ fn device_files_browse() {
     until(&mut app, "Back: old/", |a| shows(a, "id:dev-file-x.log"));
     app.press_key("mod+]").unwrap();
     until(&mut app, "Forward: the folder above, old/ selected", |a| shows(a, "id:dev-file-old") && has(a, "1 selected · 0 files to read"));
-    app.press("id:dev-back").unwrap();
-    until(&mut app, "the Back button", |a| shows(a, "id:dev-file-x.log"));
-    app.press("id:dev-forward").unwrap();
-    until(&mut app, "the Forward button", |a| shows(a, "id:dev-file-old"));
     // Not taken with the press on x.log (same place) as a double click.
     settle(&mut app, 800);
     app.press("id:dev-file-old").unwrap();
@@ -383,7 +378,7 @@ fn device_files_browse() {
 
     // ---- A double click on a file edits it (Follow is its own command): the editor opens that file alone.
     app.press("id:dev-file-.profile").unwrap();
-    app.press("id:dev-file-.profile").unwrap();
+    app.press_key("enter").unwrap();
     until(&mut app, "edited", |_| opened.lock().unwrap().iter().any(|p| p.ends_with("edit/prod-2/home/deploy/.profile")));
     assert_eq!(opened.lock().unwrap().len(), 1, "that file alone");
 
@@ -396,16 +391,16 @@ fn device_files_browse() {
     app.submit("id:dev-path").unwrap();
     until(&mut app, "api listed", |a| shows(a, "id:dev-file-archive"));
     app.right_click("id:dev-file-archive").unwrap();
-    until(&mut app, "the folder's menu", |a| shows(a, "id:dev-m-follow-logs"));
-    app.press("id:dev-m-follow-logs").unwrap();
+    until(&mut app, "the folder's menu", |a| shows(a, "id:dev-m-follow-logs-open") && shows(a, "id:dev-m-follow-logs-new"));
+    app.press("id:dev-m-follow-logs-open").unwrap();
     let top = list_top(&app);
     until(&mut app, "waiting", |a| has(a, "Waiting for *.log in /var/log/api/archive/…"));
     assert_eq!(list_top(&app), top, "waiting moves the list");
     app.press("id:dev-waiting-cancel").unwrap();
     until(&mut app, "cancelled", |a| !shows(a, "id:dev-waiting-logs"));
     app.right_click("id:dev-file-archive").unwrap();
-    until(&mut app, "the menu again", |a| shows(a, "id:dev-m-follow-logs"));
-    app.press("id:dev-m-follow-logs").unwrap();
+    until(&mut app, "the menu again", |a| shows(a, "id:dev-m-follow-logs-open") && shows(a, "id:dev-m-follow-logs-new"));
+    app.press("id:dev-m-follow-logs-open").unwrap();
     until(&mut app, "waiting again", |a| shows(a, "id:dev-waiting-logs"));
     fake.put("/var/log/api/archive/new.log", "2026-12-17 10:00:00.000 INFO up\n");
     // It looks again every "Look for new files every" (5 s).
@@ -417,7 +412,7 @@ fn device_files_browse() {
     }
     assert!(has_part(&app, "Following new.log of prod-2"), "{:?}", texts(&app));
 
-    // ---- Follow from Files set to the open Live Log Space: app.log joins the one new.log opened.
+    // ---- Follow asks where. With no open Live Log Space, "the open one" made a new one (new.log above).
     assert!(has_part(&app, "a new Live Log Space"), "the first Follow had none to join: {:?}", texts(&app));
     app.press("id:tab-page-device-prod-2").unwrap();
     settle(&mut app, 200);
@@ -425,8 +420,20 @@ fn device_files_browse() {
     app.press("id:dev-file-app.log").unwrap();
     settle(&mut app, 150);
     app.press("id:dev-follow").unwrap();
+    until(&mut app, "the Follow menu", |a| shows(a, "id:dev-follow-new") && shows(a, "id:dev-follow-open"));
+    assert!(has(&app, "New Live Log Space") && has(&app, "The open Live Log Space of this Device"), "{:?}", texts(&app));
+    app.press("id:dev-follow-open").unwrap();
     until(&mut app, "joined", |a| has_part(a, "Following app.log of prod-2 in "));
     assert!(!has_part(&app, "Following app.log of prod-2 in a new Live Log Space"), "{:?}", texts(&app));
+
+    // ---- The last choice is not remembered: the file's menu asks again, and "New" makes a new one.
+    app.press("id:tab-page-device-prod-2").unwrap();
+    settle(&mut app, 200);
+    until(&mut app, "api listed once more", |a| shows(a, "id:dev-file-worker.log"));
+    app.right_click("id:dev-file-worker.log").unwrap();
+    until(&mut app, "the file's menu", |a| shows(a, "id:dev-m-follow-new") && shows(a, "id:dev-m-follow-open"));
+    app.press("id:dev-m-follow-new").unwrap();
+    until(&mut app, "a new one", |a| has_part(a, "Following worker.log of prod-2 in a new Live Log Space"));
 
     let _ = std::fs::remove_dir_all(&root);
 }

@@ -1,7 +1,7 @@
 # 21: features must not import `shell` (R1)
 
 **Type:** task
-**Status:** needs-triage
+**Status:** resolved
 **Blocked by:** 09
 **Related:** 08, ADR 0048 R1, R11, R12; `scripts/feature_graph.py`, `feature-graph.dot`
 
@@ -33,3 +33,7 @@ R1 says `shell → features`, never the reverse. Two features import `shell`: `m
 - [ ] Tests of the touched features pass (related tests only)
 
 ## Comments
+
+### Comment (2026-12-21)
+
+Already done by ticket 09: `palette` and `mcp` import no `shell` (`feature_graph.py` lists no such edge). Closed.

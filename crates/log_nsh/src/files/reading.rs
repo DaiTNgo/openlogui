@@ -11,15 +11,9 @@ use std::ops::Range;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 use crate::kit::tokens::Palette;
+pub use crate::kit::{level_color, spans_of}; // layout shim: ticket 19
+use crate::kit::token_color;
 
-
-/// A colored stretch of a row: byte offsets in the row's text, `0xRRGGBB`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Span {
-    pub start: usize,
-    pub end: usize,
-    pub color: u32,
-}
 
 /// One Parsed View row. Its cells are stretches of the stored line
 /// (`raw`), not copies of it; only a cell whose text is not in the line (a
@@ -312,17 +306,6 @@ pub struct LogFile {
 }
 
 
-/// The text color of a level: only Error / Fatal and Warn are colored, so
-/// that they stand out of the lines around them.
-pub fn level_color(p: &Palette, level: LogLevel) -> u32 {
-    match level {
-        LogLevel::Fatal | LogLevel::Error => p.lv_error(),
-        LogLevel::Warn => p.lv_warn(),
-        LogLevel::Info => p.lv_info(),
-        _ => p.lv_debug(),
-    }
-}
-
 /// The gutter tick of a row and what "next error / warning" looks for: an
 /// id, not a color (a row keeps it while the Theme changes); [`mark_color`]
 /// gives the color to draw.
@@ -345,25 +328,6 @@ pub fn level_marker(level: LogLevel) -> Option<u32> {
         LogLevel::Warn => Some(WARN_MARK),
         _ => None,
     }
-}
-
-fn token_color(p: &Palette, kind: TokenKind) -> u32 {
-    match kind {
-        TokenKind::Timestamp => p.syn_time(),
-        TokenKind::Level(l) => level_color(p, l),
-        TokenKind::StackTrace => p.syn_stack(),
-        TokenKind::CausedBy => p.syn_caused(),
-        TokenKind::Module => p.syn_module(),
-        TokenKind::Number => p.syn_number(),
-        TokenKind::String => p.syn_string(),
-        TokenKind::Identifier => p.syn_ident(),
-        TokenKind::Key => p.syn_key(),
-    }
-}
-
-/// Syntax Color of a whole stored line (Raw View).
-pub fn spans_of(line: &str, p: &Palette) -> Vec<Span> {
-    tokenize(line, Scope::Line).into_iter().map(|t| Span { start: t.range.start, end: t.range.end, color: token_color(p, t.kind) }).collect()
 }
 
 impl LogFile {

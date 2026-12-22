@@ -8,7 +8,7 @@
 //! (`SourceSpec::RemoteFile { device: "This Mac", .. }`), so saved ones
 //! still follow their local files. Only what is shown changes.
 
-use crate::files::paths::Platform;
+use log_core::files::picker::Platform;
 
 /// The Device key of files on this computer, as stored and compared (not shown).
 pub const LOCAL_DEVICE: &str = "This Mac";

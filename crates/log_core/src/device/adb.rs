@@ -901,7 +901,7 @@ pub fn port_setting() -> Option<u16> {
     SETTINGS.get().and_then(|(port, _)| port())
 }
 
-/// The ADB program setting (Settings › Live & remote › ADB); None: found on its own.
+/// The ADB program setting (Settings › Devices › ADB); None: found on its own.
 pub fn program_setting() -> Option<PathBuf> {
     SETTINGS.get().and_then(|(_, program)| program())
 }

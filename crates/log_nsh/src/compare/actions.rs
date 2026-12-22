@@ -7,7 +7,12 @@ use log_core::filter::FilterState;
 use nsh_core::prelude::*;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-use super::*;
+use crate::compare::Built;
+use crate::compare::Outcome;
+use crate::compare::Pane;
+use crate::compare::Phase;
+use crate::compare::build;
+use crate::compare::view;
 
 // ----- the tab's name ------------------------------------------------------------------
 
@@ -30,7 +35,7 @@ pub fn label(w: Ws, id: u64) -> String {
 pub fn open(w: Ws, spec: CompareSpec) {
     let id = spec.id;
     w.cmp.specs.update(|v| v.push(spec));
-    w.show_page(Page::Compare(id));
+    crate::ws::show_page(w, Page::Compare(id));
 }
 
 /// The page of Compare tab `id` shows: a tab put back from the last run or
@@ -45,14 +50,14 @@ pub fn shown(w: Ws, id: u64) {
 /// A new id for a Compare tab (they share the counter of the Log Spaces).
 pub fn next_id(w: Ws) -> u64 {
     let id = w.next_id.get_untracked();
-    w.next_id.set(id + 1);
+    crate::spaces::set_next_id(w, id + 1);
     id
 }
 
 /// The tabs kept at quit come back, each read when shown.
 pub fn restore(w: Ws, specs: Vec<CompareSpec>) {
     let next = specs.iter().map(|s| s.id + 1).max().unwrap_or(0);
-    w.next_id.set(next.max(w.next_id.get_untracked()));
+    crate::spaces::set_next_id(w, next.max(w.next_id.get_untracked()));
     let known: Vec<u64> = w.spaces.with_untracked(|v| v.iter().map(|e| e.id).collect());
     // A Log Space that is no longer kept leaves nothing to compare.
     let specs: Vec<CompareSpec> = specs.into_iter().filter(|s| known.contains(&s.left.space) && known.contains(&s.right.space)).collect();
@@ -83,9 +88,31 @@ pub fn close_using(w: Ws, space: u64) -> Vec<CompareSpec> {
     gone
 }
 
+/// A change of this area that ⌘Z takes back. `ws::Undo::Compare` holds it.
+#[derive(Clone, PartialEq)]
+pub enum Undo {
+    /// The removal of a Log Space is undone: the Compare tabs it closed are back.
+    Reopen(Vec<CompareSpec>),
+}
+
+impl Undo {
+    /// Puts the change back.
+    pub fn put_back(self, w: Ws) {
+        match self {
+            Undo::Reopen(specs) => reopen(w, specs),
+        }
+    }
+}
+
+impl From<Undo> for crate::ws::Undo {
+    fn from(u: Undo) -> Self {
+        crate::ws::Undo::Compare(u)
+    }
+}
+
 /// The removal of a Log Space is undone: the Compare tabs it closed are
 /// back (not shown; each reads when it is).
-pub fn reopen(w: Ws, specs: Vec<CompareSpec>) {
+fn reopen(w: Ws, specs: Vec<CompareSpec>) {
     for s in specs {
         if w.cmp.spec(s.id).is_some() {
             continue;
@@ -104,16 +131,15 @@ const LIVE_POLL: std::time::Duration = std::time::Duration::from_millis(100);
 /// The Log Space `id` as read: at once when it is, else read quietly first
 /// (no tab shows it). `then` runs on the UI thread.
 pub fn with_space(w: Ws, id: u64, then: impl FnOnce(Ws, Result<Arc<Space>, String>) + 'static) {
-    if let Some(sp) = w.loaded_space_untracked(id) {
+    if let Some(sp) = crate::spaces::show::loaded_space_untracked(w, id) {
         return then(w, Ok(sp.space));
     }
     let Some(kind) = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| e.kind)) else {
         return then(w, Err("That Log Space is not there any more".to_string()));
     };
-    let read = move |w: Ws| w.loaded_space_untracked(id).map(|s| s.space).ok_or_else(|| "The Log Space could not be read".to_string());
+    let read = move |w: Ws| crate::spaces::show::loaded_space_untracked(w, id).map(|s| s.space).ok_or_else(|| "The Log Space could not be read".to_string());
     match kind {
-        SpaceKind::Static => w.read_quietly(
-            Some(id),
+        SpaceKind::Static => crate::spaces::open::read_quietly(w, Some(id),
             Vec::new(),
             None,
             Box::new(move |w: Ws, r: Result<u64, String>| match r {
@@ -122,11 +148,11 @@ pub fn with_space(w: Ws, id: u64, then: impl FnOnce(Ws, Result<Arc<Space>, Strin
             }),
         ),
         SpaceKind::Live => {
-            crate::ws::quietly(|| crate::live::reopen(w, id));
+            crate::spaces::quietly(|| crate::live::reopen(w, id));
             w.root.run(|| {
                 spawn(async move {
                     let mut waited = std::time::Duration::ZERO;
-                    while w.loaded_space_untracked(id).is_none() && waited < LIVE_WAIT {
+                    while crate::spaces::show::loaded_space_untracked(w, id).is_none() && waited < LIVE_WAIT {
                         timer(LIVE_POLL).await;
                         waited += LIVE_POLL;
                     }
@@ -155,9 +181,9 @@ struct Input {
 
 /// The Filter and Time Range of Log Space `id` as they are now.
 pub fn filter_of(w: Ws, id: u64) -> (FilterState, String, String) {
-    let shown = w.shown.get_untracked().is_user() && w.view_key() == Some((id, None));
+    let shown = w.shown.get_untracked().is_user() && crate::spaces::show::view_key(w) == Some((id, None));
     if shown {
-        return (w.fh.filter.get_untracked(), w.time_from.get_untracked(), w.time_to.get_untracked());
+        return (w.filter.filter().get_untracked(), w.filter.time_from().get_untracked(), w.filter.time_to().get_untracked());
     }
     let v = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| e.view_of(None))).unwrap_or_default();
     (v.filter, v.time_from, v.time_to)
@@ -166,7 +192,7 @@ pub fn filter_of(w: Ws, id: u64) -> (FilterState, String, String) {
 fn input(w: Ws, side: &CompareSide, space: Arc<Space>) -> Input {
     let (filter, from, to) = filter_of(w, side.space);
     let (kind, name) = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == side.space).map(|e| (e.kind, e.name.clone()))).unwrap_or((SpaceKind::Static, String::new()));
-    let scope = crate::filter::scope::scope_of(w, side.space);
+    let scope = crate::live::scope::scope_of(w, side.space);
     Input { space, kind, name, filter, from, to, scope, keyword: side.keyword.clone(), run: side.run, id: side.space }
 }
 
@@ -346,17 +372,17 @@ pub fn open_line(w: Ws, id: u64) {
     let b = o.built(pane);
     let Some(&space_row) = b.rows.get(line) else { return };
     let space = b.space;
-    w.open_entry(space, None);
+    crate::live::open_entry::open_entry(w, space, None);
     // The Log Space's tab shows once it is read: the line is chosen then.
     w.root.run(|| {
         spawn(async move {
             let mut waited = std::time::Duration::ZERO;
-            while w.view_key() != Some((space, None)) && waited < LIVE_WAIT {
+            while crate::spaces::show::view_key(w) != Some((space, None)) && waited < LIVE_WAIT {
                 timer(LIVE_POLL).await;
                 waited += LIVE_POLL;
             }
-            if w.view_key() == Some((space, None)) {
-                w.show_line(space_row);
+            if crate::spaces::show::view_key(w) == Some((space, None)) {
+                crate::spaces::show::show_line(w, space_row);
             }
         });
     });

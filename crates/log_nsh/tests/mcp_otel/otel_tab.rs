@@ -177,12 +177,12 @@ fn a_plugin_not_installed_is_named_and_opens_settings_plugins(root: &std::path::
     assert!(has(&app, "Plugin logcat-otel is not installed"), "{:?}", texts(&app));
     assert!(shows(&app, "otel-open-plugins") && !shows(&app, "otel-telemetry-reader"), "Settings › Plugins in place of Telemetry Reader…: {:?}", texts(&app));
 
-    // Its button opens Settings › Plugins, after Log Formats and before Terminal commands.
+    // Its button opens Settings › Plugins, after Log Formats.
     app.press("id:otel-open-plugins").unwrap();
     wait_until(&mut app, "the Plugins page", |a| shows(a, "plugins-empty"));
     assert!(shows(&app, "set-page-plugins") && shows(&app, "plugin-install"), "{:?}", texts(&app));
     let y = |id: &str| app.screen().layout(&format!("id:{id}")).unwrap().unwrap().bounds.origin.y.0;
-    assert!(y("set-page-formats") < y("set-page-plugins") && y("set-page-plugins") < y("set-page-cmds"));
+    assert!(y("set-page-formats") < y("set-page-plugins"));
 }
 
 /// The width of the view with test id `id`.

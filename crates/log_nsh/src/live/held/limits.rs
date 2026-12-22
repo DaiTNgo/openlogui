@@ -1,21 +1,12 @@
 //! Held: the limits, keys and small helpers of a Live Log Space.
 
-use super::*;
+use log_core::live::source::EarlierFile;
+use std::time::Duration;
+use std::time::Instant;
 
-/// The `format_key` of every Browser Console source.
-pub const BROWSER_KEY: &str = "browser-console";
 /// The key every Logcat's Log Format is kept by: the built-in "logcat"
 /// format's glob (`logcat*`) picks it on its own.
-pub use log_core::live::LOGCAT_KEY;
-
-/// The key a Log Terminal's Log Format is kept by (a command's output has no
-/// file name of its own).
-pub const TERMINAL_KEY: &str = "terminal";
-
-/// The `format_key` of a followed file at `path` on a Device: its name.
-pub fn key_of_path(path: &str) -> String {
-    path.rsplit(['/', '\\']).next().unwrap_or(path).to_string()
-}
+pub use log_core::live::{BROWSER_KEY, LOGCAT_KEY, TERMINAL_KEY, key_of_path};
 
 /// The local clock, as Breaks write it (`10:07:07`).
 pub fn now() -> String {
@@ -27,12 +18,12 @@ pub fn grouped(n: usize) -> String {
     crate::kit::grouped(n)
 }
 
-/// The settings a Live file reads by (Settings › Live & remote).
+/// The settings a Live file reads by (Settings › Files and memory).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
     /// Live Window: the newest lines each Remote File keeps.
     pub window: usize,
-    /// Load More Step: older lines one Load more adds.
+    /// Older lines one Load more adds.
     pub step: usize,
     /// Full Read Limit: the most lines a file may hold.
     pub full: usize,
@@ -40,7 +31,7 @@ pub struct Limits {
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits { window: 100_000, step: 10_000, full: 2_000_000 }
+        Limits { window: 100_000, step: log_core::live::LOAD_MORE_STEP, full: 2_000_000 }
     }
 }
 

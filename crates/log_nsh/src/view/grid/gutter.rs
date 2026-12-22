@@ -8,7 +8,9 @@ use nsh_core::{TouchEvent, TouchPhase};
 use crate::ws::*;
 use nsh_core::prelude::*;
 use std::sync::Arc;
-use super::*;
+use crate::view::grid::COL_GUTTER;
+use crate::view::grid::list::RowId;
+use super::list::ROW_H;
 
 /// The + in the gutter's 16 pt Bookmark button: between the `size::ICON_*`
 /// steps, so it keeps a 2.5 pt edge inside the button.
@@ -46,13 +48,13 @@ pub(crate) struct Gutter {
 impl Gutter {
     pub fn grid(w: Ws) -> Self {
         let m = w.marks;
-        Gutter { shown: None, anchor: m.anchor, drag: m.drag, hover: m.hover, row_h: ROW_H, pane: false }
+        Gutter { shown: None, anchor: m.gutter().anchor, drag: m.gutter().drag, hover: m.gutter().hover, row_h: ROW_H, pane: false }
     }
 
     pub(crate) fn len(self, w: Ws) -> usize {
         match self.shown {
             Some(s) => s.with_untracked(|v| v.len()),
-            None => w.line_count(),
+            None => crate::view::actions::line_count(w),
         }
     }
 
@@ -68,14 +70,14 @@ impl Gutter {
     /// line; with Shift the lines of the list from the last click; with ⌘
     /// (Ctrl elsewhere) that line added or taken out.
     pub(crate) fn press(self, w: Ws, at: usize, n: usize, shift: bool, add: bool) {
-        let lines = w.marks.lines;
+        let lines = w.marks.lines();
         if !self.pane {
             // The keyboard is in the Main View: ⌘F goes to Search.
-            w.fp.keys_here.set(false);
+            w.fp.set_keys_here(false);
         }
         if shift {
             let from = self.anchor.get_untracked().unwrap_or(at);
-            lines.set(self.rows(from.min(at), from.max(at)));
+            w.marks.select_lines(self.rows(from.min(at), from.max(at)));
         } else if add {
             let mut v = lines.get_untracked();
             match v.binary_search(&n) {
@@ -84,16 +86,14 @@ impl Gutter {
                 }
                 Err(i) => v.insert(i, n),
             }
-            lines.set(v);
+            w.marks.select_lines(v);
             self.anchor.set(Some(at));
         } else {
-            lines.set(vec![n]);
+            w.marks.select_lines(vec![n]);
             self.anchor.set(Some(at));
         }
         if self.pane {
-            w.fp.sel.set(lines.get_untracked());
-            w.fp.from_pane.set(true);
-            w.fp.keys_here.set(true);
+            w.fp.select_from_pane(lines.get_untracked());
         }
         w.selected.set(Some(n));
         if self.pane {
@@ -110,27 +110,27 @@ impl Gutter {
             return;
         }
         let to = (from as i64 + ((y - y0) / self.row_h).round() as i64).clamp(0, len as i64 - 1) as usize;
-        if to == from && w.marks.lines.with_untracked(|v| v.len() <= 1) {
+        if to == from && w.marks.lines().with_untracked(|v| v.len() <= 1) {
             return;
         }
         let rows = self.rows(from.min(to), from.max(to));
         if self.pane {
-            w.fp.sel.set(rows.clone());
+            w.fp.select(rows.clone());
         }
-        w.marks.lines.set(rows);
+        w.marks.select_lines(rows);
         self.anchor.set(Some(from));
     }
 
     /// The +: bookmarks the line, or the lines selected when it is one of them.
     fn bookmark(self, w: Ws, n: usize) {
         if !self.pane {
-            return w.bookmark_lines(Some(n));
+            return crate::marks::actions::bookmark_lines(w, Some(n));
         }
-        let lines = w.marks.lines.get_untracked();
+        let lines = w.marks.lines().get_untracked();
         let rows = if lines.contains(&n) { lines } else { vec![n] };
-        w.marks.lines.set(rows.clone());
-        w.fp.sel.set(rows);
-        w.bookmark_lines(None);
+        w.marks.select_lines(rows.clone());
+        w.fp.select(rows);
+        crate::marks::actions::bookmark_lines(w, None);
     }
 }
 
@@ -161,7 +161,7 @@ pub(crate) fn gutter_number(w: Ws, n: usize, in_pane: bool) -> (usize, u64) {
 /// hovering shows a + that bookmarks the line.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: u64, marker: Option<u32>, s: GutterState) -> View {
-    let lines = w.marks.lines;
+    let lines = w.marks.lines();
     let hover = g.hover;
     let picked = move || lines.with(|v| v.binary_search(&n).is_ok());
     let pre = if g.pane { "fp-" } else { "" };
@@ -226,8 +226,8 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
         None => g_view,
     };
     g_view
-        .child(when(move || hover.get() == Some(n) && (!s.kept || w.target().is_some()), move || {
-            let tip = if g.pane { "Bookmark this line  B".to_string() } else { match w.target().and_then(|t| w.bookmark_number(t)) {
+        .child(when(move || hover.get() == Some(n) && (!s.kept || crate::marks::actions::target(w).is_some()), move || {
+            let tip = if g.pane { "Bookmark this line  B".to_string() } else { match crate::marks::actions::target(w).and_then(|t| crate::marks::actions::bookmark_number(w, t)) {
                 Some(k) => format!("Add to bookmark {k}  B"),
                 None if picked() && lines.with(|v| v.len() > 1) => "Bookmark the selected lines  B".to_string(),
                 None => "Bookmark this line  B".to_string(),

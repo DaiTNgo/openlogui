@@ -1,29 +1,10 @@
-//! The shortcuts: how a Keymap shortcut and a stroke are written, and the keys the registry binds.
+//! The keys the registry binds (how a stroke is written and labelled lives in `kit/text.rs`).
 
-use super::*;
-
-/// A Keymap shortcut as nsh writes keystrokes (`cmd-alt-b` -> `mod+alt+b`).
-pub(crate) fn stroke_of(s: &keymap::Shortcut) -> String {
-    let mut out = String::new();
-    if s.cmd {
-        out.push_str("mod+");
-    }
-    if s.alt {
-        out.push_str("alt+");
-    }
-    if s.shift {
-        out.push_str("shift+");
-    }
-    // nsh writes the plus key as `plus`.
-    out.push_str(if s.key == "+" { "plus" } else { &s.key });
-    out
-}
-
-/// `mod+alt+b` -> `⌥⌘B` on macOS, `Ctrl+Alt+B` on Windows and Linux, as the
-/// running platform writes it (one label path: `kit::shortcut_label`).
-pub fn key_label(stroke: &str) -> String {
-    shortcut_label(stroke, Platform::current())
-}
+use crate::command::ctx::Ctx;
+use nsh_core::keymap::Keystroke;
+use super::actions::close;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 /// Binds the shortcut of every command of the registry (again whenever it changes).
 pub fn palette_keys(w: Ws) -> impl IntoElement {

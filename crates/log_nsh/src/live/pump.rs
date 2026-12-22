@@ -1,6 +1,40 @@
 //! The pump: the tick, taking in a build, keeping the place, the sign-in.
 
-use super::*;
+use crate::spaces::{CONTENTS_LABELS, RULER_BUCKETS, SharedSpace};
+use crate::devices::sign_in_ask::SignIn;
+use crate::devices::sign_in_ask::SignInOwner;
+use crate::kit::os_words::shown_source_here;
+use crate::live::browser;
+use crate::live::call;
+use crate::live::new_lines;
+use crate::live::picker;
+use crate::live::sources;
+use crate::live::terminal;
+use crate::spaces::entry::SpaceKind;
+use log_core::device::Follow;
+use std::sync::Arc;
+use std::time::Instant;
+use super::TICK;
+use super::anchors::anchor_bookmarks;
+use super::anchors::follow_bookmarks;
+use super::held::LiveSpace;
+use super::held::Prepared;
+use super::lifecycle::is_asleep;
+use super::lifecycle::stop;
+use super::state::BUSY;
+use super::state::FileInfo;
+use super::state::Info;
+use super::state::SLEEPING_MARKS;
+use super::state::SPACES;
+use super::state::SYNC_TICKS;
+use super::state::Shared;
+use super::state::lock;
+use super::state::read_space;
+use super::state::shared;
+use super::state::sign_ins;
+use super::watch::reads_now;
+use crate::ws::*;
+use nsh_core::prelude::*;
 
 /// Starts the pump (once per window).
 pub(super) fn start(w: Ws) {
@@ -72,7 +106,7 @@ pub(super) fn hide(w: Ws, id: u64) {
     log::info!("Live Log Space {id} stopped reading: no tab reads it (rule 44)");
     // What its files are now: from here, one that changes gives its tab the New Lines Sign.
     new_lines::left(w, id);
-    crate::spaces::warm::check_soon(w);
+    crate::live::warm::check_soon(w);
 }
 
 /// A tab reads the Live Log Space `id` again: its sources read on from
@@ -201,7 +235,7 @@ pub(super) fn take_in(w: Ws, id: u64, ls: &Shared, changed: bool, prepared: Opti
     sign_in(w, id);
     // Set out of the Live Log Space's lock: what it wakes may read it.
     if let Some(kept) = kept {
-        w.marks.kept.set(kept);
+        w.marks.replace_kept(kept);
     }
     let fresh = built.is_some();
     // One round of notifications for the batch: a region that reads the Log Space and its
@@ -209,7 +243,9 @@ pub(super) fn take_in(w: Ws, id: u64, ls: &Shared, changed: bool, prepared: Opti
     batch(|| {
         if let Some(space) = built {
             let shared = SharedSpace { id, space: space.clone(), part: None };
-            w.put_loaded(id, SpaceKind::Live, space.clone());
+            if let Some(started) = crate::spaces::show::put_loaded(w, id, SpaceKind::Live, space.clone()) {
+                crate::live::scope::started(w, id, started);
+            }
             // The tab shown takes the new build without moving: the list keeps the
             // line in view where it is (its rows are keyed by line), and the
             // selection follows its lines (live-keep-place).
@@ -218,15 +254,15 @@ pub(super) fn take_in(w: Ws, id: u64, ls: &Shared, changed: bool, prepared: Opti
             let mut shown_now = None;
             match showing {
                 Some(None) => {
-                    w.stats.set(Some(space.stats.clone()));
+                    crate::spaces::set_stats(w, Some(space.stats.clone()));
                     shown_now = Some(space.clone());
-                    w.file.set(Some(shared));
+                    crate::spaces::set_file(w, Some(shared));
                 }
                 Some(Some(i)) => {
                     if let Some(alone) = space.alone(i) {
-                        w.stats.set(Some(alone.stats.clone()));
+                        crate::spaces::set_stats(w, Some(alone.stats.clone()));
                         shown_now = Some(alone.clone());
-                        w.file.set(Some(SharedSpace { id, space: alone, part: Some(i) }));
+                        crate::spaces::set_file(w, Some(SharedSpace { id, space: alone, part: Some(i) }));
                     }
                 }
                 None => {}
@@ -260,9 +296,9 @@ pub(super) fn keep_place(w: Ws, before: &crate::spaces::timeline::Space, now: &c
         return;
     }
     let selected = w.selected.get_untracked();
-    let lines = w.marks.lines.get_untracked();
-    let anchor = w.marks.anchor.get_untracked();
-    let text_row = w.marks.text_sel.with_untracked(|t| t.as_ref().map(|t| t.row));
+    let lines = w.marks.lines().get_untracked();
+    let anchor = w.marks.anchor().get_untracked();
+    let text_row = w.marks.text_sel().with_untracked(|t| t.as_ref().map(|t| t.row));
     let view = w.live.view_rows.get_untracked().filter(|_| !following);
     // The rows asked about, by their line.
     let asked: Vec<usize> = selected.into_iter().chain(lines.iter().copied()).chain(anchor).chain(text_row).chain(view.into_iter().flat_map(|(a, b)| a..=b)).collect();
@@ -286,24 +322,24 @@ pub(super) fn keep_place(w: Ws, before: &crate::spaces::timeline::Space, now: &c
         moved.sort_unstable();
         moved.dedup();
         if moved != lines {
-            w.marks.lines.set(moved);
+            w.marks.select_lines(moved);
         }
     }
     if let Some(r) = anchor {
         let n = to(r).or(oldest);
         if n != anchor {
-            w.marks.anchor.set(n);
+            w.marks.set_anchor(n);
         }
     }
     if let Some(r) = text_row {
         match to(r) {
-            Some(n) if n != r => w.marks.text_sel.update(|t| {
+            Some(n) if n != r => w.marks.edit_text_sel(|t| {
                 if let Some(t) = t {
                     t.row = n;
                 }
             }),
             Some(_) => {}
-            None => w.marks.text_sel.set(None),
+            None => w.marks.edit_text_sel(|t| *t = None),
         }
     }
     if let Some((top, last)) = view {
@@ -348,7 +384,7 @@ pub(super) fn rows_now(now: &crate::spaces::timeline::Space, mut keys: std::coll
 /// What the top bar and status bar show of the Live Log Space `id`, against
 /// the build shown now.
 pub(super) fn show_info(w: Ws, id: u64) {
-    let space = w.loaded_space_untracked(id).map(|s| s.space);
+    let space = crate::spaces::show::loaded_space_untracked(w, id).map(|s| s.space);
     let Some(info) = read_space(id, |ls| info_of(ls, space.as_deref())) else { return };
     if w.live.info.with_untracked(|m| m.get(&id) != Some(&info)) {
         // A Terminal Log Space is named after the command it runs.

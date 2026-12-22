@@ -1,6 +1,24 @@
 //! Devices: Delete, Rename, New, and going Home.
 
-use super::*;
+use crate::devices::Edit;
+use crate::devices::EditKind;
+use crate::devices::base;
+use crate::devices::edit_text;
+use crate::devices::focus_term;
+use crate::devices::refresh;
+use crate::devices::set_edit_text;
+use crate::devices::set_list_focus;
+use crate::devices::shell_input;
+use crate::devices::side;
+use nsh_core::prelude::*;
+use crate::ws::Ws;
+use log_core::device::Kind;
+use log_core::device::ShellIn;
+use log_core::device;
+use super::files_view;
+use super::nav::list;
+use super::state::View;
+use super::xfer;
 
 /// Deletes files and folders (a folder with all it holds).
 pub fn delete(w: Ws, name: &str, files: Vec<(String, bool)>) {

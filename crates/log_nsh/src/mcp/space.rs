@@ -1,6 +1,7 @@
 //! The Log Space a tool reads (design, decision 6; task 3.3).
 
-use crate::ws::{SharedSpace, Ws};
+use crate::spaces::{SharedSpace};
+use crate::ws::{Ws};
 
 /// The Log Space `space` (its id, from `get_state`) as read, or, with none,
 /// what the log tab shows (a Log Space, or one of its files alone). Run on
@@ -15,7 +16,7 @@ pub(crate) fn find_space(w: Ws, space: Option<u64>) -> Result<SharedSpace, Strin
             if w.spaces.with_untracked(|v| !v.iter().any(|e| e.id == id)) {
                 return Err(format!("Log Space {id} not found: get_state lists the Log Spaces and their ids"));
             }
-            w.loaded_space_untracked(id)
+            crate::spaces::show::loaded_space_untracked(w, id)
                 .ok_or_else(|| format!("Log Space {id} is not opened by any tab yet: open it with open_tab (in your Agent Group), then read it"))
         }
         None => {

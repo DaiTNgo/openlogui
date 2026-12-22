@@ -10,7 +10,7 @@ use log_core::telemetry::{FullOut, LogRec, Record, SpanId, SpanKey, SpanRec, Src
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
-use super::{ListView, QUEUE, Snapshot, ToAsm, Way, assemble, read_line, run, src};
+use super::{ListView, QUEUE, Snapshot, ToAsm, Way, assemble, read_line, run};
 
 /// Whether the model is being built or is up to date with the lines given.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,7 +48,7 @@ pub(super) struct FileRead {
 
 /// The cache of spans read whole: those of one trace, the one last asked for.
 #[derive(Default)]
-struct FullCache {
+pub(super) struct FullCache {
     pub(super) trace: Option<TraceId>,
     pub(super) spans: HashMap<SpanId, Arc<SpanRec>>,
 }

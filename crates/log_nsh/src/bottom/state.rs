@@ -1,37 +1,33 @@
 //! The Bottom View's memory: its signals.
 
 use super::dnd::{DropPlan, Grab, Rect};
-use super::layout::{MAX_COLS, N_GROUPS, Slot, load};
+use super::layout::{MAX_COLS, N_GROUPS, Slot, idx, load};
 use nsh_core::prelude::*;
-use super::*;
+use super::layout::FpTab;
+use super::layout::Layout;
 
 /// The Bottom View's signals (one field of `Ws`). Whether it shows is
 /// `focus_open`; these are the rest.
 #[derive(Clone, Copy)]
 pub struct Bottom {
-    pub layout: Signal<Layout>,
+    /// Whether the Bottom View shows (written by `bottom/` only: others call `bottom::set_open`).
+    pub(in crate::bottom) open: Signal<bool>,
+    pub(in crate::bottom) layout: Signal<Layout>,
     /// The columns and order of the layout, without its sizes and open
     /// groups: what is built from them is not built again while a splitter
     /// is dragged or another tab opens.
-    pub(crate) arrangement: Memo<([Slot; N_GROUPS], [FpTab; N_GROUPS])>,
+    pub(in crate::bottom) arrangement: Memo<([Slot; N_GROUPS], [FpTab; N_GROUPS])>,
     /// Each column's open group.
-    pub(crate) opens: Memo<[FpTab; MAX_COLS]>,
-    /// The Bookmarks lists (their numbers, the first is 1) and the open one.
-    pub lists: Signal<Vec<u32>>,
-    pub list: Signal<u32>,
-    /// The names given to lists (a list not here has its default name).
-    pub names: Signal<Vec<(u32, String)>>,
-    /// The list whose tab name is being edited in place, and the text typed.
-    pub renaming: Signal<Option<u32>>,
-    pub rename_text: Signal<String>,
+    pub(in crate::bottom) opens: Memo<[FpTab; MAX_COLS]>,
+    /// The text typed in the field that renames a Bookmarks list's tab (the list is `Marks::renaming`).
     /// The Bottom View in the window, measured when layout settles (None while hidden).
-    pub(crate) shown_at: Signal<Option<Rect>>,
-    pub(crate) view_ref: ElementRef,
+    pub(in crate::bottom) shown_at: Signal<Option<Rect>>,
+    pub(in crate::bottom) view_ref: ElementRef,
     /// Each column, and its tab row, measured with the Bottom View (by column).
-    pub(crate) col_at: Signal<[Option<Rect>; MAX_COLS]>,
-    pub(crate) col_refs: [ElementRef; MAX_COLS],
-    pub(crate) bar_at: Signal<[Option<Rect>; MAX_COLS]>,
-    pub(crate) bar_refs: [ElementRef; MAX_COLS],
+    pub(in crate::bottom) col_at: Signal<[Option<Rect>; MAX_COLS]>,
+    pub(in crate::bottom) col_refs: [ElementRef; MAX_COLS],
+    pub(in crate::bottom) bar_at: Signal<[Option<Rect>; MAX_COLS]>,
+    pub(in crate::bottom) bar_refs: [ElementRef; MAX_COLS],
     /// The `group_box` frames in the tab rows (by `idx`), measured with the Bottom View.
     pub(super) group_at: Signal<[Option<Rect>; N_GROUPS]>,
     pub(super) group_refs: [ElementRef; N_GROUPS],
@@ -48,27 +44,124 @@ pub struct Bottom {
     pub(super) meas_gen: Signal<u32>,
     pub(super) meas_ready: Signal<u32>,
     /// The group last pressed in or opened: its column is the one the user works in (see `active`).
-    pub(crate) focused: Signal<FpTab>,
-    pub(crate) grab: Signal<Option<(Grab, f32, f32)>>,
+    pub(in crate::bottom) focused: Signal<FpTab>,
+    pub(in crate::bottom) grab: Signal<Option<(Grab, f32, f32)>>,
     /// How small and how big the held splitter may make what it moves.
-    pub(crate) room: Signal<(f32, f32)>,
+    pub(in crate::bottom) room: Signal<(f32, f32)>,
     /// The Log Space shown showed the Bottom View by itself already, or the
     /// user showed or hid it with ⌘J or the status bar: it does not show by
     /// itself again (kept with the Log Space for the session).
-    pub auto_done: Signal<bool>,
+    pub(in crate::bottom) auto_done: Signal<bool>,
     /// Whether Search was set and how many Filter conditions there were, when last looked at.
-    pub(crate) seen: Signal<(bool, usize)>,
+    pub(in crate::bottom) seen: Signal<(bool, usize)>,
     /// A Log Space's view is being put back: its Search and Filter are not the user's doing.
-    pub(crate) restoring: Signal<bool>,
+    pub(in crate::bottom) restoring: Signal<bool>,
     /// The Log Space shown has telemetry (`otel::has_telemetry`): the
     /// OpenTelemetry group is there. Set when another Log Space shows or
     /// its lineage changes, not at every Live batch.
-    pub otel_here: Signal<bool>,
+    pub(in crate::bottom) otel_here: Signal<bool>,
+    /// The Traces tab was asked for by a Command (`otel::cmds`): how many times.
+    pub(in crate::bottom) open_asked: Signal<u64>,
     /// The widths of the Traces tab's parts, as dragged (`otel_tab.tsv`, for the whole app).
-    pub otel_widths: Signal<crate::otel::traces::Widths>,
+    pub(in crate::bottom) otel_widths: Signal<crate::otel::traces::Widths>,
+    /// The Traces tab's filter box and sort: the window's, so the tab drawn again keeps them
+    /// and the Commands `otel.filter`, `otel.sort` and `otel.clear` set them.
+    pub(in crate::bottom) otel_filter: Signal<crate::otel::ListFilter>,
+    pub(in crate::bottom) otel_sort: Signal<crate::otel::SortBy>,
 }
 
 impl Bottom {
+    /// How far group `k`'s box is slid along the tab row while a drag there shows a new order.
+    pub fn rail_dx_of(self, k: FpTab) -> f32 {
+        self.rail_dx.with(|a| a[idx(k)])
+    }
+
+    /// The frame handle of group `k`'s box in a tab row.
+    pub fn group_ref(self, k: FpTab) -> ElementRef {
+        self.group_refs[idx(k)]
+    }
+
+    /// The group held up by a long press (and where), or none.
+    pub fn lifted(self) -> ReadSignal<Option<(FpTab, f32, f32)>> {
+        self.lifted.read_only()
+    }
+
+    /// The group being dragged, or none.
+    pub fn dragged(self) -> ReadSignal<Option<FpTab>> {
+        self.dragged.read_only()
+    }
+
+    /// What dropping the group now would do (drawn as the preview), or none.
+    pub fn plan(self) -> ReadSignal<Option<DropPlan>> {
+        self.plan.read_only()
+    }
+}
+
+impl Bottom {
+    /// The Bottom View's layout: columns, widths, heights, which tab is open.
+    pub fn layout(self) -> ReadSignal<Layout> {
+        self.layout.read_only()
+    }
+    /// Which group sits in which slot and the order of the groups (changes only when they move).
+    pub fn arrangement(self) -> Memo<([Slot; N_GROUPS], [FpTab; N_GROUPS])> {
+        self.arrangement
+    }
+    /// Where the Bottom View is drawn, in the window.
+    pub fn shown_at(self) -> ReadSignal<Option<Rect>> {
+        self.shown_at.read_only()
+    }
+    /// Where each column is drawn, in the window.
+    pub fn col_at(self) -> ReadSignal<[Option<Rect>; MAX_COLS]> {
+        self.col_at.read_only()
+    }
+    /// Where each column's tab row is drawn, in the window.
+    pub fn bar_at(self) -> ReadSignal<[Option<Rect>; MAX_COLS]> {
+        self.bar_at.read_only()
+    }
+    /// The frame handle of the Bottom View.
+    pub fn view_ref(self) -> ElementRef {
+        self.view_ref
+    }
+    /// The frame handle of column `c`.
+    pub fn col_ref(self, c: usize) -> ElementRef {
+        self.col_refs[c]
+    }
+    /// The frame handle of column `c`'s tab row.
+    pub fn bar_ref(self, c: usize) -> ElementRef {
+        self.bar_refs[c]
+    }
+    /// The Bottom View was closed or opened by its automatic opening already for this view.
+    pub fn auto_done(self) -> ReadSignal<bool> {
+        self.auto_done.read_only()
+    }
+    /// The widths of the Traces tab's parts.
+    pub fn otel_widths(self) -> ReadSignal<crate::otel::traces::Widths> {
+        self.otel_widths.read_only()
+    }
+    /// The Traces tab's filter box and sort, for the tab that edits them (`otel::traces`) and the
+    /// Commands `otel.filter`, `otel.sort`, `otel.clear` (`otel::cmds`): the window keeps them
+    /// so the tab drawn again shows the same list.
+    pub fn otel_list(self) -> (Signal<crate::otel::ListFilter>, Signal<crate::otel::SortBy>) {
+        (self.otel_filter, self.otel_sort)
+    }
+    /// The OpenTelemetry group is there (the Log Space shown has telemetry).
+    pub fn otel_here(self) -> ReadSignal<bool> {
+        self.otel_here.read_only()
+    }
+    /// A Command of `otel` asks for the Traces tab to open (as a press on its tab does): the
+    /// Bottom View reacts to it (`install`).
+    pub fn ask_open_otel(self) {
+        self.open_asked.update(|n| *n += 1);
+    }
+    /// The Traces tab's splitter moved: these widths hold (and are kept by the caller).
+    pub fn set_otel_widths(self, now: crate::otel::traces::Widths) {
+        self.otel_widths.set(now);
+    }
+
+    pub fn open(self) -> ReadSignal<bool> {
+        self.open.read_only()
+    }
+
     pub fn new() -> Self {
         let layout = signal(load());
         let arrangement = computed(move || layout.with(|l| (l.slot, l.order)));
@@ -77,14 +170,10 @@ impl Bottom {
             std::array::from_fn(|_| element_ref())
         }
         Bottom {
+            open: signal(false),
             layout,
             arrangement,
             opens,
-            lists: signal(vec![1]),
-            list: signal(1),
-            names: signal(Vec::new()),
-            renaming: signal(None),
-            rename_text: signal(String::new()),
             shown_at: signal(None),
             view_ref: element_ref(),
             col_at: signal([None; MAX_COLS]),
@@ -106,7 +195,10 @@ impl Bottom {
             seen: signal((false, 0)),
             restoring: signal(false),
             otel_here: signal(false),
+            open_asked: signal(0),
             otel_widths: signal(crate::otel::traces::load_widths()),
+            otel_filter: signal(crate::otel::ListFilter::default()),
+            otel_sort: signal(crate::otel::SortBy::default()),
         }
     }
 }

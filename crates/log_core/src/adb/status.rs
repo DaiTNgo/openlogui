@@ -131,7 +131,7 @@ pub async fn read(server: &AdbServer) -> Result<ServerStatus, AdbError> {
     Ok(status)
 }
 
-/// The words of the Status line (Settings › Live & remote › ADB), from what
+/// The words of the Status line (Settings › Devices › ADB), from what
 /// the app found and what the server said.
 pub fn words(program: Option<(&str, &str)>, port: u16, status: Option<&ServerStatus>) -> String {
     let mut parts = Vec::new();

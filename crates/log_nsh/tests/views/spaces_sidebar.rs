@@ -134,8 +134,7 @@ fn start_page_then_spaces_sidebar() {
     app.type_text("id:pk-space-name", "payments").unwrap();
     settle(&mut app, 200);
     assert!(has(&app, "A Log Space named payments already exists"), "{:?}", texts(&app));
-    app.press("id:pk-open").unwrap();
-    settle(&mut app, 500);
+    assert!(app.screen().accessibility_state("id:pk-open").unwrap().disabled, "Open is off");
     assert!(has(&app, "Browse this Mac…") || app.screen().input_text("id:pk-input").is_ok(), "Open did nothing: {:?}", texts(&app));
     assert_eq!(app.screen().input_text("id:pk-space-name"), Ok(Some("payments")), "picker still open");
     // Two files called the same: both taken.
