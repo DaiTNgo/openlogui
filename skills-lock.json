@@ -1,11 +1,25 @@
 {
-  "version": 1,
   "skills": {
     "checklist-design": {
-      "source": "checklist-design/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/checklist-design/SKILL.md",
-      "computedHash": "bdc483ed88370fcfdc2036965ab06ce4f5e0bef24991cd53e32f59c201b9e63d"
+      "source": "checklist-design/skills",
+      "sourceType": "github"
+    },
+    "nsh": {
+      "commit": "d392ce2ce930ccc065ce980f449601c4b6ce7c3e",
+      "computedHash": "77fbd485ef1ce76cf32fbf5b69f921eff7a22b74d2443f1ae07796cdb66cb242",
+      "skillPath": "skills/nsh/SKILL.md",
+      "source": "longbridge/nsh",
+      "sourceType": "github"
+    },
+    "nsh-design-guides": {
+      "commit": "d392ce2ce930ccc065ce980f449601c4b6ce7c3e",
+      "computedHash": "4e073bb8b10fff70df168528f2cb896efe5bd8e8938e21dc45778f4316f7c27d",
+      "skillPath": "skills/nsh-design-guides/SKILL.md",
+      "source": "longbridge/nsh",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
