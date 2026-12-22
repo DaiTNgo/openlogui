@@ -132,7 +132,7 @@ fn devices_dock_and_device_tab() {
     assert!(shows(&app, "id:dev-settings") && has(&app, "Not connected"), "{:?}", texts(&app));
     assert!(shows(&app, "id:statusbar-device") && !shows(&app, "id:statusbar"), "per-tab status bar");
     assert!(has(&app, "deploy@10.20.4.12"), "address: {:?}", texts(&app));
-    assert!(shows(&app, "id:dev-apply-note"), "the Settings page says when changes apply: {:?}", texts(&app));
+    assert!(!shows(&app, "id:dev-apply-note"), "nothing waits for a connect: {:?}", texts(&app));
     // The same section index as the Add Device dialog's, left of the form: the SSH sections, the top one marked, a click marks.
     let marked = |app: &Headless, name: &str| app.screen().accessibility_state(&format!("id:set-index-{name}")).unwrap().selected;
     for name in ["address", "sign-in", "route", "keepalive", "port-forwards", "tags", "agents"] {

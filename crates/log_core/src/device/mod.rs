@@ -451,6 +451,33 @@ impl Device {
         s.tags = self.tags.clone();
     }
 
+    /// The settings a connection of this Device takes, and nothing else: what differs only in
+    /// tags, agents, Device Variables, the browser's program… needs no new connection.
+    pub fn connection_settings(&self) -> Device {
+        let mut c = Device::new("", self.kind);
+        match self.kind {
+            Kind::Ssh => {
+                (c.host, c.user, c.port) = (self.host.clone(), self.user.clone(), self.port);
+                (c.sign_in, c.asks) = (self.sign_in, self.asks);
+                match self.sign_in {
+                    SignIn::Key => c.key_path = self.key_path.clone(),
+                    SignIn::Agent => (c.agent, c.preferred_key) = (self.agent.clone(), self.preferred_key.trim().to_string()),
+                    SignIn::Password => {}
+                }
+                (c.keepalive_secs, c.keepalive_missed) = (self.keepalive_secs, self.keepalive_missed);
+                (c.jump, c.proxy, c.command) = (self.jump.clone(), self.proxy.clone(), self.command.clone());
+            }
+            Kind::Telnet => (c.host, c.user, c.port) = (self.host.clone(), self.user.clone(), self.port),
+            Kind::Browser => (c.host, c.port) = (self.host.clone(), self.port),
+            Kind::Adb => {
+                (c.host, c.port, c.adb_serial) = (self.host.clone(), self.port, self.adb_serial.clone());
+                (c.adb_server, c.adb_any) = (self.adb_server.clone(), self.adb_any);
+            }
+            Kind::Serial => (c.serial_port, c.baud) = (self.serial_port.clone(), self.baud),
+        }
+        c
+    }
+
     /// ADB: its default app (the Device Variable `package`) as written,
     /// empty for none. It may name several apps (`com.a, com.b`): see
     /// [`Device::apps`].
@@ -813,6 +840,28 @@ pub struct Extra {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_what_a_connection_takes_needs_a_new_one() {
+        let mut a = Device::new("prod", Kind::Ssh);
+        a.host = "10.0.0.1".into();
+        let mut b = a.clone();
+        b.tags = vec!["lab".into()];
+        b.agents = true;
+        b.jump_for = 2;
+        b.variables = vec![("log_dir".into(), "/var/log".into())];
+        b.default_logs = "/var/log/syslog".into();
+        b.browser_path = "/Applications/Chrome".into();
+        // Not used while it signs in with an agent.
+        b.key_path = "~/.ssh/id".into();
+        assert_eq!(a.connection_settings(), b.connection_settings());
+        let changes: [fn(&mut Device); 4] = [|d| d.user = "root".into(), |d| d.port = 2222, |d| d.sign_in = SignIn::Key, |d| d.jump = Some("lab".into())];
+        for change in changes {
+            let mut c = a.clone();
+            change(&mut c);
+            assert_ne!(a.connection_settings(), c.connection_settings());
+        }
+    }
 
     #[test]
     fn an_older_adb_device_reads_and_its_app_is_the_package_variable() {

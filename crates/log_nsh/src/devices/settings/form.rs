@@ -27,7 +27,7 @@ use log_core::device::Store;
 use nsh_base::theme;
 use super::route;
 use super::sign_in;
-use super::super::FormError;
+use super::super::{Conn, Devs, FormError};
 use super::super::form_index::Nav;
 use super::test_foot;
 use super::fields::focus_field;
@@ -222,11 +222,29 @@ pub fn sections(w: Ws, name: String, mode: Mode, nav: &Nav) -> impl IntoElement 
     })
 }
 
+/// Whether `name` is connected with changes not yet in effect: unsaved ones, or ones saved since
+/// its connect started.
+fn changes_wait(devs: Devs, name: &str) -> bool {
+    let Some(saved) = devs.get(name) else { return false };
+    let draft = devs.drafts.with(|m| m.get(name).cloned());
+    devs.rt_with(name, |rt| {
+        let used = rt.connected_with.as_deref().unwrap_or(&saved);
+        rt.conn == Conn::On && [Some(&saved), draft.as_ref()].into_iter().flatten().any(|d| used.connection_settings() != d.connection_settings())
+    })
+}
+
+/// The line that says a change waits for a connect, while one does; it keeps its height, so the form does not move.
+fn apply_note(w: Ws, name: &str) -> View {
+    let n = name.to_string();
+    let waits = computed(move || changes_wait(w.dev, &n));
+    message_slot("dev-apply", || None, move || waits.get().then(|| ("Changes apply on the next connect".to_string(), NoteTone::Hint.color(), Some("dev-apply-note"))))
+}
+
 pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
     let n = name.to_string();
     let v = view().gap_1();
     // On a Device's tab the head (name, Rename…) scrolls with the form; the dialog's is its own.
-    let v = if mode == Mode::Edit { head(v, w, &n, &d).child(note("Changes apply on the next connect", NoteTone::Hint).test_id("dev-apply-note")) } else { v };
+    let v = if mode == Mode::Edit { head(v, w, &n, &d).child(apply_note(w, &n)) } else { v };
     let v = connect_with(v, w, &n, &d);
     let mut v = address(v, w, &n, &d);
     if d.kind == Kind::Ssh {
@@ -239,7 +257,7 @@ pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
             .child(note("Telnet sends the password and every line unencrypted. Use it only on a network you trust.", NoteTone::Warn).mt_1p5());
     }
 
-    // A Browser: its program, Open a browser and Test.
+    // A Browser: its program (Open a browser is under the address).
     if d.kind == Kind::Browser {
         v = browser_section(v, w, &n);
     }
@@ -248,13 +266,13 @@ pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
         v = logcat_defaults(adb_server_part(adb_section(v, w, &n), w, &n), w, &n);
     }
 
-    // Device: Tags, Agents.
-    v = agents(tags(v, w, &n, &d), w, &n, &d, mode);
-
-    // Where it came from, and Remove: a Device not saved yet has neither.
+    // A Device not saved yet: the name dialog asks its Tags and Agents, and it has no Source or Remove.
     if mode == Mode::Create {
         return v;
     }
+    // Device: Tags, Agents.
+    v = agents(tags(v, w, &n, &d), w, &n, &d, mode);
+    // Where it came from, and Remove.
     if let Some(alias) = &d.imported {
         let nr = n.clone();
         v = v.child(section("Source")).child(

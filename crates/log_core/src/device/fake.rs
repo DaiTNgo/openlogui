@@ -39,6 +39,8 @@ pub struct FakeRemote {
     follows: Mutex<Vec<FakeFollow>>,
     /// The Devices whose connection was ended ([`Remote::disconnect`]), in order.
     pub disconnected: Mutex<Vec<String>>,
+    /// The connections up (not ADB), by Device name, with the settings each was made with.
+    sessions: Arc<Mutex<HashMap<String, Device>>>,
     /// The Port Forward rules on, by Device name and rule id.
     forwards_on: Mutex<std::collections::BTreeMap<(String, String), crate::remote::RuleState>>,
     /// Listening ports something else uses: a rule on one of them stays off ("Port N is in use").
@@ -293,6 +295,9 @@ impl FakeRemote {
     /// Takes the network down (or brings it back).
     pub fn set_down(&self, down: bool) {
         self.down.store(down, Ordering::SeqCst);
+        if down {
+            self.sessions.lock().unwrap().clear();
+        }
     }
 
     /// From now on the connection drops halfway through every file read
@@ -988,6 +993,7 @@ impl Remote for FakeRemote {
         let down = self.down.load(Ordering::SeqCst);
         let signed = self.signed.clone();
         let trusted = self.trusted.clone();
+        let sessions = self.sessions.clone();
         std::thread::spawn(move || {
             let _ = events.send(ConnEvent::Step(format!("Reached {}:{}", d.host, d.port)));
             if down || d.host.contains("down") {
@@ -1029,6 +1035,7 @@ impl Remote for FakeRemote {
                     }
                 }
             }
+            sessions.lock().unwrap().entry(d.name.clone()).or_insert_with(|| d.clone());
             let _ = events.send(ConnEvent::Ready(Some(38)));
         });
     }
@@ -1093,7 +1100,12 @@ impl Remote for FakeRemote {
 
     fn disconnect(&self, d: &Device) {
         self.disconnected.lock().unwrap().push(d.name.clone());
+        self.sessions.lock().unwrap().remove(&d.name);
         self.drop_shells();
+    }
+
+    fn live_settings(&self, d: &Device) -> Option<Device> {
+        self.sessions.lock().unwrap().get(&d.name).cloned()
     }
 
     fn list(&self, d: &Device, dir: &str) -> Result<Vec<FileEntry>, String> {

@@ -635,21 +635,6 @@ pub(crate) async fn test_off_ui(endpoint: Endpoint) -> Result<String, String> {
     blocking(move || runtime().block_on(test(endpoint))).await.unwrap_or_else(|e| Err(e.to_string()))
 }
 
-/// Test: connects to the browser at `endpoint` off the UI thread, and says on
-/// `note` its version, `host:port` and how many tabs are open. No Log Space.
-pub fn test_browser(w: Ws, endpoint: Endpoint, note: Signal<Note>) {
-    note.set(Note::Working(format!("Connecting to {endpoint}…")));
-    w.root.run(|| {
-        spawn(async move {
-            let r = blocking(move || runtime().block_on(test(endpoint))).await.unwrap_or_else(|e| Err(e.to_string()));
-            note.set(match r {
-                Ok(said) => Note::Done(said),
-                Err(e) => Note::Failed(e),
-            });
-        })
-    });
-}
-
 /// Reaches the browser at `endpoint`, checks it is Chromium and counts its
 /// tabs (pages; workers are listed apart): the sentence Test says. Reads
 /// nothing from any tab.

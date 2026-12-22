@@ -1,4 +1,5 @@
-//! Device Settings: Tags, Agents, Remove, Refresh and Save.
+//! Device Settings: Tags, Agents, Remove, Refresh and Save. Tags and Agents are also what the
+//! name dialog of Add Device asks, under Name (`tags_and_agents`).
 
 use crate::devices::settings::TAG_INPUT_W;
 use crate::devices::settings::section;
@@ -12,7 +13,9 @@ use log_core::device::Device;
 use log_core::device::Kind;
 use log_core::device::Store;
 use nsh_base::theme;
+use super::form::ADDING;
 use super::form::Mode;
+use super::form::draft;
 use super::form::check;
 use super::form::edit;
 use super::form::split_host;
@@ -20,13 +23,40 @@ use super::super::FormError;
 
 /// Tags (no Device Group: the dock is flat): chips and a field to add one.
 pub(super) fn tags(v: View, w: Ws, n: &str, d: &Device) -> View {
+    tags_with(v, w, n, d, signal(String::new()))
+}
+
+/// Tags and Agents of the draft in Add Device, for the name dialog: made again when either (or
+/// Allow devices) changes. `new_tag` is the field's text, kept by the caller.
+pub(in crate::devices) fn tags_and_agents(w: Ws, new_tag: Signal<String>) -> impl IntoElement {
+    let shape = computed(move || {
+        let allowed = w.set.prefs().with(|p| p.switch(log_core::prefs::MCP_DEVICES));
+        draft(w, ADDING).map(|d| (d.tags, d.agents, allowed))
+    });
+    dynamic(move || {
+        let _ = shape.get();
+        untracked(|| {
+            let Some(d) = draft(w, ADDING) else { return view() };
+            agents(tags_with(view().gap_1(), w, ADDING, &d, new_tag), w, ADDING, &d, Mode::Create)
+        })
+    })
+}
+
+/// Adds `text`, trimmed, to the tags: nothing when it is empty or there already.
+pub(in crate::devices) fn add_tag(d: &mut Device, text: &str) {
+    let t = text.trim();
+    if !t.is_empty() && !d.tags.iter().any(|x| x == t) {
+        d.tags.push(t.to_string());
+    }
+}
+
+fn tags_with(v: View, w: Ws, n: &str, d: &Device, new_tag: Signal<String>) -> View {
     let mut chips = view().flex_row().flex_wrap().gap_1p5().items_center();
     for t in d.tags.clone() {
         let n = n.to_string();
         let t2 = t.clone();
         chips = chips.child(removable_chip(ui(t.clone()).text_xs().text_color(theme().fg_2()), format!("Remove {t}"), format!("set-tag-x-{t}"), move || edit(w, &n, |d| d.tags.retain(|x| x != &t2))));
     }
-    let new_tag = signal(String::new());
     let n4 = n.to_string();
     chips = chips.child(
         // Small: as high as the chips it stands beside.
@@ -38,14 +68,8 @@ pub(super) fn tags(v: View, w: Ws, n: &str, d: &Device) -> View {
                 .value(new_tag)
                 .on_change(move |s: &str| new_tag.set(s.to_string()))
                 .on_submit(move |s: &str| {
-                    let t = s.trim().to_string();
-                    if !t.is_empty() {
-                        edit(w, &n4, |d| {
-                            if !d.tags.contains(&t) {
-                                d.tags.push(t.clone())
-                            }
-                        });
-                    }
+                    new_tag.set(String::new());
+                    edit(w, &n4, |d| add_tag(d, s));
                 })
                 .test_id("set-tag-new"),
         ),
@@ -57,7 +81,7 @@ pub(super) fn tags(v: View, w: Ws, n: &str, d: &Device) -> View {
 /// over MCP cannot change it). It only counts while Settings › Agents ›
 /// Allow devices is on, which the line under it says. On a Device's own
 /// Settings "Settings › Agents" opens that page (the draft is kept); in the
-/// Add Device dialog it is plain text: the dialog covers the window, and
+/// name dialog of Add Device it is plain text: the dialog covers the window, and
 /// leaving it would drop the draft.
 pub(super) fn agents(v: View, w: Ws, n: &str, d: &Device, mode: Mode) -> View {
     let n2 = n.to_string();

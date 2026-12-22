@@ -32,6 +32,7 @@ mod device_files_row_progress;
 mod device_files_transfer;
 mod device_host_key;
 mod device_jump_new;
+mod device_next_connect;
 mod device_path_history;
 mod device_port_forwards;
 mod device_read_whole;

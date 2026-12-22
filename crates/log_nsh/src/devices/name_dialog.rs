@@ -1,6 +1,7 @@
 //! "Name this Device", which Add opens before it writes, and "Rename Device", the head of Device
-//! Settings' Rename…: one field, filled and selected. A name already taken is said under it, with
-//! the free one to use.
+//! Settings' Rename…: the Name field, filled and selected. A name already taken is said under it,
+//! with the free one to use. Add's also asks Tags and whether agents may use the Device; both are
+//! edits of the draft, so Back keeps them.
 
 use super::settings::{self, ADDING};
 use super::{Naming, add_dialog};
@@ -134,6 +135,7 @@ fn card(w: Ws) -> View {
                 .test_id("set-name"),
         )
         .child(error)
+        .children((!renaming).then(|| view().child(settings::tags_and_agents(w, w.dev.tag_text))))
         .child(dialog_foot(vec![
             btn(if renaming { "Cancel" } else { "Back" }, "name-dialog-back").on_press(move || back(w)),
             btn("Save", "name-dialog-save").primary(true).on_press(move || confirm(w)),

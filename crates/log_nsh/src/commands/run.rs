@@ -233,16 +233,21 @@ pub fn picked(w: Ws, page: &str, dev: &str, again: bool) {
         return;
     }
     let Some(c) = command(w, page) else { return };
-    let last = draft(w, page).map(|d| d.last_args).unwrap_or_default();
+    let (last, was) = draft(w, page).map(|d| (d.last_args, d.last_spec)).unwrap_or_default();
     // Any value it takes is asked, `<needed>` or `[optional]`; Run again
     // uses the last ones (none, when all it takes may be left out). What the
     // Device fills itself (its Device Variables) is not asked.
-    let spec = engine::spec_on(&c.args, w.dev.get(dev).as_ref());
+    let spec = engine::spec_of(w, &c, w.dev.get(dev).as_ref());
     if !engine::arg_names(&spec).is_empty() {
-        if again && (!last.is_empty() || !engine::needs_value(&spec)) {
-            return go(w, page, last);
+        // The last words, as it takes them now (the app may no longer be asked, or be asked now).
+        let kept = super::android::again_args(&was, &spec, &last);
+        if again
+            && let Some(words) = kept.clone()
+            && (!words.is_empty() || !engine::needs_value(&spec))
+        {
+            return go(w, page, words);
         }
-        return set_draft(w, page, |d| d.asking = Some(last));
+        return set_draft(w, page, |d| d.asking = Some(kept.unwrap_or_default()));
     }
     go(w, page, String::new());
 }
@@ -250,9 +255,12 @@ pub fn picked(w: Ws, page: &str, dev: &str, again: bool) {
 /// Enter in the field that asks the values: it runs with them.
 pub fn submit_args(w: Ws, page: &str, typed: &str) {
     let typed = typed.trim().to_string();
+    let on = draft(w, page).and_then(|d| d.dev).and_then(|n| w.dev.get(&n));
+    let spec = command(w, page).map(|c| engine::spec_of(w, &c, on.as_ref())).unwrap_or_default();
     set_draft(w, page, |d| {
         d.asking = None;
         d.last_args = typed.clone();
+        d.last_spec = spec;
     });
     go(w, page, typed);
 }
@@ -355,7 +363,7 @@ fn fail(w: Ws, page: &str, id: u64, why: String) {
 fn launch(w: Ws, page: &str, args: String) {
     let Some(dn) = draft(w, page).and_then(|d| d.dev) else { return };
     let on_dev = w.dev.get(&dn);
-    let refused = command(w, page).and_then(|c| engine::missing_value(&c.name, &engine::spec_on(&c.args, on_dev.as_ref()), &args).or_else(|| engine::extra_words(&c.name, &c.args, on_dev.as_ref(), &args, &c.run)));
+    let refused = command(w, page).and_then(|c| engine::call_on(w, &c, on_dev.as_ref(), &args).err());
     if let Some(why) = refused {
         let id = next_id();
         w.cmds.runs.update(|m| {
