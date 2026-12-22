@@ -1,6 +1,6 @@
 # 08: Name this Device after Add; no Add and Connect
 
-**Status:** ready-for-agent
+**Status:** ready-for-human (implemented 2026-12-22; not compiled or tested)
 
 ## What happens
 

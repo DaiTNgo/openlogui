@@ -24,7 +24,6 @@ use super::form::edit;
 use super::form::form_shown;
 use super::form::port_of;
 use super::super::browser::Note;
-use super::test_row;
 
 // ----- ADB: the devices adb sees, Enter by hand, pairing, the Logcat's defaults ----------
 
@@ -297,7 +296,6 @@ pub(super) fn adb_section(v: View, w: Ws, n: &str) -> View {
         .child(by_hand);
     let v = pair_section(v, w, n, by, open);
     let v = wifi_switch_section(v, w, n, by, open);
-    let v = test_row(v, w, n);
     logcat_defaults(v, w, n)
 }
 

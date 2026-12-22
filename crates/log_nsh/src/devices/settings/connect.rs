@@ -33,11 +33,6 @@ pub(super) fn connect_with(v: View, w: Ws, n: &str, d: &Device) -> View {
     v.child(section("Connect with")).child(segments_of(kinds)).child(text(d.kind.help()).font_family(sans()).text_xs().text_color(theme().hint()).pt_1())
 }
 
-/// Name: the Device's label, on its own row under Connect with. Empty, Add names it after its address.
-pub(super) fn name_row(v: View, w: Ws, n: &str) -> View {
-    v.child(view().flex_row().pt_2p5().child(field(w, n, "Name", "set-name", false, |d| d.name.clone(), |d, s| d.name = s.to_string())))
-}
-
 /// Address (or the serial port, or the Browser's port); an ADB Device's is in `adb_section`, under the devices adb sees.
 pub(super) fn address(v: View, w: Ws, n: &str, d: &Device) -> View {
     match d.kind {

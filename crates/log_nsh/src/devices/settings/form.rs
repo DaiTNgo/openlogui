@@ -10,7 +10,6 @@ use crate::devices::settings::connect_with;
 use crate::devices::settings::default_logs;
 use crate::devices::settings::field;
 use crate::devices::settings::keepalive;
-use crate::devices::settings::name_row;
 use crate::devices::settings::port_forwards;
 use crate::devices::settings::refresh;
 use crate::devices::settings::remove;
@@ -31,7 +30,7 @@ use super::route;
 use super::sign_in;
 use super::super::FormError;
 use super::super::form_index::Nav;
-use super::test_row;
+use super::test_foot;
 
 /// The "add a tag" field: about 15 characters, no token for it.
 pub(super) const TAG_INPUT_W: f32 = 120.0;
@@ -109,7 +108,7 @@ pub(super) fn refuse(w: Ws, key: &str, checked: Result<(), Invalid>) -> bool {
 }
 
 /// [`check`] for what a Test needs: where to reach the Device (a host, a user, a port), not a name.
-pub(super) fn check_reach(w: Ws, key: &str, d: &Device) -> bool {
+pub(in crate::devices) fn check_reach(w: Ws, key: &str, d: &Device) -> bool {
     refuse(w, key, Store::validate_reach(d))
 }
 
@@ -136,13 +135,15 @@ pub(super) fn section(title: &str) -> View {
     crate::devices::form_index::anchor(title, v)
 }
 
-/// Device Settings, on a Device's tab: the section index at the left, and the sections in a
-/// scrolling page, with Save / Revert on top and Source and Remove at the end.
+/// Device Settings, on a Device's tab: the section index at the left, the sections in a
+/// scrolling page with Source and Remove at the end, and under both the foot bar (Test, Revert,
+/// Save).
 pub fn form(w: Ws, name: String) -> View {
     let nav = Nav::new(SECTION_TOP);
     let index = nav.index(w, &name);
     let (seen, sized, filled) = (nav.clone(), nav.clone(), nav.clone());
-    view().flex_1().min_h(px(0.0)).flex_row().bg(theme().background).test_id("dev-settings").child(index).child(
+    let foot = foot_bar(w, &name);
+    let page = view().flex_1().min_h(px(0.0)).flex_row().child(index).child(
         scroll()
             .flex_1()
             .min_w(px(0.0))
@@ -152,7 +153,8 @@ pub fn form(w: Ws, name: String) -> View {
             .on_layout(move |b: &Bounds<Points>| sized.viewport(b.size.height.0))
             .on_scroll(move |e: &ScrollEvent| seen.scrolled(e))
             .child(view().max_w(px(FORM_MAX_W)).px(px(PAGE_PAD_X)).py(px(SECTION_TOP)).on_layout(move |b: &Bounds<Points>| filled.content(b.size.height.0)).child(sections(w, name, Mode::Edit, &nav))),
-    )
+    );
+    view().flex_1().min_h(px(0.0)).bg(theme().background).test_id("dev-settings").child(page).child(foot)
 }
 
 /// The form's sections, the same in both places (`mode` says only what frames them): made again
@@ -187,15 +189,13 @@ pub fn sections(w: Ws, name: String, mode: Mode, nav: &Nav) -> impl IntoElement 
 pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
     let n = name.to_string();
     let v = view().gap_1();
-    // On a Device's tab the head (Save / Revert) scrolls with the form; the dialog's is its own.
+    // On a Device's tab the head (name, Rename…) scrolls with the form; the dialog's is its own.
     let v = if mode == Mode::Edit { head(v, w, &n, &d) } else { v };
     let v = connect_with(v, w, &n, &d);
-    let v = name_row(v, w, &n);
     let v = if d.kind == Kind::Adb { adb_server_part(v, w, &n) } else { v };
     let mut v = address(v, w, &n, &d);
     if d.kind == Kind::Ssh {
         v = port_forwards(keepalive(route(sign_in(v, w, &n, &d), w, &n, &d), w, &n), w, &n, &d);
-        v = test_row(v, w, &n);
     }
     if d.kind == Kind::Telnet {
         v = v
@@ -238,10 +238,25 @@ pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
     remove(agents(v, w, &n, &d, mode), w, &n)
 }
 
-/// Head: name and Save / Revert. Its own `dynamic`, so a keystroke runs only
-/// this small row (and only when `changed` flips), not the form.
+/// Head: the Device's name and Rename….
 pub(super) fn head(v: View, w: Ws, n: &str, d: &Device) -> View {
     let (name, kind) = (n.to_string(), d.kind);
+    v.child(
+        view()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .child(icon(crate::devices::dock::kind_icon(kind), size::ICON_LG).text_color(theme().muted_foreground))
+            .child(ui(format!("{} · Settings", name)).flex_1().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
+            .child(crate::devices::tab::button("Rename…", "set-rename", false, move || crate::devices::name_dialog::rename(w, &name))),
+    )
+}
+
+/// The foot bar of Device Settings: Test and what it says at the left, Revert and Save at the
+/// right. Its own `dynamic`, so a keystroke runs only this small row (and only when `changed`
+/// flips), not the form.
+fn foot_bar(w: Ws, n: &str) -> View {
+    let name = n.to_string();
     let changed = computed({
         let name = name.clone();
         move || w.dev.get(&name) != draft(w, &name)
@@ -251,31 +266,37 @@ pub(super) fn head(v: View, w: Ws, n: &str, d: &Device) -> View {
         let name = name.clone();
         move || draft(w, &name).is_some_and(|d| d.kind == Kind::Adb && crate::devices::logcat_advanced::blocked_by(&d.logcat_advanced, "", &d.apps()).is_some())
     });
-    v.child(dynamic(move || {
-        let changed = changed.get();
-        let blocked = blocked.get();
-        let (a, b) = (name.clone(), name.clone());
-        view()
-            .flex_row()
-            .items_center()
-            .gap_2()
-            .child(icon(crate::devices::dock::kind_icon(kind), size::ICON_LG).text_color(theme().muted_foreground))
-            .child(ui(format!("{} · Settings", name)).flex_1().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
-            .child(error_line(w, &name, "set-error"))
-            .child(if changed { crate::devices::tab::button("Revert", "set-revert", false, move || w.dev.drafts.update(|m| { m.remove(&a); })) } else { view() })
-            .child(crate::devices::tab::button("Save", "set-save", changed && !blocked, move || save(w, &b)))
-    }))
+    view()
+        .flex_none()
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .px(px(PAGE_PAD_X))
+        .py_2p5()
+        .border_t(px(1.0))
+        .border_color(theme().border)
+        .test_id("dev-settings-foot")
+        .child(test_foot::test_and_status(w, n, "set-error"))
+        .child(dynamic(move || {
+            let changed = changed.get();
+            let blocked = blocked.get();
+            let (a, b) = (name.clone(), name.clone());
+            view()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .child(if changed { crate::devices::tab::button("Revert", "set-revert", false, move || w.dev.drafts.update(|m| { m.remove(&a); })) } else { view() })
+                .child(crate::devices::tab::button("Save", "set-save", changed && !blocked, move || save(w, &b)))
+        }))
 }
 
-/// Why the last Save or Add of the form of `key` failed ("Enter an address"): one line, beside Save
-/// (a Device's Settings) or Add (the dialog), that an edit of the form clears.
-pub(in crate::devices) fn error_line(w: Ws, key: &str, id: &str) -> impl IntoElement {
+/// Why the last Save, Add or Test of the form of `key` failed ("Enter an address"): one line, in
+/// the foot's status, that an edit of the form clears.
+pub(super) fn error_line(w: Ws, key: &str, id: &str) -> View {
     let (key, id) = (key.to_string(), id.to_string());
-    dynamic(move || {
-        let said = w.dev.form_error.with(|e| e.as_ref().filter(|e| e.key == key).map(|e| e.text.clone()));
-        match said {
-            Some(t) => view().max_w(px(FORM_MAX_W)).test_id(&id).child(text(t).font_family(sans()).text_xs().text_color(theme().destructive)),
-            None => view(),
-        }
-    })
+    let said = w.dev.form_error.with(|e| e.as_ref().filter(|e| e.key == key).map(|e| e.text.clone()));
+    match said {
+        Some(t) => view().min_w(px(0.0)).test_id(&id).child(text(t).font_family(sans()).text_xs().truncate().text_color(theme().destructive)),
+        None => view(),
+    }
 }
