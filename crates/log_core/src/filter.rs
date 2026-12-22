@@ -41,6 +41,22 @@ impl FilterPass {
         }
     }
 
+    /// The rows that passed before `from` (a run over rows `..from`) with `tail`, the ones from
+    /// `from` on that pass now: what testing all rows gives, when the first `from` rows did not
+    /// change. `None` when no set is kept (`All`): the caller tests all rows.
+    pub fn grown(&self, from: usize, tail: &RowSet) -> Option<FilterPass> {
+        let Self::Rows(old) = self else { return None };
+        let mut rows = RowSet::clone(old);
+        // Only the rows before `from` stand; those from there on are the tail's.
+        if old.partition_point(from) < old.len() {
+            let keep: Vec<usize> = old.iter().take_while(|&r| r < from).collect();
+            rows = RowSet::from(keep);
+        }
+        rows.union_with(tail);
+        rows.optimize();
+        Some(Self::from(rows))
+    }
+
     /// The passing rows, ascending.
     fn iter(&self) -> impl Iterator<Item = usize> + '_ {
         self.iter_from_pos(0)
@@ -520,12 +536,7 @@ impl FilterState {
         rows: &R,
         cancel: &AtomicBool,
     ) -> Option<RowSet> {
-        #[cfg(feature = "testing")]
-        run_probe::STARTED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let out = self.evaluate_from(index, rows, 0, cancel);
-        #[cfg(feature = "testing")]
-        (if out.is_some() { &run_probe::FINISHED } else { &run_probe::STOPPED }).fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        out
+        self.evaluate_since(index, rows, 0, cancel)
     }
 
     /// The indices of the rows from `start` on that pass the Filter. Values
@@ -534,6 +545,21 @@ impl FilterState {
     /// The rows are tested in parts across the cores; each part walks its
     /// rows in order, so a stack trace's lines find their Parent Line in one
     /// step each.
+    pub fn evaluate_since<R: Rows + ?Sized>(
+        &self,
+        index: &ViewIndexRead,
+        rows: &R,
+        start: usize,
+        cancel: &AtomicBool,
+    ) -> Option<RowSet> {
+        #[cfg(feature = "testing")]
+        run_probe::STARTED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let out = self.evaluate_from(index, rows, start, cancel);
+        #[cfg(feature = "testing")]
+        (if out.is_some() { &run_probe::FINISHED } else { &run_probe::STOPPED }).fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        out
+    }
+
     fn evaluate_from<R: Rows + ?Sized>(
         &self,
         index: &ViewIndexRead,
@@ -1013,5 +1039,156 @@ pub mod run_probe {
     /// (started, finished, stopped) since the last call; they start again.
     pub fn take() -> (usize, usize, usize) {
         (STARTED.swap(0, Relaxed), FINISHED.swap(0, Relaxed), STOPPED.swap(0, Relaxed))
+    }
+}
+
+#[cfg(test)]
+mod grow_tests {
+    use super::{FilterPass, FilterState};
+    use crate::filter_index::FilterIndex;
+    use crate::model::{LogEntry, LogLevel};
+    use crate::row_set::RowSet;
+    use std::sync::atomic::AtomicBool;
+
+    /// Lines in batches of any size; every fifth has two Continuation Lines (a stack trace the
+    /// batches can cut). Modules cycle through `many` values, so a column can have too many.
+    fn lines(n: usize, many: usize) -> Vec<LogEntry> {
+        let mut out: Vec<LogEntry> = Vec::new();
+        let mut i = 0;
+        while out.len() < n {
+            let module = format!("m{}", i % many);
+            let boom = if i % 3 == 0 { "boom" } else { "fine" };
+            let text = format!("{module} {boom} {}", i % 7);
+            let parent = out.len();
+            let level = if i % 4 == 0 { LogLevel::Error } else { LogLevel::Info };
+            out.push(LogEntry::new(parent + 1, i as f64, String::new(), module, level, text.clone(), text));
+            if i % 5 == 0 {
+                for t in 0..2 {
+                    let line = format!("    at Frame{t}");
+                    let mut e = LogEntry::new(out.len() + 1, i as f64, String::new(), "trace".into(), LogLevel::Error, line.clone(), line);
+                    e.parent = Some(parent + 1);
+                    out.push(e);
+                }
+            }
+            i += 1;
+        }
+        out.truncate(n);
+        out
+    }
+
+    /// The Filter run the way the View does it: all rows on a first run, then each batch from the
+    /// rows covered, joined to the rows that passed. `index_of` builds the index of `rows`.
+    fn in_batches(f: &FilterState, entries: &[LogEntry], cuts: &[usize], index_of: &dyn Fn(&[LogEntry]) -> FilterIndex) -> RowSet {
+        let go = AtomicBool::new(false);
+        let (mut covered, mut kept): (usize, Option<FilterPass>) = (0, None);
+        for &end in cuts.iter().chain([&entries.len()]) {
+            let rows = &entries[..end];
+            let index = index_of(rows);
+            let tail = f.evaluate_since(&index.read(), rows, covered, &go).unwrap();
+            kept = Some(match kept.as_ref().and_then(|k| k.grown(covered, &tail)) {
+                Some(grown) => grown,
+                None => FilterPass::from(tail),
+            });
+            covered = end;
+        }
+        match kept.unwrap() {
+            FilterPass::Rows(r) => RowSet::clone(&r),
+            FilterPass::All { rows } => RowSet::from_range(0..rows),
+        }
+    }
+
+    fn same_as_all(f: &FilterState, entries: &[LogEntry], index_of: &dyn Fn(&[LogEntry]) -> FilterIndex) {
+        let full = f.evaluate(&index_of(entries).read(), entries);
+        // Cuts inside traces (rows 1, 2 after row 0 are its trace), at odd sizes and a batch of none.
+        for cuts in [vec![1], vec![2, 3, 3, 40], vec![7, 11, 500, 501, 900], (1..entries.len()).step_by(13).collect()] {
+            let cuts: Vec<usize> = cuts.into_iter().filter(|&c| c < entries.len()).collect();
+            let got = in_batches(f, entries, &cuts, index_of);
+            assert_eq!(got.to_vec(), full.to_vec(), "cuts {cuts:?}");
+        }
+    }
+
+    fn by_ids(rows: &[LogEntry]) -> FilterIndex {
+        FilterIndex::build(rows)
+    }
+
+    fn by_text(_: &[LogEntry]) -> FilterIndex {
+        FilterIndex::build(&Vec::<LogEntry>::new())
+    }
+
+    #[test]
+    fn batches_of_a_column_filter_equal_one_run() {
+        let entries = lines(1_200, 5);
+        let mut f = FilterState::new();
+        f.toggle_value("module", "m1");
+        f.toggle_value("module", "m3");
+        same_as_all(&f, &entries, &by_ids);
+        same_as_all(&f, &entries, &by_text);
+        f.add_custom("message", "boom");
+        same_as_all(&f, &entries, &by_ids);
+        f.cycle_value("module", "m1");
+        same_as_all(&f, &entries, &by_ids);
+    }
+
+    #[test]
+    fn a_column_with_too_many_values_equals_one_run() {
+        // More values than the index keeps ids for: the text is read.
+        let entries = lines(1_500, 900);
+        let mut f = FilterState::new();
+        f.toggle_value("module", "m10");
+        f.toggle_value("module", "m400");
+        same_as_all(&f, &entries, &by_ids);
+        same_as_all(&f, &entries, &by_text);
+    }
+
+    #[test]
+    fn a_stack_trace_cut_between_two_batches_follows_its_parent_line() {
+        let entries = lines(600, 4);
+        let mut f = FilterState::new();
+        f.toggle_value("module", "m0");
+        // Row 0 is `m0` and rows 1, 2 its trace: the cut falls inside the trace.
+        let got = in_batches(&f, &entries, &[2], &by_ids);
+        assert!(got.iter().any(|r| r == 1) && got.iter().any(|r| r == 2));
+        same_as_all(&f, &entries, &by_ids);
+        same_as_all(&f, &entries, &by_text);
+    }
+
+    #[test]
+    fn a_paused_filter_passes_every_row_in_every_batch() {
+        let entries = lines(400, 3);
+        let mut f = FilterState::new();
+        f.toggle_value("module", "m1");
+        f.paused = true;
+        same_as_all(&f, &entries, &by_ids);
+    }
+
+    #[test]
+    fn patterns_shown_or_hidden_equal_one_run() {
+        use crate::pattern::template::Template;
+        let entries = lines(900, 4);
+        let mut f = FilterState::new();
+        let t = Template::from_text("m1 boom ∅");
+        f.patterns = vec![t.clone()];
+        same_as_all(&f, &entries, &by_ids);
+        f.patterns = Vec::new();
+        f.hidden_patterns = vec![t];
+        same_as_all(&f, &entries, &by_ids);
+    }
+
+    #[test]
+    fn a_time_range_given_as_typed_equals_one_run() {
+        let entries = lines(900, 4);
+        let mut f = FilterState::new();
+        f.set_time_range("00:00:00.100", "");
+        same_as_all(&f, &entries, &by_ids);
+    }
+
+    #[test]
+    fn grown_keeps_the_rows_before_the_start_and_takes_the_tail() {
+        let old = FilterPass::from(vec![1, 4, 9]);
+        let tail = RowSet::from(vec![10, 12]);
+        assert_eq!(old.grown(10, &tail).unwrap(), vec![1, 4, 9, 10, 12]);
+        // A set kept past `from` (the run covered more) gives those rows to the tail.
+        assert_eq!(old.grown(5, &tail).unwrap(), vec![1, 4, 10, 12]);
+        assert!(FilterPass::All { rows: 3 }.grown(3, &tail).is_none());
     }
 }
