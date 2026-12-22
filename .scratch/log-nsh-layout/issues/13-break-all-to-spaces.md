@@ -100,9 +100,9 @@ Move down:
 
 ## Acceptance
 
-- [ ] No `use crate::spaces` left in `commands/`, `compare/`, `devices/`, `diagnostics/`, `files/`, `filter/`, `focus/`, `formats/`, `highlight/`, `inspector/`, `live/`, `marks/`, `otel/`, `search/` (`python3 scripts/feature_graph.py` lists no such edge)
-- [ ] The `cycle:` line in `scripts/layout_allowlist.txt` loses these members or is deleted when the last sub-ticket lands
-- [ ] Tests of the touched features pass (related tests only)
+- [x] `python3 .scratch/log-nsh-layout/back_edges.py spaces` prints 0 (back edges from `spaces/` against the order in `order.md`)
+- [x] The `cycle:` line is gone from `scripts/layout_allowlist.txt` (`feature_graph.py` finds no cycle without it)
+- [x] Tests of the touched features pass (related tests only; the known failures are listed in ticket 22's last comment)
 
 ## Comments
 

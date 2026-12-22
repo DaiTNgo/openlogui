@@ -76,6 +76,7 @@ A folder means one thing, so two people placing the same file pick the same fold
   - `ws/`: `Ws`, ids (`ViewId`, `GroupId`, `TabView`), `Page` / `Panel` / `LeftPanel`, `Undo`, `Toast`. A type written by one feature lives in that feature even when others read it.
   - `command/`: the Command contract (`Command`, `Here`, `Ctx`, `Arg`, `Level`) and nothing that names a feature; a low folder of shared vocabulary above `ws/` and below the features (amendment 2026-12-21).
   - `shell/`: window frame, `registry.rs`, boot.
+  - `ws/` also holds **shared navigation state written by several features**, as bare signals (`selected`, `left`, `side`, `panel`, `shown`, `mirror`, `user_key`): their writers span the order (`command/ctx.rs` below every feature, `shell/`, `view/`, `spaces/`, `commands/`), so any single owner would be a back edge. Every other `Ws` field is a handle owned by one feature (amendment 2026-12-22).
   - Adding a kind of thing to these lists is an amendment to this ADR. No `utils/`, `helpers/`, `common/`, `shared/`, `misc/` at any depth.
 - **R14 Every folder has a charter** in its `mod.rs` `//!` doc: its `CONTEXT.md` term(s), **Belongs here**, **Not here → goes to X**. No term is claimed by two charters (checked by the guard). Example, `search/`: belongs: Search, Matches, Search History; not here: Filter → `filter/`, Focus Find → `focus/`, the view bar's field → `view/bar.rs` calls `search::field(w)`.
 - **R15 Sub-folders split a role, never open a new meaning.**

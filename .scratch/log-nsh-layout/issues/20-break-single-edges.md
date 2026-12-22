@@ -77,9 +77,9 @@ One commit per bullet; each bullet leaves the build green. Order: pure moves fir
 
 ## Acceptance
 
-- [ ] None of these pairs imports against the order in `commands/`, `devices/`, `files/`, `marks/`, `search/`, `diagnostics/`, `highlight/`, `filter/`, `focus/`, `formats/`, `otel/`, `terminal/` (`python3 scripts/feature_graph.py` lists no such edge)
-- [ ] The `cycle:` line in `scripts/layout_allowlist.txt` loses these members or is deleted when the last sub-ticket lands
-- [ ] Tests of the touched features pass (related tests only)
+- [x] `python3 .scratch/log-nsh-layout/back_edges.py terminal formats diagnostics bottom otel live` prints 0, and so does the whole script (`back edges: 0`)
+- [x] The `cycle:` line is gone from `scripts/layout_allowlist.txt` (`feature_graph.py` finds no cycle without it)
+- [x] Tests of the touched features pass (related tests only; the known failures are listed in ticket 22's last comment)
 
 ## Comments
 

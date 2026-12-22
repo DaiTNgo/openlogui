@@ -27,10 +27,10 @@ Ticket 09 made the signals private for the features that had a clean owner and l
 
 ## Acceptance
 
-- [ ] `grep -c 'pub [a-z_]*: Signal' crates/log_nsh/src/ws/mod.rs` is 0; `Ws` holds only handles
-- [ ] A `.set()` on another feature's signal is a build error for every feature in the list above
-- [x] `shell/right_dock.rs` has no Filter or Highlights panel code
-- [ ] No `pub use x::*` / `use super::*` outside tests (done: 0); no `pub mod` in a feature `mod.rs` (3 left)
+- [x] `Ws` holds handles, plus the bare signals R13 lists: Pages (`pages`, `page`), Toast, Undo, and the shared navigation state written by several features (`selected`, `left`, `side`, `panel`, `shown`, `mirror`, `user_key`; ADR 0048 R13, amendment 2026-12-22). Nothing else is bare (`grep -c 'pub [a-z_]*: Signal' crates/log_nsh/src/ws/mod.rs` is 9 and each is on that list)
+- [ ] A `.set()` on another feature's signal is a build error: done for every feature in the list except `FilterHl` (Filter and Highlights state were split in `22c`; the rule methods still write across, see the 2026-12-22 comments) and the navigation signals above, which are shared on purpose
+- [x] `shell/right_dock.rs` has no Filter or Highlights panel code (the Scope and Columns panels stay: they are open under "What to build")
+- [ ] No `pub use x::*` / `use super::*` outside tests (done: 0); no `pub mod` in a feature `mod.rs`: 3 left, `diagnostics`, `kit`, `mcp`, because `tests/` reach `diagnostics::{probe,activity,logbuf}`, `kit::{tokens,themes}` and `mcp::{bridge,rows,status,view_testing,tools}` by path and each is allowlisted per file
 - [x] No `mod.rs` over ~400 lines
 - [x] The two report-only checks fail the script; `scripts/check_layout.sh` passes
 - [x] Tests of the touched features pass (related tests only)

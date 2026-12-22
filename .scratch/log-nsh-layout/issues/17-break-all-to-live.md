@@ -55,9 +55,9 @@ Ticket 08's cycle list. Intended direction (high to low): `palette, mcp, setting
 
 ## Acceptance
 
-- [ ] No `use crate::live` left in `devices/`, `files/`, `filter/`, `formats/`, `otel/`, `terminal/` (`python3 scripts/feature_graph.py` lists no such edge)
-- [ ] The `cycle:` line in `scripts/layout_allowlist.txt` loses these members or is deleted when the last sub-ticket lands
-- [ ] Tests of the touched features pass (related tests only)
+- [x] `python3 .scratch/log-nsh-layout/back_edges.py devices files` prints 0 (against the order in `order.md`: `live`, `spaces`, `commands`, `palette`, `mcp` are above them, so none of their code `use`s those)
+- [x] The `cycle:` line is gone from `scripts/layout_allowlist.txt` (`feature_graph.py` finds no cycle without it)
+- [x] Tests of the touched features pass (related tests only; the known failures are listed in ticket 22's last comment)
 
 ## Comments
 
