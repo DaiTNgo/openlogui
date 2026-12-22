@@ -19,6 +19,23 @@ pub enum SetPage {
     Plugins,
 }
 
+/// The two sections of the left list: pages of preferences (rows with a
+/// default) and pages of things the user keeps (tables with their own controls).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Section {
+    Preferences,
+    Libraries,
+}
+
+impl Section {
+    pub fn label(self) -> &'static str {
+        match self {
+            Section::Preferences => "Preferences",
+            Section::Libraries => "Libraries",
+        }
+    }
+}
+
 impl SetPage {
     pub const ALL: [SetPage; 8] = [SetPage::Appearance, SetPage::LogView, SetPage::Files, SetPage::Devices, SetPage::Agents, SetPage::Keymap, SetPage::Formats, SetPage::Plugins];
 
@@ -32,6 +49,13 @@ impl SetPage {
             SetPage::Keymap => "Keymap",
             SetPage::Formats => "Log Formats",
             SetPage::Plugins => "Plugins",
+        }
+    }
+
+    pub fn section(self) -> Section {
+        match self {
+            SetPage::Appearance | SetPage::LogView | SetPage::Files | SetPage::Devices | SetPage::Agents => Section::Preferences,
+            SetPage::Keymap | SetPage::Formats | SetPage::Plugins => Section::Libraries,
         }
     }
 
@@ -489,6 +513,15 @@ mod tests {
         assert_eq!(at(SetPage::Plugins), at(SetPage::Formats) + 1);
         assert_eq!((SetPage::Plugins.label(), SetPage::Plugins.id()), ("Plugins", "plugins"));
         assert!(!Prefs::default().page_changed(SetPage::Plugins));
+    }
+
+    #[test]
+    fn preference_pages_come_first_and_are_the_ones_with_rows() {
+        let at = SetPage::ALL.iter().position(|p| p.section() == Section::Libraries).unwrap();
+        assert!(SetPage::ALL[at..].iter().all(|p| p.section() == Section::Libraries));
+        for p in SetPage::ALL {
+            assert_eq!(p.section() == Section::Preferences, DEFS.iter().any(|d| d.page == p), "{p:?}");
+        }
     }
 
     #[test]

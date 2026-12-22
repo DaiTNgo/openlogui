@@ -118,6 +118,33 @@ fn the_gear_opens_settings_and_search_finds_across_pages() {
 }
 
 #[test]
+fn the_page_list_has_two_sections_and_every_page_once() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let mut app = app();
+    app.press("id:settings").unwrap();
+    settle(&mut app, 300);
+    let order = [
+        "set-nav-preferences",
+        "set-page-look",
+        "set-page-log",
+        "set-page-files",
+        "set-page-devices",
+        "set-page-agents",
+        "set-nav-libraries",
+        "set-page-keys",
+        "set-page-formats",
+        "set-page-plugins",
+    ];
+    for id in order {
+        assert_eq!(app.screen().count(&format!("id:{id}")).unwrap(), 1, "{id}");
+    }
+    let tops: Vec<f32> = order.iter().map(|id| top(&app, id)).collect();
+    assert!(tops.windows(2).all(|w| w[0] < w[1]), "in this order: {tops:?}");
+    assert!(has(&app, "Preferences") && has(&app, "Libraries"), "{:?}", texts(&app));
+}
+
+#[test]
 fn a_switch_and_a_number_are_kept_for_the_next_start() {
     let _serial = crate::serial();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());

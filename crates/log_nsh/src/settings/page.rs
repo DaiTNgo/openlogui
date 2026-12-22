@@ -88,7 +88,7 @@ pub fn settings_page(w: Ws) -> View {
         }))
 }
 
-/// The left list: Search settings, then one button per page (a blue dot when it has changed values).
+/// The left list: Search settings, then one button per page under its section (a blue dot when a preference page has changed values).
 fn nav(w: Ws) -> View {
     let s = w.set;
     let mut list = view()
@@ -126,7 +126,13 @@ fn nav(w: Ws) -> View {
                         .test_id("settings-search"),
                 ),
         );
+    let mut section = None;
     for p in SetPage::ALL {
+        if section != Some(p.section()) {
+            section = Some(p.section());
+            let name = p.section().label();
+            list = list.child(cap(name).px_2p5().pt_2().pb_1().test_id(&format!("set-nav-{}", name.to_lowercase())));
+        }
         list = list.child(
             row_btn()
                 .h(px(CTRL_H))
@@ -150,7 +156,7 @@ fn nav(w: Ws) -> View {
         );
     }
     list.child(spacer()).child(
-        ui("Changes apply at once and are kept across restarts. A blue dot marks a value you changed; ↺ puts the default back.")
+        ui("Changes apply at once and are kept across restarts. A blue dot marks a preference you changed; ↺ puts the default back.")
             .whitespace_normal()
             .text_xs()
             .text_color(theme().faint())

@@ -42,7 +42,7 @@ The column in a Log Space's Parsed View, right after the Source Column, that nam
 _Avoid_: Stream, Stream Column (that is a Remote Command's stdout/stderr), file family, base name.
 
 **Settings**:
-The tab where every app-wide setting is changed, opened by the gear in the title bar or ⌘,. Its pages are Appearance, Log view, Files and memory, Devices, Agents, Keymap, Log Formats and Plugins. A change applies at once and is kept; a changed value can be put back to its default.
+The tab where every app-wide setting is changed, opened by the gear in the title bar or ⌘,. Its pages are listed in two sections: Preferences (Appearance, Log view, Files and memory, Devices, Agents) and Libraries (Keymap, Log Formats, Plugins). A preference applies at once and is kept, and a changed value can be put back to its default; a library is a table of things the user keeps, with its own controls.
 _Avoid_: Preferences, options, config window.
 
 **Data Font**:
